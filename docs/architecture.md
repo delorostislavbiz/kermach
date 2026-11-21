@@ -1,0 +1,179 @@
+# Kermach — current architecture (baseline, v1.0.9)
+
+Snapshot of how Kermach is built today, written as a reference point before any refactoring
+(TypeScript, Effect, a UI framework). Describes what *is*, not what should be.
+
+## 1. What the product actually is
+
+A **Windows desktop "terminal host" for CLI coding agents** (Claude Code, Codex, Gemini, Grok, …).
+The agents run as real CLIs inside pseudo-terminals; Kermach does not talk to model APIs for the
+main workflow (the "Credits" plugin is the exception). Kermach's job is to:
+
+- keep agent terminals alive independently of windows (a background daemon),
+- *observe* agents (hooks, OSC sequences, window titles, screen scraping) to derive a state
+  (`working | waiting | done | error | exited`) and notify the human (sound, toast, Telegram),
+- organise work around projects (one window per project, tabs, layouts, worktrees, restore points),
+- orchestrate agents via plugins — above all the **Roadmap** (cards → agent tabs → grader).
+
+So it is **terminal-first, observation-driven**, not chat-first. The "conversation" lives inside the
+agent CLI; Kermach sees summaries (`prompt`/`reply` text from hooks, ≤300 chars).
+
+## 2. Size and shape
+
+~72k lines of plain JavaScript (CommonJS), no build step, no bundler, no tests in the repo,
+no TypeScript config. 149 of 169 source files have `// @ts-check` + JSDoc (but nothing runs the checker).
+Comments are in Russian, UI strings uk/en/de/ru, commit messages in Ukrainian.
+
+| Area | LOC | Role |
+|---|---:|---|
+| `main/` | 14.2k | Electron main process: windows, IPC, daemon link, plugin host, settings, updates, Telegram |
+| `daemon/` | 3.7k | Terminal daemon (node-pty owner), hook receiver, protocol |
+| `renderer/` | 8.5k | Window pages: vanilla DOM + xterm.js |
+| `bin/` | 2.0k | `kermach` CLI used *by agents* inside terminals |
+| `plugins/roadmap` | 18.6k | Card board, prompt builder, grader, waves, codemap (tree-sitter) |
+| `plugins/*` (other 15) | 25k | tasks, history, credits, browser, git, files, automations, limits, … |
+
+God-files: `roadmap/main.js` 6.4k, `roadmap/window.js` 3.9k, `roadmap/board.js` 3.1k,
+`daemon/daemon.js` 2.4k, `main/terminals.js` 2.3k, `renderer/project-page.js` 2.2k.
+
+## 3. Processes
+
+```mermaid
+flowchart LR
+  subgraph User session
+    D["Daemon<br/>Kermach.exe ELECTRON_RUN_AS_NODE<br/>daemon/daemon.js<br/>(one per OS user)"]
+    PTY1["claude (PTY)"]
+    PTY2["codex (PTY)"]
+    PTY3["pwsh (PTY)"]
+    D --- PTY1 & PTY2 & PTY3
+  end
+  subgraph Electron app
+    M["Main process<br/>main/main.js"]
+    W1["Projects window<br/>renderer/projects.html"]
+    W2["Project window(s)<br/>renderer/index.html"]
+    DW["Dashboard window"]
+    EW["exec-worker<br/>(worker_threads)"]
+    CM["codemap<br/>(utilityProcess)"]
+    PW["User plugins<br/>(Web Worker sandbox)"]
+  end
+  M <-- "named pipe, JSON lines<br/>protocol v1 + key" --> D
+  PTY1 -- "HTTP hooks 127.0.0.1<br/>+ token" --> D
+  M <-- "IPC via preload bridge<br/>window.kermach" --> W1 & W2 & DW
+  W2 <-- postMessage --> PW
+  M --- EW & CM
+  CLI["kermach CLI<br/>(bin/, run by agents)"] -- "pipe to main" --> M
+  M -- "Telegram, updates" --> NET((internet))
+```
+
+1. **Daemon** (`daemon/daemon.js`) — started by main as Node (`ELECTRON_RUN_AS_NODE=1`), one per OS user,
+   owns all PTYs (node-pty), 5000-line scrollback via `@xterm/headless` + serialize, persists
+   `sessions.json`, exits after idle with no terminals and no clients. Also runs an **HTTP hook receiver**
+   on a random localhost port: Claude Code / Codex hooks (`UserPromptSubmit`, `PermissionRequest`,
+   `Notification`, `Stop`, `StopFailure`, Codex `SessionStart`) POST there; this is how agent state and
+   session IDs are learned. Writes `hooks-settings.json` for `claude --settings`.
+2. **Main process** (`main/`) — single instance (own pipe, not Chromium's lock), all windows, ~110 IPC
+   handlers, one daemon client (`daemon-link.js`, reconnect/poll), plugin host, settings, sounds,
+   notifications, Telegram relay, auto-update, Windows Task Scheduler automations
+   (`--automation` mode runs headless and skips the whole app).
+3. **Renderers** — Projects window, Project windows (one per project; this invariant matters:
+   the daemon holds one subscription per *client × terminal*, and main is one client), Dashboard,
+   plugin windows (browser editor, tasks, automations). Custom scheme `kermach-app://`, strict CSP,
+   `contextIsolation` + sandbox, everything goes through `main/preload.cjs` (`window.kermach`).
+4. **Helpers** — `exec-worker.js` runs `execFile` off the main thread (CreateProcess can stall
+   0.4–1.5 s on Windows and would freeze all windows), `hang-watch.js` wraps sync fs/child_process calls
+   to detect main-thread stalls, codemap tree-sitter indexer in a `utilityProcess`.
+
+## 4. Daemon protocol (`daemon/protocol.js`)
+
+- Transport: Windows named pipe `\\.\pipe\kermach-<user>` (Unix socket on macOS), JSON object per line.
+- Request `{ id, cmd, ...}` → reply `{ id, ok, ...}` / `{ id, ok:false, error }`; events `{ ev, ... }`.
+- First message must be `hello` with `PROTOCOL_VERSION` (=1) and the key from `daemon.key`.
+- Commands: `create, attach, detach, write, resize, read, list, update, kill, seen, runs, sleep,
+  shutdown, codexHook`.
+- Events: `data, created, updated, state, hook, seen, exit`.
+- Terminal record carries `meta` (kind, project, claudeSessionId/codexSessionId), `state`, `stateAt`,
+  `unseen`, last `prompt`/`reply`, last `hook`.
+- Messages are untyped (`any`); the contract lives in comments.
+
+State derivation ("by"): `hook` > `osc9` > `title` > `input` > `screen` (Codex status line parsing).
+
+## 5. Main process modules (selected)
+
+| Module | Responsibility |
+|---|---|
+| `terminals.js` | Bridges windows ↔ daemon terminals; tab revive (`claude --resume <id>`, `codex resume <id>`) after reboot |
+| `tabs.js`, `layout.js`, `window-state.js` | Tab order/meta in `tabs/<project>.json`, 2–4 split layouts |
+| `projects.js`, `projects-window.js`, `new-project.js` | Project registry `projects.json`, look (color/icon), groups |
+| `agents.js`, `agent-limits/*`, `claude-limits.js`, `codex-limits.js` | Agent catalog, discovery, usage-limit pollers for ~12 agents |
+| `attention.js`, `sound.js`, `notify.js`, `telegram.js`, `tasks-badge.js` | "Waiting for you" signalling |
+| `worktree.js` | git worktree copies |
+| `plugins.js`, `plugin-bridge.js` | Plugin discovery and main-side plugin host |
+| `settings.js`, `i18n.js`, `ui-themes.js` | Settings bag, translations, themes |
+| `update.js`, `single-instance.js`, `stop-all.js`, `hang-watch.js` | Lifecycle & robustness |
+
+## 6. Renderer
+
+- No framework. Each page is an IIFE that reads `window.kermach`, builds DOM with
+  `createElement`/`innerHTML` template strings (manual `esc()` escaping) and `onclick`/`addEventListener`.
+  Roughly: renderer 76 `createElement`, 37 `innerHTML`; plugins 144 / 120.
+- Scripts are plain `<script>` tags, globals (`window.Icons`, `window.Keys`, `window.Dialogs`),
+  xterm loaded straight from `node_modules`.
+- Terminal rendering: one `xterm.js` (WebGL addon) per tab; hidden tabs keep receiving data.
+- State is scattered in closures, DOM and `localStorage`; re-render is manual ("repaint" functions).
+
+## 7. Plugin system
+
+A plugin is a folder with `plugin.json` (`name`, `window`, optional `main`, `enabled`, `lang`).
+
+- **Built-in plugins** (`plugins/`): window code is injected as `<script>` into the project page and gets a
+  `host` object — slots `host.side / right / bottom / pages`, `host.terminals`, `host.onTerminals`,
+  `host.call(cmd,…)`, `host.on(event)`, `host.project`, `host.bridge` (= full `window.kermach`).
+  The `main` part is `module.exports = (ctx) => ({ handle(cmd, ...args), stop() })`, instantiated per open
+  project; `ctx` gives project, dataDir, settings bag, log, `send(event)`, `openTab`, `terminals()`,
+  `onState`, `agents()`.
+- **User plugins** (`%APPDATA%\Kermach\plugins`): off by default; window code runs in a **Web Worker**
+  with network/fs stripped and talks to the page only by messages (`load/start/stop/terms/reply/event/click`);
+  the main part loads only with an extra opt-in.
+- One IPC channel pair for all plugins: `plugin:call` / `plugin:event`.
+
+## 8. Data and persistence
+
+All in `%APPDATA%\Kermach` (or portable `data\` beside the exe), JSON files written ad hoc:
+`settings.json`, `projects.json`, `sessions.json` (daemon), `tabs/<id>.json`, `tabs/<id>.layout.json`,
+`windows.json`, `telegram.json`, `hooks-settings.json`, `claude-rate-limits.json`, `credits/journal.jsonl`,
+`plugins-data/<id>/…`, logs in `logs/`. Per-project data in `<project>/.kermach/` — notably
+`.kermach/roadmap/` (markdown cards with a header format, `FORMAT.md`), which agents edit directly and
+Kermach **polls** for changes.
+
+## 9. Agent-facing surface
+
+- `kermach` CLI (`bin/`), run by agents inside Kermach terminals, using env (`KERMACH_*`, tab key, pipe):
+  browser read/act, roadmap commands (`kermach roadmap answer`), tasks, code search (codemap), other tabs.
+- Prompt templates (markdown, uk/en/de) for roadmap roles: orchestrator, grader, companion, compose, newcard…
+
+## 10. Build, tooling, release
+
+- `package.json`: 7 runtime deps (xterm family, node-pty), **no electron devDependency, no scripts**.
+- Installer (NSIS, `Kermach-Setup.exe`) and test suite ("проверки", `spikes\`) are referenced in comments
+  but live outside the repo.
+- `.gitattributes` (LF everywhere) and `.editorconfig` were added recently.
+
+## 11. Strengths
+
+- Clean process split: daemon survives windows; protocol is versioned and authenticated.
+- Security is taken seriously: CSP, custom scheme, sandbox, preload bridge, user plugins in a Worker,
+  hook token, pipe key, secret masking (`daemon/secrets.js`).
+- Windows pain points are known and handled (CreateProcess stalls, network drives, hang detection).
+- Comments are very rich — each file begins with a design rationale and ticket refs (tNNN/dNNN).
+
+## 12. Weak spots (refactoring targets)
+
+1. No build/typecheck/tests in repo → contracts (daemon protocol, ~110 IPC channels, plugin `host`/`ctx`)
+   are enforced only by comments.
+2. God-files, especially the Roadmap plugin (a quarter of the codebase).
+3. Resource lifecycles are manual: timers, watchers, child processes, kill-tree fallbacks spread across
+   daemon, `terminals.js`, `exec-worker.js`, `stop-all.js`, plugin `stop()`.
+4. ~190 empty `catch {}`; errors untyped.
+5. Renderer state is implicit (closures + DOM); UI updates are imperative repaint functions.
+6. File-based state with polling and partial-field merges (roadmap) — works, but concurrency rules are
+   implicit.
