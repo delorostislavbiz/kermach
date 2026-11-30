@@ -67,7 +67,8 @@ Das Sitzungsprotokoll (`SESSION.md`, `SESSION-now.md` und Ähnliches) schreibst 
 - Du brauchst einen Zugang, den du nicht hast, oder die Karte ist „Mensch nötig" — nicht schließen, fragen (unten).
 
 ### Karte schließen
-Ein Befehl: `kermach roadmap close {карта} --done "was erledigt wurde" --proof "Pfad zur Datei" --tested "Art" --used "помогла: d12 — womit es half"`.
+Ein Befehl: `kermach roadmap close {карта} --done-file .kermach/proofs/{карта}/done.txt --proof "Pfad zur Datei" --tested "Art" --used "помогла: d12 — womit es half"`.
+- Schreibe die Zusammenfassung „Was erledigt wurde" zuerst in die Datei `.kermach/proofs/{карта}/done.txt`, mit dem Werkzeug zum Schreiben von Dateien, nicht mit einem Shell-Befehl (echo, heredoc), und nenne sie in `--done-file`. In der Datei steht reiner Text: keine Zeile mit `#` oder mit einem Feldnamen der Karte („Dateien:", „Nachweis:") beginnen — so eine Zusammenfassung nimmt das Board nicht an. Warum eine Datei: Windows Defender bricht einen Befehl ab, wenn seine Befehlszeile eine Liste von Netzwerkbefehlen oder Worte über das Umgehen von Schutz enthält. `--done "Text"` funktioniert wie bisher, aber nur für eine kurze Zusammenfassung ohne solche Worte.
 - In `--used` — nur Einträge, die bei der Arbeit geholfen haben: `помогла: dN — womit`, mehrere — durch `;` getrennt. Das Wort `помогла:` schreibe genau so, auf Russisch: das Programm wertet es aus. „Womit" — was genau aus dem Eintrag verwendet wurde, mindestens zwei Wörter; ohne „womit" schließt die Karte nicht.
 - Einträge, die nicht geholfen haben, nicht aufzählen. Keiner half — ohne `--used` schließen.
 - Ein Eintrag hat sich als falsch erwiesen (die Arbeit hat es gezeigt, nicht eine Vermutung) — in seinen Kopf `wrong: {карта}`, unter `# …` eine Zeile `Неверно ({карта}): warum` (das Wort `Неверно` bleibt russisch, das Programm wertet es aus).
@@ -75,6 +76,17 @@ Ein Befehl: `kermach roadmap close {карта} --done "was erledigt wurde" --pr
 
 ### Den Menschen fragen
 - Du brauchst die Antwort des Menschen — setze die Karte auf `status: wartet auf Antwort` und schreibe die Frage mit Optionen hinein.
+- Die Frage liest zuerst die Hauptsitzung des Projekts, nicht der Mensch: sie antwortet selbst und gibt dem Menschen nur Geld, Veröffentlichung, Unumkehrbares und den Sinn seiner Anforderungen weiter. Den Kontext der Karte hat die Hauptsitzung nicht — schreibe so, dass sie allein aus diesem Text antworten kann: was erledigt ist, welche Dateien, was geprüft wurde und mit welchem Ergebnis, die Optionen, deine Empfehlung.
+- Beginne die Frage mit der Zeile `Вопрос: Text` (oder einem Abschnitt `## Вопрос`). Ohne sie sieht das Board die Frage nicht, und niemand bekommt sie.
+- Schreibe nach dem technischen Teil für die Hauptsitzung einen Block für den Menschen: die Überschriftszeile `### Для человека` genau so, in jeder Sprache. Erreicht die Frage den Menschen, schickt das Programm ihm nur diesen Block nach Telegram, vollständig. Regeln des Blocks:
+  - erste Zeile — worum es im Projekt geht, in einfachen Worten, nicht nur der Ordnername: `Projekt: SEO-Bericht für die Website example.com`;
+  - gleich drei Dinge: ob eine Entscheidung nötig ist; ob man vom Telefon antworten kann oder einen Computer braucht; ob es dringend ist (ob die Arbeit steht);
+  - was passiert ist — ein oder zwei kurze Sätze, wie für jemanden, der diese Arbeit vergessen hat;
+  - ohne Kartennummern, Dateinamen, Befehle und englische Wörter;
+  - Optionen — Zeilen `1 — Text`, `2 — Text`, `3 — Text`; bei jeder ist klar, was passiert, wenn man sie wählt; die empfohlene — mit dem Vermerk `(empfohlen)` am Ende. Der Mensch antwortet mit einer Ziffer oder einem Knopf, in die Karte kommt der volle Text der Option;
+  - keine Optionen (Anmerkungen in Worten nötig) — schreib genau das: „Antworten Sie mit Text".
+- Eine Antwort ist jetzt nicht nötig („ich melde mich, wenn…", „jetzt nicht antworten") — das ist keine Frage: setze nicht den Status `wartet auf Antwort` und schreibe weder die Zeile `Вопрос:` noch den Block für den Menschen, sonst geht dem Menschen eine Telegram-Nachricht zu.
+- Während du auf die Antwort wartest, erledige, was nicht von ihr abhängt. Die Antwort kommt als Zeile „ответ главной сессии" (Hauptsitzung) oder „ответ человека" (Mensch).
 - Eine Frage zu einer Entscheidung („wie ist es besser") — zuerst die Option, die du empfiehlst, und warum in einem Satz.
 - Eine Frage zu einer Tatsache (Schlüssel, Zugang, Adresse, Absprache mit dem Kunden) — ohne empfohlene Antwort: du kennst sie nicht. Antwort „weiß ich nicht" — die Karte bleibt „wartet auf Antwort", schreibe, bei wem man es erfährt.
 - Schreib in einfachen Worten: einen Fachbegriff im selben Satz erklären. Bittest du den Menschen, etwas zu tun — Schritt für Schritt, wie für jemanden, der es zum ersten Mal macht.

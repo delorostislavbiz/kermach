@@ -127,6 +127,8 @@ const WARM_LOOK_MS = Math.min(30000, Math.max(2000, WARM_MS / 10));
 // Ход прогрева длиннее этого — больше не прячем: дальше вкладка живёт как обычно.
 const WARM_TURN_MS = 180000;
 const WARM_TEXT = '[Kermach: прогрев кеша. Ничего не делай, ответь одним словом: ок]';
+// Столько проверок подряд без поля ввода — строка в журнал с версией Claude (t2046, missBox).
+const WARM_MISS_LOG = 3;
 // Сколько ждать выхода усыпляемого дерева: не вышло — сон отменён, вкладка работает как была.
 const SLEEP_EXIT_MS = 15000;
 // Проснувшийся claude готов к вводу: строка состояния пришла (+ WAKE_STATUS_MS) или вывод был и молчит WAKE_QUIET_MS; не позже WAKE_MAX_MS.
@@ -285,7 +287,16 @@ function rowCells(b, y, cols) {
  * @param {any} term @param {() => void} resize @param {() => ({ cols: number, rows: number } | number | null)} [to] новый размер (число — новая высота)
  */
 function keepCursor(term, resize, to) {
-  term.write('', () => keepCursorNow(term, resize, to));
+  term.write('', () => {
+    // t2059 (d865): исключение в колбэке term.write останавливает разбор вывода в @xterm/headless 6.0.0 — копия экрана вкладки застыла бы навсегда.
+    // Поэтому здесь ловим всё. Размер меняется ровно один раз: сбой до resize — меняем его здесь, после — не повторяем.
+    let done = false;
+    const once = () => { if (done) return; done = true; resize(); };
+    try { keepCursorNow(term, once, to); } catch (e) {
+      try { log(`копия экрана: сбой при смене размера (${e instanceof Error ? e.message : e}) — курсор не выровнен, разбор вывода идёт дальше`); } catch {}
+      if (!done) try { once(); } catch { /* размер не сменился: следующая смена размера его поправит */ }
+    }
+  });
 }
 
 /** @param {any} term @param {() => void} resize @param {() => ({ cols: number, rows: number } | number | null)} [to] */
@@ -484,7 +495,7 @@ class Session {
     // Не в meta — update принимает meta целиком, окно со старой meta затёрло бы состояние (карта t83).
     this.state = '';
     // Агент, запущенный руками в простом терминале (t1858, d399): его узнаёт окно по таблице процессов (agents.js) и сообщает командой runs.
-    // Только для состояния по заголовку (stateAgent): сон, прогрев и хуки по-прежнему смотрят на вид вкладки (agent). В sessions.json не пишется.
+    // Для состояния по заголовку (stateAgent) и прогрева кеша claude (t2029, warmBy): сон и хуки по-прежнему смотрят на вид вкладки (agent). В sessions.json не пишется.
     this.runs = '';
     // Что прислало окно, как есть (codex тоже): окно сверяет с ним узнанное и шлёт снова, если разошлось.
     this.runsKind = '';
@@ -548,9 +559,16 @@ class Session {
     this.sleepSkip = '';
     // Прогрев (t1826): warmAt — когда слали последний (мс); warmTurn — идёт ход прогрева: { at } или null; warmSkip — причина пропуска для журнала.
     this.warmAt = 0;
-    /** @type {{ at: number } | null} */
+    // hand — claude запущен руками (t2029): конец хода по заголовку; busy — спиннер этого хода уже был.
+    /** @type {{ at: number, hand?: boolean, busy?: boolean } | null} */
     this.warmTurn = null;
     this.warmSkip = '';
+    // Что окно показывает у значка ♨ (t2046): последний прогрев ушёл или пропущен и почему (код WARM_WHY). Только показ: когда греть, решает mayWarm.
+    // Не в desc — в sessions.json не пишется. warmMiss — сколько проверок подряд поле ввода не найдено; transcript — журнал разговора из хуков (версия Claude).
+    /** @type {{ how: 'sent' | 'skip', why: string, at: number } | null} */
+    this.warmLast = null;
+    this.warmMiss = 0;
+    this.transcript = '';
     /** Номер виден и ответ на create ушёл — терминал есть в list (t909). */
     this.ready = false;
     this.spawnPty(o.file, ptyArgs(this.desc.args), o.env);
@@ -585,7 +603,8 @@ class Session {
   info() {
     // Спящая вкладка (t1751): процесса нет — номер 0, asleep: true. Состояние остаётся «готово»: статусы карт и звук от сна не меняются.
     return { ...this.desc, pid: this.sleep === 'asleep' ? 0 : this.pty.pid, cols: this.cols, rows: this.rows, attached: this.subs.size, hook: this.hook, state: this.state, stateAt: this.stateAt,
-      prompt: this.prompt, reply: this.reply, unseen: this.unseen, runs: this.runs, runsKind: this.runsKind, ...(this.sleep ? { asleep: true } : {}) };
+      prompt: this.prompt, reply: this.reply, unseen: this.unseen, runs: this.runs, runsKind: this.runsKind, ...(this.sleep ? { asleep: true } : {}),
+      ...(this.warmLast && this.warmOn() ? { warmLast: { ...this.warmLast } } : {}) };
   }
 
   /**
@@ -672,7 +691,21 @@ class Session {
   }
 
   /**
-   * Пора ли греть (t1826, таймер lookWarm). Только Claude в «готово» с номером разговора, не спит, без набранного текста, меню, фоновых задач и строки лимита.
+   * Чей claude греть (t2029): 'tab' — вкладка Claude (хуки, номер разговора); 'hand' — claude, запущенный руками в простом терминале (runs, t1858).
+   * У второго нет хуков и номера разговора: состояние и конец хода прогрева — только по заголовку. '' — греть нечего.
+   * @returns {'tab' | 'hand' | ''}
+   */
+  warmBy() {
+    if (this.agent === 'claude') return 'tab';
+    return !this.agent && this.runs === 'claude' ? 'hand' : '';
+  }
+
+  /**
+   * Пора ли греть (t1826, таймер lookWarm). Только Claude в «готово», не спит, без набранного текста, меню, фоновых задач и строки лимита.
+   * Вкладка Claude — с номером разговора. И вкладка Claude, и Claude, запущенный руками (t2029), — только когда внизу экрана пустое поле ввода (inputBox):
+   * вопросы «разрешить?» без хуков не видны, по заголовку они тоже «готово», и Enter прогрева выбрал бы пункт.
+   * У вкладки Claude (t2039) стрелка вверх и Ctrl+R не ставят draft, а /model и /rewind открывают выбор без хуков: без поля текст прогрева
+   * уходил вместе с прошлой командой, в поиск или Enter-ом в выбор (/model сохранял модель по умолчанию в ~/.claude/settings.json).
    * Пауза — WARM_MS от позднего из настоящего хода, ввода и прошлого прогрева.
    * @param {number} now
    */
@@ -681,22 +714,37 @@ class Session {
       log(`терминал ${this.sid}: ход прогрева идёт дольше ${WARM_TURN_MS / 1000} с — больше не прячу его`);
       this.warmTurn = null;
     }
-    if (!this.warmOn() || this.warmTurn || this.sleep || this.wakeQ || !this.ready || this.agent !== 'claude' || this.state !== 'done' || this.menu || this.killed || this.ptyExited) return;
-    if (!UUID.test(String((this.desc.meta || {}).claudeSessionId || ''))) return;
+    const by = this.warmBy();
+    // Отметка у значка (t2046): прогрев выключен — снять; пропуск, после которого человек работал, — уже неправда, пока срок не выйдет снова.
+    if (this.warmLast && (!this.warmOn() || (this.warmLast.how === 'skip' && this.humanAt() > this.warmLast.at))) this.showWarm(null, now);
+    if (!this.warmOn() || this.warmTurn || this.sleep || this.wakeQ || !this.ready || !by || this.state !== 'done' || this.menu || this.killed || this.ptyExited) {
+      // Срок прогрева вышел, а Claude всё ещё отвечает или ждёт ответа на вопрос (t2046) — только отметка; прогрев по-прежнему ждёт «готово».
+      if (this.warmOn() && by && !this.warmTurn && !this.sleep && !this.wakeQ && this.ready && !this.killed && !this.ptyExited
+        && (this.state === 'working' || this.state === 'waiting') && now - Math.max(this.humanAt(), this.warmAt) >= WARM_MS) this.showWarm('skip', now, this.state === 'working' ? 'answer' : 'ask');
+      return;
+    }
+    if (by === 'tab' && !UUID.test(String((this.desc.meta || {}).claudeSessionId || ''))) return;
     if (now - Math.max(this.humanAt(), this.warmAt) < WARM_MS) return;
     if (this.warmOver(now)) {
       if (this.warmSkip !== 'предел') { this.warmSkip = 'предел'; log(`терминал ${this.sid}: прогрев — вышел предел ${WARM_MAX_MS / 3600000} ч, больше не грею`); }
+      this.showWarm('skip', now, 'over');
       return;
     }
-    const why = this.draft ? 'в поле набран текст без Enter' : this.sleepBlock();
+    const block = this.draft ? '' : this.sleepBlock();
+    const why = this.draft ? 'в поле набран текст без Enter' : block || (!this.inputBox() ? 'внизу экрана нет пустого поля ввода Claude (вопрос, меню или оболочка)' : '');
     if (why) {
       if (this.warmSkip !== why) { this.warmSkip = why; log(`терминал ${this.sid}: прогрев пропущен — ${why}`); }
+      const code = this.draft ? 'draft' : block ? (block.startsWith('на экране фоновые') ? 'tasks' : 'limit') : this.boxWhy();
+      this.showWarm('skip', now, code);
+      this.missBox(code);
       return;
     }
+    this.warmMiss = 0;
     this.warmSkip = '';
     this.warmAt = now;
-    this.warmTurn = { at: now };
-    log(`терминал ${this.sid}: прогрев кеша, разговор ${(this.desc.meta || {}).claudeSessionId}`);
+    this.showWarm('sent', now);
+    this.warmTurn = { at: now, hand: by === 'hand', busy: false };
+    log(`терминал ${this.sid}: прогрев кеша, ${by === 'hand' ? 'claude запущен руками в терминале' : `разговор ${(this.desc.meta || {}).claudeSessionId}`}`);
     // Строка и Enter отдельно, как typeLine: Claude принимает строку целиком. Мимо feed — это не ввод человека, inputAt и draft не трогаем.
     const p = this.pty;
     p.write(WARM_TEXT);
@@ -716,6 +764,103 @@ class Session {
     if (bg) return `на экране фоновые задачи («${bg[0]}»)`;
     if (lines.slice(-15).some((l) => LIMIT_LINE.test(l.replace(/^[^A-Za-z]+/, '')))) return 'на экране строка лимита подписки';
     return '';
+  }
+
+  /**
+   * Внизу экрана пустое поле ввода Claude (t2029): строка «❯» между двумя чертами «────» среди последних непустых строк
+   * (spikes\t1483-ask\screen-visible-2.txt). В вопросе и меню выбора «❯ 1. …» стоит без черт вокруг (screen-default.txt), у оболочки поля нет.
+   * Поиск по истории Ctrl+R (t2031) рамку не меняет: «❯» между теми же чертами, а под ними строка «search prompts:»
+   * или «no matching prompt:» (.kermach\proofs\t2030\screen-4c-search-start.txt:33, :37) — это не пустое поле, Enter отправит найденное.
+   * Верхняя черта бывает с подписью в конце (t2032): имя агента у --agent, имя разговора у -n или /rename — «──── seo-agent:seo-lead ─»
+   * (.kermach\proofs\t2032\look-result.txt). Подпись «History 100/100» Claude ставит в начало черты («─── History …────»), когда стрелкой вверх
+   * в поле подставлена прошлая команда, — это не пустое поле, и такую черту правило не берёт: перед подписью нужно не меньше 10 «─».
+   * Знак поля — «❯» или «>» (t2152): Claude 2.1.332 без переменной TERM рисует «>». «>» бывает в цитатах ответа, поэтому решает нижний ряд со знаком
+   * без отступа: текст ответа и пункты меню Claude рисует с отступом (spikes\t2152-field-mark\screens-gt).
+   */
+  inputBox() {
+    const b = this.term.buffer.active;
+    /** @type {string[]} */
+    const lines = [], raw = [];
+    for (let i = Math.max(0, b.length - 40); i < b.length; i++) {
+      const s = (b.getLine(i)?.translateToString(true) ?? '').trimEnd();
+      if (s) { raw.push(s); lines.push(s.trim()); }
+    }
+    const rule = (/** @type {string | undefined} */ s) => !!s && /^─{10,}$/.test(s);
+    const top = (/** @type {string | undefined} */ s) => !!s && /^─{10,}(?: [^─]+ ─+)?$/.test(s);
+    for (let i = lines.length - 2; i >= Math.max(1, lines.length - 10); i--) {
+      // После «❯» бывает серая подсказка Claude — поле всё равно пустое (набранное ловит draft). «❯ 1.» — пункт выбора, не поле.
+      if (!/^[❯>](\s|$)/.test(raw[i])) continue;
+      return !/^[❯>]\s*\d+\./.test(lines[i]) && top(lines[i - 1]) && rule(lines[i + 1])
+        && !lines.slice(i + 2).some((l) => /^(search prompts|no matching prompt):/.test(l));
+    }
+    return false;
+  }
+
+  /**
+   * Почему inputBox не нашёл пустое поле (t2046) — только для подсказки у значка ♨; решение «греть или нет» за inputBox.
+   * Снимки настоящего claude 2.1.326 — .kermach\proofs\t2039\real-new\screen-*-start.txt.
+   * 'search' — открыт поиск Ctrl+R (строка «search prompts:» под полем); 'history' — в поле прошлая команда: подпись «History» в начале верхней черты;
+   * 'menu' — выбор или окно команды (/model, /rewind, /add-dir, вопрос «разрешить?»): пункт «❯ 1.» или «Esc to cancel» внизу;
+   * 'none' — поля не видно: Claude закрыт или другая версия рисует поле иначе.
+   * @returns {'search' | 'history' | 'menu' | 'none'}
+   */
+  boxWhy() {
+    const b = this.term.buffer.active;
+    /** @type {string[]} */
+    const lines = [];
+    for (let i = Math.max(0, b.length - 40); i < b.length; i++) {
+      const s = (b.getLine(i)?.translateToString(true) ?? '').trim();
+      if (s) lines.push(s);
+    }
+    const low = lines.slice(-12);
+    if (low.some((l) => /^(search prompts|no matching prompt):/.test(l))) return 'search';
+    const top = (/** @type {string} */ s) => /^─{10,}(?: [^─]+ ─+)?$/.test(s);
+    for (let i = Math.max(1, lines.length - 10); i < lines.length - 1; i++) {
+      const l = lines[i];
+      if (/^[❯>](\s|$)/.test(l) && !/^[❯>]\s*\d+\./.test(l) && /^─+ \S/.test(lines[i - 1]) && !top(lines[i - 1]) && /^─{10,}$/.test(lines[i + 1])) return 'history';
+    }
+    if (low.some((l) => /^[❯>]\s*\d+\./.test(l) || /\bEsc to (cancel|exit|close|go back)\b/i.test(l))) return 'menu';
+    return 'none';
+  }
+
+  /**
+   * Поле ввода не найдено несколько проверок подряд (t2046) — одна строка в журнал с версией Claude: правило inputBox, может быть,
+   * не знает, как поле рисует эта версия. Проверка — тик lookWarm, когда срок прогрева уже вышел. Другой исход обнуляет счёт.
+   * @param {string} code код пропуска
+   */
+  missBox(code) {
+    if (code !== 'none') { this.warmMiss = 0; return; }
+    if (++this.warmMiss !== WARM_MISS_LOG) return;
+    const v = this.claudeVersion();
+    log(`терминал ${this.sid}: прогрев — поле ввода Claude не найдено ${WARM_MISS_LOG} раза подряд; Claude ${v || '(версия неизвестна)'} — если поле на экране есть, правило inputBox не знает, как его рисует эта версия`);
+  }
+
+  /** Версия Claude (t2046): поле version в хвосте журнала разговора (transcript_path из хуков), иначе шапка «Claude Code v…» на экране; '' — не узнал. */
+  claudeVersion() {
+    const v = transcriptVersion(this.transcript);
+    if (v) return v;
+    const b = this.term.buffer.active;
+    for (let i = b.length - 1; i >= 0; i--) {
+      const m = /Claude Code v?(\d+\.\d+\.\d+\S*)/.exec(b.getLine(i)?.translateToString(true) ?? '');
+      if (m) return m[1];
+    }
+    return '';
+  }
+
+  /**
+   * Отметка у значка ♨ (t2046): окнам — updated, только когда она поменялась. Повтор того же пропуска время не двигает.
+   * @param {'sent' | 'skip' | null} how null — снять @param {number} now @param {string} [why] код пропуска
+   */
+  showWarm(how, now, why = '') {
+    const was = this.warmLast;
+    if (!how) {
+      if (!was) return;
+      this.warmLast = null;
+    } else {
+      if (how === 'skip' && was && was.how === 'skip' && was.why === why) return;
+      this.warmLast = { how, why, at: now };
+    }
+    broadcast({ ev: 'updated', session: this.info() });
   }
 
   /** Усыпить: погасить дерево claude. Выход pty придёт в onExit — там fellAsleep. */
@@ -851,6 +996,8 @@ class Session {
     this.runs = runs;
     this.settleUntil = 0;
     this.workingAt = 0;
+    // Claude вышел посреди хода прогрева (t2029) — дальше в терминале оболочка, прятать нечего.
+    this.warmTurn = null;
     if (this.state) {
       this.state = '';
       this.stateAt = new Date().toISOString();
@@ -866,6 +1013,13 @@ class Session {
     // Codex сообщает конец хода и вопрос дважды: хуком (t1210) и OSC 9. Второе то же состояние от другого из них — не новое событие: иначе два звука.
     const twice = this.agent === 'codex' && state === this.state && (this.stateBy === 'hook' || this.stateBy === 'osc9') && this.stateBy !== by;
     const told = (by === 'hook' || by === 'osc9') && state !== 'working' && !twice;
+    // Ход прогрева claude, запущенного руками (t2029): хуков нет, конец хода — «✳» в заголовке после спиннера (titleState). Оба прячем, как ход прогрева ниже.
+    // Раньше проверки «то же состояние»: состояние на время прогрева остаётся «готово», и «✳» иначе не дошёл бы сюда.
+    if (this.warmTurn && this.warmTurn.hand && by === 'title' && (state === 'working' || state === 'done')) {
+      if (state === 'working') this.warmTurn.busy = true;
+      else if (this.warmTurn.busy) { this.warmTurn = null; this.settleUntil = Date.now() + SETTLE_MS; log(`терминал ${this.sid}: прогрев кеша — ход закончен (заголовок)`); }
+      return;
+    }
     if (!this.stateAgent || (state === this.state && !told)) return;
     // Ход прогрева (t1826): «работает» и конец хода прячем — окна, доска и звук его не видят, stateAt не двигается.
     // Любое другое (запрос разрешения, ошибка) — ход уже не прогрев: состояние как обычно.
@@ -904,7 +1058,9 @@ class Session {
     const settled = Date.now() >= this.settleUntil;
     const a = this.stateAgent;
     if (a === 'claude') {
-      if (CLAUDE_WORK.test(t)) { if (settled) this.setState('working', 'title'); } else if (CLAUDE_IDLE.test(t) && this.state === 'working') this.setState('done', 'title');
+      // Ход прогрева claude, запущенного руками (t2029): состояние остаётся «готово», «✳» после его спиннера — конец хода (warmTurn.busy).
+      const warmBusy = !!(this.warmTurn && this.warmTurn.hand && this.warmTurn.busy);
+      if (CLAUDE_WORK.test(t)) { if (settled) this.setState('working', 'title'); } else if (CLAUDE_IDLE.test(t) && (this.state === 'working' || warmBusy)) this.setState('done', 'title');
     } else if (a === 'codex') {
       if (CODEX_ASK_TITLE.test(t)) this.setState('waiting', 'title');
       else if (CODEX_WORK.test(t) && settled && this.state !== 'waiting') this.setState('working', 'title');
@@ -1477,6 +1633,8 @@ function handle(c, msg) {
     c.ready = true;
     c.role = String(msg.role || 'client');
     c.name = String(msg.name || '');
+    // Значок у часов (t2116, роль tray) — не окно: демону без терминалов он выйти не мешает. Роль известна только здесь — простой пересчитать.
+    if (c.role === 'tray') checkIdle();
     // hooksSettings — новое поле договора версии 1: путь для claude --settings. Нет поля (старый демон) — claude запускается без хуков.
     // codexHookArgs (t777) — флаги -c для codex: хук SessionStart и доверие к нему. Нет поля или пусто — codex без хука.
     return c.reply(id, { v: PROTOCOL_VERSION, pid: process.pid, hooksSettings, codexHookArgs });
@@ -1673,7 +1831,8 @@ setInterval(lookWarm, WARM_LOOK_MS).unref();
 /** @type {NodeJS.Timeout | null} */
 let idleTimer = null;
 function checkIdle() {
-  const idle = sessions.size === 0 && clients.size === 0;
+  // Клиент значка у часов (t2116) не считается: он только смотрит список и сам выходит вместе с демоном.
+  const idle = sessions.size === 0 && ![...clients].some((c) => c.role !== 'tray');
   if (idle && !idleTimer && !shuttingDown) {
     idleTimer = setTimeout(() => { log('нет ни терминалов, ни окон — выхожу'); shutdown(); }, IDLE_MS);
   } else if (!idle && idleTimer) {
@@ -1708,6 +1867,8 @@ const server = net.createServer((sock) => {
   const c = new Client(sock);
   clients.add(c);
   checkIdle();
+  // Строки, а не Buffer (t2099): иначе буква UTF-8 на стыке кусков 64 КБ превращается в «�».
+  sock.setEncoding('utf8');
   sock.on('data', lineReader((msg) => {
     try { handle(c, msg); } catch (e) { log(`ошибка в команде ${msg && msg.cmd}: ${/** @type {any} */ (e).stack || e}`); c.fail(msg && msg.id, 'ошибка демона'); }
   }));
@@ -1869,6 +2030,28 @@ function lastReply(file) {
   return '';
 }
 
+/**
+ * Версия Claude из хвоста журнала разговора (t2046): каждая строка jsonl несёт поле version («"version":"2.1.327"»). '' — нет файла или поля.
+ * @param {string} file
+ */
+function transcriptVersion(file) {
+  if (typeof file !== 'string' || !file.endsWith('.jsonl')) return '';
+  let fd;
+  try {
+    fd = fs.openSync(file, 'r');
+    const size = fs.fstatSync(fd).size;
+    const n = Math.min(size, TRANSCRIPT_TAIL);
+    const buf = Buffer.alloc(n);
+    fs.readSync(fd, buf, 0, n, size - n);
+    const all = [...buf.toString('utf8').matchAll(/"version"\s*:\s*"(\d+\.\d+\.\d+[^"]*)"/g)];
+    return all.length ? all[all.length - 1][1] : '';
+  } catch {
+    return '';
+  } finally {
+    if (fd !== undefined) try { fs.closeSync(fd); } catch {}
+  }
+}
+
 const CMD_SECRETS_MAX = 64;
 
 /** Значения, которые hideCmdSecrets скрыл бы в команде (t1853), — без кавычек и переносов строки. @param {string} s @returns {string[]} */
@@ -1973,6 +2156,8 @@ function onHook(source, e, tabKey) {
     return log(`приёмник: claude ${event} — чужой номер разговора ${sessionId}${e.agent_id ? ` (agent_id ${e.agent_id})` : ''}, у вкладки ${s.sid} ${meta.claudeSessionId}, состояние ${s.state || 'нет'}; отброшено`);
   }
   if (source === 'claude' && meta.kind === 'claude' && UUID.test(sessionId) && meta.claudeSessionId !== sessionId) newClaudeId(s, sessionId, event);
+  // Журнал разговора — по нему missBox узнаёт версию Claude (t2046).
+  if (source === 'claude' && typeof e.transcript_path === 'string') s.transcript = e.transcript_path;
   // Notification «permission_prompt» приходит через ~6 с после PermissionRequest (t1483, spikes\t1483-ask\cause.txt): вкладка ещё ждёт того же ответа,
   // поэтому что просят (tool, what) остаётся, иначе дашборд потеряет текст вопроса и имя инструмента.
   // Ход прогрева (t1826): команда и ответ «ок» — не разговор человека. hook, prompt, reply не трогаем и не рассылаем; Stop снимает warmTurn в setState.

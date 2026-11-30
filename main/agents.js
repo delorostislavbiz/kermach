@@ -139,12 +139,18 @@ function launchOf(id) {
 
 /** Имя агента Claude, которое ядро передаёт флагом: без пробелов и знаков cmd (ручная обёртка claude.cmd пропустит его как есть). */
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
+/** Имя агента плагина Claude Code (t2028): «плагин:агент», обе половины — как NAME_RE. Голое имя не годится: по префиксу хук плагина узнаёт свою сессию. */
+const PLUGIN_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}:[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
+/** Годное имя для --agent: личный агент или агент плагина (t2028). @param {unknown} s */
+const agentNameOk = (s) => typeof s === 'string' && (NAME_RE.test(s) || PLUGIN_NAME_RE.test(s));
 /** Режимы разрешений, которые ядро передаёт флагом --permission-mode (бриф t251). Остальные, в том числе bypassPermissions, — не передаются. */
 const MODES = new Set(['default', 'acceptEdits', 'plan']);
+/** Признак главного агента плагина (t2028, слово Ростислава 17.11 «только главных»): поле шапки kermach: main. Роли-субагенты в меню не идут. */
+const MAIN_MARK = 'main';
 
 /** Поля шапки файла агента (между строками ---): «ключ: значение» верхнего уровня. Нет шапки — пусто. @param {string} text */
 function frontOf(text) {
-  const m = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---\s*(\r?\n|$)/.exec(text);
+  const m = /^﻿?---\r?\n([\s\S]*?)\r?\n---\s*(\r?\n|$)/.exec(text);
   /** @type {Record<string, string>} */
   const f = {};
   if (!m) return f;
@@ -156,13 +162,22 @@ function frontOf(text) {
 }
 
 /**
- * Агенты из одной папки: имя из шапки (name), иначе из имени файла. Файл без годного имени пропускается.
- * @param {string} dir @param {'user' | 'project'} source
- * @returns {{ name: string, description: string, mode: string, source: 'user' | 'project' }[]}
+ * @typedef {{ name: string, description: string, mode: string, source: 'user' | 'project', plugin?: string }} NamedAgent
+ * plugin — имя плагина Claude Code, из которого агент (t2028); name у такого агента — «плагин:агент».
  */
-function readAgents(dir, source) {
+
+/**
+ * Агенты из одной папки: имя из шапки (name), иначе из имени файла. Файл без годного имени пропускается.
+ * plugin (t2028) — папка agents плагина: берутся только главные агенты (поле шапки kermach: main), имя — «плагин:агент»;
+ * режим из файла не передаётся флагом --permission-mode: применяет ли Claude Code поле permissionMode у агентов плагинов, не проверено,
+ * а флаг мог бы дать агенту плагина больше прав, чем дал бы сам Claude.
+ * @param {string} dir @param {'user' | 'project'} source @param {string} [plugin]
+ * @returns {NamedAgent[]}
+ */
+function readAgents(dir, source, plugin) {
   let files;
   try { files = fs.readdirSync(dir, { withFileTypes: true }); } catch { return []; }
+  /** @type {NamedAgent[]} */
   const out = [];
   for (const d of files) {
     if (!d.isFile() || !/\.md$/i.test(d.name)) continue;
@@ -175,23 +190,118 @@ function readAgents(dir, source) {
     const f = frontOf(text);
     const name = f.name || d.name.replace(/\.md$/i, '');
     if (!NAME_RE.test(name)) continue;
-    out.push({ name, description: String(f.description || '').slice(0, 300), mode: MODES.has(f.permissionMode) ? f.permissionMode : '', source });
+    const description = String(f.description || '').slice(0, 300);
+    if (!plugin) out.push({ name, description, mode: MODES.has(f.permissionMode) ? f.permissionMode : '', source });
+    else if (f.kermach === MAIN_MARK) out.push({ name: `${plugin}:${name}`, description, mode: '', source, plugin });
+  }
+  return out;
+}
+
+/** JSON-файл настроек Claude Code — только чтение; нет, битый или больше 4 МБ — null. @param {string} file @returns {any} */
+function readJson(file) {
+  try {
+    if (fs.statSync(file).size > 4 * 1024 * 1024) return null;
+    const v = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^﻿/, ''));
+    return v && typeof v === 'object' ? v : null;
+  } catch { return null; }
+}
+
+/**
+ * Включённые плагины (t2028): enabledPlugins из ~/.claude/settings.json, поверх — .claude\settings.json и .claude\settings.local.json проекта,
+ * как складывает настройки сам Claude Code. Ключ — «плагин@источник», значение true — включён.
+ * @param {string} home @param {string} projectPath живая папка проекта или ''
+ */
+function enabledPlugins(home, projectPath) {
+  /** @type {Record<string, boolean>} */
+  const on = {};
+  const files = [path.join(home, 'settings.json')];
+  if (projectPath) files.push(path.join(projectPath, '.claude', 'settings.json'), path.join(projectPath, '.claude', 'settings.local.json'));
+  for (const f of files) {
+    const s = readJson(f);
+    const e = s && s.enabledPlugins;
+    if (!e || typeof e !== 'object' || Array.isArray(e)) continue;
+    for (const [k, v] of Object.entries(e)) on[k] = v === true;
+  }
+  return on;
+}
+
+/**
+ * Папка установленного плагина (t2028). Источник-папку (known_marketplaces.json, source.source 'directory') Claude Code читает с диска
+ * напрямую — `claude plugin list` печатает «Read from: <папка>»: корень источника + поле source плагина из .claude-plugin\marketplace.json.
+ * Остальные — installPath из installed_plugins.json (копия в ~/.claude/plugins/cache). Мёртвая сетевая папка — '' (t1300).
+ * @param {string} plug @param {string} market @param {any} entry @param {any} markets
+ */
+function pluginDir(plug, market, entry, markets) {
+  const m = markets && Object.hasOwn(markets, market) ? markets[market] : null;
+  const root = m && m.source && m.source.source === 'directory' ? String(m.installLocation || m.source.path || '') : '';
+  if (root && alive.ok(root)) {
+    const mj = readJson(path.join(root, '.claude-plugin', 'marketplace.json'));
+    const e = mj && Array.isArray(mj.plugins) ? mj.plugins.find((/** @type {any} */ p) => p && p.name === plug) : null;
+    if (e && typeof e.source === 'string') return path.resolve(root, e.source);
+  }
+  const dir = entry && typeof entry.installPath === 'string' ? entry.installPath : '';
+  return dir && alive.ok(dir) ? dir : '';
+}
+
+/**
+ * Главные агенты включённых плагинов Claude Code (t2028): файлы agents\*.md папки плагина с полем шапки kermach: main.
+ * Плагин scope user — агент системы (source 'user'); scope project или local — только в окне своего проекта (projectPath), source 'project'.
+ * Файлы ~/.claude/settings.json и plugins\installed_plugins.json только читаются.
+ * @param {string} home @param {string} projectPath живая папка проекта или ''
+ * @returns {NamedAgent[]}
+ */
+function pluginMains(home, projectPath) {
+  const inst = readJson(path.join(home, 'plugins', 'installed_plugins.json'));
+  const plugins = inst && inst.plugins && typeof inst.plugins === 'object' ? inst.plugins : null;
+  if (!plugins) return [];
+  const on = enabledPlugins(home, projectPath);
+  const markets = readJson(path.join(home, 'plugins', 'known_marketplaces.json'));
+  const here = projectPath ? path.resolve(projectPath).toLowerCase() : '';
+  /** @type {NamedAgent[]} */
+  const out = [];
+  for (const [key, list] of Object.entries(plugins)) {
+    const at = key.lastIndexOf('@');
+    if (on[key] !== true || at <= 0 || !Array.isArray(list)) continue;
+    const plug = key.slice(0, at);
+    for (const e of list) {
+      if (!e || typeof e !== 'object') continue;
+      const user = e.scope === 'user';
+      const mine = (e.scope === 'project' || e.scope === 'local') && !!here && typeof e.projectPath === 'string' && path.resolve(e.projectPath).toLowerCase() === here;
+      if (!user && !mine) continue;
+      const dir = pluginDir(plug, key.slice(at + 1), e, markets);
+      if (!dir) continue;
+      // Префикс --agent — имя из манифеста плагина, как его показывает Claude Code (claude plugin validate: «agents: плагин:агент»).
+      const man = readJson(path.join(dir, '.claude-plugin', 'plugin.json'));
+      const name = man && typeof man.name === 'string' && NAME_RE.test(man.name) ? man.name : plug;
+      if (!NAME_RE.test(name)) continue;
+      out.push(...readAgents(path.join(dir, 'agents'), user ? 'user' : 'project', name));
+    }
   }
   return out;
 }
 
 /**
- * Именованные агенты Claude для проекта (t251): ~/.claude/agents (CLAUDE_CONFIG_DIR, если задана, t1193) и <папка проекта>\.claude\agents.
- * Одно имя в обеих — берётся агент проекта, как у самого Claude. Порядок — по имени.
+ * Именованные агенты Claude для проекта (t251): ~/.claude/agents (CLAUDE_CONFIG_DIR, если задана, t1193) и <папка проекта>\.claude\agents,
+ * с t2028 — и главные агенты включённых плагинов Claude Code (pluginMains). Одно имя в обеих — берётся агент проекта, как у самого Claude.
+ * Порядок (t2028, слово Ростислава 17.11): сначала агенты проекта (source 'project'), потом агенты системы, в каждой части — по имени.
  * @param {string} projectPath
+ * @returns {NamedAgent[]}
  */
 function named(projectPath) {
-  const by = new Map();
   const home = process.env.CLAUDE_CONFIG_DIR ? path.resolve(process.env.CLAUDE_CONFIG_DIR) : path.join(os.homedir(), '.claude');
-  for (const a of readAgents(path.join(home, 'agents'), 'user')) by.set(a.name, a);
   // Мёртвый сетевой проект: readdirSync держал бы все окна 21 с (t1300).
-  if (projectPath && alive.ok(projectPath)) for (const a of readAgents(path.join(projectPath, '.claude', 'agents'), 'project')) by.set(a.name, a);
-  return [...by.values()].sort((a, b) => a.name.localeCompare(b.name));
+  const live = projectPath && alive.ok(projectPath) ? projectPath : '';
+  /** @type {Map<string, NamedAgent>} */
+  const sys = new Map();
+  /** @type {Map<string, NamedAgent>} */
+  const proj = new Map();
+  for (const a of readAgents(path.join(home, 'agents'), 'user')) sys.set(a.name, a);
+  for (const a of pluginMains(home, live)) (a.source === 'project' ? proj : sys).set(a.name, a);
+  if (live) for (const a of readAgents(path.join(live, '.claude', 'agents'), 'project')) proj.set(a.name, a);
+  for (const n of proj.keys()) sys.delete(n);
+  /** @param {NamedAgent} a @param {NamedAgent} b */
+  const byName = (a, b) => a.name.localeCompare(b.name);
+  return [...[...proj.values()].sort(byName), ...[...sys.values()].sort(byName)];
 }
 
 // Агент, запущенный руками в простом терминале (t406): «+ Терминал», потом claude. Вид вкладки задаётся при запуске и остаётся shell,
@@ -719,4 +829,4 @@ function pluginAgents(log) {
   });
 }
 
-module.exports = { register, list, listAsync, pluginAgents, kindOfAgent, promptFlag, takesPics, launchOf, extra, named, LOOK, CATALOG, NAME_RE, watchShells, agentRead, callerTab,pokeShell, pokeShells, runningIn, onRunning, agentNow, isShell, agentOfProcess };
+module.exports = { register, list, listAsync, pluginAgents, kindOfAgent, promptFlag, takesPics, launchOf, extra, named, LOOK, CATALOG, NAME_RE, agentNameOk, watchShells, agentRead, callerTab,pokeShell, pokeShells, runningIn, onRunning, agentNow, isShell, agentOfProcess };

@@ -351,7 +351,7 @@ A section with its own heading is kept as is.
 | `card` | the card where it was found | `t12` or empty |
 | `files` | which files it concerns | a list `[src/cart/delivery.ts]` |
 | `date` | when | `2026-10-12` |
-| `agent` | who wrote it | `codex`, `human` |
+| `agent` | who wrote it | `codex`, `human`; `kermach-auto <number>` — result of an automation run (t1919): such a note does not start automations with the "new note" event |
 | `how` | how reliable | `verified` — confirmed by a run, `guess` — not; or empty |
 | `until` | shelf life: the last day the entry is valid | `2026-12-31` or empty — no limit |
 | `repeats` | cards where the same cause was found again | a list `[t40, t55]` or empty |

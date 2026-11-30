@@ -38,6 +38,12 @@ contextBridge.exposeInMainWorld('tasks', {
   reopen: (project, id) => ipcRenderer.invoke('tasks:reopen', project, id),
   /** В роадмап проекта (t1163). @param {string} project @param {string} id */
   card: (project, id) => ipcRenderer.invoke('tasks:card', project, id),
+  /** «Решить в новой вкладке» (t2166): найденные и включённые агенты. */
+  agents: () => ipcRenderer.invoke('tasks:agents'),
+  /** Новая вкладка агента в окне проекта, дело — первым сообщением. @param {string} project @param {string} id @param {string} agent */
+  solve: (project, id, agent) => ipcRenderer.invoke('tasks:solve', project, id, agent),
+  /** Перейти на вкладку агента дела. @param {string} project @param {string} id */
+  agentGo: (project, id) => ipcRenderer.invoke('tasks:agentGo', project, id),
   /** @param {string} project @param {string} id @param {{ parent: string, after: string, section: string }} to */
   move: (project, id, to) => ipcRenderer.invoke('tasks:move', project, id, to),
   /** @param {string} project @param {string} parent @param {string} text */

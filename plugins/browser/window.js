@@ -3,7 +3,8 @@
 // адресная строка, назад, вперёд, обновить и тег webview во всё место вкладки. Вкладок сайта может быть несколько.
 // Подключается тегом <script> в index.html до project-page.js; та вызывает KermachBrowser(host) и даёт место в полосе.
 // Защиту гостя ставит главный процесс (main.js рядом): здесь только адрес и хранилище проекта (partition), остальное он перезапишет.
-// Ссылка в новом окне (target=_blank, window.open) приходит от главного процесса через onOpen и становится новой вкладкой сайта.
+// Ссылка в новом окне (target=_blank, window.open) приходит от главного процесса через onOpen и становится новой вкладкой сайта;
+// отметки «только для меня» и «открыл агент» она наследует от вкладки-родителя (t1975).
 // Адрес, по которому щёлкнули в терминале (t58), — тоже новая вкладка сайта: terminal.js зовёт window.KermachBrowserOpen.
 // Вкладки и адреса сохраняются на проект: страница шлёт весь список после каждой перемены (browser:save).
 // «Скриншот» (t38) — снимок видимой части страницы, путь к картинке — в терминал агента (host.agentTarget()), Enter не нажимается.
@@ -36,6 +37,7 @@
     agent: '<rect x="5" y="8" width="14" height="11" rx="2"/><path d="M12 4v4M9 13h.01M15 13h.01M9.5 16.5h5"/>',
     mark: '<path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z"/>',
     out: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+    folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
     globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
   };
   /**
@@ -53,6 +55,19 @@
     .bmark.dropb { box-shadow: inset 2px 0 0 var(--accent); } .bmark.dropa { box-shadow: inset -2px 0 0 var(--accent); }
     .bmrow.dropb { box-shadow: inset 0 2px 0 var(--accent); } .bmrow.dropa { box-shadow: inset 0 -2px 0 var(--accent); }
     .bbar .bb[data-b="mark"].on svg { fill: currentColor; }
+    .bmark.bfold.open { background: var(--accent-bg, var(--hover)); } .bmark.bfold.dropin, .bmrow.bmfold.dropin, .bmarks.dropin { box-shadow: inset 0 0 0 1px var(--accent); }
+    .bfoldbox { position: absolute; z-index: 6; min-width: 220px; max-width: 360px; max-height: 60%; overflow-y: auto; padding: 4px; border-radius: 6px; background: var(--panel, var(--bg));
+      border: 1px solid var(--line, rgba(141,145,165,.14)); box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+    .bfoldbox[hidden] { display: none; }
+    .bfoldbox .bfrow { display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 10px; border-radius: 4px; color: var(--text); font-size: 12px; cursor: default; }
+    .bfoldbox .bfrow span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .bfoldbox .bfrow svg { flex-shrink: 0; color: var(--muted); }
+    .bfoldbox .bfrow:hover { background: var(--hover); } .bfoldbox .bfrow.drag { opacity: .45; }
+    .bfoldbox .bfrow.dropb { box-shadow: inset 0 2px 0 var(--accent); } .bfoldbox .bfrow.dropa { box-shadow: inset 0 -2px 0 var(--accent); }
+    .bfoldbox .bfempty { padding: 6px 10px; color: var(--muted); font-size: 12px; }
+    .bmrow.bmfold { align-items: center; gap: 8px; color: var(--muted); } .bmrow.bmfold svg { flex-shrink: 0; }
+    .bmrow.bmfold span:last-child { margin-left: 0; max-width: none; color: var(--text); } /* имя папки — у значка, цветом названий; не как адрес закладки (.bmrow span:last-child ниже) */
+    .bmrow.bmin { padding-left: 34px; }
     .bview .bmsg .bmlist { display: flex; flex-direction: column; align-items: stretch; gap: 2px; width: min(420px, 90%); max-height: 100%; overflow-y: auto; }
     .bview .bmsg .bmhead { margin-bottom: 10px; text-align: center; }
     .bmrow { display: flex; gap: 12px; padding: 6px 10px; border-radius: 4px; color: var(--text); text-align: left; cursor: default; }
@@ -67,6 +82,19 @@
     .bvitem span:last-child { margin-left: auto; color: var(--muted); }
     .bvitem:hover { background: var(--hover); }
     .bvitem.on { color: var(--accent); background: var(--accent-bg); }
+    .bvsep { height: 1px; margin: 4px 6px; background: var(--line, rgba(141,145,165,.14)); }
+    .bvcap { padding: 4px 10px 2px; color: var(--muted); font-size: 11px; }
+    .bvperm, .bvshare { display: flex; gap: 8px; align-items: flex-start; padding: 5px 10px; border-radius: 4px; color: var(--text); font-size: 12px; cursor: default; white-space: normal; }
+    .bvperm:hover, .bvshare:hover { background: var(--hover); }
+    .bvperm .bvbox, .bvshare .bvbox { flex: none; width: 12px; height: 12px; margin-top: 1px; border: 1px solid var(--muted); border-radius: 3px; box-sizing: border-box; }
+    .bvperm.on .bvbox, .bvshare.on .bvbox { background: var(--accent); border-color: var(--accent); }
+    .bvperm.off, .bvshare.off { opacity: .45; }
+    .bpermask { position: fixed; z-index: 40; top: 46px; left: 50%; transform: translateX(-50%); width: min(640px, calc(100% - 32px)); box-sizing: border-box;
+      display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; background: var(--panel, var(--bg)); color: var(--text); font-size: 13px;
+      border: 1px solid var(--accent); box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+    .bpermask[hidden] { display: none; }
+    .bpermask .t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .bpermask .bnbtn { flex-shrink: 0; height: 26px; }
     .bnotes { flex-shrink: 0; display: flex; flex-direction: column; gap: 2px; max-height: 30%; overflow-y: auto; padding: 4px 8px; font-size: 12px; color: var(--text);
       border-bottom: 1px solid var(--line, rgba(141,145,165,.14)); }
     .bnotes[hidden] { display: none; }
@@ -157,12 +185,16 @@
   /**
    * @typedef {{ sid: string, url: string, title: string, pane: HTMLElement, input: HTMLInputElement, view: any, msg: HTMLElement,
    *   note: HTMLElement, btn: Record<'back' | 'fwd' | 'reload' | 'mark' | 'out' | 'shot' | 'pick' | 'notes' | 'desktop' | 'mobile' | 'tablet' | 'more' | 'dev' | 'human' | 'agent' | 'any', HTMLElement>, picking: boolean,
-   *   tab: { pos: number }, savedPos: number, kind: string, box: HTMLElement, untitled: boolean, badUrl: boolean, agent: boolean, human: boolean, site: string, any: boolean,
+   *   tab: { pos: number }, savedPos: number, kind: string, box: HTMLElement, untitled: boolean, badUrl: boolean, agent: boolean, human: boolean, site: string, any: boolean, byAgent: boolean,
    *   bar: HTMLElement, menu: HTMLElement, acts: { at: number, text: string }[], agentLine: boolean, actsBox: HTMLElement,
-   *   pickKind?: string, notesBox: HTMLElement, notes: { text: string, short: string, selector: string, note: string }[], asking?: (() => void) | null, sending?: boolean }} BTab
+   *   pickKind?: string, notesBox: HTMLElement, notes: { text: string, short: string, selector: string, note: string }[], asking?: (() => void) | null, sending?: boolean,
+   *   fold?: string, foldBox?: HTMLElement, busyN?: number, busyTimer?: ReturnType<typeof setTimeout> | 0, dlAsk?: any }} BTab
    * Пометки (t1474): pickKind 'note' — идёт выбор для пометки, notes — список панели, asking — открыто поле «Что поменять» (вызов закрывает его).
    * kind — 'desktop', 'mobile', 'tablet' или свой размер 'c:<id>' (t1146).
-   * @typedef {{ url: string, title: string }} Mark
+   * Папки закладок (t1959): fold — номер раскрытой на полосе папки ('' — ни одной), foldBox — её список под полосой.
+   * Агент работает во вкладке (t1961): busyN — сколько команд идёт сейчас, busyTimer — разовый таймер гашения значка.
+   * @typedef {{ url: string, title: string, folder?: string }} Mark
+   * @typedef {{ id: string, name: string }} Folder
    */
 
   /** @param {any} host место в окне от project-page.js */
@@ -191,8 +223,80 @@
     let shown = '';
     /** Снимки команды kermach browser, которые сейчас показывают вкладку (t387): номер гостя → сколько. @type {Map<number, number>} */
     const reveals = new Map();
+    /** Мигание значка (t1961): гаснет через 4 с после последней команды; команда без конца — через 60 с. */
+    const BUSY_MS = 4000, BUSY_MAX = 60000;
+    /** Агент начал (on) или закончил команду во вкладке: значок мигает, пока идут команды и BUSY_MS после последней. @param {BTab} s @param {boolean} on */
+    const busy = (s, on) => {
+      if (dead || !list.includes(s)) return;
+      s.busyN = Math.max(0, (s.busyN || 0) + (on ? 1 : -1));
+      if (s.busyTimer) clearTimeout(s.busyTimer);
+      s.busyTimer = setTimeout(() => {
+        s.busyTimer = 0;
+        s.busyN = 0;
+        if (!dead && list.includes(s)) host.setTab(s.sid, { busy: false });
+      }, s.busyN ? BUSY_MAX : BUSY_MS);
+      host.setTab(s.sid, { busy: true });
+    };
     /** Закладки проекта (t881) по порядку — от главного процесса (marks.js); пишет весь список setMarks. @type {Mark[]} */
     let marks = [];
+    /** Папки закладок (t1959) по порядку; на полосе — до закладок вне папок. У закладки в папке поле folder — номер папки. @type {Folder[]} */
+    let folders = [];
+    /** Номер папки, которую сейчас тянут мышью (порядок папок). */
+    let dragFold = '';
+    /** Разрешение агенту на этот проект (t1953, perms.js): сам открывает вкладки (с t2036 — сразу на все сайты). До ответа главного процесса — выключено. */
+    let perms = { open: false };
+    /**
+     * Вопрос человеку (t2112): агенту отказано в kermach browser open — строка поверх окна «Агент хочет открыть сайт …».
+     * Видна и без вкладок браузера: до t2112 выключатель жил только в меню «⋯» панели вкладки. Одна строка на окно: новый отказ меняет адрес.
+     * «Разрешить» включает то же разрешение, что пункт меню (setPerms → browser:perms-set, perms.js), и только по настоящему щелчку (isTrusted):
+     * cli.js зовёт сюда лишь показ строки, а адрес агента идёт в текст через textContent.
+     */
+    const ask = document.createElement('div');
+    ask.className = 'bpermask';
+    ask.hidden = true;
+    const askText = document.createElement('span');
+    askText.className = 't';
+    const askYes = document.createElement('button');
+    askYes.className = 'bnbtn main';
+    askYes.dataset.a = 'allow';
+    const askNo = document.createElement('button');
+    askNo.className = 'bnbtn';
+    askNo.dataset.a = 'later';
+    ask.append(askText, askYes, askNo);
+    let askUrl = '';
+    const askLabel = () => {
+      askText.textContent = I18n.t('browser.askOpenText', 'Агент хочет открыть сайт {url}. Разрешить агенту самому открывать вкладки браузера в этом проекте?', { url: askUrl });
+      askYes.textContent = I18n.t('browser.askOpenAllow', 'Разрешить');
+      askNo.textContent = I18n.t('browser.askOpenLater', 'Не сейчас');
+    };
+    const askHide = () => { ask.hidden = true; askUrl = ''; };
+    /** Разрешение пришло (меню, другое окно, строка) — включённое прячет строку. @param {any} r */
+    const takePerms = (r) => { perms = { open: r.open === true }; if (perms.open) askHide(); };
+    askYes.onclick = (e) => {
+      if (!e.isTrusted || dead) return;
+      askYes.disabled = true;
+      b.setPerms({ open: true }).then((/** @type {any} */ r) => { if (r && !r.error) takePerms(r); else host.log(`разрешения агенту: ${r && r.error}`); })
+        .catch((/** @type {any} */ e2) => host.log(`разрешения агенту: ${e2}`)).finally(() => { askYes.disabled = false; });
+    };
+    askNo.onclick = (e) => { if (e.isTrusted) askHide(); };
+    document.body.appendChild(ask);
+    offs.push(() => ask.remove());
+    offs.push(I18n.onChange(() => { if (askUrl) askLabel(); }));
+    // Показ строки для cli.js (openTab при отказе). Ответ shown — строка на виду; адрес уже проверен там, здесь — ещё раз.
+    w.KermachBrowserAskOpen = (/** @type {unknown} */ url) => {
+      let href = '';
+      if (typeof url === 'string' && url.length <= 4096) {
+        try { const u = new URL(url); if (u.protocol === 'http:' || u.protocol === 'https:') href = u.href; } catch {}
+      }
+      if (dead || !href) return { shown: false };
+      askUrl = href.length > 200 ? `${href.slice(0, 200)}…` : href;
+      askLabel();
+      ask.hidden = false;
+      return { shown: true };
+    };
+    offs.push(() => { if (w.KermachBrowserAskOpen) delete w.KermachBrowserAskOpen; });
+    /** Общий вход с другими проектами (t1995, shared.js). До ответа главного процесса — выключено; busy — идёт перенос входов. */
+    let shared = { on: false, busy: false };
     /** Адрес закладки, которую сейчас тянут мышью (порядок закладок). */
     let dragUrl = '';
     if (!document.getElementById('bmarksCss')) {
@@ -238,7 +342,7 @@
       timer = setTimeout(() => {
         timer = 0;
         for (const x of list) x.savedPos = x.tab.pos;
-        b.save(list.filter((x) => x.url).map((x) => ({ id: x.sid, url: x.url, title: x.title, pos: posOf(x), view: x.kind === 'desktop' ? undefined : x.kind, agent: x.agent || undefined, human: x.human || undefined, site: x.agent && x.site || undefined, any: x.agent && x.any || undefined })),
+        b.save(list.filter((x) => x.url).map((x) => ({ id: x.sid, url: x.url, title: x.title, pos: posOf(x), view: x.kind === 'desktop' ? undefined : x.kind, agent: x.agent || undefined, human: x.human || undefined, site: x.agent && x.site || undefined, any: x.agent && x.any || undefined, byAgent: x.agent && x.byAgent || undefined })),
           list.filter((x) => !x.url).length);
       }, SAVE_MS);
     }
@@ -277,10 +381,10 @@
       for (const k of /** @type {const} */ (['desktop', 'mobile', 'tablet'])) s.btn[k].classList.toggle('on', s.kind === k);
       // «Свои размеры» (t1146): видна, когда в «Настройках» есть свои; горит, когда вкладка в одном из них, подпись — его имя.
       const mine = sizeOf(s.kind);
-      s.btn.more.style.display = views.custom.length ? '' : 'none';
+      // t1953: кнопка видна всегда — в её меню ещё и разрешения агенту на проект.
       s.btn.more.classList.toggle('on', isCustom(s.kind));
       s.btn.more.title = isCustom(s.kind) && mine ? I18n.t('browser.vid', 'Вид: {v1}', { v1: `${/** @type {any} */ (mine).name} ${mine.width} × ${mine.height}` })
-        : I18n.t('browser.svoiRazmery', 'Свои размеры');
+        : views.custom.length ? I18n.t('browser.svoiRazmeryIPrava', 'Свои размеры и разрешения агенту') : I18n.t('browser.pravaAgentu', 'Разрешения агенту для этого проекта');
       let dev = false;
       try { dev = !!v && v.isDevToolsOpened(); } catch {}
       s.btn.dev.classList.toggle('off', !v);
@@ -295,6 +399,8 @@
       s.btn.agent.classList.toggle('on', s.agent);
       s.btn.agent.title = s.agent ? I18n.t('browser.agentuOn', 'Вкладка отдана агенту: Claude может нажимать, заполнять поля и открывать адреса в ней. Щёлкните, чтобы забрать.')
         : I18n.t('browser.agentuOff', 'Отдать вкладку агенту: Claude сможет нажимать, заполнять поля и открывать адреса в ней. Читать страницу он может и без этого.');
+      // Вкладку открыл агент (t1954, kermach browser open): он же может её закрыть — человек видит это в подсказке кнопки.
+      if (s.agent && s.byAgent) s.btn.agent.title += ' ' + I18n.t('browser.otkrylAgent', 'Эту вкладку открыл агент: он может закрыть её сам (kermach browser close).');
       // «Все сайты» (решение пользователя 09.10): видна при включённом «Агенту». Выключена — агент действует только на сайте, открытом при включении.
       s.btn.any.style.display = s.agent ? '' : 'none';
       s.btn.any.classList.toggle('on', s.any);
@@ -352,7 +458,7 @@
      */
     function toggleMenu(s) {
       const m = s.menu;
-      if (!m.hidden || !views.custom.length) { m.hidden = true; return; }
+      if (!m.hidden) { m.hidden = true; return; }
       m.innerHTML = '';
       for (const c of views.custom) {
         const it = document.createElement('div');
@@ -367,8 +473,70 @@
         it.onclick = () => { m.hidden = true; setView(s, `c:${c.id}`); };
         m.appendChild(it);
       }
+      // Разрешения агенту на проект (t1953): свой класс, а не .bvitem — пункты своих размеров считает проверка t1146.
+      if (views.custom.length) { const sep = document.createElement('div'); sep.className = 'bvsep'; m.appendChild(sep); }
+      const cap = document.createElement('div');
+      cap.className = 'bvcap';
+      cap.textContent = I18n.t('browser.dlyaProekta', 'Для этого проекта:');
+      m.appendChild(cap);
+      // Один выключатель (t2036, Ростислав 17.11): вкладка, которую агент открыл сам, сразу с «Агенту» и «Все сайты».
+      // Пункта «Агенту можно все сайты» больше нет; «Все сайты» на своей вкладке человек по-прежнему снимает кнопкой на панели.
+      const it = document.createElement('div');
+      it.className = 'bvperm';
+      it.dataset.p = 'open';
+      it.classList.toggle('on', perms.open);
+      const box = document.createElement('span');
+      box.className = 'bvbox';
+      const t = document.createElement('span');
+      t.textContent = I18n.t('browser.agentMozhetOtkryvat', 'Агент может сам открывать вкладки');
+      it.title = I18n.t('browser.agentMozhetOtkryvatHint', 'Команда kermach browser open: агент открывает вкладку без вашего щелчка, сразу с «Агенту» и «Все сайты»');
+      it.append(box, t);
+      it.onclick = () => {
+        b.setPerms({ open: !perms.open }).then((/** @type {any} */ r) => { if (r && !r.error) takePerms(r); m.hidden = true; })
+          .catch((/** @type {any} */ e) => host.log(`разрешения агенту: ${e}`));
+      };
+      m.appendChild(it);
+      // Общий вход с другими проектами (t1995): свой класс .bvshare — проверка t1953 считает пункты .bvperm.
+      const sh = document.createElement('div');
+      sh.className = 'bvshare';
+      sh.classList.toggle('on', shared.on);
+      sh.classList.toggle('off', shared.busy);
+      const sbox = document.createElement('span');
+      sbox.className = 'bvbox';
+      const st = document.createElement('span');
+      st.textContent = I18n.t('browser.obshchiyVhod', 'Общий вход с другими проектами');
+      sh.title = I18n.t('browser.obshchiyVhodHint', 'Вошли на сайт в одном отмеченном проекте — вход есть во всех отмеченных. Вход во вкладке «только для вас» виден только во вкладках «только для вас». При включении входы этого проекта переносятся к отмеченным, если этого сайта у них ещё нет (страницы откроются заново)');
+      sh.append(sbox, st);
+      sh.onclick = () => {
+        if (shared.busy) return;
+        shared.busy = true;
+        m.hidden = true;
+        b.setShared(!shared.on).then((/** @type {any} */ r) => { shared.busy = false; if (r && !r.error) takeShared(r); else host.log(`общий вход: ${r ? r.error : 'нет ответа'}`); })
+          .catch((/** @type {any} */ e) => { shared.busy = false; host.log(`общий вход: ${e}`); });
+      };
+      m.appendChild(sh);
       m.style.left = `${s.btn.more.offsetLeft}px`;
       m.hidden = false;
+    }
+
+    /**
+     * Ответ «Общего входа» (t1995): { on, partition }. Хранилище сменилось — теги открытых вкладок сайта пересоздаются на новом:
+     * хранилище тега после вставки не меняется (как «только для меня», t885). Страница при этом открывается заново.
+     * @param {any} r
+     */
+    function takeShared(r) {
+      if (!r || typeof r.partition !== 'string' || !r.partition) return;
+      shared.on = r.on === true;
+      if (r.partition === partition) return;
+      partition = r.partition;
+      for (const x of list) {
+        if (!x.view) continue;
+        const url = x.url;
+        x.view.remove();
+        x.view = null;
+        if (url) attach(x, url);
+        buttons(x);
+      }
     }
 
     /** Переключить вид вкладки (t207). @param {BTab} s @param {string} kind 'desktop', 'mobile', 'tablet' или 'c:<id>' (t1146) */
@@ -394,7 +562,7 @@
       s.note.title = '';
       s.note.style.cursor = '';
       clearTimeout(Number(s.note.dataset.timer));
-      s.note.dataset.timer = String(setTimeout(() => { if (s.acts && s.acts.length && s.agentLine) showAgent(s); else s.note.hidden = true; }, NOTE_MS));
+      s.note.dataset.timer = String(setTimeout(() => { if (s.dlAsk) { downloadAsk(s, s.dlAsk); return; } if (s.acts && s.acts.length && s.agentLine) showAgent(s); else s.note.hidden = true; }, NOTE_MS));
     }
 
     /** Строка «Агент: …» (t1236): последнее действие, остаётся до щелчка человека в странице. Щелчок по ней — список действий. @param {BTab} s */
@@ -448,7 +616,51 @@
      * Строка о загрузке файла с сайта (t132; файл кладёт главный процесс в папку «Загрузки», plugins\browser\main.js).
      * @param {BTab} s @param {{ state?: unknown, name?: unknown, received?: unknown, total?: unknown }} m
      */
+    /**
+     * Вопрос «Сохранить файл?» (t2096): сайт начал загрузку, файл ждёт во временной папке. Строка у адреса остаётся до ответа,
+     * кнопки «Сохранить» и «Не сохранять» отвечают главному процессу (browser:download-answer). Без ответа главный процесс отменит загрузку через 5 минут.
+     * @param {BTab} s @param {any} m
+     */
+    function downloadAsk(s, m) {
+      const id = String(m.id || '');
+      if (!id) return;
+      const name = String(m.name || '').slice(0, 200);
+      const from = String(m.from || '').slice(0, 200);
+      const total = Number(m.total) || 0;
+      s.dlAsk = m;
+      clearTimeout(Number(s.note.dataset.timer));
+      s.note.classList.remove('agentline');
+      s.note.title = '';
+      s.note.style.cursor = '';
+      s.note.style.maxWidth = '75%';
+      const text = document.createElement('span');
+      text.textContent = I18n.t('browser.dlAsk', 'Сайт {from} хочет сохранить файл {name}{size}. Сохранить в «Загрузки»?', { from: from, name: name, size: total ? ` (${size(total)})` : '' });
+      /** @param {boolean} yes @param {string} label */
+      const btn = (yes, label) => {
+        const el = document.createElement('button');
+        el.className = yes ? 'bnbtn main' : 'bnbtn';
+        el.dataset.dl = yes ? 'yes' : 'no';
+        el.style.marginLeft = '6px';
+        el.textContent = label;
+        el.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          if (s.dlAsk !== m) return;
+          s.dlAsk = null;
+          s.note.style.maxWidth = '';
+          const r = await b.downloadAnswer(id, yes);
+          if (r && r.error) note(s, I18n.t('browser.dlGone', 'Загрузки {name} уже нет: {error}', { name: name, error: r.error }));
+          else if (!yes) note(s, I18n.t('browser.zagruzkaOtmenena', 'Загрузка отменена: {name}', { name: name }));
+        });
+        return el;
+      };
+      s.note.replaceChildren(text, btn(true, I18n.t('browser.dlSave', 'Сохранить')), btn(false, I18n.t('browser.dlNo', 'Не сохранять')));
+      s.note.hidden = false;
+    }
+
     function downloadNote(s, m) {
+      if (m.state === 'ask') { downloadAsk(s, m); return; }
+      // Ответа не было, а загрузка кончилась сама (вкладка ушла, 5 минут) — вопрос снимается.
+      if (s.dlAsk && m.state !== 'start' && m.state !== 'progress') { s.dlAsk = null; s.note.style.maxWidth = ''; }
       const name = String(m.name || '').slice(0, 200);
       const got = Number(m.received) || 0;
       const total = Number(m.total) || 0;
@@ -663,16 +875,28 @@
     }
 
     /**
-     * Весь список закладок → главный процесс; он отвечает записанным (после своей проверки) и рассылает другим окнам проекта.
-     * Полоса перерисовывается сразу, не дожидаясь ответа. @param {Mark[]} next
+     * Ответ главного процесса о закладках: { marks, folders } (t1959) или прежний список закладок. Чужое — false, ничего не меняется.
+     * @param {any} v
      */
-    function saveMarks(next) {
+    function takeMarks(v) {
+      if (Array.isArray(v)) { marks = v; folders = []; return true; }
+      if (!v || !Array.isArray(v.marks)) return false;
+      marks = v.marks;
+      folders = Array.isArray(v.folders) ? v.folders : [];
+      return true;
+    }
+
+    /**
+     * Все закладки и папки → главный процесс; он отвечает записанным (после своей проверки) и рассылает другим окнам проекта.
+     * Полоса перерисовывается сразу, не дожидаясь ответа. @param {Mark[]} next @param {Folder[]} [nextFolders] без него — папки прежние
+     */
+    function saveMarks(next, nextFolders = folders) {
       marks = next;
+      folders = nextFolders;
       redrawMarks();
-      Promise.resolve().then(() => b.setMarks(next)).then((/** @type {any} */ r) => {
+      Promise.resolve().then(() => b.setMarks({ marks: next, folders: nextFolders })).then((/** @type {any} */ r) => {
         if (dead) return;
-        if (!Array.isArray(r)) { host.log(`закладки не сохранены: ${r && r.error || 'нет ответа'}`); return; }
-        marks = r;
+        if (!takeMarks(r)) { host.log(`закладки не сохранены: ${r && r.error || 'нет ответа'}`); return; }
         redrawMarks();
       }).catch((/** @type {any} */ e) => host.log(`закладки не сохранены: ${e}`));
     }
@@ -690,46 +914,123 @@
      * @param {BTab} s @param {string} url
      */
     function openMark(s, url) {
+      closeFold(s);
       if (!s.url) { s.input.value = url; go(s); } else open({ url, select: true });
     }
 
-    /** Правый щелчок по закладке: «Переименовать» — окошко имени, как у терминала; «Удалить». @param {string} url @param {number} x @param {number} y */
+    /** Закладка с другой папкой: '' — вне папок, поля folder тогда нет совсем (как в файле). @param {Mark} m @param {string} fid */
+    const inFolder = (m, fid) => { const { folder, ...rest } = m; return fid ? { ...rest, folder: fid } : rest; };
+    /** Папка закладки, если она есть в списке папок. @param {Mark} m */
+    const folderOf = (m) => (m.folder && folders.some((f) => f.id === m.folder) ? m.folder : '');
+
+    /**
+     * Новая папка (t1959): окошко имени, папка — в конец списка папок. into — адрес закладки, которая сразу уходит в новую папку.
+     * @param {string} [into]
+     */
+    async function newFolder(into) {
+      const name = await w.Dialogs.rename({ value: '', title: I18n.t('browser.folderName', 'Имя папки'), max: 100 });
+      if (dead || !name) return;
+      const id = `f${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
+      const next = [...folders, { id, name }];
+      saveMarks(into ? marks.map((k) => (k.url === into ? inFolder(k, id) : k)) : marks, next);
+    }
+
+    /**
+     * Правый щелчок по закладке: «Переименовать» — окошко имени, как у терминала; «Убрать из папки» у закладки в папке (t1959);
+     * «Новая папка» — с этой закладкой внутри; «Удалить». @param {string} url @param {number} x @param {number} y
+     */
     async function markMenu(url, x, y) {
       const D = w.Dialogs;
-      const pick = await D.menu(x, y, [{ id: 'rename', label: I18n.t('common.rename', 'Переименовать'), icon: 'pen' }, '-',
-        { id: 'delete', label: I18n.t('common.delete', 'Удалить'), icon: 'trash', danger: true }]);
+      const was = marks.find((k) => k.url === url);
+      const items = [{ id: 'rename', label: I18n.t('common.rename', 'Переименовать'), icon: 'pen' }];
+      if (was && folderOf(was)) items.push({ id: 'out', label: I18n.t('browser.folderOut', 'Убрать из папки'), icon: 'folder' });
+      items.push({ id: 'folder', label: I18n.t('browser.folderNew', 'Новая папка'), icon: 'folder' });
+      const pick = await D.menu(x, y, [...items, '-', { id: 'delete', label: I18n.t('common.delete', 'Удалить'), icon: 'trash', danger: true }]);
       const m = marks.find((k) => k.url === url);
       if (dead || !m) return;
       if (pick === 'delete') saveMarks(marks.filter((k) => k !== m));
+      else if (pick === 'out') outOfFolder(url);
+      else if (pick === 'folder') await newFolder(url);
       else if (pick === 'rename') {
         const title = await D.rename({ value: m.title, title: I18n.t('browser.markRename', 'Имя закладки'), max: 300 });
         const now = marks.find((k) => k.url === url);
-        if (!dead && title && now) saveMarks(marks.map((k) => (k === now ? { url, title } : k)));
+        if (!dead && title && now) saveMarks(marks.map((k) => (k === now ? { ...k, title } : k)));
       }
     }
 
-    /** Перенести закладку from перед to или после неё (порядок мышью). @param {string} from @param {string} to @param {boolean} after */
+    /**
+     * Правый щелчок по папке (t1959): «Переименовать»; «Удалить» — только у пустой папки, чтобы закладки не пропали вместе с ней; «Новая папка».
+     * @param {string} fid @param {number} x @param {number} y
+     */
+    async function folderMenu(fid, x, y) {
+      const D = w.Dialogs;
+      const empty = !marks.some((k) => k.folder === fid);
+      const items = [{ id: 'rename', label: I18n.t('common.rename', 'Переименовать'), icon: 'pen' }, { id: 'folder', label: I18n.t('browser.folderNew', 'Новая папка'), icon: 'folder' }];
+      const pick = await D.menu(x, y, empty ? [...items, '-', { id: 'delete', label: I18n.t('common.delete', 'Удалить'), icon: 'trash', danger: true }] : items);
+      const f = folders.find((k) => k.id === fid);
+      if (dead || !f) return;
+      if (pick === 'folder') await newFolder();
+      else if (pick === 'delete') {
+        // Пока меню было открыто, закладку могли перетащить в папку из другого окна: удаляется только всё ещё пустая.
+        if (!marks.some((k) => k.folder === fid)) saveMarks(marks, folders.filter((k) => k.id !== fid));
+      } else if (pick === 'rename') {
+        const name = await D.rename({ value: f.name, title: I18n.t('browser.folderName', 'Имя папки'), max: 100 });
+        if (!dead && name && folders.some((k) => k.id === fid)) saveMarks(marks, folders.map((k) => (k.id === fid ? { ...k, name } : k)));
+      }
+    }
+
+    /**
+     * Перенести закладку from перед to или после неё (порядок мышью). Закладка встаёт туда же, где to: в его папку или вне папок (t1959).
+     * @param {string} from @param {string} to @param {boolean} after
+     */
     function moveMark(from, to, after) {
       const m = marks.find((k) => k.url === from);
       if (!m || from === to) return;
       const next = marks.filter((k) => k !== m);
       const i = next.findIndex((k) => k.url === to);
       if (i < 0) return;
-      next.splice(after ? i + 1 : i, 0, m);
+      next.splice(after ? i + 1 : i, 0, inFolder(m, folderOf(next[i])));
       saveMarks(next);
     }
 
+    /** Закладку — в папку fid (t1959), последней в ней. @param {string} url @param {string} fid */
+    function intoFolder(url, fid) {
+      const m = marks.find((k) => k.url === url);
+      if (!m || !folders.some((f) => f.id === fid) || m.folder === fid) return;
+      saveMarks([...marks.filter((k) => k !== m), inFolder(m, fid)]);
+    }
+
+    /** Закладку — из папки на полосу, последней среди закладок вне папок (t1959). @param {string} url */
+    function outOfFolder(url) {
+      const m = marks.find((k) => k.url === url);
+      if (!m || !folderOf(m)) return;
+      saveMarks([...marks.filter((k) => k !== m), inFolder(m, '')]);
+    }
+
+    /** Перенести папку from перед to или после неё (порядок папок мышью). @param {string} from @param {string} to @param {boolean} after */
+    function moveFolder(from, to, after) {
+      const f = folders.find((k) => k.id === from);
+      if (!f || from === to) return;
+      const next = folders.filter((k) => k !== f);
+      const i = next.findIndex((k) => k.id === to);
+      if (i < 0) return;
+      next.splice(after ? i + 1 : i, 0, f);
+      saveMarks(marks, next);
+    }
+
     /**
-     * Элемент закладки: в полосе (row = false) или строкой в пустой вкладке. Щелчок — открыть, правый щелчок — меню, перетащить — порядок.
-     * @param {BTab} s @param {Mark} m @param {boolean} row
+     * Элемент закладки: в полосе ('bar'), строкой в пустой вкладке ('row') или строкой раскрытой папки ('fold', t1959).
+     * Щелчок — открыть, правый щелчок — меню, перетащить — порядок; бросили на закладку в папке — в эту папку, на закладку вне папок — из папки.
+     * @param {BTab} s @param {Mark} m @param {'bar' | 'row' | 'fold'} kind
      */
-    function markEl(s, m, row) {
+    function markEl(s, m, kind) {
+      const row = kind !== 'bar';
       const el = document.createElement('div');
-      el.className = row ? 'bmrow' : 'bmark';
+      el.className = kind === 'bar' ? 'bmark' : kind === 'fold' ? 'bfrow' : folderOf(m) ? 'bmrow bmin' : 'bmrow';
       el.title = `${m.title}\n${m.url}`;
       el.draggable = true;
-      if (!row) el.innerHTML = glyph('globe', 12);
-      for (const text of row ? [m.title, shortUrl(m.url)] : [m.title]) {
+      if (kind !== 'row') el.innerHTML = glyph('globe', 12);
+      for (const text of kind === 'row' ? [m.title, shortUrl(m.url)] : [m.title]) {
         const span = document.createElement('span');
         span.textContent = text;
         el.appendChild(span);
@@ -761,15 +1062,110 @@
         ev.preventDefault();
         ev.stopPropagation();
         unmark();
-        moveMark(dragUrl, m.url, side(ev));
+        const from = dragUrl;
+        dragUrl = '';
+        moveMark(from, m.url, side(ev));
       });
       return el;
     }
 
-    /** Полоса закладок под адресом: нет закладок — полосы нет, место не занимает. @param {BTab} s */
+    /**
+     * Папка (t1959): на полосе ('bar') — щелчок раскрывает список под полосой; в пустой вкладке ('row') — заголовок над её закладками.
+     * Правый щелчок — меню папки. Бросили закладку — она уходит в папку; папку тянут на другую папку — порядок папок.
+     * @param {BTab} s @param {Folder} f @param {'bar' | 'row'} kind
+     */
+    function folderEl(s, f, kind) {
+      const el = document.createElement('div');
+      el.className = kind === 'bar' ? `bmark bfold${s.fold === f.id ? ' open' : ''}` : 'bmrow bmfold';
+      el.dataset.fold = f.id;
+      el.title = f.name;
+      el.innerHTML = glyph('folder', kind === 'bar' ? 12 : 14);
+      const span = document.createElement('span');
+      span.textContent = f.name;
+      el.appendChild(span);
+      if (kind === 'bar') el.onclick = () => { if (s.fold === f.id) closeFold(s); else { s.fold = f.id; drawMarks(s); } };
+      el.oncontextmenu = (ev) => { ev.preventDefault(); ev.stopPropagation(); folderMenu(f.id, ev.clientX, ev.clientY).catch((e) => host.log(`меню папки: ${e}`)); };
+      const side = (/** @type {DragEvent} */ ev) => {
+        const r = el.getBoundingClientRect();
+        return kind === 'row' ? ev.clientY > r.top + r.height / 2 : ev.clientX > r.left + r.width / 2;
+      };
+      const unmark = () => el.classList.remove('dropa', 'dropb', 'dropin');
+      el.draggable = kind === 'bar';
+      el.addEventListener('dragstart', (ev) => {
+        dragFold = f.id;
+        el.classList.add('drag');
+        if (ev.dataTransfer) { ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/x-kermach-folder', f.id); }
+      });
+      el.addEventListener('dragend', () => { dragFold = ''; el.classList.remove('drag'); });
+      el.addEventListener('dragover', (ev) => {
+        if (dragUrl) { ev.preventDefault(); ev.stopPropagation(); el.classList.add('dropin'); return; }
+        if (!dragFold || dragFold === f.id) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        const after = side(ev);
+        el.classList.toggle('dropa', after);
+        el.classList.toggle('dropb', !after);
+      });
+      el.addEventListener('dragleave', unmark);
+      el.addEventListener('drop', (ev) => {
+        if (!dragUrl && !dragFold) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        unmark();
+        const url = dragUrl, fold = dragFold;
+        dragUrl = dragFold = '';
+        if (url) intoFolder(url, f.id); else moveFolder(fold, f.id, side(ev));
+      });
+      return el;
+    }
+
+    /**
+     * Свернуть раскрытую папку вкладки (t1959). Полоса не перерисовывается: сворачивание идёт и по mousedown,
+     * и замена кнопок под мышью съела бы щелчок по закладке на полосе. @param {BTab} s
+     */
+    function closeFold(s) {
+      s.fold = '';
+      if (s.foldBox) { s.foldBox.hidden = true; s.foldBox.replaceChildren(); }
+      for (const el of s.bar.querySelectorAll('.bfold.open')) el.classList.remove('open');
+    }
+
+    /**
+     * Список раскрытой папки под её кнопкой на полосе (t1959). Список — в панели вкладки, а не в полосе: у полосы overflow hidden, внутри он обрезался бы.
+     * Папки больше нет (удалили в другом окне) — список закрыт. @param {BTab} s
+     */
+    function drawFold(s) {
+      if (!s.foldBox) {
+        const box = document.createElement('div');
+        box.className = 'bfoldbox';
+        box.hidden = true;
+        s.pane.appendChild(box);
+        s.foldBox = box;
+      }
+      const box = s.foldBox;
+      const btn = s.fold && !s.bar.hidden ? /** @type {HTMLElement | null} */ (s.bar.querySelector(`.bfold[data-fold="${s.fold}"]`)) : null;
+      if (!btn) { s.fold = ''; box.hidden = true; box.replaceChildren(); return; }
+      const inside = marks.filter((m) => m.folder === s.fold);
+      if (inside.length) box.replaceChildren(...inside.map((m) => markEl(s, m, 'fold')));
+      else {
+        const empty = document.createElement('div');
+        empty.className = 'bfempty';
+        empty.textContent = I18n.t('browser.folderEmpty', 'Папка пуста — перетащите сюда закладку');
+        box.replaceChildren(empty);
+      }
+      box.hidden = false;
+      box.style.top = `${s.bar.offsetTop + s.bar.offsetHeight}px`;
+      box.style.left = `${Math.max(0, Math.min(s.bar.offsetLeft + btn.offsetLeft - s.bar.scrollLeft, s.pane.clientWidth - box.offsetWidth - 4))}px`;
+    }
+
+    /**
+     * Полоса закладок под адресом: сначала папки (t1959), потом закладки вне папок. Нет ни закладок, ни папок — полосы нет, место не занимает.
+     * Раскрытая папка остаётся раскрытой и после записи закладок: список рисуется заново.
+     * @param {BTab} s
+     */
     function drawMarks(s) {
-      s.bar.replaceChildren(...marks.map((m) => markEl(s, m, false)));
-      s.bar.hidden = !marks.length;
+      s.bar.replaceChildren(...folders.map((f) => folderEl(s, f, 'bar')), ...marks.filter((m) => !folderOf(m)).map((m) => markEl(s, m, 'bar')));
+      s.bar.hidden = !marks.length && !folders.length;
+      drawFold(s);
     }
 
     /** Тег webview — только когда есть адрес: пустая вкладка ждёт ввода. @param {BTab} s @param {string} url */
@@ -835,7 +1231,9 @@
       const head = document.createElement('div');
       head.className = 'bmhead';
       head.textContent = text;
-      box.append(head, ...marks.map((m) => markEl(s, m, true)));
+      // Папки (t1959): заголовок папки и под ним её закладки с отступом, потом закладки вне папок — как на полосе.
+      const rows = folders.flatMap((f) => [folderEl(s, f, 'row'), ...marks.filter((m) => m.folder === f.id).map((m) => markEl(s, m, 'row'))]);
+      box.append(head, ...rows, ...marks.filter((m) => !folderOf(m)).map((m) => markEl(s, m, 'row')));
       s.msg.replaceChildren(box);
     }
 
@@ -879,15 +1277,16 @@
      * Новая вкладка сайта. Без адреса — пустая, курсор в адресной строке.
      * pos — место в полосе из файла (t133). Вкладка из файла без места — после терминалов (Infinity); новая (без id) — в конец полосы.
      * view — вид из файла (t207), нет — «Компьютер». agent — отметка «Агенту» из файла (t382); новая вкладка не отдана.
-     * @param {{ id?: string, url?: string, title?: string, pos?: number, view?: string, agent?: boolean, human?: boolean, site?: string, any?: boolean, select: boolean }} o
+     * byAgent (t1954) — вкладку открыл агент командой kermach browser open: только такую он может закрыть сам. Держится, пока вкладка отдана агенту.
+     * @param {{ id?: string, url?: string, title?: string, pos?: number, view?: string, agent?: boolean, human?: boolean, site?: string, any?: boolean, byAgent?: boolean, select: boolean }} o
      */
     function open(o) {
       const sid = o.id || `b:${crypto.randomUUID()}`;
       /** @type {BTab} */
       const s = /** @type {any} */ ({ sid, url: '', title: o.title || I18n.t('browser.novayaVkladka', 'Новая вкладка'), untitled: !o.title, badUrl: false, view: null, picking: false,
-        kind: o.view && sizeOf(o.view) ? o.view : 'desktop', agent: o.agent === true, site: typeof o.site === 'string' ? o.site : '', any: o.agent === true && o.any === true });
+        kind: o.view && sizeOf(o.view) ? o.view : 'desktop', agent: o.agent === true, site: typeof o.site === 'string' ? o.site : '', any: o.agent === true && o.any === true, byAgent: o.agent === true && o.byAgent === true });
       s.human = o.human === true;
-      if (s.human) { s.agent = false; s.any = false; s.site = ''; }
+      if (s.human) { s.agent = false; s.any = false; s.site = ''; s.byAgent = false; }
       // Окно может попросить фокус ещё внутри addTab (раскладка восстанавливает часть с фокусом, t419), когда поля ввода и страницы ещё нет:
       // тогда фокус ставится в конце open(), если вкладка всё ещё выбрана.
       let focusLater = false;
@@ -900,6 +1299,7 @@
         pos: o.id ? (Number.isInteger(o.pos) ? o.pos : Infinity) : undefined,
         focus,
         close: () => {
+          if (s.busyTimer) { clearTimeout(s.busyTimer); s.busyTimer = 0; }
           const i = list.indexOf(s);
           if (i >= 0) list.splice(i, 1);
           persist();
@@ -946,6 +1346,36 @@
         s.bar.scrollLeft += e.deltaY;
         e.preventDefault();
       }, { passive: false });
+      // Папки (t1959): закладку из папки бросили на пустое место полосы — она уходит из папки в конец полосы.
+      // Правый щелчок по пустому месту полосы — «Новая папка». Прокрутили полосу — раскрытый список встаёт под свою кнопку.
+      s.bar.addEventListener('dragover', (e) => {
+        const m = dragUrl ? marks.find((k) => k.url === dragUrl) : null;
+        if (!m || !folderOf(m)) return;
+        e.preventDefault();
+        s.bar.classList.add('dropin');
+      });
+      s.bar.addEventListener('dragleave', (e) => { if (e.target === s.bar) s.bar.classList.remove('dropin'); });
+      s.bar.addEventListener('drop', (e) => {
+        s.bar.classList.remove('dropin');
+        if (!dragUrl) return;
+        e.preventDefault();
+        const url = dragUrl;
+        dragUrl = '';
+        outOfFolder(url);
+      });
+      s.bar.addEventListener('contextmenu', (e) => {
+        if (e.target !== s.bar) return;
+        e.preventDefault();
+        w.Dialogs.menu(e.clientX, e.clientY, [{ id: 'folder', label: I18n.t('browser.folderNew', 'Новая папка'), icon: 'folder' }])
+          .then((/** @type {string | null} */ pick) => (pick === 'folder' ? newFolder() : undefined)).catch((/** @type {any} */ err) => host.log(`новая папка: ${err}`));
+      });
+      s.bar.addEventListener('scroll', () => { if (s.fold) drawFold(s); });
+      // Щелчок мимо раскрытой папки и её кнопки — папка сворачивается, как меню. Esc — тоже.
+      s.pane.addEventListener('mousedown', (e) => {
+        const t = /** @type {HTMLElement} */ (e.target);
+        if (s.fold && !(s.foldBox && s.foldBox.contains(t)) && !t.closest('.bfold')) closeFold(s);
+      });
+      s.pane.addEventListener('keydown', (e) => { if (e.key === 'Escape' && s.fold) closeFold(s); });
       s.btn.mark.onclick = () => toggleMark(s);
       // Адрес открывает главный процесс (link:open, main.js): только http(s), в браузере Windows по умолчанию.
       s.btn.out.onclick = () => {
@@ -971,11 +1401,12 @@
       s.pane.addEventListener('mousedown', (e) => { if (s.actsBox && !s.actsBox.hidden && !s.actsBox.contains(/** @type {Node} */ (e.target)) && !s.note.contains(/** @type {Node} */ (e.target))) s.actsBox.hidden = true; if (!s.menu.hidden && !s.menu.contains(/** @type {Node} */ (e.target)) && !s.btn.more.contains(/** @type {Node} */ (e.target))) s.menu.hidden = true; });
       s.btn.dev.onclick = () => devtools(s);
       // Включили «Агенту» — вкладка привязана к сайту, открытому сейчас; выключили — «Все сайты» тоже выключается.
-      s.btn.agent.onclick = () => { s.agent = !s.agent; s.site = s.agent ? siteOf(s.url) : ''; if (!s.agent) s.any = false; buttons(s); persist(); };
+      // Человек забрал вкладку («Агенту» выключил) — она больше не агентская: закрыть её агент уже не может, даже если включат снова (t1954).
+      s.btn.agent.onclick = () => { s.agent = !s.agent; s.site = s.agent ? siteOf(s.url) : ''; if (!s.agent) { s.any = false; s.byAgent = false; } buttons(s); persist(); };
       // «Только для меня» (t885): хранилище гостя задаётся до вставки тега, поэтому тег пересоздаётся — страница открывается заново.
       s.btn.human.onclick = () => {
         s.human = !s.human;
-        if (s.human) { s.agent = false; s.any = false; s.site = ''; }
+        if (s.human) { s.agent = false; s.any = false; s.site = ''; s.byAgent = false; }
         if (s.view) { const url = s.url; s.view.remove(); s.view = null; if (url) attach(s, url); }
         buttons(s); persist();
       };
@@ -1003,14 +1434,16 @@
 
     // Размеры видов и масштаб окна (t207) — до вкладок из файла: тег узкого вида сразу получает свою ширину.
     // Закладки (t881) — тоже до вкладок: полоса и список в пустой вкладке рисуются при открытии.
-    Promise.all([b.list(), b.views().catch(() => null), host.bridge.settings.get().catch(() => null), b.marks().catch(() => null)]).then(([/** @type {any} */ r, /** @type {any} */ v, /** @type {any} */ st, /** @type {any} */ mk]) => {
+    Promise.all([b.list(), b.views().catch(() => null), host.bridge.settings.get().catch(() => null), b.marks().catch(() => null), b.perms ? b.perms().catch(() => null) : null, b.shared ? b.shared().catch(() => null) : null]).then(([/** @type {any} */ r, /** @type {any} */ v, /** @type {any} */ st, /** @type {any} */ mk, /** @type {any} */ pm, /** @type {any} */ sd]) => {
       if (v && v.mobile && v.tablet) views = { ...v, custom: Array.isArray(v.custom) ? v.custom : [] };
-      if (Array.isArray(mk)) marks = mk;
+      takeMarks(mk);
+      if (pm && !pm.error) takePerms(pm);
+      if (sd && !sd.error) shared.on = sd.on === true;
       if (st && Number(st.uiZoom) > 0) zoom = Number(st.uiZoom) / 100;
       if (dead) return;
       if (!r || r.error) { host.log(`вкладки сайта не получены: ${r ? r.error : 'нет ответа'}`); return; }
       partition = String(r.partition);
-      for (const x of r.tabs) open({ id: x.id, url: x.url, title: x.title, pos: x.pos, view: x.view, agent: x.agent, human: x.human, site: x.site, any: x.any, select: false });
+      for (const x of r.tabs) open({ id: x.id, url: x.url, title: x.title, pos: x.pos, view: x.view, agent: x.agent, human: x.human, site: x.site, any: x.any, byAgent: x.byAgent, select: false });
       plus = () => host.addButton('addBrowser', I18n.t('browser.brauzer', 'Браузер'), () => open({ select: true }), { icon: 'globe', color: COLOR });
       plus();
       // Агент открылся или закрылся — «Скриншот» и «Выбрать элемент» становятся доступными или нет.
@@ -1028,7 +1461,11 @@
         }
       }));
       // Закладки записало другое окно этого проекта (t881) — полоса здесь та же.
-      offs.push(b.onMarks((/** @type {any} */ v) => { if (!dead && Array.isArray(v)) { marks = v; redrawMarks(); } }));
+      offs.push(b.onMarks((/** @type {any} */ v) => { if (!dead && takeMarks(v)) redrawMarks(); }));
+      // Разрешения агенту поменяли в другом окне этого проекта (t1953) — меню здесь покажет новые.
+      if (b.onPerms) offs.push(b.onPerms((/** @type {any} */ v) => { if (!dead && v && !v.error) takePerms(v); }));
+      // «Общий вход» (t1995) переключили в другом окне этого проекта — вкладки здесь переходят на новое хранилище.
+      if (b.onShared) offs.push(b.onShared((/** @type {any} */ v) => { if (!dead && v && !v.error) takeShared(v); }));
       // Шрифт окон (масштаб окна) поменяли — тег узкого вида пересчитывается, чтобы страница осталась своей ширины.
       offs.push(host.bridge.settings.onChanged((/** @type {any} */ st) => {
         const z = Number(st && st.uiZoom) / 100;
@@ -1043,7 +1480,23 @@
         if (on) shown = on.sid;
       });
       // Сайт открыл ссылку в новом окне: новая вкладка сайта; фоновая (Ctrl+щелчок) — без перехода на неё.
-      offs.push(b.onOpen((/** @type {{ url: string, activate: boolean }} */ m) => { if (!dead) open({ url: m.url, select: !!m.activate }); }));
+      // Новая вкладка наследует от вкладки-родителя (t1975, решение главной сессии 16.11):
+      // - родитель «только для меня» — новая тоже: адрес с одноразовым ключом агенту не виден. Главный процесс шлёт human по хранилищу гостя,
+      //   окно добавляет свою отметку родителя — хватает любой;
+      // - родителя открыл агент (byAgent) — новую тоже «открыл агент»: он может её закрыть и убрать за собой. «Агенту» и «Все сайты» — от родителя,
+      //   не шире: сайт родителя, а не сайта нового адреса;
+      // - родитель — вкладка человека (даже с «Агенту») — новая обычная вкладка человека, без отметок.
+      offs.push(b.onOpen((/** @type {{ url: string, activate: boolean, guest?: number, human?: boolean }} */ m) => {
+        if (dead) return;
+        const from = list.find((s) => { try { return !!s.view && s.view.getWebContentsId() === m.guest; } catch { return false; } });
+        if (m.human === true || (from && from.human)) { open({ url: m.url, human: true, select: !!m.activate }); return; }
+        if (from && from.agent && from.byAgent) {
+          const s = open({ url: m.url, agent: true, site: from.site, any: from.any, byAgent: true, select: !!m.activate });
+          buttons(s);
+          return;
+        }
+        open({ url: m.url, select: !!m.activate });
+      }));
       // Адрес из терминала (t58, договор spikes\t58-links\browser-api.md) — новой вкладкой сайта в конце полосы, как в Орке.
       // Только http и https целиком: текст без схемы не дописывается, как в адресной строке, — из вывода адрес приходит целиком.
       // Функции нет, пока список вкладок не пришёл: terminal.js тогда открывает адрес обычным браузером.
@@ -1056,6 +1509,25 @@
         const s = open({ url: href, select: !o || o.select !== false });
         return { ok: true, sid: s.sid };
       };
+      // kermach browser open (t1953): новая вкладка сайта сразу отдана агенту — «Агенту» на сайте адреса, any — ещё и «Все сайты»
+      // (с t2036 cli.js всегда передаёт any = true: вкладка агента сразу со всеми разрешениями).
+      // Разрешения проверяет главный процесс (cli.js, perms.js) до вызова. Вкладка открывается в фоне: на виду у человека остаётся его вкладка.
+      // Ответ — когда у тега есть гость (номер нужен команде для поиска вкладки); не дождались за 10 с — guest 0.
+      w.KermachBrowserAgentOpen = async (/** @type {unknown} */ url, /** @type {unknown} */ any) => {
+        let href = '';
+        if (typeof url === 'string' && url.length <= 4096) {
+          try { const u = new URL(url); if (u.protocol === 'http:' || u.protocol === 'https:') href = u.href; } catch {}
+        }
+        if (!href) return { ok: false, error: 'bad-url' }; // текст для агента пишет cli.js: он проверяет адрес раньше окна
+        const s = open({ url: href, agent: true, site: siteOf(href), any: any === true, byAgent: true, select: false });
+        buttons(s);
+        busy(s, true); busy(s, false); // новая вкладка агента мигает, как после команды (t1961)
+        for (let i = 0; i < 100 && !dead; i++) {
+          try { if (s.view) { const guest = s.view.getWebContentsId(); if (guest) return { ok: true, sid: s.sid, guest }; } } catch {}
+          await new Promise((r) => setTimeout(r, 100));
+        }
+        return { ok: true, sid: s.sid, guest: 0 };
+      };
       // Вкладки сайта для команды kermach browser (t381): главный процесс берёт их отсюда (plugins\browser\cli.js, tabsOf) —
       // порядок в полосе и какая на виду знает только окно. guest — номер гостя тега; 0 — пустая вкладка без адреса.
       // Активная — показанная сейчас, иначе показанная последней; закрыли её — первая вкладка с адресом станет ей у команды.
@@ -1064,8 +1536,18 @@
         return [...list].sort((x, y) => (Number(x.tab.pos) || 0) - (Number(y.tab.pos) || 0)).map((x) => {
           let guest = 0;
           try { if (x.view) guest = x.view.getWebContentsId(); } catch {}
-          return { guest, url: x.url, title: x.untitled ? '' : x.title, active: x.sid === live, agent: x.agent, human: x.human, site: x.site, any: x.any };
+          return { guest, url: x.url, title: x.untitled ? '' : x.title, active: x.sid === live, agent: x.agent, human: x.human, site: x.site, any: x.any, byAgent: x.agent && x.byAgent && !x.human };
         });
+      };
+      // kermach browser close (t1954): закрыть вкладку, которую открыл агент. Проверяем здесь ещё раз: человек мог забрать вкладку,
+      // пока шла команда. Закрытие — как кнопкой на вкладке (removeTab → close из addTab: вкладка уходит из списка и из файла).
+      w.KermachBrowserAgentClose = (/** @type {number} */ guest) => {
+        const x = list.find((s) => { try { return !!s.view && s.view.getWebContentsId() === guest; } catch { return false; } });
+        if (!x) return { ok: false, error: 'gone' };
+        if (x.human || !x.agent || !x.byAgent) return { ok: false, error: 'not-agent' };
+        const url = x.url;
+        host.removeTab(x.sid);
+        return { ok: true, url };
       };
       // Агент действует во вкладке (t382): строка рядом с адресом — пользователь видит, что сделал агент, если вкладка на виду.
       w.KermachBrowserAct = (/** @type {number} */ guest, /** @type {unknown} */ what) => {
@@ -1076,6 +1558,16 @@
         if (x.acts.length > 20) x.acts.splice(0, x.acts.length - 20);
         x.agentLine = true;
         showAgent(x);
+        return true;
+      };
+      // Агент работает во вкладке (t1961): значок вкладки мигает. Главный процесс (cli.js, work) зовёт on=true перед командой и on=false после неё;
+      // команды идут и параллельно — считаем их, как показы. Последняя закончилась — через BUSY_MS без новых команд значок гаснет.
+      // Таймер один и разовый: мигание — CSS-анимация (ui-kermach-project.css), перерисовок по таймеру нет. Начало без конца (главный процесс
+      // оборвался посреди команды) гаснет само через BUSY_MAX.
+      w.KermachBrowserBusy = (/** @type {number} */ guest, /** @type {boolean} */ on) => {
+        const x = list.find((s) => { try { return !!s.view && s.view.getWebContentsId() === guest; } catch { return false; } });
+        if (!x) return false;
+        busy(x, on);
         return true;
       };
       // Снимок для команды (t381): вкладка на время снимка видима для Chromium, но не человеку (reveal выше).
@@ -1097,9 +1589,13 @@
       if (timer) { clearTimeout(timer); timer = 0; }
       if (w.KermachBrowserOpen) delete w.KermachBrowserOpen;
       if (w.KermachBrowserTabs) delete w.KermachBrowserTabs;
+      if (w.KermachBrowserAgentOpen) delete w.KermachBrowserAgentOpen;
+      if (w.KermachBrowserAgentClose) delete w.KermachBrowserAgentClose;
       if (w.KermachBrowserReveal) delete w.KermachBrowserReveal;
       if (w.KermachBrowserAct) delete w.KermachBrowserAct;
+      if (w.KermachBrowserBusy) delete w.KermachBrowserBusy;
       host.removeButton('addBrowser');
+      for (const s of list) if (s.busyTimer) { clearTimeout(s.busyTimer); s.busyTimer = 0; }
       for (const s of [...list]) host.removeTab(s.sid);
       list.length = 0;
     };

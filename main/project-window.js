@@ -44,6 +44,8 @@ function register(c) {
   ctx = { dataDir: c.dataDir, log: c.log };
   windowState.init(c.dataDir, c.log);
   settings.register(c);
+  // Свои svg-иконки (t2117, t2124): preload.cjs зовёт tabIcons:list синхронно — без обработчика окно виснет после reload.
+  require('./tab-look').initIcons(c);
   windowButtons.register();
   browser.register(c, projectOf);
   // Плагин «Markdown» (t220): обработчики ставятся всегда, а отвечают только пока плагин включён (умолчание — plugin.json плагина, с t348 включён).

@@ -17,11 +17,14 @@ const EFFORT_EN = { низкое: 'low', среднее: 'medium', высоко�
 /**
  * Цены, $ за миллион токенов: вход, выход, чтение кэша, запись кэша (5 мин). Выведены из modelUsage.costUSD итогов Claude Code
  * (spikes\t1355-credits, spikes\t1518-job): Haiku 5.5 — точно по двум строкам, Sonnet 5.5 — решением по трём строкам.
+ * Opus 5.5 — прайс Anthropic (https://platform.claude.com/docs/en/about-claude/pricing, таблица в ИЗУЧЕНИЕ-кредиты.md); точно даёт обе строки costUSD
+ * opus из spikes/credits-lean, сверяет проба t2141.
  * Модели нет в таблице — строка журнала с unpriced: true и токенами, цену не выдумываем.
  */
 const PRICE = {
   'claude-haiku-5-5': { in: 0.1, out: 0.5, read: 0.01, write: 0.125 },
   'claude-sonnet-5-5': { in: 2, out: 10, read: 0.2, write: 2.5 },
+  'claude-opus-5-5': { in: 4, out: 20, read: 0.2, write: 5 },
 };
 /** Скидка пакета (Batch API). */
 const BATCH_OFF = 0.5;

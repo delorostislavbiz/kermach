@@ -21,6 +21,10 @@ const { DATA_DIR, MOVE_NOTE } = require('../daemon/protocol');
 // Автоматизация (t252): Планировщик запускает программу с --automation <номер> — один прогон claude без окон.
 // Ветка до app.setPath и requestSingleInstanceLock: прогон не мешает открытой программе, остальное ядро не грузится.
 if (process.argv.includes('--automation')) { require('../plugins/automations/run').cli(process.argv, DATA_DIR); return; }
+// Забор итогов пачек автоматизаций (t2137): вторая задача Планировщика, тоже короткий процесс без окон.
+if (process.argv.includes('--automation-batch')) { require('../plugins/automations/run').batchCli(DATA_DIR); return; }
+// Держатель значка у часов (t2116): программа закрыта, демон с вкладками жив. Тоже до одного экземпляра и до папки Chromium программы.
+if (process.argv.includes('--tray')) { require('./tray').holder(DATA_DIR); return; }
 const daemonLink = require('./daemon-link');
 const projects = require('./projects');
 const projectsWindow = require('./projects-window');
@@ -39,6 +43,7 @@ const stop = require('./stop-all');
 const osRules = require('./os-rules');
 const i18n = require('./i18n');
 const singleInstance = require('./single-instance');
+const trayIcon = require('./tray');
 /** Переменная программы: KERMACH_<имя>, нет — TERMINALUS_<имя> до t1307 (platform.envOf). @param {string} n */
 const ENV = (n) => require('../daemon/platform').envOf(process.env, n);
 
@@ -107,6 +112,8 @@ function start(asked) {
 
   // Настройки (шрифты, звук; t181): до окон и звука, чтобы первое окно сразу взяло масштаб.
   settings.register({ dataDir: DATA_DIR, log });
+  // Свои svg-иконки вкладок (t2117): до окон — первое окно берёт список синхронно.
+  require('./tab-look').initIcons({ dataDir: DATA_DIR, log });
   // Ключ API для вкладки на кредитах (t1356): раздел «Кредиты API» в «Настройках».
   require('./api-key').register({ dataDir: DATA_DIR, log });
   // Начисления кредитов API (t1521): тот же раздел «Кредиты API»; хранилище и расчёт остатка — plugins\credits\main.js.
@@ -161,6 +168,8 @@ function start(asked) {
   link.onClient((c) => sound.attach(c, { log }));
   // Точка возврата, когда агент закончил работу (t1169): done и 5 с тишины, только где история включена.
   link.onClient((c) => require('../plugins/git/auto-points').attach(c, { log }));
+  // Запуск автоматизаций по событию (t1916): вкладка закончила или ждёт ответа; коммит, слияние и цепочку слежение смотрит само раз в 2 с.
+  link.onClient((c) => require('../plugins/automations/events').attach(c, { dataDir: DATA_DIR, log }));
   terminals.register({ dataDir: DATA_DIR, log, daemon: daemonReady, link, t0 });
   plugins.register({ dataDir: DATA_DIR, log });
   // Обработчик схемы — до открытия окон: этот then стоит раньше открывающего ниже.
@@ -241,6 +250,80 @@ function start(asked) {
   const ctx = { dataDir: DATA_DIR, log, daemon: daemonReady, link, data: data || undefined, openProject: (p) => projectWindow.open(ctx, p) };
   // «Дашборд» (t1402): окно на все закреплённые проекты, кнопка — в окне «Проекты».
   dashboardWindow.register(ctx);
+  rail(ctx);
+  // Раздел «Проекты» в шапке окна проекта (t2108): вывести окно «Проекты» вперёд или открыть его.
+  ipcMain.handle('projects:window', (e) => {
+    if (!sender.allowed(e, 'projects:window')) return sender.refused();
+    projectsWindow.open(ctx);
+    return { ok: true };
+  });
+
+  /**
+   * Раздел «Проекты» в левой панели окна проекта (t2073): все проекты, у каждого — есть ли окно и сколько его вкладок ждут ответа и работают.
+   * Источник тот же, что у окна «Проекты» (projects-window.js counts): список проектов в памяти (data) и list демона — диск не читается.
+   * Свой канал, а не projects:list: тот ставится только с окном «Проекты», а программу запускают и сразу с --project.
+   * Окнам проектов — projects:railChanged по событиям демона, открытию и закрытию окон; не чаще раза в RAIL_MS, список страница спросит сама.
+   * @param {typeof ctx} c
+   */
+  function rail(c) {
+    const RAIL_MS = 400;
+    /** @type {NodeJS.Timeout | null} */
+    let timer = null;
+    const poke = () => {
+      if (timer) return;
+      timer = setTimeout(() => {
+        timer = null;
+        for (const w of require('electron').BrowserWindow.getAllWindows()) {
+          if (!w.isDestroyed() && projectWindow.projectOf(w.webContents)) w.webContents.send('projects:railChanged');
+        }
+      }, RAIL_MS);
+    };
+    link.onClient((d) => { for (const ev of ['created', 'exit', 'state']) d.on(ev, poke); d.on('close', poke); poke(); });
+    app.on('browser-window-created', (_e, w) => { poke(); w.once('closed', poke); });
+    sound.onHush(poke);
+    ipcMain.handle('projects:rail', async (e) => {
+      if (!sender.allowed(e, 'projects:rail')) return sender.refused();
+      const d = data;
+      if (!d) return { projects: [] };
+      const me = projectWindow.projectOf(e.sender);
+      // tabs — вкладки проекта в демоне (скрытые не в счёт), для числа справа в строке (t2084).
+      /** @type {Record<string, { waiting: number, working: number, tabs: number }>} */
+      const st = {};
+      const cl = link.current();
+      if (cl) {
+        try {
+          for (const s of (await cl.request('list', {}, undefined, 5000)).sessions) {
+            if (!s.project || (s.meta && s.meta.hidden)) continue;
+            const id = projects.projectId(s.project);
+            const m = st[id] || (st[id] = { waiting: 0, working: 0, tabs: 0 });
+            m.tabs++;
+            // Вопрос карты сейчас у главной сессии (t2125, hush из «Роадмапа») — не «ждёт ответа» для человека.
+            if (s.state === 'waiting') { if (!sound.isHushed(s.sid)) m.waiting++; }
+            else if (s.state === 'working') m.working++;
+          }
+        } catch (err) { log(`проекты слева: список терминалов не получен: ${err}`); }
+      }
+      return {
+        current: me ? me.id : '',
+        // pinned и place — для настроек раздела (t2084): «Только закреплённые» и порядок «как в окне „Проекты“» (место в списке проектов).
+        projects: d.projects.map((p, place) => ({ id: p.id, name: p.name, color: p.color, icon: p.icon, image: p.image, openedAt: p.openedAt || '',
+          open: !!projectWindow.windowFor(p.id), waiting: (st[p.id] || {}).waiting || 0, working: (st[p.id] || {}).working || 0,
+          tabs: (st[p.id] || {}).tabs || 0, pinned: !!p.pinned, place })),
+      };
+    });
+    // Щелчок по строке: окно проекта есть — вперёд, нет — открыть, как щелчок в окне «Проекты» (там же проект становится недавним).
+    ipcMain.on('projects:railOpen', (e, id) => {
+      if (!sender.allowed(e, 'projects:railOpen')) return;
+      const p = data && data.projects.find((x) => x.id === id);
+      if (!p || !data) return log(`проекты слева: щелчок по ${id} — такого нет в списке`);
+      const had = !!projectWindow.windowFor(p.id);
+      projects.remember(DATA_DIR, data, p.path);
+      projectsWindow.changed();
+      projectWindow.open(c, p);
+      log(`проекты слева: ${had ? 'окно вперёд' : 'окно открыто'} — ${p.path}`);
+      poke();
+    });
+  }
 
   /** Окно проекта по папке из --project: нет в списке — проект добавляется в конец, окно «Проекты» его покажет. @param {string} dir */
   function openAsked(dir) {
@@ -388,6 +471,22 @@ function start(asked) {
     if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return { error: i18n.t('link.outside', 'вне папки проекта: {t}', { t }) };
     return { path: path.resolve(p.path, t) };
   };
+  /**
+   * Файл скачан из интернета (t2096): лежит в папке «Загрузки» или несёт метку Zone.Identifier с ZoneId 3 (интернет) или 4 (опасные сайты).
+   * На macOS метки Zone.Identifier нет — только папка «Загрузки».
+   * @param {string} file полный путь @returns {Promise<boolean>}
+   */
+  const downloaded = async (file) => {
+    let dl = '';
+    try { dl = app.getPath('downloads'); } catch {}
+    if (dl) {
+      const rel = path.relative(path.resolve(dl), file);
+      if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) return true;
+    }
+    if (MAC) return false;
+    const mark = await fs.promises.readFile(`${file}:Zone.Identifier`, 'utf8').catch(() => '');
+    return /^\s*ZoneId\s*=\s*[34]\s*$/im.test(mark);
+  };
   // Есть ли файл или папка по ссылке (t1209, d128, d161): окно спрашивает, чтобы не подчёркивать «и/или» и не предлагать открыть файл, которого нет.
   // Ничего не открывает; отказ по правилам link:open — тоже «нет».
   ipcMain.handle('link:has', async (e, target) => {
@@ -429,6 +528,12 @@ function start(asked) {
         return {};
       }
       if (MAC && st.isFile() && osRules.executable(st.mode)) return { error: i18n.t('link.program', 'программу не запускаю: {t}', { t }) };
+      // Скачанный файл (t2096, ревью Antigravity S6+M7): сайт мог положить его в «Загрузки», агент — напечатать путь. По Ctrl+щелчку не открываем:
+      // файл в папке «Загрузки» или с меткой Windows «из интернета» (поток Zone.Identifier, ZoneId 3 или 4 — её ставит и наш браузер, и обычный).
+      if (st.isFile() && await downloaded(t)) {
+        log(`ссылка ${by}: скачанный файл не открываю: ${t}`);
+        return { error: i18n.t('link.downloaded', 'файл скачан из интернета — не открываю по ссылке: {t}. Доверяете ему — откройте в Проводнике.', { t }) };
+      }
       const err = await shell.openPath(t);
       if (err) return { error: i18n.t('link.failed', 'не открылся: {t} — {err}', { t, err }) };
       log(`файл ${by}: ${t}`);
@@ -436,6 +541,36 @@ function start(asked) {
     } catch (err) {
       return { error: err instanceof Error ? err.message : String(err) };
     }
+  });
+
+  // «Открыть как проект» (t2167): путь к папке из терминала — в список проектов тем же путём, что «Добавить папку», и окно проекта.
+  // Путь проходит те же правила, что link:open (linkPath); не папка — отказ, ничего не добавляется.
+  ipcMain.handle('link:project', async (e, target) => {
+    if (!sender.allowed(e, 'link:project')) return sender.refused();
+    if (typeof target !== 'string' || !target || target.length > 1024) return { error: i18n.t('link.refuse', 'не открываю: {t}', { t: String(target).slice(0, 200) }) };
+    const r = linkPath(e.sender, target);
+    if (r.error) return { error: r.error };
+    const st = await fs.promises.stat(r.path).catch(() => null);
+    if (!st || !st.isDirectory()) return { error: i18n.t('projects.noDir', 'нет такой папки: {p}', { p: r.path }) };
+    const o = await projectsWindow.openFolder(ctx, r.path);
+    if (o.error === undefined) log(`папка из терминала открыта как проект${o.added ? ' (добавлена в список)' : ''}: ${r.path}`);
+    return o;
+  });
+  // «Открыть в терминале» (t2188): путь к папке из терминала — новая вкладка «Терминал» в этом окне, рабочая папка — эта папка, название — имя папки.
+  // Вкладку открывает openTab с меткой ядра LINK_DIR (terminals.openLinkTerminal → checkExtra → linkCwd): только «Терминал», папка и вне проекта.
+  ipcMain.handle('link:terminal', async (e, target) => {
+    if (!sender.allowed(e, 'link:terminal')) return sender.refused();
+    if (typeof target !== 'string' || !target || target.length > 1024) return { error: i18n.t('link.refuse', 'не открываю: {t}', { t: String(target).slice(0, 200) }) };
+    const r = linkPath(e.sender, target);
+    if (r.error) return { error: r.error };
+    const st = await fs.promises.stat(r.path).catch(() => null);
+    if (!st || !st.isDirectory()) return { error: i18n.t('projects.noDir', 'нет такой папки: {p}', { p: r.path }) };
+    const p = projectWindow.projectOf(e.sender);
+    if (!p) return { error: i18n.t('link.noProject', 'не открываю: {t} — окно без проекта', { t: target }) };
+    const o = await terminals.openLinkTerminal(require('./plugin-bridge').projectNow(p), r.path, (path.basename(r.path) || r.path).slice(0, 64));
+    if ('error' in o) return { error: o.error };
+    log(`папка из терминала открыта во вкладке «Терминал»: ${r.path}`);
+    return {};
   });
 
   app.whenReady().then(() => {
@@ -463,6 +598,15 @@ function start(asked) {
   // ставят свою заглушку window-all-closed сами.
   // Полная остановка (t147): демон со всеми вкладками и программа. Кнопкой окна «Проекты».
   const stopAll = () => stop.stopAll({ log, link }).catch((e) => { log(`полная остановка не удалась: ${e.stack || e}`); return false; });
+  // Значок у часов (t2116): пока окна открыты — здесь, на выходе — держатель (tray.js). Выключение демона — та же остановка, вопрос всегда.
+  /** @type {ReturnType<typeof trayIcon.startMain> | null} */
+  let tray = null;
+  if (trayIcon.enabled()) {
+    app.whenReady().then(() => {
+      tray = trayIcon.startMain({ dataDir: DATA_DIR, log, link, open: () => projectsWindow.open(ctx), noHandOff: () => stop.stopping() || !!relaunch,
+        stopAll: () => stop.stopAll({ log, link, tray: { windows: true } }).catch((e) => { log(`выключение демона не удалось: ${e.stack || e}`); return false; }) });
+    });
+  }
   ipcMain.handle('app:stop-all', (e) => {
     if (!sender.allowed(e, 'app:stop-all')) return sender.refused();
     log('полная остановка из окна');
@@ -479,6 +623,7 @@ function start(asked) {
   app.on('will-quit', () => log('will-quit'));
   app.on('quit', () => {
     log('quit');
+    if (tray) tray.handOff();
     // Тема Claude пишется в файл вкладок не чаще раза в секунду (t106) — отложенную запись дописать до выхода.
     tabs.flush();
     link.stop();

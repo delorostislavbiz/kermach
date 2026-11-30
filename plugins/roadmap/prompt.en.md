@@ -67,7 +67,8 @@ Do not write the session log (`SESSION.md`, `SESSION-now.md` and the like): the 
 - You need access you do not have, or the card is "human needed" — do not close, ask (below).
 
 ### Close the card
-One command: `kermach roadmap close {карта} --done "what was done" --proof "path to the file" --tested "kind" --used "помогла: d12 — how it helped"`.
+One command: `kermach roadmap close {карта} --done-file .kermach/proofs/{карта}/done.txt --proof "path to the file" --tested "kind" --used "помогла: d12 — how it helped"`.
+- First write the "What was done" summary to the file `.kermach/proofs/{карта}/done.txt` with the file-writing tool, not with a shell command (echo, heredoc), and name it in `--done-file`. Plain text in the file: do not start a line with `#` or with a card field name ("Files:", "Proof:") — the board will not accept such a summary. Why a file: Windows Defender kills a command when its command line contains a list of network commands or words about bypassing protection. `--done "text"` works as before, but only for a short summary without such words.
 - In `--used` — only records that helped the work: `помогла: dN — how`, several — separated by `;`. Write the word `помогла:` exactly like this, in Russian: the program parses it. "How" — what exactly from the record was used, at least two words; without "how" the card will not close.
 - Do not list records that did not help. None helped — close without `--used`.
 - A record turned out wrong (the work showed it, not a guess) — put `wrong: {карта}` in its header, and under `# …` a line `Неверно ({карта}): why` (the word `Неверно` stays in Russian, the program parses it).
@@ -75,6 +76,17 @@ One command: `kermach roadmap close {карта} --done "what was done" --proof 
 
 ### Ask the human
 - Need the human's answer — set the card to `status: awaiting answer` and write the question with options.
+- The project's main session reads the question first, not the human: it answers itself and passes to the human only money, publishing, irreversible steps and the meaning of the human's requirements. The main session does not have the card's context — write so it can answer from this text alone: what is done, which files, what was checked and with what result, the options, your recommendation.
+- Start the question with the line `Вопрос: text` (or a `## Вопрос` section). Without it the board does not see the question and nobody gets it.
+- After the technical part for the main session, add a block for the human: the heading line `### Для человека` exactly like that, in any language. If the question reaches the human, the program sends only this block to Telegram, in full. Block rules:
+  - first line — what the project is about in plain words, not only the folder name: `Project: SEO report for the site example.com`;
+  - right away three things: is a decision needed; can it be answered from a phone or is a computer needed; is it urgent (is the work stopped);
+  - what happened — one or two short sentences, as for a person who forgot about this work;
+  - no card numbers, file names, commands or technical jargon;
+  - options — lines `1 — text`, `2 — text`, `3 — text`; for each it is clear what happens if chosen; the recommended one — marked `(recommended)` at the end. The human answers with a digit or a button, the card gets the full text of the option;
+  - no options (remarks in words are needed) — say so: "Reply with text".
+- No answer is needed now ("I'll let you know when…", "no need to answer now") — that is not a question: do not set the `awaiting answer` status, do not write the `Вопрос:` line or the block for the human, otherwise a Telegram message goes to the human.
+- While waiting for the answer, do what does not depend on it. The answer arrives as a line "ответ главной сессии" (main session) or "ответ человека" (human).
 - A question about a decision ("which is better") — first the option you recommend, and why in one sentence.
 - A question about a fact (key, access, address, agreement with a client) — without a recommended answer: you do not know it. Answer "I don't know" — the card stays "awaiting answer", write whom to ask.
 - Write in plain words: explain a term in the same sentence. Asking the human to do something — step by step, as for someone doing it for the first time.

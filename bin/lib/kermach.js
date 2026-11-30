@@ -11,15 +11,17 @@ const net = require('net');
 const ENV = (n) => require('../../daemon/platform').envOf(process.env, n);
 
 /** Коды выхода: 1 — не те аргументы, 2 — нет доступа, 3 — программа, окно или вкладка недоступны, 4 — страница не ответила, 5 — вкладка не отдана агенту. */
+// t2107: в общей справке первой строкой — как агенту создать автоматизацию из чата.
+const AUTO_LINE = 'Автоматизацию просят создать из чата — сначала прочитайте kermach auto guide: какие вопросы задать человеку и что решить самому.';
 const HELP = `kermach browser — встроенный браузер Kermach: агент читает вкладки сайта своего проекта и действует в них.
 Работает только в терминале Kermach и только с вкладками окна этого проекта.
 Читать можно любую вкладку. Действовать — только во вкладке, которую человек отдал агенту: переключатель «Агенту» на вкладке.
-Не отдана — попросите человека включить «Агенту» на нужной вкладке.
+Не отдана — попросите человека включить «Агенту» на нужной вкладке. Или откройте вкладку сами: kermach browser open, если человек это разрешил.
 
 Чтение:
 
   kermach browser tabs                 вкладки браузера проекта: номер, заголовок, адрес; * — активная
-  kermach browser marks                закладки проекта, которые сделал человек: имя — адрес (адрес админки, сайта); менять их агент не может
+  kermach browser marks                закладки проекта: имя — адрес (адрес админки, сайта); в папке — «Папка / имя»; пустые папки
   kermach browser info   [--tab N]    адрес и заголовок вкладки, идёт ли загрузка
   kermach browser text    [--tab N] [--max ЗНАКОВ]
                                        видимый текст страницы (document.body.innerText), по умолчанию до 20000 знаков,
@@ -28,6 +30,8 @@ const HELP = `kermach browser — встроенный браузер Kermach: �
                                        сообщения консоли разработчика с загрузки страницы: console.log, предупреждения,
                                        ошибки, необработанные исключения; последние 200
   kermach browser shot    [--tab N]    снимок видимой части страницы в PNG во временной папке; печатает путь к файлу
+  kermach browser shot --full [--tab N]  снимок всей страницы по высоте; до 16000 точек, длиннее — верх страницы и пометка «обрезано».
+                                       Прокручивает страницу — только во вкладке «Агенту», как scroll
   kermach browser --help               эта справка
 Без --tab — активная вкладка: последняя вкладка браузера, которую открывал человек.
 Проверить страницу целиком: kermach browser text, затем kermach browser console --level error.
@@ -45,11 +49,37 @@ const HELP = `kermach browser — встроенный браузер Kermach: �
   kermach browser wait --text ТЕКСТ | --css СЕЛЕКТОР [--ms N]
                                        дождаться текста или элемента, до 10 с (--ms — до 15000); wait --ms N — пауза
   kermach browser eval КОД             выполнить JavaScript на странице; печатает результат (объект — JSON)
+  kermach browser upload e5 ПУТЬ       подставить файл в поле выбора файла (input type=file), окно выбора не открывается;
+                                       путь — в кавычках. Файл только из папки проекта или снимок kermach browser shot,
+                                       до 20 МБ; иначе отказ. Поле скрыто (нет в snapshot) — upload --css "input[type=file]" ПУТЬ
 Порядок: snapshot → click или fill по ссылке → snapshot заново. После перехода на новую страницу старые ссылки не действуют.
+
+Закладки проекта (без отметки «Агенту»; окно проекта может быть закрыто, открытое показывает перемену сразу):
+  kermach browser marks add ИМЯ АДРЕС [--folder ПАПКА]
+                                       добавить закладку в конец; папки нет — создаётся. Адрес уже в закладках — отказ
+  kermach browser marks edit ЗАКЛАДКА [--name ИМЯ] [--url АДРЕС]
+                                       переименовать закладку или сменить адрес. ЗАКЛАДКА — адрес целиком или имя из marks.
+                                       Прежний адрес не теряется: остаётся в закладке, виден в marks, вернуть — edit --url ПРЕЖНИЙ.
+                                       Прежних уже 10 — смена адреса даёт отказ: добавьте новую закладку
+  kermach browser marks edit --folder ПАПКА --name ИМЯ
+                                       переименовать папку
+  kermach browser marks move ЗАКЛАДКА --folder ПАПКА | --no-folder [--before ДРУГАЯ]
+                                       переложить в папку (нет — создаётся) или вынести из папки; --before — поставить перед другой
+  Удалить закладку или папку может только человек: marks delete и подобные дают отказ с кодом 5.
+
+Открыть вкладку самому (только если человек разрешил в проекте: меню «⋯» на панели вкладки браузера → «Агент может сам открывать вкладки»):
+  kermach browser open АДРЕС           новая вкладка сайта сразу с «Агенту» и «Все сайты»: действовать можно и на других сайтах.
+                                       --any прежних подсказок принимается и ничего не меняет.
+                                       Печатает номер вкладки — его в --tab N. Не разрешено — отказ с кодом 5.
+  kermach browser close [--tab N]      закрыть вкладку, которую агент открыл сам командой open (в tabs — «открыл агент»).
+                                       Без --tab — единственная такая. Вкладку человека закрыть нельзя — отказ с кодом 5.
+                                       Закрывайте свои вкладки, когда работа в них кончилась.
 
 Коды выхода: 0 — готово, 1 — не те аргументы, 2 — нет доступа (не терминал Kermach этого проекта),
 3 — Kermach не запущен, окно проекта закрыто или вкладок нет, 4 — страница не ответила или действие не удалось,
-5 — вкладка не отдана агенту.`;
+5 — вкладка не отдана агенту, человек не разрешил kermach browser open или close — вкладка не агента,
+    upload — файл не из папки проекта и не снимок shot,
+    удалить закладку или папку может только человек.`;
 
 /** kermach diag (t1431): замер главного процесса, когда человек видит задержку. */
 const DIAG_HELP = `kermach diag cpu [секунд] — профиль процессора главного процесса Kermach (по умолчанию 30 с, до 50).
@@ -142,6 +172,9 @@ const ROADMAP_HELP = `kermach roadmap — доска «Роадмапа» про
                                  [--error "дословный симптом"] [--text "суть"] [--stack woodmart,php] [--global]
                                        новая запись d<N> к карте tN: решение, тупик, договорённость, паттерн
                                        или заметка; с флагами файл готов сразу; печатает номер и путь файла
+                                       --text-file путь вместо --text (у t и d): длинный текст из файла в UTF-8,
+                                       «-» — со стандартного ввода. Текст не идёт командной строкой: Защитник Windows
+                                       обрывает команду, в которой видит перечень сетевых команд (t2041)
   kermach roadmap new t ["Заголовок"] --from-note d1,d2 [--phase fN] [--text "что сделать"] [--why "зачем"] [--check "как проверить"]
                                        карта из заметок: их номер получают в taken сразу. Заголовок и текст берутся из заметок;
                                        --text дописывается перед ними. Уже взята в эту карту — новой карты нет
@@ -186,6 +219,14 @@ const ROADMAP_HELP = `kermach roadmap — доска «Роадмапа» про
                                        настоящий агент, окно, установщик, сайт или сервер), подставная (подставной агент, заглушка,
                                        пробная доска), только человек; несколько — через запятую. Обязателен, кроме ревью и разведки:
                                        нет или неверное значение — отказ, код 1. Подставная проба — нормально, скрывать её нельзя
+  kermach roadmap close tN --done-file итог.txt --proof "файл с доказательством" --tested "вид"
+                                       то же, итог из файла в UTF-8 (с BOM и без; UTF-16 с меткой), «-» — со стандартного ввода.
+                                       Текст итога не идёт командной строкой процесса: Защитник Windows обрывал close,
+                                       когда в --done был перечень сетевых команд (t2041). --done и --done-file вместе — отказ, код 1;
+                                       файла нет, пустой или не в UTF-8 — отказ, код 1. Путь — от текущей папки или от папки проекта.
+                                       Поле «Что сделано» — как у --done: пустые строки и пробелы по краям строк доска убирает;
+                                       в файле обычный текст: строка, которая начинается с «#» или с названия поля карты
+                                       («Файлы:», «Доказательство:»), или незакрытый блок \`\`\` — отказ, код 4
   kermach roadmap close tN --done "что сделано" --no-file "причина" --tested "только человек"
                                        закрыть без файла: отменена, сделано в другой карте, работу сделал человек. Причина — в поле «Доказательство».
                                        --tested обязателен и здесь: проверить такую карту программа не может, поэтому «только человек».
@@ -242,6 +283,8 @@ const ROADMAP_HELP = `kermach roadmap — доска «Роадмапа» про
   kermach roadmap answer tN --from session "текст"
                                        ответ главной сессии, а не человека: раздел «## Ответ главной сессии (ДД.ММ ЧЧ:ММ)»,
                                        агенту — «по слову главной сессии», а не «по слову человека»
+  kermach roadmap answer tN [--from session] --text-file ответ.md
+                                       то же, текст ответа из файла в UTF-8: длинный текст не идёт командной строкой (t2041)
   kermach roadmap answer tN --to-human передать вопрос карты человеку (t2019). Пока главная сессия жива, вопрос карты идёт
                                        только ей: человеку ни уведомления, ни Telegram, в панели — «ждёт главную сессию».
                                        Эта команда сразу отдаёт вопрос человеку: уведомление Windows, Telegram, оранжевая
@@ -278,6 +321,15 @@ const ROADMAP_HELP = `kermach roadmap — доска «Роадмапа» про
                                        так главная продолжает после сжатия контекста. Из вкладки агента карты — отказ, код 5
   kermach roadmap solo fN --off        выключить режим (тоже по слову человека): строка solo: да в шапке фазы меняется на solo-off: время;
                                        карты, закрытые до выключения, проверяющий всё равно проверит (t1530)
+  kermach roadmap mode                 режим проекта (t2182): название, строка о нём и список режимов
+  kermach roadmap mode ИМЯ             сменить режим проекта: вкладки, сама, конвейер (проба). Только после слова человека в этом разговоре: главная сессия или построитель роадмапа
+                                       Пишет mode: и mode-since: в шапку паспорта доски. Карты «в работе» с вкладкой агента —
+                                       отказ «Сначала дождитесь или остановите: t12, t14», код 4; незнакомое имя — список режимов, код 4.
+                                       В режиме без вкладок проверяющий берёт только карты, ставшие «готово» после смены режима.
+                                       Из вкладки агента карты — отказ, код 5
+  kermach roadmap prompt tN            полный промпт карты — тот же текст, что получает вкладка агента. Первая строка — агент,
+                                       модель и усилие; карту уже возвращал проверяющий — ступенью выше. Ничего не запускает.
+                                       Для помощника главной в режиме «Конвейер». Из вкладки агента карты — отказ, код 5
   kermach roadmap --help              эта справка
 Номер следующий после самого большого на доске; счётчик counter.json программа ведёт сама. Номер занят — берётся следующий, чужой файл не затирается.
 У новой карты с похожим заголовком печатается «похоже на tNN» — проверьте, не дубль ли.
@@ -290,7 +342,7 @@ const ROADMAP_HELP = `kermach roadmap — доска «Роадмапа» про
 grade оттуда же — тоже 5: проверку заново агент сам не запускает; close --no-file оттуда же — тоже 5. У check 4 — проверка нашла ошибки.`;
 
 /** Действия во вкладке (t382): только в отданных агенту. */
-const ACTS = ['snapshot', 'click', 'fill', 'keypress', 'goto', 'back', 'reload', 'scroll', 'wait', 'eval'];
+const ACTS = ['snapshot', 'click', 'fill', 'keypress', 'goto', 'back', 'reload', 'scroll', 'wait', 'eval', 'upload'];
 
 const CONTROL = /[\x00-\x08\x0B-\x1F\x7F-\x9F]/g;
 /** Знаки направления текста и нулевой ширины (t388) — как BIDI в plugins\browser\cli.js. */
@@ -406,18 +458,66 @@ function closeWhy(r, card, proof, bases) {
   return r.why;
 }
 
+/** Слова, которыми агент попросит удалить закладку или папку (t1960): на них — отказ с кодом 5, удаляет только человек. */
+const MARK_DELETE = ['delete', 'del', 'remove', 'rm', 'rmdir', 'clear', 'unmark'];
+
+/**
+ * kermach browser marks add | edit | move (t1960): агент меняет закладки проекта по одной перемене. Удалять — только человек.
+ * @param {string[]} a слова после marks
+ */
+function marksArgs(a) {
+  const sub = a[0];
+  if (MARK_DELETE.includes(sub.toLowerCase())) die('удалить закладку или папку может только человек: правый щелчок по закладке или папке на полосе закладок → «Удалить». Агент добавляет, правит и перекладывает: kermach browser marks add | edit | move', 5);
+  if (!['add', 'edit', 'move'].includes(sub)) die(`нет такой команды: browser marks ${sub}. Есть: marks, marks add, marks edit, marks move. Справка — kermach browser --help`, 1);
+  /** @type {{ cmd: string, json?: boolean, name?: string, url?: string, folder?: string, target?: string, before?: string, root?: boolean }} */
+  const o = { cmd: `marks-${sub}` };
+  const pos = [];
+  for (let i = 1; i < a.length; i++) {
+    const x = a[i];
+    const val = () => { const v = a[++i]; if (v === undefined) die(`после ${x} нужно значение`, 1); return v; };
+    if (x === '--json') o.json = true;
+    else if (x === '--folder') o.folder = val();
+    else if (x === '--name' && sub === 'edit') o.name = val();
+    else if (x === '--url' && sub === 'edit') o.url = val();
+    else if (x === '--no-folder' && sub === 'move') o.root = true;
+    else if (x === '--before' && sub === 'move') o.before = val();
+    else if (x.startsWith('--') && x.length > 2) die(`marks ${sub}: не понял аргумент ${x}. Справка — kermach browser --help`, 1);
+    else pos.push(x);
+  }
+  if (sub === 'add') {
+    // Адрес — слово с http:// или https://, имя — остальные слова: «marks add Админка сайта https://…» без кавычек тоже работает.
+    const urls = pos.filter((x) => /^https?:\/\//i.test(x));
+    if (urls.length !== 1) die('marks add: нужен один адрес http:// или https:// и имя: kermach browser marks add ИМЯ АДРЕС [--folder ПАПКА]', 1);
+    o.url = urls[0];
+    o.name = pos.filter((x) => x !== urls[0]).join(' ');
+    return o;
+  }
+  if (sub === 'edit' && !pos.length && o.folder !== undefined) {
+    if (o.name === undefined) die('marks edit --folder ПАПКА: нужно новое имя --name ИМЯ', 1);
+    return o;
+  }
+  if (!pos.length) die(`marks ${sub}: нужна закладка — адрес целиком или имя из kermach browser marks`, 1);
+  o.target = pos.join(' ');
+  if (sub === 'edit' && o.folder !== undefined) die('marks edit: --folder — только для переименования папки (без закладки). Переложить закладку в папку — kermach browser marks move', 1);
+  if (sub === 'edit' && o.name === undefined && o.url === undefined) die('marks edit: нужно --name ИМЯ или --url АДРЕС', 1);
+  if (sub === 'move' && o.folder === undefined && !o.root && o.before === undefined) die('marks move: нужно --folder ПАПКА, --no-folder или --before ДРУГАЯ', 1);
+  if (sub === 'move' && o.folder !== undefined && o.root) die('marks move: или --folder ПАПКА, или --no-folder', 1);
+  return o;
+}
+
 /** @param {string[]} argv */
 function parse(argv) {
   if (!argv.length || argv[0] === '--help' || argv[0] === '-h' || argv[0] === 'help') return { help: true, all: true };
   if (argv[0] === 'roadmap') return { roadmap: roadmapArgs(argv.slice(1)) };
   if (argv[0] === 'tab') return { tabCmd: tabArgs(argv.slice(1)) };
   if (argv[0] === 'sessions') return { sessions: sessionsArgs(argv.slice(1)) };
-  if (argv[0] !== 'browser') die(`нет такой команды: ${argv[0]}. Есть двенадцать: kermach browser, kermach roadmap, kermach tasks, kermach tab, kermach agent, kermach sessions, kermach copy, kermach companion, kermach main, kermach code, kermach credits и kermach batch (справка — kermach browser --help, kermach roadmap --help, kermach tasks --help, kermach tab --help, kermach agent --help, kermach sessions --help, kermach copy --help, kermach companion --help, kermach main --help, kermach code --help, kermach credits --help, kermach batch --help)`, 1);
+  if (argv[0] !== 'browser') die(`нет такой команды: ${argv[0]}. Есть тринадцать: kermach browser, kermach roadmap, kermach tasks, kermach tab, kermach agent, kermach sessions, kermach copy, kermach companion, kermach main, kermach code, kermach credits, kermach batch и kermach auto (справка — kermach browser --help, kermach roadmap --help, kermach tasks --help, kermach tab --help, kermach agent --help, kermach sessions --help, kermach copy --help, kermach companion --help, kermach main --help, kermach code --help, kermach credits --help, kermach batch --help, kermach auto --help)`, 1);
   const rest = argv.slice(1);
   if (!rest.length || rest.includes('--help') || rest.includes('-h') || rest[0] === 'help') return { help: true };
   const cmd = rest[0];
-  if (!['tabs', 'marks', 'info', 'text', 'console', 'shot', ...ACTS].includes(cmd)) die(`нет такой команды: browser ${cmd}. Справка — kermach browser --help`, 1);
-  /** @type {{ cmd: string, tab?: number, max?: number, level?: string, json?: boolean, ref?: number, css?: string, value?: string, key?: string, url?: string, dir?: string, px?: number, text?: string, ms?: number, code?: string }} */
+  if (cmd === 'marks' && rest.length > 1 && !rest[1].startsWith('--')) return marksArgs(rest.slice(1));
+  if (!['tabs', 'marks', 'info', 'text', 'console', 'shot', 'open', 'close', ...ACTS].includes(cmd)) die(`нет такой команды: browser ${cmd}. Справка — kermach browser --help`, 1);
+  /** @type {{ cmd: string, tab?: number, max?: number, level?: string, json?: boolean, ref?: number, css?: string, value?: string, key?: string, url?: string, dir?: string, px?: number, text?: string, ms?: number, code?: string, any?: boolean, file?: string, full?: boolean }} */
   const o = { cmd };
   /** Слова без флага по порядку (t382): ссылка e3, текст fill, клавиша, адрес, код. */
   const pos = [];
@@ -428,12 +528,14 @@ function parse(argv) {
     else if (a === '--max' && cmd === 'text') { const n = Number(val()); if (!Number.isInteger(n) || n < 100) die('--max: число знаков, от 100', 1); o.max = n; }
     else if (a === '--level' && cmd === 'console') { const v = val(); if (!['error', 'warning', 'all'].includes(v)) die('--level: error, warning или all', 1); o.level = v; }
     else if (a === '--json') o.json = true;
-    else if (a === '--css' && ['click', 'fill', 'scroll', 'wait'].includes(cmd)) o.css = val();
+    else if (a === '--any' && cmd === 'open') o.any = true;
+    else if (a === '--full' && cmd === 'shot') o.full = true;
+    else if (a === '--css' && ['click', 'fill', 'scroll', 'wait', 'upload'].includes(cmd)) o.css = val();
     else if (a === '--text' && cmd === 'wait') o.text = val();
     else if (a === '--ms' && cmd === 'wait') { const n = Number(val()); if (!Number.isInteger(n) || n < 0 || n > 15000) die('--ms: миллисекунды, от 0 до 15000', 1); o.ms = n; }
     else if (a === '--px' && cmd === 'scroll') { const n = Number(val()); if (!Number.isInteger(n) || n < 1) die('--px: число точек, от 1', 1); o.px = n; }
     else if (a.startsWith('--') && a.length > 2 && cmd !== 'eval') die(`не понял аргумент ${a}. Справка — kermach browser --help`, 1);
-    else if (ACTS.includes(cmd)) pos.push(a);
+    else if (ACTS.includes(cmd) || cmd === 'open') pos.push(a);
     else die(`не понял аргумент ${a}. Справка — kermach browser --help`, 1);
   }
   const need = (/** @type {string} */ what) => { if (!pos.length) die(`${cmd}: нужен ${what}. Справка — kermach browser --help`, 1); return /** @type {string} */ (pos.shift()); };
@@ -447,8 +549,14 @@ function parse(argv) {
     if (!o.css) o.ref = refOf(need('элемент: ссылка из snapshot (e3) или --css СЕЛЕКТОР'));
     o.value = pos.splice(0).join(' ');
   }
+  // upload (t1962): поле, потом путь. Путь — полный от папки команды: окно сверяет его с папкой проекта, своей папки команды оно не знает.
+  if (cmd === 'upload') {
+    if (!o.css) o.ref = refOf(need('элемент: поле файла — ссылка из snapshot (e3) или --css СЕЛЕКТОР'));
+    o.file = require('path').resolve(need('путь к файлу (с пробелами или обратной косой — в кавычках)'));
+  }
   if (cmd === 'keypress') o.key = need('клавиша: Enter, Tab, Escape…');
-  if (cmd === 'goto') o.url = need('адрес http:// или https://');
+  if (cmd === 'goto' || cmd === 'open') o.url = need('адрес http:// или https://');
+  if (cmd === 'open' && o.tab !== undefined) die('open: --tab не нужен — команда открывает новую вкладку и печатает её номер', 1);
   if (cmd === 'eval') o.code = pos.splice(0).join(' ') || need('код JavaScript');
   if (cmd === 'scroll') {
     if (pos[0] === 'up' || pos[0] === 'down') o.dir = pos.shift();
@@ -471,7 +579,7 @@ function stdinText() {
   if (process.stdin.isTTY) return { text: '', warn: '' };
   let buf;
   try { buf = fs.readFileSync(0); } catch (e) { if (e && /** @type {any} */ (e).code === 'EOF') return { text: '', warn: '' }; throw e; }
-  let text = buf[0] === 0xff && buf[1] === 0xfe ? buf.subarray(2).toString('utf16le') : buf.toString('utf8').replace(/^﻿/, '');
+  let text = bomText(buf);
   // Вторые байты кириллицы в cp866 — сами буквы А–п, поэтому признак — «╨» и «╤», а проверка — строгое чтение UTF-8 после обратной перекодировки.
   if (/[╨╤]/.test(text)) {
     try {
@@ -490,12 +598,48 @@ function stdinText() {
   return { text, warn };
 }
 
+/** Байты → текст (t868, t2041): UTF-16 с меткой (Out-File PowerShell 5.1) или UTF-8 с меткой BOM и без. @param {Buffer} buf */
+function bomText(buf) {
+  return buf[0] === 0xff && buf[1] === 0xfe ? buf.subarray(2).toString('utf16le') : buf.toString('utf8').replace(/^﻿/, '');
+}
+
+/**
+ * Длинный текст из файла (t2041): --done-file у close, --text-file у new и answer. Текст итога не идёт командной строкой процесса:
+ * 17.11 Защитник Windows оборвал close агента t2034 из-за перечня сетевых команд в --done. «-» — стандартный ввод, как у notes -.
+ * Файл не UTF-8 и не UTF-16 с меткой (например, cp1251 из Блокнота) — отказ, а не «кракозябры» в карте.
+ * Путь — от текущей папки; нет там — от папки проекта (как у --proof): агент после cd в подпапку называет путь от корня проекта.
+ * @param {string} p @param {string} flag имя флага для отказа
+ */
+function fileText(p, flag) {
+  if (p === '-') {
+    const r = stdinText();
+    if (r.warn) process.stderr.write(`${r.warn}\n`);
+    return r.text;
+  }
+  const fs = require('fs');
+  const path = require('path');
+  let full = path.resolve(p);
+  if (!path.isAbsolute(p) && !fs.existsSync(full)) {
+    const home = boardProject();
+    if (home && fs.existsSync(path.join(home, p))) full = path.join(home, p);
+  }
+  let buf;
+  try { buf = fs.readFileSync(full); } catch (e) {
+    const code = e && /** @type {any} */ (e).code;
+    return die(`${flag}: файл не читается: ${p} (${code === 'ENOENT' ? 'такого файла нет' : code === 'EISDIR' ? 'это папка' : code || e}). Путь — от текущей папки, от папки проекта или абсолютный. Справка — kermach roadmap --help`, 1);
+  }
+  if (!(buf[0] === 0xff && buf[1] === 0xfe)) {
+    try { new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { return die(`${flag}: файл ${p} не в UTF-8. Сохраните его в UTF-8 и повторите. Справка — kermach roadmap --help`, 1); }
+  }
+  return bomText(buf);
+}
+
 /** Аргументы kermach roadmap (t684). @param {string[]} rest @returns {{ help?: boolean, status?: boolean, accept?: string, human?: boolean, all?: boolean, ref?: string, mark?: 'done' | 'skip', why?: string, notes?: string, wrong?: boolean, kind?: 't' | 'd', title?: string, phase?: string, card?: string }} */
 function roadmapArgs(rest) {
   // t817: справка — только на месте подкоманды или вида (roadmap --help, roadmap new --help). Дальше --help и -h — слова заголовка или значение флага:
   // заголовок «--help» заводит карту, --phase -h — ошибка значения, а не справка вместо карты.
   const isHelp = (/** @type {string | undefined} */ a) => a === '--help' || a === '-h';
-  if (!rest.length || isHelp(rest[0]) || rest[0] === 'help' || ((rest[0] === 'new' || rest[0] === 'notes' || rest[0] === 'close' || rest[0] === 'run' || rest[0] === 'status' || rest[0] === 'accept' || rest[0] === 'answer' || rest[0] === 'grade' || rest[0] === 'check' || rest[0] === 'stats' || rest[0] === 'solo' || rest[0] === 'human') && isHelp(rest[1]))) return { help: true };
+  if (!rest.length || isHelp(rest[0]) || rest[0] === 'help' || ((rest[0] === 'new' || rest[0] === 'notes' || rest[0] === 'close' || rest[0] === 'run' || rest[0] === 'status' || rest[0] === 'accept' || rest[0] === 'answer' || rest[0] === 'grade' || rest[0] === 'check' || rest[0] === 'stats' || rest[0] === 'solo' || rest[0] === 'mode' || rest[0] === 'prompt' || rest[0] === 'human') && isHelp(rest[1]))) return { help: true };
   // t1423: start, wave и new f. Отказ только агенту карты tN: построитель (KERMACH_CARD=compose) зовёт start в конце шага 6.
   const cardAgent = () => /^t\d{1,6}$/.test(String(ENV('CARD') || '').trim());
   if ((rest[0] === 'start' || rest[0] === 'wave') && isHelp(rest[1])) return { help: true };
@@ -519,6 +663,19 @@ function roadmapArgs(rest) {
     const pos = rest.slice(1).filter((x) => x !== '--off');
     if (off > 1 || pos.length !== 1 || !/^f\d{1,6}$/.test(pos[0])) die('roadmap solo: нужен один номер фазы, например kermach roadmap solo f2 или kermach roadmap solo f2 --off. Справка — kermach roadmap --help', 1);
     return { solo: pos[0], off: off === 1 };
+  }
+  // t2182: mode [ИМЯ] — режим проекта (строки mode: и mode-since: паспорта). Меняет только главная по слову человека.
+  if (rest[0] === 'mode') {
+    // t2185: режим меняют главная сессия (без KERMACH_CARD) и построитель роадмапа (KERMACH_CARD=compose) после слова человека; агент карты, пачка t1,t2 и «Новая карта» — отказ.
+    { const c = String(ENV('CARD') || '').trim(); if (c && c !== 'compose') die('roadmap mode: нет доступа — команду вызвал агент карты (вкладка с KERMACH_CARD). Режим проекта меняет главная сессия или построитель роадмапа, только после слова человека в этом разговоре', 5); }
+    if (rest.length > 2) die('roadmap mode: нужно одно имя режима, например kermach roadmap mode конвейер, или без имени — показать режим. Справка — kermach roadmap --help', 1);
+    return { mode: true, name: String(rest[1] || '').trim() };
+  }
+  // t2182: prompt tN — полный промпт карты для помощника главной; ничего не запускает.
+  if (rest[0] === 'prompt') {
+    if (cardAgent()) die('roadmap prompt: нет доступа — команду вызвал агент карты (вкладка с KERMACH_CARD). Промпт карты берёт главная сессия для своего помощника', 5);
+    if (rest.length !== 2 || !/^t\d{1,6}$/.test(rest[1])) die('roadmap prompt: нужен один номер карты, например kermach roadmap prompt t12. Справка — kermach roadmap --help', 1);
+    return { prompt: rest[1] };
   }
   if (rest[0] === 'wave') {
     if (cardAgent()) die('roadmap wave: нет доступа — команду вызвал агент карты (вкладка с KERMACH_CARD). Волну запускает главная сессия или человек', 5);
@@ -574,6 +731,11 @@ function roadmapArgs(rest) {
       const r = stdinText();
       if (r.warn) process.stderr.write(`${r.warn}\n`);
       text = r.text;
+    }
+    // t2041: answer tN --text-file путь — длинный ответ файлом, не командной строкой.
+    else if (rest[2] === '--text-file') {
+      if (rest.length !== 4 || !String(rest[3] || '').trim()) die('roadmap answer: после --text-file нужен один путь к файлу, например kermach roadmap answer t12 --text-file ответ.md. Справка — kermach roadmap --help', 1);
+      text = fileText(rest[3], '--text-file');
     }
     if (!text.trim()) die('roadmap answer: текст ответа пустой. Справка — kermach roadmap --help', 1);
     return { answer: ref, text, from };
@@ -655,13 +817,22 @@ function roadmapArgs(rest) {
     if (!/^t\d{1,6}$/.test(ref)) die(closeSay('roadmap close: нужен номер карты, например kermach roadmap close t12 --done "…" --proof "…". Справка — kermach roadmap --help'), 1);
     /** @type {{ close: string, done?: string, proof?: string, used?: string, nofile?: string, tested?: string }} */
     const o = { close: ref };
+    /** @type {string | undefined} */
+    let doneFile;
     for (let i = 2; i < rest.length; i++) {
       const a = rest[i];
       const v = rest[++i];
-      if (!['--done', '--proof', '--used', '--no-file', '--tested'].includes(a)) die(closeSay('не понял аргумент {a}. Справка — kermach roadmap --help', { a }), 1);
+      if (!['--done', '--done-file', '--proof', '--used', '--no-file', '--tested'].includes(a)) die(closeSay('не понял аргумент {a}. Справка — kermach roadmap --help', { a }), 1);
       if (v === undefined || !v.trim()) die(a === '--no-file' ? closeSay('после --no-file нужна причина: почему доказательства-файла нет, например --no-file "отменена: сделано в t12"') : closeSay('после {a} нужно значение', { a }), 1);
       if (a === '--no-file') o.nofile = v.trim();
+      // t2041: итог файлом — текст итога не попадает в командную строку процесса; читаем после разбора, чтобы ошибка аргументов шла первой.
+      else if (a === '--done-file') doneFile = v;
       else o[/** @type {'done' | 'proof' | 'used' | 'tested'} */ (a.slice(2))] = v.trim();
+    }
+    if (doneFile !== undefined) {
+      if (o.done) die('roadmap close: --done и --done-file вместе не бывают: итог либо текстом, либо файлом. Карта не закрыта', 1);
+      o.done = fileText(doneFile, '--done-file').trim();
+      if (!o.done) die(`roadmap close: --done-file: файл ${doneFile} пустой. Карта не закрыта`, 1);
     }
     // t1638: выход без файла — только главной. ENV('CARD'), как у answer: в пачке KERMACH_CARD=t1,t2 и у построителя тоже отказ.
     if (o.nofile !== undefined && ENV('CARD')) die(closeSay('roadmap close --no-file: нет доступа — команду вызвал агент карты (вкладка с KERMACH_CARD). Закрыть карту без файла может только главная сессия; агент сохраняет вывод проверки файлом и называет его в --proof'), 5);
@@ -721,6 +892,7 @@ function roadmapArgs(rest) {
   /** @type {{ kind: 't' | 'd', title?: string, phase?: string, card?: string, type?: string, files?: string[], how?: string, agent?: string, error?: string, text?: string, why?: string, verify?: string, bug_phase?: string, bug_by?: string, stack?: string[], global?: boolean }} */
   const o = { kind };
   const words = [];
+  let textFile = false;
   for (let i = 2; i < rest.length; i++) {
     const a = rest[i];
     const val = () => { const v = rest[++i]; if (v === undefined) die(`после ${a} нужно значение`, 1); return v; };
@@ -732,7 +904,16 @@ function roadmapArgs(rest) {
     else if (a === '--global' && kind === 'd') o.global = true;
     else if (a === '--stack' && kind === 'd') o.stack = val().split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
     else if (a === '--files') o.files = val().split(',').map((s) => s.trim()).filter(Boolean);
-    else if (a === '--text') o.text = val().trim();
+    else if (a === '--text') { if (textFile) die('roadmap new: --text и --text-file вместе не бывают: текст либо словами, либо файлом', 1); o.text = val().trim(); }
+    // t2041: --text-file путь (или «-» — стандартный ввод) — длинный текст файлом, не командной строкой процесса.
+    else if (a === '--text-file') {
+      if (o.text !== undefined) die('roadmap new: --text и --text-file вместе не бывают: текст либо словами, либо файлом', 1);
+      const v = val();
+      if (!v.trim()) die('после --text-file нужно значение', 1);
+      textFile = true;
+      o.text = fileText(v, '--text-file').trim();
+      if (!o.text) die(`roadmap new: --text-file: файл ${v} пустой`, 1);
+    }
     // t1439: «Зачем» и «Как проверить» карты. Не o.check: так зовётся подкоманда roadmap check.
     else if (a === '--why' && kind === 't') o.why = val().trim();
     else if (a === '--check' && kind === 't') o.verify = val().trim();
@@ -1183,6 +1364,8 @@ async function roadmap(o) {
     return;
   }
   if (o.solo) return roadmapSolo(board, project, o.solo, !!o.off);
+  if (o.mode) return roadmapMode(board, project, o.name);
+  if (o.prompt) return roadmapPrompt(board, project, o.prompt);
   if (o.note) {
     if (o.note === 'allow') return notesAllow(project, o.ref, !!o.off);
     if (o.note === 'take' || o.note === 'drop' || o.note === 'restore') notesGuard(project, `note ${o.note}`);
@@ -1430,14 +1613,28 @@ function print(o, r) {
     if (!r.tabs.length) out.push(`Во встроенном браузере проекта «${r.project}» вкладок нет.`);
     else {
       out.push(`Вкладки браузера проекта «${r.project}» (* — активная):`);
+      // Пометка (t1954): вкладку открыл агент командой open — её он может закрыть.
+      const tags = (/** @type {any} */ t) => t.byAgent ? `  [открыл агент — закрыть: kermach browser close --tab ${t.n}]` : '';
       for (const t of r.tabs) out.push(t.human ? `${t.active ? '*' : ' '} ${t.n}  (только для меня — агенту недоступна)`
-        : `${t.active ? '*' : ' '} ${t.n}  ${t.title || '(без заголовка)'} — ${t.url || '(пустая вкладка, адрес не открыт)'}`);
+        : `${t.active ? '*' : ' '} ${t.n}  ${t.title || '(без заголовка)'} — ${t.url || '(пустая вкладка, адрес не открыт)'}${tags(t)}`);
     }
-  } else if (o.cmd === 'marks') {
+  } else if (o.cmd === 'marks' || /^marks-/.test(o.cmd)) {
     // Окно проекта закрыто — имени нет (cli.js знает его только по окну), закладки при этом есть.
+    // add | edit | move (t1960) — что сделано, затем весь список, как у marks.
+    if (r.say) out.push(`готово: ${r.say}`);
     const of = r.project ? ` «${r.project}»` : '';
     if (!r.marks.length) out.push(`У проекта${of} закладок нет: их добавляет человек звёздочкой в адресной строке браузера.`);
-    else { out.push(`Закладки проекта${of}:`); for (const m of r.marks) out.push(`${m.title} — ${m.url}`); }
+    else {
+      out.push(`Закладки проекта${of}:`);
+      // Прежние адреса (t1974) — под закладкой, с командой возврата.
+      for (const m of r.marks) {
+        out.push(`${m.title} — ${m.url}`);
+        for (const o of Array.isArray(m.old) ? m.old : []) out.push(`    прежний адрес${o.at ? ` (сменён ${o.at})` : ''}: ${o.url} — вернуть: kermach browser marks edit ${m.url} --url ${o.url}`);
+      }
+    }
+    // Пустые папки (t1960): в списке закладок их не видно, а положить в них можно — marks move ЦЕЛЬ --folder ПАПКА.
+    const empty = (Array.isArray(r.folders) ? r.folders : []).filter((/** @type {any} */ f) => !f.count).map((/** @type {any} */ f) => `«${f.name}»`);
+    if (empty.length) out.push(`Пустые папки: ${empty.join(', ')}`);
   } else if (o.cmd === 'info') {
     out.push(`вкладка: ${r.tab.n} из ${r.count}${r.tab.active ? ' (активная)' : ''}`, `адрес: ${r.tab.url}`, `заголовок: ${r.tab.title}`, `загружается: ${r.loading ? 'да' : 'нет'}`);
   } else if (o.cmd === 'text') {
@@ -1454,7 +1651,10 @@ function print(o, r) {
     for (const m of shown) out.push(`[${m.level}] ${m.text}${m.src && m.src !== ':0' ? `  (${m.src})` : ''}`);
     if (!list.length) out.push(lv === 'all' ? '(сообщений нет)' : '(таких сообщений нет)');
   } else if (o.cmd === 'shot') {
-    out.push(tabLine(r.tab), `снимок ${r.width}×${r.height}: ${r.path}`);
+    if (r.full) {
+      out.push(tabLine(r.tab), `снимок всей страницы ${r.width}×${r.height}: ${r.path}`);
+      if (r.cut) out.push(`обрезано: страница высотой ${r.pageHeight} px, в снимке верхние ${r.shotHeight} px (предел ${r.maxPx} точек картинки)`);
+    } else out.push(tabLine(r.tab), `снимок ${r.width}×${r.height}: ${r.path}`);
   } else if (o.cmd === 'snapshot') {
     out.push(tabLine(r.tab), `элементы страницы: ${r.list.length}${r.total > r.list.length ? ` из ${r.total} (показаны первые)` : ''}; ссылки eN — для click и fill`);
     for (const x of r.list) {
@@ -1463,6 +1663,11 @@ function print(o, r) {
       out.push(`e${x.ref} ${x.role} «${x.name}»${extra ? ` ${extra}` : ''}`);
     }
     if (!r.list.length) out.push('(на странице нет видимых кнопок, ссылок и полей)');
+  } else if (o.cmd === 'open') {
+    out.push(`открыта вкладка ${r.tab.n}: «Агенту»${r.tab.any ? ' и «Все сайты»' : `, только сайт ${r.tab.site}`} — ${r.tab.url}`,
+      `действия в ней: kermach browser snapshot --tab ${r.tab.n}`, `работа кончилась — закройте её: kermach browser close --tab ${r.tab.n}`);
+  } else if (o.cmd === 'close') {
+    out.push(`закрыта вкладка ${r.tab.n}${r.tab.url ? ` — ${r.tab.url}` : ''}; вкладок осталось ${r.count}. Номера вкладок правее сдвинулись — список: kermach browser tabs`);
   } else if (o.cmd === 'eval') {
     out.push(r.result);
     if (r.total > r.result.length) out.push(`--- обрезано: показано ${r.result.length} из ${r.total} знаков ---`);
@@ -1535,21 +1740,25 @@ function roadmapSolo(board, project, ph, off) {
   const lines = m[2].split(/\r?\n/).filter((l) => !/^solo(-off)?:/.test(l));
   lines.push(off ? `solo-off: ${board.stamp()}` : 'solo: да');
   const next = m[1] + lines.join(nl) + m[3] + text.slice(m[0].length);
-  const was = !!(f.extra && String(f.extra.solo || '').trim().toLowerCase() === 'да');
+  const was = board.phaseSolo(f);
   if (next !== text && (was || !off)) fs.writeFileSync(file, next);
   const order = soloOrder(b, f);
   const busy = order.filter((c) => c.status === 'в работе' || c.status === 'ждёт ответа');
   if (off) {
     process.stdout.write(`${clean([
       was ? `режим «сама» для ${ph} выключен: строка solo: убрана из ${f.file}.` : `режим «сама» для ${ph} и так выключен.`,
-      'Программа снова запускает агентов на карты фазы: волна — kermach roadmap wave ' + ph + ' (по слову человека).',
+      // t2182 (d1099): режим проекта без вкладок — --off его не выключает, фаза остаётся в режиме проекта.
+      ...(board.noTabWorker(board.projectMode(project))
+        ? [`Фаза остаётся в режиме проекта «${board.projectMode(project).head.title || board.projectMode(project).id}»: агентов на её карты программа не запускает. Сменить режим проекта — kermach roadmap mode ${String(board.modeDefault().head.title || board.modeDefault().id).toLowerCase()} (по слову человека).`]
+        : ['Программа снова запускает агентов на карты фазы: волна — kermach roadmap wave ' + ph + ' (по слову человека).']),
       ...(busy.length ? [`Карты, которые главная оставила «в работе» или «ждёт ответа»: ${busy.map((c) => `${c.id} (${c.status})`).join(', ')}. Агенту их отдаст волна, когда статус станет «в очереди».`] : []),
     ].join('\n'))}\n`);
     return;
   }
   const { DATA_DIR } = require(path.join(__dirname, '..', '..', 'daemon', 'protocol.js'));
   const main = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'main.js'));
-  const r = main.orchestrate(project, { dataDir: path.join(DATA_DIR, 'plugins-data', 'roadmap'), head: main.SOLO_HEAD, phase: ph });
+  const r = main.orchestrate(project, { dataDir: path.join(DATA_DIR, 'plugins-data', 'roadmap'), mode: board.phaseSoloMode(), phaseTask: true, phase: ph });
+  // t2174: фаза solo: да идёт в режиме совместимости (board.phaseSoloMode); задание — его раздел task-phase.
   if ('error' in r) return die(`roadmap solo: ${r.error}`, 4);
   const byId = new Map(b.cards.map((/** @type {any} */ c) => [c.id, c]));
   const ready = (/** @type {any} */ c) => c.depends.every((/** @type {string} */ d) => { const x = byId.get(d); return x && x.status === 'готово'; });
@@ -1568,6 +1777,110 @@ function roadmapSolo(board, project, ph, off) {
         : 'Начать нечего: оставшиеся карты ждут ответа человека или зависимостей — напиши человеку, что от него нужно.',
   ];
   process.stdout.write(`${clean(out.join('\n'))}\n`);
+}
+
+/**
+ * t2182: какой раздел orchestrator.md получила главная при start — строка task-after или task-new режима проекта (у «Конвейера» — «Конвейер»).
+ * Режим не прочитан — пусто, вывод берёт прежние названия. @param {string} project @param {string} summary
+ */
+function startTask(project, summary) {
+  try {
+    const bd = require(require('path').join(__dirname, '..', '..', 'plugins', 'roadmap', 'board.js'));
+    return String(bd.projectMode(project).head[summary ? 'task-after' : 'task-new'] || '').trim();
+  } catch { return ''; }
+}
+
+/**
+ * t2182: мешки окна «Роадмапа» для проекта из папки данных (как runStarted): runs — карты во вкладках, solo — карты без вкладок.
+ * @param {string} project @returns {{ runs: Record<string, any>, solo: Record<string, any> }}
+ */
+function roadmapBags(project) {
+  const fs = require('fs');
+  const path = require('path');
+  /** @type {{ runs: Record<string, any>, solo: Record<string, any> }} */
+  const out = { runs: {}, solo: {} };
+  try {
+    const { DATA_DIR } = require(path.join(__dirname, '..', '..', 'daemon', 'protocol.js'));
+    /** @param {string} f @param {(j: any) => any} pick */
+    const bagOf = (f, pick) => { try { return pick(JSON.parse(fs.readFileSync(f, 'utf8'))) || {}; } catch { return {}; } };
+    // Старый settings.json раньше: run-state.json (t1870) главнее.
+    const bags = [bagOf(path.join(DATA_DIR, 'settings.json'), (j) => j.pluginSettings.roadmap), bagOf(path.join(DATA_DIR, 'plugins-data', 'roadmap', 'run-state.json'), (j) => j)];
+    const key = process.platform === 'win32' ? path.resolve(project).toLowerCase() : path.resolve(project);
+    for (const bag of bags) for (const n of /** @type {const} */ (['runs', 'solo'])) Object.assign(out[n], (bag[n] && bag[n][key]) || {});
+  } catch { /* папки данных нет — мешки пустые */ }
+  return out;
+}
+
+/** Время ГГГГ-ММ-ДД ЧЧ:ММ по местным часам. @param {number} ms */
+const localStamp = (ms) => { const d = new Date(ms); const z = (/** @type {number} */ n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`; };
+
+/**
+ * kermach roadmap mode [ИМЯ] (t2182): без имени — режим проекта и список режимов; с именем — пишет mode: и mode-since: в шапку паспорта.
+ * Отказ: незнакомое имя (код 4, список режимов); карты «в работе» с вкладкой агента по записям окна (код 4, «Сначала дождитесь или остановите»).
+ * @param {any} board модуль board.js @param {string} project @param {string} name
+ */
+function roadmapMode(board, project, name) {
+  const path = require('path');
+  const lang = board.boardLang(project);
+  const line = (/** @type {any} */ m) => { const t = board.modeSay(m, lang); return `${t.title} (${m.id}) — ${t.about}`; };
+  const list = board.modes().map((/** @type {any} */ m) => `  ${line(m)}`);
+  const cur = board.projectMode(project);
+  if (!name) {
+    const since = board.modeSince(project);
+    process.stdout.write(`${clean([`режим проекта: ${line(cur)}`, ...(since ? [`включён: ${localStamp(since)} (mode-since: в паспорте)`] : []), '', 'Режимы:', ...list, '',
+      'Сменить — kermach roadmap mode ИМЯ, только после слова человека в этом разговоре. Фазы с solo: да остаются в режиме «Сама» (kermach roadmap solo fN --off).'].join('\n'))}\n`);
+    return;
+  }
+  const m = board.modeByName(name);
+  if (!m) return die(`roadmap mode: режима «${name}» нет. Режимы:\n${list.join('\n')}`, 4);
+  const b = board.read(project);
+  const byId = new Map(b.cards.map((/** @type {any} */ c) => [c.id, c]));
+  const { runs } = roadmapBags(project);
+  // Живая вкладка — запись запуска окна без gone (окно ставит gone, когда вкладки у демона нет).
+  const busy = Object.keys(runs).filter((id) => runs[id] && !runs[id].gone && runs[id].sid && (byId.get(id) || {}).status === 'в работе').sort((x, y) => Number(x.slice(1)) - Number(y.slice(1)));
+  if (busy.length) return die(`roadmap mode: режим не сменён. Сначала дождитесь или остановите: ${busy.join(', ')}`, 4);
+  const same = cur.id === m.id && board.modeSince(project) > 0;
+  const at = board.stamp();
+  if (!same) {
+    try { board.update(project, 'passport', { mode: m.id, 'mode-since': at }); } catch (e) { return die(`roadmap mode: паспорт не записан: ${String((e && /** @type {any} */ (e).message) || e)}`, 4); }
+  }
+  const solo = b.phases.filter((/** @type {any} */ f) => board.phaseSolo(f)).map((/** @type {any} */ f) => f.id);
+  const out = [
+    same ? `режим проекта уже «${board.modeSay(m, lang).title}» — паспорт не менял.` : `режим проекта: ${line(m)}\nВ шапке паспорта: mode: ${m.id}, mode-since: ${at}.`,
+    ...(board.noTabWorker(m) ? [`Агентов на карты программа не запускает: волна, «Запустить» и пачка получают отказ. Проверяющий берёт карты, ставшие «готово» после mode-since:, — не больше ${Number(m.head['max-parallel']) || 1} сразу.`] : []),
+    ...(solo.length ? [`Фазы с solo: да остаются в режиме «Сама»: ${solo.join(', ')}.`] : []),
+    // t2185: строку «Дальше:» построитель пересказывает человеку. По переключателям режима, без имён режимов.
+    board.noTabWorker(m)
+      ? `Дальше: карты поведёт главная сессия — kermach roadmap start откроет её с заданием «${m.head['task-after'] || m.head['task-new'] || ''}»; вкладок агентов на карты программа не открывает.`
+      : 'Дальше: kermach roadmap start откроет главную сессию; карты фаз она запускает волной, каждую — в своей вкладке агента.',
+  ];
+  const d = board.modeDefault();
+  if (String(m.head['task-new'] || '') !== String(d.head['task-new'] || '')) {
+    const { DATA_DIR } = require(path.join(__dirname, '..', '..', 'daemon', 'protocol.js'));
+    const main = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'main.js'));
+    const r = main.orchestrate(project, { dataDir: path.join(DATA_DIR, 'plugins-data', 'roadmap'), mode: m });
+    if ('error' in r) out.push(`задание главной не собрано: ${r.error}`);
+    else out.push(...r.warnings.map((/** @type {string} */ w) => `внимание: ${w}`), '', `Задание главной в этом режиме (раздел «${m.head['task-new']}»):`, '', r.text.trimEnd());
+  }
+  process.stdout.write(`${clean(out.join('\n'))}\n`);
+}
+
+/**
+ * kermach roadmap prompt tN (t2182): первая строка — агент, модель и усилие попытки (ступень лесенки по записи карты в мешке solo);
+ * дальше — промпт карты побайтно, тот же prompt.build, что у вкладки агента. Ничего не запускает и не пишет. Предупреждения — в stderr.
+ * @param {any} board модуль board.js @param {string} project @param {string} ref
+ */
+function roadmapPrompt(board, project, ref) {
+  const path = require('path');
+  const { DATA_DIR } = require(path.join(__dirname, '..', '..', 'daemon', 'protocol.js'));
+  const main = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'main.js'));
+  const b = board.read(project);
+  const r = main.cardPrompt(project, ref, { dataDir: path.join(DATA_DIR, 'plugins-data', 'roadmap'), rec: roadmapBags(project).solo[ref], board: b });
+  if ('error' in r) return die(`roadmap prompt: ${r.error}`, 4);
+  for (const w of r.warnings) process.stderr.write(`внимание: ${clean(w)}\n`);
+  if (r.status === 'готово') process.stderr.write(`внимание: карта ${ref} уже «готово»\n`);
+  const head = `модель: ${r.model || 'по умолчанию'}, усилие: ${r.effort || 'по умолчанию'}, агент: ${r.agent}, попытка ${r.tries}${r.note ? ` (${r.note})` : ''}`;
+  process.stdout.write(`${clean(head)}\n${r.text}`);
 }
 
 /** Итог сверки построителя для start (t1423): столько же берёт задание главной сессии (ORCH_SUMMARY_MAX в main.js). */
@@ -1592,7 +1905,7 @@ async function roadmapWindow(cmd, board, o) {
   if (cmd === 'start') {
     if (r.already) out.push(`вкладка «Главная сессия» уже открыта: ${r.sid} — вторую не открываю`);
     else out.push(`вкладка: ${r.sid} «${r.title || 'Главная сессия'}»`, `агент: ${r.agent || 'claude'}`, `модель: ${r.model || '(по умолчанию агента)'}${r.effort ? `, усилие ${r.effort}` : ''}`,
-      `задание: ${summary ? `«После построителя», итог сверки ${summary.length} знаков` : '«Новая сессия»'}`);
+      `задание: «${startTask(board, summary) || (summary ? 'После построителя' : 'Новая сессия')}»${summary ? `, итог сверки ${summary.length} знаков` : ''}`);
     // t1437: построитель записал карты — проверка роадмапа здесь же, ему в вывод; главная сессия получила её в задании.
     if (summary && !r.already) {
       const bd = require(require('path').join(__dirname, '..', '..', 'plugins', 'roadmap', 'board.js'));
@@ -1987,6 +2300,8 @@ async function main() {
   if (process.argv[2] === 'batch') return require(require('path').join(__dirname, '..', '..', 'plugins', 'credits', 'batch-cli.js')).main(process.argv.slice(3));
   // t1517: kermach credits — задания на кредитах в файлах .kermach\credits, без окна и без «Роадмапа»; разбор и справка — в plugins\credits\cli.js.
   if (process.argv[2] === 'credits') return require(require('path').join(__dirname, '..', '..', 'plugins', 'credits', 'cli.js')).main(process.argv.slice(3));
+  // t1915: kermach auto — агент создаёт и правит автоматизации проекта; включает и удаляет только человек в окне. Разбор и справка — в plugins\automations\cli.js.
+  if (process.argv[2] === 'auto') return require(require('path').join(__dirname, '..', '..', 'plugins', 'automations', 'cli.js')).main(process.argv.slice(3));
   // t1172: kermach copy — копии проекта, без окна; ядро — main\worktree.js.
   // t1431: kermach diag cpu [секунд] — профиль процессора главного процесса программы, тем же каналом, что kermach tab.
   if (process.argv[2] === 'diag') {
@@ -2030,7 +2345,7 @@ async function main() {
     return;
   }
   // Общая справка — все команды (t931, kermach tab — t1052, kermach sessions — t809); справка kermach code — из её cli.js, он при загрузке берёт только fs и path.
-  if ('help' in o) { process.stdout.write(`${'all' in o ? `${HELP}\n\n${ROADMAP_HELP}\n\n${require(require('path').join(__dirname, '..', '..', 'plugins', 'tasks', 'cli.js')).HELP}\n\n${require(require('path').join(__dirname, '..', '..', 'plugins', 'credits', 'cli.js')).HELP}\n\n${require(require('path').join(__dirname, '..', '..', 'plugins', 'credits', 'batch-cli.js')).HELP}\n\n${TAB_HELP}\n\n${SESSIONS_HELP}\n\n${COPY_HELP}\n\n${COMPANION_HELP}\n\n${AGENT_HELP}\n\n${require(require('path').join(__dirname, '..', '..', 'plugins', 'roadmap', 'codemap', 'cli.js')).HELP}` : HELP}\n`); return; }
+  if ('help' in o) { process.stdout.write(`${'all' in o ? `${AUTO_LINE}\n\n${HELP}\n\n${ROADMAP_HELP}\n\n${require(require('path').join(__dirname, '..', '..', 'plugins', 'tasks', 'cli.js')).HELP}\n\n${require(require('path').join(__dirname, '..', '..', 'plugins', 'credits', 'cli.js')).HELP}\n\n${require(require('path').join(__dirname, '..', '..', 'plugins', 'credits', 'batch-cli.js')).HELP}\n\n${require(require('path').join(__dirname, '..', '..', 'plugins', 'automations', 'cli.js')).HELP}\n\n${TAB_HELP}\n\n${SESSIONS_HELP}\n\n${COPY_HELP}\n\n${COMPANION_HELP}\n\n${AGENT_HELP}\n\n${require(require('path').join(__dirname, '..', '..', 'plugins', 'roadmap', 'codemap', 'cli.js')).HELP}` : HELP}\n`); return; }
   if (!ENV('BROWSER_PIPE') || !ENV('BROWSER_AUTH')) {
     die('нет доступа: команда работает только в терминале Kermach. Терминал открыт до обновления программы — откройте новую вкладку.', 2);
   }

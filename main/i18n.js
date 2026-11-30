@@ -10,7 +10,7 @@ const path = require('path');
 
 /**
  * Откуда брать язык и плагины. В программе — lazy require (кольцо plugins.js ↔ settings.js), в проверке — свои.
- * @typedef {{ lang: () => string, plugins: () => { id: string, dir: string, defaultOn: boolean }[], pluginOn: (id: string, def: boolean) => boolean, log: (m: string) => void }} Deps
+ * @typedef {{ lang: () => string, gen?: () => number, plugins: () => { id: string, dir: string, defaultOn: boolean }[], pluginOn: (id: string, def: boolean) => boolean, log: (m: string) => void }} Deps
  */
 
 /** Правила числа по языкам (t328): код → Intl.PluralRules. @type {Map<string, Intl.PluralRules>} */
@@ -53,6 +53,9 @@ function langs(conf) {
   return out;
 }
 
+/** Сколько живёт найденный словарь (t2055): дольше — снова plugin.json и stat. */
+const DICT_MS = 2000;
+
 /** @param {Deps} deps */
 function make(deps) {
   /** Прочитанные словари: файл → { stamp, data }. @type {Map<string, { stamp: string, data: Record<string, any> }>} */
@@ -79,12 +82,46 @@ function make(deps) {
     return found;
   }
 
+  /**
+   * t2055 (d996): найденный словарь живёт DICT_MS: на каждый перевод заново читались plugin.json всех плагинов и stat словаря — 6,6 мс.
+   * Язык сверяется на каждом вызове: сменили — словарь ищется сразу. Включили плагин или поправили словарь — видно сразу (t2082: номер записи настроек и fs.watch папки словаря); правка plugin.json — через DICT_MS.
+   * @type {{ lang: string, at: number, d: { lang: string, dict: Record<string, any> } | null } | null}
+   */
+  let memo = null;
+  let memoGen = /** @type {any} */ (undefined);
+  /** Папки словарей под наблюдением (t2082): событие о файле словаря сбрасывает memo — без stat на каждый перевод. @type {Map<string, any>} */
+  const watched = new Map();
+  /** @param {string} file */
+  function watchFile(file) {
+    const dir = path.dirname(file);
+    if (watched.has(dir)) return;
+    try {
+      const w = fs.watch(dir, () => { memo = null; });
+      w.on('error', () => { memo = null; try { w.close(); } catch {} watched.delete(dir); });
+      if (w.unref) w.unref();
+      watched.set(dir, w);
+    } catch { watched.set(dir, null); }
+  }
   /** Словарь текущего языка или null. @returns {{ lang: string, dict: Record<string, any> } | null} */
   function dict() {
     const lang = deps.lang();
     if (!lang) return null;
+    const now = Date.now();
+    // t2082: memo сбрасывается сразу, если записали настройки (выключатель плагина, язык) или переписали файл словаря:
+    // иначе окно 2 с показывало прежний словарь (t258-lang). Файл — через fs.watch его папки (watchFile), на перевод обращений к диску нет.
+    const gen = deps.gen ? deps.gen() : 0;
+    if (memo && gen !== memoGen) memo = null;
+    if (memo && memo.lang === lang && now - memo.at < DICT_MS) return memo.d;
+    memoGen = gen;
+    const d = dictRead(lang);
+    memo = { lang, at: now, d };
+    return d;
+  }
+  /** @param {string} lang @returns {{ lang: string, dict: Record<string, any> } | null} */
+  function dictRead(lang) {
     const file = fileOf(lang);
     if (!file) return null;
+    watchFile(file);
     try {
       const st = fs.statSync(file);
       // Время изменения и размер: две записи файла подряд могут попасть в одну миллисекунду.
@@ -137,8 +174,13 @@ function make(deps) {
 // main.js не меняется. settings и plugins — require внутри функций: plugins.js сам требует settings.js (кольцо).
 let c = { dataDir: '', log: (m) => {} };
 const init = (ctx) => { c = ctx; };
+/** settings.js, найденный один раз (t2082): require на каждый перевод — лишний поиск в кэше модулей. @type {any} */
+let setMod = null;
 const prog = make({
-  lang: () => require('./settings').get().lang,
+  // t2055 (d996): язык — без полной копии настроек (get копирует все мешки плагинов на каждый перевод).
+  lang: () => require('./settings').langNow(),
+  // t2082: номер записи настроек — выключили плагин или сменили язык, словарь ищется заново сразу.
+  gen: () => (setMod || (setMod = require('./settings'))).genNow(),
   // log пустой: plugins.full сам пишет «плагин пропущен» при plugins:list, здесь второй раз не нужно.
   plugins: () => (c.dataDir ? require('./plugins').full(require('./plugins').dirsOf(c.dataDir), () => {}) : []),
   pluginOn: (id, def) => require('./settings').pluginOn(id, def),

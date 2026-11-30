@@ -4,7 +4,7 @@
 // (тот же модуль ядра, расшифровка Windows). Второго ключа и второго клиента Batches API нет. Зовёт bin\lib\kermach.js.
 // Папка проекта — первая от текущей вверх, где есть .kermach.
 // Коды выхода: 1 — неверные аргументы, 3 — проекта нет или ошибка работы, 4 — не отправлено без подтверждения цены / пачка ещё не готова,
-// 5 — агент карты (KERMACH_CARD) зовёт new или allow.
+// 5 — агент карты (KERMACH_CARD) или прогон автоматизации (KERMACH_AUTOMATION, t2134) зовёт new, again, cancel или allow.
 'use strict';
 const path = require('path');
 const fs = require('fs');
@@ -36,7 +36,9 @@ const HELP = `kermach batch — пачки запросов (Message Batches API
   kermach batch --help                 эта справка
 
 Из вкладки агента карты (KERMACH_CARD в окружении) new, again, cancel и allow отказывают с кодом 5: агент сам не тратит деньги.
-Включит флажок человек: kermach batch allow on в своём терминале (флаг — batchAgents в .kermach\\credits\\settings.json). list, status, get, recipes агентам можно.`;
+Включит флажок человек: kermach batch allow on в своём терминале (флаг — batchAgents в .kermach\\credits\\settings.json). list, status, get, recipes агентам можно.
+Из прогона автоматизации (KERMACH_AUTOMATION в окружении: агент или скрипт) new, again, cancel и allow отказывают с кодом 5 всегда, флажок их не открывает:
+пачки по расписанию — автоматизация вида «пачка» с порогом цены $5 и месячным лимитом.`;
 
 /** @param {string} msg @param {number} code @returns {never} */
 function die(msg, code) {
@@ -46,6 +48,11 @@ function die(msg, code) {
 
 /** Агент карты: в окружении KERMACH_CARD вида t12. */
 const cardAgent = () => /^t\d{1,6}$/.test(String(require('../../daemon/platform').envOf(process.env, 'CARD') || '').trim());
+/**
+ * Прогон автоматизации (t2134): KERMACH_AUTOMATION вида a-1234abcd — его ставит run.js и агенту, и скрипту. Пачки по расписанию — вид «пачка»
+ * с порогом и месячным лимитом; агенту и скрипту автоматизации пачки запрещены всегда, флажок batchAgents их не открывает.
+ */
+const autoRun = () => /^a-[0-9a-f]{8}$/.test(String(require('../../daemon/platform').envOf(process.env, 'AUTOMATION') || '').trim());
 
 /**
  * Флаги → поля; allow-secret можно повторять. @param {string[]} rest @param {string[]} vals флаги со значением @param {string[]} bools флаги без значения
@@ -137,6 +144,10 @@ async function main(argv) {
   const CMDS = ['new', 'recipes', 'list', 'status', 'get', 'cancel', 'again', 'allow'];
   if (!CMDS.includes(cmd)) die(`нет такой команды: batch ${cmd}. Есть ${CMDS.join(', ')}. Справка — kermach batch --help`, 1);
   const rest = argv.slice(1);
+  // Прогон автоматизации (агент или скрипт) не тратит деньги ключа сам: отказ до любого чтения проекта и ключа (t2134).
+  if (['new', 'again', 'cancel', 'allow'].includes(cmd) && autoRun()) {
+    die(`batch ${cmd}: нет доступа — команду вызвал прогон автоматизации (KERMACH_AUTOMATION). Пачку по расписанию отправляет автоматизация вида «пачка» с порогом цены и месячным лимитом; пачками вручную распоряжается человек`, 5);
+  }
   // Агент карты не тратит деньги сам: отказ до любого чтения проекта и ключа.
   if (['new', 'again', 'cancel', 'allow'].includes(cmd) && cardAgent()) {
     const dir0 = project();

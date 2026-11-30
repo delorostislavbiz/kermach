@@ -10,6 +10,8 @@
 // t1497 — send(): в каждом сообщении — название проекта (прожарка 31.10). Минуты до дубля — dupMin, ими пользуется «Роадмап».
 // t1498 — ответ reply на сообщение о карте: только от владельца, только ответом (без reply бот переспрашивает), вопрос «необратимое / прод» —
 //   «подтвердите в Kermach». Опрос getUpdates — только пока есть сообщения, которые ждут ответа, и окно проекта их слушает.
+// t2176 — вопрос карты человеку: в Telegram уходит блок «### Для человека» (askOf) целиком, варианты — кнопками; ответ — кнопкой, цифрой reply
+//   или просто цифрой, если ждёт один вопрос. Блока нет — короткое «откройте Kermach». Сообщения «встала» и автоматизаций (notice) — как раньше.
 // Файл — telegram.json папки данных, отдельно от settings.json (тот рассылается окнам целиком). Один offset getUpdates на всё: и «Проверить», и опрос.
 // Адрес API подменяется переменной KERMACH_TG_API (проба с подставным сервером), интервал опроса — KERMACH_TG_POLL_MS.
 // Electron здесь не нужен: модуль работает под обычным node (проба spikes\t1496-telegram).
@@ -35,7 +37,10 @@ let file = '';
 let tokenMem = '';
 
 /**
- * @typedef {{ mid: number, project: string, name: string, card: string, irrev: boolean, at: number }} Sent
+ * Вопрос карты (t2176): ask — сообщение-вопрос (не «встала»), opts — варианты в том виде, в каком их увидел человек (запоминаются при отправке,
+ * из карты при ответе не перечитываются), head — первая строка сообщения для «Принято: …».
+ * @typedef {{ n: number, text: string }} Opt
+ * @typedef {{ mid: number, project: string, name: string, card: string, irrev: boolean, at: number, ask?: boolean, opts?: Opt[], head?: string }} Sent
  * @typedef {{ enc: string, last4: string, code: string, chat: { id: number, title: string } | null, owner: { id: number, user: string, name: string } | null,
  *   dupMin: number, offset: number, checked: number, sent: Sent[], prevCode: string }} Store
  */
@@ -63,7 +68,17 @@ function clean(r) {
   const now = Date.now();
   s.sent = (Array.isArray(o.sent) ? o.sent : [])
     .filter((/** @type {any} */ x) => x && Number.isSafeInteger(x.mid) && typeof x.project === 'string' && /^t\d{1,6}$/.test(String(x.card)) && now - Number(x.at) < SENT_KEEP_MS)
-    .map((/** @type {any} */ x) => ({ mid: x.mid, project: x.project, name: String(x.name || ''), card: String(x.card), irrev: !!x.irrev, at: Number(x.at) }))
+    .map((/** @type {any} */ x) => {
+      /** @type {Sent} */
+      const e = { mid: x.mid, project: x.project, name: String(x.name || ''), card: String(x.card), irrev: !!x.irrev, at: Number(x.at) };
+      if (x.ask) {
+        e.ask = true;
+        e.opts = (Array.isArray(x.opts) ? x.opts : []).filter((/** @type {any} */ o) => o && Number.isInteger(o.n) && o.n >= 1 && o.n <= 9 && typeof o.text === 'string')
+          .map((/** @type {any} */ o) => ({ n: o.n, text: String(o.text).slice(0, 300) })).slice(0, 9);
+        e.head = String(x.head || '').slice(0, 300);
+      }
+      return e;
+    })
     .slice(-SENT_MAX);
   return s;
 }
@@ -90,6 +105,29 @@ function scrub(m) {
   let s = String(m instanceof Error ? m.message : m);
   if (tokenMem) s = s.split(tokenMem).join('••••');
   return s.replace(/bot\d{5,}:[\w-]{20,}/g, 'bot••••').replace(/\b\d{5,}:[\w-]{30,}\b/g, '••••');
+}
+
+/** Метка вместо скрытого секрета в сообщении Telegram (t1933). */
+const HIDDEN = '[секрет скрыт]';
+/**
+ * Текст исходящего сообщения без секретов (t1933): сохранённый токен бота и всё, что похоже на ключи и токены
+ * (шаблоны hideSecrets из daemon/secrets.js — общий список, своего здесь нет). Текст агента в режиме «С текстом итога» уходит сюда как есть.
+ * @param {any} text @param {string} [tk] токен текущего запроса
+ */
+function clearOut(text, tk) {
+  let s = String(text);
+  const toks = [...new Set([tokenMem, tk].filter(Boolean))];
+  for (const t of toks) s = s.split(/** @type {string} */ (t)).join(HIDDEN);
+  // t1938: ключ с известным началом, разбитый переносом строки, склеиваем до поиска шаблонов — иначе виден хвост или весь ключ.
+  // Только если следующая строка похожа на продолжение ключа (есть цифра) или токен бота до переноса неполный: «GitHub», «Authorization» с новой строки — обычный текст.
+  s = s.replace(/(?<![A-Za-z0-9_-])((?:sk-|gh[pousr]_|github_pat_|glpat-|xox[abprs]-|AIza|(\d{8,10}):)[A-Za-z0-9_-]+)[ \t]*\r?\n[ \t]*([A-Za-z0-9_-]{4,})(?![A-Za-z0-9_-])/g,
+    (g, head, bot, tail) => (/\d/.test(tail) || (bot && head.length - bot.length - 1 < 35) ? head + tail : g));
+  try {
+    const sec = require('../daemon/secrets');
+    s = sec.hideKnown(s, toks); // токен бота с переносом или пробелом внутри (t1938)
+    s = sec.hideSecrets(s);
+  } catch { /* модуля нет — остаётся scrub ниже */ }
+  return scrub(s.replace(/\[REDACTED:[^\]\s]+\]/g, HIDDEN)).replace(/bot••••|••••/g, HIDDEN);
 }
 
 /** Что видит окно: без шифровки и токена. @param {Store} [s] */
@@ -188,6 +226,7 @@ async function api(method, body = {}, tk) {
   const t = tk || await token();
   if (!t) throw new Error('токен бота не задан');
   const u = new URL(`${apiBase()}/bot${t}/${method}`);
+  if (typeof body.text === 'string') body = { ...body, text: clearOut(body.text, t) };
   const data = Buffer.from(JSON.stringify(body));
   const mod = u.protocol === 'http:' ? http : https;
   return new Promise((res, rej) => {
@@ -219,7 +258,8 @@ const whoOf = (f) => ({ id: Number(f.id), user: String(f.username || ''), name: 
 async function updates(tk) {
   const s = read();
   /** @type {any[]} */
-  const list = await api('getUpdates', { offset: s.offset || undefined, timeout: 0, allowed_updates: ['message', 'edited_message'] }, tk);
+  // t2176: callback_query — нажатия кнопок вариантов; без него в списке Telegram нажатия не присылает.
+  const list = await api('getUpdates', { offset: s.offset || undefined, timeout: 0, allowed_updates: ['message', 'edited_message', 'callback_query'] }, tk);
   const arr = Array.isArray(list) ? list : [];
   if (arr.length) {
     const s2 = read();
@@ -313,6 +353,52 @@ async function check() {
 const irreversible = (q) => /необратим|незворотн|irreversib|(?<!\p{L})(?:прод(?:е|а|у|ом)?|prod(?:uction)?)(?!\p{L})|боев(?:ой|ом|ого|ая|ую)\s+(?:сайт|сервер|баз)/iu.test(String(q || ''));
 
 /**
+ * Блок для человека в вопросе карты (t2176). Метка — строка-заголовок «### Для человека» на всех четырёх языках промпта (как «Вопрос:»);
+ * переведённые метки тоже принимаются: агент мог перевести заголовок вслед за текстом.
+ */
+const HUMAN_RE = /^#{2,4}\s*(?:Для человека|Для людини|For the human|Für den Menschen)\s*:?\s*$/i;
+const ANSWER_RE = /^#{2,3}\s*Ответ (?:человека|главной сессии)/i;
+const QUESTION_RE = /^(?:\**Вопрос\**\s*:\s*\S|#{2,3}\s*Вопрос)/i;
+/** Вариант «1 — текст» (тире, короткое тире или дефис). */
+const OPT_RE = /^\s*([1-9])\s*[—–-]\s*(\S.*?)\s*$/;
+/** Пометка рекомендуемого варианта: в ответ, который пишется в карту, не идёт. */
+const REC_RE = /\s*[(«]?\s*(?:советую|раджу|recommended|empfohlen)\s*[)»]?\s*$/i;
+
+/**
+ * Вопрос карты для Telegram (t2176). Всё считается от последнего раздела «## Ответ …»: блок уже отвеченного вопроса не уходит.
+ * whole — весь вопрос от первой строки вопроса (или блока) до конца: по нему проверка «необратимое / прод».
+ * human — текст блока без строки кнопок образца «[ 1 ]  [ 2 ]» и без ограды ```; opts — варианты блока по номерам.
+ * @param {string} body @returns {{ human: string, opts: Opt[], whole: string }}
+ */
+function askOf(body) {
+  const lines = String(body || '').replace(/\r\n/g, '\n').split('\n');
+  let a = -1;
+  lines.forEach((l, i) => { if (ANSWER_RE.test(l.trim())) a = i; });
+  const rest = lines.slice(a + 1);
+  const q0 = rest.findIndex((l) => QUESTION_RE.test(l.trim()) || HUMAN_RE.test(l.trim()));
+  const whole = q0 < 0 ? '' : rest.slice(q0).join('\n').trim();
+  let h = -1;
+  rest.forEach((l, i) => { if (HUMAN_RE.test(l.trim())) h = i; });
+  if (h < 0) return { human: '', opts: [], whole };
+  /** @type {string[]} */
+  const out = [];
+  for (const l of rest.slice(h + 1)) {
+    const t = l.trim();
+    if (/^#{1,6}\s/.test(t)) break;
+    if (/^```/.test(t) || /^(?:\[\s*\d\s*\]\s*)+$/.test(t)) continue;
+    out.push(l.replace(/\s+$/, ''));
+  }
+  const human = out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  /** @type {Opt[]} */
+  const opts = [];
+  for (const l of human.split('\n')) {
+    const m = OPT_RE.exec(l);
+    if (m && !opts.some((o) => o.n === Number(m[1]))) opts.push({ n: Number(m[1]), text: m[2] });
+  }
+  return { human, opts: opts.sort((x, y) => x.n - y.n), whole };
+}
+
+/**
  * Сообщение о карте (t1497): «[проект] текст». Ответ — { ok, mid } или { ok: false, error }; не настроено — { ok: false, error: 'не настроено' } без журнала.
  * meta.card — карта, на чьё сообщение ждём ответ; irrev — вопрос «необратимое / прод».
  * @param {{ project: string, name: string, card: string, text: string, irrev?: boolean }} m
@@ -320,15 +406,32 @@ const irreversible = (q) => /необратим|незворотн|irreversib|(?
 /** Текст на языке программы (src/main/i18n.js); под обычным node без Electron — русский. */
 function tr(key, ru, vars) { try { return require('./i18n').t(key, ru, vars); } catch { return ru.replace(/\{(\w+)\}/g, (m, k) => (vars && k in vars ? String(vars[k]) : m)); } }
 const replyHint = () => tr('telegram.replyHint', '\n\nЧтобы ответить, нажмите «Ответить» на это сообщение.');
+/**
+ * t2176: m.ask — вопрос карты человеку. Уходит блок для человека (m.human) целиком: без «[проект]», номера карты, «ждёт ответа» и подсказки «Ответить».
+ * Блока нет — короткое «Агент проекта X ждёт вашего решения, откройте Kermach»; технический текст (m.text) не уходит.
+ * Варианты (m.opts) — кнопками с цифрами под сообщением и в запись sent; вопрос «необратимое / прод» — без кнопок, с пометкой «подтвердите в Kermach».
+ * @param {{ project: string, name: string, card: string, text: string, irrev?: boolean, ask?: boolean, human?: string, opts?: Opt[] }} m
+ */
 async function send(m) {
   const s = read();
   if (!(s.enc && s.chat && s.owner)) return { ok: false, error: 'не настроено' };
-  const text = `[${m.name}] ${m.text}`.slice(0, 3900) + replyHint();
+  const opts = m.ask && !m.irrev && Array.isArray(m.opts) ? m.opts.filter((o) => o && o.n >= 1 && o.n <= 9).slice(0, 9) : [];
+  /** @type {Record<string, any>} */
+  const extra = {};
+  let text;
+  if (m.ask) {
+    text = String(m.human || '').trim() ? String(m.human).trim().slice(0, 3700) : tr('telegram.askShort', 'Агент проекта «{name}» ждёт вашего решения. Откройте Kermach.', { name: m.name });
+    if (m.irrev) text += tr('telegram.irrevNote', '\n\nЭто необратимое действие или боевой сайт — подтвердите в Kermach. Ответ из Telegram здесь не принимается.');
+    if (opts.length) extra.reply_markup = { inline_keyboard: [opts.map((o) => ({ text: String(o.n), callback_data: `o:${o.n}` }))] };
+  } else text = `[${m.name}] ${m.text}`.slice(0, 3900) + replyHint();
   try {
-    const r = await api('sendMessage', { chat_id: s.chat.id, text });
+    const r = await api('sendMessage', { chat_id: s.chat.id, text, ...extra });
     const mid = Number(r && r.message_id);
     const s2 = read();
-    s2.sent = [...s2.sent.filter((x) => !(x.project === m.project && x.card === m.card)), { mid, project: m.project, name: m.name, card: m.card, irrev: !!m.irrev, at: Date.now() }];
+    /** @type {Sent} */
+    const e = { mid, project: m.project, name: m.name, card: m.card, irrev: !!m.irrev, at: Date.now() };
+    if (m.ask) { e.ask = true; e.opts = opts; e.head = text.split('\n')[0].slice(0, 300); }
+    s2.sent = [...s2.sent.filter((x) => !(x.project === m.project && x.card === m.card)), e];
     write(clean(s2));
     log(`telegram: ${m.card} (${m.name}) — сообщение ушло в группу, №${mid}`);
     kick();
@@ -338,6 +441,19 @@ async function send(m) {
     log(`telegram: ${m.card} (${m.name}) — сообщение не ушло: ${er}`);
     return { ok: false, error: er };
   }
+}
+
+/**
+ * Сообщение без ответа (t1906, автоматизации): текст как есть, без «[проект]» и подсказки «Ответить» — ответа оно не ждёт, в sent не пишется.
+ * @param {string} text @returns {Promise<{ ok: boolean, mid?: number, error?: string }>}
+ */
+async function notice(text) {
+  const s = read();
+  if (!(s.enc && s.chat && s.owner)) return { ok: false, error: 'не настроено' };
+  try {
+    const r = await api('sendMessage', { chat_id: s.chat.id, text: String(text).slice(0, 4000) });
+    return { ok: true, mid: Number(r && r.message_id) };
+  } catch (e) { return { ok: false, error: scrub(e) }; }
 }
 
 /** Ответ больше не ждём: человек отреагировал в Kermach или ответ принят. @param {string} project @param {string} card */
@@ -351,10 +467,10 @@ function close(project, card) {
 
 /**
  * Слушатели ответов по проектам (t1498): проект → обработчик. Обработчик получает { card, text, from } и отвечает { say } — текст боту в ответ.
- * @type {Map<string, (a: { card: string, text: string, from: any }) => Promise<{ say: string, done?: boolean }>>}
+ * @type {Map<string, (a: { card: string, text: string, from: any }) => Promise<{ say: string, done?: boolean, saved?: boolean }>>}
  */
 const handlers = new Map();
-/** @param {string} project @param {(a: { card: string, text: string, from: any }) => Promise<{ say: string, done?: boolean }>} fn */
+/** @param {string} project @param {(a: { card: string, text: string, from: any }) => Promise<{ say: string, done?: boolean, saved?: boolean }>} fn */
 function watch(project, fn) {
   handlers.set(project, fn);
   kick();
@@ -382,6 +498,73 @@ function kick() {
   if (pollTimer.unref) pollTimer.unref();
 }
 
+/** Вариант n запомненного вопроса (t2176). @param {Sent} e @param {number} n */
+const optOf = (e, n) => (e.opts || []).find((o) => o.n === n);
+
+/** Ответ на нажатие кнопки: Telegram держит «часики» на кнопке, пока его нет. @param {string} id @param {string} [text] */
+async function cbAnswer(id, text) {
+  try { await api('answerCallbackQuery', text ? { callback_query_id: id, text: text.slice(0, 190) } : { callback_query_id: id }); } catch (e) { log(`telegram: ответ на нажатие кнопки не ушёл: ${scrub(e)}`); }
+}
+
+/** Кнопки под сообщением убрать: вопрос больше не ждёт выбора. @param {number} chat @param {number} mid */
+async function dropKeys(chat, mid) {
+  try { await api('editMessageReplyMarkup', { chat_id: chat, message_id: mid, reply_markup: { inline_keyboard: [] } }); } catch (e) { log(`telegram: кнопки не убраны: ${scrub(e)}`); }
+}
+
+/**
+ * Выбран вариант n (t2176): кнопкой (cb — номер нажатия) или цифрой (rmid — сообщение человека). В карту — полный текст варианта, который человек видел.
+ * Записано (saved) — сообщение бота меняется на «Принято: n — …» без кнопок. Не записано — сообщение не трогаем; ответ уже не ждётся (done) — кнопки убираем.
+ * @param {Sent} e @param {number} n @param {any} from @param {number} chat @param {number} rmid @param {string} cb
+ */
+async function choose(e, n, from, chat, rmid, cb) {
+  const o = optOf(e, n);
+  if (!o) return;
+  const said = async (/** @type {string} */ t) => { if (cb) await cbAnswer(cb, t); else await reply(chat, rmid, t); };
+  const h = handlers.get(e.project);
+  if (!h) { await said(`Окно проекта «${e.name}» закрыто — откройте его в Kermach и ответьте ещё раз.`); return; }
+  const pick = `${n} — ${o.text.replace(REC_RE, '').trim()}`;
+  /** @type {{ say: string, done?: boolean, saved?: boolean }} */
+  let r;
+  try { r = await h({ card: e.card, text: `${pick} (Telegram)`, from }); } catch (er) { r = { say: `Ответ не записан: ${scrub(er)}` }; }
+  if (r.done) close(e.project, e.card);
+  log(`telegram: ${e.card} (${e.name}) — выбран вариант ${n} ${cb ? 'кнопкой' : 'цифрой'}${r.saved ? ', записан в карту' : `, не записан: ${r.say}`}`);
+  if (r.saved) {
+    try {
+      await api('editMessageText', { chat_id: chat, message_id: e.mid, text: `${e.head ? `${e.head}\n\n` : ''}${tr('telegram.accepted', 'Принято: {pick}', { pick })}`, reply_markup: { inline_keyboard: [] } });
+    } catch (er) { log(`telegram: сообщение «Принято» не поставлено: ${scrub(er)}`); }
+  } else if (r.done) await dropKeys(chat, e.mid);
+  if (cb) await cbAnswer(cb, r.saved ? tr('telegram.accepted', 'Принято: {pick}', { pick }) : r.say);
+  else await reply(chat, rmid, `[${e.name}] ${r.say}`);
+}
+
+/**
+ * Нажатие кнопки варианта (t2176). Только владелец и только в своей группе; вопрос «необратимое / прод» — не принимается (кнопок у него нет, но нажатие
+ * могло прийти от старого сообщения). Повторное нажатие после записи: записи sent уже нет — «вопрос уже не ждёт ответа», в карту второй раз не пишется.
+ * @param {any} q callback_query
+ */
+async function press(q) {
+  const s = read();
+  const id = String(q.id || '');
+  const msg = q.message;
+  if (!msg || !msg.chat || !s.chat || Number(msg.chat.id) !== s.chat.id || !q.from) { if (id) await cbAnswer(id); return; }
+  const w = whoOf(q.from);
+  if (!s.owner || w.id !== s.owner.id) {
+    log(`telegram: нажатие кнопки от чужого аккаунта ${w.user ? `@${w.user}` : w.name || ''} (id ${w.id}) — не принято`);
+    await cbAnswer(id, tr('telegram.cbStranger', 'Отвечать может только владелец бота.'));
+    return;
+  }
+  const e = s.sent.find((x) => x.mid === Number(msg.message_id));
+  const n = Number((/^o:([1-9])$/.exec(String(q.data || '')) || [])[1]) || 0;
+  if (!e || !e.ask) { await cbAnswer(id, tr('telegram.cbGone', 'Этот вопрос уже не ждёт ответа.')); await dropKeys(s.chat.id, Number(msg.message_id)); return; }
+  if (e.irrev) {
+    log(`telegram: ${e.card} (${e.name}) — нажатие кнопки не принято: вопрос «необратимое / прод»`);
+    await cbAnswer(id, tr('telegram.irrevSay', '«{name}»: это необратимое действие или боевой сайт — подтвердите в Kermach.', { name: e.name }));
+    return;
+  }
+  if (!optOf(e, n)) { await cbAnswer(id, tr('telegram.cbGone', 'Этот вопрос уже не ждёт ответа.')); return; }
+  await choose(e, n, w, s.chat.id, 0, id);
+}
+
 /** Один проход опроса: ответы владельца reply на сообщения о картах — обработчику проекта. */
 async function poll() {
   if (polling || !waiting()) return;
@@ -389,6 +572,7 @@ async function poll() {
   try {
     const ups = await updates();
     for (const u of ups) {
+      if (u && u.callback_query) { await press(u.callback_query); continue; }
       const m = u && u.message;
       const s = read();
       if (!m || !m.chat || !s.chat || Number(m.chat.id) !== s.chat.id || !m.from || m.from.is_bot) continue;
@@ -398,6 +582,14 @@ async function poll() {
         continue;
       }
       const text = String(m.text || '').trim();
+      const dg = /^[1-9]$/.test(text) ? Number(text) : 0;
+      // t2176: просто цифра без reply — ответ, если ждёт ровно один вопрос с таким вариантом; иначе переспрос, как раньше.
+      if (!m.reply_to_message && dg) {
+        const asks = s.sent.filter((x) => x.ask);
+        const one = asks.length === 1 ? asks[0] : null;
+        if (one && one.irrev) { await reply(s.chat.id, m.message_id, tr('telegram.irrevSay', '«{name}»: это необратимое действие или боевой сайт — подтвердите в Kermach.', { name: one.name })); continue; }
+        if (one && optOf(one, dg)) { await choose(one, dg, w, s.chat.id, m.message_id, ''); continue; }
+      }
       if (!m.reply_to_message) { await reply(s.chat.id, m.message_id, 'На какое сообщение отвечаете? Нажмите «Ответить» (reply) на сообщении о карте и напишите ответ.'); continue; }
       const e = s.sent.find((x) => x.mid === Number(m.reply_to_message.message_id));
       if (!e) { await reply(s.chat.id, m.message_id, 'Это сообщение ответа не ждёт. Ответьте (reply) на сообщение о карте, которая ждёт ответа.'); continue; }
@@ -407,6 +599,7 @@ async function poll() {
         continue;
       }
       if (!text) { await reply(s.chat.id, m.message_id, `[${e.name}] ${e.card}: ответ пустой — напишите текст ответа.`); continue; }
+      if (dg && e.ask && optOf(e, dg)) { await choose(e, dg, w, s.chat.id, m.message_id, ''); continue; }
       const h = handlers.get(e.project);
       if (!h) { await reply(s.chat.id, m.message_id, `Окно проекта «${e.name}» закрыто — откройте его в Kermach и ответьте ещё раз.`); continue; }
       /** @type {{ say: string, done?: boolean }} */
@@ -448,4 +641,4 @@ function init(dataDir, l) {
   tokenMem = '';
 }
 
-module.exports = { init, op, info, save, check, configured, dupMs, send, close, watch, poll, irreversible, scrub, DUP_DEF, _ps: ps };
+module.exports = { init, op, info, save, check, configured, dupMs, send, notice, close, watch, poll, irreversible, askOf, scrub, DUP_DEF, _ps: ps, _clearOut: clearOut };

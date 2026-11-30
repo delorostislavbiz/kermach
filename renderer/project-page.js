@@ -41,6 +41,8 @@
   paintProject(p);
   // Цвет или значок поменяли в окне «Проекты».
   t.project.onChanged(async () => { const np = await t.project.info(); if (np) paintProject(np); });
+  // Свои svg-иконки изменились в любом окне (t2117, renderer\icons.js): значок проекта мог быть своей иконкой.
+  window.addEventListener('kermach-icons', async () => { const np = await t.project.info(); if (np) paintProject(np); });
 
   /**
    * Вкладка: терминал демона и его xterm. alive — терминал ещё работает; закончившийся остаётся вкладкой, пока окно открыто.
@@ -52,10 +54,20 @@
    * @typedef {{ focus: () => void, close: () => void, look?: (f: { color: string, icon: string }) => void }} PageTab
    * runs — агент, запущенный руками во вкладке-терминале (t406): claude, codex, agent:<id> или ''. Вид kind остаётся shell — так вкладку запустили.
    * pics — получатель снимка со страницы (t416), от главного процесса.
-   * @typedef {{ sid: string, kind: string, runs?: string, pics?: boolean, title: string, color: string, icon: string, alive: boolean, lost?: boolean, failed?: string, state: string, pane: HTMLElement, x: any, page?: PageTab, pos?: number, url?: string, claudeSessionId?: string, codexSessionId?: string, bypass?: boolean, warm?: boolean }} Tab
+   * @typedef {{ sid: string, kind: string, runs?: string, pics?: boolean, title: string, color: string, icon: string, alive: boolean, lost?: boolean, failed?: string, state: string, pane: HTMLElement, x: any, page?: PageTab, pos?: number, url?: string, claudeSessionId?: string, codexSessionId?: string, bypass?: boolean, warm?: boolean, warmLast?: { how: string, why: string, at: number }, stateAt?: string, warmSentAt?: number, busy?: boolean, ctxWin?: string, ctxRun?: string, card?: boolean }} Tab
    */
   /** @type {Map<string, Tab>} */
   const tabs = new Map();
+  // Каркас t2108: спрятанные вкладки для группы «В фоне» (заполняет paintBg) и отрисовка шапки, строки над терминалом и вкладок правой панели.
+  // Объявлены здесь: render() зовут раньше, чем выполнится код каркаса ниже. @type {{ sid: string, title: string, state: string, kind: string }[]}
+  let bgRows = [];
+  let paintFrame = () => {};
+  /** Свёрнутые группы списка слева (t2108): одна настройка на все окна. @type {Record<string, boolean>} */
+  const grpOff = (() => { try { const v = JSON.parse(localStorage.getItem('kermach.grpOff') || 'null'); if (v && typeof v === 'object') return v; } catch {} return {}; })();
+  /** Вкладка Codex — фиолетовая (разбор экрана, 21.11): оранжевый цвет вида Codex совпадал с «ждёт ответа». Свой цвет вкладки не трогаем. @param {{ kind: string, runs?: string, color: string }} x */
+  /** Новый каркас виден: темы Kermach и Termius Dark (ui-kermach-project.css). */
+  const frameOn = () => /^(kermach|termius)$/.test(document.documentElement.dataset.ui || '');
+  const tabColor = (x) => ((x.kind === 'codex' || x.runs === 'codex') && x.color.toUpperCase() === '#ECA855' ? '#9B7BEA' : x.color);
   /** Вывод, пришедший раньше вкладки: снимок экрана приходит событием term:data до ответа на create и attach. @type {Map<string, string[]>} */
   const pending = new Map();
   let active = '';
@@ -119,6 +131,90 @@
    */
   const stateOf = (x) => (x.failed ? 'failed' : x.lost ? 'lost' : x.connecting ? '' : !x.alive ? (x.state === 'error' ? 'error' : 'exited') : STATES[x.state] ? x.state : '');
   const glyph = (/** @type {string} */ st) => `<svg class="sg" width="12" height="12" viewBox="0 0 12 12">${STATES[st].g}</svg>`;
+  // Причина пропуска прогрева (t2046) — по коду от демона (warmLast.why, Session.showWarm в daemon.js).
+  /** @type {Record<string, [string, string]>} */
+  const WARM_WHY = {
+    draft: ['page.warmWhyDraft', 'в поле ввода набран текст'],
+    history: ['page.warmWhyHistory', 'в поле ввода прошлая команда (стрелка вверх)'],
+    search: ['page.warmWhySearch', 'открыт поиск по истории (Ctrl+R)'],
+    menu: ['page.warmWhyMenu', 'открыт выбор, вопрос или окно команды Claude'],
+    none: ['page.warmWhyNone', 'программа не видит поле ввода Claude: Claude закрыт, или его новая версия рисует поле по-другому'],
+    tasks: ['page.warmWhyTasks', 'на экране идут фоновые задачи'],
+    limit: ['page.warmWhyLimit', 'на экране строка о лимите подписки'],
+    answer: ['page.warmWhyAnswer', 'Claude всё ещё отвечает'],
+    ask: ['page.warmWhyAsk', 'Claude ждёт ответа на вопрос'],
+    over: ['page.warmWhyOver', 'долго не было работы, и прогрев остановился до вашего следующего сообщения'],
+  };
+  /**
+   * Знак прогрева кеша (t1795) с исходом последнего прогрева (t2046). Ушёл или исхода ещё нет — обычный знак; пропущен — серый знак с «!»,
+   * в подсказке причина: человек видит, что кеш остывает.
+   * @param {Tab} x
+   */
+  const warmMark = (x) => {
+    const last = x.warmLast;
+    if (last && last.how === 'skip') {
+      const w = WARM_WHY[last.why];
+      const why = w ? I18n.t(w[0], w[1]) : last.why;
+      const tip = `${I18n.t('page.warmSkipHint', 'Прогрев кеша пропущен, кеш разговора может остыть. Причина')}: ${why}`;
+      return `<span class="warm skip" data-why="${esc(last.why)}" title="${esc(tip)}" style="margin-left:4px;color:#8E8E8E">♨<span style="color:#E0A040;font-weight:700;font-size:10px;margin-left:1px">!</span></span>`;
+    }
+    let tip = I18n.t('page.warmOnHint', 'Прогрев кеша включён: вкладка не засыпает, кеш разговора не остывает');
+    if (last && last.how === 'sent' && last.at) {
+      const d = new Date(last.at);
+      tip += `. ${I18n.t('page.warmSentAt', 'Последний прогрев ушёл в')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    }
+    return `<span class="warm" data-why="" title="${esc(tip)}" style="margin-left:4px;color:#E07A3C">♨</span>`;
+  };
+
+  // Сколько ещё жив кэш разговора Claude у открытой вкладки (t2131) — в нижней строке.
+  // Источник тот же, что у прогрева (daemon.js humanAt, mayWarm): демон шлёт stateAt — когда кончился последний ход (Claude ответил или спросил),
+  // и warmLast — когда ушёл прогрев. Кэш живёт CACHE_TTL после последнего запроса; каждый запрос продлевает его (документация Anthropic:
+  // code.claude.com/docs/en/prompt-caching, «Cache lifetime»). Срок программа не знает точно: час — у подписки в пределах лимита,
+  // пять минут — сверх лимита и по ключу API. Поэтому в надписи «≈», и считаем час, как прогрев (WARM_MIN 50 < 60).
+  const CACHE_TTL = 3600000;
+  const CACHE_WARN = 5 * 60000;
+  /**
+   * Когда был последний запрос к Claude у вкладки, мс; 0 — данных нет (не Claude, ход ещё не шёл, вкладка закрыта).
+   * Идёт ход — запросы идут сейчас.
+   * @param {Tab} x @param {number} now
+   */
+  const cacheBase = (x, now) => {
+    if (!x || x.page || !x.alive || !(x.kind === 'claude' || x.runs === 'claude')) return 0;
+    if (x.state === 'working') return now;
+    if (x.state !== 'done' && x.state !== 'waiting') return 0;
+    const at = Date.parse(x.stateAt || '') || 0;
+    return at ? Math.max(at, x.warmSentAt || 0) : 0;
+  };
+  /** Надпись «кэш ≈ N мин» в нижней строке по открытой вкладке. Меняет DOM, только когда текст или вид другой. */
+  function paintCache() {
+    const bottom = $('bottom');
+    let el = $('cacheLeft');
+    if (!el) { el = document.createElement('div'); el.id = 'cacheLeft'; el.hidden = true; bottom.prepend(el); }
+    const now = Date.now();
+    const x = tabs.get(active);
+    const base = x ? cacheBase(x, now) : 0;
+    let text = '', kind = '', tip = '';
+    if (base) {
+      const left = base + CACHE_TTL - now;
+      if (left > 0) {
+        text = I18n.t('page.cacheLeft', 'кэш ≈ {n} мин').replace('{n}', String(Math.ceil(left / 60000)));
+        kind = left < CACHE_WARN ? 'warn' : 'live';
+        tip = I18n.t('page.cacheLiveHint', 'Пока кэш жив, следующее сообщение агенту дешевле и меньше тратит лимит. Срок примерный: обычно час после последнего ответа, сверх лимита подписки — 5 минут. Прогрев продлевает кэш.');
+      } else {
+        text = I18n.t('page.cacheGone', 'кэш сброшен');
+        kind = 'gone';
+        tip = I18n.t('page.cacheGoneHint', 'Кэш, скорее всего, сброшен: следующее сообщение агенту оплачивается заново за весь разговор и тратит больше лимита.');
+      }
+    }
+    if (el.textContent === text && el.dataset.kind === kind && el.title === tip) return;
+    el.textContent = text;
+    el.dataset.kind = kind;
+    el.title = tip;
+    el.style.color = kind === 'warn' ? '#E0A040' : '';
+    el.hidden = !text;
+    bottom.hidden = ![...bottom.children].some((c) => !(/** @type {HTMLElement} */ (c)).hidden);
+  }
+  window.setInterval(paintCache, 15000);
 
   const fontOk = await loadTerminalFont();
 
@@ -153,6 +249,180 @@
   $('sideHide').onclick = () => sideOff(true);
   $('sideShow').onclick = () => sideOff(false);
 
+  // Раздел «Проекты» в левой панели (t2073): все проекты, щелчок выводит окно проекта вперёд или открывает его — без Alt+Tab и окна «Проекты».
+  // Точка — те же цвета и значки, что в окне «Проекты» (states.js). Справа — число вкладок проекта, нет окна — прочерк (t2084).
+  // Данные — main.js rail: список проектов в памяти и list демона, диск на обновление не читается.
+  // Настройки (t2084, макет «Проекты слева · А»): раздел внизу колонки, под строками плагинов; меню «⋯» — показать, высота, порядок;
+  // метка над заголовком тянет границу вверх и вниз. Настройки одни на все окна — localStorage, где раньше было только «свёрнут» (kermach.railOff).
+  // Ctrl+1…Ctrl+9 (Mac — Cmd) — видимые строки 1…9 по порядку раздела; номеров в строке нет (слово Ростислава 19.11).
+  if (t.rail) {
+    const RAIL_KEY = 'kermach.rail';
+    const OLD_KEY = 'kermach.railOff';
+    /** height: half — по числу проектов, не больше половины; full — на всю высоту; cap — свёрнут до заголовка; px — ручная (перетаскивание).
+     *  back — к чему вернуться, когда свёрнутый раздел разворачивают щелчком по заголовку.
+     *  @type {{ show: string, height: string, px: number, order: string, back: string }} */
+    let cfg = { show: 'all', height: 'half', px: 0, order: 'wait', back: 'half' };
+    const loadCfg = () => {
+      /** @type {any} */
+      let v = null;
+      try { v = JSON.parse(localStorage.getItem(RAIL_KEY) || 'null'); } catch { v = null; }
+      if (!v || typeof v !== 'object') v = {};
+      cfg = {
+        show: ['all', 'pinned', 'open'].includes(v.show) ? v.show : 'all',
+        height: ['half', 'full', 'cap', 'px'].includes(v.height) ? v.height : localStorage.getItem(OLD_KEY) === '1' ? 'cap' : 'half',
+        px: Number.isFinite(v.px) && v.px > 0 ? Math.round(v.px) : 0,
+        order: ['wait', 'list'].includes(v.order) ? v.order : 'wait',
+        back: ['half', 'full', 'px'].includes(v.back) ? v.back : 'half',
+      };
+      if (cfg.height === 'px' && !cfg.px) cfg.height = 'half';
+      if (cfg.back === 'px' && !cfg.px) cfg.back = 'half';
+    };
+    const saveCfg = () => { localStorage.setItem(RAIL_KEY, JSON.stringify(cfg)); localStorage.removeItem(OLD_KEY); };
+    const box = document.createElement('div');
+    box.id = 'sideProj';
+    box.innerHTML = '<div class="grip" id="sideProjGrip"><i></i></div>'
+      + '<div class="cap" id="sideProjCap" role="button"><span class="ch">▾</span><span class="tx"></span><span class="w"></span><span class="more" id="sideProjMore" role="button">⋯</span></div>'
+      + '<div id="sideProjList"></div>';
+    $('side').insertBefore(box, $('sideSet'));
+    const cap = /** @type {HTMLElement} */ (box.querySelector('.tx'));
+    const waitCap = /** @type {HTMLElement} */ (box.querySelector('.w'));
+    const grip = $('sideProjGrip');
+    const more = $('sideProjMore');
+    const list = $('sideProjList');
+    const applyCfg = () => {
+      for (const h of ['half', 'full', 'cap', 'px']) box.classList.toggle(`h-${h}`, cfg.height === h);
+      box.classList.toggle('off', cfg.height === 'cap');
+      box.style.height = cfg.height === 'px' ? `${cfg.px}px` : '';
+    };
+    const setHeight = (/** @type {string} */ h) => {
+      if (h === 'cap' && cfg.height !== 'cap') cfg.back = cfg.height;
+      cfg.height = h;
+      saveCfg();
+      applyCfg();
+    };
+    $('sideProjCap').onclick = () => setHeight(cfg.height === 'cap' ? cfg.back : 'cap');
+    /** @type {{ id: string, name: string, color: string, icon: string, image?: string, openedAt: string, open: boolean, waiting: number, working: number, tabs?: number, pinned?: boolean, place?: number }[]} */
+    let all = [];
+    /** Видимые строки по порядку раздела: по ним и Ctrl+1…9. @type {typeof all} */
+    let rows = [];
+    let me = '';
+    const dot = (/** @type {string} */ code) => `<svg width="12" height="12" viewBox="0 0 12 12">${w.States.STATES[code].g}</svg>`;
+    const pick = () => {
+      // «Только закреплённые» и «Только с открытым окном» не прячут текущий проект и проект, где агент ждёт ответа: иначе вопрос пропустят.
+      const keep = (/** @type {(typeof all)[number]} */ r) => r.id === me || r.waiting > 0
+        || (cfg.show === 'pinned' ? !!r.pinned : cfg.show === 'open' ? r.open : true);
+      // «Как в окне „Проекты“»: закреплённые сверху, дальше — по месту в списке проектов.
+      const byPlace = (/** @type {(typeof all)[number]} */ a, /** @type {(typeof all)[number]} */ b) =>
+        (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (a.place || 0) - (b.place || 0);
+      const byWait = (/** @type {(typeof all)[number]} */ a, /** @type {(typeof all)[number]} */ b) =>
+        (b.waiting ? 1 : 0) - (a.waiting ? 1 : 0) || (b.openedAt || '').localeCompare(a.openedAt || '');
+      rows = all.filter(keep).sort(cfg.order === 'list' ? byPlace : byWait);
+    };
+    const paintRail = () => {
+      pick();
+      cap.textContent = `${I18n.t('page.railProjects', 'Проекты')} · ${rows.length}`;
+      const nw = all.filter((r) => r.waiting > 0).length;
+      waitCap.textContent = nw ? I18n.t('page.railWaitN', '{n} ждут', { n: nw }) : '';
+      more.title = I18n.t('page.railSettings', 'Настройки раздела');
+      grip.title = I18n.t('page.railGrip', 'Потяните, чтобы изменить высоту раздела');
+      list.innerHTML = rows.map((r, i) => {
+        const c = colorOf(r.color);
+        const code = r.waiting ? 'waiting' : r.working ? 'working' : '';
+        const what = code === 'waiting' ? I18n.t('page.railWaiting', 'агент ждёт ответа') : code === 'working' ? I18n.t('page.railWorking', 'агент работает') : I18n.t('page.railQuiet', 'тихо');
+        const key = i < 9 ? `${w.Keys.mac ? '⌘' : 'Ctrl+'}${i + 1}` : '';
+        const has = r.open || r.id === me;
+        const tip = has ? I18n.t('page.railTabs', 'вкладок: {n}', { n: r.tabs || 0 }) : I18n.t('page.railNoWindow', 'окно не открыто');
+        return `<div class="prow${r.id === me ? ' on' : ''}${r.open ? ' open' : ''}" data-id="${esc(r.id)}" data-st="${code || 'quiet'}" title="${esc(`${r.name} — ${what}, ${tip}${key ? ` (${key})` : ''}`)}">`
+          + `<span class="tile" style="--pc:${c}"><i></i>${projectArt(r, c, 13)}</span><span class="n">${esc(r.name)}</span>`
+          + `<span class="d">${code ? dot(code) : ''}</span><span class="k">${has ? String(r.tabs || 0) : '–'}</span></div>`;
+      }).join('');
+    };
+    loadCfg();
+    applyCfg();
+    // Меню «⋯»: три группы, в каждой отмечен один пункт. Ручная высота (перетаскивание) — ни один пункт «Высота» не отмечен.
+    more.onclick = async (ev) => {
+      ev.stopPropagation();
+      const r = more.getBoundingClientRect();
+      const it = (/** @type {string} */ id, /** @type {string} */ label, /** @type {boolean} */ on) => (on ? { id, label, icon: 'check' } : { id, label });
+      const head = (/** @type {string} */ id, /** @type {string} */ label) => ({ id, label, disabled: true });
+      const v = await SD.menu(r.left, r.bottom, [
+        head('h-show', I18n.t('page.railMenuShow', 'Показать')),
+        it('show:all', I18n.t('page.railShowAll', 'Все проекты'), cfg.show === 'all'),
+        it('show:pinned', I18n.t('page.railShowPinned', 'Только закреплённые'), cfg.show === 'pinned'),
+        it('show:open', I18n.t('page.railShowOpen', 'Только с открытым окном'), cfg.show === 'open'),
+        '-',
+        head('h-height', I18n.t('page.railMenuHeight', 'Высота')),
+        it('height:half', I18n.t('page.railHeightHalf', 'По числу проектов, не больше половины'), cfg.height === 'half'),
+        it('height:full', I18n.t('page.railHeightFull', 'На всю высоту (вкладки — свернуть)'), cfg.height === 'full'),
+        it('height:cap', I18n.t('page.railHeightCap', 'Свернуть до заголовка'), cfg.height === 'cap'),
+        '-',
+        head('h-order', I18n.t('page.railMenuOrder', 'Порядок')),
+        it('order:wait', I18n.t('page.railOrderWait', 'Ждут ответа сверху, потом недавние'), cfg.order === 'wait'),
+        it('order:list', I18n.t('page.railOrderList', 'Как в окне «Проекты»'), cfg.order === 'list'),
+      ]);
+      if (v) {
+        const [k, val] = v.split(':');
+        if (k === 'height') setHeight(val);
+        else if (k === 'show') { cfg.show = val; saveCfg(); paintRail(); }
+        else if (k === 'order') { cfg.order = val; saveCfg(); paintRail(); }
+      }
+      refocus();
+    };
+    // Метка над заголовком: вверх — раздел выше, вниз — ниже. Список вкладок сверху не меньше 72 px (t2082), раздел — не меньше заголовка.
+    grip.addEventListener('mousedown', (ev) => {
+      if (ev.button !== 0) return;
+      ev.preventDefault();
+      const y0 = ev.clientY;
+      const h0 = box.getBoundingClientRect().height;
+      const room = Math.max(0, $('list').getBoundingClientRect().height - 72);
+      const min = grip.offsetHeight + $('sideProjCap').offsetHeight + 4;
+      const max = Math.max(min, h0 + room);
+      box.classList.add('drag');
+      const move = (/** @type {MouseEvent} */ e) => {
+        cfg.px = Math.round(Math.max(min, Math.min(max, h0 + (y0 - e.clientY))));
+        if (cfg.height !== 'px') cfg.height = 'px';
+        applyCfg();
+      };
+      const up = () => {
+        window.removeEventListener('mousemove', move, true);
+        window.removeEventListener('mouseup', up, true);
+        box.classList.remove('drag');
+        if (cfg.height === 'px') saveCfg();
+      };
+      window.addEventListener('mousemove', move, true);
+      window.addEventListener('mouseup', up, true);
+    });
+    // Настройки поменяли в другом окне — сюда приходит событие storage.
+    window.addEventListener('storage', (e) => { if (e.key === RAIL_KEY) { loadCfg(); applyCfg(); paintRail(); } });
+    let asked = 0;
+    const loadRail = async () => {
+      const my = ++asked;
+      const r = await t.rail.list().catch(() => null);
+      if (my !== asked || !r || !Array.isArray(r.projects)) return;
+      me = r.current || p.id;
+      all = r.projects;
+      paintRail();
+    };
+    list.onclick = (ev) => {
+      const row = /** @type {HTMLElement | null} */ (ev.target instanceof HTMLElement ? ev.target.closest('.prow') : null);
+      if (row && row.dataset.id && row.dataset.id !== me) t.rail.open(row.dataset.id);
+    };
+    // Ctrl+1…9 в любом месте окна, в терминале тоже: ловим до xterm (фаза захвата), в программу клавиша не уходит. Открыто окошко — клавиша его.
+    window.addEventListener('keydown', (ev) => {
+      const n = w.Keys.project(ev, w.Keys.mac);
+      if (!n || document.querySelector('.dlg-back, .dlg-menu-back')) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const r = rows[n - 1];
+      if (!ev.repeat && r && r.id !== me) t.rail.open(r.id);
+    }, true);
+    t.rail.onChanged(loadRail);
+    if (t.win.onFocus) t.win.onFocus(loadRail);
+    I18n.onChange(paintRail);
+    window.addEventListener('kermach-icons', paintRail);
+    loadRail();
+  }
+
   /** Новая вкладка со своим xterm; повторный вызов для того же sid вкладку не плодит. @param {any} s @returns {Tab} */
   function addTab(s) {
     const had = tabs.get(s.sid);
@@ -182,7 +452,7 @@
       tabKey: (/** @type {string} */ kind, /** @type {boolean} */ shift) => (kind === 'close' ? tabCommand('close', tabs.get(sid)) : kind === 'recent' ? walkRecent(shift ? -1 : 1) : stepTab(kind === 'next' ? 1 : -1)),
     }, fontPx());
     /** @type {Tab} */
-    const tab = { sid, kind: s.kind, runs: String(s.runs || ''), pics: !!s.pics, title: s.title, color: colorOf(s.color), icon: s.icon, alive: true, state: String(s.state || ''), pane, x, claudeSessionId: s.claudeSessionId, codexSessionId: s.codexSessionId, bypass: !!s.bypass, warm: !!s.warm };
+    const tab = { sid, kind: s.kind, runs: String(s.runs || ''), pics: !!s.pics, title: s.title, color: colorOf(s.color), icon: s.icon, alive: true, state: String(s.state || ''), pane, x, claudeSessionId: s.claudeSessionId, codexSessionId: s.codexSessionId, bypass: !!s.bypass, warm: !!s.warm, warmLast: s.warmLast, stateAt: String(s.stateAt || ''), warmSentAt: s.warmLast && s.warmLast.how === 'sent' ? Number(s.warmLast.at) || 0 : 0, ctxWin: String(s.ctxWin || ''), ctxRun: String(s.ctxRun || ''), card: !!s.card };
     tabs.set(sid, tab);
     const early = pending.get(sid);
     if (early) { for (const d of early) x.write(d); pending.delete(sid); }
@@ -597,22 +867,38 @@
     const hint = (/** @type {Tab} */ x, /** @type {string} */ k) => esc(k === 'failed' ? failHint(x.failed || '') : STATES[k].word);
     const st = (/** @type {Tab} */ x, /** @type {string} */ k) => (k ? `<div class="st" data-state="${k}" style="color:${STATES[k].color}"${k === 'failed' ? ` title="${hint(x, k)}"` : ''}>${glyph(k)}${STATES[k].word}</div>` : '<div class="st"></div>');
     // В раскладке (t397) вкладка в фокусе — on, остальные видимые в частях — vis (отмечены слабее).
-    const cls = (/** @type {Tab} */ x, /** @type {string} */ k) => `${x.sid === active ? ' on' : lay && lay.parts.includes(x.sid) ? ' vis' : ''}${k === 'waiting' ? ' need' : ''}`;
+    // Вкладка сайта, в которой сейчас работает агент (t1961): класс busy — значок мигает (только CSS, ui-kermach-project.css). Ставит и снимает плагин браузера через setTab.
+    const cls = (/** @type {Tab} */ x, /** @type {string} */ k) => `${x.sid === active ? ' on' : lay && lay.parts.includes(x.sid) ? ' vis' : ''}${k === 'waiting' ? ' need' : ''}${x.page && x.busy ? ' busy' : ''}`;
     // Вкладка сайта (t172): вторая строка — адрес страницы без https://, а не метка состояния.
     // Claude без вопросов о разрешениях (t851): молния после имени — в списке слева и на вкладке полосы, слово — в подсказке.
     const by = (/** @type {Tab} */ x) => (x.bypass ? `<span class="by" title="${esc(I18n.t('page.claudeBypass', 'Claude без вопросов о разрешениях'))}" style="display:inline-flex;vertical-align:-2px;margin-left:4px">${svg('bolt', '#ECA855', 12)}</span>` : '')
       // t1795: прогрев кеша Claude — знак после имени, слово в подсказке.
-      + (x.warm ? `<span class="warm" title="${esc(I18n.t('page.warmOnHint', 'Прогрев кеша включён: вкладка не засыпает, кеш разговора не остывает'))}" style="margin-left:4px;color:#E07A3C">♨</span>` : '');
+      + (x.warm ? warmMark(x) : '');
     // t1485: звезда после имени у главной вкладки — в списке слева и на полосе, слово «Главная» — в подсказке.
     const mk = (/** @type {Tab} */ x) => (x.sid === mainSid ? `<span class="mainmark" title="${esc(I18n.t('page.mainTab', 'Главная: сюда приходят сообщения о картах «Роадмапа»'))}" style="margin-left:4px;color:#ECA855">★</span>` : '')
       + (comps.has(x.sid) ? `<span class="compmark" title="${esc(`${I18n.t('page.companionTab', 'Сопутствующая сессия')}: ${comps.get(x.sid)}`)}" style="margin-left:4px;color:#9B7BEA">◇</span>` : '')
       + (compHeld.has(x.sid) ? `<span class="compheld" title="${esc(I18n.t('page.companionHeld', 'Некому сообщить: главная не получила строку этой сессии. Она уйдёт в новую главную, когда её отметят'))}" style="margin-left:3px;color:#E0A040">⚠</span>` : '');
     const addr = (/** @type {Tab} */ x) => `<div class="st url" title="${esc(x.url || '')}">${esc((x.url || '').replace(/^https?:\/\//i, ''))}</div>`;
-    $('list').innerHTML = list.map((x) => { const k = stateOf(x); return `<div class="term${x.page ? ' site' : ''}${cls(x, k)}" data-sid="${esc(x.sid)}">
-      <div class="tile"><div class="strip" style="background:${x.color}"></div>${svg(x.icon, x.color, 18)}</div>
-      <div class="text"><div class="n">${esc(x.title)}${by(x)}${mk(x)}</div>${x.page ? addr(x) : x.connecting ? `<div class="st">${I18n.t('page.podklyuchaetsya', 'подключается…')}</div>` : st(x, k)}</div></div>`; }).join('');
-    $('tabs').innerHTML = list.map((x) => { const k = stateOf(x); return `<div class="tab${cls(x, k)}" data-sid="${esc(x.sid)}" style="--c:${x.color}"${k ? ` data-state="${k}" title="${hint(x, k)}"` : ''}>
-      <div class="tt"><b style="background:${x.color}"></b>${svg(x.icon, x.color, 14)}</div><span>${esc(x.title)}</span>${by(x)}${mk(x)}${k ? glyph(k) : ''}<span class="x" data-close title="${I18n.t('common.close', 'Закрыть')}">${svg('close', (window.Theme && Theme.color('muted')) || '#8D91A5', 12, 2)}</span><i style="background:${x.color}"></i></div>`; }).join('');
+    // Каркас t2108: список слева группами — «Агенты» (терминалы), «Страницы» (сайты и страницы плагинов), «В фоне» (спрятанные, d307).
+    // Заголовок группы — счётчик и «N ждут», щелчок сворачивает (grpOff, localStorage). Крестик .x в строке — то, что был крестик вкладки полосы (t171).
+    const xBtn = `<span class="x" data-close title="${I18n.t('common.close', 'Закрыть')}">${svg('close', (window.Theme && Theme.color('muted')) || '#8D91A5', 12, 2)}</span>`;
+    const row = (/** @type {Tab} */ x) => { const k = stateOf(x); const c = tabColor(x); return `<div class="term${x.page ? ' site' : ''}${cls(x, k)}" data-sid="${esc(x.sid)}" data-g="${x.page ? 'pages' : 'agents'}">
+      <div class="tile"><div class="strip" style="background:${c}"></div>${svg(x.icon, c, 18)}</div>
+      <div class="text"><div class="n">${esc(x.title)}${by(x)}${mk(x)}</div>${x.page ? addr(x) : x.connecting ? `<div class="st">${I18n.t('page.podklyuchaetsya', 'подключается…')}</div>` : st(x, k)}</div>${xBtn}</div>`; };
+    const grp = (/** @type {string} */ g, /** @type {string} */ name, /** @type {number} */ n, /** @type {number} */ wait) => `<div class="grp${grpOff[g] ? ' off' : ''}" data-grp="${g}"><span class="ch">${grpOff[g] ? '▸' : '▾'}</span>${esc(name)}<span class="k">${n}${wait ? ` · ${esc(I18n.t('page.grpWait', '{n} ждут', { n: wait }))}` : ''}</span></div>`;
+    const agentsL = list.filter((x) => !x.page);
+    const pagesL = list.filter((x) => x.page);
+    const bgL = bgRows;
+    const bgShow = esc(I18n.t('page.bgShow', 'показать'));
+    $('list').innerHTML = grp('agents', I18n.t('page.agenty', 'Агенты'), agentsL.length, agentsL.filter((x) => stateOf(x) === 'waiting').length)
+      + agentsL.map(row).join('')
+      + (pagesL.length ? grp('pages', I18n.t('page.grpPages', 'Страницы'), pagesL.length, 0) + pagesL.map(row).join('') : '')
+      + (bgL.length ? grp('bg', I18n.t('page.grpBg', 'В фоне'), bgL.length, bgL.filter((x) => x.state === 'waiting').length)
+        + bgL.map((x) => { const k = x.state === 'waiting' || x.state === 'error' || x.state === 'working' || x.state === 'done' ? x.state : ''; return `<div class="term bgrow${k === 'waiting' ? ' need' : ''}" data-bgsid="${esc(x.sid)}" data-g="bg">
+      <div class="text"><div class="n">${esc(x.title)}</div>${k ? `<div class="st" style="color:${STATES[k].color}">${glyph(k)}${STATES[k].word}</div>` : '<div class="st"></div>'}</div><span class="show" data-bgsid="${esc(x.sid)}">${bgShow}</span></div>`; }).join('') : '');
+    for (const g of ['agents', 'pages', 'bg']) $('list').classList.toggle(`g-${g}`, !!grpOff[g]);
+    $('tabs').innerHTML = list.map((x) => { const k = stateOf(x); const c = tabColor(x); return `<div class="tab${cls(x, k)}" data-sid="${esc(x.sid)}" style="--c:${c}"${k ? ` data-state="${k}" title="${hint(x, k)}"` : ''}>
+      <div class="tt"><b style="background:${c}"></b>${svg(x.icon, c, 14)}</div><span>${esc(x.title)}</span>${by(x)}${mk(x)}${k ? glyph(k) : ''}<span class="x" data-close title="${I18n.t('common.close', 'Закрыть')}">${svg('close', (window.Theme && Theme.color('muted')) || '#8D91A5', 12, 2)}</span><i style="background:${x.color}"></i></div>`; }).join('');
     // Шапка карточки терминала (Д-9): точка цвета, имя, «· состояние». Видна только в новом виде (ui-kermach-project.css).
     for (const x of list) {
       if (x.page || !x.pane) continue;
@@ -623,9 +909,10 @@
       const k = stateOf(x);
       let h = /** @type {HTMLElement | null} */ (x.pane.querySelector(':scope > .phead'));
       if (!h) { h = document.createElement('div'); h.className = 'phead'; x.pane.prepend(h); }
-      h.innerHTML = `<i style="background:${x.color}"></i><b>${esc(x.title)}</b>${k ? `<span>·</span><span>${esc(STATES[k].word)}</span>` : ''}`;
+      h.innerHTML = `<i style="background:${tabColor(x)}"></i><b>${esc(x.title)}</b>${k ? `<span>·</span><span>${esc(STATES[k].word)}</span>` : ''}`;
     }
     revealActive(list.length);
+    paintFrame();
     // «4 терминала · 1 ждёт тебя» справа в нижней строке (d235); класс waiting у body — рамка проекта мигает (d234, плагин frame).
     const terms = list.filter((x) => !x.page && x.alive).length; // завершённые вкладки (d407, t1274) не считаются
     $('termCount').textContent = String(terms); // заголовок «Терминалы» — то же число, что внизу (t1708)
@@ -638,6 +925,7 @@
     cnt.textContent = need ? `${word} · ${I18n.t('page.tabCount.waiting', '{n} ждёт тебя').replace('{n}', String(need))}` : word;
     cnt.hidden = !terms;
     $('bottom').hidden = ![...$('bottom').children].some((c) => !(/** @type {HTMLElement} */ (c)).hidden);
+    paintCache();
     document.body.classList.toggle('waiting', need > 0);
     // Кнопки пустого окна — только после первого списка: до него вкладки ещё не пришли (t360).
     $('empty').hidden = list.length > 0 || !listed;
@@ -781,7 +1069,10 @@
 
   /** Ctrl+PgUp / PgDn: соседняя вкладка по порядку полосы, с края — на другой край, как в Орке. @param {number} dir */
   function stepTab(dir) {
-    const keys = ordered().map((x) => x.sid).filter((x) => !inOther(x));
+    // В новом каркасе (t2108) — в порядке списка слева: сначала «Агенты», потом «Страницы».
+    const o = ordered();
+    const seq = frameOn() ? [...o.filter((x) => !x.page), ...o.filter((x) => x.page)] : o;
+    const keys = seq.map((x) => x.sid).filter((x) => !inOther(x));
     // Часть с фокусом пустая (t398) — хватает одной свободной вкладки, как у Ctrl+Tab.
     if (keys.length < (lay && !active ? 1 : 2)) return;
     const i = keys.indexOf(active);
@@ -939,9 +1230,13 @@
       ...(canMain ? [tab.sid === mainSid ? { id: 'unmain', label: I18n.t('page.unmainTab', 'Снять пометку «Главная»'), icon: 'close' } : { id: 'main', label: I18n.t('page.setMainTab', 'Главная вкладка: сюда сообщения о картах'), icon: 'check' }] : []),
       // d307: живую вкладку — в список «в фоне»: терминал работает, на полосе не мешает. Вернуть — «показать» в том списке.
       ...(onlyPage || !tab.alive || !t.term.hide ? [] : [{ id: 'hide', label: I18n.t('page.hideTab', 'Спрятать в фон'), icon: 'down' }]),
-      // t1795: прогрев кеша — у живой вкладки Claude.
-      ...(!onlyPage && tab.alive && tab.kind === 'claude' && t.term.warm ? [{ id: 'warm', label: tab.warm ? I18n.t('page.warmOff', 'Прогрев кеша: выключить') : I18n.t('page.warmOn', 'Прогрев кеша: включить'), icon: tab.warm ? 'check' : 'sun' }] : []),
+      // t1795: прогрев кеша — у живой вкладки Claude. t2029: и у терминала, где claude запущен руками (runs); включённый — выключить можно и после выхода claude.
+      ...(!onlyPage && tab.alive && (tab.kind === 'claude' || tab.runs === 'claude' || tab.warm) && t.term.warm ? [{ id: 'warm', label: tab.warm ? I18n.t('page.warmOff', 'Прогрев кеша: выключить') : I18n.t('page.warmOn', 'Прогрев кеша: включить'), icon: tab.warm ? 'check' : 'sun' }] : []),
       ...(canHand ? [{ id: 'handoff', label: I18n.t('page.handoffTab', 'Передать другому агенту…'), icon: 'bot' }] : []),
+      // t2081: своё окно контекста — у живой вкладки Claude. У вкладки карты пункт серый: её окно задаёт «Роадмап». Терминалу и другим агентам пункта нет.
+      ...(!onlyPage && tab.alive && tab.kind === 'claude' && t.term.ctxWin ? [tab.card
+        ? { id: 'ctx', label: I18n.t('page.ctxCardItem', 'Окно контекста: у вкладки карты не меняется'), icon: 'layers', disabled: true }
+        : { id: 'ctx', label: tab.ctxWin ? I18n.t('page.ctxItemN', 'Окно контекста: {n}…', { n: ctxShort(tab.ctxWin) }) : I18n.t('page.ctxItem', 'Окно контекста…'), icon: 'layers' }] : []),
       { id: 'close', label: I18n.t('page.zakrytTerminal', 'Закрыть терминал'), icon: 'trash', danger: true, kbd: kbdClose() },
     ]);
     try {
@@ -955,6 +1250,7 @@
         const r = await t.term.warm(tab.sid, !tab.warm);
         if (r && r.error) t.log(`прогрев кеша не переключён: ${r.error}`); else { tab.warm = !tab.warm; render(); }
       }
+      else if (pick === 'ctx') await ctxAsk(tab);
       else if (pick === 'hide') { const r = await t.term.hide(tab.sid); if (r && r.error) t.log(`вкладка не спрятана: ${r.error}`); }
       else if (pick === 'handoff') {
         // Вкладка могла выйти (у Codex кончился лимит): вид и номер разговора — из окна, у демона её уже нет.
@@ -967,6 +1263,35 @@
         else { mainSid = r && typeof r.sid === 'string' ? r.sid : ''; render(); }
       }
     } finally { refocus(); }
+  }
+  /** Токены коротко (t2081): 400000 → «400 тыс.», 1000000 → «1 млн». @param {string | number} v */
+  const ctxShort = (v) => { const n = Number(v); return n >= 1000000 && n % 1000000 === 0 ? I18n.t('page.ctxMln', '{n} млн', { n: n / 1000000 }) : I18n.t('page.ctxThousand', '{n} тыс.', { n: Math.round(n / 1000) }); };
+  /**
+   * «Окно контекста…» вкладки Claude (t2081): окошко выбора, сохранение у вкладки и по желанию перезапуск с тем же разговором.
+   * Окно у работающего claude не меняется (его /autocompact пишет в общий settings.json) — новое действует после перезапуска.
+   * @param {Tab} tab
+   */
+  async function ctxAsk(tab) {
+    const def = await Promise.resolve(t.term.ctxDefault()).catch(() => ({ value: '' }));
+    const now = def && typeof def.value === 'number' ? ctxShort(def.value) : '';
+    const r = await D.ctxWin({ name: tab.title, value: tab.ctxWin || '', run: tab.ctxRun || '', now, short: ctxShort });
+    if (!r) return;
+    if (r.value !== (tab.ctxWin || '')) {
+      const w = await t.term.ctxWin(tab.sid, r.value);
+      if (w && w.error) { t.log(`окно контекста не сохранено: ${w.error}`); await D.confirm({ title: I18n.t('page.ctxTitle', 'Окно контекста'), text: String(w.error), ok: 'OK' }); return; }
+      tab.ctxWin = r.value;
+      render();
+    }
+    if (r.restart) {
+      // Посреди ответа — переспросить: перезапуск прервёт ход агента.
+      if (stateOf(tab) === 'working' && !(await D.confirm({ title: I18n.t('page.ctxRestart', 'Перезапустить сейчас'), text: I18n.t('page.ctxRestartBusy', 'Агент сейчас работает. Перезапуск прервёт его ответ; разговор продолжится с того же места.'), ok: I18n.t('page.ctxRestart', 'Перезапустить сейчас'), danger: true }))) return;
+      // «Подключается» сразу (t192): новая вкладка под новым номером встанет на её место, а не рядом с завершённой.
+      tab.connecting = true;
+      render();
+      const x = await t.term.restart(tab.sid, tab.x.term.cols, tab.x.term.rows);
+      if (x && x.error) { tab.connecting = false; render(); t.log(`вкладка не перезапущена: ${x.error}`); await D.confirm({ title: I18n.t('page.ctxRestart', 'Перезапустить сейчас'), text: String(x.error), ok: 'OK' }); }
+      else t.log(`вкладка ${tab.sid} перезапущена с окном контекста ${r.value || 'как у всех'}`);
+    }
   }
   /** Виды вкладок, чей разговор читает плагин «История» (t1475, plugins/history/handoff.js OF_KIND). */
   const HAND_KINDS = ['claude', 'codex', 'agent:grok', 'agent:antigravity'];
@@ -1084,7 +1409,9 @@
   function revealIn(box, el, across) {
     const b = box.getBoundingClientRect();
     const r = el.getBoundingClientRect();
-    const lo = across ? r.left - b.left : r.top - b.top;
+    // Первая строка группы в списке слева (t2108) — видна вместе с заголовком группы: иначе при выборе первой вкладки заголовок «Агенты» уезжает за край.
+    const head = !across && el.previousElementSibling && el.previousElementSibling.classList.contains('grp') ? el.previousElementSibling.getBoundingClientRect() : null;
+    const lo = across ? r.left - b.left : (head ? head.top - 6 : r.top) - b.top;
     const hi = across ? r.right - b.right : r.bottom - b.bottom;
     if (lo < 0) box[across ? 'scrollLeft' : 'scrollTop'] += lo;
     else if (hi > 0) box[across ? 'scrollLeft' : 'scrollTop'] += Math.min(hi, lo);
@@ -1146,9 +1473,24 @@
   const dropAt = (ev, box = drag?.box) => {
     if (!box) return 0;
     const horizontal = box.id === 'tabs';
-    const els = [...box.children];
+    // Список слева идёт группами (t2108): в нём заголовки групп и строки «В фоне», а «Страницы» стоят после «Агентов».
+    // Место — номер в ordered() той строки, перед которой отпустили; ниже всех — после последней видимой строки.
+    const keys = ordered().map((x) => x.sid);
+    const els = /** @type {HTMLElement[]} */ ([...box.querySelectorAll(':scope > [data-sid]')]).filter((el) => el.offsetParent);
     const i = els.findIndex((el) => { const r = el.getBoundingClientRect(); return (horizontal ? ev.clientX < r.left + r.width / 2 : ev.clientY < r.top + r.height / 2); });
-    return i < 0 ? els.length : i;
+    // На стыке групп (под последней строкой «Агентов», над первой «Страниц») — место сразу за строкой выше: иначе вкладка встала бы
+    // перед первой страницей общего порядка, а та может стоять раньше, и в группе ничего бы не сдвинулось.
+    if (i > 0 && els[i].dataset.g !== els[i - 1].dataset.g) return keys.indexOf(els[i - 1].dataset.sid || '') + 1;
+    if (i >= 0) return Math.max(0, keys.indexOf(els[i].dataset.sid || ''));
+    return els.length ? keys.indexOf(els[els.length - 1].dataset.sid || '') + 1 : keys.length;
+  };
+  /** Линия места at в полосе или списке box: перед вкладкой с этим номером в ordered(), за последней — после неё. @param {HTMLElement} box @param {number} at */
+  const markAt = (box, at) => {
+    const keys = ordered().map((x) => x.sid);
+    const pick = (/** @type {string} */ sid) => /** @type {HTMLElement | null} */ (box.querySelector(`:scope > [data-sid="${CSS.escape(sid)}"]`));
+    const el = at < keys.length ? pick(keys[at]) : null;
+    if (el) el.classList.add('ins-before');
+    else if (keys.length) { const last = pick(keys[Math.min(at, keys.length) - 1] || ''); if (last) last.classList.add('ins-after'); }
   };
   /** Мышь над полосой box (#tabs или #list). @param {MouseEvent} ev @param {HTMLElement} box */
   const overBox = (ev, box) => { const r = box.getBoundingClientRect(); return ev.clientX >= r.left && ev.clientX < r.right && ev.clientY >= r.top && ev.clientY < r.bottom; };
@@ -1195,12 +1537,9 @@
     if (overBox(ev, drag.box)) drag.parted = false;
     if (drag.parted) return;
     drag.at = dropAt(ev);
-    const els = [...drag.box.children];
-    if (drag.at < els.length) els[drag.at].classList.add('ins-before'); else if (els.length) els[els.length - 1].classList.add('ins-after');
+    markAt(drag.box, drag.at);
     // Те же места в другом месте экрана: линия видна и там.
-    const other = $(drag.box.id === 'tabs' ? 'list' : 'tabs');
-    const oels = [...other.children];
-    if (drag.at < oels.length) oels[drag.at].classList.add('ins-before'); else if (oels.length) oels[oels.length - 1].classList.add('ins-after');
+    markAt($(drag.box.id === 'tabs' ? 'list' : 'tabs'), drag.at);
   }, true);
   /** @param {boolean} apply @param {MouseEvent} [ev] — отпускание: цель берётся по его точке, а не по последнему движению */
   const endDrag = (apply, ev) => {
@@ -1304,23 +1643,27 @@
   const closeAgents = () => { agentsList.hidden = true; agentsItem.classList.remove('open'); };
   /** У чего открыто меню: кнопка «+» или «Другие ›» пустого окна (t360). */
   let menuAt = plus;
-  const closeMenu = () => { menu.classList.remove('open', 'rest'); plus.classList.remove('open'); closeAgents(); };
+  // «+ Новая вкладка» сверху левой колонки (t2108) — то же полное меню, что «+».
+  const newTab = $('newTab');
+  const closeMenu = () => { menu.classList.remove('open', 'rest'); plus.classList.remove('open'); newTab.classList.remove('open'); closeAgents(); };
   /** at — у чего открыть. У «Другие ›» меню без Claude, Codex и Терминала (класс rest): они стоят кнопками рядом (t360). */
   const openMenu = (/** @type {HTMLElement} */ at = plus) => {
     menuAt = at;
     const r = at.getBoundingClientRect();
     menu.style.top = `${r.bottom + 4}px`;
-    menu.classList.toggle('rest', at !== plus);
+    menu.classList.toggle('rest', at !== plus && at !== newTab);
     menu.classList.add('open');
     // По настоящей ширине меню и не ближе к краю, чем рамка проекта (d196): у узкого окна «+» стоит у самой рамки.
     const e = Math.max(4, parseFloat(getComputedStyle(document.body).paddingRight) || 0);
     menu.style.left = `${Math.max(e, Math.min(r.left, window.innerWidth - menu.offsetWidth - e))}px`;
     plus.classList.toggle('open', at === plus);
+    newTab.classList.toggle('open', at === newTab);
     { const ce = document.getElementById('addCompanion'); if (ce) ce.hidden = !roadmapOn(); }
     { const he = document.getElementById('addHistory'); if (he) { he.hidden = true; t.projects.canHistory(p.id).then((/** @type {any} */ h) => { he.hidden = !h; }, () => {}); } }
     refreshAgents();
   };
   plus.onclick = (ev) => { ev.stopPropagation(); if (menu.classList.contains('open') && menuAt === plus) closeMenu(); else openMenu(); };
+  newTab.onclick = (ev) => { ev.stopPropagation(); if (menu.classList.contains('open') && menuAt === newTab) closeMenu(); else openMenu(newTab); };
   document.addEventListener('mousedown', (ev) => { if (menu.classList.contains('open') && !menu.contains(/** @type {Node} */ (ev.target)) && !menuAt.contains(/** @type {Node} */ (ev.target))) closeMenu(); }, true);
   window.addEventListener('blur', closeMenu);
   window.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && menu.classList.contains('open')) { ev.preventDefault(); ev.stopPropagation(); closeMenu(); refocus(); } }, true);
@@ -1477,24 +1820,36 @@
       }
       // Именованные агенты Claude (t251): файлы ~/.claude/agents и .claude\agents проекта, читаются при каждом открытии меню.
       // Вкладка — Claude с --agent <имя>; первое сообщение программа не дописывает — initialPrompt агента Claude отправит сам.
+      // t2028: и главные агенты включённых плагинов Claude Code — пункт «плагин:агент», вкладка с --agent плагин:агент.
+      // Порядок — как отдаёт главный процесс: сначала агенты проекта, под ними полоса, ниже агенты системы (слово Ростислава 17.11).
       const named = t.agents.named ? await t.agents.named() : [];
       const wantNamed = Array.isArray(named) ? named : [];
       for (const el of [...agentsList.querySelectorAll('.item[data-claude-agent]')]) if (!wantNamed.some((a) => el.dataset.claudeAgent === a.name)) el.remove();
-      for (const a of wantNamed) {
+      let namedSep = /** @type {HTMLElement | null} */ (agentsList.querySelector('#addsAgentsSep'));
+      if (!namedSep) { namedSep = document.createElement('div'); namedSep.className = 'sep'; namedSep.id = 'addsAgentsSep'; }
+      const nProject = wantNamed.filter((a) => a.source === 'project').length;
+      namedSep.remove();
+      wantNamed.forEach((a, i) => {
         let el = /** @type {HTMLElement | null} */ (agentsList.querySelector(`.item[data-claude-agent="${CSS.escape(a.name)}"]`));
         const tip = I18n.t('page.claudeAgent', 'Claude, агент {name}{v2}{v3}', { name: a.name, v2: a.source === 'project' ? I18n.t('page.proekt', ' (проект)') : '', v3: a.description ? ` — ${a.description}` : '' });
-        if (el) { el.title = tip; continue; }
-        el = document.createElement('div');
-        el.className = 'item';
-        el.id = `addClaudeAgent-${a.name}`;
-        el.dataset.claudeAgent = a.name;
-        el.dataset.icon = 'bot';
-        el.dataset.color = '#2091F6';
-        el.textContent = a.name;
+        if (!el) {
+          el = document.createElement('div');
+          el.className = 'item';
+          el.id = `addClaudeAgent-${a.name}`;
+          el.dataset.claudeAgent = a.name;
+          el.dataset.icon = 'bot';
+          el.dataset.color = '#2091F6';
+          el.textContent = a.name;
+          const name = a.name;
+          wireItem(el, () => create('claude', { agent: name }));
+        }
         el.title = tip;
-        wireItem(el, () => create('claude', { agent: a.name }));
+        el.dataset.source = a.source === 'project' ? 'project' : 'user';
+        if (a.plugin) el.dataset.plugin = a.plugin; else delete el.dataset.plugin;
         agentsList.appendChild(el);
-      }
+        // Полоса — после последнего агента проекта, если под ней есть агенты системы.
+        if (i === nProject - 1 && nProject < wantNamed.length) agentsList.appendChild(/** @type {HTMLElement} */ (namedSep));
+      });
       // Пункт «Агенты ›» — на месте прежней ленты: после агентов из системы, перед пунктами плагинов. Агентов нет — пункта нет.
       agentsItem.hidden = !wantNamed.length;
       if (!wantNamed.length) closeAgents();
@@ -1593,6 +1948,8 @@
   document.body.append(bgList);
   const bgWord = (/** @type {string} */ s) => (s === 'waiting' ? I18n.t('page.bgWaiting', 'ждёт ответа') : s === 'error' ? I18n.t('page.bgError', 'остановился') : '');
   function paintBg() {
+    // Группа «В фоне» слева (t2108) рисуется в render: список сменился — перерисовать.
+    if (bgRows !== bg) { bgRows = bg; render(); }
     bgBtn.hidden = !bg.length;
     bgBtn.textContent = I18n.t('page.bgCount', 'в фоне: {n}', { n: bg.length });
     bgBtn.title = I18n.t('page.bgTitle', 'Скрытые вкладки: агенты работают в фоне');
@@ -1620,6 +1977,230 @@
     bgBtn.classList.remove('open');
   });
 
+  // ===== Каркас окна проекта (t2108, макет «Окно проекта · П1») — только в темах Kermach и Termius Dark (frameOn). =====
+  // Шапка: разделы «Проекты», «Дашборд», «Дела», «Автоматизации», «Настройки». «Дела» и «Автоматизации» — строки своих плагинов
+  // в скрытом #sideFoot: подпись со счётчиком берётся с них, щелчок — по ним. Нет плагина — нет раздела.
+  const hdrNav = $('hdrNav');
+  /** @param {string} id @param {() => void} fn */
+  const navItem = (id, fn) => {
+    const el = document.createElement('div');
+    el.id = id;
+    el.onclick = fn;
+    hdrNav.append(el);
+    return el;
+  };
+  const navProjects = navItem('hdrProjects', () => { t.projects.window().then((/** @type {any} */ r) => { if (r && r.error) t.log(`окно «Проекты» не открыто: ${r.error}`); }, () => {}); });
+  const navDash = navItem('hdrDash', () => { t.dashboard.open(); });
+  const navTasks = navItem('hdrTasks', () => { const r = document.getElementById('plugin-tasks'); if (r) r.click(); });
+  const navAuto = navItem('hdrAuto', () => { const r = document.getElementById('plugin-automations'); if (r) r.click(); });
+  const navSet = navItem('hdrSet', () => SD.settings(t));
+  /** Подпись строки плагина одной строкой: «Дела · 3», «Автоматизации · 2 ●». @param {HTMLElement | null} r */
+  const rowText = (r) => (r ? (r.textContent || '').replace(/\s+/g, ' ').trim() : '');
+  function paintNav() {
+    navProjects.textContent = I18n.t('page.hdrProjects', 'Проекты');
+    navProjects.hidden = !(t.projects && t.projects.window);
+    navDash.textContent = I18n.t('projects.dash', 'Дашборд');
+    navDash.hidden = !(t.dashboard && t.dashboard.open);
+    for (const [el, id] of /** @type {[HTMLElement, string][]} */ ([[navTasks, 'plugin-tasks'], [navAuto, 'plugin-automations']])) {
+      const r = document.getElementById(id);
+      el.hidden = !r || r.hidden;
+      el.textContent = rowText(r);
+      // Точка «есть непросмотренный прогон» строки плагина (t252) — без текста, rowText её теряет: дописать в раздел шапки (t2113).
+      if (r && r.querySelector('.dot')) { const d = document.createElement('span'); d.className = 'dot'; d.title = I18n.t('page.navNew', 'есть новый результат'); d.style.cssText = 'display:inline-block;width:6px;height:6px;border-radius:3px;background:var(--accent);margin-left:6px;vertical-align:middle'; el.append(d); }
+    }
+    navSet.textContent = I18n.t('dialogs.nastroyki', 'Настройки');
+  }
+  // Таймер, а не кадр (t2113): в скрытом и свёрнутом окне кадров нет — шапка осталась бы без раздела, пока окно не покажут.
+  /** @type {ReturnType<typeof setTimeout> | 0} */ let navTimer = 0;
+  new MutationObserver(() => { if (!navTimer) navTimer = setTimeout(() => { navTimer = 0; paintNav(); paintR(); }, 0); })
+    .observe($('sideFoot'), { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
+
+  // Правая панель: вкладки «Роадмап / Файлы / История / Git» — по одной панели за раз. Вкладка щёлкает строку своего плагина
+  // (Git — его строку в нижней строке окна), другие открытые панели закрываются их же строками: плагины не правлены.
+  // Остальные строки панели (Кредиты, Промпты, Сцена стрима, плагины человека) — в «⋯». «Развернуть» — панель шире (класс rwide), «Закрыть» — все панели.
+  const rtabs = $('rtabs');
+  const RT = /** @type {[string, string, string][]} */ ([
+    ['plugin-roadmap', 'page.rtRoadmap', 'Роадмап'], ['plugin-files', 'page.rtFiles', 'Файлы'], ['plugin-history', 'page.rtHistory', 'История'], ['plugin-git', 'page.rtGit', 'Git'],
+  ]);
+  const NAV_ROWS = new Set(['plugin-tasks', 'plugin-automations']);
+  /** Последняя открытая вкладкой панель — её откроет «Панель» над терминалом. */
+  let lastOp = 'plugin-roadmap';
+  const openPanels = () => /** @type {HTMLElement[]} */ ([...$('right').children]).filter((c) => !c.hidden && c.id.endsWith('-panel'));
+  /** @param {string} op — id строки, открывающей панель */
+  function showPanel(op) {
+    lastOp = op;
+    for (const pn of openPanels()) if (pn.id !== `${op}-panel`) { const o = document.getElementById(pn.id.slice(0, -6)); if (o) o.click(); }
+    const pn = document.getElementById(`${op}-panel`);
+    if (!pn || pn.hidden || !pn.parentElement || pn.parentElement.id !== 'right') { const o = document.getElementById(op); if (o) o.click(); }
+  }
+  function closePanels() {
+    document.documentElement.classList.remove('rwide');
+    for (const pn of openPanels()) { const o = document.getElementById(pn.id.slice(0, -6)); if (o) o.click(); }
+  }
+  /** Подпись вкладки панели: строка плагина без счётчиков; у Git — слово «Git» (его строка — ветка и число изменений). @param {[string, string, string]} e */
+  const rtLabel = (e) => (e[0] === 'plugin-git' ? I18n.t(e[1], e[2]) : rowText(document.getElementById(e[0])).split(' · ')[0].replace(/[\s●\d]+$/, '') || I18n.t(e[1], e[2]));
+  /** Ширина полосы вкладок без ужатия (t2120): сколько ей нужно, чтобы всё влезло с обычными отступами. 0 — полосы нет. */
+  let rtNeed = 0;
+  /** Линия слева у панели (border-left, t2143): полоса вкладок идёт от неё до правого края панели. */
+  const RT_LINE = 1;
+  // Ширина правой панели, при которой полоса вкладок помещается без ужатия (t2120): Git подгоняет панель под имена и не опускает её ниже.
+  /** @type {any} */ (window).RTabsNeed = () => (rtabs.hidden || !rtNeed ? 0 : rtNeed + RT_LINE);
+  /** Разметка полосы вкладок, которая сейчас в #rtabs (t2130): та же — не пересобирать и не мерить заново. */
+  let rtHtml = '';
+  /** Место панели и разметка при последнем замере placeR (t2130). */
+  let rtPlaced = '';
+  /** Подпись кнопки «Панель» при последней записи (t2130): писать в DOM, только когда она другая. */
+  let rsKey = '';
+  function placeR() {
+    if (rtabs.hidden) return;
+    const r = $('right').getBoundingClientRect();
+    // Место и вкладки те же, что при прошлом замере, — ширина та же, мерить нечего (t2130): замер полосы заставляет окно
+    // пересчитать раскладку посреди переключения вкладки, а потом ещё раз — перед кадром.
+    // Тема и масштаб — в ключе: шрифт вкладок мог стать другим при той же ширине панели.
+    const placed = `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.width)},${document.documentElement.dataset.ui},${devicePixelRatio}|${rtHtml}`;
+    if (placed === rtPlaced) return;
+    rtPlaced = placed;
+    rtabs.style.left = `${Math.round(r.left) + RT_LINE}px`;
+    rtabs.style.top = `${Math.round(r.top)}px`;
+    rtabs.style.width = `${Math.max(0, Math.round(r.width) - RT_LINE)}px`;
+    // Не влезает (человек сузил панель, t2120) — сначала отступы вкладок с 8 до 4 px, потом подписи с многоточием.
+    // Значки «⋯ ⤢ ×» не сжимаются никогда: без «×» панель не закрыть.
+    const tabsEl = /** @type {HTMLElement[]} */ ([...rtabs.querySelectorAll(':scope > [data-op]')]);
+    for (const t of tabsEl) t.style.cssText = '';
+    // Сумма ширин детей, а не scrollWidth: когда всё влезает, распорка .sp растягивается и scrollWidth равен ширине полосы.
+    const cs = getComputedStyle(rtabs);
+    const kids = /** @type {HTMLElement[]} */ ([...rtabs.children]).filter((k) => !k.classList.contains('sp'));
+    const need = Math.ceil(kids.reduce((s, k) => s + k.getBoundingClientRect().width, 0) + (parseFloat(cs.columnGap) || 0) * rtabs.children.length
+      + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0));
+    const room = rtabs.clientWidth;
+    if (need !== rtNeed) {
+      rtNeed = need;
+      dispatchEvent(new Event('kermach:rtabs'));
+      // Git по этому событию сразу меняет ширину панели (t2136): room уже прежний, а ResizeObserver придёт только с кадром —
+      // в скрытом окне через секунду. Панель другой ширины — разместить полосу заново; need теперь равен rtNeed, второго события нет.
+      if ($('right').getBoundingClientRect().width !== r.width) { placeR(); return; }
+    }
+    if (need <= room || !tabsEl.length) return;
+    const pad = Math.max(4, 8 - Math.ceil((need - room) / (2 * tabsEl.length)));
+    for (const t of tabsEl) t.style.padding = `0 ${pad}px`;
+    if (rtabs.scrollWidth <= room) return;
+    for (const t of tabsEl) { t.style.minWidth = '0'; t.style.overflow = 'hidden'; t.style.textOverflow = 'ellipsis'; t.style.display = 'block'; t.style.lineHeight = '26px'; if (!t.title) t.title = t.textContent || ''; }
+  }
+  function paintR() {
+    const right = $('right');
+    const on = frameOn() && !right.hidden;
+    const have = RT.filter((e) => document.getElementById(e[0]));
+    const rs = $('rightShow');
+    rs.hidden = !frameOn() || !right.hidden || !have.length;
+    // Значок «N ждут ответа» строки «История» (t1117) — строка в скрытом #sideFoot, поэтому копия значка: на «Панель», пока панель закрыта,
+    // и на вкладке «История», когда открыта (t2113). Щелчок по копии — щелчок по самому значку: панель на «Ждут меня».
+    const hb = /** @type {HTMLElement | null} */ (document.querySelector('#plugin-history .wn'));
+    const hbHtml = hb && !hb.hidden && hb.textContent ? `<span class="wn" title="${esc(hb.title)}" style="margin-left:6px;min-width:16px;height:16px;padding:0 5px;box-sizing:border-box;border-radius:8px;background:var(--wait-badge);color:#111;font-size:10.5px;font-weight:600;line-height:16px;text-align:center;cursor:pointer">${esc(hb.textContent)}</span>` : '';
+    // paintR зовут при каждом переключении вкладки слева (render → paintFrame) и при каждой правке в #right и #sideFoot.
+    // Ничего не поменялось — DOM не трогать (t2130): иначе каждая запись заставляет окно заново считать стили и раскладку.
+    const rsText = I18n.t('page.rightShow', 'Панель');
+    const rsTitle = I18n.t('page.rightShowTitle', 'Открыть правую панель: Роадмап, Файлы, История, Git');
+    if (rsKey !== rsText + rsTitle + hbHtml) {
+      rsKey = rsText + rsTitle + hbHtml;
+      rs.textContent = rsText;
+      rs.title = rsTitle;
+      if (hbHtml) rs.insertAdjacentHTML('beforeend', hbHtml);
+    }
+    rtabs.hidden = !on;
+    // Панель закрыта — вкладки панели убрать (t2113): иначе в скрытом #rtabs оставались надписи на прошлом языке.
+    if (!on) {
+      document.documentElement.classList.remove('rwide');
+      if (rtHtml) { rtabs.innerHTML = ''; rtHtml = ''; }
+      // Забыть и замер (t2136): при новом открытии Git мерит панель, пока полоса скрыта, — нужно новое событие о ширине;
+      // а новая разметка без стилей ужатия не должна совпасть с прошлым замером.
+      rtNeed = 0; rtPlaced = '';
+      return;
+    }
+    const open = new Set(openPanels().map((x) => x.id));
+    const wide = document.documentElement.classList.contains('rwide');
+    const html = have.map((e) => `<div data-op="${e[0]}"${open.has(`${e[0]}-panel`) ? ' class="on"' : ''}>${esc(rtLabel(e))}${e[0] === 'plugin-history' ? hbHtml : ''}</div>`).join('')
+      + `<div class="ic" data-act="more" title="${esc(I18n.t('page.more', 'Ещё'))}">⋯</div><div class="sp"></div>`
+      + `<div class="ic" data-act="wide" title="${esc(wide ? I18n.t('page.rtNarrow', 'Свернуть панель') : I18n.t('common.maximize', 'Развернуть'))}">${wide ? '⤡' : '⤢'}</div>`
+      + `<div class="ic" data-act="close" title="${esc(I18n.t('common.close', 'Закрыть'))}">×</div>`;
+    // Та же разметка — полоса и её ширина прежние; место панели, если оно сдвинулось, ловят ResizeObserver и resize (ниже).
+    if (html === rtHtml) return;
+    rtHtml = html;
+    rtabs.innerHTML = html;
+    placeR();
+  }
+  rtabs.addEventListener('click', async (ev) => {
+    if (/** @type {HTMLElement} */ (ev.target).closest('.wn')) { const b = /** @type {HTMLElement | null} */ (document.querySelector('#plugin-history .wn')); if (b) { b.click(); return; } }
+    const el =/** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (ev.target).closest('[data-op], [data-act]'));
+    if (!el) return;
+    if (el.dataset.op) { showPanel(el.dataset.op); return; }
+    const act = el.dataset.act;
+    if (act === 'close') closePanels();
+    else if (act === 'wide') { document.documentElement.classList.toggle('rwide'); paintR(); fitVisible(); }
+    else if (act === 'more') {
+      const rows = /** @type {HTMLElement[]} */ ([...$('sideFoot').children]).filter((r) => r.id && !r.hidden && !NAV_ROWS.has(r.id) && !RT.some((e) => e[0] === r.id));
+      if (!rows.length) return;
+      const r = el.getBoundingClientRect();
+      const pick = await D.menu(r.left, r.bottom + 4, rows.map((x) => ({ id: x.id, label: rowText(x), icon: 'grid' })));
+      const row = pick ? document.getElementById(pick) : null;
+      if (row) row.click(); else refocus();
+    }
+  });
+  $('rightShow').onclick = (ev) => {
+    if (/** @type {HTMLElement} */ (ev.target).closest('.wn')) { const b = /** @type {HTMLElement | null} */ (document.querySelector('#plugin-history .wn')); if (b) { b.click(); return; } }
+    showPanel(document.getElementById(lastOp) ? lastOp : (RT.find((e) => document.getElementById(e[0])) || RT[0])[0]);
+  };
+  /** @type {ReturnType<typeof setTimeout> | 0} */ let rTimer = 0;
+  const paintRSoon = () => { if (!rTimer) rTimer = setTimeout(() => { rTimer = 0; paintR(); }, 0); };
+  new MutationObserver(paintRSoon).observe($('right'), { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
+  new ResizeObserver(placeR).observe($('right'));
+  addEventListener('resize', placeR);
+  // Шрифт догрузился — ширина подписей другая при том же месте панели: замерить заново (t2130).
+  if (document.fonts) document.fonts.addEventListener('loadingdone', () => { rtPlaced = ''; placeR(); });
+  // Тема меняет шрифт вкладок переменными (--fs-btn) при той же разметке и ширине панели: замерить заново (t2136).
+  if (w.Theme && w.Theme.onChange) w.Theme.onChange(() => { rtPlaced = ''; render(); placeR(); });
+  new MutationObserver(() => { rtPlaced = ''; render(); placeR(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-ui'] });
+
+  // Строка над терминалом: точка цвета, имя, «· состояние»; «Раскладка: одна ▾» — та же кнопка #layoutBtn; «⋯» — меню вкладки (как правый щелчок).
+  const tabMore = $('tabMore');
+  tabMore.onclick = async (ev) => {
+    ev.stopPropagation();
+    const x = tabs.get(active);
+    if (!x) return;
+    const r = tabMore.getBoundingClientRect();
+    tabMore.classList.add('open');
+    try { await tabMenu(x, r.left, r.bottom + 4); } finally { tabMore.classList.remove('open'); }
+  };
+  const lt = document.createElement('span');
+  lt.className = 'lt';
+  layoutBtn.append(lt);
+
+  // Заголовок группы сворачивает её; «показать» у строки «В фоне» — то же, что в списке кнопки «в фоне: N» (t1061).
+  $('list').addEventListener('click', async (ev) => {
+    const target = /** @type {HTMLElement} */ (ev.target);
+    const g = /** @type {HTMLElement | null} */ (target.closest('.grp'));
+    if (g && g.dataset.grp) {
+      grpOff[g.dataset.grp] = !grpOff[g.dataset.grp];
+      localStorage.setItem('kermach.grpOff', JSON.stringify(grpOff));
+      render();
+      return;
+    }
+    const b = /** @type {HTMLElement | null} */ (target.closest('[data-bgsid]'));
+    if (b && b.dataset.bgsid) {
+      const r = await t.term.unhide(b.dataset.bgsid);
+      if (r && r.error) t.log(`вкладка ${b.dataset.bgsid} из «В фоне» не показана: ${r.error}`);
+    }
+  });
+
+  paintFrame = () => {
+    const x = active ? tabs.get(active) : undefined;
+    const k = x ? stateOf(x) : '';
+    $('curTab').innerHTML = x ? `<i style="background:${tabColor(x)}"></i><b>${esc(x.title)}</b>${k ? `<span>· ${esc(STATES[k].word)}</span>` : ''}` : '';
+    lt.textContent = `${I18n.t('layout.title', 'Раскладка')}: ${String(LAYOUT_NAMES()[lay ? lay.kind : 'one'] || '').toLowerCase()} ▾`;
+    paintNav();
+    paintR();
+  };
+  paintFrame();
+
   let syncing = false;
   /** Когда ушёл последний запрос списка — от него отсчитывается пауза syncSoon. */
   let lastSync = 0;
@@ -1646,7 +2227,7 @@
         if (had) {
           // Агент закончил во вкладке, на которую смотрят (t1470): «не смотрел» не нужен.
           if (had.sid === active && s.state === 'done' && had.state !== 'done') markSeen();
-          had.title = s.title; had.color = colorOf(s.color); had.icon = s.icon; had.state = String(s.state || ''); had.connecting = !!s.connecting; had.runs = String(s.runs || ''); had.pics = !!s.pics; had.claudeSessionId = s.claudeSessionId; had.codexSessionId = s.codexSessionId; had.bypass = !!s.bypass; had.warm = !!s.warm;
+          had.title = s.title; had.color = colorOf(s.color); had.icon = s.icon; had.state = String(s.state || ''); had.connecting = !!s.connecting; had.runs = String(s.runs || ''); had.pics = !!s.pics; had.claudeSessionId = s.claudeSessionId; had.codexSessionId = s.codexSessionId; had.bypass = !!s.bypass; had.warm = !!s.warm; had.warmLast = s.warmLast; had.stateAt = String(s.stateAt || ''); if (s.warmLast && s.warmLast.how === 'sent') had.warmSentAt = Math.max(had.warmSentAt || 0, Number(s.warmLast.at) || 0); had.ctxWin = String(s.ctxWin || ''); had.ctxRun = String(s.ctxRun || ''); had.card = !!s.card;
           // Агента узнали в терминале уже после выбора вкладки (t406, ревью): выбрана позже нынешнего получателя — получатель теперь она.
           if (isAgent(had) && lastAgent !== had.sid && recent.lastIndexOf(had.sid) > recent.lastIndexOf(lastAgent)) lastAgent = had.sid;
           // Вышел, пока окно было занято: term:exit уже отметил вкладку, здесь — на случай, если событие разминулось со списком.
@@ -1758,7 +2339,10 @@
   });
   t.term.onChanged(() => syncSoon());
   // Сменился язык (t184): надписи, которые рисует JS, — заново.
-  I18n.onChange(() => { render(); paintBg(); });
+  // Каркас t2108: разделы шапки и вкладки правой панели («Файлы», «Ещё», «Развернуть», «Закрыть») — тоже (t2113). Следующим заходом: строки плагинов к тому времени уже на новом языке.
+  I18n.onChange(() => { render(); paintBg(); setTimeout(() => { paintNav(); paintR(); }, 0); });
+  // Свои svg-иконки изменились в любом окне (t2117): вкладки в списке слева и в скрытой полосе — заново.
+  window.addEventListener('kermach-icons', () => render());
   // Вкладку открыла главная часть плагина (ctx.openTab, t253): она приходит по term:changed; есть уже — сразу на неё, нет — после списка.
   t.term.onShow((/** @type {string} */ sid) => { hiding.delete(sid); if (tabs.has(sid)) show(sid); else { wantShow = sid; syncSoon(); } });
   // Вкладку спрятали (d307): с полосы долой, терминал живёт в демоне — его покажет список «в фоне». Подписку на вывод снял главный процесс.
@@ -1789,7 +2373,7 @@
       if (id === 'addBrowser') $('tbBrowser').hidden = true;
       if (!$('adds').querySelector(':scope > .item:not(#addClaude):not(#addCodex):not(#addShell):not([hidden])')) $('addsSep').hidden = true;
     },
-    /** @param {string} sid @param {{ title?: string, url?: string, color?: string, icon?: string }} f */
+    /** busy (t1961) — во вкладке работает агент: значок мигает. @param {string} sid @param {{ title?: string, url?: string, color?: string, icon?: string, busy?: boolean }} f */
     setTab: (sid, f) => {
       const x = tabs.get(sid);
       if (!x || !x.page) return;
@@ -1798,6 +2382,7 @@
       if (typeof f.url === 'string' && f.url !== x.url) { x.url = f.url; changed = true; }
       if (f.color && colorOf(f.color) !== x.color) { x.color = colorOf(f.color); changed = true; }
       if (f.icon && f.icon !== x.icon) { x.icon = f.icon; changed = true; }
+      if (typeof f.busy === 'boolean' && f.busy !== !!x.busy) { x.busy = f.busy; changed = true; }
       if (changed) render();
     },
     // Плагин зовёт показать вкладку агента после снимка или выбора элемента — страница с фокусом остаётся на виду (t398).

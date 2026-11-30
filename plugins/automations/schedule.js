@@ -69,6 +69,15 @@ const here = (file, args, opts) => new Promise((resolve) => {
   execFile(file, args, { ...opts, encoding: 'utf8' }, (err, stdout, stderr) => resolve({ err, stdout: String(stdout || ''), stderr: String(stderr || '') }));
 });
 
+/** Ключи schtasks, которые меняют Планировщик. /Query (чтение) разрешено всегда. */
+const WRITES = new Set(['/create', '/delete', '/change', '/run', '/end']);
+/**
+ * Программа запущена из src — electron.exe из node_modules (пробы, d897). Её задачи легли бы в общую на пользователя папку \Kermach\
+ * с командой «electron.exe путь-пробы»: своя папка данных Планировщик не разделяет. Признак по execPath, а не app.isPackaged:
+ * cli.js и run.js идут и под ELECTRON_RUN_AS_NODE, где app нет. Голый node.exe (kermach из консоли) — не проба, ему можно.
+ */
+const fromSource = () => /[\\/]node_modules[\\/]electron[\\/]dist[\\/]/i.test(process.execPath);
+
 /**
  * Вызов schtasks. Ответ { code, out }; code -1 — не запустился или не уложился в срок.
  * t450: был spawnSync — главный процесс стоял всё время работы schtasks (44–77 мс на /Query, до 20 с, если Планировщик не отвечает).
@@ -77,6 +86,7 @@ const here = (file, args, opts) => new Promise((resolve) => {
  */
 async function schtasks(args, run = here) {
   const alt = ENV('SCHTASKS');
+  if (!alt && fromSource() && WRITES.has(String(args[0] || '').toLowerCase())) return { code: -1, out: 'запись в Планировщик — только из установленной программы' };
   const [file, argv, env] = !alt ? [path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'schtasks.exe'), args, process.env] // полный путь (t1191)
     : alt.endsWith('.js') ? [process.execPath, [alt, ...args], { ...process.env, ELECTRON_RUN_AS_NODE: '1' }] : [alt, args, process.env];
   const r = await run(file, argv, { windowsHide: true, timeout: 20000, env });
@@ -157,6 +167,25 @@ async function copyOld(id, run) {
 }
 
 const drop = (/** @type {string} */ id, /** @type {Run} */ run, folder = FOLDER) => schtasks(['/Delete', '/TN', taskName(id, folder), '/F'], run);
+/**
+ * Задача опроса пачек (t2137): каждые POLL_MIN минут программа с --automation-batch. Одна на папку данных (имя — по её пути: у портативной копии своя).
+ * 15 минут: сервер обычно готовит пакет меньше чем за час, значит итог опаздывает не больше чем на четверть часа; прогон — один короткий процесс,
+ * а задача живёт, только пока есть что ждать. Под имя не подходит образец a-XXXXXXXX: сверка задач автоматизаций (tasks) её не видит.
+ */
+const POLL_MIN = 15;
+const pollName = (/** @type {string} */ dataDir) => `batch-${require('crypto').createHash('sha1').update(path.resolve(dataDir).toLowerCase()).digest('hex').slice(0, 8)}`;
+const p2 = (/** @type {number} */ n) => String(n).padStart(2, '0');
+
+/** @param {string} dataDir @param {{ exe: string, args: string[] }} cmd @param {Run} [run] @returns {Promise<Answer>} */
+async function putPoll(dataDir, cmd, run) {
+  const d = new Date(Date.now() + POLL_MIN * 60000);
+  const today = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+  const id = pollName(dataDir);
+  const xml = taskXml({ id, ...cmd, repeat: /** @type {any} */ ({ kind: 'hours', hours: 1, date: today, time: `${p2(d.getHours())}:${p2(d.getMinutes())}` }), catchUp: true, enabled: true, today })
+    .replace('<Interval>PT1H</Interval>', `<Interval>PT${POLL_MIN}M</Interval>`).replace(`--automation ${id}`, '--automation-batch').replace(description(id), 'Kermach: итоги пачек автоматизаций');
+  return create(id, xml, run);
+}
+
 const exists = async (/** @type {string} */ id, /** @type {Run} */ run) => (await schtasks(['/Query', '/TN', taskName(id)], run)).code === 0;
 
-module.exports = { FOLDER, OLD_FOLDER, taskXml, trigger, taskName, schtasks, put, copyOld, drop, exists, tasks, sameCommand, argLine };
+module.exports = { POLL_MIN, pollName, putPoll, FOLDER, OLD_FOLDER, taskXml, trigger, taskName, schtasks, put, copyOld, drop, exists, tasks, sameCommand, argLine };

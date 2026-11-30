@@ -3,7 +3,8 @@
 // Открывается кнопкой «Дашборд» окна «Проекты» (dashboard:open). Узел проекта — фаза, процент, что делается сейчас, агенты из демона,
 // последняя работа; что откуда взято — plugins\dashboard\collect.js. Щелчок по карточке открывает окно проекта (ctx.openProject),
 // по агенту — окно проекта на его вкладке (dashboard:tab → project-window.showTab).
-// Пока окно открыто, данные собираются раз в POLL_MS; файлы проекта читаются, только когда сменилось их время (collect.js).
+// Пока окно открыто, данные собираются раз в POLL_MS; файлы проекта читаются, только когда сменилось их время (collect.js),
+// и только асинхронно (t2038): главный поток во время чтения доски свободен; новая сборка ждёт конца прошлой.
 // Агенты — список вкладок демона от того же клиента, что у окна «Проекты» (link.onClient); его события только просят пересобрать раньше.
 // Узлы приходят окну уже по полосам (t1471, collect.order): полоса, сколько в ней, разрешение, вопрос, команда, начало ответа, агенты с номером вкладки.
 const { BrowserWindow, ipcMain } = require('electron');
@@ -13,6 +14,7 @@ const { fileURLToPath } = require('url');
 const sender = require('./sender');
 const settings = require('./settings');
 const i18n = require('./i18n');
+const winIcon = require('./win-icon');
 const projects = require('./projects');
 const alive = require('./dir-alive');
 const { kindOf, shownTitle } = require('./tab-look');
@@ -82,6 +84,16 @@ async function tabsByProject() {
   return out;
 }
 
+/**
+ * t2055 (d1001): есть ли папка проекта — без синхронного existsSync в главном потоке: локальная — fs.promises.access,
+ * сетевая — как раньше, ответ dir-alive из кэша (перепроверка в фоне). @param {string} p
+ */
+async function aliveAsync(p) {
+  if (!p) return false;
+  if (alive.isNet(p) && process.versions.electron) return alive.ok(p);
+  try { await fs.promises.access(p); return true; } catch { return false; }
+}
+
 /** Узлы закреплённых проектов в порядке окна «Проекты». */
 async function listAll() {
   lastAt = Date.now();
@@ -90,25 +102,48 @@ async function listAll() {
   // Окно проекта открыто (t1507) — тот же список окон, что у звуков и уведомлений (project-window.windowFor); проверки подставляют isOpen.
   const c = /** @type {Ctx} */ (ctx);
   const isOpen = c.isOpen || ((/** @type {string} */ id) => { const w = require('./project-window').windowFor(id); return !!w && !w.isDestroyed(); });
-  const nodes = collect.order(d.projects.filter((p) => p.pinned).map((p) => collect.nodeOf(p, tabs.get(p.id) || [], alive.ok(p.path), isOpen(p.id))));
+  // Файлы проектов читаются асинхронно (t2038): синхронное чтение доски держало главный поток до 24 с.
+  const nodes = collect.order(await Promise.all(d.projects.filter((p) => p.pinned)
+    .map(async (p) => collect.nodeOf(p, tabs.get(p.id) || [], await aliveAsync(p.path), isOpen(p.id)))));
   return { nodes, daemon: !!client, at: lastAt };
 }
 
-/** Собрать и отдать окну, если что-то изменилось. */
-async function push() {
+/** Собрать и отдать окну, если что-то изменилось. Началась сборка новее (gen) — результат этой не отдаём. @param {number} [my] */
+async function push(my = gen) {
   if (!win || win.isDestroyed()) return;
   const all = await listAll();
+  if (my !== gen) return;
   const s = JSON.stringify(all.nodes) + all.daemon;
   if (s === sig || !win || win.isDestroyed()) return;
   sig = s;
   win.webContents.send('dashboard:changed', all);
 }
 
+/** Сборка идёт (t2038): на медленном диске она длится секунды, вторую разом не начинаем — запоминаем и собираем после.
+ * busyAt — когда началась (0 — не идёт); gen — номер сборки: результат старой окну не уходит. */
+let busyAt = 0;
+let again = false;
+let gen = 0;
+/** Сборка дольше этого считается зависшей (list демона без срока ответа): следующая начинается без неё.
+ * Срок проверяет таймер, взведённый, когда сборку просили во время прошлой (событие демона, новое окно); без таких просьб
+ * зависшая сборка держит окно, как и до t2038. */
+const STUCK_MS = 60000;
+
 function poll() {
   if (timer) clearTimeout(timer);
   timer = null;
   if (!win || win.isDestroyed()) return;
-  push().catch((e) => log(`сборка: ${e}`)).then(() => { if (win && !win.isDestroyed()) timer = setTimeout(poll, POLL_MS); });
+  if (busyAt && Date.now() - busyAt < STUCK_MS) { again = true; timer = setTimeout(poll, STUCK_MS - (Date.now() - busyAt)); return; }
+  if (busyAt) log(`сборка идёт дольше ${STUCK_MS / 1000} с — начинаю новую`);
+  const my = ++gen;
+  busyAt = Date.now();
+  push(my).catch((e) => log(`сборка: ${e}`)).then(() => {
+    if (my !== gen) return;
+    busyAt = 0;
+    if (!win || win.isDestroyed()) return;
+    if (again) { again = false; soon(); return; }
+    timer = setTimeout(poll, POLL_MS);
+  });
 }
 
 /** Событие демона: пересобрать раньше срока, но не чаще MIN_MS. */
@@ -140,9 +175,12 @@ function open(o = {}) {
   win = new BrowserWindow({
     width: 1200, height: 800, minWidth: 420, minHeight: 360, show: false, frame: false, backgroundColor: settings.background(),
     title: i18n.t('dashboard.title', 'Kermach — Дашборд'),
+    ...winIcon.option('dashboard'),
     webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
   const w = win;
+  // Свой значок и своя кнопка на панели задач (t2116).
+  winIcon.dress(w, 'dashboard');
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   w.webContents.on('will-navigate', (ev) => ev.preventDefault());
   if (o.show !== false) w.once('ready-to-show', () => w.show());

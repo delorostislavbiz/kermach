@@ -1,10 +1,12 @@
 // @ts-check
 // Ширина правой панели окна проекта (t347): левый край #right тянется мышью за #rightGrip, ширина хранится в localStorage окна.
-// В узком окне панель сужается сама: вкладке остаётся не меньше TAB_MIN px. Как в Орке: 350 px по умолчанию (rightSidebarWidth).
+// В узком окне панель сужается сама: вкладке остаётся не меньше TAB_MIN px. По умолчанию 380 px в Kermach и Termius Dark (макет, t2143),
+// в старых темах — 350, как в Орке (rightSidebarWidth).
 // Терминалы пересчитывает наблюдатель за #panes в project-page.js: ширина панели меняет место вкладок, fit отдаёт новый размер демону.
 (() => {
   const KEY = 'kermach.rightWidth';
-  const DEFAULT_W = 350;
+  /** Ширина по умолчанию — у темы: умолчание в localStorage не пишется, смена темы его меняет. */
+  const defaultW = () => (/^(kermach|termius)$/.test(document.documentElement.dataset.ui || '') ? 380 : 350);
   // 150, а не 160: левая панель Kermach с отступом — 252 (t655), и в окне 1024 при 125 % вкладке иначе остаётся 397.
   const PANEL_MIN = 150;
   const TAB_MIN = 400;
@@ -14,8 +16,9 @@
   const grip = /** @type {HTMLElement} */ (document.getElementById('rightGrip'));
   if (!main || !side || !right || !grip) return;
 
-  /** Ширина, которую выбрал человек; на экране она может быть меньше, если окно узкое. */
-  let want = Number(localStorage.getItem(KEY)) || DEFAULT_W;
+  /** Ширина, которую выбрал человек, 0 — не выбирал; на экране она может быть меньше, если окно узкое. */
+  let want = Number(localStorage.getItem(KEY)) || 0;
+  const wanted = () => want || defaultW();
 
   /** Самая большая ширина панели, при которой вкладке остаётся TAB_MIN; не меньше PANEL_MIN. */
   // Ширина левой панели — с её внешними отступами: в теме Kermach панель плавающая, отступ 8 слева (t655).
@@ -26,7 +29,7 @@
   let fit = null;
   /** Человек потянул край сам: ширина по содержимому не возвращается, пока плагин не снимет её (fit(null): панель закрыта или рядом открылась другая). */
   let manual = false;
-  const apply = () => { right.style.width = `${Math.round(Math.min(fit == null ? want : fit, most()))}px`; };
+  const apply = () => { right.style.width = `${Math.round(Math.min(fit == null ? wanted() : fit, most()))}px`; };
 
   apply();
   new ResizeObserver(apply).observe(main);
@@ -60,6 +63,8 @@
       try { grip.releasePointerCapture(ev.pointerId); } catch {}
       // Класс снимает последнее перетаскивание: второй палец ещё тянет разделитель частей (layout.js).
       if (!document.querySelector('.lgrip.v.drag')) document.body.classList.remove('rdrag');
+      // Щелчок по краю без движения ширину не выбирает: умолчание темы не записывается (t2143).
+      if (!want) return;
       want = Math.round(want);
       localStorage.setItem(KEY, String(want));
     };
@@ -74,7 +79,7 @@
   // Пресет раскладки (t397, project-page.js) ставит ширину «Файлов»: та же запись, что после перетаскивания.
   /** @type {any} */ (window).RightResize = {
     fit: (/** @type {number | null} */ px) => { if (px == null) manual = false; else if (manual) return; fit = px == null ? null : Math.max(PANEL_MIN, Math.round(px)); apply(); },
-    get: () => Math.round(want),
+    get: () => Math.round(wanted()),
     set: (/** @type {number} */ px) => { want = Math.max(PANEL_MIN, Math.round(px)); apply(); localStorage.setItem(KEY, String(want)); },
   };
 })();

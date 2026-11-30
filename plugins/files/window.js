@@ -7,6 +7,8 @@
 // Правый щелчок по папке — «Открыть в терминале» (новая вкладка этого окна, рабочая папка — эта) и «Показать в Проводнике».
 // Поиск — по имени сразу при вводе, галочка «искать в тексте» — по строкам внутри файлов; оба в главной части, новый запрос отменяет прежний.
 // Рядом с Git: обе панели в одной колонке, «Файлы» сверху; список Git под ними не выше 40 % (стиль ниже), каждая открывается своей кнопкой.
+// Под новым каркасом (data-ui kermach и termius, t2144) вид по макету: шапки и значков нет, «⋯» справа от поля, строка 28. Разметка одна на все
+// оформления, новый вид — только стилем FRAME ниже; остальные оформления рисуются как раньше.
 // Строка в левой панели, а не в нижней: нижняя строка у Git и «Лимитов» прячется, когда оба выключены.
 const FILES_DOC = /\.(?:md|markdown|txt)$/i;
 /** Пауза после ввода перед поиском: по имени — почти сразу, в тексте — подольше, чтобы не читать файлы на каждую букву. */
@@ -20,17 +22,19 @@ function filesSetup(host) {
   const D = w.Dialogs;
   const POSIX = host.project.path.startsWith('/');
   const SEP = POSIX ? '/' : '\\';
-  const ICON = (/** @type {string} */ d, size = 14) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+  const ICON = (/** @type {string} */ d, size = 14) => `<svg class="fi" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
   const I_FOLDER = '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>';
   const I_FILE = '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>';
   const I_REFRESH = '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/>';
   const I_CLOSE = '<path d="M6 6l12 12M18 6L6 18"/>';
-  const chevron = (/** @type {boolean} */ open) => `<svg width="10" height="10" viewBox="0 0 10 10" style="flex-shrink:0;transform:rotate(${open ? 90 : 0}deg)"><path d="M3 1.5L6.5 5 3 8.5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>`;
+  const chevron = (/** @type {boolean} */ open) => `<svg class="fi" width="10" height="10" viewBox="0 0 10 10" style="flex-shrink:0;transform:rotate(${open ? 90 : 0}deg)"><path d="M3 1.5L6.5 5 3 8.5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>`;
   const esc = (/** @type {string} */ s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const base = (/** @type {string} */ rel) => rel.slice(rel.lastIndexOf(SEP) + 1);
   const dirOf = (/** @type {string} */ rel) => (rel.includes(SEP) ? rel.slice(0, rel.lastIndexOf(SEP)) : '');
   const fullOf = (/** @type {string} */ rel) => (rel ? host.project.path.replace(/[\\/]+$/, '') + SEP + rel : host.project.path);
 
+  const FRAME = 'html:is([data-ui="kermach"], [data-ui="termius"]) #plugin-files-panel';
+  const frameOn = () => /^(kermach|termius)$/.test(document.documentElement.dataset.ui || '');
   const style = document.createElement('style');
   style.id = 'plugin-files-style';
   style.textContent = `
@@ -56,6 +60,40 @@ function filesSetup(host) {
     #plugin-files-panel .fstat, #plugin-files-panel .fnote { flex-shrink: 0; padding: 4px 14px; color: var(--muted); font-size: 11.5px; white-space: normal; }
     #plugin-files-panel .fnote { border-top: 1px solid var(--line, rgba(141,145,165,.14)); }
     #right > #plugin-files-panel:not([hidden]) ~ #plugin-git-panel:not([hidden]) { max-height: 40%; flex-shrink: 0; border-top: 1px solid var(--line, rgba(141,145,165,.14)); }
+    /* Обёртка поля для старых оформлений не существует: поле остаётся прямым участником колонки .fs. */
+    #plugin-files-panel .fq { display: contents; }
+    #plugin-files-panel .fmore, #plugin-files-panel .fact, #plugin-files-panel .fempty { display: none; }
+    /* Новый каркас (макет w23, t2144). Шрифты 12 и 11 — от --fs-btn, как у полосы вкладок панели. */
+    ${FRAME} { font-size: calc(var(--fs-btn, 12.5px) - .5px); }
+    ${FRAME} .fh, ${FRAME} .frow svg.fi { display: none; }
+    ${FRAME} .fs { gap: 6px; padding: 10px 10px 0; }
+    ${FRAME} .fq { display: flex; gap: 4px; }
+    ${FRAME} .fs input[type=text] { flex: 1; min-width: 0; height: 30px; box-sizing: border-box; padding: 0 10px; border: 0; border-radius: 0; background: var(--selected); }
+    ${FRAME} .fs input[type=text]::placeholder { color: var(--muted); opacity: 1; }
+    ${FRAME} .fs input[type=text]:focus { box-shadow: inset 0 0 0 1px var(--accent); }
+    ${FRAME} .fmore { display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; flex-shrink: 0; color: var(--muted); font-size: 15px; cursor: default; }
+    ${FRAME} .fmore:hover, ${FRAME} .fmore.open { background: var(--selected); color: var(--text); }
+    ${FRAME} .fs label { gap: 4px; color: var(--text); font-size: calc(var(--fs-btn, 12.5px) - 1.5px); }
+    ${FRAME} .fs input[type=checkbox] { appearance: none; width: 13px; height: 13px; margin: 0; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border: 1px solid var(--muted); background: none; }
+    ${FRAME} .fs input[type=checkbox]:checked { border-color: var(--accent); background: var(--accent); }
+    ${FRAME} .fs input[type=checkbox]:checked::before { content: ''; width: 3px; height: 6px; margin-top: -2px; border: solid var(--on-accent, #fff); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+    ${FRAME} .fs input[type=checkbox]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    ${FRAME} .ftree, ${FRAME} .fres { padding: 4px 10px 8px; }
+    ${FRAME} .frow { min-height: 28px; gap: 4px; padding-right: 4px; }
+    ${FRAME} .frow:hover, ${FRAME} .frow.ctx { background: var(--selected); }
+    ${FRAME} .ftree .frow { padding-left: calc(4px + var(--d) * 14px + 12px) !important; }
+    ${FRAME} .ftree .frow[data-dir="1"] { padding-left: calc(4px + var(--d) * 14px) !important; }
+    ${FRAME} .ftree .frow[data-dir="1"]::before { content: '▸'; width: 8px; flex-shrink: 0; font-size: 8px; text-align: center; }
+    ${FRAME} .ftree .frow[data-open="1"]::before { content: '▾'; }
+    ${FRAME} .ftree .frow[data-open="1"] .n { font-weight: 700; }
+    ${FRAME} .ftree .fstat { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-height: 28px; padding: 2px 4px 2px calc(4px + var(--d) * 14px + 12px) !important; overflow-wrap: anywhere; box-sizing: border-box; }
+    ${FRAME} .fres .frow { padding-left: 4px !important; }
+    ${FRAME} .frow.hit .line { padding-left: 0; }
+    ${FRAME} .frow .sub, ${FRAME} .frow.hit .line, ${FRAME} .fstat, ${FRAME} .fnote { font-size: calc(var(--fs-btn, 12.5px) - 1.5px); }
+    ${FRAME} > .fstat.dup { display: none; }
+    ${FRAME} .fempty { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 4px; color: var(--muted); overflow-wrap: anywhere; }
+    ${FRAME} .fact { display: inline-flex; align-items: center; max-width: 100%; min-height: 26px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--line-strong, var(--line)); border-radius: 0; background: none; color: var(--text); font: inherit; white-space: normal; cursor: default; }
+    ${FRAME} .fact:hover { background: var(--selected); }
   `;
   document.head.appendChild(style);
 
@@ -74,7 +112,7 @@ function filesSetup(host) {
   panel.id = 'plugin-files-panel';
   panel.hidden = true;
   panel.innerHTML = `<div class="fh"><div class="t"></div><div class="fbtn" data-act="refresh">${ICON(I_REFRESH)}</div><div class="fbtn" data-act="close">${ICON(I_CLOSE)}</div></div>
-    <div class="fs"><input type="text" spellcheck="false"><label><input type="checkbox"><span></span></label></div>
+    <div class="fs"><div class="fq"><input type="text" spellcheck="false"><div class="fmore" role="button">⋯</div></div><label><input type="checkbox"><span></span></label></div>
     <div class="ftree"></div><div class="fres" hidden></div><div class="fstat" hidden></div><div class="fnote" hidden></div>`;
   // Сверху колонки: список Git (если открыт) встаёт под «Файлами».
   host.right.insertBefore(panel, host.right.firstChild);
@@ -85,6 +123,7 @@ function filesSetup(host) {
   const resEl = $('.fres');
   const statEl = $('.fstat');
   const noteEl = $('.fnote');
+  const moreEl = $('.fmore');
 
   let open = false;
   let stopped = false;
@@ -92,6 +131,8 @@ function filesSetup(host) {
   const opened = new Set(['']);
   /** Прочитанное содержимое папок: путь → { items, more } или { error }. @type {Map<string, any>} */
   const kids = new Map();
+  /** Строка, чьё меню открыто: где, путь и место среди строк — после перерисовки выделяется снова. @type {{ box: HTMLElement, rel: string, i: number } | null} */
+  let ctx = null;
   /** Разметка дерева, нарисованная последней. */
   let drawn = '';
   /** Последний ответ поиска и номер запроса: устаревший ответ не рисуется. @type {any} */
@@ -134,13 +175,27 @@ function filesSetup(host) {
     $('.fh .t').title = host.project.path;
     $('[data-act="refresh"]').title = I18n.t('files.refresh', 'Обновить');
     $('[data-act="close"]').title = I18n.t('files.close', 'Закрыть панель');
-    input.placeholder = I18n.t('files.searchPh', 'Поиск по имени файла');
+    input.placeholder = frameOn() ? I18n.t('files.searchShort', 'Имя файла…') : I18n.t('files.searchPh', 'Поиск по имени файла');
+    moreEl.title = I18n.t('page.more', 'Ещё');
     /** @type {HTMLElement} */ ($('.fs label span')).textContent = I18n.t('files.inText', 'искать в тексте');
   };
   // Класс on — для тем интерфейса (renderer\ui-*.css, t506): по нему темы рисуют открытую панель по-своему.
   const paintRow = () => { row.classList.toggle('on', open); row.style.background = open ? 'var(--hover)' : ''; row.style.color = open ? 'var(--text)' : 'var(--muted)'; };
   row.onmouseenter = () => { row.style.background = 'var(--hover)'; row.style.color = 'var(--text)'; };
   row.onmouseleave = paintRow;
+
+  /** Кнопка «что сделать» рядом с фразой «пусто» или «ошибка»; видна только под новым каркасом. @param {string} act @param {string} text @param {string} [rel] */
+  const factBtn = (act, text, rel = '') => `<button type="button" class="fact" data-fact="${act}" data-rel="${esc(rel)}">${esc(text)}</button>`;
+  /** Что сделать с ошибкой: «Обновить»; у папки вне проекта, зависшей папки и зависшего поиска (d190) повтор не поможет — только фраза. @param {any} r */
+  const errBtn = (r, rel = '') => (r.error === 'outside' || r.error === 'noProject' || r.error === 'stuck' || r.why === 'stuck' ? '' : factBtn('refresh', I18n.t('files.refresh', 'Обновить'), rel));
+  const paintCtx = () => {
+    for (const el of panel.querySelectorAll('.frow.ctx')) el.classList.remove('ctx');
+    if (!ctx) return;
+    const c = ctx;
+    const rows = /** @type {HTMLElement[]} */ ([...c.box.querySelectorAll('.frow')]);
+    const el = rows[c.i] && rows[c.i].dataset.rel === c.rel ? rows[c.i] : rows.find((x) => x.dataset.rel === c.rel);
+    if (el) el.classList.add('ctx');
+  };
 
   // —— дерево
   /** Прочитать папку и перерисовать. @param {string} rel */
@@ -160,16 +215,17 @@ function filesSetup(host) {
     const add = (rel, depth) => {
       const k = kids.get(rel);
       const pad = 10 + depth * 14;
-      if (!k) { html.push(`<div class="fstat" style="padding-left:${pad + 16}px">${esc(I18n.t('files.loading', 'Читаю…'))}</div>`); return; }
-      if (k.error) { html.push(`<div class="fstat" style="padding-left:${pad + 16}px">${esc(errText(k))}</div>`); return; }
-      if (!k.items.length) html.push(`<div class="fstat" style="padding-left:${pad + 16}px">${esc(I18n.t('files.empty', 'Папка пуста'))}</div>`);
+      const at = `style="--d:${depth};padding-left:${pad + 16}px"`;
+      if (!k) { html.push(`<div class="fstat" ${at}>${esc(I18n.t('files.loading', 'Читаю…'))}</div>`); return; }
+      if (k.error) { html.push(`<div class="fstat" ${at}>${esc(errText(k))}${errBtn(k, rel)}</div>`); return; }
+      if (!k.items.length) html.push(`<div class="fstat" ${at}>${esc(I18n.t('files.empty', 'Папка пуста'))}${factBtn('reveal', revealWord(), rel)}</div>`);
       for (const it of k.items) {
         const r = rel ? rel + SEP + it.name : it.name;
         const on = it.dir && opened.has(r);
-        html.push(`<div draggable="true" class="frow" data-rel="${esc(r)}" data-dir="${it.dir ? 1 : 0}" style="padding-left:${it.dir ? pad : pad + 16}px">${it.dir ? chevron(on) : ''}${ICON(it.dir ? I_FOLDER : I_FILE)}<span class="n">${esc(it.name)}</span></div>`);
+        html.push(`<div draggable="true" class="frow" data-rel="${esc(r)}" data-dir="${it.dir ? 1 : 0}"${on ? ' data-open="1"' : ''} style="--d:${depth};padding-left:${it.dir ? pad : pad + 16}px">${it.dir ? chevron(on) : ''}${ICON(it.dir ? I_FOLDER : I_FILE)}<span class="n">${esc(it.name)}</span></div>`);
         if (on) add(r, depth + 1);
       }
-      if (k.more) html.push(`<div class="fstat" style="padding-left:${pad + 16}px">${esc(I18n.t('files.more', '… и ещё {n}', { n: k.more }))}</div>`);
+      if (k.more) html.push(`<div class="fstat" ${at}>${esc(I18n.t('files.more', '… и ещё {n}', { n: k.more }))}</div>`);
     };
     add('', 0);
     // То же, что уже нарисовано (обновление по фокусу окна и кнопкой), — строки не пересоздаются: не сбивается наведение и выделение текста.
@@ -179,6 +235,7 @@ function filesSetup(host) {
     const top = treeEl.scrollTop;
     treeEl.innerHTML = next;
     treeEl.scrollTop = top;
+    paintCtx();
   };
   /**
    * Перечитать все раскрытые папки: кнопка «Обновить» и возврат фокуса окну. Возврат фокуса (focus) поиск в тексте заново не запускает (t1195, d146):
@@ -231,12 +288,18 @@ function filesSetup(host) {
     opened.add(rel);
     if (kids.has(rel)) drawTree(); else { drawTree(); load(rel); }
   };
-  /** Меню правого щелчка: у папки — терминал и Проводник, у файла — открыть и Проводник. @param {string} rel @param {boolean} dir @param {MouseEvent} ev */
-  const menu = async (rel, dir, ev) => {
+  /** Меню правого щелчка: у папки — терминал и Проводник, у файла — открыть и Проводник. @param {string} rel @param {boolean} dir @param {MouseEvent} ev @param {HTMLElement | null} [el] строка, по которой щёлкнули */
+  const menu = async (rel, dir, ev, el) => {
     if (!D || typeof D.menu !== 'function') return;
     const items = dir ? [{ id: 'term', label: I18n.t('files.openTerm', 'Открыть в терминале'), icon: 'terminal' }, { id: 'reveal', label: revealWord(), icon: 'folder' }]
       : [{ id: 'open', label: I18n.t('files.open', 'Открыть'), icon: 'file' }, { id: 'reveal', label: revealWord(), icon: 'folder' }];
-    const pick = await D.menu(ev.clientX, ev.clientY, items);
+    const box = el && /** @type {HTMLElement | null} */ (el.closest('.ftree, .fres'));
+    const mine = el && box ? { box, rel, i: [...box.querySelectorAll('.frow')].indexOf(el) } : null;
+    const done = D.menu(ev.clientX, ev.clientY, items);
+    ctx = mine;
+    paintCtx();
+    const pick = await done;
+    if (ctx === mine) { ctx = null; paintCtx(); }
     if (pick === 'term') terminalIn(rel);
     else if (pick === 'reveal') reveal(rel);
     else if (pick === 'open') openFile(rel);
@@ -251,7 +314,22 @@ function filesSetup(host) {
       ev.dataTransfer.setData('text/plain', full);
       ev.dataTransfer.effectAllowed = 'copy';
     });
+    // Обрезанное имя целиком — в подсказке (только новый каркас).
+    box.addEventListener('mouseover', (ev) => {
+      const el = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (ev.target).closest('.frow'));
+      if (!el) return;
+      const cut = frameOn() && [...el.querySelectorAll('span')].some((x) => x.scrollWidth > x.clientWidth && x.clientWidth > 0);
+      const line = el.querySelector('.line');
+      if (cut) el.title = fullOf(el.dataset.rel || '') + (line ? `\n${line.textContent}` : ''); else el.removeAttribute('title');
+    });
     box.addEventListener('click', (ev) => {
+      const f = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (ev.target).closest('[data-fact]'));
+      if (f) {
+        if (f.dataset.fact === 'refresh') refresh();
+        else if (f.dataset.fact === 'reveal') reveal(f.dataset.rel || '');
+        else { input.value = ''; showSearch(false); input.focus(); }
+        return;
+      }
       const el = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (ev.target).closest('.frow'));
       if (el) activate(el);
     });
@@ -259,7 +337,7 @@ function filesSetup(host) {
       ev.preventDefault();
       const el = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (ev.target).closest('.frow'));
       // Мимо строк — сама папка проекта.
-      if (el) menu(el.dataset.rel || '', el.dataset.dir === '1', ev); else menu('', true, ev);
+      if (el) menu(el.dataset.rel || '', el.dataset.dir === '1', ev, el); else menu('', true, ev);
     });
   }
 
@@ -279,6 +357,8 @@ function filesSetup(host) {
     }
     return out + esc(s.slice(from));
   };
+  /** Фраза и кнопка на месте находок; та же фраза внизу под новым каркасом скрыта (.dup). @param {string} text @param {string} btn */
+  const emptyHtml = (text, btn) => `<div class="fempty"><span>${esc(text)}</span>${btn}</div>`;
   const drawFound = () => {
     if (!found) return;
     const html = [];
@@ -288,7 +368,6 @@ function filesSetup(host) {
       if (it.line) html.push(`<div draggable="true" class="frow hit" data-rel="${esc(it.rel)}" data-dir="0" style="padding-left:14px">${head}<span class="line">${esc(I18n.t('files.line', 'строка {n}', { n: it.line }))}: ${mark(it.text || '', found.q || '')}</span></div>`);
       else html.push(`<div draggable="true" class="frow" data-rel="${esc(it.rel)}" data-dir="${it.dir ? 1 : 0}" style="padding-left:14px">${head}</div>`);
     }
-    resEl.innerHTML = html.join('');
     const n = found.items.length;
     const parts = [!n ? I18n.t('files.nothing', 'Ничего не найдено') : found.more ? I18n.t('files.foundMore', 'Показаны первые {n}', { n }) : I18n.t('files.found', 'Найдено: {n}', { n })];
     if (found.text) parts.push(I18n.t('files.scanned', 'просмотрено файлов: {n}, {s} с', { n: found.files, s: (found.ms / 1000).toFixed(1) }));
@@ -300,6 +379,10 @@ function filesSetup(host) {
     }
     if (found.textCut) parts.push(I18n.t('files.textCut', 'прочитано {n} МБ — дальше не искал', { n: Math.round(found.read / 1048576) }));
     statEl.textContent = parts.join(' · ');
+    if (!n) html.push(emptyHtml(statEl.textContent, factBtn('clear', I18n.t('files.clearSearch', 'Очистить поиск'))));
+    resEl.innerHTML = html.join('');
+    statEl.classList.toggle('dup', !n);
+    paintCtx();
   };
   /** @param {number} wait */
   const runSearch = (wait) => {
@@ -309,11 +392,12 @@ function filesSetup(host) {
     const my = ++sgen;
     const text = inText.checked;
     showSearch(true);
+    statEl.classList.remove('dup');
     statEl.textContent = I18n.t('files.searching', 'Ищу…');
     stimer = setTimeout(async () => {
       const r = await api('search', q, { text });
       if (stopped || my !== sgen || !r || r.cancelled) return;
-      if (r.error) { found = null; resEl.textContent = ''; statEl.textContent = errText(r); return; }
+      if (r.error) { found = null; statEl.textContent = errText(r); resEl.innerHTML = emptyHtml(errText(r), errBtn(r)); statEl.classList.add('dup'); return; }
       found = { ...r, text, q };
       drawFound();
     }, wait);
@@ -340,6 +424,17 @@ function filesSetup(host) {
     if (b.dataset.act === 'refresh') refresh();
     if (b.dataset.act === 'close') setOpen(false);
   });
+  moreEl.addEventListener('click', async () => {
+    if (!D || typeof D.menu !== 'function') return;
+    const r = moreEl.getBoundingClientRect();
+    moreEl.classList.add('open');
+    const pick = await D.menu(r.left, r.bottom + 4, [{ id: 'refresh', label: I18n.t('files.refresh', 'Обновить'), icon: 'refresh' }]);
+    moreEl.classList.remove('open');
+    if (pick === 'refresh') refresh();
+  });
+  // Подсказка поля зависит от оформления, его меняют на ходу.
+  const uiWatch = new MutationObserver(labels);
+  uiWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-ui'] });
   const onFocus = () => refresh(true);
   window.addEventListener('focus', onFocus);
 
@@ -354,6 +449,7 @@ function filesSetup(host) {
     if (ntimer) clearTimeout(ntimer);
     window.removeEventListener('focus', onFocus);
     if (offLang) offLang();
+    uiWatch.disconnect();
     row.remove();
     panel.remove();
     style.remove();

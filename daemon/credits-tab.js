@@ -247,6 +247,9 @@ function start() {
   let buf = '';
   /** @type {string[]} */
   const err = [];
+  // Текст, а не байты (t2101): буква, разрезанная между кусками, иначе стала бы «�».
+  if (c.stdout) c.stdout.setEncoding('utf8');
+  if (c.stderr) c.stderr.setEncoding('utf8');
   c.stdout && c.stdout.on('data', (d) => {
     buf += String(d);
     let i;
@@ -269,9 +272,9 @@ function start() {
     if (asks.length) { asks.length = 0; line = ''; }
     const was = working;
     working = false;
-    if (JOB) { jobEnd(stopped || `Claude вышел${code ? ` с кодом ${code}` : ''}${err.length ? `: ${err.join(' ').trim().slice(0, 300)}` : ''}`); return; }
+    if (JOB) { jobEnd(stopped || `Claude вышел${code ? ` с кодом ${code}` : ''}${err.length ? `: ${err.join('').trim().slice(0, 300)}` : ''}`); return; }
     if (told) { told = false; if (was) hook('Stop'); return; }
-    if (!stopped) stopped = `Claude вышел${code ? ` с кодом ${code}` : ''}${err.length ? `: ${err.join(' ').trim().slice(0, 300)}` : ''}.`;
+    if (!stopped) stopped = `Claude вышел${code ? ` с кодом ${code}` : ''}${err.length ? `: ${err.join('').trim().slice(0, 300)}` : ''}.`;
     say(`${C.yellow}■ ${stopped} Enter — продолжить разговор.${C.off}`);
     if (was) hook('Stop');
   });

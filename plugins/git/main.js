@@ -5,7 +5,7 @@
 // git запускается из своего потока (main\exec-worker.js, t449): окно опрашивает раз в 10–30 с (t1430), а запуск программы из главного процесса
 // держал его до 1,5 с — замирали все окна. stop() завершает поток.
 // t1168: numstat — «+N −M» файлов для дерева; diff — изменения одного файла для вкладки «Изменения»; log и commit — последние коммиты.
-const { readStatus, readNumstat, diffFile, readLog, commitFiles } = require('./status');
+const { cut, readStatus, readNumstat, diffFile, readLog, commitFiles } = require('./status');
 const { execWorker } = require('../../main/exec-worker');
 // t1170: точки возврата в панели и откат к точке (раздел (б), этап 6). Номер точки из окна ищется в своём списке — чужой коммит не примем.
 const points = require('./points');
@@ -23,7 +23,7 @@ module.exports = (ctx) => {
     async handle(cmd, ...args) {
       if (!dir) return { repo: false };
       if (String(cmd).startsWith('multi')) return require('./multi').handle(ctx, cmd, args);
-      if (cmd === 'status') return readStatus(dir, ex.run);
+      if (cmd === 'status') return readStatus(dir, ex.run, { force: !!(args[0] && args[0].force) });
       if (cmd === 'numstat') return readNumstat(dir, ex.run);
       if (cmd === 'diff') {
         const o = args[1] && typeof args[1] === 'object' ? args[1] : {};
@@ -35,7 +35,11 @@ module.exports = (ctx) => {
       if (cmd === 'points') return { list: await points.list(dir, ex.run) };
       if (cmd === 'pointFiles') {
         const p = (await points.list(dir, ex.run)).find((x) => x.n === args[0]);
-        return p ? points.filesOf(dir, p, ex.run) : { error: 'нет такой точки' };
+        if (!p) return { error: 'нет такой точки' };
+        // t2148: filesOf любой отказ cat-file считает «прошлого дерева нет»; предел времени — не оно, а отказ на страницу.
+        let no = '';
+        const r = await points.filesOf(dir, p, async (f, a, o) => { const x = await ex.run(f, a, o); no = no || cut(x.err); return x; });
+        return r.prevMissing && no ? { error: no } : r;
       }
       if (cmd === 'rollbackPlan') {
         const r = await rollback.plan(dir, args[0], ex.run);

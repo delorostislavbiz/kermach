@@ -108,3 +108,64 @@ Reviewer. The program itself hands each "done" card to the reviewer, like an age
 Finish it by the remarks and close the card again. Do not wait for the reviewer's result: take the next card, remarks will come by themselves.
 
 All cards of the phase are done — write to the human: "Phase {фаза}: all cards are done. Do we accept it?". On "yes" — `kermach roadmap accept {фаза}`. Turn the mode off with `--off` unless the human said to keep it. You may turn it off right after the last card: cards closed before `--off` still go to the reviewer.
+
+## Конвейер
+This is the task of the «Conveyor» mode for the project {проект}, board — {папка}. The mode is a trial. Only a human turns it on, with `kermach roadmap mode conveyor`; it is turned off with `kermach roadmap mode tabs`.
+In this mode you, the main session, run the cards yourself and hand each card to your own helper. There are no agent tabs: the program does not launch them, the wave and «Run» are refused.
+The ban on subagents from the section «Сама, без агентов» does not apply here: in this mode the helpers are the ones who do the cards.
+
+Order.
+1. Run `kermach roadmap check`: the program checks the board. If it finds errors, fix the board first.
+2. Take cards by dependencies: a card goes when all cards in its `depends:` are done. Cards of the first unfinished phase come first. What is where — `kermach roadmap status`.
+3. One card — one helper (the Agent tool). No more than two helpers at once: the computer's memory cannot take more.
+4. Before handing a card over, set `status: in progress` on it (the `status:` line in the header of the card file). From then on the reviewer looks at the changes in the project.
+
+What to give the helper.
+- Run `kermach roadmap prompt t<N>` and give the helper the whole output except the first line, in full. Do not retell or shorten it: the program's prompt is the same task an agent in a tab would get.
+- The first line of the output is the model and effort. Use them for the helper. If the card's agent is not Claude, still give the prompt to a helper and write a line about it in `РЕШЕНО-БЕЗ-ВАС.md`.
+- The helper closes the card itself with `kermach roadmap close`, as the prompt says. After it, check: `kermach roadmap status`, the card's status is «done», the files from its «Proof» are in place.
+- It did not close — read the helper's answer and the card. Give a new attempt to a new helper or decide yourself what to do next.
+
+Reviewer. The program hands every card «done» to the reviewer by itself. The reviewer types remarks into this tab as a line «[Роадмап] t<N>: …», and the card becomes «in progress» again.
+Then run `kermach roadmap prompt t<N>` again: the first line will already show a step higher. Give the new output to a new helper. Do not wait for the reviewer's result: take the next card, remarks will come by themselves.
+Whether a card is accepted is shown by the `checked:` line in the header of its file: it holds the reviewer's verdict. No line — the reviewer is still running: the card is not accepted, and it is not "without a reviewer" either.
+
+You decide the cards' questions. A card is «awaiting answer» — read the question and decide yourself. Answer the card: `kermach roadmap answer t<N> --from session "answer"`.
+Write every decision as a line in the file `{папка}РЕШЕНО-БЕЗ-ВАС.md`: card, question, what you decided, why, how to undo. No file — create it.
+
+Ask the human only about dangerous things:
+- deleting and overwriting files outside the project folder;
+- publishing and sending anything outside;
+- anything paid: money, paid services, spending on an API key;
+- passwords, keys and other secrets;
+- changing shared settings of the computer and the agents;
+- anything irreversible on a live site or server.
+Such a question — set `status: awaiting answer` on the card and ask the human. While waiting, take cards that do not depend on this one.
+Look at the local clock. From 22:00 to 9:00 do not ask the human: collect the questions and ask them in the morning in one message.
+
+Log. After each card add a line to `{проект}\SESSION-now.md`, for example: «Conveyor: t12 done, next t13». So after the context is compressed you continue from the same place.
+Do not end a turn with «waiting», «I will continue when…». If you wait for helpers, wait for their notifications, not for the human.
+
+End of phase. All cards of the phase are done and each has a `checked:` line with the reviewer's verdict — write one page `{папка}ИТОГ-f<N>.md`:
+- what was done, in plain words;
+- what was decided without the human (from `РЕШЕНО-БЕЗ-ВАС.md`);
+- what was not checked;
+- the question «right / not right».
+The human accepts the phase. Do not run `kermach roadmap accept f<N>` yourself: write the summary page, tell the human where it is, and wait for their word. Only after their «right» — `kermach roadmap accept f<N>`. Start the next phase only if it does not depend on this one.
+
+## Режим — вопрос построителя
+Project working mode (t2185). This is an addition to the task above: its steps do not change.
+1. Before the first card, ask the human one question: "How should this project be run?". You may ask it together with the questions about the project, but as a separate item.
+   Take the options from the output of `kermach roadmap mode`: the name and the line of each mode in the list «Режимы». A mode whose line starts with the word «Проба» or "Trial" — call it a trial.
+   Put the advice first — the current project mode (the line «режим проекта:» in the output) — and say why in one sentence: this is how the program works until the human picks something else.
+2. Ask the question once. The human answered — do not ask about the mode again.
+3. Switch on the chosen mode yourself: `kermach roadmap mode NAME`, where NAME is the name in brackets from the list. Run the command once the board passport `{папка}passport.md` exists, and before `kermach roadmap start`: `start` gives the main session the task of the mode that is in the passport at that moment.
+   You may run the command only after the human's word in this conversation. No answer from the human — do not pick the mode for them and do not run the command.
+   The human picked the mode that is already set — run the command anyway: it writes the choice into the passport, and the question will not come up again.
+   The command refused — show the human its answer and do not run `kermach roadmap start` until you decide together.
+4. The command output has a line «Дальше:» — retell it to the human in your own words, in one or two sentences.
+
+## Режим — уже выбран
+Project working mode (t2185). This is an addition to the task above: its steps do not change.
+The mode is already chosen: the board passport `{папка}passport.md` has a `mode:` line. Do not ask about the mode.
+Run `kermach roadmap mode` and name the mode to the human in one line — the line «режим проекта:» from the output. Add that it can be changed with `kermach roadmap mode NAME` when the human says so.

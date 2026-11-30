@@ -40,7 +40,20 @@ const LOUD_BY = new Set(['hook', 'osc9']);
  */
 const hushed = new Set();
 /** Отметить вкладку (on) или снять отметку. @param {string} sid @param {boolean} on */
-function hush(sid, on) { if (!sid) return; if (on) hushed.add(sid); else hushed.delete(sid); }
+function hush(sid, on) {
+  if (!sid || hushed.has(sid) === !!on) return;
+  if (on) hushed.add(sid); else hushed.delete(sid);
+  for (const fn of hushSubs) try { fn(sid, !!on); } catch { /* подписчик упал — остальным всё равно сообщаем */ }
+}
+/**
+ * Подписчики на смену отметки (t2125): счётчики «ждут ответа» (значок «История», окно «Проекты», раздел «Проекты» слева) пересчитываются.
+ * @type {Set<(sid: string, on: boolean) => void>}
+ */
+const hushSubs = new Set();
+/** Вопрос вкладки сейчас только у главной сессии (t2125): счётчики «ждут ответа» её не считают. @param {string} sid */
+function isHushed(sid) { return !!sid && hushed.has(String(sid)); }
+/** Подписаться на смену отметки; вернёт отписку. @param {(sid: string, on: boolean) => void} fn */
+function onHush(fn) { hushSubs.add(fn); return () => { hushSubs.delete(fn); }; }
 
 /** Клиенты, к которым уже подключён звук: повторный attach того же клиента не удваивает звук. @type {WeakSet<object>} */
 const attached = new WeakSet();
@@ -79,7 +92,7 @@ function attach(client, c) {
   // пробы удаляли выключатель и грузили настоящий main.js — Ростислав слышал их сигналы. Правило — как у уведомлений (notify.js testing()).
   const quiet = !off && !!ENV('DATA') && ENV('SOUND') !== '1';
   if (off) c.log('звук: выключен переменной KERMACH_SOUND=0');
-  client.on('exit', (/** @type {any} */ m) => { if (m && m.sid) { notify.forget(m.sid); hushed.delete(m.sid); } });
+  client.on('exit', (/** @type {any} */ m) => { if (m && m.sid) { notify.forget(m.sid); hush(m.sid, false); } });
   client.on('state', (/** @type {any} */ m) => {
     if (!LOUD_STATES.has(m.state)) return;
     const what = `${m.sid} ${LOUD_STATES.get(m.state)} (${m.by})`;
@@ -109,4 +122,4 @@ function test() {
   electron.shell.beep();
 }
 
-module.exports = { attach, test, hush };
+module.exports = { attach, test, hush, isHushed, onHush };

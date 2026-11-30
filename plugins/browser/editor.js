@@ -1,5 +1,6 @@
 // @ts-check
-// Окно правки снимка страницы (t201): Область (обрезка рамкой), Стрелка, Номер, Размытие, Отменить последнее, Отправить, Отмена.
+// Окно правки снимка страницы (t201): Область (обрезка рамкой), Стрелка, Номер, Размытие, Рамка (t1958), Отменить последнее, Отправить, Отмена.
+// Рамка — красная обводка места, снимок по ней не обрезается: это пометка, как стрелка, и Ctrl+Z убирает её так же.
 // Снимок приходит из главного процесса (plugins\browser\main.js, browser:edit-open) в полном размере, на экране — уменьшенный под окно.
 // Пометки хранятся в пикселях снимка: готовая PNG собирается в полном размере, а не со снимка экрана окна.
 // Размытие — мозаика: область уменьшается с усреднением и растягивается обратно без сглаживания. Вшито в пиксели, обратно не восстановить.
@@ -65,11 +66,12 @@
   const cancelBtn = /** @type {HTMLButtonElement} */ (document.getElementById('cancel'));
   const toolBtns = /** @type {HTMLButtonElement[]} */ ([...document.querySelectorAll('[data-tool]')]);
   const HINT = hint.textContent || '';
+  const bar = /** @type {HTMLElement} */ (document.getElementById('bar'));
 
   /**
    * @typedef {{ x: number, y: number, w: number, h: number }} Rect
    * @typedef {{ t: 'crop', r: Rect } | { t: 'blur', r: Rect } | { t: 'arrow', x1: number, y1: number, x2: number, y2: number }
-   *   | { t: 'num', n: number, x: number, y: number, tx?: number, ty?: number }} Op
+   *   | { t: 'num', n: number, x: number, y: number, tx?: number, ty?: number } | { t: 'rect', r: Rect }} Op
    */
   /** @type {HTMLImageElement | null} */
   let img = null;
@@ -166,9 +168,25 @@
     c.restore();
   }
 
+  /**
+   * Рамка (t1958): сплошная малиновая обводка толщиной как у стрелки. Линия идёт внутри прямоугольника на полтолщины:
+   * рамка у самого края снимка (rectOf прижимает её к границе) не теряет половину линии за холстом.
+   * @param {CanvasRenderingContext2D} c @param {Rect} r
+   */
+  function outline(c, r) {
+    const lw = Math.min(4 * K, r.w / 2, r.h / 2);
+    c.save();
+    c.strokeStyle = RED;
+    c.lineWidth = lw;
+    c.lineJoin = 'miter';
+    c.strokeRect(r.x + lw / 2, r.y + lw / 2, r.w - lw, r.h - lw);
+    c.restore();
+  }
+
   /** @param {CanvasRenderingContext2D} c @param {Op} o */
   function apply(c, o) {
     if (o.t === 'arrow') arrow(c, o.x1, o.y1, o.x2, o.y2);
+    else if (o.t === 'rect') outline(c, o.r);
     else if (o.t === 'num') num(c, o);
     else if (o.t === 'blur') blur(c, o.r);
   }
@@ -192,8 +210,21 @@
 
   // ——— показ ———
 
+  /**
+   * Полоса (t1958): с пятым инструментом подписи на немецком при ширине окна 640 (минимум в main.js) выталкивали «Отправить» за край.
+   * Не влезли — сначала значками «Отменить» и «Отмена» (класс tight), всё равно не влезли — все кнопки, кроме «Отправить» (narrow).
+   * Каждый раз начинаем с подписей: окно могли расширить.
+   */
+  function fitBar() {
+    bar.classList.remove('tight', 'narrow');
+    const over = () => bar.scrollWidth > bar.clientWidth;
+    if (over()) bar.classList.add('tight');
+    if (over()) bar.classList.add('narrow');
+  }
+
   /** Размер на экране: снимок целиком в окне, не крупнее своих пикселей. */
   function layout() {
+    fitBar();
     if (!img) return;
     const dpr = window.devicePixelRatio || 1;
     const s = Math.min(stage.clientWidth / W, stage.clientHeight / H, 1 / dpr);
@@ -216,7 +247,7 @@
   function draft() {
     if (!drag) return null;
     const { x0, y0, x, y } = drag;
-    if (tool === 'crop' || tool === 'blur') { const r = rectOf(x0, y0, x, y); return r.w >= MIN * K && r.h >= MIN * K ? { t: tool, r } : null; }
+    if (tool === 'crop' || tool === 'blur' || tool === 'rect') { const r = rectOf(x0, y0, x, y); return r.w >= MIN * K && r.h >= MIN * K ? { t: tool, r } : null; }
     if (tool === 'arrow') return Math.hypot(x - x0, y - y0) >= 6 * K ? { t: 'arrow', x1: x0, y1: y0, x2: x, y2: y } : null;
     const n = ops.filter((o) => o.t === 'num').length + 1;
     return Math.hypot(x - x0, y - y0) > radius() + 4 * K ? { t: 'num', n, x: x0, y: y0, tx: x, ty: y } : { t: 'num', n, x: x0, y: y0 };
@@ -231,7 +262,8 @@
     c.drawImage(full, 0, 0, view.width, view.height);
     c.setTransform(view.width / W, 0, 0, view.height / H, 0, 0);
     const d = draft();
-    if (d && d.t === 'arrow' || d && d.t === 'num') apply(c, d);
+    // Стрелку, номер и рамку тянут сразу такими, какими они уйдут в PNG.
+    if (d && (d.t === 'arrow' || d.t === 'num' || d.t === 'rect')) apply(c, d);
     if (d && d.t === 'blur') frame(c, d.r, RED);
     const crop = d && d.t === 'crop' ? d.r : cropOf();
     if (crop.w < W || crop.h < H) {
@@ -344,8 +376,10 @@
     else if (k === 'undo') { e.preventDefault(); undo(); }
   });
   window.addEventListener('resize', layout);
+  if (I18n && I18n.onChange) I18n.onChange(fitBar);
 
   pick('crop');
+  fitBar();
   api.open().then((d) => {
     if (d) paintLook(d.look);
     if (!d || d.error) { hint.classList.add('err'); hint.textContent = I18n.t('browser.snimokNePoluchen', 'Снимок не получен: {v1}', { v1: d ? d.error : I18n.t('browser.netOtveta', 'нет ответа') }); return; }

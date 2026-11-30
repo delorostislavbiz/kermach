@@ -73,6 +73,14 @@
   .dlg .g { height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 4px; outline-offset: -1px; }
   .dlg .g:hover, .dlg .g.on { background: var(--hover); }
   .dlg .g.on { outline: 1px solid var(--c); }
+  .dlg .ci-own { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+  .dlg .ci-own .g { position: relative; width: 44px; }
+  .dlg .ci-own .del { position: absolute; top: 1px; right: 1px; width: 14px; height: 14px; display: none; align-items: center; justify-content: center; border-radius: 7px; background: var(--hover); cursor: pointer; }
+  .dlg .ci-own .g:hover .del { display: flex; }
+  .dlg .ci-own-add { height: 26px; padding: 0 10px; border: 1px solid rgba(var(--muted-rgb),.25); border-radius: 13px; background: transparent; color: inherit; font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer; }
+  .dlg .ci-own-add:hover { background: var(--hover); }
+  .dlg .ci-own-err { font-size: 12px; flex-basis: 100%; }
+  .dlg .ci-own-err:empty { display: none; }
   /* Плитка значка в заголовке «Переименовать», подсказка клавиш, «+» у «Свой цвет» — только в виде Kermach (ниже). */
   .dlg-title .pic, .dlg .rn-hint, .dlg .own .plus { display: none; }
   .dlg .none { grid-column: 1 / -1; padding: 14px 0; text-align: center; color: var(--muted); font-size: 12px; }
@@ -107,6 +115,13 @@
      Раздел прячется атрибутом hidden — элементы и классы прежние, их ищут проверки. */
   .dlg.set { height: 640px; }
   .dlg.set .dlg-body { gap: 14px; }
+  /* «Остановить всё» внизу «Настроек» (t2153): только в видах Kermach и Termius Dark, в старых оформлениях кнопка осталась в шапке «Проектов». */
+  .dlg .stopr { display: none; align-items: center; gap: 12px; padding-top: 10px; border-top: 1px solid var(--line, rgba(var(--muted-rgb),.22)); }
+  .dlg .stopr button { flex-shrink: 0; height: 30px; padding: 0 14px; border: 1px solid rgba(var(--danger-rgb),.55); border-radius: 6px; background: none; color: var(--danger); font: 13px 'Segoe UI', system-ui, sans-serif; white-space: nowrap; }
+  .dlg .stopr button:hover { background: rgba(var(--danger-rgb),.12); border-color: var(--danger); }
+  .dlg .stopr button:disabled { opacity: .45; background: none; }
+  .dlg .stopr .hint { min-width: 0; font-size: 12px; color: var(--muted); }
+  .dlg .stopr .hint.bad { color: var(--danger); }
   .dlg .set-wrap { flex: 1; min-height: 0; display: flex; gap: 20px; }
   .dlg .set-nav { flex: 0 0 200px; display: flex; flex-direction: column; gap: 2px; }
   .dlg .set-nav button { height: 34px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--muted); text-align: left; font: 13px 'Segoe UI', system-ui, sans-serif; outline-offset: -1px; }
@@ -172,6 +187,15 @@
   .dlg-menu .item { height: 30px; display: flex; align-items: center; gap: 10px; padding: 0 12px 0 10px; border-radius: 4px; white-space: nowrap; }
   .dlg-menu .item:hover { background: rgba(var(--muted-rgb),.14); }
   .dlg-menu .item.danger { color: var(--danger-hover); }
+  .dlg-menu .item.off { opacity: .5; cursor: default; }
+  .dlg-menu .item.off:hover { background: none; }
+  .dlg.ctx .seg button { white-space: nowrap; padding: 0 8px; }
+  .dlg.ctx .ctx-own { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+  .dlg.ctx .ctx-own input { flex: none; width: 110px; height: 30px; }
+  .dlg.ctx .ctx-note { margin-top: 10px; font-size: 12px; color: var(--muted); }
+  .dlg.ctx .ctx-err { margin-top: 6px; font-size: 12px; color: var(--danger-hover); }
+  .dlg.ctx .ctx-note:empty, .dlg.ctx .ctx-err:empty { display: none; }
+  .dlg-menu .ghead { padding: 6px 10px 2px; font-size: 10px; line-height: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); white-space: nowrap; cursor: default; }
   .dlg-menu .sep { height: 1px; margin: 4px 6px; background: rgba(var(--muted-rgb),.14); }
 
   /* Kermach и Termius Dark (этап d1, пачка 4: t666–t668) — ряд «Окошки» макета Claude Design (template.html 318–396). Теней нет: глубина фоном и рамкой.
@@ -219,6 +243,7 @@
   ${K} .dlg.rn .field::selection { background: color-mix(in srgb, var(--accent) 28%, transparent); color: inherit; }
   ${K} .dlg .rn-hint { display: block; margin-top: -6px; font-size: var(--fs-desc); color: var(--muted); }
   ${K} .dlg .btns { padding-top: 0; }
+  ${K} .dlg .stopr { display: flex; }
   ${K} .dlg .btns button { padding: 0 18px; font-size: var(--fs-base); }
   ${K} .dlg .btns :is(.ok, .danger) { padding: 0 20px; font-weight: 500; }
   /* Меню правого щелчка (t666): 220 px, пункт 30 px; под мышью — акцент; опасный пункт — --danger. Значки красятся цветом текста пункта.
@@ -246,8 +271,9 @@
   /**
    * Меню правого щелчка в точке x, y. Esc, щелчок мимо или второй правый щелчок — закрыть без выбора.
    * @param {number} x @param {number} y
-   * kbd — подсказка клавиши справа от подписи («F2»), видна в виде Kermach.
-   * @param {({ id: string, label: string, icon?: string, danger?: boolean, kbd?: string } | '-')[]} items
+   * kbd — подсказка клавиши справа от подписи («F2»), видна в виде Kermach. disabled — серый пункт без выбора (t2081).
+   * { head } — подпись группы: не выбирается, щелчок по ней меню не закрывает (t2143).
+   * @param {({ id: string, label: string, icon?: string, danger?: boolean, kbd?: string, disabled?: boolean } | { head: string } | '-')[]} items
    * @returns {Promise<string | null>} id выбранного пункта
    */
   function menu(x, y, items) {
@@ -256,7 +282,8 @@
       const back = document.createElement('div');
       back.className = 'dlg-menu-back';
       back.innerHTML = `<div class="dlg-menu">${items.map((it) => (it === '-' ? '<div class="sep"></div>'
-        : `<div class="item${it.danger ? ' danger' : ''}" data-id="${esc(it.id)}"${it.kbd ? ` data-kbd="${esc(it.kbd)}"` : ''}>${it.icon ? svg(it.icon, it.danger ? tc('dangerHover', '#F46E70') : tc('muted', '#8D91A5'), 14) : ''}<span>${esc(it.label)}</span></div>`)).join('')}</div>`;
+        : 'head' in it ? `<div class="ghead">${esc(it.head)}</div>`
+        : `<div class="item${it.danger ? ' danger' : ''}${it.disabled ? ' off' : ''}" data-id="${esc(it.id)}"${it.kbd ? ` data-kbd="${esc(it.kbd)}"` : ''}>${it.icon ? svg(it.icon, it.danger ? tc('dangerHover', '#F46E70') : tc('muted', '#8D91A5'), 14) : ''}<span>${esc(it.label)}</span></div>`)).join('')}</div>`;
       document.body.appendChild(back);
       const m = /** @type {HTMLElement} */ (back.firstElementChild);
       // Меню не должно уходить за край окна: снизу места нет — открывается вверх от курсора, справа нет — влево, как в Windows.
@@ -281,7 +308,7 @@
       back.addEventListener('contextmenu', (e) => { e.preventDefault(); if (e.target === back) done(null); });
       m.addEventListener('click', (e) => {
         const el = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('.item'));
-        if (el) done(el.dataset.id || null);
+        if (el && !el.classList.contains('off')) done(el.dataset.id || null);
       });
       closeOpen = () => done(null);
     });
@@ -383,6 +410,10 @@
     let icon = GRID.includes(o.icon) ? o.icon : 'folder';
     const withImage = o.image !== undefined;
     let image = o.image || '';
+    // Свои svg-иконки (t2117): мост окна есть — строка «Мои иконки» и кнопка «Своя иконка…». Встроенные — BUILTIN, свои — отдельно над ними.
+    const bridgeIcons = /** @type {any} */ (window).kermach && /** @type {any} */ (window).kermach.tabIcons;
+    const withOwn = !!bridgeIcons;
+    const I = /** @type {any} */ (window).Icons;
     const body = `${o.rename ? `
       <div class="sec"><div class="cap">${I18n.t('dialogs.imya', 'Имя')}</div><input class="field ci-name" spellcheck="false" maxlength="60" value="${esc(o.name)}"></div>` : ''}
       <div class="sec"><div class="cap">${I18n.t('dialogs.takBudetVyglyadetV', 'Так будет выглядеть в списке')}</div>
@@ -392,6 +423,7 @@
           <label class="own" title="${I18n.t('dialogs.vybratLyuboyCvet', 'Выбрать любой цвет')}"><b class="plus">${svg('plus', tc('text', '#C9D0DC'), 12)}</b><i></i><span>${I18n.t('dialogs.svoyCvet', 'Свой цвет')}</span><input type="color" tabindex="-1"></label></div></div>
       <div class="sec"><div class="head"><div class="cap">${I18n.t('dialogs.znachok', 'Значок')}</div><label class="find">${svg('search', tc('muted', '#8D91A5'), 13)}<input placeholder="${I18n.t('dialogs.poiskZnachka', 'Поиск значка')}" spellcheck="false"></label></div>
         ${withImage ? `<div class="ci-image" style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><button type="button" class="bbtn ci-upload">${I18n.t('dialogs.zagruzitKartinku', 'Загрузить картинку')}</button><span class="ci-image-err" style="color:${tc('danger', '#F24E50')};font-size:12px"></span><input type="file" accept="image/*,.svg,image/svg+xml" hidden></div>` : ''}
+        ${withOwn ? `<div class="ci-own"><span class="mine" style="display:contents"></span><button type="button" class="bbtn ci-own-add" title="${I18n.t('dialogs.ownIconHint', 'Файл .svg до 20 КБ: только фигуры, без скриптов и ссылок. Одноцветная иконка красится цветом вкладки')}">${I18n.t('dialogs.ownIcon', 'Своя иконка…')}</button><span class="ci-own-err" style="color:${tc('danger', '#F24E50')}"></span><input type="file" accept=".svg,image/svg+xml" hidden></div>` : ''}
         <div class="grid"></div></div>
       <div class="btns"><button class="cancel">${I18n.t('common.cancel', 'Отмена')}</button><button class="ok">${I18n.t('common.done', 'Готово')}</button></div>`;
     const title = o.rename ? I18n.t('dialogs.cvetZnachokIImya', 'Цвет, значок и имя') : I18n.t('dialogs.cvetIZnachok', 'Цвет и значок');
@@ -417,7 +449,9 @@
         ownSw.innerHTML = inPalette ? '' : svg('check', checkOn(color), 12);
         own.value = color.toLowerCase();
         const f = q.value.trim().toLowerCase();
-        const shown = f ? GRID.filter((/** @type {string} */ n) => n.includes(f) || String(/** @type {any} */ (window).Icons.TITLES[n] || '').toLowerCase().includes(f)) : GRID;
+        const shown = f ? I.BUILTIN.filter((/** @type {string} */ n) => n.includes(f) || String(/** @type {any} */ (window).Icons.TITLES[n] || '').toLowerCase().includes(f)) : I.BUILTIN;
+        const mine = /** @type {HTMLElement | null} */ (dlg.querySelector('.ci-own .mine'));
+        if (mine) mine.innerHTML = I.ownList().map((/** @type {string} */ n) => `<div class="g${n === icon && !image ? ' on' : ''}" data-n="${n}" title="${esc(I.TITLES[n] || n)}">${svg(n, n === icon && !image ? color : tc('text', '#C9D0DC'), 18)}<b class="del" data-del="${n}" title="${I18n.t('dialogs.ownIconDel', 'Убрать из моих иконок')}">${svg('close', tc('text', '#C9D0DC'), 9, 2.5)}</b></div>`).join('');
         /** @type {HTMLElement} */ (dlg.querySelector('.grid')).innerHTML = shown.length
           ? shown.map((/** @type {string} */ n) => `<div class="g${n === icon && !image ? ' on' : ''}" data-n="${n}" title="${esc(/** @type {any} */ (window).Icons.TITLES[n] || n)}">${svg(n, n === icon && !image ? color : tc('text', '#C9D0DC'), 18)}</div>`).join('')
           : `<div class="none">${I18n.t('dialogs.takogoZnachkaNet', 'Такого значка нет')}</div>`;
@@ -433,6 +467,42 @@
         if (g && g.dataset.n) { icon = g.dataset.n; image = ''; paint(); }
       });
       q.addEventListener('input', paint);
+      if (withOwn) {
+        const box = /** @type {HTMLElement} */ (dlg.querySelector('.ci-own'));
+        const file = /** @type {HTMLInputElement} */ (box.querySelector('input[type=file]'));
+        const err = /** @type {HTMLElement} */ (box.querySelector('.ci-own-err'));
+        const ERR = () => ({ big: I18n.t('dialogs.ownIconBig', 'Файл больше 20 КБ — такую иконку не взять. Упростите рисунок или выберите другой файл'),
+          empty: I18n.t('dialogs.ownIconEmpty', 'В файле нет фигур, которые можно показать'), many: I18n.t('dialogs.ownIconMany', 'Своих иконок уже 60 — уберите ненужную'),
+          bad: I18n.t('dialogs.ownIconBad', 'Этот файл не читается как svg') });
+        const fail = (/** @type {string} */ code) => { err.textContent = /** @type {any} */ (ERR())[code] || ERR().bad; };
+        /** @type {HTMLElement} */ (box.querySelector('.ci-own-add')).onclick = () => file.click();
+        file.addEventListener('change', async () => {
+          const f = file.files && file.files[0];
+          file.value = '';
+          if (!f) return;
+          err.textContent = '';
+          if (f.size > I.MAX_OWN_FILE) return fail('big');
+          let r;
+          try { r = await bridgeIcons.add(await f.text(), f.name); } catch { r = { error: 'bad' }; }
+          if (!r || r.error || !r.id) return fail(r && r.error);
+          I.setOwn(r.list);
+          icon = r.id; image = ''; paint();
+        });
+        box.addEventListener('click', async (e) => {
+          const t = /** @type {HTMLElement} */ (e.target);
+          const del = /** @type {HTMLElement | null} */ (t.closest('[data-del]'));
+          if (del) {
+            e.stopPropagation();
+            const r = await bridgeIcons.remove(del.dataset.del);
+            if (r && r.list) I.setOwn(r.list);
+            if (!I.GRID.includes(icon)) icon = GRID.includes(o.icon) ? o.icon : 'folder';
+            paint();
+            return;
+          }
+          const g = /** @type {HTMLElement | null} */ (t.closest('.g'));
+          if (g && g.dataset.n) { icon = g.dataset.n; image = ''; paint(); }
+        });
+      }
       if (withImage) {
         const file = /** @type {HTMLInputElement} */ (dlg.querySelector('.ci-image input'));
         const err = /** @type {HTMLElement} */ (dlg.querySelector('.ci-image-err'));
@@ -504,6 +574,61 @@
       return null;
     }, 'q');
     return r === true;
+  }
+
+  /**
+   * «Окно контекста» вкладки Claude (t2081, макет uaux.pen, узел f3MY8L): «Как у всех» / 400 тыс. / 1 млн / «Своё…» (100 тыс. – 1 млн, в тысячах).
+   * value — заданное у вкладки, run — с которым claude запущен сейчас ('' — как у всех), now — общее из настроек Claude коротко или ''.
+   * Ответ — { value, restart } или null: value — число токенов строкой или ''; restart — «Перезапустить сейчас».
+   * @param {{ name: string, value: string, run: string, now: string, short: (v: string) => string }} o
+   * @returns {Promise<{ value: string, restart: boolean } | null>}
+   */
+  function ctxWin(o) {
+    const PRESET = ['', '400000', '1000000'];
+    const own = !PRESET.includes(o.value);
+    const body = `<div class="msg"><div class="muted">${esc(I18n.t('dialogs.ctxText', 'Порог, после которого Claude сам сжимает разговор. Задаётся только этой вкладке.'))}</div></div>
+      <div class="seg">
+        <button data-v="">${esc(o.now ? I18n.t('dialogs.ctxAllNow', 'Как у всех ({n})', { n: o.now }) : I18n.t('dialogs.ctxAll', 'Как у всех'))}</button>
+        <button data-v="400000">${esc(o.short('400000'))}</button><button data-v="1000000">${esc(o.short('1000000'))}</button>
+        <button data-v="own">${esc(I18n.t('dialogs.ctxOwn', 'Своё…'))}</button></div>
+      <div class="ctx-own" hidden><input class="field num" type="number" min="100" max="1000" step="10" spellcheck="false"><span class="muted">${esc(I18n.t('dialogs.ctxOwnHint', 'тыс. токенов, от 100 до 1000'))}</span></div>
+      <div class="ctx-err"></div><div class="ctx-note"></div>
+      <div class="btns"><button class="cancel">${I18n.t('common.cancel', 'Отмена')}</button><button class="bbtn restart">${esc(I18n.t('dialogs.ctxRestart', 'Сохранить и перезапустить'))}</button><button class="ok">${I18n.t('common.save', 'Сохранить')}</button></div>`;
+    return modal(I18n.t('dialogs.ctxTitle', 'Окно контекста — {name}', { name: o.name }), 560, body, (dlg, done) => {
+      let sel = own ? 'own' : o.value;
+      const ownRow = /** @type {HTMLElement} */ (dlg.querySelector('.ctx-own'));
+      const input = /** @type {HTMLInputElement} */ (dlg.querySelector('.ctx-own input'));
+      const err = /** @type {HTMLElement} */ (dlg.querySelector('.ctx-err'));
+      const note = /** @type {HTMLElement} */ (dlg.querySelector('.ctx-note'));
+      const okBtn = /** @type {HTMLButtonElement} */ (dlg.querySelector('.btns .ok'));
+      const reBtn = /** @type {HTMLButtonElement} */ (dlg.querySelector('.btns .restart'));
+      if (own) input.value = String(Math.round(Number(o.value) / 1000));
+      /** Выбранное значение: число токенов строкой, '' — как у всех, null — своё число неверно. */
+      const value = () => {
+        if (sel !== 'own') return sel;
+        const k = input.value.trim();
+        if (!/^[0-9]{3,4}$/.test(k) || Number(k) < 100 || Number(k) > 1000) return null;
+        return String(Number(k) * 1000);
+      };
+      const draw = () => {
+        for (const b of dlg.querySelectorAll('.seg button')) b.classList.toggle('on', /** @type {HTMLElement} */ (b).dataset.v === sel);
+        ownRow.hidden = sel !== 'own';
+        const v = value();
+        err.textContent = v === null ? I18n.t('dialogs.ctxBad', 'Нужно целое число от 100 до 1000 (тысяч токенов)') : '';
+        okBtn.disabled = reBtn.disabled = v === null;
+        // Окно у работающего claude не меняется: новое действует после перезапуска вкладки (проба t2081).
+        note.textContent = v !== null && v !== o.run ? I18n.t('dialogs.ctxAfter', 'Станет {n} после перезапуска вкладки. Разговор продолжится с того же места.', { n: v ? o.short(v) : I18n.t('dialogs.ctxAllLow', 'как у всех') }) : '';
+      };
+      for (const b of dlg.querySelectorAll('.seg button')) {
+        /** @type {HTMLElement} */ (b).onclick = () => { sel = String(/** @type {HTMLElement} */ (b).dataset.v); draw(); if (sel === 'own') input.focus(); };
+      }
+      input.addEventListener('input', draw);
+      const ok = (/** @type {boolean} */ restart) => { const v = value(); if (v !== null) done({ value: v, restart }); };
+      okBtn.onclick = () => ok(false);
+      reBtn.onclick = () => ok(true);
+      draw();
+      return () => ok(false);
+    }, 'ctx');
   }
 
   // Настройки программы (t181). Состояние — одно на страницу: пришло от главного процесса, меняется его рассылкой.
@@ -891,6 +1016,7 @@
       </div></div>
       <div class="upd" hidden style="padding:0 0 8px;font-size:12px;overflow-wrap:anywhere"><div class="updm"></div><progress class="updp" max="100" value="0" hidden style="width:100%;margin-top:6px"></progress>
         <div class="btns upb" style="justify-content:flex-start;flex-wrap:wrap;margin-top:6px"><button class="updl" hidden></button><button class="updg" hidden></button><button class="upds" hidden></button><button class="updn" hidden></button><button class="updy ok" hidden></button></div></div>
+      <div class="stopr"><button class="stopall"></button><span class="hint stoph"></span></div>
       <div class="btns"><span class="ver set-off" style="align-self:center"></span><button class="upchk" style="margin-right:auto"></button><button class="reset"></button><button class="cancel ok"></button></div>`;
     /** Селектор, ключ, русский текст, свойство. @type {[string, string, string, string][]} */
     const STATIC = [
@@ -913,6 +1039,7 @@
       ['.agt .wait', 'dialogs.agentyIshchu', 'Ищу агентов…', 'textContent'],
       ['.cxh .cap', 'dialogs.codexHook', 'Codex', 'textContent'], ['.cxh .re', 'dialogs.codexHookRecheck', 'Проверить снова', 'textContent'],
       ['.reset', 'dialogs.sbrosit', 'Сбросить', 'textContent'], ['.cancel', 'common.close', 'Закрыть', 'textContent'],
+      ['.stopall', 'projects.ostanovitVse', 'Остановить всё', 'textContent'], ['.stoph', 'projects.zakrytProgrammuVseVkladki', 'Закрыть программу, все вкладки и агентов. Вкладки вернутся при следующем запуске, разговоры Claude — тоже', 'textContent'],
       ['.akc', 'dialogs.apiKey', 'Ключ API Anthropic', 'textContent'], ['.asv', 'dialogs.apiSave', 'Сохранить', 'textContent'], ['.acs', 'dialogs.apiSave', 'Сохранить', 'textContent'],
       ['.adel', 'dialogs.apiDelete', 'Удалить', 'textContent'], ['.acc', 'dialogs.apiCmd', 'Или команда, которая выдаёт ключ', 'textContent'],
       ['.ach', 'dialogs.apiCmdHint', 'Для менеджера паролей: Claude сам вызывает её и берёт ключ из её вывода. Ключ Kermach не хранит.', 'textContent'],
@@ -1423,6 +1550,15 @@
           only(link);
         };
       }
+      // Вопрос, если агент занят, задаёт главный процесс (t147). true — остановка идёт, окно скоро закроется; false — отказ человека; { error } — вызов отклонён.
+      const stopBtn = /** @type {HTMLButtonElement} */ (q('.stopall'));
+      stopBtn.onclick = async () => {
+        stopBtn.disabled = true;
+        const r = await t.app.stopAll();
+        if (r === true) return;
+        stopBtn.disabled = false;
+        if (r && r.error) { q('.stoph').textContent = r.error; q('.stoph').classList.add('bad'); }
+      };
       q('.reset').onclick = () => change(t, { uiZoom: 100, termFont: TERM_DEF, mdShift: 0, sound: true, notify: true, copySelect: true });
       return () => font(Number(num.value));
     }, 'set');
@@ -1553,5 +1689,5 @@
     return r;
   }
 
-  /** @type {any} */ (window).Dialogs = { menu, colorIcon, rename, confirm, settings, agents, watch, onSettings, change, zoomKeys };
+  /** @type {any} */ (window).Dialogs = { menu, colorIcon, rename, confirm, ctxWin, settings, agents, watch, onSettings, change, zoomKeys };
 })();

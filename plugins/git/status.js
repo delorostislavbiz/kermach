@@ -1,11 +1,20 @@
 // @ts-check
 // Плагин «Git» (t182), чтение состояния репозитория. Только смотрит: git status, ничего не пишет, блокировок не держит.
-// Одна команда: git --no-optional-locks status --porcelain=v1 -z -b -uall (ветка и файлы вместе; -uall — файлы новой папки по одному, t1242). Не git-папка, нет git, таймаут — { repo: false }.
+// Одна команда: git --no-optional-locks status --porcelain=v1 -z -b -uall (ветка и файлы вместе; -uall — файлы новой папки по одному, t1242). Не git-папка, нет git — { repo: false }.
+// t2148: -uall упёрлась в предел времени или вывода — повтор с -unormal (новая папка одной строкой, folded); и он не уложился — unread с веткой. Это не «нет git».
 const { execTree } = require('../../main/exec-worker');
 
 const TIMEOUT_MS = 5000;
 /** Сколько файлов отдаётся окну; остальные — числом. */
 const MAX_FILES = 200;
+const MAX_OUT = 8 * 1024 * 1024;
+/** t2148: сколько помним, что -uall в этой папке не укладывается в предел: не тратить 5 с на каждом опросе. */
+const BIG_MS = 10 * 60 * 1000;
+/** Папка → когда -uall не уложилась. @type {Map<string, number>} */
+const BIG = new Map();
+
+/** Почему git остановлен по нашему пределу: время или вывод; '' — другая ошибка. @param {any} err @returns {'' | 'slow' | 'big'} */
+const cut = (err) => (!err ? '' : err.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' ? 'big' : err.killed ? 'slow' : '');
 
 /**
  * Разбор вывода `status --porcelain=v1 -z -b`. Чистая функция — её же гоняет проверка.
@@ -45,7 +54,9 @@ function parse(out, prefix = '') {
     const x = r[0];
     const y = r[1];
     const p = r.slice(3);
-    if (!prefix) all.push({ x, y, path: p });
+    // t2148: -unormal называет новую папку целиком; проект может лежать внутри неё или быть ею — тогда новое всё, строка «./».
+    if (prefix && x === '?' && p.endsWith('/') && prefix.startsWith(p)) all.push({ x, y, path: './' });
+    else if (!prefix) all.push({ x, y, path: p });
     else if (p.startsWith(prefix) && p.length > prefix.length) all.push({ x, y, path: p.slice(prefix.length) });
     if (x === 'R' || x === 'C') i++; // следующая запись — прежнее имя
   }
@@ -55,31 +66,80 @@ function parse(out, prefix = '') {
 /** Запуск в этом же потоке — когда поток запуска не передан (голый node, проверки). @type {Run} */
 const here = (file, args, opts) => new Promise((resolve) => {
   // execTree, а не execFile (t1195, d36, d191): таймаут гасит дерево процессов git, а не только его самого.
-  execTree(file, args, opts, (err, stdout) => resolve({ err, stdout: String(stdout || '') }));
+  execTree(file, args, opts, (err, stdout, stderr) => resolve({ err, stdout: String(stdout || ''), stderr: String(stderr || '') }));
 });
 
+/** t2055 (d823): ответ rev-parse по папке → { at, pre }; PRE_MS — сколько помним. @type {Map<string, { at: number, pre: { err: any, stdout: string } }>} */
+const PRE = new Map();
+const PRE_MS = 60 * 1000;
+
 /**
- * @typedef {(file: string, args: string[], opts: object) => Promise<{ err: any, stdout: string }>} Run
+ * @typedef {(file: string, args: string[], opts: object) => Promise<{ err: any, stdout: string, stderr?: string }>} Run
  * @param {string} dir папка проекта
  * @param {Run} [run] как запустить git; main.js даёт поток запуска (main\exec-worker.js, t449), чтобы окна не замирали
- * @returns {Promise<{ repo: false } | ({ repo: true } & ReturnType<typeof parse>)>}
+ * @param {{ force?: boolean }} [o] force — «Обновить»: пробовать полный список, даже если недавно не уложился
+ * @returns {Promise<{ repo: false } | ({ repo: true, folded?: boolean, unread?: 'slow' | 'big' | 'git', why?: string, inside?: string, outer?: string } & ReturnType<typeof parse>)>}
+ *   folded — новые папки одной строкой; unread — состояние не прочитано (slow, big — предел, git — ошибка, её текст в why), файлов нет, ветка есть
  */
-async function readStatus(dir, run = here) {
-  const { err, stdout } = await run('git', ['--no-optional-locks', '-C', dir, 'status', '--porcelain=v1', '-z', '-b', '-uall'],
-    { timeout: TIMEOUT_MS, windowsHide: true, maxBuffer: 8 * 1024 * 1024, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0' } });
-  if (err) return { repo: false };
+async function readStatus(dir, run = here, o = {}) {
+  const k = require('path').resolve(dir).toLowerCase();
+  const st = (/** @type {string} */ u) => run('git', ['--no-optional-locks', '-C', dir, 'status', '--porcelain=v1', '-z', '-b', u],
+    { timeout: TIMEOUT_MS, windowsHide: true, maxBuffer: MAX_OUT, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0' } });
+  let folded = !o.force && Date.now() - (BIG.get(k) || 0) < BIG_MS;
+  let got = await st(folded ? '-unormal' : '-uall');
+  if (!folded) {
+    if (cut(got.err)) { folded = true; if (BIG.size > 64) BIG.clear(); BIG.set(k, Date.now()); got = await st('-unormal'); } else BIG.delete(k);
+  }
+  const { err, stdout } = got;
+  if (err) return readFail(dir, run, err, String(got.stderr || ''));
+  const more = folded ? { folded } : {};
   // t1673 (d131): папка проекта внутри чужого репозитория. porcelain даёт пути от корня репозитория и файлы всего репозитория:
   // панель показывала чужие файлы, а щелчок по своему открывал «изменений нет» (путь от корня под -C папки проекта не находится).
   // Оставляем файлы своей папки, пути — от неё. Ветка — того репозитория, в котором папка лежит: это правда.
-  const pre = await run('git', ['--no-optional-locks', '-C', dir, 'rev-parse', '--show-prefix', '--show-toplevel'],
-    { timeout: TIMEOUT_MS, windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0' } });
+  // t2055 (d823): ответ rev-parse для папки не меняется, пока не сменился репозиторий: помним PRE_MS, второй git на каждом опросе (раз в 4 с) не нужен.
+  const had = PRE.get(k);
+  /** @type {{ err: any, stdout: string }} */
+  let pre;
+  if (had && Date.now() - had.at < PRE_MS) pre = had.pre;
+  else {
+    pre = await run('git', ['--no-optional-locks', '-C', dir, 'rev-parse', '--show-prefix', '--show-toplevel'],
+      { timeout: TIMEOUT_MS, windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0' } });
+    if (!pre.err) { if (PRE.size > 64) PRE.clear(); PRE.set(k, { at: Date.now(), pre }); }
+  }
   // Вывод: первая строка — папка от корня («sub/» или пустая), вторая — корень репозитория.
   const rows = pre.err ? [] : pre.stdout.split(/\r?\n/);
   const prefix = (rows[0] || '').trim();
-  if (!prefix) return { repo: true, ...parse(stdout) };
+  if (!prefix) return { repo: true, ...parse(stdout), ...more };
   // outer — имя папки внешнего репозитория: окно пишет «папка внутри репозитория <имя>» рядом с веткой.
   const top = (rows[1] || '').trim().replace(/[\\/]+$/, '');
-  return { repo: true, ...parse(stdout, prefix), inside: prefix.replace(/\/$/, ''), outer: top.slice(Math.max(top.lastIndexOf('/'), top.lastIndexOf('\\')) + 1) };
+  return { repo: true, ...parse(stdout, prefix), ...more, inside: prefix.replace(/\/$/, ''), outer: top.slice(Math.max(top.lastIndexOf('/'), top.lastIndexOf('\\')) + 1) };
+}
+
+/**
+ * t2148: status не прочитан. Предел времени или вывода — репозиторий есть, называем ветку; другая ошибка — «нет git» только когда это сказал сам git.
+ * @param {string} dir @param {Run} run @param {any} err @param {string} stderr
+ * @returns {Promise<{ repo: false } | any>}
+ */
+async function readFail(dir, run, err, stderr) {
+  // git не найден, поток остановлен — как раньше.
+  if (err.code === 'ENOENT' || err.code === 'STOPPED') return { repo: false };
+  let unread = /** @type {'slow' | 'big' | 'git'} */ (cut(err) || 'git');
+  const q = (/** @type {string[]} */ a) => git(dir, a, run, 64 * 1024, { LC_ALL: 'C' });
+  const top = await q(['rev-parse', '--show-toplevel']);
+  if (top.err && !cut(top.err)) {
+    // Владелец папки чужой и подобное: git есть, но читать отказался — его слова на страницу. «Нет репозитория», нет папки — нет git.
+    const said = String(top.stderr || '').trim();
+    if (!said || /not a git repository|cannot change to|must be run in a work tree/i.test(said)) return { repo: false };
+    unread = 'git';
+    stderr = said;
+  }
+  let branch = '';
+  let detached = false;
+  const b = await q(['symbolic-ref', '-q', '--short', 'HEAD']);
+  if (!b.err) branch = b.stdout.trim();
+  else if (b.err.code === 1) { branch = 'HEAD'; detached = true; }
+  const why = unread === 'git' ? { why: (stderr.trim() || String(err.message || err)).split(/\r?\n/)[0] } : {};
+  return { repo: true, branch, detached, upstream: '', ahead: 0, behind: 0, files: [], total: 0, unread, ...why };
 }
 
 // Изменения файла (t1166, ГИТ-устройство.md, раздел (а)): рабочая папка против последнего коммита, подряд по кускам.
@@ -178,7 +238,8 @@ const failed = (err) => !!err && err.code !== 1;
 /** База сравнения: HEAD или пустое дерево, когда коммитов нет. @param {string} dir @param {Run} run */
 async function baseOf(dir, run) {
   const { err } = await git(dir, ['rev-parse', '--verify', '-q', 'HEAD^{commit}'], run);
-  return err ? EMPTY_TREE : 'HEAD';
+  // t2148: git не успел — базы нет: с пустым деревом все файлы вышли бы новыми.
+  return cut(err) ? '' : err ? EMPTY_TREE : 'HEAD';
 }
 
 /**
@@ -187,9 +248,11 @@ async function baseOf(dir, run) {
  */
 async function readNumstat(dir, run = here) {
   const base = await baseOf(dir, run);
+  if (!base) return { repo: true, error: 'slow' };
   // --relative (t1673, d131): папка проекта внутри чужого репозитория — только её файлы, пути от неё, как у readStatus.
   return withIndexCopy(dir, run, async (env) => {
     const { err, stdout } = await git(dir, ['diff', '--numstat', '-z', '-M', '--ignore-cr-at-eol', '--relative', base], run, undefined, env);
+    if (cut(err)) return { repo: true, error: cut(err) };
     if (err) return { repo: false };
     return { repo: true, files: parseNumstat(stdout) };
   });
@@ -237,7 +300,9 @@ async function diffFile(dir, file, opts = {}, run = here) {
   if (/\/$/.test(file)) return { repo: true, path: file, error: 'folder' };
   const paths = opts.oldPath ? [opts.oldPath, file] : [file];
   const base = await baseOf(dir, run);
+  if (!base) return { repo: true, path: file, error: 'slow' };
   const tracked = await git(dir, ['ls-files', '-z', '--', ...paths], run);
+  if (cut(tracked.err)) return { repo: true, path: file, error: cut(tracked.err) };
   if (tracked.err) return { repo: false };
   const untracked = !tracked.stdout && !opts.oldPath;
   const diffArgs = ['-M', '--ignore-cr-at-eol', '--no-color', '--no-ext-diff', `-U${opts.whole ? 1000000 : 3}`];
@@ -256,7 +321,7 @@ async function diffBody(dir, file, opts, run, { base, untracked, diffArgs, tail,
   const path = require('path');
   const fs = require('fs');
   const num = await git(dir, ['diff', '--numstat', '-z', ...diffArgs, ...tail], run, DIFF_BUF, env);
-  if (failed(num.err)) return { repo: true, path: file, error: num.err.message };
+  if (failed(num.err)) return { repo: true, path: file, error: cut(num.err) || num.err.message };
   const ns = parseNumstat(num.stdout)[0];
   let newSize = -1;
   try { newSize = (await fs.promises.stat(path.join(dir, file))).size; } catch {}
@@ -271,7 +336,7 @@ async function diffBody(dir, file, opts, run, { base, untracked, diffArgs, tail,
   }
   const big = Math.max(oldSize, newSize) > BIG_BYTES || ns.add + ns.del > BIG_LINES;
   const txt = await git(dir, ['diff', ...diffArgs, ...tail], run, DIFF_BUF, env);
-  if (failed(txt.err)) return { ...common, error: txt.err.message };
+  if (failed(txt.err)) return { ...common, error: cut(txt.err) || txt.err.message };
   const d = parseDiff(txt.stdout, { maxLines: big && !opts.all ? SHOW_LINES : Infinity });
   return { ...common, ...d, isNew: d.isNew || untracked, big };
 }
@@ -287,20 +352,22 @@ function parseLog(out) {
     .map((p) => ({ short: p[0], hash: p[1], time: Number(p[2]) * 1000, subject: p.slice(3).join('\x1f') }));
 }
 
-/** @param {string} dir @param {number} [n] @param {Run} [run] */
+/** Не уложился в предел — { error }, а не «коммитов нет» (t2148). @param {string} dir @param {number} [n] @param {Run} [run] */
 async function readLog(dir, n = 10, run = here) {
   const { err, stdout } = await git(dir, ['log', `-${n}`, '-z', '--format=%h%x1f%H%x1f%ct%x1f%s'], run);
+  if (cut(err)) return { error: cut(err) };
   return err ? [] : parseLog(stdout);
 }
 
 /**
  * Файлы одного коммита: буква и путь. Хэш — только шестнадцатеричный, иначе пусто (из окна приходит строка).
  * @param {string} dir @param {string} hash @param {Run} [run]
- * @returns {Promise<{ x: string, path: string, oldPath: string }[]>}
+ * @returns {Promise<{ x: string, path: string, oldPath: string }[] | { error: string }>}
  */
 async function commitFiles(dir, hash, run = here) {
   if (!/^[0-9a-f]{4,64}$/i.test(String(hash))) return [];
   const { err, stdout } = await git(dir, ['show', '--no-color', '--format=', '--name-status', '-z', '-M', hash], run);
+  if (cut(err)) return { error: cut(err) };
   if (err) return [];
   const recs = stdout.replace(/^\n+/, '').split('\0');
   /** @type {{ x: string, path: string, oldPath: string }[]} */
@@ -314,4 +381,4 @@ async function commitFiles(dir, hash, run = here) {
   return res;
 }
 
-module.exports = { parse, readStatus, MAX_FILES, parseNumstat, parseDiff, readNumstat, diffFile, BIG_BYTES, BIG_LINES, SHOW_LINES, parseLog, readLog, commitFiles };
+module.exports = { cut, parse, readStatus, MAX_FILES, parseNumstat, parseDiff, readNumstat, diffFile, BIG_BYTES, BIG_LINES, SHOW_LINES, parseLog, readLog, commitFiles };

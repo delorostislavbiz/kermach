@@ -219,7 +219,8 @@ const HEAD_KEYS = {
 };
 /** Свои ключи шапки карты из FORMAT.md (t830): update их пишет, а читаются они, как и прочие чужие ключи, в extra. */
 // t1753: mcp — серверы MCP, которые просит карта (agents.cardMcp).
-const OWN_HEAD = { t: ['pick', 'advisor', 'agent_why', 'checked', 'tries', 'mcp'], f: [], d: [], passport: ['lang'] };
+// t2182: mode и mode-since паспорта пишет kermach roadmap mode (режим проекта и время его включения).
+const OWN_HEAD = { t: ['pick', 'advisor', 'agent_why', 'checked', 'tries', 'mcp'], f: [], d: [], passport: ['lang', 'mode', 'mode-since'] };
 
 /**
  * @typedef {{ file: string, reason: string }} Problem
@@ -745,6 +746,115 @@ function boardLang(project) {
   try { return langOfText(readCached(path.join(root(project), 'passport.md'))); } catch { return ''; }
 }
 
+/**
+ * Режимы «Роадмапа» (t2174, шаг 1): файлы modes\<id>.md рядом с кодом плагина — шапка с переключателями (launch, worker, task-…).
+ * Только встроенные: из папки проекта и папки данных не читаются (чужой режим — чужое задание главной с правами человека).
+ * Переводы — modes\<id>.<lang>.md, из них берутся только title и about. Код спрашивает переключатель, а не имя режима.
+ * Строка mode: паспорта на шаге 1 только читается: записывать её (OWN_HEAD.passport) и показывать в панели — шаги 2 и 3.
+ * @typedef {{ id: string, file: string, head: Record<string, string>, default: boolean, aliases: string[] }} Mode
+ */
+const MODES_DIR = path.join(__dirname, 'modes');
+/** @type {Mode[] | null} */
+let MODES = null;
+/** Встроенные режимы, разобранные один раз за жизнь процесса: файлы рядом с кодом меняет только обновление программы. @returns {Mode[]} */
+function modes() {
+  if (MODES) return MODES;
+  /** @type {Mode[]} */
+  const out = [];
+  /** @type {string[]} */
+  let names = [];
+  try { names = fs.readdirSync(MODES_DIR).filter((n) => /^[a-z][a-z0-9-]*\.md$/.test(n)).sort(); } catch { /* папки нет — режимов нет */ }
+  for (const n of names) {
+    const p = parse(fs.readFileSync(path.join(MODES_DIR, n), 'utf8'));
+    if (p.error) { sayMode(`roadmap: режим ${n} не прочитан: ${p.error}`); continue; }
+    const head = headObj(p);
+    const id = String(head.id || '').trim();
+    if (!id) { sayMode(`roadmap: в режиме ${n} нет id: — пропущен`); continue; }
+    const aliases = [id, head.title || '', ...String(head.aliases || '').split(',')].map((s) => low(s)).filter(Boolean);
+    out.push({ id, file: path.join(MODES_DIR, n), head, default: low(head.default || '') === 'да', aliases });
+  }
+  MODES = out;
+  return out;
+}
+/** Режим по имени из строки mode: (id, title или aliases, без регистра); незнакомое — null. @param {unknown} v @returns {Mode | null} */
+function modeByName(v) {
+  const s = low(String(v || ''));
+  return (s && modes().find((m) => m.aliases.includes(s))) || null;
+}
+/** Режим по умолчанию — с default: да в шапке (файл tabs.md, «Вкладки»). @returns {Mode} */
+function modeDefault() {
+  const all = modes();
+  const m = all.find((x) => x.default) || all[0];
+  if (!m) throw new Error(`нет файлов режимов в ${MODES_DIR}`);
+  return m;
+}
+/** Незнакомые значения mode:, уже названные в журнале: доска → значение. @type {Map<string, string>} */
+const MODE_SAID = new Map();
+/**
+ * Режим проекта (t2174): строка mode: в шапке паспорта доски, рядом с lang:. Строки нет — режим по умолчанию.
+ * Незнакомое значение — режим по умолчанию и одна строка в журнале на доску и значение, без падения.
+ * @param {string} project @returns {Mode}
+ */
+function projectMode(project) {
+  let v = '';
+  try { const p = parse(readCached(path.join(root(project), 'passport.md'))); if (!p.error) v = String(headObj(p).mode || '').trim(); } catch { /* паспорта нет */ }
+  if (!v) return modeDefault();
+  const m = modeByName(v);
+  if (m) return m;
+  const d = modeDefault();
+  const key = root(project);
+  if (MODE_SAID.get(key) !== v) {
+    MODE_SAID.set(key, v);
+    const line = `roadmap: в паспорте ${path.join(key, 'passport.md')} незнакомый режим «mode: ${v}» — работаю в режиме «${d.head.title || d.id}». Режимы: ${modes().map((x) => x.head.title || x.id).join(', ')}`;
+    sayMode(line);
+  }
+  return d;
+}
+/**
+ * Совместимость t1500 — единственное место, где код знает имя режима: фаза с `solo: да` в шапке (kermach roadmap solo fN)
+ * идёт в режиме с этим id, что бы ни стояло в паспорте. Начатые так фазы доделываются как раньше (решение Ростислава 27.11, q-modes-2).
+ */
+const PHASE_SOLO_MODE = 'solo';
+/** Фаза помечена `solo: да` (t1500). @param {any} f */
+const phaseSolo = (f) => !!f && String((f.extra && f.extra.solo) || '').trim().toLowerCase() === 'да';
+/** Режим совместимости для фаз `solo: да`. @returns {Mode} */
+function phaseSoloMode() {
+  const m = modes().find((x) => x.id === PHASE_SOLO_MODE);
+  if (!m) throw new Error(`нет режима ${PHASE_SOLO_MODE} в ${MODES_DIR}`);
+  return m;
+}
+/**
+ * Какой режим у фазы (t2174): `solo: да` в шапке фазы — режим совместимости; иначе режим проекта из паспорта; строки нет — по умолчанию.
+ * own — режим проекта, уже взятый в этом проходе (projectMode): цикл по фазам не разбирает паспорт на каждую фазу.
+ * @param {string} project @param {any} f фаза доски (нет фазы — режим проекта) @param {Mode} [own] @returns {Mode}
+ */
+function phaseMode(project, f, own) {
+  return phaseSolo(f) ? phaseSoloMode() : own || projectMode(project);
+}
+/** t2182: кто делает карты, кроме вкладки программы: главная сама (main) или её помощник (subagent). Окно следит за доской и отдаёт их «готово» проверяющему. */
+const NO_TAB_WORKERS = ['main', 'subagent'];
+/** Карты режима делает не вкладка программы (worker: main или subagent). @param {Mode | null | undefined} m */
+function noTabWorker(m) {
+  return !!m && NO_TAB_WORKERS.includes(String(m.head.worker || '').trim());
+}
+/**
+ * t2182: когда включён режим проекта — `mode-since: ГГГГ-ММ-ДД ЧЧ:ММ` в шапке паспорта (пишет kermach roadmap mode). Строки нет или она неверная — 0.
+ * Проверяющий в режиме проекта без вкладок берёт только карты, ставшие «готово» после этого времени (t2175).
+ * @param {string} project @returns {number}
+ */
+function modeSince(project) {
+  try { const p = parse(readCached(path.join(root(project), 'passport.md'))); if (!p.error) return stampMs(headObj(p)['mode-since']); } catch { /* паспорта нет */ }
+  return 0;
+}
+/** Название и строка режима на языке доски: modes\<id>.<lang>.md, нет перевода — из шапки режима. @param {Mode} m @param {string} [lang] */
+function modeSay(m, lang = '') {
+  let t = m.head;
+  if (lang && LANGS.includes(lang) && lang !== 'ru') {
+    try { const p = parse(fs.readFileSync(path.join(MODES_DIR, `${m.id}.${lang}.md`), 'utf8')); if (!p.error) t = { ...m.head, ...headObj(p) }; } catch { /* перевода нет */ }
+  }
+  return { title: String(t.title || m.id), about: String(t.about || '') };
+}
+
 /** Значения шапки, у которых слово зависит от языка доски (t1429): вид файла → ключ → допустимые значения. @type {Record<string, Record<string, string[]>>} */
 const HEAD_LISTS = { t: { status: CARD_STATUS, kind: KINDS, human: HUMAN, bug_by: BUG_BY }, f: { status: PHASE_STATUS, health: HEALTH }, d: { type: DTYPES, how: HOW, for: FOR }, passport: {} };
 /**
@@ -1030,6 +1140,19 @@ const FULL = new Map();
 function setLog(f) {
   LOG = typeof f === 'function' ? f : null;
   sayFull();
+  sayModes();
+}
+
+/** Строки о режимах (t2174), сказанные до журнала: окно даёт журнал доске при первом слежении, а режим спрашивают раньше. @type {string[]} */
+const MODE_WAIT = [];
+/** Строка о режиме — в журнал; журнала ещё нет — ждёт его (как FULL). @param {string} line */
+function sayMode(line) {
+  if (LOG) { try { LOG(line); } catch { /* журнал не принял строку */ } } else if (MODE_WAIT.length < 20) MODE_WAIT.push(line);
+}
+/** Ждавшие строки о режимах — в журнал, когда он появился. */
+function sayModes() {
+  if (!LOG) return;
+  for (const line of MODE_WAIT.splice(0)) { try { LOG(line); } catch { /* журнал не принял строку */ } }
 }
 
 /** Строка о переполнении — одна на доску за жизнь процесса (t1997). */
@@ -1058,10 +1181,11 @@ function heldOf(dir, touch) {
   return s;
 }
 
-/** Доска уходит из памяти целиком (t1997): тексты, ключи, разбор, «похожие». Следующее чтение начнёт с файлов. @param {string} dir */
+/** Доска уходит из памяти целиком (t1997): тексты, ключи, разбор, «похожие» и слова заголовков (t2014). Следующее чтение начнёт с файлов. @param {string} dir */
 function forget(dir) {
   HELD.delete(dir);
   ALIKE_LAST.delete(dir);
+  TITLES.delete(dir);
   for (const f of TEXTS.keys()) if (path.dirname(f) === dir) TEXTS.delete(f);
   for (const f of PARSED.keys()) if (path.dirname(f) === dir) PARSED.delete(f);
 }
@@ -1274,7 +1398,7 @@ function prime(project, opts = {}) {
  */
 function warmOf(dir, name, kind, p) {
   try { inside(dir, name); } catch { return; }
-  if (kind === 't' && p && p.r && p.r.item && typeof p.r.item.title === 'string') titleOf(p.r.item.title);
+  if (kind === 't' && p && p.r && p.r.item && typeof p.r.item.title === 'string') titleOf(dir, p.r.item.title);
 }
 
 /** Файлы доски по видам: номер → имена; заодно неверные имена. @param {string} dir */
@@ -1296,15 +1420,19 @@ function scan(dir) {
   return { byId, wrong };
 }
 
-/** Счётчик как в файле; нет файла — нули. @param {string} dir */
+/**
+ * Счётчик как в файле; нет файла — нули. text (t2059) — текст файла, из которого разобран счётчик: nextId сверяет с ним файл перед повтором записи.
+ * @param {string} dir @returns {{ obj: Record<string, any>, error: string, text?: string }}
+ */
 function readCounter(dir) {
   const file = path.join(dir, 'counter.json');
   if (!fs.existsSync(file)) return { obj: /** @type {Record<string, any>} */ ({}), error: '' };
   try {
-    const obj = JSON.parse(readSmall(file));
-    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { obj: {}, error: 'counter.json — не объект { "t": N, "d": N }' };
-    for (const k of ['t', 'd']) if (obj[k] !== undefined && !(Number.isInteger(obj[k]) && obj[k] >= 0)) return { obj: {}, error: `counter.json: ${k} — целое число` };
-    return { obj, error: '' };
+    const text = readSmall(file);
+    const obj = JSON.parse(text);
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { obj: {}, error: 'counter.json — не объект { "t": N, "d": N }', text };
+    for (const k of ['t', 'd']) if (obj[k] !== undefined && !(Number.isInteger(obj[k]) && obj[k] >= 0)) return { obj: {}, error: `counter.json: ${k} — целое число`, text };
+    return { obj, error: '', text };
   } catch (e) { return { obj: {}, error: `counter.json не читается: ${e instanceof Error ? e.message : e}` }; }
 }
 
@@ -1404,17 +1532,36 @@ const words = (s) => new Set((norm(s).match(/[\p{L}\p{N}]+/gu) || []).filter((w)
  * «Тест корзины падает при пустом городе» и «Тест корзины падает при пустом адресе» — 5 из 7, похожи; одно общее слово из трёх-четырёх — нет.
  */
 const ALIKE = 0.6;
-/** Слова и norm заголовка по тексту заголовка (t1701): alike на каждом чтении доски разбирал 1000+ заголовков заново (~30 мс). @type {Map<string, { ws: Set<string>, nt: string }>} */
+/** @typedef {{ ws: Set<string>, nt: string }} TitleWords */
+/**
+ * Слова и norm заголовков по доскам (t1701, t2014): папка доски → заголовок → слова. alike на каждом чтении разбирал 1000+ заголовков заново (~30 мс).
+ * t2014: у каждой доски своя память, без общего предела. Раньше общий предел — 5000 заголовков на все окна — чистил память целиком,
+ * и на доске больше 5000 разных заголовков (или на двух досках вместе) каждый круг сверки разбирал все заголовки заново.
+ * Рост памяти держит alike: после расчёта у доски остаются только заголовки её нынешних карт. Доска уходит из памяти — уходят и её слова (forget).
+ * @type {Map<string, Map<string, TitleWords>>}
+ */
 const TITLES = new Map();
-/** @param {string} t */
-function titleOf(t) {
-  let v = TITLES.get(t);
-  if (!v) { if (TITLES.size >= TEXTS_MAX) TITLES.clear(); v = { ws: words(t), nt: norm(t) }; TITLES.set(t, v); }
+/** Слова заголовка t доски slot: из памяти доски или разбор с записью в неё. @param {string} slot @param {string} t @returns {TitleWords} */
+function titleOf(slot, t) {
+  let m = TITLES.get(slot);
+  if (!m) { m = new Map(); TITLES.set(slot, m); trimSlots(TITLES); }
+  let v = m.get(t);
+  if (!v) { v = { ws: words(t), nt: norm(t) }; m.set(t, v); }
   return v;
+}
+/** Памяти по доскам не больше BOARDS_MAX + 1 (папки досок и слот без папки): самая давняя — прочь. @param {Map<string, unknown>} m */
+function trimSlots(m) {
+  for (const old of m.keys()) {
+    if (m.size <= BOARDS_MAX + 1) break;
+    m.delete(old);
+  }
 }
 /**
  * Для карт ids — самая похожая другая карта доски: в фазе, во «Входящих», готовая — все (дубль готовой карты тоже дубль).
  * Одинаковая доля — меньший номер: карты отсортированы по номеру. slot (t1997) — папка доски: у каждой доски свой последний ответ.
+ * t2014: карта ids сравнивается не со всеми картами доски, а только с теми, у кого есть общее слово из её самых редких слов
+ * (или тот же заголовок целиком). Раньше расчёт рос как квадрат числа карт: 284 карты «Входящих» × 8935 карт — 1,3 с на каждом пересчёте.
+ * Ответ прежний: доля — той же формулой, ничья — меньшая позиция в cards.
  * @param {Card[]} cards @param {string[]} ids @param {string} [slot] @returns {Record<string, string>}
  */
 function alike(cards, ids, slot = '') {
@@ -1422,29 +1569,69 @@ function alike(cards, ids, slot = '') {
   const key = `${ids.join(',')}\n${cards.map((c) => `${c.id}\t${c.title}`).join('\n')}`;
   const last = ALIKE_LAST.get(slot);
   if (last && last.key === key) return { ...last.out };
+  // t2014: слова — из памяти доски; после расчёта в ней только заголовки нынешних карт (переименованные и удалённые уходят).
+  const was = TITLES.get(slot);
+  /** @type {Map<string, TitleWords>} */
+  const held = new Map();
+  for (const c of cards) if (!held.has(c.title)) held.set(c.title, (was && was.get(c.title)) || { ws: words(c.title), nt: norm(c.title) });
+  TITLES.delete(slot);
+  TITLES.set(slot, held);
+  trimSlots(TITLES);
+  // Слова карты — по номеру, как раньше: у двух карт с одним номером обе берут слова последней.
+  const byId = new Map(cards.map((c) => [c.id, /** @type {TitleWords} */ (held.get(c.title))]));
+  const of = cards.map((c) => /** @type {TitleWords} */ (byId.get(c.id)));
+  // Индексы: слово → позиции карт с ним; заголовок целиком (norm) → позиции. Позиции в списках идут по возрастанию.
+  /** @type {Map<string, number[]>} */
+  const byWord = new Map();
+  /** @type {Map<string, number[]>} */
+  const byNt = new Map();
+  of.forEach((v, i) => {
+    for (const w of v.ws) { const l = byWord.get(w); if (l) l.push(i); else byWord.set(w, [i]); }
+    if (v.nt) { const l = byNt.get(v.nt); if (l) l.push(i); else byNt.set(v.nt, [i]); }
+  });
   /** @type {Record<string, string>} */
   const out = {};
-  const ws = new Map(cards.map((c) => [c.id, titleOf(c.title).ws]));
-  const nt = new Map(cards.map((c) => [c.id, titleOf(c.title).nt]));
-  for (const id of ids) {
-    const a = ws.get(id) || new Set();
+  // Отметка «карта уже в кандидатах» — номер карты ids в массиве, а не Set на каждую карту.
+  const mark = new Int32Array(cards.length).fill(-1);
+  ids.forEach((id, q) => {
+    const me = byId.get(id);
+    const a = me ? me.ws : new Set();
+    const nta = me ? me.nt : '';
+    // Доля n / (|a| + |z| − n) не больше min(|a|, |z|) / max(|a|, |z|): при доле не меньше ALIKE общих слов n не меньше ALIKE·|a|,
+    // и карта без любого из (|a| − need + 1) слов a похожей быть не может. Берём самые редкие слова — их списки короче.
+    // По той же причине |z| — от ALIKE·|a| до |a| / ALIKE. Запас 1e-9 — на дробную арифметику: лишний кандидат ответа не меняет,
+    // доля считается прежней формулой.
+    const need = Math.max(1, Math.ceil(ALIKE * a.size - 1e-9));
+    const lo = ALIKE * a.size - 1e-9, hi = a.size / ALIKE + 1e-9;
+    const rare = [...a].sort((x, y) => /** @type {number[]} */ (byWord.get(x)).length - /** @type {number[]} */ (byWord.get(y)).length).slice(0, a.size - need + 1);
+    /** @type {number[]} */
+    const cand = [];
+    for (const w of rare) {
+      for (const j of /** @type {number[]} */ (byWord.get(w))) {
+        if (mark[j] === q) continue;
+        mark[j] = q;
+        const zs = of[j].ws.size;
+        if (zs >= lo && zs <= hi) cand.push(j);
+      }
+    }
+    // Заголовок из одних коротких слов («Не то») слов не даёт — совпадение текста целиком всё равно «похоже».
+    // Тот же norm — те же слова и то же их число: такая карта, если уже отмечена, уже в кандидатах.
+    if (nta) for (const j of byNt.get(nta) || []) if (mark[j] !== q) { mark[j] = q; cand.push(j); }
+    cand.sort((x, y) => x - y);
     let best = 0;
-    for (const c of cards) {
+    for (const j of cand) {
+      const c = cards[j];
       if (c.id === id) continue;
-      const z = ws.get(c.id) || new Set();
+      const z = of[j].ws;
       let n = 0;
       for (const w of a) if (z.has(w)) n++;
-      // Заголовок из одних коротких слов («Не то») слов не даёт — совпадение текста целиком всё равно «похоже».
-      const r = nt.get(id) && nt.get(id) === nt.get(c.id) ? 1 : n ? n / (a.size + z.size - n) : 0;
+      const r = nta && nta === of[j].nt ? 1 : n ? n / (a.size + z.size - n) : 0;
       if (r >= ALIKE && r > best) { best = r; out[id] = c.id; }
     }
-  }
+  });
   ALIKE_LAST.delete(slot);
   ALIKE_LAST.set(slot, { key, out });
-  for (const old of ALIKE_LAST.keys()) {
-    if (ALIKE_LAST.size <= BOARDS_MAX + 1) break;
-    ALIKE_LAST.delete(old);
-  }
+  trimSlots(ALIKE_LAST);
   return { ...out };
 }
 /**
@@ -1490,7 +1677,7 @@ const SAVE_PAUSE_MS = 150;
  * t2000: old — текст файла, из которого собран text. Файл был занят — его в этот миг мог писать агент. Перед каждым повтором файл
  * сверяется с old: другой или пропал — не пишем, бросаем «файл поменяли во время записи», вызвавший перечитает файл. Не прочитался
  * (занят) — попытка уходит без rename: вслепую не пишем. Сверка и rename — одним синхронным куском после паузы, как в grader.js (t1889).
- * Первая попытка без сверки: обычная запись без гонки — как раньше. Без old — сверки нет.
+ * t2100: сверка и перед первой попыткой — файл мог поменяться между чтением и записью (миллисекунды); чтение маленькое, паузы нет. Без old — сверки нет.
  * @param {string} file @param {string} text @param {string} [old]
  */
 function save(file, text, old) {
@@ -1505,7 +1692,7 @@ function save(file, text, old) {
   const pause = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, SAVE_PAUSE_MS);
   let last;
   for (let i = 0; i < SAVE_TRIES; i++) {
-    if (i > 0 && old !== undefined) {
+    if (old !== undefined) {
       /** @type {string | null} */
       let now = null;
       try { now = readSmall(file); } catch (e) {
@@ -1513,7 +1700,8 @@ function save(file, text, old) {
       }
       if (now !== old) {
         try { fs.unlinkSync(tmp); } catch { /* временного файла уже нет */ }
-        throw new Error(`файл поменяли во время записи (${path.basename(file)}): правка не записана — перечитайте файл и повторите`);
+        // code — для повтора с пересчётом (nextId, t2059): текст ошибки для человека, по нему не узнают.
+        throw Object.assign(new Error(`файл поменяли во время записи (${path.basename(file)}): правка не записана — перечитайте файл и повторите`), { code: 'KERMACH_CHANGED' });
       }
     }
     try { fs.renameSync(tmp, file); remember(file, text); return; } catch (e) {
@@ -1633,6 +1821,16 @@ function addServed(project, ref, ids) {
  * @param {string} project @param {string} ref @param {Record<string, unknown>} changes
  */
 function update(project, ref, changes) {
+  // t2100: файл поменяли между чтением и записью (save бросил KERMACH_CHANGED) — перечитываем и накладываем правку заново, до 3 раз.
+  for (let i = 0; ; i++) {
+    try { return updateOnce(project, ref, changes); } catch (e) {
+      if (!e || /** @type {any} */ (e).code !== 'KERMACH_CHANGED' || i >= 2) throw e;
+    }
+  }
+}
+
+/** Одна попытка update: чтение, правка, запись со сверкой. @param {string} project @param {string} ref @param {Record<string, unknown>} changes */
+function updateOnce(project, ref, changes) {
   const { kind, num, file } = locate(project, ref);
   if (!fs.existsSync(file)) throw new Error(`нет файла ${path.basename(file)}`);
   const old = readSmall(file);
@@ -1950,11 +2148,20 @@ function humanMark(project, ref, action, why = '', expect = '') {
 function nextId(project, kind) {
   if (kind !== 't' && kind !== 'd') throw new Error('счётчик есть у карт (t) и записей (d)');
   const dir = ensureRoot(project);
-  const c = readCounter(dir);
-  const n = Math.max(c.obj[kind] || 0, maxNum(scan(dir).byId, kind)) + 1;
-  const obj = { t: 0, d: 0, ...c.obj, [kind]: n };
-  save(inside(dir, 'counter.json'), `{ ${Object.entries(obj).map(([k, v]) => `${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(', ')} }\n`);
-  return `${kind}${n}`;
+  // t2059 (d969): счётчик был занят, и в паузе повтора rename другой процесс (вторая «kermach roadmap new») продвинул его — запись вслепую
+  // вернула бы его назад, и номер удалённой карты между значениями выдался бы снова. Перед повтором save сверяет файл с прочитанным текстом;
+  // поменяли — читаем счётчик заново и считаем номер снова. Нет файла — сверять не с чем, пишем как раньше.
+  for (let tries = 0; ; tries++) {
+    const c = readCounter(dir);
+    const n = Math.max(c.obj[kind] || 0, maxNum(scan(dir).byId, kind)) + 1;
+    const obj = { t: 0, d: 0, ...c.obj, [kind]: n };
+    try {
+      save(inside(dir, 'counter.json'), `{ ${Object.entries(obj).map(([k, v]) => `${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(', ')} }\n`, c.text);
+      return `${kind}${n}`;
+    } catch (e) {
+      if (!e || /** @type {any} */ (e).code !== 'KERMACH_CHANGED' || tries >= 9) throw e;
+    }
+  }
 }
 
 /** Подпись строки с дословным симптомом в теле записи d<N> (t867). */
@@ -2131,18 +2338,32 @@ function noteCardNow(project, refs, data) {
   if (!ids.length) throw new Error('нужен номер заметки d<N>');
   const bad = ids.find((r) => !/^d\d{1,6}$/.test(r));
   if (bad) throw new Error(`«${bad}» — нужно d<номер> заметки`);
-  const b = read(project);
+  // t2013 (d951): читаем только нужные заметки, а не всю доску. read() стоил ~170 мс из ~205 мс «в карту» на доске в 2400 файлов,
+  // и всё это время стоял главный процесс программы. Читаем под замком и набело (readSmall, не память прогрева): taken, который
+  // другой процесс записал миг назад, виден — замок защищает именно от двух карт на одну заметку.
+  // Номер ищем как read(): ключ scan — d725, «d0725» не найдётся. Два файла с номером, файл с ошибкой — отказ «нет записи», как было.
+  const dir = root(project);
+  ownRoot(project, dir);
+  const { byId } = scan(dir);
+  const lang = boardLang(project);
   const notes = ids.map((ref) => {
-    const d = b.decisions.find((x) => x.id === ref);
-    if (!d) throw new Error(`нет записи ${ref}`);
+    const names = byId.get(ref) || [];
+    if (names.length !== 1) throw new Error(names.length ? `нет записи ${ref}: два файла с номером ${ref}: ${names.join(', ')}` : `нет записи ${ref}`);
+    let r;
+    try { r = item('d', Number(ref.slice(1)), names[0], readSmall(inside(dir, names[0])), lang); } catch (e) {
+      throw new Error(`нет записи ${ref}: ${names[0]} не читается — ${e instanceof Error ? e.message : e}`);
+    }
+    if ('error' in r) throw new Error(`нет записи ${ref}: файл с ошибкой — ${r.error}`);
+    const d = /** @type {Decision} */ (r.item);
     if (d.type !== 'заметка') throw new Error(`${ref} — не заметка, а «${d.type}»`);
     if (d.cancelled) throw new Error(`${ref} снята ${d.cancelled}: в карту не берётся`);
+    // t1691, как в read(): карты, в которую взяли заметку, нет (файл удалён) — заметка снова новая.
+    if (d.taken && !byId.has(d.taken)) d.taken = '';
     return d;
   });
   const had = [...new Set(notes.map((d) => d.taken).filter(Boolean))];
   if (had.length === 1 && notes.every((d) => d.taken === had[0])) return { card: had[0], notes: ids, again: true };
   if (had.length) throw new Error(`часть заметок уже взята: ${notes.filter((d) => d.taken).map((d) => `${d.id} в ${d.taken}`).join(', ')}`);
-  const lang = boardLang(project);
   const one = notes.length === 1;
   const texts = notes.map((d) => {
     const t = noteBody(d.text, lang);
@@ -2735,7 +2956,7 @@ function stampMs(s) {
  * @returns {{ at: number, from: string }}
  */
 function proofStart(card, started, graded) {
-  const list = [{ at: stampMs(card.created), from: 'created карты' }, { at: Number(started) || 0, from: 'последний запуск карты' }];
+  const list = [{ at: stampMs(card.created), from: 'создание карты' }, { at: Number(started) || 0, from: 'последний запуск карты' }];
   if (card.status !== 'готово') list.push({ at: stampMs(card.closed), from: 'прошлое закрытие карты' }, { at: Number(graded) || 0, from: 'разбор проверяющего: начало следующего круга' });
   return list.reduce((a, b) => (b.at > a.at ? b : a));
 }
@@ -3055,4 +3276,4 @@ function proofChecklist(card, bases, start, say = sayRu) {
   return { ok: true, why: '', text };
 }
 
-module.exports = { DIR, MAX_SIZE, mtimeOf, setLog, ERROR_LINE, LANGS, WORDS, stamp, humanMark, noteState, noteCard, noteCardAsync, noteDrop, noteDropAsync, noteRestore, withNoteLock, withNoteLockAsync, CARD_STATUS, PHASE_STATUS, HEALTH, HUMAN, BUG_BY, bugByWord, TESTED, testedWords, KINDS, DTYPES, HOW, CARD_FIELDS, PHASE_FIELDS, PASSPORT, root, ownRoot, read, oneCard, boardLang, setLang, say, cardStart, passportEmpty, prime, update, addServed, merge, reviewed, differ, section, nextId, create, watch, codeMask, edges, sameField, alike, usedWarn, checkBoard, proofCandidates, proofFiles, proofNeedsOnly, proofStart, proofCheck, proofRed, linkRefs, linkCited, proofLinks, CHECKLIST, CLOSE_SAY, sayRu, proofChecklist };
+module.exports = { DIR, MAX_SIZE, mtimeOf, setLog, ERROR_LINE, LANGS, WORDS, stamp, humanMark, noteState, noteCard, noteCardAsync, noteDrop, noteDropAsync, noteRestore, withNoteLock, withNoteLockAsync, CARD_STATUS, PHASE_STATUS, HEALTH, HUMAN, BUG_BY, bugByWord, TESTED, testedWords, KINDS, DTYPES, HOW, CARD_FIELDS, PHASE_FIELDS, PASSPORT, root, ownRoot, read, oneCard, boardLang, modes, modeByName, modeDefault, projectMode, phaseMode, noTabWorker, modeSince, phaseSolo, phaseSoloMode, modeSay, setLang, say, cardStart, passportEmpty, prime, update, addServed, merge, reviewed, differ, section, nextId, create, watch, codeMask, edges, sameField, alike, usedWarn, checkBoard, proofCandidates, proofFiles, proofNeedsOnly, proofStart, proofCheck, proofRed, linkRefs, linkCited, proofLinks, CHECKLIST, CLOSE_SAY, sayRu, proofChecklist };

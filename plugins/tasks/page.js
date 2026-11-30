@@ -23,6 +23,9 @@
   /** Значок проекта: его картинка, если есть (Icons.projectArt проверяет её isImage), иначе значок цветом проекта (t1678, d681). @param {any} p */
   const pArt = (p, s = 16) => (p.image ? Icons.projectArt({ icon: p.icon || 'folder', image: p.image }, hex(p.color) || PAL.gray, s) : art(p.icon, p.color, s));
   const list = (/** @type {string} */ v) => String(v || '').replace(/^\[|\]$/g, '').split(',').map((x) => x.trim()).filter(Boolean);
+  /** Новый дизайн (t2161): оформления Kermach и Termius Dark. В старых (Студія, Deck) окно прежнее. */
+  const nu = () => /^(kermach|termius)$/.test(document.documentElement.dataset.ui || '');
+  const DD = ' <span class="dd">▾</span>';
 
   /** @type {any} */
   let data = { projects: [], pick: '', task: '', view: '', today: '', inbox: '', missed: [] };
@@ -122,7 +125,10 @@
     const icons = list(h.icons).map((x) => { const [nm, c] = x.split(':'); return art(nm, c || 'gray', 14); }).join('');
     const due = h.due ? dueText(h.due) : null;
     const meta = (h.card ? `<span class="tcard">${esc(cardText(h.card, r.cardStatus))}</span>` : '')
+      // t2166: дело ушло агенту — плашка, пока его вкладка жива; щелчок — переход на неё.
+      + (r.agent ? `<span class="tagent" data-act="agentgo" title="${esc(t('agentGoHint', 'Перейти на вкладку агента'))}">${art('bot', 'teal', 13)}${esc(t('agentWork', 'в работе у агента'))}</span>` : '')
       + list(h.labels).map((l) => `<span class="tlab">@${esc(l)}</span>`).join('')
+      + (nu() && open(r) && /^[1-3]$/.test(h.priority) ? `<span class="tprio q${h.priority}">P${h.priority}</span>` : '')
       + (has && (folded || lv === 0) ? `<span class="cnt${folded ? '' : ' open'}">${r.done}/${r.total}</span>` : '')
       + (due ? `<span class="due ${due.cls}">${ico(h.repeat ? 'repeat' : 'calendar', 13)}${esc(due.text)}</span>` : '')
       + (h.deadline && open(r) ? `<span class="due dl ${dueText(h.deadline).cls === 'late' ? 'late' : ''}" title="${esc(t('deadline', 'Дедлайн'))}">${ico('flag', 13)}${esc(dueText(h.deadline).text)}</span>` : '')
@@ -307,7 +313,7 @@
       h += `<h4>${esc(t('filtersH', 'Фильтры'))}</h4>`;
       for (const f of fs) { const b = byQuery(f.query); h += nav(`filter:${f.name}`, ico('filter'), f.name, b.error ? 0 : cntP(b.ok), view.name === 'filter' && view.label === f.name, `filter:${f.name}`); }
     }
-    h += `<div class="nav cfg" data-act="cfg">${ico('gear')}<span class="l">${esc(t('sideCfg', 'Настроить панель'))}</span></div>`;
+    h += `<div class="nav cfg" data-act="cfg">${ico('gear')}<span class="l">${esc(nu() ? t('sideCfgCol', 'Настроить колонку') : t('sideCfg', 'Настроить панель'))}</span></div>`;
     $('tside').innerHTML = h;
   }
 
@@ -322,7 +328,15 @@
       sub = `${t('openCount', 'Открытых дел: {n}', { n })}${p.folded.length ? ` · ${t('foldedCount', 'свёрнуто веток: {n}', { n: p.folded.length })}` : ''}`;
       body = projectHtml(p) + toolsHtml();
     } else if (view.name === 'done') { head = `${ico('check', 20)}<span>${esc(t('doneView', 'Выполненные'))}</span>`; sub = t('doneSub', 'Журнал за месяц, все проекты. Сделанное больше 30 дней назад хранится только здесь'); body = doneHtml(); }
-    else if (view.name === 'today') { head = `${ico('sun', 20)}<span>${esc(t('todayView', 'Сегодня'))}</span>`; body = missedHtml() + todayHtml(); }
+    else if (view.name === 'today') {
+      head = `${ico('sun', 20)}<span>${esc(t('todayView', 'Сегодня'))}</span>`; body = missedHtml() + todayHtml();
+      // t2161: под заголовком — дата и сколько дел, из них просрочено (макет d52).
+      if (nu()) {
+        const [y, m, d] = String(data.today).split('-').map(Number);
+        const late = cntP((r) => isToday(r) && dayOf(r) < data.today);
+        sub = `${new Date(y, m - 1, d).toLocaleDateString(I18n.lang() || 'ru', { weekday: 'short', day: 'numeric', month: 'long' })} · ${t('todayCount', 'дел: {n}', { n: cntP(isToday) })}${late ? `, ${t('todayLate', 'просрочено: {n}', { n: late })}` : ''}`;
+      }
+    }
     else if (view.name === 'upcoming') { head = `${ico('calendar', 20)}<span>${esc(t('upcoming', 'Предстоящее'))}</span>`; body = flatHtml(upcomingOk, (r) => [dayOf(r), dayTitle(dayOf(r))]); }
     else if (view.name === 'all') { head = `${ico('layers', 20)}<span>${esc(t('allView', 'Все дела'))}</span>`; body = flatHtml(allOk); }
     else if (view.name === 'filters') { head = `${ico('filter', 20)}<span>${esc(t('filters', 'Фильтры и метки'))}</span>`; sub = t('filterSub', 'Запрос в строке выше: today & #Сайт, p1 | @звонки, overdue | (week & !@звонки)'); body = filtersHtml(); }
@@ -342,10 +356,20 @@
     // t1184: справа в шапке — сортировка вида и звезда избранного.
     if (view.name !== 'done' && head) {
       const so = sortOf(), key = viewKey();
-      const lab = so.sort ? /** @type {any} */ (SORT_NAMES())[so.sort] : t('sortBtn', 'Сортировка');
-      head += `<span class="hbtns"><span class="hbtn${so.own ? ' on' : ''}" data-act="sortmenu" title="${esc(t('sortHint', 'Сортировка и группировка'))}">${ico('sort', 14)}${esc(lab)}</span>`
-        + (/^(project|label|filter):/.test(key) ? `<span class="hbtn${P().fav.includes(key) ? ' on' : ''}" data-act="star" data-v="${esc(key)}" title="${esc(t('favHint', 'В избранное'))}">${ico('star', 14)}</span>` : '') + '</span>';
+      const favable = /^(project|label|filter):/.test(key);
+      // t2161: в новом виде — «Порядок ▾», «Группы: … ▾» (только плоские виды) и «···» (избранное, CSV); звезда остаётся в разметке, её место — «···».
+      const lab = nu() ? t('orderBtn', 'Порядок') : so.sort ? /** @type {any} */ (SORT_NAMES())[so.sort] : t('sortBtn', 'Сортировка');
+      head += `<span class="hbtns"><span class="hbtn${so.own ? ' on' : ''}" data-act="sortmenu" title="${esc(t('sortHint', 'Сортировка и группировка'))}">${ico('sort', 14)}${esc(lab)}${DD}</span>`;
+      if (nu() && view.name !== 'project' && view.name !== 'filters') {
+        const g = so.group || 'default';
+        const gv = g === 'default' ? t('gDefault', 'Как в виде') : /** @type {any} */ (GROUP_NAMES())[g] || g;
+        head += `<span class="hbtn" data-act="groupmenu" title="${esc(t('groupBtn', 'Группировка'))}"><span class="gl">${esc(t('groupsBtn', 'Группы'))}:&nbsp;</span><span class="gv">${esc(gv)}</span>${DD}</span>`;
+      }
+      head += (favable ? `<span class="hbtn${P().fav.includes(key) ? ' on' : ''}" data-act="star" data-v="${esc(key)}" title="${esc(t('favHint', 'В избранное'))}">${ico('star', 14)}</span>` : '')
+        + (nu() && (favable || view.name === 'project') ? `<span class="hbtn" data-act="moremenu" title="${esc(t('moreView', 'Ещё'))}">${ico('more', 16)}</span>` : '') + '</span>';
     }
+    // t2172: узкое окно (Н2) — ◧ слева от имени вида открывает левую колонку поверх списка; шире 640 кнопка спрятана правилом стиля.
+    if (nu() && head) head = `<i class="sidetg" data-act="sidetoggle" title="${esc(t('sideOpen', 'Показать колонку'))}">◧</i>${head}`;
     $('head').innerHTML = head;
     $('headSub').textContent = sub;
     // Имя фильтра, которое человек сейчас пишет, переживает перерисовку от опроса.
@@ -354,6 +378,11 @@
     if (fn) { const n = /** @type {HTMLInputElement | null} */ ($('tlist').querySelector('[data-f="fname"]')); if (n) { n.value = fn.value; n.focus(); } }
     const inp = /** @type {HTMLInputElement} */ ($('qa'));
     inp.placeholder = view.name === 'search' ? t('searchPh', 'Найти дело') : view.name === 'filters' ? t('filterPh', 'Запрос: today & #Сайт, p1 | @звонки') : t('addPh', 'Новое дело: «Позвонить поставщику завтра в 10 p1 #Сайт @звонки»');
+    // t2161: в новом виде строка — одна: «+» или ⌕ (поиск и фильтры — запрос, не новое дело), плашки, «Enter — добавить».
+    const sym = qmode() && nu() ? 'search' : 'plus';
+    if ($('qaSym').dataset.s !== sym) { $('qaSym').dataset.s = sym; $('qaSym').innerHTML = ico(sym, 16); }
+    $('qaHint').textContent = t('enterAdd', 'Enter — добавить');
+    $('qaHint').hidden = qmode();
     selPrune();
     drawBulk();
     document.title = `Kermach — ${t('name', 'Дела')}`;
@@ -487,7 +516,9 @@
     const descEdit = !String(d.desc || '').trim() || !!(keep && keep.f === 'desc');
     const files = list(h.files);
     const cms = d.comments.map((/** @type {any} */ c) => `<div class="ci">${c.at ? `<b>${esc(c.at)}</b>` : ''}${linkify(c.text, cur ? cur.p : '')}</div>`).join('');
-    $('dl').innerHTML = `<div class="crumb">${crumb}</div>`
+    // t2172: в новом виде крошки — шапка окошка над делом и свойствами (Н22); в старых оформлениях — первой строкой слева, как было.
+    $('dhd').innerHTML = nu() ? `<div class="crumb">${crumb}</div>` : '';
+    $('dl').innerHTML = (nu() ? '' : `<div class="crumb">${crumb}</div>`)
       + `<div class="dh${pr}${h.status === 'сделано' ? ' done' : ''}"><span class="c" data-act="dtoggle" title="${esc(t('doneHint', 'Сделано'))}"></span><input class="dtitle" data-f="title" spellcheck="false" value="${esc(h.title || '')}"><span class="ic">${icons}</span></div>`
       // t1185: описание с форматированием (format.js): прочитанное показывается отрендеренным, щелчок по нему открывает поле правки.
       + `<div class="dview" data-act="dedit"${descEdit ? ' hidden' : ''}>${TaskFormat.render(d.desc)}</div>`
@@ -610,7 +641,9 @@
     const box = $('pick');
     const qv = /** @type {HTMLInputElement | null} */ (box.querySelector('input[data-f="iq"]'));
     const focused = qv && document.activeElement === qv;
-    box.innerHTML = `<div class="q">${ico('search', 14)}<input data-f="iq" spellcheck="false" placeholder="${esc(t('iconSearch', 'Найти иконку: телефон, деньги, звезда…'))}" value="${esc(pick.q)}"><small>${names.length}</small></div>`
+    // t2172: в новом виде — шапка окошка с названием и ×, как у образца «Окошко» (Н22).
+    box.innerHTML = (nu() ? `<div class="phd"><b>${esc(t('icons', 'Иконки'))}</b><span class="px" data-act="pclose" title="${esc(t('close', 'Закрыть'))}">${ico('x', 14)}</span></div>` : '')
+      + `<div class="q">${ico('search', 14)}<input data-f="iq" spellcheck="false" placeholder="${esc(t('iconSearch', 'Найти иконку: телефон, деньги, звезда…'))}" value="${esc(pick.q)}"><small>${names.length}</small></div>`
       + `<div class="lab">${esc(t('iconLab', 'Иконка'))}</div><div class="grid">${grid}</div>`
       + `<div class="lab">${esc(t('iconColor', 'Цвет иконки'))}</div><div class="pal">${pal}</div>`
       + `<div class="chosen"><span>${esc(t('inTask', 'В деле:'))}</span>${chips || `<span>${esc(t('noIcons', 'нет'))}</span>`}<span class="hint">${esc(t('iconsHint', 'до 3 иконок'))}</span></div>`;
@@ -644,7 +677,7 @@
   function dragStart(/** @type {MouseEvent} */ e) {
     if (e.button !== 0 || view.name !== 'project') return;
     const el = /** @type {HTMLElement} */ (e.target);
-    if (el.closest('[data-act="fold"],[data-act="done"],[data-act="menu"],input,textarea')) return;
+    if (el.closest('[data-act="fold"],[data-act="done"],[data-act="menu"],[data-act="agentgo"],input,textarea')) return;
     if (e.shiftKey || e.ctrlKey || e.metaKey) { if (e.shiftKey) e.preventDefault(); return; }
     const row = /** @type {HTMLElement | null} */ (el.closest('#tlist .task'));
     if (!row) return;
@@ -715,12 +748,14 @@
   let msgTimer = /** @type {any} */ (0);
   /** «Отменить» к последнему сообщению (t1164): сделано, удалено. @type {(() => Promise<any>) | null} */
   let undo = null;
-  function say(/** @type {string} */ s, err = false, /** @type {(() => Promise<any>) | null} */ back = null) {
+  /** stick (t2166) — ошибка запуска агента держится до следующего сообщения или щелчка «×»: человек мог смотреть в окно проекта. */
+  function say(/** @type {string} */ s, err = false, /** @type {(() => Promise<any>) | null} */ back = null, stick = false) {
     undo = back;
-    $('tmsg').innerHTML = esc(s) + (back ? `<span class="undo" data-act="undo">${esc(t('undo', 'Отменить'))}</span>` : '');
+    $('tmsg').innerHTML = esc(s) + (back ? `<span class="undo" data-act="undo">${esc(t('undo', 'Отменить'))}</span>` : '')
+      + (stick ? `<span class="undo" data-act="msgclose" title="${esc(t('selClear', 'Снять'))}">×</span>` : '');
     $('tmsg').className = err ? 'tmsg err' : 'tmsg';
     clearTimeout(msgTimer);
-    msgTimer = setTimeout(() => { $('tmsg').textContent = ''; undo = null; }, back ? 10000 : 6000);
+    if (!stick) msgTimer = setTimeout(() => { $('tmsg').textContent = ''; undo = null; }, back ? 10000 : 6000);
   }
   /** Сделано из строки списка или окна дела — с «Отменить». @param {string} pth @param {string} id */
   async function doneWithUndo(pth, id) {
@@ -751,6 +786,51 @@
   }
   function closeMenu() { menuOpen = ''; $('menu').hidden = true; }
   const mi = (/** @type {string} */ m, /** @type {string} */ icon, /** @type {string} */ label, extra = '') => `<div class="mi${extra}" data-m="${esc(m)}">${icon ? ico(icon, 15) : '<span class="mi-i"></span>'}<span>${esc(label)}</span></div>`;
+  // ---- t2166: «Решить в новой вкладке». Агенты — найденные и включённые (tasks:agents); один — пункт запускает его сразу, несколько — подменю.
+  /** @type {{ id: string, title: string }[] | null} */
+  let agents = null;
+  /** Перечитать агентов; изменилось и меню или панель открыты — перерисовать. */
+  async function agentsRefresh() {
+    const r = await T.agents().catch(() => null);
+    if (!Array.isArray(r)) return;
+    const was = JSON.stringify(agents);
+    agents = r;
+    if (was === JSON.stringify(agents)) return;
+    if (menuOpen === 'task' || menuOpen === 'solve') drawMenu();
+    if (sel.size === 1) drawBulk();
+  }
+  /** Дело без проекта — дело «Входящих». @param {string} pth */
+  const noProject = (pth) => { const q = projectOf(pth); return !!(q && q.inbox); };
+  /** Пункт для меню дела (kind 'mi') или панели выбора ('bb'): неактивен у дела без проекта, «›» — подменю агентов. @param {string} pth @param {'mi' | 'bb'} kind */
+  function solveItem(pth, kind) {
+    const label = t('solve', 'Решить в новой вкладке');
+    const off = noProject(pth);
+    const many = !off && agents && agents.length > 1;
+    const m = off ? 'solveoff' : many ? 'solvemenu' : `solve:${(agents && agents[0] && agents[0].id) || 'claude'}`;
+    const tip = off ? t('solveNoProjectHint', 'у дела нет проекта') : t('solveHint', 'Открыть новую вкладку агента в окне проекта и дать ему это дело заданием');
+    const attr = kind === 'mi' ? `class="mi solve${off ? ' off' : ''}" data-m="${esc(m)}"` : `class="bb solve${off ? ' off' : ''}" data-b="${esc(m)}"`;
+    const tag = kind === 'mi' ? 'div' : 'span';
+    return `<${tag} ${attr} title="${esc(tip)}">${art('bot', off ? 'gray' : 'teal', kind === 'mi' ? 15 : 14)}${kind === 'mi' ? `<span>${esc(label)}</span>` : esc(label)}${many && kind === 'mi' ? '<em>›</em>' : many ? DD : ''}</${tag}>`;
+  }
+  /** Дела, запуск которых идёт: второй щелчок ждёт первый. @type {Set<string>} */
+  const solvingNow = new Set();
+  /** @param {{ p: string, id: string }} x @param {string} agent */
+  async function solveTask(x, agent) {
+    if (noProject(x.p)) return say(t('solveNoProject', 'У дела нет проекта: агенту некуда его взять. Перенесите дело в проект'), true, null, true);
+    const k = selKey(x.p, x.id);
+    if (solvingNow.has(k)) return;
+    solvingNow.add(k);
+    say(t('solveStarting', '{id}: открываю вкладку агента…', { id: x.id }));
+    try {
+      const r = await T.solve(x.p, x.id, agent);
+      if (!r || r.error) return say((r && r.error) || 'нет ответа', true, null, true);
+      sel.clear();
+      markSel();
+      const q = projectOf(x.p);
+      say(t('solveOk', '{id} → новая вкладка {agent} в окне проекта «{p}»', { id: x.id, agent: r.agent, p: q ? q.name : '' }));
+      await load();
+    } finally { solvingNow.delete(k); }
+  }
   const nextMonday = () => { const [y, m, d] = String(data.today).split('-').map(Number); return TaskFilter.plus(data.today, (8 - new Date(y, m - 1, d).getDay()) % 7 || 7); };
 
   function drawMenu() {
@@ -766,8 +846,13 @@
         + mi('due:today', 'sun', t('today', 'сегодня')) + mi('due:tomorrow', 'calendar', t('tomorrow', 'завтра')) + mi('due:monday', 'calendar', t('mMonday', 'в понедельник')) + mi('due:none', 'x', t('mNoDue', 'без срока'))
         + `<hr><div class="mh">${esc(t('priority', 'Приоритет'))}</div>`
         + [1, 2, 3, 4].map((n) => mi(`prio:${n}`, 'flag', `P${n}`, r0 && String(r0.head.priority || '4') === String(n) ? ' on' : '')).join('')
-        + '<hr>' + (one ? mi('copy', 'link', t('mCopyLink', 'Копировать ссылку')) + mi('card', 'arrowR', t('toRoadmap', 'В роадмап проекта')) : '')
-        + mi('del', 'trash', t('delete', 'Удалить'), ' danger');
+        + '<hr>' + (one ? (nu() ? `<div class="mh">${esc(t('moreView', 'Ещё'))}</div>` : '') + mi('copy', 'link', t('mCopyLink', 'Копировать ссылку')) + mi('card', 'arrowR', t('toRoadmap', 'В роадмап проекта')) + solveItem(menuTargets[0].p, 'mi') : '')
+        // t2172: в новом виде опасное — последним, отдельно после черты (Н20, образец «Меню»).
+        + (nu() && one ? '<hr>' : '') + mi('del', 'trash', t('delete', 'Удалить'), ' danger');
+    } else if (menuOpen === 'solve') {
+      // t2166: подменю «Решить в новой вкладке» — включённые агенты, первый (Claude) по умолчанию.
+      h += `<div class="mh">${esc(t('solve', 'Решить в новой вкладке'))}</div>`
+        + (agents || []).map((a, i) => `<div class="mi" data-m="solve:${esc(a.id)}">${art('bot', 'teal', 15)}<span>${esc(a.title)}</span>${i === 0 ? `<em>${esc(t('solveDefault', 'по умолчанию'))}</em>` : ''}</div>`).join('');
     } else if (menuOpen === 'sort') {
       const key = viewKey(), so = sortOf(key), flat = view.name !== 'project', names = /** @type {any} */ (SORT_NAMES());
       const cur0 = flat && (!so.sort || so.sort === 'manual') ? 'due' : so.sort || 'manual';
@@ -779,6 +864,16 @@
           + ['none', 'day', 'priority', 'project'].map((g) => mi(`group:${g}`, 'sort', gn[g], so.group === g ? ' on' : '')).join('');
       }
       h += '<hr>' + mi('sortall', 'check', t('sortAll', 'Этот порядок — для всех видов')) + (so.own ? mi('sortreset', 'x', t('sortReset', 'Вернуть общий порядок')) : '');
+    } else if (menuOpen === 'group') {
+      // t2161: «Группы ▾» — те же пункты группировки, что внизу меню «Порядок».
+      const so = sortOf(viewKey()), gn = /** @type {any} */ (GROUP_NAMES());
+      h += `<div class="mh">${esc(t('groupBtn', 'Группировка'))}</div>` + mi('group:', 'sort', t('gDefault', 'Как в виде'), !so.group ? ' on' : '')
+        + ['none', 'day', 'priority', 'project'].map((g) => mi(`group:${g}`, 'sort', gn[g], so.group === g ? ' on' : '')).join('');
+    } else if (menuOpen === 'more') {
+      // t2161: «···» шапки вида — избранное и CSV (кнопки из-под списка проекта).
+      const key = viewKey();
+      if (/^(project|label|filter):/.test(key)) h += mi('fav', 'star', P().fav.includes(key) ? t('favOff', 'Убрать из избранного') : t('favHint', 'В избранное'), P().fav.includes(key) ? ' on' : '');
+      if (view.name === 'project') h += mi('export', 'arrowR', `${t('exportCsv', 'Экспорт в CSV')}…`) + mi('import', 'plus', `${t('importCsv', 'Импорт из CSV')}…`);
     } else if (menuOpen === 'cfg') {
       const names = /** @type {Record<string, string>} */ ({ search: t('search', 'Поиск'), inbox: t('inbox', 'Входящие'), today: t('todayView', 'Сегодня'), upcoming: t('upcoming', 'Предстоящее'), all: t('allView', 'Все дела'),
         filters: t('filters', 'Фильтры и метки'), done: t('doneView', 'Выполненные'), projects: t('projects', 'Проекты Kermach'), labels: t('labels', 'Метки'),
@@ -797,9 +892,11 @@
     menuOpen = 'task';
     menuAnchor = rect;
     drawMenu();
+    agentsRefresh();
   }
   async function menuAct(/** @type {HTMLElement} */ el) {
     const [k, v = ''] = String(el.dataset.m).split(':');
+    if (k === 'solvemenu') { menuOpen = 'solve'; drawMenu(); return; }
     if (menuOpen === 'cfg' && k === 'nodate') {
       const on = !P().nodate;
       data.prefs = { ...P(), nodate: on };
@@ -827,7 +924,12 @@
       if (r && r.error) say(r.error, true);
       return;
     }
-    if (menuOpen === 'sort') {
+    if (menuOpen === 'more') {
+      closeMenu();
+      if (k === 'fav') return toggleFav(viewKey());
+      return csvAct(k);
+    }
+    if (menuOpen === 'sort' || menuOpen === 'group') {
       const key = viewKey(), so = sortOf(key);
       const eff = so.sort || (view.name === 'project' ? 'manual' : 'due');
       const patch = k === 'sort' ? { view: { key, sort: v, group: so.group } } : k === 'group' ? { view: { key, sort: eff, group: v } }
@@ -856,12 +958,48 @@
     else { if (sel.has(k)) sel.delete(k); else sel.add(k); lastSel = k; }
     markSel();
   }
+  /** Звезда «в избранное» у вида: шапка, пункт колонки, «···». @param {string} key */
+  async function toggleFav(key) {
+    const fav = P().fav.includes(key) ? P().fav.filter((/** @type {string} */ x) => x !== key) : [...P().fav, key];
+    data.prefs = { ...P(), fav };
+    side();
+    render();
+    const r = await T.prefs({ fav });
+    if (r && r.error) say(r.error, true);
+  }
+  /** Экспорт или импорт CSV открытого проекта: кнопки под списком и «···». @param {string} act */
+  async function csvAct(act) {
+    const p = projectOf(view.path);
+    if (!p || view.name !== 'project') return;
+    if (act === 'import') { importTo = { p: p.path, parent: '' }; $('csvFile').click(); return; }
+    if (act !== 'export') return;
+    const r = await T.exportCsv(p.path);
+    if (!r || r.error) return say((r && r.error) || 'нет ответа', true);
+    download(r.csv, `${p.name}.csv`);
+    say(t('exported', 'Открытые дела «{p}» сохранены в CSV', { p: p.name }));
+  }
+  /** Какой список панели выбора раскрыт: '' | 'due' | 'prio' (t2161). */
+  let bulkPop = '';
   function drawBulk() {
     const b = $('bulk');
-    if (!sel.size) { b.hidden = true; return; }
+    // t2161: в новом виде панель стоит прямо под списком (в main, но вне #tlist — опрос её не пересоздаёт), в старом — плавает внизу окна.
+    const host = nu() ? $('tlist').parentElement : document.body;
+    if (host && b.parentElement !== host) { if (nu()) $('tlist').after(b); else document.body.insertBefore(b, $('cmdk')); }
+    if (!sel.size) { bulkPop = ''; b.hidden = true; return; }
+    if (nu()) {
+      const bb = (/** @type {string} */ a, /** @type {string} */ icon, /** @type {string} */ label, extra = '') => `<span class="bb${extra}" data-b="${a}">${icon ? ico(icon, 14) : ''}${esc(label)}</span>`;
+      const pop = (/** @type {string} */ k, /** @type {string} */ items) => `<div class="bpop" data-pop="${k}"${bulkPop === k ? '' : ' hidden'}>${items}</div>`;
+      const one = sel.size === 1;
+      b.innerHTML = `<b>${esc(t('selectedShort', 'Выбрано: {n}', { n: sel.size }))}</b>` + bb('done', 'check', t('mDone', 'Сделано'))
+        + `<span class="bb" data-bp="due">${esc(t('due', 'Срок'))}${DD}${pop('due', bb('due:today', 'sun', t('today', 'сегодня')) + bb('due:tomorrow', 'calendar', t('tomorrow', 'завтра')) + bb('due:monday', 'calendar', t('mMonday', 'в понедельник')) + bb('due:none', 'x', t('mNoDue', 'без срока')))}</span>`
+        + `<span class="bb" data-bp="prio">${esc(t('priority', 'Приоритет'))}${DD}${pop('prio', [1, 2, 3, 4].map((n) => bb(`prio:${n}`, 'flag', `P${n}`)).join(''))}</span>`
+        + (one ? bb('card', '', t('toRoadmap', 'В роадмап проекта')) + solveItem(selList()[0].p, 'bb') : '') + bb('del', 'trash', t('delete', 'Удалить')) + bb('clear', 'x', t('selClear', 'Снять'));
+      b.hidden = false;
+      return;
+    }
     const bb = (/** @type {string} */ a, /** @type {string} */ icon, /** @type {string} */ label, extra = '') => `<span class="bb${extra}" data-b="${a}">${icon ? ico(icon, 14) : ''}${esc(label)}</span>`;
     b.innerHTML = `<b>${esc(t('selected', 'Выбрано дел: {n}', { n: sel.size }))}</b>` + bb('done', 'check', t('mDone', 'Сделано')) + bb('due:today', 'sun', t('today', 'сегодня')) + bb('due:tomorrow', 'calendar', t('tomorrow', 'завтра'))
-      + [1, 2, 3, 4].map((n) => bb(`prio:${n}`, 'flag', `P${n}`)).join('') + bb('del', 'trash', t('delete', 'Удалить'), ' danger') + bb('clear', 'x', t('selClear', 'Снять'));
+      + [1, 2, 3, 4].map((n) => bb(`prio:${n}`, 'flag', `P${n}`)).join('') + (sel.size === 1 ? solveItem(selList()[0].p, 'bb') : '') + bb('del', 'trash', t('delete', 'Удалить'), ' danger') + bb('clear', 'x', t('selClear', 'Снять'));
     b.hidden = false;
   }
 
@@ -899,8 +1037,10 @@
     const backs = [];
     const fail = (/** @type {any} */ x, /** @type {any} */ r) => errs.push(`${x.id}: ${(r && r.error) || 'нет ответа'}`);
     let text = '';
+    if (kind === 'solve' || kind === 'solveoff') return solveTask(targets[0], kind === 'solve' ? v : '');
     if (kind === 'card') {
       const r = await T.card(targets[0].p, targets[0].id);
+      sel.clear();
       if (!r || r.error) say((r && r.error) || 'нет ответа', true); else say(t('sentCard', '{id} → карта {card} во «Входящих» роадмапа', { id: targets[0].id, card: r.card }));
       await load();
       return;
@@ -1073,7 +1213,7 @@
     ['G U', t('kUpcoming', 'Предстоящее')], ['G A', t('kAll', 'Все дела')], ['G V', t('kFilters', 'Фильтры и метки')], ['G C', t('kDone', 'Выполненные')], ['Z', t('kUndo', 'отменить последнее')], ['Ctrl+K', t('kCmdk', 'быстрый переход')], ['.', t('kMenu', 'меню дела под мышью')], [t('kMultiKey', 'Ctrl/Shift + клик'), t('kMulti', 'выбрать несколько дел')],
     ['Enter', t('kEnter', 'добавить или сохранить поле')], ['Esc', t('kEsc', 'закрыть окно, отменить правку')], ['?', t('kHelp', 'эта справка')]];
   function helpOpen() {
-    $('help').innerHTML = `<h2>${esc(t('keysTitle', 'Горячие клавиши'))}</h2>${KEYS().map(([k, v]) => `<div class="k"><kbd>${esc(k)}</kbd><span>${esc(v)}</span></div>`).join('')}`;
+    $('help').innerHTML = `<h2>${esc(t('keysTitle', 'Горячие клавиши'))}${nu() ? `<span class="hx" data-act="hclose" title="${esc(t('close', 'Закрыть'))}">${ico('x', 14)}</span>` : ''}</h2>${KEYS().map(([k, v]) => `<div class="k"><kbd>${esc(k)}</kbd><span>${esc(v)}</span></div>`).join('')}`;
     $('help').hidden = false;
     $('veil').hidden = false;
   }
@@ -1131,7 +1271,7 @@
     await load();
   }
 
-  $('qaIcon').innerHTML = `${ico('plus', 16)}<input id="qa" spellcheck="false" autocomplete="off">`;
+  $('qaIcon').innerHTML = `<span id="qaSym" data-s="plus">${ico('plus', 16)}</span><input id="qa" spellcheck="false" autocomplete="off">`;
   const qa = /** @type {HTMLInputElement} */ ($('qa'));
   qa.addEventListener('input', () => { chips(); });
   qa.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } if (e.key === 'Escape') { qa.value = ''; chips(); } });
@@ -1143,7 +1283,10 @@
     if (el.closest('#close')) return T.win('close');
     // t1164: «Отменить», выполненные, CSV.
     if (el.closest('[data-act="undo"]')) return runUndo();
-    if (!$('help').hidden) { if (!el.closest('#help')) helpClose(); return; }
+    if (!$('help').hidden) { if (!el.closest('#help') || el.closest('[data-act="hclose"]')) helpClose(); return; }
+    // t2172: узкое окно — кнопка ◧ в шапке вида открывает левую колонку поверх списка; выбор пункта или щелчок мимо её закрывают.
+    if (el.closest('[data-act="sidetoggle"]')) { document.body.classList.toggle('sideopen'); return; }
+    if (document.body.classList.contains('sideopen') && (!el.closest('#tside') || el.closest('[data-view], [data-act="add"]'))) document.body.classList.remove('sideopen');
     // t1184: палитра Ctrl+K, меню, панель выбора, избранное, вставка списка.
     if (!$('cmdk').hidden) {
       const ci = /** @type {HTMLElement | null} */ (el.closest('[data-ck]'));
@@ -1154,32 +1297,32 @@
     const mm = /** @type {HTMLElement | null} */ (el.closest('#menu [data-m]'));
     if (mm) { e.stopPropagation(); return menuAct(mm); }
     const bb = /** @type {HTMLElement | null} */ (el.closest('#bulk [data-b]'));
-    if (bb) { const [k, v = ''] = String(bb.dataset.b).split(':'); return applyTo(selList(), k, v); }
-    const opener = /** @type {HTMLElement | null} */ (el.closest('[data-act="menu"], [data-act="sortmenu"], [data-act="cfg"]'));
+    if (bb) {
+      const [k, v = ''] = String(bb.dataset.b).split(':');
+      // t2166: несколько агентов — подменю над кнопкой панели выбора тем же #menu, что у меню дела.
+      if (k === 'solvemenu') { e.stopPropagation(); menuTargets = selList(); menuOpen = 'solve'; menuAnchor = bb.getBoundingClientRect(); drawMenu(); agentsRefresh(); return; }
+      return applyTo(selList(), k, v);
+    }
+    const bp = /** @type {HTMLElement | null} */ (el.closest('#bulk [data-bp]'));
+    if (bp) { e.stopPropagation(); bulkPop = bulkPop === bp.dataset.bp ? '' : String(bp.dataset.bp); return drawBulk(); }
+    if (bulkPop && !el.closest('#bulk')) { bulkPop = ''; drawBulk(); }
+    const opener = /** @type {HTMLElement | null} */ (el.closest('[data-act="menu"], [data-act="sortmenu"], [data-act="groupmenu"], [data-act="moremenu"], [data-act="cfg"]'));
     if (menuOpen && !el.closest('#menu') && !opener) closeMenu();
     if (opener) {
       e.stopPropagation();
       const a = opener.dataset.act, r = opener.getBoundingClientRect();
       if (a === 'menu') { const row = /** @type {HTMLElement} */ (opener.closest('.task')); return taskMenuFor(String(row.dataset.p), String(row.dataset.id), r); }
       const was = menuOpen;
-      menuOpen = a === 'sortmenu' ? 'sort' : 'cfg';
+      menuOpen = a === 'sortmenu' ? 'sort' : a === 'groupmenu' ? 'group' : a === 'moremenu' ? 'more' : 'cfg';
       menuAnchor = r;
       if (was === menuOpen) return closeMenu();
       return drawMenu();
     }
     const st = /** @type {HTMLElement | null} */ (el.closest('[data-act="star"]'));
-    if (st) {
-      e.stopPropagation();
-      const key = String(st.dataset.v), fav = P().fav.includes(key) ? P().fav.filter((/** @type {string} */ x) => x !== key) : [...P().fav, key];
-      data.prefs = { ...P(), fav };
-      side();
-      render();
-      const r = await T.prefs({ fav });
-      if (r && r.error) say(r.error, true);
-      return;
-    }
+    if (st) { e.stopPropagation(); return toggleFav(String(st.dataset.v)); }
     if (el.closest('[data-act="pasteadd"]')) return pasteAdd();
     if (el.closest('[data-act="pastecancel"]')) { pasted = []; $('tmsg').textContent = ''; return; }
+    if (el.closest('[data-act="msgclose"]')) { $('tmsg').textContent = ''; return; }
     if (el.closest('[data-act="dlink"]') && cur) return copyLink(cur.p, cur.id);
     if (el.closest('[data-act="nodate1"]')) { skipDate = true; chips(); $('qa').focus(); return; }
     if (el.closest('[data-act="redate"]')) { skipDate = false; chips(); $('qa').focus(); return; }
@@ -1212,14 +1355,7 @@
     if (xa) {
       if (xa.dataset.act === 'month') { await loadDone(String(xa.dataset.v)); render(); return; }
       if (xa.dataset.act === 'dback') { await save(T.reopen(String(xa.dataset.p), String(xa.dataset.v))); await loadDone(); render(); return; }
-      const p = projectOf(view.path);
-      if (!p) return;
-      if (xa.dataset.act === 'import') { importTo = { p: p.path, parent: '' }; $('csvFile').click(); return; }
-      const r = await T.exportCsv(p.path);
-      if (!r || r.error) return say((r && r.error) || 'нет ответа', true);
-      download(r.csv, `${p.name}.csv`);
-      say(t('exported', 'Открытые дела «{p}» сохранены в CSV', { p: p.name }));
-      return;
+      return csvAct(String(xa.dataset.act));
     }
     // Фильтры (t1161): удалить, сохранить запрос под именем, перенести просроченные на сегодня.
     const fa = /** @type {HTMLElement | null} */ (el.closest('[data-act="fdel"], [data-act="fsave"], [data-act="resched"]'));
@@ -1241,6 +1377,7 @@
     if (suppressClick) return;
     // Выбор иконки: щелчок мимо закрывает.
     if (!$('pick').hidden && !el.closest('#pick') && !el.closest('[data-act="dicon"]')) closePick();
+    if (el.closest('[data-act="pclose"]')) return closePick();
     const pa = /** @type {HTMLElement | null} */ (el.closest('#pick [data-act]'));
     if (pa) { e.stopPropagation(); return pickClick(pa); }
     if (el.closest('#veil') || el.closest('[data-act="dclose"]')) return closeTask();
@@ -1294,6 +1431,7 @@
       const r = await T.fold(pth, id, on);
       if (r && r.error) say(r.error, true);
     }
+    if (act.dataset.act === 'agentgo') { const r = await T.agentGo(pth, id); if (!r || r.error) say((r && r.error) || 'нет ответа', true); return; }
     if (act.dataset.act === 'openTask') return openTask(pth, id);
     if (act.dataset.act === 'done' && row.classList.contains('done')) return save(T.reopen(pth, id));
     if (act.dataset.act === 'done' && !row.classList.contains('done')) await doneWithUndo(pth, id);
@@ -1361,6 +1499,7 @@
     if (!$('help').hidden) { if (e.key === 'Escape' || e.key === '?') helpClose(); return; }
     if ((e.ctrlKey || e.metaKey) && e.code === 'KeyK') { e.preventDefault(); if ($('cmdk').hidden) ckOpen(); else ckClose(); return; }
     if (e.key === 'Escape' && menuOpen) { closeMenu(); return; }
+    if (e.key === 'Escape' && document.body.classList.contains('sideopen')) { document.body.classList.remove('sideopen'); return; }
     if (e.key === 'Escape' && !$('cmdk').hidden) { ckClose(); return; }
     // Клавиши — только когда курсор не в поле ввода и окно дела закрыто.
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || '') || (el.isContentEditable === true);
@@ -1408,6 +1547,9 @@
     if (p && task) await openTask(p, task);
   });
   I18n.onChange(() => render());
+  // t2161: смена оформления на ходу — новый вид или прежний сразу, без перезапуска окна.
+  new MutationObserver(() => { closeMenu(); render(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-ui'] });
   $('appIcon').innerHTML = ico('check', 15);
   load();
+  agentsRefresh();
 })();

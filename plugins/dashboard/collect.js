@@ -9,6 +9,8 @@
 // «Ждёт тебя» (t1483) — и вопрос скрытой вкладки (агент карты), и ответ, что кончается вопросом текстом (reply.ask демона).
 // Чтение бережное (правило после зависания 11.10): только названные файлы и две папки без вложенных (.kermach\roadmap, .kermach\tasks).
 // Папку перечитываем, когда сменилось её время правки или прошла минута; файл — когда сменилось его время. Остальное — из кэша.
+// Всё чтение асинхронное (t2038): сборка идёт в главном процессе, а синхронное чтение доски на 2000 карт ночью 17.11 держало его до 24 с.
+// Файлы карт читаются не больше PARALLEL разом, чтобы не занять все потоки libuv; порядок карт — как у readdir, как раньше.
 const fs = require('fs');
 const path = require('path');
 
@@ -18,38 +20,67 @@ const DIR_MAX_MS = 60000;
 const MAX_FILE = 512 * 1024;
 /** Сколько читать от начала карты: шапка и заголовок. */
 const HEAD_BYTES = 2048;
+/** Сколько файлов папки читать одновременно. */
+const PARALLEL = 8;
 
 /** Кэш: ключ → { mtime, at, value }. @type {Map<string, { mtime: number, at: number, value: any }>} */
 const cache = new Map();
+/** Чтение, которое идёт сейчас: второй запрос того же ключа ждёт его, а не читает папку заново. @type {Map<string, Promise<any>>} */
+const pending = new Map();
 
-/** Время правки или 0 — файла нет. @param {string} f */
-function mtimeOf(f) {
-  try { return fs.statSync(f).mtimeMs; } catch { return 0; }
+/** Время правки или 0 — файла нет. fs.promises берётся при вызове: проба подменяет его. @param {string} f @returns {Promise<number>} */
+async function mtimeOf(f) {
+  try { return (await fs.promises.stat(f)).mtimeMs; } catch { return 0; }
 }
 
 /**
  * Значение из кэша, пока у f то же время правки (и, если maxAge, не дольше maxAge). Нет f — null.
- * @template T @param {string} key @param {string} f @param {number} maxAge @param {(mtime: number) => T} fn @returns {T | null}
+ * @template T @param {string} key @param {string} f @param {number} maxAge @param {(mtime: number) => Promise<T>} fn @returns {Promise<T | null>}
  */
-function cached(key, f, maxAge, fn) {
-  const m = mtimeOf(f);
+async function cached(key, f, maxAge, fn) {
+  const m = await mtimeOf(f);
   if (!m) { cache.delete(key); return null; }
   const had = cache.get(key);
   const now = Date.now();
   if (had && had.mtime === m && (!maxAge || now - had.at < maxAge)) return had.value;
-  const value = fn(m);
-  cache.set(key, { mtime: m, at: now, value });
-  return value;
+  const run = pending.get(key);
+  if (run) return run;
+  // Время кэша — конец чтения: на медленном диске чтение дольше maxAge, и с временем начала доска перечитывалась бы без перерыва.
+  const p = fn(m).then((value) => { cache.set(key, { mtime: m, at: Date.now(), value }); return value; });
+  pending.set(key, p);
+  try { return await p; } finally { if (pending.get(key) === p) pending.delete(key); }
 }
 
-/** Первые n байт файла строкой. @param {string} f @param {number} n */
-function headOf(f, n) {
-  const fd = fs.openSync(f, 'r');
+/** Первые n байт файла строкой. @param {string} f @param {number} n @returns {Promise<string>} */
+async function headOf(f, n) {
+  const fh = await fs.promises.open(f, 'r');
   try {
     const buf = Buffer.alloc(n);
-    const got = fs.readSync(fd, buf, 0, n, 0);
-    return buf.subarray(0, got).toString('utf8');
-  } finally { fs.closeSync(fd); }
+    const { bytesRead } = await fh.read(buf, 0, n, 0);
+    return buf.subarray(0, bytesRead).toString('utf8');
+  } finally { await fh.close(); }
+}
+
+/**
+ * Шапки файлов папки, подходящих под re, — не больше PARALLEL чтений разом. Ответ — в порядке names; файл не прочитан — null.
+ * @param {string} dir @param {string[]} names @param {RegExp} re
+ * @returns {Promise<({ m: RegExpExecArray, p: { head: Record<string, string>, title: string } } | null)[]>}
+ */
+async function headsOf(dir, names, re) {
+  /** @type {{ m: RegExpExecArray, name: string }[]} */
+  const todo = [];
+  for (const name of names) { const m = re.exec(name); if (m) todo.push({ m, name }); }
+  /** @type {({ m: RegExpExecArray, p: { head: Record<string, string>, title: string } } | null)[]} */
+  const out = new Array(todo.length).fill(null);
+  let next = 0;
+  const lane = async () => {
+    while (next < todo.length) {
+      const i = next++;
+      try { out[i] = { m: todo[i].m, p: parseHead(await headOf(path.join(dir, todo[i].name), HEAD_BYTES)) }; } catch {}
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(PARALLEL, todo.length) }, lane));
+  return out;
 }
 
 /** Шапка карты или фазы: поля между --- и заголовок «# …». @param {string} text */
@@ -71,11 +102,11 @@ function parseHead(text) {
  * «Роадмап» проекта: фаза «идёт», готовые карты из всех, карты «в работе». Нет папки — null.
  * @param {string} dir папка проекта
  * cards — карты «в работе» с номером, asking — карты «ждёт ответа» (t1507: вопрос агента карты — «Ждёт тебя»), по номеру.
- * @returns {{ phase: { id: string, title: string } | null, done: number, total: number, working: string[], cards: Road[], asking: Road[] } | null}
+ * @returns {Promise<{ phase: { id: string, title: string } | null, done: number, total: number, working: string[], cards: Road[], asking: Road[] } | null>}
  */
 function roadmapOf(dir) {
   const rd = path.join(dir, '.kermach', 'roadmap');
-  return cached(`roadmap\n${rd}`, rd, DIR_MAX_MS, () => {
+  return cached(`roadmap\n${rd}`, rd, DIR_MAX_MS, async () => {
     /** @type {{ id: string, num: number, title: string }[]} */
     const going = [];
     /** @type {string[]} */
@@ -86,12 +117,10 @@ function roadmapOf(dir) {
     const asking = [];
     let done = 0, total = 0;
     let names = /** @type {string[]} */ ([]);
-    try { names = fs.readdirSync(rd); } catch { return null; }
-    for (const name of names) {
-      const m = /^([tf])(\d{1,6})\.md$/.exec(name);
-      if (!m) continue;
-      let p;
-      try { p = parseHead(headOf(path.join(rd, name), HEAD_BYTES)); } catch { continue; }
+    try { names = await fs.promises.readdir(rd); } catch { return null; }
+    for (const x of await headsOf(rd, names, /^([tf])(\d{1,6})\.md$/)) {
+      if (!x) continue;
+      const { m, p } = x;
       const st = p.head.status || '';
       if (m[1] === 'f') { if (st === 'идёт') going.push({ id: `f${+m[2]}`, num: +m[2], title: p.title }); continue; }
       total++;
@@ -105,35 +134,33 @@ function roadmapOf(dir) {
   });
 }
 
-/** «Дела» проекта: сделанные из всех. Нет папки — null. @param {string} dir @returns {{ done: number, total: number } | null} */
+/** «Дела» проекта: сделанные из всех. Нет папки — null. @param {string} dir @returns {Promise<{ done: number, total: number } | null>} */
 function tasksOf(dir) {
   const td = path.join(dir, '.kermach', 'tasks');
-  return cached(`tasks\n${td}`, td, DIR_MAX_MS, () => {
+  return cached(`tasks\n${td}`, td, DIR_MAX_MS, async () => {
     let names = /** @type {string[]} */ ([]);
-    try { names = fs.readdirSync(td); } catch { return null; }
+    try { names = await fs.promises.readdir(td); } catch { return null; }
     let done = 0, total = 0;
-    for (const name of names) {
-      if (!/^k\d{1,6}\.md$/.test(name)) continue;
-      let p;
-      try { p = parseHead(headOf(path.join(td, name), HEAD_BYTES)); } catch { continue; }
+    for (const x of await headsOf(td, names, /^k\d{1,6}\.md$/)) {
+      if (!x) continue;
       total++;
-      if (p.head.status === 'сделано') done++;
+      if (x.p.head.status === 'сделано') done++;
     }
     return { done, total };
   });
 }
 
-/** Текст файла не больше MAX_FILE; больше или нет — ''. @param {string} f */
-function smallText(f) {
-  try { return fs.statSync(f).size > MAX_FILE ? '' : fs.readFileSync(f, 'utf8'); } catch { return ''; }
+/** Текст файла не больше MAX_FILE; больше или нет — ''. @param {string} f @returns {Promise<string>} */
+async function smallText(f) {
+  try { return (await fs.promises.stat(f)).size > MAX_FILE ? '' : await fs.promises.readFile(f, 'utf8'); } catch { return ''; }
 }
 
 /** PLAN.md: шаги «- [ ]» и «- [x]», первый невыполненный. Нет файла — null. @param {string} dir */
 function planOf(dir) {
   const f = path.join(dir, 'PLAN.md');
-  return cached(`plan\n${f}`, f, 0, () => {
+  return cached(`plan\n${f}`, f, 0, async () => {
     let done = 0, total = 0, step = '';
-    for (const l of smallText(f).split(/\r?\n/)) {
+    for (const l of (await smallText(f)).split(/\r?\n/)) {
       const m = /^\s*[-*+]\s+\[([ xX])\]\s+(.*)$/.exec(l);
       if (!m) continue;
       total++;
@@ -147,15 +174,15 @@ function planOf(dir) {
 /** SESSION-now.md: первая непустая строка после «# Сейчас» и время правки. Нет файла — null. @param {string} dir */
 function sessionNowOf(dir) {
   const f = path.join(dir, 'SESSION-now.md');
-  return cached(`now\n${f}`, f, 0, (mtime) => {
-    const lines = smallText(f).split(/\r?\n/);
+  return cached(`now\n${f}`, f, 0, async (mtime) => {
+    const lines = (await smallText(f)).split(/\r?\n/);
     const i = lines.findIndex((l) => /^#{1,3}\s*Сейчас\b/i.test(l));
     const line = i < 0 ? '' : (lines.slice(i + 1).find((l) => l.trim() && !/^#/.test(l)) || '');
     return { line: line.replace(/^\s*[-*]\s+/, '').replace(/[*_`]/g, '').trim(), mtime };
   });
 }
 
-/** Последний коммит git: время правки .git\logs\HEAD; нет — 0. @param {string} dir */
+/** Последний коммит git: время правки .git\logs\HEAD; нет — 0. @param {string} dir @returns {Promise<number>} */
 const gitAt = (dir) => mtimeOf(path.join(dir, '.git', 'logs', 'HEAD'));
 
 /** @param {string} s @param {number} n */
@@ -254,13 +281,12 @@ function order(nodes) {
  * @param {Tab[]} tabs живые вкладки проекта у демона
  * @param {boolean} ok
  * @param {boolean} [open] окно проекта открыто (project-window.windowFor, t1507)
- * @returns {Node}
+ * @returns {Promise<Node>}
  */
-function nodeOf(p, tabs, ok, open = false) {
-  const rm = ok ? roadmapOf(p.path) : null;
-  const tk = ok ? tasksOf(p.path) : null;
-  const pl = ok ? planOf(p.path) : null;
-  const sn = ok ? sessionNowOf(p.path) : null;
+async function nodeOf(p, tabs, ok, open = false) {
+  const [rm, tk, pl, sn, g] = ok
+    ? await Promise.all([roadmapOf(p.path), tasksOf(p.path), planOf(p.path), sessionNowOf(p.path), gitAt(p.path)])
+    : [null, null, null, null, 0];
   const shown = tabs.filter((t) => !t.hidden && t.kind !== 'shell');
   const agents = shown.map((t) => ({ sid: t.sid || '', kind: t.kind, title: cut(t.title, 80), state: t.state, at: t.at }));
   const road = rm && (rm.cards.length || rm.asking.length) ? { working: rm.cards, asking: rm.asking } : null;
@@ -289,7 +315,6 @@ function nodeOf(p, tabs, ok, open = false) {
   /** @type {{ at: number, src: string }[]} */
   const when = [];
   for (const t of tabs) if (t.at) when.push({ at: t.at, src: 'вкладка' });
-  const g = ok ? gitAt(p.path) : 0;
   if (g) when.push({ at: g, src: 'git' });
   if (sn && sn.mtime) when.push({ at: sn.mtime, src: 'SESSION-now.md' });
   const opened = p.openedAt ? Date.parse(p.openedAt) : NaN;
@@ -303,6 +328,6 @@ function nodeOf(p, tabs, ok, open = false) {
 }
 
 /** Забыть кэш — для проверок. */
-const reset = () => cache.clear();
+const reset = () => { cache.clear(); pending.clear(); };
 
 module.exports = { nodeOf, order, laneOf, LANES, roadmapOf, tasksOf, planOf, sessionNowOf, parseHead, reset };

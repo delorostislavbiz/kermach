@@ -12,6 +12,8 @@
 //   Строка — проект, агент, состояние, дата, первая строка последнего ответа агента; щелчок — главное действие строки, как двойной щелчок в списке.
 //   «Сделано» и «Отложить до…» — отметка mark главной части; разговор с новым сообщением после отметки возвращается сам.
 // Цвета — переменные темы окна, с запасными значениями.
+// Новый каркас (kermach, termius; макет w24, t2145): разметка та же, вид — правилами FRAME. .nw видно только в нём, .od — только в старых оформлениях.
+// Шапки нет, её кнопки — в «⋯» у поля поиска; меню — общее (Dialogs.menu) с группами; подробности — коротко, остальное по «Подробнее…».
 function historySetup(host) {
   const w = /** @type {any} */ (window);
   const esc = (/** @type {any} */ s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -28,6 +30,8 @@ function historySetup(host) {
   /** Задержка поиска после последней буквы, мс. */
   const SEARCH_MS = 250;
 
+  const FRAME = 'html:is([data-ui="kermach"], [data-ui="termius"]) #plugin-history-panel';
+  const frameOn = () => /^(kermach|termius)$/.test(document.documentElement.dataset.ui || '');
   const style = document.createElement('style');
   style.id = 'plugin-history-style';
   style.textContent = `
@@ -84,7 +88,7 @@ function historySetup(host) {
     #plugin-history-panel .hit mark { background: none; color: var(--text); font-weight: 600; text-decoration: underline; text-decoration-color: var(--accent); }
     #plugin-history-panel .det { margin: 6px 0 2px; padding: 8px; background: var(--card, transparent); border: 1px solid var(--line, rgba(141,145,165,.2)); border-radius: 6px; font-size: 12px; cursor: auto; }
     #plugin-history-panel .det .k { color: var(--faint, var(--muted)); font-size: 11px; margin-top: 6px; }
-    #plugin-history-panel .det .k:first-child { margin-top: 0; }
+    #plugin-history-panel .det > .k:first-child, #plugin-history-panel .det > .kv:first-child > .k, #plugin-history-panel .det > .dmore:first-child > .k:first-child { margin-top: 0; }
     #plugin-history-panel .det .v { color: var(--text); overflow-wrap: anywhere; white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; user-select: text; }
     #plugin-history-panel .det .turn { color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; user-select: text; }
     #plugin-history-panel .det .turn b { color: var(--text); font-weight: 500; }
@@ -111,6 +115,78 @@ function historySetup(host) {
     #plugin-history-panel .modal .acts { justify-content: flex-end; margin-top: 12px; }
     #plugin-history-panel .toast { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); padding: 4px 10px; border-radius: 5px; background: var(--menu, var(--card, #222));
       border: 1px solid var(--line, rgba(141,145,165,.25)); color: var(--text); font-size: 12px; z-index: 6; max-width: calc(100% - 20px); overflow-wrap: anywhere; }
+    /* Обёртки поля для старых оформлений не существует: поле остаётся прямым участником колонки. */
+    #plugin-history-panel .hq { display: contents; }
+    #plugin-history-panel .nw { display: none; }
+    /* Новый каркас (макет w24, t2145). Шрифты 12 и 11 — от --fs-btn, как у полосы вкладок панели. */
+    ${FRAME} { font-size: calc(var(--fs-btn, 12.5px) - .5px); }
+    ${FRAME} .hh, ${FRAME} .od, ${FRAME} .hs > svg { display: none; }
+    ${FRAME} span.nw { display: inline; }
+    ${FRAME} button.nw { display: inline-block; }
+    ${FRAME} .hq { display: flex; gap: 4px; padding: 10px 10px 8px; flex-shrink: 0; }
+    ${FRAME} .hs { flex: 1; min-width: 0; margin: 0; padding: 0 4px 0 10px; border: 0; border-radius: 0; background: var(--selected); box-sizing: border-box; }
+    ${FRAME} .hs:focus-within { box-shadow: inset 0 0 0 1px var(--accent); }
+    ${FRAME} .hs input::placeholder { color: var(--muted); opacity: 1; }
+    ${FRAME} .hmore { display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; flex-shrink: 0; color: var(--muted); font-size: 15px; cursor: default; }
+    ${FRAME} .hmore:hover, ${FRAME} .hmore.open { background: var(--selected); color: var(--text); }
+    ${FRAME} .ib { border-radius: 0; }
+    ${FRAME} .seg { gap: 6px; padding: 0 10px 6px; }
+    ${FRAME} .seg > div { gap: 2px; }
+    ${FRAME} .seg > div + div { flex: 1 1 92px; min-width: 92px; max-width: 180px; margin-left: auto; }
+    ${FRAME} .seg span { height: 30px; box-sizing: border-box; display: flex; align-items: center; padding: 0 8px; border: 0; border-radius: 0; color: var(--text); font-size: inherit; }
+    ${FRAME} .seg span:hover { background: var(--selected); }
+    ${FRAME} .seg span.on { background: var(--accent); color: var(--on-accent, #fff); font-weight: 600; }
+    ${FRAME} .seg select { width: 100%; height: 30px; box-sizing: border-box; padding: 0 4px; border-color: var(--line-strong, var(--line)); border-radius: 0; background: var(--bg); font-size: inherit; text-overflow: ellipsis; }
+    ${FRAME} .grp, ${FRAME} .grp.wg { padding: 10px 16px 4px; font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+    ${FRAME} .grp.gn { padding: 4px 16px 0; font-size: calc(var(--fs-btn, 12.5px) - 1.5px); font-weight: 400; letter-spacing: 0; text-transform: none; }
+    ${FRAME} .it { min-height: 48px; box-sizing: border-box; padding: 6px 16px; border-top: 0; border-bottom: 1px solid var(--line, rgba(141,145,165,.14)); }
+    ${FRAME} .it:hover, ${FRAME} .it.sel, ${FRAME} .it.ctx { background: var(--selected); }
+    ${FRAME} .t1 { gap: 8px; line-height: 18px; }
+    ${FRAME} .t1 .tt { font-weight: 700; }
+    ${FRAME} .t1 .ib { height: 26px; margin: -4px -4px -4px -2px; }
+    ${FRAME} .t1 .wst, ${FRAME} .t1 .live { flex-shrink: 0; font-size: calc(var(--fs-btn, 12.5px) - 1.5px); font-weight: 700; white-space: nowrap; }
+    ${FRAME} .t1 .live.out { color: var(--text); }
+    ${FRAME} .wst.s-stale { color: var(--muted); }
+    ${FRAME} .t2 { flex-wrap: nowrap; gap: 0; overflow: hidden; white-space: nowrap; font-size: calc(var(--fs-btn, 12.5px) - 1.5px); line-height: 14px; }
+    ${FRAME} .t2 > span { flex-shrink: 0; }
+    ${FRAME} .t2 > span:last-child { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    ${FRAME} .t2 > span + span::before { content: '·'; padding: 0 4px; color: var(--muted); }
+    ${FRAME} .t2 .ag { font-weight: 600; }
+    ${FRAME} .b-agy, ${FRAME} .b-grok { color: var(--agent, var(--muted)); }
+    ${FRAME} .hit, ${FRAME} .wl { margin-top: 2px; font-size: calc(var(--fs-btn, 12.5px) - 1.5px); }
+    ${FRAME} .wb .btn { height: 26px; padding: 0 10px; font-size: inherit; }
+    ${FRAME} .btn { border-radius: 0; border-color: var(--line-strong, var(--line)); background: none; font-size: inherit; }
+    ${FRAME} .btn:hover { background: var(--hover); }
+    ${FRAME} .btn.pri { background: var(--accent); border-color: var(--accent); font-weight: 600; }
+    ${FRAME} .btn.red { background: var(--danger); border-color: var(--danger); }
+    ${FRAME} .det { display: flex; flex-direction: column; gap: 2px; margin: 2px 0 2px; padding: 0; border: 0; border-radius: 0; background: none; font-size: calc(var(--fs-btn, 12.5px) - 1.5px); line-height: 16px; }
+    ${FRAME} .det .k { margin-top: 0; font-size: inherit; color: var(--muted); }
+    ${FRAME} .det .kv { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; user-select: text; }
+    ${FRAME} .det.full .kv { -webkit-line-clamp: 4; }
+    ${FRAME} .det .kv > .k, ${FRAME} .det .kv > .v { display: inline; }
+    ${FRAME} .det .kv > .k::after { content: ': '; }
+    ${FRAME} .det .kv.fb > .v { color: var(--muted); }
+    ${FRAME} .det .kv.fb { order: 1; }
+    ${FRAME} .det .why { order: 2; margin-top: 0; }
+    ${FRAME} .det .acts { order: 3; gap: 6px; margin-top: 6px; }
+    ${FRAME} .det .acts .btn { height: 30px; padding: 0 12px; font-size: calc(var(--fs-btn, 12.5px) - .5px); white-space: nowrap; }
+    ${FRAME} .det .dmore { display: none; order: 4; }
+    ${FRAME} .det.full .dmore { display: block; margin-top: 6px; }
+    ${FRAME} .det:not(.full) .why.oth { display: none; }
+    ${FRAME} .det .dmore .k:not(:first-child) { margin-top: 6px; }
+    ${FRAME} .det .redo { align-self: flex-start; order: 2; height: 26px; padding: 0 10px; margin-top: 4px; }
+    ${FRAME} .msg { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 10px 16px; }
+    ${FRAME} .msg .btn { height: 26px; padding: 0 10px; }
+    ${FRAME} .st { padding: 0 16px 6px; }
+    ${FRAME} .more { height: 30px; padding: 0 16px; border-top: 0; }
+    ${FRAME} .toast { border-radius: 0; }
+    /* Окошки «Удалить» и «Отложить» — поверх окна (460), разметка остаётся в панели: от неё Esc и фокус. */
+    ${FRAME} .shade { position: fixed; z-index: 1000; background: rgba(0,0,0,.45); }
+    ${FRAME} .modal { position: fixed; z-index: 1001; top: 50%; width: 460px; max-width: calc(100vw - 32px); padding: 16px; border-radius: 0; }
+    ${FRAME} .modal .q { font-size: 14px; }
+    ${FRAME} .modal .w, ${FRAME} .modal .why { font-size: inherit; }
+    ${FRAME} .modal input[type="date"] { height: 30px; border-radius: 0; }
+    ${FRAME} .modal .acts .btn { height: 30px; padding: 0 12px; }
     #right > :not([hidden]) ~ #plugin-history-panel:not([hidden]) { border-top: 1px solid var(--line, rgba(141,145,165,.14)); }
     /* «Передать другому агенту…» (t1475): окно на всё окно проекта — его открывает и меню вкладки, когда панели «Истории» не видно. */
     #plugin-history-handoff { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; font-size: 12.5px; color: var(--text); }
@@ -140,7 +216,7 @@ function historySetup(host) {
   row.style.cssText = 'margin:6px 6px 0;height:34px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--muted);font-size:12px;'
     + 'border-top:1px solid rgba(var(--muted-rgb),.14);cursor:default;flex-shrink:0';
   row.innerHTML = `${ICON(I_HIST)}<span class="lb" style="flex:1;min-width:0"></span>`
-    + '<span class="wn" hidden style="min-width:16px;height:16px;padding:0 5px;box-sizing:border-box;border-radius:8px;background:#F59E0B;color:#111;'
+    + '<span class="wn" hidden style="min-width:16px;height:16px;padding:0 5px;box-sizing:border-box;border-radius:8px;background:var(--wait-badge);color:#111;'
     + 'font-size:10.5px;font-weight:600;line-height:16px;text-align:center;cursor:pointer"></span>';
   host.side.appendChild(row);
   host.side.hidden = false;
@@ -151,7 +227,8 @@ function historySetup(host) {
   panel.tabIndex = -1;
   panel.innerHTML = `<div class="hh"><b></b><div class="ib" data-act="refresh">${ICON(I_REFRESH)}</div><div class="ib" data-act="full"></div>`
     + `<div class="ib" data-act="pmenu">${ICON(I_MORE)}</div><div class="ib" data-act="close">${ICON(I_CLOSE)}</div></div>`
-    + `<div class="hs">${ICON(I_SEARCH, 13)}<input type="text" spellcheck="false"><div class="ib" data-act="clear" hidden>${ICON(I_CLOSE, 12)}</div></div>`
+    + `<div class="hq"><div class="hs">${ICON(I_SEARCH, 13)}<input type="text" spellcheck="false"><div class="ib" data-act="clear" hidden>${ICON(I_CLOSE, 12)}</div></div>`
+    + '<div class="hmore nw" role="button">⋯</div></div>'
     + '<div class="seg"><div><span data-scope="project"></span><span data-scope="all"></span><span data-scope="waiting"></span></div>'
     + '<div><select data-agent=""></select></div></div>'
     + '<div class="st" hidden><span></span><div class="bar"><i></i></div></div><div class="hl"></div>';
@@ -186,6 +263,10 @@ function historySetup(host) {
   let reqNo = 0;
   /** Открытая строка: «агент:номер». */
   let sel = '';
+  /** Строка, у которой раскрыто «Подробнее…» (новый каркас). */
+  let full = '';
+  /** Строка, чьё меню «⋯» открыто: выделена, пока меню не закрыли. */
+  let ctx = '';
   /** Подробности по «агент:номер»: ответ details или { error }. @type {Map<string, any>} */
   const details = new Map();
   /** Ошибка «Продолжить» по «агент:номер» — строкой в подробностях. @type {Map<string, string>} */
@@ -275,7 +356,8 @@ function historySetup(host) {
     $('[data-act="pmenu"]').title = I18n.t('history.more', 'Ещё');
     $('[data-act="close"]').title = I18n.t('history.close', 'Закрыть');
     $('[data-act="clear"]').title = I18n.t('history.clearSearch', 'Очистить поиск');
-    input.placeholder = I18n.t('history.search', 'Найти в разговорах');
+    $('.hmore').title = I18n.t('history.more', 'Ещё');
+    input.placeholder = frameOn() ? I18n.t('history.searchShort', 'Найти в разговорах…') : I18n.t('history.search', 'Найти в разговорах');
     $('[data-scope="project"]').textContent = I18n.t('history.scopeProject', 'Этот проект');
     $('[data-scope="all"]').textContent = I18n.t('history.scopeAll', 'Все');
     $('[data-scope="waiting"]').textContent = I18n.t('history.scopeWaiting', 'Ждут меня');
@@ -325,9 +407,9 @@ function historySetup(host) {
       const t = host.terminals().find((x) => x.sid === l.sid);
       // Вкладку только что закрыли: список перерисован по onTerminals, а пометка ещё старая — подсказка без имени (t784).
       const tip = t && t.title ? I18n.t('history.liveTab', 'Идёт во вкладке «{name}»', { name: t.title }) : I18n.t('history.liveTabNoName', 'Идёт во вкладке этого окна');
-      return `<span class="live" title="${esc(tip)}">● ${esc(I18n.t('history.live', 'идёт'))}</span>`;
+      return `<span class="live" title="${esc(tip)}">${frameOn() ? '◉ ' : '● '}${esc(I18n.t('history.live', 'идёт'))}</span>`;
     }
-    return `<span class="live out" title="${esc(outsideHint(l))}">● ${esc(I18n.t('history.liveOutside', 'в другом окне'))}</span>`;
+    return `<span class="live out" title="${esc(outsideHint(l))}">${frameOn() ? '' : '● '}${esc(I18n.t('history.liveOutside', 'в другом окне'))}</span>`;
   };
   /** Главная кнопка подробностей: продолжить, перейти к вкладке, открыть проект или недоступна. @param {any} it */
   const mainButton = (it) => {
@@ -343,27 +425,32 @@ function historySetup(host) {
   const detHtml = (it) => {
     const k = keyOf(it);
     const d = details.get(k);
-    let h = '<div class="det">';
+    // «Подробнее…» есть, когда под ним есть что показать.
+    let rest = !mine(it);
+    let h = `<div class="det${k === full ? ' full' : ''}">`;
     if (!d) h += `<div class="k">${esc(I18n.t('history.loading', 'Загружаю…'))}</div>`;
-    else if (d.error) h += `<div class="why">${esc(I18n.t('history.detailsFailed', 'Подробности не пришли: {why}', { why: d.error }))}</div>`;
+    else if (d.error) h += `<div class="why">${esc(I18n.t('history.detailsFailed', 'Подробности не пришли: {why}', { why: d.error }))}</div><button class="btn nw redo" data-do="redetails">${esc(I18n.t('history.refresh', 'Обновить'))}</button>`;
     else {
-      if (d.first) h += `<div class="k">${esc(I18n.t('history.firstPrompt', 'Первое сообщение'))}</div><div class="v">${esc(d.first)}</div>`;
+      if (d.first) h += `<div class="kv"><div class="k">${esc(I18n.t('history.firstPrompt', 'Первое сообщение'))}</div><div class="v">${esc(d.first)}</div></div>`;
       const turns = Array.isArray(d.turns) ? d.turns : [];
+      const subs = Array.isArray(d.subagents) ? d.subagents : [];
+      if (turns.length || subs.length) { rest = true; h += '<div class="dmore">'; }
       if (turns.length) {
         h += `<div class="k">${esc(I18n.t('history.lastTurns', 'Последние реплики'))}</div>`;
         for (const t of turns) h += `<div class="turn"><b>${esc(youOrAgent(t.role))}:</b> ${esc(t.text)}</div>`;
       }
-      const subs = Array.isArray(d.subagents) ? d.subagents : [];
       if (subs.length) {
         h += `<div class="k">${esc(I18n.n('history.subagents', subs.length, ['{n} субагент', '{n} субагента', '{n} субагентов']))}</div>`;
         for (const s of subs.slice(0, 3)) h += `<div class="turn">${esc(s.description || s.agentType || s.id || '')}</div>`;
       }
+      if (turns.length || subs.length) h += '</div>';
     }
-    h += `<div class="k">${esc(I18n.t('history.folderBranch', 'Папка · ветка'))}</div><div class="v">${esc(it.cwd || '')}${it.branch ? ` · ${esc(it.branch)}` : ''}</div>`;
-    if (!mine(it)) h += `<div class="why">${esc(I18n.t('history.otherProject', 'Разговор из другой папки — откройте его в окне того проекта или скопируйте команду'))}</div>`;
+    h += `<div class="kv fb"><div class="k">${esc(I18n.t('history.folderBranch', 'Папка · ветка'))}</div><div class="v">${esc(it.cwd || '')}${it.branch ? ` · ${esc(it.branch)}` : ''}</div></div>`;
+    if (!mine(it)) h += `<div class="why oth">${esc(I18n.t('history.otherProject', 'Разговор из другой папки — откройте его в окне того проекта или скопируйте команду'))}</div>`;
     const e = why.get(k);
     if (e) h += `<div class="why">${esc(e)}</div>`;
-    h += `<div class="acts">${mainButton(it)}<button class="btn" data-do="copyCmd">${esc(I18n.t('history.copyCommand', 'Копировать команду'))}</button></div></div>`;
+    h += `<div class="acts">${mainButton(it)}<button class="btn od" data-do="copyCmd">${esc(I18n.t('history.copyCommand', 'Копировать команду'))}</button>`
+      + (rest ? `<button class="btn nw" data-do="details">${esc(k === full ? I18n.t('history.detailsLess', 'Свернуть') : I18n.t('history.detailsMore', 'Подробнее…'))}</button>` : '') + '</div></div>';
     return h;
   };
   /** Имя проекта разговора для «Ждут меня»: этот проект, проект из списка, иначе последняя папка пути. @param {any} it */
@@ -372,21 +459,35 @@ function historySetup(host) {
     if (it.projectId && names && names.get(it.projectId)) return names.get(it.projectId);
     return String(it.cwd || '').split(/[\\/]/).filter(Boolean).pop() || I18n.t('history.otherFolders', 'Другие папки');
   };
-  /** Состояние словом (t1115): ждёт вас, можно дальше, брошен; у «ждёт вас» причина в подсказке. @param {any} it */
-  const stateHtml = (it) => {
+  /** Состояние словом (t1115): ждёт вас, можно дальше, брошен; у «ждёт вас» причина в подсказке. @param {any} it @param {boolean} [at] у названия */
+  const stateHtml = (it, at = false) => {
     const label = it.state === 'wait' ? I18n.t('history.stateWait', 'ждёт вас') : it.state === 'next' ? I18n.t('history.stateNext', 'можно дальше') : I18n.t('history.stateStale', 'брошен');
     const tip = it.state !== 'wait' ? '' : it.stateWhy === 'options' ? I18n.t('history.whyOptions', 'Агент предложил варианты на выбор')
       : it.stateWhy === 'plan' ? I18n.t('history.whyPlan', 'Агент ждёт одобрения плана') : it.stateWhy === 'permission' ? I18n.t('history.whyPermission', 'Вкладка ждёт ответа')
         : I18n.t('history.whyQuestion', 'Агент закончил вопросом');
-    return `<span class="wst s-${esc(it.state)}"${tip ? ` title="${esc(tip)}"` : ''}>${esc(label)}</span>`;
+    // Состояние — в двух местах разметки: у названия (новый каркас, со значком) и во второй строке (старые оформления).
+    const sign = it.state === 'wait' ? '● ' : it.state === 'next' ? '○ ' : '';
+    return `<span class="wst s-${esc(it.state)} ${at ? 'nw' : 'od'}"${tip ? ` title="${esc(tip)}"` : ''}>${at ? sign : ''}${esc(label)}</span>`;
   };
+  const agentCls = (/** @type {any} */ it) => `b-${it.agent === 'codex' || it.agent === 'agy' || it.agent === 'grok' ? it.agent : 'claude'}`;
+  /** Первая строка разговора. @param {any} it @param {boolean} state показывать состояние */
+  const headHtml = (it, state) => {
+    const k = keyOf(it);
+    return `<div class="it${k === sel ? ' sel' : ''}${k === ctx ? ' ctx' : ''}" data-k="${esc(k)}"><div class="t1"><span class="badge od ${agentCls(it)}">${agentName(it.agent)}</span>`
+      + `<span class="tt" title="${esc(it.title)}">${esc(it.title || it.id)}</span>${state ? stateHtml(it, true) : ''}${liveMark(it)}<div class="ib" data-do="menu" title="${esc(I18n.t('history.actions', 'Действия'))}">${ICON(I_MORE, 13)}</div></div>`;
+  };
+  /** Начало второй строки: агент словом (новый каркас); parts — всё содержимое, для подсказки. @param {any} it @param {string[]} parts */
+  const metaHtml = (it, parts) => `<div class="t2"${frameOn() ? ` title="${esc([agentName(it.agent), ...parts].filter(Boolean).join(' · '))}"` : ''}><span class="nw ag ${agentCls(it)}">${agentName(it.agent)}</span>`;
+  /** Модель коротко: «claude-opus-5-5» и «claude-3-5-sonnet-20241022» → «opus», «sonnet»; у других агентов имя целиком. @param {string} m */
+  const modelShort = (m) => { const r = /^claude-(?:[0-9-]+-)?([a-z]+)/.exec(m); return r ? r[1] : m; };
   /** Строка «Ждут меня»: агент, состояние, дата; первая строка ответа агента; «Отложить» и «Сделано».
    * Проект — в заголовке группы (t1129); имя папки во второй строке только у «Других папок». @param {any} it */
   const waitHtml = (it) => {
     const k = keyOf(it);
-    let h = `<div class="it${k === sel ? ' sel' : ''}" data-k="${esc(k)}"><div class="t1"><span class="badge b-${it.agent === 'codex' || it.agent === 'agy' || it.agent === 'grok' ? it.agent : 'claude'}">${agentName(it.agent)}</span>`
-      + `<span class="tt" title="${esc(it.title)}">${esc(it.title || it.id)}</span>${liveMark(it)}<div class="ib" data-do="menu" title="${esc(I18n.t('history.actions', 'Действия'))}">${ICON(I_MORE, 13)}</div></div>`
-      + `<div class="t2">${it.projectId ? '' : `<span>${esc(projName(it))}</span>`}${stateHtml(it)}<span>${esc(when(it.updatedAt || it.createdAt))}</span></div>`;
+    const at = when(it.updatedAt || it.createdAt);
+    const folder = it.projectId ? '' : projName(it) || '';
+    let h = headHtml(it, true) + metaHtml(it, [folder, at])
+      + `${folder ? `<span>${esc(folder)}</span>` : ''}${stateHtml(it)}<span>${esc(at)}</span></div>`;
     if (it.last) h += `<div class="wl" title="${esc(it.last)}">${esc(youOrAgent('assistant'))}: ${esc(it.last)}</div>`;
     h += `<div class="wb"><button class="btn" data-do="snooze">${esc(I18n.t('history.snooze', 'Отложить…'))}</button>`
       + `<button class="btn" data-do="done">${esc(I18n.t('history.done', 'Сделано'))}</button></div>`;
@@ -400,10 +501,10 @@ function historySetup(host) {
     const meta = [when(it.updatedAt || it.createdAt)];
     if (it.messages) meta.push(I18n.n('history.messages', it.messages, ['{n} сообщение', '{n} сообщения', '{n} сообщений']));
     if (it.subagents) meta.push(I18n.n('history.subagents', it.subagents, ['{n} субагент', '{n} субагента', '{n} субагентов']));
-    if (it.model) meta.push(String(it.model));
-    let h = `<div class="it${k === sel ? ' sel' : ''}" data-k="${esc(k)}"><div class="t1"><span class="badge b-${it.agent === 'codex' || it.agent === 'agy' || it.agent === 'grok' ? it.agent : 'claude'}">${agentName(it.agent)}</span>`
-      + `<span class="tt" title="${esc(it.title)}">${esc(it.title || it.id)}</span>${liveMark(it)}<div class="ib" data-do="menu" title="${esc(I18n.t('history.actions', 'Действия'))}">${ICON(I_MORE, 13)}</div></div>`
-      + `<div class="t2">${it.pin ? stateHtml(it) : ''}${meta.filter(Boolean).map((m) => `<span>${esc(m)}</span>`).join('')}</div>`;
+    const model = String(it.model || '');
+    if (model) meta.push(model);
+    let h = headHtml(it, !!it.pin) + metaHtml(it, meta)
+      + `${it.pin ? stateHtml(it) : ''}${meta.filter(Boolean).map((m) => (m === model ? `<span class="od">${esc(m)}</span><span class="nw" title="${esc(m)}">${esc(modelShort(m))}</span>` : `<span>${esc(m)}</span>`)).join('')}</div>`;
     if (it.hit && it.hit.snippet) h += `<div class="hit">${esc(youOrAgent(it.hit.role))}: «${marked(it.hit.snippet)}»</div>`;
     else if (q) h += `<div class="hit">${esc(I18n.t('history.hitMeta', 'Совпадение в названии, папке или номере'))}</div>`;
     if (k === sel) h += detHtml(it);
@@ -429,12 +530,15 @@ function historySetup(host) {
     if (!open && !tab) return;
     const top = listEl.scrollTop;
     let h = '';
-    if (failed) h = `<div class="msg bad">${esc(I18n.t('history.failed', 'Список не пришёл: {why}', { why: failed }))}</div>`;
+    const msgBtn = (/** @type {string} */ act, /** @type {string} */ label) => `<button class="btn nw" data-do="${act}">${esc(label)}</button>`;
+    if (failed) h = `<div class="msg bad">${esc(I18n.t('history.failed', 'Список не пришёл: {why}', { why: failed }))}${msgBtn('refresh', I18n.t('history.refresh', 'Обновить'))}</div>`;
     else if (!items.length) {
       const none = q ? I18n.t('history.nothing', 'Ничего не нашлось') : scope === 'waiting' ? I18n.t('history.waitingEmpty', 'Ничего не ждёт вашего внимания') : I18n.t('history.empty', 'Разговоров пока нет');
-      h = `<div class="msg">${esc(loading ? I18n.t('history.loading', 'Загружаю…') : none)}</div>`;
+      // Кнопка — только там, где она что-то меняет: в пустых «Все» показывать больше нечего.
+      const btn = loading ? '' : q ? msgBtn('clear', I18n.t('history.clearSearch', 'Очистить поиск')) : scope === 'all' ? '' : msgBtn('all', I18n.t('history.showAll', 'Показать все'));
+      h = `<div class="msg">${esc(loading ? I18n.t('history.loading', 'Загружаю…') : none)}${btn}</div>`;
     } else if (scope === 'waiting') {
-      h = `<div class="grp">${esc(I18n.n('history.waitingCount', total || items.length, ['{n} разговор ждёт внимания', '{n} разговора ждут внимания', '{n} разговоров ждут внимания']))}</div>`;
+      h = `<div class="grp gn">${esc(I18n.n('history.waitingCount', total || items.length, ['{n} разговор ждёт внимания', '{n} разговора ждут внимания', '{n} разговоров ждут внимания']))}</div>`;
       // Группы по проекту, порядок как в «Все» (t1129); внутри группы — порядок главной части (по состоянию).
       for (const [g, list] of groupsOf(items)) {
         const name = !g ? I18n.t('history.otherFolders', 'Другие папки') : projName(list[0]);
@@ -570,28 +674,77 @@ function historySetup(host) {
       pick(/** @type {string} */ (/** @type {HTMLElement} */ (d).dataset.id));
     };
   };
+  /** Общее меню программы (новый каркас): те же пункты, группы подписаны. Недоступному пункту — подсказка: сам Dialogs.menu её не знает.
+   * @param {HTMLElement} at @param {any[]} list @param {(id: string) => void} pick */
+  const showGroups = async (at, list, pick) => {
+    closeMenu();
+    const r = at.getBoundingClientRect();
+    const p = w.Dialogs.menu(r.right, r.bottom + 2, list.map((x) => (x === '-' || x.head ? x : { id: x.id, label: x.label, danger: !!x.red, disabled: !!x.off })));
+    for (const x of list) {
+      const e = x.id && (x.tip || x.off) ? document.querySelector(`.dlg-menu [data-id="${x.id}"]`) : null;
+      if (e && x.tip) e.setAttribute('title', x.tip);
+      if (e && x.off) e.setAttribute('aria-disabled', 'true');
+    }
+    const id = await p;
+    if (id && !stopped) pick(id);
+  };
+  const paintCtx = () => { for (const e of listEl.querySelectorAll('.it')) e.classList.toggle('ctx', /** @type {HTMLElement} */ (e).dataset.k === ctx); };
+  /** Меню «⋯» у поля поиска: кнопки бывшей шапки. */
+  const moreMenu = async () => {
+    const at = $('.hmore');
+    at.classList.add('open');
+    const list = [{ id: 'refresh', label: I18n.t('history.refresh', 'Обновить') }];
+    if (host.pages) list.push({ id: 'full', label: tab ? I18n.t('history.shrink', 'Свернуть в колонку справа') : I18n.t('history.expand', 'Во всё окно') });
+    await showGroups(at, [...list, '-', { id: 'clearIndex', label: I18n.t('history.clearIndex', 'Очистить индекс поиска') }], headAct);
+    at.classList.remove('open');
+  };
+  /** Действия бывшей шапки. @param {string} act */
+  const headAct = async (act) => {
+    if (act === 'refresh') { api('refresh'); refresh(); }
+    else if (act === 'full') { if (tab) closeFull(); else openFull(); }
+    else if (act === 'close') { if (tab) closeFull(); setOpen(false); }
+    else if (act === 'clearIndex') {
+      const r = await api('clearIndex');
+      if (stopped) return;
+      if (r && r.error) toast(String(r.error)); else refresh();
+    }
+  };
   /** Меню «⋯» строки. @param {HTMLElement} at @param {any} it */
   const itemMenu = (at, it) => {
     const l = it.live;
     const outHint = l && l.where === 'outside' ? outsideHint(l) : '';
+    const fr = frameOn();
+    /** @type {any[]} */
     const list = [];
+    // Черта; в новом каркасе после неё — подпись группы.
+    const cut = (/** @type {string} */ head) => { list.push('-'); if (fr) list.push({ head }); };
+    if (fr) list.push({ head: I18n.t('history.actions', 'Действия') });
     if (mine(it)) list.push({ id: 'resume', label: I18n.t('history.resume', 'Продолжить в новой вкладке'), off: !!l, tip: outHint });
     if (mine(it)) list.push({ id: 'handoff', label: I18n.t('history.handoff', 'Передать другому агенту…') });
     else if (it.projectId) list.push({ id: 'project', label: I18n.t('history.openProject', 'Открыть проект') });
     if (l && l.where === 'tab') list.push({ id: 'jump', label: I18n.t('history.jump', 'Перейти к вкладке') });
-    if (scope === 'waiting') list.push('-', { id: 'snooze', label: I18n.t('history.snooze', 'Отложить…') }, { id: 'done', label: I18n.t('history.done', 'Сделано') });
-    list.push('-',
-      { id: 'copyPrompt', label: I18n.t('history.copyPrompt', 'Копировать первое сообщение') },
-      { id: 'copyId', label: I18n.t('history.copyId', 'Копировать номер разговора') },
-      { id: 'copyCmd', label: I18n.t('history.copyResume', 'Копировать команду продолжения') },
-      { id: 'copyPath', label: I18n.t('history.copyPath', 'Копировать путь к журналу'), off: !it.file },
-      '-',
-      { id: 'openCwd', label: I18n.t('history.openCwd', 'Открыть рабочую папку') },
-      { id: 'reveal', label: I18n.t('history.reveal', 'Показать журнал в папке') },
-      { id: 'toggle', label: keyOf(it) === sel ? I18n.t('history.hideDetails', 'Скрыть подробности') : I18n.t('history.showDetails', 'Показать подробности') },
+    // Папка без проекта: действий нет — подписи без пунктов тоже.
+    if (fr && list.length === 1) list.pop();
+    if (scope === 'waiting') {
+      cut(I18n.t('history.scopeWaiting', 'Ждут меня'));
+      list.push({ id: 'snooze', label: I18n.t('history.snooze', 'Отложить…') }, { id: 'done', label: I18n.t('history.done', 'Сделано') });
+    }
+    cut(I18n.t('history.groupCopy', 'Копировать'));
+    list.push(
+      { id: 'copyPrompt', label: fr ? I18n.t('history.firstPrompt', 'Первое сообщение') : I18n.t('history.copyPrompt', 'Копировать первое сообщение') },
+      { id: 'copyId', label: fr ? I18n.t('history.copyIdShort', 'Номер разговора') : I18n.t('history.copyId', 'Копировать номер разговора') },
+      { id: 'copyCmd', label: fr ? I18n.t('history.copyResumeShort', 'Команду продолжения') : I18n.t('history.copyResume', 'Копировать команду продолжения') },
+      { id: 'copyPath', label: fr ? I18n.t('history.copyPathShort', 'Путь к журналу') : I18n.t('history.copyPath', 'Копировать путь к журналу'), off: !it.file });
+    cut(I18n.t('history.groupShow', 'Показать'));
+    list.push(
+      { id: 'openCwd', label: fr ? I18n.t('history.openCwdShort', 'Рабочую папку') : I18n.t('history.openCwd', 'Открыть рабочую папку') },
+      { id: 'reveal', label: fr ? I18n.t('history.revealShort', 'Журнал в папке') : I18n.t('history.reveal', 'Показать журнал в папке') },
+      { id: 'toggle', label: keyOf(it) === sel ? I18n.t('history.hideDetails', 'Скрыть подробности') : fr ? I18n.t('history.detailsShort', 'Подробности') : I18n.t('history.showDetails', 'Показать подробности') },
       '-',
       { id: 'trash', label: I18n.t('history.trash', 'Удалить в Корзину…'), red: true, off: !!l, tip: l ? I18n.t('history.trashLive', 'Идущий разговор удалить нельзя') : '' });
-    showMenu(at, list, async (id) => {
+    if (list[0] === '-') list.shift();
+    const k0 = keyOf(it);
+    const pick = async (/** @type {string} */ id) => {
       const k = keyOf(it);
       if (id === 'resume') resume(it);
       else if (id === 'handoff') askHandoff({ agent: it.agent, id: it.id });
@@ -604,11 +757,15 @@ function historySetup(host) {
       else if (id === 'openCwd' || id === 'reveal') {
         const r = await api(id, { agent: it.agent, id: it.id });
         if (!stopped && r && r.error) { why.set(k, String(r.error)); sel = k; loadDetails(it); draw(); }
-      } else if (id === 'toggle') { sel = sel === k ? '' : k; if (sel) loadDetails(it); draw(); }
+      } else if (id === 'toggle') { sel = sel === k ? '' : k; full = ''; if (sel) loadDetails(it); draw(); }
       else if (id === 'trash') askTrash(it);
       else if (id === 'done') markDone(it);
       else if (id === 'snooze') askSnooze(it);
-    });
+    };
+    if (!fr) { showMenu(at, list, pick); return; }
+    ctx = k0;
+    paintCtx();
+    showGroups(at, list, pick).finally(() => { if (ctx === k0) { ctx = ''; paintCtx(); } });
   };
 
   const closeModal = () => { if (modalEl) { modalEl.remove(); modalEl = null; panel.focus({ preventScroll: true }); } };
@@ -886,17 +1043,10 @@ function historySetup(host) {
   $('.hh').addEventListener('click', (ev) => {
     const b = /** @type {HTMLElement} */ (ev.target).closest('[data-act]');
     const act = b && /** @type {HTMLElement} */ (b).dataset.act;
-    if (act === 'refresh') { api('refresh'); refresh(); }
-    else if (act === 'full') { if (tab) closeFull(); else openFull(); }
-    else if (act === 'close') { if (tab) closeFull(); setOpen(false); }
-    else if (act === 'pmenu') {
-      showMenu(/** @type {HTMLElement} */ (b), [{ id: 'clearIndex', label: I18n.t('history.clearIndex', 'Очистить индекс поиска') }], async () => {
-        const r = await api('clearIndex');
-        if (stopped) return;
-        if (r && r.error) toast(String(r.error)); else refresh();
-      });
-    }
+    if (act === 'pmenu') showMenu(/** @type {HTMLElement} */ (b), [{ id: 'clearIndex', label: I18n.t('history.clearIndex', 'Очистить индекс поиска') }], headAct);
+    else if (act) headAct(act);
   });
+  $('.hmore').addEventListener('click', moreMenu);
   input.addEventListener('input', () => {
     paintSeg();
     if (searchTimer) clearTimeout(searchTimer);
@@ -933,6 +1083,10 @@ function historySetup(host) {
     const target = /** @type {HTMLElement} */ (ev.target);
     const b = /** @type {HTMLElement | null} */ (target.closest('[data-do]'));
     if (b && b.dataset.do === 'more') { load(true); return; }
+    // Кнопки «пусто» и «ошибка» (новый каркас).
+    if (b && b.dataset.do === 'refresh') { headAct('refresh'); return; }
+    if (b && b.dataset.do === 'clear') { /** @type {HTMLElement} */ ($('[data-act="clear"]')).click(); return; }
+    if (b && b.dataset.do === 'all') { /** @type {HTMLElement} */ ($('[data-scope="all"]')).click(); return; }
     const el = /** @type {HTMLElement | null} */ (target.closest('.it'));
     const it = el && find(/** @type {string} */ (el.dataset.k));
     if (!it) return;
@@ -942,6 +1096,8 @@ function historySetup(host) {
       else if (d === 'done') markDone(it);
       else if (d === 'snooze') askSnooze(it);
       else if (d === 'copyCmd') copy(command(it));
+      else if (d === 'details') { full = full === keyOf(it) ? '' : keyOf(it); draw(); }
+      else if (d === 'redetails') { details.delete(keyOf(it)); draw(); loadDetails(it); }
       else if (d === 'resume' || d === 'jump' || d === 'project') primary(it);
       return;
     }
@@ -951,6 +1107,7 @@ function historySetup(host) {
     if (scope === 'waiting') { primary(it); return; }
     const k = keyOf(it);
     sel = sel === k ? '' : k;
+    full = '';
     if (sel) loadDetails(it);
     draw();
   });
@@ -1016,6 +1173,9 @@ function historySetup(host) {
   paintRow();
   paintSeg();
   badgeSoon();
+  // Оформление сменили: подсказка поля и открытое меню — другие.
+  const uiWatch = new MutationObserver(() => { closeMenu(); labels(); draw(); });
+  uiWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-ui'] });
   const offLang = w.I18n ? w.I18n.onChange(() => { labels(); paintStatus(); draw(); }) : null;
   // Вкладка прошлого раза — на своё место; была активной — снова активная.
   /** @type {{ pos: number | null, active?: boolean } | null} */
@@ -1028,6 +1188,7 @@ function historySetup(host) {
     document.removeEventListener('pointerdown', onDown, true);
     window.removeEventListener('kermach:handoff', onHandoff);
     closeHand();
+    uiWatch.disconnect();
     if (offLang) offLang();
     // Вкладку снять до панели: close вернёт панель в колонку, и она уйдёт вместе с колонкой ниже.
     closeFull();

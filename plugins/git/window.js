@@ -11,6 +11,8 @@ const GIT_IDLE_MS = 30000;
 const GIT_OPEN_MS = 10000;
 /** Шаг проверки таймера и наименьший промежуток между запусками по фокусу. */
 const GIT_TICK_MS = 2000;
+/** t2148: состояние не прочитано — следующая попытка сама не раньше этого: каждая держит git до 10 с. «Обновить» — сразу. */
+const GIT_UNREAD_MS = 60000;
 const GIT_MARK = () => ({ M: I18n.t('git.izmenen', 'изменён'), A: I18n.t('git.dobavlen', 'добавлен'), D: I18n.t('git.udalen', 'удалён'), R: I18n.t('git.pereimenovan', 'переименован'), C: I18n.t('git.skopirovan', 'скопирован'), U: I18n.t('git.konflikt', 'конфликт'), '?': I18n.t('git.novyy', 'новый') });
 /** Цвет вкладки «Изменения» и значок — как у раздела «Гит» в макете. */
 const GIT_COLOR = '#62B0FA';
@@ -70,6 +72,10 @@ function gitWhen(ms) {
   return d.toLocaleDateString();
 }
 
+// Новый каркас (data-ui kermach и termius, макет w25, t2146): разметка одна на все оформления, вид по макету включается стилем.
+const GIT_FRAME = 'html:is([data-ui="kermach"], [data-ui="termius"]) #plugin-git-panel';
+const gitFrameOn = () => /^(kermach|termius)$/.test(document.documentElement.dataset.ui || '');
+
 const GIT_CSS = `
   #plugin-git-panel { flex: 1 1 0; min-height: 0; overflow: auto; padding: 0 0 10px; font-size: 12.5px; line-height: 20px; color: var(--text); }
   #plugin-git-panel[hidden] { display: none; }
@@ -109,6 +115,53 @@ const GIT_CSS = `
   #plugin-git-panel .gpt .bd.me { background: rgba(var(--muted-rgb), .18); color: var(--muted); }
   #plugin-git-panel .gback { margin: 4px 12px 8px 28px; }
   #plugin-git-panel .btn, .gitdlg .btn { border: 1px solid var(--line); border-radius: 6px; padding: 3px 10px; color: var(--text); background: var(--raised); font: inherit; font-size: 12px; display: inline-flex; gap: 6px; align-items: center; }
+  /* Новых частей и обёрток для старых оформлений не существует. */
+  #plugin-git-panel .gbody, #plugin-git-panel .gpart { display: contents; }
+  #plugin-git-panel .gtop, #plugin-git-panel .gtabs, #plugin-git-panel .ghint, #plugin-git-panel .gerr, #plugin-git-panel .gempty { display: none; }
+  /* Новый каркас. Шрифты 12 и 11 — от --fs-btn, как у полосы вкладок панели. */
+  ${GIT_FRAME}:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; padding: 0; font-size: calc(var(--fs-btn, 12.5px) - .5px); }
+  ${GIT_FRAME} .gh, ${GIT_FRAME} svg, ${GIT_FRAME} .gsec.one, ${GIT_FRAME} .gpart { display: none; }
+  ${GIT_FRAME} .gtop { display: flex; align-items: center; gap: 8px; flex: none; padding: 8px 10px 0; white-space: nowrap; }
+  ${GIT_FRAME} .gtop b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+  ${GIT_FRAME} .gtop .n { flex: none; padding-right: 6px; font-size: calc(var(--fs-btn, 12.5px) - 1.5px); color: var(--muted); }
+  ${GIT_FRAME} .gtabs { display: flex; gap: 2px; flex: none; padding: 6px 10px 0; }
+  ${GIT_FRAME} .gtabs span { min-width: 0; height: 30px; box-sizing: border-box; padding: 0 8px; line-height: 30px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+  ${GIT_FRAME} .gtabs span:hover { background: var(--selected); }
+  ${GIT_FRAME} .gtabs span.on { background: var(--accent); color: var(--on-accent, #fff); font-weight: 600; }
+  ${GIT_FRAME} .gbody { display: block; flex: 1; min-height: 0; overflow: auto; padding: 4px 10px 10px; }
+  ${GIT_FRAME}[data-sec="ch"] .gpart[data-p="ch"], ${GIT_FRAME}[data-sec="cm"] .gpart[data-p="cm"], ${GIT_FRAME}[data-sec="pt"] .gpart[data-p="pt"] { display: block; }
+  ${GIT_FRAME} .grow { height: 28px; min-height: 28px; box-sizing: border-box; gap: 8px; padding: 0 6px 0 calc(4px + var(--d) * 14px) !important; }
+  ${GIT_FRAME} :is(.grow, .gcm, .gpt):hover, ${GIT_FRAME} :is(.grow, .gpt).sel { background: var(--selected); }
+  ${GIT_FRAME} .grow.dir { gap: 4px; color: inherit; }
+  ${GIT_FRAME} :is(.grow.dir, .gcm, .gpt)::before { content: '▾'; width: 8px; flex: none; font-size: 8px; text-align: center; }
+  ${GIT_FRAME} .grow.dir[data-shut="1"]::before, ${GIT_FRAME} :is(.gcm:not([data-open]), .gpt:not(.sel))::before { content: '▸'; }
+  ${GIT_FRAME} .st { width: 10px; }
+  ${GIT_FRAME} .grow .was { flex-shrink: 4; }
+  ${GIT_FRAME} .grow .n { font: inherit; font-size: calc(var(--fs-btn, 12.5px) - 1.5px); }
+  ${GIT_FRAME} .gsec { align-items: center; padding: 8px 6px 4px 4px; font-size: 10px; font-weight: 700; }
+  ${GIT_FRAME} .gsec span + span { font-size: calc(var(--fs-btn, 12.5px) - 1.5px); font-weight: 400; letter-spacing: 0; text-transform: none; }
+  ${GIT_FRAME} .gnone { padding: 6px 4px; color: var(--muted); }
+  ${GIT_FRAME} .ghint { display: block; padding: 6px 4px; font-size: calc(var(--fs-btn, 12.5px) - 1.5px); line-height: 16px; color: var(--muted); }
+  ${GIT_FRAME} .gcm { align-items: center; min-height: 28px; box-sizing: border-box; padding: 0 6px 0 4px; font-size: inherit; }
+  ${GIT_FRAME} .gcm .w { font-size: calc(var(--fs-btn, 12.5px) - 1.5px); color: var(--muted); }
+  ${GIT_FRAME} .gcf { align-items: center; gap: 8px; min-height: 28px; box-sizing: border-box; padding: 0 6px 0 16px; font-size: inherit; }
+  ${GIT_FRAME} .gcf span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  ${GIT_FRAME} .gpt { align-items: center; gap: 8px; height: 40px; box-sizing: border-box; padding: 0 6px 0 4px; }
+  ${GIT_FRAME} .gpt.sel { box-shadow: none; }
+  ${GIT_FRAME} .gpt .t { line-height: 17px; }
+  ${GIT_FRAME} .gpt .s { font-size: calc(var(--fs-btn, 12.5px) - 1.5px); line-height: 16px; overflow: hidden; text-overflow: ellipsis; }
+  ${GIT_FRAME} .gpt .ago { color: var(--muted); }
+  ${GIT_FRAME} .gpt .bd { display: inline-block; line-height: 14px; padding: 0 4px; border-radius: 0; }
+  ${GIT_FRAME} .gback { margin: 4px 0 8px 16px; }
+  ${GIT_FRAME} .gback.off { margin-left: 4px; }
+  ${GIT_FRAME} .btn { height: 26px; box-sizing: border-box; padding: 0 10px; border-color: var(--line-strong, var(--line)); border-radius: 0; background: none; font-size: inherit; white-space: nowrap; }
+  ${GIT_FRAME} .btn:hover { background: var(--selected); }
+  ${GIT_FRAME} .gback.off .btn { height: 30px; }
+  ${GIT_FRAME} .gerr { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 4px; overflow-wrap: anywhere; }
+  #plugin-git-panel .gerr.any { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 12px; overflow-wrap: anywhere; }
+  ${GIT_FRAME} .gerr.any { padding: 6px 4px; }
+  ${GIT_FRAME} .gerr span { min-width: 0; color: var(--danger); }
+  ${GIT_FRAME} .gempty { display: block; padding: 10px 14px; color: var(--muted); }
   .gitdlg { position: fixed; inset: 0; z-index: 1000; background: var(--overlay); display: flex; align-items: center; justify-content: center; font-size: 13px; color: var(--text); }
   .gitdlg .dlg { width: 520px; max-width: calc(100vw - 32px); background: var(--menu); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 18px 50px rgba(0,0,0,.35); padding: 18px 20px; }
   .gitdlg h2 { margin: 0 0 6px; font-size: 16px; }
@@ -587,7 +640,7 @@ function gitMultiSetup(host, icon, esc) {
 
 /** @param {any} host */
 function gitSetup(host) {
-  const api = { status: () => host.call('status') };
+  const api = { status: (/** @type {boolean} */ force) => host.call('status', { force }) };
   const icon = (/** @type {string} */ n, size = 15) => /** @type {any} */ (window).Icons.svg(n, '#8D91A5', size);
   const esc = (/** @type {string} */ s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[/** @type {'&'} */ (c)]);
   const style = document.createElement('style');
@@ -611,6 +664,8 @@ function gitSetup(host) {
   let nums = new Map();
   /** @type {{ short: string, hash: string, time: number, subject: string }[]} */
   let commits = [];
+  /** Коммиты прочитаны хоть раз: до этого «коммитов нет» не пишем (t2148). */
+  let cmRead = false;
   /** Свёрнутые папки дерева. */
   const folded = new Set();
   /** Раскрытые коммиты и их файлы. @type {Map<string, any[] | null>} */
@@ -623,6 +678,36 @@ function gitSetup(host) {
   let ptSel = 0;
   /** @type {{ files: any[], plan: boolean } | null} */
   let ptFiles = null;
+  /** Раздел страницы в новом каркасе (t2146): ch — изменения, cm — коммиты, pt — точки возврата. Помнится, пока окно открыто. */
+  let sect = 'ch';
+  /** Отказы для страницы (t2146): status, numstat с log, точки — снимаются удачным ответом; note — последнее действие, снимается следующим. */
+  let bad = '';
+  let badMore = '';
+  /** Последнее чтение коммитов отказало. */
+  let lgBad = false;
+  let ptsBad = '';
+  let note = '';
+  /** Репозиторий в этом окне уже читался: пустой ответ после него — не «нет git», а «не прочитано». */
+  let seen = false;
+  /** slow, big — git остановлен по пределу (status.js, t2148). @param {any} e */
+  const why = (e) => { const s = String((e && e.message) || e); return s === 'slow' ? I18n.t('git.dolgo', 'ответ идёт слишком долго') : s === 'big' ? I18n.t('git.mnogo', 'ответ слишком большой') : s; };
+  /** Отказ действия — на страницу. @param {any} e */
+  const oops = (e) => { note = I18n.t('git.neVyshlo', 'Не получилось: {why}', { why: why(e) }); draw(); };
+  /** Строка отказа; again — с кнопкой «Обновить». @param {string} text @param {boolean} again */
+  const errRow = (text, again) => {
+    const e = document.createElement('div');
+    e.className = 'gerr any'; // any — видна и в старых оформлениях (t2148): иначе отказ там выглядел бы как «пусто»
+    e.innerHTML = `<span>${esc(text)}</span>${again ? `<button class="btn">${esc(I18n.t('git.multiRefresh', 'Обновить'))}</button>` : ''}`;
+    if (again) /** @type {HTMLElement} */ (e.lastChild).onclick = () => { note = ''; load(true); };
+    return e;
+  };
+  /** @param {string} s */
+  const goSec = (s) => { sect = s; note = ''; draw(true); };
+  /** Цвет вкладки «Изменения»: в новом каркасе — --info темы, если она #rrggbb. */
+  const tabColor = () => {
+    const v = gitFrameOn() ? getComputedStyle(document.documentElement).getPropertyValue('--info').trim() : '';
+    return /^#[0-9a-f]{6}$/i.test(v) ? v : GIT_COLOR;
+  };
 
   /** «17:15» сегодня, «19.10 21:07» раньше. @param {number} ms */
   const hm = (ms) => {
@@ -638,21 +723,30 @@ function gitSetup(host) {
   };
   /** @param {number} n */
   const filesWord = (n) => I18n.t('git.faylov', 'файлов: {n}', { n });
-  /** Раздел «Точки возврата» в панели. @param {DocumentFragment} out */
+  /** Раздел «Точки возврата» в панели. @param {HTMLElement} out */
   const drawPoints = (out) => {
     // Точек нет — история не включена (t1171): строка и кнопка «Включить историю». Проект со своим гитом: ветка и коммиты не меняются.
+    if (ptsBad) out.appendChild(errRow(I18n.t('git.neOtvetil', 'Git не ответил: {why}', { why: ptsBad }), true));
     if (!pts.length) {
-      if (!ptsRead) return;
+      if (!ptsRead) {
+        if (!ptsBad) {
+          const r = document.createElement('div');
+          r.className = 'ghint';
+          r.textContent = I18n.t('git.multiReading', 'Читаю изменения…');
+          out.appendChild(r);
+        }
+        return;
+      }
       const sec = document.createElement('div');
-      sec.className = 'gsec';
+      sec.className = 'gsec one';
       sec.innerHTML = `<span>${esc(I18n.t('git.tochki', 'Точки возврата'))}</span>`;
       out.appendChild(sec);
       const e = document.createElement('div');
-      e.className = 'gnone';
+      e.className = 'gnone off';
       e.textContent = histErr || I18n.t('git.istoriyaNote', 'История не включена. Точки возврата после работы агентов хранятся отдельно: ветка и коммиты не меняются.');
       out.appendChild(e);
       const b = document.createElement('div');
-      b.className = 'gback';
+      b.className = 'gback off';
       b.innerHTML = `<button class="btn">${icon('clock', 13)}${esc(I18n.t('git.vklyuchitIstoriyu', 'Включить историю'))}</button>`;
       const btn = /** @type {HTMLButtonElement} */ (b.firstChild);
       btn.disabled = histBusy;
@@ -679,6 +773,7 @@ function gitSetup(host) {
       else for (const f of ptFiles.files) {
         const e = document.createElement('div');
         e.className = 'gcf';
+        e.title = f.path;
         e.innerHTML = `<span class="st ${f.L}">${f.L}</span><span>${esc(f.path)}</span>`;
         out.appendChild(e);
       }
@@ -700,31 +795,33 @@ function gitSetup(host) {
     host.call('enableHistory').then((/** @type {any} */ r) => {
       histBusy = false;
       if (r && r.ok) { loadMore(); return; }
-      const why = r && r.code === 'big'
+      const text = r && r.code === 'big'
         ? (r.error === 'files' ? I18n.t('projects.historyBig', 'Папка слишком большая для истории: больше {n} файлов. Включите историю в подпапке с кодом.', { n: '50 000' })
           : I18n.t('projects.historyBytes', 'Папка слишком большая для истории: больше 2 ГБ. Включите историю в подпапке с кодом.'))
         : String((r && r.error) || '');
-      histErr = why;
+      histErr = text;
       host.log(`git: история не включена: ${(r && r.error) || 'нет ответа'}`);
       draw();
-    }).catch((/** @type {any} */ e) => { histBusy = false; fail(e); draw(); });
+    }).catch((/** @type {any} */ e) => { histBusy = false; fail(e); oops(e); });
   };
   /** Щелчок по точке: её файлы — «что поменялось в этой точке» (точка против прошлой). @param {number} n */
   const togglePoint = (n) => {
+    note = '';
     if (ptSel === n) { ptSel = 0; ptFiles = null; draw(); return; }
     ptSel = n; ptFiles = null; draw();
     host.call('pointFiles', n).then((/** @type {any} */ r) => {
       if (ptSel !== n) return;
       const fl = r && Array.isArray(r.files) ? r.files : [];
       ptFiles = { plan: false, files: fl.map((/** @type {any} */ f) => ({ path: f.path, L: f.from ? 'R' : 'M' })) };
-      draw();
-    }).catch(fail);
+      if (r && r.error) oops(r.error); else draw();
+    }).catch((/** @type {any} */ e) => { fail(e); if (ptSel === n) { ptFiles = { plan: false, files: [] }; oops(e); } });
   };
   /** Окно «Вернуть проект к точке …?» — как points-light.png макета. На body, не в панели: панель перерисовывается по опросу. @param {any} p */
   async function askRollback(p) {
+    note = '';
     const r = await host.call('rollbackPlan', p.n).catch((/** @type {any} */ e) => ({ error: String((e && e.message) || e) }));
     if (stopped) return;
-    if (!r || r.error) { host.log(`git: откат не подготовлен: ${(r && r.error) || 'нет ответа'}`); return; }
+    if (!r || r.error) { host.log(`git: откат не подготовлен: ${(r && r.error) || 'нет ответа'}`); oops((r && r.error) || I18n.t('git.neProchitan', 'Состояние git не прочитано')); return; }
     const when = hm(p.time);
     const who = p.agent || 'Kermach';
     const item = (/** @type {any} */ f) => (f.how === 'gone' ? I18n.t('git.budetUdalen', '{path} — будет удалён (появился позже)', { path: f.path })
@@ -755,6 +852,7 @@ function gitSetup(host) {
       close();
       ptSel = p.n;
       ptFiles = { plan: true, files: r.files.map((/** @type {any} */ f) => ({ path: f.path, L: f.how === 'gone' ? 'D' : f.how === 'restore' ? 'A' : 'M' })) };
+      sect = 'pt';
       if (!open) { open = true; loadMore(); }
       draw();
     };
@@ -763,11 +861,11 @@ function gitSetup(host) {
       yes.disabled = true;
       host.call('rollback', p.n).then((/** @type {any} */ res) => {
         close();
-        if (res && res.error) { host.log(`git: откат не сделан: ${res.error}`); return; }
+        if (res && res.error) { host.log(`git: откат не сделан: ${res.error}`); oops(res.error); return; }
         host.log(`git: откат к точке ${p.n}: файлов записано ${res.written}, удалено ${res.removed.length}`);
         ptSel = 0; ptFiles = null;
         load();
-      }).catch((/** @type {any} */ e) => { close(); fail(e); });
+      }).catch((/** @type {any} */ e) => { close(); fail(e); oops(e); });
     };
     document.body.appendChild(ov);
     /** @type {HTMLElement} */ (ov.querySelector('.cancel')).focus();
@@ -781,6 +879,7 @@ function gitSetup(host) {
     row.className = `grow file${f.path === selPath ? ' sel' : ''}`;
     row.dataset.path = f.path;
     row.style.paddingLeft = `${12 + depth * 16}px`;
+    row.style.setProperty('--d', String(depth));
     row.title = `${gitWord(f)}: ${f.path}`;
     const bare = f.path.replace(/\/$/, '');
     const name = bare.slice(bare.lastIndexOf('/') + 1) + (bare === f.path ? '' : '/');
@@ -792,14 +891,17 @@ function gitSetup(host) {
     row.onclick = () => openDiff(f.path, ns && ns.oldPath ? ns.oldPath : '');
     return row;
   };
-  /** @param {any} d папка gitTree @param {number} depth @param {DocumentFragment} out */
+  /** @param {any} d папка gitTree @param {number} depth @param {HTMLElement} out */
   const drawDir = (d, depth, out) => {
     for (const sub of [...d.dirs.values()].sort((a, b) => a.name.localeCompare(b.name))) {
       const row = document.createElement('div');
       row.className = 'grow dir';
       row.dataset.dir = sub.path;
       row.style.paddingLeft = `${12 + depth * 16}px`;
+      row.style.setProperty('--d', String(depth));
+      row.title = sub.path;
       const shut = folded.has(sub.path);
+      if (shut) row.dataset.shut = '1';
       row.innerHTML = `${icon(shut ? 'play' : 'down', 13)}${icon('folder', 14)}<span class="nm">${esc(sub.name)}</span><span class="n">${sub.count}</span>`;
       row.onclick = () => { if (folded.has(sub.path)) folded.delete(sub.path); else folded.add(sub.path); draw(); };
       out.appendChild(row);
@@ -808,54 +910,135 @@ function gitSetup(host) {
     for (const f of [...d.files].sort((a, b) => a.path.localeCompare(b.path))) out.appendChild(fileRow(f, depth));
   };
 
-  const draw = () => {
-    if (!last || !last.repo) { bar.hidden = true; panel.hidden = true; fitWidth(); return; }
+  const showRight = () => { host.right.hidden = !open && ![...host.right.children].some((c) => !(/** @type {HTMLElement} */ (c)).hidden); };
+  /** Репозитория нет. Вкладка «Git» в новом каркасе есть всегда — на странице фраза (t2146); в старых оформлениях страницы нет, как раньше. */
+  const drawNone = () => {
+    bar.hidden = true;
+    if (!gitFrameOn()) {
+      const was = panel.classList.contains('none');
+      panel.classList.remove('none');
+      panel.hidden = true;
+      if (was) host.right.hidden = ![...host.right.children].some((c) => !(/** @type {HTMLElement} */ (c)).hidden);
+      fitWidth();
+      return;
+    }
+    panel.classList.add('none');
+    panel.hidden = !open;
+    showRight();
+    fitWidth();
+    if (!open) { panel.replaceChildren(); return; }
+    let e;
+    if (bad) e = errRow(bad, true);
+    else if (last && seen) e = errRow(I18n.t('git.neProchitan', 'Состояние git не прочитано'), true);
+    else {
+      e = document.createElement('div');
+      e.className = 'gempty';
+      e.textContent = last ? I18n.t('git.netGit', 'В этой папке нет git') : I18n.t('git.multiReading', 'Читаю изменения…');
+    }
+    const b = document.createElement('div');
+    b.className = 'gbody';
+    b.appendChild(e);
+    panel.replaceChildren(b);
+  };
+
+  /** @param {boolean} [toTop] раздел сменили — список сначала */
+  const draw = (toTop = false) => {
+    if (!last || !last.repo) { drawNone(); return; }
+    panel.classList.remove('none');
     bar.hidden = false;
     const n = last.total;
-    bar.textContent = I18n.t('git.vetka', 'Ветка: {branch}{v2}{v3} · {v4}', { branch: last.branch, v2: last.ahead ? ` ↑${last.ahead}` : '', v3: last.behind ? ` ↓${last.behind}` : '', v4: n ? I18n.t('git.izmenenoFaylov', 'изменено файлов: {n}', { n: n }) : I18n.t('git.bezIzmeneniy', 'без изменений') });
+    // t2148: не прочитано — не «без изменений»; новые папки строкой — файлов не меньше, чем строк.
+    const unread = !last.unread ? '' : last.unread === 'git' ? I18n.t('git.neOtvetil', 'Git не ответил: {why}', { why: last.why || '' }) : I18n.t('git.neProchMnogo', 'Состояние git не прочитано: слишком много изменений');
+    const plus = last.folded ? '+' : '';
+    bar.textContent = unread ? (last.branch ? `${I18n.t('git.vetkaZag', 'Ветка {branch}', { branch: last.branch })} · ${unread}` : unread) : I18n.t('git.vetka', 'Ветка: {branch}{v2}{v3} · {v4}', { branch: last.branch, v2: last.ahead ? ` ↑${last.ahead}` : '', v3: last.behind ? ` ↓${last.behind}` : '', v4: n && last.folded ? I18n.t('git.neMenshe', 'изменено файлов: не меньше {n}', { n }) : n ? I18n.t('git.izmenenoFaylov', 'изменено файлов: {n}', { n: n }) : I18n.t('git.bezIzmeneniy', 'без изменений') });
     // t1673 (d131): папка проекта внутри чужого репозитория — ветка его, это и пишем.
     if (last.outer) bar.textContent += ` · ${I18n.t('git.vnutriRepo', 'папка внутри репозитория {name}', { name: last.outer })}`;
-    bar.title = last.upstream ? I18n.t('git.v', 'в {upstream}', { upstream: last.upstream }) : I18n.t('git.bezUdalennoyVetki', 'без удалённой ветки');
+    bar.title = unread || (last.upstream ? I18n.t('git.v', 'в {upstream}', { upstream: last.upstream }) : I18n.t('git.bezUdalennoyVetki', 'без удалённой ветки'));
     panel.hidden = !open;
-    host.right.hidden = !open && ![...host.right.children].some((c) => !(/** @type {HTMLElement} */ (c)).hidden);
+    showRight();
     // Закрытая панель — пустая (t1178): иначе после смены языка в скрытом DOM остаются надписи на прежнем.
     if (!open) { panel.replaceChildren(); fitWidth(); return; }
     const top = panel.scrollTop;
+    const wasBody = panel.querySelector('.gbody');
+    const bodyTop = toTop || !wasBody ? 0 : wasBody.scrollTop;
     const out = document.createDocumentFragment();
+    const body = document.createElement('div');
+    body.className = 'gbody';
+    /** Раздел страницы. @param {string} p */
+    const part = (p) => { const d = document.createElement('div'); d.className = 'gpart'; d.dataset.p = p; body.appendChild(d); return d; };
+    panel.dataset.sec = sect;
     const head = document.createElement('div');
     head.className = 'gh';
-    head.innerHTML = `${icon('layers')}<span>${esc(I18n.t('git.git', 'Гит'))}</span><small>${esc(I18n.t('git.vetkaKratko', 'ветка {branch}', { branch: last.branch }))}</small>`;
+    head.innerHTML = `${icon('layers')}<span>${esc(I18n.t('git.git', 'Гит'))}</span><small>${last.branch ? esc(I18n.t('git.vetkaKratko', 'ветка {branch}', { branch: last.branch })) : ''}</small>`;
     out.appendChild(head);
     let add = 0;
     let del = 0;
     for (const v of nums.values()) { add += v.add; del += v.del; }
+    const brief = last.branch ? I18n.t('git.vetkaZag', 'Ветка {branch}', { branch: last.branch }) : 'Git';
+    const gtop = document.createElement('div');
+    gtop.className = 'gtop';
+    gtop.innerHTML = `<b title="${esc(brief)}">${esc(brief)}</b><span class="n">${nums.size ? `+${add} −${del}` : ''}</span>`;
+    out.appendChild(gtop);
+    const gtabs = document.createElement('div');
+    gtabs.className = 'gtabs';
+    const total = String(n).replace(/(?<=[0-9])(?=([0-9]{3})+$)/g, String.fromCharCode(160));
+    for (const [id, label] of [['ch', `${I18n.t('git.izmeneniya', 'Изменения')}${unread ? '' : ` · ${total}${plus}`}`], ['cm', I18n.t('git.kommity', 'Коммиты')], ['pt', I18n.t('git.tochki', 'Точки возврата')]]) {
+      const t = document.createElement('span');
+      t.dataset.sec = id;
+      t.textContent = label;
+      t.title = label;
+      if (id === sect) t.className = 'on';
+      t.onclick = () => goSec(id);
+      gtabs.appendChild(t);
+    }
+    out.appendChild(gtabs);
+    out.appendChild(body);
+    if (bad || badMore) body.appendChild(errRow(bad || badMore, true));
+    if (note) body.appendChild(errRow(note, false));
+    const ch = part('ch');
     const sec = document.createElement('div');
-    sec.className = 'gsec';
-    sec.innerHTML = `<span>${esc(I18n.t('git.izmeneniya', 'Изменения'))} ${n}</span><span class="n">${nums.size ? `+${add} −${del}` : ''}</span>`;
-    out.appendChild(sec);
-    if (!n) {
+    sec.className = 'gsec one';
+    sec.innerHTML = `<span>${esc(I18n.t('git.izmeneniya', 'Изменения'))}${unread ? '' : ` ${n}${plus}`}</span><span class="n">${nums.size ? `+${add} −${del}` : ''}</span>`;
+    ch.appendChild(sec);
+    if (unread) {
+      ch.appendChild(errRow(unread, true));
+    }
+    if (last.folded) {
+      const e = document.createElement('div');
+      e.className = 'gnone gfold';
+      e.textContent = I18n.t('git.papkiTselikom', 'Новых файлов слишком много: новые папки показаны целиком, без списка файлов.');
+      ch.appendChild(e);
+    }
+    if (!n && !unread) {
       const e = document.createElement('div');
       e.className = 'gnone';
       e.textContent = I18n.t('git.bezIzmeneniy', 'без изменений');
-      out.appendChild(e);
+      ch.appendChild(e);
     }
-    drawDir(gitTree(last.files), 0, out);
+    drawDir(gitTree(last.files), 0, ch);
     if (last.total > last.files.length) {
       const more = document.createElement('div');
       more.className = 'gnone';
       more.textContent = I18n.t('git.iEsche', '… и ещё {v1}', { v1: last.total - last.files.length });
-      out.appendChild(more);
+      ch.appendChild(more);
     }
-    drawPoints(out);
+    if (n) {
+      const hint = document.createElement('div');
+      hint.className = 'ghint';
+      hint.textContent = I18n.t('git.shchelchok', 'Щелчок по файлу — вкладка «Изменения: имя»');
+      ch.appendChild(hint);
+    }
+    drawPoints(part('pt'));
+    const cm = part('cm');
     const cs = document.createElement('div');
     cs.className = 'gsec';
     cs.innerHTML = `<span>${esc(I18n.t('git.posledniyeKommity', 'Последние коммиты'))}</span>`;
-    out.appendChild(cs);
-    if (!commits.length) {
+    cm.appendChild(cs);
+    if (!commits.length && cmRead && !lgBad) {
       const e = document.createElement('div');
       e.className = 'gnone';
       e.textContent = I18n.t('git.netKommitov', 'коммитов нет');
-      out.appendChild(e);
+      cm.appendChild(e);
     }
     for (const c of commits) {
       const row = document.createElement('div');
@@ -864,24 +1047,29 @@ function gitSetup(host) {
       row.title = c.subject;
       row.innerHTML = `<code>${esc(c.short)}</code><span class="s">${esc(c.subject)}</span><span class="w">${esc(gitWhen(c.time))}</span>`;
       row.onclick = () => toggleCommit(c.hash);
-      out.appendChild(row);
+      cm.appendChild(row);
       const fl = shown.get(c.hash);
       if (shown.has(c.hash)) {
-        if (!fl) { const e = document.createElement('div'); e.className = 'gcf'; e.textContent = '…'; out.appendChild(e); }
+        row.dataset.open = '1';
+        if (!fl) { const e = document.createElement('div'); e.className = 'gcf'; e.textContent = '…'; cm.appendChild(e); }
         else for (const f of fl) {
           const L = f.x === 'R' ? 'R' : f.x === 'A' || f.x === 'C' ? 'A' : f.x === 'D' ? 'D' : 'M';
           const e = document.createElement('div');
           e.className = 'gcf';
+          e.title = f.path;
           e.innerHTML = `<span class="st ${L}">${L}</span><span>${esc(f.path)}</span>`;
-          out.appendChild(e);
+          cm.appendChild(e);
         }
       }
     }
     panel.textContent = '';
     panel.appendChild(out);
     panel.scrollTop = top;
+    body.scrollTop = bodyTop;
     fitWidth();
   };
+  // Новый каркас (t2146, слово Ростислава 24.11): ширина на «Git» общая со всеми страницами, подгонки нет. Ниже — для старых оформлений.
+  let fitted = false;
   // Ширина правой панели по самому длинному имени в списке (t1234, d16): от FIT_MIN до FIT_MAX px.
   // Только когда Гит один в панели: у «Файлов», «Истории», «Роадмапа» своя ширина, её выбрал человек.
   const FIT_MIN = 240;
@@ -889,6 +1077,8 @@ function gitSetup(host) {
   const fitWidth = () => {
     const RR = /** @type {any} */ (window).RightResize;
     if (!RR || !RR.fit) return;
+    if (gitFrameOn()) { if (fitted) { fitted = false; RR.fit(null); } return; }
+    fitted = true;
     const alone = open && ![...host.right.children].some((c) => c !== panel && !(/** @type {HTMLElement} */ (c)).hidden);
     if (!alone) { RR.fit(null); return; }
     let need = FIT_MIN;
@@ -904,15 +1094,19 @@ function gitSetup(host) {
     const frame = host.right.offsetWidth - panel.clientWidth;
     RR.fit(Math.min(FIT_MAX, Math.ceil(need) + frame + 1));
   };
+  // Оформление сменили на ходу: ширина, страница папки без git и отказы — по новому.
+  const uiWatch = new MutationObserver(() => draw());
+  uiWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-ui'] });
   // Соседняя панель (Файлы, История) показана или спрятана — Гит больше не один или снова один.
   const fitWatch = new MutationObserver(() => fitWidth());
   fitWatch.observe(host.right, { attributes: true, attributeFilter: ['hidden'], subtree: true, childList: true });
   /** @param {string} hash */
   const toggleCommit = (hash) => {
+    note = '';
     if (shown.has(hash)) { shown.delete(hash); draw(); return; }
     shown.set(hash, null);
     draw();
-    host.call('commit', hash).then((/** @type {any} */ r) => { if (shown.has(hash)) { shown.set(hash, Array.isArray(r) ? r : []); draw(); } }).catch(() => {});
+    host.call('commit', hash).then((/** @type {any} */ r) => { if (r && r.error) throw new Error(r.error); if (shown.has(hash)) { shown.set(hash, Array.isArray(r) ? r : []); draw(); } }).catch((/** @type {any} */ e) => { if (shown.has(hash)) { shown.delete(hash); oops(e); } });
   };
   bar.onclick = () => { open = !open; if (open) { loadMore(); load(); } draw(); };
   let stopped = false;
@@ -923,33 +1117,42 @@ function gitSetup(host) {
   /** numstat и коммиты — только при открытой панели: закрытой хватает status. */
   const loadMore = () => {
     if (stopped || !last || !last.repo) return;
-    Promise.all([host.call('numstat'), host.call('log'), host.call('points').catch(() => null)]).then(([ns, lg, pp]) => {
+    Promise.all([host.call('numstat'), host.call('log'), host.call('points').catch((/** @type {any} */ e) => ({ error: why(e) }))]).then(([ns, lg, pp]) => {
       if (stopped) return;
+      // Мост отдаёт отказ главной части ответом { error }.
+      const no = (ns && ns.error) || (lg && lg.error);
+      badMore = no ? I18n.t('git.neOtvetil', 'Git не ответил: {why}', { why: why(no) }) : '';
+      ptsBad = pp && pp.error ? String(pp.error) : '';
       pts = pp && Array.isArray(pp.list) ? pp.list : [];
       ptsRead = !!(pp && Array.isArray(pp.list));
       if (ptSel && !pts.some((p) => p.n === ptSel)) { ptSel = 0; ptFiles = null; }
-      nums = new Map(ns && ns.repo ? ns.files.map((/** @type {any} */ f) => [f.path, f]) : []);
-      commits = Array.isArray(lg) ? lg : [];
+      // Отказ не стирает прочитанное раньше (t2148).
+      if (!(ns && ns.error)) nums = new Map(ns && ns.repo ? ns.files.map((/** @type {any} */ f) => [f.path, f]) : []);
+      lgBad = !Array.isArray(lg);
+      if (!lgBad) { commits = lg; cmRead = true; }
       draw();
-    }).catch(fail);
+    }).catch((/** @type {any} */ e) => { fail(e); badMore = I18n.t('git.neOtvetil', 'Git не ответил: {why}', { why: why(e) }); if (!stopped) draw(); });
   };
   /** Когда запущен последний status и идёт ли он сейчас: запуски не накладываются. */
   let loadAt = 0;
   let loading = false;
-  const load = () => {
+  /** @param {boolean} [force] «Обновить» */
+  const load = (force = false) => {
     if (stopped || !api || loading) return;
     loading = true;
     loadAt = Date.now();
-    api.status().finally(() => { loading = false; }).then((/** @type {any} */ d) => {
+    api.status(force).finally(() => { loading = false; }).then((/** @type {any} */ d) => {
       if (stopped) return;
       last = d && d.error ? null : d;
-      const s = last && last.repo ? JSON.stringify([last.branch, last.files]) : '';
+      bad = d && d.error ? I18n.t('git.neOtvetil', 'Git не ответил: {why}', { why: String(d.error) }) : '';
+      if (last && last.repo) seen = true;
+      const s = last && last.repo ? JSON.stringify([last.branch, last.files, last.unread || '']) : '';
       const changed = s !== sig;
       sig = s;
       if (open) loadMore();
       draw();
       if (changed) for (const v of views.values()) render(v);
-    }).catch(fail);
+    }).catch((/** @type {any} */ e) => { fail(e); bad = I18n.t('git.neOtvetil', 'Git не ответил: {why}', { why: why(e) }); if (!stopped) draw(); });
   };
 
   // —— вкладка «Изменения» (раздел (а))
@@ -965,7 +1168,7 @@ function gitSetup(host) {
     const sid = `gitdiff:${p}`;
     const name = p.slice(p.lastIndexOf('/') + 1);
     const tab = host.pages.addTab({
-      sid, kind: 'gitdiff', title: I18n.t('git.izmeneniyaTab', 'Изменения: {name}', { name }), icon: 'layers', color: GIT_COLOR,
+      sid, kind: 'gitdiff', title: I18n.t('git.izmeneniyaTab', 'Изменения: {name}', { name }), icon: 'layers', color: tabColor(),
       focus: () => v.pane.focus(),
       close: () => { views.delete(p); return true; },
     });
@@ -995,7 +1198,7 @@ function gitSetup(host) {
       + `<div class="seg"><button data-w="0" class="${v.whole ? '' : 'on'}">${esc(I18n.t('git.tolkoIzmeneniya', 'Только изменения'))}</button>`
       + `<button data-w="1" class="${v.whole ? 'on' : ''}">${esc(I18n.t('git.vesFayl', 'Весь файл'))}</button></div>`
       + `<button class="btn open">${icon('file', 13)}${esc(I18n.t('git.otkrytFayl', 'Открыть файл'))}</button></div><div class="body">`;
-    if (!ok) html += `<div class="note">${esc(I18n.t('git.neProchitano', 'Изменения не прочитаны: {why}', { why: (d && d.error) || I18n.t('git.neRepo', 'папка не под git') }))}</div>`;
+    if (!ok) html += `<div class="note">${esc(I18n.t('git.neProchitano', 'Изменения не прочитаны: {why}', { why: d && d.error ? why(d.error) : I18n.t('git.neRepo', 'папка не под git') }))}</div>`;
     else if (d.binary) {
       const was = d.oldSize >= 0 ? gitSize(d.oldSize) : I18n.t('git.netFayla', 'не было');
       const now = d.newSize >= 0 ? gitSize(d.newSize) : I18n.t('git.udalenFayl', 'удалён');
@@ -1035,9 +1238,9 @@ function gitSetup(host) {
   }
 
   load();
-  const timer = setInterval(() => { if (Date.now() - loadAt >= (open ? GIT_OPEN_MS : GIT_IDLE_MS)) load(); }, GIT_TICK_MS);
+  const timer = setInterval(() => { if (Date.now() - loadAt >= (last && last.unread ? GIT_UNREAD_MS : open ? GIT_OPEN_MS : GIT_IDLE_MS)) load(); }, GIT_TICK_MS);
   // Вернулись в окно — счётчик свежий сразу, а не через 30 с.
-  const onFocus = () => { if (Date.now() - loadAt >= GIT_TICK_MS) load(); };
+  const onFocus = () => { if (Date.now() - loadAt >= (last && last.unread ? GIT_UNREAD_MS : GIT_TICK_MS)) load(); };
   window.addEventListener('focus', onFocus);
   // Сменился язык (t184) — строка, панель и вкладки заново, а не по следующему опросу.
   const offLang = /** @type {any} */ (window).I18n ? /** @type {any} */ (window).I18n.onChange(() => { draw(); for (const v of views.values()) render(v); }) : null;
@@ -1048,7 +1251,7 @@ function gitSetup(host) {
     for (const v of [...views.values()]) host.pages.removeTab(v.sid);
     views.clear();
     for (const d of document.querySelectorAll('.gitdlg')) d.remove();
-    fitWatch.disconnect(); panel.remove(); { const RR = /** @type {any} */ (window).RightResize; if (RR && RR.fit) RR.fit(null); } bar.remove(); style.remove();
+    fitWatch.disconnect(); uiWatch.disconnect(); panel.remove(); { const RR = /** @type {any} */ (window).RightResize; if (RR && RR.fit) RR.fit(null); } bar.remove(); style.remove();
   };
 }
 

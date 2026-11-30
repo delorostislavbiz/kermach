@@ -2,6 +2,8 @@
 // Страница окна «Дашборд» (t1472, ТЗ-дашборд-полосы.md, МАКЕТ-дашборд.html): сводка сверху, полосы по состоянию сверху вниз, в полосе — сетка карточек.
 // Узлы приходят из main\dashboard-window.js уже по полосам и в порядке (collect.order): страница только рисует, файлов не читает.
 // Щелчок по карточке — окно проекта, по агенту — его вкладка в окне проекта. Свёрнутые полосы помнит localStorage окна.
+// t2160 (новый дизайн, экран 6): левая колонка полос со счётом, «обновлено», плашки отказа и «нет связи», значок проекта, «окно открыто».
+// Разметка одна на все оформления; новые части видны только в Kermach и Termius Dark (правила window.html), старые оформления — как до t2160.
 (function () {
   const w = /** @type {any} */ (window);
   const D = w.dashboard;
@@ -11,6 +13,9 @@
   const SHUT_KEY = 'dashboard.shut';
   /** @type {any[]} */
   let nodes = [];
+  /** Когда главный процесс собрал данные (all.at) и есть ли связь с демоном (all.daemon) — t2160, «обновлено» и плашка «нет связи». */
+  let at = 0;
+  let linked = true;
 
   const LANES = ['wait', 'work', 'done', 'quiet'];
   /** Названия полос и сводки — ключи dashboard.lane.*, dashboard.sum.* (t1480: русский текст только внутри t). */
@@ -59,9 +64,11 @@
   function full(n) {
     const out = [];
     const st = n.since ? ` <span class="t">· ${esc(lasts(n.since))}</span>` : '';
-    out.push(`<div class="head"><span class="nm">${esc(n.name)}</span><span class="state ${esc(n.lane)}"><span class="dot"></span>${esc(LANE_ST[n.lane] ? LANE_ST[n.lane]() : n.lane)}${st}</span></div>`);
-    if (!n.ok) out.push(`<div class="row k">${esc(t('noDir', 'папка не отвечает'))}</div>`);
-    if (n.perm) out.push(`<div class="ask"><span class="k">${esc(t('perm', 'Просит разрешения:'))}</span> ${esc(n.perm.tool)}${n.perm.what ? ` · <code>${esc(n.perm.what)}</code>` : ''}</div>`);
+    // t2160: значок проекта (виден только в новом виде, Н4) и «окно открыто» вместо «работает», когда полосу держит одно открытое окно (.lo, раздел г 8).
+    const pic = w.Icons ? `<span class="pic">${w.Icons.svg(n.icon || 'folder', '#FFFFFF', 12, 2)}</span>` : '';
+    out.push(`<div class="head">${pic}<span class="nm">${esc(n.name)}</span><span class="state ${esc(n.lane)}"><span class="dot"></span><span class="lw">${esc(LANE_ST[n.lane] ? LANE_ST[n.lane]() : n.lane)}</span><span class="lo">${esc(t('lst.open', 'окно открыто'))}</span>${st}</span></div>`);
+    if (!n.ok) out.push(`<div class="row k nodir">${esc(t('noDir', 'папка не отвечает'))}</div>`);
+    if (n.perm) out.push(`<div class="ask perm"><span class="k">${esc(t('perm', 'Просит разрешения:'))}</span> ${esc(n.perm.tool)}${n.perm.what ? ` · <code>${esc(n.perm.what)}</code>` : ''}</div>`);
     else if (n.ask) out.push(`<div class="ask"><span class="k">${esc(t('ask', 'Задал вопрос'))}</span>${n.question ? ` <q>${esc(n.question)}</q>` : ''}</div>`);
     // t1507: что идёт в «Роадмапе» — карта ждёт ответа (вопрос) или карты в работе.
     if (n.road && n.road.asking.length) {
@@ -76,17 +83,40 @@
     }
     if (n.prompt) out.push(`<div class="said"><span class="k">${esc(t('said', 'Ты написал в {hm}:', { hm: hm(n.prompt.at) }))}</span> <q>${esc(n.prompt.text)}</q></div>`);
     if (n.reply) out.push(`<div class="reply">${esc(n.reply.text)}</div>`);
-    out.push(`<div class="row"><span class="k">${esc(t('now', 'Сейчас:'))}</span> ${n.now ? `${esc(n.now.text)}${src(n.now.src)}` : esc(t('noData', 'нет данных'))}</div>`);
+    // «Сейчас:» рядом со строкой «Роадмап в работе» — повтор (вопрос 4А): класс dup, новый вид его прячет.
+    out.push(`<div class="row now${n.road && n.road.working.length ? ' dup' : ''}"><span class="k">${esc(t('now', 'Сейчас:'))}</span> ${n.now ? `${esc(n.now.text)}${src(n.now.src)}` : esc(t('noData', 'нет данных'))}</div>`);
     if (n.phase || n.pct) {
       const pct = n.pct ? Math.max(0, Math.min(100, n.pct.value)) : 0;
       out.push(`<div class="prog"><span class="ph">${n.phase ? esc(n.phase.text) : esc(t('pct', 'Готово:'))}</span>`
-        + (n.pct ? `<span class="track"><i style="width:${pct}%"></i></span><b>${pct}%</b> <span class="src">${n.pct.done}/${n.pct.total} · ${esc(srcName(n.pct.src))}</span>` : src(n.phase.src)) + '</div>');
+        + (n.pct ? `<span class="track"><i style="width:${pct}%"></i></span><b title="${n.pct.done}/${n.pct.total} · ${esc(srcName(n.pct.src))}">${pct}%</b> <span class="src">${n.pct.done}/${n.pct.total} · ${esc(srcName(n.pct.src))}</span>` : src(n.phase.src)) + '</div>');
     }
     const ag = n.agents.map((/** @type {any} */ a) => `<span class="ag ${DOT[a.state] || 'quiet'}" tabindex="0" data-sid="${esc(a.sid)}" title="${esc(a.title)}"><span class="dot"></span>${esc(kindName(a.kind))} <span class="s">${esc(a.state ? (STATES[a.state] ? STATES[a.state]() : a.state) : t('st.idle', 'тихо'))}</span></span>`);
     if (n.bg) ag.push(`<span class="ag quiet bg"><span class="s">${esc(t('bgMore', '+{n} в фоне', { n: n.bg }))}</span></span>`);
     if (ag.length) out.push(`<div class="agents">${ag.join('')}</div>`);
+    else if (n.open) out.push(`<div class="agents none">${esc(t('agentsNone', 'агентов нет'))}</div>`);
     out.push(`<div class="foot"><span>${esc(t('last', 'последняя работа:'))} ${n.last ? esc(dateOf(n.last.at)) : esc(t('never', 'нет данных'))}</span><span>${n.last ? esc(srcName(n.last.src)) : ''}</span></div>`);
     return out.join('');
+  }
+
+  /** Левая колонка полос (t2160, вопрос 2А): «Все закреплённые» и четыре полосы со счётом; щелчок — прокрутка, как у строки счёта (data-go). */
+  function navOf() {
+    const item = (/** @type {string} */ go, /** @type {string} */ name, /** @type {number} */ n, dot = true) => `<div class="ln ${go}${n ? '' : ' zero'}" tabindex="0" data-go="${go}">${dot ? '<span class="dot"></span>' : ''}<span class="nm2">${esc(name)}</span><span class="cn">${n}</span></div>`;
+    const count = (/** @type {string} */ lane) => nodes.filter((n) => n.lane === lane).length;
+    const NAV = /** @type {Record<string, () => string>} */ ({ wait: () => laneName('wait'), work: () => laneName('work'), done: () => t('nav.done', 'Закончил, не смотрел'), quiet: () => laneName('quiet') });
+    $('lnav').innerHTML = item('all', t('nav.all', 'Все закреплённые'), nodes.length, false) + '<div class="sep"></div>' + LANES.map((l) => item(l, NAV[l](), count(l))).join('');
+    const hint = /** @type {HTMLElement} */ (document.querySelector('#lanes .hint'));
+    hint.textContent = t('nav.hint', 'Щелчок по полосе — прокрутка к ней. Проект попадает сюда, когда его закрепили в окне «Проекты».');
+    $('upd').textContent = at ? t('upd', 'обновлено {hm}', { hm: hm(at) }) : '';
+    const link = $('link');
+    link.hidden = linked;
+    link.textContent = linked ? '' : t('noLink', 'нет связи с демоном — агентов не видно');
+  }
+
+  /** Плашка отказа над полосами (Н9): причина от главного процесса; уходит при следующем действии. @param {string} [msg] */
+  function notice(msg) {
+    const el = $('notice');
+    el.hidden = !msg;
+    el.textContent = msg || '';
   }
 
   function render() {
@@ -95,6 +125,7 @@
     const shut = shutOf();
     sum.innerHTML = '';
     bands.innerHTML = '';
+    navOf();
     if (!nodes.length) {
       bands.innerHTML = `<div id="empty">${esc(t('none', 'Закреплённых проектов нет — закрепите проект в окне «Проекты»'))}</div>`;
       return;
@@ -119,6 +150,9 @@
         el.className = 'card';
         el.tabIndex = 0;
         el.dataset.id = n.id;
+        // t2160: внимание — полоса слева в новом виде (ждёт или ошибка); полосу «Работает» держит только открытое окно — «окно открыто».
+        if (n.lane === 'wait') el.dataset.att = n.agents.some((/** @type {any} */ a) => a.state === 'error') ? 'err' : 'wait';
+        if (n.open && n.lane === 'work' && !n.agents.some((/** @type {any} */ a) => a.state === 'working')) el.dataset.open = '1';
         el.style.setProperty('--p', n.color || 'var(--accent)');
         el.title = n.path;
         el.innerHTML = full(n);
@@ -134,6 +168,8 @@
   function take(all) {
     if (!all || all.error) return;
     nodes = Array.isArray(all.nodes) ? all.nodes : [];
+    at = Number(all.at) || 0;
+    linked = all.daemon !== false;
     render();
   }
 
@@ -141,8 +177,11 @@
   function act(el) {
     const ag = /** @type {HTMLElement | null} */ (el.closest('.ag[data-sid]'));
     const card = /** @type {HTMLElement | null} */ (el.closest('.card'));
-    if (ag && card && ag.dataset.sid) return void D.tab(card.dataset.id, ag.dataset.sid);
-    if (card) return void D.project(card.dataset.id);
+    // Отказ (нет проекта, папки, вкладки) — плашкой над полосами (t2160, Н9); раньше он уходил только в журнал.
+    const shown = (/** @type {any} */ r) => notice(r && r.error ? String(r.error) : '');
+    if (ag && card && ag.dataset.sid) return void Promise.resolve(D.tab(card.dataset.id, ag.dataset.sid)).then(shown, () => {});
+    if (card) return void Promise.resolve(D.project(card.dataset.id)).then(shown, () => {});
+    notice('');
     const h = el.closest('section > h2');
     if (h) {
       const sec = /** @type {HTMLElement} */ (h.parentElement);
@@ -153,6 +192,7 @@
       return;
     }
     const chip = /** @type {HTMLElement | null} */ (el.closest('[data-go]'));
+    if (chip && chip.dataset.go === 'all') { $('scroll').scrollTop = 0; return; }
     if (chip) { const sec = document.getElementById(`band-${chip.dataset.go}`); if (sec) sec.scrollIntoView({ block: 'start' }); }
   }
 
@@ -166,7 +206,7 @@
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
     const el = /** @type {HTMLElement} */ (e.target);
-    if (!el.closest('#scroll')) return;
+    if (!el.closest('#scroll, #lanes')) return;
     e.preventDefault();
     act(el);
   });

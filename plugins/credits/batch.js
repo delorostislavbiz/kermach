@@ -66,8 +66,9 @@ const SECRET_TEXT = /sk-ant-|\bsk-[A-Za-z0-9]|ghp_|-----BEGIN [A-Z ]*PRIVATE KEY
 /** @typedef {{ batch: string, ids: string[], status: string, fetched: boolean, expires_at?: string, results_url?: string, error?: string }} Part */
 /**
  * @typedef {{ id: string, name: string, created: number, model: string, maxTokens: number, effort?: string, web: boolean, state: string, canceled?: boolean,
- *   from?: string, kind?: string, parts: Part[], items: Item[], cost: number, searches: number, priced: boolean, notified?: boolean, done?: number, error?: string }} Pack
+ *   from?: string, kind?: string, auto?: { id: string, stamp: string, worst: number }, lost?: boolean, parts: Part[], items: Item[], cost: number, searches: number, priced: boolean, notified?: boolean, done?: number, error?: string }} Pack
  * state: идёт, отменяется, готово, отменена
+ * auto — пачка автоматизации (t2137): её прогон и оценка «в худшем случае»; lost — результаты на сервере удалены, цена неизвестна
  */
 
 const z = (/** @type {number} */ n) => String(n).padStart(2, '0');
@@ -101,6 +102,64 @@ function save(dataDir, dir, packs) {
   const f = listFile(dataDir, dir);
   fs.writeFileSync(`${f}.tmp`, `${JSON.stringify({ v: 1, project: path.resolve(dir), packs }, null, 2)}\n`);
   fs.renameSync(`${f}.tmp`, f);
+}
+
+/** Пауза без цикла событий: замок списка держат миллисекунды. @param {number} ms */
+const pause = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch { /* без паузы */ } };
+/** Процесс жив. EPERM — жив, но чужой. @param {number} pid */
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return /** @type {any} */ (e).code === 'EPERM'; } };
+
+/**
+ * Замок списка пачек проекта (t2137): прочитать, изменить, записать — без пауз внутри. Список меняют разные процессы: окно, задача Планировщика,
+ * команда kermach batch, прогон автоматизации. Держат миллисекунды; старше 10 с — брошен.
+ * @template T @param {string} dataDir @param {string} dir @param {() => T} fn @returns {T}
+ */
+function withList(dataDir, dir, fn) {
+  fs.mkdirSync(home(dataDir), { recursive: true });
+  const f = `${listFile(dataDir, dir)}.lock`;
+  const until = Date.now() + 15000;
+  let fd = -1;
+  for (;;) {
+    try { fd = fs.openSync(f, 'wx'); break; } catch (e) {
+      // EPERM, EACCES — на Windows так отвечает файл, который другой процесс как раз удаляет.
+      if (!['EEXIST', 'EPERM', 'EACCES'].includes(/** @type {any} */ (e).code)) throw e;
+      try { if (Date.now() - fs.statSync(f).mtimeMs > 10000) fs.unlinkSync(f); } catch { /* уже снят */ }
+      if (Date.now() >= until) throw new Error('список пачек занят другим процессом');
+      pause(20);
+    }
+  }
+  try { return fn(); } finally {
+    try { fs.closeSync(fd); } catch { /* закрыт */ }
+    try { fs.unlinkSync(f); } catch { /* снят */ }
+  }
+}
+
+/** Опрос старше этого — брошен, даже если номер его процесса занял другой. */
+const POLL_STALE_MS = 2 * 60 * 60 * 1000;
+/**
+ * Замок опроса проекта (t2137): сервер спрашивает один процесс. Второй ждёт wait мс и уходит ни с чем. Владелец умер — замок снимается.
+ * Ответ — снять замок, или null. Это бережёт запросы; «один раз» для цены и уведомления держит запись итога под withList.
+ * @param {string} dataDir @param {string} dir @param {number} wait @returns {Promise<(() => void) | null>}
+ */
+async function pollLock(dataDir, dir, wait) {
+  fs.mkdirSync(home(dataDir), { recursive: true });
+  const f = `${listFile(dataDir, dir)}.poll`;
+  const until = Date.now() + wait;
+  const token = `${process.pid}-${crypto.randomBytes(6).toString('hex')}`;
+  for (;;) {
+    try {
+      fs.writeFileSync(f, JSON.stringify({ pid: process.pid, token }), { flag: 'wx' });
+      return () => { try { if (JSON.parse(fs.readFileSync(f, 'utf8')).token === token) fs.unlinkSync(f); } catch { /* снят */ } };
+    } catch (e) { if (!['EEXIST', 'EPERM', 'EACCES'].includes(/** @type {any} */ (e).code)) throw e; }
+    try {
+      const age = Date.now() - fs.statSync(f).mtimeMs;
+      let pid = 0;
+      try { pid = Number(JSON.parse(fs.readFileSync(f, 'utf8')).pid) || 0; } catch { /* пишется или битый */ }
+      if (age > POLL_STALE_MS || (pid ? !alive(pid) : age > 10000)) { fs.unlinkSync(f); continue; }
+    } catch { /* снят другим */ }
+    if (Date.now() >= until) return null;
+    await new Promise((r) => setTimeout(r, 100));
+  }
 }
 
 /** Папка результатов пачки. @param {string} dir @param {string} id */
@@ -190,6 +249,20 @@ function collect(dir, src) {
   const lines = (Array.isArray(src.lines) ? src.lines : String(src.lines || '').split(/\r?\n/)).map((s) => s.trim()).filter(Boolean);
   lines.forEach((l, i) => pieces.push({ name: `строка ${i + 1}`, text: l }));
   return { pieces, skipped };
+}
+
+/**
+ * Причина пропуска (collect пишет по-русски, по ней же сверяет мастер «Пачек») — на языке say: окно «Автоматизации», kermach auto, история прогона (t2141).
+ * @param {string} why @param {(key: string, ru: string, vars?: Record<string, any>) => string} say
+ */
+function skipWhy(why, say) {
+  const big = /^больше (\d+) КБ$/.exec(why);
+  if (big) return say('auto.bt.skBig', 'больше {n} КБ', { n: big[1] });
+  if (why === 'нет файла') return say('auto.bt.skNone', 'нет файла');
+  if (why === 'не файл') return say('auto.bt.skNot', 'не файл');
+  if (why === 'секрет: имя файла') return say('auto.bt.skName', 'секрет: имя файла');
+  if (why === 'секрет: ключ или пароль в тексте') return say('auto.bt.skText', 'секрет: ключ или пароль в тексте');
+  return why;
 }
 
 /** Чтение страниц (t1368): не больше 5 страниц на запрос и 20 000 токенов на страницу — так «худший случай» мастера конечен. */
@@ -363,7 +436,7 @@ const outName = (it, i) => `${String(i + 1).padStart(3, '0')}-${it.name.replace(
  * Отправить пачку: запросы → один или несколько пакетов сервера, запись в списке, requests.jsonl в папке пачки.
  * @param {string} dir @param {string} dataDir
  * @param {{ name: string, instruction?: string, model?: string, maxTokens?: number, effort?: string, web?: boolean, files?: any, cards?: string[], lines?: any, allowSecret?: string[],
- *   threshold?: number, confirm?: string, requests?: any[], items?: { name: string, file?: string }[], from?: string, kind?: string, limits?: { count?: number, bytes?: number } }} o
+ *   threshold?: number, confirm?: string, requests?: any[], items?: { name: string, file?: string }[], from?: string, kind?: string, limits?: { count?: number, bytes?: number }, auto?: { id: string, stamp: string, worst: number } }} o
  * @param {{ now?: number, key?: string }} [env]
  * @returns {Promise<Pack & { skipped?: any[] }>}
  */
@@ -405,7 +478,7 @@ async function send(dir, dataDir, o, env = {}) {
   const pack = { id, name: String(o.name || id).trim().slice(0, 120) || id, created: now, model, maxTokens: Number(reqs[0].params.max_tokens) || 0,
     effort: String((reqs[0].params.output_config && reqs[0].params.output_config.effort) || ''),
     web: !!(reqs[0].params.tools && reqs[0].params.tools.some((/** @type {any} */ t) => t.name === 'web_search')), state: 'идёт', parts, items, cost: 0, searches: 0, priced: !!rates(model),
-    ...(o.from ? { from: o.from, kind: o.kind || 'повтор' } : {}) };
+    ...(o.from ? { from: o.from, kind: o.kind || 'повтор' } : {}), ...(o.auto ? { auto: o.auto } : {}) };
   try {
     for (const ch of chunks) {
       const b = await request.call(key, 'POST', '/v1/messages/batches', { requests: ch });
@@ -414,15 +487,41 @@ async function send(dir, dataDir, o, env = {}) {
     }
   } catch (e) {
     // Часть пакетов ушла — пачка в списке с тем, что ушло, остальное помечено ошибкой: деньги за ушедшее не теряются из виду.
-    if (!parts.length) { try { fs.rmSync(pd, { recursive: true, force: true }); } catch { /* пусть лежит */ } throw e; }
+    if (!parts.length) {
+      try { fs.rmSync(pd, { recursive: true, force: true }); } catch { /* пусть лежит */ }
+      // Ушёл ли первый пакет (t2134): сервер ответил ошибкой или соединения не было — точно нет; иначе (связь оборвалась, ответ не прочитан) —
+      // неизвестно, сервер мог принять пачку. Пачка по расписанию по этой метке не повторяет срок.
+      throw posted(e, !notSent(e));
+    }
     const sent = new Set(parts.flatMap((p) => p.ids));
     for (const it of items) if (!sent.has(it.cid)) { it.state = 'ошибка'; it.error = `не отправлено: ${e instanceof Error ? e.message : e}`; }
     pack.error = `отправлено ${parts.length} из ${chunks.length} пакетов: ${e instanceof Error ? e.message : e}`;
   }
-  packs.push(pack);
-  save(dataDir, dir, packs);
-  writeSummary(dir, pack);
+  // Пакеты на сервере уже есть: сбой записи списка — тоже «ушло» (t2134).
+  try {
+    // Список перечитывается под замком (t2137): пока шла отправка, его мог изменить опрос другого процесса.
+    withList(dataDir, dir, () => { const list = load(dataDir, dir); list.push(pack); save(dataDir, dir, list); });
+    writeSummary(dir, pack);
+  } catch (e) { throw posted(e, true); }
   return { ...pack, skipped };
+}
+
+/** Коды сети, при которых запрос до сервера не дошёл: соединение не установлено. */
+const NO_LINK = ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'ENETUNREACH', 'EHOSTUNREACH'];
+/**
+ * Отправки точно не было (t2134): сервер ответил ошибкой (request.call: «API 401: …») или соединение не установилось.
+ * Обрыв связи, срок ожидания, нечитаемый ответ — не «точно»: сервер мог пачку принять. @param {any} e
+ */
+function notSent(e) {
+  if (e instanceof Error && /^API \d{3}:/.test(e.message)) return true;
+  const c = e && e.cause;
+  return !!(c && (NO_LINK.includes(c.code) || (c.errors && [...c.errors].some((/** @type {any} */ x) => x && NO_LINK.includes(x.code)))));
+}
+/** Ошибка с меткой batchPosted: true — пакет мог уйти на сервер (t2134). @param {any} e @param {boolean} maybe */
+function posted(e, maybe) {
+  const err = e instanceof Error ? e : new Error(String(e));
+  if (maybe) /** @type {any} */ (err).batchPosted = true;
+  return err;
 }
 
 /** Строка обрезанного ответа без текста (t1563): в results и итог.md. */
@@ -482,7 +581,7 @@ function writeSummary(dir, p) {
     `- Пакеты сервера: ${p.parts.map((x) => `${x.batch} (${x.status}${x.fetched ? ', скачан' : ''})`).join(', ') || '—'}`,
     `- Состояние: ${p.state}${p.error ? ` — ${p.error}` : ''}`,
     `- Запросов: ${p.items.length}; ${Object.entries(c).map(([k, v]) => `${k} ${v}`).join(', ')}`,
-    `- Цена: ${usd(p.cost)}${p.priced ? '' : ' (не полная: модели нет в таблице цен, считались только поиски)'} по usage и ценам пачек`,
+    `- Цена: ${usd(p.cost)}${p.priced ? '' : p.lost ? ' (не полная: результаты удалены сервером)' : ' (не полная: модели нет в таблице цен, считались только поиски)'} по usage и ценам пачек`,
     `- Веб-поисков: ${p.searches}${p.searches ? ` (${usd(p.searches * SEARCH_USD)}, без скидки пачки)` : ''}`,
     `- Результаты на сервере до ${ymd(p.created + KEEP_DAYS * DAY)}`, '',
     '| № | Кусок | Итог | Файл | Цена |', '|---|---|---|---|---|',
@@ -497,41 +596,108 @@ function writeSummary(dir, p) {
   fs.writeFileSync(path.join(packDir(dir, p.id), 'итог.md'), `${lines.join('\n')}\n`);
 }
 
-/** Строка расхода пачки: spend.jsonl плагина и журнал «Кредитов». @param {string} dataDir @param {string} dir @param {Pack} p @param {number} now */
+/** Есть ли уже строка расхода этой пачки (обрыв между записью строки и списка). @param {string} file @param {number} from @param {(r: any) => boolean} same */
+const written = (file, from, same) => require('../automations/spend').rowsSince(file, from).some(same);
+
+/**
+ * Строка расхода пачки: spend.jsonl плагина и журнал «Кредитов». Зовётся под замком списка. Строка этой пачки уже есть — второй нет.
+ * Пачка автоматизации (t2137): строка того же прогона (automation, stamp) — она заменяет строку с оценкой в месячном лимите (spend.monthOf),
+ * пишется и при цене 0 (резерв возвращается). Цена неполная — unpriced и остаток оценки: лимит держит «в худшем случае». Не записалась —
+ * исключение: пачка останется открытой, повторит следующий опрос.
+ * @param {string} dataDir @param {string} dir @param {Pack} p @param {number} now
+ */
 function spend(dataDir, dir, p, now) {
   const c = counts(p);
   const tok = { in: 0, out: 0, read: 0, write: 0 };
-  const row = { at: now, project: path.resolve(dir), pack: p.id, name: p.name, model: p.model, cost: r8(p.cost), searches: p.searches, requests: p.items.length, states: c,
+  const proj = path.resolve(dir);
+  const since = Math.min(p.created, now);
+  const row = { at: now, project: proj, pack: p.id, name: p.name, model: p.model, cost: r8(p.cost), searches: p.searches, requests: p.items.length, states: c,
     batches: p.parts.map((x) => x.batch), ...(p.priced ? {} : { unpriced: true }) };
-  try { fs.mkdirSync(home(dataDir), { recursive: true }); fs.appendFileSync(path.join(home(dataDir), 'spend.jsonl'), `${JSON.stringify(row)}\n`); } catch { /* журнал — не главное */ }
-  if (p.cost > 0) {
-    try {
-      fs.mkdirSync(path.join(dataDir, 'credits'), { recursive: true });
-      fs.appendFileSync(path.join(dataDir, 'credits', 'journal.jsonl'), `${JSON.stringify({ at: now, project: path.resolve(dir), session: '', model: p.model, cost: r8(p.cost), kind: 'batch', job: p.id, tokens: tok })}\n`);
-    } catch { /* журнал — не главное */ }
-  }
+  try {
+    const f = path.join(home(dataDir), 'spend.jsonl');
+    fs.mkdirSync(home(dataDir), { recursive: true });
+    if (!written(f, since, (r) => r.pack === p.id && r.project === proj)) fs.appendFileSync(f, `${JSON.stringify(row)}\n`);
+  } catch { /* журнал — не главное */ }
+  if (!(p.cost > 0) && !p.auto) return;
+  try {
+    const f = path.join(dataDir, 'credits', 'journal.jsonl');
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    if (written(f, since, (r) => r.kind === 'batch' && r.job === p.id && r.project === proj)) return;
+    const rest = p.auto && !p.priced ? Math.max(0, r8(p.auto.worst - p.cost)) : 0;
+    fs.appendFileSync(f, `${JSON.stringify({ at: now, project: proj, session: '', model: p.model, cost: r8(p.cost), kind: 'batch', job: p.id, tokens: tok,
+      ...(p.auto ? { automation: p.auto.id, stamp: p.auto.stamp, ...(p.priced ? {} : { unpriced: true, estimate: rest }) } : {}) })}\n`);
+  } catch (e) { if (p.auto) throw e; }
+}
+
+/**
+ * Результатов на сервере больше нет (t2137): пакет в архиве, или сервер отвечает 404 / не даёт адреса после 29 дней. Молодая пачка с 404 — не конец:
+ * так отвечает и чужой ключ (сменили рабочее пространство) — спросим позже. Через 30 дней — конец при любой причине.
+ * @param {Pack} p @param {any} b @param {string} msg @param {number} now
+ */
+const gone = (p, b, msg, now) => !!(b && b.archived_at) || (now - p.created > KEEP_DAYS * DAY && (/^API (404|410):/.test(msg) || !!(b && b.processing_status === 'ended' && !b.results_url)))
+  || now - p.created > (KEEP_DAYS + 1) * DAY;
+
+/** Пакет без результатов: куски — ошибка, цена неизвестна. @param {Pack} p @param {Part} part */
+function lose(p, part) {
+  const ids = new Set(part.ids);
+  for (const it of p.items) if (ids.has(it.cid) && it.state === 'ждёт') { it.state = 'ошибка'; it.error = 'результаты удалены сервером (хранятся 29 дней)'; }
+  part.fetched = true;
+  part.status = 'lost';
+  p.lost = true;
+  p.priced = false;
+  p.error = 'результаты удалены сервером, цена неизвестна';
 }
 
 /**
  * Опрос: у каждой идущей пачки спросить пакеты сервера, законченные — скачать, разобрать, итог, расход, уведомление один раз.
  * Ключ берётся, только если есть что спрашивать.
+ * t2137: опрашивают разные процессы (окно, задача Планировщика, kermach batch). Сервер спрашивает один (pollLock); итог пачки записывает тот,
+ * кто под замком списка застал её открытой, — остальные её не трогают. Уведомление о пачке автоматизации показывает не опрос, а run.settleBatches.
  * @param {string} dir @param {string} dataDir
- * @param {{ now?: number, key?: string, notify?: (p: Pack, text: string) => void, log?: (m: string) => void }} [o]
- * @returns {Promise<{ checked: number, finished: string[], errors: string[] }>}
+ * @param {{ now?: number, key?: string, wait?: number, only?: (p: Pack) => boolean, notify?: (p: Pack, text: string) => void, log?: (m: string) => void }} [o]
+ * only — какие пачки спрашивать; wait — сколько ждать чужой опрос, мс
+ * @returns {Promise<{ checked: number, finished: string[], errors: string[], busy?: boolean }>}
  */
 async function poll(dir, dataDir, o = {}) {
-  const packs = load(dataDir, dir);
-  const open = packs.filter((p) => p.state === 'идёт' || p.state === 'отменяется');
+  const isOpen = (/** @type {Pack} */ p) => (p.state === 'идёт' || p.state === 'отменяется') && (!o.only || o.only(p));
   const out = { checked: 0, finished: /** @type {string[]} */ ([]), errors: /** @type {string[]} */ ([]) };
-  if (!open.length) return out;
-  const key = o.key || await request.apiKey(dataDir);
+  if (load(dataDir, dir).some(isOpen)) {
+    const free = await pollLock(dataDir, dir, o.wait === undefined ? 15000 : o.wait);
+    if (!free) return { ...out, busy: true };
+    try { await pollOpen(dir, dataDir, o, out, isOpen); } finally { free(); }
+  }
+  // Окно проекта: итог пачек автоматизаций — в историю и уведомлением (t2137). Без окна это делает задача Планировщика.
+  if (o.notify) {
+    try { await require('../automations/run').settleBatches({ dataDir, project: dir, log: o.log || (() => {}) }); } catch (e) { out.errors.push(`итог пачки автоматизации: ${e instanceof Error ? e.message : e}`); }
+  }
+  return out;
+}
+
+/** Сам опрос под замком. @param {string} dir @param {string} dataDir @param {any} o @param {{ checked: number, finished: string[], errors: string[] }} out @param {(p: Pack) => boolean} isOpen */
+async function pollOpen(dir, dataDir, o, out, isOpen) {
+  let open = load(dataDir, dir).filter(isOpen);
+  if (!open.length) return;
   const now = o.now || Date.now();
+  // Ключа нет — не конец: спросим позже. Но срок хранения прошёл (t2137; обычная — t2141) — пачка закрывается и без ключа.
+  let key = o.key || '';
+  let keyErr = '';
+  if (!key) {
+    try { key = await request.apiKey(dataDir); } catch (e) {
+      keyErr = e instanceof Error ? e.message : String(e);
+      open = open.filter((p) => gone(p, null, keyErr, now));
+      if (!open.length) throw e;
+      out.errors.push(keyErr);
+    }
+  }
   for (const p of open) {
     for (const part of p.parts) {
       if (part.fetched) continue;
       out.checked++;
+      /** @type {any} */
+      let b = null;
       try {
-        const b = await request.call(key, 'GET', `/v1/messages/batches/${encodeURIComponent(part.batch)}`);
+        if (keyErr) throw new Error(keyErr);
+        b = await request.call(key, 'GET', `/v1/messages/batches/${encodeURIComponent(part.batch)}`);
         part.status = String(b.processing_status || part.status);
         if (b.expires_at) part.expires_at = String(b.expires_at);
         if (b.results_url) part.results_url = String(b.results_url);
@@ -545,35 +711,49 @@ async function poll(dir, dataDir, o = {}) {
         for (const l of rows) { try { take(dir, p, JSON.parse(l)); } catch (e) { out.errors.push(`${p.id}: строка результата не разобрана — ${e instanceof Error ? e.message : e}`); } }
         part.fetched = true;
       } catch (e) {
-        part.error = (e instanceof Error ? e.message : String(e)).slice(0, 300);
+        const msg = (e instanceof Error ? e.message : String(e)).slice(0, 300);
+        if (gone(p, b, msg, now)) { lose(p, part); delete part.error; continue; }
+        part.error = msg;
         out.errors.push(`${p.id} · ${part.batch}: ${part.error}`);
       }
     }
+    const ended = p.parts.every((x) => x.fetched);
+    if (p.auto && ended) {
+      // Строки куска нет или она не разобрана — за него могли взять деньги: цена неполная, оценка остаётся в лимите.
+      for (const it of p.items) if (it.state === 'ждёт') { it.state = 'ошибка'; it.error = 'сервер не прислал результат этого запроса'; p.priced = false; }
+    }
     p.cost = r8(p.items.reduce((a, it) => a + (it.cost || 0), 0));
     p.searches = p.items.reduce((a, it) => a + (it.searches || 0), 0);
-    if (p.parts.every((x) => x.fetched)) {
-      p.state = p.canceled ? 'отменена' : 'готово';
-      p.done = now;
-      out.finished.push(p.id);
-    }
+    const won = withList(dataDir, dir, () => {
+      const packs = load(dataDir, dir);
+      const i = packs.findIndex((x) => x.id === p.id);
+      // Пока шла сеть, пачку закончил другой процесс или её убрали — наш итог лишний.
+      if (i < 0 || !(packs[i].state === 'идёт' || packs[i].state === 'отменяется')) return false;
+      if (packs[i].canceled) { p.canceled = true; p.state = 'отменяется'; }
+      if (ended) {
+        p.state = p.canceled ? 'отменена' : 'готово';
+        p.done = now;
+        p.notified = true;
+        spend(dataDir, dir, p, now);
+      }
+      packs[i] = p;
+      save(dataDir, dir, packs);
+      return true;
+    });
+    if (!won) continue;
     writeSummary(dir, p);
-  }
-  save(dataDir, dir, packs);
-  for (const id of out.finished) {
-    const p = packs.find((x) => x.id === id);
-    if (!p || p.notified) continue;
-    spend(dataDir, dir, p, now);
+    if (!ended) continue;
+    out.finished.push(p.id);
     const c = counts(p);
     // Удачные — только «готово»: обрезанный ответ (кончился max_tokens, бывает и на размышлении модели) — не готовый (живой прогон t1367).
     const ok = c['готово'] || 0;
     const rest = Object.entries(c).filter(([k]) => k !== 'готово').map(([k, v]) => `${k} ${v}`).join(', ');
-    const text = `Пачка «${p.name}» ${p.state === 'отменена' ? 'отменена' : 'готова'}: ${ok} из ${p.items.length}${rest ? ` (${rest})` : ''}, $${p.cost >= 0.01 ? p.cost.toFixed(2) : p.cost}`;
-    p.notified = true;
+    const text = p.lost ? `Пачка «${p.name}»: результаты удалены сервером (хранятся ${KEEP_DAYS} дней), цена неизвестна; получено ${ok} из ${p.items.length}`
+      : `Пачка «${p.name}» ${p.state === 'отменена' ? 'отменена' : 'готова'}: ${ok} из ${p.items.length}${rest ? ` (${rest})` : ''}, $${p.cost >= 0.01 ? p.cost.toFixed(2) : p.cost}`;
     if (o.log) o.log(text);
+    if (p.auto) continue;
     try { if (o.notify) o.notify(p, text); } catch (e) { if (o.log) o.log(`уведомление не показано: ${e instanceof Error ? e.message : e}`); }
   }
-  if (out.finished.length) save(dataDir, dir, packs);
-  return out;
 }
 
 /** Пачка по номеру. @param {Pack[]} packs @param {string} id */
@@ -596,10 +776,18 @@ async function cancel(dir, dataDir, id, o = {}) {
     part.status = String((b && b.processing_status) || 'canceling');
     n++;
   }
-  p.canceled = true;
-  p.state = 'отменяется';
-  save(dataDir, dir, packs);
-  writeSummary(dir, p);
+  // Опрос другого процесса мог за это время закончить пачку (t2137) — её итог не затираем.
+  const now = withList(dataDir, dir, () => {
+    const list = load(dataDir, dir);
+    const q = find(list, id);
+    if (q.state !== 'идёт') return null;
+    for (const x of q.parts) { const mine = p.parts.find((y) => y.batch === x.batch); if (mine && !x.fetched) x.status = mine.status; }
+    q.canceled = true;
+    q.state = 'отменяется';
+    save(dataDir, dir, list);
+    return q;
+  });
+  if (now) writeSummary(dir, now);
   return { id, canceled: n };
 }
 
@@ -665,10 +853,12 @@ async function again(dir, dataDir, id, what, env = {}, opt = {}) {
 
 /** Убрать пачку из списка (папка результатов остаётся). Идущую — нельзя. @param {string} dir @param {string} dataDir @param {string} id */
 function remove(dir, dataDir, id) {
-  const packs = load(dataDir, dir);
-  const p = find(packs, id);
-  if (p.state === 'идёт' || p.state === 'отменяется') throw new Error(`пачка «${p.name}» ещё идёт — сначала «Отменить»`);
-  save(dataDir, dir, packs.filter((x) => x !== p));
+  withList(dataDir, dir, () => {
+    const packs = load(dataDir, dir);
+    const p = find(packs, id);
+    if (p.state === 'идёт' || p.state === 'отменяется') throw new Error(`пачка «${p.name}» ещё идёт — сначала «Отменить»`);
+    save(dataDir, dir, packs.filter((x) => x !== p));
+  });
   return { id, folder: packDir(dir, id) };
 }
 
@@ -697,5 +887,5 @@ function summary(dir, id) {
   try { return fs.readFileSync(path.join(packDir(dir, id), 'итог.md'), 'utf8'); } catch { return ''; }
 }
 
-module.exports = { DIR, LIMIT_COUNT, LIMIT_BYTES, KEEP_DAYS, THRESHOLD_DEF, MODEL_DEF, MAX_TOKENS_DEF, EFFORTS, EFFORT_DEF, AGAIN_MAX, THINK_ONLY, effortOf, tokensOf, FETCH_MAX_USES, FETCH_MAX_TOKENS, SEARCH_USD, projectKey, listFile, load, expand, maskRe, collect, build, split,
+module.exports = { skipWhy, DIR, LIMIT_COUNT, LIMIT_BYTES, KEEP_DAYS, THRESHOLD_DEF, MODEL_DEF, MAX_TOKENS_DEF, EFFORTS, EFFORT_DEF, AGAIN_MAX, THINK_ONLY, effortOf, tokensOf, FETCH_MAX_USES, FETCH_MAX_TOKENS, SEARCH_USD, projectKey, listFile, load, expand, maskRe, collect, build, split,
   rates, priceOf, estimate, ignore, send, poll, cancel, again, remove, view, summary, counts };

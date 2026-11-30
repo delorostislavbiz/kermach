@@ -18,6 +18,13 @@ const fillIn = (/** @type {string} */ s, /** @type {any} */ v) => (v ? String(s)
 const i18n = { t: (/** @type {string} */ k, /** @type {string} */ ru, /** @type {any} */ v) => fillIn(tr(k, ru, v), v) };
 
 const GIT_MS = 60000;
+/**
+ * Предел для git add и commit по всему дереву (t2085, d983): на большом проекте (в TERMINALUS — 70 тыс. файлов проб) add -A
+ * во временный индекс идёт дольше минуты, остановка по GIT_MS давала отказ слияния и вливание только со второго вызова.
+ * Больший предел, а не add только путей копии: снимку слияния нужна вся рабочая папка человека — по нему видно его правки
+ * в тех же файлах (mergeCopy). KERMACH_GIT_ADD_MS — для проб и медленных дисков.
+ */
+const GIT_ADD_MS = Number(process.env.KERMACH_GIT_ADD_MS) > 0 ? Number(process.env.KERMACH_GIT_ADD_MS) : 10 * 60000;
 /** Файл вне git крупнее — не копируем (кэши, дампы); .env и ключи малы. */
 const MAX_COPY_BYTES = 5 * 1024 * 1024;
 /** Всего файлов вне git в одну копию — не больше (t1065). */
@@ -49,15 +56,18 @@ const mb = (n) => `${(n / 1024 / 1024).toFixed(1)} МБ`;
 
 /**
  * nogit: true — git не запустился (ENOENT при живой папке cwd): Git не установлен или не найден (t1669, d447).
- * @param {string[]} args @param {string} cwd @param {object} [env] @returns {Promise<{ code: number, out: string, err: string, nogit?: boolean }>}
+ * timedOut: мс — git остановлен по пределу времени (t2085); err тогда — только напечатанное до остановки, причины в нём нет.
+ * @param {string[]} args @param {string} cwd @param {object} [env] @param {number} [ms] предел, по умолчанию GIT_MS
+ * @returns {Promise<{ code: number, out: string, err: string, nogit?: boolean, timedOut?: number }>}
  */
-function git(args, cwd, env) {
+function git(args, cwd, env, ms = GIT_MS) {
   return new Promise((resolve) => {
     const g = gitExe();
-    execFile(g.file, [...g.pre, ...args], { cwd, timeout: GIT_MS, windowsHide: true, maxBuffer: 64 * 1024 * 1024, encoding: 'utf8', env: env && { ...process.env, ...env } }, (e, out, err) => {
+    execFile(g.file, [...g.pre, ...args], { cwd, timeout: ms, windowsHide: true, maxBuffer: 64 * 1024 * 1024, encoding: 'utf8', env: env && { ...process.env, ...env } }, (e, out, err) => {
       const code = e ? (typeof (/** @type {any} */ (e)).code === 'number' ? /** @type {any} */ (e).code : 1) : 0;
       const nogit = !!e && (/** @type {any} */ (e)).code === 'ENOENT' && isDir(cwd);
-      resolve({ code, out: String(out || ''), err: String(err || (e && e.message) || ''), ...(nogit ? { nogit } : {}) });
+      const timedOut = !!e && (/** @type {any} */ (e)).killed === true && !!(/** @type {any} */ (e)).signal;
+      resolve({ code, out: String(out || ''), err: String(err || (e && e.message) || ''), ...(nogit ? { nogit } : {}), ...(timedOut ? { timedOut: ms } : {}) });
     });
   });
 }
@@ -128,6 +138,28 @@ async function emptyNested(dir) {
 }
 
 /**
+ * Строка причины из вывода ошибок git (t2016): первая строка error: или fatal:, иначе последняя непустая не warning:.
+ * Последней строкой бывает предупреждение про CRLF в чужом файле, а причина отказа стоит выше (d958, t2016);
+ * предупреждения причиной не считаются (t2085): в выводе только они — «git завершился с кодом N».
+ * @param {string} err @param {number} [code] @returns {string}
+ */
+function errLine(err, code) {
+  const lines = String(err || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  const own = lines.filter((s) => !/^warning: /i.test(s));
+  return lines.find((s) => /^(error|fatal): /.test(s)) || own[own.length - 1]
+    || i18n.t('worktree.err24', 'git завершился с кодом {code}', { code: code === undefined ? 1 : code });
+}
+
+/**
+ * Причина отказа git для текста (t2085): остановлен по пределу — «не уложился в N с», иначе строка ошибки (errLine).
+ * @param {{ code: number, err: string, timedOut?: number }} r @returns {string}
+ */
+function failText(r) {
+  if (r.timedOut) return i18n.t('worktree.err25', 'git не уложился в {s} с', { s: Math.round(r.timedOut / 1000) });
+  return errLine(r.err, r.code);
+}
+
+/**
  * Дерево рабочей папки со всеми правками (изменённые, новые, удалённые; .gitignore соблюдается) через свой временный индекс:
  * настоящий .git\index, ветка и файлы не меняются — как снимок точки (plugins\git\points.js).
  * untracked: false — только правки файлов под git (add -u), новые файлы вне git не берутся (t1561).
@@ -145,11 +177,11 @@ async function workTree(dir, opt = {}) {
     const skip = nested.map((n) => `:(exclude,literal)${n}`);
     const add = opt.untracked === false ? ['add', '-u'] : ['add', '-A', ...(skip.length ? ['--', '.', ...skip] : [])];
     for (const a of [['read-tree', 'HEAD'], add]) {
-      const r = await git(a, dir, env);
-      if (r.code !== 0) return { error: `git ${a[0]}: ${r.err.trim().split('\n').pop()}` };
+      const r = await git(a, dir, env, a[0] === 'add' ? GIT_ADD_MS : GIT_MS);
+      if (r.code !== 0) return { error: `git ${a[0]}: ${failText(r)}` };
     }
     const w = await git(['write-tree'], dir, env);
-    if (w.code !== 0) return { error: `git write-tree: ${w.err.trim().split('\n').pop()}` };
+    if (w.code !== 0) return { error: `git write-tree: ${failText(w)}` };
     return { tree: w.out.trim(), headTree: head.out.trim(), nested };
   } finally {
     try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* временная папка */ }
@@ -438,11 +470,11 @@ async function saveCopy(dir, message) {
   const st = await git(['status', '--porcelain'], dir);
   if (st.code !== 0) return { error: `git status: ${st.err.trim()}` };
   if (!st.out.trim()) return { saved: false };
-  const add = await git(['add', '-A'], dir);
-  if (add.code !== 0) return { error: `git add: ${add.err.trim()}` };
+  const add = await git(['add', '-A'], dir, undefined, GIT_ADD_MS);
+  if (add.code !== 0) return { error: `git add: ${failText(add)}` };
   const who = { GIT_AUTHOR_NAME: 'Kermach', GIT_AUTHOR_EMAIL: 'copy@kermach.local', GIT_COMMITTER_NAME: 'Kermach', GIT_COMMITTER_EMAIL: 'copy@kermach.local' };
-  const c = await git(['-c', 'commit.gpgsign=false', 'commit', '-q', '-m', message], dir, who);
-  if (c.code !== 0) return { error: `git commit: ${(c.err.trim() || c.out.trim())}` };
+  const c = await git(['-c', 'commit.gpgsign=false', 'commit', '-q', '-m', message], dir, who, GIT_ADD_MS);
+  if (c.code !== 0) return { error: `git commit: ${c.timedOut ? failText(c) : (c.err.trim() || c.out.trim())}` };
   return { saved: true };
 }
 
