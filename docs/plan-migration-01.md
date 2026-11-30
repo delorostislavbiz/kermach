@@ -238,7 +238,7 @@ metrics recorded; soak checklist done by the human with no blocker.
 2. Where are the existing checks ("проверки", `spikes\`)? Can they be added to the repo?
 3. Is macOS a real target now (`origin/macos` branch)? Should CI add a macOS job?
 4. Is a later protocol v2 (sequence numbers + snapshot on reconnect) acceptable, or must v1 stay forever?
-5. Preferred language for new docs and commit messages (Ukrainian / Russian / English)?
+5. Preferred language for new docs and commit messages? - Answer: - English
 
 ## 8. Deliverables checklist
 
