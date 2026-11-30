@@ -3,12 +3,14 @@
 // Защита гостя (страницы сайта внутри webview) — как в Орке (ref\orca-out\main\index.js, will-attach-webview): всё, что прислала
 // страница окна, перезаписывается здесь; preload гостя — свой (guest-preload.cjs), моста window.kermach у сайта нет.
 // Хранилище входов (cookie, localStorage) — своё у каждого проекта: постоянный partition persist:browser-<номер проекта>.
+// Проект с отметкой «Общий вход с другими проектами» (t1995, shared.js) — на общем хранилище persist:browser-shared.
 // Ссылка в новом окне (target=_blank, window.open) — новая вкладка сайта в том же окне, как в Орке (openLinkInOrcaTab).
+// Из вкладки «только для меня» — тоже «только для меня» (t1975).
 // Вкладки сайта и их адреса — tabs\<номер проекта>.browser.json, рядом с вкладками терминалов (main\tabs.js).
 // Отдельный файл, а не записи в tabs\<номер>.json: запись без живого терминала main\terminals.js запустил бы заново как терминал.
 // Плагин встроенный: plugin.json нет, общий список плагинов (main\plugins.js) его не видит; окно подключает window.js само.
-// Загрузка файла с сайта (t132) — как в Орке (handleGuestWillDownload в ref\orca-out\main\index.js): сразу в папку «Загрузки» пользователя,
-// без окна сохранения и без вопроса; занятое имя — «имя (1).расширение». Ход загрузки — строка во вкладке сайта.
+// Загрузка файла с сайта (t132, t2096): сначала вопрос во вкладке сайта «Сохранить?», файл ждёт во временной папке; после «Сохранить» —
+// в папку «Загрузки» пользователя, без окна сохранения; занятое имя — «имя (1).расширение». Ход загрузки — строка во вкладке сайта.
 const { app, BrowserWindow, dialog, ipcMain, nativeImage, screen, session, webContents } = require('electron');
 const fs = require('fs');
 const path = require('path');
@@ -23,12 +25,14 @@ const { tabKeyOf } = require('./keys');
 // Команда kermach browser (t381): канал для агента в терминале и консоль страниц с их загрузки.
 const cli = require('./cli');
 const marks = require('./marks');
+const perms = require('./perms');
+const shared = require('./shared');
 
 /**
  * @typedef {{ dataDir: string, log: (m: string) => void }} Ctx
  * pos — место вкладки в общей полосе окна, считая терминалы (t133); нет — вкладка из файла до t133, встаёт после терминалов.
  * view — вид вкладки (t207): 'mobile', 'tablet' или свой размер 'c:<id>' (t1146); нет поля — «Компьютер», как до t207.
- * @typedef {{ id: string, url: string, title: string, pos?: number, view?: string, agent?: true, human?: true, site?: string, any?: true }} BrowserTab
+ * @typedef {{ id: string, url: string, title: string, pos?: number, view?: string, agent?: true, human?: true, site?: string, any?: true, byAgent?: true }} BrowserTab
  * @typedef {{ width: number, height: number }} ViewSize
  * @typedef {{ id: string, name: string, width: number, height: number }} CustomView
  * @typedef {{ mobile: ViewSize, tablet: ViewSize, custom: CustomView[] }} Views
@@ -211,10 +215,10 @@ function applyView(g, kind, size) {
   return changed;
 }
 
-/** Постоянное хранилище сайта для проекта. @param {string} id номер проекта */
-const partitionOf = (id) => `persist:browser-${id}`;
-/** Хранилище вкладок «только для меня» (t885): отдельное от общего, куки и входы из него агенту недоступны. @param {string} id */
-const humanPartitionOf = (id) => `persist:browser-${id}-human`;
+/** Постоянное хранилище сайта для проекта; отмечен «Общий вход» (t1995) — общее. Считается на каждый вызов: отметку меняют на ходу. @param {string} id номер проекта */
+const partitionOf = (id) => shared.partitionOf(id);
+/** Хранилище вкладок «только для меня» (t885): отдельное от обычного, куки и входы из него агенту недоступны. @param {string} id */
+const humanPartitionOf = (id) => shared.humanPartitionOf(id);
 
 /** Адрес, который пускаем во вкладку: только http и https. @param {unknown} u */
 function webUrl(u) {
@@ -249,6 +253,8 @@ function clean(list) {
     // Сайт, к которому привязана отметка, и «Все сайты» (решение пользователя 09.10): без «Все сайты» агент действует только на этом сайте.
     if (x.agent && typeof t.site === 'string' && /^[0-9a-z.:\[\]-]{1,253}$/i.test(t.site)) x.site = t.site.toLowerCase();
     if (x.agent && t.any === true) x.any = true;
+    // Вкладку открыл агент (t1954, kermach browser open) — после перезапуска окна он по-прежнему может её закрыть. Только у отданной агенту.
+    if (x.agent && t.byAgent === true) x.byAgent = true;
     out.push(x);
   }
   return out;
@@ -283,8 +289,10 @@ function save(id) {
   const file = fileOf(id);
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file + '.tmp', JSON.stringify(cache.get(id), null, 2));
-    fs.renameSync(file + '.tmp', file);
+    // Имя временного файла — со случайной частью (t2096, рядом с ревью Antigravity): заранее известное имя .tmp можно подменить.
+    const tmp = `${file}.${process.pid}-${require('crypto').randomBytes(6).toString('hex')}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(cache.get(id), null, 2), { flag: 'wx' });
+    fs.renameSync(tmp, file);
   } catch (e) { c.log(`вкладки сайта не сохранены в ${file}: ${e}`); }
 }
 
@@ -326,43 +334,66 @@ function freePath(dir, name) {
   return '';
 }
 
+/** Сколько ждать ответа человека на вопрос о загрузке: дольше — загрузка отменяется. */
+const ASK_MS = 5 * 60 * 1000;
 /**
- * Загрузка с сайта: путь задаётся сразу, в этом же вызове — иначе Electron откроет окно сохранения. Не вышло — загрузка отменяется.
- * Ход загрузки уходит странице сайта, её preload отдаёт его окну (sendToHost → тег webview → строка во вкладке, window.js).
+ * Загрузки, которые ждут ответа человека или уже разрешены и идут (t2096): номер → загрузка, временная папка, гость и срок.
+ * @typedef {{ item: import('electron').DownloadItem, dir: string, name: string, wc: import('electron').WebContents, yes: boolean, timer: NodeJS.Timeout | null, done?: boolean, finish?: () => void, drop?: () => void }} Asked
+ * @type {Map<string, Asked>}
+ */
+const asking = new Map();
+
+/**
+ * Загрузка с сайта (t132, t2096). Electron требует путь сразу, в этом же вызове, иначе откроет окно сохранения. Поэтому файл качается
+ * во временную папку со случайным именем (fs.mkdtemp) и сразу ставится на паузу. Во вкладке сайта — вопрос «Сохранить?» с кнопками (window.js).
+ * «Сохранить» — загрузка продолжается, готовый файл переносится в «Загрузки» со свободным именем. «Не сохранять», 5 минут без ответа,
+ * закрытая вкладка — загрузка отменяется, временная папка удаляется. Ответ принимается только от окна, в котором эта вкладка (browser:download-answer).
+ * Раньше (t132, как в Орке) файл молча ложился в «Загрузки»: сайт мог положить туда .chm, агент — напечатать путь, человек — щёлкнуть (ревью Antigravity, S6).
  * @param {import('electron').DownloadItem} item @param {import('electron').WebContents} wc гость, с которого началась загрузка
  */
 function download(item, wc) {
   const c = /** @type {Ctx} */ (ctx);
-  /** @param {{ state: string, name: string, received?: number, total?: number }} m */
+  /** @param {{ state: string, name: string, id?: string, received?: number, total?: number, from?: string }} m */
   const tell = (m) => { if (wc && !wc.isDestroyed()) wc.send('browser:download', m); };
-  let file = '';
+  const name = safeName(item.getFilename());
+  let dir = '';
   try {
-    file = freePath(app.getPath('downloads'), safeName(item.getFilename()));
-    if (file) item.setSavePath(file);
+    dir = fs.mkdtempSync(path.join(app.getPath('temp'), 'kermach-dl-'));
+    item.setSavePath(path.join(dir, name));
   } catch (e) {
-    file = '';
     c.log(`браузер: загрузка отменена — путь не задан: ${e}`);
+    if (dir) fs.rm(dir, { recursive: true, force: true }, () => {});
+    dir = '';
   }
-  if (!file) {
+  const drop = () => { if (dir) fs.rm(dir, { recursive: true, force: true }, () => {}); };
+  if (!dir || !wc || wc.isDestroyed() || !wc.hostWebContents) {
     item.cancel();
-    tell({ state: 'failed', name: safeName(item.getFilename()) });
+    drop();
+    tell({ state: 'failed', name });
     return;
   }
-  const key = file.toLowerCase();
-  const name = path.basename(file);
-  reserved.add(key);
-  c.log(`браузер: загрузка ${String(item.getURL()).slice(0, 200)} → ${file}`);
-  tell({ state: 'start', name, received: 0, total: item.getTotalBytes() });
+  item.pause();
+  const id = require('crypto').randomBytes(9).toString('hex');
+  /** @type {Asked} */
+  const rec = { item, dir, name, wc, yes: false, timer: null };
+  asking.set(id, rec);
+  let from = '';
+  try { from = new URL(item.getURL()).host; } catch {}
+  c.log(`браузер: сайт начал загрузку ${String(item.getURL()).slice(0, 200)} — ${name}, жду ответа человека`);
+  tell({ state: 'ask', id, name, total: item.getTotalBytes(), from: from.slice(0, 200) });
+  rec.timer = setTimeout(() => answer(id, false, 'нет ответа 5 минут'), ASK_MS);
+  wc.once('destroyed', () => { if (asking.has(id) && !rec.yes) answer(id, false, 'вкладка закрыта'); });
   let last = Date.now();
   let got = 0;
   let broken = false;
   item.on('updated', (_e, state) => {
+    if (!rec.yes) return;
     // Связь оборвалась, и Chromium сам уже не докачает (свои повторы он сделал до этого): done для такой загрузки не приходит.
     // Отмена убирает недокачанный файл и заканчивает загрузку (done — cancelled), строка — о неудаче.
     if (state === 'interrupted') {
       if (broken) return;
       broken = true;
-      c.log(`браузер: загрузка прервалась: ${file}`);
+      c.log(`браузер: загрузка прервалась: ${name}`);
       tell({ state: 'interrupted', name });
       item.cancel();
       return;
@@ -373,12 +404,84 @@ function download(item, wc) {
     got = n;
     tell({ state: 'progress', name, received: n, total: item.getTotalBytes() });
   });
+  // Маленький файл Chromium докачивает и на паузе (проба t2096): тогда он ждёт ответа во временной папке, в «Загрузки» — только после «Сохранить».
+  rec.finish = () => {
+    let file = '';
+    try {
+      file = freePath(app.getPath('downloads'), name);
+      if (file) moveFile(path.join(dir, name), file, item.getURL());
+    } catch (e) {
+      c.log(`браузер: загруженный файл не перенесён в «Загрузки»: ${e}`);
+      file = '';
+    }
+    drop();
+    if (!file) { tell({ state: 'failed', name }); return; }
+    c.log(`браузер: загрузка ${String(item.getURL()).slice(0, 200)} → ${file}`);
+    tell({ state: 'completed', name: path.basename(file) });
+  };
+  rec.drop = drop;
   item.once('done', (_e, state) => {
-    reserved.delete(key);
+    if (state === 'completed') {
+      rec.done = true;
+      if (!rec.yes) return;
+      asking.delete(id);
+      if (rec.timer) clearTimeout(rec.timer);
+      rec.finish();
+      return;
+    }
+    asking.delete(id);
+    if (rec.timer) clearTimeout(rec.timer);
+    drop();
     if (broken) return;
-    if (state !== 'completed') c.log(`браузер: загрузка не закончилась (${state}): ${file}`);
+    if (rec.yes) c.log(`браузер: загрузка не закончилась (${state}): ${name}`);
     tell({ state, name });
   });
+}
+
+/**
+ * Готовый файл из временной папки — в «Загрузки». Другой диск — копия. Метку «из интернета» Chromium ставит сам (поток Zone.Identifier,
+ * проба t2096); копия между дисками может её потерять — тогда метка пишется заново, чтобы Windows спросила перед запуском.
+ * @param {string} from @param {string} to @param {string} url
+ */
+function moveFile(from, to, url) {
+  try { fs.renameSync(from, to); } catch (e) {
+    if (/** @type {any} */ (e).code !== 'EXDEV') throw e;
+    fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL);
+  }
+  if (process.platform !== 'win32') return;
+  let has = false;
+  try { has = /ZoneId\s*=\s*[34]/i.test(fs.readFileSync(`${to}:Zone.Identifier`, 'utf8')); } catch {}
+  if (has) return;
+  let host = '';
+  try { const u = new URL(url); host = /^https?:$/.test(u.protocol) ? u.href.slice(0, 2000) : ''; } catch {}
+  try { fs.writeFileSync(`${to}:Zone.Identifier`, `[ZoneTransfer]\r\nZoneId=3\r\n${host ? `HostUrl=${host}\r\n` : ''}`); } catch (e) {
+    /** @type {Ctx} */ (ctx).log(`браузер: метка «из интернета» не записана: ${to} — ${e}`);
+  }
+}
+
+/**
+ * Ответ на вопрос о загрузке (t2096). yes — продолжить и сохранить в «Загрузки», иначе отменить. Повторный ответ — false.
+ * @param {string} id @param {boolean} yes @param {string} why для журнала
+ */
+function answer(id, yes, why) {
+  const rec = asking.get(id);
+  if (!rec || rec.yes) return false;
+  if (rec.timer) { clearTimeout(rec.timer); rec.timer = null; }
+  const c = /** @type {Ctx} */ (ctx);
+  if (yes) {
+    rec.yes = true;
+    c.log(`браузер: загрузку ${rec.name} разрешил человек`);
+    if (rec.wc && !rec.wc.isDestroyed()) rec.wc.send('browser:download', { state: 'start', name: rec.name, received: 0, total: rec.item.getTotalBytes() });
+    if (rec.done && rec.finish) { asking.delete(id); rec.finish(); } else rec.item.resume();
+    return true;
+  }
+  asking.delete(id);
+  c.log(`браузер: загрузка ${rec.name} отменена — ${why}`);
+  if (!rec.done) { rec.item.cancel(); return true; }
+  // Файл уже докачан во временную папку: удаляется, строка во вкладке — «Загрузка отменена».
+  if (rec.drop) rec.drop();
+  if (rec.wc && !rec.wc.isDestroyed()) rec.wc.send('browser:download', { state: 'cancelled', name: rec.name });
+  return true;
 }
 
 /** Номера проектов, у которых есть файл вкладок сайта. */
@@ -450,24 +553,95 @@ function register(c, of) {
   cli.start(c, of);
   marks.init(c);
   // Закладки проекта (t881, marks.js): читает окно проекта; весь список пишет только оно — после записи список уходит всем окнам этого проекта.
+  // С папками (t1959) окно получает и шлёт { marks, folders } целиком; прежний вид — просто список закладок — marks.set тоже принимает.
+  // Рассылка — из marks.set (t1960): закладки меняет и агент командой kermach browser marks add | edit | move, тогда окна получают их все —
+  // иначе окно держало бы старый список и следующей своей записью стёрло бы закладку агента.
+  marks.onChange((pid, out, from) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (win.isDestroyed()) continue;
+      const wc = win.webContents;
+      if (wc.isDestroyed() || wc === from) continue;
+      const q = projectOf(wc);
+      if (q && q.id === pid) wc.send('browser:marks', out);
+    }
+  });
   ipcMain.handle('browser:marks', (e) => {
     if (!sender.allowed(e, 'browser:marks')) return sender.refused();
     const p = projectOf(e.sender);
-    return p ? marks.list(p.id) : { error: 'окно без проекта' };
+    return p ? marks.state(p.id) : { error: 'окно без проекта' };
   });
   ipcMain.handle('browser:marks-set', (e, list) => {
     if (!sender.allowed(e, 'browser:marks-set')) return sender.refused();
     const p = projectOf(e.sender);
     if (!p) return { error: 'окно без проекта' };
-    const out = marks.set(p.id, list);
+    return marks.set(p.id, list, e.sender);
+  });
+  // Разрешения агенту на проект (t1953, perms.js): читает и меняет только окно проекта (меню «⋯» на панели вкладки);
+  // после записи — всем окнам этого проекта, чтобы меню в другом окне не показывало старое.
+  perms.init(c);
+  ipcMain.handle('browser:perms', (e) => {
+    if (!sender.allowed(e, 'browser:perms')) return sender.refused();
+    const p = projectOf(e.sender);
+    return p ? perms.get(p.id) : { error: 'окно без проекта' };
+  });
+  ipcMain.handle('browser:perms-set', (e, patch) => {
+    if (!sender.allowed(e, 'browser:perms-set')) return sender.refused();
+    const p = projectOf(e.sender);
+    if (!p) return { error: 'окно без проекта' };
+    const out = perms.set(p.id, patch);
     for (const win of BrowserWindow.getAllWindows()) {
       if (win.isDestroyed()) continue;
       const wc = win.webContents;
       if (wc.isDestroyed() || wc === e.sender) continue;
       const q = projectOf(wc);
-      if (q && q.id === p.id) wc.send('browser:marks', out);
+      if (q && q.id === p.id) wc.send('browser:perms', out);
     }
     return out;
+  });
+  // Общий вход с другими проектами (t1995, shared.js): читает и меняет только окно проекта (меню «⋯»). У команды kermach browser этого нет.
+  // Включили — сначала разовый перенос своих куки проекта в общее хранилище (обычное → обычное, «только для меня» → «только для меня»),
+  // потом отметка. Ответ — новое хранилище; другие окна проекта получают его рассылкой и пересоздают теги вкладок сайта.
+  shared.init(c);
+  /** Проекты, у которых сейчас идёт перенос: повторный щелчок ждёт конца, а не начинает второй. @type {Set<string>} */
+  const switching = new Set();
+  const sharedState = (/** @type {string} */ id) => ({ on: shared.on(id), partition: partitionOf(id) });
+  ipcMain.handle('browser:shared', (e) => {
+    if (!sender.allowed(e, 'browser:shared')) return sender.refused();
+    const p = projectOf(e.sender);
+    return p ? sharedState(p.id) : { error: 'окно без проекта' };
+  });
+  ipcMain.handle('browser:shared-set', async (e, want) => {
+    if (!sender.allowed(e, 'browser:shared-set')) return sender.refused();
+    const p = projectOf(e.sender);
+    if (!p) return { error: 'окно без проекта' };
+    if (typeof want !== 'boolean') return { error: 'не то значение' };
+    if (switching.has(p.id)) return { error: 'перенос входов ещё идёт' };
+    if (want === shared.on(p.id)) return sharedState(p.id);
+    switching.add(p.id);
+    /** @type {any} */
+    let moved = null;
+    try {
+      if (want) {
+        const own = shared.ownOf(p.id);
+        const a = await shared.carry(session.fromPartition(own.part), session.fromPartition(shared.SHARED));
+        const h = await shared.carry(session.fromPartition(own.human), session.fromPartition(shared.SHARED_HUMAN));
+        moved = { cookies: a.cookies + h.cookies, sites: a.sites + h.sites, skipped: a.skipped + h.skipped, failed: a.failed + h.failed };
+        c.log(`браузер: входы проекта ${p.id} перенесены в общее хранилище — куки ${a.cookies}, сайтов ${a.sites}; «только для меня» — куки ${h.cookies}, сайтов ${h.sites}; `
+          + `пропущено сайтов, которые в общем уже есть: ${moved.skipped}${moved.failed ? `; не перенесено куки: ${moved.failed}` : ''}`);
+      }
+    } catch (err) {
+      c.log(`браузер: перенос входов проекта ${p.id} в общее хранилище оборвался: ${err}`);
+    } finally { switching.delete(p.id); }
+    shared.set(p.id, want);
+    const out = sharedState(p.id);
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (win.isDestroyed()) continue;
+      const wc = win.webContents;
+      if (wc.isDestroyed() || wc === e.sender) continue;
+      const q = projectOf(wc);
+      if (q && q.id === p.id) wc.send('browser:shared', out);
+    }
+    return { ...out, moved };
   });
   ipcMain.handle('browser:list', (e) => {
     if (!sender.allowed(e, 'browser:list')) return sender.refused();
@@ -560,6 +734,14 @@ function register(c, of) {
   });
   // «Выбрать элемент» (t39): on — включить подсветку в госте и ждать щелчка; ответ { text } — описание для агента,
   // { cancelled } — Esc, повторное нажатие кнопки или новая страница; { error }. on=false — выключить, ждущий вызов получит cancelled.
+  // Ответ человека на вопрос «Сохранить файл?» (t2096): только от страницы окна программы, в котором вкладка сайта с этой загрузкой.
+  // У гостя (страницы сайта) этого вызова нет; ответ от другого окна или по неизвестному номеру — отказ.
+  ipcMain.handle('browser:download-answer', (e, id, yes) => {
+    if (!sender.allowed(e, 'browser:download-answer')) return sender.refused();
+    const rec = typeof id === 'string' ? asking.get(id) : undefined;
+    if (!rec || rec.wc.isDestroyed() || rec.wc.hostWebContents !== e.sender) return { error: i18n.t('browser.dlNoAsk', 'нет такой загрузки') };
+    return answer(/** @type {string} */ (id), yes === true, 'человек отказался') ? {} : { error: i18n.t('browser.dlNoAsk', 'нет такой загрузки') };
+  });
   ipcMain.handle('browser:pick', (e, id, on) => {
     if (!sender.allowed(e, 'browser:pick')) return sender.refused();
     const g = guestOf(e.sender, id);
@@ -610,10 +792,11 @@ function register(c, of) {
  */
 function attach(win, p) {
   const c = /** @type {Ctx} */ (ctx);
-  const part = partitionOf(p.id);
-  const humanPart = humanPartitionOf(p.id);
   const host = win.webContents;
   host.on('will-attach-webview', (e, prefs, params) => {
+    // Хранилища — на каждый тег, а не раз на окно: «Общий вход» (t1995) меняет их, пока окно открыто.
+    const part = partitionOf(p.id);
+    const humanPart = humanPartitionOf(p.id);
     const src = webUrl(params.src);
     const human = params.partition === humanPart;
     if (!src || (params.partition !== part && !human)) {
@@ -641,7 +824,9 @@ function attach(win, p) {
     guest.once('destroyed', () => opened.delete(gid));
     // Консоль страницы для kermach browser console (t381) — с подключения тега, до первой загрузки.
     // Гость «только для меня» (t885): консоль не собирается, команды агента в нём получают отказ (cli.js, humanGuests).
-    if (guest.session === session.fromPartition(humanPart)) cli.markHuman(guest);
+    // Любое хранилище «только для меня» — своё проекта или общее (t1995): гость, подключённый до переключения «Общего входа», тоже закрыт от агента.
+    const humanGuest = guest.session === session.fromPartition(shared.ownOf(p.id).human) || guest.session === session.fromPartition(shared.SHARED_HUMAN);
+    if (humanGuest) cli.markHuman(guest);
     else cli.watch(guest);
     // Клавиши вкладок (t131): фокус внутри страницы — клавиши получает гость, окно их не видит. Как в Орке (oDr в ref\orca-out\main\index.js),
     // ловим их здесь, до страницы. Окну они идут через preload гостя (sendToHost → тег webview → window.js).
@@ -676,7 +861,10 @@ function attach(win, p) {
       }
       times.push(now);
       opened.set(gid, times);
-      if (!host.isDestroyed()) host.send('browser:open', { guest: gid, url: u, activate: disposition !== 'background-tab' });
+      // human (t1975): окно из вкладки «только для меня» — тоже «только для меня». Берём по хранилищу гостя здесь, а не только у окна:
+      // ссылка с одноразовым ключом (сброс пароля, вход по ссылке) не должна попасть в обычную вкладку, которую видит агент.
+      // Остальное наследование (вкладку открыл агент) окно решает само по номеру гостя-родителя (window.js, onOpen).
+      if (!host.isDestroyed()) host.send('browser:open', { guest: gid, url: u, activate: disposition !== 'background-tab', human: humanGuest });
       return { action: 'deny' };
     });
   });

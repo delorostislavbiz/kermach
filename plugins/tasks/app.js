@@ -10,7 +10,9 @@ const fs = require('fs');
 const path = require('path');
 const { fileURLToPath } = require('url');
 const settings = require('../../main/settings');
+const sender = require('../../main/sender');
 const i18n = require('../../main/i18n');
+const winIcon = require('../../main/win-icon');
 const store = require('./store');
 const openRules = require('./open');
 const when = require('./when');
@@ -182,7 +184,8 @@ function listAll() {
       const c = store.counts(all, t.id);
       const cardStatus = t.head && t.head.card ? store.cardStatus(p.path, t.head.card) : '';
       if (cardStatus && t.head.status !== 'сделано') cardFiles.add(path.join(p.path, '.kermach', 'roadmap', `${t.head.card}.md`));
-      return { id: t.id, level, loop: !!loop, orphan: !!orphan, error: t.error || '', head: t.head, body: t.body.slice(0, 2000), done: c.done, total: c.total, cardStatus };
+      const ag = agentLive.get(agentKey(p.path, t.id));
+      return { id: t.id, level, loop: !!loop, orphan: !!orphan, error: t.error || '', head: t.head, body: t.body.slice(0, 2000), done: c.done, total: c.total, cardStatus, ...(ag ? { agent: ag } : {}) };
     });
     const fk = Object.keys(folded).find((k) => same(k, p.path));
     return { ...p, ok, inbox: same(p.path, inboxDir()), sections: ok ? sectionsOf(p.path) : [], folded: fk ? folded[fk] : [], rows };
@@ -295,6 +298,151 @@ function fields(o) {
   return out;
 }
 
+// ---- «Решить в новой вкладке» (t2166): дело уходит агенту в новую вкладку окна своего проекта. Запуск — общий путь ядра terminals.openAgentTask
+// без cli: всегда новая вкладка, задание первым сообщением (длинное — файлом .kermach\prompts\agent-*.md). След — agent-tabs.json в папке данных
+// плагина, не в файле дела: вкладка живёт на этом компьютере. Запись «папка|номер» → { pid, sid, agent, conv }; живость сверяет lap() по демону
+// только для проектов с записями (projectTabs), окно получает её из кэша. Демон не ответил — запись остаётся, плашка прежняя.
+// revive после перезапуска меняет sid, но не номер разговора claude — по нему запись находит новую вкладку.
+
+/** @typedef {{ project: string, id: string, pid: string, sid: string, agent: string, conv: string, at: string }} AgentTab */
+const agentTabsFile = () => path.join(plugDir(), 'agent-tabs.json');
+/** @returns {Record<string, AgentTab>} */
+function agentTabsRead() {
+  try { const d = JSON.parse(fs.readFileSync(agentTabsFile(), 'utf8')); return d && typeof d === 'object' && !Array.isArray(d) ? d : {}; } catch { return {}; }
+}
+/** @param {Record<string, AgentTab>} d */
+function agentTabsWrite(d) {
+  fs.mkdirSync(plugDir(), { recursive: true });
+  const f = agentTabsFile();
+  fs.writeFileSync(f + '.tmp', JSON.stringify(d, null, 1) + '\n');
+  fs.renameSync(f + '.tmp', f);
+}
+const agentKey = (/** @type {string} */ project, /** @type {string} */ id) => `${path.resolve(project).toLowerCase()}|${id}`;
+/** Живые вкладки дел по последней сверке: ключ → { sid, agent }. @type {Map<string, { sid: string, agent: string }>} */
+const agentLive = new Map();
+/** Дела, запуск которых идёт сейчас: второй щелчок не откроет вторую вкладку. @type {Set<string>} */
+const solving = new Set();
+
+/** Сверка записей с вкладками демона; ответ — подпись для lap(). */
+async function agentTabsCheck() {
+  const all = agentTabsRead();
+  const keys = Object.keys(all);
+  if (!keys.length) { agentLive.clear(); agentSig = ''; return ''; }
+  const terms = require('../../main/terminals');
+  let changed = false;
+  for (const pid of new Set(keys.map((k) => all[k].pid))) {
+    const r = await terms.projectTabs(pid).catch((/** @type {any} */ e) => ({ error: String(e) }));
+    if (!r || 'error' in r) continue; // демон молчит: вкладка не «закрыта», плашка остаётся как была
+    const sids = new Set([...r.tabs.map((/** @type {any} */ s) => String(s.sid)), ...(r.waiting || []).map(String)]);
+    for (const k of keys) {
+      const a = all[k];
+      if (a.pid !== pid) continue;
+      if (!sids.has(a.sid)) {
+        const moved = a.conv ? r.tabs.find((/** @type {any} */ s) => s.claudeSessionId === a.conv || s.codexSessionId === a.conv) : null;
+        if (moved) { a.sid = String(moved.sid); changed = true; } else { delete all[k]; agentLive.delete(k); changed = true; log(`вкладка дела ${a.id} (${a.sid}) закрыта — плашка убрана`); continue; }
+      }
+      agentLive.set(k, { sid: a.sid, agent: a.agent });
+    }
+  }
+  for (const k of [...agentLive.keys()]) if (!all[k]) agentLive.delete(k);
+  if (changed) { try { agentTabsWrite(all); } catch (e) { log(`agent-tabs.json не записан: ${e instanceof Error ? e.message : e}`); } }
+  const now = [...agentLive].map(([k, v]) => `${k} ${v.sid}`).sort().join('\n');
+  // Первая сверка после открытия окна: lap() не шлёт «изменилось» на первом круге, а список мог уйти без плашек.
+  if (now !== agentSig && win && !win.isDestroyed()) win.webContents.send('tasks:changed');
+  agentSig = now;
+  return now;
+}
+let agentSig = '';
+
+/** Включённые и найденные агенты для меню; Claude первым — он и по умолчанию. */
+async function agentsReady() {
+  const list = await require('../../main/agents').listAsync();
+  return list.filter((a) => a.found && a.enabled).map((a) => ({ id: a.id, title: a.title }));
+}
+
+/** Первое сообщение агенту: дело целиком, без путей вне проекта. Шаблон — в отчёте t2166. @param {string} name имя проекта @param {any} t дело store.read */
+function solveText(name, t) {
+  const h = t.head || {};
+  const no = i18n.t('tasks.agentTask.none', 'нет');
+  const desc = store.bodyOf(t.body).desc;
+  const labels = String(h.labels || '').replace(/^\[|\]$/g, '').split(',').map((x) => x.trim()).filter(Boolean);
+  return [
+    i18n.t('tasks.agentTask.head', 'Дело из «Дел» Kermach: {id} в проекте «{project}». Реши его здесь, в папке проекта.', { id: t.id, project: name }),
+    '',
+    `${i18n.t('tasks.agentTask.title', 'Название')}: ${String(h.title || t.id)}`,
+    `${i18n.t('tasks.agentTask.desc', 'Описание')}:${desc ? `\n${desc}` : ` ${no}`}`,
+    `${i18n.t('tasks.agentTask.due', 'Срок')}: ${h.due ? String(h.due) : no}${h.deadline ? `; ${i18n.t('tasks.agentTask.deadline', 'дедлайн')} ${h.deadline}` : ''}`,
+    `${i18n.t('tasks.agentTask.prio', 'Приоритет')}: P${String(h.priority || '4')}`,
+    `${i18n.t('tasks.agentTask.labels', 'Метки')}: ${labels.length ? labels.join(', ') : no}`,
+    '',
+    i18n.t('tasks.agentTask.self', 'Работу делай сам, субагентов не запускай: ни фоновых, ни обычных. Ход не кончай словом «жду»: закончи вопросом человеку или сделанной работой.'),
+    i18n.t('tasks.agentTask.done', 'Когда закончишь — напиши коротко, что сделано.'),
+  ].join('\n');
+}
+
+/** Проект Kermach по папке с номером окна (projects.json, без записи «последний открытый»). @param {string} dir */
+function projectFull(dir) {
+  const projects = require('../../main/projects');
+  return projects.findByPath(projects.load(/** @type {Ctx} */ (ctx).dataDir, { log }), dir) || null;
+}
+/** Окно проекта: открыть или вывести вперёд, как переход из «Дашборда». @param {any} p */
+function windowOf(p) {
+  /** @type {any} */
+  const cc = ctx;
+  if (typeof cc.openProject === 'function') cc.openProject(p); else require('../../main/project-window').open(cc, p);
+}
+
+/**
+ * Запуск: все отказы — до окна проекта, чтобы фокус не ушёл из «Дел», пока ошибка в них. @param {string} dir @param {string} id @param {string} agentId
+ * @returns {Promise<{ ok: true, sid: string, agent: string, how: string } | { error: string }>}
+ */
+async function solve(dir, id, agentId) {
+  const fail = (/** @type {string} */ k, /** @type {string} */ ru, /** @type {any} */ v) => ({ error: i18n.t(`tasks.agentTask.${k}`, ru, v) });
+  if (same(dir, inboxDir())) return fail('noProject', 'У дела нет проекта: агенту некуда его взять. Перенесите дело в проект');
+  if (!alive.ok(dir) || !fs.existsSync(dir)) return fail('noFolder', 'Папки проекта нет: {path}', { path: dir });
+  const t = store.read(dir).find((x) => x.id === id);
+  if (!t) return fail('gone', '{id}: дела больше нет', { id });
+  if (t.error) return fail('broken', '{id}: файл дела с ошибкой — {e}', { id, e: t.error });
+  const key = agentKey(dir, id);
+  if (solving.has(key)) return fail('busy', '{id}: вкладка для этого дела уже открывается', { id });
+  solving.add(key);
+  try {
+    const a = (await require('../../main/agents').listAsync()).find((x) => x.id === agentId);
+    if (!a) return fail('noAgent', 'Агента {a} нет в программе', { a: agentId });
+    if (!a.found) return fail('notFound', '{a} не установлен на этом компьютере', { a: a.title });
+    if (!a.enabled) return fail('off', '{a} выключен: включите его в «Настройках» → «Агенты»', { a: a.title });
+    const p = projectFull(dir);
+    if (!p) return fail('noKermach', 'Этого проекта нет в списке программы');
+    const terms = require('../../main/terminals');
+    const ping = await terms.projectTabs(p.id).catch((/** @type {any} */ e) => ({ error: String(e) }));
+    if (!ping || 'error' in ping) return fail('daemon', 'Терминалы не отвечают: {e}. Вкладка не открыта', { e: ping ? ping.error : '' });
+    windowOf(p);
+    const r = await terms.openAgentTask(p, a.id, solveText(p.name, t));
+    if (!r || 'error' in r) { log(`${id}: вкладка ${a.id} в ${p.path} не открыта — ${r ? r.error : 'нет ответа'}`); return fail('failed', 'Вкладка агента не открылась: {e}', { e: r ? r.error : '' }); }
+    const sid = String(r.session.sid);
+    require('../../main/project-window').showTab(p.id, sid);
+    const all = agentTabsRead();
+    all[key] = { project: dir, id, pid: p.id, sid, agent: a.id, conv: String(r.session.claudeSessionId || r.session.codexSessionId || ''), at: new Date().toISOString() };
+    agentTabsWrite(all);
+    agentLive.set(key, { sid, agent: a.id });
+    log(`${id} → вкладка ${sid} (${a.id}) окна проекта ${p.path}, ${r.how}`);
+    if (win && !win.isDestroyed()) win.webContents.send('tasks:changed');
+    return { ok: true, sid, agent: a.title, how: r.how };
+  } finally { solving.delete(key); }
+}
+
+/** Переход на вкладку дела: sid — из своей записи, окну не верим. @param {string} dir @param {string} id */
+async function agentGo(dir, id) {
+  const rec = agentTabsRead()[agentKey(dir, id)];
+  const gone = { error: i18n.t('tasks.agentTask.tabGone', 'Вкладки агента уже нет') };
+  if (!rec) return gone;
+  const p = projectFull(dir);
+  if (!p) return gone;
+  windowOf(p);
+  require('../../main/project-window').showTab(p.id, rec.sid);
+  return { ok: true };
+}
+
 /** Вызов из окна «Дела»: живое окно, главный кадр, адрес — ровно window.html. @param {any} e @param {string} channel */
 function fromWindow(e, channel) {
   const frame = e.senderFrame;
@@ -321,6 +469,8 @@ async function lap() {
   }
   // t1163: карты открытых дел — сменился их статус, окно перечитывает плашку «tN · в работе» и закрывает дело по карте.
   for (const f of cardFiles) { const s = await fs.promises.stat(f).catch(() => null); out.push(`${f} ${s ? `${s.mtimeMs} ${s.size}` : '-'}`); }
+  // t2166: вкладка агента дела закрылась или появилась — плашку перерисовать.
+  out.push(await agentTabsCheck().catch((e) => { log(`сверка вкладок дел: ${e instanceof Error ? e.message : e}`); return ''; }));
   const now = out.sort().join('\n');
   if (sig && now !== sig && win && !win.isDestroyed()) win.webContents.send('tasks:changed');
   sig = now;
@@ -350,9 +500,12 @@ function open(project, task, view) {
   win = new BrowserWindow({
     width: 1100, height: 740, minWidth: 330, minHeight: 360, show: false, frame: false, backgroundColor: settings.background(),
     title: i18n.t('tasks.title', 'Kermach — Дела'),
+    ...winIcon.option('tasks'),
     webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
   const w = win;
+  // Свой значок и своя кнопка на панели задач (t2116).
+  winIcon.dress(w, 'tasks');
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   w.webContents.on('will-navigate', (ev) => ev.preventDefault());
   w.once('ready-to-show', () => w.show());
@@ -461,6 +614,15 @@ function register(c) {
     else if (what === 'max') win.isMaximized() ? win.unmaximize() : win.maximize();
     else if (what === 'close') win.close();
   });
+  // Шапка окна «Проекты» (t2153): число и окно. Зовёт страница программы, а не окно «Дела», поэтому проверка — sender.allowed.
+  ipcMain.handle('tasks:summary', (e) => {
+    if (!sender.allowed(e, 'tasks:summary')) return sender.refused();
+    return settings.pluginOn('tasks', true) ? summary('') : { off: true };
+  });
+  ipcMain.handle('tasks:open', (e) => {
+    if (!sender.allowed(e, 'tasks:open')) return sender.refused();
+    return open('');
+  });
   /** @param {string} ch @param {(...a: any[]) => any} fn */
   const handle = (ch, fn) => ipcMain.handle(ch, async (e, ...a) => {
     if (!fromWindow(e, ch)) return { error: 'вызов не из окна «Дела»' };
@@ -495,6 +657,10 @@ function register(c) {
   handle('tasks:comment', (p, id, text) => ({ line: store.comment(known(p), String(id), String(text || '')) }));
   handle('tasks:reopen', (p, id) => ({ changed: store.reopen(known(p), String(id)) }));
   handle('tasks:card', (p, id) => ({ card: store.toCard(known(p), String(id)) }));
+  // t2166: «Решить в новой вкладке» — агенты для меню, запуск, переход на вкладку дела.
+  handle('tasks:agents', () => agentsReady());
+  handle('tasks:solve', (p, id, agent) => solve(known(p), String(id), String(agent || '')));
+  handle('tasks:agentGo', (p, id) => agentGo(known(p), String(id)));
   handle('tasks:move', (p, id, to) => ({ changed: store.move(known(p), String(id), fields(to)) }));
   handle('tasks:sub', (p, parent, text) => {
     const w = prefsRead().nodate ? { rest: String(text || '').trim() } : when.parse(String(text || '').trim());

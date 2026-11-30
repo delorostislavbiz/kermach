@@ -651,6 +651,9 @@ async function grade(project, text, spawned = (/** @type {import('child_process'
     let so = '';
     let se = '';
     let timedOut = false;
+    // Строки, а не Buffer (t2099): иначе буква UTF-8 на стыке кусков превращается в «�».
+    p.stdout.setEncoding('utf8');
+    p.stderr.setEncoding('utf8');
     p.stdout.on('data', (b) => { so += b; });
     p.stderr.on('data', (b) => { se += b; });
     p.stdin.on('error', () => {});

@@ -351,7 +351,7 @@ Ein Abschnitt mit eigener Überschrift bleibt, wie er ist.
 | `card` | Karte, auf der es gefunden wurde | `t12` oder leer |
 | `files` | welche Dateien es betrifft | Liste `[src/cart/delivery.ts]` |
 | `date` | wann | `2026-10-12` |
-| `agent` | wer es geschrieben hat | `codex`, `Mensch` |
+| `agent` | wer es geschrieben hat | `codex`, `Mensch`; `kermach-auto <Nummer>` — Ergebnis eines Automatisierungslaufs (t1919): eine solche Notiz startet keine Automatisierungen über das Ereignis „neue Notiz“ |
 | `how` | wie verlässlich | `geprüft` — durch einen Lauf bestätigt, `Vermutung` — nicht; oder leer |
 | `until` | Haltbarkeit: der letzte Tag, an dem der Eintrag gilt | `2026-12-31` oder leer — unbefristet |
 | `repeats` | Karten, auf denen dieselbe Ursache wieder gefunden wurde | Liste `[t40, t55]` oder leer |

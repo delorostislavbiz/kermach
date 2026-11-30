@@ -117,9 +117,38 @@ function parentWindow() {
 }
 
 /**
+ * Вопрос «Выключить демона?» из значка у часов (t2116). Что будет с агентами — по коду: shutdown демона (daemon.js) пишет
+ * sessions.json и гасит деревья вкладок; при запуске вкладки поднимаются заново: Claude — с --resume, Codex — codex resume
+ * по номеру разговора, агенты из системы и «Терминал» — заново (terminals.js, шапка).
+ * @param {any[] | null} sessions @param {number} working @param {number} waiting @param {boolean} windows
+ */
+function trayAsk(sessions, working, waiting, windows) {
+  const agents = sessions ? sessions.filter((s) => s.meta && s.meta.kind && s.meta.kind !== 'shell').length : 0;
+  const what = sessions
+    ? i18n.t('tray.askCounts', 'Агентов во вкладках: {agents}, из них работают: {working}, ждут ответа: {waiting}. Вкладок всего: {tabs}.', { agents, working, waiting, tabs: sessions.length })
+    : i18n.t('stop.detailNoDaemon', 'Демон терминалов не отвечает: что делают агенты, неизвестно. Их работа прервётся.\nДемон будет погашен вместе со всеми вкладками.');
+  return {
+    type: /** @type {const} */ ('warning'),
+    title: 'Kermach',
+    message: i18n.t('tray.ask', 'Выключить демона?'),
+    detail: [what,
+      sessions ? i18n.t('tray.askWhat', 'Демон запишет список вкладок и закроет их процессы: работа агентов прервётся там, где она сейчас.') : '',
+      windows ? i18n.t('tray.askWindows', 'Окна Kermach закроются.') : '',
+      i18n.t('tray.askBack', 'При следующем запуске Kermach вкладки вернутся: Claude и Codex продолжат свои разговоры, остальные агенты и терминалы начнут заново.'),
+    ].filter(Boolean).join('\n'),
+    buttons: [i18n.t('tray.stopYes', 'Выключить демона'), i18n.t('common.cancel', 'Отмена')],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true,
+  };
+}
+
+/**
  * Остановить всё. Возвращает false, если человек отказался или остановка уже идёт.
  * Вопрос уже открыт — повторный вызов выводит его вперёд (t158), второго вопроса нет.
- * @param {{ log: (m: string) => void, link: { current: () => any, stop: () => void } }} c
+ * Значок у часов (t2116) зовёт с tray: вопрос всегда, даже когда агенты стоят, — с числом агентов и тем, что с ними будет;
+ * tray.windows — открыты ли окна Kermach (тогда они закроются). Кнопка «Остановить всё» окна зовёт без tray, как раньше.
+ * @param {{ log: (m: string) => void, link: { current: () => any, stop: () => void }, tray?: { windows: boolean } }} c
  * @returns {Promise<boolean>}
  */
 async function stopAll(c) {
@@ -153,9 +182,9 @@ async function stopAll(c) {
       const working = sessions ? sessions.filter((/** @type {any} */ s) => s.state === 'working').length : 0;
       const waiting = sessions ? sessions.filter((/** @type {any} */ s) => s.state === 'waiting').length : 0;
       if (!sessions) c.log(`полная остановка: демон ${pid} не ответил на list за ${ANSWER_MS} мс`);
-      if (!sessions || working || waiting) {
+      if (c.tray || !sessions || working || waiting) {
         const parts = sessions ? [working ? i18n.t('stop.working', 'работают: {n}', { n: working }) : '', waiting ? i18n.t('stop.waiting', 'ждут ответа: {n}', { n: waiting }) : ''].filter(Boolean).join(', ') : i18n.t('stop.unknown', 'не известны: демон не отвечает');
-        const opts = {
+        const opts = c.tray ? trayAsk(sessions, working, waiting, c.tray.windows) : {
           type: /** @type {const} */ ('warning'),
           title: 'Kermach',
           message: i18n.t('stop.ask', 'Остановить всё?'),
@@ -176,12 +205,13 @@ async function stopAll(c) {
           asking = null;
           if (p.own && !p.win.isDestroyed()) p.win.destroy();
         }
+        const from = c.tray ? ' из значка у часов' : '';
         if (response !== 0) {
-          c.log(`полная остановка: отказ (агенты ${parts})`);
+          c.log(`полная остановка${from}: отказ (агенты ${parts || 'стоят'})`);
           if (own) d.close();
           return false;
         }
-        c.log(`полная остановка: подтверждена (агенты ${parts})`);
+        c.log(`полная остановка${from}: подтверждена (агенты ${parts || 'стоят'})`);
       }
       stopping = true;
       c.log(`полная остановка: демон ${pid}, вкладок ${sessions ? sessions.length : 'неизвестно'}`);
@@ -218,4 +248,4 @@ async function stopAll(c) {
 /** Остановка подтверждена и идёт: программа скоро выйдет. */
 const stopping_ = () => stopping;
 
-module.exports = { stopAll, stopping: stopping_, treeOf, sameNow, ANSWER_MS, DAEMON_EXIT_MS, STOP_MS, STOP_SILENT_MS };
+module.exports = { stopAll, trayAsk, stopping: stopping_, treeOf, sameNow, ANSWER_MS, DAEMON_EXIT_MS, STOP_MS, STOP_SILENT_MS };

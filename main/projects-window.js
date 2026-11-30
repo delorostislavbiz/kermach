@@ -17,6 +17,8 @@ const windowButtons = require('./window-buttons');
 const catalog = require('./agents');
 const worktree = require('./worktree');
 const newProject = require('./new-project');
+// Срок ответа демона на list (t2022): демон завис — окно показывает проекты без чисел вкладок, а не ждёт вечно.
+const { ANSWER_MS } = require('../daemon/client');
 
 /**
  * data — общий на процесс список проектов: его же меняет запуск с --project. Нет — читается здесь.
@@ -38,10 +40,13 @@ let win = null;
 
 /**
  * Вид окна: ключи свёрнутых групп — номер группы или '_none' для «Без группы» (projects-page.js). «Закреплённые» не сворачиваются.
- * mode — 'list' или 'tiles' (плитка).
+ * mode — 'list' или 'tiles' (плитка). section — раздел левой колонки (t2155): 'wait', 'run', 'all', 'pin' или 'g:<номер группы>' ('g:_none' — «Без группы»);
+ * без сохранённого — 'all': пробы ищут строки учебных проектов без группы.
  */
-/** @type {{ collapsed: string[], mode: 'list' | 'tiles' }} */
-let view = { collapsed: [], mode: 'list' };
+/** @type {{ collapsed: string[], mode: 'list' | 'tiles', section: string }} */
+let view = { collapsed: [], mode: 'list', section: 'all' };
+/** Раздел левой колонки, который можно запомнить (t2155). @param {unknown} s */
+const isSection = (s) => typeof s === 'string' && s.length <= 200 && /^(wait|run|all|pin|g:.+)$/.test(s);
 let viewFile = '';
 
 /** Читает вид один раз на процесс. Нет файла или он испорчен — всё развёрнуто, вид — список. @param {string} dataDir */
@@ -51,6 +56,7 @@ function loadView(dataDir) {
     const raw = JSON.parse(fs.readFileSync(viewFile, 'utf8'));
     if (raw && raw.v === 1 && Array.isArray(raw.collapsed)) view.collapsed = raw.collapsed.filter((k) => typeof k === 'string');
     if (raw && raw.v === 1 && raw.mode === 'tiles') view.mode = 'tiles';
+    if (raw && raw.v === 1 && isSection(raw.section)) view.section = raw.section;
   } catch {}
 }
 
@@ -86,7 +92,7 @@ async function counts() {
   const bg = {};
   if (!client) return { n, agents, kinds, states, bg };
   try {
-    for (const s of (await client.request('list')).sessions) {
+    for (const s of (await client.request('list', {}, undefined, ANSWER_MS)).sessions) {
       if (!s.project) continue;
       const id = projects.projectId(s.project);
       if (s.meta && s.meta.hidden) { bg[id] = (bg[id] || 0) + 1; continue; }
@@ -107,6 +113,41 @@ async function counts() {
   return { n, agents, kinds, states, bg };
 }
 
+/**
+ * «Добавить папку» (кнопка окна «Проекты» и «Открыть как проект» из терминала, t2167): проверка папки и запись в список.
+ * @param {Ctx} c @param {unknown} dir
+ * @returns {Promise<{ project: import('./projects').Project, added: boolean, error?: undefined } | { error: string }>}
+ */
+async function addFolder(c, dir) {
+  if (typeof dir !== 'string' || !dir) return { error: i18n.t('projects.err3', 'не указана папка') };
+  const p = projects.normPath(dir);
+  // Сетевой путь на выключенном компьютере statSync держал бы все окна 21 с (t1300).
+  const st = await alive.state(p);
+  if (st === 'slow') return { error: i18n.t('dialogs.dirSlow', 'Папка не отвечает: {p}', { p }) };
+  if (st !== 'dir') return { error: i18n.t('projects.noDir', 'нет такой папки: {p}', { p }) };
+  const r = projects.add(c.dataDir, /** @type {any} */ (data), p);
+  c.log(r.added ? `добавлен проект ${r.project.path}` : `проект уже в списке: ${r.project.path}`);
+  if (r.added) changed();
+  return r;
+}
+
+/**
+ * «Открыть как проект» по пути из терминала (t2167): тот же путь, что «Добавить папку», потом то же, что щелчок по проекту в окне «Проекты».
+ * Папка уже в списке — открывается её окно (открытое выходит вперёд), второго проекта нет.
+ * @param {Ctx} c @param {string} dir
+ * @returns {Promise<{ id: string, added: boolean, error?: undefined } | { error: string }>}
+ */
+async function openFolder(c, dir) {
+  register(c);
+  const r = await addFolder(c, dir);
+  if (r.error !== undefined) return r;
+  const p = /** @type {import('./projects').Project} */ (r.project);
+  projects.remember(c.dataDir, /** @type {any} */ (data), p.path);
+  changed();
+  if (c.openProject) c.openProject(p);
+  return { id: p.id, added: !!r.added };
+}
+
 /** Обработчики — один раз на процесс: ipcMain не даёт повесить второй handle на тот же канал. @param {Ctx} c */
 function register(c) {
   if (ctx) return;
@@ -116,12 +157,15 @@ function register(c) {
   alive.onChange(() => changed());
   windowState.init(c.dataDir, c.log);
   settings.register(c);
+  // Свои svg-иконки (t2117, t2124): preload.cjs зовёт tabIcons:list синхронно — без обработчика окно виснет после reload.
+  require('./tab-look').initIcons(c);
   require('../plugins/browser/main').registerSwitch(c);
   require('../plugins/automations/app').register(c);
   // «Дела» (t1159): окно на все проекты; строка в окне проекта зовёт его через main.js плагина.
   require('../plugins/tasks/app').register(c);
   // Значок «ждут вас» у проектов (t1127): живые терминалы — от того же клиента демона, что числа запущенных.
-  require('../plugins/history/app').register(c, async () => (client ? (await client.request('list')).sessions : []));
+  // Срок ANSWER_MS (t2022): демон завис — terminals плагина отвечает { error }, значки без пометки «идёт во вкладке».
+  require('../plugins/history/app').register(c, async () => (client ? (await client.request('list', {}, undefined, ANSWER_MS)).sessions : []));
   loadView(c.dataDir);
   // Список рисуется сразу, без чисел; демон ответил — числа появляются, дальше обновляются по его событиям.
   // Связь оборвалась и вернулась — числа снова от нового клиента (t125).
@@ -140,7 +184,7 @@ function register(c) {
     const d = /** @type {import('./projects').ProjectsData} */ (data);
     catalog.pokeShells();
     const { n, agents, kinds, states, bg } = await counts();
-    return { groups: d.groups, projects: d.projects, counts: n, agents, kinds, states, collapsed: view.collapsed, mode: view.mode, bg };
+    return { groups: d.groups, projects: d.projects, counts: n, agents, kinds, states, collapsed: view.collapsed, mode: view.mode, section: view.section, bg };
   });
   // Свернуть или развернуть группы: keys — номера групп ('_none' — «Без группы»), shut — свернуть или развернуть.
   ipcMain.handle('projects:collapse', (e, keys, shut) => {
@@ -160,6 +204,14 @@ function register(c) {
     saveView();
     return { ok: true, mode };
   });
+  // Раздел левой колонки (t2155): запоминается между запусками.
+  ipcMain.handle('projects:section', (e, section) => {
+    if (!sender.allowed(e, 'projects:section')) return sender.refused();
+    if (!isSection(section)) return { error: i18n.t('projects.errSection', 'нет такого раздела: {section}', { section: String(section).slice(0, 60) }) };
+    view.section = section;
+    saveView();
+    return { ok: true, section };
+  });
   // Системное окно выбора папки. Отмена — пустая строка.
   // kind 'new' — папка для нового проекта (t1174): свой заголовок, можно создать папку.
   ipcMain.handle('projects:pick', async (e, kind) => {
@@ -173,16 +225,7 @@ function register(c) {
   });
   ipcMain.handle('projects:add', async (e, dir) => {
     if (!sender.allowed(e, 'projects:add')) return sender.refused();
-    if (typeof dir !== 'string' || !dir) return { error: i18n.t('projects.err3', 'не указана папка') };
-    const p = projects.normPath(dir);
-    // Сетевой путь на выключенном компьютере statSync держал бы все окна 21 с (t1300).
-    const st = await alive.state(p);
-    if (st === 'slow') return { error: i18n.t('dialogs.dirSlow', 'Папка не отвечает: {p}', { p }) };
-    if (st !== 'dir') return { error: i18n.t('projects.noDir', 'нет такой папки: {p}', { p }) };
-    const r = projects.add(c.dataDir, /** @type {any} */ (data), p);
-    c.log(r.added ? `добавлен проект ${r.project.path}` : `проект уже в списке: ${r.project.path}`);
-    if (r.added) changed();
-    return r;
+    return addFolder(c, dir);
   });
   // Чистая папка данных Орку сама не читает (t1206); пустое окно «Проекты» предлагает перенос кнопкой, если Орка есть (t1266).
   ipcMain.handle('projects:orcaHas', (e) => {
@@ -398,6 +441,21 @@ function register(c) {
     changed();
     return r;
   });
+  // Поставить группу на место index (t2155, перетаскивание в левой колонке): шагами «Выше» и «Ниже», файл тот же, что у меню группы.
+  ipcMain.handle('projects:groupPlace', (e, id, index) => {
+    if (!sender.allowed(e, 'projects:groupPlace')) return sender.refused();
+    const d = /** @type {import('./projects').ProjectsData} */ (data);
+    const from = d.groups.findIndex((g) => g.id === String(id));
+    const to = Math.max(0, Math.min(d.groups.length - 1, Math.trunc(Number(index))));
+    if (from < 0 || !Number.isFinite(to)) return { error: i18n.t('projects.err29', 'нет группы {id}', { id: String(id) }) };
+    const step = to > from ? 1 : -1;
+    for (let i = from; i !== to; i += step) {
+      const r = projects.moveGroup(c.dataDir, /** @type {any} */ (data), String(id), step);
+      if ('error' in r) return r;
+    }
+    if (from !== to) { c.log(`группа ${id} перенесена на место ${to + 1}`); changed(); }
+    return { ok: true };
+  });
   // Удалить группу: проекты остаются и уходят в «Без группы». Ключ группы убирается из свёрнутых.
   ipcMain.handle('projects:groupRemove', (e, id) => {
     if (!sender.allowed(e, 'projects:groupRemove')) return sender.refused();
@@ -544,7 +602,8 @@ function open(c, opt = {}) {
     win.focus();
     return win;
   }
-  const pl = windowState.place('projects', 820, 760);
+  // Новое окно — 1100 (t2171, ответ Ростислава 25.11 на вопрос 7): левая колонка разделов и таблица помещаются; сохранённый размер не меняется.
+  const pl = windowState.place('projects', 1100, 760);
   win = new BrowserWindow({
     ...pl.bounds,
     minWidth: 480,
@@ -560,6 +619,7 @@ function open(c, opt = {}) {
   settings.dress(win);
   // macOS (t222-Б): у окна нет своего меню, меню — одно на программу (main.js).
   if (process.platform !== 'darwin') win.setMenu(null);
+  // Значок и appId программы (t2129): «Проекты» живёт под закреплённым значком Kermach, своего значка у окна нет (было у t2116).
   // Заголовок окна — document.title страницы: его переводит словарь языка (<title data-i18n>, t329), смена языка меняет и панель задач.
   windowState.track(win, 'projects', pl);
   if (opt.show !== false) win.once('ready-to-show', () => (pl.maximized ? win?.maximize() : win?.show()));
@@ -585,4 +645,4 @@ function remember(dir) {
   return p;
 }
 
-module.exports = { open, changed, current, remember };
+module.exports = { open, changed, current, remember, openFolder };

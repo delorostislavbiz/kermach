@@ -59,5 +59,16 @@
     return '';
   }
 
-  /** @type {any} */ (globalThis).Keys = { mac: /Mac/.test(globalThis.navigator ? navigator.platform : ''), mod, zoom, tab, clip, tabCmd };
+  /**
+   * Проект по номеру (t2073): Ctrl+1…Ctrl+9 (Mac — Cmd) — строка 1…9 раздела «Проекты» левой панели; 0 — не эта клавиша.
+   * По физической клавише (ev.code) — работает при любой раскладке; цифры цифровой клавиатуры не берём. Shift — не эта клавиша.
+   * @param {K} ev @param {boolean} mac
+   */
+  function project(ev, mac) {
+    if (!mod(ev, mac) || ev.shiftKey) return 0;
+    const m = /^Digit([1-9])$/.exec(ev.code);
+    return m ? Number(m[1]) : 0;
+  }
+
+  /** @type {any} */ (globalThis).Keys = { mac: /Mac/.test(globalThis.navigator ? navigator.platform : ''), mod, zoom, tab, clip, tabCmd, project };
 })();

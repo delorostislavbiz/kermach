@@ -14,7 +14,7 @@
 // - вкладка по умолчанию — последняя показанная вкладка сайта окна, а не папка (у Орки — worktree по cwd).
 // Канал — именованный канал Windows или файл сокета: страница сайта до него не дотянется (fetch умеет только http, а не \\.\pipe\…).
 // Имена переменных без KEY, TOKEN, SECRET: Codex такие из окружения команд может вычищать.
-const { webContents } = require('electron');
+const { webContents, nativeImage } = require('electron');
 const crypto = require('crypto');
 const fs = require('fs');
 const net = require('net');
@@ -26,6 +26,7 @@ const pasteFiles = require('../../main/paste-files');
 const settings = require('../../main/settings');
 const { CONTROL } = require('./grab');
 const marks = require('./marks');
+const perms = require('./perms');
 
 /** Папка команды: kermach.cmd (Windows) и kermach (sh: Git Bash у Claude, Mac); сам скрипт — в lib\ под ней, вне PATH (t388). */
 const BIN = path.join(__dirname, '..', '..', 'bin');
@@ -43,7 +44,7 @@ const LIMIT = { req: 64 * 1024, text: 20000, textMax: 200000, logs: 500, logShow
 
 /** @typedef {{ dataDir: string, log: (m: string) => void }} Ctx */
 /** @typedef {{ level: string, text: string, src: string, at: number }} Entry */
-/** @typedef {{ n: number, guest: number, url: string, title: string, active: boolean, agent: boolean, human: boolean, site: string, any: boolean }} Tab */
+/** @typedef {{ n: number, guest: number, url: string, title: string, active: boolean, agent: boolean, human: boolean, site: string, any: boolean, byAgent: boolean }} Tab */
 
 /** @type {Ctx | null} */
 let ctx = null;
@@ -126,11 +127,13 @@ function envFor(p, extra) {
 /**
  * Подсказка агенту (t389, t1277): агент во вкладке знает, что он в Kermach, и какие команды у программы есть — только включённых плагинов.
  * Действия браузера (t382) — только во вкладках с «Агенту»: подсказка говорит, что отметку ставит человек, — агент попросит, а не будет искать обход.
+ * Своя вкладка агента (open) сразу и на все сайты (t2036): это говорят --help и вывод open («Агенту» и «Все сайты»), не подсказка —
+ * в ней 150 слов, предел t389-hint, места нет.
  * Идёт в каждый разговор — коротко, до 150 слов; подробности агент берёт из --help.
  * Только знаки из cmd-shim SAFE, без кавычек: у установки через npm без обёртки текст пошёл бы через cmd.exe.
  */
 const HINT = 'kermach browser - built-in browser tabs, not Chrome: reads text, console, screenshot of any tab but only-for-me ones, '
-  + 'click, fill, goto, eval only in tabs the user marked Agent - otherwise ask the user to mark it.';
+  + 'click, fill, goto, eval only in tabs marked Agent. Need one: kermach browser open URL, if refused ask the user.';
 /** Команды по плагинам: плагин выключен — строки нет. null — команда ядра, есть всегда. @type {[string | null, string][]} */
 const COMMANDS = [
   ['browser', HINT],
@@ -141,13 +144,16 @@ const COMMANDS = [
   // t1760: повторное задание тому же агенту — в его открытую вкладку, а не в новую; агент не должен просить «новую вкладку» сам.
   [null, 'kermach agent - task for another agent: claude, codex, grok and others. A repeat task goes into its open tab, --new opens another. kermach agent list shows them.'],
   [null, 'kermach sessions - tabs of all projects.'],
-  [null, 'kermach copy - git copy of the project with own branch for risky edits.'],
+  [null, 'kermach copy - git copy with own branch for risky edits.'],
+  // t2107: автоматизацию человек просит создать прямо в чате — агент сначала читает инструкцию kermach auto guide.
+  // Ради неё сокращены вступление и строка copy: подсказка упиралась в 150 слов (t389-hint).
+  ['automations', 'kermach auto - automations, read kermach auto guide before creating one.'],
 ];
 
 /** Текст подсказки по включённым плагинам. @returns {string} */
 function hintText() {
   const lines = COMMANDS.filter(([id]) => !id || settings.pluginOn(id)).map(([, t]) => t);
-  return ['You run in a terminal tab of Kermach, a desktop app for Claude Code and Codex, the project is the current folder.',
+  return ['You run in a Kermach terminal tab, the project is the current folder.',
     'Kermach commands:', ...lines, 'Details: kermach COMMAND --help.'].join(' ');
 }
 
@@ -234,6 +240,8 @@ async function tabsOf(host) {
     agent: !!(t && t.agent === true),
     site: clean(t && t.site).toLowerCase().slice(0, 300),
     any: !!(t && t.any === true),
+    // Открыл агент командой open (t1954) — только такую он может закрыть. Вкладка человека «только для меня» агентской не бывает.
+    byAgent: !!(t && t.byAgent === true && t.agent === true) && !humanGuests.has(Number(t && t.guest)),
   }));
 }
 
@@ -272,9 +280,166 @@ const busy = new Map();
  *   (агент в своём терминале), а скрытую Chromium не рисует и мышь в неё не попадает. Нажатие — с признаком жеста пользователя;
  * - ссылки живут в изолированном мире страницы: страница их не видит и не подменит, новая страница сбрасывает их сама.
  */
-const ACTS = new Set(['snapshot', 'click', 'fill', 'keypress', 'goto', 'back', 'reload', 'scroll', 'wait', 'eval']);
-/** Пределы действий: элементов в snapshot, длина значения и кода, ожидание загрузки и wait, ответ eval. */
-const ACT = { refs: 300, value: 10000, load: 15000, waitMax: 15000, evalOut: 20000 };
+const ACTS = new Set(['snapshot', 'click', 'fill', 'keypress', 'goto', 'back', 'reload', 'scroll', 'wait', 'eval', 'upload']);
+/** Пределы действий: элементов в snapshot, длина значения и кода, ожидание загрузки и wait, ответ eval, размер файла upload (t1962). */
+const ACT = { refs: 300, value: 10000, load: 15000, waitMax: 15000, evalOut: 20000, upload: 20 * 1024 * 1024 };
+/** Тип файла по расширению для upload: страницы смотрят file.type (медиатека принимает только картинки). Нет в списке — пусто, как у браузера. */
+const MIME = {
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', svg: 'image/svg+xml', ico: 'image/x-icon', bmp: 'image/bmp',
+  pdf: 'application/pdf', txt: 'text/plain', csv: 'text/csv', json: 'application/json', xml: 'application/xml', zip: 'application/zip', html: 'text/html', css: 'text/css',
+  mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg',
+  doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+};
+/** Имя снимка kermach browser shot во временной папке (paste-files.js, newFile). */
+const SHOT_NAME = /^kermach-paste-[\w-]{1,80}\.png$/i;
+
+/**
+ * Снимок всей страницы, kermach browser shot --full (t1963). Предел высоты — в точках картинки (CSS-высота × масштаб экрана):
+ * PNG 1400×16000 — ~90 МБ несжатых точек в памяти главного процесса. Срок — на весь снимок, settle — пауза после прокрутки.
+ */
+const FULL = { maxPx: 16000, wait: 30000, settle: 80 };
+/** Снимки всей страницы одной вкладки — по очереди: оба прокручивают одну страницу. Номер гостя → последний снимок. @type {Map<number, Promise<unknown>>} */
+const fullQueue = new Map();
+
+/**
+ * Снимок всей страницы по высоте — склейкой. Вкладка сайта в Electron (webview) рисует только видимую часть: протокол отладки
+ * с captureBeyondViewport отдаёт эту часть, повторённую плиткой на всю высоту (проба t1963). Поэтому страница прокручивается
+ * на экран за шагом, каждый экран снимается capturePage (он рисует и скрытое окно), куски складываются в одну картинку;
+ * прокрутка страницы потом возвращается. Закреплённое (position: fixed, sticky) — только в первом куске, дальше спрятано (HIDE_PINNED).
+ * Ширина — как у обычного снимка. Страница выше предела — снимок её верха до предела, cut: true. Вкладка уже видна Chromium (reveal в shot).
+ * @param {Electron.WebContents} g
+ * @returns {Promise<{ png: Buffer, pageWidth: number, pageHeight: number, shotHeight: number, cut: boolean, dpr: number }>}
+ */
+function fullShot(g) {
+  const run = (fullQueue.get(g.id) || Promise.resolve()).catch(() => {}).then(() => fullShotNow(g));
+  fullQueue.set(g.id, run);
+  run.catch(() => {}).finally(() => { if (fullQueue.get(g.id) === run) fullQueue.delete(g.id); });
+  return run;
+}
+
+/**
+ * Спрятать закреплённое (position: fixed и sticky) на время склейки: visibility hidden с !important, прежнее значение — в списке
+ * изолированного мира (страница его не видит). Место в разметке остаётся, вёрстка не сдвигается. Возвращает, сколько спрятано.
+ */
+const HIDE_PINNED = `(() => {
+  const list = [];
+  for (const el of document.querySelectorAll("body *")) {
+    const p = getComputedStyle(el).position;
+    if (p !== "fixed" && p !== "sticky") continue;
+    // sticky ниже первого экрана ещё не снят — его оставляем на своём месте.
+    if (p === "sticky" && el.getBoundingClientRect().top >= innerHeight) continue;
+    list.push([el, el.style.getPropertyValue("visibility"), el.style.getPropertyPriority("visibility")]);
+    el.style.setProperty("visibility", "hidden", "important");
+  }
+  window.__t1963pinned = list;
+  return list.length;
+})()`;
+/** Вернуть закреплённому прежний visibility. */
+const SHOW_PINNED = `(() => {
+  for (const [el, v, p] of window.__t1963pinned || []) { if (v) el.style.setProperty("visibility", v, p); else el.style.removeProperty("visibility"); }
+  window.__t1963pinned = null;
+})()`;
+
+/** @param {Electron.WebContents} g */
+async function fullShotNow(g) {
+  if (g.isDestroyed()) throw new Error('вкладку закрыли');
+  const deadline = Date.now() + FULL.wait;
+  const left = () => {
+    const ms = Math.min(LIMIT.wait, deadline - Date.now());
+    if (ms <= 0) throw new Error(`страница не снялась за ${FULL.wait / 1000} с`);
+    return ms;
+  };
+  // Свой изолированный мир: страница не подменит scrollTo и devicePixelRatio. DOM и прокрутка общие с ней.
+  const inPage = (/** @type {string} */ code, ms = left()) => within(g.executeJavaScriptInIsolatedWorld(WORLD, [{ code }]), ms, 'страница не ответила за 8 с');
+  /** @type {any} */
+  const m = await inPage(`(() => {
+    const d = document.documentElement, se = document.scrollingElement || d;
+    return { h: Math.max(se.scrollHeight, d.scrollHeight, document.body ? document.body.scrollHeight : 0), vh: innerHeight, x: scrollX, y: scrollY, dpr: devicePixelRatio };
+  })()`);
+  const dpr = Number(m && m.dpr) > 0 ? Number(m.dpr) : 1;
+  const vh = Math.max(1, Number(m && m.vh) || 0);
+  const pageHeight = Math.max(1, Math.ceil(Number(m && m.h) || 0));
+  const shotHeight = Math.min(pageHeight, Math.max(1, Math.floor(FULL.maxPx / dpr)));
+  const H = Math.max(1, Math.round(shotHeight * dpr));
+  const to = (/** @type {number} */ x, /** @type {number} */ y) => `(() => { scrollTo({ left: ${x}, top: ${y}, behavior: "instant" }); return scrollY; })()`;
+  /** @type {Buffer | null} */
+  let out = null;
+  let W = 0;
+  let hidden = 0;
+  try {
+    for (let y = 0; y < shotHeight;) {
+      const sy = Number(await inPage(to(Number(m.x) || 0, y))) || 0;
+      await new Promise((r) => setTimeout(r, FULL.settle));
+      const img = await within(g.capturePage(), left(), 'страница не нарисовалась за 8 с');
+      if (img.isEmpty()) throw new Error('кусок снимка пустой — страница ещё не нарисована');
+      const sz = img.getSize();
+      if (!out) { W = sz.width; out = Buffer.alloc(W * H * 4, 255); }
+      if (sz.width !== W) throw new Error(`ширина страницы сменилась во время снимка: ${W} → ${sz.width}`);
+      // Кусок [y, end) страницы в CSS-пикселях: в картинке он с позиции y, в кадре — с (y − прокрутка); последний шаг страница не докручивает.
+      // Нижние 2 CSS-пикселя кадра не берём, если кадр не последний: при дробном масштабе экрана (1,104) нижняя строка кадра
+      // дорисована наполовину — белая линия на стыке. Последний кадр (низ страницы или предел в нём) берём до конца.
+      // Прокрутка бывает дробной (2170,9 при пределе 2171) — «последний кадр» с запасом в 2 px.
+      const last = sy + vh >= shotHeight - 2;
+      const end = last ? shotHeight : Math.min(sy + Math.max(1, vh - 2), shotHeight);
+      const at = Math.round(y * dpr);
+      const top = Math.max(0, Math.round((y - sy) * dpr));
+      const rows = Math.min(Math.round(end * dpr) - at, sz.height - top, H - at);
+      if (rows <= 0) throw new Error(`страница не прокрутилась: шаг ${Math.round(y)} px, прокрутка ${Math.round(sy)} px`);
+      const bmp = img.toBitmap();
+      bmp.copy(out, at * W * 4, top * W * 4, (top + rows) * W * 4);
+      // Закреплённые шапки и кнопки (fixed, sticky) — только в первом кадре: в следующих они закрыли бы содержимое под собой.
+      if (y === 0 && !last) hidden = Number(await inPage(HIDE_PINNED)) || 0;
+      y = end;
+    }
+  } finally {
+    // Страницу человека — как была, даже после ошибки или срока: закреплённое видно, прокрутка на месте.
+    if (hidden && !g.isDestroyed()) await inPage(SHOW_PINNED, LIMIT.wait).catch(() => null);
+    if (!g.isDestroyed()) await inPage(to(Number(m.x) || 0, Number(m.y) || 0), LIMIT.wait).catch(() => null);
+  }
+  if (!out) throw new Error('снимок пустой');
+  const png = nativeImage.createFromBitmap(out, { width: W, height: H }).toPNG();
+  return { png, pageWidth: W, pageHeight, shotHeight, cut: pageHeight > shotHeight, dpr };
+}
+
+/** Размер PNG из заголовка IHDR (байты 16–23); не PNG — null. @param {Buffer} b */
+function pngSize(b) {
+  if (b.length < 24 || b.readUInt32BE(0) !== 0x89504e47 || b.toString('latin1', 12, 16) !== 'IHDR') return null;
+  return { width: b.readUInt32BE(16), height: b.readUInt32BE(20) };
+}
+
+/**
+ * Файл для kermach browser upload (t1962): только обычный файл из папки проекта или снимок kermach browser shot во временной папке.
+ * Путь приходит полным — его делает полным команда от своей папки. Сверяем настоящие пути (realpath): связь или джанкшен в проекте,
+ * ведущие наружу, и «..» в пути наружу не выпустят. Временная папка — не вся: только файлы снимков kermach-paste-*.png прямо в ней,
+ * иначе агент отдал бы сайту чужие временные файлы других программ.
+ * Читается файл по настоящему пути — тот, что проверен. Ответ — данные файла или { error, code }.
+ * @param {unknown} file @param {string} root папка проекта
+ * @returns {Promise<{ name: string, size: number, type: string, mtime: number, data: Buffer } | { error: string, code: number }>}
+ */
+async function uploadFile(file, root) {
+  if (typeof file !== 'string' || !file || file.length > 4096 || file.includes('\0')) return { error: 'upload: нужен путь к файлу', code: 1 };
+  if (!path.isAbsolute(file)) return { error: 'upload: путь не полный — команда kermach делает его полным сама; откройте новый терминал Kermach', code: 1 };
+  const show = clean(file).slice(0, 300);
+  let real = '';
+  try { real = await fs.promises.realpath(file); } catch { return { error: `upload: файла ${show} нет`, code: 4 }; }
+  const realRoot = root ? await fs.promises.realpath(root).catch(() => '') : '';
+  const tmp = await fs.promises.realpath(os.tmpdir()).catch(() => '');
+  const inRoot = !!realRoot && inFolder(real, realRoot) && !samePath(real, realRoot);
+  const shot = !!tmp && samePath(path.dirname(real), tmp) && SHOT_NAME.test(path.basename(real));
+  if (!inRoot && !shot) {
+    return { error: `upload: файл ${show} не в папке проекта ${clean(root).slice(0, 300) || '(неизвестна)'} и не снимок kermach browser shot — такой файл агент на сайт не загружает. Нужный файл положите в папку проекта`, code: 5 };
+  }
+  let st;
+  try { st = await fs.promises.stat(real); } catch { return { error: `upload: файл ${show} не читается`, code: 4 }; }
+  if (!st.isFile()) return { error: `upload: ${show} — не файл, а папка или устройство`, code: 1 };
+  if (st.size > ACT.upload) return { error: `upload: файл ${show} — ${st.size} байт, больше предела ${ACT.upload / 1048576} МБ (${ACT.upload} байт)`, code: 1 };
+  let data;
+  try { data = await fs.promises.readFile(real); } catch (e) { return { error: `upload: файл ${show} не прочитан: ${clean(/** @type {any} */ (e).code || e)}`, code: 4 }; }
+  const name = path.basename(real);
+  const ext = path.extname(name).slice(1).toLowerCase();
+  return { name, size: data.length, type: /** @type {Record<string, string>} */ (MIME)[ext] || '', mtime: Math.round(st.mtimeMs), data };
+}
 /** Мир, где живут ссылки snapshot: тот же, что у text (своё имя window.__t382 в нём). */
 const WORLD = 1381;
 /** Клавиши keypress. Буквы и цифры — сами собой. */
@@ -294,6 +459,8 @@ const inPage = (body) => `(() => {
     if (t === "a") return "link";
     if (t === "button" || t === "summary" || (t === "input" && ["submit", "button", "reset", "image"].includes(ty))) return "button";
     if (t === "input" && (ty === "checkbox" || ty === "radio")) return ty;
+    // Поле выбора файла (t1962) — своя роль: в него не fill, а kermach browser upload.
+    if (t === "input" && ty === "file") return "file";
     if (t === "select") return "select";
     if (t === "input" || t === "textarea" || el.isContentEditable) return "textbox";
     return t;
@@ -436,9 +603,9 @@ async function after(g, before) {
 
 /**
  * Одно действие в отданной вкладке. Ответ — поля для команды и say — строка для вкладки («Агент: …»); ошибка — { error, code }.
- * @param {any} q @param {import('electron').WebContents} g @param {() => Promise<string>} still пусто — отметка «Агенту» стоит и вкладка на своём сайте, иначе причина отказа @param {Tab} tab @returns {Promise<any>}
+ * @param {any} q @param {import('electron').WebContents} g @param {() => Promise<string>} still пусто — отметка «Агенту» стоит и вкладка на своём сайте, иначе причина отказа @param {Tab} tab @param {string} root папка проекта (upload, t1962) @returns {Promise<any>}
  */
-async function act(q, g, still, tab) {
+async function act(q, g, still, tab, root) {
   // Код в странице — только сразу. На загружающейся странице Electron откладывает executeJavaScript до конца загрузки,
   // и ни срок, ни снятая за это время отметка «Агенту» его уже не отменят. Поэтому: дождаться загрузки, снова спросить отметку
   // и выполнять, только если страница не грузится (иначе отказ «повторите»). Между проверкой и вызовом — один запрос к окну.
@@ -517,6 +684,8 @@ async function act(q, g, still, tab) {
         const o = [...el.options].find((x) => x.value === v) || [...el.options].find((x) => txt(x.text) === txt(v));
         if (!o) return { error: "в списке нет варианта " + v + "; есть: " + [...el.options].map((x) => txt(x.text, 40)).slice(0, 30).join(", "), code: 4 };
         el.value = o.value; fire();
+      } else if (el.tagName === "INPUT" && el.type === "file") {
+        return { error: "это поле выбора файла — для него kermach browser upload ссылка ПУТЬ", code: 1 };
       } else if (el.tagName === "INPUT" && ["checkbox", "radio"].includes(el.type)) {
         return { error: "это флажок или переключатель — для него click", code: 1 };
       } else if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") {
@@ -628,6 +797,39 @@ async function act(q, g, still, tab) {
       if (Date.now() > end) return { error: `не дождался за ${Math.round((ms || 10000) / 1000)} с: ${css ? `элемента ${clean(css).slice(0, 60)}` : `текста «${clean(text).slice(0, 60)}»`} на странице нет`, code: 4 };
       await new Promise((r) => setTimeout(r, 250));
     }
+  }
+  if (q.cmd === 'upload') {
+    // t1962: файл в поле выбора файла. Окно выбора файла не открывается: файл читает главный процесс (uploadFile — проверка папки),
+    // в изолированном мире из него делается File и кладётся в input.files через DataTransfer, затем события input и change — как у fill.
+    // Скрипт страницы видит обычный выбранный файл: имя, размер, тип, содержимое.
+    if (!what) return { error: 'upload: какое поле — ссылка из snapshot (e3) или --css СЕЛЕКТОР; скрытое поле файла — --css "input[type=file]"', code: 1 };
+    const f = await uploadFile(q.file, root);
+    if ('error' in f) return f;
+    await ready();
+    /** @type {any} */
+    const r = await within(g.executeJavaScriptInIsolatedWorld(WORLD, [{ code: inPage(`
+      const p = pick(${ref}, ${JSON.stringify(css)});
+      if (p.error) return p;
+      const el = p.el;
+      if (el.tagName !== "INPUT" || String(el.type).toLowerCase() !== "file") return { error: "это не поле выбора файла (" + role(el) + ") — upload только в input type=file; скрытое поле — --css \\"input[type=file]\\"", code: 4 };
+      if (el.disabled) return { error: "поле выбора файла выключено (disabled) — загрузить нельзя", code: 4 };
+      const bin = atob(${JSON.stringify(f.data.toString('base64'))});
+      const u = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      const dt = new DataTransfer();
+      dt.items.add(new File([u], ${JSON.stringify(f.name)}, { type: ${JSON.stringify(f.type)}, lastModified: ${f.mtime} }));
+      el.scrollIntoView({ block: "center", inline: "center" });
+      el.files = dt.files;
+      el.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+      const got = el.files && el.files[0];
+      return { el: describe(el), name: got ? got.name : "", size: got ? got.size : -1, accept: el.getAttribute("accept") || "" };`) }]), ACT.load, 'страница не ответила за 15 с');
+    if (r && r.error) return { error: clean(r.error), code: r.code };
+    if (!r || r.size !== f.size) return { error: `файл не встал в поле: страница видит ${r ? `«${clean(r.name).slice(0, 100)}», ${r.size} байт` : 'пусто'} вместо ${f.size} байт`, code: 4 };
+    const moved = await after(g, before);
+    const el = r.el || {};
+    return { file: { name: clean(f.name).slice(0, 300), size: f.size, type: f.type }, accept: clean(r.accept).slice(0, 200), navigated: moved,
+      say: `загрузил «${clean(f.name).slice(0, 80)}» (${f.size} байт) в ${what} ${clean(el.name).slice(0, 60) ? `«${clean(el.name).slice(0, 60)}»` : 'поле файла'}` };
   }
   if (q.cmd === 'eval') {
     const code = String(q.code || '');
@@ -966,20 +1168,48 @@ async function work(q, id) {
   const host = hostOf(id);
   const p = host ? projectOf(host) : null;
   const project = p ? clean(p.name).slice(0, 200) : '';
-  // Закладки проекта (t881) — только чтение и без отметки «Агенту»: агенту нужен адрес админки, а менять закладки может только человек (marks.js).
-  // Окно проекта не нужно: список лежит в главном процессе.
-  if (q.cmd === 'marks') return { ok: true, project, marks: marks.list(id).map((m) => ({ title: clean(m.title).slice(0, 300), url: clean(m.url).slice(0, 4096) })) };
+  // Закладки проекта (t881) — без отметки «Агенту»: агенту нужен адрес админки. Окно проекта не нужно: список лежит в главном процессе.
+  // Закладка в папке (t1959): имя «Папка / закладка» и поле folder — агент видит, как человек разложил закладки; без папки ответ прежний.
+  // Папки списком (t1960) — и пустые: в них агент кладёт закладки по имени.
+  const marksOut = () => ({
+    marks: marks.list(id).map((m) => {
+      const folder = clean(marks.folderName(id, m.folder)).slice(0, 100);
+      const title = clean(m.title).slice(0, 300);
+      // Прежние адреса (t1974): агент сменил адрес — прежний виден в списке, человек может его вернуть.
+      const old = (m.old || []).map((o) => ({ url: clean(o.url).slice(0, 4096), at: clean(o.at).slice(0, 30) }));
+      const base = folder ? { title: `${folder} / ${title}`, url: clean(m.url).slice(0, 4096), folder } : { title, url: clean(m.url).slice(0, 4096) };
+      return old.length ? { ...base, old } : base;
+    }),
+    folders: marks.state(id).folders.map((f) => ({ name: clean(f.name).slice(0, 100), count: marks.list(id).filter((m) => m.folder === f.id).length })),
+  });
+  if (q.cmd === 'marks') return { ok: true, project, ...marksOut() };
+  // Агент меняет закладки (t1960, marks.agentChange): добавить, изменить, переложить — по одной перемене. Удалять нельзя: команды нет,
+  // kermach.js на delete отвечает отказом. Окно проекта не нужно: открытые окна получат новый список рассылкой из marks.set.
+  if (q.cmd === 'marks-add' || q.cmd === 'marks-edit' || q.cmd === 'marks-move') {
+    const str = (/** @type {unknown} */ v) => (typeof v === 'string' ? v : undefined);
+    const r = marks.agentChange(id, { op: q.cmd.slice(6), target: str(q.target), name: str(q.name), url: str(q.url), folder: str(q.folder), before: str(q.before), root: q.root === true });
+    if (!r.ok) return fail(r.code, r.error);
+    // В журнал — без адреса: адреса админок в журнале не нужны (marks.js держит их вне папки проекта по той же причине).
+    c.log(`браузер: команда kermach — ${q.cmd} в закладках проекта ${id}`);
+    return { ok: true, project, say: clean(r.say).slice(0, 2000), ...marksOut() };
+  }
+  // kermach browser open (t1953) — до списка вкладок: первая вкладка проекта — главный случай. Разрешение — до окна: без него отказ всегда.
+  if (q.cmd === 'open') return openTab(q, id, host, project);
   if (!host) return fail(3, 'окно проекта закрыто — откройте проект в Kermach, и вкладки браузера снова будут видны');
   const tabs = await tabsOf(host);
   if (!tabs) return fail(3, 'окно проекта ещё не готово или не отвечает — повторите через несколько секунд');
   // Вкладок нет — код не 0 и у списка тоже: агент по коду видит, что смотреть нечего (бриф t381).
   if (!tabs.length) return fail(3, `во встроенном браузере проекта${project ? ` «${project}»` : ''} нет вкладок — откройте сайт: «+» → «Браузер»`);
   if (q.cmd === 'tabs') return { ok: true, project, tabs };
+  if (q.cmd === 'close') return closeTab(q, host, project, tabs);
   const want = q.tab === undefined || q.tab === null ? 0 : Number(q.tab);
   const acts = ACTS.has(q.cmd);
+  // shot --full (t1963) прокручивает страницу и прячет шапки — сайт получает события, это действие: вкладку выбираем как для действий,
+  // только с «Агенту» (решение главной сессии 16.11). Вернуть --full во все вкладки — эта строка: const agentOnly = acts;
+  const agentOnly = acts || (q.cmd === 'shot' && q.full === true);
   /** @type {Tab | undefined} */
   let tab;
-  if (acts) {
+  if (agentOnly) {
     // Действие (t382) — только во вкладке, которую пользователь отдал агенту («Агенту» на вкладке). Без --tab — единственная отданная.
     const given = tabs.filter((t) => t.agent);
     if (want) {
@@ -994,6 +1224,23 @@ async function work(q, id) {
   if (tab.human) return refuseHuman(q, tab.n);
   const g = guestIn(host, tab.guest);
   if (!g) return fail(3, `во вкладке ${tab.n} нет страницы — в ней не открыт адрес`);
+  // Значок вкладки мигает, пока идёт команда (t1961, window.js KermachBrowserBusy): начало — здесь, конец — после ответа или отказа.
+  // Окно выполняет вызовы по порядку, поэтому конец не обгонит начало. Отсчёт гашения окно ведёт от конца: долгое действие значок не гасит.
+  const mark = (/** @type {boolean} */ on) => host.executeJavaScript(`typeof window.KermachBrowserBusy === "function" && window.KermachBrowserBusy(${g.id}, ${on})`, false).catch(() => {});
+  mark(true);
+  try {
+    return await inTab(q, c, host, project, tabs, tab, g, acts, p && typeof /** @type {any} */ (p).path === 'string' ? /** @type {any} */ (p).path : '');
+  } finally {
+    mark(false);
+  }
+}
+
+/**
+ * Команда во вкладке сайта (часть work: вкладка выбрана, гость есть). Отдельно, чтобы конец мигания (t1961) шёл после любого исхода.
+ * @param {any} q @param {Ctx} c @param {import('electron').WebContents} host @param {string} project @param {Tab[]} tabs @param {Tab} tab
+ * @param {import('electron').WebContents} g @param {boolean} acts @param {string} root папка проекта
+ */
+async function inTab(q, c, host, project, tabs, tab, g, acts, root) {
   const head = { ok: true, project, tab: { ...tab, url: clean(g.getURL()).slice(0, 4096), title: clean(g.getTitle()).replace(/\s+/g, ' ').slice(0, 300) }, count: tabs.length };
   if (acts) {
     // Отметку спрашиваем у окна заново перед каждым выполнением кода в странице: пользователь мог снять её, пока шла команда.
@@ -1004,7 +1251,7 @@ async function work(q, id) {
     };
     const off = offSite(tab, g.getURL());
     if (off) return fail(5, off);
-    const r = await act(q, g, still, tab).catch((/** @type {any} */ err) => ({ error: `${clean(err.message || err)}`.slice(0, 500), code: Number.isInteger(err.code) ? err.code : 4 }));
+    const r = await act(q, g, still, tab, root).catch((/** @type {any} */ err) => ({ error: `${clean(err.message || err)}`.slice(0, 500), code: Number.isInteger(err.code) ? err.code : 4 }));
     if ('error' in r) return fail(r.code || 4, r.error);
     // Строка рядом с адресом вкладки: пользователь видит, что делает агент.
     host.executeJavaScript(`typeof window.KermachBrowserAct === "function" && window.KermachBrowserAct(${g.id}, ${JSON.stringify(r.say)})`, false).catch(() => {});
@@ -1036,6 +1283,35 @@ async function work(q, id) {
     // Окно считает показы (t387): два снимка одной вкладки — вкладку прячет последний. Каждому reveal(true) — свой reveal(false),
     // даже если окно не ответило в срок: вызовы окно выполняет по порядку, и когда оживёт, счёт сойдётся.
     const reveal = (/** @type {boolean} */ on) => host.executeJavaScript(`typeof window.KermachBrowserReveal === "function" && window.KermachBrowserReveal(${g.id}, ${on})`, false);
+    if (q.full === true) {
+      // Вся страница по высоте (t1963): отдельная ветка, обычный снимок ниже не меняется.
+      // Вкладка с «Агенту» (выбрана в work), но отдана только для своего сайта — на чужом прокручивать нельзя, как у действий.
+      const off = offSite(tab, g.getURL());
+      if (off) return fail(5, off);
+      /** @type {Awaited<ReturnType<typeof fullShot>> | null} */
+      let fx = null;
+      try {
+        await within(reveal(true), LIMIT.wait, 'окно программы не ответило за 8 с');
+        await new Promise((r) => setTimeout(r, 300));
+        fx = await fullShot(g);
+      } catch (err) {
+        return fail(4, `снимок всей страницы не сохранён: ${clean(/** @type {any} */ (err).message || err)}`);
+      } finally {
+        await within(reveal(false), 2000, '').catch(() => false);
+      }
+      try {
+        if (!fx) return fail(4, 'снимок всей страницы не сохранён');
+        const size = pngSize(fx.png);
+        if (!size || !size.width || !size.height) return fail(4, 'снимок всей страницы пустой — страница ещё не нарисована, повторите через секунду');
+        const file = pasteFiles.newFile();
+        await fs.promises.writeFile(file, fx.png);
+        c.log(`браузер: команда kermach — снимок всей страницы вкладки ${tab.n} ${size.width}×${size.height}${fx.cut ? ` (обрезано: страница ${fx.pageHeight} px)` : ''} → ${file}`);
+        pasteFiles.sweep({ log: c.log });
+        return { ...head, path: file, width: size.width, height: size.height, full: true, pageHeight: fx.pageHeight, shotHeight: fx.shotHeight, cut: fx.cut, maxPx: FULL.maxPx };
+      } catch (err) {
+        return fail(4, `снимок всей страницы не сохранён: ${clean(/** @type {any} */ (err).message || err)}`);
+      }
+    }
     /** @type {Electron.NativeImage} */
     let img;
     try {
@@ -1060,6 +1336,96 @@ async function work(q, id) {
     }
   }
   return fail(1, `нет такой команды: ${clean(q.cmd).slice(0, 40)}`);
+}
+
+/** Куда смотреть человеку, чтобы включить разрешение (t1953): меню «⋯» на панели любой вкладки браузера. @param {string} what */
+const permWhere = (what) => `попросите человека включить: любая вкладка браузера проекта («+» → «Браузер»), меню «⋯» на её панели → «${what}»`;
+
+/**
+ * kermach browser open АДРЕС (t1953, вариант А Ростислава 15.11): новая вкладка сайта сразу с «Агенту» и «Все сайты» (t2036, Ростислав 17.11:
+ * «открывает ее уже сразу со всеми разрешениями»). Только если человек разрешил это в проекте (perms.js); разрешения команда не меняет.
+ * --any принимается от старых подсказок и ничего не меняет. Сайт адреса записывается во вкладку: снимет человек «Все сайты» — агент останется на нём.
+ * Вкладка «только для меня» так не открывается: окно ставит human по щелчку человека или новому окну сайта из вкладки «только для меня» (t1975).
+ * @param {any} q @param {string} id @param {import('electron').WebContents | null} host @param {string} project
+ */
+async function openTab(q, id, host, project) {
+  const c = /** @type {Ctx} */ (ctx);
+  const pm = perms.get(id);
+  const deny = (/** @type {string} */ msg) => { c.log(`браузер: команда kermach — open отклонена: ${msg}`); return fail(5, msg); };
+  let href = '';
+  if (typeof q.url === 'string' && q.url.length <= 4096) {
+    try { const u = new URL(q.url); if (u.protocol === 'http:' || u.protocol === 'https:') href = u.href; } catch {}
+  }
+  if (!href) return fail(1, 'open: нужен адрес http:// или https://, до 4096 знаков');
+  if (!pm.open) {
+    // t2112: окно проекта показывает человеку вопрос с адресом и кнопкой «Разрешить» (window.js, KermachBrowserAskOpen).
+    // Разрешение включает только щелчок человека в окне; отсюда — лишь показ строки, адрес — строкой JSON.
+    /** @type {any} */
+    let a = null;
+    if (host) {
+      try {
+        a = await within(host.executeJavaScript(`typeof window.KermachBrowserAskOpen === "function" ? window.KermachBrowserAskOpen(${JSON.stringify(href)}) : null`, false), 5000, '');
+      } catch {}
+    }
+    if (a && a.shown) return deny(`агенту нельзя самому открывать вкладки в этом проекте — человеку показан вопрос в окне Kermach («Разрешить» включает «Агент может сам открывать вкладки», как в меню «⋯» вкладки браузера); после его «Разрешить» повторите команду`);
+    return deny(`агенту нельзя самому открывать вкладки в этом проекте — ${permWhere('Агент может сам открывать вкладки')}. Или попросите открыть сайт и включить «Агенту» на вкладке`);
+  }
+  if (!host) return fail(3, 'окно проекта закрыто — откройте проект в Kermach и повторите');
+  const before = await tabsOf(host);
+  if (!before) return fail(3, 'окно проекта ещё не готово или не отвечает — повторите через несколько секунд');
+  if (before.length >= 50) return fail(3, `во вкладках браузера проекта уже ${before.length} вкладок — закройте лишние`);
+  /** @type {any} */
+  let r = null;
+  try {
+    r = await within(host.executeJavaScript(`typeof window.KermachBrowserAgentOpen === "function" ? window.KermachBrowserAgentOpen(${JSON.stringify(href)}, true) : null`, false),
+      15000, 'окно программы не ответило за 15 с');
+  } catch (err) { return fail(4, `вкладка не открыта: ${clean(/** @type {any} */ (err).message || err)}`); }
+  if (!r) return fail(3, '«Браузер» в окне проекта ещё не готов — повторите через несколько секунд');
+  if (!r.ok) return fail(1, r.error === 'bad-url' ? 'open: нужен адрес http:// или https://, до 4096 знаков' : `open: ${clean(r.error).slice(0, 300)}`);
+  const tabs = await tabsOf(host);
+  const tab = tabs && Number(r.guest) ? tabs.find((t) => t.guest === Number(r.guest)) : null;
+  if (!tab) return fail(4, 'вкладка открыта, но её номер не найден — посмотрите kermach browser tabs');
+  c.log(`браузер: команда kermach — open: вкладка ${tab.n} «Агенту»${tab.any ? ', все сайты' : ''}, сайт ${tab.site}`);
+  return { ok: true, project, tab: { ...tab, url: tab.url || href }, count: tabs ? tabs.length : 0 };
+}
+
+/**
+ * kermach browser close [--tab N] (t1954): закрыть вкладку, которую агент открыл сам командой open. Вкладку человека — отказ, код 5.
+ * Без --tab — единственная вкладка агента. Разрешение «сам открывает вкладки» не нужно: закрыть своё можно всегда.
+ * Окно проверяет отметку ещё раз перед закрытием (window.js, KermachBrowserAgentClose): человек мог забрать вкладку, пока шла команда.
+ * @param {any} q @param {import('electron').WebContents} host @param {string} project @param {Tab[]} tabs
+ */
+async function closeTab(q, host, project, tabs) {
+  const c = /** @type {Ctx} */ (ctx);
+  const deny = (/** @type {number} */ n, /** @type {string} */ msg) => { c.log(`браузер: команда kermach — close отклонена, вкладка ${n}: ${msg}`); return fail(5, msg); };
+  const want = q.tab === undefined || q.tab === null ? 0 : Number(q.tab);
+  /** @type {Tab | undefined} */
+  let tab;
+  if (want) {
+    tab = tabs.find((t) => t.n === want);
+    if (!tab) return fail(1, `нет вкладки ${want}: вкладок ${tabs.length}, список — kermach browser tabs`);
+  } else {
+    const mine = tabs.filter((t) => t.byAgent);
+    if (!mine.length) return fail(5, 'нет вкладок, которые открыл агент командой kermach browser open — закрыть можно только такие');
+    if (mine.length > 1) return fail(1, `агент открыл вкладки ${mine.map((t) => t.n).join(', ')} — укажите, какую закрыть: --tab N`);
+    tab = mine[0];
+  }
+  if (tab.human) return deny(tab.n, `вкладка ${tab.n} открыта «только для меня» — её закрывает только человек`);
+  if (!tab.byAgent) return deny(tab.n, `вкладку ${tab.n} открыл не агент или человек забрал её себе — закрыть её может только человек. Агент закрывает только вкладки, которые открыл сам командой kermach browser open`);
+  if (!tab.guest) return fail(4, `во вкладке ${tab.n} нет страницы — закрыть не удалось`);
+  /** @type {any} */
+  let r = null;
+  try {
+    r = await within(host.executeJavaScript(`typeof window.KermachBrowserAgentClose === "function" ? window.KermachBrowserAgentClose(${tab.guest}) : null`, false),
+      LIMIT.wait, 'окно программы не ответило за 8 с');
+  } catch (err) { return fail(4, `вкладка не закрыта: ${clean(/** @type {any} */ (err).message || err)}`); }
+  if (!r) return fail(3, '«Браузер» в окне проекта ещё не готов — повторите через несколько секунд');
+  if (!r.ok && r.error === 'not-agent') return deny(tab.n, `вкладку ${tab.n} человек забрал себе — закрыть её может только он`);
+  if (!r.ok) return fail(4, `вкладки ${tab.n} уже нет — посмотрите kermach browser tabs`);
+  const url = clean(r.url).slice(0, 4096) || tab.url;
+  c.log(`браузер: команда kermach — close: закрыта вкладка ${tab.n}, которую открыл агент`);
+  const left = await tabsOf(host);
+  return { ok: true, project, tab: { ...tab, url }, count: left ? left.length : tabs.length - 1 };
 }
 
 /** Канал команды. Один на процесс; занят — строка в журнал, команда ответит «программа не отвечает». @param {Ctx} c @param {typeof projectOf} of */

@@ -23,6 +23,10 @@
   #send { background: var(--button, #2091F6); color: var(--button-fg, #fff); }
   #send:hover { background: var(--accent-hover, #3AA0FF); }
   #send:disabled { background: var(--raised, #22304A); color: var(--muted, #8D91A5); }
+  /* Подписи не влезли в полосу (узкое окно, длинный язык, t1958) — editor.js ужимает её в два шага.
+     tight — значками только «Отменить» и «Отмена»: у них есть клавиши Ctrl+Z и Esc. narrow — значками все кнопки, кроме «Отправить».
+     Текст кнопки — голый узел рядом с <svg>, поэтому прячем его размером шрифта 0; значок задан в px и остаётся, подпись видна во всплывающей подсказке. */
+  #bar.tight #undo, #bar.tight #cancel, #bar.narrow button:not(#send) { font-size: 0; gap: 0; padding: 0 7px; }
   .sep { width: 1px; height: 24px; margin: 0 6px; background: var(--disabled, #4A4E62); }
   #hint { flex: 1; min-width: 0; padding: 0 8px; color: var(--muted, #8D91A5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; }
   #hint.err { color: var(--danger, #F24E50); }
@@ -41,6 +45,8 @@
     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10.5 9l2-1.5V16"/></svg>Номер</button>
   <button data-tool="blur" title="Размытие — обвести рамкой, что скрыть" data-i18n-title="browser.razmytieObvestiRamkoyChto" data-i18n="browser.razmytie">
     <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9.3h16M4 14.6h16M9.3 4v16M14.6 4v16"/></svg>Размытие</button>
+  <button data-tool="rect" title="Рамка — протянуть, чтобы обвести место красной рамкой. Снимок не обрезается" data-i18n-title="browser.ramkaProtyanutObvestiMesto" data-i18n="browser.ramka">
+    <svg viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="1.5" stroke-width="2.4"/></svg>Рамка</button>
   <span class="sep"></span>
   <button id="undo" title="Отменить последнее (Ctrl+Z)" disabled data-i18n-title="browser.otmenitPosledneeCtrlZ" data-i18n="browser.otmenit">
     <svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>Отменить</button>

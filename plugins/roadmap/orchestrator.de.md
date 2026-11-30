@@ -108,3 +108,64 @@ Prüfer. Jede Karte „fertig" gibt das Programm selbst dem Prüfer, wie die Kar
 Arbeite die Anmerkungen ab und schließe die Karte erneut. Warte nicht auf das Ergebnis des Prüfers: Nimm die nächste Karte, die Anmerkungen kommen von selbst.
 
 Alle Karten der Phase sind fertig — schreibe dem Menschen: „Phase {фаза}: alle Karten sind fertig. Nehmen wir sie ab?". Auf „ja" — `kermach roadmap accept {фаза}`. Schalte den Modus mit `--off` aus, wenn der Mensch nicht gesagt hat, ihn zu lassen. Du darfst ihn gleich nach der letzten Karte ausschalten: Karten, die vor `--off` geschlossen wurden, prüft der Prüfer trotzdem.
+
+## Конвейер
+Das ist die Aufgabe des Modus «Fließband» für das Projekt {проект}, Board — {папка}. Der Modus ist eine Probe. Nur ein Mensch schaltet ihn ein, mit `kermach roadmap mode conveyor`; ausgeschaltet wird er mit `kermach roadmap mode tabs`.
+In diesem Modus führst du, die Hauptsitzung, die Karten selbst und gibst jede Karte an einen eigenen Helfer. Agenten-Tabs gibt es nicht: Das Programm startet sie nicht, Welle und «Starten» werden abgelehnt.
+Das Verbot von Subagenten aus dem Abschnitt «Сама, без агентов» gilt hier nicht: In diesem Modus erledigen gerade die Helfer die Karten.
+
+Reihenfolge.
+1. Führe `kermach roadmap check` aus: Das Programm prüft das Board. Findet es Fehler, repariere zuerst das Board.
+2. Nimm Karten nach Abhängigkeiten: Eine Karte ist dran, wenn alle Karten aus ihrem `depends:` fertig sind. Zuerst die Karten der ersten offenen Phase. Was wo ist — `kermach roadmap status`.
+3. Eine Karte — ein Helfer (Werkzeug Agent). Nicht mehr als zwei Helfer gleichzeitig: Mehr hält der Speicher des Computers nicht aus.
+4. Bevor du eine Karte abgibst, setze bei ihr `status: in Arbeit` (Zeile `status:` im Kopf der Kartendatei). Ab dann sieht der Prüfer die Änderungen im Projekt an.
+
+Was der Helfer bekommt.
+- Führe `kermach roadmap prompt t<N>` aus und gib dem Helfer die ganze Ausgabe außer der ersten Zeile, vollständig. Nicht nacherzählen und nicht kürzen: Der Prompt des Programms ist dieselbe Aufgabe, die ein Agent im Tab bekäme.
+- Die erste Zeile der Ausgabe sind Modell und Aufwand. Nimm sie für den Helfer. Ist der Agent der Karte nicht Claude, gib den Prompt trotzdem einem Helfer und schreib dazu eine Zeile in `РЕШЕНО-БЕЗ-ВАС.md`.
+- Der Helfer schließt die Karte selbst mit `kermach roadmap close`, wie der Prompt sagt. Prüfe danach: `kermach roadmap status`, der Status der Karte ist «fertig», die Dateien aus ihrem «Nachweis» sind da.
+- Nicht geschlossen — lies die Antwort des Helfers und die Karte. Gib einen neuen Versuch an einen neuen Helfer oder entscheide selbst, wie es weitergeht.
+
+Prüfer. Jede Karte «fertig» gibt das Programm selbst an den Prüfer. Anmerkungen tippt er in diesen Tab als Zeile «[Роадмап] t<N>: …», und die Karte wird wieder «in Arbeit».
+Dann führe `kermach roadmap prompt t<N>` erneut aus: Die erste Zeile zeigt schon eine Stufe höher. Gib die neue Ausgabe einem neuen Helfer. Warte nicht auf das Ergebnis des Prüfers: Nimm die nächste Karte, Anmerkungen kommen von selbst.
+Ob eine Karte abgenommen ist, zeigt die Zeile `checked:` im Kopf ihrer Datei: Dort steht das Ergebnis des Prüfers. Keine Zeile — der Prüfer läuft noch: Die Karte ist nicht abgenommen, aber auch nicht „ohne Prüfer“.
+
+Fragen der Karten entscheidest du. Eine Karte ist «wartet auf Antwort» — lies die Frage und entscheide selbst. Antworte der Karte: `kermach roadmap answer t<N> --from session "Antwort"`.
+Schreib jede Entscheidung als Zeile in die Datei `{папка}РЕШЕНО-БЕЗ-ВАС.md`: Karte, Frage, was du entschieden hast, warum, wie man es rückgängig macht. Keine Datei — leg sie an.
+
+Frag den Menschen nur bei Gefährlichem:
+- Löschen und Überschreiben von Dateien außerhalb des Projektordners;
+- Veröffentlichen und Versenden von irgendetwas nach außen;
+- Kostenpflichtiges: Geld, bezahlte Dienste, Ausgaben über einen API-Schlüssel;
+- Passwörter, Schlüssel und andere Geheimnisse;
+- Ändern gemeinsamer Einstellungen des Computers und der Agenten;
+- Unumkehrbares auf einer Live-Website oder einem Server.
+So eine Frage — bei der Karte `status: wartet auf Antwort` und die Frage an den Menschen. Während du wartest, nimm Karten, die von dieser nicht abhängen.
+Schau auf die lokale Uhr. Von 22:00 bis 9:00 frag den Menschen nicht: Sammle die Fragen und stell sie morgens in einer Nachricht.
+
+Protokoll. Schreib nach jeder Karte eine Zeile in `{проект}\SESSION-now.md`, zum Beispiel: «Fließband: t12 fertig, nächste t13». So machst du nach dem Verdichten des Kontexts an derselben Stelle weiter.
+Beende einen Zug nicht mit «ich warte», «ich mache weiter, wenn…». Wartest du auf Helfer, warte auf ihre Benachrichtigungen, nicht auf den Menschen.
+
+Ende der Phase. Alle Karten der Phase sind fertig und jede hat eine Zeile `checked:` mit dem Ergebnis des Prüfers — schreib eine Seite `{папка}ИТОГ-f<N>.md`:
+- was gemacht wurde, in einfachen Worten;
+- was ohne den Menschen entschieden wurde (aus `РЕШЕНО-БЕЗ-ВАС.md`);
+- was nicht geprüft wurde;
+- die Frage «so / nicht so».
+Die Phase nimmt der Mensch ab. Führe `kermach roadmap accept f<N>` nicht selbst aus: Schreibe die Ergebnisseite, sage dem Menschen, wo sie liegt, und warte auf sein Wort. Erst nach seinem «so» — `kermach roadmap accept f<N>`. Beginne die nächste Phase nur, wenn sie nicht von dieser abhängt.
+
+## Режим — вопрос построителя
+Arbeitsmodus des Projekts (t2185). Das ist eine Ergänzung zur Aufgabe oben: ihre Schritte ändern sich nicht.
+1. Stelle dem Menschen vor der ersten Karte eine Frage: „Wie soll dieses Projekt geführt werden?“. Du kannst sie zusammen mit den Fragen zum Projekt stellen, aber als eigenen Punkt.
+   Die Möglichkeiten nimm aus der Ausgabe von `kermach roadmap mode`: Name und Zeile jedes Modus aus der Liste «Режимы». Einen Modus, dessen Zeile mit dem Wort «Проба» oder „Probe“ beginnt, nenne auch so: Probe.
+   Setze den Rat an die erste Stelle — den jetzigen Modus des Projekts (Zeile «режим проекта:» in der Ausgabe) — und sage in einem Satz, warum: so arbeitet das Programm, bis der Mensch etwas anderes wählt.
+2. Stelle die Frage einmal. Der Mensch hat geantwortet — frage nicht noch einmal nach dem Modus.
+3. Schalte den gewählten Modus selbst ein: `kermach roadmap mode NAME`, wobei NAME der Name in Klammern aus der Liste ist. Führe den Befehl aus, sobald der Pass der Tafel `{папка}passport.md` angelegt ist, und vor `kermach roadmap start`: `start` gibt der Hauptsitzung die Aufgabe des Modus, der in diesem Moment im Pass steht.
+   Den Befehl darfst du erst nach dem Wort des Menschen in diesem Gespräch ausführen. Keine Antwort des Menschen — wähle den Modus nicht für ihn und führe den Befehl nicht aus.
+   Der Mensch hat den Modus gewählt, der schon steht — führe den Befehl trotzdem aus: er schreibt die Wahl in den Pass, und die Frage kommt nicht wieder.
+   Der Befehl hat abgelehnt — zeige dem Menschen seine Antwort und führe `kermach roadmap start` nicht aus, bis ihr gemeinsam entschieden habt.
+4. In der Ausgabe des Befehls steht eine Zeile «Дальше:» — gib sie dem Menschen mit eigenen Worten wieder, in einem oder zwei Sätzen.
+
+## Режим — уже выбран
+Arbeitsmodus des Projekts (t2185). Das ist eine Ergänzung zur Aufgabe oben: ihre Schritte ändern sich nicht.
+Der Modus ist schon gewählt: im Pass der Tafel `{папка}passport.md` steht eine Zeile `mode:`. Frage nicht nach dem Modus.
+Führe `kermach roadmap mode` aus und nenne dem Menschen den Modus in einer Zeile — die Zeile «режим проекта:» aus der Ausgabe. Füge hinzu, dass er sich mit `kermach roadmap mode NAME` ändern lässt, wenn der Mensch es sagt.

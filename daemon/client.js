@@ -16,6 +16,8 @@ const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms)
 /**
  * Срок ответа на короткий вопрос плагина (t1999): readTab, writeTab и terminals в src/main/terminals.js.
  * Демон жив, но завис — канал не закрывается, и без срока вызов ждал бы вечно: сверка «Роадмапа» и опрос вставших карт вставали молча.
+ * Тот же срок (t2022): hello в connectTo — ошибка с code 'timeout' и текстом «демон не ответил за 15 с»; list для окна «Проекты»
+ * (числа вкладок и пометка «идёт во вкладке» в src/main/projects-window.js).
  */
 const ANSWER_MS = 15000;
 
@@ -41,6 +43,8 @@ class DaemonClient extends EventEmitter {
     this.pending = new Map();
     /** Канал закрыт: запросы сразу получают отказ (t191). Иначе запись в закрытый сокет глушится, 'close' уже был — ответа не будет никогда. */
     this.closed = false;
+    // Строки, а не Buffer (t2099): иначе буква UTF-8 на стыке кусков 64 КБ превращается в «�».
+    sock.setEncoding('utf8');
     sock.on('data', lineReader((msg) => this.onMessage(msg)));
     sock.on('close', () => {
       this.closed = true;
@@ -154,13 +158,16 @@ function connectTo(pipe, { role = 'client', name = '', version = PROTOCOL_VERSIO
       const c = new DaemonClient(sock);
       try {
         // Файл читается при каждом подключении: у нового демона новый ключ.
-        const r = await c.request('hello', { v: version, role, name, key: readKey() });
+        // Срок ANSWER_MS (t2022): демон принял подключение и завис — без срока ждали бы вечно connect, ensureDaemon и все, кто ждёт связь.
+        const r = await c.request('hello', { v: version, role, name, key: readKey() }, undefined, ANSWER_MS);
         c.daemonPid = r.pid;
         c.hooksSettings = String(r.hooksSettings || '');
         c.codexHookArgs = Array.isArray(r.codexHookArgs) ? r.codexHookArgs.map(String) : [];
         resolve(c);
       } catch (e) {
         c.close();
+        // Срок вышел: зависший демон канал не читает, мягкое закрытие (end) до него не дойдёт — сокет висел бы открытым. Рвём сами (t2022).
+        if (/** @type {any} */ (e).code === 'timeout') sock.destroy();
         const reply = /** @type {any} */ (e).reply;
         if (reply && reply.error === 'version') {
           reject(Object.assign(new Error(`у демона версия договора ${reply.v}, у клиента ${version}`), { code: 'version' }));

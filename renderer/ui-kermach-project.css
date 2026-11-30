@@ -4,6 +4,11 @@
 /* Новые элементы боковой панели в старых темах (Скло, Студія, Пульт) не видны: там панель как раньше.
    Плитка строки .tile там — display: contents, полоса .strip и значок остаются прямыми детьми строки. */
 #sideHead, #sideSet, #termCount, #sideAdds, #sideShow { display: none; }
+/* Каркас t2108 — только в Kermach и Termius Dark; в старых темах окно как раньше. */
+/* Значок «N ждут» (t1117, t2143): в новом каркасе — цвет «ждёт ответа» темы, в старых темах — прежний. */
+:root { --wait-badge: #F59E0B; }
+html:is([data-ui="kermach"], [data-ui="termius"]) { --wait-badge: var(--warn); }
+#sideTop, #hdrCmd, #hdrNav, #curTab, #tabMore, #rightShow, #rtabs, #list > .grp, .term > .x, .term > .show, .term.bgrow { display: none; }
 .term .tile { display: contents; }
 
 /* --- Боковая панель — плавающая плашка (t655): 244 px, отступ 8 от краёв окна, фон --side, рамка --line, радиус 10. --- */
@@ -111,6 +116,17 @@ html:is([data-ui="kermach"], [data-ui="termius"]) .tab i { display: none; }
 html:is([data-ui="kermach"], [data-ui="termius"]) .tab[data-state="working"] i { display: block; opacity: .3; }
 html:is([data-ui="kermach"], [data-ui="termius"]) .tab[data-state="working"]::after { content: ''; position: absolute; left: 0; bottom: 0; width: 40%; height: 2px; background: var(--c); animation: kSweep 1.8s linear infinite; pointer-events: none; }
 html.k-hidden .tab[data-state="working"]::after { animation-play-state: paused; }
+/* Вкладка сайта, в которой работает агент (t1961): значок на полосе и в списке слева плавно гаснет и загорается. Класс busy ставит project-page.js
+   по сигналу плагина браузера и снимает через 4 с без команд. Только opacity — анимацию ведёт компоновщик, страница не перерисовывается.
+   Во всех темах (в старых .tt — display: contents, значок тот же). Окно скрыто — стоит.
+   «Уменьшить движение» в системе — значок горит ровно, без мигания, а занятость видна по рамке цвета вкладки вокруг значка (как сплошная дорожка у «работает», t766). */
+/* Ступенями (steps), а не плавно: окно перерисовывается только в момент смены — 28 кадров за 6 с против 181 у плавной (разведка t1961, spikes\t1961-blink). */
+@keyframes kTabBusy { 0% { opacity: 1; } 50% { opacity: .3; } 100% { opacity: .3; } }
+.tab.busy .tt svg, .term.busy .tile svg { animation: kTabBusy 1.2s steps(1, end) infinite; }
+html.k-hidden :is(.tab.busy .tt svg, .term.busy .tile svg) { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  :is(.tab.busy .tt svg, .term.busy .tile svg) { animation: none; outline: 1.5px solid var(--c, currentColor); outline-offset: 1px; border-radius: 3px; }
+}
 @media (prefers-reduced-motion: reduce) {
   html:is([data-ui="kermach"], [data-ui="termius"]) .tab[data-state="working"] i { opacity: 1; }
   html:is([data-ui="kermach"], [data-ui="termius"]) .tab[data-state="working"]::after { content: none; animation: none; }
@@ -146,7 +162,103 @@ html:is([data-ui="kermach"], [data-ui="termius"]) #plugin-limits .lbar { display
 html:is([data-ui="kermach"], [data-ui="termius"]) #plugin-limits .lbar b { display: block; height: 100%; transform-origin: left; animation: kFill 1.2s var(--ease-in) both; }
 @media (prefers-reduced-motion: reduce) { html:is([data-ui="kermach"], [data-ui="termius"]) #plugin-limits .lbar b { animation: none; } }
 
-/* --- Правая панель (Д-23): плашка как карточка терминала. Отступ — внутри ширины #right (border-box): ширину считает right-resize.js, вкладке остаётся то же место.
-   Сверху 48 — под кнопки окна; это место тянется, как полоса вкладок. Панели плагинов — карточками, файлы плагинов не тронуты. --- */
-html:is([data-ui="kermach"], [data-ui="termius"]) #right { padding: 48px 8px 8px 0; border-left: 0; -webkit-app-region: drag; }
-html:is([data-ui="kermach"], [data-ui="termius"]) #right > * { -webkit-app-region: no-drag; background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+/* --- Правая панель (макет w23–w25, t2143): вплотную к окну, прямые углы, слева линия 1 px, своей карточки нет. Сверху 34 — место полосы вкладок #rtabs.
+   Линия и полоса — внутри ширины #right (border-box), её считает right-resize.js. Файлы плагинов не тронуты. --- */
+html:is([data-ui="kermach"], [data-ui="termius"]) #right { width: 380px; padding: 34px 0 0; border-left: 1px solid var(--line); }
+html:is([data-ui="kermach"], [data-ui="termius"]) #right > * { background: var(--bg); border: 0; border-radius: 0; overflow: hidden; }
+/* Рядом с панелью 380 вкладке 1366×768 при 125 % остаётся около 430 px: путь в «Промптах» переносится, таблицы «Кредитов» не сжимаются до нуля — страница листается. */
+html:is([data-ui="kermach"], [data-ui="termius"]) .prpane .prctx summary { overflow-wrap: anywhere; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #plugin-credits-panel .cr-tbl { flex-shrink: 0; }
+
+/* ===== Каркас окна проекта (t2108, макет «Окно проекта · П1», разбор q-2111-design1) =====
+   Шапка сверху во всю ширину: проект, место под командную строку, разделы, кнопки окна. Слева — «+ Новая вкладка» и вкладки группами.
+   Над терминалом — строка текущей вкладки, «Раскладка», «⋯»; полосы вкладок нет (#tabs скрыт, разметка осталась). Цвета — нынешние темы. */
+html:is([data-ui="kermach"], [data-ui="termius"]) body:has(#tabrow) #title { position: relative; order: -1; height: 46px; display: flex; align-items: center; gap: 12px; padding: 0 0 0 8px;
+  border-bottom: 1px solid var(--line); z-index: 20; -webkit-app-region: drag; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #title > #hdrNav, html:is([data-ui="kermach"], [data-ui="termius"]) #title > .btns { -webkit-app-region: no-drag; }
+html:is([data-ui="kermach"], [data-ui="termius"]) body:has(#tabrow) #title > .name { display: none; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #title #sideHead { display: flex; width: 236px; flex-shrink: 0; padding: 0 4px; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #title #sideHead .tile { width: 28px; height: 28px; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #hdrCmd { display: block; flex: 1 1 0; min-width: 0; align-self: stretch; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #hdrNav { display: flex; align-items: center; gap: 2px; flex-shrink: 0; height: 100%; padding: 0 6px; border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
+html:is([data-ui="kermach"], [data-ui="termius"]) #hdrNav > div { height: 30px; display: flex; align-items: center; gap: 4px; padding: 0 10px; border-radius: 6px; font-size: var(--fs-btn, 12.5px); color: var(--text); white-space: nowrap; cursor: default; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #hdrNav > div[hidden] { display: none; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #hdrNav > div:hover { background: var(--selected); }
+html:is([data-ui="kermach"], [data-ui="termius"]) #hdrNav > div .k { color: var(--muted); }
+/* Кнопки окна — от самого верхнего края окна, поверх отступа рамки проекта (d195, t761): в развёрнутом окне угловая точка — «Закрыть».
+   Шапка идёт в потоке под отступом рамки, поэтому кнопки стоят отдельно, а шапка оставляет под них место справа (3 × 44). */
+html:not(.mac):is([data-ui="kermach"], [data-ui="termius"]) body:has(#tabrow) #title { padding-right: 132px; }
+html:is([data-ui="kermach"], [data-ui="termius"]) body:has(#tabrow) #title .btns { position: fixed; top: 0; right: 0; height: 47px; z-index: 21; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #title .btns div { height: 100%; }
+html.mac:is([data-ui="kermach"], [data-ui="termius"]) #title { display: flex; padding-left: 84px; }
+html.mac:is([data-ui="kermach"], [data-ui="termius"]) #title .btns { display: none; }
+html.mac:is([data-ui="kermach"], [data-ui="termius"]) #tabrow { padding-left: 10px; }
+
+/* Левая колонка: не во всю высоту окна, а между шапкой и нижней строкой. */
+html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#sideHead)) #side { margin: 8px 0 8px 8px; }
+html:not(.side-off):is([data-ui="kermach"], [data-ui="termius"]):where(:has(#sideHead)) body:has(#bottom:not([hidden])) #side { margin-bottom: 8px; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottom { margin-left: 0; border-top: 1px solid var(--line); }
+/* «N терминалов · M ждут» — справа, после частей плагинов (Git, лимиты, кредиты): плагины дописывают свои части позже счётчика. */
+html:is([data-ui="kermach"], [data-ui="termius"]) #bottom > #tabCount { order: 9; font-weight: 600; color: var(--text); }
+html:is([data-ui="kermach"], [data-ui="termius"]) #sideTop { display: flex; gap: 6px; padding: 10px 8px 6px; flex-shrink: 0; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #newTab { flex: 1; min-width: 0; height: 30px; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border-radius: 6px;
+  background: var(--accent); color: var(--on-accent, #fff); font-size: var(--fs-btn, 12.5px); font-weight: 600; white-space: nowrap; overflow: hidden; cursor: default; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #newTab:hover, html:is([data-ui="kermach"], [data-ui="termius"]) #newTab.open { background: var(--accent-hover, var(--accent)); }
+html:is([data-ui="kermach"], [data-ui="termius"]) #newTab .dd { font-size: 10px; opacity: .8; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #sideTop #sideHide { width: 30px; height: 30px; border: 1px solid var(--line); }
+html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#sideHead)) #side > .cap { display: none; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #sideAdds { display: none; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #sideFoot, html:is([data-ui="kermach"], [data-ui="termius"]) #sideSet { display: none !important; }
+html:is([data-ui="kermach"], [data-ui="termius"]):where(:has(#sideHead)) #side #list { flex: 1 1 auto; padding-top: 2px; }
+/* Заголовок группы: заглавными 10.5/700, счётчик справа, ▸ свёрнута / ▾ раскрыта (09-решения-дизайна, kb7JI). */
+html:is([data-ui="kermach"], [data-ui="termius"]) #list > .grp { display: flex; align-items: center; gap: 6px; height: 26px; flex-shrink: 0; margin-top: 6px; padding: 0 8px; border-radius: 6px;
+  font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); cursor: default; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #list > .grp:first-child { margin-top: 0; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #list > .grp:hover { background: var(--selected); }
+html:is([data-ui="kermach"], [data-ui="termius"]) #list > .grp .ch { width: 8px; font-size: 9px; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #list > .grp .k { margin-left: auto; font-weight: 400; letter-spacing: 0; text-transform: none; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #list.g-agents .term[data-g="agents"]:not(.on), html:is([data-ui="kermach"], [data-ui="termius"]) #list.g-pages .term[data-g="pages"]:not(.on), html:is([data-ui="kermach"], [data-ui="termius"]) #list.g-bg .term[data-g="bg"] { display: none; }
+/* Строка вкладки — две строчки: имя и состояние; у ждущей — полоса слева (прежняя .need). Состояние — по форме значка. */
+html:is([data-ui="kermach"], [data-ui="termius"]) .term .st .sg { flex-shrink: 0; }
+html:is([data-ui="kermach"], [data-ui="termius"]) .term.need .n { font-weight: 600; }
+html:is([data-ui="kermach"], [data-ui="termius"]) .term.need, html:is([data-ui="kermach"], [data-ui="termius"]) .term.need:hover { box-shadow: inset 3px 0 0 var(--need); }
+html:is([data-ui="kermach"], [data-ui="termius"]) .term .x { margin-left: auto; width: 18px; height: 18px; display: flex; align-items: center; justify-content: center; border-radius: 4px; opacity: 0; flex-shrink: 0; }
+html:is([data-ui="kermach"], [data-ui="termius"]) .term:hover .x, html:is([data-ui="kermach"], [data-ui="termius"]) .term.on .x { opacity: 1; }
+html:is([data-ui="kermach"], [data-ui="termius"]) .term .x:hover { background: rgba(var(--muted-rgb), .2); }
+html:is([data-ui="kermach"], [data-ui="termius"]) .term.bgrow .n { color: var(--muted); }
+html:is([data-ui="kermach"], [data-ui="termius"]) .term.bgrow { display: flex; }
+html:is([data-ui="kermach"], [data-ui="termius"]) .term.bgrow .show { display: inline-block; margin-left: auto; padding: 2px 8px; border: 1px solid var(--line); border-radius: 5px; font-size: 11px; color: var(--text); flex-shrink: 0; }
+html:is([data-ui="kermach"], [data-ui="termius"]) .term.bgrow .show:hover { background: var(--selected); }
+
+/* Строка над терминалом: точка цвета, имя, «· состояние»; справа «Раскладка: …», «⋯». */
+html:is([data-ui="kermach"], [data-ui="termius"]) #tabrow { height: 40px; padding: 0 8px 0 12px; -webkit-app-region: no-drag; border-bottom: 0; }
+html:not(.mac):is([data-ui="kermach"], [data-ui="termius"]) body:has(#right[hidden]) #tabrow { padding-right: 8px; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #tabs, html:is([data-ui="kermach"], [data-ui="termius"]) #plus, html:is([data-ui="kermach"], [data-ui="termius"]) #bgBtn { display: none !important; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #curTab { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; font-size: 13px; white-space: nowrap; overflow: hidden; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #curTab i { width: 8px; height: 8px; border-radius: 4px; flex-shrink: 0; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #curTab b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #curTab span { color: var(--muted); font-size: 12px; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #layoutBtn { width: auto; gap: 6px; padding: 0 10px; margin-left: 0; font-size: var(--fs-btn, 12.5px); white-space: nowrap; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #layoutBtn .lt { display: inline; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #layoutBtn svg { display: none; }
+#layoutBtn .lt { display: none; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #tabMore, html:is([data-ui="kermach"], [data-ui="termius"]) #rightShow:not([hidden]) { order: 2; display: flex; align-items: center; justify-content: center; height: 30px; min-width: 30px; padding: 0 8px; border-radius: 6px; color: var(--muted); font-size: 15px; flex-shrink: 0; cursor: default; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #rightShow:not([hidden]) { font-size: var(--fs-btn, 12.5px); color: var(--text); }
+html:is([data-ui="kermach"], [data-ui="termius"]) :is(#tabMore, #rightShow):hover, html:is([data-ui="kermach"], [data-ui="termius"]) #tabMore.open { background: var(--selected); color: var(--text); }
+/* Над одной вкладкой своя шапка карточки не нужна — её показывает строка над терминалом. В раскладке шапки частей остаются. */
+html:is([data-ui="kermach"], [data-ui="termius"]) #panes:not(.split) .pane > .phead { display: none; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #panes:not(.split) .pane > .xterm { padding-top: 12px; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #panes { margin-top: 0; }
+
+/* Правая панель: сверху вкладки «Роадмап / Файлы / История / Git», «⋯», «развернуть», «закрыть». #rtabs лежит поверх места над панелями.
+   Числа макета (PanelTabs, t2143): полоса 34, поля 6, снизу линия; вкладка 26, поля 8, шрифт 12 (--fs-btn минус .5); выбранная залита акцентом. */
+html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs:not([hidden]) { display: flex; position: fixed; z-index: 15; align-items: center; gap: 2px; box-sizing: border-box; height: 34px; padding: 0 6px; background: var(--bg); border-bottom: 1px solid var(--line); }
+html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > div { height: 26px; display: flex; align-items: center; padding: 0 8px; font-size: calc(var(--fs-btn, 12.5px) - .5px); color: var(--text); white-space: nowrap; cursor: default; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > div:hover { background: var(--selected); color: var(--text); }
+html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > div.on, html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > div.on:hover { background: var(--accent); color: var(--on-accent, #fff); font-weight: 600; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > .sp { flex: 1; padding: 0; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > .sp:hover { background: none; }
+/* Значки «⋯ ⤢ ×» — 28×26 px, значок по центру: при padding 8 px шрифт с другим «⤢» или «×» не влезал (t321, t2113). */
+html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > .ic { width: 28px; padding: 0; justify-content: center; flex-shrink: 0; }
+html:is([data-ui="kermach"], [data-ui="termius"]) #rtabs > .ic:not([data-act="more"]):not(:hover) { color: var(--muted); }
+html.rwide:is([data-ui="kermach"], [data-ui="termius"]) #right:not([hidden]) { width: 58% !important; }

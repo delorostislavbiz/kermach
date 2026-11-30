@@ -43,6 +43,8 @@ const bridge = {
     orcaHas: () => ipcRenderer.invoke('projects:orcaHas'),
     orcaImport: () => ipcRenderer.invoke('projects:orcaImport'),
     open: (id) => ipcRenderer.send('projects:open', id),
+    // Окно «Проекты» — раздел в шапке окна проекта (t2108, main.js).
+    window: () => ipcRenderer.invoke('projects:window'),
     update: (id, look) => ipcRenderer.invoke('projects:update', id, look),
     remove: (id) => ipcRenderer.invoke('projects:remove', id),
     canCopy: (id) => ipcRenderer.invoke('projects:canCopy', id),
@@ -53,6 +55,8 @@ const bridge = {
     enableHistory: (id) => ipcRenderer.invoke('projects:enableHistory', id),
     collapse: (keys, shut) => ipcRenderer.invoke('projects:collapse', keys, shut),
     setMode: (mode) => ipcRenderer.invoke('projects:mode', mode),
+    setSection: (section) => ipcRenderer.invoke('projects:section', section),
+    groupPlace: (id, index) => ipcRenderer.invoke('projects:groupPlace', id, index),
     groupAdd: (name, projectId) => ipcRenderer.invoke('projects:groupAdd', name, projectId),
     groupRename: (id, name) => ipcRenderer.invoke('projects:groupRename', id, name),
     groupMove: (id, step) => ipcRenderer.invoke('projects:groupMove', id, step),
@@ -65,6 +69,12 @@ const bridge = {
     info: () => ipcRenderer.invoke('project:info'),
     setIcon: (dataUrl) => ipcRenderer.send('win:icon', dataUrl),
     onChanged: (cb) => ipcRenderer.on('project:changed', () => cb()),
+  },
+  // Раздел «Проекты» в левой панели окна проекта (t2073, main.js rail): все проекты с точкой состояния; open — вывести окно вперёд или открыть.
+  rail: {
+    list: () => ipcRenderer.invoke('projects:rail'),
+    open: (id) => ipcRenderer.send('projects:railOpen', id),
+    onChanged: (cb) => ipcRenderer.on('projects:railChanged', () => cb()),
   },
   // Раскладка окна проекта (t397, main\layout.js): get — при открытии окна, set — после смены. Проект — по окну.
   layout: {
@@ -96,6 +106,11 @@ const bridge = {
     // И обратно — «Спрятать в фон» в меню вкладки (d307); onHide — вкладку спрятали (меню или плагин): окно снимает её с полосы.
     hide: (sid) => ipcRenderer.invoke('term:hide', { sid }),
     warm: (sid, on) => ipcRenderer.invoke('term:warm', { sid, on: !!on }),
+    // Окно контекста вкладки Claude (t2081): value — число токенов строкой или '' («как у всех»); ctxDefault — общее из настроек Claude;
+    // restart — перезапуск вкладки с тем же разговором, чтобы новое окно подействовало.
+    ctxWin: (sid, value) => ipcRenderer.invoke('term:ctxWin', { sid, value }),
+    ctxDefault: () => ipcRenderer.invoke('term:ctxDefault'),
+    restart: (sid, cols, rows) => ipcRenderer.invoke('term:restart', { sid, cols, rows }),
     onHide: (cb) => ipcRenderer.on('term:hide', (_e, m) => cb(m.sid)),
     onData: (cb) => ipcRenderer.on('term:data', (_e, m) => cb(m.sid, m.data)),
     onExit: (cb) => ipcRenderer.on('term:exit', (_e, m) => cb(m.sid, m.code, m.state)),
@@ -125,6 +140,8 @@ const bridge = {
     open: (o) => ipcRenderer.invoke('auto:open', o || {}),
     onChanged: (cb) => { const f = () => cb(); ipcRenderer.on('auto:changed', f); return () => ipcRenderer.removeListener('auto:changed', f); },
   },
+  // «Дела» для шапки окна «Проекты» (plugins\tasks\app.js, t2153): summary — { n } на сегодня и просроченных по всем проектам, { off: true } — плагин выключен.
+  tasks: { summary: () => ipcRenderer.invoke('tasks:summary'), open: () => ipcRenderer.invoke('tasks:open') },
   // Окно «Дашборд» (main\dashboard-window.js, t1402): кнопка окна «Проекты».
   dashboard: { open: () => ipcRenderer.invoke('dashboard:open') },
   // Плагин «История» для окна «Проекты» (plugins\history\app.js, t1127): waits — { counts: { номер проекта: N } } разговоров «ждут вас»,
@@ -161,6 +178,8 @@ const bridge = {
     shot: (guest) => ipcRenderer.invoke('browser:shot', guest),
     // Выбор элемента (t39): on — включить подсветку и ждать щелчка, ответ { text } | { cancelled } | { error }; false — выключить.
     pick: (guest, on) => ipcRenderer.invoke('browser:pick', guest, on),
+    // Ответ человека на вопрос «Сохранить файл?» (t2096): id — номер загрузки из строки вкладки, yes — сохранить; ответ {} или { error }.
+    downloadAnswer: (id, yes) => ipcRenderer.invoke('browser:download-answer', id, yes),
     // Выключить «Браузер» (t188): с вкладками сайта главный процесс сначала спрашивает; { ok: true } — выключен, { ok: false } — отказ.
     disable: () => ipcRenderer.invoke('browser:disable'),
     // Вид вкладки (t207): kind — 'desktop' | 'mobile' | 'tablet'; ответ { kind, size, zoom, changed } или { error }.
@@ -173,6 +192,14 @@ const bridge = {
     marks: () => ipcRenderer.invoke('browser:marks'),
     setMarks: (list) => ipcRenderer.invoke('browser:marks-set', list),
     onMarks: (cb) => { const f = (_e, v) => cb(v); ipcRenderer.on('browser:marks', f); return () => ipcRenderer.removeListener('browser:marks', f); },
+    // Разрешения агенту на проект (t1953): { open, any }; setPerms принимает часть и отвечает всеми, onPerms — перемена из другого окна проекта.
+    perms: () => ipcRenderer.invoke('browser:perms'),
+    setPerms: (patch) => ipcRenderer.invoke('browser:perms-set', patch),
+    onPerms: (cb) => { const f = (_e, v) => cb(v); ipcRenderer.on('browser:perms', f); return () => ipcRenderer.removeListener('browser:perms', f); },
+    // Общий вход с другими проектами (t1995): { on, partition }; setShared(true | false) отвечает новым хранилищем, onShared — перемена из другого окна проекта.
+    shared: () => ipcRenderer.invoke('browser:shared'),
+    setShared: (on) => ipcRenderer.invoke('browser:shared-set', on),
+    onShared: (cb) => { const f = (_e, v) => cb(v); ipcRenderer.on('browser:shared', f); return () => ipcRenderer.removeListener('browser:shared', f); },
   },
   // Настройки программы (main\settings.js, t181): { uiZoom, termFont, sound, lang }. set принимает часть полей и отвечает всеми.
   settings: {
@@ -224,6 +251,14 @@ const bridge = {
     status: () => ipcRenderer.invoke('codexHook:status'),
     recheck: () => ipcRenderer.invoke('codexHook:recheck'),
   },
+  // Свои svg-иконки вкладок (main\tab-look.js, t2117): list — синхронно [{ id, name, vb, body }]; add(текст файла, имя) — { id, list } или { error };
+  // remove(id) — { list }; onChanged — список после правки в любом окне.
+  tabIcons: {
+    list: () => ipcRenderer.sendSync('tabIcons:list'),
+    add: (text, name) => ipcRenderer.invoke('tabIcons:add', text, name),
+    remove: (id) => ipcRenderer.invoke('tabIcons:remove', id),
+    onChanged: (cb) => { const f = (_e, v) => cb(v); ipcRenderer.on('tabIcons:changed', f); return () => ipcRenderer.removeListener('tabIcons:changed', f); },
+  },
   log: (msg) => ipcRenderer.send('term:log', msg),
   // Путь брошенного файла (t62): у File в Electron нет поля path, путь даёт только webUtils — и только здесь.
   filePath: (file) => webUtils.getPathForFile(file),
@@ -231,6 +266,8 @@ const bridge = {
   // from — кто открыл, только для журнала (t895): 'browser' — кнопка вкладки сайта, 'agents' — окно «Агенты», 'markdown' — просмотр markdown (t902); без него — терминал.
   openLink: (target, from) => ipcRenderer.invoke('link:open', target, from),
   linkHas: (target) => ipcRenderer.invoke('link:has', target),
+  linkProject: (target) => ipcRenderer.invoke('link:project', target),
+  linkTerminal: (target) => ipcRenderer.invoke('link:terminal', target),
   clipRead: () => ipcRenderer.invoke('clip:read'),
   clipWrite: (text) => ipcRenderer.send('clip:write', text),
 };

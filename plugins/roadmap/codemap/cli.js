@@ -69,15 +69,19 @@ function wordsOf(q) {
  */
 const TOP_LINES = 30;
 
-/** Больше всего разных слов в TOP_LINES соседних строк — один проход двумя указателями. @param {[number, number][]} at строка → номер слова */
+/**
+ * Больше всего разных слов в TOP_LINES соседних строк — один проход двумя указателями. Ответ — номера слов лучшего окна (первого из равных):
+ * их число — n блока «вне функций», сами номера — для правила латинского слова (t2024). @param {[number, number][]} at строка → номер слова
+ */
 function inWindow(at) {
   /** @type {Map<number, number>} */
   const c = new Map();
-  let most = 0;
+  /** @type {number[]} */
+  let most = [];
   for (let a = 0, b = 0; b < at.length; b++) {
     c.set(at[b][1], (c.get(at[b][1]) || 0) + 1);
     while (at[b][0] - at[a][0] >= TOP_LINES) { const k = at[a++][1]; const left = /** @type {number} */ (c.get(k)) - 1; if (left) c.set(k, left); else c.delete(k); }
-    most = Math.max(most, c.size);
+    if (c.size > most.length) most = [...c.keys()];
   }
   return most;
 }
@@ -116,7 +120,7 @@ function byWords(map, root, q) {
   const words = wordsOf(q);
   // Слово из кода — целиком, по границам имени (token не находит blockTokens); русская основа — началом слова.
   const res = words.map((w) => new RegExp(/^[а-яё]/.test(w) ? `(?<![а-яё])${w}` : `(?<![\\w$])${w.replace(/[$.]/g, '\\$&')}(?![\\w$])`, 'i'));
-  /** @type {{ s: any, file: string, n: number, score: number, at: number, text: string }[]} */
+  /** @type {{ s: any, file: string, n: number, ks: number[], score: number, at: number, text: string }[]} ks — номера слов запроса, что нашлись у места */
   const hits = [];
   /** @type {Set<number>} номера слов, нашедшихся хоть у одного места (t952) */
   const seen = new Set();
@@ -168,7 +172,8 @@ function byWords(map, root, q) {
       const b = best.get(s);
       // «Вне функций» — весь файл: слова из несвязанных комментариев шапки и середины давали уверенный ответ о том, чего нет
       // (t1124: запрос t944 без ответа — все слова у terminals.js). Здесь слова считаются в окне соседних строк.
-      hits.push({ s: { file: rec.file, ...s }, file: rec.file, n: s === top ? inWindow(topAt) : m.size, score: [...m.values()].reduce((a, c) => a + c, 0), at: b ? b.at : 0, talk: !named.has(s), text: b && lines ? lines[b.at - 1].trim().slice(0, 100) : '' });
+      const ks = s === top ? inWindow(topAt) : [...m.keys()];
+      hits.push({ s: { file: rec.file, ...s }, file: rec.file, n: ks.length, ks, score: [...m.values()].reduce((a, c) => a + c, 0), at: b ? b.at : 0, talk: !named.has(s), text: b && lines ? lines[b.at - 1].trim().slice(0, 100) : '' });
     }
   }
   // Больше разных слов — выше; при равенстве — слово в имени или подписи, потом короче объявление: большая функция собирает слова из одних строк текста.
@@ -181,9 +186,22 @@ function byWords(map, root, q) {
  * На 44 запросах по src: «нет ответа» распознаёт 21 из 23, ответ не трогает в 20 из 21 (ОТЧЁТ-t944-noanswer.md). Места не скрываются — помечаются.
  * С ростом src слова находились в чужих комментариях: 20 из 23 (t1187). Место, где все слова только в комментариях, слабое и при
  * перевесе в одно слово — 21 из 23 и 20 из 21. Окно строк для всех объявлений не помогло: 20 из 23 при 20–50 строк (spikes/t1187-weak).
- * @param {string[]} words @param {string[]} missing @param {{ n: number, talk?: boolean }[]} found места с порогом, лучшее первым
+ * Ещё слабое — у лучшего места нет ни одного слова запроса латиницей (latinOff, t2024).
+ * @param {string[]} words @param {string[]} missing @param {{ n: number, talk?: boolean, ks?: number[] }[]} found места с порогом, лучшее первым
  */
-const weakOf = (words, missing, found) => missing.length > 0 || (found.length > 0 && found[0].n * 2 <= words.length + (found[0].talk ? 1 : 0));
+const weakOf = (words, missing, found) => missing.length > 0 || (found.length > 0 && (found[0].n * 2 <= words.length + (found[0].talk ? 1 : 0) || latinOff(words, found[0]).length > 0));
+
+/**
+ * Слова латиницей (имена из кода, термины), которых нет у лучшего места, — когда у него нет ни одного из них (t2024).
+ * Такое слово точнее русской основы из 5 букв: место без него — скорее всего, про другое. С ростом src слово появилось в чужом
+ * комментарии, и «слова нет в коде» перестало ловить запрос без ответа. На снимках src с 21.10 по 17.11 верные ответы правило не трогает
+ * (spikes/t2024-codemap). Места без номеров слов (ks) — правило не применяется. @param {string[]} words @param {{ ks?: number[] }} top
+ */
+function latinOff(words, top) {
+  const lat = words.map((w, k) => (/^[a-z_$]/.test(w) ? k : -1)).filter((k) => k >= 0);
+  if (!lat.length || !Array.isArray(top.ks) || lat.some((k) => /** @type {number[]} */ (top.ks).includes(k))) return [];
+  return lat.map((k) => words[k]);
+}
 
 /**
  * Имя по тексту файлов карты — для find, когда объявления нет: карта хранит функции, классы, методы и переменные верхнего уровня (t929), а поля объектов и переменные внутри функций — нет.
@@ -258,7 +276,7 @@ function main(argv) {
     const weak = cmd === 'meaning' && found.length > 0 && weakOf(words, missing, found);
     ask(found, weak);
     // Места при слабом ответе не скрываем: правило ошибается в 1 из 21 (t944) — агент решает сам, но знает, что ответ, скорее всего, не про то.
-    if (weak) out.push(`слабый ответ: ${missing.length ? `в коде нет слов «${missing.join('», «')}»` : `у лучшего места совпало слов ${found[0].n} из ${words.length}${found[0].talk ? ', и только в комментариях' : ''}`} — скорее всего, это не то; ищите grep по файлам или другими словами`);
+    if (weak) out.push(`слабый ответ: ${missing.length ? `в коде нет слов «${missing.join('», «')}»` : `у лучшего места совпало слов ${found[0].n} из ${words.length}${found[0].talk ? ', и только в комментариях' : ''}${latinOff(words, found[0]).length ? `, нет «${latinOff(words, found[0]).join('», «')}»` : ''}`} — скорее всего, это не то; ищите grep по файлам или другими словами`);
     // У объявления — лучшая строка: где слов запроса больше всего (обработчик 'term:write' внутри большой register — строка 1269).
     show(found,(h) => `${h.s.kind === 'строки' ? `${h.file}:${h.at} строки (вне функций)` : line(h.s)} (слов ${h.n} из ${words.length})${h.at ? `${h.s.kind === 'строки' ? ' —' : ` — :${h.at}`} ${h.text}` : ''}`, (h) => h.file);
   } else {

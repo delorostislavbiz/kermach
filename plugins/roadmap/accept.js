@@ -28,6 +28,7 @@ const IDLE = ['в очереди', 'пауза'];
 const SAY = {
   'фазы {id} на доске нет': ['фази {id} на дошці немає', 'phase {id} is not on the board', 'Phase {id} ist nicht auf dem Board'],
   'Приёмка фазы {id} «{title}» [{st}]: карт готово {n} из {m}.': ['Приймання фази {id} «{title}» [{st}]: карток готово {n} із {m}.', 'Phase acceptance {id} «{title}» [{st}]: cards done {n} of {m}.', 'Abnahme der Phase {id} «{title}» [{st}]: Karten fertig {n} von {m}.'],
+  'Проверяющий ещё идёт, итога нет ({n}): {v}. Принята карта — когда в её шапке есть строка checked: с итогом; дождись её у каждой, потом пиши итог человеку.': ['Перевіряльник ще працює, підсумку немає ({n}): {v}. Картку прийнято, коли в її шапці є рядок checked: з підсумком; дочекайся його в кожної, потім пиши підсумок людині.', 'The checker is still running, no verdict yet ({n}): {v}. A card is accepted when its header has a checked: line with the verdict; wait for it on each card, then write the summary to the human.', 'Der Prüfer läuft noch, kein Ergebnis ({n}): {v}. Eine Karte ist abgenommen, wenn ihr Kopf eine Zeile checked: mit Ergebnis hat; warte bei jeder darauf, dann schreib dem Menschen die Zusammenfassung.'],
   'Проверяющего не было, фаза не принята: карт {n} из {m} закрыты без вкладки агента и без проверяющего — {v}.': ['Перевіряльника не було, фазу не прийнято: карток {n} із {m} закрито без вкладки агента і без перевіряльника — {v}.', 'No checker ran, the phase is not accepted: {n} of {m} cards were closed without an agent tab and without a checker — {v}.', 'Kein Prüfer lief, die Phase ist nicht abgenommen: {n} von {m} Karten wurden ohne Agenten-Tab und ohne Prüfer geschlossen — {v}.'],
   'Их работу чужими глазами не смотрел никто: скажи это человеку прямо, их «Как проверить» прогони сам.': ['Їхню роботу ніхто не дивився чужими очима: скажи це людині прямо, їхнє «{c}» прожени сам.', 'Nobody else looked at their work: tell the human plainly and run their «{c}» yourself.', 'Niemand sonst hat ihre Arbeit angesehen: sag das dem Menschen offen und führe ihr «{c}» selbst aus.'],
   'В фазе нет карт — принимать нечего, спроси человека.': ['У фазі немає карток — приймати нічого, спитай людину.', 'The phase has no cards — nothing to accept, ask the human.', 'Die Phase hat keine Karten — nichts abzunehmen, frag den Menschen.'],
@@ -121,16 +122,42 @@ const MAX_BARE = 15;
  * Нет обоих — карту закрыли сами (kermach roadmap close, правка файла, перенос в окне), не запуская: проверяющий зовётся только у запущенной карты.
  * served: не признак — у запущенной карты он пуст, когда записей подать было нечего. @param {any} c
  */
-const isBare = (c) => c.status === 'готово' && !String((c.extra && c.extra.tries) || '').trim() && !String((c.extra && c.extra.checked) || '').trim();
+const isBare = (c, recs = {}) => c.status === 'готово' && !String((c.extra && c.extra.tries) || '').trim() && !String((c.extra && c.extra.checked) || '').trim() && !(recs[c.id] && recs[c.id].grade);
+/** Проверяющий карты идёт или прерван и будет продолжен (t2186): итога в checked: ещё нет. Как gradeHeld в main.js. @param {any} rec */
+const gradeBusy = (rec) => !!(rec && rec.grade && (rec.grade.st === 'run' || rec.grade.st === 'cut'));
+/** Номер попытки по записи окна (t2186), когда tries: в карте нет: как soloTries в main.js; записи о проверке нет — 0. @param {any} rec */
+const recTries = (rec) => {
+  if (!rec || !rec.grade) return 0;
+  const r = Number(rec.grade.round) || 0;
+  return rec.grade.st === 'back' || rec.grade.st === 'work' ? r + 1 : r;
+};
+/**
+ * Записи окна о картах проекта (t2186): мешки runs и solo из settings.json и run-state.json папки данных, как roadmapBags в kermach.js; позже прочитанное главнее.
+ * В режиме без вкладок («Конвейер», «Сама») tries: в карту не пишется, а проверяющий виден только здесь (grade). Нет папки или файла — пусто.
+ * @param {string} project @param {string} [dataDir] папка данных плагина (plugins-data/roadmap) @returns {Record<string, any>}
+ */
+function recsOf(project, dataDir) {
+  const dd = dataDir || dataDirOf();
+  if (!dd || !project) return {};
+  const bag = (/** @type {string} */ f, /** @type {(j: any) => any} */ pick) => { try { return pick(JSON.parse(fs.readFileSync(f, 'utf8'))) || {}; } catch { return {}; } };
+  const key = process.platform === 'win32' ? path.resolve(project).toLowerCase() : path.resolve(project);
+  /** @type {Record<string, any>} */
+  const out = {};
+  for (const b of [bag(path.join(dd, '..', '..', 'settings.json'), (j) => j.pluginSettings.roadmap), bag(path.join(dd, 'run-state.json'), (j) => j)]) {
+    for (const n of ['runs', 'solo']) for (const [id, v] of Object.entries((b[n] && b[n][key]) || {})) if (v && typeof v === 'object') out[id] = { ...(out[id] || {}), ...v };
+  }
+  return out;
+}
 /**
  * Строка «проверяющего не было» фазы для окна, отчёта и приёмки (t1435); нечего сказать — пусто.
  * Принятую фазу (status: готова) не трогаем: человек уже решил, а у фаз до t1440 tries: нет ни у одной карты — строка была бы ложной.
  * lang (t1428) — язык приёмки; окно и отчёт зовут без него — по-русски, как раньше.
- * @param {any} f фаза @param {any[]} cards карты фазы @param {string} [lang]
+ * recs (t2186) — записи окна recsOf: карта с проверяющим в записи не «без проверяющего», даже без tries: и checked:.
+ * @param {any} f фаза @param {any[]} cards карты фазы @param {string} [lang] @param {Record<string, any>} [recs]
  */
-function bareLine(f, cards, lang = '') {
+function bareLine(f, cards, lang = '', recs = {}) {
   if (f.status === 'готова') return '';
-  const ids = cards.filter(isBare).map((c) => c.id);
+  const ids = cards.filter((c) => isBare(c, recs)).map((c) => c.id);
   if (!ids.length) return '';
   return tr(lang, 'Проверяющего не было, фаза не принята: карт {n} из {m} закрыты без вкладки агента и без проверяющего — {v}.', { n: ids.length, m: cards.length, v: `${ids.slice(0, MAX_BARE).join(', ')}${ids.length > MAX_BARE ? ', …' : ''}` });
 }
@@ -159,7 +186,7 @@ function dataDirOf() {
  * Строка этой фазы напечатана сверху — вдвойне её не показываем. Без обрезки: разбор не должен зависеть от числа строк (как заметки, t1629).
  * @param {any} b @param {any} f эта фаза; null — все фазы (команда check) @param {string} project @param {string} L @param {string} [dataDir] @returns {string[]}
  */
-function remarkLines(b, f, project, L, dataDir) {
+function remarkLines(b, f, project, L, dataDir, recs = recsOf(project, dataDir)) {
   /** @type {{ file: string, reason: string }[]} */
   const all = [...(b.warnings || [])];
   try { all.push(...require('./prompt').staleAll(dataDir || dataDirOf())); } catch {}
@@ -170,14 +197,14 @@ function remarkLines(b, f, project, L, dataDir) {
   const byId = new Map(b.cards.map((/** @type {any} */ c) => [c.id, c]));
   for (const x of b.phases) {
     if (x === f) continue;
-    const line = bareLine(x, x.cards.map((/** @type {string} */ id) => byId.get(id)).filter(Boolean), L);
+    const line = bareLine(x, x.cards.map((/** @type {string} */ id) => byId.get(id)).filter(Boolean), L, recs);
     if (line) all.push({ file: x.id, reason: line });
   }
   return [...new Set(all.map((w) => `  ${w.file}: ${w.reason}`))];
 }
 /** Раздел замечаний в приёмке: с шагом разбора и строкой «нет». @param {any} b @param {any} f @param {string} project @param {string} L @param {string} [dataDir] @returns {string[]} */
-function warnLines(b, f, project, L, dataDir) {
-  const lines = remarkLines(b, f, project, L, dataDir);
+function warnLines(b, f, project, L, dataDir, recs) {
+  const lines = remarkLines(b, f, project, L, dataDir, recs);
   return [lines.length ? tr(L, 'Замечания доски всего проекта ({n}) — разбери каждое, шаг 2:', { n: lines.length }) : tr(L, 'Замечаний доски нет — разбирать нечего.'), ...lines];
 }
 /**
@@ -196,7 +223,7 @@ function boardRemarks(b, project, dataDir) {
  * Карты без фазы — только у непринятой фазы: у старых нет tries:, строка была бы ложной (d574). Принятая фаза этим не задета: остальные признаки написаны в карте словами.
  * @param {any} b @param {any} f @param {any[]} own @param {string} project @param {string} L @returns {string[]}
  */
-function breaches(b, f, own, project, L) {
+function breaches(b, f, own, project, L, recs = {}) {
   const out = [];
   const refused = own.filter(refusal);
   if (refused.length) out.push(tr(L, 'Закрыты поверх отказа проверяющего ({n}):', { n: refused.length }), ...refused.map((c) => `  ${c.id}: ${cut(refusal(c), 240)}`));
@@ -212,7 +239,7 @@ function breaches(b, f, own, project, L) {
     const byId = new Map(b.cards.map((/** @type {any} */ c) => [c.id, c]));
     const passed = b.phases.slice(0, b.phases.indexOf(f)).filter((/** @type {any} */ x) => x.status === 'готова');
     const edge = passed.flatMap((/** @type {any} */ x) => x.cards.map((/** @type {string} */ id) => String((byId.get(id) || {}).closed || ''))).reduce((a, s) => (s > a ? s : a), '');
-    const stray = b.inbox.map((/** @type {string} */ id) => byId.get(id)).filter((/** @type {any} */ c) => c && isBare(c) && (!edge || String(c.closed || '') > edge)).map((/** @type {any} */ c) => c.id);
+    const stray = b.inbox.map((/** @type {string} */ id) => byId.get(id)).filter((/** @type {any} */ c) => c && isBare(c, recs) && (!edge || String(c.closed || '') > edge)).map((/** @type {any} */ c) => c.id);
     const v = `${stray.slice(0, MAX_BARE).join(', ')}${stray.length > MAX_BARE ? `, … (${stray.length})` : ''}`;
     if (stray.length) out.push(edge ? tr(L, 'Карты без фазы закрыты без проверяющего после прошлой приёмки (граница — последнее закрытие карт принятых фаз, {d}): {v}.', { d: edge, v }) : tr(L, 'Карты без фазы закрыты без проверяющего, принятых фаз раньше этой нет: {v}.', { v }));
   }
@@ -262,9 +289,13 @@ function facts(b, ph, project, today = day(new Date()), dataDir = '') {
   const own = f.cards.map((/** @type {string} */ id) => byId.get(id)).filter(Boolean);
   const open = own.filter((/** @type {any} */ c) => c.status !== 'готово');
   const out = [tr(L, 'Приёмка фазы {id} «{title}» [{st}]: карт готово {n} из {m}.', { id: f.id, title: f.title, st: say(f.status, L), n: own.length - open.length, m: own.length })];
-  const bare = bareLine(f, own, L);
+  const recs = recsOf(project, dataDir);
+  const bare = bareLine(f, own, L, recs);
   if (bare) out.push(bare, tr(L, 'Их работу чужими глазами не смотрел никто: скажи это человеку прямо, их «Как проверить» прогони сам.', { c: say('Как проверить', L) }));
-  out.push(...breaches(b, f, own, project, L));
+  // t2186: проверяющий ещё идёт — итога нет, но это не «проверяющего не было». Итог человеку — после его итога.
+  const grading = own.filter((/** @type {any} */ c) => c.status === 'готово' && !String((c.extra && c.extra.checked) || '').trim() && gradeBusy(recs[c.id])).map((/** @type {any} */ c) => c.id);
+  if (grading.length) out.push(tr(L, 'Проверяющий ещё идёт, итога нет ({n}): {v}. Принята карта — когда в её шапке есть строка checked: с итогом; дождись её у каждой, потом пиши итог человеку.', { n: grading.length, v: grading.join(', ') }));
+  out.push(...breaches(b, f, own, project, L, recs));
   if (!own.length) out.push(tr(L, 'В фазе нет карт — принимать нечего, спроси человека.'));
   if (open.length) {
     out.push(tr(L, 'Фаза не кончилась — не готовы:'));
@@ -302,9 +333,9 @@ function facts(b, ph, project, today = day(new Date()), dataDir = '') {
   if (fresh.length) notes.push(tr(L, 'Новые заметки всего проекта, с других фаз и без фазы тоже ({n}) — разбери все, шаг 2. Если вывод обрезан, все новые заметки даст kermach roadmap note --new:', { n: fresh.length }));
   for (const d of fresh) notes.push(`  ${d.id}: ${cut(d.title, 110)}${d.card ? tr(L, ' — карта {id}', { id: d.card }) : ''}`);
 
-  out.push('', ...warnLines(b, f, project, L, dataDir));
+  out.push('', ...warnLines(b, f, project, L, dataDir, recs));
 
-  out.push('', ...tiers(own, L));
+  out.push('', ...tiers(own, L, recs));
 
   // Сверка: не начатые карты всех других фаз, по порядку фаз на доске. «Входящие» — отдельным блоком ниже (Д5).
   const groups = b.phases.filter((/** @type {any} */ x) => x.id !== f.id).map((/** @type {any} */ x) => ({ head: `${x.id} «${cut(x.title, 50)}» [${say(x.status, L)}]`, ids: x.cards }));
@@ -343,7 +374,7 @@ function facts(b, ph, project, today = day(new Date()), dataDir = '') {
  * а не в минуту запуска. Модель выбрал человек (pick: человек, model или effort в шапке) или исполнитель не claude — ярус не выбирался, в ярусы не идут.
  * @param {any[]} own карты фазы @param {string} [L] язык доски @returns {string[]}
  */
-function tiers(own, L = '') {
+function tiers(own, L = '', recs = {}) {
   /** @type {Record<string, { all: number, n: string[][], none: number }>} */
   const by = {};
   let human = 0, other = 0;
@@ -353,7 +384,8 @@ function tiers(own, L = '') {
     if (!st) { if (String(c.agent || 'claude').trim().toLowerCase() === 'claude') human++; else other++; continue; }
     const g = by[st.tier] || (by[st.tier] = { all: 0, n: [[], [], []], none: 0 });
     g.all++;
-    const n = Number(String((c.extra && c.extra.tries) || '').trim());
+    // t2186: без tries: (режим без вкладок) — попытка по записи окна, как soloTries в main.js.
+    const n = Number(String((c.extra && c.extra.tries) || '').trim()) || recTries(recs[c.id]);
     if (Number.isInteger(n) && n >= 1) g.n[Math.min(n, 3) - 1].push(c.id); else g.none++;
   }
   if (!done.length) return [tr(L, 'Ярусы карт (size.js): готовых карт в фазе нет — считать нечего.')];

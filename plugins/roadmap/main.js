@@ -55,9 +55,24 @@ const TERMS_FAIL_LOG_MS = 60 * 1000;
 /**
  * t2019: сколько минут вопрос карты остаётся только у главной сессии. Главная не ответила за этот срок — вопрос уходит человеку
  * (уведомление, Telegram, оранжевая пометка). Проба сжимает срок настройкой stall.mainAskMin.
+ * t2128: срок выбирают в строке предела панели («вопрос мне через»), по умолчанию 10 минут; напоминание главной — вдвое короче срока.
  */
-const MAIN_ASK_MIN = 30;
+const MAIN_ASK_MIN = 10;
+/** t2128: сроки, которые предлагает список «вопрос мне через» (минуты). Записанный в настройке срок вне списка окно добавит строкой. */
+const MAIN_ASK_CHOICES = [1, 2, 3, 5, 10, 15, 20, 30, 60];
 const TELL_ENTER_MS = 150;
+/** t2135: текст человека в поле главной не меняется столько — он не печатает сейчас, черновик можно отложить (Ctrl+S Claude Code). */
+const TYPED_STILL_MS = 15000;
+/** t2135: вкладка спала — столько ждём, пока claude проснётся (у демона до 30 с) и строка появится в поле. Enter раньше теряется (spikes/t2135-asleep-ask/real-result.txt). */
+const WAKE_DRAW_MS = 45000;
+/** t2135: Enter записан, а строка стоит в поле Claude столько же — Enter пропал. Столько раз повторяем. */
+const ENTER_TAKEN_MS = 1500;
+const ENTER_AGAIN_N = 2;
+/**
+ * t2135: демон снимает «набран текст» на Enter программы, а черновик человека после него вернулся в поле: вкладка уснула бы и потеряла его.
+ * Claude эту последовательность не замечает (real2-result.txt), демон считает её набором (noteInput).
+ */
+const DRAFT_MARK = '\x1b[>0;0u';
 /**
  * Пауза перед Enter по длине строки (t1607). Настоящий Codex не отправляет строку, если Enter пришёл слишком скоро после текста, и порог растёт с длиной:
  * при 80 мс строка 58 знаков уходит, а 112 знаков остаётся в поле ввода (5 из 5, spikes/t1607-sign/enter-p80.txt). При 150 мс был единичный сбой в t1487-main, причина не установлена, запас там мал (d664).
@@ -86,15 +101,26 @@ const CREDITS_READY_MS = 20000;
 const oneLine = (s, n) => String(s || '').replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 /** Черновик карты (t1325): `draft: да` в шапке; волна и «одним агентом» без выделения его не запускают. @param {any} c */
 const isDraft = (c) => String((c.extra && c.extra.draft) || '').trim().toLowerCase() === 'да';
-/** t1500: фаза «сама» — `solo: да` в шапке фазы (kermach roadmap solo fN): карты делает главная сессия, агентов программа не запускает. @param {any} f */
-const isSolo = (f) => !!f && String((f.extra && f.extra.solo) || '').trim().toLowerCase() === 'да';
+// t2174: способ работы фазы решает режим (board.phaseMode: `solo: да` фазы, иначе mode: паспорта, иначе режим по умолчанию).
+// Код спрашивает переключатели режима, а не его имя: launch — открывает ли программа вкладки карт, worker — кто делает карты.
+/** Программа не открывает вкладки карт этой фазы (launch: none): волна, «Запустить» и пачка — отказ. @param {string} project @param {any} f */
+const noLaunch = (project, f) => board.phaseMode(project, f).head.launch === 'none';
+/**
+ * Карты фазы делает главная сессия (worker: main): окно следит за доской и отдаёт их «готово» проверяющему без вкладки.
+ * own — режим проекта, взятый один раз на проход по фазам. @param {string} project @param {any} f @param {any} [own]
+ */
+const mainWorks = (project, f, own) => !!f && board.noTabWorker(board.phaseMode(project, f, own));
+/** t2175: карты фазы делает не вкладка по режиму проекта (mode: паспорта), а не по `solo: да` фазы. @param {string} project @param {any} f @param {any} [own] */
+const projectWorks = (project, f, own) => !!f && !board.phaseSolo(f) && mainWorks(project, f, own);
+/** t2175: начало жизни модуля — время включения режима проекта, когда в паспорте нет mode-since: (строку mode: вписали руками). */
+const MODULE_START = Date.now();
 /** t1530: сколько после kermach roadmap solo fN --off окно ещё отдаёт проверяющему карты, закрытые в режиме «сама». */
 const SOLO_OFF_KEEP_MS = 24 * 3600000;
 /** Наибольший кусок работы обработчика слежения без паузы (t1701): дольше — окно и демон ждут. */
 const SLICE_MS = 30;
 /** t1530: время выключения режима «сама» — `solo-off: ГГГГ-ММ-ДД ЧЧ:ММ` в шапке фазы; режим включён, строки нет или она старше SOLO_OFF_KEEP_MS — 0. @param {any} f */
 const soloOffAt = (f) => {
-  if (!f || isSolo(f)) return 0;
+  if (!f || board.phaseSolo(f)) return 0;
   const t = Date.parse(String((f.extra && f.extra['solo-off']) || '').trim().replace(' ', 'T'));
   return Number.isFinite(t) && Date.now() - t < SOLO_OFF_KEEP_MS ? t : 0;
 };
@@ -262,6 +288,8 @@ const TELL_DRAW_MS = 1500;
 const TYPED_OVER = 'пока строка ждала Enter, в поле появился чужой текст: строка осталась в поле, Enter не отправлен';
 /** Окно закрыли, пока строка ждала Enter (t1654): после остановки плагин не может писать во вкладку. Ответ typeTo; человеку уже сказал tellBye. */
 const LEFT_CLOSED = 'окно закрыто, пока строка ждала Enter: строка осталась в поле, Enter не отправлен';
+/** Строка стоит в поле, хотя Enter записан (t2135). */
+const ENTER_LOST = 'Enter записан, а строка осталась в поле';
 /**
  * Начало ответа typeTo, когда writeTab ответил { error, unsure: true } (t1999): демон не ответил на запись в срок, строка могла уйти во вкладку.
  * t2021: вызывающие узнают его по unsureOf и не говорят «не приняла строку» — иначе человек или главная отправили бы строку второй раз.
@@ -327,6 +355,24 @@ const enterStateOf = (screen, text) => {
   // Половина строки цела при любой одной вставке в её середину; у длинной строки хватает 30 знаков с края.
   const n = Math.min(30, Math.ceil(want.length / 2));
   return f.includes(want.slice(0, n)) || f.includes(want.slice(-n)) ? 'typed' : 'other';
+};
+/**
+ * Поле ввода Claude Code с рамкой (t2135): «❯» или «>» (t2152) в начале нижнего ряда с маркером, над ним черта, ниже черта. Ответ — { text, stashed } или null:
+ * меню, режим «!», поиск Ctrl+R, прошлая команда («History» в черте), другой агент. stashed — черновик уже отложен («draft stashed»).
+ * @param {string} ansi экран с цветами
+ */
+const claudeFieldOf = (ansi) => {
+  const rows = cellsOf(ansi).slice(-60).map((r) => r.text.trimEnd());
+  let i = rows.length - 1;
+  while (i > 0 && !/^\s*[>❯›](\s|$)/.test(rows[i])) i--;
+  if (i < 1 || !/^[❯>](\s|$)/.test(rows[i]) || !/^─{10,}(?: [^─]+ ─+)?$/.test(rows[i - 1])) return null;
+  let j = i + 1;
+  while (j < rows.length && !/^─{10,}$/.test(rows[j])) j++;
+  if (j >= rows.length) return null;
+  const below = rows.slice(j + 1);
+  if (below.some((x) => /^\s*(search prompts|no matching prompt):/.test(x))) return null;
+  const text = fieldOfAnsi(ansi);
+  return text === null ? null : { text, stashed: below.some((x) => /\bstashed\b/i.test(x)) };
 };
 /** Как часто смотреть, не появилась ли .kermach у проекта без карты кода (t876): дёшево — один stat. */
 const MAP_WAIT_MS = Number(process.env.T876_MAP_WAIT_MS) || 5000;
@@ -455,6 +501,8 @@ const retryTail = (fails) => (fails > WRITE_RETRY_N
 const REFUSE_MS = Number(process.env.KERMACH_REFUSE_MS) || 60000;
 /** t1989: причина отказа в ответах команд человеку. */
 const REFUSED = 'запись состояния отклонена: мешок «Роадмапа» больше предела, подробности в журнале';
+/** t2080: строка человеку (окно доски и уведомление), когда запись состояния карт отклоняется. Та же строка — в window.js. */
+const WRITE_REFUSED_RU = 'Программа не может сохранить состояние карт с {at}: файл состояния больше предела. Пока так, новые карты не запускаются, а отметки о запусках и проверках не сохраняются. Программа пробует снова каждые {sec} с. Что сделать: скажите об этом главной сессии — ей нужен файл {file} и строки «состояние карт не записано» в main.log.';
 const GRADE_BACK_MS = 60000;
 /**
  * t2002: после ответа агенту (deliverAnswer) сверка не верит состоянию done, пока вкладка не побывала в working, — но не дольше стольких мс.
@@ -467,6 +515,17 @@ const CRED_REDO_MIN = 0.05;
 const GRADE_SOLO_BACK_MS = 2 * 3600000;
 /** t1500: отказ запуска агента на фазу «сама». @param {string} ph */
 const soloRefuse = (ph) => `фаза ${ph} в режиме «сама»: её карты делает главная сессия, агентов программа не запускает. Выключить режим — kermach roadmap solo ${ph} --off (по слову человека)`;
+/**
+ * t2182 (d1099): отказ запуска агента. Фаза `solo: да` — прежний текст soloRefuse; режим проекта (mode: паспорта) — его название
+ * и команда, которая режим проекта меняет: solo --off его не выключает. @param {string} project @param {any} f
+ */
+const launchRefuse = (project, f) => {
+  if (board.phaseSolo(f)) return soloRefuse(f.id);
+  const m = board.phaseMode(project, f);
+  const d = board.modeDefault();
+  const name = m.head.title || m.id;
+  return `проект в режиме «${name}»: карты фазы ${f.id} ${m.head.worker === 'subagent' ? 'главная сессия отдаёт своим помощникам' : 'делает главная сессия'}, агентов программа не запускает. Сменить режим — kermach roadmap mode ${String(d.head.title || d.id).toLowerCase()} (по слову человека)`;
+};
 /** Окно закрыли посреди проверки (t1340): столько ждём, что новый экземпляр возьмёт тот же claude -p, потом гасим его деревом. */
 const GRADE_ADOPT_MS = Number(process.env.T1340_ADOPT_MS) || 30000;
 /** Время правки файла карты, мс; файла нет — 0. @param {string} project @param {any} c */
@@ -620,7 +679,7 @@ function longPrompt(project, ref, text, subj = { title: `Промпт карты
   const file = path.join(dir, `${ref}.md`);
   const tmp = path.join(dir, `.${ref}.${process.pid}.tmp`);
   // С меткой кодировки UTF-8 (BOM, t1755): Codex на Windows читает файл Get-Content в PowerShell 5.1, без BOM — кодировкой 1251 (как выжимка передачи, t1749).
-  const fresh = () => fs.writeFileSync(tmp, `﻿${text}`, { flag: 'wx' });
+  const fresh = () => fs.writeFileSync(tmp, `\uFEFF${text}`, { flag: 'wx' });
   try {
     try { fresh(); } catch (e) { if (!e || /** @type {any} */ (e).code !== 'EEXIST') throw e; fs.unlinkSync(tmp); fresh(); }
     fs.renameSync(tmp, file);
@@ -714,18 +773,21 @@ function reviewTask(project, opts) {
 const ORCH = 'orchestrator.md';
 /** Предел итога построителя в задании: --summary — строка сверки, а не документ. */
 const ORCH_SUMMARY_MAX = 4000;
-/** t1500: раздел orchestrator.md — задание режима «сама»: главная сессия делает карты фазы без агентов. */
-const SOLO_HEAD = 'Сама, без агентов';
 /**
- * Задание вкладки главной сессии из orchestrator.md: раздел «## После построителя», когда построитель передал итог сверки (summary),
- * иначе «## Новая сессия» (Д8: человек открыл главную сессию заново). Строка заголовка в задание не идёт; подстановки — {проект}, {папка}, {итог}.
+ * Задание вкладки главной сессии из orchestrator.md. Какой раздел — говорит режим (t2174, файл modes\<id>.md): task-after — построитель передал итог сверки (summary),
+ * task-new — человек открыл главную сессию заново (Д8), task-phase — задание фазы, его печатает kermach roadmap solo fN (t1500, подстановка {фаза}).
+ * Режим не передан — режим проекта (mode: паспорта). Строка заголовка в задание не идёт; подстановки — {проект}, {папка}, {итог}, {фаза}.
  * Своя копия без нужного раздела — встроенный текст и предупреждение. check — итог проверки роадмапа программой (t1437), идёт в {итог} после итога сверки, вне предела.
- * @param {string} project @param {{ dataDir?: string, summary?: string, check?: string, head?: string, phase?: string }} [opts]
+ * section — раздел по имени (t2185, вопрос о режиме построителю); lang — язык задания, когда доски ещё нет (по умолчанию язык доски).
+ * @param {string} project @param {{ dataDir?: string, summary?: string, check?: string, mode?: any, phaseTask?: boolean, phase?: string, section?: string, lang?: string }} [opts]
  */
 function orchestrate(project, opts = {}) {
   const summary = String(opts.summary || '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ').trim().slice(0, ORCH_SUMMARY_MAX);
-  // t1500: head «Сама, без агентов» — задание режима, его печатает kermach roadmap solo fN; подстановка {фаза}.
-  const head = opts.head === SOLO_HEAD ? SOLO_HEAD : summary ? 'После построителя' : 'Новая сессия';
+  const mode = opts.mode || board.projectMode(project);
+  const key = opts.phaseTask ? 'task-phase' : summary ? 'task-after' : 'task-new';
+  // t2185: section — раздел по имени (вопрос о режиме построителю), мимо выбора по режиму.
+  const head = opts.section ? String(opts.section) : String(mode.head[key] || '').trim();
+  if (!head) return prompt.fail('noModeTask', 'в режиме {mode} нет строки {key}: — задание главной не выбрать', { mode: mode.id, key });
   /** @type {string[]} */
   const warnings = [];
   /** Текст раздела head или null — раздела нет. @param {string} file */
@@ -737,7 +799,7 @@ function orchestrate(project, opts = {}) {
     return lines.slice(at + 1, end < 0 ? undefined : end).join('\n').trim() || null;
   };
   // t1451: задание на языке доски (orchestrator.uk.md), запасной встроенный текст — того же языка.
-  const lang = board.boardLang(project);
+  const lang = opts.lang !== undefined ? String(opts.lang) : board.boardLang(project);
   const tf = prompt.templateFile(opts.dataDir, ORCH, lang);
   let text = null;
   try { text = sectionOf(tf.file); } catch (e) { if (!tf.own) return prompt.fail('orchRead', 'задание главной сессии не прочитано: {e}', { e: why(e) }); warnings.push(`своя копия ${tf.file}: ${why(e)} — взят встроенный текст`); }
@@ -754,6 +816,57 @@ function orchestrate(project, opts = {}) {
   const vars = { 'проект': project, 'папка': board.root(project) + path.sep, 'итог': check ? `${summary}\n\n${check}` : summary, 'фаза': String(opts.phase || '') };
   const out = text.replace(/\{(проект|папка|итог|фаза)\}/g, (_, k) => vars[k]) + '\n';
   return { text: out, chars: out.length, warnings, templates: tf };
+}
+/** t2185: разделы orchestrator.md о режиме проекта, их получает построитель роадмапа (compose.md и adopt.md) в конце задания. */
+const MODE_ASK = 'Режим — вопрос построителя';
+const MODE_CHOSEN = 'Режим — уже выбран';
+/**
+ * t2185: в шапке паспорта доски есть строка mode: — режим уже выбран человеком (kermach roadmap mode ИМЯ). Режим по умолчанию без строки — не выбран.
+ * @param {string} project @returns {boolean}
+ */
+function modeChosen(project) {
+  try {
+    const t = fs.readFileSync(path.join(board.root(project), 'passport.md'), 'utf8');
+    const h = /^﻿?---\r?\n([\s\S]*?)\r?\n---/.exec(t);
+    return !!h && /^mode:[ \t]*\S/m.test(h[1]);
+  } catch { return false; }
+}
+/**
+ * t2185: добавка к заданию построителя — вопрос «Как вести этот проект?» или, если в паспорте уже есть mode:, строка «режим уже выбран».
+ * Имён режимов в тексте нет: список построитель берёт командой kermach roadmap mode. lang — язык окна для новой доски (доски ещё нет).
+ * @param {string} project @param {{ dataDir?: string, lang?: string }} [opts]
+ */
+function modeAsk(project, opts = {}) {
+  const chosen = modeChosen(project);
+  const r = orchestrate(project, { dataDir: opts.dataDir, section: chosen ? MODE_CHOSEN : MODE_ASK, ...(opts.lang !== undefined ? { lang: opts.lang } : {}) });
+  return 'error' in r ? r : { ...r, chosen };
+}
+/**
+ * t2182: номер попытки карты без вкладки (режимы с worker: main или subagent) — по записи мешка solo, тому же, что ведёт проверяющего.
+ * Проверяющий вернул карту — grade.st back (или work) с номером круга: следующая попытка — круг + 1. Идёт или прошла проверка круга K — попытка K.
+ * Записи нет или карта «в очереди» — первая попытка. @param {any} rec @param {string} status @returns {number}
+ */
+function soloTries(rec, status) {
+  if (!rec || !rec.grade || status === 'в очереди') return 1;
+  const r = Number(rec.grade.round) || 0;
+  return Math.max(1, rec.grade.st === 'back' || rec.grade.st === 'work' ? r + 1 : r);
+}
+/**
+ * t2182: полный промпт карты для помощника главной (kermach roadmap prompt tN): тот же prompt.build, что у вкладки агента (start),
+ * с моделью и усилием попытки — ярус size.js и ступень лесенки agents.raise, как nextOf. Ничего не запускает и не пишет.
+ * @param {string} project @param {string} ref @param {{ dataDir?: string, rec?: any, board?: any }} [opts] rec — запись карты в мешке solo
+ */
+function cardPrompt(project, ref, opts = {}) {
+  const b = opts.board || board.read(project);
+  const c = b.cards.find((/** @type {any} */ x) => x.id === ref);
+  if (!c) return { error: `карты ${ref} нет на доске или файл с ошибкой` };
+  const tries = soloTries(opts.rec, c.status);
+  const t = size.stepOf(c);
+  const agent = c.agent || 'claude';
+  const up = agents.raise(agent, t ? t.model : c.model, t ? t.effort : c.effort, tries, c.extra && c.extra.pick);
+  const pr = prompt.build(project, ref, { dataDir: opts.dataDir, model: up.model, board: b });
+  if ('error' in pr) return { error: pr.error };
+  return { text: pr.text, warnings: pr.warnings || [], tries, agent, model: up.model, effort: up.effort, note: up.note, status: c.status, ...(up.over ? { over: true } : {}) };
 }
 /** Правила сопутствующей сессии (t1486): шаблон companion.md на языке доски, своя копия — в папке данных плагина. */
 const COMP = 'companion.md';
@@ -919,6 +1032,8 @@ module.exports = (ctx) => {
   const oneOf = new Map();
   /** Карты, о которых уже сказали в журнал «файл не читается»: строка одна на сбой, а не на каждую сверку. */
   const unread = new Set();
+  /** t2076: «пауза» пропавшей вкладки записана в файл карты, а запись запуска с gone — нет (отказ записи): карта → started запуска. Только в памяти. @type {Map<string, number>} */
+  const pauseOwn = new Map();
   /**
    * t2002: вкладка → когда ctx.onState последний раз сказал «working». Сверка читает список вкладок позже события и может не застать короткий ход
    * (ответ → working → done с новым вопросом): по этой отметке удержание после ответа (ANSWER_HOLD_MS) знает, что ход был. Только в памяти.
@@ -949,6 +1064,12 @@ module.exports = (ctx) => {
   let refusedTold = 0;
   /** Запись состояния сейчас отклоняется (последний отказ моложе REFUSE_MS и после него ни одна запись не прошла). */
   const refusing = () => Date.now() < refusedUntil;
+  /** t2080: время первого отказа записи подряд; 0 — последняя запись прошла. Пока не 0 — строка человеку в окне доски (b.writeRefused). */
+  let refusedSince = 0;
+  /** Подстановки строки roadmap.writeRefused: время первого отказа, пауза повтора, файл состояния. */
+  /** Снимок окну после смены refusedSince. put зовут и до объявления sendSnapshot ниже в фабрике — тогда снимок пошлёт первое открытие панели. */
+  const snapSoon = () => { try { void sendSnapshot(); } catch { /* sendSnapshot ещё не объявлен */ } };
+  const refusedHuman = () => ({ at: hhmm(refusedSince), sec: Math.round(REFUSE_MS / 1000), file: path.join(ctx.dataDir, 'run-state.json') });
   /**
    * Записать мешок «Роадмапа» (t1989). Ответ — записалось ли: мост отдаёт признак refused, когда мешок отклонён по пределу и остался прежним.
    * Нет признака — записалось (подставной ctx проб, ядро до t1989). Отказ — строка в журнал, сверка снова через REFUSE_MS, а не сразу.
@@ -958,9 +1079,20 @@ module.exports = (ctx) => {
   const put = (bag) => {
     const r = ctx.settings.set(bag);
     const why = r && typeof r.refused === 'string' ? r.refused : '';
-    if (!why) { refusedUntil = 0; return true; }
+    if (!why) {
+      refusedUntil = 0;
+      // t2080: запись снова прошла — строка в окне снята.
+      if (refusedSince) { refusedSince = 0; ctx.log('состояние карт снова записывается — строка в окне снята'); snapSoon(); }
+      return true;
+    }
     const now = Date.now();
     refusedUntil = now + REFUSE_MS;
+    // t2080 (d943): первый отказ подряд — строка в окне доски и одно уведомление, до первой прошедшей записи. Раньше отказ был виден только в main.log.
+    if (!refusedSince) {
+      refusedSince = now;
+      snapSoon();
+      if (typeof ctx.notify === 'function') ctx.notify({ sid: '', state: 'waiting', text: tr('roadmap.writeRefused', WRITE_REFUSED_RU, refusedHuman()) });
+    }
     if (now - refusedTold >= REFUSE_MS) {
       refusedTold = now;
       ctx.log(`состояние карт не записано — ${why}; действия, отметка которых не записалась, не делаю, волна новые карты не запускает; сверка снова через ${Math.round(REFUSE_MS / 1000)} с`);
@@ -1414,10 +1546,17 @@ module.exports = (ctx) => {
     try {
       const dir = board.root(project);
       const names = (await fs.promises.readdir(dir)).filter((n) => /^f\d{1,6}\.md$/.test(n));
+      // t2174: режим проекта (mode: паспорта) с worker: main — так же, как `solo: да` у каждой фазы: следим, пока на доске есть фазы.
+      const own = board.projectMode(project);
+      if (names.length && board.noTabWorker(own)) return true;
       const found = await Promise.all(names.map(async (n) => {
         const head = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---/.exec((await fs.promises.readFile(path.join(dir, n), 'utf8')).slice(0, 2000));
         if (!head) return false;
-        if (/^solo:[ \t]*да[ \t]*$/im.test(head[1])) return true;
+        // t2174: шапка фазы — в режим фазы (совместимость `solo: да` решает board.phaseMode), без разбора всей доски.
+        /** @type {Record<string, string>} */
+        const extra = {};
+        for (const l of head[1].split(/\r?\n/)) { const m = /^([\w-]+):[ \t]*(.*?)[ \t]*$/.exec(l); if (m) extra[m[1]] = m[2]; }
+        if (mainWorks(project, { extra }, own)) return true;
         // t1530: режим выключен недавно — карты, закрытые до --off, ещё ждут проверяющего.
         const off = /^solo-off:[ \t]*(\d{4}-\d\d-\d\d \d\d:\d\d)[ \t]*$/im.exec(head[1]);
         return !!off && Date.now() - Date.parse(off[1].replace(' ', 'T')) < SOLO_OFF_KEEP_MS;
@@ -1426,7 +1565,7 @@ module.exports = (ctx) => {
     } catch { return false; }
   };
   /** t1500: на доске есть фаза «сама» (solo: да). @param {any} b */
-  const anySolo = (b) => !!b && Array.isArray(b.phases) && b.phases.some((/** @type {any} */ f) => isSolo(f) || soloOffAt(f) > 0);
+  const anySolo = (b) => !!b && Array.isArray(b.phases) && (() => { const own = board.projectMode(project); return b.phases.some((/** @type {any} */ f) => mainWorks(project, f, own) || soloOffAt(f) > 0); })();
   /**
    * t1500: карты фаз «сама» — их делает главная сессия, вкладок агентов нет. Запись карты (мешок solo) заводится, когда карта ушла из «в очереди»:
    * started — время, с которого проверяющий смотрит изменения (git). Карта «готово» — к проверяющему тем же gradeLater/gradeOne, что карта агента;
@@ -1437,7 +1576,15 @@ module.exports = (ctx) => {
     const recs = soloOf();
     const orch = taskOf('orch');
     const sid = orch ? orch.sid : '';
-    const on = new Set(b.phases.filter(isSolo).map((/** @type {any} */ f) => f.id));
+    const own = board.projectMode(project);
+    const on = new Set(b.phases.filter((/** @type {any} */ f) => mainWorks(project, f, own)).map((/** @type {any} */ f) => f.id));
+    // t2175: фазы в режиме проекта без вкладок (не `solo: да`). Их карты, ставшие «готово» до включения режима (mode-since: паспорта), проверяющему не идут:
+    // иначе включение режима на доске с сотнями закрытых карт запустило бы сотни проверяющих. Сразу — не больше max-parallel режима.
+    const proj = new Set(b.phases.filter((/** @type {any} */ f) => projectWorks(project, f, own)).map((/** @type {any} */ f) => f.id));
+    const since = proj.size ? board.modeSince(project) || MODULE_START : 0;
+    const cap = proj.size ? Number(own.head['max-parallel']) || 0 : 0;
+    let busyN = 0;
+    if (cap) for (const [id, r] of Object.entries(recs)) { const c = r && r.grade && r.grade.st === 'run' ? b.cards.find((/** @type {any} */ x) => x.id === id) : null; if (c && proj.has(c.phase)) busyN++; }
     // t1530: фазы, где режим выключили недавно (solo-off:): карта «готово», закрытая до выключения, всё равно идёт к проверяющему.
     // Главная закрывает последнюю карту и тем же ходом пишет --off — окно могло не успеть увидеть «готово» при solo: да.
     /** @type {Map<string, number>} */
@@ -1471,9 +1618,13 @@ module.exports = (ctx) => {
       if (c.status !== 'готово') {
         // Карту увели из «готово» посреди проверки — итог той проверки уже не про эту работу (как t1340 у карты агента).
         if (rec && rec.grade && rec.grade.st === 'run') {
-          if (rec.grade.at && grader.cancel(gradeKey(id, rec, rec.grade.at))) ctx.log(`${id}: проверяющий, круг ${rec.grade.round} — остановлен: карту увели из «готово»`);
-          gradeUnsavedCut(id);
-          rec = { ...rec, grade: { st: 'cut', round: rec.grade.round } };
+          // t2010: увёл итог проверки, который не принял мешок, — дописываем его (как в syncOnce); номер вкладки главной — нынешний.
+          const left = gradeUnsavedLeft(id, rec, c);
+          if (left) { rec = sid && left.sid !== sid ? { ...left, sid, from: sid } : left; reput.push(id); } else {
+            if (rec.grade.at && grader.cancel(gradeKey(id, rec, rec.grade.at))) ctx.log(`${id}: проверяющий, круг ${rec.grade.round} — остановлен: карту увели из «готово»`);
+            gradeUnsavedCut(id);
+            rec = { ...rec, grade: { st: 'cut', round: rec.grade.round } };
+          }
         }
         // Проверенная карта снова в работе — новая работа: время начала заново, круги — с первого.
         if (!rec || (rec.grade && rec.grade.st === 'done')) rec = { sid, from: sid, started: Date.now(), solo: true };
@@ -1483,6 +1634,9 @@ module.exports = (ctx) => {
       if (!rec) {
         // «Готово» без замеченного «в работе» (окно было закрыто): начало — за GRADE_SOLO_BACK_MS до closed:, иначе проверяющий не увидел бы изменений.
         const closed = Date.parse(String(c.closed || '').replace(' ', 'T'));
+        // t2175: карта закрыта до включения режима проекта (или без closed:) — не его работа, записи не заводим.
+        // Строка checked: без записи — проверяющий уже смотрел карту (запись пропала вместе с мешком): второй раз не запускаем, как offKeep.
+        if (proj.has(c.phase) && (!(Number.isFinite(closed) && closed >= since) || String((c.extra && c.extra.checked) || '').trim())) continue;
         rec = { sid, from: sid, started: (Number.isFinite(closed) ? closed : Date.now()) - GRADE_SOLO_BACK_MS, solo: true };
         ctx.log(`${id}: фаза «сама» — карта закрыта без замеченного «в работе», изменения смотрю с ${hhmm(rec.started)}`);
       }
@@ -1490,6 +1644,11 @@ module.exports = (ctx) => {
       if ((g && (g.st === 'done' || g.st === 'stop')) || grading.has(id)) { if (rec !== recs[id]) ch[id] = rec; continue; }
       const skip = grader.skipOf(c, board.cardStart(project).check);
       if (skip) { ctx.log(`${id}: проверяющий не запускается — ${skip}`); ch[id] = { ...rec, grade: { st: 'done', round: g ? Number(g.round) || 0 : 0 } }; continue; }
+      // t2175: в режиме проекта сразу идёт не больше max-parallel проверяющих; остальные «готово» ждут следующей сверки (её будит итог проверяющего).
+      if (cap && proj.has(c.phase) && !(g && g.st === 'run')) {
+        if (busyN >= cap) { if (rec !== recs[id]) ch[id] = rec; continue; }
+        busyN++;
+      }
       const round = g && (g.st === 'run' || g.st === 'cut') ? g.round : g ? (Number(g.round) || 0) + 1 : 1;
       // t1989: итог прошлого проверяющего не записался — пишем его снова, claude -p не запускаем (как в syncOnce).
       const u = g && g.st === 'run' ? gradeUnsaved.get(id) : undefined;
@@ -1555,7 +1714,7 @@ module.exports = (ctx) => {
         if (!setTask(bag, ct ? { ...cp, sid: ct.sid } : null)) continue;
         ctx.log(ct ? `${TASKS[bag].who}: вкладка ${cp.sid} запущена заново — теперь ${ct.sid}` : `${TASKS[bag].who}: вкладки ${cp.sid} нет у демона — запись забыта`);
         // Строку «составляется…» окно рисует по записи compose; запись новой карты окну не нужна.
-        if (!stopped && bag === 'compose') ctx.send('board', snapshot());
+        if (!stopped && bag === 'compose') void sendSnapshot();
         // t1485: пометка «Главная» у вкладки окна — по записи orch; номер сменился или вкладки нет — окно перерисует пометку.
         if (!stopped && bag === 'orch') sendMain();
       }
@@ -1632,6 +1791,7 @@ module.exports = (ctx) => {
     /** Забыть запись запуска; карта не «готово» и не «в очереди» — счёт попыток переходит в past. @param {string} id @param {any} run @param {any} c */
     const drop = (id, run, c) => {
       ch[id] = null;
+      pauseOwn.delete(id);
       // t1421: asks и wby в past не переходят: сюда запись уходит, когда статус сменили мимо вкладки (человек), — ответ не ищем, «ждёт ответа» — ступень выше.
       if (c && !RESET.includes(c.status)) pc[id] = { tries: Number.isInteger(run.tries) && run.tries >= 1 ? run.tries : 1, waited: !!run.waited || c.status === 'ждёт ответа' };
     };
@@ -1695,9 +1855,13 @@ module.exports = (ctx) => {
       // cut: grading её ещё держит; когда старая закончится, сверка начнёт тот же круг заново, gradeOne старой итог не запишет (grade.at другой).
       // t1352: итог старой проверки всё равно выброшен — её claude -p гасим сразу, а не ждём до 10 мин.
       if (c && c.status !== 'готово' && run.grade && run.grade.st === 'run') {
-        if (run.grade.at && grader.cancel(gradeKey(id, run, run.grade.at))) ctx.log(`${id}: проверяющий, круг ${run.grade.round} — остановлен: карту увели из «готово»`);
-        gradeUnsavedCut(id);
-        run = { ...run, grade: { st: 'cut', round: run.grade.round } }; ch[id] = run;
+        // t2010: из «готово» карту увёл итог проверки, который не принял мешок, — дописываем его; дальше по нему, как после записи.
+        const left = gradeUnsavedLeft(id, run, c);
+        if (left) { run = left; ch[id] = run; reput.push(id); } else {
+          if (run.grade.at && grader.cancel(gradeKey(id, run, run.grade.at))) ctx.log(`${id}: проверяющий, круг ${run.grade.round} — остановлен: карту увели из «готово»`);
+          gradeUnsavedCut(id);
+          run = { ...run, grade: { st: 'cut', round: run.grade.round } }; ch[id] = run;
+        }
       }
       if (!c && hurt.has(id)) {
         if (!unread.has(id)) { unread.add(id); ctx.log(`${id}: файл карты не читается — статус не меняю, запуск помню`); }
@@ -1705,7 +1869,8 @@ module.exports = (ctx) => {
       }
       unread.delete(id);
       if (run.started >= asked) continue;
-      const own = c && (run.gone ? c.status === 'пауза' : OWN.includes(c.status));
+      // t2076: «пауза» без gone, которую записала сверка, — тоже своя: иначе запуск забылся бы без положения «встала» и строки главной.
+      const own = c && (run.gone || pauseOwn.get(id) === run.started ? c.status === 'пауза' : OWN.includes(c.status));
       const hold = c && !run.gone && HOLD.includes(c.status);
       // t1330: карта «готово» из «Запустить» — сначала проверяющий. Пока он работает, запись держим, вкладку не закрываем и «готово» источнику не сообщаем:
       // итог может вернуть карту агенту. Карту пачки (t703) тоже (t1392): замечания — в ту же вкладку пачки, агент возьмёт их после текущего хода.
@@ -1831,9 +1996,19 @@ module.exports = (ctx) => {
       const ask = !!t && want === 'ждёт ответа' && rec.told !== 'ждёт ответа';
       if (ask) rec = { ...rec, told: 'ждёт ответа' };
       if (!want) { if (rec !== run) ch[id] = rec; continue; }
-      if (want === c.status) { if (!t) ch[id] = { ...rec, gone: true }; else if (rec !== run) ch[id] = rec; if (ask) tell(id, rec, 'wait', c, t); continue; }
+      // t2076: статус «пауза» записался во время отказа записи, а положение «встала» — нет. Вкладки нет, положения нет — ставим его здесь;
+      // gone пишем только с положением: с gone сверка карту больше не смотрит (run.gone выше), и главная о пропавшем агенте не узнала бы.
+      if (want === c.status) {
+        if (!t) {
+          const st = !!stallsOf()[id] || stallNote(id, 'gone', goneWhy(String(rec.sid || '')), c, { sid: String(rec.sid || '') });
+          if (st) ch[id] = { ...rec, gone: true }; else if (rec !== run) ch[id] = rec;
+        } else if (rec !== run) ch[id] = rec;
+        if (ask) tell(id, rec, 'wait', c, t);
+        continue;
+      }
       try {
         ch[id] = { ...(want === 'ждёт ответа' ? waitOf(rec) : rec), ...(t ? {} : { gone: true }), ...writeStatus(id, want).own };
+        if (!t && want === 'пауза') pauseOwn.set(id, run.started);
         if (ask) tell(id, rec, 'wait', c, t);
         ctx.log(`${id}: статус ${c.status} → ${want} (вкладка ${rec.sid}${t ? `, состояние ${t.state}` : ' закрыта'})`);
       } catch (e) { ctx.log(`${id}: статус ${want} не записан: ${why(e)}`); if (rec !== run) ch[id] = rec; }
@@ -2157,7 +2332,7 @@ module.exports = (ctx) => {
     dropFinishedCut(b);
     const f = b.phases.find((x) => x.id === phase);
     if (!f) return { error: tr('roadmap.err13', 'фазы {phase} нет на доске', { phase }) };
-    if (isSolo(f)) return { error: soloRefuse(phase) };
+    if (noLaunch(project, f)) return { error: launchRefuse(project, f) };
     const byId = new Map(b.cards.map((c) => [c.id, c]));
     const want = mode === 'sel' ? new Set(Array.isArray(ids) ? ids.map(String) : []) : null;
     if (want && !want.size) return { error: tr('roadmap.err14', 'не выделено ни одной карты') };
@@ -2730,7 +2905,7 @@ module.exports = (ctx) => {
     const sig = sigNow();
     if (sig === waveSig || stopped) return;
     waveSig = sig;
-    ctx.send('board', snapshot());
+    void sendSnapshot();
   };
   reviewChanged = () => { try { sendIfChanged(); } catch (e) { ctx.log(`проверка: строка «В фоне» не отправлена: ${why(e)}`); } };
   /**
@@ -3033,8 +3208,10 @@ module.exports = (ctx) => {
       for (const [id, run] of Object.entries(runsOf())) {
         if (!run || run.gone || !run.sid) continue;
         const c = b.cards.find((x) => x.id === id);
-        if (!c || (c.status !== 'в работе' && c.status !== 'ждёт ответа') || !asksOf(c)) continue;
         const s = st[id];
+        // t2126: вопрос проверяющего лежит в checked: карты, а не в её теле (asksOf его не видит) — отметка to: main решает сама.
+        const asked = !!(s && s.key === 'ask' && s.to === 'main');
+        if (!c || (c.status !== 'в работе' && c.status !== 'ждёт ответа') || !(asked || asksOf(c))) continue;
         if (s && s.key === 'ask' && s.to !== 'main') continue;
         const t = runTabOf(tabs, run);
         if (t && t.alive !== false) want.add(t.sid);
@@ -3058,16 +3235,79 @@ module.exports = (ctx) => {
     hushTab(sid, false);
     ctx.log(`${id}: вопрос карты — человеку: ${why}`);
     if (toast && typeof ctx.notify === 'function') ctx.notify({ sid, state: 'waiting', text: tr('roadmap.askHuman', '[Роадмап] {id} ждёт вашего ответа: {why}', { id, why: oneLine(why, 160) }) });
-    ctx.send('board', snapshot());
+    void sendSnapshot();
     return true;
+  };
+  /** t2135: почему вопрос не дошёл до главной — словами для человека. @param {'typed' | 'ask' | ''} how */
+  const unsentWhy = (how) => {
+    const n = String(Math.max(1, Math.round(stallCfg().send / 60000)));
+    return how === 'typed' ? tr('roadmap.unsentTyped', 'не смог доставить главной за {n} мин: в её поле ввода набран текст', { n })
+      : how === 'ask' ? tr('roadmap.unsentAsk', 'не смог доставить главной за {n} мин: в её вкладке открыт запрос', { n })
+        : tr('roadmap.unsent', 'не смог доставить главной за {n} мин', { n });
+  };
+  /** t2135: строка с вопросом ушла главной — срок «главная не ответила» и напоминание идут с этой минуты. @param {(typeof tells)[number]} m */
+  const askSent = (m) => {
+    const s = m.kind === 'wait' ? stallsOf()[m.id] : null;
+    if (s && s.key === 'ask' && s.to === 'main' && s.sent === false) patchStalls({ [m.id]: { ...s, sent: true, told: Date.now() } });
+  };
+  /** Поле Claude с рамкой (t2135) или null. @param {string} sid */
+  const claudeField = async (sid) => {
+    try { const r = await ctx.readTab(sid, 'ansi'); return claudeFieldOf(String(r && typeof r === 'object' && 'text' in r ? r.text : r || '')); } catch { return null; }
+  };
+  /** Последняя строка программы, чей Enter вкладка не приняла (t2135): по ней своё застрявшее отличаем от набранного человеком. @type {Map<string, string>} */
+  const lastLine = new Map();
+  /**
+   * t2135: в поле главной текст. Своя застрявшая строка — жмём Enter. Текст человека не меняется TYPED_STILL_MS — откладываем его (Ctrl+S Claude Code),
+   * Claude сам вернёт черновик в поле, как только строка программы отправлена. Только поле Claude с рамкой и без уже отложенного черновика (второй Ctrl+S затёр бы его).
+   * Ответ — true: поле свободно, строку можно отправлять (m.stash — черновик отложен).
+   * @param {any} m строка очереди @param {any} t вкладка
+   */
+  const clearField = async (m, t) => {
+    if (m.kind === 'ask' || m.noStash || t.kind !== 'claude') return false;
+    const f = await claudeField(m.from);
+    if (!f || !f.text) { m.still = null; return false; }
+    const own = lastLine.get(m.from);
+    if (own && f.text === flatOf(own)) {
+      ctx.log(`вкладка ${m.from}: в поле своя строка без Enter — отправляю её`);
+      await ctx.writeTab(m.from, '\r');
+      return false;
+    }
+    if (f.stashed) { m.still = null; return false; }
+    if (!m.still || m.still.text !== f.text) { m.still = { text: f.text, at: Date.now() }; return false; }
+    if (Date.now() - m.still.at < TYPED_STILL_MS) return false;
+    const w = await ctx.writeTab(m.from, '\x13');
+    if (w && 'error' in w) return false;
+    for (const end = Date.now() + 2000; Date.now() < end && !stopped;) {
+      await new Promise((ok) => setTimeout(ok, 100));
+      const g = await claudeField(m.from);
+      if (g && g.text === '') { m.stash = f.text; ctx.log(`${m.id}: текст в поле вкладки ${m.from} не менялся ${TYPED_STILL_MS / 1000} с — отложил его (Ctrl+S), вернётся после строки`); return true; }
+    }
+    m.noStash = true;
+    ctx.log(`${m.id}: вкладка ${m.from} не отложила текст по Ctrl+S — строка ждёт, пока поле опустеет`);
+    return false;
+  };
+  /** t2135: строка отправлена — черновик должен вернуться сам. Не вернулся, а поле пусто — Ctrl+S возвращает его. Метка бережёт его от сна вкладки. @param {string} sid @param {string} draft @param {string} id */
+  const draftBack = async (sid, draft, id) => {
+    let asked = false;
+    for (const end = Date.now() + 15000; Date.now() < end && !stopped;) {
+      const w = await ctx.writeTab(sid, DRAFT_MARK);
+      if (w && 'error' in w) ctx.log(`${id}: отметка черновика во вкладку ${sid} не ушла: ${oneLine(String(w.error), 120)}`);
+      const f = await claudeField(sid);
+      if (f && f.text === draft) { ctx.log(`${id}: черновик человека снова в поле вкладки ${sid}`); return; }
+      // Вернувшийся черновик первые секунды хода серый: поле читается пустым. Ctrl+S — только когда Claude пишет, что черновик ещё отложен.
+      if (f && f.text === '' && f.stashed && !asked) { asked = true; await ctx.writeTab(sid, '\x13'); }
+      await new Promise((ok) => setTimeout(ok, 1000));
+    }
+    if (!stopped) ctx.log(`${id}: черновик человека в поле вкладки ${sid} за 15 с не увидел`);
   };
   /**
    * Набранное во вкладке (t1395): сначала экран с цветами — серая подсказка Claude Code не набранное; цветов нет — простой текст, как раньше.
+   * t2135: поле Claude с рамкой — по рамке, целиком: typedOfAnsi смотрит 15 нижних рядов и не видит поле вверху экрана (после /clear, claude --resume).
    * @param {string} sid
    */
   const typedIn = async (sid) => {
     const txt = (/** @type {any} */ s) => (s && typeof s === 'object' && 'text' in s ? String(s.text) : String(s || ''));
-    try { const a = txt(await ctx.readTab(sid, 'ansi')); if (a.includes('\x1b[')) return typedOfAnsi(a); } catch {}
+    try { const a = txt(await ctx.readTab(sid, 'ansi')); if (a.includes('\x1b[')) { const f = claudeFieldOf(a); return f ? f.text : typedOfAnsi(a); } } catch {}
     try { return typedOf(txt(await ctx.readTab(sid, 'text'))); } catch { return ''; }
   };
   /**
@@ -3204,11 +3444,19 @@ module.exports = (ctx) => {
         // Вкладка в запросе — время идёт заново и у этой строки: иначе после ответа первая строка на экране покажется ей набранным текстом, а её старое время — ожиданием дольше TELL_WAIT_MS.
         if (busy.has(m.from)) { if (asking.has(m.from)) m.at = Date.now(); i++; continue; }
         // t1606: вкладка ждёт ответа на запрос — строка стоит, пока вкладка жива, и не выбрасывается по TELL_WAIT_MS. Запрос закрыли — время для набранного текста с этой минуты.
-        if (await askOf(t)) { busy.add(m.from); asking.add(m.from); askHold(m, m.from, m.id); i++; continue; }
+        if (await askOf(t)) { m.hold = 'ask'; busy.add(m.from); asking.add(m.from); askHold(m, m.from, m.id); i++; continue; }
         if (askEnd(m)) m.at = Date.now();
         // Человек набирает текст во вкладке-источнике — не вставляем в середину, ждём; набранное висит дольше TELL_WAIT_MS — уведомление.
-        const typed = await typedIn(m.from);
-        if (typed) {
+        // t2135: у спящей вкладки (процесса нет, pid 0) на экране старое поле: после claude --resume оно пустое — ввод разбудит.
+        const typed = t.kind === 'claude' && t.pid === 0 ? '' : await typedIn(m.from);
+        if (typed && !(await clearField(m, t))) {
+          m.hold = 'typed';
+          if (Date.now() - m.at > stallCfg().send && m.kind === 'wait' && askHuman(m.id, unsentWhy('typed'), true)) {
+            drop();
+            untold.set(m.id, { st: 'ждёт ответа', why: `во вкладке ${m.from} набран текст`, from: m.from || '' });
+            void sendSnapshot();
+            continue;
+          }
           if (Date.now() - m.at > TELL_WAIT_MS) { drop(); tellNotify(m, text, `во вкладке ${m.from} набран текст дольше ${TELL_WAIT_MS / 60000} мин`); continue; }
           // t1389: начало набранного в журнал — по нему видно, текст это человека или подсказка Claude Code, которую typedOf не знает.
           if (!m.held) { m.held = true; ctx.log(`${m.id}: во вкладке ${m.from} набран текст — сообщение подождёт (${typed.length} знаков: «${oneLine(typed, 40)}»)`); }
@@ -3220,8 +3468,14 @@ module.exports = (ctx) => {
         // Одна строка и Enter отдельно (как Орка после вставки): Claude Code берёт ввод и посреди хода — в очередь сообщений.
         // t1653: строка осталась в поле вместе с текстом человека — из очереди снята: после его Enter второй раз она не нужна. Сообщение одно, через tellNotify.
         // t1654: окно закрыли в паузе — tellBye уже сказал человеку, что строка лежит без Enter. Здесь журнал о доставке не пишем, а уведомление после остановки не дойдёт.
-        const fail = await typeTo(m.from, text, true);
+        const fail = await typeTo(m.from, text, true, !!m.stash);
+        if (m.stash) {
+          const draft = m.stash, from = m.from, id = m.id;
+          if (!fail) { afterEnter(from, text, () => { void draftBack(from, draft, id); }); } else if (fail !== LEFT_CLOSED && fail !== TYPED_OVER) void draftBack(from, draft, id);
+        }
         if (fail === LEFT_CLOSED) continue;
+        // t2135: неясная запись (строка могла дойти) — срок ответа тоже пошёл.
+        if (!fail) afterEnter(m.from, text, () => askSent(m)); else if (unsureOf(fail)) askSent(m);
         // t2021: неясная запись — строка могла дойти. tellNotify не зовём: он сказал бы «не приняла строку», поставил бы «некому сообщить»
         // и отдал бы вопрос карты человеку как недошедший. Человеку — одно уведомление: исход неизвестен, текст строки, совет посмотреть вкладку.
         if (unsureOf(fail)) {
@@ -3229,10 +3483,10 @@ module.exports = (ctx) => {
           if (typeof ctx.notify === 'function') ctx.notify({ sid: m.sid, state: m.kind !== 'done' ? 'waiting' : 'done', text: `[Роадмап] ${UNSURE} (вкладка ${m.from}). ${UNSURE_SAY}. Строка: «${oneLine(text, 300)}»` });
           continue;
         }
-        if (fail) { tellNotify(m, fail === TYPED_OVER ? typedSay(text) : text, `вкладка ${m.from} не приняла строку: ${fail}`); continue; }
+        if (fail) { tellNotify(m, fail === TYPED_OVER ? typedSay(text) + (m.stash ? tr('roadmap.stashSay', ' Ваш прежний текст отложен: вернётся после отправки или по Ctrl+S в пустом поле', {}) : '') : text, `вкладка ${m.from} не приняла строку: ${fail}`); continue; }
         let gone = untold.delete(m.id);
         for (const [id, u] of untold) if (u.from === m.from) { untold.delete(id); gone = true; }
-        if (gone) ctx.send('board', snapshot());
+        if (gone) void sendSnapshot();
         afterEnter(m.from, text, `${m.id}: во вкладку ${m.from} — «${text}»`);
       }
     } catch (e) { ctx.log(`сообщения во вкладку: ${why(e)}`); } finally { telling = false; }
@@ -3246,22 +3500,29 @@ module.exports = (ctx) => {
     const q = kind === 'perm' ? oneLine([h.tool, h.what].filter(Boolean).join(': '), 200) : kind === 'wait' ? questionOf(c) : oneLine(field(c, 'done').split('\n')[0], 300).replace(/^—$/, '');
     tells.push({ id, kind, sid: String(run.sid || ''), from: typeof run.from === 'string' ? run.from : '', q, at: Date.now() });
     // t1526: вопрос ушёл главной — положение «ask» в мешок: не ответит за stall.remindMin, stallPoll напомнит один раз (statuses 'ждёт ответа' — как будет записан).
-    if (kind === 'wait') {
-      const run0 = runsOf()[id];
-      // t2019: to main — вопрос пока у главной: человеку ни уведомления, ни Telegram. Строка до главной не дошла — tellNotify переведёт его человеку.
-      patchStalls({ [id]: { key: 'ask', to: 'main', why: 'ждёт ответа', at: Date.now(), told: Date.now(), st: 'ждёт ответа', ans: c ? grader.answerSections(c.body).length : 0, run: run0 ? Number(run0.started) || 0 : 0 } });
-    }
+    if (kind === 'wait') askMainMark(id, c);
+  };
+  /**
+   * t2019: to main — вопрос пока у главной: человеку ни уведомления, ни Telegram. Строка до главной не дошла — tellNotify переведёт его человеку.
+   * t2126: так же вопрос проверяющего (toHuman и повтор записи итога, gradeReput) — отметка одна на все три места.
+   * @param {string} id @param {any} c карта (ответы в ней — граница «главная ответила») или null
+   */
+  const askMainMark = (id, c) => {
+    const run0 = runsOf()[id];
+    patchStalls({ [id]: { key: 'ask', to: 'main', sent: false, why: 'ждёт ответа', at: Date.now(), told: Date.now(), st: 'ждёт ответа', ans: c ? grader.answerSections(c.body).length : 0, run: run0 ? Number(run0.started) || 0 : 0 } });
   };
 
   // ——— Вставшие карты (t1490–t1494): «карта не должна остановиться в тишине» ———
   // Положение карты (stalls[проект][id] = { key, why, at, told, reminded, st, ans, run, until }) — в мешке: после переоткрытия окна то же положение не сообщается второй раз.
   // События за STALL_GATHER_MS собираются в одну строку главной: «встали t1 (вкладка закрыта), t2 (лимит до 14:00)» (прожарка 31.10).
   // Программа только сообщает: агента не останавливает, решает главная (orchestrator.md, «Вставшие карты»).
-  // Настройки мешка stall: { quietMin, remindMin, gatherSec, pollSec } — умолчания 10, 10, 60, 30; у карты порог тишины — поле шапки quiet: (минуты).
+  // Настройки мешка stall: { quietMin, remindMin, gatherSec, pollSec, mainAskMin, mainSendMin } — умолчания 10, половина mainAskMin, 60, 30, 10, 10; у карты порог тишины — поле шапки quiet: (минуты).
+  // t2128: remindMin не задан — напоминание главной вдвое короче срока, через который вопрос уходит человеку: главная успевает ответить до него.
   const stallCfg = () => {
     const s = ctx.settings.get().stall || {};
     const n = (/** @type {any} */ v, /** @type {number} */ d) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);
-    return { quiet: n(s.quietMin, 10) * 60000, remind: n(s.remindMin, 10) * 60000, gather: n(s.gatherSec, 60) * 1000, poll: n(s.pollSec, 30) * 1000, mainAsk: n(s.mainAskMin, MAIN_ASK_MIN) * 60000 };
+    const mainAsk = n(s.mainAskMin, MAIN_ASK_MIN);
+    return { quiet: n(s.quietMin, 10) * 60000, remind: n(s.remindMin, mainAsk / 2) * 60000, gather: n(s.gatherSec, 60) * 1000, poll: n(s.pollSec, 30) * 1000, mainAsk: mainAsk * 60000, send: n(s.mainSendMin, TELL_WAIT_MS / 60000) * 60000 };
   };
   /** Порог тишины карты: поле quiet: в шапке (минуты), иначе настройка. @param {any} c */
   const quietOf = (c) => { const v = Number(String((c && c.extra && c.extra.quiet) || '').replace(',', '.')); return Number.isFinite(v) && v > 0 ? v * 60000 : stallCfg().quiet; };
@@ -3358,7 +3619,7 @@ module.exports = (ctx) => {
     const text = tr('roadmap.graderDown', 'Карты не проверяются с {at}: проверяющий не запускается. Программа пробует снова раз в {min} мин. Главной сессии сказать не удалось.', graderHuman(hb));
     ctx.log(`проверяющий не запускается, главной сказать не удалось: ${because} — строка в окне`);
     graderSay({ at: hb.at, how: 'human', toast: true });
-    ctx.send('board', snapshot());
+    void sendSnapshot();
     if (!was.toast && typeof ctx.notify === 'function') ctx.notify({ sid: '', state: 'waiting', text });
   };
   /** Сверка: зовут при поломке, при выздоровлении и по таймеру (другое окно могло сломать проверяющего, главная могла появиться). Строка на поломку — одна. */
@@ -3371,7 +3632,7 @@ module.exports = (ctx) => {
       if (!hb) {
         if (!said) return;
         graderSay(null);
-        ctx.send('board', snapshot());
+        void sendSnapshot();
         if (said.how === 'main') {
           // Строка о поломке ещё ждёт (в главной набран текст): сказать надо уже только о починке.
           for (let i = tells.length - 1; i >= 0; i--) if (tells[i].kind === 'grader') tells.splice(i, 1);
@@ -3386,7 +3647,7 @@ module.exports = (ctx) => {
       if (said && said.at === hb.at && !(await graderMainNow())) return;
       if (graderHealth.broken !== hb || stopped) return;
       graderSay({ at: hb.at, how: 'main', toast: !!(said && said.at === hb.at && said.toast) });
-      if (said) ctx.send('board', snapshot());
+      if (said) void sendSnapshot();
       tells.push({ id: GRADER_WARN, kind: 'grader', sid: '', from: '', q: prompt.defuseAt(tr('roadmap.tellGrader', '[Роадмап] проверяющий карт не запускается с {at}: {error}. Новые «готово» остаются непроверенными, пробный запуск раз в {min} мин. Почини или скажи человеку обычными словами, что случилось и что решить', { ...graderHuman(hb), error: oneLine(hb.error, 200) })), at: Date.now() });
       tellFlush();
     } catch (e) { ctx.log(`проверяющий: сообщение главной: ${why(e)}`); }
@@ -3649,8 +3910,13 @@ module.exports = (ctx) => {
       return;
     }
     if (!noMain && now < Number(s.told) + telegram.dupMs()) return;
+    // t2176: статус «ждёт ответа» без вопроса в карте («отвечать сейчас не нужно») — человеку в Telegram ничего; отметка tg — одна строка журнала на положение.
+    if (s.key === 'ask' && c && !asksOf(c)) {
+      if (patchStalls({ [id]: { ...s, tg: now } })) ctx.log(`${id}: в Telegram не шлём — в карте нет вопроса, на который ждут ответа`);
+      return;
+    }
     const q = s.key === 'ask' && c ? questionOf(c) : '';
-    const text = s.key === 'ask' ? `${id} ждёт ответа: ${oneLine(q || s.why, 600)}` : `${id} встала: ${oneLine(s.why, 300)}`;
+    const text = s.key === 'ask' ? `${id} ждёт ответа: ${oneLine(q || s.why, 600)}${toHuman && s.sent === false ? ` (${s.toWhy})` : ''}` : `${id} встала: ${oneLine(s.why, 300)}`;
     if (!patchStalls({ [id]: { ...s, tgNext: now + WRITE_RETRY_MS } })) return;
     const whyNow = toHuman ? `вопрос человеку — ${s.toWhy || 'главная передала'}` : noMain ? 'главной вкладки нет' : `реакции в Kermach нет ${telegram.dupMs() >= 60000 ? `${Math.round(telegram.dupMs() / 60000)} мин` : `${Math.round(telegram.dupMs() / 1000)} с`}`;
     tgSending.add(id);
@@ -3678,7 +3944,10 @@ module.exports = (ctx) => {
       gaveUp(id, run ? String(run.sid || '') : '', tr('roadmap.tgUnsent', '[Роадмап] {id}: напоминание в Telegram не ушло — {why}. Программа пробовала {n} раз и больше не пробует. Само напоминание: {text}',
         { id, why: oneLine(err, 200), n: WRITE_RETRY_N + 1, text: oneLine(text, 300) }));
     };
-    telegram.send({ project: key, name: path.basename(project) || project, card: id, text, irrev: !!q && telegram.irreversible(q) })
+    // t2176: вопрос — блок для человека и варианты (askOf); «необратимое / прод» — по всему вопросу с блоком и вариантами, не по первой строке.
+    const ask = s.key === 'ask' ? (c && typeof telegram.askOf === 'function' ? telegram.askOf(c.body) : { human: '', opts: [], whole: '' }) : null;
+    const irrev = ask ? telegram.irreversible(`${ask.whole}\n${q}`) : false;
+    telegram.send({ project: key, name: path.basename(project) || project, card: id, text, irrev, ...(ask ? { ask: true, human: ask.human, opts: ask.opts } : {}) })
       .then((r) => done(!!(r && r.ok), String((r && r.error) || 'нет ответа')), (e) => done(false, why(e)));
   };
   /** t2001: напоминания в Telegram, запрос которых сейчас идёт. @type {Set<string>} */
@@ -3723,10 +3992,12 @@ module.exports = (ctx) => {
         // t2019: вопрос у главной — человеку, когда главной нет или она молчит дольше stall.mainAsk. Один раз: askHuman ставит to: human.
         if (s.key === 'ask' && s.to === 'main') {
           const lim = stallCfg().mainAsk;
-          const how = !mainLive(r.tabs) ? 'главной сессии нет' : now >= Number(s.told) + lim ? `главная не ответила ${lim >= 60000 ? `${Math.round(lim / 60000)} мин` : `${Math.round(lim / 1000)} с`}` : '';
+          // t2135: строка ещё не доставлена — главная не молчит, её срок не идёт. Предел доставки свой (stall.mainSendMin); запас 30 с — чтобы раньше сказала tellFlush.
+          const held = s.sent === false ? tells.find((x) => x.id === id && x.kind === 'wait') : null;
+          const how = !mainLive(r.tabs) ? 'главной сессии нет' : s.sent === false ? (now >= Number(s.at) + stallCfg().send + 30000 ? unsentWhy(held ? held.hold || '' : '') : '') : now >= Number(s.told) + lim ? `главная не ответила ${lim >= 60000 ? `${Math.round(lim / 60000)} мин` : `${Math.round(lim / 1000)} с`}` : '';
           if (how && askHuman(id, how, true)) { const s2 = stallsOf()[id]; if (s2 && !s2.tg) tgDue(id, s2, c, r.tabs, now); }
         } else if (!s.tg) tgDue(id, s, c, r.tabs, now);
-        if (s.reminded) continue;
+        if (s.reminded || (s.key === 'ask' && s.sent === false)) continue;
         const due = Math.max(Number(s.told) + stallCfg().remind, String(s.key).startsWith('limit:') ? Number(s.until || 0) : 0);
         if (now >= due) late.push(id);
       }
@@ -3857,8 +4128,8 @@ module.exports = (ctx) => {
     let d;
     try { d = await deliverAnswer(card, w.head, text, ''); } catch (e) { d = { sent: false, why: why(e) }; }
     // t2021: неясная запись — не «не ушёл»: ответ мог дойти, повтор дал бы его агенту дважды.
-    if (d && d.unsure) return { say: `${card}: ответ записан в карту; ${d.why}.`, done: true };
-    return { say: d && d.sent ? `${card}: ответ записан в карту, агент его получил.` : `${card}: ответ записан в карту, агенту пока не ушёл — ${d && d.why ? d.why : 'причина неизвестна'}.`, done: true };
+    if (d && d.unsure) return { say: `${card}: ответ записан в карту; ${d.why}.`, done: true, saved: true };
+    return { say: d && d.sent ? `${card}: ответ записан в карту, агент его получил.` : `${card}: ответ записан в карту, агенту пока не ушёл — ${d && d.why ? d.why : 'причина неизвестна'}.`, done: true, saved: true };
   }) : () => {};
 
   // ——— Проверяющий карты (t1330) ———
@@ -3871,13 +4142,13 @@ module.exports = (ctx) => {
   /**
    * Строки, записанные в поле вкладки, у которых Enter ещё не записан (t1654). С очереди tells они уже сняты, поэтому tellBye смотрит и сюда.
    * after — строки журнала о доставке, ждут записи Enter; entering — запись Enter начата.
-   * @type {Set<{ sid: string, text: string, after: string[], entering: boolean }>}
+   * @type {Set<{ sid: string, text: string, after: (string | (() => void))[], entering: boolean, once: boolean }>}
    */
   const inField = new Set();
-  /** Журнал о доставке (t1654): Enter записан — сразу, строка ещё ждёт Enter — когда он будет записан. @param {string} sid @param {string} text @param {string} line */
+  /** Журнал о доставке (t1654): Enter записан — сразу, строка ещё ждёт Enter — когда он будет записан. t2135: вместо строки — действие. @param {string} sid @param {string} text @param {string | (() => void)} line */
   const afterEnter = (sid, text, line) => {
     for (const e of inField) if (e.sid === sid && e.text === text) { e.after.push(line); return; }
-    ctx.log(line);
+    if (typeof line === 'function') line(); else ctx.log(line);
   };
   /** Что сказать человеку, когда строка осталась в поле вместе с его текстом (t1653). Текст человека не стираем. @param {string} text */
   const typedSay = (text) => `[Роадмап] Строка программы не отправлена: пока она ждала Enter, вы начали печатать. Ваш текст и строка остались в поле ввода вместе. Сотрите лишнее и отправьте сами. Строка: «${oneLine(text, 200)}»`;
@@ -3892,35 +4163,41 @@ module.exports = (ctx) => {
    * t1653: перед Enter смотрим поле. Человек печатал в паузе — Enter не отправляем, иначе его незаконченный текст ушёл бы агенту вместе со строкой.
    * Строка ещё не дорисована — ждём сверх паузы, не дольше TELL_DRAW_MS. Поля нет или строка так и не появилась — Enter как раньше: иначе на незнакомом агенте строки перестали бы уходить.
    * t1654: окно закрыли в паузе — Enter записать нельзя, ответ LEFT_CLOSED. Ответ на сам Enter проверяем: без этого отказ выглядел как доставка.
-   * @param {string} sid @param {string} text @param {boolean} [quiet] сообщение человеку скажет тот, кто звал
+   * t2135: once — Enter не повторять (черновик человека отложен: запоздалый второй Enter отправил бы его).
+   * @param {string} sid @param {string} text @param {boolean} [quiet] сообщение человеку скажет тот, кто звал @param {boolean} [once]
    */
-  const typeTo = async (sid, text, quiet) => {
-    const e = { sid, text, after: /** @type {string[]} */ ([]), entering: false };
+  const typeTo = async (sid, text, quiet, once) => {
+    const e = { sid, text, after: /** @type {(string | (() => void))[]} */ ([]), entering: false, once: !!once };
+    // t2135: вкладка спит — демон придержит ввод и поднимет claude. Enter не шлём, пока строка не появится в поле: Enter сразу за текстом Claude принимает за часть вставки.
+    let slept = false;
+    try { const r = await ctx.terminals(); const t = r && 'tabs' in r ? r.tabs.find((/** @type {any} */ x) => x.sid === sid) : null; slept = !!t && t.kind === 'claude' && t.pid === 0; } catch {}
     inField.add(e);
     let w;
     try { w = await ctx.writeTab(sid, text); } catch (err) { inField.delete(e); throw err; }
     // t2021: неясная запись текста — Enter не шлём: дошёл ли текст, неизвестно, а Enter в пустое поле или поверх чужого ничего не исправит.
     if (w && 'error' in w) { inField.delete(e); return w.unsure ? `${UNSURE} (текст строки): ${w.error}` : String(w.error); }
     await new Promise((ok) => setTimeout(ok, tellEnterMs(text)));
-    const end = Date.now() + TELL_DRAW_MS;
+    const end = Date.now() + (slept ? WAKE_DRAW_MS : TELL_DRAW_MS);
     for (;;) {
       if (stopped) return LEFT_CLOSED;
       // t1606: запрос открылся, пока текст ждал Enter, — этот Enter разрешил бы запрос. Текст уже в поле ввода: Enter отправим, когда на запрос ответят.
       if (await askOfSid(sid)) { enterLater(e); return ''; }
       const st = await enterStateIn(sid, text);
       if (st === 'typed') { inField.delete(e); return typedOver(sid, text, quiet); }
-      if (st === 'clean' || st === 'none' || Date.now() >= end) {
+      if (st === 'clean' && slept) { slept = false; await new Promise((ok) => setTimeout(ok, tellEnterMs(text))); continue; }
+      if (st === 'clean' || (st === 'none' && !slept) || Date.now() >= end) {
         if (st === 'other') ctx.log(`вкладка ${sid}: в поле не видно строки, а видно другое — Enter как раньше`);
         break;
       }
-      await new Promise((ok) => setTimeout(ok, 100));
+      await new Promise((ok) => setTimeout(ok, slept ? 300 : 100));
     }
     return enterNow(e);
   };
   /**
    * Записать Enter строки из inField. Ответ — '' или причина. Журнал о доставке — только после записи (t1654).
    * Между проверкой stopped и вызовом ctx.writeTab нет ожидания: entering true значит, что запись начата, и tellBye о такой строке не говорит.
-   * @param {{ sid: string, text: string, after: string[], entering: boolean }} e
+   * t2135: строка осталась в поле Claude — Enter пропал, повторяем; так и стоит — ответ ENTER_LOST, доставки не было.
+   * @param {{ sid: string, text: string, after: (string | (() => void))[], entering: boolean, once: boolean }} e
    */
   const enterNow = async (e) => {
     if (stopped) return LEFT_CLOSED;
@@ -3928,10 +4205,34 @@ module.exports = (ctx) => {
     let w;
     try { w = await ctx.writeTab(e.sid, '\r'); } finally { inField.delete(e); }
     if (w && 'error' in w) return w.unsure ? `${UNSURE} (Enter): ${w.error}` : String(w.error);
-    for (const line of e.after) ctx.log(line);
+    lastLine.set(e.sid, e.text);
+    for (let n = 0; ; n++) {
+      const left = await leftInField(e.sid, e.text);
+      if (left === 'no') break;
+      if (stopped) return LEFT_CLOSED;
+      if (left === 'ask' || e.once || n >= ENTER_AGAIN_N) return ENTER_LOST;
+      ctx.log(`вкладка ${e.sid}: строка осталась в поле — Enter ещё раз`);
+      w = await ctx.writeTab(e.sid, '\r');
+      if (w && 'error' in w) return w.unsure ? `${UNSURE} (Enter): ${w.error}` : String(w.error);
+    }
+    lastLine.delete(e.sid);
+    for (const line of e.after) { if (typeof line === 'function') line(); else ctx.log(line); }
     return '';
   };
-  /** Отложенный Enter (t1606): опрос в фоне, путь записи не висит. Окно закрыли — текст остаётся в поле ввода, журнал и человеку скажет tellBye (t1654). @param {{ sid: string, text: string, after: string[], entering: boolean }} e */
+  /**
+   * Стоит ли в поле Claude с рамкой только что отправленная строка (t2135): всё время ENTER_TAKEN_MS — 'yes', ушла или поля нет — 'no', открыт запрос — 'ask'.
+   * @param {string} sid @param {string} text
+   */
+  const leftInField = async (sid, text) => {
+    const want = flatOf(text);
+    for (const end = Date.now() + ENTER_TAKEN_MS; ;) {
+      const f = await claudeField(sid);
+      if (!f || f.text !== want) return 'no';
+      if (Date.now() >= end) return await askOfSid(sid) ? 'ask' : 'yes';
+      await new Promise((ok) => setTimeout(ok, 150));
+    }
+  };
+  /** Отложенный Enter (t1606): опрос в фоне, путь записи не висит. Окно закрыли — текст остаётся в поле ввода, журнал и человеку скажет tellBye (t1654). @param {{ sid: string, text: string, after: (string | (() => void))[], entering: boolean, once: boolean }} e */
   const enterLater = (e) => {
     const { sid, text } = e;
     ctx.log(`вкладка ${sid}: пока строка ждала Enter, открылся запрос — Enter подождёт ответа`);
@@ -4082,6 +4383,8 @@ module.exports = (ctx) => {
       // t2001: повторы только в памяти. Отметка проверки done уже стоит — новый экземпляр строку checked: не допишет; итог задания на кредитах он перенесёт сам.
       for (const [id, f] of checkedLater) ctx.log(`${id}: окно закрыто — строка checked: так и не записана (отказов: ${f.fails}, последний — ${f.why}): «${oneLine(f.line, 200)}»`);
       for (const f of credFail.values()) ctx.log(`${f.cid}: окно закрыто — итог задания ${f.job} так и не перенесён в карту (отказов: ${f.fails}, последний — ${f.why}); новое окно попробует снова`);
+      // t2010, t2059: карта уже «готово». Повтор лежит в файле папки данных (credLaterFile) — новое окно запишет запуск само; файл не записался — повтор пропал.
+      for (const [cid, f] of credRunLater) ctx.log(`${cid}: окно закрыто — запись запуска после задания ${f.job} так и не записана (отказов: ${f.fails}, последний — ${f.why}); ${credLaterText ? 'новое окно попробует снова' : 'повтор не сохранён на диске — карта «готово» без проверяющего'}`);
       const left = [...inField].filter((e) => !e.entering);
       for (const e of left) ctx.log(`вкладка ${e.sid}: окно закрыто (${how || 'stop'}) — строка лежит в поле без Enter, агент её не получил: «${oneLine(e.text, 300)}»`);
       if (!names.length && !left.length) return;
@@ -4098,7 +4401,8 @@ module.exports = (ctx) => {
    * t1989: итог проверяющего, который не записался (отказ записи): карта → key — started:at проверки, rec — что хотели записать.
    * Сверка видит ту же проверку st run — пишет rec снова, а не запускает claude -p на ту же работу. Только в памяти: переоткрытое окно проверит заново.
    * t1996: file — итог не лёг в файл карты (writeStatus бросил): сверка повторяет только запись файла (gradeReput).
-   * @type {Map<string, { key: string, rec?: any, file?: { status: string, checked: string, rec: any, done: string, tell: any, fails: number, next: number, why: string, mt: number } }>}
+   * t2010: said — строка журнала о дозаписи итога, лёгшего в файл (gradeUnsavedLeft), уже есть.
+   * @type {Map<string, { key: string, rec?: any, said?: boolean, file?: { status: string, checked: string, rec: any, done: string, tell: any, fails: number, next: number, why: string, mt: number } }>}
    */
   const gradeUnsaved = new Map();
   /**
@@ -4113,12 +4417,35 @@ module.exports = (ctx) => {
     ctx.log(`${id}: итог проверки «${u.file.status}» так и не записан, а ${u.key === key ? 'файл карты с тех пор меняли' : 'проверку начали заново'} — итог устарел, выброшен`);
     return null;
   };
-  /** t1996: карту увели из «готово» — незаписанный итог её проверки больше не нужен. @param {string} id */
+  /**
+   * t1996: карту увели из «готово» — незаписанный итог её проверки больше не нужен.
+   * t2010: и итог, не принятый мешком (без file), — сюда он попадает, только когда gradeUnsavedLeft не узнал в нём свой (карту увёл человек).
+   * @param {string} id
+   */
   const gradeUnsavedCut = (id) => {
     const u = gradeUnsaved.get(id);
-    if (!u || !u.file) return;
+    if (!u) return;
     gradeUnsaved.delete(id);
-    ctx.log(`${id}: итог проверки «${u.file.status}» так и не записан, а карту увели из «готово» — итог выброшен`);
+    if (u.file) ctx.log(`${id}: итог проверки «${u.file.status}» так и не записан, а карту увели из «готово» — итог выброшен`);
+    else ctx.log(`${id}: итог проверки так и не записан в состояние карт, а карту увели из «готово» — итог выброшен`);
+  };
+  /**
+   * t2010: итог проверки лёг в файл карты, а мешок запись не принял (patch в gradeOne, gradeUnsaved без file). Файл уже не «готово» — его увёл сам итог:
+   * toHuman — «ждёт ответа», give и credRedo — «в работе». Без этого сверка видела бы «карту увели из „готово“» и ставила cut: итог терялся,
+   * строка «ждёт ответа» уходила второй раз, агенту после замечаний — «ты остановился без вопроса» (нет окна GRADE_BACK_MS).
+   * Свой итог — тот же ключ проверки (started:at), итог сам меняет статус (stop, back, work) и записал его же (st из writeStatus) — значит, его не правили после.
+   * «Выполнено» (grade done) статус не меняет: карту из «готово» увёл человек, итог устарел. back и stop — со временем записи в мешок: окно GRADE_BACK_MS
+   * считается от неё, как в gradeReput. Ответ — запись для мешка или null (тогда — cut, как раньше).
+   * @param {string} id @param {any} run запись в мешке, grade st run @param {any} c карта с диска
+   */
+  const gradeUnsavedLeft = (id, run, c) => {
+    const u = gradeUnsaved.get(id);
+    const g = run && run.grade;
+    const rg = u && !u.file && u.rec ? u.rec.grade : null;
+    if (!u || !rg || !g || u.key !== `${run.started}:${g.at}` || !['stop', 'back', 'work'].includes(rg.st) || !c || u.rec.st !== c.status) return null;
+    // Мешок может отказывать и на этой сверке: строка журнала — одна на итог.
+    if (!u.said) { u.said = true; ctx.log(`${id}: итог проверки лёг в файл карты («${c.status}»), а в состояние карт — нет; дописываю его, проверяющий второй раз не запускается`); }
+    return rg.st === 'work' ? u.rec : { ...u.rec, grade: { ...rg, at: Date.now() } };
   };
   /**
    * t2001: строка checked:, которая не легла в файл карты (keep в gradeOne: «выполнено» или проверяющий не запускается). Отметка grade done ставится сразу,
@@ -4198,7 +4525,7 @@ module.exports = (ctx) => {
       return {
         rec: { ...run, ...f.rec, ...w.own, grade },
         after: () => {
-          if (f.tell) tells.push({ ...f.tell, at: Date.now() });
+          if (f.tell) { tells.push({ ...f.tell, at: Date.now() }); if (f.tell.kind === 'wait') askMainMark(id, cardNowOf(id)); }
           ctx.log(`${id}: ${f.done}; статус «${f.status}» записан с ${tries}-й попытки, проверяющий второй раз не запускался`);
         },
       };
@@ -4304,6 +4631,9 @@ module.exports = (ctx) => {
       const cur = same();
       if (cur) patch({ [id]: { ...cur, ...w.own, ...rec, grade: { ...rec.grade, at: Date.now() } } });
       tells.push({ ...tell, at: Date.now() });
+      // t2126: вопрос проверяющего, как и вопрос агента (tell, t2019), сначала у главной: to main — человеку ни уведомления, ни Telegram, синяя пометка.
+      // Строка не дошла (tellNotify), главной нет или она молчит дольше stall.mainAsk (опрос вставших карт) — вопрос уходит человеку.
+      askMainMark(id, cardNow());
       tellFlush();
     };
     /**
@@ -4594,14 +4924,16 @@ module.exports = (ctx) => {
    */
   const run = async (ref, opt) => {
     // t1295: холодную доску — в память асинхронно. Защита t554 держится тем, что starting.has и starting.add ниже идут одним синхронным отрезком после этого await.
-    await board.prime(project);
-    const b = board.read(project);
+    // t2044 (d1004): чтение по прогреву — без lstat каждого файла (182 мс → 13 мс на доске TERMINALUS). fresh — прогрев, начатый после вызова:
+    // идущий мог отметить проверенной карту, которую поправили прямо перед запуском, — в промпт ушла бы прежняя версия.
+    await board.prime(project, { fresh: true });
+    const b = board.read(project, { primed: true });
     const c = b.cards.find((x) => x.id === ref);
     if (!c) return { error: tr('roadmap.err18', 'карты {ref} нет на доске или файл с ошибкой', { ref }) };
     // Фаза в файле есть, а такой фазы на доске нет (f9) — карта тоже во «Входящих» (t516).
     if (!c.phase || b.inbox.includes(ref)) return { error: tr('roadmap.err19', 'карта во «Входящих»: запускаются только карты фазы') };
     if (c.status === 'готово') return { error: tr('roadmap.err20', 'карта уже готова') };
-    if (isSolo(b.phases.find((x) => x.id === c.phase))) return { error: soloRefuse(c.phase) };
+    { const f = b.phases.find((x) => x.id === c.phase); if (noLaunch(project, f)) return { error: launchRefuse(project, f) }; }
     // t1989: запись состояния сейчас отклоняется — запуск не записался бы: вкладка открыта, а «Роадмап» о ней не знает.
     if (refusing()) return { error: `карта ${ref} не запущена — ${REFUSED}` };
     // Любой агент каталога ядра (t576): не установлен, выключен, неизвестен, не берёт задание при запуске — причину называет ядро в ответе openTab.
@@ -4610,7 +4942,7 @@ module.exports = (ctx) => {
     if (starting.has(ref)) return { error: tr('roadmap.err21', 'карта {ref} уже запускается', { ref }) };
     starting.add(ref);
     const bg = !!(opt && opt.bg) || !!ctx.settings.get().bg;
-    try { return await start(ref, c, agent, !!(opt && opt.quiet), bg, (opt && opt.from) || '', !!(opt && opt.credits)); } finally { starting.delete(ref); }
+    try { return await start(ref, c, agent, !!(opt && opt.quiet), bg, (opt && opt.from) || '', !!(opt && opt.credits), b); } finally { starting.delete(ref); }
   };
   /**
    * «Показать» (t1060): скрытая вкладка карты появляется в полосе и становится активной (ctx.showTab, t1059); запись больше не hidden.
@@ -4643,7 +4975,7 @@ module.exports = (ctx) => {
   const markAsk = (sid, on) => {
     if (askDone.has(sid) === on) return;
     if (on) askDone.add(sid); else askDone.delete(sid);
-    ctx.send('board', snapshot());
+    void sendSnapshot();
   };
   /**
    * Настоящий ли вопрос у вкладки в waiting (t1713). Экран не прочли, он пуст или агент не Claude (вид его меню нам не известен) — считаем вопросом: лучше лишняя строка, чем убитый вопрос (t1078).
@@ -4883,8 +5215,12 @@ module.exports = (ctx) => {
     const note = t ? [`ярус ${t.tier}: ${t.model} ${t.effort} — ${t.why}`, t.hint, up.note].filter(Boolean).join('; ') : up.note;
     return { tries, model: up.model, effort: up.effort, note, tier: t ? t.tier : '', ...(up.over ? { over: true } : {}) };
   };
-  /** Запуск после проверок карты; run держит флаг «запуск идёт». @param {string} ref @param {any} c @param {string} agent @param {boolean} quiet @param {boolean} bg @param {string} [from] @param {boolean} [credits] */
-  const start = async (ref, c, agent, quiet, bg, from, credits) => {
+  /**
+   * Запуск после проверок карты; run держит флаг «запуск идёт». b — доска, которую run прочитал перед этим (t2044): промпт собирается по ней,
+   * а не вторым чтением всей доски (~170–210 мс главного потока). @param {string} ref @param {any} c @param {string} agent @param {boolean} quiet
+   * @param {boolean} bg @param {string} [from] @param {boolean} [credits] @param {import('./board').Board} [b]
+   */
+  const start = async (ref, c, agent, quiet, bg, from, credits, b) => {
     // На кредитах (t1358) — только Claude и только с сохранённым ключом: обёртку вкладки ядро иначе не откроет.
     if (credits && agent !== 'claude') return { error: tr('roadmap.err26', 'на кредитах запускается только карта агента claude, у {ref} — {agent}', { ref, agent }) };
     if (credits && !creditsKey()) return { error: tr('roadmap.err27', 'ключ API не задан: «Настройки» → «Кредиты API»') };
@@ -4894,12 +5230,15 @@ module.exports = (ctx) => {
       const t = r && 'tabs' in r ? runTabOf(r.tabs, prev) : undefined;
       if (t) return { error: tr('roadmap.err28', 'карта уже запущена: вкладка {sid}', { sid: t.sid }) };
       if (waitingOf(r).has(prev.sid)) return { error: tr('roadmap.err29', 'карта уже запущена: её вкладка ещё подключается после перезапуска') };
+      // t2044: пока ждали ядро, карту могли поправить — доска для промпта заново, тем же чтением по свежему прогреву. c остаётся из run, как раньше.
+      await board.prime(project, { fresh: true });
+      b = board.read(project, { primed: true });
     }
     const up = nextOf(c);
     const tries = up.tries;
     if (up.note) ctx.log(`${ref}: ${up.note}`);
     // Промпт — после ступени: у попытки на sonnet (ярус или лестница) в задании строка советника (prompt.js, t1046).
-    const pr = prompt.build(project, ref, { dataDir: ctx.dataDir, model: up.model });
+    const pr = prompt.build(project, ref, { dataDir: ctx.dataDir, model: up.model, board: b });
     if ('error' in pr) return { error: tr('roadmap.err30', 'промпт не собран: {error}', { error: pr.error }) };
     staleLog(ref);
     const la = agents.launchArgs(agent, up.model, up.effort);
@@ -5009,12 +5348,14 @@ module.exports = (ctx) => {
    * @param {unknown} ids @param {string} phase @param {{ bg?: boolean, from?: string }} [opt]
    */
   const runOne = async (ids, phase, opt) => {
-    const b = board.read(project);
+    // t2055 (d1011): доска — прогревом потоками и чтением из памяти, как run (t2044): без прогрева read делал lstat каждого файла в главном потоке.
+    await board.prime(project, { fresh: true });
+    const b = board.read(project, { primed: true });
     const want = Array.isArray(ids) ? ids.map(String) : [];
     const ph = want.length ? (b.cards.find((x) => x.id === want[0]) || {}).phase || '' : phase;
     const f = b.phases.find((x) => x.id === ph);
     if (!f) return { error: want.length ? `карты ${want[0]} нет в фазе на доске` : `фазы ${phase} нет на доске` };
-    if (isSolo(f)) return { error: soloRefuse(f.id) };
+    if (noLaunch(project, f)) return { error: launchRefuse(project, f) };
     if (want.length > ONE_MAX) return { error: tr('roadmap.err31', 'в пачке больше {ONE_MAX} карт: {length}', { ONE_MAX, length: want.length }) };
     const mine = runsOf();
     const busy = inWaves();
@@ -5129,6 +5470,12 @@ module.exports = (ctx) => {
         : k.make(project, { dataDir: ctx.dataDir, summary: String(opt.summary || ''), check: String(opt.check || ''), ...(lang ? { lang } : {}) });
       if ('error' in pr) return { error: pr.error, ...('why' in pr ? { why: pr.why } : {}) };
       for (const w of pr.warnings) ctx.log(`${k.who}: ${w}`);
+      // t2185: построитель (обычный и готовый план) до постройки спрашивает человека, как вести проект, и сам включает режим — раздел orchestrator.md в конце задания.
+      if (bag === 'compose') {
+        const ma = modeAsk(project, { dataDir: ctx.dataDir, lang });
+        if ('error' in ma) ctx.log(`${k.who}: вопрос о режиме не добавлен: ${ma.error}`);
+        else { for (const w of ma.warnings) ctx.log(`${k.who}: ${w}`); pr.text = `${pr.text.replace(/\n+$/, '')}\n\n${ma.text}`; }
+      }
       const main = bag === 'orch';
       // t1488: новая главная получает список открытых сопутствующих — его хранит программа, а не прошлая главная.
       if (main) {
@@ -5349,14 +5696,83 @@ module.exports = (ctx) => {
   const credFail = new Map();
   /** @type {NodeJS.Timeout | null} */
   let credRetry = null;
+  /**
+   * t2010: запись запуска карты на кредитах, которую мешок не принял после записи «готово» (patchRuns — false, предел мешка, t1989): карта → запись и повторы.
+   * Проверяющего ведёт запись запуска, а ключ задания уже в credSeen — без повтора карта осталась бы «готово» без проверки, молча.
+   * Повтор — в creditsSync к сроку (credRetry), не раньше WRITE_RETRY_MS, до WRITE_RETRY_N раз, потом строка человеку.
+   * t2059 (d979): копия — в файле папки данных плагина (credLaterFile), не в мешке: мешок как раз и отказывает. Окно закрыли — новое окно
+   * читает файл и повторяет запись само. В файл попадает только запись, которая ни разу не записалась, — значит, проверяющий эту карту ещё не звался.
+   * @type {Map<string, { rec: any, job: string, fails: number, next: number, why: string }>}
+   */
+  const credRunLater = new Map();
+  const credLaterFile = ctx.dataDir ? path.join(ctx.dataDir, 'cred-run-later', `${require('crypto').createHash('sha1').update(key).digest('hex').slice(0, 16)}.json`) : '';
+  /** Текст, который сейчас лежит в credLaterFile ('' — файла нет). */
+  let credLaterText = '';
+  /** credRunLater → файл (атомарно); пусто — файл удалить. Тот же текст — не пишем. */
+  const credLaterSave = () => {
+    if (!credLaterFile) return;
+    /** @type {Record<string, any>} */
+    const later = {};
+    for (const [cid, f] of credRunLater) later[cid] = { rec: f.rec, job: f.job, fails: f.fails, why: f.why };
+    const text = Object.keys(later).length ? JSON.stringify({ v: 1, project: key, later }) : '';
+    if (text === credLaterText) return;
+    try {
+      if (!text) fs.rmSync(credLaterFile, { force: true });
+      else {
+        fs.mkdirSync(path.dirname(credLaterFile), { recursive: true });
+        const tmp = `${credLaterFile}.${process.pid}.tmp`;
+        fs.writeFileSync(tmp, text);
+        fs.renameSync(tmp, credLaterFile);
+      }
+      credLaterText = text;
+    } catch (e) { ctx.log(`кредиты: повтор записи запуска не сохранён в ${credLaterFile}: ${why(e)} — при закрытии окна он пропадёт`); }
+  };
+  if (credLaterFile) {
+    try {
+      const text = fs.readFileSync(credLaterFile, 'utf8');
+      const j = JSON.parse(text);
+      const later = j && typeof j === 'object' && j.project === key && j.later && typeof j.later === 'object' ? j.later : {};
+      for (const [cid, f] of Object.entries(later)) {
+        if (!/^t\d{1,6}$/.test(cid) || !f || typeof f !== 'object' || !f.rec || typeof f.rec !== 'object' || typeof f.job !== 'string') continue;
+        credRunLater.set(cid, { rec: f.rec, job: f.job, fails: Number(f.fails) || 0, next: 0, why: String(f.why || '') });
+      }
+      credLaterText = text;
+      if (credRunLater.size) ctx.log(`кредиты: после прошлого окна не записаны записи запуска карт ${[...credRunLater.keys()].join(', ')} — пробую снова`);
+    } catch (e) {
+      if (!e || /** @type {any} */ (e).code !== 'ENOENT') ctx.log(`кредиты: ${credLaterFile} не прочитан: ${why(e)}`);
+    }
+  }
+  /**
+   * Запись запуска не записана: строка журнала (одна на попытку) и повтор; повторы кончились — строка человеку.
+   * @param {string} cid карта @param {string} job задание @param {any} rec запись запуска @param {string} err причина
+   */
+  const credRunMiss = (cid, job, rec, err) => {
+    const f = credRunLater.get(cid) || { rec, job, fails: 0, next: 0, why: '' };
+    f.fails++;
+    f.why = err;
+    f.next = Date.now() + WRITE_RETRY_MS;
+    if (f.fails <= WRITE_RETRY_N) {
+      credRunLater.set(cid, f);
+      ctx.log(`${cid}: задание ${job} прошло, карта «готово», а запись запуска не записана: ${err} — проверяющий не зовётся, пока её нет; ${retryTail(f.fails)}`);
+    } else {
+      credRunLater.delete(cid);
+      gaveUp(cid, '', tr('roadmap.creditsRunUnsaved', '[Роадмап] {id}: задание на кредитах {job} прошло, карта «готово», а запись запуска не записана — {why}. Программа пробовала {n} раз и больше не пробует: проверяющий эту карту не проверит. Проверьте работу сами или верните карту «в работу»',
+        { id: cid, job, why: oneLine(err, 200), n: WRITE_RETRY_N + 1 }));
+    }
+    credRetryWake();
+  };
   /** Таймер сверки кредитов на ближайший срок повтора. */
   const credRetryWake = () => {
+    // t2059: зовётся после каждой смены повторов (credRunMiss, конец creditsSync) — файл повторов вслед за памятью.
+    credLaterSave();
     if (credRetry) { clearTimeout(credRetry); credRetry = null; }
-    if (stopped || !credFail.size) return;
-    const t = Math.min(...[...credFail.values()].map((x) => x.next));
+    if (stopped || (!credFail.size && !credRunLater.size)) return;
+    const t = Math.min(...[...credFail.values(), ...credRunLater.values()].map((x) => x.next));
     credRetry = setTimeout(() => { credRetry = null; creditsSync().catch((e) => ctx.log(`кредиты: ${why(e)}`)); }, Math.max(1000, t - Date.now()));
     if (credRetry.unref) credRetry.unref();
   };
+  // t2059: повторы из прошлого окна — сверка к ближайшему сроку (через секунду), без ожидания смены признака заданий.
+  if (credRunLater.size) credRetryWake();
   /** Итог задания записан в карту: ключ в credSeen; был отказ — хвост для журнала «с N-й попытки». @param {string} k @returns {string} */
   const credWrote = (k) => {
     credSeen.add(k);
@@ -5401,7 +5817,8 @@ module.exports = (ctx) => {
     /** t2001: ключи заданий этой сверки; повтор задания, которого больше нет (удалили, ключ сменился), выбрасываем. @type {Set<string> | null} */
     let keysNow = null;
     try {
-      if (!Object.keys(credJobs()).length) { credFail.clear(); return; }
+      // t2010: повтору записи запуска задание не нужно (запись у него своя), а пустой список бывает и при сбое чтения папки заданий — с повтором сверка идёт дальше.
+      if (!credRunLater.size && !Object.keys(credJobs()).length) { credFail.clear(); return; }
       // t1863: синхронный board.read на свежей доске (2000 файлов, антивирус) держал главный поток 12 с через минуту после запуска.
       // Сначала тексты в память потоками (общий с прогревом окна), потом чтение из памяти без lstat.
       await board.prime(project, { fresh: true });
@@ -5409,6 +5826,24 @@ module.exports = (ctx) => {
       // t1872: шапки заданий — после прогрева: за прогрев задание могло записать «прошло» и раннер выйти.
       const jobs = credJobs();
       const b = board.read(project, { primed: true });
+      // t2010: повтор записи запуска, которую мешок не принял после «готово». Карта ушла из «готово» или запись запуска уже есть (новый запуск) — повтор не нужен.
+      for (const [cid, f] of [...credRunLater]) {
+        if (Date.now() < f.next) continue;
+        const c = b.cards.find((x) => x.id === cid);
+        const cur = runsOf()[cid];
+        if (!c || c.status !== 'готово' || cur) {
+          credRunLater.delete(cid);
+          ctx.log(`${cid}: запись запуска после задания ${f.job} так и не записана, а ${!c ? 'карты нет' : c.status !== 'готово' ? `карта уже «${c.status}»` : 'у карты уже другая запись запуска'} — повтор выброшен`);
+          continue;
+        }
+        let put0 = false;
+        let err = REFUSED;
+        try { put0 = patchRuns({ [cid]: f.rec }); } catch (e) { err = why(e); }
+        if (!put0) { credRunMiss(cid, f.job, f.rec, err); continue; }
+        credRunLater.delete(cid);
+        moved = true;
+        ctx.log(`${cid}: задание ${f.job} прошло — карта «готово», запись запуска записана с ${f.fails + 1}-й попытки, дальше проверяющий`);
+      }
       keysNow = new Set();
       for (const [cid, j] of Object.entries(jobs)) {
         const c = b.cards.find((x) => x.id === cid);
@@ -5458,10 +5893,14 @@ module.exports = (ctx) => {
         // Статус записан: ключ в credSeen до записи запуска — её сбой не должен звать перенос второй раз.
         const tail = credWrote(k);
         moved = true;
-        try {
-          patchRuns({ [cid]: { sid: '', started, tries: 1, agent: 'claude', credits: j.id, ...(h.copy ? { copy: h.copy } : {}), ...(base ? { base } : {}), ...again, ...w.own } });
-          ctx.log(`${cid}: задание ${j.id} прошло — карта «готово», дальше проверяющий${base ? ` (правки копии с ${base.slice(0, 12)})` : ''}${tail}`);
-        } catch (e) { ctx.log(`${cid}: «готово» после ${j.id} записано, а запись запуска — нет: ${why(e)}`); }
+        // t2010: проверяющего ведёт запись запуска. Мешок её не принял (patchRuns — false, t1989) — повтор (credRunMiss), а не строка «дальше проверяющий».
+        const rec = { sid: '', started, tries: 1, agent: 'claude', credits: j.id, ...(h.copy ? { copy: h.copy } : {}), ...(base ? { base } : {}), ...again, ...w.own };
+        credRunLater.delete(cid);
+        let put0 = false;
+        let err = REFUSED;
+        try { put0 = patchRuns({ [cid]: rec }); } catch (e) { err = why(e); }
+        if (put0) ctx.log(`${cid}: задание ${j.id} прошло — карта «готово», дальше проверяющий${base ? ` (правки копии с ${base.slice(0, 12)})` : ''}${tail}`);
+        else credRunMiss(cid, j.id, rec, err);
       }
     } finally {
       credSyncing = false;
@@ -5470,6 +5909,7 @@ module.exports = (ctx) => {
       if (keysNow) for (const k of [...credFail.keys()]) if (!keysNow.has(k)) credFail.delete(k);
       const now = Date.now();
       for (const f of credFail.values()) if (f.next <= now) f.next = now + WRITE_RETRY_MS;
+      for (const f of credRunLater.values()) if (f.next <= now) f.next = now + WRITE_RETRY_MS;
       credRetryWake();
       // t1872: вызов пришёл во время этой сверки — повторить (и после раннего return).
       if (credAgain && !stopped) { credAgain = false; setImmediate(() => creditsSync().catch((e) => ctx.log(`кредиты: ${why(e)}`))); }
@@ -5510,12 +5950,17 @@ module.exports = (ctx) => {
    * t1863: снимок доски окну без синхронного чтения: тексты в память потоками (prime), потом read из памяти без lstat.
    * Синхронный snapshot() в уведомлении о готовой карте держал главный поток ~0,4 с на 2000 картах сразу после запуска.
    */
+  // t2055 (d998, d968): все снимки окну идут сюда. Номер вызова — окну уходит только последний: прогревы могут закончиться не по порядку.
+  let snapSeq = 0;
   const sendSnapshot = async () => {
+    const my = ++snapSeq;
     try {
       await board.prime(project, { fresh: true });
-      if (!stopped) ctx.send('board', snapshot(board.read(project, { primed: true })));
+      if (!stopped && my === snapSeq) ctx.send('board', snapshot(board.read(project, { primed: true })));
     } catch (e) { ctx.log(`доска: снимок окну не собран: ${why(e)}`); }
   };
+  /** t2055: вся доска без синхронного lstat: тексты потоками (prime fresh), потом read из памяти. */
+  const warmRead = async () => { await board.prime(project, { fresh: true }); return board.read(project, { primed: true }); };
   const snapshot = (/** @type {import('./board').Board | undefined} */ read, stale = false) => {
     const b = read || board.read(project);
     for (const c of b.cards) {
@@ -5607,6 +6052,8 @@ module.exports = (ctx) => {
     // t1632: замечания на экран не идут. Человеку — только эта строка и только когда главной сказать не удалось (graderUntold).
     const hb = graderHealth.broken;
     const hs = hb ? graderSaid() : null;
+    // t2080: запись состояния карт отклоняется — строка человеку в окне, пока запись не пройдёт.
+    /** @type {any} */ (b).writeRefused = refusedSince ? refusedHuman() : null;
     /** @type {any} */ (b).graderDown = hb && hs && hs.at === hb.at && hs.how === 'human' ? graderHuman(hb) : null;
     b.warnings = (b.warnings || []).filter((w) => w.file !== GRADER_WARN)
       .concat(hb ? [{ file: GRADER_WARN, reason: `не запускается с ${hhmm(hb.at)}: ${oneLine(hb.error, 200)} — карты остаются «готово», не проверена; пробный запуск раз в ${Math.round(GRADE_PROBE_MS / 60000)} мин` }] : []);
@@ -5708,7 +6155,11 @@ module.exports = (ctx) => {
           if (stopped) return;
           try { await snapPrep(b); } catch (e) { ctx.log(`доска: подготовка снимка: ${why(e)}`); }
           if (stopped) return;
-          const r = snapshot(b); ctx.send('board', r); keepShot(r);
+          // t2095: сборка снимка (25–35 мс) и отправка окну (сериализация всей доски, 23–27 мс) — разными кусками: одним куском 50–52 мс.
+          const r = snapshot(b);
+          await pause();
+          if (stopped) return;
+          ctx.send('board', r); keepShot(r);
           await pause();
           if (stopped) return;
           sync();
@@ -6027,7 +6478,7 @@ module.exports = (ctx) => {
         if (/^t\d{1,6}$/.test(id)) try { name = fs.readdirSync(board.root(project)).find((n) => cardOf(n) === id) || ''; } catch { /* папки доски нет — смотреть нечего */ }
         focusName = name;
         // t1389: карту открыли в панели — человек её видит, пометка «некому сообщить» больше не нужна.
-        if (untold.delete(id)) ctx.send('board', snapshot());
+        if (untold.delete(id)) void sendSnapshot();
         return {};
       }
       if (cmd === 'phaseSum') return phaseSum(String(args[0] || ''), args[1] === true);
@@ -6068,7 +6519,7 @@ module.exports = (ctx) => {
         try {
           const r = board.setLang(project, String(args[0] || ''));
           ctx.log(`язык доски — ${r.lang}: переписано файлов ${r.changed.length}, бэкап ${r.backup}${r.skipped.length ? `; не тронуто ${r.skipped.length}: ${r.skipped.map((x) => `${x.file} (${x.reason})`).join(', ')}` : ''}`);
-          if (!stopped) ctx.send('board', snapshot());
+          if (!stopped) void sendSnapshot();
           return r;
         } catch (e) { return { error: why(e) }; }
       }
@@ -6106,7 +6557,7 @@ module.exports = (ctx) => {
         // Старое общее open — только пока openIn пуст: одноразовый переход со старого вида (t547). Дальше проекта нет в openIn — панель закрыта.
         const openIn = s.openIn && typeof s.openIn === 'object' ? s.openIn : {};
         const open = Object.keys(openIn).length ? Object.hasOwn(openIn, key) && !!openIn[key] : !!s.open;
-        return { open, hideDone: !!s.hideDone, maxRuns: maxOf(), bg: !!s.bg, mainAgent: mainAgentOf() };
+        return { open, hideDone: !!s.hideDone, maxRuns: maxOf(), bg: !!s.bg, mainAgent: mainAgentOf(), mainAskMin: stallCfg().mainAsk / 60000, mainAskChoices: MAIN_ASK_CHOICES };
       }
       // t1485: пометка «Главная» — окно рисует её у вкладки и ставит пунктом меню вкладки; sid '' — снять.
       if (cmd === 'mainGet') {
@@ -6238,10 +6689,11 @@ module.exports = (ctx) => {
           return { ok: true };
         } catch (e) { return { error: String((e && /** @type {any} */ (e).message) || e) }; }
       })();
-      if (cmd === 'wrongOk' || cmd === 'wrongCancel') {
+      // t2055 (d1000): кнопки записей читают доску прогревом и из памяти (warmRead), а не синхронным read с lstat каждого файла.
+      if (cmd === 'wrongOk' || cmd === 'wrongCancel') return (async () => {
         const ref = String(args[0]);
         try {
-          const b = board.read(project);
+          const b = await warmRead();
           const d = b.decisions.find((/** @type {any} */ x) => x.id === ref);
           if (!d) throw new Error(`нет записи ${ref}`);
           if (!d.wrong.length || d.cancelled) throw new Error(`у ${ref} нет действующей отметки «неверна»`);
@@ -6260,26 +6712,26 @@ module.exports = (ctx) => {
           ctx.log(`${ref} отменена: cancelled ${item.cancelled}, wrong ${d.wrong.join(', ')}`);
           return { item };
         } catch (e) { return { error: String((e && /** @type {any} */ (e).message) || e) }; }
-      }
+      })();
       // «Сделать договорённостью» (t960): «Правило работы: …» агент заводит решением, тип меняет человек (t925, FORMAT.md).
       // Только решение с таким названием: окно могло показать кнопку по старой доске. Прежний agent — в журнал, по нему откат.
-      if (cmd === 'pact') {
+      if (cmd === 'pact') return (async () => {
         const ref = String(args[0]);
         try {
-          const d = board.read(project).decisions.find((/** @type {any} */ x) => x.id === ref);
+          const d = (await warmRead()).decisions.find((/** @type {any} */ x) => x.id === ref);
           if (!d) throw new Error(`нет записи ${ref}`);
           if (d.type !== 'решение' || !/^Правило работы:/.test(d.title)) throw new Error(`${ref} — не решение «Правило работы: …»`);
           const item = board.update(project, ref, { type: 'договорённость', agent: 'человек' });
           ctx.log(`${ref} стала договорённостью; agent был «${d.agent || '—'}»`);
           return { item };
         } catch (e) { return { error: String((e && /** @type {any} */ (e).message) || e) }; }
-      }
+      })();
       // Паттерны (t1005, план t845 раздел 4). Кандидата и паттерн берём с диска заново: окно могло показать кнопку по старой доске.
       // «Собрать в паттерн» — карта во «Входящих», текст паттерна пишет агент; «не паттерн» — pattern: нет в шапке центра, откат — убрать строку.
-      if (cmd === 'patternMake' || cmd === 'patternNo') {
+      if (cmd === 'patternMake' || cmd === 'patternNo') return (async () => {
         const ref = String(args[0]);
         try {
-          const b = board.read(project);
+          const b = await warmRead();
           const c = patterns.candidates(b, alikeOf(b)).find((x) => x.id === ref);
           if (!c) throw new Error(`${ref} — не кандидат в паттерн`);
           if (cmd === 'patternNo') {
@@ -6305,13 +6757,13 @@ module.exports = (ctx) => {
           ctx.log(`${ref}: карта ${id} «${makeTitle(ids)}» во «Входящих»`);
           return { card: id };
         } catch (e) { return { error: why(e) }; }
-      }
+      })();
       // «Утвердить» (t1005): сначала отпечаток в approved.json, потом approved: в шапке. Отпечаток без шапки (patterns.sha), поэтому порядок не важен для sha;
       // упала запись шапки — паттерн без approved: не подаётся, повторный щелчок доделает.
-      if (cmd === 'patternOk') {
+      if (cmd === 'patternOk') return (async () => {
         const ref = String(args[0]);
         try {
-          const b = board.read(project);
+          const b = await warmRead();
           const d = b.decisions.find((x) => x.id === ref);
           if (!d || d.type !== patterns.PATTERN) throw new Error(`${ref} — не паттерн`);
           if (d.cancelled || d.wrong.length) throw new Error(`${ref} отменён или отмечен «неверна» — утверждать нечего`);
@@ -6322,7 +6774,7 @@ module.exports = (ctx) => {
           const item = board.update(project, ref, { approved: e.at });
           return { item };
         } catch (e) { return { error: why(e) }; }
-      }
+      })();
       // set заменяет весь мешок (t502): прежние поля сливаются с новыми.
       if (cmd === 'setState') {
         const a = args[0] && typeof args[0] === 'object' ? args[0] : {};
@@ -6337,6 +6789,9 @@ module.exports = (ctx) => {
         // «Агент главной сессии» (t1485) — один на программу, по умолчанию claude.
         if ('mainAgent' in a && /^[\w.-]{1,40}$/.test(String(a.mainAgent))) next.mainAgent = String(a.mainAgent);
         // Предел (t689) — один на программу, считается по каждому проекту отдельно. Подняли — ждущие места карты стартуют сразу, во всех открытых проектах (t729).
+        // t2128: срок, через который вопрос карты от главной уходит человеку, — один на программу, минуты 1…1440.
+        const ask = Number(a.mainAskMin);
+        if ('mainAskMin' in a && Number.isFinite(ask) && ask >= 1 && ask <= 1440) next.stall = { ...(next.stall && typeof next.stall === 'object' ? next.stall : {}), mainAskMin: ask };
         const lim = Number(a.maxRuns);
         if ('maxRuns' in a && Number.isInteger(lim) && lim >= 1 && lim <= MAX_RUNS_TOP) next.maxRuns = lim;
         // t1989: отказ записи — человеку ошибка в окне, а не молча «сохранено».
@@ -6355,7 +6810,8 @@ module.exports.forgetOld = forgetOld;
 module.exports.enterStateOf = enterStateOf;
 // t1727: «продолжать после сброса лимита» (limits/continue.js) проверяет, что поле ввода распознано и пусто.
 module.exports.fieldOfAnsi = fieldOfAnsi;
-// t1500: kermach roadmap solo fN печатает раздел «Сама, без агентов» тем же разбором шаблона, что вкладка главной сессии.
+// t1500, t2174: kermach roadmap solo fN печатает раздел task-phase режима тем же разбором шаблона, что вкладка главной сессии.
 module.exports.orchestrate = orchestrate;
-module.exports.SOLO_HEAD = SOLO_HEAD;
-module.exports.isSolo = isSolo;
+module.exports.modeAsk = modeAsk;
+module.exports.cardPrompt = cardPrompt;
+module.exports.soloTries = soloTries;

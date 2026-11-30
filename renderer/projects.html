@@ -45,6 +45,12 @@
   /* Обёртка кнопок справа, значок «Настройки» и подсказка «Ctrl K» — для нового вида (ui-kermach-projects.css, t663); здесь строка как раньше. */
   #barTools { display: contents; }
   #setIcon, #search .kbd { display: none; }
+  /* Шапка в одну строку (t2153): «+ Проект», «Проекты», «Дела», «⋯» есть только в видах Kermach и Termius Dark (ui-kermach-projects.css). */
+  #addMenu, #navProjects, #navTasks, #navMore { display: none; }
+  /* Левая колонка разделов и имя раздела в строке счёта (t2155) — только в видах Kermach и Termius Dark от 900 px (ui-kermach-projects.css). */
+  #secs, #secName { display: none; }
+  /* Кнопка колонки разделов в узком окне, знак пустого места и крестик строки ошибки (t2171) — только в видах Kermach и Termius Dark. */
+  #secBtn, .epic, #errorX { display: none; }
   #error { display: none; padding: 0 16px 8px; color: var(--danger); font-size: 12px; }
   /* Кнопка «Автоматизации N» (t252): число серым, зелёным — есть прогон, который ещё не открывали. */
   #autosN { font-size: 11px; color: var(--muted); border: 1px solid rgba(var(--muted-rgb),.25); border-radius: 3px; padding: 0 6px; line-height: 16px; }
@@ -150,7 +156,7 @@
 </style>
 <link rel="stylesheet" href="ui.css">
 </head>
-<body>
+<body class="projwin">
 <div id="title">
   <div class="name"><span id="appIcon"></span><span>Kermach</span><span class="muted" data-i18n="projects.proekty">— Проекты</span></div>
   <div class="btns">
@@ -161,17 +167,22 @@
 </div>
 <div id="bar">
   <label id="search"><span id="searchIcon"></span><input id="q" placeholder="Поиск по имени или пути" spellcheck="false" data-i18n-placeholder="projects.poiskPoImeniIli"><span id="qKbd" class="kbd">Ctrl K</span></label>
+  <button id="addMenu" class="bbtn" aria-haspopup="menu"><span id="addMenuName"></span><span class="dd">▾</span></button>
   <button id="add" class="bbtn"><span id="plusIcon"></span><span data-i18n="projects.dobavitPapku">Добавить папку</span></button>
-  <!-- Новый вид (t663): три кнопки — значками в заголовке окна, подписи .lbl скрыты. В старых темах обёртки нет (display: contents). -->
+  <!-- Новый вид (t2153): разделы словами в шапке. В старых темах обёртки нет (display: contents). -->
   <span id="barTools">
+  <button id="navProjects" class="bbtn on"><span class="lbl" data-i18n="page.hdrProjects">Проекты</span></button>
   <button id="dash" class="bbtn" title="Закреплённые проекты одной картой: фаза, агенты, что делается сейчас" data-i18n-title="projects.dashTitle"><span id="dashIcon"></span><span class="lbl" data-i18n="projects.dash">Дашборд</span></button>
+  <button id="navTasks" class="bbtn" hidden><span class="lbl" data-i18n="tasks.name">Дела</span><span id="navTasksN"></span></button>
   <button id="autos" class="bbtn" hidden><span id="autosIcon"></span><span id="autosName" class="lbl" data-i18n="auto.name">Автоматизации</span><span id="autosN" class="tag"></span></button>
   <button id="settings" class="bbtn" title="Оформление, общие, плагины, браузер, агенты" data-i18n-title="projects.razmerShriftaOkonI"><span id="setIcon"></span><span class="lbl" data-i18n="projects.nastroyki">Настройки</span></button>
+  <button id="navMore" class="bbtn" hidden aria-haspopup="menu">⋯<i class="dot"></i></button>
   <button id="stopAll" class="bbtn danger" title="Закрыть программу, все вкладки и агентов. Вкладки вернутся при следующем запуске, разговоры Claude — тоже" data-i18n-title="projects.zakrytProgrammuVseVkladki"><span id="stopIcon"></span><span class="lbl" data-i18n="projects.ostanovitVse">Остановить всё</span></button>
   </span>
 </div>
+<nav id="secs" aria-label="Разделы" data-i18n-aria-label="projects.secsLabel"><div id="secList" role="listbox"></div></nav>
 <div id="error"></div>
-<div id="count"><span id="total"></span><span id="allAgents"></span><span id="allNeed"></span><button id="newGroup" class="tool" title="Создать группу; проекты переносятся в неё меню проекта или перетаскиванием" data-i18n-title="projects.sozdatGruppu"><span id="groupIcon"></span><span data-i18n="projects.novayaGruppa">Новая группа</span></button><button id="fold" class="tool"></button><span id="views"><button id="vList" title="Список" data-i18n-title="projects.spisok"></button><button id="vTiles" title="Плитка" data-i18n-title="projects.plitka"></button></span></div>
+<div id="count"><button id="secBtn" class="tool" aria-haspopup="listbox" aria-controls="secs" title="Разделы" data-i18n-title="projects.secBtn"></button><span id="secName"></span><span id="total"></span><span id="allAgents"></span><span id="allNeed"></span><button id="newGroup" class="tool" title="Создать группу; проекты переносятся в неё меню проекта или перетаскиванием" data-i18n-title="projects.sozdatGruppu"><span id="groupIcon"></span><span data-i18n="projects.novayaGruppa">Новая группа</span></button><button id="fold" class="tool"></button><span id="views"><button id="vList" title="Список" data-i18n-title="projects.spisok"></button><button id="vTiles" title="Плитка" data-i18n-title="projects.plitka"></button></span></div>
 <div id="list"></div>
 <script src="icons.js"></script>
 <script src="states.js"></script>

@@ -148,7 +148,9 @@
       for (const a of [...e.attributes]) {
         const n = a.name.toLowerCase();
         const v = plain(a.value);
-        if (n.startsWith('on') || n === 'style' || n === 'srcset' || n === 'formaction' || n === 'action' || n === 'srcdoc' || n.includes(':')) e.removeAttribute(a.name);
+        // class, id, name из файла — стили и элементы самого окна: class="dlg-back" рисовал слой на всё окно и отключал клавиши вкладок (t2097).
+        // Подсветки кода нет, class="language-…" от marked ничем не используется.
+        if (n.startsWith('on') || n === 'style' || n === 'class' || n === 'id' || n === 'name' || n === 'srcset' || n === 'formaction' || n === 'action' || n === 'srcdoc' || n.includes(':')) e.removeAttribute(a.name);
         else if (n === 'href') { if (SCHEME.test(v) && !/^(?:https?|mailto):/i.test(v)) e.removeAttribute(a.name); }
         else if (n === 'src') { if (tag !== 'img' || (SCHEME.test(v) && !/^data:image\/(?:png|gif|jpe?g|webp);/i.test(v)) || v.startsWith('//')) e.removeAttribute(a.name); }
       }

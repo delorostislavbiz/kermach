@@ -126,6 +126,16 @@ function rootsOf() {
   };
 }
 
+/**
+ * Вкладка разговора заглушена «Роадмапом» (t2125): вопрос карты сейчас только у главной сессии — значок и окно «Проекты» его не считают.
+ * Список «Ждут меня» его показывает как есть. @param {any} it запись после dress
+ */
+function hushedLive(it) {
+  const l = it && it.live;
+  if (!l || l.where !== 'tab' || !l.sid) return false;
+  try { return require('../../main/sound').isHushed(String(l.sid)); } catch { return false; }
+}
+
 /** Порядок состояний в «Ждут меня» (t1116): сначала ждёт ответа, потом можно продолжить, брошенные последними. */
 const WAIT_ORDER = { wait: 0, next: 1, stale: 2 };
 /** Страница «Ждут меня». */
@@ -224,6 +234,8 @@ let listGen = 0;
 let allMemo = null;
 /** Экземпляры (окна проектов): ctx каждого. @type {Set<any>} */
 const users = new Set();
+/** Отписка от смены отметки hush (t2125), одна на все окна. @type {(() => void) | null} */
+let hushOff = null;
 
 /** Поток: есть — он, нет — новый. @param {any} ctx @returns {Engine} */
 function engineOf(ctx) {
@@ -309,6 +321,8 @@ function projectOwner(list) {
 /** @param {any} ctx */
 module.exports = (ctx) => {
   users.add(ctx);
+  // Отметка «вопрос у главной» сменилась (t2125) — значок пересчитать: окна спросят waitCount на changed.
+  if (!hushOff) try { hushOff = require('../../main/sound').onHush(() => { for (const u of users) u.send('changed', null); }); } catch { /* без звука — без подписки */ }
   let liveAt = 0;
   /** @type {{ tabs: Map<string, any>, outside: Map<string, any> }} */
   let liveNow = { tabs: new Map(), outside: new Map() };
@@ -710,7 +724,7 @@ module.exports = (ctx) => {
       if (a.fresh) stale();
       const out = await waitAll({});
       if (!Array.isArray(out)) return out;
-      return { n: out.filter((it) => it.state === 'wait' && it.projectId === ctx.project.id).length };
+      return { n: out.filter((it) => it.state === 'wait' && it.projectId === ctx.project.id && !hushedLive(it)).length };
     },
     // Значки окна «Проекты» (t1127, history\app.js): тот же отбор по всем проектам сразу — номер проекта → число, ноль не пишется.
     async waitCounts(a) {
@@ -719,7 +733,7 @@ module.exports = (ctx) => {
       if (!Array.isArray(out)) return out;
       /** @type {Record<string, number>} */
       const counts = {};
-      for (const it of out) if (it.state === 'wait' && it.projectId) counts[it.projectId] = (counts[it.projectId] || 0) + 1;
+      for (const it of out) if (it.state === 'wait' && it.projectId && !hushedLive(it)) counts[it.projectId] = (counts[it.projectId] || 0) + 1;
       return { counts };
     },
     mark(a) {
@@ -767,3 +781,4 @@ module.exports.cardStateOf = cardStateOf;
 module.exports.cardStatus = cardStatus;
 module.exports.hides = hides;
 module.exports.projectOwner = projectOwner;
+module.exports.hushedLive = hushedLive;

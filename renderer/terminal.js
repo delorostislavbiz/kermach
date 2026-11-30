@@ -422,6 +422,43 @@ function glContext(gl) {
 function glLose(ctx) {
   try { const ext = ctx && !ctx.isContextLost() && ctx.getExtension('WEBGL_lose_context'); if (ext) ext.loseContext(); } catch (e) { /* уже потерян */ }
 }
+/**
+ * Ширины букв DOM-рендера — одни на все терминалы окна (t2132). Отдав WebGL, вкладка получает новый DOM-рендер xterm с пустой
+ * своей таблицей ширин (WidthCache), и он мерит каждую букву экрана через offsetWidth: подбор шрифта и раскладка текста — около 100 мс
+ * главного потока после каждого переключения. Ключ — шрифт и размер (поля WidthCache._font и _fontSize: xterm ставит их на контейнер
+ * замера, не на элемент), DPR, жирность и наклон элемента замера, текст; ноль не запоминаем, как xterm.
+ * Смена DPI и догрузка шрифтов чистят таблицу. @type {Map<string, number>}
+ */
+const widthMemo = new Map();
+let widthShared = false;
+/**
+ * Общая таблица ширин: подмена WidthCache._measure у прототипа (xterm 6, DomRenderer._widthCache). Прототип берём у первого
+ * DOM-рендера окна; нет такого поля — xterm мерит сам, как раньше. @param {any} term
+ */
+function shareWidths(term) {
+  if (widthShared) return;
+  try {
+    const r = term._core._renderService._renderer.value;
+    const proto = r && r._widthCache && Object.getPrototypeOf(r._widthCache);
+    if (!proto || typeof proto._measure !== 'function') return;
+    const own = proto._measure;
+    proto._measure = function (/** @type {string} */ text, /** @type {number} */ variant) {
+      const el = this._measureElements && this._measureElements[variant];
+      // Шрифт и размер xterm ставит на общий контейнер замера (WidthCache.setFont → _container.style), не на элемент: берём из
+      // его полей _font и _fontSize; их нет — общей таблицы нет (проверяющий t2132, круг 1).
+      if (!el || typeof this._font !== 'string' || !this._font || !this._fontSize) return own.call(this, text, variant);
+      const s = el.style;
+      const key = `${this._font}|${this._fontSize}|${window.devicePixelRatio}|${s.fontWeight}|${s.fontStyle}|${text}`;
+      const hit = widthMemo.get(key);
+      if (hit !== undefined) return hit;
+      const w = own.call(this, text, variant);
+      if (w > 0) { if (widthMemo.size > 20000) widthMemo.clear(); widthMemo.set(key, w); }
+      return w;
+    };
+    widthShared = true;
+  } catch (e) { /* другая версия xterm — без общей таблицы */ }
+}
+if (document.fonts) document.fonts.addEventListener('loadingdone', () => widthMemo.clear());
 let glClearQueued = false;
 /**
  * Один сброс на такт: тему и шрифт получают все вкладки окна по очереди, каждая зовёт сброс — текстура рисуется заново один раз.
@@ -456,7 +493,7 @@ window.addEventListener('focus', () => glClearAll('focus'));
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') glClearAll('visible'); });
 const watchDpr = () => {
   const mq = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
-  mq.addEventListener('change', () => { glClearAll('dpr'); watchDpr(); }, { once: true });
+  mq.addEventListener('change', () => { widthMemo.clear(); glClearAll('dpr'); watchDpr(); }, { once: true });
 };
 watchDpr();
 
@@ -480,6 +517,8 @@ function createTerminal(pane, io, fontSize = 17) {
   term.onData((d) => { if (held && MOUSE_REPORT.test(d) && held.length < 64) held.push(d); else io.write(d); });
   term.onResize(({ cols, rows }) => io.resize(cols, rows));
   term.open(pane);
+  // До первого WebGL рендер — DOM: с него берём прототип таблицы ширин (t2132).
+  shareWidths(term);
   // Сменили схему — новая палитра; вкладку закрыли (pane убран из страницы) — подписка снимается сама.
   const offTheme = window.Theme ? window.Theme.onChange(() => {
     if (!pane.isConnected) return offTheme();
@@ -624,9 +663,13 @@ function createTerminal(pane, io, fontSize = 17) {
   /**
    * Вставка человека (буфер, меню). Несколько строк, а программа скобки вставки не включила — каждая строка исполнилась бы
    * сразу: сначала вопрос, как в Windows Terminal (t104). Claude и Codex скобки включают сами — у них вопроса нет.
+   * Одна строка с переводом строки в конце (скопирована с сайта целиком) без скобок вставки исполнилась бы сразу —
+   * перевод строки в конце убирается, Enter человек нажмёт сам (t2098). В скобках он команду не выполняет — текст как есть.
    */
   const userPaste = async (text) => {
-    if (/[\r\n]/.test(text.replace(/[\r\n]+$/, '')) && !term.modes.bracketedPasteMode) {
+    const body = text.replace(/[\r\n]+$/, '');
+    if (!term.modes.bracketedPasteMode && body !== text && !/[\r\n]/.test(body)) text = body;
+    if (/[\r\n]/.test(body) && !term.modes.bracketedPasteMode) {
       const n = text.replace(/[\r\n]+$/, '').split(/\r\n|\r|\n/).length;
       const yes = await window.Dialogs.confirm({
         title: I18n.t('paste.multiTitle', 'Вставить несколько строк?'),
@@ -774,6 +817,23 @@ function createTerminal(pane, io, fontSize = 17) {
       // Пока меню было открыто, плагин могли выключить: тогда и «встроенный» — браузер системы.
       if (where === 'tab' && typeof window.KermachBrowserOpen === 'function') say(window.KermachBrowserOpen(target));
       else if (where) window.kermach.openLink(target).then(say);
+    } else if (!shift && !/^https?:\/\//i.test(target) && typeof window.kermach.linkProject === 'function') {
+      // Путь к папке (t2167): меню у курсора — «Открыть как проект», «Открыть папку» (как щелчок раньше — Проводник), «Скопировать путь».
+      // Есть ли папка — спрашивается здесь, по щелчку, а не на каждую строку вывода. Не папка — как раньше.
+      const r = await Promise.resolve(window.kermach.linkHas(target)).catch(() => null);
+      if (!r || !r.has || !r.dir) { window.kermach.openLink(target).then(say); return; }
+      const what = await window.Dialogs.menu(x, y, [
+        { id: 'project', label: I18n.t('link.openAsProject', 'Открыть как проект'), icon: 'layers' },
+        // t2188: новая вкладка «Терминал» в этом окне с рабочей папкой = эта папка.
+        ...(typeof window.kermach.linkTerminal === 'function' ? [{ id: 'terminal', label: I18n.t('link.openInTerminal', 'Открыть в терминале'), icon: 'terminal' }] : []),
+        { id: 'folder', label: I18n.t('link.openFolder', 'Открыть папку'), icon: 'folder' },
+        { id: 'copy', label: I18n.t('link.copyPath', 'Скопировать путь'), icon: 'clipboard' },
+      ]);
+      term.focus();
+      if (what === 'project') Promise.resolve(window.kermach.linkProject(target)).then(say, (err) => notice(String(err)));
+      else if (what === 'terminal') Promise.resolve(window.kermach.linkTerminal(target)).then(say, (err) => notice(String(err)));
+      else if (what === 'folder') window.kermach.openLink(target).then(say);
+      else if (what === 'copy') io.clipWrite(target.replace(/(?::\d+){1,2}$/, ''));
     } else window.kermach.openLink(target).then(say);
   };
   // Ссылки OSC 8 (ESC ] 8 ;; адрес ST): программа размечает их сама, xterm по умолчанию спрашивал confirm() и открывал новое окно,

@@ -455,26 +455,52 @@ function alive(pid) {
   try { process.kill(n, 0); return true; } catch (e) { return /** @type {any} */ (e).code === 'EPERM'; }
 }
 
+/** Команда, которая печатает время запуска процесса. @param {number} pid @returns {{ file: string, args: string[], timeout: number }} */
+function startCmd(pid) {
+  if (process.platform === 'win32') {
+    const ps = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    return { file: ps, args: ['-NoProfile', '-NonInteractive', '-Command',
+      `[DateTimeOffset]::new((Get-Process -Id ${Number(pid)} -ErrorAction Stop).StartTime).ToUnixTimeMilliseconds()`], timeout: 15000 };
+  }
+  return { file: 'ps', args: ['-o', 'etimes=', '-p', String(Number(pid))], timeout: 5000 };
+}
+
+/** Вывод команды startCmd → мс от 1970; 0 — не узнать. @param {boolean} good код 0 @param {any} out */
+function startOf(good, out) {
+  const s = String(out || '').trim();
+  if (!good) return 0;
+  if (process.platform === 'win32') { const t = Number(s); return t > 0 ? t : 0; }
+  return /^\d+$/.test(s) ? Date.now() - Number(s) * 1000 : 0;
+}
+
 /**
  * Время запуска процесса, мс от 1970; 0 — не узнать (процесса нет, чужой пользователь, ОС не ответила).
- * Дорого (PowerShell, до секунды) — только для «Стоп» и замка «запроса», не для alive() в списке каждые 3 с.
+ * Дорого (PowerShell, до секунды, под нагрузкой до 15 с) — только для «Стоп» и замка «запроса», не для alive() в списке каждые 3 с.
+ * Ждёт оболочку — только в отдельных процессах (раннер kermach credits, замок «запроса»); главный процесс программы зовёт procStartAsync (t2045).
  * @param {number} pid
  */
 function procStart(pid) {
   const { spawnSync } = require('child_process');
   try {
-    if (process.platform === 'win32') {
-      const ps = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-      const r = spawnSync(ps, ['-NoProfile', '-NonInteractive', '-Command',
-        `[DateTimeOffset]::new((Get-Process -Id ${Number(pid)} -ErrorAction Stop).StartTime).ToUnixTimeMilliseconds()`],
-      { windowsHide: true, encoding: 'utf8', timeout: 15000 });
-      const t = Number(String(r.stdout || '').trim());
-      return r.status === 0 && t > 0 ? t : 0;
-    }
-    const r = spawnSync('ps', ['-o', 'etimes=', '-p', String(Number(pid))], { encoding: 'utf8', timeout: 5000 });
-    const s = String(r.stdout || '').trim();
-    return r.status === 0 && /^\d+$/.test(s) ? Date.now() - Number(s) * 1000 : 0;
+    const c = startCmd(pid);
+    const r = spawnSync(c.file, c.args, { windowsHide: true, encoding: 'utf8', timeout: c.timeout });
+    return startOf(r.status === 0, r.stdout);
   } catch { return 0; }
+}
+
+/**
+ * То же без ожидания главным потоком (t2045, как procStartAsync автоматизаций в t2043): оболочка через execFile. Не бросает: сбой — 0.
+ * Текст ошибки execFile не пишем в журнал: в нём вся команда.
+ * @param {number} pid @returns {Promise<number>}
+ */
+function procStartAsync(pid) {
+  const { execFile } = require('child_process');
+  return new Promise((resolve) => {
+    try {
+      const c = startCmd(pid);
+      execFile(c.file, c.args, { windowsHide: true, encoding: 'utf8', timeout: c.timeout }, (err, out) => resolve(startOf(!err, out)));
+    } catch { resolve(0); }
+  });
 }
 
 /** Допуск сверки времени запуска: на округление и сдвиг часов. */
@@ -504,9 +530,24 @@ function procState(pid, at) {
   const n = Number(pid);
   const t = Number(at);
   if (!n || !t || !alive(String(n))) return 'no';
-  const s = procStart(n);
+  return stateBy(procStart(n), t);
+}
+
+/** Ответ сверки по времени запуска s (0 — не узнать) и pid_at t. @param {number} s @param {number} t @returns {'yes'|'no'|'unknown'} */
+function stateBy(s, t) {
   if (!s) return 'unknown';
   return s <= t + PID_SLACK ? 'yes' : 'no';
+}
+
+/**
+ * procState без ожидания главным потоком (t2045): кнопки окна «Кредиты» — «Запустить», «Разрешить и повторить», «очередь целиком», «Стоп», «Отклонить».
+ * @param {string|number} pid @param {string|number|undefined} at @returns {Promise<'yes'|'no'|'unknown'>}
+ */
+async function procStateAsync(pid, at) {
+  const n = Number(pid);
+  const t = Number(at);
+  if (!n || !t || !alive(String(n))) return 'no';
+  return stateBy(await procStartAsync(n), t);
 }
 
 /**
@@ -525,10 +566,45 @@ function running(h) {
  * @param {string} id @param {Record<string, string>} h шапка
  */
 function busyText(id, h) {
+  return busyLine(id, h, Number(h.pid) === process.pid ? 'yes' : procState(h.pid, h.pid_at));
+}
+
+/** Текст отказа «уже идёт» по готовому ответу сверки st. @param {string} id @param {Record<string, string>} h @param {'yes'|'no'|'unknown'} st */
+function busyLine(id, h, st) {
   const base = `${id} уже идёт (процесс ${h.pid})`;
-  if (Number(h.pid) === process.pid || procState(h.pid, h.pid_at) !== 'unknown') return base;
+  if (Number(h.pid) === process.pid || st !== 'unknown') return base;
   return `${base}: Windows не сказала, когда запущен этот процесс, поэтому считаю, что задание ещё идёт, — второй запуск оплатился бы второй раз. `
     + 'Подождите минуту и повторите; задание зависло — нажмите «Стоп»: процесс не тронется, задание снимется с «идёт»';
+}
+
+/**
+ * running() и busyText() одной фоновой сверкой (t2045): отказ «уже идёт» или '' — задание не идёт. Главный поток оболочку не ждёт.
+ * @param {string} id @param {Record<string, string>} h шапка @returns {Promise<string>}
+ */
+async function busyAsync(id, h) {
+  if (h.status !== 'идёт' || !alive(h.pid)) return '';
+  if (Number(h.pid) === process.pid) return busyLine(id, h, 'yes');
+  const st = await procStateAsync(h.pid, h.pid_at);
+  return st === 'no' ? '' : busyLine(id, h, st);
+}
+
+/** Шапка та же: статус, номер раннера и время его запуска. @param {Record<string, string>} a @param {Record<string, string>} b */
+const sameHead = (a, b) => a.status === b.status && a.pid === b.pid && a.pid_at === b.pid_at;
+
+/**
+ * Задание не идёт — сверка в фоне (t2045). Пока ждали оболочку, шапку мог переписать второй клик, раннер или «Добрать остаток»:
+ * шапка после сверки другая — сверка заново (раньше синхронная сверка сама не пускала второй клик). Идёт — отказ busy(задание) или busyLine.
+ * @param {string} dir @param {string} id @param {(j: Job) => string} [busy] @returns {Promise<Job>} задание, прочитанное после сверки
+ */
+async function idleJob(dir, id, busy) {
+  for (let n = 0; n < 5; n++) {
+    const j = get(dir, id);
+    const why = await busyAsync(j.id, j.head);
+    if (why) throw new Error(busy ? busy(j) : why);
+    const k = get(dir, j.id);
+    if (sameHead(j.head, k.head)) return k;
+  }
+  throw new Error(`${id}: задание меняется прямо сейчас — повторите через минуту`);
 }
 
 /** Цвета терминала — вон: в журнал cN.log текстом. @param {string} s */
@@ -674,6 +750,14 @@ function systemText(j, copy, allow) {
   return t.replace(/\{\{id\}\}/g, j.id).replace(/\{\{copy\}\}/g, copy).replace(/\{\{allow\}\}/g, allow.map((a) => `- ${a}`).join('\n') || '- (нет)').trim();
 }
 
+/**
+ * Вывод процесса текстом (t2101): stdout и stderr с setEncoding('utf8') — буква, разрезанная между кусками, не становится «�».
+ * @param {import('child_process').ChildProcess} c @param {(s: string) => void} fn
+ */
+function readOut(c, fn) {
+  for (const s of [c.stdout, c.stderr]) if (s) { s.setEncoding('utf8'); s.on('data', fn); }
+}
+
 /** «Как проверить» в копии: оболочкой ОС, с потолком времени. @param {string} cmd @param {string} cwd @returns {Promise<{ code: number, out: string }>} */
 function runCheck(cmd, cwd) {
   const { spawn } = require('child_process');
@@ -681,9 +765,7 @@ function runCheck(cmd, cwd) {
     let out = '';
     let c;
     try { c = spawn(cmd, { cwd, shell: true, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { resolve({ code: -1, out: String(e) }); return; }
-    const add = (/** @type {Buffer} */ d) => { if (out.length < 200000) out += String(d); };
-    c.stdout && c.stdout.on('data', add);
-    c.stderr && c.stderr.on('data', add);
+    readOut(c, (s) => { if (out.length < 200000) out += s; });
     const t = setTimeout(() => {
       out += `\n(проверка дольше ${CHECK_MS / 60000} мин — остановлена)`;
       if (process.platform === 'win32' && c.pid) spawn(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe'), ['/T', '/F', '/PID', String(c.pid)], { windowsHide: true, stdio: 'ignore' });
@@ -780,9 +862,8 @@ async function run(dir, id, opt) {
       const { spawn } = require('child_process');
       const c = spawn(process.execPath, [path.join(__dirname, '..', '..', 'daemon', 'credits-tab.js'), '--data', opt.dataDir, '--session', session, ...(redo ? ['--resume'] : []), '--job', jobFile],
         { cwd: copy, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-      const feed = (/** @type {Buffer} */ d) => { const s = String(d); say(s); log(plain(s).replace(/\n$/, '')); };
-      c.stdout && c.stdout.on('data', feed);
-      c.stderr && c.stderr.on('data', feed);
+      const feed = (/** @type {string} */ s) => { say(s); log(plain(s).replace(/\n$/, '')); };
+      readOut(c, feed);
       c.on('error', (e) => resolve({ ok: false, subtype: 'spawn', error: e.message, cost: 0, denied: [], text: '' }));
       c.on('close', () => {
         try { resolve(JSON.parse(fs.readFileSync(outFile, 'utf8'))); } catch { resolve({ ok: false, subtype: 'no_result', error: 'обёртка вышла без итога', cost: 0, denied: [], text: '' }); }
@@ -876,8 +957,8 @@ async function accept(dir, id) {
 
 /** «Отклонить»: удалить копию с правками, задание остаётся как было. @param {string} dir @param {string} id */
 async function reject(dir, id) {
-  const j = get(dir, id);
-  if (running(j.head)) throw new Error(`${id} ещё идёт (процесс ${j.head.pid}) — дождитесь итога`);
+  // Сверка номера в фоне (t2045): «Отклонить» окна идёт в главном процессе.
+  const j = await idleJob(dir, id, (x) => `${id} ещё идёт (процесс ${x.head.pid}) — дождитесь итога`);
   const c = copyOf(j);
   const r = await worktree().remove(c.path, { force: true });
   if ('error' in r) throw new Error(`копия не удалена: ${r.error}`);
@@ -1176,11 +1257,19 @@ function redoStart(dir, id, text, opt = {}) {
   return { n: r.n, pid, budget: r.budget };
 }
 
-/** Погасить процесс деревом. @param {number} pid */
+/**
+ * Погасить процесс деревом. Главный поток taskkill не ждёт (t2045: синхронный вызов держал «Стоп» окна 270 мс) — ответ обещанием,
+ * когда taskkill вышел. @param {number} pid @returns {Promise<void>}
+ */
 function killTree(pid) {
-  const { spawnSync } = require('child_process');
-  if (process.platform === 'win32') spawnSync('taskkill', ['/T', '/F', '/PID', String(pid)], { windowsHide: true });
-  else { try { process.kill(-pid, 'SIGKILL'); } catch { try { process.kill(pid, 'SIGKILL'); } catch { /* уже нет */ } } }
+  if (process.platform !== 'win32') {
+    try { process.kill(-pid, 'SIGKILL'); } catch { try { process.kill(pid, 'SIGKILL'); } catch { /* уже нет */ } }
+    return Promise.resolve();
+  }
+  const { execFile } = require('child_process');
+  return new Promise((resolve) => {
+    try { execFile('taskkill', ['/T', '/F', '/PID', String(pid)], { windowsHide: true, timeout: 15000 }, () => resolve()); } catch { resolve(); }
+  });
 }
 
 // ── Мастер «Новая пачка» (t1368; ТЗ-плагин-пачки.md, «Что видит человек», «Рецепты») ──
@@ -1435,10 +1524,17 @@ function make(ctx) {
       return { jobs: read(dir).map(view), spent, grants: grants(dataDir), balance: balanceNow(dataDir, now()), settings: settings(dir), now: now(), packs };
     },
     /** Очередь целиком по одному сверху вниз — отдельным процессом kermach credits run (без номера). */
-    runQueue() {
-      const going = read(dir).find((j) => !j.error && running(j.head));
-      if (going) throw new Error(busyText(going.id, going.head));
-      return { pid: runner(dir, 'run', '') };
+    async runQueue() {
+      // Сверка номеров в фоне (t2045); пока ждали оболочку, шапки изменились — сверка заново.
+      /** @param {Job[]} js */
+      const heads = (js) => js.filter((j) => !j.error && j.head.status === 'идёт' && alive(j.head.pid));
+      for (let n = 0; n < 5; n++) {
+        const going = heads(read(dir));
+        for (const j of going) { const why = await busyAsync(j.id, j.head); if (why) throw new Error(why); }
+        const now2 = heads(read(dir));
+        if (now2.length === going.length && now2.every((j, i) => j.id === going[i].id && sameHead(j.head, going[i].head))) return { pid: runner(dir, 'run', '') };
+      }
+      throw new Error('задания меняются прямо сейчас — повторите через минуту');
     },
     /** Шаг «Добрать остаток» сейчас (таймер зовёт его сам). */
     topupTick: () => topupTick(),
@@ -1467,9 +1563,8 @@ function make(ctx) {
         effort: f.effort || undefined, check: f.check || undefined, allow: [] }) };
     },
     /** «Запустить», «Запустить заново»; после неудачной или упавшей доработки — её повтор (t1842). @param {string} id */
-    run(id) {
-      const j = get(dir, ref(id));
-      if (running(j.head)) throw new Error(busyText(j.id, j.head));
+    async run(id) {
+      const j = await idleJob(dir, ref(id));
       const again = redoAgain(j, 'нажато «Запустить заново»');
       if (again) return again;
       return { pid: start(j, 'нажато «Запустить»') };
@@ -1485,11 +1580,13 @@ function make(ctx) {
       return { n: r.n, budget: r.budget, pid: start(get(dir, j.id), 'нажато «Доработать»', 'redo') };
     },
     /** «Разрешить и повторить»: команды need — в allow сразу (файл меняется до запуска), потом обычный запуск. @param {string} id */
-    retry(id) {
-      const j = get(dir, ref(id));
+    async retry(id) {
+      const j0 = get(dir, ref(id));
+      if (!list(j0.head.need, ';').length) throw new Error(`${j0.id}: разрешение не требовалось`);
+      // Сверка в фоне (t2045); шапку перечитали после неё — need берём оттуда.
+      const j = await idleJob(dir, j0.id);
       const need = list(j.head.need, ';');
       if (!need.length) throw new Error(`${j.id}: разрешение не требовалось`);
-      if (running(j.head)) throw new Error(busyText(j.id, j.head));
       const allow = [...new Set([...list(j.head.allow, ';'), ...need])];
       patch(j.file, { allow: `[${allowLine(allow)}]`, need: '' });
       // t1842: не прошла доработка — повтор продолжает её: тот же разговор, те же замечания, остаток потолка.
@@ -1498,20 +1595,28 @@ function make(ctx) {
       return { added: need, pid: start(j, 'нажато «Разрешить и повторить»') };
     },
     /** @param {string} id */
-    stop(id) {
+    async stop(id) {
       const j = get(dir, ref(id));
       const pid = Number(j.head.pid);
       if (!(j.head.status === 'идёт' && alive(j.head.pid))) throw new Error(`${j.id} не идёт`);
       if (pid === process.pid) throw new Error(`${j.id} запущено внутри программы — остановить можно только закрыв её`);
       // t1574: раннер упал, шапка осталась «идёт», а номер Windows отдала другой программе. Гасим деревом, только если
       // время запуска процесса совпало с pid_at; не совпало или его нет — процесс не трогаем, задание снимаем с «идёт».
-      if (!sameProc(pid, j.head.pid_at)) {
-        redoAbort(j, 'не прошло: раннер не опознан — снято человеком', dataDir);
+      // Сверка в фоне (t2045). Пока ждали оболочку, задание могло закончиться или запуститься заново: его итог не затираем,
+      // нового раннера по старой сверке не гасим.
+      const st = await procStateAsync(pid, j.head.pid_at);
+      const k = get(dir, j.id).head;
+      if (!(k.status === 'идёт' && alive(k.pid))) throw new Error(`${j.id} не идёт`);
+      if (!sameHead(j.head, k)) throw new Error(`${j.id} запущено заново, пока я сверял процесс, — нажмите «Стоп» ещё раз`);
+      if (st !== 'yes') {
+        redoAbort(get(dir, j.id), 'не прошло: раннер не опознан — снято человеком', dataDir);
         patch(j.file, { status: 'не прошло', result: `не прошло: процесс ${pid} не опознан как раннер задания (номер мог достаться другой программе) — не гасил`, pid: '', pid_at: '', closed: stamp() });
         try { fs.appendFileSync(path.join(root(dir), `${j.id}.log`), `${stamp()} «Стоп»: процесс ${pid} не опознан как раннер (время запуска не совпало) — не гасил, задание снято\n`); } catch { /* журнал — не главное */ }
         return { stopped: 0, unknown: pid };
       }
-      killTree(pid);
+      await killTree(pid);
+      // Пока taskkill работал, главный поток был свободен (t2045): раннер мог успеть записать свой итог — его не затираем.
+      if (!sameHead(k, get(dir, j.id).head)) return { stopped: pid };
       // t1842: прерванная доработка — итог и цена в блок, пока в шапке есть pid_at: иначе потраченное не вошло бы в остаток потолка.
       redoAbort(get(dir, j.id), 'не прошло: остановлено человеком', dataDir);
       patch(j.file, { status: 'не прошло', result: 'не прошло: остановлено человеком', pid: '', pid_at: '', closed: stamp() });
@@ -1579,5 +1684,5 @@ function make(ctx) {
 
 // Хранилище — свойства фабрики: cli.js и request.js берут их как раньше (require('./main').read и т. д.).
 module.exports = Object.assign(make, { DIR, KINDS, EFFORTS, STATUS, MODEL, EDITABLE, root, read, scan, scanMemo, add, get, done, edit, guessKind, list, parse,
-  cmdAllowed, splitCmd, alive, sameProc, procState, running, selfStart, run, accept, reject, retry, diff, redoAdd, redoBlocks, redoBlocked, redoStart, redoLeft, redoAbort, REDO_MIN, journalRows, patchHead: patch, stamp, settings, saveSettings, grants,
-  journal, balance, balanceNow, plan, loadFlag, addGrant, removeGrant, suggestGrant, plusMonth, LOAD_FLAG, TOPUP_DAYS, TOPUP_RESERVE, recipes, packInput });
+  cmdAllowed, splitCmd, alive, sameProc, procState, procStateAsync, busyAsync, running, selfStart, run, accept, reject, retry, diff, redoAdd, redoBlocks, redoBlocked, redoStart, redoLeft, redoAbort, REDO_MIN, journalRows, patchHead: patch, stamp, settings, saveSettings, grants,
+  journal, balance, balanceNow, plan, loadFlag, addGrant, removeGrant, suggestGrant, plusMonth, LOAD_FLAG, TOPUP_DAYS, TOPUP_RESERVE, recipes, packInput, runCheck, readOut });

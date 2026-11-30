@@ -74,7 +74,10 @@ function parsePs(out) {
  * Файлы, которые Windows не открывает, а запускает: ссылку на них из терминала программа не открывает (t58), «Файлы» вместо запуска показывают в Проводнике (t327).
  * Один список на оба места (t503): раньше main.js и plugins\files\main.js держали по копии.
  */
-const LINK_PROGRAMS = /\.(exe|com|bat|cmd|ps1|psm1|ps1xml|psd1|vbs|vbe|js|jse|wsf|wsh|msc|msi|msp|msix|appx|appinstaller|scr|pif|lnk|url|reg|hta|cpl|jar|appref-ms|application|scf|inf|diagcab|settingcontent-ms|py|pyw|sh)$/i;
+// t2096 (ревью Antigravity, M7): справка .chm и .hlp выполняет встроенный скрипт; .wsc и .sct — скриптлеты; .jnlp — Java Web Start;
+// .library-ms, .search-ms, .searchconnector-ms — ссылки, которые ведут Проводник на чужой адрес; .iso, .img, .vhd, .vhdx — образы диска:
+// Windows подключает их, и файлы внутри теряют метку «из интернета»; .xll — надстройка Excel, .xbap, .gadget, .ws, .vb, .wsb, .msh*, .mde, .ade, .adp — тоже запускают код.
+const LINK_PROGRAMS = /\.(exe|com|bat|cmd|ps1|psm1|ps1xml|psd1|vbs|vbe|vb|js|jse|wsf|wsh|ws|wsc|sct|msc|msi|msp|msix|msixbundle|appx|appxbundle|appinstaller|scr|pif|lnk|url|reg|hta|cpl|jar|jnlp|appref-ms|application|scf|inf|diagcab|settingcontent-ms|py|pyw|sh|chm|hlp|library-ms|search-ms|searchconnector-ms|iso|img|vhd|vhdx|xll|xbap|gadget|wsb|msh|msh1|msh2|mshxml|msh1xml|msh2xml|mde|ade|adp)$/i;
 
 /**
  * Из LINK_PROGRAMS и MAC_LINK_PROGRAMS — скрипты: обычный текст, ссылку на них (src\main\main.js:120) открываем на чтение в Блокноте или TextEdit,

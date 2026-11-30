@@ -44,6 +44,10 @@ const t0 = Date.now();
 const stamp = () => new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
 let busy = false;
 let last = -Infinity;
+// Своё опоздание потока ловушки (t2086): его тик 250 мс опоздал так же, как главный, — стоял весь процесс (сон, система),
+// а не только главный поток.
+let prevTick = Date.now();
+let selfLate = [];
 // В папке diag остаются keep самых новых файлов.
 function prune(dir) {
   const files = fs.readdirSync(dir).map((f) => { try { return { f, t: fs.statSync(path.join(dir, f)).mtimeMs }; } catch { return null; } })
@@ -68,7 +72,14 @@ async function profile(lag) {
     const dir = path.join(workerData.dataDir, 'diag');
     fs.mkdirSync(dir, { recursive: true });
     const base = path.join(dir, 'hang-' + stamp());
-    const text = 'Главный поток не отвечал ' + (lag / 1000).toFixed(1) + ' с, через ' + ((Date.now() - t0) / 1000).toFixed(0) + ' с после запуска.\\n' + summary(profile, sec);
+    const late = selfLate.filter((x) => x.at >= from - lag - 1000).reduce((m, x) => Math.max(m, x.ms), 0);
+    const first = firstSample(profile);
+    const text = 'Главный поток не отвечал ' + (lag / 1000).toFixed(1) + ' с, через ' + ((Date.now() - t0) / 1000).toFixed(0) + ' с после запуска.\\n'
+      + 'Поток ловушки за эту паузу опаздывал до ' + late + ' мс: '
+      + (late >= 1000 ? 'стоял весь процесс (сон, система, диск), не только главный поток' : 'поток ловушки работал — стоял только главный поток') + '.\\n'
+      + 'Первый образец профиля (' + first.ms + ' мс до него) — ' + first.name + '. Если главный поток стоял в коде JS, это и есть причина;'
+      + ' если в нативном вызове или без процессора, профиль начинается после паузы, и это уже работа после неё (t2086).\\n'
+      + summary(profile, sec);
     fs.writeFileSync(base + '.cpuprofile', JSON.stringify(profile));
     fs.writeFileSync(base + '.txt', text + '\\n');
     try { prune(dir); } catch {}
@@ -81,7 +92,21 @@ async function profile(lag) {
     busy = false;
   }
 }
+// Первый образец профиля: timeDelta — от старта профилировщика до первого шага главного потока, кадр — что выполнилось первым.
+function firstSample(p) {
+  try {
+    const n = p.nodes.find((x) => x.id === p.samples[0]);
+    const f = n.callFrame;
+    const where = f.url ? f.url.replace('file:///', '') + ':' + (f.lineNumber + 1) : '';
+    return { ms: Math.round((p.timeDeltas[0] || 0) / 1000), name: (f.functionName || '(анонимная)') + (where ? ' ' + where : '') };
+  } catch { return { ms: 0, name: 'нет образцов' }; }
+}
 setInterval(() => {
+  const nowT = Date.now();
+  const selfMs = nowT - prevTick - 250;
+  prevTick = nowT;
+  if (selfMs > 100) selfLate.push({ at: nowT, ms: selfMs });
+  selfLate = selfLate.filter((x) => nowT - x.at < 60000);
   const lag = Date.now() - beat[0];
   if (!busy && lag > workerData.limitMs && Date.now() - last >= workerData.every) profile(lag);
 }, 250);
@@ -267,7 +292,8 @@ function start({ dataDir, log, env = process.env }) {
       const c = process.cpuUsage();
       const cpuMs = Math.round((c.user - cpu.user + c.system - cpu.system) / 1000);
       cpu = c;
-      if (late > LIMIT_MS) pauseLine(late, win, cpuMs, log);
+      // Разрыв между тиками — late + TICK_MS; порог тот же, что у потока ловушки: иначе пауза 2,0 с даёт снимок без строки (t2086).
+      if (late + TICK_MS > LIMIT_MS) pauseLine(late, win, cpuMs, log);
       if (late < SHORT_MS) return;
       if (now - lastLine < SHORT_EVERY_MS) { skipped++; skippedMax = Math.max(skippedMax, late); return; }
       const more = skipped ? `; за прошлую минуту ещё ${skipped}, самое долгое ${skippedMax} мс` : '';

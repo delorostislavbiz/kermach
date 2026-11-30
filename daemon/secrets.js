@@ -31,7 +31,8 @@ const SECRETS = [
   ['pass_in_backticks', /(?<![A-Za-z0-9_])(?:pass(?:word|wd|phrase)?|pwd|пароль|пароля)[*_]*\s*[:=]\s*[*_]*\s*`([^`\s]{4,})`/giu],
 ];
 // \b у Python понимает кириллицу, у JS — нет: границы слова — через \p{L} с флагом u.
-const SECRET_FIELD = /(?<![\p{L}\p{N}_])(?:пароль|пароля|password|passwd|pass|pwd|token|токен|api[\s_-]?key|apikey|secret|секрет|ключ)(?![\p{L}\p{N}_])["'`]?\s*[:=]\s*["'`]?([^\s"'`,;]{8,})/giu;
+// t1938: имя может быть хвостом переменной (DB_PASSWORD, OPENAI_API_KEY) и иметь хвост _KEY или _TOKEN (SECRET_KEY); password_hash — нет.
+const SECRET_FIELD = /(?<![\p{L}\p{N}])(?:пароль|пароля|password|passwd|pass|pwd|token|токен|api[\s_-]?key|apikey|secret|секрет|ключ)(?:_(?:key|token))?(?![\p{L}\p{N}_])["'`]?\s*[:=]\s*["'`]?([^\s"'`,;]{8,})/giu;
 const PLACEHOLDER = new RegExp('^(?:x{3,}|\\*{3,}|\\.{3,}|-{3,}|<.*>|\\{.*\\}|\\[.*\\]|‹.*|'
   + 'your[_\\-]?\\w*|my[_\\-]\\w*|some[_\\-]\\w*|test[_\\-]?(?:key|token|pass\\w*|secret)|example\\w*|sample\\w*|'
   + 'changeme|placeholder|password|секрет|пароль|токен|ключ|тут|сюда|имя[_\\-]?записи|запись|keepass|\\.{0,3}|null|none|empty|'
@@ -52,7 +53,8 @@ function hideSecrets(text) {
     });
   }
   return s.replace(SECRET_FIELD, (g, v) => {
-    if (placeholder(v)) return g;
+    // t1938 (d881): «Пароль: просрочен» — обычное русское слово, не секрет.
+    if (placeholder(v) || /^\p{Script=Cyrillic}{1,12}[.!?…]*$/u.test(v)) return g; // длиннее 12 букв — может быть паролем кириллицей
     const at = g.lastIndexOf(v);
     return `${g.slice(0, at)}[REDACTED:поле_с_секретом]${g.slice(at + v.length)}`;
   });

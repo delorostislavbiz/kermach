@@ -144,7 +144,8 @@
 
   /* Места для плагинов (main\plugins.js): правая панель — под браузер (этап 5), нижняя строка — под лимиты (этап 6).
      Скрыты, пока плагин сам не снимет hidden. */
-  /* Ширину ставит right-resize.js: тянется за левый край, сохраняется, в узком окне вкладке остаётся 400 px (t347). 350 px — как в Орке. */
+  /* Ширину ставит right-resize.js: тянется за левый край, сохраняется, в узком окне вкладке остаётся 400 px (t347).
+     350 px — старые темы, как в Орке; 380 — Kermach и Termius Dark (ui-kermach-project.css, t2143). */
   #right { width: 350px; flex-shrink: 0; display: flex; flex-direction: column; border-left: 1px solid var(--line, rgba(141,145,165,.14)); }
   #rightGrip { flex: 0 0 6px; margin: 0 -3px; position: relative; z-index: 3; cursor: col-resize; touch-action: none; }
   #rightGrip:hover, #rightGrip.drag { background: rgba(var(--muted-rgb),.25); }
@@ -160,11 +161,9 @@
 <body>
 <div id="main">
   <div id="side">
-    <!-- Шапка панели (t655): плитка, имя и путь проекта — рисует paintProject. «Скрыть панель» (t678) — кнопка в шапке, «Показать» — #sideShow в начале полосы вкладок.
-         Видны только в теме Kermach и Termius Dark (ui-kermach-project.css). -->
-    <div id="sideHead">
-      <div class="tile"><i id="sideTint"></i><span id="sideIcon"></span></div>
-      <div class="pt"><div id="sideName"></div><div id="sidePath"></div></div>
+    <!-- Каркас t2108: сверху колонки одна кнопка «+ Новая вкладка» (то же меню, что «+») и «Скрыть панель» (t678; «Показать» — #sideShow над терминалом).
+         Шапка проекта #sideHead (t655, рисует paintProject) — в #title. Видны только в теме Kermach и Termius Dark (ui-kermach-project.css). -->
+    <div id="sideTop"><div id="newTab" title="Новая вкладка" data-i18n-title="page.novayaVkladka"><span id="newTabTx" data-i18n="page.newTabBtn">+ Новая вкладка</span><span class="dd">▾</span></div>
       <div id="sideHide" title="Скрыть панель" data-i18n-title="page.skrytPanel"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/></svg></div>
     </div>
     <div class="cap" data-i18n="page.terminaly">Терминалы<span id="termCount"></span></div>
@@ -176,17 +175,26 @@
     <div id="sideSet" data-i18n="dialogs.nastroyki"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>Настройки</div>
   </div>
   <div id="center">
-    <div id="tabrow"><div id="sideShow" title="Показать панель" data-i18n-title="page.pokazatPanel"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/></svg></div><div id="tabs"></div><div id="plus" title="Новая вкладка" data-i18n-title="page.novayaVkladka"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></div><div id="layoutBtn" title="Раскладка" data-i18n-title="layout.title"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg></div><div id="tbBrowser" title="Браузер" data-i18n-title="browser.brauzer" hidden><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></div></div>
-    <div id="adds"><div class="item" id="addClaude" data-icon="bot" data-color="#2091F6">Claude</div><div class="item" id="addCodex" data-icon="cpu" data-color="#ECA855">Codex</div><div class="item" id="addShell" data-icon="terminal" data-color="#8D91A5" data-i18n="page.terminal">Терминал</div><div class="sep" id="addsSep" hidden></div><div class="item" id="addAgents" data-icon="bot" data-color="#2091F6" data-i18n="page.agenty" hidden>Агенты</div><div id="addsAgents" hidden></div><div class="sep" id="addsDlgSep"></div><div class="item" id="addAgentsDlg" data-icon="gear" data-i18n="page.agentsDlg">Агенты…</div></div>
+    <div id="tabrow"><div id="sideShow" title="Показать панель" data-i18n-title="page.pokazatPanel"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/></svg></div><div id="curTab"></div><div id="tabs"></div><div id="plus" title="Новая вкладка" data-i18n-title="page.novayaVkladka"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></div><div id="layoutBtn" title="Раскладка" data-i18n-title="layout.title"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg></div><div id="rightShow" hidden></div><div id="tabMore" title="Ещё" data-i18n-title="page.more">⋯</div><div id="tbBrowser" title="Браузер" data-i18n-title="browser.brauzer" hidden><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></div></div>
+    <div id="adds"><div class="item" id="addClaude" data-icon="bot" data-color="#2091F6">Claude</div><div class="item" id="addCodex" data-icon="cpu" data-color="#9B7BEA">Codex</div><div class="item" id="addShell" data-icon="terminal" data-color="#8D91A5" data-i18n="page.terminal">Терминал</div><div class="sep" id="addsSep" hidden></div><div class="item" id="addAgents" data-icon="bot" data-color="#2091F6" data-i18n="page.agenty" hidden>Агенты</div><div id="addsAgents" hidden></div><div class="sep" id="addsDlgSep"></div><div class="item" id="addAgentsDlg" data-icon="gear" data-i18n="page.agentsDlg">Агенты…</div></div>
     <div id="panes"><div id="empty" hidden><div class="ask" data-i18n="page.chtoZapustit">Что запустить?</div><div class="btns" id="emptyBtns"></div></div></div>
   </div>
   <div id="rightGrip"></div>
   <div id="right" hidden></div>
 </div>
 <div id="bottom" hidden></div>
+<!-- Вкладки правой панели (t2108): вне #right — плагины прячут #right по его видимым детям. -->
+<div id="rtabs" hidden></div>
 <!-- Шапка — последней в разметке (t761): Chromium собирает области перетаскивания по порядку документа, и drag полосы вкладок и правой панели,
      стоящих позже, перекрывал no-drag кнопок окна. На экране шапка сверху: order −1 в классическом виде, position absolute в Kermach и Termius Dark. -->
 <div id="title">
+  <div id="sideHead">
+    <div class="tile"><i id="sideTint"></i><span id="sideIcon"></span></div>
+    <div class="pt"><div id="sideName"></div><div id="sidePath"></div></div>
+  </div>
+  <!-- Место под командную строку Ctrl K (t2108: в первом экране её нет). -->
+  <div id="hdrCmd"></div>
+  <div id="hdrNav"></div>
   <div class="name"><span id="pColor"></span><span id="pIcon"></span><span id="pName"></span><span class="muted">— Kermach</span></div>
   <div class="btns">
     <div id="min" title="Свернуть" data-i18n-title="common.minimize"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M0 5h10" stroke="currentColor" stroke-width="1"/></svg></div>

@@ -814,9 +814,18 @@ const IX_SYNC_BYTES = 13 * 1048576;
 /**
  * Указатель большой карты кода (t1670): по ключу файла (mtime:size) — шапка и место каждой строки файла в map.jsonl, без самих строк.
  * orient читает с диска только строки файлов из поля «Файлы» карты. ready: null — строится в фоне.
- * @type {Map<string, { key: string, ready: { head: any, ix: Array<{ file: string, start: number, len: number }> } | null }>}
+ * buf (t2040) — байты той же карты в памяти: строки режутся из них, запуск карты не открывает map.jsonl. null — читаются с диска, как раньше.
+ * @type {Map<string, { key: string, ready: { head: any, ix: Array<{ file: string, start: number, len: number }>, buf?: Buffer | null } | null }>}
  */
 const MAP_IX = new Map();
+/**
+ * Байт карт кода в памяти на все проекты вместе (t2040). Запуск карты открывал map.jsonl синхронно: в журнале 17.11 fs.openSync 571 мс
+ * на карте 69 МБ (d997). Карту в фоне и так читают целиком (постройка указателя) — эти байты остаются в памяти, пока карта та же.
+ * Сверх порога — прежнее чтение с диска: карта TERMINALUS 69 МБ помещается, вторая такая же — уже нет.
+ */
+const MAP_KEEP_MAX = 128 * 1048576;
+/** Звали ли warmMap в этом процессе (t2040): только окно программы держит карту в памяти; разовый процесс (команда, проба) её в фоне не дочитывает. */
+let mapWarmed = false;
 /** Начало строки, которого хватает на путь файла; шапке (первая строка) — до 1 МБ. */
 const IX_PREFIX = 2048;
 /** Начало строки файла в map.jsonl: перевод строки и `{"file":"`. */
@@ -880,17 +889,36 @@ function ixScanner(buf) {
 }
 /**
  * Указатель готов: в память и файлом рядом с картой (в фоне; не записался — следующий запуск построит заново).
- * @param {string} file @param {{ key: string, ready: any }} slot @param {any} head @param {Array<{ file: string, start: number, len: number }>} ix
+ * buf (t2040) — байты карты, по которым строился указатель: остаются в памяти, если хватает места (mapKeep).
+ * @param {string} file @param {{ key: string, ready: any }} slot @param {any} head @param {Array<{ file: string, start: number, len: number }>} ix @param {Buffer} [buf]
  */
-function ixReady(file, slot, head, ix) {
+function ixReady(file, slot, head, ix, buf) {
   if (MAP_IX.get(file) !== slot) return;
-  slot.ready = { head, ix };
+  slot.ready = { head, ix, buf: head && buf && mapKeep(file, buf.length) ? buf : null };
   if (!head) return;
   const tmp = `${ixFile(file)}.${process.pid}.tmp`;
   const text = JSON.stringify({ ix: 1, key: slot.key, head, files: ix.map((x) => [x.file, x.start, x.len]) });
   fs.writeFile(tmp, text, (err) => {
     if (err) { fs.rm(tmp, { force: true }, () => {}); return; }
     fs.rename(tmp, ixFile(file), (e) => { if (e) fs.rm(tmp, { force: true }, () => {}); });
+  });
+}
+/** Хватит ли места держать в памяти ещё len байт карты file (t2040): сумма по остальным картам и len — не больше MAP_KEEP_MAX. @param {string} file @param {number} len */
+function mapKeep(file, len) {
+  let used = 0;
+  for (const [f, s] of MAP_IX) if (f !== file && s.ready && s.ready.buf) used += s.ready.buf.length;
+  return used + len <= MAP_KEEP_MAX;
+}
+/**
+ * Указатель взят из файла рядом с картой (t2040), а самой карты в памяти нет — прочитать её в фоне, в потоке ввода-вывода.
+ * Длина не совпала с size ключа (карту переписали между stat и чтением) — не держим: строки читаются с диска, а следующий orient сменит ключ.
+ * @param {string} file @param {{ key: string, ready: any }} slot @param {number} size
+ */
+function mapBufLoad(file, slot, size) {
+  if (!mapKeep(file, size)) return;
+  fs.readFile(file, (err, buf) => {
+    if (err || MAP_IX.get(file) !== slot || !slot.ready || !slot.ready.head || slot.ready.buf || buf.length !== size) return;
+    if (mapKeep(file, buf.length)) slot.ready.buf = buf;
   });
 }
 /**
@@ -921,7 +949,7 @@ function mapIndexBuild(file, key, sync) {
     try { buf = fs.readFileSync(file); } catch { ixReady(file, slot, null, []); return; }
     const sc = ixScanner(buf);
     sc.step(Infinity);
-    ixReady(file, slot, sc.s.bad ? null : sc.s.head, sc.s.bad ? [] : sc.s.ix);
+    ixReady(file, slot, sc.s.bad ? null : sc.s.head, sc.s.bad ? [] : sc.s.ix, buf);
     return;
   }
   fs.readFile(file, (err, buf) => {
@@ -930,7 +958,7 @@ function mapIndexBuild(file, key, sync) {
     const go = () => {
       if (MAP_IX.get(file) !== slot) return;
       if (!sc.step(IX_STEP)) { setImmediate(go); return; }
-      ixReady(file, slot, sc.s.bad ? null : sc.s.head, sc.s.bad ? [] : sc.s.ix);
+      ixReady(file, slot, sc.s.bad ? null : sc.s.head, sc.s.bad ? [] : sc.s.ix, buf);
     };
     go();
   });
@@ -942,6 +970,7 @@ function mapIndexBuild(file, key, sync) {
  * @param {string} file map.jsonl
  */
 function warmMap(file) {
+  mapWarmed = true;
   fs.stat(file, (err, st) => {
     if (err || !st.isFile() || st.size <= ORIENT_SYNC_BYTES) return;
     mapIndexWatch(file);
@@ -956,7 +985,7 @@ function warmMap(file) {
       let j = null;
       if (!e && text.length <= IX_FILE_MAX) try { j = JSON.parse(text); } catch { j = null; }
       const ix = j && j.ix === 1 && j.key === key && j.head ? ixEntries(j.files) : null;
-      if (ix) { slot.ready = { head: j.head, ix }; return; }
+      if (ix) { slot.ready = { head: j.head, ix, buf: null }; mapBufLoad(file, slot, st.size); return; }
       MAP_IX.delete(file);
       mapIndexBuild(file, key);
     });
@@ -1007,12 +1036,14 @@ function mapLite(file, st) {
   if (!was || was.key !== key) {
     // t1825: первый вызов после старта программы — указатель из файла рядом с картой; его нет, а карта не больше IX_SYNC_BYTES — строим сейчас.
     const got = ixLoad(file, key);
-    if (got) { MAP_IX.set(file, { key, ready: got }); mapIndexWatch(file); } else mapIndexBuild(file, key, st.size <= IX_SYNC_BYTES);
+    // t2040: указатель из файла — в окне программы (звали warmMap) байты карты дочитываются в фоне; до тех пор строки — с диска, как раньше.
+    if (got) { const slot = { key, ready: { ...got, buf: null } }; MAP_IX.set(file, slot); mapIndexWatch(file); if (mapWarmed) mapBufLoad(file, slot, st.size); } else mapIndexBuild(file, key, st.size <= IX_SYNC_BYTES);
   }
   const now = MAP_IX.get(file);
   if (!now || !now.ready) return null;
   const { head, ix } = now.ready;
   if (!head) return { head: null, count: 0, entries: () => [] };
+  const ready = now.ready;
   return {
     head,
     count: ix.length,
@@ -1022,13 +1053,17 @@ function mapLite(file, st) {
       const cm = require('./codemap/index.js');
       /** @type {any[]} */
       const out = [];
+      // Путь строки — тот же, что в указателе, и внутри проекта (t1677): указатель из памяти строил ixScanner, но строку на месте могли переписать.
+      const take = (/** @type {Buffer} */ b, /** @type {{ file: string }} */ x) => { try { const r = JSON.parse(b.toString('utf8')); if (r && r.file === x.file && cm.inside(r.file)) out.push(r); } catch { /* строку переписали — пропуск */ } };
+      // t2040: карта в памяти — строки из неё, без открытия map.jsonl (fs.openSync держал запуск карты 571 мс, d997).
+      const mem = ready.buf;
+      if (mem) { for (const x of want) take(mem.subarray(x.start, x.start + x.len), x); return out; }
       const fd = fs.openSync(file, 'r');
       try {
         for (const x of want) {
           const buf = Buffer.alloc(x.len);
           fs.readSync(fd, buf, 0, x.len, x.start);
-          // Путь строки — тот же, что в указателе, и внутри проекта (t1677): указатель из памяти строил ixScanner, но строку на месте могли переписать.
-          try { const r = JSON.parse(buf.toString('utf8')); if (r && r.file === x.file && cm.inside(r.file)) out.push(r); } catch { /* строку переписали — пропуск */ }
+          take(buf, x);
         }
       } finally { fs.closeSync(fd); }
       return out;

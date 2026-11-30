@@ -114,6 +114,8 @@ let cur = { ...DEFAULTS, plugins: {}, pluginMain: {}, agents: {}, pluginSettings
 let file = '';
 /** Подписчики главного процесса на смену настроек (t256, main\plugin-bridge.js: выключили плагин — его главная часть останавливается). @type {((s: Settings) => void)[]} */
 const listeners = [];
+/** Сколько раз настройки записаны или загружены (t2082, genNow). */
+let gen = 0;
 /** Папка данных: в ней plugins\ пользователя (как main\plugins.js dirsOf). */
 const dataDir = () => path.dirname(file);
 /** @type {(m: string) => void} */
@@ -138,16 +140,27 @@ function cleanBags(raw, base, refused) {
   /** @type {Record<string, any>} */
   const out = {};
   for (const [k, v] of Object.entries(raw)) {
-    if (!/^[\w.-]{1,64}$/.test(k) || !v || typeof v !== 'object' || Array.isArray(v)) continue;
+    if (!/^[\w.-]{1,64}$/.test(k)) continue;
+    // null — мешок удалить, как раньше.
+    if (v === null || v === undefined) continue;
     let text = '';
-    try { text = JSON.stringify(v); } catch { continue; }
-    // Изменчивые ключи (run-state.json) считаем отдельно: в BAG_MAX идёт только выбор человека.
-    const vol = VOLATILE[k] ? JSON.stringify(volOf(k, v)).length : 0;
-    const own = VOLATILE[k] ? JSON.stringify(stripVol({ [k]: v })[k]).length : text.length;
-    if (own <= BAG_MAX && vol <= VOL_MAX) { out[k] = JSON.parse(text); continue; }
+    /** @type {string} */
+    let reason = '';
+    // t2059 (d981): не объект, массив, цикл или BigInt раньше уходили в continue — прежний мешок стирался молча. Теперь отказ: прежний мешок и причина.
+    if (typeof v !== 'object' || Array.isArray(v)) reason = `не объект (${Array.isArray(v) ? 'массив' : typeof v})`;
+    else try { text = JSON.stringify(v); } catch (e) { reason = `не записывается в JSON (${String(e instanceof Error ? e.message : e).replace(/\s+/g, ' ').slice(0, 200)})`; }
+    if (!reason) {
+      // Изменчивые ключи (run-state.json) считаем отдельно: в BAG_MAX идёт только выбор человека.
+      const vol = VOLATILE[k] ? JSON.stringify(volOf(k, v)).length : 0;
+      const own = VOLATILE[k] ? JSON.stringify(stripVol({ [k]: v })[k]).length : text.length;
+      // t2059 (d943): состояние уже больше VOL_MAX (так лёг файл до запуска) — запись, которая его не увеличивает, проходит.
+      // Иначе отклонялись и удаляющие записи (prune — по одной) и состояние не уходило ниже предела никогда. Сравнение — только в этой ветке.
+      const shrink = own <= BAG_MAX && vol > VOL_MAX && base[k] && vol <= JSON.stringify(volOf(k, base[k])).length;
+      if ((own <= BAG_MAX && vol <= VOL_MAX) || shrink) { out[k] = JSON.parse(text); continue; }
+      reason = own > BAG_MAX ? `настройки ${own} знаков, предел ${BAG_MAX}` : `состояние ${vol} знаков, предел ${VOL_MAX}`;
+    }
     if (base[k]) out[k] = base[k];
     // Отказ — вслух: плагин считает, что записал, и молчаливый отказ заводит его в круг.
-    const reason = own > BAG_MAX ? `настройки ${own} знаков, предел ${BAG_MAX}` : `состояние ${vol} знаков, предел ${VOL_MAX}`;
     if (refused) refused[k] = reason;
     const now = Date.now();
     if (!(now - (bagTold[k] || 0) < 60000)) {
@@ -231,11 +244,15 @@ function sysLang(loc) {
 
 /** Поля lang в файле нет (t1303): язык ставит register после app ready. */
 let langUnset = false;
+/** loadMain дописал папки в старый settings.json (t1265) — load запишет файл после loadVol (t2079). */
+let mainDirty = false;
 
 /** Читает settings.json и файлы изменчивых ключей плагинов (t1870). @param {string} dataDir */
 function load(dataDir) {
   loadMain(dataDir);
   loadVol();
+  // Запись после loadVol (t2079): раньше save() из loadMain писал run-state.json пустым поверх файла — изменчивые ключи ещё не прочитаны.
+  if (mainDirty) { mainDirty = false; save(); }
   return cur;
 }
 
@@ -279,8 +296,10 @@ function loadVol() {
 /** Читает settings.json. Нет — молча умолчания; испорчен — умолчания и строка в журнал. @param {string} dataDir */
 function loadMain(dataDir) {
   file = path.join(dataDir, 'settings.json');
+  gen++;
   cur = { ...DEFAULTS, plugins: {}, pluginMain: {}, agents: {}, pluginSettings: {}, layoutPresets: [] };
   langUnset = false;
+  mainDirty = false;
   let text;
   try { text = fs.readFileSync(file, 'utf8'); } catch { langUnset = true; return cur; }
   try {
@@ -301,7 +320,7 @@ function loadMain(dataDir) {
         const base = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0] || (inbox ? path.dirname(inbox) : '');
         cur = { ...cur, inboxDir: inbox, projectsBase: base };
       } catch { cur = { ...cur, inboxDir: '', projectsBase: '' }; }
-      save();
+      mainDirty = true;
     }
   } catch (e) {
     cur = { ...DEFAULTS, plugins: {}, pluginMain: {}, agents: {}, pluginSettings: {}, layoutPresets: [] };
@@ -489,6 +508,7 @@ function set(patch) {
     return get();
   }
   // Схема плагина «Темы» и его выключатель тоже меняют вид: у Termius Dark светлая схема — светлые системные части окна (t710).
+  gen++;
   const restyle = next.ui !== cur.ui || next.appearance !== cur.appearance || next.theme !== cur.theme || next.plugins.themes !== cur.plugins.themes;
   cur = next;
   save();
@@ -601,4 +621,9 @@ function register(c) {
   ipcMain.on('settings:dict', (e) => { e.returnValue = sender.allowed(e, 'settings:dict') ? require('./i18n').dict() : null; });
 }
 
-module.exports = { register, load, get, pluginSettingsOf, refusalOf, set, setDir, look, schemes, background, dress, onChange, pluginOn, pluginMainOn, agentOn, sysLang, ZOOMS, TERM_MIN, TERM_MAX, SLEEP_MAX, DEFAULTS, BAG_MAX, VOL_MAX };
+/** Язык программы без копии всех настроек (t2055, d996): i18n зовёт его на каждый перевод строки. */
+const langNow = () => cur.lang;
+/** Номер записи настроек (t2082): растёт при каждой записи settings.json и при load — i18n по нему сбрасывает запомненный словарь. */
+const genNow = () => gen;
+
+module.exports = { langNow, genNow, register, load, get, pluginSettingsOf, refusalOf, set, setDir, look, schemes, background, dress, onChange, pluginOn, pluginMainOn, agentOn, sysLang, ZOOMS, TERM_MIN, TERM_MAX, SLEEP_MAX, DEFAULTS, BAG_MAX, VOL_MAX };

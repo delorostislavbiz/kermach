@@ -631,6 +631,10 @@ function roadmapSetup(host) {
   let bgOn = false;
   // Агент главной сессии (t1485): настройка mainAgent главной части, по умолчанию claude.
   let mainAg = 'claude';
+  /** t2128: срок (минуты), через который вопрос карты от главной сессии уходит человеку, и сроки списка — из state главной части. */
+  let mainAsk = 10;
+  /** @type {number[]} */
+  let mainAskList = [1, 2, 3, 5, 10, 15, 20, 30, 60];
   let stopped = false;
   /** Последняя доска от главной части. @type {any} */
   let last = null;
@@ -750,7 +754,7 @@ function roadmapSetup(host) {
     return `<div class="bgl">${head}${rv}${gr}${rows.map((r) => `<div class="bgr" data-bgsid="${esc(r.sid)}">`
       + `<span class="bn">${r.card ? `<b>${esc(r.card)}</b> ` : ''}${esc(r.title || r.sid)}</span>`
       + `<span class="bm" title="${esc(ame(r))}">${esc(ame(r))}</span>`
-      + `<span class="bs ${esc(r.st)}"${r.st === 'stuck' ? ` title="${esc(T('bgl.stuckTitle', 'Агент замолчал, а открытого «## Вопрос» в карте нет: похоже, застрял. Посмотрите вкладку — «Показать»'))}" style="--rm-note:${esc(JSON.stringify(` — ${T('bgl.noQuestion', 'вопроса нет')}`))}"` : r.st === 'ask' ? ` title="${esc(T('bgl.askTitle', 'Карта ждёт вашего ответа: откройте карту и ответьте в поле'))}"` : r.st === 'askmain' ? ` title="${esc(T('bgl.askMainTitle', 'Вопрос карты к главной сессии: она ответит сама. Вам он придёт, если главной нет, она не ответит за 30 мин или передаст его вам'))}"` : r.st === 'doneask' ? ` title="${esc(T('bgl.doneAskTitle', 'Карта готова, но агент что-то спрашивает во вкладке. «Показать» — посмотреть и ответить, «Остановить» — закрыть вкладку'))}"` : ''}>${esc(bgWord(r.st))}</span><span class="bt" data-since="${Number(r.since) || 0}">${esc(lasted(Number(r.since) || 0))}</span>`
+      + `<span class="bs ${esc(r.st)}"${r.st === 'stuck' ? ` title="${esc(T('bgl.stuckTitle', 'Агент замолчал, а открытого «## Вопрос» в карте нет: похоже, застрял. Посмотрите вкладку — «Показать»'))}" style="--rm-note:${esc(JSON.stringify(` — ${T('bgl.noQuestion', 'вопроса нет')}`))}"` : r.st === 'ask' ? ` title="${esc(T('bgl.askTitle', 'Карта ждёт вашего ответа: откройте карту и ответьте в поле'))}"` : r.st === 'askmain' ? ` title="${esc(T('bgl.askMainTitle', 'Вопрос карты к главной сессии: она ответит сама. Вам он придёт, если главной нет, она не ответит за {min} мин или передаст его вам', { min: mainAsk }))}"` : r.st === 'doneask' ? ` title="${esc(T('bgl.doneAskTitle', 'Карта готова, но агент что-то спрашивает во вкладке. «Показать» — посмотреть и ответить, «Остановить» — закрыть вкладку'))}"` : ''}>${esc(bgWord(r.st))}</span><span class="bt" data-since="${Number(r.since) || 0}">${esc(lasted(Number(r.since) || 0))}</span>`
       + `<button type="button" class="btn" data-bg="show">${esc(T('show', 'Показать'))}</button>`
       + `<button type="button" class="btn" data-bg="stop" title="${esc(T('bgl.stopTitle', 'Остановить агента и закрыть его вкладку, без вопроса — как kermach tab close --force'))}">${esc(T('bgl.stop', 'Остановить'))}</button></div>`).join('')}</div>`;
   };
@@ -1120,7 +1124,10 @@ function roadmapSetup(host) {
         + `<input type="checkbox" data-do="bg"${bgOn ? ' checked' : ''}><span>${esc(T('bg.cap', 'в фоне'))}</span></label>`
         // «Агент главной сессии» (t1485): на нём kermach roadmap start и кнопка «Новая главная сессия» открывают главную вкладку.
         + `<label class="bgx" title="${esc(T('mainAgent.title', 'На каком агенте открывается главная сессия: kermach roadmap start и кнопка «Новая главная сессия». Сообщения о картах идут во вкладку с пометкой «Главная» — её можно переставить из меню вкладки'))}">`
-        + `<span>${esc(T('mainAgent.cap', 'главная:'))}</span><select data-do="magent">${(lists.AGENTS || ['claude', 'codex']).map((/** @type {string} */ a) => `<option value="${esc(a)}"${a === mainAg ? ' selected' : ''}>${esc(a)}</option>`).join('')}</select></label></div>`;
+        + `<span>${esc(T('mainAgent.cap', 'главная:'))}</span><select data-do="magent">${(lists.AGENTS || ['claude', 'codex']).map((/** @type {string} */ a) => `<option value="${esc(a)}"${a === mainAg ? ' selected' : ''}>${esc(a)}</option>`).join('')}</select></label>`
+        // t2128: срок, через который вопрос карты от главной сессии уходит человеку. Записанный срок вне списка — своей строкой.
+        + `<label class="bgx" title="${esc(T('mainAsk.title', 'Вопрос карты сначала получает главная сессия. Не ответила за этот срок — вопрос уходит вам: уведомление и Telegram. Напоминание главной — через половину срока'))}">`
+        + `<span>${esc(T('mainAsk.cap', 'вопрос мне через:'))}</span><select data-do="mainask">${[...new Set([...mainAskList, mainAsk])].sort((x, y) => x - y).map((n) => `<option value="${n}"${n === mainAsk ? ' selected' : ''}>${esc(T('mainAsk.opt', '{n} мин', { n }))}</option>`).join('')}</select></label></div>`;
     }
     // Список «В фоне» (t1073): кто в скрытых вкладках, в каком состоянии, сколько идёт. Число скрытых — кнопка «в фоне: N» у «+» (t1061), здесь не повторяем.
     if (Array.isArray(b.bg) && b.phases.length) html += bgHtml(b.bg, Array.isArray(b.reviews) ? b.reviews : [], Array.isArray(b.grades) ? b.grades : []);
@@ -1142,6 +1149,8 @@ function roadmapSetup(host) {
       html += '</div>';
     }
     // t1632: проверяющий сломан, а главной сказать не удалось — единственное, что человек видит из этих сведений.
+    // t2080: запись состояния карт отклоняется (main.js put) — человек видит это здесь, а не только в main.log.
+    if (b.writeRefused) html += `<div class="note warn writerefused">${esc(T('writeRefused', 'Программа не может сохранить состояние карт с {at}: файл состояния больше предела. Пока так, новые карты не запускаются, а отметки о запусках и проверках не сохраняются. Программа пробует снова каждые {sec} с. Что сделать: скажите об этом главной сессии — ей нужен файл {file} и строки «состояние карт не записано» в main.log.', b.writeRefused))}</div>`;
     if (b.graderDown) html += `<div class="note warn graderdown">${esc(T('graderDown', 'Карты не проверяются с {at}: проверяющий не запускается. Программа пробует снова раз в {min} мин. Главной сессии сказать не удалось.', b.graderDown))}</div>`;
     for (const f of b.phases) {
       const cards = f.cards.map((/** @type {string} */ id) => byId.get(id)).filter(Boolean);
@@ -3685,6 +3694,8 @@ function roadmapSetup(host) {
     if (g) { bgOn = g.checked; api('setState', { bg: bgOn }); }
     const ma = /** @type {HTMLSelectElement | null} */ (/** @type {HTMLElement} */ (ev.target).closest('select[data-do="magent"]'));
     if (ma) { mainAg = ma.value; api('setState', { mainAgent: mainAg }); }
+    const mk = /** @type {HTMLSelectElement | null} */ (/** @type {HTMLElement} */ (ev.target).closest('select[data-do="mainask"]'));
+    if (mk && Number(mk.value) > 0) { mainAsk = Number(mk.value); api('setState', { mainAskMin: mainAsk }); draw(); }
   });
   // Список предела открыт (t722): событие доски её не перерисовывает — иначе список закрылся бы и сбросил фокус. Приём t711 «Входящих»:
   // отложенное рисуем, когда фокус ушёл со списка, но не посреди щелчка.
@@ -3892,6 +3903,8 @@ function roadmapSetup(host) {
     hideDone = !!s.hideDone;
     if (bgOn !== !!s.bg) { bgOn = !!s.bg; if (open) draw(); }
     if (typeof s.mainAgent === 'string' && s.mainAgent !== mainAg) { mainAg = s.mainAgent; if (open) draw(); }
+    if (Array.isArray(s.mainAskChoices) && s.mainAskChoices.length) mainAskList = s.mainAskChoices.map(Number).filter((n) => n > 0);
+    if (Number(s.mainAskMin) > 0 && Number(s.mainAskMin) !== mainAsk) { mainAsk = Number(s.mainAskMin); if (open) draw(); }
     if (s.open) setOpen(true, false);
   });
   const offLang = w.I18n ? w.I18n.onChange(() => { labels(); if (open) draw(); if (cur) { cardLabels(); refreshCard(); } if (pv) paintPrompt(); paintPassport(); paintPhase(); paintInbox(); humanSoft(); notesSoft(); if (dc) decsFrame(); }) : null;

@@ -346,9 +346,10 @@ const PS_ARGS = ['-NoLogo', '-NoExit', '-Command', '$OutputEncoding = [Text.UTF8
  * @param {string[]} [codexHook] флаги -c хука SessionStart Codex от демона (t777). Пусто (старый демон) — codex без хука.
  * @param {boolean} [bypass] Claude без вопросов о разрешениях (t851): --dangerously-skip-permissions, meta.bypass '1'
  * @param {string} [name] имя вкладки Claude для других сессий (t1211, tabName): --name
+ * @param {string} [win] своё окно контекста вкладки Claude (t2081, ctxWinOk): --autocompact <число>, meta.ctxRun; пусто — порог из настроек Claude
  * @returns {{ file: string, args: string[], meta: Record<string, string>, env?: Record<string, string> } | { error: string }}
  */
-function launch(kind, resume, hooksSettings, ag, codexHook, bypass, name) {
+function launch(kind, resume, hooksSettings, ag, codexHook, bypass, name, win) {
   if (kind === 'claude') {
     const found = findProgram('claude');
     if (!found) return { error: i18n.t('term.noClaude', 'Claude Code не найден: {why}.', { why: notFound(['claude']) }) };
@@ -356,15 +357,20 @@ function launch(kind, resume, hooksSettings, ag, codexHook, bypass, name) {
     const p = withHint(kind, found);
     // --settings дополняет ~/.claude/settings.json, а не заменяет (проба t10): хуки пользователя работают дальше.
     // Имя для других сессий (ListAgents, SendMessage, t1211): без флага Claude даёт безликое claude-1c.
-    const pre = [...p.pre, ...hooksSettings ? ['--settings', hooksSettings] : [], ...name ? ['--name', name] : []];
+    // Своё окно контекста (t2081): claude берёт его при каждом запуске, разговор его не помнит — revive и пробуждение подают ключ снова
+    // (проба .kermach\proofs\t2081\real-claude-flag.txt). Число выше окна модели claude сам урезает до окна модели.
+    const w = win && ctxWinOk(win) ? win : '';
+    const pre = [...p.pre, ...hooksSettings ? ['--settings', hooksSettings] : [], ...name ? ['--name', name] : [], ...w ? ['--autocompact', w] : []];
     // Агент — и при --resume: без --agent продолженный разговор теряет модель агента (проба t259, q4-summary.txt).
     // permissionMode файла агента при --agent не действует (t249) — его передаёт флаг; нет поля в файле — нет флага, режим пользователя.
     // Без вопросов о разрешениях (t851) — флаг ставит только ядро: по пункту меню «+» или настройке проекта, не по аргументам плагина.
     // Флаг как в Орке; --permission-mode bypassPermissions ведёт себя так же (spikes\t851-bypass\probe-claude.txt). Режим агента тогда не ставится: два флага прав спорили бы.
-    const agArgs = ag ? ['--agent', ag.name, ...(ag.mode && !bypass ? ['--permission-mode', ag.mode] : [])] : [];
-    const agMeta = { ...(ag ? { agent: ag.name, ...(ag.mode ? { agentMode: ag.mode } : {}) } : {}), ...(bypass ? { bypass: '1' } : {}) };
+    // Режим без агента (t1904, поле ask): ag с пустым именем — только --permission-mode, meta.agentMode без agent; revive и wakeOf повторяют его.
+    const agArgs = ag ? [...(ag.name ? ['--agent', ag.name] : []), ...(ag.mode && !bypass ? ['--permission-mode', ag.mode] : [])] : [];
+    const agMeta = { ...(ag ? { ...(ag.name ? { agent: ag.name } : {}), ...(ag.mode ? { agentMode: ag.mode } : {}) } : {}), ...(bypass ? { bypass: '1' } : {}) };
     if (bypass) agArgs.push('--dangerously-skip-permissions');
     // По номеру разговора событие хука находит вкладку; с --resume Claude присылает тот же номер.
+    if (w) /** @type {Record<string, string>} */ (agMeta).ctxRun = w;
     if (resume) return { file: p.file, args: [...pre, '--resume', resume, ...agArgs], meta: { kind, claudeSessionId: resume, ...agMeta } };
     // Номер разговора: по нему разговор потом продолжается (claude --resume).
     const sessionId = crypto.randomUUID();
@@ -431,13 +437,71 @@ function launch(kind, resume, hooksSettings, ag, codexHook, bypass, name) {
  * @type {Record<string, string[]>}
  */
 const OWN_FLAGS = {
-  claude: ['--settings', '--name', '-n', '--session-id', '--resume', '-r', '--continue', '-c', '--fork-session', '--print', '-p', '--agent', '--permission-mode', '--add-dir', '-w', '--worktree',
+  claude: ['--settings', '--name', '-n', '--autocompact', '--session-id', '--resume', '-r', '--continue', '-c', '--fork-session', '--print', '-p', '--agent', '--permission-mode', '--add-dir', '-w', '--worktree',
     '--append-system-prompt', '--append-system-prompt-file', '--system-prompt', '--system-prompt-file',
     '--dangerously-skip-permissions', '--allow-dangerously-skip-permissions'],
   codex: ['--no-daemon', '--add-dir', '-C', '--cd', '--worktree'],
 };
+/** Своё окно контекста вкладки Claude (t2081): от 100 тыс. до 1 млн токенов. */
+const CTX_MIN = 100000;
+const CTX_MAX = 1000000;
+/**
+ * Окно контекста вкладки — целое число токенов одной записью, без «k» и ведущих нулей: claude принимает и «400k», и «200» (тысячи),
+ * но в файле вкладок и в ключе запуска одно значение пишется одним способом. Меньше 100 тыс. claude не принимает, больше 1 млн окна у моделей нет.
+ * @param {any} v
+ */
+const ctxWinOk = (v) => typeof v === 'string' && /^[1-9][0-9]{5,6}$/.test(v) && Number(v) >= CTX_MIN && Number(v) <= CTX_MAX;
+/** Вкладка агента карты «Роадмапа» (t2081: её окно не трогаем) — плагин запускает её с KERMACH_CARD в окружении (plugins\roadmap\main.js). @param {any} extra */
+const isCardExtra = (extra) => !!(extra && extra.env && String(extra.env.KERMACH_CARD || '').trim());
 /** Номер разговора — uuid 8-4-4-4-12: у Claude v4, у Codex v7. */
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/**
+ * «Продолжить» общей автоматизации (t1937, d867): единственная вкладка, чья папка вне проекта. Ключ — Symbol модуля: через IPC и JSON он не проходит,
+ * плагин его не получит, ставит только openAutoContinue (и revive по пометке auto, которую пишет сам checkExtra). Значение — папка прогона.
+ */
+const AUTO_DIR = Symbol('autoDir');
+/**
+ * «Открыть в терминале» из меню ссылки (t2188): вкладка «Терминал» с папкой, по которой щёлкнули, — и вне проекта. Ключ — Symbol модуля, как AUTO_DIR:
+ * через IPC и JSON он не проходит, ставит только openLinkTerminal (её зовёт main.js, канал link:terminal) и revive по пометке link, которую пишет checkExtra.
+ */
+const LINK_DIR = Symbol('linkDir');
+/**
+ * Папка вкладки из меню ссылки (t2188): только «Терминал», без своих аргументов, окружения, MCP, агента и первого сообщения; полный путь без «..», папка есть.
+ * @param {string} kind @param {any} o @returns {{ dir: string } | { error: string }}
+ */
+function linkCwd(kind, o) {
+  const dir = o[LINK_DIR];
+  const no = (/** @type {string} */ why) => ({ error: i18n.t('term.linkDir', 'Папка {dir} — не открыть во вкладке «Терминал»: {why}', { dir: String(dir), why }) });
+  if (kind !== 'shell') return no('только вкладка «Терминал»');
+  if (typeof dir !== 'string' || !dir || dir.includes('\0') || !path.isAbsolute(dir) || o.cwd !== dir) return no('ждал полный путь');
+  if (dir.split(/[\\/]+/).includes('..')) return no('путь с ..');
+  if (['args', 'env', 'mcp', 'agent', 'prompt', 'resume'].some((k) => o[k] !== undefined && o[k] !== '')) return no('свои аргументы, окружение, MCP, агент и первое сообщение запрещены');
+  try { if (!fs.statSync(dir).isDirectory()) return { error: i18n.t('term.noDir', 'нет папки {dir}', { dir }) }; } catch { return { error: i18n.t('term.noDir', 'нет папки {dir}', { dir }) }; }
+  return { dir: path.resolve(dir) };
+}
+/** Папка прогонов автоматизаций в данных программы — store.RUNS плагина automations (src\plugins\automations\store.js). */
+const AUTO_RUNS = 'automation-runs';
+
+/**
+ * Папка вкладки «Продолжить» общей автоматизации (t1937): строго внутри <данные>\automation-runs, сверка настоящих путей (realpath) —
+ * ссылка или .. наружу дают отказ. Только Claude, без своих аргументов, окружения, MCP, агента и первого сообщения.
+ * @param {string} kind @param {any} o @returns {{ dir: string } | { error: string }}
+ */
+function autoCwd(kind, o) {
+  const dir = o[AUTO_DIR];
+  const no = (/** @type {string} */ why) => ({ error: i18n.t('term.autoDir', 'Папка {dir} — не папка прогона общей автоматизации: {why}', { dir: String(dir), why }) });
+  if (kind !== 'claude') return no('только вкладка Claude');
+  if (!ctx || typeof dir !== 'string' || !dir || dir.includes('\0') || !path.isAbsolute(dir) || o.cwd !== dir) return no('ждал полный путь');
+  if (dir.split(/[\\/]+/).includes('..')) return no('путь с ..');
+  if (['args', 'env', 'mcp', 'agent', 'prompt'].some((k) => o[k] !== undefined && o[k] !== '')) return no('свои аргументы, окружение, MCP, агент и первое сообщение запрещены');
+  let root = '';
+  let real = '';
+  try { root = fs.realpathSync.native(path.join(ctx.dataDir, AUTO_RUNS)); real = fs.realpathSync.native(dir); } catch { return no('папки нет'); }
+  const rel = path.relative(root, real);
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return no(`настоящий путь ${real} вне ${root}`);
+  try { if (!fs.statSync(real).isDirectory()) return no('не папка'); } catch { return no('папки нет'); }
+  return { dir: real };
+}
 
 /**
  * Свои флаги плагина (t279): только из этого списка, у каждого вида свой; флаг → проверка его значения. Остальное — отказ:
@@ -624,14 +688,14 @@ function grokConfig(x) {
  * agent — именованный агент Claude (t251): только у вида claude, файл агента есть в ~/.claude/agents или в папке проекта; режим — из файла.
  * resume — номер разговора Claude или Codex, который продолжить (t768); в x не идёт: Claude после перезапуска продолжает по номеру из записи вкладки (claudeSessionId).
  * mcp — имена MCP-серверов Claude (t1322, mcpConfig); флаги к ним — mcpArgs, в x только имена.
- * @returns {{ x: { args?: string[], cwd?: string, env?: Record<string, string>, mcp?: string[] } | null, prompt: string, title: string, ag: { name: string, mode: string } | null, resume: string, agentSkipped: string, mcpArgs: string[] } | { error: string }}
+ * @returns {{ x: { args?: string[], cwd?: string, env?: Record<string, string>, mcp?: string[], auto?: boolean, link?: boolean } | null, prompt: string, title: string, ag: { name: string, mode: string } | null, resume: string, agentSkipped: string, mcpArgs: string[], ask?: boolean } | { error: string }}
  */
 function checkExtra(kind, o, p) {
   if (o === undefined || o === null) return { x: null, prompt: '', title: '', ag: null, resume: '', agentSkipped: '', mcpArgs: [] };
   if (typeof o !== 'object' || Array.isArray(o)) return { error: 'параметры вкладки: ждал объект' };
   // Без вопросов о разрешениях (t851) — только выбор человека: term:create забирает поле меню до checkExtra, сюда оно приходит лишь от плагина.
   if (o.bypass !== undefined || o.human !== undefined) return { error: i18n.t('term.bypassHuman', 'Режим «без вопросов о разрешениях» включает только человек: пункт меню «+» или настройка проекта') };
-  /** @type {{ args?: string[], cwd?: string, env?: Record<string, string>, mcp?: string[] }} */
+  /** @type {{ args?: string[], cwd?: string, env?: Record<string, string>, mcp?: string[], auto?: boolean, link?: boolean }} */
   const x = {};
   if (o.args !== undefined) {
     if (!Array.isArray(o.args) || o.args.length > 32 || o.args.some((/** @type {any} */ a) => typeof a !== 'string' || a.length > 4096 || a.includes('\0'))) return { error: 'args: до 32 строк, каждая до 4096 знаков' };
@@ -659,7 +723,17 @@ function checkExtra(kind, o, p) {
     x.mcp = names;
     mcpArgs = [...(x.args || []).includes('--strict-mcp-config') ? [] : ['--strict-mcp-config'], `--mcp-config=${m.file}`];
   }
-  if (o.cwd !== undefined && o.cwd !== '') {
+  if (o[AUTO_DIR] !== undefined) {
+    const a = autoCwd(kind, o);
+    if ('error' in a) return a;
+    x.cwd = a.dir;
+    x.auto = true;
+  } else if (o[LINK_DIR] !== undefined) {
+    const a = linkCwd(kind, o);
+    if ('error' in a) return a;
+    x.cwd = a.dir;
+    x.link = true;
+  } else if (o.cwd !== undefined && o.cwd !== '') {
     if (typeof o.cwd !== 'string') return { error: 'cwd: ждал строку' };
     const dir = path.resolve(p.path, o.cwd);
     const rel = path.relative(p.path, dir);
@@ -720,31 +794,41 @@ function checkExtra(kind, o, p) {
   let agentSkipped = '';
   if (o.agent !== undefined && o.agent !== '') {
     if (kind !== 'claude') return { error: 'agent — только у вкладки Claude' };
-    if (typeof o.agent !== 'string' || !agents.NAME_RE.test(o.agent)) return { error: 'agent: имя из букв, цифр и знаков _ . - до 64 знаков' };
+    // Агент плагина Claude Code — «плагин:агент» (t2028), обе половины по тем же правилам.
+    if (typeof o.agent !== 'string' || !agents.agentNameOk(o.agent)) return { error: 'agent: имя из букв, цифр и знаков _ . - до 64 знаков, у агента плагина — плагин:агент' };
     const found = agents.named(p.path).find((a) => a.name === o.agent);
     // При продолжении имя агента приходит из журнала разговора, а файл агента могли удалить: разговор продолжается без --agent (строка в main.log).
     if (!found && resume) agentSkipped = o.agent;
     else if (!found) return { error: i18n.t('term.noAgent', 'агента Claude {name} нет ни в ~/.claude/agents, ни в .claude\\agents проекта', { name: o.agent }) };
     else ag = { name: found.name, mode: found.mode };
   }
-  return { x: Object.keys(x).length ? x : null, prompt, title, ag, resume, agentSkipped, mcpArgs };
+  // С подтверждениями (t1904, «Продолжить» прогона автоматизации): --permission-mode default поверх режима пользователя (defaultMode в ~/.claude/settings.json)
+  // и режима агента; без вопросов о разрешениях такая вкладка не запускается (openTabHeld). Только строже обычной вкладки — поле открыто любому вызову.
+  let ask = false;
+  if (o.ask !== undefined) {
+    if (typeof o.ask !== 'boolean') return { error: 'ask: только true или false' };
+    if (o.ask && kind !== 'claude') return { error: 'ask — только у вкладки Claude' };
+    if (o.ask) { ask = true; ag = { name: ag ? ag.name : '', mode: 'default' }; }
+  }
+  return { x: Object.keys(x).length ? x : null, prompt, title, ag, resume, agentSkipped, mcpArgs, ask };
 }
 
 /**
  * launch и запуск от плагина: свои аргументы и первое сообщение в конец, .cmd — мимо cmd.exe (cmd-shim.js). x — в meta.extra:
  * демон хранит его с терминалом, entryOf пишет в файл вкладок, revive повторяет.
  * @param {string} kind @param {string | undefined} resume @param {string | undefined} hooksSettings
- * @param {{ args?: string[], cwd?: string, env?: Record<string, string>, mcp?: string[] } | null} x @param {string} prompt
+ * @param {{ args?: string[], cwd?: string, env?: Record<string, string>, mcp?: string[], auto?: boolean, link?: boolean } | null} x @param {string} prompt
  * @param {{ name: string, mode: string } | null} [ag] агент Claude (t251)
  * @param {string[]} [codexHook] флаги -c хука SessionStart Codex от демона (t777)
  * @param {boolean} [bypass] без вопросов о разрешениях (t851, launch)
  * @param {string} [name] имя вкладки Claude (t1211, launch)
  * @param {string[]} [mcpArgs] флаги файла MCP-серверов от checkExtra (t1322): после аргументов плагина, до первого сообщения
+ * @param {string} [win] своё окно контекста вкладки Claude (t2081, launch)
  * env — окружение вкладки для демона: env плагина, у Grok с GROK_CONFIG (grokConfig); в meta.extra — x как есть.
  * @returns {{ file: string, args: string[], meta: Record<string, any>, env?: Record<string, string> } | { error: string }}
  */
-function launchWith(kind, resume, hooksSettings, x, prompt, ag, codexHook, bypass, name, mcpArgs = []) {
-  const how = launch(kind, resume, hooksSettings, ag, codexHook, bypass, name);
+function launchWith(kind, resume, hooksSettings, x, prompt, ag, codexHook, bypass, name, mcpArgs = [], win = '') {
+  const how = launch(kind, resume, hooksSettings, ag, codexHook, bypass, name, win);
   if ('error' in how || !x && !prompt) return how;
   let args = (x && x.args) || [];
   // Своё окружение вида (credits, t1357: ELECTRON_RUN_AS_NODE) — под env плагина.
@@ -777,11 +861,12 @@ function launchWith(kind, resume, hooksSettings, x, prompt, ag, codexHook, bypas
  * те же аргументы плагина, MCP, агент и режим, без первого сообщения. Не Claude по подписке — без рецепта, такая вкладка не усыпляется.
  * @param {string} kind @param {string} id номер разговора при запуске @param {any} d клиент демона @param {any} ex итог checkExtra
  * @param {any} ag агент Claude @param {boolean} bypass @param {string} name tabName @param {{ id: string, path: string }} p проект
+ * @param {string} [win] своё окно контекста (t2081): проснувшаяся вкладка запускается с тем же --autocompact
  * @returns {{ file: string, args: string[], env: any, note: string } | undefined}
  */
-function wakeOf(kind, id, d, ex, ag, bypass, name, p) {
+function wakeOf(kind, id, d, ex, ag, bypass, name, p, win = '') {
   if (kind !== 'claude' || !id || !UUID_RE.test(id)) return undefined;
-  const w = launchWith(kind, id, d.hooksSettings, ex.x, '', ag, [], bypass, name, ex.mcpArgs);
+  const w = launchWith(kind, id, d.hooksSettings, ex.x, '', ag, [], bypass, name, ex.mcpArgs, win);
   if ('error' in w) return undefined;
   return { file: w.file, args: w.args, env: browserCli.envFor(p, w.env), note: i18n.t('term.sleepNote', 'спит — нажмите клавишу') };
 }
@@ -845,6 +930,8 @@ function pick(s) {
   return {
     sid: s.sid, kind: kindOf(s), title: titleOf(s), color: s.color || k.color, icon: s.icon || k.icon, pid: s.pid, createdAt: s.createdAt, alive: true,
     state: String(s.state || ''), pics: agents.takesPics(kindOf(s)),
+    // Когда состояние сменилось последний раз (ISO) — конец последнего хода: от него окно считает, сколько ещё жив кэш Claude (t2131, paintCache).
+    stateAt: s.stateAt ? String(s.stateAt) : undefined,
     // Заголовок, данный при открытии (или руками), без темы Claude: revive его переносит, а sid меняет — плагин узнаёт по нему свою вкладку (t568).
     ownTitle: String(s.title || ''),
     // Номер разговора вкладки (t768): по нему плагин «История» отмечает разговор «идёт во вкладке». У Codex — только у продолженной вкладки:
@@ -858,6 +945,13 @@ function pick(s) {
     hidden: s.meta && s.meta.hidden ? true : undefined,
     // Прогрев кеша Claude (t1795): окно рисует значок и пункт меню «выключить».
     warm: s.meta && s.meta.warm === '1' ? true : undefined,
+    // Своё окно контекста (t2081): ctxWin — заданное, ctxRun — с которым claude запущен сейчас; разные — «станет после перезапуска».
+    // card — вкладка карты «Роадмапа»: пункт меню у неё неактивен. В файл вкладок идёт только ctxWin (tabs.js FIELDS).
+    ctxWin: s.meta && ctxWinOk(s.meta.ctxWin) ? String(s.meta.ctxWin) : undefined,
+    ctxRun: s.meta && ctxWinOk(s.meta.ctxRun) ? String(s.meta.ctxRun) : undefined,
+    card: s.meta && isCardExtra(s.meta.extra) ? true : undefined,
+    // Последний прогрев (t2046): ушёл или пропущен и почему — значок ♨ и его подсказка. Старый демон поля не шлёт — значок обычный.
+    warmLast: s.warmLast && (s.warmLast.how === 'sent' || s.warmLast.how === 'skip') ? { how: String(s.warmLast.how), why: String(s.warmLast.why || ''), at: Number(s.warmLast.at) || 0 } : undefined,
     // Последний хук (t1133): «Роадмап» отличает запрос разрешения (PermissionRequest, tool и what — что просит) от вопроса.
     hook: s.hook && s.hook.event ? { event: String(s.hook.event), tool: String(s.hook.tool || ''), what: String(s.hook.what || '') } : undefined,
     // Вопрос текстом в конце последнего ответа (t1483, askOf демона): «Роадмап» не закрывает такую вкладку (t1717). В файл вкладок не идёт: entryOf.
@@ -885,7 +979,7 @@ function pickLive(s) {
  */
 function pickSaved(t, dir) {
   // Папка проекта — для titleOf (t2005): в файле вкладок её нет.
-  const s = { ...t, project: dir, meta: { kind: t.kind, claudeSessionId: t.claudeSessionId, codexSessionId: t.codexSessionId, bypass: t.bypass, hidden: t.hidden, warm: t.warm }, pid: undefined };
+  const s = { ...t, project: dir, meta: { kind: t.kind, claudeSessionId: t.claudeSessionId, codexSessionId: t.codexSessionId, bypass: t.bypass, hidden: t.hidden, warm: t.warm, ctxWin: t.ctxWin }, pid: undefined };
   return { ...pick(s), alive: false, failed: notices.has(t.sid), state: exits.get(t.sid) || 'exited', notice: notices.get(t.sid) || i18n.t('term.notStarted', '{title} не запущен — откройте окно заново', { title: titleOf(s) }) };
 }
 
@@ -906,6 +1000,7 @@ const entryOf = (s) => ({
   claudeSessionId: s.meta && s.meta.claudeSessionId, codexSessionId: s.meta && s.meta.codexSessionId, extra: s.meta && s.meta.extra ? JSON.stringify(s.meta.extra) : undefined,
   agent: s.meta && s.meta.agent, agentMode: s.meta && s.meta.agentMode, bypass: s.meta && s.meta.bypass === '1' ? '1' : undefined,
   hidden: s.meta && s.meta.hidden ? '1' : undefined, warm: s.meta && s.meta.warm === '1' ? '1' : undefined, logPath: (s.meta && s.meta.logPath) || undefined,
+  ctxWin: s.meta && ctxWinOk(s.meta.ctxWin) ? String(s.meta.ctxWin) : undefined, ctxRun: undefined, card: undefined,
 });
 
 /**
@@ -1024,7 +1119,8 @@ async function revive(c, d, p, cols, rows) {
       let saved = null;
       if (t.extra) { try { saved = JSON.parse(t.extra); } catch {} }
       if (saved && saved.cwd && alive.isNet(p.path)) await alive.state(p.path); // как в openTab (t1300)
-      const ex = checkExtra(kind, saved ? { args: saved.args, cwd: saved.cwd, env: saved.env, mcp: saved.mcp } : undefined, p);
+      // Вкладка «Продолжить» общей автоматизации (t1937): пометку auto пишет только checkExtra — папка снова сверяется autoCwd.
+      const ex = checkExtra(kind, saved ? { args: saved.args, cwd: saved.cwd, env: saved.env, mcp: saved.mcp, ...(saved.auto === true ? { [AUTO_DIR]: saved.cwd } : {}), ...(saved.link === true ? { [LINK_DIR]: saved.cwd } : {}) } : undefined, p);
       if ('error' in ex) { notices.set(t.sid, i18n.t('term.reopenFail', 'Не запустить заново: {why}', { why: ex.error })); continue; }
       mcpFile = mcpFileOf(ex.mcpArgs);
       // Держатель до конца запуска (t1353): ниже ожидания, а соседний терминал с тем же файлом может выйти.
@@ -1035,11 +1131,16 @@ async function revive(c, d, p, cols, rows) {
         const cxGone = !!cxId && !hasConversation(cxId, 'codex', ex.x && ex.x.env);
         const resumeId = cl ? (noConv ? undefined : t.claudeSessionId) : cxId && !cxGone ? cxId : undefined;
         // Агент Claude (t251) — тот же, с тем же режимом, что при открытии: файл агента могли изменить или удалить, вкладка от этого не меняется.
-        const ag = kind === 'claude' && t.agent && agents.NAME_RE.test(t.agent) ? { name: t.agent, mode: t.agentMode && /^(default|acceptEdits|plan)$/.test(t.agentMode) ? t.agentMode : '' } : null;
+        // Вкладка с подтверждениями без агента (t1904): agentMode без agent — тот же --permission-mode.
+        const agName = t.agent && agents.agentNameOk(t.agent) ? t.agent : '';
+        const agMode = t.agentMode && /^(default|acceptEdits|plan)$/.test(t.agentMode) ? t.agentMode : '';
+        const ag = kind === 'claude' && (agName || agMode) ? { name: agName, mode: agMode } : null;
         // Без вопросов о разрешениях (t851) — как вкладку открыли, а не по нынешней настройке проекта. Запрет в настройках Claude — обычный Claude и строка во вкладке.
         const byOff = cl && t.bypass === '1' ? bypassOff(p.path) : '';
         const bypass = cl && t.bypass === '1' && !byOff;
-        const how = launchWith(kind, resumeId, d.hooksSettings, ex.x, '', ag, kind === 'codex' ? await codexPrep(d, (ex.x && ex.x.cwd) || p.path) : [], bypass, tabName(p.path, name), ex.mcpArgs);
+        // Своё окно контекста (t2081) — только у вкладки Claude по подписке и не у вкладки карты.
+        const win = kind === 'claude' && !isCardExtra(saved) && ctxWinOk(t.ctxWin) ? String(t.ctxWin) : '';
+        const how = launchWith(kind, resumeId, d.hooksSettings, ex.x, '', ag, kind === 'codex' ? await codexPrep(d, (ex.x && ex.x.cwd) || p.path) : [], bypass, tabName(p.path, name), ex.mcpArgs, win);
         if ('error' in how) { notices.set(t.sid, how.error); continue; }
         // Разговор уже идёт — в соседней вкладке, запущенной этим же revive, или в другом проекте (t778): второй процесс испортил бы журнал.
         // Номер запускает соседнее окно прямо сейчас (t787) — в list демона его ещё нет.
@@ -1064,8 +1165,8 @@ async function revive(c, d, p, cols, rows) {
             // Тема — от прежнего разговора: новому её не переносить, вкладка снова «Claude 2», пока Claude не напишет свою.
             title: t.title, color: t.color, icon: t.icon, autoTitle: noConv || cxGone || isTabNameEcho(p.path, t.autoTitle) ? '' : t.autoTitle, titleManual: t.titleManual === '1',
             // Скрытая вкладка и её журнал (t1059) — как при открытии.
-            meta: { ...how.meta, ...(t.hidden === '1' ? { hidden: '1' } : {}), ...(t.warm === '1' ? { warm: '1' } : {}), ...(t.logPath ? { logPath: t.logPath } : {}) },
-            wake: wakeOf(kind, String(how.meta.claudeSessionId || ''), d, ex, ag, bypass, tabName(p.path, name), p),
+            meta: { ...how.meta, ...(t.hidden === '1' ? { hidden: '1' } : {}), ...(t.warm === '1' ? { warm: '1' } : {}), ...(win ? { ctxWin: win } : {}), ...(t.logPath ? { logPath: t.logPath } : {}) },
+            wake: wakeOf(kind, String(how.meta.claudeSessionId || ''), d, ex, ag, bypass, tabName(p.path, name), p, win),
           })).session;
           // Закрыли, пока шёл create: новый терминал гасим, в файл вкладок не пишем.
           if (mcpFile) mcpFiles.set(s.sid, mcpFile);
@@ -1082,6 +1183,7 @@ async function revive(c, d, p, cols, rows) {
             fresh.set(s.sid, i18n.t('term.newConversation', 'Прежний разговор не найден, начат новый'));
             c.log(`запустил заново ${name} в ${p.path}: терминал ${s.sid} вместо ${t.sid}, pid ${s.pid}; прежний разговор Codex ${cxId} не найден в ${codexSessionsDir(ex.x && ex.x.env)} — начат новый`);
           } else c.log(`запустил заново ${name} в ${p.path}: терминал ${s.sid} вместо ${t.sid}, pid ${s.pid}${how.meta.claudeSessionId ? `, claude --resume ${how.meta.claudeSessionId}` : how.meta.codexSessionId ? `, codex resume ${how.meta.codexSessionId}` : ''}`);
+          if (kind === 'claude') c.log(`вкладка ${s.sid} в ${p.path}: окно контекста ${win ? `--autocompact ${win}` : 'как у всех (ключа --autocompact нет)'}`);
           if (kind === 'codex') codexHintOnce(s.sid);
         } catch (err) {
           notices.set(t.sid, i18n.t('term.reviveFail', 'Не запустился заново: {err}', { err: /** @type {any} */ (err).message || err }));
@@ -1141,7 +1243,8 @@ async function openTabHeld(c, p, kind, o, ex0, cols, rows, wc, human, follow, mo
   let byOff = '';
   if (human && human.bypass && kind !== 'claude') return { error: i18n.t('term.bypassOnlyClaude', 'без вопросов о разрешениях — только у вкладки Claude') };
   // Claude на кредитах (t1357) следует настройке проекта, как Claude: в -p спросить «можно?» некому.
-  if ((kind === 'claude' || kind === 'credits') && ((human && human.bypass) || ((human || follow) && p.bypass === true))) {
+  if (ex0.ask && human && human.bypass) return { error: 'вкладка с подтверждениями не может быть без вопросов о разрешениях' };
+  if (!ex0.ask && (kind === 'claude' || kind === 'credits') && ((human && human.bypass) || ((human || follow) && p.bypass === true))) {
     byOff = bypassOff(p.path);
     if (byOff && human && human.bypass) return { error: bypassOffText(byOff) };
     bypass = !byOff;
@@ -1202,7 +1305,7 @@ async function openTabRun(c, d, p, kind, o, ex, k, cols, rows, wc) {
   } catch (err) { return { error: String(/** @type {any} */ (err).message || err) }; } // create упал — файл без терминала удалит openTab (mcpRelease держателя)
   tabs.add(c.dataDir, p.id, entryOf(s), c.log);
   const since = c.t0 ? `; от запуска ${Date.now() - c.t0} мс` : '';
-  const agLog = `${ex.ag ? `, агент ${ex.ag.name}${ex.ag.mode && !ex.bypass ? ` (--permission-mode ${ex.ag.mode})` : ''}` : ''}${ex.bypass ? ', без вопросов о разрешениях (--dangerously-skip-permissions)' : ''}${ex.byOff ? `, без вопросов о разрешениях не включено: запрет в ${ex.byOff}` : ''}`;
+  const agLog = `${ex.ag ? `${ex.ag.name ? `, агент ${ex.ag.name}` : ', с подтверждениями'}${ex.ag.mode && !ex.bypass ? ` (--permission-mode ${ex.ag.mode})` : ''}` : ''}${ex.bypass ? ', без вопросов о разрешениях (--dangerously-skip-permissions)' : ''}${ex.byOff ? `, без вопросов о разрешениях не включено: запрет в ${ex.byOff}` : ''}`;
   const from = o && (ex.x || ex.prompt || ex.title || ex.resume) ? `, от плагина${ex.x ? ` ${JSON.stringify({ args: ex.x.args, cwd: ex.x.cwd, env: ex.x.env && Object.keys(ex.x.env) })}` : ''}${ex.prompt ? `, первое сообщение ${ex.prompt.length} знаков` : ''}` : '';
   const conv = !ex.resume ? (how.meta.claudeSessionId ? `, разговор ${how.meta.claudeSessionId}` : '') : kind === 'claude' || kind === 'credits' ? `, claude --resume ${ex.resume}` : `, codex resume ${ex.resume}`;
   const hid = ex.more.hidden ? `, скрытая${ex.more.logPath ? `, журнал ${ex.more.logPath}` : ''}` : '';
@@ -1218,13 +1321,16 @@ async function openTabRun(c, d, p, kind, o, ex, k, cols, rows, wc) {
  * hidden: true — скрытая вкладка (t1059): терминал работает как обычный, окно её не рисует и на неё не переходит, пока не позовут showFromPlugin.
  * logPath — файл внутри папки проекта: демон пишет туда экран вкладки, когда терминал вышел или его закрыли.
  * mcp — имена MCP-серверов Claude (t1322, агенты карт): только они, файл серверов пишет ядро (checkExtra, mcpConfig).
- * @param {{ id: string, path: string, bypass?: boolean }} p @param {any} o { kind, args, cwd, env, title, prompt, focus, agent, resume, followBypass, hidden, logPath, mcp }
+ * ask: true — вкладка Claude с подтверждениями (t1904): --permission-mode default, без вопросов о разрешениях не запускается (checkExtra).
+ * @param {{ id: string, path: string, bypass?: boolean }} p @param {any} o { kind, args, cwd, env, title, prompt, focus, agent, resume, followBypass, hidden, logPath, mcp, ask }
  * @param {{ core: boolean, task?: boolean }} [from] core — плагин из src\plugins (plugin-bridge.js builtIn); task — вкладку открывает kermach agent open (openAgentTask, t1760)
  */
 async function openFromPlugin(p, o, from) {
   if (!ctx) return { error: i18n.t('term.notReady', 'терминалы ещё не готовы') };
   if (!o || typeof o !== 'object') return { error: 'параметры вкладки: ждал объект' };
   const { kind, focus, followBypass, hidden, logPath, ...rest } = o;
+  delete rest[AUTO_DIR]; // папку вне проекта ставит только openAutoContinue (t1937), не параметры плагина
+  delete rest[LINK_DIR]; // и openLinkTerminal (t2188)
   if (followBypass !== undefined && !(from && from.core)) return { error: i18n.t('term.followCore', 'Следовать настройке «без вопросов о разрешениях» могут только плагины при программе') };
   if (followBypass !== undefined && typeof followBypass !== 'boolean') return { error: 'followBypass: только true или false' };
   if (hidden !== undefined && typeof hidden !== 'boolean') return { error: 'hidden: только true или false' };
@@ -1248,6 +1354,33 @@ async function openFromPlugin(p, o, from) {
 }
 
 /**
+ * «Продолжить» прогона общей автоматизации (t1937, d867): вкладка Claude в окне проекта p, но с папкой прогона dir (<данные>\automation-runs\…),
+ * всегда с подтверждениями (ask), без «без вопросов». Зовёт только главная часть плагина automations напрямую (require), в мост плагинов не выведено.
+ * @param {{ id: string, path: string, bypass?: boolean }} p @param {{ dir: string, resume: string, title: string }} o
+ * @returns {Promise<{ session: any } | { error: string }>}
+ */
+async function openAutoContinue(p, o) {
+  if (!ctx) return { error: i18n.t('term.notReady', 'терминалы ещё не готовы') };
+  return openTab(p, 'claude', { resume: o.resume, title: o.title, ask: true, cwd: o.dir, [AUTO_DIR]: o.dir }, 120, 30, null, null, false, {});
+}
+
+/**
+ * «Открыть в терминале» из меню ссылки (t2188): вкладка «Терминал» в окне проекта p с папкой dir — и вне проекта (метка LINK_DIR, проверка linkCwd).
+ * Зовёт только main.js (канал link:terminal) после linkPath и проверки папки; в мост плагинов не выведено. Окно подхватит вкладку и перейдёт на неё (term:show).
+ * @param {{ id: string, path: string, bypass?: boolean }} p @param {string} dir @param {string} title
+ * @returns {Promise<{ session: any } | { error: string }>}
+ */
+async function openLinkTerminal(p, dir, title) {
+  if (!ctx) return { error: i18n.t('term.notReady', 'терминалы ещё не готовы') };
+  const r = await openTab(p, 'shell', { cwd: dir, title, [LINK_DIR]: dir }, 120, 30, null, null, false, {});
+  if ('session' in r) {
+    const w = projectWindow.windowFor(p.id);
+    if (w && !w.isDestroyed()) w.webContents.send('term:show', { sid: r.session.sid });
+  }
+  return r;
+}
+
+/**
  * Файл с заданием в папке проекта (t1611): доска не нужна, агент читает файл проекта без вопроса о разрешении.
  * Папки — по одной, с проверкой: ссылка увела бы запись за пределы проекта (как ownDir «Роадмапа», t556). Файл только новый (wx).
  * @param {string} project @param {string} text @returns {{ file: string, rel: string, first: string }}
@@ -1264,7 +1397,7 @@ function taskFile(project, text) {
   const ref = `agent-${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`;
   const file = path.join(dir, `${ref}.md`);
   // С меткой кодировки UTF-8 (BOM, t1755): Codex на Windows читает файл Get-Content в PowerShell 5.1, без BOM — кодировкой 1251, кириллица мусором (как выжимка передачи, t1749).
-  fs.writeFileSync(file, `﻿${text}`, { flag: 'wx' });
+  fs.writeFileSync(file, `\uFEFF${text}`, { flag: 'wx' });
   const rel = `.kermach/prompts/${ref}.md`;
   // Только буквы, цифры и пробелы: ссылка идёт и через чужую обёртку .cmd.
   return { file, rel, first: `Задание целиком в файле ${rel} в папке проекта. Прочитай этот файл полностью и выполняй его как первое сообщение.` };
@@ -1298,6 +1431,37 @@ const WAKE_SEEN_MS = 25000;
 const typingIn = new Map();
 /** Ряд меню выбора: маркер «>», «❯» или «›», за ним номер пункта (t1760, busyOf). */
 const MENU_ROW = /^\s*[│|]?\s*[>❯›]\s*\d+\.\s/m;
+/** Строка поиска по истории Ctrl+R у Claude 2.1.x под рамкой поля (t2047, как inputBox демона после t2031): «search prompts:» или «no matching prompt: слово». */
+const SEARCH_ROW = /^\s*(search prompts|no matching prompt):/;
+
+/**
+ * Открыт ли поиск по истории Ctrl+R (t2047): ряд «❯» или «>» (t2152) между чертами рамки, а ниже черты — строка поиска.
+ * Поле при этом пустое или с найденной строкой (d1006), Enter отправил бы найденную старую команду, а текст задания ушёл бы в поиск
+ * (.kermach\proofs\t2047\real-before\screen-3-search-start.txt, screen-4-search-closed-start.txt). Строку ищем только под полем: в разговоре выше она ничего не значит.
+ * @param {string} plain текст экрана
+ */
+function searchOpen(plain) {
+  const rows = plain.split(/\r?\n/).slice(-40).filter((r) => r.trim());
+  for (let i = rows.length - 2; i >= 0; i--) {
+    if (!/^\s*[❯>](\s|$)/.test(rows[i]) || !/^\s*─{3,}/.test(rows[i - 1] || '')) continue;
+    return /^\s*─{10,}/.test(rows[i + 1]) && rows.slice(i + 2).some((r) => SEARCH_ROW.test(r));
+  }
+  return false;
+}
+/** Ряд, с которого fieldOfAnsi начинает поле: маркер «>», «❯» или «›», перед ним может быть рамка «│» (t2048, pickOpen). */
+const MARK_ROW = /^\s*[│|]?\s*[>❯›](\s|$)/;
+/**
+ * Открыт ли у Claude выбор вместо поля ввода (t2048): /rewind, /model и другие. Поле Claude рисует с «❯» в начале строки, пункт выбора — с отступом: «  ❯ (current)».
+ * Настоящий claude 2.1.327 красит выбранный пункт, и fieldOfAnsi по цветам отдаёт '' — без этой проверки задание ушло бы в выбор
+ * (.kermach\proofs\t2047\real-before\screen-6-rewind-start.txt). Берём нижний ряд с маркером — тот же, что fieldOfAnsi считает полем.
+ * Только для вкладок Claude: у Grok поле в рамке с отступом «  │ >».
+ * @param {string} plain текст экрана
+ */
+function pickOpen(plain) {
+  const rows = plain.split(/\r?\n/).slice(-60);
+  for (let i = rows.length - 1; i >= 0; i--) if (MARK_ROW.test(rows[i])) return /^\s+[>❯›]/.test(rows[i]);
+  return false;
+}
 /** Очередь выбора вкладки на пару проект + агент (t1760, openAgentTask). @type {Map<string, Promise<any>>} */
 const choosing = new Map();
 
@@ -1357,6 +1521,10 @@ async function typeLine(projectId, sid, line) {
   // Пауза растёт с длиной строки (d666, t1676): Codex разбирает вставку дольше, Enter после 150 мс на 440 знаках терялся 3 из 3,
   // после 600 мс — 0 из 3 (spikes\t1676-edges\codex-esc.txt). 150 + 1,5 мс на знак, не больше 1,5 с: 440 знаков — 810 мс.
   await new Promise((ok) => setTimeout(ok, enterPause(line.length)));
+  // t2156: Codex 0.172 под нагрузкой рисует вставку дольше паузы, и Enter до этого становится переводом строки в поле (t2154, spikes\t2156-agent-enter).
+  // Ждём, пока поле покажет строку целиком (enterStateOf «Роадмапа», как typeTo), не дольше TYPE_DRAW_MS; предел вышел — Enter как раньше, один.
+  // Спящая вкладка — без ожидания: строку и Enter придерживает демон до готовности claude.
+  if (!slept) await drawnOf(projectId, sid, line);
   await writeTab(projectId, sid, '\r');
   const want = line.slice(0, 40).replace(/\s+/g, '');
   const seen = async () => sentOn(await screenOf(projectId, sid), want);
@@ -1371,6 +1539,32 @@ async function typeLine(projectId, sid, line) {
     await new Promise((ok) => setTimeout(ok, 500));
   }
   return { seen: await seen() };
+}
+
+/** Сколько ждать, пока набранная строка появится в поле ввода, сверх паузы enterPause (t2156), мс. */
+const TYPE_DRAW_MS = 10000;
+
+/**
+ * Ждать, пока поле ввода вкладки покажет строку (t2156): состояние поля — enterStateOf «Роадмапа», как в typeTo.
+ * clean — строка в поле; none — поля не видно (незнакомый агент), typed — в поле и чужой текст: ждать нечего, Enter как раньше.
+ * draw (не дорисовано) и other (в поле ещё не строка) — ждём, не дольше TYPE_DRAW_MS. Ответ — состояние, на котором кончили ждать.
+ * @param {string} projectId @param {string} sid @param {string} line
+ */
+async function drawnOf(projectId, sid, line) {
+  /** @type {(screen: string, text: string) => string} */
+  let stateOf;
+  try { stateOf = require('../plugins/roadmap/main').enterStateOf; } catch { return 'none'; }
+  const end = Date.now() + TYPE_DRAW_MS;
+  let st = 'none';
+  for (;;) {
+    const a = await readTab(projectId, sid, 'ansi').catch(() => null);
+    const ansi = a && typeof a === 'object' && 'text' in a ? String(a.text) : '';
+    st = ansi ? stateOf(ansi, line) : 'none';
+    if ((st !== 'draw' && st !== 'other') || Date.now() >= end) break;
+    await new Promise((ok) => setTimeout(ok, 150));
+  }
+  if ((st === 'draw' || st === 'other') && ctx) ctx.log(`вкладка ${sid}: строка за ${TYPE_DRAW_MS / 1000} с не появилась в поле ввода (${st}) — Enter как раньше`);
+  return st;
 }
 
 /** Спит ли вкладка (t1751: процесса нет, asleep в list демона). Нет связи или вкладки — false. @param {string} projectId @param {string} sid */
@@ -1403,8 +1597,12 @@ async function busyOf(projectId, sid) {
   if (s.state === 'waiting') return 'агент ждёт ответа на запрос разрешения или на вопрос';
   const a = await readTab(projectId, sid, 'ansi').catch(() => null);
   const f = a && typeof a === 'object' && 'text' in a ? fieldOf(String(a.text)) : null;
-  if (f) return `в поле ввода набран текст («${f.slice(0, 40)}»)`;
   const plain = await screenOf(projectId, sid);
+  // Поиск Ctrl+R (t2047): поле по разбору пустое — без этой строки задание ушло бы в поиск, а Enter отправил бы найденную старую команду.
+  if (searchOpen(plain)) return 'открыт поиск по истории (Ctrl+R)';
+  // Выбор без поля у Claude (t2048): /rewind по цветам читается как пустое поле, /model — как текст «Moremodels» из ряда «▸ More models».
+  if (kindOf(s) === 'claude' && pickOpen(plain)) return 'на экране меню выбора';
+  if (f) return `в поле ввода набран текст («${f.slice(0, 40)}»)`;
   // Меню с номерами «❯ 1. Yes» (вопрос о доверии к папке при запуске, вопрос без хука): fieldOfAnsi отдаёт за него null, как и за незнакомый экран — различаем по рядам.
   // Только когда поля нет: поле распознано — нижний ряд с маркером и есть поле, а «> 1. …» выше — старое сообщение разговора.
   if (f === null && MENU_ROW.test(plain.split(/\r?\n/).slice(-25).join('\n'))) return 'на экране меню выбора';
@@ -2171,12 +2369,88 @@ function register(c) {
     const r = await daemon();
     const live = await liveOf(r, p.id, id);
     if (!live) return { error: `у проекта нет живого терминала ${id}` };
-    if (!live.meta || live.meta.kind !== 'claude') return { error: 'прогрев кеша — только у вкладки Claude' };
+    // t2029: и у терминала с claude, запущенным руками (runs от демона). Выключить можно всегда: claude мог уже выйти.
+    if (on && (!live.meta || (live.meta.kind !== 'claude' && live.runs !== 'claude'))) return { error: 'прогрев кеша — только у вкладки Claude или терминала, где запущен claude' };
     try { await /** @type {any} */ (r.c).request('update', { sid: id, meta: { warm: on ? '1' : null } }); } catch (err) { return { error: String(/** @type {any} */ (err).message || err) }; }
     const t = tabs.load(c.dataDir, p.id, log).tabs.find((x) => x.sid === id);
     if (t) tabs.replace(c.dataDir, p.id, id, { ...t, warm: on ? '1' : undefined }, log);
     log(`вкладка ${id} в ${p.path}: прогрев кеша ${on ? 'включён' : 'выключен'}`);
     return { ok: true };
+  });
+
+  /**
+   * Своя вкладка Claude для окна контекста (t2081): живая, Claude по подписке, не вкладка карты «Роадмапа».
+   * @param {any} r ответ daemon() @param {{ id: string }} p @param {string} id @returns {Promise<{ live: any } | { error: string }>}
+   */
+  async function ctxTab(r, p, id) {
+    const live = await liveOf(r, p.id, id);
+    if (!live) return { error: `у проекта нет живого терминала ${id}` };
+    if (!live.meta || live.meta.kind !== 'claude') return { error: i18n.t('term.ctxOnlyClaude', 'окно контекста — только у вкладки Claude') };
+    if (isCardExtra(live.meta.extra)) return { error: i18n.t('term.ctxCard', 'у вкладки карты окно контекста задаёт «Роадмап»') };
+    return { live };
+  }
+  // «Окно контекста…» в меню вкладки Claude (t2081): value — число токенов строкой (100 тыс. – 1 млн) или '' — «как у всех».
+  // Демон хранит meta.ctxWin, файл вкладок — ctxWin; claude получает ключ при следующем запуске вкладки (revive, «Перезапустить сейчас»).
+  ipcMain.handle('term:ctxWin', async (e, { sid, value }) => {
+    if (!sender.allowed(e, 'term:ctxWin')) return sender.refused();
+    const p = projectWindow.projectOf(e.sender);
+    if (!p) return { error: 'окно без проекта' };
+    const id = String(sid || '');
+    const v = value === '' ? '' : String(value);
+    if (v && !ctxWinOk(v)) return { error: i18n.t('term.ctxBad', 'окно контекста — целое число от {min} до {max} токенов', { min: CTX_MIN, max: CTX_MAX }) };
+    const r = await daemon();
+    const tab = await ctxTab(r, p, id);
+    if ('error' in tab) return tab;
+    try { await /** @type {any} */ (r.c).request('update', { sid: id, meta: { ctxWin: v || null } }); } catch (err) { return { error: String(/** @type {any} */ (err).message || err) }; }
+    const t = tabs.load(c.dataDir, p.id, log).tabs.find((x) => x.sid === id);
+    if (t) tabs.replace(c.dataDir, p.id, id, { ...t, ctxWin: v || undefined }, log);
+    const run = tab.live.meta && ctxWinOk(tab.live.meta.ctxRun) ? String(tab.live.meta.ctxRun) : '';
+    log(`вкладка ${id} в ${p.path}: окно контекста ${v || 'как у всех'}${v === run ? '' : ', подействует после перезапуска вкладки'}`);
+    return { ok: true, ctxWin: v, ctxRun: run };
+  });
+  // Общее окно из настроек Claude (t2081, «Как у всех (сейчас N)»): autoCompactWindow в settings.json папки настроек. Только чтение.
+  ipcMain.handle('term:ctxDefault', (e) => {
+    if (!sender.allowed(e, 'term:ctxDefault')) return sender.refused();
+    try {
+      const v = JSON.parse(fs.readFileSync(path.join(claudeHome(), 'settings.json'), 'utf8')).autoCompactWindow;
+      return { value: typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' ? v : '' };
+    } catch { return { value: '' }; }
+  });
+  // «Перезапустить сейчас» (t2081): вкладка Claude закрывается и запускается заново тем же путём, что при открытии окна (revive) —
+  // с тем же разговором, именем, местом в полосе и новым окном контекста. Номер терминала меняется, как у любой запущенной заново вкладки.
+  ipcMain.handle('term:restart', async (e, { sid, cols, rows }) => {
+    if (!sender.allowed(e, 'term:restart')) return sender.refused();
+    const p = projectWindow.projectOf(e.sender);
+    if (!p) return { error: 'окно без проекта' };
+    const id = String(sid || '');
+    const r = await daemon();
+    const tab = await ctxTab(r, p, id);
+    if ('error' in tab) return tab;
+    if (reviving.get(p.id)) return { error: i18n.t('term.restartBusy', 'вкладки окна ещё запускаются — повторите через минуту') };
+    if (!tabs.load(c.dataDir, p.id, log).tabs.some((x) => x.sid === id)) return { error: `вкладки ${id} нет в файле вкладок` };
+    const cl = /** @type {any} */ (r.c);
+    // Очередь — до остановки терминала: список окна сразу отдаёт вкладку «подключается» (pickConnecting), а не «завершён»,
+    // и окно заменит её новой вкладкой на том же месте (project-page.js, t192). reviving держит второй перезапуск и открытие окна.
+    /** @type {(v?: any) => void} */
+    let release = () => {};
+    const job = new Promise((res) => { release = res; });
+    reviving.set(p.id, job);
+    reviveLeft.set(p.id, new Set([id]));
+    try {
+      try { await cl.request('kill', { sid: id }); } catch (err) { return { error: String(/** @type {any} */ (err).message || err) }; }
+      // Демон держит в list только живые: ждём, пока терминал выйдет, иначе revive увидел бы разговор занятым.
+      for (let i = 0; i < 75 && (await projectSessions(cl, p.id)).some((/** @type {any} */ x) => x.sid === id); i++) await new Promise((res) => setTimeout(res, 200));
+      if ((await projectSessions(cl, p.id)).some((/** @type {any} */ x) => x.sid === id)) return { error: `терминал ${id} не вышел за 15 с` };
+      log(`вкладка ${id} в ${p.path}: перезапуск по просьбе человека (окно контекста)`);
+      await revive(c, cl, p, Number(cols) || 80, Number(rows) || 24).catch((err) => { log(`перезапуск вкладки ${id} в ${p.path}: ${err}`); });
+      return notices.has(id) ? { error: notices.get(id) } : { ok: true };
+    } finally {
+      if (reviving.get(p.id) === job) reviving.delete(p.id);
+      reviveLeft.delete(p.id);
+      release();
+      const w = projectWindow.windowFor(p.id);
+      if (w && !w.isDestroyed()) w.webContents.send('term:changed');
+    }
   });
 
   // Порядок вкладок мышкой (t211): окно присылает номера терминалов в новом порядке, файл вкладок их переставляет.
@@ -2283,4 +2557,4 @@ const exitsSize = () => exits.size;
 /** Служебное, для проверки t117: сколько записей в notices. */
 const noticesSize = () => notices.size;
 
-module.exports = { register, resumeIdOf, readTab, writeTab, projectTabs, onState, openFromPlugin, openAgentTask, taskTabsOf, showFromPlugin, hideFromPlugin, KINDS, STATE_WORDS, exitsSize, noticesSize };
+module.exports = { register, resumeIdOf, readTab, writeTab, projectTabs, onState, openFromPlugin, openAutoContinue, openLinkTerminal, openAgentTask, taskTabsOf, showFromPlugin, hideFromPlugin, KINDS, STATE_WORDS, exitsSize, noticesSize };
