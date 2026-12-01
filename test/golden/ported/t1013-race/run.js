@@ -23,6 +23,8 @@ const RUNS = [
   { tag: 'gate-exit', env: { T1013_MODE: 'exit' } },
   { tag: 'gate-slow', env: { T1013_MODE: 'sd', T909_DELAY_MS: '4000', T1013_GAP_MS: '50', T1028_PS_MS: '2500', T1028_KILL_MS: '3500' } },
 ];
+// [kermach-next] --daemon <file>: the same check on another daemon file (plan 6.2).
+if (process.argv.includes('--daemon')) process.env.T1013_DAEMON = path.resolve(process.argv[process.argv.indexOf('--daemon') + 1]);
 const lines = [`Проба t1013 + t1027, ${new Date().toISOString()}, демон ${process.env.T1013_DAEMON || 'src\\daemon\\daemon.js'}`];
 let bad = 0;
 for (const r of RUNS) {

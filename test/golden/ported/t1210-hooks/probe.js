@@ -17,7 +17,9 @@ if (RED) {
   for (const f of fs.readdirSync(SRC_DAEMON)) if (f.endsWith('.js')) fs.copyFileSync(path.join(SRC_DAEMON, f), path.join(RED_DIR, f));
   fs.copyFileSync(path.resolve(process.env.T1210_DAEMON), path.join(RED_DIR, 'daemon.js'));
 }
-const DAEMON = path.join(RED ? RED_DIR : SRC_DAEMON, 'daemon.js');
+// [kermach-next] --daemon <file>: the same check on another daemon file (plan 6.2).
+const OTHER = process.argv.includes('--daemon') ? path.resolve(process.argv[process.argv.indexOf('--daemon') + 1]) : '';
+const DAEMON = OTHER || path.join(RED ? RED_DIR : SRC_DAEMON, 'daemon.js');
 const ELECTRON = path.join(ROOT, 'node_modules', 'electron', 'dist', 'electron.exe');
 const RESULT = path.join(__dirname, RED ? 'result-red.txt' : 'result.txt');
 

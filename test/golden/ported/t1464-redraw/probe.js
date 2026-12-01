@@ -10,6 +10,8 @@ const { spawn, execFileSync } = require('child_process');
 const ROOT = path.join(__dirname, '..', '..', '..', '..');
 const OLD = process.argv[2] === 'old';
 const TAG = OLD ? 'old' : 'new';
+// [kermach-next] --daemon <file>: the same check on another daemon file (plan 6.2).
+const OTHER = process.argv.includes('--daemon') ? path.resolve(process.argv[process.argv.indexOf('--daemon') + 1]) : '';
 const DAEMON = OLD ? path.join(__dirname, 'old', 'daemon') : path.join(ROOT, 'daemon');
 const RESULT = path.join(__dirname, `probe-${TAG}.txt`);
 const ELECTRON = path.join(ROOT, 'node_modules', 'electron', 'dist', 'electron.exe');
@@ -60,7 +62,7 @@ async function tab(name, kind, script, steps) {
 const bottomOk = (s, typed) => s[ROWS - 3].startsWith('> ') && s[ROWS - 3].includes(typed) && s[ROWS - 1].includes('· 1 shell') && !s.some((l) => l.includes('bytes written'));
 
 async function main() {
-  daemon = spawn(ELECTRON, [path.join(DAEMON, 'daemon.js')], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: 'ignore', windowsHide: true });
+  daemon = spawn(ELECTRON, [OTHER || path.join(DAEMON, 'daemon.js')], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: 'ignore', windowsHide: true });
   for (let i = 0; i < 100 && !c; i++) { c = await connect({ role: 'check', name: 't1464' }).catch(() => null); if (!c) await sleep(100); }
   if (!ok(!!c, `демон отвечает (pid ${daemon.pid})`)) return;
 

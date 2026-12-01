@@ -19,7 +19,9 @@ const { spawn, execFileSync } = require('child_process');
 
 const BEFORE = process.argv.includes('--before');
 const ROOT = path.join(__dirname, '..', '..', '..', '..');
-const DAEMON = BEFORE ? path.join(__dirname, '..', 'before-t82', 'daemon.js') : path.join(ROOT, 'daemon', 'daemon.js');
+// [kermach-next] --daemon <file>: the same check on another daemon file (plan 6.2).
+const OTHER = process.argv.includes('--daemon') ? path.resolve(process.argv[process.argv.indexOf('--daemon') + 1]) : '';
+const DAEMON = OTHER || (BEFORE ? path.join(__dirname, '..', 'before-t82', 'daemon.js') : path.join(ROOT, 'daemon', 'daemon.js'));
 const SRC_WRAPPER = path.join(ROOT, 'daemon', 'claude-statusline.js');
 const WRAPPER = /KERMACH_HOOK_PORT/.test(fs.readFileSync(SRC_WRAPPER, 'utf8')) ? SRC_WRAPPER : path.join(__dirname, 'claude-statusline.proposed.js');
 const RESULT = path.join(__dirname, BEFORE ? 'result-before.txt' : 'result.txt');

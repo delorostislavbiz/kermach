@@ -10,7 +10,9 @@ const { spawn, execFileSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..', '..', '..', '..');
 const ELECTRON = path.join(ROOT, 'node_modules', 'electron', 'dist', 'electron.exe');
-const DAEMON = path.join(ROOT, 'daemon', 'daemon.js');
+// [kermach-next] --daemon <file>: the same check on another daemon file (plan 6.2).
+const OTHER = process.argv.includes('--daemon') ? path.resolve(process.argv[process.argv.indexOf('--daemon') + 1]) : '';
+const DAEMON = OTHER || path.join(ROOT, 'daemon', 'daemon.js');
 const OLD = path.join(__dirname, '..', 'before-t1316', 'daemon.js');
 const PRELOAD = path.join(__dirname, 'preload.js');
 const RESULT = path.join(__dirname, 'result.txt');

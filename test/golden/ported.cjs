@@ -37,8 +37,26 @@ if (process.argv.includes('--list')) {
   for (const [n, rt, e] of CHECKS) console.log(`${n}\t${rt}\t${e}`);
   process.exit(0);
 }
-const only = process.argv.slice(2).filter((a) => !a.startsWith('--'));
-const todo = CHECKS.filter(([n, , e]) => !only.length || only.includes(n) || only.includes(`${n}/${e}`));
+// --daemon <file>: run on another daemon file. Only the checks that start the daemon file themselves can do it;
+// the rest either read the daemon source as text or start the daemon through the app (daemon/client.js).
+const di = process.argv.indexOf('--daemon');
+const OTHER = di > 0 ? path.resolve(process.argv[di + 1]) : '';
+const TAKES_DAEMON = [
+  't85-daemon',
+  't333-title',
+  't334-states',
+  't1210-hooks',
+  't82-clear',
+  't1013-race',
+  't1464-redraw',
+  't1316-legacy',
+];
+const only = process.argv.slice(2).filter((a, i) => !a.startsWith('--') && i + 2 !== di + 1);
+const todo = CHECKS.filter(
+  ([n, , e]) =>
+    (!only.length || only.includes(n) || only.includes(`${n}/${e}`)) && (!OTHER || TAKES_DAEMON.includes(n)),
+);
+if (OTHER) console.log(`daemon: ${OTHER} (${todo.length} checks take --daemon)`);
 const electron = String(require('electron'));
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-ported-'));
 
@@ -85,13 +103,17 @@ for (const [name, runtime, entry, needs] of todo) {
   if (runtime === 'electron-node') env.ELECTRON_RUN_AS_NODE = '1';
   fs.mkdirSync(env.KERMACH_CHECK_DIR, { recursive: true });
   const t0 = Date.now();
-  const r = spawnSync(runtime !== 'node' ? electron : process.execPath, [path.join(DIR, name, entry)], {
-    cwd: path.join(DIR, name),
-    env,
-    encoding: 'utf8',
-    timeout: 300000,
-    windowsHide: true,
-  });
+  const r = spawnSync(
+    runtime !== 'node' ? electron : process.execPath,
+    [path.join(DIR, name, entry), ...(OTHER ? ['--daemon', OTHER] : [])],
+    {
+      cwd: path.join(DIR, name),
+      env,
+      encoding: 'utf8',
+      timeout: 300000,
+      windowsHide: true,
+    },
+  );
   const out = `${r.stdout || ''}${r.stderr || ''}`.trim().split(/\r?\n/);
   // Most checks write their report into result*.txt next to themselves, not to stdout: take the newest file of this run.
   let report = '';
