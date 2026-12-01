@@ -16,15 +16,15 @@ const CHECKS = [
   ['t1210-hooks', 'node', 'probe.js'],
   ['t82-clear', 'node', 'check.js'],
   ['t1013-race', 'node', 'run.js'],
-  ['t1216-launch', 'node', 'quit.js'],
+  ['t1216-launch', 'node', 'quit.js', 'ru'],
   ['t1216-launch', 'node', 'pdaemon.js'],
   ['t1316-legacy', 'node', 'check.js'],
-  ['t1315-moved', 'node', 'run-ui.js'],
+  ['t1315-moved', 'node', 'run-ui.js', 'ru'],
   ['t1464-redraw', 'node', 'probe.js'],
   ['t2152-field-mark', 'node', 'unit.js'],
   ['t141-own', 'electron-node', 'probe-own.js'],
   ['t1181-resize', 'node', 'gate.js'],
-  ['t-warm-tab', 'electron', 'win.js'],
+  ['t-warm-tab', 'electron', 'win.js', 'ru'],
   ['t2099-utf8', 'electron', 'probe.js'],
   ['t2059-safe', 'node', 'settings-probe.js'],
   ['t2059-safe', 'node', 'counter-probe.js'],
@@ -56,8 +56,27 @@ function leftovers() {
   }
 }
 
+// Checks marked 'ru' find the app window by its Russian title ("Kermach — Проекты"). The app takes its language from the
+// system, so on a machine with another UI language they cannot pass and are skipped, loudly. GitHub runners are English.
+const probe = spawnSync(electron, [path.join(__dirname, 'locale-probe.cjs')], {
+  env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'ELECTRON_RUN_AS_NODE')),
+  encoding: 'utf8',
+  timeout: 60000,
+  windowsHide: true,
+});
+const russian = probe.status === 0;
+console.log(
+  `UI language: ${String(probe.stdout || '').trim() || 'unknown'} -> window checks ${russian ? 'run' : 'are skipped'}`,
+);
+
 let failed = 0;
-for (const [name, runtime, entry] of todo) {
+let skipped = 0;
+for (const [name, runtime, entry, needs] of todo) {
+  if (needs === 'ru' && !russian) {
+    skipped++;
+    console.log(`skip ${name}/${entry}  needs a Russian UI language (window titles)`);
+    continue;
+  }
   const env = { ...process.env, KERMACH_CHECK_DIR: path.join(work, 'project') };
   for (const k of Object.keys(env))
     if (/^(KERMACH|TERMINALUS)_(DATA|PIPE|CARD|CHANNEL|AUTOSTART|SOUND|HOOK_|TAB_KEY)/.test(k)) delete env[k];
@@ -110,5 +129,10 @@ try {
 } catch {
   // a check may still hold a file for a moment; the folder is in TEMP
 }
-console.log(failed ? `PORTED: FAILED (${failed} of ${todo.length})` : `PORTED: ok (${todo.length})`);
+const ran = todo.length - skipped;
+console.log(
+  failed
+    ? `PORTED: FAILED (${failed} of ${ran})`
+    : `PORTED: ok (${ran}${skipped ? `, skipped ${skipped}: no Russian UI language` : ''})`,
+);
 process.exit(failed ? 1 : 0);
