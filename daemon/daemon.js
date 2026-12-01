@@ -580,7 +580,9 @@ class Session {
    */
   spawnPty(file, args, env) {
     // Консоль из node-pty (conpty.dll + OpenConsole): одна версия на любой Windows. На вопрос DA1 при запуске отвечает answerDa1.
+    /** @type {string} */
     this.da1Tail = '';
+    /** @type {number} */
     this.da1Until = Date.now() + DA1_MS;
     // По окну spawnFrom..spawnTo terminate сверит, что номер свой (t141). В node-pty 1.2 корень создаётся не внутри pty.spawn,
     // а когда подключился поток вывода (connect из onReady, t909): pty.pid до этого 0. Поэтому конец окна — время, когда номер стал виден.
@@ -588,6 +590,7 @@ class Session {
     const p = pty.spawn(file, args, {
       name: 'xterm-256color', cols: this.cols, rows: this.rows, cwd: this.desc.cwd, env: terminalEnv(env, this.sid), useConptyDll: true,
     });
+    /** @type {import('node-pty').IPty} */
     this.pty = p;
     this.spawnTo = Date.now();
     /** Номер корня виден или терминал вышел без него: только после этого create отвечает. @type {Promise<void>} */
@@ -597,7 +600,7 @@ class Session {
     // Запись в pty асинхронная: ввод в процесс, который как раз выходит, даёт «write EAGAIN» (или EOF) на сокете ввода node-pty 1.1.
     // Своего обработчика у сокета нет — ошибка доходила до uncaughtException (t116, spikes\t116-eagain\probe.js). try её не ловит.
     const input = /** @type {any} */ (p)._agent?.inSocket;
-    if (input) input.on('error', (e) => log(`терминал ${this.sid}: ввод не дошёл (${e.code || e.message})`));
+    if (input) input.on('error', (/** @type {any} */ e) => log(`терминал ${this.sid}: ввод не дошёл (${e.code || e.message})`));
   }
 
   info() {
@@ -1006,6 +1009,7 @@ class Session {
     return runs;
   }
 
+  /** @param {string} state @param {string} by */
   setState(state, by) {
     // Хук и OSC 9 — событие самого агента: рассылаем, даже если состояние уже стоит. Иначе звук пропадает,
     // когда заголовок или ввод успели поставить его раньше (разрешил без спиннера, ✳ раньше Stop, «Action Required» раньше OSC 9 — t129).
@@ -1465,7 +1469,7 @@ class Session {
     if (!pid || this.ptyExited) { close(); return Promise.resolve(); }
     // Номер свой? (t141, own-root.js). Чужой или процесса нет — дерево не гасим, только консоль.
     // PowerShell не ответил — гасим как раньше: иначе его сбой оставит живыми деревья Codex.
-    return ownRoot.check(pid, this.spawnFrom, this.spawnTo).then(({ verdict, started }) => {
+    return ownRoot.check(pid, /** @type {number} */ (this.spawnFrom), /** @type {number} */ (this.spawnTo)).then(({ verdict, started }) => {
       if (verdict === 'foreign' || verdict === 'absent') {
         log(`терминал ${this.sid}: номер ${pid} ${verdict === 'absent' ? 'уже свободен' : `занят чужим процессом (запущен ${started ? new Date(started).toISOString() : 'время не читается'})`} — дерево не гашу`);
         close();
@@ -1645,7 +1649,8 @@ function handle(c, msg) {
   // kill запустил бы второй terminate рядом с shutdown. Ответ на чтение (list, read) окно уже не получит: запись в канал закрыта.
   if (shuttingDown && cmd !== 'shutdown') return c.fail(id, 'демон останавливается');
 
-  const s = sessions.get(msg.sid);
+  // Typed as Session: commands that use it are in NEEDS_SESSION and are refused on the next line when it is missing.
+  const s = /** @type {Session} */ (sessions.get(msg.sid));
   if (NEEDS_SESSION.has(cmd) && !s) return c.fail(id, `нет терминала ${msg.sid}`);
 
   switch (cmd) {
@@ -1957,7 +1962,7 @@ function permOf(event, e, known = null) {
   // AskUserQuestion (t1483): what — текст первого вопроса, его дашборд пишет «Задал вопрос: …».
   const q = Array.isArray(inp.questions) && inp.questions[0] && typeof inp.questions[0].question === 'string' ? inp.questions[0].question : '';
   const raw = q || inp.command || inp.file_path || inp.path || inp.url || inp.pattern || inp.description || '';
-  const line = (s, n) => String(s || '').replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+  const line = (/** @type {any} */ s, /** @type {number} */ n) => String(s || '').replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
   // Строка уходит во вкладку оркестратора и в уведомление Windows (t1135): секреты скрыть до обрезки, чтобы не остался обрезок ключа.
   const text = known && known.size ? hideKnown(String(raw), known) : String(raw);
   return { tool: line(e.tool_name, 60), what: line(hideSecrets(hideCmdSecrets(text)), 160) };
@@ -1973,7 +1978,9 @@ const TRANSCRIPT_TAIL = 64 * 1024;
  * @param {string} event @param {any} e @param {Set<string> | null} [known] @returns {{ key: 'prompt' | 'reply', text: string, ask?: string } | null}
  */
 function talkOf(event, e, known = null) {
-  let key, raw;
+  /** @type {'prompt' | 'reply'} */
+  let key;
+  let raw;
   if (event === 'UserPromptSubmit') { key = 'prompt'; raw = e.prompt; }
   else if (event === 'Stop') { key = 'reply'; raw = e.last_assistant_message || lastReply(e.transcript_path); }
   else return null;
@@ -2019,7 +2026,7 @@ function lastReply(file) {
       try { r = JSON.parse(rows[i]); } catch { continue; }
       if (r.type === 'user' && r.message && typeof r.message.content === 'string') break;
       if (r.type !== 'assistant' || !r.message || !Array.isArray(r.message.content)) continue;
-      const text = r.message.content.filter((p) => p && p.type === 'text').map((p) => p.text).join(' ').trim();
+      const text = r.message.content.filter((/** @type {any} */ p) => p && p.type === 'text').map((/** @type {any} */ p) => p.text).join(' ').trim();
       if (text) return text;
     }
   } catch {
@@ -2056,6 +2063,7 @@ const CMD_SECRETS_MAX = 64;
 
 /** Значения, которые hideCmdSecrets скрыл бы в команде (t1853), — без кавычек и переносов строки. @param {string} s @returns {string[]} */
 function cmdSecretValues(s) {
+  /** @type {string[]} */
   const out = [];
   hideCmdSecrets(s, (v) => { out.push(v); });
   return out;
@@ -2140,7 +2148,7 @@ function onHook(source, e, tabKey) {
     // Вложенный claude вкладки зовёт строку состояния с тем же ключом (t1067): другой номер во время ответа — чужой, как у хуков ниже (t1056).
     // Строка приходит много раз — в журнал один раз на номер.
     if (meta.claudeSessionId && s.state === 'working') {
-      if (s.foreignSl !== sessionId) { s.foreignSl = sessionId; log(`приёмник: строка состояния — чужой номер разговора ${sessionId}, у вкладки ${s.sid} ${meta.claudeSessionId}, состояние working; отброшено`); }
+      if (/** @type {any} */ (s).foreignSl !== sessionId) { /** @type {any} */ (s).foreignSl = sessionId; log(`приёмник: строка состояния — чужой номер разговора ${sessionId}, у вкладки ${s.sid} ${meta.claudeSessionId}, состояние working; отброшено`); }
       return;
     }
     const had = !!meta.claudeSessionId;
@@ -2176,7 +2184,7 @@ function onHook(source, e, tabKey) {
   // Память раньше permOf (t1898): what уходит во вкладку оркестратора и на дашборд — токен из этой же команды или прошлой просьбы скрыт.
   s.hook = same ? s.hook : { event, at: new Date().toISOString(), sessionId, source, ...permOf(event, e, s.cmdSecrets) };
   const said = talkOf(event, e, s.cmdSecrets);
-  if (said) s[said.key] = { text: said.text, at: s.hook.at, ...(said.ask ? { ask: said.ask } : {}) };
+  if (said) s[said.key] = { text: said.text, at: /** @type {any} */ (s.hook).at, ...(said.ask ? { ask: said.ask } : {}) };
   broadcast({ ev: 'hook', sid: s.sid, hook: s.hook, ...(said ? { [said.key]: s[said.key] } : {}) });
   const state = event === 'Notification' ? (NOTIFY_WAIT.includes(String(e.notification_type || '')) ? 'waiting' : '') : HOOK_STATE[event];
   if (state) {
@@ -2188,6 +2196,7 @@ function onHook(source, e, tabKey) {
 /**
  * meta из update — по полям (t83): у окна может быть старая копия. Поле со значением null удаляется.
  * Номера разговоров ставит демон по хукам; окно их не меняет, пока вид вкладки тот же (сменился вид — в вкладке другая программа).
+ * @param {Record<string, any>} had @param {Record<string, any>} patch
  */
 function mergeMeta(had, patch) {
   const out = { ...had };
@@ -2351,7 +2360,7 @@ function codexHookNode() {
   let short = '';
   try {
     short = execFileSync(process.env.ComSpec || path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe'), [`/d /s /c "for %I in ("${full}") do @echo %~sI"`],
-      { windowsVerbatimArguments: true, windowsHide: true, encoding: 'utf8', timeout: 5000 }).trim();
+      /** @type {any} */ ({ windowsVerbatimArguments: true, windowsHide: true, encoding: 'utf8', timeout: 5000 })).trim();
   } catch (e) { log(`короткое имя ${full} не узнал: ${e}`); }
   if (short && !/\s/.test(short) && fs.existsSync(short)) return short.replace(/\\/g, '/');
   log(`у ${full} нет короткого имени 8.3 — хук Codex через «& "путь"», он сработает только в PowerShell`);

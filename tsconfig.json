@@ -1,0 +1,4 @@
+{
+  "files": [],
+  "references": [{ "path": "daemon" }, { "path": "main" }, { "path": "bin" }]
+}

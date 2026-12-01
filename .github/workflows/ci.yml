@@ -1,0 +1,56 @@
+# CI for the kermach-next branch (plan 5.4). Windows only; no signing, no mac job.
+name: ci
+
+on:
+  push:
+    branches: [kermach-next]
+  pull_request:
+    branches: [kermach-next]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # pnpm version comes from "packageManager" in package.json.
+      - name: Enable pnpm
+        run: corepack enable pnpm
+
+      - name: Get pnpm store path
+        id: store
+        shell: bash
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.store.outputs.path }}
+          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-
+
+      - run: pnpm install --frozen-lockfile
+
+      # Electron 44 downloads its binary on first require, not at install time.
+      - name: Fetch Electron binary
+        run: node -e "require('electron')"
+
+      - name: Layout check (real files, no links)
+        run: pnpm run verify:layout
+
+      - name: node-pty under Node and Electron-as-Node
+        run: pnpm run verify:pty
+
+      - name: Typecheck
+        run: pnpm run typecheck

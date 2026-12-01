@@ -53,6 +53,7 @@ function gate(file) {
     process.exit(0);
   });
 }
+// @ts-expect-error top-level return is valid in a CommonJS module
 if (has('--gate')) { gate(arg('--gate')); return; }
 
 /** Задание «агент» (t1518): { id, prompt, system, allow, model, effort, out, gate }. @type {any} */

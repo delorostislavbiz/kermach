@@ -117,7 +117,7 @@ function runUser(command, input) {
   let child;
   try {
     // Строка человека не должна получить режим Node нашей обёртки (t239: на Mac обёртку запускает бинарник программы с ELECTRON_RUN_AS_NODE=1).
-    const env = { ...process.env, [GUARD]: '1' };
+    const env = /** @type {NodeJS.ProcessEnv} */ ({ ...process.env, [GUARD]: '1' });
     delete env.ELECTRON_RUN_AS_NODE;
     child = spawn(command, { shell: true, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'], env });
   } catch {
