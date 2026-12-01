@@ -211,6 +211,9 @@ function getText(url) {
 async function check(o = {}) {
   const platform = o.platform || process.platform;
   const cur = current();
+  // Channel "next" (plan 5.3): no in-app update. The stable release would be offered as an "update" otherwise;
+  // experimental builds come as GitHub pre-releases and are installed by hand.
+  if (require('../daemon/protocol').CHANNEL === 'next') { log('update: off in channel next'); return { state: 'none', current: cur }; }
   /** @type {{ status: number, headers: Record<string, any>, body: string }} */
   let r;
   try { r = await getText(apiUrl()); } catch (e) {

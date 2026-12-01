@@ -1,0 +1,43 @@
+// Runner for the updater channel check: channel "next" answers "none" offline, the stable channel still tries the network.
+// Usage: node test/smoke/run-update.cjs
+'use strict';
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawnSync } = require('child_process');
+
+const electron = String(require('electron'));
+const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-upd-'));
+const want = { next: 'none', '': 'error' };
+let failed = false;
+for (const channel of ['next', '']) {
+  const out = path.join(base, `out-${channel || 'stable'}.txt`);
+  const env = {
+    ...process.env,
+    KERMACH_CHANNEL: channel,
+    KERMACH_DATA: path.join(base, 'data'),
+    KERMACH_PIPE: `\\\\.\\pipe\\kermach-upd-${process.pid}`,
+    SMOKE_OUT: out,
+  };
+  delete env.ELECTRON_RUN_AS_NODE;
+  const r = spawnSync(electron, [path.join(__dirname, 'update-channel.cjs')], {
+    env,
+    stdio: 'ignore',
+    timeout: 60000,
+    windowsHide: true,
+  });
+  let state = '';
+  try {
+    state = JSON.parse(fs.readFileSync(out, 'utf8')).state;
+  } catch {
+    // no result file: reported below as a failure
+  }
+  const ok = r.status === 0 && state === want[channel];
+  console.log(
+    `${ok ? 'ok  ' : 'FAIL'} channel '${channel || 'stable'}': update check state '${state}' (expected '${want[channel]}')`,
+  );
+  if (!ok) failed = true;
+}
+fs.rmSync(base, { recursive: true, force: true });
+console.log(failed ? 'UPDATE CHANNEL: FAILED' : 'UPDATE CHANNEL: ok');
+process.exit(failed ? 1 : 0);

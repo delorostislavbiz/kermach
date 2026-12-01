@@ -86,6 +86,9 @@ const fromSource = () => /[\\/]node_modules[\\/]electron[\\/]dist[\\/]/i.test(pr
  */
 async function schtasks(args, run = here) {
   const alt = ENV('SCHTASKS');
+  // Channel "next" (plan 5.3): Task Scheduler folder \Kermach is shared by all builds of one user, so the experimental
+  // build never reads or changes it. Automations stay visible but cannot be scheduled there.
+  if (!alt && require('../../daemon/protocol').CHANNEL === 'next') return { code: -1, out: 'automations are off in the Kermach-Next build' };
   if (!alt && fromSource() && WRITES.has(String(args[0] || '').toLowerCase())) return { code: -1, out: 'запись в Планировщик — только из установленной программы' };
   const [file, argv, env] = !alt ? [path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'schtasks.exe'), args, process.env] // полный путь (t1191)
     : alt.endsWith('.js') ? [process.execPath, [alt, ...args], { ...process.env, ELECTRON_RUN_AS_NODE: '1' }] : [alt, args, process.env];
