@@ -231,6 +231,9 @@ function daemonEntry(o = {}) {
   const other = String((o.env || process.env).KERMACH_DAEMON_ENTRY || '');
   const installed = /[\\/]resources[\\/]app[\\/]/i.test(dir + path.sep);
   if (other && !installed && path.isAbsolute(other) && fs.existsSync(other)) return other;
+  // The switch of plan 7: KERMACH_DAEMON_IMPL=next starts the Effect daemon when its bundle is there, otherwise legacy.
+  const next = path.join(dir, '..', 'dist', 'daemon-next.cjs');
+  if (require('./platform').envOf(o.env || process.env, 'DAEMON_IMPL') === 'next' && fs.existsSync(next)) return next;
   return path.join(dir, 'daemon.js');
 }
 

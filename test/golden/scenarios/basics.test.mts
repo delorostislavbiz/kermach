@@ -49,6 +49,8 @@ describe(`daemon basics (${IMPL})`, { timeout: 40000 }, () => {
   });
 
   it('writes the terminal into sessions.json', async () => {
+    // Without a terminal the search below would find the empty string in any file.
+    expect(sid).not.toBe('');
     const ok = await waitFor(() => JSON.stringify(readJson('sessions.json') || '').includes(sid));
     expect(ok).toBe(true);
   });

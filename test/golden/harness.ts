@@ -73,9 +73,10 @@ export interface DaemonHandle {
 export function startDaemon(o: { impl?: Impl; runtime?: Runtime; env?: Record<string, string> } = {}): DaemonHandle {
   const file = DAEMON_FILE[o.impl ?? IMPL];
   if (!fs.existsSync(file)) throw new Error(`no daemon file: ${file}`);
-  const exe = o.runtime === 'electron' ? String(require('electron')) : process.execPath;
+  const runtime: Runtime = o.runtime ?? (process.env.GOLDEN_RUNTIME === 'electron' ? 'electron' : 'node');
+  const exe = runtime === 'electron' ? String(require('electron')) : process.execPath;
   const env: Record<string, string | undefined> = { ...process.env, KERMACH_IDLE_MS: '120000', ...o.env };
-  if (o.runtime === 'electron') env.ELECTRON_RUN_AS_NODE = '1';
+  if (runtime === 'electron') env.ELECTRON_RUN_AS_NODE = '1';
   else delete env.ELECTRON_RUN_AS_NODE;
   const child = spawn(exe, [file], { env, stdio: 'ignore', windowsHide: true, cwd: os.homedir() });
   started.push(child);

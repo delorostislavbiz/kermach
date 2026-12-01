@@ -49,5 +49,8 @@ export default defineConfig({
     dts: false,
     clean: true,
     external: ['node-pty', '@xterm/headless', '@xterm/addon-serialize', 'electron'],
+    // Effect goes inside the bundle: the daemon outlives app updates (plan 2), and a module loaded lazily from
+    // node_modules could be replaced under a running daemon.
+    noExternal: ['effect'],
   },
 });
