@@ -16,10 +16,15 @@ const ROOT = path.resolve(__dirname, '..');
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const NAME = arg('--name', 'Kermach');
 const OUT = path.resolve(arg('--out', path.join(__dirname, 'out', 'Kermach-Setup.exe')));
-const APPDIR = path.join(ROOT, 'app');
-const SRCDIR = path.resolve(arg('--src', path.join(ROOT, 'src')));
+// [kermach-next] Inputs come from the staging folder (build/stage.mts), not from the developer's app\ and src\.
+const APPDIR = path.resolve(arg('--app', path.join(ROOT, 'out', 'stage', 'electron')));
+const SRCDIR = path.resolve(arg('--src', path.join(ROOT, 'out', 'stage', 'app')));
+// [kermach-next] Channel identity (plan 5.3): shortcut AUMID, data dir name, name of shortcuts and of the "Apps" entry.
+const AUMID = arg('--aumid', 'electron.app.Kermach');
+const DATANAME = arg('--dataname', 'Kermach');
+const DISPLAY = arg('--display', NAME);
 const STOPJS = path.join(__dirname, 'update-stop.js');
-const ICON =path.join(ROOT, 'spikes', 't432-icon', 'icon', 'kermach.ico');
+const ICON = path.join(__dirname, 'icon', 'kermach.ico'); // [kermach-next] icon lives in build/icon
 const VERSION = require(path.join(SRCDIR, 'package.json')).version;
 
 // t1644: перед сборкой — что не проверил человек, по всем фазам. Сборку не останавливает: решает человек.
@@ -27,7 +32,7 @@ const VERSION = require(path.join(SRCDIR, 'package.json')).version;
 function humanOpen() {
   try {
     if (!fs.existsSync(path.join(ROOT, '.kermach', 'roadmap'))) return;
-    const b = require(path.join(ROOT, 'src', 'plugins', 'roadmap', 'board.js')).read(ROOT);
+    const b = require(path.join(ROOT, 'plugins', 'roadmap', 'board.js')).read(ROOT); // [kermach-next] no src\ folder
     const open = b.phases.flatMap((f) => f.human || []).filter((h) => h.state === 'open');
     if (!open.length) return;
     console.log(`Не проверено человеком: ${open.length}. Сборка идёт дальше, решает человек. Список и отметки: kermach roadmap human`);
@@ -46,7 +51,8 @@ const unpacked = (dir) => {
 };
 const NSIS = process.env.NSIS_DIR || unpacked(path.join(cache, 'nsis-3.0.4.1'));
 const RES = unpacked(path.join(cache, 'nsis-resources-3.4.1'));
-const PLUGINDIR = RES ? path.join(RES, 'plugins', 'x86-unicode') : path.join(NSIS, 'Plugins', 'x86-unicode');
+// [kermach-next] NSIS_PLUGINDIR: folder with WinShell.dll when it is not inside the NSIS folder (CI downloads a pinned copy).
+const PLUGINDIR = process.env.NSIS_PLUGINDIR || (RES ? path.join(RES, 'plugins', 'x86-unicode') : path.join(NSIS, 'Plugins', 'x86-unicode'));
 const makensis = path.join(NSIS, 'Bin', 'makensis.exe');
 // Модули демона: node_modules нет в git, чистая копия из git archive без них — 1.0.0 и 1.0.1 вышли без node-pty, терминалы не запускались.
 for (const [what, p] of [['makensis', makensis], ['WinShell', path.join(PLUGINDIR, 'WinShell.dll')], ['Kermach.exe', path.join(APPDIR, 'Kermach.exe')], ['иконка', ICON],
@@ -63,7 +69,7 @@ fs.mkdirSync(path.dirname(OUT), { recursive: true });
 const FILELIST = path.join(path.dirname(OUT), `uninstall-list-${NAME}.nsh`);
 fs.writeFileSync(FILELIST, '﻿' + lines.join('\r\n') + '\r\n');
 
-const defs = { NAME, VERSION, APPDIR, SRCDIR, ICON, OUTFILE: OUT, FILELIST, PLUGINDIR, STOPJS };
+const defs = { NAME, VERSION, APPDIR, SRCDIR, ICON, OUTFILE: OUT, FILELIST, PLUGINDIR, STOPJS, AUMID, DATANAME, DISPLAY };
 const args = ['-V2', '-INPUTCHARSET', 'UTF8', ...Object.entries(defs).map(([k, v]) => `-D${k}=${v}`), path.join(__dirname, 'kermach-setup.nsi')];
 const t0 = Date.now();
 console.log(`сборка ${NAME} ${VERSION} → ${OUT}`);

@@ -1,0 +1,113 @@
+# Windows installer of the experimental build (plan 5.4): Kermach-Next-Setup.exe.
+# Runs by hand, on tags next-v*, and on pushes to kermach-next that touch the installer inputs.
+# On tags the installer is published as a GitHub pre-release. No signing. No mac job.
+name: release-win
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['next-v*']
+    branches: [kermach-next]
+    paths:
+      - 'build/**'
+      - '.github/workflows/release-win.yml'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'scripts/verify-layout.cjs'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-win-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write # pre-release on tags
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Enable pnpm
+        run: corepack enable pnpm
+
+      - name: Get pnpm store path
+        id: store
+        shell: bash
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v6
+        with:
+          path: ${{ steps.store.outputs.path }}
+          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Fetch Electron binary
+        run: node -e "require('electron')"
+
+      - name: Layout check (real files, no links)
+        run: pnpm run verify:layout
+
+      # NSIS 3.x: the runner's own, else Chocolatey. The version goes into the log and into the release notes.
+      - name: NSIS
+        id: nsis
+        shell: pwsh
+        run: |
+          $dir = 'C:\Program Files (x86)\NSIS'
+          if (-not (Test-Path "$dir\Bin\makensis.exe")) { choco install nsis -y --no-progress }
+          if (-not (Test-Path "$dir\Bin\makensis.exe")) { throw "makensis not found in $dir" }
+          $v = & "$dir\Bin\makensis.exe" /VERSION
+          "makensis $v"
+          "dir=$dir" >> $env:GITHUB_OUTPUT
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Build installer
+        run: pnpm run dist:win
+        env:
+          NSIS_DIR: ${{ steps.nsis.outputs.dir }}
+
+      - name: Install smoke test (install, run, update over a running daemon, uninstall)
+        run: node build/smoke-install.cjs
+
+      - name: Checksum
+        id: sum
+        shell: pwsh
+        run: |
+          $h = (Get-FileHash out\Kermach-Next-Setup.exe -Algorithm SHA256).Hash.ToLower()
+          "sha256 $h"
+          "sha=$h" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Kermach-Next-Setup
+          path: out/Kermach-Next-Setup.exe
+          retention-days: 14
+          compression-level: 0
+
+      - name: Pre-release
+        if: startsWith(github.ref, 'refs/tags/next-v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = (Get-Content out\identity.json | ConvertFrom-Json).version
+          @"
+          **Unsigned experimental build.** Windows SmartScreen will warn about it.
+          Installs as *Kermach Next* beside a stable Kermach: own folder, data dir and daemon; no in-app updates, no automations.
+
+          - version: $version
+          - commit: ${{ github.sha }}
+          - NSIS: ${{ steps.nsis.outputs.version }}
+          - SHA-256: ``${{ steps.sum.outputs.sha }}``
+          "@ | Set-Content notes.md -Encoding utf8
+          gh release create "${{ github.ref_name }}" out\Kermach-Next-Setup.exe --prerelease --title "Kermach Next ${{ github.ref_name }}" --notes-file notes.md

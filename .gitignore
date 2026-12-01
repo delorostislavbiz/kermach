@@ -2,3 +2,4 @@ node_modules/
 docs/foldkit/
 docs/solid/dist/
 out/
+build/tools/

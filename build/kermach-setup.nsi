@@ -22,7 +22,18 @@ RequestExecutionLevel user
 !endif
 !define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${NAME}"
 ; ID уведомлений — тот, что Electron берёт сам (src\main\notify.js toastId): ярлык «Пуска» с тем же ID.
-!define AUMID "electron.app.Kermach"
+; [kermach-next] AUMID, DATANAME and DISPLAY come from make-setup.js; the defaults are the stable values.
+!ifndef AUMID
+  !define AUMID "electron.app.Kermach"
+!endif
+; Data dir name under %APPDATA% (daemon\platform.js appName): the installer only reads the UI language from it.
+!ifndef DATANAME
+  !define DATANAME "Kermach"
+!endif
+; Name of the shortcuts and of the "Apps" entry.
+!ifndef DISPLAY
+  !define DISPLAY "${NAME}"
+!endif
 
 ; WinShell (AUMID ярлыка) — из nsis-resources electron-builder, путь даёт make-setup.js.
 !addplugindir /x86-unicode "${PLUGINDIR}"
@@ -172,7 +183,7 @@ Function SetLang
   ; иначе прежняя %APPDATA%\TERMINALUS (d466: старое имя читается как запасное).
   StrCpy $1 "$INSTDIR\data"
   IfFileExists "$1\*.*" havedir
-  StrCpy $1 "$APPDATA\Kermach"
+  StrCpy $1 "$APPDATA\${DATANAME}"
   IfFileExists "$1\*.*" havedir
   IfFileExists "$APPDATA\TERMINALUS\*.*" 0 havedir
     StrCpy $1 "$APPDATA\TERMINALUS"
@@ -292,7 +303,7 @@ Function un.SetLang
   ; иначе прежняя %APPDATA%\TERMINALUS (d466: старое имя читается как запасное).
   StrCpy $1 "$INSTDIR\data"
   IfFileExists "$1\*.*" havedir
-  StrCpy $1 "$APPDATA\Kermach"
+  StrCpy $1 "$APPDATA\${DATANAME}"
   IfFileExists "$1\*.*" havedir
   IfFileExists "$APPDATA\TERMINALUS\*.*" 0 havedir
     StrCpy $1 "$APPDATA\TERMINALUS"
@@ -639,11 +650,11 @@ Section "Kermach"
   SetOutPath "$INSTDIR"
   WriteUninstaller "$INSTDIR\Uninstall Kermach.exe"
 
-  CreateShortCut "$DESKTOP\${NAME}.lnk" "$INSTDIR\Kermach.exe"
-  CreateShortCut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\Kermach.exe"
-  WinShell::SetLnkAUMI "$SMPROGRAMS\${NAME}.lnk" "${AUMID}"
+  CreateShortCut "$DESKTOP\${DISPLAY}.lnk" "$INSTDIR\Kermach.exe"
+  CreateShortCut "$SMPROGRAMS\${DISPLAY}.lnk" "$INSTDIR\Kermach.exe"
+  WinShell::SetLnkAUMI "$SMPROGRAMS\${DISPLAY}.lnk" "${AUMID}"
 
-  WriteRegStr HKCU "${UNKEY}" "DisplayName" "${NAME}"
+  WriteRegStr HKCU "${UNKEY}" "DisplayName" "${DISPLAY}"
   WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${UNKEY}" "Publisher" "Kermach"
   WriteRegStr HKCU "${UNKEY}" "DisplayIcon" "$INSTDIR\Kermach.exe,0"
@@ -676,8 +687,8 @@ Section "Uninstall"
   IfErrors 0 +3
     MessageBox MB_OK|MB_ICONSTOP "$(S_UN_RUNNING)" /SD IDOK
     Abort
-  Delete "$DESKTOP\${NAME}.lnk"
-  Delete "$SMPROGRAMS\${NAME}.lnk"
+  Delete "$DESKTOP\${DISPLAY}.lnk"
+  Delete "$SMPROGRAMS\${DISPLAY}.lnk"
   DeleteRegKey HKCU "${UNKEY}"
   ; Только свои файлы по списку сборки (человек мог выбрать общую папку — RMDir /r по ней стёр бы чужое).
   ; Папка данных %APPDATA%\TERMINALUS остаётся.
