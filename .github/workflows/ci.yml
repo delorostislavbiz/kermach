@@ -64,3 +64,9 @@ jobs:
       # The real app from the source tree, hidden, on its own data dir and daemon pipe.
       - name: App smoke test
         run: pnpm run test:smoke
+
+      # Same app in channel "next": own data dir and pipe names, updater and Task Scheduler off.
+      - name: App smoke test, channel next
+        run: node test/smoke/run.cjs
+        env:
+          KERMACH_CHANNEL: next
