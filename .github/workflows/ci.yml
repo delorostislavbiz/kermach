@@ -61,6 +61,21 @@ jobs:
       - name: Unit tests
         run: pnpm run test
 
+      # The Effect daemon (plan 7) is a skeleton so far: only the scenarios it already passes are a gate.
+      - name: Build the Effect daemon
+        run: pnpm run build:daemon
+
+      - name: Effect daemon, handshake scenarios on Node
+        run: pnpm exec vp test run test/golden/scenarios/handshake
+        env:
+          GOLDEN_IMPL: next
+
+      - name: Effect daemon, handshake scenarios on Electron-as-Node
+        run: pnpm exec vp test run test/golden/scenarios/handshake
+        env:
+          GOLDEN_IMPL: next
+          GOLDEN_RUNTIME: electron
+
       # The real app from the source tree, hidden, on its own data dir and daemon pipe.
       - name: App smoke test
         run: pnpm run test:smoke
