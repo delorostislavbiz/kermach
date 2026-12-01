@@ -1,0 +1,154 @@
+// Golden harness (plan 6.1): a real daemon process on an isolated data dir and pipe, driven through the real daemon/client.js.
+// One data dir and one pipe per test file: daemon/protocol.js reads KERMACH_DATA and KERMACH_PIPE once, when it is first
+// required, and Vitest runs every test file in its own worker. Import this module before anything from daemon/.
+//
+//   impl:    'legacy' -> daemon/daemon.js, 'next' -> dist/daemon-next.cjs (Phase 4); GOLDEN_IMPL overrides the default
+//   runtime: 'node' -> the Node that runs the tests, 'electron' -> the Electron binary as Node
+import { spawn, spawnSync, execFileSync, type ChildProcess } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+export const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-golden-'));
+export const PIPE = `\\\\.\\pipe\\kermach-golden-${process.pid}-${Date.now().toString(36)}`;
+
+for (const k of Object.keys(process.env)) {
+  if (/^(KERMACH|TERMINALUS)_(DATA|PIPE|CARD|CHANNEL|AUTOSTART|SOUND|HOOK_TOKEN|HOOK_PORT|TAB_KEY)$/.test(k))
+    delete process.env[k];
+}
+process.env.KERMACH_DATA = DATA;
+process.env.KERMACH_PIPE = PIPE;
+
+export type Impl = 'legacy' | 'next';
+export type Runtime = 'node' | 'electron';
+export const IMPL: Impl = process.env.GOLDEN_IMPL === 'next' ? 'next' : 'legacy';
+const DAEMON_FILE: Record<Impl, string> = {
+  legacy: path.join(ROOT, 'daemon', 'daemon.js'),
+  next: path.join(ROOT, 'dist', 'daemon-next.cjs'),
+};
+
+/** The real client of the app. Typed loosely: daemon/client.js is JavaScript with JSDoc. */
+export interface Client {
+  request(cmd: string, args?: Record<string, unknown>): Promise<any>;
+  close(): void;
+  on(event: string, fn: (...a: any[]) => void): void;
+}
+const client = require(path.join(ROOT, 'daemon', 'client.js')) as { connect(o?: object): Promise<Client | null> };
+
+export const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+export async function waitFor(fn: () => unknown, ms = 10000, step = 50): Promise<boolean> {
+  for (let t = 0; t < ms; t += step) {
+    try {
+      if (await fn()) return true;
+    } catch {
+      // not yet
+    }
+    await sleep(step);
+  }
+  return false;
+}
+export const alive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'EPERM';
+  }
+};
+
+const started: ChildProcess[] = [];
+
+export interface DaemonHandle {
+  pid: number;
+  child: ChildProcess;
+  /** Resolves with the exit code when the daemon process ends. */
+  exited: Promise<number | null>;
+}
+
+/** Start a daemon. `env` adds to the isolated environment (KERMACH_IDLE_MS, KERMACH_SLEEP_MIN, KERMACH_WARM_MIN...). */
+export function startDaemon(o: { impl?: Impl; runtime?: Runtime; env?: Record<string, string> } = {}): DaemonHandle {
+  const file = DAEMON_FILE[o.impl ?? IMPL];
+  if (!fs.existsSync(file)) throw new Error(`no daemon file: ${file}`);
+  const exe = o.runtime === 'electron' ? String(require('electron')) : process.execPath;
+  const env: Record<string, string | undefined> = { ...process.env, KERMACH_IDLE_MS: '120000', ...o.env };
+  if (o.runtime === 'electron') env.ELECTRON_RUN_AS_NODE = '1';
+  else delete env.ELECTRON_RUN_AS_NODE;
+  const child = spawn(exe, [file], { env, stdio: 'ignore', windowsHide: true, cwd: os.homedir() });
+  started.push(child);
+  const exited = new Promise<number | null>((resolve) => child.on('exit', (code) => resolve(code)));
+  return { pid: child.pid ?? 0, child, exited };
+}
+
+/** Connect with the real client; waits until the daemon listens. */
+export async function connect(o: object = {}, ms = 15000): Promise<Client> {
+  let c: Client | null = null;
+  await waitFor(async () => (c = await client.connect(o).catch(() => null)), ms, 100);
+  if (!c) throw new Error('daemon did not answer on the isolated pipe');
+  return c;
+}
+
+/** A shell terminal that stays alive. */
+export const shellTab = (extra: Record<string, unknown> = {}): Record<string, unknown> => ({
+  kind: 'shell',
+  file: process.env.ComSpec || 'cmd.exe',
+  args: [],
+  cwd: os.tmpdir(),
+  cols: 100,
+  rows: 30,
+  title: 'golden',
+  ...extra,
+});
+
+/** Screen text of a terminal. */
+export const screen = async (c: Client, sid: string): Promise<string> =>
+  String((await c.request('read', { sid })).text || '');
+
+export const readJson = (name: string): any => {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(DATA, name), 'utf8'));
+  } catch {
+    return null;
+  }
+};
+export const daemonLog = (): string => {
+  try {
+    return fs.readFileSync(path.join(DATA, 'logs', 'daemon.log'), 'utf8');
+  } catch {
+    return '';
+  }
+};
+
+/** Processes of this test file that are still alive: found by the data dir or the pipe name on the command line. */
+export function leftovers(): string[] {
+  if (process.platform !== 'win32') return [];
+  const esc = (s: string): string => s.replace(/'/g, "''");
+  const q = `Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne ${process.pid} -and $_.Name -ne 'powershell.exe' -and $_.CommandLine -and ($_.CommandLine -like '*${esc(DATA)}*' -or $_.CommandLine -like '*${esc(PIPE.split('\\').pop() ?? '')}*') } | ForEach-Object { "$($_.ProcessId) $($_.Name)" }`;
+  try {
+    return execFileSync('powershell', ['-NoProfile', '-Command', q], { encoding: 'utf8', windowsHide: true })
+      .split(/\r?\n/)
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+/** Teardown: kill every daemon started here as a tree, by PID, and remove the data dir. Returns what was still alive. */
+export async function teardown(): Promise<string[]> {
+  const live = started.filter((d) => d.pid && d.exitCode === null && alive(d.pid));
+  for (const d of live)
+    spawnSync('taskkill', ['/T', '/F', '/PID', String(d.pid)], { stdio: 'ignore', windowsHide: true });
+  await sleep(300);
+  const left = leftovers();
+  for (const l of left)
+    spawnSync('taskkill', ['/T', '/F', '/PID', l.split(' ')[0]], { stdio: 'ignore', windowsHide: true });
+  try {
+    fs.rmSync(DATA, { recursive: true, force: true });
+  } catch {
+    // a log may still be open for a moment; the folder is in TEMP
+  }
+  return left;
+}
