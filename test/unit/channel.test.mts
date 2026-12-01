@@ -103,3 +103,19 @@ describe('automations in channel next', () => {
     expect(r.out).toMatch(/Kermach-Next/);
   });
 });
+
+describe('notification activator CLSID per channel', () => {
+  const code =
+    "const n=require('./main/notify.js');console.log(JSON.stringify({id:n.TOAST_CLSID,s:n.clsidOf(''),x:n.clsidOf('next')}))";
+  it('stable keeps its CLSID', () => {
+    const r = inChannel(undefined, code);
+    expect(r.id).toBe('{602C9370-B98D-4766-9DF6-39345CD61D2F}');
+    expect(r.id).toBe(r.s);
+  });
+  it('next has a different, fixed one', () => {
+    const r = inChannel('next', code);
+    expect(r.id).toBe('{DD7D7231-F943-49EA-A79D-DC0E29B5A8B1}');
+    expect(r.id).toBe(r.x);
+    expect(r.x).not.toBe(r.s);
+  });
+});

@@ -169,7 +169,9 @@ function start(asked) {
   // Точка возврата, когда агент закончил работу (t1169): done и 5 с тишины, только где история включена.
   link.onClient((c) => require('../plugins/git/auto-points').attach(c, { log }));
   // Запуск автоматизаций по событию (t1916): вкладка закончила или ждёт ответа; коммит, слияние и цепочку слежение смотрит само раз в 2 с.
-  link.onClient((c) => require('../plugins/automations/events').attach(c, { dataDir: DATA_DIR, log }));
+  // Channel "next" (plan 5.3): no event-triggered runs. Project automations live in <project>\.kermach, which both builds see,
+  // so the same event would start the same automation twice.
+  if (require('../daemon/protocol').CHANNEL !== 'next') link.onClient((c) => require('../plugins/automations/events').attach(c, { dataDir: DATA_DIR, log }));
   terminals.register({ dataDir: DATA_DIR, log, daemon: daemonReady, link, t0 });
   plugins.register({ dataDir: DATA_DIR, log });
   // Обработчик схемы — до открытия окон: этот then стоит раньше открывающего ниже.

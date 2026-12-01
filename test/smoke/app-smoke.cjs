@@ -71,6 +71,15 @@ app.whenReady().then(async () => {
     const c = await client.connect({ log: () => {} });
     const list0 = await c.request('list', {});
     check('daemon answers on the isolated pipe', Array.isArray(list0.sessions), `terminals: ${list0.sessions.length}`);
+    // Event-triggered automations (plan 5.3): attached in the stable channel, never loaded in channel next.
+    const isNext = process.env.KERMACH_CHANNEL === 'next';
+    let eventsLoaded = false;
+    for (let i = 0; i < 20 && !eventsLoaded && !isNext; i++) {
+      await sleep(500);
+      eventsLoaded = Object.keys(require.cache).some((k) => /automations[\\/]events\.js$/.test(k));
+    }
+    if (isNext) eventsLoaded = Object.keys(require.cache).some((k) => /automations[\\/]events\.js$/.test(k));
+    check(`automation events ${isNext ? 'not attached in channel next' : 'attached'}`, eventsLoaded === !isNext);
     if (PHASE === '1') {
       // Tray icon: a child process of this app started with --tray.
       const q = `Get-CimInstance Win32_Process -Filter "ParentProcessId=${process.pid}" | Where-Object { $_.CommandLine -like '*--tray*' } | Measure-Object | ForEach-Object { $_.Count }`;

@@ -25,7 +25,13 @@ const ENV = (n) => require('../daemon/platform').envOf(process.env, n);
  * Без app.setToastActivatorCLSID Electron берёт случайный на каждый запуск и каждый раз пишет новый ключ
  * HKCU\Software\Classes\CLSID\{…} (windows_toast_activator.cc, EnsureCLSIDRegistry) — ключи копятся.
  */
-const TOAST_CLSID = '{602C9370-B98D-4766-9DF6-39345CD61D2F}';
+const STABLE_CLSID = '{602C9370-B98D-4766-9DF6-39345CD61D2F}';
+// Channel "next" (plan 5.3) has its own CLSID: Electron writes HKCU\Software\Classes\CLSID\{…}\LocalServer32 with the exe path,
+// so one CLSID for two installed builds would send clicks on the stable app's notifications to whichever build started last.
+const NEXT_CLSID = '{DD7D7231-F943-49EA-A79D-DC0E29B5A8B1}';
+/** Activator CLSID of a channel. @param {string} channel @returns {string} */
+const clsidOf = (channel) => (channel === 'next' ? NEXT_CLSID : STABLE_CLSID);
+const TOAST_CLSID = clsidOf(require('../daemon/protocol').CHANNEL);
 
 /**
  * ID уведомлений — тот, что Electron 44 берёт сам: «electron.app.<ProductName из свойств exe>» (shell\common\application_info_win.cc).
@@ -263,4 +269,4 @@ function reopen(o, log) {
   } catch (e) { log(`уведомление: щелчок по ${o.sid} — окно не открылось: ${e instanceof Error ? e.message : e}`); }
 }
 
-module.exports = { register, whoOwns, show, remind, open, forget, shownSize: () => shown.size, allow };
+module.exports = { register, whoOwns, clsidOf, TOAST_CLSID, show, remind, open, forget, shownSize: () => shown.size, allow };
