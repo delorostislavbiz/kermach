@@ -1,0 +1,2 @@
+# Byte-exact copy: fixtures (screen snapshots) contain CR and must not be normalized.
+* -text

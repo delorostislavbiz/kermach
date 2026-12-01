@@ -1,0 +1,13 @@
+claude 2.1.332 (Claude Code), разговор 2d753ac7-f9ed-4480-b7ac-6e5e92f70204, 2026-11-25T20:20:41.598Z
+снимок 1-empty
+снимок 2-typed
+снимок 2b-cleared
+снимок 3-search
+снимок 3b-search-none
+снимок 3c-closed
+снимок 4-model
+снимок 5-rewind
+снимок 6-adddir
+снимок 7-history
+снимок 8-empty-again
+settings.json 9a959a748ab599a5 -> 9a959a748ab599a5
