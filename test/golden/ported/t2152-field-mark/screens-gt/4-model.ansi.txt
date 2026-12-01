@@ -1,0 +1,21 @@
+[91m ▐[40m▛███▛█[0m[3C[1mClaude[1CCode[1C[37;22;2mv2.1.332
+[91;22m▝▜[40m█████[49m█▀[2C[37;2mHaiku[1C5.5[1C·[1CClaude[1CUltra
+[91;22m ▝▝[3C▝▝[3C[37;2mC:\kermach-check
+
+
+[100;22m> [97m/model                                                                                                                     -[1D[1X[37;49m──────────────────────────────────────────────────────────────────────────────────────────────────────────────── test-t2152 ─
+
+[94m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[0m  [94;1mSelect model
+[2C[37;22;2mYour pick is the default for new sessions. For other models, use --model.
+
+[2C[0m  [37;2m1.  [0mDefault (recommended)  [37;2mOpus[1C5.5[1C·[1CBest[1Cfor[1Ceveryday,[1Ccomplex tasks
+[2C[0m  [37;2m2.  [0mOpus 5.5[15C[37;2mFor[1Ccomplex[1Cwork[1Cand[1Ceveryday tasks
+[2C[0m  [37;2m3.  [91;22mFable 5.2[14C[37;2mFor[1Cyour[1Ctoughest[1Cchallenges
+[2C[0m  [37;2m4.  [0mSonnet 5.5[13C[37;2mMost[1Cefficient[1Cfor[1Csimpler tasks
+[2C[94;22m> [37;2m5.  [92;22mHaiku 5.5 √[12C[37;2mFastest[1Cfor[1Cquick[1Canswers
+[2C[0m  [37;2m▸   [0mMore models[12C[37;2m 
+
+[2C[91;22m◐[1C[37;2mMedium effort[1C(default)[1C←/→[1Cto[1Cadjust
+
+[2C[3ms to use this session only · Enter to save · Esc to cancel[7B[64C[0m[?2004h[?1004h

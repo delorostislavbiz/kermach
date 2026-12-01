@@ -1,0 +1,14 @@
+claude 2.1.332 (Claude Code), разговор cbdd8dfd-39f6-4a19-8626-5b389ab3e96d, 2026-11-25T20:22:28.510Z
+снимок 1-empty
+TERM undefined, COLORTERM truecolor, MSYSTEM MINGW64; знак поля: >
+снимок 2-typed
+снимок 2b-cleared
+снимок 3-search
+снимок 3b-search-none
+снимок 3c-closed
+снимок 4-model
+снимок 5-rewind
+снимок 6-adddir
+снимок 7-history
+снимок 8-empty-again
+settings.json 9a959a748ab599a5 -> 9a959a748ab599a5

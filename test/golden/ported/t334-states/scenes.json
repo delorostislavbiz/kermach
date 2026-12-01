@@ -1,0 +1,34 @@
+{
+  "_": "t334: сцены поддельного агента. Строка — заголовок окна (OSC 0); «<ОТВЕТ>» — пауза до ввода от проверки (ответ человека на вопрос). grok — настоящие заголовки из spikes\\t331-states\\live-grok*.txt; остальные — корпус Орки (ref\\orca-out\\shared\\terminal-title-classification-corpus.js), «OC | …» и «π : …» — по регуляркам Орки (opencode-terminal-title.js, pi-state-title-marker.js).",
+  "grok": [
+    "grok",
+    "⠙ - Waiting for response… - grok",
+    "⠹ - Running 4 user_prompt_submit hooks… - grok",
+    "⠸ - Running 4 user_prompt_submit hooks… - grok",
+    "⠧ - Waiting for response… - One-Word Hello Greeting Request - grok",
+    "⠦ - Running 5 pre_tool_use hooks… - One-Word Hello Greeting Request - grok",
+    "⚠ Action Required - ⠙ - Delete t331-probe.txt with Remove-Item… - One-Word Hello Greeting Request - grok",
+    "⚠ Action Required - ⠹ - Delete t331-probe.txt with Remove-Item… - One-Word Hello Greeting Request - grok",
+    "⚠ Action Required - ⠸ - Delete t331-probe.txt with Remove-Item… - One-Word Hello Greeting Request - grok",
+    "<ОТВЕТ>",
+    "⠦ - Waiting - One-Word Hello Greeting Request - grok",
+    "⠧ - Running 3 post_tool_use hooks… - One-Word Hello Greeting Request - grok",
+    "⠋ - Responding - One-Word Hello Greeting Request - grok",
+    "⠙ - Running 4 stop hooks… - One-Word Hello Greeting Request - grok",
+    "One-Word Hello Greeting Request - grok"
+  ],
+  "grok-topic": [
+    "⠙ - Waiting for response… - grok",
+    "⠦ - Waiting - Fix waiting bug - grok",
+    "⠋ - Responding - Fix waiting bug - grok",
+    "Fix waiting bug - grok"
+  ],
+  "gemini": ["◇ Gemini CLI", "✦ gemini", "⏲ Gemini CLI", "✋ Gemini CLI", "<ОТВЕТ>", "✦ gemini", "◇ Gemini CLI"],
+  "pi": ["π > session - ~/orca", "⠋ π - session - ~/orca", "π : test", "π ! blocked-session", "<ОТВЕТ>", "π : test", "π > session - ~/orca"],
+  "omp": ["OMP > test", "OMP : test", "OMP ! test", "<ОТВЕТ>", "OMP : test", "OMP > test"],
+  "cursor": ["cursor agent", "⠋ Cursor Agent", "cursor - action required", "<ОТВЕТ>", "⠋ Cursor Agent", "cursor ready"],
+  "droid": ["⛬ Droid", "⠋ Droid", "⛬ Droid"],
+  "hermes": ["hermes ready", "⠋ Hermes", "hermes ready"],
+  "opencode": ["▣ OC | session", "⠋ OC | session", "▣ OC | session"],
+  "amp": ["amp", "⠋ amp", "◐ amp working", "amp - action required", "✋ amp", "⚠ Action Required - amp", "amp ready"]
+}

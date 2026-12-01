@@ -18,3 +18,5 @@
 *.wasm binary
 *.ico binary
 *.icns binary
+# Ported checks keep bytes as they are: screen snapshots contain CR.
+test/golden/ported/** -text
