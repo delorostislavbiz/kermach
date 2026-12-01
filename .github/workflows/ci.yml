@@ -101,5 +101,30 @@ jobs:
       - name: Fetch Electron binary
         run: node -e "require('electron')"
 
+      # The ported window checks look for Russian window titles; the app takes its language from the system.
+      - name: Russian UI language for the window checks
+        shell: pwsh
+        run: |
+          Set-WinUserLanguageList -LanguageList ru-RU, en-US -Force
+          Set-WinUILanguageOverride -Language ru-RU
+          Set-Culture ru-RU
+          New-ItemProperty -Path 'HKCU:\Control Panel\Desktop' -Name PreferredUILanguages -PropertyType MultiString -Value 'ru-RU' -Force | Out-Null
+
+      - name: Language the app will use
+        shell: bash
+        run: node_modules/electron/dist/electron.exe test/golden/locale-probe.cjs | cat
+
       - name: Ported checks on the legacy daemon
         run: pnpm run test:golden
+
+      - name: Reports of the checks
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: golden-reports
+          path: |
+            test/golden/ported/*/result*.txt
+            test/golden/ported/*/*.log
+            test/golden/ported/*/data/**/logs/*.log
+          retention-days: 7
+          if-no-files-found: ignore
