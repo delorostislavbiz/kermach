@@ -1,68 +1,69 @@
-# Migration 02 — status, 01.12.2026
+# Migration 02 — status, 01.12.2026 (evening)
 
 Interim report for `docs/plan-migration-02-corrected.md`. Ukrainian: `migration-02-status-uk.md`.
-Branch `kermach-next` at `d888be6`, CI green (`ci` run 46736516500, `release-win` run 46726687940).
+Details of the golden suite: `test/golden/README.md`. Channel: `docs/channel-next.md`.
 
-## Done
+## Where the plan stands
 
 | Phase | State | Proof |
 |---|---|---|
-| 1. Toolchain | done | CI job `checks`: frozen install, layout, node-pty under Node 24 and Electron 44.5.1, typecheck (daemon 0 errors), fmt/lint, unit tests (24), app smoke in both channels |
-| 2. Installer and CI/CD | done | `release-win`: `Kermach-Next-Setup.exe` 117 MB, install smoke green; pre-release `next-v1.0.9-1` published, asset digest equals the build checksum |
-| 3. Golden tests | part | Tier A ported: 21 entry points green locally on the legacy daemon; CI job `golden` 18 green + 3 skipped (language) |
-| 4. Daemon on Effect | not started | — |
-| 5. Docs and handoff | this file, `docs/channel-next.md`, `test/golden/README.md` | — |
+| 1. Toolchain | done | CI job `checks`: frozen install, layout, node-pty under Node 24 and Electron 44.5.1, typecheck (`daemon` and `daemon/next` 0 errors), fmt/lint, tests, app smoke in both channels |
+| 2. Installer and CI/CD | done | `release-win` green; pre-release `next-v1.0.9-1`, asset digest equals the build checksum; install smoke incl. update over a running instance |
+| 3. Golden tests | mostly | Tier A: 21 entry points green on legacy. New scenarios: 25 (basics, handshake, lifecycle, hooks), 10 runs in a row green locally, no processes left |
+| 4. Daemon on Effect | started | Pure core: 2 modules with unit tests on legacy and next. Walking skeleton `dist/daemon-next.cjs`: **10 of 25** golden scenarios |
+| 5. Docs and handoff | this file | Report, ADRs, architecture update: not written |
 
-Not done in Phase 3: `harness.ts`, new scenarios (§6.3), transcripts (§6.4), Vitest wrappers, 10 green runs in a row.
+## Your three answers — what was done
 
-## Findings that change the plan
+1. **Daemon file for tests — "at your discretion".** `daemon/client.js` has `daemonEntry()`. `KERMACH_DAEMON_ENTRY` (absolute
+   existing path) replaces the file; an app whose code lies in `resources\app` ignores it, so the environment of a tab or of
+   the user cannot swap the daemon of an installed app. The plan's switch `KERMACH_DAEMON_IMPL=next` is there too.
+   Result: **11 checks** run on another daemon file (8 through `--daemon`, 3 through the app). Proven both ways: on a file
+   that throws all 11 fail, on `daemon/daemon.js` all pass. `t1216-launch` turned out not to depend on the daemon file.
+2. **Unit tests instead of the source-reading checks.** `daemon/next/core/keep-cursor.ts` and `input-box.ts` are verbatim
+   ports; `test/unit/core/*.test.mts` run the same fixtures on two providers — the legacy text (reference) and the port.
+   The count of assertions equals the ported checks (79 for `inputBox`/`boxWhy`). Each was seen red on a broken port.
+   Legacy `daemon/daemon.js` is not touched (rule 2). Left on the ported checks: the two `t1181` probes that need a real
+   pty; `searchOpen`/`pickOpen` (`main/`) and `claudeFieldOf` (`plugins/`) — not daemon code.
+3. **Window checks independent of the title.** Done another way, please confirm: the three checks start Electron with
+   `--lang=ru` (`app.getLocale()` follows the switch), because besides the title they assert other Russian texts.
+   On a GitHub runner the probe prints `getLocale: ru; preferred: en-US`.
 
-1. **`--daemon` fits 8 checks, not 13.** Four checks start the daemon through the app (`daemon/client.js` spawns the
-   `daemon.js` next to itself) — they need an override in a shared module. Three (`t1181-resize`, `t2152-field-mark`,
-   `t2059-safe/cursor-probe.js`) read the daemon source as text and pull functions out by name — a bundled daemon is
-   invisible to them. Table in `test/golden/README.md`. The safety net for Phase 4 is smaller than planned; decide
-   before the rewrite: a daemon override in `client.js`, and unit tests of the pure core instead of the three.
-2. **Two installed builds shared more than the plan listed** (found by listing everything written outside the data dir):
-   the notification activator CLSID (Electron writes `LocalServer32` with the exe path — clicks would go to the build
-   started last) and project automations in `<project>\.kermach\automations` (one tab event would start an automation
-   twice). `next` has its own CLSID and does not attach automation events. See `docs/channel-next.md`.
-3. **Three window checks need a Russian UI language**: they find the window by the title «Kermach — Проекты». The UI
-   language of a GitHub runner cannot be switched for a running session. They run locally and are skipped in CI with a
-   visible line. Fix on the check side: find the window by something other than the title.
-4. **Time limits of §6 are not met** by five ported checks (`t-warm-tab` ~180 s). They are unchanged.
+## Effect daemon — what exists
+
+`daemon/next/main.ts` → `vp pack` → `dist/daemon-next.cjs` (202 kB, Effect 4.1.7 inside the bundle: the daemon outlives app
+updates, a module loaded lazily from `node_modules` could be replaced under it). Done: log (same file and lines, `упал:`),
+pipe with the legacy pipe check, channel key, `hello` gate with `Data.TaggedError`, `list`, `shutdown`, idle exit that
+ignores `tray`. Node callbacks only put signals into one queue; one fiber applies them. One `Effect.runFork` at the entry.
+A command that is not ported answers `не перенесено: <cmd>`.
+
+Golden on `next`: handshake 5 of 5 on Node and on Electron-as-Node; idle 2; start, clean restart, log 3. Failing or
+skipped 15: they need terminals and the hook receiver. Next slices: `Pty` + `Screen` + session → basics and lifecycle;
+`HookReceiver` → hooks; then sleep and warm.
+
+## Findings
+
+- **Plan §6.3 vs the code:** "exit 0 → `exited`, non-zero → `error`" — the legacy daemon sends `exit` with
+  `state: 'exited'` for any code and removes the terminal from `list`. The scenarios follow the code.
+- The daemon does not reopen terminals after a restart — the app does. A daemon on the same data dir starts clean.
+- Two installed builds shared the notification activator CLSID and project automations (see `docs/channel-next.md`).
+- `t-warm-tab` wiped every `KERMACH_*` variable; two lines keep `KERMACH_DAEMON_ENTRY`.
+- Time limits of §6 are not met by five ported checks (`t-warm-tab` ~180 s). They are unchanged.
 
 ## Deviations from the plan
 
-- Typecheck: `scripts/typecheck.cjs` instead of `tsc -b` — `tsc` follows `require` into `plugins/` and `renderer/` and
-  counts their errors as the daemon's; the script counts per folder. Daemon type errors were fixed with JSDoc and casts only.
-- Electron 44 downloads its binary on first `require('electron')`, not at install — a separate CI step.
-- `build/stage.mts`, not `stage.ts` (Node prints a module-type warning for `.ts` here). It calls `rcedit` directly with
-  the same arguments as `make-exe.js`; `make-exe.js` is copied but not run (its shortcut and backup steps are for the
-  maintainer's machine).
-- `release-win` also runs on pushes to `kermach-next` that touch `build/**`: `workflow_dispatch` is unavailable while the
-  workflow is not on the default branch.
-- NSIS: the runner has 3.13 (locally 3.04 from the electron-builder cache) — the script compiles with both.
-- Install smoke installs the real artifact with `/D=<temp>` instead of a build with a test `NAME`; the runner has no
-  stable Kermach, and the test asserts that no stable record, data dir or scheduled task appears.
-- Automations in `next`: two one-line gates (Task Scheduler, tab events) instead of "plugin not registered"; the plugin
-  window still opens.
-- Updater in `next`: `check()` answers "no release". The text "updates come as GitHub pre-releases" is not added — it
-  needs new strings in four languages in `renderer/`.
-- `daemon-checks` lacked fixtures some checks need (`t1154-lostlines`, `t2152` `screens-gt` / `screens-old` / rules,
-  `t1463-input`, `t58-links`, `t127-codex`, `before-t1316`); added from the maintainer's tree with the working folder
-  replaced. `dev-data/projects.json` is synthetic. `t82-clear/real.js`, `real2.js` (real Claude) are not ported.
-- New in the tree, not in the plan: `test/smoke/` (the whole app, hidden, isolated data dir and pipe, both channels;
-  updater per channel) and `test/unit/` (channel identity, installer strings in four languages).
+- Typecheck: `scripts/typecheck.cjs` instead of `tsc -b` (tsc counts errors of `plugins/` and `renderer/` as the daemon's).
+- Electron 44 downloads its binary on first `require('electron')` — a separate CI step.
+- `build/stage.mts`, not `stage.ts`; `rcedit` is called directly; `make-exe.js` is copied but not run.
+- `release-win` also runs on pushes to `kermach-next` that touch `build/**` (`workflow_dispatch` needs the default branch).
+- NSIS 3.13 on the runner, 3.04 locally. Install smoke installs the real artifact with `/D=<temp>`.
+- Automations in `next`: two one-line gates instead of "plugin not registered". Updater: `check()` answers "no release";
+  the text about pre-releases is not added (needs strings in four languages in `renderer/`).
+- Fixtures missing in `daemon-checks` were added from the maintainer's tree; `dev-data/projects.json` is synthetic.
+- New, not in the plan: `test/smoke/`, `test/unit/`, `KERMACH_DAEMON_ENTRY`, `GOLDEN_RUNTIME`.
 
-## Observations
+## Not done
 
-- conpty delivers data after the `exit` event (wait ~500 ms before reading the last output).
-- After `shutdown` the app starts a new daemon and revives the tab — expected, noted because a test tripped on it.
-- `pnpm start` was not run by hand; the app start is covered by `test/smoke/run.cjs`.
-
-## Questions before Phase 4
-
-1. May `daemon/client.js` take the daemon file from an environment variable (tests only), so the four app-driven checks
-   can run on the new daemon?
-2. The three source-reading checks: rewrite as unit tests of the extracted functions, or keep them for the legacy daemon only?
-3. Window checks and language: change the checks to be title-independent, or keep them local-only?
+Scenarios for sleep and warm-up and for the `next` channel at the daemon level; frame recording and transcripts (§6.4);
+10 runs in a row in CI; Phase 4 from terminals on; cross-version, soak, cutover; final report, ADRs, architecture update;
+`THIRD-PARTY-NOTICES.txt` entry for Effect (when the bundle is shipped in the installer — it is not yet).
