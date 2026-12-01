@@ -26,7 +26,9 @@ node test/golden/ported.cjs --list
 
 `t1216-launch/quit.js`, `t1315-moved` and `t-warm-tab` find the app window by its Russian title and assert Russian
 texts. They start Electron with `--lang=ru` (`app.getLocale()` follows the switch), so the system language does not
-matter. `locale-probe.cjs` is run the same way as a guard; if it does not see Russian, the three are skipped with a
+matter (on a GitHub runner `t1216-launch` and `t1315-moved` pass this way). `t-warm-tab` is skipped there with a visible
+line: the runner window is narrower, the rule of the input field wraps and the check cannot find the field — it runs
+locally only. `locale-probe.cjs` is run the same way as a guard; if it does not see Russian, the three are skipped with a
 visible line.
 
 ## Scenarios on the harness (plan §6.1, §6.3)

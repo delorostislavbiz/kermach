@@ -24,7 +24,9 @@ const CHECKS = [
   ['t2152-field-mark', 'node', 'unit.js'],
   ['t141-own', 'electron-node', 'probe-own.js'],
   ['t1181-resize', 'node', 'gate.js'],
-  ['t-warm-tab', 'electron', 'win.js', 'ru'],
+  // 'wide': on a GitHub runner the window is narrower, the top rule of the input field with the conversation name wraps
+  // to a second row and the check cannot find the field (run 46745621187). Runs locally only.
+  ['t-warm-tab', 'electron', 'win.js', 'ru', 'wide'],
   ['t2099-utf8', 'electron', 'probe.js'],
   ['t2059-safe', 'node', 'settings-probe.js'],
   ['t2059-safe', 'node', 'counter-probe.js'],
@@ -95,7 +97,12 @@ console.log(
 
 let failed = 0;
 let skipped = 0;
-for (const [name, runtime, entry, needs] of todo) {
+for (const [name, runtime, entry, needs, screen] of todo) {
+  if (screen === 'wide' && process.env.GITHUB_ACTIONS) {
+    skipped++;
+    console.log(`skip ${name}/${entry}  needs a wide window: the runner's screen wraps the input field rule`);
+    continue;
+  }
   if (needs === 'ru' && !russian) {
     skipped++;
     console.log(`skip ${name}/${entry}  needs a Russian UI language (window titles)`);
@@ -167,6 +174,6 @@ const ran = todo.length - skipped;
 console.log(
   failed
     ? `PORTED: FAILED (${failed} of ${ran})`
-    : `PORTED: ok (${ran}${skipped ? `, skipped ${skipped}: no Russian UI language` : ''})`,
+    : `PORTED: ok (${ran}${skipped ? `, skipped ${skipped}: see the skip lines above` : ''})`,
 );
 process.exit(failed ? 1 : 0);
