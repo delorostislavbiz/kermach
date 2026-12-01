@@ -70,3 +70,36 @@ jobs:
         run: node test/smoke/run.cjs
         env:
           KERMACH_CHANNEL: next
+
+  # Golden checks of the legacy daemon (plan 6.2): the maintainer's own check scripts, ported.
+  golden:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Enable pnpm
+        run: corepack enable pnpm
+
+      - name: Get pnpm store path
+        id: store
+        shell: bash
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v6
+        with:
+          path: ${{ steps.store.outputs.path }}
+          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Fetch Electron binary
+        run: node -e "require('electron')"
+
+      - name: Ported checks on the legacy daemon
+        run: pnpm run test:golden
