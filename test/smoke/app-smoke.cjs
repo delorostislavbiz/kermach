@@ -1,0 +1,144 @@
+// App smoke test (plan Phase 1 acceptance): the app starts from the source tree and works as before.
+// Runs the real main/main.js inside Electron with its own data dir and daemon pipe; no window is ever shown.
+// Usage: electron test/smoke/app-smoke.cjs --project <dir>     (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PHASE=1|2)
+// Phase 1: windows load, daemon starts, a shell tab is created and answers. Phase 2 (second start, same data dir):
+// the tab created in phase 1 is still alive in the daemon; then the daemon is shut down.
+'use strict';
+const electron = require('electron');
+electron.dialog.showErrorBox = () => {};
+const fs = require('fs');
+const path = require('path');
+const OUT = process.env.SMOKE_OUT;
+const lines = [];
+const done = (ok) => {
+  lines.push(`RESULT: ${ok ? 'ok' : 'FAILED'}`);
+  try {
+    fs.writeFileSync(OUT, lines.join('\n') + '\n');
+  } catch {}
+  electron.app.exit(ok ? 0 : 1);
+};
+process.on('uncaughtException', (e) => {
+  lines.push(`uncaught: ${(e && e.stack) || e}`);
+  done(false);
+});
+
+const ROOT = path.join(__dirname, '..', '..');
+const PHASE = process.env.SMOKE_PHASE || '1';
+process.env.KERMACH_DATA = process.env.SMOKE_DATA;
+process.env.KERMACH_PIPE = process.env.SMOKE_PIPE;
+process.env.KERMACH_CODEX_LIMITS = '0';
+process.env.KERMACH_AGENT_LIMITS = '0';
+for (const k of ['KERMACH_SOUND', 'KERMACH_AUTOSTART', 'KERMACH_CARD', 'TERMINALUS_CARD', 'ELECTRON_RUN_AS_NODE'])
+  delete process.env[k];
+
+const { app, BrowserWindow } = electron;
+for (const k of ['show', 'showInactive', 'focus', 'restore', 'maximize']) BrowserWindow.prototype[k] = function () {};
+const errors = [];
+electron.dialog.showErrorBox = (_t, m) => {
+  errors.push(String(m));
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const wins = () => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed());
+
+app.whenReady().then(async () => {
+  let ok = true;
+  const check = (name, cond, extra = '') => {
+    lines.push(`${cond ? 'ok  ' : 'FAIL'} ${name}${extra ? ` — ${extra}` : ''}`);
+    if (!cond) ok = false;
+  };
+  try {
+    // Windows: wait until at least one window has finished loading.
+    let loaded = [];
+    for (let i = 0; i < 60 && !loaded.length; i++) {
+      await sleep(500);
+      loaded = wins().filter((w) => !w.webContents.isLoading() && w.webContents.getURL());
+    }
+    check(
+      'a window loaded',
+      loaded.length > 0,
+      wins()
+        .map((w) => path.basename(w.webContents.getURL().split('?')[0]))
+        .join(', '),
+    );
+    check(
+      'no window is visible',
+      wins().every((w) => !w.isVisible()),
+    );
+    check('no error dialogs', errors.length === 0, errors.join(' | ').slice(0, 300));
+
+    // Daemon: connect with the real client on the isolated pipe.
+    const client = require(path.join(ROOT, 'daemon', 'client.js'));
+    const c = await client.connect({ log: () => {} });
+    const list0 = await c.request('list', {});
+    check('daemon answers on the isolated pipe', Array.isArray(list0.sessions), `terminals: ${list0.sessions.length}`);
+    if (PHASE === '1') {
+      // Tray icon: a child process of this app started with --tray.
+      const q = `Get-CimInstance Win32_Process -Filter "ParentProcessId=${process.pid}" | Where-Object { $_.CommandLine -like '*--tray*' } | Measure-Object | ForEach-Object { $_.Count }`;
+      let tray = 0;
+      for (let i = 0; i < 10 && !tray; i++) {
+        await sleep(1000);
+        try {
+          tray =
+            Number(
+              require('child_process')
+                .execFileSync('powershell', ['-NoProfile', '-Command', q], { encoding: 'utf8', windowsHide: true })
+                .trim(),
+            ) || 0;
+        } catch {}
+      }
+      check('tray process started', tray > 0, `processes: ${tray}`);
+      const made = await c.request('create', {
+        kind: 'shell',
+        file: process.env.ComSpec || 'cmd.exe',
+        args: [],
+        cwd: process.env.SMOKE_PROJECT,
+        project: process.env.SMOKE_PROJECT,
+        cols: 100,
+        rows: 30,
+        title: 'smoke',
+      });
+      const sid = made.session && made.session.sid;
+      check('shell tab created', !!sid, `pid ${made.session && made.session.pid}`);
+      await c.request('write', { sid, data: 'echo smoke-marker\r' });
+      let text = '';
+      // The marker appears twice when the command has run: once typed, once printed.
+      for (let i = 0; i < 20 && (text.match(/smoke-marker/g) || []).length < 2; i++) {
+        await sleep(500);
+        text = String((await c.request('read', { sid })).text || '');
+      }
+      check('shell tab answers', (text.match(/smoke-marker/g) || []).length >= 2);
+      fs.writeFileSync(path.join(process.env.SMOKE_DATA, 'smoke-sid.txt'), `${sid} ${made.session.pid}`);
+    } else {
+      const [sid, oldPid] = fs.readFileSync(path.join(process.env.SMOKE_DATA, 'smoke-sid.txt'), 'utf8').split(' ');
+      check(
+        'tab survived closing the app',
+        list0.sessions.some((s) => s.sid === sid),
+        sid,
+      );
+      await c.request('shutdown', {}).catch(() => {});
+      await sleep(3000);
+      // The app starts a new daemon when the old one is gone, so "nobody answers" is not expected here:
+      // the old daemon must have dropped its terminals, and the runner kills whatever is left by PID.
+      const c2 = await client.connect({}).catch(() => null);
+      const after = c2 ? (await c2.request('list', {})).sessions : [];
+      if (c2) c2.close();
+      let oldAlive = true;
+      try {
+        process.kill(Number(oldPid), 0);
+      } catch {
+        oldAlive = false;
+      }
+      check('daemon shutdown killed the terminal process', !oldAlive, `old pid ${oldPid}`);
+      lines.push(
+        `info terminals in the daemon after shutdown: ${after.map((x) => `${x.sid === sid ? 'same tab' : 'other'} pid ${x.pid}`).join(', ') || 'none'}`,
+      );
+    }
+  } catch (e) {
+    lines.push(`error: ${(e && e.stack) || e}`);
+    ok = false;
+  }
+  done(ok);
+});
+
+process.argv.push('--project', process.env.SMOKE_PROJECT);
+require(path.join(ROOT, 'main', 'main.js'));

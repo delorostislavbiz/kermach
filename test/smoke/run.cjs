@@ -1,0 +1,55 @@
+// Runner for the app smoke test: two starts of the app on one isolated data dir, then cleanup by PID.
+// Usage: node test/smoke/run.cjs
+'use strict';
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawnSync, execFileSync } = require('child_process');
+
+const ROOT = path.join(__dirname, '..', '..');
+const electron = String(require('electron'));
+const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-smoke-'));
+const data = path.join(base, 'data');
+const project = path.join(base, 'project');
+fs.mkdirSync(data);
+fs.mkdirSync(project);
+const pipe = `\\\\.\\pipe\\kermach-smoke-${process.pid}`;
+const env = { ...process.env, SMOKE_DATA: data, SMOKE_PIPE: pipe, SMOKE_PROJECT: project };
+delete env.ELECTRON_RUN_AS_NODE;
+
+let failed = false;
+for (const phase of ['1', '2']) {
+  const out = path.join(base, `phase${phase}.txt`);
+  const r = spawnSync(electron, [path.join(__dirname, 'app-smoke.cjs')], {
+    cwd: ROOT,
+    env: { ...env, SMOKE_PHASE: phase, SMOKE_OUT: out },
+    stdio: 'ignore',
+    timeout: 120000,
+    windowsHide: true,
+  });
+  let text = '';
+  try {
+    text = fs.readFileSync(out, 'utf8');
+  } catch {}
+  console.log(`--- start ${phase} (exit ${r.status})\n${text || 'no result file'}`);
+  if (r.status !== 0 || !/RESULT: ok/.test(text)) failed = true;
+}
+
+// Cleanup: the daemon of this run, found by its data dir on the command line, killed as a tree by PID. Never by name.
+if (process.platform === 'win32') {
+  try {
+    const q = `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*${base.replace(/'/g, "''")}*' -or $_.CommandLine -like '*kermach-smoke-${process.pid}*' } | ForEach-Object { $_.ProcessId }`;
+    const pids = execFileSync('powershell', ['-NoProfile', '-Command', q], { encoding: 'utf8', windowsHide: true })
+      .split(/\s+/)
+      .filter(Boolean);
+    for (const pid of pids) spawnSync('taskkill', ['/T', '/F', '/PID', pid], { stdio: 'ignore', windowsHide: true });
+    console.log(`left after the run and killed: ${pids.length}`);
+  } catch (e) {
+    console.log(`cleanup query failed: ${e.message}`);
+  }
+}
+try {
+  fs.rmSync(base, { recursive: true, force: true });
+} catch {}
+console.log(failed ? 'SMOKE: FAILED' : 'SMOKE: ok');
+process.exit(failed ? 1 : 0);

@@ -60,3 +60,7 @@ jobs:
 
       - name: Unit tests
         run: pnpm run test
+
+      # The real app from the source tree, hidden, on its own data dir and daemon pipe.
+      - name: App smoke test
+        run: pnpm run test:smoke
