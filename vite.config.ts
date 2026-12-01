@@ -1,0 +1,53 @@
+import { defineConfig } from 'vite-plus';
+
+// Formatter and linter run on new and converted code only (plan 1.5): the legacy code is not reformatted.
+// Everything that existed before the migration is listed here; new folders are checked by default.
+const LEGACY = [
+  'bin/**',
+  'daemon/*.js',
+  'main/**',
+  'plugins/**',
+  'renderer/**',
+  'fonts/**',
+  'icons/**',
+  'docs/**',
+  'build/kermach-setup.nsi',
+  'build/make-setup.js',
+  'build/update-stop.js',
+  'build/make-exe.js',
+  'test/golden/ported/**',
+  '.agents/**',
+  '.claude/**',
+  'dist/**',
+  'out/**',
+  '*.md',
+  'pnpm-lock.yaml',
+  'skills-lock.json',
+];
+
+export default defineConfig({
+  fmt: {
+    ignorePatterns: LEGACY,
+    singleQuote: true,
+    semi: true,
+    printWidth: 120,
+  },
+  lint: {
+    ignorePatterns: LEGACY,
+    rules: {
+      'no-empty': 'warn',
+    },
+  },
+  // Daemon bundle (plan 1.6, used from Phase 4): daemon/next/main.ts -> dist/daemon-next.cjs.
+  pack: {
+    entry: { 'daemon-next': 'daemon/next/main.ts' },
+    outDir: 'dist',
+    format: ['cjs'],
+    platform: 'node',
+    target: 'node24',
+    sourcemap: true,
+    dts: false,
+    clean: true,
+    external: ['node-pty', '@xterm/headless', '@xterm/addon-serialize', 'electron'],
+  },
+});

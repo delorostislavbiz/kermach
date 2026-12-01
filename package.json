@@ -1,15 +1,16 @@
 {
   "name": "kermach",
-  "productName": "Kermach",
   "version": "1.0.9",
   "private": true,
   "main": "main/main.js",
-  "packageManager": "pnpm@11.29.0",
   "scripts": {
     "start": "electron .",
     "typecheck": "node scripts/typecheck.cjs",
     "verify:layout": "node scripts/verify-layout.cjs",
-    "verify:pty": "node scripts/verify-pty.cjs"
+    "verify:pty": "node scripts/verify-pty.cjs",
+    "check": "vp check",
+    "test": "vp test run --passWithNoTests",
+    "build:daemon": "vp pack"
   },
   "dependencies": {
     "@xterm/addon-fit": "0.11.0",
@@ -25,5 +26,7 @@
     "electron": "44.5.1",
     "typescript": "^7.0.2",
     "vite-plus": "^1.8.0"
-  }
+  },
+  "packageManager": "pnpm@11.29.0",
+  "productName": "Kermach"
 }

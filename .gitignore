@@ -1,3 +1,4 @@
 node_modules/
 docs/foldkit/
-docs/solid/
+docs/solid/dist/
+out/

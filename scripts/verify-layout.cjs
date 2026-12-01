@@ -12,7 +12,8 @@ const FILES = [
   win ? 'node_modules/node-pty/prebuilds/win32-x64/conpty.node' : 'node_modules/node-pty/package.json',
 ];
 // Electron is a dev dependency: present in the repo, absent in the staged app (it ships separately there).
-if (!process.argv[2]) FILES.push(win ? 'node_modules/electron/dist/electron.exe' : 'node_modules/electron/package.json');
+if (!process.argv[2])
+  FILES.push(win ? 'node_modules/electron/dist/electron.exe' : 'node_modules/electron/package.json');
 
 const errors = [];
 for (const rel of FILES) {
@@ -21,8 +22,16 @@ for (const rel of FILES) {
   for (const part of rel.split('/')) {
     cur = path.join(cur, part);
     let st;
-    try { st = fs.lstatSync(cur); } catch (e) { bad = `missing: ${path.relative(root, cur)}`; break; }
-    if (st.isSymbolicLink()) { bad = `symlink or junction in path: ${path.relative(root, cur)}`; break; }
+    try {
+      st = fs.lstatSync(cur);
+    } catch {
+      bad = `missing: ${path.relative(root, cur)}`;
+      break;
+    }
+    if (st.isSymbolicLink()) {
+      bad = `symlink or junction in path: ${path.relative(root, cur)}`;
+      break;
+    }
   }
   if (!bad && !fs.lstatSync(path.join(root, rel)).isFile()) bad = `not a file: ${rel}`;
   if (bad) errors.push(`${rel} — ${bad}`);

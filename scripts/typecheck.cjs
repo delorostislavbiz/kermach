@@ -16,7 +16,11 @@ const PROJECTS = [
 const all = process.argv.includes('--all');
 let failed = false;
 for (const p of PROJECTS) {
-  const r = spawnSync(process.execPath, [tsc, '-p', path.join(p.dir, 'tsconfig.json'), '--pretty', 'false'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const r = spawnSync(process.execPath, [tsc, '-p', path.join(p.dir, 'tsconfig.json'), '--pretty', 'false'], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
   const lines = (r.stdout || '').split(/\r?\n/).filter((l) => /error TS\d+/.test(l));
   const own = lines.filter((l) => l.replace(/\\/g, '/').startsWith(`${p.dir}/`));
   if (r.error || (r.status !== 0 && !lines.length)) {
@@ -24,7 +28,9 @@ for (const p of PROJECTS) {
     failed = true;
     continue;
   }
-  console.log(`${p.dir}: ${own.length} error(s)${p.strict ? '' : ' (baseline, not enforced)'}; ${lines.length - own.length} in files pulled in from other folders`);
+  console.log(
+    `${p.dir}: ${own.length} error(s)${p.strict ? '' : ' (baseline, not enforced)'}; ${lines.length - own.length} in files pulled in from other folders`,
+  );
   if (p.strict && own.length) {
     failed = true;
     for (const l of own) console.error(`  ${l}`);
