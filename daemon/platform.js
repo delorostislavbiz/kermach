@@ -21,13 +21,15 @@ function dataDir({ platform, env, home, name = 'Kermach' }) {
 /**
  * Какую папку данных брать (t1304). Порядок: папка data рядом с exe (портативный режим, без переезда) → Kermach →
  * старая TERMINALUS, если есть только она (move — переехать, когда её никто не держит) → Kermach.
- * @param {{ platform: string, env: NodeJS.ProcessEnv, home: string, execPath: string, exists: (f: string) => boolean }} o
+ * @param {{ platform: string, env: NodeJS.ProcessEnv, home: string, execPath: string, exists: (f: string) => boolean, channel?: string }} o
  * @returns {{ dir: string, portable: boolean, move: { from: string, to: string } | null }}
  */
-function pickDataDir({ platform, env, home, execPath, exists }) {
+function pickDataDir({ platform, env, home, execPath, exists, channel = '' }) {
   const p = platform === 'win32' ? path.win32 : path.posix;
   const portable = p.join(p.dirname(execPath), 'data');
   if (execPath && exists(portable)) return { dir: portable, portable: true, move: null };
+  // Channel "next" (plan 5.3): its own folder, and it never takes over the old TERMINALUS folder.
+  if (channel) return { dir: dataDir({ platform, env, home, name: appName(channel) }), portable: false, move: null };
   const dir = dataDir({ platform, env, home });
   const old = dataDir({ platform, env, home, name: 'TERMINALUS' });
   if (exists(dir) || !exists(old)) return { dir, portable: false, move: null };
@@ -50,6 +52,24 @@ function pipePath({ platform, user, dataDir: dir, portable = false, name = 'kerm
   const p = path.posix.join(dir, 'daemon.sock');
   return Buffer.byteLength(p) <= SOCK_MAX ? p : `/tmp/${name}-${user}.sock`;
 }
+
+/**
+ * Build channel (plan 5.3). '' is the stable app and today's behaviour; 'next' is the experimental build with its own
+ * install folder, data dir and daemon pipe. Source: KERMACH_CHANNEL (dev runs, wins when set), else the "channel" field
+ * of package.json (written by the installer staging). Any value other than 'next' means stable.
+ * @param {NodeJS.ProcessEnv} env @param {() => any} [readPackage] @returns {'' | 'next'}
+ */
+function channelOf(env, readPackage = () => require('../package.json')) {
+  const v = env.KERMACH_CHANNEL;
+  if (v !== undefined) return v === 'next' ? 'next' : '';
+  try { return readPackage().channel === 'next' ? 'next' : ''; } catch { return ''; }
+}
+
+/** Folder and product name for a channel. @param {string} channel @returns {string} */
+function appName(channel) { return channel === 'next' ? 'Kermach-Next' : 'Kermach'; }
+
+/** Daemon pipe name prefix for a channel. @param {string} channel @returns {string} */
+function pipeName(channel) { return channel === 'next' ? 'kermach-next' : 'kermach'; }
 
 /**
  * Переменная программы (t1307): KERMACH_<имя>, нет её — TERMINALUS_<имя>. Старое имя остаётся у вкладок,
@@ -102,4 +122,4 @@ function nodeCommand({ platform, pathEnv = '', execPath = '', electron = false, 
   return 'node';
 }
 
-module.exports = { dataDir, pickDataDir, pipePath, envOf, defaultCwd, nodeFile, nodeCommand, shellArg, SOCK_MAX };
+module.exports = { channelOf, appName, pipeName, dataDir, pickDataDir, pipePath, envOf, defaultCwd, nodeFile, nodeCommand, shellArg, SOCK_MAX };

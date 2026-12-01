@@ -38,8 +38,10 @@ const PROTOCOL_VERSION = 1;
 const USER = os.userInfo().username;
 const ENV_DATA = platform.envOf(process.env, 'DATA');
 const ENV_PIPE = platform.envOf(process.env, 'PIPE');
+// Build channel (plan 5.3): '' — stable, 'next' — experimental build with its own data dir and pipe.
+const CHANNEL = platform.channelOf(process.env);
 const picked = ENV_DATA ? null
-  : platform.pickDataDir({ platform: process.platform, env: process.env, home: os.homedir(), execPath: process.execPath, exists: (f) => fs.existsSync(f) });
+  : platform.pickDataDir({ platform: process.platform, env: process.env, home: os.homedir(), execPath: process.execPath, exists: (f) => fs.existsSync(f), channel: CHANNEL });
 /** Что вышло с переездом старой папки — строка для main.log (пишет main.js); '' — переезда не было. */
 let MOVE_NOTE = '';
 
@@ -72,10 +74,11 @@ if (picked && picked.move && process.type === 'browser' && !process.argv.include
   }
 }
 const DATA_DIR = ENV_DATA || /** @type {{ dir: string }} */ (picked).dir;
-const PIPE = ENV_PIPE || platform.pipePath({ platform: process.platform, user: USER, dataDir: DATA_DIR, portable: !!picked && picked.portable });
+const PIPE = ENV_PIPE || platform.pipePath({ platform: process.platform, user: USER, dataDir: DATA_DIR, portable: !!picked && picked.portable, name: platform.pipeName(CHANNEL) });
 // Канал демона до t1307 (terminalus-<user>): живой старый демон слушает его до своего перезапуска, клиент пробует его вторым.
 // Свой канал из окружения и портативная копия (старых демонов у неё нет) — без запасного; совпало с PIPE (macOS: сокет в папке) — тоже.
-const OLD_PIPE = ENV_PIPE || (picked && picked.portable) ? ''
+// Channel "next" has no legacy pipe: neither the daemon's exit-if-alive check nor the client's fallback apply to it.
+const OLD_PIPE = ENV_PIPE || (picked && picked.portable) || CHANNEL ? ''
   : platform.pipePath({ platform: process.platform, user: USER, dataDir: DATA_DIR, name: 'terminalus' });
 const LEGACY_PIPE = OLD_PIPE === PIPE ? '' : OLD_PIPE;
 // Ключ канала (t275): демон пишет его сюда при запуске, клиент шлёт в hello. Без него канал открыт любому процессу пользователя.
@@ -105,4 +108,4 @@ function lineReader(onMessage) {
 /** @param {any} msg */
 const frame = (msg) => JSON.stringify(msg) + '\n';
 
-module.exports = { PROTOCOL_VERSION, PIPE, LEGACY_PIPE, DATA_DIR, MOVE_NOTE, KEY_FILE, STATES, lineReader, frame };
+module.exports = { PROTOCOL_VERSION, CHANNEL, PIPE, LEGACY_PIPE, DATA_DIR, MOVE_NOTE, KEY_FILE, STATES, lineReader, frame };
