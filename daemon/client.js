@@ -221,6 +221,20 @@ async function connectSettled(o) {
 }
 
 /**
+ * [kermach-next] The daemon file to start. `KERMACH_DAEMON_ENTRY` replaces it for tests of another daemon build.
+ * An installed app ignores the variable: its code lies in `resources\app`, and nothing in the environment of the user
+ * or of a tab may point the app, or the CLI of the installed app, at another file.
+ * @param {{ env?: NodeJS.ProcessEnv, dir?: string }} [o] for tests
+ */
+function daemonEntry(o = {}) {
+  const dir = o.dir || __dirname;
+  const other = String((o.env || process.env).KERMACH_DAEMON_ENTRY || '');
+  const installed = /[\\/]resources[\\/]app[\\/]/i.test(dir + path.sep);
+  if (other && !installed && path.isAbsolute(other) && fs.existsSync(other)) return other;
+  return path.join(dir, 'daemon.js');
+}
+
+/**
  * Запустить демона отдельно от себя, без окна. Возвращает, каким способом запущен.
  * На Windows — через rundll32 (ShellExecute): так демон не получает по наследству дескрипторы нашего процесса.
  * Прямой spawn из Electron в первые секунды отдаёт демону служебный канал, который Chromium открыл для своего процесса.
@@ -237,7 +251,7 @@ function spawnDaemon() {
     windowsHide: true,
     env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
   };
-  const entry = path.join(__dirname, 'daemon.js');
+  const entry = daemonEntry();
   const rundll = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'rundll32.exe');
   if (process.platform === 'win32' && fs.existsSync(rundll)) {
     spawn(rundll, ['shell32.dll,ShellExec_RunDLL', process.execPath, entry], opts).unref();
@@ -247,4 +261,4 @@ function spawnDaemon() {
   return 'напрямую';
 }
 
-module.exports = { connect, ensureDaemon, DaemonClient, ANSWER_MS };
+module.exports = { connect, ensureDaemon, DaemonClient, ANSWER_MS, daemonEntry };

@@ -16,7 +16,7 @@ const DATA = path.join(__dirname, 'data', Date.now().toString(36));
   delete env.ELECTRON_RUN_AS_NODE;
   delete env.KERMACH_SOUND;
   const code = await new Promise((resolve) => {
-    const p = spawn(ELECTRON, [path.join(__dirname, 'ui.js')], { cwd: ROOT, env, stdio: 'ignore' });
+    const p = spawn(ELECTRON, ['--lang=ru', path.join(__dirname, 'ui.js')], { cwd: ROOT, env, stdio: 'ignore' });
     const timer = setTimeout(() => { try { p.kill(); } catch {} }, 170000);
     p.on('exit', (c) => { clearTimeout(timer); resolve(c); });
   });

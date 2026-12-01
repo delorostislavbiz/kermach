@@ -51,7 +51,10 @@ const ok = (cond, msg) => { lines.push(`${cond ? 'да ' : 'НЕТ'}  ${stamp()}
 const info = (msg) => { lines.push(`     ${stamp()}  ${msg}`); save(); };
 
 // Окружение: убрать всё от сессии, которая запускает пробу (вложенный claude не должен считать себя дочерним, хуки — не в программу Ростислава).
+// [kermach-next] KERMACH_DAEMON_ENTRY survives the cleanup: the same check on another daemon file (plan 6.2).
+const DAEMON_ENTRY = process.env.KERMACH_DAEMON_ENTRY;
 for (const k of Object.keys(process.env)) if (/^(CLAUDE|KERMACH_|TERMINALUS_|ORCA_)/i.test(k)) delete process.env[k];
+if (DAEMON_ENTRY) process.env.KERMACH_DAEMON_ENTRY = DAEMON_ENTRY;
 fs.mkdirSync(path.join(DATA, 'tmp'), { recursive: true });
 const LOGS = path.join(DATA, 'logs-fake');
 fs.mkdirSync(LOGS, { recursive: true });

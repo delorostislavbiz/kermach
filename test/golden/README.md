@@ -15,17 +15,26 @@ node test/golden/ported.cjs --list
 | Group | Checks | `--daemon` |
 |---|---|---|
 | Start the daemon file themselves | `t85-daemon`, `t333-title`, `t334-states`, `t1210-hooks`, `t82-clear`, `t1013-race`, `t1464-redraw`, `t1316-legacy` | yes |
-| Start the daemon through the app (`daemon/client.js` spawns `daemon.js` next to itself) | `t1216-launch`, `t1315-moved`, `t-warm-tab` (plan name `t2039-warm-tab`), `t2099-utf8` | no — needs an override in `daemon/client.js`, a shared module |
+| Start the daemon through the app | `t1315-moved`, `t-warm-tab` (plan name `t2039-warm-tab`), `t2099-utf8` | yes — the runner sets `KERMACH_DAEMON_ENTRY`, `daemon/client.js` takes the file from it (never in an installed app: `daemonEntry()`, unit test `test/unit/daemon-entry.test.mts`) |
+| Checks how the app quits; green even on a daemon file that throws | `t1216-launch` | not about the daemon file |
 | Read the daemon **source text** and pull functions out of it by name | `t1181-resize`, `t2152-field-mark`, `t2059-safe/cursor-probe.js` | no — they cannot see a bundled daemon; candidates for unit tests of the pure core (plan §7.1) |
 | Test other modules (`daemon/own-root.js`, `main/` settings and stores) | `t141-own`, the rest of `t2059-safe` | not about the daemon file |
 
-`--daemon` was checked both ways: with a file that throws on start the checks fail, with `daemon/daemon.js` all 8 pass.
+`--daemon` was checked both ways: with a file that throws on start all 11 checks fail, with `daemon/daemon.js` all 11 pass.
 
 ## Language
 
-`t1216-launch/quit.js`, `t1315-moved` and `t-warm-tab` find the app window by its Russian title, and the app takes its
-language from the system. On a machine with another UI language (GitHub runners) they are skipped with a visible line.
-`locale-probe.cjs` prints what Electron sees.
+`t1216-launch/quit.js`, `t1315-moved` and `t-warm-tab` find the app window by its Russian title and assert Russian
+texts. They start Electron with `--lang=ru` (`app.getLocale()` follows the switch), so the system language does not
+matter. `locale-probe.cjs` is run the same way as a guard; if it does not see Russian, the three are skipped with a
+visible line.
+
+## Scenarios on the harness (plan §6.1, §6.3)
+
+`test/golden/harness.ts` starts a real daemon on its own data dir and pipe and drives it through the real
+`daemon/client.js`; `GOLDEN_IMPL=next` points it at `dist/daemon-next.cjs`. `test/golden/scenarios/*.test.mts` run in
+`pnpm test`: basics (6), handshake on a raw socket (5), terminal lifecycle (6), hook receiver (8). Ten runs in a row
+were green locally with no processes left.
 
 ## Time
 
@@ -43,5 +52,5 @@ The plan asks for < 30 s per test and < 60 s for Electron checks. Not met by `t-
 
 ## Not done yet
 
-Harness `harness.ts` with frame recording, new scenarios (§6.3), transcripts (§6.4), Vitest wrappers,
-10 green runs in a row.
+Scenarios for sleep and warm-up and for the `next` channel at the daemon level, frame recording and transcripts (§6.4),
+unit tests instead of the three source-reading checks.

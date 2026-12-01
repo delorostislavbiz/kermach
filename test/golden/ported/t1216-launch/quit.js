@@ -50,7 +50,7 @@ const env = {
 };
 delete env.ELECTRON_RUN_AS_NODE;
 delete env.Path;
-const launch = () => spawn(ELECTRON, [path.join(HERE, 'launch.js')], { cwd: ROOT, env, stdio: 'ignore' });
+const launch = () => spawn(ELECTRON, ['--lang=ru', path.join(HERE, 'launch.js')], { cwd: ROOT, env, stdio: 'ignore' });
 
 async function cleanup() {
   try {

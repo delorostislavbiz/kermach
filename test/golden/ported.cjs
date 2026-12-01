@@ -51,12 +51,16 @@ const TAKES_DAEMON = [
   't1464-redraw',
   't1316-legacy',
 ];
+// These start the daemon through the app: daemon/client.js takes the file from KERMACH_DAEMON_ENTRY (not in an installed app).
+// t1216-launch is not here: it stays green on a daemon file that throws — it checks how the app quits, not the daemon.
+const VIA_APP = ['t1315-moved', 't-warm-tab', 't2099-utf8'];
 const only = process.argv.slice(2).filter((a, i) => !a.startsWith('--') && i + 2 !== di + 1);
 const todo = CHECKS.filter(
   ([n, , e]) =>
-    (!only.length || only.includes(n) || only.includes(`${n}/${e}`)) && (!OTHER || TAKES_DAEMON.includes(n)),
+    (!only.length || only.includes(n) || only.includes(`${n}/${e}`)) &&
+    (!OTHER || TAKES_DAEMON.includes(n) || VIA_APP.includes(n)),
 );
-if (OTHER) console.log(`daemon: ${OTHER} (${todo.length} checks take --daemon)`);
+if (OTHER) console.log(`daemon: ${OTHER} (${todo.length} checks can run on it)`);
 const electron = String(require('electron'));
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-ported-'));
 
@@ -76,7 +80,9 @@ function leftovers() {
 
 // Checks marked 'ru' find the app window by its Russian title ("Kermach — Проекты"). The app takes its language from the
 // system, so on a machine with another UI language they cannot pass and are skipped, loudly. GitHub runners are English.
-const probe = spawnSync(electron, [path.join(__dirname, 'locale-probe.cjs')], {
+// [kermach-next] The window checks start Electron with --lang=ru (app.getLocale() follows the switch), so the system
+// language no longer matters; the probe runs the same way and stays as a guard.
+const probe = spawnSync(electron, ['--lang=ru', path.join(__dirname, 'locale-probe.cjs')], {
   env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'ELECTRON_RUN_AS_NODE')),
   encoding: 'utf8',
   timeout: 60000,
@@ -99,13 +105,19 @@ for (const [name, runtime, entry, needs] of todo) {
   for (const k of Object.keys(env))
     if (/^(KERMACH|TERMINALUS)_(DATA|PIPE|CARD|CHANNEL|AUTOSTART|SOUND|HOOK_|TAB_KEY)/.test(k)) delete env[k];
   delete env.ELECTRON_RUN_AS_NODE;
+  delete env.KERMACH_DAEMON_ENTRY;
+  if (OTHER && VIA_APP.includes(name)) env.KERMACH_DAEMON_ENTRY = OTHER;
   // electron-node: the Electron binary as Node (node-pty built for Electron), no window.
   if (runtime === 'electron-node') env.ELECTRON_RUN_AS_NODE = '1';
   fs.mkdirSync(env.KERMACH_CHECK_DIR, { recursive: true });
   const t0 = Date.now();
   const r = spawnSync(
     runtime !== 'node' ? electron : process.execPath,
-    [path.join(DIR, name, entry), ...(OTHER ? ['--daemon', OTHER] : [])],
+    [
+      ...(runtime === 'electron' && needs === 'ru' ? ['--lang=ru'] : []),
+      path.join(DIR, name, entry),
+      ...(OTHER && TAKES_DAEMON.includes(name) ? ['--daemon', OTHER] : []),
+    ],
     {
       cwd: path.join(DIR, name),
       env,
