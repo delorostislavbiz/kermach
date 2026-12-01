@@ -1,0 +1,4 @@
+nodeLinker: hoisted
+allowBuilds:
+  electron: true   # postinstall downloads the Electron binary
+  node-pty: true   # prebuilds should make this a no-op; allowed for the fallback
