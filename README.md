@@ -1,59 +1,87 @@
 # Kermach
 
-Термінали для Claude Code і Codex на Electron. Кожен проєкт відкривається в окремому вікні.
-Агенти працюють в окремому фоновому процесі, тому не зупиняються, коли закриваєш вікно.
-Відкрив вікно знову — вкладки та їхній вивід на місці.
+Terminals for Claude Code and Codex on Electron. Each project opens in its own window.
+Agents run in a separate background process, so they keep working when you close the window.
+Open the window again and the tabs with their output are still there.
 
-Перевірено на Windows 10 і 11, 64 біти.
+Tested on Windows 10 and 11, 64-bit.
 
-Аналізуєте цей код або вирішуєте, чи ставити? Прочитайте [FOR-REVIEWERS.md](FOR-REVIEWERS.md): що це, сильні й слабкі місця, кому не ставити.
+Українською: [README-uk.md](README-uk.md).
 
-## Що вміє
+Reviewing this code or deciding whether to install it? Read [FOR-REVIEWERS.md](FOR-REVIEWERS.md) (Ukrainian):
+what it is, strengths and weaknesses, who should not install it.
 
-Повний опис усіх функцій — у файлі [FUNCTIONS.md](FUNCTIONS.md). Коротко:
+## What it does
 
-- Список проєктів: у кожного свій колір і значок, кожен відкривається у своєму вікні. Групи, закріплення, пошук.
-- У вікні проєкту — вкладки Claude, Codex, інших агентів (Gemini, Grok, Antigravity) і звичайний термінал PowerShell. Розкладки на 2–4 термінали.
-- Агенти не зупиняються, коли закриваєш вікно. Після перезавантаження комп'ютера розмови Claude і Codex продовжуються з того самого місця.
-- Агент закінчив роботу або чекає відповіді — звучить сигнал, приходить сповіщення, на вкладці з'являється позначка.
-- Telegram: якщо ви не відповіли в Kermach за кілька хвилин, питання агента приходить у вашу групу в Telegram. Відповідь звідти потрапляє назад до агента.
-- «Дашборд» — одне вікно з усіма закріпленими проєктами смугами: «Чекає на тебе», «Працює», «Закінчив, ти ще не дивився», «Тихо».
-- Головна вкладка проєкту: сюди приходять повідомлення про картки. Поруч можна відкрити супутні сесії — окремі вкладки для однієї теми.
-- Точки повернення: знімок файлів проєкту після кожної відповіді агента, відкат однією кнопкою.
-- Копії проєкту (git worktree) для великих або ризикованих правок.
-- Команда `kermach` для агентів: агент сам читає браузер, запускає картки, шукає по коду, бачить інші вкладки.
-- Плагіни:
-  - «Роадмап» — дошка карток проєкту: картку можна віддати агентові, окремий перевіряльник дивиться, чи її виконано. Картка, що зупинилася, не стоїть мовчки: програма пише про неї головній вкладці;
-  - «Справи» — список завдань для людини: терміни, повтори, мітки, нагадування;
-  - «Історія» — минулі розмови з агентами, пошук і продовження;
-  - «Кредити» — завдання і пачки запитів на кредитах API: витрати за місяць, залишок нарахування, результати пачок у папці проєкту;
-  - сцена для стримів: сторінка для OBS, де видно роботу агентів над картками вибраного проєкту (типово вимкнена);
-  - вбудований браузер: агент читає сторінку, а з вашого дозволу натискає й заповнює поля;
-  - автоматизації: завдання для агента за розкладом через Планувальник завдань Windows;
-  - «Файли» — дерево папки проєкту і пошук;
-  - Git — гілка, змінені файли, зміни порядково;
-  - редактор Markdown;
-  - залишок лімітів Claude і Codex;
-  - «Промпти» — які файли з інструкціями отримає агент;
-  - кольорові теми;
-  - інтерфейс українською, англійською та німецькою;
-  - кольорова рамка вікна проєкту.
+The full description of every feature is in [FUNCTIONS.md](FUNCTIONS.md) (Ukrainian). In short:
 
-## Що потрібно
+- Project list: each project has its own colour and icon and opens in its own window. Groups, pinning, search.
+- A project window holds tabs for Claude, Codex and other agents (Gemini, Grok, Antigravity) and a plain PowerShell terminal. Layouts with 2–4 terminals.
+- Agents do not stop when you close the window. After a reboot, Claude and Codex conversations continue from the same place.
+- When an agent finishes or waits for an answer, you get a sound, a notification and a mark on the tab.
+- Telegram: if you have not answered in Kermach for a few minutes, the agent's question arrives in your Telegram group. Your reply goes back to the agent.
+- Dashboard: one window with all pinned projects in lanes — "Waiting for you", "Working", "Finished, not yet seen", "Quiet".
+- The project's main tab receives messages about cards. Companion sessions can be opened next to it: separate tabs for one topic.
+- Restore points: a snapshot of the project files after every agent reply, rollback with one button.
+- Project copies (git worktree) for large or risky changes.
+- The `kermach` command for agents: an agent can read the browser, start cards, search the code and see other tabs.
+- Plugins:
+  - Roadmap — a board of project cards: a card can be handed to an agent, and a separate checker verifies that it is done. A stalled card does not sit silently: the app reports it to the main tab;
+  - Tasks — a to-do list for the human: due dates, repeats, labels, reminders;
+  - History — past conversations with agents, search and resume;
+  - Credits — tasks and request batches on API credits: monthly spend, remaining balance, batch results in the project folder;
+  - a stream scene: a page for OBS that shows agents working on the cards of a chosen project (off by default);
+  - built-in browser: the agent reads the page and, with your permission, clicks and fills in fields;
+  - automations: scheduled tasks for an agent through Windows Task Scheduler;
+  - Files — the project folder tree and search;
+  - Git — branch, changed files, line-by-line changes;
+  - Markdown editor;
+  - remaining Claude and Codex limits;
+  - Prompts — which instruction files the agent will receive;
+  - colour themes;
+  - interface in Ukrainian, English and German;
+  - a coloured frame for the project window.
 
-- Windows 10 або 11, 64 біти.
-- [Claude Code](https://claude.ai/code). Codex — за бажанням, ставиться окремо.
+## Requirements
 
-Інсталятор для Windows — `Kermach-Setup.exe` у розділі [Releases](https://github.com/delorostislavbiz/kermach/releases).
-Оновлення ставиться поверх попередньої версії, налаштування й проєкти зберігаються.
+- Windows 10 or 11, 64-bit.
+- [Claude Code](https://claude.ai/code). Codex is optional and installed separately.
 
-## Звідки взято
+The Windows installer is `Kermach-Setup.exe` in [Releases](https://github.com/delorostislavbiz/kermach/releases).
+An update installs over the previous version; settings and projects are kept.
 
-Частину коду і способів роботи взято з [Orca](https://github.com/stablyai/orca), ліцензія MIT.
-Що саме і в яких файлах — `main/THIRD-PARTY-orca.txt`, ліцензії стороннього коду — `THIRD-PARTY-NOTICES.txt`.
+## Development
 
-Коментарі в коді — російською.
+This is the `kermach-next` branch: an experimental branch with its own toolchain and build. The stable app is built from `main`.
 
-## Ліцензія
+Prerequisites:
 
-MIT — така сама, як в Orca. Текст — у файлі `LICENSE`.
+- Node.js 24 (22.18 is the minimum). The app itself runs on the Node.js built into Electron.
+- pnpm 11. The exact version is pinned in `package.json` (`packageManager`); `corepack enable pnpm` picks it up.
+
+```
+pnpm install            # dependencies, flat node_modules (nodeLinker: hoisted)
+node -e "require('electron')"   # Electron 44 downloads its binary on first use, not at install time
+pnpm run verify:layout  # files the installer relies on are real files, no links
+pnpm run verify:pty     # node-pty loads under Node and under Electron-as-Node
+pnpm run typecheck      # TypeScript 7 over daemon/ (must be clean), main/ and bin/ (baseline)
+pnpm run check          # format and lint, new code only
+pnpm run test           # unit tests
+pnpm start              # run the app from the source tree
+```
+
+`pnpm start` uses the same data folder and daemon as an installed Kermach until the separate `next` channel is in place.
+If you have Kermach installed, set `KERMACH_DATA` and `KERMACH_PIPE` to your own values first.
+
+The migration plan is in `docs/plan-migration-02-corrected.md`.
+
+## Origins
+
+Part of the code and working methods comes from [Orca](https://github.com/stablyai/orca), MIT licence.
+What exactly and in which files: `main/THIRD-PARTY-orca.txt`; licences of third-party code: `THIRD-PARTY-NOTICES.txt`.
+
+Code comments are in Russian; new comments in this branch are in English.
+
+## Licence
+
+MIT, the same as Orca. The text is in `LICENSE`.
