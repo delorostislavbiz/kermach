@@ -22,7 +22,7 @@ const CHECKS = [
   ['t1315-moved', 'node', 'run-ui.js'],
   ['t1464-redraw', 'node', 'probe.js'],
   ['t2152-field-mark', 'node', 'unit.js'],
-  ['t141-own', 'electron', 'probe-own.js'],
+  ['t141-own', 'electron-node', 'probe-own.js'],
   ['t1181-resize', 'node', 'gate.js'],
   ['t-warm-tab', 'electron', 'win.js'],
   ['t2099-utf8', 'electron', 'probe.js'],
@@ -59,11 +59,14 @@ function leftovers() {
 let failed = 0;
 for (const [name, runtime, entry] of todo) {
   const env = { ...process.env, KERMACH_CHECK_DIR: path.join(work, 'project') };
-  for (const k of Object.keys(env)) if (/^(KERMACH|TERMINALUS)_(DATA|PIPE|CARD|CHANNEL|AUTOSTART|SOUND|HOOK_|TAB_KEY)/.test(k)) delete env[k];
+  for (const k of Object.keys(env))
+    if (/^(KERMACH|TERMINALUS)_(DATA|PIPE|CARD|CHANNEL|AUTOSTART|SOUND|HOOK_|TAB_KEY)/.test(k)) delete env[k];
   delete env.ELECTRON_RUN_AS_NODE;
+  // electron-node: the Electron binary as Node (node-pty built for Electron), no window.
+  if (runtime === 'electron-node') env.ELECTRON_RUN_AS_NODE = '1';
   fs.mkdirSync(env.KERMACH_CHECK_DIR, { recursive: true });
   const t0 = Date.now();
-  const r = spawnSync(runtime === 'electron' ? electron : process.execPath, [path.join(DIR, name, entry)], {
+  const r = spawnSync(runtime !== 'node' ? electron : process.execPath, [path.join(DIR, name, entry)], {
     cwd: path.join(DIR, name),
     env,
     encoding: 'utf8',
@@ -71,16 +74,35 @@ for (const [name, runtime, entry] of todo) {
     windowsHide: true,
   });
   const out = `${r.stdout || ''}${r.stderr || ''}`.trim().split(/\r?\n/);
-  const last = [...out].reverse().find((l) => /ИТОГ/.test(l)) || out[out.length - 1] || '';
+  // Most checks write their report into result*.txt next to themselves, not to stdout: take the newest file of this run.
+  let report = '';
+  let newest = 0;
+  for (const f of fs.readdirSync(path.join(DIR, name))) {
+    if (!/\.txt$/.test(f)) continue;
+    const st = fs.statSync(path.join(DIR, name, f));
+    if (!st.isFile() || st.mtimeMs < t0 || st.mtimeMs < newest) continue;
+    const text = fs.readFileSync(path.join(DIR, name, f), 'utf8');
+    if (!/^ИТОГ/m.test(text)) continue;
+    newest = st.mtimeMs;
+    report = text;
+  }
+  const lines = report ? report.trim().split(/\r?\n/) : out;
+  const last = [...lines].reverse().find((l) => /^ИТОГ/.test(l)) || lines[lines.length - 1] || '';
   const ok = r.status === 0 && /ИТОГ/.test(last) && !/НЕТ|не прош|провал|сбой/i.test(last);
   const left = leftovers();
-  for (const l of left) spawnSync('taskkill', ['/T', '/F', '/PID', l.split(' ')[0]], { stdio: 'ignore', windowsHide: true });
+  for (const l of left)
+    spawnSync('taskkill', ['/T', '/F', '/PID', l.split(' ')[0]], { stdio: 'ignore', windowsHide: true });
   console.log(
     `${ok ? 'ok  ' : 'FAIL'} ${name}/${entry}  ${Math.round((Date.now() - t0) / 1000)} s  exit ${r.status}${r.signal ? ` ${r.signal}` : ''}  ${last.slice(0, 160)}${left.length ? `  [left and killed: ${left.join(', ')}]` : ''}`,
   );
   if (!ok) {
     failed++;
-    console.log(out.slice(-12).map((l) => `      ${l.slice(0, 220)}`).join('\n'));
+    const bad = lines.filter((l) => /^НЕТ/.test(l));
+    console.log(
+      [...(bad.length ? bad : lines.slice(-12)), ...(report ? out.slice(-4) : [])]
+        .map((l) => `      ${l.slice(0, 220)}`)
+        .join('\n'),
+    );
   }
 }
 try {

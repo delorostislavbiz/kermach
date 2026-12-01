@@ -1,0 +1,41 @@
+[91m ▐[40m▛███▛█[0m[3C[1mClaude[1CCode[1C[37;22;2mv2.1.327
+[91;22m▝▜[40m█████[49m█▀[2C[37;2mHaiku[1C5.5[1C·[1CClaude[1CUltra
+[91;22m ▝▝[3C▝▝[3C[37;2mC:\kermach-check
+
+
+[100;22m❯ [97m[Kermach t2048 старт] Ответь одним словом: привет[39m                                                                        
+[0m
+[97m●[1C[0mПривет
+
+[37;2m✻[0m [37;2mCogitated for 3s · done 2:51
+
+[100;22m❯ [97m[Kermach t2048 1-empty-1] Ответь одним словом: да[39m                                                                        
+[0m
+[97m●[0m Да
+
+[37;2m✻[0m [37;2mCooked for 1s · done 2:51
+
+[100;22m❯ [97m[Kermach t2048 4-search-closed-5] Ответь одним словом: да[39m                                                                
+[0m
+[97m●[0m Да
+
+[37;2m✻[0m [37;2mCooked for 1s · done 2:54
+
+[100;22m❯ [97m/model[39m                                                                                                                   
+[37;49m───────────────────────────────────────────────────────────────────────────────────────────────────────────── test-Claude ─
+
+[94m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[2C[1mSelect model
+[2C[37;22;2mYour pick is the default for new sessions. For other models, use --model.
+
+[2C[0m  [37;2m1.  [0mDefault (recommended)  [37;2mOpus[1C5.5[1C·[1CBest[1Cfor[1Ceveryday,[1Ccomplex[1Ctasks
+[2C[0m  [37;2m2.  [0mOpus 5.5               [37;2mFor[1Ccomplex[1Cwork[1Cand[1Ceveryday tasks
+[2C[0m  [37;2m3.  [91;22mFable 5.2[0m              [37;2mFor[1Cyour[1Ctoughest[1Cchallenges
+[2C[0m  [37;2m4.  [0mSonnet 5.5             [37;2mMost[1Cefficient[1Cfor[1Csimpler tasks
+[2C[94;22m❯[0m [37;2m5.  [92;22mHaiku 5.5[0m [92m✔[0m            [37;2mFastest[1Cfor[1Cquick[1Canswers
+[2C[0m  [37;2m▸   [0mMore models            
+
+[2C[91m◐[1C[37;2mMedium effort[1C(default)
+
+[2C[3m←/→[1Cto[1Cadjust[1C·[1Cs[1Cto[1Cuse[1Cthis[1Csession[1Conly[1C·[1CEnter[1Cto[1Csave[1C·[1CEsc[1Cto[1Ccancel
+[6A[2C[0m[?2004h[?1004h

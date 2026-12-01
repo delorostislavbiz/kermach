@@ -71,7 +71,7 @@ for (const [n, w] of Object.entries(O)) {
   all(`прежняя версия/${n}`, txt, fs.existsSync(c) ? scr(`${n}.ansi.txt`) : null, w);
 }
 // Настоящий экран пробы t1491-poll, 2.1.332, знак «>»: поле и выше в разговоре свои сообщения «> …».
-const poll = fs.readFileSync(path.join(R, '.kermach/proofs/t2150/rules.txt'), 'utf8').split('\n').filter((x) => x.startsWith('| ')).map((x) => x.slice(2).trimEnd());
+const poll = fs.readFileSync(path.join(__dirname, 'rules-t2150.txt'), 'utf8').split('\n').filter((x) => x.startsWith('| ')).map((x) => x.slice(2).trimEnd());
 eq('запись t2150 inputBox', boxF.call(self(poll)), true);
 // Собранные случаи (синтетика).
 const L = '─'.repeat(40), H = `─── History 1/1 ${'─'.repeat(30)}`;

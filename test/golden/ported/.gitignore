@@ -1,0 +1,4 @@
+# Checks write their reports and data next to themselves. Everything not committed here is run output.
+# A new ported file needs: git add -f
+*
+!.gitignore

@@ -1,0 +1,43 @@
+5-model-start: случай 5-model, открыт выбор /model, перед заданием
+время пробы  172 с; state done; поле ввода по правилу inputBox: нет пустого; в поле: null
+--- буфер терминала (как его отдаёт демон, read)
+ ▐▛███▛█   Claude Code v2.1.327
+▝▜██████▀  Haiku 5.5 · Claude Ultra
+ ▝▝   ▝▝   C:\kermach-check
+
+
+❯ [Kermach t2048 старт] Ответь одним словом: привет                                                                        
+
+● Привет
+
+✻ Cogitated for 3s · done 2:51
+
+❯ [Kermach t2048 1-empty-1] Ответь одним словом: да                                                                        
+
+● Да
+
+✻ Cooked for 1s · done 2:51
+
+❯ [Kermach t2048 4-search-closed-5] Ответь одним словом: да                                                                
+
+● Да
+
+✻ Cooked for 1s · done 2:54
+
+❯ /model                                                                                                                   
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── test-Claude ─
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Select model
+  Your pick is the default for new sessions. For other models, use --model.
+
+    1.  Default (recommended)  Opus 5.5 · Best for everyday, complex tasks
+    2.  Opus 5.5               For complex work and everyday tasks
+    3.  Fable 5.2              For your toughest challenges
+    4.  Sonnet 5.5             Most efficient for simpler tasks
+  ❯ 5.  Haiku 5.5 ✔            Fastest for quick answers
+    ▸   More models            
+
+  ◐ Medium effort (default)
+
+  ←/→ to adjust · s to use this session only · Enter to save · Esc to cancel

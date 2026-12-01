@@ -1,0 +1,21 @@
+{
+  "v": 2,
+  "last": "",
+  "groups": [
+    {
+      "id": "g-sample",
+      "name": "Sample group"
+    }
+  ],
+  "projects": [
+    {
+      "id": "p-sample",
+      "name": "sample",
+      "path": "C:/kermach-check/sample",
+      "color": "#62B0FA",
+      "icon": "book",
+      "group": "g-sample"
+    }
+  ],
+  "importedFromOrca": true
+}
