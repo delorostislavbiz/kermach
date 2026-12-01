@@ -131,11 +131,15 @@ app.whenReady().then(async () => {
       const c2 = await client.connect({}).catch(() => null);
       const after = c2 ? (await c2.request('list', {})).sessions : [];
       if (c2) c2.close();
+      // The daemon kills process trees while it shuts down; on a loaded machine this takes longer than the 3 s above.
       let oldAlive = true;
-      try {
-        process.kill(Number(oldPid), 0);
-      } catch {
-        oldAlive = false;
+      for (let i = 0; i < 30 && oldAlive; i++) {
+        try {
+          process.kill(Number(oldPid), 0);
+          await sleep(500);
+        } catch {
+          oldAlive = false;
+        }
       }
       check('daemon shutdown killed the terminal process', !oldAlive, `old pid ${oldPid}`);
       lines.push(
