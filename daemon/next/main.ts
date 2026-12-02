@@ -1,36 +1,32 @@
 // Daemon on Effect (plan 7) — entry point, bundled to dist/daemon-next.cjs.
-// STATE OF THE PORT: a walking skeleton. Done: log, pipe (incl. the legacy pipe check), channel key, hello gate,
-// `list` (no terminals yet), `shutdown`, idle exit that ignores `tray`. Not done: terminals, hook receiver, sleep, warm.
+// STATE OF THE PORT: log, pipe (incl. the legacy pipe check), channel key, hello gate, idle exit that ignores `tray`,
+// terminals: `create`, `list`, `write`, `read` (text), `kill`, events `created` and `exit`, sessions.json, tab environment,
+// `shutdown` that kills the trees. Not done: attach/detach, resize, update, agent states, hook receiver, sleep, warm.
 // Every command that is not ported answers `не перенесено: <cmd>` — never a silent success.
 import fs from 'node:fs';
 import net from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { createRequire } from 'node:module';
 import { Cause, Deferred, Effect, Exit, Fiber, Queue } from 'effect';
 import protocol from '../protocol.js';
 import platform from '../platform.js';
 import { checkHello } from './core/hello.ts';
 import { openLog, type LogFn } from './infra/Log.ts';
+import ownRoot from '../own-root.js';
+import { Session, type Native } from './domain/Session.ts';
 
 const { PROTOCOL_VERSION, PIPE, LEGACY_PIPE, DATA_DIR, KEY_FILE, lineReader, frame } = protocol;
 const LOG_FILE = path.join(DATA_DIR, 'logs', 'daemon.log');
 const SESSIONS_FILE = path.join(DATA_DIR, 'sessions.json');
 const IDLE_MS = Number(platform.envOf(process.env, 'IDLE_MS')) || 10000;
 // Команды договора v1, которые этот демон ещё не умеет.
-const NOT_PORTED = new Set([
-  'attach',
-  'create',
-  'detach',
-  'kill',
-  'read',
-  'resize',
-  'runs',
-  'seen',
-  'sleep',
-  'update',
-  'write',
-  'codexHook',
-]);
+const NOT_PORTED = new Set(['attach', 'detach', 'resize', 'runs', 'seen', 'sleep', 'update', 'codexHook']);
+const NEEDS_SESSION = new Set(['attach', 'detach', 'read', 'write', 'resize', 'update', 'kill', 'seen', 'runs']);
+// Запись sessions.json: первая — сразу; следующие в пределах SAVE_MS — одной записью в конце окна (как в daemon.js).
+const SAVE_MS = 1000;
+const TREE_KILL_MS = 5000;
 
 const log: LogFn = openLog(LOG_FILE);
 
@@ -43,6 +39,23 @@ function startFail(err: unknown): never {
 }
 process.on('uncaughtException', startFail);
 
+// Модули с собственным кодом — после журнала (t1456): установщики 1.0.0 и 1.0.1 вышли без node_modules,
+// и require('node-pty') ронял демона раньше первой строки журнала. Поэтому не import, а require после openLog.
+const load = createRequire(process.argv[1] || path.join(process.cwd(), 'daemon-next.cjs'));
+function need<T>(name: string, get: () => T): T {
+  try {
+    return get();
+  } catch (e) {
+    log(`упал: модуль ${name} не загрузился — ${String((e as Error)?.message || e).split('\n')[0]}`);
+    process.exit(1);
+  }
+}
+const native: Native = {
+  pty: need('node-pty', () => load('node-pty')),
+  Terminal: need('@xterm/headless', () => load('@xterm/headless')).Terminal,
+  Unicode11Addon: need('@xterm/addon-unicode11', () => load('@xterm/addon-unicode11')).Unicode11Addon,
+};
+
 interface Conn {
   readonly sock: net.Socket;
   ready: boolean;
@@ -53,7 +66,18 @@ type Signal =
   | { readonly _tag: 'Open'; readonly c: Conn }
   | { readonly _tag: 'Line'; readonly c: Conn; readonly msg: any }
   | { readonly _tag: 'Close'; readonly c: Conn }
-  | { readonly _tag: 'Idle' };
+  | { readonly _tag: 'Idle' }
+  | { readonly _tag: 'Dir'; readonly c: Conn; readonly id: unknown; readonly msg: any; readonly st: string }
+  | { readonly _tag: 'PidReady'; readonly c: Conn; readonly id: unknown; readonly s: Session }
+  | { readonly _tag: 'Exited'; readonly s: Session; readonly code: number }
+  | { readonly _tag: 'Save' };
+
+/** Папку проверяем без синхронного вызова (t1301): existsSync на выключенном сетевом хосте держал весь демон 21 с. */
+const dirState = (dir: string): Promise<string> =>
+  fs.promises.stat(dir).then(
+    (st) => (st.isDirectory() ? 'ok' : 'none'),
+    () => 'none',
+  );
 
 const send = (c: Conn, msg: unknown): void => {
   if (!c.sock.destroyed) c.sock.write(frame(msg));
@@ -118,6 +142,37 @@ const daemon = Effect.gen(function* () {
   const inbox = yield* Queue.unbounded<Signal>();
   const stopped = yield* Deferred.make<void>();
   const clients = new Set<Conn>();
+  const sessions = new Map<string, Session>();
+  const hookToken = crypto.randomBytes(32).toString('hex');
+  const emit = (sig: Signal): void => void Queue.offerUnsafe(inbox, sig);
+  const broadcast = (msg: unknown): void => {
+    for (const c of clients) if (c.ready) send(c, msg);
+  };
+  let lastSave = 0;
+  let saveTimer: NodeJS.Timeout | null = null;
+  const writeSessions = (): void => {
+    lastSave = Date.now();
+    try {
+      const tmp = SESSIONS_FILE + '.tmp';
+      const list = [...sessions.values()].map((s) => s.desc);
+      fs.writeFileSync(tmp, JSON.stringify({ v: 1, savedAt: new Date().toISOString(), sessions: list }, null, 2));
+      fs.renameSync(tmp, SESSIONS_FILE);
+    } catch (e) {
+      log(`не записал ${SESSIONS_FILE}: ${e}`);
+    }
+  };
+  const saveSessions = (): void => {
+    if (saveTimer) return;
+    const wait = lastSave + SAVE_MS - Date.now();
+    if (wait <= 0) return writeSessions();
+    saveTimer = setTimeout(() => emit({ _tag: 'Save' }), wait);
+  };
+  const flushSessions = (): void => {
+    if (!saveTimer) return;
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    writeSessions();
+  };
   let shuttingDown = false;
   let idle: Fiber.Fiber<unknown, unknown> | null = null;
 
@@ -147,14 +202,14 @@ const daemon = Effect.gen(function* () {
     `слушаю ${PIPE}, версия договора ${PROTOCOL_VERSION}; режим ${(process as any).type || 'node'}, папка ${process.cwd()}, родитель ${process.ppid}`,
   );
   log('приёмника хуков нет — Claude без хуков');
-  log('демон next: каркас, терминалы не перенесены');
+  log('демон next: перенесены не все команды — attach, resize, update, хуки, сон и прогрев ответят отказом');
   // Авария в одной команде не должна закрыть все терминалы с агентами. Обработчик запуска (startFail) больше не нужен.
   process.removeListener('uncaughtException', startFail);
   process.on('uncaughtException', (e) => log(`необработанная ошибка: ${e.stack || e}`));
 
   /** Клиент значка у часов (t2116) не считается: он только смотрит список и сам выходит вместе с демоном. */
   const checkIdle = Effect.gen(function* () {
-    const isIdle = ![...clients].some((c) => c.role !== 'tray');
+    const isIdle = sessions.size === 0 && ![...clients].some((c) => c.role !== 'tray');
     if (isIdle && !idle && !shuttingDown) {
       idle = yield* Effect.forkChild(
         Effect.sleep(IDLE_MS).pipe(Effect.andThen(Effect.sync(() => Queue.offerUnsafe(inbox, { _tag: 'Idle' })))),
@@ -170,9 +225,65 @@ const daemon = Effect.gen(function* () {
     if (shuttingDown) return;
     shuttingDown = true;
     server.close();
+    // До kill: после него терминалы уходят из списка, а описания должны остаться для перезагрузки.
+    flushSessions();
+    // terminate — после pidReady (t1013): без номера он гасит только консоль. Отказ одного не роняет остальных.
+    const trees = Promise.all(
+      [...sessions.values()].map((s) =>
+        s.pidReady
+          .catch(() => {})
+          .then(() => s.terminate())
+          .catch((e) => log(`терминал ${s.sid}: остановка дерева упала — ${(e && e.stack) || e}`)),
+      ),
+    );
     for (const c of clients) c.sock.end();
+    // Выход — только после taskkill: он ребёнок демона и с выходом демона гибнет раньше, чем дойдёт до внуков (t72).
+    // Потолок — сумма худших ожиданий одного терминала: номер корня, сверка номера (t141), taskkill.
+    const cap = new Promise((r) => setTimeout(r, ownRoot.PID_WAIT_MS + ownRoot.QUERY_MS + TREE_KILL_MS + 1000));
+    yield* Effect.promise(() => Promise.race([trees, cap]));
     yield* Deferred.succeed(stopped, undefined);
   });
+
+  /** Терминал открыт: номер корня виден (t909) — журнал, рассылка created и ответ на create. */
+  const onPidReady = (c: Conn, id: unknown, s: Session): Effect.Effect<void> =>
+    Effect.gen(function* () {
+      // Демон останавливается: дерево гасит shutdown, он ждёт тот же pidReady (t1013).
+      if (shuttingDown) {
+        log(`терминал ${s.sid}: номер ${s.pty.pid || 'не появился'} уже при остановке демона — не открываю`);
+        return fail(c, id, 'демон останавливается: терминал не открыт');
+      }
+      if (!s.pty.pid) {
+        log(`терминал ${s.sid} не запустился: ${s.desc.file} в ${s.desc.cwd} — консоль не подключилась`);
+        if (sessions.get(s.sid) === s) {
+          sessions.delete(s.sid);
+          saveSessions();
+          void s.terminate();
+          yield* checkIdle;
+        }
+        return fail(c, id, 'терминал не запустился: консоль не подключилась, попробуйте открыть вкладку ещё раз');
+      }
+      // Номер есть, но терминал уже вышел (Exited снял запись): открывать нечего.
+      if (sessions.get(s.sid) !== s) return fail(c, id, 'терминал сразу завершился');
+      s.ready = true;
+      log(`открыл терминал ${s.sid}: ${s.desc.file} в ${s.desc.cwd}, pid ${s.pty.pid}`);
+      broadcast({ ev: 'created', session: s.info() });
+      reply(c, id, { session: s.info() });
+    });
+
+  /** Терминал кончился: запись снять, копию экрана закрыть, окнам — exit. */
+  const onExited = (s: Session, code: number): Effect.Effect<void> =>
+    Effect.gen(function* () {
+      log(`терминал ${s.sid} вышел, код ${code}`);
+      sessions.delete(s.sid);
+      s.dispose();
+      // «Ошибка» — только у Claude и Codex (и кредитов) при ненулевом коде, если вкладку не закрывали; иначе «завершён».
+      const kind = (s.desc.meta || {}).kind;
+      const known = kind === 'claude' || kind === 'codex' || kind === 'credits';
+      broadcast({ ev: 'exit', sid: s.sid, code, state: known && code !== 0 && !s.killed ? 'error' : 'exited' });
+      // При остановке демона описания остаются: по ним вкладки можно вернуть после перезагрузки.
+      if (!shuttingDown) saveSessions();
+      yield* checkIdle;
+    });
 
   const onLine = (c: Conn, msg: any): Effect.Effect<void> =>
     Effect.gen(function* () {
@@ -211,7 +322,38 @@ const daemon = Effect.gen(function* () {
       }
       // Демон останавливается: проходит только shutdown (t1027).
       if (shuttingDown && cmd !== 'shutdown') return fail(c, id, 'демон останавливается');
-      if (cmd === 'list') return reply(c, id, { sessions: [] });
+      const s = sessions.get(msg.sid);
+      if (NEEDS_SESSION.has(cmd) && !s) return fail(c, id, `нет терминала ${msg.sid}`);
+      // Без номера корня терминала в списке нет (t909).
+      if (cmd === 'list')
+        return reply(c, id, { sessions: [...sessions.values()].filter((x) => x.ready).map((x) => x.info()) });
+      if (cmd === 'create') {
+        const cwd =
+          msg.cwd || platform.defaultCwd({ platform: process.platform, env: process.env, home: os.homedir() });
+        // Не в этом потоке: сетевая папка может отвечать секунды, а очередь сигналов одна на все вкладки.
+        yield* Effect.forkChild(
+          Effect.promise(() => dirState(cwd)).pipe(
+            Effect.andThen((st) => Effect.sync(() => emit({ _tag: 'Dir', c, id, msg: { ...msg, cwd }, st }))),
+          ),
+        );
+        return;
+      }
+      if (s && cmd === 'write') {
+        s.input(String(msg.data));
+        return reply(c, id);
+      }
+      if (s && cmd === 'read') {
+        if (msg.format === 'ansi') return fail(c, id, 'не перенесено: read ansi');
+        void s.read().then(
+          (text) => reply(c, id, { text }),
+          () => fail(c, id, 'вывод не прочитан'),
+        );
+        return;
+      }
+      if (s && cmd === 'kill') {
+        void s.terminate();
+        return reply(c, id);
+      }
       if (cmd === 'shutdown') {
         log(`остановка по просьбе клиента ${c.role} ${c.name}`);
         reply(c, id);
@@ -231,9 +373,41 @@ const daemon = Effect.gen(function* () {
         return checkIdle;
       case 'Idle':
         idle = null;
-        if ([...clients].some((c) => c.role !== 'tray')) return Effect.void;
+        if (sessions.size > 0 || [...clients].some((c) => c.role !== 'tray')) return Effect.void;
         log('нет ни терминалов, ни окон — выхожу');
         return shutdown;
+      case 'Save':
+        saveTimer = null;
+        writeSessions();
+        return Effect.void;
+      case 'Dir': {
+        const { c, id, msg, st } = sig;
+        if (shuttingDown) return Effect.sync(() => fail(c, id, 'демон останавливается'));
+        if (st !== 'ok') return Effect.sync(() => fail(c, id, `нет папки ${msg.cwd}`));
+        let s: Session;
+        try {
+          s = new Session(msg, {
+            native,
+            log,
+            hookToken,
+            hookPort: () => '',
+            onExit: (x, code) => emit({ _tag: 'Exited', s: x, code }),
+          });
+        } catch (e) {
+          return Effect.sync(() => fail(c, id, String((e as Error)?.message || e)));
+        }
+        sessions.set(s.sid, s);
+        saveSessions();
+        void s.pidReady.then(
+          () => emit({ _tag: 'PidReady', c, id, s }),
+          () => emit({ _tag: 'PidReady', c, id, s }),
+        );
+        return checkIdle;
+      }
+      case 'PidReady':
+        return onPidReady(sig.c, sig.id, sig.s);
+      case 'Exited':
+        return onExited(sig.s, sig.code);
       case 'Line':
         return onLine(sig.c, sig.msg).pipe(
           Effect.catchDefect((e) =>
