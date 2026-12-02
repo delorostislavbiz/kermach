@@ -38,6 +38,11 @@ export default defineConfig({
       'no-empty': 'warn',
     },
   },
+  // Setup and teardown of a scenario start and stop a real daemon and look for leftover processes through PowerShell.
+  // On a CI runner the teardown alone took more than the default 10 s (all tests green, the run red).
+  test: {
+    hookTimeout: 60000,
+  },
   // Daemon bundle (plan 1.6, used from Phase 4): daemon/next/main.ts -> dist/daemon-next.cjs.
   pack: {
     entry: { 'daemon-next': 'daemon/next/main.ts' },
