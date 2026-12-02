@@ -72,7 +72,7 @@ What is checked when a signal is applied, not when it came: "is this still the p
 a new process while a signal of the old one waits) and "was this timer dropped".
 
 Not through the inbox yet: callbacks of an empty xterm write in `attach`, `read` and `finish` (they wait for the screen
-to parse what was written; they change the list of subscribers). Not measured yet: throughput of large output and the
-echo delay through the queue against the legacy daemon — this slice was written while heavy runs were not allowed on the
-development machine, so it is covered by unit tests of `Session` on a fake terminal process only (16 tests, 6 mutations
-of 6 red) and has not run in a real daemon.
+to parse what was written; they change the list of subscribers). Measured after the change (one run, 02.12): 20 MB of output
+reach a client in 970 ms against 927 ms in the legacy daemon; one typed character comes back in 0.39 ms (median)
+against 0.32 ms. The slice was written under unit tests of `Session` on a fake terminal process and then run in a real
+daemon: 75 of 75 scenarios on Node and on Electron-as-Node.
