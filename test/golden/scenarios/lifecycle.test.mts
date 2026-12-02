@@ -55,8 +55,21 @@ describe(`terminal lifecycle (${IMPL})`, { timeout: 60000 }, () => {
     await teardown();
   });
 
+  // Plan 6.3, "non-zero → error": true for agent tabs only (claude, codex, credits) that nobody closed.
+  it('an agent tab whose process exits with code 3 reports state "error", with code 0 — "exited"', async () => {
+    for (const [code, state] of [
+      [3, 'error'],
+      [0, 'exited'],
+    ] as const) {
+      const made = await c.request('create', shellTab({ args: ['/c', `exit ${code}`], meta: { kind: 'claude' } }));
+      const sid = made.session.sid;
+      expect(await waitFor(() => exits.some((e) => e.sid === sid))).toBe(true);
+      expect(exits.find((e) => e.sid === sid)).toMatchObject({ code, state });
+    }
+  });
+
   // Measured on the legacy daemon: a terminal whose process ended leaves the list; the code comes in the `exit` event,
-  // and the state in that event is "exited" for any code.
+  // and for a plain shell the state in that event is "exited" for any code.
   for (const code of [0, 3]) {
     it(`process exit with code ${code}: an exit event with the code, the terminal leaves the list`, async () => {
       const made = await c.request('create', shellTab({ args: ['/c', `exit ${code}`] }));

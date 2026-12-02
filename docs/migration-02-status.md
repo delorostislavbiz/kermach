@@ -1,4 +1,4 @@
-# Migration 02 — status, 01.12.2026 (evening)
+# Migration 02 — status, 02.12.2026
 
 Interim report for `docs/plan-migration-02-corrected.md`. Ukrainian: `migration-02-status-uk.md`.
 Details of the golden suite: `test/golden/README.md`. Channel: `docs/channel-next.md`.
@@ -9,8 +9,8 @@ Details of the golden suite: `test/golden/README.md`. Channel: `docs/channel-nex
 |---|---|---|
 | 1. Toolchain | done | CI job `checks`: frozen install, layout, node-pty under Node 24 and Electron 44.5.1, typecheck (`daemon` and `daemon/next` 0 errors), fmt/lint, tests, app smoke in both channels |
 | 2. Installer and CI/CD | done | `release-win` green; pre-release `next-v1.0.9-1`, asset digest equals the build checksum; install smoke incl. update over a running instance |
-| 3. Golden tests | mostly | Tier A: 21 entry points green on legacy. New scenarios: 25 (basics, handshake, lifecycle, hooks), 10 runs in a row green locally, no processes left |
-| 4. Daemon on Effect | started | Pure core: 2 modules with unit tests on legacy and next. Walking skeleton `dist/daemon-next.cjs`: **10 of 25** golden scenarios |
+| 3. Golden tests | mostly | Tier A: 21 entry points green on legacy. New scenarios: 26 (basics, handshake, lifecycle, hooks); 25 of them ran 10 times in a row green locally on 01.12, no processes left |
+| 4. Daemon on Effect | started | Pure core: 3 modules with unit tests on legacy and next. `dist/daemon-next.cjs` with terminals and the hook receiver: **26 of 26** golden scenarios; attach, resize, update, sleep, warm are not ported |
 | 5. Docs and handoff | this file | Report, ADRs, architecture update: not written |
 
 ## Your three answers — what was done
@@ -31,20 +31,33 @@ Details of the golden suite: `test/golden/README.md`. Channel: `docs/channel-nex
 
 ## Effect daemon — what exists
 
-`daemon/next/main.ts` → `vp pack` → `dist/daemon-next.cjs` (202 kB, Effect 4.1.7 inside the bundle: the daemon outlives app
+`daemon/next/main.ts` → `vp pack` → `dist/daemon-next.cjs` (243 kB, Effect 4.1.7 inside the bundle: the daemon outlives app
 updates, a module loaded lazily from `node_modules` could be replaced under it). Done: log (same file and lines, `упал:`),
 pipe with the legacy pipe check, channel key, `hello` gate with `Data.TaggedError`, `list`, `shutdown`, idle exit that
 ignores `tray`. Node callbacks only put signals into one queue; one fiber applies them. One `Effect.runFork` at the entry.
 A command that is not ported answers `не перенесено: <cmd>`.
 
-Golden on `next`: handshake 5 of 5 on Node and on Electron-as-Node; idle 2; start, clean restart, log 3. Failing or
-skipped 15: they need terminals and the hook receiver. Next slices: `Pty` + `Screen` + session → basics and lifecycle;
-`HookReceiver` → hooks; then sleep and warm.
+Since 02.12 also: terminals (`create`, `list`, `write`, `read` as text, `kill`, events `created` and `exit`,
+`sessions.json`, tab environment, `shutdown` that kills the process trees) and the hook receiver (403/404, `onHook`,
+agent states, prompt/reply with secrets hidden, `unseen` and `seen`, conversation ids). Pure core with unit tests on
+two providers (the legacy text and the port): `keep-cursor`, `input-box`, `hook-talk`; `tab-env` has no unit test yet.
+
+Golden on `next`: **26 of 26 scenarios on Node and on Electron-as-Node** (the same 26 are green on the legacy daemon).
+CI runs all of them on `next` in both runtimes.
+
+Not ported, the daemon answers `не перенесено: <cmd>`: `attach`, `detach`, `resize`, `update`, `runs`, `sleep`,
+`codexHook`, `read` with `format: 'ansi'`. Also missing: the hooks settings file for `claude --settings` (`hello`
+returns `hooksSettings: ''`), states by window title and OSC 9, the status line as a wake signal, sleep, warm, the Codex
+rollout fallback, the tab log, `releasePty`, group kill outside Windows. So the app cannot work on `next` yet: a window
+attaches to every tab. The ported legacy checks on `dist/daemon-next.cjs` (first run, 5 checks): `t1316-legacy` green,
+`t1464-redraw` fails on `attach`, `t1013-race` fails 2 of its cases; the rest of the numbers are not collected yet.
 
 ## Findings
 
-- **Plan §6.3 vs the code:** "exit 0 → `exited`, non-zero → `error`" — the legacy daemon sends `exit` with
-  `state: 'exited'` for any code and removes the terminal from `list`. The scenarios follow the code.
+- **Plan §6.3, exit states — my correction of 02.12.** I wrote that the legacy daemon sends `state: 'exited'` for any
+  code. That was wrong: it is so for a plain shell only. An agent tab (`claude`, `codex`, `credits`) that nobody closed
+  and that exits with a non-zero code gets `state: 'error'`, as the plan says. In both cases the terminal leaves `list`.
+  There is a scenario for each case now.
 - The daemon does not reopen terminals after a restart — the app does. A daemon on the same data dir starts clean.
 - Two installed builds shared the notification activator CLSID and project automations (see `docs/channel-next.md`).
 - `t-warm-tab` wiped every `KERMACH_*` variable; two lines keep `KERMACH_DAEMON_ENTRY`.
