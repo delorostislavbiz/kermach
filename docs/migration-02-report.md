@@ -47,14 +47,14 @@ Errors in files pulled in from other folders are counted and not enforced.
 
 | Kind | Where | Count | Runs on |
 |---|---|---|---|
-| Scenarios: a real daemon, a real pty, the legacy client | `test/golden/scenarios` | 76 in 15 files | legacy (73; the 3 cross-version ones need the bundle) and next (76), Node and Electron-as-Node |
+| Scenarios: a real daemon, a real pty, the legacy client | `test/golden/scenarios` | 77 in 16 files | legacy (74; the 3 cross-version ones need the bundle) and next (77), Node and Electron-as-Node |
 | Ported checks of the maintainer (Tier A) | `test/golden/ported` | 21 entry points | legacy: 21; next: the 11 that depend on the daemon file |
 | Unit tests | `test/unit` | 357 | pure code of next, compared with the text of `daemon/daemon.js`; adapters with fakes; channel, daemon entry, installer languages |
 | App smoke | `test/smoke` | 2 starts of the app on one data folder (`run.cjs`); the updater by channel (`run-update.cjs`) | the real app from the source tree, hidden, own data folder, both channels |
 | Install smoke | `build/smoke-install.cjs` | install, run, update over a running daemon, uninstall | the built installer, in `release-win` only |
 
 Scenario files: basics, handshake, lifecycle, hooks, attach, sleep, sleep-setting, codex-rollout, warm, persist,
-channel-next, tray, cross-version, transcript, warm-hand.
+channel-next, tray, cross-version, transcript, warm-hand, crooked (answers to wrong commands, recorded from legacy).
 
 ### 4.2 Last local run (02.12)
 

@@ -47,14 +47,14 @@
 
 | Вид | Де | Скільки | На чому працює |
 |---|---|---|---|
-| Сценарії: справжній демон, справжній pty, старий клієнт | `test/golden/scenarios` | 76 у 15 файлах | legacy (73; трьом сценаріям між версіями потрібна збірка) і next (76), Node та Electron-як-Node |
+| Сценарії: справжній демон, справжній pty, старий клієнт | `test/golden/scenarios` | 77 у 16 файлах | legacy (74; трьом сценаріям між версіями потрібна збірка) і next (77), Node та Electron-як-Node |
 | Перенесені перевірки супровідника (Tier A) | `test/golden/ported` | 21 точка входу | legacy: 21; next: 11, що залежать від файлу демона |
 | Unit-тести | `test/unit` | 357 | чистий код next проти тексту `daemon/daemon.js`; адаптери з підставними; канал, вибір файлу демона, мови інсталятора |
 | Smoke програми | `test/smoke` | 2 запуски програми на одній папці даних (`run.cjs`); оновлення за каналами (`run-update.cjs`) | справжня програма з дерева коду, прихована, своя папка даних, обидва канали |
 | Smoke інсталятора | `build/smoke-install.cjs` | встановлення, запуск, оновлення поверх запущеного демона, видалення | зібраний інсталятор, лише в `release-win` |
 
 Файли сценаріїв: basics, handshake, lifecycle, hooks, attach, sleep, sleep-setting, codex-rollout, warm, persist,
-channel-next, tray, cross-version, transcript, warm-hand.
+channel-next, tray, cross-version, transcript, warm-hand, crooked (відповіді на хибні команди, записані з legacy).
 
 ### 4.2 Останній локальний прогін (02.12)
 

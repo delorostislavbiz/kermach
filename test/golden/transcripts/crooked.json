@@ -1,0 +1,276 @@
+{
+  "unknown command": [
+    {
+      "ok": false,
+      "error": "неизвестная команда no-such-command"
+    }
+  ],
+  "no command": [
+    {
+      "ok": false,
+      "error": "неизвестная команда undefined"
+    }
+  ],
+  "command is a number": [
+    {
+      "ok": false,
+      "error": "неизвестная команда 7"
+    }
+  ],
+  "write: no sid": [
+    {
+      "ok": false,
+      "error": "нет терминала undefined"
+    }
+  ],
+  "write: sid is a number": [
+    {
+      "ok": false,
+      "error": "нет терминала 5"
+    }
+  ],
+  "write: unknown sid": [
+    {
+      "ok": false,
+      "error": "нет терминала nope"
+    }
+  ],
+  "write: data is a number": [
+    {
+      "ok": true
+    }
+  ],
+  "write: extra fields": [
+    {
+      "ok": true
+    }
+  ],
+  "resize: strings": [
+    {
+      "ok": true
+    }
+  ],
+  "resize: nothing": [
+    {
+      "ok": true
+    }
+  ],
+  "resize: zero and negative": [
+    {
+      "ok": true
+    }
+  ],
+  "update: meta is a string": [
+    {
+      "ok": true,
+      "session": {
+        "sid": "<sid>",
+        "project": "",
+        "title": "crooked",
+        "color": "",
+        "icon": "",
+        "cwd": "<cwd>",
+        "file": "<file>",
+        "args": [],
+        "meta": {},
+        "createdAt": "<createdAt>",
+        "autoTitle": "",
+        "titleManual": false,
+        "pid": "<pid>",
+        "cols": 2,
+        "rows": 2,
+        "attached": 0,
+        "hook": null,
+        "state": "",
+        "stateAt": "<stateAt>",
+        "prompt": null,
+        "reply": null,
+        "unseen": false,
+        "runs": "",
+        "runsKind": ""
+      }
+    }
+  ],
+  "update: meta is an array": [
+    {
+      "ok": true,
+      "session": {
+        "sid": "<sid>",
+        "project": "",
+        "title": "crooked",
+        "color": "",
+        "icon": "",
+        "cwd": "<cwd>",
+        "file": "<file>",
+        "args": [],
+        "meta": {
+          "0": 1
+        },
+        "createdAt": "<createdAt>",
+        "autoTitle": "",
+        "titleManual": false,
+        "pid": "<pid>",
+        "cols": 2,
+        "rows": 2,
+        "attached": 0,
+        "hook": null,
+        "state": "",
+        "stateAt": "<stateAt>",
+        "prompt": null,
+        "reply": null,
+        "unseen": false,
+        "runs": "",
+        "runsKind": ""
+      }
+    }
+  ],
+  "update: title is a number": [
+    {
+      "ok": true,
+      "session": {
+        "sid": "<sid>",
+        "project": "",
+        "title": 12,
+        "color": "",
+        "icon": "",
+        "cwd": "<cwd>",
+        "file": "<file>",
+        "args": [],
+        "meta": {
+          "0": 1
+        },
+        "createdAt": "<createdAt>",
+        "autoTitle": "",
+        "titleManual": true,
+        "pid": "<pid>",
+        "cols": 2,
+        "rows": 2,
+        "attached": 0,
+        "hook": null,
+        "state": "",
+        "stateAt": "<stateAt>",
+        "prompt": null,
+        "reply": null,
+        "unseen": false,
+        "runs": "",
+        "runsKind": ""
+      }
+    }
+  ],
+  "runs: unknown kind": [
+    {
+      "ok": true,
+      "runs": ""
+    }
+  ],
+  "runs: no kind": [
+    {
+      "ok": true,
+      "runs": ""
+    }
+  ],
+  "seen: no sid": [
+    {
+      "ok": false,
+      "error": "нет терминала undefined"
+    }
+  ],
+  "sleep: text": [
+    {
+      "ok": false,
+      "error": "порог сна — минуты от 0 до 1440, пришло abc"
+    }
+  ],
+  "sleep: negative": [
+    {
+      "ok": false,
+      "error": "порог сна — минуты от 0 до 1440, пришло -1"
+    }
+  ],
+  "sleep: too large": [
+    {
+      "ok": false,
+      "error": "порог сна — минуты от 0 до 1440, пришло 1441"
+    }
+  ],
+  "sleep: a string number": [
+    {
+      "ok": true,
+      "min": 15,
+      "env": false
+    }
+  ],
+  "create: no file": [
+    {
+      "ok": false,
+      "error": "не указана программа (file)"
+    }
+  ],
+  "create: file is a number": [
+    {
+      "ok": false,
+      "error": "arg.indexOf is not a function"
+    }
+  ],
+  "kill: unknown sid": [
+    {
+      "ok": false,
+      "error": "нет терминала nope"
+    }
+  ],
+  "detach: not attached": [
+    {
+      "ok": true
+    }
+  ],
+  "list: extra fields": [
+    {
+      "ok": true,
+      "sessions": [
+        {
+          "sid": "<sid>",
+          "project": "",
+          "title": 12,
+          "color": "",
+          "icon": "",
+          "cwd": "<cwd>",
+          "file": "<file>",
+          "args": [],
+          "meta": {
+            "0": 1
+          },
+          "createdAt": "<createdAt>",
+          "autoTitle": "",
+          "titleManual": true,
+          "pid": "<pid>",
+          "cols": 2,
+          "rows": 2,
+          "attached": 0,
+          "hook": null,
+          "state": "",
+          "stateAt": "<stateAt>",
+          "prompt": null,
+          "reply": null,
+          "unseen": false,
+          "runs": "",
+          "runsKind": ""
+        }
+      ]
+    }
+  ],
+  "second hello": [
+    {
+      "ok": false,
+      "error": "неизвестная команда hello"
+    }
+  ],
+  "a line that is a number": "no answer",
+  "a line that is null": [
+    {
+      "ok": false,
+      "error": "ошибка демона"
+    }
+  ],
+  "a line that is an array": "no answer",
+  "a line that is a string": "no answer"
+}
