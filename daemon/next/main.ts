@@ -25,7 +25,7 @@ const LOG_FILE = path.join(DATA_DIR, 'logs', 'daemon.log');
 const SESSIONS_FILE = path.join(DATA_DIR, 'sessions.json');
 const IDLE_MS = Number(platform.envOf(process.env, 'IDLE_MS')) || 10000;
 // Команды договора v1, которые этот демон ещё не умеет.
-const NOT_PORTED = new Set(['runs', 'sleep', 'codexHook']);
+const NOT_PORTED = new Set(['sleep', 'codexHook']);
 const NEEDS_SESSION = new Set(['attach', 'detach', 'read', 'write', 'resize', 'update', 'kill', 'seen', 'runs']);
 // Запись sessions.json: первая — сразу; следующие в пределах SAVE_MS — одной записью в конце окна (как в daemon.js).
 const SAVE_MS = 1000;
@@ -285,7 +285,7 @@ const daemon = Effect.gen(function* () {
       ? `приёмник хуков: 127.0.0.1:${hookPort}, файл настроек не записан`
       : 'приёмника хуков нет — Claude без хуков',
   );
-  log('демон next: перенесены не все команды — runs, sleep, codexHook ответят отказом; сна и прогрева нет');
+  log('демон next: перенесены не все команды — sleep, codexHook ответят отказом; сна и прогрева нет');
   // Авария в одной команде не должна закрыть все терминалы с агентами. Обработчик запуска (startFail) больше не нужен.
   process.removeListener('uncaughtException', startFail);
   process.on('uncaughtException', (e) => log(`необработанная ошибка: ${e.stack || e}`));
@@ -380,7 +380,7 @@ const daemon = Effect.gen(function* () {
     Effect.gen(function* () {
       log(`терминал ${s.sid} вышел, код ${code}`);
       sessions.delete(s.sid);
-      s.dispose();
+      s.finish();
       // «Ошибка» — только у Claude и Codex (и кредитов) при ненулевом коде, если вкладку не закрывали; иначе «завершён».
       const kind = (s.desc.meta || {}).kind;
       const known = kind === 'claude' || kind === 'codex' || kind === 'credits';
@@ -467,15 +467,18 @@ const daemon = Effect.gen(function* () {
         return reply(c, id);
       }
       if (s && cmd === 'update') {
-        // Смена вида вкладки (agentChanged прежнего демона: строка хода Codex, прогрев) не перенесена — их здесь ещё нет.
+        const was = s.agent;
         for (const k of ['title', 'color', 'icon', 'project']) if (k in msg) s.desc[k] = msg[k];
         if (msg.meta && typeof msg.meta === 'object') s.desc.meta = mergeMeta(s.desc.meta || {}, msg.meta);
+        if (was !== s.agent) s.agentChanged(was);
         // Имя дали вручную — оно главнее заголовка от программы.
         if ('title' in msg) s.desc.titleManual = true;
         saveSessions();
         broadcast({ ev: 'updated', session: s.info() });
         return reply(c, id, { session: s.info() });
       }
+      // Окно узнало агента в простом терминале или его выход (t1858).
+      if (s && cmd === 'runs') return reply(c, id, { runs: s.setRuns(msg.runs) });
       if (s && cmd === 'seen') {
         // Окно открыло вкладку на экране (t1470): «не смотрел» снят. Рассылка — только при смене.
         if (s.unseen) {
@@ -529,6 +532,10 @@ const daemon = Effect.gen(function* () {
             hookToken,
             hookPort: () => (hookPort ? String(hookPort) : ''),
             onExit: (x, code) => emit({ _tag: 'Exited', s: x, code }),
+            broadcast,
+            saveSessions,
+            shuttingDown: () => shuttingDown,
+            alive: (x) => sessions.get(x.sid) === x,
           });
         } catch (e) {
           return Effect.sync(() => fail(c, id, spawnError(String((e as Error)?.message || e))));

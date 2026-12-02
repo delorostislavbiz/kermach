@@ -1,9 +1,10 @@
-// Domain (plan 7.3): a hook event goes to its tab. Ported from `onHook`, `setState`, `newClaudeId`, `newCodexId` of
+// Domain (plan 7.3): a hook event goes to its tab. Ported from `onHook`, `newClaudeId`, `newCodexId` of
 // daemon/daemon.js; Russian comments and ticket numbers kept.
 // NOT PORTED YET (each needs a part of the daemon that is not here): the status line as a wake signal for sleep (t1751),
-// the warm turn (t1826, t2029), states by the window title and OSC 9 (so `twice` and `loud` of setState), the Codex
+// the warm turn (t1826, t2029), the Codex
 // rollout fallback (t777), the transcript path for the Claude version (t2046).
 import { CMD_SECRETS_MAX, cmdSecretValues, permOf, talkOf } from '../core/hook-talk.ts';
+import { SETTLE_MS } from '../core/state-rules.ts';
 import type { LogFn } from '../infra/Log.ts';
 import type { Session } from './Session.ts';
 
@@ -17,8 +18,6 @@ const HOOK_STATE: Record<string, string> = {
   StopFailure: 'error',
 };
 const STATUS_EVENT = 'StatusLine';
-// Сколько после хука не верить заголовку (поздний кадр спиннера).
-const SETTLE_MS = 1500;
 
 export interface HookCtx {
   readonly sessions: ReadonlyMap<string, Session>;
@@ -26,20 +25,6 @@ export interface HookCtx {
   readonly broadcast: (msg: unknown) => void;
   readonly saveSessions: () => void;
   readonly shuttingDown: () => boolean;
-}
-
-/** Состояние вкладки от хука. Хук — событие самого агента: рассылаем, даже если состояние уже стоит; «работает» не повторяем. */
-export function setState(ctx: HookCtx, s: Session, state: string, by: string): void {
-  const told = by === 'hook' && state !== 'working';
-  if (!s.agent || (state === s.state && !told)) return;
-  const now = Date.now();
-  ctx.log(`терминал ${s.sid}: состояние ${s.state || 'нет'} → ${state} (${by})`);
-  s.state = state;
-  s.stateBy = by;
-  s.stateAt = new Date(now).toISOString();
-  if (state === 'done') s.unseen = true;
-  else if (state === 'working') s.unseen = false;
-  ctx.broadcast({ ev: 'state', sid: s.sid, state, by, at: s.stateAt, unseen: s.unseen });
 }
 
 function newId(
@@ -121,7 +106,7 @@ export function onHook(ctx: HookCtx, source: string, e: any, tabKey: string): vo
     // Номер сменился (/clear) — Claude ждёт вопроса, прежнее состояние уже неправда.
     if (had) {
       s.settleUntil = Date.now() + SETTLE_MS;
-      setState(ctx, s, 'done', 'clear');
+      s.setState('done', 'clear');
     }
     return;
   }
@@ -171,6 +156,6 @@ export function onHook(ctx: HookCtx, source: string, e: any, tabKey: string): vo
       : HOOK_STATE[event];
   if (state) {
     s.settleUntil = state === 'working' ? 0 : Date.now() + SETTLE_MS;
-    setState(ctx, s, state, 'hook');
+    s.setState(state, 'hook');
   }
 }

@@ -1,0 +1,54 @@
+// Pure core (plan 7.1): the constants of agent states. GENERATED from daemon/daemon.js by cutting the lines out
+// verbatim — the patterns hold braille and symbol characters that must not be retyped. Meaning of each: see the
+// comments above the same names in daemon/daemon.js.
+/* eslint-disable no-control-regex, no-misleading-character-class */
+
+export const CLAUDE_WORK = /^[◐◓◑◒]/;
+export const CLAUDE_IDLE = /^✳/;
+export const CODEX_WORK = /^[⠁-⣿]/;
+export const CODEX_ASK_TITLE = /^\[ ! \] Action Required/;
+export const CODEX_ASK = /^(Approval requested|Codex wants to edit |Plan mode prompt: |Question: )/;
+export const CODEX_BUSY = /\((\d[\dhms ]*s) • (esc to interrupt\)|(e[a-z ]*)…?$)/;
+export const CODEX_BUSY_TAIL = 'esc to interrupt)';
+export const CODEX_BUSY_START = /^(?!(?:Starting|Booting) MCP\b)[\p{L}\p{N}]/u;
+export const CODEX_STOPPED = /^■ Conversation interrupted/;
+export const CODEX_STOPPED_ROWS = 4;
+export const BUSY_ON_MS = 1000;
+export const BUSY_OFF_MS = 3000;
+export const BUSY_QUIET_MS = 6000;
+export const BUSY_LOOK_MS = 300;
+export const SPIN = /^[⠀-⣿◐-◓]/;
+export const ASK_WORDS = /\baction required\b/i;
+export const SETTLE_MS = 1500;
+export const LOUD_WORK_MS = 1500;
+export const JOLT_QUIET_MS = 150;
+export const JOLT_STEP_MS = 300;
+export const JOLT_CALM_MS = 1000;
+export const DA1_QUERIES = ['\x1b[c', '\x1b[0c'];
+export const DA1_REPLY = '\x1b[?1;2c';
+export const DA1_MS = 10000;
+
+export const TITLE_RULES: Record<string, { ask: RegExp; work: RegExp; idle: RegExp }> = {
+  // «⚠ Action Required - ⠙ - …» — вопрос (кадр внутри, поэтому вопрос проверяется раньше спиннера); «⠙ - Responding - grok»; «Тема - grok».
+  grok: { ask: /^⚠️?\s*Action Required\b/, work: /^[⠀-⣿]/, idle: /grok$/i },
+  // ✋ ждёт, ✦ и ⏲ работает, ◇ готов — значок в начале.
+  gemini: { ask: /^✋/, work: /^[✦⏲]/, idle: /^◇/ },
+  // Знак после π: «π !» ждёт, «π :» работает, «π >» готов; старая форма — кадр брайля, «π - сессия» без кадра — готов.
+  pi: {
+    ask: /(?:^|[\s|])(?:π|Pi|OMP)[ \t]+!(?=\s|$)/u,
+    work: /(?:^|[\s|])(?:π|Pi|OMP)[ \t]+:(?=\s|$)|[⠀-⣿]/u,
+    idle: /(?:^|[\s|])(?:π|Pi|OMP)[ \t]+>(?=\s|$)|^π/u,
+  },
+  // Кадр спиннера в начале — работает; «… - action required» — ждёт; имя агента без кадра — готов.
+  opencode: { ask: ASK_WORDS, work: SPIN, idle: /\bOC \||opencode/i },
+  cursor: { ask: ASK_WORDS, work: SPIN, idle: /cursor/i },
+  droid: { ask: ASK_WORDS, work: SPIN, idle: /droid|⛬/i },
+  hermes: { ask: ASK_WORDS, work: SPIN, idle: /hermes/i },
+};
+TITLE_RULES.omp = TITLE_RULES['prime-agent'] = TITLE_RULES.pi as (typeof TITLE_RULES)[string];
+TITLE_RULES.opencode2 = TITLE_RULES.opencode as (typeof TITLE_RULES)[string];
+
+/** onTitle: a braille spinner frame anywhere in the title — an animation frame, not a subject (t333). */
+export const TITLE_FRAME = /[⠀-⣿]/;
+/** onTitle: "<icon> <subject>"; the icon is not a letter, a digit or an ASCII sign (t86). */
+export const TITLE_ICON = /^[^\p{L}\p{N}\s\x00-\x7f]️?\s+(\S.*)$/u;
