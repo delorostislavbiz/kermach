@@ -418,7 +418,12 @@
     }
   ],
   "a line that is a number": "no answer",
-  "a line that is null": "no answer",
+  "a line that is null": [
+    {
+      "ok": false,
+      "error": "ошибка демона"
+    }
+  ],
   "a line that is an array": "no answer",
   "a line that is a string": "no answer"
 }

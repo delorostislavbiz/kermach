@@ -149,7 +149,7 @@ describe(`wrong commands (${IMPL})`, { timeout: 60000 }, () => {
       // read and attach answer when the screen has parsed its queue: later than the marker. Wait for the id a little.
       await waitFor(() => r.replies.some((m) => m.id === id), 400, 10);
       // An answer to a line that is not an object carries no id.
-      const answers = r.replies.slice(before).filter((m) => m.id === id || (m.id === undefined && !m.ev));
+      const answers = r.replies.slice(before).filter((m) => m.id === id || (m.id == null && !m.ev));
       got[name] = answers.length ? answers.map(plain) : 'no answer';
     }
     // The daemon is alive and the terminal is still there.
