@@ -29,6 +29,24 @@ function world(o: Record<string, unknown> = {}, sleepMin = 0, failSpawn = '') {
     kills: [] as TreeTarget[],
     saves: 0,
     s: null as unknown as Session,
+    /** The inbox of the daemon: signals wait here until the test applies them, as the fiber of the daemon would. */
+    inbox: [] as { what: string; run: () => void }[],
+    applied: [] as string[],
+    /** true — a signal is applied as soon as it is posted; false — the test applies them with drain(). */
+    auto: true,
+    draining: false,
+    drain: (): void => {
+      if (w.draining) return;
+      w.draining = true;
+      try {
+        for (let sig = w.inbox.shift(); sig; sig = w.inbox.shift()) {
+          w.applied.push(sig.what);
+          sig.run();
+        }
+      } finally {
+        w.draining = false;
+      }
+    },
   };
   const deps: SessionDeps = {
     pty: ptys.api,
@@ -43,6 +61,10 @@ function world(o: Record<string, unknown> = {}, sleepMin = 0, failSpawn = '') {
     hookToken: 'token-of-the-daemon',
     hookPort: () => '4321',
     onExit: (_s, code) => void w.exits.push(code),
+    post: (_s, what, run) => {
+      w.inbox.push({ what, run });
+      if (w.auto) w.drain();
+    },
     broadcast: (m) => void w.events.push(m),
     saveSessions: () => void w.saves++,
     shuttingDown: () => false,
@@ -262,6 +284,78 @@ describe('Session on a fake terminal process', () => {
     });
   });
 
+  describe('signals wait in the inbox (plan 7.3): what is checked when a signal is applied', () => {
+    const claude = {
+      file: 'claude.exe',
+      args: [],
+      meta: { kind: 'claude', claudeSessionId: CONVERSATION },
+      wake: { file: 'claude.exe', args: ['--resume', 'old-id'], note: 'спит' },
+    };
+    const asleep = async () => {
+      const w = world(claude, 1);
+      w.s.setState('done', 'hook');
+      await settle(61000);
+      w.s.maySleep(Date.now());
+      w.ptys.made[0]!.exit(0);
+      expect(w.s.sleep).toBe('asleep');
+      return w;
+    };
+
+    it('pty output, the exit, the title and timers change nothing until they are applied', async () => {
+      const w = world();
+      const p = w.ptys.made[0]!;
+      w.s.setRuns('claude');
+      w.auto = false;
+      p.emit('\x1b]0;◐ Claude Code\x07queued text\r\n');
+      p.exit(5);
+      expect(w.inbox.map((x) => x.what)).toEqual(['output', 'exit']);
+      expect(w.exits).toEqual([]);
+      w.drain();
+      // The exit is applied after the output that came before it.
+      expect(w.applied.slice(-2)).toEqual(['output', 'exit']);
+      expect(w.exits).toEqual([5]);
+      // The title is a callback of the screen parser: it becomes a signal too.
+      await settle();
+      // 'pid' — the number of the process became known while the test held the inbox: a signal as well.
+      expect(w.inbox.map((x) => x.what)).toEqual(['pid', 'title']);
+      expect(w.s.info().state).toBe('');
+      w.drain();
+      expect(w.s.info().state).toBe('working');
+    });
+
+    it('output of a process that was replaced while the signal waited is dropped', async () => {
+      const w = await asleep();
+      const first = w.ptys.made[0]!;
+      w.auto = false;
+      first.emit('LATE OUTPUT OF THE OLD PROCESS\r\n');
+      first.exit(7);
+      w.s.input('x');
+      expect(w.ptys.made.length).toBe(2);
+      w.drain();
+      w.auto = true;
+      expect(await text(w.s)).not.toContain('LATE OUTPUT OF THE OLD PROCESS');
+      expect(w.exits).toEqual([]);
+    });
+
+    it('a timer dropped after its signal was queued does not fire: held input goes in once', async () => {
+      const w = await asleep();
+      w.s.input('hi\r');
+      const second = w.ptys.made[1]!;
+      await settle(10);
+      second.emit('claude is back\r\n');
+      // The look runs every 250 ms. Several of its signals wait in the inbox; the first one finds claude ready and drops
+      // the timer, the rest must do nothing.
+      w.auto = false;
+      await settle(5000);
+      expect(w.inbox.filter((x) => x.what === 'wake-look').length).toBeGreaterThan(3);
+      w.drain();
+      w.auto = true;
+      await settle(2000);
+      expect(w.logs.filter((l) => l.includes('claude готов к вводу')).length).toBe(1);
+      expect(second.writes).toEqual(['hi', '\r']);
+    });
+  });
+
   it('finish stops the timers: nothing fires after it', async () => {
     const w = world();
     w.ptys.made[0]!.emit('text\r\n');
@@ -271,6 +365,29 @@ describe('Session on a fake terminal process', () => {
     const logs = w.logs.length;
     await settle(120000);
     expect(w.events.length).toBe(events);
+    expect(w.logs.length).toBe(logs);
+  });
+
+  it('finish drops a timer that is still running: its signal never comes', async () => {
+    const w = world(
+      {
+        file: 'claude.exe',
+        args: [],
+        meta: { kind: 'claude', claudeSessionId: CONVERSATION },
+        wake: { file: 'claude.exe', args: ['--resume', 'old-id'], note: 'спит' },
+      },
+      1,
+    );
+    w.s.setState('done', 'hook');
+    await settle(61000);
+    // The tree is being killed, the exit has not come: the timer of a stuck sleep is running.
+    w.s.maySleep(Date.now());
+    expect(w.s.sleep).toBe('going');
+    w.s.finish();
+    const applied = w.applied.length;
+    const logs = w.logs.length;
+    await settle(120000);
+    expect(w.applied.slice(applied)).toEqual([]);
     expect(w.logs.length).toBe(logs);
   });
 });

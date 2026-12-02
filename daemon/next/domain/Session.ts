@@ -127,6 +127,12 @@ export interface SessionDeps {
   readonly hookToken: string;
   readonly hookPort: () => string;
   readonly onExit: (s: Session, code: number) => void;
+  /**
+   * Очередь сигналов демона (plan 7.3, one inbox): всё, что меняет вкладку не из команды клиента, — вывод и выход
+   * процесса, заголовок, OSC 9, прокрутка, срок таймера, готовый номер процесса — приходит сюда и применяется тем же
+   * потоком, что и команды, в порядке прихода. `what` — имя сигнала для журнала и тестов.
+   */
+  readonly post: (s: Session, what: string, run: () => void) => void;
   /** Событие всем готовым клиентам. */
   readonly broadcast: (msg: unknown) => void;
   readonly saveSessions: () => void;
@@ -144,6 +150,13 @@ export interface SessionDeps {
   readonly spawnError: (msg: string) => string;
 }
 let attachSeq = 0;
+
+/** Таймер вкладки: срок приходит сигналом в очередь. cancelled — снят после того, как сигнал уже встал в очередь. */
+interface TabTimer {
+  cancelled: boolean;
+  handle: NodeJS.Timeout;
+  every: boolean;
+}
 
 export class Session {
   readonly sid = crypto.randomUUID();
@@ -165,8 +178,8 @@ export class Session {
   private readonly wake: WakeRecipe | null;
   sleep: '' | 'going' | 'asleep' = '';
   private wakeQ: string[] | null = null;
-  private sleepTimer: NodeJS.Timeout | null = null;
-  private wakeTimer: NodeJS.Timeout | null = null;
+  private sleepTimer: TabTimer | null = null;
+  private wakeTimer: TabTimer | null = null;
   // Последний настоящий ввод (мс). draft — набран текст без Enter: claude --resume его не вернёт.
   private inputAt = Date.now();
   private draft = false;
@@ -223,7 +236,7 @@ export class Session {
   private busyRow = -1;
   /** Когда был последний вывод (мс). */
   private dataAt = 0;
-  private busyTimer: NodeJS.Timeout | null = null;
+  private busyTimer: TabTimer | null = null;
   private busyDue = 0;
   /** Когда сменился номер разговора Claude (мс). */
   claudeIdAt = 0;
@@ -232,7 +245,7 @@ export class Session {
   /** Когда в вкладку последний раз ввели Enter (мс): с него идёт ход, журнал своего Codex пишется после (t1057). */
   enterAt = 0;
   // Незаказанная прокрутка альтернативного экрана (t1464).
-  private joltTimer: NodeJS.Timeout | null = null;
+  private joltTimer: TabTimer | null = null;
   private joltCalm = 0;
   // На вопрос DA1 при запуске отвечает answerDa1.
   private da1Tail = '';
@@ -269,9 +282,18 @@ export class Session {
       cols,
       rows,
       scrollback: SCROLLBACK,
-      onTitle: (t) => this.onTitle(t),
-      onOsc9: (d) => this.onOsc9(d),
-      onScroll: () => this.onAltScroll(),
+      // Колбэки xterm идут из разбора вывода: состояние вкладки они не меняют, а ставят сигнал.
+      onTitle: (t) => this.signal('title', () => this.onTitle(t)),
+      onOsc9: (d) => {
+        // Ответ xterm нужен сразу: наша ли это последовательность, решает вид вкладки на момент разбора.
+        if (!this.ownsOsc9(d)) return false;
+        this.signal('osc9', () => this.onOsc9(d));
+        return true;
+      },
+      onScroll: () => {
+        // Буфер читается сейчас: к применению сигнала экран уже другой.
+        if (this.altScrolled()) this.signal('scroll', () => this.onAltScroll());
+      },
     });
     this.term = this.screen.term;
     this.keep = makeKeepCursor(log);
@@ -307,19 +329,52 @@ export class Session {
     });
     this.pty = p;
     this.spawnTo = Date.now();
-    this.pidReady = p.pidReady.then(({ at }) => {
-      if (this.pty === p) this.spawnTo = at;
-    });
-    p.onData((d: string) => {
-      if (this.pty === p) this.onData(d);
-    });
+    // Свой ли ещё этот pty, сверяется, когда сигнал применяется, а не когда пришёл: между ними вкладку могли разбудить.
+    this.pidReady = p.pidReady.then(
+      ({ at }) =>
+        new Promise<void>((resolve) =>
+          this.signal('pid', () => {
+            if (this.pty === p) this.spawnTo = at;
+            resolve();
+          }),
+        ),
+    );
+    p.onData((d: string) =>
+      this.signal('output', () => {
+        if (this.pty === p) this.onData(d);
+      }),
+    );
     // Остатки node-pty у вышедшего терминала закрывает infra/Pty.ts (t1752) — до этого обработчика.
-    p.onExit((exitCode) => {
-      if (this.pty !== p) return;
-      // Усыпляемый claude вышел (t1751): вкладка, копия экрана и подписки остаются.
-      if (this.sleep === 'going' && !this.killed) return this.fellAsleep(exitCode);
-      this.deps.onExit(this, exitCode);
-    });
+    p.onExit((exitCode) =>
+      this.signal('exit', () => {
+        if (this.pty !== p) return;
+        // Усыпляемый claude вышел (t1751): вкладка, копия экрана и подписки остаются.
+        if (this.sleep === 'going' && !this.killed) return this.fellAsleep(exitCode);
+        this.deps.onExit(this, exitCode);
+      }),
+    );
+  }
+
+  /** Сигнал в очередь демона: применится потоком очереди, после всего, что пришло раньше. */
+  private signal(what: string, run: () => void): void {
+    this.deps.post(this, what, run);
+  }
+
+  /** Таймер: через ms (every — каждые ms) в очередь встаёт сигнал. Снятый таймер не срабатывает, даже если его сигнал уже в очереди. */
+  private later(what: string, ms: number, run: () => void, every = false): TabTimer {
+    const fire = (): void =>
+      this.signal(what, () => {
+        if (!t.cancelled) run();
+      });
+    const t: TabTimer = { cancelled: false, handle: every ? setInterval(fire, ms) : setTimeout(fire, ms), every };
+    return t;
+  }
+
+  private drop(t: TabTimer | null): void {
+    if (!t) return;
+    t.cancelled = true;
+    if (t.every) clearInterval(t.handle);
+    else clearTimeout(t.handle);
   }
 
   /** Вид вкладки-агента: claude, codex, credits, имя из agent:<имя>; '' — обычный терминал. */
@@ -546,9 +601,9 @@ export class Session {
     // Строка и Enter отдельно, как typeLine: Claude принимает строку целиком. Мимо feed — это не ввод человека.
     const p = this.pty;
     p.write(WARM_TEXT);
-    setTimeout(() => {
+    this.later('warm-enter', 300, () => {
       if (this.pty === p && !this.ptyExited) p.write('\r');
-    }, 300);
+    });
   }
 
   /** Что на экране мешает сну: плашка фоновых задач в нижних рядах или строка лимита. '' — ничего. */
@@ -615,7 +670,7 @@ export class Session {
     log(
       `терминал ${this.sid}: «готово» дольше ${sleepMin} мин — усыпляю claude: дерево pid ${p.pid}, разговор ${(this.desc.meta || {}).claudeSessionId}`,
     );
-    this.sleepTimer = setTimeout(() => this.sleepStuck(p), SLEEP_EXIT_MS);
+    this.sleepTimer = this.later('sleep-stuck', SLEEP_EXIT_MS, () => this.sleepStuck(p));
     this.killTree().catch((e) => log(`терминал ${this.sid}: усыпление — taskkill упал: ${(e && e.stack) || e}`));
   }
 
@@ -637,10 +692,8 @@ export class Session {
 
   /** Дерево вышло: вкладка спит. Режимы мыши и фокуса снять, строку «спит» — в копию экрана и окнам. */
   private fellAsleep(code: number): void {
-    if (this.sleepTimer) {
-      clearTimeout(this.sleepTimer);
-      this.sleepTimer = null;
-    }
+    this.drop(this.sleepTimer);
+    this.sleepTimer = null;
     this.sleep = 'asleep';
     this.deps.log(`терминал ${this.sid}: claude уснул (код ${code}), экран оставлен, разбудит ввод`);
     // Область прокрутки (DECSTBM) Claude — сбросить, иначе строка встанет внутрь его рамки; курсор — в нижний ряд.
@@ -684,24 +737,31 @@ export class Session {
       return;
     }
     const p = this.pty;
-    void this.pidReady.then(() => {
-      if (this.pty !== p) return;
-      log(`терминал ${this.sid}: claude поднялся, pid ${p.pid || 'не появился'}`);
-      this.deps.broadcast({ ev: 'updated', session: this.info() });
-    });
+    void this.pidReady.then(() =>
+      this.signal('woke', () => {
+        if (this.pty !== p) return;
+        log(`терминал ${this.sid}: claude поднялся, pid ${p.pid || 'не появился'}`);
+        this.deps.broadcast({ ev: 'updated', session: this.info() });
+      }),
+    );
     const t0 = Date.now();
-    this.wakeTimer = setInterval(() => {
-      const now = Date.now();
-      const status = this.statusAt > t0 && now - this.statusAt >= WAKE_STATUS_MS;
-      const quiet = this.outAt > t0 && now - this.outAt >= WAKE_QUIET_MS;
-      if (!status && !quiet && now - t0 < WAKE_MAX_MS && !this.ptyExited && this.pty === p) return;
-      if (this.wakeTimer) clearInterval(this.wakeTimer);
-      this.wakeTimer = null;
-      log(
-        `терминал ${this.sid}: claude готов к вводу через ${now - t0} мс (${status ? 'строка состояния' : quiet ? 'вывод затих' : 'потолок ожидания'})`,
-      );
-      this.drainWake(p);
-    }, 250);
+    this.wakeTimer = this.later(
+      'wake-look',
+      250,
+      () => {
+        const now = Date.now();
+        const status = this.statusAt > t0 && now - this.statusAt >= WAKE_STATUS_MS;
+        const quiet = this.outAt > t0 && now - this.outAt >= WAKE_QUIET_MS;
+        if (!status && !quiet && now - t0 < WAKE_MAX_MS && !this.ptyExited && this.pty === p) return;
+        this.drop(this.wakeTimer);
+        this.wakeTimer = null;
+        log(
+          `терминал ${this.sid}: claude готов к вводу через ${now - t0} мс (${status ? 'строка состояния' : quiet ? 'вывод затих' : 'потолок ожидания'})`,
+        );
+        this.drainWake(p);
+      },
+      true,
+    );
   }
 
   /** Отдать придержанный ввод проснувшемуся claude кусками: текст, Enter отдельно. Только Enter, Esc или Ctrl+C — разбудили, агенту не отдаём. */
@@ -724,7 +784,7 @@ export class Session {
       const d = (/^[^\r]+|^\r/.exec(all) || [all])[0]!;
       this.wakeQ = [all.slice(d.length)];
       this.feed(d);
-      setTimeout(step, WAKE_ENTER_MS);
+      this.later('wake-input', WAKE_ENTER_MS, step);
     };
     step();
   }
@@ -794,13 +854,15 @@ export class Session {
    * OSC 9 — уведомление Codex (проба t26). Виды ConEmu «код;параметры» — не уведомление: 9;4;… прогресс, 9;9;путь папка.
    * Конец хода — текст ответа: ответ «1572» — тоже конец хода (t580).
    */
-  private onOsc9(d: string): boolean {
-    if (this.agent !== 'codex' || /^\d{1,2};/.test(d)) return false;
+  private ownsOsc9(d: string): boolean {
+    return this.agent === 'codex' && !/^\d{1,2};/.test(d);
+  }
+
+  private onOsc9(d: string): void {
     this.settleUntil = Date.now() + SETTLE_MS;
     this.setState(CODEX_ASK.test(d) ? 'waiting' : 'done', 'osc9');
     // Первый ход закончен, а номера нет — SessionStart не пришёл (t777): запасной поиск по журналам разговоров.
     if (!(this.desc.meta || {}).codexSessionId) this.codexRollout();
-    return true;
   }
 
   /**
@@ -899,22 +961,22 @@ export class Session {
     const due = Date.now() + ms;
     if (this.busyTimer) {
       if (this.busyDue <= due) return;
-      clearTimeout(this.busyTimer);
+      this.drop(this.busyTimer);
     }
     // busyReset между таймером и колбэком стирает ссылку — тогда взгляд устарел (t637).
-    const t = setTimeout(
-      () =>
-        this.term.write('', () => {
+    // Колбэк пустой записи только ставит сигнал: состояние меняет поток очереди, экран к этому времени разобран не меньше.
+    const t: TabTimer = this.later('busy-timer', ms, () =>
+      this.term.write('', () =>
+        this.signal('busy-look', () => {
           if (this.busyTimer !== t) return;
           this.busyTimer = null;
-          // Бросок в колбэке записи навсегда останавливает копию экрана вкладки (t633).
           try {
             if (this.deps.alive(this) && this.agent === 'codex') this.busyState();
           } catch (e) {
             this.deps.log(`терминал ${this.sid}: строка хода не разобрана: ${(e as Error)?.stack || e}`);
           }
         }),
-      ms,
+      ),
     );
     this.busyTimer = t;
     this.busyDue = due;
@@ -922,7 +984,7 @@ export class Session {
 
   /** Забыть строку хода (t626): вид вкладки сменили с codex. */
   private busyReset(): void {
-    if (this.busyTimer) clearTimeout(this.busyTimer);
+    this.drop(this.busyTimer);
     this.busyTimer = null;
     this.busyOn = 0;
     this.busyOff = 0;
@@ -1108,7 +1170,7 @@ export class Session {
     return this.pty.exited;
   }
 
-  /** Вывод процесса: в копию экрана и подписчикам — сразу, мимо общей очереди сигналов: порядок кусков важнее. */
+  /** Вывод процесса: в копию экрана и подписчикам. Применяется потоком очереди, в порядке прихода кусков. */
   private onData(d: string): void {
     if (this.da1Until) d = this.answerDa1(d);
     if (!d) return;
@@ -1190,18 +1252,20 @@ export class Session {
   }
 
   /** Буфер прокрутился. Альтернативный экран целиком, вкладка агента — перерисовать (t1464). Область прокрутки (DECSTBM) — прокрутка программы. */
-  private onAltScroll(): void {
+  private altScrolled(): boolean {
     const b = this.term._core.buffer;
-    if (
+    return !(
       this.term.buffer.active.type !== 'alternate' ||
       !this.agent ||
       b.scrollTop !== 0 ||
       b.scrollBottom !== this.term.rows - 1
-    )
-      return;
+    );
+  }
+
+  private onAltScroll(): void {
     if (Date.now() < this.joltCalm) return;
-    if (this.joltTimer) clearTimeout(this.joltTimer);
-    this.joltTimer = setTimeout(() => this.jolt(), JOLT_QUIET_MS);
+    this.drop(this.joltTimer);
+    this.joltTimer = this.later('jolt', JOLT_QUIET_MS, () => this.jolt());
   }
 
   /** Ширина pty на столбец меньше и обратно: программа рисует кадр заново. Копия экрана и окна размер не меняют. */
@@ -1215,7 +1279,7 @@ export class Session {
     } catch {
       return;
     }
-    setTimeout(() => {
+    this.later('jolt-back', JOLT_STEP_MS, () => {
       this.joltCalm = Date.now() + JOLT_CALM_MS;
       if (!this.ptyExited) {
         try {
@@ -1224,7 +1288,7 @@ export class Session {
           // процесс уже вышел
         }
       }
-    }, JOLT_STEP_MS);
+    });
   }
 
   resize(cols: number, rows: number): void {
@@ -1300,16 +1364,10 @@ export class Session {
    */
   finish(): void {
     const { log } = this.deps;
-    if (this.sleepTimer) {
-      clearTimeout(this.sleepTimer);
-      this.sleepTimer = null;
-    }
-    if (this.wakeTimer) {
-      clearInterval(this.wakeTimer);
-      this.wakeTimer = null;
-    }
+    for (const t of [this.sleepTimer, this.wakeTimer, this.busyTimer, this.joltTimer]) this.drop(t);
+    this.sleepTimer = null;
+    this.wakeTimer = null;
     this.wakeQ = null;
-    if (this.busyTimer) clearTimeout(this.busyTimer);
     const logPath = (this.desc.meta || {}).logPath;
     if (typeof logPath === 'string' && path.isAbsolute(logPath)) {
       this.term.write('', () => {

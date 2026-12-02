@@ -88,6 +88,8 @@ type Signal =
   | { readonly _tag: 'PidReady'; readonly c: Conn; readonly id: unknown; readonly s: Session }
   | { readonly _tag: 'PidFail'; readonly c: Conn; readonly id: unknown; readonly s: Session; readonly err: unknown }
   | { readonly _tag: 'Exited'; readonly s: Session; readonly code: number }
+  // Всё, что меняет вкладку не из команды клиента (вывод и выход процесса, заголовок, OSC 9, сроки таймеров).
+  | { readonly _tag: 'Tab'; readonly s: Session; readonly what: string; readonly run: () => void }
   | { readonly _tag: 'Hook'; readonly source: string; readonly e: any; readonly tabKey: string }
   | { readonly _tag: 'Save' }
   | { readonly _tag: 'Look'; readonly what: 'sleep' | 'warm' };
@@ -582,6 +584,7 @@ const daemon = Effect.gen(function* () {
             hookToken,
             hookPort: () => (hookPort ? String(hookPort) : ''),
             onExit: (x, code) => emit({ _tag: 'Exited', s: x, code }),
+            post: (x, what, run) => emit({ _tag: 'Tab', s: x, what, run }),
             broadcast,
             saveSessions,
             shuttingDown: () => shuttingDown,
@@ -624,6 +627,14 @@ const daemon = Effect.gen(function* () {
         });
       case 'Exited':
         return onExited(sig.s, sig.code);
+      case 'Tab':
+        return Effect.sync(() => {
+          try {
+            sig.run();
+          } catch (e) {
+            log(`терминал ${sig.s.sid}: сигнал ${sig.what} упал: ${(e as Error)?.stack || e}`);
+          }
+        });
       case 'Line':
         return onLine(sig.c, sig.msg).pipe(
           Effect.catchDefect((e) =>
