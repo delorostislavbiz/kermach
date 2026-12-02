@@ -421,6 +421,103 @@ describe('Session on a fake terminal process', () => {
         ['done', 'screen'],
       ]);
     });
+
+    it('OSC 9 of Codex: a question makes it waiting, the end of a turn done; a progress report is not ours', async () => {
+      const w = world({ file: 'codex.exe', args: [], meta: { kind: 'codex', codexSessionId: CONVERSATION } });
+      const p = w.ptys.made[0]!;
+      p.emit('\x1b]9;4;1;50\x07');
+      await settle(100);
+      expect(states(w)).toEqual([]);
+      p.emit('\x1b]9;Approval requested: run a command\x07');
+      await settle(100);
+      expect(states(w)).toEqual([['waiting', 'osc9']]);
+      p.emit('\x1b]9;Agent turn complete\x07');
+      await settle(100);
+      expect(states(w)).toEqual([
+        ['waiting', 'osc9'],
+        ['done', 'osc9'],
+      ]);
+      expect(w.applied.filter((x) => x === 'osc9').length).toBe(2);
+    });
+
+    it('OSC 9 in a tab that is not Codex changes nothing', async () => {
+      const w = world();
+      w.ptys.made[0]!.emit('\x1b]9;Approval requested: run a command\x07');
+      await settle(100);
+      expect(states(w)).toEqual([]);
+      expect(w.applied).not.toContain('osc9');
+    });
+  });
+
+  it('the terminal question "who are you" (DA1) is answered once, and is not shown', async () => {
+    const w = world();
+    const p = w.ptys.made[0]!;
+    const c = peer();
+    w.s.attach(c, 1);
+    await settle();
+    // The question cut between two pieces of output.
+    p.emit('before\x1b[');
+    await tick();
+    expect(p.writes).toEqual([]);
+    p.emit('cafter');
+    await tick();
+    expect(p.writes).toEqual(['\x1b[?1;2c']);
+    p.emit('\x1b[c');
+    await tick();
+    expect(p.writes).toEqual(['\x1b[?1;2c']);
+    expect(await text(w.s)).toContain('beforeafter');
+    // The window does not get the question the daemon answered: it would answer it a second time. A later question
+    // is not the daemon's any more: it goes to the window as it is.
+    const data = c.sent.filter((m) => m.ev === 'data').map((m) => m.data);
+    expect(data.join('')).toBe('beforeafter\x1b[c');
+  });
+
+  describe('the alternate screen of an agent was scrolled not by the program', () => {
+    const scrolled = async (o: Record<string, unknown>) => {
+      const w = world(o);
+      const p = w.ptys.made[0]!;
+      p.emit('\x1b[?1049h\x1b[24;1Hlast row\n');
+      await settle(100);
+      return { w, p };
+    };
+
+    it('an agent tab: the pty is made one column narrower and back, the program draws the frame again', async () => {
+      const { w, p } = await scrolled({ file: 'claude.exe', args: [], meta: { kind: 'claude' } });
+      expect(p.resizes).toEqual([]);
+      await settle(100);
+      expect(p.resizes).toEqual([[79, 24]]);
+      await settle(300);
+      expect(p.resizes).toEqual([
+        [79, 24],
+        [80, 24],
+      ]);
+      expect(w.logs.filter((l) => l.includes('перерисовка')).length).toBe(1);
+      expect(w.applied).toContain('scroll');
+      // The size of the tab itself did not change.
+      expect(w.s.info()).toMatchObject({ cols: 80, rows: 24 });
+    });
+
+    it('the normal screen of an agent scrolls as usual: nothing is resized', async () => {
+      const w = world({ file: 'claude.exe', args: [], meta: { kind: 'claude' } });
+      const p = w.ptys.made[0]!;
+      p.emit('\x1b[24;1Hlast row\n\n\n');
+      await settle(2000);
+      expect(p.resizes).toEqual([]);
+      expect(w.applied).not.toContain('scroll');
+    });
+
+    it('a plain terminal is left alone', async () => {
+      const { p } = await scrolled({});
+      await settle(2000);
+      expect(p.resizes).toEqual([]);
+    });
+
+    it('the process has exited before the quiet time passed: nothing is resized', async () => {
+      const { p } = await scrolled({ file: 'claude.exe', args: [], meta: { kind: 'claude' } });
+      p.exit(0);
+      await settle(2000);
+      expect(p.resizes).toEqual([]);
+    });
   });
 
   it('finish stops the timers: nothing fires after it', async () => {
