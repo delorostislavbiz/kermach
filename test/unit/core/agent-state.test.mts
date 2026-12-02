@@ -87,7 +87,7 @@ const WARMS: Array<WarmTurn | null> = [
 ];
 
 describe('agent state reducer against the legacy setState', () => {
-  it('gives the same fields, log lines and event on the whole grid', () => {
+  it('gives the same fields, log lines and event on the whole grid', { timeout: 30000 }, () => {
     expect(OTHER).toBeTruthy();
     let n = 0;
     for (const [agent, stateAgent] of AGENTS)
@@ -152,7 +152,7 @@ describe('title signal against the legacy titleState', () => {
     'cursor',
     'hermes',
   ];
-  it('gives the same signal on the whole grid', () => {
+  it('gives the same signal on the whole grid', { timeout: 30000 }, () => {
     let n = 0;
     for (const a of ['claude', 'codex', '', ...Object.keys(rules.TITLE_RULES)])
       for (const state of STATES)

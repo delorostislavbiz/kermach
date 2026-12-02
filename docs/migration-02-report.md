@@ -10,7 +10,7 @@ Working notes with the answers to the maintainer's questions: `migration-02-stat
 |---|---|
 | 1. Toolchain | done |
 | 2. Installer and CI/CD | done; one pre-release built and installed in a smoke test |
-| 3. Golden tests | **not finished**: no transcripts (§6.4), no scenarios for the warm cases `t2029` and `t2046`, "10 runs in a row" not reached and not a CI gate. The rest of §6 is there |
+| 3. Golden tests | **not finished**: one transcript only (§6.4), no scenarios for the warm cases `t2029` and `t2046`, "10 runs in a row" not reached and not a CI gate. The rest of §6 is there |
 | 4. Daemon on Effect | behaviour ported and green on every test; structure of §7.1–7.3 partly built; no soak, no cutover |
 | 5. Docs and handoff | this report, four ADRs, sync log; `architecture.md` updated only for what exists |
 
@@ -47,19 +47,19 @@ Errors in files pulled in from other folders are counted and not enforced.
 
 | Kind | Where | Count | Runs on |
 |---|---|---|---|
-| Scenarios: a real daemon, a real pty, the legacy client | `test/golden/scenarios` | 67 in 13 files | legacy (64; the 3 cross-version ones need the bundle) and next (67), Node and Electron-as-Node |
+| Scenarios: a real daemon, a real pty, the legacy client | `test/golden/scenarios` | 72 in 14 files | legacy (69; the 3 cross-version ones need the bundle) and next (72), Node and Electron-as-Node |
 | Ported checks of the maintainer (Tier A) | `test/golden/ported` | 21 entry points | legacy: 21; next: the 11 that depend on the daemon file |
 | Unit tests | `test/unit` | 311 | pure code of next, compared with the text of `daemon/daemon.js`; adapters with fakes; channel, daemon entry, installer languages |
 | App smoke | `test/smoke` | 2 starts of the app on one data folder (`run.cjs`); the updater by channel (`run-update.cjs`) | the real app from the source tree, hidden, own data folder, both channels |
 | Install smoke | `build/smoke-install.cjs` | install, run, update over a running daemon, uninstall | the built installer, in `release-win` only |
 
 Scenario files: basics, handshake, lifecycle, hooks, attach, sleep, sleep-setting, codex-rollout, warm, persist,
-channel-next, tray, cross-version.
+channel-next, tray, cross-version, transcript.
 
 ### 4.2 Last local run (02.12)
 
-- next: **67 of 67** on Node and on Electron-as-Node;
-- legacy: **375 passed, 3 skipped** (everything `pnpm test` runs: unit tests and scenarios);
+- next: **72 of 72** on Node and on Electron-as-Node;
+- legacy: **380 passed, 3 skipped** (everything `pnpm test` runs: unit tests and scenarios);
 - ported checks on `dist/daemon-next.cjs`: **10 of 11** in the last batch run; the red one is `t1315-moved`, see 7.1;
 - runs in a row: the 55 scenarios that existed then — 4 times on Node and 4 on Electron on next, all green; stopped by
   the memory guard of the machine. **"10 of 10" as the plan asks is not reached** and is not a CI step;
@@ -69,12 +69,24 @@ channel-next, tray, cross-version.
 
 A scenario was written and made green on the legacy daemon first, then the behaviour was ported. New tests were seen
 red once: 4 mutations of the state reducer, 7 of the adapters, 3 of the copied constants, a bundle without one call
-for the persistence scenario, the stable channel for the channel scenario. **Not yet seen red** (the rule of ADR 0002
-is not met for them): the three `tray` scenarios, the three `cross-version` ones and four of the five `persist` cases.
+for the persistence scenario, the stable channel for the channel scenario. On 02.12 the scenarios of `tray`, `cross-version`, `persist` and the transcript were run against ten mutations of the
+next daemon (events not sent to the tray, kill and shutdown refused for it, an empty list written, no rename to
+`sessions.previous.json`, an extra field in the description, a thrown write error, no save after `update`, a changed
+error text, an extra field in an event): every one of these scenarios went red at least once.
 
-### 4.4 Not covered by any test
+### 4.4 Transcript
 
-- frame recording and transcripts (§6.4) — not written;
+`test/golden/transcript.ts` records the frames of a conversation on the raw pipe as `{dir, msg}` JSONL and replaces
+volatile values (ids, pids, times, key, token, port, paths, hashes). The baseline `test/golden/transcripts/session.jsonl`
+(38 frames) was recorded from the legacy daemon; both daemons are compared with it by meaning: each request with its
+reply, the events of the terminal in order with all fields, the hook posts with their status, the screen through `read`.
+
+### 4.5 Not covered by any test
+
+- transcripts (§6.4): one conversation is recorded and compared (see 4.4); sleep and wake, a Codex tab and two
+  clients at once have no transcript;
+- the flush of a delayed write of `sessions.json` at shutdown: removing the call leaves every scenario green (the
+  unit test of the store covers the flush itself, not the call);
 - warm cases `t2029` (a claude started by hand) and `t2046` at the daemon level: the code is ported, the pure part of
   `t2029` is in the reducer grid, there is no scenario;
 - the group kill outside Windows: unit-tested with fakes, never run on a real system;
@@ -181,6 +193,6 @@ The notification activator CLSID and project automations; both are separated in 
 
 ## 11. Not done
 
-Transcripts (§6.4); "10 runs in a row" locally in full and as a CI step; scenarios for `t2029` and `t2046`; the structure
+More transcripts (§6.4); "10 runs in a row" locally in full and as a CI step; scenarios for `t2029` and `t2046`; the structure
 named in 5.1; memory growth; a new pre-release tag for the soak build (the maintainer publishes tags); the manual
 soak itself (§7.7); the cutover (§7.8).

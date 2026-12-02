@@ -1,0 +1,38 @@
+{"dir":"c2d","msg":{"id":1,"cmd":"hello","v":1,"role":"window","name":"transcript","key":"<key>"}}
+{"dir":"d2c","msg":{"id":1,"ok":true,"v":1,"pid":"<pid>","hooksSettings":"<path>","codexHookArgs":["-c","hooks.SessionStart=[{hooks=[{type=\"command\",command=\"<path>\"<path>\"\",timeout=10}]}]","-c","hooks.UserPromptSubmit=[{hooks=[{type=\"command\",command=\"<path>\"<path>\"\",timeout=10}]}]","-c","hooks.PermissionRequest=[{hooks=[{type=\"command\",command=\"<path>\"<path>\"\",timeout=10}]}]","-c","hooks.Stop=[{hooks=[{type=\"command\",command=\"<path>\"<path>\"\",timeout=10}]}]","-c","hooks.state={\"<path><session-flags>\\\\config.toml:session_start:0:0\"={trusted_hash=\"sha256:<hash>\"},\"<path><session-flags>\\\\config.toml:user_prompt_submit:0:0\"={trusted_hash=\"sha256:<hash>\"},\"<path><session-flags>\\\\config.toml:permission_request:0:0\"={trusted_hash=\"sha256:<hash>\"},\"<path><session-flags>\\\\config.toml:stop:0:0\"={trusted_hash=\"sha256:<hash>\"}}"]}}
+{"dir":"c2d","msg":{"id":2,"cmd":"create","kind":"shell","file":"<path>","args":[],"cwd":"<path>","cols":100,"rows":30,"title":"transcript","meta":{"kind":"claude","mark":"t"},"project":"golden"}}
+{"dir":"d2c","msg":{"ev":"created","session":{"sid":"<sid1>","project":"golden","title":"transcript","color":"","icon":"","cwd":"<path>","file":"<path>","args":[],"meta":{"kind":"claude","mark":"t"},"createdAt":"<time>","autoTitle":"","titleManual":false,"pid":"<pid>","cols":100,"rows":30,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}}
+{"dir":"d2c","msg":{"id":2,"ok":true,"session":{"sid":"<sid1>","project":"golden","title":"transcript","color":"","icon":"","cwd":"<path>","file":"<path>","args":[],"meta":{"kind":"claude","mark":"t"},"createdAt":"<time>","autoTitle":"","titleManual":false,"pid":"<pid>","cols":100,"rows":30,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}}
+{"dir":"c2d","msg":{"id":3,"cmd":"write","sid":"<sid1>","data":"echo transcript-marker\r"}}
+{"dir":"d2c","msg":{"id":3,"ok":true}}
+{"dir":"c2d","msg":{"id":4,"cmd":"read","sid":"<sid1>"}}
+{"dir":"d2c","msg":{"id":4,"ok":true,"text":"\n<path>>echo transcript-marker\ntranscript-marker\n\n<path>>"}}
+{"dir":"hook","msg":{"body":{"hook_event_name":"UserPromptSubmit","session_id":"<conversation>","prompt":"golden question"},"status":200}}
+{"dir":"d2c","msg":{"ev":"updated","session":{"sid":"<sid1>","project":"golden","title":"transcript","color":"","icon":"","cwd":"<path>","file":"<path>","args":[],"meta":{"kind":"claude","mark":"t","claudeSessionId":"<conversation>"},"createdAt":"<time>","autoTitle":"","titleManual":false,"pid":"<pid>","cols":100,"rows":30,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}}
+{"dir":"d2c","msg":{"ev":"hook","sid":"<sid1>","hook":{"event":"UserPromptSubmit","at":"<time>","sessionId":"<conversation>","source":"claude"},"prompt":{"text":"golden question","at":"<time>"}}}
+{"dir":"d2c","msg":{"ev":"state","sid":"<sid1>","state":"working","by":"hook","at":"<time>","unseen":false}}
+{"dir":"hook","msg":{"body":{"hook_event_name":"Notification","session_id":"<conversation>","notification_type":"permission_prompt","message":"allow?"},"status":200}}
+{"dir":"d2c","msg":{"ev":"hook","sid":"<sid1>","hook":{"event":"Notification","at":"<time>","sessionId":"<conversation>","source":"claude"}}}
+{"dir":"d2c","msg":{"ev":"state","sid":"<sid1>","state":"waiting","by":"hook","at":"<time>","unseen":false}}
+{"dir":"hook","msg":{"body":{"hook_event_name":"Stop","session_id":"<conversation>","last_assistant_message":"golden answer"},"status":200}}
+{"dir":"d2c","msg":{"ev":"hook","sid":"<sid1>","hook":{"event":"Stop","at":"<time>","sessionId":"<conversation>","source":"claude"},"reply":{"text":"golden answer","at":"<time>"}}}
+{"dir":"d2c","msg":{"ev":"state","sid":"<sid1>","state":"done","by":"hook","at":"<time>","unseen":true}}
+{"dir":"c2d","msg":{"id":5,"cmd":"seen","sid":"<sid1>"}}
+{"dir":"d2c","msg":{"ev":"seen","sid":"<sid1>"}}
+{"dir":"d2c","msg":{"id":5,"ok":true}}
+{"dir":"c2d","msg":{"id":6,"cmd":"update","sid":"<sid1>","title":"renamed","meta":{"n":1}}}
+{"dir":"d2c","msg":{"ev":"updated","session":{"sid":"<sid1>","project":"golden","title":"renamed","color":"","icon":"","cwd":"<path>","file":"<path>","args":[],"meta":{"kind":"claude","mark":"t","claudeSessionId":"<conversation>","n":1},"createdAt":"<time>","autoTitle":"","titleManual":true,"pid":"<pid>","cols":100,"rows":30,"attached":0,"hook":{"event":"Stop","at":"<time>","sessionId":"<conversation>","source":"claude"},"state":"done","stateAt":"<time>","prompt":{"text":"golden question","at":"<time>"},"reply":{"text":"golden answer","at":"<time>"},"unseen":false,"runs":"","runsKind":""}}}
+{"dir":"d2c","msg":{"id":6,"ok":true,"session":{"sid":"<sid1>","project":"golden","title":"renamed","color":"","icon":"","cwd":"<path>","file":"<path>","args":[],"meta":{"kind":"claude","mark":"t","claudeSessionId":"<conversation>","n":1},"createdAt":"<time>","autoTitle":"","titleManual":true,"pid":"<pid>","cols":100,"rows":30,"attached":0,"hook":{"event":"Stop","at":"<time>","sessionId":"<conversation>","source":"claude"},"state":"done","stateAt":"<time>","prompt":{"text":"golden question","at":"<time>"},"reply":{"text":"golden answer","at":"<time>"},"unseen":false,"runs":"","runsKind":""}}}
+{"dir":"c2d","msg":{"id":7,"cmd":"resize","sid":"<sid1>","cols":120,"rows":40}}
+{"dir":"d2c","msg":{"id":7,"ok":true}}
+{"dir":"c2d","msg":{"id":8,"cmd":"list"}}
+{"dir":"d2c","msg":{"id":8,"ok":true,"sessions":[{"sid":"<sid1>","project":"golden","title":"renamed","color":"","icon":"","cwd":"<path>","file":"<path>","args":[],"meta":{"kind":"claude","mark":"t","claudeSessionId":"<conversation>","n":1},"createdAt":"<time>","autoTitle":"","titleManual":true,"pid":"<pid>","cols":120,"rows":40,"attached":0,"hook":{"event":"Stop","at":"<time>","sessionId":"<conversation>","source":"claude"},"state":"done","stateAt":"<time>","prompt":{"text":"golden question","at":"<time>"},"reply":{"text":"golden answer","at":"<time>"},"unseen":false,"runs":"","runsKind":""}]}}
+{"dir":"c2d","msg":{"id":9,"cmd":"nonsense"}}
+{"dir":"d2c","msg":{"id":9,"ok":false,"error":"неизвестная команда nonsense"}}
+{"dir":"c2d","msg":{"id":10,"cmd":"kill","sid":"<sid1>"}}
+{"dir":"d2c","msg":{"id":10,"ok":true}}
+{"dir":"d2c","msg":{"ev":"exit","sid":"<sid1>","code":1,"state":"exited"}}
+{"dir":"c2d","msg":{"id":11,"cmd":"list"}}
+{"dir":"d2c","msg":{"id":11,"ok":true,"sessions":[]}}
+{"dir":"c2d","msg":{"id":12,"cmd":"shutdown"}}
+{"dir":"d2c","msg":{"id":12,"ok":true}}

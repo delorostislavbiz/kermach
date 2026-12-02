@@ -35,8 +35,8 @@ visible line.
 
 `test/golden/harness.ts` starts a real daemon on its own data dir and pipe and drives it through the real
 `daemon/client.js`; `GOLDEN_IMPL=next` points it at `dist/daemon-next.cjs`. `test/golden/scenarios/*.test.mts` run in
-`pnpm test`: 67 scenarios in 13 files (basics, handshake, lifecycle, hooks, attach, sleep, sleep-setting,
-codex-rollout, warm, persist, channel-next, tray, cross-version; the last one runs only with `GOLDEN_IMPL=next`).
+`pnpm test`: 72 scenarios in 14 files (basics, handshake, lifecycle, hooks, attach, sleep, sleep-setting,
+codex-rollout, warm, persist, channel-next, tray, cross-version, transcript; cross-version runs only with `GOLDEN_IMPL=next`).
 `GOLDEN_RUNTIME=electron` starts the daemon under Electron-as-Node.
 
 ## Time
@@ -53,6 +53,20 @@ The plan asks for < 30 s per test and < 60 s for Electron checks. Not met by `t-
 - Fixtures other checks refer to: `_lib`, `t909-daemon`, `t1330-grader`, `t1154-lostlines`, `t1463-input`, `t58-links`
   (needs `python`), `t127-codex`, `before-t1316`, `dev-data` (a synthetic project list).
 
+## Transcripts (plan §6.4)
+
+`test/golden/transcript.ts` records every frame of a conversation on the raw pipe as `{dir: 'c2d' | 'd2c' | 'hook', msg}`
+and replaces what differs between runs and machines: terminal ids, pids, times, the channel key, the hook token and
+port, the conversation id, every absolute path, hashes. `scenarios/transcript.test.mts` plays one conversation
+(handshake, a terminal, input and screen, three hook events, seen, update, resize, an unknown command, kill, shutdown)
+and compares it with `transcripts/session.jsonl` by meaning: each request with its reply, the events of the terminal in
+their order with all fields, the hook posts with their status. Output chunks (`data`) are not compared; the screen is,
+through `read`, by the lines of the script only (the banner of the shell holds the Windows version).
+
+The baseline is recorded from the legacy daemon: `GOLDEN_RECORD=1 pnpm test test/golden/scenarios/transcript.test.mts`
+(ignored with `GOLDEN_IMPL=next`). Record it again after a merge of `main` that changes the protocol.
+
 ## Not done yet
 
-Frame recording and transcripts (§6.4); scenarios for the warm cases `t2029` and `t2046`; ten runs in a row as a CI step.
+Scenarios for the warm cases `t2029` and `t2046`; ten runs in a row as a CI step; transcripts of more than one
+conversation (sleep and wake, a Codex tab, two clients).

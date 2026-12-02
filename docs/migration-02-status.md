@@ -9,8 +9,8 @@ Details of the golden suite: `test/golden/README.md`. Channel: `docs/channel-nex
 |---|---|---|
 | 1. Toolchain | done | CI job `checks`: frozen install, layout, node-pty under Node 24 and Electron 44.5.1, typecheck (`daemon` and `daemon/next` 0 errors), fmt/lint, tests, app smoke in both channels |
 | 2. Installer and CI/CD | done | `release-win` green; pre-release `next-v1.0.9-1`, asset digest equals the build checksum; install smoke incl. update over a running instance |
-| 3. Golden tests | mostly | Tier A: 21 entry points green on legacy. New scenarios: 67 (basics, handshake, lifecycle, hooks, attach, sleep, sleep-setting, codex-rollout, warm, persist, channel-next, tray, cross-version); 25 of them ran 10 times in a row green locally on 01.12, the 11 sleep ones 10 times in a row on `next` on 02.12. **Leftovers:** on 02.12 seven legacy daemons started by my runs of 01.12 (18:26–19:51) were found alive, each with one shell; killed by PID. Which run leaves them is **not found**: the runs of 02.12 left nothing |
-| 4. Daemon on Effect | **behaviour ported, structure of §7.1–7.4 partly built**, not cut over | `dist/daemon-next.cjs`: **67 of 67** golden scenarios; ported legacy checks **10 of 11** in the last batch run (the red one, `t1315-moved`, is a legacy bug of the window — see Findings; alone it is green). Pure core: 7 small modules with unit tests on legacy and next. Missing: protocol schemas, the session with one inbox, `Pty` and `Screen` as services — see "Structure against the design" |
+| 3. Golden tests | mostly | Tier A: 21 entry points green on legacy. New scenarios: 72 (basics, handshake, lifecycle, hooks, attach, sleep, sleep-setting, codex-rollout, warm, persist, channel-next, tray, cross-version, transcript); 25 of them ran 10 times in a row green locally on 01.12, the 11 sleep ones 10 times in a row on `next` on 02.12. **Leftovers:** on 02.12 seven legacy daemons started by my runs of 01.12 (18:26–19:51) were found alive, each with one shell; killed by PID. Which run leaves them is **not found**: the runs of 02.12 left nothing |
+| 4. Daemon on Effect | **behaviour ported, structure of §7.1–7.4 partly built**, not cut over | `dist/daemon-next.cjs`: **72 of 72** golden scenarios; ported legacy checks **10 of 11** in the last batch run (the red one, `t1315-moved`, is a legacy bug of the window — see Findings; alone it is green). Pure core: 7 small modules with unit tests on legacy and next. Missing: protocol schemas, the session with one inbox, `Pty` and `Screen` as services — see "Structure against the design" |
 | 5. Docs and handoff | written, not final | `migration-02-report.md` (+ `.uk.md`), ADRs 0001–0004, `architecture.md` §13 |
 
 ## Your three answers — what was done
@@ -43,7 +43,7 @@ agent states, prompt/reply with secrets hidden, `unseen` and `seen`, conversatio
 two providers (the legacy text and the port): `keep-cursor`, `input-box`, `hook-talk`, `tab-env`, `pty-args`, `merge-meta`. Then `attach` (snapshot, then the output held while it was taken),
 `detach`, `resize` with the cursor kept, `update` (`merge-meta`), `read` with colors.
 
-Golden on `next`: **67 of 67 scenarios on Node and on Electron-as-Node** (64 of them run on the legacy daemon and are green; 3 are cross-version).
+Golden on `next`: **72 of 72 scenarios on Node and on Electron-as-Node** (69 of them run on the legacy daemon and are green; 3 are cross-version).
 CI runs all of them on `next` in both runtimes.
 
 Then the title and `autoTitle`, agent states by title, OSC 9, input and the Codex turn line, `runs`, the DA1 answer,
@@ -72,7 +72,7 @@ as the legacy daemon in every test we have. It is **not** the layout of the desi
 
 The tree-kill branches (foreign number, free number, PowerShell silent, root gone during the check, taskkill with a
 code, the group kill outside Windows) had no test at all; now each has a unit test with fakes. After this slice:
-67 of 67 scenarios on `next` in both runtimes, 375 tests on legacy. What is left of the structure is the risky part:
+72 of 72 scenarios on `next` in both runtimes, 380 tests on legacy. What is left of the structure is the risky part:
 `Session` with one inbox, `Pty` and `Screen` as services, protocol schemas. Whether it comes before the manual soak
 (§7.7) is a question to you.
 
