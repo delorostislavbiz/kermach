@@ -163,10 +163,111 @@
       "runs": ""
     }
   ],
-  "runs: no kind": [
+  "runs: a number": [
     {
       "ok": true,
       "runs": ""
+    }
+  ],
+  "runs: no field": [
+    {
+      "ok": true,
+      "runs": ""
+    }
+  ],
+  "runs: claude": [
+    {
+      "ok": true,
+      "runs": "claude"
+    }
+  ],
+  "runs: back to nothing": [
+    {
+      "ok": true,
+      "runs": ""
+    }
+  ],
+  "write: no data": [
+    {
+      "ok": true
+    }
+  ],
+  "update: title is null": [
+    {
+      "ok": true,
+      "session": {
+        "sid": "<sid>",
+        "project": "",
+        "title": null,
+        "color": "",
+        "icon": "",
+        "cwd": "<cwd>",
+        "file": "<file>",
+        "args": [],
+        "meta": {
+          "0": 1
+        },
+        "createdAt": "<createdAt>",
+        "autoTitle": "",
+        "titleManual": true,
+        "pid": "<pid>",
+        "cols": 2,
+        "rows": 2,
+        "attached": 0,
+        "hook": null,
+        "state": "",
+        "stateAt": "<stateAt>",
+        "prompt": null,
+        "reply": null,
+        "unseen": false,
+        "runs": "",
+        "runsKind": ""
+      }
+    }
+  ],
+  "update: unknown fields only": [
+    {
+      "ok": true,
+      "session": {
+        "sid": "<sid>",
+        "project": "",
+        "title": null,
+        "color": "",
+        "icon": "",
+        "cwd": "<cwd>",
+        "file": "<file>",
+        "args": [],
+        "meta": {
+          "0": 1
+        },
+        "createdAt": "<createdAt>",
+        "autoTitle": "",
+        "titleManual": true,
+        "pid": "<pid>",
+        "cols": 2,
+        "rows": 2,
+        "attached": 0,
+        "hook": null,
+        "state": "",
+        "stateAt": "<stateAt>",
+        "prompt": null,
+        "reply": null,
+        "unseen": false,
+        "runs": "",
+        "runsKind": ""
+      }
+    }
+  ],
+  "codexHook: no file": [
+    {
+      "ok": false,
+      "error": "нет программы Codex"
+    }
+  ],
+  "codexHook: pre is not an array": [
+    {
+      "ok": false,
+      "error": "нет программы Codex"
     }
   ],
   "seen: no sid": [
@@ -230,7 +331,7 @@
         {
           "sid": "<sid>",
           "project": "",
-          "title": 12,
+          "title": null,
           "color": "",
           "icon": "",
           "cwd": "<cwd>",
