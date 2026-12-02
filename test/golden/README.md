@@ -6,7 +6,7 @@ processes. A check passes when it exits with 0 and its report ends with `ИТО�
 ```
 node test/golden/ported.cjs                      # all 21 entry points
 node test/golden/ported.cjs t85-daemon t82-clear # some
-node test/golden/ported.cjs --daemon <file>      # the 8 checks that can run on another daemon file
+node test/golden/ported.cjs --daemon <file>      # the 11 checks that depend on the daemon file, on another file
 node test/golden/ported.cjs --list
 ```
 
@@ -35,8 +35,9 @@ visible line.
 
 `test/golden/harness.ts` starts a real daemon on its own data dir and pipe and drives it through the real
 `daemon/client.js`; `GOLDEN_IMPL=next` points it at `dist/daemon-next.cjs`. `test/golden/scenarios/*.test.mts` run in
-`pnpm test`: basics (6), handshake on a raw socket (5), terminal lifecycle (6), hook receiver (8). Ten runs in a row
-were green locally with no processes left.
+`pnpm test`: 67 scenarios in 13 files (basics, handshake, lifecycle, hooks, attach, sleep, sleep-setting,
+codex-rollout, warm, persist, channel-next, tray, cross-version; the last one runs only with `GOLDEN_IMPL=next`).
+`GOLDEN_RUNTIME=electron` starts the daemon under Electron-as-Node.
 
 ## Time
 
@@ -54,5 +55,4 @@ The plan asks for < 30 s per test and < 60 s for Electron checks. Not met by `t-
 
 ## Not done yet
 
-Scenarios for sleep and warm-up and for the `next` channel at the daemon level, frame recording and transcripts (§6.4),
-unit tests instead of the three source-reading checks.
+Frame recording and transcripts (§6.4); scenarios for the warm cases `t2029` and `t2046`; ten runs in a row as a CI step.

@@ -1,0 +1,182 @@
+# Migration 02 — report
+
+State of 02.12.2026 for `docs/plan-migration-02-corrected.md`. Ukrainian: `migration-02-report.uk.md`.
+**Not final:** the manual soak (§7.7) and the cutover (§7.8) are not done, and a part of the daemon structure is not built.
+Working notes with the answers to the maintainer's questions: `migration-02-status.md`. Decisions: `docs/adr/0001…0004`.
+
+## 1. Where the plan stands
+
+| Phase | State |
+|---|---|
+| 1. Toolchain | done |
+| 2. Installer and CI/CD | done; one pre-release built and installed in a smoke test |
+| 3. Golden tests | done except transcripts (§6.4) and "10 runs in a row" as a CI gate |
+| 4. Daemon on Effect | behaviour ported and green on every test; structure of §7.1–7.3 partly built; no soak, no cutover |
+| 5. Docs and handoff | this report, four ADRs, sync log; `architecture.md` updated only for what exists |
+
+## 2. Versions
+
+| Tool | Version |
+|---|---|
+| Node (dev, CI) | 24.x |
+| pnpm | 11.29.0, `nodeLinker: hoisted` |
+| Vite+ (`vite-plus`) | 1.8.0 |
+| TypeScript | 7.0.2 |
+| Effect | 4.1.7, inside the bundle |
+| Electron | 44.5.1 exact |
+| node-pty | 1.2.0-beta.15 |
+| `@xterm/headless` | 6.0.0 |
+| NSIS (CI, pre-release `next-v1.0.9-1`) | 3.13 |
+
+## 3. Type check
+
+`pnpm typecheck` (`scripts/typecheck.cjs`, TypeScript per folder):
+
+| Folder | Errors | Enforced |
+|---|---|---|
+| `daemon/` | 0 | yes |
+| `daemon/next/` | 0 | yes |
+| `main/` | 315 | no, a recorded baseline |
+| `bin/` | 46 | no, a recorded baseline |
+
+Errors in files pulled in from other folders are counted and not enforced.
+
+## 4. Tests
+
+### 4.1 What exists
+
+| Kind | Where | Count | Runs on |
+|---|---|---|---|
+| Scenarios: a real daemon, a real pty, the legacy client | `test/golden/scenarios` | 67 in 13 files | legacy (64; the 3 cross-version ones need the bundle) and next (67), Node and Electron-as-Node |
+| Ported checks of the maintainer (Tier A) | `test/golden/ported` | 21 entry points | legacy: 21; next: the 11 that depend on the daemon file |
+| Unit tests | `test/unit` | 311 | pure code of next, compared with the text of `daemon/daemon.js`; adapters with fakes; channel, daemon entry, installer languages |
+| App smoke | `test/smoke` | 2 starts + update over a running instance | the real app, hidden, own data folder, both channels |
+
+Scenario files: basics, handshake, lifecycle, hooks, attach, sleep, sleep-setting, codex-rollout, warm, persist,
+channel-next, tray, cross-version.
+
+### 4.2 Last local run (02.12)
+
+- next: **67 of 67** on Node and on Electron-as-Node;
+- legacy: **375 passed, 3 skipped** (everything `pnpm test` runs: unit tests and scenarios);
+- ported checks on `dist/daemon-next.cjs`: **10 of 11** in the last batch run; the red one is `t1315-moved`, see 7.1;
+- runs in a row: the 55 scenarios that existed then — 4 times on Node and 4 on Electron on next, all green; stopped by
+  the memory guard of the machine. **"10 of 10" as the plan asks is not reached** and is not a CI step;
+- CI for commit `737443a`: both jobs green, with the new step "ported checks on the Effect daemon".
+
+### 4.3 How a port was accepted
+
+A scenario was written and made green on the legacy daemon first, then the behaviour was ported. New tests were seen
+red once: 4 mutations of the state reducer, 7 of the adapters, 3 of the copied constants, a bundle without one call
+for the persistence scenario, the stable channel for the channel scenario.
+
+### 4.4 Not covered by any test
+
+- frame recording and transcripts (§6.4) — not written;
+- warm cases `t2029` (a claude started by hand) and `t2046` at the daemon level: the code is ported, the pure part of
+  `t2029` is in the reducer grid, there is no scenario;
+- the group kill outside Windows: unit-tested with fakes, never run on a real system;
+- windows, plugins, real `claude` and `codex`: left to the manual soak.
+
+## 5. Daemon on Effect
+
+`daemon/next/main.ts` → `vp pack` → `dist/daemon-next.cjs` (329 kB, Effect inside; `node-pty` and xterm are loaded at
+run time). `daemon/daemon.js` got type annotations in comments in Phase 1 and no change of code. The app takes the bundle by `KERMACH_DAEMON_IMPL=next` or, in a
+development tree only, by `KERMACH_DAEMON_ENTRY` (an installed app ignores it). The installer staging copies the bundle when it has been built; `release-win` does
+not build it yet, so the pre-release `next-v1.0.9-1` has no next daemon inside.
+
+### 5.1 Structure against the design
+
+| Plan | State |
+|---|---|
+| 7.1 pure core | done: hook parsers, input field, tab environment, pty arguments, meta merge, cursor keeping, constants of states (guarded against `daemon.js` by a test), **agent-state reducer** for the state change and the title. Not done: the busy line still reads the screen and the clock inside `Session` |
+| 7.1 protocol schemas (Effect `Schema`) | not built; only `hello` has typed errors |
+| 7.2 services with fakes | done: `Log`, `ProcessTree`, `SessionStore`, `DaemonConfig` (passed as plain values, not as layers). Not built: `Pty`, `Screen` |
+| 7.3 `Session` with one inbox and its own Scope | not built: `Session` is the legacy class ported method by method. Commands, hooks, timers of sleep and warm and the exit of a terminal go through one queue of the daemon; pty output, the title, OSC 9 and several timers change `Session` from Node callbacks |
+| 7.4 one runtime, explicit `shutdown` | done |
+| "No empty catches" | not met: 22 `catch {}` with a comment, ported as they were |
+
+The order of events in next is therefore not the one of legacy (a part goes through the queue). No test shows a
+difference; whether races became more or less likely was not measured.
+
+### 5.2 Metrics against legacy
+
+One machine, 7 starts each, median; `test`-like isolation (own data folder and pipe). Script and raw output are not in
+the repository.
+
+| | legacy | next |
+|---|---|---|
+| Start to the answer to `hello`, Electron-as-Node | 149 ms | 172 ms |
+| Start to the answer to `hello`, Node | 170 ms | 202 ms |
+| Working set, no terminals, Electron-as-Node | 44.5 MB | 45.3 MB |
+| Working set, 10 shell terminals, Electron-as-Node | 132.9 MB | 133.6 MB |
+| CPU in 20 s idle, no terminals | 0 s | 0 s |
+| File | `daemon.js` 184 kB plus its modules | one bundle, 329 kB |
+
+**Not measured:** memory growth over hours (`t1752`).
+
+## 6. Channel `next`, installer, CI
+
+- Channel: one value decides the data folder, the pipe, the install folder, shortcuts, notification ID and CLSID; no
+  legacy pipe, no updater request, no Task Scheduler, no automations by tab events. Details: `docs/channel-next.md`,
+  ADR 0004.
+- Installer: `release-win` builds `Kermach-Next-Setup.exe` (unsigned; SmartScreen warns). Pre-release
+  `next-v1.0.9-1`: the asset digest equals the checksum of the build.
+- CI `ci.yml`, job `checks`: frozen install, layout check, node-pty under Node and Electron, typecheck, fmt/lint,
+  all tests on legacy, bundle, all scenarios on next in both runtimes, app smoke in both channels. Job `golden`: ported
+  checks on legacy and, since 02.12, on next.
+
+## 7. Legacy bugs found
+
+### 7.1 `renderer/theme.js:11` — the one-time copy of `localStorage` keys loses keys
+
+The copy `terminalus.*` → `kermach.*` walks `localStorage.key(i)` and calls `setItem` in the same loop. An insert changes
+the order of the keys, so some are skipped; the mark `kermach.moved` is set anyway and there is no second try.
+Repro: a hidden window with its own data folder runs the loop taken from `theme.js` as text on 400 random key sets
+(2–13 old keys): in **143** sets at least one key was not copied. For a user: after the rename some window settings may
+not have moved. Fix: collect the keys first, then copy. Not fixed: `renderer/` is not touched in this branch.
+
+This is why `t1315-moved` is red in about one run of six on either daemon (its key holds the path of a temporary
+project, new on every run). It runs in CI too, so the job `golden` can go red by chance.
+
+### 7.2 Two installed builds shared two things outside the data folder
+
+The notification activator CLSID and project automations; both are separated in channel `next` (`docs/channel-next.md`).
+
+## 8. Duplications
+
+- `daemon/next/core/state-rules.ts` is a copy of constants of `daemon/daemon.js`. `test/unit/core/state-rules.test.mts`
+  evaluates each of them from the text of `daemon.js` and compares; a merge of `main` that changes one goes red.
+- `daemon/next/core/*` and `domain/Session.ts` repeat the code of `daemon/daemon.js` by design until the cutover. A fix
+  of behaviour has to go into both, with a scenario.
+- The wrappers `claude-statusline.js` and `codex-hook.js` are not copied: next takes them from `daemon/` beside `dist/`.
+
+## 9. Deviations from the plan
+
+- Type check by `scripts/typecheck.cjs`, not `tsc -b`.
+- `build/stage.mts`, not `stage.ts`; `rcedit` is called directly.
+- Three window checks start Electron with `--lang=ru` instead of being made independent of the title.
+- The fault injector of `t1013-race` (`gate-reject`) was changed for the bundle: the module it replaced is inside the
+  file. The log of the case shows the intended path (`create не закончен — … отказ whenPid`).
+- Phase 4 was done as a port of behaviour first; the structure is being built under the tests (ADR 0003).
+- Setup and teardown hooks of the tests have 60 s (the default 10 s was not enough on a CI runner).
+
+## 10. Open questions
+
+1. `--lang=ru` for the three window checks — is it acceptable?
+2. The folder of the wrappers (`daemon/` beside `dist/`) and the new fault injector of `t1013-race` — please check.
+3. `t1315-moved`: fix the two lines in `renderer/theme.js` in this branch, or leave the check out of "10 in a row"?
+4. The rest of the structure (`Session` with one inbox, `Pty`, `Screen`, protocol schemas): before the manual soak or
+   after it?
+5. `docs/channel-next.md` says the install smoke test asserts the notification ID; no file in `test/smoke` mentions
+   it. Add the assertion or change the text?
+6. On 02.12 seven legacy daemons of 01.12 were found alive on the developer machine and killed by PID. At that time the
+   app smoke test was being written; its cleanup could not find a daemon (the data folder is in the environment, not on
+   the command line). The runner now asks the daemon to stop on its pipe. That these seven came from there is likely,
+   not proven.
+
+## 11. Not done
+
+Transcripts (§6.4); "10 runs in a row" locally in full and as a CI step; scenarios for `t2029` and `t2046`; the structure
+named in 5.1; memory growth; a `release-win` build with the next daemon inside and switched on, and with it Effect (MIT) in
+`THIRD-PARTY-NOTICES.txt` — both are needed for the manual soak (§7.7); the soak itself; the cutover (§7.8).

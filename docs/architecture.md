@@ -177,3 +177,36 @@ Kermach **polls** for changes.
 5. Renderer state is implicit (closures + DOM); UI updates are imperative repaint functions.
 6. File-based state with polling and partial-field merges (roadmap) — works, but concurrency rules are
    implicit.
+
+## 13. What the branch `kermach-next` adds (02.12.2026)
+
+Sections 1–12 describe the baseline and stay true for the app. Against `main` the branch changed in the app itself:
+`daemon/daemon.js` — type annotations in comments only; `daemon/client.js`, `protocol.js`, `platform.js` — the channel
+and the choice of the daemon file; `main/main.js`, `notify.js`, `update.js` and three lines of
+`plugins/automations/schedule.js` — the channel. `renderer/` and the code of `bin/` are untouched. The rest is added
+around the app. Report: `migration-02-report.md`;
+decisions: `docs/adr/`.
+
+- **Tooling.** pnpm 11 (hoisted), Vite+ (`vp check`, `vp test`, `vp pack`), TypeScript 7. `package.json` has scripts
+  now: `typecheck`, `check`, `test`, `test:golden`, `test:smoke`, `build:daemon`, `verify:layout`, `verify:pty`.
+  `daemon/` type-checks with 0 errors; `main/` and `bin/` are a recorded baseline.
+- **Installer and CI in the repository.** `build/` stages the app and builds `Kermach-Next-Setup.exe`;
+  `.github/workflows/ci.yml` (every push) and `release-win.yml`.
+- **Channel.** `daemon/platform.js` `channelOf()` and the names derived from it: an experimental build installs and
+  runs beside the stable app and shares nothing with it (`docs/channel-next.md`).
+- **Tests** (`test/`): scenarios on a real daemon and pty (`golden/scenarios`, harness `golden/harness.ts`), the
+  maintainer's checks (`golden/ported`), unit tests (`unit`), app smoke (`smoke`). The scenarios run against both
+  daemons.
+- **A second daemon** (`daemon/next/`, bundled to `dist/daemon-next.cjs`), chosen by `daemonEntry()` in
+  `daemon/client.js`; the legacy one is the default:
+
+  | Folder | What |
+  |---|---|
+  | `main.ts` | entry: log, pipe, channel key, hello, hook receiver, one queue of signals applied by one fiber, shutdown |
+  | `core/` | pure code: hook parsers, input field, tab environment, pty arguments, meta merge, cursor keeping, constants of states, agent-state reducer |
+  | `domain/` | `Session` (the legacy class ported method by method), hook handling |
+  | `infra/` | `Log`, `ProcessTree`, `SessionStore`, `DaemonConfig`, `HookFiles` — what touches the system, with fakes in unit tests |
+
+  Of the weak spots in section 12 the second daemon addresses 1 and, in part, 3 and 4 for the daemon only: the
+  process tree kill and the sessions file have one owner each and tests; 22 empty catches are still there; `Session`
+  is not yet an actor with one inbox (ADR 0003).
