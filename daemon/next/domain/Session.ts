@@ -45,6 +45,29 @@ export class Session {
   ready = false;
   killed = false;
   ptyExited = false;
+  // Не в desc — в sessions.json не пишутся: после перезапуска демона они уже неправда.
+  /** Последнее событие хука. */
+  hook: Record<string, any> | null = null;
+  /** Последняя команда агенту и начало его ответа (t1469), секреты скрыты. */
+  prompt: { text: string; at: string } | null = null;
+  reply: { text: string; at: string; ask?: string } | null = null;
+  /** Значения, скрытые в командах вкладки (t1853). */
+  readonly cmdSecrets = new Set<string>();
+  /** «Не смотрел» (t1470). */
+  unseen = false;
+  /** Состояние агента (t13): 'working' | 'waiting' | 'done' | 'error' | ''. */
+  state = '';
+  stateBy = '';
+  stateAt = '';
+  settleUntil = 0;
+  claudeIdAt = 0;
+
+  /** Вид вкладки-агента: claude, codex, credits, имя из agent:<имя>; '' — обычный терминал. */
+  get agent(): string {
+    const k = String((this.desc.meta && this.desc.meta.kind) || '');
+    if (k === 'claude' || k === 'codex' || k === 'credits') return k;
+    return k.startsWith('agent:') ? k.slice(6) : '';
+  }
 
   constructor(
     o: any,
@@ -121,11 +144,12 @@ export class Session {
       cols: this.cols,
       rows: this.rows,
       attached: 0,
-      hook: null,
-      state: '',
-      prompt: null,
-      reply: null,
-      unseen: false,
+      hook: this.hook,
+      state: this.state,
+      stateAt: this.stateAt,
+      prompt: this.prompt,
+      reply: this.reply,
+      unseen: this.unseen,
       runs: '',
     };
   }

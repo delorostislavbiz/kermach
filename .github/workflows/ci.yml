@@ -65,13 +65,13 @@ jobs:
       - name: Build the Effect daemon
         run: pnpm run build:daemon
 
-      - name: Effect daemon, handshake scenarios on Node
-        run: pnpm exec vp test run test/golden/scenarios/handshake
+      - name: Effect daemon, all golden scenarios on Node
+        run: pnpm exec vp test run test/golden/scenarios
         env:
           GOLDEN_IMPL: next
 
-      - name: Effect daemon, handshake scenarios on Electron-as-Node
-        run: pnpm exec vp test run test/golden/scenarios/handshake
+      - name: Effect daemon, all golden scenarios on Electron-as-Node
+        run: pnpm exec vp test run test/golden/scenarios
         env:
           GOLDEN_IMPL: next
           GOLDEN_RUNTIME: electron

@@ -4,6 +4,7 @@
 // `shutdown` that kills the trees. Not done: attach/detach, resize, update, agent states, hook receiver, sleep, warm.
 // Every command that is not ported answers `не перенесено: <cmd>` — never a silent success.
 import fs from 'node:fs';
+import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,13 +17,14 @@ import { checkHello } from './core/hello.ts';
 import { openLog, type LogFn } from './infra/Log.ts';
 import ownRoot from '../own-root.js';
 import { Session, type Native } from './domain/Session.ts';
+import { onHook, type HookCtx } from './domain/hooks.ts';
 
 const { PROTOCOL_VERSION, PIPE, LEGACY_PIPE, DATA_DIR, KEY_FILE, lineReader, frame } = protocol;
 const LOG_FILE = path.join(DATA_DIR, 'logs', 'daemon.log');
 const SESSIONS_FILE = path.join(DATA_DIR, 'sessions.json');
 const IDLE_MS = Number(platform.envOf(process.env, 'IDLE_MS')) || 10000;
 // Команды договора v1, которые этот демон ещё не умеет.
-const NOT_PORTED = new Set(['attach', 'detach', 'resize', 'runs', 'seen', 'sleep', 'update', 'codexHook']);
+const NOT_PORTED = new Set(['attach', 'detach', 'resize', 'runs', 'sleep', 'update', 'codexHook']);
 const NEEDS_SESSION = new Set(['attach', 'detach', 'read', 'write', 'resize', 'update', 'kill', 'seen', 'runs']);
 // Запись sessions.json: первая — сразу; следующие в пределах SAVE_MS — одной записью в конце окна (как в daemon.js).
 const SAVE_MS = 1000;
@@ -70,6 +72,7 @@ type Signal =
   | { readonly _tag: 'Dir'; readonly c: Conn; readonly id: unknown; readonly msg: any; readonly st: string }
   | { readonly _tag: 'PidReady'; readonly c: Conn; readonly id: unknown; readonly s: Session }
   | { readonly _tag: 'Exited'; readonly s: Session; readonly code: number }
+  | { readonly _tag: 'Hook'; readonly source: string; readonly e: any; readonly tabKey: string }
   | { readonly _tag: 'Save' };
 
 /** Папку проверяем без синхронного вызова (t1301): existsSync на выключенном сетевом хосте держал весь демон 21 с. */
@@ -191,6 +194,62 @@ const daemon = Effect.gen(function* () {
   });
   if ((yield* listen(server)) === 'busy') return;
 
+  // Приёмник событий хуков: путь /hook/<откуда>, ключ — заголовок X-Kermach-Token, вкладка — X-Kermach-Tab.
+  // X-Terminalus-* — те же заголовки до t1307. Ответ — 200 с пустым телом, всегда и сразу: решений за человека приёмник
+  // не принимает. Только POST, чужой ключ — 403, тело не дольше 5 с. Событие — сигналом в общую очередь.
+  const hookServer = http.createServer((req, res) => {
+    const token = Buffer.from(String(req.headers['x-kermach-token'] || req.headers['x-terminalus-token'] || ''));
+    const want = Buffer.from(hookToken);
+    const m = /^\/hook\/([a-z]+)$/.exec(req.url || '');
+    if (req.method !== 'POST' || !m) {
+      res.writeHead(404);
+      res.end();
+      return;
+    }
+    if (token.length !== want.length || !crypto.timingSafeEqual(token, want)) {
+      log(`приёмник: отверг запрос ${req.url} — ${token.length ? 'чужой ключ' : 'без ключа'}`);
+      res.writeHead(403);
+      res.end();
+      return;
+    }
+    req.setTimeout(5000, () => req.destroy());
+    let body = '';
+    req.setEncoding('utf8');
+    req.on('data', (chunk) => {
+      if (body.length < 1024 * 1024) body += chunk;
+    });
+    req.on('end', () => {
+      res.writeHead(200);
+      res.end();
+      let e: any;
+      try {
+        e = JSON.parse(body);
+      } catch {
+        return log(`приёмник: тело не JSON (${body.length} байт)`);
+      }
+      emit({
+        _tag: 'Hook',
+        source: m[1] ?? '',
+        e,
+        tabKey: String(req.headers['x-kermach-tab'] || req.headers['x-terminalus-tab'] || ''),
+      });
+    });
+    req.on('error', () => {});
+  });
+  // Порт не дали — демон работает без хуков.
+  const hookPort = yield* Effect.promise(
+    () =>
+      new Promise<number>((resolve) => {
+        hookServer.once('error', (e) => {
+          log(`ошибка приёмника хуков: ${e}`);
+          resolve(0);
+        });
+        hookServer.listen(0, '127.0.0.1', () => resolve((hookServer.address() as net.AddressInfo).port));
+      }),
+  );
+  hookServer.on('error', (e) => log(`ошибка приёмника хуков: ${e}`));
+  const hookCtx: HookCtx = { sessions, log, broadcast, saveSessions, shuttingDown: () => shuttingDown };
+
   // Описания от прошлого демона (перезагрузка, авария) не затираются: по ним окно предложит вернуть вкладки.
   try {
     if (fs.existsSync(SESSIONS_FILE)) fs.renameSync(SESSIONS_FILE, SESSIONS_FILE.replace(/\.json$/, '.previous.json'));
@@ -201,8 +260,13 @@ const daemon = Effect.gen(function* () {
   log(
     `слушаю ${PIPE}, версия договора ${PROTOCOL_VERSION}; режим ${(process as any).type || 'node'}, папка ${process.cwd()}, родитель ${process.ppid}`,
   );
-  log('приёмника хуков нет — Claude без хуков');
-  log('демон next: перенесены не все команды — attach, resize, update, хуки, сон и прогрев ответят отказом');
+  // Файл настроек для claude --settings (writeHooksSettings) не перенесён: hello отдаёт hooksSettings ''.
+  log(
+    hookPort
+      ? `приёмник хуков: 127.0.0.1:${hookPort}, файл настроек не записан`
+      : 'приёмника хуков нет — Claude без хуков',
+  );
+  log('демон next: перенесены не все команды — attach, resize, update, сон и прогрев ответят отказом');
   // Авария в одной команде не должна закрыть все терминалы с агентами. Обработчик запуска (startFail) больше не нужен.
   process.removeListener('uncaughtException', startFail);
   process.on('uncaughtException', (e) => log(`необработанная ошибка: ${e.stack || e}`));
@@ -225,6 +289,7 @@ const daemon = Effect.gen(function* () {
     if (shuttingDown) return;
     shuttingDown = true;
     server.close();
+    hookServer.close();
     // До kill: после него терминалы уходят из списка, а описания должны остаться для перезагрузки.
     flushSessions();
     // terminate — после pidReady (t1013): без номера он гасит только консоль. Отказ одного не роняет остальных.
@@ -350,6 +415,14 @@ const daemon = Effect.gen(function* () {
         );
         return;
       }
+      if (s && cmd === 'seen') {
+        // Окно открыло вкладку на экране (t1470): «не смотрел» снят. Рассылка — только при смене.
+        if (s.unseen) {
+          s.unseen = false;
+          broadcast({ ev: 'seen', sid: s.sid });
+        }
+        return reply(c, id);
+      }
       if (s && cmd === 'kill') {
         void s.terminate();
         return reply(c, id);
@@ -376,6 +449,8 @@ const daemon = Effect.gen(function* () {
         if (sessions.size > 0 || [...clients].some((c) => c.role !== 'tray')) return Effect.void;
         log('нет ни терминалов, ни окон — выхожу');
         return shutdown;
+      case 'Hook':
+        return Effect.sync(() => onHook(hookCtx, sig.source, sig.e, sig.tabKey));
       case 'Save':
         saveTimer = null;
         writeSessions();
@@ -390,7 +465,7 @@ const daemon = Effect.gen(function* () {
             native,
             log,
             hookToken,
-            hookPort: () => '',
+            hookPort: () => (hookPort ? String(hookPort) : ''),
             onExit: (x, code) => emit({ _tag: 'Exited', s: x, code }),
           });
         } catch (e) {
