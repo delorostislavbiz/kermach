@@ -4,7 +4,9 @@
 // process, an exit is reported once.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { createRequire } from 'node:module';
+import fs from 'node:fs';
 import os from 'node:os';
+import path from 'node:path';
 import { Session, type Peer, type SessionDeps } from '../../../daemon/next/domain/Session.ts';
 import { liveScreens } from '../../../daemon/next/infra/Screen.ts';
 import type { TreeTarget } from '../../../daemon/next/infra/ProcessTree.ts';
@@ -517,6 +519,113 @@ describe('Session on a fake terminal process', () => {
       p.exit(0);
       await settle(2000);
       expect(p.resizes).toEqual([]);
+    });
+  });
+
+  describe('subscribers, reading the screen, the end of a tab', () => {
+    const dataOf = (c: { sent: any[] }): string =>
+      c.sent
+        .filter((m) => m.ev === 'data')
+        .map((m) => m.data)
+        .join('');
+
+    it('the same client subscribes again before its snapshot is ready: the first request is refused, the second answered', async () => {
+      const w = world();
+      const c = peer();
+      w.ptys.made[0]!.emit('text\r\n');
+      await tick();
+      w.s.attach(c, 1);
+      w.s.attach(c, 2);
+      await settle();
+      expect(c.replies.map((r) => [r.id, r.error ?? 'ok'])).toEqual([
+        [1, 'подписка отменена'],
+        [2, 'ok'],
+      ]);
+      expect(String(c.replies[1].snapshot)).toContain('text');
+      expect(w.s.info().attached).toBe(1);
+    });
+
+    it('two subscribers get each piece once; one that left gets nothing more', async () => {
+      const w = world();
+      const p = w.ptys.made[0]!;
+      const a = peer();
+      const b = peer();
+      w.s.attach(a, 1);
+      w.s.attach(b, 2);
+      await settle();
+      p.emit('one');
+      await tick();
+      w.s.subs.delete(a);
+      p.emit('two');
+      await tick();
+      expect(dataOf(a)).toBe('one');
+      expect(dataOf(b)).toBe('onetwo');
+      expect(w.s.info().attached).toBe(1);
+    });
+
+    it('output that comes while the snapshot is being made is held and sent after it, not lost and not twice', async () => {
+      const w = world();
+      const p = w.ptys.made[0]!;
+      const c = peer();
+      w.s.attach(c, 1);
+      // Applied before xterm has finished the two passes of the snapshot.
+      w.auto = false;
+      p.emit('HELD');
+      w.drain();
+      w.auto = true;
+      expect(c.sent).toEqual([]);
+      await settle();
+      const all = String(c.replies[0].snapshot) + dataOf(c);
+      expect(all.split('HELD').length - 1).toBe(1);
+      // The answer with the snapshot goes before any data.
+      expect(c.replies.length).toBe(1);
+    });
+
+    it('the snapshot carries what the serializer leaves out: the scroll region and the cursor', async () => {
+      const w = world();
+      const c = peer();
+      w.ptys.made[0]!.emit('\x1b[5;10r\x1b[7;3H');
+      await tick();
+      w.s.attach(c, 1);
+      await settle();
+      const snapshot = String(c.replies[0].snapshot);
+      expect(snapshot.endsWith('\x1b[5;10r\x1b[7;3H')).toBe(true);
+      expect(c.replies[0]).toMatchObject({ sid: w.s.sid, cols: 80, rows: 24 });
+    });
+
+    it('read: plain text by default, with colours when asked for ansi', async () => {
+      const w = world();
+      w.ptys.made[0]!.emit('\x1b[31mred\x1b[0m plain\r\n');
+      await tick();
+      const plain = w.s.read();
+      const ansi = w.s.read('ansi');
+      await settle();
+      expect(await plain).toBe('red plain');
+      expect(await ansi).toContain('\x1b[31mred');
+    });
+
+    it('finish writes the screen into the log file of the tab, when the tab has one', async () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'session-unit-'));
+      try {
+        const logPath = path.join(dir, 'deep', 'tab.log');
+        const w = world({ meta: { logPath } });
+        w.ptys.made[0]!.emit('first line\r\nsecond line\r\n');
+        await tick();
+        w.s.finish();
+        await settle();
+        expect(fs.readFileSync(logPath, 'utf8')).toBe('first line\nsecond line\n');
+        expect(w.logs.some((l) => l.includes('экран записан'))).toBe(true);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
+    it('finish with a log path that is not absolute writes nothing', async () => {
+      const w = world({ meta: { logPath: 'relative.log' } });
+      w.s.finish();
+      await settle();
+      expect(w.logs.some((l) => l.includes('экран'))).toBe(false);
+      expect(fs.existsSync('relative.log')).toBe(false);
     });
   });
 
