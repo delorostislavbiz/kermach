@@ -49,8 +49,9 @@ changed under it one part at a time.
 
 ## Consequences
 
-- Until `Session` has one inbox, the class of races named in the context is still possible in `next` — exactly as in
-  the legacy daemon, not worse and not better.
+- Until `Session` has one inbox, the class of races named in the context is still possible in `next`. The
+  order of events is not the same as in the legacy daemon: there everything ran in Node callbacks, here a part goes
+  through the queue and a part does not. Whether that makes races more or less likely was not measured.
 - The bundle is one file (`dist/daemon-next.cjs`, 329 kB) with Effect inside; `node-pty` and xterm are loaded at
   run time. Effect has to be listed in `THIRD-PARTY-NOTICES.txt` before a release.
 - The group kill outside Windows is written and unit-tested with fakes, but has never run on a real system.

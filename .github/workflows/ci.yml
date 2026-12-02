@@ -61,7 +61,7 @@ jobs:
       - name: Unit tests
         run: pnpm run test
 
-      # The Effect daemon (plan 7) is a skeleton so far: only the scenarios it already passes are a gate.
+      # The Effect daemon (plan 7): the same scenarios as on the legacy daemon, in both runtimes.
       - name: Build the Effect daemon
         run: pnpm run build:daemon
 
@@ -119,6 +119,14 @@ jobs:
       # Three window checks need a Russian UI language and are skipped here (see test/golden/ported.cjs).
       - name: Ported checks on the legacy daemon
         run: pnpm run test:golden
+
+      # The same checks on the Effect daemon (plan 7.5): those that start the daemon file themselves take --daemon,
+      # those that go through the app take KERMACH_DAEMON_ENTRY from the runner.
+      - name: Build the Effect daemon
+        run: pnpm run build:daemon
+
+      - name: Ported checks on the Effect daemon
+        run: node test/golden/ported.cjs --daemon dist/daemon-next.cjs
 
       - name: Reports of the checks
         if: failure()

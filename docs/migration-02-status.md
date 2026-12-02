@@ -93,8 +93,14 @@ The fault injectors of `t1013-race` and `t909-daemon` applied only to a file nam
 The three checks that go through the app, with `KERMACH_DAEMON_ENTRY=dist/daemon-next.cjs`: `t1315-moved`,
 `t-warm-tab` (178 s), `t2099-utf8` — **3 green of 3**. So with the 8 above: **11 green of 11**.
 
-`t1315-moved` is unstable in a batch (red 2 times in about 12 runs, case "without the mark: terminalus.t1315probe is
-copied"); alone it is green. **The cause is found and it is a legacy bug of the window, not of the daemon** — see Findings.
+`t1315-moved` is red in about one run of six (2 of about 12), on either daemon, case "without the mark:
+terminalus.t1315probe is copied". It is chance, not the batch: the key of the tab holds the path of the temporary
+project, which is new on every run, so the order of the `localStorage` keys differs from run to run. **The cause is
+found and it is a legacy bug of the window, not of the daemon** — see Findings.
+
+**A question to you.** With this check "10 runs in a row" of the ported checks cannot be reached. Either the two lines in
+`renderer/theme.js` are fixed in this branch (collect the keys, then copy) — it is the only change of `renderer/` I
+would make — or the check is left out of the 10 runs with the reason written down. I did neither.
 
 ## Findings
 
