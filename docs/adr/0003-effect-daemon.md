@@ -71,8 +71,12 @@ with heavy output delays signals of the other tabs — as it did in the legacy d
 What is checked when a signal is applied, not when it came: "is this still the pty of the tab" (a tab can be woken with
 a new process while a signal of the old one waits) and "was this timer dropped".
 
-Not through the inbox yet: callbacks of an empty xterm write in `attach`, `read` and `finish` (they wait for the screen
-to parse what was written; they change the list of subscribers). Measured after the change (one run, 02.12): 20 MB of output
+Kept out of the inbox on purpose: the callbacks of an empty xterm write in `attach`, `read` and `finish`. They run at
+the one moment when the screen holds exactly what was written before them. A snapshot taken later, from a signal,
+could already hold output that xterm parsed in the same pass after the callback — and the same output would also be in
+the held list of the subscriber: it would reach the window twice. So the snapshot is taken and the held output is sent
+inside the callback, as in the legacy daemon. Unit tests fix this: output that comes while the snapshot is made is
+neither lost nor sent twice. Measured after the change (one run, 02.12): 20 MB of output
 reach a client in 970 ms against 927 ms in the legacy daemon; one typed character comes back in 0.39 ms (median)
 against 0.32 ms. The slice was written under unit tests of `Session` on a fake terminal process and then run in a real
 daemon: 75 of 75 scenarios on Node and on Electron-as-Node.

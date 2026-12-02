@@ -227,5 +227,9 @@ Measured on this code against legacy:
 One run of each on the development machine (`test/golden/scenarios/perf.test.mts`, `GOLDEN_PERF=1`), Node. The queue
 costs about 0.07 ms per character and about 4 % of throughput in this run; the spread between runs was not measured.
 
-Open on this code: the ported checks on the bundle (CI); `attach`, `read` and `finish` still change the list of
-subscribers from an xterm callback, past the queue; bundle size and start time measured again.
+Mutations on this code, on a real daemon: 9 of 9 red (output, exit, title, timers of a tab, the `Tab` signal itself,
+and the three `warm-hand` scenarios). CI for this code is green, with the ported checks and the installer.
+
+`attach`, `read` and `finish` stay in an xterm callback on purpose: a snapshot taken later, from a signal, could send
+the same output twice (ADR 0003). Open: protocol schemas, a Scope per tab, the empty catches, bundle size and start
+time measured again.
