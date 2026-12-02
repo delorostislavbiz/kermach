@@ -613,6 +613,7 @@ const daemon = Effect.gen(function* () {
             warmMs: WARM_MS,
             warmMaxMs: WARM_MAX_MS,
             spawnError,
+            all: () => sessions.values(),
           });
         } catch (e) {
           return Effect.sync(() => fail(c, id, spawnError(String((e as Error)?.message || e))));

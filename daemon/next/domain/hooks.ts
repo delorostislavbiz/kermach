@@ -1,6 +1,5 @@
 // Domain (plan 7.3): a hook event goes to its tab. Ported from `onHook`, `newClaudeId`, `newCodexId` of
-// daemon/daemon.js; Russian comments and ticket numbers kept.
-// NOT PORTED YET: the Codex rollout fallback (t777).
+// daemon/daemon.js; Russian comments and ticket numbers kept. The Codex rollout fallback (t777) is in Session.ts.
 import { CMD_SECRETS_MAX, cmdSecretValues, permOf, talkOf } from '../core/hook-talk.ts';
 import { SETTLE_MS } from '../core/state-rules.ts';
 import type { LogFn } from '../infra/Log.ts';

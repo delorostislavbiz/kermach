@@ -3,8 +3,8 @@
 // spawn options and arguments, pidReady, the DA1 answer, read (text and ansi), input, attach with a snapshot and held
 // output, resize with the cursor kept, the title and autoTitle, agent states by hook, title, OSC 9, input and the Codex
 // turn line, `runs`, redraw of a scrolled alternate screen (t1464), the tab log (meta.logPath), tree kill, group kill
-// outside Windows, sleep and wake of a Claude tab (t1751), cache warm (t1826), releasePty (t1752).
-// NOT PORTED YET: the Codex rollout fallback (t777).
+// outside Windows, sleep and wake of a Claude tab (t1751), cache warm (t1826), releasePty (t1752), the Codex rollout
+// fallback (t777).
 /* eslint-disable no-control-regex */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -169,6 +169,8 @@ export interface SessionDeps {
   /** Прогрев кеша (t1826): пауза между прогревами и предел от последнего настоящего хода, мс. */
   readonly warmMs: number;
   readonly warmMaxMs: number;
+  /** Все терминалы демона — чтобы не взять номер разговора, занятый другой живой вкладкой. */
+  readonly all: () => Iterable<Session>;
   /** Ошибка запуска терминала словами для человека. */
   readonly spawnError: (msg: string) => string;
 }
@@ -256,7 +258,9 @@ export class Session {
   private busyDue = 0;
   /** Когда сменился номер разговора Claude (мс). */
   claudeIdAt = 0;
-  /** Когда в вкладку последний раз ввели Enter (мс). */
+  /** Искали ли номер разговора Codex в журналах (codexRollout, t777): один раз на вкладку. */
+  private codexLooked = false;
+  /** Когда в вкладку последний раз ввели Enter (мс): с него идёт ход, журнал своего Codex пишется после (t1057). */
   enterAt = 0;
   // Незаказанная прокрутка альтернативного экрана (t1464).
   private joltTimer: NodeJS.Timeout | null = null;
@@ -900,7 +904,83 @@ export class Session {
     if (this.agent !== 'codex' || /^\d{1,2};/.test(d)) return false;
     this.settleUntil = Date.now() + SETTLE_MS;
     this.setState(CODEX_ASK.test(d) ? 'waiting' : 'done', 'osc9');
+    // Первый ход закончен, а номера нет — SessionStart не пришёл (t777): запасной поиск по журналам разговоров.
+    if (!(this.desc.meta || {}).codexSessionId) this.codexRollout();
     return true;
+  }
+
+  /**
+   * Запасной путь (t777): первый ответ Codex закончился, а SessionStart не пришёл (хука нет: старый демон у окна, codex через cmd
+   * без npm, другая формула хэша в новой версии Codex, hooks выключены). Номер — из журнала разговора: rollout-*.jsonl за сегодня
+   * и вчера, первая строка session_meta с папкой вкладки и временем не раньше её запуска, номер не занят другой живой вкладкой.
+   * Подходящих несколько (две вкладки в одной папке) — номер не ставится: чужой номер хуже, чем никакого. Один раз на вкладку.
+   * Журнал должен меняться во время хода вкладки (t1057): mtime не раньше последнего Enter (иначе — начала «работает», иначе —
+   * запуска вкладки). Так Codex из другой программы в той же папке, давно закончивший ход, не принимается за свой.
+   */
+  private codexRollout(): void {
+    const { log } = this.deps;
+    const meta = this.desc.meta || {};
+    if (this.codexLooked || meta.kind !== 'codex' || meta.codexSessionId) return;
+    this.codexLooked = true;
+    const since = Date.parse(this.desc.createdAt) - 2000;
+    const turnFrom = Math.max(since, (this.enterAt || this.workingAt || 0) - 2000);
+    const root = path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'sessions');
+    const same = (a: string, b: string): boolean =>
+      process.platform === 'win32'
+        ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase()
+        : path.resolve(a) === path.resolve(b);
+    const taken = new Set([...this.deps.all()].map((x) => x.desc.meta && x.desc.meta.codexSessionId).filter(Boolean));
+    const found: string[] = [];
+    for (const back of [0, 1]) {
+      const d = new Date(Date.now() - back * 86400000);
+      const day = path.join(
+        root,
+        String(d.getFullYear()),
+        String(d.getMonth() + 1).padStart(2, '0'),
+        String(d.getDate()).padStart(2, '0'),
+      );
+      let names: string[] = [];
+      try {
+        names = fs.readdirSync(day).filter((f) => /^rollout-.*\.jsonl$/.test(f));
+      } catch {
+        continue;
+      }
+      for (const f of names) {
+        const file = path.join(day, f);
+        try {
+          if (fs.statSync(file).mtimeMs < turnFrom) continue;
+          // Первая строка — session_meta, около 20 КБ (инструкции модели); читается только начало файла.
+          const fd = fs.openSync(file, 'r');
+          const b = Buffer.alloc(256 * 1024);
+          const n = fs.readSync(fd, b, 0, b.length, 0);
+          fs.closeSync(fd);
+          const m = JSON.parse(b.subarray(0, n).toString('utf8').split('\n')[0] ?? '');
+          const p = m && m.type === 'session_meta' && m.payload;
+          if (
+            p &&
+            UUID.test(String(p.id)) &&
+            !taken.has(p.id) &&
+            Date.parse(p.timestamp) >= since &&
+            same(String(p.cwd || ''), this.desc.cwd)
+          )
+            found.push(p.id);
+        } catch {
+          // журнал не читается или первая строка не JSON — не наш
+        }
+      }
+    }
+    if (found.length === 1) {
+      const sessionId = found[0]!;
+      log(
+        `вкладка ${this.sid}: разговор Codex ${meta.codexSessionId || 'нет'} → ${sessionId} (SessionStart не пришёл после первого ответа — номер из журнала разговора)`,
+      );
+      this.desc.meta = { ...meta, codexSessionId: sessionId };
+      if (!this.deps.shuttingDown()) this.deps.saveSessions();
+      this.deps.broadcast({ ev: 'updated', session: this.info() });
+    } else
+      log(
+        `вкладка ${this.sid}: SessionStart от Codex не пришёл после первого ответа; журналов разговора в ${this.desc.cwd} с её запуска: ${found.length} — номер не ставлю`,
+      );
   }
 
   /**

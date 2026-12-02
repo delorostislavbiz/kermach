@@ -9,8 +9,8 @@ Details of the golden suite: `test/golden/README.md`. Channel: `docs/channel-nex
 |---|---|---|
 | 1. Toolchain | done | CI job `checks`: frozen install, layout, node-pty under Node 24 and Electron 44.5.1, typecheck (`daemon` and `daemon/next` 0 errors), fmt/lint, tests, app smoke in both channels |
 | 2. Installer and CI/CD | done | `release-win` green; pre-release `next-v1.0.9-1`, asset digest equals the build checksum; install smoke incl. update over a running instance |
-| 3. Golden tests | mostly | Tier A: 21 entry points green on legacy. New scenarios: 47 (basics, handshake, lifecycle, hooks, attach, sleep, sleep-setting); 25 of them ran 10 times in a row green locally on 01.12, the 11 sleep ones 10 times in a row on `next` on 02.12, no processes left |
-| 4. Daemon on Effect | ported except one path, not cut over | Pure core: 4 modules with unit tests on legacy and next. `dist/daemon-next.cjs`: **47 of 47** golden scenarios, **10 of 11** ported legacy checks; the Codex rollout fallback is not ported |
+| 3. Golden tests | mostly | Tier A: 21 entry points green on legacy. New scenarios: 50 (basics, handshake, lifecycle, hooks, attach, sleep, sleep-setting, codex-rollout); 25 of them ran 10 times in a row green locally on 01.12, the 11 sleep ones 10 times in a row on `next` on 02.12, no processes left |
+| 4. Daemon on Effect | ported, not cut over | Pure core: 6 modules with unit tests on legacy and next. `dist/daemon-next.cjs`: **50 of 50** golden scenarios, **11 of 11** ported legacy checks |
 | 5. Docs and handoff | this file | Report, ADRs, architecture update: not written |
 
 ## Your three answers — what was done
@@ -31,7 +31,7 @@ Details of the golden suite: `test/golden/README.md`. Channel: `docs/channel-nex
 
 ## Effect daemon — what exists
 
-`daemon/next/main.ts` → `vp pack` → `dist/daemon-next.cjs` (321 kB, Effect 4.1.7 inside the bundle: the daemon outlives app
+`daemon/next/main.ts` → `vp pack` → `dist/daemon-next.cjs` (326 kB, Effect 4.1.7 inside the bundle: the daemon outlives app
 updates, a module loaded lazily from `node_modules` could be replaced under it). Done: log (same file and lines, `упал:`),
 pipe with the legacy pipe check, channel key, `hello` gate with `Data.TaggedError`, `list`, `shutdown`, idle exit that
 ignores `tray`. Node callbacks only put signals into one queue; one fiber applies them. One `Effect.runFork` at the entry.
@@ -39,10 +39,10 @@ ignores `tray`. Node callbacks only put signals into one queue; one fiber applie
 Since 02.12 also: terminals (`create`, `list`, `write`, `read` as text, `kill`, events `created` and `exit`,
 `sessions.json`, tab environment, `shutdown` that kills the process trees) and the hook receiver (403/404, `onHook`,
 agent states, prompt/reply with secrets hidden, `unseen` and `seen`, conversation ids). Pure core with unit tests on
-two providers (the legacy text and the port): `keep-cursor`, `input-box`, `hook-talk`, `tab-env`. Then `attach` (snapshot, then the output held while it was taken),
+two providers (the legacy text and the port): `keep-cursor`, `input-box`, `hook-talk`, `tab-env`, `pty-args`, `merge-meta`. Then `attach` (snapshot, then the output held while it was taken),
 `detach`, `resize` with the cursor kept, `update` (`merge-meta`), `read` with colors.
 
-Golden on `next`: **47 of 47 scenarios on Node and on Electron-as-Node** (the same 47 are green on the legacy daemon).
+Golden on `next`: **50 of 50 scenarios on Node and on Electron-as-Node** (the same 50 are green on the legacy daemon).
 CI runs all of them on `next` in both runtimes.
 
 Then the title and `autoTitle`, agent states by title, OSC 9, input and the Codex turn line, `runs`, the DA1 answer,
@@ -52,25 +52,25 @@ The state patterns are cut out of `daemon/daemon.js` by a script, not retyped: t
 Then sleep and wake of a Claude tab (the `sleep` command, the wake recipe, held input, the status line as the
 "ready" signal), cache warm, `releasePty`, group kill outside Windows. Every command of the contract now has an answer.
 
-Not ported: the Codex rollout fallback (t777). The group kill outside Windows is written but **never run**: all runs
-are on Windows.
+Then the Codex rollout fallback (t777; the scenario keeps the journals in a temp `CODEX_HOME`). Nothing of the legacy
+daemon is known to be missing. The group kill outside Windows is written but **never run**: all runs are on Windows.
 
 **A decision of mine, please check.** The bundle is `dist/daemon-next.cjs`, but Claude and Codex run two helper scripts
 by path: `claude-statusline.js` and `codex-hook.js`. The daemon takes them from the folder `daemon` beside `dist`
 (`dist/../daemon`) and writes a log line when one is missing. So an installed app must keep both folders.
 
 The ported legacy checks on `dist/daemon-next.cjs` (`node test/golden/ported.cjs --daemon dist/daemon-next.cjs …`),
-all 8 that take `--daemon`: **7 green of 8**.
+all 8 that take `--daemon`: **8 green of 8**.
 
 | Check | On `next` | Why |
 |---|---|---|
 | `t85-daemon`, `t333-title`, `t334-states`, `t1210-hooks`, `t82-clear`, `t1464-redraw`, `t1316-legacy` | green | |
-| `t1013-race` | 7 of 8 cases | `gate-reject` replaces the module `own-root` at load; the bundle has it inside, so the fault is not injected. The path (`PidFail`) is written but **not covered by any test** |
+| `t1013-race` | green, 8 of 8 cases | **The fault injector was changed for the bundle, please check.** `gate-reject` replaced the module `own-root` at load; the bundle has it inside. For `daemon-next.cjs` the hook now makes the first read of `onExit` of the node-pty terminal throw: `whenPid` subscribes to it inside its Promise and so rejects. The path (`PidFail`) is covered by this case; for `daemon.js` the injector is as before |
 
 The fault injectors of `t1013-race` and `t909-daemon` applied only to a file named `daemon.js`; they now apply to
 `daemon-next.cjs` too. Before that fix `t1013-race` on `next` ran without the delays, so its earlier result meant nothing.
 The three checks that go through the app, with `KERMACH_DAEMON_ENTRY=dist/daemon-next.cjs`: `t1315-moved`,
-`t-warm-tab` (178 s), `t2099-utf8` — **3 green of 3**. So with the 8 above: **10 green of 11**.
+`t-warm-tab` (178 s), `t2099-utf8` — **3 green of 3**. So with the 8 above: **11 green of 11**.
 
 `t1315-moved` was red once in 7 runs (case "without the mark: terminalus.t1315probe is copied"). It is about
 `localStorage` of the window, not about the daemon; 6 runs after it are green on both daemons. **The cause is not found.**
@@ -101,5 +101,5 @@ The three checks that go through the app, with `KERMACH_DAEMON_ENTRY=dist/daemon
 ## Not done
 
 Scenarios for warm-up and for the `next` channel at the daemon level; frame recording and transcripts (§6.4);
-10 runs in a row in CI; in Phase 4 — the Codex rollout fallback, a test for the `PidFail` path, unit tests of `pty-args` and `merge-meta`; cross-version, soak, cutover; final report, ADRs, architecture update;
+10 runs in a row in CI; cross-version, soak, cutover; final report, ADRs, architecture update;
 `THIRD-PARTY-NOTICES.txt` entry for Effect (when the bundle is shipped in the installer — it is not yet).

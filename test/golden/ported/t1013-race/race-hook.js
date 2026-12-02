@@ -24,6 +24,24 @@ if (process.env.T1013_REJECT && process.argv.some((a) => /daemon(-next)?\.c?js$/
       m.t1013 = true;
       m.whenPid = () => Promise.reject(new Error('t1013: отказ whenPid по пробе'));
     }
+    // Сборка daemon-next.cjs держит own-root внутри файла — модуль не подменить. Тот же отказ даёт терминал node-pty:
+    // whenPid первым делом подписывается на выход (p.onExit) внутри своего Promise; первое обращение к onExit бросает —
+    // whenPid отказывает. Следующие обращения (подписка самого демона) работают как обычно.
+    if (/node-pty$/.test(req) && m && typeof m.spawn === 'function' && !m.t1013 && process.argv.some((a) => /daemon-next\.cjs$/.test(a))) {
+      m.t1013 = true;
+      const spawn = m.spawn;
+      m.spawn = function () {
+        const p = spawn.apply(this, arguments);
+        Object.defineProperty(p, 'onExit', {
+          configurable: true,
+          get() {
+            delete p.onExit;
+            throw new Error('t1013: отказ whenPid по пробе');
+          },
+        });
+        return p;
+      };
+    }
     return m;
   };
 }
