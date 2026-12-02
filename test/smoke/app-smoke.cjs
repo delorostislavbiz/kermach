@@ -49,9 +49,14 @@ app.whenReady().then(async () => {
   try {
     // Windows: wait until at least one window has finished loading.
     let loaded = [];
+    // The helper window legacy-storage.html (a one-time read of old localStorage) opens first and does not count:
+    // the app starts the daemon for its real windows.
     for (let i = 0; i < 60 && !loaded.length; i++) {
       await sleep(500);
-      loaded = wins().filter((w) => !w.webContents.isLoading() && w.webContents.getURL());
+      loaded = wins().filter(
+        (w) =>
+          !w.webContents.isLoading() && w.webContents.getURL() && !/legacy-storage\.html/.test(w.webContents.getURL()),
+      );
     }
     check(
       'a window loaded',
@@ -68,7 +73,14 @@ app.whenReady().then(async () => {
 
     // Daemon: connect with the real client on the isolated pipe.
     const client = require(path.join(ROOT, 'daemon', 'client.js'));
-    const c = await client.connect({ log: () => {} });
+    // The app starts the daemon itself; a loaded window does not mean the pipe is already there (seen in CI: null).
+    let c = null;
+    for (let i = 0; i < 60 && !c; i++) {
+      c = await client.connect({ log: () => {} });
+      if (!c) await sleep(500);
+    }
+    check('daemon pipe is there within 30 s', !!c);
+    if (!c) return done(false);
     const list0 = await c.request('list', {});
     check('daemon answers on the isolated pipe', Array.isArray(list0.sessions), `terminals: ${list0.sessions.length}`);
     // Event-triggered automations (plan 5.3): attached in the stable channel, never loaded in channel next.

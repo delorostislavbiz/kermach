@@ -35,7 +35,18 @@ for (const phase of ['1', '2']) {
   if (r.status !== 0 || !/RESULT: ok/.test(text)) failed = true;
 }
 
-// Cleanup: the daemon of this run, found by its data dir on the command line, killed as a tree by PID. Never by name.
+// Cleanup, step 1: ask the daemon of this run to stop on its own pipe. Its data dir and pipe are in its environment,
+// not on its command line, so step 2 cannot find it; a failed run with a live tab would leave it alive for good.
+{
+  const r = spawnSync(process.execPath, [path.join(__dirname, 'stop-daemon.cjs')], {
+    env: { ...env, KERMACH_DATA: data, KERMACH_PIPE: pipe, ELECTRON_RUN_AS_NODE: '1' },
+    encoding: 'utf8',
+    timeout: 30000,
+    windowsHide: true,
+  });
+  console.log(`daemon of the run: ${String(r.stdout || '').trim() || `no answer (exit ${r.status})`}`);
+}
+// Step 2: what is found by the data dir on the command line, killed as a tree by PID. Never by name.
 if (process.platform === 'win32') {
   try {
     const q = `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*${base.replace(/'/g, "''")}*' -or $_.CommandLine -like '*kermach-smoke-${process.pid}*' } | ForEach-Object { $_.ProcessId }`;
