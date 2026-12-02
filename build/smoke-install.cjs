@@ -4,6 +4,7 @@
 //
 // Steps: silent install into a temp folder -> files, exe version info, shortcut AUMID, uninstall record ->
 // installed exe in Node mode on an isolated data dir and pipe: daemon, shell tab, shutdown ->
+// the same with KERMACH_DAEMON_IMPL=next: the process is dist/daemon-next.cjs (the build for the manual soak, 7.7) ->
 // update over a running daemon: /S must refuse with code 4, /S /CLOSEAPP must update ->
 // silent uninstall -> nothing left: files, shortcuts, record, processes. The data dir must survive.
 'use strict';
@@ -70,6 +71,9 @@ const mine = () =>
   )
     .split(/\r?\n/)
     .filter(Boolean);
+const isLegacyDaemon = (line) => /[\\/]daemon[\\/]daemon\.js/i.test(line);
+const isNextDaemon = (line) => /[\\/]dist[\\/]daemon-next\.cjs/i.test(line);
+const shown = () => mine().join(' ; ').slice(0, 400);
 const killMine = () => {
   for (const line of mine())
     spawnSync('taskkill', ['/T', '/F', '/PID', line.split('\t')[0]], { stdio: 'ignore', windowsHide: true });
@@ -79,9 +83,9 @@ const setup = (flags) =>
   spawnSync(SETUP, [...flags, `/D=${INST}`], { env, stdio: 'ignore', windowsVerbatimArguments: true, timeout: 600000 })
     .status;
 /** Run a script by the installed exe in Node mode. */
-const asNode = (file, args = []) =>
+const asNode = (file, args = [], more = {}) =>
   spawnSync(EXE, [file, ...args], {
-    env: { ...env, ELECTRON_RUN_AS_NODE: '1' },
+    env: { ...env, ...more, ELECTRON_RUN_AS_NODE: '1' },
     encoding: 'utf8',
     timeout: 120000,
     windowsHide: true,
@@ -119,8 +123,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 })().catch((e) => { console.log(JSON.stringify({ error: String(e && e.stack || e) })); process.exit(1); });
 `,
 );
-const runClient = (mode) => {
-  const r = asNode(CLIENT, [APP, mode]);
+const runClient = (mode, more = {}) => {
+  const r = asNode(CLIENT, [APP, mode], more);
   try {
     return JSON.parse(String(r.stdout).trim().split(/\r?\n/).pop());
   } catch {
@@ -140,6 +144,7 @@ try {
     'Uninstall Kermach.exe',
     'resources/app/package.json',
     'resources/app/daemon/daemon.js',
+    'resources/app/dist/daemon-next.cjs',
     'resources/app/main/main.js',
     'resources/app/node_modules/node-pty/prebuilds/win32-x64/conpty.node',
     'resources/app/node_modules/@xterm/headless/package.json',
@@ -171,8 +176,24 @@ try {
   sleep(2000);
   check('daemon gone after shutdown', mine().length === 0, mine().join(' ; ').slice(0, 300));
 
+  // 3b. The switch of plan 7: with KERMACH_DAEMON_IMPL=next the installed app starts the Effect daemon.
+  const NEXT = { KERMACH_DAEMON_IMPL: 'next' };
+  const n = runClient('stay', NEXT);
+  check('next: daemon started with a tab that answers', !n.error && n.answers === true, n.error || '');
+  check('next: the daemon process is dist/daemon-next.cjs', mine().filter(isNextDaemon).length === 1, shown());
+  check('next: no legacy daemon beside it', !mine().some(isLegacyDaemon), shown());
+  const n2 = runClient('shutdown', NEXT);
+  check('next: a second client finds it running', !n2.error && n2.via === 'already running', n2.error || n2.via);
+  sleep(2000);
+  check('next: daemon gone after shutdown', mine().length === 0, shown());
+
   // 4. Update over a running daemon — the most fragile part of the installer.
   const b = runClient('stay');
+  check(
+    'without the switch the daemon is the legacy one',
+    mine().some(isLegacyDaemon) && !mine().some(isNextDaemon),
+    shown(),
+  );
   check('daemon running again with a tab', !b.error && b.terminals === 1, b.error || `terminals ${b.terminals}`);
   check('processes from the install folder are running', mine().length > 0, `${mine().length}`);
   check('/S over a running program refuses with code 4', setup(['/S']) === 4);

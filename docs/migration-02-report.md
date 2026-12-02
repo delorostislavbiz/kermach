@@ -84,8 +84,10 @@ is not met for them): the three `tray` scenarios, the three `cross-version` ones
 
 `daemon/next/main.ts` → `vp pack` → `dist/daemon-next.cjs` (329 kB, Effect inside; `node-pty` and xterm are loaded at
 run time). `daemon/daemon.js` got type annotations in comments in Phase 1 and no change of code. The app takes the bundle by `KERMACH_DAEMON_IMPL=next` or, in a
-development tree only, by `KERMACH_DAEMON_ENTRY` (an installed app ignores it). The installer staging copies the bundle when it has been built; `release-win` does
-not build it yet, so the pre-release `next-v1.0.9-1` has no next daemon inside.
+development tree only, by `KERMACH_DAEMON_ENTRY` (an installed app ignores it). Since 02.12 `release-win` builds the bundle and puts it into the installer
+(a missing bundle fails the build), and the install smoke test starts the installed app both ways: without the
+variable the daemon process is `daemon\daemon.js`, with `KERMACH_DAEMON_IMPL=next` it is `dist\daemon-next.cjs`.
+The pre-release `next-v1.0.9-1` was built before that and has no next daemon inside.
 
 ### 5.1 Structure against the design
 
@@ -170,8 +172,8 @@ The notification activator CLSID and project automations; both are separated in 
 3. `t1315-moved`: fix the two lines in `renderer/theme.js` in this branch, or leave the check out of "10 in a row"?
 4. The rest of the structure (`Session` with one inbox, `Pty`, `Screen`, protocol schemas): before the manual soak or
    after it?
-5. `docs/channel-next.md` says the install smoke test asserts the notification ID; no file in `test/smoke` mentions
-   it. Add the assertion or change the text?
+5. For the manual soak the Effect daemon is switched on by the user variable `KERMACH_DAEMON_IMPL=next` (the switch
+   of the plan). Is that the intended way, or should the soak build start it by default?
 6. On 02.12 seven legacy daemons of 01.12 were found alive on the developer machine and killed by PID. At that time the
    app smoke test was being written; its cleanup could not find a daemon (the data folder is in the environment, not on
    the command line). The runner now asks the daemon to stop on its pipe. That these seven came from there is likely,
@@ -180,5 +182,5 @@ The notification activator CLSID and project automations; both are separated in 
 ## 11. Not done
 
 Transcripts (§6.4); "10 runs in a row" locally in full and as a CI step; scenarios for `t2029` and `t2046`; the structure
-named in 5.1; memory growth; a `release-win` build with the next daemon inside and switched on, and with it Effect (MIT) in
-`THIRD-PARTY-NOTICES.txt` — both are needed for the manual soak (§7.7); the soak itself; the cutover (§7.8).
+named in 5.1; memory growth; a new pre-release tag for the soak build (the maintainer publishes tags); the manual
+soak itself (§7.7); the cutover (§7.8).

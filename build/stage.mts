@@ -126,10 +126,10 @@ function stageApp(version: string): void {
   }
   for (const f of CODE_FILES) fs.copyFileSync(path.join(ROOT, f), path.join(APP, f));
   const next = path.join(ROOT, 'dist', 'daemon-next.cjs');
-  if (fs.existsSync(next)) {
-    fs.mkdirSync(path.join(APP, 'dist'), { recursive: true });
-    fs.copyFileSync(next, path.join(APP, 'dist', 'daemon-next.cjs'));
-  }
+  // The build for the manual soak (plan 7.7) must hold the Effect daemon: a missing bundle is an error, not a skip.
+  if (!fs.existsSync(next)) throw new Error('dist/daemon-next.cjs is missing: run "pnpm run build:daemon" first');
+  fs.mkdirSync(path.join(APP, 'dist'), { recursive: true });
+  fs.copyFileSync(next, path.join(APP, 'dist', 'daemon-next.cjs'));
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   const staged = { ...pkg, version, productName: PRODUCT, channel: 'next' };
   delete staged.scripts;

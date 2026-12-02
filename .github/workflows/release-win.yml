@@ -10,6 +10,8 @@ on:
     branches: [kermach-next]
     paths:
       - 'build/**'
+      - 'daemon/next/**'
+      - 'vite.config.ts'
       - '.github/workflows/release-win.yml'
       - 'package.json'
       - 'pnpm-lock.yaml'
@@ -71,12 +73,16 @@ jobs:
           "dir=$dir" >> $env:GITHUB_OUTPUT
           "version=$v" >> $env:GITHUB_OUTPUT
 
+      # The installer holds both daemons: the legacy one is the default, KERMACH_DAEMON_IMPL=next starts this one.
+      - name: Build the Effect daemon
+        run: pnpm run build:daemon
+
       - name: Build installer
         run: pnpm run dist:win
         env:
           NSIS_DIR: ${{ steps.nsis.outputs.dir }}
 
-      - name: Install smoke test (install, run, update over a running daemon, uninstall)
+      - name: Install smoke test (install, run on both daemons, update over a running daemon, uninstall)
         run: node build/smoke-install.cjs
 
       - name: Checksum
@@ -104,6 +110,7 @@ jobs:
           @"
           **Unsigned experimental build.** Windows SmartScreen will warn about it.
           Installs as *Kermach Next* beside a stable Kermach: own folder, data dir and daemon; no in-app updates, no automations.
+          Holds both daemons: the legacy one runs by default, the Effect daemon runs when the user variable KERMACH_DAEMON_IMPL is set to next.
 
           - version: $version
           - commit: ${{ github.sha }}

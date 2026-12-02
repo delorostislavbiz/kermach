@@ -39,7 +39,7 @@ independent flags would let a build be half `next`. One value that every such pl
   is seen by both builds).
 - The notification ID has three sources that must agree in a `next` installer: `productName` in the staged
   `package.json`, `ProductName` in the exe version info and the shortcut AUMID in the NSIS script (`make-setup.js`
-  passes it). **Open:** `docs/channel-next.md` says the install smoke test asserts them; on 02.12.2026 no file in
-  `test/smoke` mentions the AUMID or `productName`, so this agreement is not checked by a test.
+  passes it). The install smoke test of `release-win`, `build/smoke-install.cjs` (step 2), asserts that the
+  three agree. (An earlier text of this ADR said no test checks it: the search had looked in `test/smoke` only.)
 - The build is not code-signed (as the stable release today); the SmartScreen warning is expected.
 - A project folder opened in both builds is still shared: the channel separates the app, not the user's files.
