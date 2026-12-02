@@ -9,8 +9,8 @@ Details of the golden suite: `test/golden/README.md`. Channel: `docs/channel-nex
 |---|---|---|
 | 1. Toolchain | done | CI job `checks`: frozen install, layout, node-pty under Node 24 and Electron 44.5.1, typecheck (`daemon` and `daemon/next` 0 errors), fmt/lint, tests, app smoke in both channels |
 | 2. Installer and CI/CD | done | `release-win` green; pre-release `next-v1.0.9-1`, asset digest equals the build checksum; install smoke incl. update over a running instance |
-| 3. Golden tests | mostly | Tier A: 21 entry points green on legacy. New scenarios: 43 (basics, handshake, lifecycle, hooks, attach, sleep); 25 of them ran 10 times in a row green locally on 01.12, no processes left |
-| 4. Daemon on Effect | started | Pure core: 4 modules with unit tests on legacy and next. `dist/daemon-next.cjs`: **43 of 43** golden scenarios, **10 of 11** ported legacy checks; the Codex rollout fallback is not ported |
+| 3. Golden tests | mostly | Tier A: 21 entry points green on legacy. New scenarios: 47 (basics, handshake, lifecycle, hooks, attach, sleep, sleep-setting); 25 of them ran 10 times in a row green locally on 01.12, the 11 sleep ones 10 times in a row on `next` on 02.12, no processes left |
+| 4. Daemon on Effect | ported except one path, not cut over | Pure core: 4 modules with unit tests on legacy and next. `dist/daemon-next.cjs`: **47 of 47** golden scenarios, **10 of 11** ported legacy checks; the Codex rollout fallback is not ported |
 | 5. Docs and handoff | this file | Report, ADRs, architecture update: not written |
 
 ## Your three answers — what was done
@@ -35,7 +35,6 @@ Details of the golden suite: `test/golden/README.md`. Channel: `docs/channel-nex
 updates, a module loaded lazily from `node_modules` could be replaced under it). Done: log (same file and lines, `упал:`),
 pipe with the legacy pipe check, channel key, `hello` gate with `Data.TaggedError`, `list`, `shutdown`, idle exit that
 ignores `tray`. Node callbacks only put signals into one queue; one fiber applies them. One `Effect.runFork` at the entry.
-A command that is not ported answers `не перенесено: <cmd>`.
 
 Since 02.12 also: terminals (`create`, `list`, `write`, `read` as text, `kill`, events `created` and `exit`,
 `sessions.json`, tab environment, `shutdown` that kills the process trees) and the hook receiver (403/404, `onHook`,
@@ -43,7 +42,7 @@ agent states, prompt/reply with secrets hidden, `unseen` and `seen`, conversatio
 two providers (the legacy text and the port): `keep-cursor`, `input-box`, `hook-talk`, `tab-env`. Then `attach` (snapshot, then the output held while it was taken),
 `detach`, `resize` with the cursor kept, `update` (`merge-meta`), `read` with colors.
 
-Golden on `next`: **43 of 43 scenarios on Node and on Electron-as-Node** (the same 43 are green on the legacy daemon).
+Golden on `next`: **47 of 47 scenarios on Node and on Electron-as-Node** (the same 47 are green on the legacy daemon).
 CI runs all of them on `next` in both runtimes.
 
 Then the title and `autoTitle`, agent states by title, OSC 9, input and the Codex turn line, `runs`, the DA1 answer,
@@ -102,5 +101,5 @@ The three checks that go through the app, with `KERMACH_DAEMON_ENTRY=dist/daemon
 ## Not done
 
 Scenarios for warm-up and for the `next` channel at the daemon level; frame recording and transcripts (§6.4);
-10 runs in a row in CI; Phase 4 from terminals on; cross-version, soak, cutover; final report, ADRs, architecture update;
+10 runs in a row in CI; in Phase 4 — the Codex rollout fallback, a test for the `PidFail` path, unit tests of `pty-args` and `merge-meta`; cross-version, soak, cutover; final report, ADRs, architecture update;
 `THIRD-PARTY-NOTICES.txt` entry for Effect (when the bundle is shipped in the installer — it is not yet).

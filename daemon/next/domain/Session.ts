@@ -1330,16 +1330,28 @@ export class Session {
     }
     return ownRoot
       .check(pid, this.spawnFrom, this.spawnTo)
-      .then(({ verdict }: { verdict: string }) => {
+      .then(({ verdict, started }: { verdict: string; started?: number }) => {
         if (verdict === 'foreign' || verdict === 'absent') {
           log(
-            `терминал ${this.sid}: номер ${pid} ${verdict === 'absent' ? 'уже свободен' : 'занят чужим процессом'} — дерево не гашу`,
+            `терминал ${this.sid}: номер ${pid} ${verdict === 'absent' ? 'уже свободен' : `занят чужим процессом (запущен ${started ? new Date(started).toISOString() : 'время не читается'})`} — дерево не гашу`,
           );
           return;
         }
+        // PowerShell не ответил — гасим как раньше: иначе его сбой оставит живыми деревья Codex.
+        if (verdict === 'unknown')
+          log(`терминал ${this.sid}: не узнал, свой ли номер ${pid} (PowerShell не ответил), гашу дерево как раньше`);
+        // Корень мог выйти, пока шла сверка: /T по вышедшему корню сирот не найдёт, а номер может достаться чужому (t98).
+        if (this.ptyExited) return;
         return new Promise<void>((resolve) => {
-          execFile(TASKKILL, ['/T', '/F', '/PID', String(pid)], { timeout: TREE_KILL_MS, windowsHide: true }, () =>
-            resolve(),
+          execFile(
+            TASKKILL,
+            ['/PID', String(pid), '/T', '/F'],
+            { windowsHide: true, timeout: TREE_KILL_MS },
+            (err: any) => {
+              // Код не 0 бывает и по делу: процесс из дерева вышел сам, пока taskkill шёл. Текст taskkill — в кодировке консоли, не пишем.
+              if (err) log(`терминал ${this.sid}: taskkill дерева ${pid} — код ${err.code}`);
+              resolve();
+            },
           );
         });
       })
