@@ -1,0 +1,276 @@
+// Unit tests of the Session of the Effect daemon (plan 7.2, 7.3) on a fake terminal process: no pty, no daemon, fake
+// time. The screen is the real xterm headless (plain JS). What is pinned here is what the move of pty output and of
+// the timers into one inbox must keep: a late event of a replaced pty changes nothing, held input goes to the new
+// process, an exit is reported once.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import { Session, type Peer, type SessionDeps } from '../../../daemon/next/domain/Session.ts';
+import { liveScreens } from '../../../daemon/next/infra/Screen.ts';
+import type { TreeTarget } from '../../../daemon/next/infra/ProcessTree.ts';
+import { fakePtys } from './fake-pty.ts';
+
+const load = createRequire(import.meta.url);
+const screens = liveScreens({
+  Terminal: load('@xterm/headless').Terminal,
+  Unicode11Addon: load('@xterm/addon-unicode11').Unicode11Addon,
+  SerializeAddon: load('@xterm/addon-serialize').SerializeAddon,
+});
+const CONVERSATION = '66666666-7777-4888-8999-aaaaaaaaaaaa';
+
+function world(o: Record<string, unknown> = {}, sleepMin = 0, failSpawn = '') {
+  const ptys = fakePtys();
+  if (failSpawn) ptys.failNext(failSpawn);
+  const w = {
+    ptys,
+    logs: [] as string[],
+    events: [] as any[],
+    exits: [] as number[],
+    kills: [] as TreeTarget[],
+    saves: 0,
+    s: null as unknown as Session,
+  };
+  const deps: SessionDeps = {
+    pty: ptys.api,
+    screens,
+    log: (m) => void w.logs.push(m),
+    tree: {
+      kill: (t) => {
+        w.kills.push(t);
+        return Promise.resolve();
+      },
+    } as SessionDeps['tree'],
+    hookToken: 'token-of-the-daemon',
+    hookPort: () => '4321',
+    onExit: (_s, code) => void w.exits.push(code),
+    broadcast: (m) => void w.events.push(m),
+    saveSessions: () => void w.saves++,
+    shuttingDown: () => false,
+    alive: () => true,
+    sleepMin: () => sleepMin,
+    warmMs: 50 * 60000,
+    warmMaxMs: 5 * 3600000,
+    all: () => [w.s],
+    spawnError: (m) => `не запустился: ${m}`,
+  };
+  w.s = new Session({ file: 'shell.exe', args: ['-x'], cwd: os.tmpdir(), cols: 80, rows: 24, title: 't', ...o }, deps);
+  w.s.ready = true;
+  return w;
+}
+const peer = (): Peer & { sent: any[]; replies: any[] } => {
+  const p = {
+    sent: [] as any[],
+    replies: [] as any[],
+    send: (m: unknown) => void p.sent.push(m),
+    reply: (id: unknown, extra?: object) => void p.replies.push({ id, ...extra }),
+    fail: (id: unknown, error: string) => void p.replies.push({ id, error }),
+  };
+  return p;
+};
+/** Let xterm parse what was written and let promise callbacks run. */
+const settle = (ms = 20): Promise<unknown> => vi.advanceTimersByTimeAsync(ms);
+/** Screen text: `read` answers when xterm has parsed everything written before it. */
+const text = async (s: Session): Promise<string> => {
+  const p = s.read();
+  await settle();
+  return p;
+};
+const argsOf = (a: string | string[]): string => (Array.isArray(a) ? a.join(' ') : a);
+
+describe('Session on a fake terminal process', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.UTC(2026, 11, 2, 12, 0, 0));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('starts the process with the size, the folder and the variables of the tab', () => {
+    const w = world({ env: { EXTRA: '1' } });
+    expect(w.ptys.made.length).toBe(1);
+    const o = w.ptys.made[0]!.opts;
+    expect(o.file).toBe('shell.exe');
+    expect([o.cols, o.rows, o.cwd, o.sid]).toEqual([80, 24, os.tmpdir(), w.s.sid]);
+    expect(argsOf(o.args)).toContain('-x');
+    expect(o.env.EXTRA).toBe('1');
+    expect(o.env.KERMACH_TAB_KEY).toBe(w.s.sid);
+    expect(o.env.KERMACH_HOOK_TOKEN).toBe('token-of-the-daemon');
+    expect(o.env.KERMACH_HOOK_PORT).toBe('4321');
+    expect(w.s.info()).toMatchObject({ sid: w.s.sid, pid: w.ptys.made[0]!.pid, cols: 80, rows: 24, attached: 0 });
+  });
+
+  it('a spawn error leaves no session', () => {
+    expect(() => world({ file: 'nope.exe' }, 0, 'File not found')).toThrow('File not found');
+  });
+
+  it('output goes to the screen; input goes to the process', async () => {
+    const w = world();
+    const p = w.ptys.made[0]!;
+    p.emit('hello from the process\r\n');
+    expect(await text(w.s)).toContain('hello from the process');
+    w.s.input('ls\r');
+    expect(p.writes).toEqual(['ls\r']);
+  });
+
+  it('a subscriber gets the snapshot first, then only the output that came after it, in order', async () => {
+    const w = world();
+    const p = w.ptys.made[0]!;
+    const c = peer();
+    p.emit('before\r\n');
+    w.s.attach(c, 7);
+    p.emit('during\r\n');
+    await settle();
+    p.emit('after\r\n');
+    expect(c.replies.length).toBe(1);
+    expect(c.replies[0].id).toBe(7);
+    const snapshot = String(c.replies[0].snapshot);
+    const data = c.sent
+      .filter((m) => m.ev === 'data')
+      .map((m) => m.data)
+      .join('');
+    // What came before the snapshot was taken is in it; what came after goes as data: nothing lost, nothing twice.
+    expect(snapshot).toContain('before');
+    expect(snapshot).not.toContain('after');
+    expect(data).toContain('after');
+    for (const word of ['before', 'during', 'after']) expect((snapshot + data).split(word).length - 1, word).toBe(1);
+    expect(w.s.info().attached).toBe(1);
+  });
+
+  it('resize reaches the process and the screen', async () => {
+    const w = world();
+    w.s.resize(120, 40);
+    await settle(1000);
+    expect(w.ptys.made[0]!.resizes.at(-1)).toEqual([120, 40]);
+    expect([w.s.term.cols, w.s.term.rows]).toEqual([120, 40]);
+    expect(w.s.info()).toMatchObject({ cols: 120, rows: 40 });
+  });
+
+  it('the exit of the process is reported once, with its code; the tree kill names this process', async () => {
+    const w = world();
+    const p = w.ptys.made[0]!;
+    await w.s.terminate();
+    expect(w.kills.length).toBe(1);
+    expect(w.kills[0]).toMatchObject({ sid: w.s.sid, pid: p.pid });
+    w.kills[0]!.close();
+    expect(p.killed).toBe(true);
+    expect(w.kills[0]!.exited()).toBe(false);
+    p.exit(3);
+    expect(w.kills[0]!.exited()).toBe(true);
+    expect(w.s.ptyExited).toBe(true);
+    expect(w.exits).toEqual([3]);
+  });
+
+  it('a claude started by hand: the state follows the title, each change is one event', async () => {
+    const w = world();
+    const p = w.ptys.made[0]!;
+    expect(w.s.setRuns('claude')).toBe('claude');
+    p.emit('\x1b]0;◐ Claude Code\x07');
+    await settle();
+    p.emit('\x1b]0;✳ Claude Code\x07');
+    await settle();
+    const states = w.events.filter((m) => m.ev === 'state').map((m) => [m.state, m.by]);
+    expect(states).toEqual([
+      ['working', 'title'],
+      ['done', 'title'],
+    ]);
+    expect(w.s.info().state).toBe('done');
+  });
+
+  describe('sleep and wake of a Claude tab', () => {
+    const claude = {
+      file: 'claude.exe',
+      args: [],
+      meta: { kind: 'claude', claudeSessionId: CONVERSATION },
+      wake: { file: 'claude.exe', args: ['--resume', 'old-id'], note: 'спит' },
+    };
+    /** A tab that is "done" for longer than the threshold falls asleep. */
+    const asleep = async () => {
+      const w = world(claude, 1);
+      w.s.setState('done', 'hook');
+      await settle(61000);
+      w.s.maySleep(Date.now());
+      return w;
+    };
+
+    it('"done" longer than the threshold: the tree is killed, the exit makes the tab asleep, not exited', async () => {
+      const w = await asleep();
+      const first = w.ptys.made[0]!;
+      expect(w.s.sleep).toBe('going');
+      expect(w.kills.map((k) => k.pid)).toEqual([first.pid]);
+      first.exit(0);
+      expect(w.s.sleep).toBe('asleep');
+      expect(w.exits).toEqual([]);
+      expect(w.s.info()).toMatchObject({ asleep: true, pid: 0 });
+      expect(w.events.at(-1)).toMatchObject({ ev: 'updated', session: { asleep: true } });
+      expect(await text(w.s)).toContain('[спит]');
+    });
+
+    it('input wakes it: a new process with --resume of the conversation; held input goes to the new process', async () => {
+      const w = await asleep();
+      const first = w.ptys.made[0]!;
+      first.exit(0);
+      w.s.input('hi\r');
+      expect(w.ptys.made.length).toBe(2);
+      const second = w.ptys.made[1]!;
+      expect(argsOf(second.opts.args)).toContain(`--resume ${CONVERSATION}`);
+      expect(w.s.sleep).toBe('');
+      expect(first.writes).toEqual([]);
+      expect(second.writes).toEqual([]);
+      // The new claude draws and goes quiet: the held text goes in, Enter apart from it.
+      await settle(10);
+      second.emit('claude is back\r\n');
+      // Typed while claude is still coming up: held too, not written into a process that is not ready.
+      w.s.input('more');
+      expect(second.writes).toEqual([]);
+      await settle(8000);
+      expect(second.writes).toEqual(['hi', '\r', 'more']);
+      expect(first.writes).toEqual([]);
+      expect(w.s.info()).toMatchObject({ pid: second.pid });
+      expect(w.s.info().asleep).toBe(undefined);
+    });
+
+    it('late output and a late exit of the replaced process change nothing', async () => {
+      const w = await asleep();
+      const first = w.ptys.made[0]!;
+      first.exit(0);
+      w.s.input('x');
+      const second = w.ptys.made[1]!;
+      second.emit('new screen\r\n');
+      first.emit('OUTPUT OF THE DEAD PROCESS\r\n');
+      first.exit(9);
+      await settle(5000);
+      const shown = await text(w.s);
+      expect(shown).toContain('new screen');
+      expect(shown).not.toContain('OUTPUT OF THE DEAD PROCESS');
+      expect(w.exits).toEqual([]);
+      expect(w.s.sleep).toBe('');
+      second.exit(1);
+      expect(w.exits).toEqual([1]);
+    });
+
+    it('the tree does not exit in time: the sleep is cancelled and held input goes to the same process', async () => {
+      const w = await asleep();
+      const first = w.ptys.made[0]!;
+      w.s.input('typed while going to sleep\r');
+      expect(first.writes).toEqual([]);
+      await settle(60000);
+      expect(w.s.sleep).toBe('');
+      expect(w.ptys.made.length).toBe(1);
+      expect(first.writes).toEqual(['typed while going to sleep\r']);
+      expect(w.logs.some((l) => l.includes('сон отменён'))).toBe(true);
+    });
+  });
+
+  it('finish stops the timers: nothing fires after it', async () => {
+    const w = world();
+    w.ptys.made[0]!.emit('text\r\n');
+    await settle();
+    w.s.finish();
+    const events = w.events.length;
+    const logs = w.logs.length;
+    await settle(120000);
+    expect(w.events.length).toBe(events);
+    expect(w.logs.length).toBe(logs);
+  });
+});

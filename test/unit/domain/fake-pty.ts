@@ -1,0 +1,61 @@
+// A fake terminal process for unit tests of the domain (plan 7.2): what was spawned and written is recorded, output and
+// exit are sent by the test.
+import type { PtyApi, PtyHandle, PtySpawn } from '../../../daemon/next/infra/Pty.ts';
+
+export interface FakePty extends PtyHandle {
+  readonly opts: PtySpawn;
+  readonly writes: string[];
+  readonly resizes: [number, number][];
+  killed: boolean;
+  /** Output of the process. */
+  emit: (d: string) => void;
+  /** The process ends: `exited` first (as node-pty knows the code early), then the exit event. */
+  exit: (code: number) => void;
+}
+
+export function fakePtys(): { api: PtyApi; made: FakePty[]; failNext: (message: string) => void } {
+  const made: FakePty[] = [];
+  let fail = '';
+  let nextPid = 4000;
+  const api: PtyApi = {
+    spawn: (opts) => {
+      if (fail) {
+        const message = fail;
+        fail = '';
+        throw new Error(message);
+      }
+      const onData: ((d: string) => void)[] = [];
+      const onExit: ((code: number) => void)[] = [];
+      const pid = ++nextPid;
+      let exited = false;
+      const p: FakePty = {
+        opts,
+        pid,
+        get exited() {
+          return exited;
+        },
+        pidReady: Promise.resolve({ pid, at: Date.now() }),
+        writes: [],
+        resizes: [],
+        killed: false,
+        write: (d) => void p.writes.push(d),
+        resize: (cols, rows) => void p.resizes.push([cols, rows]),
+        kill: () => {
+          p.killed = true;
+        },
+        onData: (cb) => void onData.push(cb),
+        onExit: (cb) => void onExit.push(cb),
+        emit: (d) => {
+          for (const cb of onData) cb(d);
+        },
+        exit: (code) => {
+          exited = true;
+          for (const cb of onExit) cb(code);
+        },
+      };
+      made.push(p);
+      return p;
+    },
+  };
+  return { api, made, failNext: (message) => (fail = message) };
+}

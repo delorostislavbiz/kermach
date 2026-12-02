@@ -19,7 +19,9 @@ import { liveProcessTree, TREE_KILL_MS } from './infra/ProcessTree.ts';
 import { liveSessionStore } from './infra/SessionStore.ts';
 import { readConfig } from './infra/Config.ts';
 import ownRoot from '../own-root.js';
-import { Session, type Native, type Peer } from './domain/Session.ts';
+import { Session, type Peer } from './domain/Session.ts';
+import { livePty } from './infra/Pty.ts';
+import { liveScreens } from './infra/Screen.ts';
 import { mergeMeta } from './core/merge-meta.ts';
 import { onHook, type HookCtx } from './domain/hooks.ts';
 import { makeHookFiles } from './infra/HookFiles.ts';
@@ -62,12 +64,12 @@ function need<T>(name: string, get: () => T): T {
     process.exit(1);
   }
 }
-const native: Native = {
-  pty: need('node-pty', () => load('node-pty')),
+const pty = livePty({ mod: need('node-pty', () => load('node-pty')), log, whenPid: ownRoot.whenPid });
+const screens = liveScreens({
   Terminal: need('@xterm/headless', () => load('@xterm/headless')).Terminal,
   Unicode11Addon: need('@xterm/addon-unicode11', () => load('@xterm/addon-unicode11')).Unicode11Addon,
   SerializeAddon: need('@xterm/addon-serialize', () => load('@xterm/addon-serialize')).SerializeAddon,
-};
+});
 
 interface Conn {
   readonly sock: net.Socket;
@@ -573,7 +575,8 @@ const daemon = Effect.gen(function* () {
         let s: Session;
         try {
           s = new Session(msg, {
-            native,
+            pty,
+            screens,
             log,
             tree,
             hookToken,

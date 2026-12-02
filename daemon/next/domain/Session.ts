@@ -3,7 +3,7 @@
 // spawn options and arguments, pidReady, the DA1 answer, read (text and ansi), input, attach with a snapshot and held
 // output, resize with the cursor kept, the title and autoTitle, agent states by hook, title, OSC 9, input and the Codex
 // turn line, `runs`, redraw of a scrolled alternate screen (t1464), the tab log (meta.logPath), tree kill, group kill
-// outside Windows, sleep and wake of a Claude tab (t1751), cache warm (t1826), releasePty (t1752), the Codex rollout
+// outside Windows, sleep and wake of a Claude tab (t1751), cache warm (t1826), the Codex rollout
 // fallback (t777).
 /* eslint-disable no-control-regex */
 import crypto from 'node:crypto';
@@ -11,10 +11,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import platform from '../../platform.js';
-import ownRoot from '../../own-root.js';
 import { tabEnv } from '../core/tab-env.ts';
 import { ptyArgs } from '../core/pty-args.ts';
 import { makeKeepCursor, type KeepCursor } from '../core/keep-cursor.ts';
+import type { PtyApi, PtyHandle } from '../infra/Pty.ts';
+import type { ScreenApi, ScreensApi } from '../infra/Screen.ts';
 import { boxWhy, bufferRows, inputBox } from '../core/input-box.ts';
 import {
   BG_TASKS,
@@ -110,33 +111,6 @@ function wakeRecipe(w: any): WakeRecipe | null {
   };
 }
 
-/**
- * node-pty 1.2 на Windows держит у вышедшего терминала поток-рабочий вывода и сокет ввода (t1752): по одному на каждый
- * закрытый терминал, пока жив демон. Закрываем сами, когда терминал вышел.
- */
-function releasePty(p: any, sid: string, log: LogFn): void {
-  const agent = p && p._agent;
-  if (!agent) return;
-  const conout = agent._conoutSocketWorker;
-  try {
-    if (conout && typeof conout.dispose === 'function') conout.dispose();
-  } catch (e) {
-    log(`терминал ${sid}: поток вывода node-pty не закрыт — ${(e as Error)?.message || e}`);
-  }
-  const input = agent._inSocket;
-  try {
-    if (input && !input.destroyed) input.destroy();
-  } catch (e) {
-    log(`терминал ${sid}: сокет ввода node-pty не закрыт — ${(e as Error)?.message || e}`);
-  }
-}
-
-export interface Native {
-  readonly pty: any;
-  readonly Terminal: any;
-  readonly Unicode11Addon: any;
-  readonly SerializeAddon: any;
-}
 /** Кому терминал отвечает и шлёт вывод: соединение клиента, как его видит домен. */
 export interface Peer {
   readonly send: (msg: unknown) => void;
@@ -144,7 +118,9 @@ export interface Peer {
   readonly fail: (id: unknown, error: string) => void;
 }
 export interface SessionDeps {
-  readonly native: Native;
+  /** Процесс терминала (infra/Pty.ts) и копия экрана (infra/Screen.ts). */
+  readonly pty: PtyApi;
+  readonly screens: ScreensApi;
   readonly log: LogFn;
   /** Гашение дерева процессов терминала (infra/ProcessTree.ts). */
   readonly tree: ProcessTreeApi;
@@ -174,13 +150,13 @@ export class Session {
   readonly desc: Record<string, any>;
   cols: number;
   rows: number;
+  private readonly screen: ScreenApi;
   readonly term: any;
-  private readonly serializer: any;
   private readonly keep: KeepCursor;
   /** Подписчики на вывод. held — придержанный вывод, пока готовится снимок; null — вывод идёт сразу. */
   readonly subs = new Map<Peer, { held: string[] | null; attachId: number }>();
   // pty, pidReady и окно запуска меняются при пробуждении (spawnPty).
-  pty: any;
+  pty!: PtyHandle;
   pidReady: Promise<void> = Promise.resolve();
   spawnFrom = 0;
   spawnTo = 0;
@@ -287,29 +263,18 @@ export class Session {
       autoTitle: String(o.autoTitle || ''),
       titleManual: !!o.titleManual,
     };
-    const { native, log } = deps;
-    // Копия экрана. reflowCursorLine — как у окна (t448).
-    this.term = new native.Terminal({
+    const { log } = deps;
+    // Копия экрана: infra/Screen.ts.
+    this.screen = deps.screens.make({
       cols,
       rows,
       scrollback: SCROLLBACK,
-      allowProposedApi: true,
-      reflowCursorLine: true,
+      onTitle: (t) => this.onTitle(t),
+      onOsc9: (d) => this.onOsc9(d),
+      onScroll: () => this.onAltScroll(),
     });
-    this.serializer = new native.SerializeAddon();
-    this.term.loadAddon(this.serializer);
-    this.term.loadAddon(new native.Unicode11Addon());
-    this.term.unicode.activeVersion = '11';
-    this.term.onTitleChange((t: string) => this.onTitle(t));
+    this.term = this.screen.term;
     this.keep = makeKeepCursor(log);
-    this.term.parser.registerOscHandler(9, (d: string) => this.onOsc9(d));
-    // onScroll xterm срабатывает и при смене буфера, поэтому — сама прокрутка буфера.
-    const bs = this.term._core._bufferService;
-    const scroll = bs.scroll.bind(bs);
-    bs.scroll = (a: any, b: any) => {
-      scroll(a, b);
-      this.onAltScroll();
-    };
 
     this.wake = wakeRecipe(o.wake);
     this.spawnPty(o.file, ptyArgs(this.desc.args, process.platform), o.env);
@@ -320,13 +285,13 @@ export class Session {
    * поздний выход прежнего не трогает новый.
    */
   private spawnPty(file: string, args: string | string[], env: Record<string, string> | undefined): void {
-    const { native, log } = this.deps;
     this.da1Tail = '';
     this.da1Until = Date.now() + DA1_MS;
-    // По окну spawnFrom..spawnTo terminate сверит, что номер свой (t141). Конец окна — время, когда номер стал виден (t909).
+    // По окну spawnFrom..spawnTo terminate сверит, что номер свой (t141). Конец окна — время, когда номер стал виден (pidReady).
     this.spawnFrom = Date.now();
-    const p = native.pty.spawn(file, args, {
-      name: 'xterm-256color',
+    const p = this.deps.pty.spawn({
+      file,
+      args,
       cols: this.cols,
       rows: this.rows,
       cwd: this.desc.cwd,
@@ -338,26 +303,23 @@ export class Session {
         tabKey: this.sid,
         hookPort: this.deps.hookPort(),
       }),
-      useConptyDll: true,
+      sid: this.sid,
     });
     this.pty = p;
     this.spawnTo = Date.now();
-    this.pidReady = ownRoot.whenPid(p).then(({ at }: { at: number }) => {
+    this.pidReady = p.pidReady.then(({ at }) => {
       if (this.pty === p) this.spawnTo = at;
     });
     p.onData((d: string) => {
       if (this.pty === p) this.onData(d);
     });
-    p.onExit(({ exitCode }: { exitCode: number }) => {
-      releasePty(p, this.sid, log);
+    // Остатки node-pty у вышедшего терминала закрывает infra/Pty.ts (t1752) — до этого обработчика.
+    p.onExit((exitCode) => {
       if (this.pty !== p) return;
       // Усыпляемый claude вышел (t1751): вкладка, копия экрана и подписки остаются.
       if (this.sleep === 'going' && !this.killed) return this.fellAsleep(exitCode);
       this.deps.onExit(this, exitCode);
     });
-    // Запись в pty асинхронная: ввод в процесс, который как раз выходит, даёт «write EAGAIN» на сокете ввода node-pty (t116).
-    const input = p._agent?.inSocket;
-    if (input) input.on('error', (e: any) => log(`терминал ${this.sid}: ввод не дошёл (${e.code || e.message})`));
   }
 
   /** Вид вкладки-агента: claude, codex, credits, имя из agent:<имя>; '' — обычный терминал. */
@@ -1141,13 +1103,9 @@ export class Session {
     return t;
   }
 
-  /**
-   * Процесс в pty вышел. node-pty с conpty.dll знает код выхода сразу, а событие exit шлёт, когда дочитан вывод, — через
-   * ~60 мс. Открытого признака нет — смотрим код выхода у агента node-pty.
-   */
+  /** Процесс в pty вышел: код выхода известен раньше события exit (infra/Pty.ts). */
   get ptyExited(): boolean {
-    const a = this.pty._agent;
-    return !!a && a.exitCode !== undefined;
+    return this.pty.exited;
   }
 
   /** Вывод процесса: в копию экрана и подписчикам — сразу, мимо общей очереди сигналов: порядок кусков важнее. */
@@ -1214,7 +1172,7 @@ export class Session {
    * Дописываем их сами, курсор — обратно на место: DECSTBM уводит его в начало.
    */
   snapshot(): string {
-    let s: string = this.serializer.serialize();
+    let s: string = this.screen.serialize();
     const core = this.term._core;
     const b = core.buffer;
     const origin = !!core.coreService.decPrivateModes.origin;
