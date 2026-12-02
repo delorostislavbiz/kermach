@@ -16,7 +16,8 @@ import platform from '../platform.js';
 import { checkHello } from './core/hello.ts';
 import { openLog, type LogFn } from './infra/Log.ts';
 import ownRoot from '../own-root.js';
-import { Session, type Native } from './domain/Session.ts';
+import { Session, type Native, type Peer } from './domain/Session.ts';
+import { mergeMeta } from './core/merge-meta.ts';
 import { onHook, type HookCtx } from './domain/hooks.ts';
 
 const { PROTOCOL_VERSION, PIPE, LEGACY_PIPE, DATA_DIR, KEY_FILE, lineReader, frame } = protocol;
@@ -24,7 +25,7 @@ const LOG_FILE = path.join(DATA_DIR, 'logs', 'daemon.log');
 const SESSIONS_FILE = path.join(DATA_DIR, 'sessions.json');
 const IDLE_MS = Number(platform.envOf(process.env, 'IDLE_MS')) || 10000;
 // Команды договора v1, которые этот демон ещё не умеет.
-const NOT_PORTED = new Set(['attach', 'detach', 'resize', 'runs', 'sleep', 'update', 'codexHook']);
+const NOT_PORTED = new Set(['runs', 'sleep', 'codexHook']);
 const NEEDS_SESSION = new Set(['attach', 'detach', 'read', 'write', 'resize', 'update', 'kill', 'seen', 'runs']);
 // Запись sessions.json: первая — сразу; следующие в пределах SAVE_MS — одной записью в конце окна (как в daemon.js).
 const SAVE_MS = 1000;
@@ -56,6 +57,7 @@ const native: Native = {
   pty: need('node-pty', () => load('node-pty')),
   Terminal: need('@xterm/headless', () => load('@xterm/headless')).Terminal,
   Unicode11Addon: need('@xterm/addon-unicode11', () => load('@xterm/addon-unicode11')).Unicode11Addon,
+  SerializeAddon: need('@xterm/addon-serialize', () => load('@xterm/addon-serialize')).SerializeAddon,
 };
 
 interface Conn {
@@ -63,6 +65,8 @@ interface Conn {
   ready: boolean;
   role: string;
   name: string;
+  /** Это же соединение, как его видит терминал (подписка на вывод). */
+  peer: Peer;
 }
 type Signal =
   | { readonly _tag: 'Open'; readonly c: Conn }
@@ -191,7 +195,12 @@ const daemon = Effect.gen(function* () {
 
   // Node callbacks only put signals into the inbox; one fiber below applies them in order.
   const server = net.createServer((sock) => {
-    const c: Conn = { sock, ready: false, role: '', name: '' };
+    const c: Conn = { sock, ready: false, role: '', name: '', peer: null as unknown as Peer };
+    c.peer = {
+      send: (m) => send(c, m),
+      reply: (i, extra) => reply(c, i, extra),
+      fail: (i, error) => fail(c, i, error),
+    };
     Queue.offerUnsafe(inbox, { _tag: 'Open', c });
     // Строки, а не Buffer (t2099): иначе буква UTF-8 на стыке кусков 64 КБ превращается в «�».
     sock.setEncoding('utf8');
@@ -276,7 +285,7 @@ const daemon = Effect.gen(function* () {
       ? `приёмник хуков: 127.0.0.1:${hookPort}, файл настроек не записан`
       : 'приёмника хуков нет — Claude без хуков',
   );
-  log('демон next: перенесены не все команды — attach, resize, update, сон и прогрев ответят отказом');
+  log('демон next: перенесены не все команды — runs, sleep, codexHook ответят отказом; сна и прогрева нет');
   // Авария в одной команде не должна закрыть все терминалы с агентами. Обработчик запуска (startFail) больше не нужен.
   process.removeListener('uncaughtException', startFail);
   process.on('uncaughtException', (e) => log(`необработанная ошибка: ${e.stack || e}`));
@@ -439,12 +448,33 @@ const daemon = Effect.gen(function* () {
         return reply(c, id);
       }
       if (s && cmd === 'read') {
-        if (msg.format === 'ansi') return fail(c, id, 'не перенесено: read ansi');
-        void s.read().then(
+        void s.read(msg.format).then(
           (text) => reply(c, id, { text }),
           () => fail(c, id, 'вывод не прочитан'),
         );
         return;
+      }
+      if (s && cmd === 'attach') {
+        if (msg.cols && msg.rows) s.resize(msg.cols, msg.rows);
+        return s.attach(c.peer, id);
+      }
+      if (s && cmd === 'detach') {
+        s.subs.delete(c.peer);
+        return reply(c, id);
+      }
+      if (s && cmd === 'resize') {
+        s.resize(msg.cols, msg.rows);
+        return reply(c, id);
+      }
+      if (s && cmd === 'update') {
+        // Смена вида вкладки (agentChanged прежнего демона: строка хода Codex, прогрев) не перенесена — их здесь ещё нет.
+        for (const k of ['title', 'color', 'icon', 'project']) if (k in msg) s.desc[k] = msg[k];
+        if (msg.meta && typeof msg.meta === 'object') s.desc.meta = mergeMeta(s.desc.meta || {}, msg.meta);
+        // Имя дали вручную — оно главнее заголовка от программы.
+        if ('title' in msg) s.desc.titleManual = true;
+        saveSessions();
+        broadcast({ ev: 'updated', session: s.info() });
+        return reply(c, id, { session: s.info() });
       }
       if (s && cmd === 'seen') {
         // Окно открыло вкладку на экране (t1470): «не смотрел» снят. Рассылка — только при смене.
@@ -474,6 +504,7 @@ const daemon = Effect.gen(function* () {
         return checkIdle;
       case 'Close':
         clients.delete(sig.c);
+        for (const s of sessions.values()) s.subs.delete(sig.c.peer);
         return checkIdle;
       case 'Idle':
         idle = null;
