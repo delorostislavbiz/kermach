@@ -114,4 +114,23 @@ describe(`sessions.json (${IMPL})`, { timeout: 90000 }, () => {
     expect(alive(made.session.pid)).toBe(false);
     expect(sids()).toEqual([made.session.sid]);
   });
+
+  it('shutdown right after a change: the write that was still waiting is in the file', async () => {
+    c.close();
+    startDaemon();
+    c = await connect();
+    const made = await c.request('create', shellTab({ title: 'late change', meta: { mark: 'late' } }));
+    pids.push(made.session.pid);
+    const sid = made.session.sid;
+    expect(await waitFor(() => sids()?.includes(sid), 5000)).toBe(true);
+    const daemonPid = Number((daemonLog().match(/\[(\d+)\] слушаю[^\n]*\n(?![\s\S]*слушаю)/) || [])[1]);
+    expect(daemonPid).toBeGreaterThan(0);
+    // Several changes at once: the first is written, the rest wait for the delayed write. Shutdown must not lose them.
+    for (const n of [1, 2, 3, 4, 5]) await c.request('update', { sid, meta: { n } });
+    await c.request('shutdown', {}).catch(() => {});
+    expect(await waitFor(() => !alive(daemonPid), 20000, 100)).toBe(true);
+    const saved = readJson('sessions.json').sessions;
+    expect(saved.map((s: any) => s.sid)).toEqual([sid]);
+    expect(saved[0].meta).toMatchObject({ mark: 'late', n: 5 });
+  });
 });

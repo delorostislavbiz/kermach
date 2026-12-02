@@ -47,7 +47,7 @@ Errors in files pulled in from other folders are counted and not enforced.
 
 | Kind | Where | Count | Runs on |
 |---|---|---|---|
-| Scenarios: a real daemon, a real pty, the legacy client | `test/golden/scenarios` | 75 in 15 files | legacy (72; the 3 cross-version ones need the bundle) and next (75), Node and Electron-as-Node |
+| Scenarios: a real daemon, a real pty, the legacy client | `test/golden/scenarios` | 76 in 15 files | legacy (73; the 3 cross-version ones need the bundle) and next (76), Node and Electron-as-Node |
 | Ported checks of the maintainer (Tier A) | `test/golden/ported` | 21 entry points | legacy: 21; next: the 11 that depend on the daemon file |
 | Unit tests | `test/unit` | 357 | pure code of next, compared with the text of `daemon/daemon.js`; adapters with fakes; channel, daemon entry, installer languages |
 | App smoke | `test/smoke` | 2 starts of the app on one data folder (`run.cjs`); the updater by channel (`run-update.cjs`) | the real app from the source tree, hidden, own data folder, both channels |
@@ -88,12 +88,13 @@ reply, the events of the terminal in order with all fields, the hook posts with 
 
 - transcripts (§6.4): one conversation is recorded and compared (see 4.4); sleep and wake, a Codex tab and two
   clients at once have no transcript;
-- the flush of a delayed write of `sessions.json` at shutdown: removing the call leaves every scenario green (the
-  unit test of the store covers the flush itself, not the call);
 - warm cases `t2029` (a claude started by hand) and `t2046` at the daemon level: the code is ported, the pure part of
   `t2029` is in the reducer grid, there is no scenario;
 - the group kill outside Windows: unit-tested with fakes, never run on a real system;
 - windows, plugins, real `claude` and `codex`: left to the manual soak.
+
+Covered since 02.12 (was in this list): the flush of a delayed write of `sessions.json` at shutdown — a scenario in
+`persist.test.mts`, green on both daemons, red when the call is removed from next.
 
 ## 5. Daemon on Effect
 
