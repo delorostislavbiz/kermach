@@ -181,9 +181,10 @@ Kermach **polls** for changes.
 ## 13. What the branch `kermach-next` adds (02.12.2026)
 
 Sections 1–12 describe the baseline and stay true for the app. Against `main` the branch changed in the app itself:
-`daemon/daemon.js` — type annotations in comments only; `daemon/client.js`, `protocol.js`, `platform.js` — the channel
-and the choice of the daemon file; `main/main.js`, `notify.js`, `update.js` and three lines of
-`plugins/automations/schedule.js` — the channel. `renderer/` and the code of `bin/` are untouched. The rest is added
+`daemon/daemon.js`, `claude-statusline.js` and `credits-tab.js` — type annotations in comments only; `daemon/client.js`,
+`protocol.js`, `platform.js` — the channel and the choice of the daemon file; `main/main.js`, `notify.js`, `update.js`
+and three lines of `plugins/automations/schedule.js` — the channel; a `tsconfig.json` in `daemon/`, `main/` and `bin/`.
+`renderer/`, `fonts/`, `icons/` and the code of `bin/` are untouched (the diff of these folders against the merge base). The rest is added
 around the app. Report: `migration-02-report.md`;
 decisions: `docs/adr/`.
 
