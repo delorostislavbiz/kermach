@@ -32,7 +32,7 @@ function world(o: Record<string, unknown> = {}, sleepMin = 0, failSpawn = '') {
     /** The inbox of the daemon: signals wait here until the test applies them, as the fiber of the daemon would. */
     inbox: [] as { what: string; run: () => void }[],
     applied: [] as string[],
-    /** true — a signal is applied as soon as it is posted; false — the test applies them with drain(). */
+    /** true — a signal is applied on the next turn of the timers; false — the test applies them with drain(). */
     auto: true,
     draining: false,
     drain: (): void => {
@@ -63,7 +63,8 @@ function world(o: Record<string, unknown> = {}, sleepMin = 0, failSpawn = '') {
     onExit: (_s, code) => void w.exits.push(code),
     post: (_s, what, run) => {
       w.inbox.push({ what, run });
-      if (w.auto) w.drain();
+      // Never inside post: the daemon applies a signal later, from the fiber of its inbox.
+      if (w.auto) setTimeout(() => w.auto && w.drain(), 0);
     },
     broadcast: (m) => void w.events.push(m),
     saveSessions: () => void w.saves++,
@@ -97,6 +98,8 @@ const text = async (s: Session): Promise<string> => {
   await settle();
   return p;
 };
+/** Let the inbox apply what was posted. */
+const tick = (): Promise<unknown> => settle(1);
 const argsOf = (a: string | string[]): string => (Array.isArray(a) ? a.join(' ') : a);
 
 describe('Session on a fake terminal process', () => {
@@ -130,6 +133,7 @@ describe('Session on a fake terminal process', () => {
     const w = world();
     const p = w.ptys.made[0]!;
     p.emit('hello from the process\r\n');
+    await tick();
     expect(await text(w.s)).toContain('hello from the process');
     w.s.input('ls\r');
     expect(p.writes).toEqual(['ls\r']);
@@ -140,10 +144,12 @@ describe('Session on a fake terminal process', () => {
     const p = w.ptys.made[0]!;
     const c = peer();
     p.emit('before\r\n');
+    await tick();
     w.s.attach(c, 7);
     p.emit('during\r\n');
     await settle();
     p.emit('after\r\n');
+    await tick();
     expect(c.replies.length).toBe(1);
     expect(c.replies[0].id).toBe(7);
     const snapshot = String(c.replies[0].snapshot);
@@ -180,6 +186,8 @@ describe('Session on a fake terminal process', () => {
     p.exit(3);
     expect(w.kills[0]!.exited()).toBe(true);
     expect(w.s.ptyExited).toBe(true);
+    expect(w.exits).toEqual([]);
+    await tick();
     expect(w.exits).toEqual([3]);
   });
 
@@ -221,6 +229,7 @@ describe('Session on a fake terminal process', () => {
       expect(w.s.sleep).toBe('going');
       expect(w.kills.map((k) => k.pid)).toEqual([first.pid]);
       first.exit(0);
+      await tick();
       expect(w.s.sleep).toBe('asleep');
       expect(w.exits).toEqual([]);
       expect(w.s.info()).toMatchObject({ asleep: true, pid: 0 });
@@ -232,6 +241,7 @@ describe('Session on a fake terminal process', () => {
       const w = await asleep();
       const first = w.ptys.made[0]!;
       first.exit(0);
+      await tick();
       w.s.input('hi\r');
       expect(w.ptys.made.length).toBe(2);
       const second = w.ptys.made[1]!;
@@ -256,6 +266,7 @@ describe('Session on a fake terminal process', () => {
       const w = await asleep();
       const first = w.ptys.made[0]!;
       first.exit(0);
+      await tick();
       w.s.input('x');
       const second = w.ptys.made[1]!;
       second.emit('new screen\r\n');
@@ -268,6 +279,7 @@ describe('Session on a fake terminal process', () => {
       expect(w.exits).toEqual([]);
       expect(w.s.sleep).toBe('');
       second.exit(1);
+      await tick();
       expect(w.exits).toEqual([1]);
     });
 
@@ -297,6 +309,7 @@ describe('Session on a fake terminal process', () => {
       await settle(61000);
       w.s.maySleep(Date.now());
       w.ptys.made[0]!.exit(0);
+      await tick();
       expect(w.s.sleep).toBe('asleep');
       return w;
     };
@@ -343,6 +356,7 @@ describe('Session on a fake terminal process', () => {
       const second = w.ptys.made[1]!;
       await settle(10);
       second.emit('claude is back\r\n');
+      await tick();
       // The look runs every 250 ms. Several of its signals wait in the inbox; the first one finds claude ready and drops
       // the timer, the rest must do nothing.
       w.auto = false;

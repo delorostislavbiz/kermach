@@ -56,3 +56,23 @@ changed under it one part at a time.
   run time. Effect has to be listed in `THIRD-PARTY-NOTICES.txt` before a release.
 - The group kill outside Windows is written and unit-tested with fakes, but has never run on a real system.
 - Two daemons live in the tree until the cutover; a fix of behaviour has to go into both, with a scenario.
+
+## Update, 02.12.2026 (night): one inbox for everything that changes a tab
+
+The plan (7.3) asks for an inbox per `Session`. What is built is one inbox for the daemon, shared by all tabs: the same
+queue that already carried client commands. Everything that changes a tab from outside a command now comes into it as a
+`Tab` signal — pty output and exit, the ready pid, the title, OSC 9, the scroll of the alternate screen, every timer.
+
+Why one queue and not one per tab: the legacy daemon applies commands strictly in the order they arrive, and a client
+sees an event and the answer to its command in a constant order. A fiber per tab would have to keep that order across
+tabs and against the list of sessions (`create`, `list`, `kill`, shutdown); one queue keeps it for free. The cost: a tab
+with heavy output delays signals of the other tabs — as it did in the legacy daemon, which is one Node thread.
+
+What is checked when a signal is applied, not when it came: "is this still the pty of the tab" (a tab can be woken with
+a new process while a signal of the old one waits) and "was this timer dropped".
+
+Not through the inbox yet: callbacks of an empty xterm write in `attach`, `read` and `finish` (they wait for the screen
+to parse what was written; they change the list of subscribers). Not measured yet: throughput of large output and the
+echo delay through the queue against the legacy daemon — this slice was written while heavy runs were not allowed on the
+development machine, so it is covered by unit tests of `Session` on a fake terminal process only (16 tests, 6 mutations
+of 6 red) and has not run in a real daemon.
