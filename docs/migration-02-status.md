@@ -9,8 +9,8 @@ Details of the golden suite: `test/golden/README.md`. Channel: `docs/channel-nex
 |---|---|---|
 | 1. Toolchain | done | CI job `checks`: frozen install, layout, node-pty under Node 24 and Electron 44.5.1, typecheck (`daemon` and `daemon/next` 0 errors), fmt/lint, tests, app smoke in both channels |
 | 2. Installer and CI/CD | done | `release-win` green; pre-release `next-v1.0.9-1`, asset digest equals the build checksum; install smoke incl. update over a running instance |
-| 3. Golden tests | mostly | Tier A: 21 entry points green on legacy. New scenarios: 35 (basics, handshake, lifecycle, hooks, attach); 25 of them ran 10 times in a row green locally on 01.12, no processes left |
-| 4. Daemon on Effect | started | Pure core: 3 modules with unit tests on legacy and next. `dist/daemon-next.cjs` with terminals, attach and the hook receiver: **35 of 35** golden scenarios; states by title, the hooks settings file, sleep, warm are not ported |
+| 3. Golden tests | mostly | Tier A: 21 entry points green on legacy. New scenarios: 36 (basics, handshake, lifecycle, hooks, attach); 25 of them ran 10 times in a row green locally on 01.12, no processes left |
+| 4. Daemon on Effect | started | Pure core: 4 modules with unit tests on legacy and next. `dist/daemon-next.cjs`: **36 of 36** golden scenarios, **7 of 8** ported legacy checks; sleep and warm are not ported |
 | 5. Docs and handoff | this file | Report, ADRs, architecture update: not written |
 
 ## Your three answers — what was done
@@ -31,7 +31,7 @@ Details of the golden suite: `test/golden/README.md`. Channel: `docs/channel-nex
 
 ## Effect daemon — what exists
 
-`daemon/next/main.ts` → `vp pack` → `dist/daemon-next.cjs` (256 kB, Effect 4.1.7 inside the bundle: the daemon outlives app
+`daemon/next/main.ts` → `vp pack` → `dist/daemon-next.cjs` (292 kB, Effect 4.1.7 inside the bundle: the daemon outlives app
 updates, a module loaded lazily from `node_modules` could be replaced under it). Done: log (same file and lines, `упал:`),
 pipe with the legacy pipe check, channel key, `hello` gate with `Data.TaggedError`, `list`, `shutdown`, idle exit that
 ignores `tray`. Node callbacks only put signals into one queue; one fiber applies them. One `Effect.runFork` at the entry.
@@ -43,25 +43,28 @@ agent states, prompt/reply with secrets hidden, `unseen` and `seen`, conversatio
 two providers (the legacy text and the port): `keep-cursor`, `input-box`, `hook-talk`, `tab-env`. Then `attach` (snapshot, then the output held while it was taken),
 `detach`, `resize` with the cursor kept, `update` (`merge-meta`), `read` with colors.
 
-Golden on `next`: **35 of 35 scenarios on Node and on Electron-as-Node** (the same 35 are green on the legacy daemon).
+Golden on `next`: **36 of 36 scenarios on Node and on Electron-as-Node** (the same 36 are green on the legacy daemon).
 CI runs all of them on `next` in both runtimes.
 
-Not ported, the daemon answers `не перенесено: <cmd>`: `runs`, `sleep`, `codexHook`. Also missing: the window title
-(`autoTitle`), the hooks settings file for `claude --settings` (`hello`
-returns `hooksSettings: ''`), states by window title and OSC 9, the status line as a wake signal, sleep, warm, the Codex
-rollout fallback, the tab log, `releasePty`, group kill outside Windows. The app on `next` is not tried yet.
+Then the title and `autoTitle`, agent states by title, OSC 9, input and the Codex turn line, `runs`, the DA1 answer,
+redraw of a scrolled alternate screen, the tab log, the hooks settings file and the Codex hook flags (`codexHook`).
+The state patterns are cut out of `daemon/daemon.js` by a script, not retyped: they hold braille and symbol characters.
+
+Not ported, the daemon answers `не перенесено: <cmd>`: `sleep`. Also missing: sleep and wake of a Claude tab, warm, the
+status line as a wake signal, the Codex rollout fallback, `releasePty`, group kill outside Windows. The app on `next`
+is not tried yet.
+
+**A decision of mine, please check.** The bundle is `dist/daemon-next.cjs`, but Claude and Codex run two helper scripts
+by path: `claude-statusline.js` and `codex-hook.js`. The daemon takes them from the folder `daemon` beside `dist`
+(`dist/../daemon`) and writes a log line when one is missing. So an installed app must keep both folders.
 
 The ported legacy checks on `dist/daemon-next.cjs` (`node test/golden/ported.cjs --daemon dist/daemon-next.cjs …`),
-all 8 that take `--daemon`: **1 green of 8**.
+all 8 that take `--daemon`: **7 green of 8**.
 
 | Check | On `next` | Why |
 |---|---|---|
-| `t1316-legacy` | green | |
+| `t85-daemon`, `t333-title`, `t334-states`, `t1210-hooks`, `t82-clear`, `t1464-redraw`, `t1316-legacy` | green | |
 | `t1013-race` | 7 of 8 cases | `gate-reject` replaces the module `own-root` at load; the bundle has it inside, so the fault is not injected. The path (`PidFail`) is written but **not covered by any test** |
-| `t85-daemon` (8 cases), `t333-title` (1), `t334-states` (14) | red | the window title and states by title are not ported |
-| `t1464-redraw` | 2 cases red | redraw of an alternate screen scrolled by a foreign process is not ported |
-| `t82-clear` | red | needs the hooks settings file (`hooksSettings` is empty) |
-| `t1210-hooks` | 4 cases red | Codex hook flags (`codexHook`), states by title and by input |
 
 The fault injectors of `t1013-race` and `t909-daemon` applied only to a file named `daemon.js`; they now apply to
 `daemon-next.cjs` too. Before that fix `t1013-race` on `next` ran without the delays, so its earlier result meant nothing.

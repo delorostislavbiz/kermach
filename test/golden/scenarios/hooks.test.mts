@@ -1,5 +1,6 @@
 // Golden scenarios (plan 6.3): the hook receiver — refusals, tab state by hook events, prompt and reply, unseen, UTF-8 in chunks.
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
+import fs from 'node:fs';
 import http from 'node:http';
 import { connect, IMPL, screen, shellTab, startDaemon, teardown, waitFor, type Client } from '../harness.ts';
 
@@ -56,6 +57,31 @@ describe(`hook receiver (${IMPL})`, { timeout: 60000 }, () => {
     await c.request('shutdown', {}).catch(() => {});
     c.close();
     await teardown();
+  });
+
+  it('hello gives the hooks settings file for claude --settings and the hook flags of Codex', async () => {
+    const file = String((c as any).hooksSettings);
+    expect(file).toMatch(/hooks-settings\.json$/);
+    const json = JSON.parse(fs.readFileSync(file, 'utf8'));
+    expect(Object.keys(json.hooks).sort()).toEqual(
+      ['Notification', 'PermissionRequest', 'Stop', 'StopFailure', 'UserPromptSubmit'].sort(),
+    );
+    const hook = json.hooks.Stop[0].hooks[0];
+    // The receiver in the file is the one the tab sees; the token is not written to the file, only the variable name.
+    expect(hook.url).toBe(`http://127.0.0.1:${port}/hook/claude`);
+    expect(hook.headers).toEqual({ 'X-Kermach-Token': '$KERMACH_HOOK_TOKEN', 'X-Kermach-Tab': '$KERMACH_TAB_KEY' });
+    expect(fs.readFileSync(file, 'utf8')).not.toContain(token);
+    expect(json.hooks.Notification[0].matcher).toBe('elicitation_dialog|permission_prompt');
+    expect(json.statusLine.command).toMatch(/claude-statusline\.js/);
+    // The helper scripts named in the commands exist on disk.
+    const script = /"?([^"\s]*claude-statusline\.js)"?/.exec(json.statusLine.command)?.[1] ?? '';
+    expect(fs.existsSync(script)).toBe(true);
+    const args: string[] = (c as any).codexHookArgs;
+    expect(args.filter((a) => a === '-c').length).toBe(5);
+    expect(args.join(' ')).toMatch(/hooks\.SessionStart=.*codex-hook\.js/);
+    expect(args.at(-1)).toMatch(/^hooks\.state=\{.*trusted_hash="sha256:[0-9a-f]{64}"/);
+    const hookScript = /([A-Za-z]:[^"\s\\]*codex-hook\.js)/.exec(args.join(' '))?.[1] ?? '';
+    expect(fs.existsSync(hookScript)).toBe(true);
   });
 
   it('refuses a request without the token and with a wrong one: 403, nothing changes', async () => {

@@ -19,13 +19,17 @@ import ownRoot from '../own-root.js';
 import { Session, type Native, type Peer } from './domain/Session.ts';
 import { mergeMeta } from './core/merge-meta.ts';
 import { onHook, type HookCtx } from './domain/hooks.ts';
+import { makeHookFiles } from './infra/HookFiles.ts';
 
 const { PROTOCOL_VERSION, PIPE, LEGACY_PIPE, DATA_DIR, KEY_FILE, lineReader, frame } = protocol;
 const LOG_FILE = path.join(DATA_DIR, 'logs', 'daemon.log');
 const SESSIONS_FILE = path.join(DATA_DIR, 'sessions.json');
 const IDLE_MS = Number(platform.envOf(process.env, 'IDLE_MS')) || 10000;
 // Команды договора v1, которые этот демон ещё не умеет.
-const NOT_PORTED = new Set(['sleep', 'codexHook']);
+const NOT_PORTED = new Set(['sleep']);
+// Обёртки строки состояния Claude и хука Codex — отдельные файлы: их запускают Claude и Codex командой node <файл>.
+// Лежат в папке daemon рядом с папкой сборки (dist/daemon-next.cjs → daemon/); у прежнего демона — его же папка.
+const SCRIPTS = path.resolve(path.dirname(process.argv[1] || ''), '..', 'daemon');
 const NEEDS_SESSION = new Set(['attach', 'detach', 'read', 'write', 'resize', 'update', 'kill', 'seen', 'runs']);
 // Запись sessions.json: первая — сразу; следующие в пределах SAVE_MS — одной записью в конце окна (как в daemon.js).
 const SAVE_MS = 1000;
@@ -279,13 +283,20 @@ const daemon = Effect.gen(function* () {
   log(
     `слушаю ${PIPE}, версия договора ${PROTOCOL_VERSION}; режим ${(process as any).type || 'node'}, папка ${process.cwd()}, родитель ${process.ppid}`,
   );
-  // Файл настроек для claude --settings (writeHooksSettings) не перенесён: hello отдаёт hooksSettings ''.
+  // Файл настроек записывает только демон, занявший канал, — лишний демон выходит раньше, не тронув файл рабочего.
+  const hookFiles = makeHookFiles({ log, dataDir: DATA_DIR, scripts: SCRIPTS });
+  for (const name of ['claude-statusline.js', 'codex-hook.js'])
+    if (!fs.existsSync(path.join(SCRIPTS, name)))
+      log(`нет файла ${path.join(SCRIPTS, name)} — хуки с ним не заработают`);
+  /** Путь для claude --settings и флаги -c хука Codex (t777); отдаются клиентам в ответе на hello. */
+  const hooksSettings = hookPort ? hookFiles.writeHooksSettings(hookPort) : '';
+  const codexHookArgs = hookPort ? hookFiles.makeCodexHookArgs() : [];
   log(
     hookPort
-      ? `приёмник хуков: 127.0.0.1:${hookPort}, файл настроек не записан`
+      ? `приёмник хуков: 127.0.0.1:${hookPort}, файл настроек ${hooksSettings || 'не записан'}`
       : 'приёмника хуков нет — Claude без хуков',
   );
-  log('демон next: перенесены не все команды — sleep, codexHook ответят отказом; сна и прогрева нет');
+  log('демон next: сна и прогрева вкладок нет, команда sleep ответит отказом');
   // Авария в одной команде не должна закрыть все терминалы с агентами. Обработчик запуска (startFail) больше не нужен.
   process.removeListener('uncaughtException', startFail);
   process.on('uncaughtException', (e) => log(`необработанная ошибка: ${e.stack || e}`));
@@ -403,7 +414,7 @@ const daemon = Effect.gen(function* () {
               c.name = who.name;
               // Роль известна только здесь — пересчитать простой.
               if (c.role === 'tray') yield* checkIdle;
-              reply(c, id, { v: PROTOCOL_VERSION, pid: process.pid, hooksSettings: '', codexHookArgs: [] });
+              reply(c, id, { v: PROTOCOL_VERSION, pid: process.pid, hooksSettings, codexHookArgs });
             }),
           ),
           Effect.catchTags({
@@ -490,6 +501,22 @@ const daemon = Effect.gen(function* () {
       if (s && cmd === 'kill') {
         void s.terminate();
         return reply(c, id);
+      }
+      // Флаги хука Codex, проверенные у самого Codex (t797).
+      if (cmd === 'codexHook') {
+        if (!codexHookArgs.length)
+          return reply(c, id, {
+            args: [],
+            check: { args: [], state: 'off', version: '', why: 'у демона нет хука Codex', at: Date.now() },
+          });
+        const pre = Array.isArray(msg.pre) ? msg.pre.map(String) : [];
+        if (typeof msg.file !== 'string' || !msg.file) return fail(c, id, 'нет программы Codex');
+        const dir = typeof msg.cwd === 'string' && msg.cwd ? msg.cwd : os.homedir();
+        void hookFiles.codexHookCheck(codexHookArgs, msg.file, pre, dir, msg.again === true).then(
+          (r) => reply(c, id, { args: r.args, check: r }),
+          (e) => fail(c, id, String(e)),
+        );
+        return;
       }
       if (cmd === 'shutdown') {
         log(`остановка по просьбе клиента ${c.role} ${c.name}`);
