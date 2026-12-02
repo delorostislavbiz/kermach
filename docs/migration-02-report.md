@@ -47,18 +47,20 @@ Errors in files pulled in from other folders are counted and not enforced.
 
 | Kind | Where | Count | Runs on |
 |---|---|---|---|
-| Scenarios: a real daemon, a real pty, the legacy client | `test/golden/scenarios` | 72 in 14 files | legacy (69; the 3 cross-version ones need the bundle) and next (72), Node and Electron-as-Node |
+| Scenarios: a real daemon, a real pty, the legacy client | `test/golden/scenarios` | 74 declared in 15 files | legacy (71; the 3 cross-version ones need the bundle) and next (74), Node and Electron-as-Node. The full set has not been run in one go since `warm-hand` was added, see 4.2 and 12 |
 | Ported checks of the maintainer (Tier A) | `test/golden/ported` | 21 entry points | legacy: 21; next: the 11 that depend on the daemon file |
-| Unit tests | `test/unit` | 311 | pure code of next, compared with the text of `daemon/daemon.js`; adapters with fakes; channel, daemon entry, installer languages |
+| Unit tests | `test/unit` | 357 | pure code of next, compared with the text of `daemon/daemon.js`; adapters with fakes; channel, daemon entry, installer languages |
 | App smoke | `test/smoke` | 2 starts of the app on one data folder (`run.cjs`); the updater by channel (`run-update.cjs`) | the real app from the source tree, hidden, own data folder, both channels |
 | Install smoke | `build/smoke-install.cjs` | install, run, update over a running daemon, uninstall | the built installer, in `release-win` only |
 
 Scenario files: basics, handshake, lifecycle, hooks, attach, sleep, sleep-setting, codex-rollout, warm, persist,
-channel-next, tray, cross-version, transcript.
+channel-next, tray, cross-version, transcript, warm-hand.
 
 ### 4.2 Last local run (02.12)
 
-- next: **72 of 72** on Node and on Electron-as-Node;
+- next: **72 of 72** on Node and on Electron-as-Node (the set before `warm-hand`; its 3 scenarios were run apart:
+  legacy 3 runs, next 3 runs and one on Electron, all green). The run printed 72 where the files of that commit
+  declare 71 scenarios; the one extra is not explained yet and will be settled by the next full run;
 - legacy: **380 passed, 3 skipped** (everything `pnpm test` runs: unit tests and scenarios);
 - ported checks on `dist/daemon-next.cjs`: **10 of 11** in the last batch run; the red one is `t1315-moved`, see 7.1;
 - runs in a row: the 55 scenarios that existed then — 4 times on Node and 4 on Electron on next, all green; stopped by
@@ -105,10 +107,10 @@ The pre-release `next-v1.0.9-1` was built before that and has no next daemon ins
 
 | Plan | State |
 |---|---|
-| 7.1 pure core | done: hook parsers, input field, tab environment, pty arguments, meta merge, cursor keeping, constants of states (guarded against `daemon.js` by a test), **agent-state reducer** for the state change and the title. Not done: the busy line still reads the screen and the clock inside `Session` |
+| 7.1 pure core | done: hook parsers, input field, tab environment, pty arguments, meta merge, cursor keeping, constants of states (guarded against `daemon.js` by a test), **agent-state reducer** for the state change and the title. The busy line of Codex is pure code since 03.12 (`core/codex-busy.ts`, 27 unit tests) — see 12 |
 | 7.1 protocol schemas (Effect `Schema`) | not built; only `hello` has typed errors |
-| 7.2 services with fakes | done: `Log`, `ProcessTree`, `SessionStore`, `DaemonConfig` (passed as plain values, not as layers). Not built: `Pty`, `Screen` |
-| 7.3 `Session` with one inbox and its own Scope | not built: `Session` is the legacy class ported method by method. Commands, hooks, timers of sleep and warm and the exit of a terminal go through one queue of the daemon; pty output, the title, OSC 9 and several timers change `Session` from Node callbacks |
+| 7.2 services with fakes | done: `Log`, `ProcessTree`, `SessionStore`, `DaemonConfig` (passed as plain values, not as layers). `Pty` and `Screen` since 03.12 — see 12 |
+| 7.3 `Session` with one inbox and its own Scope | partly, since 03.12 (see 12): everything that changes a tab goes through one queue — of the daemon, not of the tab; no Scope of its own. In the build that was run: `Session` is the legacy class ported method by method. Commands, hooks, timers of sleep and warm and the exit of a terminal go through one queue of the daemon; pty output, the title, OSC 9 and several timers change `Session` from Node callbacks |
 | 7.4 one runtime, explicit `shutdown` | done |
 | "No empty catches" | not met: 22 `catch {}` with a comment, ported as they were |
 
@@ -182,8 +184,8 @@ The notification activator CLSID and project automations; both are separated in 
 1. `--lang=ru` for the three window checks — is it acceptable?
 2. The folder of the wrappers (`daemon/` beside `dist/`) and the new fault injector of `t1013-race` — please check.
 3. `t1315-moved`: fix the two lines in `renderer/theme.js` in this branch, or leave the check out of "10 in a row"?
-4. The rest of the structure (`Session` with one inbox, `Pty`, `Screen`, protocol schemas): before the manual soak or
-   after it?
+4. ~~The rest of the structure: before the manual soak or after it?~~ Answered by the project owner on 02.12: the
+   structure first, then the manual soak.
 5. For the manual soak the Effect daemon is switched on by the user variable `KERMACH_DAEMON_IMPL=next` (the switch
    of the plan). Is that the intended way, or should the soak build start it by default?
 6. On 02.12 seven legacy daemons of 01.12 were found alive on the developer machine and killed by PID. At that time the
@@ -193,6 +195,26 @@ The notification activator CLSID and project automations; both are separated in 
 
 ## 11. Not done
 
-More transcripts (§6.4); "10 runs in a row" locally in full and as a CI step; scenarios for `t2029` and `t2046`; the structure
-named in 5.1; memory growth; a new pre-release tag for the soak build (the maintainer publishes tags); the manual
+More transcripts (§6.4); "10 runs in a row" locally in full and as a CI step; the rest of the structure
+(protocol schemas, a Scope per tab, the empty catches); memory growth; a new pre-release tag for the soak build (the maintainer publishes tags); the manual
 soak itself (§7.7); the cutover (§7.8).
+
+## 12. After the report: structure work of the night 02–03.12
+
+**Checked by unit tests only. None of it has run in a real daemon yet**: the bundle was not built and the scenarios were
+not run, because the memory guard of the development machine did not allow heavy runs that night. Until all the
+scenarios are green on this code on Node and Electron, it is not known that behaviour is unchanged.
+
+| Commit | What |
+|---|---|
+| 7.2 `Pty`, `Screen` | `infra/Pty.ts` is the only file that touches node-pty and its internals; `infra/Screen.ts` the only one that builds an xterm terminal. `Session` takes both through its dependencies. 12 unit tests of `Session` on a fake terminal process and a real headless xterm with fake time |
+| 7.3 one inbox | pty output and exit, the ready pid, the title, OSC 9, the scroll of the alternate screen and every timer of a tab come as a `Tab` signal into the queue of the daemon and are applied in the order they came. "Is this still the pty of the tab" and "was this timer dropped" are checked when the signal is applied. The unit tests apply signals later, as the daemon does. 6 mutations of 6 red |
+| 7.1 Codex turn line | `core/codex-busy.ts`: the turn line, the "interrupted" note, the menu before a conversation, and the timing of "working" and "done" — from rows, cells and numbers of time. 27 unit tests, 3 tests of a Codex tab on a real xterm screen, 13 mutations of 13 red |
+
+Deviation from the plan, written into ADR 0003: the inbox is one for the daemon, not one per tab. The legacy daemon
+applies commands strictly in the order they arrive and a client sees an event and the answer to its command in a
+constant order; one queue keeps that across tabs and against the list of sessions without extra machinery.
+
+Open on this code: the scenarios and the ported checks on the bundle; throughput of large output and the echo delay
+through the queue against legacy (not measured before the change either); `attach`, `read` and `finish` still change
+the list of subscribers from an xterm callback, past the queue; bundle size and start time measured again.
