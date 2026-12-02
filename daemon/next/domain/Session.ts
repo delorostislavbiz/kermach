@@ -10,7 +10,6 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFile } from 'node:child_process';
 import platform from '../../platform.js';
 import ownRoot from '../../own-root.js';
 import { tabEnv } from '../core/tab-env.ts';
@@ -33,37 +32,29 @@ import {
   BUSY_OFF_MS,
   BUSY_ON_MS,
   BUSY_QUIET_MS,
-  CLAUDE_IDLE,
-  CLAUDE_WORK,
   CODEX_ASK,
-  CODEX_ASK_TITLE,
   CODEX_BUSY,
   CODEX_BUSY_START,
   CODEX_BUSY_TAIL,
   CODEX_STOPPED,
   CODEX_STOPPED_ROWS,
-  CODEX_WORK,
   DA1_MS,
   DA1_QUERIES,
   DA1_REPLY,
   JOLT_CALM_MS,
   JOLT_QUIET_MS,
   JOLT_STEP_MS,
-  LOUD_WORK_MS,
   SETTLE_MS,
   TITLE_FRAME,
   TITLE_ICON,
   TITLE_RULES,
 } from '../core/state-rules.ts';
 import type { LogFn } from '../infra/Log.ts';
+import { setState as nextState, titleSignal, type AgentModel } from '../core/agent-state.ts';
+import type { ProcessTreeApi } from '../infra/ProcessTree.ts';
 
 // Сколько строк прокрутки хранит копия экрана — как в daemon.js.
 const SCROLLBACK = 5000;
-// Дерево процессов терминала гасит taskkill (t127). Полный путь: PATH у демона бывает урезан.
-const TASKKILL = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe');
-const TREE_KILL_MS = 5000;
-// Вне Windows: сколько ждать выхода группы процессов вкладки после SIGHUP, потом SIGKILL (t222-Б).
-const GROUP_KILL_MS = 2000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Версия Claude — из хвоста журнала разговора: столько байт читаем с конца (t2046).
 const TRANSCRIPT_TAIL = 64 * 1024;
@@ -155,6 +146,8 @@ export interface Peer {
 export interface SessionDeps {
   readonly native: Native;
   readonly log: LogFn;
+  /** Гашение дерева процессов терминала (infra/ProcessTree.ts). */
+  readonly tree: ProcessTreeApi;
   readonly hookToken: string;
   readonly hookPort: () => string;
   readonly onExit: (s: Session, code: number) => void;
@@ -802,98 +795,37 @@ export class Session {
     return runs;
   }
 
+  /** Сменить состояние агента: правила — в core/agent-state.ts, здесь только применить итог. */
   setState(state: string, by: string): void {
-    // Хук и OSC 9 — событие самого агента: рассылаем, даже если состояние уже стоит. Иначе звук пропадает,
-    // когда заголовок или ввод успели поставить его раньше (t129). «работает» не повторяем.
-    // Codex сообщает конец хода и вопрос дважды: хуком (t1210) и OSC 9. Второе то же состояние от другого из них — не новое событие.
-    const twice =
-      this.agent === 'codex' &&
-      state === this.state &&
-      (this.stateBy === 'hook' || this.stateBy === 'osc9') &&
-      this.stateBy !== by;
-    const told = (by === 'hook' || by === 'osc9') && state !== 'working' && !twice;
-    // Ход прогрева claude, запущенного руками (t2029): хуков нет, конец хода — «✳» в заголовке после спиннера (titleState).
-    // Раньше проверки «то же состояние»: состояние на время прогрева остаётся «готово», и «✳» иначе не дошёл бы сюда.
-    if (this.warmTurn && this.warmTurn.hand && by === 'title' && (state === 'working' || state === 'done')) {
-      if (state === 'working') this.warmTurn.busy = true;
-      else if (this.warmTurn.busy) {
-        this.warmTurn = null;
-        this.settleUntil = Date.now() + SETTLE_MS;
-        this.deps.log(`терминал ${this.sid}: прогрев кеша — ход закончен (заголовок)`);
-      }
-      return;
-    }
-    if (!this.stateAgent || (state === this.state && !told)) return;
-    // Ход прогрева (t1826): «работает» и конец хода прячем — окна, доска и звук его не видят, stateAt не двигается.
-    // Любое другое (запрос разрешения, ошибка) — ход уже не прогрев: состояние как обычно.
-    if (this.warmTurn) {
-      if (state === 'working' || state === 'done') {
-        if (state === 'done' && by === 'hook') {
-          this.warmTurn = null;
-          this.deps.log(`терминал ${this.sid}: прогрев кеша — ход закончен`);
-        }
-        return;
-      }
-      this.warmTurn = null;
-    }
-    // loud — звук и мигание по заголовку (t338): у агента без хуков заголовок — единственный голос.
-    const now = Date.now();
-    const loud =
-      by === 'title' &&
-      Object.hasOwn(TITLE_RULES, this.stateAgent) &&
-      (state === 'waiting' || (state === 'done' && now - this.workingAt >= LOUD_WORK_MS));
-    if (state === 'working') {
-      this.workingAt = now;
-      this.busySeen = false;
-    }
-    // Строку хода считать заново с нового состояния (t626).
-    if (state !== this.state) {
-      this.busyOn = 0;
-      this.busyOff = 0;
-    }
-    this.deps.log(`терминал ${this.sid}: состояние ${this.state || 'нет'} → ${state} (${by})${loud ? ' звук' : ''}`);
-    this.state = state;
-    this.stateBy = by;
-    this.stateAt = new Date(now).toISOString();
-    if (state === 'done') this.unseen = true;
-    else if (state === 'working') this.unseen = false;
-    this.deps.broadcast({
-      ev: 'state',
-      sid: this.sid,
-      state,
-      by,
-      at: this.stateAt,
-      unseen: this.unseen,
-      ...(loud ? { loud: true } : {}),
-    });
+    const step = nextState(this.model(), state, by, Date.now());
+    Object.assign(this, step.patch);
+    for (const line of step.logs) this.deps.log(line);
+    if (step.event) this.deps.broadcast(step.event);
   }
 
-  /**
-   * Состояние по заголовку. Claude: ◐◑ — работает; ✳ после «работает» — готов (ответ прервали — Stop может не прийти).
-   * ✳ при «требует ответа» ничего не меняет: при вопросе «разрешить?» в заголовке тоже ✳ (t11).
-   * Codex: «[ ! ] Action Required» — требует ответа, кадр спиннера — работает.
-   * Другие агенты — по TITLE_RULES (t334). «Готов» — только после «работает», как у Claude.
-   * «Ждёт» в «готов» переводит ответ человека (onInput), а не заголовок.
-   */
+  /** То из вкладки, что читают правила состояний. */
+  private model(): AgentModel {
+    return {
+      sid: this.sid,
+      agent: this.agent,
+      stateAgent: this.stateAgent,
+      state: this.state,
+      stateBy: this.stateBy,
+      stateAt: this.stateAt,
+      unseen: this.unseen,
+      workingAt: this.workingAt,
+      busySeen: this.busySeen,
+      busyOn: this.busyOn,
+      busyOff: this.busyOff,
+      settleUntil: this.settleUntil,
+      warmTurn: this.warmTurn,
+    };
+  }
+
+  /** Состояние по заголовку: правила — в core/agent-state.ts (titleSignal). */
   private titleState(t: string): void {
-    const settled = Date.now() >= this.settleUntil;
-    const a = this.stateAgent;
-    if (a === 'claude') {
-      // Ход прогрева claude, запущенного руками (t2029): состояние остаётся «готово», «✳» после его спиннера — конец хода.
-      const warmBusy = !!(this.warmTurn && this.warmTurn.hand && this.warmTurn.busy);
-      if (CLAUDE_WORK.test(t)) {
-        if (settled) this.setState('working', 'title');
-      } else if (CLAUDE_IDLE.test(t) && (this.state === 'working' || warmBusy)) this.setState('done', 'title');
-    } else if (a === 'codex') {
-      if (CODEX_ASK_TITLE.test(t)) this.setState('waiting', 'title');
-      else if (CODEX_WORK.test(t) && settled && this.state !== 'waiting') this.setState('working', 'title');
-    } else if (Object.hasOwn(TITLE_RULES, a)) {
-      const r = TITLE_RULES[a]!;
-      if (r.ask.test(t)) this.setState('waiting', 'title');
-      else if (r.work.test(t)) {
-        if (settled) this.setState('working', 'title');
-      } else if (r.idle.test(t) && this.state === 'working') this.setState('done', 'title');
-    }
+    const sig = titleSignal(this.model(), t, Date.now());
+    if (sig) this.setState(sig, 'title');
   }
 
   /**
@@ -1392,89 +1324,15 @@ export class Session {
     return this.killTree();
   }
 
-  /** Погасить дерево процесса терминала. Номер свой? (t141, own-root.js). Чужой или процесса нет — только консоль. */
+  /** Погасить дерево процесса терминала и закрыть консоль: ветки — в infra/ProcessTree.ts. */
   killTree(): Promise<void> {
-    const { log } = this.deps;
-    const pid = this.pty.pid;
-    const close = (): void => {
-      try {
-        this.pty.kill();
-      } catch (e) {
-        log(`терминал ${this.sid}: консоль не закрылась (${(e as Error)?.message || e})`);
-      }
-    };
-    if (process.platform !== 'win32') return this.terminateGroup();
-    if (!pid || this.ptyExited) {
-      close();
-      return Promise.resolve();
-    }
-    return ownRoot
-      .check(pid, this.spawnFrom, this.spawnTo)
-      .then(({ verdict, started }: { verdict: string; started?: number }) => {
-        if (verdict === 'foreign' || verdict === 'absent') {
-          log(
-            `терминал ${this.sid}: номер ${pid} ${verdict === 'absent' ? 'уже свободен' : `занят чужим процессом (запущен ${started ? new Date(started).toISOString() : 'время не читается'})`} — дерево не гашу`,
-          );
-          return;
-        }
-        // PowerShell не ответил — гасим как раньше: иначе его сбой оставит живыми деревья Codex.
-        if (verdict === 'unknown')
-          log(`терминал ${this.sid}: не узнал, свой ли номер ${pid} (PowerShell не ответил), гашу дерево как раньше`);
-        // Корень мог выйти, пока шла сверка: /T по вышедшему корню сирот не найдёт, а номер может достаться чужому (t98).
-        if (this.ptyExited) return;
-        return new Promise<void>((resolve) => {
-          execFile(
-            TASKKILL,
-            ['/PID', String(pid), '/T', '/F'],
-            { windowsHide: true, timeout: TREE_KILL_MS },
-            (err: any) => {
-              // Код не 0 бывает и по делу: процесс из дерева вышел сам, пока taskkill шёл. Текст taskkill — в кодировке консоли, не пишем.
-              if (err) log(`терминал ${this.sid}: taskkill дерева ${pid} — код ${err.code}`);
-              resolve();
-            },
-          );
-        });
-      })
-      .then(close, (e: unknown) => {
-        log(`терминал ${this.sid}: остановка дерева упала — ${(e as Error)?.stack || e}`);
-        close();
-      });
-  }
-
-  /**
-   * Закрыть терминал вне Windows (t222-Б). node-pty запускает корень в своей сессии (forkpty → setsid): номер корня — номер
-   * группы, и дети вкладки в ней же. SIGHUP всей группе — как закрытие окна терминала; кто не вышел за GROUP_KILL_MS — SIGKILL.
-   * Группа уже пуста — kill бросает ESRCH, это не ошибка.
-   */
-  private terminateGroup(): Promise<void> {
-    const pid = this.pty.pid;
-    const group = (sig: NodeJS.Signals | 0): boolean => {
-      try {
-        process.kill(-pid, sig);
-        return true;
-      } catch {
-        return false;
-      }
-    };
-    if (pid && !this.ptyExited) group('SIGHUP');
-    try {
-      this.pty.kill();
-    } catch {
-      // консоль уже закрыта
-    }
-    if (!pid) return Promise.resolve();
-    return new Promise((resolve) => {
-      const t0 = Date.now();
-      const tick = (): void => {
-        if (!group(0)) return resolve();
-        if (Date.now() - t0 >= GROUP_KILL_MS) {
-          this.deps.log(`терминал ${this.sid}: группа ${pid} не вышла по SIGHUP за ${GROUP_KILL_MS} мс — SIGKILL`);
-          group('SIGKILL');
-          return resolve();
-        }
-        setTimeout(tick, 100);
-      };
-      tick();
+    return this.deps.tree.kill({
+      sid: this.sid,
+      pid: this.pty.pid,
+      from: this.spawnFrom,
+      to: this.spawnTo,
+      exited: () => this.ptyExited,
+      close: () => this.pty.kill(),
     });
   }
 

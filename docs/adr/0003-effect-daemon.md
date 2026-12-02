@@ -1,0 +1,57 @@
+# ADR 0003 — The daemon on Effect
+
+Status: accepted as a direction; **the structure is partly built** (state of 02.12.2026 below). Design:
+`docs/daemon-effect-design.md`. Plan: `docs/plan-migration-02-corrected.md`, §7.
+
+## Context
+
+`daemon/daemon.js` is one file of about 2 560 lines: a class per terminal that owns the pty, the screen copy, the
+timers, the agent state and the hook handling, and module-level state around it. Its failure modes are of one kind: a
+callback changes the state in the middle of another change (races between the exit of a process, a timer and a command
+of a window), an error is swallowed by an empty `catch`, a resource (a pty, a timer, a child tree) outlives its owner.
+None of these can be tested without a real terminal.
+
+## Decision
+
+Rewrite the daemon in TypeScript on **Effect 4** (stable modules only, one version), as a second entry point
+(`daemon/next/main.ts` → `dist/daemon-next.cjs`) beside the legacy one. The legacy file is not changed. Which daemon
+starts is a switch; the cutover happens only inside `kermach-next`, after the gates of ADR 0002 and a manual soak.
+
+The intended shape:
+
+- **pure core** — parsers, the rules of agent states, the arguments of a pty: no clock, no I/O, unit-tested against
+  the legacy code;
+- **services with fakes** — the pty, the screen, the process tree, the sessions file, the settings, the log;
+- **one inbox per session**, a Scope per session, so that everything that changes a session goes through one place and
+  everything a session owns is released with it;
+- typed errors (`Data.TaggedError`), no empty catches, one runtime, explicit shutdown.
+
+## State on 02.12.2026
+
+The **behaviour** is ported: every scenario and ported check of ADR 0002 is green on `next`. The **shape** is partly there:
+
+| Part | State |
+|---|---|
+| One runtime, one `Effect.runFork`, explicit `shutdown` | done |
+| Commands, hooks, timers of sleep and warm, terminal exit as signals in one queue of the daemon | done |
+| Pure core: hook parsers, input field, tab environment, pty arguments, meta merge, cursor keeping, title and state rules, **agent-state reducer** | done, unit-tested on two sources |
+| Services with fakes: `Log`, `ProcessTree`, `SessionStore`, `DaemonConfig` | done; they are passed as plain values, not yet provided as Effect layers |
+| Services `Pty`, `Screen` | not built: node-pty and xterm are used directly by `Session` |
+| Protocol schemas (Effect `Schema`) | not built; only the `hello` gate has typed errors |
+| `Session` as an actor with one inbox and its own Scope | not built: `Session` is the legacy class ported method by method; pty output, the title, OSC 9 and several timers change it straight from Node callbacks |
+| "No empty catches" | not met: `catch {}` with a comment, ported as they were |
+
+## Why the port came before the shape
+
+A scenario cannot tell a rewrite that changed the behaviour from one that only changed the shape. Porting method by
+method kept every step comparable with the legacy daemon and green. Now the net exists (ADR 0002), and the shape can be
+changed under it one part at a time.
+
+## Consequences
+
+- Until `Session` has one inbox, the class of races named in the context is still possible in `next` — exactly as in
+  the legacy daemon, not worse and not better.
+- The bundle is one file (`dist/daemon-next.cjs`, 329 kB) with Effect inside; `node-pty` and xterm are loaded at
+  run time. Effect has to be listed in `THIRD-PARTY-NOTICES.txt` before a release.
+- The group kill outside Windows is written and unit-tested with fakes, but has never run on a real system.
+- Two daemons live in the tree until the cutover; a fix of behaviour has to go into both, with a scenario.

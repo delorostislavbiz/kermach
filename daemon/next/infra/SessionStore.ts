@@ -1,0 +1,101 @@
+// Infrastructure (plan 7.2): sessions.json — the descriptions of live terminals, by which a window offers to bring the
+// tabs back after a restart. Ported from daemon/daemon.js: the first write goes at once, the next ones within SAVE_MS
+// become one write at the end of the window; a failed write is a log line, never a crash. The file system, the clock and
+// the timer come in as `deps`, so the throttle and the failures are unit-tested with fakes
+// (test/unit/infra/session-store.test.mts).
+import fs from 'node:fs';
+import { Context } from 'effect';
+import type { LogFn } from './Log.ts';
+
+// Запись sessions.json: первая — сразу; следующие в пределах SAVE_MS — одной записью в конце окна (как в daemon.js).
+export const SAVE_MS = 1000;
+
+export interface SessionStoreDeps {
+  readonly file: string;
+  readonly log: LogFn;
+  /** Описания живых терминалов на момент записи. */
+  readonly list: () => readonly unknown[];
+  readonly now: () => number;
+  readonly exists: (file: string) => boolean;
+  readonly writeFile: (file: string, text: string) => void;
+  readonly rename: (from: string, to: string) => void;
+  /** Через `ms` позвать `fire` у хранилища (в демоне — сигналом в общую очередь); возвращает отмену. */
+  readonly schedule: (ms: number) => () => void;
+  readonly saveMs?: number;
+}
+
+export interface SessionStoreApi {
+  /** Описания от прошлого демона (перезагрузка, авария) не затираются: файл становится sessions.previous.json. */
+  readonly keepPrevious: () => void;
+  /** Записать: сразу или одной записью в конце окна. */
+  readonly save: () => void;
+  /** Срок отложенной записи вышел. */
+  readonly fire: () => void;
+  /** Отложенная запись есть — записать сейчас (остановка демона). */
+  readonly flush: () => void;
+}
+
+export class SessionStore extends Context.Service<SessionStore, SessionStoreApi>()('kermach/SessionStore') {}
+
+export function makeSessionStore(deps: SessionStoreDeps): SessionStoreApi {
+  const { file, log } = deps;
+  const saveMs = deps.saveMs ?? SAVE_MS;
+  let lastSave = 0;
+  let cancel: (() => void) | null = null;
+
+  const write = (): void => {
+    lastSave = deps.now();
+    try {
+      const tmp = file + '.tmp';
+      deps.writeFile(
+        tmp,
+        JSON.stringify({ v: 1, savedAt: new Date(deps.now()).toISOString(), sessions: deps.list() }, null, 2),
+      );
+      deps.rename(tmp, file);
+    } catch (e) {
+      log(`не записал ${file}: ${e}`);
+    }
+  };
+
+  return {
+    keepPrevious: () => {
+      try {
+        if (deps.exists(file)) deps.rename(file, file.replace(/\.json$/, '.previous.json'));
+      } catch (e) {
+        log(`не переименовал ${file}: ${e}`);
+      }
+    },
+    save: () => {
+      if (cancel) return;
+      const wait = lastSave + saveMs - deps.now();
+      if (wait <= 0) return write();
+      cancel = deps.schedule(wait);
+    },
+    fire: () => {
+      cancel = null;
+      write();
+    },
+    flush: () => {
+      if (!cancel) return;
+      cancel();
+      cancel = null;
+      write();
+    },
+  };
+}
+
+/** Настоящее хранилище: файл на диске, часы системы. */
+export function liveSessionStore(o: {
+  readonly file: string;
+  readonly log: LogFn;
+  readonly list: () => readonly unknown[];
+  readonly schedule: (ms: number) => () => void;
+}): SessionStoreApi {
+  return makeSessionStore({
+    ...o,
+    now: () => Date.now(),
+    exists: (f) => fs.existsSync(f),
+    writeFile: (f, text) => fs.writeFileSync(f, text),
+    rename: (a, b) => fs.renameSync(a, b),
+  });
+}

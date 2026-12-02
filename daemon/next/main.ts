@@ -15,6 +15,9 @@ import protocol from '../protocol.js';
 import platform from '../platform.js';
 import { checkHello } from './core/hello.ts';
 import { openLog, type LogFn } from './infra/Log.ts';
+import { liveProcessTree, TREE_KILL_MS } from './infra/ProcessTree.ts';
+import { liveSessionStore } from './infra/SessionStore.ts';
+import { readConfig } from './infra/Config.ts';
 import ownRoot from '../own-root.js';
 import { Session, type Native, type Peer } from './domain/Session.ts';
 import { mergeMeta } from './core/merge-meta.ts';
@@ -24,32 +27,20 @@ import { makeHookFiles } from './infra/HookFiles.ts';
 const { PROTOCOL_VERSION, PIPE, LEGACY_PIPE, DATA_DIR, KEY_FILE, lineReader, frame } = protocol;
 const LOG_FILE = path.join(DATA_DIR, 'logs', 'daemon.log');
 const SESSIONS_FILE = path.join(DATA_DIR, 'sessions.json');
-const IDLE_MS = Number(platform.envOf(process.env, 'IDLE_MS')) || 10000;
-// Порог сна вкладок Claude (t1751): KERMACH_SLEEP_MIN в минутах (дробь — для проб), 0 — не усыплять, нет переменной — 60 мин.
-// Пункт «Настроек» окно присылает запросом sleep; переменная главнее: ею пользуются пробы.
-const SLEEP_ENV = (() => {
-  const v = platform.envOf(process.env, 'SLEEP_MIN');
-  const n = Number(v);
-  return v === undefined || v === '' || !Number.isFinite(n) || n < 0 ? null : n;
-})();
-// Прогрев кеша (t1826): раз в WARM_MIN минут, предел WARM_MAX_H часов от последнего настоящего хода или ввода.
-const numEnv = (k: string, dflt: number): number => {
-  const v = platform.envOf(process.env, k);
-  const n = Number(v);
-  return v === undefined || v === '' || !Number.isFinite(n) || n < 0 ? dflt : n;
-};
-const WARM_MS = (numEnv('WARM_MIN', 50) || 50) * 60000;
-const WARM_MAX_MS = numEnv('WARM_MAX_H', 4) * 3600000;
-const WARM_LOOK_MS = Math.min(30000, Math.max(2000, WARM_MS / 10));
+// Настройки из окружения — infra/Config.ts.
+const CONFIG = readConfig((k) => platform.envOf(process.env, k));
+const IDLE_MS = CONFIG.idleMs;
+const SLEEP_ENV = CONFIG.sleepEnv;
+const WARM_MS = CONFIG.warmMs;
+const WARM_MAX_MS = CONFIG.warmMaxMs;
+const WARM_LOOK_MS = CONFIG.warmLookMs;
 // Обёртки строки состояния Claude и хука Codex — отдельные файлы: их запускают Claude и Codex командой node <файл>.
 // Лежат в папке daemon рядом с папкой сборки (dist/daemon-next.cjs → daemon/); у прежнего демона — его же папка.
 const SCRIPTS = path.resolve(path.dirname(process.argv[1] || ''), '..', 'daemon');
 const NEEDS_SESSION = new Set(['attach', 'detach', 'read', 'write', 'resize', 'update', 'kill', 'seen', 'runs']);
-// Запись sessions.json: первая — сразу; следующие в пределах SAVE_MS — одной записью в конце окна (как в daemon.js).
-const SAVE_MS = 1000;
-const TREE_KILL_MS = 5000;
 
 const log: LogFn = openLog(LOG_FILE);
+const tree = liveProcessTree(log);
 
 // Необработанная ошибка (t1456) — в журнал: stderr демона никто не читает. Строку «упал: …» окно показывает человеку.
 function startFail(err: unknown): never {
@@ -184,31 +175,18 @@ const daemon = Effect.gen(function* () {
   const broadcast = (msg: unknown): void => {
     for (const c of clients) if (c.ready) send(c, msg);
   };
-  let lastSave = 0;
-  let saveTimer: NodeJS.Timeout | null = null;
-  const writeSessions = (): void => {
-    lastSave = Date.now();
-    try {
-      const tmp = SESSIONS_FILE + '.tmp';
-      const list = [...sessions.values()].map((s) => s.desc);
-      fs.writeFileSync(tmp, JSON.stringify({ v: 1, savedAt: new Date().toISOString(), sessions: list }, null, 2));
-      fs.renameSync(tmp, SESSIONS_FILE);
-    } catch (e) {
-      log(`не записал ${SESSIONS_FILE}: ${e}`);
-    }
-  };
-  const saveSessions = (): void => {
-    if (saveTimer) return;
-    const wait = lastSave + SAVE_MS - Date.now();
-    if (wait <= 0) return writeSessions();
-    saveTimer = setTimeout(() => emit({ _tag: 'Save' }), wait);
-  };
-  const flushSessions = (): void => {
-    if (!saveTimer) return;
-    clearTimeout(saveTimer);
-    saveTimer = null;
-    writeSessions();
-  };
+  // sessions.json — infra/SessionStore.ts; срок отложенной записи приходит сигналом Save в общую очередь.
+  const store = liveSessionStore({
+    file: SESSIONS_FILE,
+    log,
+    list: () => [...sessions.values()].map((x) => x.desc),
+    schedule: (ms) => {
+      const t = setTimeout(() => emit({ _tag: 'Save' }), ms);
+      return () => clearTimeout(t);
+    },
+  });
+  const saveSessions = store.save;
+  const flushSessions = store.flush;
   let shuttingDown = false;
   let idle: Fiber.Fiber<unknown, unknown> | null = null;
 
@@ -289,11 +267,7 @@ const daemon = Effect.gen(function* () {
   const hookCtx: HookCtx = { sessions, log, broadcast, saveSessions, shuttingDown: () => shuttingDown };
 
   // Описания от прошлого демона (перезагрузка, авария) не затираются: по ним окно предложит вернуть вкладки.
-  try {
-    if (fs.existsSync(SESSIONS_FILE)) fs.renameSync(SESSIONS_FILE, SESSIONS_FILE.replace(/\.json$/, '.previous.json'));
-  } catch (e) {
-    log(`не переименовал ${SESSIONS_FILE}: ${e}`);
-  }
+  store.keepPrevious();
   writeKey(key);
   log(
     `слушаю ${PIPE}, версия договора ${PROTOCOL_VERSION}; режим ${(process as any).type || 'node'}, папка ${process.cwd()}, родитель ${process.ppid}`,
@@ -590,8 +564,7 @@ const daemon = Effect.gen(function* () {
       case 'Hook':
         return Effect.sync(() => onHook(hookCtx, sig.source, sig.e, sig.tabKey));
       case 'Save':
-        saveTimer = null;
-        writeSessions();
+        store.fire();
         return Effect.void;
       case 'Dir': {
         const { c, id, msg, st } = sig;
@@ -602,6 +575,7 @@ const daemon = Effect.gen(function* () {
           s = new Session(msg, {
             native,
             log,
+            tree,
             hookToken,
             hookPort: () => (hookPort ? String(hookPort) : ''),
             onExit: (x, code) => emit({ _tag: 'Exited', s: x, code }),

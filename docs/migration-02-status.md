@@ -10,7 +10,7 @@ Details of the golden suite: `test/golden/README.md`. Channel: `docs/channel-nex
 | 1. Toolchain | done | CI job `checks`: frozen install, layout, node-pty under Node 24 and Electron 44.5.1, typecheck (`daemon` and `daemon/next` 0 errors), fmt/lint, tests, app smoke in both channels |
 | 2. Installer and CI/CD | done | `release-win` green; pre-release `next-v1.0.9-1`, asset digest equals the build checksum; install smoke incl. update over a running instance |
 | 3. Golden tests | mostly | Tier A: 21 entry points green on legacy. New scenarios: 55 (basics, handshake, lifecycle, hooks, attach, sleep, sleep-setting, codex-rollout, warm); 25 of them ran 10 times in a row green locally on 01.12, the 11 sleep ones 10 times in a row on `next` on 02.12. **Leftovers:** on 02.12 seven legacy daemons started by my runs of 01.12 (18:26–19:51) were found alive, each with one shell; killed by PID. Which run leaves them is **not found**: the runs of 02.12 left nothing |
-| 4. Daemon on Effect | **behaviour ported, structure of §7.1–7.4 not built**, not cut over | `dist/daemon-next.cjs`: **55 of 55** golden scenarios, **11 of 11** ported legacy checks. Pure core: 6 small modules with unit tests on legacy and next. Missing: protocol schemas, the pure state reducer, services with fakes, the session with one inbox — see "Structure against the design" |
+| 4. Daemon on Effect | **behaviour ported, structure of §7.1–7.4 partly built**, not cut over | `dist/daemon-next.cjs`: **55 of 55** golden scenarios; ported legacy checks **10 of 11** in the last batch run (the red one, `t1315-moved`, is a legacy bug of the window — see Findings; alone it is green). Pure core: 7 small modules with unit tests on legacy and next. Missing: protocol schemas, the session with one inbox, `Pty` and `Screen` as services — see "Structure against the design" |
 | 5. Docs and handoff | this file | Report, ADRs, architecture update: not written |
 
 ## Your three answers — what was done
@@ -31,7 +31,7 @@ Details of the golden suite: `test/golden/README.md`. Channel: `docs/channel-nex
 
 ## Effect daemon — what exists
 
-`daemon/next/main.ts` → `vp pack` → `dist/daemon-next.cjs` (326 kB, Effect 4.1.7 inside the bundle: the daemon outlives app
+`daemon/next/main.ts` → `vp pack` → `dist/daemon-next.cjs` (329 kB, Effect 4.1.7 inside the bundle: the daemon outlives app
 updates, a module loaded lazily from `node_modules` could be replaced under it). Done: log (same file and lines, `упал:`),
 pipe with the legacy pipe check, channel key, `hello` gate with `Data.TaggedError`, `list`, `shutdown`, idle exit that
 ignores `tray`. Commands of clients, hook requests, timers of sleep and warm and the exit of a terminal go as signals into one queue; one
@@ -64,15 +64,17 @@ as the legacy daemon in every test we have. It is **not** the layout of the desi
 | Plan | State |
 |---|---|
 | 7.1 protocol schemas (Effect `Schema`) | not written; only the `hello` gate has typed errors |
-| 7.1 agent-state reducer as pure code | not written: `setState`, `titleState`, `busyState` are methods of `Session` and read the screen and the clock themselves. Pure and unit-tested: hook parsers, input field, tab environment, pty arguments, meta merge, cursor keeping |
-| 7.2 services with fakes (`Pty`, `Screen`, `ProcessTree`, `SessionStore`, `DaemonConfig`) | not written: node-pty, xterm, taskkill, `sessions.json` and the environment are used directly. `Logger` exists |
+| 7.1 agent-state reducer as pure code | **done for the state change and the title** (`core/agent-state.ts`): `Session.setState` and `titleState` only apply its result. The unit test runs the legacy `setState` and `titleState` cut out of `daemon/daemon.js` as text and compares fields, log lines and the event on a grid of 14 400 inputs; 4 mutations of the reducer — red each time. **Not done:** the busy line (`busyState`, `busyLine`) still reads the screen and the clock inside `Session` |
+| 7.2 services with fakes | **done:** `ProcessTree` (14 unit tests), `SessionStore` (7), `DaemonConfig` (6), `Log`. They are passed as plain values, not provided as Effect layers. **Not done:** `Pty`, `Screen` — node-pty and xterm are used directly |
 | 7.3 `Session` actor with one inbox, child Scope per session, `EventBus`, policies | not written: pty output, the title, OSC 9, the exit of a process put to sleep and the timers of busy line, wake and redraw change `Session` straight from Node callbacks, as in the legacy daemon |
 | 7.4 explicit `shutdown`, one runtime, `setEncoding` | done |
-| Effect rule "no empty catches" | broken: 22 `catch {}` with a comment in `daemon/next` (10 of them in `Session.ts`), ported as they were |
+| Effect rule "no empty catches" | broken: 22 `catch {}` with a comment in `daemon/next` (8 of them in `Session.ts`), ported as they were |
 
-So the tree-kill branches (foreign number, free number, PowerShell silent, root gone during the check) have no test at
-all: no scenario reaches them and there is no fake to drive them. The restructuring now has a net under it (55 scenarios
-and 11 ported checks on `next`). Whether it comes before the manual soak (§7.7) is a question to you.
+The tree-kill branches (foreign number, free number, PowerShell silent, root gone during the check, taskkill with a
+code, the group kill outside Windows) had no test at all; now each has a unit test with fakes. After this slice:
+55 of 55 scenarios on `next` in both runtimes, 327 tests on legacy. What is left of the structure is the risky part:
+`Session` with one inbox, `Pty` and `Screen` as services, protocol schemas. Whether it comes before the manual soak
+(§7.7) is a question to you.
 
 **A decision of mine, please check.** The bundle is `dist/daemon-next.cjs`, but Claude and Codex run two helper scripts
 by path: `claude-statusline.js` and `codex-hook.js`. The daemon takes them from the folder `daemon` beside `dist`
@@ -91,8 +93,8 @@ The fault injectors of `t1013-race` and `t909-daemon` applied only to a file nam
 The three checks that go through the app, with `KERMACH_DAEMON_ENTRY=dist/daemon-next.cjs`: `t1315-moved`,
 `t-warm-tab` (178 s), `t2099-utf8` — **3 green of 3**. So with the 8 above: **11 green of 11**.
 
-`t1315-moved` was red once in 7 runs (case "without the mark: terminalus.t1315probe is copied"). It is about
-`localStorage` of the window, not about the daemon; 6 runs after it are green on both daemons. **The cause is not found.**
+`t1315-moved` is unstable in a batch (red 2 times in about 12 runs, case "without the mark: terminalus.t1315probe is
+copied"); alone it is green. **The cause is found and it is a legacy bug of the window, not of the daemon** — see Findings.
 
 ## Findings
 
@@ -100,6 +102,12 @@ The three checks that go through the app, with `KERMACH_DAEMON_ENTRY=dist/daemon
   code. That was wrong: it is so for a plain shell only. An agent tab (`claude`, `codex`, `credits`) that nobody closed
   and that exits with a non-zero code gets `state: 'error'`, as the plan says. In both cases the terminal leaves `list`.
   There is a scenario for each case now.
+- **Legacy bug, `renderer/theme.js:11` — the one-time copy of `localStorage` keys `terminalus.*` → `kermach.*` loses
+  keys.** The loop walks `localStorage.key(i)` and calls `setItem` inside it; an insert changes the order of the keys,
+  so some are skipped, and the mark `kermach.moved` is set anyway — there is no second try. Repro: a hidden window with
+  its own data folder runs the loop taken from `theme.js` as text on 400 random key sets (2–13 old keys): **in 143 sets
+  at least one key was not copied**. For a user: after the rename some window settings may not have moved. Fix: collect
+  the keys first, then copy. Not fixed here: `renderer/` is not touched in this branch.
 - The daemon does not reopen terminals after a restart — the app does. A daemon on the same data dir starts clean.
 - Two installed builds shared the notification activator CLSID and project automations (see `docs/channel-next.md`).
 - `t-warm-tab` wiped every `KERMACH_*` variable; two lines keep `KERMACH_DAEMON_ENTRY`.
@@ -119,6 +127,8 @@ The three checks that go through the app, with `KERMACH_DAEMON_ENTRY=dist/daemon
 
 ## Not done
 
-Scenarios for warm-up and for the `next` channel at the daemon level; frame recording and transcripts (§6.4);
-10 runs in a row in CI; cross-version, soak, cutover; final report, ADRs, architecture update;
+Scenarios for the `next` channel at the daemon level, persistence across a restart and a failed write, the order of
+`shutdown`; frame recording and transcripts (§6.4); 10 runs in a row in CI (locally: 4 + 4 runs of all 55 on `next`,
+all green, stopped by the memory guard of the machine); cross-version, soak, cutover; the structure named above;
+final report, architecture update (ADRs 0001–0004 are in `docs/adr/`);
 `THIRD-PARTY-NOTICES.txt` entry for Effect (when the bundle is shipped in the installer — it is not yet).
