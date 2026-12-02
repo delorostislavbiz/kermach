@@ -9,8 +9,8 @@ Details of the golden suite: `test/golden/README.md`. Channel: `docs/channel-nex
 |---|---|---|
 | 1. Toolchain | done | CI job `checks`: frozen install, layout, node-pty under Node 24 and Electron 44.5.1, typecheck (`daemon` and `daemon/next` 0 errors), fmt/lint, tests, app smoke in both channels |
 | 2. Installer and CI/CD | done | `release-win` green; pre-release `next-v1.0.9-1`, asset digest equals the build checksum; install smoke incl. update over a running instance |
-| 3. Golden tests | mostly | Tier A: 21 entry points green on legacy. New scenarios: 50 (basics, handshake, lifecycle, hooks, attach, sleep, sleep-setting, codex-rollout); 25 of them ran 10 times in a row green locally on 01.12, the 11 sleep ones 10 times in a row on `next` on 02.12, no processes left |
-| 4. Daemon on Effect | ported, not cut over | Pure core: 6 modules with unit tests on legacy and next. `dist/daemon-next.cjs`: **50 of 50** golden scenarios, **11 of 11** ported legacy checks |
+| 3. Golden tests | mostly | Tier A: 21 entry points green on legacy. New scenarios: 55 (basics, handshake, lifecycle, hooks, attach, sleep, sleep-setting, codex-rollout, warm); 25 of them ran 10 times in a row green locally on 01.12, the 11 sleep ones 10 times in a row on `next` on 02.12. **Leftovers:** on 02.12 seven legacy daemons started by my runs of 01.12 (18:26–19:51) were found alive, each with one shell; killed by PID. Which run leaves them is **not found**: the runs of 02.12 left nothing |
+| 4. Daemon on Effect | **behaviour ported, structure of §7.1–7.4 not built**, not cut over | `dist/daemon-next.cjs`: **55 of 55** golden scenarios, **11 of 11** ported legacy checks. Pure core: 6 small modules with unit tests on legacy and next. Missing: protocol schemas, the pure state reducer, services with fakes, the session with one inbox — see "Structure against the design" |
 | 5. Docs and handoff | this file | Report, ADRs, architecture update: not written |
 
 ## Your three answers — what was done
@@ -34,7 +34,8 @@ Details of the golden suite: `test/golden/README.md`. Channel: `docs/channel-nex
 `daemon/next/main.ts` → `vp pack` → `dist/daemon-next.cjs` (326 kB, Effect 4.1.7 inside the bundle: the daemon outlives app
 updates, a module loaded lazily from `node_modules` could be replaced under it). Done: log (same file and lines, `упал:`),
 pipe with the legacy pipe check, channel key, `hello` gate with `Data.TaggedError`, `list`, `shutdown`, idle exit that
-ignores `tray`. Node callbacks only put signals into one queue; one fiber applies them. One `Effect.runFork` at the entry.
+ignores `tray`. Commands of clients, hook requests, timers of sleep and warm and the exit of a terminal go as signals into one queue; one
+fiber applies them. One `Effect.runFork` at the entry. **Not everything goes through the queue** — see below.
 
 Since 02.12 also: terminals (`create`, `list`, `write`, `read` as text, `kill`, events `created` and `exit`,
 `sessions.json`, tab environment, `shutdown` that kills the process trees) and the hook receiver (403/404, `onHook`,
@@ -42,7 +43,7 @@ agent states, prompt/reply with secrets hidden, `unseen` and `seen`, conversatio
 two providers (the legacy text and the port): `keep-cursor`, `input-box`, `hook-talk`, `tab-env`, `pty-args`, `merge-meta`. Then `attach` (snapshot, then the output held while it was taken),
 `detach`, `resize` with the cursor kept, `update` (`merge-meta`), `read` with colors.
 
-Golden on `next`: **50 of 50 scenarios on Node and on Electron-as-Node** (the same 50 are green on the legacy daemon).
+Golden on `next`: **55 of 55 scenarios on Node and on Electron-as-Node** (the same 55 are green on the legacy daemon).
 CI runs all of them on `next` in both runtimes.
 
 Then the title and `autoTitle`, agent states by title, OSC 9, input and the Codex turn line, `runs`, the DA1 answer,
@@ -54,6 +55,24 @@ Then sleep and wake of a Claude tab (the `sleep` command, the wake recipe, held 
 
 Then the Codex rollout fallback (t777; the scenario keeps the journals in a temp `CODEX_HOME`). Nothing of the legacy
 daemon is known to be missing. The group kill outside Windows is written but **never run**: all runs are on Windows.
+
+### Structure against the design (§7.1–7.4, `docs/daemon-effect-design.md`)
+
+What exists is the legacy `Session` class ported to TypeScript method by method inside an Effect entry point. It behaves
+as the legacy daemon in every test we have. It is **not** the layout of the design:
+
+| Plan | State |
+|---|---|
+| 7.1 protocol schemas (Effect `Schema`) | not written; only the `hello` gate has typed errors |
+| 7.1 agent-state reducer as pure code | not written: `setState`, `titleState`, `busyState` are methods of `Session` and read the screen and the clock themselves. Pure and unit-tested: hook parsers, input field, tab environment, pty arguments, meta merge, cursor keeping |
+| 7.2 services with fakes (`Pty`, `Screen`, `ProcessTree`, `SessionStore`, `DaemonConfig`) | not written: node-pty, xterm, taskkill, `sessions.json` and the environment are used directly. `Logger` exists |
+| 7.3 `Session` actor with one inbox, child Scope per session, `EventBus`, policies | not written: pty output, the title, OSC 9, the exit of a process put to sleep and the timers of busy line, wake and redraw change `Session` straight from Node callbacks, as in the legacy daemon |
+| 7.4 explicit `shutdown`, one runtime, `setEncoding` | done |
+| Effect rule "no empty catches" | broken: 22 `catch {}` with a comment in `daemon/next` (10 of them in `Session.ts`), ported as they were |
+
+So the tree-kill branches (foreign number, free number, PowerShell silent, root gone during the check) have no test at
+all: no scenario reaches them and there is no fake to drive them. The restructuring now has a net under it (55 scenarios
+and 11 ported checks on `next`). Whether it comes before the manual soak (§7.7) is a question to you.
 
 **A decision of mine, please check.** The bundle is `dist/daemon-next.cjs`, but Claude and Codex run two helper scripts
 by path: `claude-statusline.js` and `codex-hook.js`. The daemon takes them from the folder `daemon` beside `dist`
