@@ -1,8 +1,6 @@
 // Domain (plan 7.3): a hook event goes to its tab. Ported from `onHook`, `newClaudeId`, `newCodexId` of
 // daemon/daemon.js; Russian comments and ticket numbers kept.
-// NOT PORTED YET (each needs a part of the daemon that is not here): the status line as a wake signal for sleep (t1751),
-// the warm turn (t1826, t2029), the Codex
-// rollout fallback (t777), the transcript path for the Claude version (t2046).
+// NOT PORTED YET: the Codex rollout fallback (t777).
 import { CMD_SECRETS_MAX, cmdSecretValues, permOf, talkOf } from '../core/hook-talk.ts';
 import { SETTLE_MS } from '../core/state-rules.ts';
 import type { LogFn } from '../infra/Log.ts';
@@ -89,6 +87,8 @@ export function onHook(ctx: HookCtx, source: string, e: any, tabKey: string): vo
   }
   // Строка состояния — не событие: она обновляется много раз за ответ. Ни s.hook, ни рассылки hook, если номер тот же.
   if (event === STATUS_EVENT) {
+    // Проснувшийся claude нарисовал поле (t1751): по строке состояния ему отдаётся придержанный ввод.
+    if (source === 'claude') s.statusAt = Date.now();
     // Запущена раньше прошлой смены номера — это строка прежнего разговора, пришедшая с опозданием.
     const startedAt = Number(e.startedAt) || 0;
     if (
@@ -125,6 +125,18 @@ export function onHook(ctx: HookCtx, source: string, e: any, tabKey: string): vo
   }
   if (source === 'claude' && meta.kind === 'claude' && UUID.test(sessionId) && meta.claudeSessionId !== sessionId)
     newId(ctx, s, 'claudeSessionId', sessionId, event);
+  // Журнал разговора — по нему узнаётся версия Claude (t2046).
+  if (source === 'claude' && typeof e.transcript_path === 'string') s.transcript = e.transcript_path;
+  // Ход прогрева (t1826): команда и ответ «ок» — не разговор человека. hook, prompt, reply не трогаем и не рассылаем;
+  // Stop снимает warmTurn в setState.
+  if (s.warmTurn && (event === 'UserPromptSubmit' || event === 'Stop')) {
+    // Поздний кадр спиннера после Stop (t1841, d813): без settleUntil он вернул бы «работает» по заголовку и сдвинул stateAt.
+    if (event === 'Stop') {
+      s.settleUntil = Date.now() + SETTLE_MS;
+      s.setState('done', 'hook');
+    }
+    return;
+  }
   // Notification «permission_prompt» приходит через ~6 с после PermissionRequest (t1483): что просят (tool, what) остаётся.
   const same = event === 'Notification' && s.state === 'waiting' && s.hook && s.hook.event === 'PermissionRequest';
   // Команда вкладки (t1853): человека — prompt, агента — команда в запросе разрешения. Скрытое в ней запоминается для ответа.

@@ -27,6 +27,20 @@ export const JOLT_CALM_MS = 1000;
 export const DA1_QUERIES = ['\x1b[c', '\x1b[0c'];
 export const DA1_REPLY = '\x1b[?1;2c';
 export const DA1_MS = 10000;
+export const WARM_TURN_MS = 180000;
+export const WARM_TEXT = '[Kermach: прогрев кеша. Ничего не делай, ответь одним словом: ок]';
+export const WARM_MISS_LOG = 3;
+export const SLEEP_EXIT_MS = 15000;
+export const WAKE_STATUS_MS = 500;
+export const WAKE_QUIET_MS = 3000;
+export const WAKE_MAX_MS = 30000;
+export const WAKE_ENTER_MS = 150;
+export const NOT_INPUT =
+  /\x1b\[[IO]|\x1b\[<\d+;\d+;\d+[Mm]|\x1b\[M[\s\S]{3}|\x1b\[[?>]?[\d;]*[cnR]|\x1b\[\?[\d;]*\$y|\x1b\][\s\S]*?(?:\x07|\x1b\\)|\x1bP[\s\S]*?\x1b\\/g;
+export const BG_TASKS =
+  /\b\d+ (?:shells?|background tasks?|monitors?|local agents?|teams?|MCP tasks?|cloud sessions?)\b|background dynamic workflow|ultraplan|dreaming|saving memor|memory import|auto-mode scan/i;
+export const LIMIT_LINE =
+  /^(?:You've hit your|You've reached your|You're out of usage credits|Your org is out of usage|You're out of extra usage|Your usage allocation has been disabled)|requires usage credits/;
 
 export const TITLE_RULES: Record<string, { ask: RegExp; work: RegExp; idle: RegExp }> = {
   // «⚠ Action Required - ⠙ - …» — вопрос (кадр внутри, поэтому вопрос проверяется раньше спиннера); «⠙ - Responding - grok»; «Тема - grok».

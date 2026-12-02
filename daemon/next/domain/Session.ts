@@ -2,9 +2,9 @@
 // PORTED from the Session class of daemon/daemon.js (Russian comments and ticket numbers kept): description fields,
 // spawn options and arguments, pidReady, the DA1 answer, read (text and ansi), input, attach with a snapshot and held
 // output, resize with the cursor kept, the title and autoTitle, agent states by hook, title, OSC 9, input and the Codex
-// turn line, `runs`, redraw of a scrolled alternate screen (t1464), the tab log (meta.logPath), tree kill.
-// NOT PORTED YET: sleep and wake (so `noteInput`, `hold`), warm, the Codex rollout fallback (t777), releasePty (t1752:
-// node-pty 1.2 keeps a worker per exited terminal), group kill outside Windows.
+// turn line, `runs`, redraw of a scrolled alternate screen (t1464), the tab log (meta.logPath), tree kill, group kill
+// outside Windows, sleep and wake of a Claude tab (t1751), cache warm (t1826), releasePty (t1752).
+// NOT PORTED YET: the Codex rollout fallback (t777).
 /* eslint-disable no-control-regex */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -16,7 +16,19 @@ import ownRoot from '../../own-root.js';
 import { tabEnv } from '../core/tab-env.ts';
 import { ptyArgs } from '../core/pty-args.ts';
 import { makeKeepCursor, type KeepCursor } from '../core/keep-cursor.ts';
+import { boxWhy, bufferRows, inputBox } from '../core/input-box.ts';
 import {
+  BG_TASKS,
+  LIMIT_LINE,
+  NOT_INPUT,
+  SLEEP_EXIT_MS,
+  WAKE_ENTER_MS,
+  WAKE_MAX_MS,
+  WAKE_QUIET_MS,
+  WAKE_STATUS_MS,
+  WARM_MISS_LOG,
+  WARM_TEXT,
+  WARM_TURN_MS,
   BUSY_LOOK_MS,
   BUSY_OFF_MS,
   BUSY_ON_MS,
@@ -50,6 +62,83 @@ const SCROLLBACK = 5000;
 // Дерево процессов терминала гасит taskkill (t127). Полный путь: PATH у демона бывает урезан.
 const TASKKILL = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe');
 const TREE_KILL_MS = 5000;
+// Вне Windows: сколько ждать выхода группы процессов вкладки после SIGHUP, потом SIGKILL (t222-Б).
+const GROUP_KILL_MS = 2000;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Версия Claude — из хвоста журнала разговора: столько байт читаем с конца (t2046).
+const TRANSCRIPT_TAIL = 64 * 1024;
+
+/** Версия Claude из журнала разговора: последнее поле version в хвосте файла; '' — не узнал. */
+function transcriptVersion(file: string): string {
+  if (typeof file !== 'string' || !file.endsWith('.jsonl')) return '';
+  let fd: number | undefined;
+  try {
+    fd = fs.openSync(file, 'r');
+    const size = fs.fstatSync(fd).size;
+    const n = Math.min(size, TRANSCRIPT_TAIL);
+    const buf = Buffer.alloc(n);
+    fs.readSync(fd, buf, 0, n, size - n);
+    const all = [...buf.toString('utf8').matchAll(/"version"\s*:\s*"(\d+\.\d+\.\d+[^"]*)"/g)];
+    return all.length ? (all[all.length - 1]![1] ?? '') : '';
+  } catch {
+    return '';
+  } finally {
+    if (fd !== undefined) {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        // уже закрыт
+      }
+    }
+  }
+}
+
+/** Рецепт пробуждения от окна (t1751): программа и аргументы с --resume. Нет --resume — рецепта нет. */
+export interface WakeRecipe {
+  readonly file: string;
+  readonly args: string[];
+  readonly env: Record<string, string> | undefined;
+  readonly note: string;
+}
+function wakeRecipe(w: any): WakeRecipe | null {
+  if (
+    !w ||
+    typeof w !== 'object' ||
+    typeof w.file !== 'string' ||
+    !w.file ||
+    !Array.isArray(w.args) ||
+    !w.args.includes('--resume')
+  )
+    return null;
+  const env = w.env && typeof w.env === 'object' ? (w.env as Record<string, string>) : undefined;
+  return {
+    file: w.file,
+    args: w.args.map(String),
+    env,
+    note: String(w.note || 'спит — нажмите клавишу').slice(0, 200),
+  };
+}
+
+/**
+ * node-pty 1.2 на Windows держит у вышедшего терминала поток-рабочий вывода и сокет ввода (t1752): по одному на каждый
+ * закрытый терминал, пока жив демон. Закрываем сами, когда терминал вышел.
+ */
+function releasePty(p: any, sid: string, log: LogFn): void {
+  const agent = p && p._agent;
+  if (!agent) return;
+  const conout = agent._conoutSocketWorker;
+  try {
+    if (conout && typeof conout.dispose === 'function') conout.dispose();
+  } catch (e) {
+    log(`терминал ${sid}: поток вывода node-pty не закрыт — ${(e as Error)?.message || e}`);
+  }
+  const input = agent._inSocket;
+  try {
+    if (input && !input.destroyed) input.destroy();
+  } catch (e) {
+    log(`терминал ${sid}: сокет ввода node-pty не закрыт — ${(e as Error)?.message || e}`);
+  }
+}
 
 export interface Native {
   readonly pty: any;
@@ -75,6 +164,13 @@ export interface SessionDeps {
   readonly shuttingDown: () => boolean;
   /** Терминал ещё в списке демона. */
   readonly alive: (s: Session) => boolean;
+  /** Порог сна вкладок Claude в минутах (t1751): 0 — не усыплять. Меняется командой sleep. */
+  readonly sleepMin: () => number;
+  /** Прогрев кеша (t1826): пауза между прогревами и предел от последнего настоящего хода, мс. */
+  readonly warmMs: number;
+  readonly warmMaxMs: number;
+  /** Ошибка запуска терминала словами для человека. */
+  readonly spawnError: (msg: string) => string;
 }
 let attachSeq = 0;
 
@@ -88,10 +184,37 @@ export class Session {
   private readonly keep: KeepCursor;
   /** Подписчики на вывод. held — придержанный вывод, пока готовится снимок; null — вывод идёт сразу. */
   readonly subs = new Map<Peer, { held: string[] | null; attachId: number }>();
-  readonly pty: any;
-  readonly pidReady: Promise<void>;
-  readonly spawnFrom: number;
-  spawnTo: number;
+  // pty, pidReady и окно запуска меняются при пробуждении (spawnPty).
+  pty: any;
+  pidReady: Promise<void> = Promise.resolve();
+  spawnFrom = 0;
+  spawnTo = 0;
+  // Сон (t1751). wake — рецепт пробуждения от окна, только в памяти (env в sessions.json не пишется).
+  // sleep: '' — не спит, 'going' — дерево гасится, 'asleep' — спит. wakeQ — придержанный ввод, пока claude не поднялся.
+  private readonly wake: WakeRecipe | null;
+  sleep: '' | 'going' | 'asleep' = '';
+  private wakeQ: string[] | null = null;
+  private sleepTimer: NodeJS.Timeout | null = null;
+  private wakeTimer: NodeJS.Timeout | null = null;
+  // Последний настоящий ввод (мс). draft — набран текст без Enter: claude --resume его не вернёт.
+  private inputAt = Date.now();
+  private draft = false;
+  private wokeAt = 0;
+  // Последний вывод и последняя строка состояния (мс) — по ним видно, что проснувшийся claude готов к вводу.
+  private outAt = 0;
+  statusAt = 0;
+  /** Почему вкладку не усыпили в прошлый раз — в журнал один раз на причину. */
+  private sleepSkip = '';
+  // Прогрев (t1826): warmAt — когда слали последний (мс); warmTurn — идёт ход прогрева; warmSkip — причина пропуска для журнала.
+  // hand — claude запущен руками (t2029): конец хода по заголовку; busy — спиннер этого хода уже был.
+  private warmAt = 0;
+  warmTurn: { at: number; hand?: boolean; busy?: boolean } | null = null;
+  private warmSkip = '';
+  /** Что окно показывает у значка ♨ (t2046). Не в desc — в sessions.json не пишется. */
+  private warmLast: { how: 'sent' | 'skip'; why: string; at: number } | null = null;
+  private warmMiss = 0;
+  /** Журнал разговора из хуков — по нему узнаётся версия Claude. */
+  transcript = '';
   /** Номер корня виден: только после этого терминал есть в list. */
   ready = false;
   /** Терминал закрыли командой kill — выход с любым кодом не ошибка. */
@@ -191,30 +314,50 @@ export class Session {
       this.onAltScroll();
     };
 
+    this.wake = wakeRecipe(o.wake);
+    this.spawnPty(o.file, ptyArgs(this.desc.args, process.platform), o.env);
+  }
+
+  /**
+   * Запустить процесс терминала: при создании и при пробуждении (t1751). Обработчики привязаны к своему pty:
+   * поздний выход прежнего не трогает новый.
+   */
+  private spawnPty(file: string, args: string | string[], env: Record<string, string> | undefined): void {
+    const { native, log } = this.deps;
+    this.da1Tail = '';
     this.da1Until = Date.now() + DA1_MS;
+    // По окну spawnFrom..spawnTo terminate сверит, что номер свой (t141). Конец окна — время, когда номер стал виден (t909).
     this.spawnFrom = Date.now();
-    const p = native.pty.spawn(o.file, ptyArgs(this.desc.args, process.platform), {
+    const p = native.pty.spawn(file, args, {
       name: 'xterm-256color',
-      cols,
-      rows,
-      cwd,
+      cols: this.cols,
+      rows: this.rows,
+      cwd: this.desc.cwd,
       env: tabEnv({
         env: process.env,
-        extra: o.env,
+        extra: env,
         platform: process.platform,
-        hookToken: deps.hookToken,
+        hookToken: this.deps.hookToken,
         tabKey: this.sid,
-        hookPort: deps.hookPort(),
+        hookPort: this.deps.hookPort(),
       }),
       useConptyDll: true,
     });
     this.pty = p;
     this.spawnTo = Date.now();
     this.pidReady = ownRoot.whenPid(p).then(({ at }: { at: number }) => {
-      this.spawnTo = at;
+      if (this.pty === p) this.spawnTo = at;
     });
-    p.onData((d: string) => this.onData(d));
-    p.onExit(({ exitCode }: { exitCode: number }) => deps.onExit(this, exitCode));
+    p.onData((d: string) => {
+      if (this.pty === p) this.onData(d);
+    });
+    p.onExit(({ exitCode }: { exitCode: number }) => {
+      releasePty(p, this.sid, log);
+      if (this.pty !== p) return;
+      // Усыпляемый claude вышел (t1751): вкладка, копия экрана и подписки остаются.
+      if (this.sleep === 'going' && !this.killed) return this.fellAsleep(exitCode);
+      this.deps.onExit(this, exitCode);
+    });
     // Запись в pty асинхронная: ввод в процесс, который как раз выходит, даёт «write EAGAIN» на сокете ввода node-pty (t116).
     const input = p._agent?.inSocket;
     if (input) input.on('error', (e: any) => log(`терминал ${this.sid}: ввод не дошёл (${e.code || e.message})`));
@@ -236,7 +379,8 @@ export class Session {
   info(): Record<string, any> {
     return {
       ...this.desc,
-      pid: this.pty.pid,
+      // Спящая вкладка (t1751): процесса нет — номер 0, asleep: true. Состояние остаётся «готово».
+      pid: this.sleep === 'asleep' ? 0 : this.pty.pid,
       cols: this.cols,
       rows: this.rows,
       attached: this.subs.size,
@@ -248,14 +392,382 @@ export class Session {
       unseen: this.unseen,
       runs: this.runs,
       runsKind: this.runsKind,
+      ...(this.sleep ? { asleep: true } : {}),
+      ...(this.warmLast && this.warmOn() ? { warmLast: { ...this.warmLast } } : {}),
     };
   }
 
-  /** Ввод из окна или от плагина (write) — в процесс, с отметками состояния и времени. */
+  /** Ввод из окна или от плагина (write). Спящей вкладке и пока claude поднимается — придержать; иначе — в процесс. */
   input(d: string): void {
+    if (this.sleep || this.wakeQ) return this.hold(d);
+    this.feed(d);
+  }
+
+  /** Ввод — в процесс, с отметками состояния и времени. */
+  private feed(d: string): void {
     this.onInput(d);
     if (d.includes('\r')) this.enterAt = Date.now();
+    this.noteInput(d);
     this.pty.write(d);
+  }
+
+  /**
+   * Отметить настоящий ввод (t1751): время и набранный без Enter текст. Фокус, мышь и ответы терминала — не ввод.
+   * draft снимают Enter и Ctrl+C (Claude очищает поле); стёртый Backspace текст draft не снимает — вкладка тогда просто не уснёт.
+   */
+  private noteInput(d: string): void {
+    const real = d.replace(NOT_INPUT, '');
+    if (!real) return;
+    this.inputAt = Date.now();
+    // Человек отправил своё (Enter) или прервал (Ctrl+C) во время прогрева (t1826) — дальше обычный ход, не прячем.
+    // Буквы без Enter ход прогрева не снимают: иначе его «ок» ушёл бы окнам как ответ со звуком; набранное держит draft.
+    if (this.warmTurn && /[\r\x03]/.test(real)) this.warmTurn = null;
+    if (/[\r\x03]/.test(real)) this.draft = false;
+    const tail = real.split(/[\r\x03]/).pop() || '';
+    if (/[^\x00-\x1f\x7f]/.test(tail.replace(/\x1b\[[\d;?]*[A-Za-z~]|\x1bO[A-Za-z]|\x1b./g, ''))) this.draft = true;
+  }
+
+  /** Придержать ввод спящей или просыпающейся вкладки; спящую — будить. Фокус и мышь не будят. */
+  private hold(d: string): void {
+    const real = d.replace(NOT_INPUT, '');
+    if (!real) return;
+    (this.wakeQ || (this.wakeQ = [])).push(real);
+    this.inputAt = Date.now();
+    if (this.sleep === 'asleep') this.wakeUp();
+  }
+
+  /**
+   * Пора ли усыпить (t1751, таймер демона). Только Claude по подписке с рецептом и номером разговора, «готово» дольше порога
+   * от позднего из «готово», последнего ввода и пробуждения; без набранного текста, фоновых задач и строки лимита на экране.
+   */
+  maySleep(now: number): void {
+    const { log } = this.deps;
+    const sleepMin = this.deps.sleepMin();
+    if (
+      !(sleepMin > 0) ||
+      this.sleep ||
+      this.wakeQ ||
+      !this.ready ||
+      !this.wake ||
+      this.agent !== 'claude' ||
+      this.state !== 'done' ||
+      this.killed ||
+      this.ptyExited
+    )
+      return;
+    if (!UUID.test(String((this.desc.meta || {}).claudeSessionId || ''))) return;
+    if (now - this.humanAt() < sleepMin * 60000) return;
+    // Прогрев включён (t1826): не усыпляем, пока не вышел его предел.
+    if (this.warmOn() && !this.warmOver(now)) return;
+    if (this.warmOn() && this.warmSkip !== 'предел') {
+      this.warmSkip = 'предел';
+      log(`терминал ${this.sid}: прогрев — вышел предел ${this.deps.warmMaxMs / 3600000} ч, больше не грею`);
+    }
+    const why = this.draft ? 'в поле набран текст без Enter' : this.sleepBlock();
+    if (why) {
+      if (this.sleepSkip !== why) {
+        this.sleepSkip = why;
+        log(`терминал ${this.sid}: «готово» дольше ${sleepMin} мин, но не усыпляю — ${why}`);
+      }
+      return;
+    }
+    this.sleepSkip = '';
+    this.fallAsleep(sleepMin);
+  }
+
+  /** Последний настоящий ход, ввод или пробуждение (мс). Ход прогрева stateAt не двигает. */
+  private humanAt(): number {
+    return Math.max(Date.parse(this.stateAt) || 0, this.inputAt, this.wokeAt);
+  }
+
+  /** Прогрев кеша включён у вкладки (t1826). */
+  private warmOn(): boolean {
+    return (this.desc.meta || {}).warm === '1';
+  }
+
+  /** Вышел ли предел прогрева. */
+  private warmOver(now: number): boolean {
+    return this.deps.warmMaxMs > 0 && now - this.humanAt() >= this.deps.warmMaxMs;
+  }
+
+  /**
+   * Чей claude греть (t2029): 'tab' — вкладка Claude (хуки, номер разговора); 'hand' — claude, запущенный руками в простом
+   * терминале (runs, t1858). У второго нет хуков и номера разговора: состояние и конец хода прогрева — только по заголовку.
+   */
+  private warmBy(): 'tab' | 'hand' | '' {
+    if (this.agent === 'claude') return 'tab';
+    return !this.agent && this.runs === 'claude' ? 'hand' : '';
+  }
+
+  /**
+   * Пора ли греть (t1826, таймер демона). Только Claude в «готово», не спит, без набранного текста, меню, фоновых задач и строки лимита.
+   * Вкладка Claude — с номером разговора. И вкладка Claude, и Claude, запущенный руками (t2029), — только когда внизу экрана
+   * пустое поле ввода (inputBox): вопросы «разрешить?» без хуков не видны, по заголовку они тоже «готово», и Enter прогрева выбрал бы пункт.
+   * У вкладки Claude (t2039) стрелка вверх и Ctrl+R не ставят draft, а /model и /rewind открывают выбор без хуков: без поля текст
+   * прогрева уходил вместе с прошлой командой, в поиск или Enter-ом в выбор.
+   * Пауза — warmMs от позднего из настоящего хода, ввода и прошлого прогрева.
+   */
+  mayWarm(now: number): void {
+    const { log, warmMs, warmMaxMs } = this.deps;
+    if (this.warmTurn && now - this.warmTurn.at >= WARM_TURN_MS) {
+      log(`терминал ${this.sid}: ход прогрева идёт дольше ${WARM_TURN_MS / 1000} с — больше не прячу его`);
+      this.warmTurn = null;
+    }
+    const by = this.warmBy();
+    // Отметка у значка (t2046): прогрев выключен — снять; пропуск, после которого человек работал, — уже неправда.
+    if (this.warmLast && (!this.warmOn() || (this.warmLast.how === 'skip' && this.humanAt() > this.warmLast.at)))
+      this.showWarm(null, now);
+    if (
+      !this.warmOn() ||
+      this.warmTurn ||
+      this.sleep ||
+      this.wakeQ ||
+      !this.ready ||
+      !by ||
+      this.state !== 'done' ||
+      this.menu ||
+      this.killed ||
+      this.ptyExited
+    ) {
+      // Срок прогрева вышел, а Claude всё ещё отвечает или ждёт ответа на вопрос (t2046) — только отметка.
+      if (
+        this.warmOn() &&
+        by &&
+        !this.warmTurn &&
+        !this.sleep &&
+        !this.wakeQ &&
+        this.ready &&
+        !this.killed &&
+        !this.ptyExited &&
+        (this.state === 'working' || this.state === 'waiting') &&
+        now - Math.max(this.humanAt(), this.warmAt) >= warmMs
+      )
+        this.showWarm('skip', now, this.state === 'working' ? 'answer' : 'ask');
+      return;
+    }
+    if (by === 'tab' && !UUID.test(String((this.desc.meta || {}).claudeSessionId || ''))) return;
+    if (now - Math.max(this.humanAt(), this.warmAt) < warmMs) return;
+    if (this.warmOver(now)) {
+      if (this.warmSkip !== 'предел') {
+        this.warmSkip = 'предел';
+        log(`терминал ${this.sid}: прогрев — вышел предел ${warmMaxMs / 3600000} ч, больше не грею`);
+      }
+      this.showWarm('skip', now, 'over');
+      return;
+    }
+    const block = this.draft ? '' : this.sleepBlock();
+    const rows = bufferRows(this.term.buffer.active);
+    const why = this.draft
+      ? 'в поле набран текст без Enter'
+      : block || (!inputBox(rows) ? 'внизу экрана нет пустого поля ввода Claude (вопрос, меню или оболочка)' : '');
+    if (why) {
+      if (this.warmSkip !== why) {
+        this.warmSkip = why;
+        log(`терминал ${this.sid}: прогрев пропущен — ${why}`);
+      }
+      const code = this.draft
+        ? 'draft'
+        : block
+          ? block.startsWith('на экране фоновые')
+            ? 'tasks'
+            : 'limit'
+          : boxWhy(rows);
+      this.showWarm('skip', now, code);
+      this.missBox(code);
+      return;
+    }
+    this.warmMiss = 0;
+    this.warmSkip = '';
+    this.warmAt = now;
+    this.showWarm('sent', now);
+    this.warmTurn = { at: now, hand: by === 'hand', busy: false };
+    log(
+      `терминал ${this.sid}: прогрев кеша, ${by === 'hand' ? 'claude запущен руками в терминале' : `разговор ${(this.desc.meta || {}).claudeSessionId}`}`,
+    );
+    // Строка и Enter отдельно, как typeLine: Claude принимает строку целиком. Мимо feed — это не ввод человека.
+    const p = this.pty;
+    p.write(WARM_TEXT);
+    setTimeout(() => {
+      if (this.pty === p && !this.ptyExited) p.write('\r');
+    }, 300);
+  }
+
+  /** Что на экране мешает сну: плашка фоновых задач в нижних рядах или строка лимита. '' — ничего. */
+  private sleepBlock(): string {
+    const b = this.term.buffer.active;
+    const lines: string[] = [];
+    for (let i = Math.max(0, b.length - 40); i < b.length; i++) {
+      const s = (b.getLine(i)?.translateToString(true) ?? '').trim();
+      if (s) lines.push(s);
+    }
+    const bg = BG_TASKS.exec(lines.slice(-6).join('\n'));
+    if (bg) return `на экране фоновые задачи («${bg[0]}»)`;
+    if (lines.slice(-15).some((l) => LIMIT_LINE.test(l.replace(/^[^A-Za-z]+/, ''))))
+      return 'на экране строка лимита подписки';
+    return '';
+  }
+
+  /**
+   * Поле ввода не найдено несколько проверок подряд (t2046) — одна строка в журнал с версией Claude: правило inputBox, может быть,
+   * не знает, как поле рисует эта версия. Другой исход обнуляет счёт.
+   */
+  private missBox(code: string): void {
+    if (code !== 'none') {
+      this.warmMiss = 0;
+      return;
+    }
+    if (++this.warmMiss !== WARM_MISS_LOG) return;
+    const v = this.claudeVersion();
+    this.deps.log(
+      `терминал ${this.sid}: прогрев — поле ввода Claude не найдено ${WARM_MISS_LOG} раза подряд; Claude ${v || '(версия неизвестна)'} — если поле на экране есть, правило inputBox не знает, как его рисует эта версия`,
+    );
+  }
+
+  /** Версия Claude (t2046): поле version в хвосте журнала разговора, иначе шапка «Claude Code v…» на экране; '' — не узнал. */
+  private claudeVersion(): string {
+    const v = transcriptVersion(this.transcript);
+    if (v) return v;
+    const b = this.term.buffer.active;
+    for (let i = b.length - 1; i >= 0; i--) {
+      const m = /Claude Code v?(\d+\.\d+\.\d+\S*)/.exec(b.getLine(i)?.translateToString(true) ?? '');
+      if (m) return m[1] ?? '';
+    }
+    return '';
+  }
+
+  /** Отметка у значка ♨ (t2046): окнам — updated, только когда она поменялась. Повтор того же пропуска время не двигает. */
+  private showWarm(how: 'sent' | 'skip' | null, now: number, why = ''): void {
+    const was = this.warmLast;
+    if (!how) {
+      if (!was) return;
+      this.warmLast = null;
+    } else {
+      if (how === 'skip' && was && was.how === 'skip' && was.why === why) return;
+      this.warmLast = { how, why, at: now };
+    }
+    this.deps.broadcast({ ev: 'updated', session: this.info() });
+  }
+
+  /** Усыпить: погасить дерево claude. Выход pty придёт в обработчик выхода — там fellAsleep. */
+  private fallAsleep(sleepMin: number): void {
+    const { log } = this.deps;
+    const p = this.pty;
+    this.sleep = 'going';
+    log(
+      `терминал ${this.sid}: «готово» дольше ${sleepMin} мин — усыпляю claude: дерево pid ${p.pid}, разговор ${(this.desc.meta || {}).claudeSessionId}`,
+    );
+    this.sleepTimer = setTimeout(() => this.sleepStuck(p), SLEEP_EXIT_MS);
+    this.killTree().catch((e) => log(`терминал ${this.sid}: усыпление — taskkill упал: ${(e && e.stack) || e}`));
+  }
+
+  /** Выход усыпляемого дерева не пришёл за SLEEP_EXIT_MS. */
+  private sleepStuck(p: any): void {
+    const { log } = this.deps;
+    this.sleepTimer = null;
+    if (this.pty !== p || this.sleep !== 'going') return;
+    if (this.ptyExited) {
+      log(`терминал ${this.sid}: claude вышел, а события выхода нет ${SLEEP_EXIT_MS} мс — считаю уснувшим`);
+      return this.fellAsleep(-1);
+    }
+    log(`терминал ${this.sid}: claude не вышел за ${SLEEP_EXIT_MS} мс — сон отменён, вкладка работает как была`);
+    this.sleep = '';
+    const q = this.wakeQ;
+    this.wakeQ = null;
+    if (q && q.length) this.feed(q.join(''));
+  }
+
+  /** Дерево вышло: вкладка спит. Режимы мыши и фокуса снять, строку «спит» — в копию экрана и окнам. */
+  private fellAsleep(code: number): void {
+    if (this.sleepTimer) {
+      clearTimeout(this.sleepTimer);
+      this.sleepTimer = null;
+    }
+    this.sleep = 'asleep';
+    this.deps.log(`терминал ${this.sid}: claude уснул (код ${code}), экран оставлен, разбудит ввод`);
+    // Область прокрутки (DECSTBM) Claude — сбросить, иначе строка встанет внутрь его рамки; курсор — в нижний ряд.
+    this.output(
+      `\x1b[?1004l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?1015l\x1b[?6l\x1b[r\x1b[${this.rows};1H\x1b[0m\r\n\x1b[2m[${this.wake ? this.wake.note : ''}]\x1b[0m`,
+    );
+    this.deps.broadcast({ ev: 'updated', session: this.info() });
+    if (this.wakeQ && this.wakeQ.length) this.wakeUp();
+  }
+
+  /** Свой вывод в копию экрана и подписчикам — как вывод программы. */
+  private output(d: string): void {
+    this.term.write(d);
+    for (const [peer, sub] of this.subs) {
+      if (sub.held) sub.held.push(d);
+      else peer.send({ ev: 'data', sid: this.sid, data: d });
+    }
+  }
+
+  /** Разбудить: в том же терминале claude --resume с нынешним номером разговора (после /clear он другой). Ввод — когда claude готов. */
+  private wakeUp(): void {
+    const { log } = this.deps;
+    if (this.sleep !== 'asleep' || !this.wake) return;
+    const id = String((this.desc.meta || {}).claudeSessionId || '');
+    const args = [...this.wake.args];
+    const i = args.indexOf('--resume');
+    if (i >= 0 && UUID.test(id)) args[i + 1] = id;
+    this.sleep = '';
+    this.wokeAt = Date.now();
+    log(`терминал ${this.sid}: ввод — бужу claude --resume ${i >= 0 ? args[i + 1] : '?'}`);
+    // Новая консоль считает экран пустым и рисует с верхнего угла: прежний экран — в историю прокрутки, курсор — наверх.
+    this.output(`${'\r\n'.repeat(this.rows)}\x1b[H`);
+    try {
+      this.spawnPty(this.wake.file, ptyArgs(args, process.platform), this.wake.env);
+    } catch (e) {
+      const msg = this.deps.spawnError(String((e as Error)?.message || e));
+      log(`терминал ${this.sid}: claude не поднялся: ${msg}`);
+      this.sleep = 'asleep';
+      this.wakeQ = null;
+      this.output(`\r\n\x1b[31m[${msg}]\x1b[0m`);
+      return;
+    }
+    const p = this.pty;
+    void this.pidReady.then(() => {
+      if (this.pty !== p) return;
+      log(`терминал ${this.sid}: claude поднялся, pid ${p.pid || 'не появился'}`);
+      this.deps.broadcast({ ev: 'updated', session: this.info() });
+    });
+    const t0 = Date.now();
+    this.wakeTimer = setInterval(() => {
+      const now = Date.now();
+      const status = this.statusAt > t0 && now - this.statusAt >= WAKE_STATUS_MS;
+      const quiet = this.outAt > t0 && now - this.outAt >= WAKE_QUIET_MS;
+      if (!status && !quiet && now - t0 < WAKE_MAX_MS && !this.ptyExited && this.pty === p) return;
+      if (this.wakeTimer) clearInterval(this.wakeTimer);
+      this.wakeTimer = null;
+      log(
+        `терминал ${this.sid}: claude готов к вводу через ${now - t0} мс (${status ? 'строка состояния' : quiet ? 'вывод затих' : 'потолок ожидания'})`,
+      );
+      this.drainWake(p);
+    }, 250);
+  }
+
+  /** Отдать придержанный ввод проснувшемуся claude кусками: текст, Enter отдельно. Только Enter, Esc или Ctrl+C — разбудили, агенту не отдаём. */
+  private drainWake(p: any): void {
+    const first = (this.wakeQ || []).join('');
+    if (/^[\r\x03\x04\x1b]*$/.test(first)) {
+      this.wakeQ = null;
+      return;
+    }
+    const step = (): void => {
+      if (this.pty !== p || this.ptyExited || !this.wakeQ) {
+        this.wakeQ = null;
+        return;
+      }
+      const all = this.wakeQ.join('');
+      if (!all) {
+        this.wakeQ = null;
+        return;
+      }
+      const d = (/^[^\r]+|^\r/.exec(all) || [all])[0]!;
+      this.wakeQ = [all.slice(d.length)];
+      this.feed(d);
+      setTimeout(step, WAKE_ENTER_MS);
+    };
+    step();
   }
 
   /**
@@ -276,6 +788,8 @@ export class Session {
     this.runs = runs;
     this.settleUntil = 0;
     this.workingAt = 0;
+    // Claude вышел посреди хода прогрева (t2029) — дальше в терминале оболочка, прятать нечего.
+    this.warmTurn = null;
     if (this.state) {
       this.state = '';
       this.stateAt = new Date().toISOString();
@@ -294,7 +808,30 @@ export class Session {
       (this.stateBy === 'hook' || this.stateBy === 'osc9') &&
       this.stateBy !== by;
     const told = (by === 'hook' || by === 'osc9') && state !== 'working' && !twice;
+    // Ход прогрева claude, запущенного руками (t2029): хуков нет, конец хода — «✳» в заголовке после спиннера (titleState).
+    // Раньше проверки «то же состояние»: состояние на время прогрева остаётся «готово», и «✳» иначе не дошёл бы сюда.
+    if (this.warmTurn && this.warmTurn.hand && by === 'title' && (state === 'working' || state === 'done')) {
+      if (state === 'working') this.warmTurn.busy = true;
+      else if (this.warmTurn.busy) {
+        this.warmTurn = null;
+        this.settleUntil = Date.now() + SETTLE_MS;
+        this.deps.log(`терминал ${this.sid}: прогрев кеша — ход закончен (заголовок)`);
+      }
+      return;
+    }
     if (!this.stateAgent || (state === this.state && !told)) return;
+    // Ход прогрева (t1826): «работает» и конец хода прячем — окна, доска и звук его не видят, stateAt не двигается.
+    // Любое другое (запрос разрешения, ошибка) — ход уже не прогрев: состояние как обычно.
+    if (this.warmTurn) {
+      if (state === 'working' || state === 'done') {
+        if (state === 'done' && by === 'hook') {
+          this.warmTurn = null;
+          this.deps.log(`терминал ${this.sid}: прогрев кеша — ход закончен`);
+        }
+        return;
+      }
+      this.warmTurn = null;
+    }
     // loud — звук и мигание по заголовку (t338): у агента без хуков заголовок — единственный голос.
     const now = Date.now();
     const loud =
@@ -338,9 +875,11 @@ export class Session {
     const settled = Date.now() >= this.settleUntil;
     const a = this.stateAgent;
     if (a === 'claude') {
+      // Ход прогрева claude, запущенного руками (t2029): состояние остаётся «готово», «✳» после его спиннера — конец хода.
+      const warmBusy = !!(this.warmTurn && this.warmTurn.hand && this.warmTurn.busy);
       if (CLAUDE_WORK.test(t)) {
         if (settled) this.setState('working', 'title');
-      } else if (CLAUDE_IDLE.test(t) && this.state === 'working') this.setState('done', 'title');
+      } else if (CLAUDE_IDLE.test(t) && (this.state === 'working' || warmBusy)) this.setState('done', 'title');
     } else if (a === 'codex') {
       if (CODEX_ASK_TITLE.test(t)) this.setState('waiting', 'title');
       else if (CODEX_WORK.test(t) && settled && this.state !== 'waiting') this.setState('working', 'title');
@@ -603,6 +1142,7 @@ export class Session {
   private onData(d: string): void {
     if (this.da1Until) d = this.answerDa1(d);
     if (!d) return;
+    this.outAt = Date.now();
     this.term.write(d);
     if (this.agent === 'codex') {
       this.dataAt = Date.now();
@@ -783,7 +1323,8 @@ export class Session {
         log(`терминал ${this.sid}: консоль не закрылась (${(e as Error)?.message || e})`);
       }
     };
-    if (process.platform !== 'win32' || !pid || this.ptyExited) {
+    if (process.platform !== 'win32') return this.terminateGroup();
+    if (!pid || this.ptyExited) {
       close();
       return Promise.resolve();
     }
@@ -809,11 +1350,57 @@ export class Session {
   }
 
   /**
+   * Закрыть терминал вне Windows (t222-Б). node-pty запускает корень в своей сессии (forkpty → setsid): номер корня — номер
+   * группы, и дети вкладки в ней же. SIGHUP всей группе — как закрытие окна терминала; кто не вышел за GROUP_KILL_MS — SIGKILL.
+   * Группа уже пуста — kill бросает ESRCH, это не ошибка.
+   */
+  private terminateGroup(): Promise<void> {
+    const pid = this.pty.pid;
+    const group = (sig: NodeJS.Signals | 0): boolean => {
+      try {
+        process.kill(-pid, sig);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    if (pid && !this.ptyExited) group('SIGHUP');
+    try {
+      this.pty.kill();
+    } catch {
+      // консоль уже закрыта
+    }
+    if (!pid) return Promise.resolve();
+    return new Promise((resolve) => {
+      const t0 = Date.now();
+      const tick = (): void => {
+        if (!group(0)) return resolve();
+        if (Date.now() - t0 >= GROUP_KILL_MS) {
+          this.deps.log(`терминал ${this.sid}: группа ${pid} не вышла по SIGHUP за ${GROUP_KILL_MS} мс — SIGKILL`);
+          group('SIGKILL');
+          return resolve();
+        }
+        setTimeout(tick, 100);
+      };
+      tick();
+    });
+  }
+
+  /**
    * Терминал кончился: таймеры снять, копию экрана закрыть. Журнал вкладки (t1059): meta.logPath от плагина — буфер
    * экрана простым текстом в файл; вывод до выхода дочитывается пустой записью.
    */
   finish(): void {
     const { log } = this.deps;
+    if (this.sleepTimer) {
+      clearTimeout(this.sleepTimer);
+      this.sleepTimer = null;
+    }
+    if (this.wakeTimer) {
+      clearInterval(this.wakeTimer);
+      this.wakeTimer = null;
+    }
+    this.wakeQ = null;
     if (this.busyTimer) clearTimeout(this.busyTimer);
     const logPath = (this.desc.meta || {}).logPath;
     if (typeof logPath === 'string' && path.isAbsolute(logPath)) {

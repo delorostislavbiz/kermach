@@ -25,8 +25,22 @@ const { PROTOCOL_VERSION, PIPE, LEGACY_PIPE, DATA_DIR, KEY_FILE, lineReader, fra
 const LOG_FILE = path.join(DATA_DIR, 'logs', 'daemon.log');
 const SESSIONS_FILE = path.join(DATA_DIR, 'sessions.json');
 const IDLE_MS = Number(platform.envOf(process.env, 'IDLE_MS')) || 10000;
-// Команды договора v1, которые этот демон ещё не умеет.
-const NOT_PORTED = new Set(['sleep']);
+// Порог сна вкладок Claude (t1751): KERMACH_SLEEP_MIN в минутах (дробь — для проб), 0 — не усыплять, нет переменной — 60 мин.
+// Пункт «Настроек» окно присылает запросом sleep; переменная главнее: ею пользуются пробы.
+const SLEEP_ENV = (() => {
+  const v = platform.envOf(process.env, 'SLEEP_MIN');
+  const n = Number(v);
+  return v === undefined || v === '' || !Number.isFinite(n) || n < 0 ? null : n;
+})();
+// Прогрев кеша (t1826): раз в WARM_MIN минут, предел WARM_MAX_H часов от последнего настоящего хода или ввода.
+const numEnv = (k: string, dflt: number): number => {
+  const v = platform.envOf(process.env, k);
+  const n = Number(v);
+  return v === undefined || v === '' || !Number.isFinite(n) || n < 0 ? dflt : n;
+};
+const WARM_MS = (numEnv('WARM_MIN', 50) || 50) * 60000;
+const WARM_MAX_MS = numEnv('WARM_MAX_H', 4) * 3600000;
+const WARM_LOOK_MS = Math.min(30000, Math.max(2000, WARM_MS / 10));
 // Обёртки строки состояния Claude и хука Codex — отдельные файлы: их запускают Claude и Codex командой node <файл>.
 // Лежат в папке daemon рядом с папкой сборки (dist/daemon-next.cjs → daemon/); у прежнего демона — его же папка.
 const SCRIPTS = path.resolve(path.dirname(process.argv[1] || ''), '..', 'daemon');
@@ -82,7 +96,8 @@ type Signal =
   | { readonly _tag: 'PidFail'; readonly c: Conn; readonly id: unknown; readonly s: Session; readonly err: unknown }
   | { readonly _tag: 'Exited'; readonly s: Session; readonly code: number }
   | { readonly _tag: 'Hook'; readonly source: string; readonly e: any; readonly tabKey: string }
-  | { readonly _tag: 'Save' };
+  | { readonly _tag: 'Save' }
+  | { readonly _tag: 'Look'; readonly what: 'sleep' | 'warm' };
 
 /**
  * Ошибка запуска терминала для человека. Папку node-pty подменили при живом демоне (перенос новой версии): conpty.dll
@@ -296,7 +311,21 @@ const daemon = Effect.gen(function* () {
       ? `приёмник хуков: 127.0.0.1:${hookPort}, файл настроек ${hooksSettings || 'не записан'}`
       : 'приёмника хуков нет — Claude без хуков',
   );
-  log('демон next: сна и прогрева вкладок нет, команда sleep ответит отказом');
+  // Сон и прогрев: таймеры только кладут сигнал в очередь, вкладки смотрит поток очереди.
+  let sleepMin = SLEEP_ENV === null ? 60 : SLEEP_ENV;
+  let sleepLook: NodeJS.Timeout | null = null;
+  /** Как часто смотреть, кого усыпить: четверть порога, от 5 до 30 с. Порог 0 — не смотреть. */
+  const planSleep = (): void => {
+    if (sleepLook) clearInterval(sleepLook);
+    sleepLook = null;
+    if (sleepMin > 0)
+      sleepLook = setInterval(
+        () => emit({ _tag: 'Look', what: 'sleep' }),
+        Math.min(30000, Math.max(5000, (sleepMin * 60000) / 4)),
+      ).unref();
+  };
+  planSleep();
+  setInterval(() => emit({ _tag: 'Look', what: 'warm' }), WARM_LOOK_MS).unref();
   // Авария в одной команде не должна закрыть все терминалы с агентами. Обработчик запуска (startFail) больше не нужен.
   process.removeListener('uncaughtException', startFail);
   process.on('uncaughtException', (e) => log(`необработанная ошибка: ${e.stack || e}`));
@@ -389,7 +418,7 @@ const daemon = Effect.gen(function* () {
   /** Терминал кончился: запись снять, копию экрана закрыть, окнам — exit. */
   const onExited = (s: Session, code: number): Effect.Effect<void> =>
     Effect.gen(function* () {
-      log(`терминал ${s.sid} вышел, код ${code}`);
+      log(`терминал ${s.sid} ${s.sleep === 'asleep' ? 'закрыт спящим' : 'вышел'}, код ${code}`);
       sessions.delete(s.sid);
       s.finish();
       // «Ошибка» — только у Claude и Codex (и кредитов) при ненулевом коде, если вкладку не закрывали; иначе «завершён».
@@ -499,8 +528,26 @@ const daemon = Effect.gen(function* () {
         return reply(c, id);
       }
       if (s && cmd === 'kill') {
-        void s.terminate();
+        // Спящая (t1751): процесса нет, выхода не будет — закрыть сразу.
+        if (s.sleep === 'asleep') {
+          s.killed = true;
+          yield* onExited(s, 0);
+        } else void s.terminate();
         return reply(c, id);
+      }
+      // Порог сна вкладок Claude из «Настроек» (t1771): минуты, 0 — не усыплять. Переменная главнее — ответ называет действующий порог.
+      if (cmd === 'sleep') {
+        const n = Number(msg.min);
+        if (!Number.isFinite(n) || n < 0 || n > 1440)
+          return fail(c, id, `порог сна — минуты от 0 до 1440, пришло ${msg.min}`);
+        if (SLEEP_ENV === null && n !== sleepMin) {
+          log(
+            `порог сна вкладок Claude: ${n ? `${n} мин` : 'не усыплять'} (было ${sleepMin ? `${sleepMin} мин` : 'не усыплять'}), клиент ${c.role} ${c.name}`,
+          );
+          sleepMin = n;
+          planSleep();
+        }
+        return reply(c, id, { min: sleepMin, env: SLEEP_ENV !== null });
       }
       // Флаги хука Codex, проверенные у самого Codex (t797).
       if (cmd === 'codexHook') {
@@ -523,7 +570,6 @@ const daemon = Effect.gen(function* () {
         reply(c, id);
         return yield* shutdown;
       }
-      if (NOT_PORTED.has(cmd)) return fail(c, id, `не перенесено: ${cmd}`);
       return fail(c, id, `неизвестная команда ${cmd}`);
     });
 
@@ -563,6 +609,10 @@ const daemon = Effect.gen(function* () {
             saveSessions,
             shuttingDown: () => shuttingDown,
             alive: (x) => sessions.get(x.sid) === x,
+            sleepMin: () => sleepMin,
+            warmMs: WARM_MS,
+            warmMaxMs: WARM_MAX_MS,
+            spawnError,
           });
         } catch (e) {
           return Effect.sync(() => fail(c, id, spawnError(String((e as Error)?.message || e))));
@@ -579,6 +629,21 @@ const daemon = Effect.gen(function* () {
         return onPidReady(sig.c, sig.id, sig.s);
       case 'PidFail':
         return onPidFail(sig.c, sig.id, sig.s, sig.err);
+      case 'Look':
+        return Effect.sync(() => {
+          if (shuttingDown) return;
+          const now = Date.now();
+          for (const x of sessions.values()) {
+            try {
+              if (sig.what === 'sleep') x.maySleep(now);
+              else x.mayWarm(now);
+            } catch (e) {
+              log(
+                `терминал ${x.sid}: проверка ${sig.what === 'sleep' ? 'сна' : 'прогрева'} упала: ${(e as Error)?.stack || e}`,
+              );
+            }
+          }
+        });
       case 'Exited':
         return onExited(sig.s, sig.code);
       case 'Line':
