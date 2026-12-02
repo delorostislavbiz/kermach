@@ -71,9 +71,19 @@ type Signal =
   | { readonly _tag: 'Idle' }
   | { readonly _tag: 'Dir'; readonly c: Conn; readonly id: unknown; readonly msg: any; readonly st: string }
   | { readonly _tag: 'PidReady'; readonly c: Conn; readonly id: unknown; readonly s: Session }
+  | { readonly _tag: 'PidFail'; readonly c: Conn; readonly id: unknown; readonly s: Session; readonly err: unknown }
   | { readonly _tag: 'Exited'; readonly s: Session; readonly code: number }
   | { readonly _tag: 'Hook'; readonly source: string; readonly e: any; readonly tabKey: string }
   | { readonly _tag: 'Save' };
+
+/**
+ * Ошибка запуска терминала для человека. Папку node-pty подменили при живом демоне (перенос новой версии): conpty.dll
+ * по старому пути нет, новые терминалы не открываются, пока демон не перезапущен (t1216, d276). Остальные — как есть.
+ */
+const spawnError = (msg: string): string =>
+  /Cannot find conpty\.dll/i.test(msg)
+    ? `Файлы программы заменены, пока она работала: новый терминал не открыть. Остановите программу полностью («Остановить всё» в окне «Проекты») и откройте снова. (${msg})`
+    : msg;
 
 /** Папку проверяем без синхронного вызова (t1301): existsSync на выключенном сетевом хосте держал весь демон 21 с. */
 const dirState = (dir: string): Promise<string> =>
@@ -305,9 +315,25 @@ const daemon = Effect.gen(function* () {
     // Выход — только после taskkill: он ребёнок демона и с выходом демона гибнет раньше, чем дойдёт до внуков (t72).
     // Потолок — сумма худших ожиданий одного терминала: номер корня, сверка номера (t141), taskkill.
     const cap = new Promise((r) => setTimeout(r, ownRoot.PID_WAIT_MS + ownRoot.QUERY_MS + TREE_KILL_MS + 1000));
-    yield* Effect.promise(() => Promise.race([trees, cap]));
-    yield* Deferred.succeed(stopped, undefined);
+    // Ожидание — не в потоке очереди: сигналы PidReady и Exited применяются и во время остановки, как в прежнем демоне.
+    yield* Effect.forkChild(
+      Effect.promise(() => Promise.race([trees, cap])).pipe(Effect.andThen(Deferred.succeed(stopped, undefined))),
+    );
   });
+
+  /** Сбой в ожидании номера (t1027): без этого запрос остался бы без ответа, а терминал — в sessions. */
+  const onPidFail = (c: Conn, id: unknown, s: Session, err: unknown): Effect.Effect<void> =>
+    Effect.gen(function* () {
+      log(`терминал ${s.sid}: create не закончен — ${(err as Error)?.stack || err}`);
+      s.ready = false;
+      if (sessions.get(s.sid) === s && !shuttingDown) {
+        sessions.delete(s.sid);
+        saveSessions();
+        void s.terminate();
+        yield* checkIdle;
+      }
+      fail(c, id, 'терминал не запустился: внутренняя ошибка демона, попробуйте открыть вкладку ещё раз');
+    });
 
   /** Терминал открыт: номер корня виден (t909) — журнал, рассылка created и ответ на create. */
   const onPidReady = (c: Conn, id: unknown, s: Session): Effect.Effect<void> =>
@@ -328,7 +354,12 @@ const daemon = Effect.gen(function* () {
         return fail(c, id, 'терминал не запустился: консоль не подключилась, попробуйте открыть вкладку ещё раз');
       }
       // Номер есть, но терминал уже вышел (Exited снял запись): открывать нечего.
-      if (sessions.get(s.sid) !== s) return fail(c, id, 'терминал сразу завершился');
+      if (sessions.get(s.sid) !== s) {
+        log(
+          `терминал ${s.sid} вышел раньше, чем ушёл ответ на create: ${s.desc.file} в ${s.desc.cwd}, pid ${s.pty.pid}`,
+        );
+        return fail(c, id, 'терминал вышел сразу после запуска');
+      }
       s.ready = true;
       log(`открыл терминал ${s.sid}: ${s.desc.file} в ${s.desc.cwd}, pid ${s.pty.pid}`);
       broadcast({ ev: 'created', session: s.info() });
@@ -469,18 +500,20 @@ const daemon = Effect.gen(function* () {
             onExit: (x, code) => emit({ _tag: 'Exited', s: x, code }),
           });
         } catch (e) {
-          return Effect.sync(() => fail(c, id, String((e as Error)?.message || e)));
+          return Effect.sync(() => fail(c, id, spawnError(String((e as Error)?.message || e))));
         }
         sessions.set(s.sid, s);
         saveSessions();
         void s.pidReady.then(
           () => emit({ _tag: 'PidReady', c, id, s }),
-          () => emit({ _tag: 'PidReady', c, id, s }),
+          (err) => emit({ _tag: 'PidFail', c, id, s, err }),
         );
         return checkIdle;
       }
       case 'PidReady':
         return onPidReady(sig.c, sig.id, sig.s);
+      case 'PidFail':
+        return onPidFail(sig.c, sig.id, sig.s, sig.err);
       case 'Exited':
         return onExited(sig.s, sig.code);
       case 'Line':

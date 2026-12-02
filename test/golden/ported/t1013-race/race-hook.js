@@ -2,7 +2,7 @@
 // T1013_NOFAIL=1 — таймаут подключения node-pty ничего не делает (_failPtyConnection пустой): терминал без номера не выходит,
 // onExit не приходит. Так ведёт себя node-pty, который «не дал onExit» при отказе (пункт 3 Codex). В бете 1.2.0-beta.15 его даёт onError.
 require('../t909-daemon/delay-hook.js');
-if (process.env.T1013_NOFAIL && process.argv.some((a) => /daemon\.js$/.test(a))) {
+if (process.env.T1013_NOFAIL && process.argv.some((a) => /daemon(-next)?\.c?js$/.test(a))) {
   const Module = require('module');
   const load = Module._load;
   Module._load = function (req) {
@@ -15,7 +15,7 @@ if (process.env.T1013_NOFAIL && process.argv.some((a) => /daemon\.js$/.test(a)))
   };
 }
 // T1013_REJECT=1 — whenPid отказывает сразу (t1027): так проверяется catch у pidReady в create и в shutdown.
-if (process.env.T1013_REJECT && process.argv.some((a) => /daemon\.js$/.test(a))) {
+if (process.env.T1013_REJECT && process.argv.some((a) => /daemon(-next)?\.c?js$/.test(a))) {
   const Module = require('module');
   const load = Module._load;
   Module._load = function (req) {
@@ -29,7 +29,7 @@ if (process.env.T1013_REJECT && process.argv.some((a) => /daemon\.js$/.test(a)))
 }
 // t1028: медленная машина. T1028_PS_MS — PowerShell (сверка номера own-root.js) стартует на столько позже,
 // T1028_KILL_MS — taskkill дерева стартует на столько позже. T1028_TRACE — файл, куда пишется начало и конец каждого вызова.
-if ((process.env.T1028_PS_MS || process.env.T1028_KILL_MS) && process.argv.some((a) => /daemon\.js$/.test(a))) {
+if ((process.env.T1028_PS_MS || process.env.T1028_KILL_MS) && process.argv.some((a) => /daemon(-next)?\.c?js$/.test(a))) {
   const cp = require('child_process');
   const fs = require('fs');
   const real = cp.execFile;

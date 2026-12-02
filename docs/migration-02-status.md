@@ -40,7 +40,7 @@ A command that is not ported answers `не перенесено: <cmd>`.
 Since 02.12 also: terminals (`create`, `list`, `write`, `read` as text, `kill`, events `created` and `exit`,
 `sessions.json`, tab environment, `shutdown` that kills the process trees) and the hook receiver (403/404, `onHook`,
 agent states, prompt/reply with secrets hidden, `unseen` and `seen`, conversation ids). Pure core with unit tests on
-two providers (the legacy text and the port): `keep-cursor`, `input-box`, `hook-talk`; `tab-env` has no unit test yet.
+two providers (the legacy text and the port): `keep-cursor`, `input-box`, `hook-talk`, `tab-env`.
 
 Golden on `next`: **26 of 26 scenarios on Node and on Electron-as-Node** (the same 26 are green on the legacy daemon).
 CI runs all of them on `next` in both runtimes.
@@ -49,8 +49,23 @@ Not ported, the daemon answers `не перенесено: <cmd>`: `attach`, `de
 `codexHook`, `read` with `format: 'ansi'`. Also missing: the hooks settings file for `claude --settings` (`hello`
 returns `hooksSettings: ''`), states by window title and OSC 9, the status line as a wake signal, sleep, warm, the Codex
 rollout fallback, the tab log, `releasePty`, group kill outside Windows. So the app cannot work on `next` yet: a window
-attaches to every tab. The ported legacy checks on `dist/daemon-next.cjs` (first run, 5 checks): `t1316-legacy` green,
-`t1464-redraw` fails on `attach`, `t1013-race` fails 2 of its cases; the rest of the numbers are not collected yet.
+attaches to every tab.
+
+The ported legacy checks on `dist/daemon-next.cjs` (`node test/golden/ported.cjs --daemon dist/daemon-next.cjs …`),
+all 8 that take `--daemon`: **1 green of 8**.
+
+| Check | On `next` | Why |
+|---|---|---|
+| `t1316-legacy` | green | |
+| `t1013-race` | 7 of 8 cases | `gate-reject` replaces the module `own-root` at load; the bundle has it inside, so the fault is not injected. The path (`PidFail`) is written but **not covered by any test** |
+| `t1464-redraw`, `t85-daemon`, `t333-title`, `t334-states` | red | `не перенесено: attach` |
+| `t82-clear` | red | needs the hooks settings file (`hooksSettings` is empty) |
+| `t1210-hooks` | 4 cases red | Codex hook flags (`codexHook`), states by title and by input |
+
+The fault injectors of `t1013-race` and `t909-daemon` applied only to a file named `daemon.js`; they now apply to
+`daemon-next.cjs` too. Before that fix `t1013-race` on `next` ran without the delays, so its earlier result meant nothing.
+The three checks that go through the app (`t1315-moved`, `t-warm-tab`, `t2099-utf8`) are not run
+on `next` yet.
 
 ## Findings
 
