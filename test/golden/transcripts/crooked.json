@@ -270,6 +270,58 @@
       "error": "нет программы Codex"
     }
   ],
+  "read: unknown format": [
+    {
+      "ok": true,
+      "text": "<text>"
+    }
+  ],
+  "attach: sizes are strings": [
+    {
+      "ok": true,
+      "sid": "<sid>",
+      "snapshot": "<snapshot>",
+      "cols": 91,
+      "rows": 26
+    }
+  ],
+  "attach: only cols": [
+    {
+      "ok": true,
+      "sid": "<sid>",
+      "snapshot": "<snapshot>",
+      "cols": 91,
+      "rows": 26
+    }
+  ],
+  "attach: zero": [
+    {
+      "ok": true,
+      "sid": "<sid>",
+      "snapshot": "<snapshot>",
+      "cols": 91,
+      "rows": 26
+    }
+  ],
+  "resize: back to a known size": [
+    {
+      "ok": true
+    }
+  ],
+  "attach: no sizes": [
+    {
+      "ok": true,
+      "sid": "<sid>",
+      "snapshot": "<snapshot>",
+      "cols": 100,
+      "rows": 30
+    }
+  ],
+  "detach: after attach": [
+    {
+      "ok": true
+    }
+  ],
   "seen: no sid": [
     {
       "ok": false,
@@ -344,8 +396,8 @@
           "autoTitle": "",
           "titleManual": true,
           "pid": "<pid>",
-          "cols": 2,
-          "rows": 2,
+          "cols": 100,
+          "rows": 30,
           "attached": 0,
           "hook": null,
           "state": "",
@@ -366,12 +418,7 @@
     }
   ],
   "a line that is a number": "no answer",
-  "a line that is null": [
-    {
-      "ok": false,
-      "error": "ошибка демона"
-    }
-  ],
+  "a line that is null": "no answer",
   "a line that is an array": "no answer",
   "a line that is a string": "no answer"
 }

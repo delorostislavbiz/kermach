@@ -85,6 +85,13 @@ describe(`wrong commands (${IMPL})`, { timeout: 60000 }, () => {
     ['update: unknown fields only', { cmd: 'update', sid: 'SID', nonsense: 1 }],
     ['codexHook: no file', { cmd: 'codexHook' }],
     ['codexHook: pre is not an array', { cmd: 'codexHook', pre: 'x', file: 5 }],
+    ['read: unknown format', { cmd: 'read', sid: 'SID', format: 'html' }],
+    ['attach: sizes are strings', { cmd: 'attach', sid: 'SID', cols: '91', rows: '26' }],
+    ['attach: only cols', { cmd: 'attach', sid: 'SID', cols: 95 }],
+    ['attach: zero', { cmd: 'attach', sid: 'SID', cols: 0, rows: 0 }],
+    ['resize: back to a known size', { cmd: 'resize', sid: 'SID', cols: 100, rows: 30 }],
+    ['attach: no sizes', { cmd: 'attach', sid: 'SID' }],
+    ['detach: after attach', { cmd: 'detach', sid: 'SID' }],
     ['seen: no sid', { cmd: 'seen' }],
     ['sleep: text', { cmd: 'sleep', min: 'abc' }],
     ['sleep: negative', { cmd: 'sleep', min: -1 }],
@@ -139,7 +146,10 @@ describe(`wrong commands (${IMPL})`, { timeout: 60000 }, () => {
         await waitFor(() => r.replies.some((m) => m.id === mark), 10000, 10),
         `${name}: the daemon went silent`,
       ).toBe(true);
-      const answers = r.replies.slice(before).filter((m) => m.id !== mark && !m.ev);
+      // read and attach answer when the screen has parsed its queue: later than the marker. Wait for the id a little.
+      await waitFor(() => r.replies.some((m) => m.id === id), 400, 10);
+      // An answer to a line that is not an object carries no id.
+      const answers = r.replies.slice(before).filter((m) => m.id === id || (m.id === undefined && !m.ev));
       got[name] = answers.length ? answers.map(plain) : 'no answer';
     }
     // The daemon is alive and the terminal is still there.
