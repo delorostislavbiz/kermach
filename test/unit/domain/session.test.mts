@@ -370,6 +370,59 @@ describe('Session on a fake terminal process', () => {
     });
   });
 
+  describe('a Codex tab: the state follows the turn line on the screen', () => {
+    const TURN = 'Working \x1b[2m(3s • \x1b[0m\x1b[1mesc\x1b[0m\x1b[2m to interrupt)\x1b[0m';
+    const states = (w: ReturnType<typeof world>) =>
+      w.events.filter((m) => m.ev === 'state').map((m) => [m.state, m.by]);
+
+    it('the line stays for a second: working; the "interrupted" note in its place: done', async () => {
+      const w = world({ file: 'codex.exe', args: [], meta: { kind: 'codex' } });
+      const p = w.ptys.made[0]!;
+      p.emit(`\x1b[5;1H${TURN}`);
+      await settle(600);
+      // Seen for less than a second: no state yet.
+      expect(states(w)).toEqual([]);
+      await settle(1500);
+      expect(states(w)).toEqual([['working', 'screen']]);
+      p.emit('\x1b[5;1H\x1b[2K■ Conversation interrupted - tell the model what to do differently');
+      await settle(1000);
+      expect(states(w)).toEqual([
+        ['working', 'screen'],
+        ['done', 'screen'],
+      ]);
+    });
+
+    it('the same words as plain text are not a turn', async () => {
+      const w = world({ file: 'codex.exe', args: [], meta: { kind: 'codex' } });
+      w.ptys.made[0]!.emit('\x1b[5;1HWorking (3s • esc to interrupt)');
+      await settle(5000);
+      expect(states(w)).toEqual([]);
+      // Half of the look is not enough: a dim bracket with a plain "esc", a bold "esc" with a plain bracket.
+      const onlyDim = world({ file: 'codex.exe', args: [], meta: { kind: 'codex' } });
+      onlyDim.ptys.made[0]!.emit('\x1b[5;1HWorking \x1b[2m(3s • esc to interrupt)\x1b[0m');
+      const onlyBold = world({ file: 'codex.exe', args: [], meta: { kind: 'codex' } });
+      onlyBold.ptys.made[0]!.emit('\x1b[5;1HWorking (3s • \x1b[1mesc\x1b[0m to interrupt)');
+      await settle(5000);
+      expect(states(onlyDim)).toEqual([]);
+      expect(states(onlyBold)).toEqual([]);
+    });
+
+    it('the line goes away with no note: done after the output is quiet', async () => {
+      const w = world({ file: 'codex.exe', args: [], meta: { kind: 'codex' } });
+      const p = w.ptys.made[0]!;
+      p.emit(`\x1b[5;1H${TURN}`);
+      await settle(2000);
+      p.emit('\x1b[5;1H\x1b[2Kanswer text');
+      await settle(4000);
+      expect(states(w)).toEqual([['working', 'screen']]);
+      await settle(3000);
+      expect(states(w)).toEqual([
+        ['working', 'screen'],
+        ['done', 'screen'],
+      ]);
+    });
+  });
+
   it('finish stops the timers: nothing fires after it', async () => {
     const w = world();
     w.ptys.made[0]!.emit('text\r\n');

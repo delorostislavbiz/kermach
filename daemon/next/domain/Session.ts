@@ -13,6 +13,7 @@ import path from 'node:path';
 import platform from '../../platform.js';
 import { tabEnv } from '../core/tab-env.ts';
 import { ptyArgs } from '../core/pty-args.ts';
+import { busyLineRow, busyStep, busyStopped, menuShown, type BusyScreen } from '../core/codex-busy.ts';
 import { makeKeepCursor, type KeepCursor } from '../core/keep-cursor.ts';
 import type { PtyApi, PtyHandle } from '../infra/Pty.ts';
 import type { ScreenApi, ScreensApi } from '../infra/Screen.ts';
@@ -30,15 +31,7 @@ import {
   WARM_TEXT,
   WARM_TURN_MS,
   BUSY_LOOK_MS,
-  BUSY_OFF_MS,
-  BUSY_ON_MS,
-  BUSY_QUIET_MS,
   CODEX_ASK,
-  CODEX_BUSY,
-  CODEX_BUSY_START,
-  CODEX_BUSY_TAIL,
-  CODEX_STOPPED,
-  CODEX_STOPPED_ROWS,
   DA1_MS,
   DA1_QUERIES,
   DA1_REPLY,
@@ -1018,7 +1011,7 @@ export class Session {
   private busyState(): void {
     // Меню до разговора (t1210, d254): вкладка без состояния, а Codex ждёт выбора. Ушло меню — снова без состояния.
     if (!this.state || this.menu) {
-      const menu = this.menuShown();
+      const menu = menuShown(this.busyScreen());
       if (menu && !this.state) {
         this.menu = true;
         this.setState('waiting', 'menu');
@@ -1029,89 +1022,41 @@ export class Session {
         if (this.state === 'waiting') this.setState('', 'menu');
       }
     }
-    const now = Date.now();
-    const on = this.busyLine();
-    if (on) {
-      this.busyOff = 0;
-      this.busyOn ||= now;
-    } else {
-      this.busyOn = 0;
-      this.busyOff ||= now;
-    }
-    let wait = -1;
-    if (this.state === 'working') {
-      if (on) this.busySeen = true;
-      else if (this.busySeen) {
-        const off = now - this.busyOff;
-        const quiet = now - this.dataAt;
-        if (this.busyStopped() || (off >= BUSY_OFF_MS && quiet >= BUSY_QUIET_MS)) this.setState('done', 'screen');
-        else wait = Math.max(BUSY_OFF_MS - off, BUSY_QUIET_MS - quiet);
-      }
-    } else if ((this.state === 'done' || !this.state) && on) {
-      if (now - this.busyOn >= BUSY_ON_MS && now >= this.settleUntil) {
-        this.setState('working', 'screen');
-        this.busySeen = true;
-      } else wait = Math.max(BUSY_ON_MS - (now - this.busyOn), this.settleUntil - now);
-    }
-    // Вывода может больше не быть (ход прервали, строка стоит без перерисовки) — проверить ещё раз по часам.
-    if (wait >= 0) this.lookBusy(Math.max(wait, 50));
+    const screen = this.busyScreen();
+    const row = busyLineRow(screen);
+    if (row >= 0) this.busyRow = row;
+    const step = busyStep({
+      state: this.state,
+      on: row >= 0,
+      now: Date.now(),
+      busyOn: this.busyOn,
+      busyOff: this.busyOff,
+      busySeen: this.busySeen,
+      dataAt: this.dataAt,
+      settleUntil: this.settleUntil,
+      stopped: () => busyStopped(screen, this.busyRow),
+    });
+    this.busyOn = step.busyOn;
+    this.busyOff = step.busyOff;
+    this.busySeen = step.seen;
+    if (step.set) this.setState(step.set, 'screen');
+    if (step.set === 'working') this.busySeen = true;
+    if (step.wait >= 0) this.lookBusy(step.wait);
   }
 
-  /**
-   * Ход прервали: надпись «■ Conversation interrupted …» (CODEX_STOPPED) доходит до ряда строки хода или ниже.
-   * В узкой панели надпись переносится на несколько рядов и начинается выше. Конец надписи — последний непустой ряд подряд.
-   */
-  private busyStopped(): boolean {
-    if (this.busyRow < 0) return false;
-    const b = this.term.buffer.active;
-    const text = (y: number): string => b.getLine(b.baseY + y)?.translateToString(true) || '';
-    for (let y = this.term.rows - 1; y >= 0 && y >= this.busyRow - CODEX_STOPPED_ROWS; y--) {
-      if (!CODEX_STOPPED.test(text(y))) continue;
-      let end = y;
-      while (end + 1 < this.term.rows && end - y < CODEX_STOPPED_ROWS && text(end + 1).trim()) end++;
-      if (end >= this.busyRow) return true;
-    }
-    return false;
-  }
-
-  /**
-   * Меню выбора Codex на экране (t1210): пункт под курсором «› 1. …», ещё пункт «2. …» и подсказка «enter confirm» или
-   * «press enter». Смотрится только до разговора — вопросы в ходе ставят хук и OSC 9.
-   */
-  private menuShown(): boolean {
-    const b = this.term.buffer.active;
-    let cur = false;
-    let other = false;
-    let hint = false;
-    for (let y = b.baseY; y < b.baseY + this.term.rows; y++) {
-      const s: string = b.getLine(y)?.translateToString(true) || '';
-      if (/^\s*›\s*\d+\.\s+\S/.test(s)) cur = true;
-      else if (/^\s*\d+\.\s+\S/.test(s)) other = true;
-      else if (/\benter\b.*\b(confirm|continue|select)|\bpress enter\b/i.test(s)) hint = true;
-    }
-    return cur && other && hint;
-  }
-
-  /** Есть ли на экране живая строка хода Codex: снизу вверх первая подходящая, с буквы в первой клетке, «esc» жирный, скобка тусклая. */
-  private busyLine(): boolean {
+  /** Видимый экран для чистого разбора (core/codex-busy.ts): ряд 0 — верхний. */
+  private busyScreen(): BusyScreen {
     const b = this.term.buffer.active;
     const cell = b.getNullCell();
-    for (let y = b.baseY + this.term.rows - 1; y >= b.baseY; y--) {
-      const line = b.getLine(y);
-      const s: string = line?.translateToString(true) || '';
-      const m = CODEX_BUSY.exec(s);
-      if (!line || !m || !CODEX_BUSY_START.test(s)) continue;
-      // Обрезанный хвост — только у края панели и только начало «esc to interrupt)».
-      if (m[2] !== CODEX_BUSY_TAIL && (s.length < this.term.cols || !CODEX_BUSY_TAIL.startsWith(m[3] ?? ''))) continue;
-      // Позиция в строке — номер клетки, если левее нет широких знаков; иначе оформление не сверить.
-      const x = m.index;
-      const esc = x + (m[1] ?? '').length + 4;
-      if (line.getCell(x, cell)?.getChars() !== '(' || !cell.isDim()) continue;
-      if (line.getCell(esc, cell)?.getChars() !== 'e' || !cell.isBold()) continue;
-      this.busyRow = y - b.baseY;
-      return true;
-    }
-    return false;
+    return {
+      rows: this.term.rows,
+      cols: this.term.cols,
+      text: (y) => b.getLine(b.baseY + y)?.translateToString(true) || '',
+      cell: (y, x) => {
+        const c = b.getLine(b.baseY + y)?.getCell(x, cell);
+        return c ? { chars: c.getChars(), dim: !!c.isDim(), bold: !!c.isBold() } : null;
+      },
+    };
   }
 
   /**
