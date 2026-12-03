@@ -1,0 +1,42 @@
+{
+  "answer": {
+    "sid": "<sid>",
+    "project": ["p"],
+    "title": 12,
+    "color": "",
+    "icon": "",
+    "cwd": "<cwd>",
+    "file": "<file>",
+    "args": [],
+    "meta": "text",
+    "createdAt": "<createdAt>",
+    "autoTitle": "",
+    "titleManual": false,
+    "pid": "<pid>",
+    "cols": 90,
+    "rows": 25,
+    "attached": 0,
+    "hook": null,
+    "state": "",
+    "stateAt": "<stateAt>",
+    "prompt": null,
+    "reply": null,
+    "unseen": false,
+    "runs": "",
+    "runsKind": ""
+  },
+  "saved": {
+    "sid": "<sid>",
+    "project": ["p"],
+    "title": 12,
+    "color": "",
+    "icon": "",
+    "cwd": "<cwd>",
+    "file": "<file>",
+    "args": [],
+    "meta": "text",
+    "createdAt": "<createdAt>",
+    "autoTitle": "",
+    "titleManual": false
+  }
+}

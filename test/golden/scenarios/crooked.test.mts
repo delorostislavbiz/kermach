@@ -9,6 +9,7 @@ import path from 'node:path';
 import { connect, DATA, IMPL, PIPE, ROOT, shellTab, startDaemon, teardown, waitFor, type Client } from '../harness.ts';
 
 const FILE = path.join(ROOT, 'test', 'golden', 'transcripts', 'crooked.json');
+const FILE_CREATE = path.join(ROOT, 'test', 'golden', 'transcripts', 'crooked-create.json');
 const RECORD = process.env.GOLDEN_RECORD === '1';
 
 interface Raw {
@@ -163,5 +164,37 @@ describe(`wrong commands (${IMPL})`, { timeout: 60000 }, () => {
     const want = JSON.parse(fs.readFileSync(FILE, 'utf8'));
     for (const [name] of CASES) expect(got[name], name).toEqual(want[name]);
     expect(Object.keys(got)).toEqual(Object.keys(want));
+  });
+
+  it('create with wrong and unknown fields: the answer and what is kept in sessions.json', async () => {
+    const made = await c.request(
+      'create',
+      shellTab({
+        title: 12,
+        meta: 'text',
+        color: null,
+        project: ['p'],
+        unknownField: { deep: [1, 2] },
+        cols: '90',
+        rows: '25',
+      }),
+    );
+    const sid2 = made.session.sid;
+    const saved = (): any => {
+      try {
+        return JSON.parse(fs.readFileSync(path.join(DATA, 'sessions.json'), 'utf8')).sessions.find(
+          (x: any) => x.sid === sid2,
+        );
+      } catch {
+        return undefined;
+      }
+    };
+    expect(await waitFor(() => saved(), 5000)).toBe(true);
+    const mask = (v: unknown): unknown => JSON.parse(JSON.stringify(plain(v)).split(sid2).join('<sid2>'));
+    const got = { answer: mask(made.session), saved: mask(saved()) };
+    await c.request('kill', { sid: sid2 });
+    expect(await waitFor(async () => (await c.request('list', {})).sessions.length === 1, 10000)).toBe(true);
+    if (RECORD) return fs.writeFileSync(FILE_CREATE, JSON.stringify(got, null, 2) + '\n');
+    expect(got).toEqual(JSON.parse(fs.readFileSync(FILE_CREATE, 'utf8')));
   });
 });
