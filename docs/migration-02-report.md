@@ -47,7 +47,7 @@ Errors in files pulled in from other folders are counted and not enforced.
 
 | Kind | Where | Count | Runs on |
 |---|---|---|---|
-| Scenarios: a real daemon, a real pty, the legacy client | `test/golden/scenarios` | 78 in 16 files | legacy (75; the 3 cross-version ones need the bundle) and next (78), Node and Electron-as-Node |
+| Scenarios: a real daemon, a real pty, the legacy client | `test/golden/scenarios` | 78 in 16 files (a 17th file, `perf`, holds 2 measurements and is skipped without `GOLDEN_PERF=1`) | legacy (75; the 3 cross-version ones need the bundle) and next (78), Node and Electron-as-Node |
 | Ported checks of the maintainer (Tier A) | `test/golden/ported` | 21 entry points | legacy: 21; next: the 11 that depend on the daemon file |
 | Unit tests | `test/unit` | 386 | pure code of next, compared with the text of `daemon/daemon.js`; adapters with fakes; channel, daemon entry, installer languages |
 | App smoke | `test/smoke` | 2 starts of the app on one data folder (`run.cjs`); the updater by channel (`run-update.cjs`) | the real app from the source tree, hidden, own data folder, both channels |
@@ -196,6 +196,11 @@ The notification activator CLSID and project automations; both are separated in 
    not proven.
 7. Protocol schemas: the daemon does not validate incoming commands with a strict schema, because the legacy daemon
    is soft and the app may depend on it (section 13). Is that acceptable, or should input become strict at the cutover?
+8. Two points of the rebuild were NOT done, by my own decision: (a) the 22 empty `catch` blocks stay — all 22 were read
+   (Session 8, hook-talk 3, keep-cursor 2, HookFiles 4, Log 2, ProcessTree 2, main 1), each is narrow (a closed file, an
+   exited process, a closed connection) and has a comment or a fallback value; logging there would add lines the
+   legacy daemon does not write; (b) a tab has no Effect `Scope` of its own — its timers are cleared in one loop by
+   `finish()`, covered by a unit test and a mutation. Should either be done before the cutover?
 
 ## 11. Not done
 
@@ -247,11 +252,16 @@ number, an array or a text gets no answer, `null` gets "ошибка демон�
 
 - `daemon/next/core/command.ts` — one pure function reads the fields of a command with these rules and error texts.
   The next daemon uses it after the checks of `hello`, shutdown and "no such terminal". 10 unit tests; 12 mutations: all
-  12 red in the unit tests, 9 red in the scenario (the other 3 change nothing a client can see).
-- `daemon/next/core/protocol.ts` — Effect `Schema` for a session, every event and every answer. Checked in unit tests
-  against the frames recorded from the legacy daemon (the conversation of `session.jsonl` and the answers of
-  `crooked.json`). The running daemon does not validate with it: no cost per message, the bundle does not grow.
-  Limit: an answer with `ok: true` and unknown extra fields still fits (the last variant of the union is `{ ok: true }`).
+  12 red in the unit tests; 10 red in the scenarios. The other 2 (`attach` takes a size when only one of the two
+  numbers is given; `runs` is turned into text) stayed green in a run of all scenarios on next: the scenarios do not
+  tell them apart, only the unit tests do.
+- `daemon/next/core/protocol.ts` — Effect `Schema` for a session, every event and the good answer of every command.
+  Checked in unit tests against the frames recorded from the legacy daemon, and exactly: a field that is not described
+  fails the check. An answer of the recorded conversation is checked against the description of its own command, found
+  by the id of the request. 16 mutations of the descriptions: 16 red. The running daemon does not validate with it: no
+  cost per message, the bundle does not grow.
+  Limits: the event `data` is not in the records (described by the code only); the good answer of `codexHook` is not in the records either; the records are of the legacy daemon — the next one is tied to them by the
+  scenarios, not by this test.
 - Run on 03.12 00:57 with this code: next **77 of 77** on Node and on Electron-as-Node, legacy **455 passed, 5 skipped**.
   Second measurement: 20 MB in 1030 ms against 948 ms on legacy; echo 0.41 ms against 0.35 ms (median).
 
@@ -259,12 +269,12 @@ Added after that run: `create` with wrong and unknown fields — the answer and 
 from legacy (`crooked-create.json`): a number as the title and a text as `meta` are kept as they came, `color: null`
 becomes `''`, an unknown field is dropped, sizes given as text become numbers. Next gives the same.
 
-A wrong command while the daemon stops cannot be checked on the same connection: both daemons close the client
-connections at once when they stop, no answer comes. The scenario was written, failed the same way on both, and removed.
+A wrong command while the daemon stops: the answer "демон останавливается" cannot be seen by a client. On shutdown the
+legacy daemon closes the server (`daemon/daemon.js`, `shutdown()`: `server.close()`) and ends the writing side of
+every client connection (`c.sock.end()`); commands are still read, so the refusal protects the state, but its text
+goes nowhere. A scenario that waited for it got no answer on both daemons and was removed.
 
 Final runs on 03.12 on this code: next **78 of 78** on Node and on Electron-as-Node, legacy **461 passed, 5
 skipped**. Ten full runs of the scenarios in a row on next: 10 of 10 on Node and 10 of 10 on Electron-as-Node.
 
-Left as it is, on purpose: the 22 empty `catch` blocks (each is narrow — a closed file, an exited process, a closed
-connection — and logging there would add lines the legacy daemon does not write); a tab has no Effect `Scope` of its
-own (its timers are cleared in one loop by `finish()`, covered by a unit test and a mutation).
+Two points of the rebuild were not done — question 8 in section 10.

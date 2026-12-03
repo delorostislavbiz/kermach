@@ -1,22 +1,32 @@
 // Protocol schemas (plan 7.1): what the daemon SENDS — events and answers — described with Effect Schema. The
-// description is checked in tests against frames recorded from the legacy daemon and frames of a live next daemon;
-// the running daemon does not validate with it (no cost per message). What the daemon RECEIVES is read softly by
-// core/command.ts: the legacy daemon accepts numbers for texts, ignores unknown fields and treats a missing field as
-// absent, and the app depends on that — a strict schema on input would change answers.
+// description is checked in unit tests against frames recorded from the legacy daemon (the scenarios compare the next
+// daemon with the same records); the running daemon does not validate with it (no cost per message). The check is
+// exact: a field that is not described fails it. The event `data` is not in the records and is described by the code only.
+// What the daemon RECEIVES is read softly by core/command.ts: the legacy daemon accepts numbers for texts, ignores
+// unknown fields and treats a missing field as absent, and the app depends on that — a strict schema on input would
+// change answers.
 import { Schema } from 'effect';
 
 /** Состояние агента вкладки: '' — нет. */
 export const TabState = Schema.Literals(['', 'working', 'done', 'waiting', 'error', 'exited']);
 
+const Bag = Schema.Record(Schema.String, Schema.Unknown);
+
 /**
- * Описание вкладки, как его видит клиент (Session.info). Сверх этих полей идут поля описания, которые дал клиент при
- * create (демон хранит их как есть). title, color, icon, project клиент может прислать любыми — демон не приводит.
+ * Описание вкладки, как его видит клиент (Session.info). title, color, icon, project клиент может прислать любыми —
+ * демон их не приводит (число остаётся числом).
  */
 export const SessionInfo = Schema.Struct({
   sid: Schema.String,
+  project: Schema.Unknown,
   title: Schema.Unknown,
+  color: Schema.Unknown,
+  icon: Schema.Unknown,
   cwd: Schema.String,
   file: Schema.String,
+  args: Schema.Array(Schema.String),
+  /** Обычно объект; create с текстом хранит текст. */
+  meta: Schema.Unknown,
   createdAt: Schema.String,
   autoTitle: Schema.String,
   titleManual: Schema.Boolean,
@@ -26,16 +36,16 @@ export const SessionInfo = Schema.Struct({
   rows: Schema.Number,
   /** Сколько клиентов подписано на вывод. */
   attached: Schema.Number,
-  hook: Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)),
+  hook: Schema.NullOr(Bag),
   state: TabState,
   stateAt: Schema.String,
-  prompt: Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)),
-  reply: Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)),
+  prompt: Schema.NullOr(Bag),
+  reply: Schema.NullOr(Bag),
   unseen: Schema.Boolean,
   runs: Schema.String,
   runsKind: Schema.String,
   asleep: Schema.optional(Schema.Literal(true)),
-  warmLast: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
+  warmLast: Schema.optional(Bag),
 });
 
 /** События: демон шлёт их всем готовым клиентам (data — только подписанным на вкладку). */
@@ -63,49 +73,61 @@ export const DaemonEvent = Schema.Union([
   Schema.Struct({
     ev: Schema.Literal('hook'),
     sid: Schema.String,
-    hook: Schema.Record(Schema.String, Schema.Unknown),
-    prompt: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
-    reply: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
+    hook: Bag,
+    prompt: Schema.optional(Bag),
+    reply: Schema.optional(Bag),
   }),
 ]);
 
-/** Ответ на команду: id — тот, что прислал клиент. Отказ — ok: false и текст для человека. */
-export const Reply = Schema.Union([
-  Schema.Struct({ ok: Schema.Literal(false), error: Schema.String }),
-  // hello
-  Schema.Struct({
+/** Отказ: текст для человека. */
+export const ReplyFail = Schema.Struct({ ok: Schema.Literal(false), error: Schema.String });
+
+const Ok = Schema.Struct({ ok: Schema.Literal(true) });
+const OkSession = Schema.Struct({ ok: Schema.Literal(true), session: SessionInfo });
+
+/** Удачный ответ на каждую команду (без id: он тот, что прислал клиент). */
+export const ReplyOk = {
+  hello: Schema.Struct({
     ok: Schema.Literal(true),
     v: Schema.Number,
     pid: Schema.Number,
     hooksSettings: Schema.String,
     codexHookArgs: Schema.Array(Schema.String),
   }),
-  // create, update
-  Schema.Struct({ ok: Schema.Literal(true), session: SessionInfo }),
-  // list
-  Schema.Struct({ ok: Schema.Literal(true), sessions: Schema.Array(SessionInfo) }),
-  // attach
-  Schema.Struct({
+  create: OkSession,
+  update: OkSession,
+  list: Schema.Struct({ ok: Schema.Literal(true), sessions: Schema.Array(SessionInfo) }),
+  attach: Schema.Struct({
     ok: Schema.Literal(true),
     sid: Schema.String,
     snapshot: Schema.String,
     cols: Schema.Number,
     rows: Schema.Number,
   }),
-  // read
-  Schema.Struct({ ok: Schema.Literal(true), text: Schema.String }),
-  // runs
-  Schema.Struct({ ok: Schema.Literal(true), runs: Schema.String }),
-  // sleep
-  Schema.Struct({ ok: Schema.Literal(true), min: Schema.Number, env: Schema.Boolean }),
-  // codexHook
-  Schema.Struct({
-    ok: Schema.Literal(true),
-    args: Schema.Array(Schema.String),
-    check: Schema.Record(Schema.String, Schema.Unknown),
-  }),
-  // write, detach, resize, seen, kill, shutdown
-  Schema.Struct({ ok: Schema.Literal(true) }),
+  read: Schema.Struct({ ok: Schema.Literal(true), text: Schema.String }),
+  runs: Schema.Struct({ ok: Schema.Literal(true), runs: Schema.String }),
+  sleep: Schema.Struct({ ok: Schema.Literal(true), min: Schema.Number, env: Schema.Boolean }),
+  codexHook: Schema.Struct({ ok: Schema.Literal(true), args: Schema.Array(Schema.String), check: Bag }),
+  write: Ok,
+  detach: Ok,
+  resize: Ok,
+  seen: Ok,
+  kill: Ok,
+  shutdown: Ok,
+} as const;
+
+/** Любой ответ демона. */
+export const Reply = Schema.Union([
+  ReplyFail,
+  ReplyOk.hello,
+  OkSession,
+  ReplyOk.list,
+  ReplyOk.attach,
+  ReplyOk.read,
+  ReplyOk.runs,
+  ReplyOk.sleep,
+  ReplyOk.codexHook,
+  Ok,
 ]);
 
 export type SessionInfo = typeof SessionInfo.Type;
