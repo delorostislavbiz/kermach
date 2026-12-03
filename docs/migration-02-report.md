@@ -1,8 +1,80 @@
 # Migration 02 — report
 
-State of 02.12.2026 for `docs/plan-migration-02-corrected.md`. Ukrainian: `migration-02-report.uk.md`.
-**Not final:** the manual soak (§7.7) and the cutover (§7.8) are not done, and a part of the daemon structure is not built.
-Working notes with the answers to the maintainer's questions: `migration-02-status.md`. Decisions: `docs/adr/0001…0004`.
+**Read "Current state" first: it is the only part kept up to date.** Sections 1–13 below are historical snapshots,
+left in the order they were written (02.12–03.12.2026); where they disagree with "Current state", it wins.
+The plan in force is `docs/plan-migration-03.md`. Ukrainian: `migration-02-report.uk.md`.
+Decisions: `docs/adr/0001…0004`. Intended differences from legacy: `docs/divergence-register.md`.
+
+## Current state — 03.12.2026
+
+| Area | State |
+|---|---|
+| Toolchain (pnpm hoisted, Vite+, TypeScript 7, Electron pinned) | done |
+| Installer, CI, channel `next` | done. `release-win` puts `dist/daemon-next.cjs` into the installer. The published pre-release `next-v1.0.9-1` was built before that and has no next daemon; the soak build is step S1 of plan 03 |
+| Which daemon starts | the legacy one, unless `KERMACH_DAEMON_IMPL=next` is set. Step S1 of plan 03 makes the Effect daemon the default in channel `next` |
+| Behaviour of the next daemon | the same as legacy in every test there is |
+| Structure of the next daemon | a TypeScript port of the legacy class inside one Effect queue. Built: pure core (`core/*`: hook parsers, input field, tab environment, pty arguments, meta merge, cursor keeping, agent-state reducer, Codex turn line, the reading of a command, protocol schemas used by tests), adapters `Pty`, `Screen`, `Log`, `ProcessTree`, `SessionStore`, `DaemonConfig` (plain values, no `Layer`), one queue of the daemon for everything that changes a tab (ADR 0003). Not built: a `Scope` per tab, layers, `Schema` at run time, timers on `Clock`; 22 empty `catch` blocks remain. This is the subject of plan 03 |
+
+### Tests
+
+| Kind | Count | State |
+|---|---|---|
+| Scenarios (real daemon, real pty), `test/golden/scenarios`, 16 files | 78 on next, 75 on legacy (3 cross-version ones need the bundle) | green on Node and on Electron-as-Node (run of 03.12) |
+| Ported checks of the maintainer, `test/golden/ported` | 21 entry points on legacy, the 11 that depend on the daemon file on next | green in CI |
+| Unit tests, `test/unit` | 395 | green |
+| App smoke, `test/smoke` | two starts of the app, the updater by channel, the copy of `localStorage` keys (D-001) | green |
+| Install smoke, `build/smoke-install.cjs` | install, run with each daemon, update over a running daemon, uninstall | green in `release-win` |
+
+Gates (plan 03 §4): every push runs all of the above. "10 runs in a row" is no longer a gate; it was run once, locally,
+on 03.12: 10 of 10 on Node and 10 of 10 on Electron-as-Node. A flaky test is fixed or listed in `test/quarantine.json`
+(one retry, the retry must pass); the list is empty. The last step of both CI jobs fails when a process of the tests is
+still alive (`scripts/leftover-guard.cjs`).
+
+Covered at the daemon level since 02.12 (older sections say otherwise): the warm cases `t2029` and `t2046`
+(`warm-hand.test.mts`), the flush of `sessions.json` at shutdown, the tray, the answers to 46 wrong commands and to a
+`create` with wrong fields. Not covered by any test: transcripts of sleep and wake, of a Codex tab, of two clients at
+once; the group kill outside Windows on a real system; windows, plugins, real `claude` and `codex`. The check
+`t-warm-tab` is skipped on GitHub runners (their window is too narrow) and runs locally only.
+
+### Metrics against legacy (03.12, one machine, 7 starts, median)
+
+| | legacy | next |
+|---|---|---|
+| Start to the answer to `hello`, Electron-as-Node / Node | 145 ms / 165 ms | 173 ms / 187 ms |
+| Working set, no terminals / 10 shell terminals (Electron-as-Node) | 44.3 MB / 132.9 MB | 45.3 MB / 133.9 MB |
+| 20 MB of output to an attached client (one run) | 948 ms | 1030 ms |
+| One typed character, write to echo, median (one run) | 0.35 ms | 0.41 ms |
+| File | `daemon.js` 184 kB plus its modules | one bundle, 326 kB |
+
+Memory over hours has one point so far: the next daemon of an app started from the source tree in channel `next`,
+one Claude tab, 9.5 hours of use on 03.12 — working set 88 MB, private 84 MB, 264 handles; no error line in
+`daemon.log` or `main.log`. The soak of plan 03 S1 continues this series.
+
+### Legacy bugs and intended differences
+
+- `renderer/theme.js` lost keys in the one-time copy of `localStorage` (section 7.1): **fixed in this branch** on 03.12
+  as divergence D-001, with a test. The ported check `t1315-moved` no longer fails by chance for this reason.
+- Two installed builds shared the notification CLSID and project automations: separated in channel `next`.
+- `THIRD-PARTY-NOTICES.txt` holds the entry for Effect 4.1.7 with the licence text (the status file said it was missing).
+
+### Questions of section 10 — answers received
+
+1 (`--lang=ru`): accepted. 2 (folder of the wrappers, fault injector): accepted; the install smoke test will assert
+that both wrapper files are installed (S1). 3 (`theme.js`): fixed here as D-001. 4: answered. 5 (soak switch): the
+Effect daemon becomes the default in channel `next`, `KERMACH_DAEMON_IMPL=legacy` switches back (S1). 6 (leftover
+daemons): the leftover guard in CI. 7 (strict input): the daemon stays lenient; strict input belongs to protocol v2.
+8 (empty catches, Scope per tab): both are steps of plan 03 (S4, S8).
+
+### Open
+
+- **Nightly repeat of the scenarios (plan 03 §4).** GitHub runs `schedule` and `workflow_dispatch` only for a workflow
+  file that is on the default branch (`main`). A file on `kermach-next` alone would never start. Not committed; needs
+  a decision: a small workflow file on `main` that checks out `kermach-next`, or a repeat run by hand.
+- Effect 4.2.0 is published; the branch is on 4.1.7. The upgrade is a commit of its own with green tests (plan 03 §5).
+
+---
+
+*Historical sections follow.*
 
 ## 1. Where the plan stands
 

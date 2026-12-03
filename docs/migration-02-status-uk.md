@@ -1,5 +1,9 @@
 # Migration 02 — стан на 02.12.2026
 
+**Історичні робочі нотатки.** Поточний стан — перший розділ `migration-02-report.uk.md`; чинний план —
+`plan-migration-03.md`. Відомі застарілі рядки тут: «10 прогонів поспіль» більше не ворота; запис про Effect у
+`THIRD-PARTY-NOTICES.txt` є.
+
 Проміжний звіт до `docs/plan-migration-02-corrected.md`. English: `migration-02-status.md`.
 Подробиці golden-набору: `test/golden/README.md`. Канал: `docs/channel-next.md`.
 

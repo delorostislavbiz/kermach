@@ -68,5 +68,11 @@ The baseline is recorded from the legacy daemon: `GOLDEN_RECORD=1 pnpm test test
 
 ## Not done yet
 
-Scenarios for the warm cases `t2029` and `t2046`; ten runs in a row as a CI step; transcripts of more than one
-conversation (sleep and wake, a Codex tab, two clients).
+Transcripts of more than one conversation (sleep and wake, a Codex tab, two clients).
+
+## Flaky tests
+
+No "N runs in a row" gate (plan 03 §4). A test that fails without a code change is fixed or listed in
+`test/quarantine.json` with a reason, a note and a date. A listed ported check gets one retry in `ported.cjs`; a listed
+scenario takes it through `quarantine()` of `test/quarantine.ts`. The retry must pass. Anything flaky that is not
+listed is a failure.

@@ -26,7 +26,7 @@ The intended shape:
   everything a session owns is released with it;
 - typed errors (`Data.TaggedError`), no empty catches, one runtime, explicit shutdown.
 
-## State on 02.12.2026
+## State on 03.12.2026
 
 The **behaviour** is ported: every scenario and ported check of ADR 0002 is green on `next`. The **shape** is partly there:
 
@@ -36,9 +36,9 @@ The **behaviour** is ported: every scenario and ported check of ADR 0002 is gree
 | Commands, hooks, timers of sleep and warm, terminal exit as signals in one queue of the daemon | done |
 | Pure core: hook parsers, input field, tab environment, pty arguments, meta merge, cursor keeping, title and state rules, **agent-state reducer** | done, unit-tested on two sources |
 | Services with fakes: `Log`, `ProcessTree`, `SessionStore`, `DaemonConfig` | done; they are passed as plain values, not yet provided as Effect layers |
-| Services `Pty`, `Screen` | not built: node-pty and xterm are used directly by `Session` |
-| Protocol schemas (Effect `Schema`) | not built; only the `hello` gate has typed errors |
-| `Session` as an actor with one inbox and its own Scope | not built: `Session` is the legacy class ported method by method; pty output, the title, OSC 9 and several timers change it straight from Node callbacks |
+| Services `Pty`, `Screen` | done since 02.12: `infra/Pty.ts` is the only file that touches node-pty, `infra/Screen.ts` the only one that builds an xterm terminal |
+| Protocol schemas (Effect `Schema`) | done since 03.12 for what the daemon sends (`core/protocol.ts`, used by tests only); what it receives is read leniently by `core/command.ts` |
+| `Session` as an actor with one inbox and its own Scope | partly: everything that changes a tab goes through one queue of the daemon (see the update below); `Session` is still the legacy class ported method by method and has no Scope of its own — plan 03 replaces it |
 | "No empty catches" | not met: `catch {}` with a comment, ported as they were |
 
 ## Why the port came before the shape
@@ -49,11 +49,12 @@ changed under it one part at a time.
 
 ## Consequences
 
-- Until `Session` has one inbox, the class of races named in the context is still possible in `next`. The
+- (Written before the update below; since 02.12 the output, the title, OSC 9 and the timers go through the queue.)
+  Until `Session` has one inbox, the class of races named in the context is still possible in `next`. The
   order of events is not the same as in the legacy daemon: there everything ran in Node callbacks, here a part goes
   through the queue and a part does not. Whether that makes races more or less likely was not measured.
-- The bundle is one file (`dist/daemon-next.cjs`, 329 kB) with Effect inside; `node-pty` and xterm are loaded at
-  run time. Effect has to be listed in `THIRD-PARTY-NOTICES.txt` before a release.
+- The bundle is one file (`dist/daemon-next.cjs`, 326 kB) with Effect inside; `node-pty` and xterm are loaded at
+  run time. Effect is listed in `THIRD-PARTY-NOTICES.txt`.
 - The group kill outside Windows is written and unit-tested with fakes, but has never run on a real system.
 - Two daemons live in the tree until the cutover; a fix of behaviour has to go into both, with a scenario.
 
