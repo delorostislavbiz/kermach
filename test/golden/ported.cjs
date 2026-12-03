@@ -95,6 +95,15 @@ console.log(
   `UI language: ${String(probe.stdout || '').trim() || 'unknown'} -> window checks ${russian ? 'run' : 'are skipped'}`,
 );
 
+/** Quarantined checks: "name/entry" → reason. A check that is not listed is never retried. */
+const QUARANTINE = new Map(
+  JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'quarantine.json'), 'utf8')).ported.map((q) => [
+    q.id,
+    q.reason,
+  ]),
+);
+/** @type {Set<string>} */
+const retried = new Set();
 let failed = 0;
 let skipped = 0;
 for (const [name, runtime, entry, needs, screen] of todo) {
@@ -156,6 +165,14 @@ for (const [name, runtime, entry, needs, screen] of todo) {
     `${ok ? 'ok  ' : 'FAIL'} ${name}/${entry}  ${Math.round((Date.now() - t0) / 1000)} s  exit ${r.status}${r.signal ? ` ${r.signal}` : ''}  ${last.slice(0, 160)}${left.length ? `  [left and killed: ${left.join(', ')}]` : ''}`,
   );
   if (!ok) {
+    // Flake policy (plan 03 §4): a check listed in test/quarantine.json gets one more run; the second run must pass.
+    const id = `${name}/${entry}`;
+    if (QUARANTINE.has(id) && !retried.has(id)) {
+      retried.add(id);
+      todo.push([name, runtime, entry, needs, screen]);
+      console.log(`      quarantined (${QUARANTINE.get(id)}): one retry at the end of the run`);
+      continue;
+    }
     failed++;
     const bad = lines.filter((l) => /^НЕТ/.test(l));
     console.log(
@@ -170,7 +187,8 @@ try {
 } catch {
   // a check may still hold a file for a moment; the folder is in TEMP
 }
-const ran = todo.length - skipped;
+const ran = todo.length - skipped - retried.size;
+if (retried.size) console.log(`retried once (quarantine): ${[...retried].join(', ')}`);
 console.log(
   failed
     ? `PORTED: FAILED (${failed} of ${ran})`
