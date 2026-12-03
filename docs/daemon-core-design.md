@@ -1,7 +1,7 @@
 # Daemon core — design note (plan 03, step S2)
 
 Status: **proposal, waiting for the owner's approval.** No code of S3–S8 is written. Based on the code at `75603b1`
-(`daemon/next`, 4 140 lines; `domain/Session.ts` 1 331 lines) and on Effect 4.1.7 as installed. Module names below were
+(`daemon/next`, 4 140 lines; `domain/Session.ts` 1 331 lines) and on Effect 4.1.7 as installed then (4.2.0 since the upgrade of 03.12; the names were checked again). Module names below were
 checked against the installed package: `Scope`, `Layer`, `FiberMap`, `Schedule`, `Stream`, `PubSub`, `Queue`, `Clock`,
 `Ref`, `ManagedRuntime`, `Context.Service`, `Effect.acquireRelease`; `TestClock` is in `effect/testing`.
 
@@ -194,7 +194,6 @@ takes over → S6 output path → S8 edges and errors.
    already tolerate that (they are polled); if a scenario shows a difference, the rows are attached to the signal that
    triggered the look. Acceptable?
 3. **Order S7 before S6 (§10).**
-4. **Effect 4.2.0.** Published; the branch is on 4.1.7. Upgrade before S3, as its own commit, so the new core is
-   written against one version.
+4. **Effect 4.2.0.** Done on 03.12 as its own commit, before S3: the new core is written against one version.
 5. **Runtime `Schema` for incoming commands** stays out (lenient reader `core/command.ts`), as answered for plan 02;
    `Schema` at run time only for hook bodies and `sessions.json` (S8).

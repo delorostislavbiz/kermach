@@ -36,7 +36,7 @@ Covered at the daemon level since 02.12 (older sections say otherwise): the warm
 once; the group kill outside Windows on a real system; windows, plugins, real `claude` and `codex`. The check
 `t-warm-tab` is skipped on GitHub runners (their window is too narrow) and runs locally only.
 
-### Metrics against legacy (03.12, one machine, 7 starts, median)
+### Metrics against legacy (03.12, one machine, 7 starts, median, Effect 4.1.7)
 
 | | legacy | next |
 |---|---|---|
@@ -55,7 +55,7 @@ one Claude tab, 9.5 hours of use on 03.12 — working set 88 MB, private 84 MB, 
 - `renderer/theme.js` lost keys in the one-time copy of `localStorage` (section 7.1): **fixed in this branch** on 03.12
   as divergence D-001, with a test. The ported check `t1315-moved` no longer fails by chance for this reason.
 - Two installed builds shared the notification CLSID and project automations: separated in channel `next`.
-- `THIRD-PARTY-NOTICES.txt` holds the entry for Effect 4.1.7 with the licence text (the status file said it was missing).
+- `THIRD-PARTY-NOTICES.txt` holds the entry for Effect 4.2.0 with the licence text (the status file said it was missing).
 
 ### Questions of section 10 — answers received
 
@@ -70,7 +70,7 @@ daemons): the leftover guard in CI. 7 (strict input): the daemon stays lenient; 
 - **Nightly repeat of the scenarios (plan 03 §4).** GitHub runs `schedule` and `workflow_dispatch` only for a workflow
   file that is on the default branch (`main`). A file on `kermach-next` alone would never start. Not committed; needs
   a decision: a small workflow file on `main` that checks out `kermach-next`, or a repeat run by hand.
-- Effect 4.2.0 is published; the branch is on 4.1.7. The upgrade is a commit of its own with green tests (plan 03 §5).
+- Effect was upgraded from 4.1.7 to 4.2.0 on 03.12 as a commit of its own (plan 03 §5): type check, unit tests, scenarios, smoke and the installer green in CI. Bundle 330 kB (was 326 kB). The metrics above were measured on 4.1.7.
 
 ---
 
