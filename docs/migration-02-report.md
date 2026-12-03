@@ -49,7 +49,7 @@ Errors in files pulled in from other folders are counted and not enforced.
 |---|---|---|---|
 | Scenarios: a real daemon, a real pty, the legacy client | `test/golden/scenarios` | 77 in 16 files | legacy (74; the 3 cross-version ones need the bundle) and next (77), Node and Electron-as-Node |
 | Ported checks of the maintainer (Tier A) | `test/golden/ported` | 21 entry points | legacy: 21; next: the 11 that depend on the daemon file |
-| Unit tests | `test/unit` | 357 | pure code of next, compared with the text of `daemon/daemon.js`; adapters with fakes; channel, daemon entry, installer languages |
+| Unit tests | `test/unit` | 386 | pure code of next, compared with the text of `daemon/daemon.js`; adapters with fakes; channel, daemon entry, installer languages |
 | App smoke | `test/smoke` | 2 starts of the app on one data folder (`run.cjs`); the updater by channel (`run-update.cjs`) | the real app from the source tree, hidden, own data folder, both channels |
 | Install smoke | `build/smoke-install.cjs` | install, run, update over a running daemon, uninstall | the built installer, in `release-win` only |
 
@@ -110,7 +110,7 @@ The pre-release `next-v1.0.9-1` was built before that and has no next daemon ins
 | Plan | State |
 |---|---|
 | 7.1 pure core | done: hook parsers, input field, tab environment, pty arguments, meta merge, cursor keeping, constants of states (guarded against `daemon.js` by a test), **agent-state reducer** for the state change and the title. The busy line of Codex is pure code since the evening of 02.12 (`core/codex-busy.ts`, 27 unit tests) — see 12 |
-| 7.1 protocol schemas (Effect `Schema`) | not built; only `hello` has typed errors |
+| 7.1 protocol schemas (Effect `Schema`) | built on 03.12 for what the daemon sends; what it receives is read softly by one pure function — see 13 and question 7 |
 | 7.2 services with fakes | done: `Log`, `ProcessTree`, `SessionStore`, `DaemonConfig` (passed as plain values, not as layers). `Pty` and `Screen` since the evening of 02.12 — see 12 |
 | 7.3 `Session` with one inbox and its own Scope | partly, since the evening of 02.12 (see 12): everything that changes a tab goes through one queue — of the daemon, not of the tab; no Scope of its own. In the build that was run: `Session` is the legacy class ported method by method. Commands, hooks, timers of sleep and warm and the exit of a terminal go through one queue of the daemon; pty output, the title, OSC 9 and several timers change `Session` from Node callbacks |
 | 7.4 one runtime, explicit `shutdown` | done |
@@ -194,6 +194,8 @@ The notification activator CLSID and project automations; both are separated in 
    app smoke test was being written; its cleanup could not find a daemon (the data folder is in the environment, not on
    the command line). The runner now asks the daemon to stop on its pipe. That these seven came from there is likely,
    not proven.
+7. Protocol schemas: the daemon does not validate incoming commands with a strict schema, because the legacy daemon
+   is soft and the app may depend on it (section 13). Is that acceptable, or should input become strict at the cutover?
 
 ## 11. Not done
 
@@ -233,3 +235,24 @@ and the three `warm-hand` scenarios). CI for this code is green, with the ported
 `attach`, `read` and `finish` stay in an xterm callback on purpose: a snapshot taken later, from a signal, could send
 the same output twice (ADR 0003). Open: protocol schemas, a Scope per tab, the empty catches, bundle size and start
 time measured again.
+
+## 13. Protocol: commands read softly, answers and events described (03.12)
+
+Before touching the reading of commands, the answers of the legacy daemon to 46 wrong commands were recorded
+(`test/golden/scenarios/crooked.test.mts`, `test/golden/transcripts/crooked.json`): a missing or mistyped field, an
+unknown command, extra fields, a line that is not an object. The record shows a soft daemon: no `sid` gives "нет
+терминала undefined"; `write` with a number writes its text; `resize` and `attach` with wrong sizes answer `ok`;
+`update` keeps a number or `null` as the title; `sleep` takes "15" as 15; unknown fields are ignored; a line that is a
+number, an array or a text gets no answer, `null` gets "ошибка демона".
+
+- `daemon/next/core/command.ts` — one pure function reads the fields of a command with these rules and error texts.
+  The next daemon uses it after the checks of `hello`, shutdown and "no such terminal". 10 unit tests; 12 mutations: all
+  12 red in the unit tests, 9 red in the scenario (the other 3 change nothing a client can see).
+- `daemon/next/core/protocol.ts` — Effect `Schema` for a session, every event and every answer. Checked in unit tests
+  against the frames recorded from the legacy daemon (the conversation of `session.jsonl` and the answers of
+  `crooked.json`). The running daemon does not validate with it: no cost per message, the bundle does not grow.
+  Limit: an answer with `ok: true` and unknown extra fields still fits (the last variant of the union is `{ ok: true }`).
+- Run on 03.12 00:57 with this code: next **77 of 77** on Node and on Electron-as-Node, legacy **455 passed, 5 skipped**.
+  Second measurement: 20 MB in 1030 ms against 948 ms on legacy; echo 0.41 ms against 0.35 ms (median).
+
+Not covered yet: `create` with wrong fields compared with `sessions.json`; a wrong command while the daemon stops.
