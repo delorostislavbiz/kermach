@@ -22,6 +22,7 @@ import ownRoot from '../own-root.js';
 import { Session, type Peer } from './domain/Session.ts';
 import { livePty } from './infra/Pty.ts';
 import { liveScreens } from './infra/Screen.ts';
+import { readCommand } from './core/command.ts';
 import { mergeMeta } from './core/merge-meta.ts';
 import { onHook, type HookCtx } from './domain/hooks.ts';
 import { makeHookFiles } from './infra/HookFiles.ts';
@@ -448,6 +449,9 @@ const daemon = Effect.gen(function* () {
       const s = sessions.get(msg.sid);
       if (NEEDS_SESSION.has(cmd) && !s) return fail(c, id, `нет терминала ${msg.sid}`);
       // Без номера корня терминала в списке нет (t909).
+      // Поля команды читает одно место (core/command.ts) — мягко, как прежний демон.
+      const q = readCommand(msg);
+      if (q.cmd === 'error') return fail(c, id, q.error);
       if (cmd === 'list')
         return reply(c, id, { sessions: [...sessions.values()].filter((x) => x.ready).map((x) => x.info()) });
       if (cmd === 'create') {
@@ -462,18 +466,18 @@ const daemon = Effect.gen(function* () {
         return;
       }
       if (s && cmd === 'write') {
-        s.input(String(msg.data));
+        if (q.cmd === 'write') s.input(q.data);
         return reply(c, id);
       }
       if (s && cmd === 'read') {
-        void s.read(msg.format).then(
+        void s.read(q.cmd === 'read' ? (q.format as string | undefined) : undefined).then(
           (text) => reply(c, id, { text }),
           () => fail(c, id, 'вывод не прочитан'),
         );
         return;
       }
       if (s && cmd === 'attach') {
-        if (msg.cols && msg.rows) s.resize(msg.cols, msg.rows);
+        if (q.cmd === 'attach' && q.size) s.resize(q.size.cols, q.size.rows);
         return s.attach(c.peer, id);
       }
       if (s && cmd === 'detach') {
@@ -481,22 +485,23 @@ const daemon = Effect.gen(function* () {
         return reply(c, id);
       }
       if (s && cmd === 'resize') {
-        s.resize(msg.cols, msg.rows);
+        if (q.cmd === 'resize') s.resize(q.cols, q.rows);
         return reply(c, id);
       }
       if (s && cmd === 'update') {
         const was = s.agent;
-        for (const k of ['title', 'color', 'icon', 'project']) if (k in msg) s.desc[k] = msg[k];
-        if (msg.meta && typeof msg.meta === 'object') s.desc.meta = mergeMeta(s.desc.meta || {}, msg.meta);
+        const u = q.cmd === 'update' ? q : { fields: [], meta: null, titleGiven: false };
+        for (const [k, v] of u.fields) s.desc[k] = v;
+        if (u.meta) s.desc.meta = mergeMeta(s.desc.meta || {}, u.meta);
         if (was !== s.agent) s.agentChanged(was);
         // Имя дали вручную — оно главнее заголовка от программы.
-        if ('title' in msg) s.desc.titleManual = true;
+        if (u.titleGiven) s.desc.titleManual = true;
         saveSessions();
         broadcast({ ev: 'updated', session: s.info() });
         return reply(c, id, { session: s.info() });
       }
       // Окно узнало агента в простом терминале или его выход (t1858).
-      if (s && cmd === 'runs') return reply(c, id, { runs: s.setRuns(msg.runs) });
+      if (s && q.cmd === 'runs') return reply(c, id, { runs: s.setRuns(q.runs) });
       if (s && cmd === 'seen') {
         // Окно открыло вкладку на экране (t1470): «не смотрел» снят. Рассылка — только при смене.
         if (s.unseen) {
@@ -515,9 +520,7 @@ const daemon = Effect.gen(function* () {
       }
       // Порог сна вкладок Claude из «Настроек» (t1771): минуты, 0 — не усыплять. Переменная главнее — ответ называет действующий порог.
       if (cmd === 'sleep') {
-        const n = Number(msg.min);
-        if (!Number.isFinite(n) || n < 0 || n > 1440)
-          return fail(c, id, `порог сна — минуты от 0 до 1440, пришло ${msg.min}`);
+        const n = q.cmd === 'sleep' ? q.min : 0;
         if (SLEEP_ENV === null && n !== sleepMin) {
           log(
             `порог сна вкладок Claude: ${n ? `${n} мин` : 'не усыплять'} (было ${sleepMin ? `${sleepMin} мин` : 'не усыплять'}), клиент ${c.role} ${c.name}`,
@@ -534,10 +537,9 @@ const daemon = Effect.gen(function* () {
             args: [],
             check: { args: [], state: 'off', version: '', why: 'у демона нет хука Codex', at: Date.now() },
           });
-        const pre = Array.isArray(msg.pre) ? msg.pre.map(String) : [];
-        if (typeof msg.file !== 'string' || !msg.file) return fail(c, id, 'нет программы Codex');
-        const dir = typeof msg.cwd === 'string' && msg.cwd ? msg.cwd : os.homedir();
-        void hookFiles.codexHookCheck(codexHookArgs, msg.file, pre, dir, msg.again === true).then(
+        const h = q.cmd === 'codexHook' ? q : { pre: [], file: '', cwd: '', again: false };
+        if (!h.file) return fail(c, id, 'нет программы Codex');
+        void hookFiles.codexHookCheck(codexHookArgs, h.file, [...h.pre], h.cwd || os.homedir(), h.again).then(
           (r) => reply(c, id, { args: r.args, check: r }),
           (e) => fail(c, id, String(e)),
         );
