@@ -4,7 +4,7 @@
 //
 // Steps: silent install into a temp folder -> files, exe version info, shortcut AUMID, uninstall record ->
 // installed exe in Node mode on an isolated data dir and pipe: daemon, shell tab, shutdown ->
-// the same with KERMACH_DAEMON_IMPL=next: the process is dist/daemon-next.cjs (the build for the manual soak, 7.7) ->
+// the daemon process is dist/daemon-next.cjs by default (plan 03 S1); with KERMACH_DAEMON_IMPL=legacy it is daemon.js ->
 // update over a running daemon: /S must refuse with code 4, /S /CLOSEAPP must update ->
 // silent uninstall -> nothing left: files, shortcuts, record, processes. The data dir must survive.
 'use strict';
@@ -145,6 +145,9 @@ try {
     'resources/app/package.json',
     'resources/app/daemon/daemon.js',
     'resources/app/dist/daemon-next.cjs',
+    // The bundled daemon reads these two wrappers from daemon/ beside dist/.
+    'resources/app/daemon/claude-statusline.js',
+    'resources/app/daemon/codex-hook.js',
     'resources/app/main/main.js',
     'resources/app/node_modules/node-pty/prebuilds/win32-x64/conpty.node',
     'resources/app/node_modules/@xterm/headless/package.json',
@@ -176,8 +179,8 @@ try {
   sleep(2000);
   check('daemon gone after shutdown', mine().length === 0, mine().join(' ; ').slice(0, 300));
 
-  // 3b. The switch of plan 7: with KERMACH_DAEMON_IMPL=next the installed app starts the Effect daemon.
-  const NEXT = { KERMACH_DAEMON_IMPL: 'next' };
+  // 3b. Plan 03 S1: in channel next the installed app starts the Effect daemon by default.
+  const NEXT = {};
   const n = runClient('stay', NEXT);
   check('next: daemon started with a tab that answers', !n.error && n.answers === true, n.error || '');
   check('next: the daemon process is dist/daemon-next.cjs', mine().filter(isNextDaemon).length === 1, shown());
@@ -187,11 +190,22 @@ try {
   sleep(2000);
   check('next: daemon gone after shutdown', mine().length === 0, shown());
 
-  // 4. Update over a running daemon — the most fragile part of the installer.
+  // 3c. The way back: KERMACH_DAEMON_IMPL=legacy starts the legacy daemon.
+  const LEGACY = { KERMACH_DAEMON_IMPL: 'legacy' };
+  const l = runClient('stay', LEGACY);
+  check('legacy: daemon started with a tab that answers', !l.error && l.answers === true, l.error || '');
+  check('legacy: the daemon process is daemon/daemon.js', mine().filter(isLegacyDaemon).length === 1, shown());
+  check('legacy: no Effect daemon beside it', !mine().some(isNextDaemon), shown());
+  const l2 = runClient('shutdown', LEGACY);
+  check('legacy: a second client finds it running', !l2.error && l2.via === 'already running', l2.error || l2.via);
+  sleep(2000);
+  check('legacy: daemon gone after shutdown', mine().length === 0, shown());
+
+  // 4. Update over a running daemon — the most fragile part of the installer. The daemon is the default one: Effect.
   const b = runClient('stay');
   check(
-    'without the switch the daemon is the legacy one',
-    mine().some(isLegacyDaemon) && !mine().some(isNextDaemon),
+    'without the switch the daemon is the Effect one',
+    mine().some(isNextDaemon) && !mine().some(isLegacyDaemon),
     shown(),
   );
   check('daemon running again with a tab', !b.error && b.terminals === 1, b.error || `terminals ${b.terminals}`);

@@ -56,6 +56,30 @@ describe('daemonEntry', () => {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
+  it('channel next: the Effect daemon is the default, KERMACH_DAEMON_IMPL=legacy switches back (plan 03 S1)', () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-entry-'));
+    const dir = path.join(tmp, 'resources', 'app', 'daemon');
+    fs.mkdirSync(path.join(dir, '..', 'dist'), { recursive: true });
+    fs.mkdirSync(dir);
+    const next = path.join(dir, '..', 'dist', 'daemon-next.cjs');
+    fs.writeFileSync(next, '');
+    try {
+      expect(daemonEntry({ env: { KERMACH_CHANNEL: 'next' }, dir })).toBe(next);
+      expect(daemonEntry({ env: {}, dir, channel: 'next' })).toBe(next);
+      expect(daemonEntry({ env: { KERMACH_CHANNEL: 'next', KERMACH_DAEMON_IMPL: 'legacy' }, dir })).toBe(
+        path.join(dir, 'daemon.js'),
+      );
+      // The stable channel keeps the legacy daemon unless it is asked for the Effect one.
+      expect(daemonEntry({ env: { KERMACH_CHANNEL: '' }, dir })).toBe(path.join(dir, 'daemon.js'));
+      expect(daemonEntry({ env: {}, dir, channel: '' })).toBe(path.join(dir, 'daemon.js'));
+      expect(daemonEntry({ env: { KERMACH_CHANNEL: 'other' }, dir })).toBe(path.join(dir, 'daemon.js'));
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+  it('channel next without the bundle stays on legacy', () => {
+    expect(daemonEntry({ env: { KERMACH_CHANNEL: 'next' }, dir: DEV })).toBe(path.join(DEV, 'daemon.js'));
+  });
   it('KERMACH_DAEMON_IMPL=next without the bundle stays on legacy', () => {
     expect(daemonEntry({ env: { KERMACH_DAEMON_IMPL: 'next' }, dir: DEV })).toBe(path.join(DEV, 'daemon.js'));
   });

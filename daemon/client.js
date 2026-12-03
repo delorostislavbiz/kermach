@@ -224,16 +224,21 @@ async function connectSettled(o) {
  * [kermach-next] The daemon file to start. `KERMACH_DAEMON_ENTRY` replaces it for tests of another daemon build.
  * An installed app ignores the variable: its code lies in `resources\app`, and nothing in the environment of the user
  * or of a tab may point the app, or the CLI of the installed app, at another file.
- * @param {{ env?: NodeJS.ProcessEnv, dir?: string }} [o] for tests
+ * @param {{ env?: NodeJS.ProcessEnv, dir?: string, channel?: string }} [o] for tests
  */
 function daemonEntry(o = {}) {
   const dir = o.dir || __dirname;
   const other = String((o.env || process.env).KERMACH_DAEMON_ENTRY || '');
   const installed = /[\\/]resources[\\/]app[\\/]/i.test(dir + path.sep);
   if (other && !installed && path.isAbsolute(other) && fs.existsSync(other)) return other;
-  // The switch of plan 7: KERMACH_DAEMON_IMPL=next starts the Effect daemon when its bundle is there, otherwise legacy.
+  // The switch (plan 03 S1). Channel `next`: the Effect daemon is the default, KERMACH_DAEMON_IMPL=legacy switches back.
+  // Stable channel: the legacy daemon is the default, KERMACH_DAEMON_IMPL=next switches. Without the bundle — legacy.
   const next = path.join(dir, '..', 'dist', 'daemon-next.cjs');
-  if (require('./platform').envOf(o.env || process.env, 'DAEMON_IMPL') === 'next' && fs.existsSync(next)) return next;
+  const platform = require('./platform');
+  const impl = platform.envOf(o.env || process.env, 'DAEMON_IMPL');
+  const channel = o.channel !== undefined ? o.channel : platform.channelOf(o.env || process.env);
+  const wantNext = impl === 'next' || (channel === 'next' && impl !== 'legacy');
+  if (wantNext && fs.existsSync(next)) return next;
   return path.join(dir, 'daemon.js');
 }
 

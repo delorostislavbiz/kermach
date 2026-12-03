@@ -73,7 +73,7 @@ jobs:
           "dir=$dir" >> $env:GITHUB_OUTPUT
           "version=$v" >> $env:GITHUB_OUTPUT
 
-      # The installer holds both daemons: the legacy one is the default, KERMACH_DAEMON_IMPL=next starts this one.
+      # The installer holds both daemons: in channel next this one is the default, KERMACH_DAEMON_IMPL=legacy starts the old one.
       - name: Build the Effect daemon
         run: pnpm run build:daemon
 
@@ -110,7 +110,7 @@ jobs:
           @"
           **Unsigned experimental build.** Windows SmartScreen will warn about it.
           Installs as *Kermach Next* beside a stable Kermach: own folder, data dir and daemon; no in-app updates, no automations.
-          Holds both daemons: the legacy one runs by default, the Effect daemon runs when the user variable KERMACH_DAEMON_IMPL is set to next.
+          Holds both daemons: the Effect daemon runs by default; the legacy one runs when the user variable KERMACH_DAEMON_IMPL is set to legacy.
 
           - version: $version
           - commit: ${{ github.sha }}

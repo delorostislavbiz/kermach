@@ -65,3 +65,11 @@ strings in four languages in `renderer/`.
 - `test/unit/channel.test.mts` — names, data dir, real `protocol.js` in both channels, scheduler gate, CLSID
 - `test/smoke/run-update.cjs` — updater in both channels, inside Electron, offline
 - `test/smoke/run.cjs` — the whole app; with `KERMACH_CHANNEL=next` also asserts that automation events are not attached
+
+## Which daemon starts (plan 03 S1)
+
+In channel `next` the app starts the Effect daemon (`dist/daemon-next.cjs`) by default. The user variable
+`KERMACH_DAEMON_IMPL=legacy` switches back to `daemon/daemon.js`; a build without the bundle starts the legacy daemon.
+In the stable channel nothing changed: legacy by default, `KERMACH_DAEMON_IMPL=next` switches. The rule is in
+`daemon/client.js` (`daemonEntry`), unit-tested in `test/unit/daemon-entry.test.mts`; the install smoke test starts the
+installed app both ways. A running daemon is not replaced by a change of the variable: stop it first.
