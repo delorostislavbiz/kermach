@@ -11,7 +11,7 @@
     "check": "vp check",
     "test": "vp test run --passWithNoTests",
     "build:daemon": "vp pack",
-    "test:smoke": "node test/smoke/run.cjs && node test/smoke/run-update.cjs",
+    "test:smoke": "node test/smoke/run.cjs && node test/smoke/run-update.cjs && node test/smoke/run-theme.cjs",
     "dist:win": "node build/stage.mts",
     "test:golden": "node test/golden/ported.cjs"
   },

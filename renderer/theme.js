@@ -8,10 +8,19 @@
 // Ключи localStorage до t1307 — terminalus.*: один раз копируются в kermach.*, старые остаются (откат на прошлую версию их найдёт).
 // Один раз — по метке kermach.moved (t1315): ключ, который программа сняла removeItem, иначе вернулся бы из старого при следующем открытии окна.
 try {
-  if (localStorage.getItem('kermach.moved') === null) for (let i = 0; i < localStorage.length; i++) {
-    const k = localStorage.key(i) || '';
-    const to = k.startsWith('terminalus.') ? `kermach.${k.slice(11)}` : '';
-    if (to && localStorage.getItem(to) === null) localStorage.setItem(to, /** @type {string} */ (localStorage.getItem(k)));
+  if (localStorage.getItem('kermach.moved') === null) {
+    // D-001 (kermach-next): the old keys are collected first, then copied. setItem inside the walk over
+    // localStorage.key(i) changes the order of the keys, and some were skipped (test/smoke/theme-moved.cjs).
+    /** @type {string[]} */
+    const old = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i) || '';
+      if (k.startsWith('terminalus.')) old.push(k);
+    }
+    for (const k of old) {
+      const to = `kermach.${k.slice(11)}`;
+      if (localStorage.getItem(to) === null) localStorage.setItem(to, /** @type {string} */ (localStorage.getItem(k)));
+    }
   }
   localStorage.setItem('kermach.moved', '1');
 } catch {}
