@@ -1,0 +1,98 @@
+// Leftover guard (plan 03 §4): after the tests no process started by them may be alive — a daemon, Electron, a shell,
+// a fake agent. It only reports: it never kills, and it never picks a process by its name alone, because a developer
+// machine runs the real app under the same names.
+//   node scripts/leftover-guard.cjs before <file>   — remember the processes that exist now
+//   node scripts/leftover-guard.cjs after <file>    — exit 1 when a process that is not in the list belongs to this tree
+// "Belongs": its program file or its command line points into this repository or into a test folder in the temp dir
+// (kermach-golden-, kermach-smoke-, kermach-ported-, kermach-theme-moved-, kermach-measure-).
+'use strict';
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { execFileSync } = require('child_process');
+
+const ROOT = path.join(__dirname, '..');
+const TEMP_MARKS = ['kermach-golden-', 'kermach-smoke-', 'kermach-ported-', 'kermach-theme-moved-', 'kermach-measure-'];
+
+/** Every process: pid, parent, name, program file, command line. */
+function list() {
+  if (process.platform !== 'win32') {
+    return execFileSync('ps', ['-eo', 'pid=,ppid=,args='], { encoding: 'utf8' })
+      .split('\n')
+      .map((l) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(l))
+      .filter(Boolean)
+      .map((m) => ({ pid: Number(m[1]), ppid: Number(m[2]), name: m[3].split(' ')[0], exe: '', cmd: m[3] }));
+  }
+  // One line per process; the texts go as base64 of UTF-8: a command line may hold any character and the console
+  // encoding of the machine is not known.
+  const q =
+    'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId)|$($_.ParentProcessId)|" + ' +
+    '[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("$($_.Name)`t$($_.ExecutablePath)`t$($_.CommandLine)")) }';
+  const raw = execFileSync('powershell', ['-NoProfile', '-Command', q], {
+    encoding: 'latin1',
+    windowsHide: true,
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  return raw
+    .split(/\r?\n/)
+    .map((l) => /^(\d+)\|(\d+)\|([A-Za-z0-9+/=]*)$/.exec(l.trim()))
+    .filter(Boolean)
+    .map((m) => {
+      const [name = '', exe = '', ...cmd] = Buffer.from(m[3], 'base64').toString('utf8').split('\t');
+      return { pid: Number(m[1]), ppid: Number(m[2]), name, exe, cmd: cmd.join('\t') };
+    });
+}
+
+/**
+ * Processes that are new since `before` and belong to this tree. Pure: the lists come from the caller.
+ * @param {{pid:number,ppid:number,name:string,exe:string,cmd:string}[]} now
+ * @param {number[]} before @param {{root:string,temp:string,self:number}} o
+ */
+function leftovers(now, before, o) {
+  const known = new Set(before);
+  const byPid = new Map(now.map((p) => [p.pid, p]));
+  // The guard itself and the shells that started it are not leftovers.
+  const mine = new Set();
+  for (let p = byPid.get(o.self), n = 0; p && n < 64; p = byPid.get(p.ppid), n++) mine.add(p.pid);
+  const norm = (s) => s.replace(/\\/g, '/').toLowerCase();
+  const root = norm(o.root);
+  const temp = norm(o.temp);
+  return now.filter((p) => {
+    if (known.has(p.pid) || mine.has(p.pid)) return false;
+    const text = norm(`${p.exe} ${p.cmd}`);
+    return text.includes(root) || TEMP_MARKS.some((m) => text.includes(`${temp}/${m}`));
+  });
+}
+
+module.exports = { leftovers, TEMP_MARKS };
+
+if (require.main === module) {
+  const [mode, file] = process.argv.slice(2);
+  if ((mode !== 'before' && mode !== 'after') || !file) {
+    console.error('usage: node scripts/leftover-guard.cjs before|after <file>');
+    process.exit(2);
+  }
+  const now = list();
+  if (mode === 'before') {
+    fs.writeFileSync(file, JSON.stringify(now.map((p) => p.pid)));
+    console.log(`leftover-guard: ${now.length} processes remembered`);
+    process.exit(0);
+  }
+  const before = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const o = { root: ROOT, temp: os.tmpdir(), self: process.pid };
+  let left = leftovers(now, before, o);
+  // A daemon that was asked to stop kills its process trees first and exits half a second later: a process that is
+  // on its way out is not a leftover. Two more looks, 4 s apart; reported is what is alive in all three.
+  for (let i = 0; i < 2 && left.length; i++) {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 4000);
+    const still = new Set(leftovers(list(), before, o).map((p) => p.pid));
+    left = left.filter((p) => still.has(p.pid));
+  }
+  if (!left.length) {
+    console.log('leftover-guard: ok — no process of the tests is alive');
+    process.exit(0);
+  }
+  console.error(`leftover-guard: ${left.length} process(es) of the tests are still alive:`);
+  for (const p of left) console.error(`  pid ${p.pid} (parent ${p.ppid}) ${p.name}  ${p.cmd.slice(0, 220)}`);
+  process.exit(1);
+}
