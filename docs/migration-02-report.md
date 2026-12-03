@@ -47,7 +47,7 @@ Errors in files pulled in from other folders are counted and not enforced.
 
 | Kind | Where | Count | Runs on |
 |---|---|---|---|
-| Scenarios: a real daemon, a real pty, the legacy client | `test/golden/scenarios` | 77 in 16 files | legacy (74; the 3 cross-version ones need the bundle) and next (77), Node and Electron-as-Node |
+| Scenarios: a real daemon, a real pty, the legacy client | `test/golden/scenarios` | 78 in 16 files | legacy (75; the 3 cross-version ones need the bundle) and next (78), Node and Electron-as-Node |
 | Ported checks of the maintainer (Tier A) | `test/golden/ported` | 21 entry points | legacy: 21; next: the 11 that depend on the daemon file |
 | Unit tests | `test/unit` | 386 | pure code of next, compared with the text of `daemon/daemon.js`; adapters with fakes; channel, daemon entry, installer languages |
 | App smoke | `test/smoke` | 2 starts of the app on one data folder (`run.cjs`); the updater by channel (`run-update.cjs`) | the real app from the source tree, hidden, own data folder, both channels |
@@ -98,7 +98,7 @@ Covered since 02.12 (was in this list): the flush of a delayed write of `session
 
 ## 5. Daemon on Effect
 
-`daemon/next/main.ts` → `vp pack` → `dist/daemon-next.cjs` (329 kB, Effect inside; `node-pty` and xterm are loaded at
+`daemon/next/main.ts` → `vp pack` → `dist/daemon-next.cjs` (326 kB, Effect inside; `node-pty` and xterm are loaded at
 run time). `daemon/daemon.js` got type annotations in comments in Phase 1 and no change of code. The app takes the bundle by `KERMACH_DAEMON_IMPL=next` or, in a
 development tree only, by `KERMACH_DAEMON_ENTRY` (an installed app ignores it). Since 02.12 `release-win` builds the bundle and puts it into the installer
 (a missing bundle fails the build), and the install smoke test starts the installed app both ways: without the
@@ -121,17 +121,17 @@ difference; whether races became more or less likely was not measured.
 
 ### 5.2 Metrics against legacy
 
-One machine, 7 starts each, median; `test`-like isolation (own data folder and pipe). Script and raw output are not in
+One machine, 7 starts each, median, measured again on 03.12 after the rebuild of section 12 and 13; `test`-like isolation (own data folder and pipe). Script and raw output are not in
 the repository.
 
 | | legacy | next |
 |---|---|---|
-| Start to the answer to `hello`, Electron-as-Node | 149 ms | 172 ms |
-| Start to the answer to `hello`, Node | 170 ms | 202 ms |
-| Working set, no terminals, Electron-as-Node | 44.5 MB | 45.3 MB |
-| Working set, 10 shell terminals, Electron-as-Node | 132.9 MB | 133.6 MB |
+| Start to the answer to `hello`, Electron-as-Node | 145 ms | 173 ms |
+| Start to the answer to `hello`, Node | 165 ms | 187 ms |
+| Working set, no terminals, Electron-as-Node | 44.3 MB | 45.3 MB |
+| Working set, 10 shell terminals, Electron-as-Node | 132.9 MB | 133.9 MB |
 | CPU in 20 s idle, no terminals | 0 s | 0 s |
-| File | `daemon.js` 184 kB plus its modules | one bundle, 329 kB |
+| File | `daemon.js` 184 kB plus its modules | one bundle, 326 kB |
 
 **Not measured:** memory growth over hours (`t1752`).
 
@@ -255,4 +255,16 @@ number, an array or a text gets no answer, `null` gets "ошибка демон�
 - Run on 03.12 00:57 with this code: next **77 of 77** on Node and on Electron-as-Node, legacy **455 passed, 5 skipped**.
   Second measurement: 20 MB in 1030 ms against 948 ms on legacy; echo 0.41 ms against 0.35 ms (median).
 
-Not covered yet: `create` with wrong fields compared with `sessions.json`; a wrong command while the daemon stops.
+Added after that run: `create` with wrong and unknown fields — the answer and the entry of `sessions.json` are recorded
+from legacy (`crooked-create.json`): a number as the title and a text as `meta` are kept as they came, `color: null`
+becomes `''`, an unknown field is dropped, sizes given as text become numbers. Next gives the same.
+
+A wrong command while the daemon stops cannot be checked on the same connection: both daemons close the client
+connections at once when they stop, no answer comes. The scenario was written, failed the same way on both, and removed.
+
+Final runs on 03.12 on this code: next **78 of 78** on Node and on Electron-as-Node, legacy **461 passed, 5
+skipped**. Ten full runs of the scenarios in a row on next: 10 of 10 on Node and 10 of 10 on Electron-as-Node.
+
+Left as it is, on purpose: the 22 empty `catch` blocks (each is narrow — a closed file, an exited process, a closed
+connection — and logging there would add lines the legacy daemon does not write); a tab has no Effect `Scope` of its
+own (its timers are cleared in one loop by `finish()`, covered by a unit test and a mutation).
