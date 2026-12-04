@@ -30,8 +30,12 @@ const open = async (o: Record<string, unknown>, config: object = {}): Promise<st
 };
 const emit = async (text: string, n = -1): Promise<void> => {
   w.ptys.at(n)!.emit(text);
-  await w.screensSettled();
-  await w.settle(2);
+  // The output is a signal: the daemon gives it to the screen a turn later, and the screen may post a signal of its
+  // own. Two rounds, so that what follows sees the text on the screen.
+  for (let i = 0; i < 2; i++) {
+    await w.settle();
+    await w.screensSettled();
+  }
 };
 const states = (): [string, string][] => c.frames.filter((f) => f.ev === 'state').map((f) => [f.state, f.by]);
 

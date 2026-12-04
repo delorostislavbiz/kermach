@@ -35,8 +35,12 @@ const pass = async (ms: number): Promise<void> => {
 };
 const draw = async (text: string): Promise<void> => {
   w.ptys.at(-1)!.emit(text);
-  await w.screensSettled();
-  await w.settle(2);
+  // The output is a signal: the daemon gives it to the screen a turn later, and the screen may post a signal of its
+  // own. Two rounds, so that what follows sees the text on the screen.
+  for (let i = 0; i < 2; i++) {
+    await w.settle();
+    await w.screensSettled();
+  }
 };
 const hook = async (sid: string, name: string): Promise<void> => {
   w.hook('claude', { hook_event_name: name }, sid);
