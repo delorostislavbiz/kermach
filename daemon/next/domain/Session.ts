@@ -813,7 +813,7 @@ export class Session {
     this.warmTurn = null;
     if (this.state) {
       this.state = '';
-      this.stateAt = new Date().toISOString();
+      this.stateAt = new Date(this.deps.now()).toISOString();
       this.deps.broadcast({ ev: 'state', sid: this.sid, state: '', by: 'runs', at: this.stateAt });
     }
     return runs;
@@ -1008,7 +1008,7 @@ export class Session {
       `терминал ${this.sid}: вид ${was || 'нет'} → ${this.agent || 'нет'}, состояние ${this.state} → нет (kind)`,
     );
     this.state = '';
-    this.stateAt = new Date().toISOString();
+    this.stateAt = new Date(this.deps.now()).toISOString();
     this.deps.broadcast({ ev: 'state', sid: this.sid, state: '', by: 'kind', at: this.stateAt });
   }
 

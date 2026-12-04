@@ -22,6 +22,8 @@ export interface HookCtx {
   readonly broadcast: (msg: unknown) => void;
   readonly saveSessions: () => void;
   readonly shuttingDown: () => boolean;
+  /** The time of the daemon (plan 03 S5). */
+  readonly now: () => number;
 }
 
 function newId(
@@ -36,6 +38,7 @@ function newId(
     `вкладка ${s.sid}: разговор ${key === 'claudeSessionId' ? 'Claude' : 'Codex'} ${meta[key] || 'нет'} → ${sessionId} (${why})`,
   );
   s.desc.meta = { ...meta, [key]: sessionId };
+  // On the system clock: it is compared with the start time that Claude itself reports in its status line.
   if (key === 'claudeSessionId') s.claudeIdAt = Date.now();
   if (!ctx.shuttingDown()) ctx.saveSessions();
   ctx.broadcast({ ev: 'updated', session: s.info() });
@@ -87,7 +90,7 @@ export function onHook(ctx: HookCtx, source: string, e: any, tabKey: string): vo
   // Строка состояния — не событие: она обновляется много раз за ответ. Ни s.hook, ни рассылки hook, если номер тот же.
   if (event === STATUS_EVENT) {
     // Проснувшийся claude нарисовал поле (t1751): по строке состояния ему отдаётся придержанный ввод.
-    if (source === 'claude') s.statusAt = Date.now();
+    if (source === 'claude') s.statusAt = ctx.now();
     // Запущена раньше прошлой смены номера — это строка прежнего разговора, пришедшая с опозданием.
     const startedAt = Number(e.startedAt) || 0;
     if (
@@ -104,7 +107,7 @@ export function onHook(ctx: HookCtx, source: string, e: any, tabKey: string): vo
     newId(ctx, s, 'claudeSessionId', sessionId, 'строка состояния');
     // Номер сменился (/clear) — Claude ждёт вопроса, прежнее состояние уже неправда.
     if (had) {
-      s.settleUntil = Date.now() + SETTLE_MS;
+      s.settleUntil = ctx.now() + SETTLE_MS;
       s.setState('done', 'clear');
     }
     return;
@@ -131,7 +134,7 @@ export function onHook(ctx: HookCtx, source: string, e: any, tabKey: string): vo
   if (s.warmTurn && (event === 'UserPromptSubmit' || event === 'Stop')) {
     // Поздний кадр спиннера после Stop (t1841, d813): без settleUntil он вернул бы «работает» по заголовку и сдвинул stateAt.
     if (event === 'Stop') {
-      s.settleUntil = Date.now() + SETTLE_MS;
+      s.settleUntil = ctx.now() + SETTLE_MS;
       s.setState('done', 'hook');
     }
     return;
@@ -154,7 +157,7 @@ export function onHook(ctx: HookCtx, source: string, e: any, tabKey: string): vo
   // Память раньше permOf (t1898): токен из этой же команды или прошлой просьбы скрыт.
   const hook = same
     ? (s.hook as Record<string, any>)
-    : { event, at: new Date().toISOString(), sessionId, source, ...permOf(event, e, s.cmdSecrets) };
+    : { event, at: new Date(ctx.now()).toISOString(), sessionId, source, ...permOf(event, e, s.cmdSecrets) };
   s.hook = hook;
   const said = talkOf(event, e, s.cmdSecrets);
   if (said) s[said.key] = { text: said.text, at: hook.at, ...(said.ask ? { ask: said.ask } : {}) };
@@ -166,7 +169,7 @@ export function onHook(ctx: HookCtx, source: string, e: any, tabKey: string): vo
         : ''
       : HOOK_STATE[event];
   if (state) {
-    s.settleUntil = state === 'working' ? 0 : Date.now() + SETTLE_MS;
+    s.settleUntil = state === 'working' ? 0 : ctx.now() + SETTLE_MS;
     s.setState(state, 'hook');
   }
 }
