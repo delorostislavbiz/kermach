@@ -4,8 +4,6 @@
 // `shutdown` that kills the trees. Not done: attach/detach, resize, update, agent states, hook receiver, sleep, warm.
 // Every command that is not ported answers `не перенесено: <cmd>` — never a silent success.
 import fs from 'node:fs';
-import http from 'node:http';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -26,6 +24,8 @@ import { readCommand } from './core/command.ts';
 import { mergeMeta } from './core/merge-meta.ts';
 import { onHook, type HookCtx } from './domain/hooks.ts';
 import { makeHookFiles } from './infra/HookFiles.ts';
+import { livePipeServer, type ClientPort } from './infra/PipeServer.ts';
+import { liveHookServer } from './infra/HookServer.ts';
 
 const { PROTOCOL_VERSION, PIPE, LEGACY_PIPE, DATA_DIR, KEY_FILE, lineReader, frame } = protocol;
 const LOG_FILE = path.join(DATA_DIR, 'logs', 'daemon.log');
@@ -73,7 +73,8 @@ const screens = liveScreens({
 });
 
 interface Conn {
-  readonly sock: net.Socket;
+  /** Соединение с клиентом (infra/PipeServer.ts). */
+  readonly port: ClientPort;
   ready: boolean;
   role: string;
   name: string;
@@ -111,9 +112,7 @@ const dirState = (dir: string): Promise<string> =>
     () => 'none',
   );
 
-const send = (c: Conn, msg: unknown): void => {
-  if (!c.sock.destroyed) c.sock.write(frame(msg));
-};
+const send = (c: Conn, msg: unknown): void => c.port.send(msg);
 /** Ответ на запрос. Запрос без id (нажатия клавиш) ответа не ждёт. */
 const reply = (c: Conn, id: unknown, data: object = {}): void => {
   if (id !== undefined) send(c, { id, ok: true, ...data });
@@ -121,38 +120,6 @@ const reply = (c: Conn, id: unknown, data: object = {}): void => {
 const fail = (c: Conn, id: unknown, error: string): void => {
   if (id !== undefined) send(c, { id, ok: false, error });
 };
-
-/** What the pipe turned out to be when the daemon tried to take it. */
-type Taken = 'listening' | 'busy';
-
-/** A live daemon from before t1307 listens on the legacy pipe (t1316): if it answers, this daemon is not needed. */
-const legacyDaemonAlive: Effect.Effect<boolean> = Effect.callback<boolean>((resume) => {
-  if (!LEGACY_PIPE) return resume(Effect.succeed(false));
-  const probe = net.connect(LEGACY_PIPE);
-  const done = (alive: boolean, why: string): void => {
-    clearTimeout(timer);
-    probe.destroy();
-    if (alive) log(why);
-    resume(Effect.succeed(alive));
-  };
-  // Старого канала нет — ENOENT сразу; занятый канал (EBUSY) — тоже живой демон; молчит дольше 1 с — слушаем свой.
-  const timer = setTimeout(() => done(false, ''), 1000);
-  probe.once('connect', () => done(true, `на старом канале ${LEGACY_PIPE} слушает живой демон, выхожу`));
-  probe.once('error', (e: NodeJS.ErrnoException) =>
-    done(e.code === 'EBUSY', `старый канал ${LEGACY_PIPE} занят живым демоном, выхожу`),
-  );
-});
-
-const listen = (server: net.Server): Effect.Effect<Taken> =>
-  Effect.callback<Taken>((resume) => {
-    server.once('error', (e: NodeJS.ErrnoException) => {
-      // Канал уже занят другим демоном — этот лишний.
-      if (e.code === 'EADDRINUSE') log('канал занят другим демоном, выхожу');
-      else log(`ошибка канала: ${e}`);
-      resume(Effect.succeed('busy'));
-    });
-    server.listen(PIPE, () => resume(Effect.succeed('listening')));
-  });
 
 /**
  * Ключ канала — в файл, только когда канал уже наш: лишний демон с EADDRINUSE сюда не доходит и чужой ключ не переписывает.
@@ -169,7 +136,8 @@ function writeKey(key: string): void {
 }
 
 const daemon = Effect.gen(function* () {
-  if (yield* legacyDaemonAlive) return;
+  const pipe = livePipeServer({ pipe: PIPE, legacyPipe: LEGACY_PIPE, log, lineReader, frame });
+  if (yield* pipe.legacyAlive) return;
   const key = crypto.randomBytes(32).toString('hex');
   const inbox = yield* Queue.unbounded<Signal>();
   const stopped = yield* Deferred.make<void>();
@@ -196,79 +164,24 @@ const daemon = Effect.gen(function* () {
   let idle: Fiber.Fiber<unknown, unknown> | null = null;
 
   // Node callbacks only put signals into the inbox; one fiber below applies them in order.
-  const server = net.createServer((sock) => {
-    const c: Conn = { sock, ready: false, role: '', name: '', peer: null as unknown as Peer };
+  const taken = yield* pipe.listen((port) => {
+    const c: Conn = { port, ready: false, role: '', name: '', peer: null as unknown as Peer };
     c.peer = {
       send: (m) => send(c, m),
       reply: (i, extra) => reply(c, i, extra),
       fail: (i, error) => fail(c, i, error),
     };
     Queue.offerUnsafe(inbox, { _tag: 'Open', c });
-    // Строки, а не Buffer (t2099): иначе буква UTF-8 на стыке кусков 64 КБ превращается в «�».
-    sock.setEncoding('utf8');
-    sock.on(
-      'data',
-      lineReader((msg: any) => Queue.offerUnsafe(inbox, { _tag: 'Line', c, msg })),
-    );
-    sock.on('close', () => Queue.offerUnsafe(inbox, { _tag: 'Close', c }));
-    sock.on('error', () => {});
+    return {
+      line: (msg) => void Queue.offerUnsafe(inbox, { _tag: 'Line', c, msg }),
+      close: () => void Queue.offerUnsafe(inbox, { _tag: 'Close', c }),
+    };
   });
-  if ((yield* listen(server)) === 'busy') return;
+  if (taken === 'busy') return;
 
-  // Приёмник событий хуков: путь /hook/<откуда>, ключ — заголовок X-Kermach-Token, вкладка — X-Kermach-Tab.
-  // X-Terminalus-* — те же заголовки до t1307. Ответ — 200 с пустым телом, всегда и сразу: решений за человека приёмник
-  // не принимает. Только POST, чужой ключ — 403, тело не дольше 5 с. Событие — сигналом в общую очередь.
-  const hookServer = http.createServer((req, res) => {
-    const token = Buffer.from(String(req.headers['x-kermach-token'] || req.headers['x-terminalus-token'] || ''));
-    const want = Buffer.from(hookToken);
-    const m = /^\/hook\/([a-z]+)$/.exec(req.url || '');
-    if (req.method !== 'POST' || !m) {
-      res.writeHead(404);
-      res.end();
-      return;
-    }
-    if (token.length !== want.length || !crypto.timingSafeEqual(token, want)) {
-      log(`приёмник: отверг запрос ${req.url} — ${token.length ? 'чужой ключ' : 'без ключа'}`);
-      res.writeHead(403);
-      res.end();
-      return;
-    }
-    req.setTimeout(5000, () => req.destroy());
-    let body = '';
-    req.setEncoding('utf8');
-    req.on('data', (chunk) => {
-      if (body.length < 1024 * 1024) body += chunk;
-    });
-    req.on('end', () => {
-      res.writeHead(200);
-      res.end();
-      let e: any;
-      try {
-        e = JSON.parse(body);
-      } catch {
-        return log(`приёмник: тело не JSON (${body.length} байт)`);
-      }
-      emit({
-        _tag: 'Hook',
-        source: m[1] ?? '',
-        e,
-        tabKey: String(req.headers['x-kermach-tab'] || req.headers['x-terminalus-tab'] || ''),
-      });
-    });
-    req.on('error', () => {});
-  });
-  // Порт не дали — демон работает без хуков.
-  const hookPort = yield* Effect.promise(
-    () =>
-      new Promise<number>((resolve) => {
-        hookServer.once('error', (e) => {
-          log(`ошибка приёмника хуков: ${e}`);
-          resolve(0);
-        });
-        hookServer.listen(0, '127.0.0.1', () => resolve((hookServer.address() as net.AddressInfo).port));
-      }),
-  );
-  hookServer.on('error', (e) => log(`ошибка приёмника хуков: ${e}`));
+  // Приёмник событий хуков — infra/HookServer.ts; событие — сигналом в общую очередь. Порт не дали — демон работает без хуков.
+  const hookServer = liveHookServer({ log, token: hookToken });
+  const hookPort = yield* hookServer.listen((source, e, tabKey) => emit({ _tag: 'Hook', source, e, tabKey }));
   const hookCtx: HookCtx = { sessions, log, broadcast, saveSessions, shuttingDown: () => shuttingDown };
 
   // Описания от прошлого демона (перезагрузка, авария) не затираются: по ним окно предложит вернуть вкладки.
@@ -326,7 +239,7 @@ const daemon = Effect.gen(function* () {
   const shutdown = Effect.gen(function* () {
     if (shuttingDown) return;
     shuttingDown = true;
-    server.close();
+    pipe.close();
     hookServer.close();
     // До kill: после него терминалы уходят из списка, а описания должны остаться для перезагрузки.
     flushSessions();
@@ -339,7 +252,7 @@ const daemon = Effect.gen(function* () {
           .catch((e) => log(`терминал ${s.sid}: остановка дерева упала — ${(e && e.stack) || e}`)),
       ),
     );
-    for (const c of clients) c.sock.end();
+    for (const c of clients) c.port.end();
     // Выход — только после taskkill: он ребёнок демона и с выходом демона гибнет раньше, чем дойдёт до внуков (t72).
     // Потолок — сумма худших ожиданий одного терминала: номер корня, сверка номера (t141), taskkill.
     const cap = new Promise((r) => setTimeout(r, ownRoot.PID_WAIT_MS + ownRoot.QUERY_MS + TREE_KILL_MS + 1000));
@@ -431,14 +344,14 @@ const daemon = Effect.gen(function* () {
               Effect.sync(() => {
                 log(`отказал клиенту: версия договора ${e.got}, у демона ${e.own}`);
                 send(c, { id, ok: false, error: 'version', v: e.own });
-                c.sock.end();
+                c.port.end();
               }),
             BadKey: (e) =>
               Effect.sync(() => {
                 // Сам ключ в журнал не пишется (t33-hooks: 64 знака hex в daemon.log — провал).
                 log(`отказал клиенту ${e.role} ${e.name}: ${e.given ? 'чужой ключ канала' : 'без ключа канала'}`);
                 send(c, { id, ok: false, error: 'key' });
-                c.sock.end();
+                c.port.end();
               }),
           }),
         );
