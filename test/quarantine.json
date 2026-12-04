@@ -1,5 +1,12 @@
 {
   "about": "Flake policy (docs/plan-migration-03.md §4). A test that fails without a code change is fixed or listed here. A listed test gets ONE automatic retry and the retry must pass. A flaky test that is not listed is a real failure. Each entry: id, reason, note (who looks at it and what would remove the entry), since (date).",
   "ported": [],
-  "scenarios": []
+  "scenarios": [
+    {
+      "id": "cross-version.test.mts > the next daemon keeps the list of a dead legacy daemon and starts clean",
+      "reason": "Failed once on a GitHub runner under Electron-as-Node (run 47356132200, 04.12): the next daemon did not answer on the pipe within 15 s right after the legacy daemon was killed. Green under Node in the same run and 6 of 6 locally under Electron. The cause is not known.",
+      "note": "The implementer looks at it. The harness now prints the tail of daemon.log and the state of the started daemons with this error; the entry goes away when the next failure shows the cause and it is fixed, or after 50 green CI runs in a row.",
+      "since": "2026-12-04"
+    }
+  ]
 }

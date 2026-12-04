@@ -246,6 +246,23 @@ describe('Session on a fake terminal process', () => {
       expect(await text(w.s)).toContain('[спит]');
     });
 
+    // The daemon closes the lifetime of a tab inside its dispatcher, so the release must not wait for a kill there:
+    // an asleep tab has no process, and a tab that woke up owns the new one.
+    it('the lifetime of an asleep tab is closed: nothing more is killed; after a wake the tab owns the new process', async () => {
+      const w = await asleep();
+      const first = w.ptys.made[0]!;
+      first.exit(0);
+      await tick();
+      expect(w.kills.length).toBe(1);
+      await w.releases.get('pty')!();
+      expect(w.kills.length).toBe(1);
+      w.s.input('hi\r');
+      const second = w.ptys.made[1]!;
+      await w.releases.get('pty')!();
+      expect(w.kills.length).toBe(2);
+      expect(w.kills[1]!.pid).toBe(second.pid);
+    });
+
     it('input wakes it: a new process with --resume of the conversation; held input goes to the new process', async () => {
       const w = await asleep();
       const first = w.ptys.made[0]!;

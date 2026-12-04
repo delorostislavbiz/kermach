@@ -6,6 +6,9 @@ import { afterAll, describe, expect, it } from 'vite-plus/test';
 import { spawnSync } from 'node:child_process';
 import { alive, connect, IMPL, readJson, shellTab, startDaemon, teardown, waitFor, type Impl } from '../harness.ts';
 
+import { quarantine } from '../../quarantine.ts';
+
+const FIRST = 'cross-version.test.mts > the next daemon keeps the list of a dead legacy daemon and starts clean';
 const pids: number[] = [];
 const killOne = (pid: number): void => {
   spawnSync('taskkill', ['/F', '/PID', String(pid)], { stdio: 'ignore', windowsHide: true });
@@ -50,7 +53,7 @@ describe.skipIf(IMPL !== 'next')('cross-version: legacy and next on one data fol
     await teardown();
   });
 
-  it('the next daemon keeps the list of a dead legacy daemon and starts clean', async () => {
+  it('the next daemon keeps the list of a dead legacy daemon and starts clean', quarantine(FIRST), async () => {
     byLegacy = await liveThenDie('legacy', 'L');
     const seen = await nextOwner('next');
     expect(seen.list).toEqual([]);
