@@ -15,6 +15,7 @@ exports[`a Codex tab: the state follows the turn line on the screen > the line g
   "client 1 <- {"ev":"state","sid":"<tab 1>","state":"working","by":"screen","at":"1970-01-01T00:00:01.300Z","unseen":false}",
   "log "терминал <tab 1>: состояние working → done (screen)"",
   "client 1 <- {"ev":"state","sid":"<tab 1>","state":"done","by":"screen","at":"1970-01-01T00:00:08.000Z","unseen":true}",
+  "screen 1: normal "\\n\\n\\n\\nanswer text"",
 ]
 `;
 
@@ -33,6 +34,7 @@ exports[`a Codex tab: the state follows the turn line on the screen > the line s
   "client 1 <- {"ev":"state","sid":"<tab 1>","state":"working","by":"screen","at":"1970-01-01T00:00:01.300Z","unseen":false}",
   "log "терминал <tab 1>: состояние working → done (screen)"",
   "client 1 <- {"ev":"state","sid":"<tab 1>","state":"done","by":"screen","at":"1970-01-01T00:00:02.400Z","unseen":true}",
+  "screen 1: normal "\\n\\n\\n\\n■ Conversation interrupted - tell the model what to do differently"",
 ]
 `;
 
@@ -47,6 +49,7 @@ exports[`a Codex tab: the state follows the turn line on the screen > the same w
   "log "открыл терминал <tab 1>: codex.exe в <tmp>, pid <pid 2>"",
   "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"codex.exe","args":[],"meta":{"kind":"codex"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
   "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"codex.exe","args":[],"meta":{"kind":"codex"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "screen 1: normal "\\n\\n\\n\\nWorking (3s • esc to interrupt)"",
 ]
 `;
 
@@ -61,6 +64,7 @@ exports[`the alternate screen of an agent was scrolled not by the program > a pl
   "log "открыл терминал <tab 1>: shell.exe в <tmp>, pid <pid 2>"",
   "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"shell.exe","args":["-x"],"meta":{},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
   "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"shell.exe","args":["-x"],"meta":{},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "screen 1: alternate "\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\nlast row"",
 ]
 `;
 
@@ -79,6 +83,7 @@ exports[`the alternate screen of an agent was scrolled not by the program > an a
   "pty 1 resize [79,24]",
   "pty 1 resize [80,24]",
   "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
+  "screen 1: alternate "\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\nlast row"",
 ]
 `;
 
@@ -96,6 +101,7 @@ exports[`the alternate screen of an agent was scrolled not by the program > the 
   "log "терминал <tab 1> вышел, код 0"",
   "client 1 <- {"ev":"exit","sid":"<tab 1>","code":0,"state":"exited"}",
   "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:01.000Z","sessions":[]}",
+  "screen 1: gone",
 ]
 `;
 
@@ -129,6 +135,7 @@ exports[`wake of an asleep Claude tab > input starts claude again with --resume;
   "pty 2 write "\\r"",
   "pty 2 write "more"",
   "client 1 <- {"id":5,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 3>,"cols":80,"rows":24,"attached":0,"hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"},"state":"done","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":true,"runs":"","runsKind":""}]}",
+  "screen 1: normal "\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n[спит]\\nclaude is back"",
 ]
 `;
 
@@ -156,5 +163,6 @@ exports[`wake of an asleep Claude tab > nothing is written while the new claude 
   "client 1 <- {"id":3,"ok":true}",
   "log "терминал <tab 1>: claude поднялся, pid <pid 3>"",
   "client 1 <- {"ev":"updated","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 3>,"cols":80,"rows":24,"attached":0,"hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"},"state":"done","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":true,"runs":"","runsKind":""}}",
+  "screen 1: normal "\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n[спит]\\nframe 0\\nframe 1\\nframe 2\\nframe 3\\nframe 4\\nframe 5\\nframe 6\\nframe 7\\nframe 8\\nframe 9\\nframe 10\\nframe 11\\nframe 12\\nframe 13\\nframe 14\\nframe 15\\nframe 16\\nframe 17\\nframe 18\\nframe 19"",
 ]
 `;

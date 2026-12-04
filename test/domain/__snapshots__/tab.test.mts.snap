@@ -11,6 +11,7 @@ exports[`OSC 9 > in a tab that is not Codex changes nothing 1`] = `
   "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
   "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
   "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "screen 1: normal """,
 ]
 `;
 
@@ -29,6 +30,7 @@ exports[`OSC 9 > of Codex: a question makes the tab waiting, the end of a turn d
   "client 1 <- {"ev":"state","sid":"<tab 1>","state":"waiting","by":"osc9","at":"1970-01-01T00:00:00.000Z","unseen":false}",
   "log "терминал <tab 1>: состояние waiting → done (osc9)"",
   "client 1 <- {"ev":"state","sid":"<tab 1>","state":"done","by":"osc9","at":"1970-01-01T00:00:00.000Z","unseen":true}",
+  "screen 1: normal """,
 ]
 `;
 
@@ -61,6 +63,7 @@ exports[`a Claude tab that woke up: the process before the sleep is nobody > lat
   "log "терминал <tab 1> вышел, код 1"",
   "client 1 <- {"ev":"exit","sid":"<tab 1>","code":1,"state":"error"}",
   "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:01:00.000Z","sessions":[]}",
+  "screen 1: gone",
 ]
 `;
 
@@ -88,6 +91,7 @@ exports[`signals of a tab are applied in the order they came > output of the old
   "log "терминал <tab 1>: claude поднялся, pid <pid 3>"",
   "client 1 <- {"ev":"updated","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 3>,"cols":80,"rows":24,"attached":0,"hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"},"state":"done","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":true,"runs":"","runsKind":""}}",
   "client 1 <- {"id":3,"ok":true,"text":"\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n[спит]"}",
+  "screen 1: normal "\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n[спит]"",
 ]
 `;
 
@@ -106,6 +110,7 @@ exports[`signals of a tab are applied in the order they came > the last output o
   "client 1 <- {"ev":"data","sid":"<tab 1>","data":"last words\\r\\n"}",
   "log "терминал <tab 1> вышел, код 5"",
   "client 1 <- {"ev":"exit","sid":"<tab 1>","code":5,"state":"exited"}",
+  "screen 1: gone",
 ]
 `;
 
@@ -136,6 +141,7 @@ exports[`signals of a tab are applied in the order they came > the look that fou
   "log "терминал <tab 1>: claude готов к вводу через 3250 мс (вывод затих)"",
   "pty 2 write "hi"",
   "pty 2 write "\\r"",
+  "screen 1: normal "\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n[спит]\\nclaude is back"",
 ]
 `;
 
@@ -153,6 +159,7 @@ exports[`the end of a tab > nothing of the tab fires after it: no frame, no log 
   "log "терминал <tab 1> вышел, код 0"",
   "client 1 <- {"ev":"exit","sid":"<tab 1>","code":0,"state":"exited"}",
   "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:01.000Z","sessions":[]}",
+  "screen 1: gone",
 ]
 `;
 
@@ -169,6 +176,7 @@ exports[`the log file of a tab > a path that is not absolute: nothing is written
   "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"shell.exe","args":["-x"],"meta":{"logPath":"relative.log"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
   "log "терминал <tab 1> вышел, код 0"",
   "client 1 <- {"ev":"exit","sid":"<tab 1>","code":0,"state":"exited"}",
+  "screen 1: gone",
 ]
 `;
 
@@ -186,6 +194,7 @@ exports[`the log file of a tab > the screen is written into it when the tab is o
   "log "терминал <tab 1> вышел, код 0"",
   "client 1 <- {"ev":"exit","sid":"<tab 1>","code":0,"state":"exited"}",
   "log "терминал <tab 1>: экран записан в <tmp>\\\\kermach-tab-domain-log\\\\deep\\\\tab.log (2 строк)"",
+  "screen 1: gone",
 ]
 `;
 
@@ -200,6 +209,7 @@ exports[`the normal screen of an agent > scrolls as usual: nothing is resized 1`
   "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
   "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
   "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "screen 1: normal "\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\nlast row"",
 ]
 `;
 
@@ -220,6 +230,7 @@ exports[`the terminal question "who are you" (DA1) > is answered by the daemon o
   "client 1 <- {"ev":"data","sid":"<tab 1>","data":"after"}",
   "client 1 <- {"ev":"data","sid":"<tab 1>","data":"\\u001b[c"}",
   "client 1 <- {"id":4,"ok":true,"text":"beforeafter"}",
+  "screen 1: normal "beforeafter"",
 ]
 `;
 
@@ -236,6 +247,7 @@ exports[`what a tab starts and what a window can ask of it > read: plain text by
   "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"shell.exe","args":["-x"],"meta":{},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
   "client 1 <- {"id":3,"ok":true,"text":"red plain"}",
   "client 1 <- {"id":4,"ok":true,"text":"\\u001b[31mred\\u001b[0m plain\\u001b[1B\\u001b[9D"}",
+  "screen 1: normal "red plain"",
 ]
 `;
 
@@ -255,6 +267,7 @@ exports[`what a tab starts and what a window can ask of it > resize reaches the 
   "client 1 <- {"id":3,"ok":true}",
   "client 1 <- {"id":4,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"shell.exe","args":["-x"],"meta":{},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":100,"rows":30,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
   "client 1 <- {"id":5,"ok":true,"text":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\nnext"}",
+  "screen 1: normal "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\nnext"",
 ]
 `;
 
@@ -270,5 +283,6 @@ exports[`what a tab starts and what a window can ask of it > the process gets th
   "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"shell.exe","args":["-x"],"meta":{},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
   "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"shell.exe","args":["-x"],"meta":{},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
   "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"shell.exe","args":["-x"],"meta":{},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
+  "screen 1: normal """,
 ]
 `;

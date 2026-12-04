@@ -23,6 +23,7 @@ exports[`cache warm: claude started by hand in a shell tab (t2029) > claude was 
   "client 1 <- {"ev":"state","sid":"<tab 1>","state":"","by":"runs","at":"1970-01-01T00:00:00.000Z"}",
   "client 1 <- {"id":5,"ok":true,"runs":""}",
   "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:01.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"shell.exe","args":["-x"],"meta":{"kind":"shell","warm":"1"},"createdAt":"<date>","autoTitle":"Claude Code","titleManual":false}]}",
+  "screen 1: normal "\\n answer\\n────────────────────────────────────────\\n❯ \\n────────────────────────────────────────\\n  ? for shortcuts"",
 ]
 `;
 
@@ -54,6 +55,7 @@ exports[`cache warm: claude started by hand in a shell tab (t2029) > is warmed w
   "client 1 <- {"ev":"updated","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"shell.exe","args":["-x"],"meta":{"kind":"shell","warm":"1"},"createdAt":"<date>","autoTitle":"Claude Code","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"done","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":true,"runs":"claude","runsKind":"claude","warmLast":{"how":"sent","why":"","at":6000000}}}",
   "log "терминал <tab 1>: прогрев кеша, claude запущен руками в терминале"",
   "pty 1 write "[Kermach: прогрев кеша. Ничего не делай, ответь одним словом: ок]"",
+  "screen 1: normal "\\n answer\\n────────────────────────────────────────\\n❯ \\n────────────────────────────────────────\\n  ? for shortcuts"",
 ]
 `;
 
@@ -76,6 +78,7 @@ exports[`cache warm: when it is sent > "done" with the empty field for WARM_MIN:
   "pty 1 write "[Kermach: прогрев кеша. Ничего не делай, ответь одним словом: ок]"",
   "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>","warm":"1"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"},"state":"done","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":true,"runs":"","runsKind":"","warmLast":{"how":"sent","why":"","at":3000000}}]}",
   "pty 1 write "\\r"",
+  "screen 1: normal "\\n answer\\n────────────────────────────────────────\\n❯ \\n────────────────────────────────────────\\n  ? for shortcuts"",
 ]
 `;
 
@@ -93,6 +96,7 @@ exports[`cache warm: when it is sent > a Claude tab without a conversation id is
   "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"}}",
   "log "терминал <tab 1>: состояние нет → done (hook)"",
   "client 1 <- {"ev":"state","sid":"<tab 1>","state":"done","by":"hook","at":"1970-01-01T00:00:00.000Z","unseen":true}",
+  "screen 1: normal "\\n answer\\n────────────────────────────────────────\\n❯ \\n────────────────────────────────────────\\n  ? for shortcuts"",
 ]
 `;
 
@@ -115,6 +119,7 @@ exports[`cache warm: when it is sent > input of the person moves the time: the w
   "client 1 <- {"ev":"updated","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>","warm":"1"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"},"state":"done","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":true,"runs":"","runsKind":"","warmLast":{"how":"sent","why":"","at":4200000}}}",
   "log "терминал <tab 1>: прогрев кеша, разговор <tab 2>"",
   "pty 1 write "[Kermach: прогрев кеша. Ничего не делай, ответь одним словом: ок]"",
+  "screen 1: normal "\\n answer\\n────────────────────────────────────────\\n❯ \\n────────────────────────────────────────\\n  ? for shortcuts"",
 ]
 `;
 
@@ -141,6 +146,7 @@ exports[`cache warm: when it is sent > the turn of the warm is hidden: its hooks
   "client 1 <- {"ev":"updated","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>","warm":"1"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"},"state":"done","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":true,"runs":"","runsKind":"","warmLast":{"how":"sent","why":"","at":6000000}}}",
   "log "терминал <tab 1>: прогрев кеша, разговор <tab 2>"",
   "pty 1 write "[Kermach: прогрев кеша. Ничего не делай, ответь одним словом: ок]"",
+  "screen 1: normal "\\n answer\\n────────────────────────────────────────\\n❯ \\n────────────────────────────────────────\\n  ? for shortcuts"",
 ]
 `;
 
@@ -163,6 +169,7 @@ exports[`cache warm: when it is sent > the turn of the warm that does not end in
   "pty 1 write "[Kermach: прогрев кеша. Ничего не делай, ответь одним словом: ок]"",
   "pty 1 write "\\r"",
   "log "терминал <tab 1>: ход прогрева идёт дольше 180 с — больше не прячу его"",
+  "screen 1: normal "\\n answer\\n────────────────────────────────────────\\n❯ \\n────────────────────────────────────────\\n  ? for shortcuts"",
 ]
 `;
 
@@ -181,6 +188,7 @@ exports[`cache warm: when it is sent > the warm is off for the tab: nothing in a
   "log "терминал <tab 1>: состояние нет → done (hook)"",
   "client 1 <- {"ev":"state","sid":"<tab 1>","state":"done","by":"hook","at":"1970-01-01T00:00:00.000Z","unseen":true}",
   "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>","warm":""},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"},"state":"done","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":true,"runs":"","runsKind":""}]}",
+  "screen 1: normal "\\n answer\\n────────────────────────────────────────\\n❯ \\n────────────────────────────────────────\\n  ? for shortcuts"",
 ]
 `;
 
@@ -204,6 +212,7 @@ exports[`cache warm: when it is skipped, and what the mark says > Claude answers
   "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>","warm":"1"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"UserPromptSubmit","at":"1970-01-01T00:45:00.000Z","sessionId":"","source":"claude"},"state":"working","stateAt":"1970-01-01T00:45:00.000Z","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
   "client 1 <- {"ev":"updated","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>","warm":"1"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"UserPromptSubmit","at":"1970-01-01T00:45:00.000Z","sessionId":"","source":"claude"},"state":"working","stateAt":"1970-01-01T00:45:00.000Z","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":"","warmLast":{"how":"skip","why":"answer","at":5700000}}}",
   "client 1 <- {"id":4,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>","warm":"1"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"UserPromptSubmit","at":"1970-01-01T00:45:00.000Z","sessionId":"","source":"claude"},"state":"working","stateAt":"1970-01-01T00:45:00.000Z","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":"","warmLast":{"how":"skip","why":"answer","at":5700000}}]}",
+  "screen 1: normal "\\n answer\\n────────────────────────────────────────\\n❯ \\n────────────────────────────────────────\\n  ? for shortcuts"",
 ]
 `;
 
@@ -224,6 +233,7 @@ exports[`cache warm: when it is skipped, and what the mark says > a menu is open
   "log "терминал <tab 1>: прогрев пропущен — внизу экрана нет пустого поля ввода Claude (вопрос, меню или оболочка)"",
   "client 1 <- {"ev":"updated","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>","warm":"1"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"},"state":"done","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":true,"runs":"","runsKind":"","warmLast":{"how":"skip","why":"menu","at":3000000}}}",
   "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>","warm":"1"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"},"state":"done","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":true,"runs":"","runsKind":"","warmLast":{"how":"skip","why":"menu","at":3000000}}]}",
+  "screen 1: normal "\\n Select model\\n ❯ 1. Default\\n   2. Other"",
 ]
 `;
 
@@ -245,6 +255,7 @@ exports[`cache warm: when it is skipped, and what the mark says > no field on th
   "client 1 <- {"ev":"updated","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>","warm":"1"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"},"state":"done","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":true,"runs":"","runsKind":"","warmLast":{"how":"skip","why":"none","at":3000000}}}",
   "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>","warm":"1"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"},"state":"done","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":true,"runs":"","runsKind":"","warmLast":{"how":"skip","why":"none","at":3000000}}]}",
   "log "терминал <tab 1>: прогрев — поле ввода Claude не найдено 3 раза подряд; Claude (версия неизвестна) — если поле на экране есть, правило inputBox не знает, как его рисует эта версия"",
+  "screen 1: normal "\\n C:\\\\work>"",
 ]
 `;
 
@@ -267,6 +278,7 @@ exports[`cache warm: when it is skipped, and what the mark says > text typed wit
   "log "терминал <tab 1>: прогрев пропущен — в поле набран текст без Enter"",
   "client 1 <- {"ev":"updated","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>","warm":"1"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"},"state":"done","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":true,"runs":"","runsKind":"","warmLast":{"how":"skip","why":"draft","at":3600000}}}",
   "client 1 <- {"id":4,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>","warm":"1"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"},"state":"done","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":true,"runs":"","runsKind":"","warmLast":{"how":"skip","why":"draft","at":3600000}}]}",
+  "screen 1: normal "\\n answer\\n────────────────────────────────────────\\n❯ \\n────────────────────────────────────────\\n  ? for shortcuts"",
 ]
 `;
 
@@ -290,6 +302,7 @@ exports[`cache warm: when it is skipped, and what the mark says > the field come
   "log "терминал <tab 1>: прогрев кеша, разговор <tab 2>"",
   "pty 1 write "[Kermach: прогрев кеша. Ничего не делай, ответь одним словом: ок]"",
   "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>","warm":"1"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"},"state":"done","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":true,"runs":"","runsKind":"","warmLast":{"how":"sent","why":"","at":3060000}}]}",
+  "screen 1: normal "\\n answer\\n────────────────────────────────────────\\n❯ \\n────────────────────────────────────────\\n  ? for shortcuts"",
 ]
 `;
 
@@ -310,6 +323,7 @@ exports[`cache warm: when it is skipped, and what the mark says > the history se
   "log "терминал <tab 1>: прогрев пропущен — внизу экрана нет пустого поля ввода Claude (вопрос, меню или оболочка)"",
   "client 1 <- {"ev":"updated","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>","warm":"1"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"},"state":"done","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":true,"runs":"","runsKind":"","warmLast":{"how":"skip","why":"search","at":3000000}}}",
   "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>","warm":"1"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"},"state":"done","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":true,"runs":"","runsKind":"","warmLast":{"how":"skip","why":"search","at":3000000}}]}",
+  "screen 1: normal "\\n answer\\n────────────────────────────────────────\\n❯ \\n────────────────────────────────────────\\n  search prompts: "",
 ]
 `;
 
@@ -340,5 +354,6 @@ exports[`cache warm: when it is skipped, and what the mark says > the limit: WAR
   "log "терминал <tab 1>: прогрев — вышел предел 1.8333333333333333 ч, больше не грею"",
   "client 1 <- {"ev":"updated","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>","warm":"1"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"},"state":"done","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":true,"runs":"","runsKind":"","warmLast":{"how":"skip","why":"over","at":9000000}}}",
   "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>","warm":"1"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"},"state":"done","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":true,"runs":"","runsKind":"","warmLast":{"how":"skip","why":"over","at":9000000}}]}",
+  "screen 1: normal "\\n answer\\n────────────────────────────────────────\\n❯ \\n────────────────────────────────────────\\n  ? for shortcuts"",
 ]
 `;

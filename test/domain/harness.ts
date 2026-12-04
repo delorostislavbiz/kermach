@@ -72,6 +72,12 @@ export interface World {
   readonly lifetimes: { open: number; closed: number };
   /** Everything the daemon did that the outside can see, in order (frames, pty, kills, log, disk), with run-specific values named. */
   readonly trace: () => string[];
+  /**
+   * The trace, and after it the text on the screen of every tab (the copy of the screen the daemon keeps): what a tab
+   * writes into its own screen — the line of an asleep tab, the message of a failed wake-up — reaches a window only
+   * through a subscription, and most tests have none.
+   */
+  readonly traced: () => Promise<string[]>;
   /** How many times the daemon took the role of the serving one (Host.serving). */
   serving: number;
   /** A hook event, as the receiver would hand it over. */
@@ -162,6 +168,7 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
   let exit: Exit.Exit<void, unknown> | null = null;
   let bomb = '';
   const terms: any[] = [];
+  const gone = new Set<unknown>();
   const log = (m: string): void => {
     if (bomb && m.startsWith(bomb)) {
       bomb = '';
@@ -228,6 +235,31 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
     kills,
     lifetimes,
     trace: () => [...trace],
+    traced: async () => {
+      // What the daemon did up to this moment — then the screens, after everything already emitted has reached them.
+      const done = [...trace];
+      for (let i = 0; i < 2; i++) {
+        await settle();
+        await Promise.all(
+          terms.filter((t) => !gone.has(t)).map((term) => new Promise<void>((r) => term.write('', () => r()))),
+        );
+      }
+      terms.forEach((term, i) => {
+        let text: string;
+        try {
+          if (gone.has(term)) throw new Error('gone');
+          const b = term.buffer.active;
+          const rows: string[] = [];
+          for (let y = 0; y < b.length; y++) rows.push(b.getLine(y)?.translateToString(true) ?? '');
+          while (rows.length && !rows.at(-1)) rows.pop();
+          text = `${b.type} ${JSON.stringify(rows.join('\n'))}`;
+        } catch {
+          text = 'gone';
+        }
+        done.push(norm(`screen ${i + 1}: ${text}`));
+      });
+      return done;
+    },
     serving: 0,
     hook: (source, e, tabKey) => {
       if (!onHook) throw new Error('the hook receiver does not listen');
@@ -324,6 +356,12 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
       make: (so) => {
         const sc = screens.make(so);
         terms.push(sc.term);
+        // The screen of a tab that is over is given up while its last write may still wait: what it shows is not a fact.
+        const dispose = sc.term.dispose.bind(sc.term);
+        sc.term.dispose = () => {
+          gone.add(sc.term);
+          dispose();
+        };
         return sc;
       },
     }),

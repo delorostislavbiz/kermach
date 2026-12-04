@@ -11,7 +11,7 @@ const CONVERSATION = '66666666-7777-4888-8999-aaaaaaaaaaaa';
 let w: World;
 let c: TestClient;
 afterEach(async () => {
-  if (w) expect(w.trace()).toMatchSnapshot();
+  if (w) expect(await w.traced()).toMatchSnapshot();
   await w?.dispose();
 });
 

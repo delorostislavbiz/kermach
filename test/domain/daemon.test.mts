@@ -7,7 +7,7 @@ import { KEY, HOOK_TOKEN, PROTOCOL, SESSIONS_FILE, startDaemon, tab, type World 
 let w: World;
 // The trace of every test is pinned (plan 03 S7): a step that only moves decisions must not change it.
 afterEach(async () => {
-  if (w) expect(w.trace()).toMatchSnapshot();
+  if (w) expect(await w.traced()).toMatchSnapshot();
   await w?.dispose();
 });
 

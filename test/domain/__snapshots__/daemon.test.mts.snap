@@ -14,6 +14,8 @@ exports[`a bug in the handling of one signal (design note [B]) > is logged as an
   "log "открыл терминал <tab 2>: shell.exe в <tmp>, pid <pid 3>"",
   "client 1 <- {"ev":"created","session":{"sid":"<tab 2>","project":"","title":"after the bug","color":"","icon":"","cwd":"<tmp>","file":"shell.exe","args":["-x"],"meta":{},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 3>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
   "client 1 <- {"id":3,"ok":true,"session":{"sid":"<tab 2>","project":"","title":"after the bug","color":"","icon":"","cwd":"<tmp>","file":"shell.exe","args":["-x"],"meta":{},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 3>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "screen 1: normal """,
+  "screen 2: normal """,
 ]
 `;
 
@@ -41,6 +43,7 @@ exports[`a tab > create: \`created\` goes to every ready client before the reply
   "client 2 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"one","color":"","icon":"","cwd":"<tmp>","file":"shell.exe","args":["-x"],"meta":{},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
   "client 1 <- {"id":3,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"one","color":"","icon":"","cwd":"<tmp>","file":"shell.exe","args":["-x"],"meta":{},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
   "client 2 <- {"id":4,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"one","color":"","icon":"","cwd":"<tmp>","file":"shell.exe","args":["-x"],"meta":{},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
+  "screen 1: normal """,
 ]
 `;
 
@@ -61,6 +64,7 @@ exports[`a tab > kill: the tree is killed, \`exit\` goes to the clients, the lis
   "log "терминал <tab 1> вышел, код 0"",
   "client 1 <- {"ev":"exit","sid":"<tab 1>","code":0,"state":"exited"}",
   "client 1 <- {"id":4,"ok":true,"sessions":[]}",
+  "screen 1: gone",
 ]
 `;
 
@@ -72,6 +76,7 @@ exports[`a tab > the process does not start → the refusal carries the reason, 
   "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
   "client 1 <- {"id":2,"ok":false,"error":"File not found: shell.exe"}",
   "client 1 <- {"id":3,"ok":true,"sessions":[]}",
+  "screen 1: normal """,
 ]
 `;
 
@@ -88,6 +93,7 @@ exports[`a tab > the process ends by itself with a code → \`exit\` with that c
   "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"shell.exe","args":["-x"],"meta":{},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
   "log "терминал <tab 1> вышел, код 3"",
   "client 1 <- {"ev":"exit","sid":"<tab 1>","code":3,"state":"exited"}",
+  "screen 1: gone",
 ]
 `;
 
@@ -105,6 +111,7 @@ exports[`a tab > write reaches the process; a command for an unknown tab is refu
   "pty 1 write "dir\\r"",
   "client 1 <- {"id":3,"ok":true}",
   "client 1 <- {"id":4,"ok":false,"error":"нет терминала nope"}",
+  "screen 1: normal """,
 ]
 `;
 
@@ -119,6 +126,7 @@ exports[`idle exit on the Effect clock > a tab holds the daemon without any wind
   "log "открыл терминал <tab 1>: shell.exe в <tmp>, pid <pid 2>"",
   "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"shell.exe","args":["-x"],"meta":{},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
   "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"shell.exe","args":["-x"],"meta":{},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "screen 1: normal """,
 ]
 `;
 
@@ -172,6 +180,7 @@ exports[`shutdown > answers, kills the trees, closes the clients, refuses what c
   "kill tree {"sid":"<tab 1>","pid":<pid 2>}",
   "pty 1 kill",
   "log "терминал <tab 1> вышел, код 0"",
+  "screen 1: gone",
 ]
 `;
 
@@ -198,6 +207,8 @@ exports[`shutdown: the edges > a description that waits in the save window is wr
   "pty 1 kill",
   "kill tree {"sid":"<tab 2>","pid":<pid 3>}",
   "pty 2 kill",
+  "screen 1: gone",
+  "screen 2: gone",
 ]
 `;
 
@@ -262,6 +273,7 @@ exports[`the lifetime of a tab (plan 03 S4) > a tab whose process did not start 
   "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
   "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
   "client 1 <- {"id":2,"ok":false,"error":"no such program"}",
+  "screen 1: normal """,
 ]
 `;
 
@@ -304,6 +316,9 @@ exports[`the lifetime of a tab (plan 03 S4) > is closed when the process ends by
   "client 1 <- {"ev":"exit","sid":"<tab 3>","code":0,"state":"exited"}",
   "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:01:00.000Z","sessions":[]}",
   "client 1 <- {"id":6,"ok":true}",
+  "screen 1: gone",
+  "screen 2: gone",
+  "screen 3: gone",
 ]
 `;
 
@@ -319,6 +334,7 @@ exports[`the screen of a tab > read gives the text the process printed, once xte
   "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"shell.exe","args":["-x"],"meta":{},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
   "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"shell.exe","args":["-x"],"meta":{},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
   "client 1 <- {"id":3,"ok":true,"text":"hello from the process"}",
+  "screen 1: normal "hello from the process"",
 ]
 `;
 
@@ -342,6 +358,7 @@ exports[`the sleep threshold set by a command, and trees that do not die (plan 0
   "log "терминал <tab 1>: claude не вышел за 15000 мс — сон отменён, вкладка работает как была"",
   "pty 1 write "typed while going to sleep\\r"",
   "client 1 <- {"id":4,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"},"state":"done","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":true,"runs":"","runsKind":""}]}",
+  "screen 1: normal """,
 ]
 `;
 
@@ -360,6 +377,7 @@ exports[`the sleep threshold set by a command, and trees that do not die (plan 0
   "client 1 <- {"id":3,"ok":true}",
   "client 1 ended",
   "kill tree {"sid":"<tab 1>","pid":<pid 2>}",
+  "screen 1: normal """,
 ]
 `;
 
@@ -409,6 +427,9 @@ exports[`the sleep threshold set by a command, and trees that do not die (plan 0
   "client 1 <- {"ev":"hook","sid":"<tab 4>","hook":{"event":"Stop","at":"1970-01-01T00:03:00.000Z","sessionId":"","source":"claude"}}",
   "log "терминал <tab 4>: состояние нет → done (hook)"",
   "client 1 <- {"ev":"state","sid":"<tab 4>","state":"done","by":"hook","at":"1970-01-01T00:03:00.000Z","unseen":true}",
+  "screen 1: normal "\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n[спит]"",
+  "screen 2: normal "\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n[спит]"",
+  "screen 3: normal """,
 ]
 `;
 
@@ -433,6 +454,7 @@ exports[`the time of the daemon is the Effect clock (plan 03 S5) > a Claude tab 
   "log "терминал <tab 1>: claude уснул (код 0), экран оставлен, разбудит ввод"",
   "client 1 <- {"ev":"updated","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":0,"cols":80,"rows":24,"attached":0,"hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"},"state":"done","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":true,"runs":"","runsKind":"","asleep":true}}",
   "client 1 <- {"id":4,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":0,"cols":80,"rows":24,"attached":0,"hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"},"state":"done","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":true,"runs":"","runsKind":"","asleep":true}]}",
+  "screen 1: normal "\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n[спит]"",
 ]
 `;
 
@@ -457,6 +479,9 @@ exports[`the time of the daemon is the Effect clock (plan 03 S5) > the save wind
   "log "открыл терминал <tab 3>: shell.exe в <tmp>, pid <pid 4>"",
   "client 1 <- {"ev":"created","session":{"sid":"<tab 3>","project":"","title":"third","color":"","icon":"","cwd":"<tmp>","file":"shell.exe","args":["-x"],"meta":{},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 4>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
   "client 1 <- {"id":4,"ok":true,"session":{"sid":"<tab 3>","project":"","title":"third","color":"","icon":"","cwd":"<tmp>","file":"shell.exe","args":["-x"],"meta":{},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 4>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "screen 1: normal """,
+  "screen 2: normal """,
+  "screen 3: normal """,
 ]
 `;
 
@@ -474,5 +499,6 @@ exports[`the time of the daemon is the Effect clock (plan 03 S5) > the sleep thr
   "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"}}",
   "log "терминал <tab 1>: состояние нет → done (hook)"",
   "client 1 <- {"ev":"state","sid":"<tab 1>","state":"done","by":"hook","at":"1970-01-01T00:00:00.000Z","unseen":true}",
+  "screen 1: normal """,
 ]
 `;
