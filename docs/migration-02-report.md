@@ -67,9 +67,10 @@ daemons): the leftover guard in CI. 7 (strict input): the daemon stays lenient; 
 
 ### Open
 
-- **Nightly repeat of the scenarios (plan 03 §4).** GitHub runs `schedule` and `workflow_dispatch` only for a workflow
-  file that is on the default branch (`main`). A file on `kermach-next` alone would never start. Not committed; needs
-  a decision: a small workflow file on `main` that checks out `kermach-next`, or a repeat run by hand.
+- **Nightly repeat of the scenarios (plan 03 §4) — decided on 04.12 (`docs/answers-03-s2.md`):** no workflow file on
+  `main` and no scheduled job. The job `repeat` of `release-win` runs the scenarios of the Effect daemon twice in a row
+  in both runtimes on every tag `next-v*` (each soak build gets repeat evidence) and on a tag `repeat-*` (on demand; a
+  tag push starts a workflow from any branch). A `repeat-*` tag builds no installer.
 - Effect was upgraded from 4.1.7 to 4.2.0 on 03.12 as a commit of its own (plan 03 §5): type check, unit tests, scenarios, smoke and the installer green in CI. Bundle 330 kB (was 326 kB). The metrics above were measured on 4.1.7.
 
 ---
