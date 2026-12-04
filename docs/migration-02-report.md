@@ -351,3 +351,74 @@ Final runs on 03.12 on this code: next **78 of 78** on Node and on Electron-as-N
 skipped**. Ten full runs of the scenarios in a row on next: 10 of 10 on Node and 10 of 10 on Electron-as-Node.
 
 Two points of the rebuild were not done — question 8 in section 10.
+
+## 14. Plan 03, steps S3–S5, and the dependencies (04.12)
+
+The design note of S2 was approved with changes A–G (`docs/answers-03-s2.md`); they are in `docs/daemon-core-design.md`.
+
+**S3 — the daemon is a program over services.** `daemon/next/Daemon.ts` is the program; `main.ts` is the entry point
+with the real services (`DaemonLive`); `test/domain/harness.ts` runs the same program on test services and the
+`TestClock`. A defect in the handling of one signal is logged (`необработанная ошибка: …`) and the daemon goes on
+([B]). The order of the start stays in the program, not in the layers: the legacy pipe check, the pipe, and only then
+the writes to disk.
+
+**S4 — the lifetime of a tab.** `domain/TabRuntime.ts`: a `Scope` per tab with its named timers in a `FiberMap` on the
+Effect clock; the terminal process is registered as a release of that Scope. `later()`/`drop()` and the timer loop of
+`finish()` are gone. The lifetimes are not closed at the end of the program: the order and the limits of shutdown stay
+in the program ([A]). The daemon asks for a lifetime from a service (`TabRuntimes`), so a domain test counts opened and
+closed ones. This answers question 8(b) of section 10.
+
+**S5 — one source of time, and domain tests of the time-based rules.** The tabs, the hooks, the session store and the
+timers of the daemon itself (the looks for sleep and warm, the save window, the cap of the shutdown) read the clock of
+Effect. On the system clock stay the things compared with times the system or Claude gives: the window of the process
+start (own-root check), the dates of the Codex log folders, the moment a conversation id changed, the log file.
+Domain tests on the `TestClock`, through the whole daemon:
+
+| File | Tests | What |
+|---|---|---|
+| `test/domain/daemon.test.mts` | 26 | start, hello, a tab, idle exit, shutdown, the save window to the millisecond, sleep at the threshold, the lifetimes |
+| `test/domain/warm.test.mts` | 15 | cache warm: the cases of `t1826`, `t2029`, `t2031`, `t2039`, `t2046` |
+| `test/domain/time-rules.test.mts` | 8 | wake, the turn line of Codex, the redraw of a scrolled alternate screen |
+| `test/domain/tab-runtime.test.mts` | 10 | named timers and releases of a lifetime |
+
+These run in CI and close the gap of `t-warm-tab`, which is skipped on GitHub runners. Mutations of the code that must
+turn a test red: S3 13 of 13, S4 8 of 8 and 3 of 4 (the fourth changes nothing that can be seen), S5 6 of 6, 20 of 20
+and 8 of 8. Unit and domain tests together: **459**. Scenarios on next: **78 of 78** on Node and on Electron-as-Node.
+
+**Speed** (20 MB of output and the echo of one key; 5 runs each, interleaved, Electron 45.6.1; the base is the daemon
+code of the tag `next-v1.0.9-2` built on today's dependencies): output 1014 ms → 1025 ms median (+1.1 %), echo
+0.41 ms → 0.43 ms (inside the spread 0.39–0.50). Within the budget of +10 % ([G]). The bundle grew from 337 kB to
+437 kB (`Layer`, `FiberMap`, `Scope`).
+
+**Dependencies**, each as a commit of its own, no source change needed: Effect 4.1.7 → 4.2.0, node-pty
+1.2.0-beta.15 → beta.19, vite-plus 1.8.0 → 1.9.0, Electron 44.5.1 → 45.6.1 (Node 24.23.0 and Chrome 156 inside). On
+Electron 45 locally: all scenarios on both daemons, 21 ported checks on legacy with real windows, the app smoke in both
+channels, the installer in CI. Not raised: pnpm 12 and `@types/node` 26 (new majors, a decision of their own). Not
+checked by any test: Windows notifications on Electron 45 (`main/notify.js` relies on the id Electron gives a
+notification) — a manual check on a soak build.
+
+**Two races of the scenarios, found on slow runners.** (1) `lifecycle`: the test waited for the first of three
+variables printed by `set` and read the screen once. (2) "daemon did not answer on the isolated pipe" (`cross-version`,
+then `persist`): the harness now prints the tail of `daemon.log` and the state of the started daemons with this error,
+and the second failure showed the cause — the next daemon left by itself with code 0, because a killed process is "not
+alive" a moment before Windows closes its handles, and the pipe was still taken. The scenarios wait for `pipeGone()`.
+No assertion was changed. `cross-version` stays in `test/quarantine.json` until the runs show it is gone.
+
+**The job `repeat`** of `release-win.yml` (the scenarios twice, on tags `next-v*` and `repeat-*`) is in place; on a
+branch push it is skipped, as it should. It has not run yet: it needs a tag, and tags are the maintainer's.
+
+### 14.1 A legacy bug this shows (not fixed, behaviour unchanged)
+
+`daemon/client.js`, `ensureDaemon()`: the daemon is started once and the client waits 10 s. After a crash of the daemon
+(not a shutdown — for that `connectSettled()` waits) a window that starts a new daemon in the same moment can hit the
+pipe that Windows has not released yet; the new daemon leaves with code 0 and the window gets «демон не ответил за
+10 с». Both daemons behave the same. A fix would be a second start in `ensureDaemon()` when the started process has
+exited. Should it be done in this branch?
+
+### 14.2 Known and left
+
+- A tab removed because its pid never came (`PidFail`, "консоль не подключилась") closes its lifetime only when the
+  exit of the process arrives.
+- `Session` still reads `~/.codex/sessions` and writes the log of a tab through `fs` directly.
+- The time is read live, not once per turn of the dispatcher: tab code is also called outside a turn. Once per turn
+  comes with S7.
