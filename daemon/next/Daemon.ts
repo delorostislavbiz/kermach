@@ -8,6 +8,7 @@ import { readCommand } from './core/command.ts';
 import { mergeMeta } from './core/merge-meta.ts';
 import { Session, type Peer } from './domain/Session.ts';
 import { onHook, type HookCtx } from './domain/hooks.ts';
+import { makeTabRuntime, type TabRuntime } from './domain/TabRuntime.ts';
 import { DaemonConfig } from './infra/Config.ts';
 import { HookFilesService } from './infra/HookFiles.ts';
 import { HookServer } from './infra/HookServer.ts';
@@ -95,6 +96,8 @@ export const daemon = Effect.gen(function* () {
   const stopped = yield* Deferred.make<void>();
   const clients = new Set<Conn>();
   const sessions = new Map<string, Session>();
+  /** The lifetime of every tab that was started (plan 03 S4): closed when the tab is over. */
+  const runtimes = new Map<Session, TabRuntime>();
   const hookToken = host.hookToken;
   const emit = (sig: Signal): void => void Queue.offerUnsafe(inbox, sig);
   const broadcast = (msg: unknown): void => {
@@ -255,6 +258,12 @@ export const daemon = Effect.gen(function* () {
       log(`терминал ${s.sid} ${s.sleep === 'asleep' ? 'закрыт спящим' : 'вышел'}, код ${code}`);
       sessions.delete(s.sid);
       s.finish();
+      // The tab is over: its Scope ends, and with it every timer the tab still had.
+      const rt = runtimes.get(s);
+      if (rt) {
+        runtimes.delete(s);
+        yield* rt.close;
+      }
       // «Ошибка» — только у Claude и Codex (и кредитов) при ненулевом коде, если вкладку не закрывали; иначе «завершён».
       const kind = (s.desc.meta || {}).kind;
       const known = kind === 'claude' || kind === 'codex' || kind === 'credits';
@@ -430,37 +439,48 @@ export const daemon = Effect.gen(function* () {
         const { c, id, msg, st } = sig;
         if (shuttingDown) return Effect.sync(() => fail(c, id, 'демон останавливается'));
         if (st !== 'ok') return Effect.sync(() => fail(c, id, `нет папки ${msg.cwd}`));
-        let s: Session;
-        try {
-          s = new Session(msg, {
-            pty,
-            screens,
-            log,
-            tree,
-            hookToken,
-            hookPort: () => (hookPort ? String(hookPort) : ''),
-            onExit: (x, code) => emit({ _tag: 'Exited', s: x, code }),
-            post: (x, what, run) => emit({ _tag: 'Tab', s: x, what, run }),
-            broadcast,
-            saveSessions,
-            shuttingDown: () => shuttingDown,
-            alive: (x) => sessions.get(x.sid) === x,
-            sleepMin: () => sleepMin,
-            warmMs: WARM_MS,
-            warmMaxMs: WARM_MAX_MS,
-            spawnError,
-            all: () => sessions.values(),
+        return Effect.gen(function* () {
+          let made: Session | null = null;
+          // The timers of the tab post into the inbox as signals of this tab; none can be due before the tab exists.
+          const rt = yield* makeTabRuntime((what, run) => {
+            if (made) emit({ _tag: 'Tab', s: made, what, run });
           });
-        } catch (e) {
-          return Effect.sync(() => fail(c, id, spawnError(String((e as Error)?.message || e))));
-        }
-        sessions.set(s.sid, s);
-        saveSessions();
-        void s.pidReady.then(
-          () => emit({ _tag: 'PidReady', c, id, s }),
-          (err) => emit({ _tag: 'PidFail', c, id, s, err }),
-        );
-        return checkIdle;
+          let s: Session;
+          try {
+            s = new Session(msg, {
+              pty,
+              screens,
+              log,
+              tree,
+              hookToken,
+              hookPort: () => (hookPort ? String(hookPort) : ''),
+              timers: rt.timers,
+              onExit: (x, code) => emit({ _tag: 'Exited', s: x, code }),
+              post: (x, what, run) => emit({ _tag: 'Tab', s: x, what, run }),
+              broadcast,
+              saveSessions,
+              shuttingDown: () => shuttingDown,
+              alive: (x) => sessions.get(x.sid) === x,
+              sleepMin: () => sleepMin,
+              warmMs: WARM_MS,
+              warmMaxMs: WARM_MAX_MS,
+              spawnError,
+              all: () => sessions.values(),
+            });
+          } catch (e) {
+            yield* rt.close;
+            return fail(c, id, spawnError(String((e as Error)?.message || e)));
+          }
+          made = s;
+          runtimes.set(s, rt);
+          sessions.set(s.sid, s);
+          saveSessions();
+          void s.pidReady.then(
+            () => emit({ _tag: 'PidReady', c, id, s }),
+            (err) => emit({ _tag: 'PidFail', c, id, s, err }),
+          );
+          yield* checkIdle;
+        });
       }
       case 'PidReady':
         return onPidReady(sig.c, sig.id, sig.s);

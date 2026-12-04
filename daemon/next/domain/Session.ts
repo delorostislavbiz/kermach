@@ -46,6 +46,7 @@ import {
 import type { LogFn } from '../infra/Log.ts';
 import { setState as nextState, titleSignal, type AgentModel } from '../core/agent-state.ts';
 import type { ProcessTreeApi } from '../infra/ProcessTree.ts';
+import type { TabTimers } from './TabRuntime.ts';
 
 // Сколько строк прокрутки хранит копия экрана — как в daemon.js.
 const SCROLLBACK = 5000;
@@ -126,6 +127,11 @@ export interface SessionDeps {
    * потоком, что и команды, в порядке прихода. `what` — имя сигнала для журнала и тестов.
    */
   readonly post: (s: Session, what: string, run: () => void) => void;
+  /**
+   * The named timers of this tab (plan 03 S4): they belong to the lifetime of the tab (domain/TabRuntime.ts) and end
+   * with it. A due timer is applied by the dispatcher, like every other signal of the tab.
+   */
+  readonly timers: TabTimers;
   /** Событие всем готовым клиентам. */
   readonly broadcast: (msg: unknown) => void;
   readonly saveSessions: () => void;
@@ -144,12 +150,8 @@ export interface SessionDeps {
 }
 let attachSeq = 0;
 
-/** Таймер вкладки: срок приходит сигналом в очередь. cancelled — снят после того, как сигнал уже встал в очередь. */
-interface TabTimer {
-  cancelled: boolean;
-  handle: NodeJS.Timeout;
-  every: boolean;
-}
+/** Timers that belong to the current terminal process, not to the tab: they stop when the process is replaced. */
+const PTY_TIMERS = ['busy-timer', 'jolt', 'jolt-back', 'warm-enter'] as const;
 
 export class Session {
   readonly sid = crypto.randomUUID();
@@ -171,8 +173,6 @@ export class Session {
   private readonly wake: WakeRecipe | null;
   sleep: '' | 'going' | 'asleep' = '';
   private wakeQ: string[] | null = null;
-  private sleepTimer: TabTimer | null = null;
-  private wakeTimer: TabTimer | null = null;
   // Последний настоящий ввод (мс). draft — набран текст без Enter: claude --resume его не вернёт.
   private inputAt = Date.now();
   private draft = false;
@@ -229,7 +229,8 @@ export class Session {
   private busyRow = -1;
   /** Когда был последний вывод (мс). */
   private dataAt = 0;
-  private busyTimer: TabTimer | null = null;
+  /** A look at the busy line is on its way: from the start of the timer `busy-timer` until the look is applied. */
+  private busyTimer: object | null = null;
   private busyDue = 0;
   /** Когда сменился номер разговора Claude (мс). */
   claudeIdAt = 0;
@@ -238,7 +239,6 @@ export class Session {
   /** Когда в вкладку последний раз ввели Enter (мс): с него идёт ход, журнал своего Codex пишется после (t1057). */
   enterAt = 0;
   // Незаказанная прокрутка альтернативного экрана (t1464).
-  private joltTimer: TabTimer | null = null;
   private joltCalm = 0;
   // На вопрос DA1 при запуске отвечает answerDa1.
   private da1Tail = '';
@@ -354,20 +354,12 @@ export class Session {
   }
 
   /** Таймер: через ms (every — каждые ms) в очередь встаёт сигнал. Снятый таймер не срабатывает, даже если его сигнал уже в очереди. */
-  private later(what: string, ms: number, run: () => void, every = false): TabTimer {
-    const fire = (): void =>
-      this.signal(what, () => {
-        if (!t.cancelled) run();
-      });
-    const t: TabTimer = { cancelled: false, handle: every ? setInterval(fire, ms) : setTimeout(fire, ms), every };
-    return t;
+  private later(what: string, ms: number, run: () => void, every = false): void {
+    this.deps.timers.start(what, ms, run, every);
   }
 
-  private drop(t: TabTimer | null): void {
-    if (!t) return;
-    t.cancelled = true;
-    if (t.every) clearInterval(t.handle);
-    else clearTimeout(t.handle);
+  private drop(what: string): void {
+    this.deps.timers.cancel(what);
   }
 
   /** Вид вкладки-агента: claude, codex, credits, имя из agent:<имя>; '' — обычный терминал. */
@@ -663,14 +655,13 @@ export class Session {
     log(
       `терминал ${this.sid}: «готово» дольше ${sleepMin} мин — усыпляю claude: дерево pid ${p.pid}, разговор ${(this.desc.meta || {}).claudeSessionId}`,
     );
-    this.sleepTimer = this.later('sleep-stuck', SLEEP_EXIT_MS, () => this.sleepStuck(p));
+    this.later('sleep-stuck', SLEEP_EXIT_MS, () => this.sleepStuck(p));
     this.killTree().catch((e) => log(`терминал ${this.sid}: усыпление — taskkill упал: ${(e && e.stack) || e}`));
   }
 
   /** Выход усыпляемого дерева не пришёл за SLEEP_EXIT_MS. */
   private sleepStuck(p: any): void {
     const { log } = this.deps;
-    this.sleepTimer = null;
     if (this.pty !== p || this.sleep !== 'going') return;
     if (this.ptyExited) {
       log(`терминал ${this.sid}: claude вышел, а события выхода нет ${SLEEP_EXIT_MS} мс — считаю уснувшим`);
@@ -685,8 +676,10 @@ export class Session {
 
   /** Дерево вышло: вкладка спит. Режимы мыши и фокуса снять, строку «спит» — в копию экрана и окнам. */
   private fellAsleep(code: number): void {
-    this.drop(this.sleepTimer);
-    this.sleepTimer = null;
+    this.drop('sleep-stuck');
+    // The process is gone: the timers that belong to it go with it (design note §7a [D]).
+    for (const name of PTY_TIMERS) this.drop(name);
+    this.busyTimer = null;
     this.sleep = 'asleep';
     this.deps.log(`терминал ${this.sid}: claude уснул (код ${code}), экран оставлен, разбудит ввод`);
     // Область прокрутки (DECSTBM) Claude — сбросить, иначе строка встанет внутрь его рамки; курсор — в нижний ряд.
@@ -738,7 +731,7 @@ export class Session {
       }),
     );
     const t0 = Date.now();
-    this.wakeTimer = this.later(
+    this.later(
       'wake-look',
       250,
       () => {
@@ -746,8 +739,7 @@ export class Session {
         const status = this.statusAt > t0 && now - this.statusAt >= WAKE_STATUS_MS;
         const quiet = this.outAt > t0 && now - this.outAt >= WAKE_QUIET_MS;
         if (!status && !quiet && now - t0 < WAKE_MAX_MS && !this.ptyExited && this.pty === p) return;
-        this.drop(this.wakeTimer);
-        this.wakeTimer = null;
+        this.drop('wake-look');
         log(
           `терминал ${this.sid}: claude готов к вводу через ${now - t0} мс (${status ? 'строка состояния' : quiet ? 'вывод затих' : 'потолок ожидания'})`,
         );
@@ -954,11 +946,12 @@ export class Session {
     const due = Date.now() + ms;
     if (this.busyTimer) {
       if (this.busyDue <= due) return;
-      this.drop(this.busyTimer);
+      this.drop('busy-timer');
     }
     // busyReset между таймером и колбэком стирает ссылку — тогда взгляд устарел (t637).
     // Колбэк пустой записи только ставит сигнал: состояние меняет поток очереди, экран к этому времени разобран не меньше.
-    const t: TabTimer = this.later('busy-timer', ms, () =>
+    const t = {};
+    this.later('busy-timer', ms, () =>
       this.term.write('', () =>
         this.signal('busy-look', () => {
           if (this.busyTimer !== t) return;
@@ -977,7 +970,7 @@ export class Session {
 
   /** Забыть строку хода (t626): вид вкладки сменили с codex. */
   private busyReset(): void {
-    this.drop(this.busyTimer);
+    this.drop('busy-timer');
     this.busyTimer = null;
     this.busyOn = 0;
     this.busyOff = 0;
@@ -1209,13 +1202,11 @@ export class Session {
 
   private onAltScroll(): void {
     if (Date.now() < this.joltCalm) return;
-    this.drop(this.joltTimer);
-    this.joltTimer = this.later('jolt', JOLT_QUIET_MS, () => this.jolt());
+    this.later('jolt', JOLT_QUIET_MS, () => this.jolt());
   }
 
   /** Ширина pty на столбец меньше и обратно: программа рисует кадр заново. Копия экрана и окна размер не меняют. */
   private jolt(): void {
-    this.joltTimer = null;
     if (this.ptyExited || this.cols < 3) return;
     this.joltCalm = Date.now() + JOLT_STEP_MS + JOLT_CALM_MS;
     this.deps.log(`терминал ${this.sid}: альтернативный экран сдвинут не программой — перерисовка`);
@@ -1309,9 +1300,8 @@ export class Session {
    */
   finish(): void {
     const { log } = this.deps;
-    for (const t of [this.sleepTimer, this.wakeTimer, this.busyTimer, this.joltTimer]) this.drop(t);
-    this.sleepTimer = null;
-    this.wakeTimer = null;
+    // The timers end with the lifetime of the tab (TabRuntime): nothing to stop by hand here.
+    this.busyTimer = null;
     this.wakeQ = null;
     const logPath = (this.desc.meta || {}).logPath;
     if (typeof logPath === 'string' && path.isAbsolute(logPath)) {

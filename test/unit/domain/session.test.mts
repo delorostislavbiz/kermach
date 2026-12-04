@@ -11,6 +11,7 @@ import { Session, type Peer, type SessionDeps } from '../../../daemon/next/domai
 import { liveScreens } from '../../../daemon/next/infra/Screen.ts';
 import type { TreeTarget } from '../../../daemon/next/infra/ProcessTree.ts';
 import { fakePtys } from './fake-pty.ts';
+import { plainTimers } from './plain-timers.ts';
 
 const load = createRequire(import.meta.url);
 const screens = liveScreens({
@@ -30,6 +31,8 @@ function world(o: Record<string, unknown> = {}, sleepMin = 0, failSpawn = '') {
     exits: [] as number[],
     kills: [] as TreeTarget[],
     saves: 0,
+    /** The named timers of the tab; in the daemon they belong to the Scope of the tab (domain/TabRuntime.ts). */
+    timers: plainTimers((what, run) => deps.post(w.s, what, run)),
     s: null as unknown as Session,
     /** The inbox of the daemon: signals wait here until the test applies them, as the fiber of the daemon would. */
     inbox: [] as { what: string; run: () => void }[],
@@ -63,6 +66,7 @@ function world(o: Record<string, unknown> = {}, sleepMin = 0, failSpawn = '') {
     hookToken: 'token-of-the-daemon',
     hookPort: () => '4321',
     onExit: (_s, code) => void w.exits.push(code),
+    timers: w.timers,
     post: (_s, what, run) => {
       w.inbox.push({ what, run });
       // Never inside post: the daemon applies a signal later, from the fiber of its inbox.
@@ -641,7 +645,7 @@ describe('Session on a fake terminal process', () => {
     expect(w.logs.length).toBe(logs);
   });
 
-  it('finish drops a timer that is still running: its signal never comes', async () => {
+  it('the tab is over and its lifetime is closed: a timer that was still running never comes', async () => {
     const w = world(
       {
         file: 'claude.exe',
@@ -656,7 +660,10 @@ describe('Session on a fake terminal process', () => {
     // The tree is being killed, the exit has not come: the timer of a stuck sleep is running.
     w.s.maySleep(Date.now());
     expect(w.s.sleep).toBe('going');
+    expect(w.timers.names()).toEqual(['sleep-stuck']);
+    // What the daemon does when a tab is over: finish, then the Scope of the tab is closed (test/domain/tab-runtime).
     w.s.finish();
+    w.timers.stopAll();
     const applied = w.applied.length;
     const logs = w.logs.length;
     await settle(120000);
