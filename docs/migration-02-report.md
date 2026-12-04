@@ -422,3 +422,97 @@ exited. Should it be done in this branch?
 - `Session` still reads `~/.codex/sessions` and writes the log of a tab through `fs` directly.
 - The time is read live, not once per turn of the dispatcher: tab code is also called outside a turn. Once per turn
   comes with S7.
+
+## 15. Plan 03, step S7 so far, and a stop point (04.12, evening)
+
+S7 is done in the order "pin first, then move". Steps 1–4 are pushed and green; step 5 (the decisions themselves) is
+not started, because by the inventory it is more than twice the size the plan gives it — a stop point of the plan (§
+rules, 4).
+
+### 15.1 What is done
+
+| Step | Commit | What |
+|---|---|---|
+| S5 tail | `74dd109` | Three domain tests for what moved to the Effect clock without a test: the sleep threshold set by the command, the shutdown cap with a tree that does not die, a sleep that is cancelled after 15 s |
+| S7 (1) | `d495a58`, `7ca5f06` | **The trace.** The domain harness writes down, in order, everything the daemon does that the outside can see: frames to clients, spawn / write / resize / kill of the process, tree kills, log lines, writes to disk. Every domain test pins its trace with a snapshot. Run-specific values are named (`<tab 1>`, `<pid 2>`, `<tmp>`) |
+| S7 (2) | `a58f0e7`, `7920e31` | **Unit tests of `Session` got doubles at the daemon level** (`test/domain/tab.test.mts`, 14 tests): DA1, OSC 9, late output and a late exit of a replaced process, the log file of a tab, the process options, resize, read with colours, the order "last output, then exit", twenty wake looks due at once, nothing fires after the end of a tab |
+| S7 (3a) | `0d10d60` | **Signals of the process and the screen are data:** `PtyOutput`, `PtyPid`, `PtyExited`, `Woke` carry the generation of the process; `TitleChanged`, `Osc9`, `AltScrolled`. `Session.apply(signal)` applies them |
+| S7 (3b) | `6602cdb` | **Timers are data:** `TimerFired { name, token }`, `BusyLooked { seq }`. No signal of a tab carries a closure. Whether a start of a timer still counts is asked when the signal is applied (`timers.take`) |
+| S7 (4) | `32c9ea9` | **The time is read once per turn of the dispatcher.** Possible since no code of a tab that reads the time runs outside a turn (the entries were listed: the snapshot of an attach, `read`, the log file of a finished tab, the two questions of the screen parser, the release of the process) |
+
+Rules kept in every step that touched daemon code: one closure became one signal, the number of turns through the
+inbox is the same; **no trace snapshot changed**; mutations for every step (`3a`: 10 of 10 red; `3b`: 7 of 12 red, the
+5 green ones are generation checks the code cannot reach — those timers are cancelled when the tab falls asleep, or
+the tab cannot fall asleep while they run; `4`: 23 of 76 domain tests red when the time of the turn is never read
+again); scenarios of the Effect daemon 78 of 78 on Node and on Electron locally before every push.
+
+Speed against the commit before S7 (`7920e31`), median of 5 runs, Electron-as-Node: 20 MB of output 1 085 → 1 058 ms
+after (3b) (after (3a) alone: 1 174 → 1 231 ms with overlapping spreads); echo 0.44 → 0.40 ms. Within the budget.
+
+The job `repeat` of `release-win.yml` ran for real on the tag `repeat-1` (run 47416381905): four passes green, no
+process left.
+
+### 15.2 What the tests taught (all were faults of the tests, none of the daemon)
+
+- Output reaches the screen one turn after it is emitted, and the screen may then post a signal of its own (a title,
+  OSC 9). A helper that prints output waits two rounds "dispatcher, then screen". Before that, 1–2 runs of 40 failed.
+- `until` of the harness counted turns only; on the runner 400 turns pass sooner than one timer of xterm. It now
+  waits at least 400 turns and two seconds (ci 47423016836).
+- The stack of an error names the folder of the checkout: the trace keeps the first line only (ci 47404008045).
+- A test "nothing happens on OSC 9" in a plain terminal proved nothing: a plain terminal has no state. It uses a
+  Claude tab now.
+- The trace did not see the copy of the screen: the line of an asleep tab and the message of a failed wake-up go to
+  the screen and to subscribers only. The trace now ends with the text of the screen of every tab (a screen that was
+  given up is `gone`: its last write races with the dispose).
+
+Stability after these fixes: 40 runs of `test/domain` in a row green on `32c9ea9`, 30 more with the screens in the trace.
+
+### 15.3 The stop point: step 5 is 12–13 slices, not one
+
+The plan gives S7 two lines. The inventory of `Session` (60 methods, about 900 lines in methods, 1 444 in the file):
+
+| Group | Methods | Lines | Reads the screen | Notes |
+|---|---|---|---|---|
+| `tabInfo` | 3 | 29 | no | called by `hooks.ts` |
+| agent state (`setState`, `setRuns`, `agentChanged`, `onOsc9`, `titleState`) | 7 | 70 | no | `nextState` and `titleSignal` are already pure |
+| `codexRollout` | 1 | 65 | no | reads `~/.codex/sessions` — a file adapter with its result as a signal |
+| `hooks.ts` | — | 175 | no | writes five fields of the tab directly and calls `setState` |
+| busy line of Codex | 5 | 77 | yes | on the output path — measure after it |
+| sleep | 6 | 88 | yes (what blocks the sleep) | kills the tree |
+| wake | 5 | 73 | no | held input, three timers |
+| warm | 7 | 125 | yes (the input field, the version) | writes to the pty |
+| redraw, title, DA1 | 6 | 73 | yes (`altScrolled`) | DA1 is on the output path |
+| input and resize | 4 | 46 | no | |
+| output path | 7 | 93 | yes | **S6, not touched** |
+| process and the end of a tab | 5 | 79 | — | goes to the tab runtime |
+
+That is nine groups of rules, the Codex rollout adapter, and three structural slices (the `Tab` record with commands
+and the interpreter; `life` instead of `ready / sleep / ptyExited / killed`; `onLine` into `update`): **12–13 slices**,
+each with its own commit, mutations, scenarios and CI. At today's pace that is about as much work as S3–S5 together.
+
+### 15.4 The form I propose for step 5, and two questions
+
+**Form.** `Session` stays as a shell for now. Each group of rules gets a pure function in `core/`, like `nextState`
+today: it takes the record of the group, the signal and `now`, and returns the new record and **one ordered list of
+actions** (log line, broadcast, write to the pty, start or cancel a timer, kill the tree, persist). One list, not
+separate `logs` and `event` fields: the order "log → broadcast → write" is then kept by the list itself, and the
+trace snapshots check it. Where a rule reads the screen: cheap conditions first, then the rows are read in the same
+turn, then a second pure function decides — no extra reads of the buffer on every look. `Session` runs the list.
+Only when all nine groups are pure do the structural slices come: the fields of the class become the `Tab` record of
+the design note, the list of actions becomes `Command`, `Session` disappears.
+
+**Question 1.** Is this intermediate form acceptable — pure functions per group behind the `Session` shell first, the
+`Model` / `Command` / interpreter structure as the last slices of S7? The alternative is to build `Model` and the
+interpreter first and move the groups into them; it changes the order of effects in one large step, which the trace
+snapshots would have to follow all at once.
+
+**Question 2.** Does moving `onLine` (hello, shutdown, the 14 commands) into `update` belong to S7, or may it be its
+own step after S6? It does not depend on `Session`, and the output path (S6) does not depend on it.
+
+Until the answer I do only what is needed with either answer: the groups as pure functions (they are needed in both
+forms), the two scenarios before S6. No structural slice.
+
+### 15.5 For the owner
+
+An intermediate soak build was made by the owner as the tag `next-v1.0.9-2.1` on `a58f0e7` (Electron 45.6.1, the
+steps S3–S5). The name `next-v1.0.9-3` is left for the cutover soak of the plan (S10).
