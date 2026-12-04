@@ -233,7 +233,10 @@ describe('cache warm: claude started by hand in a shell tab (t2029)', () => {
     expect(logged('claude запущен руками в терминале').length).toBe(1);
     const states = c.frames.filter((f) => f.ev === 'state').length;
     await draw(BUSY);
+    await w.settle(10);
     await draw(DONE);
+    // The title comes as a signal of its own, after the screen has parsed the text.
+    await w.until('the end of the warm turn', () => logged('прогрев кеша — ход закончен (заголовок)').length === 1);
     expect(c.frames.filter((f) => f.ev === 'state').length).toBe(states);
     expect(logged('прогрев кеша — ход закончен (заголовок)').length).toBe(1);
     // The turn is over: the next warm comes WARM_MIN after this one, not never.
