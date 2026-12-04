@@ -249,6 +249,29 @@ try {
     !fs.existsSync(INST),
     fs.existsSync(INST) ? fs.readdirSync(INST).join(', ') : '',
   );
+  if (fs.existsSync(INST)) {
+    // Diagnostics only (seen once on 04.12 with node-pty 1.2.0-beta.19: `resources` stayed, a re-run was green):
+    // who still points into the install folder, and which files are left.
+    const holders = ps(
+      `Get-CimInstance Win32_Process | Where-Object { ($_.CommandLine -and $_.CommandLine.ToLower().Contains('${q(INST.toLowerCase())}')) -or ($_.ExecutablePath -and $_.ExecutablePath.ToLower().StartsWith('${q(INST.toLowerCase())}')) } | ForEach-Object { "$($_.ProcessId) parent $($_.ParentProcessId) $($_.Name) $($_.CommandLine)" }`,
+    );
+    console.log(`     still pointing into the install folder: ${holders.slice(0, 1200) || 'no process'}`);
+    const left = [];
+    const walk = (d) => {
+      for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+        if (left.length >= 40) return;
+        const p = path.join(d, e.name);
+        if (e.isDirectory()) walk(p);
+        else left.push(path.relative(INST, p));
+      }
+    };
+    try {
+      walk(INST);
+    } catch (e) {
+      left.push(`(${e.message})`);
+    }
+    console.log(`     files left (first 40): ${left.join(', ')}`);
+  }
   check('uninstall: record removed', ps(`Test-Path '${UNKEY}'`) === 'False');
   check(
     'uninstall: shortcuts removed',
