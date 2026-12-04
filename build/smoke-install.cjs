@@ -241,14 +241,39 @@ try {
 
   // 5. Silent uninstall. The uninstaller copies itself to TEMP and returns at once: wait for the result.
   spawnSync(path.join(INST, 'Uninstall Kermach.exe'), ['/S'], { env, stdio: 'ignore' });
-  for (let i = 0; i < 60 && (fs.existsSync(EXE) || ps(`Test-Path '${UNKEY}'`) === 'True'); i++) sleep(1000);
-  sleep(3000);
+  // The uninstaller deletes Kermach.exe, the shortcuts and the record FIRST and the files of the list after them
+  // (kermach-setup.nsi, Section "Uninstall"), so "exe and record are gone" is not "finished": wait for the folder
+  // itself, inside the same 60 s. A fixed 3 s here was a race (seen on 04.12: `resources` was still there).
+  for (let i = 0; i < 60 && (fs.existsSync(INST) || ps(`Test-Path '${UNKEY}'`) === 'True'); i++) sleep(1000);
   check('uninstall: program files removed', !fs.existsSync(EXE) && !fs.existsSync(APP));
   check(
     'uninstall: install folder removed',
     !fs.existsSync(INST),
     fs.existsSync(INST) ? fs.readdirSync(INST).join(', ') : '',
   );
+  if (fs.existsSync(INST)) {
+    // Diagnostics only (seen once on 04.12 with node-pty 1.2.0-beta.19: `resources` stayed, a re-run was green):
+    // who still points into the install folder, and which files are left.
+    const holders = ps(
+      `Get-CimInstance Win32_Process | Where-Object { ($_.CommandLine -and $_.CommandLine.ToLower().Contains('${q(INST.toLowerCase())}')) -or ($_.ExecutablePath -and $_.ExecutablePath.ToLower().StartsWith('${q(INST.toLowerCase())}')) } | ForEach-Object { "$($_.ProcessId) parent $($_.ParentProcessId) $($_.Name) $($_.CommandLine)" }`,
+    );
+    console.log(`     still pointing into the install folder: ${holders.slice(0, 1200) || 'no process'}`);
+    const left = [];
+    const walk = (d) => {
+      for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+        if (left.length >= 40) return;
+        const p = path.join(d, e.name);
+        if (e.isDirectory()) walk(p);
+        else left.push(path.relative(INST, p));
+      }
+    };
+    try {
+      walk(INST);
+    } catch (e) {
+      left.push(`(${e.message})`);
+    }
+    console.log(`     files left (first 40): ${left.join(', ')}`);
+  }
   check('uninstall: record removed', ps(`Test-Path '${UNKEY}'`) === 'False');
   check(
     'uninstall: shortcuts removed',
