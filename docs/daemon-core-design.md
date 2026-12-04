@@ -1,6 +1,7 @@
 # Daemon core — design note (plan 03, step S2)
 
-Status: **proposal, waiting for the owner's approval.** No code of S3–S8 is written. Based on the code at `75603b1`
+Status: **approved by the owner on 04.12.2026 with changes A–G** (`docs/answers-03-s2.md`); they are applied below and
+marked `[A]`…`[G]`. Written against the code at `75603b1`
 (`daemon/next`, 4 140 lines; `domain/Session.ts` 1 331 lines) and on Effect 4.1.7 as installed then (4.2.0 since the upgrade of 03.12; the names were checked again). Module names below were
 checked against the installed package: `Scope`, `Layer`, `FiberMap`, `Schedule`, `Stream`, `PubSub`, `Queue`, `Clock`,
 `Ref`, `ManagedRuntime`, `Context.Service`, `Effect.acquireRelease`; `TestClock` is in `effect/testing`.
@@ -58,7 +59,8 @@ later) is replaced by named ones, so that a signal is data and can be written do
 | `DirChecked` | folder check of `create` | `Dir` |
 | `PidReady`, `PidFailed`, `PtyExited` | tab runtime | same, and `Exited` |
 | `TitleChanged`, `Osc9`, `AltScrolled` | tab runtime, from the pty output | `Tab` closure |
-| `ScreenLooked` (rows the rules asked for: busy line, input field) | tab runtime | read synchronously inside `Session` |
+| `OutputSeen { sid, at }` **[C]** | tab runtime: output activity (`outAt`, `dataAt` — used by sleep, warm and the Codex busy line), **coalesced**: at most one per tab per dispatcher turn, never one per chunk | fields written in `onData` |
+| `ScreenLooked` (rows the rules asked for: busy line, input field) **[2]** | the interpreter, as the continuation of `LookScreen` in the **same dispatcher turn** — not a queue entry | read synchronously inside `Session` |
 | `TimerFired { sid, name }` | tab runtime | `Tab` closure from `later()` |
 | `Tick { what: 'sleep' \| 'warm' \| 'idle' }` | daemon schedules | `Look`, `Idle` |
 | `SaveDue` | store | `Save` |
@@ -82,7 +84,7 @@ and `onLine` make today. Commands are data and are run by the interpreter in the
 | `SpawnTab`, `KillTree`, `CloseTab` | tab runtime: open or close the tab's Scope |
 | `WritePty`, `ResizePty` | tab runtime |
 | `StartTimer { sid, name, after }`, `CancelTimer { sid, name }` | tab runtime, `FiberMap` keyed by the name |
-| `LookScreen { sid, what }` | tab runtime; the answer comes back as `ScreenLooked` |
+| `LookScreen { sid, what }` | the interpreter reads the xterm buffer synchronously and feeds `ScreenLooked` to `update` at once, before the next queued signal. Rule: a decision that **writes to the pty** because of screen content (warm text and Enter, held input on wake) uses rows read in that same turn |
 | `Attach`, `Detach`, `ReadScreen` | tab runtime, §6 |
 | `Persist` (debounced), `PersistNow` | session store |
 | `Log { line }` | log |
@@ -134,14 +136,25 @@ asynchronously and that callback is the one moment when the screen holds exactly
 The proposal keeps this fact and moves it behind the adapter: `Screen` gets two operations that are atomic with
 respect to its own write queue —
 
-- `Screen.subscribe(): Effect<{ snapshot: string; follow: Stream<string> }>` — the snapshot and the start of the stream
-  are taken at the same point of the write queue: no chunk is in both, none is lost;
+- `Screen.subscribe(out): Effect<void>` — at one point of the write queue the snapshot is put into the outbound queue
+  `out` of the client and `out` joins the subscribers: no chunk is in both, none is lost, and what follows goes into
+  the same queue as the events of the tab (order per client, below);
 - `Screen.read(format): Effect<string>` — text of the screen at a point of the write queue.
 
 Inside the adapter they are still the xterm write callback (two passes, as `t465` requires); outside nobody knows.
-Subscribers are a `PubSub` per tab; a client's subscription is a fiber in the client's Scope that forwards `follow` to
-its socket, so a closed client cannot leave a subscriber behind. **If the measurements of S6 show that `PubSub` costs
-more than the budget, the fallback is the present hold list inside the adapter; the interface stays.**
+**Order per client [1].** A client gets a tab's `data` and that tab's events in the order they happened: all output
+before `exit`, and the chunk that held a title before the `state`/`updated` event derived from it. Legacy has this for
+free, because `onData` writes `data` into the same socket that later gets `exit`. So there is **one outbound queue per
+client socket**, fed synchronously by the pump (`data`) and by the interpreter (replies and events); no `PubSub` and
+no forwarding fiber between the pump and the socket. A subscription is an entry in the tab's subscriber set that the
+client's Scope removes, so a closed client cannot leave a subscriber behind. **No loss, no limit:** terminal data is
+never dropped or slid; a stalled client growing memory is legacy behaviour — recorded in the divergence register as
+"kept", not changed here. New golden scenarios (green on legacy first): an output burst followed at once by exit →
+every `data` frame before `exit`; a chunk holding a title → before its `state` event.
+
+**What stays in the pump [C].** The DA1 answer changes the output *before* it reaches the screen and the clients
+(`answerDa1` in legacy `onData`): the stripping stays in the pump, synchronously; only the reply to the pty may be a
+command. Output activity leaves the pump as the coalesced `OutputSeen` (§3).
 
 Ordering kept by the single dispatcher fiber: (a) replies to one client come in the order of its commands; (b) an event
 caused by a command is sent before the reply to that command where legacy does so (in the recorded conversation `created` comes before the reply to
@@ -156,8 +169,57 @@ DaemonTest = Dispatcher ← { fake PipeServer (in-memory clients), fake Pty fact
                             in-memory SessionStore, fake HookFiles, fake ProcessTree, Log to an array, TestClock }
 ```
 
-Each service is a `Context.Service` with a `Layer`; `main.ts` becomes `Layer.launch(DaemonLive)` on one
-`ManagedRuntime`. The six existing tags keep their interfaces.
+Each service is a `Context.Service`; `DaemonLive` is a `Layer` of them. **One way to run [F]:** the entry point runs
+the daemon program with `Effect.provide(DaemonLive)` under a single `Effect.runFork` and leaves the process when the
+program ends — no `Layer.launch` (it never ends by itself, and the end of the daemon is part of the contract) and no
+`ManagedRuntime` in the shipped code. Only the domain harness builds a `ManagedRuntime`, because a test has to reach
+the `TestClock` from outside the program. Building a layer writes nothing to disk and takes no pipe: the program
+does both in its own order (§7a). The six existing tags keep their interfaces.
+
+## 7a. Start, shutdown and defects
+
+**Start** stays an explicit sequence inside the program, not in layers: the legacy pipe check → take the pipe → only
+then what writes to disk (keep the previous sessions, the key file, the hook settings). A second daemon leaves
+before it touches the files of the working one (domain test in S3).
+
+**Shutdown [A]** is an explicit program started by `update` — on `ClientLine(shutdown)` (a window or the tray) and on
+the idle `Tick` — through one command `Shutdown`. It keeps the order of the contract:
+
+1. `phase` becomes `'stopping'`; close the pipe and the hook receiver first (a window that connects now must get
+   "no daemon", not a closed channel in the middle of hello);
+2. persist the descriptions *before* any kill (after the kills the tabs leave the list, the descriptions must stay
+   for the restart);
+3. for every tab: wait for its pid (t1013 — without the pid only the console is closed), with the existing limit,
+   then kill its tree; a failure of one tab is a log line and does not stop the others;
+4. end the client connections;
+5. leave only after the tree kills ended, or after the overall cap (pid wait + pid check + tree kill + 1 s);
+6. 0.5 s more, so that the answers reach the clients, then the program ends.
+
+In `update`, `phase: 'stopping'` means: every command but `shutdown` is refused with `демон останавливается`; a
+`DirChecked` or `PidReady` of a `create` in flight refuses instead of opening; `PidReady`/`PtyExited` are still
+applied (the shutdown waits for them); nothing is persisted on exit of a tab; `Tick`s are ignored; a second
+`shutdown` is a no-op. Closing the daemon Scope afterwards is a safety net, not the order (plan 02: do not rely on
+finalizer order). The `Pty` release of a tab Scope waits for the pid with the same limit.
+
+**Defects [B].** `update` is meant to be total, but a bug in it or in a command must not end the single dispatcher
+fiber — the daemon would hang with every tab in it. Each signal is applied under a defect guard: the failure is
+logged as `необработанная ошибка: …` (as legacy does after the start, t116), the previous model is kept, the
+dispatcher goes on. Before the pipe is taken a failure is still `упал: …` and exit, as today. Domain test: an
+injected throwing step, after which the daemon keeps answering.
+
+**Timers have one source of truth [D].** `Tab.timers` in the model and the keys of the tab's `FiberMap` must agree:
+`TimerFired` removes the name, `CancelTimer` removes it, and the domain harness asserts equality after every step.
+Ownership (to be pinned by a domain test per timer in S4):
+
+| Timer | Belongs to | Why |
+|---|---|---|
+| `busy-timer` | pty generation | watches the screen of the running agent; meaningless after the pty is gone |
+| `jolt`, `jolt-back` | pty generation | a resize pair sent to the current pty |
+| `warm-enter` | pty generation | writes Enter to the pty that got the warm text |
+| `sleep-stuck` | tab | spans the swap: waits for the old process to leave while the tab falls asleep |
+| `wake-input` | tab (started with the new generation) | delivers the input held while waking to the new pty |
+
+Timers of a pty generation are cancelled when sleep/wake swaps the pty; timers of the tab end with its Scope.
 
 ## 8. Tests
 
@@ -169,11 +231,17 @@ Each service is a `Context.Service` with a `Layer`; `main.ts` becomes `Layer.lau
   redraw. They run on every push and close the gap of `t-warm-tab` on GitHub runners.
 - **Scope test**: after `CloseTab` no fiber, timer, pty or screen of the tab exists (`Tab.timers` empty, the fake pty
   killed, the Scope closed), in every `life` state.
+- **xterm's own scheduling [E]:** the headless xterm parses writes on its own timers, which `TestClock` does not
+  move. The test `Screen` has `settle()` (awaits the write callback of every screen); a domain test calls it after
+  feeding output and before looking at anything derived from the screen.
 - **Golden scenarios and ported checks**: unchanged, green after each step on both runtimes.
 
 ## 9. Budget
 
-No worse than +10 % against today's `next` on `GOLDEN_PERF=1` (20 MB of output: 1 030 ms; echo median 0.41 ms), start
+**Measured fairly [G]:** every number is the median of at least 5 runs on the same machine, on Effect 4.2.0, with
+the spread reported; one run over budget is not a failure, a median over budget is.
+
+No worse than +10 % against today's `next` on `GOLDEN_PERF=1` (20 MB of output: 1 030 ms; echo median 0.41 ms — both measured on 4.1.7, to be taken again on 4.2.0 before S6), start
 within +10 % (173 ms on Electron-as-Node), bundle size reported. Measured at S6 and S9.
 
 ## 10. Order of the steps
@@ -185,7 +253,10 @@ safer to change it last, when `Session` no longer exists and the pump is the onl
 S3 layers and harness → S4 tab Scope and named timers → S5 time rules on `Clock` with domain tests → S7 `update`
 takes over → S6 output path → S8 edges and errors.
 
-## 11. Open points for the owner
+## 11. Points for the owner — answered on 04.12.2026 (`docs/answers-03-s2.md`)
+
+All five approved: 1 with the per-client order and the no-loss rule (§6), 2 with the same-turn look (§3, §4), 3–5 as
+written. The text below is the original wording.
 
 1. **Attach behind the Screen adapter (§6)** instead of removing the xterm-callback exception altogether: xterm's write
    is asynchronous by design, so the exception cannot disappear, only be hidden in one adapter. Acceptable?

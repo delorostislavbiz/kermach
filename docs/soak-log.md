@@ -20,4 +20,4 @@ scenario that is green on the legacy daemon first, then the fix. Memory of the d
 - **03.12.2026.** First informal day, from the source tree (before the soak build): one project, one Claude tab and a
   shell tab; window closed and opened again, resize during output, notifications, tab colour and icon. `daemon.log`
   (66 lines) and `main.log` (155 lines): no error line, no `упал:`. One tab went to sleep and woke on input.
-- **04.12.2026.** The soak build `next-v1.0.9-2` is published (Effect daemon by default in channel `next`).
+- **04.12.2026.** The soak build `next-v1.0.9-2` is published (Effect daemon by default in channel `next`). The tag is on `5fff524` (S1 + Effect 4.2.0), pushed by the owner after green CI; from here on every memory line names the build it was taken on.
