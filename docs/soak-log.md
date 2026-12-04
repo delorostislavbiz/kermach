@@ -7,7 +7,7 @@ scenario that is green on the legacy daemon first, then the fix. Memory of the d
 
 | Date | What was done | What was seen | Scenario | Fix |
 |---|---|---|---|---|
-| — | — | none so far | — | — |
+| 04.12.2026 | an agent was asked to start a roadmap card that lies in the Inbox | refused: «карта во „Входящих“: запускаются только карты фазы» | none needed | **not a difference**: the refusal is a rule of the roadmap plugin (`plugins/roadmap/main.js`, check of `c.phase` / `b.inbox`), the same line is in the stable app. Whether cards of the Inbox should start is a product question for a later migration (plugins) |
 
 ## Memory of the daemon
 
@@ -20,3 +20,4 @@ scenario that is green on the legacy daemon first, then the fix. Memory of the d
 - **03.12.2026.** First informal day, from the source tree (before the soak build): one project, one Claude tab and a
   shell tab; window closed and opened again, resize during output, notifications, tab colour and icon. `daemon.log`
   (66 lines) and `main.log` (155 lines): no error line, no `упал:`. One tab went to sleep and woke on input.
+- **04.12.2026.** The soak build `next-v1.0.9-2` is published (Effect daemon by default in channel `next`).
