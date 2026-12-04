@@ -88,7 +88,15 @@ export function startDaemon(o: { impl?: Impl; runtime?: Runtime; env?: Record<st
 export async function connect(o: object = {}, ms = 15000): Promise<Client> {
   let c: Client | null = null;
   await waitFor(async () => (c = await client.connect(o).catch(() => null)), ms, 100);
-  if (!c) throw new Error('daemon did not answer on the isolated pipe');
+  if (!c) {
+    // Diagnostics: what the daemons of this test file wrote last (the keys are never in the log) and which of the
+    // started ones are still alive — a daemon that left because the pipe was busy says so in its last line.
+    const tail = daemonLog().trimEnd().split('\n').slice(-8).join('\n      ');
+    const state = started.map((p) => `${p.pid}:${p.exitCode === null ? 'alive' : `exit ${p.exitCode}`}`).join(' ');
+    throw new Error(
+      `daemon did not answer on the isolated pipe\n    started: ${state}\n    daemon.log:\n      ${tail}`,
+    );
+  }
   return c;
 }
 

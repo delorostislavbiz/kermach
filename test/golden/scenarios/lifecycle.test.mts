@@ -84,8 +84,17 @@ describe(`terminal lifecycle (${IMPL})`, { timeout: 60000 }, () => {
     const made = await c.request('create', shellTab());
     const sid = made.session.sid;
     await c.request('write', { sid, data: 'set KERMACH_\r' });
-    expect(await waitFor(async () => /KERMACH_HOOK_PORT=\d+/.test(await screen(c, sid)))).toBe(true);
-    const text = await screen(c, sid);
+    // `set` prints the variables one by one: wait for all three, not for the first of them (on a slow runner the
+    // screen was read between two lines, 04.12).
+    let text = '';
+    expect(
+      await waitFor(async () => {
+        text = await screen(c, sid);
+        return (
+          /KERMACH_HOOK_PORT=\d+/.test(text) && /KERMACH_HOOK_TOKEN=\S/.test(text) && /KERMACH_TAB_KEY=\S/.test(text)
+        );
+      }),
+    ).toBe(true);
     expect(text).not.toMatch(/inherited-token|inherited-key/);
     expect(text).toMatch(/KERMACH_HOOK_TOKEN=\S{8,}/);
     expect(text).toMatch(/KERMACH_TAB_KEY=\S{8,}/);
