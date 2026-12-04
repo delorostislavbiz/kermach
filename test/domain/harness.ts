@@ -70,6 +70,8 @@ export interface World {
   readonly kills: TreeTarget[];
   /** Lifetimes of tabs (TabRuntime) the daemon opened and closed. */
   readonly lifetimes: { open: number; closed: number };
+  /** Everything the daemon did that the outside can see, in order (frames, pty, kills, log, disk), with run-specific values named. */
+  readonly trace: () => string[];
   /** How many times the daemon took the role of the serving one (Host.serving). */
   serving: number;
   /** A hook event, as the receiver would hand it over. */
@@ -119,9 +121,41 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
   const hookSettings: number[] = [];
   const kills: TreeTarget[] = [];
   const lifetimes = { open: 0, closed: 0 };
+  // The trace (plan 03 S7): everything the daemon did that the outside can see, in order. A step of S7 that only
+  // moves decisions must leave the trace of every domain test as it was. What differs from run to run is named:
+  // the ids of tabs, the pids, the times of the system clock, the temporary folder.
+  const trace: string[] = [];
+  const names = new Map<string, string>();
+  const named = (kind: string, key: string): string => {
+    const k = `${kind}:${key}`;
+    if (!names.has(k))
+      names.set(k, `<${kind} ${[...names.keys()].filter((x) => x.startsWith(`${kind}:`)).length + 1}>`);
+    return names.get(k)!;
+  };
+  const tmp = os.tmpdir();
+  const norm = (text: string): string =>
+    text
+      .split(JSON.stringify(tmp).slice(1, -1))
+      .join('<tmp>')
+      .split(tmp)
+      .join('<tmp>')
+      .replace(/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/g, (m) => named('tab', m))
+      .replace(/20\d\d-\d\d-\d\dT[\d:.]+Z/g, '<date>')
+      .replace(/\b1[6-9]\d{11}\b/g, '<now>')
+      .replace(/("pid":|pid |номер )(\d+)/g, (_m, a: string, n: string) =>
+        n === '0' ? `${a}0` : `${a}${named('pid', n)}`,
+      )
+      .replace(/\n +at [^\n]+/g, '');
+  const note = (what: string, data?: unknown): void =>
+    void trace.push(
+      norm(
+        data === undefined ? what : `${what} ${typeof data === 'string' ? JSON.stringify(data) : JSON.stringify(data)}`,
+      ),
+    );
   let onConnect: ((port: ClientPort) => ClientHandlers) | null = null;
   let onHook: ((source: string, e: any, tabKey: string) => void) | null = null;
   let nextId = 0;
+  let clientSeq = 0;
   let exit: Exit.Exit<void, unknown> | null = null;
   let bomb = '';
   const terms: any[] = [];
@@ -131,6 +165,7 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
       throw new Error(`injected bug at the log line: ${m}`);
     }
     logs.push(m);
+    note('log', m);
   };
 
   const settle = async (turns = 5): Promise<void> => {
@@ -146,6 +181,7 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
       if (!onConnect) throw new Error('the daemon does not listen');
       let handlers: ClientHandlers | null = null;
       let closed = false;
+      const who = `client ${++clientSeq}`;
       const c: TestClient = {
         frames: [],
         ended: false,
@@ -166,11 +202,14 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
       };
       handlers = onConnect({
         send: (msg) => {
-          if (!closed) c.frames.push(JSON.parse(JSON.stringify(msg)));
+          if (closed) return;
+          c.frames.push(JSON.parse(JSON.stringify(msg)));
+          note(`${who} <-`, msg);
         },
         // A socket ended by the daemon reports `close` a moment later.
         end: () => {
           c.ended = true;
+          note(`${who} ended`);
           setImmediate(() => c.close());
         },
       });
@@ -182,6 +221,7 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
     disk: { keys, files, hookSettings },
     kills,
     lifetimes,
+    trace: () => [...trace],
     serving: 0,
     hook: (source, e, tabKey) => {
       if (!onHook) throw new Error('the hook receiver does not listen');
@@ -220,7 +260,10 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
       about: 'режим test, папка mem:/, родитель 1',
       key: KEY,
       hookToken: HOOK_TOKEN,
-      writeKey: (key) => void keys.push(key),
+      writeKey: (key) => {
+        keys.push(key);
+        note('disk key');
+      },
       dirState: (dir) => Promise.resolve(dir.startsWith('missing:') ? 'none' : 'ok'),
       defaultCwd: () => os.tmpdir(),
       home: os.tmpdir(),
@@ -249,7 +292,28 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
         onHook = null;
       },
     }),
-    Layer.succeed(Pty, p.api),
+    Layer.succeed(Pty, {
+      ...p.api,
+      spawn: (so) => {
+        const made = p.api.spawn(so) as { -readonly [K in keyof FakePty]: FakePty[K] };
+        const who = `pty ${p.made.length}`;
+        note(`${who} spawn`, { file: so.file, args: so.args, cols: so.cols, rows: so.rows });
+        const { write, resize, kill } = made;
+        made.write = (d: string) => {
+          note(`${who} write`, d);
+          write(d);
+        };
+        made.resize = (cols: number, rows: number) => {
+          note(`${who} resize`, [cols, rows]);
+          resize(cols, rows);
+        };
+        made.kill = () => {
+          note(`${who} kill`);
+          kill();
+        };
+        return made;
+      },
+    }),
     Layer.succeed(Screens, {
       make: (so) => {
         const sc = screens.make(so);
@@ -261,6 +325,7 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
       // The real one kills the tree and closes the console; the process then reports its exit.
       kill: (t) => {
         kills.push(t);
+        note('kill tree', { sid: t.sid, pid: t.pid });
         // A taskkill that hangs: the tree stays, nothing exits, the promise never settles.
         if (o.treeHangs) return new Promise<void>(() => {});
         t.close();
@@ -275,7 +340,10 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
           file: SESSIONS_FILE,
           log,
           exists: (f) => files.has(f),
-          writeFile: (f, text) => void files.set(f, text),
+          writeFile: (f, text) => {
+            files.set(f, text);
+            note(`disk ${f}`, JSON.parse(text));
+          },
           rename: (a, b) => {
             files.set(b, files.get(a) ?? '');
             files.delete(a);

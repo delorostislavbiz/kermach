@@ -20,7 +20,9 @@ const CLEAR = '\x1b[2J\x1b[H';
 
 let w: World;
 let c: TestClient;
+// The trace of every test is pinned (plan 03 S7): a step that only moves decisions must not change it.
 afterEach(async () => {
+  if (w) expect(w.trace()).toMatchSnapshot();
   await w?.dispose();
 });
 
@@ -214,7 +216,10 @@ describe('cache warm: claude started by hand in a shell tab (t2029)', () => {
     const sid = (await c.ask(tab({ meta: { kind: 'shell', warm: '1' } }))).session.sid;
     expect((await c.ask({ cmd: 'runs', sid, runs: 'claude' })).runs).toBe('claude');
     await draw(BUSY);
+    await w.until('working by the title', () => c.frames.some((f) => f.ev === 'state' && f.state === 'working'));
     await draw(DONE + FIELD);
+    // The title comes as a signal of its own, after the screen has parsed the text.
+    await w.until('done by the title', () => c.frames.some((f) => f.ev === 'state' && f.state === 'done'));
     expect((await c.ask({ cmd: 'list' })).sessions[0].state).toBe('done');
     return sid;
   };

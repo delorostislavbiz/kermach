@@ -8,7 +8,9 @@ import { startDaemon, tab, type TestClient, type World } from './harness.ts';
 const CONVERSATION = '66666666-7777-4888-8999-aaaaaaaaaaaa';
 let w: World;
 let c: TestClient;
+// The trace of every test is pinned (plan 03 S7): a step that only moves decisions must not change it.
 afterEach(async () => {
+  if (w) expect(w.trace()).toMatchSnapshot();
   await w?.dispose();
 });
 

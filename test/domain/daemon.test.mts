@@ -5,7 +5,9 @@ import { Exit } from 'effect';
 import { KEY, HOOK_TOKEN, PROTOCOL, SESSIONS_FILE, startDaemon, tab, type World } from './harness.ts';
 
 let w: World;
+// The trace of every test is pinned (plan 03 S7): a step that only moves decisions must not change it.
 afterEach(async () => {
+  if (w) expect(w.trace()).toMatchSnapshot();
   await w?.dispose();
 });
 
