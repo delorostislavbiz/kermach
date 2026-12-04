@@ -3,6 +3,7 @@
 // makeCodexHookArgs, codexTrust, codexAsk, codexHookCheck. Russian comments and ticket numbers kept.
 // The only change: the paths, the log and the folder of the helper scripts are parameters.
 import crypto from 'node:crypto';
+import { Context } from 'effect';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -38,6 +39,9 @@ export interface CodexHookCheck {
   at: number;
 }
 type Asked = { version: string; hooks: any[] } | { error: string };
+
+/** The service tag: the hook files of this daemon (plan 03 S3). */
+export class HookFilesService extends Context.Service<HookFilesService, HookFiles>()('kermach/HookFiles') {}
 
 export interface HookFiles {
   /** Файл настроек для claude --settings: путь или пусто, если записать не вышло. */

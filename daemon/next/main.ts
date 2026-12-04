@@ -1,46 +1,32 @@
-// Daemon on Effect (plan 7) — entry point, bundled to dist/daemon-next.cjs.
-// STATE OF THE PORT: log, pipe (incl. the legacy pipe check), channel key, hello gate, idle exit that ignores `tray`,
-// terminals: `create`, `list`, `write`, `read` (text), `kill`, events `created` and `exit`, sessions.json, tab environment,
-// `shutdown` that kills the trees. Not done: attach/detach, resize, update, agent states, hook receiver, sleep, warm.
-// Every command that is not ported answers `не перенесено: <cmd>` — never a silent success.
-import fs from 'node:fs';
-import os from 'node:os';
+// Daemon on Effect (plan 7, plan 03 S3) — entry point, bundled to dist/daemon-next.cjs.
+// What stays here and nowhere else: the log before anything else (the `упал: …` line, t1456), loading the native
+// modules after the log, the handler of unhandled errors, the real services (`DaemonLive`) and leaving the process.
+// The daemon itself is the program of Daemon.ts.
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
-import { Cause, Deferred, Effect, Exit, Fiber, Queue } from 'effect';
+import { Cause, Effect, Exit, Layer } from 'effect';
 import protocol from '../protocol.js';
 import platform from '../platform.js';
-import { checkHello } from './core/hello.ts';
-import { openLog, type LogFn } from './infra/Log.ts';
-import { liveProcessTree, TREE_KILL_MS } from './infra/ProcessTree.ts';
-import { liveSessionStore } from './infra/SessionStore.ts';
-import { readConfig } from './infra/Config.ts';
 import ownRoot from '../own-root.js';
-import { Session, type Peer } from './domain/Session.ts';
-import { livePty } from './infra/Pty.ts';
-import { liveScreens } from './infra/Screen.ts';
-import { readCommand } from './core/command.ts';
-import { mergeMeta } from './core/merge-meta.ts';
-import { onHook, type HookCtx } from './domain/hooks.ts';
-import { makeHookFiles } from './infra/HookFiles.ts';
-import { livePipeServer, type ClientPort } from './infra/PipeServer.ts';
-import { liveHookServer } from './infra/HookServer.ts';
+import { daemon } from './Daemon.ts';
+import { DaemonConfig, readConfig } from './infra/Config.ts';
+import { HookFilesService, makeHookFiles } from './infra/HookFiles.ts';
+import { HookServer, liveHookServer } from './infra/HookServer.ts';
+import { Host, liveHost } from './infra/Host.ts';
+import { Log, openLog, type LogFn } from './infra/Log.ts';
+import { PipeServer, livePipeServer } from './infra/PipeServer.ts';
+import { ProcessTree, liveProcessTree } from './infra/ProcessTree.ts';
+import { Pty, livePty } from './infra/Pty.ts';
+import { Screens, liveScreens } from './infra/Screen.ts';
+import { SessionStores, liveSessionStore } from './infra/SessionStore.ts';
 
 const { PROTOCOL_VERSION, PIPE, LEGACY_PIPE, DATA_DIR, KEY_FILE, lineReader, frame } = protocol;
 const LOG_FILE = path.join(DATA_DIR, 'logs', 'daemon.log');
 const SESSIONS_FILE = path.join(DATA_DIR, 'sessions.json');
-// Настройки из окружения — infra/Config.ts.
-const CONFIG = readConfig((k) => platform.envOf(process.env, k));
-const IDLE_MS = CONFIG.idleMs;
-const SLEEP_ENV = CONFIG.sleepEnv;
-const WARM_MS = CONFIG.warmMs;
-const WARM_MAX_MS = CONFIG.warmMaxMs;
-const WARM_LOOK_MS = CONFIG.warmLookMs;
 // Обёртки строки состояния Claude и хука Codex — отдельные файлы: их запускают Claude и Codex командой node <файл>.
 // Лежат в папке daemon рядом с папкой сборки (dist/daemon-next.cjs → daemon/); у прежнего демона — его же папка.
 const SCRIPTS = path.resolve(path.dirname(process.argv[1] || ''), '..', 'daemon');
-const NEEDS_SESSION = new Set(['attach', 'detach', 'read', 'write', 'resize', 'update', 'kill', 'seen', 'runs']);
 
 const log: LogFn = openLog(LOG_FILE);
 const tree = liveProcessTree(log);
@@ -72,506 +58,46 @@ const screens = liveScreens({
   SerializeAddon: need('@xterm/addon-serialize', () => load('@xterm/addon-serialize')).SerializeAddon,
 });
 
-interface Conn {
-  /** Соединение с клиентом (infra/PipeServer.ts). */
-  readonly port: ClientPort;
-  ready: boolean;
-  role: string;
-  name: string;
-  /** Это же соединение, как его видит терминал (подписка на вывод). */
-  peer: Peer;
-}
-type Signal =
-  | { readonly _tag: 'Open'; readonly c: Conn }
-  | { readonly _tag: 'Line'; readonly c: Conn; readonly msg: any }
-  | { readonly _tag: 'Close'; readonly c: Conn }
-  | { readonly _tag: 'Idle' }
-  | { readonly _tag: 'Dir'; readonly c: Conn; readonly id: unknown; readonly msg: any; readonly st: string }
-  | { readonly _tag: 'PidReady'; readonly c: Conn; readonly id: unknown; readonly s: Session }
-  | { readonly _tag: 'PidFail'; readonly c: Conn; readonly id: unknown; readonly s: Session; readonly err: unknown }
-  | { readonly _tag: 'Exited'; readonly s: Session; readonly code: number }
-  // Всё, что меняет вкладку не из команды клиента (вывод и выход процесса, заголовок, OSC 9, сроки таймеров).
-  | { readonly _tag: 'Tab'; readonly s: Session; readonly what: string; readonly run: () => void }
-  | { readonly _tag: 'Hook'; readonly source: string; readonly e: any; readonly tabKey: string }
-  | { readonly _tag: 'Save' }
-  | { readonly _tag: 'Look'; readonly what: 'sleep' | 'warm' };
-
-/**
- * Ошибка запуска терминала для человека. Папку node-pty подменили при живом демоне (перенос новой версии): conpty.dll
- * по старому пути нет, новые терминалы не открываются, пока демон не перезапущен (t1216, d276). Остальные — как есть.
- */
-const spawnError = (msg: string): string =>
-  /Cannot find conpty\.dll/i.test(msg)
-    ? `Файлы программы заменены, пока она работала: новый терминал не открыть. Остановите программу полностью («Остановить всё» в окне «Проекты») и откройте снова. (${msg})`
-    : msg;
-
-/** Папку проверяем без синхронного вызова (t1301): existsSync на выключенном сетевом хосте держал весь демон 21 с. */
-const dirState = (dir: string): Promise<string> =>
-  fs.promises.stat(dir).then(
-    (st) => (st.isDirectory() ? 'ok' : 'none'),
-    () => 'none',
-  );
-
-const send = (c: Conn, msg: unknown): void => c.port.send(msg);
-/** Ответ на запрос. Запрос без id (нажатия клавиш) ответа не ждёт. */
-const reply = (c: Conn, id: unknown, data: object = {}): void => {
-  if (id !== undefined) send(c, { id, ok: true, ...data });
-};
-const fail = (c: Conn, id: unknown, error: string): void => {
-  if (id !== undefined) send(c, { id, ok: false, error });
-};
-
-/**
- * Ключ канала — в файл, только когда канал уже наш: лишний демон с EADDRINUSE сюда не доходит и чужой ключ не переписывает.
- * Через временный файл: клиент не прочитает половину. 0o600 — на Mac чужим не читать; на Windows права от папки данных.
- */
-function writeKey(key: string): void {
-  const tmp = `${KEY_FILE}.${process.pid}.tmp`;
-  try {
-    fs.writeFileSync(tmp, key, { mode: 0o600 });
-    fs.renameSync(tmp, KEY_FILE);
-  } catch (e) {
-    log(`не записал ключ канала ${KEY_FILE}: ${(e as NodeJS.ErrnoException).code || e} — окна не подключатся`);
-  }
-}
-
-const daemon = Effect.gen(function* () {
-  const pipe = livePipeServer({ pipe: PIPE, legacyPipe: LEGACY_PIPE, log, lineReader, frame });
-  if (yield* pipe.legacyAlive) return;
-  const key = crypto.randomBytes(32).toString('hex');
-  const inbox = yield* Queue.unbounded<Signal>();
-  const stopped = yield* Deferred.make<void>();
-  const clients = new Set<Conn>();
-  const sessions = new Map<string, Session>();
-  const hookToken = crypto.randomBytes(32).toString('hex');
-  const emit = (sig: Signal): void => void Queue.offerUnsafe(inbox, sig);
-  const broadcast = (msg: unknown): void => {
-    for (const c of clients) if (c.ready) send(c, msg);
-  };
-  // sessions.json — infra/SessionStore.ts; срок отложенной записи приходит сигналом Save в общую очередь.
-  const store = liveSessionStore({
-    file: SESSIONS_FILE,
-    log,
-    list: () => [...sessions.values()].map((x) => x.desc),
-    schedule: (ms) => {
-      const t = setTimeout(() => emit({ _tag: 'Save' }), ms);
-      return () => clearTimeout(t);
-    },
-  });
-  const saveSessions = store.save;
-  const flushSessions = store.flush;
-  let shuttingDown = false;
-  let idle: Fiber.Fiber<unknown, unknown> | null = null;
-
-  // Node callbacks only put signals into the inbox; one fiber below applies them in order.
-  const taken = yield* pipe.listen((port) => {
-    const c: Conn = { port, ready: false, role: '', name: '', peer: null as unknown as Peer };
-    c.peer = {
-      send: (m) => send(c, m),
-      reply: (i, extra) => reply(c, i, extra),
-      fail: (i, error) => fail(c, i, error),
-    };
-    Queue.offerUnsafe(inbox, { _tag: 'Open', c });
-    return {
-      line: (msg) => void Queue.offerUnsafe(inbox, { _tag: 'Line', c, msg }),
-      close: () => void Queue.offerUnsafe(inbox, { _tag: 'Close', c }),
-    };
-  });
-  if (taken === 'busy') return;
-
-  // Приёмник событий хуков — infra/HookServer.ts; событие — сигналом в общую очередь. Порт не дали — демон работает без хуков.
-  const hookServer = liveHookServer({ log, token: hookToken });
-  const hookPort = yield* hookServer.listen((source, e, tabKey) => emit({ _tag: 'Hook', source, e, tabKey }));
-  const hookCtx: HookCtx = { sessions, log, broadcast, saveSessions, shuttingDown: () => shuttingDown };
-
-  // Описания от прошлого демона (перезагрузка, авария) не затираются: по ним окно предложит вернуть вкладки.
-  store.keepPrevious();
-  writeKey(key);
-  log(
-    `слушаю ${PIPE}, версия договора ${PROTOCOL_VERSION}; режим ${(process as any).type || 'node'}, папка ${process.cwd()}, родитель ${process.ppid}`,
-  );
-  // Файл настроек записывает только демон, занявший канал, — лишний демон выходит раньше, не тронув файл рабочего.
-  const hookFiles = makeHookFiles({ log, dataDir: DATA_DIR, scripts: SCRIPTS });
-  for (const name of ['claude-statusline.js', 'codex-hook.js'])
-    if (!fs.existsSync(path.join(SCRIPTS, name)))
-      log(`нет файла ${path.join(SCRIPTS, name)} — хуки с ним не заработают`);
-  /** Путь для claude --settings и флаги -c хука Codex (t777); отдаются клиентам в ответе на hello. */
-  const hooksSettings = hookPort ? hookFiles.writeHooksSettings(hookPort) : '';
-  const codexHookArgs = hookPort ? hookFiles.makeCodexHookArgs() : [];
-  log(
-    hookPort
-      ? `приёмник хуков: 127.0.0.1:${hookPort}, файл настроек ${hooksSettings || 'не записан'}`
-      : 'приёмника хуков нет — Claude без хуков',
-  );
-  // Сон и прогрев: таймеры только кладут сигнал в очередь, вкладки смотрит поток очереди.
-  let sleepMin = SLEEP_ENV === null ? 60 : SLEEP_ENV;
-  let sleepLook: NodeJS.Timeout | null = null;
-  /** Как часто смотреть, кого усыпить: четверть порога, от 5 до 30 с. Порог 0 — не смотреть. */
-  const planSleep = (): void => {
-    if (sleepLook) clearInterval(sleepLook);
-    sleepLook = null;
-    if (sleepMin > 0)
-      sleepLook = setInterval(
-        () => emit({ _tag: 'Look', what: 'sleep' }),
-        Math.min(30000, Math.max(5000, (sleepMin * 60000) / 4)),
-      ).unref();
-  };
-  planSleep();
-  setInterval(() => emit({ _tag: 'Look', what: 'warm' }), WARM_LOOK_MS).unref();
-  // Авария в одной команде не должна закрыть все терминалы с агентами. Обработчик запуска (startFail) больше не нужен.
-  process.removeListener('uncaughtException', startFail);
-  process.on('uncaughtException', (e) => log(`необработанная ошибка: ${e.stack || e}`));
-
-  /** Клиент значка у часов (t2116) не считается: он только смотрит список и сам выходит вместе с демоном. */
-  const checkIdle = Effect.gen(function* () {
-    const isIdle = sessions.size === 0 && ![...clients].some((c) => c.role !== 'tray');
-    if (isIdle && !idle && !shuttingDown) {
-      idle = yield* Effect.forkChild(
-        Effect.sleep(IDLE_MS).pipe(Effect.andThen(Effect.sync(() => Queue.offerUnsafe(inbox, { _tag: 'Idle' })))),
-      );
-    } else if (!isIdle && idle) {
-      yield* Fiber.interrupt(idle);
-      idle = null;
-    }
-  });
-
-  /** Канал — первым: иначе новое окно, подключившись во время остановки, получит «канал к демону закрыт». */
-  const shutdown = Effect.gen(function* () {
-    if (shuttingDown) return;
-    shuttingDown = true;
-    pipe.close();
-    hookServer.close();
-    // До kill: после него терминалы уходят из списка, а описания должны остаться для перезагрузки.
-    flushSessions();
-    // terminate — после pidReady (t1013): без номера он гасит только консоль. Отказ одного не роняет остальных.
-    const trees = Promise.all(
-      [...sessions.values()].map((s) =>
-        s.pidReady
-          .catch(() => {})
-          .then(() => s.terminate())
-          .catch((e) => log(`терминал ${s.sid}: остановка дерева упала — ${(e && e.stack) || e}`)),
-      ),
-    );
-    for (const c of clients) c.port.end();
-    // Выход — только после taskkill: он ребёнок демона и с выходом демона гибнет раньше, чем дойдёт до внуков (t72).
-    // Потолок — сумма худших ожиданий одного терминала: номер корня, сверка номера (t141), taskkill.
-    const cap = new Promise((r) => setTimeout(r, ownRoot.PID_WAIT_MS + ownRoot.QUERY_MS + TREE_KILL_MS + 1000));
-    // Ожидание — не в потоке очереди: сигналы PidReady и Exited применяются и во время остановки, как в прежнем демоне.
-    yield* Effect.forkChild(
-      Effect.promise(() => Promise.race([trees, cap])).pipe(Effect.andThen(Deferred.succeed(stopped, undefined))),
-    );
-  });
-
-  /** Сбой в ожидании номера (t1027): без этого запрос остался бы без ответа, а терминал — в sessions. */
-  const onPidFail = (c: Conn, id: unknown, s: Session, err: unknown): Effect.Effect<void> =>
-    Effect.gen(function* () {
-      log(`терминал ${s.sid}: create не закончен — ${(err as Error)?.stack || err}`);
-      s.ready = false;
-      if (sessions.get(s.sid) === s && !shuttingDown) {
-        sessions.delete(s.sid);
-        saveSessions();
-        void s.terminate();
-        yield* checkIdle;
-      }
-      fail(c, id, 'терминал не запустился: внутренняя ошибка демона, попробуйте открыть вкладку ещё раз');
-    });
-
-  /** Терминал открыт: номер корня виден (t909) — журнал, рассылка created и ответ на create. */
-  const onPidReady = (c: Conn, id: unknown, s: Session): Effect.Effect<void> =>
-    Effect.gen(function* () {
-      // Демон останавливается: дерево гасит shutdown, он ждёт тот же pidReady (t1013).
-      if (shuttingDown) {
-        log(`терминал ${s.sid}: номер ${s.pty.pid || 'не появился'} уже при остановке демона — не открываю`);
-        return fail(c, id, 'демон останавливается: терминал не открыт');
-      }
-      if (!s.pty.pid) {
-        log(`терминал ${s.sid} не запустился: ${s.desc.file} в ${s.desc.cwd} — консоль не подключилась`);
-        if (sessions.get(s.sid) === s) {
-          sessions.delete(s.sid);
-          saveSessions();
-          void s.terminate();
-          yield* checkIdle;
-        }
-        return fail(c, id, 'терминал не запустился: консоль не подключилась, попробуйте открыть вкладку ещё раз');
-      }
-      // Номер есть, но терминал уже вышел (Exited снял запись): открывать нечего.
-      if (sessions.get(s.sid) !== s) {
-        log(
-          `терминал ${s.sid} вышел раньше, чем ушёл ответ на create: ${s.desc.file} в ${s.desc.cwd}, pid ${s.pty.pid}`,
-        );
-        return fail(c, id, 'терминал вышел сразу после запуска');
-      }
-      s.ready = true;
-      log(`открыл терминал ${s.sid}: ${s.desc.file} в ${s.desc.cwd}, pid ${s.pty.pid}`);
-      broadcast({ ev: 'created', session: s.info() });
-      reply(c, id, { session: s.info() });
-    });
-
-  /** Терминал кончился: запись снять, копию экрана закрыть, окнам — exit. */
-  const onExited = (s: Session, code: number): Effect.Effect<void> =>
-    Effect.gen(function* () {
-      log(`терминал ${s.sid} ${s.sleep === 'asleep' ? 'закрыт спящим' : 'вышел'}, код ${code}`);
-      sessions.delete(s.sid);
-      s.finish();
-      // «Ошибка» — только у Claude и Codex (и кредитов) при ненулевом коде, если вкладку не закрывали; иначе «завершён».
-      const kind = (s.desc.meta || {}).kind;
-      const known = kind === 'claude' || kind === 'codex' || kind === 'credits';
-      broadcast({ ev: 'exit', sid: s.sid, code, state: known && code !== 0 && !s.killed ? 'error' : 'exited' });
-      // При остановке демона описания остаются: по ним вкладки можно вернуть после перезагрузки.
-      if (!shuttingDown) saveSessions();
-      yield* checkIdle;
-    });
-
-  const onLine = (c: Conn, msg: any): Effect.Effect<void> =>
-    Effect.gen(function* () {
-      const id = msg && msg.id;
-      const cmd = msg && msg.cmd;
-      if (!c.ready) {
-        yield* checkHello(msg, PROTOCOL_VERSION, key).pipe(
-          Effect.andThen((who) =>
-            Effect.gen(function* () {
-              c.ready = true;
-              c.role = who.role;
-              c.name = who.name;
-              // Роль известна только здесь — пересчитать простой.
-              if (c.role === 'tray') yield* checkIdle;
-              reply(c, id, { v: PROTOCOL_VERSION, pid: process.pid, hooksSettings, codexHookArgs });
-            }),
-          ),
-          Effect.catchTags({
-            HelloFirst: () => Effect.sync(() => fail(c, id, 'сначала hello')),
-            VersionMismatch: (e) =>
-              Effect.sync(() => {
-                log(`отказал клиенту: версия договора ${e.got}, у демона ${e.own}`);
-                send(c, { id, ok: false, error: 'version', v: e.own });
-                c.port.end();
-              }),
-            BadKey: (e) =>
-              Effect.sync(() => {
-                // Сам ключ в журнал не пишется (t33-hooks: 64 знака hex в daemon.log — провал).
-                log(`отказал клиенту ${e.role} ${e.name}: ${e.given ? 'чужой ключ канала' : 'без ключа канала'}`);
-                send(c, { id, ok: false, error: 'key' });
-                c.port.end();
-              }),
-          }),
-        );
-        return;
-      }
-      // Демон останавливается: проходит только shutdown (t1027).
-      if (shuttingDown && cmd !== 'shutdown') return fail(c, id, 'демон останавливается');
-      const s = sessions.get(msg.sid);
-      if (NEEDS_SESSION.has(cmd) && !s) return fail(c, id, `нет терминала ${msg.sid}`);
-      // Без номера корня терминала в списке нет (t909).
-      // Поля команды читает одно место (core/command.ts) — мягко, как прежний демон.
-      const q = readCommand(msg);
-      if (q.cmd === 'error') return fail(c, id, q.error);
-      if (cmd === 'list')
-        return reply(c, id, { sessions: [...sessions.values()].filter((x) => x.ready).map((x) => x.info()) });
-      if (cmd === 'create') {
-        const cwd =
-          msg.cwd || platform.defaultCwd({ platform: process.platform, env: process.env, home: os.homedir() });
-        // Не в этом потоке: сетевая папка может отвечать секунды, а очередь сигналов одна на все вкладки.
-        yield* Effect.forkChild(
-          Effect.promise(() => dirState(cwd)).pipe(
-            Effect.andThen((st) => Effect.sync(() => emit({ _tag: 'Dir', c, id, msg: { ...msg, cwd }, st }))),
-          ),
-        );
-        return;
-      }
-      if (s && cmd === 'write') {
-        if (q.cmd === 'write') s.input(q.data);
-        return reply(c, id);
-      }
-      if (s && cmd === 'read') {
-        void s.read(q.cmd === 'read' ? (q.format as string | undefined) : undefined).then(
-          (text) => reply(c, id, { text }),
-          () => fail(c, id, 'вывод не прочитан'),
-        );
-        return;
-      }
-      if (s && cmd === 'attach') {
-        if (q.cmd === 'attach' && q.size) s.resize(q.size.cols, q.size.rows);
-        return s.attach(c.peer, id);
-      }
-      if (s && cmd === 'detach') {
-        s.subs.delete(c.peer);
-        return reply(c, id);
-      }
-      if (s && cmd === 'resize') {
-        if (q.cmd === 'resize') s.resize(q.cols, q.rows);
-        return reply(c, id);
-      }
-      if (s && cmd === 'update') {
-        const was = s.agent;
-        const u = q.cmd === 'update' ? q : { fields: [], meta: null, titleGiven: false };
-        for (const [k, v] of u.fields) s.desc[k] = v;
-        if (u.meta) s.desc.meta = mergeMeta(s.desc.meta || {}, u.meta);
-        if (was !== s.agent) s.agentChanged(was);
-        // Имя дали вручную — оно главнее заголовка от программы.
-        if (u.titleGiven) s.desc.titleManual = true;
-        saveSessions();
-        broadcast({ ev: 'updated', session: s.info() });
-        return reply(c, id, { session: s.info() });
-      }
-      // Окно узнало агента в простом терминале или его выход (t1858).
-      if (s && q.cmd === 'runs') return reply(c, id, { runs: s.setRuns(q.runs) });
-      if (s && cmd === 'seen') {
-        // Окно открыло вкладку на экране (t1470): «не смотрел» снят. Рассылка — только при смене.
-        if (s.unseen) {
-          s.unseen = false;
-          broadcast({ ev: 'seen', sid: s.sid });
-        }
-        return reply(c, id);
-      }
-      if (s && cmd === 'kill') {
-        // Спящая (t1751): процесса нет, выхода не будет — закрыть сразу.
-        if (s.sleep === 'asleep') {
-          s.killed = true;
-          yield* onExited(s, 0);
-        } else void s.terminate();
-        return reply(c, id);
-      }
-      // Порог сна вкладок Claude из «Настроек» (t1771): минуты, 0 — не усыплять. Переменная главнее — ответ называет действующий порог.
-      if (cmd === 'sleep') {
-        const n = q.cmd === 'sleep' ? q.min : 0;
-        if (SLEEP_ENV === null && n !== sleepMin) {
-          log(
-            `порог сна вкладок Claude: ${n ? `${n} мин` : 'не усыплять'} (было ${sleepMin ? `${sleepMin} мин` : 'не усыплять'}), клиент ${c.role} ${c.name}`,
-          );
-          sleepMin = n;
-          planSleep();
-        }
-        return reply(c, id, { min: sleepMin, env: SLEEP_ENV !== null });
-      }
-      // Флаги хука Codex, проверенные у самого Codex (t797).
-      if (cmd === 'codexHook') {
-        if (!codexHookArgs.length)
-          return reply(c, id, {
-            args: [],
-            check: { args: [], state: 'off', version: '', why: 'у демона нет хука Codex', at: Date.now() },
-          });
-        const h = q.cmd === 'codexHook' ? q : { pre: [], file: '', cwd: '', again: false };
-        if (!h.file) return fail(c, id, 'нет программы Codex');
-        void hookFiles.codexHookCheck(codexHookArgs, h.file, [...h.pre], h.cwd || os.homedir(), h.again).then(
-          (r) => reply(c, id, { args: r.args, check: r }),
-          (e) => fail(c, id, String(e)),
-        );
-        return;
-      }
-      if (cmd === 'shutdown') {
-        log(`остановка по просьбе клиента ${c.role} ${c.name}`);
-        reply(c, id);
-        return yield* shutdown;
-      }
-      return fail(c, id, `неизвестная команда ${cmd}`);
-    });
-
-  const apply = (sig: Signal): Effect.Effect<void> => {
-    switch (sig._tag) {
-      case 'Open':
-        clients.add(sig.c);
-        return checkIdle;
-      case 'Close':
-        clients.delete(sig.c);
-        for (const s of sessions.values()) s.subs.delete(sig.c.peer);
-        return checkIdle;
-      case 'Idle':
-        idle = null;
-        if (sessions.size > 0 || [...clients].some((c) => c.role !== 'tray')) return Effect.void;
-        log('нет ни терминалов, ни окон — выхожу');
-        return shutdown;
-      case 'Hook':
-        return Effect.sync(() => onHook(hookCtx, sig.source, sig.e, sig.tabKey));
-      case 'Save':
-        store.fire();
-        return Effect.void;
-      case 'Dir': {
-        const { c, id, msg, st } = sig;
-        if (shuttingDown) return Effect.sync(() => fail(c, id, 'демон останавливается'));
-        if (st !== 'ok') return Effect.sync(() => fail(c, id, `нет папки ${msg.cwd}`));
-        let s: Session;
-        try {
-          s = new Session(msg, {
-            pty,
-            screens,
-            log,
-            tree,
-            hookToken,
-            hookPort: () => (hookPort ? String(hookPort) : ''),
-            onExit: (x, code) => emit({ _tag: 'Exited', s: x, code }),
-            post: (x, what, run) => emit({ _tag: 'Tab', s: x, what, run }),
-            broadcast,
-            saveSessions,
-            shuttingDown: () => shuttingDown,
-            alive: (x) => sessions.get(x.sid) === x,
-            sleepMin: () => sleepMin,
-            warmMs: WARM_MS,
-            warmMaxMs: WARM_MAX_MS,
-            spawnError,
-            all: () => sessions.values(),
-          });
-        } catch (e) {
-          return Effect.sync(() => fail(c, id, spawnError(String((e as Error)?.message || e))));
-        }
-        sessions.set(s.sid, s);
-        saveSessions();
-        void s.pidReady.then(
-          () => emit({ _tag: 'PidReady', c, id, s }),
-          (err) => emit({ _tag: 'PidFail', c, id, s, err }),
-        );
-        return checkIdle;
-      }
-      case 'PidReady':
-        return onPidReady(sig.c, sig.id, sig.s);
-      case 'PidFail':
-        return onPidFail(sig.c, sig.id, sig.s, sig.err);
-      case 'Look':
-        return Effect.sync(() => {
-          if (shuttingDown) return;
-          const now = Date.now();
-          for (const x of sessions.values()) {
-            try {
-              if (sig.what === 'sleep') x.maySleep(now);
-              else x.mayWarm(now);
-            } catch (e) {
-              log(
-                `терминал ${x.sid}: проверка ${sig.what === 'sleep' ? 'сна' : 'прогрева'} упала: ${(e as Error)?.stack || e}`,
-              );
-            }
-          }
-        });
-      case 'Exited':
-        return onExited(sig.s, sig.code);
-      case 'Tab':
-        return Effect.sync(() => {
-          try {
-            sig.run();
-          } catch (e) {
-            log(`терминал ${sig.s.sid}: сигнал ${sig.what} упал: ${(e as Error)?.stack || e}`);
-          }
-        });
-      case 'Line':
-        return onLine(sig.c, sig.msg).pipe(
-          Effect.catchDefect((e) =>
-            Effect.sync(() => {
-              log(`ошибка в команде ${sig.msg && sig.msg.cmd}: ${(e as Error)?.stack || e}`);
-              fail(sig.c, sig.msg && sig.msg.id, 'ошибка демона');
-            }),
-          ),
-        );
-    }
-  };
-
-  yield* checkIdle;
-  yield* Effect.forkChild(Effect.forever(Queue.take(inbox).pipe(Effect.flatMap(apply))));
-  yield* Deferred.await(stopped);
-  // Как в прежнем демоне: выход через 0,5 с после остановки, чтобы ответы дошли до клиентов.
-  yield* Effect.sleep(500);
-});
+// The real services (plan 03 S3). Building them writes nothing to disk and takes no pipe: the program does both, in
+// its own order (Daemon.ts). The two secrets of this run are made here and never logged.
+const hookToken = crypto.randomBytes(32).toString('hex');
+const DaemonLive = Layer.mergeAll(
+  Layer.succeed(Log, { log }),
+  // Настройки из окружения — infra/Config.ts.
+  Layer.succeed(
+    DaemonConfig,
+    readConfig((k) => platform.envOf(process.env, k)),
+  ),
+  Layer.succeed(
+    Host,
+    liveHost({
+      protocolVersion: PROTOCOL_VERSION,
+      pipeName: PIPE,
+      keyFile: KEY_FILE,
+      scripts: SCRIPTS,
+      key: crypto.randomBytes(32).toString('hex'),
+      hookToken,
+      log,
+      // Авария в одной команде не должна закрыть все терминалы с агентами. Обработчик запуска (startFail) больше не нужен.
+      serving: () => {
+        process.removeListener('uncaughtException', startFail);
+        process.on('uncaughtException', (e) => log(`необработанная ошибка: ${e.stack || e}`));
+      },
+    }),
+  ),
+  Layer.succeed(PipeServer, livePipeServer({ pipe: PIPE, legacyPipe: LEGACY_PIPE, log, lineReader, frame })),
+  Layer.succeed(HookServer, liveHookServer({ log, token: hookToken })),
+  Layer.succeed(Pty, pty),
+  Layer.succeed(Screens, screens),
+  Layer.succeed(ProcessTree, tree),
+  // sessions.json — infra/SessionStore.ts.
+  Layer.succeed(SessionStores, { make: (w) => liveSessionStore({ file: SESSIONS_FILE, log, ...w }) }),
+  Layer.succeed(HookFilesService, makeHookFiles({ log, dataDir: DATA_DIR, scripts: SCRIPTS })),
+);
 
 // One runtime at the entry point (plan 7.4).
 Effect.runFork(
-  Effect.exit(daemon).pipe(
+  Effect.exit(daemon.pipe(Effect.provide(DaemonLive))).pipe(
     Effect.flatMap((exit) =>
       Effect.sync(() => {
         if (Exit.isSuccess(exit)) process.exit(0);

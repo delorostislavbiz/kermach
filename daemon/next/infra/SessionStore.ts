@@ -37,6 +37,21 @@ export interface SessionStoreApi {
 
 export class SessionStore extends Context.Service<SessionStore, SessionStoreApi>()('kermach/SessionStore') {}
 
+/** What the daemon gives a store when it starts: the list to write and its own timer (a signal into the inbox). */
+export interface SessionStoreWiring {
+  readonly list: () => readonly unknown[];
+  readonly schedule: (ms: number) => () => void;
+}
+
+/**
+ * The service (plan 03 S3): a store is made when the daemon starts, not when the layer is built — it needs the list of
+ * tabs and the inbox of the daemon. Making it writes nothing.
+ */
+export class SessionStores extends Context.Service<
+  SessionStores,
+  { readonly make: (w: SessionStoreWiring) => SessionStoreApi }
+>()('kermach/SessionStores') {}
+
 export function makeSessionStore(deps: SessionStoreDeps): SessionStoreApi {
   const { file, log } = deps;
   const saveMs = deps.saveMs ?? SAVE_MS;
