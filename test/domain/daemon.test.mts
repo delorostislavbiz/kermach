@@ -182,6 +182,54 @@ describe('a tab', () => {
   });
 });
 
+describe('the lifetime of a tab (plan 03 S4)', () => {
+  it('is closed when the process ends by itself, when the tab is killed, and when an asleep tab is closed', async () => {
+    w = await startDaemon({ config: { sleepEnv: 1 } });
+    const c = w.connect();
+    await c.hello();
+    await c.ask(tab());
+    expect(w.lifetimes).toEqual({ open: 1, closed: 0 });
+    w.ptys[0]!.exit(0);
+    await w.until('the exit', () => c.frames.filter((f) => f.ev === 'exit').length === 1);
+    expect(w.lifetimes).toEqual({ open: 1, closed: 1 });
+
+    const second = await c.ask(tab());
+    await c.ask({ cmd: 'kill', sid: second.session.sid });
+    await w.until('the second exit', () => c.frames.filter((f) => f.ev === 'exit').length === 2);
+    expect(w.lifetimes).toEqual({ open: 2, closed: 2 });
+
+    const third = await c.ask(
+      tab({
+        file: 'claude.exe',
+        args: [],
+        meta: { kind: 'claude', claudeSessionId: '66666666-7777-4888-8999-aaaaaaaaaaaa' },
+        wake: { file: 'claude.exe', args: ['--resume', 'old-id'], note: 'спит' },
+      }),
+    );
+    w.hook('claude', { hook_event_name: 'Stop' }, third.session.sid);
+    await w.settle();
+    for (let i = 0; i < 4; i++) {
+      await w.tick(15000);
+      await w.settle();
+    }
+    await w.until('the tab is asleep', () => c.frames.some((f) => f.ev === 'updated' && f.session.asleep));
+    // Asleep is not over: the lifetime stays open until the tab is closed.
+    expect(w.lifetimes).toEqual({ open: 3, closed: 2 });
+    await c.ask({ cmd: 'kill', sid: third.session.sid });
+    await w.until('the third exit', () => c.frames.filter((f) => f.ev === 'exit').length === 3);
+    expect(w.lifetimes).toEqual({ open: 3, closed: 3 });
+  });
+
+  it('a tab whose process did not start leaves no open lifetime', async () => {
+    w = await startDaemon();
+    const c = w.connect();
+    await c.hello();
+    w.failNextSpawn('no such program');
+    await c.ask(tab());
+    expect(w.lifetimes).toEqual({ open: 1, closed: 1 });
+  });
+});
+
 describe('idle exit on the Effect clock', () => {
   it('no windows and no tabs for IDLE_MS → the daemon says so and ends', async () => {
     w = await startDaemon({ config: { idleMs: 10000 } });

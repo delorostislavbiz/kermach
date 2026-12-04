@@ -20,6 +20,7 @@ import { ProcessTree, liveProcessTree } from './infra/ProcessTree.ts';
 import { Pty, livePty } from './infra/Pty.ts';
 import { Screens, liveScreens } from './infra/Screen.ts';
 import { SessionStores, liveSessionStore } from './infra/SessionStore.ts';
+import { TabRuntimes, makeTabRuntime } from './domain/TabRuntime.ts';
 
 const { PROTOCOL_VERSION, PIPE, LEGACY_PIPE, DATA_DIR, KEY_FILE, lineReader, frame } = protocol;
 const LOG_FILE = path.join(DATA_DIR, 'logs', 'daemon.log');
@@ -92,6 +93,7 @@ const DaemonLive = Layer.mergeAll(
   Layer.succeed(ProcessTree, tree),
   // sessions.json — infra/SessionStore.ts.
   Layer.succeed(SessionStores, { make: (w) => liveSessionStore({ file: SESSIONS_FILE, log, ...w }) }),
+  Layer.succeed(TabRuntimes, { make: makeTabRuntime }),
   Layer.succeed(HookFilesService, makeHookFiles({ log, dataDir: DATA_DIR, scripts: SCRIPTS })),
 );
 

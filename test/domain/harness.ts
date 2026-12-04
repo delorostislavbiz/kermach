@@ -20,6 +20,7 @@ import { ProcessTree, type TreeTarget } from '../../daemon/next/infra/ProcessTre
 import { Pty } from '../../daemon/next/infra/Pty.ts';
 import { Screens, liveScreens } from '../../daemon/next/infra/Screen.ts';
 import { SessionStores, makeSessionStore } from '../../daemon/next/infra/SessionStore.ts';
+import { TabRuntimes, makeTabRuntime } from '../../daemon/next/domain/TabRuntime.ts';
 import { fakePtys, type FakePty } from '../unit/domain/fake-pty.ts';
 
 const load = createRequire(import.meta.url);
@@ -67,6 +68,8 @@ export interface World {
   };
   /** Process trees the daemon asked to kill. */
   readonly kills: TreeTarget[];
+  /** Lifetimes of tabs (TabRuntime) the daemon opened and closed. */
+  readonly lifetimes: { open: number; closed: number };
   /** How many times the daemon took the role of the serving one (Host.serving). */
   serving: number;
   /** A hook event, as the receiver would hand it over. */
@@ -113,6 +116,7 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
   const files = new Map<string, string>(Object.entries(o.files ?? {}));
   const hookSettings: number[] = [];
   const kills: TreeTarget[] = [];
+  const lifetimes = { open: 0, closed: 0 };
   let onConnect: ((port: ClientPort) => ClientHandlers) | null = null;
   let onHook: ((source: string, e: any, tabKey: string) => void) | null = null;
   let nextId = 0;
@@ -175,6 +179,7 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
     logs,
     disk: { keys, files, hookSettings },
     kills,
+    lifetimes,
     serving: 0,
     hook: (source, e, tabKey) => {
       if (!onHook) throw new Error('the hook receiver does not listen');
@@ -273,6 +278,23 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
           },
           ...wiring,
         }),
+    }),
+    Layer.succeed(TabRuntimes, {
+      make: (post, log2) =>
+        makeTabRuntime(post, log2).pipe(
+          Effect.map((t) => {
+            lifetimes.open++;
+            let closed = false;
+            return {
+              ...t,
+              close: Effect.suspend(() => {
+                if (!closed) lifetimes.closed++;
+                closed = true;
+                return t.close;
+              }),
+            };
+          }),
+        ),
     }),
     Layer.succeed(HookFilesService, {
       writeHooksSettings: (port) => {

@@ -8,7 +8,7 @@ import { readCommand } from './core/command.ts';
 import { mergeMeta } from './core/merge-meta.ts';
 import { Session, type Peer } from './domain/Session.ts';
 import { onHook, type HookCtx } from './domain/hooks.ts';
-import { makeTabRuntime, type TabRuntime } from './domain/TabRuntime.ts';
+import { TabRuntimes, type TabRuntime } from './domain/TabRuntime.ts';
 import { DaemonConfig } from './infra/Config.ts';
 import { HookFilesService } from './infra/HookFiles.ts';
 import { HookServer } from './infra/HookServer.ts';
@@ -82,6 +82,7 @@ export const daemon = Effect.gen(function* () {
   const screens = yield* Screens;
   const tree = yield* ProcessTree;
   const stores = yield* SessionStores;
+  const tabRuntimes = yield* TabRuntimes;
   const hookFiles = yield* HookFilesService;
   const CONFIG = yield* DaemonConfig;
   const IDLE_MS = CONFIG.idleMs;
@@ -461,7 +462,7 @@ export const daemon = Effect.gen(function* () {
         return Effect.gen(function* () {
           let made: Session | null = null;
           // The timers of the tab post into the inbox as signals of this tab; none can be due before the tab exists.
-          const rt = yield* makeTabRuntime((what, run) => {
+          const rt = yield* tabRuntimes.make((what, run) => {
             if (made) emit({ _tag: 'Tab', s: made, what, run });
           }, log);
           let s: Session;

@@ -2,7 +2,7 @@
 // A timer is a fiber in a FiberMap keyed by its name, sleeping on the Effect clock; when it is due it only posts a
 // signal into the inbox of the daemon, where the dispatcher applies it. Closing the Scope ends every timer: nothing
 // of a closed tab can fire. There is one source of truth for "which timers run": the names here.
-import { Effect, Exit, FiberMap, Scope } from 'effect';
+import { Context, Effect, Exit, FiberMap, Scope } from 'effect';
 
 /** The named timers of a tab, as the tab sees them. Synchronous: the tab is plain code. */
 export interface TabTimers {
@@ -96,3 +96,11 @@ export const makeTabRuntime = (
       }),
     };
   });
+
+/**
+ * The service (plan 03 S5): the daemon asks for the lifetime of a tab here, so a domain test can see that every
+ * lifetime that was opened is closed when its tab is over.
+ */
+export class TabRuntimes extends Context.Service<TabRuntimes, { readonly make: typeof makeTabRuntime }>()(
+  'kermach/TabRuntimes',
+) {}
