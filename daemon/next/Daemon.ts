@@ -161,7 +161,7 @@ export const daemon = Effect.gen(function* () {
       ).unref();
   };
   planSleep();
-  setInterval(() => emit({ _tag: 'Look', what: 'warm' }), WARM_LOOK_MS).unref();
+  const warmLook = setInterval(() => emit({ _tag: 'Look', what: 'warm' }), WARM_LOOK_MS).unref();
   host.serving();
 
   /** Клиент значка у часов (t2116) не считается: он только смотрит список и сам выходит вместе с демоном. */
@@ -504,8 +504,20 @@ export const daemon = Effect.gen(function* () {
   };
 
   yield* checkIdle;
-  yield* Effect.forkChild(Effect.forever(Queue.take(inbox).pipe(Effect.flatMap(apply))));
+  /**
+   * A bug must not stop the dispatcher (design note §7a [B]): a defect in the handling of one signal is logged as the
+   * old daemon logs an unhandled error after the start (t116) and the next signal is taken. Without this the single
+   * fiber would end and the daemon would hang with every tab in it.
+   */
+  const guarded = (sig: Signal): Effect.Effect<void> =>
+    Effect.suspend(() => apply(sig)).pipe(
+      Effect.catchDefect((e) => Effect.sync(() => log(`необработанная ошибка: ${(e as Error)?.stack || e}`))),
+    );
+  yield* Effect.forkChild(Effect.forever(Queue.take(inbox).pipe(Effect.flatMap(guarded))));
   yield* Deferred.await(stopped);
+  // The two looks are real timers until S5: the process ends right after this, a test world does not.
+  if (sleepLook) clearInterval(sleepLook);
+  clearInterval(warmLook);
   // Как в прежнем демоне: выход через 0,5 с после остановки, чтобы ответы дошли до клиентов.
   yield* Effect.sleep(500);
 });

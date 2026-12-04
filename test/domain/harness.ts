@@ -1,0 +1,306 @@
+// The domain test harness (plan 03 S3, §4 "Domain"): the daemon program of daemon/next/Daemon.ts on test services —
+// an in-memory pipe, a fake terminal process, the real headless screen, an in-memory session store, fake hook files
+// and process tree, and the TestClock of Effect. No pipe, no process, no file is touched.
+//
+// What the TestClock moves in S3: only what already sleeps on the Effect clock (the idle exit, the 0.5 s before the
+// daemon ends). The timers of a tab, the save window, the sleep and warm looks and `Date.now()` are still real until
+// S4–S5, so a test here either waits for nothing or moves the Effect clock; it never uses the fake timers of vitest.
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import { Effect, Exit, Layer, ManagedRuntime } from 'effect';
+import { TestClock } from 'effect/testing';
+import { daemon } from '../../daemon/next/Daemon.ts';
+import { DaemonConfig, type DaemonConfigData } from '../../daemon/next/infra/Config.ts';
+import { HookFilesService } from '../../daemon/next/infra/HookFiles.ts';
+import { HookServer } from '../../daemon/next/infra/HookServer.ts';
+import { Host } from '../../daemon/next/infra/Host.ts';
+import { Log } from '../../daemon/next/infra/Log.ts';
+import { PipeServer, type ClientHandlers, type ClientPort } from '../../daemon/next/infra/PipeServer.ts';
+import { ProcessTree, type TreeTarget } from '../../daemon/next/infra/ProcessTree.ts';
+import { Pty } from '../../daemon/next/infra/Pty.ts';
+import { Screens, liveScreens } from '../../daemon/next/infra/Screen.ts';
+import { SessionStores, makeSessionStore } from '../../daemon/next/infra/SessionStore.ts';
+import { fakePtys, type FakePty } from '../unit/domain/fake-pty.ts';
+
+const load = createRequire(import.meta.url);
+const screens = liveScreens({
+  Terminal: load('@xterm/headless').Terminal,
+  Unicode11Addon: load('@xterm/addon-unicode11').Unicode11Addon,
+  SerializeAddon: load('@xterm/addon-serialize').SerializeAddon,
+});
+
+export const KEY = 'k'.repeat(64);
+export const HOOK_TOKEN = 't'.repeat(64);
+export const PROTOCOL = 1;
+export const SESSIONS_FILE = 'mem:/sessions.json';
+
+/** One client of the in-memory pipe. */
+export interface TestClient {
+  /** Every frame the daemon sent to this client, in order. */
+  readonly frames: any[];
+  /** The daemon closed the connection. */
+  ended: boolean;
+  /** A line from the client, as the pipe would deliver it. */
+  readonly send: (msg: unknown) => void;
+  /** A request: the answer is the frame with the same id. */
+  readonly ask: (msg: Record<string, unknown>) => Promise<any>;
+  /** `hello` with the right version and key. */
+  readonly hello: (role?: string) => Promise<any>;
+  /** The client goes away. */
+  readonly close: () => void;
+}
+
+export interface World {
+  readonly connect: () => TestClient;
+  readonly ptys: FakePty[];
+  /** The next spawn throws this message. */
+  readonly failNextSpawn: (message: string) => void;
+  readonly logs: string[];
+  /** What the daemon did to the "disk". */
+  readonly disk: {
+    /** Channel keys written. */
+    readonly keys: string[];
+    /** Files of the session store: name → text. */
+    readonly files: Map<string, string>;
+    /** Ports the hook settings were written for. */
+    readonly hookSettings: number[];
+  };
+  /** Process trees the daemon asked to kill. */
+  readonly kills: TreeTarget[];
+  /** How many times the daemon took the role of the serving one (Host.serving). */
+  serving: number;
+  /** A hook event, as the receiver would hand it over. */
+  readonly hook: (source: string, e: unknown, tabKey: string) => void;
+  /** Move the Effect clock. */
+  readonly tick: (ms: number) => Promise<void>;
+  /** Let the dispatcher and promises run on the real event loop. */
+  readonly settle: (turns?: number) => Promise<void>;
+  /**
+   * Design note [E]: xterm parses what was written on its own scheduling, which the TestClock does not move. Resolves
+   * when every screen has parsed everything written so far; call it after feeding output.
+   */
+  readonly screensSettled: () => Promise<void>;
+  /** The next log line that starts with this text throws instead of being written: an injected bug. */
+  readonly throwOnLog: (start: string) => void;
+  /** Wait until `ok()` is true; fails with `what` after about a second. */
+  readonly until: (what: string, ok: () => boolean) => Promise<void>;
+  /** The daemon program has ended: its exit. `null` while it runs. */
+  readonly ended: () => Exit.Exit<void, unknown> | null;
+  /** Stop the world (ends the fibers of the daemon). */
+  readonly dispose: () => Promise<void>;
+}
+
+export interface WorldOptions {
+  /** What the pipe answers when the daemon tries to take it. */
+  readonly pipe?: 'listening' | 'busy';
+  /** A daemon from before t1307 answers on the legacy pipe. */
+  readonly legacyAlive?: boolean;
+  /** 0 — the hook receiver got no port. */
+  readonly hookPort?: number;
+  readonly config?: Partial<DaemonConfigData>;
+  /** Wrapper scripts that are "not on disk". */
+  readonly missingScripts?: readonly string[];
+  /** Session files present before the daemon starts. */
+  readonly files?: Record<string, string>;
+}
+
+const turn = (): Promise<void> => new Promise((r) => setImmediate(r));
+
+export async function startDaemon(o: WorldOptions = {}): Promise<World> {
+  const p = fakePtys();
+  const logs: string[] = [];
+  const keys: string[] = [];
+  const files = new Map<string, string>(Object.entries(o.files ?? {}));
+  const hookSettings: number[] = [];
+  const kills: TreeTarget[] = [];
+  let onConnect: ((port: ClientPort) => ClientHandlers) | null = null;
+  let onHook: ((source: string, e: any, tabKey: string) => void) | null = null;
+  let nextId = 0;
+  let exit: Exit.Exit<void, unknown> | null = null;
+  let bomb = '';
+  const terms: any[] = [];
+  const log = (m: string): void => {
+    if (bomb && m.startsWith(bomb)) {
+      bomb = '';
+      throw new Error(`injected bug at the log line: ${m}`);
+    }
+    logs.push(m);
+  };
+
+  const settle = async (turns = 5): Promise<void> => {
+    for (let i = 0; i < turns; i++) await turn();
+  };
+  const until = async (what: string, ok: () => boolean): Promise<void> => {
+    for (let i = 0; i < 400 && !ok(); i++) await turn();
+    if (!ok()) throw new Error(`did not happen: ${what}`);
+  };
+
+  const w: World = {
+    connect: () => {
+      if (!onConnect) throw new Error('the daemon does not listen');
+      let handlers: ClientHandlers | null = null;
+      let closed = false;
+      const c: TestClient = {
+        frames: [],
+        ended: false,
+        // Through JSON, as on the pipe: what is not JSON does not travel.
+        send: (msg) => void handlers?.line(JSON.parse(JSON.stringify(msg))),
+        ask: async (msg) => {
+          const id = ++nextId;
+          c.send({ id, ...msg });
+          await until(`an answer to ${String(msg.cmd)}`, () => c.frames.some((f) => f.id === id));
+          return c.frames.find((f) => f.id === id);
+        },
+        hello: (role = 'window') => c.ask({ cmd: 'hello', v: PROTOCOL, key: KEY, role, name: 'test' }),
+        close: () => {
+          if (closed) return;
+          closed = true;
+          handlers?.close();
+        },
+      };
+      handlers = onConnect({
+        send: (msg) => {
+          if (!closed) c.frames.push(JSON.parse(JSON.stringify(msg)));
+        },
+        // A socket ended by the daemon reports `close` a moment later.
+        end: () => {
+          c.ended = true;
+          setImmediate(() => c.close());
+        },
+      });
+      return c;
+    },
+    ptys: p.made,
+    failNextSpawn: p.failNext,
+    logs,
+    disk: { keys, files, hookSettings },
+    kills,
+    serving: 0,
+    hook: (source, e, tabKey) => {
+      if (!onHook) throw new Error('the hook receiver does not listen');
+      onHook(source, e, tabKey);
+    },
+    tick: (ms) => rt.runPromise(TestClock.adjust(ms)),
+    settle,
+    screensSettled: async () => {
+      await Promise.all(terms.map((term) => new Promise<void>((r) => term.write('', () => r()))));
+      await settle();
+    },
+    throwOnLog: (start) => {
+      bomb = start;
+    },
+    until,
+    ended: () => exit,
+    dispose: () => rt.dispose(),
+  };
+
+  const config: DaemonConfigData = {
+    idleMs: 10000,
+    sleepEnv: 0,
+    warmMs: 50 * 60000,
+    warmMaxMs: 4 * 3600000,
+    warmLookMs: 30000,
+    ...o.config,
+  };
+  const layer = Layer.mergeAll(
+    TestClock.layer(),
+    Layer.succeed(Log, { log }),
+    Layer.succeed(DaemonConfig, config),
+    Layer.succeed(Host, {
+      protocolVersion: PROTOCOL,
+      pipeName: 'mem:/pipe',
+      pid: 7777,
+      about: 'режим test, папка mem:/, родитель 1',
+      key: KEY,
+      hookToken: HOOK_TOKEN,
+      writeKey: (key) => void keys.push(key),
+      dirState: (dir) => Promise.resolve(dir.startsWith('missing:') ? 'none' : 'ok'),
+      defaultCwd: () => os.tmpdir(),
+      home: os.tmpdir(),
+      missingScripts: () => o.missingScripts ?? [],
+      serving: () => void w.serving++,
+    }),
+    Layer.succeed(PipeServer, {
+      legacyAlive: Effect.succeed(o.legacyAlive ?? false),
+      listen: (f) =>
+        Effect.sync(() => {
+          if ((o.pipe ?? 'listening') === 'busy') return 'busy' as const;
+          onConnect = f;
+          return 'listening' as const;
+        }),
+      close: () => {
+        onConnect = null;
+      },
+    }),
+    Layer.succeed(HookServer, {
+      listen: (f) =>
+        Effect.sync(() => {
+          onHook = f;
+          return o.hookPort ?? 4321;
+        }),
+      close: () => {
+        onHook = null;
+      },
+    }),
+    Layer.succeed(Pty, p.api),
+    Layer.succeed(Screens, {
+      make: (so) => {
+        const sc = screens.make(so);
+        terms.push(sc.term);
+        return sc;
+      },
+    }),
+    Layer.succeed(ProcessTree, {
+      // The real one kills the tree and closes the console; the process then reports its exit.
+      kill: (t) => {
+        kills.push(t);
+        t.close();
+        const pty = p.made.find((x) => x.opts.sid === t.sid && !x.exited);
+        if (pty) setImmediate(() => pty.exit(0));
+        return Promise.resolve();
+      },
+    }),
+    Layer.succeed(SessionStores, {
+      make: (wiring) =>
+        makeSessionStore({
+          file: SESSIONS_FILE,
+          log,
+          now: () => Date.now(),
+          exists: (f) => files.has(f),
+          writeFile: (f, text) => void files.set(f, text),
+          rename: (a, b) => {
+            files.set(b, files.get(a) ?? '');
+            files.delete(a);
+          },
+          ...wiring,
+        }),
+    }),
+    Layer.succeed(HookFilesService, {
+      writeHooksSettings: (port) => {
+        hookSettings.push(port);
+        return 'mem:/hooks-settings.json';
+      },
+      makeCodexHookArgs: () => ['-c', 'hooks.test=1'],
+      codexHookCheck: (args) => Promise.resolve({ args, state: 'ok', version: 'test', why: '', at: 0 } as any),
+    }),
+  );
+  const rt = ManagedRuntime.make(layer);
+  const fiber = rt.runFork(Effect.exit(daemon));
+  fiber.addObserver((done) => {
+    exit = Exit.isSuccess(done) ? done.value : (done as Exit.Exit<void, unknown>);
+  });
+  await settle();
+  return w;
+}
+
+/** The message of a `create` that the daemon accepts. */
+export const tab = (o: Record<string, unknown> = {}): Record<string, unknown> => ({
+  cmd: 'create',
+  file: 'shell.exe',
+  args: ['-x'],
+  cwd: os.tmpdir(),
+  cols: 80,
+  rows: 24,
+  title: 't',
+  ...o,
+});

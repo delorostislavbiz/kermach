@@ -11,6 +11,7 @@ const tsc = path.join(root, 'node_modules', 'typescript', 'bin', 'tsc');
 const PROJECTS = [
   { dir: 'daemon', strict: true },
   { dir: 'daemon/next', strict: true },
+  { dir: 'test/domain', strict: true },
   { dir: 'main', strict: false },
   { dir: 'bin', strict: false },
 ];

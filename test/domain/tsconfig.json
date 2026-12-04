@@ -1,0 +1,4 @@
+{
+  "extends": "../../daemon/next/tsconfig.json",
+  "include": ["**/*.ts", "**/*.mts"]
+}
