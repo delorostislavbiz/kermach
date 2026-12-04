@@ -241,8 +241,10 @@ try {
 
   // 5. Silent uninstall. The uninstaller copies itself to TEMP and returns at once: wait for the result.
   spawnSync(path.join(INST, 'Uninstall Kermach.exe'), ['/S'], { env, stdio: 'ignore' });
-  for (let i = 0; i < 60 && (fs.existsSync(EXE) || ps(`Test-Path '${UNKEY}'`) === 'True'); i++) sleep(1000);
-  sleep(3000);
+  // The uninstaller deletes Kermach.exe, the shortcuts and the record FIRST and the files of the list after them
+  // (kermach-setup.nsi, Section "Uninstall"), so "exe and record are gone" is not "finished": wait for the folder
+  // itself, inside the same 60 s. A fixed 3 s here was a race (seen on 04.12: `resources` was still there).
+  for (let i = 0; i < 60 && (fs.existsSync(INST) || ps(`Test-Path '${UNKEY}'`) === 'True'); i++) sleep(1000);
   check('uninstall: program files removed', !fs.existsSync(EXE) && !fs.existsSync(APP));
   check(
     'uninstall: install folder removed',
