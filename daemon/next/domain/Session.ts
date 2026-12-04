@@ -45,7 +45,8 @@ import {
   TITLE_RULES,
 } from '../core/state-rules.ts';
 import type { LogFn } from '../infra/Log.ts';
-import { setState as nextState, titleSignal, type AgentModel } from '../core/agent-state.ts';
+import { kindChanged, runsChanged, setState as nextState, titleSignal, type AgentModel } from '../core/agent-state.ts';
+import type { TabAction } from '../core/actions.ts';
 import type { ProcessTreeApi } from '../infra/ProcessTree.ts';
 import type { TabTimers } from './TabRuntime.ts';
 
@@ -908,34 +909,29 @@ export class Session {
    * Смена — сброс в «состояния нет», как при смене вида (agentChanged).
    */
   setRuns(kind: unknown): string {
-    const { log } = this.deps;
-    const k = String(kind || '');
-    const id = k.startsWith('agent:') ? k.slice(6) : k;
-    const runs = this.agent ? '' : id === 'claude' || Object.hasOwn(TITLE_RULES, id) ? id : '';
-    this.runsKind = k;
-    if (runs === this.runs) return runs;
-    log(
-      `терминал ${this.sid}: агент во вкладке ${this.runs || 'нет'} → ${runs || 'нет'}${k && !runs ? ` (${k} не принят)` : ''}`,
+    const step = runsChanged(
+      { sid: this.sid, agent: this.agent, state: this.state, runs: this.runs },
+      kind,
+      this.deps.now(),
     );
-    this.runs = runs;
-    this.settleUntil = 0;
-    this.workingAt = 0;
-    // Claude вышел посреди хода прогрева (t2029) — дальше в терминале оболочка, прятать нечего.
-    this.warmTurn = null;
-    if (this.state) {
-      this.state = '';
-      this.stateAt = new Date(this.deps.now()).toISOString();
-      this.deps.broadcast({ ev: 'state', sid: this.sid, state: '', by: 'runs', at: this.stateAt });
+    Object.assign(this, step.patch);
+    this.run(step.actions);
+    return step.runs;
+  }
+
+  /** Do what a rule asked, in the order it asked. */
+  private run(actions: readonly TabAction[]): void {
+    for (const a of actions) {
+      if (a._tag === 'Log') this.deps.log(a.line);
+      else this.deps.broadcast(a.msg);
     }
-    return runs;
   }
 
   /** Сменить состояние агента: правила — в core/agent-state.ts, здесь только применить итог. */
   setState(state: string, by: string): void {
     const step = nextState(this.model(), state, by, this.deps.now());
     Object.assign(this, step.patch);
-    for (const line of step.logs) this.deps.log(line);
-    if (step.event) this.deps.broadcast(step.event);
+    this.run(step.actions);
   }
 
   /** То из вкладки, что читают правила состояний. */
@@ -1100,15 +1096,9 @@ export class Session {
    */
   agentChanged(was: string): void {
     if (was === 'codex') this.busyReset();
-    this.settleUntil = 0;
-    this.workingAt = 0;
-    if (!this.state) return;
-    this.deps.log(
-      `терминал ${this.sid}: вид ${was || 'нет'} → ${this.agent || 'нет'}, состояние ${this.state} → нет (kind)`,
-    );
-    this.state = '';
-    this.stateAt = new Date(this.deps.now()).toISOString();
-    this.deps.broadcast({ ev: 'state', sid: this.sid, state: '', by: 'kind', at: this.stateAt });
+    const step = kindChanged({ sid: this.sid, agent: this.agent, state: this.state }, was, this.deps.now());
+    Object.assign(this, step.patch);
+    this.run(step.actions);
   }
 
   /**

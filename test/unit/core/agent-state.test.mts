@@ -6,7 +6,16 @@ import { describe, expect, it } from 'vite-plus/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { setState, titleSignal, type AgentModel, type WarmTurn } from '../../../daemon/next/core/agent-state.ts';
+import {
+  kindChanged,
+  runsChanged,
+  setState,
+  stepEvent,
+  stepLogs,
+  titleSignal,
+  type AgentModel,
+  type WarmTurn,
+} from '../../../daemon/next/core/agent-state.ts';
 import * as rules from '../../../daemon/next/core/state-rules.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -114,8 +123,9 @@ describe('agent state reducer against the legacy setState', () => {
                       unseen,
                     });
                     expect(applied(m, step.patch), where).toEqual(self);
-                    expect(step.logs, where).toEqual(ref.logs);
-                    expect(step.event ? [step.event] : [], where).toEqual(ref.events);
+                    expect(stepLogs(step), where).toEqual(ref.logs);
+                    const event = stepEvent(step);
+                    expect(event ? [event] : [], where).toEqual(ref.events);
                     n++;
                   }
     expect(n).toBe(5 * 5 * 6 * 4 * 5 * 4 * 3 * 2);
@@ -175,14 +185,14 @@ describe('title signal against the legacy titleState', () => {
 describe('agent state reducer, cases by hand', () => {
   it('a Stop hook on a "done" tab is told again (the sound), a repeated "working" is not', () => {
     const done = model({ state: 'done', stateBy: 'title', unseen: true });
-    expect(setState(done, 'done', 'hook', NOW).event).toMatchObject({ state: 'done', by: 'hook', unseen: true });
-    expect(setState(model({ state: 'working', stateBy: 'title' }), 'working', 'hook', NOW).event).toBeNull();
+    expect(stepEvent(setState(done, 'done', 'hook', NOW))).toMatchObject({ state: 'done', by: 'hook', unseen: true });
+    expect(stepEvent(setState(model({ state: 'working', stateBy: 'title' }), 'working', 'hook', NOW))).toBeNull();
   });
 
   it('Codex: the same state from the hook and then from OSC 9 is one event', () => {
     const m = model({ agent: 'codex', stateAgent: 'codex', state: 'done', stateBy: 'hook' });
-    expect(setState(m, 'done', 'osc9', NOW)).toEqual({ patch: {}, logs: [], event: null });
-    expect(setState(m, 'done', 'hook', NOW).event).not.toBeNull();
+    expect(setState(m, 'done', 'osc9', NOW)).toEqual({ patch: {}, actions: [] });
+    expect(stepEvent(setState(m, 'done', 'hook', NOW))).not.toBeNull();
   });
 
   it('"done" marks the tab unseen, "working" clears the mark and restarts the busy line count', () => {
@@ -197,16 +207,15 @@ describe('agent state reducer, cases by hand', () => {
       stateAt: '2026-12-02T10:00:00.000Z',
       unseen: false,
     });
-    expect(w.logs).toEqual(['терминал sid-1: состояние done → working (title)']);
+    expect(stepLogs(w)).toEqual(['терминал sid-1: состояние done → working (title)']);
   });
 
   it('a warm turn hides "working" and the end of the turn; the Stop hook ends the warm turn', () => {
     const m = model({ state: 'done', stateBy: 'hook', warmTurn: { at: NOW - 500, hand: false, busy: false } });
-    expect(setState(m, 'working', 'hook', NOW)).toEqual({ patch: {}, logs: [], event: null });
+    expect(setState(m, 'working', 'hook', NOW)).toEqual({ patch: {}, actions: [] });
     expect(setState(m, 'done', 'hook', NOW)).toEqual({
       patch: { warmTurn: null },
-      logs: ['терминал sid-1: прогрев кеша — ход закончен'],
-      event: null,
+      actions: [{ _tag: 'Log', line: 'терминал sid-1: прогрев кеша — ход закончен' }],
     });
   });
 
@@ -214,33 +223,89 @@ describe('agent state reducer, cases by hand', () => {
     const m = model({ state: 'done', stateBy: 'hook', warmTurn: { at: NOW - 500, hand: false, busy: false } });
     const s = setState(m, 'waiting', 'hook', NOW);
     expect(s.patch.warmTurn).toBeNull();
-    expect(s.event).toMatchObject({ state: 'waiting', by: 'hook' });
+    expect(stepEvent(s)).toMatchObject({ state: 'waiting', by: 'hook' });
   });
 
   it('a warm turn of a claude started by hand ends by the idle title after its spinner, with a settle pause', () => {
     const m = model({ state: 'done', warmTurn: { at: NOW - 500, hand: true, busy: false } });
-    expect(setState(m, 'done', 'title', NOW)).toEqual({ patch: {}, logs: [], event: null });
+    expect(setState(m, 'done', 'title', NOW)).toEqual({ patch: {}, actions: [] });
     const busy = setState(m, 'working', 'title', NOW);
-    expect(busy).toEqual({ patch: { warmTurn: { at: NOW - 500, hand: true, busy: true } }, logs: [], event: null });
+    expect(busy).toEqual({ patch: { warmTurn: { at: NOW - 500, hand: true, busy: true } }, actions: [] });
     const end = setState({ ...m, ...busy.patch }, 'done', 'title', NOW);
     expect(end.patch).toEqual({ warmTurn: null, settleUntil: NOW + rules.SETTLE_MS });
-    expect(end.logs).toEqual(['терминал sid-1: прогрев кеша — ход закончен (заголовок)']);
-    expect(end.event).toBeNull();
+    expect(stepLogs(end)).toEqual(['терминал sid-1: прогрев кеша — ход закончен (заголовок)']);
+    expect(stepEvent(end)).toBeNull();
   });
 
   it('an agent known only by its title: "waiting" is loud, "done" is loud only after real work', () => {
     const m = model({ agent: OTHER, stateAgent: OTHER, state: 'working', workingAt: NOW - rules.LOUD_WORK_MS });
-    expect(setState(m, 'done', 'title', NOW).event).toMatchObject({ loud: true });
-    expect(setState({ ...m, workingAt: NOW - 10 }, 'done', 'title', NOW).event).not.toHaveProperty('loud');
-    expect(setState(m, 'waiting', 'title', NOW).event).toMatchObject({ loud: true });
-    expect(setState(model({ state: 'working' }), 'done', 'title', NOW).event).not.toHaveProperty('loud');
+    expect(stepEvent(setState(m, 'done', 'title', NOW))).toMatchObject({ loud: true });
+    expect(stepEvent(setState({ ...m, workingAt: NOW - 10 }, 'done', 'title', NOW))).not.toHaveProperty('loud');
+    expect(stepEvent(setState(m, 'waiting', 'title', NOW))).toMatchObject({ loud: true });
+    expect(stepEvent(setState(model({ state: 'working' }), 'done', 'title', NOW))).not.toHaveProperty('loud');
   });
 
   it('a tab without an agent has no states', () => {
     expect(setState(model({ agent: '', stateAgent: '' }), 'done', 'hook', NOW)).toEqual({
       patch: {},
-      logs: [],
-      event: null,
+      actions: [],
+    });
+  });
+});
+
+describe('the agent in a plain terminal and the change of the kind of a tab', () => {
+  const plain = { sid: 'sid-1', agent: '', state: '', runs: '' };
+
+  it('an agent noticed in a plain terminal is taken: a log line, no event while there is no state', () => {
+    const step = runsChanged(plain, 'claude', NOW);
+    expect(step.runs).toBe('claude');
+    expect(step.patch).toEqual({ runsKind: 'claude', runs: 'claude', settleUntil: 0, workingAt: 0, warmTurn: null });
+    expect(step.actions).toEqual([{ _tag: 'Log', line: 'терминал sid-1: агент во вкладке нет → claude' }]);
+  });
+
+  it('the agent left: the state goes to "none" — the log line first, then the event', () => {
+    const step = runsChanged({ ...plain, runs: 'claude', state: 'working' }, '', NOW);
+    const at = new Date(NOW).toISOString();
+    expect(step.runs).toBe('');
+    expect(step.patch).toMatchObject({ runs: '', runsKind: '', state: '', stateAt: at, warmTurn: null });
+    expect(step.actions).toEqual([
+      { _tag: 'Log', line: 'терминал sid-1: агент во вкладке claude → нет' },
+      { _tag: 'Broadcast', msg: { ev: 'state', sid: 'sid-1', state: '', by: 'runs', at } },
+    ]);
+  });
+
+  it('the same agent again changes only the kind as it was named; nothing is logged or told', () => {
+    expect(runsChanged({ ...plain, runs: 'grok', state: 'working' }, 'agent:grok', NOW)).toEqual({
+      runs: 'grok',
+      patch: { runsKind: 'agent:grok' },
+      actions: [],
+    });
+  });
+
+  it('Codex and an unknown name are not taken, and the log says so; an agent tab takes nothing', () => {
+    const codex = runsChanged({ ...plain, runs: 'claude' }, 'codex', NOW);
+    expect(codex.runs).toBe('');
+    expect(stepLogs(codex)).toEqual(['терминал sid-1: агент во вкладке claude → нет (codex не принят)']);
+    expect(runsChanged(plain, 'no-such-agent', NOW)).toEqual({
+      runs: '',
+      patch: { runsKind: 'no-such-agent' },
+      actions: [],
+    });
+    expect(runsChanged({ ...plain, agent: 'claude' }, 'claude', NOW).runs).toBe('');
+  });
+
+  it('the kind of a tab changed: the state of the former agent goes to "none"', () => {
+    const at = new Date(NOW).toISOString();
+    expect(kindChanged({ sid: 'sid-1', agent: 'codex', state: 'done' }, 'claude', NOW)).toEqual({
+      patch: { settleUntil: 0, workingAt: 0, state: '', stateAt: at },
+      actions: [
+        { _tag: 'Log', line: 'терминал sid-1: вид claude → codex, состояние done → нет (kind)' },
+        { _tag: 'Broadcast', msg: { ev: 'state', sid: 'sid-1', state: '', by: 'kind', at } },
+      ],
+    });
+    expect(kindChanged({ sid: 'sid-1', agent: '', state: '' }, 'claude', NOW)).toEqual({
+      patch: { settleUntil: 0, workingAt: 0 },
+      actions: [],
     });
   });
 });

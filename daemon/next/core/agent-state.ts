@@ -10,6 +10,7 @@ import {
   SETTLE_MS,
   TITLE_RULES,
 } from './state-rules.ts';
+import { broadcast, logLine, type TabAction } from './actions.ts';
 
 /** Ход прогрева кеша (t1826): hand — claude запущен руками, хуков нет (t2029); busy — спиннер этого хода уже был. */
 export interface WarmTurn {
@@ -50,19 +51,88 @@ export interface StateEvent {
   readonly loud?: true;
 }
 
+/** What a rule of the agent state decided: the fields of the tab that change, and what to do, in order. */
 export interface StateStep {
   /** Поля вкладки, которые меняются. */
   readonly patch: Partial<AgentModel>;
-  /** Строки журнала, по порядку. */
-  readonly logs: readonly string[];
-  /** Событие окнам; null — окнам ничего. */
-  readonly event: StateEvent | null;
+  /** Строки журнала и событие окнам — одним списком, в том порядке, в каком их надо исполнить. */
+  readonly actions: readonly TabAction[];
 }
 
-const NONE: StateStep = { patch: {}, logs: [], event: null };
+/** The log lines of a step, in order (for tests and for reading a step). */
+export const stepLogs = (s: StateStep): string[] => s.actions.flatMap((a) => (a._tag === 'Log' ? [a.line] : []));
+/** The event of a step for the windows; null — nothing for them. */
+export const stepEvent = (s: StateStep): StateEvent | null => {
+  const a = s.actions.find((x) => x._tag === 'Broadcast');
+  return a && a._tag === 'Broadcast' ? (a.msg as StateEvent) : null;
+};
+
+/** The decision as the legacy code made it: log lines first, then the event. */
+interface Decision {
+  readonly patch: Partial<AgentModel>;
+  readonly logs: readonly string[];
+  readonly event: StateEvent | null;
+}
+const toStep = (d: Decision): StateStep => ({
+  patch: d.patch,
+  actions: [...d.logs.map(logLine), ...(d.event ? [broadcast(d.event)] : [])],
+});
+
+const NONE: Decision = { patch: {}, logs: [], event: null };
 
 /** Сменить состояние агента: что поменять во вкладке, что записать в журнал, что сказать окнам. */
-export function setState(m: AgentModel, state: string, by: string, now: number): StateStep {
+export const setState = (m: AgentModel, state: string, by: string, now: number): StateStep =>
+  toStep(decide(m, state, by, now));
+
+/**
+ * Окно узнало агента в простом терминале или его выход (t1858). Принимаются агенты, у которых по заголовку видны и
+ * «работает», и конец хода: claude и каталог TITLE_RULES. Codex — нет: конец хода у него — OSC 9 и строка хода.
+ * Смена — сброс в «состояния нет», как при смене вида (kindChanged). `runs` — что принято.
+ */
+export function runsChanged(
+  m: Pick<AgentModel, 'sid' | 'agent' | 'state'> & { readonly runs: string },
+  kind: unknown,
+  now: number,
+): StateStep & { readonly runs: string; readonly patch: Partial<AgentModel> & { runs?: string; runsKind: string } } {
+  const k = String(kind || '');
+  const id = k.startsWith('agent:') ? k.slice(6) : k;
+  const runs = m.agent ? '' : id === 'claude' || Object.hasOwn(TITLE_RULES, id) ? id : '';
+  if (runs === m.runs) return { runs, patch: { runsKind: k }, actions: [] };
+  const at = new Date(now).toISOString();
+  return {
+    runs,
+    patch: {
+      runsKind: k,
+      runs,
+      settleUntil: 0,
+      workingAt: 0,
+      // Claude вышел посреди хода прогрева (t2029) — дальше в терминале оболочка, прятать нечего.
+      warmTurn: null,
+      ...(m.state ? { state: '', stateAt: at } : {}),
+    },
+    actions: [
+      logLine(
+        `терминал ${m.sid}: агент во вкладке ${m.runs || 'нет'} → ${runs || 'нет'}${k && !runs ? ` (${k} не принят)` : ''}`,
+      ),
+      ...(m.state ? [broadcast({ ev: 'state', sid: m.sid, state: '', by: 'runs', at })] : []),
+    ],
+  };
+}
+
+/** Вид вкладки сменили (update с meta.kind): состояние прежнего агента — в «нет». `m.agent` — уже новый вид. */
+export function kindChanged(m: Pick<AgentModel, 'sid' | 'agent' | 'state'>, was: string, now: number): StateStep {
+  if (!m.state) return { patch: { settleUntil: 0, workingAt: 0 }, actions: [] };
+  const at = new Date(now).toISOString();
+  return {
+    patch: { settleUntil: 0, workingAt: 0, state: '', stateAt: at },
+    actions: [
+      logLine(`терминал ${m.sid}: вид ${was || 'нет'} → ${m.agent || 'нет'}, состояние ${m.state} → нет (kind)`),
+      broadcast({ ev: 'state', sid: m.sid, state: '', by: 'kind', at }),
+    ],
+  };
+}
+
+function decide(m: AgentModel, state: string, by: string, now: number): Decision {
   // Хук и OSC 9 — событие самого агента: рассылаем, даже если состояние уже стоит. Иначе звук пропадает,
   // когда заголовок или ввод успели поставить его раньше (t129). «работает» не повторяем.
   // Codex сообщает конец хода и вопрос дважды: хуком (t1210) и OSC 9. Второе то же состояние от другого из них — не новое событие.
