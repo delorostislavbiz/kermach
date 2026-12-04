@@ -444,7 +444,7 @@ export const daemon = Effect.gen(function* () {
           // The timers of the tab post into the inbox as signals of this tab; none can be due before the tab exists.
           const rt = yield* makeTabRuntime((what, run) => {
             if (made) emit({ _tag: 'Tab', s: made, what, run });
-          });
+          }, log);
           let s: Session;
           try {
             s = new Session(msg, {
@@ -455,6 +455,7 @@ export const daemon = Effect.gen(function* () {
               hookToken,
               hookPort: () => (hookPort ? String(hookPort) : ''),
               timers: rt.timers,
+              onClose: rt.onClose,
               onExit: (x, code) => emit({ _tag: 'Exited', s: x, code }),
               post: (x, what, run) => emit({ _tag: 'Tab', s: x, what, run }),
               broadcast,

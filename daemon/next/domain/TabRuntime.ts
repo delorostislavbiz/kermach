@@ -20,6 +20,11 @@ export interface TabTimers {
 
 export interface TabRuntime {
   readonly timers: TabTimers;
+  /**
+   * What must end with the tab, by name (the terminal process: `pty`). Registering a name again replaces the release:
+   * a tab that woke up owns its new process, not the old one. The releases run once, when the tab is closed.
+   */
+  readonly onClose: (name: string, release: () => void | Promise<void>) => void;
   /** The tab is over: end everything it owns. */
   readonly close: Effect.Effect<void>;
 }
@@ -29,13 +34,34 @@ export interface TabRuntime {
  * applied, a cancelled one at once; each start gets its own token, so a signal of a replaced or cancelled timer that is
  * already in the inbox does nothing.
  */
-export const makeTabRuntime = (post: (what: string, run: () => void) => void): Effect.Effect<TabRuntime> =>
+export const makeTabRuntime = (
+  post: (what: string, run: () => void) => void,
+  log: (msg: string) => void = () => {},
+): Effect.Effect<TabRuntime> =>
   Effect.gen(function* () {
     const scope = yield* Scope.make();
     const fibers = yield* FiberMap.make<string>().pipe(Scope.provide(scope));
     const fork = yield* FiberMap.runtime(fibers)<never>();
     const live = new Map<string, object>();
     let closed = false;
+    const releases = new Map<string, () => void | Promise<void>>();
+    // The finalizer of the Scope: every release, each on its own — a failure of one is a log line, not a stop.
+    yield* Scope.addFinalizer(
+      scope,
+      Effect.suspend(() =>
+        Effect.forEach(
+          [...releases].map(([name, release]) =>
+            Effect.promise(async () => release()).pipe(
+              Effect.catchDefect((e) =>
+                Effect.sync(() => log(`вкладка: освобождение ${name} упало — ${(e as Error)?.stack || e}`)),
+              ),
+            ),
+          ),
+          (x) => x,
+          { discard: true },
+        ),
+      ),
+    );
     const timers: TabTimers = {
       start: (name, ms, run, every = false) => {
         if (closed) return;
@@ -60,6 +86,9 @@ export const makeTabRuntime = (post: (what: string, run: () => void) => void): E
     };
     return {
       timers,
+      onClose: (name, release) => {
+        if (!closed) releases.set(name, release);
+      },
       close: Effect.suspend(() => {
         closed = true;
         live.clear();

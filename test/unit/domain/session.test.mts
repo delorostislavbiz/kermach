@@ -31,6 +31,8 @@ function world(o: Record<string, unknown> = {}, sleepMin = 0, failSpawn = '') {
     exits: [] as number[],
     kills: [] as TreeTarget[],
     saves: 0,
+    /** What the tab asked to end with it; in the daemon the Scope of the tab runs these when it is closed. */
+    releases: new Map<string, () => void | Promise<void>>(),
     /** The named timers of the tab; in the daemon they belong to the Scope of the tab (domain/TabRuntime.ts). */
     timers: plainTimers((what, run) => deps.post(w.s, what, run)),
     s: null as unknown as Session,
@@ -67,6 +69,7 @@ function world(o: Record<string, unknown> = {}, sleepMin = 0, failSpawn = '') {
     hookPort: () => '4321',
     onExit: (_s, code) => void w.exits.push(code),
     timers: w.timers,
+    onClose: (name, release) => void w.releases.set(name, release),
     post: (_s, what, run) => {
       w.inbox.push({ what, run });
       // Never inside post: the daemon applies a signal later, from the fiber of its inbox.
@@ -669,5 +672,21 @@ describe('Session on a fake terminal process', () => {
     await settle(120000);
     expect(w.applied.slice(applied)).toEqual([]);
     expect(w.logs.length).toBe(logs);
+  });
+
+  it('the lifetime of the tab is closed while the process runs: the tree of the process is killed', async () => {
+    const w = world();
+    expect([...w.releases.keys()]).toEqual(['pty']);
+    await w.releases.get('pty')!();
+    expect(w.kills.map((k) => k.sid)).toEqual([w.s.sid]);
+    expect(w.kills[0]!.pid).toBe(w.ptys.made[0]!.pid);
+  });
+
+  it('the lifetime of the tab is closed after the process has exited: nothing is killed', async () => {
+    const w = world();
+    w.ptys.made[0]!.exit(0);
+    await tick();
+    await w.releases.get('pty')!();
+    expect(w.kills).toEqual([]);
   });
 });

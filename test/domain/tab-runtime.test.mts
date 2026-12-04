@@ -122,3 +122,52 @@ describe('named timers of a tab', () => {
     expect(inbox).toEqual([]);
   });
 });
+
+describe('what ends with the tab', () => {
+  it('a release runs once, when the tab is closed, and not before', async () => {
+    const done: string[] = [];
+    tab.onClose('pty', () => void done.push('pty'));
+    await tick(600000);
+    expect(done).toEqual([]);
+    await rt.runPromise(tab.close);
+    expect(done).toEqual(['pty']);
+    await rt.runPromise(tab.close);
+    expect(done).toEqual(['pty']);
+  });
+
+  it('registering a name again replaces the release: the tab owns its new process, not the old one', async () => {
+    const done: string[] = [];
+    tab.onClose('pty', () => void done.push('old process'));
+    tab.onClose('pty', () => void done.push('new process'));
+    await rt.runPromise(tab.close);
+    expect(done).toEqual(['new process']);
+  });
+
+  it('the close waits for a release that takes time; a release that fails is a log line and the others still run', async () => {
+    const logs: string[] = [];
+    const done: string[] = [];
+    const t = await rt.runPromise(
+      makeTabRuntime(
+        () => {},
+        (m) => void logs.push(m),
+      ),
+    );
+    t.onClose('broken', () => {
+      throw new Error('release failed');
+    });
+    t.onClose('pty', () => new Promise<void>((r) => setImmediate(() => (done.push('pty'), r()))));
+    await rt.runPromise(t.close);
+    expect(done).toEqual(['pty']);
+    expect(logs.length).toBe(1);
+    expect(logs[0]).toContain('вкладка: освобождение broken упало');
+    expect(logs[0]).toContain('release failed');
+  });
+
+  it('a release registered after the close is ignored', async () => {
+    const done: string[] = [];
+    await rt.runPromise(tab.close);
+    tab.onClose('pty', () => void done.push('late'));
+    await rt.runPromise(tab.close);
+    expect(done).toEqual([]);
+  });
+});

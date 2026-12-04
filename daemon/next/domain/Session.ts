@@ -132,6 +132,11 @@ export interface SessionDeps {
    * with it. A due timer is applied by the dispatcher, like every other signal of the tab.
    */
   readonly timers: TabTimers;
+  /**
+   * What must end with the tab (plan 03 S4): the release runs when the lifetime of the tab is closed. The tab
+   * registers its terminal process under `pty`; a new process replaces the old registration.
+   */
+  readonly onClose: (name: string, release: () => void | Promise<void>) => void;
   /** Событие всем готовым клиентам. */
   readonly broadcast: (msg: unknown) => void;
   readonly saveSessions: () => void;
@@ -322,6 +327,12 @@ export class Session {
     });
     this.pty = p;
     this.spawnTo = Date.now();
+    // The process belongs to the lifetime of the tab: a tab that is closed while its process still runs takes the
+    // tree with it. In the ordinary order (the process exits, then the tab is closed) there is nothing left to do.
+    this.deps.onClose('pty', () => {
+      if (this.pty !== p || this.ptyExited) return;
+      return this.killTree();
+    });
     // Свой ли ещё этот pty, сверяется, когда сигнал применяется, а не когда пришёл: между ними вкладку могли разбудить.
     this.pidReady = p.pidReady.then(
       ({ at }) =>
