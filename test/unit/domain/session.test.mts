@@ -67,6 +67,7 @@ function world(o: Record<string, unknown> = {}, sleepMin = 0, failSpawn = '') {
     } as SessionDeps['tree'],
     hookToken: 'token-of-the-daemon',
     hookPort: () => '4321',
+    now: () => Date.now(),
     onExit: (_s, code) => void w.exits.push(code),
     timers: w.timers,
     onClose: (name, release) => void w.releases.set(name, release),

@@ -265,7 +265,6 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
         makeSessionStore({
           file: SESSIONS_FILE,
           log,
-          now: () => Date.now(),
           exists: (f) => files.has(f),
           writeFile: (f, text) => void files.set(f, text),
           rename: (a, b) => {

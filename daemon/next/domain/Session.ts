@@ -122,6 +122,11 @@ export interface SessionDeps {
   readonly hookPort: () => string;
   readonly onExit: (s: Session, code: number) => void;
   /**
+   * The time of the daemon (plan 03 S5): every rule of the tab reads it here. Two things stay on the system clock,
+   * because they are compared with times the system gives: the window of the process start and the dates of files.
+   */
+  readonly now: () => number;
+  /**
    * Очередь сигналов демона (plan 7.3, one inbox): всё, что меняет вкладку не из команды клиента, — вывод и выход
    * процесса, заголовок, OSC 9, прокрутка, срок таймера, готовый номер процесса — приходит сюда и применяется тем же
    * потоком, что и команды, в порядке прихода. `what` — имя сигнала для журнала и тестов.
@@ -179,7 +184,7 @@ export class Session {
   sleep: '' | 'going' | 'asleep' = '';
   private wakeQ: string[] | null = null;
   // Последний настоящий ввод (мс). draft — набран текст без Enter: claude --resume его не вернёт.
-  private inputAt = Date.now();
+  private inputAt = 0;
   private draft = false;
   private wokeAt = 0;
   // Последний вывод и последняя строка состояния (мс) — по ним видно, что проснувшийся claude готов к вводу.
@@ -253,6 +258,7 @@ export class Session {
     o: any,
     private readonly deps: SessionDeps,
   ) {
+    this.inputAt = deps.now();
     const cols = Number(o.cols) || 120;
     const rows = Number(o.rows) || 30;
     const cwd = o.cwd || platform.defaultCwd({ platform: process.platform, env: process.env, home: os.homedir() });
@@ -306,7 +312,7 @@ export class Session {
    */
   private spawnPty(file: string, args: string | string[], env: Record<string, string> | undefined): void {
     this.da1Tail = '';
-    this.da1Until = Date.now() + DA1_MS;
+    this.da1Until = this.deps.now() + DA1_MS;
     // По окну spawnFrom..spawnTo terminate сверит, что номер свой (t141). Конец окна — время, когда номер стал виден (pidReady).
     this.spawnFrom = Date.now();
     const p = this.deps.pty.spawn({
@@ -416,7 +422,7 @@ export class Session {
   /** Ввод — в процесс, с отметками состояния и времени. */
   private feed(d: string): void {
     this.onInput(d);
-    if (d.includes('\r')) this.enterAt = Date.now();
+    if (d.includes('\r')) this.enterAt = this.deps.now();
     this.noteInput(d);
     this.pty.write(d);
   }
@@ -428,7 +434,7 @@ export class Session {
   private noteInput(d: string): void {
     const real = d.replace(NOT_INPUT, '');
     if (!real) return;
-    this.inputAt = Date.now();
+    this.inputAt = this.deps.now();
     // Человек отправил своё (Enter) или прервал (Ctrl+C) во время прогрева (t1826) — дальше обычный ход, не прячем.
     // Буквы без Enter ход прогрева не снимают: иначе его «ок» ушёл бы окнам как ответ со звуком; набранное держит draft.
     if (this.warmTurn && /[\r\x03]/.test(real)) this.warmTurn = null;
@@ -442,7 +448,7 @@ export class Session {
     const real = d.replace(NOT_INPUT, '');
     if (!real) return;
     (this.wakeQ || (this.wakeQ = [])).push(real);
-    this.inputAt = Date.now();
+    this.inputAt = this.deps.now();
     if (this.sleep === 'asleep') this.wakeUp();
   }
 
@@ -719,7 +725,7 @@ export class Session {
     const i = args.indexOf('--resume');
     if (i >= 0 && UUID.test(id)) args[i + 1] = id;
     this.sleep = '';
-    this.wokeAt = Date.now();
+    this.wokeAt = this.deps.now();
     log(`терминал ${this.sid}: ввод — бужу claude --resume ${i >= 0 ? args[i + 1] : '?'}`);
     // Новая консоль считает экран пустым и рисует с верхнего угла: прежний экран — в историю прокрутки, курсор — наверх.
     this.output(`${'\r\n'.repeat(this.rows)}\x1b[H`);
@@ -741,12 +747,12 @@ export class Session {
         this.deps.broadcast({ ev: 'updated', session: this.info() });
       }),
     );
-    const t0 = Date.now();
+    const t0 = this.deps.now();
     this.later(
       'wake-look',
       250,
       () => {
-        const now = Date.now();
+        const now = this.deps.now();
         const status = this.statusAt > t0 && now - this.statusAt >= WAKE_STATUS_MS;
         const quiet = this.outAt > t0 && now - this.outAt >= WAKE_QUIET_MS;
         if (!status && !quiet && now - t0 < WAKE_MAX_MS && !this.ptyExited && this.pty === p) return;
@@ -815,7 +821,7 @@ export class Session {
 
   /** Сменить состояние агента: правила — в core/agent-state.ts, здесь только применить итог. */
   setState(state: string, by: string): void {
-    const step = nextState(this.model(), state, by, Date.now());
+    const step = nextState(this.model(), state, by, this.deps.now());
     Object.assign(this, step.patch);
     for (const line of step.logs) this.deps.log(line);
     if (step.event) this.deps.broadcast(step.event);
@@ -842,7 +848,7 @@ export class Session {
 
   /** Состояние по заголовку: правила — в core/agent-state.ts (titleSignal). */
   private titleState(t: string): void {
-    const sig = titleSignal(this.model(), t, Date.now());
+    const sig = titleSignal(this.model(), t, this.deps.now());
     if (sig) this.setState(sig, 'title');
   }
 
@@ -855,7 +861,7 @@ export class Session {
   }
 
   private onOsc9(d: string): void {
-    this.settleUntil = Date.now() + SETTLE_MS;
+    this.settleUntil = this.deps.now() + SETTLE_MS;
     this.setState(CODEX_ASK.test(d) ? 'waiting' : 'done', 'osc9');
     // Первый ход закончен, а номера нет — SessionStart не пришёл (t777): запасной поиск по журналам разговоров.
     if (!(this.desc.meta || {}).codexSessionId) this.codexRollout();
@@ -954,7 +960,7 @@ export class Session {
    */
   private lookBusy(ms: number): void {
     // Стоящий таймер позже нужного — заменить (t634).
-    const due = Date.now() + ms;
+    const due = this.deps.now() + ms;
     if (this.busyTimer) {
       if (this.busyDue <= due) return;
       this.drop('busy-timer');
@@ -1032,7 +1038,7 @@ export class Session {
     const step = busyStep({
       state: this.state,
       on: row >= 0,
-      now: Date.now(),
+      now: this.deps.now(),
       busyOn: this.busyOn,
       busyOff: this.busyOff,
       busySeen: this.busySeen,
@@ -1089,7 +1095,7 @@ export class Session {
   private answerDa1(d: string): string {
     const t = this.da1Tail + d;
     this.da1Tail = '';
-    if (Date.now() > this.da1Until) {
+    if (this.deps.now() > this.da1Until) {
       this.da1Until = 0;
       return t;
     }
@@ -1123,10 +1129,10 @@ export class Session {
   private onData(d: string): void {
     if (this.da1Until) d = this.answerDa1(d);
     if (!d) return;
-    this.outAt = Date.now();
+    this.outAt = this.deps.now();
     this.term.write(d);
     if (this.agent === 'codex') {
-      this.dataAt = Date.now();
+      this.dataAt = this.deps.now();
       this.lookBusy(BUSY_LOOK_MS);
     }
     for (const [peer, sub] of this.subs) {
@@ -1212,14 +1218,14 @@ export class Session {
   }
 
   private onAltScroll(): void {
-    if (Date.now() < this.joltCalm) return;
+    if (this.deps.now() < this.joltCalm) return;
     this.later('jolt', JOLT_QUIET_MS, () => this.jolt());
   }
 
   /** Ширина pty на столбец меньше и обратно: программа рисует кадр заново. Копия экрана и окна размер не меняют. */
   private jolt(): void {
     if (this.ptyExited || this.cols < 3) return;
-    this.joltCalm = Date.now() + JOLT_STEP_MS + JOLT_CALM_MS;
+    this.joltCalm = this.deps.now() + JOLT_STEP_MS + JOLT_CALM_MS;
     this.deps.log(`терминал ${this.sid}: альтернативный экран сдвинут не программой — перерисовка`);
     try {
       this.pty.resize(this.cols - 1, this.rows);
@@ -1227,7 +1233,7 @@ export class Session {
       return;
     }
     this.later('jolt-back', JOLT_STEP_MS, () => {
-      this.joltCalm = Date.now() + JOLT_CALM_MS;
+      this.joltCalm = this.deps.now() + JOLT_CALM_MS;
       if (!this.ptyExited) {
         try {
           this.pty.resize(this.cols, this.rows);

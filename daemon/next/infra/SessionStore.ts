@@ -40,6 +40,8 @@ export class SessionStore extends Context.Service<SessionStore, SessionStoreApi>
 /** What the daemon gives a store when it starts: the list to write and its own timer (a signal into the inbox). */
 export interface SessionStoreWiring {
   readonly list: () => readonly unknown[];
+  /** The time of the daemon: the clock of Effect (plan 03 S5). */
+  readonly now: () => number;
   readonly schedule: (ms: number) => () => void;
 }
 
@@ -55,7 +57,8 @@ export class SessionStores extends Context.Service<
 export function makeSessionStore(deps: SessionStoreDeps): SessionStoreApi {
   const { file, log } = deps;
   const saveMs = deps.saveMs ?? SAVE_MS;
-  let lastSave = 0;
+  // No write yet: the first one goes at once, whatever the clock says (a test clock starts at 0).
+  let lastSave = -Infinity;
   let cancel: (() => void) | null = null;
 
   const write = (): void => {
@@ -104,11 +107,11 @@ export function liveSessionStore(o: {
   readonly file: string;
   readonly log: LogFn;
   readonly list: () => readonly unknown[];
+  readonly now: () => number;
   readonly schedule: (ms: number) => () => void;
 }): SessionStoreApi {
   return makeSessionStore({
     ...o,
-    now: () => Date.now(),
     exists: (f) => fs.existsSync(f),
     writeFile: (f, text) => fs.writeFileSync(f, text),
     rename: (a, b) => fs.renameSync(a, b),

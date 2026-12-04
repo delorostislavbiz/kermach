@@ -1,7 +1,7 @@
 // The daemon on Effect (plan 03 S3) as a program over services: the inbox, the dispatcher fiber and the handling of the
 // commands. No `process`, `fs`, `net` or `http` here — they are behind the services of infra/. The entry point
 // (main.ts) builds the real services and runs this program; a domain test runs the same program on test services.
-import { Deferred, Effect, Fiber, Queue } from 'effect';
+import { Clock, Deferred, Effect, Exit, Fiber, FiberMap, Queue, Scope } from 'effect';
 import ownRoot from '../own-root.js';
 import { checkHello } from './core/hello.ts';
 import { readCommand } from './core/command.ts';
@@ -93,6 +93,14 @@ export const daemon = Effect.gen(function* () {
   if (yield* pipe.legacyAlive) return;
   const key = host.key;
   const inbox = yield* Queue.unbounded<Signal>();
+  // One source of time (plan 03 S5): the clock of Effect. The rules of the tabs read it through `now`, and the
+  // timers of the daemon itself sleep on it — a test moves all of them with the TestClock.
+  const clock = yield* Clock.Clock;
+  const now = (): number => clock.currentTimeMillisUnsafe();
+  const scope = yield* Scope.make();
+  const loops = yield* FiberMap.make<string>().pipe(Scope.provide(scope));
+  const fork = yield* FiberMap.runtime(loops)<never>();
+  const stop = (name: string): void => void Effect.runFork(FiberMap.remove(loops, name));
   const stopped = yield* Deferred.make<void>();
   const clients = new Set<Conn>();
   const sessions = new Map<string, Session>();
@@ -106,9 +114,10 @@ export const daemon = Effect.gen(function* () {
   // sessions.json — infra/SessionStore.ts; срок отложенной записи приходит сигналом Save в общую очередь.
   const store = stores.make({
     list: () => [...sessions.values()].map((x) => x.desc),
+    now,
     schedule: (ms) => {
-      const t = setTimeout(() => emit({ _tag: 'Save' }), ms);
-      return () => clearTimeout(t);
+      fork('save', Effect.sleep(ms).pipe(Effect.andThen(Effect.sync(() => emit({ _tag: 'Save' })))));
+      return () => stop('save');
     },
   });
   const saveSessions = store.save;
@@ -152,19 +161,26 @@ export const daemon = Effect.gen(function* () {
   );
   // Сон и прогрев: таймеры только кладут сигнал в очередь, вкладки смотрит поток очереди.
   let sleepMin = SLEEP_ENV === null ? 60 : SLEEP_ENV;
-  let sleepLook: NodeJS.Timeout | null = null;
   /** Как часто смотреть, кого усыпить: четверть порога, от 5 до 30 с. Порог 0 — не смотреть. */
   const planSleep = (): void => {
-    if (sleepLook) clearInterval(sleepLook);
-    sleepLook = null;
+    stop('sleep-look');
     if (sleepMin > 0)
-      sleepLook = setInterval(
-        () => emit({ _tag: 'Look', what: 'sleep' }),
-        Math.min(30000, Math.max(5000, (sleepMin * 60000) / 4)),
-      ).unref();
+      fork(
+        'sleep-look',
+        Effect.forever(
+          Effect.sleep(Math.min(30000, Math.max(5000, (sleepMin * 60000) / 4))).pipe(
+            Effect.andThen(Effect.sync(() => emit({ _tag: 'Look', what: 'sleep' }))),
+          ),
+        ),
+      );
   };
   planSleep();
-  const warmLook = setInterval(() => emit({ _tag: 'Look', what: 'warm' }), WARM_LOOK_MS).unref();
+  fork(
+    'warm-look',
+    Effect.forever(
+      Effect.sleep(WARM_LOOK_MS).pipe(Effect.andThen(Effect.sync(() => emit({ _tag: 'Look', what: 'warm' })))),
+    ),
+  );
   host.serving();
 
   /** Клиент значка у часов (t2116) не считается: он только смотрит список и сам выходит вместе с демоном. */
@@ -200,10 +216,13 @@ export const daemon = Effect.gen(function* () {
     for (const c of clients) c.port.end();
     // Выход — только после taskkill: он ребёнок демона и с выходом демона гибнет раньше, чем дойдёт до внуков (t72).
     // Потолок — сумма худших ожиданий одного терминала: номер корня, сверка номера (t141), taskkill.
-    const cap = new Promise((r) => setTimeout(r, ownRoot.PID_WAIT_MS + ownRoot.QUERY_MS + TREE_KILL_MS + 1000));
+    const cap = Effect.sleep(ownRoot.PID_WAIT_MS + ownRoot.QUERY_MS + TREE_KILL_MS + 1000);
     // Ожидание — не в потоке очереди: сигналы PidReady и Exited применяются и во время остановки, как в прежнем демоне.
     yield* Effect.forkChild(
-      Effect.promise(() => Promise.race([trees, cap])).pipe(Effect.andThen(Deferred.succeed(stopped, undefined))),
+      Effect.race(
+        Effect.promise(() => trees),
+        cap,
+      ).pipe(Effect.andThen(Deferred.succeed(stopped, undefined))),
     );
   });
 
@@ -398,7 +417,7 @@ export const daemon = Effect.gen(function* () {
         if (!codexHookArgs.length)
           return reply(c, id, {
             args: [],
-            check: { args: [], state: 'off', version: '', why: 'у демона нет хука Codex', at: Date.now() },
+            check: { args: [], state: 'off', version: '', why: 'у демона нет хука Codex', at: now() },
           });
         const h = q.cmd === 'codexHook' ? q : { pre: [], file: '', cwd: '', again: false };
         if (!h.file) return fail(c, id, 'нет программы Codex');
@@ -454,6 +473,7 @@ export const daemon = Effect.gen(function* () {
               tree,
               hookToken,
               hookPort: () => (hookPort ? String(hookPort) : ''),
+              now,
               timers: rt.timers,
               onClose: rt.onClose,
               onExit: (x, code) => emit({ _tag: 'Exited', s: x, code }),
@@ -490,11 +510,11 @@ export const daemon = Effect.gen(function* () {
       case 'Look':
         return Effect.sync(() => {
           if (shuttingDown) return;
-          const now = Date.now();
+          const at = now();
           for (const x of sessions.values()) {
             try {
-              if (sig.what === 'sleep') x.maySleep(now);
-              else x.mayWarm(now);
+              if (sig.what === 'sleep') x.maySleep(at);
+              else x.mayWarm(at);
             } catch (e) {
               log(
                 `терминал ${x.sid}: проверка ${sig.what === 'sleep' ? 'сна' : 'прогрева'} упала: ${(e as Error)?.stack || e}`,
@@ -536,9 +556,8 @@ export const daemon = Effect.gen(function* () {
     );
   yield* Effect.forkChild(Effect.forever(Queue.take(inbox).pipe(Effect.flatMap(guarded))));
   yield* Deferred.await(stopped);
-  // The two looks are real timers until S5: the process ends right after this, a test world does not.
-  if (sleepLook) clearInterval(sleepLook);
-  clearInterval(warmLook);
+  // The looks and a pending save end with the daemon.
+  yield* Scope.close(scope, Exit.void);
   // Как в прежнем демоне: выход через 0,5 с после остановки, чтобы ответы дошли до клиентов.
   yield* Effect.sleep(500);
 });

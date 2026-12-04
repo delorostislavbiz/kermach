@@ -278,6 +278,78 @@ describe('shutdown: the edges', () => {
   });
 });
 
+describe('the time of the daemon is the Effect clock (plan 03 S5)', () => {
+  const titles = (): string[] => JSON.parse(w.disk.files.get(SESSIONS_FILE)!).sessions.map((s: any) => s.title);
+
+  it('the save window: the second write waits for the end of the second, and comes exactly then', async () => {
+    w = await startDaemon();
+    const c = w.connect();
+    await c.hello();
+    await c.ask(tab({ title: 'first' }));
+    await c.ask(tab({ title: 'second' }));
+    expect(titles()).toEqual(['first']);
+    await w.tick(999);
+    await w.settle();
+    expect(titles()).toEqual(['first']);
+    await w.tick(1);
+    await w.settle();
+    expect(titles()).toEqual(['first', 'second']);
+    // The window is over: the next write goes at once again.
+    await w.tick(5000);
+    await c.ask(tab({ title: 'third' }));
+    expect(titles()).toEqual(['first', 'second', 'third']);
+  });
+
+  it('a Claude tab that is "done" for the threshold falls asleep on the look of the daemon, not earlier', async () => {
+    w = await startDaemon({ config: { sleepEnv: 1 } });
+    const c = w.connect();
+    await c.hello();
+    const made = await c.ask(
+      tab({
+        file: 'claude.exe',
+        args: [],
+        meta: { kind: 'claude', claudeSessionId: '66666666-7777-4888-8999-aaaaaaaaaaaa' },
+        wake: { file: 'claude.exe', args: ['--resume', 'old-id'], note: 'спит' },
+      }),
+    );
+    const sid = made.session.sid;
+    w.hook('claude', { hook_event_name: 'Stop' }, sid);
+    await w.settle();
+    expect((await c.ask({ cmd: 'list' })).sessions[0].state).toBe('done');
+    // The threshold is one minute, the daemon looks every 15 s: at 45 s nothing, at 60 s the tree is killed.
+    for (let i = 0; i < 3; i++) {
+      await w.tick(15000);
+      await w.settle();
+    }
+    expect(w.kills).toEqual([]);
+    await w.tick(15000);
+    await w.until('the tab is asleep', () => c.frames.some((f) => f.ev === 'updated' && f.session.asleep));
+    expect(w.kills.map((k) => k.sid)).toEqual([sid]);
+    expect(c.frames.some((f) => f.ev === 'exit')).toBe(false);
+    expect((await c.ask({ cmd: 'list' })).sessions[0]).toMatchObject({ asleep: true, pid: 0 });
+  });
+
+  it('the sleep threshold 0: the daemon does not look, nothing falls asleep in a day', async () => {
+    w = await startDaemon({ config: { sleepEnv: 0 } });
+    const c = w.connect();
+    await c.hello();
+    const made = await c.ask(
+      tab({
+        file: 'claude.exe',
+        args: [],
+        meta: { kind: 'claude', claudeSessionId: '66666666-7777-4888-8999-aaaaaaaaaaaa' },
+        wake: { file: 'claude.exe', args: ['--resume', 'old-id'], note: 'спит' },
+      }),
+    );
+    w.hook('claude', { hook_event_name: 'Stop' }, made.session.sid);
+    await w.settle();
+    await w.tick(24 * 3600000);
+    await w.settle(20);
+    expect(w.kills).toEqual([]);
+    expect(w.logs.filter((l) => l.includes('усыпляю'))).toEqual([]);
+  });
+});
+
 describe('a bug in the handling of one signal (design note [B])', () => {
   it('is logged as an unhandled error and the daemon keeps answering', async () => {
     w = await startDaemon();
