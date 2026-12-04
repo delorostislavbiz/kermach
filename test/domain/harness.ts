@@ -149,7 +149,10 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
   const note = (what: string, data?: unknown): void =>
     void trace.push(
       norm(
-        data === undefined ? what : `${what} ${typeof data === 'string' ? JSON.stringify(data) : JSON.stringify(data)}`,
+        // The stack of an error names the folder of the checkout: only its first line is kept.
+        data === undefined
+          ? what
+          : `${what} ${JSON.stringify(typeof data === 'string' ? data.replace(/\n +at [^\n]+/g, '') : data)}`,
       ),
     );
   let onConnect: ((port: ClientPort) => ClientHandlers) | null = null;
