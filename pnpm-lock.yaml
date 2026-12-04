@@ -37,8 +37,8 @@ importers:
         specifier: ^24.19.4
         version: 24.19.4
       electron:
-        specifier: 44.5.1
-        version: 44.5.1
+        specifier: 45.6.1
+        version: 45.6.1
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
@@ -788,8 +788,8 @@ packages:
   effect@4.2.0:
     resolution: {integrity: sha512-F5lnrhVrAME4UWzeguo4Wi7PEKzWB9hLWa23FU1ZN5j3mY0EgJkLw0Oi+7Xu06IS+ek6Lyhop1lT3mN0+f6yvQ==}
 
-  electron@44.5.1:
-    resolution: {integrity: sha512-lx7AYoFIiyvEvgvpyWO9kOC60xtNPpiPZAth6Fmg9NutzpCAMLwpUlaBY2EXfZyIgUdzEmLMj9KvK0Vrokl1yQ==}
+  electron@45.6.1:
+    resolution: {integrity: sha512-HgOQLBBGC7adDbgrU/d75XczdR/MFledQootE+nLeXieizOCKaY32LmSb5yzz8MD7R4ILv8FF4ygkl8YmXk8Lw==}
     engines: {node: '>= 22.12.0'}
     hasBin: true
 
@@ -1590,7 +1590,7 @@ snapshots:
 
   effect@4.2.0: {}
 
-  electron@44.5.1:
+  electron@45.6.1:
     dependencies:
       '@electron-internal/extract-zip': 1.0.10
       '@electron/get': 5.1.0

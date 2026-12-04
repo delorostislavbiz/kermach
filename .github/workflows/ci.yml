@@ -42,7 +42,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # Electron 44 downloads its binary on first require, not at install time.
+      # Electron downloads its binary on first require, not at install time.
       - name: Fetch Electron binary
         run: node -e "require('electron')"
 

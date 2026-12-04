@@ -60,7 +60,7 @@ English: [README.md](README.md).
 
 ```
 pnpm install            # залежності, пласка node_modules (nodeLinker: hoisted)
-node -e "require('electron')"   # Electron 44 завантажує себе при першому зверненні, а не при встановленні
+node -e "require('electron')"   # Electron завантажує себе при першому зверненні, а не при встановленні
 pnpm run verify:layout  # файли, на які спирається інсталятор, справжні, без посилань
 pnpm run verify:pty     # node-pty працює під Node і під Electron у режимі Node
 pnpm run typecheck      # TypeScript 7: daemon/ має бути чистим, main/ і bin/ — базова лінія

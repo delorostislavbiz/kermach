@@ -16,7 +16,7 @@ the installer as plain folders and files.
   the bundle of the new daemon (`vp pack`, tsdown).
 - **TypeScript 7** (`typescript@^7`) for the type check: `scripts/typecheck.cjs` runs it per folder. `daemon/` and
   `daemon/next` must have 0 errors; `main` and `bin` are a recorded baseline that is not enforced.
-- Node 24 for development and CI. The app itself runs on the Node of Electron 44.5.1, which is pinned exactly.
+- Node 24 for development and CI. The app itself runs on the Node of Electron 45.6.1 (44.5.1 when this was written), which is pinned exactly.
 
 ## Why hoisted
 

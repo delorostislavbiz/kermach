@@ -61,7 +61,7 @@ Prerequisites:
 
 ```
 pnpm install            # dependencies, flat node_modules (nodeLinker: hoisted)
-node -e "require('electron')"   # Electron 44 downloads its binary on first use, not at install time
+node -e "require('electron')"   # Electron downloads its binary on first use, not at install time
 pnpm run verify:layout  # files the installer relies on are real files, no links
 pnpm run verify:pty     # node-pty loads under Node and under Electron-as-Node
 pnpm run typecheck      # TypeScript 7 over daemon/ (must be clean), main/ and bin/ (baseline)
