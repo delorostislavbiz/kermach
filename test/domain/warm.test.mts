@@ -202,3 +202,44 @@ describe('cache warm: when it is skipped, and what the mark says', () => {
     expect(logged('прогрев — вышел предел').length).toBe(1);
   });
 });
+
+describe('cache warm: claude started by hand in a shell tab (t2029)', () => {
+  const BUSY = '\x1b]0;◐ Claude Code\x07';
+  const DONE = '\x1b]0;✳ Claude Code\x07';
+  /** A shell tab; the window told the daemon that claude runs in it; the state comes from the title. */
+  const byHand = async (): Promise<string> => {
+    w = await startDaemon({ config: { sleepEnv: 0 } });
+    c = w.connect();
+    await c.hello();
+    const sid = (await c.ask(tab({ meta: { kind: 'shell', warm: '1' } }))).session.sid;
+    expect((await c.ask({ cmd: 'runs', sid, runs: 'claude' })).runs).toBe('claude');
+    await draw(BUSY);
+    await draw(DONE + FIELD);
+    expect((await c.ask({ cmd: 'list' })).sessions[0].state).toBe('done');
+    return sid;
+  };
+
+  it('is warmed without hooks and without a conversation id; the turn of the warm ends by the title and is hidden', async () => {
+    await byHand();
+    await pass(WARM_MIN * MIN - LOOK);
+    expect(writes()).toEqual([]);
+    await pass(LOOK);
+    expect(writes()).toEqual([WARM_TEXT]);
+    expect(logged('claude запущен руками в терминале').length).toBe(1);
+    const states = c.frames.filter((f) => f.ev === 'state').length;
+    await draw(BUSY);
+    await draw(DONE);
+    expect(c.frames.filter((f) => f.ev === 'state').length).toBe(states);
+    expect(logged('прогрев кеша — ход закончен (заголовок)').length).toBe(1);
+    // The turn is over: the next warm comes WARM_MIN after this one, not never.
+    await pass(WARM_MIN * MIN);
+    expect(writes().filter((x) => x === WARM_TEXT).length).toBe(2);
+  });
+
+  it('claude was closed: the shell is not warmed', async () => {
+    const sid = await byHand();
+    await c.ask({ cmd: 'runs', sid, runs: '' });
+    await pass(2 * WARM_MIN * MIN);
+    expect(writes()).toEqual([]);
+  });
+});
