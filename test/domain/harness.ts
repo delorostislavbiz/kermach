@@ -87,7 +87,7 @@ export interface World {
   readonly screensSettled: () => Promise<void>;
   /** The next log line that starts with this text throws instead of being written: an injected bug. */
   readonly throwOnLog: (start: string) => void;
-  /** Wait until `ok()` is true; fails with `what` after about a second. */
+  /** Wait until `ok()` is true; fails with `what` after 400 turns and two seconds. */
   readonly until: (what: string, ok: () => boolean) => Promise<void>;
   /** The daemon program has ended: its exit. `null` while it runs. */
   readonly ended: () => Exit.Exit<void, unknown> | null;
@@ -175,7 +175,10 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
     for (let i = 0; i < turns; i++) await turn();
   };
   const until = async (what: string, ok: () => boolean): Promise<void> => {
-    for (let i = 0; i < 400 && !ok(); i++) await turn();
+    // At least 400 turns and at least two seconds of real time: the screen (xterm) answers from its own timers, and
+    // on a slow machine 400 turns pass sooner than one of them (ci 47423016836).
+    const from = performance.now();
+    for (let i = 0; !ok() && (i < 400 || performance.now() - from < 2000); i++) await turn();
     if (!ok()) throw new Error(`did not happen: ${what}`);
   };
 
