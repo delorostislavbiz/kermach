@@ -97,7 +97,15 @@ export const daemon = Effect.gen(function* () {
   // One source of time (plan 03 S5): the clock of Effect. The rules of the tabs read it through `now`, and the
   // timers of the daemon itself sleep on it — a test moves all of them with the TestClock.
   const clock = yield* Clock.Clock;
-  const now = (): number => clock.currentTimeMillisUnsafe();
+  const clockNow = (): number => clock.currentTimeMillisUnsafe();
+  /**
+   * The time of the turn (plan 03 S7): the dispatcher reads the clock once, before it applies a signal, and every rule
+   * of a tab and of the hooks sees that one value — as `update(model, signal, now)` of the design note will. It is safe
+   * since the signals of a tab are data: no code of a tab that reads the time runs outside a turn (what still runs
+   * from a callback of the screen — the snapshot of an attach, `read`, the log file of a finished tab — reads no time).
+   */
+  let turnAt = clockNow();
+  const now = (): number => turnAt;
   const scope = yield* Scope.make();
   const loops = yield* FiberMap.make<string>().pipe(Scope.provide(scope));
   const fork = yield* FiberMap.runtime(loops)<never>();
@@ -115,7 +123,8 @@ export const daemon = Effect.gen(function* () {
   // sessions.json — infra/SessionStore.ts; срок отложенной записи приходит сигналом Save в общую очередь.
   const store = stores.make({
     list: () => [...sessions.values()].map((x) => x.desc),
-    now,
+    // The store is also called from its own timer, outside a turn: it reads the clock itself.
+    now: clockNow,
     schedule: (ms) => {
       fork('save', Effect.sleep(ms).pipe(Effect.andThen(Effect.sync(() => emit({ _tag: 'Save' })))));
       return () => stop('save');
@@ -552,9 +561,10 @@ export const daemon = Effect.gen(function* () {
    * fiber would end and the daemon would hang with every tab in it.
    */
   const guarded = (sig: Signal): Effect.Effect<void> =>
-    Effect.suspend(() => apply(sig)).pipe(
-      Effect.catchDefect((e) => Effect.sync(() => log(`необработанная ошибка: ${(e as Error)?.stack || e}`))),
-    );
+    Effect.suspend(() => {
+      turnAt = clockNow();
+      return apply(sig);
+    }).pipe(Effect.catchDefect((e) => Effect.sync(() => log(`необработанная ошибка: ${(e as Error)?.stack || e}`))));
   yield* Effect.forkChild(Effect.forever(Queue.take(inbox).pipe(Effect.flatMap(guarded))));
   yield* Deferred.await(stopped);
   // The looks and a pending save end with the daemon.
