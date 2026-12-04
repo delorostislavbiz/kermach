@@ -51,6 +51,15 @@ export async function waitFor(fn: () => unknown, ms = 10000, step = 50): Promise
   }
   return false;
 }
+/**
+ * The pipe of a daemon that was killed is gone. A killed process is "not alive" a moment before Windows closes its
+ * handles: a daemon started in that moment finds the pipe taken and leaves with code 0 (seen on a runner, 04.12).
+ * Wait for this before starting the next daemon on the same pipe.
+ */
+export const pipeGone = (ms = 10000): Promise<boolean> => {
+  const name = PIPE.slice(PIPE.lastIndexOf(String.fromCharCode(92)) + 1);
+  return waitFor(() => !fs.readdirSync(PIPE.slice(0, PIPE.length - name.length)).includes(name), ms, 50);
+};
 export const alive = (pid: number): boolean => {
   try {
     process.kill(pid, 0);

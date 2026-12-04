@@ -4,7 +4,18 @@
 // through the legacy client daemon/client.js. Runs only with GOLDEN_IMPL=next: it needs the bundle of the next daemon.
 import { afterAll, describe, expect, it } from 'vite-plus/test';
 import { spawnSync } from 'node:child_process';
-import { alive, connect, IMPL, readJson, shellTab, startDaemon, teardown, waitFor, type Impl } from '../harness.ts';
+import {
+  alive,
+  connect,
+  IMPL,
+  pipeGone,
+  readJson,
+  shellTab,
+  startDaemon,
+  teardown,
+  waitFor,
+  type Impl,
+} from '../harness.ts';
 
 import { quarantine } from '../../quarantine.ts';
 
@@ -28,6 +39,7 @@ async function liveThenDie(impl: Impl, mark: string): Promise<any> {
   c.close();
   killOne(d.pid);
   expect(await waitFor(() => !alive(d.pid), 10000)).toBe(true);
+  expect(await pipeGone()).toBe(true);
   // Its terminal is nobody's now.
   killTree(made.session.pid);
   return file;

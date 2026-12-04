@@ -10,6 +10,7 @@ import {
   DATA,
   daemonLog,
   IMPL,
+  pipeGone,
   readJson,
   shellTab,
   sleep,
@@ -91,6 +92,7 @@ describe(`sessions.json (${IMPL})`, { timeout: 90000 }, () => {
     // Only the daemon process, not its tree: a crash.
     spawnSync('taskkill', ['/F', '/PID', String(daemonPid)], { stdio: 'ignore', windowsHide: true });
     expect(await waitFor(() => !alive(daemonPid), 10000)).toBe(true);
+    expect(await pipeGone()).toBe(true);
     // The file of the dead daemon is as it was.
     expect(readJson('sessions.json')).toEqual(before);
 
