@@ -94,11 +94,11 @@
 |---|---|
 | Node (розробка, CI) | 24.x |
 | pnpm | 11.29.0, `nodeLinker: hoisted` |
-| Vite+ (`vite-plus`) | 1.8.0 |
+| Vite+ (`vite-plus`) | 1.9.0 (was 1.8.0 until 04.12) |
 | TypeScript | 7.0.2 |
 | Effect | 4.1.7, усередині збірки |
 | Electron | 44.5.1 точно |
-| node-pty | 1.2.0-beta.15 |
+| node-pty | 1.2.0-beta.19 (was beta.15 until 04.12) |
 | `@xterm/headless` | 6.0.0 |
 | NSIS (CI, попередній випуск `next-v1.0.9-1`) | 3.13 |
 
