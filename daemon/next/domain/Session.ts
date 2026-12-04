@@ -7,6 +7,7 @@
 // fallback (t777).
 /* eslint-disable no-control-regex */
 import crypto from 'node:crypto';
+import { tabAgent, tabInfo, warmOn } from '../core/tab-info.ts';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -496,10 +497,7 @@ export class Session {
 
   /** Вид вкладки-агента: claude, codex, credits, имя из agent:<имя>; '' — обычный терминал. */
   get agent(): string {
-    const k = String((this.desc.meta && this.desc.meta.kind) || '');
-    // Claude на кредитах (t1357): метки от хуков claude -p и от обёртки; разбор заголовка и темы — только у 'claude'.
-    if (k === 'claude' || k === 'codex' || k === 'credits') return k;
-    return k.startsWith('agent:') ? k.slice(6) : '';
+    return tabAgent(this.desc);
   }
 
   /** Чьё состояние показывает вкладка: агент вкладки или агент, запущенный руками. */
@@ -508,10 +506,10 @@ export class Session {
   }
 
   info(): Record<string, any> {
-    return {
-      ...this.desc,
-      // Спящая вкладка (t1751): процесса нет — номер 0, asleep: true. Состояние остаётся «готово».
-      pid: this.sleep === 'asleep' ? 0 : this.pty.pid,
+    return tabInfo({
+      desc: this.desc,
+      sleep: this.sleep,
+      pid: this.pty.pid,
       cols: this.cols,
       rows: this.rows,
       attached: this.subs.size,
@@ -523,9 +521,8 @@ export class Session {
       unseen: this.unseen,
       runs: this.runs,
       runsKind: this.runsKind,
-      ...(this.sleep ? { asleep: true } : {}),
-      ...(this.warmLast && this.warmOn() ? { warmLast: { ...this.warmLast } } : {}),
-    };
+      warmLast: this.warmLast,
+    });
   }
 
   /** Ввод из окна или от плагина (write). Спящей вкладке и пока claude поднимается — придержать; иначе — в процесс. */
@@ -613,7 +610,7 @@ export class Session {
 
   /** Прогрев кеша включён у вкладки (t1826). */
   private warmOn(): boolean {
-    return (this.desc.meta || {}).warm === '1';
+    return warmOn(this.desc);
   }
 
   /** Вышел ли предел прогрева. */
