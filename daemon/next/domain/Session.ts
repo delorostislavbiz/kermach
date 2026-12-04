@@ -125,8 +125,10 @@ export type TabSignal =
   | { readonly _tag: 'TitleChanged'; readonly title: string }
   | { readonly _tag: 'Osc9'; readonly data: string }
   | { readonly _tag: 'AltScrolled' }
-  /** Still a closure: the timers of the tab and the look at the turn line of Codex (the next step of S7). */
-  | { readonly _tag: 'Later'; readonly what: string; readonly run: () => void };
+  /** A named timer of the tab is due. `token` names the start of the timer: a replaced or cancelled start does nothing. */
+  | { readonly _tag: 'TimerFired'; readonly name: string; readonly token: number }
+  /** The screen has parsed everything written before the look at the turn line of Codex that `seq` names. */
+  | { readonly _tag: 'BusyLooked'; readonly seq: number };
 
 /** The name of a signal in the log line of a failed signal and in tests. */
 export const signalName = (sig: TabSignal): string => {
@@ -145,8 +147,10 @@ export const signalName = (sig: TabSignal): string => {
       return 'osc9';
     case 'AltScrolled':
       return 'scroll';
-    case 'Later':
-      return sig.what;
+    case 'TimerFired':
+      return sig.name;
+    case 'BusyLooked':
+      return 'busy-look';
   }
 };
 
@@ -279,7 +283,10 @@ export class Session {
   /** Когда был последний вывод (мс). */
   private dataAt = 0;
   /** A look at the busy line is on its way: from the start of the timer `busy-timer` until the look is applied. */
-  private busyTimer: object | null = null;
+  /** The look at the turn line that is planned: its number; null — none, or it was reset. */
+  private busyTimer: number | null = null;
+  /** The number of the last planned look. */
+  private busyStarted = 0;
   private busyDue = 0;
   /** Когда сменился номер разговора Claude (мс). */
   claudeIdAt = 0;
@@ -290,6 +297,12 @@ export class Session {
   // Незаказанная прокрутка альтернативного экрана (t1464).
   private joltCalm = 0;
   // На вопрос DA1 при запуске отвечает answerDa1.
+  /** What the timers of the tab need when they are due: the process the timer was started for, the start of a wake-up. */
+  private warmEnterGen = 0;
+  private sleepGen = 0;
+  private wakeGen = 0;
+  private wakeT0 = 0;
+  private wakeInputGen = 0;
   /** The generation of the terminal process: 1 for the first one, the next number at every wake-up. */
   private gen = 0;
   /** Who waits for the number of the process of a generation (`pidReady`). */
@@ -428,19 +441,53 @@ export class Session {
         return this.onOsc9(sig.data);
       case 'AltScrolled':
         return this.onAltScroll();
-      case 'Later':
-        return sig.run();
+      case 'TimerFired':
+        // Whether this start of the timer still counts is asked when the signal is applied: the timer may have been
+        // cancelled or started again while the signal waited. A one-shot timer leaves the list before its handler,
+        // so the handler can start it again.
+        if (this.deps.timers.take(sig.name, sig.token)) this.onTimer(sig.name);
+        return;
+      case 'BusyLooked':
+        // busyReset между таймером и взглядом стирает номер — тогда взгляд устарел (t637).
+        if (this.busyTimer !== sig.seq) return;
+        this.busyTimer = null;
+        try {
+          if (this.deps.alive(this) && this.agent === 'codex') this.busyState();
+        } catch (e) {
+          this.deps.log(`терминал ${this.sid}: строка хода не разобрана: ${(e as Error)?.stack || e}`);
+        }
+        return;
     }
   }
 
-  /** Сигнал в очередь демона: применится потоком очереди, после всего, что пришло раньше. */
-  private signal(what: string, run: () => void): void {
-    this.deps.post(this, { _tag: 'Later', what, run });
+  /** Таймер: через ms (every — каждые ms) в очередь встаёт сигнал. Снятый таймер не срабатывает, даже если его сигнал уже в очереди. */
+  private later(what: string, ms: number, every = false): void {
+    this.deps.timers.start(what, ms, every);
   }
 
-  /** Таймер: через ms (every — каждые ms) в очередь встаёт сигнал. Снятый таймер не срабатывает, даже если его сигнал уже в очереди. */
-  private later(what: string, ms: number, run: () => void, every = false): void {
-    this.deps.timers.start(what, ms, run, every);
+  /** A timer of the tab is due and its start still counts. What the handlers need is in the fields of the tab. */
+  private onTimer(name: string): void {
+    switch (name) {
+      case 'warm-enter':
+        if (this.gen === this.warmEnterGen && !this.ptyExited) this.pty.write('\r');
+        return;
+      case 'sleep-stuck':
+        return this.sleepStuck();
+      case 'wake-look':
+        return this.wakeLook();
+      case 'wake-input':
+        return this.wakeStep();
+      case 'busy-timer': {
+        // Экран читается после пустой записи: к этому моменту весь вывод до неё разобран. Колбэк только ставит сигнал.
+        const seq = this.busyStarted;
+        this.term.write('', () => this.deps.post(this, { _tag: 'BusyLooked', seq }));
+        return;
+      }
+      case 'jolt':
+        return this.jolt();
+      case 'jolt-back':
+        return this.joltBack();
+    }
   }
 
   private drop(what: string): void {
@@ -671,9 +718,8 @@ export class Session {
     // Строка и Enter отдельно, как typeLine: Claude принимает строку целиком. Мимо feed — это не ввод человека.
     const p = this.pty;
     p.write(WARM_TEXT);
-    this.later('warm-enter', 300, () => {
-      if (this.pty === p && !this.ptyExited) p.write('\r');
-    });
+    this.warmEnterGen = this.gen;
+    this.later('warm-enter', 300);
   }
 
   /** Что на экране мешает сну: плашка фоновых задач в нижних рядах или строка лимита. '' — ничего. */
@@ -740,14 +786,15 @@ export class Session {
     log(
       `терминал ${this.sid}: «готово» дольше ${sleepMin} мин — усыпляю claude: дерево pid ${p.pid}, разговор ${(this.desc.meta || {}).claudeSessionId}`,
     );
-    this.later('sleep-stuck', SLEEP_EXIT_MS, () => this.sleepStuck(p));
+    this.sleepGen = this.gen;
+    this.later('sleep-stuck', SLEEP_EXIT_MS);
     this.killTree().catch((e) => log(`терминал ${this.sid}: усыпление — taskkill упал: ${(e && e.stack) || e}`));
   }
 
   /** Выход усыпляемого дерева не пришёл за SLEEP_EXIT_MS. */
-  private sleepStuck(p: any): void {
+  private sleepStuck(): void {
     const { log } = this.deps;
-    if (this.pty !== p || this.sleep !== 'going') return;
+    if (this.gen !== this.sleepGen || this.sleep !== 'going') return;
     if (this.ptyExited) {
       log(`терминал ${this.sid}: claude вышел, а события выхода нет ${SLEEP_EXIT_MS} мс — считаю уснувшим`);
       return this.fellAsleep(-1);
@@ -807,51 +854,55 @@ export class Session {
       this.output(`\r\n\x1b[31m[${msg}]\x1b[0m`);
       return;
     }
-    const p = this.pty;
     const gen = this.gen;
     void this.pidReady.then(() => this.deps.post(this, { _tag: 'Woke', gen }));
-    const t0 = this.deps.now();
-    this.later(
-      'wake-look',
-      250,
-      () => {
-        const now = this.deps.now();
-        const status = this.statusAt > t0 && now - this.statusAt >= WAKE_STATUS_MS;
-        const quiet = this.outAt > t0 && now - this.outAt >= WAKE_QUIET_MS;
-        if (!status && !quiet && now - t0 < WAKE_MAX_MS && !this.ptyExited && this.pty === p) return;
-        this.drop('wake-look');
-        log(
-          `терминал ${this.sid}: claude готов к вводу через ${now - t0} мс (${status ? 'строка состояния' : quiet ? 'вывод затих' : 'потолок ожидания'})`,
-        );
-        this.drainWake(p);
-      },
-      true,
+    this.wakeGen = gen;
+    this.wakeT0 = this.deps.now();
+    this.later('wake-look', 250, true);
+  }
+
+  /** A look at the claude that is waking up (every 250 ms): is it ready for the held input. */
+  private wakeLook(): void {
+    const { log } = this.deps;
+    const t0 = this.wakeT0;
+    const now = this.deps.now();
+    const status = this.statusAt > t0 && now - this.statusAt >= WAKE_STATUS_MS;
+    const quiet = this.outAt > t0 && now - this.outAt >= WAKE_QUIET_MS;
+    if (!status && !quiet && now - t0 < WAKE_MAX_MS && !this.ptyExited && this.gen === this.wakeGen) return;
+    this.drop('wake-look');
+    log(
+      `терминал ${this.sid}: claude готов к вводу через ${now - t0} мс (${status ? 'строка состояния' : quiet ? 'вывод затих' : 'потолок ожидания'})`,
     );
+    this.drainWake();
   }
 
   /** Отдать придержанный ввод проснувшемуся claude кусками: текст, Enter отдельно. Только Enter, Esc или Ctrl+C — разбудили, агенту не отдаём. */
-  private drainWake(p: any): void {
+  private drainWake(): void {
     const first = (this.wakeQ || []).join('');
     if (/^[\r\x03\x04\x1b]*$/.test(first)) {
       this.wakeQ = null;
       return;
     }
-    const step = (): void => {
-      if (this.pty !== p || this.ptyExited || !this.wakeQ) {
-        this.wakeQ = null;
-        return;
-      }
-      const all = this.wakeQ.join('');
-      if (!all) {
-        this.wakeQ = null;
-        return;
-      }
-      const d = (/^[^\r]+|^\r/.exec(all) || [all])[0]!;
-      this.wakeQ = [all.slice(d.length)];
-      this.feed(d);
-      this.later('wake-input', WAKE_ENTER_MS, step);
-    };
-    step();
+    // The pieces belong to the process this wake-up was for: a later process does not get them.
+    this.wakeInputGen = this.wakeGen;
+    this.wakeStep();
+  }
+
+  /** One piece of the held input goes to the process; the next one WAKE_ENTER_MS later (the timer `wake-input`). */
+  private wakeStep(): void {
+    if (this.gen !== this.wakeInputGen || this.ptyExited || !this.wakeQ) {
+      this.wakeQ = null;
+      return;
+    }
+    const all = this.wakeQ.join('');
+    if (!all) {
+      this.wakeQ = null;
+      return;
+    }
+    const d = (/^[^\r]+|^\r/.exec(all) || [all])[0]!;
+    this.wakeQ = [all.slice(d.length)];
+    this.feed(d);
+    this.later('wake-input', WAKE_ENTER_MS);
   }
 
   /**
@@ -1030,20 +1081,8 @@ export class Session {
     }
     // busyReset между таймером и колбэком стирает ссылку — тогда взгляд устарел (t637).
     // Колбэк пустой записи только ставит сигнал: состояние меняет поток очереди, экран к этому времени разобран не меньше.
-    const t = {};
-    this.later('busy-timer', ms, () =>
-      this.term.write('', () =>
-        this.signal('busy-look', () => {
-          if (this.busyTimer !== t) return;
-          this.busyTimer = null;
-          try {
-            if (this.deps.alive(this) && this.agent === 'codex') this.busyState();
-          } catch (e) {
-            this.deps.log(`терминал ${this.sid}: строка хода не разобрана: ${(e as Error)?.stack || e}`);
-          }
-        }),
-      ),
-    );
+    const t = ++this.busyStarted;
+    this.later('busy-timer', ms);
     this.busyTimer = t;
     this.busyDue = due;
   }
@@ -1282,7 +1321,7 @@ export class Session {
 
   private onAltScroll(): void {
     if (this.deps.now() < this.joltCalm) return;
-    this.later('jolt', JOLT_QUIET_MS, () => this.jolt());
+    this.later('jolt', JOLT_QUIET_MS);
   }
 
   /** Ширина pty на столбец меньше и обратно: программа рисует кадр заново. Копия экрана и окна размер не меняют. */
@@ -1295,16 +1334,19 @@ export class Session {
     } catch {
       return;
     }
-    this.later('jolt-back', JOLT_STEP_MS, () => {
-      this.joltCalm = this.deps.now() + JOLT_CALM_MS;
-      if (!this.ptyExited) {
-        try {
-          this.pty.resize(this.cols, this.rows);
-        } catch {
-          // процесс уже вышел
-        }
+    this.later('jolt-back', JOLT_STEP_MS);
+  }
+
+  /** The second half of the redraw: the width of the process goes back. */
+  private joltBack(): void {
+    this.joltCalm = this.deps.now() + JOLT_CALM_MS;
+    if (!this.ptyExited) {
+      try {
+        this.pty.resize(this.cols, this.rows);
+      } catch {
+        // процесс уже вышел
       }
-    });
+    }
   }
 
   resize(cols: number, rows: number): void {

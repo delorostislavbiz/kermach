@@ -8,24 +8,28 @@ import { makeTabRuntime, type TabRuntime } from '../../daemon/next/domain/TabRun
 let rt: ManagedRuntime.ManagedRuntime<TestClock.TestClock, never>;
 let tab: TabRuntime;
 /** The inbox of the daemon: what the timers posted and nobody has applied yet. */
-let inbox: { what: string; run: () => void }[];
+let inbox: { what: string; token: number }[];
 let ran: string[];
 
 const tick = (ms: number): Promise<void> => rt.runPromise(TestClock.adjust(ms));
 /** The dispatcher applies everything that waits. */
 const apply = (): string[] => {
   const names = inbox.map((x) => x.what);
-  for (const x of inbox.splice(0)) x.run();
+  // As the tab does when a signal of a timer is applied: only a start that still counts runs.
+  for (const x of inbox.splice(0)) if (tab.timers.take(x.what, x.token)) ran.push(labels.get(x.token) ?? x.what);
   return names;
 };
-const start = (name: string, ms: number, every = false): void =>
-  tab.timers.start(name, ms, () => void ran.push(name), every);
+const start = (name: string, ms: number, every = false): void => void tab.timers.start(name, ms, every);
+/** A start with a label of its own, to tell two starts of one name apart. */
+const labels = new Map<number, string>();
+const startAs = (label: string, name: string, ms: number): void => void labels.set(tab.timers.start(name, ms), label);
 
 beforeEach(async () => {
   rt = ManagedRuntime.make(TestClock.layer());
   inbox = [];
   ran = [];
-  tab = await rt.runPromise(makeTabRuntime((what, run) => void inbox.push({ what, run })));
+  labels.clear();
+  tab = await rt.runPromise(makeTabRuntime((what, token) => void inbox.push({ what, token })));
 });
 afterEach(async () => {
   await rt.runPromise(tab.close);
@@ -75,18 +79,18 @@ describe('named timers of a tab', () => {
   });
 
   it('starting a name again replaces the timer: the first one never runs, not even from the inbox', async () => {
-    tab.timers.start('busy-timer', 500, () => void ran.push('first'));
+    startAs('first', 'busy-timer', 500);
     await tick(500);
-    tab.timers.start('busy-timer', 200, () => void ran.push('second'));
+    startAs('second', 'busy-timer', 200);
     apply();
     expect(ran).toEqual([]);
     await tick(200);
     apply();
     expect(ran).toEqual(['second']);
     // Replaced before it was due: only the last start counts.
-    tab.timers.start('jolt', 300, () => void ran.push('a'));
+    startAs('a', 'jolt', 300);
     await tick(100);
-    tab.timers.start('jolt', 300, () => void ran.push('b'));
+    startAs('b', 'jolt', 300);
     await tick(250);
     expect(apply()).toEqual([]);
     await tick(50);

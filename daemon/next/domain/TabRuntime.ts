@@ -7,10 +7,15 @@ import { Context, Effect, Exit, FiberMap, Scope } from 'effect';
 /** The named timers of a tab, as the tab sees them. Synchronous: the tab is plain code. */
 export interface TabTimers {
   /**
-   * Start the timer `name`: after `ms` (with `every` — every `ms`) `run` is applied by the dispatcher. A timer with
-   * the same name that still runs is replaced.
+   * Start the timer `name`: after `ms` (with `every` — every `ms`) a signal with the name and the token of this start
+   * is posted. A timer with the same name that still runs is replaced. Returns the token.
    */
-  readonly start: (name: string, ms: number, run: () => void, every?: boolean) => void;
+  readonly start: (name: string, ms: number, every?: boolean) => number;
+  /**
+   * Asked when the signal of a due timer is applied: does this start still count? A replaced or cancelled start does
+   * not. A one-shot timer leaves the list here, before its handler runs.
+   */
+  readonly take: (name: string, token: number) => boolean;
   /** Stop the timer. A timer that is due but not yet applied does not run either. */
   readonly cancel: (name: string) => void;
   readonly has: (name: string) => boolean;
@@ -30,19 +35,20 @@ export interface TabRuntime {
 }
 
 /**
- * `post` puts a signal of this tab into the inbox of the daemon. A one-shot timer leaves the list when its signal is
- * applied, a cancelled one at once; each start gets its own token, so a signal of a replaced or cancelled timer that is
- * already in the inbox does nothing.
+ * `post` puts the signal of a due timer into the inbox of the daemon: the name and the token of the start, plain
+ * data. A one-shot timer leaves the list when its signal is applied (`take`), a cancelled one at once; each start gets
+ * its own token, so a signal of a replaced or cancelled timer that is already in the inbox does nothing.
  */
 export const makeTabRuntime = (
-  post: (what: string, run: () => void) => void,
+  post: (name: string, token: number) => void,
   log: (msg: string) => void = () => {},
 ): Effect.Effect<TabRuntime> =>
   Effect.gen(function* () {
     const scope = yield* Scope.make();
     const fibers = yield* FiberMap.make<string>().pipe(Scope.provide(scope));
     const fork = yield* FiberMap.runtime(fibers)<never>();
-    const live = new Map<string, object>();
+    const live = new Map<string, { readonly token: number; readonly every: boolean }>();
+    let starts = 0;
     let closed = false;
     const releases = new Map<string, () => void | Promise<void>>();
     // The finalizer of the Scope: every release, each on its own — a failure of one is a log line, not a stop.
@@ -63,19 +69,19 @@ export const makeTabRuntime = (
       ),
     );
     const timers: TabTimers = {
-      start: (name, ms, run, every = false) => {
-        if (closed) return;
-        const token = {};
-        live.set(name, token);
-        const due = Effect.sync(() =>
-          post(name, () => {
-            if (live.get(name) !== token) return;
-            if (!every) live.delete(name);
-            run();
-          }),
-        );
-        const wait = Effect.sleep(ms).pipe(Effect.andThen(due));
+      start: (name, ms, every = false) => {
+        const token = ++starts;
+        if (closed) return token;
+        live.set(name, { token, every });
+        const wait = Effect.sleep(ms).pipe(Effect.andThen(Effect.sync(() => post(name, token))));
         fork(name, every ? Effect.forever(wait) : wait);
+        return token;
+      },
+      take: (name, token) => {
+        const t = live.get(name);
+        if (!t || t.token !== token) return false;
+        if (!t.every) live.delete(name);
+        return true;
       },
       cancel: (name) => {
         if (!live.delete(name)) return;

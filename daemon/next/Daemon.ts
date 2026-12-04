@@ -462,8 +462,8 @@ export const daemon = Effect.gen(function* () {
         return Effect.gen(function* () {
           let made: Session | null = null;
           // The timers of the tab post into the inbox as signals of this tab; none can be due before the tab exists.
-          const rt = yield* tabRuntimes.make((what, run) => {
-            if (made) emit({ _tag: 'Tab', s: made, sig: { _tag: 'Later', what, run } });
+          const rt = yield* tabRuntimes.make((name, token) => {
+            if (made) emit({ _tag: 'Tab', s: made, sig: { _tag: 'TimerFired', name, token } });
           }, log);
           let s: Session;
           try {

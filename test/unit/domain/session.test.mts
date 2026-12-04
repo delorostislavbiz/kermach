@@ -34,7 +34,7 @@ function world(o: Record<string, unknown> = {}, sleepMin = 0, failSpawn = '') {
     /** What the tab asked to end with it; in the daemon the Scope of the tab runs these when it is closed. */
     releases: new Map<string, () => void | Promise<void>>(),
     /** The named timers of the tab; in the daemon they belong to the Scope of the tab (domain/TabRuntime.ts). */
-    timers: plainTimers((what, run) => deps.post(w.s, { _tag: 'Later', what, run })),
+    timers: plainTimers((name, token) => deps.post(w.s, { _tag: 'TimerFired', name, token })),
     s: null as unknown as Session,
     /** The inbox of the daemon: signals wait here until the test applies them, as the fiber of the daemon would. */
     inbox: [] as { what: string; run: () => void }[],
