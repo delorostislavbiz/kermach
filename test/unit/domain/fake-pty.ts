@@ -13,9 +13,16 @@ export interface FakePty extends PtyHandle {
   exit: (code: number) => void;
 }
 
-export function fakePtys(): { api: PtyApi; made: FakePty[]; failNext: (message: string) => void } {
+export function fakePtys(): {
+  api: PtyApi;
+  made: FakePty[];
+  failNext: (message: string) => void;
+  /** The number of the next process becomes known only when the returned function is called. */
+  holdNextPid: () => () => void;
+} {
   const made: FakePty[] = [];
   let fail = '';
+  let held: Promise<void> | null = null;
   let nextPid = 4000;
   const api: PtyApi = {
     spawn: (opts) => {
@@ -34,7 +41,7 @@ export function fakePtys(): { api: PtyApi; made: FakePty[]; failNext: (message: 
         get exited() {
           return exited;
         },
-        pidReady: Promise.resolve({ pid, at: Date.now() }),
+        pidReady: (held ?? Promise.resolve()).then(() => ({ pid, at: Date.now() })),
         writes: [],
         resizes: [],
         killed: false,
@@ -53,9 +60,19 @@ export function fakePtys(): { api: PtyApi; made: FakePty[]; failNext: (message: 
           for (const cb of onExit) cb(code);
         },
       };
+      held = null;
       made.push(p);
       return p;
     },
   };
-  return { api, made, failNext: (message) => (fail = message) };
+  return {
+    api,
+    made,
+    failNext: (message) => (fail = message),
+    holdNextPid: () => {
+      let release = (): void => {};
+      held = new Promise<void>((r) => (release = r));
+      return release;
+    },
+  };
 }

@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Session, type Peer, type SessionDeps } from '../../../daemon/next/domain/Session.ts';
+import { Session, signalName, type Peer, type SessionDeps } from '../../../daemon/next/domain/Session.ts';
 import { liveScreens } from '../../../daemon/next/infra/Screen.ts';
 import type { TreeTarget } from '../../../daemon/next/infra/ProcessTree.ts';
 import { fakePtys } from './fake-pty.ts';
@@ -34,7 +34,7 @@ function world(o: Record<string, unknown> = {}, sleepMin = 0, failSpawn = '') {
     /** What the tab asked to end with it; in the daemon the Scope of the tab runs these when it is closed. */
     releases: new Map<string, () => void | Promise<void>>(),
     /** The named timers of the tab; in the daemon they belong to the Scope of the tab (domain/TabRuntime.ts). */
-    timers: plainTimers((what, run) => deps.post(w.s, what, run)),
+    timers: plainTimers((what, run) => deps.post(w.s, { _tag: 'Later', what, run })),
     s: null as unknown as Session,
     /** The inbox of the daemon: signals wait here until the test applies them, as the fiber of the daemon would. */
     inbox: [] as { what: string; run: () => void }[],
@@ -71,8 +71,8 @@ function world(o: Record<string, unknown> = {}, sleepMin = 0, failSpawn = '') {
     onExit: (_s, code) => void w.exits.push(code),
     timers: w.timers,
     onClose: (name, release) => void w.releases.set(name, release),
-    post: (_s, what, run) => {
-      w.inbox.push({ what, run });
+    post: (s, sig) => {
+      w.inbox.push({ what: signalName(sig), run: () => s.apply(sig) });
       // Never inside post: the daemon applies a signal later, from the fiber of its inbox.
       if (w.auto) setTimeout(() => w.auto && w.drain(), 0);
     },
@@ -375,6 +375,38 @@ describe('Session on a fake terminal process', () => {
       w.auto = true;
       expect(await text(w.s)).not.toContain('LATE OUTPUT OF THE OLD PROCESS');
       expect(w.exits).toEqual([]);
+    });
+
+    it('the number of a process that was replaced meanwhile: its wait ends, and nothing of the tab changes', async () => {
+      const w = await asleep();
+      // The second process: its number is not known yet when the tab falls asleep again and is woken again.
+      const release = w.ptys.holdNextPid();
+      w.s.input('\r');
+      expect(w.ptys.made.length).toBe(2);
+      const waitOfSecond = w.s.pidReady;
+      let ended = false;
+      void waitOfSecond.then(() => (ended = true));
+      await settle(30000);
+      w.s.setState('done', 'hook');
+      await settle(61000);
+      w.s.maySleep(Date.now());
+      w.ptys.made[1]!.exit(0);
+      await tick();
+      expect(w.s.sleep).toBe('asleep');
+      w.s.input('\r');
+      expect(w.ptys.made.length).toBe(3);
+      await settle(1000);
+      const window = (w.s as unknown as { spawnTo: number }).spawnTo;
+      const risen = w.logs.filter((l) => l.includes('claude поднялся')).length;
+      expect(ended).toBe(false);
+      // Now the number of the second process comes: a signal of a process that is not the tab's any more.
+      await settle(5000);
+      release();
+      await settle(100);
+      expect(ended).toBe(true);
+      expect((w.s as unknown as { spawnTo: number }).spawnTo).toBe(window);
+      expect(w.logs.filter((l) => l.includes('claude поднялся')).length).toBe(risen);
+      expect(w.s.info().pid).toBe(w.ptys.made[2]!.pid);
     });
 
     it('a timer dropped after its signal was queued does not fire: held input goes in once', async () => {

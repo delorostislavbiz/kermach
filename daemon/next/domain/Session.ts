@@ -111,6 +111,45 @@ export interface Peer {
   readonly reply: (id: unknown, extra?: object) => void;
   readonly fail: (id: unknown, error: string) => void;
 }
+/**
+ * What can happen to a tab not by a command of a client, as data (plan 03 S7, design note §3). A signal waits in the
+ * inbox of the daemon and is applied by `Session.apply`, in the order it came. A signal of the terminal process
+ * carries the generation of the process it belongs to: the tab starts a new process when it wakes up, and what
+ * the old one still sends is nobody's.
+ */
+export type TabSignal =
+  | { readonly _tag: 'PtyOutput'; readonly gen: number; readonly data: string }
+  | { readonly _tag: 'PtyPid'; readonly gen: number; readonly at: number }
+  | { readonly _tag: 'PtyExited'; readonly gen: number; readonly code: number }
+  | { readonly _tag: 'Woke'; readonly gen: number }
+  | { readonly _tag: 'TitleChanged'; readonly title: string }
+  | { readonly _tag: 'Osc9'; readonly data: string }
+  | { readonly _tag: 'AltScrolled' }
+  /** Still a closure: the timers of the tab and the look at the turn line of Codex (the next step of S7). */
+  | { readonly _tag: 'Later'; readonly what: string; readonly run: () => void };
+
+/** The name of a signal in the log line of a failed signal and in tests. */
+export const signalName = (sig: TabSignal): string => {
+  switch (sig._tag) {
+    case 'PtyOutput':
+      return 'output';
+    case 'PtyPid':
+      return 'pid';
+    case 'PtyExited':
+      return 'exit';
+    case 'Woke':
+      return 'woke';
+    case 'TitleChanged':
+      return 'title';
+    case 'Osc9':
+      return 'osc9';
+    case 'AltScrolled':
+      return 'scroll';
+    case 'Later':
+      return sig.what;
+  }
+};
+
 export interface SessionDeps {
   /** Процесс терминала (infra/Pty.ts) и копия экрана (infra/Screen.ts). */
   readonly pty: PtyApi;
@@ -131,7 +170,7 @@ export interface SessionDeps {
    * процесса, заголовок, OSC 9, прокрутка, срок таймера, готовый номер процесса — приходит сюда и применяется тем же
    * потоком, что и команды, в порядке прихода. `what` — имя сигнала для журнала и тестов.
    */
-  readonly post: (s: Session, what: string, run: () => void) => void;
+  readonly post: (s: Session, sig: TabSignal) => void;
   /**
    * The named timers of this tab (plan 03 S4): they belong to the lifetime of the tab (domain/TabRuntime.ts) and end
    * with it. A due timer is applied by the dispatcher, like every other signal of the tab.
@@ -251,6 +290,10 @@ export class Session {
   // Незаказанная прокрутка альтернативного экрана (t1464).
   private joltCalm = 0;
   // На вопрос DA1 при запуске отвечает answerDa1.
+  /** The generation of the terminal process: 1 for the first one, the next number at every wake-up. */
+  private gen = 0;
+  /** Who waits for the number of the process of a generation (`pidReady`). */
+  private readonly pidWaits = new Map<number, () => void>();
   private da1Tail = '';
   private da1Until = 0;
 
@@ -287,16 +330,16 @@ export class Session {
       rows,
       scrollback: SCROLLBACK,
       // Колбэки xterm идут из разбора вывода: состояние вкладки они не меняют, а ставят сигнал.
-      onTitle: (t) => this.signal('title', () => this.onTitle(t)),
+      onTitle: (title) => this.deps.post(this, { _tag: 'TitleChanged', title }),
       onOsc9: (d) => {
         // Ответ xterm нужен сразу: наша ли это последовательность, решает вид вкладки на момент разбора.
         if (!this.ownsOsc9(d)) return false;
-        this.signal('osc9', () => this.onOsc9(d));
+        this.deps.post(this, { _tag: 'Osc9', data: d });
         return true;
       },
       onScroll: () => {
         // Буфер читается сейчас: к применению сигнала экран уже другой.
-        if (this.altScrolled()) this.signal('scroll', () => this.onAltScroll());
+        if (this.altScrolled()) this.deps.post(this, { _tag: 'AltScrolled' });
       },
     });
     this.term = this.screen.term;
@@ -315,6 +358,7 @@ export class Session {
     this.da1Until = this.deps.now() + DA1_MS;
     // По окну spawnFrom..spawnTo terminate сверит, что номер свой (t141). Конец окна — время, когда номер стал виден (pidReady).
     this.spawnFrom = Date.now();
+    const gen = ++this.gen;
     const p = this.deps.pty.spawn({
       file,
       args,
@@ -342,32 +386,56 @@ export class Session {
     // Свой ли ещё этот pty, сверяется, когда сигнал применяется, а не когда пришёл: между ними вкладку могли разбудить.
     this.pidReady = p.pidReady.then(
       ({ at }) =>
-        new Promise<void>((resolve) =>
-          this.signal('pid', () => {
-            if (this.pty === p) this.spawnTo = at;
-            resolve();
-          }),
-        ),
+        new Promise<void>((resolve) => {
+          this.pidWaits.set(gen, resolve);
+          this.deps.post(this, { _tag: 'PtyPid', gen, at });
+        }),
     );
-    p.onData((d: string) =>
-      this.signal('output', () => {
-        if (this.pty === p) this.onData(d);
-      }),
-    );
+    p.onData((data: string) => this.deps.post(this, { _tag: 'PtyOutput', gen, data }));
     // Остатки node-pty у вышедшего терминала закрывает infra/Pty.ts (t1752) — до этого обработчика.
-    p.onExit((exitCode) =>
-      this.signal('exit', () => {
-        if (this.pty !== p) return;
+    p.onExit((code) => this.deps.post(this, { _tag: 'PtyExited', gen, code }));
+  }
+
+  /**
+   * Apply a signal of this tab: called by the dispatcher of the daemon, in the order the signals came. Whether a
+   * signal of the terminal process still belongs to the process of the tab is checked here, when it is applied, not
+   * when it came: between the two the tab may have started another process.
+   */
+  apply(sig: TabSignal): void {
+    switch (sig._tag) {
+      case 'PtyPid': {
+        if (sig.gen === this.gen) this.spawnTo = sig.at;
+        // The wait for the number ends for the process it was started for, the current one or not.
+        const done = this.pidWaits.get(sig.gen);
+        this.pidWaits.delete(sig.gen);
+        return done?.();
+      }
+      case 'PtyOutput':
+        if (sig.gen === this.gen) this.onData(sig.data);
+        return;
+      case 'PtyExited':
+        if (sig.gen !== this.gen) return;
         // Усыпляемый claude вышел (t1751): вкладка, копия экрана и подписки остаются.
-        if (this.sleep === 'going' && !this.killed) return this.fellAsleep(exitCode);
-        this.deps.onExit(this, exitCode);
-      }),
-    );
+        if (this.sleep === 'going' && !this.killed) return this.fellAsleep(sig.code);
+        return this.deps.onExit(this, sig.code);
+      case 'Woke':
+        if (sig.gen !== this.gen) return;
+        this.deps.log(`терминал ${this.sid}: claude поднялся, pid ${this.pty.pid || 'не появился'}`);
+        return this.deps.broadcast({ ev: 'updated', session: this.info() });
+      case 'TitleChanged':
+        return this.onTitle(sig.title);
+      case 'Osc9':
+        return this.onOsc9(sig.data);
+      case 'AltScrolled':
+        return this.onAltScroll();
+      case 'Later':
+        return sig.run();
+    }
   }
 
   /** Сигнал в очередь демона: применится потоком очереди, после всего, что пришло раньше. */
   private signal(what: string, run: () => void): void {
-    this.deps.post(this, what, run);
+    this.deps.post(this, { _tag: 'Later', what, run });
   }
 
   /** Таймер: через ms (every — каждые ms) в очередь встаёт сигнал. Снятый таймер не срабатывает, даже если его сигнал уже в очереди. */
@@ -740,13 +808,8 @@ export class Session {
       return;
     }
     const p = this.pty;
-    void this.pidReady.then(() =>
-      this.signal('woke', () => {
-        if (this.pty !== p) return;
-        log(`терминал ${this.sid}: claude поднялся, pid ${p.pid || 'не появился'}`);
-        this.deps.broadcast({ ev: 'updated', session: this.info() });
-      }),
-    );
+    const gen = this.gen;
+    void this.pidReady.then(() => this.deps.post(this, { _tag: 'Woke', gen }));
     const t0 = this.deps.now();
     this.later(
       'wake-look',

@@ -6,7 +6,7 @@ import ownRoot from '../own-root.js';
 import { checkHello } from './core/hello.ts';
 import { readCommand } from './core/command.ts';
 import { mergeMeta } from './core/merge-meta.ts';
-import { Session, type Peer } from './domain/Session.ts';
+import { Session, signalName, type Peer, type TabSignal } from './domain/Session.ts';
 import { onHook, type HookCtx } from './domain/hooks.ts';
 import { TabRuntimes, type TabRuntime } from './domain/TabRuntime.ts';
 import { DaemonConfig } from './infra/Config.ts';
@@ -41,7 +41,7 @@ type Signal =
   | { readonly _tag: 'PidFail'; readonly c: Conn; readonly id: unknown; readonly s: Session; readonly err: unknown }
   | { readonly _tag: 'Exited'; readonly s: Session; readonly code: number }
   // Всё, что меняет вкладку не из команды клиента (вывод и выход процесса, заголовок, OSC 9, сроки таймеров).
-  | { readonly _tag: 'Tab'; readonly s: Session; readonly what: string; readonly run: () => void }
+  | { readonly _tag: 'Tab'; readonly s: Session; readonly sig: TabSignal }
   | { readonly _tag: 'Hook'; readonly source: string; readonly e: any; readonly tabKey: string }
   | { readonly _tag: 'Save' }
   | { readonly _tag: 'Look'; readonly what: 'sleep' | 'warm' };
@@ -463,7 +463,7 @@ export const daemon = Effect.gen(function* () {
           let made: Session | null = null;
           // The timers of the tab post into the inbox as signals of this tab; none can be due before the tab exists.
           const rt = yield* tabRuntimes.make((what, run) => {
-            if (made) emit({ _tag: 'Tab', s: made, what, run });
+            if (made) emit({ _tag: 'Tab', s: made, sig: { _tag: 'Later', what, run } });
           }, log);
           let s: Session;
           try {
@@ -478,7 +478,7 @@ export const daemon = Effect.gen(function* () {
               timers: rt.timers,
               onClose: rt.onClose,
               onExit: (x, code) => emit({ _tag: 'Exited', s: x, code }),
-              post: (x, what, run) => emit({ _tag: 'Tab', s: x, what, run }),
+              post: (x, sig) => emit({ _tag: 'Tab', s: x, sig }),
               broadcast,
               saveSessions,
               shuttingDown: () => shuttingDown,
@@ -528,9 +528,9 @@ export const daemon = Effect.gen(function* () {
       case 'Tab':
         return Effect.sync(() => {
           try {
-            sig.run();
+            sig.s.apply(sig.sig);
           } catch (e) {
-            log(`терминал ${sig.s.sid}: сигнал ${sig.what} упал: ${(e as Error)?.stack || e}`);
+            log(`терминал ${sig.s.sid}: сигнал ${signalName(sig.sig)} упал: ${(e as Error)?.stack || e}`);
           }
         });
       case 'Line':
