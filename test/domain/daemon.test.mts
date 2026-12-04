@@ -398,6 +398,90 @@ describe('the time of the daemon is the Effect clock (plan 03 S5)', () => {
   });
 });
 
+describe('the sleep threshold set by a command, and trees that do not die (plan 03 S5)', () => {
+  const claudeTab = (): Record<string, unknown> =>
+    tab({
+      file: 'claude.exe',
+      args: [],
+      meta: { kind: 'claude', claudeSessionId: '66666666-7777-4888-8999-aaaaaaaaaaaa' },
+      wake: { file: 'claude.exe', args: ['--resume', 'old-id'], note: 'спит' },
+    });
+  const pass = async (ms: number, step: number): Promise<void> => {
+    for (let left = ms; left > 0; left -= step) {
+      await w.tick(Math.min(step, left));
+      await w.settle(2);
+    }
+  };
+
+  it('the threshold from the settings: a new value moves the look of the daemon, 0 stops it', async () => {
+    w = await startDaemon({ config: { sleepEnv: null } });
+    const c = w.connect();
+    await c.hello();
+    expect(await c.ask({ cmd: 'sleep', min: 2 })).toMatchObject({ min: 2, env: false });
+    const made = await c.ask(claudeTab());
+    w.hook('claude', { hook_event_name: 'Stop' }, made.session.sid);
+    await w.settle();
+    // Two minutes: at 1:30 nothing, at 2:00 the tree is killed.
+    await pass(90000, 5000);
+    expect(w.kills).toEqual([]);
+    await pass(30000, 5000);
+    await w.until('the tab is asleep', () => c.frames.some((f) => f.ev === 'updated' && f.session.asleep));
+    expect(w.kills.length).toBe(1);
+
+    // A second tab under a new threshold of one minute, set while the daemon already looks.
+    expect(await c.ask({ cmd: 'sleep', min: 1 })).toMatchObject({ min: 1 });
+    const second = await c.ask(claudeTab());
+    w.hook('claude', { hook_event_name: 'Stop' }, second.session.sid);
+    await w.settle();
+    await pass(45000, 5000);
+    expect(w.kills.length).toBe(1);
+    await pass(15000, 5000);
+    await w.until('the second tab is asleep', () => w.kills.length === 2);
+
+    // 0 — do not put to sleep: a third tab stays awake for a day.
+    expect(await c.ask({ cmd: 'sleep', min: 0 })).toMatchObject({ min: 0 });
+    const third = await c.ask(claudeTab());
+    w.hook('claude', { hook_event_name: 'Stop' }, third.session.sid);
+    await w.settle();
+    await pass(24 * 3600000, 3600000);
+    expect(w.kills.length).toBe(2);
+  });
+
+  it('shutdown with a tree that does not die: the daemon ends at the cap, not never', async () => {
+    w = await startDaemon({ treeHangs: true });
+    const c = w.connect();
+    await c.hello();
+    await c.ask(tab());
+    await c.ask({ cmd: 'shutdown' });
+    await w.settle();
+    expect(w.kills.length).toBe(1);
+    await pass(10000, 1000);
+    expect(w.ended()).toBe(null);
+    await pass(60000, 1000);
+    await w.until('the daemon has ended', () => w.ended() !== null);
+  });
+
+  it('a Claude tab whose tree does not exit in 15 s: the sleep is cancelled, the tab works on', async () => {
+    w = await startDaemon({ config: { sleepEnv: 1 }, treeHangs: true });
+    const c = w.connect();
+    await c.hello();
+    const made = await c.ask(claudeTab());
+    w.hook('claude', { hook_event_name: 'Stop' }, made.session.sid);
+    await w.settle();
+    await pass(60000, 15000);
+    expect(w.kills.length).toBe(1);
+    await c.ask({ cmd: 'write', sid: made.session.sid, data: 'typed while going to sleep\r' });
+    expect(w.ptys[0]!.writes).toEqual([]);
+    await pass(14000, 1000);
+    expect(w.logs.some((l) => l.includes('сон отменён'))).toBe(false);
+    await pass(1000, 1000);
+    expect(w.logs.filter((l) => l.includes('сон отменён')).length).toBe(1);
+    expect(w.ptys.length).toBe(1);
+    expect(w.ptys[0]!.writes).toEqual(['typed while going to sleep\r']);
+    expect((await c.ask({ cmd: 'list' })).sessions[0].asleep).toBe(undefined);
+  });
+});
+
 describe('a bug in the handling of one signal (design note [B])', () => {
   it('is logged as an unhandled error and the daemon keeps answering', async () => {
     w = await startDaemon();

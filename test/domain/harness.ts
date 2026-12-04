@@ -103,6 +103,8 @@ export interface WorldOptions {
   readonly config?: Partial<DaemonConfigData>;
   /** Wrapper scripts that are "not on disk". */
   readonly missingScripts?: readonly string[];
+  /** The kill of a process tree never returns and the process does not exit (a hung taskkill). */
+  readonly treeHangs?: boolean;
   /** Session files present before the daemon starts. */
   readonly files?: Record<string, string>;
 }
@@ -259,6 +261,8 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
       // The real one kills the tree and closes the console; the process then reports its exit.
       kill: (t) => {
         kills.push(t);
+        // A taskkill that hangs: the tree stays, nothing exits, the promise never settles.
+        if (o.treeHangs) return new Promise<void>(() => {});
         t.close();
         const pty = p.made.find((x) => x.opts.sid === t.sid && !x.exited);
         if (pty) setImmediate(() => pty.exit(0));
