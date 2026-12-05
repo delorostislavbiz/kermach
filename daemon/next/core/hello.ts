@@ -27,11 +27,17 @@ export function keyOk(key: unknown, want: string): boolean {
 }
 
 /** The first request of a connection: who is it, or why it is refused. */
-export function checkHello(msg: any, version: number, key: string): Effect.Effect<Hello, HelloError> {
-  if (!msg || msg.cmd !== 'hello') return Effect.fail(new HelloFirst());
-  if (msg.v !== version) return Effect.fail(new VersionMismatch({ got: msg.v, own: version }));
+export function readHello(msg: any, version: number, key: string): Hello | HelloError {
+  if (!msg || msg.cmd !== 'hello') return new HelloFirst();
+  if (msg.v !== version) return new VersionMismatch({ got: msg.v, own: version });
   const role = String(msg.role || '');
   const name = String(msg.name || '');
-  if (!keyOk(msg.key, key)) return Effect.fail(new BadKey({ given: !!msg.key, role, name }));
-  return Effect.succeed({ role: role || 'client', name });
+  if (!keyOk(msg.key, key)) return new BadKey({ given: !!msg.key, role, name });
+  return { role: role || 'client', name };
+}
+
+/** The same as an Effect: the refusal is its failure. */
+export function checkHello(msg: any, version: number, key: string): Effect.Effect<Hello, HelloError> {
+  const who = readHello(msg, version, key);
+  return '_tag' in who ? Effect.fail(who) : Effect.succeed(who);
 }

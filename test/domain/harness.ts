@@ -101,6 +101,8 @@ export interface World {
   readonly screensSettled: () => Promise<void>;
   /** The next log line that starts with this text throws instead of being written: an injected bug. */
   readonly throwOnLog: (start: string) => void;
+  /** The screens of the tabs opened so far cannot be read any more: reading their buffer throws this. */
+  readonly breakScreens: (message: string) => void;
   /** Wait until `ok()` is true; fails with `what` after 400 turns and two seconds. */
   readonly until: (what: string, ok: () => boolean) => Promise<void>;
   /** The daemon program has ended: its exit. `null` while it runs. */
@@ -121,6 +123,8 @@ export interface WorldOptions {
   readonly missingScripts?: readonly string[];
   /** The kill of a process tree never returns and the process does not exit (a hung taskkill). */
   readonly treeHangs?: boolean;
+  /** The check of the Codex hook fails with this. */
+  readonly codexHookFails?: string;
   /** Session files present before the daemon starts. */
   readonly files?: Record<string, string>;
 }
@@ -242,6 +246,14 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
     },
     ptys: p.made,
     failNextSpawn: p.failNext,
+    breakScreens: (message) => {
+      for (const term of terms)
+        Object.defineProperty(term, 'buffer', {
+          get: () => {
+            throw new Error(message);
+          },
+        });
+    },
     holdNextPid: p.holdNextPid,
     breakNextPid: p.breakNextPid,
     logs,
@@ -468,7 +480,10 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
         return 'mem:/hooks-settings.json';
       },
       makeCodexHookArgs: () => ['-c', 'hooks.test=1'],
-      codexHookCheck: (args) => Promise.resolve({ args, state: 'ok', version: 'test', why: '', at: 0 } as any),
+      codexHookCheck: (args) =>
+        o.codexHookFails
+          ? Promise.reject(new Error(o.codexHookFails))
+          : Promise.resolve({ args, state: 'ok', version: 'test', why: '', at: 0 } as any),
     }),
   );
   const rt = ManagedRuntime.make(layer);

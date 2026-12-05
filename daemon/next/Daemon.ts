@@ -3,13 +3,10 @@
 // (main.ts) builds the real services and runs this program; a domain test runs the same program on test services.
 import { Clock, Deferred, Effect, Exit, Fiber, FiberMap, Queue, Scope } from 'effect';
 import ownRoot from '../own-root.js';
-import { checkHello } from './core/hello.ts';
-import { readCommand } from './core/command.ts';
-import { mergeMeta } from './core/merge-meta.ts';
+import { line, type LineFacts, type LineMsg } from './core/line.ts';
 import { openTab, type TabHandle } from './domain/Tab.ts';
 import type { Peer } from './domain/TabShell.ts';
 import { signalName, type TabSignal } from './core/tab-signal.ts';
-import { agentOf } from './core/update.ts';
 import { onHook, type HookCtx } from './domain/hooks.ts';
 import { TabRuntimes, type TabRuntime } from './domain/TabRuntime.ts';
 import { DaemonConfig } from './infra/Config.ts';
@@ -24,8 +21,6 @@ import { Screens } from './infra/Screen.ts';
 import { asleep, closing, listed } from './core/life.ts';
 import { TabFiles } from './infra/TabFiles.ts';
 import { SessionStores } from './infra/SessionStore.ts';
-
-const NEEDS_SESSION = new Set(['attach', 'detach', 'read', 'write', 'resize', 'update', 'kill', 'seen', 'runs']);
 
 interface Conn {
   /** Соединение с клиентом (infra/PipeServer.ts). */
@@ -339,151 +334,121 @@ export const daemon = Effect.gen(function* () {
       yield* checkIdle;
     });
 
-  const onLine = (c: Conn, msg: any): Effect.Effect<void> =>
+  const tabOf = (sid: unknown): TabHandle => {
+    const s = sessions.get(sid as string);
+    if (!s) throw new Error(`нет терминала ${sid}`);
+    return s;
+  };
+  /** What the daemon knows at this turn, for a line of a client (core/line.ts). */
+  const lineFacts = (): LineFacts => ({
+    now: now(),
+    version: PROTOCOL_VERSION,
+    key,
+    pid: host.pid,
+    hooksSettings,
+    codexHookArgs,
+    stopping: shuttingDown,
+    sleepMin,
+    sleepEnv: SLEEP_ENV,
+    defaultCwd: () => host.defaultCwd(),
+    home: host.home,
+    tab: (sid) => {
+      const s = sessions.get(sid as string);
+      return s && { tab: s.tab, info: s.info };
+    },
+    listed: () => [...sessions.values()].filter((x) => listed(x.tab.life)).map((x) => x.info()),
+  });
+  /**
+   * A line of a client: one step of core/line.ts, then its commands in the order it gave them — the one interpreter
+   * of the commands of a line. A command that throws ends the list (the caller answers «ошибка демона»).
+   */
+  const onLine = (c: Conn, m: LineMsg): Effect.Effect<void> =>
     Effect.gen(function* () {
-      const id = msg && msg.id;
-      const cmd = msg && msg.cmd;
-      if (!c.ready) {
-        yield* checkHello(msg, PROTOCOL_VERSION, key).pipe(
-          Effect.andThen((who) =>
-            Effect.gen(function* () {
-              c.ready = true;
-              c.role = who.role;
-              c.name = who.name;
-              // Роль известна только здесь — пересчитать простой.
-              if (c.role === 'tray') yield* checkIdle;
-              reply(c, id, { v: PROTOCOL_VERSION, pid: host.pid, hooksSettings, codexHookArgs });
-            }),
-          ),
-          Effect.catchTags({
-            HelloFirst: () => Effect.sync(() => fail(c, id, 'сначала hello')),
-            VersionMismatch: (e) =>
-              Effect.sync(() => {
-                log(`отказал клиенту: версия договора ${e.got}, у демона ${e.own}`);
-                send(c, { id, ok: false, error: 'version', v: e.own });
-                c.port.end();
-              }),
-            BadKey: (e) =>
-              Effect.sync(() => {
-                // Сам ключ в журнал не пишется (t33-hooks: 64 знака hex в daemon.log — провал).
-                log(`отказал клиенту ${e.role} ${e.name}: ${e.given ? 'чужой ключ канала' : 'без ключа канала'}`);
-                send(c, { id, ok: false, error: 'key' });
-                c.port.end();
-              }),
-          }),
-        );
-        return;
-      }
-      // Демон останавливается: проходит только shutdown (t1027).
-      if (shuttingDown && cmd !== 'shutdown') return fail(c, id, 'демон останавливается');
-      const s = sessions.get(msg.sid);
-      if (NEEDS_SESSION.has(cmd) && !s) return fail(c, id, `нет терминала ${msg.sid}`);
-      // Без номера корня терминала в списке нет (t909).
-      // Поля команды читает одно место (core/command.ts) — мягко, как прежний демон.
-      const q = readCommand(msg);
-      if (q.cmd === 'error') return fail(c, id, q.error);
-      if (cmd === 'list')
-        return reply(c, id, {
-          sessions: [...sessions.values()].filter((x) => listed(x.tab.life)).map((x) => x.info()),
-        });
-      if (cmd === 'create') {
-        const cwd = msg.cwd || host.defaultCwd();
-        // Не в этом потоке: сетевая папка может отвечать секунды, а очередь сигналов одна на все вкладки.
-        yield* Effect.forkChild(
-          Effect.promise(() => host.dirState(cwd)).pipe(
-            Effect.andThen((st) => Effect.sync(() => emit({ _tag: 'Dir', c, id, msg: { ...msg, cwd }, st }))),
-          ),
-        );
-        return;
-      }
-      if (s && cmd === 'write') {
-        if (q.cmd === 'write') s.send({ _tag: 'Input', data: q.data });
-        return reply(c, id);
-      }
-      if (s && cmd === 'read') {
-        void s.shell.read(q.cmd === 'read' ? (q.format as string | undefined) : undefined).then(
-          (text) => reply(c, id, { text }),
-          () => fail(c, id, 'вывод не прочитан'),
-        );
-        return;
-      }
-      if (s && cmd === 'attach') {
-        if (q.cmd === 'attach' && q.size) s.send({ _tag: 'Resize', cols: q.size.cols, rows: q.size.rows });
-        return s.shell.attach(c.peer, id);
-      }
-      if (s && cmd === 'detach') {
-        s.shell.detach(c.peer);
-        return reply(c, id);
-      }
-      if (s && cmd === 'resize') {
-        if (q.cmd === 'resize') s.send({ _tag: 'Resize', cols: q.cols, rows: q.rows });
-        return reply(c, id);
-      }
-      if (s && cmd === 'update') {
-        const was = agentOf(s.tab);
-        const u = q.cmd === 'update' ? q : { fields: [], meta: null, titleGiven: false };
-        for (const [k, v] of u.fields) s.send({ _tag: 'Desc', fields: { [k]: v } });
-        if (u.meta) s.send({ _tag: 'Desc', fields: { meta: mergeMeta(s.tab.desc.meta || {}, u.meta) } });
-        if (was !== agentOf(s.tab)) s.send({ _tag: 'KindChanged', was });
-        // Имя дали вручную — оно главнее заголовка от программы.
-        if (u.titleGiven) s.send({ _tag: 'Desc', fields: { titleManual: true } });
-        saveSessions();
-        broadcast({ ev: 'updated', session: s.info() });
-        return reply(c, id, { session: s.info() });
-      }
-      // Окно узнало агента в простом терминале или его выход (t1858).
-      if (s && q.cmd === 'runs') {
-        s.send({ _tag: 'SetRuns', kind: q.runs });
-        return reply(c, id, { runs: s.tab.runs });
-      }
-      if (s && cmd === 'seen') {
-        // Окно открыло вкладку на экране (t1470): «не смотрел» снят. Рассылка — только при смене.
-        if (s.tab.unseen) {
-          s.send({ _tag: 'Seen' });
-          broadcast({ ev: 'seen', sid: s.sid });
+      const step = line({ ready: c.ready, role: c.role, name: c.name }, m, lineFacts());
+      c.ready = step.client.ready;
+      c.role = step.client.role;
+      c.name = step.client.name;
+      for (const k of step.commands) {
+        switch (k._tag) {
+          case 'Reply':
+            reply(c, k.id, k.data);
+            break;
+          case 'Fail':
+            fail(c, k.id, k.error);
+            break;
+          case 'Send':
+            send(c, k.msg);
+            break;
+          case 'End':
+            c.port.end();
+            break;
+          case 'Log':
+            log(k.line);
+            break;
+          case 'CheckIdle':
+            yield* checkIdle;
+            break;
+          case 'Tab':
+            tabOf(k.sid).send(k.msg);
+            break;
+          case 'CheckDir': {
+            const { id, msg } = k;
+            yield* Effect.forkChild(
+              Effect.promise(() => host.dirState(msg.cwd)).pipe(
+                Effect.andThen((st) => Effect.sync(() => emit({ _tag: 'Dir', c, id, msg, st }))),
+              ),
+            );
+            break;
+          }
+          case 'Read': {
+            const { id } = k;
+            void tabOf(k.sid)
+              .shell.read(k.format)
+              .then(
+                (text) => reply(c, id, { text }),
+                () => fail(c, id, 'вывод не прочитан'),
+              );
+            break;
+          }
+          case 'Attach':
+            tabOf(k.sid).shell.attach(c.peer, k.id);
+            break;
+          case 'Detach':
+            tabOf(k.sid).shell.detach(c.peer);
+            break;
+          case 'Persist':
+            saveSessions();
+            break;
+          case 'Broadcast':
+            broadcast(k.msg);
+            break;
+          case 'Kill':
+            void tabOf(k.sid).terminate();
+            break;
+          case 'EndAsleep':
+            yield* onExited(tabOf(k.sid), 0);
+            break;
+          case 'SleepMin':
+            sleepMin = k.min;
+            planSleep();
+            break;
+          case 'CheckCodexHook': {
+            const { id } = k;
+            void hookFiles.codexHookCheck(codexHookArgs, k.file, [...k.pre], k.cwd, k.again).then(
+              (r) => reply(c, id, { args: r.args, check: r }),
+              (e) => fail(c, id, String(e)),
+            );
+            break;
+          }
+          case 'Shutdown':
+            yield* shutdown;
+            break;
+          // A continuation: back to `line` at once, before the next command of the list.
+          case 'Next':
+            yield* onLine(c, k.msg);
+            break;
         }
-        return reply(c, id);
       }
-      if (s && cmd === 'kill') {
-        // Спящая (t1751): процесса нет, выхода не будет — закрыть сразу.
-        if (asleep(s.tab.life)) {
-          yield* onExited(s, 0);
-        } else void s.terminate();
-        return reply(c, id);
-      }
-      // Порог сна вкладок Claude из «Настроек» (t1771): минуты, 0 — не усыплять. Переменная главнее — ответ называет действующий порог.
-      if (cmd === 'sleep') {
-        const n = q.cmd === 'sleep' ? q.min : 0;
-        if (SLEEP_ENV === null && n !== sleepMin) {
-          log(
-            `порог сна вкладок Claude: ${n ? `${n} мин` : 'не усыплять'} (было ${sleepMin ? `${sleepMin} мин` : 'не усыплять'}), клиент ${c.role} ${c.name}`,
-          );
-          sleepMin = n;
-          planSleep();
-        }
-        return reply(c, id, { min: sleepMin, env: SLEEP_ENV !== null });
-      }
-      // Флаги хука Codex, проверенные у самого Codex (t797).
-      if (cmd === 'codexHook') {
-        if (!codexHookArgs.length)
-          return reply(c, id, {
-            args: [],
-            check: { args: [], state: 'off', version: '', why: 'у демона нет хука Codex', at: now() },
-          });
-        const h = q.cmd === 'codexHook' ? q : { pre: [], file: '', cwd: '', again: false };
-        if (!h.file) return fail(c, id, 'нет программы Codex');
-        void hookFiles.codexHookCheck(codexHookArgs, h.file, [...h.pre], h.cwd || host.home, h.again).then(
-          (r) => reply(c, id, { args: r.args, check: r }),
-          (e) => fail(c, id, String(e)),
-        );
-        return;
-      }
-      if (cmd === 'shutdown') {
-        log(`остановка по просьбе клиента ${c.role} ${c.name}`);
-        reply(c, id);
-        return yield* shutdown;
-      }
-      return fail(c, id, `неизвестная команда ${cmd}`);
     });
 
   const apply = (sig: Signal): Effect.Effect<void> => {
@@ -586,7 +551,7 @@ export const daemon = Effect.gen(function* () {
           }
         });
       case 'Line':
-        return onLine(sig.c, sig.msg).pipe(
+        return onLine(sig.c, { _tag: 'Line', msg: sig.msg }).pipe(
           Effect.catchDefect((e) =>
             Effect.sync(() => {
               log(`ошибка в команде ${sig.msg && sig.msg.cmd}: ${(e as Error)?.stack || e}`);
