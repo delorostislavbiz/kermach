@@ -44,9 +44,19 @@ export interface TabHandle {
   readonly info: () => Record<string, any>;
   /** Close the tab: it goes to `closing`, the tree of its process is killed. */
   readonly terminate: () => Promise<void>;
+  /**
+   * The tab is over: its record leaves the map of the daemon. What still reads it after that (a journal line about a
+   * tab that ended early, a signal that was already on its way) reads the record as it was left.
+   */
+  readonly over: () => void;
 }
 
 export interface TabDeps {
+  /**
+   * The records of the tabs, owned by the daemon (plan 03 S6b): a tab reads its record here and puts the next one
+   * back, on the turn of the dispatcher. The record is there from the start of `openTab` until `over`.
+   */
+  readonly tabs: Map<string, Tab>;
   /** Процесс терминала (infra/Pty.ts) и копия экрана (infra/Screen.ts). */
   readonly pty: PtyApi;
   readonly screens: ScreensApi;
@@ -107,7 +117,7 @@ export function openTab(o: any, deps: TabDeps): TabHandle {
   const cwd = o.cwd || platform.defaultCwd({ platform: process.platform, env: process.env, home: os.homedir() });
   if (!o.file) throw new Error('не указана программа (file)');
   const sid = crypto.randomUUID();
-  let tab = newTab({
+  const first = newTab({
     sid,
     // Описание вкладки: переживает перезапуск окна, пишется в sessions.json.
     desc: {
@@ -129,6 +139,10 @@ export function openTab(o: any, deps: TabDeps): TabHandle {
     wake: wakeRecipe(o.wake),
     inputAt: deps.now(),
   });
+  deps.tabs.set(sid, first);
+  /** The record of a tab that is over: nobody else holds it any more. */
+  let left: Tab | null = null;
+  const cur = (): Tab => left ?? deps.tabs.get(sid)!;
   const { log } = deps;
   const post = (sig: TabSignal): void => deps.post(self, sig);
 
@@ -141,14 +155,14 @@ export function openTab(o: any, deps: TabDeps): TabHandle {
     onTitle: (title) => post({ _tag: 'TitleChanged', title }),
     onOsc9: (d) => {
       // Ответ xterm нужен сразу: наша ли это последовательность, решает вид вкладки на момент разбора.
-      if (!ownsOsc9(agentOf(tab), d)) return false;
+      if (!ownsOsc9(agentOf(cur()), d)) return false;
       post({ _tag: 'Osc9', data: d });
       return true;
     },
     onScroll: () => {
       // Буфер читается сейчас: к применению сигнала экран уже другой. Альтернативный экран целиком, вкладка агента —
       // перерисовать (t1464). Область прокрутки (DECSTBM) — прокрутка программы.
-      if (!!agentOf(tab) && screen.altFull()) post({ _tag: 'AltScrolled' });
+      if (!!agentOf(cur()) && screen.altFull()) post({ _tag: 'AltScrolled' });
     },
     log,
   });
@@ -160,8 +174,8 @@ export function openTab(o: any, deps: TabDeps): TabHandle {
     log,
     post,
     onClose: deps.onClose,
-    window: () => ({ from: tab.spawnFrom, to: tab.spawnTo }),
-    size: () => ({ cols: tab.cols, rows: tab.rows }),
+    window: () => ({ from: cur().spawnFrom, to: cur().spawnTo }),
+    size: () => ({ cols: cur().cols, rows: cur().rows }),
   });
 
   const look: TabLook = {
@@ -190,8 +204,9 @@ export function openTab(o: any, deps: TabDeps): TabHandle {
   });
 
   const send = (msg: TabMsg): void => {
-    const step = update(tab, msg, env());
-    tab = step.tab;
+    const step = update(cur(), msg, env());
+    if (left) left = step.tab;
+    else deps.tabs.set(sid, step.tab);
     run(step.commands);
   };
 
@@ -202,9 +217,9 @@ export function openTab(o: any, deps: TabDeps): TabHandle {
       {
         file,
         args,
-        cols: tab.cols,
-        rows: tab.rows,
-        cwd: tab.desc.cwd,
+        cols: cur().cols,
+        rows: cur().rows,
+        cwd: cur().desc.cwd,
         env: tabEnv({
           env: process.env,
           extra,
@@ -215,7 +230,7 @@ export function openTab(o: any, deps: TabDeps): TabHandle {
         }),
         sid,
       },
-      tab.gen,
+      cur().gen,
     );
     send({ _tag: 'Spawned' });
   };
@@ -225,13 +240,14 @@ export function openTab(o: any, deps: TabDeps): TabHandle {
    * the outcome goes back to the rules in this same turn: `WakeFailed` or `WakeSpawned`.
    */
   const spawnWake = (args: readonly string[]): void => {
-    if (!tab.wake) return;
+    const { wake } = cur();
+    if (!wake) return;
     try {
-      spawn(tab.wake.file, ptyArgs([...args], process.platform), tab.wake.env);
+      spawn(wake.file, ptyArgs([...args], process.platform), wake.env);
     } catch (e) {
       return send({ _tag: 'WakeFailed', error: deps.spawnError(String((e as Error)?.message || e)) });
     }
-    const gen = tab.gen;
+    const gen = cur().gen;
     void shell.pidReady().then(() => post({ _tag: 'Woke', gen }));
     send({ _tag: 'WakeSpawned' });
   };
@@ -333,7 +349,7 @@ export function openTab(o: any, deps: TabDeps): TabHandle {
   const self: TabHandle = {
     sid,
     get tab() {
-      return tab;
+      return cur();
     },
     shell,
     send,
@@ -341,13 +357,23 @@ export function openTab(o: any, deps: TabDeps): TabHandle {
       if (sig._tag !== 'TimerFired') return send(sig);
       if (deps.timers.take(sig.name, sig.token)) send({ _tag: 'TimerDue', name: sig.name });
     },
-    info: () => infoOf(tab, { pid: shell.pid(), attached: shell.attached() }),
+    info: () => infoOf(cur(), { pid: shell.pid(), attached: shell.attached() }),
     terminate: () => {
       send({ _tag: 'Kill' });
       return shell.kill();
     },
+    over: () => {
+      left = cur();
+      deps.tabs.delete(sid);
+    },
   };
 
-  spawn(o.file, ptyArgs(tab.desc.args, process.platform), o.env);
+  try {
+    spawn(o.file, ptyArgs(cur().desc.args, process.platform), o.env);
+  } catch (e) {
+    // No process — no tab.
+    deps.tabs.delete(sid);
+    throw e;
+  }
   return self;
 }

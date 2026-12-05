@@ -61,6 +61,9 @@ const old = (h: TabHandle) => ({
 type Session = ReturnType<typeof old>;
 const CONVERSATION = '66666666-7777-4888-8999-aaaaaaaaaaaa';
 
+/** The map of the last world: a world whose tab did not open returns nothing else. */
+let lastTabs: TabDeps['tabs'] = new Map();
+
 function world(o: Record<string, unknown> = {}, sleepMin = 0, failSpawn = '') {
   const ptys = fakePtys();
   if (failSpawn) ptys.failNext(failSpawn);
@@ -77,6 +80,8 @@ function world(o: Record<string, unknown> = {}, sleepMin = 0, failSpawn = '') {
     killError: '',
     /** The tab is in the list of the daemon. */
     listed: true,
+    /** The records of the tabs, as the daemon owns them (plan 03 S6b). */
+    tabs: (lastTabs = new Map<string, unknown>() as TabDeps['tabs']),
     /** The other tabs of the daemon. */
     others: [] as TabHandle[],
     saves: 0,
@@ -143,6 +148,7 @@ function world(o: Record<string, unknown> = {}, sleepMin = 0, failSpawn = '') {
     saveSessions: () => void w.saves++,
     shuttingDown: () => w.stopping,
     alive: () => w.listed,
+    tabs: w.tabs,
     sleepMin: () => sleepMin,
     warmMs: 50 * 60000,
     warmMaxMs: 5 * 3600000,
@@ -1154,5 +1160,37 @@ describe('a tab on a fake terminal process', () => {
     expect(w.saves).toBe(1);
     expect(w.s.desc.meta.claudeSessionId).toBe('bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb');
     expect(w.events.filter((e) => e.ev === 'updated')).toHaveLength(2);
+  });
+});
+
+describe('the record of a tab lives in the map of the daemon (plan 03 S6b)', () => {
+  it('is there from the start, and every step puts the next record back', () => {
+    const w = world();
+    expect([...w.tabs.keys()]).toEqual([w.h.sid]);
+    expect(w.tabs.get(w.h.sid)).toBe(w.h.tab);
+    const before = w.h.tab;
+    w.h.send({ _tag: 'Resize', cols: 100, rows: 40 });
+    expect(w.tabs.get(w.h.sid)).not.toBe(before);
+    expect(w.tabs.get(w.h.sid)).toBe(w.h.tab);
+    expect(w.tabs.get(w.h.sid)!.cols).toBe(100);
+    // The record that was there is not changed: a step makes a new one.
+    expect(before.cols).toBe(80);
+  });
+
+  it('a tab that did not start leaves no record', () => {
+    expect(() => world({}, 0, 'no such program')).toThrow('no such program');
+    expect(lastTabs.size).toBe(0);
+  });
+
+  it('a tab that is over leaves the map; what still reads it sees the record as it was left, and a late step goes there', () => {
+    const w = world();
+    const last = w.h.tab;
+    w.h.over();
+    expect(w.tabs.size).toBe(0);
+    expect(w.h.tab).toBe(last);
+    expect(w.h.info().sid).toBe(w.h.sid);
+    w.h.send({ _tag: 'Resize', cols: 100, rows: 40 });
+    expect(w.tabs.size).toBe(0);
+    expect(w.h.tab.cols).toBe(100);
   });
 });

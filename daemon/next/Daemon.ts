@@ -5,6 +5,7 @@ import { Clock, Deferred, Effect, Exit, Fiber, FiberMap, Queue, Scope } from 'ef
 import ownRoot from '../own-root.js';
 import { line, type LineFacts, type LineMsg } from './core/line.ts';
 import { openTab, type TabHandle } from './domain/Tab.ts';
+import type { Tab } from './core/tab.ts';
 import type { Peer } from './domain/TabShell.ts';
 import { signalName, type TabSignal } from './core/tab-signal.ts';
 import { onHook, type HookCtx } from './domain/hooks.ts';
@@ -119,6 +120,11 @@ export const daemon = Effect.gen(function* () {
   const stopped = yield* Deferred.make<void>();
   const clients = new Set<Conn>();
   const sessions = new Map<string, TabHandle>();
+  /**
+   * The records of the tabs (plan 03 S6b): the state of every tab whose lifetime is open, by its sid. A tab reads and
+   * writes its record here, and only on the turn of the dispatcher.
+   */
+  const tabs = new Map<string, Tab>();
   /** The lifetime of every tab that was started (plan 03 S4): closed when the tab is over. */
   const runtimes = new Map<TabHandle, TabRuntime>();
   /** The tabs the limit of D-003 ended: what their process still sends is dropped. */
@@ -310,6 +316,7 @@ export const daemon = Effect.gen(function* () {
       capped.add(s);
       s.send({ _tag: 'End', code: 0, state: 'exited' });
       runtimes.delete(s);
+      s.over();
       yield* Effect.forkChild(rt.close);
     });
 
@@ -326,6 +333,7 @@ export const daemon = Effect.gen(function* () {
       const rt = runtimes.get(s);
       if (rt) {
         runtimes.delete(s);
+        s.over();
         yield* rt.close;
       }
       broadcast({ ev: 'exit', sid: s.sid, code, state });
@@ -354,7 +362,7 @@ export const daemon = Effect.gen(function* () {
     home: host.home,
     tab: (sid) => {
       const s = sessions.get(sid as string);
-      return s && { tab: s.tab, info: s.info };
+      return s && { tab: tabs.get(s.sid)!, info: s.info };
     },
     listed: () => [...sessions.values()].filter((x) => listed(x.tab.life)).map((x) => x.info()),
   });
@@ -483,6 +491,7 @@ export const daemon = Effect.gen(function* () {
           let s: TabHandle;
           try {
             s = openTab(msg, {
+              tabs,
               pty,
               screens,
               files,
