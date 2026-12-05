@@ -189,14 +189,29 @@ function connectTo(pipe, { role = 'client', name = '', version = PROTOCOL_VERSIO
 async function ensureDaemon(o = {}) {
   let c = await connectSettled(o);
   if (c) return c;
-  const via = spawnDaemon();
+  let via = spawnDaemon();
+  // [kermach-next] D-002 (docs/divergence-register.md). The started daemon may have left with code 0: the pipe of a
+  // daemon that was just killed was not released yet. Then nobody will ever listen, and the frozen `main` answered
+  // «демон не ответил за 10 с». The daemon is started again while nobody listens — RESTART_AT after the first start,
+  // within the same wait. The client cannot see that the process has left (rundll32 starts it, there is no handle),
+  // so it goes by time: a start takes 0.35–0.5 s (measured 05.12, both daemons). A start that is only slow gets a
+  // second daemon beside it, which finds the pipe taken and leaves — as with two windows started at once.
+  const startedAt = Date.now();
+  let restarts = 0;
   for (let i = 0; i < 100; i++) {
     await sleep(100);
     c = await connectSettled(o);
     if (c) { c.spawnedVia = via; return c; }
+    if (restarts < RESTART_AT.length && Date.now() - startedAt >= RESTART_AT[restarts]) {
+      restarts++;
+      via = spawnDaemon();
+    }
   }
   throw new Error('демон не ответил за 10 с');
 }
+
+/** [kermach-next] D-002: when the daemon is started again, ms after the first start, while nobody listens. */
+const RESTART_AT = [3000, 6000];
 
 /**
  * connect, но демон в момент выхода (канал закрылся во время hello) — не ошибка: ждём, пока он выйдет, и тогда «демона нет».

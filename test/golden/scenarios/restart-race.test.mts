@@ -1,0 +1,114 @@
+// Golden scenario, divergence: D-002 (docs/divergence-register.md). A window starts the daemon in the moment when the
+// pipe of a daemon that was just killed is not released yet: the started daemon finds the pipe taken and leaves with
+// code 0. The frozen `main` started the daemon once and answered «демон не ответил за 10 с». This branch starts it
+// again within the same 10 s.
+//
+// The moment of Windows is replaced, not reproduced (the real race is a matter of milliseconds): the daemon entry of
+// the test leaves with code 0 on its first start, as a daemon that found the pipe taken does, and is the real daemon
+// from the second start on. What is real: the client of the app, its start through rundll32 with the Electron binary,
+// the daemon.
+import { afterAll, describe, expect, it } from 'vite-plus/test';
+import { spawn, spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+import { DATA, IMPL, ROOT, alive, connect, pipeGone, teardown, waitFor } from '../harness.ts';
+
+const require = createRequire(import.meta.url);
+const ELECTRON = String(require('electron'));
+const REAL = IMPL === 'next' ? path.join(ROOT, 'dist', 'daemon-next.cjs') : path.join(ROOT, 'daemon', 'daemon.js');
+// In the data folder of the test: the cleanup finds the daemon by its command line.
+const ENTRY = path.join(DATA, 'entry-leaves-first.cjs');
+fs.copyFileSync(path.join(ROOT, 'test', 'golden', 'entry-leaves-first.cjs'), ENTRY);
+const starts = (): number => {
+  try {
+    return fs.readFileSync(path.join(DATA, 'entry-starts.txt'), 'utf8').split('\n').filter(Boolean).length;
+  } catch {
+    return 0;
+  }
+};
+
+interface Answer {
+  ok: boolean;
+  pid?: number;
+  via?: string;
+  ms: number;
+  tabs?: number;
+  error?: string;
+}
+/** A window: `ensureDaemon()` in the Electron binary as Node. `leave` — how many first starts of the daemon leave. */
+const window = (leave: number): Promise<Answer> =>
+  new Promise((resolve) => {
+    const child = spawn(ELECTRON, [path.join(ROOT, 'test', 'golden', 'ensure-daemon-child.cjs'), ROOT], {
+      env: {
+        ...process.env,
+        ELECTRON_RUN_AS_NODE: '1',
+        KERMACH_DAEMON_ENTRY: ENTRY,
+        GOLDEN_REAL_ENTRY: REAL,
+        GOLDEN_LEAVE_FIRST: String(leave),
+        KERMACH_IDLE_MS: '120000',
+      },
+      stdio: ['ignore', 'pipe', 'ignore'],
+      windowsHide: true,
+    });
+    let text = '';
+    child.stdout.on('data', (d) => (text += String(d)));
+    child.on('exit', () => {
+      try {
+        resolve(JSON.parse(text.trim().split('\n').pop() || ''));
+      } catch {
+        resolve({ ok: false, ms: 0, error: `no answer of the window: ${text.slice(-300)}` });
+      }
+    });
+  });
+/** End the daemon the window started: it is not a child of the test. */
+const end = async (pid: number): Promise<void> => {
+  const c = await connect({}, 5000).catch(() => null);
+  if (c) {
+    await c.request('shutdown').catch(() => {});
+    c.close();
+  }
+  if (!(await waitFor(() => !alive(pid), 5000, 50)))
+    spawnSync('taskkill', ['/T', '/F', '/PID', String(pid)], { stdio: 'ignore', windowsHide: true });
+  await pipeGone();
+  fs.rmSync(path.join(DATA, 'entry-starts.txt'), { force: true });
+};
+
+describe.skipIf(process.platform !== 'win32')(`the daemon is started again (${IMPL})`, { timeout: 60000 }, () => {
+  afterAll(async () => {
+    expect(await teardown()).toEqual([]);
+  });
+
+  it('the first start is enough: the daemon is started once', async () => {
+    const a = await window(0);
+    expect(a).toMatchObject({ ok: true, via: 'rundll32', tabs: 0 });
+    // Not started a second time while the first start is alive and well.
+    expect(starts()).toBe(1);
+    await end(a.pid!);
+  });
+
+  it('divergence: D-002 — the started daemon left because the pipe was taken: the window still gets a working daemon', async () => {
+    const a = await window(1);
+    expect(a.error).toBeUndefined();
+    expect(a).toMatchObject({ ok: true, via: 'rundll32', tabs: 0 });
+    expect(starts()).toBe(2);
+    expect(a.ms).toBeLessThan(10000);
+    await end(a.pid!);
+  });
+
+  it('divergence: D-002 — the second start left too: the third one serves, still within the 10 s', async () => {
+    const a = await window(2);
+    expect(a.error).toBeUndefined();
+    expect(a).toMatchObject({ ok: true, via: 'rundll32', tabs: 0 });
+    expect(starts()).toBe(3);
+    expect(a.ms).toBeLessThan(10000);
+    await end(a.pid!);
+  });
+
+  it('divergence: D-002 — no start serves: three starts and no more, then the old answer', async () => {
+    const a = await window(99);
+    expect(a).toMatchObject({ ok: false, error: 'демон не ответил за 10 с' });
+    expect(starts()).toBe(3);
+    fs.rmSync(path.join(DATA, 'entry-starts.txt'), { force: true });
+  });
+});
