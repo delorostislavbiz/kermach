@@ -58,6 +58,19 @@ describe('write and after', () => {
 });
 
 describe('the rows', () => {
+  it('`lines(last)` is that many rows from the bottom of the buffer, the empty ones too; more than there is — every row', async () => {
+    const { s } = make();
+    s.write(['1', '2', '3', '4', '5', '6', '7'].join('\r\n'));
+    s.write(ESC + '[2K');
+    await parsed(s);
+    expect(s.lines()).toEqual(['1', '2', '3', '4', '5', '6', '']);
+    expect(s.lines(3)).toEqual(['5', '6', '']);
+    expect(s.lines(1)).toEqual(['']);
+    expect(s.lines(0)).toEqual([]);
+    expect(s.lines(7)).toEqual(s.lines());
+    expect(s.lines(100)).toEqual(s.lines());
+  });
+
   it('`lines` is every row of the buffer, the scrollback first; cells never written are cut, written blanks and empty rows are kept', async () => {
     const { s } = make();
     s.write('a   \r\n\r\nc\r\n4\r\n5\r\n6\r\n7');

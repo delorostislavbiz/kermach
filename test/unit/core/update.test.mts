@@ -388,6 +388,38 @@ describe('what the daemon asks', () => {
   });
 });
 
+describe('the sleep look reads the 40 bottom rows of the buffer, as legacy did (docs/answers-03-s6.md §5)', () => {
+  const PLATE = '2 background tasks running';
+  /** The plate `up` rows above the last row of a buffer of 60 rows; the look gets what it asks for. */
+  const sleepWith = (up: number, give: (rows: string[], last?: number) => string[]) => {
+    const rows = Array.from({ length: 60 }, (_, i) => (i === 59 - up ? PLATE : i === 59 ? 'prompt' : ''));
+    const asked: (number | undefined)[] = [];
+    const e = env({
+      sleepMin: 1,
+      now: NOW + 10 * 60000,
+      look: look({ lines: (last) => (asked.push(last), give(rows, last)) }),
+    });
+    const done: Tab = { ...claude(), state: 'done', stateAt: new Date(NOW).toISOString() };
+    return { life: update(done, { _tag: 'MaySleep' }, e).tab.life._tag, asked };
+  };
+  const bottom = (rows: string[], last?: number): string[] => (last === undefined ? rows : rows.slice(-last));
+
+  it('asks the screen for 40 rows, once', () => {
+    expect(sleepWith(50, bottom).asked).toEqual([40]);
+  });
+
+  it('a plate in the 40th row from the bottom is seen; in the 41st it is old output and the tab falls asleep', () => {
+    // The plate counts only in the six bottom rows that have text, so the rows between are empty.
+    expect(sleepWith(39, bottom).life).toBe('running');
+    expect(sleepWith(40, bottom).life).toBe('falling');
+  });
+
+  it('a look that gives every row of the buffer is cut to the 40 bottom ones here', () => {
+    expect(sleepWith(39, (rows) => rows).life).toBe('running');
+    expect(sleepWith(40, (rows) => rows).life).toBe('falling');
+  });
+});
+
 describe('infoOf', () => {
   it('what the windows see: the record and the facts of the shell', () => {
     const info = infoOf(running({ kind: 'claude' }), { pid: 77, attached: 2 });

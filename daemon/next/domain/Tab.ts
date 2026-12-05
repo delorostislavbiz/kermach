@@ -195,7 +195,7 @@ export function openTab(o: any, deps: TabDeps): TabHandle {
   });
 
   const look: TabLook = {
-    lines: () => screen.lines(),
+    lines: (last) => screen.lines(last),
     visible: () => screen.visible(),
     transcriptVersion: (file) => deps.files.transcriptVersion(file),
     rollouts: (from) => deps.files.rollouts(from),

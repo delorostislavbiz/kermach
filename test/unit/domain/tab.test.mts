@@ -74,6 +74,8 @@ function world(o: Record<string, unknown> = {}, sleepMin = 0, failSpawn = '') {
     logs: [] as string[],
     /** The journal the tab gave to the copy of its screen. */
     screenLog: (_line: string): void => {},
+    /** How many rows from the bottom each look at the rows of the screen asked for; undefined — every row. */
+    looked: [] as (number | undefined)[],
     events: [] as any[],
     exits: [] as number[],
     /** How many of the exits were told without the exit event of the process (D-004). */
@@ -121,7 +123,8 @@ function world(o: Record<string, unknown> = {}, sleepMin = 0, failSpawn = '') {
     screens: {
       make: (so) => {
         w.screenLog = so.log;
-        return screens.make(so);
+        const made = screens.make(so);
+        return { ...made, lines: (last) => (w.looked.push(last), made.lines(last)) };
       },
     },
     files: w.files,
@@ -385,6 +388,16 @@ describe('a tab on a fake terminal process', () => {
       w.s.maySleep(Date.now());
       return w;
     };
+
+    it('the look before the sleep asks the screen for its 40 bottom rows, not for the whole buffer', async () => {
+      const w = world(claude, 1);
+      w.s.setState('done', 'hook');
+      await settle(61000);
+      w.looked.length = 0;
+      w.s.maySleep(Date.now());
+      expect(w.looked).toEqual([40]);
+      expect(sleepOf(w.s)).toBe('going');
+    });
 
     it('"done" longer than the threshold: the tree is killed, the exit makes the tab asleep, not exited', async () => {
       const w = await asleep();

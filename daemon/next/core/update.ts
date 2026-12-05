@@ -27,8 +27,8 @@ import type { TabSignal } from './tab-signal.ts';
 
 /** What `update` looks at in the same turn: the screen of the tab and the files next to it. Read-only. */
 export interface TabLook extends Osc9Look {
-  /** The rows of the copy of the screen as text, the scrollback first. */
-  readonly lines: () => string[];
+  /** The rows of the copy of the screen as text, the scrollback first; `last` — only that many from the bottom. */
+  readonly lines: (last?: number) => string[];
   /** Видимый экран для чистого разбора (core/codex-busy.ts): ряд 0 — верхний. */
   readonly visible: () => BusyScreen;
   /** The version of Claude from the tail of the transcript; '' — not there. */
@@ -200,11 +200,16 @@ const sizeTab = (tab: Tab, env: TabEnv): SizeTab => ({
   ptyExited: env.ptyExited,
 });
 
+/** How many rows from the bottom of the buffer the sleep look reads, as legacy `sleepBlock` did. */
+const SLEEP_LOOK_ROWS = 40;
+
 /** Что на экране мешает сну: плашка фоновых задач в нижних рядах или строка лимита. '' — ничего. */
 const sleepBlock = (env: TabEnv): string => {
-  const rows = env.look.lines();
+  // The screen is asked for the bottom rows only (docs/answers-03-s6.md §5): a long scrollback is not turned into
+  // text at every look. The slice stays: a look may give more.
+  const rows = env.look.lines(SLEEP_LOOK_ROWS);
   const lines: string[] = [];
-  for (const row of rows.slice(Math.max(0, rows.length - 40))) {
+  for (const row of rows.slice(Math.max(0, rows.length - SLEEP_LOOK_ROWS))) {
     const t = row.trim();
     if (t) lines.push(t);
   }

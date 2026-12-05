@@ -78,8 +78,11 @@ export interface ScreenApi {
   readonly after: (done: () => void) => void;
   /** A new size; the cursor keeps its place in a long line (keep-cursor.ts). Applied after what was written before. */
   readonly resize: (cols: number, rows: number) => void;
-  /** Every row of the buffer, the scrollback first; the cells of a row that were never written are cut. */
-  readonly lines: () => string[];
+  /**
+   * The rows of the buffer, the scrollback first; the cells of a row that were never written are cut. `last` — only
+   * that many rows from the bottom of the buffer (all of them when the buffer is shorter).
+   */
+  readonly lines: (last?: number) => string[];
   /** The visible screen with its cells. */
   readonly visible: () => VisibleScreen;
   /** The alternate screen is shown and the scroll region is the whole screen. */
@@ -130,10 +133,11 @@ export function liveScreens(mods: {
       };
       const keep = makeKeepCursor(o.log);
       const after = (done: () => void): void => term.write('', done);
-      const lines = (): string[] => {
+      const lines = (last?: number): string[] => {
         const b = term.buffer.active;
         const rows: string[] = [];
-        for (let i = 0; i < b.length; i++) rows.push(b.getLine(i)?.translateToString(true) ?? '');
+        for (let i = last === undefined ? 0 : Math.max(0, b.length - last); i < b.length; i++)
+          rows.push(b.getLine(i)?.translateToString(true) ?? '');
         return rows;
       };
       const snapshot = (): string => {
