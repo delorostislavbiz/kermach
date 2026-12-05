@@ -129,37 +129,56 @@ The daemon-level schedules (`Tick`) are fibers of the daemon Scope on `Clock`: s
 
 ## 6. Output path and attach
 
-Hot path, not through `update`: `pty.onData → Screen.write → subscribers`. Only derived facts become signals.
+**Decided on 05.12.2026 (`docs/answers-03-s6.md` §1): output goes through `update`, chunk by chunk.** `pty.onData`
+posts the signal `PtyOutput` into the inbox of the daemon; the dispatcher gives it to `update`, and `update` returns
+the commands: the chunk goes into the copy of the screen and from there to the subscribers, the answer to a terminal
+request (DA1) goes to the process, and what the rules derive from the chunk follows in the same step. There is no
+pump beside the dispatcher. (The first version of this section had one: `pty.onData → Screen.write → subscribers`,
+with only derived facts as signals.)
 
-Today `attach`, `read` and `finish` run inside a callback of an empty xterm write, because xterm parses
-asynchronously and that callback is the one moment when the screen holds exactly what was written before it (ADR 0003).
-The proposal keeps this fact and moves it behind the adapter: `Screen` gets two operations that are atomic with
-respect to its own write queue —
+Why:
 
-- `Screen.subscribe(out): Effect<void>` — at one point of the write queue the snapshot is put into the outbound queue
-  `out` of the client and `out` joins the subscribers: no chunk is in both, none is lost, and what follows goes into
-  the same queue as the events of the tab (order per client, below);
-- `Screen.read(format): Effect<string>` — text of the screen at a point of the write queue.
+- **Arrival order.** In legacy every callback runs to completion on one event loop: a hook, a command or a title that
+  arrived before a chunk of output is already applied when `onData` runs. So the legacy order is the arrival order,
+  and that is exactly the order of the inbox. A pump that writes at once would put a chunk ahead of signals that
+  arrived earlier and still wait in the inbox — an order neither legacy nor `next` has ever had.
+- **The speed is inside the budget without the pump** (report §19–21: 20 MB of output in about a second, the echo of
+  a key in about 0.4 ms).
+- So the coalesced `OutputSeen` of §3 is not needed: every chunk is a message of its own.
 
-Inside the adapter they are still the xterm write callback (two passes, as `t465` requires); outside nobody knows.
-**Order per client [1].** A client gets a tab's `data` and that tab's events in the order they happened: all output
-before `exit`, and the chunk that held a title before the `state`/`updated` event derived from it. Legacy has this for
-free, because `onData` writes `data` into the same socket that later gets `exit`. So there is **one outbound queue per
-client socket**, fed synchronously by the pump (`data`) and by the interpreter (replies and events); no `PubSub` and
-no forwarding fiber between the pump and the socket. A subscription is an entry in the tab's subscriber set that the
-client's Scope removes, so a closed client cannot leave a subscriber behind. **No loss, no limit:** terminal data is
-never dropped or slid; a stalled client growing memory is legacy behaviour — recorded in the divergence register as
-"kept", not changed here. New golden scenarios (green on legacy first): an output burst followed at once by exit →
-every `data` frame before `exit`; a chunk holding a title → before its `state` event.
+**The price, and how it is watched.** The single dispatcher is the one place the output of every tab passes through,
+so one slow step (a look at the screen, a read of a journal) delays the output of all tabs. S9 measures it: the echo
+median and p95 on one tab while four other tabs flood output, `next` against legacy, budget +10 % like the others. If
+it fails the budget, that is reported — a pump is not built without a decision.
 
-**What stays in the pump [C].** The DA1 answer changes the output *before* it reaches the screen and the clients
-(`answerDa1` in legacy `onData`): the stripping stays in the pump, synchronously; only the reply to the pty may be a
-command. Output activity leaves the pump as the coalesced `OutputSeen` (§3).
+**The screen.** `attach`, `read` and the end of a tab need the one moment when the screen holds exactly what was
+written before it: the callback of an empty xterm write (xterm parses asynchronously, ADR 0003). That fact lives
+behind the adapter (`infra/Screen.ts`, S6 (1)); outside nobody knows about the callback:
+
+- `subscribe(key, follower)` — at one point of the write queue the snapshot is given to the follower and the follower
+  joins the subscribers: no chunk is in both, none is lost. Inside it is two passes of the write queue (`t465`) and
+  the output held between them;
+- `unsubscribe(key)`, `followers()`;
+- `read(format, done, failed)` — the text of the screen at a point of the write queue.
+
+**Order per client.** A client gets a tab's `data` and that tab's events in the order they happened: all output
+before `exit`, and the chunk that held a title before the `state`/`updated` event derived from it. One path gives
+this: the interpreter of the commands writes `data`, replies and events into the socket of the client in the order
+`update` returned them; no `PubSub` and no forwarding fiber in between. Two golden scenarios pin it on legacy and on
+`next` (`test/golden/scenarios/output-order.test.mts`): an output burst followed at once by exit → every `data`
+frame before `exit`; a chunk holding a title → before its `state` event.
+
+The subscription of a client that closed its connection is removed when the signal of the closed connection is
+applied. **No loss, no limit:** terminal data is never dropped or slid; a client that does not read grows the memory
+of the daemon, as in legacy — recorded in the divergence register as "kept".
 
 Ordering kept by the single dispatcher fiber: (a) replies to one client come in the order of its commands; (b) an event
-caused by a command is sent before the reply to that command where legacy does so (in the recorded conversation `created` comes before the reply to
-`create`); the transcript test fixes the order for every request of the record; (c) signals of different tabs are
-applied in arrival order. `data` events are outside this order, as today.
+caused by a command is sent before the reply to that command where legacy does so (in the recorded conversation
+`created` comes before the reply to `create`); the transcript test fixes the order for every request of the record;
+(c) signals of different tabs are applied in arrival order — and now the chunks of output are among them.
+
+The answers of the long commands (`read`, the snapshot of `attach`, the check of the Codex hook) are written when
+their callback comes, not through the inbox (report §21.6, an open question).
 
 ## 7. Layers
 
