@@ -75,6 +75,11 @@ const fail = (c: Conn, id: unknown, error: string): void => {
  * pipe, and only then everything that writes to disk (the previous sessions, the key, the hook settings) — a second
  * daemon leaves before it touches the files of the working one.
  */
+/** The timer of a tab whose number of the process did not come: the limit of the wait for its exit (D-003). */
+const NO_EXIT = 'no-exit';
+/** The same limit as the wait for the number plus the check that the number is the tab's own (own-root.js). */
+export const NO_EXIT_MS = ownRoot.PID_WAIT_MS + ownRoot.QUERY_MS;
+
 export const daemon = Effect.gen(function* () {
   const { log } = yield* Log;
   const host = yield* Host;
@@ -118,6 +123,8 @@ export const daemon = Effect.gen(function* () {
   const sessions = new Map<string, Session>();
   /** The lifetime of every tab that was started (plan 03 S4): closed when the tab is over. */
   const runtimes = new Map<Session, TabRuntime>();
+  /** The tabs the limit of D-003 ended: what their process still sends is dropped. */
+  const capped = new WeakSet<Session>();
   const hookToken = host.hookToken;
   const emit = (sig: Signal): void => void Queue.offerUnsafe(inbox, sig);
   const broadcast = (msg: unknown): void => {
@@ -247,6 +254,9 @@ export const daemon = Effect.gen(function* () {
         sessions.delete(s.sid);
         saveSessions();
         void s.terminate();
+        // D-003: the exit of such a tab may never come. It gets a limit — a timer of the tab, so an exit that comes
+        // first ends it with the tab.
+        runtimes.get(s)?.timers.start(NO_EXIT, NO_EXIT_MS);
         yield* checkIdle;
       }
       fail(c, id, 'терминал не запустился: внутренняя ошибка демона, попробуйте открыть вкладку ещё раз');
@@ -284,6 +294,26 @@ export const daemon = Effect.gen(function* () {
     });
 
   /** Терминал кончился: запись снять, копию экрана закрыть, окнам — exit. */
+  /**
+   * D-003 (plan 03 S7.8, docs/answers-03-s7.md §3): the wait for the number of the process failed, the tab was closed
+   * and its exit did not come within the limit. The tab is over: one line in the journal, its lifetime is closed —
+   * that kills what can be killed and gives up the console. Nothing is told to the windows: they never got `created`
+   * for this tab. The lifetime is closed outside the dispatcher: a kill of the tree that hangs must not stop the daemon.
+   */
+  const onNoExit = (s: Session): Effect.Effect<void> =>
+    Effect.gen(function* () {
+      const rt = runtimes.get(s);
+      // No lifetime: the exit came first and ended the tab.
+      if (!rt) return;
+      log(
+        `терминал ${s.sid}: выхода нет ${NO_EXIT_MS} мс после сбоя ожидания номера — вкладка закрыта, её процесс и консоль отпущены`,
+      );
+      capped.add(s);
+      s.finish(0, 'exited');
+      runtimes.delete(s);
+      yield* Effect.forkChild(rt.close);
+    });
+
   const onExited = (s: Session, code: number): Effect.Effect<void> =>
     Effect.gen(function* () {
       log(`терминал ${s.sid} ${asleep(s.tab.life) ? 'закрыт спящим' : 'вышел'}, код ${code}`);
@@ -540,6 +570,9 @@ export const daemon = Effect.gen(function* () {
       case 'Exited':
         return onExited(sig.s, sig.code);
       case 'Tab':
+        if (sig.sig._tag === 'TimerFired' && sig.sig.name === NO_EXIT) return onNoExit(sig.s);
+        // After the limit of D-003 the process may still print and exit: the tab is over, that is not told to anybody.
+        if (capped.has(sig.s)) return Effect.void;
         return Effect.sync(() => {
           try {
             sig.s.apply(sig.sig);

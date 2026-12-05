@@ -136,6 +136,8 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
   const kills: TreeTarget[] = [];
   const tabFiles = fakeTabFiles();
   const lifetimes = { open: 0, closed: 0 };
+  /** The kills of a tree that hang (`treeHangs`). */
+  const hung: (() => void)[] = [];
   // The trace (plan 03 S7): everything the daemon did that the outside can see, in order. A step of S7 that only
   // moves decisions must leave the trace of every domain test as it was. What differs from run to run is named:
   // the ids of tabs, the pids, the times of the system clock, the temporary folder.
@@ -309,6 +311,7 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
     ended: () => exit,
     // A transition of the life of a tab that is not in the table (core/life.ts) is a defect: the test fails.
     dispose: async () => {
+      for (const r of hung.splice(0)) r();
       await rt.dispose();
       const defects = logs.filter((l) => l.includes('ДЕФЕКТ'));
       if (defects.length) throw new Error(`a defect in the journal of the daemon:\n${defects.join('\n')}`);
@@ -417,7 +420,8 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
         kills.push(t);
         note('kill tree', { sid: t.sid, pid: t.pid });
         // A taskkill that hangs: the tree stays, nothing exits, the promise never settles.
-        if (o.treeHangs) return new Promise<void>(() => {});
+        // It is let go when the world is disposed, so that what waits for it can end.
+        if (o.treeHangs) return new Promise<void>((r) => void hung.push(r));
         t.close();
         const pty = p.made.find((x) => x.opts.sid === t.sid && !x.exited);
         if (pty) setImmediate(() => pty.exit(0));

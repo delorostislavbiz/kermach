@@ -8,6 +8,7 @@ that covers an entry carries the mark `divergence: <id>`.
 |---|---|---|---|---|---|
 | D-001 | 03.12.2026 | `renderer/theme.js`: the one-time copy of `localStorage` keys `terminalus.*` → `kermach.*` collects the old keys first and then copies them. Legacy called `setItem` while walking `localStorage.key(i)`. | An insert changes the order of the keys, so legacy skipped some and set the mark `kermach.moved` anyway: after the rename a part of the window settings did not move. In a hidden window 111 of 300 random key sets lost a key. It also made the ported check `t1315-moved` red about once in six runs. | `test/smoke/theme-moved.cjs` (red on the legacy loop, green after the fix; runs in `pnpm run test:smoke`); the ported check `t1315-moved` | `migration-03: S0 D-001` |
 | D-002 | 05.12.2026 | `daemon/client.js` `ensureDaemon()`: while nobody listens on the pipe, the daemon is started again 3 s and 6 s after the first start, within the same 10 s wait (three starts at most). Legacy started it once. | A daemon started in the moment when the pipe of a daemon that was just killed is not released yet finds the pipe taken and leaves with code 0; the window then got «демон не ответил за 10 с» (seen on a GitHub runner, 04.12; report §14.1, `answers-03-s7.md` §2). The client goes by time, not by "the started process has exited": the daemon is started through rundll32 and the client has no handle of it. A normal start takes 0.35–0.5 s (8 measurements, both daemons), so a start that is only slow may get a second daemon beside it, which finds the pipe taken and leaves — as with two windows started at once. | `test/golden/scenarios/restart-race.test.mts` (red on the unfixed client on both daemons, green after; the moment of Windows is replaced by a daemon entry that leaves on its first starts) | `migration-03: D-002` |
+| D-003 | 05.12.2026 | A tab whose wait for the number of its process failed (PidFail) and whose process does not exit: 9 s later (`PID_WAIT_MS + QUERY_MS`, the wait for the number plus the own-root check) the daemon ends the tab — one line in `daemon.log` («выхода нет 9000 мс после сбоя ожидания номера — вкладка закрыта, её процесс и консоль отпущены»), the lifetime of the tab is closed (the tree is killed once more, the console is given up). A late exit and late output of that process are dropped. Legacy waited for the exit without a limit. | In legacy such a tab stayed for ever if the exit never came: the process, the pty sockets and (in next) the Scope of the tab. Only the journal differs: no frame goes to the windows (they never got `created`). A tab with `meta.logPath` gets its screen written to that file at the limit, as it would at the exit. An exit that comes before the limit is handled as before. | `test/domain/life.test.mts` (two tests: the limit, the exit before the limit) | S7.8 (3) |
 
 ## Candidates (not changed, recorded so that they are not forgotten)
 
@@ -21,8 +22,8 @@ that covers an entry carries the mark `divergence: <id>`.
   exit event comes, the tab ends. Kept as legacy does it (plan 03 S7.7, report §18.3); pinned by a unit test of
   `Session`. Ending the tab at the 15 s instead would be a visible change.
 - **The windows get `exit` for a tab they never got `created` for** when the wait for the number of its process
-  fails (PidFail): the request is refused, the tree is killed, its exit is told to every client. Kept until D-003
-  (plan 03 S7.8); pinned by `test/domain/life.test.mts`.
+  fails (PidFail): the request is refused, the tree is killed, its exit is told to every client. Kept: D-003
+  adds only a limit for an exit that never comes and does not change this. Pinned by `test/domain/life.test.mts`.
 
 ## What is not a divergence
 

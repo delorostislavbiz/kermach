@@ -4,6 +4,7 @@
 // defect line in the journal when the world is disposed).
 import { afterEach, describe, expect, it } from 'vite-plus/test';
 import { Exit } from 'effect';
+import { NO_EXIT_MS } from '../../daemon/next/Daemon.ts';
 import { startDaemon, tab, type TestClient, type World } from './harness.ts';
 
 const CONVERSATION = '66666666-7777-4888-8999-aaaaaaaaaaaa';
@@ -94,7 +95,8 @@ describe('the number of the process is awaited (starting)', () => {
   });
 
   it('the wait for the number fails: the request is refused, the tab is not in `list`, its process is closed; the exit that comes later is told as the exit of a tab that was closed', async () => {
-    // No snapshot of the trace: D-003 (plan 03 S7.8) changes this end on purpose, in a commit that touches the daemon.
+    // No snapshot of the trace (it was left out before D-003, plan 03 S7.8, in case the limit changed this end; it
+    // did not).
     traced = false;
     await start();
     const fail = w.breakNextPid();
@@ -115,6 +117,48 @@ describe('the number of the process is awaited (starting)', () => {
     expect(exits()[0]).toMatchObject({ code: 0, state: 'exited' });
     expect(c.frames.some((f) => f.ev === 'created')).toBe(false);
     expect(w.lifetimes).toEqual({ open: 1, closed: 1 });
+    // The exit came before the limit of D-003: the limit ended with the tab.
+    await w.tick(NO_EXIT_MS + 1000);
+    await w.settle();
+    expect(w.logs.some((l) => l.includes('выхода нет'))).toBe(false);
+    expect(exits().length).toBe(1);
+  });
+
+  // divergence: D-003
+  it('the wait for the number fails and the process never exits: 9 s later the tab is closed, its lifetime ends, nothing is told to the windows; an exit that comes after that is dropped', async () => {
+    // The kill of the tree hangs: nothing exits by itself.
+    await start({ treeHangs: true });
+    const fail = w.breakNextPid();
+    const id = send(tab());
+    await w.settle(5);
+    fail('the query of the process tree broke');
+    await w.until('the reply to create', () => answer(id));
+    expect(w.kills.length).toBe(1);
+    await w.tick(NO_EXIT_MS - 1);
+    await w.settle();
+    expect(w.logs.some((l) => l.includes('выхода нет'))).toBe(false);
+    expect(w.lifetimes).toEqual({ open: 1, closed: 0 });
+    await w.tick(1);
+    await w.settle();
+    expect(w.logs.filter((l) => l.includes('выхода нет'))).toEqual([
+      expect.stringMatching(
+        /^терминал \S+: выхода нет 9000 мс после сбоя ожидания номера — вкладка закрыта, её процесс и консоль отпущены$/,
+      ),
+    ]);
+    expect(w.lifetimes).toEqual({ open: 1, closed: 1 });
+    // The lifetime kills what can be killed once more.
+    expect(w.kills.length).toBe(2);
+    expect(exits()).toEqual([]);
+    // The process exits at last, and prints something before that: nothing of it is applied.
+    w.ptys[0]!.emit('late output');
+    w.ptys[0]!.exit(1);
+    await w.settle(5);
+    await w.tick(1000);
+    await w.settle();
+    expect(exits()).toEqual([]);
+    expect(w.logs.some((l) => l.includes('вышел'))).toBe(false);
+    expect(w.logs.some((l) => l.includes('упал'))).toBe(false);
+    expect(await list()).toEqual([]);
   });
 });
 
