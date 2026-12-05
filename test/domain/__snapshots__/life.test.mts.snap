@@ -50,6 +50,33 @@ exports[`a tab is closed while it falls asleep > the exit of the tree is the end
 ]
 `;
 
+exports[`a tab is closed while it falls asleep > the process is gone and its exit event does not come: 15 s later the tab ends — \`exit\` to the windows, not in \`list\`, the lifetime closed; an exit event that comes after is not told again, input does not wake it 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"claude.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"}}",
+  "log "терминал <tab 1>: состояние нет → done (hook)"",
+  "client 1 <- {"ev":"state","sid":"<tab 1>","state":"done","by":"hook","at":"1970-01-01T00:00:00.000Z","unseen":true}",
+  "log "терминал <tab 1>: «готово» дольше 1 мин — усыпляю claude: дерево pid <pid 2>, разговор <tab 2>"",
+  "kill tree {"sid":"<tab 1>","pid":<pid 2>}",
+  "kill tree {"sid":"<tab 1>","pid":<pid 2>}",
+  "client 1 <- {"id":3,"ok":true}",
+  "log "терминал <tab 1>: закрыта при усыплении, claude вышел, а события выхода нет 15000 мс — вкладка закрыта"",
+  "client 1 <- {"ev":"exit","sid":"<tab 1>","code":0,"state":"exited"}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:01:15.000Z","sessions":[]}",
+  "client 1 <- {"id":4,"ok":true,"sessions":[]}",
+  "client 1 <- {"id":5,"ok":false,"error":"нет терминала <tab 1>"}",
+  "screen 1: gone",
+]
+`;
+
 exports[`a tab is closed while it falls asleep > the tree does not exit in 15 s: the sleep is cancelled as for a tab that is not closed, and what was typed after the kill goes to the same process 1`] = `
 [
   "disk key",

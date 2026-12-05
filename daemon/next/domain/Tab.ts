@@ -73,8 +73,11 @@ export interface TabDeps {
   readonly tree: ProcessTreeApi;
   readonly hookToken: string;
   readonly hookPort: () => string;
-  /** The process of the tab exited and the tab does not stay asleep. */
-  readonly onExit: (s: TabHandle, code: number) => void;
+  /**
+   * The process of the tab exited and the tab does not stay asleep. `lost` — D-004: the exit event did not come, the
+   * tab is ended without it.
+   */
+  readonly onExit: (s: TabHandle, code: number, lost: boolean) => void;
   /**
    * The time of the daemon (plan 03 S5): every rule of the tab reads it. Two things stay on the system clock,
    * because they are compared with times the system gives: the window of the process start and the dates of files.
@@ -333,7 +336,7 @@ export function openTab(o: any, deps: TabDeps): TabHandle {
           closeScreen(c.logPath);
           break;
         case 'Exit':
-          deps.onExit(self, c.code);
+          deps.onExit(self, c.code, c.lost === true);
           break;
         case 'SpawnWake':
           spawnWake(c.args);

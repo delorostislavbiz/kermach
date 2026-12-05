@@ -7,7 +7,7 @@
 import { broadcast, dropTimer, feed, killTree, logLine, output, startTimer, wakeUp, type Command } from './commands.ts';
 import { BG_TASKS, LIMIT_LINE, SLEEP_EXIT_MS } from './state-rules.ts';
 import { tabInfo, warmOn, type TabView } from './tab-info.ts';
-import { acting, heldOf, move, type Life } from './life.ts';
+import { acting, closing, heldOf, move, type Life } from './life.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -118,6 +118,18 @@ export function maySleep(t: SleepTab, sleepMin: number, now: number, block: () =
 export function sleepStuck(t: SleepTab): SleepStep {
   if (t.gen !== t.sleepGen || acting(t.life)._tag !== 'falling') return NONE;
   if (t.ptyExited) {
+    // D-004 (docs/answers-03-s6.md §2): a tab that was closed meanwhile does not become asleep — a closed tab that
+    // sleeps stays in the list and input would start claude again. It ends.
+    if (closing(t.life))
+      return {
+        patch: {},
+        actions: [
+          logLine(
+            `терминал ${t.sid}: закрыта при усыплении, claude вышел, а события выхода нет ${SLEEP_EXIT_MS} мс — вкладка закрыта`,
+          ),
+          { _tag: 'Exit', code: 0, lost: true },
+        ],
+      };
     const fell = fellAsleep(t, -1);
     return {
       patch: fell.patch,

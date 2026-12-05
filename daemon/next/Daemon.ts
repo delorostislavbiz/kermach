@@ -40,7 +40,7 @@ type Signal =
   | { readonly _tag: 'Dir'; readonly c: Conn; readonly id: unknown; readonly msg: any; readonly st: string }
   | { readonly _tag: 'PidReady'; readonly c: Conn; readonly id: unknown; readonly s: TabHandle }
   | { readonly _tag: 'PidFail'; readonly c: Conn; readonly id: unknown; readonly s: TabHandle; readonly err: unknown }
-  | { readonly _tag: 'Exited'; readonly s: TabHandle; readonly code: number }
+  | { readonly _tag: 'Exited'; readonly s: TabHandle; readonly code: number; readonly lost: boolean }
   // Всё, что меняет вкладку не из команды клиента (вывод и выход процесса, заголовок, OSC 9, сроки таймеров).
   | { readonly _tag: 'Tab'; readonly s: TabHandle; readonly sig: TabSignal }
   | { readonly _tag: 'Hook'; readonly source: string; readonly e: any; readonly tabKey: string }
@@ -326,9 +326,10 @@ export const daemon = Effect.gen(function* () {
       yield* Effect.forkChild(rt.close);
     });
 
-  const onExited = (s: TabHandle, code: number): Effect.Effect<void> =>
+  const onExited = (s: TabHandle, code: number, lost: boolean): Effect.Effect<void> =>
     Effect.gen(function* () {
-      log(`терминал ${s.sid} ${asleep(s.tab.life) ? 'закрыт спящим' : 'вышел'}, код ${code}`);
+      // D-004: the rule that gave up the wait for the exit event has written its own line.
+      if (!lost) log(`терминал ${s.sid} ${asleep(s.tab.life) ? 'закрыт спящим' : 'вышел'}, код ${code}`);
       // «Ошибка» — только у Claude и Codex (и кредитов) при ненулевом коде, если вкладку не закрывали; остальные — «вышел».
       const kind = (s.tab.desc.meta || {}).kind;
       const known = kind === 'claude' || kind === 'codex' || kind === 'credits';
@@ -340,7 +341,12 @@ export const daemon = Effect.gen(function* () {
       if (rt) {
         runtimes.delete(s);
         s.over();
-        yield* rt.close;
+        if (lost) {
+          // As in D-003: what the process still does is not told to anybody, and the lifetime is closed outside the
+          // dispatcher.
+          capped.add(s);
+          yield* Effect.forkChild(rt.close);
+        } else yield* rt.close;
       }
       broadcast({ ev: 'exit', sid: s.sid, code, state });
       // При остановке демона описания остаются: по ним вкладки можно вернуть после перезагрузки.
@@ -453,7 +459,7 @@ export const daemon = Effect.gen(function* () {
             void tabOf(k.sid).terminate();
             break;
           case 'EndAsleep':
-            yield* onExited(tabOf(k.sid), 0);
+            yield* onExited(tabOf(k.sid), 0, false);
             break;
           case 'SleepMin':
             sleepMin = k.min;
@@ -522,7 +528,7 @@ export const daemon = Effect.gen(function* () {
               now,
               timers: rt.timers,
               onClose: rt.onClose,
-              onExit: (x, code) => emit({ _tag: 'Exited', s: x, code }),
+              onExit: (x, code, lost) => emit({ _tag: 'Exited', s: x, code, lost }),
               post: (x, sig) => emit({ _tag: 'Tab', s: x, sig }),
               broadcast,
               saveSessions,
@@ -571,7 +577,7 @@ export const daemon = Effect.gen(function* () {
           }
         });
       case 'Exited':
-        return onExited(sig.s, sig.code);
+        return onExited(sig.s, sig.code, sig.lost);
       case 'Tab':
         if (sig.sig._tag === 'TimerFired' && sig.sig.name === NO_EXIT) return onNoExit(sig.s);
         // After the limit of D-003 the process may still print and exit: the tab is over, that is not told to anybody.

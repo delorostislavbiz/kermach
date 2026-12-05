@@ -44,7 +44,12 @@ export type Command =
    */
   | { readonly _tag: 'SpawnWake'; readonly args: readonly string[] }
   /** The process of the tab has exited and the tab does not stay asleep: the daemon ends the tab. */
-  | { readonly _tag: 'Exit'; readonly code: number }
+  | {
+      readonly _tag: 'Exit';
+      readonly code: number;
+      /** D-004: the exit event of the process did not come and is not waited for any more. */
+      readonly lost?: true;
+    }
   /** Bytes for a process that may have exited already (the DA1 answer): a failure is dropped. */
   | { readonly _tag: 'WriteQuiet'; readonly data: string }
   /** `PtyPid` of this generation is applied: whoever waits for the number of that process goes on. */

@@ -197,6 +197,35 @@ describe('a tab is closed while it falls asleep', () => {
     expect(exits()[0]).toMatchObject({ sid, code: 0, state: 'exited' });
   });
 
+  // divergence: D-004
+  it('the process is gone and its exit event does not come: 15 s later the tab ends — `exit` to the windows, not in `list`, the lifetime closed; an exit event that comes after is not told again, input does not wake it', async () => {
+    await start({ config: { sleepEnv: 1 }, treeHangs: true });
+    const sid = await doneClaude();
+    await minute();
+    await w.until('the tree is being killed for the sleep', () => w.kills.length === 1);
+    await c.ask({ cmd: 'kill', sid });
+    w.ptys[0]!.vanish();
+    await w.tick(14000);
+    await w.settle();
+    expect(exits()).toEqual([]);
+    await w.tick(1000);
+    await w.until('the exit', () => exits().length === 1);
+    expect(exits()[0]).toMatchObject({ sid, code: 0, state: 'exited' });
+    expect(w.logs.filter((l) => l.includes('закрыта при усыплении'))).toEqual([
+      `терминал ${sid}: закрыта при усыплении, claude вышел, а события выхода нет 15000 мс — вкладка закрыта`,
+    ]);
+    expect(w.logs.some((l) => l.includes('считаю уснувшим') || l.includes('claude уснул'))).toBe(false);
+    expect(w.logs.some((l) => l.includes(' вышел, код '))).toBe(false);
+    expect(await list()).toEqual([]);
+    await w.until('the lifetime is closed', () => w.lifetimes.closed === 1);
+    // The exit event comes after all, and somebody types into the closed tab.
+    w.ptys[0]!.exit(0);
+    await w.settle(10);
+    expect(exits().length).toBe(1);
+    expect(await c.ask({ cmd: 'write', sid, data: '\r' })).toMatchObject({ ok: false, error: `нет терминала ${sid}` });
+    expect(w.ptys.length).toBe(1);
+  });
+
   it('not closed: the same exit makes the tab asleep', async () => {
     await start({ config: { sleepEnv: 1 }, treeHangs: true });
     const sid = await doneClaude();

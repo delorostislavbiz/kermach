@@ -76,6 +76,8 @@ function world(o: Record<string, unknown> = {}, sleepMin = 0, failSpawn = '') {
     screenLog: (_line: string): void => {},
     events: [] as any[],
     exits: [] as number[],
+    /** How many of the exits were told without the exit event of the process (D-004). */
+    lost: 0,
     kills: [] as TreeTarget[],
     /** Not empty — the kill of the tree fails with this. */
     killError: '',
@@ -137,7 +139,10 @@ function world(o: Record<string, unknown> = {}, sleepMin = 0, failSpawn = '') {
     hookToken: 'token-of-the-daemon',
     hookPort: () => '4321',
     now: () => Date.now(),
-    onExit: (_s, code) => void w.exits.push(code),
+    onExit: (_s, code, lost) => {
+      w.exits.push(code);
+      if (lost) w.lost++;
+    },
     timers: w.timers,
     onClose: (name, release) => void w.releases.set(name, release),
     post: (s, sig) => {
@@ -393,21 +398,32 @@ describe('a tab on a fake terminal process', () => {
       expect(await text(w.s)).toContain('[спит]');
     });
 
-    // As it is since t1751, kept by S7.7 and reported to the owner of the plan: the only path on which a tab that is
-    // being closed still becomes asleep.
-    it('closed while falling asleep, the process is gone and its exit event does not come: 15 s later the tab is counted asleep; the exit event ends it', async () => {
+    // divergence: D-004
+    it('closed while falling asleep, the process is gone and its exit event does not come: 15 s later the tab ends, it is not counted asleep', async () => {
       const w = await asleep();
       const first = w.ptys.made[0]!;
       void w.s.terminate();
       first.vanish();
+      await settle(14000);
+      expect(w.exits).toEqual([]);
+      await settle(2000);
+      expect(w.exits).toEqual([0]);
+      expect(w.lost).toBe(1);
+      expect(w.logs.filter((l) => l.includes('закрыта при усыплении'))).toEqual([
+        `терминал ${w.s.sid}: закрыта при усыплении, claude вышел, а события выхода нет 15000 мс — вкладка закрыта`,
+      ]);
+      expect(w.logs.some((l) => l.includes('считаю уснувшим') || l.includes('claude уснул'))).toBe(false);
+      expect(sleepOf(w.s)).not.toBe('asleep');
+      expect(w.s.tab.life._tag).toBe('closing');
+    });
+
+    it('not closed: the same 15 s make the tab asleep, as before', async () => {
+      const w = await asleep();
+      w.ptys.made[0]!.vanish();
       await settle(16000);
       expect(w.logs.some((l) => l.includes('считаю уснувшим'))).toBe(true);
       expect(sleepOf(w.s)).toBe('asleep');
-      expect(w.s.tab.life._tag).toBe('closing');
       expect(w.exits).toEqual([]);
-      first.exit(0);
-      await tick();
-      expect(w.exits).toEqual([0]);
     });
 
     // The daemon closes the lifetime of a tab inside its dispatcher, so the release must not wait for a kill there:
