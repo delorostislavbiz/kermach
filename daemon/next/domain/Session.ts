@@ -18,12 +18,9 @@ import { busyLook, type BusyScreen } from '../core/codex-busy.ts';
 import { makeKeepCursor, type KeepCursor } from '../core/keep-cursor.ts';
 import type { PtyApi, PtyHandle } from '../infra/Pty.ts';
 import type { ScreenApi, ScreensApi } from '../infra/Screen.ts';
-import { boxWhy, bufferRows, inputBox } from '../core/input-box.ts';
+import { bufferRows } from '../core/input-box.ts';
 import {
   NOT_INPUT,
-  WARM_MISS_LOG,
-  WARM_TEXT,
-  WARM_TURN_MS,
   BUSY_LOOK_MS,
   CODEX_ASK,
   DA1_MS,
@@ -40,6 +37,7 @@ import type { LogFn } from '../infra/Log.ts';
 import { kindChanged, runsChanged, setState as nextState, titleSignal, type AgentModel } from '../core/agent-state.ts';
 import type { TabAction } from '../core/actions.ts';
 import { hookStep } from '../core/hook-step.ts';
+import { mayWarm } from '../core/warm.ts';
 import {
   hold,
   wakeFailed,
@@ -667,15 +665,6 @@ export class Session {
   }
 
   /**
-   * Чей claude греть (t2029): 'tab' — вкладка Claude (хуки, номер разговора); 'hand' — claude, запущенный руками в простом
-   * терминале (runs, t1858). У второго нет хуков и номера разговора: состояние и конец хода прогрева — только по заголовку.
-   */
-  private warmBy(): 'tab' | 'hand' | '' {
-    if (this.agent === 'claude') return 'tab';
-    return !this.agent && this.runs === 'claude' ? 'hand' : '';
-  }
-
-  /**
    * Пора ли греть (t1826, таймер демона). Только Claude в «готово», не спит, без набранного текста, меню, фоновых задач и строки лимита.
    * Вкладка Claude — с номером разговора. И вкладка Claude, и Claude, запущенный руками (t2029), — только когда внизу экрана
    * пустое поле ввода (inputBox): вопросы «разрешить?» без хуков не видны, по заголовку они тоже «готово», и Enter прогрева выбрал бы пункт.
@@ -684,87 +673,37 @@ export class Session {
    * Пауза — warmMs от позднего из настоящего хода, ввода и прошлого прогрева.
    */
   mayWarm(now: number): void {
-    const { log, warmMs, warmMaxMs } = this.deps;
-    if (this.warmTurn && now - this.warmTurn.at >= WARM_TURN_MS) {
-      log(`терминал ${this.sid}: ход прогрева идёт дольше ${WARM_TURN_MS / 1000} с — больше не прячу его`);
-      this.warmTurn = null;
-    }
-    const by = this.warmBy();
-    // Отметка у значка (t2046): прогрев выключен — снять; пропуск, после которого человек работал, — уже неправда.
-    if (this.warmLast && (!this.warmOn() || (this.warmLast.how === 'skip' && this.humanAt() > this.warmLast.at)))
-      this.showWarm(null, now);
-    if (
-      !this.warmOn() ||
-      this.warmTurn ||
-      this.sleep ||
-      this.wakeQ ||
-      !this.ready ||
-      !by ||
-      this.state !== 'done' ||
-      this.menu ||
-      this.killed ||
-      this.ptyExited
-    ) {
-      // Срок прогрева вышел, а Claude всё ещё отвечает или ждёт ответа на вопрос (t2046) — только отметка.
-      if (
-        this.warmOn() &&
-        by &&
-        !this.warmTurn &&
-        !this.sleep &&
-        !this.wakeQ &&
-        this.ready &&
-        !this.killed &&
-        !this.ptyExited &&
-        (this.state === 'working' || this.state === 'waiting') &&
-        now - Math.max(this.humanAt(), this.warmAt) >= warmMs
-      )
-        this.showWarm('skip', now, this.state === 'working' ? 'answer' : 'ask');
-      return;
-    }
-    if (by === 'tab' && !UUID.test(String((this.desc.meta || {}).claudeSessionId || ''))) return;
-    if (now - Math.max(this.humanAt(), this.warmAt) < warmMs) return;
-    if (this.warmOver(now)) {
-      if (this.warmSkip !== 'предел') {
-        this.warmSkip = 'предел';
-        log(`терминал ${this.sid}: прогрев — вышел предел ${warmMaxMs / 3600000} ч, больше не грею`);
-      }
-      this.showWarm('skip', now, 'over');
-      return;
-    }
-    const block = this.draft ? '' : this.sleepBlock();
-    const rows = bufferRows(this.term.buffer.active);
-    const why = this.draft
-      ? 'в поле набран текст без Enter'
-      : block || (!inputBox(rows) ? 'внизу экрана нет пустого поля ввода Claude (вопрос, меню или оболочка)' : '');
-    if (why) {
-      if (this.warmSkip !== why) {
-        this.warmSkip = why;
-        log(`терминал ${this.sid}: прогрев пропущен — ${why}`);
-      }
-      const code = this.draft
-        ? 'draft'
-        : block
-          ? block.startsWith('на экране фоновые')
-            ? 'tasks'
-            : 'limit'
-          : boxWhy(rows);
-      this.showWarm('skip', now, code);
-      this.missBox(code);
-      return;
-    }
-    this.warmMiss = 0;
-    this.warmSkip = '';
-    this.warmAt = now;
-    this.showWarm('sent', now);
-    this.warmTurn = { at: now, hand: by === 'hand', busy: false };
-    log(
-      `терминал ${this.sid}: прогрев кеша, ${by === 'hand' ? 'claude запущен руками в терминале' : `разговор ${(this.desc.meta || {}).claudeSessionId}`}`,
+    const step = mayWarm(
+      {
+        ...this.view(),
+        warmLast: this.warmLast,
+        sid: this.sid,
+        agent: this.agent,
+        ready: this.ready,
+        wakeQ: this.wakeQ,
+        killed: this.killed,
+        ptyExited: this.ptyExited,
+        menu: this.menu,
+        draft: this.draft,
+        humanAt: this.humanAt(),
+        warmAt: this.warmAt,
+        warmMs: this.deps.warmMs,
+        warmMaxMs: this.deps.warmMaxMs,
+        warmOver: this.warmOver(now),
+        warmSkip: this.warmSkip,
+        warmMiss: this.warmMiss,
+        warmTurn: this.warmTurn,
+        gen: this.gen,
+      },
+      now,
+      {
+        block: () => this.sleepBlock(),
+        rows: () => bufferRows(this.term.buffer.active),
+        version: () => this.claudeVersion(),
+      },
     );
-    // Строка и Enter отдельно, как typeLine: Claude принимает строку целиком. Мимо feed — это не ввод человека.
-    const p = this.pty;
-    p.write(WARM_TEXT);
-    this.warmEnterGen = this.gen;
-    this.later('warm-enter', 300);
+    Object.assign(this, step.patch);
+    this.run(step.actions);
   }
 
   /** Что на экране мешает сну: плашка фоновых задач в нижних рядах или строка лимита. '' — ничего. */
@@ -778,22 +717,6 @@ export class Session {
     return sleepBlockOf(lines);
   }
 
-  /**
-   * Поле ввода не найдено несколько проверок подряд (t2046) — одна строка в журнал с версией Claude: правило inputBox, может быть,
-   * не знает, как поле рисует эта версия. Другой исход обнуляет счёт.
-   */
-  private missBox(code: string): void {
-    if (code !== 'none') {
-      this.warmMiss = 0;
-      return;
-    }
-    if (++this.warmMiss !== WARM_MISS_LOG) return;
-    const v = this.claudeVersion();
-    this.deps.log(
-      `терминал ${this.sid}: прогрев — поле ввода Claude не найдено ${WARM_MISS_LOG} раза подряд; Claude ${v || '(версия неизвестна)'} — если поле на экране есть, правило inputBox не знает, как его рисует эта версия`,
-    );
-  }
-
   /** Версия Claude (t2046): поле version в хвосте журнала разговора, иначе шапка «Claude Code v…» на экране; '' — не узнал. */
   private claudeVersion(): string {
     const v = transcriptVersion(this.transcript);
@@ -804,19 +727,6 @@ export class Session {
       if (m) return m[1] ?? '';
     }
     return '';
-  }
-
-  /** Отметка у значка ♨ (t2046): окнам — updated, только когда она поменялась. Повтор того же пропуска время не двигает. */
-  private showWarm(how: 'sent' | 'skip' | null, now: number, why = ''): void {
-    const was = this.warmLast;
-    if (!how) {
-      if (!was) return;
-      this.warmLast = null;
-    } else {
-      if (how === 'skip' && was && was.how === 'skip' && was.why === why) return;
-      this.warmLast = { how, why, at: now };
-    }
-    this.deps.broadcast({ ev: 'updated', session: this.info() });
   }
 
   /** Выход усыпляемого дерева не пришёл за SLEEP_EXIT_MS: правило — core/sleep.ts. */
@@ -904,6 +814,7 @@ export class Session {
         );
       } else if (a._tag === 'Output') this.output(a.data);
       else if (a._tag === 'Feed') this.feed(a.data);
+      else if (a._tag === 'WritePty') this.pty.write(a.data);
       else if (a._tag === 'WakeUp') this.wakeUp();
       else if (a._tag === 'SpawnWake') this.spawnWake(a.args);
       else if (!this.deps.shuttingDown()) this.deps.saveSessions();

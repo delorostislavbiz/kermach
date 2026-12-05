@@ -20,6 +20,8 @@ export type TabAction =
   | { readonly _tag: 'Output'; readonly data: string }
   /** Input for the process, with everything the tab notes about input. */
   | { readonly _tag: 'Feed'; readonly data: string }
+  /** Bytes straight to the process, past everything the tab notes about input: not the input of a human. */
+  | { readonly _tag: 'WritePty'; readonly data: string }
   /** Wake the asleep tab (the rules of waking are their own group). */
   | { readonly _tag: 'WakeUp' }
   /**
@@ -42,5 +44,6 @@ export const dropTimer = (name: string): TabAction => ({ _tag: 'DropTimer', name
 export const killTree = (what: string): TabAction => ({ _tag: 'KillTree', what });
 export const output = (data: string): TabAction => ({ _tag: 'Output', data });
 export const feed = (data: string): TabAction => ({ _tag: 'Feed', data });
+export const writePty = (data: string): TabAction => ({ _tag: 'WritePty', data });
 export const wakeUp = (): TabAction => ({ _tag: 'WakeUp' });
 export const spawnWake = (args: readonly string[]): TabAction => ({ _tag: 'SpawnWake', args });
