@@ -6,7 +6,8 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 
-const electron = String(require('electron'));
+// SMOKE_ELECTRON: another electron.exe, to compare versions of Electron without touching package.json.
+const electron = process.env.SMOKE_ELECTRON || String(require('electron'));
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-upd-'));
 const want = { next: 'none', '': 'error' };
 let failed = false;
@@ -22,7 +23,7 @@ for (const channel of ['next', '']) {
   delete env.ELECTRON_RUN_AS_NODE;
   const r = spawnSync(electron, [path.join(__dirname, 'update-channel.cjs')], {
     env,
-    stdio: 'ignore',
+    stdio: ['ignore', 'ignore', 'pipe'],
     timeout: 60000,
     windowsHide: true,
   });
@@ -41,6 +42,7 @@ for (const channel of ['next', '']) {
     console.log(
       `     Electron ended with status ${r.status}, signal ${r.signal}${r.error ? `, error ${r.error.message}` : ''}`,
     );
+  if (!ok) console.log(`     stderr, the tail: ${String(r.stderr || '').slice(-1500) || '(empty)'}`);
   if (!ok) failed = true;
 }
 fs.rmSync(base, { recursive: true, force: true });

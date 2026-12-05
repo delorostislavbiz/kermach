@@ -84,6 +84,19 @@ jobs:
       - name: App smoke test
         run: pnpm run test:smoke
 
+      # Diagnostics (answers-03-s7.md §4), to be removed after the measurement: the updater channel check ended with a
+      # wrong exit code of Electron in 2 of 3 runs on 6320af6. How often, with what code, and is it the same on 44.5.1?
+      - name: Diagnostics, updater channel check — 12 runs on Electron 45.6.1 and 12 on 44.5.1
+        continue-on-error: true
+        run: |
+          $f45 = 0; for ($i = 1; $i -le 12; $i++) { node test/smoke/run-update.cjs; if ($LASTEXITCODE -ne 0) { $f45++ } }
+          npm install electron@44.5.1 --prefix "$env:RUNNER_TEMP\e44" --no-save --no-audit --no-fund
+          $env:SMOKE_ELECTRON = "$env:RUNNER_TEMP\e44\node_modules\electron\dist\electron.exe"
+          if (-not (Test-Path $env:SMOKE_ELECTRON)) { Write-Host 'UPDATE CHANNEL DIAGNOSTICS: Electron 44.5.1 was not installed'; exit 0 }
+          $f44 = 0; for ($i = 1; $i -le 12; $i++) { node test/smoke/run-update.cjs; if ($LASTEXITCODE -ne 0) { $f44++ } }
+          Write-Host "UPDATE CHANNEL DIAGNOSTICS: Electron 45.6.1 failed $f45 of 12; Electron 44.5.1 failed $f44 of 12"
+          exit 0
+
       # Same app in channel "next": own data dir and pipe names, updater and Task Scheduler off.
       - name: App smoke test, channel next
         run: node test/smoke/run.cjs
