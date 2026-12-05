@@ -887,3 +887,61 @@ decides nothing. `core/tab-signal.ts` holds `TabSignal`.
   `next-v1.0.9-2.2` on `11d2d72`.
 - **Next:** S6, then S6b, S8. The two ordering scenarios of `answers-03-s2.md` §1 are in since `c289865`
   (`test/golden/scenarios/output-order.test.mts`, green on both daemons).
+
+## 20. S6: what of the output path is already there, one slice, one question (05.12, evening)
+
+I did not start S6 by building the pump of the design note (§6). Most of what S6 asks for is in the code in another
+form since S7, and the pump is the one part where the note and the code disagree. So: a comparison, one slice that
+does not depend on the answer, and a question.
+
+### 20.1 §6 of the design note against the code
+
+| What §6 and `answers-03-s2.md` §1 ask | In the code now | What holds it |
+|---|---|---|
+| Order per client: every `data` before `exit`; the chunk with a title before its `state` | `data` and the events of a tab go one way: the dispatcher applies the signal, the interpreter calls `peer.send`, which is `sock.write` (`infra/PipeServer.ts`). No queue and no fiber between them | `test/golden/scenarios/output-order.test.mts`, green on legacy and on next in CI |
+| One outbound queue per client socket | The socket itself: every frame of a client is written by `sock.write` in the order it was produced. There is no second path | the same scenarios; the transcript test |
+| No loss, no limit; a stalled client grows memory — "kept" | So it is: nothing is dropped, the buffer of the socket grows. **Was not in the register — added in this commit** | — |
+| `Screen.subscribe` and `Screen.read`: atomic with respect to the write queue, the xterm callback hidden in the adapter | **Done in this slice** (20.2). Before it the two passes and the held output were in `domain/TabShell.ts` | `test/unit/domain/tab-shell.test.mts` |
+| A subscription is removed by the Scope of the client | Removed by the signal `Close` of the client in the dispatcher (`detach` on every tab). Not a Scope; the behaviour is the same | scenario "a client that disconnects is no longer attached" (`attach.test.mts`), `test/domain/daemon.test.mts` |
+| Held input on wake as a queue | The data of the stages `falling` and `waking` since S7.7 (`core/life.ts`) | `test/unit/core/wake.test.mts`, `test/domain/life.test.mts` |
+| The DA1 question is cut before the screen and the clients | Cut in `update`, in the same step that shows the output (`core/update.ts`, `onData`) | `tab.test.mts`, `update.test.mts` |
+| Hot path not through `update`; `OutputSeen` coalesced | **Not so:** every chunk is a signal of the inbox and a step of `update` (19.5 (6)) | — the question of 20.3 |
+
+### 20.2 S6 (1) — the snapshot with what follows it, and the read, are operations of `Screen` (`157ea73`)
+
+`infra/Screen.ts` gets `subscribe(key, follower)`, `unsubscribe`, `followers` and `read(format, done, failed)`. The
+two passes of the write queue (t465), the output held while the snapshot is made and the one moment the snapshot is
+taken are inside the adapter now; `write` gives the output to the followers. `TabShell` only says what the window is
+told: the reply with the snapshot, the `data` events, the two refusals, the journal lines — the same words as before.
+
+No snapshot changed. Tests 1002 → 1004; mutations 23, all red (2 after new tests: a client detached before its
+snapshot is taken; held output that cannot be sent after the snapshot). Scenarios next 85 / 85 (2 skipped), ported
+11 ok. Speed against `11d2d72`, builds in turn, 5 runs each: 20 MB 1009 → 1053 ms (ranges overlap), echo median
+0.40 → 0.42 ms (0.40..0.44 both). The stand of `tab-shell.test.mts` builds the real adapter over a terminal that
+can be made to fail; the bodies of its tests are untouched.
+
+### 20.3 The question: does the output leave `update`?
+
+The note (§6) wants `pty.onData → Screen.write → subscribers` outside the dispatcher, DA1 cut in the pump, and
+`OutputSeen` as a coalesced signal. Two facts against doing it now:
+
+1. **Order.** Today a chunk waits in the inbox behind the signals that came before it and is shown when its turn
+   comes. A pump that writes at once shows the chunk *before* those signals are applied. For a client that means
+   `data` earlier than an `updated`/`state` caused by an earlier signal — an order legacy has (its `onData` writes
+   at once), but the traces of `next` were taken with the inbox order, so existing trace snapshots would probably
+   move. By your rule that is a stop.
+2. **Speed.** The pump was meant to save the cost of the inbox and of a step per chunk. I did not measure "inbox
+   against a direct write": the output has gone through the inbox since plan 02, so no build of `next` has the
+   direct path to compare with. What I can say: the budget of the note (§9) is +10 % against `next` as it was when
+   the note was written (20 MB in 1 030 ms, echo median 0.41 ms), and today it is 1 009–1 053 ms and 0.40–0.42 ms
+   (the two builds of 20.2, 5 runs each) — inside the budget without the pump.
+
+So I propose: **the output stays in `update`**, §6 of the note is rewritten to say so, and S6 is closed by 20.1 and
+20.2. If you want the pump, it is its own slice whose first commit changes the trace snapshots with a line-by-line
+explanation (no `daemon/next/` in it), and I need your word on which order is the right one: legacy's ("data at
+once") or the inbox order `next` has had since plan 02.
+
+### 20.4 Meanwhile
+
+You wrote that S6 and S6b do not depend on each other. While the question is open I go on with **S6b** (`onLine`
+into `update`), then S8.

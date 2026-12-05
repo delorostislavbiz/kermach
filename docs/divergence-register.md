@@ -24,6 +24,10 @@ that covers an entry carries the mark `divergence: <id>`.
 - **The windows get `exit` for a tab they never got `created` for** when the wait for the number of its process
   fails (PidFail): the request is refused, the tree is killed, its exit is told to every client. Kept: D-003
   adds only a limit for an exit that never comes and does not change this. Pinned by `test/domain/life.test.mts`.
+- **A window that does not read grows the memory of the daemon** (legacy: `onData` writes into the socket and
+  never looks at its buffer): terminal output is never dropped or slid, there is no limit; what a stalled client
+  has not taken waits in the buffer of its socket. Kept as legacy does it (`docs/answers-03-s2.md` §1: "no loss,
+  no limit … record it, don't change it here"). No test fills the buffer of a stalled client.
 
 ## What is not a divergence
 
