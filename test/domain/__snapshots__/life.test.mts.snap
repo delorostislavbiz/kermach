@@ -132,6 +132,90 @@ exports[`a closed tab whose exit does not come ends at a limit (D-006) > the exi
 ]
 `;
 
+exports[`a tab closed while it falls asleep, nothing typed > the sleep is cancelled at its 15 s as for a tab that is not closed; the exit that comes before the limit of the kill ends the tab 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"claude.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"}}",
+  "log "терминал <tab 1>: состояние нет → done (hook)"",
+  "client 1 <- {"ev":"state","sid":"<tab 1>","state":"done","by":"hook","at":"1970-01-01T00:00:00.000Z","unseen":true}",
+  "log "терминал <tab 1>: «готово» дольше 1 мин — усыпляю claude: дерево pid <pid 2>, разговор <tab 2>"",
+  "kill tree {"sid":"<tab 1>","pid":<pid 2>}",
+  "kill tree {"sid":"<tab 1>","pid":<pid 2>}",
+  "client 1 <- {"id":3,"ok":true}",
+  "log "терминал <tab 1>: claude не вышел за 15000 мс — сон отменён, вкладка работает как была"",
+  "log "терминал <tab 1> вышел, код 0"",
+  "client 1 <- {"ev":"exit","sid":"<tab 1>","code":0,"state":"exited"}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:01:15.000Z","sessions":[]}",
+  "screen 1: gone",
+]
+`;
+
+exports[`a tab is closed while it falls asleep > closed twice while it falls asleep: each kill is answered and kills the tree, the exit ends the tab once 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"claude.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"}}",
+  "log "терминал <tab 1>: состояние нет → done (hook)"",
+  "client 1 <- {"ev":"state","sid":"<tab 1>","state":"done","by":"hook","at":"1970-01-01T00:00:00.000Z","unseen":true}",
+  "log "терминал <tab 1>: «готово» дольше 1 мин — усыпляю claude: дерево pid <pid 2>, разговор <tab 2>"",
+  "kill tree {"sid":"<tab 1>","pid":<pid 2>}",
+  "kill tree {"sid":"<tab 1>","pid":<pid 2>}",
+  "client 1 <- {"id":3,"ok":true}",
+  "kill tree {"sid":"<tab 1>","pid":<pid 2>}",
+  "client 1 <- {"id":4,"ok":true}",
+  "log "терминал <tab 1> вышел, код 0"",
+  "client 1 <- {"ev":"exit","sid":"<tab 1>","code":0,"state":"exited"}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:01:00.000Z","sessions":[]}",
+  "screen 1: gone",
+]
+`;
+
+exports[`a tab is closed while it falls asleep > input typed while the tab falls asleep is held; the tab is closed, more input is held too; the exit ends the tab and the held input goes nowhere 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"claude.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"}}",
+  "log "терминал <tab 1>: состояние нет → done (hook)"",
+  "client 1 <- {"ev":"state","sid":"<tab 1>","state":"done","by":"hook","at":"1970-01-01T00:00:00.000Z","unseen":true}",
+  "log "терминал <tab 1>: «готово» дольше 1 мин — усыпляю claude: дерево pid <pid 2>, разговор <tab 2>"",
+  "kill tree {"sid":"<tab 1>","pid":<pid 2>}",
+  "client 1 <- {"id":3,"ok":true}",
+  "client 1 <- {"id":4,"ok":true}",
+  "kill tree {"sid":"<tab 1>","pid":<pid 2>}",
+  "client 1 <- {"id":5,"ok":true}",
+  "client 1 <- {"id":6,"ok":true}",
+  "kill tree {"sid":"<tab 1>","pid":<pid 2>}",
+  "client 1 <- {"id":7,"ok":true}",
+  "log "терминал <tab 1> вышел, код 0"",
+  "client 1 <- {"ev":"exit","sid":"<tab 1>","code":0,"state":"exited"}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:01:00.000Z","sessions":[]}",
+  "client 1 <- {"id":8,"ok":true,"sessions":[]}",
+  "screen 1: gone",
+]
+`;
+
 exports[`a tab is closed while it falls asleep > not closed: the same exit makes the tab asleep 1`] = `
 [
   "disk key",
@@ -300,6 +384,74 @@ exports[`an asleep tab is closed > there is no process and no exit to wait for: 
   "client 1 <- {"id":3,"ok":true}",
   "client 1 <- {"id":4,"ok":true,"sessions":[]}",
   "screen 1: gone",
+]
+`;
+
+exports[`input and a kill come to an asleep tab in one batch > the first piece starts claude in the same step, the second is held by the waking tab, the kill closes it: the held input goes nowhere 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"claude.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"}}",
+  "log "терминал <tab 1>: состояние нет → done (hook)"",
+  "client 1 <- {"ev":"state","sid":"<tab 1>","state":"done","by":"hook","at":"1970-01-01T00:00:00.000Z","unseen":true}",
+  "log "терминал <tab 1>: «готово» дольше 1 мин — усыпляю claude: дерево pid <pid 2>, разговор <tab 2>"",
+  "kill tree {"sid":"<tab 1>","pid":<pid 2>}",
+  "pty 1 kill",
+  "log "терминал <tab 1>: claude уснул (код 0), экран оставлен, разбудит ввод"",
+  "client 1 <- {"ev":"updated","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":0,"cols":80,"rows":24,"attached":0,"hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"},"state":"done","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":true,"runs":"","runsKind":"","asleep":true}}",
+  "log "терминал <tab 1>: ввод — бужу claude --resume <tab 2>"",
+  "pty 2 spawn {"file":"claude.exe","args":["--resume","<tab 2>"],"cols":80,"rows":24}",
+  "client 1 <- {"id":1007,"ok":true}",
+  "client 1 <- {"id":1008,"ok":true}",
+  "kill tree {"sid":"<tab 1>","pid":<pid 3>}",
+  "pty 2 kill",
+  "client 1 <- {"id":1009,"ok":true}",
+  "client 1 <- {"id":1010,"ok":true}",
+  "kill tree {"sid":"<tab 1>","pid":<pid 3>}",
+  "pty 2 kill",
+  "client 1 <- {"id":1011,"ok":true}",
+  "log "терминал <tab 1>: claude поднялся, pid <pid 3>"",
+  "client 1 <- {"ev":"updated","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 3>,"cols":80,"rows":24,"attached":0,"hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"},"state":"done","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":true,"runs":"","runsKind":""}}",
+  "log "терминал <tab 1> вышел, код 0"",
+  "client 1 <- {"ev":"exit","sid":"<tab 1>","code":0,"state":"exited"}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:01:00.000Z","sessions":[]}",
+  "client 1 <- {"id":3,"ok":true,"sessions":[]}",
+  "screen 1: gone",
+]
+`;
+
+exports[`the daemon stops while a tab sleeps > the asleep tab is closed with the others (asleep + Kill), its description stays for the next start, the daemon ends 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"claude.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"}}",
+  "log "терминал <tab 1>: состояние нет → done (hook)"",
+  "client 1 <- {"ev":"state","sid":"<tab 1>","state":"done","by":"hook","at":"1970-01-01T00:00:00.000Z","unseen":true}",
+  "log "терминал <tab 1>: «готово» дольше 1 мин — усыпляю claude: дерево pid <pid 2>, разговор <tab 2>"",
+  "kill tree {"sid":"<tab 1>","pid":<pid 2>}",
+  "pty 1 kill",
+  "log "терминал <tab 1>: claude уснул (код 0), экран оставлен, разбудит ввод"",
+  "client 1 <- {"ev":"updated","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":0,"cols":80,"rows":24,"attached":0,"hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"},"state":"done","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":true,"runs":"","runsKind":"","asleep":true}}",
+  "log "остановка по просьбе клиента window test"",
+  "client 1 <- {"id":1012,"ok":true}",
+  "client 1 ended",
+  "kill tree {"sid":"<tab 1>","pid":<pid 2>}",
+  "pty 1 kill",
+  "screen 1: normal "\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n[спит]"",
 ]
 `;
 

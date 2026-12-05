@@ -43,7 +43,9 @@ export default defineConfig({
   test: {
     hookTimeout: 60000,
     // Diagnostics: a worker that ends with a code other than 0 says why (test/worker-exit.ts).
-    setupFiles: ['test/worker-exit.ts'],
+    setupFiles: ['test/worker-exit.ts', 'test/life-edges.setup.ts'],
+    // The ratchet of the life edges: counted by the run itself, checked when it ends (test/life-edges.global.ts).
+    globalSetup: ['test/life-edges.global.ts'],
   },
   // Daemon bundle (plan 1.6, used from Phase 4): daemon/next/main.ts -> dist/daemon-next.cjs.
   pack: {

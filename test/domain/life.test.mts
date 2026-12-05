@@ -209,6 +209,47 @@ describe('a tab is closed while it falls asleep', () => {
     expect(w.ptys.length).toBe(1);
   });
 
+  it('input typed while the tab falls asleep is held; the tab is closed, more input is held too; the exit ends the tab and the held input goes nowhere', async () => {
+    await start({ config: { sleepEnv: 1 }, treeHangs: true });
+    const sid = await doneClaude();
+    await minute();
+    await w.until('the tree is being killed for the sleep', () => w.kills.length === 1);
+    // falling + Hold, falling+q + Hold
+    expect(await c.ask({ cmd: 'write', sid, data: 'one' })).toMatchObject({ ok: true });
+    expect(await c.ask({ cmd: 'write', sid, data: 'two' })).toMatchObject({ ok: true });
+    // falling+q + Kill
+    expect(await c.ask({ cmd: 'kill', sid })).toMatchObject({ ok: true });
+    // closing(falling)+q + Hold
+    expect(await c.ask({ cmd: 'write', sid, data: 'three' })).toMatchObject({ ok: true });
+    // closing(falling)+q + Kill
+    expect(await c.ask({ cmd: 'kill', sid })).toMatchObject({ ok: true });
+    expect(w.ptys[0]!.writes).toEqual([]);
+    // closing(falling)+q + End
+    w.ptys[0]!.exit(0);
+    await w.until('the exit', () => exits().length === 1);
+    expect(exits()[0]).toMatchObject({ sid, code: 0, state: 'exited' });
+    expect(w.ptys.length).toBe(1);
+    expect(w.ptys[0]!.writes).toEqual([]);
+    expect(w.logs.some((l) => l.includes('бужу claude') || l.includes('claude уснул'))).toBe(false);
+    expect(await list()).toEqual([]);
+  });
+
+  it('closed twice while it falls asleep: each kill is answered and kills the tree, the exit ends the tab once', async () => {
+    await start({ config: { sleepEnv: 1 }, treeHangs: true });
+    const sid = await doneClaude();
+    await minute();
+    await w.until('the tree is being killed for the sleep', () => w.kills.length === 1);
+    expect(await c.ask({ cmd: 'kill', sid })).toMatchObject({ ok: true });
+    // closing(falling) + Kill
+    expect(await c.ask({ cmd: 'kill', sid })).toMatchObject({ ok: true });
+    expect(w.kills.length).toBe(3);
+    w.ptys[0]!.exit(0);
+    await w.until('the exit', () => exits().length === 1);
+    expect(exits()[0]).toMatchObject({ sid, code: 0, state: 'exited' });
+    await w.settle(10);
+    expect(exits().length).toBe(1);
+  });
+
   it('not closed: the same exit makes the tab asleep', async () => {
     await start({ config: { sleepEnv: 1 }, treeHangs: true });
     const sid = await doneClaude();
@@ -405,5 +446,70 @@ describe('a closed tab whose exit does not come ends at a limit (D-006)', () => 
     expect(exits()).toEqual([]);
     expect(w.logs.some((l) => l.includes('выхода нет'))).toBe(false);
     expect(JSON.parse(w.disk.files.get(SESSIONS_FILE)!).sessions.map((x: any) => x.sid)).toEqual([sid]);
+  });
+});
+
+describe('input and a kill come to an asleep tab in one batch', () => {
+  it('the first piece starts claude in the same step, the second is held by the waking tab, the kill closes it: the held input goes nowhere', async () => {
+    await start({ config: { sleepEnv: 1 } });
+    const sid = await doneClaude();
+    await minute();
+    await w.until('asleep', () => w.logs.some((l) => l.includes('claude уснул')));
+    // The wake-up is a continuation of the step that held the first piece (core/update.ts): an asleep tab with held
+    // input never sees another message. So: asleep + Hold, asleep+q + Wake, waking+q + Hold, waking+q + Kill.
+    const a = send({ cmd: 'write', sid, data: 'one' });
+    const b = send({ cmd: 'write', sid, data: 'two' });
+    const k = send({ cmd: 'kill', sid });
+    // closing(waking)+q + Hold, closing(waking)+q + Kill
+    send({ cmd: 'write', sid, data: 'three' });
+    send({ cmd: 'kill', sid });
+    await w.until('the exit', () => exits().length === 1);
+    await w.settle(10);
+    expect([answer(a), answer(b), answer(k)]).toMatchObject([{ ok: true }, { ok: true }, { ok: true }]);
+    expect(exits()[0]).toMatchObject({ sid, code: 0, state: 'exited' });
+    expect(w.ptys.length).toBe(2);
+    expect(w.logs.filter((l) => l.includes('бужу claude')).length).toBe(1);
+    expect(w.ptys[1]!.writes).toEqual([]);
+    expect(await list()).toEqual([]);
+  });
+});
+
+describe('the daemon stops while a tab sleeps', () => {
+  it('the asleep tab is closed with the others (asleep + Kill), its description stays for the next start, the daemon ends', async () => {
+    await start({ config: { sleepEnv: 1 } });
+    const sid = await doneClaude();
+    await minute();
+    await w.until('the tab is asleep', () => c.frames.some((f) => f.ev === 'updated' && f.session.asleep));
+    const kills = w.kills.length;
+    send({ cmd: 'shutdown' });
+    await w.settle(20);
+    await w.tick(500);
+    await w.until('the daemon ends', () => w.ended() !== null);
+    expect(Exit.isSuccess(w.ended()!)).toBe(true);
+    // The stop asks to kill the tree of every tab, of an asleep one too; its process has exited, so the real
+    // ProcessTree only closes the console (infra/ProcessTree.ts). Nothing says the tab exited.
+    expect(w.kills.length).toBe(kills + 1);
+    expect(exits()).toEqual([]);
+    expect(JSON.parse(w.disk.files.get(SESSIONS_FILE)!).sessions.map((x: any) => x.sid)).toEqual([sid]);
+  });
+});
+
+describe('a tab closed while it falls asleep, nothing typed', () => {
+  it('the sleep is cancelled at its 15 s as for a tab that is not closed; the exit that comes before the limit of the kill ends the tab', async () => {
+    await start({ config: { sleepEnv: 1 }, treeHangs: true });
+    const sid = await doneClaude();
+    await minute();
+    await w.until('the tree is being killed for the sleep', () => w.kills.length === 1);
+    await w.tick(1000);
+    expect(await c.ask({ cmd: 'kill', sid })).toMatchObject({ ok: true });
+    // closing(falling) + SleepCancelled
+    await w.tick(14000);
+    await w.settle();
+    expect(w.logs.filter((l) => l.includes('сон отменён')).length).toBe(1);
+    expect(exits()).toEqual([]);
+    w.ptys[0]!.exit(0);
+    await w.until('the exit', () => exits().length === 1);
+    expect(exits()[0]).toMatchObject({ sid, code: 0, state: 'exited' });
+    expect(w.logs.some((l) => l.includes('выхода нет'))).toBe(false);
   });
 });
