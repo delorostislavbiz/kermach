@@ -330,9 +330,17 @@ describe('the life of the tab', () => {
 
   it('a move that is not in the table is a defect: the line in the journal comes first', () => {
     const over = update(running(), { _tag: 'End', code: 0, state: 'exited' }, env()).tab;
-    const again = update(over, { _tag: 'End', code: 0, state: 'exited' }, env());
-    expect(tags(again)).toEqual(['Log', 'CloseScreen']);
+    const again = update(over, { _tag: 'Kill' }, env());
+    expect(tags(again)).toEqual(['Log']);
     expect(again.commands[0]).toMatchObject({ line: expect.stringContaining('ДЕФЕКТ') });
+  });
+
+  // divergence: D-007
+  it('a second end of a tab that is over: the same record, no command — the screen is not closed twice, the journal of the tab is not written twice', () => {
+    const over = update(running({ logPath: 'C:/logs/tab.log' }), { _tag: 'End', code: 0, state: 'exited' }, env()).tab;
+    const again = update(over, { _tag: 'End', code: 3, state: 'error' }, env());
+    expect(again.commands).toEqual([]);
+    expect(again.tab).toEqual(over);
   });
 });
 

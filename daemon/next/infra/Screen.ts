@@ -68,6 +68,8 @@ export interface ScreenApi {
    */
   readonly subscribe: (key: unknown, follower: ScreenFollower) => void;
   readonly unsubscribe: (key: unknown) => void;
+  /** Nobody follows the screen any more. A subscription whose snapshot was not taken yet is told `cancelled`. */
+  readonly unsubscribeAll: () => void;
   readonly followers: () => number;
   /**
    * The screen when everything written before this call is parsed: 'ansi' — with colours (the snapshot), otherwise
@@ -199,6 +201,7 @@ export function liveScreens(mods: {
           });
         },
         unsubscribe: (key) => void subs.delete(key),
+        unsubscribeAll: () => subs.clear(),
         followers: () => subs.size,
         read: (format, done, failed) =>
           after(() => {

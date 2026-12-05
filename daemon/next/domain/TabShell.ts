@@ -71,6 +71,8 @@ export interface TabShell {
    */
   readonly attach: (peer: Peer, reqId: unknown) => void;
   readonly detach: (peer: Peer) => void;
+  /** The tab is over: no window follows its output any more (D-007). */
+  readonly detachAll: () => void;
   /** Output into the copy of the screen and to the subscribers. */
   readonly output: (d: string) => void;
   /** Вывод терминала целиком: 'text' — простой текст, 'ansi' — с цветами (как снимок). После разбора уже пришедшего вывода. */
@@ -157,6 +159,7 @@ export const makeTabShell = (d: ShellDeps): TabShell => {
         },
       }),
     detach: (peer) => screen.unsubscribe(peer),
+    detachAll: () => screen.unsubscribeAll(),
     output: (data) => screen.write(data),
     read: (format) => {
       const text = gate<string>();

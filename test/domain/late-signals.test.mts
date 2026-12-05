@@ -2,6 +2,7 @@
 // a signal that was on its way is still applied to it. What that may not do: no frame to a window, no write to a
 // process, no write of sessions.json. Only lines of the journal that legacy writes too.
 import { afterEach, describe, expect, it } from 'vite-plus/test';
+import { CLOSED_MS, NO_EXIT_MS } from '../../daemon/next/Daemon.ts';
 import { startDaemon, tab, type TestClient, type World } from './harness.ts';
 
 const ESC = String.fromCharCode(27);
@@ -75,5 +76,104 @@ describe('a tab that is over', () => {
       expect.stringMatching(/^терминал \S+ вышел раньше, чем ушёл ответ на create: /),
     ]);
     expect(await c.ask({ cmd: 'list' })).toMatchObject({ sessions: [] });
+  });
+});
+
+// divergence: D-007
+describe('D-007: after the `exit` of a tab nothing of it reaches a window', () => {
+  const late = ['late output', ESC + ']0;a late title' + BEL, ESC + ']9;a late question' + BEL, ESC + '[c'];
+
+  it('the tab ended by its exit: late output reaches no window, the subscribed one too; a second exit event changes nothing', async () => {
+    w = await startDaemon({ config: { sleepEnv: 0 } });
+    c = w.connect();
+    await c.hello();
+    const sid = (await c.ask(tab({ meta: { kind: 'codex' } }))).session.sid;
+    await c.ask({ cmd: 'attach', sid });
+    w.ptys[0]!.emit('the last words');
+    w.ptys[0]!.exit(0);
+    await w.until('the exit', () => c.frames.some((x) => x.ev === 'exit'));
+    await quiet();
+    // Every `data` of the tab is before its `exit`.
+    const mine = c.frames.filter((x) => x.sid === sid && (x.ev === 'data' || x.ev === 'exit'));
+    expect(mine.at(-1)).toEqual({ ev: 'exit', sid, code: 0, state: 'exited' });
+    expect(mine.slice(0, -1).map((x) => x.data)).toContain('the last words');
+    const before = seen();
+    const logs = w.logs.length;
+    for (const d of late) w.ptys[0]!.emit(d);
+    // A code that would make a Codex tab an error, had it been the first.
+    w.ptys[0]!.exit(3);
+    await quiet();
+    expect(seen()).toEqual(before);
+    expect(w.logs.slice(logs)).toEqual([]);
+    expect(w.ptys[0]!.writes).toEqual([]);
+    expect(w.sizes().subscribers).toBe(0);
+  });
+
+  it('the tab ended at the limit of D-006 while its process runs: what the process prints and its exit event reach no window', async () => {
+    w = await startDaemon({ config: { sleepEnv: 0 }, treeHangs: true });
+    c = w.connect();
+    await c.hello();
+    const sid = (await c.ask(tab({ meta: { kind: 'codex' } }))).session.sid;
+    await c.ask({ cmd: 'attach', sid });
+    await c.ask({ cmd: 'kill', sid });
+    // The tree does not die: the closed tab still prints, and until its end the window gets it.
+    w.ptys[0]!.emit('still printing');
+    await w.settle(10);
+    await w.screensSettled();
+    expect(c.frames.at(-1)).toEqual({ ev: 'data', sid, data: 'still printing' });
+    expect(c.frames.some((x) => x.ev === 'exit')).toBe(false);
+    await w.tick(CLOSED_MS);
+    await w.until('the exit', () => c.frames.some((x) => x.ev === 'exit'));
+    await quiet();
+    expect(c.frames.filter((x) => x.sid === sid && (x.ev === 'data' || x.ev === 'exit')).at(-1)).toMatchObject({
+      ev: 'exit',
+    });
+    const before = seen();
+    const logs = w.logs.length;
+    for (const d of late) w.ptys[0]!.emit(d);
+    w.ptys[0]!.exit(3);
+    await quiet();
+    expect(seen()).toEqual(before);
+    expect(w.logs.slice(logs)).toEqual([]);
+    expect(w.ptys[0]!.writes).toEqual([]);
+    expect(await c.ask({ cmd: 'list' })).toMatchObject({ sessions: [] });
+  });
+
+  it('the tab ended at the limit of D-003 (the wait for the number failed): its exit event that comes later changes nothing', async () => {
+    w = await startDaemon({ config: { sleepEnv: 0 } });
+    c = w.connect();
+    await c.hello();
+    const fail = w.breakNextPid();
+    c.send({ id: 9201, ...tab() });
+    await w.settle(5);
+    fail('the query of the process tree broke');
+    await w.until('the reply to create', () => c.frames.some((x) => x.id === 9201));
+    await w.tick(NO_EXIT_MS);
+    await w.until('the lifetime is closed', () => w.lifetimes.closed === 1);
+    await quiet();
+    const before = seen();
+    const logs = w.logs.length;
+    w.ptys[0]!.emit('late output');
+    w.ptys[0]!.exit(1);
+    await quiet();
+    expect(seen()).toEqual(before);
+    expect(w.logs.slice(logs)).toEqual([]);
+  });
+
+  it('a window that asked to follow the tab and has no snapshot yet when the tab ends: the request is refused, no `data` after', async () => {
+    w = await startDaemon({ config: { sleepEnv: 0 } });
+    c = w.connect();
+    await c.hello();
+    const sid = (await c.ask(tab())).session.sid;
+    c.send({ id: 9301, cmd: 'attach', sid });
+    w.ptys[0]!.exit(0);
+    await w.until('the exit', () => c.frames.some((x) => x.ev === 'exit'));
+    await quiet();
+    const at = c.frames.findIndex((x) => x.ev === 'exit');
+    expect(c.frames.slice(at + 1).filter((x) => x.ev === 'data')).toEqual([]);
+    expect(c.frames.filter((x) => x.id === 9301)).toHaveLength(1);
+    w.ptys[0]!.emit('late output');
+    await quiet();
+    expect(c.frames.filter((x) => x.ev === 'data')).toEqual([]);
   });
 });

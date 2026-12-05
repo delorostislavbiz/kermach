@@ -393,6 +393,12 @@ export const daemon = Effect.gen(function* () {
 
   const onExited = (s: TabHandle, code: number, lost: boolean): Effect.Effect<void> =>
     Effect.gen(function* () {
+      // D-007: the tab is over already — it ended at a limit (D-003, D-004, D-006), and this is the exit event of its
+      // process, or a second one. Nothing is told and nothing is saved again.
+      if (s.tab.life._tag === 'exited') {
+        s.send({ _tag: 'End', code, state: 'exited' });
+        return;
+      }
       // D-004: the rule that gave up the wait for the exit event has written its own line.
       if (!lost) log(`терминал ${s.sid} ${asleep(s.tab.life) ? 'закрыт спящим' : 'вышел'}, код ${code}`);
       // «Ошибка» — только у Claude и Codex (и кредитов) при ненулевом коде, если вкладку не закрывали; остальные — «вышел».
@@ -413,6 +419,9 @@ export const daemon = Effect.gen(function* () {
           yield* Effect.forkChild(rt.close);
         } else yield* rt.close;
       }
+      // D-007: no `data` of the tab after its `exit`. At a limit the process may still run and print; in legacy a tab
+      // ended only on the real exit, so its followers were never removed.
+      s.shell.detachAll();
       broadcast({ ev: 'exit', sid: s.sid, code, state });
       // При остановке демона описания остаются: по ним вкладки можно вернуть после перезагрузки.
       if (!shuttingDown) saveSessions();

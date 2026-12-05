@@ -492,6 +492,8 @@ export function update(tab: Tab, msg: TabMsg, env: TabEnv): Step {
     // Терминал кончился: копию экрана закрыть. Журнал вкладки (t1059): meta.logPath от плагина — буфер экрана простым
     // текстом в файл. The timers end with the lifetime of the tab (TabRuntime): nothing to stop here.
     case 'End': {
+      // D-007: a second end of a tab that is over does nothing — its screen is closed already.
+      if (tab.life._tag === 'exited') return move(tab, { _tag: 'End', code: msg.code, state: msg.state });
       const m = move({ ...tab, busyTimer: null }, { _tag: 'End', code: msg.code, state: msg.state });
       return {
         tab: m.tab,

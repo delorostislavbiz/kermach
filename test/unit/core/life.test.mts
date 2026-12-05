@@ -111,12 +111,16 @@ describe('the life of a tab: the kill and the end', () => {
     expect(next(c, { _tag: 'Kill' })).toEqual({ life: c, illegal: false });
   });
 
-  it.each([
-    ...Object.entries(EVENTS),
-    ['Kill', { _tag: 'Kill' }],
-    ['End', { _tag: 'End', code: 0, state: 'exited' }],
-  ] as [string, LifeEvent][])('exited + %s: not in the table — nothing comes after the end', (_name, ev) => {
-    expect(next(EXITED, ev)).toEqual({ life: EXITED, illegal: true });
+  it.each([...Object.entries(EVENTS), ['Kill', { _tag: 'Kill' }]] as [string, LifeEvent][])(
+    'exited + %s: not in the table — nothing comes after the end',
+    (_name, ev) => {
+      expect(next(EXITED, ev)).toEqual({ life: EXITED, illegal: true });
+    },
+  );
+
+  // divergence: D-007
+  it('exited + End: in the table and changes nothing — the exit event of a tab that ended at a limit; the first code and state stay', () => {
+    expect(next(EXITED, { _tag: 'End', code: 0, state: 'exited' })).toEqual({ life: EXITED, illegal: false });
   });
 });
 

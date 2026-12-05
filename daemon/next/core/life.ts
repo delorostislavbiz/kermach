@@ -100,7 +100,9 @@ function live(l: Live, ev: Exclude<LifeEvent, { _tag: 'Kill' | 'End' }>): { life
 
 /** The next stage of a tab. */
 export function next(life: Life, ev: LifeEvent): Moved {
-  if (life._tag === 'exited') return no(life);
+  // D-007: a tab that ended at a limit (D-003, D-004, D-006) may still get the exit event of its process. It is
+  // expected and changes nothing: the code and the state of the first end stay.
+  if (life._tag === 'exited') return ev._tag === 'End' ? to(life) : no(life);
   if (ev._tag === 'End') return to({ _tag: 'exited', code: ev.code, state: ev.state });
   if (life._tag === 'closing') {
     // Closed twice (the command, then the stop of the daemon): still closing.

@@ -26,8 +26,12 @@ const LIVE: readonly Life[] = [
   { _tag: 'waking', held: ['x'] },
 ];
 
-/** Every stage a tab can be in, but `exited` (nothing is legal there). */
-export const STAGES: readonly Life[] = [...LIVE, ...LIVE.map((from) => ({ _tag: 'closing', from }) as Life)];
+/** Every stage a tab can be in. In `exited` one event is legal: a late end (D-007). */
+export const STAGES: readonly Life[] = [
+  ...LIVE,
+  ...LIVE.map((from) => ({ _tag: 'closing', from }) as Life),
+  { _tag: 'exited', code: 0, state: 'exited' },
+];
 
 export const EVENTS: readonly LifeEvent[] = [
   { _tag: 'PidKnown' },
