@@ -90,15 +90,17 @@ jobs:
         continue-on-error: true
         run: |
           # As in the failed runs: the app smoke test, and the channel check right after it.
-          $pair = 0; for ($i = 1; $i -le 6; $i++) { node test/smoke/run.cjs | Select-Object -Last 1; node test/smoke/run-update.cjs; if ($LASTEXITCODE -ne 0) { $pair++ } }
+          $pair = 0; for ($i = 1; $i -le 2; $i++) { node test/smoke/run.cjs | Select-Object -Last 1; node test/smoke/run-update.cjs; if ($LASTEXITCODE -ne 0) { $pair++ } }
           $f45 = 0; for ($i = 1; $i -le 12; $i++) { node test/smoke/run-update.cjs; if ($LASTEXITCODE -ne 0) { $f45++ } }
           npm install electron@44.5.1 --prefix "$env:RUNNER_TEMP\e44" --no-save --no-audit --no-fund
           # The binary comes with the first require (as in the step "Fetch Electron binary").
-          $e44 = node -e "process.stdout.write(String(require(process.argv[1])))" "$env:RUNNER_TEMP\e44\node_modules\electron"
-          if (-not $e44 -or -not (Test-Path $e44)) { Write-Host "UPDATE CHANNEL DIAGNOSTICS: after the app $pair of 6, alone on 45.6.1 $f45 of 12 failed; Electron 44.5.1 was not installed ($e44)"; exit 0 }
+          node -e "require(process.argv[1])" "$env:RUNNER_TEMP/e44/node_modules/electron" | Out-Null
+          $e44 = Join-Path $env:RUNNER_TEMP "e44/node_modules/electron/dist/electron.exe"
+          if (-not (Test-Path $e44)) { Write-Host "UPDATE CHANNEL DIAGNOSTICS: after the app $pair of 6, alone on 45.6.1 $f45 of 12 failed; Electron 44.5.1 was not installed ($e44)"; exit 0 }
+          & $e44 --version
           $env:SMOKE_ELECTRON = $e44
           $f44 = 0; for ($i = 1; $i -le 12; $i++) { node test/smoke/run-update.cjs; if ($LASTEXITCODE -ne 0) { $f44++ } }
-          Write-Host "UPDATE CHANNEL DIAGNOSTICS: failed — after the app smoke test on 45.6.1: $pair of 6; alone on 45.6.1: $f45 of 12; alone on 44.5.1 ($e44): $f44 of 12"
+          Write-Host "UPDATE CHANNEL DIAGNOSTICS: failed — after the app smoke test on 45.6.1: $pair of 2; alone on 45.6.1: $f45 of 12; alone on 44.5.1 ($e44): $f44 of 12"
           exit 0
 
       # Same app in channel "next": own data dir and pipe names, updater and Task Scheduler off.
