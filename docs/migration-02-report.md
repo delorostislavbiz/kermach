@@ -945,3 +945,113 @@ once") or the inbox order `next` has had since plan 02.
 
 You wrote that S6 and S6b do not depend on each other. While the question is open I go on with **S6b** (`onLine`
 into `update`), then S8.
+
+## 21. S6b — a line of a client, the map of the tabs, the rule of `core/` (05.12, evening)
+
+After `docs/answers-03-s6.md`. Four slices are pushed, each with its own mutations, scenarios and CI. S6b is done as
+§9 of the answers lists it; what is not as written is in 21.6.
+
+### 21.1 S6b (1) — a line of a client is a pure function (`9f01077`)
+
+- `core/line.ts`: `line(client, msg, facts) → { client, commands }`. Everything `onLine` decided: the `hello` gate
+  (the three refusals with their journal lines), "the daemon is stopping", "no such terminal", and the 14 commands.
+  No socket, no tab object, no clock: what the daemon knows at the turn comes in `facts`.
+- `Daemon.ts`: `onLine` is the interpreter of the commands of a line — 19 commands, run in the order given; the one
+  that throws ends the list and the client gets «ошибка демона», as before.
+- Tests: `test/unit/core/line.test.mts` (33) — every branch with its exact list of commands; `test/domain/commands.test.mts`
+  (6) — what the interpreter does on the paths no other domain test passed (a read that fails, the Codex hook check
+  that fails, detach, a line that waits behind `shutdown`, the sleep threshold of the environment, the looks planned
+  again). The harness got `breakScreens` and `codexHookFails`.
+- 1004 → 1043 tests, no snapshot touched. Mutations 71: 64 red at once, 6 after the new domain tests, 1 was a doubled
+  check in `line.ts` (removed; the mutation of the check that stays is red). Scenarios next 85 / 85 (2 skipped),
+  ported 11.
+
+### 21.2 S6b (2) — the records of the tabs live in the map of the daemon (`ed4cc10`)
+
+- `Daemon.ts` owns `tabs: Map<Sid, Tab>`. A tab no longer holds its record in a `let`: `openTab` puts the first
+  record into the map, every step reads the record there and puts the next one back, only on the turn of the
+  dispatcher. A line of a client reads the record from the map too.
+- The handle of a tab (shell, screen, lifetime) stays an object and `sessions` stays the list of handles: the daemon
+  compares handles by identity (`sessions.get(sid) === s`), which a record that changes on every step cannot give.
+- **A tab that is over leaves the map**, where its lifetime is closed. Two things still read the record after that:
+  the journal line about a tab that ended before the answer to `create`, and a signal that was already in the inbox.
+  So the handle keeps the record as it was left, and a late step goes there. One owner at a time: the map while the
+  lifetime is open, the handle after it. This is not the plain `Map` of the note — tell me if a late signal for a tab
+  that is over should be dropped instead; that would be a change of behaviour with its own tests.
+- 1046 tests, no snapshot touched. Mutations 12: 10 red, **2 green and they stay green** — "the daemon does not take
+  the record out of the map" for a tab that exited and for a tab whose exit never came. Nothing the daemon shows
+  depends on it (memory only), and no test can see the map of the running daemon. I did not add a seam into the
+  daemon only for a test.
+
+### 21.3 S6b (3) — `core/` takes nothing from Effect but `Schema`; `gate` and `quiet` are counted (`733d709`)
+
+- `core/hello.ts` used `Data.TaggedError` and `Effect`. The refusals of `hello` are plain records with `_tag` now;
+  `checkHello` (used by nothing since 21.1) is removed.
+- `test/unit/layers.test.mts`: `core/` imports from `effect` only `{ Schema }` in `core/protocol.ts`; every use of
+  `gate` and `quiet` outside `infra/` is in a list with its reason (four uses, all in `domain/TabShell.ts`). A new use,
+  or a new file that takes them, fails the test until the reason is written. Your condition 4 (a).
+- 1049 tests. Mutations 9, all red.
+
+### 21.4 S6b (4) — the number of a process is awaited on Effect (`d568c04`)
+
+- `TabShell.pidKnown()` gives a `Deferred`: done when the signal `PtyPid` of the process is applied, failed when the
+  wait for the number failed. The promise `pidReady` and its `gate` are gone (the list of 21.3 has three uses now).
+- `create` waits in a child fiber and puts `PidReady` or `PidFail` into the inbox. The wake-up: the tab asks the
+  daemon (`whenPid`), the daemon waits, then the tab posts `Woke`.
+- The stop of the daemon: one fiber per tab, **started at once** (`startImmediately`). My first version (a `forEach`
+  in an ordinary fork) moved one existing snapshot — «a description that waits in the save window…»: the trees were
+  killed one turn of the scheduler later than the connections were ended. I did not touch the snapshot. With the
+  fibers started at once every trace is as it was (the domain tests, four runs in a row).
+- A wake-up whose wait for the number fails had no handler: the rejection reached the `uncaughtException` handler and
+  the journal got «необработанная ошибка: …». It gets the same line now, written by the daemon. Pinned by a new
+  domain test; no test passed there before, so "the same line" is read from the code of `main.ts`, not measured on
+  the old build.
+- **One line in the body of an existing test is changed** (`tab.test.mts`, «the number of a process that was replaced
+  meanwhile»): `w.s.shell.pidReady()` → `Effect.runPromise(Deferred.await(w.s.shell.pidKnown()))`. The method is
+  gone; what the test checks is the same.
+- 1052 tests (3 new domain tests; the harness got `treeFails`), no snapshot touched. Mutations 29: 28 red, **1 green
+  and it stays** — "the wait of a generation is not forgotten after it is applied" (one entry of a map per process
+  start; memory only). Scenarios next 85 / 85 (2 skipped), ported 11.
+
+### 21.5 Speed, and a mistake in how I measured it
+
+`verify` ran the pairs in a fixed order, base first. On S6b (1) that gave +13.5 % and +12.8 % on the flood of 20 MB —
+over the budget. The same two builds with the new one first: −4.6 %. A fixed order is not a measurement on this
+machine. From now on the order inside a pair alternates (ABBA), and the same build is run against itself as a
+control:
+
+| | flood 20 MB, ms | echo median, ms |
+|---|---|---|
+| `157ea73` against itself, 6 pairs | 1016 → 1050 (+3.3 %) | 0.415 → 0.425 |
+| `157ea73` → S6b (1), 8 pairs | 1007 → 1060 (+5.3 %) | 0.42 → 0.425 |
+| S6b (1) → S6b (2), 8 pairs | 1175 → 1158 (−1.5 %) | 0.475 → 0.445 |
+| S6b (3) → S6b (4), 8 pairs | 1139 → 1138 (0 %) | 0.45 → 0.44 |
+
+The numbers of sections 19 and 20 were taken base first as well; they were inside the budget, so the error there
+could only have hidden a gain, not a loss. S9 will measure everything again in ABBA.
+
+### 21.6 Where it is not what you wrote, and one question
+
+1. **`pidKnown` is a `Deferred`, not a signal, for all three who wait.** A continuation put into the inbox at once
+   would stand before a signal that an earlier one of the same batch produces (an `Exited` after `PtyExited`); the
+   promise ran after the whole batch, and so does a fiber. No test passes that interleaving, so this is reasoning,
+   not a measurement.
+2. **Commands with a continuation, as in 19.5 (2).** Where the answer needs the tab after its own steps, the list of
+   a line ends with `Next`, given back to `line` in the same turn: `update` → `Described` → `Tell`; `runs` →
+   `RunsSet`. The steps of the tab are not folded into one.
+3. **Question. The answers of the long commands are written where they were, not through the inbox:** `read` and
+   the snapshot of `attach` — in the callback of the screen; the check of the Codex hook — when its promise ends
+   (`create` does come back as the signal `Dir`, as before). The note has `ReadDone` and `SnapshotTaken` as signals.
+   Through the inbox the reply would move against the `data` frames around it — the same case as `SpawnWake` in 19.5
+   (1). Keep them as they are, or make them signals in a slice with its own scenarios?
+4. **A line that is not an object** (`null` after `hello`) makes `line` throw, as `onLine` did: the client gets
+   «ошибка демона», the journal a line with the stack. `line` is pure but not total. Kept, pinned by a test.
+5. The `Model` of the note with the map of clients is not there: `clients`, `sleepMin` and "stopping" are still cells
+   of the daemon program. `line` takes one client and returns it.
+
+### 21.7 Next
+
+Rewrite §6 of `docs/daemon-core-design.md` → D-004 → the ratchet of the life edges → S8 → S9, as in §9 of your
+answers. D-004 changes behaviour on purpose: if an existing snapshot pins "a closed
+tab becomes asleep at the 15th second", that snapshot goes in a commit of its own, without `daemon/next/`, with every
+changed line explained — before the commit of the fix.
