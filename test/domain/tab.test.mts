@@ -243,6 +243,35 @@ describe('signals of a tab are applied in the order they came', () => {
   });
 });
 
+describe('the menu of Codex before a conversation', () => {
+  it('makes the tab waiting; Enter on it is not the start of a turn; the state goes when the menu leaves the screen', async () => {
+    const sid = await open({ file: 'codex.exe', args: [], meta: { kind: 'codex' } });
+    await emit('Choose\r\n› 1. Yes\r\n  2. No\r\n\r\nPress enter to continue\r\n');
+    for (let i = 0; i < 5; i++) {
+      await w.tick(300);
+      await w.settle();
+      await w.screensSettled();
+    }
+    await w.until('the menu is seen', () => states().length === 1);
+    expect(states()).toEqual([['waiting', 'menu']]);
+    await c.ask({ cmd: 'write', sid, data: '\r' });
+    await w.settle();
+    expect(w.ptys[0]!.writes).toEqual(['\r']);
+    expect(states()).toEqual([['waiting', 'menu']]);
+    await emit('\x1b[2J\x1b[Hready\r\n');
+    for (let i = 0; i < 5; i++) {
+      await w.tick(300);
+      await w.settle();
+      await w.screensSettled();
+    }
+    await w.until('the menu has left', () => states().length === 2);
+    expect(states()).toEqual([
+      ['waiting', 'menu'],
+      ['', 'menu'],
+    ]);
+  });
+});
+
 describe('the end of a tab', () => {
   it('nothing of the tab fires after it: no frame, no log line, no write in two minutes', async () => {
     await open({ file: 'codex.exe', args: [], meta: { kind: 'codex', codexSessionId: CONVERSATION } });

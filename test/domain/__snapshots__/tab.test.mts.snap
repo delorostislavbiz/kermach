@@ -198,6 +198,27 @@ exports[`the log file of a tab > the screen is written into it when the tab is o
 ]
 `;
 
+exports[`the menu of Codex before a conversation > makes the tab waiting; Enter on it is not the start of a turn; the state goes when the menu leaves the screen 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"codex.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"codex.exe","args":[],"meta":{"kind":"codex"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: codex.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"codex.exe","args":[],"meta":{"kind":"codex"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"codex.exe","args":[],"meta":{"kind":"codex"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "log "терминал <tab 1>: состояние нет → waiting (menu)"",
+  "client 1 <- {"ev":"state","sid":"<tab 1>","state":"waiting","by":"menu","at":"1970-01-01T00:00:00.300Z","unseen":false}",
+  "pty 1 write "\\r"",
+  "client 1 <- {"id":3,"ok":true}",
+  "log "терминал <tab 1>: состояние waiting →  (menu)"",
+  "client 1 <- {"ev":"state","sid":"<tab 1>","state":"","by":"menu","at":"1970-01-01T00:00:01.800Z","unseen":false}",
+  "screen 1: normal "ready"",
+]
+`;
+
 exports[`the normal screen of an agent > scrolls as usual: nothing is resized 1`] = `
 [
   "disk key",

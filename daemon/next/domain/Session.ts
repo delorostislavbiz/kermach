@@ -20,7 +20,6 @@ import type { PtyApi, PtyHandle } from '../infra/Pty.ts';
 import type { ScreenApi, ScreensApi } from '../infra/Screen.ts';
 import { bufferRows } from '../core/input-box.ts';
 import {
-  NOT_INPUT,
   BUSY_LOOK_MS,
   CODEX_ASK,
   DA1_MS,
@@ -35,6 +34,7 @@ import { kindChanged, runsChanged, setState as nextState, titleSignal, type Agen
 import type { TabAction } from '../core/actions.ts';
 import { hookStep } from '../core/hook-step.ts';
 import { mayWarm } from '../core/warm.ts';
+import { feedStep } from '../core/input.ts';
 import { da1Step, topicStep } from '../core/title.ts';
 import {
   hold,
@@ -564,26 +564,9 @@ export class Session {
 
   /** Ввод — в процесс, с отметками состояния и времени. */
   private feed(d: string): void {
-    this.onInput(d);
-    if (d.includes('\r')) this.enterAt = this.deps.now();
-    this.noteInput(d);
-    this.pty.write(d);
-  }
-
-  /**
-   * Отметить настоящий ввод (t1751): время и набранный без Enter текст. Фокус, мышь и ответы терминала — не ввод.
-   * draft снимают Enter и Ctrl+C (Claude очищает поле); стёртый Backspace текст draft не снимает — вкладка тогда просто не уснёт.
-   */
-  private noteInput(d: string): void {
-    const real = d.replace(NOT_INPUT, '');
-    if (!real) return;
-    this.inputAt = this.deps.now();
-    // Человек отправил своё (Enter) или прервал (Ctrl+C) во время прогрева (t1826) — дальше обычный ход, не прячем.
-    // Буквы без Enter ход прогрева не снимают: иначе его «ок» ушёл бы окнам как ответ со звуком; набранное держит draft.
-    if (this.warmTurn && /[\r\x03]/.test(real)) this.warmTurn = null;
-    if (/[\r\x03]/.test(real)) this.draft = false;
-    const tail = real.split(/[\r\x03]/).pop() || '';
-    if (/[^\x00-\x1f\x7f]/.test(tail.replace(/\x1b\[[\d;?]*[A-Za-z~]|\x1bO[A-Za-z]|\x1b./g, ''))) this.draft = true;
+    const step = feedStep({ ...this.model(), menu: this.menu }, d, this.deps.now());
+    Object.assign(this, step.patch);
+    this.run(step.actions);
   }
 
   /** Придержать ввод спящей или просыпающейся вкладки; спящую — будить. Фокус и мышь не будят. */
@@ -938,19 +921,6 @@ export class Session {
       log(
         `вкладка ${this.sid}: SessionStart от Codex не пришёл после первого ответа; журналов разговора в ${this.desc.cwd} с её запуска: ${found.length} — номер не ставлю`,
       );
-  }
-
-  /**
-   * Ввод от клиента при «требует ответа». После ответа на вопрос событий нет (отказ Esc — проба t11), поэтому снимает ввод.
-   * Ответ — Enter, Esc, Ctrl+C или одна клавиша (цифра варианта); стрелки, фокус окна и мышь — не ответ.
-   * Claude — готов. Codex — Esc и Ctrl+C: готов, остальное: работает (конец работы покажет OSC 9).
-   */
-  private onInput(d: string): void {
-    // Ответ на меню до разговора — не начало хода: состояние снимет уход меню с экрана (busyState).
-    if (this.state !== 'waiting' || this.menu || !(d.includes('\r') || /^[\x1b\x030-9a-zA-Z]$/.test(d))) return;
-    // Ответ человека сильнее позднего кадра: спиннер сразу после быстрого «разрешить» — уже работа.
-    this.settleUntil = 0;
-    this.setState(this.agent === 'codex' && d !== '\x1b' && d !== '\x03' ? 'working' : 'done', 'input');
   }
 
   /**
