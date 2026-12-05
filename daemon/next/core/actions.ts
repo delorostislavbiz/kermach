@@ -22,6 +22,18 @@ export type TabAction =
   | { readonly _tag: 'Feed'; readonly data: string }
   /** Bytes straight to the process, past everything the tab notes about input: not the input of a human. */
   | { readonly _tag: 'WritePty'; readonly data: string }
+  /**
+   * The size of the process. It may refuse (it has exited, and the exit has not come yet): `log` — say so in the
+   * log, `ignore` — nothing, `stop` — the rest of the list is not run.
+   */
+  | {
+      readonly _tag: 'ResizePty';
+      readonly cols: number;
+      readonly rows: number;
+      readonly onFail: 'log' | 'ignore' | 'stop';
+    }
+  /** The size of the copy of the screen, with the cursor kept in its place. */
+  | { readonly _tag: 'ResizeScreen'; readonly cols: number; readonly rows: number }
   /** Wake the asleep tab (the rules of waking are their own group). */
   | { readonly _tag: 'WakeUp' }
   /**
@@ -45,5 +57,12 @@ export const killTree = (what: string): TabAction => ({ _tag: 'KillTree', what }
 export const output = (data: string): TabAction => ({ _tag: 'Output', data });
 export const feed = (data: string): TabAction => ({ _tag: 'Feed', data });
 export const writePty = (data: string): TabAction => ({ _tag: 'WritePty', data });
+export const resizePty = (cols: number, rows: number, onFail: 'log' | 'ignore' | 'stop'): TabAction => ({
+  _tag: 'ResizePty',
+  cols,
+  rows,
+  onFail,
+});
+export const resizeScreen = (cols: number, rows: number): TabAction => ({ _tag: 'ResizeScreen', cols, rows });
 export const wakeUp = (): TabAction => ({ _tag: 'WakeUp' });
 export const spawnWake = (args: readonly string[]): TabAction => ({ _tag: 'SpawnWake', args });

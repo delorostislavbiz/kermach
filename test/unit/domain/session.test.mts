@@ -581,6 +581,63 @@ describe('Session on a fake terminal process', () => {
     });
   });
 
+  describe('the redraw jolt: the calm after it, and a process that refuses the size', () => {
+    const CLAUDE = { file: 'claude.exe', args: [], meta: { kind: 'claude' } };
+
+    it('a scroll between the two halves of a jolt, and soon after it, starts no second jolt; a later one does', async () => {
+      const w = world(CLAUDE);
+      const p = w.ptys.made[0]!;
+      p.emit('\x1b[?1049h\x1b[24;1Hlast row\n');
+      await settle(200);
+      expect(p.resizes).toEqual([[79, 24]]);
+      // The program draws its frame again, and that scrolls the screen: it is not a reason for one more jolt.
+      p.emit('\n');
+      await settle(400);
+      p.emit('\n');
+      await settle(600);
+      expect(p.resizes).toEqual([
+        [79, 24],
+        [80, 24],
+      ]);
+      // Once the calm has passed, a scroll is a reason again.
+      await settle(1000);
+      p.emit('\n');
+      await settle(700);
+      expect(p.resizes).toEqual([
+        [79, 24],
+        [80, 24],
+        [79, 24],
+        [80, 24],
+      ]);
+    });
+
+    it('the process refuses the narrower width: there is no way back to go', async () => {
+      const w = world(CLAUDE);
+      const p = w.ptys.made[0]!;
+      let asked = 0;
+      p.resize = () => {
+        asked++;
+        throw new Error('the process is gone');
+      };
+      p.emit('\x1b[?1049h\x1b[24;1Hlast row\n');
+      await settle(2000);
+      expect(asked).toBe(1);
+      expect(w.logs.some((l) => l.includes('resize не прошёл'))).toBe(false);
+    });
+
+    it('the process refuses the size of a window: the log says so, the tab and its screen take the size', async () => {
+      const w = world(CLAUDE);
+      const p = w.ptys.made[0]!;
+      p.resize = () => {
+        throw new Error('the process is gone');
+      };
+      w.s.resize(100, 30);
+      await settle(50);
+      expect(w.logs.filter((l) => l.includes('resize не прошёл: the process is gone')).length).toBe(1);
+      expect(w.s.info()).toMatchObject({ cols: 100, rows: 30 });
+    });
+  });
+
   describe('subscribers, reading the screen, the end of a tab', () => {
     const dataOf = (c: { sent: any[] }): string =>
       c.sent

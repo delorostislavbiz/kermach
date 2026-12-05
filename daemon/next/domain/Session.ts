@@ -19,22 +19,14 @@ import { makeKeepCursor, type KeepCursor } from '../core/keep-cursor.ts';
 import type { PtyApi, PtyHandle } from '../infra/Pty.ts';
 import type { ScreenApi, ScreensApi } from '../infra/Screen.ts';
 import { bufferRows } from '../core/input-box.ts';
-import {
-  BUSY_LOOK_MS,
-  CODEX_ASK,
-  DA1_MS,
-  DA1_REPLY,
-  JOLT_CALM_MS,
-  JOLT_QUIET_MS,
-  JOLT_STEP_MS,
-  SETTLE_MS,
-} from '../core/state-rules.ts';
+import { BUSY_LOOK_MS, CODEX_ASK, DA1_MS, DA1_REPLY, SETTLE_MS } from '../core/state-rules.ts';
 import type { LogFn } from '../infra/Log.ts';
 import { kindChanged, runsChanged, setState as nextState, titleSignal, type AgentModel } from '../core/agent-state.ts';
 import type { TabAction } from '../core/actions.ts';
 import { hookStep } from '../core/hook-step.ts';
 import { mayWarm } from '../core/warm.ts';
 import { feedStep } from '../core/input.ts';
+import { altScrollStep, joltBackStep, joltStep, resizeStep, type SizeTab } from '../core/redraw.ts';
 import { da1Step, topicStep } from '../core/title.ts';
 import {
   hold,
@@ -796,7 +788,22 @@ export class Session {
       } else if (a._tag === 'Output') this.output(a.data);
       else if (a._tag === 'Feed') this.feed(a.data);
       else if (a._tag === 'WritePty') this.pty.write(a.data);
-      else if (a._tag === 'WakeUp') this.wakeUp();
+      else if (a._tag === 'ResizePty') {
+        try {
+          this.pty.resize(a.cols, a.rows);
+        } catch (e) {
+          if (a.onFail === 'stop') return;
+          if (a.onFail === 'log')
+            this.deps.log(`терминал ${this.sid}: resize не прошёл: ${(e as Error)?.message || e}`);
+        }
+      } else if (a._tag === 'ResizeScreen') {
+        const { cols, rows } = a;
+        this.keep.keepCursor(
+          this.term,
+          () => this.term.resize(cols, rows),
+          () => ({ cols, rows }),
+        );
+      } else if (a._tag === 'WakeUp') this.wakeUp();
       else if (a._tag === 'SpawnWake') this.spawnWake(a.args);
       else if (!this.deps.shuttingDown()) this.deps.saveSessions();
     }
@@ -1115,59 +1122,32 @@ export class Session {
   }
 
   private onAltScroll(): void {
-    if (this.deps.now() < this.joltCalm) return;
-    this.later('jolt', JOLT_QUIET_MS);
+    this.run(altScrollStep(this.deps.now(), this.joltCalm));
   }
 
-  /** Ширина pty на столбец меньше и обратно: программа рисует кадр заново. Копия экрана и окна размер не меняют. */
+  /** The tab as the rules of the size read it (core/redraw.ts). */
+  private sizeTab(): SizeTab {
+    return { sid: this.sid, cols: this.cols, rows: this.rows, ptyExited: this.ptyExited };
+  }
+
+  /** Ширина pty на столбец меньше и обратно: программа рисует кадр заново. Правило — core/redraw.ts. */
   private jolt(): void {
-    if (this.ptyExited || this.cols < 3) return;
-    this.joltCalm = this.deps.now() + JOLT_STEP_MS + JOLT_CALM_MS;
-    this.deps.log(`терминал ${this.sid}: альтернативный экран сдвинут не программой — перерисовка`);
-    try {
-      this.pty.resize(this.cols - 1, this.rows);
-    } catch {
-      return;
-    }
-    this.later('jolt-back', JOLT_STEP_MS);
+    const step = joltStep(this.sizeTab(), this.deps.now());
+    Object.assign(this, step.patch);
+    this.run(step.actions);
   }
 
   /** The second half of the redraw: the width of the process goes back. */
   private joltBack(): void {
-    this.joltCalm = this.deps.now() + JOLT_CALM_MS;
-    if (!this.ptyExited) {
-      try {
-        this.pty.resize(this.cols, this.rows);
-      } catch {
-        // процесс уже вышел
-      }
-    }
+    const step = joltBackStep(this.sizeTab(), this.deps.now());
+    Object.assign(this, step.patch);
+    this.run(step.actions);
   }
 
   resize(cols: number, rows: number): void {
-    cols = Math.max(2, Math.floor(cols));
-    rows = Math.max(2, Math.floor(rows));
-    if (!cols || !rows || (cols === this.cols && rows === this.rows)) return;
-    const { log } = this.deps;
-    // Смена размера — в журнал (d370): по нему видно, менялась ли высота или ширина в момент порчи экрана (t1154).
-    log(`терминал ${this.sid}: размер ${this.cols}x${this.rows} → ${cols}x${rows}`);
-    this.cols = cols;
-    this.rows = rows;
-    // Ряды сдвинулись: прежнее «interrupted» может встать ниже старого ряда строки хода (t648).
-    this.busyRow = -1;
-    // Процесс уже вышел, а exit ещё не пришёл — resize у pty бросает ошибку, и attach обрывался без снимка (t88).
-    if (!this.ptyExited) {
-      try {
-        this.pty.resize(cols, rows);
-      } catch (e) {
-        log(`терминал ${this.sid}: resize не прошёл: ${(e as Error)?.message || e}`);
-      }
-    }
-    this.keep.keepCursor(
-      this.term,
-      () => this.term.resize(cols, rows),
-      () => ({ cols, rows }),
-    );
+    const step = resizeStep(this.sizeTab(), cols, rows);
+    Object.assign(this, step.patch);
+    this.run(step.actions);
   }
 
   /** Вывод терминала целиком: 'text' — простой текст, 'ansi' — с цветами (как снимок). После разбора уже пришедшего вывода. */
