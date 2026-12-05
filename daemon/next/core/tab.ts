@@ -2,6 +2,7 @@
 // returns a patch; the owner of the tab makes a new record from it. What cannot be data — the process, the copy of
 // the screen, the subscribers, the timers — is not here.
 import type { TabDesc } from './tab-info.ts';
+import { STARTING, type Life } from './life.ts';
 
 /** Рецепт пробуждения от окна (t1751): программа и аргументы с --resume. Нет --resume — рецепта нет. */
 export interface WakeRecipe {
@@ -23,8 +24,8 @@ export interface Tab {
   // Сон (t1751). wake — рецепт пробуждения от окна, только в памяти (env в sessions.json не пишется).
   // sleep: '' — не спит, 'going' — дерево гасится, 'asleep' — спит. wakeQ — придержанный ввод, пока claude не поднялся.
   readonly wake: WakeRecipe | null;
-  readonly sleep: '' | 'going' | 'asleep';
-  readonly wakeQ: string[] | null;
+  /** Стадия жизни вкладки: запуск, работа, сон, пробуждение, закрытие, конец — и придержанный ввод (core/life.ts). */
+  readonly life: Life;
   // Последний настоящий ввод (мс). draft — набран текст без Enter: claude --resume его не вернёт.
   readonly inputAt: number;
   readonly draft: boolean;
@@ -44,10 +45,6 @@ export interface Tab {
   readonly warmMiss: number;
   /** Журнал разговора из хуков — по нему узнаётся версия Claude. */
   readonly transcript: string;
-  /** Номер корня виден: только после этого терминал есть в list. */
-  readonly ready: boolean;
-  /** Терминал закрыли командой kill — выход с любым кодом не ошибка. */
-  readonly killed: boolean;
   // Не в desc — в sessions.json не пишутся: после перезапуска демона они уже неправда.
   /** Последнее событие хука. */
   readonly hook: Record<string, any> | null;
@@ -121,8 +118,7 @@ export const newTab = (o: NewTab): Tab => ({
   spawnFrom: 0,
   spawnTo: 0,
   wake: o.wake,
-  sleep: '',
-  wakeQ: null,
+  life: STARTING,
   inputAt: o.inputAt,
   draft: false,
   wokeAt: 0,
@@ -135,8 +131,6 @@ export const newTab = (o: NewTab): Tab => ({
   warmLast: null,
   warmMiss: 0,
   transcript: '',
-  ready: false,
-  killed: false,
   hook: null,
   prompt: null,
   reply: null,

@@ -58,6 +58,10 @@ export interface World {
   readonly ptys: FakePty[];
   /** The next spawn throws this message. */
   readonly failNextSpawn: (message: string) => void;
+  /** The number of the next process becomes known only when the returned function is called. */
+  readonly holdNextPid: () => () => void;
+  /** The wait for the number of the next process fails when the returned function is called. */
+  readonly breakNextPid: () => (message: string) => void;
   readonly logs: string[];
   /** What the daemon did to the "disk". */
   readonly disk: {
@@ -236,6 +240,8 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
     },
     ptys: p.made,
     failNextSpawn: p.failNext,
+    holdNextPid: p.holdNextPid,
+    breakNextPid: p.breakNextPid,
     logs,
     disk: { keys, files, hookSettings },
     kills,
@@ -301,7 +307,12 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
     },
     until,
     ended: () => exit,
-    dispose: () => rt.dispose(),
+    // A transition of the life of a tab that is not in the table (core/life.ts) is a defect: the test fails.
+    dispose: async () => {
+      await rt.dispose();
+      const defects = logs.filter((l) => l.includes('ДЕФЕКТ'));
+      if (defects.length) throw new Error(`a defect in the journal of the daemon:\n${defects.join('\n')}`);
+    },
   };
 
   const config: DaemonConfigData = {

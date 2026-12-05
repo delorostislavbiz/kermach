@@ -1,6 +1,7 @@
 // The topic of a Claude tab from the title a program sets, and the first question of the console "who are you" (DA1),
 // as pure functions (plan 03 S7, step 5.8).
 import { describe, expect, it } from 'vite-plus/test';
+import { RUNNING } from '../../../daemon/next/core/life.ts';
 import { Schema } from 'effect';
 import { SessionInfo } from '../../../daemon/next/core/protocol.ts';
 import { da1Step, topicStep } from '../../../daemon/next/core/title.ts';
@@ -21,7 +22,7 @@ const tabOf = (agent = 'claude', autoTitle = ''): TabView & { agent: string } =>
     autoTitle,
     titleManual: false,
   },
-  sleep: '',
+  life: RUNNING,
   pid: 4001,
   cols: 80,
   rows: 24,

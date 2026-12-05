@@ -1,6 +1,7 @@
 // OSC 9 of Codex and the number of the conversation from the rollout journals, as a pure function (plan 03 S7,
 // step 5.12): what is an OSC 9 of Codex, what it does to the state, when the journals are asked for and which one fits.
 import { describe, expect, it } from 'vite-plus/test';
+import { RUNNING } from '../../../daemon/next/core/life.ts';
 import { Schema } from 'effect';
 import {
   osc9Step,
@@ -31,7 +32,7 @@ const tabOf = (o: Partial<Osc9Tab> = {}, meta: Record<string, unknown> = {}): Os
     autoTitle: '',
     titleManual: false,
   },
-  sleep: '',
+  life: RUNNING,
   pid: 4001,
   cols: 80,
   rows: 24,

@@ -11,6 +11,8 @@ export interface FakePty extends PtyHandle {
   emit: (d: string) => void;
   /** The process ends: `exited` first (as node-pty knows the code early), then the exit event. */
   exit: (code: number) => void;
+  /** The process is gone and its exit event does not come. */
+  vanish: () => void;
 }
 
 export function fakePtys(): {
@@ -19,6 +21,8 @@ export function fakePtys(): {
   failNext: (message: string) => void;
   /** The number of the next process becomes known only when the returned function is called. */
   holdNextPid: () => () => void;
+  /** The wait for the number of the next process fails when the returned function is called. */
+  breakNextPid: () => (message: string) => void;
 } {
   const made: FakePty[] = [];
   let fail = '';
@@ -55,6 +59,9 @@ export function fakePtys(): {
         emit: (d) => {
           for (const cb of onData) cb(d);
         },
+        vanish: () => {
+          exited = true;
+        },
         exit: (code) => {
           exited = true;
           for (const cb of onExit) cb(code);
@@ -73,6 +80,11 @@ export function fakePtys(): {
       let release = (): void => {};
       held = new Promise<void>((r) => (release = r));
       return release;
+    },
+    breakNextPid: () => {
+      let fail = (_message: string): void => {};
+      held = new Promise<void>((_r, reject) => (fail = (message) => reject(new Error(message))));
+      return fail;
     },
   };
 }

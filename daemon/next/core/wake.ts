@@ -20,6 +20,7 @@ import {
 } from './actions.ts';
 import { NOT_INPUT, WAKE_ENTER_MS, WAKE_MAX_MS, WAKE_QUIET_MS, WAKE_STATUS_MS } from './state-rules.ts';
 import { tabInfo, type TabView } from './tab-info.ts';
+import { asleep, heldOf, move, type Life } from './life.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -28,8 +29,6 @@ export interface WakeTab extends TabView {
   readonly sid: string;
   /** The arguments of the recipe of waking up; null — the tab has no recipe. */
   readonly wakeArgs: readonly string[] | null;
-  /** Input held for the tab while it sleeps or wakes; null — nothing is held. */
-  readonly wakeQ: readonly string[] | null;
   /** The generation of the process now; the one the wake-up was started for; the one the held pieces belong to. */
   readonly gen: number;
   readonly wakeGen: number;
@@ -44,8 +43,7 @@ export interface WakeTab extends TabView {
 
 export interface WakeStep {
   readonly patch: {
-    sleep?: '' | 'asleep';
-    wakeQ?: string[] | null;
+    life?: Life;
     inputAt?: number;
     wokeAt?: number;
     wakeGen?: number;
@@ -57,13 +55,20 @@ export interface WakeStep {
 
 const NONE: WakeStep = { patch: {}, actions: [] };
 
+/** What is left of the held input: the stage of the tab goes on with it. */
+const rest = (t: WakeTab, held: readonly string[] | null): WakeStep => {
+  const m = move(t, { _tag: 'Rest', held });
+  return { patch: { life: m.life }, actions: m.actions };
+};
+
 /** Придержать ввод спящей или просыпающейся вкладки; спящую — будить. Фокус и мышь не будят. */
 export function hold(t: WakeTab, d: string, now: number): WakeStep {
   const real = d.replace(NOT_INPUT, '');
   if (!real) return NONE;
+  const held = move(t, { _tag: 'Hold', piece: real });
   return {
-    patch: { wakeQ: [...(t.wakeQ || []), real], inputAt: now },
-    actions: t.sleep === 'asleep' ? [wakeUp()] : [],
+    patch: { life: held.life, inputAt: now },
+    actions: [...held.actions, ...(asleep(t.life) ? [wakeUp()] : [])],
   };
 }
 
@@ -72,14 +77,16 @@ export function hold(t: WakeTab, d: string, now: number): WakeStep {
  * действие `SpawnWake`; его исход — `wakeSpawned` или `wakeFailed`.
  */
 export function wakeStart(t: WakeTab, now: number): WakeStep {
-  if (t.sleep !== 'asleep' || !t.wakeArgs) return NONE;
+  if (!asleep(t.life) || !t.wakeArgs) return NONE;
   const id = String((t.desc.meta || {}).claudeSessionId || '');
   const args = [...t.wakeArgs];
   const i = args.indexOf('--resume');
   if (i >= 0 && UUID.test(id)) args[i + 1] = id;
+  const waking = move(t, { _tag: 'Wake' });
   return {
-    patch: { sleep: '', wokeAt: now },
+    patch: { life: waking.life, wokeAt: now },
     actions: [
+      ...waking.actions,
       logLine(`терминал ${t.sid}: ввод — бужу claude --resume ${i >= 0 ? args[i + 1] : '?'}`),
       // Новая консоль считает экран пустым и рисует с верхнего угла: прежний экран — в историю прокрутки.
       output(`${'\r\n'.repeat(t.rows)}\x1b[H`),
@@ -90,9 +97,14 @@ export function wakeStart(t: WakeTab, now: number): WakeStep {
 
 /** claude не поднялся: вкладка снова спит, придержанный ввод брошен, причина — на экране. */
 export function wakeFailed(t: WakeTab, msg: string): WakeStep {
+  const back = move(t, { _tag: 'WakeFailed' });
   return {
-    patch: { sleep: 'asleep', wakeQ: null },
-    actions: [logLine(`терминал ${t.sid}: claude не поднялся: ${msg}`), output(`\r\n\x1b[31m[${msg}]\x1b[0m`)],
+    patch: { life: back.life },
+    actions: [
+      ...back.actions,
+      logLine(`терминал ${t.sid}: claude не поднялся: ${msg}`),
+      output(`\r\n\x1b[31m[${msg}]\x1b[0m`),
+    ],
   };
 }
 
@@ -139,8 +151,8 @@ export function wakeLook(t: WakeTab, now: number): WakeStep {
  * будили, а не писали: их не отдаём.
  */
 function drainWake(t: WakeTab): WakeStep {
-  const first = (t.wakeQ || []).join('');
-  if (/^[\r\x03\x04\x1b]*$/.test(first)) return { patch: { wakeQ: null }, actions: [] };
+  const first = (heldOf(t.life) || []).join('');
+  if (/^[\r\x03\x04\x1b]*$/.test(first)) return rest(t, null);
   // The pieces belong to the process this wake-up was for: a later process does not get them.
   const step = wakeStep({ ...t, wakeInputGen: t.wakeGen });
   return { patch: { wakeInputGen: t.wakeGen, ...step.patch }, actions: step.actions };
@@ -148,9 +160,11 @@ function drainWake(t: WakeTab): WakeStep {
 
 /** One piece of the held input goes to the process; the next one WAKE_ENTER_MS later (the timer `wake-input`). */
 export function wakeStep(t: WakeTab): WakeStep {
-  if (t.gen !== t.wakeInputGen || t.ptyExited || !t.wakeQ) return { patch: { wakeQ: null }, actions: [] };
-  const all = t.wakeQ.join('');
-  if (!all) return { patch: { wakeQ: null }, actions: [] };
+  const q = heldOf(t.life);
+  if (t.gen !== t.wakeInputGen || t.ptyExited || !q) return rest(t, null);
+  const all = q.join('');
+  if (!all) return rest(t, null);
   const d = (/^[^\r]+|^\r/.exec(all) || [all])[0]!;
-  return { patch: { wakeQ: [all.slice(d.length)] }, actions: [feed(d), startTimer('wake-input', WAKE_ENTER_MS)] };
+  const left = rest(t, [all.slice(d.length)]);
+  return { patch: left.patch, actions: [...left.actions, feed(d), startTimer('wake-input', WAKE_ENTER_MS)] };
 }

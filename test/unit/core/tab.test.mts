@@ -38,8 +38,7 @@ describe('a new tab', () => {
     expect(rest).toEqual({
       spawnFrom: 0,
       spawnTo: 0,
-      sleep: '',
-      wakeQ: null,
+      life: { _tag: 'starting' },
       draft: false,
       wokeAt: 0,
       outAt: 0,
@@ -51,8 +50,6 @@ describe('a new tab', () => {
       warmLast: null,
       warmMiss: 0,
       transcript: '',
-      ready: false,
-      killed: false,
       hook: null,
       prompt: null,
       reply: null,

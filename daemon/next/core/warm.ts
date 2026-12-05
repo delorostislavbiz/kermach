@@ -25,10 +25,6 @@ export interface WarmTab extends TabView {
   readonly warmLast: WarmMark | null;
   readonly sid: string;
   readonly agent: string;
-  readonly ready: boolean;
-  /** Input held for the tab while it sleeps or wakes; null — nothing is held. */
-  readonly wakeQ: readonly string[] | null;
-  readonly killed: boolean;
   readonly ptyExited: boolean;
   /** The menu of an agent is on the screen. */
   readonly menu: boolean;
@@ -119,27 +115,13 @@ export function mayWarm(tab: WarmTab, now: number, look: WarmLook): WarmStep {
   const on = warmOn(t.desc);
   // Отметка у значка (t2046): прогрев выключен — снять; пропуск, после которого человек работал, — уже неправда.
   if (t.warmLast && (!on || (t.warmLast.how === 'skip' && t.humanAt > t.warmLast.at))) show(null);
-  if (
-    !on ||
-    t.warmTurn ||
-    t.sleep ||
-    t.wakeQ ||
-    !t.ready ||
-    !by ||
-    t.state !== 'done' ||
-    t.menu ||
-    t.killed ||
-    t.ptyExited
-  ) {
+  if (!on || t.warmTurn || t.life._tag !== 'running' || !by || t.state !== 'done' || t.menu || t.ptyExited) {
     // Срок прогрева вышел, а Claude всё ещё отвечает или ждёт ответа на вопрос (t2046) — только отметка.
     if (
       on &&
       by &&
       !t.warmTurn &&
-      !t.sleep &&
-      !t.wakeQ &&
-      t.ready &&
-      !t.killed &&
+      t.life._tag === 'running' &&
       !t.ptyExited &&
       (t.state === 'working' || t.state === 'waiting') &&
       now - Math.max(t.humanAt, t.warmAt) >= t.warmMs

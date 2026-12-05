@@ -3,13 +3,21 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { Schema } from 'effect';
 import { SessionInfo } from '../../../daemon/next/core/protocol.ts';
-import { fellAsleep, maySleep, sleepBlockOf, sleepStuck, type SleepTab } from '../../../daemon/next/core/sleep.ts';
+import * as rules from '../../../daemon/next/core/sleep.ts';
+import { sleepBlockOf, type SleepTab } from '../../../daemon/next/core/sleep.ts';
+import { old, withLife, type Old } from './old-flags.ts';
+
+// The cases below are written with the flags of before S7.7 (ready, sleep, wakeQ, killed): see old-flags.ts.
+const maySleep = old(rules.maySleep);
+const sleepStuck = old(rules.sleepStuck);
+const fellAsleep = old(rules.fellAsleep);
 import { SLEEP_EXIT_MS } from '../../../daemon/next/core/state-rules.ts';
 
 const A = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
 const NOW = 10 * 3600_000;
 const MIN = 15;
-const tabOf = (o: Partial<SleepTab> = {}, meta: Record<string, unknown> = {}): SleepTab => ({
+const tabOf = (o: Old<SleepTab> = {}, meta: Record<string, unknown> = {}): SleepTab => withLife(flagsTab(o, meta));
+const flagsTab = (o: Old<SleepTab> = {}, meta: Record<string, unknown> = {}) => ({
   desc: {
     sid: 'sid-1',
     project: '',
@@ -87,7 +95,7 @@ describe('maySleep: is it time to put a Claude tab to sleep', () => {
     ['the tab is being closed', { killed: true }, MIN],
     ['the process has exited', { ptyExited: true }, MIN],
     ['the threshold has not passed', { humanAt: NOW - MIN * 60000 + 1 }, MIN],
-  ] as [string, Partial<SleepTab>, number][])('never when %s — and the screen is not read', (_name, o, min) => {
+  ] as [string, Old<SleepTab>, number][])('never when %s — and the screen is not read', (_name, o, min) => {
     expect(maySleep(tabOf(o), min, NOW, never)).toEqual(NONE);
   });
 
@@ -156,7 +164,7 @@ describe('sleepBlockOf: what at the bottom of the screen is in the way of sleep'
 });
 
 describe('sleepStuck: the exit of the tree did not come in time', () => {
-  const going = (o: Partial<SleepTab> = {}): SleepTab => tabOf({ sleep: 'going', sleepGen: 3, ...o });
+  const going = (o: Old<SleepTab> = {}): SleepTab => tabOf({ sleep: 'going', sleepGen: 3, ...o });
 
   it('the process lives: the sleep is cancelled, the held input goes to the process', () => {
     const step = sleepStuck(going({ wakeQ: ['ab', 'c\r'] }));

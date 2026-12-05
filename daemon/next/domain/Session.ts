@@ -44,6 +44,7 @@ import { fellAsleep, maySleep, sleepBlockOf, sleepStuck, type SleepTab } from '.
 import type { ProcessTreeApi } from '../infra/ProcessTree.ts';
 import type { TabTimers } from './TabRuntime.ts';
 import { newTab, type Tab, type WakeRecipe } from '../core/tab.ts';
+import { defectLine, holds, next, type LifeEvent } from '../core/life.ts';
 
 // Сколько строк прокрутки хранит копия экрана — как в daemon.js.
 const SCROLLBACK = 5000;
@@ -307,7 +308,7 @@ export class Session {
       case 'PtyExited':
         if (sig.gen !== this.tab.gen) return;
         // Усыпляемый claude вышел (t1751): вкладка, копия экрана и подписки остаются.
-        if (this.tab.sleep === 'going' && !this.tab.killed) return this.fellAsleep(sig.code);
+        if (this.tab.life._tag === 'falling') return this.fellAsleep(sig.code);
         return this.deps.onExit(this, sig.code);
       case 'Woke':
         if (sig.gen !== this.tab.gen) return;
@@ -352,19 +353,21 @@ export class Session {
     this.set({ desc: { ...this.tab.desc, ...fields } });
   }
 
-  /** The number of the root process is known (true) or the wait for it failed (false): the tab is in `list` or not. */
-  setReady(ready: boolean): void {
-    this.set({ ready });
+  /** The tab goes to its next stage (core/life.ts). An edge that is not in the table is a defect: one line in the journal. */
+  private move(ev: LifeEvent): void {
+    const m = next(this.tab.life, ev);
+    if (m.illegal) this.deps.log(defectLine(this.tab.sid, this.tab.life, ev));
+    this.set({ life: m.life });
+  }
+
+  /** The number of the root process is known: the tab is in `list` from now on. */
+  pidKnown(): void {
+    this.move({ _tag: 'PidKnown' });
   }
 
   /** The window showed the tab: «не смотрел» is off. */
   setSeen(): void {
     this.set({ unseen: false });
-  }
-
-  /** The tab is closed by the command kill: an exit with any code is not an error. */
-  setKilled(): void {
-    this.set({ killed: true });
   }
 
   get sid(): string {
@@ -452,7 +455,7 @@ export class Session {
   private view(): TabView {
     return {
       desc: this.tab.desc,
-      sleep: this.tab.sleep,
+      life: this.tab.life,
       pid: this.pty.pid,
       cols: this.tab.cols,
       rows: this.tab.rows,
@@ -471,7 +474,7 @@ export class Session {
 
   /** Ввод из окна или от плагина (write). Спящей вкладке и пока claude поднимается — придержать; иначе — в процесс. */
   input(d: string): void {
-    if (this.tab.sleep || this.tab.wakeQ) return this.hold(d);
+    if (holds(this.tab.life)) return this.hold(d);
     this.feed(d);
   }
 
@@ -493,7 +496,6 @@ export class Session {
       ...this.view(),
       sid: this.tab.sid,
       wakeArgs: this.tab.wake ? this.tab.wake.args : null,
-      wakeQ: this.tab.wakeQ,
       gen: this.tab.gen,
       wakeGen: this.tab.wakeGen,
       wakeInputGen: this.tab.wakeInputGen,
@@ -526,11 +528,8 @@ export class Session {
       ...this.view(),
       sid: this.tab.sid,
       agent: this.agent,
-      ready: this.tab.ready,
       canWake: !!this.tab.wake,
       wakeNote: this.tab.wake ? this.tab.wake.note : '',
-      wakeQ: this.tab.wakeQ,
-      killed: this.tab.killed,
       ptyExited: this.ptyExited,
       humanAt: this.humanAt(),
       warmOver: this.warmOver(now),
@@ -573,9 +572,6 @@ export class Session {
         warmLast: this.tab.warmLast,
         sid: this.tab.sid,
         agent: this.agent,
-        ready: this.tab.ready,
-        wakeQ: this.tab.wakeQ,
-        killed: this.tab.killed,
         ptyExited: this.ptyExited,
         menu: this.tab.menu,
         draft: this.tab.draft,
@@ -1026,7 +1022,7 @@ export class Session {
   }
 
   terminate(): Promise<void> {
-    this.set({ killed: true });
+    this.move({ _tag: 'Kill' });
     return this.killTree();
   }
 
@@ -1046,10 +1042,11 @@ export class Session {
    * Терминал кончился: таймеры снять, копию экрана закрыть. Журнал вкладки (t1059): meta.logPath от плагина — буфер
    * экрана простым текстом в файл; вывод до выхода дочитывается пустой записью.
    */
-  finish(): void {
+  finish(code = 0, state: 'exited' | 'error' = 'exited'): void {
     const { log } = this.deps;
     // The timers end with the lifetime of the tab (TabRuntime): nothing to stop by hand here.
-    this.set({ busyTimer: null, wakeQ: null });
+    this.set({ busyTimer: null });
+    this.move({ _tag: 'End', code, state });
     const logPath = (this.tab.desc.meta || {}).logPath;
     if (typeof logPath === 'string' && path.isAbsolute(logPath)) {
       this.term.write('', () => {

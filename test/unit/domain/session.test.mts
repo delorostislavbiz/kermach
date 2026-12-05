@@ -12,6 +12,7 @@ import { liveScreens } from '../../../daemon/next/infra/Screen.ts';
 import type { TreeTarget } from '../../../daemon/next/infra/ProcessTree.ts';
 import { fakePtys } from './fake-pty.ts';
 import { fakeTabFiles } from '../../fake-tab-files.ts';
+import { flagsOf } from '../core/old-flags.ts';
 import { plainTimers } from './plain-timers.ts';
 
 const load = createRequire(import.meta.url);
@@ -20,6 +21,8 @@ const screens = liveScreens({
   Unicode11Addon: load('@xterm/addon-unicode11').Unicode11Addon,
   SerializeAddon: load('@xterm/addon-serialize').SerializeAddon,
 });
+/** '' — awake, 'going' — the tree is being killed for the sleep, 'asleep' — no process: the stage of the tab in the words of before S7.7. */
+const sleepOf = (s: Session): string => flagsOf(s.tab.life).sleep;
 const CONVERSATION = '66666666-7777-4888-8999-aaaaaaaaaaaa';
 
 function world(o: Record<string, unknown> = {}, sleepMin = 0, failSpawn = '') {
@@ -63,7 +66,11 @@ function world(o: Record<string, unknown> = {}, sleepMin = 0, failSpawn = '') {
     pty: ptys.api,
     screens,
     files: w.files,
-    log: (m) => void w.logs.push(m),
+    log: (m) => {
+      w.logs.push(m);
+      // A transition of the life of the tab that is not in the table (core/life.ts) is a defect: the test fails.
+      if (m.includes('ДЕФЕКТ')) throw new Error(m);
+    },
     tree: {
       kill: (t) => {
         w.kills.push(t);
@@ -92,7 +99,7 @@ function world(o: Record<string, unknown> = {}, sleepMin = 0, failSpawn = '') {
     spawnError: (m) => `не запустился: ${m}`,
   };
   w.s = new Session({ file: 'shell.exe', args: ['-x'], cwd: os.tmpdir(), cols: 80, rows: 24, title: 't', ...o }, deps);
-  w.s.setReady(true);
+  w.s.pidKnown();
   return w;
 }
 const peer = (): Peer & { sent: any[]; replies: any[] } => {
@@ -138,6 +145,17 @@ describe('Session on a fake terminal process', () => {
     expect(o.env.KERMACH_HOOK_TOKEN).toBe('token-of-the-daemon');
     expect(o.env.KERMACH_HOOK_PORT).toBe('4321');
     expect(w.s.info()).toMatchObject({ sid: w.s.sid, pid: w.ptys.made[0]!.pid, cols: 80, rows: 24, attached: 0 });
+  });
+
+  it('a step of the life of the tab that is not in the table (core/life.ts): the stage is kept and the defect is written into the journal', () => {
+    const w = world();
+    // The number of the process is known already: it cannot become known again. The journal of this world throws on
+    // a defect line, so that no test passes over one.
+    expect(() => w.s.pidKnown()).toThrow('ДЕФЕКТ — перехода жизни вкладки нет в таблице: running + PidKnown');
+    expect(w.logs.at(-1)).toBe(
+      `терминал ${w.s.sid}: ДЕФЕКТ — перехода жизни вкладки нет в таблице: running + PidKnown`,
+    );
+    expect(w.s.tab.life).toEqual({ _tag: 'running' });
   });
 
   it('a spawn error leaves no session', () => {
@@ -275,15 +293,32 @@ describe('Session on a fake terminal process', () => {
     it('"done" longer than the threshold: the tree is killed, the exit makes the tab asleep, not exited', async () => {
       const w = await asleep();
       const first = w.ptys.made[0]!;
-      expect(w.s.tab.sleep).toBe('going');
+      expect(sleepOf(w.s)).toBe('going');
       expect(w.kills.map((k) => k.pid)).toEqual([first.pid]);
       first.exit(0);
       await tick();
-      expect(w.s.tab.sleep).toBe('asleep');
+      expect(sleepOf(w.s)).toBe('asleep');
       expect(w.exits).toEqual([]);
       expect(w.s.info()).toMatchObject({ asleep: true, pid: 0 });
       expect(w.events.at(-1)).toMatchObject({ ev: 'updated', session: { asleep: true } });
       expect(await text(w.s)).toContain('[спит]');
+    });
+
+    // As it is since t1751, kept by S7.7 and reported to the owner of the plan: the only path on which a tab that is
+    // being closed still becomes asleep.
+    it('closed while falling asleep, the process is gone and its exit event does not come: 15 s later the tab is counted asleep; the exit event ends it', async () => {
+      const w = await asleep();
+      const first = w.ptys.made[0]!;
+      void w.s.terminate();
+      first.vanish();
+      await settle(16000);
+      expect(w.logs.some((l) => l.includes('считаю уснувшим'))).toBe(true);
+      expect(sleepOf(w.s)).toBe('asleep');
+      expect(w.s.tab.life._tag).toBe('closing');
+      expect(w.exits).toEqual([]);
+      first.exit(0);
+      await tick();
+      expect(w.exits).toEqual([0]);
     });
 
     // The daemon closes the lifetime of a tab inside its dispatcher, so the release must not wait for a kill there:
@@ -312,7 +347,7 @@ describe('Session on a fake terminal process', () => {
       expect(w.ptys.made.length).toBe(2);
       const second = w.ptys.made[1]!;
       expect(argsOf(second.opts.args)).toContain(`--resume ${CONVERSATION}`);
-      expect(w.s.tab.sleep).toBe('');
+      expect(sleepOf(w.s)).toBe('');
       expect(first.writes).toEqual([]);
       expect(second.writes).toEqual([]);
       // The new claude draws and goes quiet: the held text goes in, Enter apart from it.
@@ -343,7 +378,7 @@ describe('Session on a fake terminal process', () => {
       expect(shown).toContain('new screen');
       expect(shown).not.toContain('OUTPUT OF THE DEAD PROCESS');
       expect(w.exits).toEqual([]);
-      expect(w.s.tab.sleep).toBe('');
+      expect(sleepOf(w.s)).toBe('');
       second.exit(1);
       await tick();
       expect(w.exits).toEqual([1]);
@@ -355,7 +390,7 @@ describe('Session on a fake terminal process', () => {
       w.s.input('typed while going to sleep\r');
       expect(first.writes).toEqual([]);
       await settle(60000);
-      expect(w.s.tab.sleep).toBe('');
+      expect(sleepOf(w.s)).toBe('');
       expect(w.ptys.made.length).toBe(1);
       expect(first.writes).toEqual(['typed while going to sleep\r']);
       expect(w.logs.some((l) => l.includes('сон отменён'))).toBe(true);
@@ -376,7 +411,7 @@ describe('Session on a fake terminal process', () => {
       w.s.maySleep(Date.now());
       w.ptys.made[0]!.exit(0);
       await tick();
-      expect(w.s.tab.sleep).toBe('asleep');
+      expect(sleepOf(w.s)).toBe('asleep');
       return w;
     };
 
@@ -431,11 +466,11 @@ describe('Session on a fake terminal process', () => {
       w.s.maySleep(Date.now());
       w.ptys.made[1]!.exit(0);
       await tick();
-      expect(w.s.tab.sleep).toBe('asleep');
+      expect(sleepOf(w.s)).toBe('asleep');
       w.s.input('\r');
       expect(w.ptys.made.length).toBe(3);
       await settle(1000);
-      const window = (w.s as unknown as { spawnTo: number }).spawnTo;
+      const window = w.s.tab.spawnTo;
       const risen = w.logs.filter((l) => l.includes('claude поднялся')).length;
       expect(ended).toBe(false);
       // Now the number of the second process comes: a signal of a process that is not the tab's any more.
@@ -443,7 +478,7 @@ describe('Session on a fake terminal process', () => {
       release();
       await settle(100);
       expect(ended).toBe(true);
-      expect((w.s as unknown as { spawnTo: number }).spawnTo).toBe(window);
+      expect(w.s.tab.spawnTo).toBe(window);
       expect(w.logs.filter((l) => l.includes('claude поднялся')).length).toBe(risen);
       expect(w.s.info().pid).toBe(w.ptys.made[2]!.pid);
     });
@@ -858,7 +893,7 @@ describe('Session on a fake terminal process', () => {
     await settle(61000);
     // The tree is being killed, the exit has not come: the timer of a stuck sleep is running.
     w.s.maySleep(Date.now());
-    expect(w.s.tab.sleep).toBe('going');
+    expect(sleepOf(w.s)).toBe('going');
     expect(w.timers.names()).toEqual(['sleep-stuck']);
     // What the daemon does when a tab is over: finish, then the Scope of the tab is closed (test/domain/tab-runtime).
     w.s.finish();

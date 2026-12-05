@@ -160,6 +160,10 @@ export async function teardown(): Promise<string[]> {
   for (const d of live)
     spawnSync('taskkill', ['/T', '/F', '/PID', String(d.pid)], { stdio: 'ignore', windowsHide: true });
   await sleep(300);
+  // A transition of the life of a tab that is not in the table (daemon/next/core/life.ts) is a defect of the daemon.
+  const defects = daemonLog()
+    .split('\n')
+    .filter((l) => l.includes('ДЕФЕКТ'));
   const left = leftovers();
   for (const l of left)
     spawnSync('taskkill', ['/T', '/F', '/PID', l.split(' ')[0]], { stdio: 'ignore', windowsHide: true });
@@ -168,5 +172,6 @@ export async function teardown(): Promise<string[]> {
   } catch {
     // a log may still be open for a moment; the folder is in TEMP
   }
+  if (defects.length) throw new Error(`a defect in the journal of the daemon:\n${defects.join('\n')}`);
   return left;
 }

@@ -2,6 +2,7 @@
 // was given, that the two clocks are not mixed, that the frame of `updated` is finished inside the step, that the tail
 // of the transcript comes from the caller. The behaviour itself is pinned by test/domain/hooks.test.mts.
 import { describe, expect, it } from 'vite-plus/test';
+import { RUNNING } from '../../../daemon/next/core/life.ts';
 import { Schema } from 'effect';
 import { hookStep, type HookTab } from '../../../daemon/next/core/hook-step.ts';
 import { SessionInfo } from '../../../daemon/next/core/protocol.ts';
@@ -28,7 +29,7 @@ const tabOf = (meta: Record<string, unknown>, o: Partial<HookTab> = {}): HookTab
     autoTitle: '',
     titleManual: false,
   },
-  sleep: '',
+  life: RUNNING,
   pid: 4001,
   cols: 80,
   rows: 24,

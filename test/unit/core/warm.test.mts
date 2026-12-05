@@ -6,6 +6,7 @@ import { inputBox } from '../../../daemon/next/core/input-box.ts';
 import { SessionInfo } from '../../../daemon/next/core/protocol.ts';
 import { WARM_TEXT } from '../../../daemon/next/core/state-rules.ts';
 import { mayWarm, warmBy, type WarmLook, type WarmTab } from '../../../daemon/next/core/warm.ts';
+import { withLife, type Old } from './old-flags.ts';
 
 const A = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
 const NOW = 20 * 3600_000;
@@ -13,7 +14,9 @@ const WARM_MS = 50 * 60000;
 const LINE = '─'.repeat(40);
 const BOX = ['answer of claude', LINE, '❯', LINE];
 const NO_BOX = ['Do you want to proceed?', '❯ 1. Yes', '  2. No'];
-const tabOf = (o: Partial<WarmTab> = {}, meta: Record<string, unknown> = {}): WarmTab => ({
+// The cases below are written with the flags of before S7.7 (ready, sleep, wakeQ, killed): see old-flags.ts.
+const tabOf = (o: Old<WarmTab> = {}, meta: Record<string, unknown> = {}): WarmTab => withLife(flagsTab(o, meta));
+const flagsTab = (o: Old<WarmTab> = {}, meta: Record<string, unknown> = {}) => ({
   desc: {
     sid: 'sid-1',
     project: '',
@@ -151,7 +154,7 @@ describe('mayWarm: who is warmed', () => {
     ['the process has exited', { ptyExited: true }, {}],
     ['the tab has no state', { state: '' }, {}],
     ['the tab is in error', { state: 'error' }, {}],
-  ] as [string, Partial<WarmTab>, Record<string, unknown>][])('never when %s — nothing is read', (_name, o, meta) => {
+  ] as [string, Old<WarmTab>, Record<string, unknown>][])('never when %s — nothing is read', (_name, o, meta) => {
     expect(mayWarm(tabOf(o, meta), NOW, never)).toEqual(NONE);
   });
 

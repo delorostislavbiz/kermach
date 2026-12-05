@@ -1,6 +1,7 @@
 // `tabInfo` (plan 03 S7): what the clients are told about a tab, as a pure function, checked against the wire
 // contract of core/protocol.ts.
 import { describe, expect, it } from 'vite-plus/test';
+import { RUNNING } from '../../../daemon/next/core/life.ts';
 import { Schema } from 'effect';
 import { SessionInfo } from '../../../daemon/next/core/protocol.ts';
 import { tabAgent, tabInfo, warmOn, type TabView } from '../../../daemon/next/core/tab-info.ts';
@@ -21,7 +22,7 @@ const desc = (meta: unknown = {}): Record<string, unknown> => ({
 });
 const view = (o: Partial<TabView> = {}): TabView => ({
   desc: desc(),
-  sleep: '',
+  life: RUNNING,
   pid: 4001,
   cols: 80,
   rows: 24,
@@ -63,13 +64,13 @@ describe('tabInfo', () => {
   });
 
   it('falling asleep: already `asleep` for the windows, the number of the process being killed is still shown', () => {
-    const info = tabInfo(view({ sleep: 'going', state: 'done' }));
+    const info = tabInfo(view({ life: { _tag: 'falling', held: null }, state: 'done' }));
     fits(info);
     expect(info).toMatchObject({ asleep: true, pid: 4001 });
   });
 
   it('asleep: no process, the number is 0; the state stays', () => {
-    const info = tabInfo(view({ sleep: 'asleep', state: 'done' }));
+    const info = tabInfo(view({ life: { _tag: 'asleep', held: null }, state: 'done' }));
     fits(info);
     expect(info).toMatchObject({ asleep: true, pid: 0, state: 'done' });
   });

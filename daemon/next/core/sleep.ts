@@ -17,6 +17,7 @@ import {
 } from './actions.ts';
 import { BG_TASKS, LIMIT_LINE, SLEEP_EXIT_MS } from './state-rules.ts';
 import { tabInfo, warmOn, type TabView } from './tab-info.ts';
+import { acting, heldOf, move, type Life } from './life.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -27,14 +28,9 @@ export const PTY_TIMERS = ['busy-timer', 'jolt', 'jolt-back', 'warm-enter'] as c
 export interface SleepTab extends TabView {
   readonly sid: string;
   readonly agent: string;
-  /** The process has started (its number is known). */
-  readonly ready: boolean;
   /** The tab has a recipe of waking up; `wakeNote` is the line shown on the screen of an asleep tab. */
   readonly canWake: boolean;
   readonly wakeNote: string;
-  /** Input held for the tab while it sleeps or wakes; null — nothing is held. */
-  readonly wakeQ: readonly string[] | null;
-  readonly killed: boolean;
   readonly ptyExited: boolean;
   /** The last real turn, input or wake-up, ms. */
   readonly humanAt: number;
@@ -54,11 +50,10 @@ export interface SleepTab extends TabView {
 
 export interface SleepStep {
   readonly patch: {
-    sleep?: '' | 'going' | 'asleep';
+    life?: Life;
     sleepGen?: number;
     sleepSkip?: string;
     warmSkip?: string;
-    wakeQ?: null;
     busyTimer?: null;
   };
   readonly actions: readonly TabAction[];
@@ -86,13 +81,10 @@ export function sleepBlockOf(lines: readonly string[]): string {
 export function maySleep(t: SleepTab, sleepMin: number, now: number, block: () => string): SleepStep {
   if (
     !(sleepMin > 0) ||
-    t.sleep ||
-    t.wakeQ ||
-    !t.ready ||
+    t.life._tag !== 'running' ||
     !t.canWake ||
     t.agent !== 'claude' ||
     t.state !== 'done' ||
-    t.killed ||
     t.ptyExited
   )
     return NONE;
@@ -118,9 +110,11 @@ export function maySleep(t: SleepTab, sleepMin: number, now: number, block: () =
   }
   // Усыпить: погасить дерево claude. Выход pty придёт своим сигналом — там fellAsleep.
   patch.sleepSkip = '';
-  patch.sleep = 'going';
+  const fall = move(t, { _tag: 'Fall' });
+  patch.life = fall.life;
   patch.sleepGen = t.gen;
   actions.push(
+    ...fall.actions,
     logLine(
       `терминал ${t.sid}: «готово» дольше ${sleepMin} мин — усыпляю claude: дерево pid ${t.pid}, разговор ${meta.claudeSessionId}`,
     ),
@@ -132,7 +126,7 @@ export function maySleep(t: SleepTab, sleepMin: number, now: number, block: () =
 
 /** Выход усыпляемого дерева не пришёл за SLEEP_EXIT_MS. */
 export function sleepStuck(t: SleepTab): SleepStep {
-  if (t.gen !== t.sleepGen || t.sleep !== 'going') return NONE;
+  if (t.gen !== t.sleepGen || acting(t.life)._tag !== 'falling') return NONE;
   if (t.ptyExited) {
     const fell = fellAsleep(t, -1);
     return {
@@ -143,10 +137,12 @@ export function sleepStuck(t: SleepTab): SleepStep {
       ],
     };
   }
-  const q = t.wakeQ;
+  const q = heldOf(t.life);
+  const awake = move(t, { _tag: 'SleepCancelled' });
   return {
-    patch: { sleep: '', wakeQ: null },
+    patch: { life: awake.life },
     actions: [
+      ...awake.actions,
       logLine(`терминал ${t.sid}: claude не вышел за ${SLEEP_EXIT_MS} мс — сон отменён, вкладка работает как была`),
       ...(q && q.length ? [feed(q.join(''))] : []),
     ],
@@ -158,9 +154,12 @@ export function sleepStuck(t: SleepTab): SleepStep {
  * будит сразу.
  */
 export function fellAsleep(t: SleepTab, code: number): SleepStep {
+  const slept = move(t, { _tag: 'Slept' });
+  const q = heldOf(t.life);
   return {
-    patch: { busyTimer: null, sleep: 'asleep' },
+    patch: { busyTimer: null, life: slept.life },
     actions: [
+      ...slept.actions,
       dropTimer('sleep-stuck'),
       // The process is gone: the timers that belong to it go with it (design note §7a [D]).
       ...PTY_TIMERS.map(dropTimer),
@@ -169,8 +168,8 @@ export function fellAsleep(t: SleepTab, code: number): SleepStep {
       output(
         `\x1b[?1004l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?1015l\x1b[?6l\x1b[r\x1b[${t.rows};1H\x1b[0m\r\n\x1b[2m[${t.wakeNote}]\x1b[0m`,
       ),
-      broadcast({ ev: 'updated', session: tabInfo({ ...t, sleep: 'asleep' }) }),
-      ...(t.wakeQ && t.wakeQ.length ? [wakeUp()] : []),
+      broadcast({ ev: 'updated', session: tabInfo({ ...t, life: slept.life }) }),
+      ...(q && q.length ? [wakeUp()] : []),
     ],
   };
 }

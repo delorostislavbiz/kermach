@@ -4,22 +4,23 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { Schema } from 'effect';
 import { SessionInfo } from '../../../daemon/next/core/protocol.ts';
-import {
-  hold,
-  wakeFailed,
-  wakeLook,
-  wakeSpawned,
-  wakeStart,
-  wakeStep,
-  woke,
-  type WakeTab,
-} from '../../../daemon/next/core/wake.ts';
+import * as rules from '../../../daemon/next/core/wake.ts';
+import { wakeSpawned, woke, type WakeTab } from '../../../daemon/next/core/wake.ts';
+import { old, withLife, type Old } from './old-flags.ts';
+
+// The cases below are written with the flags of before S7.7 (ready, sleep, wakeQ, killed): see old-flags.ts.
+const hold = old(rules.hold);
+const wakeStart = old(rules.wakeStart);
+const wakeFailed = old(rules.wakeFailed);
+const wakeLook = old(rules.wakeLook);
+const wakeStep = old(rules.wakeStep);
 
 const A = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
 const NOW = 500_000;
 const CR = String.fromCharCode(13);
 const ESC = String.fromCharCode(27);
-const tabOf = (o: Partial<WakeTab> = {}, meta: Record<string, unknown> = {}): WakeTab => ({
+const tabOf = (o: Old<WakeTab> = {}, meta: Record<string, unknown> = {}): WakeTab => withLife(flagsTab(o, meta));
+const flagsTab = (o: Old<WakeTab> = {}, meta: Record<string, unknown> = {}) => ({
   desc: {
     sid: 'sid-1',
     project: '',
@@ -148,7 +149,7 @@ describe('the two outcomes of the start', () => {
 });
 
 describe('wakeLook: is the claude that is waking up ready for the held input', () => {
-  const waking = (o: Partial<WakeTab> = {}): WakeTab => tabOf({ sleep: '', wakeQ: [`hi${CR}`], ...o });
+  const waking = (o: Old<WakeTab> = {}): WakeTab => tabOf({ sleep: '', wakeQ: [`hi${CR}`], ...o });
 
   it('not yet: nothing printed, no status line, the ceiling is far', () => {
     expect(wakeLook(waking(), NOW)).toEqual(NONE);
@@ -164,7 +165,7 @@ describe('wakeLook: is the claude that is waking up ready for the held input', (
     ['30 s have passed', { wakeT0: NOW - 30000 }, 'потолок ожидания'],
     ['the process is gone', { ptyExited: true }, 'потолок ожидания'],
     ['another process runs already', { gen: 3 }, 'потолок ожидания'],
-  ] as [string, Partial<WakeTab>, string][])('ready when %s: the looks stop', (_name, o, why) => {
+  ] as [string, Old<WakeTab>, string][])('ready when %s: the looks stop', (_name, o, why) => {
     const t = waking(o);
     const step = wakeLook(t, NOW);
     expect(step.actions[0]).toEqual({ _tag: 'DropTimer', name: 'wake-look' });
@@ -191,7 +192,8 @@ describe('wakeLook: is the claude that is waking up ready for the held input', (
       expect(step.patch).toEqual({ wakeQ: null });
       expect(tags(step)).toEqual(['DropTimer', 'Log']);
     }
-    expect(wakeLook(waking({ statusAt: NOW - 500, wakeQ: null }), NOW).patch).toEqual({ wakeQ: null });
+    // Nothing was held and nothing is: the stage does not change (before S7.7 the patch said `wakeQ: null` again).
+    expect(wakeLook(waking({ statusAt: NOW - 500, wakeQ: null }), NOW).patch).toEqual({});
   });
 
   it('the pieces belong to the process the wake-up was for: started for another one, nothing is given', () => {
@@ -224,8 +226,22 @@ describe('wakeStep: one piece of the held input', () => {
   it.each([
     ['another process runs', { gen: 3 }],
     ['the process is gone', { ptyExited: true }],
-    ['nothing is held', { wakeQ: null }],
-  ] as [string, Partial<WakeTab>][])('the rest is dropped when %s', (_name, o) => {
+  ] as [string, Old<WakeTab>][])('the rest is dropped when %s', (_name, o) => {
     expect(wakeStep(tabOf({ sleep: '', wakeQ: ['rest'], ...o }))).toEqual({ patch: { wakeQ: null }, actions: [] });
+  });
+
+  // A late piece timer of an earlier wake-up: what is held is dropped whatever the tab does now.
+  it.each([
+    ['the tab falls asleep again', { sleep: 'going' }],
+    ['the tab is asleep again', { sleep: 'asleep' }],
+  ] as [string, Old<WakeTab>][])('the rest is dropped when the process is gone and %s', (_name, o) => {
+    expect(wakeStep(tabOf({ wakeQ: ['rest'], ptyExited: true, ...o }))).toEqual({
+      patch: { wakeQ: null },
+      actions: [],
+    });
+  });
+
+  it('nothing is held: nothing is given and the stage does not change', () => {
+    expect(wakeStep(tabOf({ sleep: '', wakeQ: null }))).toEqual({ patch: {}, actions: [] });
   });
 });
