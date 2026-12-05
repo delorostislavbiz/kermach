@@ -45,6 +45,8 @@ export interface TabHandle {
   readonly info: () => Record<string, any>;
   /** Close the tab: it goes to `closing`, the tree of its process is killed. */
   readonly terminate: () => Promise<void>;
+  /** The first half of `terminate` alone: the tab goes to `closing`. The one who calls kills the tree (`shell.kill`). */
+  readonly close: () => void;
   /**
    * The tab is over: its record leaves the map of the daemon. What still reads it after that (a journal line about a
    * tab that ended early, a signal that was already on its way) reads the record as it was left.
@@ -63,6 +65,11 @@ export interface TabDeps {
    * back, on the turn of the dispatcher. The record is there from the start of `openTab` until `over`.
    */
   readonly tabs: Map<string, Tab>;
+  /**
+   * The record of a tab that is over is about to be written: it is not in the map any more, so the one who watches
+   * the map (infra/Probe.ts) is told here.
+   */
+  readonly wrote: (what: string) => void;
   /** Процесс терминала (infra/Pty.ts) и копия экрана (infra/Screen.ts). */
   readonly pty: PtyApi;
   readonly screens: ScreensApi;
@@ -214,8 +221,10 @@ export function openTab(o: any, deps: TabDeps): TabHandle {
 
   const send = (msg: TabMsg): void => {
     const step = update(cur(), msg, env());
-    if (left) left = step.tab;
-    else deps.tabs.set(sid, step.tab);
+    if (left) {
+      deps.wrote('the record of a tab that is over');
+      left = step.tab;
+    } else deps.tabs.set(sid, step.tab);
     run(step.commands);
   };
 
@@ -371,6 +380,7 @@ export function openTab(o: any, deps: TabDeps): TabHandle {
       send({ _tag: 'Kill' });
       return shell.kill();
     },
+    close: () => send({ _tag: 'Kill' }),
     over: () => {
       left = cur();
       deps.tabs.delete(sid);

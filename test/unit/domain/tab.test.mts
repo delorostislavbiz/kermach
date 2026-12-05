@@ -155,6 +155,7 @@ function world(o: Record<string, unknown> = {}, sleepMin = 0, failSpawn = '') {
     shuttingDown: () => w.stopping,
     alive: () => w.listed,
     tabs: w.tabs,
+    wrote: () => {},
     whenPid: (known, then) =>
       void Effect.runFork(Deferred.await(known).pipe(Effect.andThen(Effect.sync(then)), Effect.ignore)),
     sleepMin: () => sleepMin,

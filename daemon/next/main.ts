@@ -17,6 +17,7 @@ import { Host, liveHost } from './infra/Host.ts';
 import { Log, openLog, type LogFn } from './infra/Log.ts';
 import { PipeServer, livePipeServer } from './infra/PipeServer.ts';
 import { ProcessTree, liveProcessTree } from './infra/ProcessTree.ts';
+import { DaemonProbe, noProbe } from './infra/Probe.ts';
 import { Pty, livePty } from './infra/Pty.ts';
 import { Screens, liveScreens } from './infra/Screen.ts';
 import { TabFiles, liveTabFiles } from './infra/TabFiles.ts';
@@ -89,6 +90,7 @@ const DaemonLive = Layer.mergeAll(
   ),
   Layer.succeed(PipeServer, livePipeServer({ pipe: PIPE, legacyPipe: LEGACY_PIPE, log, lineReader, frame })),
   Layer.succeed(HookServer, liveHookServer({ log, token: hookToken })),
+  Layer.succeed(DaemonProbe, noProbe),
   Layer.succeed(Pty, pty),
   Layer.succeed(Screens, screens),
   Layer.succeed(TabFiles, liveTabFiles()),

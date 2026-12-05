@@ -17,6 +17,7 @@ import { Host } from './infra/Host.ts';
 import { Log } from './infra/Log.ts';
 import { PipeServer, type ClientPort } from './infra/PipeServer.ts';
 import { ProcessTree, TREE_KILL_MS } from './infra/ProcessTree.ts';
+import { DaemonProbe } from './infra/Probe.ts';
 import { Pty } from './infra/Pty.ts';
 import { Screens } from './infra/Screen.ts';
 import { asleep, closing, listed } from './core/life.ts';
@@ -92,6 +93,7 @@ export const daemon = Effect.gen(function* () {
   const tabRuntimes = yield* TabRuntimes;
   const hookFiles = yield* HookFilesService;
   const CONFIG = yield* DaemonConfig;
+  const probe = yield* DaemonProbe;
   const IDLE_MS = CONFIG.idleMs;
   const SLEEP_ENV = CONFIG.sleepEnv;
   const WARM_MS = CONFIG.warmMs;
@@ -118,15 +120,17 @@ export const daemon = Effect.gen(function* () {
   const fork = yield* FiberMap.runtime(loops)<never>();
   const stop = (name: string): void => void Effect.runFork(FiberMap.remove(loops, name));
   const stopped = yield* Deferred.make<void>();
-  const clients = new Set<Conn>();
-  const sessions = new Map<string, TabHandle>();
+  // One writer (docs/answers-03-s6b.md §3): these collections and the cells `sleepMin` and `shuttingDown` change only
+  // in a turn of the dispatcher. The probe of the tests reports a write outside one as a defect.
+  const clients = probe.set('clients', new Set<Conn>());
+  const sessions = probe.map('handles', new Map<string, TabHandle>());
   /**
    * The records of the tabs (plan 03 S6b): the state of every tab whose lifetime is open, by its sid. A tab reads and
    * writes its record here, and only on the turn of the dispatcher.
    */
-  const tabs = new Map<string, Tab>();
+  const tabs = probe.map('tabs', new Map<string, Tab>());
   /** The lifetime of every tab that was started (plan 03 S4): closed when the tab is over. */
-  const runtimes = new Map<TabHandle, TabRuntime>();
+  const runtimes = probe.map('runtimes', new Map<TabHandle, TabRuntime>());
   /** The tabs the limit of D-003 ended: what their process still sends is dropped. */
   const capped = new WeakSet<TabHandle>();
   const hookToken = host.hookToken;
@@ -149,6 +153,22 @@ export const daemon = Effect.gen(function* () {
   let shuttingDown = false;
   let idle: Fiber.Fiber<unknown, unknown> | null = null;
 
+  /**
+   * The answers of the long commands — `read`, the snapshot of `attach`, the check of the Codex hook — are written
+   * where the result comes, not in a turn (docs/answers-03-s6b.md §2: a snapshot that went through the inbox could
+   * reach the window after `data` that follows it). They write to sockets only. A throw there must not be lost or
+   * stop anything: the answers of `read` and of the hook check go through `late` — the line of a turn that failed,
+   * and the daemon goes on; the snapshot has the guard of the screen (infra/Screen.ts, t633) with its own line.
+   */
+  const late =
+    <A extends unknown[]>(f: (...a: A) => void) =>
+    (...a: A): void => {
+      try {
+        f(...a);
+      } catch (e) {
+        log(`необработанная ошибка: ${(e as Error)?.stack || e}`);
+      }
+    };
   // Node callbacks only put signals into the inbox; one fiber below applies them in order.
   const taken = yield* pipe.listen((port) => {
     const c: Conn = { port, ready: false, role: '', name: '', peer: null as unknown as Peer };
@@ -223,6 +243,7 @@ export const daemon = Effect.gen(function* () {
   /** Канал — первым: иначе новое окно, подключившись во время остановки, получит «канал к демону закрыт». */
   const shutdown = Effect.gen(function* () {
     if (shuttingDown) return;
+    probe.write('stopping');
     shuttingDown = true;
     pipe.close();
     hookServer.close();
@@ -235,7 +256,7 @@ export const daemon = Effect.gen(function* () {
         Effect.andThen(
           Effect.promise(async () => {
             try {
-              await s.terminate();
+              await s.shell.kill();
             } catch (e) {
               log(`терминал ${s.sid}: остановка дерева упала — ${((e as Error) && (e as Error).stack) || e}`);
             }
@@ -244,8 +265,16 @@ export const daemon = Effect.gen(function* () {
       );
     const closing = [...sessions.values()];
     for (const c of clients) c.port.end();
-    // Each tab is closed by its own fiber, started at once: a tab whose number is known has its tree killed in this
-    // turn, right after the connections are ended; the others — when their number comes.
+    // Every tab is closed here, in this turn: its record is written by the dispatcher, as every other one. The tree
+    // is killed by a fiber of the tab, started at once: a tab whose number is known has its tree killed in this
+    // turn too, right after the connections are ended; the others — when their number comes.
+    for (const s of closing) {
+      try {
+        s.close();
+      } catch (e) {
+        log(`терминал ${s.sid}: остановка дерева упала — ${((e as Error) && (e as Error).stack) || e}`);
+      }
+    }
     const trees: Fiber.Fiber<void>[] = [];
     for (const s of closing) trees.push(yield* Effect.forkChild(down(s), { startImmediately: true }));
     // Выход — только после taskkill: он ребёнок демона и с выходом демона гибнет раньше, чем дойдёт до внуков (t72).
@@ -438,8 +467,8 @@ export const daemon = Effect.gen(function* () {
             void tabOf(k.sid)
               .shell.read(k.format)
               .then(
-                (text) => reply(c, id, { text }),
-                () => fail(c, id, 'вывод не прочитан'),
+                late((text) => reply(c, id, { text })),
+                late(() => fail(c, id, 'вывод не прочитан')),
               );
             break;
           }
@@ -462,14 +491,15 @@ export const daemon = Effect.gen(function* () {
             yield* onExited(tabOf(k.sid), 0, false);
             break;
           case 'SleepMin':
+            probe.write('sleepMin');
             sleepMin = k.min;
             planSleep();
             break;
           case 'CheckCodexHook': {
             const { id } = k;
             void hookFiles.codexHookCheck(codexHookArgs, k.file, [...k.pre], k.cwd, k.again).then(
-              (r) => reply(c, id, { args: r.args, check: r }),
-              (e) => fail(c, id, String(e)),
+              late((r) => reply(c, id, { args: r.args, check: r })),
+              late((e) => fail(c, id, String(e))),
             );
             break;
           }
@@ -518,6 +548,7 @@ export const daemon = Effect.gen(function* () {
             s = openTab(msg, {
               tabs,
               whenPid,
+              wrote: probe.write,
               pty,
               screens,
               files,
@@ -609,9 +640,13 @@ export const daemon = Effect.gen(function* () {
    */
   const guarded = (sig: Signal): Effect.Effect<void> =>
     Effect.suspend(() => {
+      probe.enter();
       turnAt = clockNow();
       return apply(sig);
-    }).pipe(Effect.catchDefect((e) => Effect.sync(() => log(`необработанная ошибка: ${(e as Error)?.stack || e}`))));
+    }).pipe(
+      Effect.ensuring(Effect.sync(probe.leave)),
+      Effect.catchDefect((e) => Effect.sync(() => log(`необработанная ошибка: ${(e as Error)?.stack || e}`))),
+    );
   yield* Effect.forkChild(Effect.forever(Queue.take(inbox).pipe(Effect.flatMap(guarded))));
   yield* Deferred.await(stopped);
   // The looks and a pending save end with the daemon.

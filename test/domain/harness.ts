@@ -17,6 +17,7 @@ import { Host } from '../../daemon/next/infra/Host.ts';
 import { Log } from '../../daemon/next/infra/Log.ts';
 import { PipeServer, type ClientHandlers, type ClientPort } from '../../daemon/next/infra/PipeServer.ts';
 import { ProcessTree, type TreeTarget } from '../../daemon/next/infra/ProcessTree.ts';
+import { DaemonProbe, type DaemonProbeApi } from '../../daemon/next/infra/Probe.ts';
 import { Pty } from '../../daemon/next/infra/Pty.ts';
 import { Screens, liveScreens } from '../../daemon/next/infra/Screen.ts';
 import { SessionStores, makeSessionStore } from '../../daemon/next/infra/SessionStore.ts';
@@ -51,6 +52,8 @@ export interface TestClient {
   readonly hello: (role?: string) => Promise<any>;
   /** The client goes away. */
   readonly close: () => void;
+  /** From now on a write of the daemon to this client throws this message; null — writes work again. */
+  readonly breakWrites: (message: string | null) => void;
 }
 
 export interface World {
@@ -78,6 +81,8 @@ export interface World {
   readonly tabFiles: FakeTabFiles;
   /** Lifetimes of tabs (TabRuntime) the daemon opened and closed. */
   readonly lifetimes: { open: number; closed: number };
+  /** The sizes of the collections the daemon told its probe about (infra/Probe.ts), by name. */
+  readonly sizes: () => Record<string, number>;
   /** Everything the daemon did that the outside can see, in order (frames, pty, kills, log, disk), with run-specific values named. */
   readonly trace: () => string[];
   /**
@@ -212,6 +217,7 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
       if (!onConnect) throw new Error('the daemon does not listen');
       let handlers: ClientHandlers | null = null;
       let closed = false;
+      let broken: string | null = null;
       const who = `client ${++clientSeq}`;
       const c: TestClient = {
         frames: [],
@@ -230,10 +236,14 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
           closed = true;
           handlers?.close();
         },
+        breakWrites: (message) => {
+          broken = message;
+        },
       };
       handlers = onConnect({
         send: (msg) => {
           if (closed) return;
+          if (broken !== null) throw new Error(broken);
           c.frames.push(JSON.parse(JSON.stringify(msg)));
           note(`${who} <-`, msg);
         },
@@ -263,6 +273,7 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
     kills,
     tabFiles,
     lifetimes,
+    sizes: () => Object.fromEntries([...sizes].map(([name, read]) => [name, read()])),
     trace: () => [...trace],
     traced: async () => {
       // What the daemon did up to this moment — then the screens, after everything already emitted has reached them.
@@ -340,8 +351,62 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
     warmLookMs: 30000,
     ...o.config,
   };
+  // The probe of the tests (infra/Probe.ts): a write into a collection or a cell of the daemon outside a turn of the
+  // dispatcher is a defect line in the journal, and `dispose` fails the test on it.
+  let turns = 0;
+  const sizes = new Map<string, () => number>();
+  const outside = (what: string): void => {
+    if (turns === 0) log(`ДЕФЕКТ — запись вне хода диспетчера: ${what}`);
+  };
+  const probe: DaemonProbeApi = {
+    map: <K, V>(name: string, m: Map<K, V>): Map<K, V> => {
+      class Watched extends Map<K, V> {
+        override set(k: K, v: V): this {
+          outside(name);
+          return super.set(k, v);
+        }
+        override delete(k: K): boolean {
+          outside(name);
+          return super.delete(k);
+        }
+        override clear(): void {
+          outside(name);
+          super.clear();
+        }
+      }
+      const watched = new Watched();
+      for (const [k, v] of m) Map.prototype.set.call(watched, k, v);
+      sizes.set(name, () => watched.size);
+      return watched;
+    },
+    set: <T>(name: string, s: Set<T>): Set<T> => {
+      class Watched extends Set<T> {
+        override add(v: T): this {
+          outside(name);
+          return super.add(v);
+        }
+        override delete(v: T): boolean {
+          outside(name);
+          return super.delete(v);
+        }
+        override clear(): void {
+          outside(name);
+          super.clear();
+        }
+      }
+      const watched = new Watched();
+      for (const v of s) Set.prototype.add.call(watched, v);
+      sizes.set(name, () => watched.size);
+      return watched;
+    },
+    size: (name, read) => void sizes.set(name, read),
+    enter: () => void turns++,
+    leave: () => void turns--,
+    write: outside,
+  };
   const layer = Layer.mergeAll(
     TestClock.layer(),
+    Layer.succeed(DaemonProbe, probe),
     Layer.succeed(Log, { log }),
     Layer.succeed(DaemonConfig, config),
     Layer.succeed(Host, {
