@@ -24,20 +24,18 @@ import {
   BUSY_LOOK_MS,
   CODEX_ASK,
   DA1_MS,
-  DA1_QUERIES,
   DA1_REPLY,
   JOLT_CALM_MS,
   JOLT_QUIET_MS,
   JOLT_STEP_MS,
   SETTLE_MS,
-  TITLE_FRAME,
-  TITLE_ICON,
 } from '../core/state-rules.ts';
 import type { LogFn } from '../infra/Log.ts';
 import { kindChanged, runsChanged, setState as nextState, titleSignal, type AgentModel } from '../core/agent-state.ts';
 import type { TabAction } from '../core/actions.ts';
 import { hookStep } from '../core/hook-step.ts';
 import { mayWarm } from '../core/warm.ts';
+import { da1Step, topicStep } from '../core/title.ts';
 import {
   hold,
   wakeFailed,
@@ -1033,15 +1031,9 @@ export class Session {
    */
   private onTitle(t: string): void {
     this.titleState(String(t).trim());
-    // Заголовок Codex и других агентов каталога — только для состояния (t86, t334).
-    if (this.agent && this.agent !== 'claude') return;
-    // Кадр спиннера-брайля где угодно в заголовке — кадр анимации, а не тема (t333).
-    if (TITLE_FRAME.test(t)) return;
-    const m = TITLE_ICON.exec(String(t).trim());
-    if (!m || m[1] === this.desc.autoTitle) return;
-    this.desc.autoTitle = m[1];
-    if (!this.deps.shuttingDown()) this.deps.saveSessions();
-    this.deps.broadcast({ ev: 'updated', session: this.info() });
+    const step = topicStep({ ...this.view(), agent: this.agent }, t);
+    if (step.autoTitle !== undefined) this.desc.autoTitle = step.autoTitle;
+    this.run(step.actions);
   }
 
   /**
@@ -1050,31 +1042,17 @@ export class Session {
    * Только первый вопрос — его задаёт консоль; следующие задают программы, им отвечает окно.
    */
   private answerDa1(d: string): string {
-    const t = this.da1Tail + d;
-    this.da1Tail = '';
-    if (this.deps.now() > this.da1Until) {
-      this.da1Until = 0;
-      return t;
-    }
-    for (let i = t.indexOf('\x1b'); i !== -1; i = t.indexOf('\x1b', i + 1)) {
-      const q = DA1_QUERIES.find((x) => t.startsWith(x, i));
-      if (q) {
-        this.da1Until = 0;
-        try {
-          this.pty.write(DA1_REPLY);
-        } catch {
-          // процесс уже вышел
-        }
-        return t.slice(0, i) + t.slice(i + q.length);
-      }
-      // Вопрос разрезан между кусками вывода — начало придержать до следующего куска.
-      const rest = t.slice(i);
-      if (DA1_QUERIES.some((x) => x.length > rest.length && x.startsWith(rest))) {
-        this.da1Tail = rest;
-        return t.slice(0, i);
+    const step = da1Step(this.da1Tail, d, this.deps.now(), this.da1Until);
+    this.da1Tail = step.tail;
+    this.da1Until = step.until;
+    if (step.reply) {
+      try {
+        this.pty.write(DA1_REPLY);
+      } catch {
+        // процесс уже вышел
       }
     }
-    return t;
+    return step.out;
   }
 
   /** Процесс в pty вышел: код выхода известен раньше события exit (infra/Pty.ts). */
