@@ -1027,8 +1027,9 @@ control:
 | S6b (1) → S6b (2), 8 pairs | 1175 → 1158 (−1.5 %) | 0.475 → 0.445 |
 | S6b (3) → S6b (4), 8 pairs | 1139 → 1138 (0 %) | 0.45 → 0.44 |
 
-The numbers of sections 19 and 20 were taken base first as well; they were inside the budget, so the error there
-could only have hidden a gain, not a loss. S9 will measure everything again in ABBA.
+The numbers of sections 19 and 20 were taken base first as well, and they were inside the budget. In the three
+runs above the second build of a pair came out slower, so the error there was probably against the new build — three
+runs are not a proof. S9 will measure everything again in ABBA.
 
 ### 21.6 Where it is not what you wrote, and one question
 
@@ -1055,3 +1056,59 @@ Rewrite §6 of `docs/daemon-core-design.md` → D-004 → the ratchet of the lif
 answers. D-004 changes behaviour on purpose: if an existing snapshot pins "a closed
 tab becomes asleep at the 15th second", that snapshot goes in a commit of its own, without `daemon/next/`, with every
 changed line explained — before the commit of the fix.
+
+## 22. D-004 and §6 of the design note (05.12, late evening)
+
+### 22.1 §6 of `docs/daemon-core-design.md` is rewritten (`6f94006`)
+
+Output goes through `update`, chunk by chunk; why (the arrival order is the order of the inbox; the speed is inside
+the budget); the coalesced `OutputSeen` is not needed; the price and the measurement S9 gets for it (echo on one tab
+while four flood). The operations of the screen are described as they are in `infra/Screen.ts`.
+
+### 22.2 D-004 (`ecc90a2`)
+
+A Claude tab that is closed while it falls asleep, whose process is gone and whose exit event does not come: at the
+15 s it **ends** — one line in `daemon.log` («закрыта при усыплении, claude вышел, а события выхода нет 15000 мс —
+вкладка закрыта»), `exit` (code 0, state `exited`) to the windows, out of `list` and `sessions.json`. As in D-003
+the lifetime is closed outside the dispatcher and what the process reports later is dropped. A tab that is not
+closed is counted asleep at the 15 s, as before.
+
+- The rule is in `core/sleep.ts` (`sleepStuck`); it returns the command `Exit` with the mark `lost`, and the daemon
+  ends the tab on the path of every exit.
+- Tests: a domain test with a trace (`life.test.mts`, `divergence: D-004`): the end at the 15 s, an exit event that
+  comes after, input into the closed tab. The other path ("the exit event comes earlier — the tab ends as now") had
+  its domain test already: «the exit of the tree is the end of the tab, not sleep». The unit test that pinned
+  "counted asleep" for a closed tab is replaced by one that pins the end.
+- 1054 tests; one snapshot added, none changed. Mutations 13, all red. Scenarios next 85 / 85 (2 skipped), ported 11.
+- The register: D-004 is in the table, the candidate entry is gone.
+- **Not as you wrote: nothing is killed once more.** You wrote "the tree is killed once more, the console given
+  up", as in D-003. On this path the process is gone already, so the release of the lifetime has nothing to kill
+  (`TabShell.start`: it leaves when the process has exited). The console was closed by the two kills before — the one
+  of the sleep and the one of the command: each ends with closing the console (`infra/ProcessTree.ts`). What node-pty
+  frees on the exit event (t1752) is not freed, because the event never came — as it was on this path before.
+- One more place where a record is written outside the turn of the dispatcher (to 21.2): at the stop of the daemon
+  a tab whose number comes later is closed by its own fiber, which sends `Kill` to the tab. It was the same with the
+  promise.
+
+### 22.3 Question: the other half of `closing(from: falling)` at the 15 s
+
+You wrote: "`closing(from: falling)` when the sleep-stuck time is due → the tab ends". There are two cases at that
+moment, and I changed only the one your text describes:
+
+| At the 15 s | Before | Now |
+|---|---|---|
+| the process is gone, no exit event | counted asleep | **the tab ends (D-004)** |
+| the tree is still alive | the sleep is cancelled, what was typed after the kill goes to the process, the tab waits for its exit | the same |
+
+The second case is pinned by an existing domain test with a trace snapshot («the tree does not exit in 15 s: the
+sleep is cancelled as for a tab that is not closed…»). Ending the tab there too moves that snapshot, so I stopped
+before it. It is also a wider change: the tab would end while its process may still run — the lifetime kills the tree
+once more, but a tree that did not die twice may not die the third time either. Say which you want:
+
+- **(a)** leave it: a closed tab whose tree does not die waits for its exit, like any closed tab (no limit today);
+- **(b)** end it at the 15 s as well. Then the commit order is: first a commit without `daemon/next/` that removes
+  the old test and its snapshot with the reason, then the fix with a new test and a new snapshot.
+
+### 22.4 Next
+
+The ratchet of the life edges (`test/unit/core/life-edges.allow.json`) → S8 → S9.

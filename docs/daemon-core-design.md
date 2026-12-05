@@ -59,7 +59,7 @@ later) is replaced by named ones, so that a signal is data and can be written do
 | `DirChecked` | folder check of `create` | `Dir` |
 | `PidReady`, `PidFailed`, `PtyExited` | tab runtime | same, and `Exited` |
 | `TitleChanged`, `Osc9`, `AltScrolled` | tab runtime, from the pty output | `Tab` closure |
-| `OutputSeen { sid, at }` **[C]** | tab runtime: output activity (`outAt`, `dataAt` — used by sleep, warm and the Codex busy line), **coalesced**: at most one per tab per dispatcher turn, never one per chunk | fields written in `onData` |
+| `OutputSeen { sid, at }` **[C]** — *not built: every chunk is a message of its own, §6* | tab runtime: output activity (`outAt`, `dataAt` — used by sleep, warm and the Codex busy line), **coalesced**: at most one per tab per dispatcher turn, never one per chunk | fields written in `onData` |
 | `ScreenLooked` (rows the rules asked for: busy line, input field) **[2]** | the interpreter, as the continuation of `LookScreen` in the **same dispatcher turn** — not a queue entry | read synchronously inside `Session` |
 | `TimerFired { sid, name }` | tab runtime | `Tab` closure from `later()` |
 | `Tick { what: 'sleep' \| 'warm' \| 'idle' }` | daemon schedules | `Look`, `Idle` |
@@ -116,7 +116,7 @@ can outlive it, and nothing has to be remembered for cleanup.
 TabRuntime (Scope)
  ├─ Pty      acquireRelease: spawn → release sockets, then kill the process tree (ProcessTree)
  ├─ Screen   acquireRelease: headless xterm → dispose
- ├─ pump     forkScoped: pty output → Screen → subscribers (§6); derives TitleChanged / Osc9 / AltScrolled
+ ├─ pump     NOT BUILT (§6, 05.12): output goes through the inbox and `update`. Was: pty output → Screen → subscribers
  └─ timers   FiberMap<TimerName>: StartTimer = FiberMap.run(name, sleep(after) then emit TimerFired);
              a second StartTimer with the same name replaces the first; CancelTimer = FiberMap.remove
 ```
