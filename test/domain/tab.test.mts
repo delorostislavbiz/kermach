@@ -299,6 +299,10 @@ describe('the end of a tab', () => {
     w.ptys[0]!.exit(0);
     await w.until('the exit', () => c.frames.some((f) => f.ev === 'exit'));
     await w.settle();
+    // The list of tabs is saved at 1.0 s of the test clock. Let that happen at its own time: the save reads the
+    // clock when its fiber runs, and on a busy machine that may be after a large step (it then says 10.3 s).
+    await w.tick(700);
+    await w.settle();
     const [frames, logs, writes] = [c.frames.length, w.logs.length, w.ptys[0]!.writes.length];
     for (let i = 0; i < 12; i++) {
       await w.tick(10000);
