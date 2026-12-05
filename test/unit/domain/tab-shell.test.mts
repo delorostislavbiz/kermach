@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { makeTabShell, type Peer } from '../../../daemon/next/domain/TabShell.ts';
 import type { PtyHandle, PtySpawn } from '../../../daemon/next/infra/Pty.ts';
-import type { ScreenApi } from '../../../daemon/next/infra/Screen.ts';
+import { liveScreens, type ScreenApi } from '../../../daemon/next/infra/Screen.ts';
 import type { ProcessTreeApi } from '../../../daemon/next/infra/ProcessTree.ts';
 
 function world() {
@@ -19,18 +19,50 @@ function world() {
     dead: false,
     pass: (): void => w.afters.shift()?.(),
   };
-  const screen = {
-    write: () => {},
-    after: (done: () => void) => void w.afters.push(done),
-    lines: () => {
-      if (w.linesFail) throw new Error(w.linesFail);
-      return ['first', 'second', '', ''];
-    },
-    snapshot: () => {
+  // The real adapter of the screen (infra/Screen.ts) over a terminal that can be made to fail: the snapshot with what
+  // follows it and the read are operations of the adapter (plan 03 S6), the shell tells the window what came of them.
+  const ROWS = ['first', 'second', '', ''];
+  class Terminal {
+    rows = 24;
+    cols = 80;
+    unicode = { activeVersion: '' };
+    parser = { registerOscHandler: () => {} };
+    _core = {
+      _bufferService: { scroll: () => {} },
+      buffer: { scrollTop: 0, scrollBottom: 23, savedX: 0, savedY: 0, x: 0, y: 0 },
+      coreService: { decPrivateModes: { origin: false } },
+    };
+    buffer = {
+      active: {
+        get length() {
+          if (w.linesFail) throw new Error(w.linesFail);
+          return ROWS.length;
+        },
+        getLine: (i: number) => ({ translateToString: () => ROWS[i] }),
+      },
+    };
+    loadAddon() {}
+    onTitleChange() {}
+    write(_d: string, done?: () => void) {
+      if (done) w.afters.push(done);
+    }
+    dispose() {}
+  }
+  class SerializeAddon {
+    serialize() {
       if (w.snapshotFails) throw new Error(w.snapshotFails);
       return 'SNAPSHOT';
-    },
-  } as unknown as ScreenApi;
+    }
+  }
+  const screen: ScreenApi = liveScreens({ Terminal, Unicode11Addon: class {}, SerializeAddon }).make({
+    cols: 80,
+    rows: 24,
+    scrollback: 100,
+    onTitle: () => {},
+    onOsc9: () => false,
+    onScroll: () => {},
+    log: (l) => void w.logs.push(l),
+  });
   const handle: PtyHandle = {
     pid: 7,
     exited: false,
@@ -118,6 +150,44 @@ describe('attach', () => {
     expect(() => w.pass()).not.toThrow();
     expect(p.fails).toEqual([[5, 'снимок не снят']]);
     expect(shell.attached()).toBe(0);
+  });
+
+  it('detached before the snapshot is taken: the request is refused, no snapshot, the screen goes on', () => {
+    const { shell, w } = world();
+    const p = peer();
+    shell.attach(p, 5);
+    w.pass();
+    shell.detach(p);
+    expect(() => w.pass()).not.toThrow();
+    expect(p.replies).toEqual([]);
+    expect(p.fails).toEqual([[5, 'подписка отменена']]);
+    expect(w.logs).toEqual([]);
+    shell.output('later');
+    expect(p.sent).toEqual([]);
+  });
+
+  it('the held output cannot be sent after the snapshot: a line in the journal, no refusal, the client stays', () => {
+    const { shell, w } = world();
+    const p = peer();
+    let broken = true;
+    const sent: unknown[] = [];
+    p.send = (m: unknown) => {
+      if (broken) throw new Error('the socket is full');
+      sent.push(m);
+    };
+    shell.attach(p, 5);
+    w.pass();
+    shell.output('held');
+    w.pass();
+    expect(p.replies).toEqual([{ id: 5, sid: 'S', snapshot: 'SNAPSHOT', cols: 80, rows: 24 }]);
+    expect(p.fails).toEqual([]);
+    expect(w.logs).toEqual([
+      expect.stringMatching(/^терминал S: снимок для подписки не отправлен: Error: the socket is full/),
+    ]);
+    expect(shell.attached()).toBe(1);
+    broken = false;
+    shell.output('after');
+    expect(sent).toEqual([{ ev: 'data', sid: 'S', data: 'after' }]);
   });
 });
 
