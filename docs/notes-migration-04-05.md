@@ -62,7 +62,8 @@ Effect UI is a public preview (announced 26.11.2026, in the Effect monorepo as `
 - `@effect/platform-node` (`FileSystem`, `Path`, `ChildProcessSpawner`, …) may be used for **new** Node-side code in main, after checking
   that its child-process options cover what the code needs on Windows (hidden windows, verbatim arguments, process trees). Not for
   Electron APIs, not in the renderer. Not a reason to rewrite the daemon's adapters.
-- The Electron upgrade (44.5.1 → current) is a separate step of 04, with its own soak.
+- Electron was upgraded to 45.6.1 during plan 03 (04.12, own commits, tests green). Left for 04: the manual check of Windows
+  notifications on Electron 45 if the soak hasn't covered it, and any later upgrade only with the owner's OK (`answers-03-s7.md` §5).
 
 ### 3.2 The IPC contract (core deliverable of 04)
 
@@ -163,4 +164,4 @@ Then the return to `main`.
 1. `host.bridge`: replace with named capabilities, or keep as a documented exception for built-in plugins?
 2. Plugin `apiVersion` in 04 (recommended) or later?
 3. Hidden terminal tabs in the new UI: keep streaming, or pause and replay?
-4. Electron upgrade inside 04, or as its own small migration?
+4. ~~Electron upgrade inside 04, or as its own small migration?~~ Done in plan 03 (45.6.1, 04.12).
