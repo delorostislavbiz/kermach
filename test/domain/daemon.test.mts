@@ -482,6 +482,25 @@ describe('the sleep threshold set by a command, and trees that do not die (plan 
     expect(w.ptys[0]!.writes).toEqual(['typed while going to sleep\r']);
     expect((await c.ask({ cmd: 'list' })).sessions[0].asleep).toBe(undefined);
   });
+
+  it('input typed while the tab is falling asleep wakes it as soon as the tree is gone', async () => {
+    w = await startDaemon({ config: { sleepEnv: 1 }, treeHangs: true });
+    const c = w.connect();
+    await c.hello();
+    const made = await c.ask(claudeTab());
+    w.hook('claude', { hook_event_name: 'Stop' }, made.session.sid);
+    await w.settle();
+    await pass(60000, 15000);
+    expect(w.kills.length).toBe(1);
+    await c.ask({ cmd: 'write', sid: made.session.sid, data: 'typed while going to sleep' + String.fromCharCode(13) });
+    expect(w.ptys.length).toBe(1);
+    // The tree dies at last: the tab is asleep for a moment and is woken at once by the held input.
+    w.ptys[0]!.exit(0);
+    await w.until('claude is started again', () => w.ptys.length === 2);
+    expect(c.frames.some((x) => x.ev === 'updated' && x.session.asleep)).toBe(true);
+    expect(w.ptys[0]!.writes).toEqual([]);
+    expect(w.logs.some((l) => l.includes('сон отменён'))).toBe(false);
+  });
 });
 
 describe('a bug in the handling of one signal (design note [B])', () => {

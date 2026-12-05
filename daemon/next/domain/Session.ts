@@ -20,10 +20,7 @@ import type { PtyApi, PtyHandle } from '../infra/Pty.ts';
 import type { ScreenApi, ScreensApi } from '../infra/Screen.ts';
 import { boxWhy, bufferRows, inputBox } from '../core/input-box.ts';
 import {
-  BG_TASKS,
-  LIMIT_LINE,
   NOT_INPUT,
-  SLEEP_EXIT_MS,
   WAKE_ENTER_MS,
   WAKE_MAX_MS,
   WAKE_QUIET_MS,
@@ -42,12 +39,12 @@ import {
   SETTLE_MS,
   TITLE_FRAME,
   TITLE_ICON,
-  TITLE_RULES,
 } from '../core/state-rules.ts';
 import type { LogFn } from '../infra/Log.ts';
 import { kindChanged, runsChanged, setState as nextState, titleSignal, type AgentModel } from '../core/agent-state.ts';
 import type { TabAction } from '../core/actions.ts';
 import { hookStep } from '../core/hook-step.ts';
+import { fellAsleep, maySleep, sleepBlockOf, sleepStuck, type SleepTab } from '../core/sleep.ts';
 import type { ProcessTreeApi } from '../infra/ProcessTree.ts';
 import type { TabTimers } from './TabRuntime.ts';
 
@@ -207,7 +204,6 @@ export interface SessionDeps {
 let attachSeq = 0;
 
 /** Timers that belong to the current terminal process, not to the tab: they stop when the process is replaced. */
-const PTY_TIMERS = ['busy-timer', 'jolt', 'jolt-back', 'warm-enter'] as const;
 
 export class Session {
   readonly sid = crypto.randomUUID();
@@ -602,38 +598,32 @@ export class Session {
    * от позднего из «готово», последнего ввода и пробуждения; без набранного текста, фоновых задач и строки лимита на экране.
    */
   maySleep(now: number): void {
-    const { log } = this.deps;
-    const sleepMin = this.deps.sleepMin();
-    if (
-      !(sleepMin > 0) ||
-      this.sleep ||
-      this.wakeQ ||
-      !this.ready ||
-      !this.wake ||
-      this.agent !== 'claude' ||
-      this.state !== 'done' ||
-      this.killed ||
-      this.ptyExited
-    )
-      return;
-    if (!UUID.test(String((this.desc.meta || {}).claudeSessionId || ''))) return;
-    if (now - this.humanAt() < sleepMin * 60000) return;
-    // Прогрев включён (t1826): не усыпляем, пока не вышел его предел.
-    if (this.warmOn() && !this.warmOver(now)) return;
-    if (this.warmOn() && this.warmSkip !== 'предел') {
-      this.warmSkip = 'предел';
-      log(`терминал ${this.sid}: прогрев — вышел предел ${this.deps.warmMaxMs / 3600000} ч, больше не грею`);
-    }
-    const why = this.draft ? 'в поле набран текст без Enter' : this.sleepBlock();
-    if (why) {
-      if (this.sleepSkip !== why) {
-        this.sleepSkip = why;
-        log(`терминал ${this.sid}: «готово» дольше ${sleepMin} мин, но не усыпляю — ${why}`);
-      }
-      return;
-    }
-    this.sleepSkip = '';
-    this.fallAsleep(sleepMin);
+    const step = maySleep(this.sleepTab(now), this.deps.sleepMin(), now, () => this.sleepBlock());
+    Object.assign(this, step.patch);
+    this.run(step.actions);
+  }
+
+  /** The tab as the rules of sleep read it (core/sleep.ts). */
+  private sleepTab(now: number): SleepTab {
+    return {
+      ...this.view(),
+      sid: this.sid,
+      agent: this.agent,
+      ready: this.ready,
+      canWake: !!this.wake,
+      wakeNote: this.wake ? this.wake.note : '',
+      wakeQ: this.wakeQ,
+      killed: this.killed,
+      ptyExited: this.ptyExited,
+      humanAt: this.humanAt(),
+      warmOver: this.warmOver(now),
+      warmMaxMs: this.deps.warmMaxMs,
+      warmSkip: this.warmSkip,
+      draft: this.draft,
+      sleepSkip: this.sleepSkip,
+      gen: this.gen,
+      sleepGen: this.sleepGen,
+    };
   }
 
   /** Последний настоящий ход, ввод или пробуждение (мс). Ход прогрева stateAt не двигает. */
@@ -760,11 +750,7 @@ export class Session {
       const s = (b.getLine(i)?.translateToString(true) ?? '').trim();
       if (s) lines.push(s);
     }
-    const bg = BG_TASKS.exec(lines.slice(-6).join('\n'));
-    if (bg) return `на экране фоновые задачи («${bg[0]}»)`;
-    if (lines.slice(-15).some((l) => LIMIT_LINE.test(l.replace(/^[^A-Za-z]+/, ''))))
-      return 'на экране строка лимита подписки';
-    return '';
+    return sleepBlockOf(lines);
   }
 
   /**
@@ -808,48 +794,18 @@ export class Session {
     this.deps.broadcast({ ev: 'updated', session: this.info() });
   }
 
-  /** Усыпить: погасить дерево claude. Выход pty придёт в обработчик выхода — там fellAsleep. */
-  private fallAsleep(sleepMin: number): void {
-    const { log } = this.deps;
-    const p = this.pty;
-    this.sleep = 'going';
-    log(
-      `терминал ${this.sid}: «готово» дольше ${sleepMin} мин — усыпляю claude: дерево pid ${p.pid}, разговор ${(this.desc.meta || {}).claudeSessionId}`,
-    );
-    this.sleepGen = this.gen;
-    this.later('sleep-stuck', SLEEP_EXIT_MS);
-    this.killTree().catch((e) => log(`терминал ${this.sid}: усыпление — taskkill упал: ${(e && e.stack) || e}`));
-  }
-
-  /** Выход усыпляемого дерева не пришёл за SLEEP_EXIT_MS. */
+  /** Выход усыпляемого дерева не пришёл за SLEEP_EXIT_MS: правило — core/sleep.ts. */
   private sleepStuck(): void {
-    const { log } = this.deps;
-    if (this.gen !== this.sleepGen || this.sleep !== 'going') return;
-    if (this.ptyExited) {
-      log(`терминал ${this.sid}: claude вышел, а события выхода нет ${SLEEP_EXIT_MS} мс — считаю уснувшим`);
-      return this.fellAsleep(-1);
-    }
-    log(`терминал ${this.sid}: claude не вышел за ${SLEEP_EXIT_MS} мс — сон отменён, вкладка работает как была`);
-    this.sleep = '';
-    const q = this.wakeQ;
-    this.wakeQ = null;
-    if (q && q.length) this.feed(q.join(''));
+    const step = sleepStuck(this.sleepTab(this.deps.now()));
+    Object.assign(this, step.patch);
+    this.run(step.actions);
   }
 
-  /** Дерево вышло: вкладка спит. Режимы мыши и фокуса снять, строку «спит» — в копию экрана и окнам. */
+  /** Дерево вышло: вкладка спит. Правило — core/sleep.ts. */
   private fellAsleep(code: number): void {
-    this.drop('sleep-stuck');
-    // The process is gone: the timers that belong to it go with it (design note §7a [D]).
-    for (const name of PTY_TIMERS) this.drop(name);
-    this.busyTimer = null;
-    this.sleep = 'asleep';
-    this.deps.log(`терминал ${this.sid}: claude уснул (код ${code}), экран оставлен, разбудит ввод`);
-    // Область прокрутки (DECSTBM) Claude — сбросить, иначе строка встанет внутрь его рамки; курсор — в нижний ряд.
-    this.output(
-      `\x1b[?1004l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?1015l\x1b[?6l\x1b[r\x1b[${this.rows};1H\x1b[0m\r\n\x1b[2m[${this.wake ? this.wake.note : ''}]\x1b[0m`,
-    );
-    this.deps.broadcast({ ev: 'updated', session: this.info() });
-    if (this.wakeQ && this.wakeQ.length) this.wakeUp();
+    const step = fellAsleep(this.sleepTab(this.deps.now()), code);
+    Object.assign(this, step.patch);
+    this.run(step.actions);
   }
 
   /** Свой вывод в копию экрана и подписчикам — как вывод программы. */
@@ -957,6 +913,16 @@ export class Session {
       if (a._tag === 'Log') this.deps.log(a.line);
       else if (a._tag === 'Broadcast') this.deps.broadcast(a.msg);
       else if (a._tag === 'LookBusy') this.lookBusy(a.ms);
+      else if (a._tag === 'StartTimer') this.later(a.name, a.ms);
+      else if (a._tag === 'DropTimer') this.drop(a.name);
+      else if (a._tag === 'KillTree') {
+        const { what } = a;
+        this.killTree().catch((e) =>
+          this.deps.log(`терминал ${this.sid}: ${what} — taskkill упал: ${(e && e.stack) || e}`),
+        );
+      } else if (a._tag === 'Output') this.output(a.data);
+      else if (a._tag === 'Feed') this.feed(a.data);
+      else if (a._tag === 'WakeUp') this.wakeUp();
       else if (!this.deps.shuttingDown()) this.deps.saveSessions();
     }
   }
