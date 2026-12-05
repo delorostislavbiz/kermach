@@ -2,6 +2,7 @@
 // and its generations, the copy of the screen, the subscribers and their snapshots. It decides nothing: the rules
 // of the tab (core/) say what to do, the shell does it. PORTED from the Session class of daemon/daemon.js (Russian
 // comments and ticket numbers kept): pidReady, attach with a snapshot and held output, read (text and ansi), tree kill.
+import { Deferred, Effect } from 'effect';
 import type { PtyApi, PtyHandle, PtySpawn } from '../infra/Pty.ts';
 import { withoutEmptyTail, type ScreenApi } from '../infra/Screen.ts';
 import type { LogFn } from '../infra/Log.ts';
@@ -52,8 +53,11 @@ export interface TabShell {
   readonly resize: (cols: number, rows: number) => void;
   /** Погасить дерево процесса терминала и закрыть консоль: ветки — в infra/ProcessTree.ts. */
   readonly kill: () => Promise<void>;
-  /** The number of the current process is known and its signal `PtyPid` is applied. Rejects if the wait for the number failed. */
-  readonly pidReady: () => Promise<void>;
+  /**
+   * Done when the number of the current process is known and its signal `PtyPid` is applied; fails if the wait for
+   * the number failed. Whoever needs the number waits on it as an Effect (docs/answers-03-s6.md §4, line 4 (b)).
+   */
+  readonly pidKnown: () => Deferred.Deferred<void, unknown>;
   /** The signal `PtyPid` of the generation is applied: whoever waits for its number goes on. */
   readonly pidApplied: (gen: number) => void;
   /** How many clients are subscribed. */
@@ -81,9 +85,10 @@ export const makeTabShell = (d: ShellDeps): TabShell => {
     if (!pty) throw new Error(`терминал ${sid}: процесс не запущен`);
     return pty;
   };
-  let ready: Promise<void> = Promise.resolve();
-  /** Who waits for the number of the process of a generation (`pidReady`). */
-  const pidWaits = new Map<number, () => void>();
+  // Replaced by every start; nobody asks before the first one.
+  let known = Deferred.makeUnsafe<void, unknown>();
+  /** The wait for the number of the process of a generation, from the moment the number came until its signal is applied. */
+  const pidWaits = new Map<number, Deferred.Deferred<void, unknown>>();
 
   const kill = (): Promise<void> =>
     d.tree.kill({
@@ -108,12 +113,15 @@ export const makeTabShell = (d: ShellDeps): TabShell => {
         return kill();
       });
       // Свой ли ещё этот pty, сверяется, когда сигнал применяется, а не когда пришёл: между ними вкладку могли разбудить.
-      ready = p.pidReady.then(({ at }) => {
-        const applied = gate<void>();
-        pidWaits.set(gen, applied.open);
-        d.post({ _tag: 'PtyPid', gen, at });
-        return applied.wait;
-      });
+      const mine = Deferred.makeUnsafe<void, unknown>();
+      known = mine;
+      void p.pidReady.then(
+        ({ at }) => {
+          pidWaits.set(gen, mine);
+          d.post({ _tag: 'PtyPid', gen, at });
+        },
+        (err) => void Deferred.doneUnsafe(mine, Effect.fail(err)),
+      );
       p.onData((data: string) => d.post({ _tag: 'PtyOutput', gen, data }));
       // Остатки node-pty у вышедшего терминала закрывает infra/Pty.ts (t1752) — до этого обработчика.
       p.onExit((code) => d.post({ _tag: 'PtyExited', gen, code }));
@@ -124,12 +132,12 @@ export const makeTabShell = (d: ShellDeps): TabShell => {
     writeQuiet: (data) => quiet(() => proc().write(data)),
     resize: (cols, rows) => proc().resize(cols, rows),
     kill,
-    pidReady: () => ready,
+    pidKnown: () => known,
     pidApplied: (gen) => {
       // The wait for the number ends for the process it was started for, the current one or not.
       const done = pidWaits.get(gen);
       pidWaits.delete(gen);
-      done?.();
+      if (done) Deferred.doneUnsafe(done, Effect.void);
     },
     attached: () => screen.followers(),
     // The snapshot and what follows it are one operation of the screen (infra/Screen.ts): here — only what the window

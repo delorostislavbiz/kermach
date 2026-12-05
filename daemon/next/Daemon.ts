@@ -229,25 +229,31 @@ export const daemon = Effect.gen(function* () {
     // До kill: после него терминалы уходят из списка, а описания должны остаться для перезагрузки.
     flushSessions();
     // terminate — после pidReady (t1013): без номера он гасит только консоль. Отказ одного не роняет остальных.
-    const trees = Promise.all(
-      [...sessions.values()].map((s) =>
-        s.shell
-          .pidReady()
-          .catch(() => {})
-          .then(() => s.terminate())
-          .catch((e) => log(`терминал ${s.sid}: остановка дерева упала — ${(e && e.stack) || e}`)),
-      ),
-    );
+    const down = (s: TabHandle): Effect.Effect<void> =>
+      Deferred.await(s.shell.pidKnown()).pipe(
+        Effect.ignore,
+        Effect.andThen(
+          Effect.promise(async () => {
+            try {
+              await s.terminate();
+            } catch (e) {
+              log(`терминал ${s.sid}: остановка дерева упала — ${((e as Error) && (e as Error).stack) || e}`);
+            }
+          }),
+        ),
+      );
+    const closing = [...sessions.values()];
     for (const c of clients) c.port.end();
+    // Each tab is closed by its own fiber, started at once: a tab whose number is known has its tree killed in this
+    // turn, right after the connections are ended; the others — when their number comes.
+    const trees: Fiber.Fiber<void>[] = [];
+    for (const s of closing) trees.push(yield* Effect.forkChild(down(s), { startImmediately: true }));
     // Выход — только после taskkill: он ребёнок демона и с выходом демона гибнет раньше, чем дойдёт до внуков (t72).
     // Потолок — сумма худших ожиданий одного терминала: номер корня, сверка номера (t141), taskkill.
     const cap = Effect.sleep(ownRoot.PID_WAIT_MS + ownRoot.QUERY_MS + TREE_KILL_MS + 1000);
     // Ожидание — не в потоке очереди: сигналы PidReady и Exited применяются и во время остановки, как в прежнем демоне.
     yield* Effect.forkChild(
-      Effect.race(
-        Effect.promise(() => trees),
-        cap,
-      ).pipe(Effect.andThen(Deferred.succeed(stopped, undefined))),
+      Effect.race(Fiber.awaitAll(trees), cap).pipe(Effect.andThen(Deferred.succeed(stopped, undefined))),
     );
   });
 
@@ -342,6 +348,19 @@ export const daemon = Effect.gen(function* () {
       yield* checkIdle;
     });
 
+  /**
+   * A tab waits for the number of its new process (it woke up). The wait that fails had no handler before either:
+   * the journal got the line of an unhandled error, and it still does.
+   */
+  const whenPid = (known: Deferred.Deferred<void, unknown>, then: () => void): void =>
+    void Effect.runFork(
+      Deferred.await(known).pipe(
+        Effect.match({
+          onSuccess: then,
+          onFailure: (e) => log(`необработанная ошибка: ${((e as Error) && (e as Error).stack) || e}`),
+        }),
+      ),
+    );
   const tabOf = (sid: unknown): TabHandle => {
     const s = sessions.get(sid as string);
     if (!s) throw new Error(`нет терминала ${sid}`);
@@ -492,6 +511,7 @@ export const daemon = Effect.gen(function* () {
           try {
             s = openTab(msg, {
               tabs,
+              whenPid,
               pty,
               screens,
               files,
@@ -522,9 +542,13 @@ export const daemon = Effect.gen(function* () {
           runtimes.set(s, rt);
           sessions.set(s.sid, s);
           saveSessions();
-          void s.shell.pidReady().then(
-            () => emit({ _tag: 'PidReady', c, id, s }),
-            (err) => emit({ _tag: 'PidFail', c, id, s, err }),
+          yield* Effect.forkChild(
+            Deferred.await(s.shell.pidKnown()).pipe(
+              Effect.match({
+                onSuccess: () => emit({ _tag: 'PidReady', c, id, s }),
+                onFailure: (err) => emit({ _tag: 'PidFail', c, id, s, err }),
+              }),
+            ),
           );
           yield* checkIdle;
         });

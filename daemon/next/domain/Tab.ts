@@ -3,6 +3,7 @@
 // daemon around it. `openTab` holds the current record, gives every message to `update` and runs the commands it
 // returns: the one interpreter of the commands of a tab. Nothing is decided here.
 import crypto from 'node:crypto';
+import type { Deferred } from 'effect';
 import os from 'node:os';
 import path from 'node:path';
 import platform from '../../platform.js';
@@ -52,6 +53,11 @@ export interface TabHandle {
 }
 
 export interface TabDeps {
+  /**
+   * Run `then` when the wait for the number of a process is over (TabShell.pidKnown). The tab is plain code: the
+   * daemon waits for it as an Effect. A wait that failed is a line in the journal.
+   */
+  readonly whenPid: (known: Deferred.Deferred<void, unknown>, then: () => void) => void;
   /**
    * The records of the tabs, owned by the daemon (plan 03 S6b): a tab reads its record here and puts the next one
    * back, on the turn of the dispatcher. The record is there from the start of `openTab` until `over`.
@@ -248,7 +254,7 @@ export function openTab(o: any, deps: TabDeps): TabHandle {
       return send({ _tag: 'WakeFailed', error: deps.spawnError(String((e as Error)?.message || e)) });
     }
     const gen = cur().gen;
-    void shell.pidReady().then(() => post({ _tag: 'Woke', gen }));
+    deps.whenPid(shell.pidKnown(), () => post({ _tag: 'Woke', gen }));
     send({ _tag: 'WakeSpawned' });
   };
 

@@ -28,8 +28,6 @@ const hits = (re: RegExp): string[] => OUTSIDE.filter((f) => re.test(code(f)));
  * its reason is written here.
  */
 const SAFE_USES: Record<string, string> = {
-  'domain/TabShell.ts: const applied = gate<void>();':
-    'the number of a new process is known to the rules only after the signal PidKnown is applied; who waits for the number waits for that',
   'domain/TabShell.ts: writeQuiet: (data) => quiet(() => proc().write(data)),':
     'an answer to a terminal request (DA1) for a process that may have exited already',
   "domain/TabShell.ts: if (!taken) quiet(() => peer.fail(reqId, 'снимок не снят'));":

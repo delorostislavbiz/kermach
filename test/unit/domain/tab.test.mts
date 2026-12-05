@@ -5,6 +5,7 @@
 // process, an exit is reported once.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { createRequire } from 'node:module';
+import { Deferred, Effect } from 'effect';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -149,6 +150,8 @@ function world(o: Record<string, unknown> = {}, sleepMin = 0, failSpawn = '') {
     shuttingDown: () => w.stopping,
     alive: () => w.listed,
     tabs: w.tabs,
+    whenPid: (known, then) =>
+      void Effect.runFork(Deferred.await(known).pipe(Effect.andThen(Effect.sync(then)), Effect.ignore)),
     sleepMin: () => sleepMin,
     warmMs: 50 * 60000,
     warmMaxMs: 5 * 3600000,
@@ -568,7 +571,7 @@ describe('a tab on a fake terminal process', () => {
       const release = w.ptys.holdNextPid();
       w.s.input('\r');
       expect(w.ptys.made.length).toBe(2);
-      const waitOfSecond = w.s.shell.pidReady();
+      const waitOfSecond = Effect.runPromise(Deferred.await(w.s.shell.pidKnown()));
       let ended = false;
       void waitOfSecond.then(() => (ended = true));
       await settle(30000);

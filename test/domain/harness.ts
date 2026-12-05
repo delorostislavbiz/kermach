@@ -123,6 +123,8 @@ export interface WorldOptions {
   readonly missingScripts?: readonly string[];
   /** The kill of a process tree never returns and the process does not exit (a hung taskkill). */
   readonly treeHangs?: boolean;
+  /** The kill of a process tree fails with this. */
+  readonly treeFails?: string;
   /** The check of the Codex hook fails with this. */
   readonly codexHookFails?: string;
   /** Session files present before the daemon starts. */
@@ -434,6 +436,7 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
         // A taskkill that hangs: the tree stays, nothing exits, the promise never settles.
         // It is let go when the world is disposed, so that what waits for it can end.
         if (o.treeHangs) return new Promise<void>((r) => void hung.push(r));
+        if (o.treeFails) return Promise.reject(new Error(o.treeFails));
         t.close();
         const pty = p.made.find((x) => x.opts.sid === t.sid && !x.exited);
         if (pty) setImmediate(() => pty.exit(0));

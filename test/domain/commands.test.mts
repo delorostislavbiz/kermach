@@ -112,3 +112,61 @@ describe('the sleep threshold', () => {
     await w.until('the tab is being put to sleep', () => w.kills.length === 1);
   });
 });
+
+describe('the number of a process is awaited on Effect (plan 03 S6b)', () => {
+  it('the stop while the wait for the number of a tab fails: the tree of that tab is killed all the same', async () => {
+    w = await startDaemon();
+    const c = w.connect();
+    await c.hello();
+    const fail = w.breakNextPid();
+    c.send({ id: 'new', ...tab() });
+    await w.settle(5);
+    c.send({ id: 'stop', cmd: 'shutdown' });
+    await w.settle(5);
+    // The stop waits for the number: without it only the console would be closed.
+    expect(w.kills).toEqual([]);
+    fail('the query of the process tree broke');
+    await w.until('the tree is killed', () => w.kills.length === 1);
+    await w.settle(20);
+    await w.tick(500);
+    await w.until('the daemon ends', () => w.ended() !== null);
+  });
+
+  it('the stop with a tree whose kill fails: the journal says so, the other tab is closed, the daemon ends', async () => {
+    w = await startDaemon({ treeFails: 'taskkill is not there' });
+    const c = w.connect();
+    await c.hello();
+    const first = await c.ask(tab());
+    await c.ask(tab());
+    c.send({ id: 'stop', cmd: 'shutdown' });
+    await w.until('both trees are asked to die', () => w.kills.length === 2);
+    await w.settle(20);
+    await w.tick(500);
+    await w.until('the daemon ends', () => w.ended() !== null);
+    const lines = w.logs.filter((l) => l.includes('остановка дерева упала'));
+    expect(lines.length).toBe(2);
+    expect(lines[0]).toContain(`терминал ${first.session.sid}: остановка дерева упала — Error: taskkill is not there`);
+  });
+
+  it('a tab wakes up and the wait for the number of its new process fails: one line of an unhandled error, the daemon goes on', async () => {
+    w = await startDaemon({ config: { sleepEnv: 1 } });
+    const c = w.connect();
+    await c.hello();
+    const made = await c.ask(claudeTab());
+    const sid = made.session.sid;
+    w.hook('claude', { hook_event_name: 'Stop' }, sid);
+    await w.settle();
+    await pass(60000, 5000);
+    await w.until('the tab is asleep', () => c.frames.some((f) => f.ev === 'updated' && f.session.asleep));
+    const fail = w.breakNextPid();
+    expect(await c.ask({ cmd: 'write', sid, data: '\r' })).toMatchObject({ ok: true });
+    await w.until('the second process is started', () => w.ptys.length === 2);
+    fail('the query of the process tree broke');
+    await w.until('the line of the unhandled error', () => w.logs.some((l) => l.startsWith('необработанная ошибка: ')));
+    expect(w.logs.filter((l) => l.startsWith('необработанная ошибка: '))).toEqual([
+      expect.stringContaining('необработанная ошибка: Error: the query of the process tree broke'),
+    ]);
+    expect(w.logs.some((l) => l.includes('claude поднялся'))).toBe(false);
+    expect(await c.ask({ cmd: 'list' })).toMatchObject({ ok: true });
+  });
+});
