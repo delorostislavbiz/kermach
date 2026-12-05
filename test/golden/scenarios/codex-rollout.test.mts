@@ -9,13 +9,17 @@ import { connect, daemonLog, IMPL, shellTab, startDaemon, teardown, waitFor, typ
 const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-golden-codex-'));
 const DIR_A = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-golden-cwd-a-'));
 const DIR_B = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-golden-cwd-b-'));
+const DIR_C = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-golden-cwd-c-'));
 const ID_A = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
 const ID_OTHER = 'cccccccc-3333-4333-8333-cccccccccccc';
 const ID_B1 = 'bbbbbbbb-2222-4222-8222-bbbbbbbbbbb1';
 const ID_B2 = 'bbbbbbbb-2222-4222-8222-bbbbbbbbbbb2';
+const ID_C = 'dddddddd-4444-4444-8444-ddddddddddd1';
+const ID_C_OLD = 'dddddddd-4444-4444-8444-ddddddddddd2';
+const ID_C_NOT = 'dddddddd-4444-4444-8444-ddddddddddd3';
 
 /** A rollout journal of today, as Codex writes it: the first line is session_meta. */
-function rollout(id: string, cwd: string): void {
+function rollout(id: string, cwd: string, o: { type?: string; changedAgoMs?: number } = {}): void {
   const d = new Date();
   const day = path.join(
     HOME,
@@ -25,8 +29,13 @@ function rollout(id: string, cwd: string): void {
     String(d.getDate()).padStart(2, '0'),
   );
   fs.mkdirSync(day, { recursive: true });
-  const meta = { type: 'session_meta', payload: { id, timestamp: new Date().toISOString(), cwd } };
-  fs.writeFileSync(path.join(day, `rollout-${id}.jsonl`), JSON.stringify(meta) + '\n{"type":"other"}\n');
+  const meta = { type: o.type ?? 'session_meta', payload: { id, timestamp: new Date().toISOString(), cwd } };
+  const file = path.join(day, `rollout-${id}.jsonl`);
+  fs.writeFileSync(file, JSON.stringify(meta) + '\n{"type":"other"}\n');
+  if (o.changedAgoMs) {
+    const at = new Date(Date.now() - o.changedAgoMs);
+    fs.utimesSync(file, at, at);
+  }
 }
 
 describe(`Codex conversation id from the rollout journal (${IMPL})`, { timeout: 60000 }, () => {
@@ -54,7 +63,7 @@ describe(`Codex conversation id from the rollout journal (${IMPL})`, { timeout: 
     await c.request('shutdown', {}).catch(() => {});
     c.close();
     await teardown();
-    for (const d of [HOME, DIR_A, DIR_B]) {
+    for (const d of [HOME, DIR_A, DIR_B, DIR_C]) {
       try {
         fs.rmSync(d, { recursive: true, force: true });
       } catch {
@@ -97,5 +106,16 @@ describe(`Codex conversation id from the rollout journal (${IMPL})`, { timeout: 
       ),
     ).toBe(true);
     expect((await info(sid)).meta.codexSessionId).toBeUndefined();
+  });
+
+  it('a journal that did not change during the turn, and a file whose first line is not session_meta, are not ours; the folder is compared as the system compares folders', async () => {
+    const sid = await tab(DIR_C);
+    // Windows does not tell the case of letters in a path: Codex may write the folder as the user typed it.
+    rollout(ID_C, process.platform === 'win32' ? DIR_C.toUpperCase() : DIR_C);
+    // A Codex of another program in the same folder that ended its turn long ago (t1057).
+    rollout(ID_C_OLD, DIR_C, { changedAgoMs: 3600000 });
+    rollout(ID_C_NOT, DIR_C, { type: 'turn_context' });
+    await endTurn(sid);
+    expect(await waitFor(async () => (await info(sid)).meta.codexSessionId === ID_C)).toBe(true);
   });
 });

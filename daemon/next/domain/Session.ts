@@ -19,13 +19,14 @@ import { makeKeepCursor, type KeepCursor } from '../core/keep-cursor.ts';
 import type { PtyApi, PtyHandle } from '../infra/Pty.ts';
 import type { ScreenApi, ScreensApi } from '../infra/Screen.ts';
 import { bufferRows } from '../core/input-box.ts';
-import { BUSY_LOOK_MS, CODEX_ASK, DA1_MS, DA1_REPLY, SETTLE_MS } from '../core/state-rules.ts';
+import { BUSY_LOOK_MS, DA1_MS, DA1_REPLY } from '../core/state-rules.ts';
 import type { LogFn } from '../infra/Log.ts';
 import { kindChanged, runsChanged, setState as nextState, titleSignal, type AgentModel } from '../core/agent-state.ts';
 import type { TabAction } from '../core/actions.ts';
 import { hookStep } from '../core/hook-step.ts';
 import { mayWarm } from '../core/warm.ts';
 import { feedStep } from '../core/input.ts';
+import { osc9Step, ownsOsc9, type RolloutMeta } from '../core/codex-rollout.ts';
 import { altScrollStep, joltBackStep, joltStep, resizeStep, type SizeTab } from '../core/redraw.ts';
 import { da1Step, topicStep } from '../core/title.ts';
 import {
@@ -45,7 +46,6 @@ import type { TabTimers } from './TabRuntime.ts';
 
 // Сколько строк прокрутки хранит копия экрана — как в daemon.js.
 const SCROLLBACK = 5000;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Версия Claude — из хвоста журнала разговора: столько байт читаем с конца (t2046).
 const TRANSCRIPT_TAIL = 64 * 1024;
 
@@ -340,7 +340,7 @@ export class Session {
       onTitle: (title) => this.deps.post(this, { _tag: 'TitleChanged', title }),
       onOsc9: (d) => {
         // Ответ xterm нужен сразу: наша ли это последовательность, решает вид вкладки на момент разбора.
-        if (!this.ownsOsc9(d)) return false;
+        if (!ownsOsc9(this.agent, d)) return false;
         this.deps.post(this, { _tag: 'Osc9', data: d });
         return true;
       },
@@ -841,43 +841,34 @@ export class Session {
     if (sig) this.setState(sig, 'title');
   }
 
-  /**
-   * OSC 9 — уведомление Codex (проба t26). Виды ConEmu «код;параметры» — не уведомление: 9;4;… прогресс, 9;9;путь папка.
-   * Конец хода — текст ответа: ответ «1572» — тоже конец хода (t580).
-   */
-  private ownsOsc9(d: string): boolean {
-    return this.agent === 'codex' && !/^\d{1,2};/.test(d);
-  }
-
+  /** OSC 9 Codex — конец хода или вопрос; номер разговора из журналов, если SessionStart не пришёл. Правила — core/codex-rollout.ts. */
   private onOsc9(d: string): void {
-    this.settleUntil = this.deps.now() + SETTLE_MS;
-    this.setState(CODEX_ASK.test(d) ? 'waiting' : 'done', 'osc9');
-    // Первый ход закончен, а номера нет — SessionStart не пришёл (t777): запасной поиск по журналам разговоров.
-    if (!(this.desc.meta || {}).codexSessionId) this.codexRollout();
+    const step = osc9Step(
+      { ...this.model(), ...this.view(), codexLooked: this.codexLooked, enterAt: this.enterAt },
+      d,
+      this.deps.now(),
+      {
+        rollouts: (from) => this.readRollouts(from),
+        taken: () =>
+          new Set([...this.deps.all()].map((x) => x.desc.meta && x.desc.meta.codexSessionId).filter(Boolean)),
+        same: (a, b) =>
+          process.platform === 'win32'
+            ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase()
+            : path.resolve(a) === path.resolve(b),
+      },
+    );
+    Object.assign(this, step.patch);
+    if (step.meta) this.desc.meta = step.meta;
+    this.run(step.actions);
   }
 
   /**
-   * Запасной путь (t777): первый ответ Codex закончился, а SessionStart не пришёл (хука нет: старый демон у окна, codex через cmd
-   * без npm, другая формула хэша в новой версии Codex, hooks выключены). Номер — из журнала разговора: rollout-*.jsonl за сегодня
-   * и вчера, первая строка session_meta с папкой вкладки и временем не раньше её запуска, номер не занят другой живой вкладкой.
-   * Подходящих несколько (две вкладки в одной папке) — номер не ставится: чужой номер хуже, чем никакого. Один раз на вкладку.
-   * Журнал должен меняться во время хода вкладки (t1057): mtime не раньше последнего Enter (иначе — начала «работает», иначе —
-   * запуска вкладки). Так Codex из другой программы в той же папке, давно закончивший ход, не принимается за свой.
+   * Первые строки (session_meta) журналов разговоров Codex за сегодня и вчера, менявшихся не раньше from (t777, t1057).
+   * Только чтение файлов: что из них подходит вкладке, решает правило.
    */
-  private codexRollout(): void {
-    const { log } = this.deps;
-    const meta = this.desc.meta || {};
-    if (this.codexLooked || meta.kind !== 'codex' || meta.codexSessionId) return;
-    this.codexLooked = true;
-    const since = Date.parse(this.desc.createdAt) - 2000;
-    const turnFrom = Math.max(since, (this.enterAt || this.workingAt || 0) - 2000);
+  private readRollouts(from: number): RolloutMeta[] {
     const root = path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'sessions');
-    const same = (a: string, b: string): boolean =>
-      process.platform === 'win32'
-        ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase()
-        : path.resolve(a) === path.resolve(b);
-    const taken = new Set([...this.deps.all()].map((x) => x.desc.meta && x.desc.meta.codexSessionId).filter(Boolean));
-    const found: string[] = [];
+    const found: RolloutMeta[] = [];
     for (const back of [0, 1]) {
       const d = new Date(Date.now() - back * 86400000);
       const day = path.join(
@@ -895,7 +886,7 @@ export class Session {
       for (const f of names) {
         const file = path.join(day, f);
         try {
-          if (fs.statSync(file).mtimeMs < turnFrom) continue;
+          if (fs.statSync(file).mtimeMs < from) continue;
           // Первая строка — session_meta, около 20 КБ (инструкции модели); читается только начало файла.
           const fd = fs.openSync(file, 'r');
           const b = Buffer.alloc(256 * 1024);
@@ -903,31 +894,13 @@ export class Session {
           fs.closeSync(fd);
           const m = JSON.parse(b.subarray(0, n).toString('utf8').split('\n')[0] ?? '');
           const p = m && m.type === 'session_meta' && m.payload;
-          if (
-            p &&
-            UUID.test(String(p.id)) &&
-            !taken.has(p.id) &&
-            Date.parse(p.timestamp) >= since &&
-            same(String(p.cwd || ''), this.desc.cwd)
-          )
-            found.push(p.id);
+          if (p) found.push(p);
         } catch {
           // журнал не читается или первая строка не JSON — не наш
         }
       }
     }
-    if (found.length === 1) {
-      const sessionId = found[0]!;
-      log(
-        `вкладка ${this.sid}: разговор Codex ${meta.codexSessionId || 'нет'} → ${sessionId} (SessionStart не пришёл после первого ответа — номер из журнала разговора)`,
-      );
-      this.desc.meta = { ...meta, codexSessionId: sessionId };
-      if (!this.deps.shuttingDown()) this.deps.saveSessions();
-      this.deps.broadcast({ ev: 'updated', session: this.info() });
-    } else
-      log(
-        `вкладка ${this.sid}: SessionStart от Codex не пришёл после первого ответа; журналов разговора в ${this.desc.cwd} с её запуска: ${found.length} — номер не ставлю`,
-      );
+    return found;
   }
 
   /**
