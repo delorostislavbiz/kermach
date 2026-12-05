@@ -611,3 +611,77 @@ order of effects — the number would be set one turn later than the state — s
 slices. Today the journals are read in the same turn, through `look`.
 
 Next are the structural slices of 15.4 — after the answer to the two questions.
+
+## 17. After `answers-03-s7.md`: test stability, S7.6, and one question on S7.7 (05.12, day)
+
+### 17.1 Test stability (§4 of the answers) — done
+
+- **The clock of the domain tests** (`a62bdeb`). `tick` of the harness goes from one pending sleep to the next
+  (`stateUnsafe().sleeps` + `setTime`); what woke runs before the clock moves on, and when a woken timer asked a
+  screen, the answer of xterm is waited for too. A second test of the same kind failed on CI before this
+  (`5134271`: the state by the turn line of Codex at 1.3 s instead of 1.5 s) and locally 2 of 12 under load; after it
+  0 of 12. **One line of one snapshot changed, in the tests only** (`tab.test.mts.snap`, that state: 1.5 s → 1.3 s):
+  1.3 s is the moment the look is due, 1.5 s was the end of the step and was right only on an idle machine. The
+  daemon is not touched. A wider variant (the screens are waited for at every step) moved about ten snapshots and
+  made the day-long tests take 90 s — not taken.
+- **Quarantine** (`3f9e3ee`): `cross-version` removed; `t1210-hooks/probe.js` listed. I looked at it once: its
+  events go strictly one after another (each waits for the hook wrapper to exit), so it is not an order race of the
+  check; the output showed only the last state, so the cause is not known. The check now prints the whole history
+  of states with that failure.
+- **The vitest worker** (`3f9e3ee`): `test/worker-exit.ts` (a setup file) records who ended a worker with a code
+  other than 0 — the code, the stack of `process.exit`, the last uncaught error — and CI prints it. Listed under
+  `infrastructure` in the quarantine file.
+- **The updater channel check — measured, not reproduced.** A temporary CI step (`5134271` … `83704e0`, removed
+  after): on Electron 45.6.1 — 0 failures of 8 runs "app smoke test, then the check" and 0 of 36 runs of the check
+  alone; on Electron 44.5.1 (installed into the runner's temp folder, `package.json` untouched) — 0 of 12. The
+  failure of `6320af6` (2 of 3 runs) did not come back in about ten CI runs since. So: **a regression of the upgrade
+  is neither shown nor excluded, and the exit code of the failed runs is still not known.** `run-update.cjs` prints
+  the status, the signal and the tail of stderr of Electron when it fails again. I go on; if you want the soak tag
+  held until the code is seen, say so.
+
+### 17.2 S7.6 — done (`3ba733b`)
+
+The fields of `Session` are one immutable record, `Tab` (`core/tab.ts`). A patch makes a new record; the
+description (`desc`) is replaced too, its keys keep their order. `Session` holds the record and the handles (the
+process, the copy of the screen, the subscribers, the wait for the number of the process) and runs the actions; the
+daemon writes through methods. No trace snapshot changed. 53 mutations: 41 red (25 by unit and domain tests, 14 by
+the golden scenarios on the built daemon, 2 by new tests). 12 green, left:
+
+| Mutation | Why it is left |
+|---|---|
+| `setReady` always true; the failed wait for the pid does not clear `ready` | the tab leaves the list of the daemon in the same turn, the field is not read after |
+| `setKilled` / kill of an asleep tab does not set `killed` | an asleep tab is closed with code 0, `killed` matters only for a code other than 0 |
+| the time of the output is not written for a Codex tab | only the rules of waking a Claude tab read it |
+| the tail of DA1 is not cleared at a new start | not pinned: a question cut in two by the end of one process and the start of the next |
+| the end of the start window is not written at the spawn / when the pid comes | a pair, each covers the other |
+| the pid of a replaced process moves the end of the window | not pinned |
+| the end of a tab does not clear the planned look and the held input | no signal of a tab is applied after its end |
+| the input time of a new tab is 0 | not pinned (other conditions stop a sleep right after the start) |
+| `list` shows tabs that are not ready | not pinned: a `list` while the pid is waited for |
+
+Speed against `3f9e3ee`, 5 runs each on Electron: 20 MB of output 1035 → 960 ms, echo median 0.39 → 0.42 ms (the
+ranges overlap). Time: about one hour of work (the limit for S7.6–S7.9 is 7 h 40 min — twice the 3 h 50 min of
+S7 (5) by the commit times).
+
+### 17.3 A question before S7.7: two states do not fit the five values of `life`
+
+I counted the reachable combinations of `ready` / `sleep` / `ptyExited` / `killed` (and the held input) over all
+unit and domain tests and all scenarios — 711 transitions. Five of them are your five values. Two are not:
+
+1. **Falling asleep** (`sleep: 'going'`): the tree of claude is being killed, the exit has not come. It differs
+   from `running` (input is held, not written; the exit means "asleep", not "exited"; a timer cancels the sleep if
+   the tree does not die) and from `asleep` (the process is alive; the wake rules do not apply yet). 25 times in the
+   tests.
+2. **Closing** (`killed`): the tab was closed by the command `kill`, the exit has not come. The exit then is not an
+   error with any code, and a tab that was falling asleep exits instead of sleeping. 32 times in the tests. Today it
+   is a flag that can be set in any state.
+
+**What I propose:** `life: 'starting' | 'running' | 'falling' | 'asleep' | 'waking' | 'closing' | 'exited'` — seven
+values, no boolean left. `closing` is entered from any live state and leads only to `exited`. One thing would then
+need a decision: a tab killed while `starting` (its pid not known yet) would lose the fact that it was never in
+`list`; I would keep it out of `list` by the rule "listed = it has been `running` once", kept as data of the
+transition, not as a flag. **The other way** is five values plus `killed` kept as a field ("how it ends", not a
+stage) and `falling` as a sub-state of `running` — but then a boolean stays and the done-when of S7.7 is not met.
+
+Until the answer I do what does not depend on it: D-002, then the parts of S7.8 that do not read `life` (the files
+into `TabFiles`, the reads of the screen into operations of `Screen`).
