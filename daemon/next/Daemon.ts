@@ -140,6 +140,11 @@ export const daemon = Effect.gen(function* () {
   const runtimes = probe.map('runtimes', new Map<TabHandle, TabRuntime>());
   /** The tabs the limit of D-003 ended: what their process still sends is dropped. */
   const capped = new WeakSet<TabHandle>();
+  // What a tab keeps besides its record, summed over the tabs, for the probe (docs/answers-03-s6b.md §5): a daemon
+  // that runs for days must come back to the same sizes when a tab is over or wakes up again.
+  probe.size('timers', () => [...runtimes.values()].reduce((n, rt) => n + rt.timers.names().length, 0));
+  probe.size('pid waits', () => [...sessions.values()].reduce((n, s) => n + s.shell.waits(), 0));
+  probe.size('subscribers', () => [...sessions.values()].reduce((n, s) => n + s.shell.attached(), 0));
   const hookToken = host.hookToken;
   const emit = (sig: Signal): void => void Queue.offerUnsafe(inbox, sig);
   const broadcast = (msg: unknown): void => {

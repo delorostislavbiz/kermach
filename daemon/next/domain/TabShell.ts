@@ -62,6 +62,8 @@ export interface TabShell {
   readonly pidApplied: (gen: number) => void;
   /** How many clients are subscribed. */
   readonly attached: () => number;
+  /** How many waits for the number of a process are remembered: for the probe of the daemon (infra/Probe.ts). */
+  readonly waits: () => number;
   /**
    * Подписать клиента: снимок экрана, следом — всё, что пришло после снимка.
    * Копия экрана разбирает вывод не сразу, поэтому снимок снимается в колбэке пустой записи:
@@ -140,6 +142,7 @@ export const makeTabShell = (d: ShellDeps): TabShell => {
       if (done) Deferred.doneUnsafe(done, Effect.void);
     },
     attached: () => screen.followers(),
+    waits: () => pidWaits.size,
     // The snapshot and what follows it are one operation of the screen (infra/Screen.ts): here — only what the window
     // is told.
     attach: (peer, reqId) =>
