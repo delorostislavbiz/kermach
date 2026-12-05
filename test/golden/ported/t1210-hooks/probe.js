@@ -95,7 +95,8 @@ async function main() {
   // Чужой номер во время хода (вложенный codex с тем же ключом вкладки) не гасит «работает».
   await fake({ event: 'Stop', session: B });
   await sleep(600);
-  ok(last().state === 'working', `Stop с чужим номером разговора во время хода — не «готов»: ${show(last())}`);
+  // Вся история состояний — в сообщении: по одному последнему причину сбоя не видно (CI 47459868884, попытка 1).
+  ok(last().state === 'working', `Stop с чужим номером разговора во время хода — не «готов»: ${show(last())}${last().state === 'working' ? '' : ` [история: ${seen.map((s) => `${s.t} ${show(s)}`).join(', ')}]`}`);
   // Запрос разрешения → ждёт ответа; отказ «3» + Enter → работает (ввод); Stop → готов, без OSC 9.
   await fake({ event: 'PermissionRequest', session: A, extra: { tool_name: 'Bash', tool_input: { command: 'rm -rf build' } } });
   x = await want('waiting');

@@ -42,6 +42,8 @@ export default defineConfig({
   // On a CI runner the teardown alone took more than the default 10 s (all tests green, the run red).
   test: {
     hookTimeout: 60000,
+    // Diagnostics: a worker that ends with a code other than 0 says why (test/worker-exit.ts).
+    setupFiles: ['test/worker-exit.ts'],
   },
   // Daemon bundle (plan 1.6, used from Phase 4): daemon/next/main.ts -> dist/daemon-next.cjs.
   pack: {

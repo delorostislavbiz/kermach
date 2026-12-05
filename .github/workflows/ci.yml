@@ -107,6 +107,11 @@ jobs:
         if: always()
         run: node scripts/leftover-guard.cjs after "${{ runner.temp }}/processes-before.json"
 
+      # A vitest worker that ended with a code other than 0 left a line here (test/worker-exit.ts).
+      - name: How the vitest workers ended (only the ones that did not end with 0)
+        if: always()
+        run: if (Test-Path "$env:RUNNER_TEMP\vitest-worker-exit.log") { Get-Content "$env:RUNNER_TEMP\vitest-worker-exit.log" } else { Write-Host "every worker ended with 0" }
+
   # Golden checks of the legacy daemon (plan 6.2): the maintainer's own check scripts, ported.
   golden:
     runs-on: windows-latest
