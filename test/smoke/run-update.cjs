@@ -36,6 +36,11 @@ for (const channel of ['next', '']) {
   console.log(
     `${ok ? 'ok  ' : 'FAIL'} channel '${channel || 'stable'}': update check state '${state}' (expected '${want[channel]}')`,
   );
+  // The state may be right and the run still fail: Electron did not end with 0. Say how it ended.
+  if (!ok)
+    console.log(
+      `     Electron ended with status ${r.status}, signal ${r.signal}${r.error ? `, error ${r.error.message}` : ''}`,
+    );
   if (!ok) failed = true;
 }
 fs.rmSync(base, { recursive: true, force: true });
