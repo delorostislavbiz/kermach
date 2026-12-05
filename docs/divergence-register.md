@@ -15,6 +15,14 @@ that covers an entry carries the mark `divergence: <id>`.
   the journals are read in the same turn as the OSC 9 that ends the turn, through `look`. Moving the reading into an
   asynchronous file adapter would set the number one turn later than the state — a visible change with no benefit
   for the user now (`docs/answers-03-s7.md` §1). Kept as legacy does it.
+- **A tab that is being closed can still become asleep** (`core/sleep.ts` `sleepStuck`, legacy t1751): the tab is
+  closed while its tree is being killed for the sleep, the process is gone and its exit event does not come. 15 s
+  later the rule "counted asleep" applies: the tab is asleep and closing at once, and input would wake it. If the
+  exit event comes, the tab ends. Kept as legacy does it (plan 03 S7.7, report §18.3); pinned by a unit test of
+  `Session`. Ending the tab at the 15 s instead would be a visible change.
+- **The windows get `exit` for a tab they never got `created` for** when the wait for the number of its process
+  fails (PidFail): the request is refused, the tree is killed, its exit is told to every client. Kept until D-003
+  (plan 03 S7.8); pinned by `test/domain/life.test.mts`.
 
 ## What is not a divergence
 

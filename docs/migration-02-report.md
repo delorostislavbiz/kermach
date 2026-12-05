@@ -685,3 +685,103 @@ stage) and `falling` as a sub-state of `running` — but then a boolean stays an
 
 Until the answer I do what does not depend on it: D-002, then the parts of S7.8 that do not read `life` (the files
 into `TabFiles`, the reads of the screen into operations of `Screen`).
+
+## 18. After `answers-03-s7-7.md`: D-002, the first part of S7.8, S7.7 (05.12, afternoon)
+
+### 18.1 D-002 — done (`7d7e648`)
+
+`ensureDaemon()` starts the daemon again while nobody listens on the pipe: 3 s and 6 s after the first start, inside
+the same 10 s wait, three starts at most. Scenario `test/golden/scenarios/restart-race.test.mts`: red on the old
+client on both daemons, green after (4 tests × 2 daemons); 4 mutations red.
+
+Two things differ from what was asked, both are written in the D-002 line of the register:
+
+- **The restart goes by a deadline, not "when the started process has exited".** Under `rundll32` the client has no
+  handle of the process it started, so it cannot see the exit. A normal start takes 344–492 ms (8 measurements), so
+  3 s is far outside it.
+- **The moment of Windows is replaced in the scenario.** The scenario does not reproduce "the old daemon still holds
+  the pipe": a launcher file exits with 0 on the first starts and the daemon comes up on a later one.
+
+### 18.2 S7.8 (1) — the files of a tab are a service (`675986e`)
+
+`TabFiles` (`infra/TabFiles.ts`): the version in the transcript, the rollout journals of Codex, the screen written
+into the journal of a tab. The code is moved as it was; the tests use a fake, the domain tests no longer read
+`~/.codex/sessions`. No existing snapshot changed (two new ones in `warm.test`). 19 mutations, all red.
+
+### 18.3 S7.7 — done (`ec2ca5d`)
+
+`life` is one value with seven stages (`core/life.ts`); `ready`, `sleep`, `killed` and the loose `wakeQ` are gone.
+`next(life, event)` is the only table; an edge outside it keeps the stage and writes
+`ДЕФЕКТ — перехода жизни вкладки нет в таблице: <stage> + <event>` into the journal. A defect line fails a test in
+all three harnesses (checked by a mutation that marks `running + Fall` illegal without changing what it does: 29
+tests red in the unit world and the domain harness, the scenario file `sleep.test.mts` red with exit code 1).
+
+**No existing snapshot changed.** The rare paths had no trace before, so I checked them the other way round: the
+eight new traces of `test/domain/life.test.mts` (and the assertions of its ninth test, PidFail) were run against `daemon/next` of `675986e` (before S7.7) with the
+tests of this commit — 114 of 114 domain tests green, every new trace the same.
+
+Tests 719 → 893. Mutations: 43, all red (one — "Session does not write the defect line" — was green and got a
+test). Scenarios of the next daemon on Node and on Electron, the ported checks and the leftover guard on the clean
+build: 85 passed and 2 skipped on each, 11 ported checks ok, no process left. Speed against `675986e`, 5 runs each on Electron: 20 MB of output 1040 → 1075 ms, echo median 0.41 → 0.43 ms (the ranges overlap).
+
+**Where the stages differ from your table** (it was marked indicative):
+
+| What | Why |
+|---|---|
+| `asleep` carries held input too | a tab with no recipe of waking holds it; and between the patch "input is held" and the action that starts claude the tab is still asleep |
+| `falling` and `waking` carry no timer token / recipe step | the generations of sleep and waking (`sleepGen`, `wakeGen`, `wakeT0`, `wakeInputGen`) stay fields of the record: "do not redesign other fields". They are compared with the generation of the process, which lives outside `life` |
+| `closing.from` is a live stage that goes on by the table, not a label of where the tab was closed | after the kill the tab still acts: input typed after it is held, a sleep that does not end is cancelled after 15 s and the held input goes to the process (test in `life.test.mts`). The four exceptions are as you wrote them; `closing + Fall` and `closing + PidKnown` are illegal |
+| a kill of an asleep tab goes `asleep → exited`, not through `closing` | there is no process and no exit to wait for; the daemon ends the tab in the same turn, as before |
+| `asleep + Wake` with nothing held → `running` | a wake-up not asked by input; before S7.7 it gave `sleep: ''`, `wakeQ: null` |
+| a plain TypeScript union, not `Data.TaggedEnum` | `core/` imports nothing from Effect except `Schema` for the protocol; the tags and the exhaustive `switch` are the same |
+
+**The tests you asked for** (`test/domain/life.test.mts`, through the whole daemon):
+
+| Asked | Test |
+|---|---|
+| kill at `waking`, the start succeeded | the new tree is killed, `exit` with code 0, the held input is not given, nothing comes later |
+| kill at `waking`, the start failed | the tab sleeps on and is closed as an asleep one |
+| kill at `falling` | the exit with code 1 is the end, state `exited`, not `error`, not sleep; a control without the kill becomes asleep |
+| kill at `starting` | by the stop of the daemon (see below) |
+| kill at `asleep` | ends at once with code 0 |
+| PidFail → exited | the request is refused, the tab is not in `list`, the tree is killed |
+| `list` while the pid is awaited | the tab is not shown; `created` and the reply go out when the number comes |
+| the pid of a replaced process does not move the start window | the unit test existed but read a property that is gone since S7.6 and could not fail; it reads the record now, the mutation is red |
+
+**What cannot be tested, and why.**
+
+- *A kill while the start is in flight.* The start is synchronous until S7.9: the daemon does not take another
+  signal between "start" and "started". I did not imitate it.
+- *A kill at `starting` by the command.* The daemon makes the number of a tab, and the client learns it from
+  `created`, which goes out after the pid. So the command cannot name a tab that is starting. The stage
+  `closing{from: starting}` is entered by the stop of the daemon and by PidFail only.
+
+**Legal edges that no test passes through the real code** (the rules and `Session`; the table itself is covered edge
+by edge in `test/unit/core/life.test.mts`). 70 legal edges, 33 passed, 37 not:
+
+- with held input: `falling+held + Hold / Kill / End`, `asleep+held + Hold / Kill / End`;
+- `Rest` with nothing left in `starting`, `falling`, `asleep` (a late piece timer of an earlier wake-up);
+- `starting + End` (the process ends before its number is known), `asleep + Kill` (the stop of the daemon);
+- almost everything of a closing tab other than `End`: `closing(waking) + Hold / WakeFailed / Rest`,
+  `closing(asleep) + Hold / Wake / Rest / End`, `closing(falling+held) + Slept / Hold / End`, a second `Kill`
+  of every closing stage but `running`.
+
+The full list with the tests that pass each edge: I can put it into the repository if you want it there.
+
+**Two things I found and did not change.**
+
+1. **PidFail: the windows get `exit` for a tab they never got `created` for.** The wait for the number fails → the
+   request is refused → the tree is killed → its exit is told to every client. The same on the code before S7.7.
+   The test pins it by assertions and **takes no trace snapshot** — D-003 will change this end inside a commit that
+   touches `daemon/next/`, and your rule on snapshots would forbid that.
+2. **A closing tab can still become asleep, on one path.** Closed while falling asleep, the process is gone and its
+   exit event never comes: 15 s later the rule "counted asleep" applies (t1751), the tab is asleep and closing at
+   once, and input would wake it. Kept, pinned by a unit test, written into "Candidates" of the register. If the
+   exit event comes, the tab ends as it should. Tell me if you want it to end at the 15 s instead — that is a
+   visible change.
+
+**Time.** S7.7 took about 1 h 10 min. S7.6–S7.9 so far: about 2 h 40 min of 7 h 40 min.
+
+**Next:** the rest of S7.8 (the `TabRuntime` wrapper, the reads of the screen as operations of `Screen`, the limit
+of PidFail — D-003), then S7.9, then the request for the tag `next-v1.0.9-2.2`. The line you asked for is in
+`docs/soak-log.md` ("Checklist of a soak build").

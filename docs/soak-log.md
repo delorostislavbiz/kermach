@@ -3,6 +3,12 @@
 Daily use of the `next` channel with the Effect daemon. Every real-life problem gets a line here, then a golden
 scenario that is green on the legacy daemon first, then the fix. Memory of the daemon is noted once a day or more.
 
+## Checklist of a soak build
+
+The checklist of plan 02 §7.7, and since `docs/answers-03-s7-7.md` §3 one more line:
+
+- After quitting the app: `main.log` shows a clean exit and no `Kermach-Next` process is left.
+
 ## Findings
 
 | Date | What was done | What was seen | Scenario | Fix |
