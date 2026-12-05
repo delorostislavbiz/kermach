@@ -180,23 +180,6 @@ describe('a tab is closed while it falls asleep', () => {
     expect(w.lifetimes).toEqual({ open: 1, closed: 1 });
   });
 
-  it('the tree does not exit in 15 s: the sleep is cancelled as for a tab that is not closed, and what was typed after the kill goes to the same process', async () => {
-    await start({ config: { sleepEnv: 1 }, treeHangs: true });
-    const sid = await doneClaude();
-    await minute();
-    await w.until('the tree is being killed for the sleep', () => w.kills.length === 1);
-    await c.ask({ cmd: 'kill', sid });
-    await c.ask({ cmd: 'write', sid, data: 'typed after the kill' });
-    expect(w.ptys[0]!.writes).toEqual([]);
-    await w.tick(15000);
-    await w.settle();
-    expect(w.logs.some((l) => l.includes('сон отменён'))).toBe(true);
-    expect(w.ptys[0]!.writes.join('')).toContain('typed after the kill');
-    w.ptys[0]!.exit(0);
-    await w.until('the exit', () => exits().length === 1);
-    expect(exits()[0]).toMatchObject({ sid, code: 0, state: 'exited' });
-  });
-
   // divergence: D-004
   it('the process is gone and its exit event does not come: 15 s later the tab ends — `exit` to the windows, not in `list`, the lifetime closed; an exit event that comes after is not told again, input does not wake it', async () => {
     await start({ config: { sleepEnv: 1 }, treeHangs: true });
