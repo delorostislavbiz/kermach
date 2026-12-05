@@ -516,3 +516,74 @@ forms), the two scenarios before S6. No structural slice.
 
 An intermediate soak build was made by the owner as the tag `next-v1.0.9-2.1` on `a58f0e7` (Electron 45.6.1, the
 steps S3–S5). The name `next-v1.0.9-3` is left for the cutover soak of the plan (S10).
+
+## 16. Plan 03, step S7 (5): nine groups of rules are pure functions (05.12, night)
+
+Done while the two questions of 15.4 wait: only what is needed with either answer — the groups as pure functions
+behind the `Session` shell. No structural slice.
+
+### 16.1 What is done
+
+| Slice | Commit | Group → file in `daemon/next/core/` | Mutations red |
+|---|---|---|---|
+| 5.1 | `f641bbc` | the tab as the windows see it → `tab-info.ts` | 10 of 10 |
+| 5.2 | `a2ad2fb` | agent state; the one ordered list of actions → `agent-state.ts`, `actions.ts` | 15 of 15 |
+| — | `9d9c06d` | 22 domain tests of hooks, written before the move (`test/domain/hooks.test.mts`) | 32 of 33 |
+| 5.3 | `5c9e7d1` | hooks → `hook-step.ts` (`domain/hooks.ts` keeps only the choice of the tab) | 38 of 39 |
+| 5.4 | `3e2290f` | busy line and menu of Codex → `codex-busy.ts` (`busyLook`) | 16 of 18 |
+| 5.5 | `061c286` | sleep → `sleep.ts` | 41 of 42 |
+| 5.6 | `42ccca8` | wake-up → `wake.ts` | 46 of 46 |
+| 5.7 | `be5a62d` | cache warm → `warm.ts` | 55 of 56 |
+| 5.8 | `c9414ca` | topic from the title, DA1 → `title.ts` | 24 of 25 |
+| 5.9 | `a0ff506` | input → `input.ts` | 27 of 27 |
+
+Kept in every slice: its own commit and CI run; **no trace snapshot changed** (only snapshots of new tests were
+added); scenarios of the Effect daemon 78 of 78 on Node and on Electron locally before the push. Unit and domain
+tests: 558 → 656. `Session.ts`: 1 444 → 1 246 lines; what left it is rules, what stays is mostly the shell.
+
+Speed against `7920e31`, median of 5 runs, Electron-as-Node: after 5.4 — 20 MB of output 951 → 997 ms (spreads
+overlap), echo 0.41 → 0.41 ms; after 5.8 (DA1 is on the output path) — 1 023 → 1 006 ms, echo 0.41 → 0.41 ms.
+
+The mutations left green are places the code cannot reach (for example: the mark of a warm is taken off only when
+there is one; a whole DA1 question is found one line before the check "is this the start of a question").
+
+### 16.2 The form held
+
+Every group has the same shape: a pure function takes a read-only view of the tab, the input and `now`, and returns
+`{ patch, actions }` — the fields of the tab that change and **one ordered list** of `TabAction`. `Session` does
+`Object.assign(this, patch)` and runs the list. The list today: `Log`, `Broadcast`, `Persist`, `LookBusy`,
+`StartTimer` (may repeat), `DropTimer`, `KillTree`, `Output`, `Feed`, `WritePty`, `WakeUp`, `SpawnWake`.
+
+What turned out to matter:
+
+- **The `updated` frame is built inside the rule**, at the point where the legacy code built it (`tabInfo` of the
+  working copy of the tab at that moment). So a frame "new number, old state" stays exactly that, and the trace
+  snapshots did not move.
+- **Reads are lazy and ordered.** A rule that needs the screen or a file gets `look` — functions that are called
+  only after every cheaper condition has passed, in the order the legacy code read (warm: the bottom of the screen,
+  the rows, the version of Claude — the last one only on the third miss). Unit tests check what was read and when.
+- **Hooks needed no stages.** The tail of the transcript is read by the shell before the rule and passed in; the
+  rule has two inputs of time — `now` of the turn and the wall clock (for `claudeIdAt`, on purpose).
+- **One place needs two stages: the start of a process on the wake-up.** `wakeStart` ends with the action
+  `SpawnWake`; whoever runs it gives the outcome to `wakeSpawned` or `wakeFailed`. With `Model` / `Command` this is
+  the one command whose result has to come back as a signal.
+- `desc.meta` and the secrets of a command are replaced, never changed in place.
+
+### 16.3 What the slices found
+
+- **Sleep, wake-up and the menu of Codex were almost not pinned below the scenarios.** Before the unit tests, 28 of
+  42 mutations of the sleep rules were green. Now every branch has a unit test, and the paths through the daemon have
+  domain tests (a wake-up whose process does not start; input while the tab falls asleep; the menu of Codex before a
+  conversation: Enter on it is not the start of a turn).
+- **My mutation runner lied towards "green"**: it took the line "Failed Tests N" for the summary, and a long output
+  was cut at 1 MB. Fixed on 05.12. Red verdicts were always true; a "green" could be false, and every green was
+  either closed with a test or shown unreachable by reading — so no rule was left unpinned because of it.
+- One flake of CI: the ported check `t1210-hooks` **on the legacy daemon** ("Stop with another conversation number
+  during a turn") failed once on `42ccca8`, which does not touch the legacy daemon; the re-run was green.
+
+### 16.4 What is left in step 5
+
+- `resize` with the redraw jolt (`jolt`, `joltBack`, `altScrolled`) — reads the screen.
+- `onOsc9` + `codexRollout` — needs the file adapter with its result as a signal (15.3).
+- `lookBusy` — the bookkeeping of the busy timer (`busyTimer`, `busyDue`), still in the shell.
+- Then the structural slices of 15.4 — after the answer to the two questions.
