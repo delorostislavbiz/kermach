@@ -18,6 +18,7 @@ import { PipeServer, type ClientPort } from './infra/PipeServer.ts';
 import { ProcessTree, TREE_KILL_MS } from './infra/ProcessTree.ts';
 import { Pty } from './infra/Pty.ts';
 import { Screens } from './infra/Screen.ts';
+import { TabFiles } from './infra/TabFiles.ts';
 import { SessionStores } from './infra/SessionStore.ts';
 
 const NEEDS_SESSION = new Set(['attach', 'detach', 'read', 'write', 'resize', 'update', 'kill', 'seen', 'runs']);
@@ -80,6 +81,7 @@ export const daemon = Effect.gen(function* () {
   const hookServer = yield* HookServer;
   const pty = yield* Pty;
   const screens = yield* Screens;
+  const files = yield* TabFiles;
   const tree = yield* ProcessTree;
   const stores = yield* SessionStores;
   const tabRuntimes = yield* TabRuntimes;
@@ -479,6 +481,7 @@ export const daemon = Effect.gen(function* () {
             s = new Session(msg, {
               pty,
               screens,
+              files,
               log,
               tree,
               hookToken,

@@ -20,6 +20,8 @@ import { ProcessTree, type TreeTarget } from '../../daemon/next/infra/ProcessTre
 import { Pty } from '../../daemon/next/infra/Pty.ts';
 import { Screens, liveScreens } from '../../daemon/next/infra/Screen.ts';
 import { SessionStores, makeSessionStore } from '../../daemon/next/infra/SessionStore.ts';
+import { TabFiles } from '../../daemon/next/infra/TabFiles.ts';
+import { fakeTabFiles, type FakeTabFiles } from '../fake-tab-files.ts';
 import { TabRuntimes, makeTabRuntime } from '../../daemon/next/domain/TabRuntime.ts';
 import { fakePtys, type FakePty } from '../unit/domain/fake-pty.ts';
 
@@ -68,6 +70,8 @@ export interface World {
   };
   /** Process trees the daemon asked to kill. */
   readonly kills: TreeTarget[];
+  /** The files of the tabs: what a tab finds (transcripts, Codex journals) and what it wrote (the log of a tab). */
+  readonly tabFiles: FakeTabFiles;
   /** Lifetimes of tabs (TabRuntime) the daemon opened and closed. */
   readonly lifetimes: { open: number; closed: number };
   /** Everything the daemon did that the outside can see, in order (frames, pty, kills, log, disk), with run-specific values named. */
@@ -126,6 +130,7 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
   const files = new Map<string, string>(Object.entries(o.files ?? {}));
   const hookSettings: number[] = [];
   const kills: TreeTarget[] = [];
+  const tabFiles = fakeTabFiles();
   const lifetimes = { open: 0, closed: 0 };
   // The trace (plan 03 S7): everything the daemon did that the outside can see, in order. A step of S7 that only
   // moves decisions must leave the trace of every domain test as it was. What differs from run to run is named:
@@ -234,6 +239,7 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
     logs,
     disk: { keys, files, hookSettings },
     kills,
+    tabFiles,
     lifetimes,
     trace: () => [...trace],
     traced: async () => {
@@ -393,6 +399,7 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
         return sc;
       },
     }),
+    Layer.succeed(TabFiles, tabFiles),
     Layer.succeed(ProcessTree, {
       // The real one kills the tree and closes the console; the process then reports its exit.
       kill: (t) => {

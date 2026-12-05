@@ -175,6 +175,22 @@ describe('cache warm: when it is skipped, and what the mark says', () => {
     expect(marks().filter((m: any) => m?.why === 'none').length).toBe(1);
   });
 
+  it('the logged miss names the version of Claude: from the transcript of the tab, not from the header on the screen (t2046)', async () => {
+    const transcript = 'C:\\talks\\conversation.jsonl';
+    const sid = await claude({ screen: '\r\n Claude Code v1.2.3\r\n C:\\work>\r\n' });
+    w.tabFiles.versions.set(transcript, '4.5.6');
+    w.hook('claude', { hook_event_name: 'Stop', transcript_path: transcript }, sid);
+    await w.settle(2);
+    await pass(WARM_MIN * MIN + 2 * LOOK);
+    expect(logged('поле ввода Claude не найдено 3 раза подряд')).toEqual([expect.stringContaining('; Claude 4.5.6')]);
+  });
+
+  it('the logged miss names the version of Claude from the header on the screen, when the transcript gives none (t2046)', async () => {
+    await claude({ screen: '\r\n Claude Code v1.2.3\r\n C:\\work>\r\n' });
+    await pass(WARM_MIN * MIN + 2 * LOOK);
+    expect(logged('поле ввода Claude не найдено 3 раза подряд')).toEqual([expect.stringContaining('; Claude 1.2.3')]);
+  });
+
   it('the field comes back: the skipped warm is sent on the next look', async () => {
     await claude({ screen: MENU });
     await pass(WARM_MIN * MIN + LOOK);

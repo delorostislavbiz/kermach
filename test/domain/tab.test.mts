@@ -147,7 +147,7 @@ describe('the log file of a tab', () => {
       await emit('first line\r\nsecond line\r\n');
       w.ptys[0]!.exit(0);
       await w.until('the screen is written', () => w.logs.some((l) => l.includes('экран записан')));
-      expect(fs.readFileSync(logPath, 'utf8')).toBe('first line\nsecond line\n');
+      expect(w.tabFiles.written.get(logPath)).toEqual(['first line', 'second line']);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

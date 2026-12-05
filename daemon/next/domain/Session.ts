@@ -8,7 +8,6 @@
 /* eslint-disable no-control-regex */
 import crypto from 'node:crypto';
 import { tabAgent, tabInfo, warmOn, type TabDesc, type TabView } from '../core/tab-info.ts';
-import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import platform from '../../platform.js';
@@ -18,6 +17,7 @@ import { busyLook, busyResetStep, lookBusyStep, type BusyScreen } from '../core/
 import { makeKeepCursor, type KeepCursor } from '../core/keep-cursor.ts';
 import type { PtyApi, PtyHandle } from '../infra/Pty.ts';
 import type { ScreenApi, ScreensApi } from '../infra/Screen.ts';
+import type { TabFilesApi } from '../infra/TabFiles.ts';
 import { bufferRows } from '../core/input-box.ts';
 import { BUSY_LOOK_MS, DA1_MS, DA1_REPLY } from '../core/state-rules.ts';
 import type { LogFn } from '../infra/Log.ts';
@@ -26,7 +26,7 @@ import type { TabAction } from '../core/actions.ts';
 import { hookStep } from '../core/hook-step.ts';
 import { mayWarm } from '../core/warm.ts';
 import { feedStep } from '../core/input.ts';
-import { osc9Step, ownsOsc9, type RolloutMeta } from '../core/codex-rollout.ts';
+import { osc9Step, ownsOsc9 } from '../core/codex-rollout.ts';
 import { altScrollStep, joltBackStep, joltStep, resizeStep, type SizeTab } from '../core/redraw.ts';
 import { da1Step, topicStep } from '../core/title.ts';
 import {
@@ -47,34 +47,6 @@ import { newTab, type Tab, type WakeRecipe } from '../core/tab.ts';
 
 // Сколько строк прокрутки хранит копия экрана — как в daemon.js.
 const SCROLLBACK = 5000;
-// Версия Claude — из хвоста журнала разговора: столько байт читаем с конца (t2046).
-const TRANSCRIPT_TAIL = 64 * 1024;
-
-/** Версия Claude из журнала разговора: последнее поле version в хвосте файла; '' — не узнал. */
-function transcriptVersion(file: string): string {
-  if (typeof file !== 'string' || !file.endsWith('.jsonl')) return '';
-  let fd: number | undefined;
-  try {
-    fd = fs.openSync(file, 'r');
-    const size = fs.fstatSync(fd).size;
-    const n = Math.min(size, TRANSCRIPT_TAIL);
-    const buf = Buffer.alloc(n);
-    fs.readSync(fd, buf, 0, n, size - n);
-    const all = [...buf.toString('utf8').matchAll(/"version"\s*:\s*"(\d+\.\d+\.\d+[^"]*)"/g)];
-    return all.length ? (all[all.length - 1]![1] ?? '') : '';
-  } catch {
-    return '';
-  } finally {
-    if (fd !== undefined) {
-      try {
-        fs.closeSync(fd);
-      } catch {
-        // уже закрыт
-      }
-    }
-  }
-}
-
 /** Рецепт пробуждения от окна (t1751): программа и аргументы с --resume. Нет --resume — рецепта нет. */
 function wakeRecipe(w: any): WakeRecipe | null {
   if (
@@ -148,6 +120,8 @@ export interface SessionDeps {
   /** Процесс терминала (infra/Pty.ts) и копия экрана (infra/Screen.ts). */
   readonly pty: PtyApi;
   readonly screens: ScreensApi;
+  /** The files of a tab (infra/TabFiles.ts): the transcript of Claude, the journals of Codex, the log of the tab. */
+  readonly files: TabFilesApi;
   readonly log: LogFn;
   /** Гашение дерева процессов терминала (infra/ProcessTree.ts). */
   readonly tree: ProcessTreeApi;
@@ -639,7 +613,7 @@ export class Session {
 
   /** Версия Claude (t2046): поле version в хвосте журнала разговора, иначе шапка «Claude Code v…» на экране; '' — не узнал. */
   private claudeVersion(): string {
-    const v = transcriptVersion(this.tab.transcript);
+    const v = this.deps.files.transcriptVersion(this.tab.transcript);
     if (v) return v;
     const b = this.term.buffer.active;
     for (let i = b.length - 1; i >= 0; i--) {
@@ -795,7 +769,7 @@ export class Session {
       d,
       this.deps.now(),
       {
-        rollouts: (from) => this.readRollouts(from),
+        rollouts: (from) => this.deps.files.rollouts(from),
         taken: () =>
           new Set([...this.deps.all()].map((x) => x.tab.desc.meta && x.tab.desc.meta.codexSessionId).filter(Boolean)),
         same: (a, b) =>
@@ -807,47 +781,6 @@ export class Session {
     this.set(step.patch);
     if (step.meta) this.setDesc({ meta: step.meta });
     this.run(step.actions);
-  }
-
-  /**
-   * Первые строки (session_meta) журналов разговоров Codex за сегодня и вчера, менявшихся не раньше from (t777, t1057).
-   * Только чтение файлов: что из них подходит вкладке, решает правило.
-   */
-  private readRollouts(from: number): RolloutMeta[] {
-    const root = path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'sessions');
-    const found: RolloutMeta[] = [];
-    for (const back of [0, 1]) {
-      const d = new Date(Date.now() - back * 86400000);
-      const day = path.join(
-        root,
-        String(d.getFullYear()),
-        String(d.getMonth() + 1).padStart(2, '0'),
-        String(d.getDate()).padStart(2, '0'),
-      );
-      let names: string[] = [];
-      try {
-        names = fs.readdirSync(day).filter((f) => /^rollout-.*\.jsonl$/.test(f));
-      } catch {
-        continue;
-      }
-      for (const f of names) {
-        const file = path.join(day, f);
-        try {
-          if (fs.statSync(file).mtimeMs < from) continue;
-          // Первая строка — session_meta, около 20 КБ (инструкции модели); читается только начало файла.
-          const fd = fs.openSync(file, 'r');
-          const b = Buffer.alloc(256 * 1024);
-          const n = fs.readSync(fd, b, 0, b.length, 0);
-          fs.closeSync(fd);
-          const m = JSON.parse(b.subarray(0, n).toString('utf8').split('\n')[0] ?? '');
-          const p = m && m.type === 'session_meta' && m.payload;
-          if (p) found.push(p);
-        } catch {
-          // журнал не читается или первая строка не JSON — не наш
-        }
-      }
-    }
-    return found;
   }
 
   /**
@@ -1122,8 +1055,7 @@ export class Session {
       this.term.write('', () => {
         try {
           const lines = this.screenLines();
-          fs.mkdirSync(path.dirname(logPath), { recursive: true });
-          fs.writeFileSync(logPath, lines.join('\n') + '\n');
+          this.deps.files.writeScreen(logPath, lines);
           log(`терминал ${this.tab.sid}: экран записан в ${logPath} (${lines.length} строк)`);
         } catch (e) {
           log(`терминал ${this.tab.sid}: экран не записан в ${logPath}: ${(e as Error)?.message || e}`);

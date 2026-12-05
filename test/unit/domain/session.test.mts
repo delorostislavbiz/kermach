@@ -11,6 +11,7 @@ import { Session, signalName, type Peer, type SessionDeps } from '../../../daemo
 import { liveScreens } from '../../../daemon/next/infra/Screen.ts';
 import type { TreeTarget } from '../../../daemon/next/infra/ProcessTree.ts';
 import { fakePtys } from './fake-pty.ts';
+import { fakeTabFiles } from '../../fake-tab-files.ts';
 import { plainTimers } from './plain-timers.ts';
 
 const load = createRequire(import.meta.url);
@@ -26,6 +27,7 @@ function world(o: Record<string, unknown> = {}, sleepMin = 0, failSpawn = '') {
   if (failSpawn) ptys.failNext(failSpawn);
   const w = {
     ptys,
+    files: fakeTabFiles(),
     logs: [] as string[],
     events: [] as any[],
     exits: [] as number[],
@@ -60,6 +62,7 @@ function world(o: Record<string, unknown> = {}, sleepMin = 0, failSpawn = '') {
   const deps: SessionDeps = {
     pty: ptys.api,
     screens,
+    files: w.files,
     log: (m) => void w.logs.push(m),
     tree: {
       kill: (t) => {
@@ -763,7 +766,7 @@ describe('Session on a fake terminal process', () => {
         await tick();
         w.s.finish();
         await settle();
-        expect(fs.readFileSync(logPath, 'utf8')).toBe('first line\nsecond line\n');
+        expect(w.files.written.get(logPath)).toEqual(['first line', 'second line']);
         expect(w.logs.some((l) => l.includes('экран записан'))).toBe(true);
       } finally {
         fs.rmSync(dir, { recursive: true, force: true });
@@ -775,7 +778,57 @@ describe('Session on a fake terminal process', () => {
       w.s.finish();
       await settle();
       expect(w.logs.some((l) => l.includes('экран'))).toBe(false);
-      expect(fs.existsSync('relative.log')).toBe(false);
+      expect(w.files.written.size).toBe(0);
+    });
+
+    it('the log file cannot be written: one line in the journal says why, the tab ends as usual', async () => {
+      const logPath = path.join(os.tmpdir(), 'session-unit-log', 'tab.log');
+      const w = world({ meta: { logPath } });
+      w.files.failWrite = 'the disk is full';
+      w.s.finish();
+      await settle();
+      expect(w.logs.filter((l) => l.includes('экран'))).toEqual([
+        `терминал ${w.s.sid}: экран не записан в ${logPath}: the disk is full`,
+      ]);
+    });
+  });
+
+  describe('the number of a Codex conversation from its journals (t777)', () => {
+    const OTHER = '11111111-2222-4333-8444-555555555555';
+    const codex = () => world({ file: 'codex.exe', args: [], cwd: os.tmpdir(), meta: { kind: 'codex' } });
+    const journal = (id: string, changed: number, cwd = os.tmpdir()) => ({
+      meta: { id, timestamp: new Date(Date.now()).toISOString(), cwd },
+      changed,
+    });
+
+    it('the first turn ended and SessionStart did not come: the journals are looked through once, from the start of the turn', async () => {
+      const w = codex();
+      const made = Date.parse(w.s.tab.desc.createdAt);
+      w.files.journals.push(journal(CONVERSATION, Date.now()), journal(OTHER, made - 60000));
+      w.ptys.made[0]!.emit('\x1b]9;Agent turn complete\x07');
+      await settle(100);
+      expect(w.files.looks).toEqual([made - 2000]);
+      expect(w.s.tab.desc.meta.codexSessionId).toBe(CONVERSATION);
+      expect(w.saves).toBeGreaterThan(0);
+      w.ptys.made[0]!.emit('\x1b]9;Agent turn complete\x07');
+      await settle(100);
+      expect(w.files.looks.length).toBe(1);
+    });
+
+    it('a journal of another folder is not ours: no number', async () => {
+      const w = codex();
+      w.files.journals.push(journal(CONVERSATION, Date.now(), path.join(os.tmpdir(), 'another')));
+      w.ptys.made[0]!.emit('\x1b]9;Agent turn complete\x07');
+      await settle(100);
+      expect(w.files.looks.length).toBe(1);
+      expect(w.s.tab.desc.meta.codexSessionId).toBeUndefined();
+    });
+
+    it('the tab has its number: the journals are not looked at', async () => {
+      const w = world({ file: 'codex.exe', args: [], meta: { kind: 'codex', codexSessionId: CONVERSATION } });
+      w.ptys.made[0]!.emit('\x1b]9;Agent turn complete\x07');
+      await settle(100);
+      expect(w.files.looks).toEqual([]);
     });
   });
 

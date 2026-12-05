@@ -19,6 +19,7 @@ import { PipeServer, livePipeServer } from './infra/PipeServer.ts';
 import { ProcessTree, liveProcessTree } from './infra/ProcessTree.ts';
 import { Pty, livePty } from './infra/Pty.ts';
 import { Screens, liveScreens } from './infra/Screen.ts';
+import { TabFiles, liveTabFiles } from './infra/TabFiles.ts';
 import { SessionStores, liveSessionStore } from './infra/SessionStore.ts';
 import { TabRuntimes, makeTabRuntime } from './domain/TabRuntime.ts';
 
@@ -90,6 +91,7 @@ const DaemonLive = Layer.mergeAll(
   Layer.succeed(HookServer, liveHookServer({ log, token: hookToken })),
   Layer.succeed(Pty, pty),
   Layer.succeed(Screens, screens),
+  Layer.succeed(TabFiles, liveTabFiles()),
   Layer.succeed(ProcessTree, tree),
   // sessions.json — infra/SessionStore.ts.
   Layer.succeed(SessionStores, { make: (w) => liveSessionStore({ file: SESSIONS_FILE, log, ...w }) }),
