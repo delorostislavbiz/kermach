@@ -885,4 +885,5 @@ decides nothing. `core/tab-signal.ts` holds `TabSignal`.
 - **Tag:** S7.9 and D-002 are in; the updater check of the app smoke test is as reported in §17.1 (not reproduced,
   the exit code still unknown) and you said not to hold the tag for it (`answers-03-s7-7.md` §2). I ask the owner of the repository to put
   `next-v1.0.9-2.2` on `11d2d72`.
-- **Next:** the two ordering scenarios of `answers-03-s2.md` §1 (green on legacy first), then S6, S6b, S8.
+- **Next:** S6, then S6b, S8. The two ordering scenarios of `answers-03-s2.md` §1 are in since `c289865`
+  (`test/golden/scenarios/output-order.test.mts`, green on both daemons).
