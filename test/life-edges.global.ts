@@ -41,7 +41,12 @@ export default function setup(): (() => void) | void {
     fs.rmSync(dir, { recursive: true, force: true });
     const ran = new Set(lines.filter((l) => l.startsWith('file ')).map((l) => path.resolve(l.slice(5))));
     const wanted = [...testFiles(path.join(HERE, 'unit')), ...testFiles(path.join(HERE, 'domain'))];
-    if (filtered || wanted.some((f) => !ran.has(f))) return;
+    // One line in the output of the run, so that a ratchet that silently checks nothing is seen (in CI too).
+    const say = (text: string): void => console.log(`life edges: ${text}`);
+    const missing = wanted.filter((f) => !ran.has(f));
+    if (filtered) return say('not checked — the run has a name filter');
+    if (missing.length)
+      return say(`not checked — ${missing.length} of ${wanted.length} unit and domain test files were not in the run`);
     const passed = new Set(lines.filter((l) => l.startsWith('edge ')).map((l) => l.slice(5)));
     const allow: Record<string, string> = JSON.parse(
       fs.readFileSync(path.join(HERE, 'unit', 'core', 'life-edges.allow.json'), 'utf8'),
@@ -49,6 +54,8 @@ export default function setup(): (() => void) | void {
     const legal = STAGES.flatMap((s) => EVENTS.filter((e) => !next(s, e).illegal).map((e) => edgeName(s, e)));
     const unlisted = legal.filter((e) => !passed.has(e) && !(e in allow));
     const stale = Object.keys(allow).filter((e) => passed.has(e));
+    const taken = legal.filter((e) => passed.has(e)).length;
+    say(`checked — ${taken} of ${legal.length} legal edges are passed by a test, ${Object.keys(allow).length} listed`);
     if (!unlisted.length && !stale.length) return;
     throw new Error(
       [
