@@ -335,6 +335,15 @@ describe('the life of the tab', () => {
     expect(again.commands[0]).toMatchObject({ line: expect.stringContaining('ДЕФЕКТ') });
   });
 
+  it('an end in a stage that cannot get one (an asleep tab that is closing): a defect line, and the tab is over all the same; a second end does nothing', () => {
+    const asleep: Tab = { ...claude(), life: { _tag: 'closing', from: { _tag: 'asleep', held: null } } };
+    const over = update(asleep, { _tag: 'End', code: 0, state: 'exited' }, env());
+    expect(over.tab.life).toEqual({ _tag: 'exited', code: 0, state: 'exited' });
+    expect(tags(over)).toEqual(['Log', 'CloseScreen']);
+    expect(over.commands[0]).toMatchObject({ line: expect.stringContaining('ДЕФЕКТ') });
+    expect(update(over.tab, { _tag: 'End', code: 1, state: 'error' }, env()).commands).toEqual([]);
+  });
+
   // divergence: D-007
   it('a second end of a tab that is over: the same record, no command — the screen is not closed twice, the journal of the tab is not written twice', () => {
     const over = update(running({ logPath: 'C:/logs/tab.log' }), { _tag: 'End', code: 0, state: 'exited' }, env()).tab;

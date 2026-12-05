@@ -71,8 +71,9 @@ const TABLE: Record<string, Record<string, Live>> = {
     Wake: RUNNING,
     'Rest, nothing': ASLEEP,
   },
+  // Lasts for one step: the rule that held the input wakes the tab at once, so only the wake-up comes to it (and a
+  // late piece timer). More input is not in the table (docs/answers-03-r23.md §3).
   'asleep, input held': {
-    Hold: { _tag: 'asleep', held: ['a', 'b'] },
     Wake: WAKING,
     'Rest, nothing': ASLEEP,
   },
@@ -95,21 +96,52 @@ describe('the life of a tab: the table of a live stage', () => {
 });
 
 describe('the life of a tab: the kill and the end', () => {
-  it.each(Object.entries(LIVE))('%s + Kill → closing, and `from` is the stage as it was', (_name, life) => {
-    expect(next(life, { _tag: 'Kill' })).toEqual({ life: { _tag: 'closing', from: life }, illegal: false });
-  });
-
-  it.each([...Object.entries(LIVE), ['closing', { _tag: 'closing', from: WAKING } as Life]])(
-    '%s + End → exited with the code and the state',
+  it.each(Object.entries(LIVE).filter(([, l]) => l !== ASLEEP_Q))(
+    '%s + Kill → closing, and `from` is the stage as it was',
     (_name, life) => {
-      expect(next(life, { _tag: 'End', code: 3, state: 'error' })).toEqual({ life: EXITED, illegal: false });
+      expect(next(life, { _tag: 'Kill' })).toEqual({ life: { _tag: 'closing', from: life }, illegal: false });
     },
   );
+
+  it('asleep, input held + Kill: not in the table — the stage lasts for one step, no kill comes in it', () => {
+    expect(next(ASLEEP_Q, { _tag: 'Kill' })).toEqual({ life: ASLEEP_Q, illegal: true });
+  });
+
+  // A stage that cannot get an end: asleep with held input, and an asleep tab that is closing.
+  const NO_END: [string, Life][] = [
+    ['asleep, input held', ASLEEP_Q],
+    ['closing(asleep)', { _tag: 'closing', from: ASLEEP }],
+    ['closing(asleep, input held)', { _tag: 'closing', from: ASLEEP_Q }],
+  ];
+
+  it.each(NO_END)(
+    '%s + End: not in the table, and the tab is over all the same — its process is gone; a second end after it changes nothing',
+    (_name, life) => {
+      const over = next(life, { _tag: 'End', code: 3, state: 'error' });
+      expect(over).toEqual({ life: EXITED, illegal: true });
+      expect(next(over.life, { _tag: 'End', code: 0, state: 'exited' })).toEqual({ life: EXITED, illegal: false });
+    },
+  );
+
+  it.each([
+    ...Object.entries(LIVE).filter(([, l]) => l !== ASLEEP_Q),
+    ['closing', { _tag: 'closing', from: WAKING } as Life],
+  ])('%s + End → exited with the code and the state', (_name, life) => {
+    expect(next(life, { _tag: 'End', code: 3, state: 'error' })).toEqual({ life: EXITED, illegal: false });
+  });
 
   it('closed twice: still closing, `from` is not lost', () => {
     const c: Life = { _tag: 'closing', from: FALLING_Q };
     expect(next(c, { _tag: 'Kill' })).toEqual({ life: c, illegal: false });
   });
+
+  it.each([ASLEEP, ASLEEP_Q])(
+    'an asleep tab is closed only by the stop of the daemon, once: a second kill is not in the table',
+    (from) => {
+      const c: Life = { _tag: 'closing', from };
+      expect(next(c, { _tag: 'Kill' })).toEqual({ life: c, illegal: true });
+    },
+  );
 
   it.each([...Object.entries(EVENTS), ['Kill', { _tag: 'Kill' }]] as [string, LifeEvent][])(
     'exited + %s: not in the table — nothing comes after the end',
@@ -124,11 +156,23 @@ describe('the life of a tab: the kill and the end', () => {
   });
 });
 
+/** Legal for the live stage, not in the table for a tab closed in it (docs/answers-03-r23.md §3). */
+const NOT_CLOSED: Record<string, string[]> = {
+  starting: ['Rest, nothing'],
+  falling: ['Slept'],
+  'falling, input held': ['Slept'],
+  asleep: ['Hold', 'Wake'],
+  'asleep, input held': ['Hold', 'Wake', 'Rest, nothing'],
+  waking: ['WakeFailed'],
+};
+
 describe('the life of a tab: closing goes on in `from` by the same table', () => {
   for (const [stage, from] of Object.entries(LIVE))
     for (const [name, ev] of Object.entries(EVENTS)) {
-      // A closing tab is not put to sleep, and the number of its process does not come to it.
-      const want = name === 'Fall' || name === 'PidKnown' ? undefined : TABLE[stage]![name];
+      // A closing tab is not put to sleep, and the number of its process does not come to it. And what the table of
+      // the live stage allows but a closed tab cannot get (`cannotBeClosed` in core/life.ts).
+      const never = name === 'Fall' || name === 'PidKnown' || (NOT_CLOSED[stage] || []).includes(name);
+      const want = never ? undefined : TABLE[stage]![name];
       it(`closing(${stage}) + ${name}: ${want ? `→ closing(${lifeName(want)})` : 'not in the table'}`, () => {
         const life: Life = { _tag: 'closing', from };
         expect(next(life, ev)).toEqual(

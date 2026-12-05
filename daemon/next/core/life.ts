@@ -98,21 +98,56 @@ function live(l: Live, ev: Exclude<LifeEvent, { _tag: 'Kill' | 'End' }>): { life
   }
 }
 
+/** Asleep with held input: a stage that lasts for one step (see `next`). */
+const heldAsleep = (l: Life): boolean => l._tag === 'asleep' && l.held !== null;
+
+/**
+ * A stage that cannot get an end: an asleep tab has no process whose exit would come, the stop of the daemon does
+ * not end it (its description stays for the next start), and the command `kill` ends it before it is closing.
+ */
+const noEnd = (l: Life): boolean => heldAsleep(l) || (l._tag === 'closing' && l.from._tag === 'asleep');
+
+/**
+ * What the table of the live stage allows and a closed tab cannot get (docs/answers-03-r23.md §3):
+ * - closed while starting: it has never woken, so no piece timer of a wake-up is due in it;
+ * - closed while falling asleep: the exit of its process is its end, not its sleep (core/update.ts, `PtyExited`);
+ * - closed while asleep — only by the stop of the daemon, and after that no command of a client reaches a tab
+ *   (core/line.ts: «демон останавливается»): no input, no wake-up; with held input the stage does not exist at all;
+ * - closed while waking: the start of claude fails in the step of the wake-up itself, before any kill.
+ */
+const cannotBeClosed = (from: Live, ev: Exclude<LifeEvent, { _tag: 'Kill' | 'End' }>): boolean => {
+  if (from._tag === 'starting') return ev._tag === 'Rest';
+  if (from._tag === 'falling') return ev._tag === 'Slept';
+  if (from._tag === 'asleep')
+    return ev._tag === 'Hold' || ev._tag === 'Wake' || (from.held !== null && ev._tag === 'Rest');
+  if (from._tag === 'waking') return ev._tag === 'WakeFailed';
+  return false;
+};
+
 /** The next stage of a tab. */
 export function next(life: Life, ev: LifeEvent): Moved {
   // D-007: a tab that ended at a limit (D-003, D-004, D-006) may still get the exit event of its process. It is
   // expected and changes nothing: the code and the state of the first end stay.
   if (life._tag === 'exited') return ev._tag === 'End' ? to(life) : no(life);
-  if (ev._tag === 'End') return to({ _tag: 'exited', code: ev.code, state: ev.state });
+  if (ev._tag === 'End') {
+    // The tab is over whatever the table says: its process is gone. From a stage that cannot get an end it is a
+    // defect line too — the only edge that is not in the table and still moves the stage.
+    return { life: { _tag: 'exited', code: ev.code, state: ev.state }, illegal: noEnd(life) };
+  }
   if (life._tag === 'closing') {
-    // Closed twice (the command, then the stop of the daemon): still closing.
-    if (ev._tag === 'Kill') return to(life);
+    // Closed twice (the command, then the stop of the daemon): still closing. Not an asleep tab: only the stop of
+    // the daemon closes it (the command `kill` ends it at once), and the stop closes every tab once.
+    if (ev._tag === 'Kill') return life.from._tag === 'asleep' ? no(life) : to(life);
+    if (cannotBeClosed(life.from, ev)) return no(life);
     // A closing tab is not put to sleep. A tab is closed while starting only by the stop of the daemon or by a wait
     // for the number that failed: the number does not come to it after that.
     if (ev._tag === 'Fall' || ev._tag === 'PidKnown') return no(life);
     const m = live(life.from, ev);
     return { life: { _tag: 'closing', from: m.life }, illegal: m.illegal };
   }
+  // An asleep tab with held input lives inside one step: the rule that held the input wakes the tab at once
+  // (core/wake.ts `hold`, core/sleep.ts `fellAsleep`). Nothing but the wake-up comes to it.
+  if (heldAsleep(life) && (ev._tag === 'Kill' || ev._tag === 'Hold')) return no(life);
   if (ev._tag === 'Kill') return to({ _tag: 'closing', from: life });
   return live(life, ev);
 }
