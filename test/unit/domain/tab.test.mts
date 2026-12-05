@@ -213,6 +213,7 @@ describe('a tab on a fake terminal process', () => {
     expect(w.s.info()).toMatchObject({ sid: w.s.sid, pid: w.ptys.made[0]!.pid, cols: 80, rows: 24, attached: 0 });
   });
 
+  // divergence: D-005 (2)
   it('a step of the life of the tab that is not in the table (core/life.ts): the stage is kept and the defect is written into the journal', () => {
     const w = world();
     // The number of the process is known already: it cannot become known again. The journal of this world throws on

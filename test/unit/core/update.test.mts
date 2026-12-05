@@ -298,6 +298,7 @@ describe('timers', () => {
     expect(update({ ...tab, gen: 2 }, { _tag: 'TimerDue', name: 'warm-enter' }, env()).commands).toEqual([]);
   });
 
+  // divergence: D-005 (1) — this line is for the look itself; a command of the look that fails is the dispatcher's.
   it('a look at the turn line: the number of the look is forgotten; a screen that cannot be read is a line in the journal', () => {
     const tab: Tab = { ...running({ kind: 'codex' }), busyTimer: 5 };
     const s = update(tab, { _tag: 'BusyLooked', seq: 5 }, env());
