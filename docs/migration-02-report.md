@@ -785,3 +785,104 @@ The full list with the tests that pass each edge: I can put it into the reposito
 **Next:** the rest of S7.8 (the `TabRuntime` wrapper, the reads of the screen as operations of `Screen`, the limit
 of PidFail — D-003), then S7.9, then the request for the tag `next-v1.0.9-2.2`. The line you asked for is in
 `docs/soak-log.md` ("Checklist of a soak build").
+
+## 19. The rest of S7.8, D-003 and S7.9 (05.12, evening)
+
+Four commits after §18, each with its own mutations, scenarios and CI. **No existing trace snapshot changed in any
+of them** (new traces only). Lines 1 and 2 of the definition of done (plan 03 §7) hold now; 19.5 says where I did
+not do exactly what was written — please read that part.
+
+| Commit | Slice | Unit + domain tests | Mutations | Scenarios `next` (Node / Electron), ported | 20 MB flood, echo median |
+|---|---|---|---|---|---|
+| `c6bed7e` | S7.8 (2) screen and files in `infra/` only | 893 → 915 | 32, all red (8 after new tests) | 85 / 85 (2 skipped), 11 ok | 1102 → 1040 ms, 0.44 → 0.41 ms |
+| `5168b9f` | S7.8 (3) D-003, the limit of PidFail | 915 → 916 | 7: 6 red, 1 left | 85 / 85, 11 ok | 1013 → 934 ms, 0.40 → 0.41 ms |
+| `5647f22` | S7.8 (4) the shell → `TabShell` | 916 → 930 | 34: 33 red (6 after new tests), 1 left | 85 / 85, 11 ok | 996 → 963 ms, 0.40 → 0.40 ms |
+| `11d2d72` | S7.9 `update`, `Command`, `Session` deleted | 930 → 1002 | 84, all red (10 after new tests) | 85 / 85, 11 ok | 989 → 1070 ms (ranges overlap; 7 runs again: 1072 → 977 ms), 0.40 → 0.41 ms |
+
+The speed columns are "the commit before → this commit", five runs each, medians; all inside the spread of the runs.
+
+### 19.1 S7.8 (2) — the screen and the files are touched in `infra/` only (`c6bed7e`)
+
+`infra/Screen.ts` gives operations instead of the terminal object: `write`, `after`, `resize` (with the cursor
+kept), `lines`, `visible`, `altFull`, `snapshot`, `dispose` — synchronous, same turn. `keep-cursor.ts` moved to
+`infra/` (it works on xterm objects). The tail of the transcript is read by `TabFiles.transcriptTail`; `lastReply`
+in `core/hook-talk.ts` takes text and is pure. A test keeps the layer: `test/unit/layers.test.mts`.
+
+One cost I did not measure: what stops a sleep (`sleepBlock`) now asks the screen for all its rows as text and takes
+the 40 bottom ones; before it read the 40 rows only. It runs at the sleep look (every 5–30 s) for a Claude tab that
+is "done" — not on the output path, so the flood and echo measures do not see it. An operation `lines(last)` would
+remove it; say if you want it.
+
+### 19.2 S7.8 (3) — D-003, the limit of PidFail (`5168b9f`)
+
+As asked in `answers-03-s7.md` §3. A tab whose wait for the number failed gets a timer of its own, `no-exit`, for
+`PID_WAIT_MS + QUERY_MS` = 9 s. When it is due: one line in `daemon.log`, the tab ends, its lifetime is closed
+(the tree is killed once more, the console is given up) — outside the dispatcher, so a kill that hangs cannot stop
+the daemon. No frame goes to the windows. What the process of such a tab sends after the limit is dropped; an exit
+that comes before the limit is handled as before. Registered as **D-003**: the journal line is the only difference
+(a tab with `meta.logPath` gets its screen file at the limit, as it would at the exit).
+
+I did not change "the windows get `exit` for a tab they never got `created` for": you asked for the limit only. It
+stays in "Candidates"; the wording there no longer promises a change.
+
+### 19.3 S7.8 (4) — the shell of a tab (`5647f22`)
+
+`domain/TabShell.ts`: the process and the signals of its generations, the wait for the number (`pidReady`), the
+subscribers with held output and the two-pass snapshot, `read`, the kill of the tree, the copy of the screen. It
+decides nothing. `core/tab-signal.ts` holds `TabSignal`.
+
+### 19.4 S7.9 — `update`, `Command`, one interpreter; `Session` is deleted (`11d2d72`)
+
+- `core/commands.ts` (was `actions.ts`): `TabAction` is `Command`. Five new ones for what `Session` did by hand:
+  `Exit`, `WriteQuiet`, `PidApplied`, `AfterScreen`, `CloseScreen`.
+- `core/update.ts`: `update(tab, msg, env) → { tab, commands }`. Every decision a tab makes is here: which rule a
+  message goes to, the generations of the process, the DA1 window, the order of the commands. No clock, no process,
+  no screen, no file: the time and the facts of the shell (pid, "the process has exited", the number of subscribers)
+  come in `env`; the rows of the screen and the journals of Codex are asked through `env.look` in the same turn, as
+  the rules of the groups already did (`codexRollout` stays in the same turn, as you ruled).
+- `domain/Tab.ts`: `openTab()` holds the current record, gives each message to `update` and runs the commands —
+  the one interpreter (`run`). The daemon and the hooks send messages (`s.send({ _tag: 'Input', … })`).
+- `domain/Session.ts` is deleted. Its unit tests are `test/unit/domain/tab.test.mts` (61 now); **the bodies of the existing ones
+  are untouched** — a helper gives a tab the old names of its operations, each one a message.
+- `test/unit/core/update.test.mts` (63 tests): for every message, on four kinds of tab, a deep-frozen record is not
+  changed and the same step comes out twice; the generations of the process; the order of the commands; `SpawnWake`
+  is the last command of its list.
+
+### 19.5 Where I did not do exactly what was written
+
+1. **The outcome of `SpawnWake` comes back in the same dispatcher turn, not through the inbox.** The interpreter
+   starts the process and gives `update` the messages `Spawning`, `Spawned`, then `WakeSpawned` or `WakeFailed` at
+   once. Through the inbox, other signals of the tab (input, a kill) could be applied between "start" and "started"
+   — an order the daemon never had, with traces that might move. The design note does the same for `ScreenLooked`
+   (§3). So "a kill while the start is in flight" (§18.3) is still unreachable. If you want the outcome through the
+   inbox, it is its own slice with new tests — tell me.
+2. **`Feed`, `WakeUp` and `LookBusy` are commands that come back to `update` at once** (one message — one step).
+   Flattening them inside `update` would apply the changes of later steps before the commands of earlier ones run;
+   when a write to the process throws, more would stay in the record than today. A unit test pins what stays.
+3. **The shell is `TabShell`, next to `TabRuntime`, not inside it.** `TabRuntime` is still the Scope with the timers;
+   the process of the shell is registered in that Scope and ends with it. One name instead of two is a rename.
+4. **Line 1 of the definition of done is met by a move, not by a removal.** The two `new Promise` (`pidReady`,
+   `read`) and the two empty `catch` (the DA1 answer to a process that has exited, the refusal to a client that is
+   gone) are now `gate` and `quiet` in `infra/safe.ts`. `pidReady` stays a promise because `create`, the shutdown
+   and the wake-up wait on it; making it a signal changes the order of "the number is ready" and "the process
+   exited" — I would do it with S6b, not here. A test counts line 1 from now on (`layers.test.mts`).
+5. **One mutable cell is left**: the current record inside `openTab` (a `let` in a closure, no class). A model
+   `tabs: Map<Sid, Tab>` owned by the daemon comes with S6b, when `onLine` moves into `update`.
+6. **The output of the process goes through `update`, chunk by chunk.** The design note (§6) keeps it out and
+   coalesces `OutputSeen`. The DA1 window, the time of the last output and the look at the turn line of Codex are
+   decisions on the record, so they are in `update`; the speed did not move (table above). Coalescing is not done.
+7. **Two small differences in failures**, journal only: a command of the look at the turn line that fails is logged
+   by the dispatcher («сигнал busy-look упал»), not as «строка хода не разобрана» (that line now covers the look
+   itself); the line of an illegal transition is written after the record changed, not before.
+
+### 19.6 Definition of done, time, next
+
+- Line 1 (no `setTimeout`/`setInterval`, no `new Promise`, no empty `catch` outside `infra/`): holds, checked by
+  `test/unit/layers.test.mts` in CI.
+- Line 2 (no mutable `Session` class; tab state is data; `update` is pure and unit-tested): holds, with the note
+  of 19.5 (5).
+- Time of S7.6–S7.9: about 5 h 30 min of 7 h 40 min.
+- **Tag:** S7.9 and D-002 are in; the updater check of the app smoke test is as reported in §17.1 (not reproduced,
+  the exit code still unknown) and you said not to hold the tag for it (`answers-03-s7-7.md` §2). I ask the owner of the repository to put
+  `next-v1.0.9-2.2` on `11d2d72`.
+- **Next:** the two ordering scenarios of `answers-03-s2.md` §1 (green on legacy first), then S6, S6b, S8.

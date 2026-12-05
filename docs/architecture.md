@@ -203,11 +203,12 @@ decisions: `docs/adr/`.
 
   | Folder | What |
   |---|---|
-  | `main.ts` | entry: log, pipe, channel key, hello, hook receiver, one queue of signals applied by one fiber, shutdown |
-  | `core/` | pure code: hook parsers, input field, tab environment, pty arguments, meta merge, cursor keeping, constants of states, agent-state reducer |
-  | `domain/` | `Session` (the legacy class ported method by method), hook handling |
-  | `infra/` | `Log`, `ProcessTree`, `SessionStore`, `DaemonConfig`, `HookFiles` — what touches the system, with fakes in unit tests |
+  | `main.ts`, `Daemon.ts` | entry and wiring; the daemon program: pipe, channel key, hello, hook receiver, one queue of signals applied by one fiber, shutdown |
+  | `core/` | pure code: a tab as data (`tab.ts`) and as one function (`update.ts`: a tab, a message and the facts of the turn give a new tab and commands), the rules of a tab by group (life, sleep, wake, warm, agent state, Codex turn line, input, title, redraw), hook parsers, input field, tab environment, pty arguments, meta merge, constants of states |
+  | `domain/` | `Tab.ts` — a tab at work: holds the record, runs the commands of `update` (the one interpreter); `TabShell.ts` — what of a tab is not data: the process, the copy of the screen, the subscribers; `TabRuntime.ts` — the Scope of a tab with its timers; hook handling |
+  | `infra/` | `Log`, `ProcessTree`, `SessionStore`, `DaemonConfig`, `HookFiles`, `Pty`, `Screen` and `keep-cursor` (xterm is touched here only), `TabFiles`, `PipeServer`, `HookServer` — what touches the system, with fakes in unit and domain tests |
 
   Of the weak spots in section 12 the second daemon addresses 1 and, in part, 3 and 4 for the daemon only: the
-  process tree kill and the sessions file have one owner each and tests; 22 empty catches are still there; `Session`
-  is not yet an actor with one inbox (ADR 0003).
+  process tree kill and the sessions file have one owner each and tests; outside `infra/` there is no empty catch,
+  no timer of the platform and no promise made by hand (a test keeps it); a tab is data and one pure function, and
+  everything that changes it goes through the one inbox of the daemon (plan 03 S7, ADR 0003).

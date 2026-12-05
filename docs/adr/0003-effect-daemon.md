@@ -81,3 +81,16 @@ neither lost nor sent twice. Measured after the change (one run, 02.12): 20 MB o
 reach a client in 970 ms against 927 ms in the legacy daemon; one typed character comes back in 0.39 ms (median)
 against 0.32 ms. The slice was written under unit tests of `Session` on a fake terminal process and then run in a real
 daemon: 75 of 75 scenarios on Node and on Electron-as-Node.
+
+## Update, 05.12.2026: a tab is data and one pure function (plan 03 S7)
+
+`Session` is gone. A tab is an immutable record (`core/tab.ts`). Everything it decides is `update(tab, msg, env)` in
+`core/update.ts`: it returns the new record and a list of commands. `openTab` in `domain/Tab.ts` holds the current
+record and runs the commands — the one interpreter. What is not data (the process and its generations, the copy of
+the screen, the subscribers) is `domain/TabShell.ts`; the timers belong to the Scope of the tab
+(`domain/TabRuntime.ts`).
+
+Where this is not what the decision above says: there is still one inbox for the daemon, not one per tab; a command
+with a continuation (`Feed`, `WakeUp`, `LookBusy`, the outcome of `SpawnWake`) goes back to `update` in the same
+turn, not through the inbox; the callbacks of an empty xterm write stay out of the inbox for the reason given above,
+now inside `TabShell` and `infra/Screen.ts`. Details: `docs/migration-02-report.md` §16–§19.

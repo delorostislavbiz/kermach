@@ -19,8 +19,8 @@ that covers an entry carries the mark `divergence: <id>`.
 - **A tab that is being closed can still become asleep** (`core/sleep.ts` `sleepStuck`, legacy t1751): the tab is
   closed while its tree is being killed for the sleep, the process is gone and its exit event does not come. 15 s
   later the rule "counted asleep" applies: the tab is asleep and closing at once, and input would wake it. If the
-  exit event comes, the tab ends. Kept as legacy does it (plan 03 S7.7, report §18.3); pinned by a unit test of
-  `Session`. Ending the tab at the 15 s instead would be a visible change.
+  exit event comes, the tab ends. Kept as legacy does it (plan 03 S7.7, report §18.3); pinned by a unit test
+  (`test/unit/domain/tab.test.mts`). Ending the tab at the 15 s instead would be a visible change.
 - **The windows get `exit` for a tab they never got `created` for** when the wait for the number of its process
   fails (PidFail): the request is refused, the tree is killed, its exit is told to every client. Kept: D-003
   adds only a limit for an exit that never comes and does not change this. Pinned by `test/domain/life.test.mts`.
