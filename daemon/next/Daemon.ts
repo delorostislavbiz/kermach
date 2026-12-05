@@ -240,7 +240,7 @@ export const daemon = Effect.gen(function* () {
   const onPidFail = (c: Conn, id: unknown, s: Session, err: unknown): Effect.Effect<void> =>
     Effect.gen(function* () {
       log(`терминал ${s.sid}: create не закончен — ${(err as Error)?.stack || err}`);
-      s.ready = false;
+      s.setReady(false);
       if (sessions.get(s.sid) === s && !shuttingDown) {
         sessions.delete(s.sid);
         saveSessions();
@@ -275,7 +275,7 @@ export const daemon = Effect.gen(function* () {
         );
         return fail(c, id, 'терминал вышел сразу после запуска');
       }
-      s.ready = true;
+      s.setReady(true);
       log(`открыл терминал ${s.sid}: ${s.desc.file} в ${s.desc.cwd}, pid ${s.pty.pid}`);
       broadcast({ ev: 'created', session: s.info() });
       reply(c, id, { session: s.info() });
@@ -284,7 +284,7 @@ export const daemon = Effect.gen(function* () {
   /** Терминал кончился: запись снять, копию экрана закрыть, окнам — exit. */
   const onExited = (s: Session, code: number): Effect.Effect<void> =>
     Effect.gen(function* () {
-      log(`терминал ${s.sid} ${s.sleep === 'asleep' ? 'закрыт спящим' : 'вышел'}, код ${code}`);
+      log(`терминал ${s.sid} ${s.tab.sleep === 'asleep' ? 'закрыт спящим' : 'вышел'}, код ${code}`);
       sessions.delete(s.sid);
       s.finish();
       // The tab is over: its Scope ends, and with it every timer the tab still had.
@@ -296,7 +296,7 @@ export const daemon = Effect.gen(function* () {
       // «Ошибка» — только у Claude и Codex (и кредитов) при ненулевом коде, если вкладку не закрывали; иначе «завершён».
       const kind = (s.desc.meta || {}).kind;
       const known = kind === 'claude' || kind === 'codex' || kind === 'credits';
-      broadcast({ ev: 'exit', sid: s.sid, code, state: known && code !== 0 && !s.killed ? 'error' : 'exited' });
+      broadcast({ ev: 'exit', sid: s.sid, code, state: known && code !== 0 && !s.tab.killed ? 'error' : 'exited' });
       // При остановке демона описания остаются: по ним вкладки можно вернуть после перезагрузки.
       if (!shuttingDown) saveSessions();
       yield* checkIdle;
@@ -346,7 +346,7 @@ export const daemon = Effect.gen(function* () {
       const q = readCommand(msg);
       if (q.cmd === 'error') return fail(c, id, q.error);
       if (cmd === 'list')
-        return reply(c, id, { sessions: [...sessions.values()].filter((x) => x.ready).map((x) => x.info()) });
+        return reply(c, id, { sessions: [...sessions.values()].filter((x) => x.tab.ready).map((x) => x.info()) });
       if (cmd === 'create') {
         const cwd = msg.cwd || host.defaultCwd();
         // Не в этом потоке: сетевая папка может отвечать секунды, а очередь сигналов одна на все вкладки.
@@ -383,11 +383,11 @@ export const daemon = Effect.gen(function* () {
       if (s && cmd === 'update') {
         const was = s.agent;
         const u = q.cmd === 'update' ? q : { fields: [], meta: null, titleGiven: false };
-        for (const [k, v] of u.fields) s.desc[k] = v;
-        if (u.meta) s.desc.meta = mergeMeta(s.desc.meta || {}, u.meta);
+        for (const [k, v] of u.fields) s.setDesc({ [k]: v });
+        if (u.meta) s.setDesc({ meta: mergeMeta(s.desc.meta || {}, u.meta) });
         if (was !== s.agent) s.agentChanged(was);
         // Имя дали вручную — оно главнее заголовка от программы.
-        if (u.titleGiven) s.desc.titleManual = true;
+        if (u.titleGiven) s.setDesc({ titleManual: true });
         saveSessions();
         broadcast({ ev: 'updated', session: s.info() });
         return reply(c, id, { session: s.info() });
@@ -396,16 +396,16 @@ export const daemon = Effect.gen(function* () {
       if (s && q.cmd === 'runs') return reply(c, id, { runs: s.setRuns(q.runs) });
       if (s && cmd === 'seen') {
         // Окно открыло вкладку на экране (t1470): «не смотрел» снят. Рассылка — только при смене.
-        if (s.unseen) {
-          s.unseen = false;
+        if (s.tab.unseen) {
+          s.setSeen();
           broadcast({ ev: 'seen', sid: s.sid });
         }
         return reply(c, id);
       }
       if (s && cmd === 'kill') {
         // Спящая (t1751): процесса нет, выхода не будет — закрыть сразу.
-        if (s.sleep === 'asleep') {
-          s.killed = true;
+        if (s.tab.sleep === 'asleep') {
+          s.setKilled();
           yield* onExited(s, 0);
         } else void s.terminate();
         return reply(c, id);

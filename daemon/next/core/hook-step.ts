@@ -11,6 +11,7 @@ import { setState, type AgentModel } from './agent-state.ts';
 import { CMD_SECRETS_MAX, cmdSecretValues, permOf, talkOf } from './hook-talk.ts';
 import { SETTLE_MS } from './state-rules.ts';
 import { tabInfo, type TabView } from './tab-info.ts';
+import type { Tab } from './tab.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Notification с этими типами — «ждёт ответа».
@@ -48,7 +49,7 @@ export interface HookTimes {
 
 export interface HookStep {
   /** The fields of the tab that change (never `desc`: see `meta`). */
-  readonly patch: Partial<Omit<HookTab, 'desc'>>;
+  readonly patch: Partial<Omit<Tab, 'desc'>>;
   /** The new `meta` of the description of the tab; undefined — it does not change. */
   readonly meta: Record<string, any> | undefined;
   readonly actions: readonly TabAction[];

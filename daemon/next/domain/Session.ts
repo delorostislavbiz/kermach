@@ -7,7 +7,7 @@
 // fallback (t777).
 /* eslint-disable no-control-regex */
 import crypto from 'node:crypto';
-import { tabAgent, tabInfo, warmOn, type TabView } from '../core/tab-info.ts';
+import { tabAgent, tabInfo, warmOn, type TabDesc, type TabView } from '../core/tab-info.ts';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -43,6 +43,7 @@ import {
 import { fellAsleep, maySleep, sleepBlockOf, sleepStuck, type SleepTab } from '../core/sleep.ts';
 import type { ProcessTreeApi } from '../infra/ProcessTree.ts';
 import type { TabTimers } from './TabRuntime.ts';
+import { newTab, type Tab, type WakeRecipe } from '../core/tab.ts';
 
 // Сколько строк прокрутки хранит копия экрана — как в daemon.js.
 const SCROLLBACK = 5000;
@@ -75,12 +76,6 @@ function transcriptVersion(file: string): string {
 }
 
 /** Рецепт пробуждения от окна (t1751): программа и аргументы с --resume. Нет --resume — рецепта нет. */
-export interface WakeRecipe {
-  readonly file: string;
-  readonly args: string[];
-  readonly env: Record<string, string> | undefined;
-  readonly note: string;
-}
 function wakeRecipe(w: any): WakeRecipe | null {
   if (
     !w ||
@@ -201,135 +196,53 @@ let attachSeq = 0;
 /** Timers that belong to the current terminal process, not to the tab: they stop when the process is replaced. */
 
 export class Session {
-  readonly sid = crypto.randomUUID();
-  readonly desc: Record<string, any>;
-  cols: number;
-  rows: number;
+  /**
+   * The tab as data (core/tab.ts): everything the rules read and change. Never changed in place — a patch of a rule
+   * makes a new record (`set`).
+   */
+  private record: Tab;
   private readonly screen: ScreenApi;
   readonly term: any;
   private readonly keep: KeepCursor;
   /** Подписчики на вывод. held — придержанный вывод, пока готовится снимок; null — вывод идёт сразу. */
   readonly subs = new Map<Peer, { held: string[] | null; attachId: number }>();
-  // pty, pidReady и окно запуска меняются при пробуждении (spawnPty).
+  // pty и pidReady меняются при пробуждении (spawnPty).
   pty!: PtyHandle;
   pidReady: Promise<void> = Promise.resolve();
-  spawnFrom = 0;
-  spawnTo = 0;
-  // Сон (t1751). wake — рецепт пробуждения от окна, только в памяти (env в sessions.json не пишется).
-  // sleep: '' — не спит, 'going' — дерево гасится, 'asleep' — спит. wakeQ — придержанный ввод, пока claude не поднялся.
-  private readonly wake: WakeRecipe | null;
-  sleep: '' | 'going' | 'asleep' = '';
-  private wakeQ: string[] | null = null;
-  // Последний настоящий ввод (мс). draft — набран текст без Enter: claude --resume его не вернёт.
-  private inputAt = 0;
-  private draft = false;
-  private wokeAt = 0;
-  // Последний вывод и последняя строка состояния (мс) — по ним видно, что проснувшийся claude готов к вводу.
-  private outAt = 0;
-  statusAt = 0;
-  /** Почему вкладку не усыпили в прошлый раз — в журнал один раз на причину. */
-  private sleepSkip = '';
-  // Прогрев (t1826): warmAt — когда слали последний (мс); warmTurn — идёт ход прогрева; warmSkip — причина пропуска для журнала.
-  // hand — claude запущен руками (t2029): конец хода по заголовку; busy — спиннер этого хода уже был.
-  private warmAt = 0;
-  warmTurn: { at: number; hand?: boolean; busy?: boolean } | null = null;
-  private warmSkip = '';
-  /** Что окно показывает у значка ♨ (t2046). Не в desc — в sessions.json не пишется. */
-  private warmLast: { how: 'sent' | 'skip'; why: string; at: number } | null = null;
-  private warmMiss = 0;
-  /** Журнал разговора из хуков — по нему узнаётся версия Claude. */
-  transcript = '';
-  /** Номер корня виден: только после этого терминал есть в list. */
-  ready = false;
-  /** Терминал закрыли командой kill — выход с любым кодом не ошибка. */
-  killed = false;
-  // Не в desc — в sessions.json не пишутся: после перезапуска демона они уже неправда.
-  /** Последнее событие хука. */
-  hook: Record<string, any> | null = null;
-  /** Последняя команда агенту и начало его ответа (t1469), секреты скрыты. */
-  prompt: { text: string; at: string } | null = null;
-  reply: { text: string; at: string; ask?: string } | null = null;
-  /** Значения, скрытые в командах вкладки (t1853). */
-  cmdSecrets: ReadonlySet<string> = new Set<string>();
-  /** «Не смотрел» (t1470). */
-  unseen = false;
-  /** Состояние агента (t13): 'working' | 'waiting' | 'done' | 'error' | ''. */
-  state = '';
-  /** Чем поставлено состояние (by): повтор того же от хука и OSC 9 Codex рассылается один раз (t1210). */
-  stateBy = '';
-  stateAt = '';
-  /** Агент, запущенный руками в простом терминале (t1858): его узнаёт окно и сообщает командой runs. */
-  runs = '';
-  /** Что прислало окно, как есть. */
-  runsKind = '';
-  /** Меню Codex до разговора («Hooks need review», t1210) стоит на экране. */
-  private menu = false;
-  /** До этого времени спиннер в заголовке не значит «работает» (SETTLE_MS). */
-  settleUntil = 0;
-  /** Когда началось «работает» (мс) — для звука «готов» у агентов без хуков (LOUD_WORK_MS). */
-  private workingAt = 0;
-  // Строка хода Codex (CODEX_BUSY, t609): с какого времени видна и с какого её нет (мс, 0 — не так), видели ли её в этом «работает».
-  private busyOn = 0;
-  private busyOff = 0;
-  private busySeen = false;
-  /** Ряд экрана, где строку хода видели последний раз (-1 — не видели после сброса или смены размера). */
-  private busyRow = -1;
-  /** Когда был последний вывод (мс). */
-  private dataAt = 0;
-  /** A look at the busy line is on its way: from the start of the timer `busy-timer` until the look is applied. */
-  /** The look at the turn line that is planned: its number; null — none, or it was reset. */
-  private busyTimer: number | null = null;
-  /** The number of the last planned look. */
-  private busyStarted = 0;
-  private busyDue = 0;
-  /** Когда сменился номер разговора Claude (мс). */
-  claudeIdAt = 0;
-  /** Искали ли номер разговора Codex в журналах (codexRollout, t777): один раз на вкладку. */
-  private codexLooked = false;
-  /** Когда в вкладку последний раз ввели Enter (мс): с него идёт ход, журнал своего Codex пишется после (t1057). */
-  enterAt = 0;
-  // Незаказанная прокрутка альтернативного экрана (t1464).
-  private joltCalm = 0;
-  // На вопрос DA1 при запуске отвечает answerDa1.
-  /** What the timers of the tab need when they are due: the process the timer was started for, the start of a wake-up. */
-  private warmEnterGen = 0;
-  private sleepGen = 0;
-  private wakeGen = 0;
-  private wakeT0 = 0;
-  private wakeInputGen = 0;
-  /** The generation of the terminal process: 1 for the first one, the next number at every wake-up. */
-  private gen = 0;
   /** Who waits for the number of the process of a generation (`pidReady`). */
   private readonly pidWaits = new Map<number, () => void>();
-  private da1Tail = '';
-  private da1Until = 0;
 
   constructor(
     o: any,
     private readonly deps: SessionDeps,
   ) {
-    this.inputAt = deps.now();
     const cols = Number(o.cols) || 120;
     const rows = Number(o.rows) || 30;
     const cwd = o.cwd || platform.defaultCwd({ platform: process.platform, env: process.env, home: os.homedir() });
     if (!o.file) throw new Error('не указана программа (file)');
-    this.cols = cols;
-    this.rows = rows;
-    // Описание вкладки: переживает перезапуск окна, пишется в sessions.json.
-    this.desc = {
-      sid: this.sid,
-      project: o.project || '',
-      title: o.title || '',
-      color: o.color || '',
-      icon: o.icon || '',
-      cwd,
-      file: o.file,
-      args: Array.isArray(o.args) ? o.args : [],
-      meta: o.meta || {},
-      createdAt: new Date().toISOString(),
-      autoTitle: String(o.autoTitle || ''),
-      titleManual: !!o.titleManual,
-    };
+    const sid = crypto.randomUUID();
+    this.record = newTab({
+      sid,
+      // Описание вкладки: переживает перезапуск окна, пишется в sessions.json.
+      desc: {
+        sid,
+        project: o.project || '',
+        title: o.title || '',
+        color: o.color || '',
+        icon: o.icon || '',
+        cwd,
+        file: o.file,
+        args: Array.isArray(o.args) ? o.args : [],
+        meta: o.meta || {},
+        createdAt: new Date().toISOString(),
+        autoTitle: String(o.autoTitle || ''),
+        titleManual: !!o.titleManual,
+      },
+      cols,
+      rows,
+      wake: wakeRecipe(o.wake),
+      inputAt: deps.now(),
+    });
     const { log } = deps;
     // Копия экрана: infra/Screen.ts.
     this.screen = deps.screens.make({
@@ -352,8 +265,7 @@ export class Session {
     this.term = this.screen.term;
     this.keep = makeKeepCursor(log);
 
-    this.wake = wakeRecipe(o.wake);
-    this.spawnPty(o.file, ptyArgs(this.desc.args, process.platform), o.env);
+    this.spawnPty(o.file, ptyArgs(this.tab.desc.args, process.platform), o.env);
   }
 
   /**
@@ -361,29 +273,27 @@ export class Session {
    * поздний выход прежнего не трогает новый.
    */
   private spawnPty(file: string, args: string | string[], env: Record<string, string> | undefined): void {
-    this.da1Tail = '';
-    this.da1Until = this.deps.now() + DA1_MS;
     // По окну spawnFrom..spawnTo terminate сверит, что номер свой (t141). Конец окна — время, когда номер стал виден (pidReady).
-    this.spawnFrom = Date.now();
-    const gen = ++this.gen;
+    const gen = this.tab.gen + 1;
+    this.set({ da1Tail: '', da1Until: this.deps.now() + DA1_MS, spawnFrom: Date.now(), gen });
     const p = this.deps.pty.spawn({
       file,
       args,
-      cols: this.cols,
-      rows: this.rows,
-      cwd: this.desc.cwd,
+      cols: this.tab.cols,
+      rows: this.tab.rows,
+      cwd: this.tab.desc.cwd,
       env: tabEnv({
         env: process.env,
         extra: env,
         platform: process.platform,
         hookToken: this.deps.hookToken,
-        tabKey: this.sid,
+        tabKey: this.tab.sid,
         hookPort: this.deps.hookPort(),
       }),
-      sid: this.sid,
+      sid: this.tab.sid,
     });
     this.pty = p;
-    this.spawnTo = Date.now();
+    this.set({ spawnTo: Date.now() });
     // The process belongs to the lifetime of the tab: a tab that is closed while its process still runs takes the
     // tree with it. In the ordinary order (the process exits, then the tab is closed) there is nothing left to do.
     this.deps.onClose('pty', () => {
@@ -411,22 +321,22 @@ export class Session {
   apply(sig: TabSignal): void {
     switch (sig._tag) {
       case 'PtyPid': {
-        if (sig.gen === this.gen) this.spawnTo = sig.at;
+        if (sig.gen === this.tab.gen) this.set({ spawnTo: sig.at });
         // The wait for the number ends for the process it was started for, the current one or not.
         const done = this.pidWaits.get(sig.gen);
         this.pidWaits.delete(sig.gen);
         return done?.();
       }
       case 'PtyOutput':
-        if (sig.gen === this.gen) this.onData(sig.data);
+        if (sig.gen === this.tab.gen) this.onData(sig.data);
         return;
       case 'PtyExited':
-        if (sig.gen !== this.gen) return;
+        if (sig.gen !== this.tab.gen) return;
         // Усыпляемый claude вышел (t1751): вкладка, копия экрана и подписки остаются.
-        if (this.sleep === 'going' && !this.killed) return this.fellAsleep(sig.code);
+        if (this.tab.sleep === 'going' && !this.tab.killed) return this.fellAsleep(sig.code);
         return this.deps.onExit(this, sig.code);
       case 'Woke':
-        if (sig.gen !== this.gen) return;
+        if (sig.gen !== this.tab.gen) return;
         return this.wakeDo(woke(this.wakeTab()));
       case 'TitleChanged':
         return this.onTitle(sig.title);
@@ -442,15 +352,52 @@ export class Session {
         return;
       case 'BusyLooked':
         // busyReset между таймером и взглядом стирает номер — тогда взгляд устарел (t637).
-        if (this.busyTimer !== sig.seq) return;
-        this.busyTimer = null;
+        if (this.tab.busyTimer !== sig.seq) return;
+        this.set({ busyTimer: null });
         try {
           if (this.deps.alive(this) && this.agent === 'codex') this.busyState();
         } catch (e) {
-          this.deps.log(`терминал ${this.sid}: строка хода не разобрана: ${(e as Error)?.stack || e}`);
+          this.deps.log(`терминал ${this.tab.sid}: строка хода не разобрана: ${(e as Error)?.stack || e}`);
         }
         return;
     }
+  }
+
+  /** A patch of a rule: a new record, the old one is not touched. */
+  private set(patch: Partial<Tab>): void {
+    this.record = { ...this.record, ...patch };
+  }
+
+  /** The tab as it is now. A record that was read earlier does not change. */
+  get tab(): Tab {
+    return this.record;
+  }
+
+  /** Fields of the description: a new description, the keys keep their order (a new key goes last). */
+  setDesc(fields: TabDesc): void {
+    this.set({ desc: { ...this.tab.desc, ...fields } });
+  }
+
+  /** The number of the root process is known (true) or the wait for it failed (false): the tab is in `list` or not. */
+  setReady(ready: boolean): void {
+    this.set({ ready });
+  }
+
+  /** The window showed the tab: «не смотрел» is off. */
+  setSeen(): void {
+    this.set({ unseen: false });
+  }
+
+  /** The tab is closed by the command kill: an exit with any code is not an error. */
+  setKilled(): void {
+    this.set({ killed: true });
+  }
+
+  get sid(): string {
+    return this.tab.sid;
+  }
+  get desc(): TabDesc {
+    return this.tab.desc;
   }
 
   /** Таймер: через ms (every — каждые ms) в очередь встаёт сигнал. Снятый таймер не срабатывает, даже если его сигнал уже в очереди. */
@@ -462,7 +409,7 @@ export class Session {
   private onTimer(name: string): void {
     switch (name) {
       case 'warm-enter':
-        if (this.gen === this.warmEnterGen && !this.ptyExited) this.pty.write('\r');
+        if (this.tab.gen === this.tab.warmEnterGen && !this.ptyExited) this.pty.write('\r');
         return;
       case 'sleep-stuck':
         return this.sleepStuck();
@@ -472,7 +419,7 @@ export class Session {
         return this.wakeStep();
       case 'busy-timer': {
         // Экран читается после пустой записи: к этому моменту весь вывод до неё разобран. Колбэк только ставит сигнал.
-        const seq = this.busyStarted;
+        const seq = this.tab.busyStarted;
         this.term.write('', () => this.deps.post(this, { _tag: 'BusyLooked', seq }));
         return;
       }
@@ -489,12 +436,12 @@ export class Session {
 
   /** Вид вкладки-агента: claude, codex, credits, имя из agent:<имя>; '' — обычный терминал. */
   get agent(): string {
-    return tabAgent(this.desc);
+    return tabAgent(this.tab.desc);
   }
 
   /** Чьё состояние показывает вкладка: агент вкладки или агент, запущенный руками. */
   get stateAgent(): string {
-    return this.agent || this.runs;
+    return this.agent || this.tab.runs;
   }
 
   info(): Record<string, any> {
@@ -510,11 +457,11 @@ export class Session {
       {
         ...this.view(),
         ...this.model(),
-        hook: this.hook,
-        statusAt: this.statusAt,
-        claudeIdAt: this.claudeIdAt,
-        transcript: this.transcript,
-        cmdSecrets: this.cmdSecrets,
+        hook: this.tab.hook,
+        statusAt: this.tab.statusAt,
+        claudeIdAt: this.tab.claudeIdAt,
+        transcript: this.tab.transcript,
+        cmdSecrets: this.tab.cmdSecrets,
       },
       source,
       e,
@@ -522,42 +469,42 @@ export class Session {
       { now: this.deps.now(), wall: Date.now() },
       reply,
     );
-    if (step.meta) this.desc.meta = step.meta;
-    Object.assign(this, step.patch);
+    if (step.meta) this.setDesc({ meta: step.meta });
+    this.set(step.patch);
     this.run(step.actions);
   }
 
   /** The tab as the windows see it (the input of `tabInfo`). */
   private view(): TabView {
     return {
-      desc: this.desc,
-      sleep: this.sleep,
+      desc: this.tab.desc,
+      sleep: this.tab.sleep,
       pid: this.pty.pid,
-      cols: this.cols,
-      rows: this.rows,
+      cols: this.tab.cols,
+      rows: this.tab.rows,
       attached: this.subs.size,
-      hook: this.hook,
-      state: this.state,
-      stateAt: this.stateAt,
-      prompt: this.prompt,
-      reply: this.reply,
-      unseen: this.unseen,
-      runs: this.runs,
-      runsKind: this.runsKind,
-      warmLast: this.warmLast,
+      hook: this.tab.hook,
+      state: this.tab.state,
+      stateAt: this.tab.stateAt,
+      prompt: this.tab.prompt,
+      reply: this.tab.reply,
+      unseen: this.tab.unseen,
+      runs: this.tab.runs,
+      runsKind: this.tab.runsKind,
+      warmLast: this.tab.warmLast,
     };
   }
 
   /** Ввод из окна или от плагина (write). Спящей вкладке и пока claude поднимается — придержать; иначе — в процесс. */
   input(d: string): void {
-    if (this.sleep || this.wakeQ) return this.hold(d);
+    if (this.tab.sleep || this.tab.wakeQ) return this.hold(d);
     this.feed(d);
   }
 
   /** Ввод — в процесс, с отметками состояния и времени. */
   private feed(d: string): void {
-    const step = feedStep({ ...this.model(), menu: this.menu }, d, this.deps.now());
-    Object.assign(this, step.patch);
+    const step = feedStep({ ...this.model(), menu: this.tab.menu }, d, this.deps.now());
+    this.set(step.patch);
     this.run(step.actions);
   }
 
@@ -570,22 +517,22 @@ export class Session {
   private wakeTab(): WakeTab {
     return {
       ...this.view(),
-      sid: this.sid,
-      wakeArgs: this.wake ? this.wake.args : null,
-      wakeQ: this.wakeQ,
-      gen: this.gen,
-      wakeGen: this.wakeGen,
-      wakeInputGen: this.wakeInputGen,
-      wakeT0: this.wakeT0,
-      statusAt: this.statusAt,
-      outAt: this.outAt,
+      sid: this.tab.sid,
+      wakeArgs: this.tab.wake ? this.tab.wake.args : null,
+      wakeQ: this.tab.wakeQ,
+      gen: this.tab.gen,
+      wakeGen: this.tab.wakeGen,
+      wakeInputGen: this.tab.wakeInputGen,
+      wakeT0: this.tab.wakeT0,
+      statusAt: this.tab.statusAt,
+      outAt: this.tab.outAt,
       ptyExited: this.ptyExited,
     };
   }
 
   /** Apply a step of the rules of waking: the fields, then the actions in their order. */
   private wakeDo(step: WakeStep): void {
-    Object.assign(this, step.patch);
+    this.set(step.patch);
     this.run(step.actions);
   }
 
@@ -595,7 +542,7 @@ export class Session {
    */
   maySleep(now: number): void {
     const step = maySleep(this.sleepTab(now), this.deps.sleepMin(), now, () => this.sleepBlock());
-    Object.assign(this, step.patch);
+    this.set(step.patch);
     this.run(step.actions);
   }
 
@@ -603,33 +550,33 @@ export class Session {
   private sleepTab(now: number): SleepTab {
     return {
       ...this.view(),
-      sid: this.sid,
+      sid: this.tab.sid,
       agent: this.agent,
-      ready: this.ready,
-      canWake: !!this.wake,
-      wakeNote: this.wake ? this.wake.note : '',
-      wakeQ: this.wakeQ,
-      killed: this.killed,
+      ready: this.tab.ready,
+      canWake: !!this.tab.wake,
+      wakeNote: this.tab.wake ? this.tab.wake.note : '',
+      wakeQ: this.tab.wakeQ,
+      killed: this.tab.killed,
       ptyExited: this.ptyExited,
       humanAt: this.humanAt(),
       warmOver: this.warmOver(now),
       warmMaxMs: this.deps.warmMaxMs,
-      warmSkip: this.warmSkip,
-      draft: this.draft,
-      sleepSkip: this.sleepSkip,
-      gen: this.gen,
-      sleepGen: this.sleepGen,
+      warmSkip: this.tab.warmSkip,
+      draft: this.tab.draft,
+      sleepSkip: this.tab.sleepSkip,
+      gen: this.tab.gen,
+      sleepGen: this.tab.sleepGen,
     };
   }
 
   /** Последний настоящий ход, ввод или пробуждение (мс). Ход прогрева stateAt не двигает. */
   private humanAt(): number {
-    return Math.max(Date.parse(this.stateAt) || 0, this.inputAt, this.wokeAt);
+    return Math.max(Date.parse(this.tab.stateAt) || 0, this.tab.inputAt, this.tab.wokeAt);
   }
 
   /** Прогрев кеша включён у вкладки (t1826). */
   private warmOn(): boolean {
-    return warmOn(this.desc);
+    return warmOn(this.tab.desc);
   }
 
   /** Вышел ли предел прогрева. */
@@ -649,24 +596,24 @@ export class Session {
     const step = mayWarm(
       {
         ...this.view(),
-        warmLast: this.warmLast,
-        sid: this.sid,
+        warmLast: this.tab.warmLast,
+        sid: this.tab.sid,
         agent: this.agent,
-        ready: this.ready,
-        wakeQ: this.wakeQ,
-        killed: this.killed,
+        ready: this.tab.ready,
+        wakeQ: this.tab.wakeQ,
+        killed: this.tab.killed,
         ptyExited: this.ptyExited,
-        menu: this.menu,
-        draft: this.draft,
+        menu: this.tab.menu,
+        draft: this.tab.draft,
         humanAt: this.humanAt(),
-        warmAt: this.warmAt,
+        warmAt: this.tab.warmAt,
         warmMs: this.deps.warmMs,
         warmMaxMs: this.deps.warmMaxMs,
         warmOver: this.warmOver(now),
-        warmSkip: this.warmSkip,
-        warmMiss: this.warmMiss,
-        warmTurn: this.warmTurn,
-        gen: this.gen,
+        warmSkip: this.tab.warmSkip,
+        warmMiss: this.tab.warmMiss,
+        warmTurn: this.tab.warmTurn,
+        gen: this.tab.gen,
       },
       now,
       {
@@ -675,7 +622,7 @@ export class Session {
         version: () => this.claudeVersion(),
       },
     );
-    Object.assign(this, step.patch);
+    this.set(step.patch);
     this.run(step.actions);
   }
 
@@ -692,7 +639,7 @@ export class Session {
 
   /** Версия Claude (t2046): поле version в хвосте журнала разговора, иначе шапка «Claude Code v…» на экране; '' — не узнал. */
   private claudeVersion(): string {
-    const v = transcriptVersion(this.transcript);
+    const v = transcriptVersion(this.tab.transcript);
     if (v) return v;
     const b = this.term.buffer.active;
     for (let i = b.length - 1; i >= 0; i--) {
@@ -705,14 +652,14 @@ export class Session {
   /** Выход усыпляемого дерева не пришёл за SLEEP_EXIT_MS: правило — core/sleep.ts. */
   private sleepStuck(): void {
     const step = sleepStuck(this.sleepTab(this.deps.now()));
-    Object.assign(this, step.patch);
+    this.set(step.patch);
     this.run(step.actions);
   }
 
   /** Дерево вышло: вкладка спит. Правило — core/sleep.ts. */
   private fellAsleep(code: number): void {
     const step = fellAsleep(this.sleepTab(this.deps.now()), code);
-    Object.assign(this, step.patch);
+    this.set(step.patch);
     this.run(step.actions);
   }
 
@@ -721,7 +668,7 @@ export class Session {
     this.term.write(d);
     for (const [peer, sub] of this.subs) {
       if (sub.held) sub.held.push(d);
-      else peer.send({ ev: 'data', sid: this.sid, data: d });
+      else peer.send({ ev: 'data', sid: this.tab.sid, data: d });
     }
   }
 
@@ -735,13 +682,13 @@ export class Session {
    * outcome goes back to the rules: `wakeFailed` or `wakeSpawned`.
    */
   private spawnWake(args: readonly string[]): void {
-    if (!this.wake) return;
+    if (!this.tab.wake) return;
     try {
-      this.spawnPty(this.wake.file, ptyArgs([...args], process.platform), this.wake.env);
+      this.spawnPty(this.tab.wake.file, ptyArgs([...args], process.platform), this.tab.wake.env);
     } catch (e) {
       return this.wakeDo(wakeFailed(this.wakeTab(), this.deps.spawnError(String((e as Error)?.message || e))));
     }
-    const gen = this.gen;
+    const gen = this.tab.gen;
     void this.pidReady.then(() => this.deps.post(this, { _tag: 'Woke', gen }));
     this.wakeDo(wakeSpawned(gen, this.deps.now()));
   }
@@ -763,11 +710,11 @@ export class Session {
    */
   setRuns(kind: unknown): string {
     const step = runsChanged(
-      { sid: this.sid, agent: this.agent, state: this.state, runs: this.runs },
+      { sid: this.tab.sid, agent: this.agent, state: this.tab.state, runs: this.tab.runs },
       kind,
       this.deps.now(),
     );
-    Object.assign(this, step.patch);
+    this.set(step.patch);
     this.run(step.actions);
     return step.runs;
   }
@@ -783,7 +730,7 @@ export class Session {
       else if (a._tag === 'KillTree') {
         const { what } = a;
         this.killTree().catch((e) =>
-          this.deps.log(`терминал ${this.sid}: ${what} — taskkill упал: ${(e && e.stack) || e}`),
+          this.deps.log(`терминал ${this.tab.sid}: ${what} — taskkill упал: ${(e && e.stack) || e}`),
         );
       } else if (a._tag === 'Output') this.output(a.data);
       else if (a._tag === 'Feed') this.feed(a.data);
@@ -794,7 +741,7 @@ export class Session {
         } catch (e) {
           if (a.onFail === 'stop') return;
           if (a.onFail === 'log')
-            this.deps.log(`терминал ${this.sid}: resize не прошёл: ${(e as Error)?.message || e}`);
+            this.deps.log(`терминал ${this.tab.sid}: resize не прошёл: ${(e as Error)?.message || e}`);
         }
       } else if (a._tag === 'ResizeScreen') {
         const { cols, rows } = a;
@@ -812,26 +759,26 @@ export class Session {
   /** Сменить состояние агента: правила — в core/agent-state.ts, здесь только применить итог. */
   setState(state: string, by: string): void {
     const step = nextState(this.model(), state, by, this.deps.now());
-    Object.assign(this, step.patch);
+    this.set(step.patch);
     this.run(step.actions);
   }
 
   /** То из вкладки, что читают правила состояний. */
   private model(): AgentModel {
     return {
-      sid: this.sid,
+      sid: this.tab.sid,
       agent: this.agent,
       stateAgent: this.stateAgent,
-      state: this.state,
-      stateBy: this.stateBy,
-      stateAt: this.stateAt,
-      unseen: this.unseen,
-      workingAt: this.workingAt,
-      busySeen: this.busySeen,
-      busyOn: this.busyOn,
-      busyOff: this.busyOff,
-      settleUntil: this.settleUntil,
-      warmTurn: this.warmTurn,
+      state: this.tab.state,
+      stateBy: this.tab.stateBy,
+      stateAt: this.tab.stateAt,
+      unseen: this.tab.unseen,
+      workingAt: this.tab.workingAt,
+      busySeen: this.tab.busySeen,
+      busyOn: this.tab.busyOn,
+      busyOff: this.tab.busyOff,
+      settleUntil: this.tab.settleUntil,
+      warmTurn: this.tab.warmTurn,
     };
   }
 
@@ -844,21 +791,21 @@ export class Session {
   /** OSC 9 Codex — конец хода или вопрос; номер разговора из журналов, если SessionStart не пришёл. Правила — core/codex-rollout.ts. */
   private onOsc9(d: string): void {
     const step = osc9Step(
-      { ...this.model(), ...this.view(), codexLooked: this.codexLooked, enterAt: this.enterAt },
+      { ...this.model(), ...this.view(), codexLooked: this.tab.codexLooked, enterAt: this.tab.enterAt },
       d,
       this.deps.now(),
       {
         rollouts: (from) => this.readRollouts(from),
         taken: () =>
-          new Set([...this.deps.all()].map((x) => x.desc.meta && x.desc.meta.codexSessionId).filter(Boolean)),
+          new Set([...this.deps.all()].map((x) => x.tab.desc.meta && x.tab.desc.meta.codexSessionId).filter(Boolean)),
         same: (a, b) =>
           process.platform === 'win32'
             ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase()
             : path.resolve(a) === path.resolve(b),
       },
     );
-    Object.assign(this, step.patch);
-    if (step.meta) this.desc.meta = step.meta;
+    this.set(step.patch);
+    if (step.meta) this.setDesc({ meta: step.meta });
     this.run(step.actions);
   }
 
@@ -909,18 +856,18 @@ export class Session {
    */
   private lookBusy(ms: number): void {
     const step = lookBusyStep(
-      { busyTimer: this.busyTimer, busyDue: this.busyDue, busyStarted: this.busyStarted },
+      { busyTimer: this.tab.busyTimer, busyDue: this.tab.busyDue, busyStarted: this.tab.busyStarted },
       ms,
       this.deps.now(),
     );
-    Object.assign(this, step.patch);
+    this.set(step.patch);
     this.run(step.actions);
   }
 
   /** Забыть строку хода (t626): вид вкладки сменили с codex. */
   private busyReset(): void {
     const step = busyResetStep();
-    Object.assign(this, step.patch);
+    this.set(step.patch);
     this.run(step.actions);
   }
 
@@ -930,8 +877,8 @@ export class Session {
    */
   agentChanged(was: string): void {
     if (was === 'codex') this.busyReset();
-    const step = kindChanged({ sid: this.sid, agent: this.agent, state: this.state }, was, this.deps.now());
-    Object.assign(this, step.patch);
+    const step = kindChanged({ sid: this.tab.sid, agent: this.agent, state: this.tab.state }, was, this.deps.now());
+    this.set(step.patch);
     this.run(step.actions);
   }
 
@@ -943,11 +890,11 @@ export class Session {
    */
   private busyState(): void {
     const step = busyLook(
-      { ...this.model(), menu: this.menu, busyRow: this.busyRow, dataAt: this.dataAt },
+      { ...this.model(), menu: this.tab.menu, busyRow: this.tab.busyRow, dataAt: this.tab.dataAt },
       this.busyScreen(),
       this.deps.now(),
     );
-    Object.assign(this, step.patch);
+    this.set(step.patch);
     this.run(step.actions);
   }
 
@@ -974,7 +921,7 @@ export class Session {
   private onTitle(t: string): void {
     this.titleState(String(t).trim());
     const step = topicStep({ ...this.view(), agent: this.agent }, t);
-    if (step.autoTitle !== undefined) this.desc.autoTitle = step.autoTitle;
+    if (step.autoTitle !== undefined) this.setDesc({ autoTitle: step.autoTitle });
     this.run(step.actions);
   }
 
@@ -984,9 +931,8 @@ export class Session {
    * Только первый вопрос — его задаёт консоль; следующие задают программы, им отвечает окно.
    */
   private answerDa1(d: string): string {
-    const step = da1Step(this.da1Tail, d, this.deps.now(), this.da1Until);
-    this.da1Tail = step.tail;
-    this.da1Until = step.until;
+    const step = da1Step(this.tab.da1Tail, d, this.deps.now(), this.tab.da1Until);
+    this.set({ da1Tail: step.tail, da1Until: step.until });
     if (step.reply) {
       try {
         this.pty.write(DA1_REPLY);
@@ -1004,17 +950,16 @@ export class Session {
 
   /** Вывод процесса: в копию экрана и подписчикам. Применяется потоком очереди, в порядке прихода кусков. */
   private onData(d: string): void {
-    if (this.da1Until) d = this.answerDa1(d);
+    if (this.tab.da1Until) d = this.answerDa1(d);
     if (!d) return;
-    this.outAt = this.deps.now();
+    const codex = this.agent === 'codex';
+    const now = this.deps.now();
+    this.set(codex ? { outAt: now, dataAt: now } : { outAt: now });
     this.term.write(d);
-    if (this.agent === 'codex') {
-      this.dataAt = this.deps.now();
-      this.lookBusy(BUSY_LOOK_MS);
-    }
+    if (codex) this.lookBusy(BUSY_LOOK_MS);
     for (const [peer, sub] of this.subs) {
       if (sub.held) sub.held.push(d);
-      else peer.send({ ev: 'data', sid: this.sid, data: d });
+      else peer.send({ ev: 'data', sid: this.tab.sid, data: d });
     }
   }
 
@@ -1043,11 +988,11 @@ export class Session {
     // Бросок здесь остановил бы копию экрана вкладки навсегда (t633): ошибку в журнал, клиенту — отказ.
     try {
       const snapshot = this.snapshot();
-      peer.reply(reqId, { sid: this.sid, snapshot, cols: this.cols, rows: this.rows });
+      peer.reply(reqId, { sid: this.tab.sid, snapshot, cols: this.tab.cols, rows: this.tab.rows });
       replied = true;
-      for (const d of sub.held || []) peer.send({ ev: 'data', sid: this.sid, data: d });
+      for (const d of sub.held || []) peer.send({ ev: 'data', sid: this.tab.sid, data: d });
     } catch (e) {
-      this.deps.log(`терминал ${this.sid}: снимок для подписки не отправлен: ${(e as Error)?.stack || e}`);
+      this.deps.log(`терминал ${this.tab.sid}: снимок для подписки не отправлен: ${(e as Error)?.stack || e}`);
       if (!replied) {
         this.subs.delete(peer);
         try {
@@ -1095,31 +1040,31 @@ export class Session {
   }
 
   private onAltScroll(): void {
-    this.run(altScrollStep(this.deps.now(), this.joltCalm));
+    this.run(altScrollStep(this.deps.now(), this.tab.joltCalm));
   }
 
   /** The tab as the rules of the size read it (core/redraw.ts). */
   private sizeTab(): SizeTab {
-    return { sid: this.sid, cols: this.cols, rows: this.rows, ptyExited: this.ptyExited };
+    return { sid: this.tab.sid, cols: this.tab.cols, rows: this.tab.rows, ptyExited: this.ptyExited };
   }
 
   /** Ширина pty на столбец меньше и обратно: программа рисует кадр заново. Правило — core/redraw.ts. */
   private jolt(): void {
     const step = joltStep(this.sizeTab(), this.deps.now());
-    Object.assign(this, step.patch);
+    this.set(step.patch);
     this.run(step.actions);
   }
 
   /** The second half of the redraw: the width of the process goes back. */
   private joltBack(): void {
     const step = joltBackStep(this.sizeTab(), this.deps.now());
-    Object.assign(this, step.patch);
+    this.set(step.patch);
     this.run(step.actions);
   }
 
   resize(cols: number, rows: number): void {
     const step = resizeStep(this.sizeTab(), cols, rows);
-    Object.assign(this, step.patch);
+    this.set(step.patch);
     this.run(step.actions);
   }
 
@@ -1132,7 +1077,7 @@ export class Session {
           if (format === 'ansi') return resolve(this.snapshot());
           resolve(this.screenLines().join('\n'));
         } catch (e) {
-          this.deps.log(`терминал ${this.sid}: вывод не прочитан: ${(e as Error)?.stack || e}`);
+          this.deps.log(`терминал ${this.tab.sid}: вывод не прочитан: ${(e as Error)?.stack || e}`);
           reject(e);
         }
       });
@@ -1148,17 +1093,17 @@ export class Session {
   }
 
   terminate(): Promise<void> {
-    this.killed = true;
+    this.set({ killed: true });
     return this.killTree();
   }
 
   /** Погасить дерево процесса терминала и закрыть консоль: ветки — в infra/ProcessTree.ts. */
   killTree(): Promise<void> {
     return this.deps.tree.kill({
-      sid: this.sid,
+      sid: this.tab.sid,
       pid: this.pty.pid,
-      from: this.spawnFrom,
-      to: this.spawnTo,
+      from: this.tab.spawnFrom,
+      to: this.tab.spawnTo,
       exited: () => this.ptyExited,
       close: () => this.pty.kill(),
     });
@@ -1171,18 +1116,17 @@ export class Session {
   finish(): void {
     const { log } = this.deps;
     // The timers end with the lifetime of the tab (TabRuntime): nothing to stop by hand here.
-    this.busyTimer = null;
-    this.wakeQ = null;
-    const logPath = (this.desc.meta || {}).logPath;
+    this.set({ busyTimer: null, wakeQ: null });
+    const logPath = (this.tab.desc.meta || {}).logPath;
     if (typeof logPath === 'string' && path.isAbsolute(logPath)) {
       this.term.write('', () => {
         try {
           const lines = this.screenLines();
           fs.mkdirSync(path.dirname(logPath), { recursive: true });
           fs.writeFileSync(logPath, lines.join('\n') + '\n');
-          log(`терминал ${this.sid}: экран записан в ${logPath} (${lines.length} строк)`);
+          log(`терминал ${this.tab.sid}: экран записан в ${logPath} (${lines.length} строк)`);
         } catch (e) {
-          log(`терминал ${this.sid}: экран не записан в ${logPath}: ${(e as Error)?.message || e}`);
+          log(`терминал ${this.tab.sid}: экран не записан в ${logPath}: ${(e as Error)?.message || e}`);
         }
         this.term.dispose();
       });

@@ -89,7 +89,7 @@ function world(o: Record<string, unknown> = {}, sleepMin = 0, failSpawn = '') {
     spawnError: (m) => `не запустился: ${m}`,
   };
   w.s = new Session({ file: 'shell.exe', args: ['-x'], cwd: os.tmpdir(), cols: 80, rows: 24, title: 't', ...o }, deps);
-  w.s.ready = true;
+  w.s.setReady(true);
   return w;
 }
 const peer = (): Peer & { sent: any[]; replies: any[] } => {
@@ -219,6 +219,40 @@ describe('Session on a fake terminal process', () => {
     expect(w.s.info().state).toBe('done');
   });
 
+  describe('the tab is an immutable record (plan 03 S7.6)', () => {
+    it('a record that was read earlier does not change: a rule and a description make a new one', () => {
+      const w = world({ file: 'claude.exe', args: [], meta: { kind: 'claude', claudeSessionId: CONVERSATION } }, 1);
+      const before = w.s.tab;
+      const desc = before.desc;
+      w.s.setState('working', 'hook');
+      expect(before.state).toBe('');
+      expect(w.s.tab.state).toBe('working');
+      expect(w.s.tab).not.toBe(before);
+      // The description too, and its keys keep their order: a changed key stays in its place, a new one goes last.
+      const keys = Object.keys(desc);
+      w.s.setDesc({ title: 'another' });
+      w.s.setDesc({ extra: 1 });
+      expect(desc.title).not.toBe('another');
+      expect(desc).not.toHaveProperty('extra');
+      expect(w.s.desc.title).toBe('another');
+      expect(Object.keys(w.s.desc)).toEqual([...keys, 'extra']);
+      expect(w.s.info().title).toBe('another');
+    });
+  });
+
+  describe('the window of the start of the process (t141)', () => {
+    it('goes to the kill of the tree: from the spawn to the moment the number of the process came', async () => {
+      const w = world({}, 1);
+      await tick();
+      void w.s.terminate();
+      const k = w.kills[0]!;
+      expect(k.sid).toBe(w.s.sid);
+      expect(k.from).toBeGreaterThan(0);
+      expect(k.to).toBeGreaterThanOrEqual(k.from);
+      expect([k.from, k.to]).toEqual([w.s.tab.spawnFrom, w.s.tab.spawnTo]);
+    });
+  });
+
   describe('sleep and wake of a Claude tab', () => {
     const claude = {
       file: 'claude.exe',
@@ -238,11 +272,11 @@ describe('Session on a fake terminal process', () => {
     it('"done" longer than the threshold: the tree is killed, the exit makes the tab asleep, not exited', async () => {
       const w = await asleep();
       const first = w.ptys.made[0]!;
-      expect(w.s.sleep).toBe('going');
+      expect(w.s.tab.sleep).toBe('going');
       expect(w.kills.map((k) => k.pid)).toEqual([first.pid]);
       first.exit(0);
       await tick();
-      expect(w.s.sleep).toBe('asleep');
+      expect(w.s.tab.sleep).toBe('asleep');
       expect(w.exits).toEqual([]);
       expect(w.s.info()).toMatchObject({ asleep: true, pid: 0 });
       expect(w.events.at(-1)).toMatchObject({ ev: 'updated', session: { asleep: true } });
@@ -275,7 +309,7 @@ describe('Session on a fake terminal process', () => {
       expect(w.ptys.made.length).toBe(2);
       const second = w.ptys.made[1]!;
       expect(argsOf(second.opts.args)).toContain(`--resume ${CONVERSATION}`);
-      expect(w.s.sleep).toBe('');
+      expect(w.s.tab.sleep).toBe('');
       expect(first.writes).toEqual([]);
       expect(second.writes).toEqual([]);
       // The new claude draws and goes quiet: the held text goes in, Enter apart from it.
@@ -306,7 +340,7 @@ describe('Session on a fake terminal process', () => {
       expect(shown).toContain('new screen');
       expect(shown).not.toContain('OUTPUT OF THE DEAD PROCESS');
       expect(w.exits).toEqual([]);
-      expect(w.s.sleep).toBe('');
+      expect(w.s.tab.sleep).toBe('');
       second.exit(1);
       await tick();
       expect(w.exits).toEqual([1]);
@@ -318,7 +352,7 @@ describe('Session on a fake terminal process', () => {
       w.s.input('typed while going to sleep\r');
       expect(first.writes).toEqual([]);
       await settle(60000);
-      expect(w.s.sleep).toBe('');
+      expect(w.s.tab.sleep).toBe('');
       expect(w.ptys.made.length).toBe(1);
       expect(first.writes).toEqual(['typed while going to sleep\r']);
       expect(w.logs.some((l) => l.includes('сон отменён'))).toBe(true);
@@ -339,7 +373,7 @@ describe('Session on a fake terminal process', () => {
       w.s.maySleep(Date.now());
       w.ptys.made[0]!.exit(0);
       await tick();
-      expect(w.s.sleep).toBe('asleep');
+      expect(w.s.tab.sleep).toBe('asleep');
       return w;
     };
 
@@ -394,7 +428,7 @@ describe('Session on a fake terminal process', () => {
       w.s.maySleep(Date.now());
       w.ptys.made[1]!.exit(0);
       await tick();
-      expect(w.s.sleep).toBe('asleep');
+      expect(w.s.tab.sleep).toBe('asleep');
       w.s.input('\r');
       expect(w.ptys.made.length).toBe(3);
       await settle(1000);
@@ -771,7 +805,7 @@ describe('Session on a fake terminal process', () => {
     await settle(61000);
     // The tree is being killed, the exit has not come: the timer of a stuck sleep is running.
     w.s.maySleep(Date.now());
-    expect(w.s.sleep).toBe('going');
+    expect(w.s.tab.sleep).toBe('going');
     expect(w.timers.names()).toEqual(['sleep-stuck']);
     // What the daemon does when a tab is over: finish, then the Scope of the tab is closed (test/domain/tab-runtime).
     w.s.finish();
