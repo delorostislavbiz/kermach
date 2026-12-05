@@ -14,7 +14,7 @@ import path from 'node:path';
 import platform from '../../platform.js';
 import { tabEnv } from '../core/tab-env.ts';
 import { ptyArgs } from '../core/pty-args.ts';
-import { busyLineRow, busyStep, busyStopped, menuShown, type BusyScreen } from '../core/codex-busy.ts';
+import { busyLook, type BusyScreen } from '../core/codex-busy.ts';
 import { makeKeepCursor, type KeepCursor } from '../core/keep-cursor.ts';
 import type { PtyApi, PtyHandle } from '../infra/Pty.ts';
 import type { ScreenApi, ScreensApi } from '../infra/Screen.ts';
@@ -956,6 +956,7 @@ export class Session {
     for (const a of actions) {
       if (a._tag === 'Log') this.deps.log(a.line);
       else if (a._tag === 'Broadcast') this.deps.broadcast(a.msg);
+      else if (a._tag === 'LookBusy') this.lookBusy(a.ms);
       else if (!this.deps.shuttingDown()) this.deps.saveSessions();
     }
   }
@@ -1141,39 +1142,13 @@ export class Session {
    * «Состояния нет» → «работает» — так же, как из «готов» (t628, t637). «Ждёт» строка не меняет: при вопросе её нет.
    */
   private busyState(): void {
-    // Меню до разговора (t1210, d254): вкладка без состояния, а Codex ждёт выбора. Ушло меню — снова без состояния.
-    if (!this.state || this.menu) {
-      const menu = menuShown(this.busyScreen());
-      if (menu && !this.state) {
-        this.menu = true;
-        this.setState('waiting', 'menu');
-        return;
-      }
-      if (!menu && this.menu) {
-        this.menu = false;
-        if (this.state === 'waiting') this.setState('', 'menu');
-      }
-    }
-    const screen = this.busyScreen();
-    const row = busyLineRow(screen);
-    if (row >= 0) this.busyRow = row;
-    const step = busyStep({
-      state: this.state,
-      on: row >= 0,
-      now: this.deps.now(),
-      busyOn: this.busyOn,
-      busyOff: this.busyOff,
-      busySeen: this.busySeen,
-      dataAt: this.dataAt,
-      settleUntil: this.settleUntil,
-      stopped: () => busyStopped(screen, this.busyRow),
-    });
-    this.busyOn = step.busyOn;
-    this.busyOff = step.busyOff;
-    this.busySeen = step.seen;
-    if (step.set) this.setState(step.set, 'screen');
-    if (step.set === 'working') this.busySeen = true;
-    if (step.wait >= 0) this.lookBusy(step.wait);
+    const step = busyLook(
+      { ...this.model(), menu: this.menu, busyRow: this.busyRow, dataAt: this.dataAt },
+      this.busyScreen(),
+      this.deps.now(),
+    );
+    Object.assign(this, step.patch);
+    this.run(step.actions);
   }
 
   /** Видимый экран для чистого разбора (core/codex-busy.ts): ряд 0 — верхний. */

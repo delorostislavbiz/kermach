@@ -8,8 +8,11 @@ export type TabAction =
   /** An event for every ready client. */
   | { readonly _tag: 'Broadcast'; readonly msg: object }
   /** Save the descriptions of the tabs (the one who runs the list skips it while the daemon is stopping). */
-  | { readonly _tag: 'Persist' };
+  | { readonly _tag: 'Persist' }
+  /** Look at the turn line of Codex again in `ms` (one look per window: a later one already set is enough). */
+  | { readonly _tag: 'LookBusy'; readonly ms: number };
 
 export const logLine = (line: string): TabAction => ({ _tag: 'Log', line });
 export const broadcast = (msg: object): TabAction => ({ _tag: 'Broadcast', msg });
 export const persist = (): TabAction => ({ _tag: 'Persist' });
+export const lookBusy = (ms: number): TabAction => ({ _tag: 'LookBusy', ms });

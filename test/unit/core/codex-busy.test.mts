@@ -2,12 +2,14 @@
 // a conversation, and the timing of "working" and "done" by the turn line.
 import { describe, expect, it } from 'vite-plus/test';
 import {
+  busyLook,
   busyLineRow,
   busyStep,
   busyStopped,
   menuShown,
   type BusyInput,
   type BusyScreen,
+  type LookTab,
 } from '../../../daemon/next/core/codex-busy.ts';
 
 /** A screen from rows of text. Marks: `{` … `}` dim, `[` … `]` bold; the marks themselves take no cell. */
@@ -183,5 +185,118 @@ describe('busyStep: "working" and "done" by the turn line', () => {
   it('the line went away: "since when it is on" is forgotten, and the other way round', () => {
     expect(step({ on: false, busyOn: T - 500 })).toMatchObject({ busyOn: 0, busyOff: T });
     expect(step({ on: true, busyOff: T - 500 })).toMatchObject({ busyOn: T, busyOff: 0 });
+  });
+});
+
+describe('busyLook: one look at the screen of a Codex tab', () => {
+  const NOW = 100_000;
+  const MENU = ['Choose', '› 1. Yes', '  2. No', '', 'Press enter to continue'];
+  const tabOf = (o: Partial<LookTab> = {}): LookTab => ({
+    sid: 'sid-1',
+    agent: 'codex',
+    stateAgent: 'codex',
+    state: '',
+    stateBy: '',
+    stateAt: '',
+    unseen: false,
+    workingAt: 0,
+    busySeen: false,
+    busyOn: 0,
+    busyOff: 0,
+    settleUntil: 0,
+    warmTurn: null,
+    menu: false,
+    busyRow: -1,
+    dataAt: 0,
+    ...o,
+  });
+  const tags = (s: { actions: readonly { _tag: string }[] }): string[] => s.actions.map((a) => a._tag);
+  const states = (s: { actions: readonly any[] }): [string, string][] =>
+    s.actions.filter((a) => a._tag === 'Broadcast').map((a) => [a.msg.state, a.msg.by]);
+
+  it('the menu before a conversation: a tab without a state waits, and the look ends there', () => {
+    const step = busyLook(tabOf(), screen([...MENU, LINE]), NOW);
+    expect(step.patch).toMatchObject({ menu: true, state: 'waiting', stateBy: 'menu' });
+    expect(states(step)).toEqual([['waiting', 'menu']]);
+    // The turn line under the menu is not read on this look: the row of the line is not taken, no next look.
+    expect('busyRow' in step.patch).toBe(false);
+    expect(tags(step)).toEqual(['Log', 'Broadcast']);
+  });
+
+  it('a menu on the screen of a tab that has a state changes nothing', () => {
+    const step = busyLook(tabOf({ state: 'done', stateBy: 'osc9' }), screen(MENU), NOW);
+    expect('menu' in step.patch).toBe(false);
+    expect(states(step)).toEqual([]);
+  });
+
+  it('the menu is gone: the tab that waited by the menu has no state again, and the look goes on to the turn line', () => {
+    const step = busyLook(tabOf({ menu: true, state: 'waiting', stateBy: 'menu' }), screen(['', LINE]), NOW);
+    expect(step.patch).toMatchObject({ menu: false, state: '', busyRow: 1, busyOn: NOW });
+    expect(states(step)).toEqual([['', 'menu']]);
+    expect(step.actions.at(-1)).toEqual({ _tag: 'LookBusy', ms: 1000 });
+  });
+
+  it('the menu is gone, but the state is no longer "waiting": the state stays', () => {
+    const step = busyLook(tabOf({ menu: true, state: 'done', stateBy: 'osc9' }), screen(['text']), NOW);
+    expect(step.patch.menu).toBe(false);
+    expect(states(step)).toEqual([]);
+    expect(step.patch.state).toBeUndefined();
+  });
+
+  it('the menu stays on the screen of a waiting tab: nothing is told again', () => {
+    const step = busyLook(tabOf({ menu: true, state: 'waiting', stateBy: 'menu' }), screen(MENU), NOW);
+    expect(step.actions).toEqual([]);
+    expect('menu' in step.patch).toBe(false);
+  });
+
+  it('a tab with a state and without a menu does not look for the menu', () => {
+    let asked = 0;
+    const s = screen(['text']);
+    const counted: BusyScreen = { ...s, text: (y) => (asked++, s.text(y)) };
+    busyLook(tabOf({ state: 'done' }), counted, NOW);
+    const without = asked;
+    asked = 0;
+    busyLook(tabOf({ state: '' }), counted, NOW);
+    expect(asked).toBeGreaterThan(without);
+  });
+
+  it('the turn line seen long enough makes "working", and it counts as seen in this turn', () => {
+    const step = busyLook(tabOf({ state: 'done', busyOn: NOW - 1000 }), screen(['out', LINE]), NOW);
+    expect(states(step)).toEqual([['working', 'screen']]);
+    expect(step.patch).toMatchObject({ state: 'working', busySeen: true, busyRow: 1, workingAt: NOW });
+  });
+
+  it('a line seen during "working" is remembered; when it is gone long enough and the output is quiet, the turn is done', () => {
+    const seen = busyLook(tabOf({ state: 'working', stateBy: 'screen' }), screen([LINE]), NOW);
+    expect(seen.patch.busySeen).toBe(true);
+    expect(seen.actions).toEqual([]);
+    const gone = busyLook(
+      tabOf({
+        state: 'working',
+        stateBy: 'screen',
+        busySeen: true,
+        busyRow: 0,
+        busyOff: NOW - 3000,
+        dataAt: NOW - 6000,
+      }),
+      screen(['done text']),
+      NOW,
+    );
+    expect(states(gone)).toEqual([['done', 'screen']]);
+  });
+
+  it('"interrupted" is looked for at the row of the line seen on THIS look', () => {
+    // The line was last seen at row 3; the note stands at rows 0–1 only. With the old row it is not "at the line".
+    const note = ['■ Conversation interrupted - tell the model what to do differently.', ''];
+    const tab = tabOf({
+      state: 'working',
+      stateBy: 'screen',
+      busySeen: true,
+      busyRow: 0,
+      busyOff: NOW - 10,
+      dataAt: NOW,
+    });
+    expect(states(busyLook(tab, screen(note), NOW))).toEqual([['done', 'screen']]);
+    expect(states(busyLook({ ...tab, busyRow: 9 }, screen(note), NOW))).toEqual([]);
   });
 });

@@ -11,6 +11,8 @@ import {
   CODEX_STOPPED,
   CODEX_STOPPED_ROWS,
 } from './state-rules.ts';
+import { lookBusy, type TabAction } from './actions.ts';
+import { setState, type AgentModel } from './agent-state.ts';
 
 export interface BusyCell {
   readonly chars: string;
@@ -137,4 +139,73 @@ export function busyStep(i: BusyInput): BusyStep {
   }
   // Вывода может больше не быть (ход прервали, строка стоит без перерисовки) — проверить ещё раз по часам.
   return { busyOn, busyOff, seen, set, wait: wait >= 0 ? Math.max(wait, 50) : -1 };
+}
+
+/** What a look at the screen of a Codex tab reads in the tab. */
+export interface LookTab extends AgentModel {
+  /** The menu before a conversation is on the screen (t1210). */
+  readonly menu: boolean;
+  /** The row where the turn line was last seen; -1 — never. */
+  readonly busyRow: number;
+  /** When the process last printed something. */
+  readonly dataAt: number;
+}
+
+export interface LookStep {
+  readonly patch: Partial<LookTab>;
+  readonly actions: readonly TabAction[];
+}
+
+/**
+ * Состояние Codex по экрану: меню до разговора и строка хода (CODEX_BUSY). «Готов» → «работает»: строка видна BUSY_ON_MS.
+ * «Работает» → «готов»: строки нет BUSY_OFF_MS и вывода нет BUSY_QUIET_MS, а в этом «работает» её видели — так кончается
+ * ход, который прервали (Esc, Ctrl+C), OSC 9 тогда нет. На месте строки «■ Conversation interrupted» — сразу (t648).
+ * «Состояния нет» → «работает» — так же, как из «готов» (t628, t637). «Ждёт» строка не меняет.
+ * The screen is read here, in the same turn, and only as far as the rules ask: the rows of the menu first, the cells
+ * of the turn line after them.
+ */
+export function busyLook(tab: LookTab, screen: BusyScreen, now: number): LookStep {
+  let t = tab;
+  const patch: Partial<LookTab> = {};
+  const actions: TabAction[] = [];
+  const put = (p: Partial<LookTab>): void => {
+    t = { ...t, ...p };
+    Object.assign(patch, p);
+  };
+  const state = (to: string, by: string): void => {
+    const step = setState(t, to, by, now);
+    put(step.patch);
+    actions.push(...step.actions);
+  };
+  // Меню до разговора (t1210, d254): вкладка без состояния, а Codex ждёт выбора. Ушло меню — снова без состояния.
+  if (!t.state || t.menu) {
+    const menu = menuShown(screen);
+    if (menu && !t.state) {
+      put({ menu: true });
+      state('waiting', 'menu');
+      return { patch, actions };
+    }
+    if (!menu && t.menu) {
+      put({ menu: false });
+      if (t.state === 'waiting') state('', 'menu');
+    }
+  }
+  const row = busyLineRow(screen);
+  if (row >= 0) put({ busyRow: row });
+  const step = busyStep({
+    state: t.state,
+    on: row >= 0,
+    now,
+    busyOn: t.busyOn,
+    busyOff: t.busyOff,
+    busySeen: t.busySeen,
+    dataAt: t.dataAt,
+    settleUntil: t.settleUntil,
+    stopped: () => busyStopped(screen, t.busyRow),
+  });
+  put({ busyOn: step.busyOn, busyOff: step.busyOff, busySeen: step.seen });
+  if (step.set) state(step.set, 'screen');
+  if (step.set === 'working') put({ busySeen: true });
+  if (step.wait >= 0) actions.push(lookBusy(step.wait));
+  return { patch, actions };
 }
