@@ -21,10 +21,6 @@ import type { ScreenApi, ScreensApi } from '../infra/Screen.ts';
 import { boxWhy, bufferRows, inputBox } from '../core/input-box.ts';
 import {
   NOT_INPUT,
-  WAKE_ENTER_MS,
-  WAKE_MAX_MS,
-  WAKE_QUIET_MS,
-  WAKE_STATUS_MS,
   WARM_MISS_LOG,
   WARM_TEXT,
   WARM_TURN_MS,
@@ -44,6 +40,17 @@ import type { LogFn } from '../infra/Log.ts';
 import { kindChanged, runsChanged, setState as nextState, titleSignal, type AgentModel } from '../core/agent-state.ts';
 import type { TabAction } from '../core/actions.ts';
 import { hookStep } from '../core/hook-step.ts';
+import {
+  hold,
+  wakeFailed,
+  wakeLook,
+  wakeSpawned,
+  wakeStart,
+  wakeStep,
+  woke,
+  type WakeStep,
+  type WakeTab,
+} from '../core/wake.ts';
 import { fellAsleep, maySleep, sleepBlockOf, sleepStuck, type SleepTab } from '../core/sleep.ts';
 import type { ProcessTreeApi } from '../infra/ProcessTree.ts';
 import type { TabTimers } from './TabRuntime.ts';
@@ -432,8 +439,7 @@ export class Session {
         return this.deps.onExit(this, sig.code);
       case 'Woke':
         if (sig.gen !== this.gen) return;
-        this.deps.log(`терминал ${this.sid}: claude поднялся, pid ${this.pty.pid || 'не появился'}`);
-        return this.deps.broadcast({ ev: 'updated', session: this.info() });
+        return this.wakeDo(woke(this.wakeTab()));
       case 'TitleChanged':
         return this.onTitle(sig.title);
       case 'Osc9':
@@ -586,11 +592,30 @@ export class Session {
 
   /** Придержать ввод спящей или просыпающейся вкладки; спящую — будить. Фокус и мышь не будят. */
   private hold(d: string): void {
-    const real = d.replace(NOT_INPUT, '');
-    if (!real) return;
-    (this.wakeQ || (this.wakeQ = [])).push(real);
-    this.inputAt = this.deps.now();
-    if (this.sleep === 'asleep') this.wakeUp();
+    this.wakeDo(hold(this.wakeTab(), d, this.deps.now()));
+  }
+
+  /** The tab as the rules of waking read it (core/wake.ts). */
+  private wakeTab(): WakeTab {
+    return {
+      ...this.view(),
+      sid: this.sid,
+      wakeArgs: this.wake ? this.wake.args : null,
+      wakeQ: this.wakeQ,
+      gen: this.gen,
+      wakeGen: this.wakeGen,
+      wakeInputGen: this.wakeInputGen,
+      wakeT0: this.wakeT0,
+      statusAt: this.statusAt,
+      outAt: this.outAt,
+      ptyExited: this.ptyExited,
+    };
+  }
+
+  /** Apply a step of the rules of waking: the fields, then the actions in their order. */
+  private wakeDo(step: WakeStep): void {
+    Object.assign(this, step.patch);
+    this.run(step.actions);
   }
 
   /**
@@ -819,76 +844,33 @@ export class Session {
 
   /** Разбудить: в том же терминале claude --resume с нынешним номером разговора (после /clear он другой). Ввод — когда claude готов. */
   private wakeUp(): void {
-    const { log } = this.deps;
-    if (this.sleep !== 'asleep' || !this.wake) return;
-    const id = String((this.desc.meta || {}).claudeSessionId || '');
-    const args = [...this.wake.args];
-    const i = args.indexOf('--resume');
-    if (i >= 0 && UUID.test(id)) args[i + 1] = id;
-    this.sleep = '';
-    this.wokeAt = this.deps.now();
-    log(`терминал ${this.sid}: ввод — бужу claude --resume ${i >= 0 ? args[i + 1] : '?'}`);
-    // Новая консоль считает экран пустым и рисует с верхнего угла: прежний экран — в историю прокрутки, курсор — наверх.
-    this.output(`${'\r\n'.repeat(this.rows)}\x1b[H`);
+    this.wakeDo(wakeStart(this.wakeTab(), this.deps.now()));
+  }
+
+  /**
+   * Start claude of the asleep tab again (the action `SpawnWake`). Whether it started decides what comes next, so the
+   * outcome goes back to the rules: `wakeFailed` or `wakeSpawned`.
+   */
+  private spawnWake(args: readonly string[]): void {
+    if (!this.wake) return;
     try {
-      this.spawnPty(this.wake.file, ptyArgs(args, process.platform), this.wake.env);
+      this.spawnPty(this.wake.file, ptyArgs([...args], process.platform), this.wake.env);
     } catch (e) {
-      const msg = this.deps.spawnError(String((e as Error)?.message || e));
-      log(`терминал ${this.sid}: claude не поднялся: ${msg}`);
-      this.sleep = 'asleep';
-      this.wakeQ = null;
-      this.output(`\r\n\x1b[31m[${msg}]\x1b[0m`);
-      return;
+      return this.wakeDo(wakeFailed(this.wakeTab(), this.deps.spawnError(String((e as Error)?.message || e))));
     }
     const gen = this.gen;
     void this.pidReady.then(() => this.deps.post(this, { _tag: 'Woke', gen }));
-    this.wakeGen = gen;
-    this.wakeT0 = this.deps.now();
-    this.later('wake-look', 250, true);
+    this.wakeDo(wakeSpawned(gen, this.deps.now()));
   }
 
   /** A look at the claude that is waking up (every 250 ms): is it ready for the held input. */
   private wakeLook(): void {
-    const { log } = this.deps;
-    const t0 = this.wakeT0;
-    const now = this.deps.now();
-    const status = this.statusAt > t0 && now - this.statusAt >= WAKE_STATUS_MS;
-    const quiet = this.outAt > t0 && now - this.outAt >= WAKE_QUIET_MS;
-    if (!status && !quiet && now - t0 < WAKE_MAX_MS && !this.ptyExited && this.gen === this.wakeGen) return;
-    this.drop('wake-look');
-    log(
-      `терминал ${this.sid}: claude готов к вводу через ${now - t0} мс (${status ? 'строка состояния' : quiet ? 'вывод затих' : 'потолок ожидания'})`,
-    );
-    this.drainWake();
-  }
-
-  /** Отдать придержанный ввод проснувшемуся claude кусками: текст, Enter отдельно. Только Enter, Esc или Ctrl+C — разбудили, агенту не отдаём. */
-  private drainWake(): void {
-    const first = (this.wakeQ || []).join('');
-    if (/^[\r\x03\x04\x1b]*$/.test(first)) {
-      this.wakeQ = null;
-      return;
-    }
-    // The pieces belong to the process this wake-up was for: a later process does not get them.
-    this.wakeInputGen = this.wakeGen;
-    this.wakeStep();
+    this.wakeDo(wakeLook(this.wakeTab(), this.deps.now()));
   }
 
   /** One piece of the held input goes to the process; the next one WAKE_ENTER_MS later (the timer `wake-input`). */
   private wakeStep(): void {
-    if (this.gen !== this.wakeInputGen || this.ptyExited || !this.wakeQ) {
-      this.wakeQ = null;
-      return;
-    }
-    const all = this.wakeQ.join('');
-    if (!all) {
-      this.wakeQ = null;
-      return;
-    }
-    const d = (/^[^\r]+|^\r/.exec(all) || [all])[0]!;
-    this.wakeQ = [all.slice(d.length)];
-    this.feed(d);
-    this.later('wake-input', WAKE_ENTER_MS);
+    this.wakeDo(wakeStep(this.wakeTab()));
   }
 
   /**
@@ -913,7 +895,7 @@ export class Session {
       if (a._tag === 'Log') this.deps.log(a.line);
       else if (a._tag === 'Broadcast') this.deps.broadcast(a.msg);
       else if (a._tag === 'LookBusy') this.lookBusy(a.ms);
-      else if (a._tag === 'StartTimer') this.later(a.name, a.ms);
+      else if (a._tag === 'StartTimer') this.later(a.name, a.ms, !!a.every);
       else if (a._tag === 'DropTimer') this.drop(a.name);
       else if (a._tag === 'KillTree') {
         const { what } = a;
@@ -923,6 +905,7 @@ export class Session {
       } else if (a._tag === 'Output') this.output(a.data);
       else if (a._tag === 'Feed') this.feed(a.data);
       else if (a._tag === 'WakeUp') this.wakeUp();
+      else if (a._tag === 'SpawnWake') this.spawnWake(a.args);
       else if (!this.deps.shuttingDown()) this.deps.saveSessions();
     }
   }

@@ -12,7 +12,7 @@ export type TabAction =
   /** Look at the turn line of Codex again in `ms` (one look per window: a later one already set is enough). */
   | { readonly _tag: 'LookBusy'; readonly ms: number }
   /** Start (or start again) a named timer of the tab; when it is due the tab gets `TimerFired`. */
-  | { readonly _tag: 'StartTimer'; readonly name: string; readonly ms: number }
+  | { readonly _tag: 'StartTimer'; readonly name: string; readonly ms: number; readonly every?: true }
   | { readonly _tag: 'DropTimer'; readonly name: string }
   /** Kill the tree of the process of the tab; `what` names the reason in the log line of a failure. */
   | { readonly _tag: 'KillTree'; readonly what: string }
@@ -21,15 +21,26 @@ export type TabAction =
   /** Input for the process, with everything the tab notes about input. */
   | { readonly _tag: 'Feed'; readonly data: string }
   /** Wake the asleep tab (the rules of waking are their own group). */
-  | { readonly _tag: 'WakeUp' };
+  | { readonly _tag: 'WakeUp' }
+  /**
+   * Start claude of an asleep tab again with these arguments. The one action with an outcome: whoever runs it gives
+   * the outcome to `wakeSpawned` or `wakeFailed` of core/wake.ts.
+   */
+  | { readonly _tag: 'SpawnWake'; readonly args: readonly string[] };
 
 export const logLine = (line: string): TabAction => ({ _tag: 'Log', line });
 export const broadcast = (msg: object): TabAction => ({ _tag: 'Broadcast', msg });
 export const persist = (): TabAction => ({ _tag: 'Persist' });
 export const lookBusy = (ms: number): TabAction => ({ _tag: 'LookBusy', ms });
-export const startTimer = (name: string, ms: number): TabAction => ({ _tag: 'StartTimer', name, ms });
+export const startTimer = (name: string, ms: number, every = false): TabAction => ({
+  _tag: 'StartTimer',
+  name,
+  ms,
+  ...(every ? { every: true as const } : {}),
+});
 export const dropTimer = (name: string): TabAction => ({ _tag: 'DropTimer', name });
 export const killTree = (what: string): TabAction => ({ _tag: 'KillTree', what });
 export const output = (data: string): TabAction => ({ _tag: 'Output', data });
 export const feed = (data: string): TabAction => ({ _tag: 'Feed', data });
 export const wakeUp = (): TabAction => ({ _tag: 'WakeUp' });
+export const spawnWake = (args: readonly string[]): TabAction => ({ _tag: 'SpawnWake', args });

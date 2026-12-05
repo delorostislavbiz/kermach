@@ -57,6 +57,24 @@ describe('wake of an asleep Claude tab', () => {
     return sid;
   };
 
+  it('claude does not start on the wake-up: the tab sleeps again, the reason is on its screen, the next input tries again', async () => {
+    const sid = await asleep();
+    w.failNextSpawn('no such program');
+    await c.ask({ cmd: 'write', sid, data: 'lost' });
+    await w.settle();
+    expect(w.ptys.length).toBe(1);
+    expect(w.logs.some((l) => l.includes('claude не поднялся'))).toBe(true);
+    expect((await c.ask({ cmd: 'list' })).sessions[0].asleep).toBe(true);
+    expect(String((await c.ask({ cmd: 'read', sid })).text)).toContain('no such program');
+    // The input that tried to wake the tab is dropped: the next one starts claude, and only the new input is held.
+    await c.ask({ cmd: 'write', sid, data: 'again' });
+    expect(w.ptys.length).toBe(2);
+    await pass(10);
+    await emit('claude is back');
+    await pass(8000);
+    expect(w.ptys[1]!.writes).toEqual(['again']);
+  });
+
   it('input starts claude again with --resume; the input is held until the new claude is quiet, Enter apart', async () => {
     const sid = await asleep();
     expect(w.ptys.length).toBe(1);
