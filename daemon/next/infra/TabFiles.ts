@@ -13,6 +13,11 @@ export interface TabFilesApi {
   /** Версия Claude из журнала разговора: последнее поле version в хвосте файла; '' — не узнал. */
   readonly transcriptVersion: (file: string) => string;
   /**
+   * Хвост журнала разговора Claude Code текстом (последние 64 КБ); '' — файла нет, он занят или это не .jsonl.
+   * Первая строка хвоста обычно обрезана. Что в нём искать, решает правило (core/hook-talk.ts).
+   */
+  readonly transcriptTail: (file: unknown) => string;
+  /**
    * Первые строки (session_meta) журналов разговоров Codex за сегодня и вчера, менявшихся не раньше from (t777, t1057).
    * Только чтение файлов: что из них подходит вкладке, решает правило.
    */
@@ -23,8 +28,33 @@ export interface TabFilesApi {
 
 export class TabFiles extends Context.Service<TabFiles, TabFilesApi>()('kermach/TabFiles') {}
 
-// Версия Claude — из хвоста журнала разговора: столько байт читаем с конца (t2046).
+// Версия Claude и последний ответ — из хвоста журнала разговора: столько байт читаем с конца (t2046).
 const TRANSCRIPT_TAIL = 64 * 1024;
+
+/** Хвост журнала разговора текстом; '' — файла нет, он занят или это не .jsonl. */
+function tail(file: unknown): string {
+  if (typeof file !== 'string' || !file.endsWith('.jsonl')) return '';
+  let fd: number | undefined;
+  try {
+    fd = fs.openSync(file, 'r');
+    const size = fs.fstatSync(fd).size;
+    const n = Math.min(size, TRANSCRIPT_TAIL);
+    const buf = Buffer.alloc(n);
+    fs.readSync(fd, buf, 0, n, size - n);
+    return buf.toString('utf8');
+  } catch {
+    // Журнала нет или он занят.
+    return '';
+  } finally {
+    if (fd !== undefined) {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        // уже закрыт
+      }
+    }
+  }
+}
 
 /**
  * The real files. `env` and `home` are read at every call, as before: the folder of the Codex journals is
@@ -37,28 +67,10 @@ export function liveTabFiles(
   const home = o.home ?? (() => os.homedir());
   const now = o.now ?? (() => Date.now());
   return {
+    transcriptTail: tail,
     transcriptVersion: (file) => {
-      if (typeof file !== 'string' || !file.endsWith('.jsonl')) return '';
-      let fd: number | undefined;
-      try {
-        fd = fs.openSync(file, 'r');
-        const size = fs.fstatSync(fd).size;
-        const n = Math.min(size, TRANSCRIPT_TAIL);
-        const buf = Buffer.alloc(n);
-        fs.readSync(fd, buf, 0, n, size - n);
-        const all = [...buf.toString('utf8').matchAll(/"version"\s*:\s*"(\d+\.\d+\.\d+[^"]*)"/g)];
-        return all.length ? (all[all.length - 1]![1] ?? '') : '';
-      } catch {
-        return '';
-      } finally {
-        if (fd !== undefined) {
-          try {
-            fs.closeSync(fd);
-          } catch {
-            // уже закрыт
-          }
-        }
-      }
+      const all = [...tail(file).matchAll(/"version"\s*:\s*"(\d+\.\d+\.\d+[^"]*)"/g)];
+      return all.length ? (all[all.length - 1]![1] ?? '') : '';
     },
     rollouts: (from) => {
       const root = path.join(env().CODEX_HOME || path.join(home(), '.codex'), 'sessions');

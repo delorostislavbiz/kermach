@@ -402,3 +402,24 @@ exports[`cache warm: when it is skipped, and what the mark says > the logged mis
   "screen 1: normal "\\n Claude Code v1.2.3\\n C:\\\\work>"",
 ]
 `;
+
+exports[`cache warm: when it is skipped, and what the mark says > two headers on the screen (claude was started again): the version is the one of the last header 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"claude.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>","warm":"1"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>","warm":"1"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>","warm":"1"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"}}",
+  "log "терминал <tab 1>: состояние нет → done (hook)"",
+  "client 1 <- {"ev":"state","sid":"<tab 1>","state":"done","by":"hook","at":"1970-01-01T00:00:00.000Z","unseen":true}",
+  "log "терминал <tab 1>: прогрев пропущен — внизу экрана нет пустого поля ввода Claude (вопрос, меню или оболочка)"",
+  "client 1 <- {"ev":"updated","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>","warm":"1"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"},"state":"done","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":true,"runs":"","runsKind":"","warmLast":{"how":"skip","why":"none","at":3000000}}}",
+  "log "терминал <tab 1>: прогрев — поле ввода Claude не найдено 3 раза подряд; Claude 1.2.3 — если поле на экране есть, правило inputBox не знает, как его рисует эта версия"",
+  "screen 1: normal "\\n Claude Code v0.9.9\\n C:\\\\work>\\n Claude Code v1.2.3\\n C:\\\\work>"",
+]
+`;

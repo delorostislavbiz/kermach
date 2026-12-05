@@ -1,15 +1,14 @@
 // Pure core (plan 7.1): what a hook event says — the permission request, the prompt, the reply and the question in it,
 // with secrets hidden. Ported from daemon/daemon.js (permOf, talkOf, askOf, lastReply, cmdSecretValues, hideCmdSecrets):
 // the logic and the regular expressions are verbatim, Russian comments and ticket numbers kept.
-// `lastReply` reads the tail of a transcript file — the only impure function here, as in legacy.
+// `lastReply` takes the tail of a transcript as text: the file is read by infra/TabFiles.ts (plan 03 S7.8); in
+// legacy the same function read the file itself.
 // Unit tests: test/unit/core/hook-talk.test.mts runs the same cases on this module and on the legacy text.
-import fs from 'node:fs';
 import secrets from '../../secrets.js';
 
 const { hideSecrets, hideKnown } = secrets;
 
 export const TALK_MAX = 300;
-const TRANSCRIPT_TAIL = 64 * 1024;
 export const CMD_SECRETS_MAX = 64;
 
 /**
@@ -47,7 +46,7 @@ export function talkOf(
   event: string,
   e: any,
   known: Set<string> | null = null,
-  /** The tail of the transcript, when the caller has read it already (a pure caller cannot read files). */
+  /** The last reply found in the tail of the transcript (`lastReply`): used when the event carries no text. */
   reply?: string,
 ): { key: 'prompt' | 'reply'; text: string; ask?: string } | null {
   let key: 'prompt' | 'reply';
@@ -57,7 +56,7 @@ export function talkOf(
     raw = e.prompt;
   } else if (event === 'Stop') {
     key = 'reply';
-    raw = e.last_assistant_message || (reply === undefined ? lastReply(e.transcript_path) : reply);
+    raw = e.last_assistant_message || reply;
   } else return null;
   if (typeof raw !== 'string') return null;
   if (known && known.size) raw = hideKnown(raw, known);
@@ -89,43 +88,24 @@ export function askOf(raw: string): string {
 /**
  * Последний ответ Claude Code из журнала разговора: строки type assistant с частями text, с конца, не больше 64 КБ хвоста. Не прочли — ''.
  */
-export function lastReply(file: unknown): string {
-  if (typeof file !== 'string' || !file.endsWith('.jsonl')) return '';
-  let fd: number | undefined;
-  try {
-    fd = fs.openSync(file, 'r');
-    const size = fs.fstatSync(fd).size;
-    const n = Math.min(size, TRANSCRIPT_TAIL);
-    const buf = Buffer.alloc(n);
-    fs.readSync(fd, buf, 0, n, size - n);
-    const rows = buf.toString('utf8').split('\n');
-    // Первая строка хвоста обычно обрезана — JSON.parse её отбросит.
-    for (let i = rows.length - 1; i >= 0; i--) {
-      let r: any;
-      try {
-        r = JSON.parse(rows[i] ?? '');
-      } catch {
-        continue;
-      }
-      if (r.type === 'user' && r.message && typeof r.message.content === 'string') break;
-      if (r.type !== 'assistant' || !r.message || !Array.isArray(r.message.content)) continue;
-      const text = r.message.content
-        .filter((p: any) => p && p.type === 'text')
-        .map((p: any) => p.text)
-        .join(' ')
-        .trim();
-      if (text) return text;
+export function lastReply(tail: string): string {
+  const rows = tail.split('\n');
+  // Первая строка хвоста обычно обрезана — JSON.parse её отбросит.
+  for (let i = rows.length - 1; i >= 0; i--) {
+    let r: any;
+    try {
+      r = JSON.parse(rows[i] ?? '');
+    } catch {
+      continue;
     }
-  } catch {
-    // Журнала нет или он занят — ответа нет.
-  } finally {
-    if (fd !== undefined) {
-      try {
-        fs.closeSync(fd);
-      } catch {
-        // already closed
-      }
-    }
+    if (r.type === 'user' && r.message && typeof r.message.content === 'string') break;
+    if (r.type !== 'assistant' || !r.message || !Array.isArray(r.message.content)) continue;
+    const text = r.message.content
+      .filter((p: any) => p && p.type === 'text')
+      .map((p: any) => p.text)
+      .join(' ')
+      .trim();
+    if (text) return text;
   }
   return '';
 }

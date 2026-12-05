@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { startDaemon, tab, type TestClient, type World } from './harness.ts';
+import { liveTabFiles } from '../../daemon/next/infra/TabFiles.ts';
 
 const A = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
 const B = 'bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb';
@@ -417,6 +418,38 @@ describe('the pause after the end of a turn', () => {
 });
 
 describe('the reply of a turn without the text in the event', () => {
+  it('the transcript is read only for a Stop that carries no text', async () => {
+    await start();
+    const sid = await claude({ claudeSessionId: A });
+    const file = 'C:\\talks\\talk.jsonl';
+    w.tabFiles.tails.set(
+      file,
+      JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'из журнала' }] } }),
+    );
+    await hook(
+      'claude',
+      { hook_event_name: 'UserPromptSubmit', session_id: A, prompt: 'вопрос', transcript_path: file },
+      sid,
+    );
+    const from = c.frames.length;
+    await hook(
+      'claude',
+      { hook_event_name: 'Stop', session_id: A, last_assistant_message: 'из события', transcript_path: file },
+      sid,
+    );
+    expect(w.tabFiles.tailLooks).toEqual([]);
+    expect(since(from)[0].reply).toMatchObject({ text: 'из события' });
+    await hook(
+      'claude',
+      { hook_event_name: 'UserPromptSubmit', session_id: A, prompt: 'ещё', transcript_path: file },
+      sid,
+    );
+    const then = c.frames.length;
+    await hook('claude', { hook_event_name: 'Stop', session_id: A, transcript_path: file }, sid);
+    expect(w.tabFiles.tailLooks).toEqual([file]);
+    expect(since(then)[0].reply).toMatchObject({ text: 'из журнала' });
+  });
+
   it('is read from the tail of the transcript the event names', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-hooks-'));
     const file = path.join(dir, 'talk.jsonl');
@@ -433,6 +466,9 @@ describe('the reply of a turn without the text in the event', () => {
       await start();
       const sid = await claude({ claudeSessionId: A });
       const from = c.frames.length;
+      // The daemon reads the transcript through the service of the files of a tab: the test gives it the real one
+      // for this file.
+      w.tabFiles.tails.set(file, liveTabFiles().transcriptTail(file));
       await hook('claude', { hook_event_name: 'Stop', session_id: A, transcript_path: file }, sid);
       expect(since(from)[0].reply).toMatchObject({ text: 'ответ из журнала' });
     } finally {

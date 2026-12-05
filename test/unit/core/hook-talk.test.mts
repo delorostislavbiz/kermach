@@ -9,10 +9,31 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import * as next from '../../../daemon/next/core/hook-talk.ts';
+import { liveTabFiles } from '../../../daemon/next/infra/TabFiles.ts';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-type Api = Pick<typeof next, 'permOf' | 'talkOf' | 'askOf' | 'lastReply' | 'cmdSecretValues' | 'hideCmdSecrets'>;
+type Api = Pick<typeof next, 'permOf' | 'askOf' | 'cmdSecretValues' | 'hideCmdSecrets'> & {
+  talkOf: (event: string, e: any, known?: Set<string> | null) => ReturnType<typeof next.talkOf>;
+  /** The last reply in the transcript file. */
+  lastReply: (file: unknown) => string;
+};
+
+// In legacy `lastReply` reads the file itself and `talkOf` calls it. In next the tail of the file is read by
+// infra/TabFiles.ts and the rules take it as text (plan 03 S7.8): the two halves are put together here the way
+// domain/hooks.ts does it.
+const tail = liveTabFiles().transcriptTail;
+const N: Api = {
+  ...next,
+  lastReply: (file) => next.lastReply(tail(file)),
+  talkOf: (event, e, known = null) =>
+    next.talkOf(
+      event,
+      e,
+      known,
+      event === 'Stop' && !e.last_assistant_message ? next.lastReply(tail(e.transcript_path)) : undefined,
+    ),
+};
 
 const legacy = (): Api => {
   const src = fs.readFileSync(path.join(ROOT, 'daemon', 'daemon.js'), 'utf8');
@@ -43,6 +64,16 @@ fs.writeFileSync(
       message: { content: [{ type: 'tool_use' }, { type: 'text', text: 'ответ из журнала' }] },
     }),
     '{ битая строка',
+  ].join('\n'),
+);
+
+// The last turn has no reply yet: the reply of the turn before must not be taken.
+const asked = path.join(os.tmpdir(), `kermach-hook-talk-asked-${process.pid}.jsonl`);
+fs.writeFileSync(
+  asked,
+  [
+    JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'старый ответ' }] } }),
+    JSON.stringify({ type: 'user', message: { content: 'вопрос человека' } }),
   ].join('\n'),
 );
 
@@ -88,6 +119,7 @@ const calls: Array<[string, (a: Api) => unknown]> = [
   ['lastReply', (a) => a.lastReply(transcript)],
   ['lastReply: not jsonl', (a) => a.lastReply('C:/nowhere/file.txt')],
   ['lastReply: missing file', (a) => a.lastReply('C:/nowhere/file.jsonl')],
+  ['lastReply: the last turn has no reply yet', (a) => a.lastReply(asked)],
   ['permOf command', (a) => a.permOf('PermissionRequest', { tool_name: 'Bash', tool_input: { command: cmds[1] } })],
   [
     'permOf question',
@@ -125,15 +157,16 @@ describe('the reference: what legacy returns', () => {
     expect(L.askOf(replies[1] ?? '')).toBe('Второй абзац: всё сделано. Продолжать?');
     expect(L.askOf(replies[2] ?? '')).toBe('');
     expect(L.lastReply(transcript)).toBe('ответ из журнала');
+    expect(L.lastReply(asked)).toBe('');
     expect((L.talkOf('UserPromptSubmit', { prompt: 'я'.repeat(500) }) as any).text.length).toBe(300);
   });
 });
 
 describe('next returns the same as legacy', () => {
   it.each(calls)('%s', (_name, call) => {
-    expect(call(next)).toEqual(call(L));
+    expect(call(N)).toEqual(call(L));
   });
   it(`covers ${calls.length} calls`, () => {
-    expect(calls.length).toBe(47);
+    expect(calls.length).toBe(48);
   });
 });

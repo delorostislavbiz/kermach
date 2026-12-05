@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vite-plus/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { boxWhy, bufferRows, inputBox } from '../../../daemon/next/core/input-box.ts';
+import { boxWhy, inputBox } from '../../../daemon/next/core/input-box.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const FIX = path.join(ROOT, 'test', 'golden', 'ported', 't2152-field-mark');
@@ -140,9 +140,3 @@ for (const [name, p] of providers) {
     });
   });
 }
-
-it('bufferRows gives the rows the functions take', () => {
-  const rows = ['a', '', 'b'];
-  const b = { length: rows.length, getLine: (i: number) => ({ translateToString: () => rows[i] ?? '' }) };
-  expect(bufferRows(b)).toEqual(rows);
-});

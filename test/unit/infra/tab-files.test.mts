@@ -10,6 +10,28 @@ const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'tab-files-unit-'));
 afterAll(() => fs.rmSync(DIR, { recursive: true, force: true }));
 
 const DAY = 86400000;
+
+describe('the tail of a transcript', () => {
+  it('is the text of the file; of a long file — its last 64 KB', () => {
+    const short = path.join(DIR, 'short.jsonl');
+    fs.writeFileSync(short, '{"a":1}\n{"b":2}');
+    expect(liveTabFiles().transcriptTail(short)).toBe('{"a":1}\n{"b":2}');
+    const long = path.join(DIR, 'long.jsonl');
+    fs.writeFileSync(long, 'x'.repeat(100 * 1024) + 'the end');
+    const t = liveTabFiles().transcriptTail(long);
+    expect(t.length).toBe(64 * 1024);
+    expect(t.endsWith('the end')).toBe(true);
+  });
+
+  it("is '' for a file that is not .jsonl, a file that is not there, and what is not a path", () => {
+    const txt = path.join(DIR, 'talk.txt');
+    fs.writeFileSync(txt, 'text');
+    expect(liveTabFiles().transcriptTail(txt)).toBe('');
+    expect(liveTabFiles().transcriptTail(path.join(DIR, 'nowhere.jsonl'))).toBe('');
+    expect(liveTabFiles().transcriptTail(undefined)).toBe('');
+    expect(liveTabFiles().transcriptTail(42)).toBe('');
+  });
+});
 // Noon, so that "yesterday" is the same in every time zone of a runner.
 const NOW = new Date(2026, 11, 5, 12, 0, 0).getTime();
 const files = liveTabFiles({ env: () => ({ CODEX_HOME: path.join(DIR, 'codex') }), now: () => NOW });

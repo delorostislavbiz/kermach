@@ -1,20 +1,10 @@
 // Pure core (plan 7.1): is the empty Claude input field at the bottom of the screen, and if not — why.
 // Ported from the Session methods `inputBox()` and `boxWhy()` of daemon/daemon.js: the rules are verbatim, the Russian
 // comments and ticket numbers are kept. The only change: the screen comes as an array of rows (one string per buffer
-// line, as `getLine(i).translateToString(true)` gives it) instead of `this.term.buffer.active`.
+// line with its trailing blanks cut — `lines()` of infra/Screen.ts) instead of the buffer of the terminal.
 // Unit tests: test/unit/core/input-box.test.mts runs the recorded screens of t2152 on this module and on the legacy text.
 
 export type BoxWhy = 'search' | 'history' | 'menu' | 'none';
-
-/** Rows of an xterm buffer as strings; what the two functions below take. */
-export function bufferRows(b: {
-  length: number;
-  getLine: (i: number) => { translateToString: (trim?: boolean) => string } | undefined;
-}): string[] {
-  const rows: string[] = [];
-  for (let i = 0; i < b.length; i++) rows.push(b.getLine(i)?.translateToString(true) ?? '');
-  return rows;
-}
 
 /**
  * Внизу экрана пустое поле ввода Claude (t2029): строка «❯» между двумя чертами «────» среди последних непустых строк

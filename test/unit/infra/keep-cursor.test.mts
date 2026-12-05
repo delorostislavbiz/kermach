@@ -1,14 +1,14 @@
-// Unit tests of the pure core (plan 7.1) that replace the source-reading checks t1181-resize/replay.js and
+// Unit tests (plan 7.1; the module is in infra/ since plan 03 S7.8: it works on xterm objects) that replace the source-reading checks t1181-resize/replay.js and
 // t2059-safe/cursor-probe.js. The same cases run on two providers:
 //   legacy — the functions cut out of daemon/daemon.js as text (what the ported checks do), the reference;
-//   next   — daemon/next/core/keep-cursor.ts.
+//   next   — daemon/next/infra/keep-cursor.ts.
 // Fixtures: the recorded ConPTY output of t1154-lostlines.
 import { describe, expect, it } from 'vite-plus/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { makeKeepCursor, type KeepCursor } from '../../../daemon/next/core/keep-cursor.ts';
+import { makeKeepCursor, type KeepCursor } from '../../../daemon/next/infra/keep-cursor.ts';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');

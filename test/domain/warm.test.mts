@@ -191,6 +191,12 @@ describe('cache warm: when it is skipped, and what the mark says', () => {
     expect(logged('поле ввода Claude не найдено 3 раза подряд')).toEqual([expect.stringContaining('; Claude 1.2.3')]);
   });
 
+  it('two headers on the screen (claude was started again): the version is the one of the last header', async () => {
+    await claude({ screen: '\r\n Claude Code v0.9.9\r\n C:\\work>\r\n Claude Code v1.2.3\r\n C:\\work>\r\n' });
+    await pass(WARM_MIN * MIN + 2 * LOOK);
+    expect(logged('поле ввода Claude не найдено 3 раза подряд')).toEqual([expect.stringContaining('; Claude 1.2.3')]);
+  });
+
   it('the field comes back: the skipped warm is sent on the next look', async () => {
     await claude({ screen: MENU });
     await pass(WARM_MIN * MIN + LOOK);

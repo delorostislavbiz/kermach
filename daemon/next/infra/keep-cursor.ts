@@ -1,4 +1,5 @@
-// Pure core (plan 7.1): resizing the screen copy without losing the cursor place.
+// Infrastructure (plan 7.1; in infra/ since plan 03 S7.8 — it works on xterm objects): resizing the screen copy
+// without losing the cursor place.
 // Ported from daemon/daemon.js (rowCells, keepCursor, keepCursorNow, keepBottom): the logic is verbatim, the Russian
 // comments and ticket numbers are kept. The only change: `log` is a parameter instead of a module-level function.
 // Unit tests: test/unit/core/keep-cursor.test.mts runs the same cases on this module and on the legacy text.

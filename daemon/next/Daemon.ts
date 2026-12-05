@@ -156,7 +156,7 @@ export const daemon = Effect.gen(function* () {
 
   // Приёмник событий хуков — infra/HookServer.ts; событие — сигналом в общую очередь. Порт не дали — демон работает без хуков.
   const hookPort = yield* hookServer.listen((source, e, tabKey) => emit({ _tag: 'Hook', source, e, tabKey }));
-  const hookCtx: HookCtx = { sessions, log };
+  const hookCtx: HookCtx = { sessions, log, files };
 
   // Описания от прошлого демона (перезагрузка, авария) не затираются: по ним окно предложит вернуть вкладки.
   store.keepPrevious();

@@ -32,6 +32,8 @@ function world(o: Record<string, unknown> = {}, sleepMin = 0, failSpawn = '') {
     ptys,
     files: fakeTabFiles(),
     logs: [] as string[],
+    /** The journal the tab gave to the copy of its screen. */
+    screenLog: (_line: string): void => {},
     events: [] as any[],
     exits: [] as number[],
     kills: [] as TreeTarget[],
@@ -64,7 +66,12 @@ function world(o: Record<string, unknown> = {}, sleepMin = 0, failSpawn = '') {
   };
   const deps: SessionDeps = {
     pty: ptys.api,
-    screens,
+    screens: {
+      make: (so) => {
+        w.screenLog = so.log;
+        return screens.make(so);
+      },
+    },
     files: w.files,
     log: (m) => {
       w.logs.push(m);
@@ -158,6 +165,12 @@ describe('Session on a fake terminal process', () => {
     expect(w.s.tab.life).toEqual({ _tag: 'running' });
   });
 
+  it('the copy of the screen writes into the journal of the daemon', () => {
+    const w = world();
+    w.screenLog('копия экрана: проба');
+    expect(w.logs).toEqual(['копия экрана: проба']);
+  });
+
   it('a spawn error leaves no session', () => {
     expect(() => world({ file: 'nope.exe' }, 0, 'File not found')).toThrow('File not found');
   });
@@ -203,7 +216,7 @@ describe('Session on a fake terminal process', () => {
     w.s.resize(120, 40);
     await settle(1000);
     expect(w.ptys.made[0]!.resizes.at(-1)).toEqual([120, 40]);
-    expect([w.s.term.cols, w.s.term.rows]).toEqual([120, 40]);
+    expect([w.s.screen.visible().cols, w.s.screen.visible().rows]).toEqual([120, 40]);
     expect(w.s.info()).toMatchObject({ cols: 120, rows: 40 });
   });
 
@@ -382,6 +395,31 @@ describe('Session on a fake terminal process', () => {
       second.exit(1);
       await tick();
       expect(w.exits).toEqual([1]);
+    });
+
+    describe('what on the screen stops the sleep is looked for in the 40 bottom rows', () => {
+      const PLATE = '2 background tasks running\r\nesc to cancel';
+      const done = async (screen: string) => {
+        const w = world(claude, 1);
+        w.ptys.made[0]!.emit(screen);
+        await settle();
+        w.s.setState('done', 'hook');
+        await settle(61000);
+        w.s.maySleep(Date.now());
+        return w;
+      };
+
+      it('the plate of background tasks ten rows above the bottom: the tab is not put to sleep', async () => {
+        const w = await done(PLATE + '\r\n'.repeat(10));
+        expect(w.kills).toEqual([]);
+        expect(sleepOf(w.s)).toBe('');
+      });
+
+      it('the same plate 45 rows above the bottom is old output: the tab is put to sleep', async () => {
+        const w = await done(PLATE + '\r\n'.repeat(45));
+        expect(w.kills.length).toBe(1);
+        expect(sleepOf(w.s)).toBe('going');
+      });
     });
 
     it('the tree does not exit in time: the sleep is cancelled and held input goes to the same process', async () => {

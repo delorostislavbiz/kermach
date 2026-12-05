@@ -6,6 +6,10 @@ import type { TabFilesApi } from '../daemon/next/infra/TabFiles.ts';
 export interface FakeTabFiles extends TabFilesApi {
   /** The version of Claude by the path of the transcript. */
   readonly versions: Map<string, string>;
+  /** The tail of a transcript by its path. */
+  readonly tails: Map<string, string>;
+  /** Every path whose tail was asked for, in order. */
+  readonly tailLooks: unknown[];
   /** The Codex journals: the first line of each and the time the file was changed. */
   readonly journals: { meta: RolloutMeta; changed: number }[];
   /** The `from` of every look into the journals, in order. */
@@ -19,11 +23,17 @@ export interface FakeTabFiles extends TabFilesApi {
 export function fakeTabFiles(): FakeTabFiles {
   const f: FakeTabFiles = {
     versions: new Map(),
+    tails: new Map(),
+    tailLooks: [],
     journals: [],
     looks: [],
     written: new Map(),
     failWrite: '',
     transcriptVersion: (file) => f.versions.get(file) ?? '',
+    transcriptTail: (file) => {
+      f.tailLooks.push(file);
+      return typeof file === 'string' ? (f.tails.get(file) ?? '') : '';
+    },
     rollouts: (from) => {
       f.looks.push(from);
       return f.journals.filter((j) => j.changed >= from).map((j) => j.meta);

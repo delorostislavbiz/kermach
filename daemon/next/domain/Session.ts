@@ -14,11 +14,9 @@ import platform from '../../platform.js';
 import { tabEnv } from '../core/tab-env.ts';
 import { ptyArgs } from '../core/pty-args.ts';
 import { busyLook, busyResetStep, lookBusyStep, type BusyScreen } from '../core/codex-busy.ts';
-import { makeKeepCursor, type KeepCursor } from '../core/keep-cursor.ts';
 import type { PtyApi, PtyHandle } from '../infra/Pty.ts';
 import type { ScreenApi, ScreensApi } from '../infra/Screen.ts';
 import type { TabFilesApi } from '../infra/TabFiles.ts';
-import { bufferRows } from '../core/input-box.ts';
 import { BUSY_LOOK_MS, DA1_MS, DA1_REPLY } from '../core/state-rules.ts';
 import type { LogFn } from '../infra/Log.ts';
 import { kindChanged, runsChanged, setState as nextState, titleSignal, type AgentModel } from '../core/agent-state.ts';
@@ -176,9 +174,8 @@ export class Session {
    * makes a new record (`set`).
    */
   private record: Tab;
-  private readonly screen: ScreenApi;
-  readonly term: any;
-  private readonly keep: KeepCursor;
+  /** The copy of the screen (infra/Screen.ts): the tab uses its operations only. */
+  readonly screen: ScreenApi;
   /** Подписчики на вывод. held — придержанный вывод, пока готовится снимок; null — вывод идёт сразу. */
   readonly subs = new Map<Peer, { held: string[] | null; attachId: number }>();
   // pty и pidReady меняются при пробуждении (spawnPty).
@@ -236,9 +233,8 @@ export class Session {
         // Буфер читается сейчас: к применению сигнала экран уже другой.
         if (this.altScrolled()) this.deps.post(this, { _tag: 'AltScrolled' });
       },
+      log,
     });
-    this.term = this.screen.term;
-    this.keep = makeKeepCursor(log);
 
     this.spawnPty(o.file, ptyArgs(this.tab.desc.args, process.platform), o.env);
   }
@@ -397,7 +393,7 @@ export class Session {
       case 'busy-timer': {
         // Экран читается после пустой записи: к этому моменту весь вывод до неё разобран. Колбэк только ставит сигнал.
         const seq = this.tab.busyStarted;
-        this.term.write('', () => this.deps.post(this, { _tag: 'BusyLooked', seq }));
+        this.screen.after(() => this.deps.post(this, { _tag: 'BusyLooked', seq }));
         return;
       }
       case 'jolt':
@@ -588,7 +584,7 @@ export class Session {
       now,
       {
         block: () => this.sleepBlock(),
-        rows: () => bufferRows(this.term.buffer.active),
+        rows: () => this.screen.lines(),
         version: () => this.claudeVersion(),
       },
     );
@@ -598,11 +594,11 @@ export class Session {
 
   /** Что на экране мешает сну: плашка фоновых задач в нижних рядах или строка лимита. '' — ничего. */
   private sleepBlock(): string {
-    const b = this.term.buffer.active;
+    const rows = this.screen.lines();
     const lines: string[] = [];
-    for (let i = Math.max(0, b.length - 40); i < b.length; i++) {
-      const s = (b.getLine(i)?.translateToString(true) ?? '').trim();
-      if (s) lines.push(s);
+    for (const row of rows.slice(Math.max(0, rows.length - 40))) {
+      const t = row.trim();
+      if (t) lines.push(t);
     }
     return sleepBlockOf(lines);
   }
@@ -611,9 +607,9 @@ export class Session {
   private claudeVersion(): string {
     const v = this.deps.files.transcriptVersion(this.tab.transcript);
     if (v) return v;
-    const b = this.term.buffer.active;
-    for (let i = b.length - 1; i >= 0; i--) {
-      const m = /Claude Code v?(\d+\.\d+\.\d+\S*)/.exec(b.getLine(i)?.translateToString(true) ?? '');
+    const rows = this.screen.lines();
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const m = /Claude Code v?(\d+\.\d+\.\d+\S*)/.exec(rows[i] ?? '');
       if (m) return m[1] ?? '';
     }
     return '';
@@ -635,7 +631,7 @@ export class Session {
 
   /** Свой вывод в копию экрана и подписчикам — как вывод программы. */
   private output(d: string): void {
-    this.term.write(d);
+    this.screen.write(d);
     for (const [peer, sub] of this.subs) {
       if (sub.held) sub.held.push(d);
       else peer.send({ ev: 'data', sid: this.tab.sid, data: d });
@@ -715,11 +711,7 @@ export class Session {
         }
       } else if (a._tag === 'ResizeScreen') {
         const { cols, rows } = a;
-        this.keep.keepCursor(
-          this.term,
-          () => this.term.resize(cols, rows),
-          () => ({ cols, rows }),
-        );
+        this.screen.resize(cols, rows);
       } else if (a._tag === 'WakeUp') this.wakeUp();
       else if (a._tag === 'SpawnWake') this.spawnWake(a.args);
       else if (!this.deps.shuttingDown()) this.deps.saveSessions();
@@ -829,17 +821,7 @@ export class Session {
 
   /** Видимый экран для чистого разбора (core/codex-busy.ts): ряд 0 — верхний. */
   private busyScreen(): BusyScreen {
-    const b = this.term.buffer.active;
-    const cell = b.getNullCell();
-    return {
-      rows: this.term.rows,
-      cols: this.term.cols,
-      text: (y) => b.getLine(b.baseY + y)?.translateToString(true) || '',
-      cell: (y, x) => {
-        const c = b.getLine(b.baseY + y)?.getCell(x, cell);
-        return c ? { chars: c.getChars(), dim: !!c.isDim(), bold: !!c.isBold() } : null;
-      },
-    };
+    return this.screen.visible();
   }
 
   /**
@@ -884,7 +866,7 @@ export class Session {
     const codex = this.agent === 'codex';
     const now = this.deps.now();
     this.set(codex ? { outAt: now, dataAt: now } : { outAt: now });
-    this.term.write(d);
+    this.screen.write(d);
     if (codex) this.lookBusy(BUSY_LOOK_MS);
     for (const [peer, sub] of this.subs) {
       if (sub.held) sub.held.push(d);
@@ -902,10 +884,10 @@ export class Session {
     this.subs.set(peer, { held: [], attachId });
     // Два прохода очереди (t465): attach с новым размером зовёт resize, keepCursor ставит курсор записью ESC в своём колбэке,
     // и эта запись встаёт в очередь после первого прохода. Придержанное до первого прохода разберётся до второго — оно уже в снимке.
-    this.term.write('', () => {
+    this.screen.after(() => {
       const first = this.subs.get(peer);
       if (first && first.attachId === attachId) first.held = [];
-      this.term.write('', () => this.sendSnapshot(peer, reqId, attachId));
+      this.screen.after(() => this.sendSnapshot(peer, reqId, attachId));
     });
   }
 
@@ -940,32 +922,12 @@ export class Session {
    * Дописываем их сами, курсор — обратно на место: DECSTBM уводит его в начало.
    */
   snapshot(): string {
-    let s: string = this.screen.serialize();
-    const core = this.term._core;
-    const b = core.buffer;
-    const origin = !!core.coreService.decPrivateModes.origin;
-    const region = b.scrollTop !== 0 || b.scrollBottom !== this.term.rows - 1;
-    const saved = b.savedX !== 0 || b.savedY !== 0;
-    if (!region && !saved) return s;
-    // Позиции ниже — от верха экрана: на время добавки режим origin выключен.
-    if (origin) s += '\x1b[?6l';
-    if (saved) s += `\x1b[${b.savedY + 1};${b.savedX + 1}H\x1b7`;
-    if (region) s += `\x1b[${b.scrollTop + 1};${b.scrollBottom + 1}r`;
-    // Включение origin тоже уводит курсор — в начало области, и строки дальше считаются от её верха.
-    if (origin) s += `\x1b[?6h\x1b[${b.y - b.scrollTop + 1};${b.x + 1}H`;
-    else s += `\x1b[${b.y + 1};${b.x + 1}H`;
-    return s;
+    return this.screen.snapshot();
   }
 
   /** Буфер прокрутился. Альтернативный экран целиком, вкладка агента — перерисовать (t1464). Область прокрутки (DECSTBM) — прокрутка программы. */
   private altScrolled(): boolean {
-    const b = this.term._core.buffer;
-    return !(
-      this.term.buffer.active.type !== 'alternate' ||
-      !this.agent ||
-      b.scrollTop !== 0 ||
-      b.scrollBottom !== this.term.rows - 1
-    );
+    return !!this.agent && this.screen.altFull();
   }
 
   private onAltScroll(): void {
@@ -1000,7 +962,7 @@ export class Session {
   /** Вывод терминала целиком: 'text' — простой текст, 'ansi' — с цветами (как снимок). После разбора уже пришедшего вывода. */
   read(format?: string): Promise<string> {
     return new Promise((resolve, reject) => {
-      this.term.write('', () => {
+      this.screen.after(() => {
         // Бросок здесь остановил бы копию экрана вкладки навсегда (t633) — ошибку в журнал, клиенту отказ.
         try {
           if (format === 'ansi') return resolve(this.snapshot());
@@ -1014,9 +976,7 @@ export class Session {
   }
 
   private screenLines(): string[] {
-    const b = this.term.buffer.active;
-    const lines: string[] = [];
-    for (let i = 0; i < b.length; i++) lines.push(b.getLine(i)?.translateToString(true) ?? '');
+    const lines = this.screen.lines();
     while (lines.length && !lines[lines.length - 1]) lines.pop();
     return lines;
   }
@@ -1049,7 +1009,7 @@ export class Session {
     this.move({ _tag: 'End', code, state });
     const logPath = (this.tab.desc.meta || {}).logPath;
     if (typeof logPath === 'string' && path.isAbsolute(logPath)) {
-      this.term.write('', () => {
+      this.screen.after(() => {
         try {
           const lines = this.screenLines();
           this.deps.files.writeScreen(logPath, lines);
@@ -1057,8 +1017,8 @@ export class Session {
         } catch (e) {
           log(`терминал ${this.tab.sid}: экран не записан в ${logPath}: ${(e as Error)?.message || e}`);
         }
-        this.term.dispose();
+        this.screen.dispose();
       });
-    } else this.term.dispose();
+    } else this.screen.dispose();
   }
 }

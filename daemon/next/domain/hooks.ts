@@ -3,6 +3,7 @@
 // core/hook-step.ts, run by `Session.onHook`. The Codex rollout fallback (t777) is in Session.ts.
 import { lastReply } from '../core/hook-talk.ts';
 import type { LogFn } from '../infra/Log.ts';
+import type { TabFilesApi } from '../infra/TabFiles.ts';
 import type { Session } from './Session.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -10,6 +11,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export interface HookCtx {
   readonly sessions: ReadonlyMap<string, Session>;
   readonly log: LogFn;
+  readonly files: Pick<TabFilesApi, 'transcriptTail'>;
 }
 
 /**
@@ -40,6 +42,7 @@ export function onHook(ctx: HookCtx, source: string, e: any, tabKey: string): vo
   }
   if (!s) return log(`приёмник: ${source} ${event} без вкладки, session_id ${sessionId || 'нет'}`);
   // The tail of the transcript is read here: the rules of the tab are pure (core/hook-step.ts).
-  const reply = event === 'Stop' && !e.last_assistant_message ? lastReply(e.transcript_path) : undefined;
+  const reply =
+    event === 'Stop' && !e.last_assistant_message ? lastReply(ctx.files.transcriptTail(e.transcript_path)) : undefined;
   s.onHook(source, e, reply);
 }
