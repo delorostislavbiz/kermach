@@ -1112,3 +1112,107 @@ once more, but a tree that did not die twice may not die the third time either. 
 ### 22.4 Next
 
 The ratchet of the life edges (`test/unit/core/life-edges.allow.json`) → S8 → S9.
+
+## 23. After `answers-03-s6b.md`: D-005, the single-writer guard, D-006, the probe, the ratchet (05.12, night)
+
+In the order of your §9. Each item is its own commit, pushed after the CI of the one before was green.
+
+| Commit | What | Tests | Mutations | Scenarios next |
+|---|---|---|---|---|
+| `ffdc1bc` | D-005 in the register | 1054 | — | — |
+| `84a1b9f` | the guard, the shutdown `Kill` in a turn, long answers under a guard | 1057 | 5 by hand, red | 85 / 85, ported 11 |
+| `aafd535` | the old test and its snapshot removed (no `daemon/next/`) | 1056 | — | — |
+| `21019a0` | D-006 | 1061 | 13: 12 red, 1 green | 85 / 85, ported 11 |
+| `1abbc84` | the probe reports sizes; leak tests; late signals | 1067 | the 3 old green ones red, 3 more red | 85 / 85, ported 11 |
+| `8c2679b` | the ratchet of the life edges (no `daemon/next/`) | 1074 | 2 by hand, red | — |
+
+No existing snapshot changed in any of them; one was removed, in `aafd535`, as you allowed.
+
+### 23.1 The single-writer guard (§3) — no exception is left
+
+- A service `DaemonProbe` (`infra/Probe.ts`): a no-op in `DaemonLive`. The daemon gives it its collections
+  (`clients`, the handles, `tabs`, `runtimes`), marks the start and the end of a turn, and tells it before it writes
+  `sleepMin`, "stopping" or the record of a tab that is over. In the harness a write outside a turn is the line
+  «ДЕФЕКТ — запись вне хода диспетчера: …», and a test fails on it as on a defect of the life table.
+- The shutdown `Kill`: the stop now sends `Kill` to every tab in its own turn; the fiber of a tab only waits for
+  the number and kills the tree. The kill of the tree is where it was, so no trace moved.
+- The late steps of §21.2 run in a turn (they come through the inbox), so the guard is silent on them.
+- With the guard on, the whole suite found no other write outside a turn.
+
+### 23.2 The answers of long commands (§2)
+
+They stay in their callbacks. Your two conditions:
+
+- *Under the defect guard.* `read` and the check of the Codex hook: a throw in the answer is the line «необработанная
+  ошибка: …» and the daemon goes on (a small wrapper, `late`). **The snapshot of `attach` is different, and I left it:**
+  it already had a guard ported from legacy (`infra/Screen.ts`, t633) with its own line, «снимок для подписки не
+  отправлен», and it drops the subscription. Wrapping the write would have taken the throw away from that guard and
+  kept a subscription whose snapshot never arrived. A mutation showed me this: I had wrapped all three first.
+- *They write to sockets only.* That is what the guard of 23.1 checks in every domain test.
+
+Tests: `test/domain/late-answers.test.mts`.
+
+### 23.3 D-006 — as you wrote, with two things to know
+
+- The timer `closed` is started by the command `kill` when the tab enters `closing`; a second kill does not move it.
+  The limit is the constant the stop of the daemon uses (`CLOSED_MS`, 15 s). When it is due: one line with the pid,
+  then the tab ends as in D-004 — `exit` 0 / `exited`, out of `list` and `sessions.json`, the lifetime closed outside
+  the dispatcher (that is the "kill once more"), late signals dropped. At the stop of the daemon it does nothing.
+- D-003 and D-004 keep their own timers; both are due earlier on their paths. I did not fold them.
+- **Not covered by D-006:** a tab that never got a console (its number is 0). It was never told to a window, and
+  ending it "as a closed tab" would send `exit` for a tab no window knows. It is closed as before, without a limit.
+  Say if you want a limit there too (it would be the D-003 kind: nothing told to the windows).
+- **One green mutation:** the check "the tab is over already" in the handler of the limit. The timers of a tab end
+  with its lifetime, so the harness cannot bring a `closed` timer to a tab that is over. I kept the check for a timer
+  signal that is already in the inbox when the exit is applied.
+
+### 23.4 Late signals of a tab that is over (§4) — two things came out
+
+`test/domain/late-signals.test.mts`. No state, no title, no `updated`, no answer to the terminal question, no save,
+no journal line. But:
+
+1. **A window that is still subscribed gets the late output as `data` frames.** Legacy does the same (the handler of
+   data looks only at "is this still the process of the tab"). Pinned as it is, not changed.
+2. **A second exit event of the same process would be told again**: a second `exit` to the windows (with state
+   `error` for a code other than 0), a save, and the defect line `exited + End`. node-pty sends one exit per process,
+   and legacy would tell it twice as well. I could not pin it — the harness fails on a defect line. Dropping the
+   second one is easy (the handle is not in the map any more), but it is a change of behaviour: your decision.
+
+A timer cannot reach a tab that is over (the lifetime ends them); that was pinned already.
+
+### 23.5 The probe and the leaks (§5)
+
+The probe reports seven sizes: clients, handles, tabs, runtimes, timers, pid waits, subscribers.
+`test/domain/leaks.test.mts`: 100 tabs opened, subscribed to and closed; one Claude tab put to sleep and woken 100
+times; tabs ended at the limits of D-003 and D-006 — every size is back. The three mutations that were green
+("memory only") are red.
+
+For that the shell got one read-only method, `waits()`, and the daemon three lines that sum sizes. Nothing else of
+the shipped code knows about the probe.
+
+### 23.6 The ratchet — not a unit test that runs the suite
+
+I built it your way first: a test that starts the suite once more as a child and reads the edges. In the CI command
+(all tests at once) the inner run lost three tests of the wake-up to the load, so the ratchet was red for a reason
+that is not an edge. Now the run counts itself: a setup file of every worker writes down the edges a rule takes, and
+the global setup compares when the run ends and fails it. A partial run is not checked. The list has 26 edges, each
+marked "cannot be" or "not built in a test".
+
+Of the edges you asked for: `asleep` with held input + `Hold` / `Kill` / `End` **cannot be** — the wake-up is a
+continuation of the step that held the first piece. A new test shows what happens instead. The rest is covered.
+
+### 23.7 Mistakes of mine in this stretch
+
+- A mutation of D-006 was written with a syntax error; the runner showed it green with fewer tests. Fixed, red. The
+  runner should compare the number of tests with the baseline — not done yet.
+- One full run was started while the load flag of this machine was set (my check printed the flag and went on).
+  Nothing broke; the check is a condition now.
+
+### 23.8 Questions
+
+1. The second exit event of 23.4 (2): drop it for a tab that is over, or leave it as legacy has it?
+2. The tab without a console of 23.3: a limit of the D-003 kind, or leave it?
+
+### 23.9 Next
+
+S8 (Schema for the hook input and `sessions.json`, tagged errors, `Screen.lines(last)`), then S9.

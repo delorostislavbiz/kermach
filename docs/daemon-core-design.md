@@ -41,6 +41,11 @@ interface Tab {
 }
 ```
 
+**Not built in plan 03: one `Model` value** (`docs/answers-03-s6b.md` §6). The records of the tabs are a map of
+the daemon (`tabs`), but `clients`, the sleep limit (`sleepMin`) and "stopping" stay cells of the program, not
+fields of one value that `update` returns: nothing of what a test or a window sees depends on it, and moving them
+would touch every command of a client. They fall under the single-writer guard (§7a).
+
 `AgentState`, `BusyObservation`, the input field and the warm rules already have pure code (`core/agent-state.ts`,
 `codex-busy.ts`, `input-box.ts`); their fields move from `Session` into these records unchanged.
 
@@ -64,7 +69,16 @@ later) is replaced by named ones, so that a signal is data and can be written do
 | `TimerFired { sid, name }` | tab runtime | `Tab` closure from `later()` |
 | `Tick { what: 'sleep' \| 'warm' \| 'idle' }` | daemon schedules | `Look`, `Idle` |
 | `SaveDue` | store | `Save` |
-| `TreeKilled`, `SnapshotTaken`, `ReadDone` | interpreter, results of long commands | callbacks |
+| `TreeKilled` | interpreter, result of a long command | callback |
+
+**Not signals: `SnapshotTaken`, `ReadDone`** (`docs/answers-03-s6b.md` §2). The answers of `read`, of the snapshot
+of `attach` and of the check of the Codex hook are written where their result comes, in the callback. For `attach`
+that is required: the follower joins at one point of the write queue of the screen, and `data` after that point
+goes through the interpreter. A reply with the snapshot that went through the inbox could reach the window after
+`data` frames queued meanwhile — the window would draw output on a screen it has not received. `read` and the hook
+check gain nothing from the inbox. The conditions, both under test (`test/domain/late-answers.test.mts`): a throw
+there is a line in the journal and the daemon goes on (`read`, the hook check: «необработанная ошибка»; the
+snapshot: the guard of the screen, t633, «снимок для подписки не отправлен»); they write to sockets only.
 
 A signal carries the generation of the pty it belongs to; `update` drops a signal of an old generation. This replaces
 today's check "is this still the pty of the tab" made when a signal is applied.
@@ -196,6 +210,15 @@ the `TestClock` from outside the program. Building a layer writes nothing to dis
 does both in its own order (§7a). The six existing tags keep their interfaces.
 
 ## 7a. Start, shutdown and defects
+
+**One writer, checked** (`docs/answers-03-s6b.md` §3). The records of the tabs, the map of them, the handles, the
+lifetimes, the clients, `sleepMin` and "stopping" change only in a turn of the dispatcher. The daemon tells a
+probe (`infra/Probe.ts`) about its collections and its turns; in the shipped daemon the probe does nothing, in the
+tests a write outside a turn is the line «ДЕФЕКТ — запись вне хода диспетчера: …», and a test fails on it. There
+is no exception: at the stop every tab is closed (`Kill`) in the turn of the stop, and only the kill of its tree
+waits for its number in a fiber. A step of a tab that is over goes to the record its handle keeps, in a turn too.
+The same probe reports the sizes of what the daemon keeps, so the tests see that nothing grows
+(`test/domain/leaks.test.mts`).
 
 **Start** stays an explicit sequence inside the program, not in layers: the legacy pipe check → take the pipe → only
 then what writes to disk (keep the previous sessions, the key file, the hook settings). A second daemon leaves
