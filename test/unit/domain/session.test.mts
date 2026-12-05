@@ -31,6 +31,8 @@ function world(o: Record<string, unknown> = {}, sleepMin = 0, failSpawn = '') {
     exits: [] as number[],
     kills: [] as TreeTarget[],
     saves: 0,
+    /** The daemon is stopping: a tab does not ask to save any more. */
+    stopping: false,
     /** What the tab asked to end with it; in the daemon the Scope of the tab runs these when it is closed. */
     releases: new Map<string, () => void | Promise<void>>(),
     /** The named timers of the tab; in the daemon they belong to the Scope of the tab (domain/TabRuntime.ts). */
@@ -78,7 +80,7 @@ function world(o: Record<string, unknown> = {}, sleepMin = 0, failSpawn = '') {
     },
     broadcast: (m) => void w.events.push(m),
     saveSessions: () => void w.saves++,
-    shuttingDown: () => false,
+    shuttingDown: () => w.stopping,
     alive: () => true,
     sleepMin: () => sleepMin,
     warmMs: 50 * 60000,
@@ -738,5 +740,16 @@ describe('Session on a fake terminal process', () => {
     await tick();
     await w.releases.get('pty')!();
     expect(w.kills).toEqual([]);
+  });
+
+  it('a new number of the conversation is saved; while the daemon is stopping it is told but not saved', () => {
+    const w = world({ file: 'claude.exe', meta: { kind: 'claude' } });
+    w.s.onHook('claude', { hook_event_name: 'Stop', session_id: 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa' });
+    expect(w.saves).toBe(1);
+    w.stopping = true;
+    w.s.onHook('claude', { hook_event_name: 'Stop', session_id: 'bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb' });
+    expect(w.saves).toBe(1);
+    expect(w.s.desc.meta.claudeSessionId).toBe('bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb');
+    expect(w.events.filter((e) => e.ev === 'updated')).toHaveLength(2);
   });
 });

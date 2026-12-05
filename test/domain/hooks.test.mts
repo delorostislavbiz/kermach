@@ -4,6 +4,9 @@
 // the number of the conversation, the status line, foreign events of nested agents, what is told to the windows and in
 // which order. The trace of every test is pinned with a snapshot.
 import { afterEach, describe, expect, it } from 'vite-plus/test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { startDaemon, tab, type TestClient, type World } from './harness.ts';
 
 const A = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
@@ -410,5 +413,30 @@ describe('the pause after the end of a turn', () => {
     const from = c.frames.length;
     await title('◐ goes on');
     expect(since(from).filter((f) => f.ev === 'state')).toMatchObject([{ state: 'working', by: 'title' }]);
+  });
+});
+
+describe('the reply of a turn without the text in the event', () => {
+  it('is read from the tail of the transcript the event names', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-hooks-'));
+    const file = path.join(dir, 'talk.jsonl');
+    fs.writeFileSync(
+      file,
+      [
+        { type: 'user', message: { content: 'вопрос' } },
+        { type: 'assistant', message: { content: [{ type: 'text', text: 'ответ из журнала' }] } },
+      ]
+        .map((r) => JSON.stringify(r))
+        .join('\n'),
+    );
+    try {
+      await start();
+      const sid = await claude({ claudeSessionId: A });
+      const from = c.frames.length;
+      await hook('claude', { hook_event_name: 'Stop', session_id: A, transcript_path: file }, sid);
+      expect(since(from)[0].reply).toMatchObject({ text: 'ответ из журнала' });
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

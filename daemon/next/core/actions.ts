@@ -6,7 +6,10 @@
 export type TabAction =
   | { readonly _tag: 'Log'; readonly line: string }
   /** An event for every ready client. */
-  | { readonly _tag: 'Broadcast'; readonly msg: object };
+  | { readonly _tag: 'Broadcast'; readonly msg: object }
+  /** Save the descriptions of the tabs (the one who runs the list skips it while the daemon is stopping). */
+  | { readonly _tag: 'Persist' };
 
 export const logLine = (line: string): TabAction => ({ _tag: 'Log', line });
 export const broadcast = (msg: object): TabAction => ({ _tag: 'Broadcast', msg });
+export const persist = (): TabAction => ({ _tag: 'Persist' });

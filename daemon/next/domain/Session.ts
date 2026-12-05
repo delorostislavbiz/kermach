@@ -7,7 +7,7 @@
 // fallback (t777).
 /* eslint-disable no-control-regex */
 import crypto from 'node:crypto';
-import { tabAgent, tabInfo, warmOn } from '../core/tab-info.ts';
+import { tabAgent, tabInfo, warmOn, type TabView } from '../core/tab-info.ts';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -47,6 +47,7 @@ import {
 import type { LogFn } from '../infra/Log.ts';
 import { kindChanged, runsChanged, setState as nextState, titleSignal, type AgentModel } from '../core/agent-state.ts';
 import type { TabAction } from '../core/actions.ts';
+import { hookStep } from '../core/hook-step.ts';
 import type { ProcessTreeApi } from '../infra/ProcessTree.ts';
 import type { TabTimers } from './TabRuntime.ts';
 
@@ -258,7 +259,7 @@ export class Session {
   prompt: { text: string; at: string } | null = null;
   reply: { text: string; at: string; ask?: string } | null = null;
   /** Значения, скрытые в командах вкладки (t1853). */
-  readonly cmdSecrets = new Set<string>();
+  cmdSecrets: ReadonlySet<string> = new Set<string>();
   /** «Не смотрел» (t1470). */
   unseen = false;
   /** Состояние агента (t13): 'working' | 'waiting' | 'done' | 'error' | ''. */
@@ -507,7 +508,38 @@ export class Session {
   }
 
   info(): Record<string, any> {
-    return tabInfo({
+    return tabInfo(this.view());
+  }
+
+  /**
+   * A hook event of this tab (domain/hooks.ts chose the tab): the rules are core/hook-step.ts, here the fields are
+   * changed and the list of actions is run. `reply` — the tail of the transcript, if it had to be read.
+   */
+  onHook(source: string, e: unknown, reply?: string): void {
+    const step = hookStep(
+      {
+        ...this.view(),
+        ...this.model(),
+        hook: this.hook,
+        statusAt: this.statusAt,
+        claudeIdAt: this.claudeIdAt,
+        transcript: this.transcript,
+        cmdSecrets: this.cmdSecrets,
+      },
+      source,
+      e,
+      // Two clocks on purpose: the time of the turn, and the system clock for `claudeIdAt`.
+      { now: this.deps.now(), wall: Date.now() },
+      reply,
+    );
+    if (step.meta) this.desc.meta = step.meta;
+    Object.assign(this, step.patch);
+    this.run(step.actions);
+  }
+
+  /** The tab as the windows see it (the input of `tabInfo`). */
+  private view(): TabView {
+    return {
       desc: this.desc,
       sleep: this.sleep,
       pid: this.pty.pid,
@@ -523,7 +555,7 @@ export class Session {
       runs: this.runs,
       runsKind: this.runsKind,
       warmLast: this.warmLast,
-    });
+    };
   }
 
   /** Ввод из окна или от плагина (write). Спящей вкладке и пока claude поднимается — придержать; иначе — в процесс. */
@@ -923,7 +955,8 @@ export class Session {
   private run(actions: readonly TabAction[]): void {
     for (const a of actions) {
       if (a._tag === 'Log') this.deps.log(a.line);
-      else this.deps.broadcast(a.msg);
+      else if (a._tag === 'Broadcast') this.deps.broadcast(a.msg);
+      else if (!this.deps.shuttingDown()) this.deps.saveSessions();
     }
   }
 

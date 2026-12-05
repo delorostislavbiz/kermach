@@ -47,6 +47,8 @@ export function talkOf(
   event: string,
   e: any,
   known: Set<string> | null = null,
+  /** The tail of the transcript, when the caller has read it already (a pure caller cannot read files). */
+  reply?: string,
 ): { key: 'prompt' | 'reply'; text: string; ask?: string } | null {
   let key: 'prompt' | 'reply';
   let raw: unknown;
@@ -55,7 +57,7 @@ export function talkOf(
     raw = e.prompt;
   } else if (event === 'Stop') {
     key = 'reply';
-    raw = e.last_assistant_message || lastReply(e.transcript_path);
+    raw = e.last_assistant_message || (reply === undefined ? lastReply(e.transcript_path) : reply);
   } else return null;
   if (typeof raw !== 'string') return null;
   if (known && known.size) raw = hideKnown(raw, known);
