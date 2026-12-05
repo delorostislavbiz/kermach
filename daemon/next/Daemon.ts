@@ -6,7 +6,10 @@ import ownRoot from '../own-root.js';
 import { checkHello } from './core/hello.ts';
 import { readCommand } from './core/command.ts';
 import { mergeMeta } from './core/merge-meta.ts';
-import { Session, signalName, type Peer, type TabSignal } from './domain/Session.ts';
+import { openTab, type TabHandle } from './domain/Tab.ts';
+import type { Peer } from './domain/TabShell.ts';
+import { signalName, type TabSignal } from './core/tab-signal.ts';
+import { agentOf } from './core/update.ts';
 import { onHook, type HookCtx } from './domain/hooks.ts';
 import { TabRuntimes, type TabRuntime } from './domain/TabRuntime.ts';
 import { DaemonConfig } from './infra/Config.ts';
@@ -39,11 +42,11 @@ type Signal =
   | { readonly _tag: 'Close'; readonly c: Conn }
   | { readonly _tag: 'Idle' }
   | { readonly _tag: 'Dir'; readonly c: Conn; readonly id: unknown; readonly msg: any; readonly st: string }
-  | { readonly _tag: 'PidReady'; readonly c: Conn; readonly id: unknown; readonly s: Session }
-  | { readonly _tag: 'PidFail'; readonly c: Conn; readonly id: unknown; readonly s: Session; readonly err: unknown }
-  | { readonly _tag: 'Exited'; readonly s: Session; readonly code: number }
+  | { readonly _tag: 'PidReady'; readonly c: Conn; readonly id: unknown; readonly s: TabHandle }
+  | { readonly _tag: 'PidFail'; readonly c: Conn; readonly id: unknown; readonly s: TabHandle; readonly err: unknown }
+  | { readonly _tag: 'Exited'; readonly s: TabHandle; readonly code: number }
   // Всё, что меняет вкладку не из команды клиента (вывод и выход процесса, заголовок, OSC 9, сроки таймеров).
-  | { readonly _tag: 'Tab'; readonly s: Session; readonly sig: TabSignal }
+  | { readonly _tag: 'Tab'; readonly s: TabHandle; readonly sig: TabSignal }
   | { readonly _tag: 'Hook'; readonly source: string; readonly e: any; readonly tabKey: string }
   | { readonly _tag: 'Save' }
   | { readonly _tag: 'Look'; readonly what: 'sleep' | 'warm' };
@@ -120,11 +123,11 @@ export const daemon = Effect.gen(function* () {
   const stop = (name: string): void => void Effect.runFork(FiberMap.remove(loops, name));
   const stopped = yield* Deferred.make<void>();
   const clients = new Set<Conn>();
-  const sessions = new Map<string, Session>();
+  const sessions = new Map<string, TabHandle>();
   /** The lifetime of every tab that was started (plan 03 S4): closed when the tab is over. */
-  const runtimes = new Map<Session, TabRuntime>();
+  const runtimes = new Map<TabHandle, TabRuntime>();
   /** The tabs the limit of D-003 ended: what their process still sends is dropped. */
-  const capped = new WeakSet<Session>();
+  const capped = new WeakSet<TabHandle>();
   const hookToken = host.hookToken;
   const emit = (sig: Signal): void => void Queue.offerUnsafe(inbox, sig);
   const broadcast = (msg: unknown): void => {
@@ -132,7 +135,7 @@ export const daemon = Effect.gen(function* () {
   };
   // sessions.json — infra/SessionStore.ts; срок отложенной записи приходит сигналом Save в общую очередь.
   const store = stores.make({
-    list: () => [...sessions.values()].map((x) => x.desc),
+    list: () => [...sessions.values()].map((x) => x.tab.desc),
     // The store is also called from its own timer, outside a turn: it reads the clock itself.
     now: clockNow,
     schedule: (ms) => {
@@ -248,7 +251,7 @@ export const daemon = Effect.gen(function* () {
   });
 
   /** Сбой в ожидании номера (t1027): без этого запрос остался бы без ответа, а терминал — в sessions. */
-  const onPidFail = (c: Conn, id: unknown, s: Session, err: unknown): Effect.Effect<void> =>
+  const onPidFail = (c: Conn, id: unknown, s: TabHandle, err: unknown): Effect.Effect<void> =>
     Effect.gen(function* () {
       log(`терминал ${s.sid}: create не закончен — ${(err as Error)?.stack || err}`);
       if (sessions.get(s.sid) === s && !shuttingDown) {
@@ -264,7 +267,7 @@ export const daemon = Effect.gen(function* () {
     });
 
   /** Терминал открыт: номер корня виден (t909) — журнал, рассылка created и ответ на create. */
-  const onPidReady = (c: Conn, id: unknown, s: Session): Effect.Effect<void> =>
+  const onPidReady = (c: Conn, id: unknown, s: TabHandle): Effect.Effect<void> =>
     Effect.gen(function* () {
       // Демон останавливается: дерево гасит shutdown, он ждёт тот же pidReady (t1013).
       if (shuttingDown) {
@@ -272,7 +275,7 @@ export const daemon = Effect.gen(function* () {
         return fail(c, id, 'демон останавливается: терминал не открыт');
       }
       if (!s.shell.pid()) {
-        log(`терминал ${s.sid} не запустился: ${s.desc.file} в ${s.desc.cwd} — консоль не подключилась`);
+        log(`терминал ${s.sid} не запустился: ${s.tab.desc.file} в ${s.tab.desc.cwd} — консоль не подключилась`);
         if (sessions.get(s.sid) === s) {
           sessions.delete(s.sid);
           saveSessions();
@@ -284,12 +287,12 @@ export const daemon = Effect.gen(function* () {
       // Номер есть, но терминал уже вышел (Exited снял запись): открывать нечего.
       if (sessions.get(s.sid) !== s) {
         log(
-          `терминал ${s.sid} вышел раньше, чем ушёл ответ на create: ${s.desc.file} в ${s.desc.cwd}, pid ${s.shell.pid()}`,
+          `терминал ${s.sid} вышел раньше, чем ушёл ответ на create: ${s.tab.desc.file} в ${s.tab.desc.cwd}, pid ${s.shell.pid()}`,
         );
         return fail(c, id, 'терминал вышел сразу после запуска');
       }
-      s.pidKnown();
-      log(`открыл терминал ${s.sid}: ${s.desc.file} в ${s.desc.cwd}, pid ${s.shell.pid()}`);
+      s.send({ _tag: 'PidKnown' });
+      log(`открыл терминал ${s.sid}: ${s.tab.desc.file} в ${s.tab.desc.cwd}, pid ${s.shell.pid()}`);
       broadcast({ ev: 'created', session: s.info() });
       reply(c, id, { session: s.info() });
     });
@@ -301,7 +304,7 @@ export const daemon = Effect.gen(function* () {
    * that kills what can be killed and gives up the console. Nothing is told to the windows: they never got `created`
    * for this tab. The lifetime is closed outside the dispatcher: a kill of the tree that hangs must not stop the daemon.
    */
-  const onNoExit = (s: Session): Effect.Effect<void> =>
+  const onNoExit = (s: TabHandle): Effect.Effect<void> =>
     Effect.gen(function* () {
       const rt = runtimes.get(s);
       // No lifetime: the exit came first and ended the tab.
@@ -310,20 +313,20 @@ export const daemon = Effect.gen(function* () {
         `терминал ${s.sid}: выхода нет ${NO_EXIT_MS} мс после сбоя ожидания номера — вкладка закрыта, её процесс и консоль отпущены`,
       );
       capped.add(s);
-      s.finish(0, 'exited');
+      s.send({ _tag: 'End', code: 0, state: 'exited' });
       runtimes.delete(s);
       yield* Effect.forkChild(rt.close);
     });
 
-  const onExited = (s: Session, code: number): Effect.Effect<void> =>
+  const onExited = (s: TabHandle, code: number): Effect.Effect<void> =>
     Effect.gen(function* () {
       log(`терминал ${s.sid} ${asleep(s.tab.life) ? 'закрыт спящим' : 'вышел'}, код ${code}`);
       // «Ошибка» — только у Claude и Codex (и кредитов) при ненулевом коде, если вкладку не закрывали; остальные — «вышел».
-      const kind = (s.desc.meta || {}).kind;
+      const kind = (s.tab.desc.meta || {}).kind;
       const known = kind === 'claude' || kind === 'codex' || kind === 'credits';
       const state = known && code !== 0 && !closing(s.tab.life) ? 'error' : 'exited';
       sessions.delete(s.sid);
-      s.finish(code, state);
+      s.send({ _tag: 'End', code, state });
       // The tab is over: its Scope ends, and with it every timer the tab still had.
       const rt = runtimes.get(s);
       if (rt) {
@@ -394,46 +397,49 @@ export const daemon = Effect.gen(function* () {
         return;
       }
       if (s && cmd === 'write') {
-        if (q.cmd === 'write') s.input(q.data);
+        if (q.cmd === 'write') s.send({ _tag: 'Input', data: q.data });
         return reply(c, id);
       }
       if (s && cmd === 'read') {
-        void s.read(q.cmd === 'read' ? (q.format as string | undefined) : undefined).then(
+        void s.shell.read(q.cmd === 'read' ? (q.format as string | undefined) : undefined).then(
           (text) => reply(c, id, { text }),
           () => fail(c, id, 'вывод не прочитан'),
         );
         return;
       }
       if (s && cmd === 'attach') {
-        if (q.cmd === 'attach' && q.size) s.resize(q.size.cols, q.size.rows);
-        return s.attach(c.peer, id);
+        if (q.cmd === 'attach' && q.size) s.send({ _tag: 'Resize', cols: q.size.cols, rows: q.size.rows });
+        return s.shell.attach(c.peer, id);
       }
       if (s && cmd === 'detach') {
         s.shell.detach(c.peer);
         return reply(c, id);
       }
       if (s && cmd === 'resize') {
-        if (q.cmd === 'resize') s.resize(q.cols, q.rows);
+        if (q.cmd === 'resize') s.send({ _tag: 'Resize', cols: q.cols, rows: q.rows });
         return reply(c, id);
       }
       if (s && cmd === 'update') {
-        const was = s.agent;
+        const was = agentOf(s.tab);
         const u = q.cmd === 'update' ? q : { fields: [], meta: null, titleGiven: false };
-        for (const [k, v] of u.fields) s.setDesc({ [k]: v });
-        if (u.meta) s.setDesc({ meta: mergeMeta(s.desc.meta || {}, u.meta) });
-        if (was !== s.agent) s.agentChanged(was);
+        for (const [k, v] of u.fields) s.send({ _tag: 'Desc', fields: { [k]: v } });
+        if (u.meta) s.send({ _tag: 'Desc', fields: { meta: mergeMeta(s.tab.desc.meta || {}, u.meta) } });
+        if (was !== agentOf(s.tab)) s.send({ _tag: 'KindChanged', was });
         // Имя дали вручную — оно главнее заголовка от программы.
-        if (u.titleGiven) s.setDesc({ titleManual: true });
+        if (u.titleGiven) s.send({ _tag: 'Desc', fields: { titleManual: true } });
         saveSessions();
         broadcast({ ev: 'updated', session: s.info() });
         return reply(c, id, { session: s.info() });
       }
       // Окно узнало агента в простом терминале или его выход (t1858).
-      if (s && q.cmd === 'runs') return reply(c, id, { runs: s.setRuns(q.runs) });
+      if (s && q.cmd === 'runs') {
+        s.send({ _tag: 'SetRuns', kind: q.runs });
+        return reply(c, id, { runs: s.tab.runs });
+      }
       if (s && cmd === 'seen') {
         // Окно открыло вкладку на экране (t1470): «не смотрел» снят. Рассылка — только при смене.
         if (s.tab.unseen) {
-          s.setSeen();
+          s.send({ _tag: 'Seen' });
           broadcast({ ev: 'seen', sid: s.sid });
         }
         return reply(c, id);
@@ -504,14 +510,14 @@ export const daemon = Effect.gen(function* () {
         if (shuttingDown) return Effect.sync(() => fail(c, id, 'демон останавливается'));
         if (st !== 'ok') return Effect.sync(() => fail(c, id, `нет папки ${msg.cwd}`));
         return Effect.gen(function* () {
-          let made: Session | null = null;
+          let made: TabHandle | null = null;
           // The timers of the tab post into the inbox as signals of this tab; none can be due before the tab exists.
           const rt = yield* tabRuntimes.make((name, token) => {
             if (made) emit({ _tag: 'Tab', s: made, sig: { _tag: 'TimerFired', name, token } });
           }, log);
-          let s: Session;
+          let s: TabHandle;
           try {
-            s = new Session(msg, {
+            s = openTab(msg, {
               pty,
               screens,
               files,
@@ -556,11 +562,9 @@ export const daemon = Effect.gen(function* () {
       case 'Look':
         return Effect.sync(() => {
           if (shuttingDown) return;
-          const at = now();
           for (const x of sessions.values()) {
             try {
-              if (sig.what === 'sleep') x.maySleep(at);
-              else x.mayWarm(at);
+              x.send({ _tag: sig.what === 'sleep' ? 'MaySleep' : 'MayWarm' });
             } catch (e) {
               log(
                 `терминал ${x.sid}: проверка ${sig.what === 'sleep' ? 'сна' : 'прогрева'} упала: ${(e as Error)?.stack || e}`,

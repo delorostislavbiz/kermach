@@ -1,11 +1,11 @@
 // Pure core (plan 03 S7, step 5.7): the cache warm of a Claude tab (t1826) — whether it is time, what keeps the warm
 // from being sent, the mark at the ♨ icon, the warm turn. Ported from `mayWarm`, `warmBy`, `showWarm`, `missBox` of
-// domain/Session.ts (Russian comments and ticket numbers kept). No clock, no timers, no process, no screen, no files:
+// the class Session (gone since plan 03 S7.9) (Russian comments and ticket numbers kept). No clock, no timers, no process, no screen, no files:
 // what has to be read — the bottom of the screen, its rows, the version of Claude — is asked through `look`, lazily and
 // in the order the legacy code read it, only after every cheaper condition has passed.
 // The frame of `updated` is finished here, at the point where the mark changes.
 // Tests: test/unit/core/warm.test.mts; through the daemon — test/domain/warm.test.mts.
-import { broadcast, logLine, startTimer, writePty, type TabAction } from './actions.ts';
+import { broadcast, logLine, startTimer, writePty, type Command } from './commands.ts';
 import type { WarmTurn } from './agent-state.ts';
 import { boxWhy, inputBox } from './input-box.ts';
 import { WARM_MISS_LOG, WARM_TEXT, WARM_TURN_MS } from './state-rules.ts';
@@ -67,7 +67,7 @@ export interface WarmStep {
     warmAt?: number;
     warmEnterGen?: number;
   };
-  readonly actions: readonly TabAction[];
+  readonly actions: readonly Command[];
 }
 
 /**
@@ -88,7 +88,7 @@ export const warmBy = (t: Pick<WarmTab, 'agent' | 'runs'>): 'tab' | 'hand' | '' 
 export function mayWarm(tab: WarmTab, now: number, look: WarmLook): WarmStep {
   let t = tab;
   const patch: WarmStep['patch'] = {};
-  const actions: TabAction[] = [];
+  const actions: Command[] = [];
   const put = (p: WarmStep['patch']): void => {
     t = { ...t, ...p };
     Object.assign(patch, p);

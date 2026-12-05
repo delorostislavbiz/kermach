@@ -1,5 +1,5 @@
 // What a tab does with the output of its process, through the whole daemon (plan 03 S7, step 2). These cases were
-// tested only on the class Session (test/unit/domain/session.test.mts); the class goes away in S7, the behaviour must
+// tested only on the class Session (test/unit/domain/tab.test.mts); the class goes away in S7, the behaviour must
 // not. The trace of every test is pinned with a snapshot, like in the other domain tests.
 import { afterEach, describe, expect, it } from 'vite-plus/test';
 import fs from 'node:fs';

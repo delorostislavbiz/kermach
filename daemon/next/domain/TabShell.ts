@@ -42,7 +42,7 @@ export interface TabShell {
    * throws, and then nothing is replaced. Every signal of the process carries `gen`.
    */
   readonly start: (o: PtySpawn, gen: number) => void;
-  /** Номер корня: 0, пока node-pty его не узнал. */
+  /** Номер корня: 0, пока node-pty его не узнал и пока процесса нет. */
   readonly pid: () => number;
   /** Процесс в pty вышел: код выхода известен раньше события exit (infra/Pty.ts). */
   readonly exited: () => boolean;
@@ -78,7 +78,11 @@ let attachSeq = 0;
 export const makeTabShell = (d: ShellDeps): TabShell => {
   const { sid, screen, log } = d;
   // pty и pidReady меняются при пробуждении (start).
-  let pty!: PtyHandle;
+  let pty: PtyHandle | null = null;
+  const proc = (): PtyHandle => {
+    if (!pty) throw new Error(`терминал ${sid}: процесс не запущен`);
+    return pty;
+  };
   let ready: Promise<void> = Promise.resolve();
   /** Who waits for the number of the process of a generation (`pidReady`). */
   const pidWaits = new Map<number, () => void>();
@@ -88,10 +92,10 @@ export const makeTabShell = (d: ShellDeps): TabShell => {
   const kill = (): Promise<void> =>
     d.tree.kill({
       sid,
-      pid: pty.pid,
+      pid: proc().pid,
       ...d.window(),
-      exited: () => pty.exited,
-      close: () => pty.kill(),
+      exited: () => proc().exited,
+      close: () => proc().kill(),
     });
 
   const lines = (): string[] => {
@@ -144,11 +148,11 @@ export const makeTabShell = (d: ShellDeps): TabShell => {
       // Остатки node-pty у вышедшего терминала закрывает infra/Pty.ts (t1752) — до этого обработчика.
       p.onExit((code) => d.post({ _tag: 'PtyExited', gen, code }));
     },
-    pid: () => pty.pid,
-    exited: () => pty.exited,
-    write: (data) => pty.write(data),
-    writeQuiet: (data) => quiet(() => pty.write(data)),
-    resize: (cols, rows) => pty.resize(cols, rows),
+    pid: () => (pty ? pty.pid : 0),
+    exited: () => (pty ? pty.exited : false),
+    write: (data) => proc().write(data),
+    writeQuiet: (data) => quiet(() => proc().write(data)),
+    resize: (cols, rows) => proc().resize(cols, rows),
     kill,
     pidReady: () => ready,
     pidApplied: (gen) => {

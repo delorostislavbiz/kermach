@@ -1,6 +1,6 @@
 // Pure core (plan 03 S7, step 5.6): the wake-up of an asleep Claude tab (t1751) — input is held, claude is started
 // again with --resume, the held input is given to it when it is ready, piece by piece. Ported from `hold`, `wakeUp`,
-// `wakeLook`, `drainWake`, `wakeStep` and the signal `Woke` of domain/Session.ts (Russian comments and ticket numbers
+// `wakeLook`, `drainWake`, `wakeStep` and the signal `Woke` of the class Session (gone since plan 03 S7.9) (Russian comments and ticket numbers
 // kept). No clock, no timers, no process.
 // The start of the process is the one place where a rule cannot be "fields and one list": whether claude started
 // decides what comes next. So it is two stages: `wakeStart` ends with the action `SpawnWake`; whoever runs it calls
@@ -16,8 +16,8 @@ import {
   spawnWake,
   startTimer,
   wakeUp,
-  type TabAction,
-} from './actions.ts';
+  type Command,
+} from './commands.ts';
 import { NOT_INPUT, WAKE_ENTER_MS, WAKE_MAX_MS, WAKE_QUIET_MS, WAKE_STATUS_MS } from './state-rules.ts';
 import { tabInfo, type TabView } from './tab-info.ts';
 import { asleep, heldOf, move, type Life } from './life.ts';
@@ -50,7 +50,7 @@ export interface WakeStep {
     wakeT0?: number;
     wakeInputGen?: number;
   };
-  readonly actions: readonly TabAction[];
+  readonly actions: readonly Command[];
 }
 
 const NONE: WakeStep = { patch: {}, actions: [] };

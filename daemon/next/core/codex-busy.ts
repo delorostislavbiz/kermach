@@ -11,7 +11,7 @@ import {
   CODEX_STOPPED,
   CODEX_STOPPED_ROWS,
 } from './state-rules.ts';
-import { dropTimer, lookBusy, startTimer, type TabAction } from './actions.ts';
+import { dropTimer, lookBusy, startTimer, type Command } from './commands.ts';
 import { setState, type AgentModel } from './agent-state.ts';
 
 export interface BusyCell {
@@ -153,7 +153,7 @@ export interface LookTab extends AgentModel {
 
 export interface LookStep {
   readonly patch: Partial<LookTab>;
-  readonly actions: readonly TabAction[];
+  readonly actions: readonly Command[];
 }
 
 /**
@@ -167,7 +167,7 @@ export interface LookStep {
 export function busyLook(tab: LookTab, screen: BusyScreen, now: number): LookStep {
   let t = tab;
   const patch: Partial<LookTab> = {};
-  const actions: TabAction[] = [];
+  const actions: Command[] = [];
   const put = (p: Partial<LookTab>): void => {
     t = { ...t, ...p };
     Object.assign(patch, p);
@@ -222,7 +222,7 @@ export interface BusyLookState {
 
 export interface BusyLookStep {
   readonly patch: { busyTimer?: number | null; busyDue?: number; busyStarted?: number };
-  readonly actions: readonly TabAction[];
+  readonly actions: readonly Command[];
 }
 
 const NO_LOOK: BusyLookStep = { patch: {}, actions: [] };
@@ -246,7 +246,7 @@ export function lookBusyStep(t: BusyLookState, ms: number, now: number): BusyLoo
 /** Забыть строку хода (t626): вид вкладки сменили с codex. */
 export const busyResetStep = (): {
   readonly patch: { busyTimer: null; busyOn: number; busyOff: number; busySeen: boolean; busyRow: number };
-  readonly actions: readonly TabAction[];
+  readonly actions: readonly Command[];
 } => ({
   patch: { busyTimer: null, busyOn: 0, busyOff: 0, busySeen: false, busyRow: -1 },
   actions: [dropTimer('busy-timer')],

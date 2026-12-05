@@ -1,15 +1,15 @@
 // Domain (plan 7.3): a hook event goes to its tab. Ported from `onHook` of daemon/daemon.js; Russian comments and
 // ticket numbers kept. Here only the choice of the tab; what the event does to the tab is the pure
-// core/hook-step.ts, run by `Session.onHook`. The Codex rollout fallback (t777) is in Session.ts.
+// core/hook-step.ts, in `update` (core/update.ts). The Codex rollout fallback (t777) is core/codex-rollout.ts.
 import { lastReply } from '../core/hook-talk.ts';
 import type { LogFn } from '../infra/Log.ts';
 import type { TabFilesApi } from '../infra/TabFiles.ts';
-import type { Session } from './Session.ts';
+import type { TabHandle } from './Tab.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface HookCtx {
-  readonly sessions: ReadonlyMap<string, Session>;
+  readonly sessions: ReadonlyMap<string, TabHandle>;
   readonly log: LogFn;
   readonly files: Pick<TabFilesApi, 'transcriptTail'>;
 }
@@ -25,7 +25,7 @@ export function onHook(ctx: HookCtx, source: string, e: any, tabKey: string): vo
   const event = String(e.hook_event_name || '');
   const sessionId = String(e.session_id || '');
   const bySession = sessionId
-    ? [...ctx.sessions.values()].find((x) => x.desc.meta && x.desc.meta.claudeSessionId === sessionId)
+    ? [...ctx.sessions.values()].find((x) => x.tab.desc.meta && x.tab.desc.meta.claudeSessionId === sessionId)
     : undefined;
   let s = bySession;
   // Не номер терминала (например, «$KERMACH_TAB_KEY», если Claude переменную не подставил) — как без ключа.
@@ -44,5 +44,5 @@ export function onHook(ctx: HookCtx, source: string, e: any, tabKey: string): vo
   // The tail of the transcript is read here: the rules of the tab are pure (core/hook-step.ts).
   const reply =
     event === 'Stop' && !e.last_assistant_message ? lastReply(ctx.files.transcriptTail(e.transcript_path)) : undefined;
-  s.onHook(source, e, reply);
+  s.send({ _tag: 'Hook', source, e, reply });
 }

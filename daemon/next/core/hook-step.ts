@@ -6,7 +6,7 @@
 // action holds the finished frame.
 // Which tab an event belongs to is not a rule of a tab: it stays in domain/hooks.ts.
 // Tests: test/domain/hooks.test.mts (through the whole daemon), test/unit/core/hook-step.test.mts.
-import { broadcast, logLine, persist, type TabAction } from './actions.ts';
+import { broadcast, logLine, persist, type Command } from './commands.ts';
 import { setState, type AgentModel } from './agent-state.ts';
 import { CMD_SECRETS_MAX, cmdSecretValues, permOf, talkOf } from './hook-talk.ts';
 import { SETTLE_MS } from './state-rules.ts';
@@ -52,7 +52,7 @@ export interface HookStep {
   readonly patch: Partial<Omit<Tab, 'desc'>>;
   /** The new `meta` of the description of the tab; undefined — it does not change. */
   readonly meta: Record<string, any> | undefined;
-  readonly actions: readonly TabAction[];
+  readonly actions: readonly Command[];
 }
 
 /**
@@ -62,7 +62,7 @@ export interface HookStep {
 export function hookStep(tab: HookTab, source: string, e: any, at: HookTimes, reply?: string): HookStep {
   let t = tab;
   const patch: Record<string, unknown> = {};
-  const actions: TabAction[] = [];
+  const actions: Command[] = [];
   const put = (p: Partial<HookTab>): void => {
     t = { ...t, ...p };
     Object.assign(patch, p);

@@ -17,7 +17,7 @@
 // sleep, not warmed, its exit is the end and never "asleep", and the state of its exit is never `error`. The number
 // of the process does not come to a closing tab: a tab is closed while starting only by the stop of the daemon or by
 // a wait for the number that failed.
-import { logLine, type TabAction } from './actions.ts';
+import { logLine, type Command } from './commands.ts';
 
 /** Input held for the tab, in the order it came. */
 export type Held = readonly string[];
@@ -157,7 +157,7 @@ export const defectLine = (sid: string, life: Life, ev: LifeEvent): string =>
 export function move(
   t: { readonly sid: string; readonly life: Life },
   ev: LifeEvent,
-): { life: Life; actions: TabAction[] } {
+): { life: Life; actions: Command[] } {
   const m = next(t.life, ev);
   return { life: m.life, actions: m.illegal ? [logLine(defectLine(t.sid, t.life, ev))] : [] };
 }

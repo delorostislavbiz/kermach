@@ -1,9 +1,9 @@
 // Pure core (plan 03 S7, step 5.9): input that goes to the process of a tab — what it means for the state of the agent
 // (an answer to a question), the marks of time, the text typed without Enter, the warm turn. Ported from `feed`,
-// `onInput`, `noteInput` of domain/Session.ts (Russian comments and ticket numbers kept). No clock, no process.
+// `onInput`, `noteInput` of the class Session (gone since plan 03 S7.9) (Russian comments and ticket numbers kept). No clock, no process.
 // Tests: test/unit/core/input.test.mts; through the daemon — test/domain/tab.test.mts, test/domain/warm.test.mts.
 /* eslint-disable no-control-regex */
-import { writePty, type TabAction } from './actions.ts';
+import { writePty, type Command } from './commands.ts';
 import { setState, type AgentModel } from './agent-state.ts';
 import { NOT_INPUT } from './state-rules.ts';
 
@@ -22,14 +22,14 @@ export interface InputStep {
     /** Text is typed into the input field without Enter. */
     draft?: boolean;
   };
-  readonly actions: readonly TabAction[];
+  readonly actions: readonly Command[];
 }
 
 /** Ввод — в процесс, с отметками состояния и времени. */
 export function feedStep(tab: InputTab, d: string, now: number): InputStep {
   let t = tab;
   const patch: InputStep['patch'] = {};
-  const actions: TabAction[] = [];
+  const actions: Command[] = [];
   // Ввод от клиента при «требует ответа». После ответа на вопрос событий нет (отказ Esc — проба t11), поэтому состояние
   // снимает сам ввод. Ответ — Enter, Esc, Ctrl+C или одна клавиша (цифра варианта); стрелки, фокус окна и мышь — не
   // ответ. Claude — готов. Codex — Esc и Ctrl+C: готов, остальное: работает (конец работы покажет OSC 9).

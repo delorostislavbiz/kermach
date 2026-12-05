@@ -1,6 +1,6 @@
 // The other time-based rules of a tab on the TestClock, through the whole daemon (plan 03 S5): the wake of an asleep
 // Claude tab, the turn line of Codex, the redraw of a scrolled alternate screen. The same rules are unit-tested on
-// Session with plain timers (test/unit/domain/session.test.mts); here the timers are fibers on the Effect clock and the
+// Session with plain timers (test/unit/domain/tab.test.mts); here the timers are fibers on the Effect clock and the
 // signals go through the inbox of the daemon.
 import { afterEach, describe, expect, it } from 'vite-plus/test';
 import { startDaemon, tab, type TestClient, type World } from './harness.ts';

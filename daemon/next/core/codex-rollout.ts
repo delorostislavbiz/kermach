@@ -1,9 +1,9 @@
 // Pure core (plan 03 S7, step 5.12): OSC 9 of Codex — the end of a turn or a question — and the fallback that takes the
 // number of the conversation from the rollout journals when SessionStart did not come (t777). Ported from `ownsOsc9`,
-// `onOsc9`, `codexRollout` of domain/Session.ts (Russian comments and ticket numbers kept). No clock, no files: the
+// `onOsc9`, `codexRollout` of the class Session (gone since plan 03 S7.9) (Russian comments and ticket numbers kept). No clock, no files: the
 // journals are read by the shell and asked for through `look`, only when the rule comes to them, once per tab.
 // Tests: test/unit/core/codex-rollout.test.mts; with real files — test/golden/scenarios/codex-rollout.test.mts.
-import { broadcast, logLine, persist, type TabAction } from './actions.ts';
+import { broadcast, logLine, persist, type Command } from './commands.ts';
 import { setState, type AgentModel } from './agent-state.ts';
 import { CODEX_ASK, SETTLE_MS } from './state-rules.ts';
 import { tabInfo, type TabView } from './tab-info.ts';
@@ -44,7 +44,7 @@ export interface Osc9Step {
   readonly patch: { -readonly [K in keyof AgentModel]?: AgentModel[K] } & { codexLooked?: boolean };
   /** The new `meta` of the description of the tab; undefined — it does not change. */
   readonly meta?: Record<string, unknown>;
-  readonly actions: readonly TabAction[];
+  readonly actions: readonly Command[];
 }
 
 /** OSC 9 of the Codex of a tab: a question — waiting, anything else — the end of a turn. */
@@ -54,7 +54,7 @@ export function osc9Step(tab: Osc9Tab, d: string, now: number, look: Osc9Look): 
   const step = setState(t, CODEX_ASK.test(d) ? 'waiting' : 'done', 'osc9', now);
   t = { ...t, ...step.patch };
   Object.assign(patch, step.patch);
-  const actions: TabAction[] = [...step.actions];
+  const actions: Command[] = [...step.actions];
   const meta = t.desc.meta || {};
   // Первый ход закончен, а номера нет — SessionStart не пришёл (t777): запасной поиск по журналам разговоров.
   // Один раз на вкладку.

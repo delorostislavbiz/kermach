@@ -1,20 +1,10 @@
 // Pure core (plan 03 S7, step 5.5): the sleep of a Claude tab (t1751) — whether it is time, what on the screen is in
 // the way, what to do when the tree does not die in time, what a tab that fell asleep shows. Ported from `maySleep`,
-// `sleepBlock`, `fallAsleep`, `sleepStuck`, `fellAsleep` of domain/Session.ts (Russian comments and ticket numbers
+// `sleepBlock`, `fallAsleep`, `sleepStuck`, `fellAsleep` of the class Session (gone since plan 03 S7.9) (Russian comments and ticket numbers
 // kept). No clock, no timers, no process, no screen: the times come in as numbers, the bottom of the screen as rows of
 // text asked for only when every cheaper condition has passed, and what has to be done comes out as one ordered list
 // of actions. Tests: test/unit/core/sleep.test.mts; through the daemon — test/domain (time-rules, tab, daemon).
-import {
-  broadcast,
-  dropTimer,
-  feed,
-  killTree,
-  logLine,
-  output,
-  startTimer,
-  wakeUp,
-  type TabAction,
-} from './actions.ts';
+import { broadcast, dropTimer, feed, killTree, logLine, output, startTimer, wakeUp, type Command } from './commands.ts';
 import { BG_TASKS, LIMIT_LINE, SLEEP_EXIT_MS } from './state-rules.ts';
 import { tabInfo, warmOn, type TabView } from './tab-info.ts';
 import { acting, heldOf, move, type Life } from './life.ts';
@@ -56,7 +46,7 @@ export interface SleepStep {
     warmSkip?: string;
     busyTimer?: null;
   };
-  readonly actions: readonly TabAction[];
+  readonly actions: readonly Command[];
 }
 
 const NONE: SleepStep = { patch: {}, actions: [] };
@@ -95,7 +85,7 @@ export function maySleep(t: SleepTab, sleepMin: number, now: number, block: () =
   const warm = warmOn(t.desc);
   if (warm && !t.warmOver) return NONE;
   const patch: SleepStep['patch'] = {};
-  const actions: TabAction[] = [];
+  const actions: Command[] = [];
   if (warm && t.warmSkip !== 'предел') {
     patch.warmSkip = 'предел';
     actions.push(logLine(`терминал ${t.sid}: прогрев — вышел предел ${t.warmMaxMs / 3600000} ч, больше не грею`));

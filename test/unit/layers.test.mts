@@ -25,7 +25,8 @@ const hits = (re: RegExp): string[] => OUTSIDE.filter((f) => re.test(code(f)));
 describe('outside infra/', () => {
   it('there are files to look at', () => {
     expect(OUTSIDE.length).toBeGreaterThan(25);
-    expect(OUTSIDE).toContain('domain/Session.ts');
+    expect(OUTSIDE).toContain('domain/Tab.ts');
+    expect(OUTSIDE).toContain('core/update.ts');
     expect(OUTSIDE).toContain('core/hook-talk.ts');
     expect(OUTSIDE).toContain('domain/TabShell.ts');
   });

@@ -165,3 +165,23 @@ export const newTab = (o: NewTab): Tab => ({
   da1Tail: '',
   da1Until: 0,
 });
+
+/** Рецепт пробуждения от окна (t1751): программа и аргументы с --resume. Нет --resume — рецепта нет. */
+export function wakeRecipe(w: any): WakeRecipe | null {
+  if (
+    !w ||
+    typeof w !== 'object' ||
+    typeof w.file !== 'string' ||
+    !w.file ||
+    !Array.isArray(w.args) ||
+    !w.args.includes('--resume')
+  )
+    return null;
+  const env = w.env && typeof w.env === 'object' ? (w.env as Record<string, string>) : undefined;
+  return {
+    file: w.file,
+    args: w.args.map(String),
+    env,
+    note: String(w.note || 'спит — нажмите клавишу').slice(0, 200),
+  };
+}

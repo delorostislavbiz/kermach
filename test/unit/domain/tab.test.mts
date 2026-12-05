@@ -1,5 +1,6 @@
-// Unit tests of the Session of the Effect daemon (plan 7.2, 7.3) on a fake terminal process: no pty, no daemon, fake
-// time. The screen is the real xterm headless (plain JS). What is pinned here is what the move of pty output and of
+// Unit tests of one tab of the Effect daemon (plan 7.2, 7.3; domain/Tab.ts) on a fake terminal process: no pty, no
+// daemon, fake time. Written for the class Session; the class is gone (plan 03 S7.9), the tests are the same: `old`
+// below gives a tab the names its operations had on the class, each one a message for `update`. The screen is the real xterm headless (plain JS). What is pinned here is what the move of pty output and of
 // the timers into one inbox must keep: a late event of a replaced pty changes nothing, held input goes to the new
 // process, an exit is reported once.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
@@ -7,7 +8,10 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Session, signalName, type Peer, type SessionDeps } from '../../../daemon/next/domain/Session.ts';
+import { openTab, type TabDeps, type TabHandle } from '../../../daemon/next/domain/Tab.ts';
+import type { Peer } from '../../../daemon/next/domain/TabShell.ts';
+import { signalName } from '../../../daemon/next/core/tab-signal.ts';
+import type { TabDesc } from '../../../daemon/next/core/tab-info.ts';
 import { liveScreens } from '../../../daemon/next/infra/Screen.ts';
 import type { TreeTarget } from '../../../daemon/next/infra/ProcessTree.ts';
 import { fakePtys } from './fake-pty.ts';
@@ -23,6 +27,38 @@ const screens = liveScreens({
 });
 /** '' — awake, 'going' — the tree is being killed for the sleep, 'asleep' — no process: the stage of the tab in the words of before S7.7. */
 const sleepOf = (s: Session): string => flagsOf(s.tab.life).sleep;
+
+/** A tab under the names its operations had on the class Session: the bodies of the tests stay as they were. */
+const old = (h: TabHandle) => ({
+  sid: h.sid,
+  shell: h.shell,
+  get tab() {
+    return h.tab;
+  },
+  get desc() {
+    return h.tab.desc;
+  },
+  get ptyExited() {
+    return h.shell.exited();
+  },
+  info: h.info,
+  terminate: h.terminate,
+  attach: (p: Peer, id: unknown) => h.shell.attach(p, id),
+  read: (format?: string) => h.shell.read(format),
+  input: (data: string) => h.send({ _tag: 'Input', data }),
+  resize: (cols: number, rows: number) => h.send({ _tag: 'Resize', cols, rows }),
+  setState: (state: string, by: string) => h.send({ _tag: 'SetState', state, by }),
+  setRuns: (kind: unknown): string => {
+    h.send({ _tag: 'SetRuns', kind });
+    return h.tab.runs;
+  },
+  setDesc: (fields: TabDesc) => h.send({ _tag: 'Desc', fields }),
+  maySleep: (_now: number) => h.send({ _tag: 'MaySleep' }),
+  onHook: (source: string, e: unknown, reply?: string) => h.send({ _tag: 'Hook', source, e, reply }),
+  pidKnown: () => h.send({ _tag: 'PidKnown' }),
+  finish: (code = 0, state: 'exited' | 'error' = 'exited') => h.send({ _tag: 'End', code, state }),
+});
+type Session = ReturnType<typeof old>;
 const CONVERSATION = '66666666-7777-4888-8999-aaaaaaaaaaaa';
 
 function world(o: Record<string, unknown> = {}, sleepMin = 0, failSpawn = '') {
@@ -37,14 +73,22 @@ function world(o: Record<string, unknown> = {}, sleepMin = 0, failSpawn = '') {
     events: [] as any[],
     exits: [] as number[],
     kills: [] as TreeTarget[],
+    /** Not empty — the kill of the tree fails with this. */
+    killError: '',
+    /** The tab is in the list of the daemon. */
+    listed: true,
+    /** The other tabs of the daemon. */
+    others: [] as TabHandle[],
     saves: 0,
     /** The daemon is stopping: a tab does not ask to save any more. */
     stopping: false,
     /** What the tab asked to end with it; in the daemon the Scope of the tab runs these when it is closed. */
     releases: new Map<string, () => void | Promise<void>>(),
     /** The named timers of the tab; in the daemon they belong to the Scope of the tab (domain/TabRuntime.ts). */
-    timers: plainTimers((name, token) => deps.post(w.s, { _tag: 'TimerFired', name, token })),
+    timers: plainTimers((name, token) => deps.post(w.h, { _tag: 'TimerFired', name, token })),
     s: null as unknown as Session,
+    /** The tab itself, as the daemon holds it. */
+    h: null as unknown as TabHandle,
     /** The inbox of the daemon: signals wait here until the test applies them, as the fiber of the daemon would. */
     inbox: [] as { what: string; run: () => void }[],
     applied: [] as string[],
@@ -64,7 +108,7 @@ function world(o: Record<string, unknown> = {}, sleepMin = 0, failSpawn = '') {
       }
     },
   };
-  const deps: SessionDeps = {
+  const deps: TabDeps = {
     pty: ptys.api,
     screens: {
       make: (so) => {
@@ -81,9 +125,9 @@ function world(o: Record<string, unknown> = {}, sleepMin = 0, failSpawn = '') {
     tree: {
       kill: (t) => {
         w.kills.push(t);
-        return Promise.resolve();
+        return w.killError ? Promise.reject(new Error(w.killError)) : Promise.resolve();
       },
-    } as SessionDeps['tree'],
+    } as TabDeps['tree'],
     hookToken: 'token-of-the-daemon',
     hookPort: () => '4321',
     now: () => Date.now(),
@@ -98,14 +142,15 @@ function world(o: Record<string, unknown> = {}, sleepMin = 0, failSpawn = '') {
     broadcast: (m) => void w.events.push(m),
     saveSessions: () => void w.saves++,
     shuttingDown: () => w.stopping,
-    alive: () => true,
+    alive: () => w.listed,
     sleepMin: () => sleepMin,
     warmMs: 50 * 60000,
     warmMaxMs: 5 * 3600000,
-    all: () => [w.s],
+    all: () => [w.h, ...w.others],
     spawnError: (m) => `не запустился: ${m}`,
   };
-  w.s = new Session({ file: 'shell.exe', args: ['-x'], cwd: os.tmpdir(), cols: 80, rows: 24, title: 't', ...o }, deps);
+  w.h = openTab({ file: 'shell.exe', args: ['-x'], cwd: os.tmpdir(), cols: 80, rows: 24, title: 't', ...o }, deps);
+  w.s = old(w.h);
   w.s.pidKnown();
   return w;
 }
@@ -131,7 +176,7 @@ const text = async (s: Session): Promise<string> => {
 const tick = (): Promise<unknown> => settle(1);
 const argsOf = (a: string | string[]): string => (Array.isArray(a) ? a.join(' ') : a);
 
-describe('Session on a fake terminal process', () => {
+describe('a tab on a fake terminal process', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(Date.UTC(2026, 11, 2, 12, 0, 0));
@@ -173,6 +218,28 @@ describe('Session on a fake terminal process', () => {
 
   it('a spawn error leaves no session', () => {
     expect(() => world({ file: 'nope.exe' }, 0, 'File not found')).toThrow('File not found');
+  });
+
+  // The step of `update` is taken before its commands are run: a command that throws leaves the record of the
+  // step in place, the rest of the list is not run, and the caller sees the failure (the daemon logs it).
+  it('a write to the process that throws: the caller sees it, what the rule noted stays, nothing else is done', async () => {
+    const w = world();
+    const p = w.ptys.made[0]! as unknown as { write: (d: string) => void };
+    const before = w.s.tab.inputAt;
+    await settle(5);
+    p.write = () => {
+      throw new Error('the pipe is closed');
+    };
+    const timers = w.timers.names();
+    expect(() => w.s.input('ls\r')).toThrow('the pipe is closed');
+    expect(w.s.tab.inputAt).toBeGreaterThan(before);
+    expect(w.timers.names()).toEqual(timers);
+    expect(w.events).toEqual([]);
+    // The tab goes on: the next input reaches the process again.
+    const got: string[] = [];
+    p.write = (d) => void got.push(d);
+    w.s.input('x');
+    expect(got).toEqual(['x']);
   });
 
   it('output goes to the screen; input goes to the process', async () => {
@@ -902,6 +969,125 @@ describe('Session on a fake terminal process', () => {
       w.ptys.made[0]!.emit('\x1b]9;Agent turn complete\x07');
       await settle(100);
       expect(w.files.looks).toEqual([]);
+    });
+  });
+
+  // What the mutations of S7.9 left green: the interpreter of the commands and the facts it reads for a step.
+  describe('the interpreter of the commands: what it reads and what it passes on', () => {
+    const agent = {
+      file: 'claude.exe',
+      args: [],
+      meta: { kind: 'claude', claudeSessionId: CONVERSATION },
+      wake: { file: 'claude.exe', args: ['--resume', 'old-id'], note: 'спит' },
+    };
+    const TURN = 'Working \x1b[2m(3s • \x1b[0m\x1b[1mesc\x1b[0m\x1b[2m to interrupt)\x1b[0m';
+    const states = (w: ReturnType<typeof world>) =>
+      w.events.filter((m) => m.ev === 'state').map((m) => [m.state, m.by]);
+    /** A Claude tab that is "done" for longer than the threshold is being put to sleep. */
+    const falling = async () => {
+      const w = world(agent, 1);
+      w.s.setState('done', 'hook');
+      await settle(61000);
+      return w;
+    };
+
+    it('a new tab: the time of its last input is the time it was opened; the start window is closed at once', () => {
+      const w = world();
+      expect(w.s.tab.inputAt).toBe(Date.now());
+      expect(w.s.tab.spawnFrom).toBe(Date.now());
+      expect(w.s.tab.spawnTo).toBe(Date.now());
+    });
+
+    it('a kill of the tree that fails is written into the journal, with what it was for', async () => {
+      const w = await falling();
+      w.killError = 'access denied';
+      w.s.maySleep(Date.now());
+      await tick();
+      expect(w.kills.length).toBe(1);
+      expect(w.logs.filter((l) => l.includes('taskkill упал')).length).toBe(1);
+      expect(w.logs.find((l) => l.includes('taskkill упал'))).toContain('access denied');
+    });
+
+    it('held input reaches the new process through the rules of input: the time of the input is the time it went in', async () => {
+      const w = await falling();
+      w.s.maySleep(Date.now());
+      w.ptys.made[0]!.exit(0);
+      await tick();
+      w.s.input('hi\r');
+      const held = w.s.tab.inputAt;
+      await settle(10);
+      w.ptys.made[1]!.emit('claude is back\r\n');
+      await settle(8000);
+      expect(w.ptys.made[1]!.writes).toEqual(['hi', '\r']);
+      expect(w.s.tab.inputAt).toBeGreaterThan(held);
+    });
+
+    it('claude that does not start at the wake-up: the journal has the reason in the words for a human', async () => {
+      const w = await falling();
+      w.s.maySleep(Date.now());
+      w.ptys.made[0]!.exit(0);
+      await tick();
+      w.ptys.failNext('no such program');
+      w.s.input('x');
+      expect(w.logs.filter((l) => l.includes('claude не поднялся'))).toEqual([
+        `терминал ${w.s.sid}: claude не поднялся: не запустился: no such program`,
+      ]);
+    });
+
+    it('the look at the turn line is asked after the screen has taken what was written, not at once', async () => {
+      const w = world({ file: 'codex.exe', args: [], meta: { kind: 'codex' } });
+      await tick();
+      w.auto = false;
+      w.ptys.made[0]!.emit(`\x1b[5;1H${TURN}`);
+      w.drain();
+      // The timer of the look comes due: its signal waits in the inbox.
+      for (let i = 0; i < 100 && !w.inbox.length; i++) await settle(50);
+      expect(w.inbox.map((x) => x.what)).toEqual(['busy-timer']);
+      w.drain();
+      // Applied: the screen is asked; the look itself is not in the inbox yet.
+      expect(w.inbox).toEqual([]);
+      await settle(5);
+      expect(w.inbox.map((x) => x.what)).toEqual(['busy-look']);
+    });
+
+    it('a tab that is not in the list of the daemon any more: the look at the turn line changes nothing', async () => {
+      const w = world({ file: 'codex.exe', args: [], meta: { kind: 'codex' } });
+      w.listed = false;
+      w.ptys.made[0]!.emit(`\x1b[5;1H${TURN}`);
+      await settle(2100);
+      expect(states(w)).toEqual([]);
+      const listed = world({ file: 'codex.exe', args: [], meta: { kind: 'codex' } });
+      listed.ptys.made[0]!.emit(`\x1b[5;1H${TURN}`);
+      await settle(2100);
+      expect(states(listed)).toEqual([['working', 'screen']]);
+    });
+
+    it('the number of a Codex conversation that another tab holds is not taken', async () => {
+      const OTHER = '11111111-2222-4333-8444-555555555555';
+      const w = world({ file: 'codex.exe', args: [], cwd: os.tmpdir(), meta: { kind: 'codex' } });
+      w.others.push({ tab: { desc: { meta: { codexSessionId: CONVERSATION } } } } as unknown as TabHandle);
+      const journal = (id: string) => ({
+        meta: { id, timestamp: new Date(Date.now()).toISOString(), cwd: os.tmpdir() },
+        changed: Date.now(),
+      });
+      w.files.journals.push(journal(CONVERSATION), journal(OTHER));
+      w.ptys.made[0]!.emit('\x1b]9;Agent turn complete\x07');
+      await settle(100);
+      expect(w.s.tab.desc.meta.codexSessionId).toBe(OTHER);
+    });
+
+    it('the answer to DA1 for a process that takes no input any more is dropped, the tab goes on', async () => {
+      const w = world();
+      const p = w.ptys.made[0]!;
+      await tick();
+      w.auto = false;
+      (p as unknown as { write: (d: string) => void }).write = () => {
+        throw new Error('the pipe is closed');
+      };
+      p.emit('before\x1b[cafter');
+      expect(() => w.drain()).not.toThrow();
+      w.auto = true;
+      expect(await text(w.s)).toContain('beforeafter');
     });
   });
 

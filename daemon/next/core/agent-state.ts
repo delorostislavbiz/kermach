@@ -10,7 +10,7 @@ import {
   SETTLE_MS,
   TITLE_RULES,
 } from './state-rules.ts';
-import { broadcast, logLine, type TabAction } from './actions.ts';
+import { broadcast, logLine, type Command } from './commands.ts';
 
 /** Ход прогрева кеша (t1826): hand — claude запущен руками, хуков нет (t2029); busy — спиннер этого хода уже был. */
 export interface WarmTurn {
@@ -56,7 +56,7 @@ export interface StateStep {
   /** Поля вкладки, которые меняются. */
   readonly patch: Partial<AgentModel>;
   /** Строки журнала и событие окнам — одним списком, в том порядке, в каком их надо исполнить. */
-  readonly actions: readonly TabAction[];
+  readonly actions: readonly Command[];
 }
 
 /** The log lines of a step, in order (for tests and for reading a step). */
