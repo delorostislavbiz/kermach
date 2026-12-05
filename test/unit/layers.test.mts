@@ -22,6 +22,22 @@ const code = (file: string): string =>
 const OUTSIDE = [...files('core'), ...files('domain'), ...files('.').filter((f) => f !== 'main.ts')];
 const hits = (re: RegExp): string[] => OUTSIDE.filter((f) => re.test(code(f)));
 
+/**
+ * The uses of `gate` and `quiet` (infra/safe.ts) outside `infra/`, each with its reason (docs/answers-03-s6.md §4,
+ * line 4). They are not a general way out of "no promise by hand, no empty catch": a new use fails this test until
+ * its reason is written here.
+ */
+const SAFE_USES: Record<string, string> = {
+  'domain/TabShell.ts: const applied = gate<void>();':
+    'the number of a new process is known to the rules only after the signal PidKnown is applied; who waits for the number waits for that',
+  'domain/TabShell.ts: writeQuiet: (data) => quiet(() => proc().write(data)),':
+    'an answer to a terminal request (DA1) for a process that may have exited already',
+  "domain/TabShell.ts: if (!taken) quiet(() => peer.fail(reqId, 'снимок не снят'));":
+    'the refusal goes to a window that may have closed its connection',
+  'domain/TabShell.ts: const text = gate<string>();':
+    'the text of the screen comes from a callback of the screen; the command read waits for it',
+};
+
 describe('outside infra/', () => {
   it('there are files to look at', () => {
     expect(OUTSIDE.length).toBeGreaterThan(25);
@@ -50,5 +66,33 @@ describe('outside infra/', () => {
 
   it('nothing touches an xterm terminal: no module of it, no `term`, no buffer, no internals', () => {
     expect(hits(/@xterm\/|\.term\b|\.buffer\.active|\._core\b|translateToString|getNullCell/)).toEqual([]);
+  });
+});
+
+describe('core/', () => {
+  // docs/answers-03-s6.md §6: the pure core does not depend on the runtime.
+  it('takes nothing from Effect but Schema', () => {
+    const imports = files('core').flatMap((f) =>
+      [...code(f).matchAll(/import\s+(type\s+)?([^;]*?)\s+from\s+'effect(\/[^']*)?'/g)].map((m) => `${f}: ${m[2]}`),
+    );
+    expect(imports).toEqual(['core/protocol.ts: { Schema }']);
+  });
+});
+
+describe('gate and quiet of infra/safe.ts', () => {
+  it('are used outside infra/ only where the list says, each use with its reason', () => {
+    const uses = OUTSIDE.flatMap((f) =>
+      code(f)
+        .split('\n')
+        .filter((l) => /\b(gate|quiet)\s*(<[^>]*>)?\(/.test(l))
+        .map((l) => `${f}: ${l.trim()}`),
+    );
+    expect(uses).toEqual(Object.keys(SAFE_USES));
+    for (const why of Object.values(SAFE_USES)) expect(why.length).toBeGreaterThan(20);
+  });
+
+  it('nothing outside infra/ takes them but the files of the list', () => {
+    const takers = OUTSIDE.filter((f) => /infra\/safe\.ts'/.test(code(f)));
+    expect(takers).toEqual([...new Set(Object.keys(SAFE_USES).map((k) => k.split(': ')[0]))]);
   });
 });

@@ -1,18 +1,10 @@
 // Pure core (plan 7.1): the `hello` gate of protocol v1. Same decisions and wire strings as `handle()` in daemon/daemon.js.
 import crypto from 'node:crypto';
-import { Data, Effect } from 'effect';
-
-export class HelloFirst extends Data.TaggedError('HelloFirst')<{}> {}
-export class VersionMismatch extends Data.TaggedError('VersionMismatch')<{
-  readonly got: unknown;
-  readonly own: number;
-}> {}
-export class BadKey extends Data.TaggedError('BadKey')<{
-  readonly given: boolean;
-  readonly role: string;
-  readonly name: string;
-}> {}
-export type HelloError = HelloFirst | VersionMismatch | BadKey;
+/** Why a first request is refused. Plain records: `core/` takes nothing from Effect but `Schema`. */
+export type HelloError =
+  | { readonly _tag: 'HelloFirst' }
+  | { readonly _tag: 'VersionMismatch'; readonly got: unknown; readonly own: number }
+  | { readonly _tag: 'BadKey'; readonly given: boolean; readonly role: string; readonly name: string };
 
 export interface Hello {
   readonly role: string;
@@ -28,16 +20,10 @@ export function keyOk(key: unknown, want: string): boolean {
 
 /** The first request of a connection: who is it, or why it is refused. */
 export function readHello(msg: any, version: number, key: string): Hello | HelloError {
-  if (!msg || msg.cmd !== 'hello') return new HelloFirst();
-  if (msg.v !== version) return new VersionMismatch({ got: msg.v, own: version });
+  if (!msg || msg.cmd !== 'hello') return { _tag: 'HelloFirst' };
+  if (msg.v !== version) return { _tag: 'VersionMismatch', got: msg.v, own: version };
   const role = String(msg.role || '');
   const name = String(msg.name || '');
-  if (!keyOk(msg.key, key)) return new BadKey({ given: !!msg.key, role, name });
+  if (!keyOk(msg.key, key)) return { _tag: 'BadKey', given: !!msg.key, role, name };
   return { role: role || 'client', name };
-}
-
-/** The same as an Effect: the refusal is its failure. */
-export function checkHello(msg: any, version: number, key: string): Effect.Effect<Hello, HelloError> {
-  const who = readHello(msg, version, key);
-  return '_tag' in who ? Effect.fail(who) : Effect.succeed(who);
 }
