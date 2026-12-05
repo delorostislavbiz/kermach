@@ -4,8 +4,8 @@
 // defect line in the journal when the world is disposed).
 import { afterEach, describe, expect, it } from 'vite-plus/test';
 import { Exit } from 'effect';
-import { NO_EXIT_MS } from '../../daemon/next/Daemon.ts';
-import { startDaemon, tab, type TestClient, type World } from './harness.ts';
+import { CLOSED_MS, NO_EXIT_MS } from '../../daemon/next/Daemon.ts';
+import { SESSIONS_FILE, startDaemon, tab, type TestClient, type World } from './harness.ts';
 
 const CONVERSATION = '66666666-7777-4888-8999-aaaaaaaaaaaa';
 const CLAUDE = {
@@ -274,5 +274,136 @@ describe('an asleep tab is closed', () => {
     expect(w.logs).toContain(`терминал ${sid} закрыт спящим, код 0`);
     expect(w.kills.length).toBe(1);
     expect(await list()).toEqual([]);
+  });
+});
+
+// divergence: D-006
+describe('a closed tab whose exit does not come ends at a limit (D-006)', () => {
+  /** What the end at the limit looks like from outside. */
+  const ended = async (sid: string, pid: number): Promise<void> => {
+    await w.until('the exit', () => exits().length === 1);
+    expect(exits()[0]).toMatchObject({ sid, code: 0, state: 'exited' });
+    expect(w.logs.filter((l) => l.includes('выхода нет'))).toEqual([
+      `терминал ${sid}: закрыт, а выхода нет ${CLOSED_MS} мс — вкладка закрыта, её процесс мог остаться: pid ${pid}`,
+    ]);
+    expect(w.logs.some((l) => l.includes(' вышел, код '))).toBe(false);
+    expect(await list()).toEqual([]);
+    await w.until('the lifetime is closed', () => w.lifetimes.closed === 1);
+    await w.tick(1000);
+    await w.settle();
+    expect(JSON.parse(w.disk.files.get(SESSIONS_FILE)!).sessions).toEqual([]);
+  };
+  /** The process prints and exits after all: nothing of it is told, and the tab cannot be written to. */
+  const late = async (sid: string, n: number): Promise<void> => {
+    const frames = c.frames.length;
+    w.ptys[n]!.emit('late output');
+    w.ptys[n]!.exit(1);
+    await w.settle(10);
+    await w.screensSettled();
+    expect(c.frames.length).toBe(frames);
+    expect(await c.ask({ cmd: 'write', sid, data: 'x' })).toMatchObject({ ok: false, error: `нет терминала ${sid}` });
+  };
+
+  it('closed while it runs: listed until the limit, then `exit` to the windows, out of `list` and of sessions.json, the tree killed once more, the pid in the journal; a late exit is not told', async () => {
+    await start({ treeHangs: true });
+    const sid = (await c.ask(tab())).session.sid;
+    const pid = w.ptys[0]!.pid;
+    expect(await c.ask({ cmd: 'kill', sid })).toMatchObject({ ok: true });
+    expect(w.kills.length).toBe(1);
+    // A second kill does not move the limit.
+    await w.tick(5000);
+    expect(await c.ask({ cmd: 'kill', sid })).toMatchObject({ ok: true });
+    await w.tick(CLOSED_MS - 5001);
+    await w.settle();
+    expect(exits()).toEqual([]);
+    expect((await list()).map((s) => s.sid)).toEqual([sid]);
+    expect(w.lifetimes).toEqual({ open: 1, closed: 0 });
+    await w.tick(1);
+    await ended(sid, pid);
+    // The kill of the command, the second kill, and the one of the lifetime that is closed.
+    expect(w.kills.length).toBe(3);
+    await late(sid, 0);
+  });
+
+  it('closed while it wakes: the new claude does not die — the tab ends at the limit, the held input goes nowhere', async () => {
+    await start({ config: { sleepEnv: 1 }, treeHangs: true });
+    const sid = await doneClaude();
+    await minute();
+    await w.until('the tree is being killed for the sleep', () => w.kills.length === 1);
+    w.ptys[0]!.exit(0);
+    await w.until('asleep', () => w.logs.some((l) => l.includes('claude уснул')));
+    c.send({ cmd: 'write', sid, data: 'typed' });
+    await w.until('claude is started again', () => w.ptys.length === 2);
+    const pid = w.ptys[1]!.pid;
+    expect(await c.ask({ cmd: 'kill', sid })).toMatchObject({ ok: true });
+    await w.tick(CLOSED_MS - 1);
+    await w.settle();
+    expect(exits()).toEqual([]);
+    await w.tick(1);
+    await ended(sid, pid);
+    expect(w.ptys[1]!.writes).toEqual([]);
+    await late(sid, 1);
+  });
+
+  it('closed while it falls asleep: at the 15 s of the sleep it is cancelled and what was typed goes to the process, as before; at the limit of the kill the tab ends', async () => {
+    await start({ config: { sleepEnv: 1 }, treeHangs: true });
+    const sid = await doneClaude();
+    const pid = w.ptys[0]!.pid;
+    await minute();
+    await w.until('the tree is being killed for the sleep', () => w.kills.length === 1);
+    await w.tick(1000);
+    expect(await c.ask({ cmd: 'kill', sid })).toMatchObject({ ok: true });
+    await c.ask({ cmd: 'write', sid, data: 'typed after the kill' });
+    expect(w.ptys[0]!.writes).toEqual([]);
+    await w.tick(14000);
+    await w.settle();
+    expect(w.logs.filter((l) => l.includes('сон отменён')).length).toBe(1);
+    expect(w.ptys[0]!.writes.join('')).toContain('typed after the kill');
+    expect(exits()).toEqual([]);
+    await w.tick(999);
+    await w.settle();
+    expect(exits()).toEqual([]);
+    await w.tick(1);
+    await ended(sid, pid);
+    await late(sid, 0);
+  });
+
+  it('the exit comes before the limit: the tab ends as before, and nothing happens at the limit', async () => {
+    await start({ treeHangs: true });
+    const sid = (await c.ask(tab())).session.sid;
+    await c.ask({ cmd: 'kill', sid });
+    await w.tick(3000);
+    w.ptys[0]!.exit(0);
+    await w.until('the exit', () => exits().length === 1);
+    expect(w.logs).toContain(`терминал ${sid} вышел, код 0`);
+    const frames = c.frames.length;
+    await w.tick(CLOSED_MS);
+    await w.settle();
+    expect(c.frames.length).toBe(frames);
+    expect(w.logs.some((l) => l.includes('выхода нет'))).toBe(false);
+    expect(w.lifetimes).toEqual({ open: 1, closed: 1 });
+  });
+
+  it('the daemon stops before the limit: the tab is not ended by it — its description stays for the next start', async () => {
+    await start({ treeHangs: true });
+    const sid = (await c.ask(tab())).session.sid;
+    await c.ask({ cmd: 'kill', sid });
+    await w.tick(5000);
+    send({ cmd: 'shutdown' });
+    await w.settle(20);
+    // The limit of the tab (10 s from now) is due before the cap of the stop (15 s from now).
+    await w.tick(CLOSED_MS - 5000);
+    await w.settle();
+    expect(w.ended()).toBe(null);
+    expect(w.logs.some((l) => l.includes('выхода нет'))).toBe(false);
+    for (let i = 0; i < 60 && w.ended() === null; i++) {
+      await w.tick(1000);
+      await w.settle();
+    }
+    await w.until('the daemon ends', () => w.ended() !== null);
+    expect(Exit.isSuccess(w.ended()!)).toBe(true);
+    expect(exits()).toEqual([]);
+    expect(w.logs.some((l) => l.includes('выхода нет'))).toBe(false);
+    expect(JSON.parse(w.disk.files.get(SESSIONS_FILE)!).sessions.map((x: any) => x.sid)).toEqual([sid]);
   });
 });

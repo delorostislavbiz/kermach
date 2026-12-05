@@ -79,6 +79,13 @@ const fail = (c: Conn, id: unknown, error: string): void => {
 const NO_EXIT = 'no-exit';
 /** The same limit as the wait for the number plus the check that the number is the tab's own (own-root.js). */
 export const NO_EXIT_MS = ownRoot.PID_WAIT_MS + ownRoot.QUERY_MS;
+/** The timer of a tab closed by the command `kill`: the limit of the wait for its exit (D-006). */
+const CLOSED = 'closed';
+/**
+ * The worst a tab may need to die: the wait for the number of its root, the check that the number is its own
+ * (t141), the kill of the tree, and a second on top. The stop of the daemon waits that long for every tab too.
+ */
+export const CLOSED_MS = ownRoot.PID_WAIT_MS + ownRoot.QUERY_MS + TREE_KILL_MS + 1000;
 
 export const daemon = Effect.gen(function* () {
   const { log } = yield* Log;
@@ -279,7 +286,7 @@ export const daemon = Effect.gen(function* () {
     for (const s of closing) trees.push(yield* Effect.forkChild(down(s), { startImmediately: true }));
     // Выход — только после taskkill: он ребёнок демона и с выходом демона гибнет раньше, чем дойдёт до внуков (t72).
     // Потолок — сумма худших ожиданий одного терминала: номер корня, сверка номера (t141), taskkill.
-    const cap = Effect.sleep(ownRoot.PID_WAIT_MS + ownRoot.QUERY_MS + TREE_KILL_MS + 1000);
+    const cap = Effect.sleep(CLOSED_MS);
     // Ожидание — не в потоке очереди: сигналы PidReady и Exited применяются и во время остановки, как в прежнем демоне.
     yield* Effect.forkChild(
       Effect.race(Fiber.awaitAll(trees), cap).pipe(Effect.andThen(Deferred.succeed(stopped, undefined))),
@@ -354,6 +361,30 @@ export const daemon = Effect.gen(function* () {
       s.over();
       yield* Effect.forkChild(rt.close);
     });
+
+  /**
+   * D-006: a tab closed by the command `kill` whose exit does not come. In legacy nothing limited that wait: the
+   * tab stayed in `list` for ever and a window that opened showed it again. When the limit is due the tab ends as
+   * one whose exit event was lost (D-004): `exit` to the windows, out of `list` and `sessions.json`, the lifetime
+   * closed outside the dispatcher — that kills the tree once more. The journal names the process that may still run.
+   */
+  const onClosedLimit = (s: TabHandle): Effect.Effect<void> =>
+    Effect.suspend(() => {
+      // No lifetime: the exit came first and ended the tab. The daemon stops: the descriptions stay for the next
+      // start, and the stop has its own limit.
+      if (!runtimes.get(s) || shuttingDown) return Effect.void;
+      log(
+        `терминал ${s.sid}: закрыт, а выхода нет ${CLOSED_MS} мс — вкладка закрыта, её процесс мог остаться: pid ${s.shell.pid() || 'неизвестен'}`,
+      );
+      return onExited(s, 0, true);
+    });
+
+  /** The command `kill`: the tab goes to `closing`, its tree is killed, and the wait for its exit gets a limit (D-006). */
+  const closeTab = (s: TabHandle): void => {
+    const entering = !closing(s.tab.life);
+    void s.terminate();
+    if (entering) runtimes.get(s)?.timers.start(CLOSED, CLOSED_MS);
+  };
 
   const onExited = (s: TabHandle, code: number, lost: boolean): Effect.Effect<void> =>
     Effect.gen(function* () {
@@ -485,7 +516,7 @@ export const daemon = Effect.gen(function* () {
             broadcast(k.msg);
             break;
           case 'Kill':
-            void tabOf(k.sid).terminate();
+            closeTab(tabOf(k.sid));
             break;
           case 'EndAsleep':
             yield* onExited(tabOf(k.sid), 0, false);
@@ -611,6 +642,7 @@ export const daemon = Effect.gen(function* () {
         return onExited(sig.s, sig.code, sig.lost);
       case 'Tab':
         if (sig.sig._tag === 'TimerFired' && sig.sig.name === NO_EXIT) return onNoExit(sig.s);
+        if (sig.sig._tag === 'TimerFired' && sig.sig.name === CLOSED) return onClosedLimit(sig.s);
         // After the limit of D-003 the process may still print and exit: the tab is over, that is not told to anybody.
         if (capped.has(sig.s)) return Effect.void;
         return Effect.sync(() => {
