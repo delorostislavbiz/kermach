@@ -517,7 +517,7 @@ forms), the two scenarios before S6. No structural slice.
 An intermediate soak build was made by the owner as the tag `next-v1.0.9-2.1` on `a58f0e7` (Electron 45.6.1, the
 steps S3–S5). The name `next-v1.0.9-3` is left for the cutover soak of the plan (S10).
 
-## 16. Plan 03, step S7 (5): nine groups of rules are pure functions (05.12, night)
+## 16. Plan 03, step S7 (5): the rules of a tab are pure functions (05.12, night)
 
 Done while the two questions of 15.4 wait: only what is needed with either answer — the groups as pure functions
 behind the `Session` shell. No structural slice.
@@ -536,10 +536,13 @@ behind the `Session` shell. No structural slice.
 | 5.7 | `be5a62d` | cache warm → `warm.ts` | 55 of 56 |
 | 5.8 | `c9414ca` | topic from the title, DA1 → `title.ts` | 24 of 25 |
 | 5.9 | `a0ff506` | input → `input.ts` | 27 of 27 |
+| 5.10 | `2c0e518` | the bookkeeping of the look at the turn line → `codex-busy.ts` (`lookBusyStep`, `busyResetStep`) | 16 of 17 |
+| 5.11 | `6320af6` | the size of a tab, the redraw jolt → `redraw.ts` | 34 of 35 |
+| 5.12 | `be4bf13` | OSC 9 of Codex, the conversation number from the rollout journals → `codex-rollout.ts` | 39 of 39 |
 
 Kept in every slice: its own commit and CI run; **no trace snapshot changed** (only snapshots of new tests were
 added); scenarios of the Effect daemon 78 of 78 on Node and on Electron locally before the push. Unit and domain
-tests: 558 → 656. `Session.ts`: 1 444 → 1 246 lines; what left it is rules, what stays is mostly the shell.
+tests: 558 → 699. `Session.ts`: 1 444 → 1 191 lines; what left it is rules, what stays is mostly the shell.
 
 Speed against `7920e31`, median of 5 runs, Electron-as-Node: after 5.4 — 20 MB of output 951 → 997 ms (spreads
 overlap), echo 0.41 → 0.41 ms; after 5.8 (DA1 is on the output path) — 1 023 → 1 006 ms, echo 0.41 → 0.41 ms.
@@ -552,7 +555,8 @@ there is one; a whole DA1 question is found one line before the check "is this t
 Every group has the same shape: a pure function takes a read-only view of the tab, the input and `now`, and returns
 `{ patch, actions }` — the fields of the tab that change and **one ordered list** of `TabAction`. `Session` does
 `Object.assign(this, patch)` and runs the list. The list today: `Log`, `Broadcast`, `Persist`, `LookBusy`,
-`StartTimer` (may repeat), `DropTimer`, `KillTree`, `Output`, `Feed`, `WritePty`, `WakeUp`, `SpawnWake`.
+`StartTimer` (may repeat), `DropTimer`, `KillTree`, `Output`, `Feed`, `WritePty`, `ResizePty`, `ResizeScreen`,
+`WakeUp`, `SpawnWake`.
 
 What turned out to matter:
 
@@ -578,12 +582,28 @@ What turned out to matter:
 - **My mutation runner lied towards "green"**: it took the line "Failed Tests N" for the summary, and a long output
   was cut at 1 MB. Fixed on 05.12. Red verdicts were always true; a "green" could be false, and every green was
   either closed with a test or shown unreachable by reading — so no rule was left unpinned because of it.
-- One flake of CI: the ported check `t1210-hooks` **on the legacy daemon** ("Stop with another conversation number
-  during a turn") failed once on `42ccca8`, which does not touch the legacy daemon; the re-run was green.
+- **The reading of the rollout journals was pinned by nothing in three places**: a journal that did not change
+  during the turn (t1057), a file whose first line is not `session_meta`, the folder in another case of letters.
+  One golden scenario now pins all three, and both daemons pass it.
+- **Three places of CI are not stable** — each failed on a commit that does not touch the code it checks, and
+  passed on a re-run of the same commit:
+  the ported check `t1210-hooks` **on the legacy daemon** ("Stop with another conversation number during a turn",
+  once, on `42ccca8`); a vitest worker that exited with code 1 during `channel-next.test.mts` on Electron-as-Node
+  (once, on `a0ff506`, no test failed); the updater channel check of the app smoke test — the state is right, but
+  Electron does not end with 0 (twice of three runs on `6320af6`; 7 of 7 locally). The last one now prints how
+  Electron ended.
+- One domain test failed once in 14 full local runs ("nothing of the tab fires after it", `test/domain/tab.test.mts`)
+  and not once in the next 12 full runs and 25 runs of the file. Not explained; I did not keep the output.
 
 ### 16.4 What is left in step 5
 
-- `resize` with the redraw jolt (`jolt`, `joltBack`, `altScrolled`) — reads the screen.
-- `onOsc9` + `codexRollout` — needs the file adapter with its result as a signal (15.3).
-- `lookBusy` — the bookkeeping of the busy timer (`busyTimer`, `busyDue`), still in the shell.
-- Then the structural slices of 15.4 — after the answer to the two questions.
+No rule of a tab is left in `Session`. What stays there is the shell: the process and its generations, the copy of
+the screen and what is read from it (`busyScreen`, `sleepBlock`, `altScrolled`, the rows for the input field), the
+files (`readRollouts`, the tail of the transcript, the version of Claude), subscribers and snapshots, timers, and
+the runner of the list of actions.
+
+Not done on purpose: `codexRollout` as a file adapter whose result comes back as a signal (15.3). It changes the
+order of effects — the number would be set one turn later than the state — so it belongs with the structural
+slices. Today the journals are read in the same turn, through `look`.
+
+Next are the structural slices of 15.4 — after the answer to the two questions.
