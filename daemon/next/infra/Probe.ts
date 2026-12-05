@@ -12,6 +12,11 @@ export interface DaemonProbeApi {
   readonly set: <T>(name: string, s: Set<T>) => Set<T>;
   /** Something whose size is worth watching and that the daemon does not write itself (timers, waits, subscribers). */
   readonly size: (name: string, read: () => number) => void;
+  /**
+   * Something that must hold after every turn of the dispatcher (docs/answers-03-r23.md §2). `broken` names what
+   * breaks it now; nothing — it holds.
+   */
+  readonly rule: (name: string, broken: () => readonly string[]) => void;
   /** A turn of the dispatcher starts and ends. */
   readonly enter: () => void;
   readonly leave: () => void;
@@ -25,6 +30,7 @@ export const noProbe: DaemonProbeApi = {
   map: (_name, m) => m,
   set: (_name, s) => s,
   size: nothing,
+  rule: nothing,
   enter: nothing,
   leave: nothing,
   write: nothing,

@@ -355,6 +355,7 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
   // dispatcher is a defect line in the journal, and `dispose` fails the test on it.
   let turns = 0;
   const sizes = new Map<string, () => number>();
+  const rules = new Map<string, () => readonly string[]>();
   const outside = (what: string): void => {
     if (turns === 0) log(`ДЕФЕКТ — запись вне хода диспетчера: ${what}`);
   };
@@ -400,8 +401,13 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
       return watched;
     },
     size: (name, read) => void sizes.set(name, read),
+    rule: (name, broken) => void rules.set(name, broken),
     enter: () => void turns++,
-    leave: () => void turns--,
+    // A rule of the daemon that does not hold after a turn is a defect line too.
+    leave: () => {
+      if (--turns > 0) return;
+      for (const [name, broken] of rules) for (const what of broken()) log(`ДЕФЕКТ — ${name}: ${what}`);
+    },
     write: outside,
   };
   const layer = Layer.mergeAll(

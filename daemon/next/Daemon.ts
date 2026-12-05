@@ -145,6 +145,18 @@ export const daemon = Effect.gen(function* () {
   probe.size('timers', () => [...runtimes.values()].reduce((n, rt) => n + rt.timers.names().length, 0));
   probe.size('pid waits', () => [...sessions.values()].reduce((n, s) => n + s.shell.waits(), 0));
   probe.size('subscribers', () => [...sessions.values()].reduce((n, s) => n + s.shell.attached(), 0));
+  // Every tab whose end is decided has a limit running (docs/answers-03-r23.md §2): a tab that is closed, or that
+  // left the list because its start failed, and still has its lifetime, waits for its exit under one of the limit
+  // timers (D-003, D-006). Without one its Scope and its pty could be held for ever. Not at the stop of the
+  // daemon: the stop has its own limit.
+  probe.rule('конец вкладки решён, а предела нет', () =>
+    shuttingDown
+      ? []
+      : [...runtimes]
+          .filter(([s]) => closing(s.tab.life) || sessions.get(s.sid) !== s)
+          .filter(([, rt]) => !rt.timers.names().some((n) => n === CLOSED || n === NO_EXIT))
+          .map(([s]) => `терминал ${s.sid}`),
+  );
   const hookToken = host.hookToken;
   const emit = (sig: Signal): void => void Queue.offerUnsafe(inbox, sig);
   const broadcast = (msg: unknown): void => {
@@ -328,6 +340,8 @@ export const daemon = Effect.gen(function* () {
           sessions.delete(s.sid);
           saveSessions();
           void s.terminate();
+          // D-003: a tab without a console may never get an exit either. The same limit.
+          runtimes.get(s)?.timers.start(NO_EXIT, NO_EXIT_MS);
           yield* checkIdle;
         }
         return fail(c, id, 'терминал не запустился: консоль не подключилась, попробуйте открыть вкладку ещё раз');
@@ -357,8 +371,11 @@ export const daemon = Effect.gen(function* () {
       const rt = runtimes.get(s);
       // No lifetime: the exit came first and ended the tab.
       if (!rt) return;
+      // The tab never got a console (its number is 0), or the wait for its number failed.
       log(
-        `терминал ${s.sid}: выхода нет ${NO_EXIT_MS} мс после сбоя ожидания номера — вкладка закрыта, её процесс и консоль отпущены`,
+        s.shell.pid()
+          ? `терминал ${s.sid}: выхода нет ${NO_EXIT_MS} мс после сбоя ожидания номера — вкладка закрыта, её процесс и консоль отпущены`
+          : `терминал ${s.sid}: консоль не подключилась, выхода нет ${NO_EXIT_MS} мс — вкладка закрыта, её консоль отпущена`,
       );
       capped.add(s);
       s.send({ _tag: 'End', code: 0, state: 'exited' });
