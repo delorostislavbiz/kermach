@@ -227,7 +227,8 @@ export const daemon = Effect.gen(function* () {
     // terminate — после pidReady (t1013): без номера он гасит только консоль. Отказ одного не роняет остальных.
     const trees = Promise.all(
       [...sessions.values()].map((s) =>
-        s.pidReady
+        s.shell
+          .pidReady()
           .catch(() => {})
           .then(() => s.terminate())
           .catch((e) => log(`терминал ${s.sid}: остановка дерева упала — ${(e && e.stack) || e}`)),
@@ -267,10 +268,10 @@ export const daemon = Effect.gen(function* () {
     Effect.gen(function* () {
       // Демон останавливается: дерево гасит shutdown, он ждёт тот же pidReady (t1013).
       if (shuttingDown) {
-        log(`терминал ${s.sid}: номер ${s.pty.pid || 'не появился'} уже при остановке демона — не открываю`);
+        log(`терминал ${s.sid}: номер ${s.shell.pid() || 'не появился'} уже при остановке демона — не открываю`);
         return fail(c, id, 'демон останавливается: терминал не открыт');
       }
-      if (!s.pty.pid) {
+      if (!s.shell.pid()) {
         log(`терминал ${s.sid} не запустился: ${s.desc.file} в ${s.desc.cwd} — консоль не подключилась`);
         if (sessions.get(s.sid) === s) {
           sessions.delete(s.sid);
@@ -283,12 +284,12 @@ export const daemon = Effect.gen(function* () {
       // Номер есть, но терминал уже вышел (Exited снял запись): открывать нечего.
       if (sessions.get(s.sid) !== s) {
         log(
-          `терминал ${s.sid} вышел раньше, чем ушёл ответ на create: ${s.desc.file} в ${s.desc.cwd}, pid ${s.pty.pid}`,
+          `терминал ${s.sid} вышел раньше, чем ушёл ответ на create: ${s.desc.file} в ${s.desc.cwd}, pid ${s.shell.pid()}`,
         );
         return fail(c, id, 'терминал вышел сразу после запуска');
       }
       s.pidKnown();
-      log(`открыл терминал ${s.sid}: ${s.desc.file} в ${s.desc.cwd}, pid ${s.pty.pid}`);
+      log(`открыл терминал ${s.sid}: ${s.desc.file} в ${s.desc.cwd}, pid ${s.shell.pid()}`);
       broadcast({ ev: 'created', session: s.info() });
       reply(c, id, { session: s.info() });
     });
@@ -408,7 +409,7 @@ export const daemon = Effect.gen(function* () {
         return s.attach(c.peer, id);
       }
       if (s && cmd === 'detach') {
-        s.subs.delete(c.peer);
+        s.shell.detach(c.peer);
         return reply(c, id);
       }
       if (s && cmd === 'resize') {
@@ -486,7 +487,7 @@ export const daemon = Effect.gen(function* () {
         return checkIdle;
       case 'Close':
         clients.delete(sig.c);
-        for (const s of sessions.values()) s.subs.delete(sig.c.peer);
+        for (const s of sessions.values()) s.shell.detach(sig.c.peer);
         return checkIdle;
       case 'Idle':
         idle = null;
@@ -541,7 +542,7 @@ export const daemon = Effect.gen(function* () {
           runtimes.set(s, rt);
           sessions.set(s.sid, s);
           saveSessions();
-          void s.pidReady.then(
+          void s.shell.pidReady().then(
             () => emit({ _tag: 'PidReady', c, id, s }),
             (err) => emit({ _tag: 'PidFail', c, id, s, err }),
           );

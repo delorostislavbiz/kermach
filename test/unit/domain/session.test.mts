@@ -216,7 +216,7 @@ describe('Session on a fake terminal process', () => {
     w.s.resize(120, 40);
     await settle(1000);
     expect(w.ptys.made[0]!.resizes.at(-1)).toEqual([120, 40]);
-    expect([w.s.screen.visible().cols, w.s.screen.visible().rows]).toEqual([120, 40]);
+    expect([w.s.shell.screen.visible().cols, w.s.shell.screen.visible().rows]).toEqual([120, 40]);
     expect(w.s.info()).toMatchObject({ cols: 120, rows: 40 });
   });
 
@@ -495,7 +495,7 @@ describe('Session on a fake terminal process', () => {
       const release = w.ptys.holdNextPid();
       w.s.input('\r');
       expect(w.ptys.made.length).toBe(2);
-      const waitOfSecond = w.s.pidReady;
+      const waitOfSecond = w.s.shell.pidReady();
       let ended = false;
       void waitOfSecond.then(() => (ended = true));
       await settle(30000);
@@ -781,7 +781,7 @@ describe('Session on a fake terminal process', () => {
       await settle();
       p.emit('one');
       await tick();
-      w.s.subs.delete(a);
+      w.s.shell.detach(a);
       p.emit('two');
       await tick();
       expect(dataOf(a)).toBe('one');
