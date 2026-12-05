@@ -592,8 +592,12 @@ What turned out to matter:
   (once, on `a0ff506`, no test failed); the updater channel check of the app smoke test — the state is right, but
   Electron does not end with 0 (twice of three runs on `6320af6`; 7 of 7 locally). The last one now prints how
   Electron ended.
-- One domain test failed once in 14 full local runs ("nothing of the tab fires after it", `test/domain/tab.test.mts`)
-  and not once in the next 12 full runs and 25 runs of the file. Not explained; I did not keep the output.
+- **One domain test depended on how busy the machine is** ("nothing of the tab fires after it",
+  `test/domain/tab.test.mts`): 1 of 51 runs alone, 1 of 10 with a second vitest beside it. The save of the list of
+  tabs reads the test clock when its fiber runs; under load that was after a step of ten seconds, so the trace said
+  `savedAt` 10.3 s instead of 1.0 s. The daemon was right both times. The test now lets the save happen at its own
+  time before the large steps (0 of 14 under the same load, no snapshot changed). Any domain test where a save falls
+  inside a large step of the clock can show the same; none other has so far.
 
 ### 16.4 What is left in step 5
 
