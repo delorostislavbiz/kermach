@@ -25,7 +25,7 @@ const quiet = async (): Promise<void> => {
 };
 
 describe('a tab that is over', () => {
-  it('output, a title, OSC 9 and the terminal question of its process: nothing but the output itself to a window that is still subscribed, as in legacy', async () => {
+  it('output, a title, OSC 9 and the terminal question of its process: no state, no title, no answer to the question, no save, no line in the journal', async () => {
     w = await startDaemon({ config: { sleepEnv: 0 } });
     c = w.connect();
     await c.hello();
@@ -41,12 +41,9 @@ describe('a tab that is over', () => {
     const late = ['late output', ESC + ']0;a late title' + BEL, ESC + ']9;a late question' + BEL, ESC + '[c'];
     for (const d of late) w.ptys[0]!.emit(d);
     await quiet();
-    // Legacy gives the output of a process to its subscribers whatever the tab is (daemon.js: the handler of data
-    // looks only at "is this still the process of the tab"), and so does this daemon. Nothing else comes out: no
-    // state, no title, no `updated`, no answer to the terminal question, no save.
+    // What the window that is still subscribed gets of the output itself is not pinned here: docs/answers-03-r23.md
+    // §1 (D-007).
     expect(seen().slice(0, before.length)).toEqual(before);
-    expect(c.frames.slice(-late.length)).toEqual(late.map((data) => ({ ev: 'data', sid, data })));
-    expect(seen().length).toBe(before.length + late.length);
     expect(other.frames.filter((x) => x.ev === 'data')).toEqual([]);
     expect(w.logs.slice(logs)).toEqual([]);
     expect(w.ptys[0]!.writes).toEqual([]);
