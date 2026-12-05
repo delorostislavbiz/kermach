@@ -272,6 +272,25 @@ describe('the menu of Codex before a conversation', () => {
   });
 });
 
+describe('the turn line of Codex after the kind of the tab was changed', () => {
+  it('a look that was due is forgotten with the kind: back as Codex, the line is looked at again', async () => {
+    const TURN = '\x1b[5;1HWorking \x1b[2m(3s • \x1b[0m\x1b[1mesc\x1b[0m\x1b[2m to interrupt)\x1b[0m';
+    const sid = await open({ file: 'codex.exe', args: [], meta: { kind: 'codex', codexSessionId: CONVERSATION } });
+    // The output asks for a look in 300 ms; the kind is changed before it comes.
+    await emit(TURN);
+    await c.ask({ cmd: 'update', sid, meta: { kind: 'claude' } });
+    await c.ask({ cmd: 'update', sid, meta: { kind: 'codex' } });
+    for (let i = 0; i < 8; i++) {
+      await emit(TURN);
+      await w.tick(300);
+      await w.settle();
+      await w.screensSettled();
+    }
+    await w.until('working by the turn line', () => states().some(([state]) => state === 'working'));
+    expect(states().at(-1)).toEqual(['working', 'screen']);
+  });
+});
+
 describe('the end of a tab', () => {
   it('nothing of the tab fires after it: no frame, no log line, no write in two minutes', async () => {
     await open({ file: 'codex.exe', args: [], meta: { kind: 'codex', codexSessionId: CONVERSATION } });

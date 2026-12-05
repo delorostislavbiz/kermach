@@ -11,7 +11,7 @@ import {
   CODEX_STOPPED,
   CODEX_STOPPED_ROWS,
 } from './state-rules.ts';
-import { lookBusy, type TabAction } from './actions.ts';
+import { dropTimer, lookBusy, startTimer, type TabAction } from './actions.ts';
 import { setState, type AgentModel } from './agent-state.ts';
 
 export interface BusyCell {
@@ -209,3 +209,45 @@ export function busyLook(tab: LookTab, screen: BusyScreen, now: number): LookSte
   if (step.wait >= 0) actions.push(lookBusy(step.wait));
   return { patch, actions };
 }
+
+/** The bookkeeping of the look at the turn line: the look that is due, when, and how many were started. */
+export interface BusyLookState {
+  /** The number of the look that is due; null — none. */
+  readonly busyTimer: number | null;
+  /** When that look is due, ms. */
+  readonly busyDue: number;
+  /** How many looks were started. */
+  readonly busyStarted: number;
+}
+
+export interface BusyLookStep {
+  readonly patch: { busyTimer?: number | null; busyDue?: number; busyStarted?: number };
+  readonly actions: readonly TabAction[];
+}
+
+const NO_LOOK: BusyLookStep = { patch: {}, actions: [] };
+
+/**
+ * Посмотреть строку хода Codex через ms (t609). Одна проверка на окно ms: вывод идёт кусками десятки раз в секунду.
+ * Стоящий таймер позже нужного — заменить (t634). busyReset между таймером и взглядом стирает номер — тогда взгляд
+ * устарел (t637).
+ */
+export function lookBusyStep(t: BusyLookState, ms: number, now: number): BusyLookStep {
+  const due = now + ms;
+  if (t.busyTimer && t.busyDue <= due) return NO_LOOK;
+  const seq = t.busyStarted + 1;
+  const start = startTimer('busy-timer', ms);
+  return {
+    patch: { busyStarted: seq, busyTimer: seq, busyDue: due },
+    actions: t.busyTimer ? [dropTimer('busy-timer'), start] : [start],
+  };
+}
+
+/** Забыть строку хода (t626): вид вкладки сменили с codex. */
+export const busyResetStep = (): {
+  readonly patch: { busyTimer: null; busyOn: number; busyOff: number; busySeen: boolean; busyRow: number };
+  readonly actions: readonly TabAction[];
+} => ({
+  patch: { busyTimer: null, busyOn: 0, busyOff: 0, busySeen: false, busyRow: -1 },
+  actions: [dropTimer('busy-timer')],
+});

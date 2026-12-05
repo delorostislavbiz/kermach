@@ -14,7 +14,7 @@ import path from 'node:path';
 import platform from '../../platform.js';
 import { tabEnv } from '../core/tab-env.ts';
 import { ptyArgs } from '../core/pty-args.ts';
-import { busyLook, type BusyScreen } from '../core/codex-busy.ts';
+import { busyLook, busyResetStep, lookBusyStep, type BusyScreen } from '../core/codex-busy.ts';
 import { makeKeepCursor, type KeepCursor } from '../core/keep-cursor.ts';
 import type { PtyApi, PtyHandle } from '../infra/Pty.ts';
 import type { ScreenApi, ScreensApi } from '../infra/Screen.ts';
@@ -928,28 +928,20 @@ export class Session {
    * Экран читается в колбэке пустой записи — к этому моменту весь вывод до него разобран.
    */
   private lookBusy(ms: number): void {
-    // Стоящий таймер позже нужного — заменить (t634).
-    const due = this.deps.now() + ms;
-    if (this.busyTimer) {
-      if (this.busyDue <= due) return;
-      this.drop('busy-timer');
-    }
-    // busyReset между таймером и колбэком стирает ссылку — тогда взгляд устарел (t637).
-    // Колбэк пустой записи только ставит сигнал: состояние меняет поток очереди, экран к этому времени разобран не меньше.
-    const t = ++this.busyStarted;
-    this.later('busy-timer', ms);
-    this.busyTimer = t;
-    this.busyDue = due;
+    const step = lookBusyStep(
+      { busyTimer: this.busyTimer, busyDue: this.busyDue, busyStarted: this.busyStarted },
+      ms,
+      this.deps.now(),
+    );
+    Object.assign(this, step.patch);
+    this.run(step.actions);
   }
 
   /** Забыть строку хода (t626): вид вкладки сменили с codex. */
   private busyReset(): void {
-    this.drop('busy-timer');
-    this.busyTimer = null;
-    this.busyOn = 0;
-    this.busyOff = 0;
-    this.busySeen = false;
-    this.busyRow = -1;
+    const step = busyResetStep();
+    Object.assign(this, step.patch);
+    this.run(step.actions);
   }
 
   /**
