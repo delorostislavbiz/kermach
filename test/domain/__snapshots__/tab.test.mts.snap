@@ -272,7 +272,7 @@ exports[`the turn line of Codex after the kind of the tab was changed > a look t
   "client 1 <- {"id":4,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"codex.exe","args":[],"meta":{"kind":"codex"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
   "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:01.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"codex.exe","args":[],"meta":{"kind":"codex"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
   "log "терминал <tab 1>: состояние нет → working (screen)"",
-  "client 1 <- {"ev":"state","sid":"<tab 1>","state":"working","by":"screen","at":"1970-01-01T00:00:01.500Z","unseen":false}",
+  "client 1 <- {"ev":"state","sid":"<tab 1>","state":"working","by":"screen","at":"1970-01-01T00:00:01.300Z","unseen":false}",
   "screen 1: normal "\\n\\n\\n\\nWorking (3s • esc to interrupt)"",
 ]
 `;

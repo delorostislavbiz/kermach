@@ -82,7 +82,7 @@ export interface World {
   serving: number;
   /** A hook event, as the receiver would hand it over. */
   readonly hook: (source: string, e: unknown, tabKey: string) => void;
-  /** Move the Effect clock. */
+  /** Move the Effect clock, sleeper by sleeper: whatever woke runs before the clock moves on. */
   readonly tick: (ms: number) => Promise<void>;
   /** Let the dispatcher and promises run on the real event loop. */
   readonly settle: (turns?: number) => Promise<void>;
@@ -168,6 +168,7 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
   let exit: Exit.Exit<void, unknown> | null = null;
   let bomb = '';
   const terms: any[] = [];
+  let parsing = 0;
   const gone = new Set<unknown>();
   const log = (m: string): void => {
     if (bomb && m.startsWith(bomb)) {
@@ -265,7 +266,25 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
       if (!onHook) throw new Error('the hook receiver does not listen');
       onHook(source, e, tabKey);
     },
-    tick: (ms) => rt.runPromise(TestClock.adjust(ms)),
+    // In steps, from one pending sleep to the next, and the forked fibers run before each step
+    // (answers-03-s7.md §4). One large adjust wakes every sleeper on the way, but a woken fiber reads the clock when
+    // it runs — on a busy machine that was after the whole adjust, and a save said 10.3 s instead of 1.0 s.
+    tick: async (ms) => {
+      const clock = await rt.runPromise(TestClock.testClockWith((c) => Effect.succeed(c)));
+      const target = clock.stateUnsafe().timestamp + ms;
+      for (;;) {
+        await settle();
+        const { timestamp, sleeps } = clock.stateUnsafe();
+        const due = sleeps.map(([at]) => at).find((at) => at > timestamp && at <= target);
+        const next = due === undefined ? target : due;
+        await rt.runPromise(TestClock.setTime(next));
+        if (next >= target) break;
+        // A sleeper woke before the end of the tick. If it asked a screen (xterm answers on its own scheduling),
+        // the answer belongs to this moment of the clock, not to the next one.
+        await turn();
+        if (parsing > 0) await w.screensSettled();
+      }
+    },
     settle,
     screensSettled: async () => {
       await Promise.all(terms.map((term) => new Promise<void>((r) => term.write('', () => r()))));
@@ -356,6 +375,15 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
       make: (so) => {
         const sc = screens.make(so);
         terms.push(sc.term);
+        // How many writes of the screens are not parsed yet: `tick` waits for them between its steps.
+        const write = sc.term.write.bind(sc.term);
+        sc.term.write = (data: unknown, done?: () => void) => {
+          parsing++;
+          write(data, () => {
+            parsing--;
+            done?.();
+          });
+        };
         // The screen of a tab that is over is given up while its last write may still wait: what it shows is not a fact.
         const dispose = sc.term.dispose.bind(sc.term);
         sc.term.dispose = () => {
