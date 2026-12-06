@@ -44,7 +44,7 @@ type Signal =
   | { readonly _tag: 'Exited'; readonly s: TabHandle; readonly code: number; readonly lost: boolean }
   // Всё, что меняет вкладку не из команды клиента (вывод и выход процесса, заголовок, OSC 9, сроки таймеров).
   | { readonly _tag: 'Tab'; readonly s: TabHandle; readonly sig: TabSignal }
-  | { readonly _tag: 'Hook'; readonly source: string; readonly e: any; readonly tabKey: string }
+  | { readonly _tag: 'Hook'; readonly source: string; readonly e: unknown; readonly tabKey: string }
   | { readonly _tag: 'Save' }
   | { readonly _tag: 'Look'; readonly what: 'sleep' | 'warm' };
 

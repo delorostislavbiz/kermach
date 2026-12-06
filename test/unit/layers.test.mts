@@ -73,7 +73,8 @@ describe('core/', () => {
     const imports = files('core').flatMap((f) =>
       [...code(f).matchAll(/import\s+(type\s+)?([^;]*?)\s+from\s+'effect(\/[^']*)?'/g)].map((m) => `${f}: ${m[2]}`),
     );
-    expect(imports).toEqual(['core/protocol.ts: { Schema }']);
+    // Two files: what the daemon sends (protocol.ts) and the hook edge (hook-body.ts, plan 03 S8).
+    expect(imports.sort()).toEqual(['core/hook-body.ts: { Schema }', 'core/protocol.ts: { Schema }']);
   });
 });
 

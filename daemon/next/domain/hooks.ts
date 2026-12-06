@@ -1,6 +1,7 @@
 // Domain (plan 7.3): a hook event goes to its tab. Ported from `onHook` of daemon/daemon.js; Russian comments and
 // ticket numbers kept. Here only the choice of the tab; what the event does to the tab is the pure
 // core/hook-step.ts, in `update` (core/update.ts). The Codex rollout fallback (t777) is core/codex-rollout.ts.
+import { isHookBodyError, readHookBody } from '../core/hook-body.ts';
 import { lastReply } from '../core/hook-talk.ts';
 import type { LogFn } from '../infra/Log.ts';
 import type { TabFilesApi } from '../infra/TabFiles.ts';
@@ -20,8 +21,11 @@ export interface HookCtx {
  * Ключ есть, а вкладки нет — событие отбрасывается: процесс закрытой вкладки не должен зажигать чужую.
  * Ключа нет (Claude не подставил переменную) — вкладка по session_id, как до ключей.
  */
-export function onHook(ctx: HookCtx, source: string, e: any, tabKey: string): void {
+export function onHook(ctx: HookCtx, source: string, raw: unknown, tabKey: string): void {
   const { log } = ctx;
+  // The edge (plan 03 S8): the body is read once, here, by its Schema (core/hook-body.ts).
+  const e = readHookBody(raw);
+  if (isHookBodyError(e)) return log(`приёмник: ${source} — тело хука не объект (null), отброшено`);
   const event = String(e.hook_event_name || '');
   const sessionId = String(e.session_id || '');
   const bySession = sessionId

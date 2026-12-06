@@ -88,20 +88,22 @@ describe('a hook body that is not an object', () => {
   });
 });
 
+// divergence: D-008
 describe('a hook body that is null', () => {
-  // The line of the journal is not pinned here: today it is the line of an unhandled error with a stack («Cannot
-  // read properties of null»), and the Schema of the hook edge gives it a line of its own (plan 03 S8).
+  // Legacy crashed into the journal here («необработанная ошибка: TypeError: Cannot read properties of null…» with a
+  // stack); the Schema of the hook edge refuses the body with a line of its own.
   it.each([
     ['with the key of a tab', undefined],
     ['without a key', ''],
   ] as [string, string | undefined][])(
-    '%s: nothing is told to the windows, the tab is as it was, the daemon goes on',
+    '%s: one line in the journal, nothing is told to the windows, the tab is as it was, the daemon goes on',
     async (_name, key) => {
       traced = false;
       await start();
       const before = told(await info());
-      const f = c.frames.length;
+      const [f, l] = [c.frames.length, w.logs.length];
       await hook('claude', null, key);
+      expect(w.logs.slice(l)).toEqual(['приёмник: claude — тело хука не объект (null), отброшено']);
       expect(c.frames.slice(f).filter((x) => x.ev)).toEqual([]);
       expect(told(await info())).toEqual(before);
       await hook('claude', { hook_event_name: 'UserPromptSubmit', session_id: A }, key);

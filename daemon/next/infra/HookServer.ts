@@ -10,7 +10,7 @@ import type { LogFn } from './Log.ts';
 
 export interface HookServerApi {
   /** Start listening on a free local port. The answer is the port; 0 — no port was given, the daemon works without hooks. */
-  readonly listen: (onHook: (source: string, e: any, tabKey: string) => void) => Effect.Effect<number>;
+  readonly listen: (onHook: (source: string, e: unknown, tabKey: string) => void) => Effect.Effect<number>;
   readonly close: () => void;
 }
 
@@ -50,7 +50,7 @@ export function liveHookServer(o: { readonly log: LogFn; readonly token: string 
               req.on('end', () => {
                 res.writeHead(200);
                 res.end();
-                let e: any;
+                let e: unknown;
                 try {
                   e = JSON.parse(body);
                 } catch {

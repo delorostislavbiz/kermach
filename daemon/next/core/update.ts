@@ -13,6 +13,7 @@ import { busyLook, busyResetStep, lookBusyStep, type BusyScreen } from './codex-
 import { BUSY_LOOK_MS, DA1_MS, DA1_REPLY } from './state-rules.ts';
 import { kindChanged, runsChanged, setState as nextState, titleSignal, type AgentModel } from './agent-state.ts';
 import { logLine, lookBusy, output, writePty, type Command } from './commands.ts';
+import type { HookBody } from './hook-body.ts';
 import { hookStep } from './hook-step.ts';
 import { mayWarm } from './warm.ts';
 import { feedStep } from './input.ts';
@@ -69,7 +70,7 @@ export type TabMsg =
   /** Окно узнало агента в простом терминале или его выход (t1858). */
   | { readonly _tag: 'SetRuns'; readonly kind: unknown }
   /** A hook event of this tab; `reply` — the tail of the transcript, if it had to be read. */
-  | { readonly _tag: 'Hook'; readonly source: string; readonly e: unknown; readonly reply: string | undefined }
+  | { readonly _tag: 'Hook'; readonly source: string; readonly e: HookBody; readonly reply: string | undefined }
   /** The looks of the daemon: is it time to put the tab to sleep, to warm its cache. */
   | { readonly _tag: 'MaySleep' }
   | { readonly _tag: 'MayWarm' }
@@ -330,7 +331,7 @@ const onTimer = (tab: Tab, name: string, env: TabEnv): Step => {
 };
 
 /** A hook event of this tab (domain/hooks.ts chose the tab): the rules are core/hook-step.ts. */
-const onHook = (tab: Tab, source: string, e: unknown, reply: string | undefined, env: TabEnv): Step => {
+const onHook = (tab: Tab, source: string, e: HookBody, reply: string | undefined, env: TabEnv): Step => {
   const step = hookStep(
     {
       ...viewOf(tab, env),

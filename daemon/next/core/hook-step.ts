@@ -8,6 +8,7 @@
 // Tests: test/domain/hooks.test.mts (through the whole daemon), test/unit/core/hook-step.test.mts.
 import { broadcast, logLine, persist, type Command } from './commands.ts';
 import { setState, type AgentModel } from './agent-state.ts';
+import type { HookBody } from './hook-body.ts';
 import { CMD_SECRETS_MAX, cmdSecretValues, permOf, talkOf } from './hook-talk.ts';
 import { SETTLE_MS } from './state-rules.ts';
 import { tabInfo, type TabView } from './tab-info.ts';
@@ -59,7 +60,7 @@ export interface HookStep {
  * Событие хука во вкладке, которой оно принадлежит.
  * `reply` — хвост журнала разговора, если его пришлось читать (Stop без last_assistant_message); читает вызывающий.
  */
-export function hookStep(tab: HookTab, source: string, e: any, at: HookTimes, reply?: string): HookStep {
+export function hookStep(tab: HookTab, source: string, e: HookBody, at: HookTimes, reply?: string): HookStep {
   let t = tab;
   const patch: Record<string, unknown> = {};
   const actions: Command[] = [];
@@ -175,7 +176,7 @@ export function hookStep(tab: HookTab, source: string, e: any, at: HookTimes, re
     event === 'UserPromptSubmit'
       ? e.prompt
       : event === 'PermissionRequest' && e.tool_input && typeof e.tool_input === 'object'
-        ? e.tool_input.command
+        ? (e.tool_input as { command?: unknown }).command
         : null;
   // A copy: the set of the tab is not touched, the order "the oldest first" is kept by delete + add.
   const secrets = new Set(t.cmdSecrets);

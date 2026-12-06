@@ -5,6 +5,7 @@
 // legacy the same function read the file itself.
 // Unit tests: test/unit/core/hook-talk.test.mts runs the same cases on this module and on the legacy text.
 import secrets from '../../secrets.js';
+import type { HookBody } from './hook-body.ts';
 
 const { hideSecrets, hideKnown } = secrets;
 
@@ -16,9 +17,9 @@ export const CMD_SECRETS_MAX = 64;
  * Окно пишет это тому, кто запустил скрытую вкладку: «просит разрешение», а не «ждёт ответа». Другие события — пусто.
  * known (t1898) — значения, скрытые в командах этой вкладки: просьба человека даёт токен, команда агента его повторяет.
  */
-export function permOf(event: string, e: any, known: Set<string> | null = null): { tool?: string; what?: string } {
+export function permOf(event: string, e: HookBody, known: Set<string> | null = null): { tool?: string; what?: string } {
   if (event !== 'PermissionRequest') return {};
-  const inp = e.tool_input && typeof e.tool_input === 'object' ? e.tool_input : {};
+  const inp: Record<string, any> = e.tool_input && typeof e.tool_input === 'object' ? e.tool_input : {};
   // AskUserQuestion (t1483): what — текст первого вопроса, его дашборд пишет «Задал вопрос: …».
   const q =
     Array.isArray(inp.questions) && inp.questions[0] && typeof inp.questions[0].question === 'string'
@@ -44,7 +45,7 @@ export function permOf(event: string, e: any, known: Set<string> | null = null):
  */
 export function talkOf(
   event: string,
-  e: any,
+  e: HookBody,
   known: Set<string> | null = null,
   /** The last reply found in the tail of the transcript (`lastReply`): used when the event carries no text. */
   reply?: string,
