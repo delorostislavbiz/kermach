@@ -47,8 +47,8 @@ legacy there (21.9 ms against 23.75 ms, report §28.5), so a tab that feels lagg
   is 1.6 times slower than legacy with windows on tabs that pour output). Superseded the same day. Its hours do not
   count toward the soak (`docs/answers-03-r28.md` §1). How many hours it was used, and with what, was not written
   down by anyone: no memory line and no finding exist for this build.
-- **06.12.2026, `next-v1.0.9-4`.** Published at 19:14 on `e27abd5`, before the answer r28 named the tag: the same
+- **06.12.2026, `next-v1.0.9-4`.** Published at 19:12 on `e27abd5`, before the answer r28 named the tag: the same
   commit and the same daemon as `-3.1`. It stays; it is not a soak build of its own.
 - **06.12.2026, `next-v1.0.9-3.1`.** The soak build with the scheduler fix (`309baba`), on `e27abd5`: the daemon is
-  the code of `9faa627`. **The soak clock starts here.** The tag is pushed by the owner of the machine; it was asked for on 06.12 at 19:40 and is not on yet as this line is
+  the code of `9faa627`. **The soak clock starts here.** The tag is pushed by the owner of the machine; it was asked for on the evening of 06.12 and is not on yet as this line is
   written — the day and the hour go here when it is.

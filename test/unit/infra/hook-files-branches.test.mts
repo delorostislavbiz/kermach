@@ -131,6 +131,33 @@ describe.skipIf(process.platform !== 'win32')('makeCodexHookArgs: where node is 
       expect(fs.statSync(node).ino).toBe(fs.statSync(path.join(dir, 'node.exe')).ino);
     }
   });
+
+  // CI and the machine of the executor both keep 8.3 names (the line above says so), so the branch «& "path"» ran
+  // on no machine. Here it is reached on every one: the shell that is asked for the short name is not there.
+  it('the short name cannot be asked for: a line about it, the line of «no 8.3 name», the command is «& "path"»', () => {
+    const dir = path.join(DIR, 'with space 2');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'node.exe'), '');
+    process.env.PATH = dir;
+    const shell = process.env.ComSpec;
+    process.env.ComSpec = path.join(DIR, 'no-such-shell.exe');
+    try {
+      const w = world();
+      const args = w.files.makeCodexHookArgs();
+      const command = JSON.parse(/command=("(?:[^"\\]|\\.)*")/.exec(args[1] ?? '')?.[1] ?? '""') as string;
+      const node = path.join(dir, 'node.exe');
+      expect(w.logs.length).toBe(2);
+      expect(w.logs[0]).toMatch(/^короткое имя .+node\.exe не узнал: Error: /);
+      expect(w.logs[0]).toContain(node);
+      expect(w.logs[1]).toBe(
+        `у ${node} нет короткого имени 8.3 — хук Codex через «& "путь"», он сработает только в PowerShell`,
+      );
+      expect(command.startsWith(`& "${node.replace(/\\/g, '/')}" `)).toBe(true);
+    } finally {
+      if (shell === undefined) delete process.env.ComSpec;
+      else process.env.ComSpec = shell;
+    }
+  });
 });
 
 // A Codex that knows our hooks. It takes the names of the events and the command of the hook from its environment,

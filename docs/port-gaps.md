@@ -190,7 +190,7 @@ the line:
 | 1793 | create не закончен | `domain/life.test.mts` |
 | 2123 | от вкладки …, которой нет, — отброшено | `domain/hooks.test.mts` |
 
-**The branch does more than write the line — 9, each has a test now.**
+**The branch does more than write the line — 10, each has a test now.**
 
 | `daemon.js` | The line | What the branch does besides | The test |
 |---|---|---|---|
@@ -201,6 +201,7 @@ the line:
 | 2326 | crossSessionInbound: … из settings.json человека | `accept` is NOT written over the choice of the user | the same |
 | 2332 | не записал …hooks-settings.json — Claude будет без хуков | an empty path is answered in `hello` | the same |
 | 2366 | нет короткого имени 8.3 | the command of the Codex hook starts with `& "path"` | the same — see below |
+| 2364 | короткое имя … не узнал | goes on to the branch of 2366 | the same — see below |
 | 2383 | node.exe в PATH не найден | no flags of the hook: Codex runs without hooks | the same |
 | 2506 | Codex … сменил формулу хэша хука | the check answers `fixed`, the flags carry the hash of Codex | the same |
 
@@ -214,11 +215,14 @@ swaps the handler of the start («упал», exit 1) for the one that only writ
 it listens; next swaps it when the pipe is taken. An error thrown from a callback between the two is a line and a
 daemon that goes on in legacy, and «упал» with exit 1 in next.
 
-The test of 2366 pins a branch only on a volume that keeps no 8.3 names; where the temp folder has them it pins
-the other branch (the short name is the start of the command). Which one a machine has cannot be chosen by a test.
+The first test of 2366 pins a branch only on a volume that keeps no 8.3 names; where the temp folder has them it
+pins the other branch (the short name is the start of the command), and it prints which one ran. CI and the
+machine of the executor both keep 8.3 names, so since `docs/answers-03-r28.md` §6 a second test reaches the branch
+on every machine: the shell that is asked for the short name is not there (`ComSpec` names a missing file). It
+pins the line of 2364 too.
 The `ok` state of the check of the Codex hook had no test either (only `off` had); it has one now.
 
-**Journal only — 6, not pinned.** The branch catches a failure, writes the line and goes on; nothing else differs.
+**Journal only — 5, not pinned** (6 until the test of 2364). The branch catches a failure, writes the line and goes on; nothing else differs.
 
 | `daemon.js` | The line | In `daemon/next/` |
 |---|---|---|
@@ -226,7 +230,6 @@ The `ok` state of the check of the Codex hook had no test either (only `off` had
 | 433 | сокет ввода node-pty не закрыт | `infra/Pty.ts` `releasePty` |
 | 603 | ввод не дошёл (…) | `infra/Pty.ts`, the `error` listener of the input socket |
 | 1615 | не записал ключ канала … — окна не подключатся | `infra/Host.ts` `writeKey` |
-| 2364 | короткое имя … не узнал | `infra/HookFiles.ts` `codexHookNode`; goes on to the branch of 2366 |
 | 2427 | codex app-server …: taskkill дерева — код … | `infra/HookFiles.ts` `codexAsk` |
 
 **Found by mutations and not by this index** (`docs/migration-02-report.md` §28), **pinned since**
