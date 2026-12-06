@@ -1,0 +1,1839 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`a hook body that is not an object > a number, with the key of a tab > the state of the tab 1`] = `""`;
+
+exports[`a hook body that is not an object > a number, with the key of a tab > what came out 1`] = `
+{
+  "frames": [
+    {
+      "ev": "hook",
+      "hook": {
+        "at": "1970-01-01T00:00:00.000Z",
+        "event": "",
+        "sessionId": "",
+        "source": "claude",
+      },
+      "sid": "<sid>",
+    },
+  ],
+  "logs": [],
+}
+`;
+
+exports[`a hook body that is not an object > a number, with the key of a tab 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"claude.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"}}",
+  "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"},"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"UserPromptSubmit","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"}}",
+  "log "терминал <tab 1>: состояние нет → working (hook)"",
+  "client 1 <- {"ev":"state","sid":"<tab 1>","state":"working","by":"hook","at":"1970-01-01T00:00:00.000Z","unseen":false}",
+  "client 1 <- {"id":4,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"UserPromptSubmit","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"},"state":"working","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
+  "screen 1: normal """,
+]
+`;
+
+exports[`a hook body that is not an object > a number, without a key > what came out 1`] = `
+{
+  "frames": [],
+  "logs": [
+    "приёмник: claude  без вкладки, session_id нет",
+  ],
+}
+`;
+
+exports[`a hook body that is not an object > a number, without a key 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"claude.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "log "приёмник: claude  без вкладки, session_id нет"",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"UserPromptSubmit","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"}}",
+  "log "терминал <tab 1>: состояние нет → working (hook)"",
+  "client 1 <- {"ev":"state","sid":"<tab 1>","state":"working","by":"hook","at":"1970-01-01T00:00:00.000Z","unseen":false}",
+  "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"UserPromptSubmit","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"},"state":"working","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
+  "screen 1: normal """,
+]
+`;
+
+exports[`a hook body that is not an object > a string, with the key of a tab > the state of the tab 1`] = `""`;
+
+exports[`a hook body that is not an object > a string, with the key of a tab > what came out 1`] = `
+{
+  "frames": [
+    {
+      "ev": "hook",
+      "hook": {
+        "at": "1970-01-01T00:00:00.000Z",
+        "event": "",
+        "sessionId": "",
+        "source": "claude",
+      },
+      "sid": "<sid>",
+    },
+  ],
+  "logs": [],
+}
+`;
+
+exports[`a hook body that is not an object > a string, with the key of a tab 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"claude.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"}}",
+  "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"},"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"UserPromptSubmit","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"}}",
+  "log "терминал <tab 1>: состояние нет → working (hook)"",
+  "client 1 <- {"ev":"state","sid":"<tab 1>","state":"working","by":"hook","at":"1970-01-01T00:00:00.000Z","unseen":false}",
+  "client 1 <- {"id":4,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"UserPromptSubmit","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"},"state":"working","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
+  "screen 1: normal """,
+]
+`;
+
+exports[`a hook body that is not an object > an array, with the key of a tab > the state of the tab 1`] = `""`;
+
+exports[`a hook body that is not an object > an array, with the key of a tab > what came out 1`] = `
+{
+  "frames": [
+    {
+      "ev": "hook",
+      "hook": {
+        "at": "1970-01-01T00:00:00.000Z",
+        "event": "",
+        "sessionId": "",
+        "source": "claude",
+      },
+      "sid": "<sid>",
+    },
+  ],
+  "logs": [],
+}
+`;
+
+exports[`a hook body that is not an object > an array, with the key of a tab 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"claude.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"}}",
+  "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"},"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"UserPromptSubmit","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"}}",
+  "log "терминал <tab 1>: состояние нет → working (hook)"",
+  "client 1 <- {"ev":"state","sid":"<tab 1>","state":"working","by":"hook","at":"1970-01-01T00:00:00.000Z","unseen":false}",
+  "client 1 <- {"id":4,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"UserPromptSubmit","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"},"state":"working","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
+  "screen 1: normal """,
+]
+`;
+
+exports[`a hook body that is not an object > an array, without a key > what came out 1`] = `
+{
+  "frames": [],
+  "logs": [
+    "приёмник: claude  без вкладки, session_id нет",
+  ],
+}
+`;
+
+exports[`a hook body that is not an object > an array, without a key 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"claude.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "log "приёмник: claude  без вкладки, session_id нет"",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"UserPromptSubmit","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"}}",
+  "log "терминал <tab 1>: состояние нет → working (hook)"",
+  "client 1 <- {"ev":"state","sid":"<tab 1>","state":"working","by":"hook","at":"1970-01-01T00:00:00.000Z","unseen":false}",
+  "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"UserPromptSubmit","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"},"state":"working","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
+  "screen 1: normal """,
+]
+`;
+
+exports[`a hook body that is not an object > null, with the key of a tab > the state of the tab 1`] = `""`;
+
+exports[`a hook body that is not an object > null, with the key of a tab > what came out 1`] = `
+{
+  "frames": [],
+  "logs": [
+    "необработанная ошибка: TypeError: Cannot read properties of null (reading 'hook_event_name')",
+  ],
+}
+`;
+
+exports[`a hook body that is not an object > null, with the key of a tab 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"claude.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "log "необработанная ошибка: TypeError: Cannot read properties of null (reading 'hook_event_name')"",
+  "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"UserPromptSubmit","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"}}",
+  "log "терминал <tab 1>: состояние нет → working (hook)"",
+  "client 1 <- {"ev":"state","sid":"<tab 1>","state":"working","by":"hook","at":"1970-01-01T00:00:00.000Z","unseen":false}",
+  "client 1 <- {"id":4,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"UserPromptSubmit","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"},"state":"working","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
+  "screen 1: normal """,
+]
+`;
+
+exports[`a hook body that is not an object > null, without a key > what came out 1`] = `
+{
+  "frames": [],
+  "logs": [
+    "необработанная ошибка: TypeError: Cannot read properties of null (reading 'hook_event_name')",
+  ],
+}
+`;
+
+exports[`a hook body that is not an object > null, without a key 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"claude.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "log "необработанная ошибка: TypeError: Cannot read properties of null (reading 'hook_event_name')"",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"UserPromptSubmit","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"}}",
+  "log "терминал <tab 1>: состояние нет → working (hook)"",
+  "client 1 <- {"ev":"state","sid":"<tab 1>","state":"working","by":"hook","at":"1970-01-01T00:00:00.000Z","unseen":false}",
+  "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"UserPromptSubmit","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"},"state":"working","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
+  "screen 1: normal """,
+]
+`;
+
+exports[`a hook body that is not an object > true, with the key of a tab > the state of the tab 1`] = `""`;
+
+exports[`a hook body that is not an object > true, with the key of a tab > what came out 1`] = `
+{
+  "frames": [
+    {
+      "ev": "hook",
+      "hook": {
+        "at": "1970-01-01T00:00:00.000Z",
+        "event": "",
+        "sessionId": "",
+        "source": "claude",
+      },
+      "sid": "<sid>",
+    },
+  ],
+  "logs": [],
+}
+`;
+
+exports[`a hook body that is not an object > true, with the key of a tab 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"claude.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"}}",
+  "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"},"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"UserPromptSubmit","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"}}",
+  "log "терминал <tab 1>: состояние нет → working (hook)"",
+  "client 1 <- {"ev":"state","sid":"<tab 1>","state":"working","by":"hook","at":"1970-01-01T00:00:00.000Z","unseen":false}",
+  "client 1 <- {"id":4,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"UserPromptSubmit","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"},"state":"working","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
+  "screen 1: normal """,
+]
+`;
+
+exports[`a hook body with fields of other types > Codex — the end of a Codex turn: the reply is an object > the tab 1`] = `
+{
+  "hook": {
+    "at": "1970-01-01T00:00:00.000Z",
+    "event": "Stop",
+    "sessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "source": "codex",
+  },
+  "meta": {
+    "kind": "codex",
+  },
+  "prompt": null,
+  "reply": null,
+  "state": "done",
+  "stateAt": "1970-01-01T00:00:00.000Z",
+  "unseen": true,
+}
+`;
+
+exports[`a hook body with fields of other types > Codex — the end of a Codex turn: the reply is an object > what came out 1`] = `
+{
+  "frames": [
+    {
+      "ev": "hook",
+      "hook": {
+        "at": "1970-01-01T00:00:00.000Z",
+        "event": "Stop",
+        "sessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+        "source": "codex",
+      },
+      "sid": "<sid>",
+    },
+    {
+      "at": "1970-01-01T00:00:00.000Z",
+      "by": "hook",
+      "ev": "state",
+      "sid": "<sid>",
+      "state": "done",
+      "unseen": true,
+    },
+  ],
+  "logs": [
+    "терминал <sid>: состояние нет → done (hook)",
+  ],
+}
+`;
+
+exports[`a hook body with fields of other types > Codex — the end of a Codex turn: the reply is an object 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"codex.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"codex.exe","args":[],"meta":{"kind":"codex"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: codex.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"codex.exe","args":[],"meta":{"kind":"codex"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"codex.exe","args":[],"meta":{"kind":"codex"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"codex"}}",
+  "log "терминал <tab 1>: состояние нет → done (hook)"",
+  "client 1 <- {"ev":"state","sid":"<tab 1>","state":"done","by":"hook","at":"1970-01-01T00:00:00.000Z","unseen":true}",
+  "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"codex.exe","args":[],"meta":{"kind":"codex"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"codex"},"state":"done","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":true,"runs":"","runsKind":""}]}",
+  "screen 1: normal """,
+]
+`;
+
+exports[`a hook body with fields of other types > Codex — the start of a Codex conversation: the number is a number > the tab 1`] = `
+{
+  "hook": null,
+  "meta": {
+    "kind": "codex",
+  },
+  "prompt": null,
+  "reply": null,
+  "state": "",
+  "stateAt": "",
+  "unseen": false,
+}
+`;
+
+exports[`a hook body with fields of other types > Codex — the start of a Codex conversation: the number is a number > what came out 1`] = `
+{
+  "frames": [],
+  "logs": [],
+}
+`;
+
+exports[`a hook body with fields of other types > Codex — the start of a Codex conversation: the number is a number 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"codex.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"codex.exe","args":[],"meta":{"kind":"codex"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: codex.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"codex.exe","args":[],"meta":{"kind":"codex"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"codex.exe","args":[],"meta":{"kind":"codex"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"codex.exe","args":[],"meta":{"kind":"codex"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
+  "screen 1: normal """,
+]
+`;
+
+exports[`a hook body with fields of other types > Codex — the start of a Codex conversation: the source is a number > the tab 1`] = `
+{
+  "hook": null,
+  "meta": {
+    "codexSessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "kind": "codex",
+  },
+  "prompt": null,
+  "reply": null,
+  "state": "",
+  "stateAt": "",
+  "unseen": false,
+}
+`;
+
+exports[`a hook body with fields of other types > Codex — the start of a Codex conversation: the source is a number > what came out 1`] = `
+{
+  "frames": [
+    {
+      "ev": "updated",
+      "session": {
+        "hook": null,
+        "meta": {
+          "codexSessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+          "kind": "codex",
+        },
+        "prompt": null,
+        "reply": null,
+        "state": "",
+        "stateAt": "",
+        "unseen": false,
+      },
+    },
+  ],
+  "logs": [
+    "вкладка <sid>: разговор Codex нет → aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa (SessionStart 5)",
+  ],
+}
+`;
+
+exports[`a hook body with fields of other types > Codex — the start of a Codex conversation: the source is a number 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"codex.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"codex.exe","args":[],"meta":{"kind":"codex"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: codex.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"codex.exe","args":[],"meta":{"kind":"codex"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"codex.exe","args":[],"meta":{"kind":"codex"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "log "вкладка <tab 1>: разговор Codex нет → <tab 2> (SessionStart 5)"",
+  "client 1 <- {"ev":"updated","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"codex.exe","args":[],"meta":{"kind":"codex","codexSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"codex.exe","args":[],"meta":{"kind":"codex","codexSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
+  "screen 1: normal """,
+]
+`;
+
+exports[`a hook body with fields of other types > agent_id is an object > the tab 1`] = `
+{
+  "hook": {
+    "at": "1970-01-01T00:00:00.000Z",
+    "event": "UserPromptSubmit",
+    "sessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "source": "claude",
+  },
+  "meta": {
+    "claudeSessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "kind": "claude",
+  },
+  "prompt": null,
+  "reply": null,
+  "state": "working",
+  "stateAt": "1970-01-01T00:00:00.000Z",
+  "unseen": false,
+}
+`;
+
+exports[`a hook body with fields of other types > agent_id is an object > what came out 1`] = `
+{
+  "frames": [
+    {
+      "ev": "hook",
+      "hook": {
+        "at": "1970-01-01T00:00:00.000Z",
+        "event": "UserPromptSubmit",
+        "sessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+        "source": "claude",
+      },
+      "sid": "<sid>",
+    },
+    {
+      "at": "1970-01-01T00:00:00.000Z",
+      "by": "hook",
+      "ev": "state",
+      "sid": "<sid>",
+      "state": "working",
+      "unseen": false,
+    },
+  ],
+  "logs": [
+    "терминал <sid>: состояние нет → working (hook)",
+  ],
+}
+`;
+
+exports[`a hook body with fields of other types > agent_id is an object 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"claude.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"UserPromptSubmit","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"}}",
+  "log "терминал <tab 1>: состояние нет → working (hook)"",
+  "client 1 <- {"ev":"state","sid":"<tab 1>","state":"working","by":"hook","at":"1970-01-01T00:00:00.000Z","unseen":false}",
+  "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"UserPromptSubmit","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"},"state":"working","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
+  "screen 1: normal """,
+]
+`;
+
+exports[`a hook body with fields of other types > an event nobody knows, with every field crooked > the tab 1`] = `
+{
+  "hook": {
+    "at": "1970-01-01T00:00:00.000Z",
+    "event": "Whatever",
+    "sessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "source": "claude",
+  },
+  "meta": {
+    "claudeSessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "kind": "claude",
+  },
+  "prompt": null,
+  "reply": null,
+  "state": "",
+  "stateAt": "",
+  "unseen": false,
+}
+`;
+
+exports[`a hook body with fields of other types > an event nobody knows, with every field crooked > what came out 1`] = `
+{
+  "frames": [
+    {
+      "ev": "hook",
+      "hook": {
+        "at": "1970-01-01T00:00:00.000Z",
+        "event": "Whatever",
+        "sessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+        "source": "claude",
+      },
+      "sid": "<sid>",
+    },
+  ],
+  "logs": [],
+}
+`;
+
+exports[`a hook body with fields of other types > an event nobody knows, with every field crooked 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"claude.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"Whatever","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"}}",
+  "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"Whatever","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"},"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
+  "screen 1: normal """,
+]
+`;
+
+exports[`a hook body with fields of other types > fields nobody knows > the tab 1`] = `
+{
+  "hook": {
+    "at": "1970-01-01T00:00:00.000Z",
+    "event": "UserPromptSubmit",
+    "sessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "source": "claude",
+  },
+  "meta": {
+    "claudeSessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "kind": "claude",
+  },
+  "prompt": null,
+  "reply": null,
+  "state": "working",
+  "stateAt": "1970-01-01T00:00:00.000Z",
+  "unseen": false,
+}
+`;
+
+exports[`a hook body with fields of other types > fields nobody knows > what came out 1`] = `
+{
+  "frames": [
+    {
+      "ev": "hook",
+      "hook": {
+        "at": "1970-01-01T00:00:00.000Z",
+        "event": "UserPromptSubmit",
+        "sessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+        "source": "claude",
+      },
+      "sid": "<sid>",
+    },
+    {
+      "at": "1970-01-01T00:00:00.000Z",
+      "by": "hook",
+      "ev": "state",
+      "sid": "<sid>",
+      "state": "working",
+      "unseen": false,
+    },
+  ],
+  "logs": [
+    "терминал <sid>: состояние нет → working (hook)",
+  ],
+}
+`;
+
+exports[`a hook body with fields of other types > fields nobody knows 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"claude.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"UserPromptSubmit","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"}}",
+  "log "терминал <tab 1>: состояние нет → working (hook)"",
+  "client 1 <- {"ev":"state","sid":"<tab 1>","state":"working","by":"hook","at":"1970-01-01T00:00:00.000Z","unseen":false}",
+  "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"UserPromptSubmit","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"},"state":"working","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
+  "screen 1: normal """,
+]
+`;
+
+exports[`a hook body with fields of other types > no fields at all > the tab 1`] = `
+{
+  "hook": {
+    "at": "1970-01-01T00:00:00.000Z",
+    "event": "",
+    "sessionId": "",
+    "source": "claude",
+  },
+  "meta": {
+    "claudeSessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "kind": "claude",
+  },
+  "prompt": null,
+  "reply": null,
+  "state": "",
+  "stateAt": "",
+  "unseen": false,
+}
+`;
+
+exports[`a hook body with fields of other types > no fields at all > what came out 1`] = `
+{
+  "frames": [
+    {
+      "ev": "hook",
+      "hook": {
+        "at": "1970-01-01T00:00:00.000Z",
+        "event": "",
+        "sessionId": "",
+        "source": "claude",
+      },
+      "sid": "<sid>",
+    },
+  ],
+  "logs": [],
+}
+`;
+
+exports[`a hook body with fields of other types > no fields at all 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"claude.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"}}",
+  "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"","at":"1970-01-01T00:00:00.000Z","sessionId":"","source":"claude"},"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
+  "screen 1: normal """,
+]
+`;
+
+exports[`a hook body with fields of other types > the command of the tool is a number > the tab 1`] = `
+{
+  "hook": {
+    "at": "1970-01-01T00:00:00.000Z",
+    "event": "PermissionRequest",
+    "sessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "source": "claude",
+    "tool": "Bash",
+    "what": "5",
+  },
+  "meta": {
+    "claudeSessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "kind": "claude",
+  },
+  "prompt": null,
+  "reply": null,
+  "state": "waiting",
+  "stateAt": "1970-01-01T00:00:00.000Z",
+  "unseen": false,
+}
+`;
+
+exports[`a hook body with fields of other types > the command of the tool is a number > what came out 1`] = `
+{
+  "frames": [
+    {
+      "ev": "hook",
+      "hook": {
+        "at": "1970-01-01T00:00:00.000Z",
+        "event": "PermissionRequest",
+        "sessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+        "source": "claude",
+        "tool": "Bash",
+        "what": "5",
+      },
+      "sid": "<sid>",
+    },
+    {
+      "at": "1970-01-01T00:00:00.000Z",
+      "by": "hook",
+      "ev": "state",
+      "sid": "<sid>",
+      "state": "waiting",
+      "unseen": false,
+    },
+  ],
+  "logs": [
+    "терминал <sid>: состояние нет → waiting (hook)",
+  ],
+}
+`;
+
+exports[`a hook body with fields of other types > the command of the tool is a number 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"claude.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"PermissionRequest","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude","tool":"Bash","what":"5"}}",
+  "log "терминал <tab 1>: состояние нет → waiting (hook)"",
+  "client 1 <- {"ev":"state","sid":"<tab 1>","state":"waiting","by":"hook","at":"1970-01-01T00:00:00.000Z","unseen":false}",
+  "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"PermissionRequest","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude","tool":"Bash","what":"5"},"state":"waiting","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
+  "screen 1: normal """,
+]
+`;
+
+exports[`a hook body with fields of other types > the input of the tool is a string > the tab 1`] = `
+{
+  "hook": {
+    "at": "1970-01-01T00:00:00.000Z",
+    "event": "PermissionRequest",
+    "sessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "source": "claude",
+    "tool": "Bash",
+    "what": "",
+  },
+  "meta": {
+    "claudeSessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "kind": "claude",
+  },
+  "prompt": null,
+  "reply": null,
+  "state": "waiting",
+  "stateAt": "1970-01-01T00:00:00.000Z",
+  "unseen": false,
+}
+`;
+
+exports[`a hook body with fields of other types > the input of the tool is a string > what came out 1`] = `
+{
+  "frames": [
+    {
+      "ev": "hook",
+      "hook": {
+        "at": "1970-01-01T00:00:00.000Z",
+        "event": "PermissionRequest",
+        "sessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+        "source": "claude",
+        "tool": "Bash",
+        "what": "",
+      },
+      "sid": "<sid>",
+    },
+    {
+      "at": "1970-01-01T00:00:00.000Z",
+      "by": "hook",
+      "ev": "state",
+      "sid": "<sid>",
+      "state": "waiting",
+      "unseen": false,
+    },
+  ],
+  "logs": [
+    "терминал <sid>: состояние нет → waiting (hook)",
+  ],
+}
+`;
+
+exports[`a hook body with fields of other types > the input of the tool is a string 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"claude.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"PermissionRequest","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude","tool":"Bash","what":""}}",
+  "log "терминал <tab 1>: состояние нет → waiting (hook)"",
+  "client 1 <- {"ev":"state","sid":"<tab 1>","state":"waiting","by":"hook","at":"1970-01-01T00:00:00.000Z","unseen":false}",
+  "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"PermissionRequest","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude","tool":"Bash","what":""},"state":"waiting","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
+  "screen 1: normal """,
+]
+`;
+
+exports[`a hook body with fields of other types > the input of the tool is null, the name of the tool is a number > the tab 1`] = `
+{
+  "hook": {
+    "at": "1970-01-01T00:00:00.000Z",
+    "event": "PermissionRequest",
+    "sessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "source": "claude",
+    "tool": "9",
+    "what": "",
+  },
+  "meta": {
+    "claudeSessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "kind": "claude",
+  },
+  "prompt": null,
+  "reply": null,
+  "state": "waiting",
+  "stateAt": "1970-01-01T00:00:00.000Z",
+  "unseen": false,
+}
+`;
+
+exports[`a hook body with fields of other types > the input of the tool is null, the name of the tool is a number > what came out 1`] = `
+{
+  "frames": [
+    {
+      "ev": "hook",
+      "hook": {
+        "at": "1970-01-01T00:00:00.000Z",
+        "event": "PermissionRequest",
+        "sessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+        "source": "claude",
+        "tool": "9",
+        "what": "",
+      },
+      "sid": "<sid>",
+    },
+    {
+      "at": "1970-01-01T00:00:00.000Z",
+      "by": "hook",
+      "ev": "state",
+      "sid": "<sid>",
+      "state": "waiting",
+      "unseen": false,
+    },
+  ],
+  "logs": [
+    "терминал <sid>: состояние нет → waiting (hook)",
+  ],
+}
+`;
+
+exports[`a hook body with fields of other types > the input of the tool is null, the name of the tool is a number 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"claude.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"PermissionRequest","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude","tool":"9","what":""}}",
+  "log "терминал <tab 1>: состояние нет → waiting (hook)"",
+  "client 1 <- {"ev":"state","sid":"<tab 1>","state":"waiting","by":"hook","at":"1970-01-01T00:00:00.000Z","unseen":false}",
+  "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"PermissionRequest","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude","tool":"9","what":""},"state":"waiting","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
+  "screen 1: normal """,
+]
+`;
+
+exports[`a hook body with fields of other types > the kind of the notification is a number > the tab 1`] = `
+{
+  "hook": {
+    "at": "1970-01-01T00:00:00.000Z",
+    "event": "Notification",
+    "sessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "source": "claude",
+  },
+  "meta": {
+    "claudeSessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "kind": "claude",
+  },
+  "prompt": null,
+  "reply": null,
+  "state": "",
+  "stateAt": "",
+  "unseen": false,
+}
+`;
+
+exports[`a hook body with fields of other types > the kind of the notification is a number > what came out 1`] = `
+{
+  "frames": [
+    {
+      "ev": "hook",
+      "hook": {
+        "at": "1970-01-01T00:00:00.000Z",
+        "event": "Notification",
+        "sessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+        "source": "claude",
+      },
+      "sid": "<sid>",
+    },
+  ],
+  "logs": [],
+}
+`;
+
+exports[`a hook body with fields of other types > the kind of the notification is a number 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"claude.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"Notification","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"}}",
+  "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"Notification","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"},"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
+  "screen 1: normal """,
+]
+`;
+
+exports[`a hook body with fields of other types > the kind of the notification is an array > the tab 1`] = `
+{
+  "hook": {
+    "at": "1970-01-01T00:00:00.000Z",
+    "event": "Notification",
+    "sessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "source": "claude",
+  },
+  "meta": {
+    "claudeSessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "kind": "claude",
+  },
+  "prompt": null,
+  "reply": null,
+  "state": "waiting",
+  "stateAt": "1970-01-01T00:00:00.000Z",
+  "unseen": false,
+}
+`;
+
+exports[`a hook body with fields of other types > the kind of the notification is an array > what came out 1`] = `
+{
+  "frames": [
+    {
+      "ev": "hook",
+      "hook": {
+        "at": "1970-01-01T00:00:00.000Z",
+        "event": "Notification",
+        "sessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+        "source": "claude",
+      },
+      "sid": "<sid>",
+    },
+    {
+      "at": "1970-01-01T00:00:00.000Z",
+      "by": "hook",
+      "ev": "state",
+      "sid": "<sid>",
+      "state": "waiting",
+      "unseen": false,
+    },
+  ],
+  "logs": [
+    "терминал <sid>: состояние нет → waiting (hook)",
+  ],
+}
+`;
+
+exports[`a hook body with fields of other types > the kind of the notification is an array 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"claude.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"Notification","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"}}",
+  "log "терминал <tab 1>: состояние нет → waiting (hook)"",
+  "client 1 <- {"ev":"state","sid":"<tab 1>","state":"waiting","by":"hook","at":"1970-01-01T00:00:00.000Z","unseen":false}",
+  "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"Notification","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"},"state":"waiting","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
+  "screen 1: normal """,
+]
+`;
+
+exports[`a hook body with fields of other types > the name of the event is a number > the tab 1`] = `
+{
+  "hook": {
+    "at": "1970-01-01T00:00:00.000Z",
+    "event": "7",
+    "sessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "source": "claude",
+  },
+  "meta": {
+    "claudeSessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "kind": "claude",
+  },
+  "prompt": null,
+  "reply": null,
+  "state": "",
+  "stateAt": "",
+  "unseen": false,
+}
+`;
+
+exports[`a hook body with fields of other types > the name of the event is a number > what came out 1`] = `
+{
+  "frames": [
+    {
+      "ev": "hook",
+      "hook": {
+        "at": "1970-01-01T00:00:00.000Z",
+        "event": "7",
+        "sessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+        "source": "claude",
+      },
+      "sid": "<sid>",
+    },
+  ],
+  "logs": [],
+}
+`;
+
+exports[`a hook body with fields of other types > the name of the event is a number 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"claude.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"7","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"}}",
+  "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"7","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"},"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
+  "screen 1: normal """,
+]
+`;
+
+exports[`a hook body with fields of other types > the name of the event is an object > the tab 1`] = `
+{
+  "hook": {
+    "at": "1970-01-01T00:00:00.000Z",
+    "event": "[object Object]",
+    "sessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "source": "claude",
+  },
+  "meta": {
+    "claudeSessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "kind": "claude",
+  },
+  "prompt": null,
+  "reply": null,
+  "state": "",
+  "stateAt": "",
+  "unseen": false,
+}
+`;
+
+exports[`a hook body with fields of other types > the name of the event is an object > what came out 1`] = `
+{
+  "frames": [
+    {
+      "ev": "hook",
+      "hook": {
+        "at": "1970-01-01T00:00:00.000Z",
+        "event": "[object Object]",
+        "sessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+        "source": "claude",
+      },
+      "sid": "<sid>",
+    },
+  ],
+  "logs": [],
+}
+`;
+
+exports[`a hook body with fields of other types > the name of the event is an object 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"claude.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"[object Object]","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"}}",
+  "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"[object Object]","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"},"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
+  "screen 1: normal """,
+]
+`;
+
+exports[`a hook body with fields of other types > the name of the event is null > the tab 1`] = `
+{
+  "hook": {
+    "at": "1970-01-01T00:00:00.000Z",
+    "event": "",
+    "sessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "source": "claude",
+  },
+  "meta": {
+    "claudeSessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "kind": "claude",
+  },
+  "prompt": null,
+  "reply": null,
+  "state": "",
+  "stateAt": "",
+  "unseen": false,
+}
+`;
+
+exports[`a hook body with fields of other types > the name of the event is null > what came out 1`] = `
+{
+  "frames": [
+    {
+      "ev": "hook",
+      "hook": {
+        "at": "1970-01-01T00:00:00.000Z",
+        "event": "",
+        "sessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+        "source": "claude",
+      },
+      "sid": "<sid>",
+    },
+  ],
+  "logs": [],
+}
+`;
+
+exports[`a hook body with fields of other types > the name of the event is null 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"claude.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"}}",
+  "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"},"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
+  "screen 1: normal """,
+]
+`;
+
+exports[`a hook body with fields of other types > the number of the conversation is a number > the tab 1`] = `
+{
+  "hook": {
+    "at": "1970-01-01T00:00:00.000Z",
+    "event": "UserPromptSubmit",
+    "sessionId": "123",
+    "source": "claude",
+  },
+  "meta": {
+    "claudeSessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "kind": "claude",
+  },
+  "prompt": null,
+  "reply": null,
+  "state": "working",
+  "stateAt": "1970-01-01T00:00:00.000Z",
+  "unseen": false,
+}
+`;
+
+exports[`a hook body with fields of other types > the number of the conversation is a number > what came out 1`] = `
+{
+  "frames": [
+    {
+      "ev": "hook",
+      "hook": {
+        "at": "1970-01-01T00:00:00.000Z",
+        "event": "UserPromptSubmit",
+        "sessionId": "123",
+        "source": "claude",
+      },
+      "sid": "<sid>",
+    },
+    {
+      "at": "1970-01-01T00:00:00.000Z",
+      "by": "hook",
+      "ev": "state",
+      "sid": "<sid>",
+      "state": "working",
+      "unseen": false,
+    },
+  ],
+  "logs": [
+    "терминал <sid>: состояние нет → working (hook)",
+  ],
+}
+`;
+
+exports[`a hook body with fields of other types > the number of the conversation is a number 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"claude.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"UserPromptSubmit","at":"1970-01-01T00:00:00.000Z","sessionId":"123","source":"claude"}}",
+  "log "терминал <tab 1>: состояние нет → working (hook)"",
+  "client 1 <- {"ev":"state","sid":"<tab 1>","state":"working","by":"hook","at":"1970-01-01T00:00:00.000Z","unseen":false}",
+  "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"UserPromptSubmit","at":"1970-01-01T00:00:00.000Z","sessionId":"123","source":"claude"},"state":"working","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
+  "screen 1: normal """,
+]
+`;
+
+exports[`a hook body with fields of other types > the number of the conversation is an array > the tab 1`] = `
+{
+  "hook": {
+    "at": "1970-01-01T00:00:00.000Z",
+    "event": "UserPromptSubmit",
+    "sessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "source": "claude",
+  },
+  "meta": {
+    "claudeSessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "kind": "claude",
+  },
+  "prompt": null,
+  "reply": null,
+  "state": "working",
+  "stateAt": "1970-01-01T00:00:00.000Z",
+  "unseen": false,
+}
+`;
+
+exports[`a hook body with fields of other types > the number of the conversation is an array > what came out 1`] = `
+{
+  "frames": [
+    {
+      "ev": "hook",
+      "hook": {
+        "at": "1970-01-01T00:00:00.000Z",
+        "event": "UserPromptSubmit",
+        "sessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+        "source": "claude",
+      },
+      "sid": "<sid>",
+    },
+    {
+      "at": "1970-01-01T00:00:00.000Z",
+      "by": "hook",
+      "ev": "state",
+      "sid": "<sid>",
+      "state": "working",
+      "unseen": false,
+    },
+  ],
+  "logs": [
+    "терминал <sid>: состояние нет → working (hook)",
+  ],
+}
+`;
+
+exports[`a hook body with fields of other types > the number of the conversation is an array 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"claude.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"UserPromptSubmit","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"}}",
+  "log "терминал <tab 1>: состояние нет → working (hook)"",
+  "client 1 <- {"ev":"state","sid":"<tab 1>","state":"working","by":"hook","at":"1970-01-01T00:00:00.000Z","unseen":false}",
+  "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"UserPromptSubmit","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"},"state":"working","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
+  "screen 1: normal """,
+]
+`;
+
+exports[`a hook body with fields of other types > the path of the transcript is a number > the tab 1`] = `
+{
+  "hook": {
+    "at": "1970-01-01T00:00:00.000Z",
+    "event": "UserPromptSubmit",
+    "sessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "source": "claude",
+  },
+  "meta": {
+    "claudeSessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "kind": "claude",
+  },
+  "prompt": null,
+  "reply": null,
+  "state": "working",
+  "stateAt": "1970-01-01T00:00:00.000Z",
+  "unseen": false,
+}
+`;
+
+exports[`a hook body with fields of other types > the path of the transcript is a number > what came out 1`] = `
+{
+  "frames": [
+    {
+      "ev": "hook",
+      "hook": {
+        "at": "1970-01-01T00:00:00.000Z",
+        "event": "UserPromptSubmit",
+        "sessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+        "source": "claude",
+      },
+      "sid": "<sid>",
+    },
+    {
+      "at": "1970-01-01T00:00:00.000Z",
+      "by": "hook",
+      "ev": "state",
+      "sid": "<sid>",
+      "state": "working",
+      "unseen": false,
+    },
+  ],
+  "logs": [
+    "терминал <sid>: состояние нет → working (hook)",
+  ],
+}
+`;
+
+exports[`a hook body with fields of other types > the path of the transcript is a number 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"claude.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"UserPromptSubmit","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"}}",
+  "log "терминал <tab 1>: состояние нет → working (hook)"",
+  "client 1 <- {"ev":"state","sid":"<tab 1>","state":"working","by":"hook","at":"1970-01-01T00:00:00.000Z","unseen":false}",
+  "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"UserPromptSubmit","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"},"state":"working","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
+  "screen 1: normal """,
+]
+`;
+
+exports[`a hook body with fields of other types > the prompt is a number > the tab 1`] = `
+{
+  "hook": {
+    "at": "1970-01-01T00:00:00.000Z",
+    "event": "UserPromptSubmit",
+    "sessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "source": "claude",
+  },
+  "meta": {
+    "claudeSessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "kind": "claude",
+  },
+  "prompt": null,
+  "reply": null,
+  "state": "working",
+  "stateAt": "1970-01-01T00:00:00.000Z",
+  "unseen": false,
+}
+`;
+
+exports[`a hook body with fields of other types > the prompt is a number > what came out 1`] = `
+{
+  "frames": [
+    {
+      "ev": "hook",
+      "hook": {
+        "at": "1970-01-01T00:00:00.000Z",
+        "event": "UserPromptSubmit",
+        "sessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+        "source": "claude",
+      },
+      "sid": "<sid>",
+    },
+    {
+      "at": "1970-01-01T00:00:00.000Z",
+      "by": "hook",
+      "ev": "state",
+      "sid": "<sid>",
+      "state": "working",
+      "unseen": false,
+    },
+  ],
+  "logs": [
+    "терминал <sid>: состояние нет → working (hook)",
+  ],
+}
+`;
+
+exports[`a hook body with fields of other types > the prompt is a number 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"claude.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"UserPromptSubmit","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"}}",
+  "log "терминал <tab 1>: состояние нет → working (hook)"",
+  "client 1 <- {"ev":"state","sid":"<tab 1>","state":"working","by":"hook","at":"1970-01-01T00:00:00.000Z","unseen":false}",
+  "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"UserPromptSubmit","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"},"state":"working","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
+  "screen 1: normal """,
+]
+`;
+
+exports[`a hook body with fields of other types > the prompt is an object > the tab 1`] = `
+{
+  "hook": {
+    "at": "1970-01-01T00:00:00.000Z",
+    "event": "UserPromptSubmit",
+    "sessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "source": "claude",
+  },
+  "meta": {
+    "claudeSessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "kind": "claude",
+  },
+  "prompt": null,
+  "reply": null,
+  "state": "working",
+  "stateAt": "1970-01-01T00:00:00.000Z",
+  "unseen": false,
+}
+`;
+
+exports[`a hook body with fields of other types > the prompt is an object > what came out 1`] = `
+{
+  "frames": [
+    {
+      "ev": "hook",
+      "hook": {
+        "at": "1970-01-01T00:00:00.000Z",
+        "event": "UserPromptSubmit",
+        "sessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+        "source": "claude",
+      },
+      "sid": "<sid>",
+    },
+    {
+      "at": "1970-01-01T00:00:00.000Z",
+      "by": "hook",
+      "ev": "state",
+      "sid": "<sid>",
+      "state": "working",
+      "unseen": false,
+    },
+  ],
+  "logs": [
+    "терминал <sid>: состояние нет → working (hook)",
+  ],
+}
+`;
+
+exports[`a hook body with fields of other types > the prompt is an object 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"claude.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"UserPromptSubmit","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"}}",
+  "log "терминал <tab 1>: состояние нет → working (hook)"",
+  "client 1 <- {"ev":"state","sid":"<tab 1>","state":"working","by":"hook","at":"1970-01-01T00:00:00.000Z","unseen":false}",
+  "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"UserPromptSubmit","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"},"state":"working","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
+  "screen 1: normal """,
+]
+`;
+
+exports[`a hook body with fields of other types > the reply is a number > the tab 1`] = `
+{
+  "hook": {
+    "at": "1970-01-01T00:00:00.000Z",
+    "event": "Stop",
+    "sessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "source": "claude",
+  },
+  "meta": {
+    "claudeSessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "kind": "claude",
+  },
+  "prompt": null,
+  "reply": null,
+  "state": "done",
+  "stateAt": "1970-01-01T00:00:00.000Z",
+  "unseen": true,
+}
+`;
+
+exports[`a hook body with fields of other types > the reply is a number > what came out 1`] = `
+{
+  "frames": [
+    {
+      "ev": "hook",
+      "hook": {
+        "at": "1970-01-01T00:00:00.000Z",
+        "event": "Stop",
+        "sessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+        "source": "claude",
+      },
+      "sid": "<sid>",
+    },
+    {
+      "at": "1970-01-01T00:00:00.000Z",
+      "by": "hook",
+      "ev": "state",
+      "sid": "<sid>",
+      "state": "done",
+      "unseen": true,
+    },
+  ],
+  "logs": [
+    "терминал <sid>: состояние нет → done (hook)",
+  ],
+}
+`;
+
+exports[`a hook body with fields of other types > the reply is a number 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"claude.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"}}",
+  "log "терминал <tab 1>: состояние нет → done (hook)"",
+  "client 1 <- {"ev":"state","sid":"<tab 1>","state":"done","by":"hook","at":"1970-01-01T00:00:00.000Z","unseen":true}",
+  "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"},"state":"done","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":true,"runs":"","runsKind":""}]}",
+  "screen 1: normal """,
+]
+`;
+
+exports[`a hook body with fields of other types > the reply is an empty string, the path of the transcript is an object > the tab 1`] = `
+{
+  "hook": {
+    "at": "1970-01-01T00:00:00.000Z",
+    "event": "Stop",
+    "sessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "source": "claude",
+  },
+  "meta": {
+    "claudeSessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "kind": "claude",
+  },
+  "prompt": null,
+  "reply": null,
+  "state": "done",
+  "stateAt": "1970-01-01T00:00:00.000Z",
+  "unseen": true,
+}
+`;
+
+exports[`a hook body with fields of other types > the reply is an empty string, the path of the transcript is an object > what came out 1`] = `
+{
+  "frames": [
+    {
+      "ev": "hook",
+      "hook": {
+        "at": "1970-01-01T00:00:00.000Z",
+        "event": "Stop",
+        "sessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+        "source": "claude",
+      },
+      "sid": "<sid>",
+    },
+    {
+      "at": "1970-01-01T00:00:00.000Z",
+      "by": "hook",
+      "ev": "state",
+      "sid": "<sid>",
+      "state": "done",
+      "unseen": true,
+    },
+  ],
+  "logs": [
+    "терминал <sid>: состояние нет → done (hook)",
+  ],
+}
+`;
+
+exports[`a hook body with fields of other types > the reply is an empty string, the path of the transcript is an object 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"claude.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"}}",
+  "log "терминал <tab 1>: состояние нет → done (hook)"",
+  "client 1 <- {"ev":"state","sid":"<tab 1>","state":"done","by":"hook","at":"1970-01-01T00:00:00.000Z","unseen":true}",
+  "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"},"state":"done","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":true,"runs":"","runsKind":""}]}",
+  "screen 1: normal """,
+]
+`;
+
+exports[`a hook body with fields of other types > the reply is an object > the tab 1`] = `
+{
+  "hook": {
+    "at": "1970-01-01T00:00:00.000Z",
+    "event": "Stop",
+    "sessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "source": "claude",
+  },
+  "meta": {
+    "claudeSessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "kind": "claude",
+  },
+  "prompt": null,
+  "reply": null,
+  "state": "done",
+  "stateAt": "1970-01-01T00:00:00.000Z",
+  "unseen": true,
+}
+`;
+
+exports[`a hook body with fields of other types > the reply is an object > what came out 1`] = `
+{
+  "frames": [
+    {
+      "ev": "hook",
+      "hook": {
+        "at": "1970-01-01T00:00:00.000Z",
+        "event": "Stop",
+        "sessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+        "source": "claude",
+      },
+      "sid": "<sid>",
+    },
+    {
+      "at": "1970-01-01T00:00:00.000Z",
+      "by": "hook",
+      "ev": "state",
+      "sid": "<sid>",
+      "state": "done",
+      "unseen": true,
+    },
+  ],
+  "logs": [
+    "терминал <sid>: состояние нет → done (hook)",
+  ],
+}
+`;
+
+exports[`a hook body with fields of other types > the reply is an object 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"claude.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"ev":"hook","sid":"<tab 1>","hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"}}",
+  "log "терминал <tab 1>: состояние нет → done (hook)"",
+  "client 1 <- {"ev":"state","sid":"<tab 1>","state":"done","by":"hook","at":"1970-01-01T00:00:00.000Z","unseen":true}",
+  "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":{"event":"Stop","at":"1970-01-01T00:00:00.000Z","sessionId":"<tab 2>","source":"claude"},"state":"done","stateAt":"1970-01-01T00:00:00.000Z","prompt":null,"reply":null,"unseen":true,"runs":"","runsKind":""}]}",
+  "screen 1: normal """,
+]
+`;
+
+exports[`a hook body with fields of other types > the status line of Claude — startedAt is a string of digits > the tab 1`] = `
+{
+  "hook": null,
+  "meta": {
+    "claudeSessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "kind": "claude",
+  },
+  "prompt": null,
+  "reply": null,
+  "state": "",
+  "stateAt": "",
+  "unseen": false,
+}
+`;
+
+exports[`a hook body with fields of other types > the status line of Claude — startedAt is a string of digits > what came out 1`] = `
+{
+  "frames": [],
+  "logs": [],
+}
+`;
+
+exports[`a hook body with fields of other types > the status line of Claude — startedAt is a string of digits 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"claude.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
+  "screen 1: normal """,
+]
+`;
+
+exports[`a hook body with fields of other types > the status line of Claude — startedAt is an object > the tab 1`] = `
+{
+  "hook": null,
+  "meta": {
+    "claudeSessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "kind": "claude",
+  },
+  "prompt": null,
+  "reply": null,
+  "state": "",
+  "stateAt": "",
+  "unseen": false,
+}
+`;
+
+exports[`a hook body with fields of other types > the status line of Claude — startedAt is an object > what came out 1`] = `
+{
+  "frames": [],
+  "logs": [],
+}
+`;
+
+exports[`a hook body with fields of other types > the status line of Claude — startedAt is an object 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"claude.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
+  "screen 1: normal """,
+]
+`;
+
+exports[`a hook body with fields of other types > the status line of Claude — the number of the conversation is a number > the tab 1`] = `
+{
+  "hook": null,
+  "meta": {
+    "claudeSessionId": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "kind": "claude",
+  },
+  "prompt": null,
+  "reply": null,
+  "state": "",
+  "stateAt": "",
+  "unseen": false,
+}
+`;
+
+exports[`a hook body with fields of other types > the status line of Claude — the number of the conversation is a number > what came out 1`] = `
+{
+  "frames": [],
+  "logs": [],
+}
+`;
+
+exports[`a hook body with fields of other types > the status line of Claude — the number of the conversation is a number 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"claude.exe","args":[],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: claude.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":3,"ok":true,"sessions":[{"sid":"<tab 1>","project":"","title":"t","color":"","icon":"","cwd":"<tmp>","file":"claude.exe","args":[],"meta":{"kind":"claude","claudeSessionId":"<tab 2>"},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}]}",
+  "screen 1: normal """,
+]
+`;
