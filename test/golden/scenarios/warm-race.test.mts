@@ -21,7 +21,8 @@ import {
 
 const ID_HAND = '44444444-5555-4666-8777-888888888888';
 const FAKE = path.join(ROOT, 'test', 'golden', 'ported', 't-warm-tab', 'fake-claude.js');
-const LOGS = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-golden-warmrace-'));
+// Made when the case runs: a skipped case must leave no folder behind (the leftover guard of CI counts them).
+let LOGS = '';
 const OUT = process.env.WARM_RACE_OUT || '';
 
 describe.skipIf(!OUT)(`warm-hand race (${IMPL})`, { timeout: 180000 }, () => {
@@ -43,6 +44,7 @@ describe.skipIf(!OUT)(`warm-hand race (${IMPL})`, { timeout: 180000 }, () => {
       .map((l) => l.slice(0, 24));
 
   beforeAll(async () => {
+    LOGS = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-golden-warmrace-'));
     startDaemon({ env: { KERMACH_WARM_MIN: '0.05', KERMACH_SLEEP_MIN: '0' } });
     c = await connect();
   });
