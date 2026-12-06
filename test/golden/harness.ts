@@ -5,6 +5,8 @@
 //   impl:    'legacy' -> daemon/daemon.js, 'next' -> dist/daemon-next.cjs (Phase 4); GOLDEN_IMPL overrides the default
 //   runtime: 'node' -> the Node that runs the tests, 'electron' -> the Electron binary as Node
 import { spawn, spawnSync, execFileSync, type ChildProcess } from 'node:child_process';
+import { afterAll, beforeAll } from 'vite-plus/test';
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -13,7 +15,12 @@ import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-export const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-golden-'));
+// The folder of this test file. It is made before the first test that runs, not when the file is imported: a file
+// whose tests are all skipped (the measurements) runs no hook and would leave an empty folder in TEMP at every run.
+export const DATA = path.join(os.tmpdir(), `kermach-golden-${randomBytes(6).toString('hex')}`);
+beforeAll(() => {
+  fs.mkdirSync(DATA, { recursive: true });
+});
 export const PIPE = `\\\\.\\pipe\\kermach-golden-${process.pid}-${Date.now().toString(36)}`;
 
 for (const k of Object.keys(process.env)) {
@@ -111,6 +118,7 @@ export interface DaemonHandle {
 export function startDaemon(o: { impl?: Impl; runtime?: Runtime; env?: Record<string, string> } = {}): DaemonHandle {
   const file = DAEMON_FILE[o.impl ?? IMPL];
   if (!fs.existsSync(file)) throw new Error(`no daemon file: ${file}`);
+  fs.mkdirSync(DATA, { recursive: true });
   const runtime: Runtime = o.runtime ?? (process.env.GOLDEN_RUNTIME === 'electron' ? 'electron' : 'node');
   const exe = runtime === 'electron' ? String(require('electron')) : process.execPath;
   const env: Record<string, string | undefined> = { ...process.env, KERMACH_IDLE_MS: '120000', ...o.env };
@@ -216,11 +224,5 @@ function removeData(): void {
     // still held: scripts/leftover-guard.cjs counts the folders that stay
   }
 }
-// A file whose tests are all skipped never calls `teardown`, and the folder was made when it was imported.
-process.once('exit', () => {
-  try {
-    fs.rmSync(DATA, { recursive: true, force: true });
-  } catch {
-    // counted by the guard
-  }
-});
+// A file that forgets `teardown` leaves nothing either.
+afterAll(removeData);
