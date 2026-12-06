@@ -3,22 +3,19 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { Context } from 'effect';
+import { attempt } from './safe.ts';
 
 export type LogFn = (msg: string) => void;
 
 export function openLog(file: string): LogFn {
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  try {
+  // No log yet: nothing to rotate (as in legacy).
+  attempt(() => {
     if (fs.statSync(file).size > 1024 * 1024) fs.renameSync(file, file.replace(/\.log$/, '.old.log'));
-  } catch {
-    // no log yet: nothing to rotate (as in legacy)
-  }
+  });
   return (msg) => {
-    try {
-      fs.appendFileSync(file, `${new Date().toISOString()} [${process.pid}] ${msg}\n`);
-    } catch {
-      // the log itself is unavailable: there is nowhere to report it (as in legacy)
-    }
+    // The log itself is unavailable: there is nowhere to report it (as in legacy).
+    attempt(() => fs.appendFileSync(file, `${new Date().toISOString()} [${process.pid}] ${msg}\n`));
   };
 }
 

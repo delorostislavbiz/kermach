@@ -7,6 +7,7 @@ import { execFile } from 'node:child_process';
 import { Context } from 'effect';
 import ownRoot from '../../own-root.js';
 import type { LogFn } from './Log.ts';
+import { quiet } from './safe.ts';
 
 // Дерево процессов терминала гасит taskkill (t127). Полный путь: PATH у демона бывает урезан.
 const TASKKILL = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe');
@@ -61,11 +62,8 @@ export function makeProcessTree(deps: ProcessTreeDeps): ProcessTreeApi {
   const killGroup = (t: TreeTarget): Promise<void> => {
     const pid = t.pid;
     if (pid && !t.exited()) deps.signalGroup(pid, 'SIGHUP');
-    try {
-      t.close();
-    } catch {
-      // консоль уже закрыта (как в daemon.js: без строки в журнал)
-    }
+    // консоль уже закрыта (как в daemon.js: без строки в журнал)
+    quiet(() => t.close());
     if (!pid) return Promise.resolve();
     return new Promise((resolve) => {
       const t0 = Date.now();

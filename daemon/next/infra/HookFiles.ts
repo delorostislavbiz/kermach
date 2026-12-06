@@ -11,6 +11,7 @@ import { execFile, execFileSync, spawn, type ChildProcess } from 'node:child_pro
 import protocol from '../../protocol.js';
 import platform from '../../platform.js';
 import type { LogFn } from './Log.ts';
+import { orElse } from './safe.ts';
 
 const { lineReader } = protocol;
 // Секунды. Событий мало, тело маленькое.
@@ -311,13 +312,11 @@ export function makeHookFiles(o: { log: LogFn; dataDir: string; scripts: string 
     /** Отметка программы: обновили Codex — другой ключ. */
     let stamp = '';
     for (const f of [pre[0], file]) {
-      try {
-        const st = fs.statSync(f as string);
-        stamp += `${f}:${st.size}:${st.mtimeMs};`;
-        break;
-      } catch {
-        // нет файла — следующий
-      }
+      // нет файла — следующий
+      const st = orElse(() => fs.statSync(f as string), null);
+      if (!st) continue;
+      stamp += `${f}:${st.size}:${st.mtimeMs};`;
+      break;
     }
     const key = crypto
       .createHash('sha256')
@@ -329,15 +328,16 @@ export function makeHookFiles(o: { log: LogFn; dataDir: string; scripts: string 
     if (was) return was;
     const run = (async (): Promise<CodexHookCheck> => {
       if (!again) {
-        try {
+        // файла нет или он не JSON — проверяем заново
+        const last = orElse<CodexHookCheck | null>(() => {
           const saved = JSON.parse(fs.readFileSync(CODEX_HOOK_FILE, 'utf8'));
           if (saved && saved.key === key && saved.check && Array.isArray(saved.check.args)) {
             log(`хук Codex: итог прошлой проверки из ${CODEX_HOOK_FILE} — ${saved.check.state}`);
             return saved.check as CodexHookCheck;
           }
-        } catch {
-          // файла нет или он не JSON — проверяем заново
-        }
+          return null;
+        }, null);
+        if (last) return last;
       }
       let r: CodexHookCheck;
       // Все ли наши хуки (по одному на событие CODEX_HOOK_EVENTS) есть и доверены; иначе — первый недоверенный.

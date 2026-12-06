@@ -4,6 +4,8 @@
 // comments and ticket numbers are kept. The only change: `log` is a parameter instead of a module-level function.
 // Unit tests: test/unit/core/keep-cursor.test.mts runs the same cases on this module and on the legacy text.
 
+import { attempt } from './safe.ts';
+
 /** xterm objects are used through private fields (`_core._bufferService`), so they are not typed here. */
 type Term = any;
 type Size = { cols: number; rows: number } | number | null;
@@ -52,20 +54,14 @@ export function makeKeepCursor(log: (line: string) => void): KeepCursor {
       try {
         keepCursorNow(term, once, to);
       } catch (e) {
-        try {
+        // A failing logger must not stop the screen copy either (as in legacy).
+        attempt(() =>
           log(
             `копия экрана: сбой при смене размера (${e instanceof Error ? e.message : e}) — курсор не выровнен, разбор вывода идёт дальше`,
-          );
-        } catch {
-          // a failing logger must not stop the screen copy either (as in legacy)
-        }
-        if (!done) {
-          try {
-            once();
-          } catch {
-            /* размер не сменился: следующая смена размера его поправит */
-          }
-        }
+          ),
+        );
+        // размер не сменился: следующая смена размера его поправит
+        if (!done) attempt(once);
       }
     });
   }

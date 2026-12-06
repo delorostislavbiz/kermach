@@ -29,3 +29,24 @@ export const quiet = (f: () => void): void => {
     // the other side is gone
   }
 };
+
+/**
+ * Try a step that may fail for a reason the caller names in a comment (no journal to rotate yet, the journal itself
+ * cannot be written), where there is nothing better to do than to go on. The failure is dropped.
+ */
+export const attempt = (f: () => void): void => {
+  try {
+    f();
+  } catch {
+    // the reason is at the call
+  }
+};
+
+/** The value of `f`, or `fallback` when getting it fails: a file that is not there, a text that is not JSON. */
+export const orElse = <A>(f: () => A, fallback: A): A => {
+  try {
+    return f();
+  } catch {
+    return fallback;
+  }
+};

@@ -78,12 +78,53 @@ describe('core/', () => {
   });
 });
 
-describe('gate and quiet of infra/safe.ts', () => {
+/**
+ * The empty catches left in `infra/` (plan 03 S8: "every empty catch becomes a named helper or a typed error"). Each
+ * is a place whose failure no test of this repository can cause, so it is left as it came from legacy rather than
+ * rewritten blind. A new empty catch fails this test: use `quiet`, `attempt` or `orElse` of infra/safe.ts.
+ */
+const EMPTY_CATCHES: Record<string, string> = {
+  'infra/HookFiles.ts: p.kill();':
+    'the app-server of Codex has exited already; this branch runs outside Windows only (on Windows — taskkill)',
+  "infra/HookFiles.ts: p.stdin?.write(JSON.stringify(m) + '\\n');":
+    'the app-server of Codex closed its input; node reports a closed pipe as an event, a throw here was never seen',
+  'infra/TabFiles.ts: fs.closeSync(fd);':
+    'closing a file that was just read; inside `finally`, where a failure must not replace the text already read',
+};
+
+describe('infra/', () => {
+  const INFRA = files('infra').filter((f) => f !== 'infra/safe.ts');
+  const EMPTY = /catch\s*(\([^)]*\))?\s*\{\s*\}/g;
+  const SIMPLE = /try\s*\{\s*([^{}]*?)\s*\}\s*catch\s*(\([^)]*\))?\s*\{\s*\}/g;
+
+  it('there are files to look at', () => {
+    expect(INFRA.length).toBeGreaterThan(10);
+    expect(INFRA).toContain('infra/Log.ts');
+    expect(INFRA).toContain('infra/HookFiles.ts');
+  });
+
+  it('an empty catch only where the list says, each with its reason', () => {
+    const named = INFRA.flatMap((f) => [...code(f).matchAll(SIMPLE)].map((m) => `${f}: ${m[1]}`));
+    expect(named).toEqual(Object.keys(EMPTY_CATCHES));
+    // Every empty catch is one of the named: none hides behind a body the pattern above cannot read.
+    const all = INFRA.flatMap((f) => [...code(f).matchAll(EMPTY)].map(() => f));
+    expect(all.length).toBe(named.length);
+    for (const why of Object.values(EMPTY_CATCHES)) expect(why.length).toBeGreaterThan(20);
+  });
+
+  it('the helpers that drop a failure are in infra/safe.ts, and the empty catches there are theirs', () => {
+    const safe = code('infra/safe.ts');
+    expect([...safe.matchAll(/export const (\w+)/g)].map((m) => m[1])).toEqual(['gate', 'quiet', 'attempt', 'orElse']);
+    expect([...safe.matchAll(EMPTY)].length).toBe(2);
+  });
+});
+
+describe('the helpers of infra/safe.ts', () => {
   it('are used outside infra/ only where the list says, each use with its reason', () => {
     const uses = OUTSIDE.flatMap((f) =>
       code(f)
         .split('\n')
-        .filter((l) => /\b(gate|quiet)\s*(<[^>]*>)?\(/.test(l))
+        .filter((l) => /(?<![.\w])(gate|quiet|attempt|orElse)\s*(<[^>]*>)?\(/.test(l))
         .map((l) => `${f}: ${l.trim()}`),
     );
     expect(uses).toEqual(Object.keys(SAFE_USES));

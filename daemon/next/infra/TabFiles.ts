@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Context } from 'effect';
 import type { RolloutMeta } from '../core/codex-rollout.ts';
+import { orElse } from './safe.ts';
 
 export interface TabFilesApi {
   /** Версия Claude из журнала разговора: последнее поле version в хвосте файла; '' — не узнал. */
@@ -91,19 +92,18 @@ export function liveTabFiles(
         }
         for (const f of names) {
           const file = path.join(day, f);
-          try {
-            if (fs.statSync(file).mtimeMs < from) continue;
+          // журнал не читается или первая строка не JSON — не наш
+          const p = orElse<RolloutMeta | null>(() => {
+            if (fs.statSync(file).mtimeMs < from) return null;
             // Первая строка — session_meta, около 20 КБ (инструкции модели); читается только начало файла.
             const fd = fs.openSync(file, 'r');
             const b = Buffer.alloc(256 * 1024);
             const n = fs.readSync(fd, b, 0, b.length, 0);
             fs.closeSync(fd);
             const m = JSON.parse(b.subarray(0, n).toString('utf8').split('\n')[0] ?? '');
-            const p = m && m.type === 'session_meta' && m.payload;
-            if (p) found.push(p);
-          } catch {
-            // журнал не читается или первая строка не JSON — не наш
-          }
+            return (m && m.type === 'session_meta' && m.payload) || null;
+          }, null);
+          if (p) found.push(p);
         }
       }
       return found;
