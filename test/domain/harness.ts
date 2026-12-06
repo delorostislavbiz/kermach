@@ -66,6 +66,8 @@ export interface World {
   readonly holdNextPid: () => () => void;
   /** The wait for the number of the next process fails when the returned function is called. */
   readonly breakNextPid: () => (message: string) => void;
+  /** The next write of the record of this tab throws this message, once: an injected bug in the step of a tab. */
+  readonly breakTabRecord: (sid: string, message: string) => void;
   readonly logs: string[];
   /** What the daemon did to the "disk". */
   readonly disk: {
@@ -278,6 +280,9 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
     },
     holdNextPid: p.holdNextPid,
     breakNextPid: p.breakNextPid,
+    breakTabRecord: (sid, message) => {
+      brokenRecord = { sid, message };
+    },
     logs,
     disk: { keys, files, hookSettings },
     kills,
@@ -368,6 +373,7 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
   let drained = 0;
   const drainLimit = o.drainLimit ?? 10000;
   let inboxPeak = 0;
+  let brokenRecord: { sid: string; message: string } | null = null;
   const sizes = new Map<string, () => number>();
   const rules = new Map<string, () => readonly string[]>();
   const outside = (what: string): void => {
@@ -378,6 +384,11 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
       class Watched extends Map<K, V> {
         override set(k: K, v: V): this {
           outside(name);
+          if (name === 'tabs' && brokenRecord && brokenRecord.sid === k) {
+            const { message } = brokenRecord;
+            brokenRecord = null;
+            throw new Error(message);
+          }
           return super.set(k, v);
         }
         override delete(k: K): boolean {

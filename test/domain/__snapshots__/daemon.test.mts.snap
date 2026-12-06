@@ -286,6 +286,42 @@ exports[`shutdown: the edges > a description that waits in the save window is wr
 ]
 `;
 
+exports[`shutdown: the edges > a stop that lasts longer than the save window: the save that waited does not write the file again 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "pty 1 spawn {"file":"shell.exe","args":["-x"],"cols":80,"rows":24}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"first","color":"","icon":"","cwd":"<tmp>","file":"shell.exe","args":["-x"],"meta":{},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "log "открыл терминал <tab 1>: shell.exe в <tmp>, pid <pid 2>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 1>","project":"","title":"first","color":"","icon":"","cwd":"<tmp>","file":"shell.exe","args":["-x"],"meta":{},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":2,"ok":true,"session":{"sid":"<tab 1>","project":"","title":"first","color":"","icon":"","cwd":"<tmp>","file":"shell.exe","args":["-x"],"meta":{},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 2>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "pty 2 spawn {"file":"shell.exe","args":["-x"],"cols":80,"rows":24}",
+  "log "открыл терминал <tab 2>: shell.exe в <tmp>, pid <pid 3>"",
+  "client 1 <- {"ev":"created","session":{"sid":"<tab 2>","project":"","title":"second","color":"","icon":"","cwd":"<tmp>","file":"shell.exe","args":["-x"],"meta":{},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 3>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "client 1 <- {"id":3,"ok":true,"session":{"sid":"<tab 2>","project":"","title":"second","color":"","icon":"","cwd":"<tmp>","file":"shell.exe","args":["-x"],"meta":{},"createdAt":"<date>","autoTitle":"","titleManual":false,"pid":<pid 3>,"cols":80,"rows":24,"attached":0,"hook":null,"state":"","stateAt":"","prompt":null,"reply":null,"unseen":false,"runs":"","runsKind":""}}",
+  "pty 3 spawn {"file":"shell.exe","args":["-x"],"cols":80,"rows":24}",
+  "log "остановка по просьбе клиента window test"",
+  "client 1 <- {"id":"stop","ok":true}",
+  "disk mem:/sessions.json.tmp {"v":1,"savedAt":"1970-01-01T00:00:00.000Z","sessions":[{"sid":"<tab 1>","project":"","title":"first","color":"","icon":"","cwd":"<tmp>","file":"shell.exe","args":["-x"],"meta":{},"createdAt":"<date>","autoTitle":"","titleManual":false},{"sid":"<tab 2>","project":"","title":"second","color":"","icon":"","cwd":"<tmp>","file":"shell.exe","args":["-x"],"meta":{},"createdAt":"<date>","autoTitle":"","titleManual":false},{"sid":"<tab 3>","project":"","title":"third","color":"","icon":"","cwd":"<tmp>","file":"shell.exe","args":["-x"],"meta":{},"createdAt":"<date>","autoTitle":"","titleManual":false}]}",
+  "client 1 ended",
+  "kill tree {"sid":"<tab 1>","pid":<pid 2>}",
+  "pty 1 kill",
+  "kill tree {"sid":"<tab 2>","pid":<pid 3>}",
+  "pty 2 kill",
+  "log "терминал <tab 1> вышел, код 0"",
+  "log "терминал <tab 2> вышел, код 0"",
+  "kill tree {"sid":"<tab 3>","pid":<pid 4>}",
+  "pty 3 kill",
+  "log "терминал <tab 3>: номер <pid 4> уже при остановке демона — не открываю"",
+  "log "терминал <tab 3> вышел, код 0"",
+  "screen 1: gone",
+  "screen 2: gone",
+  "screen 3: gone",
+]
+`;
+
 exports[`start: nothing is written before the pipe is taken > a daemon answers on the legacy pipe → the same, and the pipe is not even tried 1`] = `[]`;
 
 exports[`start: nothing is written before the pipe is taken > the hook receiver got no port → no hook settings, hello says so 1`] = `

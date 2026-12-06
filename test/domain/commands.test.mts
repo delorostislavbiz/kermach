@@ -3,7 +3,7 @@
 // the stop in progress, the sleep threshold of the environment, the looks planned again. No trace snapshot here: the
 // journal lines of the failures carry a stack.
 import { afterEach, describe, expect, it } from 'vite-plus/test';
-import { startDaemon, tab, type World } from './harness.ts';
+import { SESSIONS_FILE, startDaemon, tab, type World } from './harness.ts';
 
 let w: World;
 afterEach(async () => {
@@ -146,6 +146,32 @@ describe('the number of a process is awaited on Effect (plan 03 S6b)', () => {
     const lines = w.logs.filter((l) => l.includes('остановка дерева упала'));
     expect(lines.length).toBe(2);
     expect(lines[0]).toContain(`терминал ${first.session.sid}: остановка дерева упала — Error: taskkill is not there`);
+  });
+
+  // docs/answers-03-r28.md §5: the guard around `close()` of a tab at the stop. Its effect is not the journal line:
+  // without it the throw of one tab would end the stop before the other tabs are closed and their trees killed.
+  it('the stop with a tab whose close throws: the journal says so, the other tab is closed, both trees are killed, the daemon ends', async () => {
+    w = await startDaemon();
+    const c = w.connect();
+    await c.hello();
+    const first = await c.ask(tab());
+    const second = await c.ask(tab());
+    // The step «the tab is closed» of the first tab throws: nothing in the daemon does today, so a bug is injected.
+    w.breakTabRecord(first.session.sid, 'the step of the tab broke');
+    c.send({ id: 'stop', cmd: 'shutdown' });
+    await w.until('both trees are asked to die', () => w.kills.length === 2);
+    await w.settle(20);
+    await w.tick(500);
+    await w.until('the daemon ends', () => w.ended() !== null);
+    const lines = w.logs.filter((l) => l.includes('остановка дерева упала'));
+    expect(lines.length).toBe(1);
+    expect(lines[0]).toContain(
+      `терминал ${first.session.sid}: остановка дерева упала — Error: the step of the tab broke`,
+    );
+    expect(w.kills.map((k) => k.sid)).toEqual([first.session.sid, second.session.sid]);
+    // The console of the other tab is closed, and the descriptions were written before the tabs were touched.
+    expect(w.trace().filter((l) => /^pty \d+ kill/.test(l)).length).toBe(2);
+    expect(w.disk.files.get(SESSIONS_FILE)).toContain(second.session.sid);
   });
 
   it('a tab wakes up and the wait for the number of its new process fails: one line of an unhandled error, the daemon goes on', async () => {

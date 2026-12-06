@@ -35,7 +35,28 @@ describe('the sizes of what the daemon keeps', () => {
       timers: 0,
       'pid waits': 0,
       subscribers: 0,
+      // The look for warm tabs; the world of the tests has the sleep off, so there is no look for sleep.
+      looks: 1,
     });
+  });
+
+  // docs/answers-03-r28.md §5: `stop` of a named loop. A new fork under the same name ends the old loop anyway, so
+  // the one place where `stop` alone decides is a threshold of 0: no look for sleep may stay behind, waking for
+  // nothing every 5–30 s.
+  it('the sleep threshold set to 0 leaves no look for sleep; set again — one look, not two', async () => {
+    w = await startDaemon({ config: { sleepEnv: null } });
+    c = w.connect();
+    await c.hello();
+    expect(w.sizes().looks).toBe(2);
+    expect(await c.ask({ cmd: 'sleep', min: 0 })).toMatchObject({ min: 0, env: false });
+    await w.settle(5);
+    expect(w.sizes().looks).toBe(1);
+    expect(await c.ask({ cmd: 'sleep', min: 3 })).toMatchObject({ min: 3, env: false });
+    await w.settle(5);
+    expect(w.sizes().looks).toBe(2);
+    expect(await c.ask({ cmd: 'sleep', min: 5 })).toMatchObject({ min: 5, env: false });
+    await w.settle(5);
+    expect(w.sizes().looks).toBe(2);
   });
 
   it('100 tabs opened, subscribed to and closed: every size is back', async () => {

@@ -395,6 +395,38 @@ describe('shutdown: the edges', () => {
     await c.ask({ cmd: 'shutdown' });
     expect(JSON.parse(w.disk.files.get(SESSIONS_FILE)!).sessions.map((s: any) => s.title)).toEqual(['first', 'second']);
   });
+
+  // docs/answers-03-r28.md §5: `stop` of the save that waits for its term. The stop of the daemon writes the
+  // descriptions and cancels that save. A stop that lasts longer than the window — here a tab whose number is not
+  // known yet — would otherwise get the save after the other tabs have left the list, and the file the next daemon
+  // offers the tabs from would lose them.
+  it('a stop that lasts longer than the save window: the save that waited does not write the file again', async () => {
+    w = await startDaemon();
+    const c = w.connect();
+    await c.hello();
+    const titles = (): string[] => JSON.parse(w.disk.files.get(SESSIONS_FILE)!).sessions.map((s: any) => s.title);
+    await c.ask(tab({ title: 'first' }));
+    await c.ask(tab({ title: 'second' }));
+    expect(titles()).toEqual(['first']);
+    const release = w.holdNextPid();
+    c.send({ id: 'new', ...tab({ title: 'third' }) });
+    await w.settle(5);
+    c.send({ id: 'stop', cmd: 'shutdown' });
+    await w.until('the trees of the two tabs are killed', () => w.kills.length === 2);
+    await w.settle(20);
+    const written = titles();
+    expect(written.slice(0, 2)).toEqual(['first', 'second']);
+    // The window of the save ends while the stop waits for the number of the third tab.
+    await w.tick(1000);
+    await w.settle(5);
+    expect(w.ended()).toBe(null);
+    expect(titles()).toEqual(written);
+    release();
+    await w.settle(20);
+    await w.tick(500);
+    await w.until('the daemon ends', () => w.ended() !== null);
+    expect(titles()).toEqual(written);
+  });
 });
 
 describe('the time of the daemon is the Effect clock (plan 03 S5)', () => {

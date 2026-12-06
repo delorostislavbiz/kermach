@@ -229,7 +229,19 @@ The `ok` state of the check of the Codex hook had no test either (only `off` had
 | 2364 | короткое имя … не узнал | `infra/HookFiles.ts` `codexHookNode`; goes on to the branch of 2366 |
 | 2427 | codex app-server …: taskkill дерева — код … | `infra/HookFiles.ts` `codexAsk` |
 
-**Not pinned, found by mutations and not by this index** (`docs/migration-02-report.md` §28): the guard around
-`close()` of a tab at shutdown — its line «остановка дерева упала» is named by a test of another branch with the
-same text; and the cancel of a named loop of the daemon (`stop` of the pending save and of the look for sleep),
-which has no line. Neither was pinned in legacy.
+**Found by mutations and not by this index** (`docs/migration-02-report.md` §28), **pinned since**
+`docs/answers-03-r28.md` §5 (report §29):
+
+- the guard around `close()` of a tab at shutdown — its line «остановка дерева упала» was named only by a test of
+  another branch with the same text. `test/domain/commands.test.mts` «the stop with a tab whose close throws»: the
+  line, the other tab closed, both trees killed, the daemon ends. Without the guard no tree is killed at all.
+- the cancel of a named loop of the daemon (`stop`). A new fork under the same name ends the old loop anyway, so
+  a `stop` that does nothing is seen in two places, and each has a test now:
+  - a threshold of sleep set to 0 would leave the look for sleep waking for nothing every 5–30 s —
+    `test/domain/leaks.test.mts` «the sleep threshold set to 0 leaves no look for sleep», through the probe (the
+    size `looks`);
+  - the save that waits for its term when the daemon is stopped. The stop writes `sessions.json` and cancels that
+    save; in a stop that lasts longer than the window of a second (a tab whose number is not known, a tree that is
+    slow to die) the save would come after the other tabs have left the list and write the file without them —
+    the next daemon would not offer those tabs back. `test/domain/daemon.test.mts` «a stop that lasts longer than
+    the save window».

@@ -146,6 +146,9 @@ export const daemon = Effect.gen(function* () {
   probe.size('timers', () => [...runtimes.values()].reduce((n, rt) => n + rt.timers.names().length, 0));
   probe.size('pid waits', () => [...sessions.values()].reduce((n, s) => n + s.shell.waits(), 0));
   probe.size('subscribers', () => [...sessions.values()].reduce((n, s) => n + s.shell.attached(), 0));
+  // The looks that run now (docs/answers-03-r28.md §5): a threshold of sleep set to 0 must leave no look for sleep
+  // behind. The save that waits for its term is a named loop too, but it comes and goes with every change.
+  probe.size('looks', () => [...loops].filter(([name]) => name !== 'save').length);
   // Every tab whose end is decided has a limit running (docs/answers-03-r23.md §2): a tab that is closed, or that
   // left the list because its start failed, and still has its lifetime, waits for its exit under one of the limit
   // timers (D-003, D-006). Without one its Scope and its pty could be held for ever. Not at the stop of the
