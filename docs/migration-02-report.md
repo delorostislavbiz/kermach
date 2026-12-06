@@ -1302,3 +1302,122 @@ S8: the runtime `Schema` for the hook bodies and `sessions.json`, tagged errors.
 daemon only **writes** `sessions.json` (the window reads it), so there the edge is the written document; and the
 hook body is read in four fields (`hook_event_name`, `session_id`, `transcript_path`, `last_assistant_message`).
 Then S9.
+
+## 25. After `answers-03-r24.md`: `starting + Rest`, S8 (06.12, night)
+
+In the order of your §6. Pushed up to `64170c8`; CI green up to `b7cc4ea`, `64170c8` was running when this was written.
+
+| Commit | What | Tests | Mutations | Scenarios next |
+|---|---|---|---|---|
+| `66d11f2`, `014c5ed` | S8 (2): the `Schema` of a hook body, D-008 | 1147 | 16 of 16 red | 86 Node, 86 Electron, ported 11 |
+| `a84caf9` | 73 crooked hook bodies recorded from the legacy daemon (no `daemon/next/`) | 1147 | — | the same |
+| `02302e8` | `starting + Rest` out of the table; the principle in the design note §7a | 1147 | 3 of 3 red | with `8e961a3` |
+| `8e961a3` | S8 (3): `sessions.json` is built through its `Schema` | 1195 | 16 of 16 red | 86, 86, ported: see 25.6 |
+| `43d4e39` | the refusals of `create` pinned word for word (no `daemon/next/`) | 1199 | — | — |
+| `e313f66` | S8 (4): the refusals of `create` are tagged records; the check of a network folder ported | 1223 | 25 of 25 red | see 25.6 |
+| `4fc9292` | a folder check that breaks is logged as legacy logs it; the network way in a scenario | 1225 | 4 of 4 red | 86, 86, ported 11 |
+| `8769ee5` | the paths where `infra/` drops a failure pinned (no `daemon/next/`) | 1244 | — | — |
+| `b7cc4ea` | S8 (4): the empty catches of `infra/` are named helpers | 1251 | 19 of 19 red | 86, 86, ported 11 |
+| `64170c8` | the Codex hook check on a fake app-server that answers; `crooked` waits longer (no `daemon/next/`) | 1253 | 9 of 9 red | `crooked`: legacy, Node, Electron |
+
+No snapshot of a trace changed in any of them.
+
+### 25.1 `starting + Rest` and the principle (§1, §2)
+
+Out of the table: 44 of 54 legal edges are passed by a test, 10 listed. `End` from a stage where it cannot come
+stays as it was made. The principle is in `docs/daemon-core-design.md` §7a: a fact from outside is not refused by the
+table — it gets a defect line and is applied all the same.
+
+### 25.2 Hook bodies (§3)
+
+`core/hook-body.ts`: eleven fields, each `optionalKey(Unknown)`; the values stay `unknown` and the rules cast them as
+before, so no frame moved. **The order was not yours.** Your answer came after `66d11f2`: the `Schema` was written
+first and the record from the legacy daemon (`a84caf9`, 73 bodies) second. The record passed without a change to the
+`Schema`. The legacy daemon was run twice and gave the same both times; the new one gives the same frames and states
+everywhere.
+
+One difference, D-008, in the journal only: a body that is the JSON value `null`. Legacy reads a field of it and
+writes the line of an unhandled error with a stack; the new daemon writes «приёмник: <source> — тело хука не объект
+(null), отброшено». The crash text of legacy cannot be kept: it is a stack.
+
+### 25.3 `sessions.json` (§3)
+
+`sessionsFile(savedAt, sessions) → { doc, defect }` in `core/protocol.ts` is the one place that builds the document
+(`encode`, extra properties are an error). `SessionStore` writes `doc`. When the encoding fails: the line «ДЕФЕКТ —
+sessions.json не по схеме, записан как есть: SchemaError(…)», once per reason, and the document is written in the
+legacy form. The `Schema` is strict, the same twelve fields as `SessionInfo`, exported as `SessionsFile`.
+
+My first version left `file` and the items of `args` open, "as legacy keeps what the client sent". That was shown only
+on the test stand with a fake pty. The record from the real legacy daemon said otherwise (it refuses them), so the
+`Schema` is strict, and the fake pty and the fake folder check of the stand now refuse what the real ones refuse.
+
+### 25.4 Tagged errors (§3)
+
+`core/create-refusal.ts`: `Stopping | DirSlow | NoDir | NoFile | SpawnFailed`, one function gives the text. Every text
+is that of legacy; the test compares them with the source of `daemon.js` and with `transcripts/crooked.json`. Tags are
+given only to the refusals of `create`: «нет терминала …» and «процесс не запущен» are broken invariants and stay
+throws under the guard of an unhandled error. The eight `catch` blocks of `Daemon.ts` that build a journal line were
+not restructured.
+
+**A gap of the port, closed.** Legacy (`dirState`, t1301) looks at a network path in a child process and waits 3 s;
+the new core had only `fs.promises.stat` since `6863c81`: no `slow`, no «папка X не отвечает 3 с — сетевой диск
+недоступен?». Measured here on `\\192.0.2.1\kermach-test`: with the port — `slow` in 3028 ms; `stat` alone — rejected
+in 18228 ms, holding a thread of the libuv pool.
+
+**A mistake of mine inside that port, closed in `4fc9292`.** The ported check can reject (a path with a NUL: the
+child cannot be started). Legacy logs «необработанная ошибка: TypeError …» and does not answer; after `e313f66` the
+new daemon did not answer and logged nothing. It logs the same line now; both real daemons were run and compared.
+
+The child-process way is in the scenario `crooked` with two cases that need no network (`\\?\C:\no-such-folder`,
+`//x<NUL>`), so it runs under Electron too. A host that does not answer cannot be recorded: the answer and its time change from
+try to try on the same machine (seen: «не отвечает 3 с» in 3025 ms, «нет папки» in 101 ms and in 2810 ms). Why — I
+did not find out.
+
+### 25.5 Empty catches
+
+Empty means what the guard outside `infra/` means: nothing in the braces but a comment. There were eleven, all in
+`infra/`. Eight are helpers of `infra/safe.ts` now: `quiet` (the other side is gone),
+`attempt` (a step that may fail, the reason at the call), `orElse` (a value or a fallback). The body of each `try`
+went into the helper whole; no journal line was added or lost. Before the change each path got a test on the old
+code (`8769ee5`), among them the first unit tests of `Log.ts` and of `codexHookCheck`.
+
+Three are left as they were and are named, each with its reason, in `test/unit/layers.test.mts`: `p.kill()` of the
+Codex app-server (the branch does not run on Windows), `p.stdin.write` to it, `fs.closeSync` in a `finally`. No test
+here can make them fail, and I did not rewrite what I cannot check. The guard: an empty catch in `infra/` only from
+that list; the helpers outside `infra/` only from the list of uses.
+
+Not touched, because they are not empty: the catches that give a fallback or go on — `TabFiles.ts` (the tail of a
+journal: `return ''`; the folder of a day: `continue`), `ProcessTree.ts` (`return false`), `core/hook-talk.ts` (a row
+that is not JSON: `continue`) — and `HookServer.ts`, which logs.
+
+### 25.6 What is not clean
+
+- `verify.sh` on `e313f66`: one scenario red under Node, `channel-next` (own data folder, idle exit). Alone 3 of 3
+  green, the whole Node set twice more 86 of 86, on `4fc9292` and `b7cc4ea` green. The output of the red run was cut by my script,
+  so **I do not know the reason**. The script keeps the whole output now.
+- `ported` on `8e961a3`: 10 of 11 in the full run, `t1316-legacy` red (the start time: median 248 ms against 156 ms,
+  limit 50 ms) while another program held 98 % of memory; alone 4 of 4 green; on `4fc9292` and `b7cc4ea` 11 of 11.
+- The tests of `8769ee5` for `codexHookCheck` used a fake that ended at once. They covered the two moved bodies only
+  where they fail: two mutations of `b7cc4ea` would have been green, and every check ran `taskkill` by the number of
+  a process that had exited. `64170c8`: the fake answers and lives until it is stopped; 9 mutations, 9 red.
+- Section 24.7 said "the window reads `sessions.json`". Wrong: nothing in the program reads it.
+- `core/protocol.ts` is now loaded at the start of the daemon (`SessionStore` imports it). The start time is not
+  measured yet — S9.
+
+### 25.7 Questions
+
+1. D-008 refuses the body `null`, and you wrote "a hook is never refused because of its shape". Frames and state are
+   the same as legacy; only the journal line differs. Is that acceptable, or should `null` be read as an empty body?
+2. The `Schema` has eleven fields, not the four I named in 24.7 — these are all the fields the rules read.
+3. Three empty catches are left, and four catches with a fallback were not in scope (25.5). Leave the three, or
+   rewrite them without a test? Should the four become `orElse` too?
+4. `codexAsk` stops the app-server with `taskkill /T /F` by its number also when it has already exited by itself; the
+   number may belong to another process by then. Legacy does the same, so it is not a divergence. `ProcessTree`
+   has a guard for this, `codexAsk` has none. Fix it now, or after the cutover?
+5. The network-folder gap was in no scenario and in no register. Do you want a pass over `daemon.js` for other
+   branches that the port dropped? I can do it as a list before S9.
+
+### 25.8 Next
+
+S9: ABBA with a control, the echo with several tabs pouring, the long run (open/close, sleep/wake), the start time
+and the bundle size on Effect 4.2 and Electron 45. Then I stop before S10 and ask for the tag `next-v1.0.9-3`.
