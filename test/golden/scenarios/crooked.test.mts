@@ -138,6 +138,7 @@ describe(`wrong commands (${IMPL})`, { timeout: 60000 }, () => {
 
   it('every wrong command gets the recorded answer, or the recorded silence', async () => {
     const got: Record<string, unknown> = {};
+    const known: Record<string, unknown> = RECORD ? {} : JSON.parse(fs.readFileSync(FILE, 'utf8'));
     let n = 0;
     for (const [name, msg] of CASES) {
       const id = `q${++n}`;
@@ -157,7 +158,10 @@ describe(`wrong commands (${IMPL})`, { timeout: 60000 }, () => {
         `${name}: the daemon went silent`,
       ).toBe(true);
       // read and attach answer when the screen has parsed its queue: later than the marker. Wait for the id a little.
-      await waitFor(() => r.replies.some((m) => m.id === id), 400, 10);
+      // An answer that is in the record is waited for longer (the folder check of a network path is a child process:
+      // 100–200 ms on a quiet machine, more under load); a recorded silence — a little. A recording waits longer too.
+      const patience = RECORD ? 2000 : Array.isArray(known[name]) ? 5000 : 400;
+      await waitFor(() => r.replies.some((m) => m.id === id), patience, 10);
       // An answer to a line that is not an object carries no id.
       const answers = r.replies.slice(before).filter((m) => m.id === id || (m.id == null && !m.ev));
       got[name] = answers.length ? answers.map(plain) : 'no answer';

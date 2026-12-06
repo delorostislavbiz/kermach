@@ -1,83 +1,169 @@
 // The check of the Codex hook (daemon/next/infra/HookFiles.ts `codexHookCheck`, t797) where it reads the disk: the
-// stamp of the program and the result saved by the last run. "Codex" here is node with a script that ends at once,
-// so no real codex is started and the answer is always «app-server вышел с кодом …».
+// stamp of the program and the result saved by the last run. "Codex" here is node with a script that answers
+// `initialize` and `hooks/list` (no hooks) and stays alive until the check stops it, as the real app-server does. No
+// real codex is started.
 import { afterAll, describe, expect, it } from 'vite-plus/test';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { makeHookFiles } from '../../../daemon/next/infra/HookFiles.ts';
 
 const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-hookfiles-test-'));
-afterAll(() => {
-  fs.rmSync(DIR, { recursive: true, force: true });
-});
+const STARTS = path.join(DIR, 'starts.txt');
+process.env.KERMACH_FAKE_CODEX_STARTS = STARTS;
 
+const FAKE = [
+  "const fs = require('fs');",
+  "fs.appendFileSync(process.env.KERMACH_FAKE_CODEX_STARTS, process.pid + '\\n');",
+  "let buf = '';",
+  "process.stdin.setEncoding('utf8');",
+  "process.stdin.on('data', (d) => {",
+  '  buf += d;',
+  '  let i;',
+  "  while ((i = buf.indexOf('\\n')) >= 0) {",
+  '    const m = JSON.parse(buf.slice(0, i));',
+  '    buf = buf.slice(i + 1);',
+  "    if (m.id === 1) process.stdout.write(JSON.stringify({ id: 1, result: { userAgent: 'kermach/9.9.9 (test)' } }) + '\\n');",
+  "    if (m.id === 2) process.stdout.write(JSON.stringify({ id: 2, result: { data: [{ hooks: [] }] } }) + '\\n');",
+  '  }',
+  '});',
+  'setInterval(() => {}, 1000);',
+  '',
+].join('\n');
 const script = path.join(DIR, 'fake-codex.cjs');
-fs.writeFileSync(script, 'process.exit(3);\n');
+fs.writeFileSync(script, FAKE);
+// A folder where `node app-server …` finds a script of that name: the program without a first file (`pre` is empty).
+const CWD = path.join(DIR, 'cwd');
+fs.mkdirSync(CWD);
+fs.writeFileSync(path.join(CWD, 'app-server'), FAKE);
 
-let n = 0;
-const world = (saved?: string) => {
-  const dataDir = path.join(DIR, `data-${++n}`);
-  fs.mkdirSync(dataDir, { recursive: true });
-  if (saved !== undefined) fs.writeFileSync(path.join(dataDir, 'codex-hook.json'), saved);
-  const logs: string[] = [];
-  const files = makeHookFiles({ log: (m) => logs.push(m), dataDir, scripts: DIR });
-  return { dataDir, logs, files };
+const starts = (): number[] =>
+  fs.existsSync(STARTS) ? fs.readFileSync(STARTS, 'utf8').split('\n').filter(Boolean).map(Number) : [];
+const alive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
 };
 
-describe('codexHookCheck', { timeout: 30000 }, () => {
-  it('no saved result: Codex is asked; it ends at once → off with the reason, one log line, nothing saved', async () => {
+afterAll(async () => {
+  // Every fake the checks started is stopped by them (the tree, by the number of a process that is alive).
+  for (let i = 0; i < 100 && starts().some(alive); i++) await new Promise((r) => setTimeout(r, 100));
+  expect(starts().filter(alive)).toEqual([]);
+  delete process.env.KERMACH_FAKE_CODEX_STARTS;
+  fs.rmSync(DIR, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+});
+
+let n = 0;
+const world = (saved?: string, dataDir = path.join(DIR, `data-${++n}`)) => {
+  fs.mkdirSync(dataDir, { recursive: true });
+  const file = path.join(dataDir, 'codex-hook.json');
+  if (saved !== undefined) fs.writeFileSync(file, saved);
+  const logs: string[] = [];
+  const files = makeHookFiles({ log: (m) => logs.push(m), dataDir, scripts: DIR });
+  return { dataDir, file, logs, files };
+};
+const ARGS = ['-c', 'x=1'];
+const NODE = process.execPath;
+/** The key of a check, by the formula of the daemon: the flags, the program and the stamp of its first file on disk. */
+const keyOf = (pre: string[], stampOf: string): string => {
+  const st = fs.statSync(stampOf);
+  const stamp = `${stampOf}:${st.size}:${st.mtimeMs};`;
+  return crypto
+    .createHash('sha256')
+    .update(JSON.stringify([ARGS, NODE, pre, stamp]))
+    .digest('hex')
+    .slice(0, 16);
+};
+const OFF = { args: [], state: 'off', version: '9.9.9', why: 'наших хуков нет в hooks/list' };
+
+describe('codexHookCheck', { timeout: 60000 }, () => {
+  it('no saved result: Codex is asked once; the answer is saved under the key of the program (its first file only)', async () => {
     const w = world();
-    const r = await w.files.codexHookCheck(['-c', 'x=1'], process.execPath, [script], DIR, false);
-    expect(r).toMatchObject({ args: [], state: 'off', version: '', why: 'app-server вышел с кодом 3' });
+    const before = starts().length;
+    const r = await w.files.codexHookCheck(ARGS, NODE, [script], DIR, false);
+    expect(r).toMatchObject(OFF);
+    expect(starts().length).toBe(before + 1);
     expect(w.logs.length).toBe(1);
-    expect(w.logs[0]).toContain('хук Codex: не работает (app-server вышел с кодом 3)');
-    expect(fs.existsSync(path.join(w.dataDir, 'codex-hook.json'))).toBe(false);
+    expect(w.logs[0]).toContain('хук Codex 9.9.9: не работает (наших хуков нет в hooks/list)');
+    const saved = JSON.parse(fs.readFileSync(w.file, 'utf8'));
+    expect(saved.check).toMatchObject(OFF);
+    // The stamp stops at the first file that is there: the script, not node itself.
+    expect(saved.key).toBe(keyOf([script], script));
+  });
+
+  it('the result saved by the last run is taken: one log line, Codex is not asked; `again` asks anew', async () => {
+    const first = world();
+    await first.files.codexHookCheck(ARGS, NODE, [script], DIR, false);
+    const before = starts().length;
+    // The next run of the daemon: the same data folder, nothing in memory.
+    const w = world(undefined, first.dataDir);
+    const r = await w.files.codexHookCheck(ARGS, NODE, [script], DIR, false);
+    expect(r).toMatchObject(OFF);
+    expect(starts().length).toBe(before);
+    expect(w.logs).toEqual([`хук Codex: итог прошлой проверки из ${w.file} — off`]);
+    const again = await w.files.codexHookCheck(ARGS, NODE, [script], DIR, true);
+    expect(again).toMatchObject(OFF);
+    expect(starts().length).toBe(before + 1);
+    expect(w.logs.length).toBe(2);
   });
 
   it.each([
     ['not JSON', 'not json at all'],
     ['the JSON value null', 'null'],
     ['of another key', JSON.stringify({ key: 'another', check: { args: [], state: 'ok' } })],
-    ['without a check', JSON.stringify({ key: 'x' })],
-  ])('the saved result is %s: it is passed by, Codex is asked anew', async (_name, saved) => {
-    const w = world(saved);
-    const r = await w.files.codexHookCheck(['-c', 'x=1'], process.execPath, [script], DIR, false);
-    expect(r).toMatchObject({ state: 'off', why: 'app-server вышел с кодом 3' });
-    expect(w.logs.some((l) => l.includes('итог прошлой проверки'))).toBe(false);
-    // The file is left as it was: an answer without a version is not remembered.
-    expect(fs.readFileSync(path.join(w.dataDir, 'codex-hook.json'), 'utf8')).toBe(saved);
+    ['without a check', JSON.stringify({ key: keyOf([script], script) })],
+    ['with a check that has no flags', JSON.stringify({ key: keyOf([script], script), check: { state: 'ok' } })],
+  ])(
+    'the saved result is %s: it is passed by, Codex is asked anew and the new answer is saved',
+    async (_name, saved) => {
+      const w = world(saved);
+      const before = starts().length;
+      const r = await w.files.codexHookCheck(ARGS, NODE, [script], DIR, false);
+      expect(r).toMatchObject(OFF);
+      expect(starts().length).toBe(before + 1);
+      expect(w.logs.some((l) => l.includes('итог прошлой проверки'))).toBe(false);
+      expect(JSON.parse(fs.readFileSync(w.file, 'utf8')).key).toBe(keyOf([script], script));
+    },
+  );
+
+  it('the saved result is a folder (cannot be read): passed by; the new answer cannot be saved — one line about it', async () => {
+    const w = world();
+    fs.mkdirSync(w.file);
+    const r = await w.files.codexHookCheck(ARGS, NODE, [script], DIR, false);
+    expect(r).toMatchObject(OFF);
+    expect(w.logs.length).toBe(2);
+    expect(w.logs[1]).toContain(`не записал ${w.file}`);
   });
 
-  it('the saved result is a folder (cannot be read): passed by', async () => {
+  it('the program has no first file: nothing is thrown, the stamp is taken from the program itself', async () => {
     const w = world();
-    fs.mkdirSync(path.join(w.dataDir, 'codex-hook.json'));
-    const r = await w.files.codexHookCheck(['-c', 'x=1'], process.execPath, [script], DIR, false);
-    expect(r).toMatchObject({ state: 'off', why: 'app-server вышел с кодом 3' });
+    const r = await w.files.codexHookCheck(ARGS, NODE, [], CWD, false);
+    expect(r).toMatchObject(OFF);
+    expect(JSON.parse(fs.readFileSync(w.file, 'utf8')).key).toBe(keyOf([], NODE));
   });
 
-  it('the first file of the program is not there: the stamp is taken from the next one, nothing is thrown', async () => {
+  it('no file of the program at all (neither is on disk): an empty stamp, the start fails with its reason, nothing saved', async () => {
     const w = world();
-    const missing = path.join(DIR, 'no-such-script.cjs');
-    const r = await w.files.codexHookCheck(['-c', 'x=1'], process.execPath, [missing], DIR, false);
-    // node cannot find the script and ends with 1.
-    expect(r).toMatchObject({ state: 'off', why: 'app-server вышел с кодом 1' });
-  });
-
-  it('no file of the program at all (neither is on disk): an empty stamp, the start fails with its reason', async () => {
-    const w = world();
-    const r = await w.files.codexHookCheck(['-c', 'x=1'], path.join(DIR, 'no-such-codex.exe'), [], DIR, false);
+    const r = await w.files.codexHookCheck(ARGS, path.join(DIR, 'no-such-codex.exe'), [], DIR, false);
     expect(r.state).toBe('off');
-    expect(r.why).not.toBe('');
+    expect(r.version).toBe('');
+    expect(r.why).toContain('не запустился');
     expect(w.logs.length).toBe(1);
+    expect(fs.existsSync(w.file)).toBe(false);
   });
 
   it('the same check is asked once: the second call gets the same promise', async () => {
     const w = world();
-    const a = w.files.codexHookCheck(['-c', 'x=1'], process.execPath, [script], DIR, false);
-    const b = w.files.codexHookCheck(['-c', 'x=1'], process.execPath, [script], DIR, false);
+    const before = starts().length;
+    const a = w.files.codexHookCheck(ARGS, NODE, [script], DIR, false);
+    const b = w.files.codexHookCheck(ARGS, NODE, [script], DIR, false);
     expect(a).toBe(b);
     await a;
+    expect(starts().length).toBe(before + 1);
     expect(w.logs.length).toBe(1);
   });
 });
