@@ -16,7 +16,8 @@ const Bag = Schema.Record(Schema.String, Schema.Unknown);
  * Описание вкладки, как его видит клиент (Session.info). title, color, icon, project клиент может прислать любыми —
  * демон их не приводит (число остаётся числом).
  */
-export const SessionInfo = Schema.Struct({
+/** The description of a tab (`Tab.desc`): what outlives the window and is written to sessions.json. */
+const descFields = {
   sid: Schema.String,
   project: Schema.Unknown,
   title: Schema.Unknown,
@@ -30,6 +31,46 @@ export const SessionInfo = Schema.Struct({
   createdAt: Schema.String,
   autoTitle: Schema.String,
   titleManual: Schema.Boolean,
+};
+
+/**
+ * sessions.json (plan 03 S8): what the daemon WRITES — the descriptions of the live tabs. The daemon never reads the
+ * file back, and nothing else of the program does: this is the edge of a written document. The check is exact, as
+ * for a frame: a field that is not described fails it — what a tab keeps in memory only (the recipe of waking with
+ * its env, the hook, the prompt) must not get into the file.
+ * `file` and the items of `args` are texts: a `create` with another type is refused by the start of the process
+ * and no tab is made (recorded from legacy: test/golden/transcripts/crooked.json, «create: file is a number»,
+ * «create: an argument is a number»).
+ */
+export const SessionsFile = Schema.Struct({
+  v: Schema.Literal(1),
+  savedAt: Schema.String,
+  sessions: Schema.Array(Schema.Struct(descFields)),
+});
+
+const decodeSessionsFile = Schema.decodeUnknownOption(SessionsFile, { onExcessProperty: 'error' });
+/** The document is as the Schema says: for a reader of the file (the main process, Migration 04) and for the tests. */
+export const isSessionsFile = (doc: unknown): boolean => decodeSessionsFile(doc)._tag === 'Some';
+
+const encodeSessionsFile = Schema.encodeUnknownResult(SessionsFile, { onExcessProperty: 'error' });
+/**
+ * Build the document of sessions.json from the descriptions of the live tabs: the only place that does
+ * (docs/answers-03-r24.md §3). `defect` is empty when the document went through the Schema. When it did not, the
+ * document is still given, in the form legacy writes — the list of a user's tabs is never lost because of the
+ * Schema — and `defect` says where the Schema stopped (the path of the field, never its value).
+ */
+export function sessionsFile(
+  savedAt: string,
+  sessions: readonly unknown[],
+): { readonly doc: unknown; readonly defect: string } {
+  const legacy = { v: 1, savedAt, sessions };
+  const r = encodeSessionsFile(legacy);
+  if (r._tag === 'Success') return { doc: r.success, defect: '' };
+  return { doc: legacy, defect: String(r.failure).split(/\s+/).join(' ').slice(0, 300) };
+}
+
+export const SessionInfo = Schema.Struct({
+  ...descFields,
   /** 0 — вкладка спит: процесса нет. */
   pid: Schema.Number,
   cols: Schema.Number,

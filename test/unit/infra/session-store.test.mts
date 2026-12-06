@@ -44,15 +44,31 @@ const world = () => {
   return { w, store };
 };
 const saved = (w: { files: Map<string, string> }): any => JSON.parse(w.files.get(FILE) as string);
+/** The description of a tab as the daemon keeps it. */
+const desc = (sid: string, over: Record<string, unknown> = {}): Record<string, unknown> => ({
+  sid,
+  project: '',
+  title: 't',
+  color: '',
+  icon: '',
+  cwd: 'C:/x',
+  file: 'cmd.exe',
+  args: [],
+  meta: {},
+  createdAt: '2026-12-02T09:00:00.000Z',
+  autoTitle: '',
+  titleManual: false,
+  ...over,
+});
 
 describe('SessionStore', () => {
   it('the first save writes at once: through a .tmp file and a rename, with the format of the legacy daemon', () => {
     const { w, store } = world();
-    w.list = [{ sid: 'a', cwd: 'C:/x' }];
+    w.list = [desc('a')];
     store.save();
     expect(w.ops).toEqual([`write ${FILE}.tmp`, `rename ${FILE}.tmp -> ${FILE}`]);
     expect(w.files.get(FILE)).toBe(
-      JSON.stringify({ v: 1, savedAt: '2026-12-02T10:00:00.000Z', sessions: [{ sid: 'a', cwd: 'C:/x' }] }, null, 2),
+      JSON.stringify({ v: 1, savedAt: '2026-12-02T10:00:00.000Z', sessions: [desc('a')] }, null, 2),
     );
     expect(w.scheduled).toEqual([]);
   });
@@ -61,17 +77,17 @@ describe('SessionStore', () => {
     const { w, store } = world();
     store.save();
     w.now += 300;
-    w.list = [{ sid: 'a' }];
+    w.list = [desc('a')];
     store.save();
     w.now += 100;
-    w.list = [{ sid: 'a' }, { sid: 'b' }];
+    w.list = [desc('a'), desc('b')];
     store.save();
     store.save();
     expect(w.scheduled).toEqual([700]);
     expect(saved(w).sessions).toEqual([]);
     w.now += 600;
     store.fire();
-    expect(saved(w).sessions).toEqual([{ sid: 'a' }, { sid: 'b' }]);
+    expect(saved(w).sessions).toEqual([desc('a'), desc('b')]);
     expect(w.ops.filter((x) => x.startsWith('write')).length).toBe(2);
   });
 
@@ -97,41 +113,99 @@ describe('SessionStore', () => {
     expect(w.ops).toEqual([]);
     store.save();
     w.now += 200;
-    w.list = [{ sid: 'last' }];
+    w.list = [desc('last')];
     store.save();
     store.flush();
     expect(w.cancelled).toBe(1);
-    expect(saved(w).sessions).toEqual([{ sid: 'last' }]);
+    expect(saved(w).sessions).toEqual([desc('last')]);
     store.flush();
     expect(w.ops.filter((x) => x.startsWith('write')).length).toBe(2);
   });
 
   it('a failed write is a log line, the earlier file stays, the next save writes again', () => {
     const { w, store } = world();
-    w.list = [{ sid: 'a' }];
+    w.list = [desc('a')];
     store.save();
     w.now += 2000;
-    w.list = [{ sid: 'b' }];
+    w.list = [desc('b')];
     w.failWrite = true;
     store.save();
     expect(w.logs).toEqual([`не записал ${FILE}: Error: ENOSPC`]);
-    expect(saved(w).sessions).toEqual([{ sid: 'a' }]);
+    expect(saved(w).sessions).toEqual([desc('a')]);
     w.failWrite = false;
     w.now += 2000;
     store.save();
-    expect(saved(w).sessions).toEqual([{ sid: 'b' }]);
+    expect(saved(w).sessions).toEqual([desc('b')]);
   });
 
   it('a failed rename is a log line and the earlier file stays', () => {
     const { w, store } = world();
-    w.list = [{ sid: 'a' }];
+    w.list = [desc('a')];
     store.save();
     w.now += 2000;
-    w.list = [{ sid: 'b' }];
+    w.list = [desc('b')];
     w.failRename = true;
     store.save();
     expect(w.logs).toEqual([`не записал ${FILE}: Error: EPERM`]);
-    expect(saved(w).sessions).toEqual([{ sid: 'a' }]);
+    expect(saved(w).sessions).toEqual([desc('a')]);
+  });
+
+  it('descriptions by the Schema: no line in the journal, the fields in the order of the Schema', () => {
+    const { w, store } = world();
+    const { sid: _sid, ...rest } = desc('a', { title: 12, meta: 'text', args: ['/c', 'x y'] });
+    w.list = [{ ...rest, sid: 'a' }];
+    store.save();
+    expect(w.logs).toEqual([]);
+    expect(saved(w).sessions).toEqual([desc('a', { title: 12, meta: 'text', args: ['/c', 'x y'] })]);
+    expect(Object.keys(saved(w).sessions[0])).toEqual(Object.keys(desc('a')));
+  });
+
+  it('a description that is not by the Schema: a defect line once, and the file is written as legacy writes it', () => {
+    const { w, store } = world();
+    const crooked = desc('a', { env: { KEY: 'value-of-a-secret' } });
+    w.list = [desc('ok'), crooked];
+    store.save();
+    const line =
+      'ДЕФЕКТ — sessions.json не по схеме, записан как есть: SchemaError(Expected no excess property at ["sessions"][1]["env"])';
+    expect(w.logs).toEqual([line]);
+    // The line names the field, not its value.
+    expect(w.logs.join()).not.toContain('value-of-a-secret');
+    expect(w.files.get(FILE)).toBe(
+      JSON.stringify({ v: 1, savedAt: '2026-12-02T10:00:00.000Z', sessions: [desc('ok'), crooked] }, null, 2),
+    );
+    // The same defect at the next writes is not told again.
+    w.now += 2000;
+    store.save();
+    w.now += 2000;
+    store.save();
+    expect(w.logs).toEqual([line]);
+    // Another defect is told.
+    w.now += 2000;
+    w.list = [desc('a', { sid: 5 })];
+    store.save();
+    expect(w.logs.length).toBe(2);
+    expect(w.logs[1]).toBe(
+      'ДЕФЕКТ — sessions.json не по схеме, записан как есть: SchemaError(Expected string at ["sessions"][0]["sid"])',
+    );
+    expect(saved(w).sessions[0].sid).toBe(5);
+    // It went away and came back: told again.
+    w.now += 2000;
+    w.list = [desc('a')];
+    store.save();
+    w.now += 2000;
+    w.list = [desc('a', { sid: 5 })];
+    store.save();
+    expect(w.logs.length).toBe(3);
+  });
+
+  it('a description with a field missing: a defect line, written as it is', () => {
+    const { w, store } = world();
+    w.list = [{ sid: 'a', cwd: 'C:/x' }];
+    store.save();
+    expect(w.logs).toEqual([
+      'ДЕФЕКТ — sessions.json не по схеме, записан как есть: SchemaError(Missing key at ["sessions"][0]["project"])',
+    ]);
+    expect(saved(w).sessions).toEqual([{ sid: 'a', cwd: 'C:/x' }]);
   });
 
   it('the file of the previous daemon becomes sessions.previous.json; no file — nothing; a failure — a log line', () => {

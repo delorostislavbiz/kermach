@@ -426,7 +426,8 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
         keys.push(key);
         note('disk key');
       },
-      dirState: (dir) => Promise.resolve(dir.startsWith('missing:') ? 'none' : 'ok'),
+      // A folder that is not a text is not there, as for the real `fs.promises.stat` (legacy: «нет папки 5»).
+      dirState: (dir) => Promise.resolve(typeof dir !== 'string' || dir.startsWith('missing:') ? 'none' : 'ok'),
       defaultCwd: () => os.tmpdir(),
       home: os.tmpdir(),
       missingScripts: () => o.missingScripts ?? [],

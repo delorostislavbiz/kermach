@@ -365,6 +365,24 @@
       "error": "arg.indexOf is not a function"
     }
   ],
+  "create: an argument is a number": [
+    {
+      "ok": false,
+      "error": "args[0] must be a string (not a undefined)"
+    }
+  ],
+  "create: cwd is a number": [
+    {
+      "ok": false,
+      "error": "нет папки 5"
+    }
+  ],
+  "create: cwd is an array": [
+    {
+      "ok": false,
+      "error": "нет папки C:\\"
+    }
+  ],
   "kill: unknown sid": [
     {
       "ok": false,

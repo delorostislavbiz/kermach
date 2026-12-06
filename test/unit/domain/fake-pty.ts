@@ -35,6 +35,12 @@ export function fakePtys(): {
         fail = '';
         throw new Error(message);
       }
+      // As the real node-pty on Windows (recorded from legacy: test/golden/transcripts/crooked.json, «create: file is
+      // a number», «create: an argument is a number»): a program or an argument that is not a text is refused.
+      if (typeof opts.file !== 'string') throw new TypeError('arg.indexOf is not a function');
+      const args: readonly unknown[] = Array.isArray(opts.args) ? opts.args : [];
+      const bad = args.findIndex((a) => typeof a !== 'string');
+      if (bad >= 0) throw new Error(`args[${bad}] must be a string (not a undefined)`);
       const onData: ((d: string) => void)[] = [];
       const onExit: ((code: number) => void)[] = [];
       const pid = ++nextPid;

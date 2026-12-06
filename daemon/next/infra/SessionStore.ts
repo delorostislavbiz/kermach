@@ -5,6 +5,7 @@
 // (test/unit/infra/session-store.test.mts).
 import fs from 'node:fs';
 import { Context } from 'effect';
+import { sessionsFile } from '../core/protocol.ts';
 import type { LogFn } from './Log.ts';
 
 // Запись sessions.json: первая — сразу; следующие в пределах SAVE_MS — одной записью в конце окна (как в daemon.js).
@@ -60,15 +61,20 @@ export function makeSessionStore(deps: SessionStoreDeps): SessionStoreApi {
   // No write yet: the first one goes at once, whatever the clock says (a test clock starts at 0).
   let lastSave = -Infinity;
   let cancel: (() => void) | null = null;
+  // The defect of the last write that was told to the journal: a tab that makes one stays for many writes.
+  let told = '';
 
   const write = (): void => {
     lastSave = deps.now();
     try {
       const tmp = file + '.tmp';
-      deps.writeFile(
-        tmp,
-        JSON.stringify({ v: 1, savedAt: new Date(deps.now()).toISOString(), sessions: deps.list() }, null, 2),
-      );
+      // The edge of the written document (plan 03 S8): built through its Schema. Not by the Schema — a bug of the
+      // daemon: a defect line, and the file is written all the same, in the form of legacy.
+      const built = sessionsFile(new Date(deps.now()).toISOString(), deps.list());
+      if (built.defect && built.defect !== told)
+        log(`ДЕФЕКТ — sessions.json не по схеме, записан как есть: ${built.defect}`);
+      told = built.defect;
+      deps.writeFile(tmp, JSON.stringify(built.doc, null, 2));
       deps.rename(tmp, file);
     } catch (e) {
       log(`не записал ${file}: ${e}`);

@@ -100,6 +100,9 @@ describe(`wrong commands (${IMPL})`, { timeout: 60000 }, () => {
     ['sleep: a string number', { cmd: 'sleep', min: '15' }],
     ['create: no file', { cmd: 'create', cwd: 'C:\\' }],
     ['create: file is a number', { cmd: 'create', file: 5 }],
+    ['create: an argument is a number', { cmd: 'create', file: 'cmd.exe', args: [1, 'a'] }],
+    ['create: cwd is a number', { cmd: 'create', file: 'cmd.exe', cwd: 5 }],
+    ['create: cwd is an array', { cmd: 'create', file: 'cmd.exe', cwd: ['C:\\'] }],
     ['kill: unknown sid', { cmd: 'kill', sid: 'nope' }],
     ['detach: not attached', { cmd: 'detach', sid: 'SID' }],
     ['list: extra fields', { cmd: 'list', sid: 'SID', junk: true }],
@@ -192,9 +195,17 @@ describe(`wrong commands (${IMPL})`, { timeout: 60000 }, () => {
     expect(await waitFor(() => saved(), 5000)).toBe(true);
     const mask = (v: unknown): unknown => JSON.parse(JSON.stringify(plain(v)).split(sid2).join('<sid2>'));
     const got = { answer: mask(made.session), saved: mask(saved()) };
+    // The whole document (plan 03 S8): the envelope of legacy, and the fields of a tab in its order.
+    const whole = JSON.parse(fs.readFileSync(path.join(DATA, 'sessions.json'), 'utf8'));
+    expect(Object.keys(whole)).toEqual(['v', 'savedAt', 'sessions']);
+    expect(whole.v).toBe(1);
+    expect(new Date(whole.savedAt).toISOString()).toBe(whole.savedAt);
+    const order = Object.keys(saved());
     await c.request('kill', { sid: sid2 });
     expect(await waitFor(async () => (await c.request('list', {})).sessions.length === 1, 10000)).toBe(true);
     if (RECORD) return fs.writeFileSync(FILE_CREATE, JSON.stringify(got, null, 2) + '\n');
-    expect(got).toEqual(JSON.parse(fs.readFileSync(FILE_CREATE, 'utf8')));
+    const want = JSON.parse(fs.readFileSync(FILE_CREATE, 'utf8'));
+    expect(got).toEqual(want);
+    expect(order).toEqual(Object.keys(want.saved));
   });
 });
