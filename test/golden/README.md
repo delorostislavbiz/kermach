@@ -36,7 +36,7 @@ visible line.
 `test/golden/harness.ts` starts a real daemon on its own data dir and pipe and drives it through the real
 `daemon/client.js`; `GOLDEN_IMPL=next` points it at `dist/daemon-next.cjs`. `test/golden/scenarios/*.test.mts` run in
 `pnpm test`: 77 scenarios in 16 files (basics, handshake, lifecycle, hooks, attach, sleep, sleep-setting,
-codex-rollout, warm, persist, channel-next, tray, cross-version, transcript, warm-hand, crooked; cross-version runs only with `GOLDEN_IMPL=next`).
+codex-rollout, warm, persist, channel-next, tray, cross-version, transcript, warm-hand, crooked, crooked-hooks; cross-version runs only with `GOLDEN_IMPL=next`).
 `GOLDEN_RUNTIME=electron` starts the daemon under Electron-as-Node.
 
 ## Time

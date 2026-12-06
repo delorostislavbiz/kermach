@@ -1,0 +1,2878 @@
+{
+  "good: the prompt": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "updated",
+        "session": {
+          "sid": "<sid>",
+          "project": "",
+          "title": "claude",
+          "color": "",
+          "icon": "",
+          "cwd": "<cwd>",
+          "file": "<file>",
+          "args": [],
+          "meta": {
+            "kind": "claude",
+            "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+          },
+          "createdAt": "<createdAt>",
+          "autoTitle": "",
+          "titleManual": false,
+          "pid": "<pid>",
+          "cols": 100,
+          "rows": 30,
+          "attached": 0,
+          "hook": null,
+          "state": "",
+          "stateAt": "",
+          "prompt": null,
+          "reply": null,
+          "unseen": false,
+          "runs": "",
+          "runsKind": ""
+        }
+      },
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "UserPromptSubmit",
+          "at": "<at>",
+          "sessionId": "11111111-2222-4333-8444-555555555555",
+          "source": "claude"
+        },
+        "prompt": {
+          "text": "hello",
+          "at": "<at>"
+        }
+      },
+      {
+        "ev": "state",
+        "sid": "<sid>",
+        "state": "working",
+        "by": "hook",
+        "at": "<at>",
+        "unseen": false
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "working",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "UserPromptSubmit",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "hello",
+        "at": "<at>"
+      },
+      "reply": null,
+      "unseen": false
+    }
+  },
+  "body: null": {
+    "status": 200,
+    "events": [],
+    "journal": ["необработанная ошибка: TypeError: Cannot read properties of null (reading 'hook_event_name')"],
+    "tab": {
+      "state": "working",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "UserPromptSubmit",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "hello",
+        "at": "<at>"
+      },
+      "reply": null,
+      "unseen": false
+    }
+  },
+  "body: null, no key": {
+    "status": 200,
+    "events": [],
+    "journal": ["необработанная ошибка: TypeError: Cannot read properties of null (reading 'hook_event_name')"],
+    "tab": {
+      "state": "working",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "UserPromptSubmit",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "hello",
+        "at": "<at>"
+      },
+      "reply": null,
+      "unseen": false
+    }
+  },
+  "body: a number": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "",
+          "at": "<at>",
+          "sessionId": "",
+          "source": "claude"
+        }
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "working",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "",
+        "at": "<at>",
+        "sessionId": "",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "hello",
+        "at": "<at>"
+      },
+      "reply": null,
+      "unseen": false
+    }
+  },
+  "body: a number, no key": {
+    "status": 200,
+    "events": [],
+    "journal": ["приёмник: claude  без вкладки, session_id нет"],
+    "tab": {
+      "state": "working",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "",
+        "at": "<at>",
+        "sessionId": "",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "hello",
+        "at": "<at>"
+      },
+      "reply": null,
+      "unseen": false
+    }
+  },
+  "body: a string": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "",
+          "at": "<at>",
+          "sessionId": "",
+          "source": "claude"
+        }
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "working",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "",
+        "at": "<at>",
+        "sessionId": "",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "hello",
+        "at": "<at>"
+      },
+      "reply": null,
+      "unseen": false
+    }
+  },
+  "body: true": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "",
+          "at": "<at>",
+          "sessionId": "",
+          "source": "claude"
+        }
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "working",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "",
+        "at": "<at>",
+        "sessionId": "",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "hello",
+        "at": "<at>"
+      },
+      "reply": null,
+      "unseen": false
+    }
+  },
+  "body: an array": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "",
+          "at": "<at>",
+          "sessionId": "",
+          "source": "claude"
+        }
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "working",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "",
+        "at": "<at>",
+        "sessionId": "",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "hello",
+        "at": "<at>"
+      },
+      "reply": null,
+      "unseen": false
+    }
+  },
+  "body: an empty array, no key": {
+    "status": 200,
+    "events": [],
+    "journal": ["приёмник: claude  без вкладки, session_id нет"],
+    "tab": {
+      "state": "working",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "",
+        "at": "<at>",
+        "sessionId": "",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "hello",
+        "at": "<at>"
+      },
+      "reply": null,
+      "unseen": false
+    }
+  },
+  "body: not JSON": {
+    "status": 200,
+    "events": [],
+    "journal": ["приёмник: тело не JSON (19 байт)"],
+    "tab": {
+      "state": "working",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "",
+        "at": "<at>",
+        "sessionId": "",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "hello",
+        "at": "<at>"
+      },
+      "reply": null,
+      "unseen": false
+    }
+  },
+  "body: empty": {
+    "status": 200,
+    "events": [],
+    "journal": ["приёмник: тело не JSON (0 байт)"],
+    "tab": {
+      "state": "working",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "",
+        "at": "<at>",
+        "sessionId": "",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "hello",
+        "at": "<at>"
+      },
+      "reply": null,
+      "unseen": false
+    }
+  },
+  "body: an empty object": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "",
+          "at": "<at>",
+          "sessionId": "",
+          "source": "claude"
+        }
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "working",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "",
+        "at": "<at>",
+        "sessionId": "",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "hello",
+        "at": "<at>"
+      },
+      "reply": null,
+      "unseen": false
+    }
+  },
+  "body: an empty object, no key": {
+    "status": 200,
+    "events": [],
+    "journal": ["приёмник: claude  без вкладки, session_id нет"],
+    "tab": {
+      "state": "working",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "",
+        "at": "<at>",
+        "sessionId": "",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "hello",
+        "at": "<at>"
+      },
+      "reply": null,
+      "unseen": false
+    }
+  },
+  "event: missing": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "",
+          "at": "<at>",
+          "sessionId": "11111111-2222-4333-8444-555555555555",
+          "source": "claude"
+        }
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "working",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "hello",
+        "at": "<at>"
+      },
+      "reply": null,
+      "unseen": false
+    }
+  },
+  "event: null": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "",
+          "at": "<at>",
+          "sessionId": "11111111-2222-4333-8444-555555555555",
+          "source": "claude"
+        }
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "working",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "hello",
+        "at": "<at>"
+      },
+      "reply": null,
+      "unseen": false
+    }
+  },
+  "event: a number": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "7",
+          "at": "<at>",
+          "sessionId": "11111111-2222-4333-8444-555555555555",
+          "source": "claude"
+        }
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "working",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "7",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "hello",
+        "at": "<at>"
+      },
+      "reply": null,
+      "unseen": false
+    }
+  },
+  "event: an object": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "[object Object]",
+          "at": "<at>",
+          "sessionId": "11111111-2222-4333-8444-555555555555",
+          "source": "claude"
+        }
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "working",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "[object Object]",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "hello",
+        "at": "<at>"
+      },
+      "reply": null,
+      "unseen": false
+    }
+  },
+  "event: an array": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "Stop",
+          "at": "<at>",
+          "sessionId": "11111111-2222-4333-8444-555555555555",
+          "source": "claude"
+        }
+      },
+      {
+        "ev": "state",
+        "sid": "<sid>",
+        "state": "done",
+        "by": "hook",
+        "at": "<at>",
+        "unseen": true
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "done",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "Stop",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "hello",
+        "at": "<at>"
+      },
+      "reply": null,
+      "unseen": true
+    }
+  },
+  "event: unknown": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "Whatever",
+          "at": "<at>",
+          "sessionId": "11111111-2222-4333-8444-555555555555",
+          "source": "claude"
+        }
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "done",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "Whatever",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "hello",
+        "at": "<at>"
+      },
+      "reply": null,
+      "unseen": true
+    }
+  },
+  "session: missing": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "UserPromptSubmit",
+          "at": "<at>",
+          "sessionId": "",
+          "source": "claude"
+        },
+        "prompt": {
+          "text": "p1",
+          "at": "<at>"
+        }
+      },
+      {
+        "ev": "state",
+        "sid": "<sid>",
+        "state": "working",
+        "by": "hook",
+        "at": "<at>",
+        "unseen": false
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "working",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "UserPromptSubmit",
+        "at": "<at>",
+        "sessionId": "",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "p1",
+        "at": "<at>"
+      },
+      "reply": null,
+      "unseen": false
+    }
+  },
+  "session: null": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "UserPromptSubmit",
+          "at": "<at>",
+          "sessionId": "",
+          "source": "claude"
+        },
+        "prompt": {
+          "text": "p2",
+          "at": "<at>"
+        }
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "working",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "UserPromptSubmit",
+        "at": "<at>",
+        "sessionId": "",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "p2",
+        "at": "<at>"
+      },
+      "reply": null,
+      "unseen": false
+    }
+  },
+  "session: a number": {
+    "status": 200,
+    "events": [],
+    "journal": [
+      "приёмник: claude UserPromptSubmit — чужой номер разговора 123, у вкладки <sid> 11111111-2222-4333-8444-555555555555, состояние working; отброшено"
+    ],
+    "tab": {
+      "state": "working",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "UserPromptSubmit",
+        "at": "<at>",
+        "sessionId": "",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "p2",
+        "at": "<at>"
+      },
+      "reply": null,
+      "unseen": false
+    }
+  },
+  "session: an array": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "UserPromptSubmit",
+          "at": "<at>",
+          "sessionId": "11111111-2222-4333-8444-555555555555",
+          "source": "claude"
+        },
+        "prompt": {
+          "text": "p4",
+          "at": "<at>"
+        }
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "working",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "UserPromptSubmit",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "p4",
+        "at": "<at>"
+      },
+      "reply": null,
+      "unseen": false
+    }
+  },
+  "session: an object": {
+    "status": 200,
+    "events": [],
+    "journal": [
+      "приёмник: claude Stop — чужой номер разговора [object Object], у вкладки <sid> 11111111-2222-4333-8444-555555555555, состояние working; отброшено"
+    ],
+    "tab": {
+      "state": "working",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "UserPromptSubmit",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "p4",
+        "at": "<at>"
+      },
+      "reply": null,
+      "unseen": false
+    }
+  },
+  "session: missing, no key": {
+    "status": 200,
+    "events": [],
+    "journal": ["приёмник: claude UserPromptSubmit без вкладки, session_id нет"],
+    "tab": {
+      "state": "working",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "UserPromptSubmit",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "p4",
+        "at": "<at>"
+      },
+      "reply": null,
+      "unseen": false
+    }
+  },
+  "session: known, no key": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "UserPromptSubmit",
+          "at": "<at>",
+          "sessionId": "11111111-2222-4333-8444-555555555555",
+          "source": "claude"
+        },
+        "prompt": {
+          "text": "p6",
+          "at": "<at>"
+        }
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "working",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "UserPromptSubmit",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "p6",
+        "at": "<at>"
+      },
+      "reply": null,
+      "unseen": false
+    }
+  },
+  "transcript: missing, Stop without a reply": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "Stop",
+          "at": "<at>",
+          "sessionId": "11111111-2222-4333-8444-555555555555",
+          "source": "claude"
+        }
+      },
+      {
+        "ev": "state",
+        "sid": "<sid>",
+        "state": "done",
+        "by": "hook",
+        "at": "<at>",
+        "unseen": true
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "done",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "Stop",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "p6",
+        "at": "<at>"
+      },
+      "reply": null,
+      "unseen": true
+    }
+  },
+  "transcript: null": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "Stop",
+          "at": "<at>",
+          "sessionId": "11111111-2222-4333-8444-555555555555",
+          "source": "claude"
+        }
+      },
+      {
+        "ev": "state",
+        "sid": "<sid>",
+        "state": "done",
+        "by": "hook",
+        "at": "<at>",
+        "unseen": true
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "done",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "Stop",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "p6",
+        "at": "<at>"
+      },
+      "reply": null,
+      "unseen": true
+    }
+  },
+  "transcript: a number": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "Stop",
+          "at": "<at>",
+          "sessionId": "11111111-2222-4333-8444-555555555555",
+          "source": "claude"
+        }
+      },
+      {
+        "ev": "state",
+        "sid": "<sid>",
+        "state": "done",
+        "by": "hook",
+        "at": "<at>",
+        "unseen": true
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "done",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "Stop",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "p6",
+        "at": "<at>"
+      },
+      "reply": null,
+      "unseen": true
+    }
+  },
+  "transcript: an object": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "Stop",
+          "at": "<at>",
+          "sessionId": "11111111-2222-4333-8444-555555555555",
+          "source": "claude"
+        }
+      },
+      {
+        "ev": "state",
+        "sid": "<sid>",
+        "state": "done",
+        "by": "hook",
+        "at": "<at>",
+        "unseen": true
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "done",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "Stop",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "p6",
+        "at": "<at>"
+      },
+      "reply": null,
+      "unseen": true
+    }
+  },
+  "transcript: an array": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "UserPromptSubmit",
+          "at": "<at>",
+          "sessionId": "11111111-2222-4333-8444-555555555555",
+          "source": "claude"
+        }
+      },
+      {
+        "ev": "state",
+        "sid": "<sid>",
+        "state": "working",
+        "by": "hook",
+        "at": "<at>",
+        "unseen": false
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "working",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "UserPromptSubmit",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "p6",
+        "at": "<at>"
+      },
+      "reply": null,
+      "unseen": false
+    }
+  },
+  "transcript: a file that is not there": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "Stop",
+          "at": "<at>",
+          "sessionId": "11111111-2222-4333-8444-555555555555",
+          "source": "claude"
+        }
+      },
+      {
+        "ev": "state",
+        "sid": "<sid>",
+        "state": "done",
+        "by": "hook",
+        "at": "<at>",
+        "unseen": true
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "done",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "Stop",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "p6",
+        "at": "<at>"
+      },
+      "reply": null,
+      "unseen": true
+    }
+  },
+  "reply: a text": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "Stop",
+          "at": "<at>",
+          "sessionId": "11111111-2222-4333-8444-555555555555",
+          "source": "claude"
+        },
+        "reply": {
+          "text": "done",
+          "at": "<at>"
+        }
+      },
+      {
+        "ev": "state",
+        "sid": "<sid>",
+        "state": "done",
+        "by": "hook",
+        "at": "<at>",
+        "unseen": true
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "done",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "Stop",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "p6",
+        "at": "<at>"
+      },
+      "reply": {
+        "text": "done",
+        "at": "<at>"
+      },
+      "unseen": true
+    }
+  },
+  "reply: null": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "Stop",
+          "at": "<at>",
+          "sessionId": "11111111-2222-4333-8444-555555555555",
+          "source": "claude"
+        }
+      },
+      {
+        "ev": "state",
+        "sid": "<sid>",
+        "state": "done",
+        "by": "hook",
+        "at": "<at>",
+        "unseen": true
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "done",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "Stop",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "p6",
+        "at": "<at>"
+      },
+      "reply": {
+        "text": "done",
+        "at": "<at>"
+      },
+      "unseen": true
+    }
+  },
+  "reply: a number": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "Stop",
+          "at": "<at>",
+          "sessionId": "11111111-2222-4333-8444-555555555555",
+          "source": "claude"
+        }
+      },
+      {
+        "ev": "state",
+        "sid": "<sid>",
+        "state": "done",
+        "by": "hook",
+        "at": "<at>",
+        "unseen": true
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "done",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "Stop",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "p6",
+        "at": "<at>"
+      },
+      "reply": {
+        "text": "done",
+        "at": "<at>"
+      },
+      "unseen": true
+    }
+  },
+  "reply: zero": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "Stop",
+          "at": "<at>",
+          "sessionId": "11111111-2222-4333-8444-555555555555",
+          "source": "claude"
+        }
+      },
+      {
+        "ev": "state",
+        "sid": "<sid>",
+        "state": "done",
+        "by": "hook",
+        "at": "<at>",
+        "unseen": true
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "done",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "Stop",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "p6",
+        "at": "<at>"
+      },
+      "reply": {
+        "text": "done",
+        "at": "<at>"
+      },
+      "unseen": true
+    }
+  },
+  "reply: an object": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "Stop",
+          "at": "<at>",
+          "sessionId": "11111111-2222-4333-8444-555555555555",
+          "source": "claude"
+        }
+      },
+      {
+        "ev": "state",
+        "sid": "<sid>",
+        "state": "done",
+        "by": "hook",
+        "at": "<at>",
+        "unseen": true
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "done",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "Stop",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "p6",
+        "at": "<at>"
+      },
+      "reply": {
+        "text": "done",
+        "at": "<at>"
+      },
+      "unseen": true
+    }
+  },
+  "reply: an array": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "Stop",
+          "at": "<at>",
+          "sessionId": "11111111-2222-4333-8444-555555555555",
+          "source": "claude"
+        }
+      },
+      {
+        "ev": "state",
+        "sid": "<sid>",
+        "state": "done",
+        "by": "hook",
+        "at": "<at>",
+        "unseen": true
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "done",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "Stop",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "p6",
+        "at": "<at>"
+      },
+      "reply": {
+        "text": "done",
+        "at": "<at>"
+      },
+      "unseen": true
+    }
+  },
+  "reply: an empty text": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "Stop",
+          "at": "<at>",
+          "sessionId": "11111111-2222-4333-8444-555555555555",
+          "source": "claude"
+        }
+      },
+      {
+        "ev": "state",
+        "sid": "<sid>",
+        "state": "done",
+        "by": "hook",
+        "at": "<at>",
+        "unseen": true
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "done",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "Stop",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "p6",
+        "at": "<at>"
+      },
+      "reply": {
+        "text": "done",
+        "at": "<at>"
+      },
+      "unseen": true
+    }
+  },
+  "prompt: missing": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "UserPromptSubmit",
+          "at": "<at>",
+          "sessionId": "11111111-2222-4333-8444-555555555555",
+          "source": "claude"
+        }
+      },
+      {
+        "ev": "state",
+        "sid": "<sid>",
+        "state": "working",
+        "by": "hook",
+        "at": "<at>",
+        "unseen": false
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "working",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "UserPromptSubmit",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "p6",
+        "at": "<at>"
+      },
+      "reply": {
+        "text": "done",
+        "at": "<at>"
+      },
+      "unseen": false
+    }
+  },
+  "prompt: null": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "UserPromptSubmit",
+          "at": "<at>",
+          "sessionId": "11111111-2222-4333-8444-555555555555",
+          "source": "claude"
+        }
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "working",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "UserPromptSubmit",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "p6",
+        "at": "<at>"
+      },
+      "reply": {
+        "text": "done",
+        "at": "<at>"
+      },
+      "unseen": false
+    }
+  },
+  "prompt: a number": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "UserPromptSubmit",
+          "at": "<at>",
+          "sessionId": "11111111-2222-4333-8444-555555555555",
+          "source": "claude"
+        }
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "working",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "UserPromptSubmit",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "p6",
+        "at": "<at>"
+      },
+      "reply": {
+        "text": "done",
+        "at": "<at>"
+      },
+      "unseen": false
+    }
+  },
+  "prompt: an object": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "UserPromptSubmit",
+          "at": "<at>",
+          "sessionId": "11111111-2222-4333-8444-555555555555",
+          "source": "claude"
+        }
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "working",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "UserPromptSubmit",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "p6",
+        "at": "<at>"
+      },
+      "reply": {
+        "text": "done",
+        "at": "<at>"
+      },
+      "unseen": false
+    }
+  },
+  "permission: no tool": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "PermissionRequest",
+          "at": "<at>",
+          "sessionId": "11111111-2222-4333-8444-555555555555",
+          "source": "claude",
+          "tool": "",
+          "what": ""
+        }
+      },
+      {
+        "ev": "state",
+        "sid": "<sid>",
+        "state": "waiting",
+        "by": "hook",
+        "at": "<at>",
+        "unseen": false
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "waiting",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "PermissionRequest",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude",
+        "tool": "",
+        "what": ""
+      },
+      "prompt": {
+        "text": "p6",
+        "at": "<at>"
+      },
+      "reply": {
+        "text": "done",
+        "at": "<at>"
+      },
+      "unseen": false
+    }
+  },
+  "permission: the input is a text": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "PermissionRequest",
+          "at": "<at>",
+          "sessionId": "11111111-2222-4333-8444-555555555555",
+          "source": "claude",
+          "tool": "Bash",
+          "what": ""
+        }
+      },
+      {
+        "ev": "state",
+        "sid": "<sid>",
+        "state": "waiting",
+        "by": "hook",
+        "at": "<at>",
+        "unseen": false
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "waiting",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "PermissionRequest",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude",
+        "tool": "Bash",
+        "what": ""
+      },
+      "prompt": {
+        "text": "p6",
+        "at": "<at>"
+      },
+      "reply": {
+        "text": "done",
+        "at": "<at>"
+      },
+      "unseen": false
+    }
+  },
+  "permission: the input is null, the tool is a number": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "PermissionRequest",
+          "at": "<at>",
+          "sessionId": "11111111-2222-4333-8444-555555555555",
+          "source": "claude",
+          "tool": "9",
+          "what": ""
+        }
+      },
+      {
+        "ev": "state",
+        "sid": "<sid>",
+        "state": "waiting",
+        "by": "hook",
+        "at": "<at>",
+        "unseen": false
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "waiting",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "PermissionRequest",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude",
+        "tool": "9",
+        "what": ""
+      },
+      "prompt": {
+        "text": "p6",
+        "at": "<at>"
+      },
+      "reply": {
+        "text": "done",
+        "at": "<at>"
+      },
+      "unseen": false
+    }
+  },
+  "permission: the command is a number": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "PermissionRequest",
+          "at": "<at>",
+          "sessionId": "11111111-2222-4333-8444-555555555555",
+          "source": "claude",
+          "tool": "Bash",
+          "what": "5"
+        }
+      },
+      {
+        "ev": "state",
+        "sid": "<sid>",
+        "state": "waiting",
+        "by": "hook",
+        "at": "<at>",
+        "unseen": false
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "waiting",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "PermissionRequest",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude",
+        "tool": "Bash",
+        "what": "5"
+      },
+      "prompt": {
+        "text": "p6",
+        "at": "<at>"
+      },
+      "reply": {
+        "text": "done",
+        "at": "<at>"
+      },
+      "unseen": false
+    }
+  },
+  "permission: the input is an array": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "PermissionRequest",
+          "at": "<at>",
+          "sessionId": "11111111-2222-4333-8444-555555555555",
+          "source": "claude",
+          "tool": "Bash",
+          "what": ""
+        }
+      },
+      {
+        "ev": "state",
+        "sid": "<sid>",
+        "state": "waiting",
+        "by": "hook",
+        "at": "<at>",
+        "unseen": false
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "waiting",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "PermissionRequest",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude",
+        "tool": "Bash",
+        "what": ""
+      },
+      "prompt": {
+        "text": "p6",
+        "at": "<at>"
+      },
+      "reply": {
+        "text": "done",
+        "at": "<at>"
+      },
+      "unseen": false
+    }
+  },
+  "permission: questions that are not questions": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "PermissionRequest",
+          "at": "<at>",
+          "sessionId": "11111111-2222-4333-8444-555555555555",
+          "source": "claude",
+          "tool": "AskUserQuestion",
+          "what": "[object Object]"
+        }
+      },
+      {
+        "ev": "state",
+        "sid": "<sid>",
+        "state": "waiting",
+        "by": "hook",
+        "at": "<at>",
+        "unseen": false
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "waiting",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "PermissionRequest",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude",
+        "tool": "AskUserQuestion",
+        "what": "[object Object]"
+      },
+      "prompt": {
+        "text": "p6",
+        "at": "<at>"
+      },
+      "reply": {
+        "text": "done",
+        "at": "<at>"
+      },
+      "unseen": false
+    }
+  },
+  "notification: no kind": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "PermissionRequest",
+          "at": "<at>",
+          "sessionId": "11111111-2222-4333-8444-555555555555",
+          "source": "claude",
+          "tool": "AskUserQuestion",
+          "what": "[object Object]"
+        }
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "waiting",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "PermissionRequest",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude",
+        "tool": "AskUserQuestion",
+        "what": "[object Object]"
+      },
+      "prompt": {
+        "text": "p6",
+        "at": "<at>"
+      },
+      "reply": {
+        "text": "done",
+        "at": "<at>"
+      },
+      "unseen": false
+    }
+  },
+  "notification: the kind is a number": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "PermissionRequest",
+          "at": "<at>",
+          "sessionId": "11111111-2222-4333-8444-555555555555",
+          "source": "claude",
+          "tool": "AskUserQuestion",
+          "what": "[object Object]"
+        }
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "waiting",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "PermissionRequest",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude",
+        "tool": "AskUserQuestion",
+        "what": "[object Object]"
+      },
+      "prompt": {
+        "text": "p6",
+        "at": "<at>"
+      },
+      "reply": {
+        "text": "done",
+        "at": "<at>"
+      },
+      "unseen": false
+    }
+  },
+  "notification: the kind is an array": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "PermissionRequest",
+          "at": "<at>",
+          "sessionId": "11111111-2222-4333-8444-555555555555",
+          "source": "claude",
+          "tool": "AskUserQuestion",
+          "what": "[object Object]"
+        }
+      },
+      {
+        "ev": "state",
+        "sid": "<sid>",
+        "state": "waiting",
+        "by": "hook",
+        "at": "<at>",
+        "unseen": false
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "waiting",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "PermissionRequest",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude",
+        "tool": "AskUserQuestion",
+        "what": "[object Object]"
+      },
+      "prompt": {
+        "text": "p6",
+        "at": "<at>"
+      },
+      "reply": {
+        "text": "done",
+        "at": "<at>"
+      },
+      "unseen": false
+    }
+  },
+  "agent_id: an object, another conversation": {
+    "status": 200,
+    "events": [],
+    "journal": [
+      "приёмник: claude UserPromptSubmit — чужой номер разговора 99999999-2222-4333-8444-555555555555 (agent_id [object Object]), у вкладки <sid> 11111111-2222-4333-8444-555555555555, состояние waiting; отброшено"
+    ],
+    "tab": {
+      "state": "waiting",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "PermissionRequest",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude",
+        "tool": "AskUserQuestion",
+        "what": "[object Object]"
+      },
+      "prompt": {
+        "text": "p6",
+        "at": "<at>"
+      },
+      "reply": {
+        "text": "done",
+        "at": "<at>"
+      },
+      "unseen": false
+    }
+  },
+  "agent_id: zero, another conversation": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "updated",
+        "session": {
+          "sid": "<sid>",
+          "project": "",
+          "title": "claude",
+          "color": "",
+          "icon": "",
+          "cwd": "<cwd>",
+          "file": "<file>",
+          "args": [],
+          "meta": {
+            "kind": "claude",
+            "claudeSessionId": "99999999-2222-4333-8444-555555555555"
+          },
+          "createdAt": "<createdAt>",
+          "autoTitle": "",
+          "titleManual": false,
+          "pid": "<pid>",
+          "cols": 100,
+          "rows": 30,
+          "attached": 0,
+          "hook": {
+            "event": "PermissionRequest",
+            "at": "<at>",
+            "sessionId": "11111111-2222-4333-8444-555555555555",
+            "source": "claude",
+            "tool": "AskUserQuestion",
+            "what": "[object Object]"
+          },
+          "state": "waiting",
+          "stateAt": "<stateAt>",
+          "prompt": {
+            "text": "p6",
+            "at": "<at>"
+          },
+          "reply": {
+            "text": "done",
+            "at": "<at>"
+          },
+          "unseen": false,
+          "runs": "",
+          "runsKind": ""
+        }
+      },
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "Stop",
+          "at": "<at>",
+          "sessionId": "99999999-2222-4333-8444-555555555555",
+          "source": "claude"
+        }
+      },
+      {
+        "ev": "state",
+        "sid": "<sid>",
+        "state": "done",
+        "by": "hook",
+        "at": "<at>",
+        "unseen": true
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "done",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "99999999-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "Stop",
+        "at": "<at>",
+        "sessionId": "99999999-2222-4333-8444-555555555555",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "p6",
+        "at": "<at>"
+      },
+      "reply": {
+        "text": "done",
+        "at": "<at>"
+      },
+      "unseen": true
+    }
+  },
+  "fields nobody knows": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "updated",
+        "session": {
+          "sid": "<sid>",
+          "project": "",
+          "title": "claude",
+          "color": "",
+          "icon": "",
+          "cwd": "<cwd>",
+          "file": "<file>",
+          "args": [],
+          "meta": {
+            "kind": "claude",
+            "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+          },
+          "createdAt": "<createdAt>",
+          "autoTitle": "",
+          "titleManual": false,
+          "pid": "<pid>",
+          "cols": 100,
+          "rows": 30,
+          "attached": 0,
+          "hook": {
+            "event": "Stop",
+            "at": "<at>",
+            "sessionId": "99999999-2222-4333-8444-555555555555",
+            "source": "claude"
+          },
+          "state": "done",
+          "stateAt": "<stateAt>",
+          "prompt": {
+            "text": "p6",
+            "at": "<at>"
+          },
+          "reply": {
+            "text": "done",
+            "at": "<at>"
+          },
+          "unseen": true,
+          "runs": "",
+          "runsKind": ""
+        }
+      },
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "UserPromptSubmit",
+          "at": "<at>",
+          "sessionId": "11111111-2222-4333-8444-555555555555",
+          "source": "claude"
+        },
+        "prompt": {
+          "text": "p7",
+          "at": "<at>"
+        }
+      },
+      {
+        "ev": "state",
+        "sid": "<sid>",
+        "state": "working",
+        "by": "hook",
+        "at": "<at>",
+        "unseen": false
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "working",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "UserPromptSubmit",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "p7",
+        "at": "<at>"
+      },
+      "reply": {
+        "text": "done",
+        "at": "<at>"
+      },
+      "unseen": false
+    }
+  },
+  "status line: startedAt is a text of digits": {
+    "status": 200,
+    "events": [],
+    "journal": [],
+    "tab": {
+      "state": "working",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "UserPromptSubmit",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "p7",
+        "at": "<at>"
+      },
+      "reply": {
+        "text": "done",
+        "at": "<at>"
+      },
+      "unseen": false
+    }
+  },
+  "status line: startedAt is an object": {
+    "status": 200,
+    "events": [],
+    "journal": [],
+    "tab": {
+      "state": "working",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "UserPromptSubmit",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "p7",
+        "at": "<at>"
+      },
+      "reply": {
+        "text": "done",
+        "at": "<at>"
+      },
+      "unseen": false
+    }
+  },
+  "status line: no startedAt": {
+    "status": 200,
+    "events": [],
+    "journal": [],
+    "tab": {
+      "state": "working",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "UserPromptSubmit",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "p7",
+        "at": "<at>"
+      },
+      "reply": {
+        "text": "done",
+        "at": "<at>"
+      },
+      "unseen": false
+    }
+  },
+  "status line: the conversation is a number": {
+    "status": 200,
+    "events": [],
+    "journal": [],
+    "tab": {
+      "state": "working",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "UserPromptSubmit",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "p7",
+        "at": "<at>"
+      },
+      "reply": {
+        "text": "done",
+        "at": "<at>"
+      },
+      "unseen": false
+    }
+  },
+  "status line: no conversation": {
+    "status": 200,
+    "events": [],
+    "journal": [],
+    "tab": {
+      "state": "working",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "UserPromptSubmit",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "p7",
+        "at": "<at>"
+      },
+      "reply": {
+        "text": "done",
+        "at": "<at>"
+      },
+      "unseen": false
+    }
+  },
+  "codex: start, the source is a number": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "updated",
+        "session": {
+          "sid": "<sid2>",
+          "project": "",
+          "title": "codex",
+          "color": "",
+          "icon": "",
+          "cwd": "<cwd>",
+          "file": "<file>",
+          "args": [],
+          "meta": {
+            "kind": "codex",
+            "codexSessionId": "11111111-2222-4333-8444-555555555555"
+          },
+          "createdAt": "<createdAt>",
+          "autoTitle": "",
+          "titleManual": false,
+          "pid": "<pid>",
+          "cols": 100,
+          "rows": 30,
+          "attached": 0,
+          "hook": null,
+          "state": "",
+          "stateAt": "",
+          "prompt": null,
+          "reply": null,
+          "unseen": false,
+          "runs": "",
+          "runsKind": ""
+        }
+      }
+    ],
+    "journal": [
+      "приёмник: codex SessionStart — session_id 11111111-2222-4333-8444-555555555555 у вкладки <sid>, ключ у <sid2>; верю ключу"
+    ],
+    "tab": {
+      "state": "",
+      "stateAt": "",
+      "meta": {
+        "kind": "codex",
+        "codexSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": null,
+      "prompt": null,
+      "reply": null,
+      "unseen": false
+    }
+  },
+  "codex: start, the source is an object": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "updated",
+        "session": {
+          "sid": "<sid2>",
+          "project": "",
+          "title": "codex",
+          "color": "",
+          "icon": "",
+          "cwd": "<cwd>",
+          "file": "<file>",
+          "args": [],
+          "meta": {
+            "kind": "codex",
+            "codexSessionId": "99999999-2222-4333-8444-555555555555"
+          },
+          "createdAt": "<createdAt>",
+          "autoTitle": "",
+          "titleManual": false,
+          "pid": "<pid>",
+          "cols": 100,
+          "rows": 30,
+          "attached": 0,
+          "hook": null,
+          "state": "",
+          "stateAt": "",
+          "prompt": null,
+          "reply": null,
+          "unseen": false,
+          "runs": "",
+          "runsKind": ""
+        }
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "",
+      "stateAt": "",
+      "meta": {
+        "kind": "codex",
+        "codexSessionId": "99999999-2222-4333-8444-555555555555"
+      },
+      "hook": null,
+      "prompt": null,
+      "reply": null,
+      "unseen": false
+    }
+  },
+  "codex: start, the conversation is a number": {
+    "status": 200,
+    "events": [],
+    "journal": [],
+    "tab": {
+      "state": "",
+      "stateAt": "",
+      "meta": {
+        "kind": "codex",
+        "codexSessionId": "99999999-2222-4333-8444-555555555555"
+      },
+      "hook": null,
+      "prompt": null,
+      "reply": null,
+      "unseen": false
+    }
+  },
+  "codex: start, nothing else": {
+    "status": 200,
+    "events": [],
+    "journal": [],
+    "tab": {
+      "state": "",
+      "stateAt": "",
+      "meta": {
+        "kind": "codex",
+        "codexSessionId": "99999999-2222-4333-8444-555555555555"
+      },
+      "hook": null,
+      "prompt": null,
+      "reply": null,
+      "unseen": false
+    }
+  },
+  "codex: the prompt is a number": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid2>",
+        "hook": {
+          "event": "UserPromptSubmit",
+          "at": "<at>",
+          "sessionId": "99999999-2222-4333-8444-555555555555",
+          "source": "codex"
+        }
+      },
+      {
+        "ev": "state",
+        "sid": "<sid2>",
+        "state": "working",
+        "by": "hook",
+        "at": "<at>",
+        "unseen": false
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "working",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "codex",
+        "codexSessionId": "99999999-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "UserPromptSubmit",
+        "at": "<at>",
+        "sessionId": "99999999-2222-4333-8444-555555555555",
+        "source": "codex"
+      },
+      "prompt": null,
+      "reply": null,
+      "unseen": false
+    }
+  },
+  "codex: the reply is an object": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid2>",
+        "hook": {
+          "event": "Stop",
+          "at": "<at>",
+          "sessionId": "99999999-2222-4333-8444-555555555555",
+          "source": "codex"
+        }
+      },
+      {
+        "ev": "state",
+        "sid": "<sid2>",
+        "state": "done",
+        "by": "hook",
+        "at": "<at>",
+        "unseen": true
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "done",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "codex",
+        "codexSessionId": "99999999-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "Stop",
+        "at": "<at>",
+        "sessionId": "99999999-2222-4333-8444-555555555555",
+        "source": "codex"
+      },
+      "prompt": null,
+      "reply": null,
+      "unseen": true
+    }
+  },
+  "codex: body null": {
+    "status": 200,
+    "events": [],
+    "journal": ["необработанная ошибка: TypeError: Cannot read properties of null (reading 'hook_event_name')"],
+    "tab": {
+      "state": "done",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "codex",
+        "codexSessionId": "99999999-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "Stop",
+        "at": "<at>",
+        "sessionId": "99999999-2222-4333-8444-555555555555",
+        "source": "codex"
+      },
+      "prompt": null,
+      "reply": null,
+      "unseen": true
+    }
+  },
+  "codex: body a number": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid2>",
+        "hook": {
+          "event": "",
+          "at": "<at>",
+          "sessionId": "",
+          "source": "codex"
+        }
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "done",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "codex",
+        "codexSessionId": "99999999-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "",
+        "at": "<at>",
+        "sessionId": "",
+        "source": "codex"
+      },
+      "prompt": null,
+      "reply": null,
+      "unseen": true
+    }
+  },
+  "codex: an event from Claude on the tab of Codex": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid2>",
+        "hook": {
+          "event": "Stop",
+          "at": "<at>",
+          "sessionId": "99999999-2222-4333-8444-555555555555",
+          "source": "codex"
+        }
+      },
+      {
+        "ev": "state",
+        "sid": "<sid2>",
+        "state": "done",
+        "by": "hook",
+        "at": "<at>",
+        "unseen": true
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "done",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "codex",
+        "codexSessionId": "99999999-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "Stop",
+        "at": "<at>",
+        "sessionId": "99999999-2222-4333-8444-555555555555",
+        "source": "codex"
+      },
+      "prompt": null,
+      "reply": null,
+      "unseen": true
+    }
+  },
+  "good again: the prompt": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "UserPromptSubmit",
+          "at": "<at>",
+          "sessionId": "11111111-2222-4333-8444-555555555555",
+          "source": "claude"
+        },
+        "prompt": {
+          "text": "bye",
+          "at": "<at>"
+        }
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "working",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "UserPromptSubmit",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "bye",
+        "at": "<at>"
+      },
+      "reply": {
+        "text": "done",
+        "at": "<at>"
+      },
+      "unseen": false
+    }
+  },
+  "good again: the reply": {
+    "status": 200,
+    "events": [
+      {
+        "ev": "hook",
+        "sid": "<sid>",
+        "hook": {
+          "event": "Stop",
+          "at": "<at>",
+          "sessionId": "11111111-2222-4333-8444-555555555555",
+          "source": "claude"
+        },
+        "reply": {
+          "text": "ok",
+          "at": "<at>"
+        }
+      },
+      {
+        "ev": "state",
+        "sid": "<sid>",
+        "state": "done",
+        "by": "hook",
+        "at": "<at>",
+        "unseen": true
+      }
+    ],
+    "journal": [],
+    "tab": {
+      "state": "done",
+      "stateAt": "<stateAt>",
+      "meta": {
+        "kind": "claude",
+        "claudeSessionId": "11111111-2222-4333-8444-555555555555"
+      },
+      "hook": {
+        "event": "Stop",
+        "at": "<at>",
+        "sessionId": "11111111-2222-4333-8444-555555555555",
+        "source": "claude"
+      },
+      "prompt": {
+        "text": "bye",
+        "at": "<at>"
+      },
+      "reply": {
+        "text": "ok",
+        "at": "<at>"
+      },
+      "unseen": true
+    }
+  }
+}
