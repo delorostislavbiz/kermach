@@ -79,6 +79,8 @@ describe('the inbox of the daemon', () => {
   };
 
   it(`more than ${INBOX_WARN} signals wait: one line in the journal, and not again within a minute`, async () => {
+    // The numbers of the answer (docs/answers-03-r26.md §3): above a thousand, at most once a minute.
+    expect([INBOX_WARN, INBOX_WARN_EVERY_MS]).toEqual([1000, 60000]);
     w = await startDaemon();
     const c = w.connect();
     await c.hello();
