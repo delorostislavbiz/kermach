@@ -136,3 +136,45 @@ describe('the helpers of infra/safe.ts', () => {
     expect(takers).toEqual([...new Set(Object.keys(SAFE_USES).map((k) => k.split(': ')[0]))]);
   });
 });
+
+/**
+ * Every loop of Effect in daemon/next, with what it waits on (docs/answers-03-r27.md §1.3, design note §7a). The
+ * fibers of the daemon are woken by microtasks (infra/Scheduler.ts), and the budget of operations of Effect is a
+ * microtask too: a loop that does not wait for something from outside — a sleep, a signal in the inbox — never
+ * gives the event loop back, and the daemon hangs. A new loop fails this test until its wait is written here.
+ */
+const LOOPS: Record<string, string> = {
+  'Daemon.ts: Effect.forever( Effect.sleep(Math.min(30000, Math.max(5000, (sleepMin * 60000) / 4))).pipe(':
+    'the look for tabs to put to sleep: a sleep on the clock of 5–30 s before each signal',
+  "Daemon.ts: Effect.forever( Effect.sleep(WARM_LOOK_MS).pipe(Effect.andThen(Effect.sync(() => emit({ _tag: 'Look', what: 'warm' })))),":
+    'the look for warm tabs: a sleep on the clock before each signal',
+  'Daemon.ts: yield* Effect.forkChild(Effect.forever(Queue.take(inbox).pipe(Effect.flatMap(guarded)), { disableYield: true }));':
+    'the dispatcher: `Queue.take` suspends the fiber when the inbox is empty',
+  'domain/TabRuntime.ts: fork(name, every ? Effect.forever(wait) : wait);':
+    'a repeating timer of a tab: `wait` is a sleep on the clock, then the signal',
+};
+
+describe('the loops of Effect in daemon/next', () => {
+  const LOOP = /\bEffect\.(forever|repeat|whileLoop|loop|iterate|schedule)\b|\bSchedule\.\w/;
+  const all = [...files('core'), ...files('domain'), ...files('infra'), ...files('.')];
+  const found: string[] = [];
+  for (const f of all) {
+    const lines = code(f)
+      .split('\n')
+      .map((l) => l.trim());
+    lines.forEach((l, i) => {
+      if (!LOOP.test(l)) return;
+      // A call broken after its bracket is told apart by the line that follows.
+      found.push(`${f}: ${l.endsWith('(') ? `${l} ${lines[i + 1]}` : l}`);
+    });
+  }
+
+  it('there are loops to look at', () => {
+    expect(found.length).toBeGreaterThan(0);
+  });
+
+  it('each is in the list, with what it waits on', () => {
+    expect(found.toSorted()).toEqual(Object.keys(LOOPS).toSorted());
+    for (const [where, waitsOn] of Object.entries(LOOPS)) expect(waitsOn.length, where).toBeGreaterThan(20);
+  });
+});

@@ -70,6 +70,28 @@ describe('the inbox of the daemon', () => {
     expect(w.inboxPeak()).toBe(N - 1);
   });
 
+  // docs/answers-03-r27.md §1.3: the dispatcher gives the event loop back only when the inbox is empty, so a signal
+  // whose handling posts another one into the same drain would hang the daemon. The harness counts the signals of one
+  // drain and writes a defect line above its limit (10 000; 50 here), and a defect line fails the test.
+  it('one drain above the limit of the harness is a defect line; at the limit it is not', async () => {
+    w = await startDaemon({ drainLimit: 50 });
+    const c = w.connect();
+    await c.hello();
+    await c.ask(tab());
+    await w.settle(20);
+    for (let i = 0; i < 50; i++) w.ptys[0]!.emit('x');
+    await w.settle(20);
+    expect(w.logs.filter((l) => l.includes('ДЕФЕКТ'))).toEqual([]);
+    for (let i = 0; i < 51; i++) w.ptys[0]!.emit('x');
+    await w.settle(20);
+    expect(w.logs.filter((l) => l.includes('ДЕФЕКТ'))).toEqual([
+      'ДЕФЕКТ — диспетчер разобрал больше 50 сигналов, не отдав цикл событий',
+    ]);
+    const world = w;
+    w = undefined as unknown as World;
+    await expect(world.dispose()).rejects.toThrow(/диспетчер разобрал больше 50 сигналов/);
+  });
+
   // divergence: D-010. Legacy has no inbox and no such line.
   const LATE = /^очередь демона: (\d+) сигналов ждут разбора — демон не успевает$/;
   const late = (): string[] => w.logs.filter((l) => LATE.test(l));

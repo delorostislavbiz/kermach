@@ -135,6 +135,12 @@ export interface WorldOptions {
   readonly treeFails?: string;
   /** The check of the Codex hook fails with this. */
   readonly codexHookFails?: string;
+  /**
+   * How many signals the dispatcher may apply in one drain — with no turn of the event loop between them — before it
+   * is a defect line (docs/answers-03-r27.md §1.3). 10 000 unless a test says otherwise: a signal whose handling
+   * posts another one into the same drain would hang the daemon, here it fails the test.
+   */
+  readonly drainLimit?: number;
   /** Session files present before the daemon starts. */
   readonly files?: Record<string, string>;
 }
@@ -359,6 +365,8 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
   // The probe of the tests (infra/Probe.ts): a write into a collection or a cell of the daemon outside a turn of the
   // dispatcher is a defect line in the journal, and `dispose` fails the test on it.
   let turns = 0;
+  let drained = 0;
+  const drainLimit = o.drainLimit ?? 10000;
   let inboxPeak = 0;
   const sizes = new Map<string, () => number>();
   const rules = new Map<string, () => readonly string[]>();
@@ -411,7 +419,14 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
     inbox: (waiting) => {
       if (waiting > inboxPeak) inboxPeak = waiting;
     },
-    enter: () => void turns++,
+    enter: () => {
+      turns++;
+      // One drain (design note §7a): the signals applied with no turn of the event loop between them. The count is
+      // set back by a `setImmediate`, which cannot run while the dispatcher goes on in microtasks.
+      if (++drained === 1) setImmediate(() => void (drained = 0));
+      if (drained === drainLimit + 1)
+        log(`ДЕФЕКТ — диспетчер разобрал больше ${drainLimit} сигналов, не отдав цикл событий`);
+    },
     // A rule of the daemon that does not hold after a turn is a defect line too.
     leave: () => {
       if (--turns > 0) return;
