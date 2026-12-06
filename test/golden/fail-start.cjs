@@ -14,7 +14,7 @@ if (process.env.GOLDEN_FAIL === 'late') {
   // pipe by then and serves nothing yet; legacy has swapped its handler of the start already and has not taken the
   // pipe.
   const net = require('net');
-  const listen = net.Server.prototype.listen;
+  const listen = Reflect.get(net.Server.prototype, 'listen');
   let once = false;
   net.Server.prototype.listen = function (...a) {
     if (!once && typeof a[0] === 'number') {
