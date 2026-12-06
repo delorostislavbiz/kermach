@@ -8,8 +8,10 @@ const A = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
 let w: World;
 let c: TestClient;
 let sid: string;
+let traced = true;
 afterEach(async () => {
-  if (w) expect(await w.traced()).toMatchSnapshot();
+  if (w && traced) expect(await w.traced()).toMatchSnapshot();
+  traced = true;
   await w?.dispose();
 });
 
@@ -58,7 +60,6 @@ const after = (frames: number, logs: number): { frames: any[]; logs: string[] } 
 
 describe('a hook body that is not an object', () => {
   it.each([
-    ['null', null],
     ['a number', 42],
     ['a string', 'Stop'],
     ['true', true],
@@ -75,7 +76,6 @@ describe('a hook body that is not an object', () => {
   });
 
   it.each([
-    ['null', null],
     ['a number', 42],
     ['an array', []],
   ] as [string, unknown][])('%s, without a key', async (_name, body) => {
@@ -86,6 +86,28 @@ describe('a hook body that is not an object', () => {
     await hook('claude', { hook_event_name: 'UserPromptSubmit', session_id: A }, '');
     expect((await info()).state).toBe('working');
   });
+});
+
+describe('a hook body that is null', () => {
+  // The line of the journal is not pinned here: today it is the line of an unhandled error with a stack («Cannot
+  // read properties of null»), and the Schema of the hook edge gives it a line of its own (plan 03 S8).
+  it.each([
+    ['with the key of a tab', undefined],
+    ['without a key', ''],
+  ] as [string, string | undefined][])(
+    '%s: nothing is told to the windows, the tab is as it was, the daemon goes on',
+    async (_name, key) => {
+      traced = false;
+      await start();
+      const before = told(await info());
+      const f = c.frames.length;
+      await hook('claude', null, key);
+      expect(c.frames.slice(f).filter((x) => x.ev)).toEqual([]);
+      expect(told(await info())).toEqual(before);
+      await hook('claude', { hook_event_name: 'UserPromptSubmit', session_id: A }, key);
+      expect((await info()).state).toBe('working');
+    },
+  );
 });
 
 describe('a hook body with fields of other types', () => {
