@@ -220,6 +220,20 @@ waits for its number in a fiber. A step of a tab that is over goes to the record
 The same probe reports the sizes of what the daemon keeps, so the tests see that nothing grows
 (`test/domain/leaks.test.mts`).
 
+**The dispatcher drains the inbox** (`docs/answers-03-r26.md` §3). It gives the event loop back only at Effect's
+budget of operations (`maxOpsBeforeYield`) or when the inbox is empty: `Effect.forever(…, { disableYield: true })`.
+The reason is measured (report §26.1): `Effect.forever` without the option runs `yieldNow` after every step, so the
+dispatcher applied one signal per turn of the event loop — 3102 signals and 3102 turns a second. With three tabs
+pouring output, about 45 MB a second, the inbox grew by 100–500 signals a second, a keystroke waited 1.4 s and then
+11.4 s for its echo, and the private bytes went from 332 MB to 1354 MB. With the option the inbox stays at 0 and the
+echo is 18 ms, as in legacy. What it changes besides the speed: a fiber forked from a turn (the snapshot of
+`attach`, the check of a folder, the stop of a tree) now runs after the signals that were already in the inbox, not
+after one of them. The order of the signals is the same. Three things pin it: `test/domain/inbox-turns.test.mts`
+(300 signals in 10 turns, no time in it); the length of the inbox, which the daemon tells its probe at every signal
+and `test/golden/scenarios/inbox.test.mts` keeps under a limit in the real daemon; and one journal line, at most
+once a minute, when more than 1000 signals wait (D-010). The inbox is not bounded: a bound means dropping output or
+pausing the pty, and legacy does neither.
+
 **Facts from outside are never refused** (`docs/answers-03-r24.md` §1). The life table (`core/life.ts`) may refuse a
 decision of ours — a command, a timer, a rule. It cannot refuse a fact from outside: the exit of a process, the
 number of a process, the end of a write. The process is gone whatever the table says. A fact that comes in a stage

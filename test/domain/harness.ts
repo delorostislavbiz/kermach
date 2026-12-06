@@ -83,6 +83,8 @@ export interface World {
   readonly lifetimes: { open: number; closed: number };
   /** The sizes of the collections the daemon told its probe about (infra/Probe.ts), by name. */
   readonly sizes: () => Record<string, number>;
+  /** The largest number of signals that waited in the inbox when the dispatcher took one. */
+  readonly inboxPeak: () => number;
   /** Everything the daemon did that the outside can see, in order (frames, pty, kills, log, disk), with run-specific values named. */
   readonly trace: () => string[];
   /**
@@ -274,6 +276,7 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
     tabFiles,
     lifetimes,
     sizes: () => Object.fromEntries([...sizes].map(([name, read]) => [name, read()])),
+    inboxPeak: () => inboxPeak,
     trace: () => [...trace],
     traced: async () => {
       // What the daemon did up to this moment — then the screens, after everything already emitted has reached them.
@@ -354,6 +357,7 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
   // The probe of the tests (infra/Probe.ts): a write into a collection or a cell of the daemon outside a turn of the
   // dispatcher is a defect line in the journal, and `dispose` fails the test on it.
   let turns = 0;
+  let inboxPeak = 0;
   const sizes = new Map<string, () => number>();
   const rules = new Map<string, () => readonly string[]>();
   const outside = (what: string): void => {
@@ -402,6 +406,9 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
     },
     size: (name, read) => void sizes.set(name, read),
     rule: (name, broken) => void rules.set(name, broken),
+    inbox: (waiting) => {
+      if (waiting > inboxPeak) inboxPeak = waiting;
+    },
     enter: () => void turns++,
     // A rule of the daemon that does not hold after a turn is a defect line too.
     leave: () => {

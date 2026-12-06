@@ -77,6 +77,9 @@ const CLOSED = 'closed';
  * The worst a tab may need to die: the wait for the number of its root, the check that the number is its own
  * (t141), the kill of the tree, and a second on top. The stop of the daemon waits that long for every tab too.
  */
+/** D-010 (docs/answers-03-r26.md §3): the inbox is longer than this — the daemon falls behind; one journal line a minute. */
+export const INBOX_WARN = 1000;
+export const INBOX_WARN_EVERY_MS = 60000;
 export const CLOSED_MS = ownRoot.PID_WAIT_MS + ownRoot.QUERY_MS + TREE_KILL_MS + 1000;
 
 export const daemon = Effect.gen(function* () {
@@ -113,6 +116,8 @@ export const daemon = Effect.gen(function* () {
    * from a callback of the screen — the snapshot of an attach, `read`, the log file of a finished tab — reads no time).
    */
   let turnAt = clockNow();
+  // D-010: когда демон отстаёт, об этом одна строка в журнале, не чаще раза в минуту.
+  let inboxWarnedAt = -Infinity;
   const now = (): number => turnAt;
   const scope = yield* Scope.make();
   const loops = yield* FiberMap.make<string>().pipe(Scope.provide(scope));
@@ -700,6 +705,12 @@ export const daemon = Effect.gen(function* () {
     Effect.suspend(() => {
       probe.enter();
       turnAt = clockNow();
+      const waiting = Queue.sizeUnsafe(inbox);
+      probe.inbox(waiting);
+      if (waiting > INBOX_WARN && turnAt - inboxWarnedAt >= INBOX_WARN_EVERY_MS) {
+        inboxWarnedAt = turnAt;
+        log(`очередь демона: ${waiting} сигналов ждут разбора — демон не успевает`);
+      }
       return apply(sig);
     }).pipe(
       Effect.ensuring(Effect.sync(probe.leave)),

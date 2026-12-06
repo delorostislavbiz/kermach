@@ -4,6 +4,7 @@
 // seconds for its echo and the memory of the process grew by hundreds of megabytes (the measurement is `echo-pouring`
 // of test/golden/scenarios/perf.test.mts). Here the same is counted in turns, with no time in it.
 import { afterEach, describe, expect, it } from 'vite-plus/test';
+import { INBOX_WARN, INBOX_WARN_EVERY_MS } from '../../daemon/next/Daemon.ts';
 import { startDaemon, tab, type World } from './harness.ts';
 
 let w: World;
@@ -54,5 +55,50 @@ describe('the inbox of the daemon', () => {
     expect(c.frames.find((f) => f.id === 9001)).toMatchObject({ ok: true });
     expect(turns).toBeLessThanOrEqual(10);
     expect(session.sid).toBeTruthy();
+  });
+
+  // docs/answers-03-r26.md §3: the daemon tells its probe how long the inbox is when it takes a signal.
+  it('the probe sees the length of the inbox: the signals that waited behind the first one', async () => {
+    w = await startDaemon();
+    const c = w.connect();
+    await c.hello();
+    await c.ask(tab());
+    await w.settle(20);
+    expect(w.inboxPeak()).toBeLessThan(5);
+    for (let i = 0; i < N; i++) w.ptys[0]!.emit(`chunk ${i}\r\n`);
+    await w.settle(20);
+    expect(w.inboxPeak()).toBe(N - 1);
+  });
+
+  // divergence: D-010. Legacy has no inbox and no such line.
+  const LATE = /^очередь демона: (\d+) сигналов ждут разбора — демон не успевает$/;
+  const late = (): string[] => w.logs.filter((l) => LATE.test(l));
+  const pour = async (n: number): Promise<void> => {
+    for (let i = 0; i < n; i++) w.ptys[0]!.emit('x');
+    await w.settle(20);
+  };
+
+  it(`more than ${INBOX_WARN} signals wait: one line in the journal, and not again within a minute`, async () => {
+    w = await startDaemon();
+    const c = w.connect();
+    await c.hello();
+    await c.ask(tab());
+    await w.settle(20);
+    await pour(INBOX_WARN + 1);
+    // The first signal is taken, a thousand wait: not more than the limit.
+    expect(late()).toEqual([]);
+    await pour(INBOX_WARN + 2);
+    expect(late()).toEqual([`очередь демона: ${INBOX_WARN + 1} сигналов ждут разбора — демон не успевает`]);
+    await pour(INBOX_WARN + 500);
+    expect(late().length).toBe(1);
+    await w.tick(INBOX_WARN_EVERY_MS - 1);
+    await pour(INBOX_WARN + 500);
+    expect(late().length).toBe(1);
+    await w.tick(1);
+    await pour(INBOX_WARN + 500);
+    expect(late()).toEqual([
+      `очередь демона: ${INBOX_WARN + 1} сигналов ждут разбора — демон не успевает`,
+      `очередь демона: ${INBOX_WARN + 499} сигналов ждут разбора — демон не успевает`,
+    ]);
   });
 });
