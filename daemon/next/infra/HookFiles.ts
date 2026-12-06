@@ -53,8 +53,18 @@ export interface HookFiles {
 }
 
 /** scripts — папка с claude-statusline.js и codex-hook.js (у прежнего демона — его же папка). */
-export function makeHookFiles(o: { log: LogFn; dataDir: string; scripts: string }): HookFiles {
+export function makeHookFiles(o: {
+  log: LogFn;
+  dataDir: string;
+  scripts: string;
+  /** Stop the tree of a process by its number (Windows). The tests watch it; the daemon runs taskkill. */
+  killTree?: (pid: number, done: (err: Error | null) => void) => void;
+}): HookFiles {
   const { log } = o;
+  const killTree =
+    o.killTree ??
+    ((pid: number, done: (err: Error | null) => void): void =>
+      void execFile(TASKKILL, ['/T', '/F', '/PID', String(pid)], { windowsHide: true }, done));
   const HOOKS_SETTINGS = path.join(o.dataDir, 'hooks-settings.json');
   const RATE_LIMITS_FILE = path.join(o.dataDir, 'claude-rate-limits.json');
   const STATUSLINE = path.join(o.scripts, 'claude-statusline.js');
@@ -229,11 +239,14 @@ export function makeHookFiles(o: { log: LogFn; dataDir: string; scripts: string 
         done = true;
         clearTimeout(timer);
         if (process.platform === 'win32' && p.pid) {
-          // Код не 0 бывает и по делу: app-server вышел сам раньше taskkill.
-          execFile(TASKKILL, ['/T', '/F', '/PID', String(p.pid)], { windowsHide: true }, (err) => {
-            if (err && p.exitCode === null)
-              log(`codex app-server ${p.pid}: taskkill дерева — код ${(err as any).code}`);
-          });
+          // D-009: дерево гасится по номеру, только пока корень не вышел (как в ProcessTree, t98). Номер вышедшего
+          // процесса система отдаёт другому, и taskkill /T /F погасил бы чужое дерево. Прежний демон гасит всегда.
+          if (p.exitCode === null && p.signalCode === null)
+            killTree(p.pid, (err) => {
+              // Код не 0 бывает и по делу: app-server вышел сам раньше taskkill.
+              if (err && p.exitCode === null)
+                log(`codex app-server ${p.pid}: taskkill дерева — код ${(err as any).code}`);
+            });
         } else {
           try {
             p.kill();

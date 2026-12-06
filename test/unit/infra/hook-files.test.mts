@@ -3,6 +3,7 @@
 // `initialize` and `hooks/list` (no hooks) and stays alive until the check stops it, as the real app-server does. No
 // real codex is started.
 import { afterAll, describe, expect, it } from 'vite-plus/test';
+import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -63,8 +64,18 @@ const world = (saved?: string, dataDir = path.join(DIR, `data-${++n}`)) => {
   const file = path.join(dataDir, 'codex-hook.json');
   if (saved !== undefined) fs.writeFileSync(file, saved);
   const logs: string[] = [];
-  const files = makeHookFiles({ log: (m) => logs.push(m), dataDir, scripts: DIR });
-  return { dataDir, file, logs, files };
+  // The stop of the tree of the app-server is watched and still done: the fake must not outlive the check.
+  const treeKills: number[] = [];
+  const files = makeHookFiles({
+    log: (m) => logs.push(m),
+    dataDir,
+    scripts: DIR,
+    killTree: (pid, done) => {
+      treeKills.push(pid);
+      execFile('taskkill', ['/T', '/F', '/PID', String(pid)], { windowsHide: true }, done);
+    },
+  });
+  return { dataDir, file, logs, files, treeKills };
 };
 const ARGS = ['-c', 'x=1'];
 const NODE = process.execPath;
@@ -155,6 +166,40 @@ describe('codexHookCheck', { timeout: 60000 }, () => {
     expect(w.logs.length).toBe(1);
     expect(fs.existsSync(w.file)).toBe(false);
   });
+
+  // divergence: D-009 (docs/answers-03-r26.md §5.4): the number of a process that has exited may belong to another process by
+  // now; `taskkill /T /F` by it would stop a stranger's tree.
+  it.runIf(process.platform === 'win32')(
+    'the app-server exited by itself: its tree is not stopped by the number it had',
+    async () => {
+      const gone = path.join(DIR, 'gone-codex.cjs');
+      fs.writeFileSync(
+        gone,
+        [
+          "require('fs').appendFileSync(process.env.KERMACH_FAKE_CODEX_STARTS, process.pid + String.fromCharCode(10));",
+          'process.exit(3);',
+          '',
+        ].join('\n'),
+      );
+      const w = world();
+      const before = starts().length;
+      const r = await w.files.codexHookCheck(ARGS, NODE, [gone], DIR, false);
+      expect(r.why).toContain('app-server вышел с кодом 3');
+      expect(starts().length).toBe(before + 1);
+      // The callback of a stop that was started would come within this time.
+      await new Promise((r2) => setTimeout(r2, 300));
+      expect(w.treeKills).toEqual([]);
+    },
+  );
+
+  it.runIf(process.platform === 'win32')(
+    'the app-server is alive when the answer comes: its tree is stopped, by its number',
+    async () => {
+      const w = world();
+      await w.files.codexHookCheck(ARGS, NODE, [script], DIR, false);
+      expect(w.treeKills).toEqual([starts().at(-1)]);
+    },
+  );
 
   it('the same check is asked once: the second call gets the same promise', async () => {
     const w = world();
