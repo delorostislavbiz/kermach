@@ -5,7 +5,7 @@
 //   impl:    'legacy' -> daemon/daemon.js, 'next' -> dist/daemon-next.cjs (Phase 4); GOLDEN_IMPL overrides the default
 //   runtime: 'node' -> the Node that runs the tests, 'electron' -> the Electron binary as Node
 import { spawn, spawnSync, execFileSync, type ChildProcess } from 'node:child_process';
-import { afterAll, beforeAll } from 'vite-plus/test';
+import { afterAll, afterEach, beforeAll } from 'vite-plus/test';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -29,6 +29,99 @@ for (const k of Object.keys(process.env)) {
 }
 process.env.KERMACH_DATA = DATA;
 process.env.KERMACH_PIPE = PIPE;
+
+/**
+ * Refuses to go on unless the daemon and the client of this file are aimed at its own folder and pipe. Without the
+ * two lines above a scenario talks to the daemon the developer works in: on 06.12.2026 a run stopped it three times.
+ */
+function assertIsolated(env: Record<string, string | undefined>): void {
+  const bad =
+    process.env.KERMACH_DATA !== DATA || process.env.KERMACH_PIPE !== PIPE || !env.KERMACH_DATA || !env.KERMACH_PIPE;
+  if (bad || !/\\kermach-golden-[^\\]+$/.test(PIPE))
+    throw new Error(
+      `golden: not isolated, refusing to start (data ${String(env.KERMACH_DATA)}, pipe ${String(env.KERMACH_PIPE)})`,
+    );
+}
+
+// The journals of a scenario that fails are kept (docs/answers-03-r29.md §3): the data folder goes away with the
+// file, and a red run used to leave nothing to read. Every `*.log` of the `logs` folders named here is copied into
+// GOLDEN_LOGS_DIR (default: test-results/golden-logs in the repository), into a folder named after the test file, the
+// test, the daemon and the runtime. These are test daemons: throwaway keys, folders in TEMP.
+export const LOGS_OUT = process.env.GOLDEN_LOGS_DIR
+  ? path.resolve(process.env.GOLDEN_LOGS_DIR)
+  : path.join(ROOT, 'test-results', 'golden-logs');
+const journalDirs: string[] = [DATA];
+/** One more data folder whose journals are kept when a test of this file fails (a scenario with a folder of its own). */
+export const keepJournalsOf = (dir: string): void => void journalDirs.push(dir);
+const safeName = (s: string): string =>
+  s
+    .replace(/[<>:"/\\|?*\u0000-\u001f]+/g, '_')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 80)
+    .replace(/[. ]+$/, '');
+interface Journal {
+  readonly name: string;
+  readonly data: Buffer;
+}
+/** The journals of the data folders of this file, as they are now. */
+function readJournals(): Journal[] {
+  return journalDirs.flatMap((dir, i) => {
+    try {
+      return fs
+        .readdirSync(path.join(dir, 'logs'))
+        .filter((n) => n.endsWith('.log'))
+        .map((n) => ({ name: i ? `${i}-${n}` : n, data: fs.readFileSync(path.join(dir, 'logs', n)) }));
+    } catch {
+      // no journal in this folder
+      return [];
+    }
+  });
+}
+// What the journals were when the data folder was removed: a `beforeAll` that fails is seen only after that.
+let held: Journal[] = [];
+/** Writes the journals into the folder of this test. Returns the folder, or '' when there was nothing to write. */
+export function keepJournals(file: string, test: string): string {
+  const now = readJournals();
+  const journals = now.length ? now : held;
+  if (!journals.length) return '';
+  const runtime = process.env.GOLDEN_RUNTIME === 'electron' ? 'electron' : 'node';
+  const to = path.join(
+    LOGS_OUT,
+    `${safeName(path.basename(file).replace(/\.test\.mts$/, ''))}--${safeName(test)}--${IMPL}-${runtime}`,
+  );
+  try {
+    fs.mkdirSync(to, { recursive: true });
+    for (const j of journals) fs.writeFileSync(path.join(to, j.name), j.data);
+  } catch {
+    // a journal that cannot be written is not worth a second failure
+    return '';
+  }
+  process.stdout.write(`golden: the journals of the failed «${test}» are in ${to}\n`);
+  return to;
+}
+// A test that fails, in its body or by its time.
+afterEach(({ task }) => {
+  if (task.result?.state === 'fail') keepJournals(task.file.name, task.name);
+});
+// A suite that failed though no test of it did: its `beforeAll` threw, and no `afterEach` ran.
+interface Ran {
+  readonly type: string;
+  readonly name: string;
+  readonly result?: { readonly state: string };
+  readonly tasks?: ReadonlyArray<Ran>;
+}
+const brokenSuites = (tasks: ReadonlyArray<Ran>): string[] =>
+  tasks.flatMap((t) =>
+    t.type !== 'suite'
+      ? []
+      : t.result?.state === 'fail' && !(t.tasks ?? []).some((x) => x.result?.state === 'fail')
+        ? [t.name]
+        : brokenSuites(t.tasks ?? []),
+  );
+afterAll(({}, file) => {
+  for (const name of brokenSuites(file.tasks)) keepJournals(file.name, `the hooks of ${name}`);
+});
 
 export type Impl = 'legacy' | 'next';
 export type Runtime = 'node' | 'electron';
@@ -131,6 +224,7 @@ export function startDaemon(
   if (runtime === 'electron') env.ELECTRON_RUN_AS_NODE = '1';
   else delete env.ELECTRON_RUN_AS_NODE;
   if (o.entry) env.GOLDEN_REAL_ENTRY = file;
+  assertIsolated(env);
   const child = spawn(exe, [o.entry ?? file], { env, stdio: 'ignore', windowsHide: true, cwd: os.homedir() });
   started.push(child);
   const exited = new Promise<number | null>((resolve) => child.on('exit', (code) => resolve(code)));
@@ -140,6 +234,7 @@ export function startDaemon(
 /** Connect with the real client; waits until the daemon listens. */
 export async function connect(o: object = {}, ms = 15000): Promise<Client> {
   let c: Client | null = null;
+  assertIsolated(process.env);
   await waitFor(async () => (c = await client.connect(o).catch(() => null)), ms, 100);
   if (!c) {
     // Diagnostics: what the daemons of this test file wrote last (the keys are never in the log) and which of the
@@ -225,6 +320,8 @@ export async function teardown(): Promise<string[]> {
  * scenarios used to leave its folder in TEMP: 212 of them since 02.12.2026 (report §26.5).
  */
 function removeData(): void {
+  const last = readJournals();
+  if (last.length) held = last;
   try {
     fs.rmSync(DATA, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   } catch {

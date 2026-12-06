@@ -4,3 +4,4 @@ docs/solid/dist/
 out/
 build/tools/
 dist/
+test-results/

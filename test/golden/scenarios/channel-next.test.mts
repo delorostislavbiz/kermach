@@ -6,10 +6,12 @@ import { afterAll, describe, expect, it } from 'vite-plus/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { IMPL, PIPE, sleep, startDaemon, teardown, waitFor } from '../harness.ts';
+import { IMPL, keepJournalsOf, PIPE, sleep, startDaemon, teardown, waitFor } from '../harness.ts';
 
 const APPDATA = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-golden-appdata-'));
 const OWN = path.join(APPDATA, 'Kermach-Next');
+// The daemon of this file picks its own data folder: its journal is kept when a test fails.
+keepJournalsOf(OWN);
 const LOG = path.join(OWN, 'logs', 'daemon.log');
 const log = (): string => {
   try {

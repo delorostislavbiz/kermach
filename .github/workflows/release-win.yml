@@ -181,6 +181,17 @@ jobs:
           GOLDEN_IMPL: next
           GOLDEN_RUNTIME: electron
 
+      # The journals of the daemons of the scenarios that failed (test/golden/harness.ts keeps them). The steps stop
+      # at the first pass that fails, so the two passes do not write over each other.
+      - name: Journals of the failed scenarios
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: golden-logs-repeat
+          path: test-results/golden-logs/
+          retention-days: 7
+          if-no-files-found: ignore
+
       - name: No process of the tests is left alive
         if: always()
         run: node scripts/leftover-guard.cjs after "${{ runner.temp }}/processes-before.json"
