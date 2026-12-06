@@ -114,10 +114,18 @@ describe(`cache warm: claude started by hand, the skip mark (${IMPL})`, { timeou
     expect(after.state).toBe('done');
     expect(after.stateAt).toBe(before.stateAt);
     expect(states.slice(statesBefore).filter((m) => m.sid === sid)).toEqual([]);
-    // Without the mark of the window nothing is warmed any more.
+    // Without the mark of the window nothing is warmed any more: no warm is decided after the daemon has answered.
+    // A warm decided just before is in flight — its Enter goes 300 ms after its text — and its line is waited for
+    // before the count is read. On a starved machine the next warm (4 s after the first) came into exactly that
+    // gap, and the count read too early made this test red once (docs/answers-03-r28.md §4, report §29).
+    const decided = (): number =>
+      daemonLog().split(`терминал ${sid}: прогрев кеша, claude запущен руками в терминале`).length - 1;
     expect((await c.request('runs', { sid, runs: '' })).runs).toBe('');
+    const d = decided();
+    expect(await waitFor(() => warmed(HAND_LOGS) >= d, 15000, 100)).toBe(true);
     const n = warmed(HAND_LOGS);
     await sleep(6000);
+    expect(decided()).toBe(d);
     expect(warmed(HAND_LOGS)).toBe(n);
     await c.request('kill', { sid });
   });
