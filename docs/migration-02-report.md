@@ -1613,3 +1613,178 @@ not look into it.
 ### 26.7 Next
 
 I stop here, before S10, as the plan says. The tag `next-v1.0.9-3` is the owner's to set; I ask him.
+
+## 27. The answers to §25–26 applied (06.12, midday)
+
+`docs/answers-03-r26.md`, in the order of its §8. Pushed with this section; CI was green on `82e6f86`, the last
+commit pushed before it.
+
+| Commit | What | Tests | Scenarios next |
+|---|---|---|---|
+| `927fa5a` | `@effect/tsgo` installed (27.7) | 1255 | — |
+| `0270319`, `96286a4` | §8.1: the guard of `codexAsk`, D-009 | 1257 | — |
+| `1f9b1df` | §8.2: `docs/port-gaps.md`, and the two branches the port had dropped | 1263 | — |
+| `4db5c13`, `82e6f86` | §8.3: the length of the inbox in the probe, its golden limit, D-010 | 1265 | 87 Node, 87 Electron, ported 11 |
+| `b8ae11e` | §8.4: `echo-pouring-attached` in `perf.test.mts` | 1265 | — |
+| `58f111a`, `9cb8c62`, `4fa4670` | §8.5: the folders of the scenarios, the guard, `scripts/perf-side.cjs` | 1266 | 87 Node, 87 Electron, ported 11; no folder left |
+| `347a3aa` | the numbers of D-010 pinned by the test (a mutation was green) | 1266 | — |
+| `848fa46` | §8.6: two lines of the soak checklist | 1266 | — |
+
+No snapshot of a trace changed.
+
+### 27.1 `codexAsk` (§5.4, D-009)
+
+`infra/HookFiles.ts`: the tree of `codex app-server` is stopped only while the process has not exited
+(`p.exitCode === null && p.signalCode === null`), as `infra/ProcessTree.ts` does for a tab (t98). Legacy calls
+`taskkill /T /F` on the number of a process that may be gone. The kill is an option of `makeHookFiles` so that a test
+can see it: two tests in `test/unit/infra/hook-files.test.mts`, the first was red before the change. D-009 is in
+the register. A note for the maintainer of legacy is in `docs/port-gaps.md` (the row of `daemon.js` 2417–2430).
+
+### 27.2 The pass over `daemon.js` (§5.5)
+
+`docs/port-gaps.md`. I did not read 2561 lines against the port line by line. The pass is by seven indexes, each
+made by a script from the two sources: the journal lines (89 templates), the kinds of frames, the commands, the
+texts of refusals, the environment variables, the named constants with their values, the keys sent to a client, and
+every call that writes a file, starts or stops a process or ends the daemon. Every entry without a pair was read by
+hand. **What this cannot see** is a branch that differs only in its condition; the document says so.
+
+Found — two, both in the forty lines that take the pipe, both fixed in `infra/PipeServer.ts`:
+
+1. **The stale socket file** (`retryStaleSocket`, t222). Outside Windows the pipe is a socket file; after a crash
+   it stays and `listen` answers EADDRINUSE. Legacy connects to it: an answer — a live daemon; a refusal — it
+   removes the file and listens again, once. Next took every EADDRINUSE for a live daemon and left with code 0: on
+   macOS and Linux no daemon would start after a crash until the file was removed by hand. A gap in **processes**.
+2. **The exit code of a pipe error.** Legacy: «ошибка канала: …» and code 1. Next wrote the line and left with
+   code 0. Nothing in the app reads the code today.
+
+Both are covered by `test/unit/infra/pipe-server.test.mts` (6 tests on a fake `net`) and not by a scenario: a socket
+file cannot be made on Windows, where the scenarios run. The platform, `net`, the removal of the file and the exit
+are options of `livePipeServer` for that. Mutations of these two fixes and of D-009: 14 of 14 red.
+
+Nothing else is missing by the indexes. 20 journal lines are in next and named by no test (the table of the
+document marks them "—"); they were not named by a test in legacy either. I did not check each of the 20 for a
+test that matches it by a pattern and not by its words — the number may be smaller.
+
+### 27.3 The length of the inbox (§3)
+
+- `DaemonProbe` has `inbox(waiting)`: the dispatcher tells it how many signals wait when it takes one. In the
+  shipped daemon it is a no-op. `inboxPeakProbe(file)` writes the largest length to a file; `main.ts` gives it to
+  the daemon only when `KERMACH_INBOX_PEAK_FILE` is set, and only the golden scenario sets it.
+- `test/golden/scenarios/inbox.test.mts`, on in a usual run, next only: three tabs pour for 5 s with a window on
+  each, a fourth echoes a keystroke every 250 ms. The peak must be above 0 and under **300**. Here it was 11–15 in
+  ten runs (Node and Electron). With `disableYield: false` the scenario is red (the keystroke does not come back).
+- **D-010**: «очередь демона: <n> сигналов ждут разбора — демон не успевает» when more than 1000 wait, at most
+  once a minute. Journal only. `test/domain/inbox-turns.test.mts`: not at 1000, at 1001, once within a minute, again
+  after it; the scenario checks that the line is absent. Mutations of the probe call and of this line: 7 of 8 red
+  at first — the limit changed to 500 was green, because the test read the constant it checked. The test now names
+  the two numbers (1000, 60000); 8 of 8 red.
+- The rule is in `docs/daemon-core-design.md` §7a, next to the single writer, with the numbers of 26.1 and the note
+  about forked fibers.
+- The bounded queue is not built.
+
+### 27.4 The echo with windows: the split, the profiles, the cause (§2)
+
+**The probe.** `echo-pouring-attached` in `perf.test.mts`, for both daemons. Electron, two runs a side, median of 200
+keystrokes: legacy 23.1 and 22.9 ms, next 35.8 and 36.6 ms. Without windows in the same runs: 19.4 and 18.6 against
+17.6 and 18.6.
+
+**The split.** Marks of time inside the daemon and in the client, 40 keystrokes a run, three tabs pouring with a
+window on each, Electron. The marks were patched in by a script outside the repository and are not committed.
+Median, ms; three runs of legacy and of next, two of the experiment below:
+
+| Hop | legacy | next | next, woken by a microtask |
+|---|---|---|---|
+| the client sends → the daemon reads the line from the socket | 9.3, 9.7 | 10.7, 8.7 | — |
+| the line is read → `pty.write` | 0.03 | 0.35, 0.34, 0.33 | 0.09 |
+| `pty.write` → `onData` with the echo | 10.5, 9.7 | 11.9, 11.4 | — |
+| `onData` → `sock.write` of the frame | 0.00, 0.01 | 0.75, 0.85, 0.82 | 0.01, 0.02 |
+| **`sock.write` → the client has read the frame** | **2.2, 1.5, 1.3** | **11.0, 11.8, 10.9** | **2.0, 1.7** |
+| the whole echo | 21.3, 21.9, 22.9 | 32.4, 30.8, 32.0 | 21.0, 19.8 |
+
+`writableLength` of the socket just before the echo is written is the same: 0.81–0.83 MB in legacy, 0.74–0.76 MB in
+next. Turns of the event loop: in legacy the keystroke goes from the socket to the pty in the same turn and the
+echo from `onData` to the socket in the same turn; in next each of the two takes one more turn.
+
+**The profiles.** `--cpu-prof` of both daemons under the same load, about 18 s each. `xterm` (the copy of the
+screen) is 78.5 % of legacy and 75.2 % of next; idle 7.6 % and 7.8 %; Effect is under 1 %. The CPU is not where the
+difference is.
+
+**What is measured:** the whole difference is in one hop — from `sock.write` of the frame to the client reading it —
+about 9 ms; the dispatcher itself costs 0.3 + 0.8 ms.
+
+**What I think the cause is** (not measured by a mark of its own): Effect's default scheduler wakes a fiber with
+`setImmediate`, so the dispatcher writes to the socket after the I/O phase of a turn. The write waits behind the
+one that is in flight, and Node sees that one finish only in the next I/O phase — a whole turn later, about 10 ms
+under this load. Legacy writes inside the `onData` callback, in the I/O phase.
+
+**The experiment that supports it:** one line in `main.ts`,
+`Effect.provideService(Scheduler.Scheduler, new Scheduler.MixedScheduler('sync'))` — fibers are woken by a
+microtask. The hop goes to 2.0 and 1.7 ms and the whole echo to 21.0 and 19.8 ms, as legacy. Two runs.
+
+**It is not committed.** It is small and uses a mechanism that exists, but:
+
+- with it the inbox is always empty (the dispatcher runs after every callback), so the scenario of 27.3 is red at
+  `peak > 0` — I do not bend a check to the code; if you take the fix, the lower bound has to go and the rule of
+  §7a has to be written again (a yield at the budget of operations no longer gives the event loop back);
+- it changes when every fiber of the daemon runs, not only the dispatcher; the domain tests do not see it (the
+  harness builds its own runtime), so only the scenarios and the long run can say it is safe, and I ran neither on
+  it;
+- a task of the scheduler then runs inside `Promise.then`, and `main.ts` has no `unhandledRejection` handler;
+- you wrote "no more variants with yield".
+
+What I did check by reading: every loop in `daemon/next` waits (`Queue.take` or `Effect.sleep`) — `Daemon.ts` 235,
+245, 724, `domain/TabRuntime.ts` 77 — so nothing would spin in that mode.
+
+### 27.5 Hygiene (§6)
+
+- `teardown` removes the folder of the file in a `finally`, trying again for two seconds.
+- The guard: `before` remembers the `kermach-golden-*` folders too, `after` prints the count and exits 1 when a new
+  one stayed. It found something at once: after a green full run four empty folders stayed — `perf` and `long`,
+  whose tests are all skipped, made the folder at import and ran no hook (the runner ends the process without the
+  `exit` event). The folder is now made in a `beforeAll` of the harness. One scenario file, `restart-race`, copies
+  a file into the folder while it is imported and was red in the next full run; it makes the folder itself now.
+  The last full run: 122 folders before, 122 after.
+- `scripts/perf-side.cjs <commit> <name>` builds a side of ABBA in a worktree in the temp dir and puts it into
+  `node_modules/.kermach-perf/`. The link to `node_modules` is removed before the worktree is; when it cannot be,
+  the script stops and deletes nothing.
+
+### 27.6 The soak line and the card (§2.1, §4)
+
+`docs/soak-log.md` has the line: type in a tab while three agents work in visible tabs, next to stable — and one
+more, that `daemon.log` has no line of D-010. The card
+about the handles and the 250 MB is on the board of the maintainer (t2191), marked "after the cutover, in next".
+
+### 27.7 `@effect/tsgo`
+
+Asked for on 06.12. Version 0.74.2, a devDependency; the plugin and the `$schema` are in `daemon/next/tsconfig.json`
+— the root `tsconfig.json` only has references, and the Effect code is there. `prepare` is
+`effect-tsgo patch --typescript`, without `--oxlint --tsrs`: the patch refuses oxlint 1.96.0 of this project
+(`UnsupportedTargetPackageVersionError`) and the install fails with it. pnpm added the package to
+`minimumReleaseAgeExclude` by itself — it is younger than the limit of the workspace.
+
+`effect-tsgo diagnostics --project daemon/next/tsconfig.json`: 0 errors, 15 hints — 10 `schemaNumber`, 3
+`runEffectInsideEffect`, 2 `try`/`catch` inside a generator. I changed no code by them.
+
+### 27.8 What is not clean
+
+- The cause of 27.4 rests on a split of two or three runs a side and one experiment, not on a mark that shows the
+  write waiting for the I/O phase.
+- The golden limit of the inbox (300) is 20 times the peak seen here. I have no number from a slow runner; CI will
+  give the first.
+- The two fixes of 27.2 are tested on a fake `net` only. Nobody started the next daemon on macOS or Linux.
+- The 20 journal lines without a test (27.2) are a list, not work done.
+- The red `channel-next` of 25.6 did not come back in four more full runs today. Still no reason.
+- The experiment build of 27.4 was run only in the split and in the inbox scenario — not in the full scenarios, not
+  in the long run, not in the start-time measurement.
+
+### 27.9 Questions
+
+1. The scheduler (27.4): take the one line, with the lower bound of the inbox scenario removed and §7a rewritten —
+   or leave the 1.6× to the soak, as §2 of your answers says?
+2. If you take it: do you want `unhandledRejection` handled in `main.ts` the way `uncaughtException` is, first?
+3. The 20 journal lines named by no test: a test for each before S10, or the register of what is not pinned?
+4. The 15 hints of `tsgo`: which of the three kinds do you want fixed?
+
+### 27.10 Next
+
+I stop here, before S10. The tag `next-v1.0.9-3` is the owner's to set after green CI; I ask him.
