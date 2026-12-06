@@ -1421,3 +1421,195 @@ that is not JSON: `continue`) — and `HookServer.ts`, which logs.
 
 S9: ABBA with a control, the echo with several tabs pouring, the long run (open/close, sleep/wake), the start time
 and the bundle size on Effect 4.2 and Electron 45. Then I stop before S10 and ask for the tag `next-v1.0.9-3`.
+
+## 26. S9: the measurements, and a defect they found (06.12, early morning)
+
+Pushed up to `8a72429`; CI green on `ec9cf02`.
+
+| Commit | What | Tests | Scenarios next |
+|---|---|---|---|
+| `1292bf3` | S9 (1): the code that measures (no `daemon/next/`) | 1253 | — |
+| `ec9cf02` | S9 (2): **the dispatcher takes what is in the inbox in a row** — one option in `Daemon.ts`, and its test | 1255 | 86 Node, 86 Electron, ported 11 — twice |
+| `c5ce1f6`, `8a72429` | S9 (3): the ABBA runner and the long run (no `daemon/next/`) | 1255 | — |
+
+No snapshot of a trace changed.
+
+### 26.1 The defect: one signal per turn of the event loop
+
+Your §S9 asked for the echo while several tabs pour. That measurement did not exist; the first run of it was red.
+
+Three tabs pour output without end, no window is attached to them; a fourth tab echoes a keystroke. Electron.
+
+| | echo | answer to `write` | private bytes |
+|---|---|---|---|
+| legacy | 8–31 ms, flat for 35 s | — | about 250 MB, flat |
+| next, `7d774ee` | 1.4 s at second 2 → 11.4 s at second 157 | 0.6 s → 5.6 s | 332 MB → 1354 MB, growing |
+
+The cause, counted in a build with three counters (not in the repository): the dispatcher applied **exactly one
+signal per turn of the event loop** — 3102 signals and 3102 turns in a second — while about 45 MB of output a second
+came in. The inbox grew by 100–500 signals a second: 949 → 8609 in 37 s.
+
+`Effect.forever` runs `yieldNow` after every step unless `disableYield` is given (effect 4.2,
+`src/internal/effect.ts`), and `yieldNow` comes back through `setImmediate` (`Scheduler.ts`, `MixedScheduler`). The
+loop `Effect.forever(Queue.take(inbox)…)` is there since `a8f7f3d` (migration-02 7.4), and the output of a pty went
+through the inbox at S1 already (`this.signal('output', …)`). **The defect is as old as the next daemon.** Every
+measurement so far had one tab.
+
+The threshold on `7d774ee`: two pouring tabs — the daemon keeps up (inbox ≤ 3, median 4.9 ms); three — it does not.
+The build of S1 on the same probe: 0.35–1.0 s for the first 12 s, then 19–39 ms — it fell behind and caught up.
+
+The fix is one option, `{ disableYield: true }`. The scheduler of Effect still gives the loop back after its budget
+of operations (`maxOpsBeforeYield`), and an empty inbox suspends the fiber. The order of the signals is the same.
+With the counters in: the inbox stays at 0, 900–1500 signals a second are applied in 30–800 turns.
+
+With eight pouring tabs and no window attached the one option is enough (legacy / fixed: median 52.2 / 42.0 ms,
+max 70.4 / 60.1 ms, private 332→410 / 350→419 MB).
+
+**With a window attached to the pouring tabs it is not the whole answer.** The client reads everything (about
+1 GB in 30 s). The inbox stays at 0 and the memory is bounded, but the echo is slower than legacy:
+
+| pouring tabs, a window attached to each | legacy | fixed |
+|---|---|---|
+| 3 | median 22.0 ms, max 33.9 ms, private up to 366 MB | 34.9 ms, 51.8 ms, up to 385 MB |
+| 8 | median 49.3 ms, max 68.4 ms, private up to 623 MB | 84.6 ms, 129.9 ms, up to 592 MB |
+
+Three runs a side with three tabs (legacy 22.0, 22.6, 23.9 ms; fixed 34.9, 35.5, 33.3 ms), one with eight. The fixed daemon delivered more to the client in the same time (1124 MB against 1028 MB, 1120
+against 988), so it is the keystroke that waits, not the output. Two variants I tried, in builds that are not in the
+repository: giving the loop back after every 8 signals — 40.6 ms with three tabs, no better; after every 2 — the
+inbox grows again (49 388 signals, 2.4 GB). **I do not know why the keystroke waits longer than in legacy.** I did
+not build a pause of the pty: legacy has none, and it is a new mechanism.
+
+The test that is on by default, `test/domain/inbox-turns.test.mts`, has no time in it: 300 chunks of output that
+came within one turn reach the window within 10 turns, in order; a command sent after them is answered within 10
+turns. Before the fix: 300 and 301 turns; after it: 2 and 2.
+
+What changes besides the speed: a fiber forked from a turn (the snapshot of `attach`, the check of a folder, the
+stop of a tree) now gets its turn after the signals that were already in the inbox, not after one of them. The
+pinned traces did not move, the scenarios are green twice in Node and in Electron.
+
+### 26.2 ABBA with a control
+
+`scripts/perf-abba.cjs`: A B B A, every run is `perf.test.mts` in its own process, three rounds (six runs a side).
+Electron 45, Effect 4.2. The rule, written before the numbers: a difference smaller than the spread of the control
+is no difference; the budget of +10 % is for S1 → now.
+
+S1 here is `79a6bf9` built on today's dependencies (it was written on Effect 4.1.7 and Electron 44): a hybrid.
+
+| | control (the fixed build twice) | S1 → fixed | legacy → fixed, run 1 | legacy → fixed, run 2 |
+|---|---|---|---|---|
+| private, no tabs, MB | 26.5 / 26.35 (−0.6 %) | 25.0 → 26.35 (+5.4 %) | 24.3 → 26.2 (+7.8 %) | 25.6 → 26.2 (+2.3 %) |
+| private, 10 tabs, MB | 201.45 / 202.25 (+0.4 %) | 200.8 → 202.0 (+0.6 %) | 199.6 → 201.3 (+0.9 %) | — |
+| handles, no tabs / 10 tabs | 241 / 446 | the same | the same | the same |
+| flood of 20 MB, ms | 1004.5 / 1000.5 (−0.4 %) | 962 → 1025.5 (+6.6 %) | 1005.5 → 1148 (+14.2 %) | 1003 → 1014 (+1.1 %) |
+| echo, median, ms | 0.39 / 0.40 (+2.6 %) | 0.38 → 0.395 (+3.9 %) | 0.33 → 0.435 (+31.8 %) | 0.32 → 0.40 (+25.0 %) |
+| echo, p95, ms | 0.535 / 0.515 (−3.7 %) | 0.505 → 0.525 (+4.0 %) | 0.445 → 0.535 (+20.2 %) | 0.435 → 0.525 (+20.7 %) |
+| echo with 3 tabs pouring, median, ms | 18.22 / 18.02 (−1.1 %) | 60.6 → 17.99 (−70.3 %) | 18.68 → 18.09 (−3.2 %) | 18.75 → 17.89 (−4.6 %) |
+| the same, p95, ms | 32.48 / 31.83 (−2.0 %) | 267.97 → 31.85 (−88.1 %) | 31.95 → 30.14 (−5.7 %) | — |
+| the same, max, ms | 39.48 / 40.55 (+2.7 %) | 493.1 → 37.4 (−92.4 %) | 39.4 → 40.1 (+1.6 %) | — |
+| private with 3 tabs pouring, MB | 272.5 / 271.65 (−0.3 %) | 312.0 → 272.2 (−12.8 %) | 263.95 → 276.9 (+4.9 %) | — |
+
+By the rule:
+
+- **S1 → fixed, inside the budget of +10 %:** the flood +6.6 % and the quiet echo +3.9 % are above the spread of the
+  control (0.4 % and 2.6 %), so they are differences, and both are under 10 %. The memory without tabs is +1.35 MB.
+- **S1 → fixed, the echo while tabs pour: 3.4 times faster** in the median and 13 times in the maximum.
+- **legacy → fixed:** the echo while tabs pour is the same or a little better. The flood: +14.2 % in the first run
+  and +1.1 % in the second — the first was the machine, I repeated the pair because the fixed build gave 1000 and
+  1025 ms in the other two pairs. **The quiet echo is slower in both runs: 0.32 → 0.40 ms.** That is 0.08 ms on a
+  keystroke; it is a real difference, and it was there at S1 already (0.38 ms).
+
+### 26.3 The start time and the size of the bundle
+
+`scripts/perf-start.cjs`: from the start of the process to «слушаю …», 20 starts a side, the order reversed every
+round.
+
+| Build | Electron 45, median ms | against legacy | Node 24, median ms | against legacy |
+|---|---|---|---|---|
+| legacy `daemon.js` | 163.8 | — | 177.2 | — |
+| S1 `79a6bf9` | 166.9 | +3.1 | 178.4 | +1.2 |
+| `121922e`, before the `Schema` of a hook body | 174.6 | +10.0 | 188.0 | +10.2 |
+| `02302e8`, with it | 182.4 | +17.8 | 195.4 | +17.6 |
+| `8e961a3`, `sessions.json` through `Schema` | 183.6 | +19.0 | 199.3 | +21.4 |
+| `7d774ee` | 183.4 | +19.5 | 196.1 | +18.9 |
+| `ec9cf02` | 183.6 | +19.7 | 196.6 | +19.4 |
+| `ec9cf02` again (the control) | 183.4 | +19.6 | 197.5 | +20.2 |
+
+Two runs of the script: the rows of `121922e`, `02302e8` and `8e961a3` are from the first (legacy 164.6 and
+177.8 ms there), the rest from the second. The control differs from itself by 0.2 ms in Electron and 0.9 ms in Node.
+
+**The next daemon starts 20 ms later than legacy** (+12 %). Half of it came before S8 (Effect and the program over
+services), about 8 ms is the `Schema` of a hook body, 1–2 ms is `sessions.json`.
+
+**Against S1 the start is +10.0 % in Electron (166.9 → 183.6 ms) and +10.2 % in Node (178.4 → 196.6 ms)** — on the
+line of the budget. The plan names the budget for "the `perf` scenarios" (plan 03, the step of the design note: "no worse than +10 % against today's
+`next` on the `perf` scenarios"); the start time and the size of the bundle (+95 % against S1) are not among
+them, so by the letter they are outside it. I do not decide that: question 2.
+
+| Build | Bytes |
+|---|---|
+| legacy `daemon.js` (one file, not a bundle) | 188 541 |
+| S1 `79a6bf9` | 337 405 |
+| `121922e`, before the `Schema` of a hook body | 486 455 |
+| `02302e8`, with it | 617 674 |
+| `8e961a3`, `sessions.json` through `Schema` | 654 236 |
+| `7d774ee` | 658 033 |
+| `ec9cf02` | 658 057 |
+
+`Schema` costs 131 KB of the bundle and about 8 ms of the start (25.6 asked for this number). The red `t1316-legacy`
+of 25.6 was the memory of the machine, not the `Schema`.
+
+### 26.4 The long run
+
+`test/golden/scenarios/long.test.mts` (`GOLDEN_LONG=1`): 500 tabs opened and closed, ten at a time; then 200 sleeps
+and wake-ups (10 tabs, 20 rounds, `KERMACH_SLEEP_MIN=0.05`). Electron. Private MB / handles of the daemon:
+
+| | next `ec9cf02` | legacy |
+|---|---|---|
+| start | 26.2 / 245 | 24.3 / 245 |
+| 100 open-close | 280.2 / 547 | 278.4 / 547 |
+| 300 open-close | 270.5 / 947 | 274.6 / 947 |
+| 500 open-close | 296.9 / 1347 | 288.1 / 1347 |
+| 100 sleep-wake | 271.4 / 1657 | 270.1 / 1655 |
+| 200 sleep-wake | 272.1 / 1857 | 274.4 / 1855 |
+| all tabs closed | 187.5 / 1687 | 188.9 / 1685 |
+
+Both runs green: the list is empty at the end, no process of the tabs is alive, no error in the journal. The memory
+does not grow after the first hundred.
+
+**The handles grow by two per closed terminal and by two per sleep and wake-up, in both daemons, to the same
+number.** It comes with the terminal, not with the next daemon, and it is in the program people use today. I did
+not look into it.
+
+### 26.5 What is not clean
+
+- One run a side for the probes of 26.1 with one, two and eight tabs, and for the long run.
+- The 250 MB of private bytes after the first hundred of closed tabs stay until the end in both daemons (187 MB
+  with no tab). I did not look where they are.
+- The counters build is made by a script outside the repository (`dbg-inbox.cjs` patches `Daemon.ts`, builds, and
+  takes the patch back). If you want the length of the inbox as a number the probe of the tests can read, say so.
+- The sides of ABBA other than the current build are made by a script outside the repository: check out the
+  commit into a temporary worktree, `vp pack` with today's `node_modules`, copy `dist/daemon-next.cjs` to
+  `node_modules/.kermach-perf/<name>.cjs` (a build starts only from inside the repository; `vp pack` empties
+  `dist/`). Then `node scripts/perf-abba.cjs a=next:node_modules/.kermach-perf/s1.cjs b=next:dist/daemon-next.cjs`.
+- Why the handles grow (26.4) is not looked into; "it comes with the terminal" in the message of `c5ce1f6` is what
+  the equal numbers of the two daemons say, not a cause I found.
+- After the probes no process of the tests is alive (one query by the command line). The folders
+  `kermach-golden-*` in TEMP are not always removed by the teardown: 212 of them since 02.12, 24 of this night.
+- The red `channel-next` of 25.6 did not come back in four more full runs. Still no reason.
+
+### 26.6 Questions
+
+1. `disableYield` on the dispatcher: do you agree, or do you want the inbox drained in another way (`takeAll` and a
+   loop over the batch)? I took the smallest change that the numbers accept.
+2. The start time against S1 is +10.0 % and +10.2 %, the bundle +95 %. Does the budget of +10 % cover them? If it
+   does, the `Schema` of a hook body (8 ms, 131 KB) is the first place to look.
+3. The echo with a window attached to pouring tabs is 1.6–1.7 times slower than legacy (26.1). Is it a blocker for
+   S10? Where would you look first — I have no cause.
+4. The quiet echo is 0.40 ms against 0.32 ms of legacy. Is 0.08 ms worth looking for before the cutover?
+5. The handles (26.4): a card for the legacy program now, or after the cutover?
+6. Is the limit of the test — 10 turns for 300 signals, 2 today — the right way to pin this, or do you want the
+   length of the inbox bounded by a number the daemon checks itself?
+
+### 26.7 Next
+
+I stop here, before S10, as the plan says. The tag `next-v1.0.9-3` is the owner's to set; I ask him.
