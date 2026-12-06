@@ -44,9 +44,9 @@ describe('a daemon that cannot start', { timeout: 60000 }, () => {
     if (IMPL === 'next') {
       expect(await ended(d)).toBe(1);
       const log = daemonLog().slice(before);
-      // The pipe was taken when the error came: the daemon did not leave as «the pipe is busy».
-      expect(log).toMatch(/\] необработанная ошибка: Error: GOLDEN-START-FAIL-LATE\r?\n\s+at /);
-      expect(log).toMatch(/\] упал: GOLDEN-START-FAIL-LATE\r?$/m);
+      // The pipe was taken when the error came: the injector says in the text of the error what it saw.
+      expect(log).toMatch(/\] необработанная ошибка: Error: GOLDEN-START-FAIL-LATE \(the pipe is taken\)\r?\n\s+at /);
+      expect(log).toMatch(/\] упал: GOLDEN-START-FAIL-LATE \(the pipe is taken\)\r?$/m);
       expect(log.match(/\] упал: /g)?.length).toBe(1);
       expect(log).not.toMatch(/\] слушаю /);
       expect(await pipeGone()).toBe(true);
@@ -61,7 +61,10 @@ describe('a daemon that cannot start', { timeout: 60000 }, () => {
     } else {
       const c = await connect();
       const log = daemonLog().slice(before);
-      expect(log).toMatch(/\] необработанная ошибка: Error: GOLDEN-START-FAIL-LATE\r?\n\s+at /);
+      // Legacy puts the receiver of hooks on its port first: the pipe is not asked for yet.
+      expect(log).toMatch(
+        /\] необработанная ошибка: Error: GOLDEN-START-FAIL-LATE \(the pipe is not asked for\)\r?\n\s+at /,
+      );
       expect(log).not.toMatch(/\] упал: /);
       expect(Array.isArray((await c.request('list', {})).sessions)).toBe(true);
       await c.request('shutdown', {}).catch(() => {});

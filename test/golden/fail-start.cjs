@@ -12,15 +12,23 @@ if (process.env.GOLDEN_FAIL === 'late') {
   // The receiver of hooks is the only server put on a number of a port. A tick queued before the real `listen` runs
   // before its «listening», so the error comes while the daemon waits for the port. The next daemon has taken the
   // pipe by then and serves nothing yet; legacy has swapped its handler of the start already and has not taken the
-  // pipe.
+  // pipe. The text of the error says which: the server that was put on a name (the pipe) is remembered, and the
+  // error carries whether it listens.
   const net = require('net');
   const listen = Reflect.get(net.Server.prototype, 'listen');
   let once = false;
+  let pipe = null;
   net.Server.prototype.listen = function (...a) {
+    if (typeof a[0] === 'string') pipe = this;
     if (!once && typeof a[0] === 'number') {
       once = true;
       process.nextTick(() => {
-        throw new Error('GOLDEN-START-FAIL-LATE');
+        const state = pipe
+          ? pipe.listening
+            ? 'the pipe is taken'
+            : 'the pipe is asked for'
+          : 'the pipe is not asked for';
+        throw new Error(`GOLDEN-START-FAIL-LATE (${state})`);
       });
     }
     return listen.apply(this, a);
