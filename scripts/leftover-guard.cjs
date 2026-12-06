@@ -2,7 +2,9 @@
 // a fake agent. It only reports: it never kills, and it never picks a process by its name alone, because a developer
 // machine runs the real app under the same names.
 //   node scripts/leftover-guard.cjs before <file>   — remember the processes that exist now
-//   node scripts/leftover-guard.cjs after <file>    — exit 1 when a process that is not in the list belongs to this tree
+//   node scripts/leftover-guard.cjs after <file>    — exit 1 when a process that is not in the list belongs to this tree,
+//                                                     or when a folder of the golden scenarios (kermach-golden-*) that
+//                                                     was not there before stays in the temp dir
 // "Belongs": its program file or its command line points into this repository or into a test folder in the temp dir
 // (kermach-golden-, kermach-smoke-, kermach-ported-, kermach-theme-moved-, kermach-measure-).
 'use strict';
@@ -64,7 +66,21 @@ function leftovers(now, before, o) {
   });
 }
 
-module.exports = { leftovers, TEMP_MARKS };
+/** The folders of the golden scenarios in the temp dir (docs/answers-03-r26.md §6): a run must not leave one. */
+function goldenFolders(temp) {
+  try {
+    return fs.readdirSync(temp).filter((n) => n.startsWith('kermach-golden-'));
+  } catch {
+    return [];
+  }
+}
+/** Pure: the folders that are there now and were not before. */
+function newFolders(now, before) {
+  const known = new Set(before);
+  return now.filter((n) => !known.has(n));
+}
+
+module.exports = { leftovers, newFolders, TEMP_MARKS };
 
 if (require.main === module) {
   const [mode, file] = process.argv.slice(2);
@@ -74,11 +90,13 @@ if (require.main === module) {
   }
   const now = list();
   if (mode === 'before') {
-    fs.writeFileSync(file, JSON.stringify(now.map((p) => p.pid)));
-    console.log(`leftover-guard: ${now.length} processes remembered`);
+    const folders = goldenFolders(os.tmpdir());
+    fs.writeFileSync(file, JSON.stringify({ pids: now.map((p) => p.pid), folders }));
+    console.log(`leftover-guard: ${now.length} processes, ${folders.length} kermach-golden-* folders remembered`);
     process.exit(0);
   }
-  const before = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const remembered = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const before = remembered.pids;
   const o = { root: ROOT, temp: os.tmpdir(), self: process.pid };
   let left = leftovers(now, before, o);
   // A daemon that was asked to stop kills its process trees first and exits half a second later: a process that is
@@ -88,9 +106,18 @@ if (require.main === module) {
     const still = new Set(leftovers(list(), before, o).map((p) => p.pid));
     left = left.filter((p) => still.has(p.pid));
   }
+  const foldersNow = goldenFolders(os.tmpdir());
+  const stayed = newFolders(foldersNow, remembered.folders);
+  console.log(
+    `leftover-guard: kermach-golden-* folders — ${remembered.folders.length} before, ${foldersNow.length} after, ${stayed.length} new`,
+  );
+  if (stayed.length) {
+    console.error(`leftover-guard: ${stayed.length} folder(s) of the golden scenarios stayed in ${os.tmpdir()}:`);
+    for (const n of stayed.slice(0, 20)) console.error(`  ${n}`);
+  }
   if (!left.length) {
     console.log('leftover-guard: ok — no process of the tests is alive');
-    process.exit(0);
+    process.exit(stayed.length ? 1 : 0);
   }
   console.error(`leftover-guard: ${left.length} process(es) of the tests are still alive:`);
   for (const p of left) console.error(`  pid ${p.pid} (parent ${p.ppid}) ${p.name}  ${p.cmd.slice(0, 220)}`);

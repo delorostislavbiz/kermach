@@ -185,22 +185,42 @@ export function leftovers(): string[] {
 
 /** Teardown: kill every daemon started here as a tree, by PID, and remove the data dir. Returns what was still alive. */
 export async function teardown(): Promise<string[]> {
-  const live = started.filter((d) => d.pid && d.exitCode === null && alive(d.pid));
-  for (const d of live)
-    spawnSync('taskkill', ['/T', '/F', '/PID', String(d.pid)], { stdio: 'ignore', windowsHide: true });
-  await sleep(300);
-  // A transition of the life of a tab that is not in the table (daemon/next/core/life.ts) is a defect of the daemon.
-  const defects = daemonLog()
-    .split('\n')
-    .filter((l) => l.includes('ДЕФЕКТ'));
-  const left = leftovers();
-  for (const l of left)
-    spawnSync('taskkill', ['/T', '/F', '/PID', l.split(' ')[0]], { stdio: 'ignore', windowsHide: true });
+  try {
+    const live = started.filter((d) => d.pid && d.exitCode === null && alive(d.pid));
+    for (const d of live)
+      spawnSync('taskkill', ['/T', '/F', '/PID', String(d.pid)], { stdio: 'ignore', windowsHide: true });
+    await sleep(300);
+    // A transition of the life of a tab that is not in the table (daemon/next/core/life.ts) is a defect of the daemon.
+    const defects = daemonLog()
+      .split('\n')
+      .filter((l) => l.includes('ДЕФЕКТ'));
+    const left = leftovers();
+    for (const l of left)
+      spawnSync('taskkill', ['/T', '/F', '/PID', l.split(' ')[0]], { stdio: 'ignore', windowsHide: true });
+    if (defects.length) throw new Error(`a defect in the journal of the daemon:\n${defects.join('\n')}`);
+    return left;
+  } finally {
+    removeData();
+  }
+}
+
+/**
+ * The folder of this test file goes away whatever the test did (docs/answers-03-r26.md §6): a file of a process that
+ * was just killed may be held for a moment, so the removal is tried again for two seconds. A failed run of the
+ * scenarios used to leave its folder in TEMP — 7.9 GB of them were found on 06.12.2026.
+ */
+function removeData(): void {
+  try {
+    fs.rmSync(DATA, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  } catch {
+    // still held: scripts/leftover-guard.cjs counts the folders that stay
+  }
+}
+// A file whose tests are all skipped never calls `teardown`, and the folder was made when it was imported.
+process.once('exit', () => {
   try {
     fs.rmSync(DATA, { recursive: true, force: true });
   } catch {
-    // a log may still be open for a moment; the folder is in TEMP
+    // counted by the guard
   }
-  if (defects.length) throw new Error(`a defect in the journal of the daemon:\n${defects.join('\n')}`);
-  return left;
-}
+});

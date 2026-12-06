@@ -2,7 +2,15 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { createRequire } from 'node:module';
 
-const { leftovers } = createRequire(import.meta.url)('../../scripts/leftover-guard.cjs');
+const { leftovers, newFolders } = createRequire(import.meta.url)('../../scripts/leftover-guard.cjs');
+
+// docs/answers-03-r26.md §6: a run of the scenarios must not leave its folder in the temp dir.
+describe('leftover-guard: the folders of the golden scenarios', () => {
+  it('a folder that was there before the run is not reported, a new one is', () => {
+    expect(newFolders(['kermach-golden-a', 'kermach-golden-b'], ['kermach-golden-a'])).toEqual(['kermach-golden-b']);
+    expect(newFolders(['kermach-golden-a'], ['kermach-golden-a', 'kermach-golden-gone'])).toEqual([]);
+  });
+});
 const o = { root: 'D:\\a\\kermach', temp: 'C:\\Users\\runner\\AppData\\Local\\Temp', self: 50 };
 const p = (pid: number, ppid: number, name: string, cmd: string, exe = '') => ({ pid, ppid, name, exe, cmd });
 
