@@ -1216,3 +1216,89 @@ continuation of the step that held the first piece. A new test shows what happen
 ### 23.9 Next
 
 S8 (Schema for the hook input and `sessions.json`, tagged errors, `Screen.lines(last)`), then S9.
+
+## 24. After `answers-03-r23.md`: the mutation runner, D-007, the limit without a console, the ratchet split (06.12, night)
+
+In the order of your §6. Pushed; CI green up to `9ef0de2`, `79f1666` was running when this was written.
+
+| Commit | What | Tests | Mutations | Scenarios next |
+|---|---|---|---|---|
+| `b92ad9e` | the ratchet says in one line whether it checked (no `daemon/next/`) | 1074 | — | — |
+| `4d7cf01` | S8 (1): the sleep look asks the screen for its 40 bottom rows | 1079 | 6 of 6 red | 85 / 85, ported 11 |
+| `377d970` | the mutation runner in the repository (no `daemon/next/`) | 1079 | self-check | — |
+| `ed7d9b8` | the pinned late output removed (no `daemon/next/`) | 1079 | — | — |
+| `ccd923e` | D-007 | 1084 | 6 of 6 red | see 24.2 |
+| `9ef0de2` | the limit of D-003 for a tab without a console; the rule of the probe | 1086 | 4 of 4 red | 85 / 85, ported 11 |
+| `79f1666` | the edges that cannot be leave the table | 1091 | 13 of 13 red | 85 / 85, ported 11 |
+
+No snapshot of a trace changed in any of them.
+
+### 24.1 The mutation runner (§4)
+
+It was a script outside the repository, so you could not read its rule. It is `scripts/mutate.cjs <list.cjs>` now.
+It runs the tests without a mutation first and remembers how many ran; for a mutation the number is compared
+before anything else: another number, or a test file that did not load, is **BROKEN**, never green.
+`scripts/mutate.selftest.cjs` shows it: a real mutation — red; a comment — GREEN; two syntax errors — BROKEN (779 and
+754 tests ran instead of 1079, all "passed"). The ratchet is off in its runs: a test must catch a mutation.
+
+### 24.2 D-007 (§1)
+
+As you wrote: the followers are taken off in the step that sends `exit`, on every path; an exit event of a tab that
+is over is ignored; `exited + End` is a legal edge that changes nothing. Three things to know:
+
+- **A request `attach` whose snapshot was not taken yet when the tab ends is answered «подписка отменена».** Before,
+  it could get the snapshot and then the held output as `data` after `exit`. It follows from the rule; it is in the
+  register entry.
+- **A leak this closes.** When a client closed its connection, its subscription was taken off the live tabs only;
+  a tab that was over kept the reference to the client.
+- A second `End` gave the command `CloseScreen` again (the journal of a tab with `meta.logPath` would be written
+  twice). `update` gives no command for it now.
+
+The scenarios on the built daemon were not run for `ccd923e` itself (its message says so: the load flag of this
+machine was set). They were run on `9ef0de2`, which contains it: 85 / 85 on Node and on Electron, ported 11.
+
+Two mutations I did not run because nothing can see the difference: `detachAll` after the broadcast instead of
+before (one step), and the daemon not sending the late `End` to the record.
+
+### 24.3 The tab without a console, and the rule (§2)
+
+- The limit: the timer of D-003 (`no-exit`, 9 s), its own journal line, nothing to the windows. Added to D-003's
+  entry. That path had no test at all before; `test/domain/limits.test.mts` has two.
+- The rule: the probe got `rule(name, broken)` — something that must hold after every turn. The daemon states one:
+  a tab that still has its lifetime and is closed, or left the list because its start failed, has a `closed` or a
+  `no-exit` timer (not at the stop of the daemon). In the harness a rule that does not hold is the line «ДЕФЕКТ —
+  конец вкладки решён, а предела нет: терминал <sid>» after the turn.
+- That the rule catches: without the limit of a closed tab, 17 domain tests fail in four files, 15 of them tests
+  that are not about D-006. A mutation of the rule alone cannot be red, so there is none.
+- **D-004 is not in the rule as its own timer**: a tab closed while it falls asleep gets `closed` from the kill, so
+  it is covered by that.
+
+### 24.4 The ratchet split (§3)
+
+16 edges left the table, 10 stay in the list: «45 of 55 legal edges are passed by a test, 10 listed». For each of
+the 16 the commit names the line of code that makes it impossible; I checked three of them by trying to build the
+test (the stop of the daemon followed by input and a kill in the same batch; the command `kill` for an asleep tab;
+input while the tab falls asleep).
+
+**One edge is not like the others: `End`.** Refusing it would leave the record alive while the daemon has told
+`exit` and closed the lifetime, and the guard of D-007 would let a second exit through. So an `End` from a stage
+that cannot get one is a defect line *and* the tab is over. It is the only edge outside the table that moves the
+stage. Say if you want it otherwise.
+
+### 24.5 Mistakes of mine in this stretch
+
+- `b92ad9e` was pushed while the CI of your `50ce247` (docs only) was running; that run was cancelled.
+- The load flag was set four times this night. Twice it was my runs (16 workers each at 88–89 % committed); the
+  runs use 6 workers now. Once it was another program (2.5 GB); while it ran I used one worker and did not build.
+
+### 24.6 Question
+
+`starting + Rest` (nothing left) is legal and is passed only by a unit test of `update`. By the reason of
+`closing(starting) + Rest` it cannot be either. It was not in the list, so I did not touch it. Out of the table too?
+
+### 24.7 Next
+
+S8: the runtime `Schema` for the hook bodies and `sessions.json`, tagged errors. What I found before the code: the
+daemon only **writes** `sessions.json` (the window reads it), so there the edge is the written document; and the
+hook body is read in four fields (`hook_event_name`, `session_id`, `transcript_path`, `last_assistant_message`).
+Then S9.
