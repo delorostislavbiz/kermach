@@ -92,9 +92,11 @@ function live(l: Live, ev: Exclude<LifeEvent, { _tag: 'Kill' | 'End' }>): { life
       return l._tag === 'waking' ? ok({ _tag: 'asleep', held: null }) : bad;
     case 'Rest':
       if (l._tag === 'waking') return ok(ev.held ? { _tag: 'waking', held: ev.held } : RUNNING);
+      // `starting` is the first stage of a tab and a wake-up goes asleep → waking → running, never back: no piece
+      // timer of a wake-up can be due in it (docs/answers-03-r24.md §2).
+      if (ev.held !== null || l._tag === 'starting') return bad;
       // A late piece timer of an earlier wake-up: the input held since then is dropped, as before S7.7.
-      if (ev.held === null) return ok(l._tag === 'falling' || l._tag === 'asleep' ? { ...l, held: null } : l);
-      return bad;
+      return ok(l._tag === 'falling' || l._tag === 'asleep' ? { ...l, held: null } : l);
   }
 }
 
@@ -109,14 +111,12 @@ const noEnd = (l: Life): boolean => heldAsleep(l) || (l._tag === 'closing' && l.
 
 /**
  * What the table of the live stage allows and a closed tab cannot get (docs/answers-03-r23.md §3):
- * - closed while starting: it has never woken, so no piece timer of a wake-up is due in it;
  * - closed while falling asleep: the exit of its process is its end, not its sleep (core/update.ts, `PtyExited`);
  * - closed while asleep — only by the stop of the daemon, and after that no command of a client reaches a tab
  *   (core/line.ts: «демон останавливается»): no input, no wake-up; with held input the stage does not exist at all;
  * - closed while waking: the start of claude fails in the step of the wake-up itself, before any kill.
  */
 const cannotBeClosed = (from: Live, ev: Exclude<LifeEvent, { _tag: 'Kill' | 'End' }>): boolean => {
-  if (from._tag === 'starting') return ev._tag === 'Rest';
   if (from._tag === 'falling') return ev._tag === 'Slept';
   if (from._tag === 'asleep')
     return ev._tag === 'Hold' || ev._tag === 'Wake' || (from.held !== null && ev._tag === 'Rest');

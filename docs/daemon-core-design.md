@@ -220,6 +220,14 @@ waits for its number in a fiber. A step of a tab that is over goes to the record
 The same probe reports the sizes of what the daemon keeps, so the tests see that nothing grows
 (`test/domain/leaks.test.mts`).
 
+**Facts from outside are never refused** (`docs/answers-03-r24.md` §1). The life table (`core/life.ts`) may refuse a
+decision of ours — a command, a timer, a rule. It cannot refuse a fact from outside: the exit of a process, the
+number of a process, the end of a write. The process is gone whatever the table says. A fact that comes in a stage
+where the model says it cannot come is a defect line (it shows a bug in the model) **and** is still applied (the
+windows are told the truth). Today there is one such edge: `End` from an asleep tab with held input or from a tab
+closed while asleep ends the tab and writes the line. A timer of ours is not a fact: `Rest` in `starting` is refused
+and nothing moves. A future edge of this kind follows the same rule.
+
 **Start** stays an explicit sequence inside the program, not in layers: the legacy pipe check → take the pipe → only
 then what writes to disk (keep the previous sessions, the key file, the hook settings). A second daemon leaves
 before it touches the files of the working one (domain test in S3).

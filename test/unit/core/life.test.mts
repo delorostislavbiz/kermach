@@ -50,7 +50,7 @@ const EVENTS: Record<string, LifeEvent> = {
 
 /** The legal edges between live stages: stage → event → the next stage. Everything not written here is illegal. */
 const TABLE: Record<string, Record<string, Live>> = {
-  starting: { PidKnown: RUNNING, 'Rest, nothing': STARTING },
+  starting: { PidKnown: RUNNING },
   running: { Fall: FALLING, 'Rest, nothing': RUNNING },
   falling: {
     SleepCancelled: RUNNING,
@@ -158,7 +158,6 @@ describe('the life of a tab: the kill and the end', () => {
 
 /** Legal for the live stage, not in the table for a tab closed in it (docs/answers-03-r23.md §3). */
 const NOT_CLOSED: Record<string, string[]> = {
-  starting: ['Rest, nothing'],
   falling: ['Slept'],
   'falling, input held': ['Slept'],
   asleep: ['Hold', 'Wake'],
