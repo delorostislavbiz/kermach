@@ -1786,3 +1786,280 @@ Asked for on 06.12. Version 0.74.2, a devDependency; the plugin and the `$schema
 ### 27.10 Next
 
 I stop here, before S10. The tag `next-v1.0.9-3` is the owner's to set after green CI; I ask him.
+
+## 28. The answers to §27 applied: the scheduler (06.12, afternoon)
+
+`docs/answers-03-r27.md`, in the order of its §7. Commits `0191916`…`7c94849`, and the commit of this section, on `kermach-next`.
+
+| §7 | What | Commit | State |
+|---|---|---|---|
+| 1 | a rejected promise nobody handles: checked on the built daemon | `0191916` | holds in both daemons; no handler added |
+| 2 | `runEffectInsideEffect` ×3 → `runForkWith` | `463aadc` | done |
+| 3 | `tryCatchInEffectGen`, `schemaNumber`; the kinds are errors | `2b0231d` | done; CI enforces them through `pnpm typecheck` |
+| 4 | the harness on the scheduler, then `main.ts`; §7a; ADR 0003; the loops; the drain limit; the inbox scenario | `1c4408b`, `8fa49da`, `2e8aa5b`, `309baba` | done |
+| 5 | the gates, ABBA, the start time, the predictions, the split script | `7c94849` | done: all green; three predictions hold, one in part |
+| 6 | the 20 journal lines | `9faa627` | 5 named after all, 9 got tests, 6 not pinned; one gap of the port fixed |
+
+### 28.1 A rejected promise nobody handles (§2)
+
+`test/golden/scenarios/rejection.test.mts`: the built daemon is started through an entry
+(`test/golden/reject-once.cjs`) that rejects a promise once, when a file appears, and then loads the daemon into the
+same process. In legacy and in next, in Node and in Electron-as-Node: the journal has «необработанная ошибка: Error:
+GOLDEN-INJECTED-REJECTION» once, the daemon has not exited, its tab is still listed, `kill` and `list` are answered.
+So it is as you read it, and no `unhandledRejection` handler is added.
+
+The injector is an entry and not `NODE_OPTIONS=--require`: with that variable in the environment of the daemon a
+`cmd.exe` tab ended 26 ms after it was opened, in both daemons. Seen once; I did not look into it (28.8).
+
+### 28.2 `runEffectInsideEffect` (§1.1, §4)
+
+The three `Effect.runFork` inside Effect code — the stop of a named loop and the wait for the number of a woken tab
+(`Daemon.ts`), the cancel of a timer (`domain/TabRuntime.ts`) — take the context of the program once
+(`Effect.context`) and fork with `Effect.runForkWith`. No trace moved on the default scheduler.
+
+### 28.3 The other hints (§4)
+
+- **`tryCatchInEffectGen` (2).** Both were around plain synchronous code — `close()` of the tabs at shutdown and
+  `openTab` of `create` — none around a `yield*`, so there was no bug. Both are `Effect.try` now; what the code threw
+  is kept under a name (`core/thrown.ts`), because a bare `unknown` in the failure is a hint of its own
+  (`unknownInEffectCatch`).
+- **`schemaNumber` (10).** `Schema.Finite`. No recorded document has `null` in a number field: the conversations and
+  `crooked-create.json` fit as before, and a new test refuses NaN and Infinity in each of the ten places.
+  One thing is not as the answer has it: **the description of a tab that goes to `sessions.json` has no number in
+  it** (`descFields`: texts, a list of texts, a flag, and five `Unknown`). All ten numbers are in what is sent to a
+  client (`SessionInfo`, the `exit` event, the replies). So `sessionsFile` cannot meet a NaN through the Schema, and
+  there is nothing to check there; the defect branch of `sessionsFile` has its test since r24.
+- **Enforced.** The four kinds are `error` in `diagnosticSeverity` of `daemon/next/tsconfig.json`. Planted once — a
+  `runFork` inside a generator, a `try/catch`, a `Schema.Number`: `node scripts/typecheck.cjs` printed the three as
+  `error TS3770xx` and left with code 1. CI patches the compiler in `prepare` at `pnpm install` (seen in the log of
+  run 47649662055: «Patched typescript at …tsc.exe»), before `pnpm typecheck`. No extra step.
+- **Mutations of §28.2–28.3** (8, `scripts/mutate.cjs`): the refusal of `create` — 3 red; the cancel of a timer —
+  red; one did not compile. **Three stayed green, and were green before these changes too:** the two of the guard
+  around `close()` at shutdown (the catch, its journal line), and `stop` of a named loop made a no-op. They are in
+  `docs/port-gaps.md` as not pinned.
+- `minimumReleaseAgeExclude`: left as it is, to be dropped when 0.74.2 is older than the limit.
+
+### 28.4 The scheduler (§1)
+
+**What I read first** (`node_modules/effect/src/Scheduler.ts`, `internal/effect.ts`, `testing/TestClock.ts`):
+
+- `MixedScheduler('sync')` differs from the default in one thing: a scheduled task is run from `Promise.then`, not
+  from `setImmediate`. So a woken fiber runs **after** the callback that woke it, in the same turn of the event loop
+  — not inside `emit`. The rule of one writer is not touched: the code of a tab after an `emit` still runs before the
+  dispatcher.
+- A fiber takes the scheduler from its context, and re-reads it when the context changes. So one
+  `Effect.provideService(Scheduler.Scheduler, daemonScheduler)` around the program puts every fiber the program forks
+  on it: `forkChild`, the `FiberMap`s, and the three `runForkWith` of 28.2.
+- `TestClock.layer()` wraps the scheduler it finds in the context, so in the harness the scheduler is given to that
+  layer.
+
+**The commits, in the order you asked:**
+
+1. `1c4408b` — the harness only, no `daemon/next`. What moved, all from one cause — the signal «the number of the
+   new process is known» of a waking tab is applied in the same turn as the start of the process, not a turn later:
+   - `daemon.test` «input typed while the tab is falling asleep wakes it as soon as the tree is gone»: **two lines
+     more at the end of the trace** — «claude поднялся, pid …» and its `updated`. The test stops as soon as the second
+     process is started; the old trace was taken one turn before these two lines.
+   - `life.test`, the two «closed while it wakes» tests: their kill used to reach the tab before that signal only
+     because of the turn of lag. They hold the number themselves now (`holdNextPid`) and release it after the kill —
+     the case they are about, said in the test. **Their traces did not move.**
+   - the harness: a client the daemon has ended takes no more frames, as a socket after `end()`. The mock closed the
+     client a turn later and recorded frames until then; «the daemon is stopped while the tab is starting» saw a
+     refusal that a real client never gets. Its trace did not move.
+   - No other trace moved.
+2. `8fa49da` — `daemon/next/infra/Scheduler.ts` exports the one value; the harness takes it. No trace moved.
+3. `2e8aa5b` — the list of loops and the drain limit.
+4. `309baba` — the line in `main.ts`, §7a, ADR 0003, the bounds of the inbox scenario. **This commit is the whole
+   change of behaviour: reverting it takes the daemon back.**
+
+**The count of turns works on microtasks.** `inbox-turns.test.mts`: 300 signals posted in one turn are applied within
+a few turns and the probe sees 299 waiting, as before — because the dispatcher runs after the callback.
+
+**The loops.** `layers.test.mts` lists the four with what each waits on: the look for sleep and the look for warm
+tabs (a sleep on the clock), the dispatcher (`Queue.take`), a repeating timer of a tab (a sleep on the clock). A new
+`forever`, `repeat`, `whileLoop`, `loop`, `iterate` or `schedule` in `daemon/next` fails the test.
+
+**The drain limit.** The harness counts the signals applied with no turn of the event loop between them (the count
+is set back by a `setImmediate`, which cannot run while the dispatcher goes on in microtasks); above 10 000 it writes
+a defect line, and a defect line fails the test. Pinned: 50 at a limit of 50 pass, 51 give the line.
+
+**The inbox scenario.** The peak is 0 in Node and in Electron, as predicted. The lower bound is gone; the scenario
+checks that the daemon wrote the peak file and that the window got megabytes from every pouring tab; the upper bound
+of 300 stays. D-010 stays.
+
+### 28.5 The gates and the predictions (§1)
+
+At `7c94849` (the code of the daemon is that of `9faa627`; the commit after it adds the split script only).
+
+| Gate | Result |
+|---|---|
+| the scenarios, next, Node — twice | 90 passed, 8 skipped; 90 passed, 8 skipped |
+| the scenarios, next, Electron — twice | 90 passed, 8 skipped; 90 passed, 8 skipped |
+| the ported checks — twice | 11 of 11; 11 of 11 |
+| the leftover guard | no process of the tests alive; `kermach-golden-*` folders 122 before, 122 after; exit code 0 |
+| CI of `9faa627` | `ci` and `release-win` green |
+| the long run (`GOLDEN_LONG=1`, Electron) | green; the table below |
+| ABBA against `a83d0a6`, with a control | the table below |
+| the start time | no change: Electron 190.4 ms before, 187.7 and 189.2 ms after; the table below |
+
+**One red before these**, in the first try of the gates: `warm-hand.test.mts` line 121 in Node — the warm line was
+written twice where the test waits for once. At that moment the machine was at 100 % CPU and the memory flag of the
+machine went up (91 % committed); the run was stopped by the flag before Electron. The test alone: 4 of 4 green; then
+the two full runs above. I read it as the machine — the test counts warm lines over a window of seconds — and not
+as the scheduler, but one red is one red, so it is said here.
+
+**The long run**, private MB / handles of the daemon, against §26.4:
+
+| | next `ec9cf02` (§26.4) | next `7c94849` | legacy (§26.4) |
+|---|---|---|---|
+| start | 26.2 / 245 | 26.2 / 245 | 24.3 / 245 |
+| 100 open-close | 280.2 / 547 | 280.4 / 547 | 278.4 / 547 |
+| 300 open-close | 270.5 / 947 | 276.2 / 947 | 274.6 / 947 |
+| 500 open-close | 296.9 / 1347 | 291.7 / 1347 | 288.1 / 1347 |
+| 100 sleep-wake | 271.4 / 1657 | 272.7 / 1657 | 270.1 / 1655 |
+| 200 sleep-wake | 272.1 / 1857 | 274.6 / 1857 | 274.4 / 1855 |
+| all tabs closed | 187.5 / 1687 | 190.6 / 1687 | 188.9 / 1685 |
+
+The handles are the same to the unit, the memory within a few MB. Legacy was not run again.
+
+**ABBA** (`scripts/perf-abba.cjs`, Electron, three rounds, six runs a side; `a83d0a6` built with `perf-side.cjs`).
+The rule as before: a difference smaller than the spread of the control is no difference.
+
+| | control (`a83d0a6` twice) | `a83d0a6` → `7c94849` |
+|---|---|---|
+| private, no tabs, MB | 26.5 / 26.2 (−1.1 %) | 26.2 → 26.25 (+0.2 %) |
+| private, 10 tabs, MB | 201.75 / 201.55 (−0.1 %) | 201.65 → 203.15 (+0.7 %) |
+| handles, no tabs / 10 tabs | 241 / 446 | the same |
+| flood of 20 MB, ms | 1160 / 1086.5 (−6.3 %) | 1116.5 → 934.5 (−16.3 %) |
+| echo, median, ms | 0.405 / 0.395 (−2.5 %) | 0.425 → 0.375 (−11.8 %) |
+| echo, p95, ms | 0.55 / 0.545 (−0.9 %) | 0.545 → 0.51 (−6.4 %) |
+| echo with 3 tabs pouring, no window, median, ms | 18.78 / 18.57 (−1.1 %) | 18.02 → 18.26 (+1.3 %) |
+| the same, p95, ms | 33.89 / 32.02 (−5.5 %) | 32.46 → 30.69 (−5.4 %) |
+| **echo with 3 tabs pouring into a window, median, ms** | 37.41 / 36.80 (−1.6 %) | **36.27 → 21.89 (−39.6 %)** |
+| the same, p95, ms | 55.30 / 53.18 (−3.8 %) | 54.31 → 30.61 (−43.6 %) |
+| the same, max, ms | 64.13 / 62.58 (−2.4 %) | 61.96 → 41.13 (−33.6 %) |
+| the client read, with windows, MB/s | 35.2 / 35.8 (+1.7 %) | 36.2 → 36.4 (+0.6 %) |
+| private with 3 tabs pouring into a window, MB | 295.6 / 303.55 (+2.7 %) | 313.9 → 315.75 (+0.6 %) |
+
+The control was noisy in the flood (−6.3 % between two runs of the same build; the machine was short of memory by
+then), so of the flood I only say: not slower.
+
+**The predictions:**
+
+| Prediction | What came |
+|---|---|
+| the echo with windows about as legacy, around 22 ms | **yes**: 21.89 ms in ABBA; in the split 21.07 ms against legacy's 22.76 ms in the same run |
+| the inbox peak is 0 in the scenario | **yes**, in Node and in Electron |
+| the quiet echo moves toward legacy's 0.32 ms | **it moved, not all the way**: 0.425 → 0.375 ms against `a83d0a6`, above the spread of the control (2.5 %); against legacy in its own pair 0.325 → 0.395 ms. Not chased |
+| throughput with windows may drop toward legacy | **it did not drop**: the client read 36.2 → 36.4 MB/s; the flood is not slower |
+
+So the numbers say the cause is the one the split named.
+
+**Legacy → `7c94849`**, the same script, two rounds (four runs a side), no control of its own:
+
+| | legacy | `7c94849` | |
+|---|---|---|---|
+| private, no tabs, MB | 24.3 | 26.95 | +10.9 % |
+| private, 10 tabs, MB | 201.2 | 203.65 | +1.2 % |
+| flood of 20 MB, ms | 954 | 1010 | +5.9 % |
+| echo, median, ms | 0.325 | 0.395 | +21.5 % |
+| echo, p95, ms | 0.44 | 0.505 | +14.8 % |
+| echo with 3 tabs pouring, no window, median, ms | 19.18 | 18.17 | −5.3 % |
+| echo with 3 tabs pouring into a window, median, ms | 23.75 | 22.19 | −6.5 % |
+| the same, p95, ms | 33.75 | 30.94 | −8.3 % |
+| the client read, with windows, MB/s | 33.3 | 36.1 | +8.4 % |
+
+The echo with windows is now a little under legacy, where it was 1.6 times over it. **The quiet echo is still
+slower than legacy: 0.325 → 0.395 ms here**, 0.07 ms on a keystroke. Against `a83d0a6` it got better (0.425 →
+0.375 ms), so a part of the 0.08 ms of §26.2 was the turn of the event loop and a part has another cause. Reported,
+not chased, as you said.
+
+**The start time** (`scripts/perf-start.cjs`, 20 starts a side, the order reversed every round), median ms:
+
+| Build | Electron | against legacy | Node | against legacy |
+|---|---|---|---|---|
+| legacy `daemon.js` | 168.9 | — | 198.9 | — |
+| `a83d0a6` | 190.4 | +21.5 | 224.7 | +25.7 |
+| `7c94849` | 187.7 | +18.9 | 228.1 | +29.2 |
+| `7c94849` again (the control) | 189.2 | +20.4 | 215.5 | +16.5 |
+
+In Electron the scheduler changes nothing: the two runs of the same build differ by 1.5 ms, and `a83d0a6` is
+within that. In Node the control differs from itself by 12.6 ms — the machine was busy — so that column says
+nothing either way. The absolute numbers are 5–25 ms above those of §26.3 for every build, legacy too: the same
+machine, more loaded. The bundle is 664 492 bytes (662 004 at `a83d0a6`).
+
+### 28.6 The split, as a script
+
+`scripts/perf-hops.cjs [commit] [rounds]`: checks the commit out into a worktree in the temp dir (as `perf-side.cjs`
+does), puts the timing marks into that copy, packs the next daemon there, runs legacy from there, runs
+`test/golden/scenarios/hops.test.mts` (`GOLDEN_HOPS=1`) against each, prints the table and removes the worktree. The
+working tree is not touched.
+
+Run at `9faa627`, Electron, 40 keystrokes a side, medians in ms (§27.4 in brackets):
+
+| Hop | legacy | next |
+|---|---|---|
+| the client → the socket of the daemon | 8.21 | 8.16 |
+| the socket → `pty.write` | 0.03 | 0.10 (0.34–0.35) |
+| `pty.write` → `onData` with the echo | 9.98 | 9.91 |
+| `onData` → `sock.write` | 0.00 | 0.02 (0.75–0.85) |
+| **`sock.write` → the client read it** | 2.04 (1.3–2.2) | **2.33 (10.9–11.8)** |
+| the whole echo | 22.76 (21–23) | 21.07 (31–32) |
+| turns of the event loop, socket → `pty.write` / `onData` → `sock.write` | 0 / 0 | 0 / 0 (1 / 1) |
+| `writableLength` of the socket before the echo is written, KB | 810 | 812 |
+
+The two turns of the event loop that next spent inside the daemon are gone, and with them the 9 ms of the last hop.
+
+### 28.7 The 20 journal lines (§3)
+
+`docs/port-gaps.md` has the list.
+
+- **5 are named by a test after all** — through a part of the line; the index looked for all the words.
+- **9 branches do more than write the line; each has a test now:**
+  - `test/golden/scenarios/start-fail.test.mts`, both daemons: an error nobody catches while the daemon starts, and
+    a module that does not load — «упал: …» and exit code 1;
+  - `test/unit/infra/hook-server-listen.test.mts`: the receiver of hooks gets no port — port 0 and the line;
+  - `test/unit/infra/hook-files-branches.test.mts`: `crossSessionInbound` of the user (put; not put over the choice
+    of the user; put when `settings.json` cannot be read), `hooks-settings.json` that cannot be written, no `node.exe`
+    in PATH, `node.exe` in a folder with a space, and the check of the Codex hook answering `ok`, `fixed` and `off`
+    with a Codex that lists our hooks. Until now only `off` with no hooks had a test.
+- **6 only write the line:** listed as not pinned.
+
+**A gap of the port, found by the first of these tests and fixed** (`9faa627`). For an error inside the program of
+the daemon, next gave `startFail` a new error made of the printed cause. The journal said «необработанная ошибка:
+Error: Error: …» and «упал: Error: …» — the second is the line the window shows to the user. It gives the error
+itself now (`Cause.squash`); both lines are those of legacy. The scenario was red on next before the fix.
+
+### 28.8 What is not clean
+
+- **When the handler of the start is swapped differs** (question 1). Legacy swaps «упал, exit 1» for «a line, go on»
+  at the end of its file, before it listens. Next swaps it when the pipe is taken. An error thrown from a callback
+  between the two: legacy writes a line and goes on, next writes «упал» and leaves with code 1. Not in the
+  divergence register; I changed nothing.
+- The `cmd.exe` tab that ended 26 ms after it was opened when the daemon had `NODE_OPTIONS=--require=…` in its
+  environment (28.1): both daemons, seen once, not looked into.
+- The test of «no 8.3 name» pins that branch only on a volume without short names; elsewhere it pins the other
+  branch. Which one ran on CI I do not know.
+- The three mutations that stayed green (28.3): not pinned before, not pinned now.
+- The "why" of the echo — that the write waited for the next phase of input and output — is still read off the
+  split, not measured by a mark of its own. The fix removing the difference is the evidence.
+- The one red `warm-hand` of the first try of the gates (28.5): green alone four times and in two full runs after
+  it, but I did not find why the warm line came twice, only that the machine was at 100 % CPU.
+- The measurements were made on a machine short of memory: the flag of the machine stopped the gates twice, and the
+  control of ABBA is noisy in the flood (6.3 %). The pair with legacy has two rounds and no control of its own.
+  The start time in Node is noise.
+- The long run was made for next only; the legacy column of its table is that of §26.4.
+
+### 28.9 Questions
+
+1. The handler of the start (28.8, first item): keep next as it is and register the difference, or swap it where
+   legacy does?
+2. The quiet echo: 0.07 ms over legacy are left after the fix. Leave it for after the cutover, or look for it
+   before S10?
+3. The three branches that mutations showed as not pinned (28.3) and the six journal-only lines (28.7): is "listed
+   in `port-gaps.md`" enough for S10, as §3 of the answer says for the journal-only ones?
+
+### 28.10 Next
+
+Stop. The tag `next-v1.0.9-3` **already stands on `a83d0a6`** — the owner of the machine pushed it at midday, the
+release run is green and the prerelease is out. It cannot be moved without a force. Which name does this state get?
