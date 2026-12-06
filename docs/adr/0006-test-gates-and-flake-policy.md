@@ -1,0 +1,89 @@
+# ADR 0006 — The test gates and the flake policy
+
+Status: **DRAFT** (S11, written during the cutover soak: `docs/answers-03-r29.md` §4). It records what the branch
+`kermach-next` does at `6be3f61`; it replaces the acceptance of plan 02 §6 and extends ADR 0002. Accepted with the
+owner's review of S11.
+
+## Context
+
+ADR 0002 made the golden tests the gate of the daemon: the legacy daemon is the reference, and "behaves the same" is
+a command. Plan 02 asked for more on top — "10 runs in a row" before a step counts. In practice that gate measured the
+runner and not the daemon: a scenario on a real pty on a shared machine fails once in some hundreds of runs for
+reasons that are not the daemon's, ten runs in a row multiply that, and a red gate that everyone learns to re-run
+stops being a gate.
+
+Three things were missing at the same time:
+
+- time-based rules of a tab (warm, sleep, idle, the busy timer) could be tested only by waiting for real seconds;
+- a test that failed without a code change had no status: it was neither a defect nor allowed;
+- a red scenario left nothing to read — its data folder is removed with the test file.
+
+## Decision
+
+### The gates
+
+| Layer | What | Where | When |
+|---|---|---|---|
+| Static | `typecheck` (the projects `daemon`, `daemon/next`, `test/domain` at 0 errors; `main` and `bin` a recorded baseline), `vp check` (format and lint, 0 errors), the layout check, node-pty under both runtimes | `ci.yml`, job `checks` | every push |
+| Pure core | unit tests of `daemon/next/core` — `update` is a pure function of a tab, a message and the facts of the turn | `test/unit` | every push |
+| Domain | the daemon core on test layers: a fake pty, the real headless screen, the **test clock** — hours of warm, sleep and idle pass in milliseconds | `test/domain` | every push |
+| Golden scenarios | a real daemon process, a real pty, a real pipe; the legacy daemon and the Effect daemon; Node and Electron-as-Node | `test/golden/scenarios`, harness `test/golden/harness.ts` | every push |
+| Ported checks | the maintainer's own check scripts, on legacy (the oracle) and on the Effect daemon | `test/golden/ported.cjs`, job `golden` | every push |
+| Smoke | the app from the source tree in both channels; the installer: install, run, update over a running daemon, uninstall, side by side with stable | `test/smoke`, `build/smoke-install.cjs` | every push / a tag |
+| Repeat | the scenarios twice in a row in both runtimes | `release-win.yml`, job `repeat` | a tag `next-v*` or `repeat-*`, **not a push gate** |
+| Leftover guard | no process started by the tests is alive and no `kermach-golden-*` folder stayed in the temp dir | `scripts/leftover-guard.cjs`, last step of every test job | every push |
+
+Three ratchets keep the gates from wearing thin. Each can only tighten:
+
+- **The layers** (`test/unit/layers.test.mts`): outside `daemon/next/infra` there is no timer of the platform, no
+  promise made by hand and no empty `catch`.
+- **The life edges** (`test/life-edges.global.ts`): every legal transition of the life of a tab that no unit or domain
+  test takes must be in a list with a reason; an edge of the list that a test starts to take must leave the list.
+- **The mutation runner** (`scripts/mutate.cjs`): a list of deliberate breaks; each must turn a test red. A break
+  that makes fewer tests run is "broken", never "green". It is run by hand on a change of the core, not in CI.
+
+A change of observable behaviour is allowed only as a registered divergence (`docs/divergence-register.md`) with a
+scenario marked `divergence: <id>` that pins both sides.
+
+### The flake policy
+
+**No "N runs in a row" gate.** A test that fails without a code change is one of two things:
+
+1. **Fixed.** The cause is found and removed, in the test or in the daemon. The first choice, always. Example: the one
+   red `warm-hand` of report §28.5 was a count read 300 ms too early; 98 recorded runs on three builds showed it
+   (report §29.3), and the test now asserts what it meant.
+2. **Quarantined.** Listed in `test/quarantine.json` with the reason, a note (who looks at it and what removes the
+   entry) and the date. A listed test gets **one** automatic retry, and the retry must pass
+   (`test/quarantine.ts` for the scenarios, `test/golden/ported.cjs` for the ported checks).
+
+A flaky test that is not on the list is a real failure. The list is checked by a test of its own
+(`test/unit/quarantine.test.mts`). A failure of the runner itself with no failed test (a worker that exits) is
+listed under `infrastructure`; it is never retried automatically — the job is re-run by hand, and
+`test/worker-exit.ts` records who ended the worker.
+
+An entry is a debt with a way out, not a place to stay: it says what will remove it.
+
+### What a red run leaves behind
+
+- When a scenario fails — in its body, by its time, or in its `beforeAll` — the journals of its daemon are copied
+  into `test-results/golden-logs/<file>--<test>--<daemon>-<runtime>/` before the data folder is removed, and the run
+  prints where (`test/golden/harness.ts`).
+- CI uploads that folder as an artifact on failure only, kept for 7 days. The ported checks upload their reports the
+  same way.
+- These are test daemons with throwaway keys in temp folders.
+
+## What was considered and not taken
+
+- **"10 runs in a row" as a push gate** — dropped (plan 03 §1): it turns the noise of the runner into a red gate.
+- **An automatic retry for every test** — it would hide a real race behind a second run. The retry is per test, on a
+  written reason.
+- **A nightly scheduled repeat** — a scheduled workflow runs only from the default branch, and `main` is frozen. The
+  repeat runs on a tag instead (`repeat-*` builds no installer).
+
+## Consequences
+
+- A red push gate means a defect or an unlisted flake — both are work, neither is "re-run it".
+- The time-based rules are tested on the test clock on every push; the scenarios keep a few real-time cases as the
+  proof that the wiring is the same.
+- The cost of a quarantine entry is visible: one file, reviewed with the code.
+- After the cutover (ADR 0005) the legacy side of the scenarios and of the ported checks runs on the frozen copy.

@@ -212,3 +212,68 @@ decisions: `docs/adr/`.
   process tree kill and the sessions file have one owner each and tests; outside `infra/` there is no empty catch,
   no timer of the platform and no promise made by hand (a test keeps it); a tab is data and one pure function, and
   everything that changes it goes through the one inbox of the daemon (plan 03 S7, ADR 0003).
+
+## 14. The Effect daemon as it stands (DRAFT for S11, 06.12.2026)
+
+**Draft, written during the cutover soak** (`docs/answers-03-r29.md` §4), at `6be3f61`. Sections 1–13 are not
+changed by it; after the cutover (ADR 0005, a draft too) sections 3, 4 and 13 are rewritten from this one. The
+design and its reasons are in `docs/daemon-core-design.md`; this section is the map.
+
+One thing of section 13 is no longer true: since plan 03 S1 the Effect daemon is the default in channel `next`, and
+the legacy daemon is the default only in the stable channel (`daemonEntry()` in `daemon/client.js`).
+
+**Size.** `daemon/next/`: 50 TypeScript files, about 7 100 lines — `main.ts` and `Daemon.ts`, 29 files of `core/`,
+4 of `domain/`, 15 of `infra/`. The bundle `dist/daemon-next.cjs` is 664 591 bytes. Effect 4, stable modules only.
+
+**The path of everything that happens.**
+
+```
+a client line / a hook / pty output / a pty exit / a timer / the number of a process
+        │  (a callback of Node puts a signal into the inbox and returns)
+        ▼
+   the inbox ──► the dispatcher: ONE fiber, takes every signal that is there
+                    │
+                    ▼
+        core/update.ts   (tab, message, facts of the turn, now) → (new tab, commands)      pure, no clock, no I/O
+                    │
+                    ▼
+        domain/Tab.ts    the one interpreter: runs the commands in the order returned
+                    │
+                    ▼
+        infra/*          pty, screen, pipe, files, process tree, journal
+```
+
+- **A tab is data** (`core/tab.ts`) with a life of five states (`core/life.ts`: starting, running, asleep, waking,
+  exited) and a table of the legal transitions. A transition that is not in the table is the journal line «ДЕФЕКТ»,
+  and every scenario fails on such a line.
+- **One writer.** The records of the tabs, the clients, the sleep limit and "stopping" change only in a turn of the
+  dispatcher. The daemon tells a probe (`infra/Probe.ts`) about its collections and its turns: in the shipped daemon
+  the probe does nothing; in the domain tests a write outside a turn fails the test, and the sizes the probe reports
+  show that nothing grows (`test/domain/leaks.test.mts`).
+- **Output goes through the inbox too**: pty output → signal → `update` → the screen copy and the subscribers.
+  There is no second path beside the dispatcher (the "pump" of the first design was not built).
+- **The scheduler** (`infra/Scheduler.ts`): Effect's `MixedScheduler('sync')`. The dispatcher is woken by a microtask
+  right after the callback that put a signal in, drains the inbox, and gives the event loop back when it is empty.
+  With the default scheduler the echo of a keystroke was one turn of the event loop late (report §27–§28).
+- **Lifetimes.** Every tab owns a `Scope` (`domain/TabRuntime.ts`): the pty, the screen copy, the named timers and
+  the kill of the process tree end with it. The named loops of the daemon (the looks for sleep and warm, the save
+  that waits) are a `FiberMap`: a new one under the same name ends the old one.
+- **Start and stop.** Building the layers takes no pipe and writes nothing. The program takes the pipe, starts the
+  receiver of hooks, writes the key and the hook settings, starts the looks, and only then serves. An unknown error
+  before it serves ends the daemon with «упал» and code 1 (D-011); after that it is one journal line and the daemon
+  goes on. The stop writes `sessions.json`, cancels the save that waits, closes every tab in its own turn, and
+  waits only for the kill of the trees.
+- **Layers.** `DaemonLive` and the test layers give the same services: in the domain tests a fake pty, the real
+  headless screen, an in-memory store and the test clock, under the same scheduler as the shipped daemon.
+
+**What it shares with the app.** From `daemon/` the Effect daemon imports `protocol.js`, `platform.js`,
+`own-root.js` and `secrets.js`, and names `claude-statusline.js` and `codex-hook.js` as the scripts the agents run.
+The wire — the pipe protocol, the hook bodies, `sessions.json`, the files of the data folder — is the one of
+section 4 and section 8, unchanged; `test/golden/scenarios/cross-version.test.mts` runs both daemons on one data
+folder.
+
+**Where it differs from legacy on purpose**: `docs/divergence-register.md`, D-001…D-011. **What is known and
+left**: `docs/port-gaps.md`; one value for the whole model (`docs/daemon-core-design.md` §2) is not built; a quiet
+keystroke is echoed 0.07 ms later than in legacy — the price of the single writer.
+
+**Tests**: ADR 0002 and ADR 0006 (a draft).
