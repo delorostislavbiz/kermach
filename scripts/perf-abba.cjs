@@ -114,8 +114,8 @@ const SKIP = new Set(['impl', 'runtime', 'name', 'side', 'run', 'freeMb', 'round
       const va = ra.map((x) => x[key]);
       const vb = rb.map((x) => x[key]).filter((x) => typeof x === 'number');
       if (!vb.length) continue;
-      const ma = median(va);
-      const mb = median(vb);
+      const ma = Math.round(median(va) * 1000) / 1000;
+      const mb = Math.round(median(vb) * 1000) / 1000;
       const pct = ma ? `${mb - ma >= 0 ? '+' : ''}${(((mb - ma) / ma) * 100).toFixed(1)} %` : 'n/a';
       console.log(`${name}.${key}: ${a.label} ${ma} [${va.join(' ')}]  ${b.label} ${mb} [${vb.join(' ')}]  ${pct}`);
     }
