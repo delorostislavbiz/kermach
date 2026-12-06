@@ -1789,7 +1789,7 @@ I stop here, before S10. The tag `next-v1.0.9-3` is the owner's to set after gre
 
 ## 28. The answers to §27 applied: the scheduler (06.12, afternoon)
 
-`docs/answers-03-r27.md`, in the order of its §7. Commits `0191916`…`7c94849`, and the commit of this section, on `kermach-next`.
+`docs/answers-03-r27.md`, in the order of its §7. Commits `0191916`…`b0a2605`, and the commit of this section, on `kermach-next`.
 
 | §7 | What | Commit | State |
 |---|---|---|---|
@@ -1797,7 +1797,7 @@ I stop here, before S10. The tag `next-v1.0.9-3` is the owner's to set after gre
 | 2 | `runEffectInsideEffect` ×3 → `runForkWith` | `463aadc` | done |
 | 3 | `tryCatchInEffectGen`, `schemaNumber`; the kinds are errors | `2b0231d` | done; CI enforces them through `pnpm typecheck` |
 | 4 | the harness on the scheduler, then `main.ts`; §7a; ADR 0003; the loops; the drain limit; the inbox scenario | `1c4408b`, `8fa49da`, `2e8aa5b`, `309baba` | done |
-| 5 | the gates, ABBA, the start time, the predictions, the split script | `7c94849` | done: all green; two predictions hold, one in part, the drop the fourth allowed for did not come |
+| 5 | the gates, ABBA, the start time, the predictions, the split script | `b0a2605` | done: all green; two predictions hold, one in part, the drop the fourth allowed for did not come |
 | 6 | the 20 journal lines | `9faa627` | 5 named after all, 9 got tests, 6 not pinned; one gap of the port fixed |
 
 ### 28.1 A rejected promise nobody handles (§2)
@@ -1837,7 +1837,7 @@ The three `Effect.runFork` inside Effect code — the stop of a named loop and t
   red; one did not compile. **Three stayed green, and were green before these changes too:** the two of the guard
   around `close()` at shutdown (the catch, its journal line), and `stop` of a named loop made a no-op. They are in
   `docs/port-gaps.md` as not pinned.
-- `minimumReleaseAgeExclude`: left as it is, to be dropped when 0.74.2 is older than the limit.
+- `minimumReleaseAgeExclude`: I left it; `911b559` has since moved to 0.76.0 and dropped it.
 
 ### 28.4 The scheduler (§1)
 
@@ -1889,7 +1889,11 @@ of 300 stays. D-010 stays.
 
 ### 28.5 The gates and the predictions (§1)
 
-At `7c94849` (the code of the daemon is that of `9faa627`; the commit after it adds the split script only).
+At `b0a2605` as it was before the rebase (the code of the daemon is that of `9faa627`; the commit after it adds
+the split script only). **Measured before `8d39245` came in:** while the gates ran, `@effect/tsgo` 0.76.0 was merged
+into the branch (`911b559`); my three commits are rebased onto it. It touches no file of the daemon. After the
+rebase: `pnpm install`, `typecheck` 0, `vp check` 0 errors, unit and domain green, the bundle is the same 664 492
+bytes; the scenarios after the rebase are those of CI.
 
 | Gate | Result |
 |---|---|
@@ -1905,13 +1909,13 @@ At `7c94849` (the code of the daemon is that of `9faa627`; the commit after it a
 **One red before these**, in the first try of the gates: `warm-hand.test.mts` line 121 in Node — the warm line was
 written twice where the test waits for once. At that moment the machine was at 100 % CPU and the memory flag of the
 machine went up (91 % committed); the run was stopped by the flag before Electron. The test alone: 4 of 4 green; then
-the two full runs above; then the file twelve times in a row in Node at `7c94849`: 12 of 12 green. So it does not
+the two full runs above; then the file twelve times in a row in Node at `b0a2605`: 12 of 12 green. So it does not
 repeat on a machine that is not starved. Why the warm line came twice I did not find; one red is one red, so it is
 said here.
 
 **The long run**, private MB / handles of the daemon, against §26.4:
 
-| | next `ec9cf02` (§26.4) | next `7c94849` | legacy (§26.4) |
+| | next `ec9cf02` (§26.4) | next `b0a2605` | legacy (§26.4) |
 |---|---|---|---|
 | start | 26.2 / 245 | 26.2 / 245 | 24.3 / 245 |
 | 100 open-close | 280.2 / 547 | 280.4 / 547 | 278.4 / 547 |
@@ -1926,7 +1930,7 @@ The handles are the same to the unit, the memory within a few MB. Legacy was not
 **ABBA** (`scripts/perf-abba.cjs`, Electron, three rounds, six runs a side; `a83d0a6` built with `perf-side.cjs`).
 The rule as before: a difference smaller than the spread of the control is no difference.
 
-| | control (`a83d0a6` twice) | `a83d0a6` → `7c94849` |
+| | control (`a83d0a6` twice) | `a83d0a6` → `b0a2605` |
 |---|---|---|
 | private, no tabs, MB | 26.5 / 26.2 (−1.1 %) | 26.2 → 26.25 (+0.2 %) |
 | private, 10 tabs, MB | 201.75 / 201.55 (−0.1 %) | 201.65 → 203.15 (+0.7 %) |
@@ -1956,9 +1960,9 @@ then), so of the flood I only say: not slower.
 
 So the numbers say the cause is the one the split named.
 
-**Legacy → `7c94849`**, the same script, two rounds (four runs a side), no control of its own:
+**Legacy → `b0a2605`**, the same script, two rounds (four runs a side), no control of its own:
 
-| | legacy | `7c94849` | |
+| | legacy | `b0a2605` | |
 |---|---|---|---|
 | private, no tabs, MB | 24.3 | 26.95 | +10.9 % |
 | private, 10 tabs, MB | 201.2 | 203.65 | +1.2 % |
@@ -1981,8 +1985,8 @@ not chased, as you said.
 |---|---|---|---|---|
 | legacy `daemon.js` | 168.9 | — | 198.9 | — |
 | `a83d0a6` | 190.4 | +21.5 | 224.7 | +25.7 |
-| `7c94849` | 187.7 | +18.9 | 228.1 | +29.2 |
-| `7c94849` again (the control) | 189.2 | +20.4 | 215.5 | +16.5 |
+| `b0a2605` | 187.7 | +18.9 | 228.1 | +29.2 |
+| `b0a2605` again (the control) | 189.2 | +20.4 | 215.5 | +16.5 |
 
 In Electron the scheduler changes nothing I can measure: the two runs of the same build differ by 1.5 ms, and
 `a83d0a6` is 1.2 ms from one of them and 2.7 ms from the other. In Node the control differs from itself by 12.6 ms — the machine was busy — so that column says
