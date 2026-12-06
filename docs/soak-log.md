@@ -17,6 +17,14 @@ Since `docs/answers-03-r26.md` §2 and §3, two more:
 - `daemon.log` has no line «очередь демона: … сигналов ждут разбора — демон не успевает» (D-010). One such line is a
   finding: the daemon fell behind its terminals.
 
+Since `docs/answers-03-r28.md` §4, one more:
+
+- `daemon.log` has no two lines «прогрев кеша, …» for the same tab closer together than the warm term (the cache
+  warm setting of that tab). Two such lines are a finding: a warm request went to Claude that should not have.
+
+Since the scheduler fix (`docs/answers-03-r27.md` §1) the first of the two lines of r26 reads: next echoes as
+legacy there (21.9 ms against 23.75 ms, report §28.5), so a tab that feels laggier than stable is a finding.
+
 ## Findings
 
 | Date | What was done | What was seen | Scenario | Fix |
@@ -35,3 +43,12 @@ Since `docs/answers-03-r26.md` §2 and §3, two more:
   shell tab; window closed and opened again, resize during output, notifications, tab colour and icon. `daemon.log`
   (66 lines) and `main.log` (155 lines): no error line, no `упал:`. One tab went to sleep and woke on input.
 - **04.12.2026.** The soak build `next-v1.0.9-2` is published (Effect daemon by default in channel `next`). The tag is on `5fff524` (S1 + Effect 4.2.0), pushed by the owner after green CI; from here on every memory line names the build it was taken on.
+- **06.12.2026, `next-v1.0.9-3`.** Published at 14:13 on `a83d0a6` (answers r26 applied; no scheduler fix: the echo
+  is 1.6 times slower than legacy with windows on tabs that pour output). Superseded the same day. Its hours do not
+  count toward the soak (`docs/answers-03-r28.md` §1). How many hours it was used, and with what, was not written
+  down by anyone: no memory line and no finding exist for this build.
+- **06.12.2026, `next-v1.0.9-4`.** Published at 19:14 on `e27abd5`, before the answer r28 named the tag: the same
+  commit and the same daemon as `-3.1`. It stays; it is not a soak build of its own.
+- **06.12.2026, `next-v1.0.9-3.1`.** The soak build with the scheduler fix (`309baba`), on `e27abd5`: the daemon is
+  the code of `9faa627`. **The soak clock starts here.** The tag is pushed by the owner of the machine; it was asked for on 06.12 at 19:40 and is not on yet as this line is
+  written — the day and the hour go here when it is.
