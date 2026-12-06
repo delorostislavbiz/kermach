@@ -158,6 +158,18 @@ describe('ProcessTree outside Windows', () => {
     expect(w.logs).toEqual(['терминал sid-1: группа 4242 не вышла по SIGHUP за 250 мс — SIGKILL']);
   });
 
+  it('the console is closed already (close throws): no log line, as in legacy; the group is still watched', async () => {
+    const w = world();
+    await tree(w, { platform: 'linux' }).kill(
+      target(w, 4242, () => {
+        w.calls.push('close');
+        throw new Error('already closed');
+      }),
+    );
+    expect(w.calls).toEqual(['signal 4242 SIGHUP', 'close', 'signal 4242 0']);
+    expect(w.logs).toEqual([]);
+  });
+
   it('no number: only the console; a root that has exited gets no SIGHUP', async () => {
     const w = world();
     await tree(w, { platform: 'linux' }).kill(target(w, 0));

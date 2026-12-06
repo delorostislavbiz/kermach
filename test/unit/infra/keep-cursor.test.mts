@@ -139,6 +139,67 @@ describe('a failure while resizing does not stop the screen copy (t2059)', () =>
       expect(logged.length).toBe(windows ? 2 : 1);
       expect(logged.every((m) => m.startsWith('копия экрана: сбой при смене размера ('))).toBe(true);
     });
+    it(`${name}: the journal itself fails while a failure is being logged: nothing is thrown, output is parsed further, one resize`, async () => {
+      const fns = make(() => {
+        throw new Error('проба: журнал недоступен');
+      });
+      const t = new Terminal({ cols: 40, rows: 10, allowProposedApi: true });
+      t.write('строка до');
+      await sleep(50);
+      let resizes = 0;
+      fns.keepCursor(
+        t,
+        () => {
+          resizes++;
+          t.resize(50, 10);
+          throw new Error('проба: сбой после resize');
+        },
+        () => ({ cols: 50, rows: 10 }),
+      );
+      await sleep(100);
+      let done = false;
+      t.write('\r\nпосле сбоя', () => {
+        done = true;
+      });
+      await sleep(300);
+      expect(done).toBe(true);
+      expect(row(t, 1)).toBe('после сбоя');
+      expect([resizes, t.cols]).toEqual([1, 50]);
+      t.dispose();
+    });
+    it.runIf(windows)(
+      `${name}: a failure before the resize, and the resize made in its place fails too: nothing is thrown, one try, one log line`,
+      async () => {
+        const logged: string[] = [];
+        const fns = make((m) => logged.push(m));
+        const t = new Terminal({ cols: 40, rows: 10, allowProposedApi: true });
+        t.write('строка до');
+        await sleep(50);
+        let tries = 0;
+        fns.keepCursor(
+          t,
+          () => {
+            tries++;
+            throw new Error('проба: размер не сменился');
+          },
+          () => {
+            throw new Error('проба: сбой до resize');
+          },
+        );
+        await sleep(100);
+        let done = false;
+        t.write('\r\nпосле сбоя', () => {
+          done = true;
+        });
+        await sleep(300);
+        expect(done).toBe(true);
+        expect(row(t, 1)).toBe('после сбоя');
+        expect([tries, t.cols]).toEqual([1, 40]);
+        expect(logged.length).toBe(1);
+        expect(logged[0]).toContain('проба: сбой до resize');
+        t.dispose();
+      },
+    );
     it(`${name}: without a failure the size changes once`, async () => {
       const fns = make(() => {});
       const t = new Terminal({ cols: 40, rows: 10, allowProposedApi: true });

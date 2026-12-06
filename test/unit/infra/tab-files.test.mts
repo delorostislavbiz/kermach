@@ -119,6 +119,8 @@ describe('the journals of Codex', () => {
     journal(other, NOW, 'rollout-type.jsonl', JSON.stringify({ type: 'turn', payload: { id: 'x' } }) + '\n');
     journal(other, NOW, 'rollout-empty.jsonl', JSON.stringify({ type: 'session_meta' }) + '\n');
     journal(other, NOW, 'rollout-good.jsonl', meta('good') + '\n');
+    // A journal that cannot be opened: a folder with the name of a journal.
+    fs.mkdirSync(path.join(dayDir(other, NOW), 'rollout-folder.jsonl'));
     expect(f.rollouts(0).map((p) => p.id)).toEqual(['good']);
   });
 
