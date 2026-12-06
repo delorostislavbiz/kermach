@@ -273,10 +273,12 @@ describe('a tab is closed while it wakes', () => {
 
   it('the new claude is started: its tree is killed, the tab ends with the exit; the held input is not given', async () => {
     const sid = await asleep();
+    const release = w.holdNextPid();
     await c.ask({ cmd: 'write', sid, data: 'held text\r' });
     expect(w.ptys.length).toBe(2);
     expect(w.kills.length).toBe(1);
     expect(await c.ask({ cmd: 'kill', sid })).toMatchObject({ ok: true });
+    release();
     await w.until('the exit', () => exits().length === 1);
     expect(w.kills.map((k) => k.pid)).toEqual([w.ptys[0]!.pid, w.ptys[1]!.pid]);
     expect(exits()[0]).toMatchObject({ sid, code: 0, state: 'exited' });
@@ -373,10 +375,12 @@ describe('a closed tab whose exit does not come ends at a limit (D-006)', () => 
     await w.until('the tree is being killed for the sleep', () => w.kills.length === 1);
     w.ptys[0]!.exit(0);
     await w.until('asleep', () => w.logs.some((l) => l.includes('claude уснул')));
+    const release = w.holdNextPid();
     c.send({ cmd: 'write', sid, data: 'typed' });
     await w.until('claude is started again', () => w.ptys.length === 2);
     const pid = w.ptys[1]!.pid;
     expect(await c.ask({ cmd: 'kill', sid })).toMatchObject({ ok: true });
+    release();
     await w.tick(CLOSED_MS - 1);
     await w.settle();
     expect(exits()).toEqual([]);

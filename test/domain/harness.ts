@@ -7,7 +7,7 @@
 // S4–S5, so a test here either waits for nothing or moves the Effect clock; it never uses the fake timers of vitest.
 import { createRequire } from 'node:module';
 import os from 'node:os';
-import { Effect, Exit, Layer, ManagedRuntime } from 'effect';
+import { Effect, Exit, Layer, ManagedRuntime, Scheduler } from 'effect';
 import { TestClock } from 'effect/testing';
 import { daemon } from '../../daemon/next/Daemon.ts';
 import { DaemonConfig, type DaemonConfigData } from '../../daemon/next/infra/Config.ts';
@@ -244,7 +244,8 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
       };
       handlers = onConnect({
         send: (msg) => {
-          if (closed) return;
+          // A socket the daemon has ended takes no more frames (a write after `end` is an error the daemon drops).
+          if (closed || c.ended) return;
           if (broken !== null) throw new Error(broken);
           c.frames.push(JSON.parse(JSON.stringify(msg)));
           note(`${who} <-`, msg);
@@ -418,7 +419,7 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
     write: outside,
   };
   const layer = Layer.mergeAll(
-    TestClock.layer(),
+    TestClock.layer().pipe(Layer.provide(Layer.succeed(Scheduler.Scheduler, new Scheduler.MixedScheduler('sync')))),
     Layer.succeed(DaemonProbe, probe),
     Layer.succeed(Log, { log }),
     Layer.succeed(DaemonConfig, config),
