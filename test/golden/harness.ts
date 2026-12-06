@@ -115,7 +115,13 @@ export interface DaemonHandle {
 }
 
 /** Start a daemon. `env` adds to the isolated environment (KERMACH_IDLE_MS, KERMACH_SLEEP_MIN, KERMACH_WARM_MIN...). */
-export function startDaemon(o: { impl?: Impl; runtime?: Runtime; env?: Record<string, string> } = {}): DaemonHandle {
+/**
+ * `entry` is a file started in place of the daemon; it gets the daemon file in GOLDEN_REAL_ENTRY and loads it itself
+ * (a fault injector).
+ */
+export function startDaemon(
+  o: { impl?: Impl; runtime?: Runtime; env?: Record<string, string>; entry?: string } = {},
+): DaemonHandle {
   const file = DAEMON_FILE[o.impl ?? IMPL];
   if (!fs.existsSync(file)) throw new Error(`no daemon file: ${file}`);
   fs.mkdirSync(DATA, { recursive: true });
@@ -124,7 +130,8 @@ export function startDaemon(o: { impl?: Impl; runtime?: Runtime; env?: Record<st
   const env: Record<string, string | undefined> = { ...process.env, KERMACH_IDLE_MS: '120000', ...o.env };
   if (runtime === 'electron') env.ELECTRON_RUN_AS_NODE = '1';
   else delete env.ELECTRON_RUN_AS_NODE;
-  const child = spawn(exe, [file], { env, stdio: 'ignore', windowsHide: true, cwd: os.homedir() });
+  if (o.entry) env.GOLDEN_REAL_ENTRY = file;
+  const child = spawn(exe, [o.entry ?? file], { env, stdio: 'ignore', windowsHide: true, cwd: os.homedir() });
   started.push(child);
   const exited = new Promise<number | null>((resolve) => child.on('exit', (code) => resolve(code)));
   return { pid: child.pid ?? 0, child, exited };
