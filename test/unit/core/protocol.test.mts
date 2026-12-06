@@ -104,4 +104,20 @@ describe('protocol schemas against recorded frames', () => {
     expect(fits(Reply, { ok: true, unknown: 1 })).not.toBe('');
     expect(fits(ReplyOk.read, { ok: true })).not.toBe('');
   });
+
+  // docs/answers-03-r27.md §4: JSON carries no NaN and no Infinity, so a number of the protocol is a finite one. No
+  // recorded document has `null` in a number field (a NaN that went through JSON.stringify): the conversations and
+  // `crooked-create.json` above fit the same descriptions.
+  it('a number of the protocol is finite', () => {
+    const good = real(lines.find((f) => f.dir === 'd2c' && f.msg.session).msg.session);
+    for (const key of ['pid', 'cols', 'rows', 'attached'])
+      for (const bad of [NaN, Infinity, -Infinity])
+        expect(fits(SessionInfo, { ...good, [key]: bad }), key).not.toBe('');
+    expect(fits(DaemonEvent, { ev: 'exit', sid: 's', code: NaN, state: 'exited' })).not.toBe('');
+    expect(fits(DaemonEvent, { ev: 'exit', sid: 's', code: 1, state: 'exited' })).toBe('');
+    expect(fits(ReplyOk.sleep, { ok: true, min: Infinity, env: false })).not.toBe('');
+    expect(fits(ReplyOk.sleep, { ok: true, min: 15, env: false })).toBe('');
+    expect(fits(ReplyOk.attach, { ok: true, sid: 's', snapshot: '', cols: NaN, rows: 30 })).not.toBe('');
+    expect(fits(ReplyOk.hello, { ok: true, v: 1, pid: Infinity, hooksSettings: '', codexHookArgs: [] })).not.toBe('');
+  });
 });

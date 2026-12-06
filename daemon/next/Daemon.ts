@@ -5,6 +5,7 @@ import { Clock, Deferred, Effect, Exit, Fiber, FiberMap, Queue, Scope } from 'ef
 import ownRoot from '../own-root.js';
 import { createRefusalText, dirRefusal, refusalOf, spawnErrorText } from './core/create-refusal.ts';
 import { line, type LineFacts, type LineMsg } from './core/line.ts';
+import { thrown } from './core/thrown.ts';
 import { openTab, type TabHandle } from './domain/Tab.ts';
 import type { Tab } from './core/tab.ts';
 import type { Peer } from './domain/TabShell.ts';
@@ -292,13 +293,14 @@ export const daemon = Effect.gen(function* () {
     // Every tab is closed here, in this turn: its record is written by the dispatcher, as every other one. The tree
     // is killed by a fiber of the tab, started at once: a tab whose number is known has its tree killed in this
     // turn too, right after the connections are ended; the others — when their number comes.
-    for (const s of closing) {
-      try {
-        s.close();
-      } catch (e) {
-        log(`терминал ${s.sid}: остановка дерева упала — ${((e as Error) && (e as Error).stack) || e}`);
-      }
-    }
+    for (const s of closing)
+      yield* Effect.try({ try: () => s.close(), catch: thrown }).pipe(
+        Effect.catch(({ cause: e }) =>
+          Effect.sync(() =>
+            log(`терминал ${s.sid}: остановка дерева упала — ${((e as Error) && (e as Error).stack) || e}`),
+          ),
+        ),
+      );
     const trees: Fiber.Fiber<void>[] = [];
     for (const s of closing) trees.push(yield* Effect.forkChild(down(s), { startImmediately: true }));
     // Выход — только после taskkill: он ребёнок демона и с выходом демона гибнет раньше, чем дойдёт до внуков (t72).
@@ -608,38 +610,42 @@ export const daemon = Effect.gen(function* () {
           const rt = yield* tabRuntimes.make((name, token) => {
             if (made) emit({ _tag: 'Tab', s: made, sig: { _tag: 'TimerFired', name, token } });
           }, log);
-          let s: TabHandle;
-          try {
-            s = openTab(msg, {
-              tabs,
-              whenPid,
-              wrote: probe.write,
-              pty,
-              screens,
-              files,
-              log,
-              tree,
-              hookToken,
-              hookPort: () => (hookPort ? String(hookPort) : ''),
-              now,
-              timers: rt.timers,
-              onClose: rt.onClose,
-              onExit: (x, code, lost) => emit({ _tag: 'Exited', s: x, code, lost }),
-              post: (x, sig) => emit({ _tag: 'Tab', s: x, sig }),
-              broadcast,
-              saveSessions,
-              shuttingDown: () => shuttingDown,
-              alive: (x) => sessions.get(x.sid) === x,
-              sleepMin: () => sleepMin,
-              warmMs: WARM_MS,
-              warmMaxMs: WARM_MAX_MS,
-              spawnError: spawnErrorText,
-              all: () => sessions.values(),
-            });
-          } catch (e) {
+          // `openTab` is plain code that throws its refusal; the tab that was not made gives its runtime back.
+          const opened = yield* Effect.try({
+            try: () =>
+              openTab(msg, {
+                tabs,
+                whenPid,
+                wrote: probe.write,
+                pty,
+                screens,
+                files,
+                log,
+                tree,
+                hookToken,
+                hookPort: () => (hookPort ? String(hookPort) : ''),
+                now,
+                timers: rt.timers,
+                onClose: rt.onClose,
+                onExit: (x, code, lost) => emit({ _tag: 'Exited', s: x, code, lost }),
+                post: (x, sig) => emit({ _tag: 'Tab', s: x, sig }),
+                broadcast,
+                saveSessions,
+                shuttingDown: () => shuttingDown,
+                alive: (x) => sessions.get(x.sid) === x,
+                sleepMin: () => sleepMin,
+                warmMs: WARM_MS,
+                warmMaxMs: WARM_MAX_MS,
+                spawnError: spawnErrorText,
+                all: () => sessions.values(),
+              }),
+            catch: thrown,
+          }).pipe(Effect.match({ onSuccess: (tab) => ({ tab }), onFailure: ({ cause }) => ({ refused: cause }) }));
+          if ('refused' in opened) {
             yield* rt.close;
-            return fail(c, id, createRefusalText(refusalOf(e)));
+            return fail(c, id, createRefusalText(refusalOf(opened.refused)));
           }
+          const s = opened.tab;
           made = s;
           runtimes.set(s, rt);
           sessions.set(s.sid, s);

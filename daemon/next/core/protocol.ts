@@ -72,11 +72,11 @@ export function sessionsFile(
 export const SessionInfo = Schema.Struct({
   ...descFields,
   /** 0 — вкладка спит: процесса нет. */
-  pid: Schema.Number,
-  cols: Schema.Number,
-  rows: Schema.Number,
+  pid: Schema.Finite,
+  cols: Schema.Finite,
+  rows: Schema.Finite,
   /** Сколько клиентов подписано на вывод. */
-  attached: Schema.Number,
+  attached: Schema.Finite,
   hook: Schema.NullOr(Bag),
   state: TabState,
   stateAt: Schema.String,
@@ -97,7 +97,7 @@ export const DaemonEvent = Schema.Union([
   Schema.Struct({
     ev: Schema.Literal('exit'),
     sid: Schema.String,
-    code: Schema.Number,
+    code: Schema.Finite,
     state: Schema.Literals(['error', 'exited']),
   }),
   Schema.Struct({ ev: Schema.Literal('seen'), sid: Schema.String }),
@@ -130,8 +130,8 @@ const OkSession = Schema.Struct({ ok: Schema.Literal(true), session: SessionInfo
 export const ReplyOk = {
   hello: Schema.Struct({
     ok: Schema.Literal(true),
-    v: Schema.Number,
-    pid: Schema.Number,
+    v: Schema.Finite,
+    pid: Schema.Finite,
     hooksSettings: Schema.String,
     codexHookArgs: Schema.Array(Schema.String),
   }),
@@ -142,12 +142,12 @@ export const ReplyOk = {
     ok: Schema.Literal(true),
     sid: Schema.String,
     snapshot: Schema.String,
-    cols: Schema.Number,
-    rows: Schema.Number,
+    cols: Schema.Finite,
+    rows: Schema.Finite,
   }),
   read: Schema.Struct({ ok: Schema.Literal(true), text: Schema.String }),
   runs: Schema.Struct({ ok: Schema.Literal(true), runs: Schema.String }),
-  sleep: Schema.Struct({ ok: Schema.Literal(true), min: Schema.Number, env: Schema.Boolean }),
+  sleep: Schema.Struct({ ok: Schema.Literal(true), min: Schema.Finite, env: Schema.Boolean }),
   codexHook: Schema.Struct({ ok: Schema.Literal(true), args: Schema.Array(Schema.String), check: Bag }),
   write: Ok,
   detach: Ok,

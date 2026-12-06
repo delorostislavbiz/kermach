@@ -10,7 +10,13 @@
     "noUncheckedIndexedAccess": true,
     "plugins": [
       {
-        "name": "@effect/language-service"
+        "name": "@effect/language-service",
+        "diagnosticSeverity": {
+          "runEffectInsideEffect": "error",
+          "tryCatchInEffectGen": "error",
+          "schemaNumber": "error",
+          "unknownInEffectCatch": "error"
+        }
       }
     ]
   },
