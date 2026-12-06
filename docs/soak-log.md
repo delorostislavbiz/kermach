@@ -9,6 +9,14 @@ The checklist of plan 02 §7.7, and since `docs/answers-03-s7-7.md` §3 one more
 
 - After quitting the app: `main.log` shows a clean exit and no `Kermach-Next` process is left.
 
+Since `docs/answers-03-r26.md` §2 and §3, two more:
+
+- Type in a tab while at least three agents work in visible tabs, side by side with stable, and write down here if
+  one feels laggier. The probe says next echoes 1.6 times slower there (36 ms against 23 ms, report §27.4) at a load
+  far above what an agent prints; this line is what tells how much of it a person feels.
+- `daemon.log` has no line «очередь демона: … сигналов ждут разбора — демон не успевает» (D-010). One such line is a
+  finding: the daemon fell behind its terminals.
+
 ## Findings
 
 | Date | What was done | What was seen | Scenario | Fix |
