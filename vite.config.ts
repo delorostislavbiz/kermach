@@ -1,3 +1,4 @@
+import { recommended } from '@effect/tsgo/oxlint-presets';
 import { defineConfig } from 'vite-plus';
 
 // Formatter and linter run on new and converted code only (plan 1.5): the legacy code is not reformatted.
@@ -34,8 +35,23 @@ export default defineConfig({
   },
   lint: {
     ignorePatterns: LEGACY,
+    // Effect rules (@effect/tsgo; the `prepare` script patches oxlint and the tsrs vite-plus lints with). The preset
+    // turns on type-aware linting. Oxlint takes its severities from here, not from the `diagnosticSeverity` of
+    // daemon/next/tsconfig.json, so the kinds that are `error` there are `error` here too: `vp check` and
+    // `pnpm typecheck` refuse the same code.
+    extends: [recommended],
     rules: {
       'no-empty': 'warn',
+      'effecttsgo/run-effect-inside-effect': 'error',
+      'effecttsgo/try-catch-in-effect-gen': 'error',
+      'effecttsgo/schema-number': 'error',
+      'effecttsgo/unknown-in-effect-catch': 'error',
+      // Off by default in @effect/tsgo; at zero in daemon/next on 0.76.0, so they hold that line.
+      'effecttsgo/unsafe-effect-type-assertion': 'error',
+      'effecttsgo/effect-try-without-catch': 'error',
+      'effecttsgo/promise-all-in-effect': 'error',
+      'effecttsgo/promise-race-in-effect': 'error',
+      'effecttsgo/global-date-in-effect': 'error',
     },
   },
   // Setup and teardown of a scenario start and stop a real daemon and look for leftover processes through PowerShell.
