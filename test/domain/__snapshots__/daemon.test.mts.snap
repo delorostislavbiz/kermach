@@ -29,6 +29,27 @@ exports[`a tab > create in a folder that does not exist → the refusal names th
 ]
 `;
 
+exports[`a tab > create without a program in a folder that does not exist → the folder is refused first 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "client 1 <- {"id":2,"ok":false,"error":"нет папки missing:/x"}",
+]
+`;
+
+exports[`a tab > create without a program → the refusal of legacy, no process, the tab is not listed 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "client 1 <- {"id":2,"ok":false,"error":"не указана программа (file)"}",
+  "client 1 <- {"id":3,"ok":true,"sessions":[]}",
+]
+`;
+
 exports[`a tab > create: \`created\` goes to every ready client before the reply, then the tab is in the list 1`] = `
 [
   "disk key",
@@ -68,6 +89,20 @@ exports[`a tab > kill: the tree is killed, \`exit\` goes to the clients, the lis
 ]
 `;
 
+exports[`a tab > the files of the program were replaced while it runs (no conpty.dll) → the refusal says what to do > the refusal 1`] = `"Файлы программы заменены, пока она работала: новый терминал не открыть. Остановите программу полностью («Остановить всё» в окне «Проекты») и откройте снова. (Cannot find conpty.dll at C:/app/node_modules/node-pty)"`;
+
+exports[`a tab > the files of the program were replaced while it runs (no conpty.dll) → the refusal says what to do 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "client 1 <- {"id":2,"ok":false,"error":"Файлы программы заменены, пока она работала: новый терминал не открыть. Остановите программу полностью («Остановить всё» в окне «Проекты») и откройте снова. (Cannot find conpty.dll at C:/app/node_modules/node-pty)"}",
+  "client 1 <- {"id":3,"ok":true,"sessions":[]}",
+  "screen 1: normal """,
+]
+`;
+
 exports[`a tab > the process does not start → the refusal carries the reason, the tab is not listed 1`] = `
 [
   "disk key",
@@ -76,6 +111,17 @@ exports[`a tab > the process does not start → the refusal carries the reason, 
   "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
   "client 1 <- {"id":2,"ok":false,"error":"File not found: shell.exe"}",
   "client 1 <- {"id":3,"ok":true,"sessions":[]}",
+  "screen 1: normal """,
+]
+`;
+
+exports[`a tab > the process does not start → the refusal is the reason as it came, nothing added 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "client 1 <- {"id":2,"ok":false,"error":"File not found: shell.exe"}",
   "screen 1: normal """,
 ]
 `;

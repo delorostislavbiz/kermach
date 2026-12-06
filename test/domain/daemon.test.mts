@@ -146,6 +146,46 @@ describe('a tab', () => {
     expect((await c.ask({ cmd: 'list' })).sessions).toEqual([]);
   });
 
+  // The refusals of `create`, pinned word for word before they become tagged records (plan 03 S8).
+  it('the process does not start → the refusal is the reason as it came, nothing added', async () => {
+    w = await startDaemon();
+    const c = w.connect();
+    await c.hello();
+    w.failNextSpawn('File not found: shell.exe');
+    expect(await c.ask(tab())).toMatchObject({ ok: false, error: 'File not found: shell.exe' });
+  });
+
+  it('create without a program → the refusal of legacy, no process, the tab is not listed', async () => {
+    w = await startDaemon();
+    const c = w.connect();
+    await c.hello();
+    expect(await c.ask({ ...tab(), file: '' })).toMatchObject({ ok: false, error: 'не указана программа (file)' });
+    expect(w.ptys.length).toBe(0);
+    expect((await c.ask({ cmd: 'list' })).sessions).toEqual([]);
+  });
+
+  it('create without a program in a folder that does not exist → the folder is refused first', async () => {
+    w = await startDaemon();
+    const c = w.connect();
+    await c.hello();
+    expect(await c.ask({ ...tab({ cwd: 'missing:/x' }), file: '' })).toMatchObject({
+      ok: false,
+      error: 'нет папки missing:/x',
+    });
+  });
+
+  it('the files of the program were replaced while it runs (no conpty.dll) → the refusal says what to do', async () => {
+    w = await startDaemon();
+    const c = w.connect();
+    await c.hello();
+    w.failNextSpawn('Cannot find conpty.dll at C:/app/node_modules/node-pty');
+    const r = await c.ask(tab());
+    expect(r.ok).toBe(false);
+    expect(r.error).toMatchSnapshot('the refusal');
+    expect(r.error).toContain('(Cannot find conpty.dll at C:/app/node_modules/node-pty)');
+    expect((await c.ask({ cmd: 'list' })).sessions).toEqual([]);
+  });
+
   it('write reaches the process; a command for an unknown tab is refused', async () => {
     w = await startDaemon();
     const c = w.connect();
