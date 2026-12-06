@@ -705,7 +705,12 @@ export const daemon = Effect.gen(function* () {
       Effect.ensuring(Effect.sync(probe.leave)),
       Effect.catchDefect((e) => Effect.sync(() => log(`необработанная ошибка: ${(e as Error)?.stack || e}`))),
     );
-  yield* Effect.forkChild(Effect.forever(Queue.take(inbox).pipe(Effect.flatMap(guarded))));
+  // `disableYield`: `Effect.forever` otherwise gives the event loop back after EVERY signal (a `yieldNow`, that is a
+  // `setImmediate`). Signals then are applied one per turn of the loop, and output of three pouring tabs comes
+  // faster than that: the inbox grew without a limit and a keystroke waited seconds (plan 03 S9, the measurement
+  // `echo-pouring`). Without it the fiber takes what is already in the inbox in a row; the scheduler of Effect still
+  // gives the loop back after its budget of operations, and an empty inbox suspends the fiber.
+  yield* Effect.forkChild(Effect.forever(Queue.take(inbox).pipe(Effect.flatMap(guarded)), { disableYield: true }));
   yield* Deferred.await(stopped);
   // The looks and a pending save end with the daemon.
   yield* Scope.close(scope, Exit.void);
