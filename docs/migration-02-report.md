@@ -1797,7 +1797,7 @@ I stop here, before S10. The tag `next-v1.0.9-3` is the owner's to set after gre
 | 2 | `runEffectInsideEffect` ×3 → `runForkWith` | `463aadc` | done |
 | 3 | `tryCatchInEffectGen`, `schemaNumber`; the kinds are errors | `2b0231d` | done; CI enforces them through `pnpm typecheck` |
 | 4 | the harness on the scheduler, then `main.ts`; §7a; ADR 0003; the loops; the drain limit; the inbox scenario | `1c4408b`, `8fa49da`, `2e8aa5b`, `309baba` | done |
-| 5 | the gates, ABBA, the start time, the predictions, the split script | `7c94849` | done: all green; three predictions hold, one in part |
+| 5 | the gates, ABBA, the start time, the predictions, the split script | `7c94849` | done: all green; two predictions hold, one in part, the drop the fourth allowed for did not come |
 | 6 | the 20 journal lines | `9faa627` | 5 named after all, 9 got tests, 6 not pinned; one gap of the port fixed |
 
 ### 28.1 A rejected promise nobody handles (§2)
@@ -1905,8 +1905,9 @@ At `7c94849` (the code of the daemon is that of `9faa627`; the commit after it a
 **One red before these**, in the first try of the gates: `warm-hand.test.mts` line 121 in Node — the warm line was
 written twice where the test waits for once. At that moment the machine was at 100 % CPU and the memory flag of the
 machine went up (91 % committed); the run was stopped by the flag before Electron. The test alone: 4 of 4 green; then
-the two full runs above. I read it as the machine — the test counts warm lines over a window of seconds — and not
-as the scheduler, but one red is one red, so it is said here.
+the two full runs above; then the file twelve times in a row in Node at `7c94849`: 12 of 12 green. So it does not
+repeat on a machine that is not starved. Why the warm line came twice I did not find; one red is one red, so it is
+said here.
 
 **The long run**, private MB / handles of the daemon, against §26.4:
 
@@ -1983,9 +1984,9 @@ not chased, as you said.
 | `7c94849` | 187.7 | +18.9 | 228.1 | +29.2 |
 | `7c94849` again (the control) | 189.2 | +20.4 | 215.5 | +16.5 |
 
-In Electron the scheduler changes nothing: the two runs of the same build differ by 1.5 ms, and `a83d0a6` is
-within that. In Node the control differs from itself by 12.6 ms — the machine was busy — so that column says
-nothing either way. The absolute numbers are 5–25 ms above those of §26.3 for every build, legacy too: the same
+In Electron the scheduler changes nothing I can measure: the two runs of the same build differ by 1.5 ms, and
+`a83d0a6` is 1.2 ms from one of them and 2.7 ms from the other. In Node the control differs from itself by 12.6 ms — the machine was busy — so that column says
+nothing either way. The absolute numbers are 4–32 ms above those of §26.3 for every build, legacy too: the same
 machine, more loaded. The bundle is 664 492 bytes (662 004 at `a83d0a6`).
 
 ### 28.6 The split, as a script
@@ -2004,7 +2005,7 @@ Run at `9faa627`, Electron, 40 keystrokes a side, medians in ms (§27.4 in brack
 | `pty.write` → `onData` with the echo | 9.98 | 9.91 |
 | `onData` → `sock.write` | 0.00 | 0.02 (0.75–0.85) |
 | **`sock.write` → the client read it** | 2.04 (1.3–2.2) | **2.33 (10.9–11.8)** |
-| the whole echo | 22.76 (21–23) | 21.07 (31–32) |
+| the whole echo | 22.76 (21.3–22.9) | 21.07 (30.8–32.4) |
 | turns of the event loop, socket → `pty.write` / `onData` → `sock.write` | 0 / 0 | 0 / 0 (1 / 1) |
 | `writableLength` of the socket before the echo is written, KB | 810 | 812 |
 
@@ -2016,7 +2017,7 @@ The two turns of the event loop that next spent inside the daemon are gone, and 
 
 - **5 are named by a test after all** — through a part of the line; the index looked for all the words.
 - **9 branches do more than write the line; each has a test now:**
-  - `test/golden/scenarios/start-fail.test.mts`, both daemons: an error nobody catches while the daemon starts, and
+  - `test/golden/scenarios/start-fail.test.mts`, both daemons, Node and Electron: an error nobody catches while the daemon starts, and
     a module that does not load — «упал: …» and exit code 1;
   - `test/unit/infra/hook-server-listen.test.mts`: the receiver of hooks gets no port — port 0 and the line;
   - `test/unit/infra/hook-files-branches.test.mts`: `crossSessionInbound` of the user (put; not put over the choice
@@ -2043,8 +2044,8 @@ itself now (`Cause.squash`); both lines are those of legacy. The scenario was re
 - The three mutations that stayed green (28.3): not pinned before, not pinned now.
 - The "why" of the echo — that the write waited for the next phase of input and output — is still read off the
   split, not measured by a mark of its own. The fix removing the difference is the evidence.
-- The one red `warm-hand` of the first try of the gates (28.5): green alone four times and in two full runs after
-  it, but I did not find why the warm line came twice, only that the machine was at 100 % CPU.
+- The one red `warm-hand` of the first try of the gates (28.5): green alone four times, in two full runs after it
+  and twelve times in a row, but I did not find why the warm line came twice, only that the machine was at 100 % CPU.
 - The measurements were made on a machine short of memory: the flag of the machine stopped the gates twice, and the
   control of ABBA is noisy in the flood (6.3 %). The pair with legacy has two rounds and no control of its own.
   The start time in Node is noise.
