@@ -47,8 +47,13 @@ legacy there (21.9 ms against 23.75 ms, report §28.5), so a tab that feels lagg
   is 1.6 times slower than legacy with windows on tabs that pour output). Superseded the same day. Its hours do not
   count toward the soak (`docs/answers-03-r28.md` §1). How many hours it was used, and with what, was not written
   down by anyone: no memory line and no finding exist for this build.
-- **06.12.2026, `next-v1.0.9-4`.** Published at 19:12 on `e27abd5`, before the answer r28 named the tag: the same
-  commit and the same daemon as `-3.1`. It stays; it is not a soak build of its own.
-- **06.12.2026, `next-v1.0.9-3.1`.** The soak build with the scheduler fix (`309baba`), on `e27abd5`: the daemon is
-  the code of `9faa627`. **The soak clock starts here.** The tag is pushed by the owner of the machine; it was asked for on the evening of 06.12 and is not on yet as this line is
-  written — the day and the hour go here when it is.
+- **06.12.2026, `next-v1.0.9-4` — the cutover soak build** (`docs/answers-03-r29.md` §1). On `e27abd5`, with the
+  scheduler fix (`309baba`): the daemon is the code of `9faa627`. **The soak clock starts here:** the tag at 19:07,
+  the prerelease at 19:12. This is the build that S10 of the plan names `next-v1.0.9-3`. The branch has moved on
+  since by tests, documents and one statement of the daemon that tells the probe a size (nothing in the shipped
+  probe): no new soak build for that.
+- **06.12.2026, `next-v1.0.9-3.1` — not used.** The same commit carries `-4`. The tag was pushed at 21:13 and its
+  prerelease is out since 21:18 (the release run is green): the owner of the machine ran the command asked for by
+  `docs/answers-03-r28.md` §1 before the answer r29, which says not to push it, was read. It is the same installer
+  as `-4`. Whether the tag and the prerelease stay is a question of report §30. Between 21:15 and the change asked
+  for by r29 the notes of `-3` said "superseded by `-3.1`".
