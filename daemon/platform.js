@@ -54,12 +54,23 @@ function pipePath({ platform, user, dataDir: dir, portable = false, name = 'kerm
 }
 
 /**
+ * The package.json of the app, from the disk. Not `require`: the bundler puts a `require`d package.json of the
+ * repository inside dist/daemon-next.cjs, and the bundled daemon of an installed Kermach-Next then took the stable
+ * pipe and data folder (found 07.12.2026). Both daemon/ and dist/ are one level below the package.json of the app.
+ * @returns {any}
+ */
+function readOwnPackage() {
+  return JSON.parse(require('fs').readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+}
+
+/**
  * Build channel (plan 5.3). '' is the stable app and today's behaviour; 'next' is the experimental build with its own
  * install folder, data dir and daemon pipe. Source: KERMACH_CHANNEL (dev runs, wins when set), else the "channel" field
  * of package.json (written by the installer staging). Any value other than 'next' means stable.
+ * The file is read from the disk when asked (readOwnPackage), not with `require`.
  * @param {NodeJS.ProcessEnv} env @param {() => any} [readPackage] @returns {'' | 'next'}
  */
-function channelOf(env, readPackage = () => require('../package.json')) {
+function channelOf(env, readPackage = readOwnPackage) {
   const v = env.KERMACH_CHANNEL;
   if (v !== undefined) return v === 'next' ? 'next' : '';
   try { return readPackage().channel === 'next' ? 'next' : ''; } catch { return ''; }
