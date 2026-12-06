@@ -28,8 +28,37 @@ export type Runtime = 'node' | 'electron';
 export const IMPL: Impl = process.env.GOLDEN_IMPL === 'next' ? 'next' : 'legacy';
 const DAEMON_FILE: Record<Impl, string> = {
   legacy: path.join(ROOT, 'daemon', 'daemon.js'),
-  next: path.join(ROOT, 'dist', 'daemon-next.cjs'),
+  // GOLDEN_DAEMON_FILE: another build of the next daemon (a measurement of two builds, scripts/perf-abba.cjs). It must
+  // lie inside the repository: the build takes node-pty and xterm from node_modules above it.
+  next: process.env.GOLDEN_DAEMON_FILE
+    ? path.resolve(ROOT, process.env.GOLDEN_DAEMON_FILE)
+    : path.join(ROOT, 'dist', 'daemon-next.cjs'),
 };
+
+/** What the system says about a process: the working set, the private bytes and the number of handles. */
+export interface ProcStats {
+  readonly workingSetMb: number;
+  readonly privateMb: number;
+  readonly handles: number;
+}
+export function procStats(pid: number): ProcStats | null {
+  if (process.platform !== 'win32') return null;
+  const q = `$p = Get-Process -Id ${pid}; "$($p.WorkingSet64) $($p.PrivateMemorySize64) $($p.HandleCount)"`;
+  try {
+    const [ws, priv, handles] = execFileSync('powershell', ['-NoProfile', '-Command', q], {
+      encoding: 'utf8',
+      windowsHide: true,
+    })
+      .trim()
+      .split(/\s+/)
+      .map(Number);
+    if (!(ws! > 0)) return null;
+    const mb = (b: number): number => Math.round((b / 1048576) * 10) / 10;
+    return { workingSetMb: mb(ws!), privateMb: mb(priv!), handles: handles! };
+  } catch {
+    return null;
+  }
+}
 
 /** The real client of the app. Typed loosely: daemon/client.js is JavaScript with JSDoc. */
 export interface Client {
