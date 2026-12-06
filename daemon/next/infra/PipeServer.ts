@@ -1,9 +1,11 @@
 // Infrastructure (plan 03 S3): the pipe the clients connect to. The only file that touches `net`: the legacy pipe
 // check, taking the pipe, the sockets. The daemon sees a `ClientPort` per connection and gets its lines through the
 // handlers it returns from `onConnect`; a domain test gives it an in-memory server (test/domain/harness.ts).
-import net from 'node:net';
+import fs from 'node:fs';
+import nodeNet from 'node:net';
 import { Context, Effect } from 'effect';
 import type { LogFn } from './Log.ts';
+import { quiet } from './safe.ts';
 
 /** What the pipe turned out to be when the daemon tried to take it. */
 export type Taken = 'listening' | 'busy';
@@ -39,9 +41,18 @@ export function livePipeServer(o: {
   readonly log: LogFn;
   readonly lineReader: (on: (msg: any) => void) => (chunk: string) => void;
   readonly frame: (msg: unknown) => string;
+  /** The four below are for the tests; the daemon takes the platform, `node:net`, `fs.unlinkSync` and `process.exit`. */
+  readonly platform?: NodeJS.Platform;
+  readonly net?: Pick<typeof nodeNet, 'connect' | 'createServer'>;
+  readonly unlink?: (file: string) => void;
+  readonly exit?: (code: number) => void;
 }): PipeServerApi {
   const { log } = o;
-  let server: net.Server | null = null;
+  const net = o.net ?? nodeNet;
+  const platform = o.platform ?? process.platform;
+  const unlink = o.unlink ?? ((file: string): void => fs.unlinkSync(file));
+  const exit = o.exit ?? ((code: number): void => void process.exit(code));
+  let server: nodeNet.Server | null = null;
   return {
     legacyAlive: Effect.callback<boolean>((resume) => {
       if (!o.legacyPipe) return resume(Effect.succeed(false));
@@ -76,11 +87,37 @@ export function livePipeServer(o: {
           sock.on('error', () => {});
         });
         server = srv;
-        srv.once('error', (e: NodeJS.ErrnoException) => {
+        const busy = (): void => {
           // Канал уже занят другим демоном — этот лишний.
-          if (e.code === 'EADDRINUSE') log('канал занят другим демоном, выхожу');
-          else log(`ошибка канала: ${e}`);
+          log('канал занят другим демоном, выхожу');
           resume(Effect.succeed('busy'));
+        };
+        let staleTried = false;
+        /**
+         * Файл сокета есть, но занят ли он? Подключились — живой демон, этот лишний. Отказ (ECONNREFUSED) — файл от
+         * упавшего демона: удалить и слушать заново. Один раз: второй EADDRINUSE — канал занят (t222).
+         */
+        const retryStaleSocket = (): void => {
+          staleTried = true;
+          const probe = net.connect(o.pipe);
+          probe.once('connect', () => {
+            probe.destroy();
+            busy();
+          });
+          probe.once('error', (err: NodeJS.ErrnoException) => {
+            log(`файл сокета ${o.pipe} остался от прошлого демона (${err.code}) — удаляю и слушаю заново`);
+            quiet(() => unlink(o.pipe));
+            // Без колбэка: первый listen оставил подписку на 'listening' — EADDRINUSE её не снимает.
+            srv.listen(o.pipe);
+          });
+        };
+        srv.on('error', (e: NodeJS.ErrnoException) => {
+          // Вне Windows канал — файл сокета: после аварии демона он остаётся, и listen отвечает EADDRINUSE, хотя
+          // слушать некому.
+          if (e.code === 'EADDRINUSE' && platform !== 'win32' && !staleTried) return void retryStaleSocket();
+          if (e.code === 'EADDRINUSE') return void busy();
+          log(`ошибка канала: ${e}`);
+          exit(1);
         });
         srv.listen(o.pipe, () => resume(Effect.succeed('listening')));
       }),
