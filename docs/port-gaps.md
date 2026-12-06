@@ -173,3 +173,63 @@ could break silently.
 | 2559 | необработанная ошибка: ${e.stack \|\| e} | Daemon.ts:185 | domain/commands.test.mts, domain/daemon.test.mts (+3) |
 
 89 lines; 0 missing in next; 20 named by no test.
+
+## The 20 lines, triaged (06.12.2026)
+
+Asked in `docs/answers-03-r27.md` §3. The table above is as it was made; this section says what became of its 20
+lines with "—". The numbers are lines of `daemon.js`.
+
+**Named by a test after all — 5.** The index looked for all the words of a template; these tests name a part of
+the line:
+
+| `daemon.js` | The line | The test |
+|---|---|---|
+| 750 | прогрев кеша, claude запущен руками в терминале / разговор … | `unit/core/warm.test.mts`, `domain/warm.test.mts` |
+| 1438 | resize не прошёл | `unit/domain/tab.test.mts` |
+| 1545 | экран записан в … | `unit/domain/tab.test.mts`, `domain/tab.test.mts` |
+| 1793 | create не закончен | `domain/life.test.mts` |
+| 2123 | от вкладки …, которой нет, — отброшено | `domain/hooks.test.mts` |
+
+**The branch does more than write the line — 9, each has a test now.**
+
+| `daemon.js` | The line | What the branch does besides | The test |
+|---|---|---|---|
+| 66 | упал: … | the daemon leaves with code 1 | `golden/scenarios/start-fail.test.mts`, both daemons |
+| 76 | упал: модуль … не загрузился | the daemon leaves with code 1 | the same |
+| 1946 | ошибка приёмника хуков | the port is 0: the daemon runs without hooks | `unit/infra/hook-server-listen.test.mts` |
+| 2301 | не прочитал …settings.json — crossSessionInbound: accept | `accept` is written to `hooks-settings.json` | `unit/infra/hook-files-branches.test.mts` |
+| 2326 | crossSessionInbound: … из settings.json человека | `accept` is NOT written over the choice of the user | the same |
+| 2332 | не записал …hooks-settings.json — Claude будет без хуков | an empty path is answered in `hello` | the same |
+| 2366 | нет короткого имени 8.3 | the command of the Codex hook starts with `& "path"` | the same — see below |
+| 2383 | node.exe в PATH не найден | no flags of the hook: Codex runs without hooks | the same |
+| 2506 | Codex … сменил формулу хэша хука | the check answers `fixed`, the flags carry the hash of Codex | the same |
+
+The test of 66 found a gap of the port, fixed with it: for an error inside the program of the daemon the next
+daemon gave `startFail` a new error made of the printed cause, so the journal said «необработанная ошибка: Error:
+Error: …» and «упал: Error: …». The window shows the line «упал: …» to the user. It gives the error itself now
+(`Cause.squash`), and the two lines are those of legacy.
+
+The test of 66 also showed a difference that is left as it is and is a question to the owner (report §28): legacy
+swaps the handler of the start («упал», exit 1) for the one that only writes a line at the end of its file, before
+it listens; next swaps it when the pipe is taken. An error thrown from a callback between the two is a line and a
+daemon that goes on in legacy, and «упал» with exit 1 in next.
+
+The test of 2366 pins a branch only on a volume that keeps no 8.3 names; where the temp folder has them it pins
+the other branch (the short name is the start of the command). Which one a machine has cannot be chosen by a test.
+The `ok` state of the check of the Codex hook had no test either (only `off` had); it has one now.
+
+**Journal only — 6, not pinned.** The branch catches a failure, writes the line and goes on; nothing else differs.
+
+| `daemon.js` | The line | In `daemon/next/` |
+|---|---|---|
+| 431 | поток вывода node-pty не закрыт | `infra/Pty.ts` `releasePty` |
+| 433 | сокет ввода node-pty не закрыт | `infra/Pty.ts` `releasePty` |
+| 603 | ввод не дошёл (…) | `infra/Pty.ts`, the `error` listener of the input socket |
+| 1615 | не записал ключ канала … — окна не подключатся | `infra/Host.ts` `writeKey` |
+| 2364 | короткое имя … не узнал | `infra/HookFiles.ts` `codexHookNode`; goes on to the branch of 2366 |
+| 2427 | codex app-server …: taskkill дерева — код … | `infra/HookFiles.ts` `codexAsk` |
+
+**Not pinned, found by mutations and not by this index** (`docs/migration-02-report.md` §28): the guard around
+`close()` of a tab at shutdown — its line «остановка дерева упала» is named by a test of another branch with the
+same text; and the cancel of a named loop of the daemon (`stop` of the pending save and of the look for sleep),
+which has no line. Neither was pinned in legacy.

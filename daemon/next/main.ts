@@ -114,7 +114,8 @@ Effect.runFork(
     Effect.flatMap((exit) =>
       Effect.sync(() => {
         if (Exit.isSuccess(exit)) process.exit(0);
-        startFail(new Error(Cause.pretty(exit.cause)));
+        // The error itself, as legacy gives it to `startFail`: «упал: <its message>» is what the window shows.
+        startFail(Cause.squash(exit.cause));
       }),
     ),
   ),
