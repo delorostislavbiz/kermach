@@ -3,6 +3,7 @@
 // (main.ts) builds the real services and runs this program; a domain test runs the same program on test services.
 import { Clock, Deferred, Effect, Exit, Fiber, FiberMap, Queue, Scope } from 'effect';
 import ownRoot from '../own-root.js';
+import { createRefusalText, dirRefusal, refusalOf, spawnErrorText } from './core/create-refusal.ts';
 import { line, type LineFacts, type LineMsg } from './core/line.ts';
 import { openTab, type TabHandle } from './domain/Tab.ts';
 import type { Tab } from './core/tab.ts';
@@ -47,15 +48,6 @@ type Signal =
   | { readonly _tag: 'Hook'; readonly source: string; readonly e: unknown; readonly tabKey: string }
   | { readonly _tag: 'Save' }
   | { readonly _tag: 'Look'; readonly what: 'sleep' | 'warm' };
-
-/**
- * Ошибка запуска терминала для человека. Папку node-pty подменили при живом демоне (перенос новой версии): conpty.dll
- * по старому пути нет, новые терминалы не открываются, пока демон не перезапущен (t1216, d276). Остальные — как есть.
- */
-const spawnError = (msg: string): string =>
-  /Cannot find conpty\.dll/i.test(msg)
-    ? `Файлы программы заменены, пока она работала: новый терминал не открыть. Остановите программу полностью («Остановить всё» в окне «Проекты») и откройте снова. (${msg})`
-    : msg;
 
 const send = (c: Conn, msg: unknown): void => c.port.send(msg);
 /** Ответ на запрос. Запрос без id (нажатия клавиш) ответа не ждёт. */
@@ -597,8 +589,8 @@ export const daemon = Effect.gen(function* () {
         return Effect.void;
       case 'Dir': {
         const { c, id, msg, st } = sig;
-        if (shuttingDown) return Effect.sync(() => fail(c, id, 'демон останавливается'));
-        if (st !== 'ok') return Effect.sync(() => fail(c, id, `нет папки ${msg.cwd}`));
+        const refused = dirRefusal(shuttingDown, st, msg.cwd);
+        if (refused) return Effect.sync(() => fail(c, id, createRefusalText(refused)));
         return Effect.gen(function* () {
           let made: TabHandle | null = null;
           // The timers of the tab post into the inbox as signals of this tab; none can be due before the tab exists.
@@ -630,12 +622,12 @@ export const daemon = Effect.gen(function* () {
               sleepMin: () => sleepMin,
               warmMs: WARM_MS,
               warmMaxMs: WARM_MAX_MS,
-              spawnError,
+              spawnError: spawnErrorText,
               all: () => sessions.values(),
             });
           } catch (e) {
             yield* rt.close;
-            return fail(c, id, spawnError(String((e as Error)?.message || e)));
+            return fail(c, id, createRefusalText(refusalOf(e)));
           }
           made = s;
           runtimes.set(s, rt);

@@ -7,6 +7,7 @@ import type { Deferred } from 'effect';
 import os from 'node:os';
 import path from 'node:path';
 import platform from '../../platform.js';
+import { CreateRefused } from '../core/create-refusal.ts';
 import { tabEnv } from '../core/tab-env.ts';
 import { ptyArgs } from '../core/pty-args.ts';
 import type { PtyApi } from '../infra/Pty.ts';
@@ -131,7 +132,7 @@ export function openTab(o: any, deps: TabDeps): TabHandle {
   const cols = Number(o.cols) || 120;
   const rows = Number(o.rows) || 30;
   const cwd = o.cwd || platform.defaultCwd({ platform: process.platform, env: process.env, home: os.homedir() });
-  if (!o.file) throw new Error('не указана программа (file)');
+  if (!o.file) throw new CreateRefused({ _tag: 'NoFile' });
   const sid = crypto.randomUUID();
   const first = newTab({
     sid,

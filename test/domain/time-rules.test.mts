@@ -75,6 +75,19 @@ describe('wake of an asleep Claude tab', () => {
     expect(w.ptys[1]!.writes).toEqual(['again']);
   });
 
+  it('claude does not start on the wake-up because the files of the program were replaced (no conpty.dll): the text for a person, in the journal and on the screen', async () => {
+    const sid = await asleep();
+    w.failNextSpawn('Cannot find conpty.dll at C:/app');
+    await c.ask({ cmd: 'write', sid, data: 'lost' });
+    await w.settle();
+    const line = w.logs.find((l) => l.includes('claude не поднялся')) ?? '';
+    expect(line).toContain('Файлы программы заменены, пока она работала');
+    expect(line).toContain('(Cannot find conpty.dll at C:/app)');
+    const text = String((await c.ask({ cmd: 'read', sid })).text);
+    expect(text).toContain('Файлы программы заменены, пока она работала');
+    expect((await c.ask({ cmd: 'list' })).sessions[0].asleep).toBe(true);
+  });
+
   it('input starts claude again with --resume; the input is held until the new claude is quiet, Enter apart', async () => {
     const sid = await asleep();
     expect(w.ptys.length).toBe(1);

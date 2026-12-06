@@ -2,11 +2,13 @@
 // pipe name for the log, its pid, the two secrets made at the start, the key file, a folder check, the default
 // folder, the wrapper scripts. One service, so that the daemon program itself names no `process`, `os` or `fs`, and
 // a domain test runs it with plain values (test/domain/harness.ts).
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Context } from 'effect';
 import platform from '../../platform.js';
+import { CWD_WAIT_MS } from '../core/create-refusal.ts';
 import type { LogFn } from './Log.ts';
 
 export interface HostApi {
@@ -22,7 +24,10 @@ export interface HostApi {
   readonly hookToken: string;
   /** Write the channel key for the clients. Called only after the pipe is taken. */
   readonly writeKey: (key: string) => void;
-  /** 'ok' — the folder exists; anything else — it does not. Never blocks the daemon (t1301). */
+  /**
+   * 'ok' — the folder exists; 'slow' — a network folder did not answer in CWD_WAIT_MS; anything else — it does not
+   * exist. Never blocks the daemon (t1301).
+   */
   readonly dirState: (dir: string) => Promise<string>;
   /** The folder of a tab that named none. */
   readonly defaultCwd: () => string;
@@ -34,6 +39,54 @@ export interface HostApi {
 }
 
 export class Host extends Context.Service<Host, HostApi>()('kermach/Host') {}
+
+/**
+ * Есть ли папка, без остановки демона (t1301), как в daemon.js. Сетевой путь (\\хост, //хост, \\?\UNC\) — в коротком
+ * дочернем процессе, ответа ждём не дольше CWD_WAIT_MS: зависший на сетевом пути `fs.promises.stat` держит поток пула
+ * libuv ~20 с, `process.exit` ждёт его при выходе, а четыре таких вкладки занимают весь пул — асинхронный fs демона
+ * стоит в очереди. Дочерний процесс стоит 40–50 мс на вкладку, поэтому только для сетевого пути; подключённая буква
+ * сетевого диска идёт быстрым путём.
+ */
+export const dirStateWith =
+  (probe: DirProbe) =>
+  (dir: string): Promise<string> => {
+    if (!/^[\\/]{2}/.test(dir))
+      return probe.isDir(dir).then(
+        (yes) => (yes ? 'ok' : 'none'),
+        () => 'none',
+      );
+    return new Promise((resolve) => {
+      probe.child(dir, (err) => resolve(!err ? 'ok' : err.killed ? 'slow' : 'none'));
+    });
+  };
+
+/** The two ways to look at a folder: in this process, and in a child process with the limit of CWD_WAIT_MS. */
+export interface DirProbe {
+  /** `fs.promises.stat`: is it a folder. Rejects when there is nothing at the path. */
+  readonly isDir: (dir: string) => Promise<boolean>;
+  /** A short child process that looks at the folder. `done(null)` — a folder; `killed` — the limit came first. */
+  readonly child: (dir: string, done: (err: { readonly killed?: boolean } | null) => void) => void;
+}
+
+export const liveDirProbe: DirProbe = {
+  isDir: (dir) => fs.promises.stat(dir).then((st) => st.isDirectory()),
+  child: (dir, done) => {
+    const code = 'process.exit(require("fs").statSync(process.argv[1]).isDirectory() ? 0 : 2)';
+    execFile(
+      process.execPath,
+      ['-e', code, dir],
+      {
+        timeout: CWD_WAIT_MS,
+        killSignal: 'SIGKILL',
+        windowsHide: true,
+        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+      },
+      (err) => done(err),
+    );
+  },
+};
+
+export const dirState = dirStateWith(liveDirProbe);
 
 export function liveHost(o: {
   readonly protocolVersion: number;
@@ -67,11 +120,7 @@ export function liveHost(o: {
       }
     },
     /** Папку проверяем без синхронного вызова (t1301): existsSync на выключенном сетевом хосте держал весь демон 21 с. */
-    dirState: (dir) =>
-      fs.promises.stat(dir).then(
-        (st) => (st.isDirectory() ? 'ok' : 'none'),
-        () => 'none',
-      ),
+    dirState,
     defaultCwd: () => platform.defaultCwd({ platform: process.platform, env: process.env, home: os.homedir() }),
     home: os.homedir(),
     missingScripts: () =>

@@ -174,6 +174,18 @@ describe('a tab', () => {
     });
   });
 
+  it('create in a network folder that does not answer in time → the refusal of legacy (t1301), no process', async () => {
+    w = await startDaemon();
+    const c = w.connect();
+    await c.hello();
+    expect(await c.ask(tab({ cwd: 'slow://host/share' }))).toMatchObject({
+      ok: false,
+      error: 'папка slow://host/share не отвечает 3 с — сетевой диск недоступен?',
+    });
+    expect(w.ptys.length).toBe(0);
+    expect((await c.ask({ cmd: 'list' })).sessions).toEqual([]);
+  });
+
   it('the files of the program were replaced while it runs (no conpty.dll) → the refusal says what to do', async () => {
     w = await startDaemon();
     const c = w.connect();

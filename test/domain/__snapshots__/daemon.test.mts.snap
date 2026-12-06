@@ -29,6 +29,17 @@ exports[`a tab > create in a folder that does not exist → the refusal names th
 ]
 `;
 
+exports[`a tab > create in a network folder that does not answer in time → the refusal of legacy (t1301), no process 1`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+  "client 1 <- {"id":2,"ok":false,"error":"папка slow://host/share не отвечает 3 с — сетевой диск недоступен?"}",
+  "client 1 <- {"id":3,"ok":true,"sessions":[]}",
+]
+`;
+
 exports[`a tab > create without a program in a folder that does not exist → the folder is refused first 1`] = `
 [
   "disk key",
