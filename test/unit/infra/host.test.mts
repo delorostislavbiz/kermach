@@ -5,7 +5,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { CWD_WAIT_MS } from '../../../daemon/next/core/create-refusal.ts';
-import { dirState, dirStateWith, liveDirProbe, type DirProbe } from '../../../daemon/next/infra/Host.ts';
+import {
+  dirState,
+  dirStateWith,
+  liveDirProbe,
+  liveDirProbeWith,
+  type DirProbe,
+} from '../../../daemon/next/infra/Host.ts';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-host-test-'));
 const file = path.join(dir, 'a-file.txt');
@@ -89,6 +95,17 @@ describe('the real ways', () => {
     const nothing = await child(path.join(dir, 'nowhere'));
     expect(nothing).not.toBeNull();
     expect(nothing!.killed).toBe(false);
+  });
+
+  it('the child process is killed at its limit: with a limit of 1 ms even a folder that is there is slow', async () => {
+    // The daemon itself waits CWD_WAIT_MS, the limit of legacy.
+    expect(liveDirProbe.limitMs).toBe(CWD_WAIT_MS);
+    const hasty = liveDirProbeWith(1);
+    expect(hasty.limitMs).toBe(1);
+    const err = await new Promise<{ readonly killed?: boolean } | null>((resolve) => hasty.child(dir, resolve));
+    expect(err).not.toBeNull();
+    expect(err!.killed).toBe(true);
+    expect(await dirStateWith({ isDir: liveDirProbe.isDir, child: hasty.child })('//' + dir.slice(3))).toBe('slow');
   });
 
   // 192.0.2.0/24 is TEST-NET-1 (RFC 5737): no host answers there. What the system says and how fast depends on the

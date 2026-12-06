@@ -512,6 +512,9 @@ export const daemon = Effect.gen(function* () {
             yield* Effect.forkChild(
               Effect.promise(() => host.dirState(msg.cwd)).pipe(
                 Effect.andThen((st) => Effect.sync(() => emit({ _tag: 'Dir', c, id, msg, st }))),
+                // The check itself broke (a network path with a NUL in it: the child process cannot be started).
+                // As in legacy: the line of an unhandled error, no answer to this `create`, the daemon goes on.
+                Effect.catchDefect((e) => Effect.sync(() => log(`необработанная ошибка: ${(e as Error)?.stack || e}`))),
               ),
             );
             break;

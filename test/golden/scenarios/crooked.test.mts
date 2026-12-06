@@ -103,6 +103,12 @@ describe(`wrong commands (${IMPL})`, { timeout: 60000 }, () => {
     ['create: an argument is a number', { cmd: 'create', file: 'cmd.exe', args: [1, 'a'] }],
     ['create: cwd is a number', { cmd: 'create', file: 'cmd.exe', cwd: 5 }],
     ['create: cwd is an array', { cmd: 'create', file: 'cmd.exe', cwd: ['C:\\'] }],
+    // The way of a network path (a child process, t1301) without a network: answered at once on any machine.
+    [
+      'create: cwd of the network kind, not there',
+      { cmd: 'create', file: 'cmd.exe', cwd: '\\\\?\\C:\\kermach-no-such-folder' },
+    ],
+    ['create: cwd of the network kind with NUL', { cmd: 'create', file: 'cmd.exe', cwd: '//x\u0000' }],
     ['kill: unknown sid', { cmd: 'kill', sid: 'nope' }],
     ['detach: not attached', { cmd: 'detach', sid: 'SID' }],
     ['list: extra fields', { cmd: 'list', sid: 'SID', junk: true }],

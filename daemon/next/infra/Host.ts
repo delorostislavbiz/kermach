@@ -68,7 +68,9 @@ export interface DirProbe {
   readonly child: (dir: string, done: (err: { readonly killed?: boolean } | null) => void) => void;
 }
 
-export const liveDirProbe: DirProbe = {
+/** The real ways; `limitMs` — how long the child process may take. */
+export const liveDirProbeWith = (limitMs: number): DirProbe & { readonly limitMs: number } => ({
+  limitMs,
   isDir: (dir) => fs.promises.stat(dir).then((st) => st.isDirectory()),
   child: (dir, done) => {
     const code = 'process.exit(require("fs").statSync(process.argv[1]).isDirectory() ? 0 : 2)';
@@ -76,7 +78,7 @@ export const liveDirProbe: DirProbe = {
       process.execPath,
       ['-e', code, dir],
       {
-        timeout: CWD_WAIT_MS,
+        timeout: limitMs,
         killSignal: 'SIGKILL',
         windowsHide: true,
         env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
@@ -84,7 +86,9 @@ export const liveDirProbe: DirProbe = {
       (err) => done(err),
     );
   },
-};
+});
+
+export const liveDirProbe = liveDirProbeWith(CWD_WAIT_MS);
 
 export const dirState = dirStateWith(liveDirProbe);
 

@@ -427,11 +427,13 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
         note('disk key');
       },
       // A folder that is not a text is not there, as for the real `fs.promises.stat` (legacy: «нет папки 5»).
-      // `slow:` — a network folder that does not answer in time.
+      // `slow:` — a network folder that does not answer in time; `broken:` — the check itself fails.
       dirState: (dir) =>
-        Promise.resolve(
-          typeof dir !== 'string' || dir.startsWith('missing:') ? 'none' : dir.startsWith('slow:') ? 'slow' : 'ok',
-        ),
+        typeof dir === 'string' && dir.startsWith('broken:')
+          ? Promise.reject(new TypeError(`the check of ${dir} broke`))
+          : Promise.resolve(
+              typeof dir !== 'string' || dir.startsWith('missing:') ? 'none' : dir.startsWith('slow:') ? 'slow' : 'ok',
+            ),
       defaultCwd: () => os.tmpdir(),
       home: os.tmpdir(),
       missingScripts: () => o.missingScripts ?? [],

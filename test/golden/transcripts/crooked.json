@@ -383,6 +383,13 @@
       "error": "нет папки C:\\"
     }
   ],
+  "create: cwd of the network kind, not there": [
+    {
+      "ok": false,
+      "error": "нет папки \\\\?\\C:\\kermach-no-such-folder"
+    }
+  ],
+  "create: cwd of the network kind with NUL": "no answer",
   "kill: unknown sid": [
     {
       "ok": false,

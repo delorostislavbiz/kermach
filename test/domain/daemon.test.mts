@@ -186,6 +186,23 @@ describe('a tab', () => {
     expect((await c.ask({ cmd: 'list' })).sessions).toEqual([]);
   });
 
+  it('the check of the folder itself breaks → as in legacy: one line of an unhandled error, no answer, the daemon goes on', async () => {
+    w = await startDaemon();
+    const c = w.connect();
+    await c.hello();
+    const before = c.frames.length;
+    c.send({ id: 'lost', ...tab({ cwd: 'broken://x' }) });
+    await w.until('the line is in the journal', () => w.logs.some((l) => l.includes('необработанная ошибка')));
+    expect(w.logs.filter((l) => l.includes('необработанная ошибка')).length).toBe(1);
+    expect(w.logs.find((l) => l.includes('необработанная ошибка'))).toMatch(
+      /^необработанная ошибка: TypeError: the check of broken:\/\/x broke/,
+    );
+    expect(w.ptys.length).toBe(0);
+    expect((await c.ask({ cmd: 'list' })).sessions).toEqual([]);
+    expect(c.frames.slice(before).some((f) => f.id === 'lost')).toBe(false);
+    expect((await c.ask(tab())).ok).toBe(true);
+  });
+
   it('the files of the program were replaced while it runs (no conpty.dll) → the refusal says what to do', async () => {
     w = await startDaemon();
     const c = w.connect();
