@@ -15,7 +15,12 @@
           "runEffectInsideEffect": "error",
           "tryCatchInEffectGen": "error",
           "schemaNumber": "error",
-          "unknownInEffectCatch": "error"
+          "unknownInEffectCatch": "error",
+          "unsafeEffectTypeAssertion": "error",
+          "effectTryWithoutCatch": "error",
+          "promiseAllInEffect": "error",
+          "promiseRaceInEffect": "error",
+          "globalDateInEffect": "error"
         }
       }
     ]
