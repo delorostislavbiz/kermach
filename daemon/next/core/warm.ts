@@ -179,6 +179,10 @@ export function mayWarm(tab: WarmTab, now: number, look: WarmLook): WarmStep {
     writePty(WARM_TEXT),
   );
   put({ warmEnterGen: t.gen });
+  // The Enter goes whatever happens to the mark `runs` in these 300 ms — on purpose, as in legacy
+  // (docs/answers-03-r29.md §2). The text is in the input of Claude already. Without the Enter it would stay there:
+  // the person would have to delete it or would send it with their own message. Clearing it instead could delete
+  // what the person has just begun to type. The price is one small warm request in a window a person rarely hits.
   actions.push(startTimer('warm-enter', 300));
   return done();
 }

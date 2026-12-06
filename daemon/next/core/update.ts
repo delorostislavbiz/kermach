@@ -307,6 +307,7 @@ const busyState = (tab: Tab, env: TabEnv): Step =>
 const onTimer = (tab: Tab, name: string, env: TabEnv): Step => {
   switch (name) {
     case 'warm-enter':
+      // The mark `runs` is not looked at here, on purpose: the reason is next to the start of this timer in warm.ts.
       return tab.gen === tab.warmEnterGen && !env.ptyExited ? { tab, commands: [writePty('\r')] } : same(tab);
     case 'sleep-stuck':
       // Выход усыпляемого дерева не пришёл за SLEEP_EXIT_MS: правило — core/sleep.ts.
