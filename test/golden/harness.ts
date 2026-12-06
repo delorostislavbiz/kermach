@@ -215,7 +215,7 @@ export async function teardown(): Promise<string[]> {
 /**
  * The folder of this test file goes away whatever the test did (docs/answers-03-r26.md §6): a file of a process that
  * was just killed may be held for a moment, so the removal is tried again for two seconds. A failed run of the
- * scenarios used to leave its folder in TEMP — 7.9 GB of them were found on 06.12.2026.
+ * scenarios used to leave its folder in TEMP: 212 of them since 02.12.2026 (report §26.5).
  */
 function removeData(): void {
   try {

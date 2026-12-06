@@ -1672,7 +1672,7 @@ test that matches it by a pattern and not by its words — the number may be sma
   the daemon only when `KERMACH_INBOX_PEAK_FILE` is set, and only the golden scenario sets it.
 - `test/golden/scenarios/inbox.test.mts`, on in a usual run, next only: three tabs pour for 5 s with a window on
   each, a fourth echoes a keystroke every 250 ms. The peak must be above 0 and under **300**. Here it was 11–15 in
-  ten runs (Node and Electron). With `disableYield: false` the scenario is red (the keystroke does not come back).
+  ten runs (Node and Electron). With `disableYield: false` the scenario is red: after 64 s it ends with «канал к демону закрыт» — a request to the daemon got no answer.
 - **D-010**: «очередь демона: <n> сигналов ждут разбора — демон не успевает» when more than 1000 wait, at most
   once a minute. Journal only. `test/domain/inbox-turns.test.mts`: not at 1000, at 1001, once within a minute, again
   after it; the scenario checks that the line is absent. Mutations of the probe call and of this line: 7 of 8 red
@@ -1701,13 +1701,11 @@ Median, ms; three runs of legacy and of next, two of the experiment below:
 | **`sock.write` → the client has read the frame** | **2.2, 1.5, 1.3** | **11.0, 11.8, 10.9** | **2.0, 1.7** |
 | the whole echo | 21.3, 21.9, 22.9 | 32.4, 30.8, 32.0 | 21.0, 19.8 |
 
-`writableLength` of the socket just before the echo is written is the same: 0.81–0.83 MB in legacy, 0.74–0.76 MB in
-next. Turns of the event loop: in legacy the keystroke goes from the socket to the pty in the same turn and the
+`writableLength` of the socket just before the echo is written is the same: 807–831 KB in legacy, 737–757 KB in next. Turns of the event loop: in legacy the keystroke goes from the socket to the pty in the same turn and the
 echo from `onData` to the socket in the same turn; in next each of the two takes one more turn.
 
 **The profiles.** `--cpu-prof` of both daemons under the same load, about 18 s each. `xterm` (the copy of the
-screen) is 78.5 % of legacy and 75.2 % of next; idle 7.6 % and 7.8 %; Effect is under 1 %. The CPU is not where the
-difference is.
+screen) is 78.5 % of legacy and 75.2 % of next; idle 7.6 % and 7.8 %; everything of the daemon outside `xterm` and Node is 6.7 % of legacy and 9.3 % of next. Effect is bundled into `dist/daemon-next.cjs`, so the profile does not show it apart from the code of the daemon: it is inside those 9.3 %. The CPU is not where the difference is.
 
 **What is measured:** the whole difference is in one hop — from `sock.write` of the frame to the client reading it —
 about 9 ms; the dispatcher itself costs 0.3 + 0.8 ms.
