@@ -725,11 +725,12 @@ export const daemon = Effect.gen(function* () {
       Effect.ensuring(Effect.sync(probe.leave)),
       Effect.catchDefect((e) => Effect.sync(() => log(`необработанная ошибка: ${(e as Error)?.stack || e}`))),
     );
-  // `disableYield`: `Effect.forever` otherwise gives the event loop back after EVERY signal (a `yieldNow`, that is a
-  // `setImmediate`). Signals then are applied one per turn of the loop, and output of three pouring tabs comes
-  // faster than that: the inbox grew without a limit and a keystroke waited seconds (plan 03 S9, the measurement
-  // `echo-pouring`). Without it the fiber takes what is already in the inbox in a row; the scheduler of Effect still
-  // gives the loop back after its budget of operations, and an empty inbox suspends the fiber.
+  // The dispatcher (design note §7a). It is woken by a microtask after the callback that put a signal into the inbox
+  // (infra/Scheduler.ts), applies every signal that is there, and gives the event loop back only when the inbox is
+  // empty: `Queue.take` suspends the fiber. `disableYield`: `Effect.forever` otherwise runs a `yieldNow` after EVERY
+  // signal. Nothing else gives the loop back — the budget of operations of Effect is a microtask too — so a signal
+  // whose handling always posts another one would hang the daemon: every loop of daemon/next is listed with what it
+  // waits on (test/unit/layers.test.mts), and the harness of the domain tests limits one drain.
   yield* Effect.forkChild(Effect.forever(Queue.take(inbox).pipe(Effect.flatMap(guarded)), { disableYield: true }));
   yield* Deferred.await(stopped);
   // The looks and a pending save end with the daemon.

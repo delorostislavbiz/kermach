@@ -94,3 +94,22 @@ Where this is not what the decision above says: there is still one inbox for the
 with a continuation (`Feed`, `WakeUp`, `LookBusy`, the outcome of `SpawnWake`) goes back to `update` in the same
 turn, not through the inbox; the callbacks of an empty xterm write stay out of the inbox for the reason given above,
 now inside `TabShell` and `infra/Screen.ts`. Details: `docs/migration-02-report.md` §16–§19.
+
+## Update, 06.12.2026: the scheduler of the daemon
+
+The daemon runs on Effect's `MixedScheduler('sync')` (`daemon/next/infra/Scheduler.ts`), given to the program in
+`main.ts` and to the harness of the domain tests, one value for both. A woken fiber runs in a microtask after the
+callback that woke it, not in a `setImmediate` a turn of the event loop later.
+
+Why: the split of the echo by hop (`docs/migration-02-report.md` §27.4, `scripts/perf-hops.cjs`). With tabs pouring
+into a window the echo of a keystroke took 31–32 ms against 21–23 ms in legacy, and the whole difference was in one
+hop — from `sock.write` to the client reading the frame, 10.9–11.8 ms against 1.3–2.2 ms: the dispatcher was woken
+one turn of the event loop after the signal came, so the write waited for the next phase of input and output. The
+length of the write queue of the socket and the CPU profiles were the same in both daemons.
+
+The rule (design note §7a): the dispatcher is woken by a microtask after the callback that posted the signal, drains
+the inbox, and gives the event loop back when the inbox is empty. The budget of operations of Effect does not give
+the loop back any more. So a loop that waits for nothing, or a signal whose handling posts another one into the same
+drain, hangs the daemon instead of making a busy loop: every loop of Effect in `daemon/next` is listed with what it
+waits on (`test/unit/layers.test.mts`), the harness limits one drain to 10 000 signals, and the fibers started from
+callbacks run with the services of the program (`Effect.runForkWith`), so no fiber is on the default scheduler.

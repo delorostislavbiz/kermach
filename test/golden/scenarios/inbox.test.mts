@@ -11,10 +11,13 @@ import { connect, DATA, daemonLog, IMPL, sleep, startDaemon, teardown, waitFor, 
 const POURING = 3;
 const SECONDS = 5;
 /**
- * The limit of the largest length of the inbox. On the machine it was set on (06.12.2026) the peak of ten runs was
- * 11–15, in Node and in Electron; the journal line of a daemon that falls behind is at 1000 (D-010). The margin is
- * for a slower runner, not for a daemon that falls behind: one that applies a signal per turn of the event loop
- * grows by 100–500 signals a second under this load (report §26.1).
+ * The limit of the largest length of the inbox; the journal line of a daemon that falls behind is at 1000 (D-010).
+ * A daemon that applies a signal per turn of the event loop grows by 100–500 signals a second under this load
+ * (report §26.1). With the dispatcher woken by a microtask (docs/answers-03-r27.md §1, infra/Scheduler.ts) a signal
+ * is applied before the next callback can post one, and the peak is 0; on `setImmediate` it was 11–15. There is no
+ * lower bound for that reason — the fix removes the queue on purpose. That the probe is wired and that the load was
+ * there are checked by themselves: the daemon wrote the file, and the window got megabytes. That the probe counts is
+ * shown by test/domain/inbox-turns.test.mts, where 300 signals are posted in one turn.
  */
 const LIMIT = 300;
 const PEAK_FILE = path.join(DATA, 'inbox-peak.txt');
@@ -105,9 +108,11 @@ describe.skipIf(IMPL !== 'next')('the inbox of the daemon under pouring tabs (ne
     for (const sid of pouring) expect(got.get(sid) ?? 0, `data of ${sid}`).toBeGreaterThan(1024 * 1024);
     expect(keys).toBeGreaterThan(5);
 
-    const peak = Number(fs.readFileSync(PEAK_FILE, 'utf8'));
-    expect(peak).toBeGreaterThan(0);
-    expect(peak).toBeLessThan(LIMIT);
+    // The probe is wired: the daemon wrote the file, and what it holds is a length.
+    expect(fs.existsSync(PEAK_FILE), 'the daemon wrote no peak file').toBe(true);
+    const text = fs.readFileSync(PEAK_FILE, 'utf8');
+    expect(text).toMatch(/^\d+$/);
+    expect(Number(text)).toBeLessThan(LIMIT);
     // divergence: D-010 — the line of a daemon that falls behind is not in the journal.
     expect(daemonLog()).not.toMatch(/очередь демона/);
 

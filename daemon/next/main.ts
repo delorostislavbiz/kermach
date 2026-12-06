@@ -5,7 +5,7 @@
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
-import { Cause, Effect, Exit, Layer } from 'effect';
+import { Cause, Effect, Exit, Layer, Scheduler } from 'effect';
 import protocol from '../protocol.js';
 import platform from '../platform.js';
 import ownRoot from '../own-root.js';
@@ -17,6 +17,7 @@ import { Host, liveHost } from './infra/Host.ts';
 import { Log, openLog, type LogFn } from './infra/Log.ts';
 import { PipeServer, livePipeServer } from './infra/PipeServer.ts';
 import { ProcessTree, liveProcessTree } from './infra/ProcessTree.ts';
+import { daemonScheduler } from './infra/Scheduler.ts';
 import { DaemonProbe, inboxPeakProbe, noProbe } from './infra/Probe.ts';
 import { Pty, livePty } from './infra/Pty.ts';
 import { Screens, liveScreens } from './infra/Screen.ts';
@@ -105,9 +106,11 @@ const DaemonLive = Layer.mergeAll(
   Layer.succeed(HookFilesService, makeHookFiles({ log, dataDir: DATA_DIR, scripts: SCRIPTS })),
 );
 
-// One runtime at the entry point (plan 7.4).
+// One runtime at the entry point (plan 7.4), and one scheduler for every fiber of it (infra/Scheduler.ts): the
+// fibers the program forks take it from the context of the program.
 Effect.runFork(
   Effect.exit(daemon.pipe(Effect.provide(DaemonLive))).pipe(
+    Effect.provideService(Scheduler.Scheduler, daemonScheduler),
     Effect.flatMap((exit) =>
       Effect.sync(() => {
         if (Exit.isSuccess(exit)) process.exit(0);
