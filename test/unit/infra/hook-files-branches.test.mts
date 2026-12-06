@@ -111,6 +111,13 @@ describe.skipIf(process.platform !== 'win32')('makeCodexHookArgs: where node is 
     const args = w.files.makeCodexHookArgs();
     const command = JSON.parse(/command=("(?:[^"\\]|\\.)*")/.exec(args[1] ?? '')?.[1] ?? '""') as string;
     const full = path.join(dir, 'node.exe').replace(/\\/g, '/');
+    // Which of the two branches a machine pins depends on its volume, so the run says it (docs/answers-03-r28.md §6).
+    // Straight to the stream: the run shows nothing a passing test writes through `console`.
+    process.stdout.write(
+      w.logs.length
+        ? 'hook-files-branches: this volume keeps no 8.3 names — the branch «& "path"» ran\n'
+        : 'hook-files-branches: this volume keeps 8.3 names — the short-name branch ran\n',
+    );
     if (w.logs.length) {
       // This volume keeps no 8.3 names.
       expect(w.logs).toEqual([

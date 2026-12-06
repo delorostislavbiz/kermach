@@ -255,6 +255,14 @@ output); and one journal line, at most once a minute, when more than 1000 signal
 should never fire. The inbox is not bounded: a bound means dropping output or pausing the pty, and legacy does
 neither.
 
+**The known cost of the single writer** (`docs/answers-03-r28.md` §3). A keystroke in a quiet tab is echoed 0.07 ms
+later than in legacy (0.325 → 0.395 ms, report §28.5). The split by hop (report §28.6) shows where: socket →
+`pty.write` is 0.03 ms in legacy and 0.10 ms in next, `onData` → `sock.write` is 0.00 ms and 0.02 ms — 0.09 ms
+together. That is what one signal costs on its way through the inbox, `update` and the interpreter of commands,
+twice per keystroke: the price of the single writer, not a defect. It is about 1/240 of a frame at 60 Hz. It is
+not chased; if someone wants it back, it goes on the list of what comes after the cutover, next to the lazy
+`Schema` of a hook body.
+
 **Facts from outside are never refused** (`docs/answers-03-r24.md` §1). The life table (`core/life.ts`) may refuse a
 decision of ours — a command, a timer, a rule. It cannot refuse a fact from outside: the exit of a process, the
 number of a process, the end of a write. The process is gone whatever the table says. A fact that comes in a stage
@@ -289,7 +297,8 @@ finalizer order). The `Pty` release of a tab Scope waits for the pid with the sa
 **Defects [B].** `update` is meant to be total, but a bug in it or in a command must not end the single dispatcher
 fiber — the daemon would hang with every tab in it. Each signal is applied under a defect guard: the failure is
 logged as `необработанная ошибка: …` (as legacy does after the start, t116), the previous model is kept, the
-dispatcher goes on. Before the pipe is taken a failure is still `упал: …` and exit, as today. Domain test: an
+dispatcher goes on. Before the daemon serves (`host.serving()`) a failure is `упал: …` and exit with code 1 — also after the pipe is
+taken, where legacy only writes a line (D-011). Domain test: an
 injected throwing step, after which the daemon keeps answering.
 
 **Timers have one source of truth [D].** `Tab.timers` in the model and the keys of the tab's `FiberMap` must agree:
