@@ -1,6 +1,6 @@
 // Measurements, not a check of behaviour (plan 7.6; plan 03 S9): the memory of the daemon without tabs and with ten,
 // how fast large output of a terminal reaches a subscriber, how long one typed character takes to come back — on a
-// quiet daemon and while three other tabs pour output. Skipped in a usual run; asked for with GOLDEN_PERF=1. The
+// quiet daemon, while three other tabs pour output, and the same with a window on each of them. Skipped in a usual run; asked for with GOLDEN_PERF=1. The
 // numbers are printed and written to GOLDEN_PERF_OUT (a JSON line per measurement, with the free memory of the
 // machine) to compare daemons on one machine: scripts/perf-abba.cjs runs two of them in turn.
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
@@ -217,6 +217,42 @@ describe.skipIf(!ON)(`daemon memory, throughput and echo (${IMPL})`, { timeout: 
     });
     for (const s of [sid, ...pouring]) void c.request('kill', { sid: s }).catch(() => {});
     // A daemon that fell behind has a long queue before these kills: it is stopped by the teardown.
+    if (!missed)
+      expect(await waitFor(async () => (await c.request('list', {})).sessions.length === 0, 20000, 100)).toBe(true);
+  });
+
+  // docs/answers-03-r26.md §2: the same with a window on every pouring tab — the case of a user who looks at the tabs
+  // that pour. Here the daemon also sends every chunk to this client, so the process of the test is a part of what
+  // is measured: the number compares two daemons under one client, it is not the delay of the daemon alone.
+  it(`the same while ${POURING} other tabs pour output and a window is attached to each`, async () => {
+    const pouring: string[] = [];
+    for (let i = 0; i < POURING; i++) {
+      const sid = (await c.request('create', nodeTab(POUR))).session.sid;
+      pouring.push(sid);
+      got.set(sid, { bytes: 0, tail: '', on: null });
+      await c.request('attach', { sid, cols: 120, rows: 30 });
+    }
+    const bytes = (): number[] => pouring.map((sid) => got.get(sid)!.bytes);
+    expect(await waitFor(async () => bytes().every((n) => n > 1024 * 1024), 30000, 100)).toBe(true);
+    const { sid, g } = await echoTab();
+    const before = bytes();
+    const t0 = performance.now();
+    const { times, missed } = await echoTimes(sid, g, 5000);
+    const ms = performance.now() - t0;
+    const poured = bytes().map((n, i) => n - before[i]!);
+    // Every window got output from the first keystroke to the last: megabytes, not a trickle.
+    expect(Math.min(...poured), `bytes each window got during the echo: ${poured.join(' ')}`).toBeGreaterThan(
+      1024 * 1024,
+    );
+    report('echo-pouring-attached', {
+      ...quantiles(times),
+      missed,
+      pouring: POURING,
+      // What this client read from the pouring tabs.
+      clientMbPerS: Math.round((poured.reduce((a, b) => a + b, 0) / 1048576 / (ms / 1000)) * 10) / 10,
+      privateMb: procStats(daemon.pid)?.privateMb ?? 0,
+    });
+    for (const s of [sid, ...pouring]) void c.request('kill', { sid: s }).catch(() => {});
     if (!missed)
       expect(await waitFor(async () => (await c.request('list', {})).sessions.length === 0, 20000, 100)).toBe(true);
   });
