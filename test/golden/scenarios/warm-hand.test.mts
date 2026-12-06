@@ -171,6 +171,11 @@ describe(`cache warm: claude started by hand, the skip mark (${IMPL})`, { timeou
 
     expect(await post({ hook_event_name: 'UserPromptSubmit', prompt: 'a long question' })).toBe(200);
     expect(await waitFor(async () => (await info(sid)).state === 'working')).toBe(true);
+    // As in the case above: a warm decided just before the turn began is in flight, and its line is waited for
+    // before the count is read; what the case says is that no warm is decided while Claude answers or asks.
+    const decided = (): number => daemonLog().split(`терминал ${sid}: прогрев кеша, `).length - 1;
+    const d = decided();
+    expect(await waitFor(() => warmed(TAB_LOGS) >= d, 15000, 100)).toBe(true);
     const n = warmed(TAB_LOGS);
     expect(await skipped(sid, 'answer')).toBe(true);
     expect(
@@ -178,6 +183,7 @@ describe(`cache warm: claude started by hand, the skip mark (${IMPL})`, { timeou
     ).toBe(200);
     expect(await waitFor(async () => (await info(sid)).state === 'waiting')).toBe(true);
     expect(await skipped(sid, 'ask')).toBe(true);
+    expect(decided()).toBe(d);
     expect(warmed(TAB_LOGS)).toBe(n);
 
     // The turn ends: the warm goes again and the mark says so.
