@@ -13,7 +13,8 @@
     "build:daemon": "vp pack",
     "test:smoke": "node test/smoke/run.cjs && node test/smoke/run-update.cjs && node test/smoke/run-theme.cjs",
     "dist:win": "node build/stage.mts",
-    "test:golden": "node test/golden/ported.cjs"
+    "test:golden": "node test/golden/ported.cjs",
+    "prepare": "effect-tsgo patch --typescript"
   },
   "dependencies": {
     "@xterm/addon-fit": "0.11.0",
@@ -26,6 +27,7 @@
     "node-pty": "1.2.0-beta.19"
   },
   "devDependencies": {
+    "@effect/tsgo": "0.74.2",
     "@types/node": "^24.19.4",
     "electron": "45.6.1",
     "typescript": "^7.0.2",
