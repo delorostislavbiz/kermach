@@ -6,7 +6,7 @@
 // «упал: Error: …»; it gives the error itself now, as legacy does.
 import { afterAll, describe, expect, it } from 'vite-plus/test';
 import path from 'node:path';
-import { daemonLog, ROOT, startDaemon, teardown } from '../harness.ts';
+import { connect, daemonLog, IMPL, pipeGone, ROOT, startDaemon, teardown } from '../harness.ts';
 
 const ENTRY = path.join(ROOT, 'test', 'golden', 'fail-start.cjs');
 const ended = (d: ReturnType<typeof startDaemon>): Promise<number | null | 'still runs'> =>
@@ -33,5 +33,39 @@ describe('a daemon that cannot start', { timeout: 60000 }, () => {
     const log = daemonLog().slice(before);
     expect(log).toMatch(/\] упал: модуль node-pty не загрузился — Cannot find module 'node-pty'\r?$/m);
     expect(log.match(/\] упал: /g)?.length).toBe(1);
+  });
+
+  // divergence: D-011 (docs/answers-03-r28.md §2). The next daemon has taken the pipe and serves nothing yet, so an
+  // unknown error there is a failed start: «упал», code 1, and the pipe is free for the daemon started next. Legacy
+  // has swapped its handler of the start at the end of its file: it writes the error and goes on.
+  it('an error from a callback before the daemon serves: next ends with «упал» and frees the pipe (D-011)', async () => {
+    const before = daemonLog().length;
+    const d = startDaemon({ entry: ENTRY, env: { GOLDEN_FAIL: 'late' } });
+    if (IMPL === 'next') {
+      expect(await ended(d)).toBe(1);
+      const log = daemonLog().slice(before);
+      // The pipe was taken when the error came: the daemon did not leave as «the pipe is busy».
+      expect(log).toMatch(/\] необработанная ошибка: Error: GOLDEN-START-FAIL-LATE\r?\n\s+at /);
+      expect(log).toMatch(/\] упал: GOLDEN-START-FAIL-LATE\r?$/m);
+      expect(log.match(/\] упал: /g)?.length).toBe(1);
+      expect(log).not.toMatch(/\] слушаю /);
+      expect(await pipeGone()).toBe(true);
+      // A daemon started on the same pipe takes it and serves.
+      const at = daemonLog().length;
+      startDaemon();
+      const c = await connect();
+      expect(Array.isArray((await c.request('list', {})).sessions)).toBe(true);
+      expect(daemonLog().slice(at)).toMatch(/\] слушаю /);
+      await c.request('shutdown', {}).catch(() => {});
+      c.close();
+    } else {
+      const c = await connect();
+      const log = daemonLog().slice(before);
+      expect(log).toMatch(/\] необработанная ошибка: Error: GOLDEN-START-FAIL-LATE\r?\n\s+at /);
+      expect(log).not.toMatch(/\] упал: /);
+      expect(Array.isArray((await c.request('list', {})).sessions)).toBe(true);
+      await c.request('shutdown', {}).catch(() => {});
+      c.close();
+    }
   });
 });

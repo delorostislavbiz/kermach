@@ -2,9 +2,30 @@
 // place of the daemon, which makes the start of the daemon fail and then loads the real daemon (GOLDEN_REAL_ENTRY)
 // into the same process.
 //   GOLDEN_FAIL=throw   — an error nobody catches while the daemon starts: the receiver of hooks cannot be made;
-//   GOLDEN_FAIL=module  — the module GOLDEN_FAIL_MODULE cannot be found.
+//   GOLDEN_FAIL=module  — the module GOLDEN_FAIL_MODULE cannot be found;
+//   GOLDEN_FAIL=late    — an error nobody catches, thrown from a callback while the receiver of hooks is being put
+//                         on its port (divergence D-011).
 'use strict';
 const Module = require('module');
+
+if (process.env.GOLDEN_FAIL === 'late') {
+  // The receiver of hooks is the only server put on a number of a port. A tick queued before the real `listen` runs
+  // before its «listening», so the error comes while the daemon waits for the port. The next daemon has taken the
+  // pipe by then and serves nothing yet; legacy has swapped its handler of the start already and has not taken the
+  // pipe.
+  const net = require('net');
+  const listen = net.Server.prototype.listen;
+  let once = false;
+  net.Server.prototype.listen = function (...a) {
+    if (!once && typeof a[0] === 'number') {
+      once = true;
+      process.nextTick(() => {
+        throw new Error('GOLDEN-START-FAIL-LATE');
+      });
+    }
+    return listen.apply(this, a);
+  };
+}
 
 if (process.env.GOLDEN_FAIL === 'throw') {
   // The receiver of hooks cannot be made: both daemons make it while they start, after the journal is open and
