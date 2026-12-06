@@ -122,7 +122,10 @@ export const daemon = Effect.gen(function* () {
   const scope = yield* Scope.make();
   const loops = yield* FiberMap.make<string>().pipe(Scope.provide(scope));
   const fork = yield* FiberMap.runtime(loops)<never>();
-  const stop = (name: string): void => void Effect.runFork(FiberMap.remove(loops, name));
+  // A fiber started from a callback runs with the services of the program — its scheduler above all — and not with
+  // the defaults of `Effect.runFork` (docs/answers-03-r27.md §1.1): one daemon, one regime.
+  const runFork = Effect.runForkWith(yield* Effect.context<never>());
+  const stop = (name: string): void => void runFork(FiberMap.remove(loops, name));
   const stopped = yield* Deferred.make<void>();
   // One writer (docs/answers-03-s6b.md §3): these collections and the cells `sleepMin` and `shuttingDown` change only
   // in a turn of the dispatcher. The probe of the tests reports a write outside one as a defect.
@@ -447,7 +450,7 @@ export const daemon = Effect.gen(function* () {
    * the journal got the line of an unhandled error, and it still does.
    */
   const whenPid = (known: Deferred.Deferred<void, unknown>, then: () => void): void =>
-    void Effect.runFork(
+    void runFork(
       Deferred.await(known).pipe(
         Effect.match({
           onSuccess: then,

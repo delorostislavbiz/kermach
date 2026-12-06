@@ -47,6 +47,9 @@ export const makeTabRuntime = (
     const scope = yield* Scope.make();
     const fibers = yield* FiberMap.make<string>().pipe(Scope.provide(scope));
     const fork = yield* FiberMap.runtime(fibers)<never>();
+    // A fiber started from a callback runs with the services of the program — its scheduler above all — and not with
+    // the defaults of `Effect.runFork` (docs/answers-03-r27.md §1.1): one daemon, one regime.
+    const runFork = Effect.runForkWith(yield* Effect.context<never>());
     const live = new Map<string, { readonly token: number; readonly every: boolean }>();
     let starts = 0;
     let closed = false;
@@ -85,7 +88,7 @@ export const makeTabRuntime = (
       },
       cancel: (name) => {
         if (!live.delete(name)) return;
-        Effect.runFork(FiberMap.remove(fibers, name));
+        runFork(FiberMap.remove(fibers, name));
       },
       has: (name) => live.has(name),
       names: () => [...live.keys()],
