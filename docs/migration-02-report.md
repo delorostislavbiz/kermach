@@ -2270,3 +2270,86 @@ A push to the branch runs `ci` only: `release-win` (the scenarios twice, the ins
 
 I wait for the verdict of the soak. The second half of S10 — the old daemon leaving the shipped app, the frozen copy,
 the removal of `KERMACH_DAEMON_IMPL`, ADR 0005 — is not started.
+
+---
+
+## 30. The answers to the note of 07.12 applied (`docs/answers-03-channel.md`) — in progress
+
+This section is written in the order of §3 of the answers. **30.1 and 30.2 are reported first, before anything else is
+built** (§3 item 2). The rest (30.3 on) follows in later commits.
+
+### 30.1 `@types/node` back to 24
+
+`bab378d`: `@types/node` is `^24.19.4` again, a commit of its own; `daemon/claude-statusline.js` and
+`daemon/codex-hook.js` are not touched. Typecheck: `daemon` 0, `daemon/next` 0, `test/domain` 0. The rule (the types
+follow the Node major inside the pinned Electron) is in the new `CONTRIBUTING.md`, section Dependencies: `package.json`
+has no comments. pnpm 12.26.0 and effect 4.2.1 stay.
+
+### 30.2 What the bundled daemon did on the owner's machine, and which prereleases carry it
+
+Read only. Nothing in the stable folder was changed. Sources: `logs/daemon.log`, `logs/main.log` and `main.old.log` of
+the stable folder (`%APPDATA%/Kermach`), `logs/main.log` of `%APPDATA%/Kermach-Next`, file times. Local time (UTC+1).
+
+**One thing the answers expected is not so:** the «слушаю …» line does not name the install folder. It reads
+«режим node, папка <home>, родитель <pid>» for every daemon, stable or next: «папка» is the working folder. A next
+daemon was told from a stable one by who was running: the stable `main.log` writes «запустил его сам» when the stable
+window started the daemon, and the times of the Kermach-Next runs are in its own `main.log`.
+
+**(a) Did a next daemon serve on the stable pipe? Yes.**
+
+| When (06–07.12) | Daemons on `kermach-<user>` | Started by | What they did |
+|---|---|---|---|
+| 06.12 22:43:43 – 22:45:19 | four, 10 s each (pids 5436, 11780, 11432, 30156) | Kermach-Next window (pid 21068), stable app closed at 22:43:44 | no client; «нет ни терминалов, ни окон — выхожу». The Next window: «демон не ответил за 10 с» three times |
+| **06.12 22:45:24 – 23:00:12** | **one, pid 47180** | the same Kermach-Next window, 4 s before it quit | **served the stable window** (below) |
+| 07.12 00:35 – 00:39 | none listening; 90 exits «канал занят другим демоном» | Kermach-Next window (pid 24912, a local build of the working tree before the fix) | the stable daemon held the pipe, so each next daemon left at once |
+| 07.12 00:41:14 – 00:48:51 | sixteen, 10 s each, every 30 s | not established: no stable and no next window has a line in those minutes (the owner was reinstalling Kermach-Next) | no client. The last one (pid 28988, 00:48:41) wrote `daemon.key` and `hooks-settings.json` |
+
+Before 06.12 22:43 there is no such trace: the stable daemon held the pipe all the time the stable app was open.
+
+**(b) Did a stable window ever work on it? Yes, for 15 minutes.** The stable app started at 22:45:32 and found a daemon
+already listening (pid 47180, started at 22:45:24 by the Kermach-Next window): its `main.log` says «подключился к
+демону, pid 47180» without «запустил его сам». On that daemon the stable window opened four Claude tabs in the owner's
+project (22:45:46–47) and worked in one of them until 23:00. At 23:00:11 the daemon was stopped: that was the test run
+of the executor on the stable pipe (the lost isolation lines of `harness.ts`, to be told in 30.x), not the daemon's own
+doing. The four tabs died with it; their conversations are on the disk.
+
+**(c) Did it rotate the stable `sessions.json`? Not provable either way; one file it did write is still there.**
+
+| File in the stable folder | Now | Reading |
+|---|---|---|
+| `sessions.json` | absent | no tab is open in the stable app now |
+| `sessions.previous.json` | 1836 bytes, 06.12 23:15:12 | written by a stable daemon (pid 27464, started by the stable window) |
+| `daemon.key` | 07.12 00:48:41 | written by the last next daemon on the stable side (pid 28988) |
+| `hooks-settings.json` | 07.12 00:48:41 | **points at `…/Programs/Kermach-Next/resources/app/daemon/claude-statusline.js`**: a next daemon wrote it. The next stable daemon rewrites both files at its start |
+
+The next daemon of 22:45–23:00 had five terminals, so it wrote a `sessions.json` there; the file was rewritten since by
+stable daemons, and no copy of that time is left. The stable `settings.json` was last changed at 21:26 on 06.12, before all of this; the daemon does not
+write `projects.json` or `windows.json`.
+
+**Which prereleases carry it.** The installer of every prerelease was downloaded and `dist/daemon-next.cjs` taken out
+of it (7-Zip):
+
+| Prerelease | Commit | `dist/daemon-next.cjs` | Inlined `package.json` | Daemon goes to the stable pipe |
+|---|---|---|---|---|
+| `next-v1.0.9-1` | `4642f5c` | not shipped (legacy daemon, reads the file from the disk) | no | no |
+| `next-v1.0.9-2` | `5fff524` | 337,478 bytes | yes, `productName: Kermach`, no `channel` | **yes** |
+| `next-v1.0.9-2.1` | `a58f0e7` | 437,392 bytes | yes | **yes** |
+| `next-v1.0.9-3` | `a83d0a6` | 660,090 bytes | yes | **yes** |
+| `next-v1.0.9-3.1` | `e27abd5` | 664,508 bytes | yes | **yes** |
+| `next-v1.0.9-4` | `e27abd5` | 664,508 bytes | yes | **yes** |
+
+In each of the five, `channelOf` reads `require_package()`, the inlined copy; the `package.json` of the installed app
+does say `"channel": "next"`.
+
+**The commit.** `e5fb422` (01.12, plan 02 §5.3) wrote `require('../package.json')` into `channelOf`: correct for the
+legacy daemon, which is not bundled. It became a defect of a shipped app with `79a6bf9` (03.12, S1): the bundled
+Effect daemon became the default in channel `next`. `-2` (04.12) is the first prerelease with both.
+
+**What this means for the soak hours.** No installed prerelease ever ran the next daemon in its own channel. The hours
+on the next daemon that exist are from the source tree with `KERMACH_CHANNEL=next` in the environment (03.12–04.12,
+the memory line of 03.12 22:17), where the variable wins over the file. The Kermach-Next `daemon.log` has no line
+between 04.12 15:09 and 07.12 00:51 (the first local build with `bf25228`). `soak-log.md` gets this in 30.x.
+
+**For the owner of the machine to decide** (the advice of §2.2 of the answers): the notes of `-2`, `-2.1`, `-3`,
+`-3.1`, `-4` say "broken: the daemon takes the stable app's pipe and data folder; do not install", and their
+installers are removed. The executor has not touched the releases.
