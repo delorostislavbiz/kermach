@@ -26,6 +26,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 fs.rmSync(APP, { recursive: true, force: true });
 fs.mkdirSync(path.join(APP, 'node_modules'), { recursive: true });
 fs.cpSync(path.join(SRC, 'daemon'), path.join(APP, 'daemon'), { recursive: true });
+// [kermach-next] D-012: the daemon tells its channel by the package.json one level above it, and a file that cannot
+// be read is an error, not "stable". The copy gets the file of the tree it was copied from.
+if (!OLD) fs.copyFileSync(path.join(ROOT, 'package.json'), path.join(APP, 'package.json'));
 fs.cpSync(path.join(ROOT, 'node_modules', 'node-pty'), path.join(APP, 'node_modules', 'node-pty'), { recursive: true });
 fs.symlinkSync(path.join(ROOT, 'node_modules', '@xterm'), path.join(APP, 'node_modules', '@xterm'), 'junction');
 fs.mkdirSync(DATA, { recursive: true });

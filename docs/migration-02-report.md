@@ -2602,3 +2602,62 @@ environment of its tab. `main/tray.js` and `main/stop-all.js` load `daemon/proto
   `isolation-guard`, `basics`, `channel-arg`: 23 of 23 on next and on legacy. Unit: 1105 of 1105.
 - **Not checked:** the window's error box (it needs a window on the screen; the branch is five lines); an installed
   app end to end — that is `smoke-install` on the real names, next.
+
+### 30.10 `smoke-install` on the real names (answers channel §2.1 (4), answers r30 §5)
+
+`build/smoke-install.cjs`, step 3d. The installed app is started with **no** `KERMACH_PIPE`, **no** `KERMACH_DATA`
+and no `KERMACH_CHANNEL` in its environment (`guard.scrub`), so it has to find its own names. It runs only when
+`GITHUB_ACTIONS` is `true` — the script as a whole needs `CI=true` already — and it is the one exception of the
+shared guard. It starts only on a runner that has no `%APPDATA%\Kermach`, no `%APPDATA%\Kermach-Next` and no pipe
+`kermach-<user>`; otherwise it fails one check and touches nothing.
+
+Three runs, each: the installed client starts the daemon, opens a `cmd` tab, writes a line and reads it back, then a
+second client finds the daemon and stops it.
+
+| Run | The stable side | Checked besides the common part |
+|---|---|---|
+| (a) | none | no stable data folder was created; nothing listens on `kermach-<user>` |
+| (b) | a stable data folder with five marker files (`daemon.key`, `hooks-settings.json`, `sessions.json`, `logs/daemon.log`, `logs/main.log`) | sha256 of every file and the list of files are the same after the run; nothing listens on `kermach-<user>` |
+| (c) | the folder of (b) and a stand-in listener on `kermach-<user>` | the hashes again; the stand-in saw **no connection**; after it is stopped nothing listens on `kermach-<user>` |
+
+The common part of each run: a terminal opens through the installed client; the installed code is in channel `next`;
+the client is aimed at `kermach-next-<user>` and the data folder is `Kermach-Next`; exactly one process
+`dist/daemon-next.cjs`, and its command line carries `--channel next`; the pipe `kermach-next-<user>` is in the list
+of pipes; the journal in `Kermach-Next` has «слушаю \\.\pipe\kermach-next-<user>»; after the stop no process of the
+install folder is left and the pipe is gone. At the end the two folders made here are removed.
+
+On `-2`…`-4` run (a) would have failed at "the pipe kermach-next-<user> is there" and at the journal, and run (b) at
+the hashes (`daemon.key` and `hooks-settings.json` rewritten).
+
+**Not run on the owner's machine**, by design. The proof is the run of `release-win` on the runner; its result is in
+30.12.
+
+### 30.11 Effect 4.2.1: the full list, and why the long runs are not needed (answers r30 §5)
+
+One command over the two npm tarballs (`effect/src`): **226 files changed, 13 added, 1 removed.** Crossed with the
+sources named in `dist/daemon-next.cjs.map` (82 files of effect are in the bundle): none of the added files is in
+the bundle; **13 changed files are.**
+
+| File | Code lines −/+ | What changed | On the path of a keystroke or of output? |
+|---|---|---|---|
+| `Scheduler.ts` | −1 +16 | a `MessageChannel` scheduler for hosts without `setImmediate` | no: the branch Node takes is untouched (30.4) |
+| `internal/effect.ts` | −1 +1 | an export | no |
+| `Equal.ts`, `Hash.ts`, `internal/equal.ts` | −2 +14 | `isDomReference`: before two plain objects are compared by structure, and before a plain object is hashed by structure, their prototype chains are walked to tell a DOM node or range | **measured: no** (below) |
+| `Array.ts` | −2 +1 | `sort`: an array that holds `undefined` goes through `sortWith` | no: `daemon/next` calls no `Array.sort` of effect |
+| `Iterable.ts` | −0 +12 | an iterator gets `return()` and remembers it is done | no |
+| `Record.ts` | −4 +6 | `filter`, `findFirst` read the value once | no |
+| `Predicate.ts` | 0 | comments | no |
+| `Schema.ts`, `SchemaAST.ts` | −57 +86 | `withDecodingDefaultKey`, type parameters, the AST of template literals | no: the daemon uses `Schema` for the sessions file and for the body of a hook (`core/protocol.ts`, `core/hook-body.ts`), not per keystroke; `hooks`, `persist` and `crooked-hooks` of the normal suite cover the decoding |
+| `BigDecimal.ts`, `internal/dateTime.ts` | −42 +61 | `normalized` as a property; date parts | no: not used by `daemon/next` |
+
+**The one change that could be on the path was measured, not argued.** `Equal` and `Hash` are used inside the
+runtime of effect, so reading `daemon/next` does not settle it. A copy of the bundle with a counter in
+`isDomReference` ran the scenarios `inbox` (keystrokes while tabs pour output) and `basics`: **0 calls** in each of
+the three daemons, from the start to the end. The new code is in the bundle and the daemon never reaches it.
+
+So nothing on the scheduler-sensitive path changed between 4.2.0 and 4.2.1, and by §5 of the answers the long runs
+(`perf-hops`, ABBA of `echo-pouring-attached` against a 4.2.0 build) are **not made**. The normal suite on 4.2.1,
+which includes `inbox`, is the check. This replaces the last list of 30.4, where the measurements stood as "not done".
+
+**The exclude entry** `minimumReleaseAgeExclude: effect@4.2.1` is still in `pnpm-workspace.yaml`: it goes after
+07.12 19:50 UTC, and `-5` is not asked for before that.

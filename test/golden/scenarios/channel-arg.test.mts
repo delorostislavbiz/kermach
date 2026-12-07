@@ -6,7 +6,6 @@
 // The prereleases -2 … -4 are the first case: the window says `next`, the package.json the daemon reads says stable.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vite-plus/test';
 import { createRequire } from 'node:module';
@@ -14,7 +13,9 @@ import { DATA, PIPE, ROOT, teardown } from '../harness.ts';
 
 const guard = createRequire(import.meta.url)('../../guard.cjs');
 const BUNDLE = path.join(ROOT, 'dist', 'daemon-next.cjs');
-const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-golden-arg-'));
+// The copies lie inside the folder of this test file: the harness makes it before the first test and removes it in
+// teardown. A folder of its own made on import would stay behind when every test here is skipped.
+const base = path.join(DATA, 'apps');
 let n = 0;
 
 /** Starts a copy of the bundle laid out as an installed app (or as a source tree) and waits for it to leave. */
@@ -45,7 +46,6 @@ function run(o: { pkg: string | null; args: string[]; installed?: boolean; env?:
 
 describe.runIf(fs.existsSync(BUNDLE))('the next daemon and the channel of its command line', { timeout: 60000 }, () => {
   afterAll(async () => {
-    fs.rmSync(base, { recursive: true, force: true });
     await teardown();
   });
 
