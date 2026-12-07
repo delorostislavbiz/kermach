@@ -5,7 +5,65 @@ scenario that is green on the legacy daemon first, then the fix. Memory of the d
 
 ## Checklist of a soak build
 
-The checklist of plan 02 §7.7, and since `docs/answers-03-s7-7.md` §3 one more line:
+One list (`docs/answers-03-r31.md` §1). The owner of the machine does what a line says; what the journals show is
+read by the executor and written under «Days». The journals: next — `%APPDATA%\Kermach-Next\logs\daemon.log` and
+`main.log`; stable — `%APPDATA%\Kermach\logs\`. The pipes: next — `kermach-next-<user>`; stable — `kermach-<user>`.
+
+### 1. At the install, before anything else: the three channel lines
+
+- [ ] **Stable running.** With the stable app open, install the build and open a terminal in Kermach-Next.
+      Look at: the tab opens; the next `daemon.log` has a new daemon that says «слушаю» on `kermach-next-<user>`;
+      the stable `daemon.log` has no line of that daemon.
+- [ ] **Stable closed.** Close the stable app and open one more terminal in Kermach-Next.
+      Look at: the tab opens; it is served by the same next daemon; no new line in the stable `daemon.log` from
+      these minutes, and no new daemon there.
+- [ ] **Stable started.** Start the stable app and open a terminal in it.
+      Look at: the stable `main.log` says it connected to a daemon of its own on `kermach-<user>`;
+      `hooks-settings.json` of the stable folder points into the stable app
+      (`TERMINALUS/app/resources/app/daemon/claude-statusline.js` on the owner's machine); nothing else in the
+      stable data folder changed in the minutes Kermach-Next ran alone.
+
+### 2. Every day
+
+- [ ] The memory line of the next daemon in the table below: working set, private, handles, uptime, tabs.
+- [ ] The next `daemon.log` has no line «очередь демона: … сигналов ждут разбора — демон не успевает» (D-010).
+      One such line is a finding.
+- [ ] No daemon whose journal just ends: the last lines of every daemon pid are a stop, an idle exit, a refusal to
+      start or «упал: …» (`answers-03-r30-2.md` §3.1).
+- [ ] Typing in a tab while at least three agents work in visible tabs feels like stable. A tab that feels laggier
+      is a finding.
+
+### 3. Once during the soak
+
+- [ ] Real Claude tabs and real Codex tabs do a real task.
+- [ ] The window is closed and opened again: the tabs are there, the agents went on working.
+- [ ] A reboot of the machine: the tabs come back and the conversations resume.
+- [ ] Sleep and wake of the machine: the tabs answer after it.
+- [ ] An hour of cache warm on a Claude tab: no two lines «прогрев кеша, …» for the same tab closer together than
+      the warm term of that tab. Two such lines are a finding.
+- [ ] An update over a running daemon: the installer is run over the running app (installing `-5` again counts);
+      the tabs return when the app is opened.
+- [ ] Stop All.
+- [ ] Stop of the daemon from the tray.
+- [ ] A clean exit: after quitting the app `main.log` shows a clean exit and no `Kermach-Next` process is left.
+- [ ] The two apps side by side all along: the stable app is used beside Kermach-Next on the days of the soak.
+- [ ] A Windows notification of Kermach-Next arrives (Electron 45; report §14: never checked by a test).
+
+### When the soak is over
+
+The verdict is the owner's word, given when all of these hold (`answers-03-r31.md` §2): at least three days of his
+normal work in the next app with real Claude and Codex tabs; every line of group 3 ticked at least once; the daily
+memory lines show no growth after the first day beyond what legacy shows; no finding open below. He may extend it;
+he does not shorten it.
+
+### Where each line came from
+
+Kept as it was written, layer by layer; the list above is what is worked from. The "1.6 times slower" of the r26
+layer is the number before the scheduler fix and is corrected two layers below it.
+
+The checklist of plan 02 §7.7 (real Claude and Codex tabs, close/reopen, reboot-resume, sleep/wake, cache warm over
+an hour, update over a running daemon, Stop All, stop of the daemon from the tray, side by side with stable), and
+since `docs/answers-03-s7-7.md` §3 one more line:
 
 - After quitting the app: `main.log` shows a clean exit and no `Kermach-Next` process is left.
 
