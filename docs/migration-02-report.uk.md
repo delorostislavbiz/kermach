@@ -2818,8 +2818,9 @@ supply-chain policies» і закінчується з 0; `pnpm install --lockfi
 
 CI на `f7f0d28`, обидва workflow: `ci` 47905271905 — `checks` і `golden` success (unit і domain 1415 пройшло,
 сценарії демона next 105 пройшло в Node і в Electron, `guard-proof: ok`); `release-win` 47905271933 — `installer`
-success, із кроком `smoke-install` на справжніх іменах. Встановлення в кожному завданні друкує «Lockfile passes
-supply-chain policies».
+success; `smoke-install` надрукував 93 рядки `ok` і жодного `FAIL`, серед них рядки кроку на справжніх іменах (клієнт
+цілиться в `kermach-next-runneradmin`, один демон Effect, запущений з `--channel next`). Встановлення в кожному
+завданні друкує «Lockfile passes supply-chain policies».
 
 ### 30.19 Щоденна програма власника і правило робочого дерева (відповіді r30-3 §2)
 
@@ -2850,7 +2851,10 @@ supply-chain policies».
 - **§3, перед відправленням**: `CONTRIBUTING.md`, «Before a push» — `pnpm run typecheck`, `pnpm run check`,
   `pnpm exec vp test run test/unit test/domain`, і чому `vp test run` без шляху не запускається на машині, де
   програма stable у вжитку.
-- **Українська копія §30** — у `docs/migration-02-report.uk.md`, один раз, цим комітом.
+- **Українська копія §30** — у `docs/migration-02-report.uk.md`, один раз. Це той самий зміст, зведений до
+  сьогоднішнього стану, а не копія рядок у рядок: посилання вперед розкрито, списки «ще не зроблено» опущено.
+  Англійський текст 30.1–30.12 лишено таким, яким його написано тоді; де він каже «not done yet» чи «to come»,
+  англійський 30.20 називає підрозділ, у якому це зроблено.
 - **Одне моє на машині власника:** `pnpm install` з 30.18 (5 с) запущено, коли стояв прапорець навантаження машини;
   прапорець я побачив у тому самому виводі. Більше нічого під ним не запускалося.
 

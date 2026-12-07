@@ -2273,10 +2273,11 @@ the removal of `KERMACH_DAEMON_IMPL`, ADR 0005 — is not started.
 
 ---
 
-## 30. The answers to the note of 07.12 applied (`docs/answers-03-channel.md`) — in progress
+## 30. The answers to the note of 07.12 applied (`docs/answers-03-channel.md`, `answers-03-r30.md`, `-r30-2.md`, `-r30-3.md`)
 
-This section is written in the order of §3 of the answers. **30.1 and 30.2 are reported first, before anything else is
-built** (§3 item 2). The rest (30.3 on) follows in later commits.
+This section is written in the order of §3 of the answers. **30.1 and 30.2 were reported first, before anything else
+was built** (§3 item 2). The rest (30.3 on) followed in later commits, and 30.1–30.12 stand as they were written at
+the time: where one says "not done yet" or "to come", the later subsection named in 30.20 has it.
 
 ### 30.1 `@types/node` back to 24
 
@@ -2846,8 +2847,9 @@ unchanged.
 
 CI on `f7f0d28`, both workflows: `ci` 47905271905 — `checks` and `golden` success (unit and domain 1415 passed, the
 scenarios of the next daemon 105 passed on Node and on Electron, `guard-proof: ok`); `release-win` 47905271933 —
-`installer` success, with the step of `smoke-install` on the real names. The install of each job prints «Lockfile
-passes supply-chain policies».
+`installer` success; `smoke-install` printed 93 lines `ok` and none `FAIL`, the ones of the step on the real names
+among them (the client aimed at `kermach-next-runneradmin`, one Effect daemon started with `--channel next`). The
+install of each job prints «Lockfile passes supply-chain policies».
 
 ### 30.19 The owner's everyday app and the working-tree rule (answers r30-3 §2)
 
@@ -2878,7 +2880,14 @@ Read only; nothing was started and nothing changed. `c21d0be`: the answer is in 
 - **§3, before a push**: `CONTRIBUTING.md`, «Before a push» — `pnpm run typecheck`, `pnpm run check`,
   `pnpm exec vp test run test/unit test/domain`, and why `vp test run` with no path is not run on a machine where
   the stable app is in use.
-- **The Ukrainian copy of §30** is in `docs/migration-02-report.uk.md`, once, with this commit.
+- **The Ukrainian copy of §30** is in `docs/migration-02-report.uk.md`, once, with this commit. It is the same
+  content brought to the state of today, not a line-for-line copy: forward references are resolved and the lists
+  "not done yet" are left out. Where the English text of 30.1–30.12 still speaks of the time it was written:
+  questions A and B of 30.3 were answered by `answers-03-r30.md` and built in 30.9; the measurements of 30.4 are not
+  needed (30.11); the step of `smoke-install` on the real names "not written yet" in 30.6 is 30.10; "not done" in
+  30.6 (the guard against the real defect) is 30.15 and 30.17; the starter of 00:41–00:48 "not established" in 30.2
+  is 30.7; the exclude entry "still there" in 30.4, 30.11 and 30.12 is removed (30.18); `hooks-settings.json` of
+  30.8 was read again at 20:58 and is unchanged.
 - **One thing of mine on the owner's machine:** the `pnpm install` of 30.18 (5 s) was started while the machine's
   load flag was set; I saw the flag in the same output. Nothing else was run under it.
 
