@@ -2779,7 +2779,8 @@ Actions (checked here: exit 2).
    50 ms) and **no daemon process seen** while it ran; and the run did not get as far as the net refusal.
 4. `harness.ts` is put back byte for byte, and `git status` sees no change.
 
-The result of the run is in 30.17.
+The result of the run is in 30.17. Step 3 as written here was wrong about where the run stops, and became two
+steps there.
 
 ### 30.16 The rest of answers r30-2 §3 and §5
 
@@ -2790,3 +2791,48 @@ The result of the run is in 30.17.
   idle line, no refusal and no «упал», is a finding.
 - **Daemon 27464, 06.12 23:17:37**: the owner of the machine is asked whether he ended it himself. His answer goes
   here and, if it is "no", into `soak-log.md` as unexplained.
+
+### 30.17 CI on `fb466d2`, `6ec911d`, `20ebb53`: two red runs of mine, then the proof
+
+- **`fb466d2`: `ci` red** (47868886273) at the unit step: 14 files of `test/domain` (30.13, the row in the table). I
+  had run `test/unit` only. `release-win` on it was green (47868885705). Fixed in `6ec911d`.
+- **`6ec911d`: `ci` red** (47870566899) at `guard-proof`, 2 of its checks; unit 1415 passed, `golden` green. The proof
+  as written in 30.15 was wrong about **where** the run stops. With the two lines removed the run was red, no pipe
+  `kermach-*` and no daemon — but the file did not even load: since D-012 (4) `daemon/protocol.js` refuses a working
+  tree that names nothing, before `assertIsolated` is ever asked. So the loss of 06.12 is now stopped one step
+  earlier, and step 3 of 30.15 is two steps in `20ebb53`:
+  - **3a, the two lines removed:** red, «из рабочего дерева канал не задан» in the output, no pipe, no daemon;
+  - **3b, the two lines replaced by `process.env.KERMACH_CHANNEL = 'stable'`** — what the process took itself for on
+    06.12, when nothing refused: `protocol.js` works out the stable pipe and folder, and `assertIsolated` has to stop
+    the scenario.
+- **`20ebb53`: `ci` green** (47872621351), `checks` and `golden`. The lines of `guard-proof` on the runner:
+
+```
+ok   before: no pipe kermach-* and no daemon on the runner
+ok   control: test/golden/scenarios/basics.test.mts as it is — exit 0
+ok   control: the watch saw the pipe of the scenario — kermach-golden-2296-mxdilzv7
+ok   control: the watch saw its daemon — 2 process(es)
+ok   harness.ts has the line «process.env.KERMACH_DATA = DATA;» exactly once — 1
+ok   harness.ts has the line «process.env.KERMACH_PIPE = PIPE;» exactly once — 1
+ok   only the two lines and their line ends are removed
+ok   the two lines can be replaced by a named channel
+ok   without the two lines: the run is red — exit 1
+ok   without the two lines: the refusal of the working-tree rule is in the output — 1 time(s)
+     the lines of the runner: Test Files  1 failed (1) | Tests  no tests
+ok   without the two lines: no pipe kermach-* was opened — none
+ok   without the two lines: no daemon was started — 0
+ok   without the two lines: the run stopped before the net refusal
+ok   the lines lost, channel stable: the run is red — exit 1
+ok   the lines lost, channel stable: the refusal of assertIsolated is in the output — 8 time(s)
+     the lines of the runner: Test Files  1 failed (1) | Tests  5 failed | 1 passed (6)
+ok   the lines lost, channel stable: no pipe kermach-* was opened — none
+ok   the lines lost, channel stable: no daemon was started — 0
+ok   the lines lost, channel stable: the run stopped before the net refusal
+ok   harness.ts is put back, byte for byte
+ok   git sees no change of harness.ts
+guard-proof: ok
+```
+
+  One test of the six passes in 3b; the file has one that starts no daemon («daemon.log has no unhandled errors»),
+  and the watch saw no pipe and no daemon during the whole run. `release-win` did not start on `6ec911d` and
+  `20ebb53`: neither touches the installer inputs of its path filter. Its last run is the green one on `fb466d2`.
