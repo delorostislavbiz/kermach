@@ -7,6 +7,13 @@ const path = require('path');
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\n');
 const pipe = String(process.env.KERMACH_PIPE || '');
 const data = String(process.env.KERMACH_DATA || '');
+// The shared guard of every entry point (docs/answers-03-r30.md §2), before the check of the names below.
+try {
+  require('../guard.cjs').assertIsolated({ pipe, data }, 'ensure-daemon-child');
+} catch (e) {
+  out({ ok: false, error: String(e && e.message), ms: 0 });
+  process.exit(2);
+}
 // Never the daemon of the user: only the pipe and the data folder of a golden test.
 if (!pipe.includes('kermach-golden-') || !data.includes('kermach-golden-')) {
   out({ ok: false, error: 'not the pipe and the data folder of a golden test', ms: 0 });

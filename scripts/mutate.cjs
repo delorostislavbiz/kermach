@@ -52,7 +52,8 @@ function run() {
       cwd: root,
       encoding: 'utf8',
       maxBuffer: 256 * 1024 * 1024,
-      env: { ...process.env, KERMACH_NO_LIFE_EDGES: '1' },
+      // The shared guard (docs/answers-03-r30.md §2): the suites get an environment that aims at no daemon.
+      env: { ...require('../test/guard.cjs').scrub(process.env), KERMACH_NO_LIFE_EDGES: '1' },
     },
   );
   // eslint-disable-next-line no-control-regex

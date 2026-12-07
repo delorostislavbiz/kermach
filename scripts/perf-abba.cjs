@@ -13,6 +13,9 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+// The shared guard (docs/answers-03-r30.md §2): the scenario gets an environment that aims at no daemon; its own
+// folder and pipe are set and checked by test/golden/harness.ts.
+const guard = require('../test/guard.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 const argv = process.argv.slice(2);
@@ -47,7 +50,7 @@ let n = 0;
 function once(side) {
   const file = path.join(TMP, `${++n}.jsonl`);
   const env = {
-    ...process.env,
+    ...guard.scrub(process.env),
     GOLDEN_PERF: '1',
     GOLDEN_PERF_OUT: file,
     GOLDEN_IMPL: side.impl,

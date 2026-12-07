@@ -21,7 +21,11 @@ export const DATA = path.join(os.tmpdir(), `kermach-golden-${randomBytes(6).toSt
 beforeAll(() => {
   fs.mkdirSync(DATA, { recursive: true });
 });
-export const PIPE = `\\\\.\\pipe\\kermach-golden-${process.pid}-${Date.now().toString(36)}`;
+// The shared guard of every test and script that starts a daemon or connects to a pipe (docs/answers-03-r30.md §2).
+// The real pipes of this user are closed to this process whatever the lines below do.
+const guard = require('../guard.cjs');
+guard.installNetGuard();
+export const PIPE: string = guard.mintPipe('golden');
 
 for (const k of Object.keys(process.env)) {
   if (/^(KERMACH|TERMINALUS)_(DATA|PIPE|CARD|CHANNEL|AUTOSTART|SOUND|HOOK_TOKEN|HOOK_PORT|TAB_KEY)$/.test(k))
@@ -32,23 +36,20 @@ process.env.KERMACH_PIPE = PIPE;
 
 /**
  * Refuses to go on unless the daemon and the client of this file are aimed at its own folder and pipe. Without the
- * two lines above a scenario talks to the daemon the developer works in: on 06.12.2026 a run stopped it three times.
+ * two lines above a scenario talks to the daemon the developer works in: on 06.12.2026 two runs stopped it four
+ * times (report §30.5). The rule itself is in test/guard.cjs, one for every entry point. Here it is tied to this
+ * file: the environment of the process still names DATA and PIPE, and the pipe a daemon gets is the one made above.
+ * A scenario may leave the data folder to the daemon (channel-next does), but then only under an APPDATA of its own
+ * in the temporary folder.
  */
-const REAL_APPDATA = process.env.APPDATA ?? '';
 function assertIsolated(env: Record<string, string | undefined>): void {
-  // A scenario may leave the data folder to the daemon (channel-next does), but then only under an APPDATA of its
-  // own in the temporary folder: the daemon picks its folder there, never in the real one.
-  const appdata = env.APPDATA ?? '';
-  const ownAppdata = appdata !== '' && appdata !== REAL_APPDATA && appdata.startsWith(os.tmpdir());
-  const bad =
-    process.env.KERMACH_DATA !== DATA ||
-    process.env.KERMACH_PIPE !== PIPE ||
-    !env.KERMACH_PIPE ||
-    !(env.KERMACH_DATA || ownAppdata);
-  if (bad || !/\\kermach-golden-[^\\]+$/.test(PIPE))
-    throw new Error(
-      `golden: not isolated, refusing to start (data ${String(env.KERMACH_DATA)}, pipe ${String(env.KERMACH_PIPE)})`,
-    );
+  const why: string =
+    process.env.KERMACH_DATA !== DATA || process.env.KERMACH_PIPE !== PIPE
+      ? 'the environment of the test process does not name its own folder and pipe'
+      : env.KERMACH_PIPE !== PIPE
+        ? `the pipe is not the one this file made: ${String(env.KERMACH_PIPE)}`
+        : guard.reason({ pipe: env.KERMACH_PIPE, data: env.KERMACH_DATA, appdata: env.APPDATA });
+  if (why) throw new Error(`golden: not isolated, refusing to start (${why})`);
 }
 
 // The journals of a scenario that fails are kept (docs/answers-03-r29.md §3): the data folder goes away with the
@@ -243,7 +244,19 @@ export function startDaemon(
 export async function connect(o: object = {}, ms = 15000): Promise<Client> {
   let c: Client | null = null;
   assertIsolated(process.env);
-  await waitFor(async () => (c = await client.connect(o).catch(() => null)), ms, 100);
+  // The client reads the pipe once, when daemon/protocol.js is first required: check what it really took.
+  const taken = String(require('../../daemon/protocol.js').PIPE);
+  if (taken !== PIPE) throw new Error(`golden: not isolated, refusing to connect (the client is aimed at ${taken})`);
+  // A test stops only what it started: `shutdown` and `kill` go only to the pipe this file made.
+  await waitFor(
+    async () =>
+      (c = await client.connect(o).then(
+        (made: Client) => guard.guardClient(made, PIPE),
+        () => null,
+      )),
+    ms,
+    100,
+  );
   if (!c) {
     // Diagnostics: what the daemons of this test file wrote last (the keys are never in the log) and which of the
     // started ones are still alive — a daemon that left because the pipe was busy says so in its last line.

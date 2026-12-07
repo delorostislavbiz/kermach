@@ -10,6 +10,8 @@
 'use strict';
 const fs = require('node:fs');
 const os = require('node:os');
+// The shared guard of every entry point that starts a daemon (docs/answers-03-r30.md §2).
+const guard = require('../test/guard.cjs');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 
@@ -49,7 +51,8 @@ async function once(side) {
   const id = ++n;
   const data = path.join(BASE, String(id));
   fs.mkdirSync(data, { recursive: true });
-  const pipe = `\\\\.\\pipe\\kermach-perf-start-${process.pid}-${id}`;
+  const pipe = guard.mintPipe('perf');
+  guard.assertIsolated({ pipe, data }, 'perf-start');
   const log = path.join(data, 'logs', 'daemon.log');
   let exited = false;
   const t0 = process.hrtime.bigint();

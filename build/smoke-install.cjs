@@ -27,7 +27,10 @@ const ID = JSON.parse(fs.readFileSync(path.join(ROOT, 'out', 'identity.json'), '
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-inst-'));
 const INST = path.join(base, 'inst');
 const DATA = path.join(base, 'data');
-const PIPE = `\\\\.\\pipe\\kermach-inst-${process.pid}`;
+// The shared guard of every entry point (docs/answers-03-r30.md §2): the pipe is made there, the folder is checked.
+const guard = require('../test/guard.cjs');
+const PIPE = guard.mintPipe('inst');
+guard.assertIsolated({ pipe: PIPE, data: DATA }, 'smoke-install');
 const EXE = path.join(INST, 'Kermach.exe');
 const APP = path.join(INST, 'resources', 'app');
 const UNKEY = `HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\${ID.product}`;

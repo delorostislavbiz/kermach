@@ -42,7 +42,13 @@ const stop = () => {
 };
 process.on('exit', stop);
 
-const env = { ...process.env, GOLDEN_IMPL: impl, GOLDEN_RUNTIME: 'node', WARM_RACE_OUT: out };
+// The shared guard (docs/answers-03-r30.md §2): the scenario gets an environment that aims at no daemon.
+const env = {
+  ...require('../test/guard.cjs').scrub(process.env),
+  GOLDEN_IMPL: impl,
+  GOLDEN_RUNTIME: 'node',
+  WARM_RACE_OUT: out,
+};
 if (file && file !== '-') env.GOLDEN_DAEMON_FILE = file;
 else delete env.GOLDEN_DAEMON_FILE;
 for (let i = 0; i < runs; i++) {

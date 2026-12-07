@@ -26,6 +26,12 @@ const ROOT = path.join(__dirname, '..', '..');
 const PHASE = process.env.SMOKE_PHASE || '1';
 process.env.KERMACH_DATA = process.env.SMOKE_DATA;
 process.env.KERMACH_PIPE = process.env.SMOKE_PIPE;
+// The shared guard of every entry point (docs/answers-03-r30.md §2): this run talks only to the pipe its runner made,
+// and stops only that one. Before anything of daemon/ is required.
+const guard = require('../guard.cjs');
+guard.assertIsolated({ pipe: process.env.KERMACH_PIPE, data: process.env.KERMACH_DATA }, 'app-smoke');
+guard.installNetGuard();
+guard.adopt(String(process.env.KERMACH_PIPE));
 process.env.KERMACH_CODEX_LIMITS = '0';
 process.env.KERMACH_AGENT_LIMITS = '0';
 for (const k of ['KERMACH_SOUND', 'KERMACH_AUTOSTART', 'KERMACH_CARD', 'TERMINALUS_CARD', 'ELECTRON_RUN_AS_NODE'])
@@ -77,6 +83,7 @@ app.whenReady().then(async () => {
     let c = null;
     for (let i = 0; i < 60 && !c; i++) {
       c = await client.connect({ log: () => {} });
+      if (c) guard.guardClient(c, process.env.KERMACH_PIPE);
       if (!c) await sleep(500);
     }
     check('daemon pipe is there within 30 s', !!c);

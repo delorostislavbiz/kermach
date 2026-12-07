@@ -19,6 +19,9 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+// The shared guard (docs/answers-03-r30.md §2): the scenario gets an environment that aims at no daemon; its own
+// folder and pipe are set and checked by test/golden/harness.ts.
+const guard = require('../test/guard.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 const commit = process.argv[2] || 'HEAD';
@@ -156,7 +159,7 @@ try {
     fs.rmSync(daemonMarks, { force: true });
     fs.rmSync(clientMarks, { force: true });
     run(process.execPath, [vp, 'test', 'run', 'test/golden/scenarios/hops.test.mts', '--maxWorkers=1'], ROOT, {
-      ...process.env,
+      ...guard.scrub(process.env),
       GOLDEN_HOPS: '1',
       GOLDEN_HOPS_ROUNDS: String(rounds),
       GOLDEN_HOPS_DAEMON: daemonMarks,

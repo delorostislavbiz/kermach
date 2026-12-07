@@ -4,6 +4,12 @@
 // Prints one line: `stopped`, `not running`, or `failed: <why>`.
 'use strict';
 const path = require('path');
+const guard = require('../guard.cjs');
+// A test stops only what it started (docs/answers-03-r30.md §2): the pipe is a test pipe the runner made and handed
+// over. Checked before daemon/protocol.js reads the environment.
+guard.assertIsolated({ pipe: process.env.KERMACH_PIPE, data: process.env.KERMACH_DATA }, 'stop-daemon');
+guard.installNetGuard();
+const PIPE = guard.adopt(String(process.env.KERMACH_PIPE));
 const client = require(path.join(__dirname, '..', '..', 'daemon', 'client.js'));
 
 const end = (line) => {
@@ -15,6 +21,7 @@ client
   .connect({ log: () => {} })
   .then(async (c) => {
     if (!c) return end('not running');
+    guard.guardClient(c, PIPE);
     const left = (await c.request('list', {})).sessions.length;
     await c.request('shutdown', {}).catch(() => {});
     end(`stopped (terminals it still had: ${left})`);

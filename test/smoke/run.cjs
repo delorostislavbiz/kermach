@@ -13,8 +13,11 @@ const data = path.join(base, 'data');
 const project = path.join(base, 'project');
 fs.mkdirSync(data);
 fs.mkdirSync(project);
-const pipe = `\\\\.\\pipe\\kermach-smoke-${process.pid}`;
-const env = { ...process.env, SMOKE_DATA: data, SMOKE_PIPE: pipe, SMOKE_PROJECT: project };
+// The shared guard of every entry point (docs/answers-03-r30.md §2): the pipe is made there, the folder is checked.
+const guard = require('../guard.cjs');
+const pipe = guard.mintPipe('smoke');
+guard.assertIsolated({ pipe, data }, 'smoke');
+const env = { ...guard.scrub(process.env), SMOKE_DATA: data, SMOKE_PIPE: pipe, SMOKE_PROJECT: project };
 delete env.ELECTRON_RUN_AS_NODE;
 
 let failed = false;

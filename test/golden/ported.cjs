@@ -8,6 +8,10 @@ const path = require('path');
 const { spawnSync, execFileSync } = require('child_process');
 
 const DIR = path.join(__dirname, 'ported');
+// The shared guard of every entry point (docs/answers-03-r30.md §2). A ported check names its pipe and its folder
+// itself and reads nothing from here, so the guard goes into every Node process of the check: there net.connect and
+// server.listen refuse the real pipes of this user.
+const guard = require('../guard.cjs');
 /** name, runtime, entry, args. One line per entry point; a check may have several. */
 const CHECKS = [
   ['t85-daemon', 'node', 'check.js'],
@@ -125,6 +129,7 @@ for (const [name, runtime, entry, needs, screen] of todo) {
   if (OTHER && VIA_APP.includes(name)) env.KERMACH_DAEMON_ENTRY = OTHER;
   // electron-node: the Electron binary as Node (node-pty built for Electron), no window.
   if (runtime === 'electron-node') env.ELECTRON_RUN_AS_NODE = '1';
+  Object.assign(env, guard.childOptions(env));
   fs.mkdirSync(env.KERMACH_CHECK_DIR, { recursive: true });
   const t0 = Date.now();
   const r = spawnSync(

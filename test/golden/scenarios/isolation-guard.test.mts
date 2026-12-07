@@ -1,6 +1,7 @@
 // The stand refuses to start a daemon or to connect when its own folder and pipe are not the ones in the environment.
-// On 06.12.2026 an edit of harness.ts lost the two lines that set them, and three scenarios stopped the daemon the
-// developer was working in. Nothing is started here: the guard throws before the spawn and before the connect.
+// On 06.12.2026 an edit of harness.ts lost the two lines that set them, and two runs stopped the daemon the
+// developer was working in four times (report §30.5). Nothing is started here: the guard throws before the spawn and
+// before the connect.
 import { afterAll, afterEach, describe, expect, it } from 'vite-plus/test';
 import { connect, DATA, PIPE, startDaemon, teardown } from '../harness.ts';
 

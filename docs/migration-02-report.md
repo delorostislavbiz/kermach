@@ -2439,3 +2439,123 @@ ever ran the next daemon in its own channel.
 - what else belongs to §30: the test run of 06.12 23:00 that stopped the owner's daemon (the lost isolation lines of
   `harness.ts`, the guard `assertIsolated`, the scenario `isolation-guard`), `check:env`, the journals of a failed
   scenario (answer r29 §3), the question of the tag `-3.1`; the Ukrainian copy of §30, once, at the end.
+
+### 30.5 The isolation of the tests: the account (answers r30 §2.1)
+
+Read only: the stable `daemon.log` and `main.log`, the transcripts of the executor's sessions (every command with
+`vp test`, `pnpm test`, `ported`, `smoke`, `perf-`, `warm-race`, `mutate` from 06.12 21:20 to 07.12 02:10 local),
+`git log -S`. Times are local (UTC+1).
+
+**No commit lost the isolation lines.** `git log -S"process.env.KERMACH_PIPE = PIPE" -- test/golden/harness.ts` names
+one commit, `de7eaa9` (01.12, the one that wrote them). They were lost in the **working tree**: on 06.12 at 21:26:19
+the executor ran a one-off script (`patch-harness-keep.cjs`, outside the repository) that replaced the text of
+`harness.ts` between two marks to add the journals of a failed scenario (answer r29 §3). The two lines
+`process.env.KERMACH_DATA = DATA` and `process.env.KERMACH_PIPE = PIPE` lay between the marks. A copy of the file
+taken at 21:24 still has them. `7197695` (07.12) is the commit that brought the changed file in, with the lines back.
+
+**Two runs reached a real pipe, four stops.** The comment of `assertIsolated` said three; the stop of 21:26 was not
+counted. Each stop is a line «остановка по просьбе клиента client» in the stable `daemon.log`.
+
+| Stop | Daemon on the stable pipe | What ran in it | The run |
+|---|---|---|---|
+| 21:26:28 | pid 5692, legacy, up since 27.11 | 11 Claude tabs in five projects of the owner | 21:26:19: the patch, then `vp test run zz-keep-b zz-keep-a`, in one command |
+| 23:00:11 | pid 47180, **next** (the installed `-4`, §30.2) | 4 Claude tabs of one project; plus a `cmd.exe` tab in `Temp` opened at 23:00:10 — the scenario's own tab | 22:59:59: `vp test run zz-keep-b zz-keep-a basics` |
+| 23:00:23 | pid 46096, started at 23:00:12 after the stop | no tabs | the same run, the next file |
+| 23:00:25 | pid 50932, started at 23:00:24 | no tabs | the same run, the third file |
+
+So 15 tabs with agents died of the tests, in two runs, both on 06.12, both from the same uncommitted file. Their
+conversations are listed for the owner with the folders (`claude --resume`): 11 at 21:26, the same four of one
+project again at 23:00.
+
+**No other run reached a real pipe.** Between 21:26 and 22:59 no test was run. After 23:00 the next runs with a
+daemon were at 01:46 and 02:07 on 07.12 (`isolation-guard`, `channel-next`), with the lines back and the guard in.
+
+**Not established:**
+
+- who ended daemon 27464 at 23:17:37 (one Claude tab; no stop line, so it was killed, not asked). No test ran then;
+- the three daemons of 22:44:48–22:45:09 (pids 11780, 11432, 30156) before 47180. They fall into the minutes of
+  §30.2, when the owner started the installed `-4`: the pattern is the one of 30.7 below, not shown for each pid.
+
+### 30.6 One guard on every entry point; a test stops only what it started (answers r30 §2.2, §2.3)
+
+**The module:** `test/guard.cjs`. The rule allows, it does not forbid:
+
+- a pipe is a test pipe only by its name: `\\.\pipe\kermach-<kind>-…`, kind one of `golden`, `smoke`, `inst`, `upd`,
+  `perf`, `ported`, `test`. An unset pipe, `kermach-<user>`, `kermach-next-<user>`, `terminalus-<user>` and any other
+  name are refused;
+- a data folder must lie in the temporary folder and not under the real `%APPDATA%`. Left to the daemon (the scenario
+  `channel-next`), it needs an `APPDATA` of the test's own in the temporary folder;
+- `mintPipe(kind)` makes the pipe names; `assertOwn(pipe)` and `guardClient(client, pipe)` let `shutdown` and `kill`
+  through only on a pipe this process made, or was handed by the runner that made it (`adopt`, same rule);
+- `installNetGuard()`: in the process, `net.connect`, `net.createConnection`, `socket.connect` and `server.listen`
+  throw on the three real pipe names of this user before the pipe is touched. `childOptions(env)` puts the same into
+  every Node process below a child (`NODE_OPTIONS --require`).
+
+**Where it is:**
+
+| Entry point | What it does there |
+|---|---|
+| `test/golden/harness.ts` | the pipe is minted; `assertIsolated` before every spawn and connect (the old checks stay: the environment of the process still names its folder and pipe; the daemon gets exactly that pipe); the pipe the client really took (`daemon/protocol.js`) is compared; the client is guarded; the net refusal is installed |
+| `test/golden/ensure-daemon-child.cjs` | `assertIsolated` before `ensureDaemon` |
+| `test/golden/ported.cjs` | the checks name their pipes themselves and read nothing from the runner, so each check runs with `childOptions`: the net refusal in every Node process of it |
+| `test/smoke/run.cjs`, `app-smoke.cjs`, `stop-daemon.cjs`, `run-update.cjs` | minted pipe, `assertIsolated`; `app-smoke` and `stop-daemon` adopt the runner's pipe, guard the client and install the net refusal |
+| `scripts/perf-start.cjs` | minted pipe, `assertIsolated` before each daemon; it stops by the pid it spawned, as before |
+| `scripts/perf-abba.cjs`, `perf-hops.cjs`, `warm-race.cjs`, `mutate.cjs` | they start no daemon, they run the suites: the suites get an environment that aims at no daemon (`scrub`); the folder and the pipe are the harness's |
+| `build/smoke-install.cjs` | minted pipe, `assertIsolated`. Its step on the real names (§5 of the answers) is not written yet |
+
+`scripts/perf-side.cjs` only builds a tree: it starts nothing and connects to nothing. `perf-hops` and `perf-side`
+run or build **another commit** in a worktree; an old commit has the old harness, with the isolation lines of
+`de7eaa9` and without this guard. The environment it gets is scrubbed.
+
+**How the processes to kill are found** (checked, not changed): the harness kills the pids it spawned, then what
+carries its own data folder or pipe name on the command line; `ported.cjs` — its work folder or the `ported` folder
+on the command line; `smoke-install` — an exe inside its install folder; `test/smoke/run.cjs` — its folder or its
+pipe name. Always by pid, never by name.
+
+**Proof.**
+
+- `test/unit/guard.test.mts`, 14 cases, no daemon and no pipe: refuses an unset pipe, `kermach-<user>`,
+  `kermach-next-<user>`, `terminalus-<user>`, the real `%APPDATA%` folders; a foreign pipe is not own; a guarded
+  client refuses `shutdown` and `kill` there and sends `list`; `net.connect` and `server.listen` throw on the real
+  names.
+- A Node child and the Electron binary as Node, started with `childOptions`: `net.connect` to the real pipe throws
+  «guard: a test may not connect to the real pipe» in both.
+- With the guard in, on the owner's machine: `isolation-guard`, `channel-next`, `basics` — 13 of 13 on next and on
+  legacy; ported `t85-daemon`, `t1316-legacy`, `t141-own` — 3 of 3. The stable `daemon.log` and the Kermach-Next
+  `daemon.log` have the same number of lines before and after.
+- **Not done:** the defect of 06.12 itself (the two lines deleted from `harness.ts`) was not put back to watch the
+  guard catch it: that reproduces the dangerous state on the owner's machine. The scenario `isolation-guard` loses
+  the pipe and the folder inside the process instead (6 cases).
+
+A full run on the owner's machine was not made; the full suites run on CI.
+
+### 30.7 What started a daemon every 30 s on the stable pipe, 07.12 00:41–00:48 (answers r30 §3)
+
+**The window of the installed `-4`** (Kermach-Next, pid 24912, started 00:35:27), through the one starter
+`ensureDaemon` of `daemon/client.js`.
+
+- The pattern of each start in the stable `daemon.log`: «слушаю» at 0 s, «канал занят другим демоном, выхожу» at +3 s
+  and +6 s, «нет ни терминалов, ни окон — выхожу» at +10 s. That is `RESTART_AT = [3000, 6000]` of `ensureDaemon`
+  (D-002) and the 10 s of a daemon nobody connected to. The parent pid differs every time: `rundll32`.
+- The window was aimed at `kermach-next-<user>`; its daemon, with the `package.json` of the repository inside, listened
+  on `kermach-<user>`. Nobody ever connected, so the window asked again.
+- From 00:35 to 00:41 the stable app was running: the same starts are there as 61 lines «канал занят» and no
+  «слушаю». At 00:41:03 the stable app quit, the pipe was free, and from 00:41:14 each start listened for 10 s.
+  The last one is 00:48:41; the window of the next build of the owner starts at 00:51:49.
+- Its `main.log` shows two of the asks by a person (00:36:01 «не открыл claude», 00:39:03 «не открыл shell») and one
+  by the roadmap plugin (00:39:14 «статусы по вкладкам: демон не дал список вкладок»). Which timer of the window asked
+  every 30 s is **not pinned to a line**: the window logs such a failure once.
+
+**Who can start a daemon.** `spawnDaemon` is called only from `ensureDaemon` (`daemon/client.js`), and `ensureDaemon`
+only from `main/daemon-link.js` (the window) — and from `build/smoke-install.cjs`. `main/terminals.js` asks through
+the same link. The CLI in `bin/` and `main/tray.js` only connect; `tray.js` starts the program or the holder, not a
+daemon. So one starter passes the argument of §3.
+
+### 30.8 Read only, for the owner of the machine (answers r30 §1)
+
+- **`hooks-settings.json` of the stable app still points into `Programs/Kermach-Next`** (07.12 11:15: the file is of
+  00:48, the stable `daemon.log` ends at 00:48:41). The stable app was not started since. To be read again after it is.
+- **The conversations of the dead tabs** are listed for the owner, with the folders: 11 of 21:26, 4 of 23:00, 1 of
+  23:17.
+- **The five prereleases** each have one asset, `Kermach-Next-Setup.exe`. Marking them and removing the assets is the
+  owner's command.

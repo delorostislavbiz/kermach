@@ -9,6 +9,10 @@ const { spawnSync } = require('child_process');
 // SMOKE_ELECTRON: another electron.exe, to compare versions of Electron without touching package.json.
 const electron = process.env.SMOKE_ELECTRON || String(require('electron'));
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-upd-'));
+// The shared guard of every entry point (docs/answers-03-r30.md §2).
+const guard = require('../guard.cjs');
+const pipe = guard.mintPipe('upd');
+guard.assertIsolated({ pipe, data: path.join(base, 'data') }, 'run-update');
 const want = { next: 'none', '': 'error' };
 let failed = false;
 for (const channel of ['next', '']) {
@@ -17,7 +21,7 @@ for (const channel of ['next', '']) {
     ...process.env,
     KERMACH_CHANNEL: channel,
     KERMACH_DATA: path.join(base, 'data'),
-    KERMACH_PIPE: `\\\\.\\pipe\\kermach-upd-${process.pid}`,
+    KERMACH_PIPE: pipe,
     SMOKE_OUT: out,
   };
   delete env.ELECTRON_RUN_AS_NODE;
