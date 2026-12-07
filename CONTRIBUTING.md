@@ -28,3 +28,16 @@ habit stays as well (`docs/answers-03-r30-2.md` §5):
   touches.
 - A dev run of this tree names its channel: `KERMACH_CHANNEL=next` or `KERMACH_CHANNEL=stable`. Without it the tree
   refuses to start (D-012).
+
+### Before a push
+
+The least that is run before every push (`docs/answers-03-r30-3.md` §3). None of it starts a daemon or opens a pipe:
+
+```
+pnpm run typecheck
+pnpm run check
+pnpm exec vp test run test/unit test/domain
+```
+
+`vp test run` with no path also runs `test/golden/scenarios`, which start daemons: on a machine where the stable app
+is in use that is left to CI. Two red runs of CI on 07.12.2026 came from running `test/unit` alone (report §30.17).

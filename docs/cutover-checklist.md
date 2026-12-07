@@ -21,6 +21,27 @@ Plan 03 §6 S10: "the old daemon leaves the shipped app; the frozen copy moves t
       `KERMACH_PIPE` and `KERMACH_DATA`) stops with that line. One of the two is chosen at the merge and written here:
       the dev runs on `main` set `KERMACH_CHANNEL=stable`, or `main` keeps today's rule (a tree with no field is the
       stable app) and `assertChannelNamed` stays a rule of `kermach-next` only.
+- [ ] **The owner's everyday app is not a working tree by the rule's sign** (read only, 07.12.2026,
+      `docs/answers-03-r30-3.md` §2; read again on the day). It lies at `D:\TERMINALUS\app\`: an unpacked Electron
+      (`Kermach.exe`, Electron 44.5.1) with the code in `app\resources\app\` (`main`, `daemon`, `bin`, `plugins`,
+      `renderer`; `package.json` without `channel`). `isInstalled` looks for `\resources\app\` in the folder of
+      `daemon/platform.js`, and that folder is `D:\TERMINALUS\app\resources\app\daemon`: **installed**. So the window,
+      the daemon it starts (`resources\app\daemon\daemon.js` through `rundll32`) and the `kermach` command of a tab
+      (`resources\app\bin\kermach`) keep working after the merge with nothing set in the launch.
+      - How it is started: a shortcut pinned to the taskbar, `D:\TERMINALUS\app\Kermach.exe`, no arguments, working
+        folder `D:\TERMINALUS\app`; and two tasks of the Task Scheduler in `\Kermach\`,
+        `Kermach.exe --automation <id>`. No script, no variable. There is no other stable install on the machine
+        (`%LOCALAPPDATA%\Programs` holds only `Kermach-Next`), so "the stable install" in `hooks-settings.json` means
+        `D:/TERMINALUS/app/resources/app/daemon/claude-statusline.js`.
+      - What the merge must do for this launch: **nothing**, as long as the code is delivered into
+        `app\resources\app\` as today. The sign is the folder name: an app unpacked into a folder without
+        `resources\app` in its path would be a working tree and would need `KERMACH_CHANNEL=stable` in its launch
+        (the tabs inherit it from the daemon, so `kermach` in a tab gets it too).
+      - What the rule does count there is the tree the app is delivered from, `D:\TERMINALUS\src\`, when something is
+        run from it directly: the owner's own checks. Each of them either gives both `KERMACH_PIPE` and
+        `KERMACH_DATA` (then nothing changes) or stops with the line above. Which of them give only one was **not
+        read**: they are in the owner's private repository and are many. That is the "dev runs" item above, and it is
+        where the choice at the merge is made.
 
 ## 1. What leaves the shipped app
 
