@@ -130,7 +130,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ==============================================================================
-Effect 4.2.0 (https://github.com/Effect-TS/effect) — бібліотека, вбудована у файл dist/daemon-next.cjs.
+Effect 4.2.1 (https://github.com/Effect-TS/effect) — бібліотека, вбудована у файл dist/daemon-next.cjs.
 
 MIT License
 

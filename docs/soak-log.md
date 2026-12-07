@@ -25,11 +25,19 @@ Since `docs/answers-03-r28.md` §4, one more:
 Since the scheduler fix (`docs/answers-03-r27.md` §1) the first of the two lines of r26 reads: next echoes as
 legacy there (21.9 ms against 23.75 ms, report §28.5), so a tab that feels laggier than stable is a finding.
 
+Since `docs/answers-03-channel.md` §2.3, the first check of a soak build is the channel itself, in both orders:
+
+- Install it with the stable app **running**, and open a terminal in Kermach-Next.
+- Then with the stable app **closed**, open a terminal in Kermach-Next.
+- Then start the stable app: it starts a daemon of its own, and nothing in the stable data folder has changed
+  (`hooks-settings.json` points into the stable app, `daemon.log` has no line from the minutes Kermach-Next ran).
+
 ## Findings
 
 | Date | What was done | What was seen | Scenario | Fix |
 |---|---|---|---|---|
 | 04.12.2026 | an agent was asked to start a roadmap card that lies in the Inbox | refused: «карта во „Входящих“: запускаются только карты фазы» | none needed | **not a difference**: the refusal is a rule of the roadmap plugin (`plugins/roadmap/main.js`, check of `c.phase` / `b.inbox`), the same line is in the stable app. Whether cards of the Inbox should start is a product question for a later migration (plugins) |
+| 07.12.2026 | a Kermach-Next built from the branch was installed and a tab opened | «Демон терминалов не запустился: демон не ответил за 10 с». The bundled daemon carried the `package.json` of the repository inside, took itself for the stable app and went to the stable pipe and data folder. On 06.12 22:45–23:00 a stable window worked on such a daemon for 15 minutes (report §30.2) | `test/unit/bundle.test.mts` (no `package.json` in a bundle); the check of the real names in `smoke-install` is still to come (answers-03-channel §2.1 (4)) | `bf25228`: `channelOf` reads the file from the disk |
 
 ## Memory of the daemon
 
@@ -57,3 +65,15 @@ legacy there (21.9 ms against 23.75 ms, report §28.5), so a tab that feels lagg
   `docs/answers-03-r28.md` §1 before the answer r29, which says not to push it, was read. It is the same installer
   as `-4`. Whether the tag and the prerelease stay is a question of report §30. Between 21:15 and the change asked
   for by r29 the notes of `-3` said "superseded by `-3.1`".
+- **07.12.2026: `-2`, `-2.1`, `-3`, `-3.1` and `-4` are void as soak builds** (`docs/answers-03-channel.md` §2.3,
+  report §30.2). The installer of each carries a `dist/daemon-next.cjs` with the `package.json` of the repository
+  inside; its daemon goes to the stable pipe and data folder. On a machine with the stable app running it opens no
+  terminal; with the stable app closed it serves on the stable side. **No installed prerelease ever ran the next
+  daemon in its own channel.** The hours on the next daemon that exist are from the source tree with
+  `KERMACH_CHANNEL=next` in the environment (03.12–04.12, the memory line of 03.12 22:17). The soak clock of 06.12
+  19:07 is void. **The soak clock starts at `next-v1.0.9-5`**, which is tagged when `bf25228`, the four changes of
+  answers-03-channel §2.1, the reverted types and the effect 4.2.1 checks are in, with the exclude entry removed and
+  green gates.
+- **07.12.2026, a local build of the working tree that became `bf25228`** (`pnpm dist:win` on the owner's machine, installed at
+  00:51): the daemon listens on its own pipe, its journal is in the Kermach-Next folder, a tab opened. Not a soak
+  build: it has no tag.

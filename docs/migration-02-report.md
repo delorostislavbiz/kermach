@@ -2401,3 +2401,41 @@ caller; the window shows the error and quits; the unit case "is stable when pack
 "throws".
 
 §2.1 (4), the effect checks and the soak-log follow after these two answers, in the order of §3.
+
+### 30.4 What does not wait for the two answers: effect 4.2.1 on paper, the notices, the soak-log
+
+Done out of the order of §3 because none of it depends on questions A and B. The measurements of §1 are **not**
+done; they are listed at the end.
+
+**The diff 4.2.0 → 4.2.1** (the two npm tarballs, `src/`):
+
+| File | Changed | What |
+|---|---|---|
+| `src/Queue.ts` | nothing | identical |
+| `src/internal/effect.ts` | 3 lines | `monotonicNowNanos` is exported and marked `@internal`; no logic |
+| `src/Scheduler.ts` | 32 lines | a `MessageChannel` task scheduler for hosts **without** `setImmediate` that have `onmessage` (pages, dedicated workers); the local `setImmediate` wrapper is exported with a doc comment |
+
+In `Scheduler.ts` the first branch of `setTimer` — `typeof globalThis.setImmediate === "function"` — is untouched,
+and that is the branch Node 24 and Electron-as-Node take. So nothing on the path of the daemon's scheduler changed
+between the two versions. This is reading, not measuring.
+
+**`THIRD-PARTY-NOTICES.txt`**, line 133: Effect 4.2.0 → 4.2.1. No other file names the version.
+
+**`minimumReleaseAgeExclude: effect@4.2.1` is still there.** `pnpm-workspace.yaml` sets no `minimumReleaseAge`, so
+the default of pnpm 12 applies; 4.2.1 was published on 06.12 at 19:50 UTC. The entry goes when an install without it
+passes the supply-chain check, not before 07.12 19:50 UTC; `-5` is not asked for before that.
+
+**`docs/soak-log.md`:** the three lines of §2.3 are in the checklist of a soak build; the finding is in the table;
+`-2` to `-4` are written down as void, the clock of 06.12 19:07 as void, and the fact that no installed prerelease
+ever ran the next daemon in its own channel.
+
+**Not done yet, in the order of §3:**
+
+- §2.1 (2) and (3) — after the answers to questions A and B of 30.3;
+- §2.1 (4) — `smoke-install` on the real names, with and without the stable side;
+- the scheduler-sensitive checks on 4.2.1: the inbox scenario, `perf-hops.cjs`, ABBA of `echo-pouring-attached`
+  against a 4.2.0 build. These are long runs on the owner's machine and are started in the daytime;
+- the exclude entry removed;
+- what else belongs to §30: the test run of 06.12 23:00 that stopped the owner's daemon (the lost isolation lines of
+  `harness.ts`, the guard `assertIsolated`, the scenario `isolation-guard`), `check:env`, the journals of a failed
+  scenario (answer r29 §3), the question of the tag `-3.1`; the Ukrainian copy of §30, once, at the end.
