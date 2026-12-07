@@ -9,6 +9,7 @@
     "verify:layout": "node scripts/verify-layout.cjs",
     "verify:pty": "node scripts/verify-pty.cjs",
     "check": "vp check",
+    "check:env": "node scripts/check-env.cjs",
     "test": "vp test run --passWithNoTests",
     "build:daemon": "vp pack",
     "test:smoke": "node test/smoke/run.cjs && node test/smoke/run-update.cjs && node test/smoke/run-theme.cjs",
