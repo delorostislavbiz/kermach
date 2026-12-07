@@ -5,6 +5,11 @@
 // What the TestClock moves in S3: only what already sleeps on the Effect clock (the idle exit, the 0.5 s before the
 // daemon ends). The timers of a tab, the save window, the sleep and warm looks and `Date.now()` are still real until
 // S4–S5, so a test here either waits for nothing or moves the Effect clock; it never uses the fake timers of vitest.
+//
+// The first import: infra/HookFiles.ts loads daemon/protocol.js, which refuses in a working tree that names neither
+// its channel nor a pipe and a data folder (D-012). A test file that imports a module of daemon/next before this
+// harness imports test-names.ts itself, first.
+import '../unit/test-names.ts';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import { Effect, Exit, Layer, ManagedRuntime, Scheduler } from 'effect';

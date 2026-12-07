@@ -1,6 +1,7 @@
 // Late signals of a tab that is over (docs/answers-03-s6b.md §4). The handle of such a tab keeps its last record, and
 // a signal that was on its way is still applied to it. What that may not do: no frame to a window, no write to a
 // process, no write of sessions.json. Only lines of the journal that legacy writes too.
+import '../unit/test-names.ts';
 import { afterEach, describe, expect, it } from 'vite-plus/test';
 import { CLOSED_MS, NO_EXIT_MS } from '../../daemon/next/Daemon.ts';
 import { startDaemon, tab, type TestClient, type World } from './harness.ts';

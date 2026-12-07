@@ -2720,6 +2720,7 @@ project) and never load `protocol.js` there; the path is the one the legacy daem
 | `test/unit/channel.test.mts`, 3 cases (`protocol.js` and `notify.js` in a real process with nothing set) | they asked for the stable names by giving nothing | they name `KERMACH_CHANNEL=stable`; a new case checks the refusal (nothing set, empty, `beta`) |
 | `test/unit/channel.test.mts`, `test/unit/daemon-entry.test.mts` | they load `daemon/client.js`, which loads `protocol.js`, in the test process | the file gives a test pipe and a folder in the temporary folder before the `require` |
 | `test/unit/infra/hook-files.test.mts`, `hook-files-branches.test.mts` | `HookFiles.ts` imports `protocol.js` | they import `test/unit/test-names.ts` first (the same two names) |
+| `test/domain/harness.ts` and five domain files that import `Daemon.ts` before it — 14 domain files in all | `infra/HookFiles.ts` imports `protocol.js`. **Missed in `fb466d2`**: I ran `test/unit` only before the push, and `ci` on `fb466d2` was red at the unit step with these 14 files | they import `test/unit/test-names.ts` first; fixed in the next commit, `test/unit` and `test/domain` 1322 of 1322 |
 | the ported check `t1316-legacy/check.js` | it gives `KERMACH_DATA` only and leaves the pipe to the daemon on purpose (a stand-in user name) — stopped by the strict reading only | its environment names `KERMACH_CHANNEL=stable`; nothing else of the check is changed |
 
 Not stopped: the golden harness and every scenario (both names given; `channel-next` names its channel); the other

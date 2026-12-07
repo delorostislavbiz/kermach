@@ -2,6 +2,7 @@
 // closed while it starts, falls asleep or wakes, a wait for the number of the process that fails, `list` while the
 // number is awaited. A transition that is not in the table of core/life.ts fails the test (the harness looks for the
 // defect line in the journal when the world is disposed).
+import '../unit/test-names.ts';
 import { afterEach, describe, expect, it } from 'vite-plus/test';
 import { Exit } from 'effect';
 import { CLOSED_MS, NO_EXIT_MS } from '../../daemon/next/Daemon.ts';

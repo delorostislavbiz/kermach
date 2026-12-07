@@ -3,6 +3,7 @@
 // the clients, the handles and the records of the tabs, their lifetimes, their timers, the remembered waits for the
 // number of a process, the subscribers. After many tabs opened and closed, and after many sleeps and wake-ups of one
 // tab, every size is where it was.
+import '../unit/test-names.ts';
 import { afterEach, describe, expect, it } from 'vite-plus/test';
 import { CLOSED_MS, NO_EXIT_MS } from '../../daemon/next/Daemon.ts';
 import { startDaemon, tab, type TestClient, type World } from './harness.ts';

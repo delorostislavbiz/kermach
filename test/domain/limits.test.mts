@@ -2,6 +2,7 @@
 // probe of the harness after every turn of every domain test: a tab that is closed, or that left the list because
 // its start failed, and has no limit timer is a defect line, and a test fails on it. Here — the last path that had no
 // limit: a tab that never got a console.
+import '../unit/test-names.ts';
 import { afterEach, describe, expect, it } from 'vite-plus/test';
 import { NO_EXIT_MS } from '../../daemon/next/Daemon.ts';
 import { startDaemon, tab, type TestClient, type World } from './harness.ts';

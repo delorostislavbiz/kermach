@@ -3,6 +3,7 @@
 // than the turns: with three tabs pouring output the inbox of the daemon grew without a limit, a keystroke waited
 // seconds for its echo and the memory of the process grew by hundreds of megabytes (the measurement is `echo-pouring`
 // of test/golden/scenarios/perf.test.mts). Here the same is counted in turns, with no time in it.
+import '../unit/test-names.ts';
 import { afterEach, describe, expect, it } from 'vite-plus/test';
 import { INBOX_WARN, INBOX_WARN_EVERY_MS } from '../../daemon/next/Daemon.ts';
 import { startDaemon, tab, type World } from './harness.ts';
