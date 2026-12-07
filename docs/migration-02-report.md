@@ -2661,3 +2661,20 @@ which includes `inbox`, is the check. This replaces the last list of 30.4, where
 
 **The exclude entry** `minimumReleaseAgeExclude: effect@4.2.1` is still in `pnpm-workspace.yaml`: it goes after
 07.12 19:50 UTC, and `-5` is not asked for before that.
+
+### 30.12 CI on `4735278`
+
+- `ci` (run 47802857755): `checks` success, `golden` success. Both were red on `8c90847`, for two reasons, both fixed in
+  `4735278`: the ported check `t1216-launch/pdaemon.js` copied `daemon/` without a `package.json`, and by D-012 such a
+  daemon does not start (the copy now gets the file of the tree; nothing else of the check is changed); the scenario
+  `channel-arg` made a folder on import and left it when its tests were skipped (its copies now lie inside the folder
+  of the test file). The other 19 ported checks were green on `8c90847` already, also the ones under Electron, with
+  the guard in every Node child.
+- `release-win` (run 47802858244): `installer` success. Step 3d of `smoke-install` ran on the runner: 40 checks, all
+  ok, in the three runs of 30.10. The client was aimed at `kermach-next-runneradmin`, the data folder was
+  `…\Roaming\Kermach-Next`, the daemon was started with `--channel next`; with the stable folder the hashes did not
+  change; the stand-in listener on `kermach-runneradmin` saw no connection.
+
+**Still open before `next-v1.0.9-5` is asked for:** the exclude entry of effect (after 07.12 19:50 UTC); the owner's
+part of answers r30 §1 (the five prereleases, one start of the stable app, then `hooks-settings.json` read again);
+the Ukrainian copy of §30.
