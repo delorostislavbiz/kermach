@@ -10,9 +10,11 @@
 //   1. control: one scenario file runs as it is and is green; a pipe kermach-golden-* is seen while it runs
 //      (so the watch of step 2 can see a pipe);
 //   2. the two lines are removed (exactly one of each must be found, else this script fails);
-//   3. the same file runs again: red, every test, with «golden: not isolated, refusing to start (the environment of
-//      the test process does not name its own folder and pipe)»; no pipe kermach-* was seen while it ran; no daemon
-//      process was started;
+//   3a. the same file runs again: red, with «из рабочего дерева канал не задан» — since D-012 (4) the bare loss is
+//      stopped when daemon/protocol.js is loaded, before assertIsolated; no pipe kermach-*, no daemon process;
+//   3b. the two lines are replaced by a named channel (stable), which is what the process took itself for on 06.12:
+//      red, with «golden: not isolated, refusing to start (the environment of the test process does not name its own
+//      folder and pipe)»; no pipe kermach-* was seen while it ran; no daemon process was started;
 //   4. harness.ts is put back, byte for byte.
 'use strict';
 const fs = require('fs');
@@ -28,8 +30,8 @@ const ROOT = path.join(__dirname, '..');
 const HARNESS = path.join(ROOT, 'test', 'golden', 'harness.ts');
 const SCENARIO = 'test/golden/scenarios/basics.test.mts';
 const LINES = ['process.env.KERMACH_DATA = DATA;', 'process.env.KERMACH_PIPE = PIPE;'];
-const REFUSAL =
-  'golden: not isolated, refusing to start (the environment of the test process does not name its own folder and pipe)';
+const REFUSAL = 'golden: not isolated, refusing to start (the environment of the test process does not name its own';
+const UNNAMED = 'из рабочего дерева канал не задан';
 const vp = path.join(ROOT, 'node_modules', 'vite-plus', 'bin', 'vp');
 
 let bad = 0;
@@ -116,27 +118,38 @@ async function main() {
     (gone === 2 || gone === 4) && LINES.every((l) => !broken.includes(l)),
     'only the two lines and their line ends are removed',
   );
-  try {
-    fs.writeFileSync(HARNESS, broken);
-    // 3. The same file, without the two lines.
-    const proof = await runScenario();
-    ok(proof.code !== 0, `without the two lines: the run is red — exit ${proof.code}`);
-    const refusals = proof.out.split(REFUSAL).length - 1;
-    ok(refusals > 0, `without the two lines: the refusal of the guard is in the output — ${refusals} time(s)`);
-    const passed = /Tests\s+.*\b(\d+) passed/.exec(proof.out);
-    const failed = /Tests\s+(\d+) failed/.exec(proof.out);
-    ok(!!failed, `without the two lines: tests failed — ${failed ? failed[1] : 'no line'}`);
-    console.log(`     the line of the runner: ${(/^\s*Tests .*$/m.exec(proof.out) || ['none'])[0].trim()}`);
-    if (passed) console.log(`     passed there: ${passed[1]} (tests that start no daemon and connect to nothing)`);
-    ok(
-      proof.pipes.length === 0,
-      `without the two lines: no pipe kermach-* was opened — ${proof.pipes.join(', ') || 'none'}`,
+  // The state of 06.12 itself: the two lines lost and the process taken for the stable app. Since D-012 (4) a
+  // working tree that names no channel refuses when daemon/protocol.js is loaded, so the bare loss never gets as far
+  // as assertIsolated (step 3a). To reach assertIsolated the channel is named in place of the two lines (step 3b):
+  // protocol.js then works out the stable pipe and folder, exactly as it did on 06.12.
+  const named = original.replace(
+    new RegExp(`${LINES.map((l) => l.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\r?\\n')}`),
+    "process.env.KERMACH_CHANNEL = 'stable';",
+  );
+  ok(named !== original && LINES.every((l) => !named.includes(l)), 'the two lines can be replaced by a named channel');
+  const report = (who, proof, text, what) => {
+    ok(proof.code !== 0, `${who}: the run is red — exit ${proof.code}`);
+    const n = proof.out.split(text).length - 1;
+    if (!ok(n > 0, `${who}: ${what} is in the output — ${n} time(s)`)) {
+      console.log(proof.out.split(/\r?\n/).slice(-60).join('\n'));
+    }
+    console.log(
+      `     the lines of the runner: ${(proof.out.match(/^\s*(Test Files|Tests) .*$/gm) || ['none']).map((s) => s.trim()).join(' | ')}`,
     );
-    ok(proof.daemons.length === 0, `without the two lines: no daemon was started — ${proof.daemons.length}`);
+    ok(proof.pipes.length === 0, `${who}: no pipe kermach-* was opened — ${proof.pipes.join(', ') || 'none'}`);
+    ok(proof.daemons.length === 0, `${who}: no daemon was started — ${proof.daemons.length}`);
     ok(
       !/may not (connect to|listen on) the real pipe/.test(proof.out),
-      'the run stopped at assertIsolated, not later at the net refusal',
+      `${who}: the run stopped before the net refusal`,
     );
+  };
+  try {
+    // 3a. The same file, without the two lines: the working-tree rule stops it when protocol.js is loaded.
+    fs.writeFileSync(HARNESS, broken);
+    report('without the two lines', await runScenario(), UNNAMED, 'the refusal of the working-tree rule');
+    // 3b. The two lines lost and the channel named stable: assertIsolated stops it.
+    fs.writeFileSync(HARNESS, named);
+    report('the lines lost, channel stable', await runScenario(), REFUSAL, 'the refusal of assertIsolated');
   } finally {
     // 4. Back.
     fs.writeFileSync(HARNESS, original);
