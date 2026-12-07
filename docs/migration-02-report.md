@@ -2353,3 +2353,51 @@ between 04.12 15:09 and 07.12 00:51 (the first local build with `bf25228`). `soa
 **For the owner of the machine to decide** (the advice of §2.2 of the answers): the notes of `-2`, `-2.1`, `-3`,
 `-3.1`, `-4` say "broken: the daemon takes the stable app's pipe and data folder; do not install", and their
 installers are removed. The executor has not touched the releases.
+
+### 30.3 §2.1 (1) done; §2.1 (2) and (3) stopped for two decisions
+
+**(1) No `package.json` inside a bundle — done.** `test/unit/bundle.test.mts` builds the bundle (`vp pack`: the unit
+tests run before the build step of CI) and fails when any file of `dist/` other than a source map contains
+`"packageManager"` or `"devDependencies"`. Proved red once: with `require('../package.json')` put back into
+`channelOf` the test says `daemon-next.cjs: "packageManager"` and `daemon-next.cjs: "devDependencies"`; with the fix,
+2 of 2. `dist/` has one bundle today, `daemon-next.cjs`.
+
+**(2) and (3) are not started: each needs a decision first** (plan 03 §1 rule 4, "a soak finding needs a behaviour
+decision").
+
+**Question A — `KERMACH_CHANNEL` given to the daemon reaches every tab.** The daemon gives its own environment to the
+terminals (`core/tab-env.ts`, `terminalEnv()` of `daemon/daemon.js`): only `CLAUDE*`, `ANTHROPIC_*`, `MCP_*`,
+`ORCA_*`, `ELECTRON_*`, `CCD_*` are held back. If the window starts the daemon with `KERMACH_CHANNEL`, every tab has
+it, and the variable wins over the file. Then:
+
+- an installed Kermach-Next started from a tab of the stable app reads `KERMACH_CHANNEL=''` and runs as the stable
+  channel: its window and its daemon go to the stable pipe and data folder. This is the same class of defect, from the
+  other side;
+- the stable app started from a tab of Kermach-Next becomes `next` the same way.
+
+Today the variable is in no tab unless a developer set it. Three ways out, the executor's advice first:
+
+1. **An installed app does not read `KERMACH_CHANNEL` from the environment for itself** (as it already ignores
+   `KERMACH_DAEMON_ENTRY`: its code lies in `resources/app`): the window and the CLI of an installed app take the
+   channel from their own `package.json` only, and pass it to the daemon they start. The daemon trusts the variable,
+   because only its window sets it. The variable still reaches the tabs, but nothing installed listens to it there.
+   The tab environment contract is not touched. A source tree keeps today's rule (the variable wins).
+2. The daemon gets the channel as an argument of its command line, not in the environment: nothing reaches the tabs.
+   `rundll32` passes one string of arguments; the legacy daemon file would have to read an argument, and it stays as
+   it is (§3.3), so this works for the next daemon only.
+3. The daemon removes `KERMACH_CHANNEL` from the tab environment. That changes the frozen contract "Tab environment"
+   and cannot be done in the legacy daemon file.
+
+**Question B — where «упал» goes when the channel cannot be read.** The answers ask: a failed read with no
+`KERMACH_CHANNEL` means «упал» with the reason and exit code 1, before the daemon opens a pipe or writes a file. The
+journal of the daemon is a file in the data folder, and the data folder follows from the channel: with the channel
+unknown there is no folder that is known to be the daemon's own. The executor's reading, to be confirmed: the line
+goes to stderr only (nobody reads it; the window sees "the daemon did not answer in 10 s"), no journal line, exit
+code 1. With `KERMACH_DATA` given (tests) the line also goes to that journal.
+
+And for "say where the `catch` stays": the executor finds no place where it is safe. A window that falls to stable
+takes the stable data folder exactly as the daemon did. The proposal: `channelOf` throws on a failed read for every
+caller; the window shows the error and quits; the unit case "is stable when package.json cannot be read" becomes
+"throws".
+
+§2.1 (4), the effect checks and the soak-log follow after these two answers, in the order of §3.
