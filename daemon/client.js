@@ -274,14 +274,27 @@ function spawnDaemon() {
     windowsHide: true,
     env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
   };
-  const entry = daemonEntry();
+  // [kermach-next] D-012: the starter names its channel to the daemon on the command line.
+  const channel = require('./platform').channelOf(process.env);
+  const args = daemonArgs(daemonEntry({ channel }), channel);
   const rundll = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'rundll32.exe');
   if (process.platform === 'win32' && fs.existsSync(rundll)) {
-    spawn(rundll, ['shell32.dll,ShellExec_RunDLL', process.execPath, entry], opts).unref();
+    spawn(rundll, ['shell32.dll,ShellExec_RunDLL', process.execPath, ...args], opts).unref();
     return 'rundll32';
   }
-  spawn(process.execPath, [entry], opts).unref();
+  spawn(process.execPath, args, opts).unref();
   return 'напрямую';
 }
 
-module.exports = { connect, ensureDaemon, DaemonClient, ANSWER_MS, daemonEntry };
+/**
+ * [kermach-next] D-012 (docs/divergence-register.md). The command line of a daemon: its file and the channel of the
+ * starter, always by a word (`stable`, never an empty string: rundll32 carries one string of arguments). The channel
+ * is not put into the environment: the daemon gives its environment to every tab. The next daemon checks the word
+ * against its own package.json; the legacy daemon reads no command line.
+ * @param {string} entry @param {string} channel '' — stable @returns {string[]}
+ */
+function daemonArgs(entry, channel) {
+  return [entry, '--channel', channel === 'next' ? 'next' : 'stable'];
+}
+
+module.exports = { connect, ensureDaemon, DaemonClient, ANSWER_MS, daemonEntry, daemonArgs };

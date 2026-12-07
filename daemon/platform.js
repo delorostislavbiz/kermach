@@ -64,16 +64,63 @@ function readOwnPackage() {
 }
 
 /**
- * Build channel (plan 5.3). '' is the stable app and today's behaviour; 'next' is the experimental build with its own
- * install folder, data dir and daemon pipe. Source: KERMACH_CHANNEL (dev runs, wins when set), else the "channel" field
- * of package.json (written by the installer staging). Any value other than 'next' means stable.
- * The file is read from the disk when asked (readOwnPackage), not with `require`.
- * @param {NodeJS.ProcessEnv} env @param {() => any} [readPackage] @returns {'' | 'next'}
+ * Does this code lie in an installed app (`resources\app`). The same sign by which daemon/client.js ignores
+ * KERMACH_DAEMON_ENTRY. @param {string} dir the folder of the code @returns {boolean}
  */
-function channelOf(env, readPackage = readOwnPackage) {
+function isInstalled(dir) {
+  return /[\\/]resources[\\/]app[\\/]/i.test(dir + path.sep);
+}
+
+/**
+ * Build channel (plan 5.3). '' is the stable app; 'next' is the experimental build with its own install folder, data
+ * dir and daemon pipe. [kermach-next] D-012 (docs/divergence-register.md, docs/answers-03-r30.md §3, §4). The order:
+ *
+ *   1. the command line of a daemon (`--channel next|stable`, daemon/channel-arg.js), when its entry took one;
+ *   2. in a source tree only: KERMACH_CHANNEL (dev runs; a value other than 'next' means stable);
+ *   3. the "channel" field of the own package.json, read from the disk (written by the installer staging). A file
+ *      without the field, or with another value, is the stable app.
+ *
+ * An installed app never reads KERMACH_CHANNEL: nothing in the environment of the user or of a tab may send it to
+ * the pipe and the data folder of the other app. In an installed app the command line and the file must agree.
+ * A file that cannot be read or parsed is an error with code 'channel', never "stable": on 04–07.12.2026 a daemon
+ * that read the wrong file took the stable pipe and data folder.
+ * @param {NodeJS.ProcessEnv} env
+ * @param {() => any} [readPackage]
+ * @param {{ installed?: boolean, arg?: '' | 'next' | 'stable' }} [o] for tests: instead of the folder of this file and
+ *   of what daemon/channel-arg.js took
+ * @returns {'' | 'next'}
+ */
+function channelOf(env, readPackage = readOwnPackage, o = {}) {
+  const installed = o.installed !== undefined ? o.installed : isInstalled(__dirname);
+  const arg = o.arg !== undefined ? o.arg : require('./channel-arg').get();
+  /** @returns {'' | 'next'} */
+  const ofFile = () => {
+    let pkg;
+    try {
+      pkg = readPackage();
+    } catch (e) {
+      const why = String((e && /** @type {any} */ (e).message) || e).split('\n')[0];
+      throw Object.assign(new Error(`cannot read package.json: ${why}`), { code: 'channel' });
+    }
+    return pkg && pkg.channel === 'next' ? 'next' : '';
+  };
+  if (arg) {
+    const named = arg === 'next' ? 'next' : '';
+    if (installed) {
+      const own = ofFile();
+      if (own !== named) {
+        const say = (/** @type {string} */ c) => c || 'stable';
+        throw Object.assign(
+          new Error(`the command line names the channel ${say(named)}, package.json names ${say(own)}`),
+          { code: 'channel' },
+        );
+      }
+    }
+    return named;
+  }
   const v = env.KERMACH_CHANNEL;
-  if (v !== undefined) return v === 'next' ? 'next' : '';
-  try { return readPackage().channel === 'next' ? 'next' : ''; } catch { return ''; }
+  if (!installed && v !== undefined) return v === 'next' ? 'next' : '';
+  return ofFile();
 }
 
 /** Folder and product name for a channel. @param {string} channel @returns {string} */
@@ -133,4 +180,4 @@ function nodeCommand({ platform, pathEnv = '', execPath = '', electron = false, 
   return 'node';
 }
 
-module.exports = { channelOf, appName, pipeName, dataDir, pickDataDir, pipePath, envOf, defaultCwd, nodeFile, nodeCommand, shellArg, SOCK_MAX };
+module.exports = { channelOf, isInstalled, appName, pipeName, dataDir, pickDataDir, pipePath, envOf, defaultCwd, nodeFile, nodeCommand, shellArg, SOCK_MAX };

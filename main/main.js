@@ -17,7 +17,19 @@ const sender = require('./sender');
 const appScheme = require('./app-scheme');
 const fs = require('fs');
 const path = require('path');
-const { DATA_DIR, MOVE_NOTE } = require('../daemon/protocol');
+// [kermach-next] D-012: the own package.json cannot be read — the channel is unknown, so neither the data folder nor
+// the pipe is. The app says so and quits; it does not fall to the stable ones (docs/answers-03-r30.md §4).
+/** @type {typeof import('../daemon/protocol')} */
+let protocolOfApp;
+try {
+  protocolOfApp = require('../daemon/protocol');
+} catch (e) {
+  if (/** @type {any} */ (e).code !== 'channel') throw e;
+  dialog.showErrorBox('Kermach', `Kermach cannot start: ${/** @type {any} */ (e).message}. Reinstall the app.`);
+  app.exit(1);
+  return;
+}
+const { DATA_DIR, MOVE_NOTE } = protocolOfApp;
 // Автоматизация (t252): Планировщик запускает программу с --automation <номер> — один прогон claude без окон.
 // Ветка до app.setPath и requestSingleInstanceLock: прогон не мешает открытой программе, остальное ядро не грузится.
 if (process.argv.includes('--automation')) { require('../plugins/automations/run').cli(process.argv, DATA_DIR); return; }

@@ -2,6 +2,9 @@
 // What stays here and nowhere else: the log before anything else (the `упал: …` line, t1456), loading the native
 // modules after the log, the handler of unhandled errors, the real services (`DaemonLive`) and leaving the process.
 // The daemon itself is the program of Daemon.ts.
+// The first import, before daemon/protocol.js is loaded: the channel of the command line and «упал» when the channel
+// cannot be told (D-012).
+import './infra/channel-first.ts';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';

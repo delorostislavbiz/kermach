@@ -35,12 +35,90 @@ describe('channelOf', () => {
     expect(platform.channelOf({ KERMACH_CHANNEL: 'beta' }, () => ({}))).toBe('');
     expect(platform.channelOf({}, () => ({ channel: 'beta' }))).toBe('');
   });
-  it('is stable when package.json cannot be read', () => {
+});
+
+// divergence: D-012 (docs/answers-03-r30.md §3, §4)
+describe('channelOf: an installed app, the command line of a daemon, a file that cannot be read', () => {
+  const noFile = (): never => {
+    throw new Error('ENOENT: no such file\n    at somewhere');
+  };
+  const SOURCE = { installed: false, arg: '' } as const;
+  const INSTALLED = { installed: true, arg: '' } as const;
+
+  it('throws when package.json cannot be read, and never answers stable', () => {
+    for (const o of [SOURCE, INSTALLED]) {
+      expect(() => platform.channelOf({}, noFile, o)).toThrow(/^cannot read package\.json: ENOENT: no such file$/);
+      try {
+        platform.channelOf({}, noFile, o);
+      } catch (e) {
+        expect((e as { code?: string }).code).toBe('channel');
+      }
+    }
+  });
+  it('a file without the field is still the stable app', () => {
+    expect(platform.channelOf({}, () => ({}), INSTALLED)).toBe('');
+    expect(platform.channelOf({}, () => ({ name: 'kermach' }), SOURCE)).toBe('');
+  });
+  it('an installed app ignores KERMACH_CHANNEL, both ways', () => {
+    expect(platform.channelOf({ KERMACH_CHANNEL: '' }, () => ({ channel: 'next' }), INSTALLED)).toBe('next');
+    expect(platform.channelOf({ KERMACH_CHANNEL: 'next' }, () => ({}), INSTALLED)).toBe('');
+    expect(() => platform.channelOf({ KERMACH_CHANNEL: 'next' }, noFile, INSTALLED)).toThrow(/cannot read/);
+  });
+  it('a source tree keeps the rule: the variable wins, and the file is not read then', () => {
+    expect(platform.channelOf({ KERMACH_CHANNEL: 'next' }, noFile, SOURCE)).toBe('next');
+    expect(platform.channelOf({ KERMACH_CHANNEL: '' }, noFile, SOURCE)).toBe('');
+  });
+  it('the command line comes first', () => {
+    expect(platform.channelOf({ KERMACH_CHANNEL: '' }, () => ({}), { installed: false, arg: 'next' })).toBe('next');
     expect(
-      platform.channelOf({}, () => {
-        throw new Error('no file');
-      }),
+      platform.channelOf({ KERMACH_CHANNEL: 'next' }, () => ({ channel: 'next' }), { installed: false, arg: 'stable' }),
     ).toBe('');
+    expect(platform.channelOf({}, () => ({ channel: 'next' }), { installed: true, arg: 'next' })).toBe('next');
+    expect(platform.channelOf({}, () => ({}), { installed: true, arg: 'stable' })).toBe('');
+  });
+  it('in an installed app the command line and package.json must agree', () => {
+    // The prereleases -2 … -4: the window said next, the daemon read a package.json without the field.
+    expect(() => platform.channelOf({}, () => ({}), { installed: true, arg: 'next' })).toThrow(
+      /^the command line names the channel next, package\.json names stable$/,
+    );
+    expect(() => platform.channelOf({}, () => ({ channel: 'next' }), { installed: true, arg: 'stable' })).toThrow(
+      /names the channel stable, package\.json names next/,
+    );
+    expect(() => platform.channelOf({}, noFile, { installed: true, arg: 'next' })).toThrow(/cannot read package\.json/);
+  });
+  it('knows an installed app by its folder', () => {
+    expect(platform.isInstalled('C:\\Users\\u\\AppData\\Local\\Programs\\Kermach-Next\\resources\\app\\dist')).toBe(
+      true,
+    );
+    expect(platform.isInstalled('C:\\Users\\u\\AppData\\Local\\Programs\\Kermach\\resources\\app\\daemon')).toBe(true);
+    expect(platform.isInstalled('D:\\work\\kermach\\daemon')).toBe(false);
+    expect(platform.isInstalled('D:\\work\\kermach\\dist')).toBe(false);
+  });
+});
+
+describe('the command line of a daemon', () => {
+  const channelArg = require('../../daemon/channel-arg.js');
+  const { daemonArgs } = require('../../daemon/client.js');
+
+  it('the starter names the channel by a word, never by an empty string', () => {
+    expect(daemonArgs('C:\\app\\dist\\daemon-next.cjs', 'next')).toEqual([
+      'C:\\app\\dist\\daemon-next.cjs',
+      '--channel',
+      'next',
+    ]);
+    expect(daemonArgs('C:\\app\\daemon\\daemon.js', '')).toEqual(['C:\\app\\daemon\\daemon.js', '--channel', 'stable']);
+  });
+  it('reads --channel next and --channel stable', () => {
+    expect(channelArg.parse(['node', 'daemon-next.cjs', '--channel', 'next'])).toBe('next');
+    expect(channelArg.parse(['node', 'daemon-next.cjs', '--channel', 'stable'])).toBe('stable');
+    expect(channelArg.parse(['node', 'daemon-next.cjs'])).toBe('');
+  });
+  it('an unknown word is an error, not stable', () => {
+    for (const argv of [['--channel', 'beta'], ['--channel', ''], ['--channel']])
+      expect(() => channelArg.parse(['node', 'd.cjs', ...argv])).toThrow(/unknown channel/);
+  });
+  it('nobody took a command line in this process', () => {
+    expect(channelArg.get()).toBe('');
   });
 });
 

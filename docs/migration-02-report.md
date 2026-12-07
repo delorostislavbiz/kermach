@@ -2559,3 +2559,46 @@ daemon. So one starter passes the argument of §3.
   23:17.
 - **The five prereleases** each have one asset, `Kermach-Next-Setup.exe`. Marking them and removing the assets is the
   owner's command.
+
+### 30.9 The channel on the command line, an installed app without the variable, no silent stable (answers r30 §3, §4)
+
+One divergence, **D-012**, with tests.
+
+**What was done.**
+
+- `daemon/platform.js` `channelOf`. The order: (1) the command line of a daemon, when its entry took one; (2) in a
+  source tree only, `KERMACH_CHANNEL`; (3) the own `package.json`, read from the disk. A file that cannot be read or
+  parsed throws (code `channel`) for every caller; a file without the field is the stable app. "Installed" is told
+  by the folder (`resources\app`), the same sign as for `KERMACH_DAEMON_ENTRY`.
+- `daemon/channel-arg.js`: `--channel next|stable`. Another word is an error, not stable. Only the next daemon takes
+  a command line: `daemon/next/infra/channel-first.ts` is the first import of `main.ts` and runs before
+  `daemon/protocol.js` works out the pipe and the folder (checked in the bundle: line 281 against line 15629). On a
+  failure it writes «упал: …» to stderr, and into the journal of `KERMACH_DATA` when that is given, and exits with 1.
+- `daemon/client.js`: the starter passes `--channel next` or `--channel stable` after the daemon file, through
+  `rundll32` too. Always a word: an empty string would be lost in the one string `rundll32` carries.
+- `main/main.js`: a failed read is shown («Kermach cannot start: cannot read package.json: …. Reinstall the app.»)
+  and the app quits.
+- The legacy daemon file is not touched: it reads no command line.
+
+**The agreement check, and how it was read.** In an installed app the argument and the file must agree, else «упал»
+before the pipe. In a **source tree** the check is not made: there the variable may say `next` while the
+`package.json` of the repository has no field, the window passes `--channel next`, and "must agree" would end every
+dev run. So in a source tree the argument wins and the file is not read. If the check was meant for a source tree
+too, the dev rule "the variable wins" has to go; that is a decision.
+
+**Who else reads the channel.** The CLI in `bin/` does not: it talks to the app over the pipe named in the
+environment of its tab. `main/tray.js` and `main/stop-all.js` load `daemon/protocol.js` and so get the new rule.
+
+**Proof.**
+
+- `test/unit/channel.test.mts`: 13 new cases (a failed read throws with the first line of the reason, never
+  "stable"; an installed app ignores the variable both ways; the command line first; the agreement; the words of the
+  starter; an unknown word).
+- `test/golden/scenarios/channel-arg.test.mts`: the bundle copied into a folder laid out as an installed app, 6
+  cases. The first is `-2`…`-4`: told `next`, a `package.json` without the field → exit code 1, «упал: the command
+  line names the channel next, package.json names stable», only `logs` in the data folder, no «слушаю». With no data
+  folder named nothing is written anywhere. An agreeing argument and file get past the channel.
+- `restart-race` (the real `ensureDaemon` through `rundll32`, now with the argument), `channel-next`,
+  `isolation-guard`, `basics`, `channel-arg`: 23 of 23 on next and on legacy. Unit: 1105 of 1105.
+- **Not checked:** the window's error box (it needs a window on the screen; the branch is five lines); an installed
+  app end to end — that is `smoke-install` on the real names, next.
