@@ -2836,3 +2836,53 @@ guard-proof: ok
   One test of the six passes in 3b; the file has one that starts no daemon («daemon.log has no unhandled errors»),
   and the watch saw no pipe and no daemon during the whole run. `release-win` did not start on `6ec911d` and
   `20ebb53`: neither touches the installer inputs of its path filter. Its last run is the green one on `fb466d2`.
+
+### 30.18 The exclude entry of effect is removed (answers r30-3 §4 (1))
+
+`f7f0d28`, 07.12 at 19:54 UTC: `minimumReleaseAgeExclude: effect@4.2.1` is gone from `pnpm-workspace.yaml`; the file
+names no exclusion now. pnpm 12.26.0 without the entry: `pnpm install --frozen-lockfile` says «Lockfile passes
+supply-chain policies» and ends with 0; `pnpm install --lockfile-only` says the lockfile is up to date and leaves it
+unchanged.
+
+CI on `f7f0d28`, both workflows: `ci` 47905271905 — `checks` and `golden` success (unit and domain 1415 passed, the
+scenarios of the next daemon 105 passed on Node and on Electron, `guard-proof: ok`); `release-win` 47905271933 —
+`installer` success, with the step of `smoke-install` on the real names. The install of each job prints «Lockfile
+passes supply-chain policies».
+
+### 30.19 The owner's everyday app and the working-tree rule (answers r30-3 §2)
+
+Read only; nothing was started and nothing changed. `c21d0be`: the answer is in `docs/cutover-checklist.md` §0.
+
+- **Layout.** `D:\TERMINALUS\app\` is an unpacked Electron: `Kermach.exe` (Electron 44.5.1) and the code in
+  `app\resources\app\` — `main`, `daemon`, `bin`, `plugins`, `renderer`, a `package.json` without `channel`.
+- **The rule's sign counts it as installed.** `isInstalled` looks for `\resources\app\` in the folder of
+  `daemon/platform.js`; there it is `D:\TERMINALUS\app\resources\app\daemon`. So the window, the daemon it starts
+  (`resources\app\daemon\daemon.js`) and `kermach` in a tab (`resources\app\bin\kermach`) are not asked by the rule,
+  and after the merge to `main` they work with nothing set.
+- **How it is started.** A shortcut pinned to the taskbar: `D:\TERMINALUS\app\Kermach.exe`, no arguments, working
+  folder `D:\TERMINALUS\app`. Two tasks of the Task Scheduler in `\Kermach\`: `Kermach.exe --automation <id>`. No
+  script and no variable; nothing in the autostart key of the registry; `kermach` is not on the PATH of the user.
+- **There is no other stable install on the machine**: `%LOCALAPPDATA%\Programs` holds only `Kermach-Next`. So
+  `hooks-settings.json` "pointing at the stable install" will read
+  `D:/TERMINALUS/app/resources/app/daemon/claude-statusline.js`.
+- **What the merge must do for this launch: nothing**, as long as the code is delivered into `app\resources\app\`.
+  The sign is the folder name, and the checklist says so.
+- **What the rule does count** is the tree the app is delivered from, `D:\TERMINALUS\src\`, when the owner's own
+  checks run something from it. Which of them give only one of the two names was **not read** (a private repository,
+  many checks). That stays the choice of the checklist: the dev runs on `main` name `KERMACH_CHANNEL=stable`, or
+  `main` keeps today's rule.
+
+### 30.20 The rest of answers r30-3
+
+- **§1, the strict reading stays**: both `KERMACH_PIPE` and `KERMACH_DATA`, or a named channel. No code change.
+- **§3, before a push**: `CONTRIBUTING.md`, «Before a push» — `pnpm run typecheck`, `pnpm run check`,
+  `pnpm exec vp test run test/unit test/domain`, and why `vp test run` with no path is not run on a machine where
+  the stable app is in use.
+- **The Ukrainian copy of §30** is in `docs/migration-02-report.uk.md`, once, with this commit.
+- **One thing of mine on the owner's machine:** the `pnpm install` of 30.18 (5 s) was started while the machine's
+  load flag was set; I saw the flag in the same output. Nothing else was run under it.
+
+**Open before `next-v1.0.9-5`, all of it the owner's part** (read at 07.12 20:58 local): the five prereleases still
+have their installers and their old notes; `hooks-settings.json` of the stable app is still the file of 00:48 and
+points into `Programs/Kermach-Next` (the stable app was not started since); the question about daemon 27464 is not
+answered yet. The executor's part of answers r30-3 §4 is done.
