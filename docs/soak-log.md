@@ -87,6 +87,11 @@ Since `docs/answers-03-r30-2.md` §3.1, one more:
   listens on `kermach-<user>`, and `hooks-settings.json` of 22:41 points at
   `D:/TERMINALUS/app/resources/app/daemon/claude-statusline.js`. Daemon 27464 of 06.12 23:17:37 was ended by the
   owner himself (his answer of 07.12 22:37): explained, not a finding.
+- **07.12.2026, `next-v1.0.9-5` — the soak build.** The tag is on `04ff03e`, pushed by the owner of the machine at
+  21:50 UTC; `release-win` 47927377693 is green (`installer` and `repeat`), the prerelease is out since 21:57 UTC
+  with `Kermach-Next-Setup.exe` (135 441 361 bytes). The daemon is the code of `f7f0d28`; everything after it is
+  documents. **Not installed yet: the soak clock starts with the install**, and the three channel lines
+  (stable running, stable closed, stable started) are written here before anything else.
 - **07.12.2026, a local build of the working tree that became `bf25228`** (`pnpm dist:win` on the owner's machine, installed at
   00:51): the daemon listens on its own pipe, its journal is in the Kermach-Next folder, a tab opened. Not a soak
   build: it has no tag.
