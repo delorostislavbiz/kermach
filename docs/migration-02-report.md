@@ -2895,3 +2895,22 @@ Read only; nothing was started and nothing changed. `c21d0be`: the answer is in 
 have their installers and their old notes; `hooks-settings.json` of the stable app is still the file of 00:48 and
 points into `Programs/Kermach-Next` (the stable app was not started since); the question about daemon 27464 is not
 answered yet. The executor's part of answers r30-3 §4 is done.
+
+## 31. The owner's part before `next-v1.0.9-5` is done (07.12, 22:45 local)
+
+Read only, after the owner said each was done (`docs/answers-03-r30-3.md` §4). Section 30 is not edited.
+
+- **The five prereleases.** `gh release view` of `next-v1.0.9-2`, `-2.1`, `-3`, `-3.1`, `-4` at 22:41: no asset in
+  any of them, and the notes of each are "broken: the daemon takes the stable app's pipe and data folder; do not
+  install".
+- **The stable app started once**, 22:41:47, by its shortcut, with Kermach-Next running beside it. The stable
+  `main.log`: «подключился к демону, pid 2732; запустил его сам (rundll32)». The stable `daemon.log`: «слушаю» on
+  `kermach-<user>`, then a Claude tab opened. **`hooks-settings.json` of the stable folder is of 22:41 and points at
+  `TERMINALUS/app/resources/app/daemon/claude-statusline.js`**; nothing in it names `Programs/Kermach-Next` any more.
+  The daemon of Kermach-Next kept its own journal in those minutes (its last line before the look is of 22:38).
+- **Daemon 27464, 06.12 23:17:37.** The owner of the machine answered at 22:37: he ended it himself (Task Manager,
+  the tray icon or a restart; he did not say which). Explained; `soak-log.md` has it as not a finding. The soak line
+  of r30-2 §3.1 stays.
+
+The head of the branch is documents only since `f7f0d28`, the last commit with a green `ci` and `release-win`.
+`next-v1.0.9-5` is asked for on this head.

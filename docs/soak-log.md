@@ -81,6 +81,12 @@ Since `docs/answers-03-r30-2.md` §3.1, one more:
   19:07 is void. **The soak clock starts at `next-v1.0.9-5`**, which is tagged when `bf25228`, the four changes of
   answers-03-channel §2.1, the reverted types and the effect 4.2.1 checks are in, with the exclude entry removed and
   green gates.
+- **07.12.2026, the owner's part before `-5`** (`docs/answers-03-r30-3.md` §4, report §31). The five prereleases
+  `-2`, `-2.1`, `-3`, `-3.1`, `-4` have no installer and their notes say "broken: … do not install" (read at 22:41
+  local). The stable app was started once at 22:41:47: its own daemon (pid 2732, started by the stable window)
+  listens on `kermach-<user>`, and `hooks-settings.json` of 22:41 points at
+  `D:/TERMINALUS/app/resources/app/daemon/claude-statusline.js`. Daemon 27464 of 06.12 23:17:37 was ended by the
+  owner himself (his answer of 07.12 22:37): explained, not a finding.
 - **07.12.2026, a local build of the working tree that became `bf25228`** (`pnpm dist:win` on the owner's machine, installed at
   00:51): the daemon listens on its own pipe, its journal is in the Kermach-Next folder, a tab opened. Not a soak
   build: it has no tag.
