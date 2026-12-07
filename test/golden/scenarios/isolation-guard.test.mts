@@ -33,6 +33,10 @@ describe('the stand is isolated', { timeout: 20000 }, () => {
     expect(() => startDaemon({ env: { KERMACH_PIPE: '' } })).toThrow(/not isolated/);
   });
 
+  it('does not leave the data folder to the daemon under the real APPDATA', () => {
+    expect(() => startDaemon({ env: { KERMACH_DATA: '' } })).toThrow(/not isolated/);
+  });
+
   it('does not connect without its pipe', async () => {
     delete process.env.KERMACH_PIPE;
     await expect(connect({}, 500)).rejects.toThrow(/not isolated/);

@@ -34,9 +34,17 @@ process.env.KERMACH_PIPE = PIPE;
  * Refuses to go on unless the daemon and the client of this file are aimed at its own folder and pipe. Without the
  * two lines above a scenario talks to the daemon the developer works in: on 06.12.2026 a run stopped it three times.
  */
+const REAL_APPDATA = process.env.APPDATA ?? '';
 function assertIsolated(env: Record<string, string | undefined>): void {
+  // A scenario may leave the data folder to the daemon (channel-next does), but then only under an APPDATA of its
+  // own in the temporary folder: the daemon picks its folder there, never in the real one.
+  const appdata = env.APPDATA ?? '';
+  const ownAppdata = appdata !== '' && appdata !== REAL_APPDATA && appdata.startsWith(os.tmpdir());
   const bad =
-    process.env.KERMACH_DATA !== DATA || process.env.KERMACH_PIPE !== PIPE || !env.KERMACH_DATA || !env.KERMACH_PIPE;
+    process.env.KERMACH_DATA !== DATA ||
+    process.env.KERMACH_PIPE !== PIPE ||
+    !env.KERMACH_PIPE ||
+    !(env.KERMACH_DATA || ownAppdata);
   if (bad || !/\\kermach-golden-[^\\]+$/.test(PIPE))
     throw new Error(
       `golden: not isolated, refusing to start (data ${String(env.KERMACH_DATA)}, pipe ${String(env.KERMACH_PIPE)})`,
