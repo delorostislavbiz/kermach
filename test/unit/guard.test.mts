@@ -134,4 +134,36 @@ describe.runIf(win)('the guard: the real pipes are closed to a test process', ()
     expect(e.KERMACH_GUARD_NET).toBe('1');
     expect(e.KERMACH_GUARD_USER).toBe(USER);
   });
+
+  // The one exception of `assertIsolated` (docs/answers-03-r30-2.md §2): a child with no pipe named at all.
+  it('unnamedChild: nothing that aims at a daemon, an APPDATA of the test, the refusal in the child', () => {
+    const appdata = path.join(os.tmpdir(), 'kermach-golden-unit', 'appdata');
+    const e = guard.unnamedChild(
+      {
+        PATH: 'p',
+        APPDATA,
+        KERMACH_PIPE: pipe(`kermach-${USER}`),
+        KERMACH_DATA: 'd',
+        TERMINALUS_PIPE: 'x',
+        KERMACH_CHANNEL: 'next',
+      },
+      appdata,
+    );
+    for (const k of ['KERMACH_PIPE', 'KERMACH_DATA', 'TERMINALUS_PIPE', 'KERMACH_CHANNEL'])
+      expect(e[k]).toBeUndefined();
+    expect(e.APPDATA).toBe(appdata);
+    expect(e.KERMACH_GUARD_NET).toBe('1');
+    expect(e.NODE_OPTIONS).toMatch(/--require ".*test\/guard\.cjs"/);
+    expect(guard.unnamedChild({}, appdata, { KERMACH_CHANNEL: 'stable' }).KERMACH_CHANNEL).toBe('stable');
+  });
+  it('unnamedChild refuses the real APPDATA, a folder outside the temporary one, and any other variable', () => {
+    expect(() => guard.unnamedChild({}, APPDATA)).toThrow(/not isolated, refusing to start/);
+    expect(() => guard.unnamedChild({}, path.join(APPDATA, 'Kermach'))).toThrow(/not isolated/);
+    expect(() => guard.unnamedChild({}, 'D:\\somewhere\\appdata')).toThrow(/not isolated/);
+    expect(() => guard.unnamedChild({}, os.tmpdir())).toThrow(/not isolated/);
+    const appdata = path.join(os.tmpdir(), 'kermach-golden-unit', 'appdata');
+    expect(() => guard.unnamedChild({}, appdata, { KERMACH_PIPE: pipe(`kermach-${USER}`) })).toThrow(
+      /may name only KERMACH_CHANNEL/,
+    );
+  });
 });

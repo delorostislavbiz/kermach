@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
+import '../test-names.ts';
 import { makeHookFiles } from '../../../daemon/next/infra/HookFiles.ts';
 
 const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-hookfiles-branches-'));

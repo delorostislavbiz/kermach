@@ -13,6 +13,7 @@
 //   scrub(env)                               an environment without the variables that aim at a daemon
 //   installNetGuard()                        net.connect and server.listen refuse the real pipes of this user
 //   childOptions(env)                        the same refusal in every Node child: NODE_OPTIONS --require this file
+//   unnamedChild(env, appdata)               the one case with no pipe named: a working tree that must refuse
 //
 // Loaded with `--require` and KERMACH_GUARD_NET=1 it installs the refusal by itself.
 'use strict';
@@ -176,6 +177,26 @@ function childOptions(env) {
   };
 }
 
+/**
+ * The one case that starts a process with no pipe and no data folder named: the test that a working tree which nobody
+ * told its channel refuses (D-012, docs/answers-03-r30-2.md §2). `assertIsolated` would refuse it — there is no pipe —
+ * so the case comes here instead, and gets an environment in which a daemon that did not refuse still cannot reach
+ * the real app: no variable that aims at a daemon except the ones in `keep`, an APPDATA of the test's own in the
+ * temporary folder, and the refusal of the real pipes in every Node process below.
+ * @param {NodeJS.ProcessEnv} env
+ * @param {string} appdata the APPDATA of the child; must lie in the temporary folder and not under the real one
+ * @param {{ KERMACH_CHANNEL?: 'next' | 'stable' }} [keep] the only variable the case may name
+ */
+function unnamedChild(env, appdata, keep = {}) {
+  if (!inside(appdata, TEMP) || inside(appdata, REAL_APPDATA) || low(path.resolve(appdata)) === low(TEMP))
+    throw new Error(
+      `guard: not isolated, refusing to start (the APPDATA of an unnamed child is not a test folder: ${appdata})`,
+    );
+  for (const k of Object.keys(keep))
+    if (k !== 'KERMACH_CHANNEL') throw new Error(`guard: an unnamed child may name only KERMACH_CHANNEL, not ${k}`);
+  return childOptions({ ...scrub(env), APPDATA: appdata, ...keep });
+}
+
 if (process.env.KERMACH_GUARD_NET === '1') installNetGuard();
 
 module.exports = {
@@ -193,4 +214,5 @@ module.exports = {
   isRealPipe,
   installNetGuard,
   childOptions,
+  unnamedChild,
 };

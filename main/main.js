@@ -25,7 +25,11 @@ try {
   protocolOfApp = require('../daemon/protocol');
 } catch (e) {
   if (/** @type {any} */ (e).code !== 'channel') throw e;
-  dialog.showErrorBox('Kermach', `Kermach cannot start: ${/** @type {any} */ (e).message}. Reinstall the app.`);
+  // A working tree that nobody told its channel (D-012, docs/answers-03-r30-2.md §2): the line goes to stderr too —
+  // a dev run is started from a terminal — and there is nothing to reinstall.
+  const unnamed = /** @type {any} */ (e).message === require('../daemon/platform').UNNAMED;
+  if (unnamed) process.stderr.write(`${/** @type {any} */ (e).message}\n`);
+  dialog.showErrorBox('Kermach', `Kermach cannot start: ${/** @type {any} */ (e).message}${unnamed ? '' : '. Reinstall the app'}.`);
   app.exit(1);
   return;
 }

@@ -1,5 +1,6 @@
 // Channel identity (plan 5.3): pure functions of daemon/platform.js and the Task Scheduler gate of the automations plugin.
 import { describe, it, expect } from 'vite-plus/test';
+import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -7,6 +8,10 @@ import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const platform = require('../../daemon/platform.js');
+// D-012, the working-tree rule: daemon/client.js (below) loads daemon/protocol.js, and a process of a working tree
+// that names neither its channel nor both a pipe and a data folder refuses. This file connects to nothing.
+process.env.KERMACH_PIPE = require('../guard.cjs').mintPipe('test');
+process.env.KERMACH_DATA = path.join(os.tmpdir(), `kermach-test-unit-${process.pid}`);
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 /** Runs a snippet in a fresh Node process with a given KERMACH_CHANNEL and prints its JSON result. */
 const inChannel = (channel: string | undefined, code: string) => {
@@ -15,8 +20,11 @@ const inChannel = (channel: string | undefined, code: string) => {
     delete env[k];
   if (channel === undefined) delete env.KERMACH_CHANNEL;
   else env.KERMACH_CHANNEL = channel;
+  // The snippet only prints the names protocol.js worked out; it opens nothing. APPDATA of the test's own, so that
+  // the stable names it prints are not the ones of the user of this machine.
+  env.APPDATA = path.join(os.tmpdir(), `kermach-test-unit-appdata-${process.pid}`);
   const r = spawnSync(process.execPath, ['-e', code], { cwd: ROOT, env, encoding: 'utf8' });
-  if (r.status !== 0) throw new Error(r.stderr);
+  if (r.status !== 0) throw Object.assign(new Error(r.stderr), { status: r.status });
   return JSON.parse(r.stdout);
 };
 
@@ -96,6 +104,51 @@ describe('channelOf: an installed app, the command line of a daemon, a file that
   });
 });
 
+// divergence: D-012, the working-tree rule (docs/answers-03-r30-2.md §2)
+describe('unnamedStable: a working tree does not become the stable app by itself', () => {
+  const TREE = { installed: false, arg: '' as const };
+  const BOTH = { KERMACH_PIPE: '\\\\.\\pipe\\kermach-test-1', KERMACH_DATA: 'C:\\t\\d' };
+  it('refuses: a working tree, the stable channel, nothing named', () => {
+    expect(platform.unnamedStable({}, '', TREE)).toBe(true);
+    expect(() => platform.assertChannelNamed({}, '', TREE)).toThrow(
+      /^из рабочего дерева канал не задан: KERMACH_CHANNEL=next или stable$/,
+    );
+    try {
+      platform.assertChannelNamed({}, '', TREE);
+    } catch (e) {
+      expect((e as { code?: string }).code).toBe('channel');
+    }
+  });
+  it('an empty or unknown KERMACH_CHANNEL names nothing', () => {
+    expect(platform.unnamedStable({ KERMACH_CHANNEL: '' }, '', TREE)).toBe(true);
+    expect(platform.unnamedStable({ KERMACH_CHANNEL: 'beta' }, '', TREE)).toBe(true);
+  });
+  it('one of the two names is not enough: the other would be the stable one', () => {
+    expect(platform.unnamedStable({ KERMACH_PIPE: BOTH.KERMACH_PIPE }, '', TREE)).toBe(true);
+    expect(platform.unnamedStable({ KERMACH_DATA: BOTH.KERMACH_DATA }, '', TREE)).toBe(true);
+  });
+  it('goes on: KERMACH_CHANNEL is stable or next', () => {
+    expect(platform.unnamedStable({ KERMACH_CHANNEL: 'stable' }, '', TREE)).toBe(false);
+    expect(platform.unnamedStable({ KERMACH_CHANNEL: 'next' }, 'next', TREE)).toBe(false);
+    expect(() => platform.assertChannelNamed({ KERMACH_CHANNEL: 'stable' }, '', TREE)).not.toThrow();
+  });
+  it('goes on: both a pipe and a data folder are given, also by their old names', () => {
+    expect(platform.unnamedStable(BOTH, '', TREE)).toBe(false);
+    expect(
+      platform.unnamedStable({ TERMINALUS_PIPE: BOTH.KERMACH_PIPE, TERMINALUS_DATA: BOTH.KERMACH_DATA }, '', TREE),
+    ).toBe(false);
+  });
+  it('goes on: the command line of a daemon named the channel', () => {
+    expect(platform.unnamedStable({}, '', { installed: false, arg: 'stable' })).toBe(false);
+  });
+  it('goes on: the channel came out as next (a package.json with the field)', () => {
+    expect(platform.unnamedStable({}, 'next', TREE)).toBe(false);
+  });
+  it('an installed app is not affected: no field is the stable app, as before', () => {
+    expect(platform.unnamedStable({}, '', { installed: true, arg: '' })).toBe(false);
+  });
+});
+
 describe('the command line of a daemon', () => {
   const channelArg = require('../../daemon/channel-arg.js');
   const { daemonArgs } = require('../../daemon/client.js');
@@ -155,8 +208,20 @@ describe('pickDataDir', () => {
 describe('protocol.js in a real process', () => {
   const code =
     "const p=require('./daemon/protocol');console.log(JSON.stringify({ch:p.CHANNEL,pipe:p.PIPE,legacy:p.LEGACY_PIPE,data:p.DATA_DIR}))";
-  it.runIf(process.platform === 'win32')('stable: kermach pipe with the legacy fallback', () => {
-    const r = inChannel(undefined, code);
+  it('a working tree with no channel, no pipe and no data folder refuses with one line and code 1', () => {
+    for (const v of [undefined, '', 'beta']) {
+      let err: (Error & { status?: number }) | undefined;
+      try {
+        inChannel(v, code);
+      } catch (e) {
+        err = e as Error & { status?: number };
+      }
+      expect(err?.status).toBe(1);
+      expect(err?.message).toMatch(/из рабочего дерева канал не задан: KERMACH_CHANNEL=next или stable/);
+    }
+  });
+  it.runIf(process.platform === 'win32')('stable, named: kermach pipe with the legacy fallback', () => {
+    const r = inChannel('stable', code);
     expect(r.ch).toBe('');
     expect(r.pipe).toMatch(/\\pipe\\kermach-[^\\]+$/);
     expect(r.pipe).not.toMatch(/kermach-next-/);
@@ -186,7 +251,7 @@ describe('notification activator CLSID per channel', () => {
   const code =
     "const n=require('./main/notify.js');console.log(JSON.stringify({id:n.TOAST_CLSID,s:n.clsidOf(''),x:n.clsidOf('next')}))";
   it('stable keeps its CLSID', () => {
-    const r = inChannel(undefined, code);
+    const r = inChannel('stable', code);
     expect(r.id).toBe('{602C9370-B98D-4766-9DF6-39345CD61D2F}');
     expect(r.id).toBe(r.s);
   });

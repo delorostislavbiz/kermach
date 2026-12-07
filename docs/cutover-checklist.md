@@ -14,6 +14,13 @@ Plan 03 §6 S10: "the old daemon leaves the shipped app; the frozen copy moves t
 - [ ] The gates are green on the commit the cutover starts from (§5 below).
 - [ ] The way back is written down: the cutover is a series of commits on `kermach-next`; `git revert` of the series
       restores both daemons. No tag is moved. The stable app and its data are not touched at any step.
+- [ ] **At the merge to `main`: decide the working-tree rule there** (D-012 (4), `docs/answers-03-r30-2.md` §2). On
+      this branch a working tree that nobody told its channel refuses to start: «из рабочего дерева канал не задан:
+      KERMACH_CHANNEL=next или stable». On `main` the stable app is a working tree too, so after the merge a dev run
+      of the maintainer (`pnpm start`, a daemon or `kermach` started from the tree, a check that gives only one of
+      `KERMACH_PIPE` and `KERMACH_DATA`) stops with that line. One of the two is chosen at the merge and written here:
+      the dev runs on `main` set `KERMACH_CHANNEL=stable`, or `main` keeps today's rule (a tree with no field is the
+      stable app) and `assertChannelNamed` stays a rule of `kermach-next` only.
 
 ## 1. What leaves the shipped app
 

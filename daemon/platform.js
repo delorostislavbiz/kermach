@@ -123,6 +123,44 @@ function channelOf(env, readPackage = readOwnPackage, o = {}) {
   return ofFile();
 }
 
+/** What a process of a working tree says when nobody named its channel (the wording of docs/answers-03-r30-2.md §2). */
+const UNNAMED = 'из рабочего дерева канал не задан: KERMACH_CHANNEL=next или stable';
+
+/**
+ * [kermach-next] D-012, the working-tree rule (docs/answers-03-r30-2.md §2). A working tree of this branch has no
+ * "channel" field, so by `channelOf` it is the stable app; started with nothing in its environment, its window and
+ * its daemon would take `kermach-<user>` and `%APPDATA%\Kermach` — on the machine of a user of the stable app, the
+ * pipe and the data folder of his live agents. So a process of a working tree that would work out the stable pipe
+ * or the stable data folder by itself refuses, unless somebody named the channel in words: KERMACH_CHANNEL is `next`
+ * or `stable`, or the command line of a daemon carries `--channel`.
+ *
+ * Not affected: an installed app (no field is the stable app, as before); a process whose channel came out as
+ * `next`; a process given both names, KERMACH_PIPE and KERMACH_DATA (tests, a start by hand). One of the two names
+ * is not enough: the other one would still be the stable one.
+ * @param {NodeJS.ProcessEnv} env
+ * @param {'' | 'next'} channel what `channelOf` answered
+ * @param {{ installed?: boolean, arg?: '' | 'next' | 'stable' }} [o] for tests, as in `channelOf`
+ * @returns {boolean} true — the process must refuse
+ */
+function unnamedStable(env, channel, o = {}) {
+  const installed = o.installed !== undefined ? o.installed : isInstalled(__dirname);
+  const arg = o.arg !== undefined ? o.arg : require('./channel-arg').get();
+  if (installed || channel !== '' || arg) return false;
+  const v = env.KERMACH_CHANNEL;
+  if (v === 'next' || v === 'stable') return false;
+  return !(envOf(env, 'PIPE') && envOf(env, 'DATA'));
+}
+
+/**
+ * Throws the error of `unnamedStable` (code 'channel', like the other channel errors: the window shows it and quits,
+ * the next daemon writes «упал: …» and leaves with code 1).
+ * @param {NodeJS.ProcessEnv} env @param {'' | 'next'} channel
+ * @param {{ installed?: boolean, arg?: '' | 'next' | 'stable' }} [o]
+ */
+function assertChannelNamed(env, channel, o = {}) {
+  if (unnamedStable(env, channel, o)) throw Object.assign(new Error(UNNAMED), { code: 'channel' });
+}
+
 /** Folder and product name for a channel. @param {string} channel @returns {string} */
 function appName(channel) { return channel === 'next' ? 'Kermach-Next' : 'Kermach'; }
 
@@ -180,4 +218,4 @@ function nodeCommand({ platform, pathEnv = '', execPath = '', electron = false, 
   return 'node';
 }
 
-module.exports = { channelOf, isInstalled, appName, pipeName, dataDir, pickDataDir, pipePath, envOf, defaultCwd, nodeFile, nodeCommand, shellArg, SOCK_MAX };
+module.exports = { channelOf, unnamedStable, assertChannelNamed, UNNAMED, isInstalled, appName, pipeName, dataDir, pickDataDir, pipePath, envOf, defaultCwd, nodeFile, nodeCommand, shellArg, SOCK_MAX };

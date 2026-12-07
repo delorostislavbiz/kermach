@@ -15,7 +15,8 @@ import { attempt } from './safe.ts';
 
 try {
   channelArg.take(process.argv);
-  platform.channelOf(process.env);
+  // The working-tree rule too: asked here, so that the daemon leaves with one line, not with a stack of protocol.js.
+  platform.assertChannelNamed(process.env, platform.channelOf(process.env));
 } catch (e) {
   const line = `упал: ${String((e as Error | undefined)?.message || e).split('\n')[0]}`;
   process.stderr.write(`${line}\n`);

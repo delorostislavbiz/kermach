@@ -11,3 +11,20 @@ Before the first build on a machine: `pnpm run check:env` says what is missing a
 - A new minor or major of Electron, node-pty, xterm or Effect, and a new major of pnpm or TypeScript, goes in after the
   owner agrees. A patch may go in with green gates.
 - A dependency that is bundled into the shipped daemon is listed in `THIRD-PARTY-NOTICES.txt` with its version.
+
+## The working tree and the tests
+
+On 06.12.2026 a one-off script rewrote `test/golden/harness.ts` by text replacement, and the same command ran the
+tests. Two lines were lost, the scenarios went to the pipe of the developer's own app and stopped its daemon four
+times (`docs/migration-02-report.md` §30.5). The shared guard (`test/guard.cjs`) now refuses such a run, and the
+habit stays as well (`docs/answers-03-r30-2.md` §5):
+
+- A change to `test/golden/harness.ts`, `test/guard.cjs` or any runner (`test/golden/ported.cjs`, `test/smoke/*`,
+  `scripts/perf-*.cjs`, `scripts/warm-race.cjs`, `scripts/mutate.cjs`, `build/smoke-install.cjs`) is made as a normal
+  edit, not by a script that replaces text.
+- Read its `git diff` before the first run.
+- Never patch a tracked file and run a suite in one command.
+- A full run is made on the CI runner. On a machine where the stable app is in use, only the scenario files a change
+  touches.
+- A dev run of this tree names its channel: `KERMACH_CHANNEL=next` or `KERMACH_CHANNEL=stable`. Without it the tree
+  refuses to start (D-012).

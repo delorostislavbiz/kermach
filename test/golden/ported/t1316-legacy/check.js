@@ -29,7 +29,9 @@ const pipeExists = (p) => fs.readdirSync('\\\\.\\pipe\\').some((n) => n.toLowerC
 const kids = [];
 
 function env(data) {
-  const e = { ...process.env, ELECTRON_RUN_AS_NODE: '1', KERMACH_DATA: data };
+  // [kermach-next] D-012, the working-tree rule: this check leaves the pipe to the daemon on purpose (the user name is
+  // a stand-in), so it names the channel in words, as a dev run of the stable app does.
+  const e = { ...process.env, ELECTRON_RUN_AS_NODE: '1', KERMACH_DATA: data, KERMACH_CHANNEL: 'stable' };
   for (const k of Object.keys(e)) if (/^(ORCA|TERMINALUS)_/i.test(k) || /^KERMACH_(PIPE|TAB|BROWSER)/i.test(k)) delete e[k];
   return e;
 }

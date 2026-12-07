@@ -99,4 +99,51 @@ describe.runIf(fs.existsSync(BUNDLE))('the next daemon and the channel of its co
     expect(r.journal).not.toMatch(/channel|package\.json/);
     expect(r.journal).toMatch(/упал: модуль .* не загрузился/);
   });
+
+  // divergence: D-012, the working-tree rule (docs/answers-03-r30-2.md §2). The one case of the suite that starts a
+  // daemon with no pipe and no data folder named: `guard.unnamedChild` lets it through with an APPDATA of its own
+  // and with the refusal of the real pipes in the child, so a daemon that did not refuse still reaches nothing.
+  describe('a working tree that nobody told its channel', () => {
+    /** A copy of the bundle laid out as a working tree (no resources/app), started with nothing that aims it. */
+    const tree = (keep: { KERMACH_CHANNEL?: 'next' | 'stable' }) => {
+      const home = path.join(base, `tree-${++n}`);
+      const appdata = path.join(home, 'appdata');
+      fs.mkdirSync(path.join(home, 'dist'), { recursive: true });
+      fs.mkdirSync(appdata, { recursive: true });
+      const file = path.join(home, 'dist', 'daemon-next.cjs');
+      fs.copyFileSync(BUNDLE, file);
+      // The package.json of this branch: no "channel" field.
+      fs.writeFileSync(path.join(home, 'package.json'), '{"name":"kermach"}');
+      const r = spawnSync(process.execPath, [file], {
+        env: guard.unnamedChild(process.env, appdata, keep),
+        encoding: 'utf8',
+        timeout: 20000,
+        windowsHide: true,
+      });
+      const journal = path.join(appdata, 'Kermach', 'logs', 'daemon.log');
+      return {
+        status: r.status,
+        stderr: String(r.stderr),
+        made: fs.readdirSync(appdata),
+        journal: fs.existsSync(journal) ? fs.readFileSync(journal, 'utf8') : '',
+      };
+    };
+
+    it('refuses with one line and code 1, and makes no folder: neither variable is set', () => {
+      const r = tree({});
+      expect(r.status).toBe(1);
+      expect(r.stderr).toBe('упал: из рабочего дерева канал не задан: KERMACH_CHANNEL=next или stable\n');
+      // No data folder — not the stable one, not the next one — and so no key, no hook settings, no journal.
+      expect(r.made).toEqual([]);
+    });
+
+    it('goes past the channel when KERMACH_CHANNEL names stable', () => {
+      // The copy has no node_modules: it stops at the first native module, after the channel and before the pipe.
+      const r = tree({ KERMACH_CHANNEL: 'stable' });
+      expect(r.stderr).not.toMatch(/канал не задан/);
+      expect(r.made).toEqual(['Kermach']);
+      expect(r.journal).toMatch(/упал: модуль .* не загрузился/);
+      expect(r.journal).not.toMatch(/слушаю/);
+    });
+  });
 });

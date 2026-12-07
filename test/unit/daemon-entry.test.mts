@@ -7,6 +7,10 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
+// D-012, the working-tree rule: daemon/client.js loads daemon/protocol.js, and a process of a working tree that names
+// neither its channel nor both a pipe and a data folder refuses. This file connects to nothing; it gives test names.
+process.env.KERMACH_PIPE = require('../guard.cjs').mintPipe('test');
+process.env.KERMACH_DATA = path.join(os.tmpdir(), `kermach-test-unit-${process.pid}`);
 const { daemonEntry } = require('../../daemon/client.js');
 const HERE = fileURLToPath(import.meta.url);
 const DEV = path.join('C:', 'work', 'kermach', 'daemon');

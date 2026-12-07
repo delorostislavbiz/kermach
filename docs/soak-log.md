@@ -32,6 +32,13 @@ Since `docs/answers-03-channel.md` §2.3, the first check of a soak build is the
 - Then start the stable app: it starts a daemon of its own, and nothing in the stable data folder has changed
   (`hooks-settings.json` points into the stable app, `daemon.log` has no line from the minutes Kermach-Next ran).
 
+Since `docs/answers-03-r30-2.md` §3.1, one more:
+
+- `daemon.log` has no daemon that ends without a stop line or an idle line. The last lines of a daemon's pid are a
+  stop («остановка по просьбе клиента …»), an idle exit («нет ни терминалов, ни …»), a refusal to start («канал
+  занят другим демоном …») or «упал: …». A daemon whose lines just end is a finding (06.12 23:17:37, daemon 27464,
+  is the one known case).
+
 ## Findings
 
 | Date | What was done | What was seen | Scenario | Fix |

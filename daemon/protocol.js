@@ -40,6 +40,20 @@ const ENV_DATA = platform.envOf(process.env, 'DATA');
 const ENV_PIPE = platform.envOf(process.env, 'PIPE');
 // Build channel (plan 5.3): '' — stable, 'next' — experimental build with its own data dir and pipe.
 const CHANNEL = platform.channelOf(process.env);
+// [kermach-next] D-012: a working tree that nobody told its channel does not become the stable app by itself.
+try {
+  platform.assertChannelNamed(process.env, CHANNEL);
+} catch (e) {
+  // The legacy daemon and the `kermach` command are entries of this tree that handle no error of their own here:
+  // they leave with the one line and code 1 instead of a stack. The window (it shows the error) and a process that
+  // only loads this file (a test) get the error itself.
+  const main = require.main && require.main.filename;
+  const entry = !!main && process.type !== 'browser'
+    && /^(daemon|bin|plugins)[\\/]/.test(path.relative(path.dirname(__dirname), main));
+  if (!entry) throw e;
+  process.stderr.write(`${/** @type {any} */ (e).message}\n`);
+  process.exit(1);
+}
 const picked = ENV_DATA ? null
   : platform.pickDataDir({ platform: process.platform, env: process.env, home: os.homedir(), execPath: process.execPath, exists: (f) => fs.existsSync(f), channel: CHANNEL });
 /** Что вышло с переездом старой папки — строка для main.log (пишет main.js); '' — переезда не было. */

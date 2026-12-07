@@ -75,6 +75,12 @@ jobs:
       - name: Unit tests
         run: pnpm run test
 
+      # The shared guard against the real defect of 06.12 (docs/answers-03-r30-2.md §3.3): the two lines of
+      # test/golden/harness.ts are removed in this checkout and one scenario file must stop at assertIsolated, before
+      # any daemon is started or any pipe is opened. Only here: a runner has no live daemon.
+      - name: The guard stops a scenario that lost its isolation
+        run: node scripts/guard-proof.cjs
+
       # The Effect daemon (plan 7): the same scenarios as on the legacy daemon, in both runtimes.
       - name: Build the Effect daemon
         run: pnpm run build:daemon

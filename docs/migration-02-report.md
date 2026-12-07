@@ -2678,3 +2678,114 @@ which includes `inbox`, is the check. This replaces the last list of 30.4, where
 **Still open before `next-v1.0.9-5` is asked for:** the exclude entry of effect (after 07.12 19:50 UTC); the owner's
 part of answers r30 §1 (the five prereleases, one start of the stable app, then `hooks-settings.json` read again);
 the Ukrainian copy of §30.
+
+### 30.13 A working tree does not become the stable app by itself (answers r30-2 §2) — D-012, point (4)
+
+`daemon/platform.js`: `unnamedStable(env, channel, o)` and `assertChannelNamed`, asked once in `daemon/protocol.js`
+right after the channel is known, and in the first import of the next daemon (`channel-first.ts`).
+
+**The rule as built.** A process of a working tree whose channel came out as stable, with no `--channel` on its
+command line, refuses unless `KERMACH_CHANNEL` is `next` or `stable` — or unless it was given **both** `KERMACH_PIPE`
+and `KERMACH_DATA`. The line is the one of the answers: «из рабочего дерева канал не задан: KERMACH_CHANNEL=next или
+stable», exit code 1.
+
+**One reading of mine, for your yes or no.** The answers say "neither `KERMACH_PIPE` nor `KERMACH_DATA` given". I
+built the stricter half: **one of the two is not enough.** With only the pipe given, the data folder would still be
+`%APPDATA%\Kermach`; with only the folder, the pipe would still be `kermach-<user>`. The cost of the strict reading
+is one ported check (below). If you meant the literal one, it is one line of `unnamedStable`.
+
+An empty `KERMACH_CHANNEL` and an unknown word name nothing: the rule refuses there too.
+
+**What each kind of process does** (run by hand with `guard.unnamedChild`: nothing aimed, an APPDATA in the
+temporary folder; in every case nothing was made in that APPDATA):
+
+| Process | Output | Exit |
+|---|---|---|
+| the next daemon (`dist/daemon-next.cjs`) | «упал: из рабочего дерева канал не задан: KERMACH_CHANNEL=next или stable», one line, before any pipe and any file | 1 |
+| the legacy daemon (`daemon/daemon.js`) | the line alone on stderr | 1 |
+| the window (`main/main.js`) | the line on stderr and the error box «Kermach cannot start: …» without "Reinstall the app" | 1 |
+| the `kermach` command, a plugin CLI | the line alone on stderr, when the command reaches `protocol.js` | 1 |
+
+The legacy daemon file is not touched. It handles no error of `protocol.js`, and a bare throw gave a stack of 19
+lines; so `protocol.js` itself writes the line and exits when the entry of the process is a file of `daemon/`, `bin/`
+or `plugins/` of this tree. The window and a process that only loads the file (a test) get the error itself.
+**The window was not run**: an error box on the owner's screen; the branch is three lines and is read, not seen.
+The `kermach` commands I tried (`roadmap status`, `credits list`) stop earlier at checks of their own (no board, no
+project) and never load `protocol.js` there; the path is the one the legacy daemon proved.
+
+**What the rule stopped — the list you asked for first.**
+
+| What | Why it was stopped | What was done |
+|---|---|---|
+| `test/unit/channel.test.mts`, 3 cases (`protocol.js` and `notify.js` in a real process with nothing set) | they asked for the stable names by giving nothing | they name `KERMACH_CHANNEL=stable`; a new case checks the refusal (nothing set, empty, `beta`) |
+| `test/unit/channel.test.mts`, `test/unit/daemon-entry.test.mts` | they load `daemon/client.js`, which loads `protocol.js`, in the test process | the file gives a test pipe and a folder in the temporary folder before the `require` |
+| `test/unit/infra/hook-files.test.mts`, `hook-files-branches.test.mts` | `HookFiles.ts` imports `protocol.js` | they import `test/unit/test-names.ts` first (the same two names) |
+| the ported check `t1316-legacy/check.js` | it gives `KERMACH_DATA` only and leaves the pipe to the daemon on purpose (a stand-in user name) — stopped by the strict reading only | its environment names `KERMACH_CHANNEL=stable`; nothing else of the check is changed |
+
+Not stopped: the golden harness and every scenario (both names given; `channel-next` names its channel); the other
+19 ported checks (both names); `test/smoke`, the `perf-*` scripts, `warm-race`, `mutate` (both names, by the guard);
+`build/smoke-install.cjs` and `build/update-stop.js` (an installed app). Until this commit the four unit files above
+worked out `kermach-<user>` and `%APPDATA%\Kermach` in the test process on every run; they opened nothing, but the
+names were the real ones.
+
+**A dev run and its children.** With `KERMACH_CHANNEL=stable` or `next` in the environment of the window, the
+daemon inherits it (and the next daemon gets `--channel` as well), a tab inherits it from the daemon, so `kermach`
+inside a tab has it. `claude-statusline.js` and `codex-hook.js` do not load `protocol.js`.
+
+**Tests.** Unit, each way (`unnamedStable`: refuses with nothing named, an empty or unknown value, one of the two
+names; goes on with `stable`, `next`, both names by either prefix, the argument, a tree whose channel is `next`, an
+installed app). One golden case with neither variable set, in `channel-arg.test.mts`: the bundle laid out as a
+working tree leaves with exactly the one line, code 1, and its APPDATA stays empty; with `KERMACH_CHANNEL=stable` it
+gets past the channel (and stops at the first native module, before the pipe, as the copy has no `node_modules`).
+
+**The guard lets that one case through** by `guard.unnamedChild(env, appdata, keep)`, not by `assertIsolated`: no
+variable that aims at a daemon (only `KERMACH_CHANNEL` may be named), an APPDATA that must lie in the temporary
+folder and not under the real one, and the refusal of the real pipes loaded into the child. So a daemon that failed
+to refuse would still reach neither `kermach-<user>` nor `%APPDATA%\Kermach`. Unit cases: what it gives, and the
+four things it refuses.
+
+**The cutover checklist** has the line, in §0: at the merge to `main` either the maintainer's dev runs set
+`KERMACH_CHANNEL=stable`, or `main` keeps today's rule; decided at the merge.
+
+Local runs: unit 1116 of 1116; `channel-arg`, `channel-next`, `isolation-guard`, `handshake` 20 of 20 on next and on
+legacy; ported `t1316-legacy` and `t85-daemon` ok. The journals of the owner's two live daemons did not grow.
+
+### 30.14 The `cmd.exe` tab with `NODE_OPTIONS --require` (answers r30-2 §3.2): not there
+
+Reproduced on purpose: one daemon with the guard in `NODE_OPTIONS --require` (the four variables of
+`guard.childOptions`), ten `cmd.exe` tabs one after another. Each tab is in the list 1.5 s after it was opened and
+answers `echo` (the marker twice on its screen). **Ten of ten on the next daemon, ten of ten on the legacy one**, on
+Node. Under Electron the ported checks say the same since `8c90847`: 19 of them run their daemons with the guard in
+every child, `t85-daemon` and `t1013-race` open shell tabs, all green on the runner.
+
+So the tab of 28.1 that ended after 26 ms is not caused by `--require` as such; it was seen once with another module
+(`reject-once.cjs` as a `--require`) and is not seen with the guard. No ported check is moved to an entry. The one-off
+scenario file is not committed.
+
+### 30.15 The guard against the real defect, on a runner (answers r30-2 §3.3)
+
+`scripts/guard-proof.cjs`, a step of the job `checks` in `ci.yml` after the unit tests. Not a `workflow_dispatch`:
+the default branch `main` has no `ci.yml`, so a manual run of a workflow of this branch cannot be started; a step
+that runs on every push proves the same and keeps proving it. The script refuses anywhere but on a runner of GitHub
+Actions (checked here: exit 2).
+
+1. Control: `test/golden/scenarios/basics.test.mts` as it is — green; the watch sees its pipe `kermach-golden-*`
+   and its daemon process (so the watch of step 3 is able to see one).
+2. The two lines `process.env.KERMACH_DATA = DATA;` and `process.env.KERMACH_PIPE = PIPE;` are removed from
+   `harness.ts` of the checkout; each must be found exactly once, else the script fails before the proof.
+3. The same file again: the run must be red, with «golden: not isolated, refusing to start (the environment of the
+   test process does not name its own folder and pipe)» in its output; **no pipe `kermach-*` seen** (polled every
+   50 ms) and **no daemon process seen** while it ran; and the run did not get as far as the net refusal.
+4. `harness.ts` is put back byte for byte, and `git status` sees no change.
+
+The result of the run is in 30.17.
+
+### 30.16 The rest of answers r30-2 §3 and §5
+
+- **The working-tree rule is written down**: `CONTRIBUTING.md`, «The working tree and the tests» — a normal edit, the
+  `git diff` read before the first run, never a patch and a suite in one command; a full run only on the runner; a
+  dev run names its channel. I work by it from this commit on.
+- **The soak checklist** has the line of §3.1: a daemon whose lines in `daemon.log` just end, with no stop line, no
+  idle line, no refusal and no «упал», is a finding.
+- **Daemon 27464, 06.12 23:17:37**: the owner of the machine is asked whether he ended it himself. His answer goes
+  here and, if it is "no", into `soak-log.md` as unexplained.
