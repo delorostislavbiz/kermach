@@ -109,6 +109,7 @@ Since `docs/answers-03-r30-2.md` §3.1, one more:
 | Date, time | Uptime | Tabs | Working set | Private | Handles | Build |
 |---|---|---|---|---|---|---|
 | 03.12.2026 22:17 | 9.5 h | 1 Claude tab | 87.8 MB | 84.2 MB | 264 | source tree at `9c9e051`, `KERMACH_CHANNEL=next`, `KERMACH_DAEMON_IMPL=next` |
+| 08.12.2026 08:01 | 3 min | 1 Claude tab | 85.6 MB | 77.3 MB | 278 | `next-v1.0.9-5`, installed |
 
 ## Days
 
@@ -150,6 +151,22 @@ Since `docs/answers-03-r30-2.md` §3.1, one more:
   with `Kermach-Next-Setup.exe` (135 441 361 bytes). The daemon is the code of `f7f0d28`; everything after it is
   documents. **Not installed yet: the soak clock starts with the install**, and the three channel lines
   (stable running, stable closed, stable started) are written here before anything else.
+- **08.12.2026, `next-v1.0.9-5` installed at 07:57–07:58 local. The soak clock starts here.** The owner's word at
+  07:59: "installed, the three steps passed". What the journals show (read only, 08:00–08:01):
+  - **Stable closed — yes.** The stable app was not running at the install: at 07:54:24 its window made a full stop
+    («полная остановка из окна», daemon 2732, one tab). The old next daemon 34796 ended at 07:57:25 with «остановка
+    по просьбе клиента». At 07:58:53 a new next daemon 37240 says «слушаю» on `kermach-next-<user>`; its command line
+    is `Programs\Kermach-Next\Kermach.exe …\resources\app\dist\daemon-next.cjs --channel next`; at 07:59:12 it
+    opened a Claude tab, which worked. The stable `daemon.log` has no line between 07:54:25 and 07:59:41: with
+    the stable pipe free, the next daemon did not go there.
+  - **Stable started — yes.** At 07:59:41 the stable window started a daemon of its own (49868,
+    `D:\TERMINALUS\app\resources\app\daemon\daemon.js`) on `kermach-<user>`. `hooks-settings.json` of the stable
+    folder is of 07:59 and points at `TERMINALUS/app/resources/app`. Both pipes exist side by side.
+  - **Stable running — not yet in the order of the checklist.** The install was made with the stable app stopped,
+    and no tab was opened in Kermach-Next after 07:59:41. What is seen so far with both running: the two daemons and
+    the two pipes live side by side. The line is ticked when a terminal is opened in Kermach-Next beside the running
+    stable app; an install over the running app with stable open (group 3, "update over a running daemon") gives
+    the strict form of it.
 - **07.12.2026, a local build of the working tree that became `bf25228`** (`pnpm dist:win` on the owner's machine, installed at
   00:51): the daemon listens on its own pipe, its journal is in the Kermach-Next folder, a tab opened. Not a soak
   build: it has no tag.
