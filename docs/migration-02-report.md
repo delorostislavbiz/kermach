@@ -2914,3 +2914,72 @@ Read only, after the owner said each was done (`docs/answers-03-r30-3.md` §4). 
 
 The head of the branch is documents only since `f7f0d28`, the last commit with a green `ci` and `release-win`.
 `next-v1.0.9-5` is asked for on this head.
+
+## 32. The soak on `next-v1.0.9-5`: the first two days, one finding, two questions (09.12, 13:40 local)
+
+Applied from `docs/answers-03-r31.md`: §1 is done (`8f4a54a`, one ordered checklist in `soak-log.md`, three groups and
+the verdict of §2); the install is done; §3 (the documents) is not started. Everything below is read from the
+journals; nothing was run on the owner's machine.
+
+### 32.1 The install and the channel lines
+
+Installed on 08.12 at 07:57–07:58 local; the soak clock starts there. The daemon is
+`Programs\Kermach-Next\…\dist\daemon-next.cjs --channel next` on `kermach-next-<user>`.
+
+| Line of group 1 | State | What the journals show |
+|---|---|---|
+| Stable closed | yes | the stable app was fully stopped at 07:54; the next daemon served a Claude tab at 07:59; no line in the stable `daemon.log` between 07:54:25 and 07:59:41 |
+| Stable started | yes | at 07:59:41 the stable window started its own daemon on `kermach-<user>`; `hooks-settings.json` of the stable folder is of 07:59 and points into the stable app |
+| Stable running | **not yet** | the install was made with the stable app stopped, and no tab was opened in Kermach-Next while the stable app ran. The owner will do it later |
+
+### 32.2 Finding: the daemon serves with a key it could not write (open)
+
+08.12, 15:32 local. The window showed «Демон терминалов не запустился: Error: демон не принял ключ канала» for three
+minutes; no tab opened; a second start of the window gave the same.
+
+- The new daemon's first line: «не записал ключ канала …\Kermach-Next\daemon.key: EPERM — окна не подключатся». Then
+  it said «слушаю» and refused the window 906 times («чужой ключ канала»). `daemon.key` stayed the file of the daemon
+  before; `daemon.key.<pid>.tmp` with the new key was left beside it.
+- The window could not stop it either («полная остановка: демона нет»).
+- It ended by itself: with no window and no terminal the daemon left by idle after three minutes; the next daemon
+  wrote the key and the window connected. Nobody killed anything.
+- The code: `writeKey` in `daemon/next/infra/Host.ts` writes a temporary file and renames it over `daemon.key`
+  once; on an error it logs and serves on. `daemon/daemon.js` has the same code and the same journal line, so the
+  legacy daemon behaves the same: **not a difference, a defect of both.**
+- **Not established:** why the rename got EPERM. On Windows a rename over a file that another process holds open
+  fails so, and the window reads the key in the same milliseconds (the daemon said «слушаю» at 15:32:49.730, the
+  window's first refused hello is at 49.816). The stable app was being fully stopped in the same seconds, which
+  touches another folder.
+- The channel was right all along: its own pipe, its own folder, nothing on the stable side.
+
+**Question 1.** By r31 §3 the next step is a scenario that is green on legacy first. Here legacy has the defect too,
+so a scenario that pins the wanted behaviour is red on both. What I propose, and do not start without a yes:
+
+1. A unit test of `writeKey` with a `rename` that fails N times: the write is retried for a short time (the reader
+   holds the file for milliseconds).
+2. If the key still cannot be written, the daemon does not serve: it logs the same line and exits, so the window's
+   start logic starts another one instead of talking to a daemon nobody can reach.
+3. `daemon/daemon.js` is not touched (it is frozen); the difference goes into `divergence-register.md`.
+4. This touches `daemon/next`, so by r31 §3 it is a new soak tag. Whether the clock restarts is the owner's call:
+   the change is in the start of the daemon only.
+
+### 32.3 Day 2 and the stable app
+
+09.12: no line of D-010, no «упал», no key line. One daemon's journal ends without a stop line (09.12 01:06); the
+machine was restarted by Windows at 05:21 (System log, events 1074 and 6006): explained. The memory lines are in
+`soak-log.md` (85.6 MB at 3 minutes, 108.3 MB at 1.3 hours with more tabs). The owner's word: "everything works,
+nothing is slow".
+
+**Question 2.** The owner of the machine works only in Kermach-Next now and asks why the stable app should stay
+open beside it. The stable app was not open on 09.12. Two lines hang on it: «stable running» of group 1 and «the two
+apps side by side all along» of group 3. Proposal: «stable running» is done once (the stable app is opened, a tab
+is opened in Kermach-Next, the journals are read), and «side by side all along» is replaced by that one check plus
+the step of `smoke-install` on the real names that runs on every tag. The stable app stays installed as the way
+back and for the two scheduler tasks (`--automation`), which Kermach-Next does not have.
+
+### 32.4 What the owner was asked about Effect UI
+
+He asked what comes next and named effectcn (Tailwind components for `@effect/ui-kit`). He was told what
+`notes-migration-04-05.md` says: it is Migration 05, after the verdict, the cutover half of S10, S11 and Migration
+04, and it starts with the one-day check of §4.1. His own concern, to be discussed between the owners: work on
+features in `main` has stood still since 30.11, and 04 and 05 are weeks; when does the branch return to `main`.
