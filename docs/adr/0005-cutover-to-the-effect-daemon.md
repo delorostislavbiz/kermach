@@ -29,7 +29,7 @@ What stood against the cutover was confidence. It rests on:
 - the measurements (report §27–§28): start, memory, throughput, and the echo of a keystroke, which after the
   scheduler fix is level with legacy under load and 0.07 ms behind on a quiet tab — the known price of the single
   writer (`docs/daemon-core-design.md` §7a);
-- the soak: the build `next-v1.0.9-4` used by the owner as the daily tool, with the checklist of plan 02 §7.7 and
+- the soak: the soak build (`next-v1.0.9-5`, then `-6` with D-013; `-2`…`-4` are void, report §30.2) used by the owner as the daily tool, with the checklist of plan 02 §7.7 and
   the lines added to `docs/soak-log.md` since.
 
 ## Decision

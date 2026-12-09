@@ -1,7 +1,7 @@
 # Cutover checklist — the second half of S10 (DRAFT)
 
 **Draft, written during the soak (`docs/answers-03-r29.md` §4). Nothing of it is done. It is done after the verdict
-of the owner on the soak build `next-v1.0.9-4`, and not before.** Every item was taken from the tree at `6be3f61` by
+of the owner on the soak build (`next-v1.0.9-5`, then `-6` with D-013: `-2`…`-4` are void, report §30.2), and not before.** Every item was taken from the tree at `6be3f61` by
 a search, not from memory; the search is named so that it can be repeated on the day.
 
 Plan 03 §6 S10: "the old daemon leaves the shipped app; the frozen copy moves to `test/fixtures/legacy-daemon/`
@@ -130,7 +130,7 @@ After:
 - [ ] 3c is replaced by: **the installed app holds no `daemon/daemon.js`** (a listing of `resources\app\daemon`), and `KERMACH_DAEMON_IMPL=legacy` in the environment changes nothing — the same
       daemon file starts.
 - [ ] 4 (update over a running daemon) gets one more case: **an update from a build that runs the legacy daemon**
-      (`next-v1.0.9-4` with `KERMACH_DAEMON_IMPL=legacy`, or a stable build) to the cutover build. The old daemon is
+      (`next-v1.0.9-6` with `KERMACH_DAEMON_IMPL=legacy`, or a stable build) to the cutover build. The old daemon is
       asked to stop by the installer; the tabs it described are offered back by the new daemon. `cross-version`
       covers the data folder; this covers the installer.
 - [ ] 6 stays as it is.
