@@ -84,7 +84,6 @@ const DaemonLive = Layer.mergeAll(
       scripts: SCRIPTS,
       key: crypto.randomBytes(32).toString('hex'),
       hookToken,
-      log,
       // Авария в одной команде не должна закрыть все терминалы с агентами. Обработчик запуска (startFail) больше не нужен.
       serving: () => {
         process.removeListener('uncaughtException', startFail);
@@ -116,7 +115,8 @@ Effect.runFork(
     Effect.provideService(Scheduler.Scheduler, daemonScheduler),
     Effect.flatMap((exit) =>
       Effect.sync(() => {
-        if (Exit.isSuccess(exit)) process.exit(0);
+        // 1 — the key of the channel could not be written (D-013): the line is in the log, the pipe is freed.
+        if (Exit.isSuccess(exit)) process.exit(exit.value);
         // The error itself, as legacy gives it to `startFail`: «упал: <its message>» is what the window shows.
         startFail(Cause.squash(exit.cause));
       }),

@@ -333,6 +333,22 @@ exports[`start: nothing is written before the pipe is taken > the hook receiver 
 ]
 `;
 
+exports[`start: nothing is written before the pipe is taken > the key cannot be written (D-013) → the daemon does not serve, frees the pipe and ends with 1; a second start serves 1`] = `
+[
+  "disk key fails "EPERM"",
+  "log "не записал ключ канала mem:/daemon.key: EPERM — окна не подключатся — выхожу"",
+]
+`;
+
+exports[`start: nothing is written before the pipe is taken > the key cannot be written (D-013) → the daemon does not serve, frees the pipe and ends with 1; a second start serves 2`] = `
+[
+  "disk key",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+]
+`;
+
 exports[`start: nothing is written before the pipe is taken > the pipe is ours → the previous sessions are kept, the key and the hook settings are written once 1`] = `
 [
   "disk key",

@@ -103,7 +103,7 @@ export const daemon = Effect.gen(function* () {
   const WARM_MAX_MS = CONFIG.warmMaxMs;
   const WARM_LOOK_MS = CONFIG.warmLookMs;
   const PROTOCOL_VERSION = host.protocolVersion;
-  if (yield* pipe.legacyAlive) return;
+  if (yield* pipe.legacyAlive) return 0;
   const key = host.key;
   const inbox = yield* Queue.unbounded<Signal>();
   // One source of time (plan 03 S5): the clock of Effect. The rules of the tabs read it through `now`, and the
@@ -211,7 +211,7 @@ export const daemon = Effect.gen(function* () {
       close: () => void Queue.offerUnsafe(inbox, { _tag: 'Close', c }),
     };
   });
-  if (taken === 'busy') return;
+  if (taken === 'busy') return 0;
 
   // Приёмник событий хуков — infra/HookServer.ts; событие — сигналом в общую очередь. Порт не дали — демон работает без хуков.
   const hookPort = yield* hookServer.listen((source, e, tabKey) => emit({ _tag: 'Hook', source, e, tabKey }));
@@ -219,7 +219,16 @@ export const daemon = Effect.gen(function* () {
 
   // Описания от прошлого демона (перезагрузка, авария) не затираются: по ним окно предложит вернуть вкладки.
   store.keepPrevious();
-  host.writeKey(key);
+  // D-013: the dispatcher, which answers hello, starts only after the key is on disk. A key that cannot be written
+  // (retries in Host.writeKey) ends the daemon here with code 1: the pipe is freed and a window starts another one
+  // (D-002). Before the fix such a daemon served for minutes and refused every window («демон не принял ключ канала»).
+  const keyFail = host.writeKey(key);
+  if (keyFail) {
+    log(`не записал ключ канала ${keyFail} — окна не подключатся — выхожу`);
+    pipe.close();
+    hookServer.close();
+    return 1;
+  }
   log(`слушаю ${host.pipeName}, версия договора ${PROTOCOL_VERSION}; ${host.about}`);
   // Файл настроек записывает только демон, занявший канал, — лишний демон выходит раньше, не тронув файл рабочего.
   for (const file of host.missingScripts()) log(`нет файла ${file} — хуки с ним не заработают`);
@@ -740,4 +749,5 @@ export const daemon = Effect.gen(function* () {
   yield* Scope.close(scope, Exit.void);
   // Как в прежнем демоне: выход через 0,5 с после остановки, чтобы ответы дошли до клиентов.
   yield* Effect.sleep(500);
+  return 0;
 });

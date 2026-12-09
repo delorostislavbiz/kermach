@@ -9,7 +9,7 @@ import path from 'node:path';
 import { Context } from 'effect';
 import platform from '../../platform.js';
 import { CWD_WAIT_MS } from '../core/create-refusal.ts';
-import type { LogFn } from './Log.ts';
+import { attempt, orElse } from './safe.ts';
 
 export interface HostApi {
   readonly protocolVersion: number;
@@ -22,8 +22,11 @@ export interface HostApi {
   readonly key: string;
   /** The key of the hook receiver of this run. Never logged. */
   readonly hookToken: string;
-  /** Write the channel key for the clients. Called only after the pipe is taken. */
-  readonly writeKey: (key: string) => void;
+  /**
+   * Write the channel key for the clients. Called only after the pipe is taken, and before the daemon serves.
+   * `null` — the key is on disk; otherwise the reason it is not (`<file>: <code>`), after the retries of `writeKeyWith`.
+   */
+  readonly writeKey: (key: string) => string | null;
   /**
    * 'ok' — the folder exists; 'slow' — a network folder did not answer in CWD_WAIT_MS; anything else — it does not
    * exist. Never blocks the daemon (t1301).
@@ -92,6 +95,93 @@ export const liveDirProbe = liveDirProbeWith(CWD_WAIT_MS);
 
 export const dirState = dirStateWith(liveDirProbe);
 
+/**
+ * The codes with which Windows refuses `rename` over a file that another process holds for a moment: the window that
+ * reads the key (scripts/probe-key-rename.cjs: one reader in a loop fails 3 of 4 first tries with EPERM), an antivirus.
+ * The same three codes graceful-fs retries. Any other code fails at once.
+ */
+export const KEY_RETRY_CODES: ReadonlySet<string> = new Set(['EPERM', 'EACCES', 'EBUSY']);
+/** How long the retries of one key write may take in all (answers r32 §1). */
+export const KEY_RETRY_MS = 2000;
+/** The first pause between two tries; each next one is twice as long, at most KEY_PAUSE_MAX_MS. */
+export const KEY_PAUSE_MS = 10;
+export const KEY_PAUSE_MAX_MS = 500;
+
+/** What a key write does on disk; the live one is `liveKeyFs`, a unit test gives its own. */
+export interface KeyFs {
+  readonly write: (file: string, data: string) => void;
+  readonly rename: (from: string, to: string) => void;
+  readonly remove: (file: string) => void;
+  /** The names in the folder of the key file. */
+  readonly list: (dir: string) => readonly string[];
+  readonly alive: (pid: number) => boolean;
+  /** Blocks: nothing is served yet, the dispatcher starts only after the key is on disk. */
+  readonly sleep: (ms: number) => void;
+  readonly now: () => number;
+}
+
+const codeOf = (e: unknown): string => (e as NodeJS.ErrnoException)?.code || String(e);
+
+/**
+ * The key file of this run on disk (D-013). First the temporary files of daemons that are no longer alive are removed
+ * (`daemon.key.<pid>.tmp`, left by a write that failed before this fix). Then `<file>.<pid>.tmp` is written and renamed
+ * over the key file; a rename that fails with a code of KEY_RETRY_CODES is tried again after a growing pause, for
+ * KEY_RETRY_MS in all. `null` — the key is on disk; otherwise `<file>: <code>`, and the temporary file is removed.
+ */
+export const writeKeyWith =
+  (k: KeyFs) =>
+  (file: string, pid: number, key: string): string | null => {
+    const dir = path.dirname(file);
+    const base = path.basename(file);
+    // A folder that cannot be read: nothing to clean, the write below says what is wrong.
+    for (const n of orElse(() => k.list(dir), [] as readonly string[])) {
+      const m = n.startsWith(`${base}.`) && /^(\d+)\.tmp$/.exec(n.slice(base.length + 1));
+      if (!m || Number(m[1]) === pid || k.alive(Number(m[1]))) continue;
+      // A leftover that cannot be removed now is tried again at the next start.
+      attempt(() => k.remove(path.join(dir, n)));
+    }
+    const tmp = `${file}.${pid}.tmp`;
+    const start = k.now();
+    let pause = KEY_PAUSE_MS;
+    try {
+      k.write(tmp, key);
+      for (;;) {
+        try {
+          k.rename(tmp, file);
+          return null;
+        } catch (e) {
+          if (!KEY_RETRY_CODES.has(codeOf(e)) || k.now() - start + pause > KEY_RETRY_MS) throw e;
+          k.sleep(pause);
+          pause = Math.min(pause * 2, KEY_PAUSE_MAX_MS);
+        }
+      }
+    } catch (e) {
+      // The code of the write is what the journal needs; a temporary file that cannot go is removed at the next start.
+      attempt(() => k.remove(tmp));
+      return `${file}: ${codeOf(e)}`;
+    }
+  };
+
+const pauseCell = new Int32Array(new SharedArrayBuffer(4));
+
+export const liveKeyFs: KeyFs = {
+  write: (file, data) => fs.writeFileSync(file, data, { mode: 0o600 }),
+  rename: (from, to) => fs.renameSync(from, to),
+  remove: (file) => fs.rmSync(file, { force: true }),
+  list: (dir) => fs.readdirSync(dir),
+  alive: (pid) => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch (e) {
+      // EPERM: the process is there, it is not ours to signal.
+      return codeOf(e) === 'EPERM';
+    }
+  },
+  sleep: (ms) => void Atomics.wait(pauseCell, 0, 0, ms),
+  now: () => Date.now(),
+};
+
 export function liveHost(o: {
   readonly protocolVersion: number;
   readonly pipeName: string;
@@ -99,10 +189,8 @@ export function liveHost(o: {
   readonly scripts: string;
   readonly key: string;
   readonly hookToken: string;
-  readonly log: LogFn;
   readonly serving: () => void;
 }): HostApi {
-  const { log } = o;
   return {
     protocolVersion: o.protocolVersion,
     pipeName: o.pipeName,
@@ -113,16 +201,9 @@ export function liveHost(o: {
     /**
      * Ключ канала — в файл, только когда канал уже наш: лишний демон с EADDRINUSE сюда не доходит и чужой ключ не переписывает.
      * Через временный файл: клиент не прочитает половину. 0o600 — на Mac чужим не читать; на Windows права от папки данных.
+     * Повтор и уборка временных файлов — writeKeyWith (D-013).
      */
-    writeKey: (key) => {
-      const tmp = `${o.keyFile}.${process.pid}.tmp`;
-      try {
-        fs.writeFileSync(tmp, key, { mode: 0o600 });
-        fs.renameSync(tmp, o.keyFile);
-      } catch (e) {
-        log(`не записал ключ канала ${o.keyFile}: ${(e as NodeJS.ErrnoException).code || e} — окна не подключатся`);
-      }
-    },
+    writeKey: (key) => writeKeyWith(liveKeyFs)(o.keyFile, process.pid, key),
     /** Папку проверяем без синхронного вызова (t1301): existsSync на выключенном сетевом хосте держал весь демон 21 с. */
     dirState,
     defaultCwd: () => platform.defaultCwd({ platform: process.platform, env: process.env, home: os.homedir() }),

@@ -52,6 +52,29 @@ describe('start: nothing is written before the pipe is taken', () => {
     expect(w.logs.join('\n')).not.toContain(HOOK_TOKEN);
   });
 
+  // divergence: D-013 (docs/answers-03-r32.md §1). Legacy logs the failed write and serves with a key nobody has.
+  it('the key cannot be written (D-013) → the daemon does not serve, frees the pipe and ends with 1; a second start serves', async () => {
+    w = await startDaemon({ keyFails: 'EPERM' });
+    await w.until('the daemon ends', () => w.ended() !== null);
+    const end = w.ended()!;
+    expect(Exit.isSuccess(end) ? end.value : end).toBe(1);
+    expect(w.disk.keys).toEqual([]);
+    expect(w.serving).toBe(0);
+    expect(w.logs).toContain('не записал ключ канала mem:/daemon.key: EPERM — окна не подключатся — выхожу');
+    expect(w.logs.some((l) => l.startsWith('слушаю '))).toBe(false);
+    // The pipe is freed: no client reaches this daemon, so no hello is ever answered by it.
+    expect(() => w.connect()).toThrow();
+    expect(w.logs.join('\n')).not.toContain(KEY);
+    expect(await w.traced()).toMatchSnapshot();
+    await w.dispose();
+
+    // The window's start logic (D-002) starts another daemon: its key goes on disk and it answers hello.
+    w = await startDaemon();
+    expect(w.disk.keys).toEqual([KEY]);
+    expect(w.serving).toBe(1);
+    expect(await w.connect().hello()).toMatchObject({ ok: true });
+  });
+
   it('the hook receiver got no port → no hook settings, hello says so', async () => {
     w = await startDaemon({ hookPort: 0 });
     expect(w.disk.hookSettings).toEqual([]);

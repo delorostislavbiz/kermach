@@ -121,7 +121,7 @@ export interface World {
   /** Wait until `ok()` is true; fails with `what` after 400 turns and two seconds. */
   readonly until: (what: string, ok: () => boolean) => Promise<void>;
   /** The daemon program has ended: its exit. `null` while it runs. */
-  readonly ended: () => Exit.Exit<void, unknown> | null;
+  readonly ended: () => Exit.Exit<number, unknown> | null;
   /** Stop the world (ends the fibers of the daemon). */
   readonly dispose: () => Promise<void>;
 }
@@ -142,6 +142,8 @@ export interface WorldOptions {
   readonly treeFails?: string;
   /** The check of the Codex hook fails with this. */
   readonly codexHookFails?: string;
+  /** The key file cannot be written, with this code, after the retries of Host.writeKey (D-013). */
+  readonly keyFails?: string;
   /**
    * How many signals the dispatcher may apply in one drain — with no turn of the event loop between them — before it
    * is a defect line (docs/answers-03-r27.md §1.3). 10 000 unless a test says otherwise: a signal whose handling
@@ -203,7 +205,7 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
   let onHook: ((source: string, e: any, tabKey: string) => void) | null = null;
   let nextId = 0;
   let clientSeq = 0;
-  let exit: Exit.Exit<void, unknown> | null = null;
+  let exit: Exit.Exit<number, unknown> | null = null;
   let bomb = '';
   const terms: any[] = [];
   let parsing = 0;
@@ -463,8 +465,13 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
       key: KEY,
       hookToken: HOOK_TOKEN,
       writeKey: (key) => {
+        if (o.keyFails) {
+          note('disk key fails', o.keyFails);
+          return `mem:/daemon.key: ${o.keyFails}`;
+        }
         keys.push(key);
         note('disk key');
+        return null;
       },
       // A folder that is not a text is not there, as for the real `fs.promises.stat` (legacy: «нет папки 5»).
       // `slow:` — a network folder that does not answer in time; `broken:` — the check itself fails.
@@ -610,7 +617,7 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
   const rt = ManagedRuntime.make(layer);
   const fiber = rt.runFork(Effect.exit(daemon));
   fiber.addObserver((done) => {
-    exit = Exit.isSuccess(done) ? done.value : (done as Exit.Exit<void, unknown>);
+    exit = Exit.isSuccess(done) ? done.value : (done as unknown as Exit.Exit<number, unknown>);
   });
   await settle();
   return w;
