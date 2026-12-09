@@ -111,6 +111,7 @@ Since `docs/answers-03-r30-2.md` §3.1, one more:
 |---|---|---|---|---|---|---|
 | 03.12.2026 22:17 | 9.5 h | 1 Claude tab | 87.8 MB | 84.2 MB | 264 | source tree at `9c9e051`, `KERMACH_CHANNEL=next`, `KERMACH_DAEMON_IMPL=next` |
 | 08.12.2026 08:01 | 3 min | 1 Claude tab | 85.6 MB | 77.3 MB | 278 | `next-v1.0.9-5`, installed |
+| 09.12.2026 13:34 | 1.3 h | several Claude tabs (16 terminals opened since 08.12 15:35, over two daemons) | 108.3 MB | 135.3 MB | 355 | `next-v1.0.9-5`, installed |
 
 ## Days
 
@@ -168,6 +169,14 @@ Since `docs/answers-03-r30-2.md` §3.1, one more:
     the two pipes live side by side. The line is ticked when a terminal is opened in Kermach-Next beside the running
     stable app; an install over the running app with stable open (group 3, "update over a running daemon") gives
     the strict form of it.
+- **09.12.2026, day 2 on `next-v1.0.9-5`.** The owner's word at 13:30: "everything works, nothing is slow". Read
+  from the journals at 13:34:
+  - No line of D-010, no «упал», no «не записал ключ канала» since the finding of 08.12 15:32.
+  - Daemon 36224 (started 08.12 15:35) has no stop line: its last line is of 09.12 01:06, and Windows restarted the
+    machine at 05:21 (System log, events 1074 and 6006). **Explained by the restart, not a finding** of r30-2 §3.1.
+    Daemon 18268 runs since 12:14, started by the window; the window connected at once.
+  - The stable app was not open today: its last daemon left by idle on 08.12 at 22:42. So «stable running» of
+    group 1 and «side by side all along» of group 3 are still not ticked.
 - **07.12.2026, a local build of the working tree that became `bf25228`** (`pnpm dist:win` on the owner's machine, installed at
   00:51): the daemon listens on its own pipe, its journal is in the Kermach-Next folder, a tab opened. Not a soak
   build: it has no tag.
