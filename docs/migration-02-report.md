@@ -13,7 +13,7 @@ The state of 03.12 that stood here is in the history of this file (`git log -p d
 |---|---|
 | Toolchain (pnpm hoisted, Vite+, TypeScript 7, Electron pinned), installer, CI, channel `next` | done |
 | Which daemon starts | channel `next`: the Effect daemon (`dist/daemon-next.cjs`), `KERMACH_DAEMON_IMPL=legacy` switches back. Stable channel: the legacy daemon, as before. The rule is `daemon/client.js` `daemonEntry()` |
-| The Effect daemon | plan 03 S1–S9 done: a tab is data and one pure `update`; every tab owns a `Scope`; layers `DaemonLive` / test services; `Schema` at the hook and `sessions.json` edges; the time rules on the clock of Effect; no empty `catch`, no `new Promise`, no platform timer outside `infra/` (counted by `test/unit/layers.test.mts`) |
+| The Effect daemon | plan 03 S1–S9 are behind (report §14–§29): a tab is data and one pure `update`; every tab owns a `Scope`; layers `DaemonLive` / test services; `Schema` at the hook and `sessions.json` edges; the time rules on the clock of Effect; no empty `catch`, no `new Promise`, no platform timer outside `infra/` (counted by `test/unit/layers.test.mts`) |
 | The plan | S10, first half: the soak. The cutover (second half of S10) and S11 come after the owner's verdict |
 | The soak | `next-v1.0.9-5` installed on 08.12 at 07:57 local; the clock runs from there (§32). One finding, the key of the channel (08.12 15:32), fixed as D-013 in `fc94aa1` (§33); `next-v1.0.9-6` carries it. The verdict needs at least three days of the owner's work with real Claude and Codex, every line of group 3 of the checklist, no growth of memory beyond legacy, no open finding, and at least one full day on `-6` (`soak-log.md`) |
 
@@ -49,14 +49,14 @@ scenario that lost its own pipe and folder stops at the guard before any daemon 
 
 | Kind | Count | State |
 |---|---|---|
-| `pnpm run test` (unit, domain and the tests of the harnesses) | 1424 passed, 21 skipped in CI on `fc94aa1`; locally `test/unit` + `test/domain` 67 files, 1331 tests | green |
+| `pnpm run test` (`vp test run` with no path: unit, domain, and the scenarios on the default daemon — legacy, the oracle) | 1424 passed, 21 skipped in CI on `fc94aa1`; of them `test/unit` + `test/domain`: 67 files, 1331 tests (1332 after the line of D-013 (4)) | green |
 | Scenarios (real daemon, real pty), `test/golden/scenarios`, next daemon | 105 passed, 9 skipped, in each runtime, CI on `fc94aa1` | green on Node and on Electron-as-Node in CI |
 | Ported checks of the maintainer, `test/golden/ported` | 11 of 11 on next (§28.5) | green in CI |
 | `scripts/guard-proof.cjs` (a scenario that lost its own pipe and folder stops at the guard) | a step of `ci` | `guard-proof: ok` |
 | Install smoke, `build/smoke-install.cjs` | install, the real names of the channel, update over a running daemon, uninstall | green in `release-win` on every tag |
 
-Every push runs `ci` (type check, `vp check`, unit, domain, `guard-proof`, the scenarios in both runtimes, the leftover
-guard). A tag `next-v*` runs `release-win`: the scenarios twice in both runtimes (`repeat`), the installer, the install
+Every push runs `ci` (type check, `vp check`, unit, domain and the scenarios on legacy, `guard-proof`, the scenarios
+of the next daemon in Node and in Electron, the leftover guard). A tag `next-v*` runs `release-win`: the scenarios twice in both runtimes (`repeat`), the installer, the install
 smoke test. Before a push the executor runs `pnpm run typecheck`, `pnpm run check` and the unit and domain tests; the
 scenarios run in CI only. The quarantine list is empty.
 
@@ -3065,11 +3065,33 @@ from». The memory line now names the number of live terminals from `list`.
 
 ### 33.5 Next
 
-1. The tag `next-v1.0.9-6` on `fc94aa1`, by the owner's command, after green CI; he installs it over the running
+1. The tag `next-v1.0.9-6` on the commit of 33.6 (not on `fc94aa1`), by the owner's command, after green CI; he installs it over the running
    `-5` with the stable app open. That ticks «stable running», «update over a running daemon» and the channel lines
    on `-6`.
 2. The drafts of r31 §3 (`cutover-checklist.md`, ADR 0005, ADR 0006, `architecture.md` §14).
 3. The soak goes on; the verdict needs at least one full day on `-6`.
+
+### 33.6 Before the tag: the real failure path, and one journal line
+
+The tests of 33.2 drive the failure through a fake; the exit code of `main.ts` and the window's recovery were not
+run. So, before asking for the tag:
+
+- **One real run** of the built bundle on a pipe and a data folder of its own (`KERMACH_PIPE` + `KERMACH_DATA`),
+  with `daemon.key` made a folder so that every rename over it is refused. Alone: Windows gives `EPERM`, the daemon
+  writes «не записал ключ канала …\daemon.key: EPERM — окна не подключатся — выхожу» and leaves with **code 1 after
+  1.9 s**; the leftover `daemon.key.2147483646.tmp` and its own `.tmp` are gone. Through `daemon/client.js`
+  `ensureDaemon()`, as the window starts a daemon: the first daemon left the same way; the folder was removed when its
+  line appeared (2.2 s); the client started another daemon at its restart of 3 s (D-002), which said «слушаю», and
+  the client was connected **after 3.5 s** and got `list`. Read in the client: a pipe closed during `hello` is
+  waited out by `connectSettled`, and `ensureDaemon` starts again at 3 s and 6 s, all within its 10 s.
+- **A scenario of it** (`test/golden/scenarios/start-fail.test.mts`, next only): the real bundle, `daemon.key` a
+  folder → exit code 1, «— выхожу», no «слушаю», no «упал», the pipe gone, no `.tmp` left; the next start serves.
+  Run locally on next: 4 of 4 in the file.
+- **A retry that went through now says so** (D-013 (4)): «ключ канала записан с <N>-й попытки (<code>)», in
+  `daemon.log` only, before «слушаю». Without it a day on `-6` could not tell whether the retry was ever needed. The
+  checklist reads it every day. A domain test pins it.
+- Gates on the machine after these: `typecheck` 0, `vp check` 0 errors, unit and domain 67 files, 1332 tests green.
+  CI: see the commit.
 
 ## 34. The return to `main`: the facts (answers r32 §4; read only, 09.12, 22:30 local)
 

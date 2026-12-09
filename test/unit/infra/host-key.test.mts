@@ -50,7 +50,7 @@ const fake = (o: { codes?: readonly string[]; names?: readonly string[]; alive?:
 describe('writeKeyWith: the rename', () => {
   it('goes through at once → the key is on disk, no pause, no temporary file', () => {
     const f = fake();
-    expect(writeKeyWith(f.k)(FILE, 42, 'k1')).toBe(null);
+    expect(writeKeyWith(f.k)(FILE, 42, 'k1')).toEqual({ fail: null, tries: 1, code: '' });
     expect(f.files.get(FILE)).toBe('k1');
     expect(f.files.has(TMP)).toBe(false);
     expect(f.pauses).toEqual([]);
@@ -58,7 +58,7 @@ describe('writeKeyWith: the rename', () => {
 
   it('fails N times with EPERM, EACCES, EBUSY and then succeeds → the key is on disk after growing pauses', () => {
     const f = fake({ codes: ['EPERM', 'EACCES', 'EBUSY', 'EPERM'] });
-    expect(writeKeyWith(f.k)(FILE, 42, 'k1')).toBe(null);
+    expect(writeKeyWith(f.k)(FILE, 42, 'k1')).toEqual({ fail: null, tries: 5, code: 'EPERM' });
     expect(f.files.get(FILE)).toBe('k1');
     expect(f.files.has(TMP)).toBe(false);
     expect(f.tries()).toBe(5);
@@ -67,7 +67,7 @@ describe('writeKeyWith: the rename', () => {
 
   it('never succeeds → gives up after about KEY_RETRY_MS, names the code, removes its temporary file', () => {
     const f = fake({ codes: Array(1000).fill('EPERM') });
-    expect(writeKeyWith(f.k)(FILE, 42, 'k1')).toBe(`${FILE}: EPERM`);
+    expect(writeKeyWith(f.k)(FILE, 42, 'k1')).toMatchObject({ fail: `${FILE}: EPERM`, code: 'EPERM' });
     expect(f.files.has(FILE)).toBe(false);
     expect(f.files.has(TMP)).toBe(false);
     const waited = f.pauses.reduce((a, b) => a + b, 0);
@@ -79,7 +79,7 @@ describe('writeKeyWith: the rename', () => {
 
   it('fails with another code → no retry, the code is named, the temporary file is removed', () => {
     const f = fake({ codes: ['ENOSPC'] });
-    expect(writeKeyWith(f.k)(FILE, 42, 'k1')).toBe(`${FILE}: ENOSPC`);
+    expect(writeKeyWith(f.k)(FILE, 42, 'k1')).toEqual({ fail: `${FILE}: ENOSPC`, tries: 1, code: 'ENOSPC' });
     expect(f.tries()).toBe(1);
     expect(f.pauses).toEqual([]);
     expect(f.files.has(TMP)).toBe(false);
@@ -93,7 +93,7 @@ describe('writeKeyWith: the rename', () => {
         throw err('EACCES');
       },
     };
-    expect(writeKeyWith(k)(FILE, 42, 'k1')).toBe(`${FILE}: EACCES`);
+    expect(writeKeyWith(k)(FILE, 42, 'k1')).toEqual({ fail: `${FILE}: EACCES`, tries: 0, code: 'EACCES' });
     expect(f.tries()).toBe(0);
   });
 });
@@ -111,7 +111,7 @@ describe('writeKeyWith: temporary files of other daemons', () => {
       ],
       alive: [200],
     });
-    expect(writeKeyWith(f.k)(FILE, 42, 'k1')).toBe(null);
+    expect(writeKeyWith(f.k)(FILE, 42, 'k1')).toMatchObject({ fail: null });
     expect([...f.files.keys()].map((n) => path.basename(n)).sort()).toEqual(
       ['daemon.key', 'daemon.key.200.tmp', 'daemon.key.x.tmp', 'other.key.300.tmp', 'sessions.json'].sort(),
     );
@@ -129,7 +129,7 @@ describe('writeKeyWith on the real file system', () => {
     fs.writeFileSync(file, 'old');
     // A pid that is not alive: far above what Windows and macOS hand out.
     fs.writeFileSync(`${file}.2147483646.tmp`, 'left');
-    expect(writeKeyWith(liveKeyFs)(file, process.pid, 'new')).toBe(null);
+    expect(writeKeyWith(liveKeyFs)(file, process.pid, 'new')).toMatchObject({ fail: null });
     expect(fs.readFileSync(file, 'utf8')).toBe('new');
     expect(fs.readdirSync(dir)).toEqual(['daemon.key']);
   });

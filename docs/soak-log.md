@@ -31,6 +31,8 @@ read by the executor and written under «Days». The journals: next — `%APPDAT
       cannot be compared (answers r32 §3).
 - [ ] The next `daemon.log` has no line «очередь демона: … сигналов ждут разбора — демон не успевает» (D-010).
       One such line is a finding.
+- [ ] Since `-6` (D-013): every line «ключ канала записан с <N>-й попытки (<code>)» is written under «Days» (the retry
+      was needed and worked); a line «не записал ключ канала … — выхожу» is a finding.
 - [ ] No daemon whose journal just ends: the last lines of every daemon pid are a stop, an idle exit, a refusal to
       start or «упал: …» (`answers-03-r30-2.md` §3.1).
 - [ ] Typing in a tab while at least three agents work in visible tabs feels like stable. A tab that feels laggier

@@ -5,8 +5,9 @@
 // new error made of the printed cause, and the lines were «необработанная ошибка: Error: Error: …» and
 // «упал: Error: …»; it gives the error itself now, as legacy does.
 import { afterAll, describe, expect, it } from 'vite-plus/test';
+import fs from 'node:fs';
 import path from 'node:path';
-import { connect, daemonLog, IMPL, pipeGone, ROOT, startDaemon, teardown } from '../harness.ts';
+import { connect, DATA, daemonLog, IMPL, pipeGone, ROOT, startDaemon, teardown } from '../harness.ts';
 
 const ENTRY = path.join(ROOT, 'test', 'golden', 'fail-start.cjs');
 const ended = (d: ReturnType<typeof startDaemon>): Promise<number | null | 'still runs'> =>
@@ -71,4 +72,35 @@ describe('a daemon that cannot start', { timeout: 60000 }, () => {
       c.close();
     }
   });
+
+  // divergence: D-013 (docs/answers-03-r32.md §1). `daemon.key` is a folder, so every rename over it is refused
+  // (EPERM on Windows, another code elsewhere): the next daemon retries for about 2 s, writes «— выхожу», leaves with
+  // code 1 before serving and frees the pipe; a daemon started next takes it and serves. Legacy logs the same line
+  // without «выхожу» and serves with a key no client can read — not run here.
+  it.runIf(IMPL === 'next')(
+    'the key cannot be written: «… — выхожу», exit code 1, the pipe free; the next start serves (D-013)',
+    async () => {
+      const keyFile = path.join(DATA, 'daemon.key');
+      fs.rmSync(keyFile, { recursive: true, force: true });
+      fs.mkdirSync(keyFile, { recursive: true });
+      fs.writeFileSync(path.join(keyFile, 'inside'), 'x');
+      const before = daemonLog().length;
+      const d = startDaemon();
+      expect(await ended(d)).toBe(1);
+      const log = daemonLog().slice(before);
+      expect(log).toMatch(/\] не записал ключ канала .*daemon\.key: E[A-Z]+ — окна не подключатся — выхожу\r?$/m);
+      expect(log).not.toMatch(/\] слушаю /);
+      expect(log).not.toMatch(/\] упал: /);
+      expect(await pipeGone()).toBe(true);
+      expect(fs.readdirSync(DATA).filter((n) => /^daemon\.key\.\d+\.tmp$/.test(n))).toEqual([]);
+      fs.rmSync(keyFile, { recursive: true, force: true });
+      const at = daemonLog().length;
+      startDaemon();
+      const c = await connect();
+      expect(Array.isArray((await c.request('list', {})).sessions)).toBe(true);
+      expect(daemonLog().slice(at)).toMatch(/\] слушаю /);
+      await c.request('shutdown', {}).catch(() => {});
+      c.close();
+    },
+  );
 });

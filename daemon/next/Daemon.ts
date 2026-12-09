@@ -222,13 +222,15 @@ export const daemon = Effect.gen(function* () {
   // D-013: the dispatcher, which answers hello, starts only after the key is on disk. A key that cannot be written
   // (retries in Host.writeKey) ends the daemon here with code 1: the pipe is freed and a window starts another one
   // (D-002). Before the fix such a daemon served for minutes and refused every window («демон не принял ключ канала»).
-  const keyFail = host.writeKey(key);
-  if (keyFail) {
-    log(`не записал ключ канала ${keyFail} — окна не подключатся — выхожу`);
+  const wrote = host.writeKey(key);
+  if (wrote.fail) {
+    log(`не записал ключ канала ${wrote.fail} — окна не подключатся — выхожу`);
     pipe.close();
     hookServer.close();
     return 1;
   }
+  // Journal only: so that a day of the soak shows whether the retry was ever needed.
+  if (wrote.tries > 1) log(`ключ канала записан с ${wrote.tries}-й попытки (${wrote.code})`);
   log(`слушаю ${host.pipeName}, версия договора ${PROTOCOL_VERSION}; ${host.about}`);
   // Файл настроек записывает только демон, занявший канал, — лишний демон выходит раньше, не тронув файл рабочего.
   for (const file of host.missingScripts()) log(`нет файла ${file} — хуки с ним не заработают`);

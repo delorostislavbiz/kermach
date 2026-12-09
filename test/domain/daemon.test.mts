@@ -75,6 +75,17 @@ describe('start: nothing is written before the pipe is taken', () => {
     expect(await w.connect().hello()).toMatchObject({ ok: true });
   });
 
+  // divergence: D-013. A rename that Windows refused and the retry wrote: one journal line, so that a day of the soak
+  // shows whether the retry was ever needed. One try → no line.
+  it('the key is written at the third try (D-013) → one line «ключ канала записан с 3-й попытки (EPERM)», then it serves', async () => {
+    w = await startDaemon({ keyTries: 3 });
+    expect(w.disk.keys).toEqual([KEY]);
+    expect(w.serving).toBe(1);
+    expect(w.logs[0]).toBe('ключ канала записан с 3-й попытки (EPERM)');
+    expect(w.logs[1]).toMatch(/^слушаю /);
+    expect(await w.connect().hello()).toMatchObject({ ok: true });
+  });
+
   it('the hook receiver got no port → no hook settings, hello says so', async () => {
     w = await startDaemon({ hookPort: 0 });
     expect(w.disk.hookSettings).toEqual([]);

@@ -349,6 +349,16 @@ exports[`start: nothing is written before the pipe is taken > the key cannot be 
 ]
 `;
 
+exports[`start: nothing is written before the pipe is taken > the key is written at the third try (D-013) → one line «ключ канала записан с 3-й попытки (EPERM)», then it serves 1`] = `
+[
+  "disk key",
+  "log "ключ канала записан с 3-й попытки (EPERM)"",
+  "log "слушаю mem:/pipe, версия договора 1; режим test, папка mem:/, родитель 1"",
+  "log "приёмник хуков: 127.0.0.1:4321, файл настроек mem:/hooks-settings.json"",
+  "client 1 <- {"id":1,"ok":true,"v":1,"pid":<pid 1>,"hooksSettings":"mem:/hooks-settings.json","codexHookArgs":["-c","hooks.test=1"]}",
+]
+`;
+
 exports[`start: nothing is written before the pipe is taken > the pipe is ours → the previous sessions are kept, the key and the hook settings are written once 1`] = `
 [
   "disk key",

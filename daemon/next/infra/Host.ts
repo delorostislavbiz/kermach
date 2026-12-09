@@ -22,11 +22,8 @@ export interface HostApi {
   readonly key: string;
   /** The key of the hook receiver of this run. Never logged. */
   readonly hookToken: string;
-  /**
-   * Write the channel key for the clients. Called only after the pipe is taken, and before the daemon serves.
-   * `null` — the key is on disk; otherwise the reason it is not (`<file>: <code>`), after the retries of `writeKeyWith`.
-   */
-  readonly writeKey: (key: string) => string | null;
+  /** Write the channel key for the clients (`writeKeyWith`). Called only after the pipe is taken, before serving. */
+  readonly writeKey: (key: string) => KeyWrite;
   /**
    * 'ok' — the folder exists; 'slow' — a network folder did not answer in CWD_WAIT_MS; anything else — it does not
    * exist. Never blocks the daemon (t1301).
@@ -120,17 +117,27 @@ export interface KeyFs {
   readonly now: () => number;
 }
 
+/** What a key write did. */
+export interface KeyWrite {
+  /** `null` — the key is on disk; otherwise the reason it is not, `<file>: <code>`. */
+  readonly fail: string | null;
+  /** How many renames were tried: more than one — Windows refused some, and the journal says so. */
+  readonly tries: number;
+  /** The code of the last refused try; '' when none was refused. */
+  readonly code: string;
+}
+
 const codeOf = (e: unknown): string => (e as NodeJS.ErrnoException)?.code || String(e);
 
 /**
  * The key file of this run on disk (D-013). First the temporary files of daemons that are no longer alive are removed
  * (`daemon.key.<pid>.tmp`, left by a write that failed before this fix). Then `<file>.<pid>.tmp` is written and renamed
  * over the key file; a rename that fails with a code of KEY_RETRY_CODES is tried again after a growing pause, for
- * KEY_RETRY_MS in all. `null` — the key is on disk; otherwise `<file>: <code>`, and the temporary file is removed.
+ * KEY_RETRY_MS in all. A write that fails removes its temporary file.
  */
 export const writeKeyWith =
   (k: KeyFs) =>
-  (file: string, pid: number, key: string): string | null => {
+  (file: string, pid: number, key: string): KeyWrite => {
     const dir = path.dirname(file);
     const base = path.basename(file);
     // A folder that cannot be read: nothing to clean, the write below says what is wrong.
@@ -143,14 +150,18 @@ export const writeKeyWith =
     const tmp = `${file}.${pid}.tmp`;
     const start = k.now();
     let pause = KEY_PAUSE_MS;
+    let tries = 0;
+    let code = '';
     try {
       k.write(tmp, key);
       for (;;) {
         try {
+          tries++;
           k.rename(tmp, file);
-          return null;
+          return { fail: null, tries, code };
         } catch (e) {
-          if (!KEY_RETRY_CODES.has(codeOf(e)) || k.now() - start + pause > KEY_RETRY_MS) throw e;
+          code = codeOf(e);
+          if (!KEY_RETRY_CODES.has(code) || k.now() - start + pause > KEY_RETRY_MS) throw e;
           k.sleep(pause);
           pause = Math.min(pause * 2, KEY_PAUSE_MAX_MS);
         }
@@ -158,7 +169,7 @@ export const writeKeyWith =
     } catch (e) {
       // The code of the write is what the journal needs; a temporary file that cannot go is removed at the next start.
       attempt(() => k.remove(tmp));
-      return `${file}: ${codeOf(e)}`;
+      return { fail: `${file}: ${codeOf(e)}`, tries, code: codeOf(e) };
     }
   };
 

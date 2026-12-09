@@ -144,6 +144,8 @@ export interface WorldOptions {
   readonly codexHookFails?: string;
   /** The key file cannot be written, with this code, after the retries of Host.writeKey (D-013). */
   readonly keyFails?: string;
+  /** The key file is written at this try, the tries before it refused with EPERM (D-013). */
+  readonly keyTries?: number;
   /**
    * How many signals the dispatcher may apply in one drain — with no turn of the event loop between them — before it
    * is a defect line (docs/answers-03-r27.md §1.3). 10 000 unless a test says otherwise: a signal whose handling
@@ -467,11 +469,12 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
       writeKey: (key) => {
         if (o.keyFails) {
           note('disk key fails', o.keyFails);
-          return `mem:/daemon.key: ${o.keyFails}`;
+          return { fail: `mem:/daemon.key: ${o.keyFails}`, tries: 1, code: o.keyFails };
         }
         keys.push(key);
         note('disk key');
-        return null;
+        const tries = o.keyTries ?? 1;
+        return { fail: null, tries, code: tries > 1 ? 'EPERM' : '' };
       },
       // A folder that is not a text is not there, as for the real `fs.promises.stat` (legacy: «нет папки 5»).
       // `slow:` — a network folder that does not answer in time; `broken:` — the check itself fails.
