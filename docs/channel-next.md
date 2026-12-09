@@ -4,7 +4,7 @@ The experimental build runs beside the stable app and shares nothing with it.
 
 | | stable | next |
 |---|---|---|
-| How it is selected | default | `KERMACH_CHANNEL=next` (dev run) or `"channel": "next"` in `package.json` (installer staging) |
+| How it is selected | default | see «How a process learns its channel» below (D-012) |
 | Data dir | `%APPDATA%\Kermach` | `%APPDATA%\Kermach-Next` |
 | Daemon pipe | `kermach-<user>` | `kermach-next-<user>` |
 | Legacy pipe `terminalus-<user>` | used as fallback | never used |
@@ -16,6 +16,37 @@ The experimental build runs beside the stable app and shares nothing with it.
 | Notification activator CLSID | `{602C9370-…}` | `{DD7D7231-…}` |
 
 Anything other than `next` means stable. `KERMACH_DATA` and `KERMACH_PIPE` still win over the channel (tests).
+
+## How a process learns its channel (D-012)
+
+`channelOf` in `daemon/platform.js`, asked once in `daemon/protocol.js`; the register entry is D-012.
+
+1. **The command line of a daemon.** The starter (`daemon/client.js` `daemonArgs`) passes `--channel next` or
+   `--channel stable`; never the environment, which the daemon gives to every tab. An unknown word is an error.
+2. **In a source tree only: `KERMACH_CHANNEL`.** `next` is next; any other value is stable. An installed app never
+   reads the variable: nothing in the environment of the user or of a tab may send it to the other app's pipe and
+   folder.
+3. **The field `channel` of its own `package.json`**, read from the disk (the installer staging writes `next`). A
+   file without the field is the stable app.
+
+The sign of an installed app: its code lies under `resources\app\` (`isInstalled`). In an installed app the command
+line and the file must agree.
+
+**A failed read is fatal.** A `package.json` that cannot be read or parsed is an error, not "stable": the window
+shows «Kermach cannot start: cannot read package.json: …. Reinstall the app.» and quits; the next daemon writes
+«упал: cannot read package.json: …» and leaves with code 1 before any pipe is opened and any file of the data folder
+is written. So do a disagreement of argument and file in an installed app, and an unknown word.
+
+**The working-tree rule** (`unnamedStable`, `assertChannelNamed`; D-012 (4)). A working tree of this branch has no
+field `channel`, so by the order above it would be the stable app, with the stable pipe and data folder. It is not
+allowed to become that by itself: a process of a working tree refuses unless the channel is named in words —
+`KERMACH_CHANNEL` is `next` or `stable`, or a daemon's command line carries `--channel` — or it is given **both**
+`KERMACH_PIPE` and `KERMACH_DATA`. It writes «из рабочего дерева канал не задан: KERMACH_CHANNEL=next или stable»
+and leaves with code 1. Not affected: an installed app, and a tree whose `package.json` names `next`.
+
+Why: from 04.12 to 07.12 the bundled daemon of every prerelease read a `package.json` that the bundler had put
+inside it, took itself for the stable app and went to the stable pipe and data folder (report §30.2). A silent
+"stable" is the one answer that is never safe. The tests are named in the register.
 
 ## Automations
 
@@ -53,7 +84,9 @@ strings in four languages in `renderer/`.
 
 ## Where
 
-- `daemon/platform.js` — `channelOf`, `appName`, `pipeName`, `pickDataDir({ channel })`
+- `daemon/platform.js` — `channelOf`, `isInstalled`, `unnamedStable`, `assertChannelNamed`, `appName`, `pipeName`,
+  `pickDataDir({ channel })`
+- `daemon/channel-arg.js` — the `--channel` of a daemon's command line; `daemon/client.js` `daemonArgs` — the starter
 - `daemon/protocol.js` — `CHANNEL`, pipe name, no legacy pipe
 - `main/update.js` — `check()`
 - `main/notify.js` — `clsidOf`

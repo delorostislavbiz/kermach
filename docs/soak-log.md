@@ -5,13 +5,14 @@ scenario that is green on the legacy daemon first, then the fix. Memory of the d
 
 ## Checklist of a soak build
 
-One list (`docs/answers-03-r31.md` §1). The owner of the machine does what a line says; what the journals show is
+One list (`docs/answers-03-r31.md` §1, changed by `docs/answers-03-r32.md` §2 and §3). The owner of the machine does what a line says; what the journals show is
 read by the executor and written under «Days». The journals: next — `%APPDATA%\Kermach-Next\logs\daemon.log` and
 `main.log`; stable — `%APPDATA%\Kermach\logs\`. The pipes: next — `kermach-next-<user>`; stable — `kermach-<user>`.
 
 ### 1. At the install, before anything else: the three channel lines
 
-- [ ] **Stable running.** With the stable app open, install the build and open a terminal in Kermach-Next.
+- [ ] **Stable running** — once, not on every build (answers r32 §2). With the stable app open, install the build
+      over the running Kermach-Next (`-6` over `-5`) and open a terminal in Kermach-Next.
       Look at: the tab opens; the next `daemon.log` has a new daemon that says «слушаю» on `kermach-next-<user>`;
       the stable `daemon.log` has no line of that daemon.
 - [ ] **Stable closed.** Close the stable app and open one more terminal in Kermach-Next.
@@ -25,7 +26,9 @@ read by the executor and written under «Days». The journals: next — `%APPDAT
 
 ### 2. Every day
 
-- [ ] The memory line of the next daemon in the table below: working set, private, handles, uptime, tabs.
+- [ ] The memory line of the next daemon in the table below: working set, private, handles, uptime, and the number
+      of **live** terminals at that moment, from `list` (not "several", not "opened since"): without it two lines
+      cannot be compared (answers r32 §3).
 - [ ] The next `daemon.log` has no line «очередь демона: … сигналов ждут разбора — демон не успевает» (D-010).
       One such line is a finding.
 - [ ] No daemon whose journal just ends: the last lines of every daemon pid are a stop, an idle exit, a refusal to
@@ -46,7 +49,12 @@ read by the executor and written under «Days». The journals: next — `%APPDAT
 - [ ] Stop All.
 - [ ] Stop of the daemon from the tray.
 - [ ] A clean exit: after quitting the app `main.log` shows a clean exit and no `Kermach-Next` process is left.
-- [ ] The two apps side by side all along: the stable app is used beside Kermach-Next on the days of the soak.
+- [ ] The two apps side by side (answers r32 §2), three things: (1) «stable running» of group 1, done once with the
+      install of `-6` over `-5`; (2) the step of `smoke-install` on the real names, which runs on every tag;
+      (3) every time a scheduler task of the owner starts the stable app with `--automation` while Kermach-Next
+      runs, that moment is read in both journals — the stable daemon starts on `kermach-<user>`, the next daemon
+      goes on, nothing crosses — and written under «Days». The stable app stays installed and runnable until the
+      cutover verdict: it is the way back.
 - [ ] A Windows notification of Kermach-Next arrives (Electron 45; report §14: never checked by a test).
 
 ### When the soak is over
@@ -97,13 +105,22 @@ Since `docs/answers-03-r30-2.md` §3.1, one more:
   занят другим демоном …») or «упал: …». A daemon whose lines just end is a finding (06.12 23:17:37, daemon 27464,
   is the one known case).
 
+Since `docs/answers-03-r32.md` §2 and §3, the line of group 3 that read
+
+- The two apps side by side all along: the stable app is used beside Kermach-Next on the days of the soak.
+
+is replaced by the three things written there now: the owner works only in Kermach-Next, and the working-tree rule,
+the guard and `smoke-install` on the real names cover interference. «Stable running» of group 1 is done once, not on
+every build. The memory line names the number of live terminals. Since D-013 a refusal to start also reads «не
+записал ключ канала … — выхожу» (exit code 1, before serving).
+
 ## Findings
 
 | Date | What was done | What was seen | Scenario | Fix |
 |---|---|---|---|---|
 | 04.12.2026 | an agent was asked to start a roadmap card that lies in the Inbox | refused: «карта во „Входящих“: запускаются только карты фазы» | none needed | **not a difference**: the refusal is a rule of the roadmap plugin (`plugins/roadmap/main.js`, check of `c.phase` / `b.inbox`), the same line is in the stable app. Whether cards of the Inbox should start is a product question for a later migration (plugins) |
 | 07.12.2026 | a Kermach-Next built from the branch was installed and a tab opened | «Демон терминалов не запустился: демон не ответил за 10 с». The bundled daemon carried the `package.json` of the repository inside, took itself for the stable app and went to the stable pipe and data folder. On 06.12 22:45–23:00 a stable window worked on such a daemon for 15 minutes (report §30.2) | `test/unit/bundle.test.mts` (no `package.json` in a bundle); the check of the real names in `smoke-install` is still to come (answers-03-channel §2.1 (4)) | `bf25228`: `channelOf` reads the file from the disk |
-| 08.12.2026 15:32 | Kermach-Next (`next-v1.0.9-5`) was opened after its daemon had left by idle at 14:41; the stable app was being fully stopped in the same seconds | «Демон терминалов не запустился: Error: демон не принял ключ канала», no tab opens, a second start of the window gives the same. `daemon.log`, first line of the new daemon 39868: «не записал ключ канала …\Kermach-Next\daemon.key: EPERM — окна не подключатся», then «слушаю» on `kermach-next-<user>` and 906 lines «отказал клиенту window main …: чужой ключ канала» in two minutes. In the data folder: `daemon.key` of 07:58 (the key of the daemon before) and `daemon.key.39868.tmp` of 15:32 with another content. The window's «полная остановка» says «демона нет»: the daemon cannot be asked to stop either, it lives on with a key nobody can read. **How it ended, by itself:** at 15:35:53, three minutes after its start, daemon 39868 left by idle («нет ни терминалов, ни окон — выхожу»); the open window started daemon 36224 one second later, that one wrote `daemon.key` (15:35:54), refused the window once (the window had read the old key a moment before) and accepted it 120 ms later. Nobody killed anything; the person saw three minutes of a program that opens no tab. `daemon.key.39868.tmp` is left in the data folder. The channel is right (its own pipe, its own folder; the stable side is untouched) | none yet | **open.** `writeKey` (`daemon/next/infra/Host.ts`) writes a temporary file and renames it over `daemon.key` once; when the rename fails it logs and serves on. `daemon/daemon.js` has the same code and the same line, so legacy behaves the same: not a difference, a defect of both. Why the rename got EPERM is not established (on Windows a rename over a file that another process holds open fails so; the window was reading the key in those milliseconds) |
+| 08.12.2026 15:32 | Kermach-Next (`next-v1.0.9-5`) was opened after its daemon had left by idle at 14:41; the stable app was being fully stopped in the same seconds | «Демон терминалов не запустился: Error: демон не принял ключ канала», no tab opens, a second start of the window gives the same. `daemon.log`, first line of the new daemon 39868: «не записал ключ канала …\Kermach-Next\daemon.key: EPERM — окна не подключатся», then «слушаю» on `kermach-next-<user>` and 906 lines «отказал клиенту window main …: чужой ключ канала» in two minutes. In the data folder: `daemon.key` of 07:58 (the key of the daemon before) and `daemon.key.39868.tmp` of 15:32 with another content. The window's «полная остановка» says «демона нет»: the daemon cannot be asked to stop either, it lives on with a key nobody can read. **How it ended, by itself:** at 15:35:53, three minutes after its start, daemon 39868 left by idle («нет ни терминалов, ни окон — выхожу»); the open window started daemon 36224 one second later, that one wrote `daemon.key` (15:35:54), refused the window once (the window had read the old key a moment before) and accepted it 120 ms later. Nobody killed anything; the person saw three minutes of a program that opens no tab. `daemon.key.39868.tmp` is left in the data folder. The channel is right (its own pipe, its own folder; the stable side is untouched) | `test/unit/infra/host-key.test.mts`, `test/domain/daemon.test.mts` (`divergence: D-013`) | **fixed in `fc94aa1` (D-013), ships in `next-v1.0.9-6`; closed when `-6` runs a full day.** The cause, measured with no daemon (`scripts/probe-key-rename.cjs`): one process reading the key in a loop, as the window does, makes 604 of 1000 renames fail with EPERM; with a retry of about 2 s all go through. The fix retries, and a daemon that still cannot write the key leaves before serving. Before the fix: `writeKey` (`daemon/next/infra/Host.ts`) writes a temporary file and renames it over `daemon.key` once; when the rename fails it logs and serves on. `daemon/daemon.js` has the same code and the same line, so legacy behaves the same: not a difference, a defect of both. Why the rename got EPERM is not established (on Windows a rename over a file that another process holds open fails so; the window was reading the key in those milliseconds). `daemon.key.39868.tmp` was removed on 09.12 at 22:10 (its pid is gone) |
 
 ## Memory of the daemon
 
@@ -112,6 +129,7 @@ Since `docs/answers-03-r30-2.md` §3.1, one more:
 | 03.12.2026 22:17 | 9.5 h | 1 Claude tab | 87.8 MB | 84.2 MB | 264 | source tree at `9c9e051`, `KERMACH_CHANNEL=next`, `KERMACH_DAEMON_IMPL=next` |
 | 08.12.2026 08:01 | 3 min | 1 Claude tab | 85.6 MB | 77.3 MB | 278 | `next-v1.0.9-5`, installed |
 | 09.12.2026 13:34 | 1.3 h | several Claude tabs (16 terminals opened since 08.12 15:35, over two daemons) | 108.3 MB | 135.3 MB | 355 | `next-v1.0.9-5`, installed |
+| 09.12.2026 22:09 | 9.9 h | 7 live terminals (`list`), all Claude | 113.4 MB | 204.8 MB | 393 | `next-v1.0.9-5`, installed |
 
 ## Days
 
@@ -177,6 +195,21 @@ Since `docs/answers-03-r30-2.md` §3.1, one more:
     Daemon 18268 runs since 12:14, started by the window; the window connected at once.
   - The stable app was not open today: its last daemon left by idle on 08.12 at 22:42. So «stable running» of
     group 1 and «side by side all along» of group 3 are still not ticked.
+- **09.12.2026 evening, day 2 on `-5`, read at 22:09.** No line of D-010, no «упал», no «не записал ключ канала» today;
+  daemon 18268 runs since 12:14 local. The memory line of 22:09 is the first one with the number of live terminals
+  (answers r32 §3): 7 Claude terminals. Private memory is 204.8 MB against 135.3 MB at 13:34; the line of 13:34
+  has no number of live terminals, so the two cannot be compared yet. The next lines are.
+  - **The two apps side by side, informally.** The owner worked in the stable app from 17:18 to 20:11 local (window
+    34788; its daemon 17796 started by it on `kermach-<user>` at 17:18:45, a Claude tab and an agy tab in one
+    project, a stop by the window at 20:11:16). In the same hours Kermach-Next opened two new terminals at 17:19:30
+    and 19:20:26 on its daemon 18268 and went on warming the caches of its tabs. The stable `daemon.log` has no line
+    of 18268, the next `daemon.log` none of 17796. This is not the strict form of «stable running» (an install with
+    the stable app open): that is the install of `-6`.
+  - **`--automation`: no such moment during the soak, and none will come as things are.** The two scheduler tasks
+    that start the stable app with `--automation`: `a-51b89b9d` (every 8 hours from 07:00) is **disabled**, its last
+    run is 06.12 15:00; `a-c8042108` ran once, on 24.11 at 21:00, and has no next run. The stable
+    `logs\automations.log` was last written on 06.12 at 15:00. Whether to enable the first one is the owner's
+    choice; nothing was changed in the scheduler.
 - **07.12.2026, a local build of the working tree that became `bf25228`** (`pnpm dist:win` on the owner's machine, installed at
   00:51): the daemon listens on its own pipe, its journal is in the Kermach-Next folder, a tab opened. Not a soak
   build: it has no tag.

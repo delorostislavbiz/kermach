@@ -1,77 +1,78 @@
 # Migration 02 — report
 
-**Read "Current state" first: it is the only part kept up to date.** Sections 1–13 below are historical snapshots,
-left in the order they were written (02.12–03.12.2026); where they disagree with "Current state", it wins.
+**Read "Current state" first: it is the only part kept up to date.** Sections 1–34 below are historical snapshots,
+left in the order they were written (02.12–09.12.2026); where they disagree with "Current state", it wins.
 The plan in force is `docs/plan-migration-03.md`. Ukrainian: `migration-02-report.uk.md`.
-Decisions: `docs/adr/0001…0004`. Intended differences from legacy: `docs/divergence-register.md`.
+Decisions: `docs/adr/0001…0004`; 0005 and 0006 are drafts. Intended differences from legacy: `docs/divergence-register.md`.
 
-## Current state — 03.12.2026
+## Current state — 09.12.2026
+
+The state of 03.12 that stood here is in the history of this file (`git log -p docs/migration-02-report.md`).
 
 | Area | State |
 |---|---|
-| Toolchain (pnpm hoisted, Vite+, TypeScript 7, Electron pinned) | done |
-| Installer, CI, channel `next` | done. `release-win` puts `dist/daemon-next.cjs` into the installer. The published pre-release `next-v1.0.9-1` was built before that and has no next daemon; the soak build is step S1 of plan 03 |
-| Which daemon starts | the legacy one, unless `KERMACH_DAEMON_IMPL=next` is set. Step S1 of plan 03 makes the Effect daemon the default in channel `next` |
-| Behaviour of the next daemon | the same as legacy in every test there is |
-| Structure of the next daemon | a TypeScript port of the legacy class inside one Effect queue. Built: pure core (`core/*`: hook parsers, input field, tab environment, pty arguments, meta merge, cursor keeping, agent-state reducer, Codex turn line, the reading of a command, protocol schemas used by tests), adapters `Pty`, `Screen`, `Log`, `ProcessTree`, `SessionStore`, `DaemonConfig` (plain values, no `Layer`), one queue of the daemon for everything that changes a tab (ADR 0003). Not built: a `Scope` per tab, layers, `Schema` at run time, timers on `Clock`; 22 empty `catch` blocks remain. This is the subject of plan 03 |
+| Toolchain (pnpm hoisted, Vite+, TypeScript 7, Electron pinned), installer, CI, channel `next` | done |
+| Which daemon starts | channel `next`: the Effect daemon (`dist/daemon-next.cjs`), `KERMACH_DAEMON_IMPL=legacy` switches back. Stable channel: the legacy daemon, as before. The rule is `daemon/client.js` `daemonEntry()` |
+| The Effect daemon | plan 03 S1–S9 done: a tab is data and one pure `update`; every tab owns a `Scope`; layers `DaemonLive` / test services; `Schema` at the hook and `sessions.json` edges; the time rules on the clock of Effect; no empty `catch`, no `new Promise`, no platform timer outside `infra/` (counted by `test/unit/layers.test.mts`) |
+| The plan | S10, first half: the soak. The cutover (second half of S10) and S11 come after the owner's verdict |
+| The soak | `next-v1.0.9-5` installed on 08.12 at 07:57 local; the clock runs from there (§32). One finding, the key of the channel (08.12 15:32), fixed as D-013 in `fc94aa1` (§33); `next-v1.0.9-6` carries it. The verdict needs at least three days of the owner's work with real Claude and Codex, every line of group 3 of the checklist, no growth of memory beyond legacy, no open finding, and at least one full day on `-6` (`soak-log.md`) |
 
-### Tests
+### The channel defect and its fix, in five lines
+
+From 04.12 to 07.12 every prerelease (`-2` … `-4`) bundled a `package.json` of the repository into its daemon.
+The daemon took itself for the stable app and went to the stable pipe and data folder; on 06.12 a stable window worked
+on such a daemon for 15 minutes (§30.2). Those five prereleases are void as soak builds and say "do not install".
+The fix (D-012): the channel is read from the disk, a failed read is fatal, an installed app ignores
+`KERMACH_CHANNEL`, the daemon gets its channel on the command line, and a working tree refuses to become stable by
+itself. `smoke-install` checks the real names on every tag (on a runner); `scripts/guard-proof.cjs` shows on CI that a
+scenario that lost its own pipe and folder stops at the guard before any daemon starts.
+
+### Divergences from legacy (`docs/divergence-register.md`)
+
+| Id | In short |
+|---|---|
+| D-001 | the one-time copy of `localStorage` keys (`renderer/theme.js`) no longer loses keys |
+| D-002 | the window starts the daemon again at 3 s and 6 s while nobody listens on the pipe |
+| D-003 | a tab whose wait for its process number failed and whose process never exits ends after 9 s |
+| D-004 | a Claude tab closed while falling asleep, whose exit never comes, ends when the 15 s of the sleep are due |
+| D-005 | journal lines on two failure paths (a Codex turn line, a step of a tab's life that is not in the table) |
+| D-006 | a tab killed by `kill` whose exit never comes ends after 15 s |
+| D-007 | after the `exit` of a tab nothing of it reaches a window |
+| D-008 | a hook body that is JSON `null` is refused at the edge with one line |
+| D-009 | the check of the Codex hook stops the tree of `codex app-server` only while it has not exited |
+| D-010 | a journal line when more than 1000 signals wait in the inbox |
+| D-011 | an unknown error before the daemon serves ends it with «упал: …» and code 1 |
+| D-012 | how an app and its daemon tell their channel; the working-tree rule (`docs/channel-next.md`) |
+| D-013 | the key of the channel: a refused rename is retried for about 2 s; a daemon that cannot write the key leaves before serving |
+
+### Tests and gates
 
 | Kind | Count | State |
 |---|---|---|
-| Scenarios (real daemon, real pty), `test/golden/scenarios`, 16 files | 78 on next, 75 on legacy (3 cross-version ones need the bundle) | green on Node and on Electron-as-Node (run of 03.12) |
-| Ported checks of the maintainer, `test/golden/ported` | 21 entry points on legacy, the 11 that depend on the daemon file on next | green in CI |
-| Unit tests, `test/unit` | 395 | green |
-| App smoke, `test/smoke` | two starts of the app, the updater by channel, the copy of `localStorage` keys (D-001) | green |
-| Install smoke, `build/smoke-install.cjs` | install, run with each daemon, update over a running daemon, uninstall | green in `release-win` |
+| `pnpm run test` (unit, domain and the tests of the harnesses) | 1424 passed, 21 skipped in CI on `fc94aa1`; locally `test/unit` + `test/domain` 67 files, 1331 tests | green |
+| Scenarios (real daemon, real pty), `test/golden/scenarios`, next daemon | 105 passed, 9 skipped, in each runtime, CI on `fc94aa1` | green on Node and on Electron-as-Node in CI |
+| Ported checks of the maintainer, `test/golden/ported` | 11 of 11 on next (§28.5) | green in CI |
+| `scripts/guard-proof.cjs` (a scenario that lost its own pipe and folder stops at the guard) | a step of `ci` | `guard-proof: ok` |
+| Install smoke, `build/smoke-install.cjs` | install, the real names of the channel, update over a running daemon, uninstall | green in `release-win` on every tag |
 
-Gates (plan 03 §4): every push runs all of the above. "10 runs in a row" is no longer a gate; it was run once, locally,
-on 03.12: 10 of 10 on Node and 10 of 10 on Electron-as-Node. A flaky test is fixed or listed in `test/quarantine.json`
-(one retry, the retry must pass); the list is empty. The last step of both CI jobs fails when a process of the tests is
-still alive (`scripts/leftover-guard.cjs`).
+Every push runs `ci` (type check, `vp check`, unit, domain, `guard-proof`, the scenarios in both runtimes, the leftover
+guard). A tag `next-v*` runs `release-win`: the scenarios twice in both runtimes (`repeat`), the installer, the install
+smoke test. Before a push the executor runs `pnpm run typecheck`, `pnpm run check` and the unit and domain tests; the
+scenarios run in CI only. The quarantine list is empty.
 
-Covered at the daemon level since 02.12 (older sections say otherwise): the warm cases `t2029` and `t2046`
-(`warm-hand.test.mts`), the flush of `sessions.json` at shutdown, the tray, the answers to 46 wrong commands and to a
-`create` with wrong fields. Not covered by any test: transcripts of sleep and wake, of a Codex tab, of two clients at
-once; the group kill outside Windows on a real system; windows, plugins, real `claude` and `codex`. The check
-`t-warm-tab` is skipped on GitHub runners (their window is too narrow) and runs locally only.
-
-### Metrics against legacy (03.12, one machine, 7 starts, median, Effect 4.1.7)
+### Measurements against legacy (§28.5, one machine, Electron unless said)
 
 | | legacy | next |
 |---|---|---|
-| Start to the answer to `hello`, Electron-as-Node / Node | 145 ms / 165 ms | 173 ms / 187 ms |
-| Working set, no terminals / 10 shell terminals (Electron-as-Node) | 44.3 MB / 132.9 MB | 45.3 MB / 133.9 MB |
-| 20 MB of output to an attached client (one run) | 948 ms | 1030 ms |
-| One typed character, write to echo, median (one run) | 0.35 ms | 0.41 ms |
-| File | `daemon.js` 184 kB plus its modules | one bundle, 326 kB |
+| Start to the answer to `hello`, median, Electron / Node | 168.9 ms / 198.9 ms | 187.7 ms / 228.1 ms |
+| Private memory, no tabs / 10 tabs | 24.3 MB / 201.2 MB | 26.95 MB / 203.65 MB |
+| Echo of a keystroke, quiet, median | 0.325 ms | 0.395 ms |
+| Echo with 3 tabs pouring output into a window, median | 23.75 ms | 22.19 ms |
+| Client read with windows | 33.3 MB/s | 36.1 MB/s |
+| 500 opens and closes, then all closed: private MB / handles | 188.9 / 1685 | 190.6 / 1687 |
 
-Memory over hours has one point so far: the next daemon of an app started from the source tree in channel `next`,
-one Claude tab, 9.5 hours of use on 03.12 — working set 88 MB, private 84 MB, 264 handles; no error line in
-`daemon.log` or `main.log`. The soak of plan 03 S1 continues this series.
-
-### Legacy bugs and intended differences
-
-- `renderer/theme.js` lost keys in the one-time copy of `localStorage` (section 7.1): **fixed in this branch** on 03.12
-  as divergence D-001, with a test. The ported check `t1315-moved` no longer fails by chance for this reason.
-- Two installed builds shared the notification CLSID and project automations: separated in channel `next`.
-- `THIRD-PARTY-NOTICES.txt` holds the entry for Effect 4.2.0 with the licence text (the status file said it was missing).
-
-### Questions of section 10 — answers received
-
-1 (`--lang=ru`): accepted. 2 (folder of the wrappers, fault injector): accepted; the install smoke test will assert
-that both wrapper files are installed (S1). 3 (`theme.js`): fixed here as D-001. 4: answered. 5 (soak switch): the
-Effect daemon becomes the default in channel `next`, `KERMACH_DAEMON_IMPL=legacy` switches back (S1). 6 (leftover
-daemons): the leftover guard in CI. 7 (strict input): the daemon stays lenient; strict input belongs to protocol v2.
-8 (empty catches, Scope per tab): both are steps of plan 03 (S4, S8).
-
-### Open
-
-- **Nightly repeat of the scenarios (plan 03 §4) — decided on 04.12 (`docs/answers-03-s2.md`):** no workflow file on
-  `main` and no scheduled job. The job `repeat` of `release-win` runs the scenarios of the Effect daemon twice in a row
-  in both runtimes on every tag `next-v*` (each soak build gets repeat evidence) and on a tag `repeat-*` (on demand; a
-  tag push starts a workflow from any branch). A `repeat-*` tag builds no installer.
-- Effect was upgraded from 4.1.7 to 4.2.0 on 03.12 as a commit of its own (plan 03 §5): type check, unit tests, scenarios, smoke and the installer green in CI. Bundle 330 kB (was 326 kB). The metrics above were measured on 4.1.7.
+The quiet echo is 0.07 ms slower per keystroke; it is reported, not chased. Memory over days comes from the soak
+(`soak-log.md`, «Memory of the daemon»).
 
 ---
 
@@ -2983,3 +2984,135 @@ He asked what comes next and named effectcn (Tailwind components for `@effect/ui
 `notes-migration-04-05.md` says: it is Migration 05, after the verdict, the cutover half of S10, S11 and Migration
 04, and it starts with the one-day check of §4.1. His own concern, to be discussed between the owners: work on
 features in `main` has stood still since 30.11, and 04 and 05 are weeks; when does the branch return to `main`.
+
+## 33. Answers r32, part 1: the key (D-013), the checklist, day 2 in the evening (09.12, 22:15 local)
+
+Applied from `docs/answers-03-r32.md` in the order of its §5: §1 is done (`fc94aa1`); §2, the memory line of §3, the
+page of §4 (§34) and two documents of r31 §3 — "Current state" at the top of this report in both languages and
+`docs/channel-next.md` («How a process learns its channel») — are done in the commit after it. Left: the tag
+`next-v1.0.9-6` (the owner's command), and the drafts of r31 §3 (`cutover-checklist.md`, ADR 0005, ADR 0006,
+`architecture.md` §14), which were not brought up to date.
+
+### 33.1 The cause, with no daemon
+
+`scripts/probe-key-rename.cjs`: two processes on files in the temporary folder. The writer does what `writeKey`
+does — writes `daemon.key.<pid>.tmp` and renames it over `daemon.key` — 1000 times a round. The reader is a second
+process that reads the file in a loop with `readFileSync`, as `daemon/client.js` `readKey` does. Windows 11, Node 24.
+
+| Round | Renames that fail, no retry | With the retry of the fix |
+|---|---|---|
+| writer alone | 0 of 1000 | all 1000 at the first try |
+| one reader in a loop | 604 of 1000, all `EPERM` | all 1000 go through; 458 need more than one try; p99 200 ms, the longest 1.2 s |
+| four readers in a loop | 934 of 1000, all `EPERM` | in 60 s 82 renames: 21 still fail after 2 s |
+
+So the reader alone is enough: **the cause is the window reading the key while the daemon renames over it.** On
+08.12 the window was reading the key in the same milliseconds (§32.2). An antivirus would give the same codes and is
+covered by the same retry. Four readers in a tight loop is far above what happens: a window reads the key once per
+connection attempt. The raw output is kept on the owner's machine, not in the repository.
+
+### 33.2 The fix, D-013 (`fc94aa1`)
+
+- `daemon/next/infra/Host.ts` `writeKeyWith`: a rename that fails with `EPERM`, `EACCES` or `EBUSY` is tried again
+  after 10 ms, then 20, 40 … up to 500 ms, about 2 s in all; any other code fails at once. The pauses block: nothing
+  is served yet.
+- `daemon/next/Daemon.ts`: the pipe is still taken first and the key written after it. The dispatcher, which answers
+  `hello`, starts only after the key is on disk, as before; what is new is that a daemon whose key could not be
+  written does not go on. It logs «не записал ключ канала …: <code> — окна не подключатся — выхожу», closes the
+  pipe and the hook receiver, and leaves with code 1 (`main.ts`: the program returns its exit code; «упал» is not
+  written). The window's start logic (D-002) starts another daemon.
+- No temporary file is left: a failed write removes its own `.tmp`; at start, before its own write, the daemon
+  removes every `daemon.key.<pid>.tmp` whose process is not alive.
+- `daemon/daemon.js` is not touched. `test/domain/harness.ts` got the option `keyFails` (fault injection) and its
+  `ended()` now carries the exit code.
+- Tests: `test/unit/infra/host-key.test.mts` (8 tests: a rename that fails N times with the three codes and then
+  succeeds, with the pauses checked; one that never succeeds — about 2 s, the code named, the `.tmp` removed;
+  another code — no retry; the write of the `.tmp` fails; leftovers of dead pids removed and a live one kept; once
+  on the real file system). `test/domain/daemon.test.mts`: the key cannot be written → no «слушаю», no `hello`
+  answered, the pipe freed, exit 1; a second start writes the key and answers `hello`. Both carry
+  `divergence: D-013`.
+- Mutations, run by hand: the exit on a failed key disabled → the domain test is red; `EPERM` taken out of the
+  retried codes → two unit tests are red.
+- Gates on the machine: `pnpm run typecheck` (daemon, daemon/next, test/domain: 0 errors), `pnpm run check`
+  (0 errors; the warnings are the ones that were there), `vp test run test/unit test/domain` — 67 files, 1331 tests
+  green. CI on `fc94aa1`: `ci` 48405455664 green (`checks`: type check, `vp check`, `pnpm run test` 1424 passed and
+  21 skipped, `guard-proof: ok`, the scenarios of the next daemon 105 passed in Node and in Electron; `golden`
+  green); `release-win` 48405455679 green (`installer`).
+- The register: D-013 with the cause and the tests; the candidate for 04 — «the full stop falls back to the daemon
+  of the install folder, found by path, as `build/update-stop.js` does» — is in its list of candidates.
+- `daemon.key.39868.tmp` of 08.12 was removed from the owner's data folder on 09.12 at 22:10 (its pid is gone; a
+  copy is kept outside the repository).
+
+### 33.3 The checklist (r32 §2, §3)
+
+`soak-log.md`: «stable running» of group 1 is done once, with the install of `-6` over `-5`; the line «side by side
+all along» of group 3 is replaced by the three things of r32 §2; the old line is kept in «Where each line came
+from». The memory line now names the number of live terminals from `list`.
+
+### 33.4 Day 2 in the evening: side by side, informally; no `--automation` moment
+
+- The owner worked in the stable app from 17:18 to 20:11 local, on its own daemon on `kermach-<user>`. In the same
+  hours Kermach-Next opened two new terminals on its daemon and went on warming its tabs. Neither journal has a line
+  of the other's daemon. This is not the strict «stable running» (an install with the stable app open).
+- **The `--automation` moments of r32 §2 do not happen.** Of the owner's two scheduler tasks that start the stable
+  app with `--automation`, `a-51b89b9d` (every 8 hours) is **disabled** — its last run is 06.12 15:00 — and
+  `a-c8042108` ran once, on 24.11, and has no next run. The stable `automations.log` was last written on 06.12.
+  Nothing was changed in the scheduler. Whether the task is enabled again is the owner's choice; until then this
+  third thing of r32 §2 has nothing to read.
+- The memory line of 22:09: 9.9 hours, 7 live Claude terminals, working set 113.4 MB, private 204.8 MB, 393 handles.
+  The line of 13:34 (private 135.3 MB) has no number of live terminals, so the two cannot be compared; the next
+  lines can. Not a finding by itself.
+- No line of D-010, no «упал», no key line on 09.12.
+
+### 33.5 Next
+
+1. The tag `next-v1.0.9-6` on `fc94aa1`, by the owner's command, after green CI; he installs it over the running
+   `-5` with the stable app open. That ticks «stable running», «update over a running daemon» and the channel lines
+   on `-6`.
+2. The drafts of r31 §3 (`cutover-checklist.md`, ADR 0005, ADR 0006, `architecture.md` §14).
+3. The soak goes on; the verdict needs at least one full day on `-6`.
+
+## 34. The return to `main`: the facts (answers r32 §4; read only, 09.12, 22:30 local)
+
+For the owners to decide; the plan stays as it is until they say otherwise. Nothing below was changed.
+
+**1. The two branches.** The branch point is `da4fc02` (01.12.2026 12:02, «FOR-REVIEWERS.md: …»). `main` has **0
+commits** since it (`git rev-list --count da4fc02..origin/main`); `kermach-next` has 292 (at `fc94aa1` plus the
+documents of §33). `origin/main` is an ancestor of `kermach-next`, so a merge **is a fast-forward**: no conflict, no
+merge commit.
+
+**2. What a merged tree does today, without the cutover.** `daemon/client.js` `daemonEntry()`: in the stable channel
+the daemon is `daemon/daemon.js` (legacy) unless `KERMACH_DAEMON_IMPL=next`; in channel `next` it is
+`dist/daemon-next.cjs`. So a stable app built from the merged tree would still run the legacy daemon. What would
+reach the stable app with the merge are the registered divergences outside the daemon: D-012 (how an app and its
+daemon tell their channel; the starter passes `--channel`), the working-tree rule D-012 (4), and the window-side
+changes of the branch. The owner's everyday app is delivered into `D:\TERMINALUS\app\resources\app\` and counts as
+installed by the rule's sign (cutover checklist §0), so its launch needs nothing new.
+
+**What `cutover-checklist.md` asks before the stable app is built on the Effect daemon:**
+
+| Item | Where | State |
+|---|---|---|
+| The verdict on the soak build, no open finding, green gates, the way back written down | §0 | not yet: the soak goes on (`-6`) |
+| The working-tree rule on `main`: dev runs set `KERMACH_CHANNEL=stable`, or the rule stays on `kermach-next` only | §0 | **open, a decision of the owners**; the owner's own checks in `D:\TERMINALUS\src\` were not read |
+| `daemon/daemon.js` leaves the shipped app; a frozen copy with its four modules goes to `test/fixtures/legacy-daemon/` | §1 | not started |
+| `KERMACH_DAEMON_IMPL` removed; `daemonEntry()` without the switch, and an error when the bundle is missing | §2 | not started |
+| **The stable channel starts the Effect daemon** — the moment the change reaches every user of a stable release; whether this commit and the first stable release are one step | §2 | **a decision of the owners** |
+| Scenarios: default `next`, legacy as the frozen oracle; paths of `cross-version`, `restart-race`, ported checks, perf scripts | §3 | not started |
+| `smoke-install`: no `daemon.js` in the app; an update from a build on the legacy daemon to the cutover build | §4 | not started |
+
+**3. The drafts of S11** (plan 03 §6 S11) and what a merge needs of them:
+
+| Document | State |
+|---|---|
+| ADR 0005, the cutover | draft (`docs/adr/0005-…`): accepted with the verdict; date, build, commit go in then |
+| ADR 0006, test gates and flake policy | draft, written at `6be3f61`; accepted with the owner's review of S11 |
+| ADR 0003 «superseded in part by 0005» | not written (cutover checklist §6) |
+| `architecture.md` §14, the Effect daemon | draft of 06.12; §13 and §14 «a second daemon» → «the daemon» after the cutover |
+| `divergence-register.md` complete | D-001…D-013 and the candidates; whether every entry names its scenario is checked on the day (cutover checklist §3) |
+| `docs/migration-03-report.md` + `.uk.md` | **does not exist**: the work of plan 03 is reported in this file, §13–§34 |
+| Outline of Migration 04 | `docs/notes-migration-04-05.md` (candidates in the register too) |
+
+Read as facts: **a merge before the cutover** needs none of these finished — the drafts say "draft", and the stable
+channel keeps the legacy daemon — but it needs the decision on the working-tree rule, because D-012 (4) stops a dev
+run on `main` that names no channel. **A merge after the cutover** needs §0–§4 of the checklist done and ADR 0005
+accepted; ADR 0006, ADR 0003 and `architecture.md` §14 belong to S11.
