@@ -55,6 +55,6 @@ the delivery learns to carry the bundle, `node_modules` and Electron. Where the 
   next to the other defaults.
 - Most checks do not need it. The runner already gives each one `TERMINALUS_PIPE` and `TERMINALUS_DATA`, and the
   working-tree rule accepts the pair under the old names too (`platform.envOf`).
-- In the table of checks, 44 take one or both away (`DATA` in all 44, `PIPE` as well in 2: `t1920-copy`,
+- In the table of checks, 45 take one or both away (`DATA` in all 45, `PIPE` as well in 2: `t1920-copy`,
   `t2099-utf8`). These can stop with the line «из рабочего дерева канал не задан …», unless the check names its own
   pair in its code. That was not read check by check, and nothing was run.
