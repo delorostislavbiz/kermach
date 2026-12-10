@@ -19,7 +19,7 @@ import {
 import * as rules from '../../../daemon/next/core/state-rules.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const SRC = fs.readFileSync(path.join(ROOT, 'daemon', 'daemon.js'), 'utf8');
+const SRC = fs.readFileSync(path.join(ROOT, 'test', 'fixtures', 'legacy-daemon', 'daemon', 'daemon.js'), 'utf8');
 const methodOf = (head: string): string => {
   const a = SRC.indexOf(`\n  ${head}`);
   if (a < 0) throw new Error(`not found in daemon/daemon.js: ${head}`);

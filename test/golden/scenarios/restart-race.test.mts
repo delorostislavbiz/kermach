@@ -12,11 +12,11 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
-import { DATA, IMPL, ROOT, alive, connect, pipeGone, teardown, waitFor } from '../harness.ts';
+import { DATA, IMPL, LEGACY_DAEMON, ROOT, alive, connect, pipeGone, teardown, waitFor } from '../harness.ts';
 
 const require = createRequire(import.meta.url);
 const ELECTRON = String(require('electron'));
-const REAL = IMPL === 'next' ? path.join(ROOT, 'dist', 'daemon-next.cjs') : path.join(ROOT, 'daemon', 'daemon.js');
+const REAL = IMPL === 'next' ? path.join(ROOT, 'dist', 'daemon-next.cjs') : LEGACY_DAEMON;
 // In the data folder of the test: the cleanup finds the daemon by its command line.
 const ENTRY = path.join(DATA, 'entry-leaves-first.cjs');
 // The harness makes the folder before the first test; this file needs it when it is imported.

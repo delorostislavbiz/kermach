@@ -14,7 +14,10 @@ import {
 } from '../../../daemon/next/core/create-refusal.ts';
 
 const RECORDS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'golden', 'transcripts');
-const LEGACY = fs.readFileSync(path.resolve(RECORDS, '..', '..', '..', 'daemon', 'daemon.js'), 'utf8');
+const LEGACY = fs.readFileSync(
+  path.resolve(RECORDS, '..', '..', 'fixtures', 'legacy-daemon', 'daemon', 'daemon.js'),
+  'utf8',
+);
 const recorded = JSON.parse(fs.readFileSync(path.join(RECORDS, 'crooked.json'), 'utf8'));
 const answer = (name: string): string => recorded[name][0].error;
 

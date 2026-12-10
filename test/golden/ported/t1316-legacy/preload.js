@@ -12,7 +12,7 @@ if (j > 0) {
   const Module = require('module');
   const fs = require('fs');
   const path = require('path');
-  const target = path.resolve(__dirname, '..', '..', '..', '..', 'daemon', 'daemon.js');
+  const target = path.resolve(__dirname, '..', '..', '..', 'fixtures', 'legacy-daemon', 'daemon', 'daemon.js');
   const m = new Module(target, null);
   m.filename = target;
   m.paths = Module._nodeModulePaths(path.dirname(target));

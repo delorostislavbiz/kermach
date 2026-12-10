@@ -9,7 +9,7 @@ import { ptyArgs } from '../../../daemon/next/core/pty-args.ts';
 import { mergeMeta } from '../../../daemon/next/core/merge-meta.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const SRC = fs.readFileSync(path.join(ROOT, 'daemon', 'daemon.js'), 'utf8');
+const SRC = fs.readFileSync(path.join(ROOT, 'test', 'fixtures', 'legacy-daemon', 'daemon', 'daemon.js'), 'utf8');
 const lineOf = (rx: RegExp): string => {
   const m = rx.exec(SRC);
   if (!m) throw new Error(`not found in daemon/daemon.js: ${rx}`);

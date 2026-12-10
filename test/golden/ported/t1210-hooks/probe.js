@@ -19,7 +19,7 @@ if (RED) {
 }
 // [kermach-next] --daemon <file>: the same check on another daemon file (plan 6.2).
 const OTHER = process.argv.includes('--daemon') ? path.resolve(process.argv[process.argv.indexOf('--daemon') + 1]) : '';
-const DAEMON = OTHER || path.join(RED ? RED_DIR : SRC_DAEMON, 'daemon.js');
+const DAEMON = OTHER || (RED ? path.join(RED_DIR, 'daemon.js') : path.join(ROOT, 'test', 'fixtures', 'legacy-daemon', 'daemon', 'daemon.js'));
 const ELECTRON = path.join(ROOT, 'node_modules', 'electron', 'dist', 'electron.exe');
 const RESULT = path.join(__dirname, RED ? 'result-red.txt' : 'result.txt');
 

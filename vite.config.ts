@@ -17,6 +17,8 @@ const LEGACY = [
   'build/update-stop.js',
   'build/make-exe.js',
   'test/golden/ported/**',
+  // The frozen legacy daemon (docs/adr/0005): never edited, so never formatted.
+  'test/fixtures/**',
   '.agents/**',
   '.claude/**',
   'dist/**',

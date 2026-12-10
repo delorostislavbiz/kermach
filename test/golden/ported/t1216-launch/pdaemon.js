@@ -26,6 +26,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 fs.rmSync(APP, { recursive: true, force: true });
 fs.mkdirSync(path.join(APP, 'node_modules'), { recursive: true });
 fs.cpSync(path.join(SRC, 'daemon'), path.join(APP, 'daemon'), { recursive: true });
+// [kermach-next] the legacy daemon is the frozen copy in test/fixtures (docs/adr/0005): it goes over the living files,
+// the client beside it stays the living one.
+if (!OLD) fs.cpSync(path.join(ROOT, 'test', 'fixtures', 'legacy-daemon', 'daemon'), path.join(APP, 'daemon'), { recursive: true });
 // [kermach-next] D-012: the daemon tells its channel by the package.json one level above it, and a file that cannot
 // be read is an error, not "stable". The copy gets the file of the tree it was copied from.
 if (!OLD) fs.copyFileSync(path.join(ROOT, 'package.json'), path.join(APP, 'package.json'));

@@ -5,7 +5,7 @@ const path = require('path');
 const NM = path.join(__dirname, '..', '..', '..', '..', 'node_modules');
 const { Terminal } = require(path.join(NM, '@xterm', 'headless'));
 const { Unicode11Addon } = require(path.join(NM, '@xterm', 'addon-unicode11'));
-const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', '..', 'daemon', 'daemon.js'), 'utf8');
+const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'fixtures', 'legacy-daemon', 'daemon', 'daemon.js'), 'utf8');
 const pick = (name) => src.slice(src.indexOf(`function ${name}(`), src.indexOf('\n}\n', src.indexOf(`function ${name}(`)) + 2);
 const fns = new Function(['rowCells', 'keepCursor', 'keepCursorNow', 'keepBottom'].map(pick).join('\n') + '\nreturn { keepCursor };')();
 const old = process.argv[2] === 'old';

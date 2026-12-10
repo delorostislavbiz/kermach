@@ -16,7 +16,7 @@ const { Terminal } = require('@xterm/headless');
 const { Unicode11Addon } = require('@xterm/addon-unicode11');
 
 const legacy = (log: (m: string) => void): KeepCursor => {
-  const src = fs.readFileSync(path.join(ROOT, 'daemon', 'daemon.js'), 'utf8');
+  const src = fs.readFileSync(path.join(ROOT, 'test', 'fixtures', 'legacy-daemon', 'daemon', 'daemon.js'), 'utf8');
   const pick = (name: string): string => {
     const a = src.indexOf(`function ${name}(`);
     if (a < 0) throw new Error(`no function ${name} in daemon/daemon.js`);
