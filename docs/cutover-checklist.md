@@ -1,7 +1,8 @@
 # Cutover checklist — the second half of S10
 
-**Prepared on the branch `cutover-03` (10.12.2026, `docs/answers-03-r34.md` §7 (3)): §1–§4 are done there, not
-merged and not tagged.** Written during the soak (`docs/answers-03-r29.md` §4). What is still open waits for the
+**Prepared on the branch `cutover-03` (10.12.2026, `docs/answers-03-r34.md` §7 (3)): the code of §1–§4 is done there,
+not merged and not tagged.** Two lines of them stay open: the stable channel (§2, a decision of the owners) and the tabs
+coming back in the window after an update from a legacy build (§4). Written during the soak (`docs/answers-03-r29.md` §4). What is still open waits for the
 verdict of the owner on the soak build (`next-v1.0.9-6`) and for the two decisions of r34 §4. A ticked line says what
 was done; the text of the line is the one that was planned.
 
@@ -60,7 +61,7 @@ What the installer holds is decided in `build/stage.mts`: `CODE_DIRS = ['main', 
 
 | File | Today | After |
 |---|---|---|
-| `daemon/daemon.js` | shipped; started in the stable channel and with `KERMACH_DAEMON_IMPL=legacy` | **leaves the app.** A frozen copy goes to `test/fixtures/legacy-daemon/daemon.js` |
+| `daemon/daemon.js` | shipped; started in the stable channel and with `KERMACH_DAEMON_IMPL=legacy` | **leaves the app.** A frozen copy goes to `test/fixtures/legacy-daemon/daemon/daemon.js` |
 | `daemon/credits-tab.js` | shipped; started by `main/terminals.js` (line 408) as the wrapper of a tab on API credits, not by a daemon | stays |
 | `dist/daemon-next.cjs` | shipped | stays; it is the daemon |
 | `daemon/client.js` | shipped; `daemonEntry()` picks the file | stays; `daemonEntry()` loses the switch (§2) |
@@ -111,7 +112,7 @@ Every place that reads or names it (`grep -rn "DAEMON_IMPL" . --include=*.js --i
 
 `GOLDEN_IMPL` picks the daemon of the scenarios (`test/golden/harness.ts`, `DAEMON_FILE`).
 
-- [x] `test/golden/harness.ts`: `legacy` points at `test/fixtures/legacy-daemon/daemon.js`; the default of
+- [x] `test/golden/harness.ts`: `legacy` points at `test/fixtures/legacy-daemon/daemon/daemon.js`; the default of
       `GOLDEN_IMPL` becomes `next`.
 - [x] CI (`.github/workflows/ci.yml`): `pnpm run test` runs the scenarios with the default daemon — legacy today,
       next after. The two steps "Effect daemon, all golden scenarios on Node / on Electron-as-Node" stay as they
@@ -139,7 +140,8 @@ Every place that reads or names it (`grep -rn "DAEMON_IMPL" . --include=*.js --i
 - [x] `scripts/typecheck.cjs`: the project `daemon` (0 errors, enforced) loses `daemon.js`; the fixture is not
       type-checked.
 - [x] `docs/divergence-register.md`: D-001 … D-013, every entry names its test (read on 10.12; D-001 is a window
-      check). A finding of the soak after that adds its own.
+      check; D-003 … D-007 and D-009 are pinned by unit and domain tests, not by a scenario: a real process does not make
+      those failures on demand). A finding of the soak after that adds its own.
 
 ## 4. What the install smoke test checks after (`build/smoke-install.cjs`)
 
@@ -154,13 +156,15 @@ After:
       daemon file starts.
 - [x] 4 (update over a running daemon) gets one more case: **an update from a build that runs the legacy daemon**
       (`next-v1.0.9-6` with `KERMACH_DAEMON_IMPL=legacy`, or a stable build) to the cutover build. The old daemon is
-      asked to stop by the installer; the tabs it described are offered back by the new daemon. `cross-version`
+      asked to stop by the installer; the new daemon keeps the description of its tabs. `cross-version`
       covers the data folder; this covers the installer. **Done as step 7**, with `--from <older setup>`: in
       `release-win` the build is `next-v1.0.9-6`, held by its sha256. Checked there: code 4 without `/CLOSEAPP`, the
       update, `daemon.js` gone, the Effect daemon started by the window, the description of the old tab kept in
-      `sessions.previous.json`, a new tab answers. **Not checked:** the tabs coming back in the window (it takes them
-      from its own list, `main/tabs.js`). An update from the stable 1.0.9 belongs to the stable pipeline
+      `sessions.previous.json`, a new tab answers. An update from the stable 1.0.9 belongs to the stable pipeline
       (`docs/fact-b-stable-release.md`).
+- [ ] **The tabs coming back in the window** after that update. The window takes them from its own list
+      (`main/tabs.js`), and the tab of the smoke test is opened by a client, not by a window, so the test cannot see it.
+      To be seen by hand, once: a build on the legacy daemon with a tab, the update, the tab is offered back.
 - [x] 6 stays as it is.
 
 ## 5. The gates of the cutover commit
