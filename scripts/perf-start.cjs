@@ -3,7 +3,7 @@
 // is always first. The first round warms the disk cache and is dropped.
 //
 //   node scripts/perf-start.cjs [--runtime node|electron] [--rounds 12] label=file [label=file ...]
-//   e.g.  node scripts/perf-start.cjs --runtime electron legacy=daemon/daemon.js next=dist/daemon-next.cjs
+//   e.g.  node scripts/perf-start.cjs --runtime electron legacy=test/fixtures/legacy-daemon/daemon/daemon.js next=dist/daemon-next.cjs
 //
 // KERMACH_PERF_STOP=<file>: when that file exists the run stops before the next round (a load flag of the machine).
 // Every daemon gets its own data folder and its own pipe; it is stopped as a tree by the number of a live process.

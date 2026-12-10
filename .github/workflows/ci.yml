@@ -72,7 +72,11 @@ jobs:
       - name: Format and lint (new code only)
         run: pnpm run check
 
-      - name: Unit tests
+      # The app has one daemon, and it is built: everything below starts dist/daemon-next.cjs.
+      - name: Build the Effect daemon
+        run: pnpm run build:daemon
+
+      - name: Unit and domain tests, all golden scenarios on Node
         run: pnpm run test
 
       # The shared guard against the real defect of 06.12 (docs/answers-03-r30-2.md §3.3): the two lines of
@@ -81,20 +85,16 @@ jobs:
       - name: The guard stops a scenario that lost its isolation
         run: node scripts/guard-proof.cjs
 
-      # The Effect daemon (plan 7): the same scenarios as on the legacy daemon, in both runtimes.
-      - name: Build the Effect daemon
-        run: pnpm run build:daemon
-
-      - name: Effect daemon, all golden scenarios on Node
+      - name: All golden scenarios on Electron-as-Node
         run: pnpm exec vp test run test/golden/scenarios
         env:
-          GOLDEN_IMPL: next
-
-      - name: Effect daemon, all golden scenarios on Electron-as-Node
-        run: pnpm exec vp test run test/golden/scenarios
-        env:
-          GOLDEN_IMPL: next
           GOLDEN_RUNTIME: electron
+
+      # The oracle (docs/adr/0005): the same scenarios on the frozen legacy daemon, test/fixtures/legacy-daemon.
+      - name: All golden scenarios on the frozen legacy daemon
+        run: pnpm exec vp test run test/golden/scenarios
+        env:
+          GOLDEN_IMPL: legacy
 
       # The real app from the source tree, hidden, on its own data dir and daemon pipe.
       - name: App smoke test
@@ -125,7 +125,7 @@ jobs:
         if: always()
         run: if (Test-Path "$env:RUNNER_TEMP\vitest-worker-exit.log") { Get-Content "$env:RUNNER_TEMP\vitest-worker-exit.log" } else { Write-Host "every worker ended with 0" }
 
-  # Golden checks of the legacy daemon (plan 6.2): the maintainer's own check scripts, ported.
+  # The maintainer's own check scripts, ported (plan 6.2): on the frozen legacy daemon and on the daemon of the app.
   golden:
     runs-on: windows-latest
     timeout-minutes: 45
@@ -160,7 +160,7 @@ jobs:
         run: node scripts/leftover-guard.cjs before "${{ runner.temp }}/processes-before.json"
 
       # Three window checks need a Russian UI language and are skipped here (see test/golden/ported.cjs).
-      - name: Ported checks on the legacy daemon
+      - name: Ported checks on the frozen legacy daemon
         run: pnpm run test:golden
 
       # The same checks on the Effect daemon (plan 7.5): those that start the daemon file themselves take --daemon,
