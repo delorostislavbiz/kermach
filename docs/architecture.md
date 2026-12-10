@@ -213,17 +213,18 @@ decisions: `docs/adr/`.
   no timer of the platform and no promise made by hand (a test keeps it); a tab is data and one pure function, and
   everything that changes it goes through the one inbox of the daemon (plan 03 S7, ADR 0003).
 
-## 14. The Effect daemon as it stands (DRAFT for S11, 06.12.2026)
+## 14. The Effect daemon as it stands (DRAFT for S11, 06.12.2026, brought up to date 10.12.2026)
 
-**Draft, written during the cutover soak** (`docs/answers-03-r29.md` §4), at `6be3f61`. Sections 1–13 are not
-changed by it; after the cutover (ADR 0005, a draft too) sections 3, 4 and 13 are rewritten from this one. The
+**Draft, written during the cutover soak** (`docs/answers-03-r29.md` §4); numbers and rules are those of
+`688ff5d`, the daemon of `next-v1.0.9-6`. Sections 1–13 are not changed by it; after the cutover (ADR 0005, a draft too) sections 3, 4 and 13 are rewritten from this one. The
 design and its reasons are in `docs/daemon-core-design.md`; this section is the map.
 
-One thing of section 13 is no longer true: since plan 03 S1 the Effect daemon is the default in channel `next`, and
-the legacy daemon is the default only in the stable channel (`daemonEntry()` in `daemon/client.js`).
+Two things of section 13 are no longer true. Since plan 03 S1 the Effect daemon is the default in channel `next`, and
+the legacy daemon is the default only in the stable channel (`daemonEntry()` in `daemon/client.js`); on the branch
+`cutover-03` it is the only daemon in both. And the package manager is pnpm 12.
 
-**Size.** `daemon/next/`: 50 TypeScript files, about 7 100 lines — `main.ts` and `Daemon.ts`, 29 files of `core/`,
-4 of `domain/`, 15 of `infra/`. The bundle `dist/daemon-next.cjs` is 664 591 bytes. Effect 4, stable modules only.
+**Size.** `daemon/next/`: 51 TypeScript files, about 7 200 lines — `main.ts` and `Daemon.ts`, 29 files of `core/`,
+4 of `domain/`, 16 of `infra/`. The bundle `dist/daemon-next.cjs` is 675 526 bytes. Effect 4, stable modules only.
 
 **The path of everything that happens.**
 
@@ -258,8 +259,15 @@ a client line / a hook / pty output / a pty exit / a timer / the number of a pro
 - **Lifetimes.** Every tab owns a `Scope` (`domain/TabRuntime.ts`): the pty, the screen copy, the named timers and
   the kill of the process tree end with it. The named loops of the daemon (the looks for sleep and warm, the save
   that waits) are a `FiberMap`: a new one under the same name ends the old one.
+- **Which channel** (D-012, `docs/channel-next.md`). The first import of `main.ts`, `infra/channel-first.ts`, settles it
+  before the pipe and the data folder are worked out: the starter names the channel on the command line
+  (`--channel next|stable`), an installed app compares it with its own `package.json` read from the disk, and a
+  working tree that nobody told its channel refuses. A disagreement or a file that cannot be read ends the daemon with
+  code 1 before it opens or writes anything.
 - **Start and stop.** Building the layers takes no pipe and writes nothing. The program takes the pipe, starts the
-  receiver of hooks, writes the key and the hook settings, starts the looks, and only then serves. An unknown error
+  receiver of hooks, writes the key and the hook settings, starts the looks, and only then serves. The key is written
+  into a temporary file and renamed; a rename refused by a reader of the old key is tried again for about 2 s, and a
+  daemon that cannot write its key leaves with code 1 (D-013). An unknown error
   before it serves ends the daemon with «упал» and code 1 (D-011); after that it is one journal line and the daemon
   goes on. The stop writes `sessions.json`, cancels the save that waits, closes every tab in its own turn, and
   waits only for the kill of the trees.
@@ -267,12 +275,12 @@ a client line / a hook / pty output / a pty exit / a timer / the number of a pro
   headless screen, an in-memory store and the test clock, under the same scheduler as the shipped daemon.
 
 **What it shares with the app.** From `daemon/` the Effect daemon imports `protocol.js`, `platform.js`,
-`own-root.js` and `secrets.js`, and names `claude-statusline.js` and `codex-hook.js` as the scripts the agents run.
+`channel-arg.js`, `own-root.js` and `secrets.js`, and names `claude-statusline.js` and `codex-hook.js` as the scripts the agents run.
 The wire — the pipe protocol, the hook bodies, `sessions.json`, the files of the data folder — is the one of
 section 4 and section 8, unchanged; `test/golden/scenarios/cross-version.test.mts` runs both daemons on one data
 folder.
 
-**Where it differs from legacy on purpose**: `docs/divergence-register.md`, D-001…D-011. **What is known and
+**Where it differs from legacy on purpose**: `docs/divergence-register.md`, D-001…D-013. **What is known and
 left**: `docs/port-gaps.md`; one value for the whole model (`docs/daemon-core-design.md` §2) is not built; a quiet
 keystroke is echoed 0.07 ms later than in legacy — the price of the single writer.
 
