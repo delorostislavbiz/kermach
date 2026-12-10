@@ -3140,11 +3140,11 @@ channel keeps the legacy daemon — but it needs the decision on the working-tre
 run on `main` that names no channel. **A merge after the cutover** needs §0–§4 of the checklist done and ADR 0005
 accepted; ADR 0006, ADR 0003 and `architecture.md` §14 belong to S11.
 
-## 35. Answers r34: the bundle, the two facts, the cutover prepared (10.12, 23:50 local)
+## 35. Answers r34: the bundle, the two facts, the cutover prepared (10.12, 23:20 local)
 
 **What waits for the owners is at the end.** Nothing is merged, no tag was made, nothing in the stable app was changed.
 
-**1. The soak** (`docs/soak-log.md`). `-6` is published and **not installed yet**, so its full day has not started.
+**1. The soak** (`docs/soak-log.md`). `-6` is published and **not installed yet** (read at 23:14), so its full day has not started.
 
 - `dist/daemon-next.cjs` of `688ff5d` is byte for byte the one of `-6` (sha256 `8598d34b…`), taken out of the two
   installers CI built. Of 5428 files three differ: `package.json` and two service files of pnpm.
@@ -3164,8 +3164,9 @@ checklist said "the merge must do nothing" for this app: true of its launch, not
 `main` it needs seven things, listed there; the largest are the stable channel in `build/stage.mts`, a workflow on `v*`
 and the install smoke test for the stable names.
 
-**4. The cutover is prepared** on the branch `cutover-03`, four commits from `a8385bd`: checklist §1–§4 done, ADR 0005
-filled in up to the date of the verdict.
+**4. The cutover is prepared** on the branch `cutover-03`, from `a8385bd`: the code of checklist §1–§4 is done, ADR 0005
+is filled in up to the date of the verdict. Two lines of the checklist stay open: the stable channel (your decision) and the
+tabs coming back in the window after an update from a legacy build (to be seen by hand).
 
 - `daemon/daemon.js` is out of the app and `KERMACH_DAEMON_IMPL` is gone. Without the bundle the window says which file
   is missing. The frozen copy needed seven files beside `daemon.js`' own, not four, and a folder layout (checklist §1).

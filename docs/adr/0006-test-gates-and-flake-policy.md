@@ -53,7 +53,8 @@ Three ratchets keep the gates from wearing thin. Each can only tighten:
   that makes fewer tests run is "broken", never "green". It is run by hand on a change of the core, not in CI.
 
 A change of observable behaviour is allowed only as a registered divergence (`docs/divergence-register.md`) with a
-scenario marked `divergence: <id>` that pins both sides.
+test marked `divergence: <id>` that pins it: a scenario on both daemons where a real process can make the case on demand,
+a unit or domain test of the Effect daemon where it cannot (D-003 … D-007, D-009).
 
 ### The flake policy
 
