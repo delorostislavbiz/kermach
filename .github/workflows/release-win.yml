@@ -77,7 +77,7 @@ jobs:
           "dir=$dir" >> $env:GITHUB_OUTPUT
           "version=$v" >> $env:GITHUB_OUTPUT
 
-      # The installer holds both daemons: in channel next this one is the default, KERMACH_DAEMON_IMPL=legacy starts the old one.
+      # The installer holds one daemon, this one (docs/adr/0005).
       - name: Build the Effect daemon
         run: pnpm run build:daemon
 
@@ -86,8 +86,18 @@ jobs:
         env:
           NSIS_DIR: ${{ steps.nsis.outputs.dir }}
 
-      - name: Install smoke test (install, run on both daemons, update over a running daemon, uninstall)
-        run: node build/smoke-install.cjs
+      # The last build that holds both daemons, for the step "an update from a build whose legacy daemon is running".
+      - name: The build the update starts from (next-v1.0.9-6)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download next-v1.0.9-6 --pattern Kermach-Next-Setup.exe --dir out\from
+          $h = (Get-FileHash out\from\Kermach-Next-Setup.exe -Algorithm SHA256).Hash.ToLower()
+          if ($h -ne '3a7d292fa2b856f0da9f857584aa83926751f3998db2ec0616ab92778b0759d7') { throw "next-v1.0.9-6: unexpected sha256 $h" }
+
+      - name: Install smoke test (install, run, update over a running daemon, uninstall)
+        run: node build/smoke-install.cjs --from out/from/Kermach-Next-Setup.exe
 
       - name: Checksum
         id: sum
@@ -114,7 +124,7 @@ jobs:
           @"
           **Unsigned experimental build.** Windows SmartScreen will warn about it.
           Installs as *Kermach Next* beside a stable Kermach: own folder, data dir and daemon; no in-app updates, no automations.
-          Holds both daemons: the Effect daemon runs by default; the legacy one runs when the user variable KERMACH_DAEMON_IMPL is set to legacy.
+          Holds one daemon, the Effect daemon; the variable KERMACH_DAEMON_IMPL of earlier builds is gone.
 
           - version: $version
           - commit: ${{ github.sha }}
@@ -161,24 +171,18 @@ jobs:
 
       - name: Scenarios on Node, pass 1
         run: pnpm exec vp test run test/golden/scenarios
-        env:
-          GOLDEN_IMPL: next
 
       - name: Scenarios on Electron-as-Node, pass 1
         run: pnpm exec vp test run test/golden/scenarios
         env:
-          GOLDEN_IMPL: next
           GOLDEN_RUNTIME: electron
 
       - name: Scenarios on Node, pass 2
         run: pnpm exec vp test run test/golden/scenarios
-        env:
-          GOLDEN_IMPL: next
 
       - name: Scenarios on Electron-as-Node, pass 2
         run: pnpm exec vp test run test/golden/scenarios
         env:
-          GOLDEN_IMPL: next
           GOLDEN_RUNTIME: electron
 
       # The journals of the daemons of the scenarios that failed (test/golden/harness.ts keeps them). The steps stop

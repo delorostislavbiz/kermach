@@ -1,12 +1,13 @@
 // Install smoke test for the Kermach-Next installer (plan 5.4). CI ONLY: it installs, updates and uninstalls for real,
 // writes shortcuts and an uninstall record of the current user, and kills processes started from the install folder.
-// Refuses to run without CI=true. Usage: node build/smoke-install.cjs [--setup out/Kermach-Next-Setup.exe]
+// Refuses to run without CI=true. Usage: node build/smoke-install.cjs [--setup out/Kermach-Next-Setup.exe] [--from <older setup>]
 //
 // Steps: silent install into a temp folder -> files, exe version info, shortcut AUMID, uninstall record ->
 // installed exe in Node mode on an isolated data dir and pipe: daemon, shell tab, shutdown ->
-// the daemon process is dist/daemon-next.cjs by default (plan 03 S1); with KERMACH_DAEMON_IMPL=legacy it is daemon.js ->
+// the daemon process is dist/daemon-next.cjs, there is no daemon/daemon.js, KERMACH_DAEMON_IMPL changes nothing ->
 // update over a running daemon: /S must refuse with code 4, /S /CLOSEAPP must update ->
-// silent uninstall -> nothing left: files, shortcuts, record, processes. The data dir must survive.
+// silent uninstall -> nothing left: files, shortcuts, record, processes. The data dir must survive ->
+// with --from: that older build is installed, runs the LEGACY daemon with a tab, and is updated to this build (step 7).
 'use strict';
 const fs = require('fs');
 const os = require('os');
@@ -23,6 +24,8 @@ const arg = (k, d) => {
   return i > 0 ? process.argv[i + 1] : d;
 };
 const SETUP = path.resolve(arg('--setup', path.join(ROOT, 'out', 'Kermach-Next-Setup.exe')));
+/** An installer of a build that still holds the legacy daemon (step 7); '' — the step is skipped, and says so. */
+const FROM = arg('--from', '') && path.resolve(arg('--from', ''));
 const ID = JSON.parse(fs.readFileSync(path.join(ROOT, 'out', 'identity.json'), 'utf8'));
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-inst-'));
 const INST = path.join(base, 'inst');
@@ -77,13 +80,19 @@ const mine = () =>
 const isLegacyDaemon = (line) => /[\\/]daemon[\\/]daemon\.js/i.test(line);
 const isNextDaemon = (line) => /[\\/]dist[\\/]daemon-next\.cjs/i.test(line);
 const shown = () => mine().join(' ; ').slice(0, 400);
+/** The legacy daemon left the app with the cutover (docs/adr/0005): its file must not be there. @param {string} when */
+const noLegacyFile = (when) => {
+  const dir = path.join(APP, 'daemon');
+  const files = fs.existsSync(dir) ? fs.readdirSync(dir).sort() : [];
+  check(`${when}: no daemon/daemon.js in the app`, files.length > 0 && !files.includes('daemon.js'), files.join(', '));
+};
 const killMine = () => {
   for (const line of mine())
     spawnSync('taskkill', ['/T', '/F', '/PID', line.split('\t')[0]], { stdio: 'ignore', windowsHide: true });
 };
 /** Run the installer. /D= must be the last argument and must not be quoted (NSIS). */
-const setup = (flags) =>
-  spawnSync(SETUP, [...flags, `/D=${INST}`], { env, stdio: 'ignore', windowsVerbatimArguments: true, timeout: 600000 })
+const setup = (flags, file = SETUP) =>
+  spawnSync(file, [...flags, `/D=${INST}`], { env, stdio: 'ignore', windowsVerbatimArguments: true, timeout: 600000 })
     .status;
 /** Run a script by the installed exe in Node mode. `from` — the environment to start from (step 3d: the real names). */
 const asNode = (file, args = [], more = {}, from = env) =>
@@ -147,7 +156,6 @@ try {
     'Kermach.exe',
     'Uninstall Kermach.exe',
     'resources/app/package.json',
-    'resources/app/daemon/daemon.js',
     'resources/app/dist/daemon-next.cjs',
     // The bundled daemon reads these two wrappers from daemon/ beside dist/.
     'resources/app/daemon/claude-statusline.js',
@@ -183,27 +191,29 @@ try {
   sleep(2000);
   check('daemon gone after shutdown', mine().length === 0, mine().join(' ; ').slice(0, 300));
 
-  // 3b. Plan 03 S1: in channel next the installed app starts the Effect daemon by default.
-  const NEXT = {};
-  const n = runClient('stay', NEXT);
+  // 3b. The installed app starts the Effect daemon (docs/adr/0005).
+  const n = runClient('stay');
   check('next: daemon started with a tab that answers', !n.error && n.answers === true, n.error || '');
   check('next: the daemon process is dist/daemon-next.cjs', mine().filter(isNextDaemon).length === 1, shown());
   check('next: no legacy daemon beside it', !mine().some(isLegacyDaemon), shown());
-  const n2 = runClient('shutdown', NEXT);
+  const n2 = runClient('shutdown');
   check('next: a second client finds it running', !n2.error && n2.via === 'already running', n2.error || n2.via);
   sleep(2000);
   check('next: daemon gone after shutdown', mine().length === 0, shown());
 
-  // 3c. The way back: KERMACH_DAEMON_IMPL=legacy starts the legacy daemon.
-  const LEGACY = { KERMACH_DAEMON_IMPL: 'legacy' };
-  const l = runClient('stay', LEGACY);
-  check('legacy: daemon started with a tab that answers', !l.error && l.answers === true, l.error || '');
-  check('legacy: the daemon process is daemon/daemon.js', mine().filter(isLegacyDaemon).length === 1, shown());
-  check('legacy: no Effect daemon beside it', !mine().some(isNextDaemon), shown());
-  const l2 = runClient('shutdown', LEGACY);
-  check('legacy: a second client finds it running', !l2.error && l2.via === 'already running', l2.error || l2.via);
+  // 3c. The legacy daemon is not in the app, and the variable that started it in earlier builds changes nothing.
+  noLegacyFile('installed');
+  const l = runClient('stay', { KERMACH_DAEMON_IMPL: 'legacy' });
+  check('KERMACH_DAEMON_IMPL=legacy: a tab answers', !l.error && l.answers === true, l.error || '');
+  check(
+    'KERMACH_DAEMON_IMPL=legacy: the daemon is the same Effect daemon',
+    mine().filter(isNextDaemon).length === 1 && !mine().some(isLegacyDaemon),
+    shown(),
+  );
+  const l2 = runClient('shutdown', { KERMACH_DAEMON_IMPL: 'legacy' });
+  check('KERMACH_DAEMON_IMPL=legacy: it is stopped', !l2.error && l2.via === 'already running', l2.error || l2.via);
   sleep(2000);
-  check('legacy: daemon gone after shutdown', mine().length === 0, shown());
+  check('KERMACH_DAEMON_IMPL=legacy: daemon gone after shutdown', mine().length === 0, shown());
 
   // 3d. The real names (docs/answers-03-channel.md §2.1 (4), docs/answers-03-r30.md §5). Every step above and below
   // gives the installed app a pipe and a data folder of the test, and a test that overrides the names derived from
@@ -362,13 +372,9 @@ require('net')
     }
   }
 
-  // 4. Update over a running daemon — the most fragile part of the installer. The daemon is the default one: Effect.
+  // 4. Update over a running daemon — the most fragile part of the installer.
   const b = runClient('stay');
-  check(
-    'without the switch the daemon is the Effect one',
-    mine().some(isNextDaemon) && !mine().some(isLegacyDaemon),
-    shown(),
-  );
+  check('the daemon is the Effect one', mine().some(isNextDaemon) && !mine().some(isLegacyDaemon), shown());
   check('daemon running again with a tab', !b.error && b.terminals === 1, b.error || `terminals ${b.terminals}`);
   check('processes from the install folder are running', mine().length > 0, `${mine().length}`);
   check('/S over a running program refuses with code 4', setup(['/S']) === 4);
@@ -451,6 +457,59 @@ require('net')
     !/\\Kermach/i.test(ps("schtasks /Query /FO CSV /NH 2>$null | Select-String -SimpleMatch '\\Kermach' | Out-String")),
   );
   check('no processes left', mine().length === 0);
+
+  // 7. An update from a build whose legacy daemon is running (docs/cutover-checklist.md §4): what a user of the stable
+  // app will go through. The installer talks to the old daemon with the old client, takes daemon.js away, and the new
+  // program starts the Effect daemon on the same data folder, which keeps what the old daemon wrote there.
+  if (!FROM) {
+    console.log('skip the update from a build with the legacy daemon: no --from <older setup>');
+  } else {
+    check('from legacy: the older build is installed', setup(['/S'], FROM) === 0);
+    check('from legacy: the older build holds daemon/daemon.js', fs.existsSync(path.join(APP, 'daemon', 'daemon.js')));
+    const old = runClient('stay', { KERMACH_DAEMON_IMPL: 'legacy' });
+    check('from legacy: a tab answers on the older build', !old.error && old.answers === true, old.error || '');
+    check(
+      'from legacy: the legacy daemon is the one that runs',
+      mine().filter(isLegacyDaemon).length === 1 && !mine().some(isNextDaemon),
+      shown(),
+    );
+    const oldDaemon = (mine().find(isLegacyDaemon) || '').split('\t')[0];
+    check('from legacy: /S refuses with code 4', setup(['/S']) === 4);
+    check('from legacy: /S /CLOSEAPP updates, code 0', setup(['/S', '/CLOSEAPP']) === 0);
+    noLegacyFile('from legacy');
+    // The installer starts the program again; its window starts the daemon. What the old daemon described is kept by
+    // the new one in sessions.previous.json. Not checked here: the tabs coming back in the window. The window takes
+    // them from its own list (main/tabs.js), and this tab was opened by a client, not by a window.
+    const previous = () => {
+      try {
+        return JSON.parse(fs.readFileSync(path.join(DATA, 'sessions.previous.json'), 'utf8')).sessions.map(
+          (s) => s.sid,
+        );
+      } catch {
+        return [];
+      }
+    };
+    for (let i = 0; i < 60 && !(mine().some(isNextDaemon) && previous().includes(old.sid)); i++) sleep(1000);
+    check('from legacy: the Effect daemon runs after the update', mine().filter(isNextDaemon).length === 1, shown());
+    check(
+      'from legacy: the legacy daemon is gone',
+      !!oldDaemon && !mine().some(isLegacyDaemon) && !mine().some((l) => l.startsWith(`${oldDaemon}\t`)),
+      shown(),
+    );
+    check(
+      'from legacy: the new daemon kept the description of the old tab',
+      previous().includes(old.sid),
+      previous().join(', '),
+    );
+    const now = runClient('stay');
+    check('from legacy: a new tab answers on the new daemon', !now.error && now.answers === true, now.error || '');
+    check('from legacy: it is the daemon the window started', now.via === 'already running', String(now.via));
+    killMine();
+    sleep(2000);
+    spawnSync(path.join(INST, 'Uninstall Kermach.exe'), ['/S'], { env, stdio: 'ignore' });
+    for (let i = 0; i < 60 && (fs.existsSync(INST) || ps(`Test-Path '${UNKEY}'`) === 'True'); i++) sleep(1000);
+    check('from legacy: uninstalled, the folder is gone', !fs.existsSync(INST));
+  }
 } catch (e) {
   console.log(`error: ${(e && e.stack) || e}`);
   failed++;
