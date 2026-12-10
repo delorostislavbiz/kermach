@@ -15,10 +15,10 @@ read by the executor and written under «Days». The journals: next — `%APPDAT
       over the running Kermach-Next (`-6` over `-5`) and open a terminal in Kermach-Next.
       Look at: the tab opens; the next `daemon.log` has a new daemon that says «слушаю» on `kermach-next-<user>`;
       the stable `daemon.log` has no line of that daemon.
-- [ ] **Stable closed.** Close the stable app and open one more terminal in Kermach-Next.
+- [x] (08.12, on `-5`) **Stable closed.** Close the stable app and open one more terminal in Kermach-Next.
       Look at: the tab opens; it is served by the same next daemon; no new line in the stable `daemon.log` from
       these minutes, and no new daemon there.
-- [ ] **Stable started.** Start the stable app and open a terminal in it.
+- [x] (08.12, on `-5`) **Stable started.** Start the stable app and open a terminal in it.
       Look at: the stable `main.log` says it connected to a daemon of its own on `kermach-<user>`;
       `hooks-settings.json` of the stable folder points into the stable app
       (`TERMINALUS/app/resources/app/daemon/claude-statusline.js` on the owner's machine); nothing else in the
@@ -42,9 +42,9 @@ read by the executor and written under «Days». The journals: next — `%APPDAT
 
 - [ ] Real Claude tabs and real Codex tabs do a real task.
 - [ ] The window is closed and opened again: the tabs are there, the agents went on working.
-- [ ] A reboot of the machine: the tabs come back and the conversations resume.
+- [x] (09.12, on `-5`) A reboot of the machine: the tabs come back and the conversations resume.
 - [ ] Sleep and wake of the machine: the tabs answer after it.
-- [ ] An hour of cache warm on a Claude tab: no two lines «прогрев кеша, …» for the same tab closer together than
+- [x] (09.12, on `-5`) An hour of cache warm on a Claude tab: no two lines «прогрев кеша, …» for the same tab closer together than
       the warm term of that tab. Two such lines are a finding.
 - [ ] An update over a running daemon: the installer is run over the running app (installing `-5` again counts);
       the tabs return when the app is opened.
@@ -55,7 +55,8 @@ read by the executor and written under «Days». The journals: next — `%APPDAT
       install of `-6` over `-5`; (2) the step of `smoke-install` on the real names, which runs on every tag;
       (3) every time a scheduler task of the owner starts the stable app with `--automation` while Kermach-Next
       runs, that moment is read in both journals — the stable daemon starts on `kermach-<user>`, the next daemon
-      goes on, nothing crosses — and written under «Days». The stable app stays installed and runnable until the
+      goes on, nothing crosses — and written under «Days». **(3) does not apply** while the scheduler task is disabled,
+      and is not a condition of the verdict (`docs/answers-03-r34.md` §2 (5)). The stable app stays installed and runnable until the
       cutover verdict: it is the way back.
 - [ ] A Windows notification of Kermach-Next arrives (Electron 45; report §14: never checked by a test).
 
@@ -132,6 +133,7 @@ every build. The memory line names the number of live terminals. Since D-013 a r
 | 08.12.2026 08:01 | 3 min | 1 Claude tab | 85.6 MB | 77.3 MB | 278 | `next-v1.0.9-5`, installed |
 | 09.12.2026 13:34 | 1.3 h | several Claude tabs (16 terminals opened since 08.12 15:35, over two daemons) | 108.3 MB | 135.3 MB | 355 | `next-v1.0.9-5`, installed |
 | 09.12.2026 22:09 | 9.9 h | 7 live terminals (`list`), all Claude | 113.4 MB | 204.8 MB | 393 | `next-v1.0.9-5`, installed |
+| 10.12.2026 22:47 | 34.5 h | 6 live terminals (`list`), all Claude | 115.1 MB | 205.1 MB | 374 | `next-v1.0.9-5`, installed |
 
 ## Days
 
@@ -212,6 +214,28 @@ every build. The memory line names the number of live terminals. Since D-013 a r
     run is 06.12 15:00; `a-c8042108` ran once, on 24.11 at 21:00, and has no next run. The stable
     `logs\automations.log` was last written on 06.12 at 15:00. Whether to enable the first one is the owner's
     choice; nothing was changed in the scheduler.
+- **10.12.2026, `next-v1.0.9-6` is published, not installed yet.** The tag is on `a9b9681`; `release-win` 48427695562 is
+  green (`installer` and `repeat`); the prerelease is out since 09.12 23:16 UTC. At 22:47 local the installed bundle is
+  still the one of 07.12 (672 992 bytes, without the line «ключ канала записан с …»). **The full day on `-6` starts
+  with the install.**
+- **10.12.2026, day 3 on `-5`, read at 22:47.** Daemon 18268 (since 09.12 12:14): no line of D-010, no «упал», no
+  «не записал ключ канала», no refused client. Memory against 09.12 22:09, the first two lines that can be compared:
+  private +0.3 MB, working set +1.7 MB, 19 handles fewer, with 6 live terminals instead of 7, 24.6 hours later.
+- **Lines of group 3 ticked from the journals of 08.12–09.12** (`docs/answers-03-r34.md` §2):
+  - **The reboot** (Windows restarted the machine on 09.12 at 05:21). After the start at 12:14 five tabs of the daemon
+    that died with the machine were started again on the same conversations, each with `claude --resume <its
+    conversation>`: 12:14:32 and 12:45:25 local, 12:53:53, 13:37:57, 14:05:39 (`main.log`, «запустил заново … вместо
+    …»). All five worked after it. Four more tabs of that daemon have no exit line and were not started again in these
+    journals; whether the owner wanted them is not known from here.
+  - **The hour of cache warm.** Three Claude tabs were warmed 6, 6 and 4 times between 13:17 and 21:24 local on 09.12.
+    The shortest gap between two warms of one tab is 50 minutes.
+- **10.12.2026, `688ff5d` does not touch the soak** (`docs/answers-03-r34.md` §2 (4)). The installer of `release-win`
+  48631748063 (`688ff5d`) was unpacked beside the one of `-6` and compared file by file, 5428 files each.
+  `dist/daemon-next.cjs` is **byte for byte the same**, sha256
+  `8598d34b763c361067159272d84c8a71e7aa47335bd8348a95ae3fd7b5adfe1c`. Three files differ: `package.json` (the versions
+  of the dev tools), `node_modules/.modules.yaml` and `node_modules/.pnpm-workspace-state-v1.json` (the version of
+  pnpm and times). The installers themselves differ by 34 710 bytes in size (135 445 829 and 135 411 119); the
+  contents of the three files do not explain that much, and the cause in the packing was not looked for.
 - **07.12.2026, a local build of the working tree that became `bf25228`** (`pnpm dist:win` on the owner's machine, installed at
   00:51): the daemon listens on its own pipe, its journal is in the Kermach-Next folder, a tab opened. Not a soak
   build: it has no tag.
