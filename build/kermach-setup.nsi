@@ -646,6 +646,8 @@ Section "Kermach"
   SetOutPath "$INSTDIR"
   RMDir /r "$INSTDIR\electron.old"
   RMDir /r "$INSTDIR\electron.new"
+  ; [kermach-next] Files of earlier builds that this one does not ship (make-setup.js GONE). Here the new version is in place whole.
+  !include "${GONELIST}"
   SetOverwrite on
   SetOutPath "$INSTDIR"
   WriteUninstaller "$INSTDIR\Uninstall Kermach.exe"

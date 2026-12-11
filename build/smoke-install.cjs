@@ -170,6 +170,7 @@ try {
     'resources/app/node_modules/@xterm/headless/package.json',
   ])
     check(`installed: ${f}`, fs.existsSync(path.join(INST, f)));
+  const freshFiles = fs.readdirSync(INST).sort().join(', ');
   check('default Electron app is not shipped', !fs.existsSync(path.join(INST, 'resources', 'default_app.asar')));
   const pkg = fs.existsSync(path.join(APP, 'package.json'))
     ? JSON.parse(fs.readFileSync(path.join(APP, 'package.json'), 'utf8'))
@@ -525,6 +526,8 @@ require('net')
       JSON.stringify(after) === JSON.stringify(before),
       JSON.stringify(after),
     );
+    const files = fs.readdirSync(INST).sort().join(', ');
+    check('from older: the folder holds the same files as a clean install', files === freshFiles, files);
     // The installer starts the program again; its window starts the daemon. What the old daemon described is kept by
     // the new one in sessions.previous.json. Not checked here: the tabs coming back in the window. The window takes
     // them from its own list (main/tabs.js), and this tab was opened by a client, not by a window.
@@ -561,7 +564,11 @@ require('net')
     sleep(2000);
     spawnSync(path.join(INST, 'Uninstall Kermach.exe'), ['/S'], { env, stdio: 'ignore' });
     for (let i = 0; i < 60 && (fs.existsSync(INST) || ps(`Test-Path '${UNKEY}'`) === 'True'); i++) sleep(1000);
-    check('from older: uninstalled, the folder is gone', !fs.existsSync(INST));
+    check(
+      'from older: uninstalled, the folder is gone',
+      !fs.existsSync(INST),
+      fs.existsSync(INST) ? fs.readdirSync(INST).join(', ') : '',
+    );
   }
 } catch (e) {
   console.log(`error: ${(e && e.stack) || e}`);
