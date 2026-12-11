@@ -19,7 +19,7 @@ interface Provider {
   boxWhy: (rows: string[]) => string;
 }
 const legacy = (): Provider => {
-  const d = fs.readFileSync(path.join(ROOT, 'daemon', 'daemon.js'), 'utf8');
+  const d = fs.readFileSync(path.join(ROOT, 'test', 'fixtures', 'legacy-daemon', 'daemon', 'daemon.js'), 'utf8');
   const method = (n: string): Function => {
     const m = new RegExp(`\\n  ${n}\\(\\) \\{\\n([\\s\\S]*?)\\n  \\}\\n`).exec(d);
     if (!m) throw new Error(`no method ${n} in daemon/daemon.js`);

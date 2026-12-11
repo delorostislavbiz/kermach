@@ -36,14 +36,16 @@ const N: Api = {
 };
 
 const legacy = (): Api => {
-  const src = fs.readFileSync(path.join(ROOT, 'daemon', 'daemon.js'), 'utf8');
+  const src = fs.readFileSync(path.join(ROOT, 'test', 'fixtures', 'legacy-daemon', 'daemon', 'daemon.js'), 'utf8');
   const fn = (name: string): string => {
     const a = src.indexOf(`function ${name}(`);
     if (a < 0) throw new Error(`no function ${name} in daemon/daemon.js`);
     return src.slice(a, src.indexOf('\n}\n', a) + 2);
   };
   const names = ['permOf', 'talkOf', 'askOf', 'lastReply', 'cmdSecretValues', 'hideCmdSecrets'];
-  const { hideSecrets, hideKnown } = require(path.join(ROOT, 'daemon', 'secrets.js'));
+  const { hideSecrets, hideKnown } = require(
+    path.join(ROOT, 'test', 'fixtures', 'legacy-daemon', 'daemon', 'secrets.js'),
+  );
   return new Function(
     'fs',
     'hideSecrets',

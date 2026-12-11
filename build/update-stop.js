@@ -117,7 +117,9 @@ if (mode === 'ready') {
 (async () => {
   const listed = mine();
   const procs = listed || [];
-  const kind = (p) => (/ --type=/.test(p.cmd) ? 'часть окна' : /[\\/]daemon[\\/]/i.test(p.cmd) ? 'демон' : 'программа');
+  // [kermach-next] The daemon of an installed app is daemon\daemon.js (up to 1.0.9) or dist\daemon-next.cjs (docs/adr/0005).
+  // Not seen as a daemon, it was killed in step 1, at once and without its tree, when the channel did not answer.
+  const kind = (p) => (/ --type=/.test(p.cmd) ? 'часть окна' : /[\\/]daemon[\\/]|[\\/]dist[\\/]daemon-next\.cjs/i.test(p.cmd) ? 'демон' : 'программа');
   log(`${mode}: папка ${INST}, ${listed ? '' : 'список не прочитался, '}процессов из неё ${procs.length}${procs.length ? ': ' + procs.map((p) => `${p.pid} ${kind(p)}`).join(', ') : ''}`);
   if (mode === 'check') process.exit(listed ? (procs.length ? 10 : 0) : 11);
   // Код 11 установщик ведёт в busy так же, как 10 (t1386, ревью 2710b М4): список не прочитался — «не знаю», а не «запущен».

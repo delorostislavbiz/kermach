@@ -1,5 +1,6 @@
-// Which daemon file the client starts: KERMACH_DAEMON_ENTRY is for tests of another daemon build, never for an installed app.
-import { describe, it, expect } from 'vite-plus/test';
+// Which daemon file the client starts (ADR 0005): the bundle, in every channel; KERMACH_DAEMON_ENTRY is for tests of
+// another daemon build, never for an installed app; without the bundle there is an error with a clear line.
+import { afterAll, describe, it, expect } from 'vite-plus/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,85 +12,76 @@ const require = createRequire(import.meta.url);
 // neither its channel nor both a pipe and a data folder refuses. This file connects to nothing; it gives test names.
 process.env.KERMACH_PIPE = require('../guard.cjs').mintPipe('test');
 process.env.KERMACH_DATA = path.join(os.tmpdir(), `kermach-test-unit-${process.pid}`);
-const { daemonEntry } = require('../../daemon/client.js');
+const { daemonEntry, ensureDaemon } = require('../../daemon/client.js');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const HERE = fileURLToPath(import.meta.url);
-const DEV = path.join('C:', 'work', 'kermach', 'daemon');
-const INSTALLED = path.join(
-  'C:',
-  'Users',
-  'u',
-  'AppData',
-  'Local',
-  'Programs',
-  'Kermach-Next',
-  'resources',
-  'app',
-  'daemon',
-);
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-entry-'));
+afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
+/** An app folder with or without the bundle; returns its daemon/ folder and the path of the bundle. */
+function app(name: string, installed: boolean, bundle: boolean): { dir: string; entry: string } {
+  const root = installed ? path.join(tmp, name, 'resources', 'app') : path.join(tmp, name);
+  const dir = path.join(root, 'daemon');
+  const entry = path.join(root, 'dist', 'daemon-next.cjs');
+  fs.mkdirSync(dir, { recursive: true });
+  // A file an older version left behind is never started.
+  fs.writeFileSync(path.join(dir, 'daemon.js'), '');
+  if (bundle) {
+    fs.mkdirSync(path.dirname(entry), { recursive: true });
+    fs.writeFileSync(entry, '');
+  }
+  return { dir, entry };
+}
+const DEV = app('dev', false, true);
+const INSTALLED = app('installed', true, true);
 
 describe('daemonEntry', () => {
-  it('is daemon.js next to the client when the variable is not set', () => {
-    expect(daemonEntry({ env: {}, dir: DEV })).toBe(path.join(DEV, 'daemon.js'));
+  it.each([
+    ['nothing set', {}],
+    ['channel next', { KERMACH_CHANNEL: 'next' }],
+    ['channel stable', { KERMACH_CHANNEL: 'stable' }],
+    // The switch of plan 03 S1 is gone: the variable, under both names, changes nothing.
+    ['KERMACH_DAEMON_IMPL=legacy', { KERMACH_DAEMON_IMPL: 'legacy' }],
+    ['TERMINALUS_DAEMON_IMPL=legacy', { TERMINALUS_DAEMON_IMPL: 'legacy' }],
+  ])('is the bundle, in a working tree and in an installed app: %s', (_name, env) => {
+    expect(daemonEntry({ env, dir: DEV.dir })).toBe(DEV.entry);
+    expect(daemonEntry({ env, dir: INSTALLED.dir })).toBe(INSTALLED.entry);
   });
   it('takes an existing absolute file from KERMACH_DAEMON_ENTRY', () => {
-    expect(daemonEntry({ env: { KERMACH_DAEMON_ENTRY: HERE }, dir: DEV })).toBe(HERE);
+    expect(daemonEntry({ env: { KERMACH_DAEMON_ENTRY: HERE }, dir: DEV.dir })).toBe(HERE);
   });
   it('ignores a relative path and a missing file', () => {
-    expect(daemonEntry({ env: { KERMACH_DAEMON_ENTRY: 'daemon-next.cjs' }, dir: DEV })).toBe(
-      path.join(DEV, 'daemon.js'),
+    expect(daemonEntry({ env: { KERMACH_DAEMON_ENTRY: 'daemon-next.cjs' }, dir: DEV.dir })).toBe(DEV.entry);
+    expect(daemonEntry({ env: { KERMACH_DAEMON_ENTRY: HERE + '.absent' }, dir: DEV.dir })).toBe(DEV.entry);
+  });
+  it('ignores KERMACH_DAEMON_ENTRY in an installed app', () => {
+    expect(daemonEntry({ env: { KERMACH_DAEMON_ENTRY: HERE }, dir: INSTALLED.dir })).toBe(INSTALLED.entry);
+  });
+  it('without the bundle: an error that names the file and what to do, and never the file of an older version', () => {
+    const dev = app('dev-bare', false, false);
+    const installed = app('installed-bare', true, false);
+    expect(() => daemonEntry({ env: {}, dir: dev.dir })).toThrow(
+      `нет файла демона ${dev.entry} — соберите его: pnpm run build:daemon`,
     );
-    expect(daemonEntry({ env: { KERMACH_DAEMON_ENTRY: HERE + '.absent' }, dir: DEV })).toBe(
-      path.join(DEV, 'daemon.js'),
+    expect(() => daemonEntry({ env: {}, dir: installed.dir })).toThrow(
+      `нет файла демона ${installed.entry} — установите программу заново`,
     );
   });
-  it('KERMACH_DAEMON_IMPL=next starts dist/daemon-next.cjs when the bundle exists, also in an installed app', () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-entry-'));
-    const withBundle = path.join(tmp, 'resources', 'app', 'daemon');
-    fs.mkdirSync(withBundle, { recursive: true });
-    fs.mkdirSync(path.join(withBundle, '..', 'dist'));
-    fs.writeFileSync(path.join(withBundle, '..', 'dist', 'daemon-next.cjs'), '');
+  it('the error reaches the one who asked for a daemon, at once and not after the 10 s of the wait', async () => {
+    // A copy of the client in a tree without the bundle; what it requires comes from the real daemon/.
+    const bare = app('bare-client', false, false);
+    for (const f of fs.readdirSync(path.join(ROOT, 'daemon')))
+      if (f.endsWith('.js')) fs.copyFileSync(path.join(ROOT, 'daemon', f), path.join(bare.dir, f));
+    fs.copyFileSync(path.join(ROOT, 'package.json'), path.join(bare.dir, '..', 'package.json'));
+    const entry = process.env.KERMACH_DAEMON_ENTRY;
+    delete process.env.KERMACH_DAEMON_ENTRY;
+    const at = Date.now();
     try {
-      const next = path.join(withBundle, '..', 'dist', 'daemon-next.cjs');
-      expect(daemonEntry({ env: { KERMACH_DAEMON_IMPL: 'next' }, dir: withBundle })).toBe(next);
-      expect(daemonEntry({ env: { TERMINALUS_DAEMON_IMPL: 'next' }, dir: withBundle })).toBe(next);
-      expect(daemonEntry({ env: { KERMACH_DAEMON_IMPL: 'legacy' }, dir: withBundle })).toBe(
-        path.join(withBundle, 'daemon.js'),
-      );
-      expect(daemonEntry({ env: {}, dir: withBundle })).toBe(path.join(withBundle, 'daemon.js'));
+      const client = require(path.join(bare.dir, 'client.js')) as { ensureDaemon: typeof ensureDaemon };
+      await expect(client.ensureDaemon({})).rejects.toMatchObject({ code: 'nodaemon' });
     } finally {
-      fs.rmSync(tmp, { recursive: true, force: true });
+      if (entry !== undefined) process.env.KERMACH_DAEMON_ENTRY = entry;
     }
-  });
-  it('channel next: the Effect daemon is the default, KERMACH_DAEMON_IMPL=legacy switches back (plan 03 S1)', () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-entry-'));
-    const dir = path.join(tmp, 'resources', 'app', 'daemon');
-    fs.mkdirSync(path.join(dir, '..', 'dist'), { recursive: true });
-    fs.mkdirSync(dir);
-    const next = path.join(dir, '..', 'dist', 'daemon-next.cjs');
-    fs.writeFileSync(next, '');
-    try {
-      expect(daemonEntry({ env: { KERMACH_CHANNEL: 'next' }, dir })).toBe(next);
-      expect(daemonEntry({ env: {}, dir, channel: 'next' })).toBe(next);
-      expect(daemonEntry({ env: { KERMACH_CHANNEL: 'next', KERMACH_DAEMON_IMPL: 'legacy' }, dir })).toBe(
-        path.join(dir, 'daemon.js'),
-      );
-      // The stable channel keeps the legacy daemon unless it is asked for the Effect one.
-      expect(daemonEntry({ env: { KERMACH_CHANNEL: '' }, dir })).toBe(path.join(dir, 'daemon.js'));
-      expect(daemonEntry({ env: {}, dir, channel: '' })).toBe(path.join(dir, 'daemon.js'));
-      expect(daemonEntry({ env: { KERMACH_CHANNEL: 'other' }, dir })).toBe(path.join(dir, 'daemon.js'));
-    } finally {
-      fs.rmSync(tmp, { recursive: true, force: true });
-    }
-  });
-  it('channel next without the bundle stays on legacy', () => {
-    expect(daemonEntry({ env: { KERMACH_CHANNEL: 'next' }, dir: DEV })).toBe(path.join(DEV, 'daemon.js'));
-  });
-  it('KERMACH_DAEMON_IMPL=next without the bundle stays on legacy', () => {
-    expect(daemonEntry({ env: { KERMACH_DAEMON_IMPL: 'next' }, dir: DEV })).toBe(path.join(DEV, 'daemon.js'));
-  });
-  it('ignores the variable in an installed app', () => {
-    expect(daemonEntry({ env: { KERMACH_DAEMON_ENTRY: HERE }, dir: INSTALLED })).toBe(
-      path.join(INSTALLED, 'daemon.js'),
-    );
+    expect(Date.now() - at).toBeLessThan(3000);
   });
 });

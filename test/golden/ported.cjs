@@ -1,6 +1,7 @@
 // Ported checks of the legacy daemon (plan 6.2): the maintainer's own check scripts, run as child processes.
 // A check passes when it exits with 0 and its last line starts with "ИТОГ:" and reports no failure.
 // Usage: node test/golden/ported.cjs [name ...]      (no names: all)      --list prints the table
+// Without --daemon the checks run on the frozen legacy daemon (test/fixtures/legacy-daemon), the oracle.
 'use strict';
 const fs = require('fs');
 const os = require('os');
@@ -47,6 +48,11 @@ if (process.argv.includes('--list')) {
 // the rest either read the daemon source as text or start the daemon through the app (daemon/client.js).
 const di = process.argv.indexOf('--daemon');
 const OTHER = di > 0 ? path.resolve(process.argv[di + 1]) : '';
+const DAEMON = OTHER || path.join(__dirname, '..', 'fixtures', 'legacy-daemon', 'daemon', 'daemon.js');
+if (!fs.existsSync(DAEMON)) {
+  console.error(`no daemon file: ${DAEMON}`);
+  process.exit(2);
+}
 const TAKES_DAEMON = [
   't85-daemon',
   't333-title',
@@ -66,7 +72,7 @@ const todo = CHECKS.filter(
     (!only.length || only.includes(n) || only.includes(`${n}/${e}`)) &&
     (!OTHER || TAKES_DAEMON.includes(n) || VIA_APP.includes(n)),
 );
-if (OTHER) console.log(`daemon: ${OTHER} (${todo.length} checks can run on it)`);
+console.log(`daemon: ${DAEMON} (${todo.length} checks can run on it)`);
 const electron = String(require('electron'));
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-ported-'));
 
@@ -125,8 +131,9 @@ for (const [name, runtime, entry, needs, screen] of todo) {
   for (const k of Object.keys(env))
     if (/^(KERMACH|TERMINALUS)_(DATA|PIPE|CARD|CHANNEL|AUTOSTART|SOUND|HOOK_|TAB_KEY)/.test(k)) delete env[k];
   delete env.ELECTRON_RUN_AS_NODE;
-  delete env.KERMACH_DAEMON_ENTRY;
-  if (OTHER && VIA_APP.includes(name)) env.KERMACH_DAEMON_ENTRY = OTHER;
+  // Every check that opens the app gets the daemon of this run, t1216-launch too: the app starts the bundle by
+  // itself, and a run on the oracle must not start another daemon (nor need the bundle to be built).
+  env.KERMACH_DAEMON_ENTRY = DAEMON;
   // electron-node: the Electron binary as Node (node-pty built for Electron), no window.
   if (runtime === 'electron-node') env.ELECTRON_RUN_AS_NODE = '1';
   Object.assign(env, guard.childOptions(env));
@@ -137,7 +144,7 @@ for (const [name, runtime, entry, needs, screen] of todo) {
     [
       ...(runtime === 'electron' && needs === 'ru' ? ['--lang=ru'] : []),
       path.join(DIR, name, entry),
-      ...(OTHER && TAKES_DAEMON.includes(name) ? ['--daemon', OTHER] : []),
+      ...(TAKES_DAEMON.includes(name) ? ['--daemon', DAEMON] : []),
     ],
     {
       cwd: path.join(DIR, name),
@@ -152,7 +159,7 @@ for (const [name, runtime, entry, needs, screen] of todo) {
   let report = '';
   let newest = 0;
   for (const f of fs.readdirSync(path.join(DIR, name))) {
-    if (!/\.txt$/.test(f)) continue;
+    if (!f.endsWith('.txt')) continue;
     const st = fs.statSync(path.join(DIR, name, f));
     if (!st.isFile() || st.mtimeMs < t0 || st.mtimeMs < newest) continue;
     const text = fs.readFileSync(path.join(DIR, name, f), 'utf8');
@@ -161,7 +168,7 @@ for (const [name, runtime, entry, needs, screen] of todo) {
     report = text;
   }
   const lines = report ? report.trim().split(/\r?\n/) : out;
-  const last = [...lines].reverse().find((l) => /^ИТОГ/.test(l)) || lines[lines.length - 1] || '';
+  const last = [...lines].reverse().find((l) => l.startsWith('ИТОГ')) || lines[lines.length - 1] || '';
   const ok = r.status === 0 && /ИТОГ/.test(last) && !/НЕТ|не прош|провал|сбой/i.test(last);
   const left = leftovers();
   for (const l of left)
@@ -179,7 +186,7 @@ for (const [name, runtime, entry, needs, screen] of todo) {
       continue;
     }
     failed++;
-    const bad = lines.filter((l) => /^НЕТ/.test(l));
+    const bad = lines.filter((l) => l.startsWith('НЕТ'));
     console.log(
       [...(bad.length ? bad : lines.slice(-12)), ...(report ? out.slice(-4) : [])]
         .map((l) => `      ${l.slice(0, 220)}`)

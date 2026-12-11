@@ -31,7 +31,7 @@ const ourDaemon = (pid) => {
   let out = '';
   try { out = execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', `$p = Get-CimInstance Win32_Process -Filter "ProcessId=${Number(pid)}"; if ($p) { [DateTimeOffset]::new($p.CreationDate).ToUnixTimeMilliseconds(); $p.CommandLine }`], { encoding: 'utf8', windowsHide: true, timeout: 20000 }); } catch { return false; }
   const [t, ...cmd] = out.split(/\r?\n/);
-  return +t >= T0 - 2000 && cmd.join(' ').toLowerCase().includes(path.join(ROOT, 'daemon', 'daemon.js').toLowerCase());
+  return +t >= T0 - 2000 && cmd.join(' ').toLowerCase().includes(path.resolve(process.env.KERMACH_DAEMON_ENTRY || path.join(ROOT, 'dist', 'daemon-next.cjs')).toLowerCase());
 };
 const lines = [];
 let bad = 0;

@@ -1,7 +1,8 @@
 // Guard of a duplication (plan 7.1): daemon/next/core/state-rules.ts is a copy of constants of daemon/daemon.js (the
-// patterns hold braille and symbol characters that must not be retyped). A merge of `main` can change them in
-// daemon.js; this test then goes red until the copy is made again. Every exported name is evaluated from the text of
-// daemon.js and compared with the copy.
+// patterns hold braille and symbol characters that must not be retyped). daemon.js is the frozen copy now
+// (test/fixtures/legacy-daemon, ADR 0005): a red here means that a rule of the daemon was changed on purpose — then
+// the change is registered in docs/divergence-register.md and the name is taken out of this comparison. Every
+// exported name is evaluated from the text of daemon.js and compared with the copy.
 import { describe, expect, it } from 'vite-plus/test';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -9,7 +10,9 @@ import { fileURLToPath } from 'node:url';
 import * as rules from '../../../daemon/next/core/state-rules.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const LINES = fs.readFileSync(path.join(ROOT, 'daemon', 'daemon.js'), 'utf8').split(/\r?\n/);
+const LINES = fs
+  .readFileSync(path.join(ROOT, 'test', 'fixtures', 'legacy-daemon', 'daemon', 'daemon.js'), 'utf8')
+  .split(/\r?\n/);
 
 /** The statement `const NAME = …;` of daemon.js: lines are added until the text parses. */
 const statementOf = (name: string): string => {

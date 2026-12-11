@@ -1,20 +1,20 @@
 # By hand: an update from the legacy daemon to the cutover build
 
-For `docs/answers-03-r35.md` §3 (4). It is the path every stable user takes at the cutover, seen once in channel `next`. The
+For `docs/answers-03-r35.md` §3 (4), changed by `docs/answers-03-r37.md` §3 (2): from the installed `-5` to `next-v1.0.9-7`. It is the path every stable user takes at the cutover, seen once in channel `next`. The
 install test checks the rest; only a person sees the tabs come back in the window. 15–20 minutes. The stable app is
 not touched and may stay open.
 
-**When: right after `-6` is installed, before the once-lines** (`docs/answers-03-r36.md` §1; the full day on `-6` is waived).
-The once-lines of `soak-log.md` are then done on the cutover build that this test leaves installed.
+**When: right after `next-v1.0.9-7` is published**, over the installed `-5`; `-6` is not installed. The once-lines of `soak-log.md`
+are then ticked in ordinary use of `-7`.
 
-**The way back:** run `Kermach-Next-Setup.exe` of `next-v1.0.9-6` again over it. The data stay.
+**The way back:** run `Kermach-Next-Setup.exe` of `next-v1.0.9-5` over it. The data stay.
 
 ## Before
 
-1. The installer CI built from `cutover-03` (`1fb11a0`, with the repair of `update-stop.js`; run 48793599394). In PowerShell:
-   `gh run download 48793599394 -R delorostislavbiz/kermach -n Kermach-Next-Setup -D $HOME\Downloads\cutover`
-   It is kept until 25.12.2026. `Get-FileHash $HOME\Downloads\cutover\Kermach-Next-Setup.exe` must say
-   `16C51BC622B15276AACCE61560FA41AF5FA5C6529F6A53930574DB8A909F170E`.
+1. The installer of the release. In PowerShell:
+   `gh release download next-v1.0.9-7 -R delorostislavbiz/kermach -p Kermach-Next-Setup.exe -D $HOME\Downloads\next-7`
+   Its sha256 is in the notes of the release; `Get-FileHash $HOME\Downloads\next-7\Kermach-Next-Setup.exe` must say the same:
+   *filled in when the tag is built*.
 2. In Kermach-Next: let the agents finish, then «Остановить всё». The icon by the clock is gone.
 
 ## The old daemon
@@ -26,7 +26,7 @@ The once-lines of `soak-log.md` are then done on the cutover build that this tes
    & "$env:LOCALAPPDATA\Programs\Kermach-Next\Kermach.exe"
    ```
 
-   The variable lives only in this window. Do not set it in the Windows settings: forgotten there, it would keep `-6`
+   The variable lives only in this window. Do not set it in the Windows settings: forgotten there, it would keep `-5`
    on the old daemon.
 4. See which daemon runs, in another PowerShell:
 

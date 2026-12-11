@@ -144,8 +144,11 @@ try {
   const byFile = new Map();
   for (const [f, from, to] of NEXT) byFile.set(f, [...(byFile.get(f) || []), [from, to]]);
   for (const [f, pairs] of byFile) fs.writeFileSync(path.join(tree, f), put(path.join(tree, f), pairs));
-  const legacy = path.join(tree, 'daemon', 'daemon.hop.js');
-  fs.writeFileSync(legacy, INIT_JS + put(path.join(tree, 'daemon', 'daemon.js'), LEGACY));
+  // Since the cutover (docs/adr/0005) the legacy daemon is the frozen copy; a commit before it has the file in daemon/.
+  const frozen = path.join(tree, 'test', 'fixtures', 'legacy-daemon', 'daemon');
+  const legacyDir = fs.existsSync(frozen) ? frozen : path.join(tree, 'daemon');
+  const legacy = path.join(legacyDir, 'daemon.hop.js');
+  fs.writeFileSync(legacy, INIT_JS + put(path.join(legacyDir, 'daemon.js'), LEGACY));
   run(process.execPath, [vp, 'pack'], tree);
   const next = path.join(outDir, 'next.cjs');
   fs.copyFileSync(path.join(tree, 'dist', 'daemon-next.cjs'), next);

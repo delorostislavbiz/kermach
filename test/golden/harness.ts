@@ -2,7 +2,8 @@
 // One data dir and one pipe per test file: daemon/protocol.js reads KERMACH_DATA and KERMACH_PIPE once, when it is first
 // required, and Vitest runs every test file in its own worker. Import this module before anything from daemon/.
 //
-//   impl:    'legacy' -> daemon/daemon.js, 'next' -> dist/daemon-next.cjs (Phase 4); GOLDEN_IMPL overrides the default
+//   impl:    'next' -> dist/daemon-next.cjs, the daemon of the app and the default (ADR 0005);
+//            'legacy' -> the frozen copy in test/fixtures/legacy-daemon, the oracle: GOLDEN_IMPL=legacy
 //   runtime: 'node' -> the Node that runs the tests, 'electron' -> the Electron binary as Node
 import { spawn, spawnSync, execFileSync, type ChildProcess } from 'node:child_process';
 import { afterAll, afterEach, beforeAll } from 'vite-plus/test';
@@ -134,9 +135,11 @@ afterAll(({}, file) => {
 
 export type Impl = 'legacy' | 'next';
 export type Runtime = 'node' | 'electron';
-export const IMPL: Impl = process.env.GOLDEN_IMPL === 'next' ? 'next' : 'legacy';
+export const IMPL: Impl = process.env.GOLDEN_IMPL === 'legacy' ? 'legacy' : 'next';
+/** The frozen legacy daemon (test/fixtures/legacy-daemon/README.md). */
+export const LEGACY_DAEMON: string = path.join(ROOT, 'test', 'fixtures', 'legacy-daemon', 'daemon', 'daemon.js');
 const DAEMON_FILE: Record<Impl, string> = {
-  legacy: path.join(ROOT, 'daemon', 'daemon.js'),
+  legacy: LEGACY_DAEMON,
   // GOLDEN_DAEMON_FILE: another build of the next daemon (a measurement of two builds, scripts/perf-abba.cjs). It must
   // lie inside the repository: the build takes node-pty and xterm from node_modules above it.
   next: process.env.GOLDEN_DAEMON_FILE
@@ -225,7 +228,8 @@ export function startDaemon(
   o: { impl?: Impl; runtime?: Runtime; env?: Record<string, string>; entry?: string } = {},
 ): DaemonHandle {
   const file = DAEMON_FILE[o.impl ?? IMPL];
-  if (!fs.existsSync(file)) throw new Error(`no daemon file: ${file}`);
+  if (!fs.existsSync(file))
+    throw new Error(`no daemon file: ${file}${IMPL === 'next' ? ' (run "pnpm run build:daemon")' : ''}`);
   fs.mkdirSync(DATA, { recursive: true });
   const runtime: Runtime = o.runtime ?? (process.env.GOLDEN_RUNTIME === 'electron' ? 'electron' : 'node');
   const exe = runtime === 'electron' ? String(require('electron')) : process.execPath;

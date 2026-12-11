@@ -13,7 +13,8 @@ let bad = 0;
 const ok = (cond, what) => { if (!cond) bad++; say(`${cond ? 'да ' : 'НЕТ'}  ${what}`); };
 const caught = [];
 process.on('uncaughtException', (e) => { caught.push(e && e.message || String(e)); });
-const file = path.join(src, 'daemon', 'daemon.js');
+// [kermach-next] the legacy daemon is the frozen copy in test/fixtures (docs/adr/0005).
+const file = process.env.T2059_SRC ? path.join(src, 'daemon', 'daemon.js') : path.join(src, 'test', 'fixtures', 'legacy-daemon', 'daemon', 'daemon.js');
 const text = fs.readFileSync(file, 'utf8');
 const pick = (name) => { const a = text.indexOf(`function ${name}(`); return text.slice(a, text.indexOf('\n}\n', a) + 2); };
 const logged = [];

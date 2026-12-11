@@ -5,7 +5,8 @@ const R = path.join(__dirname, '..', '..', '..', '..');
 const SRC = process.env.T2152_SRC || R;
 const read = (f) => fs.readFileSync(path.join(SRC, f), 'utf8');
 const must = (m, what) => { if (!m) throw new Error(`не нашёл в src: ${what}`); return m; };
-const d = read('daemon/daemon.js');
+// [kermach-next] the legacy daemon is the frozen copy in test/fixtures (docs/adr/0005).
+const d = read(process.env.T2152_SRC ? 'daemon/daemon.js' : 'test/fixtures/legacy-daemon/daemon/daemon.js');
 const method = (n) => new Function(must(new RegExp(`\\n  ${n}\\(\\) \\{\\n([\\s\\S]*?)\\n  \\}\\n`).exec(d), n)[1]);
 const boxF = method('inputBox'), whyF = method('boxWhy');
 const t = read('main/terminals.js');

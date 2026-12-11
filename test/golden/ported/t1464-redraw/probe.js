@@ -62,7 +62,7 @@ async function tab(name, kind, script, steps) {
 const bottomOk = (s, typed) => s[ROWS - 3].startsWith('> ') && s[ROWS - 3].includes(typed) && s[ROWS - 1].includes('· 1 shell') && !s.some((l) => l.includes('bytes written'));
 
 async function main() {
-  daemon = spawn(ELECTRON, [OTHER || path.join(DAEMON, 'daemon.js')], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: 'ignore', windowsHide: true });
+  daemon = spawn(ELECTRON, [OTHER || (OLD ? path.join(DAEMON, 'daemon.js') : path.join(ROOT, 'test', 'fixtures', 'legacy-daemon', 'daemon', 'daemon.js'))], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: 'ignore', windowsHide: true });
   for (let i = 0; i < 100 && !c; i++) { c = await connect({ role: 'check', name: 't1464' }).catch(() => null); if (!c) await sleep(100); }
   if (!ok(!!c, `демон отвечает (pid ${daemon.pid})`)) return;
 

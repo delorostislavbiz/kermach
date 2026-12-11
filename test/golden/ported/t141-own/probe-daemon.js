@@ -10,7 +10,7 @@ const { spawn, execFileSync } = require('child_process');
 const ROOT = path.join(__dirname, '..', '..', '..', '..');
 const VARIANT = process.argv[2] || 'after';
 const RUNS = Number(process.argv[3]) || 3;
-const DAEMON = VARIANT === 'after' ? path.join(ROOT, 'daemon', 'daemon.js') : path.join(__dirname, VARIANT, 'daemon.js');
+const DAEMON = VARIANT === 'after' ? path.join(ROOT, 'test', 'fixtures', 'legacy-daemon', 'daemon', 'daemon.js') : path.join(__dirname, VARIANT, 'daemon.js');
 const ELECTRON = path.join(ROOT, 'node_modules', 'electron', 'dist', 'electron.exe');
 const CMD = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe');
 const POWERSHELL = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');

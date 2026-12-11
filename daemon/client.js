@@ -239,22 +239,19 @@ async function connectSettled(o) {
  * [kermach-next] The daemon file to start. `KERMACH_DAEMON_ENTRY` replaces it for tests of another daemon build.
  * An installed app ignores the variable: its code lies in `resources\app`, and nothing in the environment of the user
  * or of a tab may point the app, or the CLI of the installed app, at another file.
- * @param {{ env?: NodeJS.ProcessEnv, dir?: string, channel?: string }} [o] for tests
+ * There is one daemon in every channel, the Effect daemon (docs/adr/0005). Without its file nothing can be started,
+ * and the error says so: the window shows it («Демон терминалов не запустился: …»).
+ * @param {{ env?: NodeJS.ProcessEnv, dir?: string }} [o] for tests
  */
 function daemonEntry(o = {}) {
   const dir = o.dir || __dirname;
   const other = String((o.env || process.env).KERMACH_DAEMON_ENTRY || '');
   const installed = /[\\/]resources[\\/]app[\\/]/i.test(dir + path.sep);
   if (other && !installed && path.isAbsolute(other) && fs.existsSync(other)) return other;
-  // The switch (plan 03 S1). Channel `next`: the Effect daemon is the default, KERMACH_DAEMON_IMPL=legacy switches back.
-  // Stable channel: the legacy daemon is the default, KERMACH_DAEMON_IMPL=next switches. Without the bundle — legacy.
-  const next = path.join(dir, '..', 'dist', 'daemon-next.cjs');
-  const platform = require('./platform');
-  const impl = platform.envOf(o.env || process.env, 'DAEMON_IMPL');
-  const channel = o.channel !== undefined ? o.channel : platform.channelOf(o.env || process.env);
-  const wantNext = impl === 'next' || (channel === 'next' && impl !== 'legacy');
-  if (wantNext && fs.existsSync(next)) return next;
-  return path.join(dir, 'daemon.js');
+  const entry = path.join(dir, '..', 'dist', 'daemon-next.cjs');
+  if (fs.existsSync(entry)) return entry;
+  const help = installed ? 'установите программу заново' : 'соберите его: pnpm run build:daemon';
+  throw Object.assign(new Error(`нет файла демона ${entry} — ${help}`), { code: 'nodaemon' });
 }
 
 /**
@@ -276,7 +273,7 @@ function spawnDaemon() {
   };
   // [kermach-next] D-012: the starter names its channel to the daemon on the command line.
   const channel = require('./platform').channelOf(process.env);
-  const args = daemonArgs(daemonEntry({ channel }), channel);
+  const args = daemonArgs(daemonEntry(), channel);
   const rundll = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'rundll32.exe');
   if (process.platform === 'win32' && fs.existsSync(rundll)) {
     spawn(rundll, ['shell32.dll,ShellExec_RunDLL', process.execPath, ...args], opts).unref();
@@ -290,7 +287,7 @@ function spawnDaemon() {
  * [kermach-next] D-012 (docs/divergence-register.md). The command line of a daemon: its file and the channel of the
  * starter, always by a word (`stable`, never an empty string: rundll32 carries one string of arguments). The channel
  * is not put into the environment: the daemon gives its environment to every tab. The next daemon checks the word
- * against its own package.json; the legacy daemon reads no command line.
+ * against its own package.json.
  * @param {string} entry @param {string} channel '' — stable @returns {string[]}
  */
 function daemonArgs(entry, channel) {
