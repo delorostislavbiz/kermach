@@ -1,0 +1,149 @@
+# Windows installer of the stable app: Kermach-Setup.exe (docs/stable-release.md, docs/fact-b-stable-release.md).
+# Runs by hand, on pushes to main and kermach-next that touch the installer inputs, and on a tag of a stable release.
+# On the tag the installer goes into a DRAFT release: the updater of the app does not see drafts, so nobody gets the
+# file until the owner has installed it on his own machine and publishes the release. No signing. No mac job.
+name: release-stable
+
+on:
+  workflow_dispatch:
+  push:
+    # The whole name must match: v1.1.0 does, v1.1.0-mac, v1.0.9.1-mac and next-v* do not.
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+    branches: [main, kermach-next, stable-01]
+    paths:
+      - 'build/**'
+      - 'daemon/**'
+      - 'main/update.js'
+      - 'vite.config.ts'
+      - '.github/workflows/release-stable.yml'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'scripts/verify-layout.cjs'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-stable-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write # the draft release on a tag
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      # The number: above every published stable release of Windows, or the updater answers "you have the latest"; and
+      # on a tag the tag says the same number. Without a tag a number that is not above is only a line in the log:
+      # between a release and the next bump main has the number of the release.
+      - name: The version
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $tags = gh release list --limit 100 --exclude-drafts --json tagName -q '.[].tagName'
+          if ($LASTEXITCODE -ne 0) { throw 'the list of releases was not read' }
+          $last = $tags | Where-Object { $_ -match '^v\d+\.\d+\.\d+$' } | ForEach-Object { [version]$_.Substring(1) } | Sort-Object | Select-Object -Last 1
+          "package.json $version, the last stable release $last"
+          $above = [version]$version -gt $last
+          if ($env:GITHUB_REF -like 'refs/tags/*') {
+            if ($env:GITHUB_REF_NAME -ne "v$version") { throw "the tag $env:GITHUB_REF_NAME, package.json says $version" }
+            if (-not $above) { throw "$version is not above $last" }
+          } elseif (-not $above) { "::warning::$version is not above $last`: a release needs a new number in package.json" }
+
+      - name: Enable pnpm
+        run: corepack enable pnpm
+
+      - name: Get pnpm store path
+        id: store
+        shell: bash
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v6
+        with:
+          path: ${{ steps.store.outputs.path }}
+          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Fetch Electron binary
+        run: node -e "require('electron')"
+
+      - name: Layout check (real files, no links)
+        run: pnpm run verify:layout
+
+      # NSIS 3.x: the runner's own, else Chocolatey. The version goes into the log and into the release notes.
+      - name: NSIS
+        id: nsis
+        shell: pwsh
+        run: |
+          $dir = 'C:\Program Files (x86)\NSIS'
+          if (-not (Test-Path "$dir\Bin\makensis.exe")) { choco install nsis -y --no-progress }
+          if (-not (Test-Path "$dir\Bin\makensis.exe")) { throw "makensis not found in $dir" }
+          $v = & "$dir\Bin\makensis.exe" /VERSION
+          "makensis $v"
+          "dir=$dir" >> $env:GITHUB_OUTPUT
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Build the Effect daemon
+        run: pnpm run build:daemon
+
+      - name: Build installer
+        run: pnpm run dist:stable
+        env:
+          NSIS_DIR: ${{ steps.nsis.outputs.dir }}
+
+      # What the users have: 1.0.9 was made by hand, with Electron 44 and node-pty beta.15.
+      - name: The release the users come from (v1.0.9)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v1.0.9 --pattern Kermach-Setup.exe --dir out\from
+          $h = (Get-FileHash out\from\Kermach-Setup.exe -Algorithm SHA256).Hash.ToLower()
+          if ($h -ne '97a6b0cb42f9f9e1b7681eb0a5210edace22ee0503b013a972950d1e844b8df3') { throw "v1.0.9: unexpected sha256 $h" }
+
+      - name: Install smoke test (install, run, the real names, update, uninstall, update from 1.0.9)
+        run: node build/smoke-install.cjs --from out/from/Kermach-Setup.exe
+
+      - name: Checksum
+        id: sum
+        shell: pwsh
+        run: |
+          $h = (Get-FileHash out\Kermach-Setup.exe -Algorithm SHA256).Hash.ToLower()
+          "sha256 $h"
+          "sha=$h" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Kermach-Setup
+          path: out/Kermach-Setup.exe
+          retention-days: 14
+          compression-level: 0
+
+      - name: Draft release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = (Get-Content out\identity.json | ConvertFrom-Json).version
+          @"
+          (Write here what is new, in Ukrainian and in English, before the release is published.)
+
+          - version: $version
+          - commit: ${{ github.sha }}
+          - NSIS: ${{ steps.nsis.outputs.version }}
+          - SHA-256: ``${{ steps.sum.outputs.sha }}``
+          "@ | Set-Content notes.md -Encoding utf8
+          gh release create "${{ github.ref_name }}" out\Kermach-Setup.exe --draft --verify-tag --title "Kermach $version" --notes-file notes.md

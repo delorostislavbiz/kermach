@@ -1,12 +1,13 @@
-// Install smoke test for the Kermach-Next installer (plan 5.4). CI ONLY: it installs, updates and uninstalls for real,
+// Install smoke test for the installer of either channel (plan 5.4): out/identity.json says which. CI ONLY: it installs, updates and uninstalls for real,
 // writes shortcuts and an uninstall record of the current user, and kills processes started from the install folder.
-// Refuses to run without CI=true. Usage: node build/smoke-install.cjs [--setup out/Kermach-Next-Setup.exe]
+// Refuses to run without CI=true. Usage: node build/smoke-install.cjs [--setup <file>] [--from <older setup>]
 //
 // Steps: silent install into a temp folder -> files, exe version info, shortcut AUMID, uninstall record ->
 // installed exe in Node mode on an isolated data dir and pipe: daemon, shell tab, shutdown ->
 // the daemon process is dist/daemon-next.cjs by default (plan 03 S1); with KERMACH_DAEMON_IMPL=legacy it is daemon.js ->
 // update over a running daemon: /S must refuse with code 4, /S /CLOSEAPP must update ->
-// silent uninstall -> nothing left: files, shortcuts, record, processes. The data dir must survive.
+// silent uninstall -> nothing left: files, shortcuts, record, processes. The data dir must survive ->
+// with --from: that older build is installed, runs its legacy daemon with a tab, and is updated to this build (step 7).
 'use strict';
 const fs = require('fs');
 const os = require('os');
@@ -22,8 +23,17 @@ const arg = (k, d) => {
   const i = process.argv.indexOf(k);
   return i > 0 ? process.argv[i + 1] : d;
 };
-const SETUP = path.resolve(arg('--setup', path.join(ROOT, 'out', 'Kermach-Next-Setup.exe')));
 const ID = JSON.parse(fs.readFileSync(path.join(ROOT, 'out', 'identity.json'), 'utf8'));
+const SETUP = path.resolve(arg('--setup', path.join(ROOT, 'out', `${ID.product}-Setup.exe`)));
+/** An older installer for step 7; '' — the step is skipped, and says so. */
+const FROM = arg('--from', '') && path.resolve(arg('--from', ''));
+// The two sides of the machine: this app, and the app of the other channel that must not be touched.
+const STABLE = ID.channel === 'stable';
+const USER = os.userInfo().username.toLowerCase();
+const OWN = { word: STABLE ? 'stable' : 'next', pipe: STABLE ? `kermach-${USER}` : `kermach-next-${USER}` };
+const OTHER = STABLE
+  ? { product: 'Kermach-Next', pipe: `kermach-next-${USER}` }
+  : { product: 'Kermach', pipe: `kermach-${USER}` };
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-inst-'));
 const INST = path.join(base, 'inst');
 const DATA = path.join(base, 'data');
@@ -34,7 +44,7 @@ guard.assertIsolated({ pipe: PIPE, data: DATA }, 'smoke-install');
 const EXE = path.join(INST, 'Kermach.exe');
 const APP = path.join(INST, 'resources', 'app');
 const UNKEY = `HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\${ID.product}`;
-const STABLE_KEY = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Kermach';
+const OTHER_KEY = `HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\${OTHER.product}`;
 const APPDATA = process.env.APPDATA || '';
 
 const env = {
@@ -76,14 +86,17 @@ const mine = () =>
     .filter(Boolean);
 const isLegacyDaemon = (line) => /[\\/]daemon[\\/]daemon\.js/i.test(line);
 const isNextDaemon = (line) => /[\\/]dist[\\/]daemon-next\.cjs/i.test(line);
+/** The daemon this build starts by itself: the legacy one only in a stable app that still holds it (docs/adr/0005). */
+const isDefaultDaemon = (line) =>
+  STABLE && fs.existsSync(path.join(APP, 'daemon', 'daemon.js')) ? isLegacyDaemon(line) : isNextDaemon(line);
 const shown = () => mine().join(' ; ').slice(0, 400);
 const killMine = () => {
   for (const line of mine())
     spawnSync('taskkill', ['/T', '/F', '/PID', line.split('\t')[0]], { stdio: 'ignore', windowsHide: true });
 };
 /** Run the installer. /D= must be the last argument and must not be quoted (NSIS). */
-const setup = (flags) =>
-  spawnSync(SETUP, [...flags, `/D=${INST}`], { env, stdio: 'ignore', windowsVerbatimArguments: true, timeout: 600000 })
+const setup = (flags, file = SETUP) =>
+  spawnSync(file, [...flags, `/D=${INST}`], { env, stdio: 'ignore', windowsVerbatimArguments: true, timeout: 600000 })
     .status;
 /** Run a script by the installed exe in Node mode. `from` — the environment to start from (step 3d: the real names). */
 const asNode = (file, args = [], more = {}, from = env) =>
@@ -138,8 +151,8 @@ const runClient = (mode, more = {}, from = env) => {
 
 try {
   console.log(`installer: ${SETUP}\ninstall dir: ${INST}\nidentity: ${JSON.stringify(ID)}`);
-  const stableKeyBefore = ps(`Test-Path '${STABLE_KEY}'`);
-  const stableDataBefore = fs.existsSync(path.join(APPDATA, 'Kermach'));
+  const otherKeyBefore = ps(`Test-Path '${OTHER_KEY}'`);
+  const otherDataBefore = fs.existsSync(path.join(APPDATA, OTHER.product));
 
   // 1. Silent install.
   check('silent install exits with 0', setup(['/S']) === 0);
@@ -161,7 +174,11 @@ try {
   const pkg = fs.existsSync(path.join(APP, 'package.json'))
     ? JSON.parse(fs.readFileSync(path.join(APP, 'package.json'), 'utf8'))
     : {};
-  check('package.json: channel next', pkg.channel === 'next');
+  check(
+    STABLE ? 'package.json: no channel field' : 'package.json: channel next',
+    STABLE ? pkg.version === ID.version && !('channel' in pkg) : pkg.channel === 'next',
+    String(pkg.channel),
+  );
 
   // 2. Identity: three sources of the notification ID must agree (docs/channel-next.md).
   check('package.json productName', pkg.productName === ID.product, String(pkg.productName));
@@ -178,13 +195,13 @@ try {
   // 3. The installed program in Node mode: daemon, shell tab, shutdown.
   const a = runClient('shutdown');
   check('daemon started by the installed exe', !a.error && /rundll32|напрямую/.test(String(a.via)), a.error || a.via);
-  check('installed code runs in channel next', a.protocol === 'next', String(a.protocol));
+  check(`installed code runs in channel ${OWN.word}`, a.protocol === (STABLE ? '' : 'next'), String(a.protocol));
   check('shell tab answers', a.answers === true);
   sleep(2000);
   check('daemon gone after shutdown', mine().length === 0, mine().join(' ; ').slice(0, 300));
 
-  // 3b. Plan 03 S1: in channel next the installed app starts the Effect daemon by default.
-  const NEXT = {};
+  // 3b. Plan 03 S1: in channel next the installed app starts the Effect daemon by default; a stable app is asked for it.
+  const NEXT = STABLE ? { KERMACH_DAEMON_IMPL: 'next' } : {};
   const n = runClient('stay', NEXT);
   check('next: daemon started with a tab that answers', !n.error && n.answers === true, n.error || '');
   check('next: the daemon process is dist/daemon-next.cjs', mine().filter(isNextDaemon).length === 1, shown());
@@ -214,11 +231,8 @@ try {
   if (process.env.GITHUB_ACTIONS !== 'true') {
     console.log('skip the real names: only on a runner of GitHub Actions (the real pipe and %APPDATA% of the user)');
   } else {
-    const USER = os.userInfo().username;
-    const NEXT_PIPE = `kermach-next-${USER}`.toLowerCase();
-    const STABLE_PIPE = `kermach-${USER}`.toLowerCase();
-    const NEXT_DATA = path.join(APPDATA, ID.product);
-    const STABLE_DATA = path.join(APPDATA, 'Kermach');
+    const OWN_DATA = path.join(APPDATA, ID.product);
+    const OTHER_DATA = path.join(APPDATA, OTHER.product);
     const real = guard.scrub(env);
     const pipes = () => {
       try {
@@ -229,7 +243,7 @@ try {
     };
     const journal = () => {
       try {
-        return fs.readFileSync(path.join(NEXT_DATA, 'logs', 'daemon.log'), 'utf8').toLowerCase();
+        return fs.readFileSync(path.join(OWN_DATA, 'logs', 'daemon.log'), 'utf8').toLowerCase();
       } catch {
         return '';
       }
@@ -263,27 +277,31 @@ try {
     const realRun = (label) => {
       const r = runClient('stay', {}, real);
       check(`${label}: a terminal opens through the installed client`, !r.error && r.answers === true, r.error || '');
-      check(`${label}: the installed code is in channel next`, r.protocol === 'next', String(r.protocol));
       check(
-        `${label}: the client is aimed at kermach-next-<user>`,
-        String(r.pipe).toLowerCase().endsWith(`\\${NEXT_PIPE}`),
+        `${label}: the installed code is in channel ${OWN.word}`,
+        r.protocol === (STABLE ? '' : 'next'),
+        String(r.protocol),
+      );
+      check(
+        `${label}: the client is aimed at ${OWN.pipe}`,
+        String(r.pipe).toLowerCase().endsWith(`\\${OWN.pipe}`),
         String(r.pipe),
       );
       check(
         `${label}: the data folder is ${ID.product}`,
-        path.resolve(String(r.data)).toLowerCase() === NEXT_DATA.toLowerCase(),
+        path.resolve(String(r.data)).toLowerCase() === OWN_DATA.toLowerCase(),
         String(r.data),
       );
-      const daemons = mine().filter(isNextDaemon);
+      const daemons = mine().filter(isDefaultDaemon);
       check(
-        `${label}: one Effect daemon, started with --channel next`,
-        daemons.length === 1 && /--channel next(\s|$)/.test(daemons[0]),
+        `${label}: one daemon, the default one, started with --channel ${OWN.word}`,
+        daemons.length === 1 && new RegExp(`--channel ${OWN.word}(\\s|$)`).test(daemons[0]),
         shown(),
       );
-      check(`${label}: the pipe kermach-next-<user> is there`, pipes().includes(NEXT_PIPE));
+      check(`${label}: the pipe ${OWN.pipe} is there`, pipes().includes(OWN.pipe));
       check(
         `${label}: the journal in ${ID.product} says the daemon listens there`,
-        journal().includes(`слушаю \\\\.\\pipe\\${NEXT_PIPE}`),
+        journal().includes(`слушаю \\\\.\\pipe\\${OWN.pipe}`),
         journal().split('\n').slice(-3).join(' / ').slice(0, 300),
       );
       const s = runClient('shutdown', {}, real);
@@ -294,33 +312,39 @@ try {
       );
       sleep(2000);
       check(`${label}: daemon gone after shutdown`, mine().length === 0, shown());
-      check(`${label}: the pipe kermach-next-<user> is gone`, !pipes().includes(NEXT_PIPE));
+      check(`${label}: the pipe ${OWN.pipe} is gone`, !pipes().includes(OWN.pipe));
     };
 
-    const clean = !fs.existsSync(STABLE_DATA) && !fs.existsSync(NEXT_DATA) && !pipes().includes(STABLE_PIPE);
-    check('real names: the runner has no Kermach of its own (no data folders, no stable pipe)', clean);
+    const clean =
+      !fs.existsSync(OTHER_DATA) &&
+      !fs.existsSync(OWN_DATA) &&
+      !pipes().some((n) => n === OTHER.pipe || n === OWN.pipe);
+    check('real names: the runner has no Kermach of its own (no data folders, no pipes)', clean);
     if (clean) {
-      // (a) Without the stable side.
-      realRun('real names, no stable side');
-      check('real names, no stable side: no stable data folder was created', !fs.existsSync(STABLE_DATA));
-      check('real names, no stable side: nothing listens on kermach-<user>', !pipes().includes(STABLE_PIPE));
+      // (a) Without the app of the other channel.
+      realRun('real names, no other side');
+      check('real names, no other side: its data folder was not created', !fs.existsSync(OTHER_DATA));
+      check(`real names, no other side: nothing listens on ${OTHER.pipe}`, !pipes().includes(OTHER.pipe));
 
-      // (b) With a stable data folder: marker files where the stable app keeps its own.
-      fs.mkdirSync(path.join(STABLE_DATA, 'logs'), { recursive: true });
+      // (b) With a data folder of the other app: marker files where that app keeps its own.
+      fs.mkdirSync(path.join(OTHER_DATA, 'logs'), { recursive: true });
       for (const f of ['daemon.key', 'hooks-settings.json', 'sessions.json', 'logs/daemon.log', 'logs/main.log'])
-        fs.writeFileSync(path.join(STABLE_DATA, f), `marker of smoke-install: ${f}\n`);
-      const before = hashes(STABLE_DATA);
-      realRun('real names, a stable data folder');
+        fs.writeFileSync(path.join(OTHER_DATA, f), `marker of smoke-install: ${f}\n`);
+      const before = hashes(OTHER_DATA);
+      realRun('real names, a data folder of the other app');
       check(
-        'real names, a stable data folder: nothing in it changed',
-        hashes(STABLE_DATA) === before,
-        hashes(STABLE_DATA),
+        'real names, a data folder of the other app: nothing in it changed',
+        hashes(OTHER_DATA) === before,
+        hashes(OTHER_DATA),
       );
-      check('real names, a stable data folder: nothing listens on kermach-<user>', !pipes().includes(STABLE_PIPE));
+      check(
+        `real names, a data folder of the other app: nothing listens on ${OTHER.pipe}`,
+        !pipes().includes(OTHER.pipe),
+      );
 
-      // (c) With a listener on the stable pipe as well: a stand-in for the daemon of the stable app.
-      const seen = path.join(base, 'stable-listener.txt');
-      const listener = path.join(base, 'stable-listener.cjs');
+      // (c) With a listener on its pipe as well: a stand-in for its daemon.
+      const seen = path.join(base, 'other-listener.txt');
+      const listener = path.join(base, 'other-listener.cjs');
       fs.writeFileSync(
         listener,
         `'use strict';
@@ -335,38 +359,42 @@ require('net')
   .listen(pipe, () => fs.appendFileSync(out, 'listening\\n'));
 `,
       );
-      const stand = require('child_process').spawn(process.execPath, [listener, `\\\\.\\pipe\\${STABLE_PIPE}`, seen], {
+      const stand = require('child_process').spawn(process.execPath, [listener, `\\\\.\\pipe\\${OTHER.pipe}`, seen], {
         stdio: 'ignore',
         windowsHide: true,
       });
       for (let i = 0; i < 40 && !fs.existsSync(seen); i++) sleep(250);
-      check('real names, a stable listener: the stand-in listens on kermach-<user>', pipes().includes(STABLE_PIPE));
-      realRun('real names, a stable listener');
-      check('real names, a stable listener: nothing in the stable folder changed', hashes(STABLE_DATA) === before);
       check(
-        'real names, a stable listener: nobody connected to the stable pipe',
+        `real names, a listener of the other app: the stand-in listens on ${OTHER.pipe}`,
+        pipes().includes(OTHER.pipe),
+      );
+      realRun('real names, a listener of the other app');
+      check('real names, a listener of the other app: nothing in its folder changed', hashes(OTHER_DATA) === before);
+      check(
+        'real names, a listener of the other app: nobody connected to its pipe',
         fs.readFileSync(seen, 'utf8') === 'listening\n',
         fs.readFileSync(seen, 'utf8').trim().replace(/\n/g, ' '),
       );
       spawnSync('taskkill', ['/T', '/F', '/PID', String(stand.pid)], { stdio: 'ignore', windowsHide: true });
       sleep(1000);
-      check('real names: after the run nothing listens on kermach-<user>', !pipes().includes(STABLE_PIPE));
+      check(`real names: after the run nothing listens on ${OTHER.pipe}`, !pipes().includes(OTHER.pipe));
 
       // Both folders were made here, on a runner that had neither.
-      remove(STABLE_DATA);
-      remove(NEXT_DATA);
+      remove(OTHER_DATA);
+      remove(OWN_DATA);
       check(
         'real names: the two folders made here are removed',
-        !fs.existsSync(STABLE_DATA) && !fs.existsSync(NEXT_DATA),
+        !fs.existsSync(OTHER_DATA) && !fs.existsSync(OWN_DATA),
       );
     }
   }
 
-  // 4. Update over a running daemon — the most fragile part of the installer. The daemon is the default one: Effect.
+  // 4. Update over a running daemon — the most fragile part of the installer. The daemon is the default one.
   const b = runClient('stay');
   check(
-    'without the switch the daemon is the Effect one',
-    mine().some(isNextDaemon) && !mine().some(isLegacyDaemon),
+    'without the switch the daemon is the default one of the channel, alone',
+    mine().filter(isDefaultDaemon).length === 1 &&
+      mine().filter((p) => isNextDaemon(p) || isLegacyDaemon(p)).length === 1,
     shown(),
   );
   check('daemon running again with a tab', !b.error && b.terminals === 1, b.error || `terminals ${b.terminals}`);
@@ -442,15 +470,99 @@ require('net')
   );
   check('uninstall: data dir kept', fs.existsSync(logFile));
 
-  // 6. Side by side: nothing of a stable Kermach was created or changed.
-  check('stable uninstall record untouched', ps(`Test-Path '${STABLE_KEY}'`) === stableKeyBefore, stableKeyBefore);
-  check('stable data dir untouched', fs.existsSync(path.join(APPDATA, 'Kermach')) === stableDataBefore);
-  check('default Kermach-Next data dir not created (isolated run)', !fs.existsSync(path.join(APPDATA, ID.product)));
+  // 6. Side by side: nothing of the app of the other channel was created or changed.
+  check(
+    `${OTHER.product}: uninstall record untouched`,
+    ps(`Test-Path '${OTHER_KEY}'`) === otherKeyBefore,
+    otherKeyBefore,
+  );
+  check(`${OTHER.product}: data dir untouched`, fs.existsSync(path.join(APPDATA, OTHER.product)) === otherDataBefore);
+  check(`default ${ID.product} data dir not created (isolated run)`, !fs.existsSync(path.join(APPDATA, ID.product)));
   check(
     'no scheduled tasks created',
     !/\\Kermach/i.test(ps("schtasks /Query /FO CSV /NH 2>$null | Select-String -SimpleMatch '\\Kermach' | Out-String")),
   );
   check('no processes left', mine().length === 0);
+
+  // 7. An update from a published older build whose legacy daemon is running: what a user goes through. For the stable
+  // app it is 1.0.9, made by hand before the migration, with another Electron and another node-pty. Its names on the
+  // machine are read from what it leaves there and must be the same after the update.
+  if (!FROM) {
+    console.log('skip the update from an older build: no --from <older setup>');
+  } else {
+    const names = () => ({
+      product: ps(`(Get-Item '${q(EXE)}').VersionInfo.ProductName`),
+      aumid: lnkAumid(startMenu, LNK),
+      desktop: fs.existsSync(path.join(desktop, LNK)),
+      record: ps(
+        `$k = Get-ItemProperty '${UNKEY}'; "$($k.DisplayName)|$($k.Publisher)|$($k.InstallLocation)|$($k.UninstallString)"`,
+      ),
+    });
+    const version = () => ps(`(Get-ItemProperty '${UNKEY}').DisplayVersion`);
+    check('from older: it is installed', setup(['/S'], FROM) === 0);
+    const before = names();
+    console.log(`     older build ${version()}: ${JSON.stringify(before)}`);
+    check('from older: it left a shortcut with an AUMID and a record', before.desktop && before.aumid !== '');
+    const old = runClient('stay', { KERMACH_DAEMON_IMPL: 'legacy' });
+    check('from older: a tab answers', !old.error && old.answers === true, old.error || '');
+    check(
+      'from older: it works on the pipe and the folder of the test',
+      String(old.pipe).toLowerCase() === PIPE.toLowerCase() && path.resolve(String(old.data)) === path.resolve(DATA),
+      `${old.pipe} ${old.data}`,
+    );
+    check(
+      'from older: the legacy daemon is the one that runs',
+      mine().filter(isLegacyDaemon).length === 1 && !mine().some(isNextDaemon),
+      shown(),
+    );
+    const oldDaemon = (mine().find(isLegacyDaemon) || '').split('\t')[0];
+    check('from older: /S refuses with code 4', setup(['/S']) === 4);
+    check('from older: /S /CLOSEAPP updates, code 0', setup(['/S', '/CLOSEAPP']) === 0);
+    check('from older: the version is the new one', version() === ID.version, version());
+    const after = names();
+    check(
+      'from older: product, shortcut, AUMID and record are the same ones',
+      JSON.stringify(after) === JSON.stringify(before),
+      JSON.stringify(after),
+    );
+    // The installer starts the program again; its window starts the daemon. What the old daemon described is kept by
+    // the new one in sessions.previous.json. Not checked here: the tabs coming back in the window. The window takes
+    // them from its own list (main/tabs.js), and this tab was opened by a client, not by a window.
+    const previous = () => {
+      try {
+        return JSON.parse(fs.readFileSync(path.join(DATA, 'sessions.previous.json'), 'utf8')).sessions.map(
+          (s) => s.sid,
+        );
+      } catch {
+        return [];
+      }
+    };
+    for (let i = 0; i < 60 && !(mine().some(isDefaultDaemon) && previous().includes(old.sid)); i++) sleep(1000);
+    const daemons = mine().filter((p) => isNextDaemon(p) || isLegacyDaemon(p));
+    check(
+      'from older: one daemon after the update, the default one of this build',
+      daemons.length === 1 && isDefaultDaemon(daemons[0]),
+      shown(),
+    );
+    check(
+      'from older: the old daemon is gone',
+      !!oldDaemon && !mine().some((l) => l.startsWith(`${oldDaemon}\t`)),
+      shown(),
+    );
+    check(
+      'from older: the new daemon kept the description of the old tab',
+      previous().includes(old.sid),
+      previous().join(', '),
+    );
+    const now = runClient('stay');
+    check('from older: a new tab answers on the new daemon', !now.error && now.answers === true, now.error || '');
+    check('from older: it is the daemon the window started', now.via === 'already running', String(now.via));
+    killMine();
+    sleep(2000);
+    spawnSync(path.join(INST, 'Uninstall Kermach.exe'), ['/S'], { env, stdio: 'ignore' });
+    for (let i = 0; i < 60 && (fs.existsSync(INST) || ps(`Test-Path '${UNKEY}'`) === 'True'); i++) sleep(1000);
+    check('from older: uninstalled, the folder is gone', !fs.existsSync(INST));
+  }
 } catch (e) {
   console.log(`error: ${(e && e.stack) || e}`);
   failed++;

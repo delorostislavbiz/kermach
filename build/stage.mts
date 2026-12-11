@@ -1,10 +1,11 @@
-// Staging and installer build for the Kermach-Next channel (plan 5.2). Run: pnpm dist:win  (node build/stage.mts)
+// Staging and installer build (plan 5.2). Channel next: pnpm dist:win (node build/stage.mts). The stable app:
+// pnpm dist:stable (node build/stage.mts --channel stable), docs/stable-release.md.
 //
 //   out/stage/electron/  <- node_modules/electron/dist/*, electron.exe -> Kermach.exe with icon and version info
-//   out/stage/app/       <- program code, package.json with channel "next", production node_modules
-//   out/Kermach-Next-Setup.exe  <- build/make-setup.js (NSIS)
+//   out/stage/app/       <- program code, package.json with channel "next" (stable: no such field), production node_modules
+//   out/Kermach-Next-Setup.exe, stable: out/Kermach-Setup.exe  <- build/make-setup.js (NSIS)
 //
-// Options: --stage-only (no installer), --version <x.y.z> (default: package.json), --out <file.exe>.
+// Options: --channel <next|stable>, --stage-only (no installer), --version <x.y.z> (default: package.json), --out <file.exe>.
 // Tools: rcedit and WinShell.dll are downloaded once into build/tools/ and checked against pinned SHA-256.
 // NSIS: NSIS_DIR=<folder with Bin\makensis.exe>, or the electron-builder cache (see make-setup.js).
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -32,10 +33,14 @@ const fail = (m: string): never => {
 };
 
 // Channel identity (plan 5.3, docs/channel-next.md). One place: the three notification IDs must agree.
-const PRODUCT = 'Kermach-Next'; // productName in package.json, ProductName of the exe, install folder, data dir
-const DISPLAY = 'Kermach Next'; // shortcuts and the "Apps" entry
+// The stable names are the ones of the releases up to 1.0.9; the file name is the one main/update.js looks for.
+const CHANNEL = arg('--channel', 'next');
+if (CHANNEL !== 'next' && CHANNEL !== 'stable') fail(`unknown channel: ${CHANNEL}`);
+const STABLE = CHANNEL === 'stable';
+const PRODUCT = STABLE ? 'Kermach' : 'Kermach-Next'; // productName, ProductName of the exe, install folder, data dir
+const DISPLAY = STABLE ? 'Kermach' : 'Kermach Next'; // shortcuts and the "Apps" entry
 const AUMID = `electron.app.${PRODUCT}`; // what Electron derives from ProductName; the shortcut gets the same
-const SETUP = path.resolve(arg('--out', path.join(OUT, 'Kermach-Next-Setup.exe')));
+const SETUP = path.resolve(arg('--out', path.join(OUT, `${PRODUCT}-Setup.exe`)));
 
 // Program code that goes into resources\app. Not staged: docs/, test/, build/, scripts/, dev configs, .git*.
 const CODE_DIRS = ['main', 'daemon', 'renderer', 'plugins', 'bin', 'fonts', 'icons'];
@@ -132,6 +137,8 @@ function stageApp(version: string): void {
   fs.copyFileSync(next, path.join(APP, 'dist', 'daemon-next.cjs'));
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   const staged = { ...pkg, version, productName: PRODUCT, channel: 'next' };
+  // No field is the stable app (daemon/platform.js channelOf).
+  if (STABLE) delete staged.channel;
   delete staged.scripts;
   fs.writeFileSync(path.join(APP, 'package.json'), JSON.stringify(staged, null, 2) + '\n');
 
@@ -159,7 +166,7 @@ async function main(): Promise<void> {
   stageApp(version);
   fs.writeFileSync(
     path.join(OUT, 'identity.json'),
-    JSON.stringify({ product: PRODUCT, display: DISPLAY, aumid: AUMID, version }, null, 2) + '\n',
+    JSON.stringify({ channel: CHANNEL, product: PRODUCT, display: DISPLAY, aumid: AUMID, version }, null, 2) + '\n',
   );
   if (process.argv.includes('--stage-only')) return say('stage only: installer not built');
 
