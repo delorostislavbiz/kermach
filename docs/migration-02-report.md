@@ -1,6 +1,6 @@
 # Migration 02 — report
 
-**Read "Current state" first: it is the only part kept up to date.** Sections 1–38 below are historical snapshots,
+**Read "Current state" first: it is the only part kept up to date.** Sections 1–39 below are historical snapshots,
 left in the order they were written (02.12–11.12.2026); where they disagree with "Current state", it wins.
 The plan in force is `docs/plan-migration-03.md`. Ukrainian: `migration-02-report.uk.md`.
 Decisions: `docs/adr/0001…0005`; 0006 is a draft. Intended differences from legacy: `docs/divergence-register.md`.
@@ -12,9 +12,9 @@ The state of 03.12 that stood here is in the history of this file (`git log -p d
 | Area | State |
 |---|---|
 | Toolchain (pnpm hoisted, Vite+, TypeScript 7, Electron pinned), installer, CI, channel `next` | done |
-| Which daemon starts | channel `next`: the Effect daemon (`dist/daemon-next.cjs`), `KERMACH_DAEMON_IMPL=legacy` switches back. Stable channel: the legacy daemon, as before. The rule is `daemon/client.js` `daemonEntry()`. On the branch `cutover-03` the Effect daemon is the only one |
+| Which daemon starts | the Effect daemon (`dist/daemon-next.cjs`), the only one, in every channel, since the cutover (`f1cd630`, 11.12). There is no switch; without the file an error names it (`daemon/client.js` `daemonEntry()`). The legacy daemon is a frozen copy for the tests, `test/fixtures/legacy-daemon` |
 | The Effect daemon | plan 03 S1–S9 are behind (report §14–§29): a tab is data and one pure `update`; every tab owns a `Scope`; layers `DaemonLive` / test services; `Schema` at the hook and `sessions.json` edges; the time rules on the clock of Effect; no empty `catch`, no `new Promise`, no platform timer outside `infra/` (counted by `test/unit/layers.test.mts`) |
-| The plan | S10, first half: the soak. The cutover (second half of S10) is prepared on the branch `cutover-03`, green, not merged (§35); the stable pipeline on `stable-01`, green, not merged (§36). The order from 11.12 is `docs/answers-03-r37.md` §5: `kermach-next` is in `main` (`0c37ae3`), then `cutover-03` by a pull request, `-7`, `stable-01`, the draft of 1.1.0, S11. TERMINALUS becomes an archive. What the return to `main` needs: `docs/fact-a-live-app.md`, `docs/fact-b-stable-release.md`, `docs/plan-decision-3.md` |
+| The plan | S10: the cutover is on `main` (ADR 0005, §39). The order from here is `docs/answers-03-r37.md` §5: the soak of `next-v1.0.9-7`, the stable pipeline (`docs/stable-release.md`), the draft of 1.1.0, the move of the live app (`docs/plan-decision-3.md`, part 2), S11. TERMINALUS becomes an archive |
 | The soak | `next-v1.0.9-5` installed on 08.12 at 07:57 local; the clock runs from there (§32). One finding, the key of the channel (08.12 15:32), fixed as D-013 in `fc94aa1` (§33); `next-v1.0.9-6` carries it: published on 09.12, not installed yet. The verdict is given on 11.12, on `-5` (`docs/answers-03-r37.md` §1); `-6` is not installed. The update test and the open once-lines are done on `-7` and gate 1.1.0 (§38) |
 
 ### The channel defect and its fix, in five lines
@@ -3342,3 +3342,27 @@ as it is. `pnpm start` from a clone of `main` stops until `KERMACH_CHANNEL` is s
 
 **5. Next.** The owner opens the pull request and merges it when it is green; the rulesets; the tag `next-v1.0.9-7`. After the merge I bring
 `OpenConsole` and then `stable-01` to `main`, each as a pull request. `kermach-next` takes no new commits.
+
+## 39. After the cutover: `main`, `-7`, `update-stop.js`, `stable-01` (11.12, evening)
+
+**1. The cutover is on `main`:** pull request 4, merge commit `f1cd630`. `ci` 48828185987 and `release-win` 48828186020 are green.
+
+**2. The rulesets are on** (made by the owner with a script): `main` — a pull request with 0 approvals, `checks` and `golden`, no force push, no
+deletion, admins may bypass; `archive/**` and `main-v1-final` — no update, no deletion, nobody bypasses. The classic rule is deleted. Pull
+request 5 was merged without a bypass.
+
+**3. `next-v1.0.9-7` is published** on `f1cd630`, `release-win` 48831296990, sha256 `b8454b50…bcf8c`. The tag was first pushed without its last
+digit, as `next-v1.0.9-`; its run 48831118422 was cancelled before it published anything, and the tag is deleted. The update test by hand from
+`-5` is the owner's next step.
+
+**4. The consoles of the tabs** (§37 point 4): pull request 5, `94bd47c`. `update-stop.js` leaves `OpenConsole.exe` to the daemon and kills what is
+left after it. With three tabs 3 of 3 descriptions are kept (48828359653); with the old file the new case is red, 2 of 3 (48828365783).
+`-7` does not have this repair: it was tagged before it.
+
+**5. `stable-01`** is brought up to date with `main` (`07d6dfe`). `build/smoke-install.cjs` is the solution of `trial/cutover-stable` with the two new
+cases. Green: `release-stable` 48837569909, `release-win` 48837574773. Seen there in the stable channel: the unreachable daemon, the three
+tabs, and **the published 1.0.9 with its legacy daemon updated to 1.1.0 with the Effect daemon**. After its merge `trial/cutover-stable` is
+deleted.
+
+**6. What 1.1.0 waits for:** the update test by hand, the once-lines on `-7`, some days of work on it. Not run yet, because all three need a tag: the
+tag pattern of `release-stable.yml`, the check of the tag against the number, the step that makes the draft.
