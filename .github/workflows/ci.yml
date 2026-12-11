@@ -1,4 +1,4 @@
-# CI for the kermach-next branch (plan 5.4). Windows only; no signing, no mac job.
+# CI for main and the kermach-next branch (plan 5.4). Windows only; no signing, no mac job.
 # A push or PR that changes only docs/ and the root *.md files starts no run: nothing here reads them. The filter is
 # root-level `*.md`, not `**/*.md`: plugins/roadmap/*.md and plugins/credits/agent.md are prompts the app loads.
 # Run by hand from the Actions tab (workflow_dispatch) when a docs-only change should be checked anyway.
@@ -6,12 +6,12 @@ name: ci
 
 on:
   push:
-    branches: [kermach-next]
+    branches: [main, kermach-next]
     paths-ignore:
       - 'docs/**'
       - '*.md'
   pull_request:
-    branches: [kermach-next]
+    branches: [main, kermach-next]
     paths-ignore:
       - 'docs/**'
       - '*.md'
