@@ -6,6 +6,7 @@
 // installed exe in Node mode on an isolated data dir and pipe: daemon, shell tab, shutdown ->
 // the daemon process is dist/daemon-next.cjs, there is no daemon/daemon.js, KERMACH_DAEMON_IMPL changes nothing ->
 // update over a running daemon: /S must refuse with code 4, /S /CLOSEAPP must update ->
+// the same update when the daemon runs but cannot be reached (a wrong key file) ->
 // silent uninstall -> nothing left: files, shortcuts, record, processes. The data dir must survive ->
 // with --from: that older build is installed, runs the LEGACY daemon with a tab, and is updated to this build (step 7).
 'use strict';
@@ -405,6 +406,49 @@ require('net')
   killMine();
   sleep(2000);
   check('own processes stopped before uninstall', mine().length === 0, mine().join(' ; ').slice(0, 300));
+
+  // 4b. Update over a daemon that cannot be reached (docs/answers-03-r36.md §3 (1)): it runs and has a tab, but the key
+  // file is not its own, so the installer gets no connection. It must still know the process as the daemon: give it
+  // the wait of step 3 of update-stop.js and end it with its tree, not kill it at once as a part of the program.
+  const u = runClient('stay');
+  check('unreachable daemon: a tab answers', !u.error && u.answers === true, u.error || '');
+  const uPid = (mine().find(isNextDaemon) || '').split('\t')[0];
+  const children = () =>
+    uPid
+      ? ps(
+          `Get-CimInstance Win32_Process | Where-Object { $_.ParentProcessId -eq ${uPid} } | ForEach-Object { "$($_.ProcessId) $($_.Name)" }`,
+        )
+      : '';
+  const uChildren = children();
+  check(
+    'unreachable daemon: it holds processes of the tab',
+    /cmd\.exe/i.test(uChildren),
+    uChildren.replace(/\s+/g, ' '),
+  );
+  fs.writeFileSync(path.join(DATA, 'daemon.key'), '0'.repeat(64));
+  const uFrom = fs.readFileSync(logFile, 'utf8').length;
+  check('unreachable daemon: /S /CLOSEAPP updates, code 0', setup(['/S', '/CLOSEAPP']) === 0);
+  const uLog = fs.readFileSync(logFile, 'utf8').slice(uFrom);
+  console.log(uLog.replace(/^/gm, '     '));
+  check('unreachable daemon: the installer had no connection', uLog.includes('демон не принял ключ канала'));
+  check('unreachable daemon: it was known as the daemon', uLog.includes(`${uPid} демон`));
+  check('unreachable daemon: it was not killed as the program', !uLog.includes(`гашу программа ${uPid}`));
+  check(
+    'unreachable daemon: after the wait it was ended with its tree',
+    uLog.includes(`остался демон ${uPid} — гашу деревом: да`),
+  );
+  check(
+    'unreachable daemon: it is gone, and the processes of its tab too',
+    !mine().some((l) => l.startsWith(`${uPid}\t`)) && children() === '',
+    children(),
+  );
+  // The installer starts the program again: the new daemon writes its own key.
+  for (let i = 0; i < 30 && !mine().some(isNextDaemon); i++) sleep(1000);
+  const v = runClient('stay');
+  check('unreachable daemon: a tab answers after the update', !v.error && v.answers === true, v.error || '');
+  killMine();
+  sleep(2000);
+  check('unreachable daemon: own processes stopped', mine().length === 0, shown());
 
   // 5. Silent uninstall. The uninstaller copies itself to TEMP and returns at once: wait for the result.
   spawnSync(path.join(INST, 'Uninstall Kermach.exe'), ['/S'], { env, stdio: 'ignore' });
