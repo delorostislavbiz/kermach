@@ -9,7 +9,7 @@ on:
   push:
     # The whole name must match: v1.1.0 does, v1.1.0-mac, v1.0.9.1-mac and next-v* do not.
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
-    branches: [main, kermach-next, stable-01]
+    branches: [main, kermach-next]
     paths:
       - 'build/**'
       - 'daemon/**'
