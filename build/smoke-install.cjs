@@ -6,7 +6,7 @@
 // installed exe in Node mode on an isolated data dir and pipe: daemon, shell tab, shutdown ->
 // the daemon process is dist/daemon-next.cjs, there is no daemon/daemon.js, KERMACH_DAEMON_IMPL changes nothing ->
 // update over a running daemon: /S must refuse with code 4, /S /CLOSEAPP must update ->
-// the same update when the daemon runs but cannot be reached (a wrong key file) ->
+// the same update when the daemon runs but cannot be reached (a wrong key file), and with three tabs open ->
 // silent uninstall -> nothing left: files, shortcuts, record, processes. The data dir must survive ->
 // with --from: that older build is installed, runs the LEGACY daemon with a tab, and is updated to this build (step 7).
 'use strict';
@@ -449,6 +449,51 @@ require('net')
   killMine();
   sleep(2000);
   check('unreachable daemon: own processes stopped', mine().length === 0, shown());
+
+  // 4c. Update over a running daemon with three tabs (docs/answers-03-r37.md §2): the installer leaves the consoles of
+  // the tabs to the daemon, so the shutdown finds all three and their descriptions stay. One tab was kept even when the
+  // consoles were killed first: the daemon had no time to see its end.
+  const three = [runClient('stay'), runClient('stay'), runClient('stay')];
+  check(
+    'three tabs: they answer',
+    three.every((t) => !t.error && t.answers === true) && three[2].terminals === 3,
+    three.map((t) => t.error || t.terminals).join(', '),
+  );
+  const consoles = () =>
+    ps(
+      `Get-CimInstance Win32_Process -Filter "Name='OpenConsole.exe'" | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.ToLower().StartsWith('${q(INST.toLowerCase())}') } | ForEach-Object { $_.ProcessId }`,
+    )
+      .split(/\s+/)
+      .filter(Boolean);
+  const before3 = consoles();
+  check('three tabs: three consoles run from the program folder', before3.length === 3, before3.join(', '));
+  const tFrom = fs.readFileSync(logFile, 'utf8').length;
+  check('three tabs: /S /CLOSEAPP updates, code 0', setup(['/S', '/CLOSEAPP']) === 0);
+  const tLog = fs.readFileSync(logFile, 'utf8').slice(tFrom);
+  console.log(tLog.replace(/^/gm, '     '));
+  check(
+    'three tabs: no console was killed before the daemon stopped',
+    before3.every((pid) => !new RegExp(`гашу [^\\n]*\\b${pid}:`).test(tLog.split('shutdown отправлен')[0])) &&
+      tLog.includes('shutdown отправлен'),
+  );
+  // The new daemon renames the file of the old one at its start.
+  const kept = () => {
+    try {
+      return JSON.parse(fs.readFileSync(path.join(DATA, 'sessions.previous.json'), 'utf8')).sessions.map((s) => s.sid);
+    } catch {
+      return [];
+    }
+  };
+  for (let i = 0; i < 60 && !three.every((t) => kept().includes(t.sid)); i++) sleep(1000);
+  check(
+    'three tabs: the descriptions of all three are kept',
+    three.every((t) => kept().includes(t.sid)),
+    `${three.filter((t) => kept().includes(t.sid)).length} of 3`,
+  );
+  check('three tabs: none of the old consoles is left', !consoles().some((pid) => before3.includes(pid)));
+  killMine();
+  sleep(2000);
+  check('three tabs: own processes stopped', mine().length === 0, shown());
 
   // 5. Silent uninstall. The uninstaller copies itself to TEMP and returns at once: wait for the result.
   spawnSync(path.join(INST, 'Uninstall Kermach.exe'), ['/S'], { env, stdio: 'ignore' });
