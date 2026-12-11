@@ -1,7 +1,8 @@
 # Cutover checklist — the second half of S10
 
-**Prepared on the branch `cutover-03` (10.12.2026, `docs/answers-03-r34.md` §7 (3)): the code of §1–§4 is done there,
-not merged and not tagged.** Two lines of them stay open: the stable channel (§2, a decision of the owners) and the tabs
+**11.12.2026: the verdict is given and the cutover goes to `main` by the pull request of `cutover-03`
+(`docs/answers-03-r37.md`).** The text below is the one of 10.12, when the code of §1–§4 was done on that branch; the lines
+ticked since say so. Two lines of them stay open: the stable channel (§2, a decision of the owners) and the tabs
 coming back in the window after an update from a legacy build (§4). Written during the soak (`docs/answers-03-r29.md` §4). What is still open waits for the
 verdict of the owner on the soak build (`next-v1.0.9-6`) and for the two decisions of r34 §4. A ticked line says what
 was done; the text of the line is the one that was planned.
@@ -11,15 +12,17 @@ Plan 03 §6 S10: "the old daemon leaves the shipped app; the frozen copy moves t
 
 ## 0. Before the first commit
 
-- [ ] The verdict of the owner is in `soak-log.md`, with the build it was given on.
-- [ ] No open finding of the soak. A finding that touched `daemon/next` got a test and a new soak tag.
-- [ ] The gates are green on the commit the cutover starts from (§5 below).
+- [x] (11.12) The verdict of the owner is in `soak-log.md`, with the build it was given on.
+- [x] (11.12) No open finding of the soak. A finding that touched `daemon/next` got a test and a new soak tag.
+- [x] (11.12) The gates are green on the commit the cutover starts from (§5 below).
 - [x] The way back is written down: the cutover is a series of commits (`cutover 1/4` … `4/4`); `git revert` of the
       series restores both daemons. No tag is moved. The stable app and its data are not touched at any step.
-- [ ] **The way back: the code of the old `main`** (`docs/answers-03-r34.md` §3). Before the merge the owners make, at
+- [x] (11.12: both are on GitHub at `da4fc02`; their ruleset is still to be made) **The way back: the code of the old `main`** (`docs/answers-03-r34.md` §3). Before the merge the owners make, at
       the branch point `da4fc02`, a branch `archive/main-v1` and an annotated tag `main-v1-final`, and protect both on
       GitHub against moving and deleting. The owners do it; the executor does not push them.
-- [ ] **At the merge to `main`: decide the working-tree rule there** (D-012 (4), `docs/answers-03-r30-2.md` §2). On
+- [ ] (11.12: the rule came to `main` with the merge of `kermach-next`, as it is: a tree has to be told its channel. No answer has
+      chosen between the two yet; with TERMINALUS an archive nothing is delivered from a tree any more.)
+      **At the merge to `main`: decide the working-tree rule there** (D-012 (4), `docs/answers-03-r30-2.md` §2). On
       this branch a working tree that nobody told its channel refuses to start: «из рабочего дерева канал не задан:
       KERMACH_CHANNEL=next или stable». On `main` the stable app is a working tree too, so after the merge a dev run
       of the maintainer (`pnpm start`, a daemon or `kermach` started from the tree, a check that gives only one of
@@ -104,7 +107,7 @@ Every place that reads or names it (`grep -rn "DAEMON_IMPL" . --include=*.js --i
       daemons …") are rewritten.
 - [x] `test/golden/ported/t1216-launch/app-new/` is not a fixture: the check makes the folder again at every run and
       git does not hold it. Nothing to edit; what changed is `pdaemon.js`, which puts the frozen daemon into it.
-- [ ] The stable channel: today legacy is its default. After the cutover the stable channel starts the Effect
+- [x] (11.12, decided: two steps; 1.1.0 comes after the soak of `-7`) The stable channel: today legacy is its default. After the cutover the stable channel starts the Effect
       daemon too — this is the moment the change reaches every user of a later stable release. It is the owner's
       call whether the cutover commit and the first stable release with it are the same step.
 
@@ -176,7 +179,7 @@ by hand on the installed build.
 
 ## 6. After
 
-- [ ] ADR 0005 leaves the state "draft" with the date and the commit.
+- [x] (11.12) ADR 0005 leaves the state "draft" with the date and the commit.
 - [ ] `docs/architecture.md` §13 and §14: "a second daemon" becomes "the daemon"; §3 and §4 of the baseline are
       rewritten in S11.
 - [ ] ADR 0003 gets the line "superseded in part by ADR 0005" (S11).

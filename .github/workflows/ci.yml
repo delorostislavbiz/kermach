@@ -1,6 +1,7 @@
 # CI for main and the kermach-next branch (plan 5.4). Windows only; no signing, no mac job.
-# A push or PR that changes only docs/ and the root *.md files starts no run: nothing here reads them. The filter is
-# root-level `*.md`, not `**/*.md`: plugins/roadmap/*.md and plugins/credits/agent.md are prompts the app loads.
+# A push that changes only docs/ and the root *.md files starts no run: nothing here reads them. A pull request always
+# runs: `checks` and `golden` are required on main, and GitHub waits for ever for a required check of a run that was
+# skipped by its paths (docs/answers-03-r37.md §2). The filter is root-level `*.md`, not `**/*.md`: plugins/roadmap/*.md and plugins/credits/agent.md are prompts the app loads.
 # Run by hand from the Actions tab (workflow_dispatch) when a docs-only change should be checked anyway.
 name: ci
 
@@ -12,9 +13,6 @@ on:
       - '*.md'
   pull_request:
     branches: [main, kermach-next]
-    paths-ignore:
-      - 'docs/**'
-      - '*.md'
   workflow_dispatch:
 
 permissions:

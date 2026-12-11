@@ -1,11 +1,13 @@
 # ADR 0005 — Cutover: the Effect daemon is the daemon
 
-Status: **DRAFT, ready to be accepted.** The code is prepared on the branch `cutover-03` (10.12.2026), not merged and
-not tagged. Accepted by the verdict of the owner on the soak build. To be written then:
+Status: **Accepted, 11.12.2026**, by the verdict of the owners on the soak (`docs/answers-03-r37.md` §1).
 
-- date of the verdict: —
-- build: `next-v1.0.9-6`
-- commit of the cutover on `main` or `kermach-next`: —
+- date of the verdict: 11.12.2026
+- build: `next-v1.0.9-5`, 47.9 hours of one daemon. Two exceptions: the full day on `-6` is waived (`-6` was never
+  installed; what it adds, D-013, is in this cutover), and the once-lines of `docs/soak-log.md` not ticked yet are carried
+  over to `next-v1.0.9-7`. They hold back the release 1.1.0, not this decision.
+- the cutover on `main`: the merge commit of the pull request of `cutover-03` (commits `cutover 1/4` … `4/4` and the repair of
+  `build/update-stop.js`)
 
 What is done and what is open, line by line: `docs/cutover-checklist.md`.
 
@@ -86,5 +88,6 @@ What stood against the cutover was confidence. It rests on:
 
 ## Open
 
-- Whether the merge to `main` comes before the cutover or after it, and with it whether the cutover and the first stable
-  release with the Effect daemon are one step: decision 2 of the owners (`docs/answers-03-r34.md` §4).
+Nothing. The order was decided on 11.12.2026 (`docs/answers-03-r36.md` §2, `docs/answers-03-r37.md` §5): `kermach-next` went into
+`main` first, the cutover follows by a pull request, and the first stable release with the Effect daemon, 1.1.0, is a later
+step of its own.

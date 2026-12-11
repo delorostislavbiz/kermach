@@ -60,6 +60,17 @@ read by the executor and written under «Days». The journals: next — `%APPDAT
       cutover verdict: it is the way back.
 - [ ] A Windows notification of Kermach-Next arrives (Electron 45; report §14: never checked by a test).
 
+### The verdict — 11.12.2026
+
+**Accepted on 11.12.2026, on `next-v1.0.9-5` (47.9 h of one daemon), by the word of the owners** (`docs/answers-03-r37.md` §1). Two
+exceptions:
+
+- the full day on `-6` is waived, and `-6` is not installed: what it adds (D-013) is in the cutover;
+- the lines of groups 1 and 3 that are not ticked above are carried over to `next-v1.0.9-7` and ticked in ordinary use. They
+  gate the release 1.1.0, not the cutover.
+
+What stands below was the rule until then.
+
 ### When the soak is over
 
 The verdict is the owner's word, given when all of these hold (`answers-03-r31.md` §2): at least three days of his
