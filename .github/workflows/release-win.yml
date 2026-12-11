@@ -1,5 +1,5 @@
 # Windows installer of the experimental build (plan 5.4): Kermach-Next-Setup.exe.
-# Runs by hand, on tags next-v*, and on pushes to kermach-next that touch the installer inputs.
+# Runs by hand, on tags next-v*, and on pushes to main and kermach-next that touch the installer inputs.
 # On tags the installer is published as a GitHub pre-release. No signing. No mac job.
 # Repeat evidence (plan 03 §4, owner's answer of 04.12): on a tag next-v* and on a tag repeat-* the job `repeat` runs the
 # golden scenarios of the Effect daemon twice in a row in both runtimes. A tag push starts a workflow from any branch,
@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
   push:
     tags: ['next-v*', 'repeat-*']
-    branches: [kermach-next]
+    branches: [main, kermach-next]
     paths:
       - 'build/**'
       - 'daemon/next/**'
