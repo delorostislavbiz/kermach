@@ -4,17 +4,17 @@ For `docs/answers-03-r35.md` §3 (4). It is the path every stable user takes at 
 install test checks the rest; only a person sees the tabs come back in the window. 15–20 minutes. The stable app is
 not touched and may stay open.
 
-**When: after the full day on `-6` and the verdict lines, not before.** The test puts the legacy daemon to work and then
-replaces `-6`, so those hours do not count for the soak.
+**When: right after `-6` is installed, before the once-lines** (`docs/answers-03-r36.md` §1; the full day on `-6` is waived).
+The once-lines of `soak-log.md` are then done on the cutover build that this test leaves installed.
 
 **The way back:** run `Kermach-Next-Setup.exe` of `next-v1.0.9-6` again over it. The data stay.
 
 ## Before
 
-1. The installer CI built from `cutover-03` (`0f8a8c1`, run 48769350644). In PowerShell:
-   `gh run download 48769350644 -R delorostislavbiz/kermach -n Kermach-Next-Setup -D $HOME\Downloads\cutover`
+1. The installer CI built from `cutover-03` (`1fb11a0`, with the repair of `update-stop.js`; run 48793599394). In PowerShell:
+   `gh run download 48793599394 -R delorostislavbiz/kermach -n Kermach-Next-Setup -D $HOME\Downloads\cutover`
    It is kept until 25.12.2026. `Get-FileHash $HOME\Downloads\cutover\Kermach-Next-Setup.exe` must say
-   `F105D02054E2DA9A17F09405A97154B61578CF4C5E2D200A50E6AA69B76CDDDA`.
+   `16C51BC622B15276AACCE61560FA41AF5FA5C6529F6A53930574DB8A909F170E`.
 2. In Kermach-Next: let the agents finish, then «Остановить всё». The icon by the clock is gone.
 
 ## The old daemon

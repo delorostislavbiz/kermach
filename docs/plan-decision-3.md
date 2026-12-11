@@ -3,6 +3,20 @@
 For `docs/answers-03-r35.md` §2 and §3 (2). Read only, 11.12.2026: nothing was changed in `D:\TERMINALUS` and nothing of
 this was tried. **[R]** — read in the code or on the machine; **[A]** — an assumption, to be checked on the day.
 
+> **Decision 3 was taken on 11.12.2026 (`docs/answers-03-r36.md` §2): TERMINALUS becomes an archive.** Part 1 below is **not
+> done** and is kept only as a record: no clone in `src`, no changes to the gate, no edits of `CLAUDE.md`, `АГЕНТ.md` or
+> `ОРКЕСТРАТОР.md`. **Part 2 stands as written.** The owner of `terminalus` still has to confirm that it is an end and not a
+> pause (§2 (6) there).
+>
+> - **The six copies, before the freeze.** The owner commits what is uncommitted in them and pushes their branches to the
+>   private remote of `terminalus`: `kermach/conveyor-1`, `kermach/cookie-import`, `kermach/credits-c5`,
+>   `kermach/design-okno`, `kermach/modes-1`, `kermach/tg-human`. None is merged. A feature wanted later is redone in
+>   `kermach` as an ordinary change with a test, starting from its diff. Seen on 11.12 [R]: none of the six is on the remote;
+>   nothing under `src/` is uncommitted in any of them, only outputs of checks.
+> - **`D:\TERMINALUS\app` is not part of the archive yet.** It is the live app; the taskbar shortcut, both tasks of the
+>   Scheduler and both hook files point into it. It is left untouched until part 2, and until then `deliver.js` stays only as
+>   the emergency repair of the live app, from the frozen `src`.
+
 ## Part 1. The workshop: `D:\TERMINALUS\src` becomes a clone of `kermach`
 
 **A clone, not a submodule.** A submodule makes every change of the app two commits (in `kermach` and the new pointer in
@@ -60,6 +74,8 @@ does not like the new files, start `D:\TERMINALUS\app\Kermach.exe`, open «Ав�
 back. The old folder is not touched at all; 424 MB, deleted on the owner's word after some weeks.
 
 ## What the owner decides
+
+**Answered on 11.12.2026, see the note at the top:** 1 — no, an archive; 2 — none is merged; 3 — part 2 with the 1.1.0 draft.
 
 1. `kermach` as the only source, and `src` as a clone: yes or no.
 2. Each of the six copies: merge, carry over, or drop.

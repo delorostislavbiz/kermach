@@ -1,6 +1,6 @@
 # Migration 02 — report
 
-**Read "Current state" first: it is the only part kept up to date.** Sections 1–36 below are historical snapshots,
+**Read "Current state" first: it is the only part kept up to date.** Sections 1–37 below are historical snapshots,
 left in the order they were written (02.12–11.12.2026); where they disagree with "Current state", it wins.
 The plan in force is `docs/plan-migration-03.md`. Ukrainian: `migration-02-report.uk.md`.
 Decisions: `docs/adr/0001…0004`; 0005 and 0006 are drafts. Intended differences from legacy: `docs/divergence-register.md`.
@@ -14,8 +14,8 @@ The state of 03.12 that stood here is in the history of this file (`git log -p d
 | Toolchain (pnpm hoisted, Vite+, TypeScript 7, Electron pinned), installer, CI, channel `next` | done |
 | Which daemon starts | channel `next`: the Effect daemon (`dist/daemon-next.cjs`), `KERMACH_DAEMON_IMPL=legacy` switches back. Stable channel: the legacy daemon, as before. The rule is `daemon/client.js` `daemonEntry()`. On the branch `cutover-03` the Effect daemon is the only one |
 | The Effect daemon | plan 03 S1–S9 are behind (report §14–§29): a tab is data and one pure `update`; every tab owns a `Scope`; layers `DaemonLive` / test services; `Schema` at the hook and `sessions.json` edges; the time rules on the clock of Effect; no empty `catch`, no `new Promise`, no platform timer outside `infra/` (counted by `test/unit/layers.test.mts`) |
-| The plan | S10, first half: the soak. The cutover (second half of S10) is prepared on the branch `cutover-03`, green, not merged (§35); the stable pipeline on `stable-01`, green, not merged (§36). The cutover and S11 wait for the owner's verdict. What the return to `main` needs: `docs/fact-a-live-app.md`, `docs/fact-b-stable-release.md`, `docs/plan-decision-3.md` |
-| The soak | `next-v1.0.9-5` installed on 08.12 at 07:57 local; the clock runs from there (§32). One finding, the key of the channel (08.12 15:32), fixed as D-013 in `fc94aa1` (§33); `next-v1.0.9-6` carries it: published on 09.12, not installed yet. The verdict needs at least three days of the owner's work with real Claude and Codex, every line of group 3 of the checklist, no growth of memory beyond legacy, no open finding, and at least one full day on `-6` (`soak-log.md`) |
+| The plan | S10, first half: the soak. The cutover (second half of S10) is prepared on the branch `cutover-03`, green, not merged (§35); the stable pipeline on `stable-01`, green, not merged (§36). The order from 11.12 is `docs/answers-03-r36.md` §5: the branch goes to `main`, then `cutover-03` by a pull request, `-7`, `stable-01`, the draft of 1.1.0, S11. TERMINALUS becomes an archive. What the return to `main` needs: `docs/fact-a-live-app.md`, `docs/fact-b-stable-release.md`, `docs/plan-decision-3.md` |
+| The soak | `next-v1.0.9-5` installed on 08.12 at 07:57 local; the clock runs from there (§32). One finding, the key of the channel (08.12 15:32), fixed as D-013 in `fc94aa1` (§33); `next-v1.0.9-6` carries it: published on 09.12, not installed yet. The full day on `-6` is waived (`docs/answers-03-r36.md` §1): the owner installs `-6`, does the update test and the once-lines on the cutover build; the soak goes on on `-7` after the merge (§37) |
 
 ### The channel defect and its fix, in five lines
 
@@ -3264,3 +3264,60 @@ with 2 tabs left private memory went down from 205.1 to 144.7 MB.
 4. **The number** of the first stable release: 1.1.0 or another.
 5. **The repair of point 6** on `cutover-03`: yes or no.
 6. **The protection of the archive.** `archive/main-v1` and `main-v1-final` are on GitHub, both at `da4fc02`. No ruleset exists yet.
+
+## 37. Answers r36 §3: the repair of `update-stop.js`, the documents (11.12, 15:10 local)
+
+**Done: §3 (1)–(3). Not started: (4) and (5)**, they wait for the merge into `main` and for what the owner reports. Nothing is merged,
+no tag was made, nothing was changed in `D:\TERMINALUS`.
+
+**1. `build/update-stop.js`** is repaired on `cutover-03`, `1fb11a0`: `dist\daemon-next.cjs` counts as the daemon.
+
+- **The connection can be made to fail**, so the case is in the install test: the daemon runs with a tab, its key file is replaced by a
+  wrong one, `/S /CLOSEAPP` goes over it. The journal of the installer: «демон не принял ключ канала», then after the wait
+  «остался демон 7976 — гашу деревом: да». The update ends with code 0 and a new tab answers.
+- **The case is red without the repair.** The old `update-stop.js` with the new test, run 48793604070 on a trial branch (deleted
+  after it): three checks fail, the journal says «гашу программа 8604», at once.
+- In both runs the processes of the tab were gone afterwards. So the kill without the tree left nothing behind in this case; what
+  the repair gives is the wait and the right order.
+- **Green** on `1fb11a0`: `ci` 48793594827, `release-win` 48793599394.
+- **Only in channel `next` so far.** In the stable channel the case runs when `stable-01` comes onto `main`. The new case stands in
+  `build/smoke-install.cjs`, so `trial/cutover-stable` no longer shows the whole solution of that conflict.
+
+**2. The documents.** `plan-decision-3.md`: the note at the top, with §2 (3) and (4). `update-test-legacy-to-cutover.md`: the new «When»,
+and the installer is now the one of `1fb11a0` (run 48793599394, kept until 25.12), so that the owner tests the build with the repair.
+
+**3. The six copies** (read only). None of the branches is on the remote. Nothing under `src/` is uncommitted in any of them; what is
+uncommitted is outputs of checks, so a push of the branches is enough for the code.
+
+**4. Found, not repaired: the installer ends the consoles of the tabs before it stops the daemon.** Every tab has an `OpenConsole.exe`
+of `node-pty`, and it lies in the program folder. `update-stop.js` takes it for "the program" and kills it first, with the daemon still
+alive and connected.
+
+- Tried on isolated daemons with the order of the installer (consoles one after another, then `shutdown` at once), both daemons the same:
+  of 3 shell tabs `sessions.json` keeps 1. The daemon drops every tab whose end it has seen before the `shutdown`; with 250 ms after
+  each console it drops all 3. With one tab it is kept, which is why the install test is green. With the consoles left alone all 3 stay.
+- **The tabs still come back**: the window takes them from its own `tabs\<project>.json`, and nothing in the app reads `sessions.json` (searched in `main`, `bin`,
+  `renderer`, `plugins`, `daemon`: the daemon only writes it and renames it at the next start).
+- The file is the same in 1.0.9, so this is not a regression. An older probe of this project saw a process with a pty crash
+  (`0xC0000005`) when its `OpenConsole` was killed from outside; in these runs the daemon stayed alive.
+- My proposal: one more kind in the same expression, so that step 1 leaves `OpenConsole.exe` to the daemon. It is outside what was asked,
+  so it waits for a word.
+
+**5. `main` is already protected, by a classic rule** (read through the API): a pull request with one approval, no force push, no deletion;
+it does not bind admins. What follows from it for §2 and §4 of the answers:
+
+- `git push origin origin/kermach-next:main` passes only from the account of the owner of the repository (admin). The accounts with
+  "write" are refused. The fast-forward still holds: 0 commits in `main` that the branch does not have.
+- The pull request of `cutover-03` is opened by the owner too (I prepare the text and the command), and its author cannot approve it. Somebody else approves, or
+  the owner merges as admin.
+- **Required checks and documents do not fit together yet.** `ci.yml` skips a pull request that changes only `docs/**` or `*.md`. With
+  `checks` and `golden` required, GitHub waits for them for ever and such a pull request cannot be merged. Either `paths-ignore` leaves
+  the `pull_request` part of `ci.yml` (about 10 minutes of CI for each documents change), or admins bypass the rule. I propose the first.
+- The tag `main-v1-final` is on GitHub and resolves to `da4fc02`. There are still no rulesets.
+
+**6. Waiting for the owners.**
+
+1. The fast-forward merge, from the owner's account; then the rulesets. After it I prepare the pull request of `cutover-03`; the owner opens it.
+2. The owner: `-6` over `-5`, the update test, the once-lines. At 14:30 `-6` was not installed yet.
+3. The owner: the archive is an end, not a pause; the push of the six branches.
+4. Yes or no: point 4 (`OpenConsole`), point 5 (`paths-ignore`).
