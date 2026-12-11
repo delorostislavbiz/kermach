@@ -13,7 +13,7 @@ const path = require('path');
 const sender = require('./sender');
 
 const REPO = 'delorostislavbiz/kermach';
-const API = `https://api.github.com/repos/${REPO}/releases?per_page=30`;
+const API = `https://api.github.com/repos/${REPO}/releases?per_page=100`;
 const PAGE_DEFAULT = `https://github.com/${REPO}/releases`;
 const USER_AGENT = 'Kermach';
 const SETUP = 'Kermach-Setup.exe';

@@ -65,11 +65,20 @@ for (const [what, p] of [['makensis', makensis], ['WinShell', path.join(PLUGINDI
 const top = fs.readdirSync(APPDIR, { withFileTypes: true }).filter((e) => e.name !== 'resources' && !e.name.endsWith('.lnk'));
 const lines = top.map((e) => (e.isDirectory() ? `  RMDir /r "$INSTDIR\\${e.name}"` : `  Delete "$INSTDIR\\${e.name}"`));
 lines.push('  RMDir /r "$INSTDIR\\resources"');
+// [kermach-next] Files of earlier published builds that this one no longer ships. The update puts the new files in by their
+// names and never sees the old ones, so they would stay for ever and keep the folder after an uninstall.
+// dxil.dll: Electron 44 (Kermach up to 1.0.9) has it, Electron 45 does not.
+const GONE = ['dxil.dll'].filter((f) => !top.some((e) => e.name.toLowerCase() === f));
+const goneLines = GONE.map((f) => `  Delete "$INSTDIR\\${f}"`);
+lines.push(...goneLines);
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 const FILELIST = path.join(path.dirname(OUT), `uninstall-list-${NAME}.nsh`);
 fs.writeFileSync(FILELIST, '﻿' + lines.join('\r\n') + '\r\n');
 
-const defs = { NAME, VERSION, APPDIR, SRCDIR, ICON, OUTFILE: OUT, FILELIST, PLUGINDIR, STOPJS, AUMID, DATANAME, DISPLAY };
+const GONELIST = path.join(path.dirname(OUT), `gone-list-${NAME}.nsh`);
+fs.writeFileSync(GONELIST, '\ufeff' + ['; files of earlier builds', ...goneLines].join('\r\n') + '\r\n');
+
+const defs = { GONELIST, NAME, VERSION, APPDIR, SRCDIR, ICON, OUTFILE: OUT, FILELIST, PLUGINDIR, STOPJS, AUMID, DATANAME, DISPLAY };
 const args = ['-V2', '-INPUTCHARSET', 'UTF8', ...Object.entries(defs).map(([k, v]) => `-D${k}=${v}`), path.join(__dirname, 'kermach-setup.nsi')];
 const t0 = Date.now();
 console.log(`сборка ${NAME} ${VERSION} → ${OUT}`);

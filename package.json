@@ -1,6 +1,6 @@
 {
   "name": "kermach",
-  "version": "1.0.9",
+  "version": "1.1.0",
   "private": true,
   "main": "main/main.js",
   "scripts": {
@@ -14,6 +14,7 @@
     "build:daemon": "vp pack",
     "test:smoke": "node test/smoke/run.cjs && node test/smoke/run-update.cjs && node test/smoke/run-theme.cjs",
     "dist:win": "node build/stage.mts",
+    "dist:stable": "node build/stage.mts --channel stable",
     "test:golden": "node test/golden/ported.cjs",
     "prepare": "effect-tsgo patch --typescript --oxlint --tsrs"
   },
