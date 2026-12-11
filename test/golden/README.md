@@ -20,7 +20,8 @@ node test/golden/ported.cjs --list
 | Read the daemon **source text** and pull functions out of it by name | `t1181-resize`, `t2152-field-mark`, `t2059-safe/cursor-probe.js` | no — they cannot see a bundled daemon; candidates for unit tests of the pure core (plan §7.1) |
 | Test other modules (`daemon/own-root.js`, `main/` settings and stores) | `t141-own`, the rest of `t2059-safe` | not about the daemon file |
 
-`--daemon` was checked both ways: with a file that throws on start all 11 checks fail, with `daemon/daemon.js` all 11 pass.
+`--daemon` was checked both ways: with a file that throws on start all 11 checks fail, with the legacy daemon all 11 pass.
+Without `--daemon` the checks run on the frozen legacy daemon, `test/fixtures/legacy-daemon` (the oracle).
 
 ## Language
 
@@ -34,9 +35,10 @@ visible line.
 ## Scenarios on the harness (plan §6.1, §6.3)
 
 `test/golden/harness.ts` starts a real daemon on its own data dir and pipe and drives it through the real
-`daemon/client.js`; `GOLDEN_IMPL=next` points it at `dist/daemon-next.cjs`. `test/golden/scenarios/*.test.mts` run in
+`daemon/client.js`. The daemon is `dist/daemon-next.cjs` (`pnpm run build:daemon` first); `GOLDEN_IMPL=legacy` points it
+at the frozen legacy daemon in `test/fixtures/legacy-daemon`. `test/golden/scenarios/*.test.mts` run in
 `pnpm test`: 77 scenarios in 16 files (basics, handshake, lifecycle, hooks, attach, sleep, sleep-setting,
-codex-rollout, warm, persist, channel-next, tray, cross-version, transcript, warm-hand, crooked, crooked-hooks; cross-version runs only with `GOLDEN_IMPL=next`).
+codex-rollout, warm, persist, channel-next, tray, cross-version, transcript, warm-hand, crooked, crooked-hooks; cross-version does not run with `GOLDEN_IMPL=legacy`).
 `GOLDEN_RUNTIME=electron` starts the daemon under Electron-as-Node.
 
 ## Time
@@ -63,8 +65,8 @@ and compares it with `transcripts/session.jsonl` by meaning: each request with i
 their order with all fields, the hook posts with their status. Output chunks (`data`) are not compared; the screen is,
 through `read`, by the lines of the script only (the banner of the shell holds the Windows version).
 
-The baseline is recorded from the legacy daemon: `GOLDEN_RECORD=1 pnpm test test/golden/scenarios/transcript.test.mts`
-(ignored with `GOLDEN_IMPL=next`). Record it again after a merge of `main` that changes the protocol.
+The baseline is recorded from the legacy daemon: `GOLDEN_IMPL=legacy GOLDEN_RECORD=1 pnpm test
+test/golden/scenarios/transcript.test.mts` (ignored on the Effect daemon). Record it again after a merge of `main` that changes the protocol.
 
 ## Not done yet
 

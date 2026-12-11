@@ -14,7 +14,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..', '..', '..', '..');
-const DAEMON = process.env.T1013_DAEMON || path.join(ROOT, 'daemon', 'daemon.js');
+const DAEMON = process.env.T1013_DAEMON || path.join(ROOT, 'test', 'fixtures', 'legacy-daemon', 'daemon', 'daemon.js');
 const MODE = process.env.T1013_MODE || 'sd';
 const RESULT = path.join(__dirname, `race-${process.env.T1013_TAG || MODE}.txt`);
 const ELECTRON = path.join(ROOT, 'node_modules', 'electron', 'dist', 'electron.exe');

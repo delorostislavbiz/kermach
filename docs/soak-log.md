@@ -60,6 +60,17 @@ read by the executor and written under «Days». The journals: next — `%APPDAT
       cutover verdict: it is the way back.
 - [ ] A Windows notification of Kermach-Next arrives (Electron 45; report §14: never checked by a test).
 
+### The verdict — 11.12.2026
+
+**Accepted on 11.12.2026, on `next-v1.0.9-5` (47.9 h of one daemon), by the word of the owners** (`docs/answers-03-r37.md` §1). Two
+exceptions:
+
+- the full day on `-6` is waived, and `-6` is not installed: what it adds (D-013) is in the cutover;
+- the lines of groups 1 and 3 that are not ticked above are carried over to `next-v1.0.9-7` and ticked in ordinary use. They
+  gate the release 1.1.0, not the cutover.
+
+What stands below was the rule until then.
+
 ### When the soak is over
 
 The verdict is the owner's word, given when all of these hold (`answers-03-r31.md` §2): at least three days of his
@@ -134,6 +145,7 @@ every build. The memory line names the number of live terminals. Since D-013 a r
 | 09.12.2026 13:34 | 1.3 h | several Claude tabs (16 terminals opened since 08.12 15:35, over two daemons) | 108.3 MB | 135.3 MB | 355 | `next-v1.0.9-5`, installed |
 | 09.12.2026 22:09 | 9.9 h | 7 live terminals (`list`), all Claude | 113.4 MB | 204.8 MB | 393 | `next-v1.0.9-5`, installed |
 | 10.12.2026 22:47 | 34.5 h | 6 live terminals (`list`), all Claude | 115.1 MB | 205.1 MB | 374 | `next-v1.0.9-5`, installed |
+| 11.12.2026 12:10 | 47.9 h | 2 live terminals (`list`, at 12:45), both Claude; the window closed, the machine slept 00:53–11:46 | 81.5 MB | 144.7 MB | 298 | `next-v1.0.9-5`, installed |
 
 ## Days
 
@@ -229,6 +241,13 @@ every build. The memory line names the number of live terminals. Since D-013 a r
     journals; whether the owner wanted them is not known from here.
   - **The hour of cache warm.** Three Claude tabs were warmed 6, 6 and 4 times between 13:17 and 21:24 local on 09.12.
     The shortest gap between two warms of one tab is 50 minutes.
+- **11.12.2026, read at 12:10.** The installed bundle is still the one of `-5`; `-6` is not installed. Daemon 18268 goes on
+  (47.9 h). Four tabs were closed between 00:33 and 00:53 local and their memory went with them: private 205.1 → 144.7 MB,
+  handles 374 → 298. The program was quit at 00:53:22 and `main.log` shows a clean exit («process exit 0»); the daemon
+  and the holder of the tray icon stayed, as they must with two tabs alive. The line «a clean exit» waits for a quit
+  with no tabs. The machine slept from 00:53:48 to 11:46:51 and the daemon outlived it; no tab was used after it yet, so
+  «sleep and wake» is not ticked. In `daemon.log` of 10.12–11.12 there is no line of D-010, no «упал», no
+  «не записал ключ канала».
 - **10.12.2026, `688ff5d` does not touch the soak** (`docs/answers-03-r34.md` §2 (4)). The installer of `release-win`
   48631748063 (`688ff5d`) was unpacked beside the one of `-6` and compared file by file, 5428 files each.
   `dist/daemon-next.cjs` is **byte for byte the same**, sha256

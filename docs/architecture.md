@@ -216,7 +216,7 @@ decisions: `docs/adr/`.
 ## 14. The Effect daemon as it stands (DRAFT for S11, 06.12.2026, brought up to date 10.12.2026)
 
 **Draft, written during the cutover soak** (`docs/answers-03-r29.md` §4); numbers and rules are those of
-`688ff5d`, the daemon of `next-v1.0.9-6`. Sections 1–13 are not changed by it; after the cutover (ADR 0005, a draft too) sections 3, 4 and 13 are rewritten from this one. The
+`688ff5d`, the daemon of `next-v1.0.9-6`. Sections 1–13 are not changed by it; after the cutover (ADR 0005, accepted on 11.12.2026) sections 3, 4 and 13 are rewritten from this one. The
 design and its reasons are in `docs/daemon-core-design.md`; this section is the map.
 
 Two things of section 13 are no longer true. Since plan 03 S1 the Effect daemon is the default in channel `next`, and

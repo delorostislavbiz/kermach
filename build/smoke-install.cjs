@@ -4,8 +4,9 @@
 //
 // Steps: silent install into a temp folder -> files, exe version info, shortcut AUMID, uninstall record ->
 // installed exe in Node mode on an isolated data dir and pipe: daemon, shell tab, shutdown ->
-// the daemon process is dist/daemon-next.cjs by default (plan 03 S1); with KERMACH_DAEMON_IMPL=legacy it is daemon.js ->
+// the daemon process is dist/daemon-next.cjs, there is no daemon/daemon.js, KERMACH_DAEMON_IMPL changes nothing ->
 // update over a running daemon: /S must refuse with code 4, /S /CLOSEAPP must update ->
+// the same update when the daemon runs but cannot be reached (a wrong key file), and with three tabs open ->
 // silent uninstall -> nothing left: files, shortcuts, record, processes. The data dir must survive ->
 // with --from: that older build is installed, runs its legacy daemon with a tab, and is updated to this build (step 7).
 'use strict';
@@ -90,6 +91,12 @@ const isNextDaemon = (line) => /[\\/]dist[\\/]daemon-next\.cjs/i.test(line);
 const isDefaultDaemon = (line) =>
   STABLE && fs.existsSync(path.join(APP, 'daemon', 'daemon.js')) ? isLegacyDaemon(line) : isNextDaemon(line);
 const shown = () => mine().join(' ; ').slice(0, 400);
+/** The legacy daemon left the app with the cutover (docs/adr/0005): its file must not be there. @param {string} when */
+const noLegacyFile = (when) => {
+  const dir = path.join(APP, 'daemon');
+  const files = fs.existsSync(dir) ? fs.readdirSync(dir).sort() : [];
+  check(`${when}: no daemon/daemon.js in the app`, files.length > 0 && !files.includes('daemon.js'), files.join(', '));
+};
 const killMine = () => {
   for (const line of mine())
     spawnSync('taskkill', ['/T', '/F', '/PID', line.split('\t')[0]], { stdio: 'ignore', windowsHide: true });
@@ -160,7 +167,6 @@ try {
     'Kermach.exe',
     'Uninstall Kermach.exe',
     'resources/app/package.json',
-    'resources/app/daemon/daemon.js',
     'resources/app/dist/daemon-next.cjs',
     // The bundled daemon reads these two wrappers from daemon/ beside dist/.
     'resources/app/daemon/claude-statusline.js',
@@ -201,27 +207,29 @@ try {
   sleep(2000);
   check('daemon gone after shutdown', mine().length === 0, mine().join(' ; ').slice(0, 300));
 
-  // 3b. Plan 03 S1: in channel next the installed app starts the Effect daemon by default; a stable app is asked for it.
-  const NEXT = STABLE ? { KERMACH_DAEMON_IMPL: 'next' } : {};
-  const n = runClient('stay', NEXT);
+  // 3b. The installed app starts the Effect daemon (docs/adr/0005).
+  const n = runClient('stay');
   check('next: daemon started with a tab that answers', !n.error && n.answers === true, n.error || '');
   check('next: the daemon process is dist/daemon-next.cjs', mine().filter(isNextDaemon).length === 1, shown());
   check('next: no legacy daemon beside it', !mine().some(isLegacyDaemon), shown());
-  const n2 = runClient('shutdown', NEXT);
+  const n2 = runClient('shutdown');
   check('next: a second client finds it running', !n2.error && n2.via === 'already running', n2.error || n2.via);
   sleep(2000);
   check('next: daemon gone after shutdown', mine().length === 0, shown());
 
-  // 3c. The way back: KERMACH_DAEMON_IMPL=legacy starts the legacy daemon.
-  const LEGACY = { KERMACH_DAEMON_IMPL: 'legacy' };
-  const l = runClient('stay', LEGACY);
-  check('legacy: daemon started with a tab that answers', !l.error && l.answers === true, l.error || '');
-  check('legacy: the daemon process is daemon/daemon.js', mine().filter(isLegacyDaemon).length === 1, shown());
-  check('legacy: no Effect daemon beside it', !mine().some(isNextDaemon), shown());
-  const l2 = runClient('shutdown', LEGACY);
-  check('legacy: a second client finds it running', !l2.error && l2.via === 'already running', l2.error || l2.via);
+  // 3c. The legacy daemon is not in the app, and the variable that started it in earlier builds changes nothing.
+  noLegacyFile('installed');
+  const l = runClient('stay', { KERMACH_DAEMON_IMPL: 'legacy' });
+  check('KERMACH_DAEMON_IMPL=legacy: a tab answers', !l.error && l.answers === true, l.error || '');
+  check(
+    'KERMACH_DAEMON_IMPL=legacy: the daemon is the same Effect daemon',
+    mine().filter(isNextDaemon).length === 1 && !mine().some(isLegacyDaemon),
+    shown(),
+  );
+  const l2 = runClient('shutdown', { KERMACH_DAEMON_IMPL: 'legacy' });
+  check('KERMACH_DAEMON_IMPL=legacy: it is stopped', !l2.error && l2.via === 'already running', l2.error || l2.via);
   sleep(2000);
-  check('legacy: daemon gone after shutdown', mine().length === 0, shown());
+  check('KERMACH_DAEMON_IMPL=legacy: daemon gone after shutdown', mine().length === 0, shown());
 
   // 3d. The real names (docs/answers-03-channel.md §2.1 (4), docs/answers-03-r30.md §5). Every step above and below
   // gives the installed app a pipe and a data folder of the test, and a test that overrides the names derived from
@@ -429,6 +437,94 @@ require('net')
   sleep(2000);
   check('own processes stopped before uninstall', mine().length === 0, mine().join(' ; ').slice(0, 300));
 
+  // 4b. Update over a daemon that cannot be reached (docs/answers-03-r36.md §3 (1)): it runs and has a tab, but the key
+  // file is not its own, so the installer gets no connection. It must still know the process as the daemon: give it
+  // the wait of step 3 of update-stop.js and end it with its tree, not kill it at once as a part of the program.
+  const u = runClient('stay');
+  check('unreachable daemon: a tab answers', !u.error && u.answers === true, u.error || '');
+  const uPid = (mine().find(isNextDaemon) || '').split('\t')[0];
+  const children = () =>
+    uPid
+      ? ps(
+          `Get-CimInstance Win32_Process | Where-Object { $_.ParentProcessId -eq ${uPid} } | ForEach-Object { "$($_.ProcessId) $($_.Name)" }`,
+        )
+      : '';
+  const uChildren = children();
+  check(
+    'unreachable daemon: it holds processes of the tab',
+    /cmd\.exe/i.test(uChildren),
+    uChildren.replace(/\s+/g, ' '),
+  );
+  fs.writeFileSync(path.join(DATA, 'daemon.key'), '0'.repeat(64));
+  const uFrom = fs.readFileSync(logFile, 'utf8').length;
+  check('unreachable daemon: /S /CLOSEAPP updates, code 0', setup(['/S', '/CLOSEAPP']) === 0);
+  const uLog = fs.readFileSync(logFile, 'utf8').slice(uFrom);
+  console.log(uLog.replace(/^/gm, '     '));
+  check('unreachable daemon: the installer had no connection', uLog.includes('демон не принял ключ канала'));
+  check('unreachable daemon: it was known as the daemon', uLog.includes(`${uPid} демон`));
+  check('unreachable daemon: it was not killed as the program', !uLog.includes(`гашу программа ${uPid}`));
+  check(
+    'unreachable daemon: after the wait it was ended with its tree',
+    uLog.includes(`остался демон ${uPid} — гашу деревом: да`),
+  );
+  check(
+    'unreachable daemon: it is gone, and the processes of its tab too',
+    !mine().some((l) => l.startsWith(`${uPid}\t`)) && children() === '',
+    children(),
+  );
+  // The installer starts the program again: the new daemon writes its own key.
+  for (let i = 0; i < 30 && !mine().some(isNextDaemon); i++) sleep(1000);
+  const v = runClient('stay');
+  check('unreachable daemon: a tab answers after the update', !v.error && v.answers === true, v.error || '');
+  killMine();
+  sleep(2000);
+  check('unreachable daemon: own processes stopped', mine().length === 0, shown());
+
+  // 4c. Update over a running daemon with three tabs (docs/answers-03-r37.md §2): the installer leaves the consoles of
+  // the tabs to the daemon, so the shutdown finds all three and their descriptions stay. One tab was kept even when the
+  // consoles were killed first: the daemon had no time to see its end.
+  const three = [runClient('stay'), runClient('stay'), runClient('stay')];
+  check(
+    'three tabs: they answer',
+    three.every((t) => !t.error && t.answers === true) && three[2].terminals === 3,
+    three.map((t) => t.error || t.terminals).join(', '),
+  );
+  const consoles = () =>
+    ps(
+      `Get-CimInstance Win32_Process -Filter "Name='OpenConsole.exe'" | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.ToLower().StartsWith('${q(INST.toLowerCase())}') } | ForEach-Object { $_.ProcessId }`,
+    )
+      .split(/\s+/)
+      .filter(Boolean);
+  const before3 = consoles();
+  check('three tabs: three consoles run from the program folder', before3.length === 3, before3.join(', '));
+  const tFrom = fs.readFileSync(logFile, 'utf8').length;
+  check('three tabs: /S /CLOSEAPP updates, code 0', setup(['/S', '/CLOSEAPP']) === 0);
+  const tLog = fs.readFileSync(logFile, 'utf8').slice(tFrom);
+  console.log(tLog.replace(/^/gm, '     '));
+  check(
+    'three tabs: no console was killed before the daemon stopped',
+    before3.every((pid) => !new RegExp(`гашу [^\\n]*\\b${pid}:`).test(tLog.split('shutdown отправлен')[0])) &&
+      tLog.includes('shutdown отправлен'),
+  );
+  // The new daemon renames the file of the old one at its start.
+  const kept = () => {
+    try {
+      return JSON.parse(fs.readFileSync(path.join(DATA, 'sessions.previous.json'), 'utf8')).sessions.map((s) => s.sid);
+    } catch {
+      return [];
+    }
+  };
+  for (let i = 0; i < 60 && !three.every((t) => kept().includes(t.sid)); i++) sleep(1000);
+  check(
+    'three tabs: the descriptions of all three are kept',
+    three.every((t) => kept().includes(t.sid)),
+    `${three.filter((t) => kept().includes(t.sid)).length} of 3`,
+  );
+  check('three tabs: none of the old consoles is left', !consoles().some((pid) => before3.includes(pid)));
+  killMine();
+  sleep(2000);
+  check('three tabs: own processes stopped', mine().length === 0, shown());
+
   // 5. Silent uninstall. The uninstaller copies itself to TEMP and returns at once: wait for the result.
   spawnSync(path.join(INST, 'Uninstall Kermach.exe'), ['/S'], { env, stdio: 'ignore' });
   // The uninstaller deletes Kermach.exe, the shortcuts and the record FIRST and the files of the list after them
@@ -520,6 +616,7 @@ require('net')
     check('from older: /S refuses with code 4', setup(['/S']) === 4);
     check('from older: /S /CLOSEAPP updates, code 0', setup(['/S', '/CLOSEAPP']) === 0);
     check('from older: the version is the new one', version() === ID.version, version());
+    noLegacyFile('from older');
     const after = names();
     check(
       'from older: product, shortcut, AUMID and record are the same ones',

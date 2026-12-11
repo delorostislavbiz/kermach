@@ -99,10 +99,10 @@ strings in four languages in `renderer/`.
 - `test/smoke/run-update.cjs` — updater in both channels, inside Electron, offline
 - `test/smoke/run.cjs` — the whole app; with `KERMACH_CHANNEL=next` also asserts that automation events are not attached
 
-## Which daemon starts (plan 03 S1)
+## Which daemon starts (ADR 0005)
 
-In channel `next` the app starts the Effect daemon (`dist/daemon-next.cjs`) by default. The user variable
-`KERMACH_DAEMON_IMPL=legacy` switches back to `daemon/daemon.js`; a build without the bundle starts the legacy daemon.
-In the stable channel nothing changed: legacy by default, `KERMACH_DAEMON_IMPL=next` switches. The rule is in
-`daemon/client.js` (`daemonEntry`), unit-tested in `test/unit/daemon-entry.test.mts`; the install smoke test starts the
-installed app both ways. A running daemon is not replaced by a change of the variable: stop it first.
+The app has one daemon in every channel, the Effect daemon (`dist/daemon-next.cjs`). The variable `KERMACH_DAEMON_IMPL`
+of the builds up to `next-v1.0.9-6` is gone and changes nothing. Without the bundle no daemon starts, and the window
+says which file is missing; in a working tree `pnpm run build:daemon` makes it. The rule is in `daemon/client.js`
+(`daemonEntry`), unit-tested in `test/unit/daemon-entry.test.mts`; the install smoke test also updates a build whose
+legacy daemon is running.

@@ -1,8 +1,15 @@
 # ADR 0005 — Cutover: the Effect daemon is the daemon
 
-Status: **DRAFT**, written during the cutover soak (`docs/answers-03-r29.md` §4). Not accepted and not carried out.
-It is accepted by the verdict of the owner on the soak build; the date, the build and the commit go here then.
-Everything below that describes the cutover is in the future tense on purpose. Steps: `docs/cutover-checklist.md`.
+Status: **Accepted, 11.12.2026**, by the verdict of the owners on the soak (`docs/answers-03-r37.md` §1).
+
+- date of the verdict: 11.12.2026
+- build: `next-v1.0.9-5`, 47.9 hours of one daemon. Two exceptions: the full day on `-6` is waived (`-6` was never
+  installed; what it adds, D-013, is in this cutover), and the once-lines of `docs/soak-log.md` not ticked yet are carried
+  over to `next-v1.0.9-7`. They hold back the release 1.1.0, not this decision.
+- the cutover on `main`: the merge commit of the pull request of `cutover-03` (commits `cutover 1/4` … `4/4` and the repair of
+  `build/update-stop.js`)
+
+What is done and what is open, line by line: `docs/cutover-checklist.md`.
 
 ## Context
 
@@ -17,7 +24,7 @@ Two daemons are a cost that grows:
 - every rule of a tab exists twice, and eight unit test files read the text of `daemon.js` to compare it with
   `daemon/next` (`grep -rln "daemon.js" test/unit`);
 - every scenario runs twice, and a difference has to be either removed or registered (`docs/divergence-register.md`,
-  D-001…D-011 at the time of this draft);
+  D-001…D-013);
 - the installer ships a file that is started only on request, and a user who sets the variable runs code that no
   longer gets fixes.
 
@@ -34,21 +41,22 @@ What stood against the cutover was confidence. It rests on:
 
 ## Decision
 
-After the verdict of the owner on the soak:
-
-1. **The Effect daemon will be the only daemon of the app**, in every channel. `daemon/daemon.js` will leave the
-   shipped app.
-2. **A frozen copy of the legacy daemon will stay in the repository as a test fixture**
-   (`test/fixtures/legacy-daemon/`: `daemon.js` and copies of the four modules of `daemon/` it requires). It will
-   never be edited again. It is the oracle of the ported checks, of the cross-version scenarios and of every
+1. **The Effect daemon is the only daemon of the app**, in every channel. `daemon/daemon.js` leaves the shipped app.
+2. **A frozen copy of the legacy daemon stays in the repository as a test fixture**
+   (`test/fixtures/legacy-daemon/`: `daemon.js`, copies of the seven files of `daemon/` it needs, and a
+   `package.json`). It is never edited again; a unit test holds every file by its sha256. It is the oracle of the ported checks, of the cross-version scenarios and of every
    "the same as legacy" comparison (plan 03 §3.3).
-3. **`KERMACH_DAEMON_IMPL` will be removed.** `daemonEntry()` will return the bundle. `KERMACH_DAEMON_ENTRY`, which
-   names a file for tests and is ignored by an installed app, will stay.
+3. **`KERMACH_DAEMON_IMPL` is removed.** `daemonEntry()` returns the bundle. Without the bundle it throws an error that
+   names the file and what to do; the window shows it. There is no fallback. `KERMACH_DAEMON_ENTRY`, which names a file
+   for tests and is ignored by an installed app, stays.
 4. **No wire change comes with the cutover.** The pipe protocol, the hook bodies, `sessions.json` and the files in
    the data folder stay as they are (plan 03 §3.1): a window of an older build and a daemon of a newer one, and the
    other way round, go on working, and the scenario `cross-version` keeps that true on one data folder.
-5. **There will be no way back by a switch.** The way back is a release: the cutover is a series of commits that
-   `git revert` undoes, and the previous build stays published.
+5. **There is no way back by a switch.** The way back is a release: the cutover is a series of commits that
+   `git revert` undoes, and the previous build stays published. The `main` from before the migration is kept by the
+   owners as the branch `archive/main-v1` and the annotated tag `main-v1-final`, both at `da4fc02` and protected.
+6. **The scenarios run on the frozen copy on every push**, in Node. It costs no time: the run on Node that was made
+   twice over went.
 
 ## What was considered and not taken
 
@@ -64,18 +72,22 @@ After the verdict of the owner on the soak:
 
 - One daemon to change. A change of behaviour is a change of a scenario, or a registered divergence against the
   frozen copy.
-- The unit tests that guarded copies against the text of `daemon.js` will compare with a file that no longer
-  changes; they become a record, and some may go (`docs/cutover-checklist.md` §3).
-- The stable channel will get the Effect daemon with its next release. A stable user will meet it through an update
-  over a running legacy daemon: the install smoke test gets that case.
+- The unit tests that guarded copies against the text of `daemon.js` compare with a file that no longer
+  changes: a record. They stay: a red one says that a rule of the daemon was changed.
+- The stable channel gets the Effect daemon with the first stable release made after the cutover. A stable user meets
+  it through an update over a running legacy daemon: the install smoke test has that case, from `next-v1.0.9-6`; the
+  same from the stable 1.0.9 belongs to the stable pipeline (`docs/fact-b-stable-release.md`).
+- A working tree needs `pnpm run build:daemon` before the app or the scenarios can run.
+- The daemon files delivered to an app by copying the sources are no longer enough: the bundle has to be built and
+  carried too (`docs/fact-a-live-app.md`).
 - `daemon/client.js`, `protocol.js`, `platform.js`, `own-root.js`, `secrets.js`, `claude-statusline.js`,
   `codex-hook.js` and `credits-tab.js` stay JavaScript in `daemon/` — they are used by the main process, by `bin/`
   and by the agents' hooks. Moving them is Migration 04.
 - ADR 0003 ("a second entry point beside the legacy one … which daemon starts is a switch") will be superseded in
   that part.
 
-## Open on the day
+## Open
 
-- What `daemonEntry()` does when the bundle is missing (today: falls back to legacy).
-- Whether the scenarios on the frozen copy run on every push or nightly.
-- Whether the cutover commit and the first stable release with the Effect daemon are one step.
+Nothing. The order was decided on 11.12.2026 (`docs/answers-03-r36.md` §2, `docs/answers-03-r37.md` §5): `kermach-next` went into
+`main` first, the cutover follows by a pull request, and the first stable release with the Effect daemon, 1.1.0, is a later
+step of its own.

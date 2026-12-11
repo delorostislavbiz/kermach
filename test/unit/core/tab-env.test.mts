@@ -18,7 +18,7 @@ interface Case {
 }
 
 const legacy = (o: Case, tabKey: string): Record<string, string> => {
-  const src = fs.readFileSync(path.join(ROOT, 'daemon', 'daemon.js'), 'utf8');
+  const src = fs.readFileSync(path.join(ROOT, 'test', 'fixtures', 'legacy-daemon', 'daemon', 'daemon.js'), 'utf8');
   const a = src.indexOf('function terminalEnv(');
   const body = src.slice(a, src.indexOf('\n}\n', a) + 2);
   const rx = /^const FOREIGN_ENV = .*$/m.exec(src);

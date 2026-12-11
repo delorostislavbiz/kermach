@@ -1,11 +1,12 @@
 # How a stable release for Windows is made
 
-Prepared on the branch `stable-01` (`docs/answers-03-r35.md` §3 (3)). Not used yet: no tag was made. Before the first
-one: the merge to `main`, the cutover, the owners' decision 3.
+Prepared on the branch `stable-01` (`docs/answers-03-r35.md` §3 (3)), brought up to date with `main` after the cutover (11.12.2026). Not
+used yet: no tag was made. Before the first one: the update test by hand and the open once-lines of `docs/soak-log.md` on
+`next-v1.0.9-7` (`docs/answers-03-r37.md` §1, §5).
 
 1. **The number.** A commit on `main` raises `version` in `package.json`. It must be above the last published stable
-   release: the updater compares numbers. `1.1.0` is a proposal of the executor (a new Electron and a new daemon); the
-   owners may take another number, it is one line.
+   release: the updater compares numbers. The first one is `1.1.0`
+   (a new Electron and a new daemon), accepted by the owners (`docs/answers-03-r36.md` §2).
 2. **The tag.** The owner puts `v<number>` on that commit and pushes the tag. `release-stable.yml` checks the number,
    builds `Kermach-Setup.exe`, installs it on a runner, updates the published 1.0.9 to it, and makes a **draft**
    release. Tags `v*-mac` and `next-v*` do not start it.
