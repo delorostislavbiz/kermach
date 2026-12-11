@@ -33,7 +33,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * Процессы, чей exe внутри папки установки, кроме себя. Путь сравнивается без учёта регистра.
- * @returns {{ pid: number, ppid: number, cmd: string }[] | null} null — список не прочитался (ошибка или предел PowerShell)
+ * @returns {{ pid: number, ppid: number, exe: string, cmd: string }[] | null} null — список не прочитался (ошибка или предел PowerShell)
  */
 function mine() {
   const ps = `Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath } | ForEach-Object { "$($_.ProcessId)\`t$($_.ParentProcessId)\`t$($_.ExecutablePath)\`t$($_.CommandLine)" }`;
@@ -43,7 +43,7 @@ function mine() {
   } catch (e) { log(`список процессов не получен: ${e.message}`); return null; }
   const prefix = INST.toLowerCase().replace(/\\+$/, '') + '\\';
   return out.split(/\r?\n/).map((l) => l.split('\t')).filter((a) => a.length >= 3 && a[2].toLowerCase().startsWith(prefix))
-    .map((a) => ({ pid: Number(a[0]), ppid: Number(a[1]), cmd: a.slice(3).join('\t') })).filter((p) => p.pid !== process.pid);
+    .map((a) => ({ pid: Number(a[0]), ppid: Number(a[1]), exe: a[2], cmd: a.slice(3).join('\t') })).filter((p) => p.pid !== process.pid);
 }
 const kill = (pid, tree) => spawnSync('taskkill', [...(tree ? ['/T'] : []), '/F', '/PID', String(pid)], { stdio: 'ignore', windowsHide: true }).status === 0;
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
@@ -119,7 +119,9 @@ if (mode === 'ready') {
   const procs = listed || [];
   // [kermach-next] The daemon of an installed app is daemon\daemon.js (up to 1.0.9) or dist\daemon-next.cjs (docs/adr/0005).
   // Not seen as a daemon, it was killed in step 1, at once and without its tree, when the channel did not answer.
-  const kind = (p) => (/ --type=/.test(p.cmd) ? 'часть окна' : /[\\/]daemon[\\/]|[\\/]dist[\\/]daemon-next\.cjs/i.test(p.cmd) ? 'демон' : 'программа');
+  // The console of a tab (OpenConsole.exe of node-pty) lies in the program folder too. It belongs to the daemon: killed
+  // first, it ends its tab, and the daemon drops the tab from sessions.json before the shutdown (docs/answers-03-r37.md §2).
+  const kind = (p) => (/[\\/]OpenConsole\.exe$/i.test(p.exe) ? 'консоль вкладки' : / --type=/.test(p.cmd) ? 'часть окна' : /[\\/]daemon[\\/]|[\\/]dist[\\/]daemon-next\.cjs/i.test(p.cmd) ? 'демон' : 'программа');
   log(`${mode}: папка ${INST}, ${listed ? '' : 'список не прочитался, '}процессов из неё ${procs.length}${procs.length ? ': ' + procs.map((p) => `${p.pid} ${kind(p)}`).join(', ') : ''}`);
   if (mode === 'check') process.exit(listed ? (procs.length ? 10 : 0) : 11);
   // Код 11 установщик ведёт в busy так же, как 10 (t1386, ревью 2710b М4): список не прочитался — «не знаю», а не «запущен».
@@ -128,12 +130,12 @@ if (mode === 'ready') {
   log(`предупреждение «агенты прервутся» — ${answer || 'ответ не передан'}`);
   const t0 = Date.now();
 
-  // 1. Программа: все процессы из папки, кроме демона. Без /T: демон, запущенный напрямую (не через rundll32), — потомок программы.
+  // 1. Программа: все процессы из папки, кроме демона и консолей его вкладок (их закрывает сам демон, остаток — шаг 3). Без /T: демон, запущенный напрямую (не через rundll32), — потомок программы.
   const d = await daemon();
   const dpid = d ? d.daemonPid : 0;
   const ours = !!dpid && procs.some((p) => p.pid === dpid);
   if (d && !ours) log(`демон ${dpid} на канале — не из этой папки установки, его не трогаю`);
-  for (const p of procs) if (p.pid !== dpid && kind(p) !== 'демон') log(`гашу ${kind(p)} ${p.pid}: ${kill(p.pid, false) ? 'да' : 'уже нет'}`);
+  for (const p of procs) if (p.pid !== dpid && kind(p) !== 'демон' && kind(p) !== 'консоль вкладки') log(`гашу ${kind(p)} ${p.pid}: ${kill(p.pid, false) ? 'да' : 'уже нет'}`);
 
   // 2. Демон: shutdown, как «Остановить всё».
   if (d && ours) {
