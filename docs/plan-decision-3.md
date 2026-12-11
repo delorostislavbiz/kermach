@@ -16,12 +16,13 @@ tracking `src/` (`git rm -r --cached src`, `/src/` in `.gitignore`); the files s
 
 | What | Change |
 |---|---|
-| Order | no gate running, no open copy; `src` renamed to `src-old`; `git clone` of `kermach` to `src`; `pnpm install`; `pnpm run build:daemon`; the check that the 344 files are the same; then the commit in `terminalus` |
+| Order, step 1: the same code | no gate running, no open copy; `src` renamed to `src-old`; `git clone` of `kermach` to `src` at **`da4fc02`**, `node_modules` copied from `src-old`; the 344 files are compared and are the same; the commit in `terminalus`. Nothing that runs has changed, `deliver.js` still works |
+| Order, step 2: the merged code | after the merge: `src` goes to the new `main`, `pnpm install`, `pnpm run build:daemon`, a full gate. **From here `deliver.js` must not be run**: it would put new sources into the live app without the bundle, the modules and Electron (`docs/fact-a-live-app.md`). The live app stays as it is until part 2 |
 | Gate, environment | `KERMACH_CHANNEL: 'stable'` inside `childEnv()` of `spikes/gate/run.js`; at the top it is dropped [R] |
 | Gate, modules | `src\node_modules` comes from `pnpm install`, no longer from npm. The checks start Electron from `D:\TERMINALUS\node_modules` (44.5.1) [R]: raise it to 45.6.1 in the root `package.json`, or the checks run on another Electron than the app |
 | Gate, the bundle | after the cutover `src` needs `dist/daemon-next.cjs`: `build:daemon` before every gate |
 | Gate, the checks | folders of checks that name `daemon\daemon.js`: 43, and 15 of them read its text; after the cutover it is `test\fixtures\legacy-daemon\daemon\daemon.js`. 11 take `src` out of the git history of `terminalus`. Counted by a search over 695 folders [R]; how many turn red is known only from a full gate [A] |
-| `deliver.js`, `spikes\deliver-*` | retired with part 2, not earlier: until then they are the only way into the live app |
+| `deliver.js`, `spikes\deliver-*` | work during step 1 only; retired with step 2. An urgent repair of the live app after it is made from `src-old` |
 | `publish.sh`, `kermach-public` | retired: the change is already in `kermach`; a release is a tag (`docs/stable-release.md` on `stable-01`) |
 | `build\` of `terminalus` | retired; the installer is built in `kermach` |
 | `mac.yml` of `terminalus` | builds from `src/package-lock.json` with npm [R]; `kermach` has `pnpm-lock.yaml`. It breaks; the Mac line is to be built from `kermach` |
@@ -46,7 +47,8 @@ see the old app, not stop it and not warn. So the old one is stopped by hand.
 3. **The installer**, default folder. Start; the tabs come back, Claude with `--resume`.
 4. **The window «Автоматизации» is opened once.** Only opening it compares the tasks with the place of the program and writes
    them again [R]; a start alone does not. Until then a task would start the **old** program on the live data. Then
-   look in the Scheduler: both tasks name the new path. Enable what was enabled.
+   look in the Scheduler: both tasks name the new path. The program puts back its own on/off state: `a-51b89b9d` is off in it
+   and stays off, `a-c8042108` is on and is enabled again [R].
 5. **The taskbar:** unpin the old icon (it points to `D:\TERMINALUS\app\Kermach.exe`) [R], pin the new one. Clicking the old
    one by habit would open the old program on the same data.
 6. **Check:** `hooks-settings.json` and `codex-hook.json` in the data folder name the new path (both name the old one now

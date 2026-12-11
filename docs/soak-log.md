@@ -134,7 +134,7 @@ every build. The memory line names the number of live terminals. Since D-013 a r
 | 09.12.2026 13:34 | 1.3 h | several Claude tabs (16 terminals opened since 08.12 15:35, over two daemons) | 108.3 MB | 135.3 MB | 355 | `next-v1.0.9-5`, installed |
 | 09.12.2026 22:09 | 9.9 h | 7 live terminals (`list`), all Claude | 113.4 MB | 204.8 MB | 393 | `next-v1.0.9-5`, installed |
 | 10.12.2026 22:47 | 34.5 h | 6 live terminals (`list`), all Claude | 115.1 MB | 205.1 MB | 374 | `next-v1.0.9-5`, installed |
-| 11.12.2026 12:10 | 47.9 h | 2 live terminals (`main.log` at 00:53, not `list`); the window was closed, the machine slept 00:53–11:46 | 81.5 MB | 144.7 MB | 298 | `next-v1.0.9-5`, installed |
+| 11.12.2026 12:10 | 47.9 h | 2 live terminals (`list`, at 12:45), both Claude; the window closed, the machine slept 00:53–11:46 | 81.5 MB | 144.7 MB | 298 | `next-v1.0.9-5`, installed |
 
 ## Days
 
@@ -235,7 +235,8 @@ every build. The memory line names the number of live terminals. Since D-013 a r
   handles 374 → 298. The program was quit at 00:53:22 and `main.log` shows a clean exit («process exit 0»); the daemon
   and the holder of the tray icon stayed, as they must with two tabs alive. The line «a clean exit» waits for a quit
   with no tabs. The machine slept from 00:53:48 to 11:46:51 and the daemon outlived it; no tab was used after it yet, so
-  «sleep and wake» is not ticked.
+  «sleep and wake» is not ticked. In `daemon.log` of 10.12–11.12 there is no line of D-010, no «упал», no
+  «не записал ключ канала».
 - **10.12.2026, `688ff5d` does not touch the soak** (`docs/answers-03-r34.md` §2 (4)). The installer of `release-win`
   48631748063 (`688ff5d`) was unpacked beside the one of `-6` and compared file by file, 5428 files each.
   `dist/daemon-next.cjs` is **byte for byte the same**, sha256

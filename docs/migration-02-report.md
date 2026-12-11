@@ -3199,7 +3199,7 @@ the real names). "The quarantine list is empty" in "Current state" was wrong and
    fast-forward a push or a pull request to `main` would start no check, and required checks would never report. It is one
    line in each of three places; it was not changed, because it belongs to the merge.
 
-## 36. Answers r35 §3: the branch lists, the plan for decision 3, the stable pipeline, the update test (11.12, 13:00 local)
+## 36. Answers r35 §3: the branch lists, the plan for decision 3, the stable pipeline, the update test (11.12, 12:50 local)
 
 **What waits for the owners is at the end.** Nothing is merged, no tag was made, nothing was changed in `D:\TERMINALUS`.
 
@@ -3232,9 +3232,11 @@ a release is made.
 - **Found and repaired: a file of the old Electron stayed for ever.** `dxil.dll` is in Electron 44 and not in 45. After an
   update from 1.0.9 it stayed in the program folder and kept the folder after an uninstall. The installer now takes it away,
   and the test compares the folder with a clean install. The first run was red on this, the next one green.
+  The files of all releases 1.0.0–1.0.9 were compared with the new build: `dxil.dll` is the only one left over.
 - **Green** on `ab6d43d`: `release-stable` 48771724776, `release-win` 48771749689. On the last commit `2e7e4ee` (one word in a
   branch list): `release-stable` 48774007171 and `ci` 48774001525.
-- **Not run:** the step that makes the draft, and the check of the tag against the number. Both need a tag.
+- **Not run:** the pattern of the tags, the check of the tag against the number, and the step that makes the draft. All three need
+  a tag.
 
 **4. Both branches together.** On `stable-01` alone the stable app still starts the legacy daemon; what the users get shows only
 after the cutover. So I merged the two on a trial branch, `trial/cutover-stable` (`e88858b`, **not to be merged**), and ran
@@ -3248,7 +3250,8 @@ replaces `-6`, so it comes after the full day on `-6`. The installer is kept by 
 **6. Found, not repaired.** `build/update-stop.js` knows a daemon by the folder `daemon\`; the Effect daemon lies in `dist\`. Read in
 the code, not tried: when the installer can connect to the daemon, all is well (the tests show it). When it cannot, it kills
 the Effect daemon at once as "the program", without its tree, where the legacy one gets 5 seconds and is then killed with its
-tree. One expression; I propose to repair it on `cutover-03`.
+tree. One expression; I propose to repair it on `cutover-03`. The same is in `-6`, so it holds for the install of `-6` over `-5`
+as well; the test of every `-N` passed that way with the connection there.
 
 **7. The soak** (`soak-log.md`). At 12:10 the installed build was still `-5`. The daemon runs 47.9 h and outlived a sleep of 11 hours;
 with 2 tabs left private memory went down from 205.1 to 144.7 MB.

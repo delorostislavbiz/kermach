@@ -35,9 +35,8 @@ Three things were missing at the same time:
 | Real names | the installed app gets no pipe and no data folder from the test and must find its own, with and without a stable side on the machine | `build/smoke-install.cjs`, only on a runner | a tag `next-v*`, a push that touches the installer or the daemon |
 | Leftover guard | no process started by the tests is alive and no `kermach-golden-*` folder stayed in the temp dir | `scripts/leftover-guard.cjs`, last step of every test job | every push |
 
-"Every push" means every push to `kermach-next` that touches more than documents: `ci.yml` and `release-win.yml` name
-that branch, and nothing else starts them but a tag or a hand. The branch lists have to name `main` before it takes
-over (`docs/fact-b-stable-release.md`).
+"Every push" means every push to `main` or `kermach-next` that touches more than documents: `ci.yml` and `release-win.yml`
+name these two branches (since 11.12.2026), and nothing else starts them but a tag or a hand.
 
 Why the isolation and the real names are gates of their own: on 06.12.2026 a lost pair of lines sent `shutdown` from a
 test to the daemon the owner worked in, and five prereleases passed every check of the installer while their daemon
