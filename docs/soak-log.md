@@ -11,7 +11,7 @@ read by the executor and written under «Days». The journals: next — `%APPDAT
 
 ### 1. At the install, before anything else: the three channel lines
 
-- [ ] **Stable running** — once, not on every build (answers r32 §2). With the stable app open, install the build
+- [x] (11.12, `-7` over `-5`) **Stable running** — once, not on every build (answers r32 §2). With the stable app open, install the build
       over the running Kermach-Next (`-6` over `-5`) and open a terminal in Kermach-Next.
       Look at: the tab opens; the next `daemon.log` has a new daemon that says «слушаю» on `kermach-next-<user>`;
       the stable `daemon.log` has no line of that daemon.
@@ -46,11 +46,11 @@ read by the executor and written under «Days». The journals: next — `%APPDAT
 - [ ] Sleep and wake of the machine: the tabs answer after it.
 - [x] (09.12, on `-5`) An hour of cache warm on a Claude tab: no two lines «прогрев кеша, …» for the same tab closer together than
       the warm term of that tab. Two such lines are a finding.
-- [ ] An update over a running daemon: the installer is run over the running app (installing `-5` again counts);
+- [x] (11.12, `-5` on the legacy daemon → `-7`) An update over a running daemon: the installer is run over the running app (installing `-5` again counts);
       the tabs return when the app is opened.
-- [ ] Stop All.
+- [x] (11.12, on `-5`) Stop All.
 - [ ] Stop of the daemon from the tray.
-- [ ] A clean exit: after quitting the app `main.log` shows a clean exit and no `Kermach-Next` process is left.
+- [x] (11.12, on `-5`) A clean exit: after quitting the app `main.log` shows a clean exit and no `Kermach-Next` process is left.
 - [ ] The two apps side by side (answers r32 §2), three things: (1) «stable running» of group 1, done once with the
       install of `-6` over `-5`; (2) the step of `smoke-install` on the real names, which runs on every tag;
       (3) every time a scheduler task of the owner starts the stable app with `--automation` while Kermach-Next
@@ -248,6 +248,24 @@ every build. The memory line names the number of live terminals. Since D-013 a r
   with no tabs. The machine slept from 00:53:48 to 11:46:51 and the daemon outlived it; no tab was used after it yet, so
   «sleep and wake» is not ticked. In `daemon.log` of 10.12–11.12 there is no line of D-010, no «упал», no
   «не записал ключ канала».
+- **11.12.2026 evening, `-5` → `-7` by hand, with the stable app open** (local time; the journals are in UTC, one hour
+  less). Four lines of the checklist are ticked by it.
+  - **Stop All and a clean exit.** At 18:32:49 the window did «полная остановка»: daemon 18268 with 2 tabs left in 1.3 s,
+    «process exit 0». The app opened again at 18:32:54 with no tab and was quit at 18:33:04 with «process exit 0»; its
+    daemon 33888 left by idle at 18:33:14. At 18:50:10 the installer found 0 processes in the program folder.
+  - **The update.** `-5` was installed again (`/S`, code 0, `daemon/daemon.js` in place) and opened with
+    `KERMACH_DAEMON_IMPL=legacy`: daemon 33520 is `resources\app\daemon\daemon.js --channel next`. The owner opened
+    in RADIOPULS two Claude tabs and a shell, and wrote to each Claude. `2-Kermach-Next-7.exe /S /CLOSEAPP` at 18:59: the
+    daemon was asked to stop and left in 1.2 s; «установлена версия» at 18:59:57; the program was started again and
+    the Effect daemon 28744 (`dist/daemon-next.cjs`) says «слушаю» on `kermach-next-<user>` at 18:59:58.
+  - **The tabs came back** (the owner's screenshot): Claude, Claude 2 and the shell are in the window, and the first
+    Claude shows its conversation. The installer of `-7` killed the three consoles before the shutdown, so the daemon
+    saw «вкладок 1» and kept one description of three: §37.4, repaired by pull request 5, not in `-7`. The window
+    took the tabs from its own list, `tabs\<project>.json`.
+  - **Stable running.** The stable app was open all along: its daemon 25460 listened on `kermach-<user>` from 14:29
+    to 20:13, when the owner closed it. The stable `daemon.log` has no line of 33520 or 28744.
+  - Still open in group 3: real Codex tabs, the window closed and opened, sleep and wake, stop of the daemon from the
+    tray, a Windows notification.
 - **10.12.2026, `688ff5d` does not touch the soak** (`docs/answers-03-r34.md` §2 (4)). The installer of `release-win`
   48631748063 (`688ff5d`) was unpacked beside the one of `-6` and compared file by file, 5428 files each.
   `dist/daemon-next.cjs` is **byte for byte the same**, sha256

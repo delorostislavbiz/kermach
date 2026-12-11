@@ -165,9 +165,11 @@ After:
       update, `daemon.js` gone, the Effect daemon started by the window, the description of the old tab kept in
       `sessions.previous.json`, a new tab answers. An update from the stable 1.0.9 belongs to the stable pipeline
       (`docs/fact-b-stable-release.md`).
-- [ ] **The tabs coming back in the window** after that update. The window takes them from its own list
+- [x] **The tabs coming back in the window** after that update. The window takes them from its own list
       (`main/tabs.js`), and the tab of the smoke test is opened by a client, not by a window, so the test cannot see it.
       To be seen by hand, once: a build on the legacy daemon with a tab, the update, the tab is offered back.
+      **Seen on 11.12.2026:** `-5` on the legacy daemon with three tabs, updated to `-7`: all three are back
+      (`docs/soak-log.md`, «Days», 11.12 evening).
 - [x] 6 stays as it is.
 
 ## 5. The gates of the cutover commit
