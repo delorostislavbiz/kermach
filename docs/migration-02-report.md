@@ -1,9 +1,9 @@
 # Migration 02 — report
 
-**Read "Current state" first: it is the only part kept up to date.** Sections 1–37 below are historical snapshots,
+**Read "Current state" first: it is the only part kept up to date.** Sections 1–38 below are historical snapshots,
 left in the order they were written (02.12–11.12.2026); where they disagree with "Current state", it wins.
 The plan in force is `docs/plan-migration-03.md`. Ukrainian: `migration-02-report.uk.md`.
-Decisions: `docs/adr/0001…0004`; 0005 and 0006 are drafts. Intended differences from legacy: `docs/divergence-register.md`.
+Decisions: `docs/adr/0001…0005`; 0006 is a draft. Intended differences from legacy: `docs/divergence-register.md`.
 
 ## Current state — 11.12.2026
 
@@ -14,8 +14,8 @@ The state of 03.12 that stood here is in the history of this file (`git log -p d
 | Toolchain (pnpm hoisted, Vite+, TypeScript 7, Electron pinned), installer, CI, channel `next` | done |
 | Which daemon starts | channel `next`: the Effect daemon (`dist/daemon-next.cjs`), `KERMACH_DAEMON_IMPL=legacy` switches back. Stable channel: the legacy daemon, as before. The rule is `daemon/client.js` `daemonEntry()`. On the branch `cutover-03` the Effect daemon is the only one |
 | The Effect daemon | plan 03 S1–S9 are behind (report §14–§29): a tab is data and one pure `update`; every tab owns a `Scope`; layers `DaemonLive` / test services; `Schema` at the hook and `sessions.json` edges; the time rules on the clock of Effect; no empty `catch`, no `new Promise`, no platform timer outside `infra/` (counted by `test/unit/layers.test.mts`) |
-| The plan | S10, first half: the soak. The cutover (second half of S10) is prepared on the branch `cutover-03`, green, not merged (§35); the stable pipeline on `stable-01`, green, not merged (§36). The order from 11.12 is `docs/answers-03-r36.md` §5: the branch goes to `main`, then `cutover-03` by a pull request, `-7`, `stable-01`, the draft of 1.1.0, S11. TERMINALUS becomes an archive. What the return to `main` needs: `docs/fact-a-live-app.md`, `docs/fact-b-stable-release.md`, `docs/plan-decision-3.md` |
-| The soak | `next-v1.0.9-5` installed on 08.12 at 07:57 local; the clock runs from there (§32). One finding, the key of the channel (08.12 15:32), fixed as D-013 in `fc94aa1` (§33); `next-v1.0.9-6` carries it: published on 09.12, not installed yet. The full day on `-6` is waived (`docs/answers-03-r36.md` §1): the owner installs `-6`, does the update test and the once-lines on the cutover build; the soak goes on on `-7` after the merge (§37) |
+| The plan | S10, first half: the soak. The cutover (second half of S10) is prepared on the branch `cutover-03`, green, not merged (§35); the stable pipeline on `stable-01`, green, not merged (§36). The order from 11.12 is `docs/answers-03-r37.md` §5: `kermach-next` is in `main` (`0c37ae3`), then `cutover-03` by a pull request, `-7`, `stable-01`, the draft of 1.1.0, S11. TERMINALUS becomes an archive. What the return to `main` needs: `docs/fact-a-live-app.md`, `docs/fact-b-stable-release.md`, `docs/plan-decision-3.md` |
+| The soak | `next-v1.0.9-5` installed on 08.12 at 07:57 local; the clock runs from there (§32). One finding, the key of the channel (08.12 15:32), fixed as D-013 in `fc94aa1` (§33); `next-v1.0.9-6` carries it: published on 09.12, not installed yet. The verdict is given on 11.12, on `-5` (`docs/answers-03-r37.md` §1); `-6` is not installed. The update test and the open once-lines are done on `-7` and gate 1.1.0 (§38) |
 
 ### The channel defect and its fix, in five lines
 
@@ -3321,3 +3321,24 @@ it does not bind admins. What follows from it for §2 and §4 of the answers:
 2. The owner: `-6` over `-5`, the update test, the once-lines. At 14:30 `-6` was not installed yet.
 3. The owner: the archive is an end, not a pause; the push of the six branches.
 4. Yes or no: point 4 (`OpenConsole`), point 5 (`paths-ignore`).
+
+## 38. Answers r37 §3: `cutover-03` ready to merge, the reference sources (11.12, 17:40 local)
+
+**1. `main` has the migration.** The owner pushed `kermach-next` into it, `da4fc02..0c37ae3`, a fast-forward. Green on `main`: `ci` 48822993795,
+`release-win` 48822993703.
+
+**2. `cutover-03`**: `kermach-next` merged into it without a conflict (`15e6adc`); `5c07ce6` on top of it:
+
+- ADR 0005 is accepted, 11.12; the verdict with its two exceptions is in `soak-log.md`; the lines of `cutover-checklist.md` are ticked.
+- `pull_request` in `ci.yml` has no `paths-ignore`; `push` keeps it.
+- `update-test-legacy-to-cutover.md` goes from `-5` to `-7`. The sha256 is filled in when the tag is built.
+- Green on `5c07ce6`: `ci` 48823337732, `release-win` 48823344560. What follows it on the branch is documents; the pull request runs the
+  checks again.
+
+**3. The reference sources** are cloned beside the working copy: `docs/for-context.md`, with their commits.
+
+**4. One line of the checklist is still open** (`cutover-checklist.md` §0): the rule that a working tree has to be told its channel came to `main`
+as it is. `pnpm start` from a clone of `main` stops until `KERMACH_CHANNEL` is set. I leave it so unless the owners say otherwise.
+
+**5. Next.** The owner opens the pull request and merges it when it is green; the rulesets; the tag `next-v1.0.9-7`. After the merge I bring
+`OpenConsole` and then `stable-01` to `main`, each as a pull request. `kermach-next` takes no new commits.
