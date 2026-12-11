@@ -14,7 +14,7 @@ are then ticked in ordinary use of `-7`.
 1. The installer of the release. In PowerShell:
    `gh release download next-v1.0.9-7 -R delorostislavbiz/kermach -p Kermach-Next-Setup.exe -D $HOME\Downloads\next-7`
    Its sha256 is in the notes of the release; `Get-FileHash $HOME\Downloads\next-7\Kermach-Next-Setup.exe` must say the same:
-   *filled in when the tag is built*.
+   `B8454B50D6A2A3173BB62BFACABAE4704EFACE9234E8F508761E2937652BCF8C` (run 48831296990, commit `f1cd630`).
 2. In Kermach-Next: let the agents finish, then «Остановить всё». The icon by the clock is gone.
 
 ## The old daemon
