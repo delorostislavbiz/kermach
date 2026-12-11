@@ -58,6 +58,21 @@ Kermach-Next stays installed as the bench for development builds; nothing to do 
 
 ## 2. For the executor now (documents only, each as a pull request)
 
+0. **First, its own pull request: a documents-only pull request runs no heavy checks.**
+
+   Plain `paths-ignore` cannot come back on `pull_request`. `checks` and `golden` are required, and a workflow skipped by
+   its paths never reports them, so the pull request would wait for ever. Instead:
+   - `ci.yml` still starts on every pull request. A first light job, `changes`, says whether any file outside `docs/**`
+     and the root `*.md` changed. It takes seconds and uses no third-party action: `git diff --name-only` against the
+     merge base, or `gh pr view --json files`.
+   - `checks` and `golden` need it and run only if something did change. A job skipped by its `if:` reports success
+     under its own name, so the names stay exactly `checks` and `golden`.
+   - Any other file runs everything, `ci.yml` itself and the prompts under `plugins/` included. `push` and
+     `workflow_dispatch` run as now.
+
+   Prove it with two pull requests: one that changes only a `.md` in `docs/` (both checks green within a minute, nothing
+   heavy ran) and one that changes code (the full run). It changes no file of the app, so it may land while the draft
+   is out.
 1. **`soak-log.md` and `cutover-checklist.md`:**
    - the open once-lines move to «the 1.1.0 draft, on the owner's live app»;
    - the line of §38 point 4 is closed as kept on purpose;
@@ -99,7 +114,7 @@ Kermach-Next stays installed as the bench for development builds; nothing to do 
 
 ## 4. Order
 
-1. The user merges these answers (a pull request).
+1. The user merges these answers: a pull request, merged by an owner's bypass so that it does not wait for the full checks.
 2. Rostyslav tags `v1.1.0`, and the draft is built.
 3. Rostyslav moves the live app to it, then two or three days of work.
 4. The executor, in parallel: §2.
