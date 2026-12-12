@@ -1,8 +1,8 @@
 // @ts-check
-// Дела (t1157, фаза f11): файлы .kermach\tasks\kN.md в папке проекта — одно дело или подзадача на файл, подзадача ссылается на родителя полем parent.
-// Устройство — ДЕЛА-устройство.md, разделы (а) и «Дерево любой глубины». Номер — как у «Роадмапа» (board.js create): counter.json плюс
-// самый большой номер среди файлов, новый файл пишется с флагом wx и повтором при занятом номере — окно и агент добавляют дело одновременно.
-// Правка дела меняет только свои строки шапки: остальные байты и концы строк файла не трогаем, git-дифф — одна-две строки.
+// Tasks (t1157, phase f11): .kermach\tasks\kN.md files in the project folder, one task or subtask per file, and a subtask refers to its parent by the parent field.
+// The design is in the Russian-named tasks design .md, section (a) and the "Tree of any depth" section. The number is as in the "Roadmap" (board.js create): counter.json plus
+// the largest number among the files, and a new file is written with the wx flag and retried if the number is taken, since the window and an agent add tasks at the same time.
+// Editing a task changes only its own header lines: the other bytes and line endings of the file are untouched, so the git diff is one or two lines.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -13,17 +13,17 @@ const NAME_RE = /^k(\d{1,6})\.md$/;
 const REF_RE = /^k\d{1,6}$/;
 const KEY_RE = /^([A-Za-z_][\w-]*):([\s\S]*)$/;
 const MAX_SIZE = 256 * 1024;
-/** Поля, у которых « # …» после значения — комментарий человека. */
+/** The fields where " # ..." after the value is a person's comment. */
 const NOTED = ['id', 'section', 'parent', 'order', 'priority', 'due', 'deadline', 'reminders', 'icons', 'color', 'fill', 'status', 'card', 'created', 'closed'];
 const NOTE_RE = /\s+#\s.*$/;
 const STATUS = ['открыто', 'сделано'];
 const ORDER_RE = /^\d{1,9}(?:\.\d{1,6})?$/;
-/** Заголовок комментариев в тексте дела — часть формата файла, на языке файла, как «открыто». */
+/** The comments heading in the task text is part of the file format, in the file's language, like the status word for "open". */
 const COMMENTS = '## Комментарии';
 const PALETTE = ['red', 'orange', 'amber', 'lime', 'green', 'teal', 'cyan', 'blue', 'indigo', 'violet', 'pink', 'gray'];
-/** Поля шапки по порядку: в этом порядке пишет новое дело add. */
+/** The header fields in order: add writes a new task in this order. */
 const HEAD = ['id', 'title', 'section', 'parent', 'order', 'priority', 'due', 'deadline', 'repeat', 'reminders', 'labels', 'icons', 'files', 'color', 'fill', 'status', 'card', 'created', 'closed'];
-/** Поля, которые меняет edit: id, created, status и closed — свои команды. */
+/** The fields that edit changes: id, created, status and closed have their own commands. */
 const EDITABLE = ['title', 'section', 'parent', 'order', 'priority', 'due', 'deadline', 'repeat', 'reminders', 'labels', 'icons', 'color', 'fill', 'card'];
 
 /** @typedef {{ id: string, num: number, file: string, head: Record<string, string>, body: string, error?: string }} Task */
@@ -34,7 +34,7 @@ const stamp = () => { const d = new Date(); return `${dayOf(d)} ${z(d.getHours()
 const list = (/** @type {string} */ v) => { const m = /^\[(.*)\]$/.exec(v.trim()); return (m ? m[1] : v).split(',').map((s) => s.trim()).filter(Boolean); };
 const norm = (/** @type {string} */ s) => s.trim().toLowerCase().replace(/ё/g, 'е');
 
-/** Срок: ГГГГ-ММ-ДД или ГГГГ-ММ-ДД ЧЧ:ММ. Слова («завтра в 10») — этап 2, when.js. @param {string} v */
+/** The due date: YYYY-MM-DD or YYYY-MM-DD HH:MM. Words (Russian "tomorrow at 10") belong to stage 2, when.js. @param {string} v */
 function isDue(v) {
   const m = /^(\d{4})-(\d{2})-(\d{2})(?: ([01]\d|2[0-3]):([0-5]\d))?$/.exec(v);
   if (!m) return false;
@@ -42,17 +42,17 @@ function isDue(v) {
   return d.toISOString().slice(0, 10) === v.slice(0, 10);
 }
 
-/** Проверка значения поля; '' — верно, иначе — почему нет. @param {string} k @param {string} v */
+/** A field value check; '' means correct, otherwise why not. @param {string} k @param {string} v */
 function invalid(k, v) {
   if (v === '') return k === 'title' ? 'название — одна непустая строка' : '';
   if (/[\r\n]/.test(v)) return `${k}: значение — одна строка`;
   if (k === 'parent' && !REF_RE.test(v)) return `parent: нужен номер дела, например k12, а не «${v}»`;
   if (k === 'section' && !/^s\d{1,6}$/.test(v)) return `section: нужен номер раздела, например s1, а не «${v}»`;
-  // Дробный order (t1160): перенос ветки между соседями 1 и 2 ставит 1.5 и правит один файл, соседей не перенумеровывает.
+  // A fractional order (t1160): moving a branch between neighbors 1 and 2 sets 1.5 and edits one file, without renumbering the neighbors.
   if (k === 'order' && !ORDER_RE.test(v)) return `order: число, например 3 или 2.5, а не «${v}»`;
   if (k === 'priority' && !/^[1-4]$/.test(v)) return `priority: 1–4, как p1–p4, а не «${v}»`;
   if (k === 'due' && !isDue(v)) return `due: дата ГГГГ-ММ-ДД или ГГГГ-ММ-ДД ЧЧ:ММ, а не «${v}». Слова вроде «завтра» команда поймёт на этапе 2`;
-  // t1185: дедлайн — отдельная дата, «когда должно быть готово»; срок (due) — «когда браться», повтор двигает только срок.
+  // t1185: the deadline is a separate date, "when it must be done"; the due date (due) is "when to start", and a repeat moves only the due date.
   if (k === 'deadline' && (!isDue(v) || v.length !== 10)) return `deadline: дата ГГГГ-ММ-ДД (без времени), а не «${v}»`;
   if (k === 'reminders') { const bad = list(v).find((x) => !/ \d{2}:\d{2}$/.test(x) || !isDue(x)); if (bad) return `reminders: ГГГГ-ММ-ДД ЧЧ:ММ, а не «${bad}»`; }
   if (k === 'icons') { const bad = list(v).find((x) => !/^[a-zA-Z][\w-]{0,31}(?::[a-z]+|:#[0-9a-fA-F]{6})?$/.test(x) || !okColor(x.split(':')[1] || '')); if (bad) return `icons: имя:цвет, например phone:blue, а не «${bad}»`; }
@@ -65,13 +65,13 @@ function invalid(k, v) {
 }
 const okColor = (/** @type {string} */ c) => !c || PALETTE.includes(c) || /^#[0-9a-fA-F]{6}$/.test(c);
 
-/** Папка дел проекта. @param {string} project */
+/** The project's tasks folder. @param {string} project */
 function root(project) {
   if (typeof project !== 'string' || !path.isAbsolute(project)) throw new Error('папка проекта — полный путь');
   return path.join(path.resolve(project), DIR);
 }
 
-/** Папка для записи: .kermach и tasks создаём по одной и проверяем, что не ведут за пределы проекта (как board.js ensureRoot). @param {string} project */
+/** The folder for writing: we create .kermach and tasks one by one and check that they do not lead outside the project (like board.js ensureRoot). @param {string} project */
 function ensureRoot(project) {
   const dir = root(project);
   if (!fs.statSync(path.resolve(project)).isDirectory()) throw new Error(`нет папки проекта ${project}`);
@@ -84,7 +84,7 @@ function ensureRoot(project) {
   return dir;
 }
 
-/** Разбор файла дела: шапка ключ → значение (строка), текст после шапки. @param {string} text */
+/** Parsing a task file: the header key maps to a value (a string), plus the text after the header. @param {string} text */
 function parse(text) {
   const lines = text.replace(/^﻿/, '').split(/\r?\n/);
   if (lines[0].trim() !== '---') return { error: 'нет шапки ---' };
@@ -97,14 +97,14 @@ function parse(text) {
     if (!l.trim() || l.trimStart().startsWith('#')) continue;
     const m = KEY_RE.exec(l);
     if (!m) return { error: `сломанная шапка, строка ${i + 1}: нужно «ключ: значение»` };
-    // Комментарий после значения, как в образце ДЕЛА-устройство.md («parent:   # номер родителя»), значением не считаем —
-    // только у служебных полей, где # не бывает: в названии, повторе, метках « # » — часть текста.
+    // A comment after the value, as in the sample of the Russian-named tasks design .md ("parent:   # the parent number"), is not counted as the value,
+    // and only for service fields where # does not occur: in the title, repeat and labels " # " is part of the text.
     head[m[1]] = NOTED.includes(m[1]) ? m[2].replace(NOTE_RE, '').trim() : m[2].trim();
   }
   return { head, body: lines.slice(close + 1).join('\n').trim() };
 }
 
-/** Все дела папки, по номеру. Битый файл — дело с error, его видно в списке, но не правим. @param {string} project @returns {Task[]} */
+/** All tasks of the folder, by number. A corrupted file is a task with error, visible in the list but not edited. @param {string} project @returns {Task[]} */
 function read(project) {
   const dir = root(project);
   /** @type {string[]} */
@@ -129,24 +129,24 @@ function read(project) {
   return out.sort((a, b) => a.num - b.num);
 }
 
-/** Следующий номер: counter.json или самый большой файл, что больше, плюс один; счётчик записывается сразу. @param {string} dir @param {Task[]} all */
+/** The next number: counter.json or the largest file, whichever is greater, plus one; the counter is written at once. @param {string} dir @param {Task[]} all */
 function nextNum(dir, all) {
   const file = path.join(dir, 'counter.json');
   /** @type {Record<string, number>} */
   let c = {};
-  try { const j = JSON.parse(fs.readFileSync(file, 'utf8')); if (j && typeof j === 'object') c = j; } catch { /* нет или битый — по файлам */ }
+  try { const j = JSON.parse(fs.readFileSync(file, 'utf8')); if (j && typeof j === 'object') c = j; } catch { /* missing or corrupted, so go by files */ }
   const n = Math.max(Number.isInteger(c.k) ? c.k : 0, ...all.map((t) => t.num), 0) + 1;
   const obj = { ...{ k: 0, s: 0 }, ...c, k: n };
   save(file, `{ ${Object.entries(obj).map(([k, v]) => `${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(', ')} }\n`);
   return n;
 }
 
-/** Запись через временный файл и переименование: читающий не видит полфайла. @param {string} file @param {string} text */
+/** Writing through a temporary file and a rename: a reader does not see half a file. @param {string} file @param {string} text */
 function save(file, text) {
   const tmp = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.tmp`);
-  // Временный не записался (кончилось место) — старый файл не трогаем и бросаем ошибку (t1573): прямая запись обрезала бы его.
+  // If the temporary file was not written (out of space), we leave the old file and throw an error (t1573): a direct write would truncate it.
   try { fs.writeFileSync(tmp, text, 'utf8'); } catch (e) { try { fs.unlinkSync(tmp); } catch {} throw e; }
-  // Переименование не прошло (файл держит другая программа) — пишем прямо: место есть, временный записан целиком.
+  // If the rename failed (another program holds the file), we write directly: there is space, since the temporary file was fully written.
   try { fs.renameSync(tmp, file); } catch {
     try { fs.unlinkSync(tmp); } catch {}
     fs.writeFileSync(file, text, 'utf8');
@@ -154,8 +154,8 @@ function save(file, text) {
 }
 
 /**
- * Новое дело или подзадача (parent). Возвращает номер kN.
- * @param {string} project @param {Record<string, string>} data title и поля шапки строками; body — описание
+ * A new task or subtask (parent). Returns the number kN.
+ * @param {string} project @param {Record<string, string>} data title and the header fields as strings; body is the description
  */
 function add(project, data) {
   const title = String(data.title || '').trim();
@@ -166,13 +166,13 @@ function add(project, data) {
   const dir = ensureRoot(project);
   let all = read(project);
   if (head.parent && !all.some((t) => t.id === head.parent)) throw new Error(`нет дела ${head.parent} — подзадачу не к чему прицепить`);
-  // Подзадача — в раздел родителя: иначе на экране она висела бы под родителем, а по разделу числилась бы в другом.
+  // A subtask goes into the parent's section: otherwise on screen it would hang under the parent while counting by section in another one.
   if (head.parent && !head.section) head.section = (all.find((t) => t.id === head.parent) || { head: {} }).head.section || '';
   const body = String(data.body || '').trim();
   for (let tries = 0; ; tries++) {
     const n = nextNum(dir, all);
     const id = `k${n}`;
-    // order — в конец своих соседей; считаем на каждом круге: сосед мог появиться в тот же миг.
+    // order goes to the end of its neighbors; we count on every round, since a neighbor could have appeared at that very moment.
     if (!data.order) head.order = String(Math.max(0, ...all.filter((t) => (t.head.parent || '') === head.parent && (t.head.section || '') === head.section).map((t) => +t.head.order || 0)) + 1);
     const lines = ['---', `id: ${id}`, ...HEAD.slice(1).map((k) => (head[k] ? `${k}: ${shown(k, head[k])}` : `${k}:`)), '---'];
     if (body) lines.push(body);
@@ -183,10 +183,10 @@ function add(project, data) {
   }
 }
 
-/** Списки — в скобках, как в образце: labels: [звонки]. @param {string} k @param {string} v */
+/** Lists go in brackets, as in the sample: labels: [calls] (the sample label is a Russian word). @param {string} k @param {string} v */
 const shown = (k, v) => (['reminders', 'labels', 'icons', 'files'].includes(k) ? `[${list(v).join(', ')}]` : v);
 
-/** Дело по номеру или ошибка. @param {Task[]} all @param {string} ref */
+/** A task by number, or an error. @param {Task[]} all @param {string} ref */
 function find(all, ref) {
   const t = all.find((x) => x.id === ref);
   if (!t) throw new Error(`нет дела ${ref}`);
@@ -195,8 +195,8 @@ function find(all, ref) {
 }
 
 /**
- * Правка полей шапки на месте: меняется только строка поля, нет строки — добавляется перед закрывающей ---.
- * Остальные байты файла, комментарии в шапке и концы строк остаются, поэтому дифф — по строке на поле.
+ * Editing header fields in place: only the field's line changes, and if there is no line, one is added before the closing ---.
+ * The other bytes of the file, the comments in the header and the line endings stay, so the diff is a line per field.
  * @param {Task} t @param {Record<string, string>} set
  */
 function patch(t, set) {
@@ -208,7 +208,7 @@ function patch(t, set) {
     const line = v ? `${k}: ${shown(k, v)}` : `${k}:`;
     const at = parts.findIndex((l, i) => i > 0 && i < close && i % 2 === 0 && KEY_RE.test(l) && /** @type {RegExpExecArray} */ (KEY_RE.exec(l))[1] === k);
     if (at >= 0) {
-      // Комментарий после значения сохраняем: человек его написал.
+      // We keep the comment after the value: the person wrote it.
       const note = NOTED.includes(k) ? /(\s+#\s.*)$/.exec(parts[at]) : null;
       parts[at] = line + (note ? note[1] : '');
     } else parts.splice(close, 0, line, eol);
@@ -216,7 +216,7 @@ function patch(t, set) {
   save(t.file, parts.join(''));
 }
 
-/** Правка полей дела. @param {string} project @param {string} ref @param {Record<string, string>} set */
+/** Editing a task's fields. @param {string} project @param {string} ref @param {Record<string, string>} set */
 function edit(project, ref, set) {
   const all = read(project);
   const t = find(all, ref);
@@ -231,7 +231,7 @@ function edit(project, ref, set) {
   }
   if (clean.parent) {
     if (!all.some((x) => x.id === clean.parent)) throw new Error(`нет дела ${clean.parent}`);
-    // Родитель не может оказаться внутри своей же ветки: получилась бы петля.
+    // A parent cannot end up inside its own branch: that would make a loop.
     for (let p = clean.parent, i = 0; p && i < all.length + 1; p = (all.find((x) => x.id === p) || { head: {} }).head.parent || '', i++) {
       if (p === ref) throw new Error(`${clean.parent} — внутри ветки ${ref}: получилась бы петля`);
     }
@@ -241,10 +241,10 @@ function edit(project, ref, set) {
 }
 
 /**
- * Следующий срок повторяющегося дела после due. '' — повтор не понят. Разбор — when.js (ru, uk, en, de).
- * Обычный повтор шагает от due один раз, как на этапе 1: «каждый месяц» от 31.01 — 28.02, даже если 28.02 уже прошло.
- * Повтор с «!» («каждый! день», «ежедневно!») — от сегодня, как у Todoist «every!».
- * @param {string} repeat @param {string} due ГГГГ-ММ-ДД[ ЧЧ:ММ]
+ * The next due date of a recurring task after due. '' means the repeat was not understood. Parsing is in when.js (ru, uk, en, de).
+ * An ordinary repeat steps from due once, as in stage 1: Russian "every month" from 31.01 gives 28.02, even if 28.02 has already passed.
+ * A repeat with "!" (Russian "every! day", "daily!") counts from today, like Todoist "every!".
+ * @param {string} repeat @param {string} due YYYY-MM-DD[ HH:MM]
  */
 function nextDue(repeat, due) {
   const rule = when.ruleOf(repeat);
@@ -254,8 +254,8 @@ function nextDue(repeat, due) {
 }
 
 /**
- * Отметить сделанным. Повторяющееся — сдвиг due на следующий раз, файл остаётся открытым.
- * Открытые подзадачи без all — ошибка с их числом: ветку молча не закрываем.
+ * Mark as done. A recurring task shifts due to the next time, and the file stays open.
+ * Open subtasks without all give an error with their count: we do not close a branch silently.
  * @param {string} project @param {string} ref @param {{ all?: boolean }} [o]
  * @returns {{ id: string, repeat?: string, due?: string, closed: string[] }}
  */
@@ -270,7 +270,7 @@ function done(project, ref, o = {}) {
     const next = nextDue(t.head.repeat, t.head.due);
     if (!next) throw new Error(`${ref}: не понял повтор «${t.head.repeat}»`);
     patch(t, { due: next });
-    // t1164: у повторяющегося файл остаётся, в журнал — строка с прежним сроком: «Отменить» вернёт его.
+    // t1164: a recurring task's file stays, and the journal gets a line with the previous due date: "Undo" will restore it.
     journal(project, stamp(), t, `сделано, повтор: ${t.head.due} → ${next}`);
     return { id: ref, repeat: t.head.repeat, due: next, was: t.head.due, closed: [] };
   }
@@ -281,17 +281,17 @@ function done(project, ref, o = {}) {
   return { id: ref, closed };
 }
 
-// ---- t1185, этап 10: файлы к делу. Копия лежит в .kermach\tasks\files\kN\имя, имена — в поле files шапки. ----
+// ---- t1185, stage 10: files for a task. The copy lies in .kermach\tasks\files\kN\name, and the names are in the files header field. ----
 const MAX_FILE = 25 * 1024 * 1024;
 const MAX_FILES = 20;
 
-/** Файлы дела: имена из шапки. @param {Task} t */
+/** A task's files: the names from the header. @param {Task} t */
 const filesOf = (t) => list(t.head.files || '');
 
 /**
- * Приложить файл к делу: копия в files\kN\, имя — в шапку. Исходный файл не трогаем. Знаки / \ : * ? " < > | , [ ] в имени заменяются на _;
- * то же имя уже есть — «имя (2).ext». До 20 файлов на дело, файл до 25 МБ.
- * @param {string} project @param {string} ref @param {string} src полный путь к файлу @returns {string} имя вложения
+ * Attach a file to a task: a copy goes to files\kN\, and the name goes into the header. The source file is untouched. The characters / \ : * ? " < > | , [ ] in the name are replaced with _;
+ * if the same name exists, "name (2).ext". Up to 20 files per task, and a file up to 25 MB.
+ * @param {string} project @param {string} ref @param {string} src the full path to the file @returns {string} the attachment name
  */
 function attach(project, ref, src) {
   const t = find(read(project), ref);
@@ -314,15 +314,15 @@ function attach(project, ref, src) {
 }
 
 /**
- * Имя вложения — только имя файла в files\kN: шапку дела можно поправить руками или прислать в чужом репозитории,
- * и «..\важное.txt» в поле files открыло бы или удалило файл вне папки вложений (ревью Codex 21.10). @param {string} name
+ * An attachment name is only a file name in files\kN: a task header can be edited by hand or arrive in a foreign repository,
+ * and a name like "..\important.txt" (in Russian) in the files field would open or delete a file outside the attachments folder (Codex review 21.10). @param {string} name
  */
 function plainName(name) {
   const n = String(name);
   if (!n || n === '.' || n === '..' || /[\\/:]/.test(n) || path.basename(n) !== n) throw new Error(`не имя файла вложения: «${n}»`);
 }
 
-/** Путь к вложению дела; имени нет в шапке — ошибка (окно не откроет произвольный файл). @param {string} project @param {string} ref @param {string} name */
+/** The path to a task's attachment; if the name is not in the header, an error (the window will not open an arbitrary file). @param {string} project @param {string} ref @param {string} name */
 function filePath(project, ref, name) {
   const t = find(read(project), ref);
   if (!filesOf(t).includes(String(name))) throw new Error(`у ${ref} нет файла «${name}»`);
@@ -330,29 +330,29 @@ function filePath(project, ref, name) {
   return path.join(root(project), 'files', ref, String(name));
 }
 
-/** Убрать вложение: имя из шапки и копия. Исходный файл человека остаётся там, откуда его брали. @param {string} project @param {string} ref @param {string} name */
+/** Remove an attachment: the name from the header and the copy. The person's source file stays where it was taken from. @param {string} project @param {string} ref @param {string} name */
 function detach(project, ref, name) {
   const t = find(read(project), ref);
   const have = filesOf(t);
   if (!have.includes(String(name))) throw new Error(`у ${ref} нет файла «${name}»`);
   plainName(name);
   patch(t, { files: have.filter((x) => x !== name).join(', ') });
-  try { fs.unlinkSync(path.join(root(project), 'files', ref, String(name))); } catch { /* копии уже нет — шапка исправлена */ }
+  try { fs.unlinkSync(path.join(root(project), 'files', ref, String(name))); } catch { /* the copy is already gone, and the header is fixed */ }
   return true;
 }
 
-// ---- t1164, этап 8: журнал выполненных, архив через 30 дней, удаление с корзиной, CSV, шаблоны. ----
+// ---- t1164, stage 8: the completed journal, an archive after 30 days, deletion with a trash, CSV, templates. ----
 
-/** Заголовок без кружка: «* » в начале названия, как у Todoist. @param {Task} t */
+/** A title without a circle: "* " at the start of the title, like Todoist. @param {Task} t */
 const headline = (t) => /^\*\s/.test(String(t.head.title || ''));
-/** Журнал месяца: .kermach\tasks\done\ГГГГ-ММ.md. @param {string} project @param {string} month ГГГГ-ММ */
+/** The month's journal: .kermach\tasks\done\YYYY-MM.md. @param {string} project @param {string} month YYYY-MM */
 const journalFile = (project, month) => path.join(root(project), 'done', `${month}.md`);
 const JOURNAL_RE = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}) (k\d{1,6}) (сделано|снова открыто|удалено|возвращено)(.*?)(?: «(.*)»)?(?: #(s\d{1,6}))?$/;
 
 /**
- * Строка в журнал (ДЕЛА-устройство.md, «Выполненные и история»): «2026-10-21 10:12 k12 сделано «Позвонить хостеру…» #s1».
- * what — «сделано», «сделано, повтор: A → B», «снова открыто», «удалено», «возвращено». Дописываем в конец, файл не переписываем.
- * @param {string} project @param {string} at ГГГГ-ММ-ДД ЧЧ:ММ @param {Task} t @param {string} what
+ * A journal line (the Russian-named tasks design .md, "Completed and history"): "2026-10-21 10:12 k12 <done> <Call the hosting provider...> #s1" with Russian words in the angle brackets.
+ * what is one of the Russian words for "done", "done, repeat: A to B", "reopened", "deleted", "returned". We append to the end and do not rewrite the file.
+ * @param {string} project @param {string} at YYYY-MM-DD HH:MM @param {Task} t @param {string} what
  */
 function journal(project, at, t, what) {
   const dir = path.join(ensureRoot(project), 'done');
@@ -364,7 +364,7 @@ function journal(project, at, t, what) {
 
 /** @typedef {{ at: string, id: string, what: string, more: string, title: string, section: string }} Event */
 
-/** Строки журнала месяца. Непонятные строки (правка руками) пропускаем. @param {string} project @param {string} month ГГГГ-ММ @returns {Event[]} */
+/** The month's journal lines. We skip unclear lines (hand edits). @param {string} project @param {string} month YYYY-MM @returns {Event[]} */
 function journalOf(project, month) {
   let text = '';
   try { text = fs.readFileSync(journalFile(project, month), 'utf8'); } catch { return []; }
@@ -377,21 +377,21 @@ function journalOf(project, month) {
   return out;
 }
 
-/** Месяцы, за которые есть журнал, от новых к старым. @param {string} project */
+/** The months that have a journal, from new to old. @param {string} project */
 function months(project) {
   try { return fs.readdirSync(path.join(root(project), 'done')).map((n) => /^(\d{4}-\d{2})\.md$/.exec(n)).filter(Boolean).map((m) => /** @type {RegExpExecArray} */ (m)[1]).sort().reverse(); } catch { return []; }
 }
 
-/** История дела: строки журнала за все месяцы, по времени. @param {string} project @param {string} ref */
+/** A task's history: the journal lines for all months, by time. @param {string} project @param {string} ref */
 function historyOf(project, ref) {
   return months(project).flatMap((m) => journalOf(project, m)).filter((e) => e.id === ref).sort((a, b) => a.at.localeCompare(b.at));
 }
 
 /**
- * Перенос в журнал (ДЕЛА-устройство.md): сделанное больше days дней назад — файл удаляется, строка «сделано» остаётся в done\ГГГГ-ММ.md.
- * Ветка переезжает целиком: дело — только когда сделаны все его подзадачи и родитель тоже уезжает (или его нет), иначе у открытого
- * родителя поменялся бы счётчик. Строку пишем раньше удаления; нет строки в журнале (закрыто до этапа 8) — дописываем со временем closed.
- * @param {string} project @param {number} [days] @param {Date} [now] @returns {string[]} номера убранных
+ * A move to the journal (the Russian-named tasks design .md): if completed more than days days ago, the file is deleted and the "done" line stays in done\YYYY-MM.md.
+ * A branch moves as a whole: a task moves only when all its subtasks are done and the parent moves too (or has none), otherwise an open
+ * parent's counter would change. We write the line before deletion; if the journal has no line (closed before stage 8), we append it with the closed time.
+ * @param {string} project @param {number} [days] @param {Date} [now] @returns {string[]} the numbers removed
  */
 function archive(project, days = 30, now = new Date()) {
   const all = read(project);
@@ -421,8 +421,8 @@ function archive(project, days = 30, now = new Date()) {
 }
 
 /**
- * Удалить дело с подзадачами. Файлы уезжают в .kermach\tasks\trash\ (не в журнал выполненных): «Отменить» и restore возвращают их.
- * @param {string} project @param {string} ref @returns {string[]} номера удалённых
+ * Delete a task with its subtasks. The files go to .kermach\tasks\trash\ (not to the completed journal): "Undo" and restore bring them back.
+ * @param {string} project @param {string} ref @returns {string[]} the numbers deleted
  */
 function remove(project, ref) {
   const all = read(project);
@@ -440,7 +440,7 @@ function remove(project, ref) {
   return out;
 }
 
-/** Вернуть удалённые из корзины; номер занят новым делом — отказ, ничего не трогаем. @param {string} project @param {string[]} ids */
+/** Return deleted tasks from the trash; if a number is taken by a new task, refuse and touch nothing. @param {string} project @param {string[]} ids */
 function restore(project, ids) {
   const dir = root(project);
   for (const id of ids) {
@@ -458,9 +458,9 @@ function restore(project, ids) {
 }
 
 /**
- * Бэкап раз в день, как у Todoist (21 штука): копия файлов дел, sections.md и counter.json в .kermach\tasks-backup\ГГГГ-ММ-ДД\.
- * Сегодняшний уже есть — ничего не делаем. Журнал done\ и корзину не копируем: они только дописываются. @param {string} project @param {number} [keep]
- * @returns {string} папка нового бэкапа или ''
+ * A backup once a day, like Todoist (21 of them): a copy of the task files, sections.md and counter.json in .kermach\tasks-backup\YYYY-MM-DD\.
+ * If today's already exists, we do nothing. We do not copy the done\ journal and the trash: they are only appended to. @param {string} project @param {number} [keep]
+ * @returns {string} the new backup folder or ''
  */
 function backup(project, keep = 21) {
   const dir = root(project);
@@ -478,7 +478,7 @@ function backup(project, keep = 21) {
   return to;
 }
 
-/** Текст sections.md; файла нет — ''. Другая ошибка чтения (занят, нет прав) бросается, если strict. @param {string} file @param {boolean} [strict] */
+/** The text of sections.md; if there is no file, ''. Another read error (busy, no rights) is thrown if strict. @param {string} file @param {boolean} [strict] */
 function sectionsText(file, strict) {
   try { return fs.readFileSync(file, 'utf8'); } catch (e) {
     if (strict && /** @type {any} */ (e).code !== 'ENOENT') throw e;
@@ -486,18 +486,18 @@ function sectionsText(file, strict) {
   }
 }
 
-/** Строки «- s1 Название» → разделы. @param {string} text */
+/** Lines like "- s1 Title" become sections. @param {string} text */
 const sectionsOfText = (text) => text.split(/\r?\n/)
   .map((l) => /^\s*-\s+(s\d+)\s+(.+?)\s*$/.exec(l)).filter(Boolean).map((m) => ({ id: /** @type {RegExpExecArray} */ (m)[1], name: /** @type {RegExpExecArray} */ (m)[2] }));
 
-/** Разделы проекта по порядку: sections.md, строки «- s1 Название». Для показа: не прочитан — пусто. @param {string} project */
+/** The project's sections in order: sections.md, lines like "- s1 Title". For display: if unread, empty. @param {string} project */
 function sections(project) {
   return sectionsOfText(sectionsText(path.join(root(project), 'sections.md')));
 }
 
 /**
- * Раздел по имени; нет — дописываем строку в sections.md. Файл не прочитан (занят, нет прав) — ошибка, а не новый
- * список из одной строки поверх старого; запись — через временный файл (t1573).
+ * A section by name; if absent, we append a line to sections.md. If the file was not read (busy, no rights), it is an error, not a new
+ * one-line list over the old one; the write goes through a temporary file (t1573).
  * @param {string} project @param {string} name @returns {string} sN
  */
 function sectionOf(project, name) {
@@ -512,9 +512,9 @@ function sectionOf(project, name) {
   return id;
 }
 
-/** Ячейка CSV: в кавычках, если есть запятая, кавычка или перенос. @param {string} v */
+/** A CSV cell: quoted if it has a comma, a quote or a line break. @param {string} v */
 const cell = (v) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
-/** CSV → строки ячеек (кавычки, "" внутри, переносы в кавычках). @param {string} text @returns {string[][]} */
+/** CSV becomes rows of cells (quotes, "" inside, line breaks in quotes). @param {string} text @returns {string[][]} */
 function csvRows(text) {
   const rows = [];
   let row = [], v = '', q = false;
@@ -531,12 +531,12 @@ function csvRows(text) {
   return rows.filter((r) => r.some((x) => x.trim()));
 }
 
-/** Колонки CSV Todoist (help: Format a CSV file to import into Todoist). */
+/** The Todoist CSV columns (help: Format a CSV file to import into Todoist). */
 const CSV_HEAD = ['TYPE', 'CONTENT', 'DESCRIPTION', 'PRIORITY', 'INDENT', 'AUTHOR', 'RESPONSIBLE', 'DATE', 'DATE_LANG', 'TIMEZONE'];
 
 /**
- * Открытые дела проекта (или ветка ref) в CSV Todoist: разделы — строки TYPE=section, подзадачи — INDENT 2, 3…
- * PRIORITY — как у Todoist: 4 — самый высокий (наш p1), 1 — без приоритета. DATE — повтор словами или срок. Выполненные не выгружаем, как Todoist.
+ * The project's open tasks (or the branch ref) as a Todoist CSV: sections are TYPE=section rows, and subtasks are INDENT 2, 3...
+ * PRIORITY is as in Todoist: 4 is the highest (our p1), and 1 is no priority. DATE is a repeat in words or a due date. We do not export completed ones, like Todoist.
  * @param {string} project @param {string} [ref]
  */
 function exportCsv(project, ref) {
@@ -560,10 +560,10 @@ function exportCsv(project, ref) {
 }
 
 /**
- * CSV Todoist (или наш экспорт) → дела проекта. TYPE: task, section; note — комментарий к делу выше; пустые строки пропускаем.
- * INDENT 1 — дело верхнего уровня (или подзадача parent), 2 — его подзадача и т. д. DATE — срок ГГГГ-ММ-ДД[ ЧЧ:ММ] или повтор словами;
- * слова срока («завтра») — when.js. @labels в CONTENT — метки. Ошибку строки не прячем: отказ с номером строки, уже добавленное остаётся.
- * @param {string} project @param {string} text @param {{ parent?: string }} [o] @returns {string[]} номера новых дел
+ * A Todoist CSV (or our export) becomes project tasks. TYPE: task, section; note is a comment on the task above; empty rows are skipped.
+ * INDENT 1 is a top-level task (or a subtask of parent), 2 is its subtask, and so on. DATE is a due date YYYY-MM-DD[ HH:MM] or a repeat in words;
+ * the due words (Russian "tomorrow") are handled by when.js. @labels in CONTENT are labels. We do not hide a row error: it is refused with the row number, and what was already added stays.
+ * @param {string} project @param {string} text @param {{ parent?: string }} [o] @returns {string[]} the numbers of the new tasks
  */
 function importCsv(project, text, o = {}) {
   const rows = csvRows(String(text || ''));
@@ -575,7 +575,7 @@ function importCsv(project, text, o = {}) {
   if (o.parent) find(all, o.parent);
   const top = o.parent || '';
   const get = (/** @type {string[]} */ r, /** @type {string} */ n) => (col(n) >= 0 ? String(r[col(n)] || '').trim() : '');
-  /** @type {string[]} стек родителей по INDENT */
+  /** @type {string[]} a stack of parents by INDENT */
   const stack = [];
   let section = '';
   const out = [];
@@ -616,7 +616,7 @@ function importCsv(project, text, o = {}) {
   return out;
 }
 
-/** Дело и все его подзадачи на любой глубине (без петель). @param {Task[]} all @param {string} ref */
+/** A task and all its subtasks at any depth (without loops). @param {Task[]} all @param {string} ref */
 function branch(all, ref) {
   const kids = children(all);
   const out = [];
@@ -633,7 +633,7 @@ function branch(all, ref) {
   return out;
 }
 
-/** Родитель → дети, по order, потом по номеру. @param {Task[]} all */
+/** A parent maps to children, by order, then by number. @param {Task[]} all */
 function children(all) {
   /** @type {Map<string, Task[]>} */
   const m = new Map();
@@ -643,7 +643,7 @@ function children(all) {
 }
 
 /**
- * Дерево: строки с уровнем. Корни — дела без родителя, с родителем, которого нет, и дела в петле (loop: true) — их не правим, только показываем.
+ * The tree: rows with a level. The roots are tasks without a parent, with a parent that does not exist, and tasks in a loop (loop: true), which we do not edit but only show.
  * @param {Task[]} all @returns {{ t: Task, level: number, loop?: boolean, orphan?: boolean }[]}
  */
 function tree(all) {
@@ -664,7 +664,7 @@ function tree(all) {
     seen.add(t.id);
     for (const c of kids.get(t.id) || []) if (!inLoop(c)) { out.push({ t: c, level }); walk(c, level + 1); }
   };
-  // Корни — по order, как дети (t1160: перенос на верхнем уровне меняет только order).
+  // The roots go by order, like children (t1160: a move at the top level changes only order).
   const roots = [...all].sort((a, b) => (+a.head.order || 0) - (+b.head.order || 0) || a.num - b.num);
   for (const t of roots) {
     const p = t.head.parent || '';
@@ -677,14 +677,14 @@ function tree(all) {
   return out;
 }
 
-/** «сделано/всего» по всем уровням ниже. @param {Task[]} all @param {string} ref */
+/** "done/total" over all levels below. @param {Task[]} all @param {string} ref */
 function counts(all, ref) {
   const b = branch(all, ref).filter((x) => x.id !== ref);
   return { done: b.filter((x) => x.head.status === 'сделано').length, total: b.length };
 }
 
 /**
- * Текст дела → описание и комментарии. Комментарии — строки «- ГГГГ-ММ-ДД ЧЧ:ММ текст» под «## Комментарии» (образец ДЕЛА-устройство.md).
+ * A task's text becomes a description and comments. Comments are lines "- YYYY-MM-DD HH:MM text" under the comments heading (the sample is in the Russian-named tasks design .md).
  * @param {string} body @returns {{ desc: string, comments: { at: string, text: string }[] }}
  */
 function bodyOf(body) {
@@ -698,7 +698,7 @@ function bodyOf(body) {
   return { desc: lines.slice(0, at).join('\n').trim(), comments };
 }
 
-/** Заменить текст после шапки; шапка остаётся байт в байт, концы строк — как в файле. @param {Task} t @param {string} body */
+/** Replace the text after the header; the header stays byte for byte, and the line endings are as in the file. @param {Task} t @param {string} body */
 function writeBody(t, body) {
   const text = fs.readFileSync(t.file, 'utf8');
   const eol = text.includes('\r\n') ? '\r\n' : '\n';
@@ -710,7 +710,7 @@ function writeBody(t, body) {
   save(t.file, head + eol + (b ? b.split(/\r?\n/).join(eol) + eol : ''));
 }
 
-/** Описание дела; комментарии остаются. @param {string} project @param {string} ref @param {string} desc */
+/** A task's description; the comments stay. @param {string} project @param {string} ref @param {string} desc */
 function describe(project, ref, desc) {
   const t = find(read(project), ref);
   const { desc: was } = bodyOf(t.body);
@@ -724,7 +724,7 @@ function describe(project, ref, desc) {
   return true;
 }
 
-/** Комментарий в конец «## Комментарии»; нет раздела — заводим. Автора не пишем: имени человека в настройках нет. @param {string} project @param {string} ref @param {string} text */
+/** A comment at the end of the comments section; if the section is absent, we create it. We do not write an author: the settings have no person's name. @param {string} project @param {string} ref @param {string} text */
 function comment(project, ref, text) {
   const s = String(text || '').replace(/\s+/g, ' ').trim();
   if (!s) throw new Error('пустой комментарий');
@@ -735,7 +735,7 @@ function comment(project, ref, text) {
   return line;
 }
 
-/** Состояние карты «Роадмапа» того же проекта по строке status: в её шапке; '' — файла нет. @param {string} project @param {string} card */
+/** The state of the same project's "Roadmap" card by the status: line in its header; '' means there is no file. @param {string} project @param {string} card */
 function cardStatus(project, card) {
   if (!/^t\d{1,6}$/.test(card)) return '';
   let text = '';
@@ -743,14 +743,14 @@ function cardStatus(project, card) {
   const head = /^﻿?---\r?\n([\s\S]*?)\r?\n---/.exec(text);
   const m = head ? /^status:[ \t]*(.*?)[ \t]*$/m.exec(head[1]) : null;
   if (!m) return '?';
-  // t1888: на доске uk, en, de статус пишется словом её языка (done, fertig) — русское слово даёт разбор карты в board.js; карта не разобралась — слово как есть.
-  try { const c = require('../roadmap/board').oneCard(project, card); if (c && c.status) return c.status; } catch { /* слово как есть */ }
+  // t1888: on a uk, en or de board the status is written in a word of its language (done, fertig), and the card parser in board.js turns it into the Russian word; if the card did not parse, the word as it is.
+  try { const c = require('../roadmap/board').oneCard(project, card); if (c && c.status) return c.status; } catch { /* the word as it is */ }
   return m[1];
 }
 
 /**
- * Дело → карта «Роадмапа» во «Входящих» доски того же проекта (ДЕЛА-устройство.md, пункт д): заголовок — название,
- * «Что сделать» — описание и открытые подзадачи списком, у карты from: kN, у дела card: tN. Возвращает номер карты.
+ * A task becomes a "Roadmap" card in the "Inbox" of the same project's board (the Russian-named tasks design .md, item d): the heading is the title,
+ * "What to do" is the description and the open subtasks as a list, the card has from: kN, and the task has card: tN. Returns the card number.
  * @param {string} project @param {string} ref
  */
 function toCard(project, ref) {
@@ -761,15 +761,15 @@ function toCard(project, ref) {
   const sub = tree(branch(all, ref).filter((x) => x.head.status !== 'сделано')).filter((r) => r.t.id !== ref);
   const what = [bodyOf(t.body).desc, sub.length ? ['Подзадачи:', ...sub.map((r) => `${'  '.repeat(r.level - 1)}- ${r.t.head.title} (${r.t.id})`)].join('\n') : '']
     .filter(Boolean).join('\n\n') || t.head.title;
-  // Лениво: board.js сам зовёт syncCards при закрытии карты, require наверху дал бы круг.
+  // Lazy: board.js itself calls syncCards when a card closes, so a require at the top would create a cycle.
   const card = require('../roadmap/board').create(project, 'card', { title: t.head.title.replace(/[\r\n]+/g, ' '), what, from: ref, source: `дело ${ref}` });
   patch(t, { card });
   return card;
 }
 
 /**
- * Карты закрыли — дела сделаны (ДЕЛА-устройство.md, пункт д): открытое дело с card: tN, у которой status: готово, закрывается
- * веткой целиком, в комментарии «сделано по карте tN». Повторяющееся — срок сдвигается, ссылка на карту снимается. Возвращает номера закрытых.
+ * If cards are closed, tasks are done (the Russian-named tasks design .md, item d): an open task with card: tN whose card has status: done (the Russian word) is closed
+ * as a whole branch, with a comment "done by card tN" (in Russian). A recurring task has its due date shifted and the card link removed. Returns the numbers closed.
  * @param {string} project
  */
 function syncCards(project) {
@@ -777,7 +777,7 @@ function syncCards(project) {
   const out = [];
   for (const t of read(project)) {
     if (t.error || t.head.status === 'сделано' || !t.head.card || cardStatus(project, t.head.card) !== 'готово') continue;
-    // Человек открыл дело снова после закрытия по этой карте — его выбор, второй раз не закрываем.
+    // The person reopened the task after it was closed by this card: that is their choice, and we do not close it a second time.
     if (t.body.includes(`сделано по карте ${t.head.card}`)) continue;
     const r = done(project, t.id, { all: true });
     if (r.due) patch(find(read(project), t.id), { card: '' });
@@ -787,7 +787,7 @@ function syncCards(project) {
   return out;
 }
 
-/** Вернуть в открытые. @param {string} project @param {string} ref */
+/** Return to open. @param {string} project @param {string} ref */
 function reopen(project, ref) {
   const t = find(read(project), ref);
   if (t.head.status !== 'сделано') return false;
@@ -796,15 +796,15 @@ function reopen(project, ref) {
   return true;
 }
 
-/** Число order строкой: до 6 знаков после точки, без хвостовых нулей. @param {number} n */
+/** An order number as a string: up to 6 digits after the point, without trailing zeros. @param {number} n */
 const ordText = (n) => String(Number(n.toFixed(6)));
 
 /**
- * Перенос ветки: дело ref встаёт под parent ('' — верхний уровень) сразу после соседа after ('' — первым).
- * Правится только файл ref: parent, order и section (подзадача — в раздел родителя, верхний уровень — в раздел section).
- * order — середина между соседями, поэтому соседей не трогаем. Петлю (родитель внутри своей ветки) отсекает edit.
+ * Moving a branch: the task ref goes under parent ('' is the top level) right after the neighbor after ('' is first).
+ * Only the file ref is edited: parent, order and section (a subtask goes into the parent's section, and a top-level one into the section section).
+ * order is the midpoint between the neighbors, so we do not touch the neighbors. A loop (a parent inside its own branch) is cut off by edit.
  * @param {string} project @param {string} ref @param {{ parent?: string, after?: string, section?: string }} to
- * @returns {string[]} поменянные поля
+ * @returns {string[]} the fields changed
  */
 function move(project, ref, to) {
   const all = read(project);
@@ -825,12 +825,12 @@ function move(project, ref, to) {
   else if (hi === null) ord = Math.floor(lo) + 1;
   else ord = (lo + /** @type {number} */ (hi)) / 2;
   let text = ordText(ord);
-  // Места между соседями нет (одинаковые order или шесть знаков кончились): тогда как есть, порядок решит номер дела.
+  // There is no room between the neighbors (equal order or the six digits ran out): then as it is, and the task number decides the order.
   if ((lo !== null && +text <= lo) || (hi !== null && +text >= hi)) text = ordText(lo !== null ? lo : 0);
   /** @type {Record<string, string>} */
   const set = { parent, order: text };
   if ((t.head.section || '') !== section) set.section = section;
-  // Бросили на своё же место (тот же родитель, раздел и сосед перед ним) — не правим: дифф пустой.
+  // It was dropped on its own place (the same parent, section and the neighbor before it), so we do not edit: the diff is empty.
   const cur = (children(all).get(t.head.parent || '') || []).filter((x) => t.head.parent || (x.head.section || '') === (t.head.section || ''));
   const k = cur.findIndex((x) => x.id === ref);
   const prev = k > 0 ? cur[k - 1].id : '';
