@@ -1,6 +1,6 @@
 // Pure core (plan 03 S7, step 5.7): the cache warm of a Claude tab (t1826) — whether it is time, what keeps the warm
 // from being sent, the mark at the ♨ icon, the warm turn. Ported from `mayWarm`, `warmBy`, `showWarm`, `missBox` of
-// the class Session (gone since plan 03 S7.9) (Russian comments and ticket numbers kept). No clock, no timers, no process, no screen, no files:
+// the class Session (gone since plan 03 S7.9) (ticket numbers kept). No clock, no timers, no process, no screen, no files:
 // what has to be read — the bottom of the screen, its rows, the version of Claude — is asked through `look`, lazily and
 // in the order the legacy code read it, only after every cheaper condition has passed.
 // The frame of `updated` is finished here, at the point where the mark changes.

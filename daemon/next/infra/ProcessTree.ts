@@ -1,5 +1,5 @@
 // Infrastructure (plan 7.2): stopping the process tree of a terminal. Ported from `killTree` and `terminateGroup` of
-// daemon/daemon.js (Russian comments and ticket numbers kept); what touches the system — the check of the root number,
+// daemon/daemon.js (ticket numbers kept); what touches the system — the check of the root number,
 // taskkill, the signal to a process group — comes in as `deps`, so the branches are unit-tested with fakes
 // (test/unit/infra/process-tree.test.mts).
 import path from 'node:path';

@@ -7,7 +7,7 @@
 // gives it back to `update` at once, before the next command of the list, so the order of the changes and of what
 // is done stays the one the list says. `SpawnWake` is the command with an outcome: after it comes `Spawning`, then
 // `Spawned` and `WakeSpawned`, or `WakeFailed` — in the same turn too.
-// PORTED from the Session class of daemon/daemon.js (Russian comments and ticket numbers kept).
+// PORTED from the Session class of daemon/daemon.js (ticket numbers kept).
 import { tabAgent, tabInfo, type TabDesc, type TabView } from './tab-info.ts';
 import { busyLook, busyResetStep, lookBusyStep, type BusyScreen } from './codex-busy.ts';
 import { BUSY_LOOK_MS, DA1_MS, DA1_REPLY } from './state-rules.ts';

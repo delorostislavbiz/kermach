@@ -1,6 +1,6 @@
 // Pure core (plan 03 S7, step 5.9): input that goes to the process of a tab — what it means for the state of the agent
 // (an answer to a question), the marks of time, the text typed without Enter, the warm turn. Ported from `feed`,
-// `onInput`, `noteInput` of the class Session (gone since plan 03 S7.9) (Russian comments and ticket numbers kept). No clock, no process.
+// `onInput`, `noteInput` of the class Session (gone since plan 03 S7.9) (ticket numbers kept). No clock, no process.
 // Tests: test/unit/core/input.test.mts; through the daemon — test/domain/tab.test.mts, test/domain/warm.test.mts.
 /* eslint-disable no-control-regex */
 import { writePty, type Command } from './commands.ts';

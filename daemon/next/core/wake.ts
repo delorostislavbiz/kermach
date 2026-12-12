@@ -1,6 +1,6 @@
 // Pure core (plan 03 S7, step 5.6): the wake-up of an asleep Claude tab (t1751) — input is held, claude is started
 // again with --resume, the held input is given to it when it is ready, piece by piece. Ported from `hold`, `wakeUp`,
-// `wakeLook`, `drainWake`, `wakeStep` and the signal `Woke` of the class Session (gone since plan 03 S7.9) (Russian comments and ticket numbers
+// `wakeLook`, `drainWake`, `wakeStep` and the signal `Woke` of the class Session (gone since plan 03 S7.9) (ticket numbers
 // kept). No clock, no timers, no process.
 // The start of the process is the one place where a rule cannot be "fields and one list": whether claude started
 // decides what comes next. So it is two stages: `wakeStart` ends with the action `SpawnWake`; whoever runs it calls

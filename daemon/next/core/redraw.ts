@@ -1,7 +1,7 @@
 // Pure core (plan 03 S7, step 5.11): the size of a tab — the resize from a window, and the redraw jolt of an agent
 // whose alternate screen was scrolled not by the program (t1464): the width of the process goes one column down and
 // back, and the program draws its frame again. Ported from `resize`, `onAltScroll`, `jolt`, `joltBack` of
-// the class Session (gone since plan 03 S7.9) (Russian comments and ticket numbers kept). No clock, no process, no screen.
+// the class Session (gone since plan 03 S7.9) (ticket numbers kept). No clock, no process, no screen.
 // Tests: test/unit/core/redraw.test.mts; through the daemon — test/domain/tab.test.mts.
 import { logLine, resizePty, resizeScreen, startTimer, type Command } from './commands.ts';
 import { JOLT_CALM_MS, JOLT_QUIET_MS, JOLT_STEP_MS } from './state-rules.ts';

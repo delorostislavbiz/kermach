@@ -1,6 +1,6 @@
 // Pure core (plan 03 S7, step 5.5): the sleep of a Claude tab (t1751) — whether it is time, what on the screen is in
 // the way, what to do when the tree does not die in time, what a tab that fell asleep shows. Ported from `maySleep`,
-// `sleepBlock`, `fallAsleep`, `sleepStuck`, `fellAsleep` of the class Session (gone since plan 03 S7.9) (Russian comments and ticket numbers
+// `sleepBlock`, `fallAsleep`, `sleepStuck`, `fellAsleep` of the class Session (gone since plan 03 S7.9) (ticket numbers
 // kept). No clock, no timers, no process, no screen: the times come in as numbers, the bottom of the screen as rows of
 // text asked for only when every cheaper condition has passed, and what has to be done comes out as one ordered list
 // of actions. Tests: test/unit/core/sleep.test.mts; through the daemon — test/domain (time-rules, tab, daemon).

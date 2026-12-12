@@ -1,6 +1,6 @@
 // Pure core (plan 03 S7, step 5.8): what the tab does with its output before the screen — the title a program sets
 // (OSC 0 or 2) as the topic of a Claude tab, and the first question of the console "who are you" (DA1), which the
-// daemon answers. Ported from `onTitle` and `answerDa1` of the class Session (gone since plan 03 S7.9) (Russian comments and ticket numbers
+// daemon answers. Ported from `onTitle` and `answerDa1` of the class Session (gone since plan 03 S7.9) (ticket numbers
 // kept). No clock, no process, no screen.
 // Tests: test/unit/core/title.test.mts; through the daemon — test/domain/tab.test.mts.
 import { broadcast, persist, type Command } from './commands.ts';

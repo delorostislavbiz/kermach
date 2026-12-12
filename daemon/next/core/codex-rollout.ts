@@ -1,6 +1,6 @@
 // Pure core (plan 03 S7, step 5.12): OSC 9 of Codex — the end of a turn or a question — and the fallback that takes the
 // number of the conversation from the rollout journals when SessionStart did not come (t777). Ported from `ownsOsc9`,
-// `onOsc9`, `codexRollout` of the class Session (gone since plan 03 S7.9) (Russian comments and ticket numbers kept). No clock, no files: the
+// `onOsc9`, `codexRollout` of the class Session (gone since plan 03 S7.9) (ticket numbers kept). No clock, no files: the
 // journals are read by the shell and asked for through `look`, only when the rule comes to them, once per tab.
 // Tests: test/unit/core/codex-rollout.test.mts; with real files — test/golden/scenarios/codex-rollout.test.mts.
 import { broadcast, logLine, persist, type Command } from './commands.ts';

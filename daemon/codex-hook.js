@@ -1,6 +1,6 @@
 // @ts-check
 // The Codex hook (t777): SessionStart, UserPromptSubmit, PermissionRequest, Stop. Codex has no http hooks, only a command, so this is a wrapper: the JSON from stdin goes to the daemon's receiver
-// (/hook/codex) with the key and the tab number from the terminal environment, as for Claude. The hook and the trust in it are set by -c flags (daemon.js, codexHookArgs),
+// (/hook/codex) with the key and the tab number from the terminal environment, as for Claude. The hook and the trust in it are set by -c flags (makeCodexHookArgs in daemon/next/infra/HookFiles.ts),
 // ~/.codex is not changed. Only the Kermach hint goes to stdout (t1277, KERMACH_AGENT_HINT): Codex hands the SessionStart output to the model as context.
 // Codex waits for the hook until its timeout — the wrapper exits by itself after POST_MS + 1 s, whatever happens.
 // Run: node codex-hook.js (stdin is the Codex event)
@@ -10,7 +10,7 @@ const http = require('http');
 /** @param {string} n */
 const envOf = (n) => require('./platform').envOf(process.env, n);
 
-// How long to wait for the daemon's receiver, ms. If it does not answer, the fallback search of the rollout log finds the number after the first reply (daemon.js, codexRollout).
+// How long to wait for the daemon's receiver, ms. If it does not answer, the fallback search of the rollout log finds the number after the first reply (daemon/next/core/codex-rollout.ts).
 const POST_MS = 2000;
 
 setTimeout(() => process.exit(0), POST_MS + 1000).unref();

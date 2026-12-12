@@ -1,5 +1,5 @@
-// Domain (plan 7.3): a hook event goes to its tab. Ported from `onHook` of daemon/daemon.js; Russian comments and
-// ticket numbers kept. Here only the choice of the tab; what the event does to the tab is the pure
+// Domain (plan 7.3): a hook event goes to its tab. Ported from `onHook` of daemon/daemon.js; ticket numbers
+// kept. Here only the choice of the tab; what the event does to the tab is the pure
 // core/hook-step.ts, in `update` (core/update.ts). The Codex rollout fallback (t777) is core/codex-rollout.ts.
 import { isHookBodyError, readHookBody } from '../core/hook-body.ts';
 import { lastReply } from '../core/hook-talk.ts';

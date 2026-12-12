@@ -1,5 +1,5 @@
 // Infrastructure (plan 03 S7.8): the files a tab reads and writes. PORTED from daemon/daemon.js through the shell of
-// the tab (Russian comments and ticket numbers kept): the version of Claude from the tail of the transcript (t2046),
+// the tab (ticket numbers kept): the version of Claude from the tail of the transcript (t2046),
 // the first lines of the Codex rollout journals (t777, t1057), the screen of a tab written into its log file (t1059).
 // The only place where a tab touches the file system; what the files mean is decided by the rules (core/*).
 // A domain test gives a fake instead and never looks into the home folder of the user.
