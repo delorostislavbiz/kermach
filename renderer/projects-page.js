@@ -1,54 +1,54 @@
 // @ts-check
-// Страница окна «Проекты»: рисует проекты по группам списком или плиткой, фильтрует поиском, добавляет папку.
-// Данные — от главного процесса через window.kermach.projects (preload.cjs). Значки — window.Icons (icons.js), агентов — window.AgentLogos (agent-logos.js).
+// The page of the "Projects" window: draws projects by group as a list or tiles, filters them by search, and adds a folder.
+// Data comes from the main process through window.kermach.projects (preload.cjs). Icons come from window.Icons (icons.js), agent icons from window.AgentLogos (agent-logos.js).
 (function () {
   const t = /** @type {any} */ (window).kermach;
   const { svg, projectArt, DEFAULT_COLOR } = /** @type {any} */ (window).Icons;
   const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
 
   /**
-   * counts — все терминалы проекта, agents — из них агенты (Claude, Codex, агенты из системы, t330), kinds — вид терминала → число
-   * ({ claude: 2, 'agent:grok': 1, term: 1 }, t325); collapsed — ключи свёрнутых групп,
-   * mode — вид «список» или «плитка» (оба — projects-view.json). states — сколько терминалов проекта в каком состоянии
-   * (код демона → число, t13); старый главный процесс поля не шлёт — тогда состояний нет, строка как раньше.
-   * bg — скрытые вкладки проекта (фоновые карты «Роадмапа», t1238): номер → число; в counts, agents, states их нет.
+   * counts are all terminals of a project, agents are those of them that are agents (Claude, Codex, agents from the system, t330), kinds maps a terminal kind to a count
+   * ({ claude: 2, 'agent:grok': 1, term: 1 }, t325); collapsed holds the keys of collapsed groups,
+   * mode is the "list" or "tiles" view (both stored in projects-view.json). states is how many terminals of a project are in which state
+   * (daemon code -> count, t13); an old main process does not send the field, and then there are no states and the row looks as before.
+   * bg are the hidden tabs of a project (background "Roadmap" cards, t1238): id -> count; they are not in counts, agents or states.
    * @type {{ groups: { id: string, name: string }[], projects: any[], counts: Record<string, number>, agents: Record<string, number>,
    *   kinds: Record<string, Record<string, number>>, states?: Record<string, Record<string, number>>, bg?: Record<string, number>,
    *   collapsed: string[], mode: 'list' | 'tiles' }}
    */
   let state = { groups: [], projects: [], counts: {}, agents: {}, kinds: {}, states: {}, collapsed: [], mode: 'list' };
-  /** Снимок openedAt для порядка «недавние выше» (t2168); null — снять заново при следующей перерисовке. @type {Map<string, string> | null} */
+  /** A snapshot of openedAt for the "recent first" order (t2168); null means take it again on the next redraw. @type {Map<string, string> | null} */
   let sortAt = null;
-  /** Ключ блока «Без группы» в списке свёрнутых; у «Закреплённых» ключа нет — они не сворачиваются. */
+  /** The key of the "No group" block in the collapsed list; "Pinned" has no key because it cannot be collapsed. */
   const NO_GROUP = '_none';
-  /** Номер проекта, добавленного последним, — его строка подсвечивается. */
+  /** The id of the project added last; its row is highlighted. */
   let fresh = '';
-  /** Ключ группы, которую только что свернули или развернули щелчком, — её стрелка поворачивается анимацией (t664). */
+  /** The key of the group that was just collapsed or expanded by a click; its arrow turns with an animation (t664). */
   let turned = '';
-  /** Список уже показывали — каскад появления только в первый раз (t664). */
+  /** The list has been shown already: the appearing cascade plays only the first time (t664). */
   let shownOnce = false;
-  /** Номер проекта, который сейчас перетаскивают (t774); пока жест идёт, новый список не рисуется — рисуется в конце жеста. */
+  /** The id of the project being dragged now (t774); while the gesture lasts a new list is not drawn, it is drawn when the gesture ends. */
   let dragId = '';
   let renderLater = false;
-  /** Проект, выделенный стрелками (d116); класс kb ставят row() и tile(), так выделение переживает перерисовку списка. */
+  /** The project highlighted with the arrow keys (d116); row() and tile() set the kb class, so the highlight survives a redraw of the list. */
   let kbSel = '';
   /**
-   * Раздел левой колонки (t2155): 'wait' — ждут ответа, 'run' — работают, 'all' — все проекты, 'pin' — закреплённые,
-   * 'g:<номер группы>', 'g:_none' — «Без группы». Запоминается в projects-view.json; без сохранённого — «Все проекты».
-   * Колонка есть только в видах Kermach и Termius Dark; в старых оформлениях список всегда «Все проекты», как раньше.
-   * Окно уже 900 px (t2171) — колонка прячется за кнопку #secBtn и открывается поверх списка; выбранный раздел действует и там.
+   * The section of the left column (t2155): 'wait' is waiting for an answer, 'run' is working, 'all' is all projects, 'pin' is pinned,
+   * 'g:<group id>', and 'g:_none' is "No group". It is stored in projects-view.json; with nothing stored it is "All projects".
+   * The column exists only in the Kermach and Termius Dark looks; in old looks the list is always "All projects", as before.
+   * When the window is narrower than 900 px (t2171) the column hides behind the #secBtn button and opens over the list; the chosen section applies there too.
    */
   let sec = 'all';
   let secLoaded = false;
   const wideMq = window.matchMedia('(min-width: 900px)');
   const secOn = () => /^(kermach|termius)$/.test(document.documentElement.dataset.ui || '');
 
-  // Имена и пути — из файла пользователя, в разметку только через замену опасных знаков.
+  // Names and paths come from the user's file; they reach the markup only after dangerous characters are replaced.
   const esc = (/** @type {string} */ s) => String(s).replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
-  /** 1 проект, 2 проекта, 5 проектов; на en и de — 1 project, 2 projects (правило языка — I18n.form, t328). @param {number} n @param {[string, string, string]} w */
+  /** The three Russian forms "1 project", "2 projects", "5 projects"; in en and de it is "1 project", "2 projects" (the language rule is I18n.form, t328). @param {number} n @param {[string, string, string]} w */
   const plural = (n, w) => w[I18n.form(n)];
 
-  // Цвет значка по схеме плагина «Темы» (t185, renderer\theme.js); без темы — переменная окна --text или --muted (у Termius Dark текст зелёный, t753), её нет — base.
+  // The icon colour comes from the "Themes" plugin scheme (t185, renderer\theme.js); without a theme it is the window variable --text or --muted (in Termius Dark the text is green, t753), and if that is missing, base.
   const tc = (/** @type {string} */ name, /** @type {string} */ base) => { const T = /** @type {any} */ (window).Theme; return (T && T.color(name)) || getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim() || base; };
   const topIcons = () => {
     $('appIcon').innerHTML = svg('terminal', tc('accent', '#21B568'), 14);
@@ -58,27 +58,27 @@
     $('stopIcon').innerHTML = svg('power', tc('danger', '#F24E50'), 14);
     $('autosIcon').innerHTML = svg('clock', tc('accent', '#21B568'), 14);
     $('dashIcon').innerHTML = svg('grid', tc('accent', '#21B568'), 14);
-    // Значок «Настройки» виден только в новом виде (t663): там у кнопок справа нет подписей.
+    // The "Settings" icon is visible only in the new look (t663): the buttons on the right have no captions there.
     $('setIcon').innerHTML = svg('gear', tc('text', '#C9D0DC'), 14);
   };
   topIcons();
-  // Стрелка — один путь «вправо»; у раскрытой группы её поворачивает стиль (.group:not(.shut) .chev), в новом виде — с поворотом за .25 s (t664).
+  // The arrow is one "right" path; for an expanded group the style rotates it (.group:not(.shut) .chev), and in the new look the rotation takes .25 s (t664).
   const chevron = () => `<svg class="chev" width="12" height="12" viewBox="0 0 12 12"><path d="M4.5 2.5L8 6l-3.5 3.5" fill="none" stroke="${tc('muted', '#8D91A5')}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-  // Две стрелки вверх — «свернуть», вниз — «развернуть».
+  // Two arrows pointing up mean "collapse", pointing down mean "expand".
   const foldIcon = (/** @type {boolean} */ up) => `<svg width="12" height="12" viewBox="0 0 12 12"><path d="${up ? 'M3 6.5L6 3.5l3 3M3 9.5L6 6.5l3 3' : 'M3 2.5L6 5.5l3-3M3 5.5L6 8.5l3-3'}" fill="none" stroke="${tc('text', '#C9D0DC')}" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   $('min').onclick = () => t.win.minimize();
   $('max').onclick = () => t.win.maximize();
   $('close').onclick = () => t.win.close();
-  // macOS (t233): кнопки окна родные, слева; свои прячет стиль .mac (projects.html).
+  // macOS (t233): the window buttons are native, on the left; the style .mac hides our own (projects.html).
   document.documentElement.classList.toggle('mac', /** @type {any} */ (window).Keys.mac);
 
-  // Значки агентов (t325, вариант А): значок и «×N» при N > 1, без текста; имя — в подсказке. Порядок — AgentLogos.order
-  // (claude, codex, дальше как в CATALOG), агент не из списка значков — после них, обычный терминал — последним.
-  // Подсказка — число и имя, «2 Claude», «1 терминал»: так же, как в окошке «Убрать из списка».
+  // Agent icons (t325, variant A): an icon and "x N" when N > 1, with no text; the name is in the tooltip. The order is AgentLogos.order
+  // (claude, codex, then as in CATALOG); an agent that has no icon goes after them, and a plain terminal goes last.
+  // The tooltip is a count and a name, such as "2 Claude" or "1 terminal", the same as in the "Remove from list" dialog.
   const Logos = /** @type {any} */ (window).AgentLogos;
-  /** Значок и имя агента по виду терминала ('claude', 'agent:grok'); нет в списке значков — undefined. @param {string} kind */
+  /** The icon and name of an agent by terminal kind ('claude', 'agent:grok'); undefined if it is not in the icon list. @param {string} kind */
   const logoOf = (kind) => Logos.by[kind.replace(/^agent:/, '')];
-  /** Виды терминалов проекта в порядке показа: [вид, число], 'term' — последним. @param {string} id */
+  /** The terminal kinds of a project in display order: [kind, count], with 'term' last. @param {string} id */
   function kindsOf(id) {
     const k = state.kinds[id] || {};
     const pos = (/** @type {string} */ kind) => {
@@ -88,13 +88,13 @@
     };
     return Object.keys(k).filter((kind) => k[kind] > 0).sort((a, b) => pos(a) - pos(b) || a.localeCompare(b)).map((kind) => /** @type {[string, number]} */ ([kind, k[kind]]));
   }
-  /** Имя вида: агент — как в CATALOG (не переводится), агент без значка — его номер, обычный терминал — «терминал» на языке программы. @param {string} kind @param {number} n */
+  /** The name of a kind: an agent is named as in CATALOG (not translated), an agent without an icon shows its id, a plain terminal shows the word "terminal" in the program language. @param {string} kind @param {number} n */
   function kindName(kind, n) {
     if (kind === 'term') return plural(n, [I18n.t('projects.terminal', 'терминал'), I18n.t('projects.terminala', 'терминала'), I18n.t('projects.terminalov', 'терминалов')]);
     const g = logoOf(kind);
     return g ? g.title : kind.replace(/^agent:/, '');
   }
-  /** Кто запущен в проекте — значки. Обычный терминал — бледный значок >_ (.term): это не агент. Ничего — пусто. @param {string} id */
+  /** Who runs in the project, as icons. A plain terminal is a pale >_ icon (.term): it is not an agent. Nothing running gives an empty string. @param {string} id */
   function kindsLine(id) {
     const a = kindsOf(id).map(([kind, n]) => {
       const g = kind === 'term' ? null : logoOf(kind);
@@ -104,17 +104,17 @@
     return a.length ? `<div class="agents">${a.join('')}</div>` : '';
   }
 
-  // Состояния терминала (коды демона, t13) — таблица в states.js (общая с окном проекта); здесь склонения слов.
+  // Terminal states (daemon codes, t13) are a table in states.js (shared with the project window); the word forms live here.
   const { STATES, ORDER } = /** @type {any} */ (window).States;
   const glyph = (/** @type {string} */ k) => `<svg width="12" height="12" viewBox="0 0 12 12">${STATES[k].g}</svg>`;
-  /** Состояния проекта: код → число. Незнакомые коды не рисуются — statesLine берёт только коды из STATES. @param {string} id */
+  /** The states of a project: code -> count. Unknown codes are not drawn: statesLine takes only codes from STATES. @param {string} id */
   const statesOf = (id) => /** @type {Record<string, number>} */ ((state.states || {})[id] || {});
-  /** Сколько терминалов проекта требуют ответа. @param {string} id */
+  /** How many terminals of a project need an answer. @param {string} id */
   const needOf = (id) => statesOf(id).waiting || 0;
   /**
-   * Состояния словами: «1 требует ответа  2 работают»; short — для плитки, только значок и число (подсказка — словами).
-   * Слово — в .w: в узкой строке projects.html его прячет, остаётся значок и число, как на плитке.
-   * Ни одного — пусто. @param {string} id @param {boolean} [short]
+   * States in words, such as "1 needs an answer  2 working"; short is for a tile, with only an icon and a number (the tooltip has the words).
+   * The word is in .w: in a narrow row projects.html hides it, leaving the icon and number, as on a tile.
+   * With none, an empty string. @param {string} id @param {boolean} [short]
    */
   function statesLine(id, short) {
     const st = statesOf(id);
@@ -122,9 +122,9 @@
     return keys.map((k) => `<span class="st ${k}" style="color:${STATES[k].color}" title="${st[k]} ${plural(st[k], STATES[k].words)}">${glyph(k)}${st[k]}${short ? '' : `<span class="w"> ${plural(st[k], STATES[k].words)}</span>`}</span>`).join('');
   }
 
-  /** Разговоры проекта «ждут вас» (t1127, plugins/history/app.js): номер проекта → число; плагин «История» выключен или ошибка — пусто. @type {Record<string, number>} */
+  /** Conversations of a project that are "waiting for you" (t1127, plugins/history/app.js): project id -> count; empty if the "History" plugin is off or failed. @type {Record<string, number>} */
   let waits = {};
-  /** Значок «ждут вас» — тот же вид, что у строки «История» в окне проекта (t1117); ноль — значка нет. @param {string} id */
+  /** The "waiting for you" icon, in the same look as the "History" row in the project window (t1117); zero means no icon. @param {string} id */
   function waitBadge(id) {
     const n = waits[id] || 0;
     if (!n) return '';
@@ -133,9 +133,9 @@
       + `font-size:10.5px;font-weight:600;line-height:16px;text-align:center">${n > 99 ? '99+' : n}</span>`;
   }
 
-  /** Агент проекта работает (t2155, раздел «Работают»): есть состояние «работает»; состояний ещё нет, а агент запущен — тоже. @param {string} id */
+  /** A project agent is working (t2155, the "Working" section): there is a "working" state; if there are no states yet but an agent is running, that counts too. @param {string} id */
   const runOf = (id) => { const st = statesOf(id); return (st.working || 0) > 0 || (!Object.keys(st).length && (state.agents[id] || 0) > 0); };
-  /** Проект в разделе s. Закреплённый проект — только в «Закреплённых», в своей группе его нет (как в ленте). @param {string} s @param {any} p @param {Set<string>} known */
+  /** Whether a project is in section s. A pinned project is only in "Pinned", not in its own group (as in the feed). @param {string} s @param {any} p @param {Set<string>} known */
   function secHas(s, p, known) {
     if (s === 'wait') return needOf(p.id) > 0;
     if (s === 'run') return runOf(p.id);
@@ -144,13 +144,13 @@
     if (s.startsWith('g:')) return !p.pinned && p.group === s.slice(2);
     return true;
   }
-  /** Раздел, который виден сейчас: колонки нет или группу удалили — «Все проекты». */
+  /** The section that is visible now: if there is no column or the group was deleted, "All projects". */
   function secNow() {
     if (!secOn()) return 'all';
     if (/^(wait|run|all|pin)$/.test(sec) || sec === 'g:' + NO_GROUP) return sec;
     return sec.startsWith('g:') && state.groups.some((g) => g.id === sec.slice(2)) ? sec : 'all';
   }
-  /** Имя раздела на языке программы. @param {string} s */
+  /** The section name in the program language. @param {string} s */
   function secLabel(s) {
     if (s === 'wait') return I18n.t('projects.secWait', 'Ждут ответа');
     if (s === 'run') return I18n.t('projects.secRun', 'Работают');
@@ -159,7 +159,7 @@
     const g = s.startsWith('g:') ? state.groups.find((x) => x.id === s.slice(2)) : null;
     return g ? g.name : I18n.t('projects.secAll', 'Все проекты');
   }
-  /** Фраза пустого раздела: что здесь будет и как это получить. @param {string} s */
+  /** The phrase of an empty section: what will appear here and how to get it. @param {string} s */
   function secEmpty(s) {
     if (s === 'wait') return I18n.t('projects.emptyWait', 'Сейчас ни один агент не ждёт ответа.');
     if (s === 'run') return I18n.t('projects.emptyRun', 'Сейчас ни один агент не работает.');
@@ -167,50 +167,50 @@
     return I18n.t('projects.emptyGroup', 'В группе нет проектов. Перетащите сюда проект из «Все проекты».');
   }
 
-  /** Скрытых вкладок проекта (t1238). @param {string} id */
+  /** The number of hidden tabs of a project (t1238). @param {string} id */
   const bgOf = (id) => (state.bg || {})[id] || 0;
-  /** «· 1 в фоне» — скрытые вкладки отдельно от видимых (t1238); нет — пусто. @param {number} b */
+  /** A "· 1 in background" suffix: hidden tabs are counted apart from visible ones (t1238); with none, an empty string. @param {number} b */
   const bgText = (b) => b ? ` · ${b} ${I18n.t('projects.vFone', 'в фоне')}` : '';
 
   /**
-   * Таблица (t2164, экран 3, карта 3): строка проекта в одну линию с колонками «Проект», «Папка», «Ждёт», «Работают», «Готовы», «В фоне», «Агенты».
-   * Только виды Kermach и Termius Dark и вид «Список»; в старых оформлениях — прежняя строка row().
+   * The table (t2164, screen 3, card 3): a project row in one line with the columns "Project", "Folder", "Waiting", "Working", "Done", "Background", "Agents".
+   * Only in the Kermach and Termius Dark looks and in the "List" view; old looks keep the old row() row.
    */
   const tableOn = () => /^(kermach|termius)$/.test(document.documentElement.dataset.ui || '') && state.mode !== 'tiles';
   /**
-   * Путь двумя частями: начало (.ph) сжимается с «…», последняя папка (.pt) видна всегда — по ней проекты и различают.
-   * Текст .p целиком — прежний путь (его читают пробы и подсказка). @param {string} path
+   * The path in two parts: the beginning (.ph) shrinks with an ellipsis, the last folder (.pt) is always visible, since projects are told apart by it.
+   * The text of .p as a whole is the old path (probes and the tooltip read it). @param {string} path
    */
   function pathCell(path) {
     const s = String(path || '');
     const cut = Math.max(s.lastIndexOf('\\'), s.lastIndexOf('/'), -1) + 1;
     return `<span class="ph">${esc(s.slice(0, cut))}</span><span class="pt">${esc(s.slice(cut))}</span>`;
   }
-  /** Заголовки колонок над строками таблицы; порядок и ширины — те же, что у строки (ui-kermach-projects.css). */
+  /** The column headers above the table rows; the order and widths are the same as in the row (ui-kermach-projects.css). */
   function tableHead() {
-    // Слово (.hw) и знак (.hg): в узком списке (t2171) виден знак, слово — в подсказке. Текст ячейки — по-прежнему слово (знак — svg без текста).
+    // A word (.hw) and a sign (.hg): in a narrow list (t2171) the sign is visible and the word is in the tooltip. The cell text is still the word (the sign is an svg with no text).
     const G = /** @type {Record<string, string>} */ ({ cw: glyph('waiting'), cr: glyph('working'), cd: glyph('done'), cb: svg('eye', tc('muted', '#8D91A5'), 12), ca: svg('bot', tc('muted', '#8D91A5'), 13) });
     const c = (/** @type {string} */ cls, /** @type {string} */ key, /** @type {string} */ ru) => `<span class="c ${cls}" title="${esc(I18n.t(key, ru))}"><span class="hw">${esc(I18n.t(key, ru))}</span><span class="hg">${G[cls]}</span></span>`;
     return `<div class="thead" aria-hidden="true"><div class="tpic"></div><div class="text"><div class="nc">${esc(I18n.t('projects.colProject', 'Проект'))}</div><div class="p">${esc(I18n.t('projects.colFolder', 'Папка'))}</div></div>`
       + `<div class="right">${c('cw', 'projects.colWait', 'Ждёт')}${c('cr', 'projects.colRun', 'Работают')}${c('cd', 'projects.colDone', 'Готовы')}${c('cb', 'projects.colBg', 'В фоне')}${c('ca', 'projects.colAgents', 'Агенты')}</div></div>`;
   }
   /**
-   * Строка таблицы. Классы внутри — прежние (.text .n, .p, .right, .states .st, .status, .bg, .agents .agi): по ним сверяют пробы, текст тот же.
-   * .states и .status — display: contents, их дети разложены по ячейкам .c: «Ждёт» — требует ответа и ошибка, «Работают», «Готовы» — готов и завершён,
-   * «В фоне», «Агенты». Порядок состояний в разметке — прежний ORDER. Пустая ячейка пустая; ничего не запущено — справа пустое место той же ширины (.cols0).
+   * A table row. The classes inside are the old ones (.text .n, .p, .right, .states .st, .status, .bg, .agents .agi): probes check against them, and the text is the same.
+   * .states and .status are display: contents, and their children are laid out into the .c cells: "Waiting" is needs-an-answer and error, "Working", "Done" is done and exited,
+   * "Background", "Agents". The order of states in the markup is the old ORDER. An empty cell stays empty; if nothing runs, the right side is an empty space of the same width (.cols0).
    * @param {any} p
    */
   function trow(p) {
     const n = state.counts[p.id] || 0;
     const st = statesOf(p.id);
-    // Число — в своём .k (место одной ширины): числа колонки стоят ровно, какое бы слово ни шло за ними. Текст .st прежний.
+    // The number sits in its own .k (a fixed-width slot): the numbers of a column line up whatever word follows them. The .st text is unchanged.
     const one = (/** @type {string} */ k) => st[k] > 0 ? `<span class="st ${k}" style="color:${STATES[k].color}" title="${st[k]} ${esc(plural(st[k], STATES[k].words))}">${glyph(k)}<span class="k">${st[k]}</span><span class="w"> ${plural(st[k], STATES[k].words)}</span></span>` : '';
     const cell = (/** @type {string} */ cls, /** @type {string} */ inner, style = '') => inner ? `<span class="c ${cls}"${style ? ` style="${style}"` : ''}>${inner}</span>` : '';
     const b = bgOf(p.id);
     const sl = /** @type {string[]} */ (ORDER).some((k) => st[k] > 0);
     const bgCell = (/** @type {boolean} */ dot) => b ? `<span class="c cb" title="${b} ${esc(I18n.t('projects.vFone', 'в фоне'))}"><span class="bg">${dot ? '<span class="sep"> · </span>' : ''}<span class="k">${b}</span><span class="w"> ${I18n.t('projects.vFone', 'в фоне')}</span></span></span>` : '';
-    // Терминалы без состояний — в «Работают» цветом состояния «работает», как соседние строки этой колонки.
-    // Два состояния в одной ячейке — класс two (слова прячутся, иначе не влезут); «Работают» без состояний — класс cs.
+    // Terminals with no states go into "Working" in the colour of the "working" state, like the neighbouring rows of this column.
+    // Two states in one cell get the two class (the words hide, otherwise they do not fit); "Working" with no states gets the cs class.
     const two = (/** @type {string} */ a, /** @type {string} */ b) => st[a] > 0 && st[b] > 0 ? ' two' : '';
     const top = sl ? `<div class="states">${cell('cw' + two('waiting', 'error'), one('waiting') + one('error'))}${cell('cr', one('working'))}${cell('cd' + two('done', 'exited'), one('done') + one('exited'))}${bgCell(true)}</div>`
       : n ? `<div class="status">${cell('cr cs', `<i></i><span class="k">${n}</span><span class="w"> ${I18n.form(n) === 0 ? I18n.t('projects.rabotaet', 'работает') : I18n.t('projects.rabotayut', 'работают')}</span>`, `color:${STATES.working.color}`)}${bgCell(true)}</div>`
@@ -228,22 +228,22 @@
   function row(p) {
     if (tableOn()) return trow(p);
     const n = state.counts[p.id] || 0;
-    // Справа две строчки, как имя и путь слева: сверху состояния, снизу кто запущен (образец t27).
-    // Состояний ещё нет (у агента ответа пока не было, обычный терминал, старый главный процесс) — сверху прежнее «N работают».
+    // On the right there are two lines, like the name and path on the left: states on top, who is running below (sample t27).
+    // If there are no states yet (the agent has not answered yet, a plain terminal, an old main process), the old "N working" line is on top.
     const sl = statesLine(p.id);
     const b = bgOf(p.id);
     const bgSpan = b ? `<span class="bg">${bgText(b)}</span>` : '';
     const top = sl ? `<div class="states">${sl}${bgSpan}</div>` : n ? `<div class="status"><i></i>${n} ${I18n.form(n) === 0 ? I18n.t('projects.rabotaet', 'работает') : I18n.t('projects.rabotayut', 'работают')}${bgSpan}</div>`
       : `<div class="status">${bgSpan.replace(' · ', '')}</div>`;
     const status = n || sl || b ? `<div class="right">${top}${kindsLine(p.id)}</div>` : '';
-    // Цвет — только вида #rrggbb, иначе серый (так же делает svg()).
+    // The colour must be #rrggbb, otherwise grey (svg() does the same).
     const color = /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : DEFAULT_COLOR;
     return `<div class="row${p.id === fresh ? ' fresh' : ''}${needOf(p.id) ? ' need' : ''}${p.id === kbSel ? ' kb' : ''}" data-id="${esc(p.id)}" title="${esc(p.path)}">
       <div class="pic"><div class="strip" style="background:${color}"></div>${projectArt(p, color, 18)}</div>
       <div class="text"><div class="n">${esc(p.name)}</div><div class="p">${esc(p.path)}</div></div>${waitBadge(p.id)}${status}</div>`;
   }
 
-  /** Плитка: полоса цвета, значок, имя, под именем — кто запущен, внизу — состояния значками. Ничего не запущено — внизу пусто (образец t27). @param {any} p */
+  /** A tile: a colour stripe, an icon, the name, below the name who is running, and at the bottom the states as icons. If nothing runs, the bottom is empty (sample t27). @param {any} p */
   function tile(p) {
     const color = /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : DEFAULT_COLOR;
     if (/^(kermach|termius)$/.test(document.documentElement.dataset.ui || '')) return ktile(p, color);
@@ -253,9 +253,9 @@
   }
 
   /**
-   * Плитка нового вида (t2171, экран 3, фрагмент p03 макета): значок проекта на месте цвета, имя, короткий путь (обрезка в середине, полный — в подсказке),
-   * ниже одной строкой — кто запущен и состояния значком с числом. Ждёт ответа — рамка цвета «ждёт», ошибка — красная.
-   * Классы прежние (.top .n, .sub .agents, .bot .st, .bg, need, kb, fresh, --c): по ним сверяют пробы. @param {any} p @param {string} color
+   * A tile of the new look (t2171, screen 3, fragment p03 of the layout): the project icon in place of the colour, the name, a short path (trimmed in the middle, the full one is in the tooltip),
+   * and below, on one line, who is running and the states as an icon with a number. A project waiting for an answer gets a frame in the "waiting" colour, an error gets a red one.
+   * The classes are the old ones (.top .n, .sub .agents, .bot .st, .bg, need, kb, fresh, --c): probes check against them. @param {any} p @param {string} color
    */
   function ktile(p, color) {
     const err = !needOf(p.id) && (statesOf(p.id).error || 0) > 0;
@@ -266,7 +266,7 @@
       + `<div class="tline"><div class="sub">${kindsLine(p.id)}</div><div class="bot">${statesLine(p.id, true)}${b ? `<span class="bg" title="${esc(bgText(b).slice(3))}">${bgText(b)}</span>` : ''}</div></div></div>`;
   }
 
-  /** Переключатель в новом виде — две кнопки словами (макет p06); в старых оформлениях — значки. */
+  /** The switch in the new look is two buttons with words (layout p06); in old looks it is icons. */
   function viewsText() {
     if (!secOn()) return false;
     $('vList').innerHTML = `<span class="vw">${esc(I18n.t('projects.spisok', 'Список'))}</span>`;
@@ -274,12 +274,12 @@
     return true;
   }
 
-  // Значки переключателя: три полосы — список, четыре квадрата — плитка. Выбранный — светлее.
+  // The switch icons: three bars for the list, four squares for tiles. The chosen one is lighter.
   const listIcon = (/** @type {string} */ c) => `<svg width="14" height="14" viewBox="0 0 14 14"><path d="M2 3.5h10M2 7h10M2 10.5h10" stroke="${c}" stroke-width="1.4" stroke-linecap="round"/></svg>`;
 
   function render() {
     const q = /** @type {HTMLInputElement} */ ($('q')).value.trim().toLowerCase();
-    // Раздел левой колонки (t2155). Поиск ищет по всем проектам, какой бы раздел ни был выбран: показана общая лента с группами.
+    // The left column section (t2155). Search covers all projects whichever section is chosen: the general feed with groups is shown.
     const sNow = secNow();
     const known0 = new Set(state.groups.map((g) => g.id));
     const inSec = sNow !== 'all' && !q;
@@ -288,49 +288,49 @@
     const total = state.projects.length;
     $('secName').textContent = q || !secOn() ? '' : secLabel(sNow);
     $('total').textContent = q ? I18n.t('projects.naydenoIz', 'найдено {length} из {total}', { length: shown.length, total: total }) : `${base.length} ${plural(base.length, [I18n.t('projects.proekt', 'проект'), I18n.t('projects.proekta', 'проекта'), I18n.t('projects.proektov', 'проектов')])}`;
-    // Рядом — сколько всего агентов (образец t27: «32 проекта · 15 агентов»). Отдельным элементом: #total сверяют проверки.
+    // Next to it is the total number of agents (sample t27: "32 projects · 15 agents"). It is a separate element: checks verify #total.
     const ag = base.reduce((s, p) => s + (state.agents[p.id] || 0), 0);
     $('allAgents').textContent = q ? '' : `· ${ag} ${plural(ag, [I18n.t('projects.agent', 'агент'), I18n.t('projects.agenta', 'агента'), I18n.t('projects.agentov', 'агентов')])}`
       + bgText(q ? 0 : base.reduce((s, p) => s + bgOf(p.id), 0));
-    // И сколько всего требуют ответа (образец t27) — тоже отдельным элементом: #allAgents сверяют проверки.
+    // And the total that need an answer (sample t27), also a separate element: checks verify #allAgents.
     const need = base.reduce((s, p) => s + needOf(p.id), 0);
     $('allNeed').innerHTML = q || !need ? '' : `· ${glyph('waiting')}${need} ${plural(need, STATES.waiting.words)}`;
-    // Сверху «Закреплённые» — закреплённый проект только здесь, в своей группе не повторяется.
-    // Дальше группы заголовками в порядке файла (сначала порядок Орки, дальше его меняют «Выше» и «Ниже», t774); проекты без группы — в конце, под «Без группы».
-    // Пустая группа видна: только что созданную надо видеть, чтобы перетащить в неё проект. При поиске пустых блоков нет; пустые «Закреплённые» и «Без группы» не видны никогда.
-    // Внутри блока — недавно открытые выше; ни разу не открытые — после них, в порядке файла (ручной порядок Орки).
-    // Свёрнутая группа — одна строка заголовка со сводкой. При поиске найденное видно и в свёрнутых группах:
-    // искали — значит хотят увидеть; стрелки на время поиска не работают, свёрнутое запомнено как было.
+    // "Pinned" comes first: a pinned project is only here and is not repeated in its own group.
+    // Then come the groups as headings in file order (first the Orca order, then changed with "Up" and "Down", t774); projects with no group come last, under "No group".
+    // An empty group is visible: a just created one must be seen so that a project can be dragged into it. While searching there are no empty blocks; an empty "Pinned" and "No group" are never visible.
+    // Inside a block, recently opened ones come first; never opened ones follow them, in file order (the manual Orca order).
+    // A collapsed group is one heading line with a summary. While searching, what is found is shown in collapsed groups too:
+    // the person searched, so wants to see it; the arrows do not work during a search, and the collapsed state is remembered as it was.
     const known = new Set(state.groups.map((g) => g.id));
     const rest = shown.filter((p) => !p.pinned);
-    // Порядок «недавние выше» — по снимку openedAt (t2168): открытие проекта не двигает строки, пока человек работает в окне.
-    // Проект, которого в снимке нет (первый список, только что добавленный), входит в снимок с тем временем, с каким его увидели.
+    // The "recent first" order uses the openedAt snapshot (t2168): opening a project does not move rows while the person works in the window.
+    // A project that is not in the snapshot (the first list, a just added one) enters the snapshot with the time at which it was seen.
     const snap = sortAt || (sortAt = new Map());
     for (const p of state.projects) if (!snap.has(p.id)) snap.set(p.id, p.openedAt || '');
     const at = (/** @type {any} */ p) => /** @type {string} */ (snap.get(p.id));
     const recent = (/** @type {any[]} */ items) => [...items].sort((a, b) => at(b).localeCompare(at(a)));
     const shutKeys = new Set(state.collapsed);
-    // Плитка — те же блоки, порядок, сворачивание и поиск, другая только карточка проекта.
+    // Tiles use the same blocks, order, collapsing and search; only the project card differs.
     const tiles = state.mode === 'tiles';
     const parts = [{ key: '', name: I18n.t('projects.zakreplennye', 'Закреплённые'), items: shown.filter((p) => p.pinned) },
       ...state.groups.map((g) => ({ key: g.id, name: g.name, items: rest.filter((p) => p.group === g.id) })),
       { key: NO_GROUP, name: I18n.t('projects.bezGruppy', 'Без группы'), items: rest.filter((p) => !p.group || !known.has(p.group)) }]
       .filter((g) => g.items.length || (!q && g.key && g.key !== NO_GROUP));
-    // Каскад появления блоков (k-in, шаг 40 мс) — только при первом показе и только в видном окне: render() идёт на каждый ответ агента,
-    // список «вспыхивал» бы; в скрытом окне проверок анимация стоит, и блоки остались бы прозрачными на снимке (t664).
-    // Окно показывается по ready-to-show (projects-window.js), первый список может прийти ещё в скрытое — тогда каскад у первого списка в видном окне.
+    // The appearing cascade of blocks (k-in, a 40 ms step) plays only on the first show and only in a visible window: render() runs on every agent reply,
+    // and the list would flash; in the hidden window of the checks animation is paused, and the blocks would stay transparent in a snapshot (t664).
+    // The window is shown on ready-to-show (projects-window.js), and the first list may arrive while it is still hidden; then the cascade belongs to the first list in the visible window.
     const cascade = !shownOnce && document.visibilityState === 'visible';
     if (cascade) shownOnce = true;
-    // Раздел, кроме «Все проекты», — одна карточка строк без заголовка группы; пусто — фраза. Проектов нет совсем — первый запуск, как раньше.
+    // A section other than "All projects" is one card of rows with no group heading; if empty, a phrase. If there are no projects at all, it is the first run, as before.
     const secItems = inSec ? recent(shown) : [];
     const html = !total ? '' : inSec ? (secItems.length ? `<div class="gcard sec">${tiles ? `<div class="tiles">${secItems.map(tile).join('')}</div>` : secItems.map(row).join('')}</div>`
       : emptyBox(`<div class="secEmpty">${esc(secEmpty(sNow))}</div>`, `<button class="bbtn eact" data-go="all">${esc(secLabel('all'))}</button>`)) : parts.map((g, i) => {
       const shut = !q && !!g.key && shutKeys.has(g.key);
-      // Свёрнутая группа, где кто-то требует ответа, выделена так же, как строка: проект внутри не видно, а ждать он не должен.
+      // A collapsed group where someone needs an answer is highlighted like a row: the project inside is not visible, but it must not be left waiting.
       const need = shut && g.items.some((p) => needOf(p.id));
       const head = `<div class="group${shut ? ' shut' : ''}${need ? ' need' : ''}${g.key && g.key === turned ? ' turn' : ''}"${g.key ? ` data-key="${esc(g.key)}"` : ''}${g.key && !q ? ` title="${shut ? I18n.t('common.maximize', 'Развернуть') : I18n.t('common.minimize', 'Свернуть')}"` : ''}>`
         + `${g.key ? chevron() : svg('pin', tc('muted', '#8D91A5'), 12)}<span class="gn">${esc(g.name)}</span>${shut ? summary(g.items) : `<span class="gc">${g.items.length}</span>`}</div>`;
-      // Блок — обёртка .gcard: в новом виде карточка, в старых темах её нет (display: contents). Заголовок — первым в ней: t164-pin ищет блок строки через previousElementSibling.
+      // A block is a .gcard wrapper: a card in the new look, absent in old themes (display: contents). The heading is first in it: t164-pin finds the row's block through previousElementSibling.
       const open = `<div class="gcard${cascade ? ' k-in' : ''}"${cascade ? ` style="animation-delay:${i * 40}ms"` : ''}>`;
       if (shut) return `${open}${head}</div>`;
       if (!g.items.length) return `${open}${head}<div class="gempty">${I18n.t('projects.peretaschiteSyudaProekt', 'Перетащите сюда проект')}</div></div>`;
@@ -338,11 +338,11 @@
       return open + head + (tiles ? `<div class="tiles">${items.map(tile).join('')}</div>` : items.map(row).join('')) + '</div>';
     }).join('');
     turned = '';
-    // Заголовки колонок таблицы (t2164) — над всеми строками, вне карточек групп: пробы ищут блок строки через previousElementSibling.
+    // The table column headers (t2164) sit above all rows, outside the group cards: probes find the row's block through previousElementSibling.
     const head = html && !tiles && tableOn() && /class="row /.test(html) ? tableHead() : '';
-    // Класс, а не :has в стилях: :has заставляет перепроверять стили при каждой правке страницы (t2163).
+    // A class, not :has in styles: :has forces styles to be rechecked on every page change (t2163).
     $('list').classList.toggle('tbl', !!head);
-    // Поиск без находок (t2171): в новом виде — фраза и «Стереть поиск»; текст #empty прежний (его сверяет step3-6).
+    // A search with no results (t2171): in the new look a phrase and "Clear search"; the #empty text is the old one (step3-6 checks it).
     const none = `<div id="empty">${I18n.t('projects.nichegoNeNaydeno', 'Ничего не найдено')}</div>`;
     $('list').innerHTML = html ? head + html : (total ? (secOn() ? emptyBox(none, `<button id="emptyClear" class="bbtn">${esc(I18n.t('projects.emptyClear', 'Стереть поиск'))}</button>`) : none) : firstRun());
     const ec = $('emptyClear');
@@ -351,16 +351,16 @@
     const ea = $('emptyAdd'), eo = $('emptyOrca');
     if (ea) ea.onclick = () => $('add').click();
     if (eo) eo.onclick = fromOrca;
-    // Кнопка — по незакреплённым блокам, где есть проекты: свёрнуты все — «Развернуть все», иначе «Свернуть незакреплённые».
+    // The button works on unpinned blocks that hold projects: if all are collapsed it says "Expand all", otherwise "Collapse unpinned".
     const keys = parts.filter((g) => g.key).map((g) => g.key);
     const allShut = keys.length > 0 && keys.every((k) => shutKeys.has(k));
     const fold = /** @type {HTMLButtonElement} */ ($('fold'));
     fold.innerHTML = `${foldIcon(!allShut)}<span>${allShut ? I18n.t('projects.razvernutVse', 'Развернуть все') : I18n.t('projects.svernutNezakreplennye', 'Свернуть незакреплённые')}</span>`;
-    // Что сделает щелчок — флагом на кнопке, а не по надписи: надпись на языке программы (t731).
+    // What a click will do is kept as a flag on the button, not read from the caption: the caption is in the program language (t731).
     fold.dataset.allShut = allShut ? '1' : '';
     fold.disabled = !!q || !keys.length;
     fold.title = q ? I18n.t('projects.pokaIdetPoiskGruppy', 'Пока идёт поиск, группы не сворачиваются') : '';
-    // Сворачивать есть что только в «Все проекты» (t2155).
+    // There is something to collapse only in "All projects" (t2155).
     fold.hidden = sNow !== 'all';
     if (!viewsText()) {
       $('vList').innerHTML = listIcon(tiles ? tc('muted', '#8D91A5') : tc('text', '#C9D0DC'));
@@ -374,12 +374,12 @@
   }
 
   /**
-   * Левая колонка (t2155): «Ждут ответа», «Работают», черта, «Все проекты», «Закреплённые», группы по порядку, «Без группы»; у каждого число проектов.
-   * Числа — по всем проектам, поиск их не меняет. Пока идёт поиск, выбранный раздел не подсвечен: лента показывает находки по всем проектам,
-   * а подсветка сказала бы, что раздел сменился. Раздел запомнен и вернётся, когда поиск сотрут.
-   * Пустые «Закреплённые» и «Без группы» не видны, как в ленте, — кроме выбранного. «+ Новая группа» (#newGroup) переезжает вниз колонки.
+   * The left column (t2155): "Waiting for an answer", "Working", a divider, "All projects", "Pinned", the groups in order, "No group"; each has a project count.
+   * The counts cover all projects and search does not change them. While a search runs, the chosen section is not highlighted: the feed shows results from all projects,
+   * and a highlight would say that the section changed. The section is remembered and returns when the search is cleared.
+   * An empty "Pinned" and "No group" are hidden, as in the feed, unless chosen. "+ New group" (#newGroup) moves to the bottom of the column.
    */
-  // Уже 900 px (t2171) колонка за кнопкой, а «Новая группа» — в строке счёта, на виду, как раньше.
+  // When narrower than 900 px (t2171) the column is behind a button, and "New group" stays in the count row, in view, as before.
   function placeNewGroup() {
     const ng = $('newGroup');
     if (!secOn() || !wideMq.matches) { if (ng.parentElement !== $('count')) $('fold').before(ng); }
@@ -425,13 +425,13 @@
     if (keepFocus) /** @type {HTMLElement | null} */ (box.querySelector(`.si[data-sec="${CSS.escape(keepFocus)}"]`))?.focus();
   }
 
-  /** Добавили или создали проект — он должен быть виден (t2155): выбранный раздел, кроме «Все проекты», его может не показать. */
+  /** A project was added or created, and it must be visible (t2155): the chosen section, unless it is "All projects", may not show it. */
   function toAll() {
     if (sec === 'all') return;
     sec = 'all';
     t.projects.setSection('all').catch(() => null);
   }
-  /** Выбрать раздел и запомнить. Выбор во время поиска стирает поиск: человек ушёл из находок в раздел. @param {string} s */
+  /** Choose a section and remember it. A choice during a search clears the search: the person left the results for a section. @param {string} s */
   async function choose(s) {
     const qi = /** @type {HTMLInputElement} */ ($('q'));
     if (s === sec && !qi.value) return;
@@ -444,28 +444,28 @@
     if (r && r.error) showError(r.error);
   }
 
-  /** Сводка свёрнутой группы: «16 проектов · 4 агента», и если есть — «1 требует ответа». Агенты — живые Claude, Codex и агенты из системы (t330). @param {any[]} items */
+  /** The summary of a collapsed group: "16 projects · 4 agents", and if there is one, "1 needs an answer". Agents are live Claude, Codex and agents from the system (t330). @param {any[]} items */
   function summary(items) {
     const ag = items.reduce((s, p) => s + (state.agents[p.id] || 0), 0);
     const need = items.reduce((s, p) => s + needOf(p.id), 0);
-    // Число требующих ответа — отдельным элементом .need: текст .sum сверяют проверки t28.
+    // The number that need an answer is a separate .need element: the checks of t28 verify the .sum text.
     return `<span class="sum">${items.length} ${plural(items.length, [I18n.t('projects.proekt', 'проект'), I18n.t('projects.proekta', 'проекта'), I18n.t('projects.proektov', 'проектов')])} · ${ag} ${plural(ag, [I18n.t('projects.agent', 'агент'), I18n.t('projects.agenta', 'агента'), I18n.t('projects.agentov', 'агентов')])}</span>`
       + (need ? `<span class="need">${glyph('waiting')}${need} ${plural(need, STATES.waiting.words)}</span>` : '');
   }
 
-  /** Идёт поиск: в поле есть текст (как q в render). */
+  /** A search is running: the field has text (like q in render). */
   const searching = () => !!(/** @type {HTMLInputElement} */ ($('q')).value.trim());
-  /** Свернуть или развернуть группы и запомнить. @param {string[]} keys @param {boolean} shut */
+  /** Collapse or expand groups and remember it. @param {string[]} keys @param {boolean} shut */
   async function collapse(keys, shut) {
     const r = await t.projects.collapse(keys, shut);
     if (r.error) return showError(r.error);
     state.collapsed = r.collapsed;
-    // Одна группа (щелчок по заголовку) — её стрелка поворачивается анимацией: список рисуется заново, transition не сыграет.
+    // One group (a click on its heading): its arrow turns with an animation, because the list is redrawn and a transition would not play.
     turned = keys.length === 1 ? keys[0] : '';
     render();
   }
 
-  /** Переключить вид и запомнить. @param {'list' | 'tiles'} mode */
+  /** Switch the view and remember it. @param {'list' | 'tiles'} mode */
   async function setMode(mode) {
     if (state.mode === mode) return;
     const r = await t.projects.setMode(mode);
@@ -474,15 +474,15 @@
     render();
   }
 
-  // Номер запроса списка: ответ старее уже показанного не рисуется — прямой refresh() и отложенный могут вернуться не по порядку.
+  // The list request number: a reply older than the one already shown is not drawn, because a direct refresh() and a delayed one may return out of order.
   let asked = 0, applied = 0;
-  // Сменили схему (t185): значки и список — заново в её цветах; до первого списка рисовать нечего.
+  // The scheme changed (t185): icons and the list are redrawn in its colours; before the first list there is nothing to draw.
   if (/** @type {any} */ (window).Theme) /** @type {any} */ (window).Theme.onChange(() => { topIcons(); if (applied) render(); });
-  // Пустой список — первый запуск (t1266): что такое проект, «Добавить папку», где руководство; есть Орка — перенос её проектов кнопкой.
-  // Чистая папка данных Орку сама не читает (t1206), поэтому перенос только по просьбе.
+  // An empty list is the first run (t1266): what a project is, "Add folder", where the guide is; if Orca exists, a button moves its projects.
+  // A clean data folder does not read Orca by itself (t1206), so the move happens only on request.
   let orcaHas = false;
   t.projects.orcaHas().then((/** @type {boolean} */ v) => { orcaHas = v === true; if (!state.projects.length) render(); }, () => {});
-  /** Пустое место по образцу EmptyState (t2171): знак пустого места, фраза, одна кнопка — что сделать. @param {string} text разметка фразы @param {string} action разметка кнопки */
+  /** An empty place modelled on EmptyState (t2171): an empty-place sign, a phrase, one button saying what to do. @param {string} text phrase markup @param {string} action button markup */
   const emptyBox = (text, action) => `<div class="emptyBox"><div class="epic"></div>${text}${action}</div>`;
   const firstRun = () => `<div id="empty" class="first"><div class="epic"></div>`
     + `<div class="ask">${I18n.t('projects.firstTitle', 'Проектов пока нет')}</div>`
@@ -507,9 +507,9 @@
     if (dragId) renderLater = true; else render();
   }
 
-  // События демона (смена темы терминала, открыт, закрыт) идут пачками — на каждое весь список не перерисовывается (t63).
-  // Не чаще раза в GAP мс и не раньше, чем вернулся прошлый запрос. Первое событие после тишины — сразу, последнее в пачке
-  // не теряется: запрос уходит после него и видит итог. Так Орка обновляет список проектов (runtime-project-refresh-scheduler, 250 мс).
+  // Daemon events (terminal theme change, opened, closed) come in bursts: the whole list is not redrawn for each one (t63).
+  // At most once per GAP ms and not before the previous request returned. The first event after quiet goes at once, and the last one in a burst
+  // is not lost: the request goes after it and sees the final state. This is how Orca refreshes the project list (runtime-project-refresh-scheduler, 250 ms).
   const GAP = 250;
   let busy = false, again = false, lastAt = 0;
   /** @type {ReturnType<typeof setTimeout> | 0} */
@@ -528,8 +528,8 @@
     }, Math.max(0, lastAt + GAP - Date.now()));
   }
 
-  // Значки «ждут вас» (t1127): журнал дописан или отметка — history:changed; вкладка ждёт или работает — событие демона (refreshSoon).
-  // Не чаще раза в WAITS_MS: главная часть пролистывает базу всех разговоров. Ответ пришёл — перерисовать, если числа изменились.
+  // The "waiting for you" icons (t1127): a journal was appended to or a mark was set (history:changed); a tab waits or works (a daemon event, refreshSoon).
+  // At most once per WAITS_MS: the main part scans the database of all conversations. When the reply arrives, redraw if the numbers changed.
   const WAITS_MS = 1500;
   let waitsBusy = false, waitsAgain = false;
   /** @type {ReturnType<typeof setTimeout> | 0} */ let waitsTimer = 0;
@@ -548,7 +548,7 @@
   }
 
   /** @param {string} msg */
-  // В новом виде (t2171, образец Notice) — плашка со знаком ✕ и крестиком «Закрыть»; текст #error — само сообщение, крестик без текста (по тексту сверяют пробы).
+  // In the new look (t2171, modelled on Notice) it is a bar with a ✕ sign and a "Close" cross; the #error text is the message itself, and the cross has no text (probes check the text).
   const showError = (msg) => {
     const e = $('error');
     e.textContent = msg;
@@ -562,14 +562,14 @@
     e.appendChild(x);
   };
 
-  // Фокус в поиск сразу, кодом. Атрибут autofocus Chromium применяет только на ближайшем кадре: окошко, открытое раньше,
-  // уже держит фокус, и в консоли «Autofocus processing was blocked» (t897).
+  // Focus goes to search at once, from code. Chromium applies the autofocus attribute only at the nearest frame: a window opened earlier
+  // already holds focus, and the console shows "Autofocus processing was blocked" (t897).
   $('q').focus();
   $('q').addEventListener('input', () => { kbSel = ''; render(); });
   $('q').addEventListener('keydown', (e) => { if (e.key === 'Escape') { /** @type {HTMLInputElement} */ ($('q')).value = ''; kbSel = ''; render(); } });
-  // Стрелки и Enter (d116): фокус остаётся в поиске — можно дописывать запрос. Стрелка вниз из поиска — первый найденный проект,
-  // вверх и вниз — соседняя строка (в плитке — плитка ниже или выше, ближайшая по горизонтали), в плитке ← → — соседняя плитка.
-  // Вверх с первого — выделение снято, снова поиск. Enter — открыть выделенный. Открыто окошко (меню, настройки) — клавиши его.
+  // Arrows and Enter (d116): focus stays in search, so the query can still be typed. Down from search goes to the first found project,
+  // up and down go to the neighbouring row (in tiles, the tile below or above, the nearest horizontally), and in tiles left and right go to the neighbouring tile.
+  // Up from the first one clears the highlight and returns to search. Enter opens the highlighted one. While a dialog (menu, settings) is open, the keys belong to it.
   document.addEventListener('keydown', (e) => {
     if (!['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Enter'].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
     if (document.querySelector('.dlg, .dlg-menu') || drag) return;
@@ -593,7 +593,7 @@
     else if (e.key === 'ArrowLeft') next = items[i - 1] || items[i];
     else if (e.key === 'ArrowRight') next = items[i + 1] || items[i];
     else {
-      // Ближайший ряд ниже или выше; в нём — элемент, ближайший по середине. Для списка это просто соседняя строка.
+      // The nearest row below or above; in it, the element nearest by the middle. For a list this is just the neighbouring row.
       const cur = items[i].getBoundingClientRect();
       const mid = cur.left + cur.width / 2;
       const down = e.key === 'ArrowDown';
@@ -609,7 +609,7 @@
     if (next) { next.classList.add('kb'); next.scrollIntoView({ block: 'nearest' }); }
     $('q').focus();
   });
-  // Ctrl K (на macOS Cmd K) — в поиск, текст выделен (t679). Открыто окошко (настройки, меню, вопрос) — клавиша его, не поиска.
+  // Ctrl K (Cmd K on macOS) goes to search with the text selected (t679). While a dialog (settings, menu, question) is open, the key belongs to it, not to search.
   const mac = /** @type {any} */ (window).Keys.mac;
   $('qKbd').textContent = mac ? '⌘K' : 'Ctrl K';
   document.addEventListener('keydown', (e) => {
@@ -619,10 +619,10 @@
     q.focus();
     q.select();
   });
-  // Кнопка «Автоматизации N» (t252): окно автоматизаций; число — свои автоматизации, зелёное — есть прогон, который не открывали.
-  // Плагин выключен в «Настройках» — кнопки нет, задачи Планировщика остаются. Подпись — кодом: разметку, которую меняет JS, data-i18n не переводит (t287).
+  // The "Automations N" button (t252): the automations window; the number is the user's own automations, and green means there is a run that was not opened.
+  // If the plugin is off in "Settings", there is no button, and the Scheduler tasks remain. The caption is set from code: markup that JS changes is not translated by data-i18n (t287).
   $('autos').onclick = () => t.auto.open({});
-  // Кнопка «Дашборд» (t1402): окно карты закреплённых проектов (main\dashboard-window.js). Моста нет — кнопки нет.
+  // The "Dashboard" button (t1402): the window with a map of pinned projects (main\dashboard-window.js). With no bridge there is no button.
   $('dash').hidden = !(t.dashboard && t.dashboard.open);
   $('dash').onclick = () => t.dashboard.open();
   const autosText = () => {
@@ -639,10 +639,10 @@
   };
   autosText();
   autos();
-  // Шапка в одну строку (t2153, экран 3): только виды Kermach и Termius Dark; в старых оформлениях шапка прежняя.
+  // The header in one line (t2153, screen 3): only in the Kermach and Termius Dark looks; old looks keep the old header.
   const frameOn = () => /^(kermach|termius)$/.test(document.documentElement.dataset.ui || '');
-  // Что не поместилось, прячется по одному: «Kermach», «Проекты» (окно уже открыто), потом разделы — в меню «⋯», редкие первыми.
-  // Поиск не уже 160 px (стиль), подсказка «Ctrl K» — пока поиску хватает места. Слова разной длины, поэтому ширина меряется, а не задана числом.
+  // What does not fit is hidden one item at a time: "Kermach", "Projects" (the window is already open), then the sections, into the "..." menu, the rare ones first.
+  // Search is not narrower than 160 px (style), and the "Ctrl K" hint stays while search has room. Words have different lengths, so the width is measured, not set by a number.
   const FOLD = ['autos', 'settings', 'navTasks', 'dash'];
   const bar = $('bar');
   function fit() {
@@ -653,7 +653,7 @@
     $('navMore').hidden = true;
     if (!frameOn()) return;
     const over = () => bar.scrollWidth > bar.clientWidth;
-    // Подсказка сжатию поиска не мешает, но текст в поле важнее: ей место от 240 px.
+    // The hint does not stop search from shrinking, but the text in the field matters more: the hint needs 240 px or more.
     if (over()) document.body.classList.add('nobrand');
     if (over()) $('navProjects').classList.add('away');
     for (const id of FOLD) {
@@ -665,7 +665,7 @@
     $('navMore').classList.toggle('new', $('autos').classList.contains('away') && $('autosN').classList.contains('new'));
     bar.classList.toggle('nokbd', $('search').clientWidth < 240);
   }
-  // Таймер, а не кадр: в скрытом окне кадров нет (d1052).
+  // A timer, not a frame: a hidden window has no frames (d1052).
   /** @type {ReturnType<typeof setTimeout> | 0} */ let fitTimer = 0;
   const fitSoon = () => { if (!fitTimer) fitTimer = setTimeout(() => { fitTimer = 0; fit(); }, 0); };
   const headText = () => {
@@ -694,7 +694,7 @@
     const id = await D.menu(r.left, r.bottom + 4, ids.map((x) => ({ id: x, label: label(x) })));
     if (id) $(id).click();
   };
-  // «Дела · N»: число — как у строки окна проекта, но по всем проектам. Главный процесс читает файлы дел, поэтому не чаще раза в 30 с и не в свёрнутом окне.
+  // "Tasks · N": the number is as in the row of the project window, but across all projects. The main process reads the task files, so it runs at most once per 30 s and not in a minimised window.
   $('navTasks').onclick = async () => {
     showError('');
     const r = await t.tasks.open();
@@ -711,9 +711,9 @@
   tasks();
   setInterval(() => { if (!document.hidden) tasks(); }, 30000);
   window.addEventListener('focus', () => tasks());
-  // Новый порядок «недавние выше» (t2168) — когда окно снова вышло вперёд после другого окна (клавишами, панелью задач),
-  // и полсекунды после этого мышью в окне не нажимали. Окно вывели вперёд щелчком — порядок не меняется: щелчок шёл в строку,
-  // и она не должна уехать из-под курсора. Окно скрыто или свёрнуто — порядок обновляется сразу: его никто не видит.
+  // A new "recent first" order (t2168) is taken when the window came to the front again after another window (by keys, by the taskbar)
+  // and the mouse was not pressed in the window for half a second after that. If the window was brought forward by a click, the order does not change: the click went into a row,
+  // and the row must not move out from under the cursor. If the window is hidden or minimised, the order updates at once: nobody sees it.
   const RESORT_QUIET = 500;
   let mouseDown = false, lastPress = 0;
   /** @type {ReturnType<typeof setTimeout> | 0} */
@@ -738,8 +738,8 @@
   window.addEventListener('resize', fitSoon);
   new ResizeObserver(fitSoon).observe(bar);
   new MutationObserver(() => { headText(); if (applied) render(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-ui'] });
-  // Окно стало шире или уже 900 px — колонка появляется или прячется (t2155), список — по видимому разделу.
-  // Событие change от matchMedia в скрытом окне приходит только с кадром (t2171: «Новая группа» оставалась в строке счёта), поэтому та же проверка — и по resize.
+  // When the window becomes wider or narrower than 900 px, the column appears or hides (t2155), and the list follows the visible section.
+  // A matchMedia change event in a hidden window arrives only with a frame (t2171: "New group" stayed in the count row), so the same check also runs on resize.
   let lastWide = wideMq.matches;
   const onWide = () => { if (wideMq.matches === lastWide) return; lastWide = wideMq.matches; secsOpen(false); if (applied) render(); else placeNewGroup(); };
   wideMq.addEventListener('change', onWide);
@@ -757,14 +757,14 @@
     fresh = r.project.id;
     toAll();
     /** @type {HTMLInputElement} */ ($('q')).value = '';
-    // Блок, куда встал проект, свёрнут — развернуть, иначе добавленного не видно.
+    // If the block the project landed in is collapsed, expand it, otherwise the added project is not visible.
     const known = state.groups.some((g) => g.id === r.project.group);
     const key = r.project.pinned ? '' : known ? r.project.group : NO_GROUP;
     if (key && state.collapsed.includes(key)) await t.projects.collapse([key], false);
     await refresh();
     document.querySelector(`#list [data-id="${fresh}"]`)?.scrollIntoView({ block: 'nearest' });
-    // Только что добавленной папке — сразу «Цвет, значок и имя» (d150): раньше цвет и значок были спрятаны в правый щелчок, имя не менялось.
-    // Отмена — проект остаётся с именем папки и серым цветом. Папка уже была в списке — окна нет.
+    // A just added folder gets "Colour, icon and name" at once (d150): earlier the colour and icon were hidden in the right click, and the name could not be changed.
+    // On cancel the project keeps the folder name and the grey colour. If the folder was already in the list, there is no dialog.
     if (!r.added) return;
     const p = r.project;
     const look = await D.colorIcon({ name: p.name, sub: p.path, color: p.color, icon: p.icon, image: p.image || '', rename: true });
@@ -773,9 +773,9 @@
     if (u.error) return showError(u.error);
     await refresh();
   };
-  // «Новый проект» (t1174, ГИТ-устройство.md (г), макет spikes\t1165-git-design new-*.png): кнопка перед «Добавить папку».
-  // Вариант плиткой, название, папка (по умолчанию <папка новых проектов>\<название>, пока её не правили руками), галочка истории.
-  // Окно — своя разметка на классах dlg-back / dlg / .field / .btns: темы оформляют её, как окна dialogs.js.
+  // "New project" (t1174, the git design document item (g), layout spikes\t1165-git-design new-*.png): a button before "Add folder".
+  // A choice of variant by tile, a name, a folder (by default <new projects folder>\<name> until it is edited by hand), and a history checkbox.
+  // The dialog is its own markup on the classes dlg-back / dlg / .field / .btns: themes style it like the dialogs.js dialogs.
   const newBtn = document.createElement('button');
   newBtn.id = 'newProj';
   newBtn.className = 'bbtn';
@@ -882,8 +882,8 @@
     git.checked = sel.git;
     nm.focus();
   };
-  // Группы (t774). Запись — в главном процессе (projects:group*), отказ (пустое имя, повтор) — строкой ошибки.
-  /** Новая группа последней; projectId — сразу перенести в неё проект («Новая группа…» в меню проекта). @param {string} [projectId] */
+  // Groups (t774). Writing is done in the main process (projects:group*); a refusal (an empty name, a duplicate) is shown as an error line.
+  /** A new group goes last; projectId moves a project into it at once ("New group..." in the project menu). @param {string} [projectId] */
   async function newGroup(projectId) {
     showError('');
     const name = await D.rename({ title: I18n.t('projects.novayaGruppa', 'Новая группа'), value: '' });
@@ -892,7 +892,7 @@
     if (r.error) return showError(r.error);
     await refresh();
   }
-  /** Перенести проект в группу (null — «Без группы»). Блок, куда он встал, свёрнут — развернуть, как после «Добавить папку». @param {any} p @param {string | null} groupId */
+  /** Move a project into a group (null means "No group"). If the block it landed in is collapsed, expand it, as after "Add folder". @param {any} p @param {string | null} groupId */
   async function moveTo(p, groupId) {
     showError('');
     if ((p.group || null) === groupId) return;
@@ -903,13 +903,13 @@
     await refresh();
   }
   $('newGroup').onclick = () => newGroup();
-  // «Свернуть незакреплённые» сворачивает все группы и «Без группы», даже пустые сейчас: видны остаются только закреплённые.
+  // "Collapse unpinned" collapses all groups and "No group", even those empty right now: only the pinned ones stay visible.
   $('fold').onclick = () => {
     const all = [...state.groups.map((g) => g.id), NO_GROUP];
     collapse(all, !$('fold').dataset.allShut);
   };
-  // «Остановить всё» (t147): демон со всеми вкладками и программа. Вопрос, если агент работает или ждёт ответа, задаёт главный процесс.
-  // true — остановка идёт, окно скоро закроется; false — человек отказался; { error } — вызов отклонён.
+  // "Stop everything" (t147): the daemon with all tabs, and the program. If an agent is working or waiting for an answer, the main process asks the question.
+  // true means the stop is under way and the window will close soon; false means the person declined; { error } means the call was rejected.
   $('stopAll').onclick = async () => {
     showError('');
     /** @type {HTMLButtonElement} */ ($('stopAll')).disabled = true;
@@ -917,7 +917,7 @@
     if (r !== true) /** @type {HTMLButtonElement} */ ($('stopAll')).disabled = false;
     if (r && r.error) showError(r.error);
   };
-  // Настройки (t181): окошко поверх списка; Ctrl+плюс / минус / 0 здесь меняют шрифт окон (терминалов на этой странице нет).
+  // Settings (t181): a dialog over the list; Ctrl+plus / minus / 0 change the window font here (this page has no terminals).
   const D = /** @type {any} */ (window).Dialogs;
   D.zoomKeys(t, () => false);
   D.watch(t);
@@ -926,23 +926,23 @@
   $('vTiles').onclick = () => setMode('tiles');
   $('list').addEventListener('click', (e) => {
     const head = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('.group[data-key]'));
-    // При поиске ключ у заголовка есть (меню и перетаскивание, t791), а сворачивание стоит — как у кнопки «Свернуть незакреплённые».
+    // During a search the heading has a key (menu and dragging, t791), while collapsing is disabled, like the "Collapse unpinned" button.
     if (head) return void (searching() || collapse([/** @type {string} */ (head.dataset.key)], !head.classList.contains('shut')));
     const el = /** @type {HTMLElement} */ (e.target).closest('.row, .tile');
     if (!el) return;
     const id = /** @type {string} */ (/** @type {HTMLElement} */ (el).dataset.id);
-    // Второй щелчок двойного (t2168) ничего не открывает: первый уже открыл проект, а строка под курсором могла смениться перерисовкой.
+    // The second click of a double click opens nothing (t2168): the first already opened a project, and the row under the cursor may have changed after a redraw.
     if (e.detail >= 2) return;
     t.projects.open(id);
   });
-  // Перетаскивание проекта на блок группы (t774): блок под курсором подсвечен (.drop на .gcard), отпустили — проект в этой группе.
-  // Блок узнаётся по заголовку .group[data-key]; ключ есть и при поиске (t791). У «Закреплённых» ключа нет — закрепляет меню.
-  // На событиях мыши, как вкладки в окне проекта (project-page.js, t211), а не HTML5 drag (t803): тот на Windows после dragstart
-  // ведёт системный цикл, и проверка мышью (sendInputEvent) до drop не доходит. Сдвиг меньше DRAG_MIN — обычный щелчок, проект открывается.
-  /** Блок группы в точке экрана: обёртка и ключ (номер группы или NO_GROUP); не блок группы — null. @param {number} x @param {number} y */
+  // Dragging a project onto a group block (t774): the block under the cursor is highlighted (.drop on .gcard), and on release the project goes into that group.
+  // A block is recognised by its heading .group[data-key]; the key exists during a search too (t791). "Pinned" has no key: pinning is done by the menu.
+  // It uses mouse events, like tabs in the project window (project-page.js, t211), not HTML5 drag (t803): on Windows after dragstart that one
+  // runs a system loop, and a mouse check (sendInputEvent) never reaches drop. A move below DRAG_MIN is an ordinary click, and the project opens.
+  /** The group block at a screen point: the wrapper and the key (a group id or NO_GROUP); null if it is not a group block. @param {number} x @param {number} y */
   const dropAt = (x, y) => {
     const el = document.elementFromPoint(x, y);
-    // Вторая цель (t2155): группа или «Без группы» в левой колонке.
+    // The second target (t2155): a group or "No group" in the left column.
     const si = /** @type {HTMLElement | null} */ (el ? el.closest('#secList .si[data-drop]') : null);
     if (si) return { card: si, key: si.dataset.gid || NO_GROUP };
     const card = el ? el.closest('#list .gcard') : null;
@@ -951,12 +951,12 @@
   };
   const unlight = () => { for (const c of document.querySelectorAll('#list .drop, #secList .drop')) c.classList.remove('drop'); };
   const DRAG_MIN = 4;
-  /** Жест: номер проекта, точка нажатия, последняя точка, начался ли (сдвиг больше DRAG_MIN), «призрак» под курсором. */
+  /** The gesture: the project id, the press point, the last point, whether it started (a move above DRAG_MIN), and the "ghost" under the cursor. */
   /** @type {{ id: string, x: number, y: number, lx: number, ly: number, on: boolean, ghost: HTMLElement | null } | null} */
   let drag = null;
-  /** Щелчок, которым закончился жест, проект не открывает и группу не сворачивает. После отмены (Esc) — до отпускания кнопки; следующее нажатие сбрасывает. */
+  /** The click that ended a gesture does not open a project or collapse a group. After a cancel (Esc) this holds until the button is released; the next press resets it. */
   let dragged = false;
-  /** Подсветить блок под точкой; null — снять. @param {number} x @param {number} y */
+  /** Highlight the block under a point; null clears the highlight. @param {number} x @param {number} y */
   const light = (x, y) => {
     const d = dropAt(x, y);
     if (d && d.card.classList.contains('drop')) return d;
@@ -964,7 +964,7 @@
     if (d) d.card.classList.add('drop');
     return d;
   };
-  /** Конец жеста. ev — отпускание: блок берётся по его точке; без него — отмена. @param {MouseEvent} [ev] */
+  /** The end of a gesture. ev is the release: the block is taken by its point; without it, this is a cancel. @param {MouseEvent} [ev] */
   function endDrag(ev) {
     const d = drag;
     drag = null;
@@ -991,7 +991,7 @@
   });
   document.addEventListener('mousemove', (e) => {
     if (!drag) return;
-    // Кнопку отпустили за окном и вернулись — жест снимается, проект никуда не переезжает.
+    // The button was released outside the window and the mouse came back: the gesture is cancelled and the project goes nowhere.
     if (!(e.buttons & 1)) return void endDrag();
     if (!drag.on) {
       if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < DRAG_MIN) return;
@@ -1012,7 +1012,7 @@
     if (drag.ghost) drag.ghost.style.transform = `translate(${e.clientX + 12}px, ${e.clientY + 8}px)`;
     light(e.clientX, e.clientY);
   });
-  // Колесо во время жеста двигает список под неподвижной мышью — блок под курсором другой, подсветка — по последней точке.
+  // The wheel during a gesture moves the list under a still mouse, so the block under the cursor is another one; the highlight follows the last point.
   $('list').addEventListener('scroll', () => { if (drag && drag.on) light(drag.lx, drag.ly); });
   document.addEventListener('mouseup', (e) => {
     if (e.button !== 0) return;
@@ -1020,7 +1020,7 @@
     else if (dragged) setTimeout(() => { dragged = false; }, 80);
   });
   window.addEventListener('blur', () => endDrag());
-  // Esc во время жеста — отмена: проект остаётся в своей группе.
+  // Esc during a gesture cancels it: the project stays in its group.
   window.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || !drag || !drag.on) return;
     e.preventDefault();
@@ -1028,8 +1028,8 @@
     endDrag();
   }, true);
   document.addEventListener('click', (e) => { if (dragged) { e.stopPropagation(); e.preventDefault(); } }, true);
-  // Правый щелчок по заголовку группы (t774): «Переименовать», «Выше», «Ниже», «Удалить группу». У «Без группы» и «Закреплённых» меню нет.
-  /** Меню группы в точке x, y: правый щелчок по заголовку в ленте, по строке группы слева или «⋯» на ней (t2155). @param {number} x @param {number} y @param {string} id */
+  // A right click on a group heading (t774): "Rename", "Up", "Down", "Delete group". "No group" and "Pinned" have no menu.
+  /** The group menu at point x, y: a right click on a heading in the feed, on a group row on the left, or on the "..." on it (t2155). @param {number} x @param {number} y @param {string} id */
   async function groupMenu(x, y, id) {
     const i = state.groups.findIndex((g) => g.id === id);
     const g = state.groups[i];
@@ -1052,7 +1052,7 @@
     } else if (pick === 'up' || pick === 'down') {
       r = await t.projects.groupMove(g.id, pick === 'up' ? -1 : 1);
     } else if (pick === 'remove') {
-      // Проекты группы не удаляются: остаются в списке, «Без группы» (в Орке так по умолчанию).
+      // The projects of a group are not deleted: they stay in the list, under "No group" (this is the Orca default).
       const n = state.projects.filter((p) => p.group === g.id).length;
       const ok = await D.confirm({
         title: I18n.t('projects.udalitGruppu', 'Удалить группу'),
@@ -1067,7 +1067,7 @@
     if (r.error) return showError(r.error);
     await refresh();
   }
-  // Правый щелчок по проекту (строке или плитке): «Закрепить» / «Открепить», «Цвет и значок», «В группу ▸», «Новая группа…», «Убрать из списка». Окошки — dialogs.js, внутри страницы.
+  // A right click on a project (a row or a tile): "Pin" / "Unpin", "Colour and icon", "To group >", "New group...", "Remove from list". The dialogs come from dialogs.js, inside the page.
   $('list').addEventListener('contextmenu', async (e) => {
     const head = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('.group[data-key]'));
     if (head) {
@@ -1081,13 +1081,13 @@
     const p = state.projects.find((x) => x.id === el.dataset.id);
     if (!p) return;
     showError('');
-    // «Создать копию» — только у проектов под git (t916).
+    // "Create copy" exists only for projects under git (t916).
     const canCopy = (await t.projects.canCopy(p.id)) === true;
-    // «Удалить копию» (t1071) — только у копии (папка в «<Проект>-копии»).
+    // "Delete copy" (t1071) exists only for a copy (a folder in "<Project>-copies", where the suffix is the Russian word for copies).
     const isCopy = (await t.projects.isCopy(p.id)) === true;
-    // «Включить историю изменений» (t1171) — пока у проекта нет точек возврата; { git } — у проекта свой гит.
+    // "Turn on change history" (t1171) shows while the project has no restore points; { git } means the project has its own git.
     const hist = await t.projects.canHistory(p.id);
-    // Подписи групп пунктов (t2171, README «Меню: пункты в подписанных группах») — только в новом виде; в старых оформлениях меню прежнее.
+    // Captions of item groups (t2171, the README section on menus with items in captioned groups) appear only in the new look; old looks keep the old menu.
     const hd = (/** @type {string} */ key, /** @type {string} */ ru) => (secOn() ? [{ head: I18n.t(key, ru) }] : []);
     const gitItems = [
       ...(canCopy ? [{ id: 'copy', label: I18n.t('projects.sozdatKopiyu', 'Создать копию (git worktree)'), icon: 'layers' }] : []),
@@ -1097,7 +1097,7 @@
       ...hd('projects.menuProject', 'Проект'),
       { id: 'pin', label: p.pinned ? I18n.t('projects.otkrepit', 'Открепить') : I18n.t('projects.zakrepit', 'Закрепить'), icon: 'pin' },
       { id: 'look', label: I18n.t('projects.cvetIZnachok', 'Цвет и значок'), icon: 'palette' },
-      // Настройка проекта (t851): все новые вкладки Claude — с --dangerously-skip-permissions. Включена — галочка.
+      // A project setting (t851): all new Claude tabs start with --dangerously-skip-permissions. When it is on, there is a check mark.
       { id: 'bypass', label: I18n.t('projects.bypass', 'Claude без вопросов о разрешениях'), icon: p.bypass ? 'check' : 'bolt' },
       ...hd('projects.menuGroup', 'Группа'),
       { id: 'move', label: I18n.t('projects.vGruppu', 'В группу ▸'), icon: 'layers' },
@@ -1109,7 +1109,7 @@
       { id: 'remove', label: I18n.t('projects.ubratIzSpiska', 'Убрать из списка'), icon: 'trash', danger: true },
     ]);
     if (pick === 'move') {
-      // Подменю в dialogs.js нет — второе меню в той же точке: группы (текущая с галочкой), «Без группы», «Новая группа…».
+      // dialogs.js has no submenus, so a second menu opens at the same point: the groups (the current one with a check mark), "No group", "New group...".
       const cur = state.groups.some((g) => g.id === p.group) ? p.group : null;
       const to = await D.menu(e.clientX, e.clientY, [
         ...state.groups.map((g) => ({ id: `g:${g.id}`, label: g.name, icon: g.id === cur ? 'check' : 'folder' })),
@@ -1122,7 +1122,7 @@
     } else if (pick === 'newGroup') {
       return newGroup(p.id);
     } else if (pick === 'bypass') {
-      // Включить — после вопроса: режим опасный. Выключить — сразу. Открытые вкладки не меняются, revive повторяет режим, с которым их открыли.
+      // Turning it on asks a question first, since the mode is dangerous. Turning it off is immediate. Open tabs do not change, and revive repeats the mode they were opened with.
       if (!p.bypass) {
         const ok = await D.confirm({
           title: I18n.t('projects.bypass', 'Claude без вопросов о разрешениях'),
@@ -1141,7 +1141,7 @@
       if (r.error) return showError(r.error);
       await refresh();
     } else if (pick === 'look') {
-      // Поле имени (t1761): переименовать проект можно здесь же. Имя не поменяли — его не шлём, иначе журнал пишет «имя» при каждой смене цвета.
+      // The name field (t1761): a project can be renamed right here. If the name did not change, it is not sent, otherwise the journal would log a rename on every colour change.
       const look = await D.colorIcon({ name: p.name, sub: p.path, color: p.color, icon: p.icon, image: p.image || '', rename: true });
       if (!look) return;
       if (look.name === p.name) delete look.name;
@@ -1158,7 +1158,7 @@
       await refresh();
       t.projects.open(r.project.id);
     } else if (pick === 'history') {
-      // Окно подтверждения по ТЗ (б), шаг 2; у проекта со своим гитом — что ветка и коммиты не меняются (ответ 1а).
+      // The confirmation dialog per the spec, item (b), step 2; for a project with its own git it says that the branch and commits do not change (answer 1a).
       const ok = await D.confirm({
         title: I18n.t('projects.history', 'Включить историю изменений'),
         text: I18n.t('projects.historyAsk', 'Вести историю изменений в «{name}»? После работы агентов появятся точки возврата.', { name: p.name }),
@@ -1182,7 +1182,7 @@
       if (!ok) return;
       let r = await t.projects.removeCopy(p.id, false);
       if (r.error && r.dirty) {
-        // Правки списком (первые 20): без force копия не удаляется, вкладки не остановлены.
+        // The changes as a list (the first 20): without force the copy is not deleted and the tabs are not stopped.
         const list = r.dirty.slice(0, 20).join('\n') + (r.dirty.length > 20 ? `\n… ${r.dirty.length - 20}` : '');
         const force = await D.confirm({
           title: I18n.t('projects.removeCopy', 'Удалить копию'),
@@ -1197,7 +1197,7 @@
       if (r.error) return showError(r.error);
       await refresh();
     } else if (pick === 'remove') {
-      // Кто продолжит работать — словами, в порядке значков строки: окошко показывает только текст, а здесь важно прочитать, кого не остановят.
+      // Who will keep running is written in words, in the order of the row icons: the dialog shows only text, and here it matters to read whom it will not stop.
       const who = kindsOf(p.id).map(([kind, n]) => `${n} ${kindName(kind, n)}`).join(' · ');
       const ok = await D.confirm({
         title: I18n.t('projects.ubratIzSpiska', 'Убрать из списка'),
@@ -1212,7 +1212,7 @@
       await refresh();
     }
   });
-  // Левая колонка (t2155): щелчок — раздел, «⋯» и правый щелчок по группе — её меню, клавиши — стрелки, Home, End, Enter, пробел, Shift+F10.
+  // The left column (t2155): a click chooses a section, "..." and a right click on a group open its menu, and the keys are the arrows, Home, End, Enter, Space, Shift+F10.
   const side = $('secList');
   side.addEventListener('click', (e) => {
     const el = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('.si'));
@@ -1224,7 +1224,7 @@
     }
     choose(/** @type {string} */ (el.dataset.sec));
     secsOpen(false);
-    // Мышью выбрали раздел — фокус в поиск: стрелки ведут по проектам и ввод ищет, как до колонки. С клавиатуры (Enter, пробел) фокус остаётся в колонке.
+    // After choosing a section with the mouse, focus goes to search: arrows move through projects and typing searches, as before the column. From the keyboard (Enter, Space) focus stays in the column.
     if (e.detail > 0) $('q').focus();
   });
   side.addEventListener('contextmenu', (e) => {
@@ -1240,7 +1240,7 @@
     const i = all.indexOf(el);
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      // Колонка поверх списка (узкое окно) закрывается выбором, фокус — в поиск: колонки, где он стоял, больше не видно.
+      // A column over the list (a narrow window) closes on a choice, and focus goes to search: the column where it stood is no longer visible.
       const was = document.body.classList.contains('secsOpen');
       choose(/** @type {string} */ (el.dataset.sec));
       if (was) { secsOpen(false); $('q').focus(); }
@@ -1259,8 +1259,8 @@
     to.tabIndex = 0;
     to.focus();
   });
-  // Узкое окно (t2171): колонка разделов за кнопкой #secBtn у заголовка раздела, открывается поверх списка.
-  // Закрывают её выбор раздела, Esc (поиск при этом не стирается), щелчок мимо и окно шире 900 px.
+  // A narrow window (t2171): the section column sits behind the #secBtn button next to the section title and opens over the list.
+  // It closes on a section choice, on Esc (search is not cleared then), on a click outside, and when the window gets wider than 900 px.
   /** @param {boolean} on */
   function secsOpen(on) {
     const was = document.body.classList.contains('secsOpen');
@@ -1282,17 +1282,17 @@
     const tg = /** @type {HTMLElement} */ (e.target);
     if (document.body.classList.contains('secsOpen') && !tg.closest('#secs, #secBtn, .dlg-menu-back, .dlg-back')) secsOpen(false);
   }, true);
-  // Порядок групп — перетаскиванием в колонке (t2155): группу кладут на место другой; на время жеста список не перерисовывается.
+  // The group order is changed by dragging in the column (t2155): a group is dropped into the place of another; the list is not redrawn during the gesture.
   /** @type {{ id: string, x: number, y: number, on: boolean, ghost: HTMLElement | null } | null} */
   let gdrag = null;
   const gunlight = () => { for (const c of side.querySelectorAll('.gdrop')) c.classList.remove('gdrop'); };
-  /** Строка группы под точкой, кроме той, что несут. @param {number} x @param {number} y */
+  /** The group row under a point, except the one being carried. @param {number} x @param {number} y */
   const gAt = (x, y) => {
     const el = document.elementFromPoint(x, y);
     const si = /** @type {HTMLElement | null} */ (el ? el.closest('#secList .si[data-gid]') : null);
     return si && gdrag && si.dataset.gid !== gdrag.id ? si : null;
   };
-  /** Конец жеста с группой. ev — отпускание; без него — отмена. @param {MouseEvent} [ev] */
+  /** The end of a gesture with a group. ev is the release; without it, a cancel. @param {MouseEvent} [ev] */
   function gEnd(ev) {
     const d = gdrag;
     const to = d && d.on && ev ? gAt(ev.clientX, ev.clientY) : null;
@@ -1348,9 +1348,9 @@
   t.projects.onChanged(() => { refreshSoon(); waitsSoon(true); });
   t.history.onChanged(() => waitsSoon());
   t.settings.onChanged(() => waitsSoon());
-  // Сменился язык (t184): надписи, которые рисует JS, — заново.
+  // The language changed (t184): the labels drawn by JS are drawn again.
   I18n.onChange(() => render());
-  // Свои svg-иконки изменились (t2117): значки проектов — заново.
+  // The own svg icons changed (t2117): the project icons are drawn again.
   window.addEventListener('kermach-icons', () => render());
   refresh();
   loadWaits();
