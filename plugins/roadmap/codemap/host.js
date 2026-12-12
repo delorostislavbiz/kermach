@@ -1,17 +1,17 @@
 // @ts-check
-// t840: хозяин исполнителя карты кода (worker.js) в главном процессе. Один исполнитель на программу, а не на проект.
-// watch(root, file, cb) — следить за картой папки; ответ — отписка. Последняя отписка гасит исполнитель:
-// plugin-bridge.js (forget) сбрасывает кэш require папки плагина, когда экземпляров не осталось, — живой исполнитель остался бы без хозяина,
-// и после переоткрытия окна их стало бы два.
-// В Electron — utilityProcess.fork (отдельный процесс Node без окна), в голом node (проверки) — child_process.fork. Код исполнителя один.
-// Где лежит карта — mapFile: 'project' — .kermach\codemap\map.jsonl, только если у проекта уже есть .kermach (в чужие папки не пишем);
-// 'data' — папка данных программы, проект не трогается. «Роадмап» берёт 'project' (решение по отчёту t840).
+// t840: the host of the code map executor (worker.js) in the main process. One executor per program, not per project.
+// watch(root, file, cb) follows the map of a folder; the answer is an unsubscribe. The last unsubscribe stops the executor:
+// plugin-bridge.js (forget) resets the require cache of the plugin folder when no instances are left, so a live executor would stay without an owner,
+// and after the window is reopened there would be two of them.
+// In Electron it is utilityProcess.fork (a separate Node process without a window), in plain node (checks) it is child_process.fork. The executor code is the same.
+// Where the map lies is mapFile: 'project' is .kermach\codemap\map.jsonl, only if the project already has .kermach (we do not write into foreign folders);
+// 'data' is the program data folder, the project is not touched. Roadmap takes 'project' (the decision from the t840 report).
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
 const WORKER = path.join(__dirname, 'worker.js');
-/** Сколько ждать выхода исполнителя после stop, прежде чем погасить его kill(). */
+/** How long to wait for the executor to exit after stop before killing it with kill(). */
 const STOP_MS = 3000;
 
 /** @type {any} */
@@ -23,7 +23,7 @@ const roots = new Map();
 /** @type {(m: string) => void} */
 let log = () => {};
 
-/** Электрон с utilityProcess — только в главном процессе Electron; иначе null. */
+/** Electron with utilityProcess exists only in the Electron main process; otherwise null. */
 function utility() {
   if (!(/** @type {any} */ (process).type === 'browser')) return null;
   try { return require('electron').utilityProcess || null; } catch { return null; }
@@ -39,23 +39,23 @@ function onMessage(m) {
   for (const cb of r ? r.cbs : []) { try { cb(m); } catch (e) { log(`карта кода: ошибка в обработчике: ${e}`); } }
 }
 
-/** Сообщение исполнителю: у utilityProcess — postMessage, у child_process — send. @param {any} c @param {any} m */
-// t1031: send без колбэка при упавшем исполнителе бросал EPIPE событием error без слушателя — падал главный процесс. С колбэком ошибка приходит сюда, одной строкой.
+/** A message to the executor: postMessage for utilityProcess, send for child_process. @param {any} c @param {any} m */
+// t1031: send without a callback on a crashed executor threw EPIPE as an error event with no listener, and the main process crashed. With a callback the error comes here, as one line.
 function postTo(c, m) {
   if (typeof c.postMessage === 'function') { c.postMessage(m); return; }
   c.send(m, (/** @type {any} */ e) => { if (e) log(`карта кода: исполнитель не принял «${m && m.type}»: ${e.code || e.message}`); });
 }
 /** @param {any} m */
 const post = (m) => { if (child) postTo(child, m); };
-/** Падения подряд: больше RESPAWN_MAX за минуту — не поднимать, а сказать в журнал. */
+/** Crashes in a row: more than RESPAWN_MAX per minute, do not restart, only say it in the journal. */
 const RESPAWN_MAX = 3;
 /** @type {number[]} */
 let falls = [];
-/** Программа выходит — исполнитель не поднимать. */
+/** The program is exiting: do not start the executor. */
 let quitting = false;
 let quitHooked = false;
-// Слушатель will-quit — один на программу (t871). Последнее окно закрыли — plugin-bridge.js (forget) сбрасывает кэш require, и новый host.js
-// ставил свой слушатель рядом со старым: по одному на каждое переоткрытие. Новый модуль снимает слушатель прежнего по общему ключу.
+// There is one will-quit listener per program (t871). When the last window closed, plugin-bridge.js (forget) reset the require cache, and a new host.js
+// put its own listener next to the old one: one per every reopen. The new module removes the previous listener by a shared key.
 const QUIT_KEY = Symbol.for('kermach.codemap.willQuit');
 
 function spawn() {
@@ -81,12 +81,12 @@ function spawn() {
     if (child !== me) return;
     child = null; pid = 0;
     falls = falls.filter((x) => Date.now() - x < 60000).concat(Date.now());
-    // Код 0 — исполнитель вышел сам по просьбе или потерял связь (выход программы: Electron гасит utility-процессы); поднимать незачем.
-    // Проба t840 (electron-probe): без этой строки на app.exit хозяин поднимал новый исполнитель, и тот жил ещё несколько секунд без хозяина.
+    // Code 0 means the executor left by itself on request or lost the link (the program exits: Electron stops utility processes); no need to restart.
+    // Probe t840 (electron-probe): without this line on app.exit the host started a new executor, which lived several seconds without an owner.
     if (code === 0 || quitting) return;
     if (roots.size && falls.length > RESPAWN_MAX) { log(`карта кода: исполнитель падает (${falls.length} раза за минуту), не поднимаю до следующего открытия окна`); return; }
     if (roots.size) {
-      // Упал, а папки ещё смотрят — поднять заново один раз на каждое падение; карта на диске целая (запись через tmp и rename).
+      // It crashed while folders are still watched: restart once per crash; the map on disk is whole (written through tmp and rename).
       log(`карта кода: исполнитель вышел с кодом ${code}, запускаю заново`);
       spawn();
       for (const [root, r] of roots) post({ type: 'watch', root, file: r.file });
@@ -95,8 +95,8 @@ function spawn() {
 }
 
 /**
- * Следить за картой папки root в файле file. cb получает { type: 'map', how, files, symbols, changed, ms } и { type: 'error', message }.
- * @param {string} root @param {string} file @param {(m: any) => void} cb @returns {() => void} отписка
+ * Follow the map of folder root in file file. cb gets { type: 'map', how, files, symbols, changed, ms } and { type: 'error', message }.
+ * @param {string} root @param {string} file @param {(m: any) => void} cb @returns {() => void} the unsubscribe
  */
 function watch(root, file, cb) {
   root = path.resolve(root);
@@ -119,20 +119,20 @@ function watch(root, file, cb) {
   };
 }
 
-/** Погасить исполнитель: сначала просьба, через STOP_MS — kill. @returns {Promise<void>} */
+/** Stop the executor: first a request, after STOP_MS a kill. @returns {Promise<void>} */
 function stop() {
   const me = child;
   if (!me) return Promise.resolve();
   child = null; pid = 0;
   return new Promise((res) => {
-    const t = setTimeout(() => { try { me.kill(); } catch { /* уже вышел */ } res(); }, STOP_MS);
+    const t = setTimeout(() => { try { me.kill(); } catch { /* already exited */ } res(); }, STOP_MS);
     me.once('exit', () => { clearTimeout(t); res(); });
-    try { postTo(me, { type: 'stop' }); } catch { clearTimeout(t); try { me.kill(); } catch { /* уже вышел */ } res(); }
+    try { postTo(me, { type: 'stop' }); } catch { clearTimeout(t); try { me.kill(); } catch { /* already exited */ } res(); }
   });
 }
 
 /**
- * Где лежит карта папки. null — карту не строить (политика 'project', а у папки нет .kermach).
+ * Where the map of a folder lies. null means do not build the map (the 'project' policy and the folder has no .kermach).
  * @param {string} root @param {{ where: 'project' | 'data', dataDir?: string }} o
  */
 function mapFile(root, o) {

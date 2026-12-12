@@ -1,39 +1,39 @@
 // @ts-check
-// Карта кода (t838, индекс И9): где в проекте объявлены функции, классы, методы. Разборщик — tree-sitter, без моделей и сети.
-// Без Electron: тот же код работает в главном процессе, в worker и голым node (проверка check.js).
-// Список файлов — общий модуль project-files (его же берёт плагин «Файлы»): в git-папке git ls-files без игнорируемых .gitignore, иначе обход;
-// node_modules, .git и ссылки на папки пропущены. Ссылки на файлы карта не читает сама: ссылка может вести за пределы проекта.
-// Карта — JSON-строки: первая — шапка, дальше одна строка на файл со всеми его объявлениями. Тело кода в карту не кладётся:
-// кусок для поиска по смыслу берётся по file + start/end, а sha1 файла говорит, не устарел ли он.
+// The code map (t838, index I9): where in the project functions, classes and methods are declared. The parser is tree-sitter, no models and no network.
+// Without Electron: the same code works in the main process, in the worker and in bare node (the check.js check).
+// The file list is the shared project-files module (the Files plugin takes it too): in a git folder `git ls-files` without what .gitignore ignores, otherwise a walk;
+// node_modules, .git and links to folders are skipped. The map does not read file links itself: a link may lead outside the project.
+// The map is JSON lines: the first is the header, then one line per file with all its declarations. The code body is not put into the map:
+// a piece for search by meaning is taken by file + start/end, and the file sha1 says whether it went stale.
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-/** Список файлов проекта — общий обход с «Файлами». */
+/** The project file list: a walk shared with "Files". */
 const { entriesOrHang, within, hungError, HUNG, SKIP } = require('../../../main/project-files');
 
-/** Версия формата карты: другая — карта строится заново. 2 — id объявления, полный sha1, версии грамматик и правила в шапке, cancelled. */
+/** The map format version: a different one means the map is built anew. 2 adds the declaration id, the full sha1, grammar versions and rules in the header, cancelled. */
 const FORMAT = 2;
-/** Файл больше этого не разбирается: исходники меньше, большие — сборки и выгрузки (как поиск в тексте «Файлов»). */
+/** A larger file is not parsed: sources are smaller, big ones are builds and dumps (like the text search of "Files"). */
 const MAX_BYTES = 1024 * 1024;
-/** Сжатые сборки: одна строка на весь файл, объявления в них никому не нужны. */
+/** Minified builds: one line for the whole file, nobody needs the declarations in them. */
 const MINIFIED = /\.min\.(?:js|mjs|cjs)$/i;
 /**
- * Чужой код в проекте (t924): папки сторонних пакетов и готовые сборки. Их объявления засоряли поиск —
- * `callers delete` в src давал строки из vendor\web-tree-sitter.cjs и marked.umd.js. Своего кода там нет.
+ * Foreign code in the project (t924): folders of third-party packages and ready builds. Their declarations cluttered the search:
+ * `callers delete` in src gave lines from vendor\web-tree-sitter.cjs and marked.umd.js. There is no own code there.
  */
 const VENDOR = /(?:^|\/)(?:vendor|third[_-]party|bower_components)\/|\.(?:umd|bundle)\.(?:js|mjs|cjs)$/i;
-/** Подпись объявления — первая строка, не длиннее. */
+/** A declaration signature: the first line, no longer than this. */
 const SIG_MAX = 120;
-/** Попыток rename при записи карты; пауза до 20·i мс — в сумме не больше 0,6 с (t856). */
+/** Rename attempts when writing the map; a pause up to 20·i ms, in total no more than 0.6 s (t856). */
 const RENAME_TRIES = 8;
 
-/** Расширение → язык карты; язык → файл грамматики. */
+/** Extension → map language; language → grammar file. */
 const LANG_OF = { '.js': 'js', '.mjs': 'js', '.cjs': 'js', '.jsx': 'js', '.ts': 'ts', '.mts': 'ts', '.cts': 'ts', '.tsx': 'tsx', '.php': 'php', '.py': 'py' };
 const GRAMMAR = { js: 'tree-sitter-javascript.wasm', ts: 'tree-sitter-typescript.wasm', tsx: 'tree-sitter-tsx.wasm', php: 'tree-sitter-php.wasm', py: 'tree-sitter-python.wasm' };
 
-// Запросы: @def — узел объявления, @name — имя. Имя захвата у @def — вид объявления (function, class, method…).
-// @var — переменная верхнего уровня файла (t929): вид const или variable решает extract; с функцией, классом или require в значении — не она.
+// Queries: @def is the declaration node, @name is the name. The capture name of @def is the declaration kind (function, class, method…).
+// @var is a top-level variable of the file (t929): extract decides the kind const or variable; with a function, a class or require as the value it is not that.
 const JS_COMMON = `
 (function_declaration name: (identifier) @name) @function
 (generator_function_declaration name: (identifier) @name) @function
@@ -78,9 +78,9 @@ const QUERY = {
 };
 QUERY.tsx = QUERY.ts;
 
-// Связи (t839, И10): места вызова. @callee — имя вызываемого, @recv — то, у чего его зовут (a в a.b()), вид — имя захвата узла:
-// @call — вызов, @new — new X(), @ref — функция передана значением (list.map(cb), { cb: f }, x.onclick = f): её вызовут позже.
-// Кто кого вызывает, решает links.js по всей карте: файл разбирается один, имён соседей он не знает. Поэтому здесь — все вызовы, и встроенных тоже.
+// Links (t839, I10): call sites. @callee is the name being called, @recv is what it is called on (a in a.b()), the kind is the node capture name:
+// @call is a call, @new is new X(), @ref is a function passed as a value (list.map(cb), { cb: f }, x.onclick = f): it will be called later.
+// Who calls whom is decided by links.js over the whole map: a file is parsed alone and does not know the names of its neighbors. So all calls are here, built-in ones too.
 const JS_CALLS = `
 (call_expression function: (identifier) @callee) @call
 (call_expression function: (member_expression object: (_) @recv property: (property_identifier) @callee)) @call
@@ -114,60 +114,60 @@ const CALLS = {
 (import_statement) @import
 `,
 };
-/** Вид связи в карте: вызов — без пометки, n — new, r — передана значением. */
+/** The link kind in the map: a call has no mark, n is new, r is passed as a value. */
 const LINK = { call: '', new: 'n', ref: 'r' };
-/** Встроенные объекты JS: их методы — не код проекта. */
+/** JS built-in objects: their methods are not project code. */
 const GLOBALS = new Set(['JSON', 'Math', 'console', 'Object', 'Array', 'Promise', 'Number', 'String', 'Date', 'Reflect', 'Symbol', 'Buffer', 'Atomics', 'Intl', 'BigInt', 'RegExp', 'Error']);
-/** Приёмник «сам объект»: метод ищется в том же классе. */
+/** Receiver "the object itself": the method is searched in the same class. */
 const SELF = new Set(['this', 'self', 'cls', '$this', 'static']);
-/** Приёмник длиннее — «?»: по нему всё равно не найти, чей метод зовут. */
+/** A longer receiver becomes "?": it cannot tell whose method is called anyway. */
 const RECV_MAX = 40;
 
-/** Обёртки объявления, с которых начинается его кусок; объявление переменных — только с одной переменной. */
+/** Declaration wrappers where its piece starts; a variable declaration only with one variable. */
 const WRAP = new Set(['decorated_definition', 'lexical_declaration', 'variable_declaration', 'export_statement']);
 
-/** Значения переменной, у которых свой вид объявления: функция или класс уже в карте как function и class. */
+/** Variable values that have their own declaration kind: a function or class is already in the map as function and class. */
 const FUNC_VALUE = new Set(['arrow_function', 'function_expression', 'generator_function', 'function', 'class']);
-/** Виды переменных верхнего уровня (t929). */
+/** Kinds of top-level variables (t929). */
 const VARS = new Set(['const', 'variable']);
-/** Имя-объявление, а не использование: параметр, шаблон разбора. У параметра со значением по умолчанию (n = LIMIT) объявление — только левая часть. @param {any} n */
+/** A declaring name, not a use: a parameter, a parse pattern. For a parameter with a default (n = LIMIT) the declaration is only the left part. @param {any} n */
 function binds(n) {
   const p = n.parent;
   if (!p) return false;
   if (p.type === 'formal_parameters' || p.type === 'array_pattern' || p.type === 'rest_pattern' || p.type === 'object_pattern') return true;
-  // Параметры Python (t1677): def f(MAX, *MAX, **MAX), lambda MAX: …, MAX: int; у значения по умолчанию объявление — только имя.
+  // Python parameters (t1677): def f(MAX, *MAX, **MAX), lambda MAX: …, MAX: int; for a default value the declaration is only the name.
   if (p.type === 'parameters' || p.type === 'lambda_parameters' || p.type === 'list_splat_pattern' || p.type === 'dictionary_splat_pattern') return true;
   if ((p.type === 'default_parameter' || p.type === 'typed_default_parameter') && p.childForFieldName('name')?.startIndex === n.startIndex) return true;
   if (p.type === 'typed_parameter' && p.namedChild(0)?.startIndex === n.startIndex) return true;
-  // Строка импорта (t971): import { A } from, import A from, import * as A — имя заводят, а не читают.
+  // An import line (t971): import { A } from, import A from, import * as A introduce the name, they do not read it.
   if (p.type === 'import_specifier' || p.type === 'import_clause' || p.type === 'namespace_import') return true;
   const left = p.type === 'assignment_pattern' ? p.childForFieldName('left') : p.type === 'pair_pattern' ? p.childForFieldName('value')
     : p.type === 'required_parameter' || p.type === 'optional_parameter' ? p.childForFieldName('pattern') : null;
   return !!left && left.startIndex === n.startIndex;
 }
-/** Узлы Python и PHP, где имя не читают: импорт, объявление, тип, пространство имён (t1677). */
+/** Python and PHP nodes where the name is not read: import, declaration, type, namespace (t1677). */
 const NOT_READ = new Set(['dotted_name', 'aliased_import', 'import_from_statement', 'import_statement', 'global_statement', 'nonlocal_statement',
   'object_creation_expression', 'named_type', 'qualified_name', 'namespace_name', 'namespace_use_clause', 'base_clause', 'class_interface_clause']);
-/** Поле узла, в котором стоит n; '' — без поля. @param {any} n */
+/** The field of the node that holds n; '' means no field. @param {any} n */
 function fieldOf(n) {
   const p = n.parent;
   for (let i = 0; i < p.childCount; i++) if (p.child(i).startIndex === n.startIndex && p.child(i).type === n.type) return p.fieldNameForChild(i) || '';
   return '';
 }
 /**
- * Python и PHP (t1677, d275): имя n — чтение константы, а не её объявление, присваивание, параметр, имя поля или вызов.
- * Вызов MAX() уже в связях своим видом. @param {any} n
+ * Python and PHP (t1677, d275): name n is a read of a constant, not its declaration, assignment, parameter, field name or call.
+ * A call MAX() is already in the links by its own kind. @param {any} n
  */
 function readsVar(n) {
   const p = n.parent;
   if (NOT_READ.has(p.type) || binds(n)) return false;
-  // A::X — X читают, A — класс; const B = A — первое имя объявляют, второе читают.
+  // A::X: X is read, A is a class; const B = A: the first name is declared, the second is read.
   if (p.type === 'class_constant_access_expression' || p.type === 'const_element') return p.namedChild(0)?.startIndex !== n.startIndex;
   const f = fieldOf(n);
   if (p.type === 'assignment' || p.type === 'augmented_assignment') return f !== 'left';
   return !['name', 'function', 'attribute', 'alias', 'parameters'].includes(f);
 }
-/** Имя закрыто параметром охватывающей функции: function g(A) { return A } — не верхняя A. @param {any} n */
+/** The name is covered by a parameter of the enclosing function: function g(A) { return A } is not the top-level A. @param {any} n */
 function shadowed(n) {
   for (let q = n.parent; q; q = q.parent) {
     const ps = q.childForFieldName('parameters') || q.childForFieldName('parameter');
@@ -177,11 +177,11 @@ function shadowed(n) {
   return false;
 }
 
-/** Виды, внутри которых функция — метод. */
+/** Kinds inside which a function is a method. */
 const CLASSY = new Set(['class', 'interface', 'trait', 'enum']);
 
 /**
- * Разборщик: web-tree-sitter из папки vendor (wasm).
+ * The parser: web-tree-sitter from the vendor folder (wasm).
  * @param {{ vendor?: string }} [o]
  */
 async function openParser(o = {}) {
@@ -196,14 +196,14 @@ async function openParser(o = {}) {
   const vendor = o.vendor || path.join(__dirname, 'vendor');
   const { Parser, Language, Query } = require(path.join(vendor, 'web-tree-sitter.cjs'));
   await Parser.init({ locateFile: (/** @type {string} */ f) => path.join(vendor, f) });
-  // Версии — из перечня vendor.json: другая грамматика может дать другие объявления, шапка карты это показывает.
+  // Versions come from the vendor.json list: another grammar may give other declarations, and the map header shows it.
   /** @type {{ packages: Record<string, { version: string }>, files: { file: string, package: string }[] }} */
   const list = JSON.parse(fs.readFileSync(path.join(vendor, 'vendor.json'), 'utf8'));
   const ver = (/** @type {string} */ file) => { const f = list.files.find((x) => x.file === file); return f ? `${f.package} ${list.packages[f.package].version}` : '?'; };
   return {
     name: `${ver('web-tree-sitter.wasm')} (wasm)`,
     grammars: Object.fromEntries(Object.entries(GRAMMAR).map(([l, f]) => [l, ver(f)])),
-    /** Грамматика грузится при первом файле своего языка. @param {string} l */
+    /** The grammar loads at the first file of its language. @param {string} l */
     async ready(l) {
       if (parsers[l]) return;
       langs[l] = await Language.load(path.join(vendor, GRAMMAR[l]));
@@ -214,21 +214,21 @@ async function openParser(o = {}) {
     /** @param {string} l @param {string} text */
     parse(l, text) {
       const tree = parsers[l].parse(text);
-      // Память wasm не собирается сборщиком мусора: дерево удаляется руками после разбора файла.
+      // wasm memory is not collected by the garbage collector: the tree is deleted by hand after parsing a file.
       return { root: tree.rootNode, matches: queries[l].matches(tree.rootNode), calls: calls[l].matches(tree.rootNode), done() { tree.delete(); } };
     },
     close() { for (const l of Object.keys(parsers)) { queries[l].delete(); calls[l].delete(); parsers[l].delete(); } },
   };
 }
 
-/** Ключ узла, одинаковый у обеих сборок. @param {any} n */
+/** A node key, the same in both builds. @param {any} n */
 const keyOf = (n) => `${n.startIndex}:${n.endIndex}:${n.type}`;
 
 /**
- * Объявления одного файла. Строки — с единицы, как в редакторе; end — последняя строка объявления.
- * id — где начинается имя: «строка:столбец», оба с единицы; столбец — в знаках строки JS (кодовых единицах UTF-16, как в редакторе),
- * а не в байтах UTF-8. В одном файле id не повторяется: getter и setter на одной строке различаются столбцом. Ключ связей И10 — file + id.
- * @param {any} ps разборщик openParser
+ * The declarations of one file. Lines count from one, as in an editor; end is the last line of the declaration.
+ * id is where the name starts: "line:column", both from one; the column is in characters of a JS string (UTF-16 code units, as in an editor),
+ * not in UTF-8 bytes. An id does not repeat in one file: a getter and a setter on one line differ by the column. The key of I10 links is file + id.
+ * @param {any} ps the parser from openParser
  * @param {string} lang
  * @param {string} text
  * @returns {{ symbols: { id: string, kind: string, name: string, q: string, start: number, end: number, sig: string }[], ns: string[], broken: boolean, calls: any[][], imports: string[][] }}
@@ -254,28 +254,28 @@ function extract(ps, lang, text) {
         if (v && (FUNC_VALUE.has(v.type) || (v.type === 'call_expression' && v.childForFieldName('function')?.text === 'require'))) continue;
         kind = def.node.parent.child(0).type === 'const' ? 'const' : 'variable';
       }
-      // Константы Python и PHP (t1677, d275): MAX = 5 на верхнем уровне модуля, const X в PHP — как const и variable у JS (t929).
-      // В Python константа — по соглашению имя заглавными; остальное верхнего уровня — variable. lambda — функция значением, её в карте нет.
+      // Python and PHP constants (t1677, d275): MAX = 5 at the module top level, const X in PHP are like const and variable in JS (t929).
+      // In Python a constant is by convention an upper-case name; the rest at the top level is variable. lambda is a function as a value, it is not in the map.
       if (kind === 'pyvar') {
         if (def.node.childForFieldName('right')?.type === 'lambda') continue;
         kind = /^[A-Z_][A-Z0-9_]*$/.test(name) && /[A-Z]/.test(name) ? 'const' : 'variable';
       }
       if (kind === 'phpconst') kind = 'const';
-      // Кусок начинается с обёртки: декоратор Python, «const» у стрелочной функции, «export».
+      // The piece starts with a wrapper: a Python decorator, "const" of an arrow function, "export".
       let outer = def.node;
       for (let p = outer.parent; p && WRAP.has(p.type) && (p.type !== 'lexical_declaration' && p.type !== 'variable_declaration' || p.namedChildCount === 1); p = p.parent) outer = p;
       const nl = text.indexOf('\n', outer.startIndex);
       const line = text.slice(outer.startIndex, nl < 0 ? undefined : nl).trim();
-      // Столбец считаем по тексту. column разборщика для строки JS сейчас тот же (обе сборки, q-col.js), но в C-библиотеке tree-sitter он в байтах:
-      // счёт по тексту от этого не зависит.
+      // The column is counted from the text. The parser column for a JS line is the same now (both builds, q-col.js), but in the tree-sitter C library it is in bytes:
+      // the count by text does not depend on that.
       const at = nm.node.startIndex;
       const id = `${nm.node.startPosition.row + 1}:${at - text.lastIndexOf('\n', at - 1)}`;
-      // У переменной кусок — строка объявления: многострочное значение (текст справки HELP) осталось строками файла,
-      // иначе поиск по словам (cli.js byWords) ставил бы такую константу выше функций (t929).
+      // For a variable the piece is the declaration line: a multi-line value (the HELP text) stayed as file lines,
+      // otherwise the search by words (cli.js byWords) would rank such a constant above functions (t929).
       const start = outer.startPosition.row + 1;
       defs.set(keyOf(def.node), { id, kind, name, node: def.node, q: name, start, end: VARS.has(kind) ? start : def.node.endPosition.row + 1, sig: line.slice(0, SIG_MAX) });
     }
-    // Вложенность: ближайшее объявление-предок даёт полное имя (Класс.метод) и делает функцию в классе методом (Python).
+    // Nesting: the nearest ancestor declaration gives the full name (Class.method) and makes a function in a class a method (Python).
     for (const d of defs.values()) {
       /** @type {string[]} */
       const chain = [];
@@ -293,13 +293,13 @@ function extract(ps, lang, text) {
   } finally { r.done(); }
 }
 
-/** Приёмник вызова одной строкой: this, имя, цепочка имён (a.b.c); сложное (вызов, индекс) — «?». @param {any} n */
+/** The call receiver as one string: this, a name, a chain of names (a.b.c); anything complex (a call, an index) is "?". @param {any} n */
 function recvOf(n) {
   const t = n.text;
   return t.length <= RECV_MAX && /^[\w$]+(?:(?:\.|->|::)[\w$]+)*$/.test(t) ? t : '?';
 }
 
-/** Строка модуля у require и import: 'x' и путь из path.join(__dirname, 'a', 'b.js') — './a/b.js'; другое — ''. @param {any} n */
+/** The module string of require and import: 'x' and the path from path.join(__dirname, 'a', 'b.js') is './a/b.js'; anything else is ''. @param {any} n */
 function specOf(n) {
   if (n.type === 'string') return n.text.slice(1, -1);
   if (n.type !== 'call_expression' || !/^path\.(?:join|resolve)$/.test(n.childForFieldName('function')?.text || '')) return '';
@@ -309,9 +309,9 @@ function specOf(n) {
 }
 
 /**
- * Импорты одного узла: [местное имя, модуль, имя в модуле]. Имя в модуле '*' — весь модуль (const m = require('./m'), import * as m),
- * 'default' — import m from. Python: from .board import read → ['read', '.board', 'read']; import a.b → ['a.b', 'a.b', '*'].
- * @param {any} m совпадение запроса @returns {string[][]}
+ * Imports of one node: [local name, module, name in the module]. The name '*' in the module means the whole module (const m = require('./m'), import * as m),
+ * 'default' is import m from. Python: from .board import read → ['read', '.board', 'read']; import a.b → ['a.b', 'a.b', '*'].
+ * @param {any} m a query match @returns {string[][]}
  */
 function importsOf(m) {
   const node = m.captures.find((/** @type {any} */ c) => c.name === 'import').node;
@@ -358,9 +358,9 @@ function importsOf(m) {
 }
 
 /**
- * Связи файла (t839): calls — [имя, строка, id объявления, внутри которого вызов ('' — вне объявлений), приёмник, вид], пустые хвосты срезаны;
- * imports — [местное имя, модуль, имя в модуле]. Повторы (тот же вызов дважды на строке) — один раз.
- * @param {any[]} matches @param {Map<string, any>} defs @param {string} lang @param {any} [root] корень дерева — для использований переменных
+ * File links (t839): calls is [name, line, id of the declaration the call is inside ('' means outside declarations), receiver, kind], empty tails cut;
+ * imports is [local name, module, name in the module]. Repeats (the same call twice on a line) count once.
+ * @param {any[]} matches @param {Map<string, any>} defs @param {string} lang @param {any} [root] the tree root, for variable uses
  * @returns {{ calls: any[][], imports: string[][] }}
  */
 function linksOf(matches, defs, lang, root) {
@@ -378,7 +378,7 @@ function linksOf(matches, defs, lang, root) {
     }
     const callee = m.captures.find((/** @type {any} */ c) => c.name === 'callee');
     const recv = m.captures.find((/** @type {any} */ c) => c.name === 'recv');
-    // PHP: \N\f() и new \N\C — имя последнее, пространство имён в карте и так у файла.
+    // PHP: \N\f() and new \N\C: the name is the last, the namespace is already in the file record of the map.
     const name = callee.node.text.replace(/^.*\\/, '');
     if (!name) continue;
     let inId = '';
@@ -390,12 +390,12 @@ function linksOf(matches, defs, lang, root) {
     seen.add(k);
     calls.push(row);
   }
-  // Использования переменных верхнего уровня (t929): своих и взятых по имени из модуля проекта (const { DEFAULTS } = require('./settings')).
-  // Вид — «значением»: { ...DEFAULTS }, DEFAULTS.ui, module.exports = { DEFAULTS }. Других имён не ищем — карта раздулась бы (t839).
+  // Uses of top-level variables (t929): own ones and ones taken by name from a project module (const { DEFAULTS } = require('./settings')).
+  // The kind is "by value": { ...DEFAULTS }, DEFAULTS.ui, module.exports = { DEFAULTS }. Other names are not searched: the map would swell (t839).
   const vars = new Set([...defs.values()].filter((d) => VARS.has(d.kind)).map((d) => d.name)
-    // Python (t1677): from conf import MAX — модуль проекта и без точки (sys.path), как outer ниже.
+    // Python (t1677): from conf import MAX is a project module even without a dot (sys.path), like outer below.
     .concat(imports.filter((x) => (lang === 'py' || /^[./]/.test(x[1])) && x[2] !== '*' && x[2] !== 'default').map((x) => x[0])));
-  // Python и PHP (t1677, d275): чтение верхней константы — MAX в выражении, self::X и A::X в PHP (приёмник — класс, как у метода).
+  // Python and PHP (t1677, d275): a read of a top constant: MAX in an expression, self::X and A::X in PHP (the receiver is a class, as for a method).
   if (vars.size && root) {
     const other = lang === 'py' || lang === 'php';
     for (const n of root.descendantsOfType(lang === 'php' ? ['name'] : ['identifier', 'shorthand_property_identifier'])) {
@@ -412,7 +412,7 @@ function linksOf(matches, defs, lang, root) {
         continue;
       }
       if (p.type === 'variable_declarator' && p.childForFieldName('name')?.startIndex === n.startIndex) continue;
-      // Вызов и new уже в связях своим видом.
+      // A call and new are already in the links by their own kind.
       if ((p.type === 'call_expression' && p.childForFieldName('function')?.startIndex === n.startIndex) || (p.type === 'new_expression' && p.childForFieldName('constructor')?.startIndex === n.startIndex)) continue;
       let inId = '';
       for (let q = p; q; q = q.parent) { const d = defs.get(keyOf(q)); if (d) { inId = d.id; break; } }
@@ -423,7 +423,7 @@ function linksOf(matches, defs, lang, root) {
       calls.push(row);
     }
   }
-  // Чтение поля у модуля проекта (cm.VENDOR, cm.MAX_BYTES): чьё поле, решает links.js. Вызов cm.f() уже в связях.
+  // A read of a project module field (cm.VENDOR, cm.MAX_BYTES): whose field it is is decided by links.js. A call cm.f() is already in the links.
   const mods = new Set(imports.filter((x) => /^[./]/.test(x[1]) && x[2] === '*').map((x) => x[0]));
   if (mods.size && root && lang !== 'py' && lang !== 'php') {
     for (const n of root.descendantsOfType('member_expression')) {
@@ -441,13 +441,13 @@ function linksOf(matches, defs, lang, root) {
       calls.push(row);
     }
   }
-  // Что точно не ведёт в код проекта, в карту не идёт — иначе связи втрое больше объявлений (t839: 25 тыс. строк на src, 1,1 МБ):
-  // вызовы у встроенных объектов (JSON.parse) и у внешних модулей файла (fs, path); значением — только своё имя файла или импорт:
-  // f(root), f(id) — почти всегда переменные, а не функции.
-  // Python: import utils может быть модулем проекта (sys.path), поэтому внешние — только у JS и TS: модуль без ./ и / — пакет.
+  // What certainly does not lead to project code does not go into the map, or the links would be three times the declarations (t839: 25 thousand lines on src, 1.1 MB):
+  // calls on built-in objects (JSON.parse) and on external modules of the file (fs, path); by value only the file's own name or an import:
+  // f(root), f(id) are almost always variables, not functions.
+  // Python: import utils may be a project module (sys.path), so external ones exist only for JS and TS: a module without ./ and / is a package.
   const outer = new Set(lang === 'py' || lang === 'php' ? [] : imports.filter((x) => !/^[./]/.test(x[1])).map((x) => x[0]));
   const own = new Set([...defs.values()].map((d) => d.name).concat(imports.map((x) => x[0])));
-  // Приёмник-переменная (f(cur.plugins), LIMIT.tabs) — поле данных, а не метод проекта: как до t929, такие связи не пишем.
+  // A variable receiver (f(cur.plugins), LIMIT.tabs) is a data field, not a project method: as before t929, such links are not written.
   const ownRecv = new Set([...defs.values()].filter((d) => !VARS.has(d.kind)).map((d) => d.name).concat(imports.map((x) => x[0])));
   return {
     aliases: lang === 'py' || lang === 'php' || !root ? [] : aliasesOf(root, new Set([...defs.values()].filter((d) => d.q === d.name).map((d) => d.name))),
@@ -461,9 +461,9 @@ function linksOf(matches, defs, lang, root) {
 }
 
 /**
- * Экспорт под другим именем (t968): [имя снаружи, местное имя] — module.exports = { stopping: stopping_ }, exports.a = b, export { b as a }.
- * Только верхние объявления файла: по этим парам links.js находит stopping_ у вызова stop.stopping().
- * @param {any} root @param {Set<string>} top имена верхних объявлений @returns {string[][]}
+ * An export under another name (t968): [name outside, local name]: module.exports = { stopping: stopping_ }, exports.a = b, export { b as a }.
+ * Only the top declarations of a file: from these pairs links.js finds stopping_ for the call stop.stopping().
+ * @param {any} root @param {Set<string>} top names of top declarations @returns {string[][]}
  */
 function aliasesOf(root, top) {
   /** @type {string[][]} */
@@ -493,7 +493,7 @@ function aliasesOf(root, top) {
   return out;
 }
 
-/** Поля записи файла, которые даёт extract сверх объявлений: ns, broken, связи (t839), экспорт под другим именем (t968). Общая для build и круга опроса (worker.js). @param {any} rec @param {any} x */
+/** The file record fields that extract gives beyond declarations: ns, broken, links (t839), export under another name (t968). Shared by build and the polling round (worker.js). @param {any} rec @param {any} x */
 function fill(rec, x) {
   if (x.ns.length) Object.assign(rec, { ns: x.ns });
   if (x.broken) Object.assign(rec, { broken: true });
@@ -504,30 +504,30 @@ function fill(rec, x) {
 }
 
 /**
- * Отдать цикл событий между файлами, когда с прошлой паузы прошло больше YIELD_MS. Это не предел: разбор одного файла синхронный
- * (0,2 мс на КБ, файл в 1 МБ — около 200 мс), поэтому в программе карту строит отдельный процесс (t840).
+ * Give the event loop back between files when more than YIELD_MS has passed since the last pause. This is not a limit: parsing one file is synchronous
+ * (0.2 ms per KB, a 1 MB file takes about 200 ms), so in the program a separate process builds the map (t840).
  */
 const YIELD_MS = 20;
 const breathe = () => new Promise((res) => setImmediate(res));
 
-/** Версия правил извлечения: другие запросы или другой счёт строк — объявления в карте другие, хотя формат тот же. 3 — связи calls и imports (t839).
- * 4 — переменные верхнего уровня (const, variable) и их использования (t929). 5 — экспорт под другим именем, aliases (t968).
- * 6 — строка import { A } from не чтение A (t971). 7 — константы Python и PHP и их чтение (t1677, d275). */
+/** The extraction rules version: other queries or another line count mean other declarations in the map though the format is the same. 3 adds the calls and imports links (t839).
+ * 4 adds top-level variables (const, variable) and their uses (t929). 5 adds export under another name, aliases (t968).
+ * 6: the import { A } from line is not a read of A (t971). 7 adds Python and PHP constants and their reads (t1677, d275). */
 const EXTRACT = 7;
 
 /**
- * Построить карту кода папки root. Ничего не пишет: запись — writeMap.
- * Отменили (cancelled вернул true) — в шапке cancelled: true, карта неполная; writeMap такую не пишет, readMap не читает.
+ * Build the code map of folder root. It writes nothing: writing is writeMap.
+ * If cancelled (cancelled returned true), the header has cancelled: true and the map is incomplete; writeMap does not write such a map, readMap does not read it.
  * @param {string} root
- * gramFail — грамматика языка не загрузилась: файл уходит в skipped.failed, сборка идёт дальше, о сбое говорит тот, кто строит (t894).
+ * gramFail: a language grammar did not load: the file goes to skipped.failed, the build goes on, and whoever builds reports the failure (t894).
  * @param {{ vendor?: string, cancelled?: () => boolean, gramFail?: (lang: string, e: unknown) => void }} [o]
  */
 async function build(root, o = {}) {
   const t0 = performance.now();
   const stop = o.cancelled || (() => false);
-  // Папка не ответила (t870) — ошибка с hung: неполный список дал бы неполную карту. Повтор — когда чтение вернётся (worker.js begin).
+  // The folder did not answer (t870): an error marked hung: an incomplete list would give an incomplete map. Repeat when the read returns (worker.js begin).
   const list = await entriesOrHang(root, stop);
-  // Папки нет — список пустой с missing (t854, t861): карта вышла бы пустой, а не ошибкой.
+  // No folder: an empty list with missing (t854, t861): the map would come out empty instead of an error.
   if (list.missing) throw new Error(`нет папки ${root}`);
   const ps = await openParser(o);
   /** @type {any[]} */
@@ -544,16 +544,16 @@ async function build(root, o = {}) {
       const lang = LANG_OF[path.extname(e.rel).toLowerCase()];
       if (!lang) continue;
       const rel = e.rel.split(path.sep).join('/');
-      // Чужой код (t924) — мимо карты и без списка в шапке: vendor от composer бывает на тысячи файлов.
+      // Foreign code (t924) stays out of the map and has no list in the header: composer vendor may have thousands of files.
       if (VENDOR.test(rel)) continue;
       if (MINIFIED.test(rel)) { skipped.minified.push(rel); continue; }
       const full = path.join(root, e.rel);
       let st;
-      // Срок на чтение файла (t870): завис — сборка обрывается ошибкой с hung, а не ждёт диск без конца.
+      // A file read deadline (t870): if it hangs, the build breaks off with an error marked hung instead of waiting for the disk forever.
       const lp = fs.promises.lstat(full);
       try { st = await within(lp); } catch { skipped.failed.push(rel); continue; }
       if (st === HUNG) throw hungError(`файл ${full}`, lp);
-      // Ссылка на файл: git её перечисляет, а readFile пошёл бы за ней — хоть за пределы проекта. Папки-ссылки отсекает entriesOf.
+      // A link to a file: git lists it, and readFile would follow it, even outside the project. Link folders are cut off by entriesOf.
       if (st.isSymbolicLink()) { skipped.links.push(rel); continue; }
       if (!st.isFile()) { skipped.failed.push(rel); continue; }
       if (st.size > MAX_BYTES) { skipped.big.push(rel); continue; }
@@ -561,24 +561,24 @@ async function build(root, o = {}) {
       const rp = fs.promises.readFile(full);
       try { buf = await within(rp); } catch { skipped.failed.push(rel); continue; }
       if (buf === HUNG) throw hungError(`файл ${full}`, rp);
-      // Грамматика не загрузилась (файл повреждён, убран антивирусом) — файл в failed, его досмотрит круг опроса (t894).
-      // Исключение обрывало всю сборку: проект оставался без карты и после возврата грамматики.
+      // The grammar did not load (the file is damaged, removed by an antivirus): the file goes to failed, and the polling round will look at it again (t894).
+      // An exception used to break the whole build: the project stayed without a map even after the grammar came back.
       if (ps.ready) {
         try { await ps.ready(lang); } catch (err) { skipped.failed.push(rel); if (o.gramFail) o.gramFail(lang, err); continue; }
       }
       let x;
       try { x = extract(ps, lang, buf.toString('utf8')); } catch { skipped.failed.push(rel); continue; }
-      // mtime и size — быстрый фильтр «файл не трогали»; изменилось ли содержимое, решает полный sha1.
+      // mtime and size are a quick filter "the file was not touched"; whether the content changed is decided by the full sha1.
       files.push(fill({ file: rel, lang, size: st.size, mtime: Math.round(st.mtimeMs), sha1: crypto.createHash('sha1').update(buf).digest('hex'), symbols: x.symbols }, x));
       symbols += x.symbols.length;
       if (performance.now() - lastYield > YIELD_MS) { await breathe(); lastYield = performance.now(); }
     }
   } finally { ps.close(); }
-  // Обход папки без git, остановленный отменой, тоже отдаёт неполный список.
+  // A folder walk without git that was stopped by cancel also returns an incomplete list.
   if (stop()) cancelled = true;
   const head = {
     codemap: FORMAT, extract: EXTRACT, root, built: new Date().toISOString(), parser: ps.name, grammars: ps.grammars || null,
-    // Правила отбора файлов: поменялись — состав карты другой.
+    // File selection rules: if they changed, the map composition is different.
     rules: { maxBytes: MAX_BYTES, minified: MINIFIED.source, vendor: VENDOR.source, skipDirs: [...SKIP], links: 'skip', langs: LANG_OF },
     git: list.git, gitignore: list.gitignore, files: files.length, symbols, ms: Math.round(performance.now() - t0), skipped,
   };
@@ -588,42 +588,42 @@ async function build(root, o = {}) {
   return { head, files };
 }
 
-/** Строки карты: шапка, потом файлы по порядку пути. @param {{ head: any, files: any[] }} map */
+/** The map lines: the header, then files in path order. @param {{ head: any, files: any[] }} map */
 const toJsonl = (map) => [map.head, ...[...map.files].sort((a, b) => (a.file < b.file ? -1 : 1))].map((r) => JSON.stringify(r)).join('\n') + '\n';
 
 /**
- * Записать карту целиком: во временный файл, потом переименовать — читатель не увидит половину.
- * Отменённую карту не пишет: неполная карта не заменяет полную.
+ * Write the whole map: into a temp file, then rename, so a reader does not see half.
+ * A cancelled map is not written: an incomplete map does not replace a full one.
  * @param {string} file @param {{ head: any, files: any[] }} map
  */
 function writeMap(file, map) {
   if (map.head.cancelled) throw new Error('карта неполная: построение отменено');
   const tmp = `${file}.${process.pid}.tmp`;
-  // Временный — только новый (wx), как у длинных промптов (t562, t903): жёсткая ссылка или junction на его имени увели бы запись наружу.
-  // Имя занято (ссылка, остаток от сбоя) — убрать само имя, файл по ссылке цел.
+  // The temp file is only a new one (wx), as with long prompts (t562, t903): a hard link or junction on its name would lead the write outside.
+  // If the name is taken (a link, a leftover of a failure), remove the name itself, the linked file stays whole.
   const text = toJsonl(map);
   try { fs.writeFileSync(tmp, text, { flag: 'wx' }); } catch (e) {
     if (/** @type {any} */ (e).code !== 'EEXIST') throw e;
     fs.unlinkSync(tmp);
     fs.writeFileSync(tmp, text, { flag: 'wx' });
   }
-  // Папка на месте карты (t1677, d293): rename на неё — EPERM, восемь повторов (~270 мс) не помогут, и карта не запишется никогда.
-  // Как .gitignore карты (worker.js mapDir, t911): пустую убрать, непустую отодвинуть в сторону — чужое не удаляем.
+  // A folder in place of the map (t1677, d293): rename onto it gives EPERM, eight repeats (~270 ms) do not help, and the map would never be written.
+  // Like the map .gitignore (worker.js mapDir, t911): remove an empty one, move a non-empty one aside; a foreign thing is not deleted.
   if (fs.lstatSync(file, { throwIfNoEntry: false })?.isDirectory()) {
     try {
       try { fs.rmdirSync(file); } catch (e) {
         if (!['ENOTEMPTY', 'EEXIST'].includes(/** @type {any} */ (e).code)) throw e;
         fs.renameSync(file, `${file}.dir-${Date.now()}`);
       }
-    } catch (e) { if (/** @type {any} */ (e).code !== 'ENOENT') { try { fs.rmSync(tmp, { force: true }); } catch { /* следующая запись перезапишет */ } throw e; } }
+    } catch (e) { if (/** @type {any} */ (e).code !== 'ENOENT') { try { fs.rmSync(tmp, { force: true }); } catch { /* the next write will overwrite it */ } throw e; } }
   }
-  // Windows: файл карты занят на миг — его переименовывает другая копия программы или открыл антивирус. Тогда rename — EPERM, EACCES или EBUSY.
-  // Повтор с растущей паузой, как в graceful-fs; пауза случайная, чтобы две копии не повторяли попытки в один и тот же миг.
-  // Проба t856, две копии, 20 правок: без повтора 0–4 отказа на прогон, с повтором — ни одного, ждали не дольше 21 мс. Не вышло — убрать .tmp и бросить.
+  // Windows: the map file is busy for a moment: another program copy renames it or an antivirus opened it. Then rename gives EPERM, EACCES or EBUSY.
+  // Repeat with a growing pause, like graceful-fs; the pause is random so two copies do not repeat attempts at the same moment.
+  // Probe t856, two copies, 20 edits: without repeats 0-4 failures per run, with repeats none, waiting no more than 21 ms. If it fails, remove .tmp and throw.
   for (let i = 1; ; i++) {
     try { fs.renameSync(tmp, file); return; } catch (e) {
       if (i >= RENAME_TRIES || !['EPERM', 'EACCES', 'EBUSY'].includes(/** @type {any} */ (e).code)) {
-        try { fs.rmSync(tmp, { force: true }); } catch { /* не мешает: следующая запись перезапишет */ }
+        try { fs.rmSync(tmp, { force: true }); } catch { /* no harm: the next write will overwrite it */ }
         throw e;
       }
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.round(Math.random() * 20 * i));
@@ -632,8 +632,8 @@ function writeMap(file, map) {
 }
 
 /**
- * Путь файла карты остаётся внутри проекта (t1200, d277): только относительный, без «..», диска, «:» и управляющих знаков.
- * Карту могли подменить (закоммиченная карта в чужом репозитории) — такой путь ушёл бы в чтение файла и в промпт агента.
+ * The map file path stays inside the project (t1200, d277): only relative, without "..", a drive, ":" and control characters.
+ * The map could be swapped (a committed map in a foreign repository): such a path would go into a file read and into the agent prompt.
  * @param {any} file
  */
 function inside(file) {
@@ -642,7 +642,7 @@ function inside(file) {
   return !file.split(/[\\/]/).includes('..');
 }
 
-/** Текст карты → шапка и файлы; записи с путём вне проекта отброшены. @param {string} text */
+/** The map text → the header and files; records with a path outside the project are dropped. @param {string} text */
 function parseMap(text) {
   try {
     const lines = text.split('\n').filter(Boolean);
@@ -652,14 +652,14 @@ function parseMap(text) {
   } catch { return null; }
 }
 
-/** Прочитать карту: шапка и файлы. Другая версия формата или испорченная строка — null (строить заново). @param {string} file */
+/** Read the map: the header and files. A different format version or a spoiled line means null (build anew). @param {string} file */
 function readMap(file) {
   try { return parseMap(fs.readFileSync(file, 'utf8')); } catch { return null; }
 }
 
 /**
- * То же без остановки потока (t1200, d267): исполнитель карты не встаёт на зависшем диске.
- * Чтение не ответило за срок — ошибка hungError (повтор, когда чтение вернётся, как у файлов проекта); карты нет или она испорчена — null.
+ * The same without stopping the thread (t1200, d267): the map executor does not stall on a hung disk.
+ * If the read did not answer in time, it is a hungError (repeat when the read returns, like for project files); no map or a spoiled one means null.
  * @param {string} file
  */
 async function readMapAsync(file) {
