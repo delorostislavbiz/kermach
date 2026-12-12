@@ -1,12 +1,12 @@
 // @ts-check
-// Плагин «Git», откат к точке возврата (t1170, ГИТ-устройство.md раздел (б), этап 6). Порядок по ТЗ:
-// 1) снимок «Перед откатом» (points.snapshot) — откат отката одной кнопкой; дерево не изменилось с прошлой точки — снимка нет,
-//    последняя точка и есть текущее состояние;
-// 2) рабочие файлы — через свой временный индекс: read-tree <точка>, checkout-index -a -f; затем удалить файлы, которых в точке нет,
-//    но которые есть в последнем снимке. Файлы вне истории (.gitignore: .env, node_modules) ни в одно дерево не попадают и не трогаются.
-// Настоящий индекс .git\index, ветка и коммиты не меняются: `git checkout <точка> -- .` не берём, он пишет в настоящий индекс.
+// The "Git" plugin, rollback to a restore point (t1170, the Russian-named git design .md, section (b), stage 6). The order from the spec:
+// 1) a "Before rollback" snapshot (points.snapshot) makes undoing the rollback a single button; if the tree did not change since the previous point there is no snapshot,
+//    and the last point is the current state;
+// 2) the working files go through its own temporary index: read-tree <point>, checkout-index -a -f; then delete the files that are not in the point
+//    but are in the last snapshot. Files outside history (.gitignore: .env, node_modules) get into no tree and are not touched.
+// The real index .git\index, the branch and the commits do not change: we do not use `git checkout <point> -- .`, since it writes to the real index.
 const { execFile } = require('child_process');
-// git полным путём (t1280): короткое имя Windows ищет сначала в текущей папке.
+// git by its full path (t1280): Windows looks for a short name in the current folder first.
 const { fullGit } = require('../../main/find-program');
 const fs = require('fs');
 const os = require('os');
@@ -33,14 +33,14 @@ function git(dir, run, env) {
   };
 }
 
-/** Временный индекс на время f. @template T @param {string} dir @param {import('./points').Run} run @param {(idx: (...a: string[]) => Promise<string>) => Promise<T>} f */
+/** A temporary index for the duration of f. @template T @param {string} dir @param {import('./points').Run} run @param {(idx: (...a: string[]) => Promise<string>) => Promise<T>} f */
 async function withIndex(dir, run, f) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-rb-'));
   try { return await f(git(dir, run, { GIT_INDEX_FILE: path.join(tmp, 'idx') })); }
-  finally { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* временная папка — не важно */ } }
+  finally { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* the temporary folder does not matter */ } }
 }
 
-/** Дерево рабочей папки сейчас, без точки. @param {string} dir @param {import('./points').Run} run */
+/** The working folder tree right now, without a point. @param {string} dir @param {import('./points').Run} run */
 const treeNow = (dir, run) => withIndex(dir, run, async (idx) => {
   await idx('read-tree', '--empty');
   await idx('add', '-A');
@@ -48,9 +48,9 @@ const treeNow = (dir, run) => withIndex(dir, run, async (idx) => {
 });
 
 /**
- * Разбор diff-tree --name-status -z без -M: переименование — удалённый и новый, новое имя тоже удаляется. Чистая функция.
- * @param {string} out @returns {{ path: string, how: 'back' | 'gone' | 'restore' }[]} back — вернётся к версии точки,
- *   gone — будет удалён (появился позже), restore — вернётся (удалён после точки)
+ * Parse diff-tree --name-status -z without -M: a rename is a deleted and a new file, and the new name is deleted too. A pure function.
+ * @param {string} out @returns {{ path: string, how: 'back' | 'gone' | 'restore' }[]} back means it returns to the point's version,
+ *   gone means it will be deleted (it appeared later), restore means it comes back (deleted after the point)
  */
 function parseChanges(out) {
   /** @type {{ path: string, how: 'back' | 'gone' | 'restore' }[]} */
@@ -64,7 +64,7 @@ function parseChanges(out) {
   return res.sort((a, b) => a.path.localeCompare(b.path));
 }
 
-/** Точка по номеру — только из своего списка: произвольный коммит из окна не принимаем. @param {string} dir @param {any} n @param {import('./points').Run} run */
+/** A point by number, only from our own list: an arbitrary commit from the window is not accepted. @param {string} dir @param {any} n @param {import('./points').Run} run */
 async function pointOf(dir, n, run) {
   if (!Number.isInteger(n) || n <= 0) throw new Error('нет такой точки');
   const p = (await points.list(dir, run)).find((x) => x.n === n);
@@ -73,8 +73,8 @@ async function pointOf(dir, n, run) {
 }
 
 /**
- * Что изменится при откате: файлы текущего состояния против точки.
- * @param {string} dir @param {number} n номер точки @param {import('./points').Run} [run]
+ * What will change on rollback: the files of the current state against the point.
+ * @param {string} dir @param {number} n the point number @param {import('./points').Run} [run]
  */
 async function plan(dir, n, run = here) {
   const p = await pointOf(dir, n, run);
@@ -84,21 +84,21 @@ async function plan(dir, n, run = here) {
 }
 
 /**
- * Откат рабочей папки к точке n.
- * @param {string} dir @param {number} n @param {{ run?: Run, label?: string }} [o] label — подпись снимка перед откатом
+ * Roll the working folder back to point n.
+ * @param {string} dir @param {number} n @param {{ run?: Run, label?: string }} [o] label is the label of the pre-rollback snapshot
  * @returns {Promise<{ before: { made: boolean, n?: number }, written: number, removed: string[], tree: string }>}
  * @typedef {import('./points').Run} Run
  */
 async function restore(dir, n, o = {}) {
   const run = o.run || here;
   const p = await pointOf(dir, n, run);
-  // Снимок — до своей очереди: snapshot сам идёт через очередь папки, внутри неё он ждал бы сам себя.
+  // The snapshot goes before our own queue: snapshot itself goes through the folder queue, and inside it would wait for itself.
   const before = await points.snapshot(dir, { label: o.label || 'Перед откатом', agent: 'Kermach', run });
-  // Последний снимок — заново из списка: между вызовами мог вклиниться снимок по done (t1169), он тоже текущее состояние.
+  // The last snapshot is taken from the list again: a snapshot on done (t1169) could have slipped in between calls, and it is the current state too.
   const last = (await points.list(dir, run))[0];
   const root = path.resolve(dir);
   let rootReal = root;
-  try { rootReal = fs.realpathSync(root); } catch { /* папки нет — ниже удалять нечего */ }
+  try { rootReal = fs.realpathSync(root); } catch { /* no folder, so there is nothing to delete below */ }
   const gone = last && last.tree !== p.tree
     ? (await git(dir, run)('diff-tree', '-r', '--name-only', '-z', '--no-renames', '--diff-filter=A', p.tree, last.tree)).split('\0').filter(Boolean)
     : [];
@@ -112,12 +112,12 @@ async function restore(dir, n, o = {}) {
   for (const rel of gone) {
     const full = path.resolve(root, rel);
     if (!full.toLowerCase().startsWith(root.toLowerCase() + path.sep)) continue;
-    // Папка файла — ссылка или junction наружу: по строке путь внутри проекта, а rmSync удалил бы файл вне его.
+    // The file's folder is a link or junction outward: by string the path is inside the project, but rmSync would delete a file outside it.
     let parent = '';
     try { parent = fs.realpathSync(path.dirname(full)); } catch { continue; }
     if (!(parent.toLowerCase() + path.sep).startsWith(rootReal.toLowerCase() + path.sep)) continue;
     try { fs.rmSync(full, { force: true }); removed.push(rel); } catch { continue; }
-    // Пустые папки, оставшиеся после удаления, — тоже: в точке их не было.
+    // Empty folders left after the deletion go too: they were not in the point.
     for (let d = path.dirname(full); d.toLowerCase() !== root.toLowerCase() && d.toLowerCase().startsWith(root.toLowerCase()); d = path.dirname(d)) {
       try { fs.rmdirSync(d); } catch { break; }
     }
