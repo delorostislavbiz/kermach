@@ -320,3 +320,10 @@ every build. The memory line names the number of live terminals. Since D-013 a r
   notification:** the app showed it and Windows refused it («Settings prevent the notification from being delivered»):
   notifications of `electron.app.Kermach` are turned off in the owner's Windows settings (`Enabled=0`), as on 11.12 with
   the old version; not a defect of the app. Still open: sleep/wake, and the notification once the owner turns them on.
+- **13.12.2026, 00:47–00:55, the live app updated in place from the 1.1.0 draft to the 1.1.1 draft** (`v1.1.1`, `1504980`,
+  `Kermach-Setup.exe` sha256 `70db1417…469d0`, checked). The installer was run over the running app: «остановка по просьбе
+  клиента window update» at 23:47:15Z (daemon 11720), the new daemon 30976 at 23:52:36Z with the line of D-014
+  «… процесс жил 528 мс», the Projects window 977 ms after the start, no error; `resources\app\package.json` 1.1.1. A new
+  Claude tab with an agent ran a turn and its hook came (23:55:27Z). **Not checked yet: tabs coming back after the
+  update** — the owner had closed every tab at 00:14–00:16, so the daemon held none when the installer stopped it. To do:
+  run the same installer again with tabs open. Still open as well: sleep/wake.
