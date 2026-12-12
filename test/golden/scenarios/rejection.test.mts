@@ -1,6 +1,6 @@
 // Golden scenario (docs/answers-03-r27.md §2): a promise rejected with no handler inside the daemon process. Neither
 // daemon has an `unhandledRejection` listener; Node raises such a rejection as an uncaught exception, and the
-// `uncaughtException` handler of the daemon (`daemon.js` 2559, `daemon/next/main.ts`) writes «необработанная ошибка: …»
+// `uncaughtException` handler of the daemon (`daemon.js` 2559, `daemon/next/main.ts`) writes the unhandled-error line
 // and the daemon goes on. This is checked on the real daemon and not assumed: with the dispatcher woken by a
 // microtask a task of the scheduler runs inside a `Promise.then`.
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';

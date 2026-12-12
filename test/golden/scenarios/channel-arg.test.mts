@@ -1,5 +1,5 @@
 // divergence: D-012 (docs/answers-03-r30.md §3, §4). The next daemon gets its channel on the command line, and
-// leaves with «упал» before it opens a pipe or writes a file of the data folder when the channel cannot be told.
+// leaves with the crashed line before it opens a pipe or writes a file of the data folder when the channel cannot be told.
 //
 // The bundle is copied into a folder laid out as an installed app (resources/app/dist, package.json one level up):
 // "installed" is known by the folder. No daemon is left behind: every case ends in exit code 1 before the pipe.
