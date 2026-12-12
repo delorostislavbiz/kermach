@@ -28,26 +28,26 @@ const THEME = {
 
 const FONT = '100 17px "Kermach Mono"';
 
+let fontReady = null;
 /**
  * The font loads once, before the first terminal: xterm measures the letter width when it opens.
  * @returns {Promise<boolean>} the font from the folder loaded
  */
-let fontReady = null;
 function loadTerminalFont() {
   if (!fontReady) fontReady = document.fonts.load(FONT).then(() => document.fonts.check(FONT), () => false);
   return fontReady;
 }
 
+const DROP_IMAGE = /\.(png|jpe?g|gif|svg|webp|bmp|ico)$/i;
+/** Drag data type with full paths (a JSON array of strings): rows of the "Files" panel (t1147). */
+const DRAG_PATHS = 'application/x-kermach-paths';
+const DROP_SHELL = /["'`$;&|<>(){}[\]*?!#^%\x00-\x1f\x7f]/;
 /**
  * The text for the program built from the paths of dropped files, as in Orca on Windows (t62, ref\orca-out: pane-helpers, Yg in the terminal):
  * a path made only of [a-zA-Z0-9_./@:\-] goes as is, otherwise in double quotes; a space follows the path. An image whose path has no shell characters
  * goes without quotes, inside the paste brackets: that is how Claude Code attaches it instead of writing the path as text. No Enter is added.
  * @param {string[]} paths
  */
-const DROP_IMAGE = /\.(png|jpe?g|gif|svg|webp|bmp|ico)$/i;
-/** Drag data type with full paths (a JSON array of strings): rows of the "Files" panel (t1147). */
-const DRAG_PATHS = 'application/x-kermach-paths';
-const DROP_SHELL = /["'`$;&|<>(){}[\]*?!#^%\x00-\x1f\x7f]/;
 function dropText(paths) {
   const isImage = (p) => p !== undefined && DROP_IMAGE.test(p) && !DROP_SHELL.test(p);
   return paths.map((p, i) => {
@@ -57,16 +57,7 @@ function dropText(paths) {
   }).join('');
 }
 
-/**
- * Links in a screen row (t58, t162): an http(s) address; a full Windows path (X:\... or X:/...); a path from the project folder (src\a.js, ./a.js, src/a.js);
- * a path with spaces only in double quotes. The :line[:column] tail stays in the link text; the main process strips it.
- * A bare document name (REPORT.md, note.txt, t326; no slash) is a link only when the "Markdown" plugin is on (t220, bareOk): the rest of the window knows nothing of such names.
- * Trailing punctuation (dot, comma, bracket...) is not part of the link. Rows wrapped by the terminal (isWrapped) are joined,
- * as in Orca: a long path or address on two screen rows is one link.
- * A "word/word" path without an extension (src/main) is "maybe": a link only if it exists on disk (dirOk, t1209); "and/or" and "10/21" are not such paths.
- * @param {any} term @param {number} y @param {boolean} [bareOk] @param {boolean} [dirOk]
- * @returns {{ text: string, bare?: boolean, maybe?: boolean, range: { start: { x: number, y: number }, end: { x: number, y: number } } }[]}
- */
+// The regular expression for links; the rules are described at findLinks below.
 const LINK_RE = /https?:\/\/[^\s"'<>`]+|"((?:[a-zA-Z]:)?[^"\s][^"\r\n]*[\\/][^"\r\n]*)"|[a-zA-Z]:[\\/][^\s"'<>|*?]+|(?:\.{1,2}[\\/]|[\p{L}\p{N}_.-]+[\\/])[^\s"'<>|*?]+|[\p{L}\p{N}_.-]+\.(?:md|MD|markdown|txt|TXT)(?::\d+){0,2}/gu;
 /**
  * macOS (t222-B): a full path starts at the root (/Users/...): without this first alternative /Users/x would become the link Users/x relative to the project folder.
@@ -80,6 +71,16 @@ const LINKS = MAC ? new RegExp(String.raw`(?<![~\p{L}\p{N}_.-])\/[^\s"'<>|*?]+|`
 const LINK_ROWS = 20;
 // A mouse report for a program in mouse mode: X10 (ESC [ M and three bytes) or SGR (ESC [ < button;x;y M/m), as HK in Orca.
 const MOUSE_REPORT = /^\x1b\[M[\s\S]{3}$|^\x1b\[<\d+;\d+;\d+[Mm]$/;
+/**
+ * Links in a screen row (t58, t162): an http(s) address; a full Windows path (X:\... or X:/...); a path from the project folder (src\a.js, ./a.js, src/a.js);
+ * a path with spaces only in double quotes. The :line[:column] tail stays in the link text; the main process strips it.
+ * A bare document name (REPORT.md, note.txt, t326; no slash) is a link only when the "Markdown" plugin is on (t220, bareOk): the rest of the window knows nothing of such names.
+ * Trailing punctuation (dot, comma, bracket...) is not part of the link. Rows wrapped by the terminal (isWrapped) are joined,
+ * as in Orca: a long path or address on two screen rows is one link.
+ * A "word/word" path without an extension (src/main) is "maybe": a link only if it exists on disk (dirOk, t1209); "and/or" and "10/21" are not such paths.
+ * @param {any} term @param {number} y @param {boolean} [bareOk] @param {boolean} [dirOk]
+ * @returns {{ text: string, bare?: boolean, maybe?: boolean, range: { start: { x: number, y: number }, end: { x: number, y: number } } }[]}
+ */
 function findLinks(term, y, bareOk = false, dirOk = false) {
   const { text, from, to } = rowsOf(term, y);
   const links = [];
@@ -510,11 +511,11 @@ function createTerminal(pane, io, fontSize = 17) {
   // Character widths by Unicode 11, as in Orca: emoji icons take two cells, not one.
   term.loadAddon(new Unicode11Addon.Unicode11Addon());
   term.unicode.activeVersion = '11';
-  // Before the first size fit: the daemon creates a new terminal at 80x24, and the first fit must reach it.
   // Mouse reports for the program held back during a plain click on a link (t326, see the links below): null means nothing is held.
   /** @type {string[] | null} */
   let held = null;
   term.onData((d) => { if (held && MOUSE_REPORT.test(d) && held.length < 64) held.push(d); else io.write(d); });
+  // Subscribed before the first size fit: the daemon creates a new terminal at 80x24, and the first fit must reach it.
   term.onResize(({ cols, rows }) => io.resize(cols, rows));
   term.open(pane);
   // Before the first WebGL the renderer is DOM: the width table prototype is taken from it (t2132).
