@@ -1,19 +1,19 @@
 // @ts-check
-// Правила главного процесса для macOS (t222-Б): PATH из оболочки входа, снимок процессов через ps, файлы, которые macOS запускает.
-// Чистые функции: вывод команд и система — параметрами, поэтому их проверяет на Windows spikes\t222-mac\unit\check.js.
-// На Windows отсюда ничего не зовётся.
+// Main-process rules for macOS (t222-B): PATH from the login shell, a process snapshot through ps, and the files macOS runs.
+// Pure functions: command output and the system are passed as parameters, so spikes\t222-mac\unit\check.js tests them on Windows.
+// On Windows nothing here is called.
 
 const path = require('path');
 
-/** Где ещё искать программы, если PATH из оболочки входа не прочитан: родная сборка Claude Code, Homebrew на Apple Silicon и Intel. */
+/** Where else to look for programs if the login shell's PATH was not read: the native Claude Code build, Homebrew on Apple Silicon and Intel. */
 const UNIX_EXTRA = ['/opt/homebrew/bin', '/usr/local/bin'];
-/** Сколько ждать оболочку входа. Дольше — программа стартует с PATH как есть плюс UNIX_EXTRA. */
+/** How long to wait for the login shell. Longer, and the program starts with PATH as it is plus UNIX_EXTRA. */
 const SHELL_PATH_MS = 3000;
-/** Метка вокруг PATH в выводе оболочки: .zshrc может печатать своё (приветствие, предупреждения). */
+/** A marker around PATH in the shell output: .zshrc may print its own text (a greeting, warnings). */
 const MARK = '__KERMACH_PATH__';
 
 /**
- * PATH из вывода оболочки: текст между двумя метками. Меток нет или между ними пусто — ''.
+ * PATH from the shell output: the text between two markers. No markers, or nothing between them, gives ''.
  * @param {string} out @param {string} [mark]
  */
 function parseShellPath(out, mark = MARK) {
@@ -25,7 +25,7 @@ function parseShellPath(out, mark = MARK) {
 }
 
 /**
- * Итоговый PATH. Оболочка ответила — её PATH. Нет — PATH как есть плюс ~/.local/bin и UNIX_EXTRA, которых в нём ещё нет.
+ * The final PATH. If the shell answered, its PATH. If not, PATH as it is plus ~/.local/bin and the UNIX_EXTRA entries not yet in it.
  * @param {string} shellPath @param {string | undefined} envPath @param {string} home
  */
 function mergePath(shellPath, envPath, home) {
@@ -36,25 +36,25 @@ function mergePath(shellPath, envPath, home) {
 }
 
 /**
- * PATH, как в Терминале. Программа, запущенная из Dock или Finder, получает от launchd короткий PATH (/usr/bin:/bin:/usr/sbin:/sbin) —
- * без Homebrew, nvm и ~/.local/bin, и claude не находится. Оболочка -i -l читает и .zprofile, и .zshrc (nvm обычно там).
+ * PATH as in Terminal. A program started from the Dock or Finder gets a short PATH from launchd (/usr/bin:/bin:/usr/sbin:/sbin),
+ * without Homebrew, nvm and ~/.local/bin, so claude is not found. A shell with -i -l reads both .zprofile and .zshrc (nvm is usually there).
  * @param {{ shell: string, env: NodeJS.ProcessEnv, home: string, run: (file: string, args: string[], ms: number) => string }} o
- *   run — запуск команды и её вывод; бросает при сбое или сроке
+ *   run - runs a command and returns its output; throws on a failure or a timeout
  * @returns {{ path: string, from: 'shell' | 'fallback' }}
  */
 function loginPath({ shell, env, home, run }) {
   let out = '';
-  // ${PATH} в скобках: без них оболочка прочла бы имя переменной PATH__KERMACH_PATH__ — подчёркивание продолжает имя.
+  // ${PATH} in braces: without them the shell would read the variable name PATH__KERMACH_PATH__, since an underscore continues a name.
   try { out = run(shell, ['-ilc', `printf '%s' "${MARK}\${PATH}${MARK}"`], SHELL_PATH_MS); } catch {}
   const got = parseShellPath(out);
   return { path: mergePath(got, env.PATH, home), from: got ? 'shell' : 'fallback' };
 }
 
-/** Команда снимка процессов: номер, родитель, время запуска, командная строка. LC_ALL=C — дата запуска по-английски, её читает Date.parse. */
+/** The process snapshot command: pid, parent, start time, command line. LC_ALL=C gives the start date in English, which Date.parse reads. */
 const PS_ARGS = ['-A', '-o', 'pid=,ppid=,lstart=,command='];
 
 /**
- * Вывод ps → процессы в том же виде, что таблица PowerShell в proc-table.js (t1189). В src не зовётся: держит проба Mac-веток t222-unit (d397). lstart — пять слов: «Mon Oct  5 17:39:00 2026», точность — секунда.
+ * The ps output turned into processes in the same shape as the PowerShell table in proc-table.js (t1189). It is not called from src: the Mac-branch probe t222-unit keeps it (d397). lstart is five words, "Mon Oct  5 17:39:00 2026", with one-second precision.
  * @param {string} out
  * @returns {{ pid: number, ppid: number, started: number, cmd: string }[]}
  */
@@ -71,28 +71,28 @@ function parsePs(out) {
 }
 
 /**
- * Файлы, которые Windows не открывает, а запускает: ссылку на них из терминала программа не открывает (t58), «Файлы» вместо запуска показывают в Проводнике (t327).
- * Один список на оба места (t503): раньше main.js и plugins\files\main.js держали по копии.
+ * Files that Windows runs instead of opening: the program does not open a link to them from a terminal (t58), and the Files plugin shows them in Explorer instead of running them (t327).
+ * One list for both places (t503): before, main.js and plugins\files\main.js each kept a copy.
  */
-// t2096 (ревью Antigravity, M7): справка .chm и .hlp выполняет встроенный скрипт; .wsc и .sct — скриптлеты; .jnlp — Java Web Start;
-// .library-ms, .search-ms, .searchconnector-ms — ссылки, которые ведут Проводник на чужой адрес; .iso, .img, .vhd, .vhdx — образы диска:
-// Windows подключает их, и файлы внутри теряют метку «из интернета»; .xll — надстройка Excel, .xbap, .gadget, .ws, .vb, .wsb, .msh*, .mde, .ade, .adp — тоже запускают код.
+// t2096 (Antigravity review, M7): .chm and .hlp help files run an embedded script; .wsc and .sct are scriptlets; .jnlp is Java Web Start;
+// .library-ms, .search-ms, .searchconnector-ms are links that lead Explorer to a foreign address; .iso, .img, .vhd, .vhdx are disk images:
+// Windows mounts them, and the files inside lose the "from the internet" mark; .xll is an Excel add-in, and .xbap, .gadget, .ws, .vb, .wsb, .msh*, .mde, .ade, .adp also run code.
 const LINK_PROGRAMS = /\.(exe|com|bat|cmd|ps1|psm1|ps1xml|psd1|vbs|vbe|vb|js|jse|wsf|wsh|ws|wsc|sct|msc|msi|msp|msix|msixbundle|appx|appxbundle|appinstaller|scr|pif|lnk|url|reg|hta|cpl|jar|jnlp|appref-ms|application|scf|inf|diagcab|settingcontent-ms|py|pyw|sh|chm|hlp|library-ms|search-ms|searchconnector-ms|iso|img|vhd|vhdx|xll|xbap|gadget|wsb|msh|msh1|msh2|mshxml|msh1xml|msh2xml|mde|ade|adp)$/i;
 
 /**
- * Из LINK_PROGRAMS и MAC_LINK_PROGRAMS — скрипты: обычный текст, ссылку на них (src\main\main.js:120) открываем на чтение в Блокноте или TextEdit,
- * а не программой по умолчанию, которая их выполнила бы (t1209, d127). Exe, установщики, ярлыки и файлы-ссылки сюда не входят — отказ как был.
+ * Of LINK_PROGRAMS and MAC_LINK_PROGRAMS, the scripts: plain text, so a link to them (src\main\main.js:120) opens for reading in Notepad or TextEdit,
+ * not in the default program, which would run them (t1209, d127). Exe files, installers, shortcuts and link files are not included: they are still refused.
  */
 const LINK_TEXT = /\.(js|jse|ps1|psm1|psd1|cmd|bat|vbs|wsf|py|pyw|sh|zsh|bash|rb|pl|command)$/i;
 
 /**
- * Файлы, которые macOS не открывает, а запускает: ссылку на них из терминала программа не открывает (t58, t222-Б).
- * Программы и установщики, скрипты (Finder откроет их в Терминале и выполнит), расширения системы, файлы-ссылки на адрес или файл.
+ * Files that macOS runs instead of opening: the program does not open a link to them from a terminal (t58, t222-B).
+ * Programs and installers, scripts (Finder opens them in Terminal and runs them), system extensions, and link files to an address or a file.
  */
 const MAC_LINK_PROGRAMS = /\.(app|command|tool|sh|zsh|bash|csh|ksh|pkg|mpkg|dmg|terminal|workflow|action|scpt|scptd|applescript|osax|prefpane|kext|webloc|inetloc|fileloc|jar|py|rb|pl|js)$/i;
 
 /**
- * Файл с правом запуска (без расширения тоже): Finder откроет его в Терминале и выполнит.
+ * A file with the execute permission (also one without an extension): Finder opens it in Terminal and runs it.
  * @param {number} mode stat.mode
  */
 const executable = (mode) => (mode & 0o111) !== 0;
