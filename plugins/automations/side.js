@@ -36,5 +36,5 @@ function autoSetup(host) {
   const offLang = I18n.onChange(draw);
   return () => { stopped = true; if (offChanged) offChanged(); if (offLang) offLang(); row.remove(); };
 }
-// @ts-ignore — kermachPlugin ставит окно проекта (renderer\project-page.js)
+// @ts-ignore — kermachPlugin sets the project window (renderer\project-page.js)
 if (typeof kermachPlugin === 'function') kermachPlugin(autoSetup);
