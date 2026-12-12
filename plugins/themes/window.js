@@ -1,4 +1,4 @@
 // @ts-check
-// Плагин «Темы» (t185). Своего кода в окне у плагина нет: схемы — themes.json рядом, их читает главный процесс (main\settings.js look()),
-// красит окно renderer\theme.js, схему выбирают в «Настройках» пунктом списка «Тема» (renderer\dialogs.js themeList, t723); своего выключателя у плагина нет.
-// Файл нужен, потому что plugin.json без кода окна программа пропускает (main\plugins.js).
+// The "Themes" plugin (t185). The plugin has no window code of its own: the schemes are in themes.json next to it, read by the main process (main\settings.js look()),
+// renderer\theme.js paints the window, and a scheme is chosen in "Settings" by the "Theme" list item (renderer\dialogs.js themeList, t723); the plugin has no switch of its own.
+// The file is needed because the app skips a plugin.json without window code (main\plugins.js).
