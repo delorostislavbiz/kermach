@@ -1,12 +1,12 @@
 // @ts-check
-// Скрытие секретов в тексте (t809, общее место с t1135): kermach sessions --tail и строка «просит разрешение» демона.
+// Hiding secrets in text (t809, a shared place with t1135): kermach sessions --tail and the daemon's "asks permission" line.
 'use strict';
 
-// Секреты в хвосте экрана (t809) — те же шаблоны и заглушки, что у memclean.py палаты MemPalace (режим loose).
-// Значение заменяется меткой [REDACTED:вид]; у шаблона с группой — только группа, имя поля остаётся.
+// Secrets in the screen tail (t809) — the same patterns and placeholders as memclean.py of the MemPalace (loose mode).
+// A value is replaced by the label [REDACTED:kind]; for a pattern with a group only the group is replaced, the field name stays.
 const A0 = '(?<![A-Za-z0-9_])';
 const A1 = '(?![A-Za-z0-9_])';
-/** @type {[string, RegExp][]} узкие раньше общих, sk-ant- раньше sk- */
+/** @type {[string, RegExp][]} narrow ones before general ones, sk-ant- before sk- */
 const SECRETS = [
   ['private_key_pem', /-----BEGIN (?:[A-Z]+ )?PRIVATE KEY(?: BLOCK)?-----(?:[\s\S]{0,8000}?-----END (?:[A-Z]+ )?PRIVATE KEY(?: BLOCK)?-----)?/g],
   ...[
@@ -30,8 +30,8 @@ const SECRETS = [
   ['bearer_token', /\bbearer\s+([A-Za-z0-9._~+/=-]{20,})/gi],
   ['pass_in_backticks', /(?<![A-Za-z0-9_])(?:pass(?:word|wd|phrase)?|pwd|пароль|пароля)[*_]*\s*[:=]\s*[*_]*\s*`([^`\s]{4,})`/giu],
 ];
-// \b у Python понимает кириллицу, у JS — нет: границы слова — через \p{L} с флагом u.
-// t1938: имя может быть хвостом переменной (DB_PASSWORD, OPENAI_API_KEY) и иметь хвост _KEY или _TOKEN (SECRET_KEY); password_hash — нет.
+// \b in Python understands Cyrillic, in JS it does not: word boundaries are made with \p{L} and the u flag.
+// t1938: the name may be the tail of a variable (DB_PASSWORD, OPENAI_API_KEY) and may end in _KEY or _TOKEN (SECRET_KEY); password_hash may not.
 const SECRET_FIELD = /(?<![\p{L}\p{N}])(?:пароль|пароля|password|passwd|pass|pwd|token|токен|api[\s_-]?key|apikey|secret|секрет|ключ)(?:_(?:key|token))?(?![\p{L}\p{N}_])["'`]?\s*[:=]\s*["'`]?([^\s"'`,;]{8,})/giu;
 const PLACEHOLDER = new RegExp('^(?:x{3,}|\\*{3,}|\\.{3,}|-{3,}|<.*>|\\{.*\\}|\\[.*\\]|‹.*|'
   + 'your[_\\-]?\\w*|my[_\\-]\\w*|some[_\\-]\\w*|test[_\\-]?(?:key|token|pass\\w*|secret)|example\\w*|sample\\w*|'
@@ -40,7 +40,7 @@ const PLACEHOLDER = new RegExp('^(?:x{3,}|\\*{3,}|\\.{3,}|-{3,}|<.*>|\\{.*\\}|\\
 /** @param {string} v */
 const placeholder = (v) => { const s = String(v || '').trim().replace(/…+$/, '').replace(/^["'`]+|["'`]+$/g, ''); return !s || PLACEHOLDER.test(s); };
 
-/** Скрыть секреты в тексте экрана. @param {string} text */
+/** Hides the secrets in screen text. @param {string} text */
 function hideSecrets(text) {
   let s = String(text);
   for (const [label, rx] of SECRETS) {
@@ -53,18 +53,18 @@ function hideSecrets(text) {
     });
   }
   return s.replace(SECRET_FIELD, (g, v) => {
-    // t1938 (d881): «Пароль: просрочен» — обычное русское слово, не секрет.
-    if (placeholder(v) || /^\p{Script=Cyrillic}{1,12}[.!?…]*$/u.test(v)) return g; // длиннее 12 букв — может быть паролем кириллицей
+    // t1938 (d881): a short Russian word after the field name (for example a status such as "expired") is an ordinary word, not a secret.
+    if (placeholder(v) || /^\p{Script=Cyrillic}{1,12}[.!?…]*$/u.test(v)) return g; // longer than 12 letters may be a password in Cyrillic
     const at = g.lastIndexOf(v);
     return `${g.slice(0, at)}[REDACTED:поле_с_секретом]${g.slice(at + v.length)}`;
   });
 }
 
 /**
- * Скрыть в тексте значения, уже скрытые в команде той же вкладки (t1853): ответ агента повторяет короткий токен из команды,
- * а образцов hideSecrets для него нет (bearer — от 20 знаков). Длинные раньше коротких: короткое может быть частью длинного.
- * t1898: только целым словом — «string» не режет «substring», «1000» не режет «10000»; пробел или перенос строки внутри значения
- * (агент перенёс токен, пароль с пробелом) не мешают — память хранит значение без пробелов.
+ * Hides in the text the values already hidden in a command of the same tab (t1853): the agent's reply repeats a short token
+ * from the command, and hideSecrets has no pattern for it (bearer needs 20 characters). Long values go before short ones: a short one may be part of a long one.
+ * t1898: whole words only — "string" does not cut "substring", "1000" does not cut "10000"; a space or line break inside the value
+ * (the agent wrapped a token, a password with a space) does not matter — the memory keeps the value without spaces.
  * @param {string} text @param {Iterable<string>} values
  */
 function hideKnown(text, values) {
