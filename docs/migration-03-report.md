@@ -3252,3 +3252,62 @@ it is.
 **4. What is left.** Rostyslav's part of §2 (the move of the live app, the days of work with the once-lines of
 `soak-log.md`, publishing, the check from a 1.0.9 install, the tag ruleset); the branches `deps/2026-12-12` and
 `kermach-next` (after it, r38-39 §2 (5)).
+
+## 43. Answers r42: the 1.1.1 fix prepared, the baseline of Migration 04 (12.12, night)
+
+**0. The first start after the move of the live app** (the thing to watch in r42 §1). The draft's installer was installed
+on 12.12 at 22:34 over the stable data (`soak-log.md`, pull request 35, `4068f9c`). The first start: the Projects window
+259 ms after the start, the daemon (pid 31084) listening at 21:34:01.618Z and the window connected at .803, with no error.
+No «Демон терминалов не запустился…», no window without its tabs. **The draft needs no re-tag.**
+
+**1. The 10 s give-up: pull request 36, open, required checks green on `0224c17`. Not merged:** it is merged right after
+1.1.0 is published and goes out as 1.1.1.
+
+- **`ensureDaemon`** (`daemon/client.js`): after its third start (0, 3, 6 s, D-002) it waits on, with no new start, up to
+  30 s from the first start (`START_WAIT_MS`), then «демон не ответил за 30 с».
+- **The retries of t1220 stay, narrowed.** In 1.0.9 they caught any error with «не ответил за» in it, so two different
+  cases: a start that did not serve in 10 s, and a daemon that took the connection and did not answer `hello` within 15 s
+  (`ANSWER_MS`, code `timeout`). For the first case a retry only started up to three more daemons (up to nine in all, about
+  30 s), and a window's own request, sharing the pending attempt in `main/daemon-link.js`, got the error of the first try
+  anyway. Now `ensureDaemon` waits for a slow start, for the start of the program and for a window alike, and that case is
+  not retried. The `hello` timeout is still retried twice: `ensureDaemon` does not wait for it, and a busy daemon may
+  answer the next `hello`. This narrowed retry has no test of its own: nothing starts `main.js` against a daemon that does
+  not answer `hello`.
+- **The scenario that was red** (`restart-race.test.mts`, `divergence: D-014`): the test entry holds every start until
+  12 s after the first one. Before the fix: «демон не ответил за 10 с» at 11.8 s. After: the window gets the daemon without
+  an error after more than 11 s, three starts, exactly one daemon left; the case where no start serves answers after 30 s.
+- **The first line of the daemon** says how long its process lived: «слушаю …, процесс жил N мс» (read when the line is
+  written, after the pipe and the key; the scenario checks it is over 5000 ms under the hold) and «канал занят другим
+  демоном, выхожу; процесс жил N мс». The quarantine entry of `restart-race` test 1 now names this as its way out. **Test 1
+  stays quarantined:** under such a hold the window no longer gets an error, but the test still counts three starts, not
+  one.
+- **D-014** in the register; the line for the notes in `docs/release-notes/1.1.1.md` (Ukrainian and English; the quoted
+  error matches `term.daemonFail` of `uk.json` and `en.json`).
+
+**2. The baseline of Migration 04: `docs/migration-04-baseline.md`, pull request 37 (``dd31aba``).** The code of the draft
+(`v1.1.0`, `ee136e5`) staged as channel next in its own worktree; started under the Electron of `node_modules` (the same
+binary), hidden, with its own data folder, pipe and APPDATA. Never the stable app: its journals have only its own pid, the
+journal of the installed Kermach-Next was not written. Medians, 9 rounds:
+
+| | median | min..max |
+|---|---|---|
+| start → first window ready, no daemon (the app starts it) | 590 ms | 585..606 |
+| start → first window ready, the daemon alive | 563 ms | 558..580 |
+| start → the third tab attached in the project window | 1111 ms | 1094..1233 |
+| the daemon alone, spawn → «слушаю», file in the disk cache (n = 12) | 191 ms | 181..205 |
+| what a start of the daemon costs the app (connected: cold 601 − warm 337) | ≈ 264 ms | |
+| the echo of a keystroke, three tabs pouring, next (3 × 40) | 21.4–21.9 ms | p90 30.3–33.1 |
+| memory 8 s after the start, the app / the daemon (working set) | 539 / 82 MB | with 3 tabs 828 / 111 MB |
+
+A start with the files not in the disk cache (after a reboot) was not measured. The new script is
+`scripts/perf-baseline.cjs`. Two runs were thrown away, both for faults of that script found in their numbers (the tabs of
+the earlier rounds piled up: 3, 6, … 27); the document says what they were.
+
+**A finding beside it: `scripts/perf-hops.cjs` had been broken since D-012 (07.12).** It copies the next bundle to
+`node_modules/.kermach-perf/hops/`, and the bundle reads the `package.json` one level above its folder; there was none, so
+the daemon left with «упал: cannot read package.json» and every run of the script failed. Repaired in pull request 37 (it
+puts the commit's `package.json` there); nothing else in it changed.
+
+**3. What is left.** Rostyslav: the days of work with the once-lines of `soak-log.md`, publishing, the check from a 1.0.9
+install, the tag ruleset. After publishing: merge 36, then `v1.1.1` when the owners say so. The branches `deps/2026-12-12`
+and `kermach-next` (after it, r38-39 §2 (5)).
