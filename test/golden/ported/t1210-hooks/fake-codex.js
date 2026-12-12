@@ -1,6 +1,6 @@
-// Поддельный Codex для пробы t1210: живёт во вкладке вида codex и ждёт команды файлами go-<n>.json в папке argv[2].
-// { event, session } — событие хука через настоящую обёртку src\daemon\codex-hook.js (окружение вкладки — от демона);
-// { print } — текст на экран. После каждой команды пишет done-<n>.
+// A fake Codex for probe t1210: it lives in a tab of the codex kind and waits for commands as go-<n>.json files in the folder argv[2].
+// { event, session } is a hook event sent through the real wrapper daemon\codex-hook.js (the tab environment comes from the daemon);
+// { print } is text for the screen. After every command it writes done-<n>.
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');

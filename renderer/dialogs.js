@@ -1,20 +1,20 @@
 // @ts-check
-// Окошки страниц: меню правого щелчка, «Цвет и значок» (экран 3 макета), «Переименовать», вопрос «точно?», «Настройки», «Агенты».
-// Всё рисуется внутри страницы, а не системными окнами: так оно в тёмном стиле макета, не забирает фокус у других программ
-// и попадает в снимок capturePage. Открыто одно окошко или меню за раз; новое закрывает прежнее.
-// Подключается тегом <script src="dialogs.js"> после icons.js и кладёт всё в window.Dialogs.
+// Page dialogs: the right-click menu, "Colour and icon" (screen 3 of the layout), "Rename", the "are you sure?" question, "Settings", "Agents".
+// Everything is drawn inside the page, not as system windows: so it keeps the dark layout style, does not take focus from other programs
+// and shows up in the capturePage snapshot. One dialog or menu is open at a time; a new one closes the previous one.
+// Loaded with a <script src="dialogs.js"> tag after icons.js; puts everything into window.Dialogs.
 (function () {
   /**
-   * Надпись окна «Настройки» на текущем языке: ставит I18n.t(key, ru) в свойство элемента (textContent по умолчанию) и повторяет при смене языка (t184).
-   * vars — подстановки в текст, как у I18n.t (t322: «по умолчанию {v}»).
+   * A label of the "Settings" window in the current language: sets I18n.t(key, ru) into an element property (textContent by default) and repeats it when the language changes (t184).
+   * vars are substitutions into the text, as in I18n.t (t322: a "default {v}" label).
    * @typedef {(el: HTMLElement, key: string, ru: string, prop?: string, vars?: Record<string, any>) => void} Tx
    */
   const { svg, GRID, PALETTE, DEFAULT_COLOR } = /** @type {any} */ (window).Icons;
-  // Имена и пути — из файлов пользователя, в разметку только через замену опасных знаков.
+  // Names and paths come from the user's files; they reach the markup only after dangerous characters are replaced.
   const esc = (/** @type {string} */ s) => String(s).replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
   const colorOf = (/** @type {string} */ c) => (/^#[0-9a-f]{6}$/i.test(c) ? c : DEFAULT_COLOR);
   const sameColor = (/** @type {string} */ a, /** @type {string} */ b) => a.toLowerCase() === b.toLowerCase();
-  // Галочка выбранного цвета (t484): тёмная на светлых цветах, белая на тёмных (#5262E0, #008463, #A0643C) — что контрастнее по WCAG.
+  // The check mark of the chosen colour (t484): dark on light colours, white on dark ones (#5262E0, #008463, #A0643C), whichever has the higher WCAG contrast.
   const checkOn = (/** @type {string} */ c) => {
     const m = /^#([0-9a-f]{6})$/i.exec(c);
     if (!m) return '#141729';
@@ -23,14 +23,14 @@
     const l = lum(parseInt(m[1], 16));
     return (l + 0.05) / (lum(0x141729) + 0.05) >= 1.05 / (l + 0.05) ? '#141729' : '#FFFFFF';
   };
-  // Цвет значка по схеме плагина «Темы» (t185, renderer\theme.js); без темы — переменная окна --text или --muted (у Termius Dark текст зелёный, t753), её нет — base.
+  // The icon colour comes from the "Themes" plugin scheme (t185, renderer\theme.js); without a theme it is the window variable --text or --muted (in Termius Dark the text is green, t753), and if that is missing, base.
   const tc = (/** @type {string} */ name, /** @type {string} */ base) => { const T = /** @type {any} */ (window).Theme; return (T && T.color(name)) || getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim() || base; };
   const CROSS = '<svg width="10" height="10" viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10" stroke="currentColor" stroke-width="1"/></svg>';
-  // Признак вида Kermach и Termius Dark (этап d1, пачка 1): правила окошек под ним, старые темы — как были.
+  // The flag of the Kermach and Termius Dark look (stage d1, batch 1): the dialog rules are written under it, old themes stay as they were.
   const K = 'html:is([data-ui="kermach"], [data-ui="termius"])';
 
-  // Размеры и цвета — экран 3 макета design\TERMINALUS.dc.html. Затемнение — no-drag: иначе под ним заголовок окна
-  // продолжал бы перетаскивать окно (в Electron область перетаскивания работает и под перекрывшим её элементом).
+  // Sizes and colours are from screen 3 of design\TERMINALUS.dc.html. The dimming layer is no-drag: otherwise the window title under it
+  // would keep dragging the window (in Electron a drag region works even under an element that covers it).
   const style = document.createElement('style');
   style.textContent = `
   .dlg-back, .dlg-menu-back { position: fixed; inset: 0; z-index: 1000; -webkit-app-region: no-drag; }
@@ -265,16 +265,16 @@
   `;
   document.head.appendChild(style);
 
-  /** Закрыть открытое окошко или меню — с ответом «отмена». @type {(() => void) | null} */
+  /** Close the open dialog or menu with the answer "cancel". @type {(() => void) | null} */
   let closeOpen = null;
 
   /**
-   * Меню правого щелчка в точке x, y. Esc, щелчок мимо или второй правый щелчок — закрыть без выбора.
+   * The right-click menu at point x, y. Esc, a click outside or a second right click closes it without a choice.
    * @param {number} x @param {number} y
-   * kbd — подсказка клавиши справа от подписи («F2»), видна в виде Kermach. disabled — серый пункт без выбора (t2081).
-   * { head } — подпись группы: не выбирается, щелчок по ней меню не закрывает (t2143).
+   * kbd is a key hint to the right of the label ("F2"), visible in the Kermach look. disabled is a grey item that cannot be chosen (t2081).
+   * { head } is a group label: it cannot be chosen, and a click on it does not close the menu (t2143).
    * @param {({ id: string, label: string, icon?: string, danger?: boolean, kbd?: string, disabled?: boolean } | { head: string } | '-')[]} items
-   * @returns {Promise<string | null>} id выбранного пункта
+   * @returns {Promise<string | null>} id of the chosen item
    */
   function menu(x, y, items) {
     if (closeOpen) closeOpen();
@@ -286,18 +286,18 @@
         : `<div class="item${it.danger ? ' danger' : ''}${it.disabled ? ' off' : ''}" data-id="${esc(it.id)}"${it.kbd ? ` data-kbd="${esc(it.kbd)}"` : ''}>${it.icon ? svg(it.icon, it.danger ? tc('dangerHover', '#F46E70') : tc('muted', '#8D91A5'), 14) : ''}<span>${esc(it.label)}</span></div>`)).join('')}</div>`;
       document.body.appendChild(back);
       const m = /** @type {HTMLElement} */ (back.firstElementChild);
-      // Меню не должно уходить за край окна: снизу места нет — открывается вверх от курсора, справа нет — влево, как в Windows.
-      // Размер — до анимации появления: в её первом кадре меню сжато до 95 %.
+      // The menu must not go past the window edge: with no room below it opens upward from the cursor, with no room on the right it opens to the left, as in Windows.
+      // The size is measured before the appearing animation: in its first frame the menu is scaled down to 95 %.
       const r = { width: m.offsetWidth, height: m.offsetHeight };
       const toLeft = x + r.width + 4 > innerWidth;
       const up = y + r.height + 4 > innerHeight;
       const left = toLeft ? x - r.width : x;
       const top = up ? y - r.height : y;
-      // Не ближе к краю, чем рамка проекта (d196): отступ body — её толщина, 8 px рамки иначе закрыли бы край меню.
+      // Not closer to the edge than the project frame (d196): the body padding is its thickness, otherwise the 8 px frame would cover the menu edge.
       const e = Math.max(4, parseFloat(getComputedStyle(document.body).paddingRight) || 0);
       m.style.left = `${Math.max(e, Math.min(left, innerWidth - r.width - e))}px`;
       m.style.top = `${Math.max(e, Math.min(top, innerHeight - r.height - e))}px`;
-      // Растёт из угла у курсора: так меню и в первом кадре не накрывает точку щелчка.
+      // It grows from the corner at the cursor: so even in the first frame the menu does not cover the click point.
       m.style.transformOrigin = `${up ? 'bottom' : 'top'} ${toLeft ? 'right' : 'left'}`;
       m.classList.add('pop');
       const key = (/** @type {KeyboardEvent} */ e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(null); } };
@@ -315,12 +315,12 @@
   }
 
   /**
-   * Окошко поверх страницы: затемнение, рамка с заголовком и крестиком. Esc и крестик — отмена.
-   * setup расставляет обработчики и возвращает, что делать по Enter (не на кнопке — кнопка нажимается сама).
+   * A dialog over the page: a dimming layer, a frame with a title and a cross. Esc and the cross cancel.
+   * setup attaches the handlers and returns what to do on Enter (not when a button has focus: the button is pressed by itself).
    * @template T
-   * @param {string} title @param {number} width @param {string} body разметка тела
+   * @param {string} title @param {number} width @param {string} body body markup
    * @param {(dlg: HTMLElement, done: (v: T | null) => void) => (() => void) | null} setup
-   * kind — класс окошка для вида Kermach (ci, rn, q): там своя ширина; pic — разметка плитки перед заголовком.
+   * kind is the dialog class for the Kermach look (ci, rn, q), which sets its own width; pic is the markup of a tile before the title.
    * @param {string} [kind] @param {string} [pic]
    * @returns {Promise<T | null>}
    */
@@ -329,7 +329,7 @@
     return new Promise((resolve) => {
       const back = document.createElement('div');
       back.className = 'dlg-back';
-      // Ширина — переменной, а не свойством: вид Kermach ставит свою ширину классом окошка (инлайн-width правило темы не перебило бы).
+      // The width is a variable, not a property: the Kermach look sets its own width by the dialog class (an inline width would not be overridden by the theme rule).
       back.innerHTML = `<div class="dlg${kind ? ` ${kind}` : ''}" tabindex="-1" style="--w:${width}px"><div class="dlg-title">${pic}<div class="t">${esc(title)}</div><div class="x" title="${I18n.t('common.close', 'Закрыть')}">${CROSS}</div></div><div class="dlg-body">${body}</div></div>`;
       document.body.appendChild(back);
       const dlg = /** @type {HTMLElement} */ (back.firstElementChild);
@@ -348,20 +348,20 @@
     });
   }
 
-  /** Самый большой файл картинки проекта, байт (imageFromFile). */
+  /** The largest project image file, in bytes (imageFromFile). */
   const IMAGE_MAX = 20 * 1024 * 1024;
   /**
-   * Файл картинки → PNG как data:URL: не больше 128 точек по длинной стороне, пропорции сохраняются.
+   * An image file -> PNG as a data: URL: at most 128 points on the long side, proportions kept.
    * @param {File} file @returns {Promise<string>}
    */
   async function imageFromFile(file) {
-    // Размер — до чтения (t1678, d680): файл в гигабайты не читается в память целиком ради отказа. Значок — 128 точек, 20 МБ хватает и большой фотографии.
+    // The size is checked before reading (t1678, d680): a file of gigabytes is not read into memory whole just to be refused. An icon is 128 points; 20 MB is enough even for a large photo.
     if (file.size > IMAGE_MAX) throw new Error('слишком большой файл');
     const isSvg = /\.svg$/i.test(file.name || '') || file.type === 'image/svg+xml';
     let src;
     if (isSvg) {
-      // SVG показываем только как картинку (<img> из data:URL): скрипты и внешние ссылки в этом режиме не работают.
-      // Без размера в корне браузер может дать 0×0 — тогда берём размер из viewBox или 128.
+      // SVG is shown only as a picture (<img> from a data: URL): scripts and external links do not work in this mode.
+      // Without a size on the root the browser may report 0x0, so then the size comes from the viewBox, or 128.
       const text = await file.text();
       const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
       const root = doc.documentElement;
@@ -399,18 +399,18 @@
   }
 
   /**
-   * «Цвет и значок» — для терминала и для проекта. Сверху — как это будет выглядеть в списке.
-   * rename — ещё и поле имени («Цвет, значок и имя» у только что добавленной папки, t1212); пустое имя «Готово» не принимает.
-   * image — только для проекта: кнопка «Загрузить картинку». Выбор значка из сетки картинку убирает; в ответе image — '' без картинки.
+   * "Colour and icon", for a terminal and for a project. At the top is how it will look in the list.
+   * rename adds a name field ("Colour, icon and name" for a just added folder, t1212); an empty name is not accepted by "Done".
+   * image is only for a project: the "Upload picture" button. Choosing an icon from the grid removes the picture; in the answer image is '' when there is no picture.
    * @param {{ name: string, sub: string, subColor?: string, color: string, icon: string, image?: string, rename?: boolean }} o
-   * @returns {Promise<{ color: string, icon: string, image?: string, name?: string } | null>} null — отмена
+   * @returns {Promise<{ color: string, icon: string, image?: string, name?: string } | null>} null means cancelled
    */
   function colorIcon(o) {
     let color = colorOf(o.color);
     let icon = GRID.includes(o.icon) ? o.icon : 'folder';
     const withImage = o.image !== undefined;
     let image = o.image || '';
-    // Свои svg-иконки (t2117): мост окна есть — строка «Мои иконки» и кнопка «Своя иконка…». Встроенные — BUILTIN, свои — отдельно над ними.
+    // Own svg icons (t2117): if the window bridge exists, there is a "My icons" row and an "Own icon..." button. Built-in ones are BUILTIN, own ones are separate, above them.
     const bridgeIcons = /** @type {any} */ (window).kermach && /** @type {any} */ (window).kermach.tabIcons;
     const withOwn = !!bridgeIcons;
     const I = /** @type {any} */ (window).Icons;
@@ -460,7 +460,7 @@
         const sw = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('.sw'));
         if (sw && sw.dataset.c) { color = sw.dataset.c; paint(); }
       });
-      // «Свой цвет» — системное окно выбора цвета; цвет меняется сразу, пока окно открыто.
+      // "Own colour" is the system colour picker; the colour changes at once while the picker is open.
       own.addEventListener('input', () => { color = colorOf(own.value); paint(); });
       /** @type {HTMLElement} */ (dlg.querySelector('.grid')).addEventListener('click', (e) => {
         const g = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('.g'));
@@ -515,7 +515,7 @@
           try { image = await imageFromFile(f); paint(); } catch { err.textContent = I18n.t('dialogs.kartinkaNeChitaetsya', 'Этот файл не читается как картинка'); }
         });
       }
-      // Имя — сразу в образце сверху; пустое — «Готово» неактивна.
+      // The name appears in the preview at the top at once; if it is empty, "Done" is disabled.
       if (nameIn) nameIn.addEventListener('input', () => {
         /** @type {HTMLElement} */ (dlg.querySelector('.prev .n')).textContent = nameIn.value.trim() || o.name;
         /** @type {HTMLButtonElement} */ (dlg.querySelector('.btns .ok')).disabled = !nameIn.value.trim();
@@ -534,9 +534,9 @@
   }
 
   /**
-   * Новое имя. Пустое не принимается. icon и color — плитка значка перед заголовком (вид Kermach); без icon плитки нет.
+   * A new name. An empty one is not accepted. icon and color make the icon tile before the title (Kermach look); without icon there is no tile.
    * @param {{ title?: string, value: string, max?: number, icon?: string, color?: string }} o
-   * @returns {Promise<string | null>} null — отмена или имя не поменялось
+   * @returns {Promise<string | null>} null means cancelled or the name did not change
    */
   function rename(o) {
     const max = o.max || 60;
@@ -561,7 +561,7 @@
   }
 
   /**
-   * Вопрос «точно?». Сначала в фокусе «Отмена»: Enter без выбора ничего не закрывает и не удаляет.
+   * The "are you sure?" question. "Cancel" has focus first: Enter without a choice closes nothing and deletes nothing.
    * @param {{ title: string, text: string, note?: string, ok: string, danger?: boolean }} o
    * @returns {Promise<boolean>}
    */
@@ -577,9 +577,9 @@
   }
 
   /**
-   * «Окно контекста» вкладки Claude (t2081, макет uaux.pen, узел f3MY8L): «Как у всех» / 400 тыс. / 1 млн / «Своё…» (100 тыс. – 1 млн, в тысячах).
-   * value — заданное у вкладки, run — с которым claude запущен сейчас ('' — как у всех), now — общее из настроек Claude коротко или ''.
-   * Ответ — { value, restart } или null: value — число токенов строкой или ''; restart — «Перезапустить сейчас».
+   * The "Context window" of a Claude tab (t2081, layout uaux.pen, node f3MY8L): "Same as all" / 400k / 1M / "Own..." (100k - 1M, entered in thousands).
+   * value is what is set for the tab, run is the value claude is running with now ('' means same as all), now is the common value from the Claude settings in short form, or ''.
+   * The answer is { value, restart } or null: value is the number of tokens as a string, or ''; restart is "Restart now".
    * @param {{ name: string, value: string, run: string, now: string, short: (v: string) => string }} o
    * @returns {Promise<{ value: string, restart: boolean } | null>}
    */
@@ -603,7 +603,7 @@
       const okBtn = /** @type {HTMLButtonElement} */ (dlg.querySelector('.btns .ok'));
       const reBtn = /** @type {HTMLButtonElement} */ (dlg.querySelector('.btns .restart'));
       if (own) input.value = String(Math.round(Number(o.value) / 1000));
-      /** Выбранное значение: число токенов строкой, '' — как у всех, null — своё число неверно. */
+      /** The chosen value: the number of tokens as a string, '' for same as all, null if the own number is invalid. */
       const value = () => {
         if (sel !== 'own') return sel;
         const k = input.value.trim();
@@ -616,7 +616,7 @@
         const v = value();
         err.textContent = v === null ? I18n.t('dialogs.ctxBad', 'Нужно целое число от 100 до 1000 (тысяч токенов)') : '';
         okBtn.disabled = reBtn.disabled = v === null;
-        // Окно у работающего claude не меняется: новое действует после перезапуска вкладки (проба t2081).
+        // The window of a running claude does not change: the new one takes effect after the tab restarts (probe t2081).
         note.textContent = v !== null && v !== o.run ? I18n.t('dialogs.ctxAfter', 'Станет {n} после перезапуска вкладки. Разговор продолжится с того же места.', { n: v ? o.short(v) : I18n.t('dialogs.ctxAllLow', 'как у всех') }) : '';
       };
       for (const b of dlg.querySelectorAll('.seg button')) {
@@ -631,7 +631,7 @@
     }, 'ctx');
   }
 
-  // Настройки программы (t181). Состояние — одно на страницу: пришло от главного процесса, меняется его рассылкой.
+  // Program settings (t181). The state is one per page: it comes from the main process and changes with its broadcasts.
   const ZOOMS = [90, 100, 110, 125];
   const TERM_MIN = 10;
   const TERM_MAX = 28;
@@ -643,7 +643,7 @@
   /** @type {Promise<any> | null} */
   let watching = null;
 
-  /** Подписка на настройки: первый вызов читает их и ждёт изменений; ответ — текущие настройки. @param {any} t window.kermach */
+  /** Subscribe to the settings: the first call reads them and waits for changes; it returns the current settings. @param {any} t window.kermach */
   function watch(t) {
     if (!watching) {
       t.settings.onChanged((/** @type {any} */ s) => { cur = s; subs.forEach((f) => f(s)); });
@@ -651,9 +651,9 @@
     }
     return watching;
   }
-  /** Что делать при каждом изменении настроек; возвращает отписку. @param {(s: any) => void} fn */
+  /** What to do on every settings change; returns the unsubscribe function. @param {(s: any) => void} fn */
   function onSettings(fn) { subs.add(fn); if (cur) fn(cur); return () => subs.delete(fn); }
-  /** Изменить часть настроек: страница видит новое сразу, главный процесс записывает и разошлёт всем окнам. @param {any} t @param {any} patch */
+  /** Change part of the settings: the page sees the new value at once, the main process saves it and broadcasts it to all windows. @param {any} t @param {any} patch */
   function change(t, patch) {
     if (!cur) return Promise.resolve(null);
     cur = { ...cur, ...patch, plugins: { ...cur.plugins, ...(patch.plugins || {}) }, agents: { ...cur.agents, ...(patch.agents || {}) } };
@@ -662,15 +662,15 @@
   }
 
   /**
-   * Ctrl+плюс / минус / 0, как в Орке: в терминале — шрифт терминала (0 — 17), в остальном окне — шрифт окон по шагам (0 — 100 %).
-   * Клавиши по физической (ev.code): работают при русской раскладке и с цифровой клавиатуры. Страница их забирает до xterm,
-   * в программу вкладки они не доходят.
-   * @param {any} t window.kermach @param {() => boolean} inTerm фокус в терминале
+   * Ctrl+plus / minus / 0, as in Orca: in the terminal it changes the terminal font (0 resets to 17), elsewhere in the window it changes the window zoom in steps (0 resets to 100 %).
+   * The keys are matched by physical key (ev.code): they work with a Russian layout and from the numeric keypad. The page takes them before xterm,
+   * and they do not reach the tab's program.
+   * @param {any} t window.kermach @param {() => boolean} inTerm focus is in the terminal
    */
   function zoomKeys(t, inTerm) {
     window.addEventListener('keydown', (ev) => {
       if (!cur) return;
-      // На macOS — Cmd (t228, keys.js).
+      // On macOS it is Cmd (t228, keys.js).
       const K = /** @type {any} */ (window).Keys;
       const dir = K.zoom(ev, K.mac);
       if (dir === null) return;
@@ -685,16 +685,16 @@
   }
 
   /**
-   * Размеры видов «Мобильный» и «Планшет» вкладки сайта (t207, plugins\browser\main.js): ширина и высота в точках экрана.
-   * Изменение действует сразу во всех окнах; неверное число главный процесс не примет, в поле вернётся прежнее.
-   * Строки — своим блоком сразу под разделом «Плагины», а не внутри него: в разделе только выключатели плагинов.
-   * @param {any} t window.kermach @param {HTMLElement} plg раздел «Плагины» @param {Tx} tx надпись на текущем языке
+   * The sizes of the "Mobile" and "Tablet" views of a site tab (t207, plugins\browser\main.js): width and height in screen points.
+   * A change takes effect at once in all windows; the main process does not accept a wrong number, and the field gets the old value back.
+   * The rows form their own block right under the "Plugins" section, not inside it: that section holds only plugin switches.
+   * @param {any} t window.kermach @param {HTMLElement} plg the "Plugins" section @param {Tx} tx a label in the current language
    */
   function browserViews(t, plg, tx) {
     const box = document.createElement('div');
     box.className = 'sec bvws';
     box.style.marginTop = '-10px';
-    // В окошке с разделами (t669) — в раздел «Браузер».
+    // In the dialog with sections (t669) it goes into the "Browser" section.
     const where = plg.closest('.dlg')?.querySelector('.set-pane[data-p="brw"]');
     if (where) {
       const cap = document.createElement('div');
@@ -716,7 +716,7 @@
       row.innerHTML = `<span style="flex:none;width:72px"></span>${num('width')}<span>×</span>${num('height')}`
         + `<span class="hint" style="min-width:0"></span>`;
       tx(/** @type {HTMLElement} */ (row.firstElementChild), r.key, r.name);
-      // Подпись переносится на вторую строку, если на языке окна длиннее строки (t337: uk «за замовчуванням 820 × 1180»); размер не рвётся — пробелы в нём неразрывные.
+      // The label wraps onto a second line if in the window language it is longer than one line (t337: the Ukrainian "default 820 x 1180"); the size is not split because the spaces in it are non-breaking.
       tx(/** @type {HTMLElement} */ (row.querySelector('.hint')), 'dialogs.poUmolchaniyu', 'по умолчанию {v}', 'textContent', { v: r.def.replace(/ /g, ' ') });
       for (const el of row.querySelectorAll('input')) {
         const i = /** @type {HTMLInputElement} */ (el);
@@ -728,14 +728,14 @@
       }
       box.appendChild(row);
     }
-    // Свои размеры (t1146): строки «имя, ширина × высота, удалить» и «Добавить»; всего с «Мобильным» и «Планшетом» — не больше 8.
+    // Own sizes (t1146): rows of "name, width x height, delete" and an "Add" button; with "Mobile" and "Tablet" there are at most 8.
     const MAX = 8;
     const list = document.createElement('div');
     box.appendChild(list);
-    // Кнопка в обёртке .btns — тот же стиль, что у «Сбросить», во всех темах (t1241); влево, не вправо.
+    // The button sits in a .btns wrapper: the same style as "Reset" in all themes (t1241); aligned left, not right.
     const addWrap = document.createElement('div');
     addWrap.className = 'btns bvaddw';
-    addWrap.style.cssText = 'justify-content:flex-start;padding:0;margin:0 0 0 22px;border:0'; // inline перебивает рамку и поля контейнера в теме Deck
+    addWrap.style.cssText = 'justify-content:flex-start;padding:0;margin:0 0 0 22px;border:0'; // inline overrides the border and padding of the container in the Deck theme
     const add = document.createElement('button');
     add.className = 'bvadd';
     tx(add, 'dialogs.dobavitRazmer', '+ Добавить размер');
@@ -744,9 +744,9 @@
     /** @type {{ id: string, name: string, width: number, height: number }[]} */
     let custom = [];
     const okNum = (/** @type {string} */ s) => /^\d+$/.test(s.trim()) && Number(s) >= 200 && Number(s) <= 4000;
-    /** Неверное значение: поле подсвечено 3 с, в нём прежнее. @param {HTMLInputElement} i @param {string} was */
+    /** An invalid value: the field is highlighted for 3 s and gets the old value back. @param {HTMLInputElement} i @param {string} was */
     const bad = (i, was) => { i.classList.add('bad'); i.value = was; setTimeout(() => i.classList.remove('bad'), 3000); };
-    /** Следующий change считает от отправленного списка, не от последнего ответа: иначе два change подряд теряют первый (t1226). @param {typeof custom} next */
+    /** The next change is counted from the list that was sent, not from the last reply: otherwise two changes in a row lose the first one (t1226). @param {typeof custom} next */
     const save = (next) => { custom = next; return t.browser.setViews({ custom: next }).then(fill).catch(() => {}); };
     function drawCustom() {
       list.innerHTML = '';
@@ -803,16 +803,16 @@
   }
 
   /**
-   * Толщина рамки плагина «Рамка проекта» (t484): 4, 6 или 8 px (по умолчанию 6; сохранённые раньше 2 и 3 — тоже 6), пишется в pluginSettings.frame.width — окна проектов перекрашивают рамку сразу.
-   * Строка — сразу под выключателем «Рамка проекта», внутри раздела «Плагины»: блоком под разделом, как строка языка, она встала бы
-   * под размерами видов и читалась бы как настройка «Браузера». Видна, пока плагин включён.
-   * @param {any} t window.kermach @param {HTMLElement} lab строка выключателя плагина @param {Tx} tx надпись на текущем языке
-   * @param {(s: any) => boolean} isOn включён ли плагин по настройкам
+   * The frame thickness of the "Project frame" plugin (t484): 4, 6 or 8 px (6 by default; values 2 and 3 saved earlier also count as 6), written to pluginSettings.frame.width; project windows redraw the frame at once.
+   * The row sits right under the "Project frame" switch, inside the "Plugins" section: as a block under the section, like the language row, it would stand
+   * under the view sizes and read as a "Browser" setting. It is visible while the plugin is on.
+   * @param {any} t window.kermach @param {HTMLElement} lab the plugin switch row @param {Tx} tx a label in the current language
+   * @param {(s: any) => boolean} isOn whether the plugin is on according to the settings
    */
   function frameRow(t, lab, tx, isOn) {
     const box = document.createElement('div');
     box.className = 'frm';
-    // В окошке с разделами (t669) — карточкой «Рамка проекта» в «Оформлении»; выключатель плагина остаётся в «Плагинах».
+    // In the dialog with sections (t669) it is a "Project frame" card in "Appearance"; the plugin switch stays in "Plugins".
     const where = lab.closest('.dlg')?.querySelector('.set-pane[data-p="look"]');
     if (where) {
       const cap = document.createElement('div');
@@ -851,17 +851,17 @@
   }
 
   /**
-   * Строка «Язык программы» модуля «Перевод программы» (t184): «Русский» — встроенный, первый; дальше языки включённых плагинов
-   * (поле lang plugin.json, main\plugins.js list — код и имя языка на нём самом; словари окно не читает). Новый язык — файл словаря и строка в plugin.json.
-   * Своим блоком без отступа после строк плагинов (размеры видов) — иначе выглядит настройкой «Браузера»; видна, пока включён плагин с языками. Выбор пишет поле lang — все окна сразу на нём (renderer\i18n.js).
-   * Отвечает функцией, которая перерисовывает строку по настройкам: её зовёт paint.
-   * @param {any} t window.kermach @param {HTMLElement} plg раздел «Плагины» @param {Tx} tx надпись на текущем языке
-   * @param {{ id: string, langs?: Record<string, string> }[]} list плагины с языками @param {(s: any, id: string) => boolean} on включён ли плагин
+   * The "Program language" row of the "Program translation" module (t184): "Russian" is built in and comes first; then the languages of the enabled plugins
+   * (the lang field of plugin.json, main\plugins.js list: the language code and its name written in that language; the window does not read the dictionaries). A new language is a dictionary file and a line in plugin.json.
+   * It is its own block with no indent after the plugin rows (view sizes), otherwise it would look like a "Browser" setting; visible while a plugin with languages is on. The choice writes the lang field, and all windows switch to it at once (renderer\i18n.js).
+   * Returns a function that redraws the row from the settings: paint calls it.
+   * @param {any} t window.kermach @param {HTMLElement} plg the "Plugins" section @param {Tx} tx a label in the current language
+   * @param {{ id: string, langs?: Record<string, string> }[]} list plugins with languages @param {(s: any, id: string) => boolean} on whether the plugin is on
    */
   function langRow(t, plg, tx, list, on) {
     const box = document.createElement('div');
     box.className = 'sec lng';
-    // В окошке с разделами (t669) — в «Общие».
+    // In the dialog with sections (t669) it goes into "General".
     const where = plg.closest('.dlg')?.querySelector('.set-pane[data-p="gen"]');
     const agt = plg.parentElement && plg.parentElement.querySelector('.agt');
     if (where) where.appendChild(box); else if (agt) agt.before(box); else plg.after(box);
@@ -877,7 +877,7 @@
     row.append(cap, sel);
     box.appendChild(row);
     return (/** @type {any} */ s) => {
-      /** Код → имя; тот же код у плагина дальше по списку заменяет прежний, как словарь в main\i18n.js. @type {Map<string, string>} */
+      /** Code -> name; the same code in a later plugin of the list replaces the earlier one, like the dictionary in main\i18n.js. @type {Map<string, string>} */
       const langs = new Map([['', 'Русский']]);
       for (const p of list) if (on(s, p.id)) for (const [code, name] of Object.entries(p.langs || {})) langs.set(code, name);
       box.style.display = langs.size > 1 ? '' : 'none';
@@ -886,18 +886,18 @@
         sel.dataset.ids = ids;
         sel.replaceChildren(...[...langs].map(([code, name]) => { const o = document.createElement('option'); o.value = code; o.textContent = name; return o; }));
       }
-      // Язык выключенного плагина окна не переводят (main\i18n.js), поэтому в списке тогда «Русский».
+      // The window is not translated into the language of a disabled plugin (main\i18n.js), so the list then shows "Russian".
       sel.value = langs.has(s.lang) ? s.lang : '';
     };
   }
 
   /**
-   * Список «Тема» (t723) — одно место выбора вида окна и терминала: темы макета, схемы плагина «Темы» (main\settings.js schemes()), темы Нагорняка.
-   * Пункт пишет поля настроек вместе (themePatch), выбранный пункт считается из них обратно. «Скло» (только macOS) в списке нет:
-   * сохранённое показывается временным пунктом, пока не выбрали другое, — иначе список показал бы не ту тему.
-   * Отвечает функцией, которая перерисовывает список по настройкам: её зовёт paint.
-   * @param {any} t window.kermach @param {HTMLSelectElement} sel @param {Tx} tx надпись на текущем языке
-   * @param {(id: string) => boolean} plgOn включён ли плагин, пока в настройках нет записи
+   * The "Theme" list (t723) is the one place to choose the look of the window and the terminal: the layout themes, the schemes of the "Themes" plugin (main\settings.js schemes()), and the Nahorniak themes.
+   * An item writes the settings fields together (themePatch), and the chosen item is computed back from them. "Glass" (macOS only) is not in the list:
+   * a saved one is shown as a temporary item until another is chosen, otherwise the list would show the wrong theme.
+   * Returns a function that redraws the list from the settings: paint calls it.
+   * @param {any} t window.kermach @param {HTMLSelectElement} sel @param {Tx} tx a label in the current language
+   * @param {(id: string) => boolean} plgOn whether the plugin is on while the settings have no entry
    */
   function themeList(t, sel, tx, plgOn) {
     /** @type {{ id: string, name: string }[]} */
@@ -932,7 +932,7 @@
     };
   }
 
-  /** Пункт списка «Тема» → поля настроек (t723). @param {string} v */
+  /** A "Theme" list item -> settings fields (t723). @param {string} v */
   function themePatch(v) {
     if (v.startsWith('kermach:')) return { ui: 'kermach', appearance: v.slice(8) };
     if (v.startsWith('scheme:')) return { ui: 'termius', theme: v.slice(7), plugins: { themes: true } };
@@ -942,9 +942,9 @@
   }
 
   /**
-   * Поля настроек → пункт списка «Тема» (t723). Studio, deck и glass «как в системе» из прежних настроек — пункт по виду системы.
-   * Схема — только включённая (plugins.themes) и есть в themes.json; иначе окно в Termius Dark (main\settings.js scheme()), и пункт тот же.
-   * @param {any} s настройки @param {string[]} ids схемы из themes.json @param {boolean} defOn плагин «Темы» включён без записи в настройках @param {boolean} sysDark
+   * Settings fields -> a "Theme" list item (t723). Studio, deck and glass set to "as in the system" in older settings give the item that matches the system look.
+   * A scheme counts only if it is enabled (plugins.themes) and present in themes.json; otherwise the window uses Termius Dark (main\settings.js scheme()), and the item is the same.
+   * @param {any} s settings @param {string[]} ids schemes from themes.json @param {boolean} defOn the "Themes" plugin is on without an entry in the settings @param {boolean} sysDark
    */
   function themeValue(s, ids, defOn, sysDark) {
     const ui = s.ui || 'termius';
@@ -955,15 +955,15 @@
   }
 
   /**
-   * Окошко «Настройки»: изменения действуют сразу, кнопки «Применить» нет. «Сбросить» — 100 %, 17, сдвиг просмотра Markdown 0 (t245), звук включён, копирование выделенного включено (t1097).
+   * The "Settings" dialog: changes take effect at once, there is no "Apply" button. "Reset" sets 100 %, 17, a Markdown preview shift of 0 (t245), sound on, and copying of the selection on (t1097).
    * @param {any} t window.kermach
    * @returns {Promise<null>}
    */
   async function settings(t) {
     await watch(t);
-    // Надписи ставит tx — по таблице STATIC и в коде строк ниже: язык выбирают в этом же окне, и оно перерисовывается без переоткрытия (t184).
-    // Тема (t723): один список — themeList; пункты и какие поля настроек они пишут — там же.
-    // Разделы (t669, Д-19): слева список, справа заголовок и карточки выбранного раздела. При открытии — «Оформление».
+    // Labels are set by tx, from the STATIC table and in the row code below: the language is chosen in this same dialog, and it redraws without reopening (t184).
+    // Theme (t723): one list, themeList; its items and the settings fields they write are defined there.
+    // Sections (t669, D-19): a list on the left, a title and the cards of the chosen section on the right. On opening, "Appearance" is shown.
     const SECTIONS = [['look', 'dialogs.secLook', 'Оформление'], ['gen', 'dialogs.secGeneral', 'Общие'], ['plg', 'dialogs.plaginy', 'Плагины'],
       ['brw', 'dialogs.brauzer', 'Браузер'], ['agt', 'dialogs.agenty', 'Агенты'], ['api', 'dialogs.secApi', 'Кредиты API'], ['tg', 'dialogs.secTg', 'Telegram']];
     const body = `<div class="set-wrap"><div class="set-nav">${SECTIONS.map(([p]) => `<button data-p="${p}"></button>`).join('')}</div><div class="set-main"><div class="set-h"></div>
@@ -1018,7 +1018,7 @@
         <div class="btns upb" style="justify-content:flex-start;flex-wrap:wrap;margin-top:6px"><button class="updl" hidden></button><button class="updg" hidden></button><button class="upds" hidden></button><button class="updn" hidden></button><button class="updy ok" hidden></button></div></div>
       <div class="stopr"><button class="stopall"></button><span class="hint stoph"></span></div>
       <div class="btns"><span class="ver set-off" style="align-self:center"></span><button class="upchk" style="margin-right:auto"></button><button class="reset"></button><button class="cancel ok"></button></div>`;
-    /** Селектор, ключ, русский текст, свойство. @type {[string, string, string, string][]} */
+    /** Selector, key, Russian text, property. @type {[string, string, string, string][]} */
     const STATIC = [
       ['.dlg-title .t', 'dialogs.nastroyki', 'Настройки', 'textContent'], ['.dlg-title .x', 'common.close', 'Закрыть', 'title'],
       ['.tmt', 'dialogs.tema', 'Тема', 'textContent'],
@@ -1057,23 +1057,23 @@
     ];
     /** @type {() => void} */
     let off = () => {};
-    /** Идёт скачивание обновления из этого окошка (t1623) и снятие подписки на его ход. */
+    /** An update download started from this dialog is in progress (t1623), and the function that unsubscribes from its progress. */
     let updBusy = false;
     let updOff = () => {};
     const r = await modal(I18n.t('dialogs.nastroyki', 'Настройки'), 780, body, (dlg, done) => {
       const q = (/** @type {string} */ s) => /** @type {HTMLElement} */ (dlg.querySelector(s));
-      // Надписи окна: ключ и русский текст запоминаются, смена языка ставит их заново (РЕШЕНИЯ «Разметка, которую строит код, — не через data-i18n»).
+      // Window labels: the key and the Russian text are remembered, and a language change sets them again (the decisions log, the entry on markup built by code not using data-i18n).
       /** @type {{ el: any, key: string, ru: string, prop: string, vars?: Record<string, any> }[]} */
       const texts = [];
       /** @type {Tx} */
       const tx = (el, key, ru, prop = 'textContent', vars) => { texts.push({ el, key, ru, prop, vars }); /** @type {any} */ (el)[prop] = I18n.t(key, ru, vars); };
       for (const [sel, key, ru, prop] of STATIC) tx(q(sel), key, ru, prop);
       tx(q('.font + .stepper .hint'), 'dialogs.poUmolchaniyu', 'по умолчанию {v}', 'textContent', { v: TERM_DEF });
-      // Имя папки _дела — настоящее имя на диске (tasks/app.js inboxDir), не переводится: подстановкой, а не в тексте перевода.
+      // The name of the tasks inbox folder is the real name on disk (tasks/app.js inboxDir) and is not translated: it is substituted, not part of the translated text.
       tx(q('.dirh[data-k="inboxDir"]'), 'dialogs.inboxDirHint', 'Пусто — папка {d} в папке новых проектов (или в домашней). Сюда «Дела» кладут дела без проекта.', 'textContent', { d: '_дела' });
       tx(q('.set-off'), 'dialogs.brauzerOff', 'Браузер выключен — включить можно в разделе «Плагины».');
       const head = q('.set-h');
-      /** Показать раздел p: кнопка слева выделена, заголовок — её надпись. @param {string} p */
+      /** Show section p: its button on the left is highlighted, and the title is its label. @param {string} p */
       const show = (p) => {
         dlg.querySelectorAll('.set-nav button').forEach((b) => b.classList.toggle('on', /** @type {HTMLElement} */ (b).dataset.p === p));
         dlg.querySelectorAll('.set-pane').forEach((x) => { /** @type {HTMLElement} */ (x).hidden = /** @type {HTMLElement} */ (x).dataset.p !== p; });
@@ -1094,7 +1094,7 @@
       const snd = /** @type {HTMLInputElement} */ (q('.snd'));
       const ntf = /** @type {HTMLInputElement} */ (q('.ntf'));
       const cps = /** @type {HTMLInputElement} */ (q('.cps'));
-      // Сон вкладки Claude (t1771): минуты и «не усыплять» (sleepMin 0). Последние минуты помним — снятая галочка их возвращает.
+      // Sleep of a Claude tab (t1771): minutes and "do not put to sleep" (sleepMin 0). The last minutes are remembered, so unchecking the box brings them back.
       const slpn = /** @type {HTMLInputElement} */ (q('.slpn'));
       const slpo = /** @type {HTMLInputElement} */ (q('.slpo'));
       let slpLast = 60;
@@ -1110,28 +1110,28 @@
         slpo.checked = sm === 0;
         slpn.disabled = sm === 0;
         if (document.activeElement !== slpn) slpn.value = String(sm > 0 ? sm : slpLast);
-        // Демон без команды sleep (t1836): срок сохранён, но вкладки спят по-старому до перезапуска демона. Ответ — после запроса главного процесса.
+        // A daemon without the sleep command (t1836): the delay is saved, but tabs sleep the old way until the daemon restarts. The answer arrives after a request to the main process.
         const term = t && t.term;
         if (term && term.sleepState) term.sleepState().then((/** @type {any} */ r) => { q('.slpr').hidden = !(r && r.refused); }, () => {});
-        // Поле с ошибкой или в фокусе не перетираем: человек правит путь.
-        // Только поля путей (data-k): ключ API, токен Telegram и даты начислений — не настройки, перерисовка их стирала (t1577).
+        // A field with an error or with focus is not overwritten: the person is editing the path.
+        // Only the path fields (data-k): the API key, the Telegram token and the credit dates are not settings, and a redraw used to erase them (t1577).
         dlg.querySelectorAll('.dirs input.dir[data-k]').forEach((x) => { const i = /** @type {HTMLInputElement} */ (x); if (document.activeElement !== i && i.dataset.bad !== '1') i.value = s[i.dataset.k || ''] || ''; });
         dlg.querySelectorAll('.plg input[data-id]').forEach((c) => { const i = /** @type {HTMLInputElement} */ (c); const on = s.plugins && s.plugins[i.dataset.id || '']; i.checked = typeof on === 'boolean' ? on : plgDefault.get(i.dataset.id || '') !== false; });
         dlg.querySelectorAll('.plg input[data-main]').forEach((c) => { const i = /** @type {HTMLInputElement} */ (c); i.checked = !!(s.pluginMain && s.pluginMain[i.dataset.main || ''] === true); });
-        // Размеры видов браузера (t207) — только пока «Браузер» включён.
+        // The browser view sizes (t207) are shown only while the "Browser" plugin is on.
         dlg.querySelectorAll('.bvws').forEach((r) => { /** @type {HTMLElement} */ (r).style.display = s.plugins && s.plugins.browser === false ? 'none' : ''; });
         q('.set-off').hidden = !(s.plugins && s.plugins.browser === false);
         if (frame) frame(s);
         if (langs) langs(s);
         if (agentRows) agentRows(s);
       };
-      /** Перерисовка строк найденных агентов (t1150); null — список ещё не пришёл. @type {((s: any) => void) | null} */
+      /** Redraw of the rows of found agents (t1150); null means the list has not arrived yet. @type {((s: any) => void) | null} */
       let agentRows = null;
-      /** Перерисовка строки «Толщина» плагина «Рамка проекта» (t484); null — плагина в списке нет. @type {((s: any) => void) | null} */
+      /** Redraw of the "Thickness" row of the "Project frame" plugin (t484); null means the plugin is not in the list. @type {((s: any) => void) | null} */
       let frame = null;
-      /** Перерисовка строки «Язык программы» (t184); null — плагинов с языками нет. @type {((s: any) => void) | null} */
+      /** Redraw of the "Program language" row (t184); null means there are no plugins with languages. @type {((s: any) => void) | null} */
       let langs = null;
-      /** Включён ли плагин, пока в настройках нет записи (plugin.json, "enabled": false — нет, t220). @type {Map<string, boolean>} */
+      /** Whether a plugin is on while the settings have no entry (plugin.json, "enabled": false means off, t220). @type {Map<string, boolean>} */
       const plgDefault = new Map();
       const tms = /** @type {HTMLSelectElement} */ (q('.tms'));
       tms.style.cssText = 'flex:1;min-width:0;height:26px;padding:0 6px;border-radius:6px;border:1px solid var(--line, rgba(141,145,165,.14));'
@@ -1139,15 +1139,15 @@
       const theme = themeList(t, tms, tx, (id) => plgDefault.get(id) !== false);
       const offPaint = onSettings(paint);
       off = () => { offPaint(); offLang(); };
-      // Плагины (t182): у каждого выключатель; окна проектов включают и выключают плагин сразу, без перезагрузки.
+      // Plugins (t182): each has a switch; project windows turn a plugin on and off at once, without a reload.
       const plg = q('.plg');
-      // «Браузер» встроен и в списке плагинов главного процесса его нет (t188): выключатель добавляется здесь, после Git и «Лимитов».
+      // "Browser" is built in and is not in the main process plugin list (t188): its switch is added here, after Git and "Limits".
       t.plugins.list().catch(() => []).then((/** @type {{ id: string, name: string, defaultOn?: boolean, own?: boolean, hasMain?: boolean, langs?: Record<string, string> }[]} */ list) => {
         for (const pl of Array.isArray(list) ? list : []) plgDefault.set(pl.id, pl.defaultOn !== false);
         const withLangs = (Array.isArray(list) ? list : []).filter((pl) => pl.langs && Object.keys(pl.langs).length);
         list = [...(Array.isArray(list) ? list : []), { id: 'browser', name: I18n.t('browser.brauzer', 'Браузер') }];
         for (const pl of list) {
-          // У плагина «Темы» выключателя нет (t723): его схемы — пункты списка «Тема», выбор схемы включает её сам.
+          // The "Themes" plugin has no switch (t723): its schemes are items of the "Theme" list, and choosing a scheme turns the plugin on by itself.
           if (pl.id === 'themes') continue;
           const lab = document.createElement('label');
           lab.className = 'chk';
@@ -1155,13 +1155,13 @@
           cb.type = 'checkbox';
           cb.dataset.id = pl.id;
           cb.addEventListener('change', async () => {
-            // Выключить «Браузер»: если вкладки сайта есть, главный процесс спрашивает «Вы уверены?». Отказ — выключатель остаётся включённым.
+            // Turning "Browser" off: if site tabs exist, the main process asks "Are you sure?". If the person declines, the switch stays on.
             if (pl.id === 'browser' && !cb.checked) {
               const r = await t.browser.disable();
               if (!r || r.ok !== true) { cb.checked = true; if (cur) paint(cur); }
               return;
             }
-            // Выключили плагин, чей язык выбран (t184), — сразу и русский, одним вызовом: иначе в settings.json остался бы язык без словаря.
+            // When the plugin whose language is selected is turned off (t184), the language goes back to Russian in the same call: otherwise settings.json would keep a language without a dictionary.
             if (!cb.checked && cur && cur.lang && pl.langs && Object.prototype.hasOwnProperty.call(pl.langs, cur.lang)) change(t, { plugins: { [pl.id]: false }, lang: '' });
             else change(t, { plugins: { [pl.id]: cb.checked } });
           });
@@ -1169,7 +1169,7 @@
           if (pl.id === 'browser') tx(sp, 'dialogs.brauzer', 'Браузер'); else tx(sp, 'plugin.' + pl.id, pl.name);
           lab.append(cb, sp);
           plg.appendChild(lab);
-          // Плагин пользователя (main\plugins.js own, t855) выключен, пока его не включили здесь; права программы — строкой под выключателем, видно до включения.
+          // A user's plugin (main\plugins.js own, t855) is off until it is turned on here; the program permissions appear as a line under the switch, visible before it is turned on.
           if (pl.own) {
             const warn = document.createElement('div');
             warn.className = 'muted pown';
@@ -1177,7 +1177,7 @@
             warn.style.cssText = 'margin:-4px 0 6px 22px;font-size:11px';
             tx(warn, 'dialogs.pluginOwn', 'Свой плагин: код окна работает отдельно от окна — в терминалы не пишет, файлы и сеть ему закрыты. Главная часть (main.js), если она есть и разрешена галочкой, получает те же права, что у программы: запускает команды, читает и меняет файлы. Включайте, только если доверяете автору.');
             plg.appendChild(warn);
-            // Главная часть своего плагина (main.js) — require в главном процессе со всеми правами: отдельная галочка, без неё не грузится (t1384).
+            // The main part of an own plugin (main.js) is loaded with require in the main process with all permissions: a separate checkbox, and without it the part is not loaded (t1384).
             if (pl.hasMain) {
               const ml = document.createElement('label');
               ml.className = 'chk pmain';
@@ -1195,18 +1195,18 @@
           if (pl.id === 'browser') browserViews(t, plg, tx);
           if (pl.id === 'frame') frame = frameRow(t, lab, tx, (s) => (s.plugins && typeof s.plugins.frame === 'boolean' ? s.plugins.frame : plgDefault.get('frame') !== false));
         }
-        // Строка языка — сразу под «Плагинами», выше размеров видов: plg.after ставит новый блок первым.
+        // The language row goes right under "Plugins", above the view sizes: plg.after puts the new block first.
         if (withLangs.length) langs = langRow(t, plg, tx, withLangs, (s, id) => (s.plugins && typeof s.plugins[id] === 'boolean' ? s.plugins[id] : plgDefault.get(id) !== false));
         plg.hidden = false;
         if (cur) paint(cur);
       });
-      // Агенты из системы (t183): найденные — строками прямо в разделе (t1150, пользователь 20.10: «установленных показывать сразу, а не прятать в окне»),
-      // весь каталог — окошком «Агенты» (t407): подключить нового и управлять найденным. Окошко одно за раз, поэтому «Настройки» закрываются;
-      // после «Агентов» они заново не открываются. focus — id строки, которую окошко выделит, или 'new' — к неустановленным.
+      // Agents found in the system (t183): the found ones are rows right in the section (t1150; a user asked on 20.10 to show installed agents at once, not hide them in a dialog),
+      // and the whole catalog is in the "Agents" dialog (t407): connect a new one and manage a found one. Only one dialog is open at a time, so "Settings" closes;
+      // it does not reopen after "Agents". focus is the id of the row the dialog will highlight, or 'new' to go to the not installed ones.
       const openAgents = (/** @type {string} */ focus) => { done(null); agents(t, focus); };
       q('.agt .open').onclick = () => openAgents('new');
       const alist = q('.agt .alist');
-      /** Надпись, которую перерисовка ставит заново: прежняя запись из texts уходит, иначе список рос бы с каждой перерисовкой. @type {Tx} */
+      /** A label that a redraw sets anew: the previous entry in texts is dropped, otherwise the list would grow with every redraw. @type {Tx} */
       const retx = (el, key, ru, prop = 'textContent', vars) => { const i = texts.findIndex((x) => x.el === el); if (i >= 0) texts.splice(i, 1); tx(el, key, ru, prop, vars); };
       t.agents.list().then((/** @type {any} */ l) => (Array.isArray(l) ? l : [])).catch(() => []).then((/** @type {{ id: string, title: string, found: boolean, builtin: boolean }[]} */ list) => {
         const logos = (/** @type {any} */ (window).AgentLogos || {}).by || {};
@@ -1233,7 +1233,7 @@
           const sub = document.createElement('span');
           sub.className = 'sub';
           text.append(nm, sub);
-          // Путь к найденной программе (d355): вторая подпись, первая .sub — состояние (agentRows).
+          // The path to the found program (d355): the second caption; the first, .sub, is the state (agentRows).
           if (a.file) {
             const where = document.createElement('span');
             where.className = 'sub apath';
@@ -1260,7 +1260,7 @@
           }
           alist.appendChild(row);
         }
-        // Встроенные Claude и Codex включены всегда; остальные — пока не включили здесь или в окошке, их нет в меню «+».
+        // The built-in Claude and Codex are always on; the others are missing from the "+" menu until they are turned on here or in the dialog.
         agentRows = (s) => {
           alist.querySelectorAll('.arow').forEach((r) => {
             const row = /** @type {HTMLElement} */ (r);
@@ -1277,7 +1277,7 @@
         };
         if (cur) paint(cur);
       });
-      // Хук Codex (t797): по нему вкладка узнаёт номер разговора и новый номер после /clear. Проверяет демон у самого Codex при первой вкладке Codex.
+      // The Codex hook (t797): through it the tab learns the conversation number and the new number after /clear. The daemon checks it with Codex itself when the first Codex tab opens.
       const cxSt = q('.cxh .st');
       const cxRe = /** @type {HTMLButtonElement} */ (q('.cxh .re'));
       const cxPaint = (/** @type {any} */ r) => {
@@ -1313,7 +1313,7 @@
         if (!Number.isFinite(n) || n < 1) { slpn.value = String(slpLast); return; }
         change(t, { sleepMin: Math.min(1440, n) });
       });
-      // Папки (t1286): путь проверяет главный процесс; ошибка — строкой под полем, settings.json не меняется, поле остаётся с введённым.
+      // Folders (t1286): the main process checks the path; an error is shown as a line under the field, settings.json does not change, and the field keeps what was typed.
       const saveDir = async (/** @type {string} */ k, /** @type {string} */ v) => {
         const inp = /** @type {HTMLInputElement} */ (q(`.dirs input.dir[data-k="${k}"]`));
         const err = q(`.dirs .dire[data-k="${k}"]`);
@@ -1328,8 +1328,8 @@
         inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); ev.stopPropagation(); inp.blur(); } });
         q(`.dirs .pick[data-k="${k}"]`).onclick = async () => { const p = await t.settings.pickDir(k); if (typeof p === 'string' && p) { inp.value = p; saveDir(k, p); } };
       }
-      // Кредиты API (t1356): ключ уходит в главный процесс и шифруется DPAPI, окно его больше не видит — только «••••abcd».
-      // Вместо ключа — команда, которая выдаёт ключ (менеджер паролей). Ошибка — строкой под полем, файл не меняется.
+      // API credits (t1356): the key goes to the main process and is encrypted with DPAPI; the window never sees it again, only the masked "••••abcd".
+      // Instead of a key there can be a command that prints the key (a password manager). An error is shown as a line under the field, the file does not change.
       const ak = {
         key: /** @type {HTMLInputElement} */ (q('.akey')), cmd: /** @type {HTMLInputElement} */ (q('.acmd')), st: q('.ast'), er: q('.aer'), del: q('.adel'),
         chk: /** @type {HTMLButtonElement} */ (q('.achk')), res: q('.ares'), bud: /** @type {HTMLInputElement} */ (q('.abud')), mod: /** @type {HTMLSelectElement} */ (q('.amod')),
@@ -1361,8 +1361,8 @@
         return r;
       };
       Promise.resolve(t.apiKey && t.apiKey.get()).then(akPaint, () => {});
-      // Начисления кредитов (t1521): сумма, с какого дня, когда сгорает. Поля сразу заполнены предложением программы
-      // (та же сумма, месяц спустя). Остаток каждого — по журналу ходов, тратится сначала то, что сгорает раньше.
+      // Credit grants (t1521): the amount, from which day, and when it expires. The fields are pre-filled with the program's suggestion
+      // (the same amount, a month later). The remainder of each grant is computed from the journal of turns, and what expires earlier is spent first.
       const gn = {
         list: q('.glist'), am: /** @type {HTMLInputElement} */ (q('.gam')), fr: /** @type {HTMLInputElement} */ (q('.gfr')),
         ex: /** @type {HTMLInputElement} */ (q('.gex')), er: q('.ger'),
@@ -1409,8 +1409,8 @@
         ak.res.dataset.ok = r && r.ok ? '1' : '0';
         ak.chk.disabled = false;
       };
-      // Telegram (t1496): токен уходит в главный процесс через settings:set { telegramOp } и шифруется DPAPI; окно видит только «••••abcd».
-      // Группа и владелец находятся по «Проверить» — поле только показывает их. Ошибка — строкой под полем, файл не меняется.
+      // Telegram (t1496): the token goes to the main process through settings:set { telegramOp } and is encrypted with DPAPI; the window sees only the masked "••••abcd".
+      // The group and the owner are found by "Check"; the field only shows them. An error is shown as a line under the field, the file does not change.
       const tg = {
         key: /** @type {HTMLInputElement} */ (q('.tkey')), st: q('.tst'), er: q('.ter'), del: q('.tdel'), chat: q('.tgv'),
         dup: /** @type {HTMLInputElement} */ (q('.tdup')), chk: /** @type {HTMLButtonElement} */ (q('.tchk')), res: q('.tres'),
@@ -1427,7 +1427,7 @@
         else retx(tg.st, 'dialogs.tgNone', 'Токена нет. Он хранится зашифрованным: расшифровать его может только ваш пользователь Windows.', 'textContent');
         if (r.chat) retx(tg.chat, 'dialogs.tgChatFound', '«{c}», владелец {o}', 'textContent', { c: r.chat, o: r.owner || '?' });
         else retx(tg.chat, 'dialogs.tgChatNone', 'не найдена', 'textContent');
-        // Код для группы (t1527): виден, пока группы и владельца нет; кто пришлёт его в группу, тот и владелец.
+        // The code for the group (t1527): visible while there is no group and no owner; whoever sends it to the group becomes the owner.
         tg.cw.hidden = !r.code;
         tg.cc.hidden = !(r.code && r.codeChanged);
         if (r.code && r.codeChanged) retx(tg.cc, 'dialogs.tgCodeChanged', 'Код сменился: прежний код в группе больше не действует. Новый код: {c}. Напишите его в группе (можно исправить прежнее сообщение) и нажмите «Проверить».', 'textContent', { c: r.code });
@@ -1460,9 +1460,9 @@
         tg.res.dataset.ok = r && r.ok ? '1' : '0';
         tg.chk.disabled = false;
       };
-      // Номер версии (t1264): из src\package.json через main, второго места с номером нет.
+      // The version number (t1264): taken from src\package.json through main; there is no second place that holds the number.
       { const v = window.kermach.settings.version && window.kermach.settings.version(); q('.ver').textContent = v ? `Kermach ${v}` : ''; }
-      // Проверка обновлений (t1623): только по нажатию. Вопрос об установке — внутри «Настроек»: modal() закрыл бы их, и «Отмена» не оставила бы всё как есть.
+      // Update check (t1623): only on a click. The install question is inside "Settings": modal() would close them, and "Cancel" would not leave everything as it was.
       {
         const up = window.kermach.update;
         const box = q('.upd');
@@ -1477,7 +1477,7 @@
         tx(stop, 'common.cancel', 'Отмена');
         tx(no, 'common.cancel', 'Отмена');
         tx(yes, 'dialogs.updYes', 'Закрыть программу и установить');
-        /** Какие кнопки видны. @param {HTMLElement[]} on */
+        /** Which buttons are visible. @param {HTMLElement[]} on */
         const only = (...on) => { for (const b of [link, get, stop, no, yes]) b.hidden = !on.includes(b); bar.hidden = !on.includes(stop); box.hidden = false; };
         const offer = () => {
           if (fetched) retx(get, 'dialogs.updInstall', 'Установить');
@@ -1550,7 +1550,7 @@
           only(link);
         };
       }
-      // Вопрос, если агент занят, задаёт главный процесс (t147). true — остановка идёт, окно скоро закроется; false — отказ человека; { error } — вызов отклонён.
+      // If an agent is busy, the main process asks the question (t147). true means the stop is under way and the window will close soon; false is the person's refusal; { error } means the call was rejected.
       const stopBtn = /** @type {HTMLButtonElement} */ (q('.stopall'));
       stopBtn.onclick = async () => {
         stopBtn.disabled = true;
@@ -1563,17 +1563,17 @@
       return () => font(Number(num.value));
     }, 'set');
     off();
-    // Закрыли «Настройки»: подтверждать установку негде. Идущее скачивание отменяется (t1623), скачанный файл удаляется,
-    // если об установке не спрашивает другое окно и установка не идёт (t1648).
+    // "Settings" was closed: there is nowhere to confirm the install. A running download is cancelled (t1623) and the downloaded file is deleted,
+    // unless another window is asking about the install or the install is already running (t1648).
     updOff();
     window.kermach.update.cancel();
     return r;
   }
 
   /**
-   * Как поставить агента (t407): команда для PowerShell (w), для терминала macOS и Linux (m) и страница агента (url). Пусто — команды нет.
-   * Ключ — id каталога main\agents.js. Ссылки — homepageUrl Орки или соседняя официальная страница, где команда есть; команды — с официальных
-   * страниц, источник каждой — spikes\t407-agents\install-sources.md. Окно открывает только адреса отсюда, не из данных снаружи.
+   * How to install an agent (t407): a command for PowerShell (w), for the macOS and Linux terminal (m), and the agent page (url). Empty means there is no command.
+   * The key is the catalog id from main\agents.js. The links are the homepageUrl from Orca or a neighbouring official page that has the command; the commands come from official
+   * pages, the source of each is in spikes\t407-agents\install-sources.md. The window opens only the addresses from here, not from outside data.
    * @type {Record<string, { w: string, m: string, url: string }>}
    */
   const INSTALL = {
@@ -1601,13 +1601,13 @@
   };
 
   /**
-   * Окошко «Агенты» (t407): весь каталог main\agents.js, программа ищет агентов при каждом открытии. Сначала установленные:
-   * Claude и Codex — встроенные, без выключателя; остальные — с выключателем, пока не включили, работают как обычный терминал.
-   * Ниже — неустановленные, серым и без выключателя: команда установки для этой системы и ссылка на страницу агента (в обычном браузере).
-   * Значки — window.AgentLogos (agent-logos.js). Выключатель пишет settings.agents, окна проектов меняют меню «+» сразу.
-   * Из раздела «Агенты» «Настроек» (t1150): «Управление…» у строки — окошко выделяет эту строку, «Подключить агента…» — открывается на неустановленных.
+   * The "Agents" dialog (t407): the whole catalog of main\agents.js; the program looks for agents on every open. Installed ones come first:
+   * Claude and Codex are built in, with no switch; the others have a switch, and until it is turned on they work as a plain terminal.
+   * Below are the not installed ones, grey and with no switch: the install command for this system and a link to the agent page (in the system browser).
+   * Icons come from window.AgentLogos (agent-logos.js). The switch writes settings.agents, and project windows change the "+" menu at once.
+   * From the "Agents" section of "Settings" (t1150): "Manage..." on a row makes the dialog highlight that row, and "Connect an agent..." opens it at the not installed ones.
    * @param {any} t window.kermach
-   * @param {string} [focus] id агента или 'new'
+   * @param {string} [focus] agent id or 'new'
    * @returns {Promise<null>}
    */
   async function agents(t, focus = '') {
@@ -1628,7 +1628,7 @@
       /** @type {HTMLElement} */ (dlg.querySelector('.dlg-body')).classList.add('scroll');
       const [boxFound, boxMissing] = /** @type {NodeListOf<HTMLElement>} */ (dlg.querySelectorAll('.agt .list'));
       const el = (/** @type {string} */ tag, /** @type {string} */ cls, /** @type {string} */ text = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
-      /** Команда и ссылка неустановленного. @param {string} id */
+      /** The command and link of a not installed agent. @param {string} id */
       const how = (id) => {
         const box = el('span', 'how');
         const it = INSTALL[id] || { w: '', m: '', url: '' };
@@ -1676,7 +1676,7 @@
       off = onSettings((/** @type {any} */ s) => {
         dlg.querySelectorAll('.agt input').forEach((c) => { const i = /** @type {HTMLInputElement} */ (c); i.checked = !!(s.agents && s.agents[i.dataset.id || ''] === true); });
       });
-      // Прокрутка — после раскладки окошка: до неё у строк нет места.
+      // Scrolling happens after the dialog is laid out: before that the rows have no position.
       if (focus) requestAnimationFrame(() => {
         const at = focus === 'new' ? dlg.querySelector('.agn') : dlg.querySelector(`.agt .chk[data-id="${CSS.escape(focus)}"]`);
         if (!at) return;

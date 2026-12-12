@@ -1,7 +1,7 @@
-// t334, verify 2: окно «Проекты» показывает «требует ответа» у вкладки grok. Скрытое окно, снимок — capturePage.
-// Демон — исправленная копия spikes\t334-states\daemon\ (до «src можно») или src\daemon\ с ключом --src; свой канал и своя папка данных.
-// Во вкладке agent:grok поддельный агент играет сцену grok (scenes.json) и останавливается на вопросе «⚠ Action Required».
-// Запуск: node --check spikes\t334-states\shot.js && node_modules\electron\dist\electron.exe spikes\t334-states\shot.js [--src]
+// t334, verify 2: the Projects window shows "needs an answer" on the grok tab. A hidden window, the snapshot is capturePage.
+// The daemon is the fixed copy spikes\t334-states\daemon\ (before the "src is allowed" decision) or src\daemon\ with the --src flag; its own channel and data folder.
+// In the agent:grok tab a fake agent plays the grok scene (scenes.json) and stops at the "⚠ Action Required" question.
+// Run: node --check spikes\t334-states\shot.js && node_modules\electron\dist\electron.exe spikes\t334-states\shot.js [--src]
 const fs = require('fs');
 const path = require('path');
 const electron = require('electron');
@@ -25,7 +25,7 @@ for (const f of fs.readdirSync(OUT)) if (f.startsWith('shotdata-')) { try { fs.r
 fs.mkdirSync(DATA, { recursive: true });
 process.env.KERMACH_PIPE = '\\\\.\\pipe\\kermach-t334s';
 process.env.KERMACH_DATA = DATA;
-// Демон из копии берёт node-pty и xterm из src\node_modules.
+// The daemon from the copy takes node-pty and xterm from src\node_modules.
 process.env.NODE_PATH = path.join(ROOT, 'node_modules');
 const NODE = execFileSync('where.exe', ['node'], { encoding: 'utf8' }).split(/\r?\n/)[0].trim();
 const seed = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'dev-data', 'projects.json'), 'utf8'));
@@ -109,7 +109,7 @@ app.whenReady().then(async () => {
   await snap('shot-tile.png', `.tile[data-id="${P.id}"]`);
   await js(`document.getElementById('vList').click()`);
 
-  // Ответ человека (Enter) снимает «требует ответа» — выделение уходит.
+  // The person's answer (Enter) clears "needs an answer" - the highlight goes away.
   await d.request('write', { sid: grok, data: '\r' });
   ok(await waitFor(`!(${rowOf})?.need`), `ответил — выделения нет, строка: «${(await js(rowOf))?.states}»`);
   for (const sid of [grok, amp]) await d.request('kill', { sid });

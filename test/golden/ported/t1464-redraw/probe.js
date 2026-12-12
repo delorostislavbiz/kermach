@@ -1,8 +1,8 @@
-// t1464: демон сам перерисовывает полноэкранного агента, когда посторонний процесс сдвинул альтернативный экран (d598).
-// Свой демон (src или копия до правки в old\) на своём канале и папке данных. Вкладка агента (meta.kind claude) с подделкой
-// t1463-input\fs-child.js: ввод, посторонний вывод ('!'), ввод — в «окне» (headless xterm на выводе attach) «>» в нижнем ряду,
-// чужого пути нет. Без постороннего вывода и у программ, что прокручивают экран сами (less-child.js), перерисовок 0.
-// Запуск: node probe.js [old]. Итог — probe-<new|old>.txt, поток окна для снимка — stream-<new|old>.json.
+// t1464: the daemon itself redraws a full-screen agent when a foreign process has shifted the alternate screen (d598).
+// Its own daemon (src or a pre-fix copy in old\) on its own channel and data folder. An agent tab (meta.kind claude) with the fake
+// t1463-input\fs-child.js: input, foreign output ('!'), input - in the "window" (a headless xterm on the attach output) the ">" is in the bottom row,
+// and the foreign path is not there. With no foreign output, and for programs that scroll the screen themselves (less-child.js), there are 0 redraws.
+// Run: node probe.js [old]. The result is probe-<new|old>.txt, the window stream for the snapshot is stream-<new|old>.json.
 const fs = require('fs');
 const path = require('path');
 const { spawn, execFileSync } = require('child_process');
@@ -22,7 +22,7 @@ const NODE = execFileSync('where.exe', ['node'], { encoding: 'utf8' }).split(/\r
 const req = (m) => require(path.join(ROOT, 'node_modules', m));
 const { Terminal } = req('@xterm/headless');
 
-// Копия до правки ищет модули рядом: node_modules — ссылкой на src.
+// The pre-fix copy looks for modules nearby: node_modules is a link to src.
 if (OLD && !fs.existsSync(path.join(__dirname, 'old', 'node_modules'))) fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(__dirname, 'old', 'node_modules'), 'junction');
 fs.mkdirSync(DATA, { recursive: true });
 process.env.KERMACH_PIPE = `\\\\.\\pipe\\kermach-t1464-${TAG}-${process.pid}`;
@@ -41,7 +41,7 @@ const streams = {};
 const jolts = (sid) => { try { return fs.readFileSync(path.join(DATA, 'logs', 'daemon.log'), 'utf8').split('\n').filter((l) => l.includes(`${sid}: альтернативный экран сдвинут`)).length; } catch { return 0; } };
 
 let daemon = null, c = null;
-/** Вкладка: create, attach в «окно», шаги [клавиши, пауза]. Возвращает экран окна и число перерисовок. */
+/** A tab: create, attach into the "window", steps [keys, pause]. Returns the window screen and the number of redraws. */
 async function tab(name, kind, script, steps) {
   const r = await c.request('create', { file: NODE, args: [script], cwd: DATA, cols: COLS, rows: ROWS, title: name, meta: kind ? { kind } : {} });
   const sid = r.sid || (r.session && r.session.sid);

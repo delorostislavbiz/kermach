@@ -1,10 +1,10 @@
-// Проверка t334 — демон без окон: свой демон на своём канале и в своей папке данных, клиент — src\daemon\client.js.
-// Вкладки agent:grok, gemini, pi, omp, cursor, droid, hermes, opencode печатают заголовки своих сцен (scenes.json, поддельный агент fake-agent.js).
-// Демон шлёт state по заголовку: работает → ждёт ответа → (ответ человека, Enter) готов → работает → готов.
-// «Fix waiting bug - grok» — «готов», а не «ждёт ответа»; вкладка amp и обычный терминал с кадрами grok — без состояния.
-// У вкладок агентов тема из заголовка не берётся: событий updated нет (t333, t334).
-// Запуск: node spikes\t334-states\check.js — пишет result.txt. --before — на демоне до правки (spikes\before-t334\daemon\daemon.js),
-// пишет result-before.txt: там должны быть «НЕТ». --daemon <файл> — на другом демоне, пишет result-other.txt.
+// Check t334 - the daemon without windows: its own daemon on its own channel and in its own data folder, the client is daemon\client.js.
+// The tabs agent:grok, gemini, pi, omp, cursor, droid, hermes, opencode print the titles of their scenes (scenes.json, the fake agent fake-agent.js).
+// The daemon sends state by the title: working → waits for an answer → (the person's answer, Enter) ready → working → ready.
+// The title "Fix waiting bug - grok" means "ready", not "waits for an answer"; an amp tab and an ordinary terminal with grok frames have no state.
+// For agent tabs the topic is not taken from the title: there are no updated events (t333, t334).
+// Run: node spikes\t334-states\check.js - writes result.txt. --before - on the daemon from before the fix (spikes\before-t334\daemon\daemon.js),
+// it writes result-before.txt: there the Russian NO lines must appear. --daemon <file> - on another daemon, writes result-other.txt.
 const fs = require('fs');
 const path = require('path');
 const { spawn, execFileSync } = require('child_process');
@@ -27,7 +27,7 @@ const finish = (extra) => {
   fs.writeFileSync(RESULT, `Проверка t334${OTHER ? ` на демоне ${OTHER}` : BEFORE ? ' на демоне ДО правки' : ''}, ${new Date().toISOString()}\n${lines.join('\n')}\n`);
 };
 
-// Новая папка данных на каждый прогон: старую может держать демон прошлого прогона.
+// A new data folder for every run: the old one may be held by the daemon of the previous run.
 const DATAS = path.join(__dirname, 'data');
 const DATA = path.join(DATAS, (OTHER ? 'o' : BEFORE ? 'b' : 'n') + Date.now().toString(36));
 try { for (const d of fs.readdirSync(DATAS)) { try { fs.rmSync(path.join(DATAS, d), { recursive: true, force: true }); } catch {} } } catch {}
@@ -49,7 +49,7 @@ const readLog = () => { try { return fs.readFileSync(LOG, 'utf8'); } catch { ret
 const daemons = [];
 function startDaemon() {
   const child = spawn(ELECTRON, [DAEMON], {
-    // NODE_PATH — для демона из spikes\before-t334: node-pty и xterm лежат в src\node_modules.
+    // NODE_PATH is for the daemon from spikes\before-t334: node-pty and xterm are in src\node_modules.
     env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', NODE_PATH: path.join(ROOT, 'node_modules'), KERMACH_IDLE_MS: '120000' },
     stdio: 'ignore', windowsHide: true,
   });
@@ -67,7 +67,7 @@ async function connectRetry() {
   throw new Error('демон не отвечает');
 }
 
-// Ждём по сцене: состояние/откуда. Полный путь — работает → ждёт → готов (ответ) → работает → готов.
+// We wait per scene: state/from where. The full path is working → waits → ready (an answer) → working → ready.
 const FULL = ['working/title', 'waiting/title', 'done/input', 'working/title', 'done/title'];
 const SHORT = ['working/title', 'done/title'];
 const SCENES = [
@@ -87,7 +87,7 @@ const SCENES = [
 async function main() {
   startDaemon();
   const c = await connectRetry();
-  c.setMaxListeners(50); // 11 вкладок на одном клиенте — у каждой свой attach
+  c.setMaxListeners(50); // 11 tabs on one client - each has its own attach
   /** @type {Map<string, string[]>} */
   const states = new Map();
   /** @type {Map<string, number>} */
@@ -95,7 +95,7 @@ async function main() {
   c.on('state', (m) => { const a = states.get(m.sid) || []; a.push(`${m.state}/${m.by}`); states.set(m.sid, a); });
   c.on('updated', (m) => updated.set(m.session.sid, (updated.get(m.session.sid) || 0) + 1));
 
-  // Все вкладки сразу: сцены идут одновременно, как вкладки в одном проекте.
+  // All tabs at once: the scenes run simultaneously, like tabs in one project.
   const tabs = [];
   for (const s of SCENES) {
     const meta = s.kind ? { kind: s.kind } : {};
@@ -106,14 +106,14 @@ async function main() {
   }
   ok(await waitFor(() => tabs.every((t) => t.out.includes('ждёт'))), 'поддельные агенты запущены во всех вкладках');
   for (const t of tabs) c.send('write', { sid: t.sid, data: 'go\r' });
-  // Вопрос на экране — проверка видит его в списке демона («ждёт ответа») и отвечает Enter, как человек.
+  // A question on the screen: the check sees it in the daemon's list (as "waits for an answer") and answers with Enter, like a person.
   const done = await waitFor(async () => {
     const list = (await c.request('list')).sessions;
     for (const t of tabs) {
       if (t.asked || !t.out.includes('вопрос')) continue;
       const s = list.find((x) => x.sid === t.sid);
       if (s && s.state === 'waiting') t.waitSeen = true;
-      // Без «ждёт» в списке — ответ через 1 с всё равно: на старом демоне состояния нет, сцена должна дойти до конца.
+      // If the list has no "waits" state, the answer goes after 1 s anyway: the old daemon has no state, and the scene must reach its end.
       t.askAt = t.askAt || Date.now();
       if (t.waitSeen || Date.now() - t.askAt > 1000) { t.asked = true; c.send('write', { sid: t.sid, data: '\r' }); }
     }
@@ -129,7 +129,7 @@ async function main() {
     ok(JSON.stringify(got) === JSON.stringify(t.want), `${t.what}: события state ${got.length ? got.join(' → ') : 'нет'}${t.want.length ? '' : ''}; в списке демона «${end || 'нет'}»`);
     if (t.want.includes('waiting/title')) ok(t.waitSeen, `${t.scene}: «ждёт ответа» видно в списке демона, пока вопрос на экране`);
   }
-  // Тема из заголовка у вкладок агентов не берётся: ни одного updated за все сцены (обычный терминал не в счёт — кадр брайля, t333).
+  // The topic is not taken from the title for agent tabs: not a single updated event in all the scenes (an ordinary terminal does not count - a braille frame, t333).
   const upd = tabs.filter((t) => t.kind).map((t) => `${t.scene} ${updated.get(t.sid) || 0}`);
   ok(tabs.filter((t) => t.kind).every((t) => !updated.get(t.sid)), `вкладки агентов: событий updated (тема из заголовка) нет — ${upd.join(', ')}`);
 

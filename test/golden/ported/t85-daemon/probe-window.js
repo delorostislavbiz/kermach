@@ -1,5 +1,5 @@
-// Проба t88: сколько проходит между выходом процесса в pty (код выхода уже есть) и событием exit node-pty с conpty.dll.
-// Запуск: ELECTRON_RUN_AS_NODE=1 node_modules\electron\dist\electron.exe spikes\t85-daemon\probe-window.js
+// Probe t88: how much time passes between a process exiting in the pty (the exit code is already there) and the node-pty exit event with conpty.dll.
+// Run: ELECTRON_RUN_AS_NODE=1 node_modules\electron\dist\electron.exe spikes\t85-daemon\probe-window.js
 const pty = require('../../../../node_modules/node-pty');
 const t0 = Date.now();
 const p = pty.spawn('cmd.exe', ['/c', 'exit 3'], { cols: 80, rows: 24, useConptyDll: true });

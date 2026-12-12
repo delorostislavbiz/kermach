@@ -1,10 +1,10 @@
-// Поддельный Claude для проверки t82: зовёт строку состояния из --settings так, как Claude (stdin — JSON, окружение — своё),
-// и шлёт хуки на приёмник демона. Строки ввода:
-//   sl <id>            — строка состояния с session_id <id>; её вывод печатается строкой «SL[<вывод>]»;
-//   sltab <tab> <id>   — то же, но в окружении обёртки чужой ключ вкладки;
-//   stale <id>         — запрос строки состояния, запущенной минуту назад (опоздавшая строка прежнего разговора);
-//   hook <событие> <id> — http-хук, как у Claude (заголовки из файла настроек).
-// Ключ демона на экран не выводится.
+// A fake Claude for check t82: calls the status line from --settings as Claude does (stdin is JSON, the environment is its own),
+// and sends hooks to the daemon's receiver. The input lines:
+//   sl <id>            - a status line with session_id <id>; its output is printed as an "SL[<output>]" line;
+//   sltab <tab> <id>   - the same, but with a foreign tab key in the wrapper's environment;
+//   stale <id>         - a status line request started a minute ago (a late line of the previous conversation);
+//   hook <event> <id>  - an http hook, as Claude sends it (the headers come from the settings file).
+// The daemon's key is not printed to the screen.
 const fs = require('fs');
 const http = require('http');
 const { spawn } = require('child_process');

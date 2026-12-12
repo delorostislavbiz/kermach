@@ -1,8 +1,8 @@
-// t2059: настоящий src/main/settings.js (electron подменён), без окон.
-// d981 — set с циклом, массивом, числом, строкой отвечает refused и прежний мешок не стирает; null по-прежнему удаляет мешок.
-// d943 — run-state.json «Роадмапа» больше VOL_MAX уже на диске до запуска: запись, которая уменьшает состояние, проходит;
-//        запись, которая его увеличивает, — отказ с причиной; после очистки ниже предела обычная запись снова идёт.
-// Переменные: T2059_SRC — папка src (по умолчанию ../../src), T2059_OUT — файл итога (по умолчанию settings-result.txt рядом).
+// t2059: the real src/main/settings.js (electron is replaced), without windows.
+// d981 - set with a cycle, an array, a number or a string answers refused and does not erase the previous bag; null still deletes the bag.
+// d943 - the Roadmap run-state.json is already bigger than VOL_MAX on disk before start: a write that shrinks the state passes;
+//        a write that grows it is refused with a reason; after cleaning below the limit an ordinary write goes again.
+// Variables: T2059_SRC is the src folder (by default ../../src), T2059_OUT is the result file (by default settings-result.txt nearby).
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), Module = require('module');
 const src = path.resolve(process.cwd(), process.env.T2059_SRC || path.join(__dirname, '../../../..'));
@@ -15,12 +15,12 @@ const ok = (cond, what) => { if (!cond) bad++; say(`${cond ? 'да ' : 'НЕТ'}
 const finish = () => {
   say(`ИТОГ: ${bad ? 'НЕТ' : 'да'}`);
   fs.writeFileSync(outFile, lines.join('\n') + '\n');
-  try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* папка временная */ }
+  try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* the folder is temporary */ }
   process.exit(bad ? 1 : 0);
 };
 process.on('uncaughtException', (e) => { say(`сбой пробы: ${e && e.stack || e}`); bad++; finish(); });
 
-// Подготовка d943: состояние «Роадмапа» больше 2 МБ лежит на диске до запуска.
+// Preparation for d943: a Roadmap state bigger than 2 MB is on disk before start.
 const VOL_MAX = 2 * 1024 * 1024;
 const runs = {};
 for (let i = 0; JSON.stringify(runs).length <= VOL_MAX + 20000; i++) runs[`t${i}`] = { sid: `s${i}`, started: 1700000000000 + i, pad: 'x'.repeat(400) };
@@ -59,11 +59,11 @@ const volLen = () => { try { return fs.statSync(path.join(volDir, 'run-state.jso
 const start = rm();
 const n0 = Object.keys(start.runs.proj).length;
 ok(n0 > 0 && JSON.stringify(start.runs).length > VOL_MAX, `при запуске состояние больше предела: ${JSON.stringify(start.runs).length} знаков, ${n0} записей`);
-// Рост: новая запись запуска — состояние становится ещё больше.
+// Growth: a new run record - the state becomes even bigger.
 const grow = { ...start, runs: { proj: { ...start.runs.proj, tNew: { sid: 'new', started: 1 } } } };
 S.set({ pluginSettings: { roadmap: grow } });
 ok(!!S.refusalOf('roadmap') && !rm().runs.proj.tNew, `запись, которая увеличивает состояние сверх предела, — отказ: «${S.refusalOf('roadmap')}»`);
-// Уменьшение по одной записи, как prune: каждая проходит.
+// Shrinking one record at a time, like prune: each one passes.
 let cur = rm();
 const ids = Object.keys(cur.runs.proj);
 const size0 = volLen();
@@ -72,7 +72,7 @@ delete cur.runs.proj[ids[0]];
 S.set({ pluginSettings: { roadmap: cur } });
 ok(!S.refusalOf('roadmap') && Object.keys(rm().runs.proj).length === n0 - 1 && volLen() < size0,
   `удаление одной записи при состоянии больше предела проходит: записей ${Object.keys(rm().runs.proj).length}, файл ${size0} → ${volLen()} байт, refused «${S.refusalOf('roadmap')}»`);
-// Удаляем по одной, пока состояние не станет меньше предела.
+// We delete one by one until the state is below the limit.
 let steps = 0, refusedSteps = 0;
 for (const id of ids.slice(1)) {
   const c = rm();
@@ -87,10 +87,10 @@ const after = rm();
 after.runs = { proj: { ...after.runs.proj, tNew: { sid: 'new', started: 1 } } };
 S.set({ pluginSettings: { roadmap: after } });
 ok(!S.refusalOf('roadmap') && !!rm().runs.proj.tNew, `ниже предела новая запись запуска снова записывается: refused «${S.refusalOf('roadmap')}»`);
-// Перезапуск: с диска читается уже очищенное состояние.
+// Restart: the already cleaned state is read from disk.
 S.load(dir);
 ok(!!rm().runs.proj.tNew && JSON.stringify(rm().runs).length < VOL_MAX, `после перезапуска состояние с диска ниже предела и с новой записью`);
-// Выбор человека сверх BAG_MAX по-прежнему отклоняется, даже если состояние при этом уменьшается.
+// A person's choice beyond BAG_MAX is still rejected, even if the state shrinks at the same time.
 const big = rm();
 const ids2 = Object.keys(big.runs.proj);
 delete big.runs.proj[ids2[0]];

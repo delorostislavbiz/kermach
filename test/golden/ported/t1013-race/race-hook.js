@@ -1,6 +1,6 @@
-// t1013: только в процессе демона. Задержка корня — spikes\t909-daemon\delay-hook.js (T909_DELAY_MS).
-// T1013_NOFAIL=1 — таймаут подключения node-pty ничего не делает (_failPtyConnection пустой): терминал без номера не выходит,
-// onExit не приходит. Так ведёт себя node-pty, который «не дал onExit» при отказе (пункт 3 Codex). В бете 1.2.0-beta.15 его даёт onError.
+// t1013: only in the daemon process. The root delay is spikes\t909-daemon\delay-hook.js (T909_DELAY_MS).
+// T1013_NOFAIL=1 - the node-pty connection timeout does nothing (_failPtyConnection is empty): a terminal without a pid does not exit,
+// onExit never comes. This is how node-pty behaves when it "did not give onExit" on failure (point 3 from Codex). In beta 1.2.0-beta.15 onError gives it.
 require('../t909-daemon/delay-hook.js');
 if (process.env.T1013_NOFAIL && process.argv.some((a) => /daemon(-next)?\.c?js$/.test(a))) {
   const Module = require('module');
@@ -14,7 +14,7 @@ if (process.env.T1013_NOFAIL && process.argv.some((a) => /daemon(-next)?\.c?js$/
     return m;
   };
 }
-// T1013_REJECT=1 — whenPid отказывает сразу (t1027): так проверяется catch у pidReady в create и в shutdown.
+// T1013_REJECT=1 - whenPid rejects at once (t1027): this tests the catch on pidReady in create and in shutdown.
 if (process.env.T1013_REJECT && process.argv.some((a) => /daemon(-next)?\.c?js$/.test(a))) {
   const Module = require('module');
   const load = Module._load;
@@ -24,9 +24,9 @@ if (process.env.T1013_REJECT && process.argv.some((a) => /daemon(-next)?\.c?js$/
       m.t1013 = true;
       m.whenPid = () => Promise.reject(new Error('t1013: отказ whenPid по пробе'));
     }
-    // Сборка daemon-next.cjs держит own-root внутри файла — модуль не подменить. Тот же отказ даёт терминал node-pty:
-    // whenPid первым делом подписывается на выход (p.onExit) внутри своего Promise; первое обращение к onExit бросает —
-    // whenPid отказывает. Следующие обращения (подписка самого демона) работают как обычно.
+    // The daemon-next.cjs bundle keeps own-root inside the file, so the module cannot be replaced. The node-pty terminal gives the same rejection:
+    // whenPid first subscribes to exit (p.onExit) inside its own Promise; the first call to onExit throws,
+    // so whenPid rejects. Later calls (the daemon's own subscription) work as usual.
     if (/node-pty$/.test(req) && m && typeof m.spawn === 'function' && !m.t1013 && process.argv.some((a) => /daemon-next\.cjs$/.test(a))) {
       m.t1013 = true;
       const spawn = m.spawn;
@@ -45,8 +45,8 @@ if (process.env.T1013_REJECT && process.argv.some((a) => /daemon(-next)?\.c?js$/
     return m;
   };
 }
-// t1028: медленная машина. T1028_PS_MS — PowerShell (сверка номера own-root.js) стартует на столько позже,
-// T1028_KILL_MS — taskkill дерева стартует на столько позже. T1028_TRACE — файл, куда пишется начало и конец каждого вызова.
+// t1028: a slow machine. T1028_PS_MS - PowerShell (the pid check of own-root.js) starts that much later,
+// T1028_KILL_MS - the tree taskkill starts that much later. T1028_TRACE - the file where the start and end of every call are written.
 if ((process.env.T1028_PS_MS || process.env.T1028_KILL_MS) && process.argv.some((a) => /daemon(-next)?\.c?js$/.test(a))) {
   const cp = require('child_process');
   const fs = require('fs');

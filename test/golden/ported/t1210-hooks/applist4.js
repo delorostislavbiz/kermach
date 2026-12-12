@@ -1,6 +1,6 @@
-// Проба t1210: примет ли Codex четыре хука из -c (SessionStart, UserPromptSubmit, PermissionRequest, Stop) с доверием одной таблицей hooks.state.
-// Образец — spikes\t785-hash\applist.js. ~/.codex только читается (хэши до и после). Рабочая папка — C:\kermach-check.
-// Запуск: node applist4.js → applist4.txt
+// Probe t1210: will Codex accept four hooks from -c (SessionStart, UserPromptSubmit, PermissionRequest, Stop) with trust given by one hooks.state table.
+// The model is spikes\t785-hash\applist.js. ~/.codex is only read (hashes before and after). The working folder is C:\kermach-check.
+// Run: node applist4.js → applist4.txt
 const { spawn, execFileSync } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');

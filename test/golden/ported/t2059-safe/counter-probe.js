@@ -1,8 +1,8 @@
-// t2059 (d969): настоящий src/plugins/roadmap/board.js под node. Первый rename счётчика «занят» (EBUSY, как антивирус),
-// и в эту паузу «другой процесс» продвигает counter.json дальше — выдаёт t11 и t12, свою карту t12 потом удаляет.
-// Ждём: nextId не возвращает счётчик назад и не выдаёт номер, который уже выдал другой процесс.
-// Вторая часть — create: две карты подряд с той же гонкой получают разные номера, файлов с одним номером нет.
-// Переменные: T2059_SRC — папка src, T2059_OUT — файл итога (по умолчанию counter-result.txt рядом).
+// t2059 (d969): the real src/plugins/roadmap/board.js under node. The first rename of the counter is "busy" (EBUSY, like an antivirus),
+// and during that pause "another process" advances counter.json further - it issues t11 and t12, then deletes its card t12.
+// We expect: nextId does not move the counter back and does not issue a number that another process already issued.
+// The second part is create: two cards in a row with the same race get different numbers, and there are no files with one number.
+// Variables: T2059_SRC is the src folder, T2059_OUT is the result file (by default counter-result.txt nearby).
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path');
 const src = path.resolve(process.cwd(), process.env.T2059_SRC || path.join(__dirname, '../../../..'));
@@ -15,7 +15,7 @@ const ok = (cond, what) => { if (!cond) bad++; say(`${cond ? 'да ' : 'НЕТ'}
 const finish = () => {
   say(`ИТОГ: ${bad ? 'НЕТ' : 'да'}`);
   fs.writeFileSync(outFile, lines.join('\n') + '\n');
-  try { fs.rmSync(proj, { recursive: true, force: true }); } catch { /* папка временная */ }
+  try { fs.rmSync(proj, { recursive: true, force: true }); } catch { /* the folder is temporary */ }
   process.exit(bad ? 1 : 0);
 };
 process.on('uncaughtException', (e) => { say(`сбой пробы: ${e && e.stack || e}`); bad++; finish(); });
@@ -28,7 +28,7 @@ const cnt = path.join(dir, 'counter.json');
 fs.writeFileSync(cnt, '{ "t": 10, "d": 5 }\n');
 const readCnt = () => JSON.parse(fs.readFileSync(cnt, 'utf8'));
 
-// Подмена: первый rename во временный → counter.json бросает EBUSY, а «другой процесс» в это время пишет счётчик дальше.
+// The swap: the first rename of a temp file onto counter.json throws EBUSY, and meanwhile "another process" writes the counter further.
 const realRename = fs.renameSync;
 let race = 0;
 /** @type {(() => void) | null} */
@@ -42,7 +42,7 @@ fs.renameSync = function (from, to, ...r) {
   return realRename.call(fs, from, to, ...r);
 };
 
-// 1. nextId: другой процесс выдал t11 и t12 (t12 потом удалил) — счётчик 12.
+// 1. nextId: another process issued t11 and t12 (and deleted t12 later) - the counter is 12.
 other = () => fs.writeFileSync(cnt, '{ "t": 12, "d": 5 }\n');
 let id = '';
 let err = '';
@@ -54,7 +54,7 @@ ok(id !== 't11' && id !== 't12' && Number(id.slice(1)) > 12, `выдан ном�
 ok(after1.t >= 12, `счётчик не откатился назад: t=${after1.t} (другой процесс оставил 12)`);
 ok(after1.d === 5, `второе поле счётчика не тронуто: d=${after1.d}`);
 
-// 2. create: две карты, у первой та же гонка (другой процесс в паузе завёл карту своим номером).
+// 2. create: two cards, the first has the same race (during the pause another process created a card with its own number).
 let otherId = '';
 other = () => {
   const c = readCnt();

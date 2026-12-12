@@ -1,4 +1,4 @@
-// Prints the UI language Electron sees. The ported window checks look for Russian window titles ("Kermach — Проекты"),
+// Prints the UI language Electron sees. The ported window checks look for Russian window titles (the Russian title of the Projects window),
 // and the app takes its language from the system, so CI must run them with a Russian UI language.
 // Usage: electron test/golden/locale-probe.cjs   (exit 0 when the app language would be Russian)
 'use strict';

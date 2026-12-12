@@ -1,6 +1,6 @@
-// t1464: полноэкранная программа, которая сама прокручивает альтернативный экран (как less и vim).
-// 'l' — перевод строки в нижнем ряду, весь экран вверх на ряд (less). 'v' — область прокрутки 1..rows-2 и перевод строки
-// в её нижнем ряду (vim со строкой состояния). 'q' — выход.
+// t1464: a full-screen program that scrolls the alternate screen by itself (like less and vim).
+// 'l' - a line feed in the bottom row, the whole screen moves up one row (less). 'v' - a scroll region 1..rows-2 and a line feed
+// in its bottom row (vim with a status line). 'q' - exit.
 const out = (s) => process.stdout.write(s);
 const rows = process.stdout.rows;
 let n = 0;
