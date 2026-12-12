@@ -63,9 +63,6 @@ const trayIcon = require('./tray');
 /** A program variable: KERMACH_<name>, or if absent TERMINALUS_<name> from before t1307 (platform.envOf). @param {string} n */
 const ENV = (n) => require('../daemon/platform').envOf(process.env, n);
 
-/** How many more times to wait for the daemon after "did not answer in 10 s" before the error "did not start" (t1220). */
-const DAEMON_RETRIES = 2;
-
 // macOS (t222-B): PATH from the login shell, the program menu, links to paths /…. The Windows branch is not affected.
 const MAC = process.platform === 'darwin';
 
@@ -158,24 +155,18 @@ function start(asked) {
   /** The exit has begun (will-quit): the windows are closed and the process waits for the Codex poll and the threads up to 8 s, and a second launch's window would close with it (d129, d194). */
   let quitting = false;
   // Under load the daemon answers in more than 10 s and then connects (t1220): this is not an error but a wait.
-  // Two more ensure calls (~30 s in total, the window calls the same ensure); it is an error if it did not connect at all or the error is a different one.
+  // Since D-014 ensureDaemon itself waits up to 30 s after its starts, for the start of the program and for a window
+  // alike; the two extra ensure calls of t1220 are gone (each started three more daemons and stretched the wait to 90 s).
   // The second launch (below) waits for the same connection: one ensure gives one journal line.
   /** @type {Promise<void> | null} */
   let waiting = null;
   const ensureLogged = () => {
     if (waiting) return waiting;
     const t = Date.now();
-    /** @returns {Promise<void>} */
-    const attempt = (left) => link.ensure().then(
-      () => { if (left < DAEMON_RETRIES) log(`демон ответил через ${Math.round((Date.now() - t) / 1000)} с`); },
-      (e) => {
-        if (left > 0 && /не ответил за/.test(String(e && e.message))) {
-          if (left === DAEMON_RETRIES) log('демон отвечает дольше 10 с, жду');
-          return attempt(left - 1);
-        }
-        log(`демон не запустился: ${e.stack || e}`);
-      });
-    waiting = attempt(DAEMON_RETRIES).finally(() => { waiting = null; });
+    waiting = link.ensure().then(
+      () => { if (Date.now() - t > 10000) log(`демон ответил через ${Math.round((Date.now() - t) / 1000)} с`); },
+      (e) => { log(`демон не запустился: ${e.stack || e}`); },
+    ).finally(() => { waiting = null; });
     return waiting;
   };
   ensureLogged();

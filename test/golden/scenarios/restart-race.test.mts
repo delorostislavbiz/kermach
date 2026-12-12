@@ -42,7 +42,7 @@ interface Answer {
   error?: string;
 }
 /** A window: `ensureDaemon()` in the Electron binary as Node. `leave` — how many first starts of the daemon leave. */
-const window = (leave: number): Promise<Answer> =>
+const window = (leave: number, holdMs = 0): Promise<Answer> =>
   new Promise((resolve) => {
     const child = spawn(ELECTRON, [path.join(ROOT, 'test', 'golden', 'ensure-daemon-child.cjs'), ROOT], {
       env: {
@@ -51,6 +51,7 @@ const window = (leave: number): Promise<Answer> =>
         KERMACH_DAEMON_ENTRY: ENTRY,
         GOLDEN_REAL_ENTRY: REAL,
         GOLDEN_LEAVE_FIRST: String(leave),
+        GOLDEN_HOLD_MS: String(holdMs),
         KERMACH_IDLE_MS: '120000',
       },
       stdio: ['ignore', 'pipe', 'ignore'],
@@ -90,7 +91,7 @@ const fresh = async (): Promise<void> => {
   fs.rmSync(path.join(DATA, 'entry-starts.txt'), { force: true });
 };
 
-describe.skipIf(process.platform !== 'win32')(`the daemon is started again (${IMPL})`, { timeout: 60000 }, () => {
+describe.skipIf(process.platform !== 'win32')(`the daemon is started again (${IMPL})`, { timeout: 90000 }, () => {
   afterAll(async () => {
     expect(await teardown()).toEqual([]);
   });
@@ -124,10 +125,23 @@ describe.skipIf(process.platform !== 'win32')(`the daemon is started again (${IM
     await end(a.pid!);
   });
 
-  it('divergence: D-002 — no start serves: three starts and no more, then the old answer', async () => {
+  it('divergence: D-014 — every start is held for 12 s: the window waits on without a new start and gets the daemon; one daemon is left', async () => {
+    await fresh();
+    const a = await window(0, 12000);
+    expect(a.error).toBeUndefined();
+    expect(a).toMatchObject({ ok: true, via: 'rundll32', tabs: 0 });
+    expect(a.ms).toBeGreaterThan(11000);
+    expect(starts()).toBe(3);
+    // The two held starts that came second find the pipe taken and leave: one daemon stays.
+    expect(await waitFor(() => leftovers().length === 1, 10000, 200)).toBe(true);
+    await end(a.pid!);
+  });
+
+  it('divergence: D-002, D-014 — no start serves: three starts and no more, then the answer after 30 s', async () => {
     await fresh();
     const a = await window(99);
-    expect(a).toMatchObject({ ok: false, error: 'демон не ответил за 10 с' });
+    expect(a).toMatchObject({ ok: false, error: 'демон не ответил за 30 с' });
+    expect(a.ms).toBeGreaterThan(29000);
     expect(starts()).toBe(3);
     fs.rmSync(path.join(DATA, 'entry-starts.txt'), { force: true });
   });

@@ -206,7 +206,8 @@ export function liveHost(o: {
     protocolVersion: o.protocolVersion,
     pipeName: o.pipeName,
     pid: process.pid,
-    about: `режим ${(process as any).type || 'node'}, папка ${process.cwd()}, родитель ${process.ppid}`,
+    // process.uptime(): how long the process lived before the daemon came this far (D-014: a hold before the code shows here).
+    about: `режим ${(process as any).type || 'node'}, папка ${process.cwd()}, родитель ${process.ppid}, процесс жил ${Math.round(process.uptime() * 1000)} мс`,
     key: o.key,
     hookToken: o.hookToken,
     /**
