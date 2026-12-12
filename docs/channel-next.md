@@ -66,7 +66,7 @@ To turn automations back on, give `next` its own scheduler folder and decide who
 Electron writes `HKCU\Software\Classes\CLSID\{…}\LocalServer32` with the exe path. With one CLSID for both builds, a click
 on a stable notification would go to whichever build started last, so `next` has its own (`main/notify.js`, `clsidOf`).
 The notification ID has three sources that must agree in a `next` installer: `productName` in the staged `package.json`
-(`app.getName()`), `ProductName` in the exe version info (`make-exe.js`), and the shortcut AUMID in `kermach-setup.nsi`.
+(`app.getName()`), `ProductName` in the exe version info (`build/stage.mts`), and the shortcut AUMID in `kermach-setup.nsi`.
 The first is covered by code; the other two are Phase 2 work and are asserted in the install smoke test.
 
 ## Updater

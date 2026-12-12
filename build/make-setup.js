@@ -1,5 +1,5 @@
 // t1268: builds Kermach-Setup.exe — node build\make-setup.js [--name Kermach] [--out <file.exe>] [--src <code folder>]
-// Takes the Electron files from app\ (Kermach.exe already has its icon and description, make-exe.js t396/t432) and the
+// Takes the Electron files from app\ (Kermach.exe already has its icon and description, t396/t432) and the
 // program code from src\, the version from src\package.json. app\ is only read.
 // The tool is NSIS 3.04 from the electron-builder cache (%LOCALAPPDATA%\electron-builder\Cache\nsis-3.0.4.1, the WinShell
 // plugin in nsis-resources-3.4.1): Orca was built with the same one (electron-builder, nsis target). No cache: set
