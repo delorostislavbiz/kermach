@@ -1,7 +1,7 @@
-// t141: проба src\daemon\own-root.js на настоящих процессах — свой ли номер у корня терминала.
-// Подмену номера в живом демоне управляемо не воспроизвести, поэтому подмена здесь — «запомненное время не совпадает»:
-// тот же живой номер с отметками pty.spawn минуту назад — так выглядит чужой процесс, занявший номер нашего вышедшего корня.
-// Запуск (нужен node-pty под Electron): ELECTRON_RUN_AS_NODE=1 node_modules/electron/dist/electron.exe spikes/t141-own/probe-own.js
+// t141: a probe of daemon\own-root.js on real processes - is the pid of the terminal root ours.
+// A pid swap in a live daemon cannot be reproduced in a controlled way, so the swap here is "the remembered time does not match":
+// the same live pid with pty.spawn marks from a minute ago - this is what a foreign process that took the pid of our exited root looks like.
+// Run (needs node-pty under Electron): ELECTRON_RUN_AS_NODE=1 node_modules/electron/dist/electron.exe spikes/t141-own/probe-own.js
 const path = require('path');
 const fs = require('fs');
 const { spawn } = require('child_process');
@@ -16,16 +16,16 @@ let bad = 0;
 const ok = (cond, msg) => { lines.push(`${cond ? 'да ' : 'НЕТ'}  ${msg}`); if (!cond) bad++; };
 const note = (msg) => lines.push(`     ${msg}`);
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
-// Уборка (t217): только свои процессы и только по номеру — дети этого процесса (корни pty, OpenConsole) и дети cmd пробы (ping).
-// Номер родителя Windows отдаёт повторно: у чужого процесса умерший родитель мог иметь тот же номер (t1229, как t43 tree.ps1).
-// Поэтому ребёнок — только если запущен не раньше своего родителя и не раньше начала пробы.
-// procs — записи { pid, ppid, name, born } (born — мс), since — начало пробы, мс.
+// Cleanup (t217): only our own processes and only by pid - the children of this process (the pty roots, OpenConsole) and the children of the probe's cmd (ping).
+// Windows reuses parent pids: for a foreign process the dead parent could have had the same pid (t1229, like t43 tree.ps1).
+// So a child counts only if it started no earlier than its parent and no earlier than the probe's start.
+// procs are records { pid, ppid, name, born } (born in ms), since is the probe's start in ms.
 const pickChildren = (procs, parents, name, since) => {
   const born = new Map(procs.map((x) => [x.pid, x.born]));
   return procs.filter((x) => x.name === name && parents.includes(x.ppid) && born.has(x.ppid)
     && x.born >= born.get(x.ppid) && x.born >= since).map((x) => x.pid);
 };
-const START = Date.now() - 2000; // запас на округление CreationDate
+const START = Date.now() - 2000; // a margin for the rounding of CreationDate
 const childrenOf = (parents, name) => {
   if (!parents.length) return [];
   const out = require('child_process').execFileSync('powershell.exe', ['-NoProfile', '-Command', 'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $([DateTimeOffset]::new($_.CreationDate).ToUnixTimeMilliseconds()) $($_.Name)" }'], { encoding: 'utf8', windowsHide: true });
@@ -39,7 +39,7 @@ const killPids = async (pids) => {
   for (let i = 0; i < 40 && pids.some(alive); i++) await sleep(100);
   return pids.filter(alive);
 };
-// Как демон (t909): на бете node-pty номер корня появляется позже возврата pty.spawn, поэтому to — время, когда номер стал виден.
+// Like the daemon (t909): on the node-pty beta the root pid appears after pty.spawn returns, so to is the time when the pid became visible.
 const spawnPty = async () => {
   const from = Date.now();
   const p = pty.spawn(CMD, ['/d', '/k'], { cols: 80, rows: 24, cwd: ROOT, useConptyDll: true });
@@ -48,18 +48,18 @@ const spawnPty = async () => {
 };
 
 (async () => {
-  // 1. Свой свежий корень pty.
+  // 1. Our own fresh pty root.
   const a = await spawnPty();
   let t = Date.now();
   const r1 = await ownRoot.check(a.p.pid, a.from, a.to);
   note(`корень pty ${a.p.pid}: spawn ${a.from}..${a.to} (${a.to - a.from} мс), запуск процесса ${r1.started} (от начала spawn ${r1.started - a.from} мс); сверка ${Date.now() - t} мс`);
   ok(r1.verdict === 'own', `свой свежий корень pty — own (${r1.verdict})`);
 
-  // 2. Подмена: тот же живой номер, а запомнили минуту назад.
+  // 2. The swap: the same live pid, but the remembered time is from a minute ago.
   const r2 = await ownRoot.check(a.p.pid, a.from - 60000, a.to - 60000);
   ok(r2.verdict === 'foreign', `тот же номер, запомненное время на минуту раньше — foreign (${r2.verdict})`);
 
-  // 3. Процесс запущен за 5 с до pty.spawn (номер достался раньше, чем мы создали терминал).
+  // 3. The process started 5 s before pty.spawn (the pid was taken before we created the terminal).
   const old = spawn(CMD, ['/d', '/c', 'ping -n 30 127.0.0.1 >nul'], { windowsHide: true, stdio: 'ignore' });
   await sleep(5000);
   const now = Date.now();
@@ -69,7 +69,7 @@ const spawnPty = async () => {
   old.kill();
   const pingLeft = await killPids(pings);
 
-  // 4. Вышедший номер.
+  // 4. An exited pid.
   const gone = spawn(CMD, ['/d', '/c', 'exit 0'], { windowsHide: true, stdio: 'ignore' });
   const goneFrom = Date.now();
   await new Promise((r) => gone.on('exit', r));
@@ -77,15 +77,15 @@ const spawnPty = async () => {
   const r4 = await ownRoot.check(gone.pid, goneFrom, goneFrom);
   ok(r4.verdict === 'absent', `вышедший номер — absent (${r4.verdict})`);
 
-  // 5. PowerShell не успел — unknown (terminate тогда гасит как раньше).
+  // 5. PowerShell did not make it - unknown (terminate then kills as before).
   const r5 = await ownRoot.check(a.p.pid, a.from, a.to, { timeoutMs: 1 });
   ok(r5.verdict === 'unknown', `таймаут 1 мс — unknown (${r5.verdict})`);
 
-  // 6. Время не читается (системный процесс) — foreign. Номер 4 — System.
+  // 6. The time cannot be read (a system process) - foreign. Pid 4 is System.
   const r6 = await ownRoot.check(4, a.from, a.to);
   ok(r6.verdict === 'foreign' || r6.verdict === 'absent', `системный процесс 4 — не own (${r6.verdict}, время ${r6.started === undefined ? 'не читается' : r6.started})`);
 
-  // 7. Десять корней сразу — один запуск PowerShell: время как у одного.
+  // 7. Ten roots at once - one PowerShell launch: the time is the same as for one.
   const ten = [];
   ten.push(...await Promise.all(Array.from({ length: 10 }, spawnPty)));
   t = Date.now();
@@ -101,7 +101,7 @@ const spawnPty = async () => {
   const roots = [a, ...ten].map((x) => x.p.pid);
   for (const x of [a, ...ten]) { try { x.p.kill(); } catch {} }
   for (let i = 0; i < 40 && roots.some(alive); i++) await sleep(100);
-  // OpenConsole — дети этого процесса; сами выходят после закрытия pty (убитые снаружи роняют node-pty, код 0xC0000005) — ждём.
+  // OpenConsole processes are children of this process; they exit by themselves after the pty closes (killed from outside they crash node-pty, code 0xC0000005), so we wait.
   const hosts = childrenOf([process.pid], 'OpenConsole.exe');
   for (let i = 0; i < 50 && hosts.some(alive); i++) await sleep(100);
   const hostsLeft = hosts.filter(alive);

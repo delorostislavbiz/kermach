@@ -1,8 +1,8 @@
-// Проба t1216: демон — аргумент в кавычках с пробелом (d137) и ошибка после подмены папки node-pty (d276).
-// Копия демона (src или старый код) с своей копией node-pty в app-<new|old>, свой канал и папка данных; рабочий демон не задет.
-// 1) node -e пишет свои аргументы в файл: "a b" (в кавычках, с пробелом) и соседние доходят одним аргументом каждый, без изменений.
-// 2) node-pty переименована при живом демоне — новый терминал: ответ с «Остановите программу полностью», демон жив.
-// Запуск: node spikes\t1216-launch\pdaemon.js [old]
+// Probe t1216: the daemon - a quoted argument with a space (d137) and the error after the node-pty folder is swapped (d276).
+// A copy of the daemon (src or the old code) with its own copy of node-pty in app-<new|old>, its own channel and data folder; the working daemon is not touched.
+// 1) node -e writes its arguments to a file: "a b" (quoted, with a space) and the neighbours each arrive as one argument, unchanged.
+// 2) node-pty is renamed while the daemon is alive - a new terminal: the reply says to stop the program completely, the daemon is alive.
+// Run: node spikes\t1216-launch\pdaemon.js [old]
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
@@ -22,7 +22,7 @@ let bad = 0;
 const ok = (cond, msg) => { lines.push(`${cond ? 'да ' : 'НЕТ'}  ${msg}`); if (!cond) bad++; return !!cond; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// Своя копия: демон из SRC, node-pty настоящей копией (её переименуем), @xterm — ссылкой.
+// Its own copy: the daemon from SRC, node-pty as a real copy (we will rename it), @xterm as a link.
 fs.rmSync(APP, { recursive: true, force: true });
 fs.mkdirSync(path.join(APP, 'node_modules'), { recursive: true });
 fs.cpSync(path.join(SRC, 'daemon'), path.join(APP, 'daemon'), { recursive: true });
@@ -51,7 +51,7 @@ async function main() {
   for (let i = 0; i < 100 && !c; i++) { c = await connect({ role: 'check', name: 't1216' }).catch(() => null); if (!c) await sleep(100); }
   if (!ok(!!c, `демон копии отвечает (pid ${daemon.pid})`)) return;
 
-  // 1) Аргументы.
+  // 1) Arguments.
   const script = "require('fs').writeFileSync(process.argv[1], JSON.stringify(process.argv.slice(2)))";
   const cases = [
     { name: 'аргумент "a b" в кавычках с пробелом и соседи', args: ['"a b"', 'c d', 'e"f', 'g\\', '"h"'] },
@@ -67,7 +67,7 @@ async function main() {
     ok(JSON.stringify(got) === JSON.stringify(k.args), `${k.name}: программа получила ${JSON.stringify(got)}, ждали ${JSON.stringify(k.args)}`);
   }
 
-  // 2) Подмена node-pty.
+  // 2) Swapping node-pty.
   try { fs.renameSync(NP, NP + '.old'); ok(true, 'node-pty переименована при живом демоне'); } catch (e) { ok(false, `node-pty не переименовать: ${e.message}`); return; }
   const cmd = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe');
   let err = '';

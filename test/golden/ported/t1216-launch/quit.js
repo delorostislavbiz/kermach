@@ -1,8 +1,8 @@
-// Проба t1216 (d129, d194): второй запуск, пока первая программа ещё выходит.
-// A открывает окно «Проекты», закрывает его — окон нет, программа выходит, выход держится 3 с (как живое медленное чтение
-// или опрос лимитов Codex). Через 1 с после закрытия запускается B. Ждём: B вышел (замок у A), A вышел, после выхода A
-// открылась новая программа с окном «Проекты»; A после закрытия своих окон новых не открывал (окно не мигнуло и не пропало).
-// Свой канал terminalus-t1216 и своя папка данных. Запуск: node spikes\t1216-launch\quit.js [old] — old: копия кода до правки.
+// Probe t1216 (d129, d194): a second launch while the first program is still exiting.
+// A opens the Projects window and closes it - no windows, the program exits, the exit is held for 3 s (like a live slow read
+// or a Codex limits poll). B starts 1 s after the close. We wait for: B exited (the lock is A's), A exited, after A's exit
+// a new program opened with the Projects window; A opened no new windows after closing its own (the window did not flicker or vanish).
+// Its own channel terminalus-t1216 and its own data folder. Run: node spikes\t1216-launch\quit.js [old] - old: a copy of the code from before the fix.
 const fs = require('fs');
 const path = require('path');
 const { spawn, execFileSync } = require('child_process');
@@ -29,8 +29,8 @@ const read = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return 
 const notes = () => read(PIDS).split(/\r?\n/).filter(Boolean).map((l) => { const m = /^(\d+) (\d+) (.*)$/.exec(l); return m && { t: +m[1], pid: +m[2], msg: m[3] }; }).filter(Boolean);
 const pids = () => [...new Set(notes().map((n) => n.pid))];
 const T0 = Date.now();
-// Номер из файла может уже принадлежать чужому процессу: Windows отдаёт номер вышедшего за секунды (d590).
-// Свой — только если процесс запущен после начала пробы и его командная строка указывает на launch.js пробы (как t1340).
+// A pid from the file may already belong to a foreign process: Windows reuses the pid of an exited process within seconds (d590).
+// It is ours only if the process started after the probe began and its command line points to the probe's launch.js (like t1340).
 const ours = (pid) => {
   let out = '';
   try { out = execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', `$p = Get-CimInstance Win32_Process -Filter "ProcessId=${Number(pid)}"; if ($p) { [DateTimeOffset]::new($p.CreationDate).ToUnixTimeMilliseconds(); $p.CommandLine }`], { encoding: 'utf8', windowsHide: true, timeout: 20000 }); } catch { return false; }
@@ -87,7 +87,7 @@ async function run() {
   const opened = () => notes().find((n) => isNew(n.pid) && /^окно: .*Проекты/.test(n.msg));
   await waitFor(opened, 15000);
   await sleep(1500);
-  // A и B вышли по событию exit: их номер ещё может отвечать на kill(0), пока Node держит описатель ребёнка.
+  // A and B exited by the exit event: their pid may still answer kill(0) while Node holds the child handle.
   const live = pids().filter((p) => p !== a.pid && !(bEnd && p === b.pid)).filter(alive);
   ok(live.length === 1 && isNew(live[0]), `живых программ проверки: ${live.length} (${live.join(', ') || 'нет'}), ждали одну новую`);
   const o = opened();

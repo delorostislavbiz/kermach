@@ -1,8 +1,8 @@
-// t141: демон целиком — 10 терминалов «cmd → ping», shutdown; сколько ждали выхода демона, остались ли ping, что в журнале.
-// Варианты демона: after — src\daemon (с правкой); before — копия до правки (spikes\before-t191\daemon.js);
-// foreign — own-root отвечает «чужой» (подмена номера); unknown — «PowerShell не ответил».
-// Свой канал \\.\pipe\t141-own и своя папка data-<вариант>\ — рабочий демон не задет.
-// Запуск: node spikes/t141-own/probe-daemon.js <after|before|foreign|unknown> [прогонов, 3]
+// t141: the whole daemon - 10 "cmd → ping" terminals, shutdown; how long we waited for the daemon to exit, whether pings remained, what is in the journal.
+// Daemon variants: after - the daemon folder (with the fix); before - a copy from before the fix (spikes\before-t191\daemon.js);
+// foreign - own-root answers "foreign" (a swapped pid); unknown - "PowerShell did not answer".
+// Its own channel \\.\pipe\t141-own and its own data-<variant>\ folder - the working daemon is not touched.
+// Run: node spikes/t141-own/probe-daemon.js <after|before|foreign|unknown> [runs, 3]
 const path = require('path');
 const fs = require('fs');
 const { spawn, execFileSync } = require('child_process');
@@ -21,7 +21,7 @@ const { connect } = require(path.join(ROOT, 'daemon', 'client.js'));
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
-/** ping этой пробы ещё живы: адрес 127.1.41.N есть только у них. */
+/** This probe's pings are still alive: only they have an address 127.1.41.N. */
 const pings = () => {
   const out = execFileSync(POWERSHELL, ['-NoProfile', '-NonInteractive', '-Command',
     "Get-CimInstance Win32_Process -Filter \"Name='PING.EXE'\" | ? { $_.CommandLine -like '*127.1.41.*' } | % { $_.ProcessId }"], { encoding: 'utf8', windowsHide: true });
@@ -58,7 +58,7 @@ const pings = () => {
     lines.push(`прогон ${run}: ping до shutdown ${before}, после ${after}; демон вышел через ${exitMs} мс; строк «чужой» ${foreign}, «PowerShell не ответил» ${unknown}`);
     if (run === RUNS) lines.push('', 'журнал демона (последний прогон):', ...log.split(/\r?\n/).filter((l) => /терминал|остановк/.test(l)).slice(-14));
   }
-  // Оставшиеся ping этой пробы — убрать.
+  // Kill the remaining pings of this probe.
   try { execFileSync(POWERSHELL, ['-NoProfile', '-NonInteractive', '-Command', "Get-CimInstance Win32_Process -Filter \"Name='PING.EXE'\" | ? { $_.CommandLine -like '*127.1.41.*' } | % { Stop-Process -Id $_.ProcessId -Force }"], { windowsHide: true }); } catch {}
   const text = lines.join('\n') + '\n';
   fs.writeFileSync(path.join(__dirname, `result-daemon-${VARIANT}.txt`), text);

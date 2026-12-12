@@ -1,4 +1,4 @@
-// Обёртка для гейта (оркестратор, 20.10): запускает replay.js и пишет итог в gate-result.txt строкой «ИТОГ: …».
+// A wrapper for the gate (orchestrator, 20.10): runs replay.js and writes the result into gate-result.txt as a line starting with the Russian "result:" marker.
 const fs = require('fs'); const path = require('path'); const { spawnSync } = require('child_process');
 const r = spawnSync(process.execPath, [path.join(__dirname, 'replay.js')], { encoding: 'utf8', windowsHide: true });
 const out = (r.stdout || '') + (r.stderr || '');

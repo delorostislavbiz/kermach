@@ -1,7 +1,7 @@
-// t1316: демон выходит при старте, если на старом канале terminalus-<user> слушает живой демон.
-// Имя пользователя подменено (preload.js), папка данных своя (KERMACH_DATA) — канал и папка Ростислава не задеты.
-// 1) на старом канале — поддельный сервер → демон выходит с кодом 0, в журнале строка про старый канал, нового канала нет;
-// 2) старого канала нет → демон слушает новый; время до «слушаю» — до и после правки.
+// t1316: the daemon exits at start if a live daemon listens on the old channel terminalus-<user>.
+// The user name is faked (preload.js), the data folder is its own (KERMACH_DATA) - the owner's channel and folder are not touched.
+// 1) a fake server on the old channel → the daemon exits with code 0, the journal has a line about the old channel, there is no new channel;
+// 2) no old channel → the daemon listens on the new one; the time until the journal line that it is listening - before and after the fix.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -36,7 +36,7 @@ function env(data) {
   return e;
 }
 
-/** Запускает демон; ждёт выхода или строки «слушаю» в журнале. */
+/** Starts the daemon; waits for its exit or for the journal line that it is listening. */
 async function run(label, old, data) {
   fs.mkdirSync(data, { recursive: true });
   const args = old ? [PRELOAD, '--t1316-user', USER, '--t1316-old', OLD] : ['-r', PRELOAD, DAEMON, '--t1316-user', USER];
@@ -58,7 +58,7 @@ function kill(p) { if (p.exitCode === null) try { execFileSync('taskkill', ['/T'
 
 (async () => {
   const base = path.join(__dirname, 'data', String(process.pid));
-  // 1) живой «старый демон»
+  // 1) a live "old daemon"
   const fake = net.createServer((s) => s.end());
   await new Promise((r) => fake.listen(OLD_PIPE, r));
   const a = await run('fake', false, path.join(base, 'a'));
@@ -71,7 +71,7 @@ function kill(p) { if (p.exitCode === null) try { execFileSync('taskkill', ['/T'
   fake.close();
   await sleep(200);
 
-  // 2) старого канала нет: время старта до и после, по 5 запусков вперемешку
+  // 2) no old channel: the start time before and after, 5 launches each, interleaved
   const t = { old: [], cur: [] };
   for (let i = 0; i < 5; i++) {
     for (const old of [true, false]) {

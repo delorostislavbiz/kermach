@@ -1,5 +1,5 @@
-// Проверка t1315: terminalus.* переносятся в kermach.* один раз (метка kermach.moved) — закрытая вкладка «Роадмапа» не возвращается из старого ключа.
-// Каркас — spikes\t427-prompts\ui.js (своя папка данных, канал, USERPROFILE пробы); собран build.js, сцены — scenes.js.
+// Check t1315: terminalus.* is moved into kermach.* once (the kermach.moved mark) - a closed Roadmap tab does not come back from the old key.
+// The skeleton is spikes\t427-prompts\ui.js (its own data folder, channel and USERPROFILE for the probe); built by build.js, the scenes are in scenes.js.
 require('electron').dialog.showErrorBox = () => {};
 const RESULT = require('path').join(__dirname, 'result-ui.txt');
 process.on('uncaughtException', (e) => {
@@ -25,8 +25,8 @@ const realFiles = [path.join(HOME, '.claude', 'settings.json'), path.join(HOME, 
 const guard = require(path.join(__dirname, '..', '_lib', 'home-guard.js')).start(realFiles);
 
 const T0 = Date.now();
-// Демон вышел — его номер Windows за секунды отдаёт чужому (d590). Гасим, только если под номером наш демон,
-// запущенный после начала пробы: командная строка с src\daemon\daemon.js (как t1340).
+// The daemon exited - Windows hands its pid to a foreign process within seconds (d590). We kill only if the pid is our daemon,
+// started after the probe began: a command line with the legacy daemon (test/fixtures/legacy-daemon, daemon.js) (like t1340).
 const ourDaemon = (pid) => {
   let out = '';
   try { out = execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', `$p = Get-CimInstance Win32_Process -Filter "ProcessId=${Number(pid)}"; if ($p) { [DateTimeOffset]::new($p.CreationDate).ToUnixTimeMilliseconds(); $p.CommandLine }`], { encoding: 'utf8', windowsHide: true, timeout: 20000 }); } catch { return false; }
@@ -45,7 +45,7 @@ process.env.KERMACH_PIPE = process.env.T1315_PIPE || `\\\\.\\pipe\\kermach-t1315
 process.env.KERMACH_DATA = DATA;
 process.env.KERMACH_CODEX_LIMITS = '0';
 delete process.env.KERMACH_SOUND;
-// Гейт ставит KERMACH_AUTOSTART=claude: вкладка Claude забрала бы активность у страницы (t1096). Терминал пробе не нужен.
+// The gate sets KERMACH_AUTOSTART=claude: a Claude tab would take the activity from the page (t1096). The probe does not need a terminal.
 delete process.env.KERMACH_AUTOSTART;
 delete process.env.TERMINALUS_AUTOSTART;
 delete process.env.CLAUDE_CONFIG_DIR;
@@ -145,7 +145,7 @@ async function scenes() {
   const hasTab = () => js(`!!document.querySelector('${RM}')`);
   ok(await waitFor(() => js(`!!document.getElementById('plugin-roadmap')`), 8000), 'строка «Роадмап» слева есть');
   ok((await ls(`return localStorage.getItem('kermach.moved')`)) === '1', 'после первого открытия окна метка kermach.moved = 1');
-  // Ключ вкладки — так, как его пишет плагин: открыть вкладку руками и прочитать.
+  // The tab key, as the plugin writes it: open a tab by hand and read it.
   await js(`document.getElementById('plugin-roadmap').click()`);
   await waitFor(() => js(`!document.getElementById('plugin-roadmap-panel').hidden`), 4000);
   await js(`document.querySelector('#plugin-roadmap-panel [data-act="full"]').click()`);
@@ -156,7 +156,7 @@ async function scenes() {
   ok(!!key && !!val, `плагин записал ${key} = ${val}`);
   if (!key) return;
   const old = 'terminalus.' + key.slice('kermach.'.length);
-  // 1) Как у человека после 0.2.8: только старый ключ, метки нет. Перенос открывает вкладку.
+  // 1) Like a person after 0.2.8: only the old key, no mark. The move opens the tab.
   await js(`document.querySelector('#plugin-roadmap-panel [data-act="full"]').click()`);
   await waitFor(async () => !(await hasTab()), 4000);
   await ls(`localStorage.removeItem(${JSON.stringify(key)}); localStorage.removeItem('kermach.moved'); localStorage.setItem(${JSON.stringify(old)}, ${JSON.stringify(val)}); localStorage.setItem('terminalus.t1315probe', 'a');`);
@@ -164,7 +164,7 @@ async function scenes() {
   ok(await waitFor(hasTab, 6000), 'без метки: вкладка «Роадмапа» открылась из terminalus.roadmapTab');
   ok((await ls(`return localStorage.getItem('kermach.t1315probe')`)) === 'a', 'без метки: terminalus.t1315probe скопирован в kermach.t1315probe');
   ok((await ls(`return localStorage.getItem('kermach.moved')`)) === '1', 'метка поставлена');
-  // 2) Вкладку закрыли — после перезапуска окна её нет, хотя старый ключ остался.
+  // 2) The tab is closed - after a window restart it is not there, although the old key remained.
   await js(`document.querySelector('#plugin-roadmap-panel [data-act="full"]').click()`);
   ok(await waitFor(async () => !(await hasTab()), 4000), 'вкладка закрыта');
   ok((await ls(`return localStorage.getItem(${JSON.stringify(key)})`)) === null, 'плагин снял kermach.roadmapTab');
@@ -172,7 +172,7 @@ async function scenes() {
   await sleep(1500);
   ok(!(await hasTab()), 'после перезапуска окна закрытая вкладка не вернулась');
   ok((await ls(`return localStorage.getItem(${JSON.stringify(old)})`)) === val, 'старый terminalus.roadmapTab на месте (откат на 0.2.8 его найдёт)');
-  // 3) С меткой новые terminalus.* не копируются.
+  // 3) With the mark, new terminalus.* keys are not copied.
   await ls(`localStorage.setItem('terminalus.t1315late', 'b')`);
   if (!(await reopen())) return;
   ok((await ls(`return localStorage.getItem('kermach.t1315late')`)) === null, 'с меткой: terminalus.t1315late не скопирован');

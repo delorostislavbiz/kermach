@@ -1,6 +1,6 @@
-// t1181: программа внутри ConPTY. Печатает строки по сценарию, потом на каждую клавишу «q» спрашивает у ConPTY курсор (ESC[6n)
-// и дописывает ответ в файл argv[3]. Сценарий argv[2]: short — 5 строк; bottom — 60 строк, курсор на 5 рядов выше, под ним текст
-// (как у Claude Code); gap — 60 строк, нижние 10 рядов стёрты, курсор над ними.
+// t1181: a program inside ConPTY. It prints lines by a scenario, then on every "q" key asks ConPTY for the cursor (ESC[6n)
+// and appends the answer to the file argv[3]. The scenario argv[2]: short - 5 lines; bottom - 60 lines, the cursor 5 rows higher with text under it
+// (like Claude Code); gap - 60 lines, the bottom 10 rows erased, the cursor above them.
 const fs = require('fs');
 const [kind, file] = process.argv.slice(2);
 const n = kind === 'short' ? 5 : 60;
