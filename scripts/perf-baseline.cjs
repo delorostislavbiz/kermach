@@ -21,7 +21,6 @@ const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const guard = require('../test/guard.cjs');
 
-const ROOT = path.resolve(__dirname, '..');
 const argv = process.argv.slice(2);
 const opt = (name, fallback) => {
   const i = argv.indexOf(`--${name}`);
@@ -40,7 +39,8 @@ if (pkg.channel !== 'next') {
   console.error(`perf-baseline: ${APP} is not a build of channel next (channel: ${pkg.channel || 'none'})`);
   process.exit(2);
 }
-const ELECTRON = String(require('electron'));
+// The electron package exports the path of its binary.
+const ELECTRON = /** @type {string} */ (/** @type {unknown} */ (require('electron')));
 const STOP = process.env.KERMACH_PERF_STOP || '';
 const BASE = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-perf-baseline-'));
 const DATA = path.join(BASE, 'data');
@@ -176,7 +176,9 @@ async function start(kind) {
     let text = '';
     try {
       text = fs.readFileSync(notes, 'utf8');
-    } catch {}
+    } catch {
+      // not written yet
+    }
     const ready = /^(\d+) \d+ ready-to-show/m.exec(text);
     const born = /^\d+ \d+ born (\d+)/m.exec(text);
     if (ready && row.window_ms === undefined) {
@@ -221,7 +223,7 @@ const median = (a) => {
   return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
 };
 
-(async () => {
+void (async () => {
   console.log(`perf-baseline: ${APP} (${pkg.productName} ${pkg.version}, channel ${pkg.channel}); ${ELECTRON}`);
   console.log(
     `  ${rounds} rounds of cold, warm, tabs; sample at ${SAMPLE_MS} ms; free memory ${freeMb()} MB; data ${DATA}`,
@@ -276,6 +278,8 @@ const median = (a) => {
   console.log(`free memory at the end ${freeMb()} MB`);
   try {
     fs.rmSync(BASE, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
-  } catch {}
+  } catch {
+    // a journal may still be open for a moment; the folder is in TEMP
+  }
   process.exit(stopped ? 3 : rows.some((x) => x.errors) ? 1 : 0);
 })();

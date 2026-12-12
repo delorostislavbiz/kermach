@@ -15,7 +15,9 @@ const NOTES = String(process.env.PB_NOTES);
 const note = (m) => {
   try {
     fs.appendFileSync(NOTES, `${Date.now()} ${process.pid} ${m}\n`);
-  } catch {}
+  } catch {
+    // the notes are best effort: a lost line shows as a missing value
+  }
 };
 process.on('uncaughtException', (e) => {
   note(`uncaughtException ${String((e && e.stack) || e).split('\n')[0]}`);
