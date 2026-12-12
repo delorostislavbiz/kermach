@@ -3136,3 +3136,70 @@ The remote branches wholly in `main` are deleted, each checked first with `git r
 **4. Left of r38-39 §2.** (5) `kermach-next` out of the branch lists of the three workflows waits for the owner to delete the
 branch (the default branch of the repository is `main`, so it can be deleted). Being a change of workflows, it runs the full
 checks.
+
+## 41. 12.12: every code comment in English (the owners' prompt of 12.12, evening)
+
+The rule is in `CONTRIBUTING.md` «Comments» (#18, `0b10d4f`), with `scripts/comment-proof.mjs`. Each area went in its own
+pull request with comments only, in the owners' order, each merged by the executor with `--merge` once the required checks
+were green. None was merged around a red check.
+
+**1. Per area.** The counts are lines of comments as the helpers counted them: «translated» is approximate, «dropped» and
+«rewritten» are exact.
+
+| # | Area | PR | Merge commit | Files | Translated | Dropped | Rewritten or moved |
+|---|---|---|---|---|---|---|---|
+| 1 | TypeScript in `daemon/next` and `test` | 19 | `4309c7e` | 50 | ~570 | 1 | 9 rewritten, 4 moved |
+| 2 | `daemon/*.js`, `build`, `scripts`, `bin` | 20 | `46bbf21` | 16 | ~560 | 0 | ~12 |
+| 3 | `main` | 21 | `205c93e` | 61 | ~2728 | 0 | 16 |
+| 4a | `plugins/roadmap` | 22 | `e10218d` | 15 | ~3460 | 0 | a few dozen lines |
+| 4b | `plugins/automations` | 23 | `e66227d` | 15 | ~1700 | 0 | 5 moved |
+| 4c | the other 14 plugins | 24 | `c57a86c` | 64 | ~3300 | 0 | ~6 |
+| 5 | `renderer` | 25 | `6fd661f` | 14 | ~1250 | 0 | ~9 |
+| 6 | JS in `test` (the ported probes and the rest) | 26 | `19d9273` | 58 | ~494 | 0 | ~10 |
+| — | a follow-up of 1 and 2 | 27 | `f65c4af` | 13 | — | 0 | 15 lines |
+
+Nothing was dropped as «merely restates the code»: the comments of this code base mostly say why, or which ticket. What
+was rewritten is mostly one kind: since the cutover (ADR 0005) `daemon/daemon.js` is not in the app, and comments that named
+it as the place of something now name the file in `daemon/next/**`, each claim checked against that code (for example the
+shutdown ceiling of 15 s is `CLOSED_MS` in `Daemon.ts`; «WAKE_* usually 2–4 s» became the quiet of 3 s and the ceiling of 30 s
+of `state-rules.ts`). #27 does the same for the areas merged before this was seen, and drops «(Russian comments and ticket
+numbers kept)» from eleven `daemon/next` headers, untrue after #19.
+
+**2. Where it differs from the prompt.**
+
+- **Area 4 is three pull requests** (roadmap, automations, the rest): together about 8400 lines.
+- **Area 6 is all the JS in `test`**, not only `test/golden/ported`: JS outside `ported` was in no other area.
+- **Not translated, frozen copies of the old daemon:** `test/fixtures/legacy-daemon/**` (by the rule) and
+  `test/golden/ported/before-t1316/daemon.js` (the daemon as it was before t1316, the same kind of copy; 365 lines).
+- **Cyrillic left inside JSDoc types, 14 lines:** Russian literal types that mirror strings of the code
+  (`{'все' | 'никаких'}`, `{'низкое'}`, `{'агент'|'запрос'}`…; 7 in `plugins/roadmap`, 7 in `plugins/credits`). Types are
+  untouchable by the rule; they go with the strings.
+- **Two `CONTRACT` lines, checked by hand:** `plugins/automations/side.js` 39 and `plugins/tasks/side.js` 33 are
+  `// @ts-ignore — <prose>`; the script reads the whole line as the directive. The prose is translated, the directive stays.
+- **Ticket refs with a Cyrillic letter** are written with the Latin one (`t222-Б` → `t222-B`, `Д-9` → `D-9`).
+- **The type check:** `main` has 313 baseline errors instead of 316, and two fewer are reported from `plugins/roadmap/prompt.js`.
+  All five were TS1127 «Invalid character» inside the Russian JSDoc text itself; no code changed.
+- **Left where they stand,** because moving them changes the order of typed tags (`CONTRACT`): the JSDoc of `waveStart` above
+  the `depDone` block in `plugins/roadmap/main.js`; the JSDoc of `write` above `let finished` in `plugins/automations/run.js`.
+  An orphan JSDoc in `plugins/browser/main.js` (a typed `@param`, no function under it) is marked out of date, not deleted.
+
+**3. What the checks found on the way.**
+
+- **#22, `golden`:** the ported probe `t2152-field-mark/unit.js` cut `plugins/roadmap/main.js` at the text of a Russian
+  comment. It now cuts at the code that follows (`const MAP_WAIT_MS = `), commit `7de928a`, 196 of 196. A scan of every test
+  file that reads a code file found no other anchor on a translated comment.
+- **#20, `checks`, attempt 1:** the four tests of `test/golden/scenarios/restart-race.test.mts` failed (the first start
+  waited 10.8 s without an answer, then a cascade). Attempt 2 of run 49008248603 was green without a change; the code of #20
+  was proved unchanged. A flake, not in quarantine: by ADR 0006 it is to be fixed or quarantined.
+
+**4. Mismatches that may be bugs in the code** (not fixed: these pull requests change comments only):
+
+1. `build/make-exe.js` 1–2: `ROOT = path.resolve(__dirname,'..','..','..')` and `RCEDIT = __dirname/tools/gh/rcedit-x64.exe`
+   assume the old place `spikes\t396-rename\exe\`; from `build/` they point elsewhere.
+2. `build/make-exe.js` 84–85, `running()`: a process is taken for the daemon by `daemon\daemon.js` in its command line. The
+   daemon of today, `dist\daemon-next.cjs`, does not match, so the daemon of an installed 1.1.0 is not recognised there.
+3. `test/golden/ported/t1210-hooks/probe.js` (about 12–13, 18, 33) and `t1013-race/run.js` (about 28): output lines and paths
+   name `src\daemon\daemon.js`, while the probe runs the frozen copy in `test/fixtures/legacy-daemon`.
+
+**5. The `macos` branch.** When it merges, conflicts in these files are comment-only: keep the code of `macos` with the
+English comment of `main`.
