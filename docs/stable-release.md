@@ -1,6 +1,13 @@
 # How a stable release for Windows is made
 
 Prepared on the branch `stable-01` (`docs/answers-03-r35.md` §3 (3)), brought up to date with `main` after the cutover (11.12.2026).
+
+**The first public release is 1.1.1** (`docs/answers-03-r43.md` §1). The fix D-014 (pull request 36) was merged into
+`main` before 1.1.0 was published, so 1.1.0 is not published: its draft is deleted, its tag `v1.1.0` stays as the record
+of what was soaked, and `v1.1.1` is tagged on `main` with `package.json` 1.1.1 and the notes of
+`docs/release-notes/1.1.1.md` (the text of 1.1.0 plus the line of D-014). The owner's live app goes from the 1.1.0 draft
+to the 1.1.1 draft by running its installer over the running app. The paragraph below is the plan as it was for 1.1.0.
+
 **The first tag is `v1.1.0`, on `main` as it is** (`docs/answers-03-r38-39.md` §1). Its draft is the soak: the owner's live
 app moves to the draft's `Kermach-Setup.exe` (part 2 of `plan-decision-3.md`), the once-lines still open in
 `docs/soak-log.md` are ticked on it in two or three days of ordinary work, and then it is published by steps 4–5, with the

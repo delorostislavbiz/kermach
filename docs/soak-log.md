@@ -3,6 +3,10 @@
 Daily use of the `next` channel with the Effect daemon. Every real-life problem gets a line here, then a golden
 scenario that is green on the legacy daemon first, then the fix. Memory of the daemon is noted once a day or more.
 
+**The first public release is 1.1.1, not 1.1.0** (`docs/answers-03-r43.md` §1): D-014 was merged before 1.1.0 was
+published. The days worked on the 1.1.0 draft count for everything but D-014; the once-lines still open are ticked on the
+1.1.1 draft, to which the owner's live app moves by running its installer over the running 1.1.0.
+
 ## Checklist of a soak build
 
 One list (`docs/answers-03-r31.md` §1, changed by `docs/answers-03-r32.md` §2 and §3). The owner of the machine does what a line says; what the journals show is
@@ -306,3 +310,13 @@ every build. The memory line names the number of live terminals. Since D-013 a r
   a Claude tab resumed its conversation and the status line works; `kermach` answers in a tab; «Перевірити оновлення» says
   the version is the latest (1.0.9 is the latest published). `daemon.log`: no «упал», no «не успевает», no key line.
   The way back is written in `plan-decision-3.md`; the copies are on the owner's machine.
+- **12.12.2026, 23:50–00:12, once-lines on the 1.1.0 draft** (read from `%APPDATA%\Kermach\logs\`). **Real Codex tab:**
+  a task in `RADIOPULS`; the hook gave the conversation number (22:50:48Z), state working → done (hook) at 22:51:02, the
+  sound played. **Window closed and reopened:** the project window attached its three live Claude tabs. **Stop of the
+  daemon from the tray:** «Остановить всё» at 23:11:45Z, daemon 31084 left in 1417 ms with 6 tabs, the app exited with
+  code 0; started again at 23:12, daemon 11720, the three Claude tabs resumed their conversations (`cbbf3de0`, `c1a04d3a`,
+  `0ea24568`) and the Codex tab came back. During the stop two lines of no consequence: «проекты слева: список терминалов
+  не получен: канал к демону закрыт» and the roadmap plugin «программа выходит, демон не поднимается». **A Windows
+  notification:** the app showed it and Windows refused it («Settings prevent the notification from being delivered»):
+  notifications of `electron.app.Kermach` are turned off in the owner's Windows settings (`Enabled=0`), as on 11.12 with
+  the old version; not a defect of the app. Still open: sleep/wake, and the notification once the owner turns them on.
