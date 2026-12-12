@@ -152,6 +152,9 @@ try {
   run(process.execPath, [vp, 'pack'], tree);
   const next = path.join(outDir, 'next.cjs');
   fs.copyFileSync(path.join(tree, 'dist', 'daemon-next.cjs'), next);
+  // D-012: the bundle reads the package.json one level above its own folder, from the disk, and a missing one is
+  // «упал: cannot read package.json» (this script failed so from 07.12 until 12.12). The one of the commit is put there.
+  fs.copyFileSync(path.join(tree, 'package.json'), path.join(outDir, '..', 'package.json'));
 
   for (const [name, file] of [
     ['legacy', legacy],
