@@ -41,3 +41,15 @@ pnpm exec vp test run test/unit test/domain
 
 `vp test run` with no path also runs `test/golden/scenarios`, which start daemons: on a machine where the stable app
 is in use that is left to CI. Two red runs of CI on 07.12.2026 came from running `test/unit` alone (report §30.17).
+
+## Pull requests of the executor
+
+A standing rule of the owners, 12.12.2026:
+
+- The executor merges the pull requests it opens and cleans up after them. For each one: wait for the required checks
+  (`gh pr checks <n> --watch --required`); when they are green, `gh pr merge <n> --merge --delete-branch`.
+- Never `--admin` or any other bypass, never squash or rebase, never a force push. A red check is fixed or reported,
+  not merged around.
+- Tags, publishing a release, changes of runtime dependencies and the soak target stay the owners'.
+- While the draft of a stable release is out (now 1.1.0), only documents and fixes are merged.
+- A pull request of someone else (for example the owner's dependency updates) is theirs to merge, not the executor's.
