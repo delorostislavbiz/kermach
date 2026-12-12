@@ -1,4 +1,4 @@
 #!/bin/sh
-# terminalus (t381): команда программы до t1307. Тонкая прослойка до 1.0: её помнят агенты в разговорах, начатых до переименования.
-# Всё — в kermach рядом.
+# terminalus (t381): the program's command before t1307. A thin shim until 1.0: agents remember it from conversations begun before the rename.
+# Everything is in the kermach next to it.
 exec "$(dirname "$0")/kermach" "$@"

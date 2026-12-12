@@ -1,9 +1,9 @@
 #!/bin/sh
-# kermach (t381, имя с t396): обёртка для sh — Git Bash (в нём команды запускает Claude на Windows) и Mac.
-# Старое имя terminalus рядом зовёт эту обёртку: его помнят агенты в разговорах, начатых до переименования.
-# Запускает lib/kermach.js программой из KERMACH_NODE (программа в режиме Node); её ставит терминал Kermach.
-# TERMINALUS_NODE — та же переменная до t1307: она одна у вкладок демона, запущенного до переименования.
-# Нет KERMACH_NODE (терминал не Kermach или открыт до обновления) — node из PATH, объяснит сам скрипт; нет и node — код 2.
+# kermach (t381, named so since t396): a wrapper for sh — Git Bash (where Claude runs commands on Windows) and Mac.
+# The old name terminalus next to it calls this wrapper: agents remember it from conversations begun before the rename.
+# It runs lib/kermach.js with the program named in KERMACH_NODE (the program in Node mode); the Kermach terminal sets it.
+# TERMINALUS_NODE is the same variable from before t1307: it is the only one in the tabs of a daemon started before the rename.
+# No KERMACH_NODE (the terminal is not Kermach, or was opened before an update) — node from PATH, and the script itself explains; no node either — exit code 2.
 dir=$(dirname "$0")
 [ -z "$KERMACH_NODE" ] && KERMACH_NODE=$TERMINALUS_NODE
 if [ -z "$KERMACH_NODE" ]; then

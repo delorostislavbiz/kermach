@@ -1,16 +1,16 @@
 // @ts-check
-// Хук Codex (t777): SessionStart, UserPromptSubmit, PermissionRequest, Stop. У Codex нет хуков http, только команда, — поэтому обёртка: JSON с stdin уходит приёмнику демона
-// (/hook/codex) с ключом и номером вкладки из окружения терминала, как у Claude. Хук и доверие к нему задают флаги -c (daemon.js, codexHookArgs),
-// ~/.codex не меняется. В stdout — только подсказка Kermach (t1277, KERMACH_AGENT_HINT): вывод SessionStart Codex отдаёт модели как контекст.
-// Codex ждёт хук до timeout — обёртка выходит сама через POST_MS + 1 с, что бы ни случилось.
-// Запуск: node codex-hook.js (stdin — событие Codex)
+// The Codex hook (t777): SessionStart, UserPromptSubmit, PermissionRequest, Stop. Codex has no http hooks, only a command, so this is a wrapper: the JSON from stdin goes to the daemon's receiver
+// (/hook/codex) with the key and the tab number from the terminal environment, as for Claude. The hook and the trust in it are set by -c flags (daemon.js, codexHookArgs),
+// ~/.codex is not changed. Only the Kermach hint goes to stdout (t1277, KERMACH_AGENT_HINT): Codex hands the SessionStart output to the model as context.
+// Codex waits for the hook until its timeout — the wrapper exits by itself after POST_MS + 1 s, whatever happens.
+// Run: node codex-hook.js (stdin is the Codex event)
 
 const fs = require('fs');
 const http = require('http');
 /** @param {string} n */
 const envOf = (n) => require('./platform').envOf(process.env, n);
 
-// Сколько ждать приёмник демона, мс. Не ответил — номер найдёт запасной поиск журнала после первого ответа (daemon.js, codexRollout).
+// How long to wait for the daemon's receiver, ms. If it does not answer, the fallback search of the rollout log finds the number after the first reply (daemon.js, codexRollout).
 const POST_MS = 2000;
 
 setTimeout(() => process.exit(0), POST_MS + 1000).unref();
@@ -19,13 +19,13 @@ const chunks = /** @type {Buffer[]} */ ([]);
 process.stdin.on('data', (c) => chunks.push(c));
 process.stdin.on('end', () => {
   const body = Buffer.concat(chunks);
-  // Подсказка — только на SessionStart: Stop и другие события Codex читают stdout как JSON, текст там — «Hook failed» (t1299).
+  // The hint goes only on SessionStart: for Stop and other events Codex reads stdout as JSON, and text there makes it report "Hook failed" (t1299).
   let event = '';
-  try { event = String(JSON.parse(body.toString('utf8')).hook_event_name || ''); } catch { /* не JSON — без подсказки */ }
-  // Синхронно: выход по process.exit не ждёт асинхронной записи в трубу.
+  try { event = String(JSON.parse(body.toString('utf8')).hook_event_name || ''); } catch { /* not JSON — no hint */ }
+  // Synchronous: exiting by process.exit does not wait for an asynchronous write to the pipe.
   const hint = envOf('AGENT_HINT');
-  if (hint && event === 'SessionStart') try { fs.writeSync(1, `${hint}\n`); } catch { /* Codex закрыл трубу — без подсказки */ }
-  // KERMACH_*, нет — TERMINALUS_* (t1307): вкладка старого демона; заголовки — оба имени, старый демон читает только X-Terminalus-*.
+  if (hint && event === 'SessionStart') try { fs.writeSync(1, `${hint}\n`); } catch { /* Codex closed the pipe — no hint */ }
+  // KERMACH_*, else TERMINALUS_* (t1307): a tab of the old daemon; both header names are sent, the old daemon reads only X-Terminalus-*.
   const token = envOf('HOOK_TOKEN'), tab = envOf('TAB_KEY'), port = envOf('HOOK_PORT');
   if (!token || !tab || !/^\d+$/.test(port || '')) return;
   if (body.length > 1024 * 1024) return;
