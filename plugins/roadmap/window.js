@@ -1,27 +1,27 @@
 // @ts-check
-// Плагин «Роадмап» (t511), часть окна: строка «Роадмап» внизу левой панели (host.side), по щелчку — доска проекта в правой панели.
-// Данные — файлы .kermach\roadmap\ проекта (board.js, формат FORMAT.md рядом): главная часть читает доску и следит за папкой,
-// правка снаружи приходит событием board, панель перерисовывается без переоткрытия окна.
-// Щелчок по строке карты — карта во всю панель (t512): поля правятся, «Сохранить» пишет в файл только тронутые поля (board.update).
-// Файл карты поправили снаружи, пока она открыта: нетронутые поля обновляются, тронутые не затираются — человек видит пометку и решает сам.
-// «Показать промпт» (t514) — промпт карты во всю панель, только чтение: пять частей с подписями, текст собирает главная часть (prompt.js) из файлов.
-// «Запустить» (t515) — вкладка агента карты в верхней полосе, первое сообщение — тот же промпт; статус карты дальше идёт за вкладкой (main.js, sync).
-// Окно зовёт sync на каждое изменение списка вкладок: так «пауза» приходит сразу, как вкладку закрыли.
-// Волна (t687): в заголовке фазы «Независимые», «Все», «Выделенные»; очередь ведёт главная часть, окно рисует строки волн и пометки карт («ждёт места»).
-// «Стоп» закрывает вкладки волны отсюда (событие waveClose → term.close): у главной части такой команды нет.
-// Выделение (t688) — только в одной фазе: Ctrl+щелчок, Shift+щелчок, рамка мышью; Esc или щелчок по пустому месту — снять. Обычный щелчок открывает карту.
-// Предел сессий проекта (t689) — строка над фазами, значение в мешке главной части.
-// Значки «Командный центр» и «Составить роадмап» в шапке неактивны, с подсказкой. На пустом проекте кнопка «Составить роадмап» (t519) открывает вкладку Claude с заданием.
-// Паспорт проекта (t569, экран 15): строка под «Входящими», если passport.md есть; щелчок — девять разделов во всю панель. Пустой раздел — жёлтой рамкой.
-// Разделы правятся в полях (t513): «Сохранить» пишет в passport.md только тронутые разделы; правка снаружи — как у карты, пометкой.
-// Фаза во всю панель (t513, экран 12): щелчок по имени фазы — цель, признаки готовности, здоровье, прогресс и карты фазы.
-// Признак отмечается щелчком и сразу пишется в файл фазы одной строкой. Фаза «готова», когда отмечены все признаки; признаков нет — по статусу в файле.
-// Рядом с «Файлами» и Git: панели в одной колонке, каждая своей строкой; «Роадмап» под «Файлами», над списком Git.
-// «Во всё окно» (t526, экран 17): та же панель переезжает во вкладку «Роадмап · проект» верхней полосы (host.pages) — с открытой картой и вводом.
-// Вкладку закрыли или нажали «свернуть» — панель возвращается в колонку на своё место. Вкладка одна: повторный вызов её показывает.
-// Уже 480 px строка карты — в две строки (container query): заголовок, под ним статус · агент · время. За наведением ничего не прячется.
-// Цвета — переменные темы окна; зелёного и фиолетового в теме нет, они запасными значениями.
-/** Значок статуса карты и его цвет — по легенде прототипа (экран 19). */
+// Plugin "Roadmap" (t511), window part: a "Roadmap" row at the bottom of the left panel (host.side), a click opens the project board in the right panel.
+// The data are the files .kermach\roadmap\ of the project (board.js, the FORMAT.md format next to it): the main part reads the board and watches the folder,
+// an outside edit arrives as the board event, the panel redraws without reopening the window.
+// A click on a card row opens the card across the whole panel (t512): fields are editable, "Save" writes only the touched fields into the file (board.update).
+// If the card file was edited outside while it is open: untouched fields update, touched ones are not overwritten; the person sees a note and decides.
+// "Show prompt" (t514) is the card prompt across the whole panel, read only: five labeled parts, the text is assembled by the main part (prompt.js) from files.
+// "Run" (t515) is the card agent tab in the top strip, the first message is the same prompt; the card status then follows the tab (main.js, sync).
+// The window calls sync on every change of the tab list: so "pause" arrives as soon as a tab is closed.
+// A wave (t687): in the phase header "Independent", "All", "Selected"; the queue is led by the main part, the window draws the wave rows and card marks ("waits for a slot").
+// "Stop" closes the wave tabs from here (the waveClose event → term.close): the main part has no such command.
+// Selection (t688) is within one phase only: Ctrl+click, Shift+click, a mouse frame; Esc or a click on an empty place clears it. A plain click opens the card.
+// The project session limit (t689) is a row above the phases, the value is in the main part bag.
+// The "Command center" and "Compose a roadmap" icons in the header are inactive, with a hint. On an empty project the "Compose a roadmap" button (t519) opens a Claude tab with the task.
+// The project passport (t569, screen 15): a row under "Inbox" if passport.md exists; a click opens nine sections across the whole panel. An empty section has a yellow frame.
+// Sections are edited in fields (t513): "Save" writes only the touched sections into passport.md; an outside edit is shown with a note, as for a card.
+// A phase across the whole panel (t513, screen 12): a click on the phase name shows the goal, the readiness signs, health, progress and the phase cards.
+// A sign is checked with a click and written at once into the phase file as one line. A phase is "done" when all signs are checked; with no signs it follows the status in the file.
+// Next to "Files" and Git: the panels are in one column, each its own row; "Roadmap" is under "Files", above the Git list.
+// "Whole window" (t526, screen 17): the same panel moves into the tab "Roadmap · project" of the top strip (host.pages), with the open card and input.
+// If the tab is closed or "collapse" is pressed, the panel returns to the column in its place. There is one tab: a second call shows it.
+// At 480 px and narrower a card row becomes two lines (container query): the title, under it status · agent · time. Nothing hides behind hover.
+// Colors are the window theme variables; the theme has no green or violet, so they are fallback values.
+/** The card status icon and its color, by the prototype legend (screen 19). */
 const RM_STATUS = {
   'в очереди': { icon: '·', tone: 'muted', key: 'queue' },
   'в работе': { icon: '↻', tone: 'info', key: 'work' },
@@ -31,13 +31,13 @@ const RM_STATUS = {
   'пауза': { icon: '‖', tone: 'muted', key: 'pause' },
   'готово': { icon: '✓', tone: 'ok', key: 'done' },
 };
-/** Карта «готово», которую ещё проверяет проверяющий (t1633, c.grading от main.js): файл не меняется, окно показывает «проверяется». */
+/** A "done" card that the checker is still checking (t1633, c.grading from main.js): the file does not change, the window shows "checking". */
 const RM_GRADING = { icon: '◐', tone: 'info' };
-/** Карта сделана для окна: «готово» и проверка кончилась — так же считает волна. @param {any} c */
+/** A card is finished for the window: "done" and the check is over; the wave counts it the same way. @param {any} c */
 const rmDone = (c) => c.status === 'готово' && !c.grading;
-/** Статусы карты, при которых по ней идёт работа: фаза с такой картой раскрыта. */
+/** Card statuses at which work goes on for the card: a phase with such a card is expanded. */
 const RM_ACTIVE = new Set(['в работе', 'ждёт ответа', 'на проверке', 'на ревью', 'пауза']);
-/** Поля тела карты (ключи board.js): подпись; mono — моноширинным, там пути и команды. */
+/** Card body fields (board.js keys): the label; mono means monospaced, for paths and commands. */
 const RM_TEXT = [
   { key: 'what', ru: 'что сделать' }, { key: 'why', ru: 'зачем' }, { key: 'files', ru: 'файлы', mono: true },
   { key: 'check', ru: 'как проверить', mono: true }, { key: 'notes', ru: 'особые указания' },
@@ -47,11 +47,11 @@ const RM_CLOSE = [
   { key: 'proof', ru: 'доказательство', hint: 'вывод команды · коммит · файл и строка — появятся при закрытии' },
 ];
 const RM_HUMAN = { 'без человека': 'no', 'нужен человек': 'yes' };
-/** Виды работы (поле kind, шаблоны prompt.md) → ключ подписи в словаре. */
+/** Work kinds (the kind field, prompt.md templates) → the label key in the dictionary. */
 const RM_KIND = { 'сделать': 'do', 'ревью': 'review', 'разведка': 'scout' };
-/** Все поля формы карты: сначала ключи шапки, потом тело. */
+/** All card form fields: first the header keys, then the body. */
 const RM_KEYS = ['status', 'agent', 'model', 'effort', 'human', ...RM_TEXT.map((f) => f.key), ...RM_CLOSE.map((f) => f.key)];
-/** Разделы паспорта (ключи board.js PASSPORT) в порядке FORMAT.md: подпись; mono — команды и пути. */
+/** Passport sections (board.js PASSPORT keys) in FORMAT.md order: the label; mono means commands and paths. */
 const RM_PASSPORT = [
   { key: 'transport', ru: 'транспорт и сервер' }, { key: 'tools', ru: 'инструменты проекта' },
   { key: 'check', ru: 'команда проверки и ожидаемый итог', mono: true }, { key: 'cache', ru: 'кэш после правки' },
@@ -64,14 +64,14 @@ function roadmapSetup(host) {
   const w = /** @type {any} */ (window);
   const T = (/** @type {string} */ k, /** @type {string} */ ru, /** @type {any} */ v) => I18n.t(`roadmap.${k}`, ru, v);
   const esc = (/** @type {string} */ s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-  /** Ярлык записи d<N> (t833): класс и подпись по type. @param {any} d */
+  /** The label of record d<N> (t833): the class and the label by type. @param {any} d */
   const dLabel = (d) => (d.type === 'тупик' ? ['dead', T('dDead', 'ТУПИК')] : d.type === 'договорённость' ? ['pact', T('dPact', 'ДОГОВОРЁННОСТЬ')]
     : d.type === 'паттерн' ? ['patt', T('dPatt', 'ПАТТЕРН')] : d.type === 'заметка' ? ['note', T('dNote', 'ЗАМЕТКА')] : ['', T('dDec', 'РЕШЕНИЕ')]);
-  /** Текст записи для экрана (t1291): незаполненная «Текст ошибки:» (пусто, «—» или «-») не показывается, файл записи не меняется. @param {any} d */
+  /** The record text for the screen (t1291): an unfilled "Error text:" (empty, a dash or a hyphen) is not shown, the record file does not change. @param {any} d */
   const shownText = (d) => String(d.text || '').replace(/^[ \t]*Текст ошибки:[ \t]*[—-]?[ \t]*(?:\r?\n|$)/gm, '').trim();
   /**
-   * Пометки записи (t833): догадка, отменена, срок вышел — агенту карты отменённая и просроченная не подаются; повторы — карты, где причина встретилась снова (t835).
-   * fmt — вид даты: форма карты даёт короткий «15.10» (t859), иначе ГГГГ-ММ-ДД. full — отзывы словами, для подсказки (t1009).
+   * Record marks (t833): a guess, cancelled, term expired: a cancelled and an expired one are not given to the card agent; repeats are cards where the cause met again (t835).
+   * fmt is the date form: the card form gives a short "15.10" (t859), otherwise YYYY-MM-DD. full is the reviews in words, for a hint (t1009).
    * @param {any} d @param {(s: string) => string} [fmt] @param {boolean} [full]
    */
   const dMarks = (d, fmt = (s) => s, full = false) => {
@@ -86,10 +86,10 @@ function roadmapSetup(host) {
   /** @type {WeakMap<object, any>} */
   const useMemo = new WeakMap();
   /**
-   * Счётчики пользы (t837) по полю used карт (t836), за всё время. У записи — сколько карт сказали «помогла», «не пригодилась», «неверна», «не открывал» (per[id][3]).
-   * На доске: подано — записи из served карты (t1008) и отзывы used; необъединённые повторы — пометки «похожа на dN» (alikeD, t835); пропущенный повтор — новая запись
-   * карты tN похожа на dN, а в served tN записи dN нет: подбор её не подал (старая — не заметка, не отменена, не просрочена, написана другой картой, t1599); reach — пары, где хотя бы одна запись не заметка. dN в утверждённом паттерне dM (alikeP, t1030) — подан, если подан dM.
-   * Карта без served (запущена до t1008) — по used, как раньше; без обоих не считается.
+   * Usefulness counters (t837) by the used field of cards (t836), for all time. For a record: how many cards said "helped", "was not needed", "wrong", "did not open" (per[id][3]).
+   * On the board: given are records from the card served (t1008) and the used reviews; unmerged repeats are the "similar to dN" marks (alikeD, t835); a missed repeat is when a new record
+   * of card tN is similar to dN, but dN is not in served of tN: the selection did not give it (an old one is not a note, not cancelled, not expired, written by another card, t1599); reach is the pairs where at least one record is not a note. dN in an approved pattern dM (alikeP, t1030) counts as given if dM is given.
+   * A card without served (launched before t1008) goes by used, as before; without both it is not counted.
    * @param {any} b
    */
   const useOf = (b) => {
@@ -99,7 +99,7 @@ function roadmapSetup(host) {
     const u = { per, given: 0, ok: 0, bad: 0, unmerged: 0, reach: 0, missed: 0 };
     const cards = new Map((b.cards || []).map((/** @type {any} */ c) => [c.id, c]));
     for (const c of cards.values()) {
-      // s<N> в used — отзыв о записи общей базы (t698): его считает state.json базы, статистика доски — только свои d<N>.
+      // s<N> in used is a review of a record of the shared base (t698): the base state.json counts it, the board statistics only its own d<N>.
       const own = Object.entries(c.used || {}).filter(([id]) => id[0] === 'd');
       u.given += new Set([...(Array.isArray(c.served) ? c.served : []), ...own.map(([id]) => id)]).size;
       for (const [id, v] of own) {
@@ -119,7 +119,7 @@ function roadmapSetup(host) {
       u.unmerged++;
       const old = decs.get(to);
       if (d.type !== 'заметка' || (old && old.type !== 'заметка')) u.reach++;
-      // Пропуск — только если подбор мог подать старую запись карте (t1599): фильтр pool в notes() prompt.js; и старую писала не та же карта.
+      // A miss only if the selection could have given the old record to the card (t1599): the pool filter in notes() of prompt.js; and the old one was written by another card.
       if (!old || old.type === 'заметка' || old.type === 'договорённость' || old.type === 'паттерн' || old.cancelled
         || (old.wrong && old.wrong.length) || (old.until && old.until < today) || (old.card && old.card === d.card)) continue;
       const c = d.card && cards.get(d.card);
@@ -132,8 +132,8 @@ function roadmapSetup(host) {
     return u;
   };
   /**
-   * Пометка отзывов у записи (t837): нет ни одного — пусто. В строке — короткая «отзывы 1/0/1», иначе многоточие срезает её на узком окне (t1009);
-   * full — расшифровка для подсказки. @param {any} d @param {boolean} [full]
+   * The review mark of a record (t837): empty if there are none. In a line it is the short "reviews 1/0/1", otherwise an ellipsis cuts it in a narrow window (t1009);
+   * full is the explanation for a hint. @param {any} d @param {boolean} [full]
    */
   const useMark = (d, full = false) => {
     const n = last && got(useOf(last).per, d.id);
@@ -142,19 +142,19 @@ function roadmapSetup(host) {
     const shut = n[3] ? ` · ${T('dUseN', 'не открывал {n}', { n: n[3] })}` : '';
     return (full ? T('dUse', 'отзывы: помогла {ok}, не пригодилась {no}, неверна {bad}', v) : T('dUseS', 'отзывы {ok}/{no}/{bad}', v)) + shut;
   };
-  /** Ждёт человека (t987): агент отметил «неверна» с причиной (t836), запись не отменена — агентам она не подаётся. @param {any} d */
+  /** Waits for a person (t987): an agent marked it "wrong" with a reason (t836), the record is not cancelled, and it is not given to agents. @param {any} d */
   const isWrong = (d) => !!(d.wrong && d.wrong.length && !d.cancelled);
-  /** Значение по ключу из файла карты: только своё поле объекта, не constructor и не __proto__ (t544, РЕШЕНИЯ.md). @param {any} o @param {string} k */
+  /** A value by key from the card file: only the own object field, not constructor and not __proto__ (t544, the decisions file). @param {any} o @param {string} k */
   const got = (o, k) => (o && Object.hasOwn(o, k) ? o[k] : undefined);
   const ICON = (/** @type {string} */ d, size = 14) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
   const I_BOARD = '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9h16M4 14h16M9 9v11"/>';
   const I_NEWCARD = '<path d="M12 5v14M5 12h14"/>';
-  /** «Новая главная сессия» (t1423, Д8): человек и плечи. */
+  /** "New main session" (t1423, D8): a person and shoulders. */
   const I_ORCH = '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.9 3.1-7 7-7s7 3.1 7 7"/>';
   const I_FIND = '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>';
   const I_FULL = '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>';
   const I_SHRINK = '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>';
-  /** Цвет вкладки «Роадмап · проект» — синий из легенды статусов (rm-info). */
+  /** The color of the "Roadmap · project" tab: blue from the status legend (rm-info). */
   const TAB_COLOR = '#5B8DEF';
   const chevron = (/** @type {boolean} */ open) => `<svg width="10" height="10" viewBox="0 0 10 10" style="flex-shrink:0;transform:rotate(${open ? 90 : 0}deg)"><path d="M3 1.5L6.5 5 3 8.5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>`;
 
@@ -573,7 +573,7 @@ function roadmapSetup(host) {
   `;
   document.head.appendChild(style);
 
-  // Строка в левой панели — кнопка панели, как у «Файлов».
+  // A row in the left panel is a panel button, as for "Files".
   const row = document.createElement('div');
   row.id = 'plugin-roadmap';
   row.style.cssText = 'margin:6px 6px 0;height:34px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--muted);font-size:12px;'
@@ -590,11 +590,11 @@ function roadmapSetup(host) {
     <div class="rbtn" data-act="newcard" hidden>${ICON(I_NEWCARD)}</div><div class="rbtn" data-act="full"></div></div>
     <label class="rsearch">${ICON(I_FIND, 13)}<input type="text" spellcheck="false"></label><div class="rfound" hidden></div>
     <div class="rbody"></div><div class="rcard" hidden></div><div class="rprompt" hidden></div><div class="rpass" hidden></div><div class="rphase" hidden></div><div class="rcrd" hidden></div><div class="rinbox" hidden></div><div class="rinbox rhuman" hidden></div><div class="rinbox rnotes" hidden></div><div class="rdecs" hidden></div>`;
-  // Под «Файлами», если они уже в колонке; список Git (appendChild) встаёт ниже.
+  // Under "Files" if they are already in the column; the Git list (appendChild) goes below.
   const files = host.right.querySelector('#plugin-files-panel');
   host.right.insertBefore(panel, files ? files.nextSibling : host.right.firstChild);
   const $ = (/** @type {string} */ s) => /** @type {HTMLElement} */ (panel.querySelector(s));
-  // t1423 (Д8): кнопка «Новая главная сессия» — перед «Новой картой»; видна, когда доска есть.
+  // t1423 (D8): the "New main session" button is before "New card"; visible when the board exists.
   const orchBtn = document.createElement('div');
   orchBtn.className = 'rbtn';
   orchBtn.dataset.act = 'orch';
@@ -609,11 +609,11 @@ function roadmapSetup(host) {
   const inboxEl = $('.rinbox');
   const humanEl = $('.rhuman');
   const notesEl = $('.rnotes');
-  /** Заметки доски (t1628), новые сверху: по дате, при равной — по номеру. Новая — без taken и cancelled, как в board.noteState. @returns {any[]} */
+  /** Board notes (t1628), new on top: by date, on a tie by number. A new one has no taken and cancelled, as in board.noteState. @returns {any[]} */
   const notesAll = () => (last && Array.isArray(last.decisions) ? last.decisions : []).filter((/** @type {any} */ d) => d.type === 'заметка')
     .sort((/** @type {any} */ a, /** @type {any} */ z) => (z.date || '').localeCompare(a.date || '') || z.num - a.num);
   const noteNew = (/** @type {any} */ d) => !d.cancelled && !d.taken;
-  /** Все части строк «Не проверено человеком» с доски (t1644). @returns {any[]} */
+  /** All parts of the "Not checked by a person" lines from the board (t1644). @returns {any[]} */
   const humanAll = () => (last && Array.isArray(last.phases) ? last.phases : []).flatMap((/** @type {any} */ f) => f.human || []);
   const humanOpen = () => humanAll().filter((/** @type {any} */ h) => h.state === 'open');
   const decsEl = $('.rdecs');
@@ -624,127 +624,127 @@ function roadmapSetup(host) {
   panel.tabIndex = -1;
 
   let open = false;
-  /** Вкладка «во всё окно» (t526): панель сейчас в ней; null — панель в колонке. @type {{ sid: string } | null} */
+  /** The "whole window" tab (t526): the panel is in it now; null means the panel is in the column. @type {{ sid: string } | null} */
   let tab = null;
   let hideDone = false;
-  /** Настройка «в фоне» (t1060): из state, меняет галочка в строке предела. */
+  /** The "in background" setting (t1060): from state, changed by the checkbox in the limit row. */
   let bgOn = false;
-  // Агент главной сессии (t1485): настройка mainAgent главной части, по умолчанию claude.
+  // The main session agent (t1485): the mainAgent setting of the main part, claude by default.
   let mainAg = 'claude';
-  /** t2128: срок (минуты), через который вопрос карты от главной сессии уходит человеку, и сроки списка — из state главной части. */
+  /** t2128: the term (minutes) after which a card question from the main session goes to the person, and the list terms: from the main part state. */
   let mainAsk = 10;
   /** @type {number[]} */
   let mainAskList = [1, 2, 3, 5, 10, 15, 20, 30, 60];
   let stopped = false;
-  /** Последняя доска от главной части. @type {any} */
+  /** The last board from the main part. @type {any} */
   let last = null;
-  /** «Составить роадмап» (t519): busy — вкладка открывается, note — строка под кнопкой. Держим здесь: draw перестраивает пустой экран на каждое событие доски. */
+  /** "Compose a roadmap" (t519): busy means the tab is opening, note is the line under the button. Kept here: draw rebuilds the empty screen on every board event. */
   const comp = { busy: false, /** @type {{ bad: boolean, text: string } | null} */ note: null, sid: '', shown: '', how: 'compose' };
-  // sid — вкладка из ответа compose, пока доска не прислала свою запись (t568); shown — заголовок вкладки в нарисованной строке «составляется…».
-  /** «Новая карта» (t818): busy — вкладка открывается, note — строка над доской; timer её убирает. */
+  // sid is the tab from the compose answer until the board sends its own record (t568); shown is the tab title in the drawn "composing…" line.
+  /** "New card" (t818): busy means the tab is opening, note is the line above the board; timer removes it. */
   const nc = { busy: false, /** @type {{ bad: boolean, text: string } | null} */ note: null, /** @type {any} */ timer: null };
-  /** «Новая главная сессия» (t1423): busy — вкладка открывается; строка над доской — та же nc.note. */
+  /** "New main session" (t1423): busy means the tab is opening; the line above the board is the same nc.note. */
   const oc = { busy: false };
-  /** Последняя ошибка вызова: строка журнала не повторяется на каждую перерисовку. */
+  /** The last call error: a journal line is not repeated on every redraw. */
   let said = '';
-  /** Фазы и строки «готово», которые человек раскрыл или свернул сам: id → раскрыта. Живёт до закрытия окна. @type {Map<string, boolean>} */
+  /** Phases and "done" rows that the person expanded or collapsed: id → expanded. Lives until the window closes. @type {Map<string, boolean>} */
   const folds = new Map();
-  /** Выделенные карты (t688): только в одной фазе; anchor — карта последнего Ctrl-щелчка, от неё Shift берёт диапазон. Живёт до закрытия окна. */
+  /** Selected cards (t688): only in one phase; anchor is the card of the last Ctrl-click, from which Shift takes a range. Lives until the window closes. */
   const sel = { phase: '', /** @type {Set<string>} */ ids: new Set(), anchor: '' };
-  /** Отказ последней кнопки волны (t687): строка под заголовком фазы до следующего нажатия. @type {{ phase: string, text: string } | null} */
+  /** The refusal of the last wave button (t687): a line under the phase header until the next press. @type {{ phase: string, text: string } | null} */
   let waveNote = null;
-  /** t1725: фаза, у которой показано предупреждение о флаге нагрузки; следующее нажатие «Итог агентом» запускает всё равно. */
+  /** t1725: the phase for which the load flag warning is shown; the next press of "Result by agent" runs anyway. */
   let sumAsk = '';
-  /** t1865: у кнопки показано предупреждение о флаге нагрузки — следующее нажатие открывает вкладку всё равно (без loadAsk). */
+  /** t1865: the load flag warning is shown at the button: the next press opens the tab anyway (without loadAsk). */
   const flagAsk = { compose: false, newcard: false, orch: false };
-  /** Спросить ли у главной части флаг нагрузки при этом нажатии: да, если предупреждение ещё не показано. @param {'compose' | 'newcard' | 'orch'} b */
+  /** Whether to ask the main part about the load flag at this press: yes if the warning is not shown yet. @param {'compose' | 'newcard' | 'orch'} b */
   const askFlag = (b) => { const ask = !flagAsk[b]; flagAsk[b] = false; return { loadAsk: ask }; };
-  /** Карта → её место в волне (st, why, letter): последняя волна, где карта есть; идущая важнее законченной. Собирает draw. @type {Map<string, any>} */
+  /** A card → its place in a wave (st, why, letter): the last wave with the card; a running one outranks a finished one. Built by draw. @type {Map<string, any>} */
   let wItems = new Map();
-  /** «Стоп» нажат один раз: второй щелчок до until останавливает волну. @type {{ id: string, until: number } | null} */
+  /** "Stop" pressed once: a second click before until stops the wave. @type {{ id: string, until: number } | null} */
   let stopAsk = null;
-  /** «Объединить» нажат один раз (t835): второй щелчок до until объединяет; busy — команда ушла; err — отказ последней. @type {{ id: string, until: number, busy?: boolean } | null} */
+  /** "Merge" pressed once (t835): a second click before until merges; busy means the command went; err is the refusal of the last one. @type {{ id: string, until: number, busy?: boolean } | null} */
   let mergeAsk = null;
   let mergeErr = '';
-  /** «Не похоже» (t969): запись, у которой команда differ ушла и ответа ещё нет. */
+  /** "Not similar" (t969): the record for which the differ command went and there is no answer yet. */
   let differBusy = '';
-  /** «Сделать договорённостью» (t960): запись, у которой команда pact ушла и ответа ещё нет. */
+  /** "Make an agreement" (t960): the record for which the pact command went and there is no answer yet. */
   let pactBusy = '';
-  /** «Верна» / «отменить» (t987): запись, у которой команда ушла и ответа ещё нет. */
+  /** "Right" / "cancel" (t987): the record for which the command went and there is no answer yet. */
   let wrongBusy = '';
-  /** «Собрать в паттерн» / «не паттерн» / «утвердить» (t1005): запись, у которой команда ушла и ответа ещё нет. */
+  /** "Collect into a pattern" / "not a pattern" / "approve" (t1005): the record for which the command went and there is no answer yet. */
   let pattBusy = '';
   /**
-   * Списки «агент · модель · усилие» — из главной части (agents.js, команда lists): те же, что возьмёт запуск вкладки (t515).
-   * Пока не пришли — только агенты; значение из файла, которого в списке нет, встаёт в список как есть (FORMAT.md: модель и усилие — любые).
-   * READY (t576) — агенты, найденные и включённые в системе (ctx.agents); null — ядро списка не даёт, проверки «установлен» нет.
-   * TUNE — у каких агентов программа передаёт модель и усилие; у остальных поля показывают «не передаётся».
+   * The lists "agent · model · effort" come from the main part (agents.js, the lists command): the same ones the tab launch (t515) takes.
+   * Until they arrive, only agents; a value from the file that is not in the list is put into the list as it is (FORMAT.md: model and effort are free-form).
+   * READY (t576) are the agents found and enabled in the system (ctx.agents); null means the core gives no list and there is no "installed" check.
+   * TUNE is for which agents the program passes model and effort; for the others the fields show "not passed".
    * @type {{ AGENTS: string[], MODELS: Record<string, string[]>, EFFORT: Record<string, { flag: string, key: string }>, EFFORTS: Record<string, string[]>,
    *   TUNE: Record<string, { model: boolean, effort: boolean }>, READY: { id: string, title: string, prompt: boolean }[] | null }}
    */
   let lists = { AGENTS: ['claude', 'codex'], MODELS: {}, EFFORT: {}, EFFORTS: {}, TUNE: { claude: { model: true, effort: true }, codex: { model: true, effort: true } }, READY: null };
-  /** Агент в списке программы: { title, prompt }; нет — не установлен или выключен. Ядро без списка — встроенные считаются готовыми. @param {string} a */
+  /** An agent in the program list: { title, prompt }; none means not installed or disabled. A core without a list counts the built-in ones as ready. @param {string} a */
   const readyOf = (a) => (lists.READY ? lists.READY.find((x) => x.id === a) : lists.AGENTS.includes(a) ? { id: a, title: a, prompt: true } : undefined);
-  /** Что агент берёт из карты: модель, усилие. @param {string} a */
+  /** What an agent takes from a card: model, effort. @param {string} a */
   const tuneOf = (a) => got(lists.TUNE, a) || { model: false, effort: false };
-  /** Открытый промпт карты: номер карты и последний ответ prompt; tpl — показан шаблон вида работы (t604); null — промпт не открыт. @type {{ id: string, r: any, copied: string, at: string, tpl?: boolean } | null} */
+  /** The open card prompt: the card number and the last prompt answer; tpl means the work kind template is shown (t604); null means the prompt is not open. @type {{ id: string, r: any, copied: string, at: string, tpl?: boolean } | null} */
   let pv = null;
 
   const api =(/** @type {string} */ cmd, /** @type {any[]} */ ...a) => host.call(cmd, ...a).catch((/** @type {any} */ e) => ({ error: String((e && e.message) || e) }));
 
   const statusWord = (/** @type {string} */ s) => { const m = got(RM_STATUS, s); return m ? T(`st.${m.key}`, s) : s; };
-  /** Слово статуса карты для показа (t1633): «готово» на проверке — «проверяется». @param {any} c */
+  /** The card status word for display (t1633): "done" on a check shows "checking". @param {any} c */
   const shownWord = (c) => (c.grading ? T('st.grading', 'проверяется') : statusWord(c.status));
-  /** Сумма цены проверок карты (t1633). @param {{ sum: number }} g */
+  /** The sum of the card check prices (t1633). @param {{ sum: number }} g */
   const costText = (g) => `$${(Number(g.sum) || 0).toFixed(2).replace('.', ',')}`;
   const phaseWord = (/** @type {string} */ s) => T(`ph.${s === 'идёт' ? 'run' : s === 'готова' ? 'done' : 'plan'}`, s);
-  /** Фаза готова (t513, FORMAT.md): признаки есть — когда отмечены все; признаков нет — по статусу в файле. @param {any} f */
+  /** The phase is done (t513, FORMAT.md): with signs, when all are checked; with no signs, by the status in the file. @param {any} f */
   const phDone = (f) => (f.criteria && f.criteria.length ? !!f.ready : f.status === 'готова');
-  /** Статус фазы для показа: «готова» — только по phDone; в файле «готова», а отмечены не все признаки — «идёт». Файл не меняется. @param {any} f */
+  /** The phase status for display: "done" only by phDone; if the file says "done" but not all signs are checked, "in progress". The file does not change. @param {any} f */
   const phStatus = (f) => (phDone(f) ? 'готова' : f.status === 'готова' ? 'идёт' : f.status);
   const HEALTH = { 'зелёный': ['g', 'zel', 'зелёная'], 'жёлтый': ['y', 'zhel', 'жёлтая'], 'красный': ['r', 'kras', 'красная'] };
-  /** «ГГГГ-ММ-ДД[ ЧЧ:ММ]» из файла (closed) → мс по местному; нет или не время — 0. @param {string} s */
+  /** "YYYY-MM-DD[ HH:MM]" from the file (closed) → ms by local time; none or not a time means 0. @param {string} s */
   const stampAt = (s) => {
     const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/.exec(String(s || '').trim());
     return m ? new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)).getTime() : 0;
   };
-  /** Время для строки карты: сегодня — ЧЧ:ММ, раньше — ДД.ММ. @param {number} at */
+  /** The time for a card row: today HH:MM, earlier DD.MM. @param {number} at */
   const when = (at) => {
     if (!at) return '';
     const d = new Date(at);
     const p2 = (/** @type {number} */ n) => String(n).padStart(2, '0');
     return d.toDateString() === new Date().toDateString() ? `${p2(d.getHours())}:${p2(d.getMinutes())}` : `${p2(d.getDate())}.${p2(d.getMonth() + 1)}`;
   };
-  /** Сколько идёт вкладка списка «В фоне» (t1073): «5 мин», «2 ч 10 мин». @param {number} at */
+  /** How long a tab of the "In background" list has been running (t1073): "5 min", "2 h 10 min". @param {number} at */
   const lasted = (at) => {
     if (!at) return '';
     const m = Math.max(0, Math.floor((Date.now() - at) / 60000));
     return m < 60 ? T('bgl.min', '{m} мин', { m }) : T('bgl.hour', '{h} ч {m} мин', { h: Math.floor(m / 60), m: m % 60 });
   };
-  /** Слово состояния строки «В фоне»: st от главной части — work, wait, done, error, start. @param {string} st */
+  /** The state word of an "In background" row: st from the main part is work, wait, done, error, start. @param {string} st */
   const bgWord = (st) => (st === 'work' ? T('bgl.work', 'работает') : st === 'wait' ? T('bgl.wait', 'ждёт ответа') : st === 'ask' ? T('bgl.wait', 'ждёт ответа')
     : st === 'stuck' ? T('bgl.wait', 'ждёт ответа') : st === 'done' ? T('bgl.done', 'закончил')
     : st === 'askmain' ? T('bgl.askMain', 'ждёт главную сессию')
     : st === 'doneask' ? T('bgl.doneAsk', 'карта готова, агент спрашивает')
     : st === 'error' ? T('bgl.error', 'упал') : T('bgl.start', 'запускается'));
-  /** Раздел «В фоне» (t1073): строка на скрытую вкладку, кнопки по номеру вкладки. @param {any[]} rows */
+  /** The "In background" section (t1073): a row per hidden tab, buttons by tab number. @param {any[]} rows */
   const bgHtml = (rows, revs = [], grades = []) => {
-    /** Состояние проверки карты (t1633): main.js gradeRows. @param {any} g */
+    /** The card check state (t1633): main.js gradeRows. @param {any} g */
     const gradeWord = (g) => (g.st === 'run' ? T('bgl.gradeRun', 'проверяет')
       : g.st === 'queue' ? T('bgl.gradeQueue', 'ждёт места · впереди: {n}', { n: g.ahead || 0 })
         : g.st === 'limit' ? T('bgl.gradeLimit', 'ждёт сброса лимита · до {t}', { t: when(g.until) })
           : g.st === 'retry' ? T('bgl.gradeRetry', 'повтор в {t}', { t: when(g.until) })
             : g.st === 'load' ? T('bgl.gradeLoad', 'ждёт снятия флага нагрузки')
               : g.st === 'send' ? T('bgl.gradeSend', 'замечания ждут вкладку агента') : bgWord('start'));
-    // Проверяющий карты (t1633): claude -p без вкладки — строка без кнопок, их некуда привести.
+    // The card checker (t1633): claude -p without a tab: a row without buttons, there is nowhere to bring them.
     const gr = grades.map((/** @type {any} */ g) => `<div class="bgr gr" data-grade="${esc(g.card)}">`
       + `<span class="bn"><b>${esc(g.card)}</b> ${esc(g.title || '')} · ${esc(T('bgl.gradeWho', 'проверяющий'))} · ${esc(T('bgl.revRound', 'круг {n} из {m}', { n: g.round, m: g.rounds }))}</span>`
       + `<span class="bm">${esc(T('bgl.revWho', 'claude {model}, только читает', { model: g.model }))}</span>`
       + `<span class="bs ${g.st === 'run' ? 'work' : 'wait'}">${esc(gradeWord(g))}</span><span class="bt" data-since="${Number(g.since) || 0}">${esc(lasted(Number(g.since) || 0))}</span></div>`).join('');
-    /** Усилие в карте записано по-русски — словом языка окна, как в поле карты. @param {any} r */
+    /** The effort in the card is written in Russian: shown as a word of the window language, like the card field. @param {any} r */
     const ame = (r) => { const e = r.effort && got(lists.EFFORT, r.effort); return [r.agent, r.model, e ? T(`eff.${e.key}`, r.effort) : r.effort].filter(Boolean).join(' '); };
     const head = `<div class="bgl-h" title="${esc(T('bgl.title', 'Агенты в скрытых вкладках проекта. Сколько их — на кнопке «в фоне: N» рядом с «+» над вкладками'))}">${esc(T('bgl.cap', 'В фоне'))}</div>`;
-    // Проверка роадмапа или фазы (t1571): claude -p без вкладки — строка без кнопок, уходит, когда круг кончился.
+    // A roadmap or phase check (t1571): claude -p without a tab: a row without buttons, it goes away when the round ends.
     const rv = revs.map((/** @type {any} */ v) => `<div class="bgr rv" data-review="${esc(v.phase || 'roadmap')}">`
       + `<span class="bn">${esc(v.kind === 'phase' ? T('bgl.revPhase', 'Проверка фазы {ph}', { ph: v.phase }) : T('bgl.revRoadmap', 'Проверка роадмапа'))}`
       + ` · ${esc(T('bgl.revRound', 'круг {n} из {m}', { n: v.round, m: v.rounds }))} · ${esc(T('bgl.revSince', 'идёт с {t}', { t: when(Number(v.since) || 0) }))}</span>`
@@ -775,7 +775,7 @@ function roadmapSetup(host) {
     if (tab) host.pages.setTab(tab.sid, { title: tabTitle() });
   };
   const tabTitle = () => `${I18n.t('plugin.roadmap', 'Роадмап')} · ${host.project.name || ''}`;
-  /** Кнопка шапки: в колонке — «во всё окно», во вкладке — «свернуть». Ядро без host.pages — кнопки нет. */
+  /** The header button: in the column it is "whole window", in the tab "collapse". A core without host.pages has no button. */
   const paintFull = () => {
     const b = $('[data-act="full"]');
     b.hidden = !host.pages;
@@ -789,12 +789,12 @@ function roadmapSetup(host) {
   row.onmouseenter = () => { row.style.background = 'var(--hover)'; row.style.color = 'var(--text)'; };
   row.onmouseleave = paintRow;
 
-  /** Строка карты; pick — строка доски, где карту можно выделить (t688). @param {any} c @param {Map<string, any>} byId @param {boolean} [pick] */
-  /** t1522: значок задания карты на кредитах; щелчок — задание в панели «Кредиты». @param {any} c */
+  /** A card row; pick is a board row where the card can be selected (t688). @param {any} c @param {Map<string, any>} byId @param {boolean} [pick] */
+  /** t1522: the icon of a card job on credits; a click opens the job in the "Credits" panel. @param {any} c */
   const crBadge = (c) => {
     const j = last && last.creditJobs ? last.creditJobs[c.id] : null;
     if (!j) return '';
-    // Карту уже приняли или вернули в очередь — значок старого задания не нужен.
+    // The card was already accepted or returned to the queue: the old job icon is not needed.
     if (c.status === 'готово' && j.status === 'прошло' || c.status === 'в очереди' && !['в очереди', 'идёт'].includes(j.status)) return '';
     const money = (/** @type {string} */ v) => `$${(Number(v) || 0).toFixed(2).replace('.', ',')}`;
     const txt = j.status === 'в очереди' ? T('cr.queued', 'кредиты · в очереди')
@@ -808,13 +808,13 @@ function roadmapSetup(host) {
     const m = c.grading ? RM_GRADING : got(RM_STATUS, c.status) || RM_STATUS['в очереди'];
     let meta = shownWord(c);
     let tone = '';
-    // Черновик дальней фазы (t1325, `draft: да`): волна «все» и «независимые» его не берёт, пока на сверке не допишут «Как проверить».
+    // A draft of a far phase (t1325, the "draft" field set to yes): the "all" and "independent" waves do not take it until "How to check" is filled in on the check.
     if (c.status !== 'готово' && String((c.extra && c.extra.draft) || '').trim().toLowerCase() === 'да') meta += ` · ${T('draft', 'черновик')}`;
-    // Место в волне (t687): «ждёт места» — до старта; «вкладка закрыта, карта не готова» и «не запущена» — после.
+    // The place in a wave (t687): "waits for a slot" before the start; "tab closed, card not done" and "not launched" after.
     const wi = wItems.get(c.id);
     if (wi && wi.st === 'closed' && c.status !== 'готово') { meta += ` · ${T('wave.closed', 'вкладка закрыта, карта не готова')}`; tone = ' warn'; }
     if (wi && wi.st === 'fail') { meta += ` · ${T('wave.fail', 'не запущена: {why}', { why: wi.why })}`; tone = ' warn'; }
-    // Запущена кнопкой, пока ждала в волне (t728): «стоп» волны её вкладку не закроет.
+    // Launched by the button while it waited in a wave (t728): the wave "stop" will not close its tab.
     if (wi && wi.manual && wi.st === 'run' && ['в работе', 'ждёт ответа'].includes(c.status)) meta += ` · ${T('wave.manual', 'запущена вручную')}`;
     if (c.status === 'в очереди') {
       const wait = c.depends.filter((/** @type {string} */ d) => { const x = byId.get(d); return !x || !rmDone(x); });
@@ -824,34 +824,34 @@ function roadmapSetup(host) {
       else if (wi && wi.st === 'slot') meta += ` · ${T('wave.slot', 'ждёт места')}`;
     } else {
       if (c.agent) meta += ` · ${c.agent}`;
-      // «Готово» — closed из файла (t537): время файла после git clone у всех одно, нет closed — без времени.
-      // Запущена кнопкой (t515) — время запуска из мешка; иначе без времени (t605): время правки файла после git clone ложное.
+      // "Done" is closed from the file (t537): the file time after git clone is the same for all, with no closed there is no time.
+      // Launched by the button (t515): the launch time from the bag; otherwise no time (t605): the file edit time after git clone is false.
       const t = c.status === 'готово' ? when(stampAt(c.closed)) : when(c.run && c.run.started ? c.run.started : 0);
       if (t) meta += ` · ${t}`;
     }
-    // t2019: вопрос у главной сессии — спокойный цвет и слова «ждёт главную сессию», оранжевое — только вопросу человеку.
+    // t2019: a question to the main session has a calm color and the words "waits for the main session"; orange is only for a question to the person.
     if (c.status === 'ждёт ответа') tone = c.askMain ? ' info' : ' warn';
     if (c.status === 'ждёт ответа' && c.askMain) meta = meta.replace(shownWord(c), T('bgl.askMain', 'ждёт главную сессию'));
-    // t1633: цена законченной проверки — словом «оценка»: на подписке деньги не списываются.
+    // t1633: the price of a finished check is the word "estimate": on a subscription no money is charged.
     if (c.gradeCost && !c.grading) meta += ` · ${T('gradeCost', 'проверка ≈{cost}, оценка', { cost: costText(c.gradeCost) })}`;
-    // t1215 (d333): строка «ждёт ответа» или «готово» не дошла до вкладки, из которой звали kermach roadmap run, — сказать здесь.
+    // t1215 (d333): the "waits for an answer" or "done" line did not reach the tab that called kermach roadmap run: say so here.
     if (c.untold) { meta += ` · ⚠ ${T('untold', 'некому сообщить')}`; tone = ' warn'; }
     const on = pick && sel.ids.has(c.id) ? ' sel' : '';
     return `<div class="card${on}" data-id="${esc(c.id)}"><span class="si ${c.askMain && c.status === 'ждёт ответа' ? 'info' : m.tone}">${esc(m.icon)}</span><span class="num">${esc(c.id)}</span>`
       + `<span class="tt">${esc(c.title || c.id)}</span>${crBadge(c)}<span class="meta${tone}"${c.untold ? ` title="${esc(T('untoldHint', 'Строка «[Роадмап]» об этой карте не дошла до вкладки, из которой её запустили ({why}), и ушла уведомлением Windows. Откройте карту — пометка снимется; снимется и после следующего сообщения в ту вкладку', { why: c.untold }))}"` : ''}>${esc(meta)}</span></div>`;
   };
 
-  /** Живая вкладка составления в этом окне (t568): номер — из доски (мешок главной части) или из ответа compose. @returns {any} */
+  /** A live composing tab in this window (t568): the number is from the board (the main part bag) or from the compose answer. @returns {any} */
   const composeTab = () => {
     const ids = [last && last.compose && last.compose.sid, comp.sid].filter(Boolean);
     if (!ids.length) return null;
     return host.terminals().find((/** @type {any} */ t) => t.alive && ids.includes(t.sid)) || null;
   };
-  /** Строка «составляется…» на пустом экране, пока доски нет (экран 02, t583): щелчок — к вкладке. @param {any} t */
+  /** The "composing…" line on an empty screen while there is no board (screen 02, t583): a click goes to the tab. @param {any} t */
   const composeLine = (t) => `<div class="box inbox composing" data-do="toTab" data-sid="${esc(t.sid)}"><span class="spin"></span><span>${esc(T('composing', 'составляется…'))}</span>`
     + `<span class="grow"></span><span class="ctab">${esc(T('composingTab', 'вкладка «{title}»', { title: t.title || '' }))}</span></div>`;
 
-  /** Разделы паспорта без текста: пустой заголовок или раздела в файле нет вовсе. @param {any} p */
+  /** Passport sections without text: an empty heading or no section in the file at all. @param {any} p */
   const passEmpty = (p) => RM_PASSPORT.filter((s) => { const x = got(p.sections, s.key); return !x || x.empty; }).length;
   /** @param {any} p */
   const passBadge = (p) => {
@@ -859,9 +859,9 @@ function roadmapSetup(host) {
     return n ? `<span class="badge warn">${esc(I18n.n('roadmap.passEmpty', n, ['{n} раздел не заполнен', '{n} раздела не заполнены', '{n} разделов не заполнено']))}</span>`
       : `<span class="badge">${esc(T('passFull', 'заполнен'))}</span>`;
   };
-  /** Карта во «Входящих»: без фазы или с фазой, которой нет на доске (board.read кладёт и такую в inbox). @param {any} c */
+  /** A card in "Inbox": without a phase or with a phase that is not on the board (board.read puts such a one in the inbox too). @param {any} c */
   const inInbox = (c) => !c.phase || (!!last && Array.isArray(last.inbox) && last.inbox.includes(c.id));
-  /** Открытые карты «Входящих» (t516), новые сверху, как на экране 11. @returns {any[]} */
+  /** Open "Inbox" cards (t516), new on top, as on screen 11. @returns {any[]} */
   const inboxCards = () => {
     if (!last || !Array.isArray(last.cards) || !Array.isArray(last.inbox)) return [];
     const ids = new Set(last.inbox);
@@ -869,7 +869,7 @@ function roadmapSetup(host) {
   };
 
   /**
-   * Кнопки волны в заголовке фазы (t687): фаза не готова и в ней есть карта «в очереди». «Выделенные» неактивна, пока в этой фазе ничего не выделено.
+   * Wave buttons in the phase header (t687): the phase is not done and has a card "in queue". "Selected" is inactive while nothing is selected in this phase.
    * @param {any} f @param {any[]} cards @param {number} nsel
    */
   const waveButtons = (f, cards, nsel) => {
@@ -879,14 +879,14 @@ function roadmapSetup(host) {
     return `<span class="wbtns"><span class="wlabel">${esc(T('wave.label', 'Волна:'))}</span>${b('free', T('wave.free', 'Независимые'), T('wave.freeTitle', 'Запустить независимые: карты «в очереди», у которых все зависимости готовы'))}`
       + b('all', T('wave.all', 'Все'), T('wave.allTitle', 'Запустить все карты фазы «в очереди»: у кого зависимости не готовы — ждут и стартуют сами'))
       + b('sel', nsel ? T('wave.selN', 'Выделенные · {n}', { n: nsel }) : T('wave.sel', 'Выделенные'), T('wave.selTitle', 'Запустить выделенные карты. Выделить: Ctrl+щелчок, Shift+щелчок, рамка мышью; снять — Esc'), !nsel)
-      // t703: пачка одним агентом — выделенные карты, а без выделения — карты фазы «в очереди», до 5.
+      // t703: a batch by one agent: the selected cards, and with no selection the phase cards "in queue", up to 5.
       + b('one', T('wave.one', 'Одним агентом'), T('wave.oneTitle', 'Выполнить одним агентом: один промпт и одна вкладка на до 5 карт «в очереди» по порядку — выделенные, а без выделения карты фазы. Карта, которую агент не взял, после закрытия вкладки вернётся в очередь'))
-      // t1522: плагин «Кредиты» есть — карты фазы заданиями по порядку depends.
+      // t1522: the "Credits" plugin exists: the phase cards as jobs in the depends order.
       + (last && last.creditsBar ? `<span class="wlabel">·</span>${b('credits', T('cr.phase', 'Фазу на кредиты…'), T('cr.phaseTitle', 'Положить карты фазы «в очереди» на кредиты: каждая — отдельное задание «агент», по порядку зависимостей. Сначала окно — что уйдёт и сколько стоит'))}` : '')
       + '</span>';
   };
   /**
-   * Отчёт фазы (t701): у фазы, где все карты готовы и файл собран, — «Отчёт» (документ) и «Итог агентом». Итог уже дописан — кнопка «Итог заново».
+   * The phase report (t701): for a phase where all cards are done and the file is assembled: "Report" (a document) and "Result by agent". If the result is already appended: the "Result again" button.
    * @param {any} f @param {any} b
    */
   const reportButtons = (f, b) => {
@@ -895,7 +895,7 @@ function roadmapSetup(host) {
     return `<span class="wbtns"><button type="button" data-report="${esc(f.id)}" title="${esc(T('report.openTitle', 'Отчёт фазы: что сделано и чем доказано по каждой карте, записи фазы — {file}', { file: r.file }))}">${esc(T('report.open', 'Отчёт'))}</button>`
       + `<button type="button" data-sum="${esc(f.id)}" title="${esc(T('report.sumTitle', 'Агент дописывает в отчёт вывод простыми словами и записи, которые пригодятся в других проектах'))}">${esc(r.sum ? T('report.sumAgain', 'Итог заново') : T('report.sum', 'Итог агентом'))}</button></span>`;
   };
-  /** «Отчёт» — вкладка документа (плагин «Markdown»), его нет или отказал — программой по умолчанию. @param {string} ph */
+  /** "Report" is a document tab (the "Markdown" plugin); if it is missing or refused, the default program. @param {string} ph */
   const reportOpen = async (ph) => {
     const r = last && last.reports && last.reports[ph];
     if (!r) return;
@@ -908,14 +908,14 @@ function roadmapSetup(host) {
     const o = w.kermach && typeof w.kermach.openLink === 'function' ? await w.kermach.openLink(r.full).catch((/** @type {any} */ e) => ({ error: String(e && e.message || e) })) : { error: '?' };
     if (o && o.error) { waveNote = { phase: ph, text: T('report.openFail', 'Отчёт не открылся: {why}', { why: o.error }) }; host.log(`отчёт ${ph}: не открылся: ${o.error}`); draw(); }
   };
-  /** Строка под фазой по состоянию вкладки итога (t1182). @param {string} st */
+  /** The line under a phase by the result tab state (t1182). @param {string} st */
   const sumWord = (st) => st === 'done' ? T('report.sumDone', 'Итог записан — раздел в конце отчёта')
     : st === 'lost' ? T('report.sumLost', 'Итог не записан: вкладку закрыли')
       : T('report.sumOpened', 'Агент пишет итог во вкладке: раздел появится в конце отчёта');
-  /** «Итог агентом»: вкладка агента; ответ с ошибкой — строкой под фазой. @param {HTMLButtonElement} btn */
+  /** "Result by agent": an agent tab; an error answer is a line under the phase. @param {HTMLButtonElement} btn */
   const sumClick = (btn) => {
     const ph = btn.dataset.sum || '';
-    // t1725: после предупреждения о флаге нагрузки второе нажатие — согласие человека, запуск идёт.
+    // t1725: after the load flag warning the second press is the person's consent, the launch goes on.
     const force = sumAsk === ph;
     sumAsk = '';
     btn.disabled = true;
@@ -929,7 +929,7 @@ function roadmapSetup(host) {
         waveNote = { phase: ph, text: T('report.sumFail', 'Итог не запущен: {why}', { why: (r && r.error) || '?' }) };
         host.log(`итог ${ph}: не запущен: ${(r && r.error) || '?'}`);
       } else {
-        // Строку «пишет / записан / не записан» дальше ведёт главная часть полем sumSt (t1182); до её доски — «пишет» здесь.
+        // The line "writing / written / not written" is then led by the main part with the sumSt field (t1182); until its board, "writing" here.
         if (waveNote && waveNote.phase === ph) waveNote = null;
         const rp = last && last.reports && last.reports[ph];
         if (rp) rp.sumSt = 'run';
@@ -937,18 +937,18 @@ function roadmapSetup(host) {
       draw();
     });
   };
-  /** Причины, по которым волна не взяла карту (код от главной части) → слова. @param {any} x */
+  /** Reasons why a wave did not take a card (a code from the main part) → words. @param {any} x */
   const skipWhy = (x) => {
     if (x.why === 'status') return statusWord(x.st || '');
     /** @type {Record<string, string>} */
     const WHY = { human: T('wave.why.human', 'нужен человек'), inbox: T('wave.why.inbox', 'во «Входящих»'), running: T('wave.why.running', 'уже запущена'),
       wave: T('wave.why.wave', 'уже в другой волне'), phase: T('wave.why.phase', 'не в этой фазе'), agent: T('wave.why.agent', 'другой агент'),
       draft: T('wave.why.draft', 'черновик') };
-    // Пропуски продолжения прерванной волны (t1422).
+    // Skips of the continuation of an interrupted wave (t1422).
     Object.assign(WHY, { changed: T('wave.why.changed', 'изменена после остановки'), gone: T('wave.why.gone', 'карты нет на доске') });
     return got(WHY, x.why) || x.why;
   };
-  /** Строка волны в фазе (t687): буква и вид, «идёт · N из M» / «завершена» / «остановлена человеком · время», полоска, пропуски и закрытые вкладки. @param {any} wv */
+  /** A wave row in a phase (t687): a letter and a kind, "running · N of M" / "finished" / "stopped by a person · time", a bar, skips and closed tabs. @param {any} wv */
   const waveLine = (wv) => {
     const mode = got({ free: T('wave.mode.free', 'независимые'), all: T('wave.mode.all', 'все'), sel: T('wave.mode.sel', 'выделенные') }, wv.mode) || wv.mode;
     const st = wv.state === 'run' ? T('wave.run', 'идёт · {done} из {all}', { done: wv.done, all: wv.all })
@@ -965,14 +965,14 @@ function roadmapSetup(host) {
     if (skip.length) html += `<div class="wx">${esc(T('wave.skipped', 'пропущены: {list}', { list: skip.join(', ') }))}</div>`;
     const closed = wv.items.filter((/** @type {any} */ x) => x.st === 'closed').map((/** @type {any} */ x) => x.id);
     if (closed.length) html += `<div class="wx warn">${esc(T('wave.closedList', 'вкладка закрыта, карта не готова: {ids}', { ids: closed.join(', ') }))}</div>`;
-    // t1682: волна стоит из-за флага — строка называет причину и что делать, а не только «идёт · 0 из N».
+    // t1682: the wave stands because of the flag: the line names the cause and what to do, not just "running · 0 of N".
     const held = wv.state === 'run' ? wv.items.filter((/** @type {any} */ x) => x.st === 'load').map((/** @type {any} */ x) => x.id) : [];
     if (held.length) html += `<div class="wx warn load">${esc(T('wave.loadLine', 'стоит флаг нагрузки (СТОП-НАГРУЗКА.txt в папке проекта): новые карты не запускаю, ждут {ids}. Уберите файл — волна продолжит сама', { ids: held.join(', ') }))}</div>`;
     return `${html}</div>`;
   };
   /**
-   * Строка прерванной волны (t1422, Б2): окно закрыли, пока волна шла. Сама не продолжается — окно могли закрыть нарочно.
-   * Младше суток — «продолжить» (сверка с доской в main.js) и «убрать»; старше — «была прервана» и только «убрать» (Д9). @param {any} wv
+   * A row of an interrupted wave (t1422, B2): the window was closed while the wave ran. It does not continue by itself: the window could have been closed on purpose.
+   * Younger than a day: "continue" (a check against the board in main.js) and "remove"; older: "was interrupted" and only "remove" (D9). @param {any} wv
    */
   const cutLine = (wv) => {
     const st = wv.stale ? T('wave.cutOld', 'была прервана · {at}', { at: when(wv.closedAt) })
@@ -984,7 +984,7 @@ function roadmapSetup(host) {
       + `<button type="button" data-wave="drop" data-wid="${esc(wv.id)}" title="${esc(T('wave.dropTitle', 'Убрать строку волны'))}">${esc(T('wave.drop', 'убрать'))}</button></div></div>`;
   };
 
-  /** Одна ошибка проверки роадмапа (t1437) словами окна; код от board.checkBoard. @param {any} x */
+  /** One roadmap check error (t1437) in window words; the code is from board.checkBoard. @param {any} x */
   const checkWhy = (x) => {
     const v = { phase: x.phase, id: x.id, dep: x.dep || '', ring: Array.isArray(x.ring) ? [...x.ring, x.ring[0]].join(' → ') : '', n: x.n || 0, all: x.all || 0 };
     /** @type {Record<string, string>} */
@@ -995,8 +995,8 @@ function roadmapSetup(host) {
     return got(W, x.code) || String(x.reason || x.code);
   };
   /**
-   * Строка проверки роадмапа под фазой (t1437): ошибки списком. Волна не стартовала из-за них (why: wave) — «запускать всё равно» (решает человек) и «убрать»;
-   * проверка после построителя (compose) — только «убрать». Исправили карты — строку убирает сама главная часть. @param {any} e
+   * The roadmap check row under a phase (t1437): errors as a list. A wave did not start because of them (why: wave): "run anyway" (the person decides) and "remove";
+   * a check after the builder (compose) has only "remove". If the cards are fixed, the main part removes the row itself. @param {any} e
    */
   const checkLine = (e) => {
     const list = Array.isArray(e.list) ? e.list : [];
@@ -1009,7 +1009,7 @@ function roadmapSetup(host) {
       + `<div class="wb">${go}<button type="button" data-wave="checkDrop" data-ph="${esc(e.phase)}" title="${esc(T('check.dropTitle', 'Убрать строку проверки: ошибки останутся, волна снова проверит фазу'))}">${esc(T('wave.drop', 'убрать'))}</button></div></div>`;
   };
 
-  /** t1522: плашка «Кредиты: $X · сгорают ДД.ММ · в очереди N» — когда есть начисление или задания. */
+  /** t1522: the "Credits: $X · expire DD.MM · in queue N" plate, when there is an accrual or jobs. */
   const paintCrBar = () => {
     const el = $('.crbar');
     const cb = last && !last.error ? last.creditsBar : null;
@@ -1028,7 +1028,7 @@ function roadmapSetup(host) {
   const crMoney = (v) => `$${(Number(v) || 0).toFixed(2).replace('.', ',')}`;
   /** «2026-12-02» → «02.12». @param {string} d */
   const crDate = (d) => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(String(d || '')); return m ? `${m[3]}.${m[2]}` : String(d || ''); };
-  /** Панель «Кредиты» (плагин «Кредиты»): строка слева открывает её; id — выделить задание. @param {string} [id] */
+  /** The "Credits" panel (the "Credits" plugin): the row on the left opens it; id selects a job. @param {string} [id] */
   const openCredits = (id) => {
     const row = /** @type {HTMLElement | null} */ (document.querySelector('#plugin-credits'));
     if (!row) { host.log('кредиты: плагина «Кредиты» нет в окне'); return; }
@@ -1037,7 +1037,7 @@ function roadmapSetup(host) {
     let n = 0;
     const pick = () => {
       const r = /** @type {HTMLElement | null} */ (document.querySelector(`#plugin-credits-panel .cr-row[data-id="${id}"]`));
-      // Панель «Кредиты» выбирает задание щелчком по [data-act="select"]; уже выбранное второй щелчок снял бы.
+      // The "Credits" panel selects a job by a click on [data-act="select"]; a second click would deselect an already selected one.
       const t = r && /** @type {HTMLElement | null} */ (r.querySelector('[data-act="select"]'));
       if (r && t) { if (!r.classList.contains('sel')) t.click(); r.scrollIntoView({ block: 'nearest' }); return; }
       if (++n < 20) setTimeout(pick, 100);
@@ -1048,15 +1048,15 @@ function roadmapSetup(host) {
     if (stopped) return;
     const b = last;
     paintCrBar();
-    // Строка «составляется…» — только на пустом экране (t583); на доске shown пустой, и смена вкладки составления её не перерисовывает.
+    // The "composing…" line is only on an empty screen (t583); on a board shown is empty, and a change of the composing tab does not redraw it.
     const ct = b && !b.error && !b.exists ? composeTab() : null;
     comp.shown = ct ? `${ct.sid} ${ct.title}` : '';
     hideBox.checked = hideDone;
     const label = /** @type {HTMLElement} */ ($('.hd'));
-    // «Новая карта» (t818) — только когда доска есть: на пустом проекте — «Составить роадмап».
+    // "New card" (t818) only when the board exists: on an empty project it is "Compose a roadmap".
     const newcard = $('[data-act="newcard"]');
     newcard.hidden = !(b && !b.error && b.exists);
-    // Поиск (t1100) — только когда доска есть: на пустом проекте и при ошибке чтения искать нечего.
+    // Search (t1100) only when the board exists: on an empty project and on a read error there is nothing to search.
     $('.rsearch').hidden = !(b && !b.error && b.exists);
     newcard.setAttribute('aria-disabled', String(nc.busy));
     orchBtn.hidden = !(b && !b.error && b.exists);
@@ -1064,7 +1064,7 @@ function roadmapSetup(host) {
     if (!b) { body.textContent = ''; return; }
     if (b.error) { body.innerHTML = `<div class="box errs"><div class="e">${esc(T('readFail', 'Доска не прочитана: {why}', { why: b.error }))}</div></div>`; return; }
     if (!b.exists) {
-      // Экран 01: пустой проект — три кнопки (t519, t1603) и две строки подсказки: первая — чем отличаются три пути. Своё имя data-do: data-act="compose" был у значка шапки (убран в t823).
+      // Screen 01: an empty project has three buttons (t519, t1603) and two hint lines: the first is how the three paths differ. Its own data-do name: data-act="compose" belonged to the header icon (removed in t823).
       label.hidden = true;
       const n = comp.note;
       const off = comp.busy ? ' disabled' : '';
@@ -1078,31 +1078,31 @@ function roadmapSetup(host) {
         + `${n ? `<div class="cnote${n.bad ? ' bad' : ''}">${esc(n.text)}</div>` : ''}</div>`;
       return;
     }
-    // Доска появилась — строка под кнопкой отслужила: вернётся пустой экран (папку удалили) — без старой строки.
+    // The board appeared: the line under the button has served: if the empty screen returns (the folder was deleted), there is no old line.
     comp.note = null;
     label.hidden = false;
     /** @type {Map<string, any>} */
     const byId = new Map(b.cards.map((/** @type {any} */ c) => [c.id, c]));
-    // Над доской строки «составляется…» нет (t583): доска заведена — составление кончилось, хоть вкладка и жива.
-    // Счётчик — открытые карты, как список экрана «Входящие» (t516): закрытая карта уходит и из списка, и из числа.
+    // Above the board there is no "composing…" line (t583): the board exists, so composing is over, even if the tab is alive.
+    // The counter is open cards, like the "Inbox" screen list (t516): a closed card leaves both the list and the number.
     let html = nc.note ? `<div class="ncnote${nc.note.bad ? ' bad' : ''}">${esc(nc.note.text)}</div>` : '';
     html += `<div class="box inbox ibx" data-do="inbox"><span>${esc(T('inbox', 'Входящие'))}</span><span class="badge">${inboxCards().length}</span><span class="grow"></span>${chevron(false)}</div>`;
-    // Заметки (t1628): пункт рядом с «Входящими», счётчик только новых. Заметок на доске нет — пункта нет.
+    // Notes (t1628): an item next to "Inbox", the counter is only new ones. No notes on the board means no item.
     if (notesAll().length) html += `<div class="box inbox ibx" data-do="notes"><span>${esc(T('nt.title', 'Заметки'))}</span><span class="badge">${notesAll().filter(noteNew).length}</span><span class="grow"></span>${chevron(false)}</div>`;
-    // Что проверить человеку (t1644): на доске без таких строк пункта нет, как у «Решений». Счётчик — открытые: всё закрыто — пункт с нулём, закрытые видны на экране.
+    // What a person should check (t1644): a board without such lines has no item, like "Decisions". The counter is open ones: if all are closed, the item with zero, closed ones are visible on the screen.
     if (humanAll().length) html += `<div class="box inbox ibx" data-do="human"><span>${esc(T('hm.title', 'Проверить человеку'))}</span><span class="badge">${humanOpen().length}</span><span class="grow"></span>${chevron(false)}</div>`;
-    // Паспорта нет — строки нет: пустой блок «паспорт» на доске без паспорта ничего не говорит.
+    // No passport means no row: an empty "passport" block on a board without a passport says nothing.
     if (b.passport) html += `<div class="box inbox pass" data-do="passport"><span>${esc(T('passport', 'Паспорт проекта'))}</span>${passBadge(b.passport)}<span class="grow"></span>${chevron(false)}</div>`;
-    // Записей нет — строки нет, как у паспорта: агент заводит d<N>.md файлом, строка появится сама (t517).
-    // Заметки считает свой пункт (t1628).
+    // No records means no row, as for the passport: the agent creates d<N>.md as a file, and the row appears by itself (t517).
+    // Notes are counted by their own item (t1628).
     const nDecs = b.decisions.filter((/** @type {any} */ d) => d.type !== 'заметка').length;
     if (nDecs) html += `<div class="box inbox ibx" data-do="decs"><span>${esc(T('decs', 'Решения, тупики, договорённости'))}</span><span class="badge">${nDecs}</span><span class="grow"></span>${chevron(false)}</div>`;
-    // «Посмотреть» (t987): записи, которые агент отметил «неверна»; таких нет — строки нет.
+    // "To look at" (t987): records an agent marked "wrong"; if there are none, there is no row.
     const nWrong = b.decisions.filter(isWrong).length;
     if (nWrong) html += `<div class="box inbox ibx wrongs" data-do="decsWrong" title="${esc(T('wrongBoxTitle', 'Агент отметил эти записи «неверна» и объяснил почему. Агентам они не подаются, пока вы не решите: «верна» или «отменить»'))}">`
       + `<span>${esc(T('wrongBox', 'Посмотреть: записи с отметкой «неверна»'))}</span><span class="badge">${nWrong}</span><span class="grow"></span>${chevron(false)}</div>`;
-    // Польза заметок (t837): отзывы used карт за всё время и два счётчика качества. Ни отзывов, ни повторов — строки нет.
-    // 3 пропущенных повтора и больше — повод разобрать подбор (ВЫВОДЫ-память-14-10.md, вопрос 3): строка так и подписана.
+    // The usefulness of notes (t837): used reviews of cards for all time and two quality counters. No reviews and no repeats means no row.
+    // 3 missed repeats or more is a reason to review the selection (the 14.10 memory conclusions, question 3): the row is labeled so.
     const use = useOf(b);
     if (use.given || use.unmerged) {
       html += `<div class="box inbox use${use.missed >= 3 ? ' fix' : ''}" title="${esc(T('use.title', 'Отзывы агентов о поданных заметках — поле used карт, за всё время. Не объединены — записи с пометкой «похожа на dN»: та же причина записана ещё раз. Пропущенный повтор — новая запись карты похожа на старую, а старую этой карте не подали. Заметки в подсчёт пропусков не входят. Три таких случая — повод разобрать подбор заметок'))}">`
@@ -1110,26 +1110,26 @@ function roadmapSetup(host) {
         + `<span class="uq">${esc(T('use.q', 'не объединены: {u} (до агентов доходят: {r}), пропущенный повтор: {m}', { u: use.unmerged, r: use.reach, m: use.missed }))}`
         + `${use.missed >= 3 ? esc(T('use.fix', ' — разобрать подбор')) : ''}</span></div>`;
     }
-    // Запросы «по смыслу» (t842, решение 14.10): агент звал kermach code meaning — счётчик из журнала рядом с картой кода. Запросов не было — строки нет.
+    // "By meaning" queries (t842, the 14.10 decision): an agent called kermach code meaning: the counter is from the journal next to the code map. If there were no queries, no row.
     if (b.asked && b.asked.asked > 0) html += `<div class="box inbox asked" title="${esc(T('asked.title', 'Агенты искали код командой kermach code meaning. Поиск по смыслу пока не подключён — искали по словам. «Не нашли» — ответ пустой или слабый: слова запроса нет в коде или у лучшего места совпала половина слов и меньше. Растёт «не нашли» — пора вернуться к поиску по смыслу. Запросы — в {file}', { file: b.asked.file }))}">`
       + `<span>${esc(T('asked.cap', 'Поиск по смыслу: просили {n}, не нашли {m}', { n: b.asked.asked, m: b.asked.missed }))}</span></div>`;
-    // Предел сессий проекта (t689): занято сейчас и список 1…top. Главная часть до t689 slots не шлёт — строки нет.
+    // The project session limit (t689): busy now and the list 1…top. The main part did not send slots before t689, so no row.
     const sessAt = html.length;
     if (b.slots && b.phases.length) {
       const opts = Array.from({ length: Number(b.slots.top) || 8 }, (_, i) => i + 1).map((n) => `<option value="${n}"${n === b.slots.max ? ' selected' : ''}>${n}</option>`).join('');
       html += `<div class="lim" title="${esc(T('lim.title', 'Сколько карт проекта работают одновременно — и запущенные волной, и кнопкой «Запустить». Сверх предела карты волны ждут места'))}">`
         + `<span>${esc(T('lim.cap', 'Сессий одновременно: занято {used} из', { used: b.slots.used }))}</span><select data-do="lim">${opts}</select>`
-        // «В фоне» (t1060): агенты карт — в скрытых вкладках, у карты «Показать», готовая закрывается сама, экран — в .kermach/runs/<карта>-<время>.log.
+        // "In background" (t1060): card agents are in hidden tabs, a card has "Show", a finished one closes itself, the screen is in .kermach/runs/<card>-<time>.log.
         + `<label class="bgx" title="${esc(T('bg.title', 'Агент карты запускается в скрытой вкладке: в полосе её нет, у карты кнопка «Показать». Карта стала «готово» — вкладка закрывается сама, экран остаётся в .kermach/runs/<карта>-<время>.log'))}">`
         + `<input type="checkbox" data-do="bg"${bgOn ? ' checked' : ''}><span>${esc(T('bg.cap', 'в фоне'))}</span></label>`
-        // «Агент главной сессии» (t1485): на нём kermach roadmap start и кнопка «Новая главная сессия» открывают главную вкладку.
+        // "Main session agent" (t1485): kermach roadmap start and the "New main session" button open the main tab on it.
         + `<label class="bgx" title="${esc(T('mainAgent.title', 'На каком агенте открывается главная сессия: kermach roadmap start и кнопка «Новая главная сессия». Сообщения о картах идут во вкладку с пометкой «Главная» — её можно переставить из меню вкладки'))}">`
         + `<span>${esc(T('mainAgent.cap', 'главная:'))}</span><select data-do="magent">${(lists.AGENTS || ['claude', 'codex']).map((/** @type {string} */ a) => `<option value="${esc(a)}"${a === mainAg ? ' selected' : ''}>${esc(a)}</option>`).join('')}</select></label>`
-        // t2128: срок, через который вопрос карты от главной сессии уходит человеку. Записанный срок вне списка — своей строкой.
+        // t2128: the term after which a card question from the main session goes to the person. A saved term outside the list gets its own row.
         + `<label class="bgx" title="${esc(T('mainAsk.title', 'Вопрос карты сначала получает главная сессия. Не ответила за этот срок — вопрос уходит вам: уведомление и Telegram. Напоминание главной — через половину срока'))}">`
         + `<span>${esc(T('mainAsk.cap', 'вопрос мне через:'))}</span><select data-do="mainask">${[...new Set([...mainAskList, mainAsk])].sort((x, y) => x - y).map((n) => `<option value="${n}"${n === mainAsk ? ' selected' : ''}>${esc(T('mainAsk.opt', '{n} мин', { n }))}</option>`).join('')}</select></label></div>`;
     }
-    // Список «В фоне» (t1073): кто в скрытых вкладках, в каком состоянии, сколько идёт. Число скрытых — кнопка «в фоне: N» у «+» (t1061), здесь не повторяем.
+    // The "In background" list (t1073): who is in hidden tabs, in what state, how long it runs. The number of hidden tabs is the "in background: N" button at "+" (t1061), not repeated here.
     if (Array.isArray(b.bg) && b.phases.length) html += bgHtml(b.bg, Array.isArray(b.reviews) ? b.reviews : [], Array.isArray(b.grades) ? b.grades : []);
     if (html.length > sessAt) html = `${html.slice(0, sessAt)}<div class="box sess">${html.slice(sessAt)}</div>`;
     wItems = new Map();
@@ -1137,19 +1137,19 @@ function roadmapSetup(host) {
       const was = wItems.get(it.id);
       if (!was || wv.state === 'run' || was.state !== 'run') wItems.set(it.id, { ...it, state: wv.state, letter: wv.letter });
     }
-    // Выделенной карты больше нет в её фазе (перенесли, удалили) — выделение с неё снимается.
+    // The selected card is no longer in its phase (moved, deleted): the selection is cleared from it.
     if (sel.ids.size) {
       const fz = b.phases.find((/** @type {any} */ x) => x.id === sel.phase);
       for (const id of [...sel.ids]) if (!fz || !fz.cards.includes(id)) sel.ids.delete(id);
     }
-    // t1075: ошибки файлов (карта не показана) — красным. t1632: замечания (b.warnings) на экран не идут, их разбирает главная сессия на приёмке.
+    // t1075: file errors (a card is not shown) in red. t1632: warnings (b.warnings) do not go to the screen, the main session triages them at acceptance.
     if (b.errors.length) {
       html += `<div class="box errs"><div class="cap">${esc(T('errsCap', 'Файлы с ошибкой — не показаны: {n}', { n: b.errors.length }))}</div>`;
       for (const p of b.errors) html += `<div class="e"><b>${esc(p.file)}</b> — ${esc(p.reason)}</div>`;
       html += '</div>';
     }
-    // t1632: проверяющий сломан, а главной сказать не удалось — единственное, что человек видит из этих сведений.
-    // t2080: запись состояния карт отклоняется (main.js put) — человек видит это здесь, а не только в main.log.
+    // t1632: the checker is broken and the main session could not be told: this is the only thing a person sees from that data.
+    // t2080: a card state write is rejected (main.js put): the person sees it here, not only in main.log.
     if (b.writeRefused) html += `<div class="note warn writerefused">${esc(T('writeRefused', 'Программа не может сохранить состояние карт с {at}: файл состояния больше предела. Пока так, новые карты не запускаются, а отметки о запусках и проверках не сохраняются. Программа пробует снова каждые {sec} с. Что сделать: скажите об этом главной сессии — ей нужен файл {file} и строки «состояние карт не записано» в main.log.', b.writeRefused))}</div>`;
     if (b.graderDown) html += `<div class="note warn graderdown">${esc(T('graderDown', 'Карты не проверяются с {at}: проверяющий не запускается. Программа пробует снова раз в {min} мин. Главной сессии сказать не удалось.', b.graderDown))}</div>`;
     for (const f of b.phases) {
@@ -1172,9 +1172,9 @@ function roadmapSetup(host) {
         + `${waveButtons(f, cards, nsel)}${reportButtons(f, b)}</div>`;
       if (waveNote && waveNote.phase === f.id) html += `<div class="wnote">${esc(waveNote.text)}</div>`;
       else if (b.reports && b.reports[f.id] && b.reports[f.id].sumSt) html += `<div class="wnote">${esc(sumWord(b.reports[f.id].sumSt))}</div>`;
-      // Прерванная волна (t1422) видна и в свёрнутой фазе: окно открыли — сразу видно, что волну можно продолжить.
+      // An interrupted wave (t1422) is visible in a collapsed phase too: when the window opens, it is at once visible that the wave can be continued.
       for (const wv of Array.isArray(b.cut) ? b.cut : []) if (wv.phase === f.id) html += cutLine(wv);
-      // Проверка роадмапа (t1437) — и в свёрнутой фазе: волна из-за неё не стартовала.
+      // The roadmap check (t1437) is also in a collapsed phase: a wave did not start because of it.
       for (const e of Array.isArray(b.checks) ? b.checks : []) if (e.phase === f.id) html += checkLine(e);
       if (!fopen) { html += '</div>'; continue; }
       if (cards.length) html += `<div class="bar"><i style="width:${Math.round((done.length / cards.length) * 100)}%"></i></div>`;
@@ -1198,19 +1198,19 @@ function roadmapSetup(host) {
     body.innerHTML = html;
   };
 
-  // ——— Карта во всю панель (t512) ———
+  // ——— A card across the whole panel (t512) ———
   /**
-   * Открытая карта. base — значения полей из файла, на которых стоит форма (при открытии, после «Сохранить», после правки снаружи нетронутого поля).
-   * ext — значение в файле, которое разошлось с правкой человека: поле тронуто, а файл поменяли снаружи. Пока ext не пуст, «Сохранить» не пишет.
-   * notes — пометки над картой: clash и upd (файл изменился снаружи), err (запись не принята), gone (файла нет или он с ошибкой), leave (уйти с несохранённым),
-   * run — итог «Запустить» (t515): bad — вкладка не открылась, иначе усилие пропущено. starting — запуск идёт, кнопка неактивна.
+   * The open card. base is the field values from the file that the form stands on (at open, after "Save", after an outside edit of an untouched field).
+   * ext is the value in the file that diverged from the person edit: the field is touched and the file was changed outside. While ext is not empty, "Save" does not write.
+   * notes are marks above the card: clash and upd (the file changed outside), err (the write was not accepted), gone (no file or it has an error), leave (leave with unsaved changes),
+   * run is the "Run" result (t515): bad means the tab did not open, otherwise the effort is skipped. starting means the launch is going, the button is inactive.
    * @type {null | { id: string, file: string, base: Record<string, string>, ext: Record<string, string>,
    *   notes: { clash: string[], upd: string[], err: string, gone: string, leave: null | (() => void), run: { bad: boolean, text: string } | null }, saved: string, busy: boolean, starting: boolean }}
    */
   let cur = null;
   /**
-   * Строки блоков кода ``` — копия fences() из board.js (окну require недоступен), правило то же: блок закрывает ``` не короче открывшей, незакрытый — не блок.
-   * Расходиться с board.js нельзя: проба spikes\t621-save\probe сверяет обе на одном наборе. @param {string[]} lines
+   * Code block lines ```: a copy of fences() from board.js (the window cannot require it), the same rule: a block is closed by ``` no shorter than the opening one, an unclosed one is not a block.
+   * It must not diverge from board.js: the probe spikes\t621-save\probe checks both on one set. @param {string[]} lines
    */
   const codeLines = (lines) => {
     const out = lines.map(() => false);
@@ -1225,11 +1225,11 @@ function roadmapSetup(host) {
     }
     return out;
   };
-  /** Без пустых строк по краям и пробелов в конце, отступ первой строки остаётся — как edges() в board.js (t616). @param {string} s */
+  /** Without empty lines at the edges and trailing spaces, the indent of the first line stays, like edges() in board.js (t616). @param {string} s */
   const edges = (s) => s.replace(/^(?:[ \t]*\n)+/, '').trimEnd();
   /**
-   * Значение так, как оно прочтётся после записи (board.sameField, t621): строки блока ``` с отступом и пустыми, остальные без пробелов по краям,
-   * пустые вне блока — прочь, прочерк — пусто. «Сохранить» горит, только когда файл изменится. Одиночный \r — как \n: поле ввода сам делает из него \n (t636). @param {unknown} v
+   * The value as it will be read after writing (board.sameField, t621): lines of a ``` block with indent and empty ones, the others without edge spaces,
+   * empty ones outside a block removed, a dash means empty. "Save" is lit only when the file will change. A lone \r is like \n: the input field itself turns it into \n (t636). @param {unknown} v
    */
   const nv = (v) => {
     const raw = String(v === undefined || v === null ? '' : v).replace(/\r\n?/g, '\n').split('\n');
@@ -1237,7 +1237,7 @@ function roadmapSetup(host) {
     const s = raw.map((l, i) => (c[i] ? l : l.trim())).filter((l, i) => l || c[i]).join('\n');
     return /^[—–-]?$/.test(s.trim()) ? '' : edges(s);
   };
-  /** Значение поля в карте из board.js. @param {any} c @param {string} k */
+  /** The field value in a card from board.js. @param {any} c @param {string} k */
   const fileVal = (c, k) => String((RM_TEXT.some((f) => f.key === k) || RM_CLOSE.some((f) => f.key === k) ? c.fields[k] : c[k]) || '');
   const fieldName = (/** @type {string} */ k) => {
     if (k === 'status') return T('f.status', 'статус');
@@ -1247,7 +1247,7 @@ function roadmapSetup(host) {
     return f ? T(`f.${k}`, f.ru) : k;
   };
   const quote = (/** @type {string[]} */ ks) => ks.map((k) => `«${fieldName(k)}»`).join(', ');
-  /** Причины отказов board.js по code: pe — раздел паспорта, ce — поле карты (t607, t610). Части одного сообщения refuse (t623); одно поле — единственное число, два и больше — множественное (t630). @type {Record<string, Record<string, (f: string, many: boolean) => string>>} */
+  /** Reasons for board.js refusals by code: pe is a passport section, ce is a card field (t607, t610). Parts of one refuse message (t623); one field is singular, two or more plural (t630). @type {Record<string, Record<string, (f: string, many: boolean) => string>>} */
   const REFUSE = {
     pe: {
       fence: (fields, many) => (many ? T('pe.fenceOpenMany', 'в разделах {fields} не закрыты блоки кода ``` — закройте их', { fields })
@@ -1256,7 +1256,7 @@ function roadmapSetup(host) {
         : T('pe.heading', 'в разделе {fields} строка с # или ## вне блока кода ``` — уберите её или поставьте в блок кода', { fields })),
       hidden: (fields, many) => (many ? T('pe.hiddenMany', 'разделы {fields} оказались внутри блока кода — выше в passport.md ``` без пары, закройте блок в файле', { fields })
         : T('pe.hidden', 'раздел {fields} оказался внутри блока кода — выше в passport.md ``` без пары, закройте блок в файле', { fields })),
-      // Раздел только внутри блока ``` в паре (t622): ``` без пары нет, совет другой.
+      // A section only inside a ``` block in a pair (t622): there is no unpaired ```, the advice is different.
       boxed: (fields, many) => (many ? T('pe.boxedMany', 'разделы {fields} в passport.md только внутри блока кода ``` — если это не образец, уберите ``` вокруг в файле', { fields })
         : T('pe.boxed', 'раздел {fields} в passport.md только внутри блока кода ``` — если это не образец, уберите ``` вокруг в файле', { fields })),
     },
@@ -1272,8 +1272,8 @@ function roadmapSetup(host) {
     },
   };
   /**
-   * Отказ board.js с code — одно сообщение на языке программы: все плохие поля по видам через «;», хвост один раз (t615, t623); отказ без code — null.
-   * Поля одного вида — ««А», «Б» и «В»» (t630).
+   * A board.js refusal with code: one message in the program language: all bad fields by kind separated by ";", the tail once (t615, t623); a refusal without code is null.
+   * Fields of one kind are listed in quotes with "and" before the last (t630).
    * @param {any} r @param {'pe' | 'ce'} pre @param {(ks: string[]) => string} q
    */
   const refusal = (r, pre, q) => {
@@ -1288,11 +1288,11 @@ function roadmapSetup(host) {
   const inp =(/** @type {string} */ k) => /** @type {any} */ (cardEl.querySelector(`[data-k="${k}"]`));
   const getV = (/** @type {string} */ k) => { const e = inp(k); return k === 'human' ? e.dataset.v || '' : e.value; };
   const dirty = (/** @type {string} */ k) => !!cur && nv(getV(k)) !== nv(cur.base[k]);
-  /** Высота поля по тексту: без своей прокрутки, текст виден целиком. @param {HTMLTextAreaElement} e */
+  /** The field height by text: no own scroll, the text is fully visible. @param {HTMLTextAreaElement} e */
   const grow = (e) => { e.style.height = 'auto'; if (e.scrollHeight) e.style.height = `${e.scrollHeight + 2}px`; };
   const growAll = () => { for (const e of cardEl.querySelectorAll('textarea')) grow(/** @type {HTMLTextAreaElement} */ (e)); };
 
-  /** Подпись пункта списка. @param {string} k @param {string} v */
+  /** A list item label. @param {string} k @param {string} v */
   const optText = (k, v) => {
     if (k === 'status') return got(RM_STATUS, v) ? statusWord(v) : v;
     if (k === 'agent') {
@@ -1311,22 +1311,22 @@ function roadmapSetup(host) {
     }
     return v;
   };
-  /** Пункты списка: свои значения плюс значения из файла и формы, которых в списке нет. @param {string} k @param {string[]} vals */
+  /** List items: own values plus values from the file and the form that are not in the list. @param {string} k @param {string[]} vals */
   const fillOpts = (k, vals) => {
     const e = /** @type {HTMLSelectElement} */ (inp(k));
     const keep = e.value;
     const all = [...vals];
     for (const v of [keep, cur ? cur.base[k] : '', cur ? cur.ext[k] : undefined]) if (v !== undefined && !all.includes(v) && (v || k !== 'status')) all.push(v);
-    // Агент без задания при запуске — пункт неактивен (t576): выбрать его нельзя. Агент из файла карты и выбранный сейчас — активны, значение видно как есть.
+    // An agent without a task at launch: the item is inactive (t576): it cannot be chosen. An agent from the card file and the one chosen now are active, the value is visible as it is.
     const dis = (/** @type {string} */ v) => (k === 'agent' && v && v !== keep && !(cur && cur.base[k] === v) && readyOf(v) && !(/** @type {any} */ (readyOf(v))).prompt ? ' disabled' : '');
     e.innerHTML = all.map((v) => `<option value="${esc(v)}"${dis(v)}>${esc(optText(k, v))}</option>`).join('');
     e.value = keep;
   };
-  /** Агенты списка: встроенные и все готовые из системы, по порядку ядра. */
+  /** List agents: built-in and all ready from the system, in the core order. */
   const agentList = () => [...new Set([...lists.AGENTS, ...(lists.READY || []).map((a) => a.id)])];
-  /** Модели агента; модель ему не передаётся — только пустое значение (t576). @param {string} agent */
+  /** Agent models; if no model is passed to it, only the empty value (t576). @param {string} agent */
   const modelList = (agent) => ['', ...(agent && !tuneOf(agent).model ? [] : got(lists.MODELS, agent) || [])];
-  /** Усилия агента; агент не задан — все, какие знает программа; усилие не передаётся — только пустое. @param {string} agent */
+  /** Agent efforts; if the agent is not set, all the program knows; if effort is not passed, only the empty one. @param {string} agent */
   const effortList = (agent) => ['', ...(agent && !tuneOf(agent).effort ? [] : got(lists.EFFORTS, agent) || Object.keys(lists.EFFORT))];
   const paintOpts = () => {
     fillOpts('status', Object.keys(RM_STATUS));
@@ -1372,7 +1372,7 @@ function roadmapSetup(host) {
   const cardLabels = () => {
     if (!cur) return;
     const q = (/** @type {string} */ s) => /** @type {HTMLElement} */ (cardEl.querySelector(s));
-    // Подпись — куда ведёт «назад» (t748): фаза, «Входящие», «Решения и тупики» или доска.
+    // The label is where "back" leads (t748): a phase, "Inbox", "Decisions and dead ends" or the board.
     q('[data-act="back"]').textContent = `‹ ${srBack ? T('find.back', 'поиск') : fzBack || (ibBack ? T('inbox', 'Входящие') : ntBack ? T('nt.title', 'Заметки') : dcBack ? T('decs', 'Решения, тупики, договорённости') : T('back', 'роадмап'))}`;
     q('[data-act="back"]').title = srBack || fzBack || ibBack || ntBack || dcBack ? '' : T('backTitle', 'К списку фаз и карт');
     q('[data-act="prompt"]').textContent = T('prompt', 'Показать промпт');
@@ -1398,7 +1398,7 @@ function roadmapSetup(host) {
     paintOpts();
   };
 
-  /** Шапка карты, пометки статуса и зависимостей, решения — из последней доски. @param {any} c */
+  /** The card header, status and dependency marks, decisions: from the last board. @param {any} c */
   const paintCard = (c) => {
     if (!cur) return;
     const b = last && last.cards ? last : { cards: [], phases: [], decisions: [] };
@@ -1410,7 +1410,7 @@ function roadmapSetup(host) {
     const ph = c && c.phase ? b.phases.find((/** @type {any} */ f) => f.id === c.phase) : null;
     q('.crumb').textContent = `/ ${ph ? `${T('phase', 'Фаза {n}', { n: ph.num })} · ${ph.title || ph.id}` : c && c.phase ? c.phase : T('inbox', 'Входящие')}`;
     const st = getV('status');
-    // t1633: «готово» на проверке — пункт списка и значок говорят «проверяется». Значение пункта прежнее: файл карты не меняется.
+    // t1633: "done" on a check: the list item and the icon say "checking". The item value is the same: the card file does not change.
     const grading = !!(c && c.grading && st === 'готово');
     const m = grading ? RM_GRADING : got(RM_STATUS, st) || RM_STATUS['в очереди'];
     const si = q('.pill.st .si');
@@ -1424,7 +1424,7 @@ function roadmapSetup(host) {
     w.hidden = !(st === 'в очереди' && wait.length);
     w.textContent = T('waits', 'ждёт {ids}', { ids: wait.join(', ') });
     const link = (/** @type {string} */ id) => { const x = byId.get(id); return `<span class="dw"><span class="lnk" data-open="${esc(id)}">${esc(id)}</span>${x ? ` (${esc(shownWord(x))})` : ` (${esc(T('noCard', 'карты нет'))})`}</span>`; };
-    // t1375: ответ на вопрос карты «ждёт ответа» — та же команда answer плагина, что у kermach roadmap answer: раздел в карте и отпечаток для проверяющего.
+    // t1375: an answer to a card question "waits for an answer" is the same plugin answer command as kermach roadmap answer: a section in the card and a fingerprint for the checker.
     const ans = q('.ans');
     ans.hidden = !(c && c.status === 'ждёт ответа');
     q('.anscap').textContent = T('ans.cap', 'Ответ на вопрос карты');
@@ -1435,14 +1435,14 @@ function roadmapSetup(host) {
     q('.ansm').textContent = cur.ansMsg || '';
     q('.pill.dep').innerHTML = `${esc(T('dependsOn', 'зависит от:'))} ${deps.length ? deps.map(link).join(', ') : '—'}`;
     const rev = b.cards.filter((/** @type {any} */ x) => x.depends.includes(cur && cur.id)).map((/** @type {any} */ x) => x.id);
-    // Ступень следующего запуска (t832): её считает main.js той же функцией, что и запуск; окно только показывает c.next.
+    // The step of the next launch (t832): main.js counts it with the same function as the launch; the window only shows c.next.
     const nx = q('[data-step="next"]');
     const next = c && c.next && !(c.run && !c.run.gone) ? c.next : null;
-    // t1633: цена проверок — там же, когда строки следующего запуска нет.
+    // t1633: the check price is there too, when there is no next launch line.
     const gcost = !next && c && c.gradeCost && !c.grading ? T('gradeCostFull', 'Проверяющий: всего ≈{cost}, ответов {n}. На подписке это оценка, а не списание денег', { cost: costText(c.gradeCost), n: c.gradeCost.n }) : '';
     nx.hidden = !next && !gcost;
     nx.textContent = next ? T('nextRun', 'следующий запуск — попытка {n}, {m} {e}', { n: next.tries, m: next.model, e: optText('effort', next.effort) }) : gcost;
-    // pick: человек (t830) — модель назвал человек, повтор её не повышает. Снять — кнопкой, без правки файла.
+    // pick: human (t830): the model was named by a person, a retry does not raise it. Cleared by a button, without editing the file.
     const pk = q('[data-step="pick"]');
     const pick = !!c && String((c.extra && c.extra.pick) || '').trim().toLowerCase() === 'человек';
     pk.hidden = !pick;
@@ -1454,7 +1454,7 @@ function roadmapSetup(host) {
     q('.pill.rdep').innerHTML = `${esc(T('dependants', 'от неё зависит:'))} ${rev.length ? rev.map(link).join(', ') : '—'}`;
     const decs = (b.decisions || []).filter((/** @type {any} */ d) => d.card === (cur && cur.id));
     const day = (/** @type {string} */ s) => { const x = /^(\d{4})-(\d\d)-(\d\d)/.exec(s || ''); return x ? `${x[3]}.${x[2]}` : s || ''; };
-    // Строка обрезается многоточием (t859): пометки идут сразу за номером, чтобы не пропасть первыми; тема, пометки и суть целиком — в подсказке.
+    // The line is cut with an ellipsis (t859): marks go right after the number so they are not lost first; the topic, marks and gist in full are in the hint.
     q('.decs').innerHTML = decs.length
       ? decs.map((/** @type {any} */ d) => {
         const dm = [d.id, ...dMarks(d, day), day(d.date), d.agent].filter(Boolean).join(' · ');
@@ -1506,7 +1506,7 @@ function roadmapSetup(host) {
     /** @type {HTMLElement} */ (cardEl.querySelector('.saved')).textContent = any ? '' : cur.saved;
     paintRun();
   };
-  /** Почему «Запустить» неактивна; пусто — можно. Карта — из последней доски: статус и запуск — как в файле, а не в форме. */
+  /** Why "Run" is inactive; empty means it can run. The card is from the last board: the status and launch as in the file, not as in the form. */
   const runBlock = () => {
     if (!cur) return '-';
     const c = last && last.cards ? last.cards.find((/** @type {any} */ x) => x.id === (cur && cur.id)) : null;
@@ -1514,7 +1514,7 @@ function roadmapSetup(host) {
     if (cur.starting) return T('runStarting', 'Вкладка открывается…');
     if (inInbox(c)) return T('runInbox', 'Карты «Входящих» не запускаются: сначала перенесите карту в фазу');
     if (c.status === 'готово') return T('runDone', 'Карта готова');
-    // Агент из файла карты (t576): не установлен или выключен, не берёт задание при запуске — запуск не откроет вкладку, причина видна заранее.
+    // The agent from the card file (t576): not installed or disabled, does not take a task at launch: the launch will not open a tab, the reason is visible in advance.
     const ag = c.agent || 'claude';
     const ra = readyOf(ag);
     if (!ra) return T('runNoAgent', 'Агент {a} не установлен или выключен: «Настройки» → «Агенты…»', { a: ag });
@@ -1527,22 +1527,22 @@ function roadmapSetup(host) {
     if (!cur) return;
     const b = /** @type {HTMLButtonElement} */ (cardEl.querySelector('[data-act="run"]'));
     const why = runBlock();
-    // Карта «Входящих» не запускается (t516): кнопки нет совсем, а не серая. Перенесли в фазу — кнопка появится.
+    // An "Inbox" card is not launched (t516): there is no button at all, not a grey one. If moved into a phase, the button appears.
     const c = last && last.cards ? last.cards.find((/** @type {any} */ x) => x.id === (cur && cur.id)) : null;
     b.hidden = !!c && inInbox(c);
     b.disabled = !!why;
-    // Скрытая вкладка карты в работе (t1060): «Показать» вместо поиска её в полосе.
+    // A hidden card tab in work (t1060): "Show" instead of looking for it in the strip.
     const sh = /** @type {HTMLButtonElement} */ (cardEl.querySelector('[data-act="show"]'));
     if (sh) sh.hidden = !(c && c.run && !c.run.gone && c.run.hidden);
     b.title = why || T('runTitle', 'Открыть вкладку агента из карты в папке проекта. Первое сообщение — промпт карты, как в «Показать промпт»');
-    // «Запустить на кредитах» (t1358): только при сохранённом ключе «Кредиты API» (credits доски) и только у Claude — обёртка вкладки запускает claude.
+    // "Run on credits" (t1358): only with a saved "API credits" key (credits of the board) and only for Claude: the tab wrapper runs claude.
     const cr = /** @type {HTMLButtonElement} */ (cardEl.querySelector('[data-act="credits"]'));
     if (cr) {
       cr.hidden = b.hidden || !(last && last.credits) || (getV('agent') || 'claude') !== 'claude';
       cr.disabled = !!why;
       cr.title = why || T('runCreditsTitle', 'Как «Запустить», но вкладка «Claude Agent · кредиты»: платят API-кредиты, модель и потолок — из «Настройки» → «Кредиты API»');
     }
-    // t1522: «На кредиты» — карта «в очереди» агента claude, когда плагин «Кредиты» есть.
+    // t1522: "To credits" is a card "in queue" of the claude agent, when the "Credits" plugin exists.
     const tc = /** @type {HTMLButtonElement} */ (cardEl.querySelector('[data-act="toCredits"]'));
     if (tc) {
       const j = c && last.creditJobs ? last.creditJobs[c.id] : null;
@@ -1553,7 +1553,7 @@ function roadmapSetup(host) {
       if (tc.hidden) /** @type {HTMLElement} */ (cardEl.querySelector('.crform')).hidden = true;
     }
   };
-  /** Модель и усилие для форм «На кредиты»: значение «модель|усилие». */
+  /** Model and effort for the "To credits" forms: the value "model|effort". */
   const crEffName = (/** @type {string} */ e) => ({ низкое: T('eff.low', 'низкое'), среднее: T('eff.mid', 'среднее'), высокое: T('eff.high', 'высокое') })[/** @type {'низкое'} */ (e)] || e;
   const CR_PAIRS = [['sonnet', 'низкое'], ['sonnet', 'среднее'], ['sonnet', 'высокое'], ['opus', 'среднее'], ['opus', 'высокое'], ['haiku', 'низкое']];
   /** @param {string} model @param {string} effort */
@@ -1563,7 +1563,7 @@ function roadmapSetup(host) {
     const list = has ? CR_PAIRS : [[model, effort], ...CR_PAIRS];
     return list.map(([m, e]) => `<option value="${esc(`${m}|${e}`)}"${m === model && e === effort ? ' selected' : ''}>${esc(`${name(m)} · ${crEffName(e)}`)}</option>`).join('');
   };
-  /** Форма «Положить на кредиты» в карте: модель и усилие, потолок. */
+  /** The "Put on credits" form in a card: model and effort, a ceiling. */
   const crFormOpen = () => {
     if (!cur) return;
     const f = /** @type {HTMLElement} */ (cardEl.querySelector('.crform'));
@@ -1594,8 +1594,8 @@ function roadmapSetup(host) {
   };
 
   /**
-   * Новые значения из файла: нетронутое поле берёт их, тронутое остаётся как ввёл человек, а значение файла уходит в ext.
-   * Файл совпал с вводом — поле больше не тронуто. @param {any} c
+   * New values from the file: an untouched field takes them, a touched one stays as the person typed, and the file value goes into ext.
+   * If the file matches the input, the field is no longer touched. @param {any} c
    */
   const sync = (c) => {
     if (!cur) return;
@@ -1607,7 +1607,7 @@ function roadmapSetup(host) {
         cur.base[k] = fv;
         delete cur.ext[k];
         setV(k, fv);
-        // Статус записала сама программа по вкладке запуска (t551): это не правка снаружи, пометки нет.
+        // The status was written by the program itself from the launch tab (t551): it is not an outside edit, no mark.
         const own = k === 'status' && c.run && c.run.st === fv && c.run.at === c.at;
         if (!own && !n.upd.includes(k)) n.upd.push(k);
       } else if (nv(fv) === nv(getV(k))) {
@@ -1619,7 +1619,7 @@ function roadmapSetup(host) {
     n.upd = n.upd.filter((k) => !n.clash.includes(k));
   };
 
-  /** Доска пришла заново: карта на месте — сверить поля; пропала — пометка, ввод на месте. */
+  /** The board arrived again: if the card is in place, compare fields; if it vanished, a mark, the input stays. */
   const refreshCard = () => {
     if (!cur || !last || !last.cards) return;
     const c = last.cards.find((/** @type {any} */ x) => x.id === (cur && cur.id));
@@ -1641,7 +1641,7 @@ function roadmapSetup(host) {
     const c = last && last.cards ? last.cards.find((/** @type {any} */ x) => x.id === id) : null;
     if (!c) return;
     cur = { id, file: c.file, base: {}, ext: {}, notes: { clash: [], upd: [], err: '', gone: '', leave: null, run: null }, saved: '', busy: false, starting: false, answering: false, ansMsg: '' };
-    // t1197 (d211): главная часть смотрит файл открытой карты каждый круг — правка видна сразу, а не через очередь опроса большой доски.
+    // t1197 (d211): the main part looks at the open card file every round: an edit is visible at once, not through the polling queue of a big board.
     api('focus', id);
     cardEl.innerHTML = cardHtml();
     for (const k of RM_KEYS) cur.base[k] = fileVal(c, k);
@@ -1656,8 +1656,8 @@ function roadmapSetup(host) {
     growAll();
   };
   /**
-   * Промпт карты во всю панель (t514), вместо формы: номер, подпись и пометка каждой части, текст как уйдёт агенту.
-   * Собирает главная часть из файлов — несохранённые правки формы в него не попадают, об этом пометка сверху.
+   * The card prompt across the whole panel (t514), instead of the form: the number, label and mark of each part, the text as it goes to the agent.
+   * The main part assembles it from files: unsaved form edits do not get into it, a mark on top says so.
    */
   const paintPrompt = () => {
     if (!pv) return;
@@ -1691,13 +1691,13 @@ function roadmapSetup(host) {
     promptEl.innerHTML = html;
   };
   /**
-   * Шаблон вида работы карты (t604, экран 09) — на месте промпта, только чтение: раздел «## Шаблон: <вид>» как в файле и путь файла.
-   * Не правится здесь: шаблоны общие для всех проектов, правка из панели одного проекта поменяла бы промпт всех; свою копию человек кладёт сам (t547).
+   * The work kind template of a card (t604, screen 09) in place of the prompt, read only: the section "## Template: <kind>" as in the file and the file path.
+   * It is not edited here: templates are shared by all projects, an edit from one project panel would change the prompt of all; a person puts an own copy (t547).
    */
   const paintTemplate = () => {
     if (!pv) return;
     const t = pv.r && !pv.r.error ? pv.r.template : null;
-    // Промпт пересобрался с ошибкой, пока открыт шаблон (t627): шаблона нет — к промпту, там текст ошибки, а не пустой экран.
+    // The prompt was reassembled with an error while the template is open (t627): there is no template, go to the prompt, there is the error text, not an empty screen.
     if (!t) { pv.tpl = false; paintPrompt(); return; }
     const kind = t ? /** @type {any} */ (RM_KIND)[t.kind] : '';
     const kt = t ? (kind ? T(`kind.${kind}`, t.kind) : t.kind) : '';
@@ -1709,7 +1709,7 @@ function roadmapSetup(host) {
       if (!t.text) html += `<div class="note warn">${esc(T('tplNone', 'В файле шаблонов нет раздела «{head}».', { head: '## Шаблон: ' + t.kind }))}</div>`;
     }
     html += '</div></div>';
-    // t1237 (d231): общие правила (часть 1 промпта) свёрнутым блоком над шаблоном — сравнить без возврата в промпт.
+    // t1237 (d231): the general rules (part 1 of the prompt) as a collapsed block above the template: to compare without going back to the prompt.
     const rp = pv.r && pv.r.parts ? pv.r.parts.find((/** @type {any} */ x) => x.key === 'rules') : null;
     if (rp) html += `<details class="psec" data-part="rules"><summary class="phd"><span class="pn">${rp.n}</span><span class="pt">${esc(T('part.rules', rp.title))}</span>`
       + `<span class="pnote">${esc(T('pnote.rules', rp.note))}</span></summary><pre class="box">${esc(rp.text)}</pre></details>`;
@@ -1718,19 +1718,19 @@ function roadmapSetup(host) {
     promptEl.innerHTML = html;
   };
   /**
-   * Запросы prompt предпросмотра (t2003): новый не уходит, пока не пришёл ответ на прошлый, а от событий доски — не чаще раза в PROMPT_GAP.
-   * Раньше каждое событие board давало запрос, и на большой доске они шли один за другим и накладывались.
-   * busy — запрос в пути; again — пока он шёл, просили ещё: 'now' — открытие или смена карты, 'soon' — событие доски;
-   * at — когда ушёл последний запрос; timer — отложенный запрос от событий доски.
+   * Requests of the prompt preview (t2003): a new one does not go until the answer to the previous one came, and for board events no more often than once per PROMPT_GAP.
+   * Before, every board event gave a request, and on a big board they went one after another and overlapped.
+   * busy means a request is on its way; again means more was asked while it ran: 'now' is opening or a card change, 'soon' is a board event;
+   * at is when the last request went; timer is the deferred request from board events.
    * @type {{ busy: boolean, again: '' | 'now' | 'soon', at: number, timer: any }}
    */
   const pq = { busy: false, again: '', at: 0, timer: null };
   const PROMPT_GAP = 2000;
-  /** Собрать промпт открытой карты заново сразу: при открытии, смене карты, повторном открытии панели. Запрос в пути — следующий сразу после ответа. */
+  /** Reassemble the open card prompt at once: on open, on a card change, on reopening the panel. A request in flight: the next one right after the answer. */
   const loadPrompt = async () => {
     if (!pv || stopped) return;
     if (pq.busy) { pq.again = 'now'; return; }
-    // Запрос уходит сейчас и увидит все правки до него: отложенный от событий доски не нужен.
+    // The request goes now and will see all edits before it: the one deferred by board events is not needed.
     if (pq.timer) { clearTimeout(pq.timer); pq.timer = null; }
     pq.busy = true;
     pq.again = '';
@@ -1751,7 +1751,7 @@ function roadmapSetup(host) {
     if (again === 'now') loadPrompt();
     else if (again === 'soon') loadPromptSoon();
   };
-  /** Файлы доски поменялись: собрать заново не чаще раза в PROMPT_GAP; последнее событие пачки обязательно даёт запрос — иначе предпросмотр останется старым. */
+  /** The board files changed: reassemble no more often than once per PROMPT_GAP; the last event of a batch must give a request, or the preview stays old. */
   const loadPromptSoon = () => {
     if (!pv || stopped) return;
     if (pq.busy) { if (!pq.again) pq.again = 'soon'; return; }
@@ -1780,9 +1780,9 @@ function roadmapSetup(host) {
     const a = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (ev.target).closest('[data-pact]'));
     if (!a || !pv) return;
     if (a.dataset.pact === 'back') { closePrompt(); return; }
-    // Шаблон с экрана промпта (t604): та же панель, «‹ промпт» — к промпту той же карты.
+    // The template from the prompt screen (t604): the same panel, "‹ prompt" goes to the prompt of the same card.
     if (a.dataset.pact === 'template' || a.dataset.pact === 'tback') { pv.tpl = a.dataset.pact === 'template'; promptEl.scrollTop = 0; paintPrompt(); return; }
-    // Паспорт с экрана промпта (t579, экран 09): карта и промпт остаются открытыми, «назад» из паспорта — сюда.
+    // The passport from the prompt screen (t579, screen 09): the card and the prompt stay open, "back" from the passport comes here.
     if (a.dataset.pact === 'passport') { if (last && last.passport) { psBack = true; promptEl.hidden = true; openPassport(); } return; }
     if (a.dataset.pact === 'copy' && pv.r && !pv.r.error) {
       host.bridge.clipWrite(pv.r.text);
@@ -1791,35 +1791,35 @@ function roadmapSetup(host) {
     }
   });
 
-  // ——— Паспорт во всю панель (t569, экран 15): девять разделов по FORMAT.md; правка разделов (t513) ———
+  // ——— The passport across the whole panel (t569, screen 15): nine sections by FORMAT.md; section editing (t513) ———
   /**
-   * Открытый паспорт — как карта (t512). base — текст разделов из файла, на котором стоит форма; ext — текст файла, разошедшийся с правкой человека.
-   * notes — clash и upd (файл изменился снаружи), err (запись не принята), gone (файла нет или он с ошибкой), leave (уйти с несохранённым).
+   * The open passport is like a card (t512). base is the section text from the file that the form stands on; ext is the file text that diverged from the person edit.
+   * notes are clash and upd (the file changed outside), err (the write was not accepted), gone (no file or it has an error), leave (leave with unsaved changes).
    * @type {null | { base: Record<string, string>, ext: Record<string, string>,
    *   notes: { clash: string[], upd: string[], err: string, gone: string, leave: null | (() => void) }, saved: string, busy: boolean,
    *   lang: { want: string, busy: boolean, note: null | { kind: string, text: string } } }}
-   * lang (t1429) — смена языка доски: want — выбранный язык до подтверждения, note — итог или отказ.
+   * lang (t1429) is the board language change: want is the language chosen before confirmation, note is the result or refusal.
    */
   let ps = null;
-  /** Языки доски (t1429). Запасное название — на самом языке, как в списке «Язык программы»; словарь интерфейса может его заменить. */
+  /** Board languages (t1429). The fallback name is in the language itself, as in the "Program language" list; the interface dictionary may replace it. */
   const BOARD_LANGS = ['ru', 'uk', 'en', 'de'];
   const langName = (/** @type {string} */ c) => (c === 'ru' ? T('pl.ru', 'Русский') : c === 'uk' ? T('pl.uk', 'Українська') : c === 'en' ? T('pl.en', 'English') : c === 'de' ? T('pl.de', 'Deutsch') : c);
-  /** Паспорт открыт с экрана промпта карты (t579): «назад» ведёт в промпт, а не к доске. */
+  /** The passport is opened from the card prompt screen (t579): "back" leads to the prompt, not to the board. */
   let psBack = false;
   const PASS_KEYS = RM_PASSPORT.map((s) => s.key);
   /**
-   * Текст раздела для сравнения — так же сверяет main.js: без \r, пустых строк по краям и пробелов в конце; пустые строки внутри и отступ первой строки важны (t621).
-   * Одиночный \r — как \n: поле ввода сам делает из него \n, и нетронутый раздел иначе считался бы правкой (t600).
+   * The section text for comparison, checked the same way by main.js: without \r, empty lines at the edges and trailing spaces; empty lines inside and the indent of the first line matter (t621).
+   * A lone \r is like \n: the input field itself turns it into \n, and an untouched section would otherwise count as an edit (t600).
    * @param {unknown} v
    */
   const pnv = (v) => edges(String(v === undefined || v === null ? '' : v).replace(/\r\n?/g, '\n'));
-  /** Текст раздела в паспорте из board.js; раздела в файле нет — пусто. @param {any} p @param {string} k */
+  /** The section text in the passport from board.js; if the section is not in the file, empty. @param {any} p @param {string} k */
   const secVal = (p, k) => { const x = got(p && p.sections, k); return x ? String(x.text || '') : ''; };
   const secName = (/** @type {string} */ k) => { const s = RM_PASSPORT.find((x) => x.key === k); return s ? T(`pass.${k}`, s.ru) : k; };
   const pquote = (/** @type {string[]} */ ks) => ks.map((k) => `«${secName(k)}»`).join(', ');
   const pin = (/** @type {string} */ k) => /** @type {HTMLTextAreaElement} */ (passEl.querySelector(`textarea[data-s="${k}"]`));
   const pdirty = (/** @type {string} */ k) => !!ps && !!pin(k) && pnv(pin(k).value) !== pnv(ps.base[k]);
-  /** Каркас вида — один раз при открытии: ввод живёт в полях, перерисовка трогает только подписи и пометки. */
+  /** The view frame, once at open: input lives in the fields, a redraw touches only labels and marks. */
   const passHtml = () => '<div class="ctop"><div class="cbar"><span class="back" data-sact="back"></span><span class="ttl"></span><span class="pbadge"></span>'
     + `<span class="grow"></span><label class="plang"><span></span><select data-plang>${BOARD_LANGS.map((k) => `<option value="${k}">${esc(langName(k))}</option>`).join('')}</select></label><span class="saved"></span>`
     + '<span class="cbtns"><button type="button" class="btn pri" data-sact="save"></button></span></div><div class="notes"></div></div>'
@@ -1839,13 +1839,13 @@ function roadmapSetup(host) {
     sb.title = T('pe.saveTitle', 'Записать в passport.md разделы, которые вы поменяли. Остальные строки файла не меняются');
     sb.disabled = ps.busy || !any || !p;
     q('.cbar .saved').textContent = any ? '' : ps.saved;
-    // Язык доски (t1429): выбранный, но не подтверждённый язык держим в списке; иначе — язык из паспорта.
+    // Board language (t1429): a chosen but unconfirmed language stays in the list; otherwise the language from the passport.
     const pl = /** @type {HTMLSelectElement} */ (q('select[data-plang]'));
     q('.plang > span').textContent = T('pl.cap', 'Язык доски');
     pl.title = T('pl.title', 'На этом языке программа пишет в файлы доски статусы и подписи полей. Карты на любом из четырёх языков читаются всегда');
     pl.value = ps.lang.want || (last && last.lang) || 'ru';
     pl.disabled = ps.lang.busy || !p;
-    // Пустой раздел — по тому, что сейчас в поле: очистили — сразу жёлтый, вписали — уже нет.
+    // An empty section is by what is in the field now: if cleared, yellow at once; if filled, no longer.
     for (const s of RM_PASSPORT) {
       const box = q(`[data-sec="${s.key}"]`);
       const e = pin(s.key);
@@ -1855,7 +1855,7 @@ function roadmapSetup(host) {
       box.classList.toggle('clash', has);
       q(`[data-pt="${s.key}"]`).textContent = secName(s.key);
       const mark = /** @type {HTMLElement} */ (box.querySelector('.pnote'));
-      // Раздел спрятала ``` без пары (t614) или ``` в паре вокруг него (t622): он есть в файле, но внутри блока кода — «не заполнено» было бы неправдой.
+      // The section was hidden by an unpaired ``` (t614) or by a paired ``` around it (t622): it is in the file but inside a code block: "not filled" would be false.
       const hid = !!p && Array.isArray(p.hidden) && p.hidden.includes(s.key);
       mark.hidden = !empty && !hid;
       mark.textContent = `● ${!hid ? T('passNotFilled', 'не заполнено') : p.hiddenBy === 'pair' ? T('passBoxed', 'в файле только внутри блока кода ``` — если это не образец, уберите ``` вокруг')
@@ -1889,7 +1889,7 @@ function roadmapSetup(host) {
     }
     q('.notes').innerHTML = html;
   };
-  /** Новый паспорт из файла: нетронутый раздел берёт текст файла, тронутый остаётся, текст файла — в ext. Как sync у карты. @param {any} p */
+  /** A new passport from the file: an untouched section takes the file text, a touched one stays, the file text goes into ext. Like sync of a card. @param {any} p */
   const psync = (p) => {
     if (!ps) return;
     const n = ps.notes;
@@ -1933,7 +1933,7 @@ function roadmapSetup(host) {
     body.hidden = false;
     draw();
   };
-  /** Доска пришла заново: разделы сверить. Файла нет или он с ошибкой: без правок — назад к доске, с правками — пометка, ввод на месте. */
+  /** The board arrived again: compare sections. If the file is missing or has an error: without edits back to the board, with edits a mark, input stays. */
   const refreshPassport = () => {
     if (!ps) return;
     const p = last && last.passport;
@@ -1944,14 +1944,14 @@ function roadmapSetup(host) {
       : T('pe.goneNone', 'Файла passport.md больше нет в папке доски. Ваши правки на месте, но сохранить их некуда.');
     paintPassport();
   };
-  /** Уйти из паспорта: есть несохранённое — сначала спросить пометкой. @param {() => void} then */
+  /** Leave the passport: if there is unsaved text, ask first with a mark. @param {() => void} then */
   const pleave = (then) => {
     if (!ps || !PASS_KEYS.some(pdirty)) { then(); return; }
     ps.notes.leave = then;
     paintPassport();
     passEl.scrollTop = 0;
   };
-  /** «Сохранить»: в passport.md уходят только тронутые разделы; base — проверка, что их не поменяли снаружи. */
+  /** "Save": only touched sections go into passport.md; base checks they were not changed outside. */
   const psave = async () => {
     if (!ps || ps.busy) return;
     const ks = PASS_KEYS.filter(pdirty);
@@ -1973,12 +1973,12 @@ function roadmapSetup(host) {
     ps.busy = false;
     if (r && r.clash && r.item) { psync(r.item); ps.notes.err = ''; paintPassport(); return; }
     if (!r || r.error || !r.item) {
-      // Отказ board.js с code — своими словами на языке программы (t607), все плохие разделы (t615); набранное остаётся в полях.
+      // A board.js refusal with code is in own words in the program language (t607), all bad sections (t615); the typed text stays in the fields.
       ps.notes.err = refusal(r, 'pe', pquote) || T('saveFail', 'Не сохранено: {why}. Введённое на месте.', { why: (r && r.error) || '?' });
       paintPassport();
       return;
     }
-    // Записанное — новая основа сразу, до события board: иначе своя запись выглядела бы правкой снаружи.
+    // What was written is the new base at once, before the board event: otherwise an own write would look like an outside edit.
     for (const k of ks) ps.base[k] = secVal(r.item, k);
     ps.notes.err = '';
     ps.notes.leave = null;
@@ -2014,7 +2014,7 @@ function roadmapSetup(host) {
     else if (x === 'langGot') ps.lang.note = null;
     paintPassport();
   });
-  /** Неподтверждённая смена языка не уходит в файлы: правки разделов сначала сохранить — смена перепишет и passport.md. */
+  /** An unconfirmed language change does not go into the files: save the section edits first, the change will rewrite passport.md too. */
   const plangDirty = () => {
     if (!ps || !PASS_KEYS.some(pdirty)) return false;
     ps.lang.want = '';
@@ -2030,7 +2030,7 @@ function roadmapSetup(host) {
     if (ps.lang.want) plangDirty();
     paintPassport();
   });
-  /** «Сменить язык» (t1429): main.js переписывает слова формата во всех файлах доски; отказ — ни один файл не тронут. */
+  /** "Change language" (t1429): main.js rewrites the format words in all board files; on refusal no file is touched. */
   const plang = async () => {
     if (!ps || ps.lang.busy || !ps.lang.want) return;
     if (plangDirty()) { paintPassport(); return; }
@@ -2050,20 +2050,20 @@ function roadmapSetup(host) {
     paintPassport();
   };
 
-  // ——— Фаза во всю панель (t513, экран 12): цель, признаки готовности, здоровье, прогресс, карты фазы ———
+  // ——— A phase across the whole panel (t513, screen 12): goal, readiness signs, health, progress, phase cards ———
   /**
-   * Открытая фаза. seen — что видно в виде, строкой: изменилась не от своей записи — пометка upd.
-   * Признак пишется сразу щелчком, несохранённого нет. clash — признаки поменяли снаружи раньше, чем пришло событие: отметка не записана.
+   * The open phase. seen is what is visible in the view, as a string: if it changed not from an own write, a upd mark.
+   * A sign is written at once by a click, there is nothing unsaved. clash means the signs were changed outside before the event came: the mark is not written.
    * @type {null | { id: string, file: string, seen: string, notes: { clash: boolean, upd: boolean, err: string, gone: string }, busy: boolean, acc?: { busy: boolean, text: string, err: string } }}
    */
   let fz = null;
-  /** Карта открыта из вида фазы: «назад» с карты ведёт в фазу. */
+  /** A card is opened from the phase view: "back" from the card leads to the phase. */
   let fzBack = '';
   /** @param {any} f */
   const fzSeen = (f) => JSON.stringify([f.title, f.goal, f.status, f.health, f.healthWhy, f.healthBy, f.healthAt, f.criteria]);
   /**
-   * «Принять фазу» (t1394): все карты готовы, а фаза не готова — кнопка и неотмеченные признаки. Щелчок — текст kermach roadmap accept fN для главной сессии.
-   * Статус «готова» программа не ставит: его ставит человек или главная сессия после приёмки. @param {any} f @param {any[]} cards @param {any[]} done
+   * "Accept the phase" (t1394): all cards are done but the phase is not: a button and the unchecked signs. A click gives the text of kermach roadmap accept fN for the main session.
+   * The program does not set the status "done": a person or the main session sets it after acceptance. @param {any} f @param {any[]} cards @param {any[]} done
    */
   const acceptBox = (f, cards, done) => {
     if (!cards.length || done.length < cards.length || phDone(f)) return '';
@@ -2151,7 +2151,7 @@ function roadmapSetup(host) {
   };
   const hidePhase = () => { fz = null; phaseEl.hidden = true; phaseEl.textContent = ''; };
   const closePhase = () => { hidePhase(); body.hidden = false; draw(); };
-  /** Доска пришла заново: показать фазу как в файле; изменилась не от своей записи — пометка. Своя запись идёт — сверит её ответ. */
+  /** The board arrived again: show the phase as in the file; if it changed not from an own write, a mark. If an own write is going, its answer will compare. */
   const refreshPhase = () => {
     if (!fz) return;
     const f = fzPhase();
@@ -2167,7 +2167,7 @@ function roadmapSetup(host) {
     }
     paintPhase();
   };
-  /** Щелчок по признаку: в файл фазы уходит весь список, board.update меняет только строку с другой отметкой; base — список, который видел человек. @param {number} i */
+  /** A click on a sign: the whole list goes into the phase file, board.update changes only the line with a different mark; base is the list the person saw. @param {number} i */
   const toggleCrit = async (i) => {
     const f = fzPhase();
     if (!fz || fz.busy || !f || !f.criteria[i]) return;
@@ -2181,7 +2181,7 @@ function roadmapSetup(host) {
     const r = await api('update', id, { criteria: list }, { criteria: base });
     if (!fz || fz.id !== id) return;
     fz.busy = false;
-    // Ответ — фаза после разбора файла; карты фазы считает доска, их не трогаем.
+    // The answer is the phase after parsing the file; the phase cards are counted by the board, we do not touch them.
     const put = (/** @type {any} */ item) => { if (last && last.phases) last.phases = last.phases.map((/** @type {any} */ x) => (x.id === id ? { ...x, ...item, cards: x.cards } : x)); };
     if (r && r.clash && r.item) { put(r.item); fz.notes.clash = true; fz.notes.upd = false; }
     else if (!r || r.error || !r.item) {
@@ -2209,24 +2209,24 @@ function roadmapSetup(host) {
     if (!cur) { fzBack = ''; body.hidden = false; draw(); }
   });
 
-  // ——— «Входящие» во всю панель (t516, экран 11): карты без фазы — перенести в фазу (номер тот же) или закрыть ———
+  // ——— "Inbox" across the whole panel (t516, screen 11): cards without a phase: move into a phase (the number stays) or close ———
   /**
-   * Открытый экран. pick — фаза, выбранная у карты: доска перерисовывает экран на каждое событие, выбор не должен сбрасываться.
-   * busy — карты, у которых идёт запись. done — строки под списком «→ t33 · … перенесена в «…», номер тот же», пока экран открыт.
-   * err — запись не принята; clash — карту поменяли снаружи раньше, чем пришло событие: действие не записано. later — событие доски пришло, пока открыт список фаз (t711).
+   * The open screen. pick is the phase chosen at a card: the board redraws the screen on every event, the choice must not reset.
+   * busy are cards with a write in progress. done are the lines under the list, "→ t33 · … moved to a phase, the number is the same", while the screen is open.
+   * err means the write was not accepted; clash means the card was changed outside before the event came: the action is not written. later means a board event came while the phase list is open (t711).
    * @type {null | { pick: Map<string, string>, busy: Set<string>, done: string[], err: string, clash: string, later?: boolean }}
    */
   let ib = null;
-  /** Карта открыта из «Входящих»: «назад» с карты ведёт туда, с тем же выбором фаз и строками под списком. @type {typeof ib} */
+  /** A card is opened from "Inbox": "back" from the card leads there, with the same choice of phases and lines under the list. @type {typeof ib} */
   let ibBack = null;
   const phaseName = (/** @type {any} */ f) => `${T('phase', 'Фаза {n}', { n: f.num })} · ${f.title || f.id}`;
-  /** Фаза в списке по умолчанию: та, что идёт; нет такой — первая неготовая; все готовы — первая. */
+  /** The default phase in the list: the one in progress; if none, the first not done; if all are done, the first. */
   const defPhase = () => {
     const ps = last && last.phases ? last.phases : [];
     const f = ps.find((/** @type {any} */ x) => phStatus(x) === 'идёт') || ps.find((/** @type {any} */ x) => phStatus(x) !== 'готова') || ps[0];
     return f ? f.id : '';
   };
-  /** «2026-10-12 11:20» → «12.10 11:20», как в строке «нашёл claude в сессии t15 · 12.10 11:20». @param {string} s */
+  /** "2026-10-12 11:20" → "12.10 11:20", as in the line "found by claude in session t15 · 12.10 11:20". @param {string} s */
   const madeAt = (s) => { const x = /^(\d{4})-(\d\d)-(\d\d)(?:[ T](\d\d:\d\d))?/.exec(s || ''); return x ? `${x[3]}.${x[2]}${x[4] ? ` ${x[4]}` : ''}` : s || ''; };
   const paintInbox = () => {
     const st = ib;
@@ -2249,7 +2249,7 @@ function roadmapSetup(host) {
       const lc = like ? byId.get(like) : null;
       const busy = st.busy.has(c.id) ? ' disabled' : '';
       const mine = st.pick.get(c.id);
-      // Файл фазы карты с ошибкой (t709): своей фазы в списке нет — по умолчанию ничего не выбрано, «перенести» ждёт явного выбора.
+      // The card phase file has an error (t709): its own phase is not in the list, by default nothing is chosen, "move" waits for an explicit choice.
       const lost = got(last.lost, c.id);
       const sel = ps.some((/** @type {any} */ f) => f.id === mine) ? mine : lost ? '' : pick;
       const src = [c.source, madeAt(c.created)].filter(Boolean).join(' · ');
@@ -2265,17 +2265,17 @@ function roadmapSetup(host) {
           : T('ib.noPhase', 'Фаз пока нет: перенести некуда'))}">${esc(T('ib.move', 'перенести в фазу'))}</button>`
         + `<button type="button" class="btn cl" data-iclose="${id}"${busy} title="${esc(T('ib.closeTitle', 'Поставить карте статус «готово». Файл и номер остаются'))}">${esc(T('ib.close', 'закрыть'))}</button></div></div>`;
     }
-    // Закрытые из «Входящих» (t685): серые строки под списком, как готовые карты фазы; «скрыть сделанное» их прячет. Счётчики — только открытые (t516).
+    // Closed from "Inbox" (t685): grey lines under the list, like the done cards of a phase; "hide done" hides them. Counters are only open ones (t516).
     if (last && Array.isArray(last.cards) && Array.isArray(last.inbox)) {
       const ids = new Set(last.inbox);
-      // t1633: карта на проверке галочкой не прячется.
+      // t1633: a card on a check is not hidden by the checkbox.
       const shut = last.cards.filter((/** @type {any} */ c) => ids.has(c.id) && c.status === 'готово' && (!hideDone || c.grading)).reverse();
       if (shut.length) html += `<div class="box idone"><div class="cards">${shut.map((/** @type {any} */ c) => cardRow(c, byId)).join('')}</div></div>`;
     }
     for (const d of st.done) html += `<div class="moved"><b>→</b> ${esc(d)}</div>`;
     inboxEl.innerHTML = html;
   };
-  /** @param {typeof ib} [st] прежнее состояние экрана — при возврате с карты */
+  /** @param {typeof ib} [st] the previous screen state, on return from a card */
   const openInbox = (st = null) => {
     ib = st || { pick: new Map(), busy: new Set(), done: [], err: '', clash: '' };
     body.hidden = true;
@@ -2286,8 +2286,8 @@ function roadmapSetup(host) {
   const hideInbox = () => { ib = null; inboxEl.hidden = true; inboxEl.textContent = ''; };
   const closeInbox = () => { hideInbox(); body.hidden = false; draw(); };
   /**
-   * Перенос и закрытие — запись через update со сверкой base, как у формы карты: карту поменяли снаружи — не пишем (clash).
-   * Потом доска заново: карта уходит из списка, счётчик падает. @param {string} id @param {Record<string, string>} changes @param {Record<string, string>} base @param {string} done
+   * Move and close: a write through update with a base check, like the card form: if the card was changed outside, we do not write (clash).
+   * Then the board again: the card leaves the list, the counter drops. @param {string} id @param {Record<string, string>} changes @param {Record<string, string>} base @param {string} done
    */
   const ibWrite = async (id, changes, base, done) => {
     if (!ib || ib.busy.has(id)) return;
@@ -2309,16 +2309,16 @@ function roadmapSetup(host) {
     const c = last && last.cards ? last.cards.find((/** @type {any} */ x) => x.id === id) : null;
     const ps = last && last.phases ? last.phases : [];
     const sel = ib && ib.pick.get(id);
-    // Карта сломанной фазы (t709) — только в явно выбранную: фаза по умолчанию переписала бы её phase молча.
+    // A card of a broken phase (t709) goes only into an explicitly chosen one: the default phase would silently rewrite its phase.
     const f = ps.find((/** @type {any} */ x) => x.id === sel) || (got(last && last.lost, id) ? null : ps.find((/** @type {any} */ x) => x.id === defPhase()));
     if (!c || !f) return;
-    // base — фаза из файла как есть: у карты с несуществующей фазой (f9) она не пустая.
+    // base is the phase from the file as is: a card with a nonexistent phase (f9) has a non-empty one.
     ibWrite(id, { phase: f.id }, { phase: c.phase }, T('ib.moved', '{id} · {title} перенесена в «{phase}», номер тот же', { id, title: c.title || id, phase: phaseName(f) }));
   };
   const ibClose = (/** @type {string} */ id) => {
     const c = last && last.cards ? last.cards.find((/** @type {any} */ x) => x.id === id) : null;
     if (!c) return;
-    // closed ставит главная часть (update со status «готово»).
+    // closed is set by the main part (update with status "done").
     ibWrite(id, { status: 'готово' }, { status: c.status }, T('ib.closed', '{id} · {title} закрыта', { id, title: c.title || id }));
   };
   inboxEl.addEventListener('click', (ev) => {
@@ -2330,7 +2330,7 @@ function roadmapSetup(host) {
     if (mv) { ibMove(mv.dataset.imove || ''); return; }
     const cl = /** @type {HTMLElement | null} */ (t.closest('[data-iclose]'));
     if (cl) { ibClose(cl.dataset.iclose || ''); return; }
-    // Карта — по заголовку открытой или по серой строке закрытой (t685).
+    // The card is by the title of an open one or by the grey line of a closed one (t685).
     const op = /** @type {HTMLElement | null} */ (t.closest('[data-iopen], .idone .card[data-id]'));
     if (!op) return;
     ibBack = ib;
@@ -2345,8 +2345,8 @@ function roadmapSetup(host) {
     const mv = /** @type {HTMLButtonElement | null} */ (inboxEl.querySelector(`[data-imove="${CSS.escape(s.dataset.ipick)}"]`));
     if (mv && s.value && !ib.busy.has(s.dataset.ipick)) mv.disabled = false;
   });
-  // Список фаз открыт (t711): доска с событием не перерисовывает экран — иначе список закрылся бы и сбросил фокус.
-  // Отложенное рисуем, когда фокус ушёл со списка, но не посреди щелчка: новая кнопка под мышью съела бы click.
+  // The phase list is open (t711): the board with an event does not redraw the screen, or the list would close and reset focus.
+  // The deferred is drawn when focus left the list but not in the middle of a click: a new button under the mouse would eat the click.
   let ibDown = false;
   const inboxSoft = () => {
     const a = document.activeElement;
@@ -2356,7 +2356,7 @@ function roadmapSetup(host) {
   const ibFlush = () => { if (ib && ib.later && !ibDown) { ib.later = false; paintInbox(); } };
   inboxEl.addEventListener('focusout', () => setTimeout(ibFlush, 0));
   inboxEl.addEventListener('pointerdown', () => { ibDown = true; });
-  // Тот же отпуск кнопки снимает и задержку доски (t722, drawSoft ниже).
+  // The same button release also clears the board delay (t722, drawSoft below).
   const ibUp = () => {
     if (ibDown) setTimeout(() => { ibDown = false; ibFlush(); }, 0);
     if (bodyDown) setTimeout(() => { bodyDown = false; drawFlush(); }, 0);
@@ -2364,11 +2364,11 @@ function roadmapSetup(host) {
   document.addEventListener('pointerup', ibUp);
   document.addEventListener('pointercancel', ibUp);
 
-  // ——— «Проверить человеку» во всю панель (t1644): части строк «Не проверено человеком» файлов фаз. Источник — файл фазы, второго хранилища нет ———
+  // ——— "Check by a person" across the whole panel (t1644): parts of the "Not checked by a person" lines of phase files. The source is the phase file, there is no second storage ———
   /** @type {null | { ask: string, why: string, busy: Set<string>, err: string, later: boolean }} */
   let hm = null;
   let hmDown = false;
-  /** Набранную причину доска с событием не стирает: пока фокус в поле, перерисовка ждёт, значение живёт в hm.why. */
+  /** The typed reason is not erased by a board event: while focus is in the field, the redraw waits, the value lives in hm.why. */
   const paintHuman = () => {
     if (!hm) return;
     const st = hm;
@@ -2424,7 +2424,7 @@ function roadmapSetup(host) {
     hm.later = false;
     paintHuman();
   };
-  /** Текст части уходит с отметкой: файл поменялся и под номером другая часть — главная часть откажет. @param {string} id @param {'done' | 'skip'} action @param {string} why */
+  /** The part text goes with a mark: if the file changed and another part is under the number, the main part will refuse. @param {string} id @param {'done' | 'skip'} action @param {string} why */
   const humanWrite = async (id, action, why) => {
     const st = hm;
     const h = humanAll().find((/** @type {any} */ x) => x.id === id);
@@ -2478,18 +2478,18 @@ function roadmapSetup(host) {
   document.addEventListener('pointerup', hmUp);
   document.addEventListener('pointercancel', hmUp);
 
-  // ——— «Заметки» во всю панель (t1628): новые сверху, взятые и снятые — фильтром. «В карту» заводит карту во «Входящих» и пишет её номер в заметку ———
+  // ——— "Notes" across the whole panel (t1628): new on top, taken and dropped by a filter. "To card" creates a card in "Inbox" and writes its number into the note ———
   /**
-   * Открытый экран. type — фильтр: new, taken, dropped, all. sel — отмеченные заметки для одной карты. ask — заметка, у которой спрашиваем причину, why — её текст.
-   * open — заметки с развёрнутым текстом. made — строки «→ d1: карта t2 во „Входящих“», пока экран открыт. later — событие доски пришло, пока фокус в поле причины.
+   * The open screen. type is the filter: new, taken, dropped, all. sel are the notes marked for one card. ask is the note for which we ask the reason, why is its text.
+   * open are notes with expanded text. made are the lines "→ d1: card t2 in Inbox" while the screen is open. later means a board event came while focus is in the reason field.
    * @type {null | { type: string, sel: Set<string>, ask: string, why: string, open: Set<string>, busy: boolean, err: string, made: string[], later: boolean }}
    */
   let nt = null;
-  /** Карта открыта из «Заметок»: «назад» с карты ведёт туда, с тем же фильтром. @type {typeof nt} */
+  /** A card is opened from "Notes": "back" from the card leads there, with the same filter. @type {typeof nt} */
   let ntBack = null;
   let ntDown = false;
   const NT_TYPES = [['new', 'nt.new', 'новые'], ['taken', 'nt.taken', 'взятые'], ['dropped', 'nt.dropped', 'снятые'], ['all', 'nt.all', 'все']];
-  /** Текст заметки без пустой «Текст ошибки: —» и без строки причины: причина показана отдельно. @param {any} d */
+  /** The note text without an empty "Error text: —" and without the reason line: the reason is shown separately. @param {any} d */
   const noteText = (d) => shownText(d).split('\n').filter((l) => !/^Снята \(\d{4}-\d\d-\d\d\):/.test(l)).join('\n').trim();
   const paintNoteList = () => {
     if (!nt) return;
@@ -2497,7 +2497,7 @@ function roadmapSetup(host) {
     const all = notesAll();
     const fresh = all.filter(noteNew);
     const list = st.type === 'new' ? fresh : st.type === 'taken' ? all.filter((d) => !d.cancelled && d.taken) : st.type === 'dropped' ? all.filter((d) => d.cancelled) : all;
-    // Заметка ушла из новых (другая вкладка, агент) — отметка с неё снимается: иначе карта завелась бы и из неё.
+    // The note left the new ones (another tab, an agent): the mark is removed from it, otherwise a card would be created from it too.
     for (const id of [...st.sel]) if (!fresh.some((d) => d.id === id)) st.sel.delete(id);
     const off = st.busy ? ' disabled' : '';
     let html = `<div class="ctop"><div class="cbar"><span class="back" data-nact="back">‹ ${esc(T('back', 'роадмап'))}</span><span class="ttl">${esc(T('nt.title', 'Заметки'))}</span>`
@@ -2533,7 +2533,7 @@ function roadmapSetup(host) {
     const box = /** @type {HTMLInputElement | null} */ (notesEl.querySelector('[data-nwhy]'));
     if (box) box.value = st.why;
   };
-  /** @param {typeof nt} [st] прежнее состояние экрана — при возврате с карты */
+  /** @param {typeof nt} [st] the previous screen state, on return from a card */
   const openNotes = (st = null) => {
     nt = st || { type: 'new', sel: new Set(), ask: '', why: '', open: new Set(), busy: false, err: '', made: [], later: false };
     body.hidden = true;
@@ -2555,7 +2555,7 @@ function roadmapSetup(host) {
     nt.later = false;
     paintNoteList();
   };
-  /** Одна карта из заметок: второй щелчок вернёт ту же карту, новой не будет (board.noteCard). @param {string[]} ids */
+  /** One card from notes: a second click returns the same card, there will be no new one (board.noteCard). @param {string[]} ids */
   const noteTake = async (ids) => {
     const st = nt;
     if (!st || st.busy || !ids.length) return;
@@ -2635,37 +2635,37 @@ function roadmapSetup(host) {
   document.addEventListener('pointerup', ntUp);
   document.addEventListener('pointercancel', ntUp);
 
-  // ——— «Решения и тупики» во всю панель (t517, экран 16): записи d<N>.md с фильтром по виду, карте и файлу ———
+  // ——— "Decisions and dead ends" across the whole panel (t517, screen 16): d<N>.md records with a filter by kind, card and file ———
   /**
-   * Открытый экран: вид («all», «решение», «тупик», «договорённость»), строки фильтра карты и файла — часть заголовка карты или пути, без учёта регистра.
-   * Поля ввода рисуются один раз при открытии: на каждое событие доски перерисовывается только список, иначе ввод теряет фокус.
-   * from — экран открыт щелчком по решению на карте (t690): её номер и прежние «назад» карты.
-   * one, sq — запись открыта из поиска (t1100): показана только она, «назад» — к поиску с текстом sq.
+   * The open screen: the kind ("all", decision, dead end, agreement), the card and file filter lines are part of a card title or path, case-insensitive.
+   * The input fields are drawn once at open: on every board event only the list is redrawn, or the input loses focus.
+   * from means the screen was opened by a click on a decision in a card (t690): its number and the earlier "back" of the card.
+   * one, sq mean a record opened from search (t1100): only it is shown, "back" goes to the search with text sq.
    * @type {null | { type: string, card: string, file: string, one?: string, sq?: string, from?: { id: string, fz: string, ib: any, dc: any, sr?: string } }}
    */
   let dc = null;
-  /** Карта открыта из списка решений: «назад» с карты ведёт туда, с тем же фильтром. @type {typeof dc} */
+  /** A card is opened from the decision list: "back" from the card leads there, with the same filter. @type {typeof dc} */
   let dcBack = null;
   const DC_TYPES = [['all', 'decsAll', 'все'], ['решение', 'decsDec', 'решения'], ['тупик', 'decsDead', 'тупики'], ['договорённость', 'decsPact', 'договорённости'], ['wrong', 'decsWrong', 'посмотреть'], ['patt', 'decsPatt', 'паттерны']];
-  /** Кандидат в паттерн с центром id (t1005, main.js patternC) или undefined. @param {string} id */
+  /** A pattern candidate with center id (t1005, main.js patternC) or undefined. @param {string} id */
   const candOf = (id) => (last && Array.isArray(last.patternC) ? last.patternC : []).find((/** @type {any} */ c) => c.id === id);
   const decsShown = () => {
     const st = dc;
     if (!st) return [];
     const q = (/** @type {string} */ s) => s.trim().toLowerCase();
     const card = q(st.card), file = q(st.file);
-    // Номер целиком («t12» или «12», кончается цифрой) — только эта карта, иначе «t12» находит и t120 (t747); часть («t», «t1-») — по вхождению.
+    // A whole number ("t12" or "12", ends with a digit) means only this card, otherwise "t12" finds t120 too (t747); a part ("t", "t1-") is by inclusion.
     const whole = /\d$/.test(card), digits = /^\d+$/.test(card);
     const hit = (/** @type {string} */ c) => (!whole ? c.includes(card) : digits ? c.replace(/^\D+/, '') === card : c === card);
     return (last && last.decisions ? last.decisions : [])
-      // Заметки — на своём экране (t1628); здесь только запись по номеру и записи одной карты.
+      // Notes are on their own screen (t1628); here only the record by number and the records of one card.
       .filter((/** @type {any} */ d) => (d.type !== 'заметка' || st.one || card) && (!st.one || d.id === st.one) && (st.type === 'all' || d.type === st.type || (st.type === 'wrong' && isWrong(d)) ||(st.type === 'patt' && (d.type === 'паттерн' || !!candOf(d.id))))
         && (!card || hit((d.card || '').toLowerCase()))
         && (!file || d.files.some((/** @type {string} */ f) => f.toLowerCase().includes(file))))
-      // Новые сверху: по дате, при равной — по номеру.
+      // New on top: by date, on a tie by number.
       .sort((/** @type {any} */ a, /** @type {any} */ z) => (z.date || '').localeCompare(a.date || '') || z.num - a.num);
   };
-  /** Строка «похожа на dN» с кнопкой «объединить» (t835): пометку ставит главная часть (alikeD), сливает только человек. @param {any} d */
+  /** The line "similar to dN" with a "merge" button (t835): the mark is set by the main part (alikeD), only a person merges. @param {any} d */
   const likeRow = (d) => {
     const to = got(last && last.alikeD, d.id);
     const old = to && (last.decisions || []).find((/** @type {any} */ x) => x.id === to);
@@ -2675,42 +2675,42 @@ function roadmapSetup(host) {
     const busy = sure && !!mergeAsk && !!mergeAsk.busy;
     return `<div class="dlike"><span class="lt" title="${esc(T('dc.likeTitle', 'Текст похож на {id}: «{title}». Возможно, это та же причина, записанная ещё раз', { id: to, title: old.title || to }))}">`
       + `${esc(T('dc.like', 'похожа на {id}: {title}', { id: to, title: old.title || to }))}</span>`
-      // t1030: dN уже в утверждённом паттерне — повтор дописывают в паттерн, а не в dN.
+      // t1030: dN is already in an approved pattern: the repeat is appended to the pattern, not to dN.
       + (pat ? `<span class="dinp" title="${esc(T('dc.inPatTitle', '{id} уже собрана в утверждённый паттерн {p}: повтор лучше дописать в {p}', { id: to, p: pat }))}">`
         + `${esc(T('dc.inPat', '{id} в паттерне {p}', { id: to, p: pat }))}</span>` : '')
       + `<button type="button" data-dmerge="${esc(d.id)}" data-into="${esc(to)}" class="${sure ? 'sure' : ''}"${busy ? ' disabled' : ''}`
       + ` title="${esc(T('dc.mergeTitle', 'Дописать эту запись в {id}: её карта попадёт в «повторы», текст — в конец {id}, файл {self} удалится', { id: to, self: d.id }))}">`
       + `${esc(sure ? T('dc.mergeSure', 'точно объединить?') : T('dc.merge', 'объединить'))}</button>`
-      // t969: второй кнопкой — проба t835 берёт первую. Один щелчок: пишет одну строку шапки, откат — убрать номер из differs.
+      // t969: as the second button: the t835 probe takes the first. One click: writes one header line, the rollback is removing the number from differs.
       + `<button type="button" class="dnot" data-ddiffer="${esc(d.id)}" data-other="${esc(to)}"${differBusy === d.id ? ' disabled' : ''}`
       + ` title="${esc(T('dc.differTitle', 'Это другая причина: пометка уйдёт, в шапку {self} допишется differs: {id}. Вернуть — убрать {id} из differs в файле', { id: to, self: d.id }))}">`
       + `${esc(T('dc.differ', 'не похоже'))}</button></div>`
-      // t937: строки «Причина:» обеих записей — половина пар «похожа» про разные причины (t835b: 10 из 32 на t881), по названию не видно.
+      // t937: the "Cause:" lines of both records: half of the "similar" pairs are about different causes (t835b: 10 of 32 on t881), the title does not show it.
       + `<div class="dwhy">${[d, old].map((x) => { const [why, alt] = cause(x); return `<div data-why="${esc(x.id)}"${alt ? ` class="alt" title="${esc(T('dc.altCause', 'строки «Причина:» нет — показана другая строка записи'))}"` : ''}><b>${esc(x.id)}</b> ${esc(why || T('dc.noCause', 'строки «Причина:» нет'))}</div>`; }).join('')}</div>`;
   };
   /**
-   * Строка «Причина:» записи без подписи. Её нет — t966: «Симптом:» или «Текст ошибки:» с подписью, иначе первая строка записи
-   * (у старых записей суть в «Решение:» или без подписи; на t881 у 16 из 90 записей пар нет ни причины, ни симптома). Второе — «не причина».
+   * The "Cause:" line of a record without the label. If there is none, t966: "Symptom:" or "Error text:" with the label, otherwise the first line of the record
+   * (old records have the gist in "Decision:" or without a label; on t881 16 of 90 record pairs have neither cause nor symptom). The second is "not a cause".
    * @param {any} x @returns {[string, boolean]}
    */
   const cause = (x) => {
-    // t1292: пустая «Текст ошибки: —» — не причина и не первая строка (shownText, t1291); прочерк в «Симптом:» — тоже.
+    // t1292: an empty "Error text: —" is not a cause and not the first line (shownText, t1291); a dash in "Symptom:" too.
     const lines = shownText(x).split('\n').map((l) => l.trim()).filter((l) => l && !/^Симптом:\s*[—-]?$/.test(l));
     const why = lines.find((l) => /^Причина:\s*\S/.test(l));
     if (why) return [why.replace(/^Причина:\s*/, ''), false];
     const s = lines.find((l) => /^(?:Симптом|Текст ошибки):\s*\S/.test(l)) || lines[0] || '';
     return [s.length > CAUSE_ALT_MAX ? `${s.slice(0, CAUSE_ALT_MAX).trimEnd()}…` : s, !!s];
   };
-  /** Кнопка «сделать договорённостью» (t960) — у решения «Правило работы: …»: агент заводит правило решением, тип меняет человек (t925). @param {any} d */
+  /** The "make an agreement" button (t960): for a decision "Working rule: …": an agent creates a rule as a decision, a person changes the type (t925). @param {any} d */
   const pactRow = (d) => (d.type !== 'решение' || !/^Правило работы:/.test(d.title || '') ? ''
     : `<div class="dpact"><button type="button" data-dpact="${esc(d.id)}"${pactBusy === d.id ? ' disabled' : ''}`
       + ` title="${esc(T('dc.pactTitle', 'Утвердить правило: в шапку {id} — type: {pact} и agent: {human}, запись пойдёт в «Свежее» каждой карты. Вернуть — type: {dec} и agent: {agent} в файле',
-        // Значения полей файла — по-русски на любом языке окна: их читает board.js.
+        // The file field values are Russian in any window language: board.js reads them.
         { id: d.id, agent: d.agent || '—', pact: 'договорённость', human: 'человек', dec: 'решение' }))}">`
       + `${esc(T('dc.pact', 'сделать договорённостью'))}</button></div>`);
   /**
-   * «Переносимый вывод» и stack (t990): причина в чужом коде (тема, плагин, библиотека — t988). Раздела в d.text нет, board.js отдаёт его в d.portable.
-   * Нет ни того, ни другого — блока нет. @param {any} d
+   * "Portable conclusion" and stack (t990): the cause is in foreign code (a theme, a plugin, a library, t988). There is no section in d.text, board.js gives it in d.portable.
+   * If there is neither, there is no block. @param {any} d
    */
   const portRow = (d) => {
     const stack = Array.isArray(d.stack) ? d.stack : [];
@@ -2720,8 +2720,8 @@ function roadmapSetup(host) {
       + '</div>' + (d.portable ? `<div class="dpt">${esc(d.portable)}</div>` : '') + '</div>';
   };
   /**
-   * «Посмотреть» (t987): строки «Неверно (tN): …» записи и кнопки «верна» / «отменить» — у записи, которую агент отметил «неверна» (t836).
-   * «Верна» снимает wrong (запись снова подаётся агентам), «отменить» ставит cancelled. Значения полей в подсказке — по-русски: их читает board.js. @param {any} d
+   * "To look at" (t987): the "Wrong (tN): …" lines of a record and the "right" / "cancel" buttons: for a record an agent marked "wrong" (t836).
+   * "Right" removes wrong (the record is given to agents again), "cancel" sets cancelled. The field values in the hint are Russian: board.js reads them. @param {any} d
    */
   const wrongRow = (d) => {
     if (!isWrong(d)) return '';
@@ -2729,16 +2729,16 @@ function roadmapSetup(host) {
     const off = wrongBusy === d.id ? ' disabled' : '';
     return `<div class="dwrong">${why.map((l) => `<div>${esc(l)}</div>`).join('')}<div class="dwb">`
       + `<button type="button" data-dwok="${esc(d.id)}"${off} title="${esc(T('dc.wrongOkTitle', 'Запись верна: из wrong в шапке {id} уйдут {list}, строки «{bad}» станут «{good}», агенты снова её получат. Прежние строки — в журнале программы',
-        // Слова строк файла — по-русски на любом языке окна: их пишет и читает board.js.
+        // The words of the file lines are Russian in any window language: board.js writes and reads them.
         { id: d.id, list: d.wrong.join(', '), bad: 'Неверно', good: 'Проверено человеком' }))}">`
       + `${esc(T('dc.wrongOk', 'верна'))}</button>`
       + `<button type="button" class="dnot" data-dwcancel="${esc(d.id)}"${off} title="${esc(T('dc.wrongCancelTitle', 'Запись неверна: в шапку {id} — cancelled с сегодняшней датой, агентам она больше не подаётся. Вернуть — убрать cancelled в файле', { id: d.id }))}">`
       + `${esc(T('dc.wrongCancel', 'отменить'))}</button></div></div>`;
   };
   /**
-   * Паттерн (t1005, план t845 раздел 4). У кандидата — «похоже на паттерн» и кнопки «собрать в паттерн» (карта во «Входящих», текст пишет агент) и «не паттерн».
-   * У записи type: паттерн — утвердил ли человек: агентам подаётся только утверждённый (patternOk — отпечаток текста в approved.json совпал).
-   * Значения полей файла в подсказках — по-русски на любом языке окна: их читает board.js. @param {any} d
+   * A pattern (t1005, plan t845 section 4). A candidate has "looks like a pattern" and the buttons "collect into a pattern" (a card in Inbox, the text is written by an agent) and "not a pattern".
+   * For a record of type pattern: whether a person approved it: only an approved one is given to agents (patternOk: the text fingerprint in approved.json matched).
+   * The file field values in hints are Russian in any window language: board.js reads them. @param {any} d
    */
   const pattRow = (d) => {
     const off = pattBusy === d.id ? ' disabled' : '';
@@ -2767,8 +2767,8 @@ function roadmapSetup(host) {
       + `${esc(T('dc.pNo', 'не паттерн'))}</button></div>`;
   };
   /**
-   * «Собрать в паттерн», «не паттерн», «утвердить» (t1005): команда главной части, потом доска заново.
-   * Слежения мало: повторное «утвердить» после правки пишет в шапку тот же approved: — файл не меняется, а утверждение есть только в approved.json.
+   * "Collect into a pattern", "not a pattern", "approve" (t1005): a main part command, then the board again.
+   * The watch is not enough: a repeated "approve" after an edit writes the same approved: into the header, the file does not change, and the approval exists only in approved.json.
    * @param {string} id @param {'patternMake' | 'patternNo' | 'patternOk'} cmd
    */
   const pattClick = async (id, cmd) => {
@@ -2783,13 +2783,13 @@ function roadmapSetup(host) {
     if (!mergeErr) await load();
     else if (dc) paintDecs();
   };
-  /** Длина строки вместо «Причины» (t966): «Решение:» старых записей — абзац на 400 знаков и больше. */
+  /** The line length instead of "Cause" (t966): the "Decision:" of old records is a paragraph of 400 characters or more. */
   const CAUSE_ALT_MAX = 200;
   const paintDecs = () => {
     const st = dc;
     if (!st) return;
     const all = last && last.decisions ? last.decisions : [];
-    // «Посмотреть» (t1153) — только когда есть записи «неверна»; фильтр на ней, а записей не осталось, — «все».
+    // "To look at" (t1153) only when there are "wrong" records; if the filter is on it and no records are left, "all".
     const anyWrong = all.some(isWrong);
     if (!anyWrong && st.type === 'wrong') st.type = 'all';
     const list = decsShown();
@@ -2798,7 +2798,7 @@ function roadmapSetup(host) {
     for (const b of decsEl.querySelectorAll('[data-dtype]')) b.classList.toggle('on', /** @type {HTMLElement} */ (b).dataset.dtype === st.type);
     const wb = /** @type {HTMLElement | null} */ (decsEl.querySelector('[data-dtype="wrong"]'));
     if (wb) wb.hidden = !anyWrong;
-    // «Паттерны» (t1005) — только когда на доске есть паттерн или кандидат.
+    // "Patterns" (t1005) only when the board has a pattern or a candidate.
     const pb = /** @type {HTMLElement | null} */ (decsEl.querySelector('[data-dtype="patt"]'));
     if (pb) pb.hidden = !all.some((/** @type {any} */ d) => d.type === 'паттерн') && !(last && Array.isArray(last.patternC) && last.patternC.length) && st.type !== 'patt';
     /** @type {Set<string>} */
@@ -2810,7 +2810,7 @@ function roadmapSetup(host) {
       const [cls, label] = dLabel(d);
       const ref = (d.card ? (cards.has(d.card) ? `<span class="lnk" data-dopen="${esc(d.card)}" title="${esc(T('dc.openTitle', 'Открыть карту {id}', { id: d.card }))}">${esc(d.card)}</span>` : `<span>${esc(d.card)}</span>`) : '')
         + d.files.map((/** @type {string} */ f) => `<span>${esc(f)}</span>`).join('');
-      // Пометки первыми (t859): строка обрезается с конца, пометки не должны пропасть.
+      // Marks first (t859): the line is cut at the end, the marks must not be lost.
       const dm = [...dMarks(d, day), day(d.date), d.agent].filter(Boolean).join(' · ');
       const dmFull = [...dMarks(d, day, true), day(d.date), d.agent].filter(Boolean).join(' · ');
       html += `<div class="box drec" data-id="${esc(d.id)}"><div class="dh" title="${esc(`${d.title || d.id}\n${dmFull}`)}"><span class="dt ${cls}">${esc(label)}</span>`
@@ -2822,7 +2822,7 @@ function roadmapSetup(host) {
     if (mergeErr) html = `<div class="note warn">${esc(mergeErr)}</div>` + html;
     /** @type {HTMLElement} */ (decsEl.querySelector('.dlist')).innerHTML = html;
   };
-  /** Шапка, поля ввода и переключатель — один раз; список — paintDecs. */
+  /** The header, input fields and switch: once; the list is paintDecs. */
   const decsFrame = () => {
     const st = dc;
     if (!st) return;
@@ -2834,7 +2834,7 @@ function roadmapSetup(host) {
       + '<div class="dlist"></div>';
     paintDecs();
   };
-  /** @param {typeof dc} [st] прежний фильтр — при возврате с карты */
+  /** @param {typeof dc} [st] the previous filter, on return from a card */
   const openDecs = (st = null) => {
     dc = st || { type: 'all', card: '', file: '' };
     body.hidden = true;
@@ -2844,7 +2844,7 @@ function roadmapSetup(host) {
   };
   const hideDecs = () => { dc = null; decsEl.hidden = true; decsEl.textContent = ''; };
   const closeDecs = () => { hideDecs(); body.hidden = false; draw(); };
-  /** Щелчок по решению на карте (t690): экран с фильтром по этой карте; «назад» — на карту, и её «назад» ведёт туда же, куда вёл. */
+  /** A click on a decision in a card (t690): a screen filtered by this card; "back" goes to the card, and its "back" leads where it led before. */
   const decsOfCard = () => {
     if (!cur) return;
     const from = { id: cur.id, fz: fzBack, ib: ibBack, dc: dcBack, sr: srBack, nt: ntBack };
@@ -2855,14 +2855,14 @@ function roadmapSetup(host) {
     fzBack = ''; ibBack = null; ntBack = null; dcBack = null; srBack = '';
     openDecs({ type: 'all', card: from.id, file: '', from });
   };
-  /** «Назад» с экрана, открытого с карты: карта и её цепочка «назад»; карты больше нет — по цепочке дальше. @param {NonNullable<NonNullable<typeof dc>['from']>} from */
+  /** "Back" from a screen opened from a card: the card and its "back" chain; if the card is gone, further along the chain. @param {NonNullable<NonNullable<typeof dc>['from']>} from */
   const backToCard = (from) => {
     hideDecs();
     fzBack = from.fz; ibBack = from.ib; ntBack = from.nt || null; dcBack = from.dc; srBack = from.sr || '';
     openCard(from.id);
     if (!cur) closeCard();
   };
-  /** Первый щелчок — «точно объединить?» на 3 с, второй — команда merge; доску после неё пришлёт слежение. @param {string} id @param {string} into */
+  /** The first click is "merge for sure?" for 3 s, the second is the merge command; the board after it is sent by the watch. @param {string} id @param {string} into */
   const mergeClick = async (id, into) => {
     if (!(mergeAsk && mergeAsk.id === id && mergeAsk.until > Date.now())) {
       mergeAsk = { id, until: Date.now() + 3000 };
@@ -2880,7 +2880,7 @@ function roadmapSetup(host) {
     mergeErr = r && r.error ? T('dc.mergeErr', 'Не объединено: {error}', { error: r.error }) : '';
     if (!stopped && dc) paintDecs();
   };
-  /** «Не похоже» (t969): команда differ; новую доску без пометки пришлёт слежение. @param {string} id @param {string} other */
+  /** "Not similar" (t969): the differ command; the new board without the mark is sent by the watch. @param {string} id @param {string} other */
   const differClick = async (id, other) => {
     if (differBusy) return;
     differBusy = id;
@@ -2891,7 +2891,7 @@ function roadmapSetup(host) {
     mergeErr = r && r.error ? T('dc.differErr', 'Не записано «не похоже»: {error}', { error: r.error }) : '';
     if (!stopped && dc) paintDecs();
   };
-  /** «Сделать договорённостью» (t960): команда pact; доску с новым типом пришлёт слежение. @param {string} id */
+  /** "Make an agreement" (t960): the pact command; the board with the new type is sent by the watch. @param {string} id */
   const pactClick = async (id) => {
     if (pactBusy) return;
     pactBusy = id;
@@ -2902,7 +2902,7 @@ function roadmapSetup(host) {
     mergeErr = r && r.error ? T('dc.pactErr', 'Не стала договорённостью: {error}', { error: r.error }) : '';
     if (!stopped && dc) paintDecs();
   };
-  /** «Верна» или «отменить» (t987): команда wrongOk / wrongCancel; новую доску пришлёт слежение. @param {string} id @param {'wrongOk' | 'wrongCancel'} cmd */
+  /** "Right" or "cancel" (t987): the wrongOk / wrongCancel command; the new board is sent by the watch. @param {string} id @param {'wrongOk' | 'wrongCancel'} cmd */
   const wrongClick = async (id, cmd) => {
     if (wrongBusy) return;
     wrongBusy = id;
@@ -2950,12 +2950,12 @@ function roadmapSetup(host) {
     paintDecs();
   });
 
-  // ——— Поиск карт и записей (t1100): поле над доской; пока в нём текст — список найденного вместо фаз ———
-  /** Карта или запись открыта из поиска: «назад» ведёт к списку найденного с тем же текстом. */
+  // ——— Search of cards and records (t1100): a field above the board; while it has text, a list of found items instead of phases ———
+  /** A card or record is opened from search: "back" leads to the found list with the same text. */
   let srBack = '';
-  /** Сколько строк рисуется в каждой группе: дальше — строка «показаны первые N из M». */
+  /** How many lines are drawn in each group: beyond that a line "first N of M shown". */
   const FIND_MAX = 100;
-  /** Текст для поиска по доске: один раз на каждую доску (WeakMap по объекту last), не на каждый ввод. @type {WeakMap<any, Map<string, string>>} */
+  /** The text for board search: once per board (a WeakMap by the last object), not per input. @type {WeakMap<any, Map<string, string>>} */
   const hayOf = new WeakMap();
   const hay = () => {
     let m = hayOf.get(last);
@@ -2967,8 +2967,8 @@ function roadmapSetup(host) {
     return m;
   };
   /**
-   * Найденное: номер целиком первым («142» — t142 и d142, «t142» — только карта), потом все слова в заголовке, потом в тексте.
-   * Без учёта регистра; несколько слов — все должны встретиться. Внутри ступени — новые сверху (больший номер).
+   * Found: the whole number first ("142" is t142 and d142, "t142" is only the card), then all words in the title, then in the text.
+   * Case-insensitive; with several words all must occur. Within a step new on top (a larger number).
    * @param {string} q @returns {{ cards: any[], decs: any[], words: string[] }}
    */
   const findAll = (q) => {
@@ -2989,7 +2989,7 @@ function roadmapSetup(host) {
       .sort((a, z) => a.r - z.r || z.x.num - a.x.num).map((o) => o.x);
     return { cards: pick(last.cards || [], 't'), decs: pick(last.decisions || [], 'd'), words };
   };
-  /** Текст с подсветкой совпавших слов, безопасно для HTML. @param {string} s @param {string[]} words */
+  /** The text with matched words highlighted, safe for HTML. @param {string} s @param {string[]} words */
   const marked = (s, words) => {
     if (!words.length || !s) return esc(s);
     const re = new RegExp(words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).sort((a, z) => z.length - a.length).join('|'), 'gi');
@@ -3001,7 +3001,7 @@ function roadmapSetup(host) {
     }
     return out + esc(s.slice(at));
   };
-  /** Кусок текста вокруг первого совпадения — когда слово нашлось не в заголовке. @param {string} text @param {string[]} words */
+  /** A piece of text around the first match, when the word was found not in the title. @param {string} text @param {string[]} words */
   const snippet = (text, words) => {
     const flat = String(text || '').replace(/\s+/g, ' ');
     const low = flat.toLowerCase();
@@ -3037,7 +3037,7 @@ function roadmapSetup(host) {
     html += more(decs.length);
     foundEl.innerHTML = html;
   };
-  /** Текст в поле — список найденного вместо доски; пусто — обычный вид. */
+  /** Text in the field: a list of found items instead of the board; empty means the usual view. */
   const runFind = () => {
     if (!findBox.value.trim()) { if (!foundEl.hidden) { foundEl.hidden = true; foundEl.textContent = ''; body.hidden = false; draw(); } return; }
     body.hidden = true;
@@ -3045,7 +3045,7 @@ function roadmapSetup(host) {
     paintFound();
     foundEl.scrollTop = 0;
   };
-  /** Вернуться к поиску с тем же текстом (с карты или записи). @param {string} q */
+  /** Return to the search with the same text (from a card or a record). @param {string} q */
   const openFind = (q) => { findBox.value = q; runFind(); };
   /** @param {HTMLElement} el */
   const foundOpen = (el) => {
@@ -3083,7 +3083,7 @@ function roadmapSetup(host) {
     if (ev.key === 'ArrowDown' && all[i + 1]) { ev.preventDefault(); /** @type {HTMLElement} */ (all[i + 1]).focus(); }
     if (ev.key === 'ArrowUp') { ev.preventDefault(); /** @type {HTMLElement} */ (all[i - 1] || findBox).focus(); }
   });
-  // Ctrl+F при фокусе в панели — курсор в поле поиска; на карте и других экранах поля нет — не перехватываем.
+  // Ctrl+F with focus in the panel puts the cursor in the search field; on a card and other screens there is no field, so we do not intercept it.
   panel.addEventListener('keydown', (ev) => {
     if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || ev.shiftKey || ev.code !== 'KeyF') return;
     if (body.hidden && foundEl.hidden) return;
@@ -3098,29 +3098,29 @@ function roadmapSetup(host) {
     cur = null;
     cardEl.hidden = true;
     cardEl.textContent = '';
-    // Открыли из поиска (t1100) — к списку найденного с тем же текстом.
+    // Opened from search (t1100): to the found list with the same text.
     const sq = srBack;
     srBack = '';
     if (sq) { fzBack = ''; ibBack = null; ntBack = null; dcBack = null; openFind(sq); return; }
-    // Карту открыли из вида фазы — назад в фазу; фазы больше нет — к доске.
+    // The card was opened from the phase view: back to the phase; if the phase is gone, to the board.
     const back = fzBack;
     fzBack = '';
     if (back && openPhase(back)) return;
-    // Открыли из «Входящих» (t516) — туда же, с выбором фаз и строками под списком.
+    // Opened from "Inbox" (t516): back there, with the choice of phases and the lines under the list.
     const ibs = ibBack;
     ibBack = null;
     if (ibs) { openInbox(ibs); return; }
     const nts = ntBack;
     ntBack = null;
     if (nts) { openNotes(nts); return; }
-    // Открыли из «Решений и тупиков» (t517) — туда же, с тем же фильтром.
+    // Opened from "Decisions and dead ends" (t517): back there, with the same filter.
     const dcs = dcBack;
     dcBack = null;
     if (dcs) { openDecs(dcs); return; }
     body.hidden = false;
     draw();
   };
-  /** Уйти с карты: есть несохранённое — сначала спросить пометкой. @param {() => void} then */
+  /** Leave a card: if there is unsaved text, ask first with a mark. @param {() => void} then */
   const leave = (then) => {
     if (!cur) { then(); return; }
     if (!RM_KEYS.some(dirty)) { then(); return; }
@@ -3151,7 +3151,7 @@ function roadmapSetup(host) {
     if (!cur || cur.id !== id) return;
     cur.busy = false;
     if (r && r.clash && r.item) {
-      // Файл поменяли снаружи раньше, чем пришло событие слежения: та же пометка, что и при событии, в файл ничего не ушло.
+      // The file was changed outside before the watch event came: the same mark as for the event, nothing went into the file.
       sync(r.item);
       cur.notes.err = '';
       paintCard(r.item);
@@ -3159,12 +3159,12 @@ function roadmapSetup(host) {
       return;
     }
     if (!r || r.error || !r.item) {
-      // Отказ board.js с code — своими словами (t610, t617); набранное остаётся в полях.
+      // A board.js refusal with code is in own words (t610, t617); the typed text stays in the fields.
       cur.notes.err = refusal(r, 'ce', quote) || T('saveFail', 'Не сохранено: {why}. Введённое на месте.', { why: (r && r.error) || '?' });
       paintNotes();
       return;
     }
-    // Записанное — новая основа формы сразу, до события board от слежения: иначе своя запись выглядела бы правкой снаружи.
+    // What was written is the new base of the form at once, before the board event from the watch: otherwise an own write would look like an outside edit.
     for (const k of ks) {
       const fv = fileVal(r.item, k);
       cur.base[k] = fv;
@@ -3175,17 +3175,17 @@ function roadmapSetup(host) {
     sync(r.item);
     const d = new Date();
     cur.saved = T('savedAt', 'сохранено {t}', { t: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` });
-    // Список панели — сразу с новым статусом; доска от слежения придёт следом и подтвердит.
+    // The panel list at once with the new status; the board from the watch will come next and confirm it.
     if (last && last.cards) last.cards = last.cards.map((/** @type {any} */ x) => (x.id === id ? { ...r.item, at: Date.now() } : x));
     draw();
     paintCard(r.item);
     paintNotes();
   };
 
-  /** «Запустить» (t515): вкладку открывает главная часть, окно её покажет само. Список и карта — с новым статусом сразу, до события слежения. */
-  /** Карты, чей ответ ещё пишется (ревью 2710b, М6): переживает закрытие и новое открытие карты, иначе второй щелчок пишет ответ дважды. @type {Set<string>} */
+  /** "Run" (t515): the main part opens the tab, the window will show it itself. The list and the card get the new status at once, before the watch event. */
+  /** Cards whose answer is still being written (review 2710b, M6): survives closing and reopening a card, otherwise a second click writes the answer twice. @type {Set<string>} */
   const answering = new Set();
-  /** Ответ человека (t1375): команда answer главной части пишет раздел в карту и отпечаток в answers.json; поле пустеет только после записи. */
+  /** A person answer (t1375): the main part answer command writes a section into the card and a fingerprint into answers.json; the field is emptied only after the write. */
   const answerCard = async () => {
     if (!cur || cur.answering || answering.has(cur.id)) return;
     const id = cur.id;
@@ -3202,12 +3202,12 @@ function roadmapSetup(host) {
     if (!r || r.error) cur.ansMsg = T('ans.fail', 'Не записано: {why}', { why: (r && r.error) || '?' });
     else {
       box.value = ''; grow(box);
-      // t1664: «Запустите карту снова» — только когда живой вкладки нет. Отправлено или ждёт — агент получит ответ сам.
-      // t1767: причина ожидания — кодом agent.code, слова на языке окна; без кода (старый main) — текст agent.why как есть.
+      // t1664: "Run the card again" only when there is no live tab. If sent or waiting, the agent gets the answer by itself.
+      // t1767: the wait reason is a code agent.code, words in the window language; without a code (an old main) the agent.why text as it is.
       const head = String(r.head || '').replace(/^## /, ''), ag = r.agent || {};
       const wy = ag.code === 'ask' ? T('ans.why.ask', 'агент показывает запрос разрешения или вопрос с вариантами, поэтому ответ ждёт: он уйдёт агенту, когда на запрос ответят. Ответить можно и в самой вкладке')
         : ag.code === 'typed' ? T('ans.why.typed', 'во вкладке агента набран текст — ответ уйдёт, когда поле опустеет') : String(ag.why || '');
-      // t2021: unsure — демон не ответил на запись в срок, ответ мог дойти. Не «запустите снова»: повтор дал бы его агенту дважды.
+      // t2021: unsure means the daemon did not answer the write in time, and the answer may have arrived. Not "run again": a repeat would give it to the agent twice.
       cur.ansMsg = ag.sent ? T('ans.sent', 'Ответ записан в карту ({head}) и отправлен агенту', { head })
         : ag.unsure ? T('ans.unsure', 'Ответ записан в карту ({head}). Дошёл ли он до агента, неизвестно: вкладка не подтвердила запись вовремя. Посмотрите вкладку, прежде чем отправлять снова; если ответ стоит в поле ввода без отправки — нажмите там Enter', { head })
         : ag.waiting ? T('ans.wait', 'Ответ записан в карту ({head}). Запускать карту не нужно: агент получит его сам{why}', { head, why: wy ? ` — ${wy}` : '' })
@@ -3217,7 +3217,7 @@ function roadmapSetup(host) {
   };
   const ab0 = () => { const b = /** @type {HTMLButtonElement | null} */ (cardEl.querySelector('[data-act="answer"]')); if (b) b.disabled = true; };
 
-  /** Снять pick: человек (t832): update пишет pick без значения, сверка — по значению в файле, как у «Сохранить». */
+  /** Remove pick: human (t832): update writes pick without a value, the check is by the value in the file, as for "Save". */
   const unpick = async () => {
     if (!cur || cur.busy) return;
     const id = cur.id;
@@ -3229,13 +3229,13 @@ function roadmapSetup(host) {
     if (!r || r.error || !r.item) cur.notes.err = r && r.clash ? T('unpickClash', 'Не снято: строку pick в файле карты уже поменяли') : T('saveFail', 'Не сохранено: {why}. Введённое на месте.', { why: (r && r.error) || '?' });
     else {
       cur.notes.err = '';
-      // Карта из ответа — сразу, до события слежения; ступень (next) придёт с доской.
+      // The card from the answer at once, before the watch event; the step (next) will come with the board.
       if (last && last.cards) last.cards = last.cards.map((/** @type {any} */ x) => (x.id === id ? { ...r.item, at: x.at, run: x.run } : x));
     }
     paintCard(last && last.cards ? last.cards.find((/** @type {any} */ x) => x.id === id) : null);
     paintNotes();
   };
-  /** @param {boolean} [credits] t1358: вкладка на кредитах API */
+  /** @param {boolean} [credits] t1358: a tab on API credits */
   const launch = async (credits) => {
     if (!cur || runBlock()) return;
     const id = cur.id;
@@ -3255,7 +3255,7 @@ function roadmapSetup(host) {
         last.cards = last.cards.map((/** @type {any} */ x) => (x.id === id ? { ...(r.item || x), at: Date.now(), run: { started: Date.now(), gone: false, hidden: !!r.hidden } } : x));
       }
       if (r.item) {
-        // Статус в форме — из файла, если человек его не трогал.
+        // The status in the form is from the file, if the person did not touch it.
         if (!dirty('status')) { cur.base.status = r.item.status; setV('status', r.item.status); }
       }
       draw();
@@ -3263,7 +3263,7 @@ function roadmapSetup(host) {
     paintCard(last && last.cards ? last.cards.find((/** @type {any} */ x) => x.id === id) : null);
     paintNotes();
   };
-  /** «Показать» (t1060): скрытая вкладка карты появляется в полосе; ответ главной части — новая доска событием. */
+  /** "Show" (t1060): a hidden card tab appears in the strip; the main part answer is a new board by event. */
   const showRun = async () => {
     if (!cur) return;
     const id = cur.id;
@@ -3289,7 +3289,7 @@ function roadmapSetup(host) {
     const t = /** @type {HTMLSelectElement} */ (ev.target);
     if (!cur || t.tagName !== 'SELECT') return;
     if (t.dataset.k === 'agent') {
-      // Другой агент: модель и усилие прежнего агента ему не подходят — по умолчанию.
+      // Another agent: the model and effort of the previous agent do not fit it: defaults.
       const m = getV('model');
       const e = getV('effort');
       fillOpts('model', modelList(t.value));
@@ -3345,11 +3345,11 @@ function roadmapSetup(host) {
     humanSoft();
     paintDecs();
     if (cur) { refreshCard(); growAll(); }
-    // Панель снова открыта: шаблон в ctx.dataDir или файлы доски могли поменяться, пока слежение было снято (t546).
+    // The panel is open again: the template in ctx.dataDir or the board files could have changed while the watch was off (t546).
     if (pv) loadPrompt();
   };
 
-  /** Правая колонка видна, пока в ней есть видимая панель: свою «Роадмап» уносит во вкладку — колонка пересчитывается. */
+  /** The right column is visible while it has a visible panel: its own "Roadmap" goes into a tab, so the column is recounted. */
   const paintRight = () => { host.right.hidden = ![...host.right.children].some((c) => !(/** @type {HTMLElement} */ (c)).hidden); };
   /** @param {boolean} on @param {boolean} [save] */
   const setOpen = (on, save = true) => {
@@ -3360,21 +3360,21 @@ function roadmapSetup(host) {
     if (save) api('setState', { open: on });
     if (on) load();
   };
-  /** Панель — в колонку: под «Файлами», если они там, иначе первой; видна, если открыта. Список Git ниже. */
+  /** The panel goes into the column: under "Files" if they are there, otherwise first; visible if open. The Git list is below. */
   const toRight = () => {
     const files = host.right.querySelector('#plugin-files-panel');
     host.right.insertBefore(panel, files ? files.nextSibling : host.right.firstChild);
     panel.hidden = !open;
   };
-  /** Панель переехала: колонка, строка слева, кнопка шапки; поля карты — по новой ширине. */
+  /** The panel moved: the column, the row on the left, the header button; card fields by the new width. */
   const moved = () => { paintRight(); paintRow(); paintFull(); if (cur) growAll(); };
-  /** Прокрутка частей панели (t601): перенос узла в другое место обнуляет scrollTop — запомнить до переноса, вернуть, когда панель уже видна. */
+  /** Scroll of panel parts (t601): moving a node to another place resets scrollTop: remember before the move, restore when the panel is visible again. */
   const parts = [body, cardEl, promptEl, passEl, phaseEl, inboxEl, humanEl, notesEl, decsEl];
   const scrolls = () => parts.map((el) => el.scrollTop);
   const unscroll = (/** @type {number[]} */ s) => parts.forEach((el, i) => { if (s[i]) el.scrollTop = s[i]; });
-  /** «Во всё окно» (t526): панель — во вкладку «Роадмап · проект»; вкладка уже есть — показать её, второй не будет. */
-  // Открытая вкладка переживает перезапуск окна (t1106, как «Промпты» в t1103): место в полосе и «активна» — в localStorage окна для проекта.
-  // sid постоянный: в раскладке из нескольких частей окно находит вкладку по нему (findKey). Закрыли руками — запись снимается; остановка плагина её не трогает.
+  /** "Whole window" (t526): the panel goes into the tab "Roadmap · project"; if the tab exists, show it, there will not be a second. */
+  // An open tab survives a window restart (t1106, like "Prompts" in t1103): the strip place and "active" are in the window localStorage for the project.
+  // sid is permanent: in a multi-part layout the window finds the tab by it (findKey). If closed by hand, the entry is removed; stopping the plugin does not touch it.
   const SAVE_KEY = `kermach.roadmapTab:${host.project && host.project.path}`;
   /** @type {any} */
   let tabObj = null;
@@ -3395,7 +3395,7 @@ function roadmapSetup(host) {
       sid, kind: 'roadmap', title: tabTitle(), icon: 'grid', color: TAB_COLOR,
       pos: Number.isInteger(o.pos) ? o.pos : o.select ? undefined : Infinity,
       focus: () => panel.focus({ preventScroll: true }),
-      // Крестик вкладки, «свернуть» и остановка плагина: панель — обратно в колонку, ввод карты с ней. Вопроса нет: ничего не теряется.
+      // The tab cross, "collapse" and stopping the plugin: the panel goes back to the column, the card input with it. No question: nothing is lost.
       close: () => {
         if (tab && tab.sid === sid) { const sc = scrolls(); tab = null; tabObj = null; toRight(); moved(); unscroll(sc); }
         if (!stopped) { savedSig = ''; try { localStorage.removeItem(SAVE_KEY); } catch {} }
@@ -3418,19 +3418,19 @@ function roadmapSetup(host) {
     if (!(/** @type {HTMLElement} */ (ev.target).closest('[data-act="full"]'))) return;
     if (tab) closeFull(); else openFull();
   });
-  // Вкладку перетащили или сделали активной — запомнить.
+  // A tab was dragged or made active: remember it.
   if (host.pages) host.onTerminals(saveTab);
-  // Доска во вкладке — строка слева показывает вкладку, а не прячет панель.
+  // The board in a tab: the row on the left shows the tab, not hides the panel.
   row.onclick = () => { if (tab && host.pages) host.pages.show(tab.sid); else setOpen(!open); };
-  // Экраны «Входящих» и «Проверить человеку» — тоже (t685, t1644): закрытые под списком прячутся и возвращаются сразу.
+  // The "Inbox" and "Check by a person" screens too (t685, t1644): closed ones under the list hide and come back at once.
   hideBox.addEventListener('change', () => { hideDone = hideBox.checked; api('setState', { hideDone }); draw(); paintInbox(); paintHuman(); });
   /**
-   * «Составить роадмап» (t519), «Использовать существующий» и «Выбрать файл…» (t1603): вкладку открывает главная часть. Доска появится — слежение пришлёт её, пустой экран уйдёт сам.
+   * "Compose a roadmap" (t519), "Use an existing one" and "Pick a file…" (t1603): the main part opens the tab. When the board appears, the watch sends it and the empty screen goes by itself.
    * @param {'compose' | 'adopt' | 'pickPlan'} [how]
    */
   /**
-   * Причина отказа openTask на языке окна (t1610): main.js и prompt.js отдают why { k, v } рядом с русским error. Русское окно и неизвестный ключ — error как есть.
-   * @param {any} r ответ api
+   * The reason for an openTask refusal in the window language (t1610): main.js and prompt.js give why { k, v } next to the Russian error. A Russian window and an unknown key use error as it is.
+   * @param {any} r the api answer
    */
   const whyOf = (r) => {
     const e = (r && r.error) || '?';
@@ -3438,7 +3438,7 @@ function roadmapSetup(host) {
     if (I18n.lang() === 'ru' || !w || !Object.hasOwn(WHY, w.k)) return e;
     return WHY[w.k](w.v && typeof w.v === 'object' ? w.v : {});
   };
-  /** Имя вкладки задания в причине отказа (t1818): main.js шлёт bag (compose, newcard, orch) и русское of; неизвестный bag — of как есть. @param {any} v */
+  /** The task tab name in a refusal reason (t1818): main.js sends bag (compose, newcard, orch) and the Russian of; an unknown bag uses of as it is. @param {any} v */
   const whyTab = (v) => {
     const b = String((v && v.bag) || '');
     if (b === 'compose') return T('why.ofCompose', 'составления');
@@ -3446,7 +3446,7 @@ function roadmapSetup(host) {
     if (b === 'orch') return T('why.ofOrch', 'главной сессии');
     return String((v && v.of) || '');
   };
-  /** Первая половина longFile (t1818): c — long или cmd, what — «промпт» или «задание»; старый ответ без c — русская cause как есть. @param {any} v */
+  /** The first half of longFile (t1818): c is long or cmd, what is "prompt" or "task"; an old answer without c uses the Russian cause as it is. @param {any} v */
   const whyCause = (v) => {
     const what = v.what === 'промпт' ? T('why.whatPrompt', 'промпт') : T('why.whatTask', 'задание');
     if (v.c === 'long') return T('why.causeLong', '{what} {n} знаков длиннее {max}', { what, n: v.n, max: v.max });
@@ -3475,20 +3475,20 @@ function roadmapSetup(host) {
     if (comp.busy) return;
     comp.busy = true; comp.note = null; comp.how = how;
     draw();
-    // Язык окна (t1429) — язык новой доски: main.js запишет его в паспорт, когда агент его заведёт.
+    // The window language (t1429) is the language of the new board: main.js will write it into the passport when the agent creates it.
     const r = how === 'compose' ? await api('compose', T('composeTab', 'Роадмап · составить'), I18n.lang(), askFlag('compose'))
       : how === 'adopt' ? await api('adopt', T('adoptTab', 'Роадмап · готовый план'), I18n.lang())
         : await api('pickPlan', T('adoptTab', 'Роадмап · готовый план'), I18n.lang(), T('pickPlanTitle', 'Файл плана'));
     comp.busy = false;
     if (stopped) return;
-    // Окно выбора отменили: ни вкладки, ни строки под кнопками.
+    // The picker window was cancelled: no tab and no line under the buttons.
     if (r && r.canceled) { draw(); return; }
     if (r && r.load) {
       flagAsk.compose = true;
       comp.note = { bad: true, text: T('composeLoad', 'Стоит флаг нагрузки (СТОП-НАГРУЗКА.txt в папке проекта): ноутбук перегружен, вкладка запустит ещё один claude. Нажмите «Составить роадмап» ещё раз, чтобы открыть всё равно') };
       host.log('составить роадмап: стоит флаг нагрузки — показано предупреждение');
     } else if (r && r.sid) {
-      // Вкладка составления уже открыта (t568): её номер — в строке «составляется…», окно переходит на неё.
+      // The composing tab is already open (t568): its number is in the "composing…" line, the window goes to it.
       comp.sid = String(r.sid);
       comp.note = { bad: true, text: T('composeAlready', 'Вкладка составления уже открыта, показываю её.') };
       host.pages.show(comp.sid);
@@ -3501,7 +3501,7 @@ function roadmapSetup(host) {
     }
     draw();
   };
-  /** «Новая карта» (t818): вкладку открывает главная часть. Агент заведёт карту — слежение пришлёт доску, карта появится сама. */
+  /** "New card" (t818): the main part opens the tab. When the agent creates a card, the watch sends the board and the card appears by itself. */
   const newcardRun = async () => {
     if (nc.busy) return;
     nc.busy = true; nc.note = null;
@@ -3514,7 +3514,7 @@ function roadmapSetup(host) {
       nc.note = { bad: true, text: T('newcardLoad', 'Стоит флаг нагрузки (СТОП-НАГРУЗКА.txt в папке проекта): ноутбук перегружен, вкладка запустит ещё один claude. Нажмите кнопку «Новая карта» ещё раз, чтобы открыть всё равно') };
       host.log('новая карта: стоит флаг нагрузки — показано предупреждение');
     } else if (r && r.sid) {
-      // Вкладка новой карты уже открыта: окно переходит на неё, вторую не открываем.
+      // The new card tab is already open: the window goes to it, we do not open a second.
       nc.note = { bad: true, text: T('newcardAlready', 'Вкладка новой карты уже открыта, показываю её.') };
       host.pages.show(String(r.sid));
     } else if (!r || r.error || !r.session) {
@@ -3523,12 +3523,12 @@ function roadmapSetup(host) {
     } else {
       nc.note = { bad: false, text: T('newcardOpened', 'Вкладка открыта. Опишите агенту задачу: карта появится здесь, когда он её заведёт.') };
     }
-    // Строка над доской отслужила через 10 с: доска перерисовывается на каждую правку файлов, строка не должна висеть до закрытия окна.
+    // The line above the board has served after 10 s: the board is redrawn on every file edit, so the line must not hang until the window closes.
     clearTimeout(nc.timer);
     nc.timer = setTimeout(() => { nc.note = null; if (!stopped && open) draw(); }, 10000);
     draw();
   };
-  /** «Новая главная сессия» (t1423, Д8): команда start без итога — задание «Новая сессия». Вкладка уже открыта — переход на неё. */
+  /** "New main session" (t1423, D8): the start command without a result: the task "New session". If the tab is already open, go to it. */
   const orchRun = async () => {
     if (oc.busy) return;
     oc.busy = true; nc.note = null;
@@ -3554,9 +3554,9 @@ function roadmapSetup(host) {
     draw();
   };
   orchBtn.addEventListener('click', () => { orchRun(); });
-  // ——— Волна (t687) и выделение (t688) ———
+  // ——— A wave (t687) and selection (t688) ———
   const clearSel = () => { sel.phase = ''; sel.ids = new Set(); sel.anchor = ''; };
-  /** Ctrl+щелчок — карта в выделение или из него; Shift+щелчок — диапазон от anchor по порядку строк фазы. Другая фаза — выделение начинается заново. @param {HTMLElement} c @param {boolean} shift @param {boolean} ctrl */
+  /** Ctrl+click puts a card into or out of the selection; Shift+click is a range from anchor in phase row order. Another phase: the selection starts anew. @param {HTMLElement} c @param {boolean} shift @param {boolean} ctrl */
   const pick = (c, shift, ctrl) => {
     const phEl = /** @type {HTMLElement | null} */ (c.closest('.phase'));
     const ph = (phEl && phEl.dataset.phase) || '';
@@ -3575,7 +3575,7 @@ function roadmapSetup(host) {
     }
     draw();
   };
-  /** Кнопка волны: free, all, sel — новая волна; stop — со второго щелчка за 3 с; drop — убрать строку законченной волны. @param {HTMLElement} btn */
+  /** The wave button: free, all, sel start a new wave; stop works on the second click within 3 s; drop removes the row of a finished wave. @param {HTMLElement} btn */
   const waveClick = (btn) => {
     const mode = btn.dataset.wave || '';
     const wid = btn.dataset.wid || '';
@@ -3592,7 +3592,7 @@ function roadmapSetup(host) {
       return;
     }
     if (mode === 'drop') { api('waveDrop', wid); return; }
-    // Проверка роадмапа (t1437): «запускать всё равно» — та же волна без проверки; «убрать» — строку проверки.
+    // The roadmap check (t1437): "run anyway" is the same wave without the check; "remove" removes the check row.
     if (mode === 'checkDrop') { api('checkDrop', btn.dataset.ph || ''); return; }
     if (mode === 'force') {
       const ph = btn.dataset.ph || '';
@@ -3622,7 +3622,7 @@ function roadmapSetup(host) {
     const ids = (mode === 'sel' || mode === 'one') && sel.phase === ph ? [...sel.ids] : [];
     (mode === 'one' ? api('runOne', ids, ph) : api('wave', ph, mode, ids)).then((/** @type {any} */ r) => {
       if (stopped) return;
-      // Отказ проверки роадмапа (t1437): ошибки и кнопки — строкой проверки под фазой (b.checks), вторую строку не пишем.
+      // The roadmap check refusal (t1437): the errors and buttons are the check row under the phase (b.checks), we do not write a second line.
       if (r && r.error && Array.isArray(r.check)) { host.log(`волна в ${ph} (${mode}) не запущена: проверка роадмапа нашла ${r.check.length}`); draw(); return; }
       if (!r || r.error) {
         const why = (r && r.error) || '?';
@@ -3634,10 +3634,10 @@ function roadmapSetup(host) {
       draw();
     });
   };
-  /** Рамка мышью (t688): от нажатия на месте карт фазы; сдвиг больше 4 px — рамка, иначе обычный щелчок. Ctrl — добавить к выделенному. */
+  /** A mouse frame (t688): from a press in the place of the phase cards; a move over 4 px is a frame, otherwise an ordinary click. Ctrl adds to the selected. */
   /** @type {null | { x: number, y: number, phase: string, base: Set<string>, on: boolean, el: HTMLElement | null }} */
   let band = null;
-  /** Когда рамка кончилась: щелчок сразу после неё — конец рамки, а не открытие карты или сворачивание. */
+  /** When the frame ended: a click right after it is the end of the frame, not opening a card or collapsing. */
   let bandEnd = 0;
   body.addEventListener('mousedown', (ev) => {
     if (ev.button !== 0) return;
@@ -3676,7 +3676,7 @@ function roadmapSetup(host) {
   };
   document.addEventListener('mousemove', bandMove);
   document.addEventListener('mouseup', bandStop);
-  /** Esc снимает выделение, если ввод не в поле и не в терминале (у xterm свой textarea). @param {KeyboardEvent} ev */
+  /** Esc clears the selection if input is not in a field and not in a terminal (xterm has its own textarea). @param {KeyboardEvent} ev */
   const onKey = (ev) => {
     if (ev.key !== 'Escape' || stopped || !sel.ids.size || panel.hidden || body.hidden) return;
     const t = /** @type {HTMLElement | null} */ (ev.target);
@@ -3697,12 +3697,12 @@ function roadmapSetup(host) {
     const mk = /** @type {HTMLSelectElement | null} */ (/** @type {HTMLElement} */ (ev.target).closest('select[data-do="mainask"]'));
     if (mk && Number(mk.value) > 0) { mainAsk = Number(mk.value); api('setState', { mainAskMin: mainAsk }); draw(); }
   });
-  // Список предела открыт (t722): событие доски её не перерисовывает — иначе список закрылся бы и сбросил фокус. Приём t711 «Входящих»:
-  // отложенное рисуем, когда фокус ушёл со списка, но не посреди щелчка.
+  // The limit list is open (t722): a board event does not redraw it, or the list would close and reset focus. The t711 "Inbox" technique:
+  // the deferred is drawn when focus left the list but not in the middle of a click.
   let drawLater = false;
   let bodyDown = false;
-  // Список предела закрыли выбором или Escape (t755), а фокус остался на нём: ждать ухода фокуса незачем — рисуем, фокус — на новый список.
-  // Щелчок по списку или клавиша на нём — его, может быть, открыли снова: опять ждём, как t722.
+  // The limit list was closed by a choice or Escape (t755), while focus stayed on it: no need to wait for focus to leave, we draw, focus goes to the new list.
+  // A click on the list or a key on it means it may have been opened again: wait again, as t722.
   /** @type {Element | null} */
   let limShut = null;
   const isLim = (/** @type {EventTarget | null} */ t) => !!t && !!/** @type {HTMLElement} */ (t).closest?.('select[data-do="lim"]') && body.contains(/** @type {Node} */ (t));
@@ -3724,15 +3724,15 @@ function roadmapSetup(host) {
     if (Date.now() - bandEnd < 300) return;
     const wb = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (ev.target).closest('[data-wave]'));
     if (wb) { if (!(/** @type {HTMLButtonElement} */ (wb)).disabled) waveClick(wb); return; }
-    // t1522: значок «кредиты · …» на строке карты — задание в панели «Кредиты», карту не открывает.
+    // t1522: the "credits · …" icon on a card row is a job in the "Credits" panel, it does not open the card.
     const crb = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (ev.target).closest('[data-crb]'));
     if (crb) { ev.stopPropagation(); openCredits(crb.dataset.crb || ''); return; }
-    // Отчёт фазы (t701).
+    // The phase report (t701).
     const rb = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (ev.target).closest('[data-report]'));
     if (rb) { reportOpen(rb.dataset.report || ''); return; }
     const sb = /** @type {HTMLButtonElement | null} */ (/** @type {HTMLElement} */ (ev.target).closest('[data-sum]'));
     if (sb) { if (!sb.disabled) sumClick(sb); return; }
-    // «Показать» и «Остановить» списка «В фоне» (t1073); ответ с ошибкой — в журнал, строку поправит следующая доска.
+    // "Show" and "Stop" of the "In background" list (t1073); an error answer goes to the journal, the next board will fix the row.
     const bb = /** @type {HTMLButtonElement | null} */ (/** @type {HTMLElement} */ (ev.target).closest('[data-bg]'));
     if (bb) {
       const sid = /** @type {HTMLElement} */ (bb.closest('[data-bgsid]')).dataset.bgsid || '';
@@ -3759,7 +3759,7 @@ function roadmapSetup(host) {
     const c = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (ev.target).closest('.card[data-id]'));
     if (!f && c && (ev.ctrlKey || ev.metaKey || ev.shiftKey)) { pick(c, ev.shiftKey, ev.ctrlKey || ev.metaKey); return; }
     if (!f && c) { openCard(c.dataset.id || ''); return; }
-    // Щелчок по пустому месту доски — снять выделение (t688).
+    // A click on an empty place of the board clears the selection (t688).
     if (!f && sel.ids.size) { clearSel(); draw(); return; }
     if (!f || !last || !last.phases) return;
     const id = f.dataset.fold || '';
@@ -3770,18 +3770,18 @@ function roadmapSetup(host) {
     }
     draw();
   });
-  // Вкладки окна изменились (новое состояние агента, вкладку закрыли) — главная часть сверяет статусы запущенных карт (t515).
-  // Одна сверка на пачку перерисовок: окно рисует список на каждое событие терминала.
+  // The window tabs changed (a new agent state, a tab closed): the main part checks the statuses of launched cards (t515).
+  // One check per batch of redraws: the window draws the list on every terminal event.
   /** @type {any} */
   let syncTimer = null;
   if (typeof host.onTerminals === 'function') host.onTerminals(() => {
     if (stopped) return;
-    // Вкладка составления закрылась, появилась или сменила заголовок — перерисовать строку «составляется…» (t568). Остальные события доску не меняют.
+    // The composing tab closed, appeared or changed its title: redraw the "composing…" line (t568). Other events do not change the board.
     const ct = last && !last.error && !last.exists ? composeTab() : null;
     if (open && (ct ? `${ct.sid} ${ct.title}` : '') !== comp.shown) draw();
     if (!syncTimer) syncTimer = setTimeout(() => { syncTimer = null; if (!stopped) api('sync'); }, 300);
   });
-  // ——— t1522: окно «Фазу на кредиты…» (макет, экран 2) — поверх доски в той же панели ———
+  // ——— t1522: the "Phase to credits…" window (mockup, screen 2): over the board in the same panel ———
   const crEl = $('.rcrd');
   /** @type {any} */
   let crPlan = null;
@@ -3795,7 +3795,7 @@ function roadmapSetup(host) {
     crEl.hidden = false;
   };
   const crClose = () => { crEl.hidden = true; crPlan = null; body.hidden = false; drawSoft(); };
-  /** Отмеченные строки с их моделью и потолком. */
+  /** Marked rows with their model and ceiling. */
   const crPicked = () => [...crEl.querySelectorAll('tr[data-cid]')].filter((tr) => /** @type {HTMLInputElement} */ (tr.querySelector('input[type=checkbox]')).checked).map((tr) => {
     const [model, effort] = String(/** @type {HTMLSelectElement} */ (tr.querySelector('select')).value).split('|');
     return { id: /** @type {HTMLElement} */ (tr).dataset.cid || '', model, effort, budget: String(/** @type {HTMLInputElement} */ (tr.querySelector('input[type=text]')).value).trim() };
@@ -3851,24 +3851,24 @@ function roadmapSetup(host) {
     crClose();
   });
   $('.crbar').addEventListener('click', () => openCredits());
-  // Правка файлов доски снаружи: главная часть прислала новую доску.
+  // An outside edit of the board files: the main part sent a new board.
   host.on('board', (/** @type {any} */ b) => {
     if (stopped || !b) return;
-    // Вкладка итога сменила состояние (t1182) — старая строка под фазой («уже пишется») уступает «записан» / «не записан».
+    // The result tab changed state (t1182): the old line under the phase ("is already being written") yields to "written" / "not written".
     const sumSt = (/** @type {any} */ x, /** @type {string} */ ph) => x && x.reports && x.reports[ph] ? x.reports[ph].sumSt : undefined;
     if (waveNote && sumSt(b, waveNote.phase) && sumSt(b, waveNote.phase) !== sumSt(last, waveNote.phase)) waveNote = null;
     last = b; if (open) drawSoft(); refreshPassport(); refreshPhase(); inboxSoft(); humanSoft(); notesSoft(); paintDecs(); if (!foundEl.hidden) paintFound(); if (cur) refreshCard(); if (pv) loadPromptSoon(); });
-  // Скрытая вкладка карты «готово» (t1060): главная часть выждала паузу, окно закрывает её без вопроса; экран демон пишет в .kermach/runs/<карта>-<время>.log.
+  // A hidden "done" card tab (t1060): the main part waited out the pause, the window closes it without a question; the screen is written by the daemon into .kermach/runs/<card>-<time>.log.
   host.on('runClose', (/** @type {any} */ x) => {
     const term = host.bridge && host.bridge.term;
     for (const sid of x && Array.isArray(x.sids) ? x.sids : []) {
       if (!term || typeof term.close !== 'function') { host.log(`фон: вкладку ${sid} закрыть нечем — нет term.close`); continue; }
-      // Потом сверка, как у «Остановить» (t703): скрытая вкладка не в полосе, и без неё строка «В фоне» осталась бы до следующего изменения.
+      // Then a check, as for "Stop" (t703): a hidden tab is not in the strip, and without it the "In background" row would stay until the next change.
       const what = x.why === 'sum' ? `итог: вкладка ${sid}` : `фон: скрытая вкладка ${sid}`;
       Promise.resolve(term.close(String(sid))).then((/** @type {any} */ r) => { host.log(r && r.error ? `${what} не закрыта: ${r.error}` : `${what} закрыта — ${x.why === 'sum' ? 'итог записан' : 'карта готова'}`); if (!stopped) api('sync'); });
     }
   });
-  // «Остановить» в списке «В фоне» (t1073): окно закрывает вкладку без вопроса, как kermach tab close --force; потом сверка — строка уходит.
+  // "Stop" in the "In background" list (t1073): the window closes the tab without a question, like kermach tab close --force; then a check: the row goes away.
   host.on('bgStop', (/** @type {any} */ x) => {
     const term = host.bridge && host.bridge.term;
     for (const sid of x && Array.isArray(x.sids) ? x.sids : []) {
@@ -3879,9 +3879,9 @@ function roadmapSetup(host) {
       });
     }
   });
-  // Время «сколько идёт» в списке «В фоне» (t1073): раз в минуту переписываются только подписи; данные приходят доской по событиям.
+  // The "how long it runs" time in the "In background" list (t1073): once a minute only the labels are rewritten; the data arrive with the board by events.
   const bgClock = setInterval(() => { if (open) for (const e of body.querySelectorAll('.bgr .bt')) e.textContent = lasted(Number(/** @type {HTMLElement} */ (e).dataset.since) || 0); }, 60000);
-  // «Стоп» волны (t687): главная часть назвала вкладки, окно их закрывает — без вопроса, как term.close; статус «пауза» поставит sync.
+  // A wave "stop" (t687): the main part named the tabs, the window closes them without a question, like term.close; the status "pause" will be set by sync.
   host.on('waveClose', (/** @type {any} */ x) => {
     const term = host.bridge && host.bridge.term;
     for (const sid of x && Array.isArray(x.sids) ? x.sids : []) {
@@ -3894,7 +3894,7 @@ function roadmapSetup(host) {
   paintRow();
   api('lists').then((/** @type {any} */ l) => {
     if (stopped || !l || l.error || !Array.isArray(l.AGENTS)) return;
-    // Главная часть до t576 не шлёт TUNE и READY — остаются встроенные claude и codex.
+    // The main part before t576 does not send TUNE and READY: the built-in claude and codex stay.
     lists = { ...lists, ...l, TUNE: l.TUNE || lists.TUNE, READY: Array.isArray(l.READY) ? l.READY : null };
     if (cur) { paintOpts(); paintRun(); }
   });
@@ -3908,7 +3908,7 @@ function roadmapSetup(host) {
     if (s.open) setOpen(true, false);
   });
   const offLang = w.I18n ? w.I18n.onChange(() => { labels(); if (open) draw(); if (cur) { cardLabels(); refreshCard(); } if (pv) paintPrompt(); paintPassport(); paintPhase(); paintInbox(); humanSoft(); notesSoft(); if (dc) decsFrame(); }) : null;
-  // Вкладка прошлого раза — на своё место; была активной — снова активная.
+  // The tab of the previous time goes to its place; if it was active, it is active again.
   /** @type {{ pos: number | null, active?: boolean } | null} */
   let wasTab = null;
   try { wasTab = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch { wasTab = null; }
@@ -3924,7 +3924,7 @@ function roadmapSetup(host) {
     document.removeEventListener('pointerup', ibUp);
     document.removeEventListener('pointercancel', ibUp);
     if (offLang) offLang();
-    // Вкладку снять до панели: close вернёт панель в колонку, и она уйдёт вместе с колонкой ниже.
+    // Remove the tab before the panel: close returns the panel to the column, and it would go below together with the column.
     closeFull();
     row.remove();
     panel.remove();
