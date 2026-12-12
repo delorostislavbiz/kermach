@@ -1,40 +1,40 @@
 // @ts-check
-// «Дашборд» (t1402, ИДЕЯ-дашборд.md): что показать о закреплённом проекте — фаза, процент, что делается сейчас, когда работали.
-// У каждого поля свой порядок источников, берётся первый, что есть в проекте; рядом подпись, откуда взято:
-//   фаза — «Роадмап» (фаза «идёт») → PLAN.md (первый невыполненный шаг);
-//   процент — «Роадмап» (готовые карты / все) → «Дела» (сделанные / все) → PLAN.md (отмеченные шаги / все); нет — процента нет;
-//   сейчас — «Роадмап» (карта «в работе») → заголовок вкладки работающего агента → SESSION-now.md (строка после «# Сейчас»);
-//   последняя работа — что позже: состояние вкладки агента, коммит git (.git\logs\HEAD), правка SESSION-now.md, открытие проекта.
-// Полоса и поля разговора (t1471, ТЗ-дашборд-полосы.md) — только из вкладок демона: laneOf, talkFields; порядок полос и внутри — order.
-// «Ждёт тебя» (t1483) — и вопрос скрытой вкладки (агент карты), и ответ, что кончается вопросом текстом (reply.ask демона).
-// Чтение бережное (правило после зависания 11.10): только названные файлы и две папки без вложенных (.kermach\roadmap, .kermach\tasks).
-// Папку перечитываем, когда сменилось её время правки или прошла минута; файл — когда сменилось его время. Остальное — из кэша.
-// Всё чтение асинхронное (t2038): сборка идёт в главном процессе, а синхронное чтение доски на 2000 карт ночью 17.11 держало его до 24 с.
-// Файлы карт читаются не больше PARALLEL разом, чтобы не занять все потоки libuv; порядок карт — как у readdir, как раньше.
+// The "Dashboard" (t1402, the dashboard idea notes): what to show about a pinned project: the phase, the percent, what is being done now, when work last happened.
+// Each field has its own order of sources, and the first one present in the project is taken; a label next to it says where it came from:
+//   the phase comes from the Roadmap (the phase in progress), then PLAN.md (the first unfinished step);
+//   the percent comes from the Roadmap (finished cards / all), then Tasks (done / all), then PLAN.md (checked steps / all); if none, there is no percent;
+//   "now" comes from the Roadmap (a card in progress), then the title of a working agent's tab, then SESSION-now.md (the line after the "now" heading);
+//   the last work is whichever is latest: an agent tab state, a git commit (.git\logs\HEAD), an edit of SESSION-now.md, opening the project.
+// The lane and conversation fields (t1471, the dashboard lanes spec) come only from the daemon tabs: laneOf, talkFields; the lane order and the order inside lanes is order.
+// "Waiting for you" (t1483) covers both a question of a hidden tab (a card agent) and an answer that ends with a question in text (the daemon's reply.ask).
+// Reading is gentle (a rule after the freeze of 11.10): only the named files and two folders without nested ones (.kermach\roadmap, .kermach\tasks).
+// A folder is re-read when its modification time changed or a minute passed; a file is re-read when its time changed. Everything else comes from the cache.
+// All reading is asynchronous (t2038): the build runs in the main process, and a synchronous read of a 2000-card board held it for up to 24 s on the night of 17.11.
+// Card files are read at most PARALLEL at a time so as not to occupy all libuv threads; the card order is the readdir order, as before.
 const fs = require('fs');
 const path = require('path');
 
-/** Папку перечитать не реже раза в минуту: правка карты на месте время папки не меняет. */
+/** Re-read a folder at least once a minute: editing a card in place does not change the folder time. */
 const DIR_MAX_MS = 60000;
-/** Больше этого файл PLAN.md и SESSION-now.md не читаем. */
+/** We do not read PLAN.md and SESSION-now.md files larger than this. */
 const MAX_FILE = 512 * 1024;
-/** Сколько читать от начала карты: шапка и заголовок. */
+/** How much to read from the start of a card: the header and the title. */
 const HEAD_BYTES = 2048;
-/** Сколько файлов папки читать одновременно. */
+/** How many files of a folder to read at once. */
 const PARALLEL = 8;
 
-/** Кэш: ключ → { mtime, at, value }. @type {Map<string, { mtime: number, at: number, value: any }>} */
+/** The cache: key to { mtime, at, value }. @type {Map<string, { mtime: number, at: number, value: any }>} */
 const cache = new Map();
-/** Чтение, которое идёт сейчас: второй запрос того же ключа ждёт его, а не читает папку заново. @type {Map<string, Promise<any>>} */
+/** A read in progress: a second request for the same key waits for it instead of reading the folder again. @type {Map<string, Promise<any>>} */
 const pending = new Map();
 
-/** Время правки или 0 — файла нет. fs.promises берётся при вызове: проба подменяет его. @param {string} f @returns {Promise<number>} */
+/** The modification time, or 0 if there is no file. fs.promises is taken at call time: a probe substitutes it. @param {string} f @returns {Promise<number>} */
 async function mtimeOf(f) {
   try { return (await fs.promises.stat(f)).mtimeMs; } catch { return 0; }
 }
 
 /**
- * Значение из кэша, пока у f то же время правки (и, если maxAge, не дольше maxAge). Нет f — null.
+ * The value from the cache while f has the same modification time (and, if maxAge is set, not longer than maxAge). If there is no f, null.
  * @template T @param {string} key @param {string} f @param {number} maxAge @param {(mtime: number) => Promise<T>} fn @returns {Promise<T | null>}
  */
 async function cached(key, f, maxAge, fn) {
@@ -45,13 +45,13 @@ async function cached(key, f, maxAge, fn) {
   if (had && had.mtime === m && (!maxAge || now - had.at < maxAge)) return had.value;
   const run = pending.get(key);
   if (run) return run;
-  // Время кэша — конец чтения: на медленном диске чтение дольше maxAge, и с временем начала доска перечитывалась бы без перерыва.
+  // The cache time is the end of the read: on a slow disk a read takes longer than maxAge, and with the start time the board would be re-read without a break.
   const p = fn(m).then((value) => { cache.set(key, { mtime: m, at: Date.now(), value }); return value; });
   pending.set(key, p);
   try { return await p; } finally { if (pending.get(key) === p) pending.delete(key); }
 }
 
-/** Первые n байт файла строкой. @param {string} f @param {number} n @returns {Promise<string>} */
+/** The first n bytes of a file as a string. @param {string} f @param {number} n @returns {Promise<string>} */
 async function headOf(f, n) {
   const fh = await fs.promises.open(f, 'r');
   try {
@@ -62,7 +62,7 @@ async function headOf(f, n) {
 }
 
 /**
- * Шапки файлов папки, подходящих под re, — не больше PARALLEL чтений разом. Ответ — в порядке names; файл не прочитан — null.
+ * The headers of the folder files matching re, with at most PARALLEL reads at once. The answer follows the order of names; an unread file is null.
  * @param {string} dir @param {string[]} names @param {RegExp} re
  * @returns {Promise<({ m: RegExpExecArray, p: { head: Record<string, string>, title: string } } | null)[]>}
  */
@@ -83,7 +83,7 @@ async function headsOf(dir, names, re) {
   return out;
 }
 
-/** Шапка карты или фазы: поля между --- и заголовок «# …». @param {string} text */
+/** A card or phase header: the fields between --- and the "# ..." heading. @param {string} text */
 function parseHead(text) {
   /** @type {Record<string, string>} */
   const head = {};
@@ -99,9 +99,9 @@ function parseHead(text) {
 }
 
 /**
- * «Роадмап» проекта: фаза «идёт», готовые карты из всех, карты «в работе». Нет папки — null.
- * @param {string} dir папка проекта
- * cards — карты «в работе» с номером, asking — карты «ждёт ответа» (t1507: вопрос агента карты — «Ждёт тебя»), по номеру.
+ * The project's Roadmap: the phase in progress, finished cards out of all, cards in progress. If there is no folder, null.
+ * @param {string} dir the project folder
+ * cards are the cards in progress with an id, asking are the cards waiting for an answer (t1507: a card agent's question is "Waiting for you"), by id.
  * @returns {Promise<{ phase: { id: string, title: string } | null, done: number, total: number, working: string[], cards: Road[], asking: Road[] } | null>}
  */
 function roadmapOf(dir) {
@@ -134,7 +134,7 @@ function roadmapOf(dir) {
   });
 }
 
-/** «Дела» проекта: сделанные из всех. Нет папки — null. @param {string} dir @returns {Promise<{ done: number, total: number } | null>} */
+/** The project's Tasks: done out of all. If there is no folder, null. @param {string} dir @returns {Promise<{ done: number, total: number } | null>} */
 function tasksOf(dir) {
   const td = path.join(dir, '.kermach', 'tasks');
   return cached(`tasks\n${td}`, td, DIR_MAX_MS, async () => {
@@ -150,12 +150,12 @@ function tasksOf(dir) {
   });
 }
 
-/** Текст файла не больше MAX_FILE; больше или нет — ''. @param {string} f @returns {Promise<string>} */
+/** File text up to MAX_FILE; '' if larger or missing. @param {string} f @returns {Promise<string>} */
 async function smallText(f) {
   try { return (await fs.promises.stat(f)).size > MAX_FILE ? '' : await fs.promises.readFile(f, 'utf8'); } catch { return ''; }
 }
 
-/** PLAN.md: шаги «- [ ]» и «- [x]», первый невыполненный. Нет файла — null. @param {string} dir */
+/** PLAN.md: the steps "- [ ]" and "- [x]", and the first unfinished one. If there is no file, null. @param {string} dir */
 function planOf(dir) {
   const f = path.join(dir, 'PLAN.md');
   return cached(`plan\n${f}`, f, 0, async () => {
@@ -171,7 +171,7 @@ function planOf(dir) {
   });
 }
 
-/** SESSION-now.md: первая непустая строка после «# Сейчас» и время правки. Нет файла — null. @param {string} dir */
+/** SESSION-now.md: the first non-empty line after the "now" heading (a Russian heading) and the modification time. If there is no file, null. @param {string} dir */
 function sessionNowOf(dir) {
   const f = path.join(dir, 'SESSION-now.md');
   return cached(`now\n${f}`, f, 0, async (mtime) => {
@@ -182,20 +182,20 @@ function sessionNowOf(dir) {
   });
 }
 
-/** Последний коммит git: время правки .git\logs\HEAD; нет — 0. @param {string} dir @returns {Promise<number>} */
+/** The last git commit: the modification time of .git\logs\HEAD; 0 if none. @param {string} dir @returns {Promise<number>} */
 const gitAt = (dir) => mtimeOf(path.join(dir, '.git', 'logs', 'HEAD'));
 
 /** @param {string} s @param {number} n */
 const cut = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 /**
- * @typedef {{ id: string, title: string }} Road карта «Роадмапа»: номер и заголовок
+ * @typedef {{ id: string, title: string }} Road a Roadmap card: the id and the title
  * @typedef {{ text: string, at: number, ask?: string }} Talk
  * @typedef {{ sid?: string, kind: string, title: string, state: string, at: number, hidden: boolean, unseen?: boolean,
  *   perm?: { tool: string, what: string } | null, question?: string, prompt?: Talk | null, reply?: Talk | null }} Tab
- * kind — claude, codex, agent:<id> или shell; at — когда агент последний раз сообщил состояние (мс) или когда вкладку открыли;
- * unseen — «закончил», а вкладку после того не открывали (t1470); perm — что просит PermissionRequest (permOf демона); prompt, reply — t1469;
- * question — текст вопроса AskUserQuestion (t1483); reply.ask — вопрос текстом в конце ответа.
+ * kind is claude, codex, agent:<id> or shell; at is when the agent last reported its state (ms) or when the tab was opened;
+ * unseen means "finished" and the tab has not been opened since (t1470); perm is what PermissionRequest asks for (the daemon's permOf); prompt, reply are t1469;
+ * question is the text of an AskUserQuestion question (t1483); reply.ask is a question in text at the end of the answer.
  * @typedef {{ text: string, src: string }} Field
  * @typedef {'wait' | 'work' | 'done' | 'quiet'} Lane
  * @typedef {{ id: string, name: string, path: string, color: string, icon: string, ok: boolean, gray: boolean,
@@ -203,16 +203,16 @@ const cut = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
  *   last: { at: number, src: string } | null, agents: { sid: string, kind: string, title: string, state: string, at: number }[], bg: number,
  *   lane: Lane, since: number, perm: { tool: string, what: string } | null, ask: boolean, question: string, prompt: Talk | null, reply: Talk | null,
  *   open: boolean, road: { working: Road[], asking: Road[] } | null }} Node
- * open — у проекта открыто окно (t1507); road — карты «Роадмапа» в работе и ждущие ответа, нет таких — null.
+ * open means the project has an open window (t1507); road is the Roadmap cards in progress and waiting for an answer, or null if there are none.
  */
 
-/** Порядок полос сверху вниз (ТЗ «Полосы»). */
+/** The lane order from top to bottom (spec "Lanes"). */
 const LANES = /** @type {Lane[]} */ (['wait', 'work', 'done', 'quiet']);
 
-/** Закончил вопросом текстом (t1483): ход кончился, ответ кончается «?», новой команды не было. @param {Tab} t */
+/** Finished with a question in text (t1483): the turn ended, the answer ends with "?", and there was no new command. @param {Tab} t */
 const asked = (t) => t.state === 'done' && !!(t.reply && t.reply.ask);
 
-/** Вкладка подходит полосе. Скрытая вкладка — только «Ждёт тебя» (t1483): её работу и конец показывает «+N в фоне». @param {Tab} t @param {Lane} lane */
+/** A tab fits a lane. A hidden tab fits only "Waiting for you" (t1483): its work and end are shown by "+N in the background". @param {Tab} t @param {Lane} lane */
 function fits(t, lane) {
   if (lane === 'wait') return t.state === 'waiting' || t.state === 'error' || asked(t);
   if (t.hidden) return false;
@@ -222,11 +222,11 @@ function fits(t, lane) {
 }
 
 /**
- * Полоса проекта по вкладкам агентов (скрытые — только для wait): первая подходящая из wait → work → done, иначе quiet.
- * t1507: карта «Роадмапа» «ждёт ответа» (o.ask) — тоже wait; открытое окно проекта (o.open) — work, если ни одна вкладка не держит
- * wait, work или done: «закончил, не смотрел» важнее, его человек должен увидеть. since у такой work — o.openAt или 0.
- * since — с какого времени проект в этой полосе: самая ранняя смена состояния среди подходящих вкладок (дольше всех — раньше); у quiet 0.
- * @param {Tab[]} agents вкладки агентов, и скрытые @param {{ open?: boolean, openAt?: number, ask?: boolean }} [o]
+ * The project's lane from the agent tabs (hidden ones count only for wait): the first fitting one of wait, work, done, otherwise quiet.
+ * t1507: a Roadmap card "waiting for an answer" (o.ask) is also wait; an open project window (o.open) is work if no tab holds
+ * wait, work or done: "finished, not looked at" matters more, and the person should see it. since of such a work is o.openAt or 0.
+ * since is the time since the project has been in this lane: the earliest state change among the fitting tabs (the longest one first); 0 for quiet.
+ * @param {Tab[]} agents agent tabs, hidden ones included @param {{ open?: boolean, openAt?: number, ask?: boolean }} [o]
  * @returns {{ lane: Lane, since: number, tabs: Tab[] }}
  */
 function laneOf(agents, o = {}) {
@@ -241,13 +241,13 @@ function laneOf(agents, o = {}) {
   return { lane: 'quiet', since: 0, tabs: [] };
 }
 
-/** Самое свежее по at. @param {(Talk | null | undefined)[]} xs @returns {Talk | null} */
+/** The freshest by at. @param {(Talk | null | undefined)[]} xs @returns {Talk | null} */
 const latest = (xs) => /** @type {Talk[]} */ (xs.filter(Boolean)).sort((a, b) => (b.at || 0) - (a.at || 0))[0] || null;
 
 /**
- * Поля разговора карточки (ТЗ «Карточка»): разрешение или вопрос — у полосы wait; последняя команда — с любой видимой вкладки агента;
- * начало ответа — только у wait и done, с вкладок, что держат полосу. question — текст вопроса: AskUserQuestion или вопрос в конце ответа (t1483).
- * @param {Lane} lane @param {Tab[]} tabs вкладки полосы @param {Tab[]} agents все видимые вкладки агентов
+ * The conversation fields of a card (spec "Card"): a permission or question belongs to the wait lane; the last command comes from any visible agent tab;
+ * the start of the answer exists only for wait and done, from the tabs that hold the lane. question is the question text: AskUserQuestion or a question at the end of the answer (t1483).
+ * @param {Lane} lane @param {Tab[]} tabs the lane's tabs @param {Tab[]} agents all visible agent tabs
  */
 function talkFields(lane, tabs, agents) {
   const waiting = lane === 'wait' ? tabs.filter((t) => t.state === 'waiting' || asked(t)) : [];
@@ -261,8 +261,8 @@ function talkFields(lane, tabs, agents) {
 }
 
 /**
- * Узлы в порядке окна: по полосам wait → work → done → quiet; в первых трёх — дольше всех в состоянии первым (без времени — в конце),
- * в quiet — от свежей последней работы к давней, без данных — в конце. Равные — как в списке «Проекты».
+ * Nodes in window order: by lanes wait, work, done, quiet; in the first three, the one longest in its state goes first (without a time, last),
+ * in quiet, from fresh last work to old, and without data last. Equal ones keep the order of the "Projects" list.
  * @param {Node[]} nodes @returns {Node[]}
  */
 function order(nodes) {
@@ -276,11 +276,11 @@ function order(nodes) {
 }
 
 /**
- * Узел карты по проекту. ok — false: папки нет или сетевая папка не ответила, файлы не читаются, остаются агенты.
+ * A map node for a project. ok false means there is no folder or a network folder did not answer, files are not read, and only agents remain.
  * @param {{ id: string, name: string, path: string, color: string, icon: string, openedAt?: string }} p
- * @param {Tab[]} tabs живые вкладки проекта у демона
+ * @param {Tab[]} tabs the project's live tabs in the daemon
  * @param {boolean} ok
- * @param {boolean} [open] окно проекта открыто (project-window.windowFor, t1507)
+ * @param {boolean} [open] the project window is open (project-window.windowFor, t1507)
  * @returns {Promise<Node>}
  */
 async function nodeOf(p, tabs, ok, open = false) {
@@ -321,13 +321,13 @@ async function nodeOf(p, tabs, ok, open = false) {
   if (!Number.isNaN(opened)) when.push({ at: opened, src: 'открыт в Kermach' });
   const last = when.sort((a, b) => b.at - a.at)[0] || null;
 
-  // Серый — кроме агентов данных нет: ни «Роадмапа», ни «Дел», ни PLAN.md, ни SESSION-now.md (решение 28.10).
+  // Gray means there is no data besides the agents: no Roadmap, no Tasks, no PLAN.md, no SESSION-now.md (decision 28.10).
   const gray = !rm && !tk && !pl && !sn;
   return { id: p.id, name: p.name, path: p.path, color: p.color, icon: p.icon, ok, gray, phase, now, pct, last, agents, bg,
     lane: ln.lane, since: ln.since, ...talk, open, road };
 }
 
-/** Забыть кэш — для проверок. */
+/** Forget the cache, for checks. */
 const reset = () => { cache.clear(); pending.clear(); };
 
 module.exports = { nodeOf, order, laneOf, LANES, roadmapOf, tasksOf, planOf, sessionNowOf, parseHead, reset };

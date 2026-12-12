@@ -1,5 +1,5 @@
 // @ts-check
-// Мост окна «Дашборд» (t1402, вкладка агента — t1472). Свой preload, как у «Дел»: окну не нужны терминалы. Отправителя проверяет main\dashboard-window.js (fromWindow).
+// The bridge of the "Dashboard" window (t1402, the agent tab is t1472). It has its own preload, like "Tasks": the window needs no terminals. The sender is checked by main\dashboard-window.js (fromWindow).
 const { contextBridge, ipcRenderer } = require('electron');
 
 /** @param {string} ch @param {(...a: any[]) => void} cb */
@@ -7,9 +7,9 @@ const on = (ch, cb) => { const f = (/** @type {any} */ _e, /** @type {any[]} */ 
 
 contextBridge.exposeInMainWorld('dashboard', {
   list: () => ipcRenderer.invoke('dashboard:list'),
-  /** Открыть окно проекта. @param {string} id */
+  /** Open the project window. @param {string} id */
   project: (id) => ipcRenderer.invoke('dashboard:project', id),
-  /** Открыть окно проекта на вкладке агента (t1472). @param {string} id @param {string} sid */
+  /** Open the project window on an agent tab (t1472). @param {string} id @param {string} sid */
   tab: (id, sid) => ipcRenderer.invoke('dashboard:tab', id, sid),
   /** @param {'min' | 'max' | 'close'} what */
   win: (what) => ipcRenderer.send('dashboard:win', what),
