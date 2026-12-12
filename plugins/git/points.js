@@ -1,11 +1,11 @@
 // @ts-check
-// Плагин «Git», точки возврата (t1167, ГИТ-устройство.md раздел (б)). Снимок рабочей папки через свой временный индекс и свой ref
-// refs/kermach/points/<номер>: ветка, настоящий индекс .git\index и рабочие файлы не меняются, в git log и списке веток точек не видно.
-// Точка — коммит без родителя: с -p <прошлая точка> вся цепочка оставалась бы достижимой, и чистка (update-ref -d, gc) ничего не освобождала.
-// Прошлое дерево и счёт файлов пишутся в текст точки (Kermach-Prev, Kermach-Stat): список — один for-each-ref, «что поменялось» — diff двух деревьев.
-// Хранение: 200 последних и все за 14 дней (пользователь 20.10, ответ 4а).
+// The "Git" plugin, restore points (t1167, the Russian-named git design .md, section (b)). A snapshot of the working folder through its own temporary index and its own ref
+// refs/kermach/points/<number>: the branch, the real index .git\index and the working files do not change, and the points are not visible in git log or the branch list.
+// A point is a commit without a parent: with -p <previous point> the whole chain would stay reachable, and pruning (update-ref -d, gc) would free nothing.
+// The previous tree and the file count are written into the point text (Kermach-Prev, Kermach-Stat): the list is one for-each-ref, and "what changed" is a diff of two trees.
+// Retention: the last 200 and all from the last 14 days (the user, 20.10, answer 4a).
 const { execFile } = require('child_process');
-// git полным путём (t1280): короткое имя Windows ищет сначала в текущей папке.
+// git by its full path (t1280): Windows looks for a short name in the current folder first.
 const { fullGit } = require('../../main/find-program');
 const fs = require('fs');
 const os = require('os');
@@ -18,12 +18,12 @@ const TIMEOUT_MS = 60000;
 
 /** @typedef {(file: string, args: string[], opts: object) => Promise<{ err: any, stdout: string, stderr?: string }>} Run */
 
-/** Запуск в этом же потоке — когда поток запуска не передан (голый node, проверки). @type {Run} */
+/** A run in this same thread, used when no launch thread is passed (bare node, checks). @type {Run} */
 const here = (file, args, opts) => new Promise((resolve) => {
   execFile(...fullGit(file, args), { ...opts, encoding: 'utf8' }, (err, stdout, stderr) => resolve({ err, stdout: String(stdout || ''), stderr: String(stderr || '') }));
 });
 
-/** Снимки одной папки идут по очереди: два done подряд не должны взять один номер. @type {Map<string, Promise<any>>} */
+/** Snapshots of one folder go in turn: two done events in a row must not take the same number. @type {Map<string, Promise<any>>} */
 const queue = new Map();
 /** @template T @param {string} dir @param {() => Promise<T>} f @returns {Promise<T>} */
 function serial(dir, f) {
@@ -52,9 +52,9 @@ function git(dir, run, env) {
 const refOf = (n) => PREFIX + String(n).padStart(8, '0');
 
 /**
- * Разбор for-each-ref. Чистая функция.
- * @param {string} out строки «ref\0commit\0tree\0время\0тело\x01»
- * @returns {{ n: number, ref: string, commit: string, tree: string, prev: string, time: number, label: string, agent: string, card: string, files: number, add: number, del: number }[]} новые первыми
+ * Parse for-each-ref. A pure function.
+ * @param {string} out lines of "ref\0commit\0tree\0time\0body\x01"
+ * @returns {{ n: number, ref: string, commit: string, tree: string, prev: string, time: number, label: string, agent: string, card: string, files: number, add: number, del: number }[]} newest first
  */
 function parseList(out) {
   const all = [];
@@ -75,13 +75,13 @@ function parseList(out) {
   return all.sort((a, b) => b.n - a.n);
 }
 
-/** Точки папки, новые первыми. @param {string} dir @param {Run} [run] */
+/** The folder's points, newest first. @param {string} dir @param {Run} [run] */
 async function list(dir, run = here) {
   const out = await git(dir, run)('for-each-ref', '--format=%(refname)%00%(objectname)%00%(tree)%00%(committerdate:unix)%00%(contents)%01', PREFIX);
   return parseList(out);
 }
 
-/** @param {string} out вывод diff-tree --numstat */
+/** @param {string} out the diff-tree --numstat output */
 function sumNumstat(out) {
   let files = 0, add = 0, del = 0;
   for (const l of out.split('\n')) {
@@ -95,10 +95,10 @@ function sumNumstat(out) {
 }
 
 /**
- * Снимок рабочей папки. Дерево не изменилось с прошлой точки — точки нет.
- * @param {string} dir папка репозитория
- * @param {{ label?: string, agent?: string, card?: string, run?: Run, now?: number }} [o] agent — кто (Claude, Codex, Kermach), card — карта «Роадмапа»;
- *   now — время точки (мс), для проверок чистки
+ * A snapshot of the working folder. If the tree did not change since the previous point, there is no point.
+ * @param {string} dir the repository folder
+ * @param {{ label?: string, agent?: string, card?: string, run?: Run, now?: number }} [o] agent is who (Claude, Codex, Kermach), card is the Roadmap card;
+ *   now is the point time (ms), for pruning checks
  * @returns {Promise<{ made: boolean, n?: number, commit?: string, tree: string, files?: number, add?: number, del?: number }>}
  */
 function snapshot(dir, o = {}) {
@@ -119,7 +119,7 @@ function snapshot(dir, o = {}) {
       const when = `${Math.floor(now / 1000)} +0000`;
       const who = { GIT_AUTHOR_NAME: 'Kermach', GIT_AUTHOR_EMAIL: 'points@kermach.local', GIT_COMMITTER_NAME: 'Kermach',
         GIT_COMMITTER_EMAIL: 'points@kermach.local', GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when };
-      // Строка в тексте точки — одна: перевод строки в имени вкладки сломал бы разбор.
+      // A line in the point text is a single one: a line break in the tab name would break the parsing.
       const one = (/** @type {string | undefined} */ v) => String(v || '').replace(/\s+/g, ' ').trim();
       const extra = (one(o.agent) ? `Kermach-Agent: ${one(o.agent)}\n` : '') + (/^t\d+$/.test(one(o.card)) ? `Kermach-Card: ${one(o.card)}\n` : '');
       const msg = `${one(o.label) || 'Точка'}\n\nKermach-Prev: ${prev}\nKermach-Stat: ${s.files} ${s.add} ${s.del}\n${extra}`;
@@ -128,14 +128,14 @@ function snapshot(dir, o = {}) {
       await idx('update-ref', refOf(n), commit, '');
       return { made: true, n, commit, tree, ...s };
     } finally {
-      try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* временная папка — не важно */ }
+      try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* the temporary folder does not matter */ }
     }
   });
 }
 
 /**
- * Какие точки удалить: всё, что не входит в KEEP последних и старше DAYS дней. Чистая функция.
- * @param {{ n: number, time: number }[]} pts новые первыми @param {number} now @param {{ keep?: number, days?: number }} [o]
+ * Which points to delete: everything that is not among the last KEEP and is older than DAYS days. A pure function.
+ * @param {{ n: number, time: number }[]} pts newest first @param {number} now @param {{ keep?: number, days?: number }} [o]
  */
 function toDrop(pts, now, o = {}) {
   const keep = o.keep || KEEP;
@@ -144,7 +144,7 @@ function toDrop(pts, now, o = {}) {
 }
 
 /**
- * Чистка старых точек: update-ref -d, затем gc --auto — объекты без ссылок уходят.
+ * Pruning old points: update-ref -d, then gc --auto, so objects without references go away.
  * @param {string} dir @param {{ run?: Run, now?: number, keep?: number, days?: number }} [o]
  * @returns {Promise<{ dropped: number, left: number }>}
  */
@@ -155,15 +155,15 @@ function prune(dir, o = {}) {
     const pts = await list(dir, run);
     const drop = toDrop(pts, o.now || Date.now(), o);
     for (const p of drop) await g('update-ref', '-d', p.ref, p.commit);
-    // autoDetach=false: иначе gc уходит в фон отдельным git.exe, который переживает поток запуска. Срок TIMEOUT_MS — и для gc: убитый gc git переносит.
+    // autoDetach=false: otherwise gc goes to the background as a separate git.exe, which outlives the launch thread. The TIMEOUT_MS deadline applies to gc too: git tolerates a killed gc.
     if (drop.length) await g('-c', 'gc.autoDetach=false', 'gc', '--auto', '--quiet');
     return { dropped: drop.length, left: pts.length - drop.length };
   });
 }
 
 /**
- * Файлы точки против прошлой: «что поменялось в этой точке». Прошлое дерево — текст в точке, не ссылка: у самой старой точки его могла
- * убрать чистка (gc) — тогда prevMissing и пустой список, а не «все файлы новые».
+ * The point's files against the previous one: "what changed in this point". The previous tree is text in the point, not a reference: for the oldest point
+ * pruning (gc) may have removed it, and then the result is prevMissing and an empty list, not "all files are new".
  * @param {string} dir @param {{ tree: string, prev: string }} p @param {Run} [run]
  */
 async function filesOf(dir, p, run = here) {

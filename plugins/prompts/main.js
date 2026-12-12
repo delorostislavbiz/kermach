@@ -1,29 +1,29 @@
 // @ts-check
-// Плагин «Промпты» (t427), главная часть на общем мосту (main\plugin-bridge.js): только просмотр «Что получит агент» —
-// какие файлы инструкций прочитают Claude, Codex и отдельный агент Claude в папке проекта, по порядку, с текстом. Ничего не пишет.
-// Окно путей не присылает: только ключ записи из списка, который строит этот модуль (u:… — все проекты, p:… — проект); чужой ключ — отказ.
-// Правка файлов — отдельная карта t1102 (черновик редактора — spikes\t427-prompts\editor-draft).
-// Порядок Claude снят с настоящего claude 2.1.303 (/context → Memory Files, spikes\t427-prompts\context-*.txt):
-// ~/.claude/CLAUDE.md, ~/.claude/rules; дальше от корня диска к папке проекта в каждой папке CLAUDE.md, .claude\CLAUDE.md, .claude\rules\*.md,
-// CLAUDE.local.md; импорт «@путь» встаёт сразу за своим файлом, в блоке кода не считается. AGENTS.md Claude не читает (там же, папка only-agents).
+// The "Prompts" plugin (t427), the main part on the shared bridge (main\plugin-bridge.js): only the "What the agent will get" view:
+// which instruction files Claude, Codex and a separate Claude agent will read in the project folder, in order, with the text. It writes nothing.
+// The window sends no paths: only an entry key from the list this module builds (u:... is all projects, p:... is a project); a foreign key is refused.
+// Editing files is a separate card t1102 (the editor draft is spikes\t427-prompts\editor-draft).
+// The Claude order was taken from a real claude 2.1.303 (/context, Memory Files, spikes\t427-prompts\context-*.txt):
+// ~/.claude/CLAUDE.md, ~/.claude/rules; then from the disk root down to the project folder, in each folder CLAUDE.md, .claude\CLAUDE.md, .claude\rules\*.md,
+// CLAUDE.local.md; an "@path" import goes right after its own file and is not counted inside a code block. Claude does not read AGENTS.md (same place, the only-agents folder).
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-/** Файл инструкций больше этого не читается: это текст, а не данные. */
+/** An instruction file larger than this is not read: it is text, not data. */
 const MAX_BYTES = 1024 * 1024;
-/** Глубина импортов «@путь», как у Claude (документация /memory: до 5 переходов). */
+/** The depth of "@path" imports, as in Claude (the /memory documentation: up to 5 hops). */
 const MAX_IMPORT_DEPTH = 5;
-/** Импорт «@путь» показывается текстом только с такими расширениями: иначе на экран попадёт ключ из ~/.ssh или любой файл диска (t1111). */
+/** An "@path" import is shown as text only with these extensions: otherwise a key from ~/.ssh or any file on the disk would reach the screen (t1111). */
 const TEXT_EXT = /\.(md|markdown|mdc|txt)$/i;
 const NOT_SHOWN = 'не показываю: не текст инструкций';
 const NAME_RE =/^[\w][\w.-]{0,80}$/;
-/** Ошибки для окна: код и русский текст. Окно переводит по коду (prompts.e.<код>), русский — запасной. */
+/** Errors for the window: a code and a Russian text. The window translates by code (prompts.e.<code>), and the Russian is the fallback. */
 const ERR = /** @type {Record<string, string>} */ ({ notAgent: 'это не агент Claude', who: 'не знаю, для кого' });
-/** Ответ-отказ. @param {string} code */
+/** A refusal answer. @param {string} code */
 const fail = (code) => ({ ok: false, code, error: ERR[code] });
 
-/** Папки настроек: CLAUDE_CONFIG_DIR и CODEX_HOME, если их задали, иначе ~/.claude и ~/.codex. */
+/** The settings folders: CLAUDE_CONFIG_DIR and CODEX_HOME if set, otherwise ~/.claude and ~/.codex. */
 const homes = () => ({
   claude: process.env.CLAUDE_CONFIG_DIR ? path.resolve(process.env.CLAUDE_CONFIG_DIR) : path.join(os.homedir(), '.claude'),
   codex: process.env.CODEX_HOME ? path.resolve(process.env.CODEX_HOME) : path.join(os.homedir(), '.codex'),
@@ -31,10 +31,10 @@ const homes = () => ({
 
 /**
  * @typedef {{ key: string, scope: 'user' | 'project', path: string, name: string }} Entry
- * name — имя файла без папки, по нему ключ.
+ * name is the file name without the folder, and the key is built from it.
  */
 
-/** Файлы папки с расширением ext, по имени; нет папки — пусто. @param {string} dir @param {string} ext */
+/** The folder's files with the extension ext, by name; if there is no folder, empty. @param {string} dir @param {string} ext */
 function filesIn(dir, ext) {
   try {
     return fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isFile() && d.name.toLowerCase().endsWith(ext) && NAME_RE.test(d.name))
@@ -43,8 +43,8 @@ function filesIn(dir, ext) {
 }
 
 /**
- * Агенты Claude: ~/.claude/agents и .claude/agents проекта. Это и есть список разрешённых путей.
- * @param {string} project папка проекта
+ * Claude agents: ~/.claude/agents and the project's .claude/agents. This is the list of allowed paths.
+ * @param {string} project the project folder
  * @returns {Entry[]}
  */
 function entries(project) {
@@ -59,17 +59,17 @@ function entries(project) {
   return out;
 }
 
-/** Байты файла → текст без BOM, с окончаниями \n. Как markdown:read. @param {Buffer} buf */
+/** The file bytes become text without BOM and with \n line endings, like markdown:read. @param {Buffer} buf */
 function decode(buf) {
   const bom = buf.length >= 3 && buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf;
   return new TextDecoder('utf-8', { fatal: true }).decode(bom ? buf.subarray(3) : buf).replace(/\r\n/g, '\n');
 }
 
-/** Строк в тексте (последняя пустая строка после \n не считается). @param {string} t */
+/** The number of lines in the text (a last empty line after \n does not count). @param {string} t */
 const linesOf = (t) => (t ? t.replace(/\n$/, '').split('\n').length : 0);
 
 /**
- * Импорты «@путь» из текста: вне блоков ``` и вне `кода`. Путь — от папки файла, ~/ — от домашней. Только существующие файлы.
+ * The "@path" imports from the text: outside ``` blocks and outside `code`. The path is from the file's folder, and ~/ is from the home folder. Only existing files.
  * @param {string} text @param {string} dir
  */
 function importsOf(text, dir) {
@@ -84,7 +84,7 @@ function importsOf(text, dir) {
   return out;
 }
 
-/** Текст файла или null. @param {string} file */
+/** The file text or null. @param {string} file */
 function readText(file) {
   try {
     const st = fs.statSync(file);
@@ -93,7 +93,7 @@ function readText(file) {
   } catch { return null; }
 }
 
-/** Папки от корня диска до dir включительно. @param {string} dir */
+/** The folders from the disk root up to and including dir. @param {string} dir */
 function chain(dir) {
   /** @type {string[]} */
   const out = [];
@@ -102,11 +102,11 @@ function chain(dir) {
   return out;
 }
 
-/** Правило с полем paths в шапке грузится только при работе с такими файлами. @param {string} text */
+/** A rule with a paths field in its header is loaded only when working with such files. @param {string} text */
 const pathsOf = (text) => { const m = /^---\n([\s\S]*?)\n---/.exec(text); const p = m && /^paths:\s*(.*)$/m.exec(m[1]); return p ? (p[1].trim() || '…') : ''; };
 
 /**
- * Что получит основная сессия Claude в папке dir: файлы по порядку загрузки.
+ * What the main Claude session will get in the folder dir: the files in load order.
  * @param {string} dir
  * @returns {{ path: string, type: string, lines: number, text: string, via?: string, when?: string }[]}
  */
@@ -120,7 +120,7 @@ function claudeMemory(dir) {
   const push = (file, type, depth, via) => {
     if (seen.has(key(file))) return;
     if (via && !TEXT_EXT.test(file)) {
-      // Импорт не инструкций (@~/.ssh/id_rsa, @C:\…\known_hosts): место в списке, а содержимое не читаем и не показываем.
+      // An import that is not instructions (@~/.ssh/id_rsa, @C:\...\known_hosts): it takes a place in the list, but we neither read nor show its content.
       seen.add(key(file));
       out.push({ path: file, type: type.replace(/-rule$/, ''), lines: 0, text: NOT_SHOWN, via });
       return;
@@ -144,8 +144,8 @@ function claudeMemory(dir) {
 }
 
 /**
- * Что получит Codex в папке dir — по документации (agents-md): ~/.codex — AGENTS.override.md, иначе AGENTS.md;
- * потом от корня git (нет git — только сама папка) к папке проекта в каждой папке то же правило. Сверено настоящим codex 0.163.0 (t1104, 20.10): порядок и правило override подтверждены, без git читается только сама папка.
+ * What Codex will get in the folder dir, per the documentation (agents-md): ~/.codex gives AGENTS.override.md, otherwise AGENTS.md;
+ * then from the git root (without git, only the folder itself) down to the project folder, the same rule in each folder. Checked against a real codex 0.163.0 (t1104, 20.10): the order and the override rule are confirmed, and without git only the folder itself is read.
  * @param {string} dir
  */
 function codexMemory(dir) {
@@ -171,18 +171,18 @@ function codexMemory(dir) {
 }
 
 /**
- * Фабрика моста: экземпляр на окно проекта.
+ * The bridge factory: one instance per project window.
  * @param {{ project: { path: string }, dataDir: string, log: (m: string) => void, send: (event: string, payload: any) => void }} ctx
  */
 function make(ctx) {
   const project = ctx.project.path;
 
-  /** Агенты для окна: ключ, имя, путь — только для показа. */
+  /** Agents for the window: the key, name and path, for display only. */
   function list() {
     return { homes: homes(), project, items: entries(project).map((e) => ({ key: e.key, scope: e.scope, name: e.name, path: e.path })) };
   }
 
-  /** Что получит агент: claude, codex или agent:<ключ агента Claude из списка>. @param {unknown} who */
+  /** What the agent will get: claude, codex or agent:<the key of a Claude agent from the list>. @param {unknown} who */
   function context(who) {
     if (who === 'codex') return { ok: true, who, files: codexMemory(project) };
     const files = claudeMemory(project);

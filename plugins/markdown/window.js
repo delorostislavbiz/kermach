@@ -1,44 +1,44 @@
 // @ts-check
-// Плагин «Markdown» (t220), часть окна проекта: документ .md — вкладка в общей полосе рядом с терминалами и сайтами.
-// Три вида: Просмотр (по умолчанию), Правка, Рядом. Файл читает и пишет главный процесс (plugins\markdown\main.js, host.bridge.markdown) —
-// окно файлы не открывает, адреса file:// не загружает. Разбор разметки — marked (marked.umd.js рядом, MIT), грузится при первом включении.
-// Просмотр безопасен: результат marked проходит через <template> и обход DOM — скрипты, обработчики on*, style, чужие схемы ссылок убираются;
-// щелчок по ссылке перехватывается и маршрутизируется здесь: окно само никуда не переходит (t61).
-// Из терминала: terminal.js зовёт window.KermachMarkdownOpen(путь) и KermachMarkdownHas(имя). Пока плагин выключен, Open нет,
-// а есть KermachMarkdownOff(путь): окошко «Встроенный редактор выключен» вместо молчаливой программы системы (t348). Has есть всегда:
-// голое имя «README.md» — ссылка и у выключенного, как «./README.md».
-// Включение и выключение на лету — как у Git и Лимитов: setup вызывается при включении, функция остановки закрывает вкладки и убирает пункты «+».
-// Цвета — переменные окна с именами из theme.css плагина «Темы» (t185, t243) и запасным значением из нынешней палитры: тема перекрасит редактор целиком.
-// Размер шрифта (t242) — из «Шрифта терминала» настроек; просмотр — со сдвигом кнопок A−/A+ (mdShift в settings.json, один на все окна).
+// The "Markdown" plugin (t220), the project window part: an .md document is a tab in the shared strip next to terminals and sites.
+// Three views: View (the default), Edit, Side by side. The main process reads and writes the file (plugins\markdown\main.js, host.bridge.markdown):
+// the window does not open files and does not load file:// addresses. Markup is parsed by marked (marked.umd.js next to it, MIT), loaded on first enabling.
+// The view is safe: the marked result passes through a <template> and a DOM walk, which removes scripts, on* handlers, style and foreign link schemes;
+// a click on a link is intercepted and routed here: the window itself never navigates anywhere (t61).
+// From the terminal: terminal.js calls window.KermachMarkdownOpen(path) and KermachMarkdownHas(name). While the plugin is off, there is no Open,
+// but there is KermachMarkdownOff(path): a dialog "The built-in editor is off" instead of a silent system program (t348). Has always exists:
+// a bare name "README.md" is a link even when off, like "./README.md".
+// Turning on and off on the fly is as in Git and Limits: setup is called on enabling, and the stop function closes tabs and removes the "+" items.
+// The colors are window variables named as in the "Themes" plugin theme.css (t185, t243) with a fallback from the current palette: a theme will recolor the whole editor.
+// The font size (t242) comes from the settings' "Terminal font"; the view has a shift from the A-/A+ buttons (mdShift in settings.json, one for all windows).
 (function () {
   const w = /** @type {any} */ (window);
-  /** Адрес папки плагина — по нему грузится marked. Известен только пока выполняется сам скрипт. */
+  /** The plugin folder address, from which marked is loaded. It is known only while the script itself runs. */
   const base = document.currentScript ? /** @type {HTMLScriptElement} */ (document.currentScript).src : '';
   const COLOR = '#E0A458';
   const SAVE_MS = 300;
   const PREVIEW_MS = 150;
   const DOC = /\.(?:md|markdown)$/i;
-  /** Обычный текст (t326): вкладкой, но без разметки Markdown — иначе marked склеит строки и сделает из # и * заголовки и курсив. */
+  /** Plain text (t326): as a tab, but without Markdown markup, since otherwise marked would join lines and turn # and * into headings and italics. */
   const TXT = /\.txt$/i;
   const VIEWS = /** @type {const} */ (['view', 'edit', 'split']);
-  /** Подпись вида — при каждом показе: язык меняется на лету (t287). @param {'view' | 'edit' | 'split'} v */
+  /** The view caption, on every show: the language changes on the fly (t287). @param {'view' | 'edit' | 'split'} v */
   const viewTitle = (v) => (v === 'edit' ? I18n.t('md.pravka', 'Правка') : v === 'split' ? I18n.t('md.ryadom', 'Рядом') : I18n.t('md.prosmotr', 'Просмотр'));
-  /** Границы видимого размера просмотра, px — как у «Шрифта терминала» (main\settings.js). */
+  /** The bounds of the visible view size, px, as for the "Terminal font" (main\settings.js). */
   const FONT_MIN = 10;
   const FONT_MAX = 28;
 
   const esc = (/** @type {string} */ s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] || c));
-  // --- paths:begin — чистые функции путей; spikes\t230-mdmac\unit проверяет этот кусок по обеим веткам (posix — Mac, иначе Windows).
+  // --- paths:begin: pure path functions; spikes\t230-mdmac\unit checks this piece on both branches (posix is Mac, otherwise Windows).
   const POSIX = !/Win/i.test(navigator.platform);
   /** @param {string} p @param {boolean} [posix] */
   const baseOf = (p, posix = POSIX) => p.replace(posix ? /^.*\// : /^.*[\\/]/, '');
   /** @param {string} p @param {boolean} [posix] */
   const dirOf = (p, posix = POSIX) => { const d = p.replace(posix ? /\/[^/]*$/ : /[\\/][^\\/]*$/, ''); return posix && !d ? '/' : d; };
-  /** Полный путь: на Mac от корня «/», на Windows с диском. @param {string} p @param {boolean} [posix] */
+  /** A full path: on Mac from the root "/", on Windows with a drive. @param {string} p @param {boolean} [posix] */
   const isAbsPath = (p, posix = POSIX) => (posix ? p.startsWith('/') : /^[a-zA-Z]:[\\/]/.test(p));
-  /** Ключ для сравнения путей: регистр не различаем только на Windows. @param {string} p @param {boolean} [posix] */
+  /** A key for comparing paths: case is ignored only on Windows. @param {string} p @param {boolean} [posix] */
   const keyOf = (p, posix = POSIX) => (posix ? p : p.toLowerCase());
-  /** Путь rel (с косыми /) от папки dir. @param {string} dir @param {string} rel @param {boolean} [posix] */
+  /** The path rel (with / slashes) from the folder dir. @param {string} dir @param {string} rel @param {boolean} [posix] */
   function joinRel(dir, rel, posix = POSIX) {
     const out = posix ? dir.split('/').filter((x, i) => i === 0 || x) : dir.split(/[\\/]/);
     for (const seg of rel.split('/')) {
@@ -47,7 +47,7 @@
     }
     return out.join(posix ? '/' : '\\') || '/';
   }
-  /** Путь от папки проекта, если он внутри; иначе как есть. @param {string} p @param {string} dir @param {boolean} [posix] */
+  /** The path from the project folder if it is inside; otherwise as it is. @param {string} p @param {string} dir @param {boolean} [posix] */
   function relOfPath(p, dir, posix = POSIX) {
     if (!dir) return p;
     const root = dir.replace(posix ? /\/+$/ : /[\\/]+$/, '');
@@ -114,7 +114,7 @@
   .mdnone { padding: 14px 0; text-align: center; color: var(--muted, #8D91A5); font-size: 12px; }
   `;
 
-  // Разбор разметки: marked грузится один раз, отдельным тегом из папки плагина (CSP окна — только свои файлы).
+  // Markup parsing: marked is loaded once, by a separate tag from the plugin folder (the window CSP allows only its own files).
   /** @type {Promise<any> | null} */
   let markedP = null;
   function loadMarked() {
@@ -135,9 +135,9 @@
   const DROP = new Set(['script', 'style', 'iframe', 'object', 'embed', 'link', 'meta', 'base', 'form', 'frame', 'frameset', 'applet', 'svg', 'math', 'video', 'audio', 'source',
     'textarea', 'select', 'button', 'template', 'noscript', 'title', 'head']);
   const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
-  /** Ссылка или адрес: пробелы и управляющие знаки внутри схемы браузер выбрасывает, поэтому проверка идёт по очищенной строке. @param {string} v */
+  /** A link or address: the browser drops spaces and control characters inside the scheme, so the check runs on the cleaned string. @param {string} v */
   const plain = (v) => v.replace(/[\u0000- \u007f-\u009f]/g, '');
-  /** Обход DOM: лишнее убирается. @param {Node} node */
+  /** The DOM walk: anything extra is removed. @param {Node} node */
   function clean(node) {
     for (const el of [...node.childNodes]) {
       if (el.nodeType === 8) { el.remove(); continue; }
@@ -148,8 +148,8 @@
       for (const a of [...e.attributes]) {
         const n = a.name.toLowerCase();
         const v = plain(a.value);
-        // class, id, name из файла — стили и элементы самого окна: class="dlg-back" рисовал слой на всё окно и отключал клавиши вкладок (t2097).
-        // Подсветки кода нет, class="language-…" от marked ничем не используется.
+        // class, id and name from the file are styles and elements of the window itself: class="dlg-back" drew a layer over the whole window and disabled the tab keys (t2097).
+        // There is no code highlighting, and class="language-..." from marked is not used for anything.
         if (n.startsWith('on') || n === 'style' || n === 'class' || n === 'id' || n === 'name' || n === 'srcset' || n === 'formaction' || n === 'action' || n === 'srcdoc' || n.includes(':')) e.removeAttribute(a.name);
         else if (n === 'href') { if (SCHEME.test(v) && !/^(?:https?|mailto):/i.test(v)) e.removeAttribute(a.name); }
         else if (n === 'src') { if (tag !== 'img' || (SCHEME.test(v) && !/^data:image\/(?:png|gif|jpe?g|webp);/i.test(v)) || v.startsWith('//')) e.removeAttribute(a.name); }
@@ -159,7 +159,7 @@
     }
   }
 
-  /** Ответ на вопрос «Сохранить / Не сохранять / Отмена». @param {string} name @returns {Promise<'save' | 'drop' | 'cancel'>} */
+  /** The answer to the question "Save / Don't save / Cancel". @param {string} name @returns {Promise<'save' | 'drop' | 'cancel'>} */
   function askUnsaved(name) {
     return new Promise((resolve) => {
       const back = document.createElement('div');
@@ -180,7 +180,7 @@
   }
 
   /**
-   * Окошко с полем или списком. setup получает тело и функцию закрытия с ответом; Esc — null.
+   * A dialog with a field or a list. setup receives the body and a close function with the answer; Esc gives null.
    * @template T @param {string} title @param {number} width @param {string} body
    * @param {(dlg: HTMLElement, done: (v: T | null) => void) => (() => void) | void} setup @returns {Promise<T | null>}
    */
@@ -205,21 +205,21 @@
   }
 
   /**
-   * Плагин выключен, а щёлкнули .md, .markdown или .txt — в «Файлах» или по ссылке в терминале (t348). Раньше файл молча уходил в программу системы.
-   * Теперь окошко: «Включить редактор» — плагин включается в настройках, файл открывается вкладкой (не вышло — причина окошком, ответ { ok: true });
-   * «Открыть программой Windows» — ответ { ok: false },
-   * и вызвавший открывает файл как раньше; Esc и «Отмена» — { ok: true }, ничего не открывается.
-   * Функция есть и у выключенного плагина: его код подключён всегда (t182). Включённый ставит KermachMarkdownOpen — тогда зовут её, а не эту.
+   * The plugin is off, but a .md, .markdown or .txt was clicked, in "Files" or by a link in the terminal (t348). Before, the file silently went to the system program.
+   * Now a dialog: "Turn on the editor" turns the plugin on in settings and opens the file as a tab (if it fails, the reason is shown in a dialog, and the answer is { ok: true });
+   * "Open with the Windows program" answers { ok: false },
+   * and the caller opens the file as before; Esc and "Cancel" answer { ok: true }, and nothing is opened.
+   * The function exists even with the plugin off: its code is always connected (t182). An enabled plugin sets KermachMarkdownOpen, and then that one is called instead of this.
    * @param {unknown} target @returns {Promise<{ ok: boolean, error?: string }>}
    */
   w.KermachMarkdownOff = async (target) => {
     if (typeof target !== 'string') return { ok: false, error: I18n.t('md.nePut', 'не путь') };
-    // Файла нет или путь за пределами папки проекта (t1209, d161): предлагать открыть нечего. { ok: false } — вызвавший откроет «как раньше»,
-    // а главный процесс скажет причину («нет такого файла», «вне папки проекта») — сообщением в терминале, не окошком про редактор.
+    // The file does not exist or the path is outside the project folder (t1209, d161): there is nothing to offer to open. { ok: false } means the caller opens it "as before",
+    // and the main process will state the reason ("no such file", "outside the project folder") as a message in the terminal, not a dialog about the editor.
     const has = w.kermach && typeof w.kermach.linkHas === 'function' ? await w.kermach.linkHas(target).catch(() => null) : null;
     if (has && !has.has) return { ok: false };
     const sys = POSIX ? I18n.t('md.otkrytProgrammoyMac', 'Открыть программой по умолчанию') : I18n.t('md.otkrytProgrammoyWindows', 'Открыть программой Windows');
-    // Фокус до окошка (терминал) — вернуть после «Отмена» и «Открыть программой»: иначе набор с клавиатуры уходит в никуда.
+    // The focus before the dialog (the terminal) is returned after "Cancel" and "Open with program": otherwise keyboard typing goes nowhere.
     const back = /** @type {HTMLElement | null} */ (document.activeElement);
     const pick = await modal(I18n.t('md.redaktorVyklyuchen', 'Встроенный редактор выключен'), 560, `<div class="msg"><div>${I18n.t('md.redaktorVyklyuchenText', 'Файл «{name}» можно открыть вкладкой во встроенном редакторе. Сейчас редактор выключен в «Настройках».', { name: esc(baseOf(target.replace(/(?::\d+){1,2}$/, ''))) })}</div></div>
       <div class="btns"><button class="cancel">${I18n.t('common.cancel', 'Отмена')}</button><button class="sys">${esc(sys)}</button><button class="ok on">${I18n.t('md.vklyuchitRedaktor', 'Включить редактор')}</button></div>`, (dlg, done) => {
@@ -231,11 +231,11 @@
     if (pick !== 'on' && back && back.isConnected && typeof back.focus === 'function') back.focus();
     if (pick === 'sys') return { ok: false };
     if (pick !== 'on') return { ok: true };
-    // Dialogs.change сразу рассылает настройки этой странице — плагин запускается, не дожидаясь главного процесса; без Dialogs — через главный.
+    // Dialogs.change sends the settings to this page at once, so the plugin starts without waiting for the main process; without Dialogs, it goes through the main one.
     const D = w.Dialogs;
     if (!(D && typeof D.change === 'function' && await D.change(w.kermach, { plugins: { markdown: true } }))) await w.kermach.settings.set({ plugins: { markdown: true } });
     for (let i = 0; i < 60 && typeof w.KermachMarkdownOpen !== 'function'; i++) await new Promise((r) => setTimeout(r, 50));
-    // Выбрали редактор — программой системы уже не открываем, даже если не вышло (плагин не запустился, файл больше 8 МБ, не UTF-8): причина окошком, ответ { ok: true }.
+    // The editor was chosen, so we no longer open with the system program even if it failed (the plugin did not start, the file is over 8 MB, not UTF-8): the reason goes in a dialog, and the answer is { ok: true }.
     const r = typeof w.KermachMarkdownOpen === 'function' ? await w.KermachMarkdownOpen(target).catch((/** @type {any} */ e) => ({ ok: false, error: String(e && e.message || e) }))
       : { ok: false, error: I18n.t('md.neVklyuchilsya', 'редактор не включился') };
     if (!r || !r.ok) {
@@ -244,7 +244,7 @@
     }
     return { ok: true };
   };
-  /** Голое имя из терминала: есть ли такой файл в папке проекта. Есть и у выключенного плагина — ссылка та же, щелчок спросит окошком (t348). */
+  /** A bare name from the terminal: whether such a file exists in the project folder. It exists with the plugin off too: the link is the same, and a click will ask in a dialog (t348). */
   w.KermachMarkdownHas = async (/** @type {unknown} */ name) => {
     if (typeof name !== 'string' || !w.kermach || !w.kermach.markdown) return false;
     const r = await w.kermach.markdown.has(name);
@@ -260,7 +260,7 @@
      *   savedPos: number, force: boolean, rid: number, ptimer: number, gone: boolean, plain: boolean, sending?: string }} Doc */
     /** @type {Doc[]} */
     const docs = [];
-    /** Подписки и функции, которые снимаются при остановке. @type {(() => void)[]} */
+    /** Subscriptions and functions removed on stop. @type {(() => void)[]} */
     const offs = [];
     let dead = false;
     let timer = 0;
@@ -272,8 +272,8 @@
       document.head.appendChild(st);
     }
 
-    // Размер шрифта: поле правки — «Шрифт терминала», просмотр — он же со сдвигом mdShift. Как у терминала (project-page.js),
-    // видимый размер делится на масштаб окна, иначе при 125 % буквы редактора были бы крупнее терминала.
+    // The font size: the edit field uses the "Terminal font", and the view uses it with the mdShift shift. As in the terminal (project-page.js),
+    // the visible size is divided by the window scale, otherwise at 125% the editor letters would be larger than the terminal's.
     const sb = host.bridge.settings;
     let setg = { uiZoom: 100, termFont: 17, mdShift: 0 };
     const viewPx = () => Math.min(FONT_MAX, Math.max(FONT_MIN, setg.termFont + setg.mdShift));
@@ -289,7 +289,7 @@
       setg = { uiZoom: s.uiZoom, termFont: s.termFont, mdShift: Number.isFinite(s.mdShift) ? s.mdShift : 0 };
       for (const d of docs) fontTo(d);
     };
-    /** A−/A+ — шаг 1 px видимого размера в границах; 0 — как в настройках. Сдвиг пишет главный процесс, всем окнам приходит settings:changed. @param {number} step */
+    /** A-/A+ is a 1 px step of the visible size within the bounds; 0 means as in settings. The main process writes the shift, and settings:changed reaches all windows. @param {number} step */
     function shiftView(step) {
       const px = step ? Math.min(FONT_MAX, Math.max(FONT_MIN, viewPx() + step)) : setg.termFont;
       sb.set({ mdShift: px - setg.termFont }).then(takeSettings).catch((/** @type {any} */ e) => host.log(`размер просмотра не сохранён: ${e}`));
@@ -300,7 +300,7 @@
     const nameOf = (/** @type {Doc} */ d) => baseOf(d.path);
     const relOf = (/** @type {string} */ p) => relOfPath(p, projectDir || '');
 
-    /** Список вкладок — в файл главного процесса, не чаще раза в SAVE_MS. */
+    /** The tab list goes to the main process's file, no more often than once per SAVE_MS. */
     function persist() {
       if (dead) return;
       if (timer) clearTimeout(timer);
@@ -311,7 +311,7 @@
       }, SAVE_MS);
     }
 
-    /** Подпись вкладки и состояния. @param {Doc} d */
+    /** The tab and state caption. @param {Doc} d */
     function paint(d) {
       pages.setTab(d.sid, { title: `${d.dirty ? '● ' : ''}${nameOf(d)}`, url: relOf(d.path) });
       d.stat.textContent = d.gone ? I18n.t('md.faylaNetNaDiske', 'файла нет на диске') : d.dirty ? I18n.t('md.neSohraneno', 'не сохранено') : I18n.t('md.sohraneno', 'сохранено');
@@ -319,7 +319,7 @@
       d.save.disabled = !d.dirty;
     }
 
-    /** Надписи панели документа на текущем языке (t287): при открытии и после смены языка, без переоткрытия вкладки. @param {Doc} d */
+    /** The document panel labels in the current language (t287): on opening and after a language change, without reopening the tab. @param {Doc} d */
     function label(d) {
       for (const b of d.pane.querySelectorAll('.mdseg button')) b.textContent = viewTitle(/** @type {any} */ (/** @type {HTMLElement} */ (b).dataset.v));
       const z = /** @type {NodeListOf<HTMLElement>} */ (d.pane.querySelectorAll('.mdsize button'));
@@ -334,13 +334,13 @@
       }
     }
 
-    /** Пункты меню «+». Вызываются и после смены языка: повторный addButton с тем же id меняет надпись на месте (t287, t304). */
+    /** The "+" menu items. They are called after a language change too: a repeated addButton with the same id changes the label in place (t287, t304). */
     function addButtons() {
       pages.addButton('addMarkdownNew', I18n.t('md.novyyDokumentMd', 'Новый документ .md'), newDoc, { icon: 'file', color: COLOR });
       pages.addButton('addMarkdownOpen', I18n.t('md.otkrytMd2', 'Открыть .md…'), openMenu, { icon: 'folder', color: COLOR });
     }
 
-    /** Просмотр: разбор, очистка, картинки по относительному пути — через мост. @param {Doc} d */
+    /** The view: parsing, cleaning, and images by a relative path go through the bridge. @param {Doc} d */
     async function renderView(d) {
       const rid = ++d.rid;
       if (d.plain) {
@@ -375,7 +375,7 @@
     }
     const renderSoon = (/** @type {Doc} */ d) => { if (d.ptimer) clearTimeout(d.ptimer); d.ptimer = window.setTimeout(() => { d.ptimer = 0; renderView(d); }, PREVIEW_MS); };
 
-    /** Кнопки панели разметки: [код, надпись, подсказка, стиль надписи]; null — разделитель. Список — на текущем языке (t287). */
+    /** The markup panel buttons: [code, label, tooltip, label style]; null is a separator. The list is in the current language (t287). */
     const tools = () => [
       ['bold', I18n.t('md.zh', 'Ж'), I18n.t('md.zhirnyyTekstCtrlB', 'Жирный: **текст** (Ctrl+B)'), 'font-weight:700'], ['italic', I18n.t('md.k', 'К'), I18n.t('md.kursivTekstCtrlI', 'Курсив: *текст* (Ctrl+I)'), 'font-style:italic'],
       ['strike', I18n.t('md.abv', 'абв'), I18n.t('md.zacherknutyyTekst', 'Зачёркнутый: ~~текст~~'), 'text-decoration:line-through'], ['code', I18n.t('md.kod', 'Код'), I18n.t('md.kodVStrokeTekst', 'Код в строке: `текст`')], ['codeblock', I18n.t('md.blok', 'Блок'), I18n.t('md.blokKodaNaOtdelnyh', 'Блок кода: ``` на отдельных строках')],
@@ -387,7 +387,7 @@
     const WORD = /[\p{L}\p{N}_]/u;
 
     /**
-     * Что сделать с текстом для кнопки: заменить [a, b) на repl, потом выделить [selA, selB).
+     * What to do with the text for a button: replace [a, b) with repl, then select [selA, selB).
      * @param {string} text @param {number} s @param {number} e @param {string} kind
      * @returns {{ a: number, b: number, repl: string, selA: number, selB: number }}
      */
@@ -407,7 +407,7 @@
           return { a: s, b: e, repl: `[${sel}]()`, selA: at, selB: at };
         }
         const n = mark.length;
-        // Не путать курсив с жирным: у `*` по краям не должно быть ещё одной звёздочки.
+        // Do not confuse italics with bold: a `*` must not have another asterisk at its edges.
         const single = kind === 'italic';
         if (sel.length > 2 * n && sel.startsWith(mark) && sel.endsWith(mark) && !(single && sel.startsWith('**') && sel.endsWith('**') && sel.length > 4))
           return { a: s, b: e, repl: sel.slice(n, -n), selA: s, selB: e - 2 * n };
@@ -415,7 +415,7 @@
           return { a: s - n, b: e + n, repl: sel, selA: s - n, selB: e - n };
         return { a: s, b: e, repl: mark + sel + mark, selA: s + n, selB: e + n };
       }
-      // Строчные кнопки: работают по целым строкам выделения.
+      // Line buttons work on whole lines of the selection.
       const ls = text.lastIndexOf('\n', s - 1) + 1;
       const eEnd = e > s && text[e - 1] === '\n' ? e - 1 : e;
       let le = text.indexOf('\n', eEnd);
@@ -447,7 +447,7 @@
       return { a: s, b: e, repl: text.slice(s, e), selA: s, selB: e };
     }
 
-    /** Применить кнопку к полю правки: родной insertText, чтобы Ctrl+Z возвращал текст одним шагом. @param {Doc} d @param {string} kind */
+    /** Apply a button to the edit field: native insertText, so Ctrl+Z restores the text in one step. @param {Doc} d @param {string} kind */
     function applyTool(d, kind) {
       const ta = d.ta;
       const text = ta.value;
@@ -461,8 +461,8 @@
     }
 
     /**
-     * Tab / Shift+Tab в поле правки: отступ в два пробела. Текст меняется родным insertText, чтобы Ctrl+Z возвращал его одним шагом.
-     * Выделение на двух и более строках — отступ у всех строк (последняя, если выделение кончается в её начале, не трогается).
+     * Tab / Shift+Tab in the edit field: a two-space indent. The text changes through native insertText, so Ctrl+Z restores it in one step.
+     * A selection over two or more lines indents all lines (the last one is not touched if the selection ends at its start).
      * @param {Doc} d @param {boolean} back
      */
     function indentEdit(d, back) {
@@ -507,9 +507,9 @@
       persist();
     }
 
-    /** Записать документ на диск. @param {Doc} d @returns {Promise<boolean>} */
+    /** Write the document to disk. @param {Doc} d @returns {Promise<boolean>} */
     async function save(d) {
-      // Сохранённым считается только отправленный текст: набранное, пока запись шла, остаётся несохранённым (t1575).
+      // Only the sent text counts as saved: what was typed while the write ran stays unsaved (t1575).
       const sent = d.text;
       d.sending = sent;
       let r;
@@ -526,14 +526,14 @@
       return true;
     }
 
-    /** @param {Doc} d @param {string} text @param {boolean} choose кнопки «загрузить с диска / оставить мои» */
+    /** @param {Doc} d @param {string} text @param {boolean} choose the buttons "load from disk / keep mine" */
     function showNote(d, text, choose) {
       d.note.hidden = false;
       d.note.innerHTML = `<span>${esc(text)}</span>${choose ? `<button data-a="load">${I18n.t('md.zagruzitSDiska', 'Загрузить с диска')}</button><button data-a="keep">${I18n.t('md.ostavitMoi', 'Оставить мои')}</button>` : `<button data-a="keep">${I18n.t('md.ponyatno', 'Понятно')}</button>`}`;
     }
     const hideNote = (/** @type {Doc} */ d) => { d.note.hidden = true; d.note.textContent = ''; };
 
-    /** Подставить в документ текст с диска. @param {Doc} d @param {any} r ответ markdown:read */
+    /** Put the text from disk into the document. @param {Doc} d @param {any} r the markdown:read answer */
     function takeDisk(d, r) {
       d.disk = r.text;
       d.text = r.text;
@@ -550,7 +550,7 @@
       if (d.view !== 'edit') renderView(d);
     }
 
-    /** Файл на диске изменился. Совпадает с последним известным (наша же запись) — молчим; нет правок — тихо перечитываем; есть — полоска. @param {Doc} d */
+    /** The file on disk changed. If it matches the last known one (our own write), we stay silent; if there are no edits, we re-read quietly; if there are, a strip appears. @param {Doc} d */
     async function diskChanged(d) {
       const r = await mdb.read(d.path);
       if (dead || !docs.includes(d)) return;
@@ -560,7 +560,7 @@
         showNote(d, I18n.t('md.faylNedostupenNaDiske', 'Файл недоступен на диске: {v1}', { v1: (r && r.error) || I18n.t('md.netOtveta', 'нет ответа') }), false);
         return;
       }
-      // Наша запись ещё без ответа, а слежение уже видит её на диске: своя, не чужая правка (t1575).
+      // Our write has no answer yet while the watcher already sees it on disk: it is our own edit, not a foreign one (t1575).
       if (d.sending !== undefined && r.text === d.sending && r.eol === d.eol && r.bom === d.bom) return;
       if (r.text === d.disk && r.eol === d.eol && r.bom === d.bom) { if (d.gone) { d.gone = false; hideNote(d); paint(d); } return; }
       if (!d.dirty) { takeDisk(d, r); return; }
@@ -573,7 +573,7 @@
       paint(d);
     }
 
-    /** Открыть документ вкладкой. Уже открыт — переключиться. @param {{ path: string, view?: string, pos?: number, select: boolean, read?: any }} o @returns {Promise<{ ok: boolean, error?: string, sid?: string }>} */
+    /** Open a document as a tab. If already open, switch to it. @param {{ path: string, view?: string, pos?: number, select: boolean, read?: any }} o @returns {Promise<{ ok: boolean, error?: string, sid?: string }>} */
     async function openDoc(o) {
       const had = docs.find((x) => keyOf(x.path) === keyOf(o.path));
       if (had) { if (o.select) pages.show(had.sid); return { ok: true, sid: had.sid }; }
@@ -596,10 +596,10 @@
       d.savedPos = tab.pos;
       d.pane = tab.pane;
       d.pane.classList.add('mdpane');
-      // .txt — без панели разметки и без Ctrl+B/I/K: в обычном тексте ** и _ — просто знаки.
+      // .txt has no markup panel and no Ctrl+B/I/K: in plain text ** and _ are just characters.
       d.pane.classList.toggle('plain', d.plain);
       d.pane.tabIndex = -1;
-      // Надписи панели ставит label(d): при открытии и после смены языка (t287).
+      // label(d) sets the panel labels: on opening and after a language change (t287).
       d.pane.innerHTML = `<div class="mdbar"><div class="mdseg">${VIEWS.map((v) => `<button data-v="${v}"></button>`).join('')}</div>
         <div class="mdsize"><button data-z="-1">A−</button><button class="mdz"></button><button data-z="1">A+</button></div>
         <span class="mdpath" title="${esc(o.path)}">${esc(relOf(o.path))}</span><span class="mdstat"></span><button class="mdsave" title="Ctrl+S"></button></div>
@@ -615,7 +615,7 @@
       label(d);
       fontTo(d);
       d.ta.value = d.text;
-      // Курсор — в начало: иначе он встаёт в конец и «Правка» открывается внизу документа (t244).
+      // The cursor goes to the start: otherwise it lands at the end and "Edit" opens at the bottom of the document (t244).
       d.ta.setSelectionRange(0, 0);
       d.ta.addEventListener('input', () => {
         d.text = d.ta.value;
@@ -628,10 +628,10 @@
         b.addEventListener('click', () => applyTool(d, /** @type {string} */ (/** @type {HTMLElement} */ (b).dataset.t)));
       }
       d.ta.addEventListener('keydown', (ev) => {
-        // Ctrl+B / Ctrl+I / Ctrl+K — только в поле правки документа.
+        // Ctrl+B / Ctrl+I / Ctrl+K work only in the document's edit field.
         const kind = (ev.ctrlKey || ev.metaKey) && !ev.shiftKey && !ev.altKey ? { KeyB: 'bold', KeyI: 'italic', KeyK: 'link' }[/** @type {'KeyB'} */ (ev.code)] : '';
         if (kind && !d.plain) { ev.preventDefault(); ev.stopPropagation(); applyTool(d, kind); return; }
-        // Tab — отступ в два пробела, а не уход фокуса из редактора.
+        // Tab is a two-space indent, not a focus exit from the editor.
         if (ev.key === 'Tab' && !ev.ctrlKey && !ev.altKey && !ev.metaKey) {
           ev.preventDefault();
           indentEdit(d, ev.shiftKey);
@@ -662,7 +662,7 @@
     }
 
     /**
-     * Закрыть вкладку (крестик). С несохранёнными правками — вопрос. Ответ false — не закрывать.
+     * Close the tab (the cross). With unsaved edits, a question is asked. The answer false means do not close.
      * @param {Doc} d @returns {Promise<boolean>}
      */
     async function closeDoc(d) {
@@ -679,7 +679,7 @@
       return true;
     }
 
-    /** Щелчок по ссылке в просмотре: окно само никуда не переходит, ссылку разбирает плагин. @param {Doc} d @param {MouseEvent} ev */
+    /** A click on a link in the view: the window itself never navigates, and the plugin handles the link. @param {Doc} d @param {MouseEvent} ev */
     function onLink(d, ev) {
       const a = /** @type {HTMLElement} */ (ev.target).closest('a');
       if (!a) return;
@@ -706,17 +706,17 @@
       else host.bridge.openLink(abs, 'markdown').then((/** @type {any} */ r) => { if (r && r.error) showNote(d, r.error, false); });
     }
 
-    /** Путь или адрес из терминала, меню, окна выбора → вкладка. @param {string} target @param {boolean} select @returns {Promise<{ ok: boolean, error?: string, sid?: string }>} */
+    /** A path or address from the terminal, menu or picker window becomes a tab. @param {string} target @param {boolean} select @returns {Promise<{ ok: boolean, error?: string, sid?: string }>} */
     async function openPath(target, select) {
       const r = await mdb.resolve(target);
       if (!r || !r.ok) return { ok: false, error: (r && r.error) || I18n.t('md.netOtveta', 'нет ответа') };
       return openDoc({ path: r.path, select });
     }
 
-    // Из терминала (terminal.js). Ответ — обещание { ok, error? }; функции нет, пока плагин выключен.
+    // From the terminal (terminal.js). The answer is a promise { ok, error? }; the function does not exist while the plugin is off.
     w.KermachMarkdownOpen = (/** @type {unknown} */ target) => (typeof target === 'string' ? openPath(target, true) : Promise.resolve({ ok: false, error: I18n.t('md.nePut', 'не путь') }));
 
-    /** «Новый документ .md»: имя, можно с подпапкой; существующий не затирается. */
+    /** "New .md document": a name, possibly with a subfolder; an existing one is not overwritten. */
     async function newDoc() {
       const name = await modal(I18n.t('md.novyyDokumentMd', 'Новый документ .md'), 420, `<div class="msg"><div class="muted">${I18n.t('md.imyaOtPapki', 'Имя от папки проекта, можно с подпапкой: заметки{sep}план.md. Расширение .md допишется само.', { sep: POSIX ? '/' : '\\' })}</div></div>
         <input class="field" spellcheck="false" maxlength="200" placeholder="${I18n.t('md.imyaMd', 'имя.md')}">
@@ -736,7 +736,7 @@
       if (!o.ok) host.log(o.error || 'документ не открылся');
     }
 
-    /** «Открыть .md…»: список .md проекта с поиском и кнопка системного окна выбора. */
+    /** "Open .md...": the project's .md list with search and a button for the system picker window. */
     async function openMenu() {
       const lr = await mdb.list();
       const files = lr && lr.ok ? /** @type {string[]} */ (lr.files) : [];
@@ -779,7 +779,7 @@
     }
 
     addButtons();
-    // Сменили язык (t287): надписи открытых документов и пункты «+» — на новом языке. Пункты остаются на своих местах: addButton с тем же id меняет надпись (t304).
+    // The language changed (t287): the labels of open documents and the "+" items switch to the new language. The items stay in their places: addButton with the same id changes the label (t304).
     offs.push(I18n.onChange(() => {
       if (dead) return;
       for (const d of docs) { label(d); paint(d); }
@@ -792,7 +792,7 @@
     }));
     host.onTerminals(() => { if (docs.some((d) => d.tab.pos !== d.savedPos)) persist(); });
 
-    // Документы прошлого раза — на свои места в полосе (как вкладки сайта). Читаются параллельно, вкладки встают по порядку списка.
+    // Documents from last time go to their places in the strip (like site tabs). They are read in parallel, and tabs are placed in list order.
     mdb.tabs().then(async (/** @type {any} */ r) => {
       if (dead || !r || !r.ok) return;
       const list = /** @type {{ path: string, pos?: number, view?: string, icon?: string, color?: string }[]} */ (r.tabs);
@@ -803,7 +803,7 @@
       }
     }).catch((/** @type {any} */ e) => host.log(`вкладки документов не получены: ${e}`));
 
-    // Остановка: вкладки без правок закрываются сразу; с правками — вопрос, «Отмена» оставляет вкладку (она уже без связи с главным процессом).
+    // Stop: tabs without edits close at once; with edits, a question is asked, and "Cancel" keeps the tab (it is already disconnected from the main process).
     return () => {
       dead = true;
       for (const off of offs.splice(0)) off();

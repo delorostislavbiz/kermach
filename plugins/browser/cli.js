@@ -1,19 +1,19 @@
 // @ts-check
-// Команда `kermach browser` (старое имя `terminalus browser` работает так же, t381, t396), сторона главного процесса: агент в терминале программы читает вкладки сайта своего проекта и действует в них.
-// Чтение — любая вкладка: список вкладок, адрес и заголовок, текст страницы, консоль с загрузки страницы, снимок в PNG.
-// Действия (t382: snapshot, click, fill, keypress, goto, back, reload, scroll, wait, eval) — только во вкладке, которую человек отдал агенту
-// переключателем «Агенту» (window.js); иначе отказ с кодом 5. Нажатия и ввод — событиями DOM из изолированного мира, не мышью и клавиатурой системы:
-// вкладка обычно не на виду, а фокус окна у человека в терминале.
-// Как у Орки (ref\orca-out\cli\runtime\transport.js): команда — отдельный процесс (src\bin\lib\kermach.js), один запрос строкой JSON
-// по локальному каналу, один ответ. Иначе, чем у Орки:
-// - канал не пишется в файл в папке данных — его имя приходит в окружении терминала (KERMACH_BROWSER_PIPE);
-// - доступ не по общему ключу программы, а по подписи проекта (KERMACH_BROWSER_AUTH = <номер проекта>.<HMAC>): команда из терминала
-//   проекта А по умолчанию видит только окно проекта А. Это не стена между проектами: ключ подписи — browser-cli.key в папке данных,
-//   агент может его прочитать и подписать чужой номер (как и daemon.key, который даёт больше; решение 09.10 — ключ оставлен).
-//   Ключ в файле, как daemon.key у демона: терминалы живут в демоне дольше окна, после перезапуска программы их подпись должна остаться верной;
-// - вкладка по умолчанию — последняя показанная вкладка сайта окна, а не папка (у Орки — worktree по cwd).
-// Канал — именованный канал Windows или файл сокета: страница сайта до него не дотянется (fetch умеет только http, а не \\.\pipe\…).
-// Имена переменных без KEY, TOKEN, SECRET: Codex такие из окружения команд может вычищать.
+// The `kermach browser` command (the old name `terminalus browser` works the same, t381, t396), main-process side: an agent in the app terminal reads the site tabs of its project and acts in them.
+// Reading works on any tab: the tab list, address and title, page text, the console from page load, a PNG screenshot.
+// Actions (t382: snapshot, click, fill, keypress, goto, back, reload, scroll, wait, eval) work only in a tab the person gave to the agent
+// with the "For the agent" switch (window.js); otherwise they are refused with code 5. Clicks and typing are DOM events from the isolated world, not the system mouse and keyboard:
+// the tab is usually not in view, and the window focus is with the person in the terminal.
+// As in Orca (ref\orca-out\cli\runtime\transport.js): the command is a separate process (src\bin\lib\kermach.js), one request as a JSON line
+// over a local channel, one answer. Differences from Orca:
+// - the channel is not written to a file in the data folder; its name arrives in the terminal environment (KERMACH_BROWSER_PIPE);
+// - access is not by a shared app key but by a project signature (KERMACH_BROWSER_AUTH = <project id>.<HMAC>): a command from the terminal
+//   of project A by default sees only the window of project A. This is not a wall between projects: the signing key is browser-cli.key in the data folder,
+//   and an agent can read it and sign another project id (like daemon.key, which gives more; decision 09.10: the key was left as it is).
+//   The key is in a file, like daemon.key for the daemon: terminals live in the daemon longer than the window, and after an app restart their signature must stay valid;
+// - the default tab is the last site tab shown in the window, not a folder (in Orca it is the worktree by cwd).
+// The channel is a Windows named pipe or a socket file: a site page cannot reach it (fetch handles only http, not \\.\pipe\...).
+// The variable names contain no KEY, TOKEN or SECRET: Codex may strip such names from the command environment.
 const { webContents, nativeImage } = require('electron');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -28,17 +28,17 @@ const { CONTROL } = require('./grab');
 const marks = require('./marks');
 const perms = require('./perms');
 
-/** Папка команды: kermach.cmd (Windows) и kermach (sh: Git Bash у Claude, Mac); сам скрипт — в lib\ под ней, вне PATH (t388). */
+/** The command folder: kermach.cmd (Windows) and kermach (sh: Git Bash for Claude, Mac); the script itself is in lib\ below it, outside PATH (t388). */
 const BIN = path.join(__dirname, '..', '..', 'bin');
 const KEY = path.join(DATA_DIR, 'browser-cli.key');
-/** Канал команды: рядом с каналом демона — у проверок он свой (KERMACH_PIPE), две копии программы не спорят за имя. */
+/** The command channel: next to the daemon channel; checks have their own (KERMACH_PIPE), so two copies of the app do not fight over the name. */
 const SOCK = process.platform === 'win32' ? `${PIPE}-browser` : (() => {
   const p = path.join(DATA_DIR, 'browser.sock');
   return Buffer.byteLength(p) <= SOCK_MAX ? p : `/tmp/kermach-browser-${os.userInfo().username}.sock`;
 })();
 /**
- * Пределы: запрос, текст страницы (по умолчанию и наибольший), сообщения консоли на страницу и длина одного, ожидание окна;
- * соединения канала, срок на всю строку запроса и одновременные запросы к окну одного проекта (t388): лишним — «занято».
+ * Limits: the request, the page text (default and maximum), console messages per page and the length of one, the window wait;
+ * channel connections, the deadline for the whole request line, and simultaneous requests to one project's window (t388): extra ones get "busy".
  */
 const LIMIT = { req: 64 * 1024, text: 20000, textMax: 200000, logs: 500, logShow: 200, msg: 2000, wait: 8000, conns: 64, reqMs: 10000, busy: 4 };
 
@@ -50,14 +50,14 @@ const LIMIT = { req: 64 * 1024, text: 20000, textMax: 200000, logs: 500, logShow
 let ctx = null;
 /** @type {(wc: import('electron').WebContents) => ({ id: string, name: string } | null)} */
 let projectOf = () => null;
-/** Консоль страниц: номер гостя → сообщения с начала текущей страницы. @type {Map<number, { list: Entry[], dropped: number }>} */
+/** The page console: guest id to messages since the start of the current page. @type {Map<number, { list: Entry[], dropped: number }>} */
 const logs = new Map();
-/** Гости вкладок «только для меня» (t885). Решает главный процесс по хранилищу гостя, а не страница окна. @type {Set<number>} */
+/** Guests of "only for me" tabs (t885). The main process decides by the guest's store, not the window page. @type {Set<number>} */
 const humanGuests = new Set();
 /** @type {Buffer | null} */
 let key = null;
 
-/** Ключ из файла; нет файла или ключ короче 32 байт — null. @returns {Buffer | null} */
+/** The key from the file; null if there is no file or the key is shorter than 32 bytes. @returns {Buffer | null} */
 function readKey() {
   try {
     const k = Buffer.from(fs.readFileSync(KEY, 'utf8').trim(), 'hex');
@@ -66,8 +66,8 @@ function readKey() {
 }
 
 /**
- * Ключ подписи: прочитать, нет — создать (wx: две копии не перепишут друг другу).
- * Файл есть, но ключ пустой или короткий (t388) — заменить: подпись на таком ключе подделает кто угодно. Не вышло — null, команда откажет.
+ * The signing key: read it, or create it if missing (wx: two copies do not overwrite each other).
+ * If the file exists but the key is empty or short (t388), replace it: anyone could forge a signature made with such a key. If that fails, null, and the command refuses.
  * @returns {Buffer | null}
  */
 function keyOf() {
@@ -79,7 +79,7 @@ function keyOf() {
     fs.mkdirSync(path.dirname(KEY), { recursive: true });
     fs.writeFileSync(KEY, k.toString('hex'), { flag: 'wx', mode: 0o600 });
   } catch {
-    // Файл появился у другой копии программы — её ключ; плохой — пишем свой поверх.
+    // The file appeared from another copy of the app: take its key; if it is bad, write our own over it.
     if (!readKey()) { try { fs.writeFileSync(KEY, k.toString('hex'), { mode: 0o600 }); } catch {} }
   }
   key = readKey();
@@ -87,13 +87,13 @@ function keyOf() {
   return key;
 }
 
-/** Подпись проекта; ключа нет — '' (такую подпись projectFromAuth не примет). @param {string} id номер проекта */
+/** The project signature; '' if there is no key (projectFromAuth does not accept such a signature). @param {string} id project id */
 const sign = (id) => {
   const k = keyOf();
   return k ? crypto.createHmac('sha256', k).update(`browser:${id}`).digest('hex') : '';
 };
 
-/** Номер проекта из подписи терминала; подпись не та — ''. @param {unknown} auth */
+/** The project id from a terminal signature; '' if the signature is wrong. @param {unknown} auth */
 function projectFromAuth(auth) {
   if (typeof auth !== 'string' || auth.length > 200) return '';
   const m = /^([0-9a-z_-]{1,64})\.([0-9a-f]{64})$/i.exec(auth);
@@ -104,9 +104,9 @@ function projectFromAuth(auth) {
 }
 
 /**
- * Окружение нового терminала проекта: канал, подпись, программа для запуска команды и папка команды первой в PATH.
- * Имя PATH — как у процесса (на Windows «Path»): два ключа разного регистра в окружении — неизвестно, какой возьмёт Windows.
- * @param {{ id: string }} p @param {Record<string, string> | undefined} extra окружение от плагина (t253)
+ * The environment of a new project terminal: the channel, the signature, the program that runs the command, and the command folder first in PATH.
+ * The PATH name is the one the process has (on Windows "Path"): with two keys differing in case in the environment, it is unknown which one Windows takes.
+ * @param {{ id: string }} p @param {Record<string, string> | undefined} extra environment from a plugin (t253)
  * @returns {Record<string, string>}
  */
 function envFor(p, extra) {
@@ -118,39 +118,39 @@ function envFor(p, extra) {
     KERMACH_BROWSER_PIPE: SOCK,
     KERMACH_BROWSER_AUTH: `${p.id}.${sign(p.id)}`,
     KERMACH_NODE: process.execPath,
-    // Подсказка Codex (t1277): её печатает хук SessionStart (codex-hook.js). Вне Kermach переменной нет — нет и подсказки.
+    // The Codex hint (t1277): the SessionStart hook prints it (codex-hook.js). Outside Kermach the variable does not exist, so there is no hint.
     KERMACH_AGENT_HINT: hintText(),
     [pathKey]: [BIN, base ? base[1] : process.env[pathKey] || ''].filter(Boolean).join(path.delimiter),
   };
 }
 
 /**
- * Подсказка агенту (t389, t1277): агент во вкладке знает, что он в Kermach, и какие команды у программы есть — только включённых плагинов.
- * Действия браузера (t382) — только во вкладках с «Агенту»: подсказка говорит, что отметку ставит человек, — агент попросит, а не будет искать обход.
- * Своя вкладка агента (open) сразу и на все сайты (t2036): это говорят --help и вывод open («Агенту» и «Все сайты»), не подсказка —
- * в ней 150 слов, предел t389-hint, места нет.
- * Идёт в каждый разговор — коротко, до 150 слов; подробности агент берёт из --help.
- * Только знаки из cmd-shim SAFE, без кавычек: у установки через npm без обёртки текст пошёл бы через cmd.exe.
+ * The hint to the agent (t389, t1277): an agent in a tab learns that it is inside Kermach and which commands the app has, for enabled plugins only.
+ * Browser actions (t382) work only in tabs marked "For the agent": the hint says the person sets the mark, so the agent asks instead of looking for a workaround.
+ * The agent's own tab (open) is at once for all sites (t2036): --help and the open output say this ("For the agent" and "All sites"), not the hint,
+ * because the hint holds 150 words, the t389-hint limit, and there is no room.
+ * It goes into every conversation, so it is short, up to 150 words; the agent takes details from --help.
+ * Only characters from the cmd-shim SAFE set, without quotes: for an npm install without a wrapper the text would go through cmd.exe.
  */
 const HINT = 'kermach browser - built-in browser tabs, not Chrome: reads text, console, screenshot of any tab but only-for-me ones, '
   + 'click, fill, goto, eval only in tabs marked Agent. Need one: kermach browser open URL, if refused ask the user.';
-/** Команды по плагинам: плагин выключен — строки нет. null — команда ядра, есть всегда. @type {[string | null, string][]} */
+/** Commands by plugin: if the plugin is off, the line is absent. null means a core command, always present. @type {[string | null, string][]} */
 const COMMANDS = [
   ['browser', HINT],
   ['roadmap', 'kermach roadmap - project board: cards, notes, search notes by error text.'],
   ['roadmap', 'kermach code - code map: declarations, callers, search by words.'],
   ['tasks', 'kermach tasks - project to-do list.'],
   [null, 'kermach tab - tabs of this window.'],
-  // t1760: повторное задание тому же агенту — в его открытую вкладку, а не в новую; агент не должен просить «новую вкладку» сам.
+  // t1760: a repeated task for the same agent goes into its open tab, not a new one; the agent must not ask for a "new tab" itself.
   [null, 'kermach agent - task for another agent: claude, codex, grok and others. A repeat task goes into its open tab, --new opens another. kermach agent list shows them.'],
   [null, 'kermach sessions - tabs of all projects.'],
   [null, 'kermach copy - git copy with own branch for risky edits.'],
-  // t2107: автоматизацию человек просит создать прямо в чате — агент сначала читает инструкцию kermach auto guide.
-  // Ради неё сокращены вступление и строка copy: подсказка упиралась в 150 слов (t389-hint).
+  // t2107: a person asks for an automation right in the chat, so the agent first reads the kermach auto guide instruction.
+  // For its sake the introduction and the copy line were shortened: the hint hit the 150-word limit (t389-hint).
   ['automations', 'kermach auto - automations, read kermach auto guide before creating one.'],
 ];
 
-/** Текст подсказки по включённым плагинам. @returns {string} */
+/** The hint text for enabled plugins. @returns {string} */
 function hintText() {
   const lines = COMMANDS.filter(([id]) => !id || settings.pluginOn(id)).map(([, t]) => t);
   return ['You run in a Kermach terminal tab, the project is the current folder.',
@@ -158,8 +158,8 @@ function hintText() {
 }
 
 /**
- * Флаги подсказки для запуска агента (terminals.js, launch). Claude — --append-system-prompt (дополняет, а не заменяет).
- * Codex — через хук SessionStart: текст в окружении вкладки (envFor), codex-hook.js печатает его в stdout, Codex отдаёт его модели.
+ * Hint flags for launching an agent (terminals.js, launch). Claude uses --append-system-prompt (it adds to the prompt instead of replacing it).
+ * Codex goes through the SessionStart hook: the text is in the tab environment (envFor), codex-hook.js prints it to stdout, and Codex passes it to the model.
  * @param {string} kind @returns {string[]}
  */
 function hintArgs(kind) {
@@ -168,16 +168,16 @@ function hintArgs(kind) {
 }
 
 /**
- * Знаки направления текста (U+200E–200F, U+202A–202E, U+2066–2069, U+061C) и нулевой ширины (U+200B–200D, U+2060–2064, U+FEFF) (t388):
- * страница переставила бы ими видимый порядок строк, которые читает агент, или спрятала в них текст.
+ * Text direction marks (U+200E-200F, U+202A-202E, U+2066-2069, U+061C) and zero-width characters (U+200B-200D, U+2060-2064, U+FEFF) (t388):
+ * a page could use them to reorder the visible order of the lines the agent reads, or to hide text in them.
  */
 const BIDI = /[؜​-‏‪-‮⁠-⁤⁦-⁩﻿]/g;
-/** Текст со страницы — без ESC, CR и C1 (как описание элемента t39) и без BIDI: он уходит в терминал агента. @param {unknown} s */
+/** Text from a page without ESC, CR and C1 (like the t39 element description) and without BIDI: it goes into the agent's terminal. @param {unknown} s */
 const clean = (s) => String(s == null ? '' : s).replace(CONTROL, '').replace(BIDI, '');
 
 /**
- * Консоль гостя с самой загрузки страницы: подписка ставится, как только тег подключён (main.js, did-attach-webview).
- * Новая страница главного кадра — список с начала; якорь (#) и рамки внутри — нет.
+ * The guest console from the very start of page load: the subscription is set as soon as the tag attaches (main.js, did-attach-webview).
+ * A new main-frame page starts the list over; an anchor (#) change and inner frames do not.
  * @param {import('electron').WebContents} g
  */
 function watch(g) {
@@ -185,11 +185,11 @@ function watch(g) {
   const box = { list: /** @type {Entry[]} */ ([]), dropped: 0 };
   logs.set(id, box);
   g.on('console-message', (/** @type {any} */ e, /** @type {any} */ level, /** @type {any} */ message, /** @type {any} */ line, /** @type {any} */ source) => {
-    // Electron 44 — поля в событии; старые — аргументами, уровень числом 0–3.
+    // Electron 44 puts the fields in the event; older versions pass arguments, with the level as a number 0-3.
     const lvl = e && e.level !== undefined ? e.level : ['verbose', 'info', 'warning', 'error'][level] || String(level);
     const text = e && e.message !== undefined ? e.message : message;
     const src = e && e.sourceId !== undefined ? `${e.sourceId}:${e.lineNumber}` : `${source}:${line}`;
-    // Предупреждение самого Electron (запуск не из сборки), а не страницы: агенту оно только мешает.
+    // A warning from Electron itself (running not from a build), not from the page: it only gets in the agent's way.
     if (/^%cElectron Security Warning/.test(String(text))) return;
     if (box.list.length >= LIMIT.logs) { box.list.shift(); box.dropped++; }
     box.list.push({ level: lvl === 'verbose' ? 'debug' : String(lvl), text: clean(text).slice(0, LIMIT.msg), src: clean(src).slice(0, 500), at: Date.now() });
@@ -198,20 +198,20 @@ function watch(g) {
   g.once('destroyed', () => logs.delete(id));
 }
 
-/** Гость во вкладке «только для меня»: команды агента в нём — отказ. @param {import('electron').WebContents} g */
+/** A guest in an "only for me" tab: agent commands in it are refused. @param {import('electron').WebContents} g */
 function markHuman(g) {
   humanGuests.add(g.id);
   g.once('destroyed', () => humanGuests.delete(g.id));
 }
 
-/** Отказ агенту во вкладке «только для меня» (t885) — с записью в журнал, чтобы пользователь видел попытку. @param {any} q @param {number} n */
+/** A refusal to the agent in an "only for me" tab (t885), with a journal entry so the user sees the attempt. @param {any} q @param {number} n */
 const refuseHuman = (q, n) => {
   if (ctx) ctx.log(`браузер: команда kermach — ${clean(q && q.cmd).slice(0, 40)} отклонена, вкладка ${n} «только для меня»`);
   return fail(5, humanMsg(n));
 };
 const humanMsg = (n) => `вкладка ${n} открыта «только для меня» — агенту она недоступна; попросите открыть нужное в обычной вкладке`;
 
-/** Окно проекта по номеру; закрыто — null. */
+/** The project window by id; null if it is closed. */
 function hostOf(/** @type {string} */ id) {
   for (const w of webContents.getAllWebContents()) {
     if (w.isDestroyed() || w.getType() !== 'window') continue;
@@ -221,7 +221,7 @@ function hostOf(/** @type {string} */ id) {
   return null;
 }
 
-/** Вкладки сайта окна по порядку в полосе — их знает страница окна (window.js, KermachBrowserTabs). @param {import('electron').WebContents} host @returns {Promise<Tab[] | null>} */
+/** The window's site tabs in strip order; the window page knows them (window.js, KermachBrowserTabs). @param {import('electron').WebContents} host @returns {Promise<Tab[] | null>} */
 async function tabsOf(host) {
   const raw = await Promise.race([
     host.executeJavaScript('typeof window.KermachBrowserTabs === "function" ? window.KermachBrowserTabs() : null', false),
@@ -230,9 +230,9 @@ async function tabsOf(host) {
   if (!Array.isArray(raw)) return null;
   return raw.slice(0, 50).map((t, i) => ({
     n: i + 1,
-    // Гость — только живой тег этого окна: страница окна могла ошибиться номером, чужого гостя команда не тронет.
+    // The guest must be a live tag of this window: the window page may have got an id wrong, and the command will not touch a foreign guest.
     guest: guestIn(host, t && t.guest) ? Number(t.guest) : 0,
-    // Вкладка «только для меня» (t885): адрес и заголовок агенту не показываем, видно лишь что она есть.
+    // An "only for me" tab (t885): its address and title are not shown to the agent; only its existence is visible.
     human: humanGuests.has(Number(t && t.guest)),
     url: humanGuests.has(Number(t && t.guest)) ? '' : clean(t && t.url).slice(0, 4096),
     title: humanGuests.has(Number(t && t.guest)) ? '' : clean(t && t.title).replace(/\s+/g, ' ').slice(0, 300),
@@ -240,14 +240,14 @@ async function tabsOf(host) {
     agent: !!(t && t.agent === true),
     site: clean(t && t.site).toLowerCase().slice(0, 300),
     any: !!(t && t.any === true),
-    // Открыл агент командой open (t1954) — только такую он может закрыть. Вкладка человека «только для меня» агентской не бывает.
+    // Opened by the agent with the open command (t1954): only such a tab can it close. A person's "only for me" tab is never the agent's.
     byAgent: !!(t && t.byAgent === true && t.agent === true) && !humanGuests.has(Number(t && t.guest)),
   }));
 }
 
-/** Сайт адреса: имя хоста без www. (как siteOf в window.js). @param {string} u */
+/** The site of an address: the host name without www. (like siteOf in window.js). @param {string} u */
 const siteOf = (u) => { try { return new URL(u).hostname.toLowerCase().replace(/^www\./, ''); } catch { return ''; } };
-/** Вкладка на чужом сайте для действия (решение пользователя 09.10): без «Все сайты» — только сайт, открытый при включении «Агенту». Пусто — можно. @param {Tab} t @param {string} url */
+/** A tab on a foreign site for an action (user decision 09.10): without "All sites" only the site open when "For the agent" was turned on is allowed. Empty means allowed. @param {Tab} t @param {string} url */
 const offSite = (t, url) => t.any || siteOf(url) === t.site ? ''
   : `вкладка ушла с сайта ${t.site || '(пусто)'}; попросите включить «Агенту» заново или «Все сайты»`;
 
@@ -261,7 +261,7 @@ function guestIn(host, id) {
 const fail = (code, error) => ({ ok: false, code, error });
 
 /**
- * Обещание со сроком: не успело — ошибка с текстом msg. Само обещание не отменяется — окно выполнит вызов, когда оживёт.
+ * A promise with a deadline: if it is late, an error with the text msg. The promise itself is not cancelled: the window will run the call when it comes alive.
  * @template T @param {Promise<T>} p @param {number} ms @param {string} msg @returns {Promise<T>}
  */
 function within(p, ms, msg) {
@@ -271,19 +271,19 @@ function within(p, ms, msg) {
     .finally(() => clearTimeout(t));
 }
 
-/** Запросы, которые сейчас ждут окно или страницу (t388): номер проекта → сколько. Окно одно на проект, лишние получают «занято», а не очередь в окне. @type {Map<string, number>} */
+/** Requests now waiting for a window or a page (t388): project id to count. There is one window per project; extra requests get "busy" instead of a queue in the window. @type {Map<string, number>} */
 const busy = new Map();
 /**
- * Действия агента во вкладке (t382) — по образцу Орки (ref\orca-out\cli\bundled-skill-guides.js, «snapshot-interact-re-snapshot»):
- * snapshot даёт элементам страницы ссылки e1, e2…, click и fill берут элемент по ссылке. Иначе, чем у Орки:
- * - нажатие и ввод — DOM-событиями из изолированного мира (как text), а не мышью через протокол отладки: вкладка обычно скрыта
- *   (агент в своём терминале), а скрытую Chromium не рисует и мышь в неё не попадает. Нажатие — с признаком жеста пользователя;
- * - ссылки живут в изолированном мире страницы: страница их не видит и не подменит, новая страница сбрасывает их сама.
+ * Agent actions in a tab (t382), modelled on Orca (ref\orca-out\cli\bundled-skill-guides.js, "snapshot-interact-re-snapshot"):
+ * snapshot gives page elements references e1, e2..., and click and fill take an element by reference. Differences from Orca:
+ * - clicks and typing are DOM events from the isolated world (like text), not the mouse through the debug protocol: the tab is usually hidden
+ *   (the agent is in its terminal), Chromium does not paint a hidden tab, and the mouse cannot hit it. A click carries the user gesture flag;
+ * - references live in the isolated world of the page: the page cannot see or fake them, and a new page drops them by itself.
  */
 const ACTS = new Set(['snapshot', 'click', 'fill', 'keypress', 'goto', 'back', 'reload', 'scroll', 'wait', 'eval', 'upload']);
-/** Пределы действий: элементов в snapshot, длина значения и кода, ожидание загрузки и wait, ответ eval, размер файла upload (t1962). */
+/** Action limits: elements in a snapshot, the length of a value and of code, the load wait and wait, the eval answer, the upload file size (t1962). */
 const ACT = { refs: 300, value: 10000, load: 15000, waitMax: 15000, evalOut: 20000, upload: 20 * 1024 * 1024 };
-/** Тип файла по расширению для upload: страницы смотрят file.type (медиатека принимает только картинки). Нет в списке — пусто, как у браузера. */
+/** The file type by extension for upload: pages check file.type (a media library accepts only images). Not in the list means empty, as in a browser. */
 const MIME = {
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', svg: 'image/svg+xml', ico: 'image/x-icon', bmp: 'image/bmp',
   pdf: 'application/pdf', txt: 'text/plain', csv: 'text/csv', json: 'application/json', xml: 'application/xml', zip: 'application/zip', html: 'text/html', css: 'text/css',
@@ -291,23 +291,23 @@ const MIME = {
   doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 };
-/** Имя снимка kermach browser shot во временной папке (paste-files.js, newFile). */
+/** The name of a kermach browser shot screenshot in the temporary folder (paste-files.js, newFile). */
 const SHOT_NAME = /^kermach-paste-[\w-]{1,80}\.png$/i;
 
 /**
- * Снимок всей страницы, kermach browser shot --full (t1963). Предел высоты — в точках картинки (CSS-высота × масштаб экрана):
- * PNG 1400×16000 — ~90 МБ несжатых точек в памяти главного процесса. Срок — на весь снимок, settle — пауза после прокрутки.
+ * A whole-page screenshot, kermach browser shot --full (t1963). The height limit is in image dots (CSS height × screen scale):
+ * a 1400×16000 PNG is about 90 MB of uncompressed dots in main-process memory. The deadline covers the whole screenshot; settle is the pause after scrolling.
  */
 const FULL = { maxPx: 16000, wait: 30000, settle: 80 };
-/** Снимки всей страницы одной вкладки — по очереди: оба прокручивают одну страницу. Номер гостя → последний снимок. @type {Map<number, Promise<unknown>>} */
+/** Whole-page screenshots of one tab go one after another: both scroll the same page. Guest id to the last screenshot. @type {Map<number, Promise<unknown>>} */
 const fullQueue = new Map();
 
 /**
- * Снимок всей страницы по высоте — склейкой. Вкладка сайта в Electron (webview) рисует только видимую часть: протокол отладки
- * с captureBeyondViewport отдаёт эту часть, повторённую плиткой на всю высоту (проба t1963). Поэтому страница прокручивается
- * на экран за шагом, каждый экран снимается capturePage (он рисует и скрытое окно), куски складываются в одну картинку;
- * прокрутка страницы потом возвращается. Закреплённое (position: fixed, sticky) — только в первом куске, дальше спрятано (HIDE_PINNED).
- * Ширина — как у обычного снимка. Страница выше предела — снимок её верха до предела, cut: true. Вкладка уже видна Chromium (reveal в shot).
+ * A full-height page screenshot made by stitching. A site tab in Electron (a webview) paints only the visible part: the debug protocol
+ * with captureBeyondViewport returns that part tiled over the whole height (probe t1963). So the page is scrolled
+ * one screen at a time, each screen is captured with capturePage (which paints a hidden window too), and the pieces are put into one image;
+ * the page scroll is restored afterwards. Pinned elements (position: fixed, sticky) appear only in the first piece and are hidden after that (HIDE_PINNED).
+ * The width is as in an ordinary screenshot. A page taller than the limit gives a shot of its top up to the limit, cut: true. The tab is already visible to Chromium (reveal in shot).
  * @param {Electron.WebContents} g
  * @returns {Promise<{ png: Buffer, pageWidth: number, pageHeight: number, shotHeight: number, cut: boolean, dpr: number }>}
  */
@@ -319,8 +319,8 @@ function fullShot(g) {
 }
 
 /**
- * Спрятать закреплённое (position: fixed и sticky) на время склейки: visibility hidden с !important, прежнее значение — в списке
- * изолированного мира (страница его не видит). Место в разметке остаётся, вёрстка не сдвигается. Возвращает, сколько спрятано.
+ * Hide pinned elements (position: fixed and sticky) during stitching: visibility hidden with !important, the previous value kept in a list
+ * of the isolated world (the page cannot see it). The place in the layout stays, so the layout does not shift. Returns how many were hidden.
  */
 const HIDE_PINNED = `(() => {
   const list = [];
@@ -335,7 +335,7 @@ const HIDE_PINNED = `(() => {
   window.__t1963pinned = list;
   return list.length;
 })()`;
-/** Вернуть закреплённому прежний visibility. */
+/** Give pinned elements their previous visibility back. */
 const SHOW_PINNED = `(() => {
   for (const [el, v, p] of window.__t1963pinned || []) { if (v) el.style.setProperty("visibility", v, p); else el.style.removeProperty("visibility"); }
   window.__t1963pinned = null;
@@ -350,7 +350,7 @@ async function fullShotNow(g) {
     if (ms <= 0) throw new Error(`страница не снялась за ${FULL.wait / 1000} с`);
     return ms;
   };
-  // Свой изолированный мир: страница не подменит scrollTo и devicePixelRatio. DOM и прокрутка общие с ней.
+  // Its own isolated world: the page cannot fake scrollTo and devicePixelRatio. The DOM and the scroll are shared with the page.
   const inPage = (/** @type {string} */ code, ms = left()) => within(g.executeJavaScriptInIsolatedWorld(WORLD, [{ code }]), ms, 'страница не ответила за 8 с');
   /** @type {any} */
   const m = await inPage(`(() => {
@@ -376,10 +376,10 @@ async function fullShotNow(g) {
       const sz = img.getSize();
       if (!out) { W = sz.width; out = Buffer.alloc(W * H * 4, 255); }
       if (sz.width !== W) throw new Error(`ширина страницы сменилась во время снимка: ${W} → ${sz.width}`);
-      // Кусок [y, end) страницы в CSS-пикселях: в картинке он с позиции y, в кадре — с (y − прокрутка); последний шаг страница не докручивает.
-      // Нижние 2 CSS-пикселя кадра не берём, если кадр не последний: при дробном масштабе экрана (1,104) нижняя строка кадра
-      // дорисована наполовину — белая линия на стыке. Последний кадр (низ страницы или предел в нём) берём до конца.
-      // Прокрутка бывает дробной (2170,9 при пределе 2171) — «последний кадр» с запасом в 2 px.
+      // The piece [y, end) of the page in CSS pixels: in the image it starts at position y, in the frame at (y - scroll); the page does not scroll all the way on the last step.
+      // We skip the bottom 2 CSS pixels of a frame if it is not the last: at a fractional screen scale (1.104) the bottom row of the frame
+      // is half drawn, giving a white line at the seam. The last frame (the page bottom or the limit within it) is taken to the end.
+      // The scroll can be fractional (2170.9 at a limit of 2171), so "the last frame" is decided with a 2 px margin.
       const last = sy + vh >= shotHeight - 2;
       const end = last ? shotHeight : Math.min(sy + Math.max(1, vh - 2), shotHeight);
       const at = Math.round(y * dpr);
@@ -388,12 +388,12 @@ async function fullShotNow(g) {
       if (rows <= 0) throw new Error(`страница не прокрутилась: шаг ${Math.round(y)} px, прокрутка ${Math.round(sy)} px`);
       const bmp = img.toBitmap();
       bmp.copy(out, at * W * 4, top * W * 4, (top + rows) * W * 4);
-      // Закреплённые шапки и кнопки (fixed, sticky) — только в первом кадре: в следующих они закрыли бы содержимое под собой.
+      // Pinned headers and buttons (fixed, sticky) appear only in the first frame: in later frames they would cover the content below them.
       if (y === 0 && !last) hidden = Number(await inPage(HIDE_PINNED)) || 0;
       y = end;
     }
   } finally {
-    // Страницу человека — как была, даже после ошибки или срока: закреплённое видно, прокрутка на месте.
+    // The person's page is left as it was, even after an error or a timeout: pinned elements visible, scroll in place.
     if (hidden && !g.isDestroyed()) await inPage(SHOW_PINNED, LIMIT.wait).catch(() => null);
     if (!g.isDestroyed()) await inPage(to(Number(m.x) || 0, Number(m.y) || 0), LIMIT.wait).catch(() => null);
   }
@@ -402,19 +402,19 @@ async function fullShotNow(g) {
   return { png, pageWidth: W, pageHeight, shotHeight, cut: pageHeight > shotHeight, dpr };
 }
 
-/** Размер PNG из заголовка IHDR (байты 16–23); не PNG — null. @param {Buffer} b */
+/** The PNG size from the IHDR header (bytes 16-23); null if it is not a PNG. @param {Buffer} b */
 function pngSize(b) {
   if (b.length < 24 || b.readUInt32BE(0) !== 0x89504e47 || b.toString('latin1', 12, 16) !== 'IHDR') return null;
   return { width: b.readUInt32BE(16), height: b.readUInt32BE(20) };
 }
 
 /**
- * Файл для kermach browser upload (t1962): только обычный файл из папки проекта или снимок kermach browser shot во временной папке.
- * Путь приходит полным — его делает полным команда от своей папки. Сверяем настоящие пути (realpath): связь или джанкшен в проекте,
- * ведущие наружу, и «..» в пути наружу не выпустят. Временная папка — не вся: только файлы снимков kermach-paste-*.png прямо в ней,
- * иначе агент отдал бы сайту чужие временные файлы других программ.
- * Читается файл по настоящему пути — тот, что проверен. Ответ — данные файла или { error, code }.
- * @param {unknown} file @param {string} root папка проекта
+ * The file for kermach browser upload (t1962): only a regular file from the project folder or a kermach browser shot screenshot in the temporary folder.
+ * The path arrives complete: the command makes it complete from its own folder. We compare real paths (realpath): a link or junction in the project
+ * leading outside, and ".." in the path, will not let anything out. The temporary folder is not allowed whole: only screenshot files kermach-paste-*.png directly in it,
+ * otherwise the agent would hand a site other programs' temporary files.
+ * The file is read by the real path, the one that was checked. The answer is the file data or { error, code }.
+ * @param {unknown} file @param {string} root the project folder
  * @returns {Promise<{ name: string, size: number, type: string, mtime: number, data: Buffer } | { error: string, code: number }>}
  */
 async function uploadFile(file, root) {
@@ -440,15 +440,15 @@ async function uploadFile(file, root) {
   const ext = path.extname(name).slice(1).toLowerCase();
   return { name, size: data.length, type: /** @type {Record<string, string>} */ (MIME)[ext] || '', mtime: Math.round(st.mtimeMs), data };
 }
-/** Мир, где живут ссылки snapshot: тот же, что у text (своё имя window.__t382 в нём). */
+/** The world where snapshot references live: the same as for text (its own name window.__t382 in it). */
 const WORLD = 1381;
-/** Клавиши keypress. Буквы и цифры — сами собой. */
+/** The keypress keys. Letters and digits stand for themselves. */
 const KEYS = new Set(['Enter', 'Tab', 'Escape', 'Backspace', 'Delete', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']);
 
 /**
- * Код страницы для изолированного мира: общие функции (описание элемента, ссылка → элемент) и само действие.
- * Описание — роль, имя, поле name, значение; пароль не показывается.
- * @param {string} body тело функции, возвращает ответ
+ * Page code for the isolated world: shared functions (the element description, reference to element) and the action itself.
+ * The description is the role, the name, the name field and the value; a password is not shown.
+ * @param {string} body the function body, which returns the answer
  */
 const inPage = (body) => `(() => {
   const st = window.__t382 || (window.__t382 = { refs: [] });
@@ -540,7 +540,7 @@ const inPage = (body) => `(() => {
   ${body}
 })()`;
 
-/** Ждать конца загрузки гостя: не грузится — сразу. @param {import('electron').WebContents} g @param {number} ms */
+/** Wait for the guest to finish loading; if it is not loading, return at once. @param {import('electron').WebContents} g @param {number} ms */
 function settled(g, ms) {
   return new Promise((resolve) => {
     if (!g.isLoading()) { resolve(true); return; }
@@ -551,8 +551,8 @@ function settled(g, ms) {
 }
 
 /**
- * Текст страницы вместе с фреймами (t1198, d299): главный документ, фреймы того же адреса (в странице, через contentDocument) и фреймы с другого адреса
- * (через webFrameMain страницы: их документ из главного не виден). Каждый фрейм — после основного текста, с заголовком «[фрейм: имя]».
+ * The page text together with frames (t1198, d299): the main document, same-origin frames (inside the page, through contentDocument) and frames from another origin
+ * (through the page's webFrameMain: their document is not visible from the main one). Each frame comes after the main text, with a "[frame: name]" heading.
  * @param {import('electron').WebContents} g @param {number} max @returns {Promise<{ text: string, total: number }>}
  */
 async function pageText(g, max) {
@@ -579,10 +579,10 @@ async function pageText(g, max) {
   const parts = [{ text: String(r && r.text || ''), total: Number(r && r.total) || 0 }];
   const frames = Array.isArray(r && r.frames) ? r.frames : [];
   for (const f of frames) parts.push({ text: `\n\n[фрейм: ${f.name}]\n${f.text}`, total: Number(f.total) || 0 });
-  // Фреймы с другого адреса: главный документ их не читает. Цепочка предков того же адреса — читалась в странице выше.
+  // Frames from another origin: the main document does not read them. The chain of same-origin ancestors was read inside the page above.
   const top = g.mainFrame;
   const reach = (/** @type {any} */ f) => f === top || (f.origin === top.origin && f.parent && reach(f.parent));
-  // Все разом и с коротким сроком на каждый, не больше 20: зависший рекламный фрейм не должен отнимать время у основного текста.
+  // All at once with a short deadline each, at most 20: a hung ad frame must not take time from the main text.
   const alien = (top.framesInSubtree || []).filter((/** @type {any} */ f) => !reach(f) && !f.detached).slice(0, 20);
   const got = await Promise.allSettled(alien.map((/** @type {any} */ f) => within(f.executeJavaScript('String(document.body ? document.body.innerText : "")'), 1500, '')));
   alien.forEach((/** @type {any} */ f, /** @type {number} */ k) => {
@@ -594,7 +594,7 @@ async function pageText(g, max) {
   return { text: text.slice(0, max), total: parts.reduce((s, p) => s + p.total, 0) };
 }
 
-/** Новая страница после действия: подождать начала перехода (до 600 мс) и его конца. @param {import('electron').WebContents} g @param {string} before */
+/** A new page after an action: wait for the navigation to start (up to 600 ms) and to end. @param {import('electron').WebContents} g @param {string} before */
 async function after(g, before) {
   for (let i = 0; i < 6 && !g.isLoading() && g.getURL() === before; i++) await new Promise((r) => setTimeout(r, 100));
   await settled(g, ACT.load);
@@ -602,13 +602,13 @@ async function after(g, before) {
 }
 
 /**
- * Одно действие в отданной вкладке. Ответ — поля для команды и say — строка для вкладки («Агент: …»); ошибка — { error, code }.
- * @param {any} q @param {import('electron').WebContents} g @param {() => Promise<string>} still пусто — отметка «Агенту» стоит и вкладка на своём сайте, иначе причина отказа @param {Tab} tab @param {string} root папка проекта (upload, t1962) @returns {Promise<any>}
+ * One action in a given tab. The answer is the fields for the command, and say is a line for the tab ("Agent: ..."); an error is { error, code }.
+ * @param {any} q @param {import('electron').WebContents} g @param {() => Promise<string>} still empty if the "For the agent" mark is set and the tab is on its own site, otherwise the reason for refusal @param {Tab} tab @param {string} root the project folder (upload, t1962) @returns {Promise<any>}
  */
 async function act(q, g, still, tab, root) {
-  // Код в странице — только сразу. На загружающейся странице Electron откладывает executeJavaScript до конца загрузки,
-  // и ни срок, ни снятая за это время отметка «Агенту» его уже не отменят. Поэтому: дождаться загрузки, снова спросить отметку
-  // и выполнять, только если страница не грузится (иначе отказ «повторите»). Между проверкой и вызовом — один запрос к окну.
+  // Code in the page must run at once. On a loading page Electron postpones executeJavaScript until the load ends,
+  // and neither the deadline nor a "For the agent" mark removed meanwhile can cancel it. So: wait for the load, ask for the mark again,
+  // and run only if the page is not loading (otherwise refuse with a "try again" message). Between the check and the call there is one request to the window.
   const ready = async () => {
     const busy = () => !g.getURL() || g.isLoadingMainFrame();
     if (busy()) await settled(g, ACT.load);
@@ -704,9 +704,9 @@ async function act(q, g, still, tab, root) {
   if (q.cmd === 'keypress') {
     const key = String(q.key || '');
     if (!KEYS.has(key) && !/^[\p{L}\p{N}]$/u.test(key)) return { error: `keypress: клавиша ${clean(key).slice(0, 20)} не знакома; есть ${[...KEYS].join(', ')} и одна буква или цифра`, code: 1 };
-    // Клавиша — событиями DOM в элемент с фокусом и действием по умолчанию вручную (Enter в поле формы — отправка, Tab — следующий элемент…).
-    // Настоящий ввод не годится: ни sendInputEvent, ни Input.dispatchKeyEvent отладчика до вкладки без фокуса окна не доходят (проба t382),
-    // а переводить фокус в неё нельзя — человек в это время печатает в терминале. Поэтому у страницы isTrusted у этих событий — false.
+    // A key is sent as DOM events to the focused element with the default action done by hand (Enter in a form field submits, Tab moves to the next element...).
+    // Real input does not work: neither sendInputEvent nor the debugger's Input.dispatchKeyEvent reaches a tab when the window has no focus (probe t382),
+    // and focus must not be moved into the tab, because the person is typing in the terminal meanwhile. So for the page isTrusted of these events is false.
     const r = await iso(`
       const key = ${JSON.stringify(key)}, ch = key.length === 1 ? key : key === "Space" ? " " : "";
       const fe = focused();
@@ -756,9 +756,9 @@ async function act(q, g, still, tab, root) {
     if (!tab.any && siteOf(url) !== tab.site) return { error: `goto: ${clean(siteOf(url)).slice(0, 200)} — другой сайт, вкладка отдана агенту только для ${tab.site || '(пусто)'}; попросите включить «Все сайты»`, code: 5 };
     const t0 = Date.now();
     try { await within(g.loadURL(url), ACT.load, 'страница не загрузилась за 15 с'); } catch (err) {
-      // ERR_ABORTED (-3) — загрузку прервал новый переход (перенаправление страницы): не ошибка.
+      // ERR_ABORTED (-3) means a new navigation (a page redirect) interrupted the load: not an error.
       if (!/ERR_ABORTED|\(-3\)/.test(String(/** @type {any} */ (err).message))) return { error: `страница не открылась: ${clean(/** @type {any} */ (err).message || err).slice(0, 300)}`, code: 4 };
-      // Срок — 15 с на весь переход вместе с перенаправлением: канал закрывает соединение после 60 с тишины.
+      // The deadline is 15 s for the whole navigation including the redirect: the channel closes the connection after 60 s of silence.
       await settled(g, Math.max(1000, ACT.load - (Date.now() - t0)));
     }
     return { say: `открыл ${clean(url).slice(0, 120)}` };
@@ -788,7 +788,7 @@ async function act(q, g, still, tab, root) {
     const end = Date.now() + (ms || 10000);
     for (;;) {
       if (!g.isLoading()) {
-        // Фреймы и shadow root — как у click (t1198, d299): --css через query, текст — pageText вместе с фреймами.
+        // Frames and shadow roots work as for click (t1198, d299): --css through query, the text is pageText together with frames.
         const r = await (css ? iso(`try { return !!query(${JSON.stringify(css)}); } catch (e) { return { error: "--css: не CSS-селектор: " + e.message, code: 1 }; }`)
           : ready().then(() => within(pageText(g, 100000), LIMIT.wait, "страница не ответила за 8 с")).then((p) => p.text.includes(text))).catch((/** @type {any} */ e) => { if (e && e.code === 5) throw e; return false; });
         if (r && r.error) return { error: clean(r.error), code: r.code };
@@ -799,9 +799,9 @@ async function act(q, g, still, tab, root) {
     }
   }
   if (q.cmd === 'upload') {
-    // t1962: файл в поле выбора файла. Окно выбора файла не открывается: файл читает главный процесс (uploadFile — проверка папки),
-    // в изолированном мире из него делается File и кладётся в input.files через DataTransfer, затем события input и change — как у fill.
-    // Скрипт страницы видит обычный выбранный файл: имя, размер, тип, содержимое.
+    // t1962: a file into a file input. The file dialog does not open: the main process reads the file (uploadFile checks the folder),
+    // in the isolated world a File is made from it and put into input.files through DataTransfer, then the input and change events fire, as for fill.
+    // The page script sees an ordinary chosen file: name, size, type, content.
     if (!what) return { error: 'upload: какое поле — ссылка из snapshot (e3) или --css СЕЛЕКТОР; скрытое поле файла — --css "input[type=file]"', code: 1 };
     const f = await uploadFile(q.file, root);
     if ('error' in f) return f;
@@ -834,13 +834,13 @@ async function act(q, g, still, tab, root) {
   if (q.cmd === 'eval') {
     const code = String(q.code || '');
     if (!code.trim() || code.length > 50000) return { error: 'eval: нужен код JavaScript, до 50000 знаков', code: 1 };
-    // Код страницы — в её собственном мире: суть eval — переменные и функции сайта. Результат — строкой, сериализует сама страница.
-    // Выражение или инструкции (тогда результат — через return): разбор здесь, не выполняя, — отказ Electron синтаксис от исключения не отличает.
+    // Page code runs in the page's own world: the point of eval is the site's variables and functions. The result is a string, serialized by the page itself.
+    // Either an expression or statements (then the result comes through return): parsed here without running, because an Electron failure does not tell a syntax error from an exception.
     const parses = (/** @type {string} */ src) => { try { new Function(src); return true; } catch { return false; } };
     const expr = `return (async () => (\n${code}\n))`;
     const body = expr && parses(expr) ? `(async () => (\n${code}\n))()` : `(async () => {\n${code}\n})()`;
     if (!parses(`return ${body}`)) return { error: 'eval: в коде синтаксическая ошибка', code: 1 };
-    // Результат режет сама страница: в главный процесс идёт не больше ACT.evalOut знаков, а не весь ответ (как у text, t388).
+    // The page itself cuts the result: no more than ACT.evalOut characters go to the main process, not the whole answer (as for text, t388).
     const ser = `(v) => { let s; try { s = v === undefined ? "undefined" : typeof v === "string" ? v : JSON.stringify(v); } catch (e) { try { s = String(v); } catch (e2) { s = "?"; } }
       s = String(s); return { v: s.slice(0, ${ACT.evalOut}), total: s.length }; }`;
     const err = '(e) => { let s; try { s = String(e && e.stack || e); } catch (e2) { s = "?"; } return { err: s.slice(0, 1000) }; }';
@@ -855,26 +855,26 @@ async function act(q, g, still, tab, root) {
 }
 
 
-/** Запрос команды → ответ. @param {any} q */
+/** A command request becomes an answer. @param {any} q */
 async function handle(q) {
   if (!q || typeof q !== 'object' || q.v !== 1) return fail(1, 'запрос не той формы — команда и программа разных версий?');
   const id = projectFromAuth(q.auth);
   if (!id) return fail(2, 'нет доступа: команду можно вызвать только из терминала Kermach, открытого в этом проекте');
-  // kermach roadmap run (t1050) идёт тем же каналом и той же подписью — свой канал повторил бы ключ, подпись и окружение терминала. «Браузер» ему не нужен.
+  // kermach roadmap run (t1050) goes through the same channel with the same signature: a channel of its own would repeat the key, the signature and the terminal environment. It does not need the Browser.
   if (q.cmd === 'roadmap-run') return roadmapRun(q, id);
-  // kermach roadmap answer (t1393) — ответ уже в карте, окно отдаёт его во вкладку агента.
+  // kermach roadmap answer (t1393): the answer is already in the card, and the window hands it to the agent's tab.
   if (q.cmd === 'roadmap-answer') return roadmapAnswer(q, id);
-  // kermach roadmap start и wave (t1423) — вкладка главной сессии и волна фазы, тем же каналом.
+  // kermach roadmap start and wave (t1423): the main session tab and a phase wave, through the same channel.
   if (q.cmd === 'roadmap-start' || q.cmd === 'roadmap-wave') return roadmapOrch(q, id);
-  // kermach companion и kermach main (t1486–t1488) — подкоманды плагина «Роадмап», тот же канал и та же сверка доски.
+  // kermach companion and kermach main (t1486-t1488): subcommands of the Roadmap plugin, the same channel and the same board check.
   if (q.cmd === 'roadmap-cli') return roadmapCli(q, id);
-  // kermach tab list / close (t1052) — вкладки терминалов окна, тоже без «Браузера».
+  // kermach tab list / close (t1052): the window's terminal tabs, also without the Browser.
   if (q.cmd === 'tab-list' || q.cmd === 'tab-close') return termTab(q, id);
-  // kermach agent list / open (t1611) — агенты программы и вкладка агента с заданием, без «Браузера» и без «Роадмапа».
+  // kermach agent list / open (t1611): the app's agents and an agent tab with a task, without the Browser and without the Roadmap.
   if (q.cmd === 'agent-list' || q.cmd === 'agent-open') return agentCmd(q, id);
-  // kermach tab buffer (t1231) — экран вкладки в окне против текста демона.
+  // kermach tab buffer (t1231): the tab screen in the window against the daemon text.
   if (q.cmd === 'tab-buffer') return termBuffer(q, id);
-  // kermach diag cpu (t1431) — профиль процессора главного процесса.
+  // kermach diag cpu (t1431): the CPU profile of the main process.
   if (q.cmd === 'diag-cpu') return require('../../main/diag-cpu').cpuProfile(Number(q.sec), DATA_DIR);
   if (!settings.pluginOn('browser')) return fail(3, '«Браузер» выключен: «Настройки» → «Плагины» → «Браузер»');
   const n = busy.get(id) || 0;
@@ -886,32 +886,32 @@ async function handle(q) {
   }
 }
 
-/** Одна папка: регистр букв и косые на Windows не различаются. @param {string} a @param {string} b */
+/** The same folder: on Windows letter case and slash direction do not matter. @param {string} a @param {string} b */
 const samePath = (a, b) => {
   const n = (/** @type {string} */ s) => { const r = path.resolve(s).replace(/[\\/]+$/, ''); return process.platform === 'win32' ? r.toLowerCase() : r; };
   return n(a) === n(b);
 };
 
-/** Папка a — это папка b или лежит внутри неё (t1619). @param {string} a @param {string} b */
+/** Folder a is folder b or lies inside it (t1619). @param {string} a @param {string} b */
 const inFolder = (a, b) => {
   const r = path.relative(path.resolve(b), path.resolve(a));
   return !r || (r !== '..' && !r.startsWith(`..${path.sep}`) && !path.isAbsolute(r));
 };
 
-/** Папка команды — в проекте терминала или в его копиях (папка «<проект>-копии»). @param {unknown} cwd @param {string} root */
+/** The command's folder is in the terminal's project or in its copies (the folder "<project>-copies" in the project's language). @param {unknown} cwd @param {string} root */
 const inProject = (cwd, root) => typeof cwd === 'string' && !!cwd && (inFolder(cwd, root) || inFolder(cwd, `${root}-копии`));
 
-/** Отказ команде из папки вне проекта терминала: задание ушло бы не в тот проект (t1611, t1621). @param {unknown} cwd @param {any} p проект */
+/** Refusal of a command from a folder outside the terminal's project: the task would go to the wrong project (t1611, t1621). @param {unknown} cwd @param {any} p the project */
 const outsideProject = (cwd, p) => ({ ...fail(2, `нет доступа: папка ${clean(cwd).slice(0, 300)} не в проекте этого терминала «${clean(p.name).slice(0, 200)}» (${clean(p.path).slice(0, 300)})`), signed: true });
 
 /**
- * kermach roadmap run tN (t1050): тот же run плагина «Роадмап», что у кнопки «Запустить» (проверки карты, t554, ярус, served, «в работе»).
- * Доска, которую нашла команда от своей папки, должна быть доской проекта подписи: терминал проекта Б не запускает карты проекта А — код 2.
- * Отказ run — код 4 с его текстом.
- * @param {any} q @param {string} id номер проекта
+ * kermach roadmap run tN (t1050): the same run of the Roadmap plugin as the Run button (card checks, t554, tier, served, "in progress").
+ * The board the command found from its folder must be the board of the signature's project: a terminal of project B does not run cards of project A, code 2.
+ * A run refusal is code 4 with its text.
+ * @param {any} q @param {string} id project id
  */
 async function roadmapRun(q, id) {
-  // t703: пачка одним агентом — refs (номера по порядку) или phase; ref — первый номер или фаза, для журнала.
+  // t703: a batch by one agent is refs (ids in order) or phase; ref is the first id or the phase, for the journal.
   const one = q.one === true;
   const refs = one && Array.isArray(q.refs) ? q.refs.filter((/** @type {unknown} */ x) => typeof x === 'string' && /^t\d{1,6}$/.test(x)).slice(0, 50) : [];
   const phase = one && typeof q.phase === 'string' && /^f\d{1,6}$/.test(q.phase) ? q.phase : '';
@@ -924,15 +924,15 @@ async function roadmapRun(q, id) {
     /** @type {Ctx} */ (ctx).log(`roadmap run ${ref}: отказ — доска не в проекте терминала (${clean(p.path).slice(0, 300)})`);
     return { ...fail(2, `нет доступа: доска ${clean(q.board).slice(0, 300)} не в проекте этого терминала «${clean(p.name).slice(0, 200)}» (${clean(p.path).slice(0, 300)})`), signed: true };
   }
-  // t1060: --bg — скрытая вкладка; без флага run берёт настройку «в фоне» панели.
-  // from (t1126) — вкладка-источник: только живая вкладка этого проекта, иначе не передаём — сообщения карты пойдут уведомлением.
+  // t1060: --bg means a hidden tab; without the flag run takes the panel's "in background" setting.
+  // from (t1126) is the source tab: only a live tab of this project, otherwise we do not pass it and the card messages go as a notification.
   let from = '';
   if (typeof q.from === 'string' && /^[\w.:-]{1,80}$/.test(q.from)) {
     const tl = await Promise.resolve(require('../../main/terminals').projectTabs(id)).catch(() => null);
     if (tl && Array.isArray(tl.tabs) && tl.tabs.some((/** @type {any} */ t) => t && t.sid === q.from)) from = q.from;
     else /** @type {Ctx} */ (ctx).log(`roadmap run ${ref}: вкладка-источник ${q.from} не из проекта — сообщения карты пойдут уведомлением`);
   }
-  // t1358: --credits — вкладка на API-кредитах; «Роадмап» сам проверит ключ и агента.
+  // t1358: --credits means a tab on API credits; the Roadmap checks the key and the agent itself.
   const opt = { ...(q.bg === true ? { bg: true } : {}), ...(from ? { from } : {}), ...(q.credits === true && !one ? { credits: true } : {}) };
   const bridge = require('../../main/plugin-bridge');
   const r = one ? await bridge.callFor(id, 'roadmap', 'runOne', [refs, phase, opt])
@@ -950,9 +950,9 @@ async function roadmapRun(q, id) {
 }
 
 /**
- * kermach roadmap answer tN (t1393): ответ записала сама команда, здесь — доставка во вкладку агента командой answer плагина «Роадмап».
- * Доска — проекта подписи терминала, как у roadmapRun. Ответ — sent и sid или sent: false и why.
- * @param {any} q @param {string} id номер проекта
+ * kermach roadmap answer tN (t1393): the command itself wrote the answer; here it is delivered to the agent's tab with the answer command of the Roadmap plugin.
+ * The board is the project's of the terminal signature, as for roadmapRun. The result is sent and sid, or sent: false and why.
+ * @param {any} q @param {string} id project id
  */
 async function roadmapAnswer(q, id) {
   const ref = typeof q.ref === 'string' && /^t\d{1,6}$/.test(q.ref) ? q.ref : '';
@@ -964,16 +964,16 @@ async function roadmapAnswer(q, id) {
   const r = await require('../../main/plugin-bridge').callFor(id, 'roadmap', 'answer', [ref, q.text.slice(0, 20000), { head: q.head.slice(0, 200), sha1: String(q.sha1 || '').slice(0, 40), from: q.from === 'session' ? 'session' : '' }]);
   if (!r || 'error' in r) return fail(r && r.closed ? 3 : 4, r ? String(r.error) : 'нет ответа');
   const a = r.agent || {};
-  // t2021: unsure — демон не ответил на запись в срок, дошёл ли ответ, неизвестно: команда не скажет «агенту не отправлено».
+  // t2021: unsure means the daemon did not answer the write in time, and whether the answer arrived is unknown: the command will not say that nothing was sent to the agent.
   return { ok: true, sent: !!a.sent, wasAsk: !!a.wasAsk, waiting: !!a.waiting, ...(a.unsure ? { unsure: true } : {}), sid: clean(a.sid || '').slice(0, 80), why: clean(a.why || '').slice(0, 300) };
 }
 
-/** Причины пропуска карты волной словами (t1423) — как WHY окна «Роадмапа». */
+/** The reasons a wave skipped a card, in words (t1423), like WHY in the Roadmap window. */
 const WAVE_WHY = { human: 'нужен человек', draft: 'черновик', inbox: 'во «Входящих»', running: 'уже запущена', wave: 'уже в другой волне', phase: 'не в этой фазе', status: 'статус' };
 /**
- * kermach roadmap start и wave fN (t1423): start плагина «Роадмап» — вкладка главной сессии (А2, Д8), wave — волна фазы в режиме «все» (Е, 2.1).
- * Доска — проекта подписи терминала, как у roadmapRun. «Уже открыта» у start — не отказ: already и номер вкладки. Отказ плагина — код 4 с его текстом.
- * @param {any} q @param {string} id номер проекта
+ * kermach roadmap start and wave fN (t1423): start of the Roadmap plugin is the main session tab (A2, D8), wave is a phase wave in the "all" mode (E, 2.1).
+ * The board is the project's of the terminal signature, as for roadmapRun. "Already open" for start is not a refusal: already and the tab id. A plugin refusal is code 4 with its text.
+ * @param {any} q @param {string} id project id
  */
 async function roadmapOrch(q, id) {
   const start = q.cmd === 'roadmap-start';
@@ -1005,10 +1005,10 @@ async function roadmapOrch(q, id) {
 }
 
 /**
- * kermach companion «тема» и kermach main (t1486–t1488): команда cli плагина «Роадмап» с подкомандой sub и аргументами a.
- * Доска — проекта подписи терминала, как у roadmapRun. from — вкладка, откуда позвали: только живая вкладка этого проекта, иначе пусто.
- * Ответ плагина — поля вывода как есть (строки до 2000 знаков); отказ — его код и текст.
- * @param {any} q @param {string} id номер проекта
+ * kermach companion "topic" and kermach main (t1486-t1488): a cli command of the Roadmap plugin with the subcommand sub and arguments a.
+ * The board is the project's of the terminal signature, as for roadmapRun. from is the tab it was called from: only a live tab of this project, otherwise empty.
+ * The plugin answer is the output fields as they are (strings up to 2000 characters); a refusal is its code and text.
+ * @param {any} q @param {string} id project id
  */
 async function roadmapCli(q, id) {
   const sub = typeof q.sub === 'string' && /^[a-z-]{1,20}$/.test(q.sub) ? q.sub : '';
@@ -1016,10 +1016,10 @@ async function roadmapCli(q, id) {
   const host = hostOf(id);
   const p = host ? /** @type {any} */ (projectOf(host)) : null;
   if (!p) return fail(3, 'окно проекта закрыто — откройте проект в Kermach и повторите');
-  // t1619: сопутствующей сессии доска не нужна — проект берётся из подписи терминала. Найденная чужая доска по-прежнему отказ.
-  // Доска выше папки проекта, а команда запущена внутри проекта, — это не чужой проект: у него самого доски нет.
+  // t1619: a companion session needs no board, and the project is taken from the terminal signature. A foreign board that is found is still a refusal.
+  // A board above the project folder while the command runs inside the project is not a foreign project: the project itself has no board.
   const companion = sub === 'companion' || sub === 'companion-list' || sub === 'companion-ask';
-  // t1621: доски нет и папка вне проекта — терминал ушёл в чужую папку: тот же отказ, что у kermach agent open.
+  // t1621: no board and a folder outside the project means the terminal went into a foreign folder: the same refusal as for kermach agent open.
   if (companion && !q.board && p.path && !inProject(q.cwd, p.path)) return outsideProject(q.cwd, p);
   const free = companion && !!p.path
     && (!q.board || (typeof q.board === 'string' && typeof q.cwd === 'string' && !!q.cwd && inFolder(q.cwd, p.path) && inFolder(p.path, q.board) &&!samePath(p.path, q.board)));
@@ -1037,7 +1037,7 @@ async function roadmapCli(q, id) {
   if (q.a && typeof q.a === 'object') for (const [k, v] of Object.entries(q.a)) if (/^[a-z]{1,20}$/.test(k) && (typeof v === 'string' || typeof v === 'boolean')) a[k] = typeof v === 'string' ? v.slice(0, 20000) : v ? '1' : '';
   const r = await require('../../main/plugin-bridge').callFor(id, 'roadmap', 'cli', [sub, a, from]);
   if (!r || 'error' in r) return fail(r && r.closed ? 3 : r && Number.isInteger(r.code) ? r.code : 4, r ? String(r.error) : 'нет ответа');
-  /** Строка ответа без управляющих знаков. @param {unknown} v */
+  /** An answer string without control characters. @param {unknown} v */
   const str = (v) => clean(v).slice(0, 2000);
   /** @type {Record<string, any>} */
   const out = { ok: true, project: clean(p.name).slice(0, 200) };
@@ -1050,9 +1050,9 @@ async function roadmapCli(q, id) {
 }
 
 /**
- * kermach tab list / tab close sid [--force] (t1052): терминалы окна знает его страница (project-page.js, KermachTermTabs и KermachTermClose).
- * Закрытие — как кнопка «Закрыть терминал» без вопроса; живой Claude или Codex — отказ код 4, с force — закрыть.
- * @param {any} q @param {string} id номер проекта
+ * kermach tab list / tab close sid [--force] (t1052): the window's terminals are known to its page (project-page.js, KermachTermTabs and KermachTermClose).
+ * Closing is like the "Close terminal" button without a question; a live Claude or Codex is refused with code 4, and with force it is closed.
+ * @param {any} q @param {string} id project id
  */
 async function termTab(q, id) {
   const host = hostOf(id);
@@ -1075,14 +1075,14 @@ async function termTab(q, id) {
 }
 
 /**
- * kermach agent list и kermach agent open имя «задание» (t1611): проект — из подписи терминала, вкладку открывает ядро.
- * Рабочая папка вне проекта и его копий (папка «<проект>-копии») — отказ: задание ушло бы не в тот проект.
- * @param {any} q @param {string} id номер проекта
+ * kermach agent list and kermach agent open name "task" (t1611): the project comes from the terminal signature, and the core opens the tab.
+ * A working folder outside the project and its copies (the folder "<project>-copies" in the project's language) is refused: the task would go to the wrong project.
+ * @param {any} q @param {string} id project id
  */
 async function agentCmd(q, id) {
   const agents = require('../../main/agents');
   const list = await agents.listAsync();
-  // t1760: from — вкладка, из которой позвали (KERMACH_TAB_KEY): задание в неё саму не пойдёт. Номер объявляет клиент, он только исключает вкладку из выбора.
+  // t1760: from is the tab the call came from (KERMACH_TAB_KEY): the task will not go into it. The client declares the id, and it only excludes the tab from the choice.
   const from = typeof q.from === 'string' && /^[\w.:-]{1,80}$/.test(q.from) ? q.from : '';
   /** @type {Record<string, string>} */
   const opened = q.cmd === 'agent-list' ? await require('../../main/terminals').taskTabsOf(id, from).catch(() => ({})) : {};
@@ -1108,7 +1108,7 @@ async function agentCmd(q, id) {
   if (!inProject(q.cwd, p.path)) return outsideProject(q.cwd, p);
   const r = await require('../../main/terminals').openAgentTask(p, a.id, text, { cli: true, fresh: q.fresh === true, from });
   if (!r || 'error' in r) return fail(r && 'code' in r && r.code === 5 ? 5 : 4, r ? clean(r.error).slice(0, 1000) : 'нет ответа');
-  // kermach tab list спрашивает страницу окна, а она узнаёт о вкладке позже ответа ядра: номер печатаем, когда список его уже видит.
+  // kermach tab list asks the window page, which learns about the tab later than the core answers: the id is printed when the list already sees it.
   const inList = `typeof window.KermachTermTabs === "function" && window.KermachTermTabs().some((t) => t && t.sid === ${JSON.stringify(String(r.session.sid))})`;
   let listed = false;
   for (const end = Date.now() + 10000; !listed && Date.now() < end;) {
@@ -1120,11 +1120,11 @@ async function agentCmd(q, id) {
 }
 
 /**
- * kermach tab buffer [sid] (t1231): видимые ряды xterm вкладки в окне (KermachTermBuffer в project-page.js) и read text демона сразу следом.
- * Номера рядов у окна и демона разные: окно при attach берёт снимок, история короче, а демон срезает пустые строки в конце.
- * Поэтому ряды окна прикладываются к хвосту текста демона со сдвигом, при котором совпало больше всего рядов; пробелы в конце не считаются.
- * Отдаются только расходящиеся ряды, с клетками окна (знак, код, ширина) — у демона только текст.
- * @param {any} q @param {string} id номер проекта
+ * kermach tab buffer [sid] (t1231): the visible xterm rows of the tab in the window (KermachTermBuffer in project-page.js) and the daemon's read text right after.
+ * Row numbers differ between the window and the daemon: on attach the window takes a snapshot, so its history is shorter, and the daemon trims empty lines at the end.
+ * So the window rows are laid against the tail of the daemon text with the shift at which most rows match; trailing spaces do not count.
+ * Only diverging rows are returned, with the window's cells (character, code, width); the daemon has only text.
+ * @param {any} q @param {string} id project id
  */
 async function termBuffer(q, id) {
   const host = hostOf(id);
@@ -1141,7 +1141,7 @@ async function termBuffer(q, id) {
   const dl = d.text.split('\n');
   const wl = (Array.isArray(win.lines) ? win.lines : []).map((/** @type {any} */ l) => ({ ...l, t: trim(l.text) }));
   const rows = wl.length;
-  // Сдвиг: ряд окна y ↔ строка демона off + y. Перебор — от «экран целиком ниже текста демона» до ста строк выше хвоста.
+  // The shift: window row y corresponds to daemon line off + y. The search goes from "the screen entirely below the daemon text" to a hundred lines above the tail.
   let best = -1;
   let off = Math.max(0, dl.length - rows);
   for (let o = Math.max(0, dl.length - rows - 100); o <= dl.length; o++) {
@@ -1153,7 +1153,7 @@ async function termBuffer(q, id) {
   for (let y = 0; y < rows && diff.length < 200; y++) {
     const dt = trim(dl[off + y]);
     if (wl[y].t === dt) continue;
-    // Клетки — только там, где текст расходится, и знаки не ASCII: остальное видно по тексту.
+    // Cells only where the text diverges and for non-ASCII characters: the rest is visible from the text.
     const cells = (wl[y].cells || []).filter((/** @type {any[]} */ c) => (c[1] || ' ') !== (dt[c[0]] || ' ') || !/^[ -~]?$/.test(c[1]) || c[3] !== 1).slice(0, 300);
     diff.push({ y, win: clean(wl[y].text).slice(0, 2000), daemon: clean(dt).slice(0, 2000), cells: cells.map((c) => [c[0], clean(c[1]), c[2], c[3]]) });
   }
@@ -1162,20 +1162,20 @@ async function termBuffer(q, id) {
     screen: wl.map((/** @type {any} */ l) => clean(l.text).slice(0, 2000)) };
 }
 
-/** Запрос с проверенной подписью → ответ. @param {any} q @param {string} id номер проекта */
+/** A request with a verified signature becomes an answer. @param {any} q @param {string} id project id */
 async function work(q, id) {
   const c = /** @type {Ctx} */ (ctx);
   const host = hostOf(id);
   const p = host ? projectOf(host) : null;
   const project = p ? clean(p.name).slice(0, 200) : '';
-  // Закладки проекта (t881) — без отметки «Агенту»: агенту нужен адрес админки. Окно проекта не нужно: список лежит в главном процессе.
-  // Закладка в папке (t1959): имя «Папка / закладка» и поле folder — агент видит, как человек разложил закладки; без папки ответ прежний.
-  // Папки списком (t1960) — и пустые: в них агент кладёт закладки по имени.
+  // Project bookmarks (t881) need no "For the agent" mark: the agent needs the admin address. The project window is not needed: the list lives in the main process.
+  // A bookmark in a folder (t1959): the name "Folder / bookmark" and a folder field, so the agent sees how the person arranged the bookmarks; without a folder the answer is as before.
+  // The folders as a list (t1960), empty ones too: the agent puts bookmarks into them by name.
   const marksOut = () => ({
     marks: marks.list(id).map((m) => {
       const folder = clean(marks.folderName(id, m.folder)).slice(0, 100);
       const title = clean(m.title).slice(0, 300);
-      // Прежние адреса (t1974): агент сменил адрес — прежний виден в списке, человек может его вернуть.
+      // Previous addresses (t1974): when the agent changes an address, the old one is visible in the list and the person can restore it.
       const old = (m.old || []).map((o) => ({ url: clean(o.url).slice(0, 4096), at: clean(o.at).slice(0, 30) }));
       const base = folder ? { title: `${folder} / ${title}`, url: clean(m.url).slice(0, 4096), folder } : { title, url: clean(m.url).slice(0, 4096) };
       return old.length ? { ...base, old } : base;
@@ -1183,34 +1183,34 @@ async function work(q, id) {
     folders: marks.state(id).folders.map((f) => ({ name: clean(f.name).slice(0, 100), count: marks.list(id).filter((m) => m.folder === f.id).length })),
   });
   if (q.cmd === 'marks') return { ok: true, project, ...marksOut() };
-  // Агент меняет закладки (t1960, marks.agentChange): добавить, изменить, переложить — по одной перемене. Удалять нельзя: команды нет,
-  // kermach.js на delete отвечает отказом. Окно проекта не нужно: открытые окна получат новый список рассылкой из marks.set.
+  // The agent changes bookmarks (t1960, marks.agentChange): add, edit, move, one change at a time. Deleting is not allowed: there is no command,
+  // and kermach.js answers delete with a refusal. The project window is not needed: open windows get the new list by broadcast from marks.set.
   if (q.cmd === 'marks-add' || q.cmd === 'marks-edit' || q.cmd === 'marks-move') {
     const str = (/** @type {unknown} */ v) => (typeof v === 'string' ? v : undefined);
     const r = marks.agentChange(id, { op: q.cmd.slice(6), target: str(q.target), name: str(q.name), url: str(q.url), folder: str(q.folder), before: str(q.before), root: q.root === true });
     if (!r.ok) return fail(r.code, r.error);
-    // В журнал — без адреса: адреса админок в журнале не нужны (marks.js держит их вне папки проекта по той же причине).
+    // The journal gets no address: admin addresses are not needed in the journal (marks.js keeps them out of the project folder for the same reason).
     c.log(`браузер: команда kermach — ${q.cmd} в закладках проекта ${id}`);
     return { ok: true, project, say: clean(r.say).slice(0, 2000), ...marksOut() };
   }
-  // kermach browser open (t1953) — до списка вкладок: первая вкладка проекта — главный случай. Разрешение — до окна: без него отказ всегда.
+  // kermach browser open (t1953) is handled before the tab list: the project's first tab is the main case. The permission is checked before the window: without it the answer is always a refusal.
   if (q.cmd === 'open') return openTab(q, id, host, project);
   if (!host) return fail(3, 'окно проекта закрыто — откройте проект в Kermach, и вкладки браузера снова будут видны');
   const tabs = await tabsOf(host);
   if (!tabs) return fail(3, 'окно проекта ещё не готово или не отвечает — повторите через несколько секунд');
-  // Вкладок нет — код не 0 и у списка тоже: агент по коду видит, что смотреть нечего (бриф t381).
+  // With no tabs the code is non-zero for the list too: the agent sees from the code that there is nothing to look at (brief t381).
   if (!tabs.length) return fail(3, `во встроенном браузере проекта${project ? ` «${project}»` : ''} нет вкладок — откройте сайт: «+» → «Браузер»`);
   if (q.cmd === 'tabs') return { ok: true, project, tabs };
   if (q.cmd === 'close') return closeTab(q, host, project, tabs);
   const want = q.tab === undefined || q.tab === null ? 0 : Number(q.tab);
   const acts = ACTS.has(q.cmd);
-  // shot --full (t1963) прокручивает страницу и прячет шапки — сайт получает события, это действие: вкладку выбираем как для действий,
-  // только с «Агенту» (решение главной сессии 16.11). Вернуть --full во все вкладки — эта строка: const agentOnly = acts;
+  // shot --full (t1963) scrolls the page and hides headers: the site receives events, so this is an action. The tab is chosen as for actions,
+  // only with "For the agent" (decision of the main session 16.11). To allow --full on all tabs again, use this line: const agentOnly = acts;
   const agentOnly = acts || (q.cmd === 'shot' && q.full === true);
   /** @type {Tab | undefined} */
   let tab;
   if (agentOnly) {
-    // Действие (t382) — только во вкладке, которую пользователь отдал агенту («Агенту» на вкладке). Без --tab — единственная отданная.
+    // An action (t382) works only in a tab the user gave to the agent ("For the agent" on the tab). Without --tab it is the only given tab.
     const given = tabs.filter((t) => t.agent);
     if (want) {
       tab = tabs.find((t) => t.n === want);
@@ -1224,8 +1224,8 @@ async function work(q, id) {
   if (tab.human) return refuseHuman(q, tab.n);
   const g = guestIn(host, tab.guest);
   if (!g) return fail(3, `во вкладке ${tab.n} нет страницы — в ней не открыт адрес`);
-  // Значок вкладки мигает, пока идёт команда (t1961, window.js KermachBrowserBusy): начало — здесь, конец — после ответа или отказа.
-  // Окно выполняет вызовы по порядку, поэтому конец не обгонит начало. Отсчёт гашения окно ведёт от конца: долгое действие значок не гасит.
+  // The tab icon blinks while a command runs (t1961, window.js KermachBrowserBusy): the start is here, the end comes after the answer or a refusal.
+  // The window runs calls in order, so the end cannot overtake the start. The window counts the turn-off delay from the end: a long action does not turn the icon off.
   const mark = (/** @type {boolean} */ on) => host.executeJavaScript(`typeof window.KermachBrowserBusy === "function" && window.KermachBrowserBusy(${g.id}, ${on})`, false).catch(() => {});
   mark(true);
   try {
@@ -1236,14 +1236,14 @@ async function work(q, id) {
 }
 
 /**
- * Команда во вкладке сайта (часть work: вкладка выбрана, гость есть). Отдельно, чтобы конец мигания (t1961) шёл после любого исхода.
+ * A command in a site tab (part of work: the tab is chosen and the guest exists). Separate, so the end of the blinking (t1961) comes after any outcome.
  * @param {any} q @param {Ctx} c @param {import('electron').WebContents} host @param {string} project @param {Tab[]} tabs @param {Tab} tab
- * @param {import('electron').WebContents} g @param {boolean} acts @param {string} root папка проекта
+ * @param {import('electron').WebContents} g @param {boolean} acts @param {string} root the project folder
  */
 async function inTab(q, c, host, project, tabs, tab, g, acts, root) {
   const head = { ok: true, project, tab: { ...tab, url: clean(g.getURL()).slice(0, 4096), title: clean(g.getTitle()).replace(/\s+/g, ' ').slice(0, 300) }, count: tabs.length };
   if (acts) {
-    // Отметку спрашиваем у окна заново перед каждым выполнением кода в странице: пользователь мог снять её, пока шла команда.
+    // We ask the window for the mark again before every code run in the page: the user could have removed it while the command was running.
     const still = async () => {
       const now = await tabsOf(host);
       const t = now && now.find((x) => x.guest === tab.guest);
@@ -1253,7 +1253,7 @@ async function inTab(q, c, host, project, tabs, tab, g, acts, root) {
     if (off) return fail(5, off);
     const r = await act(q, g, still, tab, root).catch((/** @type {any} */ err) => ({ error: `${clean(err.message || err)}`.slice(0, 500), code: Number.isInteger(err.code) ? err.code : 4 }));
     if ('error' in r) return fail(r.code || 4, r.error);
-    // Строка рядом с адресом вкладки: пользователь видит, что делает агент.
+    // A line next to the tab address: the user sees what the agent is doing.
     host.executeJavaScript(`typeof window.KermachBrowserAct === "function" && window.KermachBrowserAct(${g.id}, ${JSON.stringify(r.say)})`, false).catch(() => {});
     c.log(`браузер: команда kermach — ${q.cmd} во вкладке ${tab.n}`);
     return { ...head, tab: { ...head.tab, url: clean(g.getURL()).slice(0, 4096), title: clean(g.getTitle()).replace(/\s+/g, ' ').slice(0, 300) }, ...r };
@@ -1268,24 +1268,24 @@ async function inTab(q, c, host, project, tabs, tab, g, acts, root) {
     /** @type {any} */
     let r = null;
     try {
-      // Свой изолированный мир: страница не подменит функции, которыми читается текст. DOM общий — читаем то, что видит человек.
-      // Режем в странице (t388): в главный процесс приходит не больше max знаков, а не весь текст страницы в 5 МБ.
+      // Its own isolated world: the page cannot fake the functions that read the text. The DOM is shared, so we read what the person sees.
+      // We cut inside the page (t388): no more than max characters reach the main process, not the whole 5 MB page text.
       r = await within(pageText(g, max), LIMIT.wait, 'страница не ответила за 8 с');
     } catch (err) { return fail(4, `текст страницы не прочитан: ${clean(/** @type {any} */ (err).message || err)}`); }
     const text = clean(r && r.text).slice(0, max);
-    // Не обрезано — длина после чистки (иначе команда напишет «обрезано» из-за вычищенных знаков); обрезано — длина в странице.
+    // If not cut, the length is after cleaning (otherwise the command would report "cut" because of removed characters); if cut, the length is the one in the page.
     const total = Number(r && r.total) > max ? Number(r.total) : text.length;
     return { ...head, text, total, max };
   }
   if (q.cmd === 'shot') {
-    // Вкладка сайта обычно не на виду (агент в своём терминале), а скрытую Chromium не рисует: окно на время снимка
-    // делает её видимой для Chromium, но прозрачной (window.js, KermachBrowserReveal).
-    // Окно считает показы (t387): два снимка одной вкладки — вкладку прячет последний. Каждому reveal(true) — свой reveal(false),
-    // даже если окно не ответило в срок: вызовы окно выполняет по порядку, и когда оживёт, счёт сойдётся.
+    // A site tab is usually not in view (the agent is in its terminal), and Chromium does not paint a hidden tab: for the duration of the shot the window
+    // makes it visible to Chromium but transparent (window.js, KermachBrowserReveal).
+    // The window counts reveals (t387): with two screenshots of one tab, the last one hides the tab. Every reveal(true) gets its own reveal(false),
+    // even if the window did not answer in time: the window runs calls in order, and when it comes alive the count will settle.
     const reveal = (/** @type {boolean} */ on) => host.executeJavaScript(`typeof window.KermachBrowserReveal === "function" && window.KermachBrowserReveal(${g.id}, ${on})`, false);
     if (q.full === true) {
-      // Вся страница по высоте (t1963): отдельная ветка, обычный снимок ниже не меняется.
-      // Вкладка с «Агенту» (выбрана в work), но отдана только для своего сайта — на чужом прокручивать нельзя, как у действий.
+      // The full page height (t1963): a separate branch; the ordinary screenshot below is unchanged.
+      // A tab with "For the agent" (chosen in work) but given only for its own site: scrolling on a foreign site is not allowed, as for actions.
       const off = offSite(tab, g.getURL());
       if (off) return fail(5, off);
       /** @type {Awaited<ReturnType<typeof fullShot>> | null} */
@@ -1338,14 +1338,14 @@ async function inTab(q, c, host, project, tabs, tab, g, acts, root) {
   return fail(1, `нет такой команды: ${clean(q.cmd).slice(0, 40)}`);
 }
 
-/** Куда смотреть человеку, чтобы включить разрешение (t1953): меню «⋯» на панели любой вкладки браузера. @param {string} what */
+/** Where the person should look to turn the permission on (t1953): the "⋯" menu on the panel of any browser tab. @param {string} what */
 const permWhere = (what) => `попросите человека включить: любая вкладка браузера проекта («+» → «Браузер»), меню «⋯» на её панели → «${what}»`;
 
 /**
- * kermach browser open АДРЕС (t1953, вариант А Ростислава 15.11): новая вкладка сайта сразу с «Агенту» и «Все сайты» (t2036, Ростислав 17.11:
- * «открывает ее уже сразу со всеми разрешениями»). Только если человек разрешил это в проекте (perms.js); разрешения команда не меняет.
- * --any принимается от старых подсказок и ничего не меняет. Сайт адреса записывается во вкладку: снимет человек «Все сайты» — агент останется на нём.
- * Вкладка «только для меня» так не открывается: окно ставит human по щелчку человека или новому окну сайта из вкладки «только для меня» (t1975).
+ * kermach browser open ADDRESS (t1953, option A of Rostislav 15.11): a new site tab at once with "For the agent" and "All sites" (t2036, Rostislav 17.11:
+ * "it opens it already with all permissions"). Only if the person allowed this in the project (perms.js); the command does not change permissions.
+ * --any is accepted from old hints and changes nothing. The address's site is written into the tab: if the person removes "All sites", the agent stays on that site.
+ * An "only for me" tab is not opened this way: the window sets human on a person's click or on a new site window from an "only for me" tab (t1975).
  * @param {any} q @param {string} id @param {import('electron').WebContents | null} host @param {string} project
  */
 async function openTab(q, id, host, project) {
@@ -1358,8 +1358,8 @@ async function openTab(q, id, host, project) {
   }
   if (!href) return fail(1, 'open: нужен адрес http:// или https://, до 4096 знаков');
   if (!pm.open) {
-    // t2112: окно проекта показывает человеку вопрос с адресом и кнопкой «Разрешить» (window.js, KermachBrowserAskOpen).
-    // Разрешение включает только щелчок человека в окне; отсюда — лишь показ строки, адрес — строкой JSON.
+    // t2112: the project window shows the person a question with the address and an "Allow" button (window.js, KermachBrowserAskOpen).
+    // Only the person's click in the window turns the permission on; from here we only show the line, passing the address as a JSON string.
     /** @type {any} */
     let a = null;
     if (host) {
@@ -1390,9 +1390,9 @@ async function openTab(q, id, host, project) {
 }
 
 /**
- * kermach browser close [--tab N] (t1954): закрыть вкладку, которую агент открыл сам командой open. Вкладку человека — отказ, код 5.
- * Без --tab — единственная вкладка агента. Разрешение «сам открывает вкладки» не нужно: закрыть своё можно всегда.
- * Окно проверяет отметку ещё раз перед закрытием (window.js, KermachBrowserAgentClose): человек мог забрать вкладку, пока шла команда.
+ * kermach browser close [--tab N] (t1954): close a tab the agent opened itself with the open command. A person's tab is refused, code 5.
+ * Without --tab it is the agent's only tab. The "opens tabs itself" permission is not needed: closing its own tab is always allowed.
+ * The window checks the mark again before closing (window.js, KermachBrowserAgentClose): the person could have taken the tab back while the command was running.
  * @param {any} q @param {import('electron').WebContents} host @param {string} project @param {Tab[]} tabs
  */
 async function closeTab(q, host, project, tabs) {
@@ -1428,25 +1428,25 @@ async function closeTab(q, host, project, tabs) {
   return { ok: true, project, tab: { ...tab, url }, count: left ? left.length : tabs.length - 1 };
 }
 
-/** Канал команды. Один на процесс; занят — строка в журнал, команда ответит «программа не отвечает». @param {Ctx} c @param {typeof projectOf} of */
+/** The command channel. One per process; if it is taken, a journal line is written and the command answers that the app does not respond. @param {Ctx} c @param {typeof projectOf} of */
 function start(c, of) {
   if (ctx) return;
   ctx = c;
   projectOf = of;
   if (process.platform !== 'win32') { try { fs.unlinkSync(SOCK); } catch {} }
   listen(SOCK, onConn);
-  // Канал до t1307 (Windows): вкладки, открытые до переименования, помнят его в TERMINALUS_BROWSER_PIPE. Подпись та же — ключ в папке данных.
+  // The channel from before t1307 (Windows): tabs opened before the rename remember it in TERMINALUS_BROWSER_PIPE. The signature is the same, since the key is in the data folder.
   if (LEGACY_SOCK) listen(LEGACY_SOCK, onConn);
 }
 
-/** Канал до t1307 рядом со старым каналом демона; пусто — его нет (не Windows, свой канал проверки, портативная копия). */
+/** The channel from before t1307, next to the old daemon channel; empty if there is none (not Windows, a check's own channel, a portable copy). */
 const LEGACY_SOCK = process.platform === 'win32' && LEGACY_PIPE ? `${LEGACY_PIPE}-browser` : '';
 
 /** @param {string} sock @param {(s: net.Socket) => void} onConn */
 function listen(sock, onConn) {
   const c = /** @type {Ctx} */ (ctx);
   const server = net.createServer(onConn);
-  // Соединений сразу не больше LIMIT.conns: лишние сервер закрывает, команда ответит «нет связи».
+  // No more than LIMIT.conns connections at once: the server closes extra ones, and the command reports that there is no connection.
   server.maxConnections = LIMIT.conns;
   server.on('error', (err) => c.log(`браузер: канал команды kermach ${sock} не открыт: ${err}`));
   server.listen(sock, () => {
@@ -1455,15 +1455,15 @@ function listen(sock, onConn) {
   });
 }
 
-/** Одно соединение команды. @param {net.Socket} sock */
+/** One command connection. @param {net.Socket} sock */
 function onConn(sock) {
     const c = /** @type {Ctx} */ (ctx);
     let buf = '';
     let done = false;
     sock.setEncoding('utf8');
-    // Простой 60 с: дольше худшего действия (~55 с: окно 8 с + ожидание загрузки 15 с + отметка 8 с + страница 8 с + переход 15,6 с).
+    // Idle time of 60 s: longer than the worst action (about 55 s: window 8 s + load wait 15 s + mark 8 s + page 8 s + navigation 15.6 s).
     sock.setTimeout(60000, () => sock.destroy());
-    // Срок на всю строку запроса (t388): порции по байту простой не продлевают. Команда пишет строку сразу после соединения.
+    // A deadline for the whole request line (t388): byte-by-byte pieces do not extend the idle time. The command writes the line right after connecting.
     const slow = setTimeout(() => { if (!done) sock.destroy(); }, LIMIT.reqMs);
     sock.on('close', () => clearTimeout(slow));
     sock.on('error', () => {});

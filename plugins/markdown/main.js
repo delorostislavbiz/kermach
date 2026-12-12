@@ -1,13 +1,13 @@
 // @ts-check
-// Плагин «Markdown» (t220), часть главного процесса: документы .md проекта — читать, писать, следить за файлом, список, новый, окно выбора.
-// Окно получает файл только от этого модуля (resolve, pick, create, tabs) и дальше читает и пишет только такие файлы:
-// набор «разрешённых» путей свой у каждого окна. Расширение — .md и .markdown, вкладкой ещё .txt (t326). Пока плагин выключен (по умолчанию включён,
-// plugin.json, t348), на вызовы ответ { ok: false, error: 'выключен' }; исключения — запись пустого списка вкладок и сохранение уже открытого документа при выключении.
+// The "Markdown" plugin (t220), the main process part: the project's .md documents: read, write, watch a file, list, new, the picker window.
+// The window gets a file only from this module (resolve, pick, create, tabs) and afterwards reads and writes only such files:
+// each window has its own set of "allowed" paths. The extensions are .md and .markdown, and .txt too for a tab (t326). While the plugin is off (it is on by default,
+// plugin.json, t348), calls answer { ok: false, error: <the Russian word for "off"> }; the exceptions are writing an empty tab list and saving an already open document on turning off.
 const { ipcMain, dialog, BrowserWindow } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const sender = require('../../main/sender');
-/** t1811: текст ошибки на языке программы; без главного процесса — русский. */
+/** t1811: the error text in the program language; without the main process, Russian. */
 const tr = (/** @type {string} */ k, /** @type {string} */ ru, /** @type {any} */ v) => { try { return require('../../main/i18n').t(k, ru, v); } catch { return ru.replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? String(v[n]) : m)); } };
 const settings = require('../../main/settings');
 const { parseTarget } = require('./paths');
@@ -15,13 +15,13 @@ const { parseTarget } = require('./paths');
 /** @typedef {{ dataDir: string, log: (m: string) => void }} Ctx */
 /** @typedef {{ id: string, path: string }} Proj */
 
-/** Документ больше этого не открывается: разбор и правка в окне — не для гигабайтных файлов. */
+/** A document larger than this is not opened: parsing and editing in the window are not for gigabyte files. */
 const MAX_BYTES = 8 * 1024 * 1024;
 const MAX_IMAGE = 8 * 1024 * 1024;
 const MAX_LIST = 3000;
 const MAX_DEPTH = 8;
 const DOC = /\.(?:md|markdown)$/i;
-/** Что открывается вкладкой документа: .md и ещё .txt (t326) — его окно показывает без разметки. Список «Открыть .md…», новый документ и окно выбора — только .md (DOC). */
+/** What opens as a document tab: .md and also .txt (t326), which the window shows without markup. The "Open .md..." list, a new document and the picker window are only .md (DOC). */
 const TEXT = /\.(?:md|markdown|txt)$/i;
 const IMAGES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.bmp': 'image/bmp' };
 const OFF = { ok: false, error: 'плагин «Markdown» выключен' };
@@ -30,15 +30,15 @@ const OFF = { ok: false, error: 'плагин «Markdown» выключен' };
 let ctx = null;
 /** @type {(wc: Electron.WebContents) => Proj | null} */
 let projectOf = () => null;
-/** Разрешённые документы по окну: webContents.id → набор путей. @type {Map<number, Set<string>>} */
+/** Allowed documents per window: webContents.id maps to a set of paths. @type {Map<number, Set<string>>} */
 const allowedBy = new Map();
-/** Слежение: ключ «окно|путь» → функция для fs.watchFile. @type {Map<string, (cur: fs.Stats, prev: fs.Stats) => void>} */
+/** Watching: the key "window|path" maps to a function for fs.watchFile. @type {Map<string, (cur: fs.Stats, prev: fs.Stats) => void>} */
 const watching = new Map();
 
-/** Умолчание — из plugin.json рядом, как у окна (main\plugins.js): иначе окно считает плагин включённым, а здесь он выключен (t348). */
+/** The default comes from plugin.json next to it, as in the window (main\plugins.js): otherwise the window counts the plugin as on while here it is off (t348). */
 const DEFAULT_ON = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'plugin.json'), 'utf8')).enabled !== false; } catch { return false; } })();
 const on = () => settings.pluginOn('markdown', DEFAULT_ON);
-/** Путь в одном виде для набора: Windows не различает регистр. @param {string} p */
+/** A path in one form for the set: Windows does not distinguish case. @param {string} p */
 const keyOf = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
 /** @param {Electron.WebContents} wc */
 const setOf = (wc) => {
@@ -67,17 +67,17 @@ function unwatch(key) {
 /** @param {unknown} e */
 const msg = (e) => (e instanceof Error ? e.message : String(e));
 
-/** Путь внутри папки root. @param {string} root @param {string} full */
+/** A path inside the folder root. @param {string} root @param {string} full */
 function inside(root, full) {
   const rel = path.relative(root, full);
   return !!rel && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
 }
 
 /**
- * Путь внутри папки проекта окна, а настоящий путь на диске (realpath) — за её пределами: символическая ссылка или junction наружу (t1684, d163).
- * Так же, как resolveIn в files/tree.js. Путь вне проекта по строке (полный путь из терминала) — не ссылка проекта, его не трогаем.
- * Файла ещё нет (новый документ, удалён снаружи до Ctrl+S) — смотрится ближайшая существующая папка пути: запись пойдёт в неё.
- * Не прочитать настоящий путь — тоже отказ. @param {Electron.WebContents} wc @param {string} file
+ * The path is inside the window's project folder, but the real path on disk (realpath) is outside it: a symbolic link or junction pointing out (t1684, d163).
+ * The same as resolveIn in files/tree.js. A path outside the project given as a string (a full path from the terminal) is not a project link, and we do not touch it.
+ * If the file does not exist yet (a new document, or deleted outside before Ctrl+S), the nearest existing folder of the path is checked, since the write goes into it.
+ * If the real path cannot be read, that is a refusal too. @param {Electron.WebContents} wc @param {string} file
  */
 async function linkedOut(wc, file) {
   const p = projectOf(wc);
@@ -85,13 +85,13 @@ async function linkedOut(wc, file) {
   let d = path.resolve(file);
   if (!inside(p.path, d)) return false;
   try {
-    // По очереди, не Promise.all: зависший корень не займёт два потока пула (как в files/tree.js).
+    // One after another, not Promise.all: a hung root will not occupy two pool threads (as in files/tree.js).
     const realRoot = await fs.promises.realpath(p.path);
     for (;;) {
       let real;
       try { real = await fs.promises.realpath(d); } catch (e) {
         if (/** @type {any} */ (e).code !== 'ENOENT' || path.dirname(d) === d) return true;
-        d = path.dirname(d); // до корня проекта дойдёт: он есть (его realpath выше прошёл)
+        d = path.dirname(d); // it will reach the project root: it exists (its realpath passed above)
         continue;
       }
       return keyOf(real) !== keyOf(realRoot) && !inside(realRoot, real);
@@ -100,8 +100,8 @@ async function linkedOut(wc, file) {
 }
 
 /**
- * Что щёлкнули в терминале или в документе → полный путь к .md. Правила те же, что у link:open (main.js): хвост :строка[:столбец] отбрасывается,
- * путь — полный или от папки проекта окна (за её пределы нет), «:» дальше диска и точка или пробел в конце — отказ. Файл должен быть.
+ * What was clicked in the terminal or in a document becomes a full path to .md. The rules are the same as link:open (main.js): the :line[:column] tail is dropped,
+ * the path is full or from the window's project folder (not outside it), a ":" beyond the drive and a trailing dot or space are refusals. The file must exist.
  * @param {Electron.WebContents} wc @param {unknown} target
  * @returns {Promise<{ ok: true, path: string } | { ok: false, error: string }>}
  */
@@ -128,7 +128,7 @@ async function resolveTarget(wc, target) {
   return { ok: true, path: t };
 }
 
-/** .md и .markdown папки проекта, без node_modules, .git и скрытых папок. @param {string} root */
+/** The .md and .markdown files of the project folder, without node_modules, .git and hidden folders. @param {string} root */
 async function listDocs(root) {
   /** @type {string[]} */
   const out = [];
@@ -150,7 +150,7 @@ async function listDocs(root) {
   return out.sort((a, b) => a.localeCompare(b, 'ru'));
 }
 
-/** Имя нового документа → путь внутри проекта; нет расширения — .md. @param {string} root @param {unknown} name */
+/** The new document name becomes a path inside the project; without an extension, .md. @param {string} root @param {unknown} name */
 function newPath(root, name) {
   if (typeof name !== 'string') return { error: tr('markdown.err10', 'нужно имя') };
   let n = name.trim().replace(/\\/g, '/');
@@ -170,13 +170,13 @@ const lookIcon = (v) => (typeof v === 'string' && /^[a-z0-9-]{1,40}$/i.test(v) ?
 const lookColor = (v) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : undefined);
 const tabsFile = (c, p) => path.join(c.dataDir, 'tabs', `${p.id}.markdown.json`);
 
-/** Номер временного файла: два сохранения подряд не делят один временный файл. */
+/** The temporary file number: two saves in a row do not share one temporary file. */
 let tmpNo = 0;
 /**
- * Документ пишется во временный файл рядом и подменяет старый переименованием (t1573): сбой посреди записи
- * (кончилось место, отключился диск) оставляет старый документ целым. Переименование не прошло — файл держит
- * другая программа (Windows не даёт подменить открытый без общего доступа на удаление) — тогда пишем прямо в файл:
- * временный уже записан целиком, значит места хватает. Временный файл после любого исхода удаляется.
+ * The document is written to a temporary file next to it and replaces the old one by rename (t1573): a failure in the middle of writing
+ * (out of space, a disconnected disk) leaves the old document intact. If the rename failed, another program holds the file
+ * (Windows does not let an open file be replaced without shared delete access), so we write directly into the file:
+ * the temporary one was fully written, which means there is enough space. The temporary file is deleted after any outcome.
  * @param {string} file @param {Buffer} data
  */
 async function writeSafe(file, data) {
@@ -188,12 +188,12 @@ async function writeSafe(file, data) {
 }
 
 /**
- * Обработчики — один раз на процесс, из project-window.js.
+ * The handlers are registered once per process, from project-window.js.
  * @param {Ctx} c @param {(wc: Electron.WebContents) => Proj | null} projOf
  */
-/** Файл картинки документа: только внутри папки документа (t1575). Абсолютный путь, сетевой «\\server\share», «../» наружу
- *  и ссылка-переход (junction) наружу — null. Сетевой путь отсекается до обращения к диску: иначе Windows идёт к чужому серверу.
- *  @param {string} file документ @param {string} rel путь из разметки, уже без ?# и раскодированный @returns {Promise<string | null>} */
+/** The document's image file: only inside the document folder (t1575). An absolute path, a network "\\server\share", "../" going out
+ *  and a junction going out give null. A network path is cut off before touching the disk: otherwise Windows goes to a foreign server.
+ *  @param {string} file the document @param {string} rel the path from the markup, already without ?# and decoded @returns {Promise<string | null>} */
 async function imageFile(file, rel) {
   if (!rel || /^[\\/]/.test(rel) || /^[a-z]:/i.test(rel) || path.isAbsolute(rel)) return null;
   const dir = path.dirname(path.resolve(file));
@@ -209,7 +209,7 @@ function register(c, projOf) {
   if (ctx) return;
   ctx = c;
   projectOf = projOf;
-  /** Обёртка: проверка кадра и выключателя, потом работа. offOk — работает и у выключенного плагина (только запись уже открытого документа: вопрос «Сохранить?» при выключении идёт после смены настройки).
+  /** The wrapper: a check of the frame and the switch, then the work. offOk means it works even with the plugin off (only writing an already open document: the "Save?" question on turning off comes after the setting changes).
    * @param {string} ch @param {(e: Electron.IpcMainInvokeEvent, ...a: any[]) => any} fn @param {boolean} [offOk] */
   const handle = (ch, fn, offOk) => ipcMain.handle(ch, async (e, ...a) => {
     if (!sender.allowed(e, ch)) return sender.refused();
@@ -219,13 +219,13 @@ function register(c, projOf) {
 
   handle('markdown:resolve', (e, target) => resolveTarget(e.sender, target));
 
-  // Голое имя из терминала («ОТЧЁТ.md»): есть ли такой файл в папке проекта. Ничего не разрешает — только да или нет.
+  // A bare name from the terminal (such as a Russian-named REPORT.md): whether such a file exists in the project folder. It allows nothing, only yes or no.
   handle('markdown:has', async (e, name) => {
     const p = projectOf(e.sender);
     if (!p || typeof name !== 'string' || !/^[^\\/:*?"<>|\x00-\x1f]{1,200}\.(?:md|markdown|txt)$/i.test(name)) return { ok: true, has: false };
     const st = await fs.promises.stat(path.join(p.path, name)).catch(() => null);
     return { ok: true, has: !!st && st.isFile() };
-  }, true); // и у выключенного: голое имя — ссылка и тогда, щелчок спросит окошком (t348)
+  }, true); // also with the plugin off: a bare name is a link even then, and a click will ask in a dialog (t348)
 
   handle('markdown:read', async (e, file) => {
     if (!isAllowed(e.sender, file)) return { ok: false, error: tr('markdown.err15', 'файл не открывался из окна') };
@@ -258,7 +258,7 @@ function register(c, projOf) {
     unwatch(key);
     if (!onOff) return;
     const wc = e.sender;
-    // Опрос раз в полсекунды: надёжнее fs.watch на Windows (замена файла через переименование, двойные события).
+    // Polling every half second is more reliable than fs.watch on Windows (file replacement through rename, double events).
     /** @type {(cur: fs.Stats, prev: fs.Stats) => void} */
     const fn = (cur, prev) => {
       if (cur.mtimeMs === prev.mtimeMs && cur.size === prev.size) return;
@@ -279,10 +279,10 @@ function register(c, projOf) {
     if (!p) return { ok: false, error: tr('markdown.err23', 'окно без проекта') };
     const r = newPath(p.path, name);
     if (r.error || !r.path) return { ok: false, error: r.error || 'нет пути' };
-    // Папка нового документа — ссылка наружу: не создавать в ней ни папок, ни файла (t1684).
+    // The new document's folder is a link going outside: create neither folders nor a file in it (t1684).
     if (await linkedOut(e.sender, r.path)) return { ok: false, error: tr('markdown.err24', 'ссылка ведёт за пределы папки проекта') };
     await fs.promises.mkdir(path.dirname(r.path), { recursive: true });
-    // wx: существующий файл не затирается — открывается как есть.
+    // wx: an existing file is not overwritten but opened as it is.
     let existed = false;
     try { await fs.promises.writeFile(r.path, '', { flag: 'wx' }); } catch (err) {
       if (/** @type {any} */ (err).code !== 'EEXIST') throw err;
@@ -302,7 +302,7 @@ function register(c, projOf) {
     return resolveTarget(e.sender, path.resolve(r.filePaths[0]));
   });
 
-  // Картинка документа — байтами в data: (окно с file:// не работает: img-src 'self' data:). Только относительный путь, только картинки.
+  // A document image goes as bytes in data: (the window does not work with file://: img-src 'self' data:). Only a relative path, only images.
   handle('markdown:image', async (e, file, src) => {
     if (!isAllowed(e.sender, file)) return { ok: false, error: tr('markdown.err25', 'файл не открывался из окна') };
     if (typeof src !== 'string' || !src || src.length > 1024 || /^[a-z][a-z0-9+.-]*:/i.test(src) || src.startsWith('//')) return { ok: false, error: tr('markdown.err26', 'не относительный путь') };
@@ -317,7 +317,7 @@ function register(c, projOf) {
     return { ok: true, url: `data:${mime};base64,${(await fs.promises.readFile(abs)).toString('base64')}` };
   });
 
-  // Открытые документы окна переживают перезапуск: список — в tabs\<проект>.markdown.json, как у вкладок сайта.
+  // The window's open documents survive a restart: the list is in tabs\<project>.markdown.json, like the site tabs.
   handle('markdown:tabs', async (e) => {
     const p = projectOf(e.sender);
     if (!p) return { ok: true, tabs: [] };
@@ -340,7 +340,7 @@ function register(c, projOf) {
     if (!sender.allowed(e, 'markdown:save-tabs')) return;
     const p = projectOf(e.sender);
     if (!p || !Array.isArray(list) || list.length > 100) return;
-    // Выключенный плагин пишет только пустой список: закрытые при выключении вкладки не возвращаются.
+    // A turned-off plugin writes only an empty list: tabs closed on turning off do not come back.
     if (!on() && list.length) return;
     const clean = list.filter((x) => x && isAllowed(e.sender, x.path))
       .map((x) => ({ path: path.resolve(x.path), pos: Number.isInteger(x.pos) && x.pos >= 0 ? x.pos : undefined, view: ['view', 'edit', 'split'].includes(x.view) ? x.view : undefined, icon: lookIcon(x.icon), color: lookColor(x.color) }));

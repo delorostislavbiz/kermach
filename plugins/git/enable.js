@@ -1,12 +1,12 @@
 // @ts-check
-// Плагин «Git», «Включить историю изменений» (t1171, ГИТ-устройство.md раздел (б), этап 7). Порядок по ТЗ:
-// 1) проверка размера папки (size-scan.js, свой поток): больше 50 000 файлов или 2 ГБ — отказ;
-// 2) без своего гита — git init и заготовка .gitignore (дописываются только недостающие строки, строки человека не трогаем);
-// 3) первый снимок — точка «История включена» (points.js). С ней auto-points.js начинает ставить точки по done демона.
-// Проект со своим гитом (ответ 1а, 20.10): только точка. Ни init, ни .gitignore — иначе в его git status появилась бы правка;
-// ветка, коммиты и настоящий индекс не меняются (снимок идёт через временный индекс).
+// The "Git" plugin, "Enable change history" (t1171, the Russian-named git design .md, section (b), stage 7). The order from the spec:
+// 1) check the folder size (size-scan.js, its own thread): more than 50,000 files or 2 GB is a refusal;
+// 2) without its own git, git init and a .gitignore template (only the missing lines are appended, the person's lines are not touched);
+// 3) the first snapshot is the "History enabled" point (points.js). With it, auto-points.js starts setting points on the daemon's done.
+// A project with its own git (answer 1a, 20.10): only the point. No init and no .gitignore, otherwise a change would appear in its git status;
+// the branch, commits and the real index do not change (the snapshot goes through a temporary index).
 const { execFile } = require('child_process');
-// git полным путём (t1280): короткое имя Windows ищет сначала в текущей папке.
+// git by its full path (t1280): Windows looks for a short name in the current folder first.
 const { fullGit } = require('../../main/find-program');
 const fs = require('fs');
 const alive = require('../../main/dir-alive');
@@ -14,7 +14,7 @@ const path = require('path');
 const points = require('./points');
 const sizeScan = require('./size-scan');
 
-/** Заготовка .gitignore из ТЗ. */
+/** The .gitignore template from the spec. */
 const IGNORE = [
   'node_modules/',
   '*.mp4', '*.mov', '*.mkv', '*.avi', '*.webm',
@@ -31,8 +31,8 @@ const here = (file, args, opts) => new Promise((resolve) => {
 });
 
 /**
- * Текст .gitignore после дописывания заготовки. Чистая функция. Строки, которые уже есть (без пробелов по краям), не повторяются.
- * @param {string} old текущий текст или '' @returns {string} тот же текст, если дописывать нечего
+ * The .gitignore text after appending the template. A pure function. Lines that already exist (ignoring edge spaces) are not repeated.
+ * @param {string} old the current text or '' @returns {string} the same text if there is nothing to append
  */
 function ignoreText(old) {
   const have = new Set(old.split(/\r?\n/).map((l) => l.trim()));
@@ -43,26 +43,26 @@ function ignoreText(old) {
 }
 
 /**
- * Включена ли история и есть ли свой гит: для пункта меню и раздела панели.
+ * Whether history is on and whether there is its own git: for the menu item and the panel section.
  * @param {string} dir @param {import('./points').Run} [run]
  * @returns {Promise<{ git: boolean, enabled: boolean }>}
  */
 async function state(dir, run = here) {
-  // Мёртвый сетевой путь — сначала обещание с таймаутом, existsSync держал бы окна 21 с (t1300).
+  // A dead network path goes through a promise with a timeout first, since existsSync would hold the windows for 21 s (t1300).
   if ((await alive.state(dir)) !== 'dir') return { git: false, enabled: false };
   const git = fs.existsSync(path.join(dir, '.git'));
   return { git, enabled: git && (await require('./auto-points').enabled(dir, run)) };
 }
 
-/** Папки, где история сейчас включается: второй щелчок не запускает второй git init. */
+/** Folders where history is being enabled right now: a second click does not start a second git init. */
 const busy = new Set();
 
 /**
- * Включить историю в папке.
+ * Enable history in a folder.
  * @param {string} dir @param {{ run?: import('./points').Run, scan?: typeof sizeScan.scanThread, log?: (m: string) => void }} [o]
- *   scan — для проб (без потока); по умолчанию обход в своём потоке
+ *   scan is for probes (no thread); by default the walk runs in its own thread
  * @returns {Promise<{ ok: true, own: boolean, n: number, files: number } | { error: string, code: 'busy' | 'big' | 'has' | 'nodir' | 'link' | 'fail', scan?: any }>}
- *   own — у проекта свой гит, init не делали
+ *   own means the project has its own git and init was not run
  */
 async function enable(dir, o = {}) {
   const run = o.run || here;
@@ -80,11 +80,11 @@ async function enable(dir, o = {}) {
       return { error: s.over === 'files' ? 'files' : 'bytes', code: 'big', scan: s };
     }
     if (!st.git) {
-      // .gitignore — ссылка (t1188): запись прошла бы сквозь неё в чужой файл. Отказ до git init, чтобы не оставить полусостояния.
-      // Жёсткая ссылка (nlink > 1) — то же: writeFileSync перезаписывает общее содержимое на месте.
+      // If .gitignore is a link (t1188), a write would go through it into a foreign file. Refuse before git init so no half-state is left.
+      // A hard link (nlink > 1) is the same: writeFileSync overwrites the shared content in place.
       const f = path.join(dir, '.gitignore');
       let link = false;
-      try { const l = fs.lstatSync(f); link = l.isSymbolicLink() || l.nlink > 1; } catch { /* файла нет */ }
+      try { const l = fs.lstatSync(f); link = l.isSymbolicLink() || l.nlink > 1; } catch { /* no file */ }
       if (link) {
         log(`история ${dir}: отказ — .gitignore это ссылка, не трогаем`);
         return { error: '.gitignore в папке — ссылка на другой файл. Замените её обычным файлом и включите историю снова.', code: 'link' };
@@ -96,7 +96,7 @@ async function enable(dir, o = {}) {
       if (next !== old) fs.writeFileSync(f, next);
     }
     const p = await points.snapshot(dir, { label: 'История включена', agent: 'Kermach', run });
-    // Пустая папка: дерево пустое, точка всё равно нужна — по ней auto-points видит, что история включена.
+    // An empty folder: the tree is empty, but the point is still needed, since auto-points uses it to see that history is on.
     const n = p.made ? /** @type {number} */ (p.n) : ((await points.list(dir, run))[0] || { n: 0 }).n;
     if (!n) return { error: 'первая точка не записана', code: 'fail' };
     log(`история ${dir}: включена${st.git ? ' (свой гит — только точки)' : ', git init'}, файлов ${s.files}, точка ${n}`);

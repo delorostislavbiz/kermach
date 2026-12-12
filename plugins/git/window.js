@@ -1,39 +1,39 @@
 // @ts-check
-// Плагин «Git» (t182), часть окна: в нижней строке — ветка и число изменённых файлов, по щелчку — правая панель.
-// Данные — команды главной части (main.js рядом, общий мост t256). Не git-папка — строка скрыта.
-// Опрос (t1430): панель закрыта — раз в 30 с (счётчик в строке), открыта — раз в 10 с; открытие панели и фокус окна — сразу.
-// git status -uall в большом репозитории идёт ~1 с (t1416), прежний опрос раз в 4 с грузил диск постоянно.
-// setup возвращает функцию остановки: ядро зовёт её, когда плагин выключили в настройках (убрать своё из окна и снять таймеры).
-// t1168 (ГИТ-устройство.md, разделы (а) и (д), макет spikes\t1165-git-design): в панели — дерево изменённых файлов по папкам
-// с буквой статуса и «+N −M» и «Последние коммиты»; щелчок по файлу — вкладка «Изменения: <имя>» в полосе вкладок, подряд по кускам.
-// t1170 (раздел (б), этап 6, points-light.png): раздел «Точки возврата», щелчок — файлы точки и «Вернуть к этой точке» → окно подтверждения.
+// The "Git" plugin (t182), the window part: the bottom row shows the branch and the number of changed files, and a click opens the right panel.
+// The data are commands of the main part (main.js nearby, the shared bridge t256). If the folder is not a git folder, the row is hidden.
+// Polling (t1430): with the panel closed, every 30 s (the counter in the row); with it open, every 10 s; opening the panel and window focus poll at once.
+// git status -uall in a large repository takes ~1 s (t1416), and the earlier poll every 4 s loaded the disk constantly.
+// setup returns a stop function: the core calls it when the plugin is turned off in settings (remove its parts from the window and clear the timers).
+// t1168 (the Russian-named git design .md, sections (a) and (d), the mockup spikes\t1165-git-design): the panel has a tree of changed files by folder
+// with a status letter and "+N -M", and "Latest commits"; a click on a file opens a "Changes: <name>" tab in the tab strip, in consecutive chunks.
+// t1170 (section (b), stage 6, points-light.png): the "Restore points" section; a click shows the point's files and "Restore to this point" opens a confirmation window.
 const GIT_IDLE_MS = 30000;
 const GIT_OPEN_MS = 10000;
-/** Шаг проверки таймера и наименьший промежуток между запусками по фокусу. */
+/** The timer check step and the smallest gap between focus-triggered runs. */
 const GIT_TICK_MS = 2000;
-/** t2148: состояние не прочитано — следующая попытка сама не раньше этого: каждая держит git до 10 с. «Обновить» — сразу. */
+/** t2148: the state was not read, so the next attempt comes no sooner than this on its own, since each holds git for up to 10 s. "Refresh" retries at once. */
 const GIT_UNREAD_MS = 60000;
 const GIT_MARK = () => ({ M: I18n.t('git.izmenen', 'изменён'), A: I18n.t('git.dobavlen', 'добавлен'), D: I18n.t('git.udalen', 'удалён'), R: I18n.t('git.pereimenovan', 'переименован'), C: I18n.t('git.skopirovan', 'скопирован'), U: I18n.t('git.konflikt', 'конфликт'), '?': I18n.t('git.novyy', 'новый') });
-/** Цвет вкладки «Изменения» и значок — как у раздела «Гит» в макете. */
+/** The color of the "Changes" tab and the icon, as for the "Git" section in the mockup. */
 const GIT_COLOR = '#62B0FA';
 
-/** Подпись файла: «изменён», «новый»… по двум буквам статуса. @param {{ x: string, y: string }} f */
+/** A file label ("modified", "new" and so on) from the two status letters. @param {{ x: string, y: string }} f */
 const gitWord = (f) => (f.x === '?' ? GIT_MARK()['?'] : GIT_MARK()[/** @type {'M'} */ (f.y !== ' ' ? f.y : f.x)] || I18n.t('git.izmenen', 'изменён'));
 
 /**
- * Буква значка файла в дереве: M изменён, A новый или добавлен, D удалён, R переименован, U конфликт.
+ * The file icon letter in the tree: M modified, A new or added, D deleted, R renamed, U conflict.
  * @param {{ x: string, y: string }} f
  */
 const gitLetter = (f) => {
   if (f.x === '?') return 'A';
   if (f.x === 'U' || f.y === 'U' || (f.x === 'A' && f.y === 'A') || (f.x === 'D' && f.y === 'D')) return 'U';
-  // Переименован, добавлен или удалён в индексе и потом изменён — буква из индекса: «M» скрыла бы главное.
+  // Renamed, added or deleted in the index and then modified: the letter comes from the index, since "M" would hide the main thing.
   const c = 'RAD'.includes(f.x) ? f.x : f.y !== ' ' ? f.y : f.x;
   return c === 'C' ? 'A' : 'MADR'.includes(c) ? c : 'M';
 };
 
 /**
- * Дерево по папкам из списка путей. Папка — { name, path, dirs, files, count }, count — файлов внутри на всех уровнях. Чистая функция.
+ * A tree by folder from a list of paths. A folder is { name, path, dirs, files, count }, and count is the files inside at all levels. A pure function.
  * @template {{ path: string }} F
  * @param {F[]} files
  */
@@ -42,7 +42,7 @@ function gitTree(files) {
   /** @type {Dir} */
   const root = { name: '', path: '', dirs: new Map(), files: [], count: 0 };
   for (const f of files) {
-    // Вложенный репозиторий git отдаёт даже при -uall как «папка/» (t1242): без конечной «/» строка получает имя папки.
+    // git reports a nested repository as "folder/" even with -uall (t1242): without the trailing "/" the row gets the folder name.
     const parts = f.path.replace(/\/$/, '').split('/');
     let d = root;
     d.count++;
@@ -57,10 +57,10 @@ function gitTree(files) {
   return root;
 }
 
-/** Размер для строки «Двоичный файл». @param {number} b */
+/** The size for the "Binary file" row. @param {number} b */
 const gitSize = (b) => (b < 1024 ? `${b} ${I18n.t('git.bayt', 'Б')}` : b < 1024 * 1024 ? `${Math.round(b / 1024)} ${I18n.t('git.kb', 'КБ')}` : `${(b / 1024 / 1024).toFixed(1)} ${I18n.t('git.mb', 'МБ')}`);
 
-/** «вчера», «2 дня», «18:42» — когда был коммит. @param {number} ms */
+/** "yesterday", "2 days", "18:42": when the commit was made (the words are Russian in the code). @param {number} ms */
 function gitWhen(ms) {
   const d = new Date(ms);
   const now = new Date();
@@ -72,7 +72,7 @@ function gitWhen(ms) {
   return d.toLocaleDateString();
 }
 
-// Новый каркас (data-ui kermach и termius, макет w25, t2146): разметка одна на все оформления, вид по макету включается стилем.
+// The new frame (data-ui kermach and termius, mockup w25, t2146): the markup is one for all themes, and the mockup look is switched on by style.
 const GIT_FRAME = 'html:is([data-ui="kermach"], [data-ui="termius"]) #plugin-git-panel';
 const gitFrameOn = () => /^(kermach|termius)$/.test(document.documentElement.dataset.ui || '');
 
@@ -220,11 +220,11 @@ const GIT_CSS = `
 `;
 
 /**
- * «Задача нескольким агентам» (t1476): пункт меню «+», форма выбора агентов, страница сравнения.
- * Копии — каналами окна projects.copy, update, removeCopy, остальное — команды multi* главной части (multi.js).
- * Опрос состояния — раз в 3 с и только пока страница открыта; git запускается, когда агент закончил или по «Обновить».
+ * "A task for several agents" (t1476): the "+" menu item, the agent selection form, the comparison page.
+ * Copies go through the window channels projects.copy, update, removeCopy, and the rest are multi* commands of the main part (multi.js).
+ * The state is polled every 3 s and only while the page is open; git runs when an agent has finished or on "Refresh".
  * @param {any} host @param {(n: string, size?: number) => string} icon @param {(s: string) => string} esc
- * @returns {() => void} остановка
+ * @returns {() => void} the stop function
  */
 function gitMultiSetup(host, icon, esc) {
   const SID = 'gitmulti';
@@ -233,10 +233,10 @@ function gitMultiSetup(host, icon, esc) {
   let stopped = false;
   /** @type {any[]} */
   let runs = [];
-  /** Открытая страница. @type {null | { pane: HTMLElement, run: any, states: string[], files: any[], sel: string, diffs: any[], say: string, bad: boolean, rid: number, timer: any }} */
+  /** The open page. @type {null | { pane: HTMLElement, run: any, states: string[], files: any[], sel: string, diffs: any[], say: string, bad: boolean, rid: number, timer: any }} */
   let page = null;
 
-  /** Окно поверх страницы. @param {string} html @returns {{ ov: HTMLElement, close: () => void }} */
+  /** A window over the page. @param {string} html @returns {{ ov: HTMLElement, close: () => void }} */
   function dialog(html) {
     const ov = document.createElement('div');
     ov.className = 'gitdlg';
@@ -249,7 +249,7 @@ function gitMultiSetup(host, icon, esc) {
     return { ov, close };
   }
 
-  /** Подтверждение: первая кнопка — отмена, вторая выполняет. @param {string} title @param {string} text @param {string} yes @param {() => void} act */
+  /** A confirmation: the first button cancels and the second performs. @param {string} title @param {string} text @param {string} yes @param {() => void} act */
   function confirm(title, text, yes, act) {
     const d = dialog(`<h2>${esc(title)}</h2><p>${esc(text)}</p><div class="acts"><button class="btn cancel">${esc(I18n.t('common.cancel', 'Отмена'))}</button><button class="btn pri yes">${esc(yes)}</button></div>`);
     /** @type {HTMLElement} */ (d.ov.querySelector('.cancel')).onclick = d.close;
@@ -257,7 +257,7 @@ function gitMultiSetup(host, icon, esc) {
     /** @type {HTMLElement} */ (d.ov.querySelector('.cancel')).focus();
   }
 
-  /** Пункты меню «+». «Сравнить решения» — только когда есть запуск. */
+  /** The "+" menu items. "Compare solutions" appears only when there is a launch. */
   function buttons() {
     host.pages.addButton('addGitMulti', I18n.t('git.multiButton', 'Задача нескольким агентам'), ask, { icon: 'layers', color: COLOR });
     if (runs.length) host.pages.addButton('addGitMultiShow', I18n.t('git.multiCompare', 'Сравнить решения'), () => openPage(runs[0].id), { icon: 'layers', color: COLOR });
@@ -271,13 +271,13 @@ function gitMultiSetup(host, icon, esc) {
     buttons();
   }
 
-  /** Имя каждого: «Claude (opus)»; одинаковые различаются номером. @param {{ title: string, model: string }[]} rows @returns {string[]} */
+  /** A name for each, such as "Claude (opus)"; identical ones are told apart by a number. @param {{ title: string, model: string }[]} rows @returns {string[]} */
   function labelsOf(rows) {
     const base = rows.map((r) => (r.model ? `${r.title} (${r.model})` : r.title));
     return base.map((b, i) => (base.filter((x) => x === b).length > 1 ? `${b} ${base.slice(0, i + 1).filter((x) => x === b).length}` : b));
   }
 
-  /** Окно задачи и выбора агентов. Проект не под git — окно объясняет, почему нельзя. */
+  /** The task and agent selection window. If the project is not under git, the window explains why it is not possible. */
   async function ask() {
     const info = await call('multiInfo');
     if (stopped) return;
@@ -309,7 +309,7 @@ function gitMultiSetup(host, icon, esc) {
       go.disabled = n < 2 || !text.value.trim();
     };
     let uid = 0;
-    /** Строка «агент · модель · убрать». @param {string} id */
+    /** The row "agent · model · remove". @param {string} id */
     const addRow = (id) => {
       const row = document.createElement('div');
       row.className = 'marow';
@@ -355,7 +355,7 @@ function gitMultiSetup(host, icon, esc) {
         const c = await host.bridge.projects.copy(host.project.id).catch((/** @type {any} */ e) => ({ error: String((e && e.message) || e) }));
         if (stopped) return;
         if (!c || c.error || !c.project) {
-          // Агенты ещё не запущены: созданные копии пусты, убираем их, чтобы от неудачи не осталось следов.
+          // The agents are not started yet: the created copies are empty, so we remove them to leave no traces of the failure.
           for (const m of made) await host.bridge.projects.removeCopy(m.id, false).catch(() => {});
           say(I18n.t('git.multiCopyFailed', 'Копия не создалась: {why}. Уже созданные копии убраны.', { why: (c && c.error) || '' }));
           count();
@@ -375,7 +375,7 @@ function gitMultiSetup(host, icon, esc) {
     text.focus();
   }
 
-  /** Страница сравнения запуска. @param {string} id */
+  /** The launch comparison page. @param {string} id */
   function openPage(id) {
     const run = runs.find((r) => r.id === id);
     if (!run) return;
@@ -400,10 +400,10 @@ function gitMultiSetup(host, icon, esc) {
     refresh();
   }
 
-  /** Агент кончил работу: дальше ждать нечего. @param {string} s */
+  /** The agent finished work, so there is nothing more to wait for. @param {string} s */
   const finished = (s) => ['done', 'exited', 'error', 'taken', 'removed'].includes(s);
 
-  /** Состояния и файлы всех заново — кнопка «Обновить» и открытие страницы. */
+  /** The states and files of everyone again: the "Refresh" button and opening the page. */
   async function refresh() {
     await poll();
     const p = page;
@@ -417,7 +417,7 @@ function gitMultiSetup(host, icon, esc) {
     loadDiffs();
   }
 
-  /** Опрос состояний. Агент только что закончил — его файлы перечитываются. */
+  /** State polling. When an agent has just finished, its files are re-read. */
   async function poll() {
     const p = page;
     if (!p) return;
@@ -449,7 +449,7 @@ function gitMultiSetup(host, icon, esc) {
     if (page === p && p.run.id === id) p.files[i] = r;
   }
 
-  /** Изменения выбранного файла у каждого агента — рядом. */
+  /** The changes of the selected file for each agent, side by side. */
   async function loadDiffs() {
     const p = page;
     if (!p || !p.sel) return;
@@ -474,7 +474,7 @@ function gitMultiSetup(host, icon, esc) {
     return I18n.t('git.multiStarted', 'запущен');
   }
 
-  /** Вся страница, кроме изменений файла: они перерисовываются отдельно, прокрутка не сбрасывается без причины. */
+  /** The whole page except the file changes: they are redrawn separately, so scrolling is not reset without reason. */
   function paint() {
     const p = page;
     if (!p) return;
@@ -515,7 +515,7 @@ function gitMultiSetup(host, icon, esc) {
     paintDiffs();
   }
 
-  /** Строки изменений одного агента. @param {any} d */
+  /** The change rows of one agent. @param {any} d */
   function diffHtml(d) {
     if (!d) return `<div class="note">${esc(I18n.t('git.multiReading', 'Читаю изменения…'))}</div>`;
     if (d.error) return `<div class="note">${esc(I18n.t('git.neProchitano', 'Изменения не прочитаны: {why}', { why: d.error }))}</div>`;
@@ -539,11 +539,11 @@ function gitMultiSetup(host, icon, esc) {
     const box = /** @type {HTMLElement} */ (p.pane.querySelector('.mdiffs'));
     if (!box) return;
     if (!p.sel) { box.innerHTML = `<div class="mdf"><div class="note">${esc(I18n.t('git.multiPick', 'Здесь появятся изменения файла по каждому агенту рядом. Выберите файл в списке выше.'))}</div></div>`; return; }
-    // Папки убранной копии больше нет: что менял агент, прочитать нельзя, а «файл не менял» было бы неправдой.
+    // The folder of a removed copy no longer exists: what the agent changed cannot be read, and "did not change the file" would be untrue.
     box.innerHTML = p.run.items.map((/** @type {any} */ _, /** @type {number} */ i) => `<div class="mdf" data-i="${i}">${p.states[i] === 'removed' ? `<div class="note">${esc(I18n.t('git.multiRemoved', 'копия убрана'))}</div>` : diffHtml(p.diffs[i])}</div>`).join('');
   }
 
-  /** Обработчики страницы после перерисовки. */
+  /** The page handlers after a redraw. */
   function wire() {
     const p = page;
     if (!p) return;
@@ -579,7 +579,7 @@ function gitMultiSetup(host, icon, esc) {
     }
   }
 
-  /** «Взять решение»: подтверждение, слияние, итог словами. @param {number} i */
+  /** "Take the solution": confirmation, merge, and the result in words. @param {number} i */
   function askTake(i) {
     const p = /** @type {NonNullable<typeof page>} */ (page);
     const it = p.run.items[i];
@@ -603,7 +603,7 @@ function gitMultiSetup(host, icon, esc) {
       });
   }
 
-  /** «Убрать копию» — только по слову человека. Правки в копии — второе подтверждение со списком. @param {number} i */
+  /** "Remove the copy" happens only on the person's word. Changes in the copy need a second confirmation with a list. @param {number} i */
   function askRemove(i) {
     const p = /** @type {NonNullable<typeof page>} */ (page);
     const it = p.run.items[i];
@@ -660,62 +660,62 @@ function gitSetup(host) {
   let open = false;
   /** @type {any} */
   let last = null;
-  /** «+N −M» и прежние имена по пути: команда numstat, только пока панель открыта. @type {Map<string, any>} */
+  /** "+N -M" and previous names by path: the numstat command, only while the panel is open. @type {Map<string, any>} */
   let nums = new Map();
   /** @type {{ short: string, hash: string, time: number, subject: string }[]} */
   let commits = [];
-  /** Коммиты прочитаны хоть раз: до этого «коммитов нет» не пишем (t2148). */
+  /** Commits were read at least once: before that we do not write "no commits" (t2148). */
   let cmRead = false;
-  /** Свёрнутые папки дерева. */
+  /** The collapsed tree folders. */
   const folded = new Set();
-  /** Раскрытые коммиты и их файлы. @type {Map<string, any[] | null>} */
+  /** The expanded commits and their files. @type {Map<string, any[] | null>} */
   const shown = new Map();
-  /** Путь файла, чья вкладка выбрана последней — подсветка в дереве. */
+  /** The path of the file whose tab was selected last, used for the tree highlight. */
   let selPath = '';
-  /** Точки возврата (t1170), новые первыми; пусто — история не включена, раздела нет. @type {any[]} */
+  /** Restore points (t1170), newest first; empty means history is not enabled and there is no section. @type {any[]} */
   let pts = [];
-  /** Выбранная точка и её файлы: null — читаются; plan — файлы, которые изменит откат («Показать изменения»). */
+  /** The selected point and its files: null means they are being read; plan is the files the rollback will change ("Show changes"). */
   let ptSel = 0;
   /** @type {{ files: any[], plan: boolean } | null} */
   let ptFiles = null;
-  /** Раздел страницы в новом каркасе (t2146): ch — изменения, cm — коммиты, pt — точки возврата. Помнится, пока окно открыто. */
+  /** The page section in the new frame (t2146): ch is changes, cm is commits, pt is restore points. It is remembered while the window is open. */
   let sect = 'ch';
-  /** Отказы для страницы (t2146): status, numstat с log, точки — снимаются удачным ответом; note — последнее действие, снимается следующим. */
+  /** Refusals for the page (t2146): status, numstat with log, and points are cleared by a successful answer; note is the last action, cleared by the next one. */
   let bad = '';
   let badMore = '';
-  /** Последнее чтение коммитов отказало. */
+  /** The last commit read was refused. */
   let lgBad = false;
   let ptsBad = '';
   let note = '';
-  /** Репозиторий в этом окне уже читался: пустой ответ после него — не «нет git», а «не прочитано». */
+  /** The repository was already read in this window: an empty answer after that means "not read", not "no git". */
   let seen = false;
-  /** slow, big — git остановлен по пределу (status.js, t2148). @param {any} e */
+  /** slow and big mean git was stopped by a limit (status.js, t2148). @param {any} e */
   const why = (e) => { const s = String((e && e.message) || e); return s === 'slow' ? I18n.t('git.dolgo', 'ответ идёт слишком долго') : s === 'big' ? I18n.t('git.mnogo', 'ответ слишком большой') : s; };
-  /** Отказ действия — на страницу. @param {any} e */
+  /** An action refusal goes to the page. @param {any} e */
   const oops = (e) => { note = I18n.t('git.neVyshlo', 'Не получилось: {why}', { why: why(e) }); draw(); };
-  /** Строка отказа; again — с кнопкой «Обновить». @param {string} text @param {boolean} again */
+  /** A refusal line; again adds a "Refresh" button. @param {string} text @param {boolean} again */
   const errRow = (text, again) => {
     const e = document.createElement('div');
-    e.className = 'gerr any'; // any — видна и в старых оформлениях (t2148): иначе отказ там выглядел бы как «пусто»
+    e.className = 'gerr any'; // any makes it visible in the old themes too (t2148): otherwise a refusal there would look like "empty"
     e.innerHTML = `<span>${esc(text)}</span>${again ? `<button class="btn">${esc(I18n.t('git.multiRefresh', 'Обновить'))}</button>` : ''}`;
     if (again) /** @type {HTMLElement} */ (e.lastChild).onclick = () => { note = ''; load(true); };
     return e;
   };
   /** @param {string} s */
   const goSec = (s) => { sect = s; note = ''; draw(true); };
-  /** Цвет вкладки «Изменения»: в новом каркасе — --info темы, если она #rrggbb. */
+  /** The color of the "Changes" tab: in the new frame it is the theme's --info if it is #rrggbb. */
   const tabColor = () => {
     const v = gitFrameOn() ? getComputedStyle(document.documentElement).getPropertyValue('--info').trim() : '';
     return /^#[0-9a-f]{6}$/i.test(v) ? v : GIT_COLOR;
   };
 
-  /** «17:15» сегодня, «19.10 21:07» раньше. @param {number} ms */
+  /** "17:15" for today, "19.10 21:07" for earlier. @param {number} ms */
   const hm = (ms) => {
     const d = new Date(ms);
     const t = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
     return d.toDateString() === new Date().toDateString() ? t : `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')} ${t}`;
   };
-  /** Бейдж «Claude», «Codex · карта t214», «Kermach». @param {any} p */
+  /** A badge: "Claude", "Codex · card t214" (the word "card" is Russian in the code), "Kermach". @param {any} p */
   const badge = (p) => {
     const who = p.agent || 'Kermach';
     const cls = /codex/i.test(who) ? ' cx' : /kermach/i.test(who) ? ' me' : '';
@@ -723,9 +723,9 @@ function gitSetup(host) {
   };
   /** @param {number} n */
   const filesWord = (n) => I18n.t('git.faylov', 'файлов: {n}', { n });
-  /** Раздел «Точки возврата» в панели. @param {HTMLElement} out */
+  /** The "Restore points" section in the panel. @param {HTMLElement} out */
   const drawPoints = (out) => {
-    // Точек нет — история не включена (t1171): строка и кнопка «Включить историю». Проект со своим гитом: ветка и коммиты не меняются.
+    // No points means history is not enabled (t1171): a line and an "Enable history" button. For a project with its own git, the branch and commits do not change.
     if (ptsBad) out.appendChild(errRow(I18n.t('git.neOtvetil', 'Git не ответил: {why}', { why: ptsBad }), true));
     if (!pts.length) {
       if (!ptsRead) {
@@ -784,10 +784,10 @@ function gitSetup(host) {
       out.appendChild(back);
     });
   };
-  /** Список точек прочитан хоть раз: до этого «История не включена» не показываем. */
+  /** The point list was read at least once: before that we do not show "History is not enabled". */
   let ptsRead = false;
   let histBusy = false;
-  /** Отказ включения (папка большая) — вместо подсказки. */
+  /** An enabling refusal (the folder is large), shown instead of the hint. */
   let histErr = '';
   const enableHistory = () => {
     if (histBusy) return;
@@ -804,7 +804,7 @@ function gitSetup(host) {
       draw();
     }).catch((/** @type {any} */ e) => { histBusy = false; fail(e); oops(e); });
   };
-  /** Щелчок по точке: её файлы — «что поменялось в этой точке» (точка против прошлой). @param {number} n */
+  /** A click on a point: its files are "what changed in this point" (the point against the previous one). @param {number} n */
   const togglePoint = (n) => {
     note = '';
     if (ptSel === n) { ptSel = 0; ptFiles = null; draw(); return; }
@@ -816,7 +816,7 @@ function gitSetup(host) {
       if (r && r.error) oops(r.error); else draw();
     }).catch((/** @type {any} */ e) => { fail(e); if (ptSel === n) { ptFiles = { plan: false, files: [] }; oops(e); } });
   };
-  /** Окно «Вернуть проект к точке …?» — как points-light.png макета. На body, не в панели: панель перерисовывается по опросу. @param {any} p */
+  /** The "Restore the project to point ...?" window, as in the mockup points-light.png. It is on body, not in the panel, because the panel is redrawn on each poll. @param {any} p */
   async function askRollback(p) {
     note = '';
     const r = await host.call('rollbackPlan', p.n).catch((/** @type {any} */ e) => ({ error: String((e && e.message) || e) }));
@@ -847,7 +847,7 @@ function gitSetup(host) {
     document.addEventListener('keydown', key, true);
     ov.onclick = (e) => { if (e.target === ov) close(); };
     /** @type {HTMLElement} */ (ov.querySelector('.cancel')).onclick = close;
-    // «Показать изменения» — файлы, которые изменит откат, под точкой в панели: буква D — удалится, M — вернётся к версии точки.
+    // "Show changes" lists the files the rollback will change, under the point in the panel: letter D means deleted, M means it returns to the point's version.
     /** @type {HTMLElement} */ (ov.querySelector('.show')).onclick = () => {
       close();
       ptSel = p.n;
@@ -886,12 +886,12 @@ function gitSetup(host) {
     const was = ns && ns.oldPath ? `<span class="was">${esc(I18n.t('git.bylo', 'было: {path}', { path: ns.oldPath }))}</span>` : '';
     const n = !ns ? '' : ns.binary ? esc(I18n.t('git.dvoichnyy', 'двоичный')) : `<span class="p">+${ns.add}</span> <span class="m">−${ns.del}</span>`;
     row.innerHTML = `<span class="st ${L}">${L}</span><span class="nm">${esc(name)}</span>${was}<span class="n">${n}</span>`;
-    // t1673 (d430): «папка/» — вложенный репозиторий или пустая новая папка: сравнения по файлу у неё нет, вкладку не открываем.
+    // t1673 (d430): "folder/" is a nested repository or an empty new folder: it has no per-file comparison, so we do not open a tab.
     if (bare !== f.path) return row;
     row.onclick = () => openDiff(f.path, ns && ns.oldPath ? ns.oldPath : '');
     return row;
   };
-  /** @param {any} d папка gitTree @param {number} depth @param {HTMLElement} out */
+  /** @param {any} d a gitTree folder @param {number} depth @param {HTMLElement} out */
   const drawDir = (d, depth, out) => {
     for (const sub of [...d.dirs.values()].sort((a, b) => a.name.localeCompare(b.name))) {
       const row = document.createElement('div');
@@ -911,7 +911,7 @@ function gitSetup(host) {
   };
 
   const showRight = () => { host.right.hidden = !open && ![...host.right.children].some((c) => !(/** @type {HTMLElement} */ (c)).hidden); };
-  /** Репозитория нет. Вкладка «Git» в новом каркасе есть всегда — на странице фраза (t2146); в старых оформлениях страницы нет, как раньше. */
+  /** There is no repository. The "Git" tab always exists in the new frame, with a phrase on the page (t2146); the old themes have no page, as before. */
   const drawNone = () => {
     bar.hidden = true;
     if (!gitFrameOn()) {
@@ -941,22 +941,22 @@ function gitSetup(host) {
     panel.replaceChildren(b);
   };
 
-  /** @param {boolean} [toTop] раздел сменили — список сначала */
+  /** @param {boolean} [toTop] the section changed, so the list starts from the top */
   const draw = (toTop = false) => {
     if (!last || !last.repo) { drawNone(); return; }
     panel.classList.remove('none');
     bar.hidden = false;
     const n = last.total;
-    // t2148: не прочитано — не «без изменений»; новые папки строкой — файлов не меньше, чем строк.
+    // t2148: "not read" is not "no changes"; new folders as one line mean there are at least as many files as rows.
     const unread = !last.unread ? '' : last.unread === 'git' ? I18n.t('git.neOtvetil', 'Git не ответил: {why}', { why: last.why || '' }) : I18n.t('git.neProchMnogo', 'Состояние git не прочитано: слишком много изменений');
     const plus = last.folded ? '+' : '';
     bar.textContent = unread ? (last.branch ? `${I18n.t('git.vetkaZag', 'Ветка {branch}', { branch: last.branch })} · ${unread}` : unread) : I18n.t('git.vetka', 'Ветка: {branch}{v2}{v3} · {v4}', { branch: last.branch, v2: last.ahead ? ` ↑${last.ahead}` : '', v3: last.behind ? ` ↓${last.behind}` : '', v4: n && last.folded ? I18n.t('git.neMenshe', 'изменено файлов: не меньше {n}', { n }) : n ? I18n.t('git.izmenenoFaylov', 'изменено файлов: {n}', { n: n }) : I18n.t('git.bezIzmeneniy', 'без изменений') });
-    // t1673 (d131): папка проекта внутри чужого репозитория — ветка его, это и пишем.
+    // t1673 (d131): the project folder is inside a foreign repository, and the branch is its own, so that is what we write.
     if (last.outer) bar.textContent += ` · ${I18n.t('git.vnutriRepo', 'папка внутри репозитория {name}', { name: last.outer })}`;
     bar.title = unread || (last.upstream ? I18n.t('git.v', 'в {upstream}', { upstream: last.upstream }) : I18n.t('git.bezUdalennoyVetki', 'без удалённой ветки'));
     panel.hidden = !open;
     showRight();
-    // Закрытая панель — пустая (t1178): иначе после смены языка в скрытом DOM остаются надписи на прежнем.
+    // A closed panel is empty (t1178): otherwise after a language change the hidden DOM keeps labels in the previous language.
     if (!open) { panel.replaceChildren(); fitWidth(); return; }
     const top = panel.scrollTop;
     const wasBody = panel.querySelector('.gbody');
@@ -964,7 +964,7 @@ function gitSetup(host) {
     const out = document.createDocumentFragment();
     const body = document.createElement('div');
     body.className = 'gbody';
-    /** Раздел страницы. @param {string} p */
+    /** A page section. @param {string} p */
     const part = (p) => { const d = document.createElement('div'); d.className = 'gpart'; d.dataset.p = p; body.appendChild(d); return d; };
     panel.dataset.sec = sect;
     const head = document.createElement('div');
@@ -1068,10 +1068,10 @@ function gitSetup(host) {
     body.scrollTop = bodyTop;
     fitWidth();
   };
-  // Новый каркас (t2146, слово Ростислава 24.11): ширина на «Git» общая со всеми страницами, подгонки нет. Ниже — для старых оформлений.
+  // The new frame (t2146, Rostislav's word of 24.11): the width on "Git" is shared with all pages, with no fitting. What follows is for the old themes.
   let fitted = false;
-  // Ширина правой панели по самому длинному имени в списке (t1234, d16): от FIT_MIN до FIT_MAX px.
-  // Только когда Гит один в панели: у «Файлов», «Истории», «Роадмапа» своя ширина, её выбрал человек.
+  // The right panel width follows the longest name in the list (t1234, d16): from FIT_MIN to FIT_MAX px.
+  // Only when Git is alone in the panel: "Files", "History" and "Roadmap" have their own width, chosen by the person.
   const FIT_MIN = 240;
   const FIT_MAX = 540;
   const fitWidth = () => {
@@ -1090,14 +1090,14 @@ function gitSetup(host) {
       for (const k of kids) w += Math.max(k.scrollWidth, k.getBoundingClientRect().width);
       need = Math.max(need, w);
     }
-    // Прибавка — всё, что в #right вокруг содержимого: отступ и рамка темы, рамка плашки, полоса прокрутки; её даёт сама вёрстка.
+    // The addition is everything in #right around the content: the theme padding and border, the card border, the scrollbar; the layout itself supplies it.
     const frame = host.right.offsetWidth - panel.clientWidth;
     RR.fit(Math.min(FIT_MAX, Math.ceil(need) + frame + 1));
   };
-  // Оформление сменили на ходу: ширина, страница папки без git и отказы — по новому.
+  // The theme was changed on the fly: the width, the page for a folder without git and the refusals follow the new one.
   const uiWatch = new MutationObserver(() => draw());
   uiWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-ui'] });
-  // Соседняя панель (Файлы, История) показана или спрятана — Гит больше не один или снова один.
+  // A neighboring panel (Files, History) was shown or hidden, so Git is no longer alone or is alone again.
   const fitWatch = new MutationObserver(() => fitWidth());
   fitWatch.observe(host.right, { attributes: true, attributeFilter: ['hidden'], subtree: true, childList: true });
   /** @param {string} hash */
@@ -1111,32 +1111,32 @@ function gitSetup(host) {
   bar.onclick = () => { open = !open; if (open) { loadMore(); load(); } draw(); };
   let stopped = false;
   let said = '';
-  /** Подпись состояния: изменилось — открытые вкладки «Изменения» перечитываются. */
+  /** The state signature: if it changed, the open "Changes" tabs are re-read. */
   let sig = '';
   const fail = (/** @type {any} */ e) => { const m = String((e && e.message) || e); if (m !== said) { said = m; host.log(`git: не получено: ${m}`); } };
-  /** numstat и коммиты — только при открытой панели: закрытой хватает status. */
+  /** numstat and commits only with the panel open: status is enough for a closed one. */
   const loadMore = () => {
     if (stopped || !last || !last.repo) return;
     Promise.all([host.call('numstat'), host.call('log'), host.call('points').catch((/** @type {any} */ e) => ({ error: why(e) }))]).then(([ns, lg, pp]) => {
       if (stopped) return;
-      // Мост отдаёт отказ главной части ответом { error }.
+      // The bridge delivers the main part's refusal as an { error } answer.
       const no = (ns && ns.error) || (lg && lg.error);
       badMore = no ? I18n.t('git.neOtvetil', 'Git не ответил: {why}', { why: why(no) }) : '';
       ptsBad = pp && pp.error ? String(pp.error) : '';
       pts = pp && Array.isArray(pp.list) ? pp.list : [];
       ptsRead = !!(pp && Array.isArray(pp.list));
       if (ptSel && !pts.some((p) => p.n === ptSel)) { ptSel = 0; ptFiles = null; }
-      // Отказ не стирает прочитанное раньше (t2148).
+      // A refusal does not erase what was read earlier (t2148).
       if (!(ns && ns.error)) nums = new Map(ns && ns.repo ? ns.files.map((/** @type {any} */ f) => [f.path, f]) : []);
       lgBad = !Array.isArray(lg);
       if (!lgBad) { commits = lg; cmRead = true; }
       draw();
     }).catch((/** @type {any} */ e) => { fail(e); badMore = I18n.t('git.neOtvetil', 'Git не ответил: {why}', { why: why(e) }); if (!stopped) draw(); });
   };
-  /** Когда запущен последний status и идёт ли он сейчас: запуски не накладываются. */
+  /** When the last status was launched and whether it is running now: launches do not overlap. */
   let loadAt = 0;
   let loading = false;
-  /** @param {boolean} [force] «Обновить» */
+  /** @param {boolean} [force] "Refresh" */
   const load = (force = false) => {
     if (stopped || !api || loading) return;
     loading = true;
@@ -1155,9 +1155,9 @@ function gitSetup(host) {
     }).catch((/** @type {any} */ e) => { fail(e); bad = I18n.t('git.neOtvetil', 'Git не ответил: {why}', { why: why(e) }); if (!stopped) draw(); });
   };
 
-  // —— вкладка «Изменения» (раздел (а))
+  // —— the "Changes" tab (section (a))
   /** @typedef {{ sid: string, path: string, oldPath: string, whole: boolean, all: boolean, pane: HTMLElement, rid: number }} View */
-  /** Открытые вкладки по пути файла. @type {Map<string, View>} */
+  /** Open tabs by file path. @type {Map<string, View>} */
   const views = new Map();
   /** @param {string} p @param {string} oldPath */
   function openDiff(p, oldPath) {
@@ -1181,14 +1181,14 @@ function gitSetup(host) {
     render(v);
     return sid;
   }
-  /** Перечитать изменения файла и нарисовать вкладку. @param {View} v */
+  /** Re-read the file changes and draw the tab. @param {View} v */
   async function render(v) {
     const rid = ++v.rid;
     const d = await host.call('diff', v.path, { oldPath: v.oldPath, whole: v.whole, all: v.all }).catch((/** @type {any} */ e) => ({ error: String((e && e.message) || e) }));
     if (stopped || rid !== v.rid || !views.has(v.path)) return;
     paint(v, d);
   }
-  /** @param {View} v @param {any} d ответ diffFile */
+  /** @param {View} v @param {any} d the diffFile answer */
   function paint(v, d) {
     const dir = v.path.includes('/') ? v.path.slice(0, v.path.lastIndexOf('/') + 1) : '';
     const name = v.path.slice(dir.length);
@@ -1239,10 +1239,10 @@ function gitSetup(host) {
 
   load();
   const timer = setInterval(() => { if (Date.now() - loadAt >= (last && last.unread ? GIT_UNREAD_MS : open ? GIT_OPEN_MS : GIT_IDLE_MS)) load(); }, GIT_TICK_MS);
-  // Вернулись в окно — счётчик свежий сразу, а не через 30 с.
+  // When we return to the window, the counter is fresh at once, not after 30 s.
   const onFocus = () => { if (Date.now() - loadAt >= (last && last.unread ? GIT_UNREAD_MS : GIT_TICK_MS)) load(); };
   window.addEventListener('focus', onFocus);
-  // Сменился язык (t184) — строка, панель и вкладки заново, а не по следующему опросу.
+  // When the language changes (t184), the row, the panel and the tabs are redrawn at once, not on the next poll.
   const offLang = /** @type {any} */ (window).I18n ? /** @type {any} */ (window).I18n.onChange(() => { draw(); for (const v of views.values()) render(v); }) : null;
   const offMulti = gitMultiSetup(host, icon, esc);
   return () => {

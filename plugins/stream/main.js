@@ -1,14 +1,14 @@
 // @ts-check
-// Плагин «Сцена стрима» (t1589), главная часть на общем мосту плагинов (main\plugin-bridge.js).
-// Читает доску проекта (.kermach\roadmap, plugins\roadmap\board.js read и watch) и отдаёт её на 127.0.0.1:
-//   GET /board.json — снимок доски; GET /events — поток Server-Sent Events: board (снимок целиком при подключении
-//   и после изменений) и change (что изменилось: карта появилась, сменила статус, агента, фазу, исчезла).
-// Только чтение: в доску и вкладки ничего не пишет. Наружу — номер, название, статус, агент, фаза.
-// Текста карт, промптов, путей и полей вроде model, files здесь нет: snapshot берёт только эти поля.
-// GET / — сама сцена (scene.html рядом, t1590): язык Kermach подставляется в страницу, данные она берёт только из /events.
-// Порт — settings.port (по умолчанию 47821); занят — следующие 9, потом любой свободный. Адрес — строкой в журнале.
-// Выбор проекта (t1596): GET /projects — проекты Kermach с доской (только номер и имя); ?project=<номер> у /, /board.json,
-//   /events — доска этого проекта; номера нет в списке — 404. Один сервер на все окна с плагином (hub ниже).
+// The "Stream scene" plugin (t1589), the main part on the shared plugin bridge (main\plugin-bridge.js).
+// It reads the project board (.kermach\roadmap, plugins\roadmap\board.js read and watch) and serves it on 127.0.0.1:
+//   GET /board.json is a board snapshot; GET /events is a Server-Sent Events stream: board (the whole snapshot on connect
+//   and after changes) and change (what changed: a card appeared, changed status, agent or phase, or vanished).
+// Read-only: it writes nothing into the board and tabs. Outward it gives the number, title, status, agent and phase.
+// There are no card texts, prompts, paths or fields like model and files here: snapshot takes only those fields.
+// GET / is the scene itself (scene.html next to it, t1590): the Kermach language is substituted into the page, and it takes data only from /events.
+// The port is settings.port (47821 by default); if it is taken, the next 9, then any free one. The address goes as a line in the journal.
+// Project choice (t1596): GET /projects lists Kermach projects with a board (only the number and name); ?project=<number> on /, /board.json,
+//   /events selects that project's board; a number not in the list gives 404. One server for all windows with the plugin (hub below).
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
@@ -20,22 +20,22 @@ const HOST = '127.0.0.1';
 const LANGS = ['ru', 'uk', 'en', 'de'];
 const SCENE = path.join(__dirname, 'scene.html');
 
-/** Язык сцены: ru, uk, en, de; другое — en, пусто — ru (как у Kermach: '' — русский). @param {any} v */
+/** The scene language: ru, uk, en, de; anything else is en, and empty is ru (as in Kermach: '' means Russian). @param {any} v */
 const langOf = (v) => { const l = String(v || '').toLowerCase().slice(0, 2); return !l ? 'ru' : LANGS.includes(l) ? l : 'en'; };
 
-/** Страница сцены на языке. Читается с диска на каждый запрос: правка видна без перезапуска. @param {string} lang */
+/** The scene page in a language. It is read from disk on every request, so an edit is visible without a restart. @param {string} lang */
 function scenePage(lang) {
   return fs.readFileSync(SCENE, 'utf8').replace('__KERMACH_LANG__', langOf(lang));
 }
 
-/** Строка без переводов строк и не длиннее n знаков. @param {any} v @param {number} [n] */
+/** A string without line breaks and no longer than n characters. @param {any} v @param {number} [n] */
 const clean = (v, n = 200) => scrub(String(v == null ? '' : v).replace(/[\r\n\t]+/g, ' ')).trim().slice(0, n);
 
-/** Имя пользователя системы: его на сцене быть не должно. */
+/** The system user name: it must not appear on the scene. */
 const USER = (() => { try { return String(require('os').userInfo().username || ''); } catch { return ''; } })();
 const USER_RE = USER.length >= 3 ? new RegExp(`(?<![\\p{L}\\p{N}_])${USER.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_])`, 'giu') : null;
 
-/** Пути к личным папкам и имя пользователя → «…» (t1593). Имена файлов проекта (main.js) не трогает. @param {string} s */
+/** Paths to personal folders and the user name become an ellipsis (t1593). It does not touch project file names (main.js). @param {string} s */
 function scrub(s) {
   let r = s
     .replace(/(?<![\p{L}\p{N}])[A-Za-z]:[\\/][^\s"'<>|*?]*/gu, '…')
@@ -54,9 +54,9 @@ function scrub(s) {
  */
 
 /**
- * Файлы карт, за которыми следить каждый круг (pin в board.watch): watch смотрит mtime порциями по 50 файлов за 500 мс,
- * и на доске из 1600 файлов правку «холодной» карты увидел бы через ~16 с (t1589, круг 1). Сюда входят все карты незакрытых фаз
- * (и «готово» — проверяющий возвращает их в работу) и все карты не «готово» вне фаз. Это десятки файлов, не вся доска.
+ * The card files to watch on every round (pin in board.watch): watch checks mtime in batches of 50 files per 500 ms,
+ * and on a board of 1600 files an edit of a "cold" card would be noticed after ~16 s (t1589, round 1). This includes all cards of unclosed phases
+ * (and "done" ones, since the reviewer returns them to work) and all not-"done" cards outside phases. These are dozens of files, not the whole board.
  * @param {ReturnType<typeof board.read>} b
  */
 function pinOf(b) {
@@ -64,10 +64,10 @@ function pinOf(b) {
   return b.cards.filter((c) => c.status !== 'готово' || open.has(c.phase)).map((c) => c.file);
 }
 
-/** Последний список pin: обновляется каждым снимком. @type {Map<string, string[]>} */
+/** The last pin list: updated by every snapshot. @type {Map<string, string[]>} */
 const pins = new Map();
 
-/** Снимок доски для сцены: только разрешённые поля. @param {string} project @returns {StreamBoard} */
+/** A board snapshot for the scene: only allowed fields. @param {string} project @returns {StreamBoard} */
 function snapshot(project) {
   const b = board.read(project);
   pins.set(project, pinOf(b));
@@ -78,7 +78,7 @@ function snapshot(project) {
   };
 }
 
-/** Изменения между двумя снимками. @param {StreamBoard} a @param {StreamBoard} b */
+/** The changes between two snapshots. @param {StreamBoard} a @param {StreamBoard} b */
 function diff(a, b) {
   /** @type {any[]} */
   const out = [];
@@ -103,15 +103,15 @@ function diff(a, b) {
   return out;
 }
 
-/** Номер проекта из пути — как projectId в main\projects.js: sha1 пути в нижнем регистре, 12 знаков. @param {string} dir */
+/** The project number from a path, like projectId in main\projects.js: the sha1 of the lowercase path, 12 characters. @param {string} dir */
 const idOf = (dir) => require('crypto').createHash('sha1').update(path.resolve(dir).toLowerCase()).digest('hex').slice(0, 12);
 
 /** @typedef {{ id: string, name: string, path: string }} StreamProject */
 
 /**
- * Проекты Kermach с доской (.kermach\roadmap) — только чтением projects.json из папки данных Kermach (t1596).
- * projects.load здесь не зовём: он может переписать файл (перевести версию, отложить испорченный). Файл не читается — пустой список.
- * Версия 1 (только path) — номер и имя из пути, как fromV1 в projects.js.
+ * Kermach projects with a board (.kermach\roadmap), by only reading projects.json from the Kermach data folder (t1596).
+ * We do not call projects.load here: it may rewrite the file (migrate the version, set aside a corrupted one). If the file cannot be read, the list is empty.
+ * Version 1 (only path) takes the number and name from the path, like fromV1 in projects.js.
  * @param {string} kermachDir @returns {StreamProject[]}
  */
 function readProjects(kermachDir) {
@@ -125,20 +125,20 @@ function readProjects(kermachDir) {
     const id = raw.v === 2 && typeof p.id === 'string' && p.id ? p.id : idOf(p.path);
     if (out.some((x) => x.id === id)) continue;
     let has = false;
-    try { has = fs.statSync(path.join(p.path, '.kermach', 'roadmap')).isDirectory(); } catch { /* нет доски */ }
+    try { has = fs.statSync(path.join(p.path, '.kermach', 'roadmap')).isDirectory(); } catch { /* no board */ }
     if (has) out.push({ id, name: typeof p.name === 'string' && p.name ? p.name : path.basename(p.path) || id, path: p.path });
   }
   return out;
 }
 
 /**
- * Сервер сцены. Его же запускает проба без Electron.
- * project — папка «своего» проекта (старый вызов t1589, t1590): без ?project в адресе отдаются его доска и сцена.
- * list — все проекты, из которых можно выбрать (t1596); нет list — выбор только из своего проекта.
- * home — номер проекта для адреса без ?project, когда своего нет или он закрыт (главная часть: проект первого живого окна).
- * Адрес без ?project: проект в списке один — сразу его сцена (старый адрес из OBS не ломается); больше одного — страница выбора.
- * ?project=<номер> — доска только проекта из списка; номера нет в списке — 404 (путь из запроса не берётся никогда).
- * lang — язык сцены (поле lang настроек Kermach) или функция, которая его отдаёт; setLang меняет его на ходу.
+ * The scene server. A probe without Electron starts it too.
+ * project is the folder of "its own" project (the old call t1589, t1590): without ?project in the address, its board and scene are served.
+ * list is all projects that can be chosen (t1596); without list, the choice is only from its own project.
+ * home is the project number for an address without ?project, when it has none or it is closed (the main part: the project of the first live window).
+ * An address without ?project: if the list has one project, its scene at once (an old OBS address does not break); if more than one, the choice page.
+ * ?project=<number> serves only the board of a project from the list; a number not in the list gives 404 (a path from the request is never taken).
+ * lang is the scene language (the lang field of Kermach settings) or a function that returns it; setLang changes it on the fly.
  * @param {{ project?: string, id?: string, name?: string, list?: () => StreamProject[], home?: () => string, port?: number, lang?: string | (() => string), log?: (m: string) => void }} o
  * @returns {Promise<{ port: number, url: string, close: () => void, setLang: (l: string) => void }>}
  */
@@ -149,7 +149,7 @@ async function serve(o) {
   let lang = typeof o.lang === 'string' ? o.lang : '';
   const langNow = () => (typeof o.lang === 'function' ? o.lang() : lang);
   let cache = { at: 0, /** @type {StreamProject[]} */ list: [] };
-  /** Список проектов: свой и из list, без повторов. Читается не чаще раза в 2 с. */
+  /** The project list: its own and from list, without repeats. It is read no more often than once per 2 s. */
   const projects = () => {
     if (Date.now() - cache.at < 2000) return cache.list;
     /** @type {StreamProject[]} */
@@ -159,9 +159,9 @@ async function serve(o) {
     cache = { at: Date.now(), list };
     return list;
   };
-  /** Проект по номеру из запроса: только точное совпадение со списком. @param {string} id */
+  /** A project by the number from the request: only an exact match with the list. @param {string} id */
   const find = (id) => projects().find((p) => p.id === id) || null;
-  /** Проект для адреса без ?project: в списке один — он; иначе свой или home; null — показать выбор. @param {boolean} page */
+  /** The project for an address without ?project: if the list has one, that one; otherwise its own or home; null means show the choice. @param {boolean} page */
   const fallback = (page) => {
     const list = projects();
     if (list.length === 1) return list[0];
@@ -171,10 +171,10 @@ async function serve(o) {
     return (h && find(h)) || list[0] || null;
   };
 
-  /** Доски по номеру проекта: снимок, слежение и подписчики /events. @type {Map<string, { p: StreamProject, snap: StreamBoard, clients: Set<http.ServerResponse>, w: { close: () => void } }>} */
+  /** Boards by project number: the snapshot, the watching and the /events subscribers. @type {Map<string, { p: StreamProject, snap: StreamBoard, clients: Set<http.ServerResponse>, w: { close: () => void } }>} */
   const boards = new Map();
   const send = (/** @type {http.ServerResponse} */ res, /** @type {string} */ ev, /** @type {any} */ data) => {
-    try { res.write(`event: ${ev}\ndata: ${JSON.stringify(data)}\n\n`); } catch { /* закрыт — уберёт close */ }
+    try { res.write(`event: ${ev}\ndata: ${JSON.stringify(data)}\n\n`); } catch { /* closed: close will remove it */ }
   };
   /** @param {StreamProject} p */
   const boardOf = (p) => {
@@ -192,7 +192,7 @@ async function serve(o) {
     boards.set(p.id, b);
     return b;
   };
-  /** Чужую доску без подписчиков больше не держим: слежение стоит денег. @param {string} id */
+  /** We no longer keep a foreign board without subscribers: watching costs resources. @param {string} id */
   const release = (id) => {
     const b = boards.get(id);
     if (!b || b.clients.size || (own && own.id === id)) return;
@@ -210,10 +210,10 @@ async function serve(o) {
     const json = (/** @type {any} */ v) => { res.writeHead(200, { ...head, 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(v)); };
     if (req.method !== 'GET') { res.writeHead(405, head); res.end(); return; }
     if (url === '/projects') { json(projects().map((p) => ({ id: clean(p.id, 16), name: clean(p.name, 80) }))); return; }
-    /** Проект запроса: есть ?project — только из списка; нет — запасной. */
+    /** The request's project: with ?project, only from the list; without it, the fallback. */
     const pr = want !== null ? find(want) : fallback(url === '/' || url === '/index.html');
     if (url === '/' || url === '/index.html') {
-      // В страницу уходит только номер проекта из списка: '' — выбор, '!' — проект не найден.
+      // Only a project number from the list goes into the page: '' means the choice, '!' means project not found.
       const mode = want !== null ? (pr ? pr.id : '!') : pr ? pr.id : '';
       let page;
       try { page = scenePage(langNow()).replace('__KERMACH_PROJECT__', mode.replace(/[^0-9a-z!]/gi, '')); } catch (e) { log(`сцена не прочитана: ${e instanceof Error ? e.message : e}`); res.writeHead(500, head); res.end(); return; }
@@ -270,7 +270,7 @@ async function serve(o) {
       clearInterval(ping);
       for (const b of boards.values()) {
         b.w.close();
-        for (const c of b.clients) { try { c.end(); } catch { /* уже закрыт */ } }
+        for (const c of b.clients) { try { c.end(); } catch { /* already closed */ } }
         b.clients.clear();
         pins.delete(b.p.path);
       }
@@ -281,10 +281,10 @@ async function serve(o) {
 }
 
 /**
- * Один сервер на все окна (t1596). Главная часть каждого окна — свой экземпляр, но модуль main.js у них общий (кэш require
- * в главном процессе), поэтому общий и сервер: первое окно с плагином поднимает его, второе и следующие только записываются
- * в users и получают тот же адрес. Адрес без ?project — проект первого живого окна; выбор — все проекты Kermach с доской.
- * Закрылось окно — оно уходит из users; последнее — сервер закрывается.
+ * One server for all windows (t1596). Each window's main part is its own instance, but they share the main.js module (the require cache
+ * in the main process), so the server is shared too: the first window with the plugin starts it, and the second and later ones only register
+ * in users and get the same address. An address without ?project is the project of the first live window; the choice is all Kermach projects with a board.
+ * When a window closes, it leaves users; when the last one leaves, the server closes.
  * @type {{ run: Promise<{ port: number, url: string, close: () => void, setLang: (l: string) => void }>, users: any[] } | null}
  */
 let hub = null;
@@ -293,10 +293,10 @@ let hub = null;
 module.exports = (ctx) => {
   let on = false;
   const me = { ctx, lang: '' };
-  // Папка данных плагина — <данные Kermach>\plugins-data\stream (plugin-bridge.js), значит данные Kermach — на два уровня выше.
+  // The plugin data folder is <Kermach data>\plugins-data\stream (plugin-bridge.js), so the Kermach data is two levels up.
   const kermachDir = path.dirname(path.dirname(String(ctx.dataDir || '')));
   return {
-    /** start(lang) — запустить сервер или записаться в общий; lang — язык окна Kermach, сцена говорит на языке последнего окна. @param {string} cmd @param {any} [l] */
+    /** start(lang) starts the server or registers in the shared one; lang is the Kermach window language, and the scene speaks the language of the last window. @param {string} cmd @param {any} [l] */
     handle(cmd, l) {
       if (cmd !== 'start') throw new Error(`нет команды ${cmd}`);
       me.lang = String(l || '');
@@ -318,12 +318,12 @@ module.exports = (ctx) => {
         h.run.catch((e) => { ctx.log(`сцена стрима не запущена: ${e instanceof Error ? e.message : e}`); if (hub === h) hub = null; });
       }
       const h = hub;
-      // Панель зовёт start при каждом открытии (t1601): строка в журнале — только при первом.
+      // The panel calls start on every opening (t1601): the journal line appears only for the first.
       const first = !on;
       if (!on) { on = true; h.users.push(me); }
       return h.run.then((r) => {
         r.setLang(me.lang);
-        // board — есть ли у этого проекта адрес ?project: в списке сервера только проекты с доской, иначе сцена ответит «проект не найден».
+        // board tells whether this project has a ?project address: the server list has only projects with a board, otherwise the scene answers "project not found".
         const reply = { url: r.url, port: r.port, board: readProjects(kermachDir).some((p) => p.id === ctx.project.id) };
         if (!on) return reply;
         if (first) ctx.log(`сцена стрима: проект ${ctx.project.name} — ${r.url}?project=${ctx.project.id}, выбор проекта — ${r.url} (порт ${r.port}, окон с плагином: ${h.users.length})`);

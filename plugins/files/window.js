@@ -1,17 +1,17 @@
 // @ts-check
-// Плагин «Файлы» (t327), часть окна: строка «Файлы» внизу левой панели (host.side), по щелчку — дерево папки проекта в правой панели.
-// Папки раскрываются щелчком, содержимое читается при раскрытии; обновление — кнопкой и когда окно снова получило фокус.
-// Щелчок по .md, .markdown, .txt — вкладка редактора Markdown (window.KermachMarkdownOpen); он выключен — окошко с выбором (KermachMarkdownOff, t348):
-// включить редактор или открыть программой по умолчанию. Отказал или выбрали программу — программой по умолчанию.
-// Остальные файлы открывает главная часть (main.js рядом): программы и скрипты не запускает, а показывает в Проводнике.
-// Правый щелчок по папке — «Открыть в терминале» (новая вкладка этого окна, рабочая папка — эта) и «Показать в Проводнике».
-// Поиск — по имени сразу при вводе, галочка «искать в тексте» — по строкам внутри файлов; оба в главной части, новый запрос отменяет прежний.
-// Рядом с Git: обе панели в одной колонке, «Файлы» сверху; список Git под ними не выше 40 % (стиль ниже), каждая открывается своей кнопкой.
-// Под новым каркасом (data-ui kermach и termius, t2144) вид по макету: шапки и значков нет, «⋯» справа от поля, строка 28. Разметка одна на все
-// оформления, новый вид — только стилем FRAME ниже; остальные оформления рисуются как раньше.
-// Строка в левой панели, а не в нижней: нижняя строка у Git и «Лимитов» прячется, когда оба выключены.
+// The "Files" plugin (t327), the window part: a "Files" row at the bottom of the left panel (host.side), and a click shows the project folder tree in the right panel.
+// Folders expand on click and their contents are read on expansion; refresh happens on a button and when the window gets focus again.
+// A click on .md, .markdown, .txt opens a Markdown editor tab (window.KermachMarkdownOpen); if it is off, a small dialog offers a choice (KermachMarkdownOff, t348):
+// turn the editor on or open with the default program. If refused or the program is chosen, the default program opens it.
+// The main part (main.js nearby) opens other files: it does not run programs and scripts but shows them in Explorer.
+// A right click on a folder gives "Open in terminal" (a new tab of this window, with this working folder) and "Show in Explorer".
+// Search is by name as you type, and the "search in text" checkbox searches lines inside files; both are in the main part, and a new request cancels the previous one.
+// Next to Git: both panels are in one column with "Files" on top; the Git list under them is at most 40% high (the style below), and each opens with its own button.
+// Under the new frame (data-ui kermach and termius, t2144) the look follows the mockup: no headers or icons, "..." to the right of the field, a row of 28. The markup is one for all
+// themes, and the new look is only the FRAME style below; other themes are drawn as before.
+// The row is in the left panel, not the bottom one: the bottom row of Git and "Limits" hides when both are off.
 const FILES_DOC = /\.(?:md|markdown|txt)$/i;
-/** Пауза после ввода перед поиском: по имени — почти сразу, в тексте — подольше, чтобы не читать файлы на каждую букву. */
+/** The pause after typing before a search: almost none for a name search, longer for a text search so files are not read on every letter. */
 const FILES_WAIT_NAME_MS = 80;
 const FILES_WAIT_TEXT_MS = 300;
 const FILES_NOTE_MS = 8000;
@@ -97,13 +97,13 @@ function filesSetup(host) {
   `;
   document.head.appendChild(style);
 
-  // Строка в левой панели — кнопка панели.
+  // The row in the left panel is the panel button.
   const row = document.createElement('div');
   row.id = 'plugin-files';
   row.style.cssText = 'margin:6px 6px 0;height:34px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--muted);font-size:12px;'
     + 'border-top:1px solid rgba(var(--muted-rgb),.14);cursor:default;flex-shrink:0';
   row.innerHTML = `${ICON(I_FOLDER)}<span></span>`;
-  // Место по алфавиту папок, как при загрузке (t1845, t1895): перед первой строкой плагина, чья папка дальше; включили заново — встаёт туда же, не в конец.
+  // The place by folder alphabet, as at load (t1845, t1895): before the first plugin row whose folder comes later; when turned on again, it returns to the same place, not to the end.
   const next = [...host.side.children].find((e) => e.id.startsWith('plugin-') && e.id > row.id);
   host.side.insertBefore(row, next || null);
   host.side.hidden = false;
@@ -114,7 +114,7 @@ function filesSetup(host) {
   panel.innerHTML = `<div class="fh"><div class="t"></div><div class="fbtn" data-act="refresh">${ICON(I_REFRESH)}</div><div class="fbtn" data-act="close">${ICON(I_CLOSE)}</div></div>
     <div class="fs"><div class="fq"><input type="text" spellcheck="false"><div class="fmore" role="button">⋯</div></div><label><input type="checkbox"><span></span></label></div>
     <div class="ftree"></div><div class="fres" hidden></div><div class="fstat" hidden></div><div class="fnote" hidden></div>`;
-  // Сверху колонки: список Git (если открыт) встаёт под «Файлами».
+  // At the top of the column: the Git list (if open) goes under "Files".
   host.right.insertBefore(panel, host.right.firstChild);
   const $ = (/** @type {string} */ s) => /** @type {HTMLElement} */ (panel.querySelector(s));
   const input = /** @type {HTMLInputElement} */ ($('.fs input[type=text]'));
@@ -127,15 +127,15 @@ function filesSetup(host) {
 
   let open = false;
   let stopped = false;
-  /** Раскрытые папки (путь от папки проекта, '' — сама папка). */
+  /** Expanded folders (a path relative to the project folder, '' is the folder itself). */
   const opened = new Set(['']);
-  /** Прочитанное содержимое папок: путь → { items, more } или { error }. @type {Map<string, any>} */
+  /** The folder contents already read: a path maps to { items, more } or { error }. @type {Map<string, any>} */
   const kids = new Map();
-  /** Строка, чьё меню открыто: где, путь и место среди строк — после перерисовки выделяется снова. @type {{ box: HTMLElement, rel: string, i: number } | null} */
+  /** The row whose menu is open: where, the path and its position among rows; it is highlighted again after a redraw. @type {{ box: HTMLElement, rel: string, i: number } | null} */
   let ctx = null;
-  /** Разметка дерева, нарисованная последней. */
+  /** The tree markup drawn last. */
   let drawn = '';
-  /** Последний ответ поиска и номер запроса: устаревший ответ не рисуется. @type {any} */
+  /** The last search answer and the request number: a stale answer is not drawn. @type {any} */
   let found = null;
   let sgen = 0;
   /** @type {ReturnType<typeof setTimeout> | null} */
@@ -146,13 +146,13 @@ function filesSetup(host) {
   const api = (/** @type {string} */ cmd, /** @type {any[]} */ ...a) => host.call(cmd, ...a).catch((/** @type {any} */ e) => ({ error: 'call', why: String((e && e.message) || e) }));
   const revealWord = () => (POSIX ? I18n.t('files.revealMac', 'Показать в Finder') : I18n.t('files.reveal', 'Показать в Проводнике'));
 
-  /** Ответ главной части с отказом → понятная строка. @param {any} r */
+  /** A refusal answer from the main part becomes a readable line. @param {any} r */
   const errText = (r) => {
     const p = r.path || '';
     if (r.error === 'outside') return I18n.t('files.outside', 'Вне папки проекта: {path}', { path: p });
     if (r.error === 'noFile') return I18n.t('files.noFile', 'Нет такого файла или папки: {path}', { path: p });
     if (r.error === 'failed') return I18n.t('files.failed', 'Не открылся: {path} — {why}', { path: p, why: r.why || '' });
-    // Повтор не поможет, пока прежнее чтение не вернулось (t1195, d190): так и сказать, а не «попробуйте ещё раз».
+    // A retry will not help while the previous read has not returned (t1195, d190): say so, instead of "try again".
     if (r.error === 'searchFailed' && r.why === 'stuck') return I18n.t('files.searchStuck', 'Папка не отвечает — поиск не начат, пока она не ответит');
     if (r.error === 'searchFailed' && r.why === 'time') return I18n.t('files.searchLate', 'Поиск остановлен: чтение файла не вернулось');
     if (r.error === 'searchFailed') return I18n.t('files.searchFailed', 'Поиск не удался — попробуйте ещё раз');
@@ -160,7 +160,7 @@ function filesSetup(host) {
     if (r.error === 'noRoot') return I18n.t('files.noRoot', 'Папки проекта нет: {path}', { path: p });
     return I18n.t('files.err', 'Не получилось: {why}', { why: r.why || r.error });
   };
-  /** Сообщение внизу панели на несколько секунд. @param {string} text */
+  /** A message at the bottom of the panel for a few seconds. @param {string} text */
   const note = (text) => {
     noteEl.textContent = text;
     noteEl.hidden = false;
@@ -179,14 +179,14 @@ function filesSetup(host) {
     moreEl.title = I18n.t('page.more', 'Ещё');
     /** @type {HTMLElement} */ ($('.fs label span')).textContent = I18n.t('files.inText', 'искать в тексте');
   };
-  // Класс on — для тем интерфейса (renderer\ui-*.css, t506): по нему темы рисуют открытую панель по-своему.
+  // The class on is for the interface themes (renderer\ui-*.css, t506): themes use it to draw an open panel their own way.
   const paintRow = () => { row.classList.toggle('on', open); row.style.background = open ? 'var(--hover)' : ''; row.style.color = open ? 'var(--text)' : 'var(--muted)'; };
   row.onmouseenter = () => { row.style.background = 'var(--hover)'; row.style.color = 'var(--text)'; };
   row.onmouseleave = paintRow;
 
-  /** Кнопка «что сделать» рядом с фразой «пусто» или «ошибка»; видна только под новым каркасом. @param {string} act @param {string} text @param {string} [rel] */
+  /** A "what to do" button next to the "empty" or "error" phrase; visible only under the new frame. @param {string} act @param {string} text @param {string} [rel] */
   const factBtn = (act, text, rel = '') => `<button type="button" class="fact" data-fact="${act}" data-rel="${esc(rel)}">${esc(text)}</button>`;
-  /** Что сделать с ошибкой: «Обновить»; у папки вне проекта, зависшей папки и зависшего поиска (d190) повтор не поможет — только фраза. @param {any} r */
+  /** What to do about an error: "Refresh"; for a folder outside the project, a hung folder and a hung search (d190) a retry will not help, so only the phrase. @param {any} r */
   const errBtn = (r, rel = '') => (r.error === 'outside' || r.error === 'noProject' || r.error === 'stuck' || r.why === 'stuck' ? '' : factBtn('refresh', I18n.t('files.refresh', 'Обновить'), rel));
   const paintCtx = () => {
     for (const el of panel.querySelectorAll('.frow.ctx')) el.classList.remove('ctx');
@@ -197,12 +197,12 @@ function filesSetup(host) {
     if (el) el.classList.add('ctx');
   };
 
-  // —— дерево
-  /** Прочитать папку и перерисовать. @param {string} rel */
+  // —— tree
+  /** Read a folder and redraw. @param {string} rel */
   const load = async (rel) => {
     const r = await api('list', rel);
     if (stopped) return;
-    // Папки не читаются, пока зависшее чтение не вернулось (t490): уже прочитанное содержимое остаётся, а не сменяется ошибкой при каждом «Обновить».
+    // Folders are not read while a hung read has not returned (t490): the contents already read stay, instead of turning into an error on every "Refresh".
     const was = kids.get(rel);
     if (r && r.error === 'stuck' && was && !was.error) return;
     kids.set(rel, r);
@@ -228,7 +228,7 @@ function filesSetup(host) {
       if (k.more) html.push(`<div class="fstat" ${at}>${esc(I18n.t('files.more', '… и ещё {n}', { n: k.more }))}</div>`);
     };
     add('', 0);
-    // То же, что уже нарисовано (обновление по фокусу окна и кнопкой), — строки не пересоздаются: не сбивается наведение и выделение текста.
+    // If it is the same as what is drawn (a refresh on window focus and by the button), the rows are not recreated, so hover and text selection are not lost.
     const next = html.join('');
     if (next === drawn) return;
     drawn = next;
@@ -238,8 +238,8 @@ function filesSetup(host) {
     paintCtx();
   };
   /**
-   * Перечитать все раскрытые папки: кнопка «Обновить» и возврат фокуса окну. Возврат фокуса (focus) поиск в тексте заново не запускает (t1195, d146):
-   * он читает диск секунды, а окно получает фокус при каждом переключении; результат обновится кнопкой «Обновить» или новой буквой.
+   * Re-read all expanded folders: the "Refresh" button and the window regaining focus. Regaining focus (focus) does not restart the text search (t1195, d146):
+   * it reads the disk for seconds, and the window gets focus on every switch; the result updates with the "Refresh" button or a new letter.
    * @param {boolean} [focus]
    */
   const refresh = (focus = false) => {
@@ -249,7 +249,7 @@ function filesSetup(host) {
     if (input.value.trim() && !(focus && inText.checked)) runSearch(0);
   };
 
-  // —— действия
+  // —— actions
   /** @param {string} rel */
   const openFile = async (rel) => {
     const toDoc = typeof w.KermachMarkdownOpen === 'function' ? w.KermachMarkdownOpen : w.KermachMarkdownOff;
@@ -264,12 +264,12 @@ function filesSetup(host) {
   };
   /** @param {string} rel */
   const reveal = async (rel) => { const r = await api('reveal', rel); if (r && r.error) note(errText(r)); };
-  /** Новая вкладка терминала в этом окне, рабочая папка — rel. В «Проекты» ничего не добавляется. @param {string} rel */
+  /** A new terminal tab in this window with the working folder rel. Nothing is added to "Projects". @param {string} rel */
   const terminalIn = async (rel) => {
     const r = await host.openTab({ kind: 'shell', cwd: rel, title: rel ? base(rel) : undefined });
     if (r && r.error) note(I18n.t('files.err', 'Не получилось: {why}', { why: r.error }));
   };
-  /** Раскрыть папку и все над ней, показать её в дереве. @param {string} rel */
+  /** Expand a folder and all above it, and show it in the tree. @param {string} rel */
   const reach = async (rel) => {
     const chain = [];
     for (let d = rel; d; d = dirOf(d)) chain.unshift(d);
@@ -279,7 +279,7 @@ function filesSetup(host) {
     if (el) el.scrollIntoView({ block: 'center' });
   };
 
-  /** Щелчок по строке дерева или находки. @param {HTMLElement} el */
+  /** A click on a tree row or a hit. @param {HTMLElement} el */
   const activate = (el) => {
     const rel = el.dataset.rel || '';
     if (el.dataset.dir !== '1') { openFile(rel); return; }
@@ -288,7 +288,7 @@ function filesSetup(host) {
     opened.add(rel);
     if (kids.has(rel)) drawTree(); else { drawTree(); load(rel); }
   };
-  /** Меню правого щелчка: у папки — терминал и Проводник, у файла — открыть и Проводник. @param {string} rel @param {boolean} dir @param {MouseEvent} ev @param {HTMLElement | null} [el] строка, по которой щёлкнули */
+  /** The right-click menu: for a folder, terminal and Explorer; for a file, open and Explorer. @param {string} rel @param {boolean} dir @param {MouseEvent} ev @param {HTMLElement | null} [el] the row that was clicked */
   const menu = async (rel, dir, ev, el) => {
     if (!D || typeof D.menu !== 'function') return;
     const items = dir ? [{ id: 'term', label: I18n.t('files.openTerm', 'Открыть в терминале'), icon: 'terminal' }, { id: 'reveal', label: revealWord(), icon: 'folder' }]
@@ -304,7 +304,7 @@ function filesSetup(host) {
     else if (pick === 'reveal') reveal(rel);
     else if (pick === 'open') openFile(rel);
   };
-  // Строку можно перетащить на терминал (t1147): полный путь вставится в строку ввода, как файл из Проводника (renderer\terminal.js, DRAG_PATHS).
+  // A row can be dragged onto the terminal (t1147): the full path is inserted into the input line, like a file from Explorer (renderer\terminal.js, DRAG_PATHS).
   for (const box of [treeEl, resEl]) {
     box.addEventListener('dragstart', (ev) => {
       const el = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (ev.target).closest('.frow'));
@@ -314,7 +314,7 @@ function filesSetup(host) {
       ev.dataTransfer.setData('text/plain', full);
       ev.dataTransfer.effectAllowed = 'copy';
     });
-    // Обрезанное имя целиком — в подсказке (только новый каркас).
+    // A truncated name appears whole in the tooltip (the new frame only).
     box.addEventListener('mouseover', (ev) => {
       const el = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (ev.target).closest('.frow'));
       if (!el) return;
@@ -336,15 +336,15 @@ function filesSetup(host) {
     box.addEventListener('contextmenu', (ev) => {
       ev.preventDefault();
       const el = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (ev.target).closest('.frow'));
-      // Мимо строк — сама папка проекта.
+      // Outside the rows it is the project folder itself.
       if (el) menu(el.dataset.rel || '', el.dataset.dir === '1', ev, el); else menu('', true, ev);
     });
   }
 
-  // —— поиск
+  // —— search
   /** @param {boolean} on */
   const showSearch = (on) => { treeEl.hidden = on; resEl.hidden = !on; statEl.hidden = !on; if (!on) { sgen++; found = null; } };
-  /** Строка найденного с выделенным искомым словом (t1195, d155): регистр не важен; длина после toLowerCase изменилась — без выделения. @param {string} s @param {string} q */
+  /** A found line with the search word highlighted (t1195, d155): case does not matter; if the length changed after toLowerCase, there is no highlight. @param {string} s @param {string} q */
   const mark = (s, q) => {
     const low = s.toLowerCase();
     const w = q.toLowerCase();
@@ -357,7 +357,7 @@ function filesSetup(host) {
     }
     return out + esc(s.slice(from));
   };
-  /** Фраза и кнопка на месте находок; та же фраза внизу под новым каркасом скрыта (.dup). @param {string} text @param {string} btn */
+  /** A phrase and a button in place of the hits; the same phrase at the bottom is hidden under the new frame (.dup). @param {string} text @param {string} btn */
   const emptyHtml = (text, btn) => `<div class="fempty"><span>${esc(text)}</span>${btn}</div>`;
   const drawFound = () => {
     if (!found) return;
@@ -371,7 +371,7 @@ function filesSetup(host) {
     const n = found.items.length;
     const parts = [!n ? I18n.t('files.nothing', 'Ничего не найдено') : found.more ? I18n.t('files.foundMore', 'Показаны первые {n}', { n }) : I18n.t('files.found', 'Найдено: {n}', { n })];
     if (found.text) parts.push(I18n.t('files.scanned', 'просмотрено файлов: {n}, {s} с', { n: found.files, s: (found.ms / 1000).toFixed(1) }));
-    // Пределы чтения (t454, tree.LIMITS): обход папки или чтение текста остановлены — искали не везде.
+    // Read limits (t454, tree.LIMITS): the folder walk or the text read was stopped, so not everything was searched.
     if (found.cut) {
       if (found.cutWhy === 'hung') parts.push(I18n.t('files.cutHung', 'папка не ответила — просмотрены не все файлы'));
       else if (found.cutWhy === 'git') parts.push(I18n.t('files.cutGit', 'git не успел ответить — список собран обходом и может быть неполным'));
@@ -406,7 +406,7 @@ function filesSetup(host) {
   inText.addEventListener('change', () => runSearch(0));
   input.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && input.value) { ev.stopPropagation(); input.value = ''; showSearch(false); } });
 
-  // —— панель
+  // —— panel
   /** @param {boolean} on @param {boolean} [save] */
   const setOpen = (on, save = true) => {
     open = on;
@@ -432,7 +432,7 @@ function filesSetup(host) {
     moreEl.classList.remove('open');
     if (pick === 'refresh') refresh();
   });
-  // Подсказка поля зависит от оформления, его меняют на ходу.
+  // The field hint depends on the theme, and the theme is changed on the fly.
   const uiWatch = new MutationObserver(labels);
   uiWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-ui'] });
   const onFocus = () => refresh(true);

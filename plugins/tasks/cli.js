@@ -1,6 +1,6 @@
 // @ts-check
-// kermach tasks (t1157): дела проекта прямо в файлах, без окна Kermach — как kermach roadmap. Зовёт bin\lib\kermach.js.
-// Папка — .kermach\tasks в первой папке от текущей вверх, где есть .kermach: агент видит только дела своего проекта.
+// kermach tasks (t1157): the project's tasks directly in files, without a Kermach window, like kermach roadmap. It is called by bin\lib\kermach.js.
+// The folder is .kermach\tasks in the first folder going up from the current one that has .kermach: an agent sees only its own project's tasks.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -45,7 +45,7 @@ function die(msg, code) {
   process.exit(code);
 }
 
-/** Флаги команды → поля. @param {string[]} rest @param {string[]} allowed @param {string[]} [bools] */
+/** The command flags become fields. @param {string[]} rest @param {string[]} allowed @param {string[]} [bools] */
 function flags(rest, allowed, bools = []) {
   /** @type {Record<string, string>} */
   const o = {};
@@ -63,18 +63,18 @@ function flags(rest, allowed, bools = []) {
   return { o, pos };
 }
 
-/** Папка проекта: от текущей вверх до первой, где есть .kermach. @returns {string} */
+/** The project folder: from the current one up to the first that has .kermach. @returns {string} */
 function project() {
   for (let d = process.cwd(); ; d = path.dirname(d)) {
-    try { if (fs.statSync(path.join(d, '.kermach')).isDirectory()) return d; } catch { /* нет — выше */ }
+    try { if (fs.statSync(path.join(d, '.kermach')).isDirectory()) return d; } catch { /* not here, go higher */ }
     if (path.dirname(d) === d) return '';
   }
 }
 
-/** Срок для строки списка: 21.10 или 21.10 10:00. @param {string} due */
+/** The due date for a list row: 21.10 or 21.10 10:00. @param {string} due */
 const dueShort = (due) => { const m = /^\d{4}-(\d{2})-(\d{2})(?: (\S+))?$/.exec(due); return m ? `${m[2]}.${m[1]}${m[3] ? ` ${m[3]}` : ''}` : ''; };
 
-/** Строка дела: k12 p1 21.10 10:00 Название [метки] (2/3 подзадач). @param {store.Task[]} all @param {any} r */
+/** A task row: k12 p1 21.10 10:00 Title [labels] (2/3 subtasks). @param {store.Task[]} all @param {any} r */
 function line(all, r) {
   const t = r.t;
   if (t.error) return `${'  '.repeat(r.level)}${t.id} ! файл не читается: ${t.error}`;
@@ -114,7 +114,7 @@ function main(argv) {
     } else if (cmd === 'list') {
       const { o, pos } = flags(rest, [], ['all', 'done']);
       if (pos.length) die(`tasks list: лишнее «${pos[0]}». Справка — kermach tasks --help`, 1);
-      // Карту закрыли правкой файла, мимо kermach roadmap close, — дело всё равно сделано.
+      // The card was closed by editing the file, bypassing kermach roadmap close, and the task is done all the same.
       store.syncCards(dir);
       const all = store.read(dir);
       const shown = o.all || o.done ? all : all.filter((t) => t.error || t.head.status !== 'сделано');

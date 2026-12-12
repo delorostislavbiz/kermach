@@ -1,10 +1,10 @@
 // @ts-check
-// «Дела» (t1159, этап 3): главная часть окна «Дела» — одно окно на программу, все проекты Kermach. Регистрирует ядро из «Проектов»
-// (main\projects-window.js), как автоматизации. Строка «Дела» окна проекта (side.js) зовёт свою главную часть (main.js) через мост плагинов,
-// а та — это окно. Мост при закрытии последнего окна проекта стирает папку плагина из require.cache (d337): main.js взял бы новый модуль
-// без окна и открыл второе. Поэтому вход — в globalThis под Symbol.for('kermach.tasks'), его кладёт register.
-// Дела читаются из .kermach\tasks каждого проекта; правки людей и агентов видны опросом раз в 2 с. Свёрнутые ветки — folded.json
-// в папке данных плагина (plugins-data\tasks), не в файлах дел: свернуть у себя — не правка дела.
+// "Tasks" (t1159, stage 3): the main part of the "Tasks" window, one window per app for all Kermach projects. The core registers it from "Projects"
+// (main\projects-window.js), like automations. The "Tasks" row of a project window (side.js) calls its own main part (main.js) through the plugin bridge,
+// and that one is this window. When the last project window closes, the bridge erases the plugin folder from require.cache (d337): main.js would take a new module
+// without the window and open a second one. So the entry lives in globalThis under Symbol.for('kermach.tasks'), which register sets.
+// Tasks are read from each project's .kermach\tasks; edits by people and agents are seen by polling every 2 s. Folded branches are in folded.json
+// in the plugin data folder (plugins-data\tasks), not in task files: folding for yourself is not a task edit.
 const { BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const fs = require('fs');
 const path = require('path');
@@ -23,7 +23,7 @@ const alive = require('../../main/dir-alive');
 const PAGE = path.join(__dirname, 'window.html');
 const PRELOAD = path.join(__dirname, 'preload.cjs');
 const KEY = Symbol.for('kermach.tasks');
-/** Папка «Входящих»: проект Kermach с этой папкой (решение пользователя 20.10). */
+/** The "Inbox" folder: the Kermach project with this folder (the user's decision of 20.10). */
 const inboxDir = () => settings.get().inboxDir || path.join(settings.get().projectsBase || require('os').homedir(), '_дела');
 const POLL_MS = 2000;
 
@@ -32,18 +32,18 @@ const POLL_MS = 2000;
 let ctx = null;
 /** @type {BrowserWindow | null} */
 let win = null;
-/** Проект, с которым окно открыли последний раз (папка). */
+/** The project the window was last opened with (the folder). */
 let pick = '';
-/** Дело, которое окну открыть сразу (щелчок по напоминанию), один раз. */
+/** The task the window should open at once (a click on a reminder), one time. */
 let pickTask = '';
-/** Вид, который окно покажет при загрузке (щелчок по «пропущено»), один раз. */
+/** The view the window will show on load (a click on "missed"), one time. */
 let pickView = '';
 
 const log = (/** @type {string} */ m) => { if (ctx) ctx.log(`дела: ${m}`); };
 const same = (/** @type {string} */ a, /** @type {string} */ b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
 const plugDir = () => path.join(/** @type {Ctx} */ (ctx).dataDir, 'plugins-data', 'tasks');
 
-/** Проекты Kermach из projects.json — только чтение; image — картинка проекта (t1678, d681). @returns {{ path: string, name: string, color: string, icon: string, image?: string }[]} */
+/** Kermach projects from projects.json, read-only; image is the project picture (t1678, d681). @returns {{ path: string, name: string, color: string, icon: string, image?: string }[]} */
 function projectsOf() {
   try {
     const d = JSON.parse(fs.readFileSync(path.join(/** @type {Ctx} */ (ctx).dataDir, 'projects.json'), 'utf8'));
@@ -52,10 +52,10 @@ function projectsOf() {
   } catch { return []; }
 }
 
-/** Проект «Входящих»: папка _дела, если она в списке, иначе ''. @param {{ path: string }[]} ps */
+/** The "Inbox" project: the folder named _tasks (in Russian) if it is in the list, otherwise ''. @param {{ path: string }[]} ps */
 const inboxOf = (ps) => (ps.find((p) => same(p.path, inboxDir())) || { path: '' }).path;
 
-/** folded.json: папка проекта → номера свёрнутых дел. */
+/** folded.json: a project folder maps to the numbers of folded tasks. */
 function foldedRead() {
   try { const d = JSON.parse(fs.readFileSync(path.join(plugDir(), 'folded.json'), 'utf8')); return d && typeof d === 'object' && !Array.isArray(d) ? d : {}; } catch { return {}; }
 }
@@ -73,14 +73,14 @@ function foldSet(project, id, on) {
   fs.renameSync(f + '.tmp', f);
 }
 
-/** filters.json (t1161): сохранённые фильтры [{ name, query }] — вид на этом компьютере, как folded.json, не дело. */
+/** filters.json (t1161): saved filters [{ name, query }], a view on this computer like folded.json, not a task. */
 function filtersRead() {
   try {
     const d = JSON.parse(fs.readFileSync(path.join(plugDir(), 'filters.json'), 'utf8'));
     return Array.isArray(d) ? d.filter((x) => x && typeof x.name === 'string' && typeof x.query === 'string').map((x) => ({ name: x.name, query: x.query })) : [];
   } catch { return []; }
 }
-/** Сохранить фильтр (то же имя — заменить) или удалить (query пустой). Запрос проверяется разбором. @param {string} name @param {string} query */
+/** Save a filter (the same name replaces it) or delete it (an empty query). The query is checked by parsing. @param {string} name @param {string} query */
 function filterSet(name, query) {
   const n = String(name || '').replace(/\s+/g, ' ').trim();
   const q = String(query || '').replace(/\s+/g, ' ').trim();
@@ -97,8 +97,8 @@ function filterSet(name, query) {
 }
 
 /**
- * prefs.json (t1184): вид этого компьютера, как folded.json и filters.json — сортировка и группировка (по умолчанию и по видам), избранное, скрытые пункты панели.
- * { sort, group, views: { <ключ вида>: { sort, group } }, fav: [ключи вида], hide: [ключи пунктов] }. Окно шлёт части; всё проверяется здесь.
+ * prefs.json (t1184): this computer's view, like folded.json and filters.json: sorting and grouping (default and per view), favorites, hidden panel items.
+ * { sort, group, views: { <view key>: { sort, group } }, fav: [view keys], hide: [item keys] }. The window sends parts; everything is checked here.
  */
 const SORTS = ['manual', 'due', 'priority', 'name', 'project', 'created'];
 const GROUPS = ['', 'none', 'day', 'priority', 'project'];
@@ -111,16 +111,16 @@ function prefsRead() {
     const d = JSON.parse(fs.readFileSync(path.join(plugDir(), 'prefs.json'), 'utf8'));
     if (!d || typeof d !== 'object') return out;
     if (d.nodate === true) out.nodate = true;
-    if (d.badge === true) out.badge = true; // t1223: число дел на значке программы, по умолчанию выключено
+    if (d.badge === true) out.badge = true; // t1223: the task count on the app icon, off by default
     if (SORTS.includes(d.sort)) out.sort = d.sort;
     if (GROUPS.includes(d.group)) out.group = d.group;
     if (d.views && typeof d.views === 'object') for (const [k, v] of Object.entries(d.views)) if (VIEWKEY.test(k) && v && SORTS.includes(/** @type {any} */ (v).sort) && GROUPS.includes(/** @type {any} */ (v).group)) out.views[k] = { sort: /** @type {any} */ (v).sort, group: /** @type {any} */ (v).group };
     if (Array.isArray(d.fav)) out.fav = d.fav.filter((/** @type {unknown} */ k) => typeof k === 'string' && VIEWKEY.test(k)).slice(0, 200);
     if (Array.isArray(d.hide)) out.hide = d.hide.filter((/** @type {unknown} */ k) => HIDEABLE.includes(/** @type {string} */ (k)));
-  } catch { /* файла нет или он испорчен — умолчания */ }
+  } catch { /* no file or it is corrupted, so defaults */ }
   return out;
 }
-/** Записать части prefs; неизвестное поле или неверное значение — ошибка, а не тихая порча файла. @param {any} patch */
+/** Write parts of prefs; an unknown field or a wrong value is an error, not a quiet corruption of the file. @param {any} patch */
 function prefsSet(patch) {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('настройки вида — объект');
   const cur = prefsRead();
@@ -128,7 +128,7 @@ function prefsSet(patch) {
     if (k === 'sort') { if (!SORTS.includes(/** @type {any} */ (v))) throw new Error('неверная сортировка'); cur.sort = /** @type {string} */ (v); }
     else if (k === 'group') { if (!GROUPS.includes(/** @type {any} */ (v))) throw new Error('неверная группировка'); cur.group = /** @type {string} */ (v); }
     else if (k === 'view') {
-      // { key, sort, group } — свой порядок одного вида; sort пустой — вернуть умолчание.
+      // { key, sort, group } is one view's own order; an empty sort restores the default.
       const x = /** @type {any} */ (v);
       if (!x || !VIEWKEY.test(String(x.key))) throw new Error('неверный вид');
       if (!x.sort) delete cur.views[x.key];
@@ -144,12 +144,12 @@ function prefsSet(patch) {
   const f = path.join(plugDir(), 'prefs.json');
   fs.writeFileSync(f + '.tmp', JSON.stringify(cur, null, 1) + '\n');
   fs.renameSync(f + '.tmp', f);
-  // t1223: значок перерисовать сразу, а не через 30 с опроса.
-  if ('badge' in patch) try { /** @type {any} */ (globalThis)[Symbol.for('kermach.tasksBadge')]?.(); } catch { /* значка нет — не страшно */ }
+  // t1223: redraw the icon at once, not after the 30 s poll.
+  if ('badge' in patch) try { /** @type {any} */ (globalThis)[Symbol.for('kermach.tasksBadge')]?.(); } catch { /* no icon is no problem */ }
   return { ok: true };
 }
 
-/** Разделы проекта: .kermach\tasks\sections.md, строки «- s1 Название». @param {string} project */
+/** The project's sections: .kermach\tasks\sections.md, lines like "- s1 Title". @param {string} project */
 function sectionsOf(project) {
   try {
     return fs.readFileSync(path.join(store.root(project), 'sections.md'), 'utf8').split(/\r?\n/)
@@ -157,23 +157,23 @@ function sectionsOf(project) {
   } catch { return []; }
 }
 
-/** Файлы карт «Роадмапа», на которые ссылаются открытые дела (t1163): их тоже опрашивает lap. @type {Set<string>} */
+/** The "Roadmap" card files that open tasks refer to (t1163): lap polls them too. @type {Set<string>} */
 const cardFiles = new Set();
 
-/** Когда проект последний раз проверяли на перенос в журнал (t1164). @type {Map<string, number>} */
+/** When the project was last checked for moving to the journal (t1164). @type {Map<string, number>} */
 const archived = new Map();
 
-/** Всё для окна: проекты, их дела строками дерева, разделы, свёрнутые. */
+/** Everything for the window: projects, their tasks as tree rows, sections, folded ones. */
 function listAll() {
   const ps = projectsOf();
   const folded = foldedRead();
   cardFiles.clear();
   const out = ps.map((p) => {
-    // Мёртвый сетевой путь не держит окна (t1300): ответ из кэша, проверка в фоне.
+    // A dead network path does not hold the window (t1300): the answer comes from the cache, and the check runs in the background.
     const ok = alive.ok(p.path);
-    // t1163: карту закрыли мимо board.update (правка файла руками, другой процесс) — дело сделано при следующем чтении.
+    // t1163: a card was closed bypassing board.update (a hand file edit, another process), so the task is done on the next read.
     if (ok) try { const n = store.syncCards(p.path); if (n.length) log(`${p.name}: по закрытым картам сделано ${n.join(', ')}`); } catch (e) { log(`${p.name}: сверка с картами — ${e instanceof Error ? e.message : e}`); }
-    // t1164: сделанное больше 30 дней назад — в журнал done\ГГГГ-ММ.md; проверяем не чаще раза в 10 минут на проект.
+    // t1164: what was done more than 30 days ago goes to the journal done\YYYY-MM.md; we check no more often than once per 10 minutes per project.
     if (ok && Date.now() - (archived.get(p.path) || 0) > 6e5) {
       archived.set(p.path, Date.now());
       try { const n = store.archive(p.path); if (n.length) log(`${p.name}: в журнал выполненных перенесены ${n.join(', ')}`); } catch (e) { log(`${p.name}: перенос в журнал — ${e instanceof Error ? e.message : e}`); }
@@ -195,7 +195,7 @@ function listAll() {
   return { projects: out, pick, task, view, today: when.parse('сегодня').due, inbox: inboxOf(ps), missed, filters: filtersRead(), prefs: prefsRead() };
 }
 
-/** Открытых дел на сегодня и просроченных — число для строки «Дела». @param {string} project '' — все проекты */
+/** The count of open tasks for today and overdue ones, for the "Tasks" row. @param {string} project '' means all projects */
 function summary(project) {
   const today = /** @type {string} */ (when.parse('сегодня').due);
   let n = 0;
@@ -208,7 +208,7 @@ function summary(project) {
 }
 
 /**
- * Дедлайн в строке быстрого добавления: первое «{…}», где одна дата без слов и без повтора («{завтра}», «{2026-11-01}»). Остальные скобки — текст.
+ * The deadline in the quick-add line: the first "{...}" holding one date, without other words and without a repeat (Russian "{tomorrow}", "{2026-11-01}"). Other braces are text.
  * @param {string} s @returns {{ rest: string, deadline: string }}
  */
 function deadlineOut(s) {
@@ -224,11 +224,11 @@ function deadlineOut(s) {
 }
 
 /**
- * Быстрое добавление: «завтра p1 #Сайт @звонки Купить муку». #Проект — по имени проекта Kermach без учёта регистра (пробелы — как в имени
- * не пишутся, поэтому ищем и с пробелами: «#Сайт пекарни» не поймать — пишут #Сайт_пекарни). Без #проекта — «Входящие», нет их — выбранный.
- * t1185: «{завтра}» в фигурных скобках — дедлайн (отдельно от срока). Распознавание даты отключается настройкой nodate (prefs.json)
- * или opts.nodate на один раз: тогда слова про дату и скобки остаются в названии. #проект, pN и @метки разбираются всегда.
- * @param {string} text @param {string} current папка проекта, открытого в окне @param {string} [parent] номер дела-родителя в проекте current: подзадача (t1184)
+ * Quick add: Russian "tomorrow p1 #Site @calls Buy flour". #Project matches the Kermach project name ignoring case (spaces are not
+ * written in a tag, so we also search with spaces: a name with a space cannot be caught by the tag, and people write it with an underscore). Without a #project, the "Inbox"; if there is none, the selected one.
+ * t1185: "{tomorrow}" in braces is a deadline (separate from the due date). Date recognition is turned off by the nodate setting (prefs.json)
+ * or by opts.nodate for one time: then the date words and braces stay in the title. #project, pN and @labels are always parsed.
+ * @param {string} text @param {string} current the folder of the project open in the window @param {string} [parent] the number of the parent task in the project current: a subtask (t1184)
  * @param {{ nodate?: boolean }} [opts]
  */
 function quick(text, current, parent, opts) {
@@ -263,8 +263,8 @@ function quick(text, current, parent, opts) {
 }
 
 /**
- * Список дел за раз (t1184): строка = дело, отступ (таб или 2+ пробела) = подзадача ближайшей строки выше с меньшим отступом.
- * Маркеры «- », «• », «1. », «[ ] » в начале строки убираются; «* » — заголовок дела, остаётся. Ошибка строки не останавливает остальные.
+ * A list of tasks at once (t1184): a line is a task, and an indent (a tab or 2+ spaces) is a subtask of the nearest line above with a smaller indent.
+ * The markers "- ", "• ", "1. ", "[ ] " at the line start are removed; "* " is a task heading and stays. A line's error does not stop the others.
  * @param {unknown} lines @param {string} current @returns {{ added: { project: string, id: string, line: number }[], errors: { line: number, text: string, error: string }[] }}
  */
 function quickMany(lines, current) {
@@ -290,7 +290,7 @@ function quickMany(lines, current) {
   return { added, errors };
 }
 
-/** Поля из окна — только строки по имени: объект из другого мира не несёт ничего, кроме пар ключ-строка. @param {unknown} o */
+/** Fields from the window are only strings by name: an object from another world carries nothing but key-string pairs. @param {unknown} o */
 function fields(o) {
   /** @type {Record<string, string>} */
   const out = {};
@@ -298,11 +298,11 @@ function fields(o) {
   return out;
 }
 
-// ---- «Решить в новой вкладке» (t2166): дело уходит агенту в новую вкладку окна своего проекта. Запуск — общий путь ядра terminals.openAgentTask
-// без cli: всегда новая вкладка, задание первым сообщением (длинное — файлом .kermach\prompts\agent-*.md). След — agent-tabs.json в папке данных
-// плагина, не в файле дела: вкладка живёт на этом компьютере. Запись «папка|номер» → { pid, sid, agent, conv }; живость сверяет lap() по демону
-// только для проектов с записями (projectTabs), окно получает её из кэша. Демон не ответил — запись остаётся, плашка прежняя.
-// revive после перезапуска меняет sid, но не номер разговора claude — по нему запись находит новую вкладку.
+// ---- "Solve in a new tab" (t2166): the task goes to an agent in a new tab of its own project's window. The launch is the core's shared path terminals.openAgentTask
+// without cli: always a new tab, with the assignment as the first message (a long one goes as a file .kermach\prompts\agent-*.md). The trace is agent-tabs.json in the plugin
+// data folder, not in the task file: the tab lives on this computer. The record "folder|number" maps to { pid, sid, agent, conv }; lap() checks liveness against the daemon
+// only for projects with records (projectTabs), and the window gets it from the cache. If the daemon did not answer, the record stays and the chip stays as it was.
+// revive after a restart changes the sid but not the claude conversation number, and the record finds the new tab by it.
 
 /** @typedef {{ project: string, id: string, pid: string, sid: string, agent: string, conv: string, at: string }} AgentTab */
 const agentTabsFile = () => path.join(plugDir(), 'agent-tabs.json');
@@ -318,12 +318,12 @@ function agentTabsWrite(d) {
   fs.renameSync(f + '.tmp', f);
 }
 const agentKey = (/** @type {string} */ project, /** @type {string} */ id) => `${path.resolve(project).toLowerCase()}|${id}`;
-/** Живые вкладки дел по последней сверке: ключ → { sid, agent }. @type {Map<string, { sid: string, agent: string }>} */
+/** Live task tabs by the last check: a key maps to { sid, agent }. @type {Map<string, { sid: string, agent: string }>} */
 const agentLive = new Map();
-/** Дела, запуск которых идёт сейчас: второй щелчок не откроет вторую вкладку. @type {Set<string>} */
+/** Tasks whose launch is in progress now: a second click will not open a second tab. @type {Set<string>} */
 const solving = new Set();
 
-/** Сверка записей с вкладками демона; ответ — подпись для lap(). */
+/** Matching records with the daemon's tabs; the answer is a signature for lap(). */
 async function agentTabsCheck() {
   const all = agentTabsRead();
   const keys = Object.keys(all);
@@ -332,7 +332,7 @@ async function agentTabsCheck() {
   let changed = false;
   for (const pid of new Set(keys.map((k) => all[k].pid))) {
     const r = await terms.projectTabs(pid).catch((/** @type {any} */ e) => ({ error: String(e) }));
-    if (!r || 'error' in r) continue; // демон молчит: вкладка не «закрыта», плашка остаётся как была
+    if (!r || 'error' in r) continue; // the daemon is silent: the tab is not "closed", and the chip stays as it was
     const sids = new Set([...r.tabs.map((/** @type {any} */ s) => String(s.sid)), ...(r.waiting || []).map(String)]);
     for (const k of keys) {
       const a = all[k];
@@ -347,20 +347,20 @@ async function agentTabsCheck() {
   for (const k of [...agentLive.keys()]) if (!all[k]) agentLive.delete(k);
   if (changed) { try { agentTabsWrite(all); } catch (e) { log(`agent-tabs.json не записан: ${e instanceof Error ? e.message : e}`); } }
   const now = [...agentLive].map(([k, v]) => `${k} ${v.sid}`).sort().join('\n');
-  // Первая сверка после открытия окна: lap() не шлёт «изменилось» на первом круге, а список мог уйти без плашек.
+  // The first check after the window opens: lap() does not send "changed" on the first round, and the list might have gone out without chips.
   if (now !== agentSig && win && !win.isDestroyed()) win.webContents.send('tasks:changed');
   agentSig = now;
   return now;
 }
 let agentSig = '';
 
-/** Включённые и найденные агенты для меню; Claude первым — он и по умолчанию. */
+/** Enabled and found agents for the menu; Claude is first, and it is the default. */
 async function agentsReady() {
   const list = await require('../../main/agents').listAsync();
   return list.filter((a) => a.found && a.enabled).map((a) => ({ id: a.id, title: a.title }));
 }
 
-/** Первое сообщение агенту: дело целиком, без путей вне проекта. Шаблон — в отчёте t2166. @param {string} name имя проекта @param {any} t дело store.read */
+/** The first message to the agent: the whole task, without paths outside the project. The template is in the t2166 report. @param {string} name the project name @param {any} t the task from store.read */
 function solveText(name, t) {
   const h = t.head || {};
   const no = i18n.t('tasks.agentTask.none', 'нет');
@@ -380,12 +380,12 @@ function solveText(name, t) {
   ].join('\n');
 }
 
-/** Проект Kermach по папке с номером окна (projects.json, без записи «последний открытый»). @param {string} dir */
+/** A Kermach project by folder with the window number (projects.json, without writing "last opened"). @param {string} dir */
 function projectFull(dir) {
   const projects = require('../../main/projects');
   return projects.findByPath(projects.load(/** @type {Ctx} */ (ctx).dataDir, { log }), dir) || null;
 }
-/** Окно проекта: открыть или вывести вперёд, как переход из «Дашборда». @param {any} p */
+/** The project window: open or bring to the front, like a jump from the "Dashboard". @param {any} p */
 function windowOf(p) {
   /** @type {any} */
   const cc = ctx;
@@ -393,7 +393,7 @@ function windowOf(p) {
 }
 
 /**
- * Запуск: все отказы — до окна проекта, чтобы фокус не ушёл из «Дел», пока ошибка в них. @param {string} dir @param {string} id @param {string} agentId
+ * Launch: all refusals come before the project window, so the focus does not leave "Tasks" while an error is in them. @param {string} dir @param {string} id @param {string} agentId
  * @returns {Promise<{ ok: true, sid: string, agent: string, how: string } | { error: string }>}
  */
 async function solve(dir, id, agentId) {
@@ -431,7 +431,7 @@ async function solve(dir, id, agentId) {
   } finally { solving.delete(key); }
 }
 
-/** Переход на вкладку дела: sid — из своей записи, окну не верим. @param {string} dir @param {string} id */
+/** A jump to the task's tab: the sid is from its own record, and we do not trust the window. @param {string} dir @param {string} id */
 async function agentGo(dir, id) {
   const rec = agentTabsRead()[agentKey(dir, id)];
   const gone = { error: i18n.t('tasks.agentTask.tabGone', 'Вкладки агента уже нет') };
@@ -443,7 +443,7 @@ async function agentGo(dir, id) {
   return { ok: true };
 }
 
-/** Вызов из окна «Дела»: живое окно, главный кадр, адрес — ровно window.html. @param {any} e @param {string} channel */
+/** A call from the "Tasks" window: a live window, the main frame, and the address exactly window.html. @param {any} e @param {string} channel */
 function fromWindow(e, channel) {
   const frame = e.senderFrame;
   const url = frame ? String(frame.url) : '';
@@ -454,7 +454,7 @@ function fromWindow(e, channel) {
   return false;
 }
 
-/** Подпись папок дел всех проектов: имя, mtime, размер. Изменилась — окну событие. */
+/** The signature of all projects' task folders: name, mtime, size. If it changed, the window gets an event. */
 let sig = '';
 /** @type {NodeJS.Timeout | null} */
 let timer = null;
@@ -467,9 +467,9 @@ async function lap() {
     try { names = await fs.promises.readdir(dir); } catch { out.push(`${dir} -`); continue; }
     for (const n of names) { const s = await fs.promises.stat(path.join(dir, n)).catch(() => null); if (s) out.push(`${dir}\\${n} ${s.mtimeMs} ${s.size}`); }
   }
-  // t1163: карты открытых дел — сменился их статус, окно перечитывает плашку «tN · в работе» и закрывает дело по карте.
+  // t1163: the cards of open tasks: when their status changes, the window re-reads the "tN · in progress" chip and closes the task by the card.
   for (const f of cardFiles) { const s = await fs.promises.stat(f).catch(() => null); out.push(`${f} ${s ? `${s.mtimeMs} ${s.size}` : '-'}`); }
-  // t2166: вкладка агента дела закрылась или появилась — плашку перерисовать.
+  // t2166: the task's agent tab closed or appeared, so redraw the chip.
   out.push(await agentTabsCheck().catch((e) => { log(`сверка вкладок дел: ${e instanceof Error ? e.message : e}`); return ''; }));
   const now = out.sort().join('\n');
   if (sig && now !== sig && win && !win.isDestroyed()) win.webContents.send('tasks:changed');
@@ -482,7 +482,7 @@ function poll() {
 }
 
 /**
- * Открыть окно или поднять открытое; project — папка проекта, который выбрать, task — дело, которое открыть, view — 'today' вместо проекта.
+ * Open the window or raise the open one; project is the folder of the project to select, task is the task to open, and view is 'today' instead of a project.
  * @param {string} project @param {string} [task] @param {string} [view]
  */
 function open(project, task, view) {
@@ -504,7 +504,7 @@ function open(project, task, view) {
     webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
   const w = win;
-  // Свой значок и своя кнопка на панели задач (t2116).
+  // Its own icon and its own button on the taskbar (t2116).
   winIcon.dress(w, 'tasks');
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   w.webContents.on('will-navigate', (ev) => ev.preventDefault());
@@ -517,23 +517,23 @@ function open(project, task, view) {
   return { ok: true, again: false };
 }
 
-// ---- Напоминания (t1162, ДЕЛА-устройство.md, раздел е). Время напоминания — каждая строка reminders и срок с временем
-// («due: 2026-10-21 10:00»: в Todoist такое дело напоминает в свой срок). Только открытые дела без ошибки в файле.
-// Один таймер на ближайшее время всех проектов, но не дольше REM_MAX: дело, добавленное агентом или руками, таймер узнаёт пересчётом.
-// Отметка «показано» — reminded.json в папке данных плагина (ключ «папка|номер|время»), не в файле дела: показ — не правка дела.
-// Первый пересчёт после запуска находит пропущенные, пока Kermach был закрыт: одно уведомление на все и плашка в «Сегодня».
+// ---- Reminders (t1162, the Russian-named tasks design .md, section e). A reminder time is each reminders line and a due date with a time
+// ("due: 2026-10-21 10:00": in Todoist such a task reminds at its due time). Only open tasks without a file error.
+// One timer for the nearest time of all projects, but no longer than REM_MAX: a task added by an agent or by hand is learned by the timer through recomputation.
+// The "shown" mark is reminded.json in the plugin data folder (the key "folder|number|time"), not in the task file: showing is not a task edit.
+// The first recomputation after launch finds the ones missed while Kermach was closed: one notification for all and a chip in "Today".
 const REM_MAX = 10000;
-/** Пропущенные с запуска: окно рисует их плашкой в «Сегодня», «Понятно» убирает. @type {{ p: string, id: string, at: string }[]} */
+/** Missed since launch: the window draws them as a chip in "Today", and "Got it" removes it. @type {{ p: string, id: string, at: string }[]} */
 let missed = [];
 let remFirst = true;
 
-/** «ГГГГ-ММ-ДД ЧЧ:ММ» по местному времени → мс; не то — NaN. @param {string} s */
+/** "YYYY-MM-DD HH:MM" in local time becomes ms; anything else is NaN. @param {string} s */
 function msOf(s) {
   const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$/.exec(String(s).trim());
   return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]).getTime() : NaN;
 }
 
-/** Все напоминания открытых дел всех проектов. */
+/** All reminders of open tasks of all projects. */
 function remindersAll() {
   /** @type {{ p: string, name: string, id: string, title: string, at: string, ms: number }[]} */
   const out = [];
@@ -553,7 +553,7 @@ function remindersAll() {
 function marksRead() {
   try { const d = JSON.parse(fs.readFileSync(path.join(plugDir(), 'reminded.json'), 'utf8')); return d && typeof d === 'object' && !Array.isArray(d) ? d : {}; } catch { return {}; }
 }
-/** Отметки старше 60 дней выбрасываются. @param {Record<string, number>} d */
+/** Marks older than 60 days are dropped. @param {Record<string, number>} d */
 function marksWrite(d) {
   const old = Date.now() - 60 * 86400000;
   for (const k of Object.keys(d)) if (!(d[k] > old)) delete d[k];
@@ -563,7 +563,7 @@ function marksWrite(d) {
   fs.renameSync(f + '.tmp', f);
 }
 
-/** Пересчёт: пришедшие — уведомление и отметка «показано», затем таймер на ближайшее. */
+/** Recomputation: the arrived ones get a notification and a "shown" mark, then the timer is set for the nearest one. */
 function remCheck() {
   const first = remFirst;
   remFirst = false;
@@ -598,13 +598,13 @@ function remCheck() {
   setTimeout(remCheck, Math.max(500, Math.min(next - Date.now() + 50, REM_MAX))).unref();
 }
 
-/** Обработчики — один раз на процесс. @param {Ctx} c */
+/** The handlers are registered once per process. @param {Ctx} c */
 function register(c) {
   if (ctx) return;
   ctx = c;
   /** @type {any} */ (globalThis)[KEY] = { open, summary, badgeOn: () => prefsRead().badge, window: () => win };
   remCheck();
-  // Сетевая папка проекта ответила иначе (t1300): дела проекта появились или скрылись — окну «изменилось».
+  // The project's network folder answered differently (t1300): the project's tasks appeared or vanished, so the window gets "changed".
   alive.onChange(() => { if (win && !win.isDestroyed()) win.webContents.send('tasks:changed'); });
   ipcMain.on('tasks:look', (e) => { e.returnValue = fromWindow(e, 'tasks:look') ? settings.look() : null; });
   ipcMain.on('tasks:dict', (e) => { e.returnValue = fromWindow(e, 'tasks:dict') ? i18n.dict() : null; });
@@ -614,7 +614,7 @@ function register(c) {
     else if (what === 'max') win.isMaximized() ? win.unmaximize() : win.maximize();
     else if (what === 'close') win.close();
   });
-  // Шапка окна «Проекты» (t2153): число и окно. Зовёт страница программы, а не окно «Дела», поэтому проверка — sender.allowed.
+  // The header of the "Projects" window (t2153): the count and the window. The app page calls it, not the "Tasks" window, so the check is sender.allowed.
   ipcMain.handle('tasks:summary', (e) => {
     if (!sender.allowed(e, 'tasks:summary')) return sender.refused();
     return settings.pluginOn('tasks', true) ? summary('') : { off: true };
@@ -628,7 +628,7 @@ function register(c) {
     if (!fromWindow(e, ch)) return { error: 'вызов не из окна «Дела»' };
     try { return await fn(...a); } catch (err) { log(`${ch}: ${err instanceof Error ? err.message : err}`); return { error: err instanceof Error ? err.message : String(err) }; }
   });
-  /** Папка из окна — только проект из списка: окно не пишет в чужие папки. @param {unknown} p */
+  /** A folder from the window must be a project from the list: the window does not write into foreign folders. @param {unknown} p */
   const known = (p) => { const x = projectsOf().find((q) => same(q.path, String(p || ''))); if (!x) throw new Error('нет такого проекта Kermach'); return x.path; };
   handle('tasks:list', () => listAll());
   handle('tasks:missedClear', () => { missed = []; return { ok: true }; });
@@ -637,7 +637,7 @@ function register(c) {
   handle('tasks:quick', (text, current, opts) => quick(String(text || ''), current ? known(current) : '', '', { nodate: !!(opts && opts.nodate) }));
   handle('tasks:quickMany', (lines, current) => quickMany(lines, current ? known(current) : ''));
   handle('tasks:prefs', (patch) => prefsSet(patch));
-  // t1185: opts.quick — строка быстрого добавления (учитывает отключение распознавания и {дедлайн}); без quick — поле «Срок» в окне дела, оно разбирается всегда.
+  // t1185: opts.quick is the quick-add line (it respects turning off recognition and {deadline}); without quick it is the "Due" field in the task window, which is always parsed.
   handle('tasks:parse', (text, opts) => {
     const t = String(text || '');
     if (!opts || !opts.quick) return when.parse(t);
@@ -646,7 +646,7 @@ function register(c) {
     return { ...when.parse(d.rest.trim()), deadline: d.deadline };
   });
   handle('tasks:filter', (name, query) => filterSet(String(name || ''), String(query || '')));
-  // Окно дела (t1160): всё через store — проверка полей и петель там же, где у kermach tasks.
+  // The task window (t1160): everything goes through store, with field and loop checks in the same place as in kermach tasks.
   handle('tasks:get', (p, id) => {
     const t = store.read(known(p)).find((x) => x.id === String(id));
     if (!t) return { gone: true };
@@ -657,7 +657,7 @@ function register(c) {
   handle('tasks:comment', (p, id, text) => ({ line: store.comment(known(p), String(id), String(text || '')) }));
   handle('tasks:reopen', (p, id) => ({ changed: store.reopen(known(p), String(id)) }));
   handle('tasks:card', (p, id) => ({ card: store.toCard(known(p), String(id)) }));
-  // t2166: «Решить в новой вкладке» — агенты для меню, запуск, переход на вкладку дела.
+  // t2166: "Solve in a new tab": the agents for the menu, the launch, and a jump to the task's tab.
   handle('tasks:agents', () => agentsReady());
   handle('tasks:solve', (p, id, agent) => solve(known(p), String(id), String(agent || '')));
   handle('tasks:agentGo', (p, id) => agentGo(known(p), String(id)));
@@ -672,7 +672,7 @@ function register(c) {
     if (w.repeat) data.repeat = w.repeat;
     return { id: store.add(known(p), data) };
   });
-  // t1185: файлы к делу. Файл выбирает системное окно главного процесса: путь из окна не принимаем, открываем только то, что записано в шапке дела.
+  // t1185: files for a task. The file is chosen by the main process's system window: we do not accept a path from the window, and open only what is recorded in the task header.
   handle('tasks:attachPick', async (p, id) => {
     const dir = known(p);
     if (!win || win.isDestroyed()) throw new Error('нет окна «Дела»');
@@ -689,12 +689,12 @@ function register(c) {
   handle('tasks:openFile', async (p, id, name) => {
     const f = store.filePath(known(p), String(id), String(name || ''));
     if (!fs.existsSync(f)) throw new Error('копии файла нет на диске');
-    // t1219: как ссылка в терминале — программу не запускаем, скрипт открываем текстом в Блокноте (TextEdit); отказ окно дела покажет.
+    // t1219: like a terminal link, we do not launch a program, and open a script as text in Notepad (TextEdit); the task window will show a refusal.
     const mac = process.platform === 'darwin';
     const kind = openRules.how(f, fs.statSync(f), mac);
     if (kind === 'program') { log(`вложение-программа не запущено: ${f}`); return { error: i18n.t('link.program', 'программу не запускаю: {t}', { t: path.basename(f) }) }; }
     if (kind === 'text') {
-      // Блокнот по имени, путь одним аргументом без оболочки: имя файла не станет командой.
+      // Notepad by name, with the path as one argument and no shell: the file name will not become a command.
       const cp = require('child_process');
       const child = mac ? cp.spawn('open', ['-t', f], { stdio: 'ignore' }) : cp.spawn('notepad.exe', [f], { stdio: 'ignore' });
       child.on('error', (err) => log(`текстовый редактор не запустился: ${err}`));
@@ -710,7 +710,7 @@ function register(c) {
     await shell.openExternal(u);
     return { ok: true };
   });
-  // t1164: выполненные, история, удаление с корзиной, «Отменить», CSV и шаблоны.
+  // t1164: completed tasks, history, deletion with a trash, "Undo", CSV and templates.
   handle('tasks:log', (p, month) => {
     const dir = known(p);
     const m = /^\d{4}-\d{2}$/.test(String(month || '')) ? String(month) : store.month();

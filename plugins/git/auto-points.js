@@ -1,11 +1,11 @@
 // @ts-check
-// Плагин «Git», снимок по окончании работы агента (t1169, ГИТ-устройство.md раздел (б), этап 5). Слушает событие демона
-// { ev: 'state', sid, state } — как sound.js. done → через PAUSE_MS тишины снимок (points.js); новое working за паузу снимок отменяет.
-// done приходит несколько раз (заголовок, экран, хук Stop): каждый перезапускает паузу, а одинаковое дерево точку не даёт (points.snapshot).
-// Снимок делает главная часть программы, а не окно: точка появится и при закрытом окне проекта.
-// Только в проектах, где история включена: в репозитории уже есть точка (первую, «История включена», ставит этап 7).
-// В проект со своим гитом без слова пользователя точки не пишем (ответ 1а, 20.10).
-// git — из потока запуска (main\exec-worker.js): главный процесс не замирает.
+// The "Git" plugin, a snapshot when an agent finishes work (t1169, the Russian-named git design .md, section (b), stage 5). It listens to the daemon event
+// { ev: 'state', sid, state }, like sound.js. done triggers a snapshot (points.js) after PAUSE_MS of silence; a new working within the pause cancels the snapshot.
+// done arrives several times (title, screen, the Stop hook): each restarts the pause, and an identical tree gives no point (points.snapshot).
+// The main part of the app makes the snapshot, not the window: the point appears even when the project window is closed.
+// Only in projects where history is on: the repository already has a point (the first one, "History enabled", is set by stage 7).
+// In a project with its own git we write no points without the user's word (answer 1a, 20.10).
+// git runs from the launch thread (main\exec-worker.js), so the main process does not freeze.
 const fs = require('fs');
 const alive = require('../../main/dir-alive');
 const path = require('path');
@@ -13,13 +13,13 @@ const points = require('./points');
 
 const PAUSE_MS = 5000;
 
-/** Клиенты, к которым уже подключено: повторный attach того же клиента не удваивает снимки. @type {WeakSet<object>} */
+/** Clients already attached: a repeated attach of the same client does not double the snapshots. @type {WeakSet<object>} */
 const attached = new WeakSet();
 
 /**
- * Подпись точки по терминалу демона: заголовок — тема вкладки, у карты «Роадмапа» («t214 · отчёт») — «t214: отчёт»; агент — имя вида вкладки.
- * Чистая функция, кроме look.
- * @param {any} s терминал из списка демона @param {Date} now
+ * The point label from a daemon terminal: the title is the tab topic, and for a Roadmap card ("t214 · report" in Russian) it is "t214: report"; for an agent it is the tab kind name.
+ * A pure function except for look.
+ * @param {any} s a terminal from the daemon list @param {Date} now
  * @param {{ shownTitle: (s: any) => string, agentTitle: (s: any) => string }} look
  */
 function labelOf(s, now, look) {
@@ -32,7 +32,7 @@ function labelOf(s, now, look) {
 }
 
 /**
- * История включена: у папки свой .git (папка или файл копии) и в нём уже есть точка.
+ * History is on: the folder has its own .git (a folder or a worktree file) and it already has a point.
  * @param {string} dir @param {import('./points').Run} run
  */
 async function enabled(dir, run) {
@@ -43,11 +43,11 @@ async function enabled(dir, run) {
 }
 
 /**
- * Подключить снимки к событиям демона. Можно звать на каждого нового клиента (переподключение, t125).
+ * Attach snapshots to daemon events. It may be called for every new client (a reconnect, t125).
  * @param {{ on: (ev: string, cb: (m: any) => void) => void, request: (cmd: string, a?: any) => Promise<any> }} client
  * @param {{ log: (m: string) => void, run?: import('./points').Run, pauseMs?: number, now?: () => Date,
  *   look?: { shownTitle: (s: any) => string, agentTitle: (s: any) => string }, onPoint?: (r: any) => void }} c
- *   run, pauseMs, now, look, onPoint — для проб; без них — поток запуска, 5 с, часы, имена вкладок как на ярлыке
+ *   run, pauseMs, now, look, onPoint are for probes; without them: the launch thread, 5 s, the clock, tab names as on the label
  */
 function attach(client, c) {
   if (attached.has(client)) return;
@@ -59,7 +59,7 @@ function attach(client, c) {
     const tl = require('../../main/tab-look');
     return { shownTitle: tl.shownTitle, agentTitle: (/** @type {any} */ s) => tl.lookOf(tl.kindOf(s)).title };
   })();
-  /** Ждущие снимки по терминалу. @type {Map<string, ReturnType<typeof setTimeout>>} */
+  /** Pending snapshots per terminal. @type {Map<string, ReturnType<typeof setTimeout>>} */
   const timers = new Map();
   const cancel = (/** @type {string} */ sid) => { const t = timers.get(sid); if (t) { clearTimeout(t); timers.delete(sid); } };
 
@@ -92,7 +92,7 @@ function attach(client, c) {
     cancel(m.sid);
     timers.set(m.sid, setTimeout(() => { fire(m.sid); }, pause));
   });
-  // Терминал вышел после done — снимок по таймеру остаётся: работа сделана.
+  // If the terminal exited after done, the timer snapshot stays: the work is done.
 }
 
 module.exports = { attach, labelOf, enabled, PAUSE_MS };

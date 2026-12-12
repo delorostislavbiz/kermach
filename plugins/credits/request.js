@@ -1,41 +1,41 @@
 // @ts-check
-// Задание вида «запрос» (t1519; ТЗ-кредиты-задания.md, пункт 2): один запрос к модели без агента и без инструментов, ответ — файлом
-// cN.answer.md рядом с заданием, цена — строкой в <данные>/credits/journal.jsonl (тот же журнал, что у вкладки на кредитах и «Лимитов»).
-// Ключ — из «Настройки» → «Кредиты API»: его печатает та же команда-помощник, что получает Claude (main\api-key.js helper()).
-// Ключ живёт только в памяти этого процесса: в файл, окружение детей и журнал не попадает.
-// Флаг «пакетом» (batch: да) — Batch API: −50% к цене, ответ в течение суток. Запуск отправляет пакет и пишет batch_id в шапку;
-// следующий run того же задания (или kermach credits fetch) забирает ответ, когда пакет готов; run --wait ждёт сам.
-// Адрес API для проб на подставном сервере — переменная KERMACH_CREDITS_API (по умолчанию https://api.anthropic.com).
+// A job of the "request" kind (t1519; spec "credit jobs", item 2): one request to the model without an agent and without tools; the answer is a file
+// cN.answer.md next to the job, and the price is a line in <data>/credits/journal.jsonl (the same journal as for a tab on credits and for Limits).
+// The key comes from Settings, "API credits": the same helper command that Claude gets prints it (main\api-key.js helper()).
+// The key lives only in the memory of this process: it does not reach a file, the children's environment or the journal.
+// The "as a batch" flag (batch: yes) uses the Batch API: -50% of the price, an answer within a day. A run sends the batch and writes batch_id into the header;
+// the next run of the same job (or kermach credits fetch) fetches the answer when the batch is ready; run --wait waits by itself.
+// The API address for probes on a fake server is the variable KERMACH_CREDITS_API (default https://api.anthropic.com).
 'use strict';
 const fs = require('fs');
 const path = require('path');
 
-/** Псевдонимы моделей задания → имена API. Остальное (claude-…) идёт как есть. */
+/** Job model aliases to API names. Anything else (claude-...) goes as it is. */
 const MODEL_ID = { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-5-5', opus: 'claude-opus-5-5' };
-/** Усилие задания по-русски → output_config.effort. */
+/** The job effort written in Russian maps to output_config.effort. */
 const EFFORT_EN = { низкое: 'low', среднее: 'medium', высокое: 'high' };
 /**
- * Цены, $ за миллион токенов: вход, выход, чтение кэша, запись кэша (5 мин). Выведены из modelUsage.costUSD итогов Claude Code
- * (spikes\t1355-credits, spikes\t1518-job): Haiku 5.5 — точно по двум строкам, Sonnet 5.5 — решением по трём строкам.
- * Opus 5.5 — прайс Anthropic (https://platform.claude.com/docs/en/about-claude/pricing, таблица в ИЗУЧЕНИЕ-кредиты.md); точно даёт обе строки costUSD
- * opus из spikes/credits-lean, сверяет проба t2141.
- * Модели нет в таблице — строка журнала с unpriced: true и токенами, цену не выдумываем.
+ * Prices, $ per million tokens: input, output, cache read, cache write (5 min). Derived from modelUsage.costUSD of the Claude Code results
+ * (spikes\t1355-credits, spikes\t1518-job): Haiku 5.5 exactly from two lines, Sonnet 5.5 by a decision from three lines.
+ * Opus 5.5 is Anthropic's price list (https://platform.claude.com/docs/en/about-claude/pricing, the table in the credits study notes); both costUSD lines of
+ * opus from spikes/credits-lean give it exactly, and the t2141 probe checks it.
+ * If a model is not in the table, the journal line has unpriced: true and the tokens; we do not invent a price.
  */
 const PRICE = {
   'claude-haiku-5-5': { in: 0.1, out: 0.5, read: 0.01, write: 0.125 },
   'claude-sonnet-5-5': { in: 2, out: 10, read: 0.2, write: 2.5 },
   'claude-opus-5-5': { in: 4, out: 20, read: 0.2, write: 5 },
 };
-/** Скидка пакета (Batch API). */
+/** The batch discount (Batch API). */
 const BATCH_OFF = 0.5;
 const MAX_TOKENS = 16000;
-/** Файлы задания в запрос: каждый до 200 КБ, всего до 600 КБ. */
+/** Job files in a request: each up to 200 KB, 600 KB in all. */
 const FILE_MAX = 200 * 1024;
 const FILES_MAX = 600 * 1024;
 const WAIT_STEP = 60 * 1000;
 
 const API_REAL = 'https://api.anthropic.com';
-/** Местный адрес пробы: только http://127.0.0.1[:порт][/путь] — иначе ключ API ушёл бы на чужой сервер (t1805, как t1746). */
+/** The local probe address: only http://127.0.0.1[:port][/path], otherwise the API key would go to a foreign server (t1805, as t1746). */
 const LOCAL = /^http:\/\/127\.0\.0\.1(:\d+)?(\/|$)/;
 const api = () => {
   const own = String(process.env.KERMACH_CREDITS_API || '').trim();
@@ -43,8 +43,8 @@ const api = () => {
 };
 
 /**
- * Полный адрес (results_url пакета хранится на диске) — только на тот же сервер, что и остальные запросы:
- * https://api.anthropic.com или местный адрес пробы. Чужой — отказ до отправки ключа (t1805). @param {string} p @returns {string}
+ * A full address (the batch results_url is stored on disk) is allowed only on the same server as the other requests:
+ * https://api.anthropic.com or the local probe address. A foreign one is refused before the key is sent (t1805). @param {string} p @returns {string}
  */
 function fullUrl(p) {
   let u;
@@ -58,7 +58,7 @@ function fullUrl(p) {
 const modelId = (m) => MODEL_ID[/** @type {'haiku'} */ (String(m || 'haiku').toLowerCase())] || String(m || 'haiku');
 
 /**
- * Цена по токенам ответа. @param {string} model имя API @param {any} u usage @param {boolean} batch
+ * The price by the answer tokens. @param {string} model the API name @param {any} u usage @param {boolean} batch
  * @returns {{ cost: number, priced: boolean }}
  */
 function price(model, u, batch) {
@@ -70,7 +70,7 @@ function price(model, u, batch) {
 }
 
 /**
- * Ключ из «Кредиты API»: команда-помощник печатает его в stdout. Окно Kermach не нужно.
+ * The key from "API credits": the helper command prints it to stdout. The Kermach window is not needed.
  * @param {string} dataDir @returns {Promise<string>}
  */
 function apiKey(dataDir) {
@@ -89,8 +89,8 @@ function apiKey(dataDir) {
 }
 
 /**
- * Запрос к API. Ошибка API — понятным текстом без ключа. @param {string} key @param {string} method @param {string} p
- * @param {any} [body] @param {boolean} [raw] текст вместо JSON (результаты пакета — JSONL)
+ * A request to the API. An API error becomes readable text without the key. @param {string} key @param {string} method @param {string} p
+ * @param {any} [body] @param {boolean} [raw] text instead of JSON (batch results are JSONL)
  * @returns {Promise<any>}
  */
 async function call(key, method, p, body, raw) {
@@ -104,14 +104,14 @@ async function call(key, method, p, body, raw) {
   const text = await r.text();
   if (!r.ok) {
     let msg = text.slice(0, 300);
-    try { const j = JSON.parse(text); msg = (j.error && (j.error.message || j.error.type)) || msg; } catch { /* не JSON */ }
+    try { const j = JSON.parse(text); msg = (j.error && (j.error.message || j.error.type)) || msg; } catch { /* not JSON */ }
     throw new Error(`API ${r.status}: ${msg}`);
   }
   if (raw) return text;
   return JSON.parse(text);
 }
 
-/** Текст запроса: название, текст задания, файлы задания. @param {string} dir @param {import('./main').Job} j @param {(v: string) => string[]} list */
+/** The request text: the title, the job text, the job files. @param {string} dir @param {import('./main').Job} j @param {(v: string) => string[]} list */
 function userText(dir, j, list) {
   const body = j.body.replace(/^# [^\n]*\n?/, '').trim();
   const parts = [j.head.title, body];
@@ -130,22 +130,22 @@ function userText(dir, j, list) {
   return parts.filter(Boolean).join('\n\n');
 }
 
-/** Ответ модели → текст. @param {any} msg */
+/** The model answer becomes text. @param {any} msg */
 const answerText = (msg) => (Array.isArray(msg && msg.content) ? msg.content : []).filter((/** @type {any} */ c) => c && c.type === 'text').map((/** @type {any} */ c) => c.text).join('\n\n').trim();
 
 /**
- * Строка журнала расходов: как у вкладки на кредитах, плюс job, kind request|batch и токены.
+ * A spending journal line: as for a tab on credits, plus job, kind request|batch and the tokens.
  * @param {string} dataDir @param {any} row
  */
 function journal(dataDir, row) {
   try {
     fs.mkdirSync(path.join(dataDir, 'credits'), { recursive: true });
     fs.appendFileSync(path.join(dataDir, 'credits', 'journal.jsonl'), `${JSON.stringify(row)}\n`);
-  } catch { /* журнал — не главное, цена есть и в задании */ }
+  } catch { /* the journal is secondary; the price is in the job too */ }
 }
 
 /**
- * Ответ готов: файл cN.answer.md, строка журнала, итог в шапке.
+ * The answer is ready: the file cN.answer.md, a journal line, the result in the header.
  * @param {any} store main.js @param {string} dir @param {import('./main').Job} j @param {any} msg @param {string} dataDir @param {boolean} batch
  */
 function finish(store, dir, j, msg, dataDir, batch) {
@@ -155,13 +155,13 @@ function finish(store, dir, j, msg, dataDir, batch) {
   const answer = path.join(store.root(dir), `${j.id}.answer.md`);
   fs.writeFileSync(answer, `${text}\n`);
   const u = (msg && msg.usage) || {};
-  // До 7 знаков: короткий запрос Haiku стоит сотые доли цента, при 4 знаках он записался бы как 0.
+  // Up to 7 decimals: a short Haiku request costs hundredths of a cent, and with 4 decimals it would be recorded as 0.
   const total = String(Math.round(((Number(j.head.cost) || 0) + cost) * 1e7) / 1e7);
   const cut = msg && msg.stop_reason === 'max_tokens' ? ' (обрезан: кончился max_tokens)' : '';
   const status = text ? 'прошло' : 'не прошло';
   const result = text ? `ответ — ${j.id}.answer.md${cut}` : `не прошло: модель вернула пустой ответ (${(msg && msg.stop_reason) || '?'})`;
-  // t1574 (№10): сначала шапка (стирает batch_id), потом журнал. Шапка не записалась у пакета — batch_id цел, следующий fetch
-  // запишет расход сам; строка журнала сейчас дала бы тот же расход дважды. Обычный запрос второй раз не забрать — его расход пишем всё равно.
+  // t1574 (no. 10): the header first (it erases batch_id), then the journal. If the header was not written for a batch, batch_id is intact and the next fetch
+  // will record the spending itself; a journal line now would record the same spending twice. An ordinary request cannot be fetched a second time, so its spending is written anyway.
   /** @type {unknown} */
   let err = null;
   try { store.patchHead(j.file, { status, result, cost: total, batch_id: '', closed: store.stamp() }); } catch (e) { err = e || new Error('шапка не записана'); }
@@ -175,7 +175,7 @@ function finish(store, dir, j, msg, dataDir, batch) {
 }
 
 /**
- * Запустить «запрос»: обычный — ответ сразу; пакетом — отправить пакет (или забрать готовый).
+ * Run a "request": an ordinary one gives the answer at once; as a batch it sends the batch (or fetches a ready one).
  * @param {any} store main.js @param {string} dir @param {string} id
  * @param {{ dataDir: string, wait?: boolean, out?: (s: string) => void }} opt
  * @returns {Promise<{ id: string, status: string, result: string, cost: string, runCost?: number, priced?: boolean, answer?: string, model?: string, pending?: boolean, batchId?: string }>}
@@ -191,10 +191,10 @@ async function ask(store, dir, id, opt) {
 }
 
 /**
- * Замок задания cN.lock (t1574, №9): второй запуск того же «запроса» — отказ «уже идёт», а не второй платный запрос.
- * Номер процесса в шапку «запрос» не пишет (t1559), поэтому замок — отдельный файл: внутри pid и время запуска владельца.
- * Владелец умер или номер у другой программы — замок брошенный, его снимаем. Ошибка «уже идёт» — с code BUSY: шапку не трогать.
- * @param {any} store @param {string} dir @param {string} id @returns {() => void} снять замок
+ * The job lock cN.lock (t1574, no. 9): a second run of the same "request" is refused as already running, not run as a second paid request.
+ * A "request" job writes no process id into the header (t1559), so the lock is a separate file holding the owner's pid and start time.
+ * If the owner died or the pid belongs to another program, the lock is abandoned and we remove it. The "already running" error carries code BUSY: do not touch the header.
+ * @param {any} store @param {string} dir @param {string} id @returns {() => void} releases the lock
  */
 function lock(store, dir, id) {
   const file = path.join(store.root(dir), `${id}.lock`);
@@ -204,27 +204,27 @@ function lock(store, dir, id) {
   for (let n = 0; n < 3; n++) {
     try {
       fs.writeFileSync(file, me, { flag: 'wx' });
-      return () => { try { if (fs.readFileSync(file, 'utf8') === me) fs.unlinkSync(file); } catch { /* уже снят */ } };
+      return () => { try { if (fs.readFileSync(file, 'utf8') === me) fs.unlinkSync(file); } catch { /* already released */ } };
     } catch (e) {
       if (/** @type {any} */ (e).code !== 'EEXIST') throw e;
     }
     /** @type {any} */
     let o = null;
-    try { o = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* пишется прямо сейчас или битый */ }
+    try { o = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* being written right now, or corrupt */ }
     if (!o) {
-      // Файл только что создан и ещё пуст — владелец есть; старый битый (больше 10 с) — брошенный.
+      // A file just created and still empty means an owner exists; an old corrupt one (over 10 s) is abandoned.
       let age = Infinity;
       try { age = Date.now() - fs.statSync(file).mtimeMs; } catch { continue; }
       if (age < 10000) throw busy('');
-    } else if (o.pid === process.pid || store.procState(o.pid, o.at) !== 'no') throw busy(o.pid); // t1876: время запуска не узнать — замок занят, второй платный запрос не уходит
-    try { fs.unlinkSync(file); } catch { /* снял кто-то другой */ }
+    } else if (o.pid === process.pid || store.procState(o.pid, o.at) !== 'no') throw busy(o.pid); // t1876: the start time cannot be learned, so the lock is held and a second paid request does not go out
+    try { fs.unlinkSync(file); } catch { /* someone else removed it */ }
   }
   throw busy('');
 }
 
 /**
- * Усилие «запроса» (t1675) — output_config.effort, как у пачек (t1563). Не задано — low: у Sonnet 5.5 без поля high, размышления
- * входят в MAX_TOKENS и стоят как выход. Haiku без явного усилия — без поля, как раньше: живой прогон поля у Haiku не проверял.
+ * The effort of a "request" (t1675) is output_config.effort, as for batches (t1563). If not set, low: for Sonnet 5.5 without the field it is high, and thinking
+ * counts toward MAX_TOKENS and is billed as output. Haiku without an explicit effort gets no field, as before: a live run did not check the field on Haiku.
  * @param {string} model @param {any} effort @returns {{ output_config?: { effort: string } }}
  */
 function effortParam(model, effort) {
@@ -233,7 +233,7 @@ function effortParam(model, effort) {
   return { output_config: { effort: e || 'low' } };
 }
 
-/** ask под замком: шапка перечитана — пакет мог уйти, пока ждали. @param {any} store @param {string} dir @param {string} id @param {any} opt */
+/** ask under the lock: the header is re-read, because the batch could have gone out while we waited. @param {any} store @param {string} dir @param {string} id @param {any} opt */
 async function askLocked(store, dir, id, opt) {
   const j = store.get(dir, id);
   const h = j.head;
@@ -261,7 +261,7 @@ async function askLocked(store, dir, id, opt) {
 }
 
 /**
- * Забрать ответ пакета: готов — файл и журнал; нет — «идёт». wait — опрашивать раз в минуту, пока не будет готов.
+ * Fetch the batch answer: if ready, the file and the journal; if not, "running". wait means polling once a minute until it is ready.
  * @param {any} store @param {string} dir @param {string} id @param {{ dataDir: string, wait?: boolean, out?: (s: string) => void, step?: number }} opt
  */
 async function fetchOne(store, dir, id, opt) {
@@ -271,7 +271,7 @@ async function fetchOne(store, dir, id, opt) {
   } finally { unlock(); }
 }
 
-/** fetchOne под замком: два fetch одного пакета разом записали бы расход дважды. @param {any} store @param {string} dir @param {string} id @param {any} opt */
+/** fetchOne under the lock: two fetches of one batch at once would record the spending twice. @param {any} store @param {string} dir @param {string} id @param {any} opt */
 async function fetchLocked(store, dir, id, opt) {
   const j = store.get(dir, id);
   const bid = j.head.batch_id;
@@ -284,7 +284,7 @@ async function fetchLocked(store, dir, id, opt) {
       const lines = String(await call(key, 'GET', b.results_url, undefined, true)).split('\n').filter((l) => l.trim());
       /** @type {any} */
       let row = null;
-      for (const l of lines) { try { const r = JSON.parse(l); if (r.custom_id === id) row = r; } catch { /* битая строка */ } }
+      for (const l of lines) { try { const r = JSON.parse(l); if (r.custom_id === id) row = r; } catch { /* a corrupt line */ } }
       const r = row && row.result;
       if (!r || r.type !== 'succeeded') {
         const why = !r ? 'нет строки задания в результатах' : r.type === 'errored' ? `ошибка: ${(r.error && r.error.error && r.error.error.message) || (r.error && r.error.message) || 'нет текста'}` : r.type;
@@ -300,7 +300,7 @@ async function fetchLocked(store, dir, id, opt) {
   }
 }
 
-/** Все отправленные пакеты проекта: забрать готовые. @param {any} store @param {string} dir @param {{ dataDir: string }} opt */
+/** All sent batches of the project: fetch the ready ones. @param {any} store @param {string} dir @param {{ dataDir: string }} opt */
 async function fetchAll(store, dir, opt) {
   const out = [];
   for (const j of store.read(dir)) {
@@ -310,5 +310,5 @@ async function fetchAll(store, dir, opt) {
   return out;
 }
 
-// call и apiKey — для пачек (batch.js, t1367): тот же ключ и тот же клиент API, второго нет.
+// call and apiKey are for batches (batch.js, t1367): the same key and the same API client; there is no second one.
 module.exports = { ask, fetchOne, fetchAll, price, modelId, effortParam, PRICE, MODEL_ID, call, apiKey };

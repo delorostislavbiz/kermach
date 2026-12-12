@@ -1,25 +1,25 @@
 // @ts-check
-// Выбор элемента на странице (t39): повторная чистка описания из гостя и текст для терминала агента.
-// Описание собирает preload гостя (guest-preload.cjs), но страница могла подменить что угодно в своём DOM — поэтому здесь,
-// в главном процессе, всё ещё раз обрезается и вычёркивается, как в Орке (функция bDr в ref\orca-out\main\index.js).
-// Бюджеты, белый список атрибутов и слова-секреты — как у Орки (ref\orca-out\shared\browser-grab-types.js).
-// Текст — вариант А образца t36 (spikes\t36-sample\format.js) плюс строка «Вид» (пользователь 04.10, 14:22) и строка «Экран» (t166, 04.10, 20:42).
+// Picking an element on a page (t39): a second cleaning of the description from the guest, and the text for the agent's terminal.
+// The guest preload (guest-preload.cjs) builds the description, but the page could have faked anything in its DOM, so here,
+// in the main process, it is cut and redacted once more, as in Orca (function bDr in ref\orca-out\main\index.js).
+// The budgets, the attribute allow-list and the secret words are the same as Orca's (ref\orca-out\shared\browser-grab-types.js).
+// The text is option A of sample t36 (spikes\t36-sample\format.js) plus the "look" line (user, 04.10, 14:22) and the "screen" line (t166, 04.10, 20:42).
 
 const BUDGET = { text: 200, html: 4096, selector: 700, attr: 500, tag: 50, url: 4096, style: 200, json: 64 * 1024 };
 const SAFE_ATTRS = new Set(['id', 'class', 'name', 'type', 'role', 'href', 'src', 'alt', 'title', 'placeholder', 'for', 'action', 'method']);
 const SECRET = ['access_token', 'auth_token', 'api_key', 'apikey', 'client_secret', 'oauth_state', 'x-amz-', 'session_id', 'sessionid', 'csrf', 'secret', 'password', 'passwd'];
 const STYLES = ['display', 'position', 'width', 'height', 'color', 'backgroundColor', 'fontFamily', 'fontSize', 'fontWeight'];
-/** Всё управляющее, кроме табуляции и перевода строки: ESC, CR, C1 (там 8-битный CSI \x9B). Страница может прислать ESC[201~ и CR. */
+/** All control characters except tab and line feed: ESC, CR, C1 (which holds the 8-bit CSI \x9B). A page can send ESC[201~ and CR. */
 const CONTROL = /[\x00-\x08\x0B-\x1F\x7F-\x9F]/g;
 
 const clean = (/** @type {unknown} */ s) => String(s).replace(CONTROL, '');
-/** Одной строкой: перевод строки внутри поля разорвал бы текст для агента на лишние строки. */
+/** On one line: a line break inside a field would split the text for the agent into extra lines. */
 const one = (/** @type {unknown} */ s) => String(s).replace(/\s+/g, ' ').trim();
-/** Строка не длиннее n; не строка — пусто. @param {unknown} s @param {number} n */
+/** A string at most n long; a non-string gives empty. @param {unknown} s @param {number} n */
 const cut = (s, n) => { const t = typeof s === 'string' ? s : ''; return t.length <= n ? t : `${t.slice(0, n)} (обрезано)`; };
 const isSecret = (/** @type {string} */ s) => { const l = s.toLowerCase(); return SECRET.some((p) => l.includes(p)); };
 const num = (/** @type {unknown} */ x) => (typeof x === 'number' && Number.isFinite(x) ? Math.round(x) : 0);
-/** Адрес без ?запроса, #якоря и логина:пароля@ (t1579): там чаще всего токены. Только http, https и file. @param {unknown} u */
+/** An address without ?query, #anchor and login:password@ (t1579): tokens are most often there. Only http, https and file. @param {unknown} u */
 function cleanUrl(u) {
   try { const x = new URL(cut(u, BUDGET.url)); if (!/^(https?|file):$/.test(x.protocol)) return ''; x.search = ''; x.hash = ''; x.username = ''; x.password = ''; return x.toString(); } catch { return ''; }
 }
@@ -31,7 +31,7 @@ function cleanUrl(u) {
  */
 
 /**
- * Описание от гостя → тот же вид с обрезанными полями. Не та форма или слишком большое — null.
+ * The description from the guest becomes the same shape with trimmed fields. Wrong shape or too large gives null.
  * @param {any} e @returns {Grab | null}
  */
 function sanitize(e) {
@@ -53,7 +53,7 @@ function sanitize(e) {
   for (const k of STYLES) computedStyles[k] = cut(t.computedStyles && t.computedStyles[k], BUDGET.style);
   const r = t.rectViewport || {};
   const secretOr = (/** @type {string} */ s) => (s && isSecret(s) ? '[вычеркнуто]' : s);
-  // «Экран» (t166): нет поля или не та форма — строки нет, остальное как раньше.
+  // The "screen" line (t166): a missing field or wrong shape means no line; the rest is as before.
   const v = e.view && typeof e.view === 'object' ? e.view : {};
   const view = { width: num(v.width), height: num(v.height) };
   return {
@@ -74,7 +74,7 @@ function sanitize(e) {
 }
 
 /**
- * Строка «Вид»: размер, display, шрифт, цвет, фон — чтобы агент знал, как элемент выглядит, без скриншота.
+ * The "look" line: size, display, font, colour, background, so the agent knows how the element looks without a screenshot.
  * @param {Grab['target']} t
  */
 function look(t) {
@@ -86,9 +86,9 @@ function look(t) {
 }
 
 /**
- * Текст для терминала агента: вариант А образца t36, шестая строка «Вид» и седьмая «Экран», если гость дал размер страницы.
- * Масштаб Windows и разрешение монитора — от дисплея окна (screen, главный процесс); нет их — в «Экран» только страница.
- * Управляющие символы вычеркнуты, в конце один перевод строки — вопрос начнётся с новой строки. Скобки вставки добавляет страница окна.
+ * The text for the agent's terminal: option A of sample t36, with the "look" line as the sixth and the "screen" line as the seventh, if the guest gave the page size.
+ * The Windows scale and the monitor resolution come from the window's display (screen, main process); without them the "screen" line has only the page.
+ * Control characters are removed; one line feed at the end, so the question starts on a new line. The window page adds the paste brackets.
  * @param {Grab} d @param {{ scale: number, width: number, height: number } | null} [screen]
  */
 function format(d, screen = null) {
@@ -97,7 +97,7 @@ function format(d, screen = null) {
   const lines = [`Элемент со страницы ${one(d.page.url)}`, `Тег: ${one(t.tagName)}`, `Селектор: ${one(t.selector)}`];
   if (one(t.textSnippet)) lines.push(`Текст: ${one(t.textSnippet)}`);
   else if (label) lines.push(`Подпись: ${label}`);
-  // HTML одной строкой: отступы и переносы сайта съедают бюджет и растягивают вставку.
+  // HTML on one line: the site's indents and line breaks eat the budget and stretch the paste.
   const html = one(t.htmlSnippet);
   lines.push(`HTML: ${html.length <= 500 ? html : `${html.slice(0, 500)} (обрезано)`}`);
   lines.push(one(look(t)));
@@ -108,10 +108,10 @@ function format(d, screen = null) {
 }
 
 /**
- * Масштаб Windows и разрешение монитора для строки «Экран» из дисплея Electron (t166).
- * Electron отдаёт размер дисплея в логических пикселях, округлённых вверх: 2560 / 1,104 = 2318,5 → 2319,
- * и size × scaleFactor даёт 2561×1441 вместо 2560×1440 (монитор разработчика, 110 %). Поэтому берём самое большое чётное
- * число не больше size × scaleFactor, которое округляется вверх в тот же size: нечётной стороны у мониторов не бывает.
+ * The Windows scale and the monitor resolution for the "screen" line, from the Electron display (t166).
+ * Electron gives the display size in logical pixels rounded up: 2560 / 1.104 = 2318.5, which becomes 2319,
+ * and size × scaleFactor gives 2561×1441 instead of 2560×1440 (the developer's monitor, 110 %). So we take the largest even
+ * number not above size × scaleFactor that rounds up to the same size: monitors never have an odd side.
  * @param {number} scale @param {{ width: number, height: number }} size
  */
 function monitorOf(scale, size) {
@@ -120,7 +120,7 @@ function monitorOf(scale, size) {
 }
 
 /**
- * Коротко для строки списка пометок (t1474): тег, #id или первый класс, начало текста. Из уже вычищенного описания, без управляющих.
+ * Short form for a row of the marks list (t1474): the tag, #id or first class, and the start of the text. Taken from the already cleaned description, without control characters.
  * @param {Grab} d
  */
 function short(d) {

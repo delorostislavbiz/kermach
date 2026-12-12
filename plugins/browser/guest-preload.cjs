@@ -1,11 +1,11 @@
-// Preload страницы сайта во вкладке браузера (гостя webview). Ставит его главный процесс (plugins\browser\main.js), страница его не выбирает.
-// Как в Орке (ref\orca-out\main\browser-window-close-preload.js): window.close в странице ничего не делает —
-// иначе сайт закрыл бы сам тег, и вкладка осталась бы пустой.
-// В песочнице require знает только electron, events, timers, url — поэтому всё в одном файле (t35).
-// Выбор элемента (t39, по образцу spikes\t36-sample\guest-preload.cjs): главный процесс шлёт 'browser:pick-arm' → подсветка под мышью →
-// щелчок → описание элемента уходит 'browser:picked'. Щелчок до страницы не доходит. Esc или 'browser:pick-off' — выйти без выбора.
-// Preload работает в изолированном мире: DOM страницы видит, а скрипты страницы не видят ни его переменных, ни ipcRenderer.
-// Описание здесь только собирается; обрезает и вычёркивает его ещё раз главный процесс (grab.js) — страница могла подменить свой DOM.
+// Preload of the site page in a browser tab (the webview guest). The main process sets it (plugins\browser\main.js); the page does not choose it.
+// As in Orca (ref\orca-out\main\browser-window-close-preload.js): window.close does nothing in the page,
+// otherwise the site would close the tag itself and the tab would stay empty.
+// In the sandbox require knows only electron, events, timers and url, so everything is in one file (t35).
+// Picking an element (t39, after spikes\t36-sample\guest-preload.cjs): the main process sends 'browser:pick-arm', a highlight follows the mouse,
+// a click sends the element description as 'browser:picked'. The click never reaches the page. Esc or 'browser:pick-off' leaves without picking.
+// The preload runs in an isolated world: it sees the page DOM, but page scripts see neither its variables nor ipcRenderer.
+// The description is only collected here; the main process (grab.js) cuts and redacts it once more, because the page could have faked its DOM.
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.executeInMainWorld({
@@ -26,12 +26,12 @@ const STYLES = ['display', 'position', 'width', 'height', 'color', 'backgroundCo
 
 const cut = (s, n) => { const t = String(s == null ? '' : s); return t.length <= n ? t : `${t.slice(0, n)} (обрезано)`; };
 const isSecret = (s) => { const l = String(s).toLowerCase(); return SECRET.some((p) => l.includes(p)); };
-/** Адрес без ?запроса и #якоря: там чаще всего токены. Не http(s) и не file — пусто. */
+/** An address without ?query and #anchor: tokens are most often there. Anything other than http(s) and file gives empty. */
 const cleanUrl = (u) => {
   try { const x = new URL(u, location.href); if (!/^(https?|file):$/.test(x.protocol)) return ''; x.search = ''; x.hash = ''; return x.toString(); } catch { return ''; }
 };
 
-/** Короткий css-селектор: id, иначе тег.классы:nth-of-type вверх до id или body. */
+/** A short CSS selector: the id, otherwise tag.classes:nth-of-type, going up to an id or body. */
 function selectorOf(el) {
   const parts = [];
   for (let e = el; e && e.nodeType === 1 && e !== document.documentElement; e = e.parentElement) {
@@ -56,7 +56,7 @@ function attrsOf(el) {
   return out;
 }
 
-/** html элемента без значений полей ввода и без секретов в атрибутах. type="password" остаётся: это вид поля, а не секрет. */
+/** The element's html without input values and without secrets in attributes. type="password" stays: it is the kind of field, not a secret. */
 function htmlOf(el) {
   const c = el.cloneNode(true);
   for (const e of [c, ...c.querySelectorAll('*')]) {
@@ -65,17 +65,17 @@ function htmlOf(el) {
   return cut(c.outerHTML, BUDGET.html);
 }
 
-/** Сырое описание элемента — поля как у Орки (browser-grab-types.js), без ближнего текста и предков: в текст для агента они не идут. */
+/** The raw element description: fields as in Orca (browser-grab-types.js), without nearby text and ancestors, which do not go into the agent's text. */
 function describe(el) {
   const r = el.getBoundingClientRect();
   const cs = getComputedStyle(el);
   const styles = {};
   for (const k of STYLES) styles[k] = String(cs[k] || '');
-  // У полей ввода текста нет, а значение (value) не берём: там бывают пароли.
+  // Input fields have no text, and we do not take the value: passwords can be there.
   const text = String(el.innerText || '').trim().replace(/\s+/g, ' ');
   return {
     page: { url: cleanUrl(location.href) },
-    // Размер видимой части страницы — строка «Экран» (t166). Масштаб и монитор берёт главный процесс от дисплея окна.
+    // The size of the visible part of the page, for the "screen" line (t166). The main process takes the scale and monitor from the window's display.
     view: { width: Math.round(innerWidth), height: Math.round(innerHeight) },
     target: {
       tagName: el.tagName.toLowerCase(),
@@ -96,9 +96,9 @@ let box = null;
 let last = null;
 
 function overlay() {
-  // Подсветка — в закрытом shadow root: скрипты страницы не достают её внутренности. Цвет — зелёный Орки.
-  // Слой накрывает всю страницу и ловит мышь сам: щелчок приходится в него, а не в элемент страницы. Иначе обработчики, которые
-  // страница повесила на window раньше нас, успели бы получить щелчок по своей кнопке.
+  // The highlight is in a closed shadow root: page scripts cannot reach its insides. The colour is Orca's green.
+  // The layer covers the whole page and catches the mouse itself: the click lands on it, not on a page element. Otherwise handlers
+  // the page attached to window before us would receive the click on their own button.
   const host = document.createElement('div');
   host.style.cssText = 'position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:2147483647;pointer-events:auto;cursor:crosshair;background:transparent';
   const root = host.attachShadow({ mode: 'closed' });
@@ -109,7 +109,7 @@ function overlay() {
   return { host, b };
 }
 
-/** Элемент страницы под точкой — без нашего слоя. */
+/** The page element under a point, not counting our layer. */
 function under(x, y) {
   const own = box && box.host;
   return document.elementsFromPoint(x, y).find((el) => el !== own && el !== document.documentElement) || null;
@@ -123,10 +123,10 @@ function onMove(e) {
   const r = el.getBoundingClientRect();
   Object.assign(box.b.style, { display: 'block', left: `${r.x}px`, top: `${r.y}px`, width: `${r.width}px`, height: `${r.height}px` });
 }
-/** Щелчок не доходит до страницы: гасим mousedown, mouseup и click. */
+/** The click must not reach the page: stop mousedown, mouseup and click. */
 function swallow(e) { if (armed) { e.preventDefault(); e.stopImmediatePropagation(); } }
 function onClick(e) {
-  // Щелчок, который страница сделала сама (el.click()), — не выбор: только настоящая мышь.
+  // A click the page made itself (el.click()) is not a pick: only the real mouse counts.
   if (!armed || !e.isTrusted) return;
   swallow(e);
   const el = under(e.clientX, e.clientY);
@@ -157,9 +157,9 @@ function off() {
   removeEventListener('keydown', onKey, true);
 }
 
-// Номера пометок (t1474) у элементов: окно шлёт весь список [{ n, selector }] через тег webview (send), пустой — убрать.
-// Слой — закрытый shadow root без мыши: страница внутренности не достаёт, щелчки идут сквозь. Место — по селектору заново
-// на прокрутку, размер окна и раз в полсекунды (страница могла сдвинуть элемент). Элемента нет — номера нет.
+// Mark numbers (t1474) on elements: the window sends the whole list [{ n, selector }] through the webview tag (send); an empty list removes them.
+// The layer is a closed shadow root that ignores the mouse: the page cannot reach its insides, and clicks pass through. The position is found again by selector
+// on scroll, on window resize and every half second (the page may have moved the element). No element means no number.
 let badges = null;
 let badgeList = [];
 let badgeTimer = 0;
@@ -199,19 +199,19 @@ function setBadges(_e, list) {
 }
 ipcRenderer.on('browser:marks-show', setBadges);
 
-// Человек щёлкнул в странице (t1236): окно гасит строку «Агент: …». Только настоящая мышь — el.click() агента (cli.js) не isTrusted.
+// A person clicked in the page (t1236): the window hides the "Agent: ..." line. Only the real mouse counts: the agent's el.click() (cli.js) is not isTrusted.
 addEventListener('mousedown', (e) => { if (e.isTrusted && !armed) ipcRenderer.sendToHost('browser:human'); }, true);
 ipcRenderer.on('browser:pick-arm', on);
 ipcRenderer.on('browser:pick-off', off);
-// Клавиши вкладок (t131): главный процесс поймал их до страницы и отдаёт окну через тег webview (ipc-message в window.js).
-// Шлёт только главный процесс: страница этот мир не видит.
+// Tab keys (t131): the main process caught them before the page and passes them to the window through the webview tag (ipc-message in window.js).
+// Only the main process sends this: the page cannot see this world.
 ipcRenderer.on('browser:tab-key', (_e, kind, shift) => ipcRenderer.sendToHost('browser:tab-key', kind, shift));
-// Ход загрузки файла с этой страницы (t132) — тем же путём окну: строка во вкладке сайта.
+// The progress of a file download from this page (t132) goes to the window the same way: a line in the site tab.
 ipcRenderer.on('browser:download', (_e, m) => ipcRenderer.sendToHost('browser:download', m));
-// Сами клавиши вкладок страница не получает: этот обработчик стоит на window первым (preload работает до скриптов страницы) и останавливает
-// событие на первом шаге пути. Главный процесс их не гасит — иначе гость терял бы следующие отпускания клавиш (main.js плагина).
-// Набор — как tabKeyOf в keys.js плагина: Ctrl+Tab с Shift и без, Ctrl+PgUp / PgDn без Shift; Alt и Win — не наши.
-// На Mac ещё Cmd+Shift+[ / ] (t237). Кусок между метками проверяет spikes\t222-mac\unit\browser-keys.js.
+// The page never receives the tab keys themselves: this handler sits first on window (the preload runs before page scripts) and stops
+// the event at the first step of its path. The main process does not swallow them, otherwise the guest would lose the following key releases (the plugin's main.js).
+// The set matches tabKeyOf in the plugin's keys.js: Ctrl+Tab with and without Shift, Ctrl+PgUp / PgDn without Shift; Alt and Win are not ours.
+// On Mac also Cmd+Shift+[ / ] (t237). The piece between the markers is checked by spikes\t222-mac\unit\browser-keys.js.
 // --- tabkeys:begin
 const isTabKey = (e, mac) => !e.altKey && (mac && e.metaKey && e.shiftKey && !e.ctrlKey
   ? e.code === 'BracketLeft' || e.code === 'BracketRight'

@@ -1,9 +1,9 @@
 // @ts-check
-// «Задача нескольким агентам» (t1476): одна задача выбранным людям агентам, у каждого своя копия проекта, потом сравнение решений рядом.
-// Копии создаёт окно уже имеющимися каналами projects.copy, update и removeCopy: список проектов один на программу,
-// свой projects.load здесь записал бы файл поверх него. Здесь — вкладки агентов, состояние, изменения и «взять решение».
-// Запись о запуске — в папке данных плагина: сравнение открывается и после закрытия окна.
-// Окно опрашивает multiStatus; git здесь запускается только по просьбе окна (multiFiles, multiDiff): опрос состояния процессов не порождает.
+// "A task for several agents" (t1476): one task goes to the chosen agents, each with its own project copy, then the solutions are compared side by side.
+// The window creates the copies through the existing channels projects.copy, update and removeCopy: there is one project list per app,
+// and our own projects.load here would write the file over it. Here are the agent tabs, the state, the changes and "take the solution".
+// The launch record is in the plugin's data folder: the comparison opens even after the window is closed.
+// The window polls multiStatus; git runs here only at the window's request (multiFiles, multiDiff): polling the state spawns no processes.
 const fs = require('fs');
 const path = require('path');
 const worktree = require('../../main/worktree');
@@ -11,18 +11,18 @@ const i18n = require('../../main/i18n');
 const tune = require('../roadmap/agents');
 const { parseDiff, SHOW_LINES } = require('./status');
 
-/** Сколько запусков помнить: старые копии от этого не пропадают, они остаются в списке проектов. */
+/** How many launches to remember: older copies do not disappear because of this, they stay in the project list. */
 const KEEP_RUNS = 10;
-/** Текст длиннее этого не идёт аргументом запуска — как в terminals.openAgentTask (t1611). */
+/** Text longer than this does not go as a launch argument, as in terminals.openAgentTask (t1611). */
 const ARG_MAX = 16000;
 
-/** Папка для сравнения: регистр на Windows не важен. @param {string} p */
+/** A folder for comparison: letter case does not matter on Windows. @param {string} p */
 const samePath = (p) => { const r = path.resolve(p); return process.platform === 'win32' ? r.toLowerCase() : r; };
 
 /** @param {any} ctx */
 const fileOf = (ctx) => path.join(ctx.dataDir, `multi-${ctx.project.id}.json`);
 
-/** Запуски проекта, новые первыми. Файла нет или он испорчен — пусто. @param {any} ctx @returns {any[]} */
+/** The project's launches, newest first. If the file is missing or corrupted, the result is empty. @param {any} ctx @returns {any[]} */
 function load(ctx) {
   try {
     const d = JSON.parse(fs.readFileSync(fileOf(ctx), 'utf8'));
@@ -39,7 +39,7 @@ function save(ctx, runs) {
   fs.renameSync(tmp, file);
 }
 
-/** Запись и элемент по номерам из окна. @param {any[]} runs @param {any} id @param {any} [i] */
+/** The record and the item by the numbers from the window. @param {any[]} runs @param {any} id @param {any} [i] */
 function itemOf(runs, id, i) {
   const run = runs.find((r) => r.id === id);
   if (!run) return { error: i18n.t('git.multiNoRun', 'Запись об этом запуске не найдена') };
@@ -50,7 +50,7 @@ function itemOf(runs, id, i) {
 }
 
 /**
- * Текст задания одному агенту: задача, кто делает остальные копии и правило работы (d483).
+ * The task text for one agent: the task, who does the other copies, and the working rule (d483).
  * @param {string} task @param {string} me @param {string[]} others
  */
 function taskFor(task, me, others) {
@@ -67,22 +67,22 @@ function taskFor(task, me, others) {
 }
 
 /**
- * Длинное задание с моделью: файл в копии, агенту — ссылка на него. Папка вне git (свой .gitignore), как у terminals.openAgentTask.
+ * A long task with a model: a file in the copy, and the agent gets a reference to it. The folder is outside git (its own .gitignore), as in terminals.openAgentTask.
  * @param {string} dir @param {string} text
  */
 function writeTask(dir, text) {
   const d = path.join(dir, '.kermach', 'prompts');
   fs.mkdirSync(d, { recursive: true });
-  try { fs.writeFileSync(path.join(d, '.gitignore'), '# Kermach: длинные задания агентам — не для git.\n*\n', { flag: 'wx' }); } catch { /* уже есть */ }
+  try { fs.writeFileSync(path.join(d, '.gitignore'), '# Kermach: длинные задания агентам — не для git.\n*\n', { flag: 'wx' }); } catch { /* already exists */ }
   const name = `multi-${Date.now().toString(36)}.md`;
-  fs.writeFileSync(path.join(d, name), `﻿${text}`); // UTF-8 с BOM: Codex на Windows иначе читает кириллицу как 1251 (t1749, t1755)
+  fs.writeFileSync(path.join(d, name), `﻿${text}`); // UTF-8 with BOM: otherwise Codex on Windows reads Cyrillic as cp1251 (t1749, t1755)
   return i18n.t('git.multiFileFirst', 'Задание целиком в файле {rel} в папке проекта. Прочитай этот файл полностью и выполняй его.', { rel: `.kermach/prompts/${name}` });
 }
 
 /**
- * Вкладка агента в копии с заданием. Без модели — общий путь openAgentTask: он умеет и агентов, которые берут задание только вводом.
- * С моделью — ключ запуска: у openAgentTask его нет, поэтому openFromPlugin и своя ссылка на файл, если текст нельзя передать аргументом.
- * @param {any} p проект копии @param {string} id @param {string} model @param {string} text
+ * An agent tab in the copy with the task. Without a model it uses the shared openAgentTask path, which also handles agents that take the task only as typed input.
+ * With a model it uses a launch key: openAgentTask has none, hence openFromPlugin and its own file reference if the text cannot be passed as an argument.
+ * @param {any} p the copy's project @param {string} id @param {string} model @param {string} text
  */
 async function launch(p, id, model, text) {
   const terminals = require('../../main/terminals');
@@ -115,13 +115,13 @@ async function start(ctx, o) {
     const p = bridge.projectNow({ id: String(it.copyId) });
     const copy = p.path ? mine.find((c) => samePath(c.path) === samePath(p.path)) : null;
     if (!copy) return { error: i18n.t('git.multiNotCopy', 'Папка {id} — не копия этого проекта', { id: String(it.copyId) }) };
-    // Агент, берущий задание только вводом, ключ модели получить не может: окно поле не показывает.
+    // An agent that takes the task only as typed input cannot receive a model key: the window does not show the field.
     const model = entry.prompt === false ? '' : String(it.model || '').trim();
     items.push({ p, agent: entry.id, model, label: String(it.label || entry.title).slice(0, 120), copyId: p.id, name: copy.name, path: copy.path, branch: copy.branch, sid: '', error: '' });
   }
   for (const it of items) {
     const others = items.filter((x) => x !== it).map((x) => x.label);
-    // Настройка «без вопросов о разрешениях» — как у проекта-источника: копия — новая запись списка, без неё агент встал бы на первом вопросе.
+    // The "no permission questions" setting is copied from the source project: the copy is a new list entry, and without it the agent would stop at the first question.
     const r = await launch({ ...it.p, bypass: src.bypass === true }, it.agent, it.model, taskFor(task, it.label, others)).catch((/** @type {any} */ e) => ({ error: String((e && e.message) || e) }));
     if (!r || 'error' in r) {
       it.error = String((r && r.error) || 'нет ответа');
@@ -140,9 +140,9 @@ async function start(ctx, o) {
 }
 
 /**
- * Что сейчас с агентом. Вкладка копии после перезапуска программы получает новый номер (revive),
- * поэтому нет вкладки с этим номером — смотрим первую не-терминальную вкладку копии: копия у агента своя.
- * @param {any} item @param {any} tabs ответ terminals.projectTabs
+ * What is going on with the agent. A copy's tab gets a new number after the app restarts (revive),
+ * so if there is no tab with that number we look at the first non-terminal tab of the copy: each agent has its own copy.
+ * @param {any} item @param {any} tabs the terminals.projectTabs answer
  */
 function stateOf(item, tabs) {
   if (item.taken) return 'taken';
@@ -168,7 +168,7 @@ async function status(ctx, id) {
   return { items };
 }
 
-/** Файлы и «+N −M» одной копии. Взятое решение — из записи: после слияния основа ветки сдвинулась и отличий уже нет. @param {any} ctx @param {any} id @param {any} i */
+/** Files and "+N -M" of one copy. A taken solution comes from the record: after the merge the branch base moved and there are no differences any more. @param {any} ctx @param {any} id @param {any} i */
 async function files(ctx, id, i) {
   const got = itemOf(load(ctx), id, i);
   if (got.error) return got;
@@ -178,7 +178,7 @@ async function files(ctx, id, i) {
   return worktree.diffCopy(ctx.project.path, it, { stat: true });
 }
 
-/** Изменения одного файла одной копии; файл только из её списка — путь из окна в git не идёт. @param {any} ctx @param {any} id @param {any} i @param {any} file */
+/** The changes of one file of one copy; the file only from its list, since a path from the window does not go to git. @param {any} ctx @param {any} id @param {any} i @param {any} file */
 async function diff(ctx, id, i, file) {
   const got = itemOf(load(ctx), id, i);
   if (got.error) return got;
@@ -195,8 +195,8 @@ async function diff(ctx, id, i, file) {
 }
 
 /**
- * «Взять решение»: несохранённое в копии — коммитом в её ветке, затем слияние в проект (t1173).
- * Сам mergeCopy отказывает при несохранённом: так он защищает команду kermach copy merge. Его условие остаётся, коммит — здесь.
+ * "Take the solution": unsaved work in the copy is committed on its branch, then merged into the project (t1173).
+ * mergeCopy itself refuses with unsaved work: that is how it protects the kermach copy merge command. Its condition stays, and the commit is made here.
  * @param {any} ctx @param {any} id @param {any} i
  */
 async function take(ctx, id, i) {
@@ -221,7 +221,7 @@ async function take(ctx, id, i) {
 }
 
 /**
- * Команды окна; строка в main.js передаёт сюда всё, что начинается с multi.
+ * The window commands; a line in main.js passes here everything that starts with multi.
  * @param {any} ctx @param {string} cmd @param {any[]} args
  */
 async function handle(ctx, cmd, args) {

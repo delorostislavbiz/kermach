@@ -1,7 +1,7 @@
 // @ts-check
-// «Дела» (t1159): главная часть для окна проекта — открыть окно «Дела» и число дел на сегодня для строки в левом списке.
-// Окно одно на программу и живёт в app.js; его вход берём из globalThis, а не require('./app'): мост плагинов стирает
-// папку плагина из require.cache, и новый модуль не знал бы об открытом окне (d337).
+// "Tasks" (t1159): the main part for the project window: open the "Tasks" window and the count of today's tasks for the row in the left list.
+// There is one window per app and it lives in app.js; we take its entry from globalThis, not require('./app'): the plugin bridge erases
+// the plugin folder from require.cache, and a new module would not know about the open window (d337).
 
 /** @param {{ project: { path: string }, log: (m: string) => void }} ctx */
 module.exports = (ctx) => ({
