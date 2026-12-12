@@ -182,6 +182,6 @@ by hand on the installed build.
 ## 6. After
 
 - [x] (11.12) ADR 0005 leaves the state "draft" with the date and the commit.
-- [ ] `docs/architecture.md` §13 and §14: "a second daemon" becomes "the daemon"; §3 and §4 of the baseline are
+- [x] (12.12, S11) `docs/architecture.md` §13 and §14: "a second daemon" becomes "the daemon"; §3 and §4 of the baseline are
       rewritten in S11.
-- [ ] ADR 0003 gets the line "superseded in part by ADR 0005" (S11).
+- [x] (12.12, S11) ADR 0003 gets the line "superseded in part by ADR 0005" (S11).

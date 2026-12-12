@@ -5,9 +5,10 @@ Status: **Accepted, 11.12.2026**, by the verdict of the owners on the soak (`doc
 - date of the verdict: 11.12.2026
 - build: `next-v1.0.9-5`, 47.9 hours of one daemon. Two exceptions: the full day on `-6` is waived (`-6` was never
   installed; what it adds, D-013, is in this cutover), and the once-lines of `docs/soak-log.md` not ticked yet are carried
-  over to `next-v1.0.9-7`. They hold back the release 1.1.0, not this decision.
-- the cutover on `main`: the merge commit of the pull request of `cutover-03` (commits `cutover 1/4` … `4/4` and the repair of
-  `build/update-stop.js`)
+  over to `next-v1.0.9-7`, and then to the draft of 1.1.0 on the owner's live app (`docs/answers-03-r38-39.md` §1). They
+  hold back the release 1.1.0, not this decision.
+- the cutover on `main`: `f1cd630`, the merge of pull request 4 (`cutover-03`: commits `cutover 1/4` … `4/4` and the
+  repair of `build/update-stop.js`), 11.12.2026. Accepted as done by the owners (`docs/answers-03-r38-39.md`).
 
 What is done and what is open, line by line: `docs/cutover-checklist.md`.
 
@@ -76,18 +77,20 @@ What stood against the cutover was confidence. It rests on:
   changes: a record. They stay: a red one says that a rule of the daemon was changed.
 - The stable channel gets the Effect daemon with the first stable release made after the cutover. A stable user meets
   it through an update over a running legacy daemon: the install smoke test has that case, from `next-v1.0.9-6`; the
-  same from the stable 1.0.9 belongs to the stable pipeline (`docs/fact-b-stable-release.md`).
+  same from the stable 1.0.9 is a step of `release-stable.yml` on every tag `vX.Y.Z` (pull request 6), and was done
+  by hand from `-5` on the legacy daemon to `-7` (pull request 7).
 - A working tree needs `pnpm run build:daemon` before the app or the scenarios can run.
 - The daemon files delivered to an app by copying the sources are no longer enough: the bundle has to be built and
   carried too (`docs/fact-a-live-app.md`).
 - `daemon/client.js`, `protocol.js`, `platform.js`, `own-root.js`, `secrets.js`, `claude-statusline.js`,
   `codex-hook.js` and `credits-tab.js` stay JavaScript in `daemon/` — they are used by the main process, by `bin/`
   and by the agents' hooks. Moving them is Migration 04.
-- ADR 0003 ("a second entry point beside the legacy one … which daemon starts is a switch") will be superseded in
-  that part.
+- ADR 0003 ("a second entry point beside the legacy one … which daemon starts is a switch") is superseded in that part
+  (its status line, 12.12.2026).
 
 ## Open
 
 Nothing. The order was decided on 11.12.2026 (`docs/answers-03-r36.md` §2, `docs/answers-03-r37.md` §5): `kermach-next` went into
 `main` first, the cutover follows by a pull request, and the first stable release with the Effect daemon, 1.1.0, is a later
-step of its own.
+step of its own: tagged on `main` after the cutover, its draft is the last soak (`docs/answers-03-r38-39.md` §1,
+`docs/stable-release.md`).

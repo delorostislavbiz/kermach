@@ -232,7 +232,7 @@ The `ok` state of the check of the Codex hook had no test either (only `off` had
 | 1615 | не записал ключ канала … — окна не подключатся | `infra/Host.ts` `writeKey` |
 | 2427 | codex app-server …: taskkill дерева — код … | `infra/HookFiles.ts` `codexAsk` |
 
-**Found by mutations and not by this index** (`docs/migration-02-report.md` §28), **pinned since**
+**Found by mutations and not by this index** (`docs/migration-03-report.md` §28), **pinned since**
 `docs/answers-03-r28.md` §5 (report §29):
 
 - the guard around `close()` of a tab at shutdown — its line «остановка дерева упала» was named only by a test of

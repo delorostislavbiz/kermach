@@ -1,7 +1,10 @@
 # ADR 0003 — The daemon on Effect
 
-Status: accepted as a direction; **the structure is partly built** (state of 02.12.2026 below). Design:
-`docs/daemon-effect-design.md`. Plan: `docs/plan-migration-02-corrected.md`, §7.
+Status: accepted as a direction; **superseded in part by ADR 0005** (the cutover, 11.12.2026): there is no second entry
+point and no switch any more. The Effect daemon is the only daemon of the app, and the legacy file is a frozen copy for
+the tests (`test/fixtures/legacy-daemon/`). The rest of this record — Effect 4, the pure core, services with fakes, a
+Scope per tab — stands, with the updates below. Design: `docs/daemon-effect-design.md`, then `docs/daemon-core-design.md`.
+Plan: `docs/plan-migration-02-corrected.md`, §7, then `docs/plan-migration-03.md`.
 
 ## Context
 
@@ -93,7 +96,7 @@ the screen, the subscribers) is `domain/TabShell.ts`; the timers belong to the S
 Where this is not what the decision above says: there is still one inbox for the daemon, not one per tab; a command
 with a continuation (`Feed`, `WakeUp`, `LookBusy`, the outcome of `SpawnWake`) goes back to `update` in the same
 turn, not through the inbox; the callbacks of an empty xterm write stay out of the inbox for the reason given above,
-now inside `TabShell` and `infra/Screen.ts`. Details: `docs/migration-02-report.md` §16–§19.
+now inside `TabShell` and `infra/Screen.ts`. Details: `docs/migration-03-report.md` §16–§19.
 
 ## Update, 06.12.2026: the scheduler of the daemon
 
@@ -101,7 +104,7 @@ The daemon runs on Effect's `MixedScheduler('sync')` (`daemon/next/infra/Schedul
 `main.ts` and to the harness of the domain tests, one value for both. A woken fiber runs in a microtask after the
 callback that woke it, not in a `setImmediate` a turn of the event loop later.
 
-Why: the split of the echo by hop (`docs/migration-02-report.md` §27.4, `scripts/perf-hops.cjs`). With tabs pouring
+Why: the split of the echo by hop (`docs/migration-03-report.md` §27.4, `scripts/perf-hops.cjs`). With tabs pouring
 into a window the echo of a keystroke took 31–32 ms against 21–23 ms in legacy, and the whole difference was in one
 hop — from `sock.write` to the client reading the frame, 10.9–11.8 ms against 1.3–2.2 ms: the dispatcher was woken
 one turn of the event loop after the signal came, so the write waited for the next phase of input and output. The

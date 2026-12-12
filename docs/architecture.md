@@ -1,7 +1,10 @@
-# Kermach — current architecture (baseline, v1.0.9)
+# Kermach — architecture (1.1.0)
 
-Snapshot of how Kermach is built today, written as a reference point before any refactoring
-(TypeScript, Effect, a UI framework). Describes what *is*, not what should be.
+Written first as a snapshot of v1.0.9, the reference point before any refactoring (TypeScript, Effect, a UI
+framework). Describes what *is*, not what should be. Since the cutover (ADR 0005, 11.12.2026) the daemon is the
+Effect daemon: sections 3 and 4 describe it, section 13 lists what migrations 02 and 03 added around the app, and
+section 14 is the map of the daemon (S11 of plan 03, 12.12.2026). The other sections are the baseline of v1.0.9 and
+still hold for the app; their weak spots are the input of Migration 04.
 
 ## 1. What the product actually is
 
@@ -41,7 +44,7 @@ God-files: `roadmap/main.js` 6.4k, `roadmap/window.js` 3.9k, `roadmap/board.js` 
 ```mermaid
 flowchart LR
   subgraph User session
-    D["Daemon<br/>Kermach.exe ELECTRON_RUN_AS_NODE<br/>daemon/daemon.js<br/>(one per OS user)"]
+    D["Daemon<br/>Kermach.exe ELECTRON_RUN_AS_NODE<br/>dist/daemon-next.cjs --channel …<br/>(one per OS user and channel)"]
     PTY1["claude (PTY)"]
     PTY2["codex (PTY)"]
     PTY3["pwsh (PTY)"]
@@ -65,9 +68,12 @@ flowchart LR
   M -- "Telegram, updates" --> NET((internet))
 ```
 
-1. **Daemon** (`daemon/daemon.js`) — started by main as Node (`ELECTRON_RUN_AS_NODE=1`), one per OS user,
-   owns all PTYs (node-pty), 5000-line scrollback via `@xterm/headless` + serialize, persists
-   `sessions.json`, exits after idle with no terminals and no clients. Also runs an **HTTP hook receiver**
+1. **Daemon** — the Effect daemon (`daemon/next/`, bundled to `dist/daemon-next.cjs`; section 14), started by main as
+   Node (`ELECTRON_RUN_AS_NODE=1`) with `--channel stable|next`, one per OS user and channel. Without the file the
+   window shows an error that names it (`daemonEntry()` in `daemon/client.js`); there is no other daemon to fall back
+   to. It owns all PTYs (node-pty), 5000-line scrollback via `@xterm/headless` + serialize, persists
+   `sessions.json`, exits after idle with no terminals and no clients. The daemon of v1.0.9 (`daemon/daemon.js`)
+   is kept only as a frozen copy for the tests, `test/fixtures/legacy-daemon/` (ADR 0005). Also runs an **HTTP hook receiver**
    on a random localhost port: Claude Code / Codex hooks (`UserPromptSubmit`, `PermissionRequest`,
    `Notification`, `Stop`, `StopFailure`, Codex `SessionStart`) POST there; this is how agent state and
    session IDs are learned. Writes `hooks-settings.json` for `claude --settings`.
@@ -85,7 +91,12 @@ flowchart LR
 
 ## 4. Daemon protocol (`daemon/protocol.js`)
 
-- Transport: Windows named pipe `\\.\pipe\kermach-<user>` (Unix socket on macOS), JSON object per line.
+The wire of v1.0.9, unchanged by the cutover: every scenario talks to the daemon through the client of the app,
+`daemon/client.js`, on both daemons, and `test/golden/scenarios/cross-version.test.mts` lets the two daemons replace
+each other on one data folder.
+
+- Transport: Windows named pipe `\\.\pipe\kermach-<user>`, in channel `next` `kermach-next-<user>` (Unix socket on
+  macOS), JSON object per line.
 - Request `{ id, cmd, ...}` → reply `{ id, ok, ...}` / `{ id, ok:false, error }`; events `{ ev, ... }`.
 - First message must be `hello` with `PROTOCOL_VERSION` (=1) and the key from `daemon.key`.
 - Commands: `create, attach, detach, write, resize, read, list, update, kill, seen, runs, sleep,
@@ -93,7 +104,10 @@ flowchart LR
 - Events: `data, created, updated, state, hook, seen, exit`.
 - Terminal record carries `meta` (kind, project, claudeSessionId/codexSessionId), `state`, `stateAt`,
   `unseen`, last `prompt`/`reply`, last `hook`.
-- Messages are untyped (`any`); the contract lives in comments.
+- What the daemon sends is described with Effect Schema (`daemon/next/core/protocol.ts`) and checked in unit tests
+  against frames recorded from the legacy daemon; the running daemon does not validate with it. What it receives is
+  read softly (`core/command.ts`), as legacy did: the app depends on numbers accepted for texts and unknown fields
+  ignored. The main process and the windows still see the messages untyped.
 
 State derivation ("by"): `hook` > `osc9` > `title` > `input` > `screen` (Codex status line parsing).
 
@@ -178,15 +192,19 @@ Kermach **polls** for changes.
 6. File-based state with polling and partial-field merges (roadmap) — works, but concurrency rules are
    implicit.
 
-## 13. What the branch `kermach-next` adds (02.12.2026)
+## 13. What migrations 02 and 03 added (02.12–11.12.2026)
 
-Sections 1–12 describe the baseline and stay true for the app. Against `main` the branch changed in the app itself:
+Written on 02.12 for the branch `kermach-next`, which became `main` with the cutover. Against its branch point `da4fc02`
+(the old `main`) the app itself changed in:
 `daemon/daemon.js`, `claude-statusline.js` and `credits-tab.js` — type annotations in comments only; `daemon/client.js`,
 `protocol.js`, `platform.js` — the channel and the choice of the daemon file; `main/main.js`, `notify.js`, `update.js`
 and three lines of `plugins/automations/schedule.js` — the channel; a `tsconfig.json` in `daemon/`, `main/` and `bin/`.
-`renderer/`, `fonts/`, `icons/` and the code of `bin/` are untouched (the diff of these folders against the merge base). The rest is added
-around the app. Report: `migration-02-report.md`;
-decisions: `docs/adr/`.
+`renderer/`, `fonts/`, `icons/` and the code of `bin/` are untouched, but for `renderer/theme.js` (D-001, 03.12) (the diff of
+these folders against `da4fc02`). The rest is added
+around the app. Reports: `migration-02-report.md` (sections 1–13), `migration-03-report.md` (14 onward);
+decisions: `docs/adr/`. Since then plan 03 changed in the app the channel rule (D-012: `channel-arg.js`, `client.js`,
+`platform.js`, `main/main.js`), the updater (`main/update.js`, 100 releases) and `build/update-stop.js`; the cutover
+removed `daemon/daemon.js` from the app.
 
 - **Tooling.** pnpm 11 (hoisted), Vite+ (`vp check`, `vp test`, `vp pack`), TypeScript 7. `package.json` has scripts
   now: `typecheck`, `check`, `test`, `test:golden`, `test:smoke`, `build:daemon`, `verify:layout`, `verify:pty`.
@@ -198,8 +216,9 @@ decisions: `docs/adr/`.
 - **Tests** (`test/`): scenarios on a real daemon and pty (`golden/scenarios`, harness `golden/harness.ts`), the
   maintainer's checks (`golden/ported`), unit tests (`unit`), app smoke (`smoke`). The scenarios run against both
   daemons.
-- **A second daemon** (`daemon/next/`, bundled to `dist/daemon-next.cjs`), chosen by `daemonEntry()` in
-  `daemon/client.js`; the legacy one is the default:
+- **The daemon** (`daemon/next/`, bundled to `dist/daemon-next.cjs`), the only one since the cutover (ADR 0005);
+  `daemonEntry()` in `daemon/client.js` names the file. It was built beside legacy as a second daemon and chosen per
+  channel until 11.12:
 
   | Folder | What |
   |---|---|
@@ -208,23 +227,20 @@ decisions: `docs/adr/`.
   | `domain/` | `Tab.ts` — a tab at work: holds the record, runs the commands of `update` (the one interpreter); `TabShell.ts` — what of a tab is not data: the process, the copy of the screen, the subscribers; `TabRuntime.ts` — the Scope of a tab with its timers; hook handling |
   | `infra/` | `Log`, `ProcessTree`, `SessionStore`, `DaemonConfig`, `HookFiles`, `Pty`, `Screen` and `keep-cursor` (xterm is touched here only), `TabFiles`, `PipeServer`, `HookServer` — what touches the system, with fakes in unit and domain tests |
 
-  Of the weak spots in section 12 the second daemon addresses 1 and, in part, 3 and 4 for the daemon only: the
+  Of the weak spots in section 12 the daemon addresses 1 and, in part, 3 and 4 for the daemon only: the
   process tree kill and the sessions file have one owner each and tests; outside `infra/` there is no empty catch,
   no timer of the platform and no promise made by hand (a test keeps it); a tab is data and one pure function, and
   everything that changes it goes through the one inbox of the daemon (plan 03 S7, ADR 0003).
 
-## 14. The Effect daemon as it stands (DRAFT for S11, 06.12.2026, brought up to date 10.12.2026)
+## 14. The Effect daemon (12.12.2026, `main` after the cutover)
 
-**Draft, written during the cutover soak** (`docs/answers-03-r29.md` §4); numbers and rules are those of
-`688ff5d`, the daemon of `next-v1.0.9-6`. Sections 1–13 are not changed by it; after the cutover (ADR 0005, accepted on 11.12.2026) sections 3, 4 and 13 are rewritten from this one. The
-design and its reasons are in `docs/daemon-core-design.md`; this section is the map.
+Written during the cutover soak (`docs/answers-03-r29.md` §4) and made final in S11: sections 3, 4 and 13 are
+rewritten from it. The design and its reasons are in `docs/daemon-core-design.md`; this section is the map. The package
+manager is pnpm 12.
 
-Two things of section 13 are no longer true. Since plan 03 S1 the Effect daemon is the default in channel `next`, and
-the legacy daemon is the default only in the stable channel (`daemonEntry()` in `daemon/client.js`); on the branch
-`cutover-03` it is the only daemon in both. And the package manager is pnpm 12.
-
-**Size.** `daemon/next/`: 51 TypeScript files, about 7 200 lines — `main.ts` and `Daemon.ts`, 29 files of `core/`,
-4 of `domain/`, 16 of `infra/`. The bundle `dist/daemon-next.cjs` is 675 526 bytes. Effect 4, stable modules only.
+**Size.** `daemon/next/`: 51 TypeScript files, 7 231 lines — `main.ts` and `Daemon.ts`, 29 files of `core/`,
+4 of `domain/`, 16 of `infra/`. The bundle `dist/daemon-next.cjs` was 675 526 bytes at `688ff5d` (`-6`). Effect 4,
+stable modules only.
 
 **The path of everything that happens.**
 
@@ -284,4 +300,4 @@ folder.
 left**: `docs/port-gaps.md`; one value for the whole model (`docs/daemon-core-design.md` §2) is not built; a quiet
 keystroke is echoed 0.07 ms later than in legacy — the price of the single writer.
 
-**Tests**: ADR 0002 and ADR 0006 (a draft).
+**Tests**: ADR 0002 and ADR 0006.

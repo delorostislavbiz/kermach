@@ -16,7 +16,7 @@ Before the first build on a machine: `pnpm run check:env` says what is missing a
 
 On 06.12.2026 a one-off script rewrote `test/golden/harness.ts` by text replacement, and the same command ran the
 tests. Two lines were lost, the scenarios went to the pipe of the developer's own app and stopped its daemon four
-times (`docs/migration-02-report.md` §30.5). The shared guard (`test/guard.cjs`) now refuses such a run, and the
+times (`docs/migration-03-report.md` §30.5). The shared guard (`test/guard.cjs`) now refuses such a run, and the
 habit stays as well (`docs/answers-03-r30-2.md` §5):
 
 - A change to `test/golden/harness.ts`, `test/guard.cjs` or any runner (`test/golden/ported.cjs`, `test/smoke/*`,
