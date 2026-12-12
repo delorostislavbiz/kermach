@@ -10,7 +10,7 @@
 //   1. control: one scenario file runs as it is and is green; a pipe kermach-golden-* is seen while it runs
 //      (so the watch of step 2 can see a pipe);
 //   2. the two lines are removed (exactly one of each must be found, else this script fails);
-//   3a. the same file runs again: red, with «из рабочего дерева канал не задан» — since D-012 (4) the bare loss is
+//   3a. the same file runs again: red, with the refusal that a working tree names no channel (UNNAMED below) — since D-012 (4) the bare loss is
 //      stopped when daemon/protocol.js is loaded, before assertIsolated; no pipe kermach-*, no daemon process;
 //   3b. the two lines are replaced by a named channel (stable), which is what the process took itself for on 06.12:
 //      red, with «golden: not isolated, refusing to start (the environment of the test process does not name its own
