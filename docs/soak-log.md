@@ -69,6 +69,21 @@ exceptions:
 - the lines of groups 1 and 3 that are not ticked above are carried over to `next-v1.0.9-7` and ticked in ordinary use. They
   gate the release 1.1.0, not the cutover.
 
+**Since 11.12.2026 the open once-lines are ticked on the 1.1.0 draft, on the owner's live app** (`docs/answers-03-r38-39.md`
+§1). `-7` lacks pull requests 5 and 6, so it is not the build that ships; the draft of `v1.1.0` is. The owner's live app
+moves to the draft's `Kermach-Setup.exe` (part 2 of `plan-decision-3.md`), and two or three days of ordinary work on it are
+the soak: the exact file that ships, on the stable names (`%APPDATA%\Kermach\logs\`, pipe `kermach-<user>`), with the
+real data. The lines still open in group 3, ticked there:
+
+- real Codex tabs doing a real task;
+- the window closed and opened again;
+- sleep and wake of the machine;
+- stop of the daemon from the tray;
+- a Windows notification arrives.
+
+The daily lines of group 2 go on in the same way, read from the stable journals. Kermach-Next stays installed as the bench
+for development builds; its lines are not needed any more. Then the draft is published (`docs/stable-release.md`).
+
 What stands below was the rule until then.
 
 ### When the soak is over
