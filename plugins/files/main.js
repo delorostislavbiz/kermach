@@ -1,8 +1,8 @@
 // @ts-check
-// Встроенный плагин «Файлы» (t327), главная часть на общем мосту плагинов (main\plugin-bridge.js): содержимое папки, открыть файл,
-// показать в Проводнике, поиск. Папку проекта даёт мост (ctx.project), и каждый путь из окна проверяется здесь: только внутри неё (tree.resolveIn).
-// Программы и скрипты не запускаются, как у ссылок из терминала (link:open, main\main.js:277): вместо запуска — «Показать в Проводнике».
-// shell берётся из electron при вызове, а не при загрузке: проба подменяет shell.openPath и shell.showItemInFolder.
+// The built-in "Files" plugin (t327), the main part on the shared plugin bridge (main\plugin-bridge.js): folder contents, opening a file,
+// showing in Explorer, search. The bridge supplies the project folder (ctx.project), and every path from the window is checked here: only inside it (tree.resolveIn).
+// Programs and scripts are not run, as for links from the terminal (link:open in main\main.js): instead of running, "Show in Explorer" is offered.
+// shell is taken from electron at call time, not at load time: a probe substitutes shell.openPath and shell.showItemInFolder.
 const path = require('path');
 const fs = require('fs');
 const { Worker } = require('worker_threads');
@@ -12,24 +12,24 @@ const { STOP_MS, watchKids, hold, diskThread, diskEnding, diskStuck, diskThreads
 
 const MAC = process.platform === 'darwin';
 /**
- * Работа в отдельном потоке (search-worker.js), чтобы не замирали окна: mode 'list' — список файлов (запуск git держит поток до 1,5 с, t341),
- * 'text' — поиск в тексте (сборка мусора после чтения тысяч файлов держала главный процесс до 0,6 с, t327).
+ * The work runs in a separate thread (search-worker.js) so windows do not freeze: mode 'list' is the file list (launching git holds the thread for up to 1.5 s, t341),
+ * 'text' is the text search (garbage collection after reading thousands of files held the main process for up to 0.6 s, t327).
  * @param {{ mode: 'list', root: string } | { mode: 'text', root: string, entries: { rel: string, dir: boolean }[], query: string }} data
- * @param {(c: Ctl | null) => void} keep запомнить поток, чтобы его можно было остановить; null — ответ получен, поток больше не нужен.
- * @param {(m: string) => void} log сбой потока — строка в журнал (main.log)
- * @param {() => void} [tick] поток продвинулся (сообщение progress у поиска в тексте)
- * @returns {Promise<any>} ответ потока; null — поток остановлен или упал
+ * @param {(c: Ctl | null) => void} keep remember the thread so it can be stopped; null means the answer arrived and the thread is no longer needed.
+ * @param {(m: string) => void} log a thread failure is a line in the journal (main.log)
+ * @param {() => void} [tick] the thread advanced (the progress message of the text search)
+ * @returns {Promise<any>} the thread's answer; null if the thread was stopped or crashed
  */
 function inWorker(data, keep, log, tick = () => {}) {
   return new Promise((resolve) => {
     const w = new Worker(path.join(__dirname, 'search-worker.js'), { workerData: data });
     const name = `поток ${data.mode === 'list' ? 'списка файлов' : 'поиска в тексте'}`;
-    // Номера git потока знает и главный процесс (t463): поток упал или завис — git, sh и sleep гасятся по снимку после его выхода.
+    // The main process also knows the thread's git pids (t463): if the thread crashed or hung, git, sh and sleep are killed from a snapshot after it exits.
     const k = watchKids(w, log, name);
-    // Поток записан в общий список потоков диска (t482): выход программы ждёт его до END_MS, а застрявший — процесс гасит себя сам.
+    // The thread is recorded in the shared list of disk threads (t482): the app exit waits for it up to END_MS, and the process kills itself over a stuck one.
     const mark = diskThread(w, data.root);
-    // Чтение диска, которое поток бросил по сроку, держит поток пула libuv, а terminate его не освобождает (t463, ревью Codex).
-    // Пока такое чтение не вернулось, поток не гасится: по его выходу (gone) видно, что пул свободен.
+    // A disk read that the thread abandoned at the deadline holds a libuv pool thread, and terminate does not release it (t463, Codex review).
+    // While such a read has not returned, the thread is not killed: its exit (gone) shows that the pool is free.
     let held = false;
     let jobDone = false;
     let out = false;
@@ -45,7 +45,7 @@ function inWorker(data, keep, log, tick = () => {}) {
       if (k.take(r)) return;
       if (r && r.progress) { tick(); return; }
       if (r && r.readdirBack) { back = true; out = false; if (jobDone) finish(); return; }
-      // stopped: git погашен; обход мог застрять в чтении — тогда поток держим до его ответа (held), а он придёт, когда чтение вернётся.
+      // stopped: git is killed; the walk may have stuck in a read, in which case we hold the thread until its answer (held), which comes when the read returns.
       if (r && r.stopped) { end(null); if (!held) finish(); return; }
       jobDone = true;
       out = !!(r && r.pending) && !back;
@@ -56,46 +56,46 @@ function inWorker(data, keep, log, tick = () => {}) {
     w.on('exit', () => end(null));
   });
 }
-/** Остановить поток диска: terminate, и не вышел за END_MS — застрял в вызове диска (t486). @param {Worker} w */
+/** Stop a disk thread: terminate, and if it did not exit within END_MS it is stuck in a disk call (t486). @param {Worker} w */
 const drop = (w) => { w.terminate().catch(() => {}); diskEnding(w); };
 /** @typedef {{ w: Worker, kidsDone: Promise<void>, gone: Promise<void>, hold: () => void, out: () => boolean, mark: () => void }} Ctl
- *  gone — поток вышел; hold — не гасить поток на stopped, ждать, пока он доделает работу; out — его брошенное чтение ещё не вернулось;
- *  mark — поток застрял в вызове диска: выход программы его не ждёт (t482) */
+ *  gone means the thread exited; hold means do not kill the thread on stopped but wait until it finishes its work; out means its abandoned read has not returned yet;
+ *  mark means the thread is stuck in a disk call: the app exit does not wait for it (t482) */
 
 /**
- * Застрявшие чтения диска (t463) записаны в exec-worker (diskThread, mark), а не здесь: этот модуль забывается вместе с окном (forget, t485).
- * Пока застрявшее чтение не вернулось, новое не начинается ни в одной папке (условие ревью Codex: висящее чтение в процессе одно):
- * каждый следующий обход или поиск в тексте по зависшему месту занял бы ещё один поток пула, на четвёртом встали бы fs всех окон.
+ * Stuck disk reads (t463) are recorded in exec-worker (diskThread, mark), not here: this module is forgotten together with the window (forget, t485).
+ * While a stuck read has not returned, a new one does not start in any folder (a Codex review condition: there is one hanging read per process):
+ * every next walk or text search over the hung place would occupy one more pool thread, and on the fourth the fs of all windows would stop.
  */
 
 /**
- * Остановить поток списка: сначала он гасит свой git (сообщение stop, ответ stopped — inWorker завершает поток), через STOP_MS — terminate.
- * Выход программы ждёт и остановку, и гашение недогашенного по снимку (kidsDone, t463). Ответ stopped — git уже погашен потоком:
- * дальше выход не ждёт, даже если поток держит чтение диска (hold) и выйдет только после его ответа.
+ * Stop the list thread: first it kills its own git (the stop message, the stopped answer, and inWorker finishes the thread), after STOP_MS comes terminate.
+ * The app exit waits both for the stop and for killing leftovers from the snapshot (kidsDone, t463). The stopped answer means git is already killed by the thread:
+ * the exit does not wait further, even if the thread holds a disk read (hold) and exits only after its answer.
  * @param {Ctl} c @param {(m: string) => void} log
  */
 function quit(c, log) {
   const w = c.w;
-  // Окно закрыли — поток останавливается с этой минуты (t485): новое окно сначала дождётся его выхода, а не вышел — не начнёт второй обход.
+  // When the window is closed, the thread stops from that moment (t485): a new window first waits for its exit, and if it has not exited, does not start a second walk.
   diskEnding(w);
   hold(Promise.race([c.kidsDone, new Promise((r) => w.on('message', (m) => { if (m && m.stopped) r(undefined); }))]));
   const t = setTimeout(() => { log(`поток списка файлов не ответил на остановку за ${STOP_MS} мс — завершаю, его git погашу по снимку`); drop(w); }, STOP_MS);
   if (t.unref) t.unref();
   w.once('exit', () => clearTimeout(t));
-  // Ответил stopped — git погашен; поток, который держит чтение диска (hold), живёт дальше до его ответа.
+  // After the stopped answer git is killed; a thread that holds a disk read (hold) lives on until that read answers.
   w.on('message', (m) => { if (m && m.stopped) clearTimeout(t); });
   w.postMessage({ stop: true });
 }
 
-/** Список файлов для поиска живёт столько после того, как собран: набор букв подряд не перечитывает папку, а новый файл найдётся через несколько секунд. */
+/** The file list for search lives this long after it is built: typing letters in a row does not re-read the folder, and a new file is found after a few seconds. */
 const LIST_TTL_MS = 15000;
-/** Поиск в тексте дольше этого — строка журнала называет этапы и долгие файлы (t585); быстрый поиск — строка как раньше. */
+/** A text search longer than this gets a journal line naming the stages and slow files (t585); a fast search gets the line as before. */
 const SLOW_LOG_MS = 3000;
 
 /**
- * Хвост строки журнала у медленного поиска в тексте (t585): на каком этапе ушло время.
- * Как читать: медиана на файл высокая, а максимум близок к ней — медленно всё (антивирус на открытии, занятый пул libuv, ЦП);
- * назван файл дольше 1 с — держал он; список долгий — git или обход.
+ * The tail of the journal line for a slow text search (t585): at which stage the time went.
+ * How to read it: if the per-file median is high and the maximum is close to it, everything is slow (an antivirus on open, a busy libuv pool, the CPU);
+ * if a file is named as longer than 1 s, it held things up; if the list is slow, it is git or the walk.
  * @param {{ fresh: boolean, listMs: number, stages?: Record<string, number>, textMs: number,
  *   r: { ms: number, prof?: { p50: number, p95: number, max: number, sum: Record<string, number>, slow: { rel: string, ms: number, step: string }[], slowN: number, elu: number } } }} a
  */
@@ -114,8 +114,8 @@ function slowTail(a) {
   return ` — медленно: ${parts.join('; ')}`;
 }
 /**
- * Сколько поиск ждёт список файлов (t466 д): git — до GIT_MS, потом обход — до LIMITS.walkMs, и 15 с на разбор путей. Сам поток держит эти пределы;
- * этот срок — на случай, когда поток завис там, где своих пределов нет (зависший вызов диска вне обхода). Дольше — поток останавливается, поиск — ошибка.
+ * How long the search waits for the file list (t466 d): git up to GIT_MS, then the walk up to LIMITS.walkMs, and 15 s for parsing paths. The thread itself holds these limits;
+ * this deadline is for the case when the thread hung where it has no limits of its own (a hung disk call outside the walk). Beyond it, the thread is stopped and the search is an error.
  */
 const LIST_MS = tree.GIT_MS + tree.LIMITS.walkMs + 15000;
 
@@ -124,23 +124,23 @@ const shell = () => require('electron').shell;
 /** @param {{ project: { path: string }, log: (m: string) => void, settings: { get: () => any, set: (v: any) => any } }} ctx */
 module.exports = (ctx) => {
   const root = ctx.project.path;
-  /** Ключ проекта в openIn (t525): «панель открыта» у каждого проекта своя, мешок ctx.settings один на программу. На Windows без разницы в регистре. */
+  /** The project key in openIn (t525): "panel open" is per project, while the ctx.settings bag is one for the whole app. On Windows letter case does not matter. */
   const key = root ? (process.platform === 'win32' ? path.resolve(root).toLowerCase() : path.resolve(root)) : '';
-  /** Номер последнего поиска: новый запрос из окна отменяет прежний. */
+  /** The number of the last search: a new request from the window cancels the previous one. */
   let gen = 0;
   /**
-   * Список файлов для поиска. at — когда собран; 0 — поток ещё собирает: тогда и новый поиск, и «Обновить» ждут его, второй обход не запускается (t454:
-   * обход дольше LIST_TTL_MS запускал следующий рядом, пять поисков — пять живых обходов). null в p — поток списка остановлен или упал.
-   * stale — нажали «Обновить», пока поток собирал (t469): этот список поиск не берёт, собирает следующий.
+   * The file list for search. at is when it was built; 0 means the thread is still building: then both a new search and "Refresh" wait for it, and a second walk does not start (t454:
+   * a walk longer than LIST_TTL_MS started the next one alongside, so five searches meant five live walks). A null p means the list thread was stopped or crashed.
+   * stale means "Refresh" was pressed while the thread was building (t469): the search does not take this list and builds the next one.
    * @type {{ at: number, stale?: boolean, p: Promise<{ entries: { rel: string, dir: boolean }[], git: boolean, cut?: 'max' | 'time' | null, seen?: number } | null> } | null}
    */
   let list = null;
   let stopped = false;
-  /** Поток поиска в тексте, который идёт сейчас. @type {Worker | null} */
+  /** The text search thread that is running now. @type {Worker | null} */
   let worker = null;
   const halt = () => { if (worker) { const w = worker; worker = null; drop(w); } };
   /**
-   * Поток, который собирает список, — не больше одного. Новый запрос его не останавливает — список общий для запросов подряд; останавливает stop().
+   * The thread that builds the list: at most one. A new request does not stop it, since the list is shared by consecutive requests; stop() stops it.
    * @type {Set<Ctl>}
    */
   const listers = new Set();
@@ -149,13 +149,13 @@ module.exports = (ctx) => {
     let mine = null;
     /** @type {ReturnType<typeof setTimeout> | null} */
     let late = null;
-    // Обход — в общей очереди чтений диска (t481 в, е): окна, начавшие обход разом, и раскрытие папки ждут друг друга, а не висят каждое на своём чтении.
-    // Очередь держится до ответа потока или до срока LIST_MS; ответил pending — поток уже помечен, следующий в очереди получит отказ (diskStuck).
+    // The walk goes through the shared queue of disk reads (t481 v, e): windows that start a walk at once and a folder expansion wait for each other instead of each hanging on its own read.
+    // The queue is held until the thread answers or until the LIST_MS deadline; if it answered pending, the thread is already marked and the next in the queue gets a refusal (diskStuck).
     const run = diskTurn(() => {
       if (stopped) return Promise.resolve(null);
       const got = inWorker({ mode: 'list', root }, (c) => { if (c) listers.add(mine = c); else if (mine) listers.delete(mine); }, ctx.log);
-      // Срок списка (t466 д): поток не ответил за LIST_MS — строка в журнал, git потока гасится, поиск отвечает ошибкой.
-      // Сам поток застрял в вызове диска, который не прервать: он держится до ответа (hold), и до тех пор новый обход папки не начинается (mark).
+      // The list deadline (t466 d): if the thread did not answer within LIST_MS, a journal line is written, the thread's git is killed, and the search answers with an error.
+      // The thread itself is stuck in a disk call that cannot be interrupted: it is held until it answers (hold), and until then a new folder walk does not start (mark).
       const over = new Promise((r) => {
         late = setTimeout(() => {
           ctx.log(`список файлов не собран за ${LIST_MS / 1000} с — поиск ответил ошибкой, новый обход не начну, пока поток не ответит — ${root}`);
@@ -166,14 +166,14 @@ module.exports = (ctx) => {
       });
       got.then((r) => {
         if (late) clearTimeout(late);
-        // Брошенное чтение ещё не вернулось — папку не обходить заново, пока поток жив.
+        // The abandoned read has not returned yet, so do not walk the folder again while the thread is alive.
         if (r && r.pending && mine && mine.out()) mine.mark();
       });
       return Promise.race([got, over]);
     });
     const l = { at: 0, p: run.then((t) => {
       if ('value' in t) return t.value;
-      // Пока ждали очередь, чтение другого окна застряло или начат выход: обхода нет, поиск — ошибка.
+      // While we waited in the queue, another window's read got stuck or an exit began: there is no walk, and the search is an error.
       if ('stuck' in t) tellStuck(t.stuck, 'новый обход');
       return null;
     }) };
@@ -185,11 +185,11 @@ module.exports = (ctx) => {
     return l;
   };
   /**
-   * Поиск в тексте в потоке (t480 а). Своего срока у чтения файла нет: файл на зависшей или сетевой папке держал поиск навсегда.
-   * Срок — на отсутствие продвижения, а не на весь поиск (ревью 1011d): большая медленная папка читается дольше любого общего срока,
-   * и повтор давал ту же ошибку. Поток шлёт progress, пока прочитанные файлы прибавляются; молчит LIMITS.textIdleMs — поток помечен
-   * застрявшим и остановлен, ответ 'late', строка в журнал. Чтение, которое не вернулось, держит поток и после terminate; выход его не ждёт (t482).
-   * @param {number} my номер поиска @param {{ rel: string, dir: boolean }[]} entries @param {string} q
+   * The text search in a thread (t480 a). A file read has no deadline of its own: a file on a hung or network folder held the search forever.
+   * The deadline is for no progress, not for the whole search (review 1011d): a large slow folder takes longer than any overall deadline,
+   * and a retry gave the same error. The thread sends progress while the count of read files grows; if it is silent for LIMITS.textIdleMs, the thread is marked
+   * stuck and stopped, the answer is 'late', and a journal line is written. A read that did not return holds the thread even after terminate; the exit does not wait for it (t482).
+   * @param {number} my the search number @param {{ rel: string, dir: boolean }[]} entries @param {string} q
    * @returns {Promise<any>}
    */
   const inText = (my, entries, q) => {
@@ -215,21 +215,21 @@ module.exports = (ctx) => {
       return 'late';
     });
   };
-  /** Строка «папка не отвечает» — одна на каждое застрявшее чтение, а не на каждую букву поиска. @type {Promise<void> | null} */
+  /** The "folder does not answer" line: one per stuck read, not one per search letter. @type {Promise<void> | null} */
   let toldStuck = null;
-  /** Застрявшее чтение — строка в журнал, один раз на него. @param {{ root: string, gone: Promise<void> }} s @param {string} what */
+  /** A stuck read gets a journal line, once per read. @param {{ root: string, gone: Promise<void> }} s @param {string} what */
   const tellStuck = (s, what) => { if (toldStuck !== s.gone) { toldStuck = s.gone; ctx.log(`папка не отвечает — прежнее чтение не вернулось (${s.root}), ${what} не начинаю — ${root}`); } };
 
-  /** Путь из окна → полный путь внутри проекта; отказ — в журнал. @param {unknown} p */
+  /** A path from the window becomes a full path inside the project; a refusal goes to the journal. @param {unknown} p */
   const resolve = async (p) => {
     const r = await tree.resolveIn(root, p);
     if ('error' in r && r.error === 'outside') ctx.log(`путь вне папки проекта — отказ: ${r.path}`);
     return r;
   };
   /**
-   * Чтение диска по команде из окна (t490, t493): проверка пути (realpath), содержимое папки, stat файла — под тем же правилом, что обход и поиск в тексте.
-   * Одно чтение за раз на весь процесс; не вернулось за LIMITS.dirMs — застряло, и до его ответа диск не читается ни в одном окне: ответ 'stuck'.
-   * @param {string} p путь из окна @param {() => Promise<any>} fn @param {string} what что отменено — для журнала
+   * A disk read on a command from the window (t490, t493): the path check (realpath), the folder contents, the file stat, under the same rule as the walk and the text search.
+   * One read at a time for the whole process; if it did not return within LIMITS.dirMs, it is stuck, and until it answers the disk is not read in any window: the answer is 'stuck'.
+   * @param {string} p a path from the window @param {() => Promise<any>} fn @param {string} what what was canceled, for the journal
    */
   const onDisk = async (p, fn, what) => {
     let d;
@@ -241,8 +241,8 @@ module.exports = (ctx) => {
     return { error: 'stuck', path: p, why: 'папка не отвечает' };
   };
 
-  // Записи openIn удалённых и переименованных проектов (t1196, d210): при старте плагина. Нет папки проекта, а папка выше есть — запись лишняя;
-  // нет и папки выше (диск отключён) и свой ключ — не трогаем. Пустой openIn при старом общем open открыл бы все проекты (t547) — тогда не чистим.
+  // The openIn entries of deleted and renamed projects (t1196, d210) are cleaned at plugin start. If the project folder is missing but the folder above exists, the entry is redundant;
+  // if the folder above is missing too (a disconnected disk) and the key is its own, we leave it. An empty openIn with the old shared open would open all projects (t547), so then we do not clean.
   try {
     const s = ctx.settings.get();
     const all = s && s.openIn && typeof s.openIn === 'object' && !Array.isArray(s.openIn) ? s.openIn : null;
@@ -262,7 +262,7 @@ module.exports = (ctx) => {
       if (!root) return { error: 'noProject' };
       if (cmd === 'list') {
         const p = args[0] || '';
-        // Корень не нашёлся — нет самой папки проекта (t861): так и сказать, а не «нет файла» с пустым путём.
+        // The root was not found, meaning the project folder itself is missing (t861): say so, instead of "no file" with an empty path.
         return onDisk(p, async () => { const r = await resolve(p); return 'error' in r ? (!p && r.error === 'noFile' ? { error: 'noRoot', path: root } : r) : tree.listDir(r.full); }, 'раскрытие папки');
       }
       if (cmd === 'open') {
@@ -302,13 +302,13 @@ module.exports = (ctx) => {
         const q = typeof args[0] === 'string' ? args[0].slice(0, 200) : '';
         const text = !!(args[1] && args[1].text);
         const old = () => !list || (list.at && (list.stale || performance.now() - list.at > LIST_TTL_MS));
-        // Сроки этапов для журнала (t585): ожидание списка, поток поиска в тексте целиком.
+        // Stage timings for the journal (t585): the list wait and the whole text search thread.
         const t0 = performance.now();
-        // Список ещё собирает прошлый поиск (at === 0) — ждать придётся, подпись «готовый» в журнале была бы неверной (t1195, d227).
+        // A previous search is still building the list (at === 0), so we have to wait, and the "ready" label in the journal would be wrong (t1195, d227).
         let fresh = old() || !!(list && !list.at);
         if (old()) {
-          // Прежнее чтение диска не вернулось (t463): новый обход не начинается — поиск идёт по прежнему списку, а без него отвечает ошибкой.
-          // Застрявший поток уже есть — отказ сразу; нет — дожидаемся останавливаемых (до END_MS): не вышел — застрял (t485 — окно закрыли и открыли снова).
+          // The previous disk read has not returned (t463): a new walk does not start, so the search uses the previous list, and without one it answers with an error.
+          // If a stuck thread already exists, refuse at once; otherwise we wait for the stopping ones (up to END_MS): one that did not exit is stuck (t485, the window was closed and opened again).
           const s = await diskStuck();
           if (cancelled()) return { cancelled: true };
           if (s) {
@@ -319,7 +319,7 @@ module.exports = (ctx) => {
         }
         let l = /** @type {NonNullable<typeof list>} */ (list);
         let got = await l.p;
-        // «Обновить» во время обхода (t469): обход мог не увидеть новый файл — дождались его и сразу собираем ещё раз, по очереди, а не рядом.
+        // "Refresh" during a walk (t469): the walk may have missed a new file, so we waited for it and build once more at once, in turn and not alongside.
         if (got && l.stale && !cancelled()) {
           const s = await diskStuck();
           if (cancelled()) return { cancelled: true };
@@ -330,14 +330,14 @@ module.exports = (ctx) => {
           }
         }
         const listMs = Math.round(performance.now() - t0);
-        // Поток списка остановлен (окно закрыли) или упал — пустой ответ не запоминается.
+        // The list thread was stopped (the window was closed) or crashed, and the empty answer is not remembered.
         if (!got) { if (list === l) list = null; return cancelled() ? { cancelled: true } : { error: 'searchFailed' }; }
         if (cancelled()) return { cancelled: true };
-        // Папки проекта нет (t861): «Ничего не найдено» было бы неправдой. Список не запоминается — вернётся папка, следующий поиск её обойдёт.
+        // The project folder is missing (t861): "Nothing found" would be untrue. The list is not remembered, so when the folder returns, the next search walks it.
         if (got.missing) { if (list === l) list = null; return { error: 'noRoot', path: root }; }
         const { entries, git, cut } = got;
-        // Поиск в тексте тоже читает диск: пока прежнее чтение не вернулось, новый не начинается (t486) — иначе каждый поиск по зависшему файлу
-        // занимал бы ещё один поток пула libuv.
+        // The text search reads the disk too: while the previous read has not returned, a new one does not start (t486); otherwise every search over a hung file
+        // would occupy one more libuv pool thread.
         if (text) {
           const s = await diskStuck();
           if (cancelled()) return { cancelled: true };
@@ -353,16 +353,16 @@ module.exports = (ctx) => {
         if (text) ctx.log(`поиск в тексте: ${q.length} знаков, файлов ${r.files}, находок ${r.items.length}${r.more ? '+' : ''}, ${r.ms} мс${git ? ', по git ls-files' : ''}, прочитано ${mb(r.read || 0)} МБ`
           + `${r.textCut ? ` — остановлен на пределе ${mb(r.cap)} МБ` : ''}${cut ? ', список файлов неполный' : ''}`
           + slowTail({ fresh, listMs, stages: got.stages, textMs, r }));
-        // Почему список неполный (t1195, d188, d190): папка не ответила, git не уложился в срок и список собран обходом, или предел числа записей / времени.
+        // Why the list is incomplete (t1195, d188, d190): a folder did not answer, git missed its deadline and the list was built by a walk, or the entry-count / time limit was hit.
         const cutWhy = !cut ? null : typeof got.hung === 'string' ? 'hung' : (!git && got.noIgnore === 'timeout') ? 'git' : cut;
         return { items: r.items, more: r.more, files: r.files, ms: r.ms, git, max: tree.MAX_HITS, cut: cut || null, cutWhy, textCut: !!r.textCut, read: r.read || 0 };
       }
-      // Обновить — список для поиска собрать заново при следующем поиске. Поток ещё собирает — второй обход рядом не запускается (t454),
-      // список помечается stale: поиск дождётся этого обхода и соберёт следующий (t469). Чтение папки застряло — прежний список остаётся до его ответа (t463).
+      // Refresh: rebuild the search list at the next search. If the thread is still building, a second walk alongside does not start (t454),
+      // and the list is marked stale: the search waits for that walk and builds the next one (t469). If a folder read is stuck, the previous list stays until it answers (t463).
       if (cmd === 'refresh') { if (list && !diskThreads().stuck) { if (list.at) list = null; else list.stale = true; } return {}; }
-      // Старое общее open — только пока openIn пуст: одноразовый переход со старого вида (t547). Дальше проекта нет в openIn — панель закрыта.
+      // The old shared open counts only while openIn is empty: a one-time move from the old format (t547). After that, a project absent from openIn has its panel closed.
       if (cmd === 'state') { const s = ctx.settings.get(); const o = s.openIn && typeof s.openIn === 'object' ? s.openIn : {}; return { open: Object.keys(o).length ? Object.hasOwn(o, key) && !!o[key] : !!s.open }; }
-      // set заменяет весь мешок (t502): прежние поля сливаются, иначе второе поле пропадало бы при каждом setState.
+      // set replaces the whole bag (t502): the previous fields are merged, otherwise a second field would vanish on every setState.
       if (cmd === 'setState') {
         const s = ctx.settings.get();
         ctx.settings.set({ ...s, openIn: { ...(s.openIn && typeof s.openIn === 'object' ? s.openIn : {}), [key]: !!(args[0] && args[0].open) } });
