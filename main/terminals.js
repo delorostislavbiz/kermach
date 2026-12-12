@@ -1071,7 +1071,7 @@ function* watchersOf(sid) {
 }
 
 /**
- * Терминалы проекта у демона, по времени открытия. ms — срок ответа (t1999, вызовы плагинов); без него ждём, как раньше.
+ * A project's terminals at the daemon, by opening time. ms is the answer deadline (t1999, plugin calls); without it we wait as before.
  * @param {import('../daemon/client').DaemonClient} c @param {string} id @param {number} [ms]
  */
 async function projectSessions(c, id, ms) {
@@ -1081,18 +1081,18 @@ async function projectSessions(c, id, ms) {
 }
 
 /**
- * Живой терминал любого проекта, в котором идёт разговор Claude или Codex с этим номером (t768, t778), или undefined.
- * Демон держит в list только живые терминалы. @param {any} d клиент демона @param {string} id
+ * A live terminal of any project in which a Claude or Codex conversation with this number is running (t768, t778), or undefined.
+ * The daemon keeps only live terminals in list. @param {any} d the daemon client @param {string} id
  */
 async function runningConversation(d, id) {
   return (await d.request('list')).sessions.find((/** @type {any} */ s) => s.meta && (s.meta.claudeSessionId === id || s.meta.codexSessionId === id));
 }
 
 /**
- * Вкладки проекта из файла без живого терминала — запустить заново, по одной. Новый терминал встаёт в файле на место старого.
- * Claude без разговора на диске (в нём не написали ни одного сообщения, или Claude стёр старый разговор) — новый разговор
- * в этой же вкладке, во вкладке строка «прежний разговор не найден, начат новый» (t165, решение пользователя 04.10 — «Б»).
- * Прежний номер остаётся в main.log: если разговор на самом деле был, его можно продолжить руками (claude --resume).
+ * The project's tabs from the file without a live terminal are started again, one by one. A new terminal takes the old one's place in the file.
+ * A Claude with no conversation on disk (no message was written in it, or Claude erased the old conversation) starts a new conversation
+ * in the same tab, with the line "the previous conversation was not found, a new one started" in the tab (t165, the user's decision of 04.10, option B).
+ * The previous number stays in main.log: if the conversation did exist, it can be continued by hand (claude --resume).
  * @param {Ctx} c @param {import('../daemon/client').DaemonClient} d @param {{ id: string, path: string }} p @param {number} cols @param {number} rows
  */
 async function revive(c, d, p, cols, rows) {
@@ -1100,50 +1100,50 @@ async function revive(c, d, p, cols, rows) {
   const dead = tabs.load(c.dataDir, p.id, c.log).tabs.filter((t) => !live.has(t.sid));
   const left = reviveLeft.get(p.id) || new Set();
   for (const t of dead) {
-    // Закрыли, пока ждала очереди (t192): term:close убрал её из left — терминал не запускается.
+    // Closed while waiting in the queue (t192): term:close removed it from left, so the terminal is not started.
     if (!left.has(t.sid)) continue;
-    /** Номер, занятый этой вкладкой в launching (t787). @type {{ title: string, project: string, sid: string } | null} */
+    /** The number held by this tab in launching (t787). @type {{ title: string, project: string, sid: string } | null} */
     let held = null;
     let heldId = '';
-    /** Файл MCP-серверов, записанный для этой вкладки (t1342): терминал его не взял — удаляется в finally (держатель запуска снимает вложенный finally, t1353). */
+    /** The MCP servers file written for this tab (t1342): if the terminal did not take it, it is deleted in finally (the launch holder is released by the nested finally, t1353). */
     let mcpFile = '';
     try {
       const kind = kindOf({ meta: { kind: t.kind } });
-      // Имя для других сессий, вернувшееся темой (t2005), — не заголовок: иначе tabName припишет проект ещё раз.
+      // A name for other sessions that came back as a theme (t2005) is not a title: otherwise tabName would add the project once more.
       const name = titleOf({ ...t, meta: { kind } }, p.path);
-      // Claude на кредитах (t1357) — тот же номер разговора: обёртка продолжает его claude -p --resume.
+      // Claude on credits (t1357) has the same conversation number: the wrapper continues it with claude -p --resume.
       const cl = kind === 'claude' || kind === 'credits';
       if (cl && !t.claudeSessionId) { notices.set(t.sid, i18n.t('term.noConversationId', 'У вкладки «{name}» нет номера разговора — запустить её заново нельзя.', { name })); continue; }
       const noConv = cl && !hasConversation(t.claudeSessionId || '');
-      // Запуск от плагина (t253) — те же аргументы, папка и окружение; первое сообщение не повторяется.
+      // A launch from a plugin (t253) has the same arguments, folder and environment; the first message is not repeated.
       let saved = null;
       if (t.extra) { try { saved = JSON.parse(t.extra); } catch {} }
-      if (saved && saved.cwd && alive.isNet(p.path)) await alive.state(p.path); // как в openTab (t1300)
-      // Вкладка «Продолжить» общей автоматизации (t1937): пометку auto пишет только checkExtra — папка снова сверяется autoCwd.
+      if (saved && saved.cwd && alive.isNet(p.path)) await alive.state(p.path); // as in openTab (t1300)
+      // A shared automation's "Continue" tab (t1937): only checkExtra writes the auto mark, and the folder is checked again by autoCwd.
       const ex = checkExtra(kind, saved ? { args: saved.args, cwd: saved.cwd, env: saved.env, mcp: saved.mcp, ...(saved.auto === true ? { [AUTO_DIR]: saved.cwd } : {}), ...(saved.link === true ? { [LINK_DIR]: saved.cwd } : {}) } : undefined, p);
       if ('error' in ex) { notices.set(t.sid, i18n.t('term.reopenFail', 'Не запустить заново: {why}', { why: ex.error })); continue; }
       mcpFile = mcpFileOf(ex.mcpArgs);
-      // Держатель до конца запуска (t1353): ниже ожидания, а соседний терминал с тем же файлом может выйти.
+      // The holder lasts until the end of the launch (t1353): it is below the waits, and a neighbouring terminal with the same file may exit.
       const hold = mcpHold(mcpFile);
       try {
-        // Codex, продолженный плагином (t768), — тот же разговор через codex resume; журнал удалили — новый разговор, как у Claude.
+        // A Codex continued by a plugin (t768) is the same conversation through codex resume; if the journal was deleted, it is a new conversation, as for Claude.
         const cxId = kind === 'codex' && t.codexSessionId && UUID_RE.test(t.codexSessionId) ? t.codexSessionId : '';
         const cxGone = !!cxId && !hasConversation(cxId, 'codex', ex.x && ex.x.env);
         const resumeId = cl ? (noConv ? undefined : t.claudeSessionId) : cxId && !cxGone ? cxId : undefined;
-        // Агент Claude (t251) — тот же, с тем же режимом, что при открытии: файл агента могли изменить или удалить, вкладка от этого не меняется.
-        // Вкладка с подтверждениями без агента (t1904): agentMode без agent — тот же --permission-mode.
+        // The Claude agent (t251) is the same one with the same mode as at opening: the agent file could have been changed or deleted, and the tab does not change because of it.
+        // A tab with confirmations and no agent (t1904): agentMode without agent gives the same --permission-mode.
         const agName = t.agent && agents.agentNameOk(t.agent) ? t.agent : '';
         const agMode = t.agentMode && /^(default|acceptEdits|plan)$/.test(t.agentMode) ? t.agentMode : '';
         const ag = kind === 'claude' && (agName || agMode) ? { name: agName, mode: agMode } : null;
-        // Без вопросов о разрешениях (t851) — как вкладку открыли, а не по нынешней настройке проекта. Запрет в настройках Claude — обычный Claude и строка во вкладке.
+        // Without permission questions (t851): as the tab was opened and not by the project's current setting. A ban in the Claude settings gives an ordinary Claude and a line in the tab.
         const byOff = cl && t.bypass === '1' ? bypassOff(p.path) : '';
         const bypass = cl && t.bypass === '1' && !byOff;
-        // Своё окно контекста (t2081) — только у вкладки Claude по подписке и не у вкладки карты.
+        // The own context window (t2081) applies only to a Claude tab on a subscription and not to a card's tab.
         const win = kind === 'claude' && !isCardExtra(saved) && ctxWinOk(t.ctxWin) ? String(t.ctxWin) : '';
         const how = launchWith(kind, resumeId, d.hooksSettings, ex.x, '', ag, kind === 'codex' ? await codexPrep(d, (ex.x && ex.x.cwd) || p.path) : [], bypass, tabName(p.path, name), ex.mcpArgs, win);
         if ('error' in how) { notices.set(t.sid, how.error); continue; }
-        // Разговор уже идёт — в соседней вкладке, запущенной этим же revive, или в другом проекте (t778): второй процесс испортил бы журнал.
-        // Номер запускает соседнее окно прямо сейчас (t787) — в list демона его ещё нет.
+        // The conversation is already running, in a neighbouring tab started by this same revive or in another project (t778): a second process would corrupt the journal.
+        // A neighbouring window is starting the number right now (t787), and it is not yet in the daemon's list.
         if (resumeId) {
           /** @type {any} */
           let busy = launching.get(resumeId);
@@ -1162,13 +1162,13 @@ async function revive(c, d, p, cols, rows) {
         try {
           const s = (await d.request('create', {
             file: how.file, args: how.args, cwd: (ex.x && ex.x.cwd) || p.path, env: browserCli.envFor(p, how.env), cols, rows, project: p.path,
-            // Тема — от прежнего разговора: новому её не переносить, вкладка снова «Claude 2», пока Claude не напишет свою.
+            // The theme belongs to the previous conversation: it is not carried over to the new one, and the tab is "Claude 2" again until Claude writes its own.
             title: t.title, color: t.color, icon: t.icon, autoTitle: noConv || cxGone || isTabNameEcho(p.path, t.autoTitle) ? '' : t.autoTitle, titleManual: t.titleManual === '1',
-            // Скрытая вкладка и её журнал (t1059) — как при открытии.
+            // A hidden tab and its journal (t1059), as at opening.
             meta: { ...how.meta, ...(t.hidden === '1' ? { hidden: '1' } : {}), ...(t.warm === '1' ? { warm: '1' } : {}), ...(win ? { ctxWin: win } : {}), ...(t.logPath ? { logPath: t.logPath } : {}) },
             wake: wakeOf(kind, String(how.meta.claudeSessionId || ''), d, ex, ag, bypass, tabName(p.path, name), p, win),
           })).session;
-          // Закрыли, пока шёл create: новый терминал гасим, в файл вкладок не пишем.
+          // Closed while create was running: we kill the new terminal and do not write it to the tabs file.
           if (mcpFile) mcpFiles.set(s.sid, mcpFile);
           if (!left.has(t.sid)) { abandoned.add(s.sid); try { await d.request('kill', { sid: s.sid }); } catch {} tabs.remove(c.dataDir, p.id, s.sid, c.log); exits.delete(s.sid); c.log(`вкладка ${name} в ${p.path} закрыта до запуска: терминал ${s.sid} остановлен`); continue; }
           tabs.replace(c.dataDir, p.id, t.sid, entryOf(s), c.log);
@@ -1203,23 +1203,23 @@ async function revive(c, d, p, cols, rows) {
 }
 
 /**
- * Новая вкладка проекта: терминал у демона, запись в файл вкладок; wc — окно, которое сразу подключается (term:create).
- * o — параметры от плагина (t253, checkExtra), { agent } от пункта агента Claude в меню «+» (t251) или ничего.
+ * A new project tab: a terminal at the daemon, and a record in the tabs file; wc is the window that connects at once (term:create).
+ * o are the parameters from a plugin (t253, checkExtra), { agent } from the Claude agent item of the "+" menu (t251), or nothing.
  * @param {{ id: string, path: string, bypass?: boolean }} p @param {any} kind @param {any} o @param {number} cols @param {number} rows
  * @param {import('electron').WebContents | null} wc
- * @param {{ bypass: boolean } | null} [human] вкладку открыл человек из окна (term:create, не плагин); bypass — пункт «Claude без вопросов о разрешениях» (t851)
- * @param {boolean} [follow] плагин при программе просит следовать настройке проекта (t852, followBypass)
- * @param {Record<string, string>} [more] поля meta от плагина: hidden и logPath (t1059, openFromPlugin)
+ * @param {{ bypass: boolean } | null} [human] the tab was opened by the person from a window (term:create, not a plugin); bypass is the "Claude without permission questions" item (t851)
+ * @param {boolean} [follow] a plugin with the program asks to follow the project setting (t852, followBypass)
+ * @param {Record<string, string>} [more] the meta fields from a plugin: hidden and logPath (t1059, openFromPlugin)
  * @returns {Promise<{ session: any } | { error: string }>}
  */
 async function openTab(p, kind, o, cols, rows, wc, human, follow, more) {
   const c = /** @type {Ctx} */ (ctx);
   if (!Object.prototype.hasOwnProperty.call(KINDS, kind) && !agentOf(kind)) return { error: `неизвестный вид терминала: ${kind}` };
-  // Сетевой проект с cwd, ответа папки ещё нет: checkExtra отказал бы «не отвечает» живой папке (t1300).
+  // A network project with a cwd and no answer from the folder yet: checkExtra would refuse a live folder with "does not respond" (t1300).
   if (o && o.cwd && alive.isNet(p.path)) await alive.state(p.path);
   const ex0 = checkExtra(kind, o, p);
   if ('error' in ex0) return ex0;
-  // Файл MCP-серверов держится до конца запуска (t1353): ниже ожидания, а соседний терминал с тем же файлом может выйти.
+  // The MCP servers file is held until the end of the launch (t1353): it is below the waits, and a neighbouring terminal with the same file may exit.
   const hold = mcpHold(mcpFileOf(ex0.mcpArgs));
   try {
     return await openTabHeld(c, p, kind, o, ex0, cols, rows, wc, human, follow, more);
@@ -1229,20 +1229,20 @@ async function openTab(p, kind, o, cols, rows, wc, human, follow, more) {
 }
 
 /**
- * Остаток openTab после checkExtra (t1353): файл MCP-серверов держит mcpHold в openTab, на любом выходе его снимает openTab.
- * @param {Ctx} c @param {{ id: string, path: string, bypass?: boolean }} p @param {any} kind @param {any} o @param {any} ex0 итог checkExtra
+ * The rest of openTab after checkExtra (t1353): the MCP servers file is held by mcpHold in openTab, and openTab releases it on any exit.
+ * @param {Ctx} c @param {{ id: string, path: string, bypass?: boolean }} p @param {any} kind @param {any} o @param {any} ex0 the result of checkExtra
  * @param {number} cols @param {number} rows @param {import('electron').WebContents | null} wc
  * @param {{ bypass: boolean } | null} [human] @param {boolean} [follow] @param {Record<string, string>} [more]
  * @returns {Promise<{ session: any } | { error: string }>}
  */
 async function openTabHeld(c, p, kind, o, ex0, cols, rows, wc, human, follow, more) {
-  // Без вопросов о разрешениях (t851): пункт меню или настройка проекта — только у вкладки Claude, открытой человеком. Вкладки плагинов — без режима,
-  // кроме плагина при программе с followBypass (t852, агенты «Роадмапа»): он следует настройке проекта, сам режим не включает.
-  // Запрет в настройках Claude: пункт меню — отказ, настройка — обычный Claude и строка во вкладке.
+  // Without permission questions (t851): the menu item or the project setting applies only to a Claude tab opened by a person. Plugin tabs have no mode,
+  // except a plugin with the program that has followBypass (t852, the Roadmap card agents): it follows the project setting and does not turn the mode on itself.
+  // A ban in the Claude settings: a menu item is refused, and a setting gives an ordinary Claude and a line in the tab.
   let bypass = false;
   let byOff = '';
   if (human && human.bypass && kind !== 'claude') return { error: i18n.t('term.bypassOnlyClaude', 'без вопросов о разрешениях — только у вкладки Claude') };
-  // Claude на кредитах (t1357) следует настройке проекта, как Claude: в -p спросить «можно?» некому.
+  // Claude on credits (t1357) follows the project setting like Claude: in -p there is nobody to ask "may I?".
   if (ex0.ask && human && human.bypass) return { error: 'вкладка с подтверждениями не может быть без вопросов о разрешениях' };
   if (!ex0.ask && (kind === 'claude' || kind === 'credits') && ((human && human.bypass) || ((human || follow) && p.bypass === true))) {
     byOff = bypassOff(p.path);
@@ -1254,8 +1254,8 @@ async function openTabHeld(c, p, kind, o, ex0, cols, rows, wc, human, follow, mo
   if (!r.c) return { error: r.error || 'нет связи с демоном' };
   const d = r.c;
   const k = lookOf(kind);
-  // Разговор уже идёт во вкладке любого проекта — второй процесс испортил бы его журнал (решение пользователя 14.10, t767).
-  // Или его запускает сейчас revive другого окна (t787): номер занят в launching до create.
+  // The conversation is already running in a tab of any project: a second process would corrupt its journal (the user's decision of 14.10, t767).
+  // Or revive of another window is starting it now (t787): the number is held in launching until create.
   /** @type {{ title: string, project: string, sid: string } | null} */
   let held = null;
   if (ex.resume) {
@@ -1277,12 +1277,12 @@ async function openTabHeld(c, p, kind, o, ex0, cols, rows, wc, human, follow, mo
 }
 
 /**
- * Остаток openTab после проверки номера (t787): запуск, файл вкладок, строка в main.log. Номер разговора держит launching, снимает openTab.
+ * The rest of openTab after the number check (t787): the launch, the tabs file, a line in main.log. The conversation number is held by launching and released by openTab.
  * @param {Ctx} c @param {import('../daemon/client').DaemonClient} d @param {{ id: string, path: string }} p @param {any} kind @param {any} o
- * @param {any} ex итог checkExtra и режим без вопросов о разрешениях (bypass, byOff — t851) @param {any} k lookOf(kind) @param {number} cols @param {number} rows @param {import('electron').WebContents | null} wc
+ * @param {any} ex the result of checkExtra and the mode without permission questions (bypass, byOff, t851) @param {any} k lookOf(kind) @param {number} cols @param {number} rows @param {import('electron').WebContents | null} wc
  */
 async function openTabRun(c, d, p, kind, o, ex, k, cols, rows, wc) {
-  // Заголовок — до запуска: из него и папки проекта имя вкладки Claude для других сессий (tabName, t1211).
+  // The title comes before the launch: from it and the project folder comes the Claude tab name for other sessions (tabName, t1211).
   let title;
   try {
     const live = await projectSessions(d, p.id);
@@ -1292,7 +1292,7 @@ async function openTabRun(c, d, p, kind, o, ex, k, cols, rows, wc) {
   if ('error' in how) return how;
   let s;
   try {
-    // Папка — в написании из списка проектов: по ней окно потом находит свои терминалы.
+    // The folder is in the spelling from the project list: the window later finds its terminals by it.
     s = (await d.request('create', {
       file: how.file, args: how.args, cwd: (ex.x && ex.x.cwd) || p.path, env: browserCli.envFor(p, how.env), cols, rows,
       project: p.path, title, color: k.color, icon: k.icon, meta: { ...how.meta, ...ex.more },
@@ -1302,7 +1302,7 @@ async function openTabRun(c, d, p, kind, o, ex, k, cols, rows, wc) {
     if (kind === 'codex') codexHintOnce(s.sid);
     if (ex.byOff) fresh.set(s.sid, bypassOffText(ex.byOff));
     if (wc) await attachTo(d, wc, s.sid, cols, rows);
-  } catch (err) { return { error: String(/** @type {any} */ (err).message || err) }; } // create упал — файл без терминала удалит openTab (mcpRelease держателя)
+  } catch (err) { return { error: String(/** @type {any} */ (err).message || err) }; } // If create fails, openTab deletes the file without a terminal (the holder's mcpRelease)
   tabs.add(c.dataDir, p.id, entryOf(s), c.log);
   const since = c.t0 ? `; от запуска ${Date.now() - c.t0} мс` : '';
   const agLog = `${ex.ag ? `${ex.ag.name ? `, агент ${ex.ag.name}` : ', с подтверждениями'}${ex.ag.mode && !ex.bypass ? ` (--permission-mode ${ex.ag.mode})` : ''}` : ''}${ex.bypass ? ', без вопросов о разрешениях (--dangerously-skip-permissions)' : ''}${ex.byOff ? `, без вопросов о разрешениях не включено: запрет в ${ex.byOff}` : ''}`;
@@ -1315,22 +1315,22 @@ async function openTabRun(c, d, p, kind, o, ex, k, cols, rows, wc) {
 }
 
 /**
- * Вкладка от главной части плагина (t256, ctx.openTab): окно проекта подхватит её по term:changed и покажет по term:show.
- * focus: false — term:show не шлётся, выбранная вкладка окна остаётся (t706: волна «Роадмапа» не уводит человека с его вкладки).
- * followBypass: true — вкладка Claude следует настройке проекта «без вопросов о разрешениях» (t852, агенты карт «Роадмапа»); только плагину при программе.
- * hidden: true — скрытая вкладка (t1059): терминал работает как обычный, окно её не рисует и на неё не переходит, пока не позовут showFromPlugin.
- * logPath — файл внутри папки проекта: демон пишет туда экран вкладки, когда терминал вышел или его закрыли.
- * mcp — имена MCP-серверов Claude (t1322, агенты карт): только они, файл серверов пишет ядро (checkExtra, mcpConfig).
- * ask: true — вкладка Claude с подтверждениями (t1904): --permission-mode default, без вопросов о разрешениях не запускается (checkExtra).
+ * A tab from a plugin's main part (t256, ctx.openTab): the project window picks it up by term:changed and shows it by term:show.
+ * focus: false means term:show is not sent and the window's selected tab stays (t706: a Roadmap wave does not pull the person away from his tab).
+ * followBypass: true means the Claude tab follows the project's "without permission questions" setting (t852, the Roadmap card agents); only for a plugin with the program.
+ * hidden: true means a hidden tab (t1059): the terminal works as an ordinary one, and the window does not draw it or switch to it until showFromPlugin is called.
+ * logPath is a file inside the project folder: the daemon writes the tab's screen there when the terminal exited or was closed.
+ * mcp are the Claude MCP server names (t1322, card agents): only those, and the core writes the servers file (checkExtra, mcpConfig).
+ * ask: true means a Claude tab with confirmations (t1904): --permission-mode default, and it does not launch without permission questions (checkExtra).
  * @param {{ id: string, path: string, bypass?: boolean }} p @param {any} o { kind, args, cwd, env, title, prompt, focus, agent, resume, followBypass, hidden, logPath, mcp, ask }
- * @param {{ core: boolean, task?: boolean }} [from] core — плагин из src\plugins (plugin-bridge.js builtIn); task — вкладку открывает kermach agent open (openAgentTask, t1760)
+ * @param {{ core: boolean, task?: boolean }} [from] core is a plugin from src\plugins (plugin-bridge.js builtIn); task means the tab is opened by kermach agent open (openAgentTask, t1760)
  */
 async function openFromPlugin(p, o, from) {
   if (!ctx) return { error: i18n.t('term.notReady', 'терминалы ещё не готовы') };
   if (!o || typeof o !== 'object') return { error: 'параметры вкладки: ждал объект' };
   const { kind, focus, followBypass, hidden, logPath, ...rest } = o;
-  delete rest[AUTO_DIR]; // папку вне проекта ставит только openAutoContinue (t1937), не параметры плагина
-  delete rest[LINK_DIR]; // и openLinkTerminal (t2188)
+  delete rest[AUTO_DIR]; // a folder outside the project is set only by openAutoContinue (t1937), not by a plugin's parameters
+  delete rest[LINK_DIR]; // and by openLinkTerminal (t2188)
   if (followBypass !== undefined && !(from && from.core)) return { error: i18n.t('term.followCore', 'Следовать настройке «без вопросов о разрешениях» могут только плагины при программе') };
   if (followBypass !== undefined && typeof followBypass !== 'boolean') return { error: 'followBypass: только true или false' };
   if (hidden !== undefined && typeof hidden !== 'boolean') return { error: 'hidden: только true или false' };
@@ -1354,8 +1354,8 @@ async function openFromPlugin(p, o, from) {
 }
 
 /**
- * «Продолжить» прогона общей автоматизации (t1937, d867): вкладка Claude в окне проекта p, но с папкой прогона dir (<данные>\automation-runs\…),
- * всегда с подтверждениями (ask), без «без вопросов». Зовёт только главная часть плагина automations напрямую (require), в мост плагинов не выведено.
+ * "Continue" of a shared automation run (t1937, d867): a Claude tab in the project window p, but with the run folder dir (<data>\automation-runs\…),
+ * always with confirmations (ask), never "without questions". It is called only by the automations plugin's main part directly (require), and is not exposed in the plugin bridge.
  * @param {{ id: string, path: string, bypass?: boolean }} p @param {{ dir: string, resume: string, title: string }} o
  * @returns {Promise<{ session: any } | { error: string }>}
  */
@@ -1365,8 +1365,8 @@ async function openAutoContinue(p, o) {
 }
 
 /**
- * «Открыть в терминале» из меню ссылки (t2188): вкладка «Терминал» в окне проекта p с папкой dir — и вне проекта (метка LINK_DIR, проверка linkCwd).
- * Зовёт только main.js (канал link:terminal) после linkPath и проверки папки; в мост плагинов не выведено. Окно подхватит вкладку и перейдёт на неё (term:show).
+ * "Open in terminal" from the link menu (t2188): a Terminal tab in the project window p with the folder dir, even outside the project (the LINK_DIR mark, the linkCwd check).
+ * It is called only by main.js (the link:terminal channel) after linkPath and the folder check; it is not exposed in the plugin bridge. The window picks the tab up and switches to it (term:show).
  * @param {{ id: string, path: string, bypass?: boolean }} p @param {string} dir @param {string} title
  * @returns {Promise<{ session: any } | { error: string }>}
  */
@@ -1381,8 +1381,8 @@ async function openLinkTerminal(p, dir, title) {
 }
 
 /**
- * Файл с заданием в папке проекта (t1611): доска не нужна, агент читает файл проекта без вопроса о разрешении.
- * Папки — по одной, с проверкой: ссылка увела бы запись за пределы проекта (как ownDir «Роадмапа», t556). Файл только новый (wx).
+ * A task file in the project folder (t1611): the board is not needed, and the agent reads a project file without a permission question.
+ * The folders are made one by one, with a check: a link would take the write outside the project (like the Roadmap's ownDir, t556). The file may only be new (wx).
  * @param {string} project @param {string} text @returns {{ file: string, rel: string, first: string }}
  */
 function taskFile(project, text) {
@@ -1396,49 +1396,49 @@ function taskFile(project, text) {
   try { fs.writeFileSync(path.join(dir, '.gitignore'), '# Kermach: длинные задания агентам — не для git.\n*\n', { flag: 'wx' }); } catch (e) { if (!e || /** @type {any} */ (e).code !== 'EEXIST') throw e; }
   const ref = `agent-${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`;
   const file = path.join(dir, `${ref}.md`);
-  // С меткой кодировки UTF-8 (BOM, t1755): Codex на Windows читает файл Get-Content в PowerShell 5.1, без BOM — кодировкой 1251, кириллица мусором (как выжимка передачи, t1749).
+  // With a UTF-8 encoding mark (BOM, t1755): Codex on Windows reads the file with Get-Content in PowerShell 5.1, which without a BOM uses encoding 1251 and turns Cyrillic into garbage (like the handover digest, t1749).
   fs.writeFileSync(file, `\uFEFF${text}`, { flag: 'wx' });
   const rel = `.kermach/prompts/${ref}.md`;
-  // Только буквы, цифры и пробелы: ссылка идёт и через чужую обёртку .cmd.
+  // Only letters, digits and spaces: the link also goes through a foreign .cmd wrapper.
   return { file, rel, first: `Задание целиком в файле ${rel} в папке проекта. Прочитай этот файл полностью и выполняй его как первое сообщение.` };
 }
 
-/** Самая длинная строка, которую вводим во вкладку как есть (t1611); длиннее или в несколько строк — файл и ссылка. */
+/** The longest line we type into a tab as is (t1611); a longer one, or one of several lines, becomes a file and a link. */
 const TYPED_MAX = 1000;
-/** Сколько ждём, пока экран вкладки перестанет меняться, перед вводом после старта: мс и подряд одинаковых снимков. Срок ответа команды — 70 с. */
+/** How long we wait for the tab screen to stop changing before typing after a start: ms and the number of identical snapshots in a row. The command answer deadline is 70 s. */
 const TYPE_WAIT_MS = 20000;
 const TYPE_QUIET = 4;
 /**
- * Пометка в meta демона у вкладки, которую открыл kermach agent open (t1760): следующее задание тому же агенту идёт в неё, а не в новую вкладку.
- * Вкладки агентов карт, главной и сопутствующих её не несут — туда задания не попадают; вкладки из меню «+» несут HAND_MARK и берутся тоже (t1769). Демон перезапустился — вкладки новые, пометки нет.
+ * A mark in the daemon's meta on a tab opened by kermach agent open (t1760): the next task for the same agent goes into it and not into a new tab.
+ * The tabs of card agents, the main one and its companions do not carry it, so tasks do not go there; tabs from the "+" menu carry HAND_MARK and are taken too (t1769). If the daemon restarted, the tabs are new and there is no mark.
  */
 const TASK_MARK = 'agentTask';
-/** Пометка в meta вкладки, открытой человеком из окна (меню «+», кнопки пустого окна; t1769): задание тому же агенту идёт и в неё. */
+/** A mark in the meta of a tab opened by a person from a window (the "+" menu, the empty window's buttons; t1769): a task for the same agent goes into it too. */
 const HAND_MARK = 'byHand';
 /**
- * Общий срок ввода в открытую вкладку (t1760), от вызова: очередь ввода, тихий экран молодой вкладки и ожидание, пока она освободится (запрос разрешения,
- * меню, набранный человеком текст). Срок ответа команды — 70 с (kermach.js ask): позже клиент сказал бы «не ответил», а задание всё же ушло бы, и агент повторил бы его.
+ * The overall deadline for typing into an open tab (t1760), counted from the call: the typing queue, the quiet screen of a young tab and the wait until it becomes free (a permission request,
+ * a menu, text typed by the person). The command answer deadline is 70 s (kermach.js ask): later the client would say "did not answer" while the task was sent after all, and the agent would repeat it.
  */
 const FREE_WAIT_MS = 40000;
-/** Вкладка моложе этого может ещё запускаться: перед вводом ждём, пока экран затихнет, как при вводе после старта (t1760). */
+/** A tab younger than this may still be starting: before typing we wait for the screen to go quiet, as when typing after a start (t1760). */
 const YOUNG_MS = 60000;
 /**
- * Сколько после Enter ждём строку на экране спящей вкладки (t1773): демон поднимает claude --resume и отдаёт ввод, когда тот готов
- * (daemon.js WAKE_*, обычно 2–4 с, потолок 30 с). Срок ответа команды — 70 с, его занимает и FREE_WAIT_MS: ждём не дольше 25 с.
+ * How long after Enter we wait for the line on the screen of a sleeping tab (t1773): the daemon raises claude --resume and gives the input when it is ready
+ * (daemon.js WAKE_*, usually 2-4 s, a ceiling of 30 s). The command answer deadline is 70 s, and FREE_WAIT_MS also takes part of it: we wait no longer than 25 s.
  */
 const WAKE_SEEN_MS = 25000;
-/** Ввод во вкладку идёт по очереди (t1760): два задания разом в одну вкладку смешали бы знаки. sid → конец последнего ввода. @type {Map<string, Promise<any>>} */
+/** Typing into a tab goes in a queue (t1760): two tasks at once into one tab would mix the characters. sid to the end of the last typing. @type {Map<string, Promise<any>>} */
 const typingIn = new Map();
-/** Ряд меню выбора: маркер «>», «❯» или «›», за ним номер пункта (t1760, busyOf). */
+/** A selection menu row: the marker ">", "❯" or "›", followed by the item number (t1760, busyOf). */
 const MENU_ROW = /^\s*[│|]?\s*[>❯›]\s*\d+\.\s/m;
-/** Строка поиска по истории Ctrl+R у Claude 2.1.x под рамкой поля (t2047, как inputBox демона после t2031): «search prompts:» или «no matching prompt: слово». */
+/** The Ctrl+R history search line of Claude 2.1.x under the field frame (t2047, like the daemon's inputBox after t2031): "search prompts:" or "no matching prompt: word". */
 const SEARCH_ROW = /^\s*(search prompts|no matching prompt):/;
 
 /**
- * Открыт ли поиск по истории Ctrl+R (t2047): ряд «❯» или «>» (t2152) между чертами рамки, а ниже черты — строка поиска.
- * Поле при этом пустое или с найденной строкой (d1006), Enter отправил бы найденную старую команду, а текст задания ушёл бы в поиск
- * (.kermach\proofs\t2047\real-before\screen-3-search-start.txt, screen-4-search-closed-start.txt). Строку ищем только под полем: в разговоре выше она ничего не значит.
- * @param {string} plain текст экрана
+ * Whether the Ctrl+R history search is open (t2047): a row "❯" or ">" (t2152) between the frame lines, and below the lines is the search line.
+ * The field is then empty or holds a found line (d1006), Enter would send the found old command, and the task text would go into the search
+ * (.kermach\proofs\t2047\real-before\screen-3-search-start.txt, screen-4-search-closed-start.txt). We look for the line only under the field: in the conversation above it means nothing.
+ * @param {string} plain the screen text
  */
 function searchOpen(plain) {
   const rows = plain.split(/\r?\n/).slice(-40).filter((r) => r.trim());
@@ -1448,37 +1448,37 @@ function searchOpen(plain) {
   }
   return false;
 }
-/** Ряд, с которого fieldOfAnsi начинает поле: маркер «>», «❯» или «›», перед ним может быть рамка «│» (t2048, pickOpen). */
+/** The row where fieldOfAnsi starts the field: the marker ">", "❯" or "›", which may be preceded by the frame "│" (t2048, pickOpen). */
 const MARK_ROW = /^\s*[│|]?\s*[>❯›](\s|$)/;
 /**
- * Открыт ли у Claude выбор вместо поля ввода (t2048): /rewind, /model и другие. Поле Claude рисует с «❯» в начале строки, пункт выбора — с отступом: «  ❯ (current)».
- * Настоящий claude 2.1.327 красит выбранный пункт, и fieldOfAnsi по цветам отдаёт '' — без этой проверки задание ушло бы в выбор
- * (.kermach\proofs\t2047\real-before\screen-6-rewind-start.txt). Берём нижний ряд с маркером — тот же, что fieldOfAnsi считает полем.
- * Только для вкладок Claude: у Grok поле в рамке с отступом «  │ >».
- * @param {string} plain текст экрана
+ * Whether Claude has a selection open instead of the input field (t2048): /rewind, /model and others. Claude draws the field with "❯" at the start of the line, and a selection item with an indent: "  ❯ (current)".
+ * The real claude 2.1.327 colours the chosen item, and fieldOfAnsi by colours returns '' (without this check the task would go into the selection)
+ * (.kermach\proofs\t2047\real-before\screen-6-rewind-start.txt). We take the bottom row with the marker, the same one fieldOfAnsi counts as the field.
+ * Only for Claude tabs: Grok's field is in a frame with an indent "  │ >".
+ * @param {string} plain the screen text
  */
 function pickOpen(plain) {
   const rows = plain.split(/\r?\n/).slice(-60);
   for (let i = rows.length - 1; i >= 0; i--) if (MARK_ROW.test(rows[i])) return /^\s+[>❯›]/.test(rows[i]);
   return false;
 }
-/** Очередь выбора вкладки на пару проект + агент (t1760, openAgentTask). @type {Map<string, Promise<any>>} */
+/** The tab selection queue for a project + agent pair (t1760, openAgentTask). @type {Map<string, Promise<any>>} */
 const choosing = new Map();
 
 /**
- * Строка для ввода во вкладку (t1611). Многострочный текст отправился бы по кускам, «/» агент принял бы за свою команду, управляющие знаки — за клавиши:
- * такое и длинное — ссылкой на файл. @param {string} text @param {() => { first: string }} write
+ * A line for typing into a tab (t1611). Multi-line text would be sent in pieces, a "/" would be taken by the agent as its own command, and control characters as keys:
+ * such text, and long text, goes as a link to a file. @param {string} text @param {() => { first: string }} write
  */
 // eslint-disable-next-line no-control-regex
 const lineOf = (text, write) => (text.length > TYPED_MAX || /[\x00-\x1f\x7f-\x9f]/.test(text) || text.startsWith('/') ? write().first : text);
 
-/** Текст экрана вкладки, при ошибке — пусто. @param {string} projectId @param {string} sid */
+/** The tab screen text, empty on an error. @param {string} projectId @param {string} sid */
 async function screenOf(projectId, sid) {
   const t = await readTab(projectId, sid, 'text').catch(() => null);
   return t && typeof t === 'object' && 'text' in t ? String(t.text) : '';
 }
 
-/** Ждать, пока экран вкладки перестанет меняться (агент запускается), не дольше TYPE_WAIT_MS (t1611) и не позже until. @param {string} projectId @param {string} sid @param {number} [until] */
+/** Wait until the tab screen stops changing (the agent is starting), no longer than TYPE_WAIT_MS (t1611) and not past until. @param {string} projectId @param {string} sid @param {number} [until] */
 async function quietOf(projectId, sid, until) {
   let last = '', same = 0;
   for (const end = Math.min(Date.now() + TYPE_WAIT_MS, until || Infinity); same < TYPE_QUIET && Date.now() < end;) {
@@ -1490,10 +1490,10 @@ async function quietOf(projectId, sid, until) {
 }
 
 /**
- * Дошла ли строка до агента (t1854, d686): начало строки есть на экране, но не в поле ввода.
- * Поле ввода — от последней строки-приглашения («❯» у Claude Code, «›» у Codex, «>» у прочих) до низа экрана:
- * отправленное сообщение уходит в историю выше, а поле внизу пустеет. Приглашения нет — прежнее правило: строка на экране.
- * @param {string} screen текст экрана @param {string} want начало строки без пробелов
+ * Whether the line reached the agent (t1854, d686): the start of the line is on the screen but not in the input field.
+ * The input field runs from the last prompt line ("❯" for Claude Code, "›" for Codex, ">" for the others) to the bottom of the screen:
+ * a sent message goes into the history above, and the field at the bottom becomes empty. If there is no prompt, the old rule applies: the line is on the screen.
+ * @param {string} screen the screen text @param {string} want the start of the line without spaces
  */
 function sentOn(screen, want) {
   const flat = (s) => s.replace(/\s+/g, '');
@@ -1505,12 +1505,12 @@ function sentOn(screen, want) {
   return !flat(rows.slice(at).join('\n')).includes(want);
 }
 
-/** Пауза между строкой и Enter, мс (d666). @param {number} n длина строки */
+/** The pause between the line and Enter, ms (d666). @param {number} n the line length */
 const enterPause = (n) => Math.min(1500, 150 + Math.round(n * 1.5));
 
 /**
- * Строка и Enter отдельно (t1611), потом проверка, что строка видна на экране.
- * unsure (t1999) — демон не ответил на запись строки в срок: строка могла уйти во вкладку, слать заново нельзя.
+ * The line and Enter separately (t1611), then a check that the line is visible on the screen.
+ * unsure (t1999) means the daemon did not answer the line write in time: the line may have gone into the tab, and it must not be sent again.
  * @param {string} projectId @param {string} sid @param {string} line
  * @returns {Promise<{ seen: boolean } | { error: string, unsure?: true }>}
  */
@@ -1518,20 +1518,20 @@ async function typeLine(projectId, sid, line) {
   const slept = await asleepOf(projectId, sid);
   const w = await writeTab(projectId, sid, line);
   if (w && 'error' in w) return w;
-  // Пауза растёт с длиной строки (d666, t1676): Codex разбирает вставку дольше, Enter после 150 мс на 440 знаках терялся 3 из 3,
-  // после 600 мс — 0 из 3 (spikes\t1676-edges\codex-esc.txt). 150 + 1,5 мс на знак, не больше 1,5 с: 440 знаков — 810 мс.
+  // The pause grows with the line length (d666, t1676): Codex parses a paste longer, and Enter after 150 ms on 440 characters was lost 3 times out of 3,
+  // after 600 ms 0 out of 3 (spikes\t1676-edges\codex-esc.txt). 150 + 1.5 ms per character, no more than 1.5 s: 440 characters give 810 ms.
   await new Promise((ok) => setTimeout(ok, enterPause(line.length)));
-  // t2156: Codex 0.172 под нагрузкой рисует вставку дольше паузы, и Enter до этого становится переводом строки в поле (t2154, spikes\t2156-agent-enter).
-  // Ждём, пока поле покажет строку целиком (enterStateOf «Роадмапа», как typeTo), не дольше TYPE_DRAW_MS; предел вышел — Enter как раньше, один.
-  // Спящая вкладка — без ожидания: строку и Enter придерживает демон до готовности claude.
+  // t2156: Codex 0.172 under load draws a paste longer than the pause, and an Enter before that becomes a line break in the field (t2154, spikes\t2156-agent-enter).
+  // We wait until the field shows the whole line (the Roadmap's enterStateOf, like typeTo), no longer than TYPE_DRAW_MS; when the limit passes, Enter as before, a single one.
+  // A sleeping tab needs no wait: the daemon holds the line and Enter until claude is ready.
   if (!slept) await drawnOf(projectId, sid, line);
   await writeTab(projectId, sid, '\r');
   const want = line.slice(0, 40).replace(/\s+/g, '');
   const seen = async () => sentOn(await screenOf(projectId, sid), want);
   await new Promise((ok) => setTimeout(ok, 1500));
   if (!slept) return { seen: await seen() };
-  // Спящая вкладка (t1751, t1773): демон придержал ввод, поднимает claude --resume и отдаёт строку, только когда тот готов (секунды).
-  // Ждём, пока процесс появится, потом — строку на экране; не дольше WAKE_SEEN_MS, иначе честное «не видно».
+  // A sleeping tab (t1751, t1773): the daemon held the input, raises claude --resume and gives the line only when it is ready (seconds).
+  // We wait for the process to appear and then for the line on the screen; no longer than WAKE_SEEN_MS, otherwise an honest "not visible".
   const end = Date.now() + WAKE_SEEN_MS;
   while (Date.now() < end && await asleepOf(projectId, sid)) await new Promise((ok) => setTimeout(ok, 300));
   while (Date.now() < end) {
@@ -1541,13 +1541,13 @@ async function typeLine(projectId, sid, line) {
   return { seen: await seen() };
 }
 
-/** Сколько ждать, пока набранная строка появится в поле ввода, сверх паузы enterPause (t2156), мс. */
+/** How long to wait for the typed line to appear in the input field, beyond the enterPause (t2156), ms. */
 const TYPE_DRAW_MS = 10000;
 
 /**
- * Ждать, пока поле ввода вкладки покажет строку (t2156): состояние поля — enterStateOf «Роадмапа», как в typeTo.
- * clean — строка в поле; none — поля не видно (незнакомый агент), typed — в поле и чужой текст: ждать нечего, Enter как раньше.
- * draw (не дорисовано) и other (в поле ещё не строка) — ждём, не дольше TYPE_DRAW_MS. Ответ — состояние, на котором кончили ждать.
+ * Wait until the tab's input field shows the line (t2156): the field state is the Roadmap's enterStateOf, as in typeTo.
+ * clean means the line is in the field; none means the field is not visible (an unfamiliar agent); typed means there is foreign text in the field: nothing to wait for, Enter as before.
+ * draw (not fully drawn) and other (the field does not yet hold the line) mean we wait, no longer than TYPE_DRAW_MS. The answer is the state in which we stopped waiting.
  * @param {string} projectId @param {string} sid @param {string} line
  */
 async function drawnOf(projectId, sid, line) {
@@ -1567,7 +1567,7 @@ async function drawnOf(projectId, sid, line) {
   return st;
 }
 
-/** Спит ли вкладка (t1751: процесса нет, asleep в list демона). Нет связи или вкладки — false. @param {string} projectId @param {string} sid */
+/** Whether the tab is asleep (t1751: there is no process, asleep in the daemon's list). If there is no link or tab, false. @param {string} projectId @param {string} sid */
 async function asleepOf(projectId, sid) {
   const r = await daemon();
   if (!r.c) return false;
@@ -1577,14 +1577,14 @@ async function asleepOf(projectId, sid) {
   } catch { return false; }
 }
 
-/** Поле ввода агента по экрану с цветами — разбор «Роадмапа» (fieldOfAnsi, им же пользуется limits/continue.js): текст поля, '' — пусто, null — поля не видно. @param {string} ansi */
+/** The agent's input field from a screen with colours, parsed by the Roadmap (fieldOfAnsi, also used by limits/continue.js): the field text, '' for empty, null if the field is not visible. @param {string} ansi */
 function fieldOf(ansi) {
   try { return require('../plugins/roadmap/main').fieldOfAnsi(ansi); } catch { return null; }
 }
 
 /**
- * Почему в открытую вкладку агента сейчас нельзя ввести задание (t1760): Enter ответил бы на запрос разрешения или выбрал пункт вопроса,
- * строка слилась бы с набранным человеком текстом. '' — можно. Запрос видно по состоянию waiting (хуки Claude и Codex); у остальных агентов — только набранный текст.
+ * Why a task cannot be typed into an open agent tab right now (t1760): Enter would answer a permission request or choose an item of a question,
+ * and the line would merge with text typed by the person. '' means it can. A request is seen by the waiting state (the Claude and Codex hooks); for other agents, only by typed text.
  * @param {string} projectId @param {string} sid
  * @returns {Promise<string>}
  */
@@ -1598,21 +1598,21 @@ async function busyOf(projectId, sid) {
   const a = await readTab(projectId, sid, 'ansi').catch(() => null);
   const f = a && typeof a === 'object' && 'text' in a ? fieldOf(String(a.text)) : null;
   const plain = await screenOf(projectId, sid);
-  // Поиск Ctrl+R (t2047): поле по разбору пустое — без этой строки задание ушло бы в поиск, а Enter отправил бы найденную старую команду.
+  // The Ctrl+R search (t2047): by parsing the field is empty, and without this line the task would go into the search while Enter would send the found old command.
   if (searchOpen(plain)) return 'открыт поиск по истории (Ctrl+R)';
-  // Выбор без поля у Claude (t2048): /rewind по цветам читается как пустое поле, /model — как текст «Moremodels» из ряда «▸ More models».
+  // A selection without a field in Claude (t2048): by colours /rewind reads as an empty field, and /model as the text "Moremodels" from the row "▸ More models".
   if (kindOf(s) === 'claude' && pickOpen(plain)) return 'на экране меню выбора';
   if (f) return `в поле ввода набран текст («${f.slice(0, 40)}»)`;
-  // Меню с номерами «❯ 1. Yes» (вопрос о доверии к папке при запуске, вопрос без хука): fieldOfAnsi отдаёт за него null, как и за незнакомый экран — различаем по рядам.
-  // Только когда поля нет: поле распознано — нижний ряд с маркером и есть поле, а «> 1. …» выше — старое сообщение разговора.
+  // A menu with numbers "❯ 1. Yes" (a question about trusting the folder at launch, a question without a hook): fieldOfAnsi returns null for it, as for an unfamiliar screen, so we tell them apart by rows.
+  // Only when there is no field: if the field is recognised, the bottom row with the marker is the field, and "> 1. …" above it is an old message of the conversation.
   if (f === null && MENU_ROW.test(plain.split(/\r?\n/).slice(-25).join('\n'))) return 'на экране меню выбора';
-  // Поле по цветам пустое, а простым текстом его нет — меню без номеров (как fieldIsEmpty в limits/continue.js): Enter выбрал бы пункт.
+  // The field is empty by colours, but there is none in plain text: a menu without numbers (like fieldIsEmpty in limits/continue.js): Enter would choose an item.
   if (f === '' && fieldOf(plain) === null) return 'на экране меню выбора';
   return '';
 }
 
 /**
- * Живая вкладка того же агента, открытая kermach agent open (t1760, TASK_MARK) или человеком через «+» (t1769, HAND_MARK): не та, из которой позвали (from), не скрытая. Несколько — самая новая.
+ * A live tab of the same agent opened by kermach agent open (t1760, TASK_MARK) or by a person through "+" (t1769, HAND_MARK): not the one that called (from), and not hidden. If there are several, the newest.
  * @param {{ id: string }} p @param {string} kind @param {string} from
  * @returns {Promise<any>}
  */
@@ -1621,7 +1621,7 @@ async function taskTabOf(p, kind, from) {
   return live.length ? live[live.length - 1] : null;
 }
 
-/** Живые вкладки kermach agent open в проекте (TASK_MARK), кроме from и скрытых, по времени открытия. Нет связи с демоном — пусто. @param {string} projectId @param {string} from @returns {Promise<any[]>} */
+/** The live kermach agent open tabs in the project (TASK_MARK), except from and the hidden ones, by opening time. If there is no daemon link, empty. @param {string} projectId @param {string} from @returns {Promise<any[]>} */
 async function taskTabs(projectId, from) {
   const r = await daemon();
   if (!r.c) return [];
@@ -1630,7 +1630,7 @@ async function taskTabs(projectId, from) {
   } catch { return []; }
 }
 
-/** Для kermach agent list (t1760): вид агента → номер его самой новой вкладки kermach agent open. Агент видит, кому задание уйдёт в уже открытую вкладку. @param {string} projectId @param {string} from */
+/** For kermach agent list (t1760): the agent kind to the number of its newest kermach agent open tab. The agent sees whom a task will reach in an already open tab. @param {string} projectId @param {string} from */
 async function taskTabsOf(projectId, from) {
   /** @type {Record<string, string>} */
   const out = {};
@@ -1639,9 +1639,9 @@ async function taskTabsOf(projectId, from) {
 }
 
 /**
- * Задание в уже открытую вкладку агента (t1760): дождаться, пока она свободна, ввести строку и Enter. Ввод в одну вкладку — по очереди.
- * Ответ gone — вкладку закрыли, пока ждали: тогда откроется новая.
- * @param {{ id: string, path: string }} p @param {any} s сессия демона @param {string} text @param {() => { rel: string, first: string, file: string }} write
+ * A task into an already open agent tab (t1760): wait until it is free, type the line and Enter. Typing into one tab goes in a queue.
+ * The answer gone means the tab was closed while we waited: then a new one is opened.
+ * @param {{ id: string, path: string }} p @param {any} s the daemon session @param {string} text @param {() => { rel: string, first: string, file: string }} write
  * @returns {Promise<{ session: any, how: string, seen: boolean, reused: true } | { error: string, code?: number } | { gone: true }>}
  */
 async function taskToTab(p, s, text, write) {
@@ -1649,7 +1649,7 @@ async function taskToTab(p, s, text, write) {
   const end = Date.now() + FREE_WAIT_MS;
   const prev = typingIn.get(sid) || Promise.resolve();
   const run = prev.then(async () => {
-    // Номер времени не разобрался — считаем вкладку молодой: лишнее ожидание тихого экрана лучше ввода в запускающегося агента.
+    // The time number could not be parsed, so we count the tab as young: an extra wait for a quiet screen is better than typing into an agent that is starting.
     if (!(Date.now() - Date.parse(s.createdAt) >= YOUNG_MS)) await quietOf(p.id, sid, end);
     let why = await busyOf(p.id, sid);
     while (why && why !== 'gone' && Date.now() < end) {
@@ -1664,7 +1664,7 @@ async function taskToTab(p, s, text, write) {
     const line = lineOf(text, () => { tf = write(); return tf; });
     const y = await typeLine(p.id, sid, line);
     if ('error' in y) {
-      // t1999: дошла ли строка, неизвестно — файл задания оставляем: агент мог уже получить ссылку на него.
+      // t1999: whether the line arrived is unknown, so we leave the task file: the agent may have already received a link to it.
       if (y.unsure) return { error: `задание во вкладку ${sid} «${title}», может быть, ушло: ${y.error}. Посмотрите вкладку, прежде чем слать его заново` };
       if (tf) { try { fs.unlinkSync(/** @type {any} */ (tf).file); } catch {} }
       return { error: `задание во вкладку ${sid} «${title}» не ушло: ${y.error}` };
@@ -1681,12 +1681,12 @@ async function taskToTab(p, s, text, write) {
 }
 
 /**
- * Вкладка агента с заданием (kermach agent open, t1611). Плагины не участвуют: работает и с выключенным «Роадмапом».
- * Разрешения — как у вкладки из меню «+»: Claude следует настройке проекта, своих ключей нет.
- * Берёт при запуске и текст влезает — аргумент; длиннее предела или начинается с «-» — файл и ссылка; чужая обёртка .cmd (cmd-unsafe) и prompt: false — ввод во вкладку после старта.
- * t1760, только для kermach agent open (o.cli): вкладка помечается (TASK_MARK); у этого агента уже открыта помеченная вкладка — задание вводится в неё;
- * fresh (--new) — всегда новая. from — вкладка, из которой позвали: в себя не пишем. Без o.cli — всегда новая вкладка без пометки, как до t1760.
- * @param {{ id: string, path: string, bypass?: boolean }} p @param {string} id агент каталога @param {string} text
+ * An agent tab with a task (kermach agent open, t1611). Plugins do not take part: it works even with the Roadmap plugin turned off.
+ * The permissions are as for a tab from the "+" menu: Claude follows the project setting and has no keys of its own.
+ * If the agent takes a task at launch and the text fits, it is an argument; if longer than the limit or starting with "-", a file and a link; a foreign .cmd wrapper (cmd-unsafe) and prompt: false mean typing into the tab after the start.
+ * t1760, only for kermach agent open (o.cli): the tab gets a mark (TASK_MARK); if this agent already has a marked tab open, the task is typed into it;
+ * fresh (--new) always opens a new one. from is the tab that called: we do not write into ourselves. Without o.cli it is always a new tab without a mark, as before t1760.
+ * @param {{ id: string, path: string, bypass?: boolean }} p @param {string} id the catalogue agent @param {string} text
  * @param {{ cli?: boolean, fresh?: boolean, from?: string }} [o]
  * @returns {Promise<{ session: any, how: string, seen?: boolean, reused?: boolean } | { error: string, code?: number }>}
  */
@@ -1694,7 +1694,7 @@ async function openAgentTask(p, id, text, o) {
   const entry = agents.CATALOG.find((a) => a.id === id);
   if (!entry) return { error: `агента ${id} нет в каталоге` };
   const kind = agents.kindOfAgent(entry);
-  // Пометку и повтор во вкладку берёт только kermach agent open (o.cli). «Передать разговор» (history) и агенты в копиях (git/multi) ждут новую вкладку — им всё как раньше.
+  // Only kermach agent open (o.cli) takes the mark and the reuse of a tab. "Hand over the conversation" (history) and agents in copies (git/multi) wait for a new tab, and for them everything is as before.
   const cli = !!(o && o.cli);
   const reuse = cli && !(o && o.fresh);
   const base = { kind, ...(kind === 'claude' ? { followBypass: true } : {}) };
@@ -1705,8 +1705,8 @@ async function openAgentTask(p, id, text, o) {
   const write = () => { tf = tf || taskFile(p.path, text); return tf; };
   const fileHow = () => `файлом ${/** @type {any} */ (tf).rel}`;
   let late = kind.startsWith('agent:') && agents.promptFlag(id) === false;
-  // Выбор «в открытую или новую» — по очереди на пару проект + агент (t1760): два задания подряд без паузы иначе оба не нашли бы вкладку и открыли две.
-  // Очередь отпускаем, как только вкладка выбрана или открыта и её ввод встал в typingIn: следующее задание найдёт её и встанет за этим вводом.
+  // The choice "into an open tab or a new one" goes in a queue per project + agent pair (t1760): two tasks in a row without a pause would otherwise both find no tab and open two.
+  // We release the queue as soon as a tab is chosen or opened and its typing has entered typingIn: the next task will find it and stand behind this typing.
   const key = `${p.id}|${kind}`;
   /** @type {() => void} */
   let free = () => {};
@@ -1744,7 +1744,7 @@ async function openAgentTask(p, id, text, o) {
     r = await open();
     if (!r || 'error' in r) { if (tf) { try { fs.unlinkSync(/** @type {any} */ (tf).file); } catch {} } return r || { error: 'нет ответа' }; }
     const sid = r.session.sid;
-    // Пока ждём тихий экран, второе задание тому же агенту найдёт эту вкладку по пометке: оно встанет в очередь ввода за этим.
+    // While we wait for a quiet screen, a second task for the same agent will find this tab by its mark: it will stand in the typing queue behind this one.
     const job = (async () => { await quietOf(p.id, sid); return typeLine(p.id, sid, line); })();
     const tail = job.catch(() => {});
     typingIn.set(sid, tail);
@@ -1764,8 +1764,8 @@ async function openAgentTask(p, id, text, o) {
 }
 
 /**
- * Показать скрытую вкладку проекта (t1059, ctx.showTab): демон снимает meta.hidden, окно по updated → term:changed рисует её
- * с полной историей экрана (снимок при attach). focus: false — окно на неё не переходит.
+ * Show a project's hidden tab (t1059, ctx.showTab): the daemon removes meta.hidden, and the window draws it by updated, term:changed
+ * with the full screen history (a snapshot at attach). focus: false means the window does not switch to it.
  * @param {{ id: string, path: string }} p @param {string} sid @param {{ focus?: boolean }} [o]
  * @returns {Promise<{ ok: true } | { error: string }>}
  */
@@ -1777,7 +1777,7 @@ async function showFromPlugin(p, sid, o) {
     if (!s) return { error: `у проекта нет терминала ${sid}` };
     if (s.meta && s.meta.hidden) await r.c.request('update', { sid, meta: { hidden: null } });
   } catch (err) { return { error: String(/** @type {any} */ (err).message || err) }; }
-  // Файл вкладок: без пометки, иначе revive после перезагрузки снова спрятал бы её.
+  // The tabs file: without the mark, otherwise revive after a reboot would hide it again.
   const c = /** @type {Ctx} */ (ctx);
   const t = tabs.load(c.dataDir, p.id, c.log).tabs.find((x) => x.sid === sid);
   if (t && t.hidden) tabs.replace(c.dataDir, p.id, sid, { ...t, hidden: undefined }, c.log);
@@ -1790,8 +1790,8 @@ async function showFromPlugin(p, sid, o) {
 }
 
 /**
- * Спрятать показанную вкладку проекта обратно (d307, ctx.hideTab, пункт «Спрятать в фон» меню вкладки): демон ставит meta.hidden,
- * файл вкладок — hidden, окно снимает её с полосы по term:hide и отписывается от вывода. Терминал работает дальше, «в фоне: N» его показывает.
+ * Hide a shown project tab again (d307, ctx.hideTab, the "Hide in background" item of the tab menu): the daemon sets meta.hidden,
+ * the tabs file gets hidden, and the window removes it from the strip by term:hide and unsubscribes from the output. The terminal keeps working, and "in background: N" shows it.
  * @param {{ id: string, path: string }} p @param {string} sid
  * @returns {Promise<{ ok: true } | { error: string }>}
  */
@@ -1806,7 +1806,7 @@ async function hideFromPlugin(p, sid) {
   const c = /** @type {Ctx} */ (ctx);
   const t = tabs.load(c.dataDir, p.id, c.log).tabs.find((x) => x.sid === sid);
   if (t && !t.hidden) tabs.replace(c.dataDir, p.id, sid, { ...t, hidden: '1' }, c.log);
-  // Вывод скрытой вкладке окно не пишет — подписку снимаем, иначе он копился бы в окне без вкладки. Показать — новый attach со снимком.
+  // The window does not write output to a hidden tab, so we remove the subscription, otherwise it would pile up in a window without a tab. Showing means a new attach with a snapshot.
   const w = projectWindow.windowFor(p.id);
   if (w && !w.isDestroyed()) {
     const m = subs.get(w.webContents.id);
@@ -1819,7 +1819,7 @@ async function hideFromPlugin(p, sid) {
   return { ok: true };
 }
 
-/** Отключить окно от всех его терминалов. @param {number} wcId */
+/** Disconnect a window from all its terminals. @param {number} wcId */
 function detachAll(wcId) {
   const m = subs.get(wcId);
   if (!m) return;
@@ -1832,15 +1832,15 @@ function detachAll(wcId) {
   }
 }
 
-/** Нажатия окна — в терминал. @param {import('../daemon/client').DaemonClient} c @param {string} sid @param {any} data */
+/** The window's keystrokes go to the terminal. @param {import('../daemon/client').DaemonClient} c @param {string} sid @param {any} data */
 function writeIn(c, sid, data) {
   c.send('write', { sid, data });
-  // Enter, Ctrl+C, Ctrl+D — в терминале мог запуститься или выйти агент (t406). Не терминал — agents сам пропустит.
+  // Enter, Ctrl+C, Ctrl+D: an agent could have started or exited in the terminal (t406). If it is not a terminal, agents skips it itself.
   if (typeof data === 'string' && /[\r\x03\x04]/.test(data)) agents.pokeShell(sid);
 }
 
 /**
- * Подключить окно к терминалу; вывод уходит окну событием term:data { sid, data }.
+ * Connect a window to a terminal; the output goes to the window as the term:data { sid, data } event.
  * @param {import('../daemon/client').DaemonClient} c @param {import('electron').WebContents} wc @param {string} sid @param {number} cols @param {number} rows
  */
 async function attachTo(c, wc, sid, cols, rows) {
@@ -1851,14 +1851,14 @@ async function attachTo(c, wc, sid, cols, rows) {
     const wcId = wc.id;
     wc.once('destroyed', () => detachAll(wcId));
   }
-  // То же окно подключается к тому же терминалу снова (страницу перезагрузили) — сначала старое отключение.
-  // Демон держит одну подписку на связь: detach после нового attach снял бы и новую, поэтому порядок прежний.
-  // Пока демон отвечает, на месте подписки заглушка (t471): вставка и нажатия прежнего attach доходят, а не «не подключено».
+  // The same window connects to the same terminal again (the page was reloaded): the old disconnection comes first.
+  // The daemon keeps one subscription per link: a detach after the new attach would remove the new one too, so the order stays the same.
+  // While the daemon answers, a stub stands in place of the subscription (t471): the paste and keystrokes of the previous attach get through instead of "not connected".
   const old = m.get(sid);
   if (old) { try { old(); } catch {} }
   const wait = () => {};
   m.set(sid, wait);
-  // Строка «начат новый разговор» (t165) — до снимка экрана, поэтому она выше вывода Claude. Цвет — как у сообщений окна (terminal.js, notice).
+  // The line "a new conversation started" (t165) comes before the screen snapshot, so it is above Claude's output. Its colour is like the window's messages (terminal.js, notice).
   const line = fresh.get(sid);
   if (line) wc.send('term:data', { sid, data: `\x1b[38;2;141;145;165m[${line}]\x1b[0m\r\n` });
   let sub;
@@ -1873,8 +1873,8 @@ async function attachTo(c, wc, sid, cols, rows) {
 }
 
 /**
- * Причина из daemon.log для строки «демон не запустился» (t1456): последняя строка «упал: …» в хвосте журнала (не старше 5 минут), целиком
- * (daemon.js, need и uncaughtException), и путь к журналу. Без слов — строка идёт в {err} перевода term.daemonFail.
+ * The reason from daemon.log for the line "the daemon did not start" (t1456): the last "crashed: …" line in the journal tail (not older than 5 minutes), whole
+ * (daemon.js, need and uncaughtException), and the journal path. With no words: the line goes into {err} of the translation term.daemonFail.
  */
 function daemonCause() {
   const file = path.join(require('../daemon/protocol').DATA_DIR, 'logs', 'daemon.log');
@@ -1886,8 +1886,8 @@ function daemonCause() {
       const size = Date.now() - st.mtimeMs < 5 * 60000 ? st.size : 0;
       const buf = Buffer.alloc(Math.min(size, 8192));
       fs.readSync(fd, buf, 0, buf.length, size - buf.length);
-      // Последняя «упал:» в хвосте, а не последняя строка: после неё в журнал могли дописать ещё (t1459). Строка целиком —
-      // в «модуль node-pty не загрузился — …» имя модуля стоит до тире.
+      // The last "crashed:" in the tail and not the last line: more could have been appended to the journal after it (t1459). The whole line,
+      // since in "the node-pty module did not load - …" the module name stands before the dash.
       const lines = buf.toString('utf8').trim().split('\n');
       for (let i = lines.length - 1; i >= 0 && !why; i--) {
         const at = lines[i].indexOf('] упал: ');
@@ -1899,9 +1899,9 @@ function daemonCause() {
 }
 
 /**
- * Демон для вызова из окна: ошибка — строкой, окно её покажет.
- * После обрыва связи запрос к старому клиенту не получил бы ответа никогда — поэтому проверка client.
- * Связи нет — окно просит демона заново (link.ensure): найти живого или поднять нового (t125).
+ * The daemon for a call from a window: an error is a string, and the window will show it.
+ * After a link break a request to the old client would never get an answer, hence the client check.
+ * If there is no link, the window asks for the daemon again (link.ensure): find a live one or raise a new one (t125).
  * @returns {Promise<{ c: import('../daemon/client').DaemonClient, error?: undefined } | { error: string, c?: undefined }>}
  */
 async function daemon() {
@@ -1915,9 +1915,9 @@ async function daemon() {
 }
 
 /**
- * Вывод терминала проекта целиком (t256, ctx.readTab главной части плагина): команда read демона.
- * Только терминал этого проекта — плагин одного проекта не читает вкладки другого.
- * Демон не ответил за ANSWER_MS — { error } (t1999): чтение без последствий, плагин спросит снова.
+ * The whole output of a project terminal (t256, ctx.readTab of a plugin's main part): the daemon's read command.
+ * Only this project's terminal: a plugin of one project does not read the tabs of another.
+ * If the daemon did not answer within ANSWER_MS, { error } (t1999): a read has no consequences, and the plugin will ask again.
  * @param {string} projectId @param {string} sid @param {'text' | 'ansi'} [format]
  * @returns {Promise<{ text: string } | { error: string }>}
  */
@@ -1932,10 +1932,10 @@ async function readTab(projectId, sid, format) {
 }
 
 /**
- * Записать во вкладку проекта ровно эти байты (t276, ctx.writeTab главной части плагина): команда write демона. Enter — '\r' в data.
- * Только живой терминал этого проекта, как readTab. Запись во вкладку агента — ввод от имени человека.
- * Срок ответа демона (t1999): не ответил на list — запись не отправлена. Не ответил на write — неизвестно, дошла ли: байты могли уйти во вкладку.
- * Тогда { error, unsure: true }, и запись сама не повторяется — иначе агент получил бы строку дважды.
+ * Write exactly these bytes into a project tab (t276, ctx.writeTab of a plugin's main part): the daemon's write command. Enter is '\r' in data.
+ * Only a live terminal of this project, like readTab. A write into an agent's tab is input on the person's behalf.
+ * The daemon's answer deadline (t1999): if it did not answer list, the write was not sent. If it did not answer write, it is unknown whether it arrived: the bytes may have gone into the tab.
+ * Then { error, unsure: true }, and the write does not repeat itself, otherwise the agent would get the line twice.
  * @param {string} projectId @param {string} sid @param {any} data
  * @returns {Promise<{ ok: true } | { error: string, unsure?: true }>}
  */
@@ -1960,10 +1960,10 @@ async function writeTab(projectId, sid, data) {
 }
 
 /**
- * Живые вкладки проекта для главной части плагина (t276, ctx.terminals): то же, что окно получает о терминале (pick).
- * waiting (t582) — старые sid вкладок, которые revive ещё запустит заново: идёт revive — его очередь; окно ещё не просило список — вкладки из файла без живого терминала;
- * иначе пусто. Неудачный запуск уходит из очереди (revive, finally), и вкладка для плагина закрыта.
- * Демон не ответил за ANSWER_MS — { error } (t1999): сверка «Роадмапа» не встаёт, следующий вызов спросит снова. @param {string} projectId
+ * A project's live tabs for a plugin's main part (t276, ctx.terminals): the same as the window receives about a terminal (pick).
+ * waiting (t582) means the old sids of tabs that revive will still restart: if revive is running, it is its queue; if the window has not yet asked for the list, the tabs from the file without a live terminal;
+ * otherwise empty. A failed start leaves the queue (revive, finally), and the tab is closed for the plugin.
+ * If the daemon did not answer within ANSWER_MS, { error } (t1999): the Roadmap reconciliation does not stall, and the next call will ask again. @param {string} projectId
  */
 async function projectTabs(projectId) {
   const r = await daemon();
@@ -1983,10 +1983,10 @@ async function projectTabs(projectId) {
   } catch (err) { return { error: String(/** @type {any} */ (err).message || err) }; }
 }
 
-/** Подписки на смену состояния (t276, ctx.onState): номер проекта и обработчик. @type {Set<{ projectId: string, cb: (m: any) => void }>} */
+/** The subscriptions to a state change (t276, ctx.onState): the project number and the handler. @type {Set<{ projectId: string, cb: (m: any) => void }>} */
 const stateSubs = new Set();
 
-/** Отсчёт срока первого списка окна (t592), один на окно. @param {Electron.WebContents} wc @param {string} projectId */
+/** The countdown of the window's first-list deadline (t592), one per window. @param {Electron.WebContents} wc @param {string} projectId */
 function armFirstList(wc, projectId) {
   const id = wc.id;
   if (firstListTimers.has(id)) return;
@@ -1996,7 +1996,7 @@ function armFirstList(wc, projectId) {
     if (wc.isDestroyed() || reviveBegun.has(id)) return;
     beginRevive(wc);
     if (ctx) ctx.log(`окно проекта ${projectId} не попросило список вкладок за ${FIRST_LIST_MS} мс — вкладки без терминала для плагинов закрыты`);
-    // Плагин сверяет статусы по onState: без события карта так и висела бы «в работе» до следующей смены состояния.
+    // A plugin reconciles statuses by onState: without an event the card would hang "in progress" until the next state change.
     const ev = { sid: '', state: '', by: 'first-list', at: Date.now() };
     for (const sub of [...stateSubs]) {
       if (sub.projectId !== projectId) continue;
@@ -2005,42 +2005,42 @@ function armFirstList(wc, projectId) {
   }, FIRST_LIST_MS);
   wc.once('destroyed', () => { clearTimeout(t); firstListTimers.delete(id); });
 }
-/** Подписаться на смену состояния вкладок проекта; ответ — отписка. @param {string} projectId @param {(m: { sid: string, state: string, by: string, at: number }) => void} cb */
+/** Subscribe to a state change of a project's tabs; the answer is the unsubscribe. @param {string} projectId @param {(m: { sid: string, state: string, by: string, at: number }) => void} cb */
 function onState(projectId, cb) {
   const sub = { projectId, cb };
   stateSubs.add(sub);
   return () => { stateSubs.delete(sub); };
 }
 
-/** Обработчики — один раз на процесс. @param {Ctx} c */
+/** The handlers, once per process. @param {Ctx} c */
 function register(c) {
   if (ctx) return;
   ctx = c;
   const log = c.log;
   const since = () => (c.t0 ? `; от запуска ${Date.now() - c.t0} мс` : '');
 
-  // Обработчики событий — на каждого клиента: первого и нового после обрыва связи (t125).
+  // The event handlers go per client: the first one and the new one after a link break (t125).
   /** @param {import('../daemon/client').DaemonClient} d */
   const wire = (d) => {
     const again = !!lost;
     client = d;
-    // Вкладки окна обновляются по событиям демона: новый терминал, смена имени или цвета, выход.
+    // The window's tabs are updated by the daemon's events: a new terminal, a name or colour change, an exit.
     const changed = (/** @type {any} */ m) => { const w = windowOfSession(m.session); if (w) w.webContents.send('term:changed'); };
     d.on('created', changed);
     d.on('updated', changed);
-    // Скрытые вкладки (t1059) по номеру — из created/updated и одного list при связи: событию state без смотрящего окна
-    // не нужен запрос list на каждый раз (t1085).
+    // The hidden tabs (t1059) by number come from created/updated and one list at connection: the state event without a window watching
+    // does not need a list request every time (t1085).
     /** @type {Map<string, any>} */
     const hiddenS = new Map();
     const noteHidden = (/** @type {any} */ s) => { if (!s || !s.sid) return; if (s.meta && s.meta.hidden) hiddenS.set(s.sid, s); else hiddenS.delete(s.sid); };
     d.on('created', (/** @type {any} */ m) => noteHidden(m.session));
     d.on('updated', (/** @type {any} */ m) => noteHidden(m.session));
     d.request('list').then((/** @type {any} */ r) => { for (const s of r.sessions || []) if (!hiddenS.has(s.sid)) noteHidden(s); }, () => {});
-    // Порог сна вкладок Claude из «Настроек» (t1771) — каждому новому клиенту: демон после перезапуска знает только умолчание.
+    // The sleep threshold of Claude tabs from Settings (t1771) goes to every new client: after a restart the daemon knows only the default.
     sendSleep(d);
-    // Агент сменил разговор (/clear) или Codex прислал первый номер (SessionStart, t777) — демон прислал новый meta.claudeSessionId
-    // или meta.codexSessionId. В файл вкладок — сразу, даже без окна: иначе после перезагрузки машины вкладка запустилась бы
-    // со старым разговором, а Codex, чьё окно закрыли до SessionStart, — с новым (t793).
+    // The agent changed the conversation (/clear) or Codex sent its first number (SessionStart, t777), and the daemon sent a new meta.claudeSessionId
+    // or meta.codexSessionId. It goes to the tabs file at once, even without a window: otherwise after a machine reboot the tab would start
+    // with the old conversation, and a Codex whose window was closed before SessionStart would start with a new one (t793).
     d.on('updated', (/** @type {any} */ m) => {
       const s = m.session;
       const kind = s && kindOf(s);
@@ -2054,15 +2054,15 @@ function register(c) {
       tabs.patch(c.dataDir, pid, s.sid, /** @type {any} */ ({ [field]: id }), log);
       log(`вкладка ${s.sid} в ${s.project}: разговор ${kind === 'claude' ? 'Claude' : 'Codex'} ${/** @type {any} */ (t)[field] || 'нет'} → ${id}`);
     });
-    // Состояние агента сменилось — окно перечитывает список, как при смене имени. Окно «Проекты» это событие пока не слушает (t31).
+    // The agent's state changed, so the window rereads the list, as on a name change. The Projects window does not listen to this event yet (t31).
     d.on('state', (/** @type {any} */ m) => {
       const ws = [...watchersOf(m.sid)];
       for (const { wc } of ws) wc.send('term:changed');
-      // Скрытую вкладку (t1059) окно не смотрит — а список «в фоне» показывает её состояние (t1061): окну проекта тоже.
+      // The window does not look at a hidden tab (t1059), but the "in background" list shows its state (t1061): for the project window too.
       const hs = ws.length ? null : hiddenS.get(m.sid);
       const w = hs ? windowOfSession(hs) : null;
       if (w) w.webContents.send('term:changed');
-      // Подписчики-плагины (t276): проект терминала — из списка демона, в событии только номер. Один запрос на событие, не на подписчика.
+      // The plugin subscribers (t276): the terminal's project comes from the daemon's list, and the event has only the number. One request per event, not per subscriber.
       if (!stateSubs.size) return;
       d.request('list').then((/** @type {any} */ r) => {
         const s = (r.sessions || []).find((/** @type {any} */ x) => x.sid === m.sid);
@@ -2076,9 +2076,9 @@ function register(c) {
       }, () => {});
     });
     d.on('exit', (/** @type {any} */ m) => {
-      // Старый демон state в exit не присылает — тогда вкладка просто завершена.
+      // An old daemon does not send state in exit, so the tab is simply finished.
       if (m.state === 'error') exits.set(m.sid, 'error'); else exits.delete(m.sid);
-      // Скрытую вкладку (t1059) окно не смотрит — без этого «в фоне: N» считал бы её и после выхода (t1724), как state выше.
+      // The window does not look at a hidden tab (t1059), and without this "in background: N" would count it even after the exit (t1724), like state above.
       const hs = hiddenS.get(m.sid);
       hiddenS.delete(m.sid);
       const hw = hs && ![...watchersOf(m.sid)].length ? windowOfSession(hs) : null;
@@ -2099,38 +2099,38 @@ function register(c) {
       subs.clear();
       for (const wc of webContents.getAllWebContents()) if (!wc.isDestroyed() && projectWindow.projectOf(wc)) wc.send('term:lost');
     });
-    // Связь вернулась — открытые окна проектов перечитывают список вкладок.
+    // The link returned: the open project windows reread the tab list.
     if (again) for (const wc of webContents.getAllWebContents()) if (!wc.isDestroyed() && projectWindow.projectOf(wc)) wc.send('term:changed');
   };
-  // Агент, запущенный руками в терминале (t406): узнал или потерял — окна этих вкладок перечитывают список.
+  // An agent started by hand in a terminal (t406): if it was recognised or lost, the windows of these tabs reread the list.
   agents.watchShells({ sessions: async () => (client ? (await client.request('list')).sessions : []), log });
   agents.onRunning((sids) => {
     const seen = new Set();
     for (const sid of sids) for (const { wc } of [...watchersOf(sid)]) if (!seen.has(wc.id)) { seen.add(wc.id); wc.send('term:changed'); }
-    // Демону — кто запущен руками (t1858, d399): по нему он ставит состояние по заголовку. Старый демон команды не знает — одна строка в журнал.
+    // To the daemon, who was started by hand (t1858, d399): it uses it to set the state from the title. An old daemon does not know the command, so one journal line.
     const d = client;
     if (!d || runsRefused === d) return;
     for (const sid of sids) {
       const kind = agents.runningIn(sid);
       d.request('runs', { sid, runs: kind }).catch((/** @type {any} */ err) => {
         const msg = String(err && err.message || err);
-        // Вкладка закрылась между опросом и запросом — не отказ демона.
+        // The tab closed between the poll and the request: this is not a daemon refusal.
         if (/нет терминала/.test(msg) || runsRefused === d) return;
         runsRefused = d;
         log(`агент в терминале демону не передан: ${msg} — состояние у такой вкладки появится после перезапуска демона`);
       });
     }
   });
-  /** Клиент демона, который отказал в команде runs (t1858): старый демон — больше не шлём. @type {any} */
+  /** The daemon client that refused the runs command (t1858): an old daemon, so we send no more. @type {any} */
   let runsRefused = null;
-  /** Связь уже обрывалась — следующий клиент новый. */
+  /** The link has already broken once: the next client is new. */
   let lost = false;
   if (c.link) c.link.onClient(wire); else c.daemon.then(wire, () => {});
-  /** Порог сна, который демон уже принял (t1771): смена других настроек запроса не шлёт. */
+  /** The sleep threshold the daemon has already accepted (t1771): a change of other settings sends no request. */
   let sleepSent = -1;
-  /** Клиент демона, который отказал в команде sleep (t1836): старый демон — запрос ему больше не шлём, «Настройки» говорят «после перезапуска». @type {any} */
+  /** The daemon client that refused the sleep command (t1836): an old daemon, so we send it no more requests, and Settings says "after a restart". @type {any} */
   let sleepRefused = null;
-  /** Порог сна из «Настроек» — демону запросом sleep. Старый демон команды не знает — одна строка в журнал, вкладки работают с его порогом. @param {any} d */
+  /** The sleep threshold from Settings goes to the daemon with a sleep request. An old daemon does not know the command, so one journal line, and the tabs work with its threshold. @param {any} d */
   function sendSleep(d) {
     if (sleepRefused === d) return;
     const min = require('./settings').get().sleepMin;
@@ -2145,36 +2145,36 @@ function register(c) {
     });
   }
   require('./settings').onChange((/** @type {any} */ s) => { if (client && s.sleepMin !== sleepSent) sendSleep(client); });
-  // «Настройки» → «Общие» (t1836): принял ли демон порог сна. refused — нынешний демон команду не знает.
+  // Settings, General (t1836): whether the daemon accepted the sleep threshold. refused means the current daemon does not know the command.
   ipcMain.handle('term:sleepState', (e) => {
     if (!sender.allowed(e, 'term:sleepState')) return sender.refused();
     return { refused: !!client && sleepRefused === client };
   });
 
-  // Список вкладок окна. open — первый вызов при открытии окна: вкладки без живого терминала запускаются заново.
-  // Только при открытии: иначе Claude, из которого вышли в открытом окне, тут же запускался бы снова.
+  // The window's tab list. open is the first call at window opening: tabs without a live terminal are started again.
+  // Only at opening: otherwise a Claude that was exited in an open window would be started again at once.
   ipcMain.handle('term:list', async (e, o) => {
     if (!sender.allowed(e, 'term:list')) return sender.refused();
     const p = projectWindow.projectOf(e.sender);
     if (!p) return { error: 'окно без проекта' };
-    // Первый список окна не удался — окно его не повторяет (project-page.js, first.error): revive в этом окне не будет, вкладки для плагина закрыты (t582).
+    // The window's first list failed and the window does not repeat it (project-page.js, first.error): there will be no revive in this window, and the tabs are closed for plugins (t582).
     const r = await daemon();
     if (!r.c) { if (o && o.open) beginRevive(e.sender); return r; }
     try {
       let job = reviving.get(p.id);
       if (!job && o && o.open) {
-        // Список «ждут запуска» — до ответа окну, чтобы первый же список уже показал их как «подключается».
+        // The "waiting to start" list comes before the answer to the window, so that the very first list already shows them as "connecting".
         const liveNow = new Set((await projectSessions(r.c, p.id)).map((/** @type {any} */ x) => x.sid));
         reviveLeft.set(p.id, new Set(tabs.load(c.dataDir, p.id, log).tabs.filter((t) => !liveNow.has(t.sid)).map((t) => t.sid)));
         job = revive(c, r.c, p, Number(o.cols) || 80, Number(o.rows) || 24).catch((err) => { log(`запуск вкладок заново в ${p.path}: ${err}`); }).finally(() => { reviving.delete(p.id); reviveLeft.delete(p.id); });
         reviving.set(p.id, job);
       }
-      // В том же такте, что очередь reviveLeft: projectTabs не видит промежутка «окно начало, очереди нет» (t582).
+      // In the same tick as the reviveLeft queue: projectTabs does not see a gap "the window began, there is no queue" (t582).
       if (o && o.open) beginRevive(e.sender);
-      // Не ждём (t192): окно получает список сразу, вкладки без терминала — «подключается»; каждая запущенная шлёт term:changed.
+      // We do not wait (t192): the window receives the list at once, tabs without a terminal show "connecting"; each started one sends term:changed.
       const live = (await projectSessions(r.c, p.id)).filter((/** @type {any} */ x) => !abandoned.has(x.sid));
       const bySid = new Map(live.map((s) => [s.sid, s]));
-      // Порядок — из файла вкладок; терминалы, которых в нём нет, файл дописывает в конец. Завершённые — с данными из файла.
+      // The order comes from the tabs file; the file appends terminals that are not in it to the end. The finished ones come with data from the file.
       const order = tabs.arrange(c.dataDir, p.id, live.map(entryOf), log);
       const saved = new Map(tabs.load(c.dataDir, p.id, log).tabs.map((t) => [t.sid, t]));
       const left = reviveLeft.get(p.id);
@@ -2184,9 +2184,9 @@ function register(c) {
     } catch (err) { if (o && o.open) beginRevive(e.sender); return { error: String(err) }; }
   });
 
-  // Новая вкладка: терминал у демона и сразу подключение окна к нему. opts — от плагина (host.openTab, t253) или { agent } пункта агента Claude.
-  // Меню «+» и кнопки пустого окна добавляют human: true, пункт «Claude без вопросов о разрешениях» — ещё bypass: true (t851); host.openTab эти поля не пропускает.
-  // Код плагинов страницы выполняется в том же окне (sender.js) — полной границы здесь нет: он и сейчас может вписать команду в терминал (term:write).
+  // A new tab: a terminal at the daemon and an immediate connection of the window to it. opts come from a plugin (host.openTab, t253) or { agent } of a Claude agent item.
+  // The "+" menu and the empty window's buttons add human: true, and the item "Claude without permission questions" adds bypass: true too (t851); host.openTab does not let these fields through.
+  // The code of the page's plugins runs in the same window (sender.js), so there is no full boundary here: even now it can write a command into a terminal (term:write).
   ipcMain.handle('term:create', async (e, { kind, cols, rows, opts }) => {
     if (!sender.allowed(e, 'term:create')) return sender.refused();
     const p = projectWindow.projectOf(e.sender);
@@ -2196,10 +2196,10 @@ function register(c) {
     return openTab(p, kind, plain ? (Object.keys(rest).length ? rest : undefined) : opts, cols, rows, e.sender, human === true ? { bypass: bypass === true } : null, false, human === true ? { [HAND_MARK]: '1' } : undefined);
   });
 
-  /** Очередь окна к терминалу (t446): есть, пока attach ждёт ответа или накопленное ещё уходит. @param {number} wcId @param {string} sid */
+  /** The window's queue to a terminal (t446): it exists while attach waits for an answer or the accumulated input is still being sent. @param {number} wcId @param {string} sid */
   const queueOf = (wcId, sid) => early.get(`${wcId} ${sid}`) || null;
 
-  /** В очередь до подключения; за пределом EARLY_MAX — нет, одна строка в main.log. @param {any} h @param {string} sid @param {any} item @param {number} size */
+  /** Put into the queue before the connection; beyond EARLY_MAX it is not put, with one line in main.log. @param {any} h @param {string} sid @param {any} item @param {number} size */
   function pushEarly(h, sid, item, size) {
     if (h.len + size > EARLY_MAX) {
       if (!h.over) log(`ввод до подключения к терминалу ${sid}: больше ${EARLY_MAX} знаков, лишнее выброшено`);
@@ -2212,10 +2212,10 @@ function register(c) {
   }
 
   /**
-   * Подключились: очередь — в терминал по порядку. Вставка проверяет агента в свой черёд (await), нажатия за ней ждут — очередь не обгоняют.
-   * Потом последний размер. Новый attach того же окна ещё ждёт (t210) — очередь и размер остаются ему.
-   * Пишет в связь последнего удачного attach (h.to). Связь оборвалась, пока вставка ждала проверки (ревью Codex), — дальше не пишет:
-   * attach через новую связь уже ответил — h.to новая, пишем в неё; ещё ждёт — очередь его; не ждёт никто — выброс, как ввод без подписки.
+   * Connected: the queue goes to the terminal in order. A paste checks the agent in its turn (await), and the keystrokes behind it wait, so the queue is not overtaken.
+   * Then the last size. A new attach of the same window is still waiting (t210), and the queue and size remain for it.
+   * It writes into the link of the last successful attach (h.to). If the link broke while a paste waited for the check (the Codex review), it does not write further:
+   * an attach through the new link has already answered, so h.to is new and we write into it; if it is still waiting, the queue is its; if nobody waits, a drop, like typing without a subscription.
    * @param {string} key @param {any} h @param {import('electron').WebContents} wc @param {string} sid
    */
   async function drain(key, h, wc, sid) {
@@ -2225,7 +2225,7 @@ function register(c) {
       const d = h.q.shift();
       h.len -= typeof d === 'string' ? d.length : String(d.text).length;
       if (typeof d === 'string') { writeIn(h.to, sid, d); keys++; continue; }
-      // В строку «отдан» — только вставки, что дошли до терминала (t459): не прошедшая проверку агента не отдана.
+      // Only the pastes that reached the terminal go into the "handed over" line (t459): one that did not pass the agent check is not handed over.
       const sent = await pasteIn(wc, sid, d.text, d.mode).catch(() => false);
       if (sent) pastes++;
       d.done(sent);
@@ -2241,7 +2241,7 @@ function register(c) {
     h.size = null;
   }
 
-  /** Не подключились: очередь и размер — в никуда, вставкам — false. @param {string} key @param {any} h @param {string} sid @param {string} why */
+  /** Not connected: the queue and size go nowhere, and the pastes get false. @param {string} key @param {any} h @param {string} sid @param {string} why */
   function dropEarly(key, h, sid, why) {
     if (early.get(key) === h) early.delete(key);
     const q = h.q, len = h.len;
@@ -2252,10 +2252,10 @@ function register(c) {
     if (q.length) log(`ввод до подключения к терминалу ${sid} выброшен, знаков: ${len} — ${why}`);
   }
 
-  // Сначала вычёркивается всё управляющее (ESC, CR, C1): страница могла закрыть скобки и «нажать» Enter.
-  // Простой терминал (t406, правка по Codex): агент проверяется по свежей таблице процессов в момент вставки — вышел, пока правили
-  // снимок, — не пишем; и переводы строк — пробелами: PowerShell выполняет строки из скобок вставки, Enter должен нажать человек.
-  /** Вставка со страницы в подключённый терминал. @param {import('electron').WebContents} wc @param {string} sid @param {any} text @param {any} mode */
+  // First all control characters are struck out (ESC, CR, C1): the page could have closed the brackets and "pressed" Enter.
+  // A plain terminal (t406, an edit after Codex): the agent is checked against a fresh process table at the moment of the paste, and if it exited while the snapshot was being fixed,
+  // we do not write; and the line breaks become spaces: PowerShell executes lines from inside the paste brackets, and Enter must be pressed by the person.
+  /** A paste from a page into a connected terminal. @param {import('electron').WebContents} wc @param {string} sid @param {any} text @param {any} mode */
   async function pasteIn(wc, sid, text, mode) {
     if (!client) return false;
     let s = null;
@@ -2273,20 +2273,20 @@ function register(c) {
     return true;
   }
 
-  // Подключение к живому терминалу проекта — при открытии окна и для терминалов, открытых не из этого окна.
+  // The connection to a project's live terminal happens at window opening and for terminals opened not from this window.
   ipcMain.handle('term:attach', async (e, { sid, cols, rows }) => {
     if (!sender.allowed(e, 'term:attach')) return sender.refused();
     const p = projectWindow.projectOf(e.sender);
     if (!p) return { error: 'окно без проекта' };
-    // Очередь ввода — до первого await: нажатия идут сразу за запросом attach (t446).
+    // The typing queue is set before the first await: keystrokes come right after the attach request (t446).
     const wcId = e.sender.id;
     const key = `${wcId} ${sid}`;
     const h = early.get(key) || { q: [], n: 0, len: 0, over: false, busy: false, size: null, to: null };
     h.n++;
     early.set(key, h);
     /**
-     * Ответ attach пришёл: очередь — в терминал (to) или в никуда с причиной. Новый attach того же окна ещё ждёт (t210) — очередь его.
-     * Упал последний, но прежний attach уже подключил окно и подписка жива (t446b) — очередь тому, а не в никуда.
+     * The attach answer came: the queue goes to the terminal (to) or nowhere with a reason. A new attach of the same window is still waiting (t210), and the queue is its.
+     * If the last one failed but an earlier attach had already connected the window and its subscription is alive (t446b), the queue goes to that one and not nowhere.
      * @param {any} to @param {string} why
      */
     const release = (to, why) => {
@@ -2303,7 +2303,7 @@ function register(c) {
       if (!s) { release(null, `у проекта нет терминала ${sid}`); return { error: `у проекта нет терминала ${sid}` }; }
       await attachTo(r.c, e.sender, sid, cols, rows);
       log(`подключился к живому ${lookOf(kindOf(s)).title} в ${p.path}: терминал ${sid}, pid ${s.pid}${s.meta && s.meta.claudeSessionId ? `, разговор ${s.meta.claudeSessionId}` : ''}${since()}`);
-      // Между ответом демона и этой строкой IPC не вклинивается (продолжение await — микрозадача): очередь уходит раньше новых нажатий.
+      // No IPC call gets in between the daemon's answer and this line (the continuation of await is a microtask): the queue goes out before new keystrokes.
       release(client === r.c ? r.c : null, 'связь с демоном сменилась');
       return { ok: true };
     } catch (err) {
@@ -2313,14 +2313,14 @@ function register(c) {
     }
   });
 
-  /** Живой терминал проекта у демона; демона нет или терминал завершился — null. @param {any} r @param {string} id @param {string} sid */
+  /** A project's live terminal at the daemon; null if there is no daemon or the terminal finished. @param {any} r @param {string} id @param {string} sid */
   async function liveOf(r, id, sid) {
     if (!r.c) return null;
     try { return (await projectSessions(r.c, id)).find((/** @type {any} */ x) => x.sid === sid) || null; } catch { return null; }
   }
 
-  // «Цвет и значок», «Переименовать». У живого терминала главный — демон: иначе при следующем открытии окна
-  // файл вкладок переписался бы старым именем из демона (tabs.arrange). Завершённому — только файл.
+  // "Colour and icon", "Rename". For a live terminal the daemon is the main source: otherwise at the next window opening
+  // the tabs file would be rewritten with the old name from the daemon (tabs.arrange). For a finished one, only the file.
   ipcMain.handle('term:update', async (e, { sid, fields }) => {
     if (!sender.allowed(e, 'term:update')) return sender.refused();
     const p = projectWindow.projectOf(e.sender);
@@ -2332,35 +2332,35 @@ function register(c) {
     if (live) {
       try { await /** @type {any} */ (r.c).request('update', { sid, ...f.fields }); } catch (err) { return { error: String(/** @type {any} */ (err).message || err) }; }
     }
-    // Демон ставит признак ручного имени сам (daemon.js, update); завершённой вкладке — здесь.
+    // The daemon sets the manual-name flag itself (daemon.js, update); for a finished tab, here.
     const inFile = tabs.patch(c.dataDir, p.id, sid, 'title' in f.fields ? { ...f.fields, titleManual: '1' } : f.fields, log);
     if (!live && !inFile) return { error: `у проекта нет вкладки ${sid}` };
     log(`вкладка ${sid} в ${p.path}${live ? '' : ' (завершённая)'}: ${JSON.stringify(f.fields)}`);
     return { ok: true, fields: f.fields };
   });
 
-  // Окно открыло вкладку на экране (t1470): демон снимает у неё «не смотрел». Без ответа — окно не ждёт; нет демона или вкладки — ничего.
+  // The window opened the tab on screen (t1470): the daemon clears its "not looked at" mark. There is no answer, as the window does not wait; if there is no daemon or tab, nothing.
   ipcMain.on('term:seen', async (e, { sid }) => {
     if (!sender.allowed(e, 'term:seen') || !projectWindow.projectOf(e.sender)) return;
     const r = await daemon();
     if (r.c) /** @type {any} */ (r.c).request('seen', { sid: String(sid || '') }).catch(() => {});
   });
 
-  // «Показать» в списке «в фоне» (t1061): скрытая вкладка окна — тем же путём, что ctx.showTab плагина.
+  // "Show" in the "in background" list (t1061): a window's hidden tab goes the same way as a plugin's ctx.showTab.
   ipcMain.handle('term:unhide', async (e, { sid }) => {
     if (!sender.allowed(e, 'term:unhide')) return sender.refused();
     const p = projectWindow.projectOf(e.sender);
     if (!p) return { error: 'окно без проекта' };
     return showFromPlugin(p, String(sid || ''));
   });
-  // «Спрятать в фон» в меню вкладки (d307): обратно в список «в фоне».
+  // "Hide in background" in the tab menu (d307): back to the "in background" list.
   ipcMain.handle('term:hide', async (e, { sid }) => {
     if (!sender.allowed(e, 'term:hide')) return sender.refused();
     const p = projectWindow.projectOf(e.sender);
     if (!p) return { error: 'окно без проекта' };
     return hideFromPlugin(p, String(sid || ''));
   });
-  // «Прогрев кеша» в меню вкладки Claude (t1795): демон ставит или снимает meta.warm, файл вкладок — warm, чтобы revive включил снова.
+  // "Cache warm-up" in the Claude tab menu (t1795): the daemon sets or removes meta.warm, and the tabs file gets warm so that revive turns it on again.
   ipcMain.handle('term:warm', async (e, { sid, on }) => {
     if (!sender.allowed(e, 'term:warm')) return sender.refused();
     const p = projectWindow.projectOf(e.sender);
@@ -2369,7 +2369,7 @@ function register(c) {
     const r = await daemon();
     const live = await liveOf(r, p.id, id);
     if (!live) return { error: `у проекта нет живого терминала ${id}` };
-    // t2029: и у терминала с claude, запущенным руками (runs от демона). Выключить можно всегда: claude мог уже выйти.
+    // t2029: also for a terminal with a claude started by hand (runs from the daemon). It can always be turned off: claude could have already exited.
     if (on && (!live.meta || (live.meta.kind !== 'claude' && live.runs !== 'claude'))) return { error: 'прогрев кеша — только у вкладки Claude или терминала, где запущен claude' };
     try { await /** @type {any} */ (r.c).request('update', { sid: id, meta: { warm: on ? '1' : null } }); } catch (err) { return { error: String(/** @type {any} */ (err).message || err) }; }
     const t = tabs.load(c.dataDir, p.id, log).tabs.find((x) => x.sid === id);
@@ -2379,8 +2379,8 @@ function register(c) {
   });
 
   /**
-   * Своя вкладка Claude для окна контекста (t2081): живая, Claude по подписке, не вкладка карты «Роадмапа».
-   * @param {any} r ответ daemon() @param {{ id: string }} p @param {string} id @returns {Promise<{ live: any } | { error: string }>}
+   * The Claude tab's own for the context window (t2081): a live one, Claude on a subscription, not a Roadmap card's tab.
+   * @param {any} r the daemon() answer @param {{ id: string }} p @param {string} id @returns {Promise<{ live: any } | { error: string }>}
    */
   async function ctxTab(r, p, id) {
     const live = await liveOf(r, p.id, id);
@@ -2389,8 +2389,8 @@ function register(c) {
     if (isCardExtra(live.meta.extra)) return { error: i18n.t('term.ctxCard', 'у вкладки карты окно контекста задаёт «Роадмап»') };
     return { live };
   }
-  // «Окно контекста…» в меню вкладки Claude (t2081): value — число токенов строкой (100 тыс. – 1 млн) или '' — «как у всех».
-  // Демон хранит meta.ctxWin, файл вкладок — ctxWin; claude получает ключ при следующем запуске вкладки (revive, «Перезапустить сейчас»).
+  // "Context window…" in the Claude tab menu (t2081): value is the number of tokens as a string (100 thousand to 1 million) or '' meaning "as for everyone".
+  // The daemon keeps meta.ctxWin and the tabs file keeps ctxWin; claude gets the key at the tab's next launch (revive, "Restart now").
   ipcMain.handle('term:ctxWin', async (e, { sid, value }) => {
     if (!sender.allowed(e, 'term:ctxWin')) return sender.refused();
     const p = projectWindow.projectOf(e.sender);
@@ -2408,7 +2408,7 @@ function register(c) {
     log(`вкладка ${id} в ${p.path}: окно контекста ${v || 'как у всех'}${v === run ? '' : ', подействует после перезапуска вкладки'}`);
     return { ok: true, ctxWin: v, ctxRun: run };
   });
-  // Общее окно из настроек Claude (t2081, «Как у всех (сейчас N)»): autoCompactWindow в settings.json папки настроек. Только чтение.
+  // The shared window from the Claude settings (t2081, "As for everyone (now N)"): autoCompactWindow in settings.json of the settings folder. Read only.
   ipcMain.handle('term:ctxDefault', (e) => {
     if (!sender.allowed(e, 'term:ctxDefault')) return sender.refused();
     try {
@@ -2416,8 +2416,8 @@ function register(c) {
       return { value: typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' ? v : '' };
     } catch { return { value: '' }; }
   });
-  // «Перезапустить сейчас» (t2081): вкладка Claude закрывается и запускается заново тем же путём, что при открытии окна (revive) —
-  // с тем же разговором, именем, местом в полосе и новым окном контекста. Номер терминала меняется, как у любой запущенной заново вкладки.
+  // "Restart now" (t2081): the Claude tab is closed and started again by the same path as at window opening (revive),
+  // with the same conversation, name, place in the strip and the new context window. The terminal number changes, as for any restarted tab.
   ipcMain.handle('term:restart', async (e, { sid, cols, rows }) => {
     if (!sender.allowed(e, 'term:restart')) return sender.refused();
     const p = projectWindow.projectOf(e.sender);
@@ -2429,8 +2429,8 @@ function register(c) {
     if (reviving.get(p.id)) return { error: i18n.t('term.restartBusy', 'вкладки окна ещё запускаются — повторите через минуту') };
     if (!tabs.load(c.dataDir, p.id, log).tabs.some((x) => x.sid === id)) return { error: `вкладки ${id} нет в файле вкладок` };
     const cl = /** @type {any} */ (r.c);
-    // Очередь — до остановки терминала: список окна сразу отдаёт вкладку «подключается» (pickConnecting), а не «завершён»,
-    // и окно заменит её новой вкладкой на том же месте (project-page.js, t192). reviving держит второй перезапуск и открытие окна.
+    // The queue goes before the terminal stops: the window's list at once gives the tab as "connecting" (pickConnecting) and not "finished",
+    // and the window will replace it with the new tab in the same place (project-page.js, t192). reviving holds a second restart and the window opening.
     /** @type {(v?: any) => void} */
     let release = () => {};
     const job = new Promise((res) => { release = res; });
@@ -2438,7 +2438,7 @@ function register(c) {
     reviveLeft.set(p.id, new Set([id]));
     try {
       try { await cl.request('kill', { sid: id }); } catch (err) { return { error: String(/** @type {any} */ (err).message || err) }; }
-      // Демон держит в list только живые: ждём, пока терминал выйдет, иначе revive увидел бы разговор занятым.
+      // The daemon keeps only live terminals in list: we wait until the terminal exits, otherwise revive would see the conversation as busy.
       for (let i = 0; i < 75 && (await projectSessions(cl, p.id)).some((/** @type {any} */ x) => x.sid === id); i++) await new Promise((res) => setTimeout(res, 200));
       if ((await projectSessions(cl, p.id)).some((/** @type {any} */ x) => x.sid === id)) return { error: `терминал ${id} не вышел за 15 с` };
       log(`вкладка ${id} в ${p.path}: перезапуск по просьбе человека (окно контекста)`);
@@ -2453,8 +2453,8 @@ function register(c) {
     }
   });
 
-  // Порядок вкладок мышкой (t211): окно присылает номера терминалов в новом порядке, файл вкладок их переставляет.
-  // Строка «Хук Codex» в «Настройках» (t797): окно «Проекты» тоже, проекта у окна может не быть.
+  // Tab order by mouse (t211): the window sends the terminal numbers in the new order, and the tabs file rearranges them.
+  // The "Codex hook" line in Settings (t797): the Projects window too, and the window may have no project.
   ipcMain.handle('codexHook:status', (e) => (sender.allowed(e, 'codexHook:status') ? codexCheck : sender.refused()));
   ipcMain.handle('codexHook:recheck', async (e) => {
     if (!sender.allowed(e, 'codexHook:recheck')) return sender.refused();
@@ -2477,14 +2477,14 @@ function register(c) {
     return { ok: true, changed };
   });
 
-  // «Закрыть терминал»: живой — сначала останавливается, потом убирается из файла вкладок.
-  // Ответ — только после выхода: иначе список вкладок успел бы увидеть терминал живым и дописал бы его в файл снова.
-  // Демон убирает терминал из своего списка раньше, чем рассылает выход (daemon.js, onExit).
+  // "Close terminal": a live one is stopped first and then removed from the tabs file.
+  // The answer comes only after the exit: otherwise the tab list could see the terminal alive and append it to the file again.
+  // The daemon removes a terminal from its list before it broadcasts the exit (daemon.js, onExit).
   ipcMain.handle('term:close', async (e, { sid }) => {
     if (!sender.allowed(e, 'term:close')) return sender.refused();
     const p = projectWindow.projectOf(e.sender);
     if (!p) return { error: 'окно без проекта' };
-    // Вкладка ещё «подключается» (t192): из очереди запуска её убираем до всего остального.
+    // The tab is still "connecting" (t192): we remove it from the launch queue before anything else.
     const waiting = reviveLeft.get(p.id);
     if (waiting) waiting.delete(sid);
     const r = await daemon();
@@ -2516,16 +2516,16 @@ function register(c) {
     return { ok: true };
   });
 
-  // Клавиши и размер — только в терминалы, к которым окно подключено.
-  // Окно ещё подключается к этому терминалу или отдаёт накопленное (t446) — нажатие встаёт в очередь за прежними.
+  // Keys and size go only to the terminals the window is connected to.
+  // The window is still connecting to this terminal or giving out what accumulated (t446): the keystroke stands in the queue behind the previous ones.
   ipcMain.on('term:write', (e, { sid, data }) => {
     if (!sender.allowed(e, 'term:write')) return;
     const h = queueOf(e.sender.id, sid);
     if (h) { if (typeof data === 'string') pushEarly(h, sid, data, data.length); return; }
     if (client && subs.get(e.sender.id)?.has(sid)) writeIn(client, sid, data);
   });
-  // Снимок (t38) и описание элемента (t39) со страницы — в терминал агента, который понимает картинку по пути (pics в каталоге, t416),
-  // в скобках вставки, Enter не нажимается. Во время подключения (t446) — в ту же очередь, что нажатия: проверка агента и запись — в свой черёд.
+  // A snapshot (t38) and an element description (t39) from a page go into the terminal of an agent that understands a picture by its path (pics in the catalogue, t416),
+  // inside the paste brackets, and Enter is not pressed. During a connection (t446) they go into the same queue as keystrokes: the agent check and the write each in their turn.
   ipcMain.handle('term:paste', async (e, { sid, text, mode }) => {
     if (!sender.allowed(e, 'term:paste')) return false;
     const h = queueOf(e.sender.id, sid);
@@ -2533,8 +2533,8 @@ function register(c) {
     if (!client || !subs.get(e.sender.id)?.has(sid)) return false;
     return pasteIn(e.sender, sid, text, mode);
   });
-  // Картинка «[Image #N]» из разговора вкладки Claude (t1148): номер разговора — у демона, окно знает только sid.
-  // Не Claude, демона нет, номера нет — { missing: true }, окно пишет «картинка не найдена».
+  // The picture "[Image #N]" from a Claude tab's conversation (t1148): the conversation number is at the daemon, and the window knows only the sid.
+  // If it is not Claude, there is no daemon, or there is no number, { missing: true }, and the window writes "picture not found".
   ipcMain.handle('term:image', async (e, { sid, n }) => {
     if (!sender.allowed(e, 'term:image')) return sender.refused();
     const p = projectWindow.projectOf(e.sender);
@@ -2543,7 +2543,7 @@ function register(c) {
     const id = s && s.meta && s.meta.claudeSessionId;
     return id ? claudeImages.imageOf(id, Number(n)) : { missing: true };
   });
-  // Размер во время подключения (t446): копится только последний, уходит после очереди ввода.
+  // The size during a connection (t446): only the last one accumulates, and it goes after the typing queue.
   ipcMain.on('term:resize', (e, { sid, cols, rows }) => {
     if (!sender.allowed(e, 'term:resize')) return;
     const h = queueOf(e.sender.id, sid);
@@ -2552,9 +2552,9 @@ function register(c) {
   });
 }
 
-/** Служебное, для проверки t89: сколько записей в exits. */
+/** For internal use, for check t89: how many entries are in exits. */
 const exitsSize = () => exits.size;
-/** Служебное, для проверки t117: сколько записей в notices. */
+/** For internal use, for check t117: how many entries are in notices. */
 const noticesSize = () => notices.size;
 
 module.exports = { register, resumeIdOf, readTab, writeTab, projectTabs, onState, openFromPlugin, openAutoContinue, openLinkTerminal, openAgentTask, taskTabsOf, showFromPlugin, hideFromPlugin, KINDS, STATE_WORDS, exitsSize, noticesSize };
