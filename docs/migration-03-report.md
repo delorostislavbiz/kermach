@@ -3203,3 +3203,52 @@ numbers kept)» from eleven `daemon/next` headers, untrue after #19.
 
 **5. The `macos` branch.** When it merges, conflicts in these files are comment-only: keep the code of `macos` with the
 English comment of `main`.
+
+## 42. Answers r40-41: the notes in the draft, the diagnosis of `restart-race`, the three findings (12.12, night)
+
+**1. The notes of 1.1.0 are in the draft.** `gh release edit v1.1.0 --notes-file …` with everything below the first line of
+`docs/release-notes/1.1.0.md` (Ukrainian, then English), and under it the four lines of the draft kept as they were:
+version 1.1.0, commit `ee136e5bb353a258186700811c8d52347bc5312b`, NSIS v3.13, SHA-256
+`d7ef0516aaca95ce5ca2441fbb3b51424cf12a75127f6ea36ba1182871de17e8`. After the edit: `isDraft` true, `isPrerelease` false,
+the asset `Kermach-Setup.exe` still there.
+
+**2. `restart-race`, attempt 1 of run 49008248603: the diagnosis** (reported to Rostyslav before the rest).
+
+- **Which daemon:** the Effect daemon, `dist/daemon-next.cjs` on the node runtime (the journals are under `…--next-node`, the
+  daemon wrote «режим node»). Not the frozen copy.
+- **What each start did,** in the first test («the first start is enough»): the window started the daemon at 0, 3 and 6 s
+  through rundll32, as D-002 says. None of the three processes wrote a line in 10.8 s, so the window gave up. All three then
+  reached the pipe in the same 8 ms, 18:13:43.800–.808: 11.6 s after the first start, about 1 s after the window gave up.
+  One (6732) served at once; two left with «pipe taken», as they should.
+- **So:** the starts happened, and the daemon served as soon as it ran. A hold common to the three processes before their
+  own code ran, on a loaded runner (heavy scenarios ran beside it). Not a missing start, not a daemon that never served:
+  not a bug of the start path. What held them is not in the journals, which do not show when each process began. The usual
+  first start is 0.9 s (attempt 2 of the same run); on #30 it was 1.2 s.
+- **Tests 2–4 failed only because test 1 failed before `end`:** its daemon and its count of starts were left. Test 2
+  counted 3 starts instead of 2; test 3 reached daemon 6732 without a start (`via: ''`). That was a defect of the test.
+- **Done (#30, `f264bb3`):** every test, its retry included, starts with `fresh()`: the processes of this file are killed by
+  PID (found by the data folder on their command line), the pipe is waited for, the count is removed. Red before: with test 1
+  made to fail right after its start (a local switch, not committed), all four failed and the teardown found an
+  `electron.exe` alive. After: only test 1 failed, its retry too, the other three passed, the teardown found nothing.
+  Test 1 is quarantined (`test/quarantine.json`, one retry) with that reason and what removes the entry; ADR 0006 updated.
+- **Is the 10 s wait too tight for a first start after install?** Not for a normal start: 0.35–0.9 s. But when the system
+  holds a start, as here, the window gives up at 10 s although its starts are made. The first request of the window then
+  gets «Демон терминалов не запустился: демон не ответил за 10 с» instead of its tabs, and the next request reaches the
+  daemon that came up late (`link.ensure()` in `main/terminals.js`). So the weak point is not the length of the wait but
+  the give-up after the starts are made. A proposal for later, not a fix for 1.1.0: after the third start keep waiting,
+  without a new start, instead of the error.
+
+**3. The other two findings of §41.**
+
+| Pull request | What | Merge commit |
+|---|---|---|
+| 30 | `restart-race`: every test starts clean; the first test quarantined (above) | `f264bb3` |
+| 31 | `build/make-exe.js` deleted, with its entry in the lint list of `vite.config.ts`; the comments of `make-setup.js` and `stage.mts` and `docs/channel-next.md` (which now names `build/stage.mts` as the source of `ProductName`) no longer point at it. Old plans and reports keep their mentions as history | `9277c06` |
+| 32 | `t1210-hooks/probe.js` and `t1013-race/run.js`: the first line of the report names the daemon file the probe runs (the frozen copy by default, the file of `--daemon` otherwise). No golden compares these lines: `ported.cjs` judges a check by its exit code and its last `ИТОГ` line | `1c92d9c` |
+
+All three with `--merge`, each after green required checks. Nothing in the 1.1.0 installer changed, so the draft stays as
+it is.
+
+**4. What is left.** Rostyslav's part of §2 (the move of the live app, the days of work with the once-lines of
+`soak-log.md`, publishing, the check from a 1.0.9 install, the tag ruleset); the branches `deps/2026-12-12` and
+`kermach-next` (after it, r38-39 §2 (5)).
