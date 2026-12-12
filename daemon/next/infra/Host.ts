@@ -206,8 +206,11 @@ export function liveHost(o: {
     protocolVersion: o.protocolVersion,
     pipeName: o.pipeName,
     pid: process.pid,
-    // process.uptime(): how long the process lived before the daemon came this far (D-014: a hold before the code shows here).
-    about: `режим ${(process as any).type || 'node'}, папка ${process.cwd()}, родитель ${process.ppid}, процесс жил ${Math.round(process.uptime() * 1000)} мс`,
+    // A getter: process.uptime() is read when the line «слушаю» is written, after the pipe and the key — how long the
+    // process lived until it served (D-014: a hold before the daemon's code shows here as a large number).
+    get about() {
+      return `режим ${(process as any).type || 'node'}, папка ${process.cwd()}, родитель ${process.ppid}, процесс жил ${Math.round(process.uptime() * 1000)} мс`;
+    },
     key: o.key,
     hookToken: o.hookToken,
     /**

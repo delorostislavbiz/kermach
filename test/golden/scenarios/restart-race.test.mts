@@ -1,7 +1,7 @@
 // Golden scenario, divergence: D-002 (docs/divergence-register.md). A window starts the daemon in the moment when the
 // pipe of a daemon that was just killed is not released yet: the started daemon finds the pipe taken and leaves with
 // code 0. The frozen `main` started the daemon once and answered that the daemon did not respond within 10 s. This branch starts it
-// again within the same 10 s.
+// again within the same 10 s (D-002), and after its third start waits on up to 30 s for a start the system holds (D-014).
 //
 // The moment of Windows is replaced, not reproduced (the real race is a matter of milliseconds): the daemon entry of
 // the test leaves with code 0 on its first start, as a daemon that found the pipe taken does, and is the real daemon
@@ -134,6 +134,18 @@ describe.skipIf(process.platform !== 'win32')(`the daemon is started again (${IM
     expect(starts()).toBe(3);
     // The two held starts that came second find the pipe taken and leave: one daemon stays.
     expect(await waitFor(() => leftovers().length === 1, 10000, 200)).toBe(true);
+    if (IMPL === 'next') {
+      // The first line names how long the process lived: the hold before the daemon's code is in it.
+      const lines = fs.readFileSync(path.join(DATA, 'logs', 'daemon.log'), 'utf8').split('\n');
+      // The journal is shared by the tests of this file: the last «слушаю» line is the one of this daemon.
+      const lived = lines
+        .map((l) => /слушаю .*процесс жил (\d+) мс$/.exec(l))
+        .filter(Boolean)
+        .at(-1);
+      expect(lived).toBeTruthy();
+      // The started process that served was held at least until 12 s after the first start; the latest one starts at 6 s.
+      expect(Number(lived![1])).toBeGreaterThan(5000);
+    }
     await end(a.pid!);
   });
 
