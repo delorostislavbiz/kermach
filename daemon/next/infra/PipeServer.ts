@@ -114,8 +114,8 @@ export function livePipeServer(o: {
         srv.on('error', (e: NodeJS.ErrnoException) => {
           // Вне Windows канал — файл сокета: после аварии демона он остаётся, и listen отвечает EADDRINUSE, хотя
           // слушать некому.
-          if (e.code === 'EADDRINUSE' && platform !== 'win32' && !staleTried) return void retryStaleSocket();
-          if (e.code === 'EADDRINUSE') return void busy();
+          if (e.code === 'EADDRINUSE' && platform !== 'win32' && !staleTried) return retryStaleSocket();
+          if (e.code === 'EADDRINUSE') return busy();
           log(`ошибка канала: ${e}`);
           exit(1);
         });

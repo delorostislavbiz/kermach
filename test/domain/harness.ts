@@ -243,7 +243,7 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
         frames: [],
         ended: false,
         // Through JSON, as on the pipe: what is not JSON does not travel.
-        send: (msg) => void handlers?.line(JSON.parse(JSON.stringify(msg))),
+        send: (msg) => handlers?.line(JSON.parse(JSON.stringify(msg))),
         ask: async (msg) => {
           const id = ++nextId;
           c.send({ id, ...msg });
