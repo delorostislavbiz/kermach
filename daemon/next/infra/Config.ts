@@ -4,25 +4,25 @@
 import { Context } from 'effect';
 
 export interface DaemonConfigData {
-  /** Сколько демон живёт без терминалов и окон, мс. */
+  /** How long the daemon lives without terminals and windows, ms. */
   readonly idleMs: number;
   /**
-   * Порог сна вкладок Claude (t1751) из KERMACH_SLEEP_MIN, минуты (дробь — для проб): 0 — не усыплять, null — переменной
-   * нет. Пункт «Настроек» окно присылает запросом sleep; переменная главнее: ею пользуются пробы.
+   * The sleep threshold of Claude tabs (t1751) from KERMACH_SLEEP_MIN, minutes (a fraction is allowed, for probes): 0 — do not put to sleep, null — the variable
+   * is not set. The window sends the item of the settings with the sleep request; the variable wins: probes use it.
    */
   readonly sleepEnv: number | null;
-  /** Прогрев кеша (t1826): раз в WARM_MIN минут, предел WARM_MAX_H часов от последнего настоящего хода или ввода. */
+  /** Cache warm-up (t1826): once per WARM_MIN minutes, with a limit of WARM_MAX_H hours from the last real turn or input. */
   readonly warmMs: number;
   readonly warmMaxMs: number;
-  /** Как часто демон смотрит, пора ли греть. */
+  /** How often the daemon checks whether it is time to warm up. */
   readonly warmLookMs: number;
 }
 
 export class DaemonConfig extends Context.Service<DaemonConfig, DaemonConfigData>()('kermach/DaemonConfig') {}
 
-/** `get` — значение переменной KERMACH_<имя> (platform.envOf). */
+/** `get` — the value of the variable KERMACH_<name> (platform.envOf). */
 export function readConfig(get: (name: string) => string | undefined): DaemonConfigData {
-  /** Число не меньше нуля, иначе `dflt`. */
+  /** A number not less than zero, otherwise `dflt`. */
   const num = <T>(name: string, dflt: T): number | T => {
     const v = get(name);
     const n = Number(v);

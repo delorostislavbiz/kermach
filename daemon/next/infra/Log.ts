@@ -1,5 +1,5 @@
 // Infrastructure (plan 7.2): logs/daemon.log — same file, same line format and rotation as daemon/daemon.js.
-// A plain function first: the entry point logs before any Effect runs (the `упал: …` line, t1456).
+// A plain function first: the entry point logs before any Effect runs (the journal line that the daemon crashed, t1456).
 import fs from 'node:fs';
 import path from 'node:path';
 import { Context } from 'effect';

@@ -53,7 +53,7 @@ async function replay(resizeWith: ((term: any, rows: number) => void) | null): P
   await w(prefix);
   const seen: number[][] = [];
   for (const [rows, data] of steps) {
-    // Как в демоне: pty.resize уже ушёл, keepCursor — в колбэке пустой записи, перерисовка ConPTY приходит следом.
+    // As in the daemon: pty.resize has already gone, keepCursor runs in the callback of an empty write, and the ConPTY redraw follows.
     if (resizeWith) resizeWith(term, rows);
     else term.resize(term.cols, rows);
     await w(data);

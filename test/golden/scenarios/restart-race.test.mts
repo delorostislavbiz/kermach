@@ -1,6 +1,6 @@
 // Golden scenario, divergence: D-002 (docs/divergence-register.md). A window starts the daemon in the moment when the
 // pipe of a daemon that was just killed is not released yet: the started daemon finds the pipe taken and leaves with
-// code 0. The frozen `main` started the daemon once and answered «демон не ответил за 10 с». This branch starts it
+// code 0. The frozen `main` started the daemon once and answered that the daemon did not respond within 10 s. This branch starts it
 // again within the same 10 s.
 //
 // The moment of Windows is replaced, not reproduced (the real race is a matter of milliseconds): the daemon entry of

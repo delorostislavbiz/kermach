@@ -1,6 +1,6 @@
 // Infra (plan 7.2): the hooks settings file for `claude --settings` and the hook flags of Codex.
 // Ported from daemon/daemon.js: nodeCommand, userCrossSessionInbound, writeHooksSettings, codexHookNode,
-// makeCodexHookArgs, codexTrust, codexAsk, codexHookCheck. Russian comments and ticket numbers kept.
+// makeCodexHookArgs, codexTrust, codexAsk, codexHookCheck. Ticket numbers kept.
 // The only change: the paths, the log and the folder of the helper scripts are parameters.
 import crypto from 'node:crypto';
 import { Context } from 'effect';
@@ -14,21 +14,21 @@ import type { LogFn } from './Log.ts';
 import { orElse } from './safe.ts';
 
 const { lineReader } = protocol;
-// Секунды. Событий мало, тело маленькое.
+// Seconds. There are few events and the body is small.
 const HOOK_TIMEOUT = 5;
 const HOOK_EVENTS = ['UserPromptSubmit', 'PermissionRequest', 'Notification', 'Stop', 'StopFailure'];
-// Notification (t1380): «требует ответа» только по этим notification_type.
+// Notification (t1380): "waiting for an answer" only for these notification_type values.
 const NOTIFY_WAIT = ['elicitation_dialog', 'permission_prompt'];
-// Хуки Codex (t777, t1210): обёртка шлёт событие на /hook/codex.
+// The Codex hooks (t777, t1210): the wrapper sends the event to /hook/codex.
 const CODEX_HOOK_EVENTS: Record<string, string> = {
   SessionStart: 'session_start',
   UserPromptSubmit: 'user_prompt_submit',
   PermissionRequest: 'permission_request',
   Stop: 'stop',
 };
-// Секунды; входит в хэш доверия хуку (codexHookArgs) — менять только вместе с ним.
+// Seconds; it is part of the hash that trusts the hook (codexHookArgs) — change it only together with the hash.
 const CODEX_HOOK_TIMEOUT = 10;
-// Сколько ждать один ответ app-server, мс.
+// How long to wait for one answer of app-server, ms.
 const CODEX_ASK_MS = 5000;
 const TASKKILL = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe');
 
@@ -45,14 +45,14 @@ type Asked = { version: string; hooks: any[] } | { error: string };
 export class HookFilesService extends Context.Service<HookFilesService, HookFiles>()('kermach/HookFiles') {}
 
 export interface HookFiles {
-  /** Файл настроек для claude --settings: путь или пусто, если записать не вышло. */
+  /** The settings file for claude --settings: the path, or empty if it could not be written. */
   writeHooksSettings: (port: number) => string;
-  /** Флаги -c хука Codex (t777). */
+  /** The -c flags of the Codex hook (t777). */
   makeCodexHookArgs: () => string[];
   codexHookCheck: (args: string[], file: string, pre: string[], cwd: string, again: boolean) => Promise<CodexHookCheck>;
 }
 
-/** scripts — папка с claude-statusline.js и codex-hook.js (у прежнего демона — его же папка). */
+/** scripts — the folder with claude-statusline.js and codex-hook.js (for the previous daemon it is its own folder). */
 export function makeHookFiles(o: {
   log: LogFn;
   dataDir: string;
@@ -69,14 +69,14 @@ export function makeHookFiles(o: {
   const RATE_LIMITS_FILE = path.join(o.dataDir, 'claude-rate-limits.json');
   const STATUSLINE = path.join(o.scripts, 'claude-statusline.js');
   const CODEX_HOOK = path.join(o.scripts, 'codex-hook.js');
-  // Итог проверки хука у самого Codex (t797): ключ — версия программы и строка хука.
+  // The result of the hook check against Codex itself (t797): the key is the version of the program and the hook line.
   const CODEX_HOOK_FILE = path.join(o.dataDir, 'codex-hook.json');
-  /** Строка command хука из codexHookArgs: по ней свой хук находится в ответе hooks/list (t797). */
+  /** The command line of the hook from codexHookArgs: it is how our own hook is found in the hooks/list reply (t797). */
   let codexHookCommand = '';
 
   /**
-   * node для строки состояния: полный путь из PATH (у Claude может быть другой PATH), иначе просто node.
-   * process.execPath не годится: демон идёт под electron.exe. t239: на Mac под Electron — свой бинарник программы как Node.
+   * node for the status line: the full path from PATH (Claude may have another PATH), otherwise just node.
+   * process.execPath does not fit: the daemon runs under electron.exe. t239: on a Mac under Electron it is the own binary of the program, used as Node.
    */
   const nodeCommand = (): string =>
     platform.nodeCommand({
@@ -86,7 +86,7 @@ export function makeHookFiles(o: {
       electron: !!process.versions.electron,
     });
 
-  /** crossSessionInbound из settings.json человека (t1273): папка CLAUDE_CONFIG_DIR или ~/.claude. Файл только читается. */
+  /** crossSessionInbound from the settings.json of the person (t1273): the folder CLAUDE_CONFIG_DIR or ~/.claude. The file is only read. */
   const userCrossSessionInbound = (): unknown => {
     const file = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'settings.json');
     try {
@@ -103,7 +103,7 @@ export function makeHookFiles(o: {
       type: 'http',
       url: `http://127.0.0.1:${port}/hook/claude`,
       timeout: HOOK_TIMEOUT,
-      // Две переменные в заголовках Claude 2.1.289 подставляет обе (проба t67).
+      // Claude 2.1.289 substitutes both variables in the headers (probe t67).
       headers: { 'X-Kermach-Token': '$KERMACH_HOOK_TOKEN', 'X-Kermach-Tab': '$KERMACH_TAB_KEY' },
       allowedEnvVars: ['KERMACH_HOOK_TOKEN', 'KERMACH_TAB_KEY'],
     };
@@ -117,12 +117,12 @@ export function makeHookFiles(o: {
             : { hooks: [hook] },
       ];
     const fwd = (p: string): string => platform.shellArg(process.platform, p);
-    // Строка состояния: обёртка пишет лимиты в файл и показывает строку пользователя из ~/.claude/settings.json (t41).
+    // The status line: the wrapper writes the limits to a file and shows the line of the user from ~/.claude/settings.json (t41).
     const statusLine = { type: 'command', command: `${nodeCommand()} ${fwd(STATUSLINE)} ${fwd(RATE_LIMITS_FILE)}` };
     try {
       const tmp = HOOKS_SETTINGS + '.tmp';
-      // Сообщения других сессий (SendMessage) вкладка принимает сразу (t1211). Значение --settings главнее settings.json
-      // человека, поэтому своё значение человека (ask, deny) не перебиваем (t1273); читается при старте демона.
+      // The tab accepts the messages of other sessions (SendMessage) at once (t1211). The value in --settings outweighs the settings.json
+      // of the person, so a value the person set (ask, deny) is not overridden (t1273); it is read when the daemon starts.
       const own = userCrossSessionInbound();
       if (own !== undefined && own !== 'accept')
         log(`crossSessionInbound: ${JSON.stringify(own)} из settings.json человека — accept во вкладки не кладу`);
@@ -137,10 +137,10 @@ export function makeHookFiles(o: {
   };
 
   /**
-   * Начало команды хука Codex: node полным путём (t793). Codex 0.162 зовёт хук оболочкой сессии: по умолчанию PowerShell
-   * «-Command <команда>», иначе «%COMSPEC% /C "<команда>"». Путь в кавычках в начале PowerShell считает строкой, а не командой.
-   * Путь без пробелов и кавычек работает в обеих: путь с пробелом (C:\Program Files\nodejs) — коротким именем 8.3.
-   * Коротких имён на томе нет — «& "путь"»: работает в PowerShell, в cmd хук не запустится. Пусто — node.exe в PATH нет.
+   * The start of the Codex hook command: node by its full path (t793). Codex 0.162 calls the hook through the shell of the session: PowerShell by default,
+   * "-Command <command>", otherwise "%COMSPEC% /C "<command>"". PowerShell reads a quoted path at the start as a string, not as a command.
+   * A path with no spaces or quotes works in both; a path with a space (C:\Program Files\nodejs) is given by its short 8.3 name.
+   * If the volume has no short names, it is `& "path"`: that works in PowerShell, and the hook will not start in cmd. Empty — there is no node.exe in PATH.
    */
   const codexHookNode = (): string => {
     const node = nodeCommand();
@@ -154,7 +154,7 @@ export function makeHookFiles(o: {
         execFileSync(
           process.env.ComSpec || path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe'),
           [`/d /s /c "for %I in ("${full}") do @echo %~sI"`],
-          // windowsVerbatimArguments есть у Node, но не в типах execFileSync.
+          // Node has windowsVerbatimArguments, but it is missing from the execFileSync types.
           { windowsVerbatimArguments: true, windowsHide: true, encoding: 'utf8', timeout: 5000 } as any,
         ),
       ).trim();
@@ -166,18 +166,18 @@ export function makeHookFiles(o: {
     return `& "${full.replace(/\\/g, '/')}"`;
   };
 
-  /** Флаги доверия хукам — одна таблица: ключи и хэши — строки TOML в записи JSON. */
+  /** The flags that trust the hooks are one table: the keys and hashes are TOML strings written as JSON. */
   const codexTrust = (trust: Array<{ key: string; hash: string }>): string[] => [
     '-c',
     `hooks.state={${trust.map((t) => `${JSON.stringify(t.key)}={trusted_hash=${JSON.stringify(t.hash)}}`).join(',')}}`,
   ];
 
   /**
-   * Хук SessionStart Codex и доверие к нему — только флагами -c, ~/.codex не меняется (t777).
-   * Хук из -c Codex запускает, только если в hooks.state есть его хэш. Ключ — слой флагов (SessionFlags):
-   * «<session-flags>/config.toml» от корня диска, событие, номера группы и хука. Хэш — sha256 от JSON хука с отсортированными
-   * ключами (codex 0.162). Новая формула в другой версии Codex — хук молча не запустится.
-   * hooks.state — таблицей значением. Строки TOML — в записи JSON: те же кавычки и \", \\, \uXXXX.
+   * The Codex SessionStart hook and the trust in it are set only with -c flags, ~/.codex is not changed (t777).
+   * Codex runs a hook from -c only if hooks.state holds its hash. The key is the flag layer (SessionFlags):
+   * "<session-flags>/config.toml" from the disk root, the event, the group number and the hook number. The hash is sha256 of the JSON of the hook with sorted
+   * keys (codex 0.162). A new formula in another Codex version — the hook silently does not start.
+   * hooks.state is given as a table value. TOML strings are written as JSON: the same quotes and \", \\, \uXXXX.
    */
   const makeCodexHookArgs = (): string[] => {
     const node = codexHookNode();
@@ -198,7 +198,7 @@ export function makeHookFiles(o: {
           : v;
     const args: string[] = [];
     const trust: Array<{ key: string; hash: string }> = [];
-    // Каждое событие — свой -c и свой ключ доверия; таблица hooks.state одна на все (t1210).
+    // Each event has its own -c and its own trust key; the hooks.state table is one for all (t1210).
     for (const [ev, name] of Object.entries(CODEX_HOOK_EVENTS)) {
       const identity = {
         event_name: name,
@@ -221,8 +221,8 @@ export function makeHookFiles(o: {
   };
 
   /**
-   * Спросить сам Codex о своём хуке (t797): codex app-server с флагами хука, initialize и hooks/list.
-   * Процесс гасится деревом в любом исходе. ~/.codex только читается.
+   * Ask Codex itself about its hook (t797): codex app-server with the hook flags, initialize and hooks/list.
+   * The process tree is killed in any outcome. ~/.codex is only read.
    */
   const codexAsk = (file: string, pre: string[], cwd: string, args: string[]): Promise<Asked> =>
     new Promise((resolve) => {
@@ -239,11 +239,11 @@ export function makeHookFiles(o: {
         done = true;
         clearTimeout(timer);
         if (process.platform === 'win32' && p.pid) {
-          // D-009: дерево гасится по номеру, только пока корень не вышел (как в ProcessTree, t98). Номер вышедшего
-          // процесса система отдаёт другому, и taskkill /T /F погасил бы чужое дерево. Прежний демон гасит всегда.
+          // D-009: the tree is killed by its number only while the root has not exited (as in ProcessTree, t98). The system gives the number of an exited
+          // process to another one, and taskkill /T /F would kill a foreign tree. The previous daemon kills always.
           if (p.exitCode === null && p.signalCode === null)
             killTree(p.pid, (err) => {
-              // Код не 0 бывает и по делу: app-server вышел сам раньше taskkill.
+              // A non-zero code can be legitimate: app-server exited by itself before taskkill.
               if (err && p.exitCode === null)
                 log(`codex app-server ${p.pid}: taskkill дерева — код ${(err as any).code}`);
             });
@@ -251,7 +251,7 @@ export function makeHookFiles(o: {
           try {
             p.kill();
           } catch {
-            // уже вышел
+            // already exited
           }
         }
         resolve(r);
@@ -267,7 +267,7 @@ export function makeHookFiles(o: {
         try {
           p.stdin?.write(JSON.stringify(m) + '\n');
         } catch {
-          // канал закрыт
+          // the pipe is closed
         }
       };
       p.stdin?.on('error', () => {});
@@ -277,7 +277,7 @@ export function makeHookFiles(o: {
         lineReader((m: any) => {
           if (m.id === 1) {
             if (m.error) return finish({ error: `initialize: ${JSON.stringify(m.error).slice(0, 200)}` });
-            // userAgent — «<клиент>/<версия Codex> (…)».
+            // userAgent looks like "<client>/<Codex version> (…)".
             version =
               (/\/(\d+\.\d+\.\d+\S*)/.exec(String((m.result && m.result.userAgent) || '')) || ['', ''])[1] ?? '';
             send({ method: 'initialized' });
@@ -307,13 +307,13 @@ export function makeHookFiles(o: {
       });
     });
 
-  /** Проверки по ключу — одна на запуск демона: вкладки Codex ждут одну и ту же. */
+  /** The checks by key — one per daemon start: the Codex tabs wait for the same one. */
   const codexChecks = new Map<string, Promise<CodexHookCheck>>();
 
   /**
-   * Флаги хука, которым Codex доверяет (t797). Хэш считает codexHookArgs по формуле Codex 0.162; другая версия могла её
-   * сменить. Поэтому: спросить Codex; не trusted — взять его currentHash и спросить ещё раз. Не вышло — без хука (state off).
-   * Итог ok, fixed и off с ответом Codex пишется в CODEX_HOOK_FILE по версии и строке хука; нет ответа — только в памяти.
+   * The hook flags that Codex trusts (t797). codexHookArgs computes the hash by the formula of Codex 0.162; another version may have
+   * changed it. So: ask Codex; if it is not trusted, take its currentHash and ask once more. If that fails, there is no hook (state off).
+   * The outcomes ok, fixed and off with an answer of Codex are written to CODEX_HOOK_FILE by version and hook line; with no answer — in memory only.
    */
   const codexHookCheck = (
     codexHookArgs: string[],
@@ -322,10 +322,10 @@ export function makeHookFiles(o: {
     cwd: string,
     again: boolean,
   ): Promise<CodexHookCheck> => {
-    /** Отметка программы: обновили Codex — другой ключ. */
+    /** A stamp of the program: if Codex was updated, the key is another one. */
     let stamp = '';
     for (const f of [pre[0], file]) {
-      // нет файла — следующий
+      // no such file — the next one
       const st = orElse(() => fs.statSync(f as string), null);
       if (!st) continue;
       stamp += `${f}:${st.size}:${st.mtimeMs};`;
@@ -341,7 +341,7 @@ export function makeHookFiles(o: {
     if (was) return was;
     const run = (async (): Promise<CodexHookCheck> => {
       if (!again) {
-        // файла нет или он не JSON — проверяем заново
+        // no file, or it is not JSON — check again
         const last = orElse<CodexHookCheck | null>(() => {
           const saved = JSON.parse(fs.readFileSync(CODEX_HOOK_FILE, 'utf8'));
           if (saved && saved.key === key && saved.check && Array.isArray(saved.check.args)) {
@@ -353,7 +353,7 @@ export function makeHookFiles(o: {
         if (last) return last;
       }
       let r: CodexHookCheck;
-      // Все ли наши хуки (по одному на событие CODEX_HOOK_EVENTS) есть и доверены; иначе — первый недоверенный.
+      // Whether all our hooks (one per event of CODEX_HOOK_EVENTS) are present and trusted; if not, the first untrusted one.
       const want = Object.keys(CODEX_HOOK_EVENTS).length;
       const untrusted = (hooks: any[]): string =>
         hooks.length < want
@@ -383,7 +383,7 @@ export function makeHookFiles(o: {
       log(
         `хук Codex${r.version ? ' ' + r.version : ''}: ${r.state === 'off' ? `не работает (${r.why}) — вкладки Codex без хука, номер найдёт codexRollout` : r.state === 'fixed' ? 'работает с хэшем от Codex' : 'работает'}`,
       );
-      // Нет ответа Codex — не запоминать: в следующий запуск проверить снова.
+      // No answer from Codex — do not remember it: check again at the next start.
       if (r.state !== 'off' || r.version) {
         try {
           fs.writeFileSync(CODEX_HOOK_FILE, JSON.stringify({ key, check: r }, null, 2));

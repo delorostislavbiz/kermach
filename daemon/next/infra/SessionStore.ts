@@ -8,31 +8,31 @@ import { Context } from 'effect';
 import { sessionsFile } from '../core/protocol.ts';
 import type { LogFn } from './Log.ts';
 
-// Запись sessions.json: первая — сразу; следующие в пределах SAVE_MS — одной записью в конце окна (как в daemon.js).
+// Writing sessions.json: the first write is at once; the following ones within SAVE_MS become one write at the end of the window (as in daemon.js).
 export const SAVE_MS = 1000;
 
 export interface SessionStoreDeps {
   readonly file: string;
   readonly log: LogFn;
-  /** Описания живых терминалов на момент записи. */
+  /** The descriptions of the live terminals at the moment of writing. */
   readonly list: () => readonly unknown[];
   readonly now: () => number;
   readonly exists: (file: string) => boolean;
   readonly writeFile: (file: string, text: string) => void;
   readonly rename: (from: string, to: string) => void;
-  /** Через `ms` позвать `fire` у хранилища (в демоне — сигналом в общую очередь); возвращает отмену. */
+  /** Call `fire` of the store after `ms` (in the daemon — as a signal into the common inbox); returns the cancel function. */
   readonly schedule: (ms: number) => () => void;
   readonly saveMs?: number;
 }
 
 export interface SessionStoreApi {
-  /** Описания от прошлого демона (перезагрузка, авария) не затираются: файл становится sessions.previous.json. */
+  /** The descriptions left by the previous daemon (reboot, crash) are not overwritten: the file becomes sessions.previous.json. */
   readonly keepPrevious: () => void;
-  /** Записать: сразу или одной записью в конце окна. */
+  /** Write: at once, or as one write at the end of the window. */
   readonly save: () => void;
-  /** Срок отложенной записи вышел. */
+  /** The deadline of the delayed write has come. */
   readonly fire: () => void;
-  /** Отложенная запись есть — записать сейчас (остановка демона). */
+  /** A delayed write is pending — write it now (the daemon is stopping). */
   readonly flush: () => void;
 }
 
@@ -108,7 +108,7 @@ export function makeSessionStore(deps: SessionStoreDeps): SessionStoreApi {
   };
 }
 
-/** Настоящее хранилище: файл на диске, часы системы. */
+/** The real store: a file on disk, the system clock. */
 export function liveSessionStore(o: {
   readonly file: string;
   readonly log: LogFn;

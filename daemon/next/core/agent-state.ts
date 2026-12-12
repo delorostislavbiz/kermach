@@ -1,5 +1,5 @@
 // Pure core (plan 7.1): the reducer of the agent state of a tab. Ported from `setState` and `titleState` of the Session
-// class in daemon/daemon.js (Russian comments and ticket numbers kept). No clock, no log, no sockets: the time comes in as
+// class in daemon/daemon.js (ticket numbers kept). No clock, no log, no sockets: the time comes in as
 // `now`, what has to be logged and told to windows comes out as data. Unit tests: test/unit/core/agent-state.test.mts.
 import {
   CLAUDE_IDLE,
@@ -12,31 +12,31 @@ import {
 } from './state-rules.ts';
 import { broadcast, logLine, type Command } from './commands.ts';
 
-/** Ход прогрева кеша (t1826): hand — claude запущен руками, хуков нет (t2029); busy — спиннер этого хода уже был. */
+/** A cache warm-up turn (t1826): hand — claude was started by hand, no hooks (t2029); busy — the spinner of this turn has already been seen. */
 export interface WarmTurn {
   readonly at: number;
   readonly hand?: boolean;
   readonly busy?: boolean;
 }
 
-/** То из вкладки, что читает и меняет смена состояния. */
+/** The part of a tab that the state change reads and changes. */
 export interface AgentModel {
   readonly sid: string;
-  /** Агент вкладки сейчас ('codex', 'claude', …). */
+  /** The agent of the tab now ('codex', 'claude', …). */
   readonly agent: string;
-  /** Агент, по которому считается состояние; '' — состояний у вкладки нет. */
+  /** The agent the state is computed for; '' — the tab has no states. */
   readonly stateAgent: string;
   readonly state: string;
-  /** Кто поставил состояние: hook, osc9, title, input, busy, exit… */
+  /** Who set the state: hook, osc9, title, input, busy, exit… */
   readonly stateBy: string;
   readonly stateAt: string;
   readonly unseen: boolean;
-  /** Когда началось «работает», мс. */
+  /** When "working" began, ms. */
   readonly workingAt: number;
   readonly busySeen: boolean;
   readonly busyOn: number;
   readonly busyOff: number;
-  /** До этого времени заголовок не ставит «работает» (перерисовка после конца хода). */
+  /** Until this time the title does not set "working" (a redraw after the end of a turn). */
   readonly settleUntil: number;
   readonly warmTurn: WarmTurn | null;
 }
@@ -53,9 +53,9 @@ export interface StateEvent {
 
 /** What a rule of the agent state decided: the fields of the tab that change, and what to do, in order. */
 export interface StateStep {
-  /** Поля вкладки, которые меняются. */
+  /** The fields of the tab that change. */
   readonly patch: Partial<AgentModel>;
-  /** Строки журнала и событие окнам — одним списком, в том порядке, в каком их надо исполнить. */
+  /** The journal lines and the event for the windows, in one list, in the order they must run. */
   readonly actions: readonly Command[];
 }
 
@@ -80,14 +80,14 @@ const toStep = (d: Decision): StateStep => ({
 
 const NONE: Decision = { patch: {}, logs: [], event: null };
 
-/** Сменить состояние агента: что поменять во вкладке, что записать в журнал, что сказать окнам. */
+/** Change the state of the agent: what to change in the tab, what to write to the journal, what to tell the windows. */
 export const setState = (m: AgentModel, state: string, by: string, now: number): StateStep =>
   toStep(decide(m, state, by, now));
 
 /**
- * Окно узнало агента в простом терминале или его выход (t1858). Принимаются агенты, у которых по заголовку видны и
- * «работает», и конец хода: claude и каталог TITLE_RULES. Codex — нет: конец хода у него — OSC 9 и строка хода.
- * Смена — сброс в «состояния нет», как при смене вида (kindChanged). `runs` — что принято.
+ * The window recognized an agent in a plain terminal, or its exit (t1858). Accepted are the agents whose title shows both
+ * "working" and the end of a turn: claude and the TITLE_RULES catalogue. Codex is not: its end of a turn is OSC 9 and the turn line.
+ * A change resets to "no state", as a change of kind does (kindChanged). `runs` — what was accepted.
  */
 export function runsChanged(
   m: Pick<AgentModel, 'sid' | 'agent' | 'state'> & { readonly runs: string },
@@ -106,7 +106,7 @@ export function runsChanged(
       runs,
       settleUntil: 0,
       workingAt: 0,
-      // Claude вышел посреди хода прогрева (t2029) — дальше в терминале оболочка, прятать нечего.
+      // Claude left in the middle of a warm-up turn (t2029) — the terminal now has a shell, nothing to hide.
       warmTurn: null,
       ...(m.state ? { state: '', stateAt: at } : {}),
     },
@@ -119,7 +119,7 @@ export function runsChanged(
   };
 }
 
-/** Вид вкладки сменили (update с meta.kind): состояние прежнего агента — в «нет». `m.agent` — уже новый вид. */
+/** The kind of the tab changed (update with meta.kind): the state of the previous agent goes to "none". `m.agent` is already the new kind. */
 export function kindChanged(m: Pick<AgentModel, 'sid' | 'agent' | 'state'>, was: string, now: number): StateStep {
   if (!m.state) return { patch: { settleUntil: 0, workingAt: 0 }, actions: [] };
   const at = new Date(now).toISOString();
@@ -133,14 +133,14 @@ export function kindChanged(m: Pick<AgentModel, 'sid' | 'agent' | 'state'>, was:
 }
 
 function decide(m: AgentModel, state: string, by: string, now: number): Decision {
-  // Хук и OSC 9 — событие самого агента: рассылаем, даже если состояние уже стоит. Иначе звук пропадает,
-  // когда заголовок или ввод успели поставить его раньше (t129). «работает» не повторяем.
-  // Codex сообщает конец хода и вопрос дважды: хуком (t1210) и OSC 9. Второе то же состояние от другого из них — не новое событие.
+  // A hook and OSC 9 are an event of the agent itself: broadcast it even if the state is already set. Otherwise the sound is lost
+  // when the title or the input managed to set the state earlier (t129). "working" is not repeated.
+  // Codex reports the end of a turn and a question twice: by the hook (t1210) and by OSC 9. The same state from the other of the two is not a new event.
   const twice =
     m.agent === 'codex' && state === m.state && (m.stateBy === 'hook' || m.stateBy === 'osc9') && m.stateBy !== by;
   const told = (by === 'hook' || by === 'osc9') && state !== 'working' && !twice;
-  // Ход прогрева claude, запущенного руками (t2029): хуков нет, конец хода — «✳» в заголовке после спиннера (titleSignal).
-  // Раньше проверки «то же состояние»: состояние на время прогрева остаётся «готово», и «✳» иначе не дошёл бы сюда.
+  // The warm-up turn of a claude started by hand (t2029): no hooks, the end of the turn is the "✳" in the title after the spinner (titleSignal).
+  // This comes before the "same state" check: during the warm-up the state stays "done", and "✳" would not get here otherwise.
   if (m.warmTurn && m.warmTurn.hand && by === 'title' && (state === 'working' || state === 'done')) {
     if (state === 'working') return { ...NONE, patch: { warmTurn: { ...m.warmTurn, busy: true } } };
     if (m.warmTurn.busy)
@@ -152,8 +152,8 @@ function decide(m: AgentModel, state: string, by: string, now: number): Decision
     return NONE;
   }
   if (!m.stateAgent || (state === m.state && !told)) return NONE;
-  // Ход прогрева (t1826): «работает» и конец хода прячем — окна, доска и звук его не видят, stateAt не двигается.
-  // Любое другое (запрос разрешения, ошибка) — ход уже не прогрев: состояние как обычно.
+  // A warm-up turn (t1826): "working" and the end of the turn are hidden — the windows, the board and the sound do not see it, stateAt does not move.
+  // Anything else (a permission request, an error) means the turn is no longer a warm-up: the state is set as usual.
   if (m.warmTurn) {
     if (state === 'working' || state === 'done') {
       if (state === 'done' && by === 'hook')
@@ -161,7 +161,7 @@ function decide(m: AgentModel, state: string, by: string, now: number): Decision
       return NONE;
     }
   }
-  // loud — звук и мигание по заголовку (t338): у агента без хуков заголовок — единственный голос.
+  // loud — sound and blinking by the title (t338): for an agent without hooks the title is the only voice.
   const loud =
     by === 'title' &&
     Object.hasOwn(TITLE_RULES, m.stateAgent) &&
@@ -172,7 +172,7 @@ function decide(m: AgentModel, state: string, by: string, now: number): Decision
     patch: {
       ...(m.warmTurn ? { warmTurn: null } : {}),
       ...(state === 'working' ? { workingAt: now, busySeen: false } : {}),
-      // Строку хода считать заново с нового состояния (t626).
+      // Count the turn line again from the new state (t626).
       ...(state !== m.state ? { busyOn: 0, busyOff: 0 } : {}),
       state,
       stateBy: by,
@@ -185,11 +185,11 @@ function decide(m: AgentModel, state: string, by: string, now: number): Decision
 }
 
 /**
- * Состояние по заголовку; null — заголовок ничего не говорит. Claude: ◐◑ — работает; ✳ после «работает» — готов (ответ
- * прервали — Stop может не прийти). ✳ при «требует ответа» ничего не меняет: при вопросе «разрешить?» в заголовке тоже ✳ (t11).
- * Codex: «[ ! ] Action Required» — требует ответа, кадр спиннера — работает.
- * Другие агенты — по TITLE_RULES (t334). «Готов» — только после «работает», как у Claude.
- * «Ждёт» в «готов» переводит ответ человека (ввод), а не заголовок.
+ * The state by the title; null — the title says nothing. Claude: ◐◑ — working; ✳ after "working" — done (the answer
+ * was interrupted — Stop may not come). ✳ while "waiting for an answer" changes nothing: a "allow?" question has ✳ in the title too (t11).
+ * Codex: "[ ! ] Action Required" — waiting for an answer, a spinner frame — working.
+ * Other agents go by TITLE_RULES (t334). "Done" only comes after "working", as with Claude.
+ * "Waiting" turns to "done" by the answer of the person (the input), not by the title.
  */
 export function titleSignal(
   m: Pick<AgentModel, 'stateAgent' | 'state' | 'settleUntil' | 'warmTurn'>,
@@ -199,7 +199,7 @@ export function titleSignal(
   const settled = now >= m.settleUntil;
   const a = m.stateAgent;
   if (a === 'claude') {
-    // Ход прогрева claude, запущенного руками (t2029): состояние остаётся «готово», «✳» после его спиннера — конец хода.
+    // The warm-up turn of a claude started by hand (t2029): the state stays "done", "✳" after its spinner is the end of the turn.
     const warmBusy = !!(m.warmTurn && m.warmTurn.hand && m.warmTurn.busy);
     if (CLAUDE_WORK.test(t)) return settled ? 'working' : null;
     if (CLAUDE_IDLE.test(t) && (m.state === 'working' || warmBusy)) return 'done';
