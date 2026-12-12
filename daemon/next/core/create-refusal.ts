@@ -17,8 +17,8 @@ export type CreateRefusal =
   | { readonly _tag: 'SpawnFailed'; readonly message: string };
 
 /**
- * Ошибка запуска терминала для человека. Папку node-pty подменили при живом демоне (перенос новой версии): conpty.dll
- * по старому пути нет, новые терминалы не открываются, пока демон не перезапущен (t1216, d276). Остальные — как есть.
+ * The terminal start error, in words for the person. The node-pty folder was replaced while the daemon ran (a new version was moved in): conpty.dll
+ * is not at the old path, new terminals do not open until the daemon is restarted (t1216, d276). Other messages go as they are.
  */
 export const spawnErrorText = (msg: string): string =>
   /Cannot find conpty\.dll/i.test(msg)
