@@ -1,37 +1,37 @@
 // @ts-check
-// Плагин «Роадмап» (t511), главная часть: доска проекта из .kermach\roadmap\ (board.js, t510) и слежение за её папкой.
-// Окно спрашивает доску командой board; правка файлов снаружи (редактор, агент) приходит окну событием board с новой доской.
-// Слежение включается вызовом board (панель открыли) и снимается, когда панель закрыли, и в stop(): окно закрыли — наблюдателя нет, после переоткрытия он один (t256).
-// Слежение — опрос папки (board.watch, t533): папку проекта можно переименовать, пока панель открыта.
-// «Панель открыта» — у каждого проекта своя (t525): мешок ctx.settings один на программу, поэтому openIn[ключ проекта]. openIn пуст — старое общее open (t547).
-// Правка карты в панели (t512) — команда update: board.update меняет в файле только присланные поля; отказ приходит окну строкой error.
-// Той же командой — разделы паспорта и признаки фазы (t513): base сверяется и у них, чужая правка в файле не затирается.
-// Статус стал «готово» — заодно closed: время закрытия, по нему промпт берёт свежие заметки фазы (t514).
-// «Показать промпт» (t514) — команда prompt: текст собирает prompt.js из файлов доски и шаблонов при каждом вызове (своя копия prompt.md в ctx.dataDir, нет — встроенный); lists — списки моделей из agents.js.
-// «Запустить» (t515) — команда run: вкладка агента карты через ctx.openTab, первое сообщение — тот же prompt.build, агент, модель и усилие — agents.launchArgs.
-// Агент — любой из каталога ядра (t576): claude и codex — свой вид вкладки, остальные — agent:<id> (agents.kindOf); список для окна — ctx.agents().
-// Запуски — в мешке ctx.settings: runs[ключ проекта][карта] = { sid, started, title, kind, gone, st, at, tries, waited }; в файл карты — только статус (файл под git, номер вкладки ему не нужен).
-// tries и waited (t830) — номер попытки и «попытка дошла до „ждёт ответа“»: повторный запуск такой карты — ступенью выше (agents.raise), только в аргументах вкладки.
-// Запись запуска забыта, а карта не «готово» и не «в очереди» (на проверке, на ревью, статус от человека) — tries и waited живут в past[ключ][карта] до следующего запуска.
-// title и kind (t577) — заголовок открытия (ownTitle ядра) и агент: после revive демона номер вкладки новый, вкладку узнаём по ним, запись получает новый номер.
-// st и at — статус, который записала сама программа, и время правки файла сразу после записи (t551): окно по ним отличает свою запись от правки снаружи.
-// Статус идёт за вкладкой — sync: его зовут ctx.onState и окно на каждое изменение списка вкладок; живые вкладки — ctx.terminals() у демона.
-// ctx.onState выход вкладки не присылает (terminals.js, d.on('exit') шлёт его только окнам), поэтому «пауза» — по пропаже вкладки из списка демона.
-// Программа меняет только свои статусы: «в работе» и «ждёт ответа». Агент или человек поставил другой — карта больше не ведётся, запись запуска забыта.
-// Записи запусков меняются правками по ключам карт (patchRuns): sync и run ждут демона, и запись целиком затёрла бы то, что сделал другой за это время (t555).
-// «Составить роадмап» (t519) — команда compose: доски нет — вкладка Claude с заданием из compose.md (prompt.compose), доску заводит агент.
-// Её номер — в мешке, compose[ключ проекта] = { sid, started, title } (t568): экземпляр гаснет с окном, а вкладка живёт у демона. После revive номер новый — вкладку узнаём по title (ownTitle ядра); её нет — sync забывает запись.
-// «Новая карта» (t818) — команда newcard: доска есть — вкладка Claude с заданием из newcard.md (prompt.newcard), карту заводит агент. Запись — newcard[ключ проекта], как compose.
-// Файл карты есть, но не читается (агент пишет его не разом, опечатка в шапке) — запись держим: забываем, только когда карты нет на доске (t553).
-// Волна (t687) — команда wave: карты одной фазы («независимые», «все», «выделенные») запускаются тем же run по очереди. Шаг волны (pump) — в том же цикле sync после сверки статусов.
-// Идущие волны — ещё и в .kermach\waves\waves.json (t1422, Б2): окно закрыли или программу перезапустили — после открытия волна «прервана» (cut), сама не идёт.
-// Продолжает её команда waveResume: карты сверяются с доской (Д9), готовые, отменённые и изменённые после остановки не запускаются; старше суток — не продолжается.
-// Путь «готово»: агент пишет статус в файл карты → board.watch (опрос, pin) → колбэк слежения → sync → pump → зависимая карта стартует.
-// Выход вкладки место освобождает, но «готово» не ставит: такая карта в волне «вкладка закрыта, карта не готова», её зависимые ждут.
-// «Стоп» (команда waveStop) — новых запусков нет, вкладки волны закрывает окно по событию waveClose: команды закрыть вкладку у ctx нет, у окна есть (term.close).
-// Предел (t689) — maxRuns в мешке: сколько запусков карт проекта живут одновременно, ручные «Запустить» тоже. Ручной запуск пределом не задерживается, но место занимает.
+// Plugin "Roadmap" (t511), main part: the project board from .kermach\roadmap\ (board.js, t510) and watching its folder.
+// The window asks for the board with the board command; an outside edit of files (an editor, an agent) arrives to the window as the board event with the new board.
+// The watch is turned on by the board call (the panel was opened) and removed when the panel is closed and in stop(): when the window is closed there is no watcher, after reopening there is one (t256).
+// The watch is folder polling (board.watch, t533): the project folder can be renamed while the panel is open.
+// "The panel is open" is per project (t525): the ctx.settings bag is one per program, so openIn[project key]. If openIn is empty, the old shared open (t547).
+// A card edit in the panel (t512) is the update command: board.update changes in the file only the sent fields; a refusal comes to the window as an error string.
+// The same command handles passport sections and phase signs (t513): base is checked for them too, a foreign edit in the file is not overwritten.
+// When the status becomes "done", closed is set too: the closing time, by which the prompt takes the fresh notes of the phase (t514).
+// "Show prompt" (t514) is the prompt command: the text is assembled by prompt.js from board files and templates at every call (an own copy of prompt.md in ctx.dataDir, otherwise the built-in); lists are the model lists from agents.js.
+// "Run" (t515) is the run command: a card agent tab through ctx.openTab, the first message is the same prompt.build, the agent, model and effort come from agents.launchArgs.
+// An agent is any from the core catalog (t576): claude and codex have their own tab kind, the others agent:<id> (agents.kindOf); the list for the window is ctx.agents().
+// Launches are in the ctx.settings bag: runs[project key][card] = { sid, started, title, kind, gone, st, at, tries, waited }; the card file gets only the status (the file is under git, it does not need the tab number).
+// tries and waited (t830) are the attempt number and "the attempt reached 'waits for an answer'": a repeated launch of such a card goes a step higher (agents.raise), only in the tab arguments.
+// If the launch record is forgotten and the card is neither "done" nor "in queue" (on a check, on a review, a status from a person), tries and waited live in past[project key][card] until the next launch.
+// title and kind (t577) are the open title (ownTitle of the core) and the agent: after a daemon revive the tab number is new, we recognize the tab by them and the record gets the new number.
+// st and at are the status the program wrote itself and the card file edit time right after the write (t551): by them the window tells its own write from an outside edit.
+// The status follows the tab through sync: it is called by ctx.onState and the window at every change of the tab list; live tabs are ctx.terminals() of the daemon.
+// ctx.onState does not send a tab exit (terminals.js, d.on('exit') sends it only to windows), so "pause" is by the tab vanishing from the daemon list.
+// The program changes only its own statuses: "in work" and "waits for an answer". If an agent or a person set another one, the card is no longer led and the launch record is forgotten.
+// Launch records change by edits of card keys (patchRuns): sync and run wait for the daemon, and a whole-record write would erase what another did meanwhile (t555).
+// "Compose a roadmap" (t519) is the compose command: with no board, a Claude tab with the task from compose.md (prompt.compose), the agent creates the board.
+// Its number is in the bag, compose[project key] = { sid, started, title } (t568): the instance dies with the window, but the tab lives in the daemon. After a revive the number is new: we recognize the tab by title (ownTitle of the core); if it is not there, sync forgets the record.
+// "New card" (t818) is the newcard command: with a board, a Claude tab with the task from newcard.md (prompt.newcard), the agent creates the card. The record is newcard[project key], like compose.
+// A card file exists but is unreadable (an agent writes it not at once, a typo in the header): we keep the record and forget it only when the card is not on the board (t553).
+// A wave (t687) is the wave command: cards of one phase ("independent", "all", "selected") are launched by the same run in turn. A wave step (pump) is in the same sync loop after the status check.
+// Running waves are also in .kermach\waves\waves.json (t1422, B2): if the window was closed or the program restarted, after opening the wave is "interrupted" (cut) and does not go by itself.
+// It is continued by the waveResume command: cards are checked against the board (D9), done, cancelled and changed-after-stop ones are not launched; older than a day is not continued.
+// The "done" path: the agent writes the status into the card file → board.watch (polling, pin) → the watch callback → sync → pump → the dependent card starts.
+// A tab exit frees the slot but does not set "done": such a card in a wave is "tab closed, card not done", and its dependents wait.
+// "Stop" (the waveStop command): no new launches, the wave tabs are closed by the window on the waveClose event: ctx has no close-tab command, the window has (term.close).
+// The limit (t689) is maxRuns in the bag: how many card launches of the project live at once, manual "Run" too. A manual launch is not delayed by the limit but takes a slot.
 const fs = require('fs');
-// Жива ли папка без заморозки окон на мёртвом сетевом пути (t1300); вне программы — existsSync.
+// Whether the folder is alive, without freezing windows on a dead network path (t1300); outside the program, existsSync.
 const alive = (() => { try { return require('../../main/dir-alive'); } catch { return { ok: (/** @type {string} */ p) => fs.existsSync(p) }; } })();
 const path = require('path');
 const board = require('./board');
@@ -43,88 +43,88 @@ const codemap = require('./codemap/host');
 const askLog = require('./codemap/asked');
 const grader = require('./grader');
 const acceptMod = require('./accept');
-/** Словарь программы (t1126): строки во вкладку-источник и уведомление — на языке программы. Без ядра (проба вне Electron) — по-русски. */
+/** The program dictionary (t1126): lines into the source tab and the notification are in the program language. Without the core (a probe outside Electron) in Russian. */
 const i18n = (() => { try { return require('../../main/i18n'); } catch { return null; } })();
 /** @param {string} k @param {string} ru @param {Record<string, any>} vars */
 const tr = (k, ru, vars) => (i18n ? i18n.t(k, ru, vars) : ru.replace(/\{(\w+)\}/g, (m, n) => (n in vars ? String(vars[n]) : m)));
-/** Сообщение во вкладку-источник (t1126): ждём, пока человек сотрёт набранное, не дольше — потом уведомление. Пауза перед Enter — как у Орки после вставки. */
+/** A message into the source tab (t1126): we wait until the person erases the typed text, no longer than that, then a notification. The pause before Enter is like Orca after a paste. */
 const TELL_RETRY_MS = 3000;
 const TELL_WAIT_MS = 10 * 60 * 1000;
-/** t1999: демон не дал список вкладок — строка в журнал не чаще раза в этот срок, пока сбой идёт. */
+/** t1999: the daemon gave no tab list: a journal line no more often than this term while the failure lasts. */
 const TERMS_FAIL_LOG_MS = 60 * 1000;
 /**
- * t2019: сколько минут вопрос карты остаётся только у главной сессии. Главная не ответила за этот срок — вопрос уходит человеку
- * (уведомление, Telegram, оранжевая пометка). Проба сжимает срок настройкой stall.mainAskMin.
- * t2128: срок выбирают в строке предела панели («вопрос мне через»), по умолчанию 10 минут; напоминание главной — вдвое короче срока.
+ * t2019: how many minutes a card question stays only with the main session. If the main session did not answer in this term, the question goes to the person
+ * (a notification, Telegram, an orange mark). A probe shortens the term with the stall.mainAskMin setting.
+ * t2128: the term is chosen in the panel limit row ("question to me after"), 10 minutes by default; the reminder to the main session is half the term.
  */
 const MAIN_ASK_MIN = 10;
-/** t2128: сроки, которые предлагает список «вопрос мне через» (минуты). Записанный в настройке срок вне списка окно добавит строкой. */
+/** t2128: the terms offered by the "question to me after" list (minutes). A term saved in the setting outside the list is added by the window as its own row. */
 const MAIN_ASK_CHOICES = [1, 2, 3, 5, 10, 15, 20, 30, 60];
 const TELL_ENTER_MS = 150;
-/** t2135: текст человека в поле главной не меняется столько — он не печатает сейчас, черновик можно отложить (Ctrl+S Claude Code). */
+/** t2135: the person text in the main session field does not change for this long: the person is not typing now, the draft can be set aside (Ctrl+S of Claude Code). */
 const TYPED_STILL_MS = 15000;
-/** t2135: вкладка спала — столько ждём, пока claude проснётся (у демона до 30 с) и строка появится в поле. Enter раньше теряется (spikes/t2135-asleep-ask/real-result.txt). */
+/** t2135: the tab slept: we wait this long for claude to wake up (the daemon up to 30 s) and the line to appear in the field. Enter earlier is lost (spikes/t2135-asleep-ask/real-result.txt). */
 const WAKE_DRAW_MS = 45000;
-/** t2135: Enter записан, а строка стоит в поле Claude столько же — Enter пропал. Столько раз повторяем. */
+/** t2135: Enter was written, and the line stands in the Claude field for the same time: Enter was lost. We repeat this many times. */
 const ENTER_TAKEN_MS = 1500;
 const ENTER_AGAIN_N = 2;
 /**
- * t2135: демон снимает «набран текст» на Enter программы, а черновик человека после него вернулся в поле: вкладка уснула бы и потеряла его.
- * Claude эту последовательность не замечает (real2-result.txt), демон считает её набором (noteInput).
+ * t2135: the daemon removes "text typed" on the program Enter, and the person draft returned to the field after it: the tab would fall asleep and lose it.
+ * Claude does not notice this sequence (real2-result.txt), the daemon counts it as typing (noteInput).
  */
 const DRAFT_MARK = '\x1b[>0;0u';
 /**
- * Пауза перед Enter по длине строки (t1607). Настоящий Codex не отправляет строку, если Enter пришёл слишком скоро после текста, и порог растёт с длиной:
- * при 80 мс строка 58 знаков уходит, а 112 знаков остаётся в поле ввода (5 из 5, spikes/t1607-sign/enter-p80.txt). При 150 мс был единичный сбой в t1487-main, причина не установлена, запас там мал (d664).
- * Второй Enter вместо паузы нельзя: он разрешил бы открытый запрос (t1606). @param {string} text
+ * The pause before Enter by line length (t1607). A real Codex does not send a line if Enter came too soon after the text, and the threshold grows with the length:
+ * at 80 ms a 58-character line goes and a 112-character one stays in the input field (5 of 5, spikes/t1607-sign/enter-p80.txt). At 150 ms there was one failure in t1487-main, the cause is not established, the margin there is small (d664).
+ * A second Enter instead of a pause is not allowed: it would resolve an open request (t1606). @param {string} text
  */
 const tellEnterMs = (text) => Math.min(3000, TELL_ENTER_MS + 3 * String(text).length);
 /**
- * Ключ API вкладки на кредитах (t1358) — main\api-key.js ядра, тот же модуль главного процесса, что у «Настройки» → «Кредиты API».
- * Под проверкой без ядра — null: ключа нет, кнопки «Запустить на кредитах» нет.
+ * The API key of a credits tab (t1358): main\api-key.js of the core, the same main process module as "Settings" → "API credits".
+ * Under a check without the core it is null: no key, no "Run on credits" button.
  */
 const apiKey = (() => { try { return require('../../main/api-key'); } catch { return null; } })();
-/** Сохранён ли ключ или команда, которая его выдаёт. */
-// Telegram (t1497, t1498): напоминание о вставшей карте уходит в группу человека, ответ reply — в карту. Модуля нет (подставное ядро) — ничего не шлём.
+/** Whether a key or a command that gives it is saved. */
+// Telegram (t1497, t1498): a reminder about a stuck card goes to the person group, the reply goes into the card. If the module is missing (a stub core), nothing is sent.
 const telegram = (() => { try { return require('../../main/telegram'); } catch { return null; } })();
-/** t2019: звук, мигание и уведомление вкладки агента — sound.js; вкладку с вопросом к главной он пропускает (hush). */
+/** t2019: sound, blinking and a notification of an agent tab: sound.js; it skips a tab with a question to the main session (hush). */
 const sound = (() => { try { return require('../../main/sound'); } catch { return null; } })();
-/** t1607: агент, запущенный руками в простом терминале. Нет модуля — про такую вкладку ничего не утверждаем. */
+/** t1607: an agent started by hand in a plain terminal. If the module is missing, we claim nothing about such a tab. */
 const coreAgents = (() => { try { return require('../../main/agents'); } catch { return null; } })();
 const creditsKey = () => { try { return !!(apiKey && apiKey.info().has); } catch { return false; } };
-/** Модель по умолчанию из «Кредиты API»; пусто — по умолчанию Claude. */
+/** The default model from "API credits"; empty means the Claude default. */
 const creditsModel = () => { try { return String((apiKey && apiKey.info().model) || ''); } catch { return ''; } };
-/** Строка ввода обёртки daemon\credits-tab.js появилась — набранное уже не пропадёт; ждём её не дольше CREDITS_READY_MS. */
+/** The input line of the daemon\credits-tab.js wrapper appeared: what is typed will not vanish now; we wait for it no longer than CREDITS_READY_MS. */
 const CREDITS_READY = /Enter отправляет сообщение/;
 const CREDITS_READY_MS = 20000;
-/** Одна строка без управляющих знаков, не длиннее n. @param {unknown} s @param {number} n */
+/** One line without control characters, no longer than n. @param {unknown} s @param {number} n */
 const oneLine = (s, n) => String(s || '').replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
-/** Черновик карты (t1325): `draft: да` в шапке; волна и «одним агентом» без выделения его не запускают. @param {any} c */
+/** A card draft (t1325): `draft: yes` in the header; a wave and "by one agent" without selection do not launch it. @param {any} c */
 const isDraft = (c) => String((c.extra && c.extra.draft) || '').trim().toLowerCase() === 'да';
-// t2174: способ работы фазы решает режим (board.phaseMode: `solo: да` фазы, иначе mode: паспорта, иначе режим по умолчанию).
-// Код спрашивает переключатели режима, а не его имя: launch — открывает ли программа вкладки карт, worker — кто делает карты.
-/** Программа не открывает вкладки карт этой фазы (launch: none): волна, «Запустить» и пачка — отказ. @param {string} project @param {any} f */
+// t2174: how a phase works is decided by the mode (board.phaseMode: the phase `solo: yes`, otherwise the passport mode:, otherwise the default mode).
+// The code asks the mode switches, not its name: launch is whether the program opens card tabs, worker is who makes the cards.
+/** The program does not open the card tabs of this phase (launch: none): a wave, "Run" and a batch are a refusal. @param {string} project @param {any} f */
 const noLaunch = (project, f) => board.phaseMode(project, f).head.launch === 'none';
 /**
- * Карты фазы делает главная сессия (worker: main): окно следит за доской и отдаёт их «готово» проверяющему без вкладки.
- * own — режим проекта, взятый один раз на проход по фазам. @param {string} project @param {any} f @param {any} [own]
+ * The phase cards are made by the main session (worker: main): the window watches the board and hands their "done" to the checker without a tab.
+ * own is the project mode taken once per pass over phases. @param {string} project @param {any} f @param {any} [own]
  */
 const mainWorks = (project, f, own) => !!f && board.noTabWorker(board.phaseMode(project, f, own));
-/** t2175: карты фазы делает не вкладка по режиму проекта (mode: паспорта), а не по `solo: да` фазы. @param {string} project @param {any} f @param {any} [own] */
+/** t2175: the phase cards are made not by a tab by the project mode (the passport mode:), not by the phase `solo: yes`. @param {string} project @param {any} f @param {any} [own] */
 const projectWorks = (project, f, own) => !!f && !board.phaseSolo(f) && mainWorks(project, f, own);
-/** t2175: начало жизни модуля — время включения режима проекта, когда в паспорте нет mode-since: (строку mode: вписали руками). */
+/** t2175: the module life start is the project mode switch-on time when the passport has no mode-since: (the mode: line was written by hand). */
 const MODULE_START = Date.now();
-/** t1530: сколько после kermach roadmap solo fN --off окно ещё отдаёт проверяющему карты, закрытые в режиме «сама». */
+/** t1530: how long after kermach roadmap solo fN --off the window still hands to the checker the cards closed in the "solo" mode. */
 const SOLO_OFF_KEEP_MS = 24 * 3600000;
-/** Наибольший кусок работы обработчика слежения без паузы (t1701): дольше — окно и демон ждут. */
+/** The largest piece of work of the watch handler without a pause (t1701): longer and the window and the daemon wait. */
 const SLICE_MS = 30;
-/** t1530: время выключения режима «сама» — `solo-off: ГГГГ-ММ-ДД ЧЧ:ММ` в шапке фазы; режим включён, строки нет или она старше SOLO_OFF_KEEP_MS — 0. @param {any} f */
+/** t1530: the switch-off time of the "solo" mode is `solo-off: YYYY-MM-DD HH:MM` in the phase header; if the mode is on, there is no line or it is older than SOLO_OFF_KEEP_MS, 0. @param {any} f */
 const soloOffAt = (f) => {
   if (!f || board.phaseSolo(f)) return 0;
   const t = Date.parse(String((f.extra && f.extra['solo-off']) || '').trim().replace(' ', 'T'));
   return Number.isFinite(t) && Date.now() - t < SOLO_OFF_KEEP_MS ? t : 0;
 };
-/** Первая непустая строка последнего раздела «## Вопрос» карты с текстом (t1126, t1396: не первого — тот уже отвечен). @param {any} c */
+/** The first non-empty line of the last "## Question" section of a card with text (t1126, t1396: not of the first, that one is answered). @param {any} c */
 const questionOf = (c) => {
   const lines = String((c && c.body) || '').split('\n');
   for (let i = lines.length - 1; i >= 0; i--) {
@@ -134,32 +134,32 @@ const questionOf = (c) => {
   return '';
 };
 /**
- * Карта ждёт ответа человека (t1375): в теле есть «## Вопрос» с текстом, и после последнего такого раздела нет «## Ответ человека».
- * Вкладка замолчала без такого вопроса — агент застрял или кончил, не закрыв карту: панель показывает это иначе. @param {any} c
+ * The card waits for a person answer (t1375): the body has a "## Question" with text, and after the last such section there is no "## Person answer".
+ * A tab fell silent without such a question: the agent got stuck or finished without closing the card: the panel shows it differently. @param {any} c
  */
 const asksOf = (c) => {
   let q = -1, a = -1;
-  // Вопрос строкой «Вопрос: текст» без заголовка — тоже вопрос (ревью 2710b, М5): промпт карты заголовка не требует.
+  // A question as a line "Question: text" without a heading is also a question (review 2710b, M5): the card prompt does not require a heading.
   String((c && c.body) || '').split('\n').forEach((l, i) => { const s = l.trim(); if (/^\**Вопрос\**\s*:\s*\S/i.test(s)) q = i; else if (/^#{2,3}\s*Вопрос/i.test(s)) { if (questionOf({ body: String(c.body).split('\n').slice(i).join('\n') })) q = i; } else if (/^#{2,3}\s*Ответ (?:человека|главной сессии)/i.test(s)) a = i; });
   return q > a;
 };
-/** Последний ответ агента на экране Claude: строка «● текст», не вызов инструмента «● Bash(…)». @param {string} screen */
+/** The last agent answer on the Claude screen: a line with the "●" bullet and text, not a tool call "● Bash(…)". @param {string} screen */
 const replyOf = (screen) => {
   const ls = String(screen || '').split('\n').map((l) => l.trim()).filter((l) => /^●\s+\S/.test(l)).map((l) => l.replace(/^●\s+/, ''));
   for (let i = ls.length - 1; i >= 0; i--) if (!/^[\w.-]+\(/.test(ls[i])) return ls[i];
   return '';
 };
 /**
- * Кончается ли последний ответ агента вопросом к человеку (t1513, t1717). Ответ — от последней строки «● …» (Claude) или «• …» (Codex), не вызова инструмента, до рамки поля ввода или строки инструмента.
- * Правило одно, проще и шире, чем точнее: лишняя вкладка в «В фоне» дешевле потерянного вопроса. Убираем код с ограждением, код строкой, цитаты и списки; в последнем абзаце и абзаце перед ним
- * «?» в конце одной из двух последних фраз — вопрос; в последних двух фразах последнего абзаца просьба ответить — тоже. Ещё вопрос — «?» в конце последнего пункта списка, которым кончается ответ.
- * Настоящий экран Claude показывает блок кода без ограждения и с отступом текста (spikes/t1717-ask/real-code-end.txt): отличить его нельзя, такой «?» близко к концу считается вопросом.
- * Ответа на экране нет — false. @param {string} screen
+ * Whether the last agent answer ends with a question to a person (t1513, t1717). The answer is from the last "● …" line (Claude) or "• …" (Codex), not a tool call, up to the input box frame or a tool line.
+ * One rule, simpler and wider rather than more exact: an extra tab in "In background" is cheaper than a lost question. We remove fenced code, inline code, quotes and lists; in the last paragraph and the one before it
+ * a "?" at the end of one of the last two sentences is a question; a request to answer in the last two sentences of the last paragraph too. Another question is a "?" at the end of the last list item that ends the answer.
+ * A real Claude screen shows a code block without a fence and with a text indent (spikes/t1717-ask/real-code-end.txt): it cannot be told apart, so such a "?" near the end counts as a question.
+ * If there is no answer on the screen, false. @param {string} screen
  */
 const endsAsk = (screen) => {
   const ls = String(screen || '').split('\n');
   let at = -1;
-  // «•» с отступом — пункт списка, а не начало ответа.
+  // A "•" with an indent is a list item, not the start of an answer.
   for (let i = ls.length - 1; i >= 0; i--) { const m = /^ ?[●•]\s+(\S.*)$/.exec(ls[i]) || /^\s*●\s+(\S.*)$/.exec(ls[i]); if (m && !/^[\w.-]+\(/.test(m[1])) { at = i; break; } }
   if (at < 0) return false;
   const LIST = /^(?:[-*•]|\d+[.)])\s+/;
@@ -183,20 +183,20 @@ const endsAsk = (screen) => {
   if (itemQ) return true;
   const paras = kept.join('\n')
     .replace(/`[^`\n]*`/g, '')
-    // Цитата внутри фразы: перед кавычкой есть слова. Вопрос целиком в кавычках цитатой не считается.
+    // A quote inside a sentence: there are words before the quote mark. A question wholly in quotes is not counted as a quote.
     .replace(/(\S[ \t]+)[«"“][^»"”\n]*\?[»"”]/g, '$1…')
     .split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
   const tail = (/** @type {string} */ x) => x.split(/(?<=[.!?…][»"'`)*_]*)\s+/).slice(-2);
   if (paras.slice(-2).some((x) => tail(x).some(isQ))) return true;
   if (!paras.length) return false;
-  // Повелительные формы — целым словом: «подтвердила», «уточнить» — отчёт, а не просьба. После «жду …» основа: слово продолжается («вашего», «подтверждения»).
+  // Imperative forms as whole words: Russian words for "confirmed", "clarify" are a report, not a request. After the Russian word for "waiting" a stem: the word continues (forms like "your", "confirmation").
   const ASK = /(?:^|[^а-яёіїєґa-zäöüß])(?:(?:напиши(?:те)?|скажи(?:те)?|ответь(?:те)?|выбери(?:те)?|подтверди(?:те)?|уточни(?:те)?|опиши(?:те)?|расскажи(?:те)?|поясни(?:те)?|объясни(?:те)?|укажи(?:те)?|сообщи(?:те)?|пришли(?:те)?|дай(?:те)? знать|подскажи(?:те)?|реши(?:те)?|прошу(?! (?:прощени|вибач))|підкажи|підкажіть|виріши|вирішіть|(?<!(?:will|would|not|it|they|logs?|tests?) )tell me|please advise|you decide|(?<![a-z]\s*)decide|sag mir|(?<!ich\s+)entscheide(?! ich)|entscheiden sie|ich bitte(?! um entschuldigung)|напишіть|скажіть|опишіть|розкажіть|поясніть|вкажіть|повідомте|надішліть|дайте відповідь|оберіть|виберіть|підтвердіть|уточніть|please (?:tell|choose|confirm|reply|answer|pick|decide|describe|explain|specify)|let me know|waiting for your|sagen sie)(?![а-яёіїєґa-zäöüß])|жду (?:ваш|тво|ответ|решени|выбор|слов|подтвержд)|нуж(?:ен|но|на) (?:ваш|тво)|чекаю (?:на )?(?:ваш|тво|відповід|рішенн)|bitte (?:antworte|wähle|bestätige|sag|teile|beschreibe))/i;
   const IF = /(?:^|[^а-яёіїєґa-zäöüß])(?:если|при необходимости|якщо|за потреби|if|when|wenn|falls)(?![а-яёіїєґa-zäöüß])/i;
   return tail(paras[paras.length - 1]).some((x) => ASK.test(x) && !IF.test(x));
 };
 /**
- * Меню запроса на экране Antigravity (t1606, снимки t1605): последняя строка «esc to cancel», перед ней подсказка «↑/↓ Navigate», выше пункт с курсором «> 1. …».
- * «esc to cancel» есть и пока агент работает: там над ней пустое поле ввода, подсказки нет, поэтому нужны все три признака.
+ * The request menu on the Antigravity screen (t1606, snapshots t1605): the last line "esc to cancel", before it the hint "↑/↓ Navigate", above it an item with the cursor "> 1. …".
+ * "esc to cancel" is there while the agent works too: there above it is an empty input field and no hint, so all three signs are needed.
  * @param {any} screen
  */
 const agyAsks = (screen) => {
@@ -205,7 +205,7 @@ const agyAsks = (screen) => {
   return n >= 3 && /^esc to cancel\b/.test(ls[n - 1]) && /Navigate/.test(ls[n - 2]) && ls.slice(Math.max(0, n - 9), n - 2).some((s) => /^\s*>\s*\d+\.\s/.test(s));
 };
 /**
- * Вопрос агента на экране вкладки в waiting (t1713): меню с пронумерованными пунктами, подсказка меню или последний ответ кончается «?».
+ * An agent question on a tab screen in waiting (t1713): a menu with numbered items, a menu hint or the last answer ends with "?".
  * @param {any} screen
  */
 const screenAsks = (screen) => {
@@ -213,26 +213,26 @@ const screenAsks = (screen) => {
   return tail.some((s) => /^\s*[│|]?\s*[❯>›]\s*\d+\.\s/.test(s) || /Esc to cancel|Enter to select/i.test(s)) || endsAsk(screen);
 };
 /**
- * Карты вкладки по заголовку, данному при открытии (t1713): «t12 · Название», пачка — «t12 t13 ·Название». Заголовок переживает перезапуск окна и демона, запись запуска — нет.
- * Вкладку переименовали руками или длинный список номеров обрезан — пусто. @param {any} title
+ * The cards of a tab by the title given at open (t1713): "t12 · Name", a batch is "t12 t13 ·Name". The title survives a window and daemon restart, the launch record does not.
+ * If the tab was renamed by hand or a long number list is cut, empty. @param {any} title
  */
 const cardsOfTitle = (title) => { const m = /^(t\d+(?: t\d+)*) ·/.exec(String(title || '')); return m ? m[1].split(' ') : []; };
 /**
- * Набранный человеком текст в поле ввода Claude Code: последняя строка «> …» или «❯ …» внизу экрана; подсказка пустого поля «Try "…"» — пусто.
- * Поля нет (не Claude, заглушка) — пусто. @param {string} screen
+ * The text typed by a person in the Claude Code input field: the last line "> …" or "❯ …" at the screen bottom; the hint of an empty field "Try "…"" means empty.
+ * If there is no field (not Claude, a stub), empty. @param {string} screen
  */
 const typedOf = (screen) => {
   const ls = String(screen || '').split('\n').slice(-15);
   for (let i = ls.length - 1; i >= 0; i--) {
     const m = /^\s*[│|]?\s*[>❯]\s?(.*?)\s*[│|]?\s*$/.exec(ls[i]);
-    // t1389: серые подсказки пустого поля Claude Code (очередь сообщений, «Message @агент…», вопрос с вариантами) в тексте экрана не отличить от набранного.
+    // t1389: the grey hints of an empty Claude Code field (the message queue, "Message @agent…", a question with options) cannot be told from typed text in the screen text.
     if (m) return /^(Try "|Press (up|Enter) to |Message @|press \d+-\d+ or type your answer$|reply$)/.test(m[1].trim()) ? '' : m[1].trim();
   }
   return '';
 };
 /**
- * Экран с цветами (snapshot демона, формат 'ansi') → строки, где у каждого знака отметка «обычный»: цвет по умолчанию, не тусклый, не инверсный (t1395).
- * Claude Code печатает набранное обычным цветом (снимок spikes/t1395-hint/typed.ansi), а серые подсказки и курсор — тусклым, цветом или инверсией.
+ * A screen with colors (the daemon snapshot, format 'ansi') → lines where every character has a "plain" mark: the default color, not dim, not inverse (t1395).
+ * Claude Code prints typed text in the plain color (snapshot spikes/t1395-hint/typed.ansi), and grey hints and the cursor are dim, colored or inverse.
  * @param {string} ansi @returns {{ text: string, plain: boolean[] }[]}
  */
 const cellsOf = (ansi) => {
@@ -268,11 +268,11 @@ const cellsOf = (ansi) => {
   }
   return rows;
 };
-/** Набранное в поле Claude Code по экрану с цветами: строка поля как у typedOf, из неё — только знаки обычного вида (t1395). @param {string} ansi */
+/** What is typed in the Claude Code field by a screen with colors: the field line as in typedOf, of it only characters of the plain kind (t1395). @param {string} ansi */
 const typedOfAnsi = (ansi) => {
   const rows = cellsOf(ansi).slice(-15);
   for (let i = rows.length - 1; i >= 0; i--) {
-    // «›» — поле Codex (t1485: главная вкладка на Codex); без него за поле читалась строка заголовка «>_ OpenAI Codex».
+    // "›" is the Codex field (t1485: the main tab on Codex); without it the title line ">_ OpenAI Codex" was read as the field.
     const m = /^(\s*[│|]?\s*[>❯›]\s?)(.*?)\s*[│|]?\s*$/.exec(rows[i].text);
     if (!m) continue;
     const from = m[1].length;
@@ -282,39 +282,39 @@ const typedOfAnsi = (ansi) => {
   }
   return '';
 };
-/** Сколько ждать сверх паузы, пока строка появится в поле ввода (t1653): настоящий Codex показал 1000 знаков только через 3124 мс, это позже паузы в 3000 мс (spikes/f40-review/pause-codex.txt). */
+/** How long to wait beyond the pause for the line to appear in the input field (t1653): a real Codex showed 1000 characters only after 3124 ms, later than the 3000 ms pause (spikes/f40-review/pause-codex.txt). */
 const TELL_DRAW_MS = 1500;
-/** Строка программы и набранный человеком текст в одном поле (t1653): Enter не отправлен. Ответ typeTo: все, кто его зовёт, понимают непустой ответ как «не ушло». */
+/** The program line and the text typed by a person in one field (t1653): Enter was not sent. The typeTo answer: all callers understand a non-empty answer as "did not go". */
 const TYPED_OVER = 'пока строка ждала Enter, в поле появился чужой текст: строка осталась в поле, Enter не отправлен';
-/** Окно закрыли, пока строка ждала Enter (t1654): после остановки плагин не может писать во вкладку. Ответ typeTo; человеку уже сказал tellBye. */
+/** The window was closed while the line waited for Enter (t1654): after a stop the plugin cannot write into a tab. The typeTo answer; the person was already told by tellBye. */
 const LEFT_CLOSED = 'окно закрыто, пока строка ждала Enter: строка осталась в поле, Enter не отправлен';
-/** Строка стоит в поле, хотя Enter записан (t2135). */
+/** The line stands in the field though Enter was written (t2135). */
 const ENTER_LOST = 'Enter записан, а строка осталась в поле';
 /**
- * Начало ответа typeTo, когда writeTab ответил { error, unsure: true } (t1999): демон не ответил на запись в срок, строка могла уйти во вкладку.
- * t2021: вызывающие узнают его по unsureOf и не говорят «не приняла строку» — иначе человек или главная отправили бы строку второй раз.
+ * The start of a typeTo answer when writeTab answered { error, unsure: true } (t1999): the daemon did not answer the write in time, and the line could have gone into the tab.
+ * t2021: callers recognize it by unsureOf and do not say "did not accept the line": otherwise the person or the main session would send the line a second time.
  */
 const UNSURE = 'дошла ли строка до вкладки, неизвестно: демон не ответил на запись в срок';
-/** Совет вместо «не ушло» (t2021): посмотреть вкладку, а не слать заново. Строка могла дойти целиком или остаться в поле без Enter. */
+/** Advice instead of "did not go" (t2021): look at the tab, do not send again. The line could have arrived whole or stayed in the field without Enter. */
 const UNSURE_SAY = 'Посмотрите вкладку, прежде чем отправлять снова: строка могла уже дойти. Стоит в поле ввода без отправки — нажмите там Enter сами';
-/** Ответ typeTo — неясная запись (t2021). Смотреть до oneLine: oneLine режет хвост. @param {string} fail */
+/** The typeTo answer is an unclear write (t2021). Look before oneLine: oneLine cuts the tail. @param {string} fail */
 const unsureOf = (fail) => typeof fail === 'string' && fail.startsWith(UNSURE);
-/** Текст для сравнения поля со строкой: поле переносит длинную строку по словам, поэтому пробелы и переводы строк не считаем. @param {string} s */
+/** The text for comparing the field with a line: the field wraps a long line by words, so we do not count spaces and line breaks. @param {string} s */
 const flatOf = (s) => String(s || '').replace(/[\s│|]+/g, '');
-/** Заполнитель длинной вставки в поле ввода: «[Pasted text #1 +12 lines]», «[Pasted Content 1012 chars]». */
+/** A placeholder for a long paste in the input field: "[Pasted text #1 +12 lines]", "[Pasted Content 1012 chars]". */
 const PASTE_MARK = /\[Pasted[^\]]*\]/gi;
 /**
- * Поле ввода агента по экрану с цветами: только обычные знаки, серые подсказки и курсор отсечены. Ответ — текст поля для сравнения или null, если поля нет.
- * Начало — нижний ряд с маркером «>», «❯» или «›» и пробелом после него, конец — пустой ряд или рамка. Меню «> 1. …» полем не считаем.
+ * The agent input field by a screen with colors: only plain characters, grey hints and the cursor are cut off. The answer is the field text for comparison or null if there is no field.
+ * The start is the bottom row with the marker ">", "❯" or "›" and a space after it, the end is an empty row or a frame. A menu "> 1. …" is not counted as a field.
  * @param {string} ansi
  */
 const fieldOfAnsi = (ansi) => {
   const rows = cellsOf(ansi).slice(-60);
-  /** Обычные знаки ряда, без рамки «│ … │» (справа от рамки Grok рисует полосу прокрутки). @param {{ text: string, plain: boolean[] }} r @param {number} from */
+  /** Plain characters of a row, without the frame "│ … │" (to the right of the frame Grok draws a scroll bar). @param {{ text: string, plain: boolean[] }} r @param {number} from */
   const plainOf = (r, from) => {
     const boxed = /^\s*[│|]/.test(r.text);
     const end = boxed && r.text.lastIndexOf('│') >= from ? r.text.lastIndexOf('│') : r.text.length;
-    // Заполнитель длинной вставки Codex рисует цветным, но это содержимое поля, а не подсказка.
+    // Codex draws the long paste placeholder in color, but it is the field content, not a hint.
     const paste = [...r.text.matchAll(PASTE_MARK)].map((p) => [p.index, p.index + p[0].length]);
     let t = '';
     for (let k = from; k < end; k++) t += r.plain[k] || paste.some(([a, b]) => k >= a && k < b) ? r.text[k] : ' ';
@@ -336,30 +336,30 @@ const fieldOfAnsi = (ansi) => {
   return null;
 };
 /**
- * Можно ли нажать Enter после своей строки (t1653). Чистая функция, проверка в spikes/t1653-pause/unit.js.
- * clean — в поле только строка; typed — кроме строки там есть чужой текст; draw — поле пусто или показывает часть строки: ещё не дорисовано;
- * other — в поле что-то другое, строки там нет (незнакомый экран, старая строка разговора); none — поля нет.
- * @param {string} screen экран с цветами или простой текст @param {string} text своя строка
+ * Whether Enter can be pressed after our line (t1653). A pure function, checked in spikes/t1653-pause/unit.js.
+ * clean means only the line is in the field; typed means besides the line there is foreign text; draw means the field is empty or shows part of the line: not drawn yet;
+ * other means something else is in the field, the line is not there (an unknown screen, an old line of the conversation); none means there is no field.
+ * @param {string} screen a screen with colors or plain text @param {string} text our own line
  */
 const enterStateOf = (screen, text) => {
   const raw = fieldOfAnsi(screen);
   if (raw === null) return 'none';
   const want = flatOf(text);
-  // Длинную вставку агент может показать заполнителем: «[Pasted text #1 +12 lines]». Тогда сравнить можно только то, что вокруг него.
-  // Перед заполнителем может стоять начало самой строки: первый знак Codex принимает как обычный, а не как вставку («[[Pasted Content 1012 chars]»).
+  // An agent may show a long paste as a placeholder: "[Pasted text #1 +12 lines]". Then only what is around it can be compared.
+  // Before the placeholder there may stand the start of the line itself: Codex takes the first character as ordinary, not as a paste ("[[Pasted Content 1012 chars]").
   const parts = raw.split(PASTE_MARK);
   if (parts.length > 1) return parts.length === 2 && !parts[1] && want.startsWith(parts[0]) ? 'clean' : 'typed';
   const f = raw;
   if (f === want) return 'clean';
   if (want.includes(f)) return 'draw';
-  // Половина строки цела при любой одной вставке в её середину; у длинной строки хватает 30 знаков с края.
+  // Half of a line is whole at any one paste into its middle; for a long line 30 characters from the edge are enough.
   const n = Math.min(30, Math.ceil(want.length / 2));
   return f.includes(want.slice(0, n)) || f.includes(want.slice(-n)) ? 'typed' : 'other';
 };
 /**
- * Поле ввода Claude Code с рамкой (t2135): «❯» или «>» (t2152) в начале нижнего ряда с маркером, над ним черта, ниже черта. Ответ — { text, stashed } или null:
- * меню, режим «!», поиск Ctrl+R, прошлая команда («History» в черте), другой агент. stashed — черновик уже отложен («draft stashed»).
- * @param {string} ansi экран с цветами
+ * The Claude Code input field with a frame (t2135): "❯" or ">" (t2152) at the start of the bottom row with the marker, a line above it, a line below. The answer is { text, stashed } or null:
+ * a menu, the "!" mode, Ctrl+R search, a previous command ("History" in the line), another agent. stashed means the draft is already set aside ("draft stashed").
+ * @param {string} ansi a screen with colors
  */
 const claudeFieldOf = (ansi) => {
   const rows = cellsOf(ansi).slice(-60).map((r) => r.text.trimEnd());
@@ -374,32 +374,32 @@ const claudeFieldOf = (ansi) => {
   const text = fieldOfAnsi(ansi);
   return text === null ? null : { text, stashed: below.some((x) => /\bstashed\b/i.test(x)) };
 };
-/** Как часто смотреть, не появилась ли .kermach у проекта без карты кода (t876): дёшево — один stat. */
+/** How often to check whether .kermach appeared in a project without a code map (t876): cheap, one stat. */
 const MAP_WAIT_MS = Number(process.env.T876_MAP_WAIT_MS) || 5000;
-/** Через сколько после запуска плагина читается доска, чтобы первое открытие панели было из памяти (t1197). */
+/** How long after the plugin start the board is read, so the first panel open is from memory (t1197). */
 const WARM_MS = 400;
-/** Снимок доски (t1297): сколько ждать свежую доску, прежде чем показать снимок, и пауза перед записью снимка на диск. */
+/** The board snapshot (t1297): how long to wait for a fresh board before showing the snapshot, and the pause before writing the snapshot to disk. */
 const SHOT_WAIT_MS = 50;
 const SHOT_SAVE_MS = 2000;
-/** Снимок доски пишется не чаще раза в это время (t1701): JSON.stringify и запись 2000 предметов держали главный процесс ~90 мс после каждой правки карты. */
+/** The board snapshot is written no more often than this (t1701): JSON.stringify and a write of 2000 items held the main process ~90 ms after every card edit. */
 const SHOT_EVERY_MS = 5 * 60000;
-/** Как часто смотреть журнал запросов «по смыслу», пока панель открыта (t947): один stat, файл тот же — без чтения. */
+/** How often to look at the "by meaning" query journal while the panel is open (t947): one stat, the same file: no read. */
 const ASK_POLL_MS = 1000;
 
-/** Значение поля карты из board.js. @param {any} c @param {string} k */
-// Своих ключей шапки (pick, advisor…) в карте нет отдельным полем — они в extra (t832: сверка base у «снять pick»).
+/** A card field value from board.js. @param {any} c @param {string} k */
+// Own header keys (pick, advisor…) are not a separate field in a card: they are in extra (t832: the base check of "remove pick").
 const field = (c, k) => String((k in board.CARD_FIELDS ? c.fields[k] : k in c ? c[k] : c.extra && c.extra[k]) || '');
-/** Для сравнения: то, что прочтётся после записи board.update — строки блока ``` с отступом и пустыми, остальные без пробелов по краям, прочерк — пусто (t621). @param {unknown} v */
+/** For comparison: what will be read after the board.update write: lines of a ``` block with indent and empty ones, the others without edge spaces, a dash means empty (t621). @param {unknown} v */
 const same = (v) => board.sameField(v);
-/** Предмет доски по ссылке (t513): passport — паспорт, f<N> — фаза, остальное — карта. @param {any} b @param {string} ref */
+/** A board item by reference (t513): passport is the passport, f<N> is a phase, the rest is a card. @param {any} b @param {string} ref */
 const itemOf = (b, ref) => (ref === 'passport' ? b.passport : ref.startsWith('f') ? b.phases.find((/** @type {any} */ x) => x.id === ref) : b.cards.find((/** @type {any} */ x) => x.id === ref));
-/** Признаки готовности строкой для сравнения: отметка и текст, по признаку на строку. @param {unknown} v */
+/** Readiness signs as a string for comparison: the mark and text, one sign per line. @param {unknown} v */
 const crit = (v) => (Array.isArray(v) ? v : []).map((c) => `[${c && c.done ? 'x' : ' '}] ${String((c && c.text) || '').trim()}`).join('\n');
-/** Ключи шапки фазы → поле предмета из board.js. */
+/** Phase header keys → the item field from board.js. */
 const PHASE_KEY = { health_why: 'healthWhy', health_by: 'healthBy', health_at: 'healthAt' };
 /**
- * Значение поля для сверки base (t513). raw — o это { [k]: значение от окна }, иначе предмет из board.js.
- * Раздел паспорта — текст как есть (пустые строки внутри важны), без пустых строк по краям и пробелов в конце; отступ первой строки — правка (t616, t621); одиночный \r — как \n, как в окне (t600). Остальное — как same.
+ * The field value for the base check (t513). raw means o is { [k]: the value from the window }, otherwise an item from board.js.
+ * A passport section is text as is (empty lines inside matter), without empty lines at the edges and trailing spaces; the indent of the first line is an edit (t616, t621); a lone \r is like \n, as in the window (t600). The rest is like same.
  * @param {string} ref @param {any} o @param {string} k @param {boolean} [raw]
  */
 const valueOf = (ref, o, k, raw = false) => {
@@ -412,112 +412,112 @@ const valueOf = (ref, o, k, raw = false) => {
   if (ref.startsWith('f')) return same(o[Object.hasOwn(PHASE_KEY, k) ? /** @type {Record<string, string>} */ (PHASE_KEY)[k] : k]);
   return same(field(o, k));
 };
-/** Ошибка строкой. @param {unknown} e */
-/** Вкладка-источник из аргумента run (t1126): номер вкладки или ''. @param {any} o */
+/** An error as a string. @param {unknown} e */
+/** The source tab from the run argument (t1126): a tab number or ''. @param {any} o */
 const fromOf = (o) => (o && typeof o.from === 'string' && /^[\w.:-]{1,80}$/.test(o.from) ? o.from : '');
 const why = (e) => String((e && /** @type {any} */ (e).message) || e);
-/** Статусы, которые ставит запуск: только их программа меняет дальше сама. */
+/** Statuses set by a launch: only they are changed by the program itself later. */
 const OWN = ['в работе', 'ждёт ответа'];
-/** Пачка одним агентом (t1513): сколько раз на карту напомнить «продолжай», когда агент остановился без вопроса. */
+/** A batch by one agent (t1513): how many times to remind a card "continue" when the agent stopped without a question. */
 const NUDGE_MAX = 3;
-/** Статусы, после которых счёт попыток начинается с 1 (t830). */
+/** Statuses after which the attempt count starts from 1 (t830). */
 const RESET = ['готово', 'в очереди'];
-/** Карту проверяют, вкладка запуска ещё жива (t707): запись держим — место занято, но статус по вкладке не пишем; вкладку закрыли — запись забываем без «паузы». */
+/** The card is being checked, the launch tab is still alive (t707): the record is kept, the slot is busy, but the status is not written by the tab; if the tab is closed, the record is forgotten without a "pause". */
 const HOLD = ['на проверке', 'на ревью'];
 /**
- * Почему проверяющий отдал карту человеку (wby записи запуска, t1421): rounds — круги кончились, notab — замечания некуда отдать, criteria — критерии
- * не подходят, twice — проверяющий дважды не дал итога, build — задание проверяющему не собралось. Причины ниже — не неудача агента: повтор на той же ступени.
- * notab здесь же: круги не кончились, агенту просто не дали исправить — Б1 неудачей считает только «не принял после всех кругов».
+ * Why the checker handed the card to a person (wby of the launch record, t1421): rounds means the rounds are over, notab means there is nowhere to give the remarks, criteria means the criteria
+ * do not fit, twice means the checker twice gave no result, build means the task for the checker did not assemble. The reasons below are not an agent failure: a retry on the same step.
+ * notab is here too: the rounds did not end, the agent was simply not let fix it: B1 counts as a failure only "not accepted after all rounds".
  */
 const CALM_STOP = ['criteria', 'twice', 'build', 'notab'];
 /**
- * Состояние агента во вкладке (STATES ядра) → статус карты. done — агент закончил ход и стоит у приглашения: ход за человеком, как при вопросе.
- * error — агент жив, но ход оборвался ошибкой (StopFailure): тоже ждёт человека. Пустое — агент ещё не начал, статус не трогаем.
+ * The agent state in a tab (STATES of the core) → the card status. done means the agent finished the turn and stands at the prompt: the turn is the person's, as with a question.
+ * error means the agent is alive but the turn broke off with an error (StopFailure): it also waits for a person. Empty means the agent has not started yet, the status is not touched.
  * @type {Record<string, string>}
  */
 const BY_STATE = { working: 'в работе', waiting: 'ждёт ответа', done: 'ждёт ответа', error: 'ждёт ответа' };
 /**
- * Поля задания (t1427, дыра П.1): их пишет человек, а не программа и не агент. «Что сделано», «Доказательство», шапка и разделы «## Вопрос»/«## Ответ» сюда не входят —
- * иначе агент получит «перечитай» на свою же правку или на ответ человека. Ключ — поле карты, значение — подпись для строки агенту.
+ * Task fields (t1427, hole P.1): they are written by a person, not by the program or the agent. "What was done", "Proof", the header and the sections "## Question"/"## Answer" are not here:
+ * otherwise the agent would get "reread" for its own edit or for a person answer. The key is the card field, the value is the label for the agent line.
  */
 const SPEC = { title: 'заголовок', what: 'Что сделать', why: 'Зачем', files: 'Файлы', check: 'Как проверить', notes: 'Особые указания' };
-/** Отпечаток полей задания: поле → 8 знаков sha1 текста без хвостовых пробелов строк. @param {any} c @returns {Record<string, string>} */
+/** The task field fingerprint: field → 8 characters of the sha1 of the text without trailing line spaces. @param {any} c @returns {Record<string, string>} */
 const specOf = (c) => Object.fromEntries(Object.keys(SPEC).map((k) => [k, require('crypto').createHash('sha1')
   .update(String((k === 'title' ? c.title : c.fields && c.fields[k]) || '').replace(/[ \t]+$/gm, '').trim()).digest('hex').slice(0, 8)]));
-/** Какие поля задания отличаются от отпечатка при запуске; отпечатка нет — пусто. @param {any} was @param {Record<string, string>} now */
+/** Which task fields differ from the fingerprint at launch; if there is no fingerprint, empty. @param {any} was @param {Record<string, string>} now */
 const specDiff = (was, now) => (was && typeof was === 'object' ? Object.keys(SPEC).filter((k) => typeof was[k] === 'string' && was[k] !== now[k]) : []);
-/** Файл карты правили только что — строку агенту шлём после паузы (t1427): человек сохраняет файл несколько раз подряд, строка одна. */
+/** The card file was just edited: we send the agent line after a pause (t1427): a person saves the file several times in a row, the line is one. */
 const EDIT_QUIET_MS = 3000;
 /**
- * Предел ядра на первое сообщение вкладки (src\main\terminals.js, checkExtra): вся командная строка Windows — до 32767 знаков, поднимать его нельзя (t545).
- * Промпт длиннее идёт файлом в папке проекта, первое сообщение — короткая просьба прочитать файл. Молча не обрезаем.
+ * The core limit on the first tab message (src\main\terminals.js, checkExtra): the whole Windows command line is up to 32767 characters, it cannot be raised (t545).
+ * A longer prompt goes as a file in the project folder, and the first message is a short request to read the file. We do not cut silently.
  */
 const PROMPT_MAX = 16000;
-/** Предел запусков на проект (t689): по умолчанию и наибольший в списке панели. */
+/** The launch limit per project (t689): the default and the largest in the panel list. */
 const MAX_RUNS = 3;
 const MAX_RUNS_TOP = 8;
-/** Сколько карт в одной пачке «одним агентом» (t703): дальше агенту мешает сжатие контекста. */
+/** How many cards in one "by one agent" batch (t703): beyond that context compaction gets in the agent way. */
 const ONE_MAX = 5;
-/** Скрытая вкладка карты «готово» (t1060): пауза до закрытия — агент дописывает ход; работает или ждёт ответа — не закрываем, пока не закончит (t1078). */
+/** A hidden tab of a "done" card (t1060): a pause before closing: the agent finishes the turn; if it works or waits for an answer, we do not close until it finishes (t1078). */
 const CLOSE_MS = 10000;
-/** t1713: готовая скрытая вкладка в waiting, а вопроса на экране нет (состояние застряло) — закрыть через столько. Вопрос на экране не закрывается никогда. */
+/** t1713: a ready hidden tab in waiting with no question on the screen (a stuck state): close after this long. A question on the screen is never closed. */
 const WAIT_SILENT_MS = 10 * 60000;
 /**
- * Проверяющий карты (t1330): сколько кругов «нужна доработка» до «ждёт ответа»; сколько после замечаний ждать, что агент взялся за работу,
- * прежде чем сверка по вкладке снова пишет статус (агент у приглашения — «ждёт ответа» затёр бы только что записанное «в работе»).
+ * The card checker (t1330): how many rounds of "needs work" before "waits for an answer"; how long after remarks to wait for the agent to start working
+ * before the tab check writes the status again (an agent at the prompt would let "waits for an answer" erase the just written "in work").
  */
 const GRADE_ROUNDS = 3;
-/** Круг проверяющего (16.11): проверка вышла быстрее GRADE_SPIN_FAST мс GRADE_SPIN_N раз подряд — следующая сверка по карте через GRADE_SPIN_MS. */
+/** The checker round (16.11): if the check ended faster than GRADE_SPIN_FAST ms GRADE_SPIN_N times in a row, the next check of the card is after GRADE_SPIN_MS. */
 const GRADE_SPIN_FAST = 1000;
 const GRADE_SPIN_N = 3;
 const GRADE_SPIN_MS = Number(process.env.KERMACH_GRADE_SPIN_MS) || 60000;
 /**
- * t1996: итог проверки не записался в файл карты (только для чтения, занят, диск полон) — сверка повторяет только запись, проверяющего не зовёт.
- * Паузы после 1-го, 2-го и 3-го отказа, дальше — последняя. После GRADE_REPUT_TELL отказов — одна строка человеку.
- * KERMACH_GRADE_REPUT_MS — «мс,мс,мс» для проб; без неё 30 с, 2 мин, 10 мин.
+ * t1996: the check result did not get written into the card file (read only, busy, disk full): the check repeats only the write and does not call the checker.
+ * Pauses after the 1st, 2nd and 3rd refusal, then the last one. After GRADE_REPUT_TELL refusals, one line to the person.
+ * KERMACH_GRADE_REPUT_MS is "ms,ms,ms" for probes; without it 30 s, 2 min, 10 min.
  */
 const GRADE_REPUT_MS = ((/** @type {number[]} */ v) => (v.length === 3 && v.every((n) => n > 0) ? v : [30000, 120000, 600000]))(String(process.env.KERMACH_GRADE_REPUT_MS || '').split(',').map(Number));
 const GRADE_REPUT_TELL = 3;
 /**
- * t2001: запись, отметку которой ставят только после успеха: итог задания на кредитах в карту, отпечатки экранов, напоминание в Telegram, строка checked:.
- * Отказ — повтор не раньше WRITE_RETRY_MS, повторов до WRITE_RETRY_N; не прошёл и последний — одна строка человеку, дальше программа сама не пробует.
- * В журнал — строка на попытку, то есть не чаще одной в WRITE_RETRY_MS на карту. KERMACH_WRITE_RETRY_MS — для проб.
+ * t2001: a write whose mark is set only after success: the credits job result into a card, screen fingerprints, a Telegram reminder, the checked: line.
+ * On a refusal a retry is not earlier than WRITE_RETRY_MS, up to WRITE_RETRY_N retries; if the last one failed too, one line to the person, and then the program does not try itself.
+ * The journal gets a line per attempt, that is no more than one per WRITE_RETRY_MS per card. KERMACH_WRITE_RETRY_MS is for probes.
  */
 const WRITE_RETRY_MS = Number(process.env.KERMACH_WRITE_RETRY_MS) || 60000;
 const WRITE_RETRY_N = 5;
-/** Пауза словами: «60 с», «2 мин». @param {number} ms */
+/** A pause in words: "60 s", "2 min". @param {number} ms */
 const pauseText = (ms) => (ms < 120000 ? `${Math.round(ms / 1000)} с` : `${Math.round(ms / 60000)} мин`);
 /**
- * t2001: хвост строки журнала после отказа записи — когда следующая попытка или что повторов больше не будет.
- * fails — отказов подряд, первый — сама запись, дальше повторы. @param {number} fails
+ * t2001: the tail of a journal line after a write refusal: when the next attempt is or that there will be no more retries.
+ * fails is refusals in a row, the first is the write itself, then retries. @param {number} fails
  */
 const retryTail = (fails) => (fails > WRITE_RETRY_N
   ? `повторов было ${WRITE_RETRY_N} — больше не пробую, строка человеку`
   : `${fails > 1 ? `повтор ${fails - 1} из ${WRITE_RETRY_N} не прошёл; ` : ''}следующая попытка через ${pauseText(WRITE_RETRY_MS)}`);
 /**
- * t1989: запись состояния отклонена (предел мешка, settings.js cleanBags) — столько мс волна не запускает новые карты, а сверка зовётся снова не раньше.
- * Действие, отметка которого не записалась, не делается: следующая сверка без отметки повторила бы его.
+ * t1989: a state write was rejected (the bag limit, settings.js cleanBags): for this many ms the wave launches no new cards, and the check is called again no earlier.
+ * An action whose mark was not written is not done: the next check without the mark would repeat it.
  */
 const REFUSE_MS = Number(process.env.KERMACH_REFUSE_MS) || 60000;
-/** t1989: причина отказа в ответах команд человеку. */
+/** t1989: the refusal reason in answers of commands to a person. */
 const REFUSED = 'запись состояния отклонена: мешок «Роадмапа» больше предела, подробности в журнале';
-/** t2080: строка человеку (окно доски и уведомление), когда запись состояния карт отклоняется. Та же строка — в window.js. */
+/** t2080: a line to a person (the board window and a notification) when a card state write is rejected. The same line is in window.js. */
 const WRITE_REFUSED_RU = 'Программа не может сохранить состояние карт с {at}: файл состояния больше предела. Пока так, новые карты не запускаются, а отметки о запусках и проверках не сохраняются. Программа пробует снова каждые {sec} с. Что сделать: скажите об этом главной сессии — ей нужен файл {file} и строки «состояние карт не записано» в main.log.';
 const GRADE_BACK_MS = 60000;
 /**
- * t2002: после ответа агенту (deliverAnswer) сверка не верит состоянию done, пока вкладка не побывала в working, — но не дольше стольких мс.
- * Демон сменяет done на working не сразу после Enter, а своя запись «в работе» будит слежение через ~0,4 с: сверка видела старый вопрос и писала «ждёт ответа» обратно.
+ * t2002: after an answer to the agent (deliverAnswer) the check does not trust the done state until the tab has been in working, but no longer than this many ms.
+ * The daemon changes done to working not at once after Enter, and the own write "in work" wakes the watch in ~0.4 s: the check saw the old question and wrote "waits for an answer" back.
  */
 const ANSWER_HOLD_MS = Number(process.env.KERMACH_ANSWER_HOLD_MS) || 30000;
-/** t1547: доработка карты на кредитах по замечаниям — только если от потолка доработок осталось не меньше стольких долларов. */
+/** t1547: reworking a card on credits by remarks only if at least this many dollars remain of the rework ceiling. */
 const CRED_REDO_MIN = 0.05;
-/** t1500: карта фазы «сама» закрыта без замеченного «в работе» — проверяющий смотрит изменения с этого времени до closed:. */
+/** t1500: a "solo" phase card was closed without a noticed "in work": the checker looks at changes from this time to closed:. */
 const GRADE_SOLO_BACK_MS = 2 * 3600000;
-/** t1500: отказ запуска агента на фазу «сама». @param {string} ph */
+/** t1500: refusal to launch an agent on a "solo" phase. @param {string} ph */
 const soloRefuse = (ph) => `фаза ${ph} в режиме «сама»: её карты делает главная сессия, агентов программа не запускает. Выключить режим — kermach roadmap solo ${ph} --off (по слову человека)`;
 /**
- * t2182 (d1099): отказ запуска агента. Фаза `solo: да` — прежний текст soloRefuse; режим проекта (mode: паспорта) — его название
- * и команда, которая режим проекта меняет: solo --off его не выключает. @param {string} project @param {any} f
+ * t2182 (d1099): refusal to launch an agent. A phase `solo: yes` gets the old soloRefuse text; the project mode (the passport mode:) gets its name
+ * and the command that changes the project mode: solo --off does not switch it off. @param {string} project @param {any} f
  */
 const launchRefuse = (project, f) => {
   if (board.phaseSolo(f)) return soloRefuse(f.id);
@@ -526,44 +526,44 @@ const launchRefuse = (project, f) => {
   const name = m.head.title || m.id;
   return `проект в режиме «${name}»: карты фазы ${f.id} ${m.head.worker === 'subagent' ? 'главная сессия отдаёт своим помощникам' : 'делает главная сессия'}, агентов программа не запускает. Сменить режим — kermach roadmap mode ${String(d.head.title || d.id).toLowerCase()} (по слову человека)`;
 };
-/** Окно закрыли посреди проверки (t1340): столько ждём, что новый экземпляр возьмёт тот же claude -p, потом гасим его деревом. */
+/** The window was closed mid-check (t1340): we wait this long for a new instance to take the same claude -p, then kill it by tree. */
 const GRADE_ADOPT_MS = Number(process.env.T1340_ADOPT_MS) || 30000;
-/** Время правки файла карты, мс; файла нет — 0. @param {string} project @param {any} c */
+/** The card file edit time, ms; no file means 0. @param {string} project @param {any} c */
 const cardMtime = (project, c) => { try { return fs.statSync(path.join(board.root(project), c.file)).mtimeMs; } catch { return 0; } };
 /**
- * t1889 (d509): прерванную проверку (grade.st run) можно продолжить тем же ключом, только если карту с её начала не трогали.
- * Окно было закрыто, а карту увели из «готово» и вернули (cut замечает только живой экземпляр) — файл карты новее mt: итог старого claude -p про прежнюю работу.
- * Записи без mt (до t1889) — как прежде. @param {any} g @param {number} mt
+ * t1889 (d509): an interrupted check (grade.st run) can be continued with the same key only if the card was not touched since its start.
+ * The window was closed, and the card was moved out of "done" and back (cut notices only a live instance): the card file is newer than mt: the result of the old claude -p is about the earlier work.
+ * Records without mt (before t1889) are as before. @param {any} g @param {number} mt
  */
 const gradeResumable = (g, mt) => !!(g && g.st === 'run' && g.at) && !(g.mt && mt && mt !== g.mt);
-/** Проверяющий упал (t1419, В1): один повтор через столько, на том же усилии; второй сбой — «ждёт ответа». */
+/** The checker crashed (t1419, V1): one retry after this long, on the same effort; a second failure is "waits for an answer". */
 const GRADE_RETRY_MS = Number(process.env.T1419_RETRY_MS) || 2 * 60 * 1000;
-/** Проверяющий сломан (t1419, Д7): пробный запуск claude не чаще, остальные карты — «готово, не проверена» без вызова. */
+/** The checker is broken (t1419, D7): a trial claude launch no more often, the other cards are "done, not checked" without a call. */
 const GRADE_PROBE_MS = Number(process.env.T1419_PROBE_MS) || 30 * 60 * 1000;
-/** Имя в строке «Замечаний» доски, когда проверяющий сломан. */
+/** The name in the board "Warnings" line when the checker is broken. */
 const GRADER_WARN = 'проверяющий';
 /**
- * Кто ждёт места проверяющего (t1633): ключи grader.shared по порядку и подписчики-окна. В globalThis, как очередь grader.js:
- * очередь общая на все проекты и переживает закрытие окон, а модуль при этом стирается.
+ * Who waits for a checker slot (t1633): grader.shared keys in order and window subscribers. In globalThis, like the grader.js queue:
+ * the queue is shared by all projects and survives window closing, while the module is erased at that.
  * @type {{ keys: string[], subs: Set<() => void> }}
  */
 const GRADE_LINE = /** @type {any} */ (globalThis).__kermachGradeLine || (/** @type {any} */ (globalThis).__kermachGradeLine = { keys: [], subs: new Set() });
 const gradeLineChanged = () => { for (const f of [...GRADE_LINE.subs]) f(); };
-/** Карту держит проверяющий (t1633): то же условие, что у волны и у окна. @param {any} rec запись запуска */
+/** The card is held by a checker (t1633): the same condition as for the wave and the window. @param {any} rec the launch record */
 const gradeHeld = (rec) => !!(rec && rec.grade && (rec.grade.st === 'run' || rec.grade.st === 'cut'));
-/** Запись о сломанном проверяющем для приёмки (t1632): рядом с разборами, читает accept.js. */
+/** The record of a broken checker for the acceptance (t1632): next to the reviews, read by accept.js. */
 const GRADER_FILE = 'grader-broken.json';
-/** Пометка строки «Замечаний» о фазе, где карты закрыли без агента и проверяющего (t1435): по ней строки прошлого снимка — долой. */
+/** A mark of the "Warnings" line about a phase where cards were closed without an agent and a checker (t1435): by it the lines of the previous snapshot go away. */
 const BARE_WARN = 'bare';
 /**
- * Состояние проверяющего на программу (t1419): limit — лимит подписки { until, line } (Д2); last — последний сбой { sig, id };
- * broken — две карты подряд упали одной ошибкой { sig, error, at, tried } (Д7). В globalThis, как идущие проверки grader.js: переживает переоткрытие окна.
+ * The checker state per program (t1419): limit is the subscription limit { until, line } (D2); last is the last failure { sig, id };
+ * broken means two cards in a row failed with the same error { sig, error, at, tried } (D7). In globalThis, like the running checks of grader.js: it survives a window reopen.
  * @type {{ limit: { until: number, line: string } | null, last: { sig: string, id: string } | null, broken: { sig: string, error: string, at: number, tried: number } | null }}
  */
 const graderHealth = /** @type {any} */ (globalThis).__kermachGraderHealth || (/** @type {any} */ (globalThis).__kermachGraderHealth = { limit: null, last: null, broken: null });
 /**
- * Подпись ошибки проверяющего для сравнения у разных карт (Д7): без путей, чисел и номеров. Таймаут и лимит — не поломка claude: ''.
- * Ответ не по образцу (t1445) — тоже '': claude работает, а текст вместо JSON у двух карт подряд не значит, что он сломан.
+ * The checker error signature for comparing across cards (D7): without paths, numbers and card numbers. A timeout and a limit are not a claude breakage: ''.
+ * An answer not by the sample (t1445) is also '': claude works, and text instead of JSON on two cards in a row does not mean it is broken.
  * @param {string} e
  */
 const failSig = (e) => {
@@ -571,37 +571,37 @@ const failSig = (e) => {
   if (/^(проверка дольше|лимит подписки|ответ проверяющего не разобран)/.test(s)) return '';
   return s.replace(/[A-Za-z]:[\\/][^\s'"«»;]*/g, '<путь>').replace(/(?:\/[^\s/'"«»;]+){2,}/g, '<путь>').replace(/\d+/g, 'N').replace(/\s+/g, ' ').trim().slice(0, 200);
 };
-/** Время для журнала: «02:41». @param {number} t */
+/** A time for the journal: "02:41". @param {number} t */
 const hhmm = (t) => { const d = new Date(t); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
-/** Папка разборов проверяющего в проекте: .kermach/grades/<карта>-<круг>.md, своя .gitignore. */
+/** The checker reviews folder in the project: .kermach/grades/<card>-<round>.md, with its own .gitignore. */
 const GRADES_DIR = path.join('.kermach', 'grades');
-/** Состояния карты в волне, после которых волна её больше не ведёт. */
+/** Card states in a wave after which the wave no longer leads it. */
 const WAVE_END = ['done', 'fail', 'closed', 'off'];
-/** Флаг нагрузки в папке проекта (t1639) и как часто смотреть, сняли ли его: один запрос к одному файлу. */
+/** The load flag in the project folder (t1639) and how often to look whether it was removed: one request to one file. */
 const LOAD_FLAG = 'СТОП-НАГРУЗКА.txt';
 const LOAD_POLL_MS = 5000;
-/** Папка прерванных волн (t1422): своя .gitignore — .kermach под git, файл волны в коммиты не идёт. */
+/** The folder of interrupted waves (t1422): its own .gitignore: .kermach is under git, the wave file does not go into commits. */
 const WAVES_DIR = path.join('.kermach', 'waves');
-/** Прерванную волну старше суток не продолжаем (Д9): за это время карты могли отменить, поправить, сделать руками. */
+/** An interrupted wave older than a day is not continued (D9): in that time cards could be cancelled, edited, done by hand. */
 const WAVE_STALE_MS = 24 * 60 * 60 * 1000;
-/** Папка длинных промптов в проекте; своя .gitignore со «*» — файлы не попадают в git. */
+/** The folder of long prompts in the project; its own .gitignore with "*": the files do not get into git. */
 const LONG_DIR = path.join('.kermach', 'prompts');
-/** Журналы фоновых вкладок (t1079): экран агента с выводом команд — не для git, как промпты. */
+/** Logs of background tabs (t1079): the agent screen with command output: not for git, like prompts. */
 const RUNS_DIR = path.join('.kermach', 'runs');
 /**
- * Отчёты фаз (t701): .kermach/reports/fN.md — для git, без .gitignore. Не в .kermach/roadmap/reports, как просила карта:
- * board.scan считает любую подпапку доски файлом с неверным именем — доска получила бы ошибку.
+ * Phase reports (t701): .kermach/reports/fN.md, for git, without .gitignore. Not in .kermach/roadmap/reports as the card asked:
+ * board.scan counts any subfolder of the board as a file with a wrong name: the board would get an error.
  */
 const REPORTS_DIR = path.join('.kermach', 'reports');
-/** Раздел агента в отчёте: от этой строки до конца файла пересборка не трогает. */
+/** The agent section in a report: from this line to the end of the file a rebuild does not touch. */
 const SUM_HEAD = '## Итог агента';
 
-/** Где в отчёте начинается раздел агента (строка «## Итог агента»); нет — -1. @param {string} t */
+/** Where the agent section starts in a report (the line "## Agent result"); if none, -1. @param {string} t */
 const sumAt = (t) => { const m = /(?:^|\n)## Итог агента[ \t]*\r?\n/.exec(t); return m ? m.index + (m[0].startsWith('\n') ? 1 : 0) : -1; };
-/** Записи фазы: карта записи (card или tN в заголовке, как в board.js) — карта фазы. @param {any} d @param {Set<string>} ids */
+/** Phase records: the record card (card or tN in the title, as in board.js) is a phase card. @param {any} d @param {Set<string>} ids */
 /**
- * Указатель доски (t1701): карта по номеру и номера записей (индексы в b.decisions) по карте — как decOfPhase: card записи или tN в заголовке.
- * Считается раз на прочитанную доску. @type {WeakMap<object, { card: Map<string, any>, decs: Map<string, number[]> }>}
+ * The board pointer (t1701): a card by number and record numbers (indexes in b.decisions) by card, like decOfPhase: the card of a record or tN in the title.
+ * Counted once per read board. @type {WeakMap<object, { card: Map<string, any>, decs: Map<string, number[]> }>}
  */
 const BOARD_IX = new WeakMap();
 /** @param {import('./board').Board} b */
@@ -618,8 +618,8 @@ function boardIndex(b) {
 }
 const decOfPhase = (d, ids) => (d.card ? [d.card] : d.title.match(/\bt\d{1,6}\b/g) || []).some((/** @type {string} */ x) => ids.has(x));
 /**
- * Текст отчёта фазы без раздела агента; фаза без карт или с незакрытой картой — пусто. Времени сборки в тексте нет:
- * одна и та же доска даёт тот же текст, и файл не переписывается на каждую правку доски.
+ * The phase report text without the agent section; a phase with no cards or with an unclosed card is empty. There is no build time in the text:
+ * the same board gives the same text, and the file is not rewritten at every board edit.
  * @param {import('./board').Board} b @param {import('./board').Phase} f
  */
 function reportText(b, f) {
@@ -627,14 +627,14 @@ function reportText(b, f) {
   const cards = f.cards.map((id) => ix.card.get(id)).filter((c) => !!c);
   if (!cards.length || cards.some((c) => c.status !== 'готово')) return '';
   const ids = new Set(cards.map((c) => c.id));
-  // Тот же отбор, что decOfPhase, но по указателю карта → записи, в порядке доски: перебор 800 записей с регулярным выражением на каждую из 67 фаз стоил ~25 мс (t1701).
+  // The same selection as decOfPhase, but by the card → records pointer, in board order: going through 800 records with a regular expression for each of 67 phases cost ~25 ms (t1701).
   const pick = new Set();
   for (const id of ids) for (const i of ix.decs.get(id) || []) pick.add(i);
   const decs = [...pick].sort((x, y) => x - y).map((i) => b.decisions[i]);
   const last = cards.map((c) => c.closed).filter(Boolean).sort().pop() || '';
   const out = [`# Отчёт фазы ${f.id}: ${f.title}`, '',
     `Собран программой: все карты фазы готовы (${cards.length})${last ? `, последняя закрыта ${last}` : ''}.`];
-  // t1435 (И4): карты закрыли сами, без запуска — сказать прямо. У принятой фазы строки нет (acceptMod.bareLine).
+  // t1435 (I4): the cards were closed by themselves, without a launch: say it plainly. An accepted phase has no line (acceptMod.bareLine).
   const bare = acceptMod.bareLine(f, cards);
   if (bare) out.push(bare);
   if (f.goal) out.push(`Цель: ${f.goal}`);
@@ -652,12 +652,12 @@ function reportText(b, f) {
 }
 
 /**
- * Завести папку .kermach/<имя> в проекте со своей .gitignore «*»; ответ — полный путь.
- * @param {string} project @param {string} sub @param {string} what что лежит в папке — строка в .gitignore
+ * Create the folder .kermach/<name> in the project with its own .gitignore "*"; the answer is the full path.
+ * @param {string} project @param {string} sub @param {string} what what lies in the folder: a line in .gitignore
  */
 function ownDir(project, sub, what) {
   const dir = path.join(project, sub);
-  // .kermach и папка внутри — по одной, каждую проверяем до следующего шага: junction или ссылка увели бы запись за пределы проекта (t556, как ensureRoot доски).
+  // .kermach and the folder inside are one by one, each checked before the next step: a junction or a link would carry the write outside the project (t556, like ensureRoot of the board).
   for (const d of [path.dirname(dir), dir]) {
     if (!fs.existsSync(d)) fs.mkdirSync(d);
     try { board.ownRoot(project, d); } catch { throw new Error(`папка ${path.relative(project, d)} ведёт за пределы проекта`); }
@@ -667,9 +667,9 @@ function ownDir(project, sub, what) {
   return dir;
 }
 /**
- * Записать длинный промпт карты в файл проекта; ответ — первое сообщение со ссылкой на файл.
- * subj — чем текст назван в первом сообщении и местоимение к нему: у задания составления карты нет (t571).
- * Только буквы, цифры и пробелы: ссылка идёт и через чужую обёртку .cmd, а кавычки «» SAFE ядра не пропускает.
+ * Write a long card prompt into a project file; the answer is the first message with a link to the file.
+ * subj is what the text is called in the first message and a pronoun for it: the compose task has none (t571).
+ * Only letters, digits and spaces: the link goes through a foreign .cmd wrapper too, and the core SAFE does not pass guillemet quotes.
  * @param {string} project @param {string} ref @param {string} text @param {{ title: string, it: string }} [subj]
  */
 function longPrompt(project, ref, text, subj = { title: `Промпт карты ${ref}`, it: 'Он' }) {
