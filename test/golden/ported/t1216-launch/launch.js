@@ -1,7 +1,7 @@
-// Обёртка t1216 над main.js (по образцу t216-relaunch\launch.js): окна скрыты, остальное — main.js как есть.
-// T1216_SRC — корень кода (src или копия старого кода). Файл T1216_CLOSE есть — программа после открытия окна «Проекты»
-// удаляет файл, закрывает окно (выход: окон нет) и держит выход T1216_SLOW мс своим will-quit — как живое медленное чтение или опрос Codex.
-// Каждый процесс дописывает строку в T1216_PIDS: время, номер, событие.
+// A t1216 wrapper over main.js (modelled on t216-relaunch\launch.js): the windows are hidden, the rest is main.js as it is.
+// T1216_SRC is the code root (src or a copy of the old code). If the T1216_CLOSE file exists, after opening the Projects window the program
+// deletes the file, closes the window (exit: no windows) and holds the exit for T1216_SLOW ms with its own will-quit - like a live slow read or a Codex poll.
+// Every process appends a line to T1216_PIDS: time, pid, event.
 process.on('uncaughtException', (e) => { note(`uncaughtException: ${e && e.stack || e}`); require('electron').app.exit(1); });
 const fs = require('fs');
 const path = require('path');
@@ -33,9 +33,9 @@ app.whenReady().then(async () => {
       note('окно «Проекты» открыто');
       try { fs.unlinkSync(CLOSE); mine = true; } catch {}
       if (!mine) return;
-      // Свой медленный выход ставим после main.js: его will-quit отработал раньше и знает, что выход идёт.
-      // Держим по сроку, а не один раз (t1332): у main.js на выходе бывают свои ожидания (потоки exec-worker), он зовёт app.quit
-      // повторно, и второй will-quit без задержки выпускал программу через миллисекунды — B не заставал выход A.
+      // Our slow exit is installed after main.js: its will-quit has run earlier and knows that the exit is under way.
+      // We hold it for a time span, not once (t1332): main.js has its own waits on exit (the exec-worker threads), it calls app.quit
+      // again, and the second will-quit without a delay let the program out in milliseconds - B did not find A's exit in progress.
       app.on('will-quit', (e) => {
         if (!held) { held = Date.now() + SLOW; note(`выход держится ${SLOW} мс`); }
         const left = held - Date.now();

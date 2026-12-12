@@ -1,8 +1,8 @@
-// t2079: настоящий src/main/settings.js (electron подменён), без окон.
-// settings.json старого вида (до t1265: нет inboxDir и projectsBase) и непустой run-state.json «Роадмапа» лежат на диске.
-// После load() run-state.json цел (те же записи запусков), состояние в памяти не пустое, настройки прочитаны,
-// в settings.json дописаны папки из projects.json.
-// Переменные: T2059_SRC — папка src (по умолчанию ../../src), T2059_OUT — файл итога (по умолчанию oldsettings-result.txt рядом).
+// t2079: the real src/main/settings.js (electron is replaced), without windows.
+// A settings.json of the old shape (before t1265: no inboxDir and projectsBase) and a non-empty run-state.json of the Roadmap are on disk.
+// After load() run-state.json is intact (the same run records), the state in memory is not empty, the settings are read,
+// and the folders from projects.json are added to settings.json.
+// Variables: T2059_SRC is the src folder (by default ../../src), T2059_OUT is the result file (by default oldsettings-result.txt nearby).
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), Module = require('module');
 const src = path.resolve(process.cwd(), process.env.T2059_SRC || path.join(__dirname, '../../../..'));
@@ -15,7 +15,7 @@ const ok = (cond, what) => { if (!cond) bad++; say(`${cond ? 'да ' : 'НЕТ'}
 const finish = () => {
   say(`ИТОГ: ${bad ? 'НЕТ' : 'да'}`);
   fs.writeFileSync(outFile, lines.join('\n') + '\n');
-  try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* папка временная */ }
+  try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* the folder is temporary */ }
   process.exit(bad ? 1 : 0);
 };
 process.on('uncaughtException', (e) => { say(`сбой пробы: ${e && e.stack || e}`); bad++; finish(); });
@@ -28,7 +28,7 @@ fs.writeFileSync(volPath, JSON.stringify(state));
 const volBefore = fs.readFileSync(volPath, 'utf8');
 const inbox = path.join(dir, 'p', '_дела');
 fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify({ projects: [{ path: inbox }, { path: path.join(dir, 'p', 'a') }] }));
-// Старый вид: нет inboxDir и projectsBase.
+// The old shape: no inboxDir and projectsBase.
 fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ v: 1, lang: '', termFont: 17, sound: false, pluginSettings: { roadmap: { pick: 'x' } } }));
 
 const logs = [];
@@ -43,13 +43,13 @@ const got = S.load(dir);
 let volAfter = '';
 try { volAfter = fs.readFileSync(volPath, 'utf8'); } catch (e) { volAfter = `нет файла: ${e}`; }
 let runsAfter = {};
-try { runsAfter = (JSON.parse(volAfter).runs || {}).proj || {}; } catch { /* испорчен */ }
+try { runsAfter = (JSON.parse(volAfter).runs || {}).proj || {}; } catch { /* corrupt */ }
 ok(Object.keys(runsAfter).join(',') === 't1,t2', `run-state.json после load цел: записей ${Object.keys(runsAfter).length} (${Object.keys(runsAfter).join(',') || 'пусто'}), было ${volBefore.length} знаков, стало ${volAfter.length}`);
 const mem = (S.pluginSettingsOf('roadmap') || {}).runs;
 ok(!!mem && Object.keys(mem.proj || {}).length === 2, `состояние «Роадмапа» в памяти после load: ${JSON.stringify(mem || null)}`);
 ok(got.termFont === 17 && got.sound === false && (S.pluginSettingsOf('roadmap') || {}).pick === 'x', `настройки прочитаны: termFont ${got.termFont}, sound ${got.sound}, pick ${(S.pluginSettingsOf('roadmap') || {}).pick}`);
 let main = {};
-try { main = JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')); } catch { /* испорчен */ }
+try { main = JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')); } catch { /* corrupt */ }
 ok(main.inboxDir === inbox && main.projectsBase === path.join(dir, 'p') && !main.pluginSettings?.roadmap?.runs,
   `settings.json дописан папками из projects.json, изменчивых ключей в нём нет: inboxDir ${main.inboxDir}, projectsBase ${main.projectsBase}`);
 finish();

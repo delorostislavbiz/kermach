@@ -1,14 +1,14 @@
-// t1013 + t1027 + t1028 для гейта: race.js в семи режимах на src\daemon. Итог — result.txt рядом.
-//   sd     — shutdown за ~0,03 с до рождения корня (задержка 2000, сдвиг 1970 и 2035): created не уходит, дерево не переживает демон;
-//   nofail — node-pty без onExit при отказе: запись снята из sessions.json;
-//   late   — create через 3 мс после shutdown: отказ, дерево не рождается;
-//   update — update через 3 мс после shutdown: отказ, sessions.json после flush не переписан (t1027);
-//   reject — whenPid отказывает: create получает отказ, записи нет, демон выходит по shutdown (t1027);
-//   exit   — терминал выходит сразу: ответ create раньше exit;
-//   slow   — медленная машина (t1028): номер через 4 с, PowerShell стартует на 2,5 с позже, taskkill — на 3,5 с — демон не выходит раньше taskkill.
-// Красный способ — T1013_DAEMON=<копия демона до правки> node spikes\t1013-race\run.js
-// (src-old\ — до t1013, src-1013\ — до t1027, src-1027a\ — до отказа всем командам при остановке и catch у pidReady,
-// src-1028a\ — до потолка остановки с ожиданием номера).
+// t1013 + t1027 + t1028 for the gate: race.js in seven modes on the legacy daemon (test/fixtures/legacy-daemon). The result is result.txt nearby.
+//   sd     - shutdown ~0.03 s before the root is born (delay 2000, offsets 1970 and 2035): created does not go out, the tree does not outlive the daemon;
+//   nofail - node-pty without onExit on failure: the record is removed from sessions.json;
+//   late   - create 3 ms after shutdown: rejected, the tree is not born;
+//   update - update 3 ms after shutdown: rejected, sessions.json is not rewritten after flush (t1027);
+//   reject - whenPid rejects: create gets a rejection, there is no record, the daemon exits on shutdown (t1027);
+//   exit   - the terminal exits at once: the create reply comes before exit;
+//   slow   - a slow machine (t1028): the pid after 4 s, PowerShell starts 2.5 s later, taskkill 3.5 s later - the daemon does not exit before taskkill.
+// The red way: T1013_DAEMON=<a copy of the daemon from before the fix> node spikes\t1013-race\run.js
+// (src-old\ is before t1013, src-1013\ before t1027, src-1027a\ before refusing all commands on stop and the catch on pidReady,
+// src-1028a\ before the stop ceiling that waits for the pid).
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');

@@ -1,5 +1,5 @@
-// t2152: поле ввода Claude узнаётся по «❯» и по «>» — правила из самого src на записанных экранах настоящего Claude 2.1.332
-// (screens — «❯», с TERM; screens-gt — «>», без TERM; снял capture.js) и на собранных случаях. Запуск: node unit.js → unit-result.txt
+// t2152: the Claude input box is recognised by the "❯" and by ">" marks - the rules come from src itself, run over recorded screens of the real Claude 2.1.332
+// (screens has "❯", with TERM; screens-gt has ">", without TERM; captured by capture.js) and over constructed cases. Run: node unit.js → unit-result.txt
 const fs = require('fs'), path = require('path');
 const R = path.join(__dirname, '..', '..', '..', '..');
 const SRC = process.env.T2152_SRC || R;
@@ -30,7 +30,7 @@ const all = (name, txt, ansi, w) => {
   if ('field' in w) eq(`${name} claudeFieldOf`, f && f.text, w.field);
   else eq(`${name} claudeFieldOf: поле с текстом`, !!f && f.text.length > 0, true);
 };
-// Набранный текст inputBox не отличает — это ловит draft демона, поэтому box у «typed» true, как и было до t2152.
+// inputBox does not tell typed text apart - the daemon's draft catches that, so box is true for "typed", as it was before t2152.
 const W = {
   '1-empty': { box: true, field: '' },
   '2-typed': { box: true, field: 'приветпроба' },
@@ -42,7 +42,7 @@ const W = {
   '5-rewind': { box: false, why: 'menu', field: null },
   '6-adddir': { box: false, why: 'menu', field: null },
   '7-history': { box: false, why: 'history', field: null },
-  // Цветная копия xterm склеивает ряд поля с чертой (помеченный перенос ряда) — claudeFieldOf отдаёт null и со знаком «❯» (заметка на доске), это не про знак.
+  // The coloured xterm copy joins the box row with the rule (a marked row wrap) - claudeFieldOf returns null even with the "❯" mark (a note on the board); this is not about the mark.
   '8-empty-again': { box: true, field: null },
 };
 for (const [dir, g] of [['screens', '❯'], ['screens-gt', '>']]) {
@@ -52,7 +52,7 @@ for (const [dir, g] of [['screens', '❯'], ['screens-gt', '>']]) {
     all(`${dir}/${n}`, txt, fs.readFileSync(path.join(__dirname, dir, `${n}.ansi.txt`), 'utf8'), w);
   }
 }
-// Прежняя версия, знак «❯»: копии записей t2048 (real), t2030 (набранный текст) и t2039 (/add-dir).
+// The previous version, the "❯" mark: copies of the records of t2048 (real), t2030 (typed text) and t2039 (/add-dir).
 const scr = (f) => { const x = fs.readFileSync(path.join(__dirname, 'screens-old', f), 'utf8'); const k = x.indexOf('--- буфер терминала'); return k < 0 ? x : x.slice(x.indexOf('\n', k) + 1); };
 const O = {
   '1-empty-after': { box: true, field: '' },
@@ -71,10 +71,10 @@ for (const [n, w] of Object.entries(O)) {
   eq(`прежняя версия/${n}: «❯» на экране есть, «>» в начале ряда нет`, [/^\s*❯/m.test(txt), /^>(\s|$)/m.test(txt)], [true, false]);
   all(`прежняя версия/${n}`, txt, fs.existsSync(c) ? scr(`${n}.ansi.txt`) : null, w);
 }
-// Настоящий экран пробы t1491-poll, 2.1.332, знак «>»: поле и выше в разговоре свои сообщения «> …».
+// A real screen of probe t1491-poll, 2.1.332, the ">" mark: the box, and above it in the conversation its own messages "> …".
 const poll = fs.readFileSync(path.join(__dirname, 'rules-t2150.txt'), 'utf8').split('\n').filter((x) => x.startsWith('| ')).map((x) => x.slice(2).trimEnd());
 eq('запись t2150 inputBox', boxF.call(self(poll)), true);
-// Собранные случаи (синтетика).
+// Constructed cases (synthetic).
 const L = '─'.repeat(40), H = `─── History 1/1 ${'─'.repeat(30)}`;
 for (const g of ['❯', '>']) {
   const S = {

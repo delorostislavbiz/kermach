@@ -1,11 +1,11 @@
-// Поддельный агент для проверки t334: печатает в заголовок терминала заголовки сцены из scenes.json (argv[2] — имя сцены).
-// Играет по команде «go»; на «<ОТВЕТ>» ждёт любого ввода — это ответ человека на вопрос. В конце пишет «<сцена> готов».
-// Команд посреди сцены нет: Enter при «ждёт ответа» демон считает ответом (onInput).
+// A fake agent for check t334: prints the scene titles from scenes.json into the terminal title (argv[2] is the scene name).
+// It plays on the "go" command; at the "<ANSWER>" mark it waits for any input - that is the person's answer to the question. At the end it prints "<scene> ready".
+// There are no commands in the middle of a scene: the daemon treats Enter in the "waits for an answer" state as the answer (onInput).
 const fs = require('fs');
 const path = require('path');
 const SCENE = process.argv[2];
 const titles = JSON.parse(fs.readFileSync(path.join(__dirname, 'scenes.json'), 'utf8'))[SCENE] || [];
-// Пауза как у настоящего grok: кадр раз в 0,2–0,4 с (spikes\t331-states\live-grok.txt).
+// The pause is like the real grok: a frame every 0.2-0.4 s (spikes\t331-states\live-grok.txt).
 const GAP = 200;
 const title = (t) => process.stdout.write(`\x1b]0;${t}\x07`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

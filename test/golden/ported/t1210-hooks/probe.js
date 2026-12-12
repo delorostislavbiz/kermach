@@ -1,7 +1,7 @@
-// Проба t1210: состояния Codex по хукам и меню до разговора. Свой демон (Electron как Node) на своём канале и в своей папке данных,
-// вкладка вида codex с поддельным Codex (fake-codex.js): события идут через настоящую обёртку codex-hook.js и приёмник демона.
-// Красный способ — T1210_DAEMON=spikes\before-t1210\daemon.js (копия до правки).
-// Итог — result.txt (или result-red.txt для копии).
+// Probe t1210: Codex states by hooks and the menu before a conversation. Its own daemon (Electron as Node) on its own channel and in its own data folder,
+// a tab of the codex kind with a fake Codex (fake-codex.js): events go through the real codex-hook.js wrapper and the daemon's receiver.
+// The red way: T1210_DAEMON=spikes\before-t1210\daemon.js (a copy from before the fix).
+// The result is result.txt (or result-red.txt for the copy).
 process.on('uncaughtException', (e) => { console.log(`сбой: ${e && e.stack || e}`); process.exit(1); });
 const fs = require('fs');
 const path = require('path');
@@ -10,7 +10,7 @@ const { spawn, execFileSync } = require('child_process');
 const ROOT = path.join(__dirname, '..', '..', '..', '..');
 const RED = !!process.env.T1210_DAEMON;
 const SRC_DAEMON = path.join(ROOT, 'daemon');
-// Копия до правки должна лежать рядом с platform.js и прочими: папка red\ — файлы src\daemon и копия демона вместо daemon.js.
+// The pre-fix copy must sit next to platform.js and the other files: the red\ folder holds the files of the daemon folder and the copy of the daemon in place of daemon.js.
 const RED_DIR = path.join(__dirname, 'red');
 if (RED) {
   fs.mkdirSync(RED_DIR, { recursive: true });
@@ -39,7 +39,7 @@ const B = '22222222-2222-4222-8222-222222222222';
 
 let daemon = null;
 let step = 0;
-/** Команда поддельному Codex; ждёт, пока он её выполнит. */
+/** A command to the fake Codex; waits until it has run it. */
 async function fake(cmd) {
   step++;
   fs.writeFileSync(path.join(CMD, `go-${step}.json`), JSON.stringify(cmd));
@@ -56,7 +56,7 @@ async function main() {
   for (let i = 0; i < 100 && !c; i++) { c = await connect({ role: 'check', name: 't1210' }).catch(() => null); if (!c) await sleep(100); }
   if (!ok(c, 'демон ответил')) return;
 
-  // 1. Флаги хука: четыре события и одна таблица доверия.
+  // 1. Hook flags: four events and one trust table.
   const args = c.codexHookArgs;
   const events = args.filter((a) => /^hooks\.[A-Za-z]+=/.test(a) && !a.startsWith('hooks.state=')).map((a) => a.slice(6, a.indexOf('=')));
   const tables = args.filter((a) => a.startsWith('hooks.state='));
@@ -72,11 +72,11 @@ async function main() {
   sid = r.session.sid;
   await c.request('attach', { sid }).catch(() => {});
   const last = () => seen.length ? seen[seen.length - 1] : { state: '', by: '' };
-  /** Ждать состояние до ms; вернуть последнее. */
+  /** Wait for a state for up to ms; return the last one. */
   const want = async (state, ms = 3000) => { for (let t = 0; t < ms && last().state !== state; t += 50) await sleep(50); return last(); };
   const show = (x) => `${x.state || 'нет'}${x.by ? ` (${x.by})` : ''}`;
 
-  // 2. Меню до разговора (d254): «Hooks need review» — ждёт ответа; выбор сделан, меню ушло — снова «состояния нет».
+  // 2. The menu before a conversation (d254): "Hooks need review" waits for an answer; the choice is made, the menu is gone - "no state" again.
   await fake({ print: '\x1b[2J\x1b[H\r\n  Hooks need review\r\n  1 hook is new or changed.\r\n  Hooks can run outside the sandbox after you trust them.\r\n\r\n'
     + '› 1. Review hooks\r\n  2. Trust all and continue\r\n  3. Continue without trusting (hooks won\'t run)\r\n\r\n  enter confirm · esc skip\r\n' });
   let x = await want('waiting');
@@ -87,17 +87,17 @@ async function main() {
   x = await want('', 3000);
   ok(x.state === '', `меню ушло после выбора → состояния нет, а не «работает»: ${show(x)}`);
 
-  // 3. Ход по хукам (d117, d111): SessionStart (номер A) → UserPromptSubmit → работает.
+  // 3. A turn by hooks (d117, d111): SessionStart (id A) → UserPromptSubmit → working.
   await fake({ event: 'SessionStart', session: A, extra: { source: 'startup' } });
   await fake({ event: 'UserPromptSubmit', session: A, extra: { prompt: 'привет' } });
   x = await want('working');
   ok(x.state === 'working' && x.by === 'hook', `UserPromptSubmit → работает по хуку: ${show(x)}`);
-  // Чужой номер во время хода (вложенный codex с тем же ключом вкладки) не гасит «работает».
+  // A foreign id during a turn (a nested codex with the same tab key) does not clear "working".
   await fake({ event: 'Stop', session: B });
   await sleep(600);
-  // Вся история состояний — в сообщении: по одному последнему причину сбоя не видно (CI 47459868884, попытка 1).
+  // The whole state history goes into the message: the last state alone does not show the cause of a failure (CI 47459868884, attempt 1).
   ok(last().state === 'working', `Stop с чужим номером разговора во время хода — не «готов»: ${show(last())}${last().state === 'working' ? '' : ` [история: ${seen.map((s) => `${s.t} ${show(s)}`).join(', ')}]`}`);
-  // Запрос разрешения → ждёт ответа; отказ «3» + Enter → работает (ввод); Stop → готов, без OSC 9.
+  // A permission request → waits for an answer; refusing with "3" + Enter → working (input); Stop → ready, without OSC 9.
   await fake({ event: 'PermissionRequest', session: A, extra: { tool_name: 'Bash', tool_input: { command: 'rm -rf build' } } });
   x = await want('waiting');
   ok(x.state === 'waiting' && x.by === 'hook', `PermissionRequest → ждёт ответа по хуку: ${show(x)}`);
@@ -107,7 +107,7 @@ async function main() {
   await fake({ event: 'Stop', session: A });
   x = await want('done');
   ok(x.state === 'done' && x.by === 'hook', `Stop после отказа → готов по хуку, «работает» не висит до OSC 9: ${show(x)}`);
-  // Второй ход: снова UserPromptSubmit → работает сразу, без строки хода на экране.
+  // The second turn: UserPromptSubmit again → working at once, without a turn line on the screen.
   await fake({ event: 'UserPromptSubmit', session: A });
   x = await want('working');
   ok(x.state === 'working' && x.by === 'hook', `второй ход: UserPromptSubmit → работает по хуку: ${show(x)}`);

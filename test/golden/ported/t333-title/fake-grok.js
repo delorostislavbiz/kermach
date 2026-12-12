@@ -1,9 +1,9 @@
-// Поддельная программа для проверки t333: печатает в заголовок терминала настоящие заголовки grok (titles-grok.json, из пробы t331).
-// «play live» / «play ask» — набор с паузой GAP мс между кадрами, в конце «<набор> готов»; «title <текст>» — один заголовок.
+// A fake program for check t333: prints real grok titles into the terminal title (titles-grok.json, from probe t331).
+// "play live" / "play ask" - a set with a GAP ms pause between frames, at the end a "<set> ready" line; "title <text>" - a single title.
 const fs = require('fs');
 const path = require('path');
 const SETS = JSON.parse(fs.readFileSync(path.join(__dirname, 'titles-grok.json'), 'utf8'));
-// Пауза как у настоящего grok: кадр спиннера раз в 0,2–0,4 с (spikes\t331-states\live-grok.txt).
+// The pause is like the real grok: a spinner frame every 0.2-0.4 s (spikes\t331-states\live-grok.txt).
 const GAP = 300;
 const title = (t) => process.stdout.write(`\x1b]0;${t}\x07`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

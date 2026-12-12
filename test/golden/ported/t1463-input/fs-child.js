@@ -1,6 +1,6 @@
-// t1463: подделка полноэкранного Claude Code. ESC[?1049h, кадр позиционированием курсора, дальше — только изменившиеся клетки.
-// Низ: черта, «> текст», черта, «· 1 shell». По сигналу 'stray' — дочерний процесс с общей консолью печатает длинный путь
-// (как инструмент, запущенный из Claude Code), отрисовщик о нём не знает. По resize — кадр целиком заново.
+// t1463: a fake of the full-screen Claude Code. ESC[?1049h, a frame drawn by cursor positioning, then only the changed cells.
+// The bottom: a rule, "> text", a rule, "· 1 shell". On the 'stray' signal a child process with a shared console prints a long path
+// (like a tool run from Claude Code), and the renderer does not know about it. On resize the whole frame is drawn again.
 const { spawnSync } = require('child_process');
 const out = (s) => process.stdout.write(s);
 let typed = '';
@@ -26,7 +26,7 @@ process.stdout.on('resize', () => draw(true));
 process.stdin.setRawMode(true);
 process.stdin.on('data', (d) => {
   const k = d.toString();
-  if (k === '!') { // посторонний процесс пишет в ту же консоль у курсора
+  if (k === '!') { // a foreign process writes into the same console at the cursor
     spawnSync(process.execPath, ['-e', "process.stdout.write('[2105879 bytes written to file C:\\\\Users\\\\andri\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\-' + 'x'.repeat(60) + '\\\\bordee-crmplatform\\\\Software\\\\Google\\\\Chrome\\\\Extensions\\\\bordee-o2-en.png]\\r\\n')"], { stdio: 'inherit' });
     return;
   }

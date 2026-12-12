@@ -1,11 +1,11 @@
-// t2059 (d979): запись запуска карты на кредитах переживает закрытие окна.
-// Обычный node, без Electron и без настоящего claude — подставная проба по образцу spikes/t2010-grade-lost/probe.js:
-// ctx плагина поддельный (settings.set с refused при отказе), claude -p подменён fake-grader.js пробы t1330, credits\main.js подменён (задание «прошло»).
-// Окно 1: задание прошло, карта «готово», мешок отказывает в записи запуска — окно закрывают (plugin.stop) до снятия отказа.
-// Окно 2 (тот же процесс, как в программе: главный процесс живёт, окно проекта открыли снова): отказа нет.
-// Ждём: окно 2 записывает запуск само, проверяющий позван один раз, в карте checked «выполнено…», файл повторов после записи удалён.
-// Второй случай «graded»: карта «готово», проверяющий уже отработал и запись запуска законно забыта (t1126), файла повторов нет — окно 2 проверяющего не зовёт.
-// Запуск: node spikes\t2059-safe\credclose-probe.js [файл итога]. T2059_SRC — другая папка src.
+// t2059 (d979): the record of a card run on credits survives the closing of the window.
+// Plain node, without Electron and without a real claude - a stand-in probe modelled on spikes/t2010-grade-lost/probe.js:
+// the plugin ctx is fake (settings.set with refused on a refusal), claude -p is replaced by fake-grader.js of probe t1330, credits\main.js is replaced (the task "passed").
+// Window 1: the task passed, the card is "done", the bag refuses to write the run - the window is closed (plugin.stop) before the refusal is lifted.
+// Window 2 (the same process, as in the app: the main process lives, the project window is opened again): no refusal.
+// We expect: window 2 writes the run by itself, the grader is called once, the card's checked line says "done...", the retry file is deleted after the write.
+// The second case "graded": the card is "done", the grader has already run and the run record was legitimately forgotten (t1126), there is no retry file - window 2 does not call the grader.
+// Run: node spikes\t2059-safe\credclose-probe.js [result file]. T2059_SRC is another src folder.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -106,7 +106,7 @@ if (process.argv[2] === 'child') {
   const graded = [];
   (async () => {
     const out = { mode, logs, writes };
-    // Окно 1.
+    // Window 1.
     const w1 = ctxFor('окно1');
     const p1 = make(w1.c);
     const end1 = Date.now() + 4000;
@@ -114,7 +114,7 @@ if (process.argv[2] === 'child') {
     out.w1 = { status: statusNow(), refusals, rec: !!recIn(settings), calls: calls(), later: laterFiles() };
     p1.stop('проба: окно закрыто');
     await sleep(300);
-    // Окно 2: отказа больше нет.
+    // Window 2: there is no refusal any more.
     blockOn = false;
     const w2 = ctxFor('окно2');
     const p2 = make(w2.c);

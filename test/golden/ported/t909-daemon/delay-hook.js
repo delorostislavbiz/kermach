@@ -1,6 +1,6 @@
-// t909: только в процессе демона — отложить готовность потока вывода node-pty 1.2 на T909_DELAY_MS.
-// В бете connect (рождение корня) идёт из onReady, поэтому корень родится на столько позже pty.spawn — как под тяжёлой нагрузкой.
-// Подключение: NODE_OPTIONS=--require <этот файл>. Дети терминала (node tree.js) тоже его получают — у них argv без daemon.js.
+// t909: only in the daemon process - delay the readiness of the node-pty 1.2 output stream by T909_DELAY_MS.
+// In the beta, connect (the birth of the root) runs from onReady, so the root is born that much later than pty.spawn - as under heavy load.
+// How to attach: NODE_OPTIONS=--require <this file>. The terminal's children (node tree.js) get it too - their argv has no daemon.js.
 if (process.env.T909_DELAY_MS && process.argv.some((a) => /daemon(-next)?\.c?js$/.test(a))) {
   const Module = require('module');
   const load = Module._load;

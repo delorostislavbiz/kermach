@@ -1,5 +1,5 @@
-// Подмена claude -p для пробы t1330: читает задание из stdin, пишет его и аргументы в calls\N.txt, итог — по метке в «Что сделать».
-// МЕТКА-ДА → выполнено, МЕТКА-НЕТ → нужна доработка, МЕТКА-КРИТ → критерии не подходят, МЕТКА-СБОЙ → код 1 без ответа.
+// A stand-in for claude -p in probe t1330: reads the task from stdin, writes it and the arguments to calls\N.txt, the verdict depends on the mark in the "what to do" section.
+// The YES mark → done, the NO mark → needs more work, the CRITERIA mark → the criteria do not fit, the FAILURE mark → exit code 1 without an answer.
 const fs = require('fs');
 const path = require('path');
 const dir = process.env.T1330_CALLS;

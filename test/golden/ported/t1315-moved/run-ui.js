@@ -1,4 +1,4 @@
-// Запуск проверки окна t1315 (ui.js): один запуск Electron, своя папка данных и канал. Итог — result-ui.txt. Запуск: node spikes\t427-prompts\run-ui.js
+// Runs the t1315 window check (ui.js): one Electron launch, its own data folder and channel. The result is result-ui.txt. Run: node spikes\t427-prompts\run-ui.js
 const path = require('path');
 const fs = require('fs');
 const { spawn } = require('child_process');

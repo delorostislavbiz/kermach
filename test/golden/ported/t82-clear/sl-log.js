@@ -1,4 +1,4 @@
-// t82: строка состояния для пробы. Пишет в журнал (argv[2]) session_id из stdin и ключ вкладки из окружения, печатает метку.
+// t82: a status line for the probe. Writes session_id from stdin and the tab key from the environment into the log (argv[2]), prints a mark.
 const fs = require('fs');
 const chunks = [];
 process.stdin.on('data', (c) => chunks.push(c));

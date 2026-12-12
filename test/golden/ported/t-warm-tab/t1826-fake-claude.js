@@ -1,9 +1,9 @@
-// t1826 (из t1773): подставной Claude. Хуки — на приёмник демона, как spikes\t1766-sleep\fake-claude.js. Ввод показывает на экране (сырой режим),
-// каждую строку пишет в журнал LINE (как запись разговора jsonl), потом UserPromptSubmit и Stop — вкладка снова «готово».
-// t1826: ход прогрева длится 1,5 с — проба успевает нажать букву посреди него.
-// При запуске — ARGS и Stop через 0,5 с: вкладка в «готово», демон может её усыпить.
-// t2039: поле ввода как у Claude 2.1.x — «❯» между двумя чертами «────» (spikes\t2029-shell-warm\npm\node_modules\@anthropic-ai\claude-code\cli.js):
-// демон греет и вкладку Claude только при пустом поле внизу экрана (daemon.js inputBox). Отправленная строка остаётся над полем как «❯ строка».
+// t1826 (from t1773): a fake Claude. Hooks go to the daemon's receiver, like spikes\t1766-sleep\fake-claude.js. It shows the input on screen (raw mode),
+// writes every line into the LINE log (like the jsonl record of a conversation), then UserPromptSubmit and Stop - the tab is "ready" again.
+// t1826: a warm-up turn lasts 1.5 s - the probe has time to press a letter in the middle of it.
+// At start: ARGS and a Stop after 0.5 s: the tab becomes "ready", the daemon may put it to sleep.
+// t2039: the input box is like Claude 2.1.x - a prompt arrow between two rules (spikes\t2029-shell-warm\npm\node_modules\@anthropic-ai\claude-code\cli.js):
+// the daemon warms a Claude tab only when the box at the bottom of the screen is empty (the inputBox check). A sent line stays above the box as a prompt-arrow line.
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
@@ -38,7 +38,7 @@ const title = (c) => process.stdout.write(`\x1b]0;${c} Claude Code\x07`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const RULE = '─'.repeat(60);
-/** Поле внизу: курсор после «❯ » (DECSC/DECRC), нижняя черта под ним. */
+/** The box at the bottom: the cursor after the prompt arrow (DECSC/DECRC), the bottom rule under it. */
 const box = () => process.stdout.write(`\r\n${RULE}\r\n❯ \x1b7\r\n${RULE}\x1b8`);
 process.stdout.write(`● fake claude t1826: ${argv.includes('--resume') ? 'resume' : 'new'} ${sessionId}`);
 box();
@@ -53,11 +53,11 @@ process.stdin.on('data', (d) => {
       line = '';
       if (!l) continue;
       put(`LINE ${sessionId} ${l}`);
-      // Поле с рамкой стирается, строка остаётся над будущим полем (как у Claude после Enter).
+      // The framed box is erased and the line stays above the future box (like Claude after Enter).
       process.stdout.write(`\r\x1b[1A\x1b[J❯ ${l}\r\n`);
       busy = busy.then(async () => {
         await post('UserPromptSubmit'); title('◐'); await sleep(l.startsWith('[Kermach') ? 1500 : 100); await post('Stop');
-        // t1841: настоящий Claude рисует кадр спиннера через 50–150 мс после Stop (d813), потом ✳.
+        // t1841: the real Claude draws a spinner frame 50-150 ms after Stop (d813), then the final star.
         await sleep(100); title('◑'); await sleep(50); title('✳'); process.stdout.write(`\r\nответ: принято`); box();
       });
     } else { line += ch; process.stdout.write(ch); }

@@ -1,9 +1,9 @@
-// Проба t2099: русские буквы не превращаются в «�» на стыке кусков данных.
-// 1) окно → демон: сырой сокет шлёт update с заголовком 300 КБ кириллицы, байты разрезаны посреди буквы двумя записями с паузой;
-//    демон отвечает session.title — сверяем с отправленным (ответ читает настоящий DaemonClient).
-// 2) демон → окно: подставной сервер шлёт настоящему DaemonClient ответ 300 КБ, разрезанный посреди буквы.
-// 3) отзыв проверяющего: grader.grade с подставным claude (KERMACH_GRADER), stdout и stderr разрезаны посреди буквы.
-// Свой канал \\.\pipe\t2099-utf8 и своя папка data — рабочий демон не задет. Запуск: ELECTRON_RUN_AS_NODE=1 electron.exe probe.js [файл итога]
+// Probe t2099: Russian letters do not turn into the replacement character at the join of data chunks.
+// 1) window → daemon: a raw socket sends an update with a 300 KB Cyrillic title, the bytes cut in the middle of a letter by two writes with a pause;
+//    the daemon answers session.title - we compare it with what was sent (the answer is read by the real DaemonClient).
+// 2) daemon → window: a fake server sends the real DaemonClient a 300 KB answer cut in the middle of a letter.
+// 3) the grader's review: grader.grade with a fake claude (KERMACH_GRADER), stdout and stderr cut in the middle of a letter.
+// Its own channel \\.\pipe\t2099-utf8 and its own data folder - the working daemon is not touched. Run: ELECTRON_RUN_AS_NODE=1 electron.exe probe.js [result file]
 process.on('uncaughtException', (e) => { finish([`ИСКЛЮЧЕНИЕ: ${e && e.stack || e}`]); });
 const path = require('path');
 const fs = require('fs');
@@ -23,9 +23,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const lines = [`Проба t2099, ${new Date().toISOString()}, код из ${path.relative(ROOT, SRC)}`];
 let bad = 0;
 const ok = (cond, msg) => { lines.push(`${cond ? 'да ' : 'НЕТ'}  ${msg}`); if (!cond) bad++; };
-/** 300 КБ кириллицы и псевдографики. */
+/** 300 KB of Cyrillic and box-drawing characters. */
 const BIG = ('Съешь ещё этих мягких французских булок, да выпей же чаю. ║═╗ ').repeat(3000).slice(0, 150000);
-/** Байты buf, разрезанные посреди многобайтной буквы рядом с at. */
+/** The bytes of buf cut in the middle of a multi-byte letter near at. */
 function cutMid(buf, at) {
   let i = at;
   while (i < buf.length && (buf[i] & 0xc0) !== 0x80) i++;
@@ -50,7 +50,7 @@ async function toDaemon() {
   try {
     const r = await d.request('create', { file: process.env.ComSpec || 'cmd.exe', args: ['/d', '/k'], cwd: ROOT, cols: 80, rows: 24, title: 't2099' });
     const sid = r.session.sid;
-    // Сырой сокет: свой hello, потом update, разрезанный посреди буквы.
+    // A raw socket: its own hello, then an update cut in the middle of a letter.
     const raw = net.connect(PIPE);
     await new Promise((res, rej) => { raw.once('connect', res); raw.once('error', rej); });
     const c = new DaemonClient(raw);
@@ -65,7 +65,7 @@ async function toDaemon() {
     const rep = /** @type {any} */ (await got);
     const t = rep && rep.session ? rep.session.title : '';
     ok(t === BIG, `окно → демон: заголовок ${bytes.length} байт, разрез на байте ${a.length} посреди буквы — дошёл без «�» (знаков «�»: ${bads(t)}, длина ${t.length} из ${BIG.length})`);
-    // Обычный путь: тот же текст настоящим клиентом туда и обратно.
+    // The normal path: the same text through the real client there and back.
     const r2 = await d.request('update', { sid, title: BIG + 'ё' });
     ok(r2.session.title === BIG + 'ё', `туда и обратно настоящим DaemonClient: «�» ${bads(r2.session.title)}`);
     c.close();

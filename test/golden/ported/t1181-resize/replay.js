@@ -1,5 +1,5 @@
-// t1181: повтор смен высоты по записанному выводу ConPTY (spikes/t1154-lostlines, метка w1), без claude.
-// node replay.js [old] — old: как было до правки (голый term.resize). Функции keepCursor… берутся из src/daemon/daemon.js.
+// t1181: replay of height changes over the recorded ConPTY output (spikes/t1154-lostlines, label w1), without claude.
+// node replay.js [old] - old: as it was before the fix (a bare term.resize). The keepCursor… functions are taken from the legacy daemon (test/fixtures/legacy-daemon).
 const fs = require('fs');
 const path = require('path');
 const NM = path.join(__dirname, '..', '..', '..', '..', 'node_modules');
@@ -26,7 +26,7 @@ const nums = () => {
   await w(prefix);
   let ok = true;
   for (const [rows, data] of steps) {
-    // Как в демоне: pty.resize уже ушёл, keepCursor — в колбэке пустой записи, перерисовка ConPTY приходит следом.
+    // As in the daemon: pty.resize has already gone out, keepCursor runs in the callback of an empty write, and the ConPTY repaint follows.
     if (old) term.resize(term.cols, rows);
     else fns.keepCursor(term, () => term.resize(term.cols, rows), () => rows);
     await w(data);

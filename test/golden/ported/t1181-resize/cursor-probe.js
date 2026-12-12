@@ -1,4 +1,4 @@
-// t1181: где курсор у ConPTY и у xterm после смен высоты. Внутри pty — child.js; ConPTY сам отвечает на ESC[6n программы.
+// t1181: where the cursor is in ConPTY and in xterm after height changes. Inside the pty is child.js; ConPTY itself answers the program's ESC[6n.
 // ELECTRON_RUN_AS_NODE=1 electron.exe cursor-probe.js <old|new> <short|bottom|gap> <node.exe>
 process.on('uncaughtException', (e) => { console.log('СБОЙ ' + (e && e.stack || e)); process.exit(3); });
 const fs = require('fs');
@@ -11,7 +11,7 @@ const pick = (name) => src.slice(src.indexOf(`function ${name}(`), src.indexOf('
 const fns = new Function(['rowCells', 'keepCursor', 'keepCursorNow', 'keepBottom'].map(pick).join('\n') + '\nreturn { keepCursor };')();
 const [mode, kind, nodeExe] = process.argv.slice(2);
 const ans = path.join(__dirname, `cur-${mode}-${kind}.txt`);
-try { fs.unlinkSync(ans); } catch (e) { /* нет файла */ }
+try { fs.unlinkSync(ans); } catch (e) { /* no file */ }
 const term = new Terminal({ cols: 100, rows: 40, scrollback: 5000, allowProposedApi: true, reflowCursorLine: true });
 const p = pty.spawn(nodeExe, [path.join(__dirname, 'child.js'), kind, ans], { name: 'xterm-256color', cols: 100, rows: 40, cwd: (process.env.KERMACH_CHECK_DIR || 'C:\\kermach-check'), env: process.env, useConptyDll: true });
 const raw = fs.createWriteStream(path.join(__dirname, `cur-raw-${mode}-${kind}.txt`));

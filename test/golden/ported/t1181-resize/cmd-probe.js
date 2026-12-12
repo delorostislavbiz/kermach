@@ -1,5 +1,5 @@
-// t1181: cmd.exe под node-pty (conpty.dll, как демон): строки 1..N, приглашение под ними, ниже пусто; смены высоты.
-// ELECTRON_RUN_AS_NODE=1 electron.exe cmd-probe.js <old|new> <N> — N=5: экран почти пуст, N=60: история есть.
+// t1181: cmd.exe under node-pty (conpty.dll, like the daemon): lines 1..N, a prompt under them, empty below; height changes.
+// ELECTRON_RUN_AS_NODE=1 electron.exe cmd-probe.js <old|new> <N> - N=5: the screen is almost empty, N=60: there is history.
 process.on('uncaughtException', (e) => { console.log('СБОЙ ' + (e && e.stack || e)); process.exit(3); });
 const fs = require('fs');
 const path = require('path');

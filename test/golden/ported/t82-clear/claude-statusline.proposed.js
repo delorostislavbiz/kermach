@@ -1,12 +1,12 @@
 // @ts-check
-// Обёртка строки состояния Claude. Демон кладёт её в hooks-settings.json как statusLine.command (claude --settings),
-// а statusLine из --settings перекрывает строку пользователя (проба t41). Поэтому обёртка делает две вещи:
-// 1) лимиты (rate_limits из JSON на stdin) пишет в файл из argv[2] — его читает главный процесс (t42);
-// 2) тот же stdin отдаёт команде statusLine из ~/.claude/settings.json и печатает её вывод без изменений;
-// 3) session_id сообщает приёмнику демона (t82): после /clear новый номер приходит сюда раньше любого хука.
-// Строка из .claude/settings.json проекта не поддерживается — читается только пользовательская.
-// Что бы ни случилось со скриптом пользователя, обёртка выходит быстро: Claude ждёт строку состояния.
-// Запуск: node claude-statusline.js <файл лимитов>
+// A wrapper for the Claude status line. The daemon puts it into hooks-settings.json as statusLine.command (claude --settings),
+// and a statusLine from --settings overrides the user's own line (probe t41). So the wrapper does three things:
+// 1) writes the limits (rate_limits from the JSON on stdin) into the file from argv[2] - the main process reads it (t42);
+// 2) passes the same stdin to the statusLine command from ~/.claude/settings.json and prints its output unchanged;
+// 3) reports session_id to the daemon's receiver (t82): after /clear the new id arrives here before any hook.
+// A status line from the project's .claude/settings.json is not supported - only the user's one is read.
+// Whatever happens to the user's script, the wrapper exits fast: Claude waits for the status line.
+// Run: node claude-statusline.js <limits file>
 
 const fs = require('fs');
 const os = require('os');
@@ -14,13 +14,13 @@ const path = require('path');
 const http = require('http');
 const { spawn, spawnSync } = require('child_process');
 
-// Сколько ждать скрипт пользователя, мс. Дольше — его вывод обрезается тем, что успело прийти.
+// How long to wait for the user's script, ms. Longer - its output is cut to what has arrived.
 const USER_MS = 3000;
-// Сколько ждать приёмник демона, мс. Демон не ответил — номер придёт со следующим обновлением строки или с хуком.
+// How long to wait for the daemon's receiver, ms. If the daemon did not answer, the id comes with the next status line update or with a hook.
 const POST_MS = 1000;
-// Метка в окружении скрипта пользователя: если он сам окажется этой обёрткой, второй раз она ничего не запускает.
+// A mark in the environment of the user's script: if it turns out to be this wrapper itself, the wrapper runs nothing the second time.
 const GUARD = 'KERMACH_STATUSLINE';
-// Время запуска: демон отбрасывает строку, запущенную до прошлой смены номера (опоздавшую строку прежнего разговора).
+// The start time: the daemon drops a line that started before the last id change (a late line of the previous conversation).
 const STARTED = Date.now();
 
 const limitsFile = process.argv[2] || '';
@@ -29,7 +29,7 @@ const chunks = /** @type {Buffer[]} */ ([]);
 /** @type {Promise<void>} */
 let posted = Promise.resolve();
 
-// Страховка на всё: stdin не закрылся или что-то зависло — выйти.
+// A safety net for everything: if stdin did not close or something hung, exit.
 setTimeout(() => process.exit(0), USER_MS + 2000).unref();
 
 process.stdin.on('data', (c) => chunks.push(c));
@@ -44,8 +44,8 @@ process.stdin.on('end', () => {
 process.stdin.on('error', () => process.exit(0));
 
 /**
- * rate_limits приходит только после первого ответа модели (t41) — без него файл не трогается.
- * Запись через временный файл и переименование: вкладок несколько, читатель не увидит половину файла.
+ * rate_limits arrives only after the model's first answer (t41); without it the file is not touched.
+ * The write goes through a temp file and a rename: there are several tabs, and a reader never sees half a file.
  * @param {Buffer} input
  */
 function saveLimits(input) {
@@ -55,7 +55,7 @@ function saveLimits(input) {
     if (!data || !data.rate_limits) return;
     const tmp = `${limitsFile}.${process.pid}.tmp`;
     const now = Date.now();
-    // Верхние поля — как у файла Codex (codex-limits.js), строка «Лимиты» читает оба одним кодом. savedAt и sessionId — прежние.
+    // The top fields are like the Codex file (codex-limits.js), so the limits line reads both with one piece of code. savedAt and sessionId are as before.
     fs.writeFileSync(tmp, JSON.stringify({ source: 'claude', status: 'ok', reason: null, message: null, checked_ts: now, ts: now,
       savedAt: new Date(now).toISOString(), sessionId: data.session_id || '', rate_limits: data.rate_limits }, null, 2));
     try { fs.renameSync(tmp, limitsFile); } catch { fs.rmSync(tmp, { force: true }); }
@@ -63,8 +63,8 @@ function saveLimits(input) {
 }
 
 /**
- * session_id — приёмнику демона, с ключом и ключом вкладки из окружения терминала (как у хуков). Вне вкладки TERMINALUS
- * переменных нет — ничего не шлётся. Ошибки и молчание демона глотаются: строка состояния важнее.
+ * session_id goes to the daemon's receiver, with the token and the tab key from the terminal's environment (as for hooks). Outside a TERMINALUS tab
+ * there are no such variables and nothing is sent. Errors and the daemon's silence are swallowed: the status line matters more.
  * @param {Buffer} input @returns {Promise<void>}
  */
 function report(input) {
@@ -87,7 +87,7 @@ function report(input) {
   });
 }
 
-/** Команда строки состояния пользователя; пусто — её нет или это сама обёртка. */
+/** The user's status line command; empty if there is none or it is the wrapper itself. */
 function userCommand() {
   try {
     const s = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.claude', 'settings.json'), 'utf8'));
@@ -106,7 +106,7 @@ function runUser(command, input) {
   const finish = () => {
     if (done) return;
     done = true;
-    // Сначала строка, потом выход — но не раньше, чем ушёл номер демону (скрипт пользователя бывает быстрее запроса). Не дольше 300 мс.
+    // The line first, then the exit - but not before the id has gone to the daemon (the user's script can be faster than the request). No longer than 300 ms.
     process.stdout.write(Buffer.concat(out), () => Promise.race([posted, new Promise((r) => setTimeout(r, 300))]).then(() => process.exit(0)));
   };
   let child;
@@ -122,10 +122,10 @@ function runUser(command, input) {
   child.stdin.end(input);
   setTimeout(() => {
     if (done) return;
-    // Скрипт завис. cmd.exe и его node — дерево: без /T внук держал бы вывод открытым.
-    // Чужих /T не задевает (t98): зовётся, только пока cmd.exe жив, — Node держит его хэндл, номер не переиспользован;
-    // сирот старше родителя taskkill /T не трогает (spikes\t71-find\taskkill-probe.txt). cmd.exe уже вышел, а внук держит
-    // вывод — done ещё false, но номер свободен (exit-vs-close.txt там же): тогда не гасим, просто выходим.
+    // The script hung. cmd.exe and its node are a tree: without /T a grandchild would keep the output open.
+    // It does not touch foreign processes with /T (t98): it is called only while cmd.exe is alive - Node holds its handle, the pid is not reused;
+    // taskkill /T does not touch orphans older than their parent (spikes\t71-find\taskkill-probe.txt). If cmd.exe has already exited and a grandchild
+    // holds the output, done is still false but the pid is free (exit-vs-close.txt in the same place): then we do not kill, we just exit.
     if (process.platform !== 'win32') child.kill();
     else if (child.pid && child.exitCode === null && child.signalCode === null) spawnSync('taskkill', ['/T', '/F', '/PID', String(child.pid)], { windowsHide: true, stdio: 'ignore' });
     finish();

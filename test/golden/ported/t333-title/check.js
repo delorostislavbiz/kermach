@@ -1,15 +1,15 @@
-// Проверка t333 — демон без окон: свой демон на своём канале и в своей папке данных, клиент — src\daemon\client.js.
-// Вкладка grok (agent:grok) печатает 30 настоящих заголовков grok (titles-grok.json из spikes\t331-states\live-grok.txt) с паузой 0,3 с:
-//   тема вкладки (autoTitle) не меняется, событий updated нет, sessions.json за проигрыш записан не больше 3 раз.
-// То же для заголовков «⚠ Action Required - ⠙ - …» (grok ждёт ответа) и для grok, запущенного руками в обычном терминале.
-// Тема Claude («◐ тема», «✳ тема») берётся, как раньше.
-// Запуск: node spikes\t333-title\check.js — пишет result.txt. С ключом --before — то же на демоне до правки (spikes\before-t333\daemon\daemon.js),
-// пишет result-before.txt: там должны быть «НЕТ».
+// Check t333 - the daemon without windows: its own daemon on its own channel and in its own data folder, the client is daemon\client.js.
+// A grok tab (agent:grok) prints 30 real grok titles (titles-grok.json from spikes\t331-states\live-grok.txt) with a 0.3 s pause:
+//   the tab topic (autoTitle) does not change, there are no updated events, sessions.json is written no more than 3 times during the replay.
+// The same for the titles "⚠ Action Required - ⠙ - …" (grok waits for an answer) and for grok started by hand in an ordinary terminal.
+// The Claude topic (a half-circle mark and a topic, a star and a topic) is taken as before.
+// Run: node spikes\t333-title\check.js - writes result.txt. With the --before flag - the same on the daemon from before the fix (spikes\before-t333\daemon\daemon.js),
+// it writes result-before.txt: there the Russian NO lines must appear.
 const fs = require('fs');
 const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
-// С ключом --daemon <файл> — то же на другом демоне (проба правки до src), пишет result-other.txt.
+// With the --daemon <file> flag - the same on another daemon (a probe of a fix before it reaches src), it writes result-other.txt.
 const OTHER = process.argv.includes('--daemon') ? path.resolve(process.argv[process.argv.indexOf('--daemon') + 1]) : '';
 const BEFORE = process.argv.includes('--before');
 const ROOT = path.join(__dirname, '..', '..', '..', '..');
@@ -29,7 +29,7 @@ const finish = (extra) => {
   fs.writeFileSync(RESULT, `Проверка t333${OTHER ? ` на демоне ${OTHER}` : BEFORE ? ' на демоне ДО правки' : ''}, ${new Date().toISOString()}\n${lines.join('\n')}\n`);
 };
 
-// Новая папка данных на каждый прогон: старую может держать демон прошлого прогона.
+// A new data folder for every run: the old one may be held by the daemon of the previous run.
 const DATAS = path.join(__dirname, 'data');
 const DATA = path.join(DATAS, (OTHER ? 'o' : BEFORE ? 'b' : 'n') + Date.now().toString(36));
 try { for (const d of fs.readdirSync(DATAS)) { try { fs.rmSync(path.join(DATAS, d), { recursive: true, force: true }); } catch {} } } catch {}
@@ -53,7 +53,7 @@ const readLog = () => { try { return fs.readFileSync(LOG, 'utf8'); } catch { ret
 const daemons = [];
 function startDaemon() {
   const child = spawn(ELECTRON, [DAEMON], {
-    // NODE_PATH — для демона из spikes\before-t333: node-pty и xterm лежат в src\node_modules.
+    // NODE_PATH is for the daemon from spikes\before-t333: node-pty and xterm are in src\node_modules.
     env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', NODE_PATH: path.join(ROOT, 'node_modules'), KERMACH_IDLE_MS: '120000' },
     stdio: 'ignore', windowsHide: true,
   });
@@ -74,11 +74,11 @@ async function connectRetry() {
 async function main() {
   startDaemon();
   const c = await connectRetry();
-  /** @type {Map<string, string[]>} темы из событий updated по вкладкам */
+  /** @type {Map<string, string[]>} topics from the updated events, per tab */
   const topics = new Map();
   c.on('updated', (m) => { const a = topics.get(m.session.sid) || []; a.push(m.session.autoTitle); topics.set(m.session.sid, a); });
 
-  /** Терминал с поддельным grok; out — весь вывод после подключения. */
+  /** A terminal with a fake grok; out is all the output after the connection. */
   const open = async (meta) => {
     const { session } = await c.request('create', { file: NODE, args: [FAKE], cwd: __dirname, project: 't333', cols: 100, rows: 30, meta });
     const t = { sid: session.sid, out: '' };
@@ -88,9 +88,9 @@ async function main() {
     return t;
   };
 
-  /** Проиграть набор и сосчитать: события updated вкладки и записи sessions.json от начала до 1,5 с после конца. */
+  /** Play a set and count: the tab's updated events and the sessions.json writes from the start to 1.5 s after the end. */
   const play = async (t, set) => {
-    await sleep(1300); // запись sessions.json от create уже прошла
+    await sleep(1300); // the sessions.json write caused by create has already happened
     const seen = new Set();
     let polling = true;
     const poll = (async () => {
@@ -112,7 +112,7 @@ async function main() {
 
   const show = (u) => (u.length ? u.slice(0, 4).map((x) => `«${x}»`).join(', ') + (u.length > 4 ? ` … всего ${u.length}` : '') : 'нет');
 
-  // 1. Вкладка grok из «+» (agent:grok): 30 заголовков работы и ответа.
+  // 1. A grok tab from "+" (agent:grok): 30 titles of work and of an answer.
   const g = await open({ kind: 'agent:grok' });
   let r = await play(g, 'live');
   note(`grok, 30 заголовков за ${r.ms} мс: событий updated ${r.upd.length} (${show(r.upd)}), записей sessions.json ${r.writes}, тема «${r.auto}»`);
@@ -120,18 +120,18 @@ async function main() {
   ok(new Set(r.upd).size <= 1, `grok: тема вкладки не скачет — разных тем в событиях updated не больше одной (${new Set(r.upd).size})`);
   ok(!/^-/.test(r.auto) && !/[⠀-⣿]/.test(r.auto), `grok: тема не обрывок кадра спиннера («${r.auto}»)`);
 
-  // 2. Та же вкладка: grok ждёт ответа — «⚠ Action Required - ⠙ - …», кадр меняется внутри строки.
+  // 2. The same tab: grok waits for an answer - "⚠ Action Required - ⠙ - …", the frame changes inside the line.
   r = await play(g, 'ask');
   note(`grok ждёт ответа, 10 заголовков за ${r.ms} мс: событий updated ${r.upd.length} (${show(r.upd)}), записей sessions.json ${r.writes}, тема «${r.auto}»`);
   ok(r.upd.length <= 1 && r.writes <= 2, `grok «⚠ Action Required - ⠙ - …»: тема не меняется на каждый кадр (updated ${r.upd.length}, записей ${r.writes})`);
 
-  // 3. grok, запущенный руками в обычном терминале.
+  // 3. grok started by hand in an ordinary terminal.
   const p = await open({});
   r = await play(p, 'live');
   note(`grok в обычном терминале: событий updated ${r.upd.length} (${show(r.upd)}), записей sessions.json ${r.writes}, тема «${r.auto}»`);
   ok(r.writes <= 3 && new Set(r.upd).size <= 1, `обычный терминал с grok: тема не скачет, записей не больше 3 (${r.writes})`);
 
-  // 4. Тема Claude — как раньше: кадры ◐◑ с той же темой — одно событие, ✳ — та же тема.
+  // 4. The Claude topic, as before: the half-circle frames with the same topic are one event, the star with the same topic is the same topic.
   const cl = await open({ kind: 'claude' });
   await sleep(300);
   const u0 = (topics.get(cl.sid) || []).length;
