@@ -1,10 +1,10 @@
 // @ts-check
-// Язык окна (t258, крючки языка для модуля «Перевод программы» t184). Подключается в <head> после theme.js, до отрисовки.
-// Словарь отдаёт главный процесс: kermach.settings.dict() — синхронный вызов, main\i18n.js читает файл плагина с диска.
-// Спрашиваем при открытии и после каждого settings:changed: включили плагин языка, сменили lang.
-// dict = null — языка нет: I18n.t отдаёт русский текст из вызова, окно выглядит как до t258.
-// Надписи окон на ключи переводит t184. Разметку html с data-i18n этот файл переводит сам, и при смене языка тоже;
-// текст, который рисует JS, сам не меняется — страница подписывается I18n.onChange и перерисовывается (render()).
+// Window language (t258, language hooks for the "Program translation" module t184). Loaded in <head> after theme.js, before rendering.
+// The main process supplies the dictionary: kermach.settings.dict() is a synchronous call, main\i18n.js reads the plugin file from disk.
+// Asked on open and after every settings:changed: the language plugin was turned on, or lang changed.
+// dict = null means no language: I18n.t returns the Russian text passed in the call, the window looks as before t258.
+// Moving the window labels to keys is done by t184. This file translates html markup with data-i18n itself, on a language change too;
+// text drawn by JS does not change by itself: the page subscribes to I18n.onChange and redraws (render()).
 (function () {
   const w = /** @type {any} */ (window);
   /** @type {{ lang: string, dict: Record<string, any> } | null} */
@@ -12,11 +12,11 @@
   /** @type {Set<() => void>} */
   const subs = new Set();
 
-  /** Правила числа по языкам (t328): код → Intl.PluralRules. @type {Map<string, Intl.PluralRules>} */
+  /** Plural rules per language (t328): code -> Intl.PluralRules. @type {Map<string, Intl.PluralRules>} */
   const rules = new Map();
   /**
-   * Слово по числу на языке lang: Intl one — [0], few — [1], остальное — [2]. Как form в main\i18n.js:
-   * ru и uk — 1 / 2–4 / 5–20 и 0, en и de — 1 / остальное; пустой lang и незнакомый Intl код — русское правило.
+   * Word form for a number in language lang: Intl one -> [0], few -> [1], the rest -> [2]. Same as form in main\i18n.js:
+   * ru and uk: 1 / 2-4 / 5-20 and 0; en and de: 1 / other; an empty lang or a code Intl does not know uses the Russian rule.
    * @param {number} n @param {string} [lang]
    */
   const form = (n, lang) => {
@@ -36,13 +36,13 @@
 
   /** @param {string} key @param {string} ru */
   const tr = (key, ru) => { const v = cur && cur.dict[key]; return typeof v === 'string' ? v : ru; };
-  /** Русский текст разметки до перевода: узел → { ru, lead, tail }, элемент → { атрибут: ru }. Нужен, чтобы вернуть русский при выключении. */
+  /** Russian markup text before translation: node -> { ru, lead, tail }, element -> { attribute: ru }. Needed to restore Russian when the language is turned off. */
   const origText = new WeakMap();
   const origAttr = new WeakMap();
   const ATTRS = ['title', 'placeholder', 'aria-label'];
 
-  // Статичная разметка html (t184): data-i18n="ключ" — первый непустой текстовый узел среди прямых детей
-  // (у кнопок с <svg> текст идёт после значка); data-i18n-title, -placeholder, -aria-label — атрибут. Русский остаётся в html.
+  // Static html markup (t184): data-i18n="key" is the first non-empty text node among the direct children
+  // (in buttons with an <svg> the text follows the icon); data-i18n-title, -placeholder, -aria-label set an attribute. Russian stays in the html.
   function applyDom() {
     if (typeof document === 'undefined' || !document.querySelectorAll) return;
     for (const el of document.querySelectorAll('[data-i18n]')) {
@@ -68,17 +68,17 @@
   function apply(next) {
     const before = JSON.stringify(cur);
     cur = next && typeof next.lang === 'string' && next.dict && typeof next.dict === 'object' ? next : null;
-    // Без словаря атрибута lang нет, как до t258.
+    // Without a dictionary there is no lang attribute, as before t258.
     if (cur) document.documentElement.lang = cur.lang; else document.documentElement.removeAttribute && document.documentElement.removeAttribute('lang');
     if (JSON.stringify(cur) === before) return;
     applyDom();
     for (const cb of subs) { try { cb(); } catch {} }
   }
-  // Разметка ещё не разобрана, пока скрипт стоит в <head>: первый проход — когда она готова. Без словаря проход ничего не меняет.
+  // The markup is not parsed yet while the script sits in <head>: the first pass runs when it is ready. Without a dictionary a pass changes nothing.
   if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('DOMContentLoaded', () => { if (cur) applyDom(); });
 
   const t = w.kermach;
-  // Нет моста или старый preload без dict — окно по-русски, как до t258.
+  // No bridge, or an old preload without dict: the window stays Russian, as before t258.
   const ask = () => { try { return t.settings.dict(); } catch { return null; } };
   if (t && t.settings && typeof t.settings.dict === 'function') {
     apply(ask());
@@ -86,15 +86,15 @@
   }
 
   w.I18n = {
-    /** Текст по ключу или русский из вызова. @param {string} key @param {string} ru @param {Record<string, any>} [vars] */
+    /** Text by key, or the Russian text from the call. @param {string} key @param {string} ru @param {Record<string, any>} [vars] */
     t: (key, ru, vars) => { const v = cur && cur.dict[key]; return fill(typeof v === 'string' ? v : ru, vars); },
-    /** Текст с числом, три формы; {n} подставляется само. @param {string} key @param {number} n @param {string[]} ru @param {Record<string, any>} [vars] */
+    /** Text with a number, three forms; {n} is filled in automatically. @param {string} key @param {number} n @param {string[]} ru @param {Record<string, any>} [vars] */
     n: (key, n, ru, vars) => { const v = cur && cur.dict[key]; return fill((Array.isArray(v) ? v : ru)[form(n, Array.isArray(v) && cur ? cur.lang : '')], { n, ...vars }); },
-    /** Номер формы слова для числа n на действующем языке: 0, 1 или 2 — для страниц со своими тремя словами (t328). @param {number} n */
+    /** Word form index for number n in the current language: 0, 1 or 2; for pages with their own three words (t328). @param {number} n */
     form: (n) => form(n, cur ? cur.lang : ''),
-    /** Действующий язык: '' — русский по умолчанию. */
+    /** Current language; '' means Russian by default. */
     lang: () => (cur ? cur.lang : ''),
-    /** Язык или словарь сменился. Ответ — функция снятия подписки. @param {() => void} cb */
+    /** The language or dictionary changed. Returns the unsubscribe function. @param {() => void} cb */
     onChange: (cb) => { subs.add(cb); return () => subs.delete(cb); },
   };
 })();
