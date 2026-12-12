@@ -1,19 +1,19 @@
 // @ts-check
-// Роадмап (t514): списки «агент · модель · усилие» карты. Одни на окно (команда lists в main.js) и на запуск вкладки (t515).
-// Имена — из окна выбора агента Орки: ref\orca-out\renderer\assets\agent-paste-draft-EaDCwtp8.js (файл в одну строку, номер — смещение знака):
-//   claude — объект Fe (5912): fable, opus, sonnet, haiku — алиасы для `claude --model`; усилие — списки N и P (4893, 4987), флаг `--effort`.
-//   codex — объект Ie (7288): gpt-5.6-sol … gpt-5.2-codex, флаг `-m`; усилие — список z (6712), флаг `-c model_reasoning_effort=…`.
-//   Какой объект чей — 11891: `claude:Fe,codex:Ie`.
-// Модель и усилие в файле карты — любые (FORMAT.md): значение не из списка окно показывает и сохраняет как есть.
-// Ядро пропускает модель и усилие (t536): terminals.js ALLOW_FLAGS — `--model`, `--effort` (claude), `--model`, `-m`, `-c model_reasoning_effort=…` (codex).
-// Агенты из системы (t576): список — ctx.agents() (найдены и включены), вид вкладки — agent:<id>. Модель и усилие — только у тех, чьи флаги
-// известны по Орке (ref\orca-out\main\index.js, объект zNn) и разрешены в ALLOW_FLAGS ядра; у остальных окно пишет «не передаётся».
-// grok: модели и усилия — ~\.grok\models_cache.json (grok 1.0.50, 13.10); у grok-4.5 «очень высокого» нет — его отклонит сам grok, проверять не стали.
-// gemini и cursor: модели — списки Орки; antigravity и omp: модель любая строкой, списка нет.
+// Roadmap (t514): the "agent · model · effort" lists of a card. One for the window (the lists command in main.js) and one for launching a tab (t515).
+// The names come from the agent picker window of Orca: ref\orca-out\renderer\assets\agent-paste-draft-EaDCwtp8.js (a one-line file, the number is the character offset):
+//   claude is object Fe (5912): fable, opus, sonnet, haiku are aliases for `claude --model`; effort is lists N and P (4893, 4987), flag `--effort`.
+//   codex is object Ie (7288): gpt-5.6-sol … gpt-5.2-codex, flag `-m`; effort is list z (6712), flag `-c model_reasoning_effort=…`.
+//   Which object belongs to which agent: 11891: `claude:Fe,codex:Ie`.
+// Model and effort in the card file are free-form (FORMAT.md): a value not in the list is shown and saved by the window as it is.
+// The core lets model and effort through (t536): terminals.js ALLOW_FLAGS has `--model`, `--effort` (claude), `--model`, `-m`, `-c model_reasoning_effort=…` (codex).
+// System agents (t576): the list is ctx.agents() (found and enabled), the tab kind is agent:<id>. Model and effort exist only for those whose flags
+// are known from Orca (ref\orca-out\main\index.js, object zNn) and allowed in the core ALLOW_FLAGS; for the others the window writes "not passed".
+// grok: models and efforts are in ~\.grok\models_cache.json (grok 1.0.50, 13.10); grok-4.5 has no "very high" effort, so grok itself will reject it; not checked.
+// gemini and cursor: models are the Orca lists; antigravity and omp: the model is any string, there is no list.
 
-/** Встроенные агенты: окно знает их и без ядра с ctx.agents (до t576). */
+/** Built-in agents: the window knows them even without the core and ctx.agents (before t576). */
 const AGENTS = ['claude', 'codex'];
-/** Модели агента по порядку списка; первым в окне стоит «по умолчанию агента» (пустое значение). */
+/** The agent models in list order; the window puts "agent default" (an empty value) first. */
 const MODELS = {
   claude: ['fable', 'opus', 'sonnet', 'haiku'],
   codex: ['gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5', 'gpt-5.2-codex'],
@@ -24,7 +24,7 @@ const MODELS = {
   omp: [],
 };
 /**
- * Флаги модели и усилия по агентам; нет агента — модель и усилие ему не передаются. Флаги — те же, что пропускает ядро (ALLOW_FLAGS).
+ * Model and effort flags per agent; with no agent entry, model and effort are not passed. The flags are the same ones the core lets through (ALLOW_FLAGS).
  * @type {Record<string, { model: string, effort?: (flag: string) => string[] }>}
  */
 const FLAGS = {
@@ -36,12 +36,12 @@ const FLAGS = {
   cursor: { model: '--model' },
   omp: { model: '--model' },
 };
-/** Что окно может выбрать у агента: модель, усилие. Поля по имени для команды lists — функции IPC не клонирует (t541). @type {Record<string, { model: boolean, effort: boolean }>} */
+/** What the window can choose for an agent: model, effort. Fields by name for the lists command, because IPC does not clone functions (t541). @type {Record<string, { model: boolean, effort: boolean }>} */
 const TUNE = Object.fromEntries(Object.entries(FLAGS).map(([k, v]) => [k, { model: true, effort: !!v.effort }]));
-/** Вид вкладки ядра для агента карты. @param {string} agent */
+/** The core tab kind for a card agent. @param {string} agent */
 const kindOf = (agent) => (AGENTS.includes(agent) ? agent : `agent:${agent}`);
 /**
- * Усилие: значение в файле (по-русски) → флаг агента и ключ подписи в словаре (roadmap.eff.<key>).
+ * Effort: the value in the file (in Russian) maps to the agent flag and the label key in the dictionary (roadmap.eff.<key>).
  * @type {Record<string, { flag: string, key: string }>}
  */
 const EFFORT = {
@@ -53,8 +53,8 @@ const EFFORT = {
   'максимальное': { flag: 'max', key: 'max' },
 };
 /**
- * Какие усилия у агента: claude — до max (у Haiku 4.5 усилия нет, у Haiku 5.5 есть — t573), codex — от low до xhigh, их знают все модели списка.
- * «минимальное» у codex нет: сервер отвечает 400 (t536, spikes\t536-effort\minimal-400.txt); в EFFORT оно осталось — карта со старым значением даёт строку в журнале.
+ * Which efforts an agent has: claude goes up to max (Haiku 4.5 has no effort, Haiku 5.5 has it, t573), codex goes from low to xhigh, which all models in the list know.
+ * codex has no "minimal": the server answers 400 (t536, spikes\t536-effort\minimal-400.txt); it stayed in EFFORT, so a card with the old value gives a line in the journal.
  * @type {Record<string, string[]>}
  */
 const EFFORTS = {
@@ -63,12 +63,12 @@ const EFFORTS = {
   grok: ['низкое', 'среднее', 'высокое', 'очень высокое'],
   antigravity: ['низкое', 'среднее', 'высокое'],
 };
-/** @type {Record<string, string[]>} Модели без усилия: флаг усилия им не передаём. Сверка по вхождению: haiku-4 ловит claude-haiku-4-5; псевдоним haiku — Haiku 5.5, у неё усилие есть (t573). */
+/** @type {Record<string, string[]>} Models without effort: the effort flag is not passed to them. Matched by substring: haiku-4 catches claude-haiku-4-5; the haiku alias is Haiku 5.5, which has effort (t573). */
 const NO_EFFORT = { claude: ['haiku-4'] };
 
 /**
- * Аргументы вкладки агента из карты (t536, для запуска t515): модель — как есть, проверяет её ядро; усилие — словом из EFFORT во флаг агента.
- * Усилия нет у агента или модели — флага нет, skipped — строка для журнала плагина; вкладка всё равно открывается. Пустое — по умолчанию агента.
+ * Arguments of an agent tab from a card (t536, for the launch t515): the model as is, the core checks it; the effort is a word from EFFORT turned into the agent flag.
+ * If the agent or model has no effort, there is no flag and skipped is a line for the plugin journal; the tab still opens. Empty means the agent default.
  * @param {string} agent @param {string} [model] @param {string} [effort]
  * @returns {{ args: string[], skipped: string }}
  */
@@ -93,21 +93,21 @@ function launchArgs(agent, model, effort) {
 }
 
 /**
- * Инструменты агента карты claude (t1750, spikes\t1750-light\ИТОГ.md). Описания всех встроенных — 38,6 тыс. токенов из 47 тыс. старта,
- * с этим списком старт 17,7 тыс. Список — по 550 сессиям карт с 20.10: всё, что агенты вызывали, кроме запрещённого промптом карты
- * (Agent, SendMessage, AskUserQuestion) и редкого тяжёлого (Artifact — 2 сессии). Workflow, ScheduleWakeup, ReportFindings, ListAgents,
- * ReadNotifications, Cron*, EnterWorktree не вызывали ни разу. ToolSearch обязателен: без него отложенные (WebFetch, WebSearch, TaskStop,
- * Monitor, NotebookEdit) грузятся целиком, +4 тыс. Незнакомое имя claude пропускает молча (runs-iv4.jsonl, U) — PowerShell на Mac не мешает.
- * MCP --tools не режет: они по-прежнему по полю mcp паспорта. advisor — серверный, остаётся.
+ * Tools of the claude card agent (t1750, spikes\t1750-light, the summary file). The descriptions of all built-ins are 38.6k tokens of the 47k at start,
+ * with this list the start is 17.7k. The list comes from 550 card sessions since 20.10: everything the agents called, except what the card prompt forbids
+ * (Agent, SendMessage, AskUserQuestion) and the rare heavy one (Artifact, 2 sessions). Workflow, ScheduleWakeup, ReportFindings, ListAgents,
+ * ReadNotifications, Cron*, EnterWorktree were never called. ToolSearch is required: without it the deferred tools (WebFetch, WebSearch, TaskStop,
+ * Monitor, NotebookEdit) load in full, +4k. An unknown name is skipped silently by claude (runs-iv4.jsonl, U), so PowerShell on Mac does no harm.
+ * --tools does not cut MCP: those still follow the mcp field of the passport. advisor is server-side and stays.
  */
 const CARD_TOOLS = ['Bash', 'PowerShell', 'Read', 'Edit', 'Write', 'Glob', 'Grep', 'ToolSearch', 'WebFetch', 'WebSearch', 'TaskStop', 'Monitor', 'NotebookEdit'];
 
-/** Имя MCP-сервера — как MCP_NAME ядра (terminals.js) и паспорта (board.js); больше 16 имён ядро не примет. */
+/** The MCP server name: the same as MCP_NAME of the core (terminals.js) and of the passport (board.js); the core accepts no more than 16 names. */
 const MCP_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const MCP_MAX = 16;
 /**
- * Серверы MCP, которые просит карта (t1753): поле шапки mcp — имена из настроек Claude через запятую, например `mcp: playwright, context7`.
- * Значение из файла карты (c.extra.mcp) — строка; [список] в квадратных скобках тоже понимается. Неверное имя не передаётся — оно в bad.
+ * MCP servers a card asks for (t1753): the header field mcp holds names from the Claude settings separated by commas, for example `mcp: playwright, context7`.
+ * The value from the card file (c.extra.mcp) is a string; a [list] in square brackets is understood too. A wrong name is not passed; it goes into bad.
  * @param {unknown} v @returns {{ names: string[], bad: string[] }}
  */
 function cardMcp(v) {
@@ -118,23 +118,23 @@ function cardMcp(v) {
 }
 
 /**
- * Лёгкий старт агента карты (t1322, ОПТИМИЗАЦИЯ-процесса.md §3): флаги claude по настройке проекта (board.cardStart, шапка паспорта).
- * Субагенты агенту карты запрещены всегда — --disallowedTools=Agent: через «=», иначе claude возьмёт в список и первое сообщение.
- * MCP «никаких» — --strict-mcp-config; список — поле mcp открытия вкладки, файл серверов пишет ядро (terminals.js mcpConfig).
- * Проверяющий карты идёт со --strict-mcp-config всегда (grader.js); карта на кредитах этих флагов не получает (ALLOW_FLAGS.credits в terminals.js).
- * Скиллы «нет» — --disable-slash-commands. У других агентов таких флагов нет: настройка не по умолчанию — строка в skipped.
- * Инструменты (t1750) — всегда --tools=CARD_TOOLS, через «=» по той же причине, что --disallowedTools; скиллы «да» — и Skill: без него
- * список скиллов пропадает молча (spikes\t1750-light\runs-iv4.jsonl, S; runs-iv5.jsonl, S2).
- * MCP по карте (t1753, ОТЧЁТ-память-рост-сессий.md п. 3): каждый сервер — отдельный процесс на 50–70 МБ, картам они почти не нужны.
- * Ключа card_mcp нет — «никаких» (board.startOf). Серверы, которые просит карта (поле mcp, cardMcp), добавляются к списку паспорта;
- * «все» паспорта — выбор человека, его карта не сужает. Список пуст — --strict-mcp-config, иначе поле mcp (ядро ставит строгий режим само).
+ * Light start of a card agent (t1322, the process-optimization document §3): claude flags from the project setting (board.cardStart, the passport header).
+ * Subagents are always forbidden for a card agent: --disallowedTools=Agent with "=", otherwise claude would take the first message into the list too.
+ * MCP "none" is --strict-mcp-config; a list is the mcp field of the tab open, the server file is written by the core (terminals.js mcpConfig).
+ * The card checker always runs with --strict-mcp-config (grader.js); a card on credits does not get these flags (ALLOW_FLAGS.credits in terminals.js).
+ * Skills "no" is --disable-slash-commands. Other agents have no such flags: a non-default setting becomes a line in skipped.
+ * Tools (t1750) are always --tools=CARD_TOOLS, with "=" for the same reason as --disallowedTools; skills "yes" add Skill too: without it
+ * the skill list disappears silently (spikes\t1750-light\runs-iv4.jsonl, S; runs-iv5.jsonl, S2).
+ * MCP per card (t1753, the memory-growth report item 3): every server is a separate process of 50-70 MB, cards hardly need them.
+ * With no card_mcp key it means "none" (board.startOf). Servers the card asks for (the mcp field, cardMcp) are added to the passport list;
+ * "all" in the passport is the person's choice, a card does not narrow it. An empty list gives --strict-mcp-config, otherwise the mcp field (the core sets strict mode itself).
  * @param {string} agent @param {{ mcp: 'все' | 'никаких' | string[], mcpSet?: boolean, skills: boolean }} st
- * @param {string[]} [ask] серверы, которые просят карты запуска (cardMcp)
+ * @param {string[]} [ask] servers the launch cards ask for (cardMcp)
  * @returns {{ args: string[], mcp?: string[], skipped: string }}
  */
 function lightArgs(agent, st, ask = []) {
   if (agent !== 'claude') {
-    // «никаких» по умолчанию (ключа нет, t1753) у других агентов не новость — строка только о том, что задали паспорт или карта.
+    // "none" by default (no key, t1753) is no news for other agents: the line is only about what the passport or the card set.
     const own = st.mcp !== 'все' && st.mcpSet !== false ? (Array.isArray(st.mcp) ? st.mcp : [st.mcp]) : [];
     const mc = [...new Set([...own, ...ask])];
     const what = [mc.length && `MCP «${mc.join(', ')}»`, !st.skills && 'скиллы «нет»'].filter(Boolean);
@@ -148,20 +148,20 @@ function lightArgs(agent, st, ask = []) {
 }
 
 /**
- * Лестница повторных попыток claude (t830, по ярусам t1046): каждая следующая попытка — ступенью выше, выше верхней не идём.
- * Ступени — ярусы size.js: sonnet низкое (с советником перед сдачей) → opus низкое → opus среднее. Haiku в лестнице нет:
- * его ставит только человек (pick: человек), а такую карту повтор не повышает.
+ * The claude retry ladder (t830, by tiers t1046): each next attempt goes one step up, and it does not go above the top.
+ * The steps are the size.js tiers: sonnet low (with an advisor before delivery) → opus low → opus medium. Haiku is not in the ladder:
+ * only a person sets it (pick: human), and a retry does not raise such a card.
  */
 const LADDER = [{ model: 'sonnet', effort: 'низкое' }, { model: 'opus', effort: 'низкое' }, { model: 'opus', effort: 'среднее' }];
-/** Без регистра, «ё» как «е». @param {unknown} s */
+/** Case-insensitive, with the Russian letter yo treated as ye. @param {unknown} s */
 const low = (s) => String(s || '').trim().toLowerCase().replace(/ё/g, 'е');
 /**
- * Модель и усилие попытки tries (1 — первая). Ступень — от модели и усилия карты, плюс одна на каждую повторную попытку: понижения нет.
- * Пара «модель усилие» не из лестницы, но модель в ней есть (sonnet среднее, opus высокое) — ступень последняя с этой моделью:
- * opus высокое выше верхней — не меняется; sonnet среднее → opus низкое. Пустые model и effort — ярус size.js подставляет nextOf (main.js) до вызова.
- * Не повышаем: не claude, модель назвал человек (pick: человек), модели карты нет в лестнице (haiku, fable, пусто).
- * note — строка для журнала плагина; первая попытка — пусто.
- * over (t1421, В4) — попытке нужна ступень выше верхней: она идёт на верхней, а человеку пора посмотреть карту (OVER). Ступени выше opus среднее нет нарочно (решение В4).
+ * Model and effort of attempt tries (1 is the first). The step comes from the card model and effort, plus one per retry: there is no step down.
+ * A "model effort" pair not from the ladder but with a model that is in it (sonnet medium, opus high) takes the last step with that model:
+ * opus high is above the top and does not change; sonnet medium goes to opus low. Empty model and effort: size.js tier fills them in via nextOf (main.js) before the call.
+ * Not raised: not claude, the model was named by a person (pick: human), the card model is not in the ladder (haiku, fable, empty).
+ * note is a line for the plugin journal; for the first attempt it is empty.
+ * over (t1421, V4): the attempt needs a step above the top: it runs on the top one and the person should look at the card (OVER). There is deliberately no step above opus medium (decision V4).
  * @param {string} agent @param {string} model @param {string} effort @param {number} tries @param {unknown} pick
  * @returns {{ model: string, effort: string, note: string, over?: boolean }}
  */
@@ -180,7 +180,7 @@ function raise(agent, model, effort, tries, pick) {
   if (top === base) return { ...was, note: `${head} — ${card}: выше ступени нет${over.over ? `. ${OVER}` : ''}`, ...over };
   return { ...LADDER[top], note: `${head} — ${LADDER[top].model} ${LADDER[top].effort} (в карте ${card})${over.over ? `. ${OVER}` : ''}`, ...over };
 }
-/** Попытка выше верхней ступени (t1421, В4): строка для журнала и ответа run. */
+/** An attempt above the top step (t1421, V4): a line for the journal and the run answer. */
 const OVER = 'Ступеней больше нет. Посмотрите карту: возможно, её надо разбить или уточнить';
 
 module.exports = { AGENTS, MODELS, EFFORT, EFFORTS, TUNE, LADDER, OVER, CARD_TOOLS, kindOf, launchArgs, cardMcp, lightArgs, raise };
