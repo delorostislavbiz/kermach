@@ -1171,7 +1171,7 @@ module.exports = (ctx) => {
     const all = { ...(s.runs && typeof s.runs === 'object' ? s.runs : {}) };
     const mine = all[key] && typeof all[key] === 'object' ? { ...all[key] } : {};
     for (const [id, v] of Object.entries(ch)) {
-      // d496, t1374: the check writes a copy of the record read before await (:575), so a base appended meanwhile after git rev-parse would vanish.
+      // d496, t1374: the check writes a copy of the record read before the await in syncOnce, so a base appended meanwhile after git rev-parse would vanish.
       // base depends only on started: for the same launch we carry it over from the record in the bag.
       const was = mine[id];
       if (v && !v.base && was && was.base && was.started === v.started) mine[id] = { ...v, base: was.base };
