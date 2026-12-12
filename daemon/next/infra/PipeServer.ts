@@ -89,7 +89,7 @@ export function livePipeServer(o: {
         server = srv;
         const busy = (): void => {
           // The pipe is already taken by another daemon — this one is surplus.
-          log('канал занят другим демоном, выхожу');
+          log(`канал занят другим демоном, выхожу; процесс жил ${Math.round(process.uptime() * 1000)} мс`);
           resume(Effect.succeed('busy'));
         };
         let staleTried = false;

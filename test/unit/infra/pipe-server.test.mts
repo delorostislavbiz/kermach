@@ -79,7 +79,8 @@ describe('PipeServer.listen', () => {
     w.probes[0]!.emit('connect');
     expect(await w.taken).toBe('busy');
     expect(w.probes[0]!.destroyed).toBe(true);
-    expect(w.logs).toEqual(['канал занят другим демоном, выхожу']);
+    expect(w.logs).toHaveLength(1);
+    expect(w.logs[0]).toMatch(/^канал занят другим демоном, выхожу; процесс жил \d+ мс$/);
     expect(w.unlinked).toEqual([]);
     expect(w.listens).toEqual([PIPE]);
   });
@@ -92,7 +93,7 @@ describe('PipeServer.listen', () => {
     expect(await w.taken).toBe('busy');
     expect(w.probes.length).toBe(1);
     expect(w.unlinked).toEqual([PIPE]);
-    expect(w.logs.at(-1)).toBe('канал занят другим демоном, выхожу');
+    expect(w.logs.at(-1)).toMatch(/^канал занят другим демоном, выхожу; процесс жил \d+ мс$/);
   });
 
   it('on Windows EADDRINUSE is a busy pipe at once: no probe, nothing removed', async () => {
@@ -101,7 +102,8 @@ describe('PipeServer.listen', () => {
     expect(await w.taken).toBe('busy');
     expect(w.probes).toEqual([]);
     expect(w.unlinked).toEqual([]);
-    expect(w.logs).toEqual(['канал занят другим демоном, выхожу']);
+    expect(w.logs).toHaveLength(1);
+    expect(w.logs[0]).toMatch(/^канал занят другим демоном, выхожу; процесс жил \d+ мс$/);
     expect(w.exits).toEqual([]);
   });
 

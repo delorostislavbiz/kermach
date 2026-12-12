@@ -196,9 +196,12 @@ async function ensureDaemon(o = {}) {
   // within the same wait. The client cannot see that the process has left (rundll32 starts it, there is no handle),
   // so it goes by time: a start takes 0.35–0.5 s (measured 05.12, both daemons). A start that is only slow gets a
   // second daemon beside it, which finds the pipe taken and leaves — as with two windows started at once.
+  // D-014: after the third start the client waits on, with no new start, up to START_WAIT_MS from the first start. The
+  // system may hold the started processes before their code runs (run 49008248603, attempt 1: 11.6 s); giving up at
+  // 10 s then showed the error in place of the tabs, while the daemon came up a moment later.
   const startedAt = Date.now();
   let restarts = 0;
-  for (let i = 0; i < 100; i++) {
+  while (Date.now() - startedAt < START_WAIT_MS) {
     await sleep(100);
     c = await connectSettled(o);
     if (c) { c.spawnedVia = via; return c; }
@@ -207,11 +210,13 @@ async function ensureDaemon(o = {}) {
       via = spawnDaemon();
     }
   }
-  throw new Error('демон не ответил за 10 с');
+  throw new Error(`демон не ответил за ${START_WAIT_MS / 1000} с`);
 }
 
 /** [kermach-next] D-002: when the daemon is started again, ms after the first start, while nobody listens. */
 const RESTART_AT = [3000, 6000];
+/** [kermach-next] D-014: how long a start is waited for in all, ms after the first start (1.0.9: 10 s, then t1220 of main.js retried twice). */
+const START_WAIT_MS = 30000;
 
 /**
  * connect, but a daemon at the moment of leaving (the channel closed during hello) is not an error: we wait until it has left, and then "no daemon".

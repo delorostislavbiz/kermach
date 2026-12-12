@@ -11,6 +11,12 @@ fs.appendFileSync(file, `${Date.now()}\n`);
 const starts = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).length;
 if (starts <= Number(process.env.GOLDEN_LEAVE_FIRST || 0)) process.exit(0);
 const real = String(process.env.GOLDEN_REAL_ENTRY);
-// The Effect daemon finds its scripts by the path of the file it was started with.
-process.argv[1] = real;
-require(real);
+// GOLDEN_HOLD_MS: every start waits until that long after the FIRST start, before the daemon code runs — the hold of run
+// 49008248603, attempt 1, where three starts reached the pipe in the same 8 ms, 11.6 s after the first one.
+const first = Number(fs.readFileSync(file, 'utf8').split('\n')[0]);
+const hold = Math.max(0, first + Number(process.env.GOLDEN_HOLD_MS || 0) - Date.now());
+setTimeout(() => {
+  // The Effect daemon finds its scripts by the path of the file it was started with.
+  process.argv[1] = real;
+  require(real);
+}, hold);

@@ -1,7 +1,7 @@
 // Golden scenario, divergence: D-002 (docs/divergence-register.md). A window starts the daemon in the moment when the
 // pipe of a daemon that was just killed is not released yet: the started daemon finds the pipe taken and leaves with
 // code 0. The frozen `main` started the daemon once and answered that the daemon did not respond within 10 s. This branch starts it
-// again within the same 10 s.
+// again within the same 10 s (D-002), and after its third start waits on up to 30 s for a start the system holds (D-014).
 //
 // The moment of Windows is replaced, not reproduced (the real race is a matter of milliseconds): the daemon entry of
 // the test leaves with code 0 on its first start, as a daemon that found the pipe taken does, and is the real daemon
@@ -42,7 +42,7 @@ interface Answer {
   error?: string;
 }
 /** A window: `ensureDaemon()` in the Electron binary as Node. `leave` — how many first starts of the daemon leave. */
-const window = (leave: number): Promise<Answer> =>
+const window = (leave: number, holdMs = 0): Promise<Answer> =>
   new Promise((resolve) => {
     const child = spawn(ELECTRON, [path.join(ROOT, 'test', 'golden', 'ensure-daemon-child.cjs'), ROOT], {
       env: {
@@ -51,6 +51,7 @@ const window = (leave: number): Promise<Answer> =>
         KERMACH_DAEMON_ENTRY: ENTRY,
         GOLDEN_REAL_ENTRY: REAL,
         GOLDEN_LEAVE_FIRST: String(leave),
+        GOLDEN_HOLD_MS: String(holdMs),
         KERMACH_IDLE_MS: '120000',
       },
       stdio: ['ignore', 'pipe', 'ignore'],
@@ -90,7 +91,7 @@ const fresh = async (): Promise<void> => {
   fs.rmSync(path.join(DATA, 'entry-starts.txt'), { force: true });
 };
 
-describe.skipIf(process.platform !== 'win32')(`the daemon is started again (${IMPL})`, { timeout: 60000 }, () => {
+describe.skipIf(process.platform !== 'win32')(`the daemon is started again (${IMPL})`, { timeout: 90000 }, () => {
   afterAll(async () => {
     expect(await teardown()).toEqual([]);
   });
@@ -124,10 +125,35 @@ describe.skipIf(process.platform !== 'win32')(`the daemon is started again (${IM
     await end(a.pid!);
   });
 
-  it('divergence: D-002 — no start serves: three starts and no more, then the old answer', async () => {
+  it('divergence: D-014 — every start is held for 12 s: the window waits on without a new start and gets the daemon; one daemon is left', async () => {
+    await fresh();
+    const a = await window(0, 12000);
+    expect(a.error).toBeUndefined();
+    expect(a).toMatchObject({ ok: true, via: 'rundll32', tabs: 0 });
+    expect(a.ms).toBeGreaterThan(11000);
+    expect(starts()).toBe(3);
+    // The two held starts that came second find the pipe taken and leave: one daemon stays.
+    expect(await waitFor(() => leftovers().length === 1, 10000, 200)).toBe(true);
+    if (IMPL === 'next') {
+      // The first line names how long the process lived: the hold before the daemon's code is in it.
+      const lines = fs.readFileSync(path.join(DATA, 'logs', 'daemon.log'), 'utf8').split('\n');
+      // The journal is shared by the tests of this file: the last «слушаю» line is the one of this daemon.
+      const lived = lines
+        .map((l) => /слушаю .*процесс жил (\d+) мс$/.exec(l))
+        .filter(Boolean)
+        .at(-1);
+      expect(lived).toBeTruthy();
+      // The started process that served was held at least until 12 s after the first start; the latest one starts at 6 s.
+      expect(Number(lived![1])).toBeGreaterThan(5000);
+    }
+    await end(a.pid!);
+  });
+
+  it('divergence: D-002, D-014 — no start serves: three starts and no more, then the answer after 30 s', async () => {
     await fresh();
     const a = await window(99);
-    expect(a).toMatchObject({ ok: false, error: 'демон не ответил за 10 с' });
+    expect(a).toMatchObject({ ok: false, error: 'демон не ответил за 30 с' });
+    expect(a.ms).toBeGreaterThan(29000);
     expect(starts()).toBe(3);
     fs.rmSync(path.join(DATA, 'entry-starts.txt'), { force: true });
   });

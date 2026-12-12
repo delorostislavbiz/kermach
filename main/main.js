@@ -63,8 +63,8 @@ const trayIcon = require('./tray');
 /** A program variable: KERMACH_<name>, or if absent TERMINALUS_<name> from before t1307 (platform.envOf). @param {string} n */
 const ENV = (n) => require('../daemon/platform').envOf(process.env, n);
 
-/** How many more times to wait for the daemon after "did not answer in 10 s" before the error "did not start" (t1220). */
-const DAEMON_RETRIES = 2;
+/** How many more times to ask a daemon that took the connection but did not answer hello in time (t1220, D-014). */
+const HELLO_RETRIES = 2;
 
 // macOS (t222-B): PATH from the login shell, the program menu, links to paths /…. The Windows branch is not affected.
 const MAC = process.platform === 'darwin';
@@ -158,24 +158,27 @@ function start(asked) {
   /** The exit has begun (will-quit): the windows are closed and the process waits for the Codex poll and the threads up to 8 s, and a second launch's window would close with it (d129, d194). */
   let quitting = false;
   // Under load the daemon answers in more than 10 s and then connects (t1220): this is not an error but a wait.
-  // Two more ensure calls (~30 s in total, the window calls the same ensure); it is an error if it did not connect at all or the error is a different one.
+  // Since D-014 a start that is slow is waited for inside ensureDaemon (up to 30 s after the first start), for the start
+  // of the program and for a window alike, so "the start did not answer" is no longer retried here: a retry would only
+  // start three more daemons. Still retried, twice: a daemon that took the connection and did not answer hello within
+  // ANSWER_MS (code 'timeout', daemon/client.js) — a busy daemon that may answer the next hello; ensureDaemon does not wait for that.
   // The second launch (below) waits for the same connection: one ensure gives one journal line.
   /** @type {Promise<void> | null} */
   let waiting = null;
   const ensureLogged = () => {
     if (waiting) return waiting;
     const t = Date.now();
-    /** @returns {Promise<void>} */
+    /** @param {number} left @returns {Promise<void>} */
     const attempt = (left) => link.ensure().then(
-      () => { if (left < DAEMON_RETRIES) log(`демон ответил через ${Math.round((Date.now() - t) / 1000)} с`); },
+      () => { if (Date.now() - t > 10000) log(`демон ответил через ${Math.round((Date.now() - t) / 1000)} с`); },
       (e) => {
-        if (left > 0 && /не ответил за/.test(String(e && e.message))) {
-          if (left === DAEMON_RETRIES) log('демон отвечает дольше 10 с, жду');
+        if (left > 0 && e && e.code === 'timeout') {
+          if (left === HELLO_RETRIES) log('демон не ответил на приветствие, жду');
           return attempt(left - 1);
         }
         log(`демон не запустился: ${e.stack || e}`);
       });
-    waiting = attempt(DAEMON_RETRIES).finally(() => { waiting = null; });
+    waiting = attempt(HELLO_RETRIES).finally(() => { waiting = null; });
     return waiting;
   };
   ensureLogged();
