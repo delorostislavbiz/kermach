@@ -1,38 +1,38 @@
 // @ts-check
-// Журнал запросов «по смыслу» (t842, И13) — .kermach\codemap\asked.jsonl проекта (t945: и когда карта в другом месте).
-// Поиск по смыслу отложен (решение 14.10, РЕШЕНИЯ «Поиск по смыслу в индексе — отложен, место заложено»): kermach code meaning
-// ищет по словам и пишет сюда, что спросили и нашлось ли. Окно «Роадмапа» показывает счётчик «по смыслу просили N, не нашли M»:
-// растёт «не нашли» — пора вернуться к смыслу и проверять его на этих запросах.
-// Строка — { at, q, hits, top }: hits — сколько мест показано, 0 — «не нашли»; top — первые места ответа.
-// Журнал не растёт без конца: больше MAX_BYTES — старые строки сворачиваются в одну { carry: { asked, missed } }, счётчик не теряется.
+// The log of "by meaning" queries (t842, I13): .kermach\codemap\asked.jsonl of the project (t945: also when the map is elsewhere).
+// Search by meaning is postponed (decision 14.10, the decisions record "Search by meaning in the index is postponed, the place is kept"): `kermach code meaning`
+// searches by words and writes here what was asked and whether it was found. The Roadmap window shows a counter "asked by meaning N, not found M":
+// when "not found" grows, it is time to return to meaning and test it on these queries.
+// A line is { at, q, hits, top }: hits is how many places were shown, 0 means "not found"; top is the first places of the answer.
+// The log does not grow forever: above MAX_BYTES the old lines are folded into one { carry: { asked, missed } }, so the counter is not lost.
 'use strict';
 const fs = require('fs');
 const path = require('path');
 
 const FILE = 'asked.jsonl';
-/** Больше — свернуть старое. Строка около 200 байт: это 2–3 тысячи запросов. */
+/** Above this, fold the old part. A line is about 200 bytes: that is 2-3 thousand queries. */
 const MAX_BYTES = 512 * 1024;
-/** Сколько последних строк оставить при сворачивании. */
+/** How many last lines to keep when folding. */
 const KEEP = 1000;
-/** Запрос длиннее — обрезается: журнал для человека, не для простыни из буфера. */
+/** A longer query is cut: the log is for a person, not for a sheet from a buffer. */
 const Q_MAX = 300;
-/** Управляющие знаки и знаки направления текста — не в журнал (как UNSAFE в cli.js). */
+/** Control characters and text direction characters do not go into the log (like UNSAFE in cli.js). */
 // eslint-disable-next-line no-control-regex
 const UNSAFE = /[\u0000-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/g;
 
-/** Файл журнала для файла карты. @param {string} mapFile */
+/** The log file for a card file. @param {string} mapFile */
 const fileOf = (mapFile) => path.join(path.dirname(mapFile), FILE);
 
 /**
- * Куда писать журнал (t945). Окно читает его в .kermach\codemap проекта (main.js, snapshot), а карта может лежать не там:
- * KERMACH_CODEMAP ведёт на файл в папке данных. Проект с .kermach — журнал у проекта; иначе — рядом с картой, как раньше.
- * @param {string} mapFile @param {string} [root] папка проекта карты
+ * Where to write the log (t945). The window reads it in .kermach\codemap of the project (main.js, snapshot), but the map may lie elsewhere:
+ * KERMACH_CODEMAP points to a file in the data folder. A project with .kermach keeps the log in the project; otherwise it is next to the map, as before.
+ * @param {string} mapFile @param {string} [root] the project folder of the map
  */
 function writeFileOf(mapFile, root) {
   const own = !!root && fs.existsSync(path.join(root, '.kermach'));
   const dir = own ? path.join(root, '.kermach', 'codemap') : path.dirname(mapFile);
-  // .kermach или .kermach\codemap — ссылка или junction наружу (t978): журнал не писать — как карту (worker.js outsideOf, t873).
-  // Проверка — по папке над .kermach: при KERMACH_CODEMAP карта в .kermach чужой папки тоже не пишет журнал за её пределы.
+  // .kermach or .kermach\codemap is a link or junction outward (t978): do not write the log, as with the map (worker.js outsideOf, t873).
+  // The check is by the folder above .kermach: with KERMACH_CODEMAP a map in the .kermach of a foreign folder does not write the log outside it either.
   const base = path.dirname(dir);
   if (path.basename(base) === '.kermach') {
     const top = fs.realpathSync(path.dirname(base));
@@ -46,15 +46,15 @@ function writeFileOf(mapFile, root) {
 }
 
 /**
- * Имя журнала занято ссылкой (t978): жёсткая ссылка на чужой файл или символьная — дописали бы в чужой файл.
- * Убрать само имя (чужой файл цел), журнал начнётся заново. Как .gitignore карты (worker.js mapDir, t903). @param {string} file
+ * The log name is taken by a link (t978): a hard link to a foreign file or a symbolic one would make us append to a foreign file.
+ * Remove the name itself (the foreign file stays whole), the log starts anew. Like the map .gitignore (worker.js mapDir, t903). @param {string} file
  */
 function ownFile(file) {
   const st = fs.lstatSync(file, { throwIfNoEntry: false });
   if (!st || (st.isFile() && st.nlink <= 1)) return;
   try {
-    // Папка на месте имени (t1677, d293): unlinkSync на ней — EPERM, record глотал ошибку, и журнал не писался никогда.
-    // Как .gitignore карты (worker.js mapDir, t911): пустую убрать, непустую отодвинуть в сторону — чужое не удаляем.
+    // A folder in place of the name (t1677, d293): unlinkSync on it gives EPERM, record swallowed the error, and the log was never written.
+    // Like the map .gitignore (worker.js mapDir, t911): remove an empty one, move a non-empty one aside; a foreign thing is not deleted.
     if (st.isDirectory()) {
       try { fs.rmdirSync(file); } catch (e) {
         if (!['ENOTEMPTY', 'EEXIST'].includes(/** @type {any} */ (e).code)) throw e;
@@ -70,12 +70,12 @@ function parse(text) {
   const out = [];
   for (const l of text.split('\n')) {
     if (!l.trim()) continue;
-    try { out.push(JSON.parse(l)); } catch { /* битая строка (запись оборвалась) — пропуск, остальные целы */ }
+    try { out.push(JSON.parse(l)); } catch { /* a broken line (the write was cut off): skip it, the others are whole */ }
   }
   return out;
 }
 
-/** Счёт по строкам журнала: свёрнутое — из carry. @param {any[]} rows */
+/** The count over the log lines: the folded part comes from carry. @param {any[]} rows */
 function tally(rows) {
   let asked = 0; let missed = 0;
   for (const r of rows) {
@@ -88,11 +88,11 @@ function tally(rows) {
 }
 
 /**
- * Записать запрос. Ошибка записи ответ агенту не ломает: журнал — подсказка человеку, а не часть поиска.
+ * Write a query. A write error does not break the answer to the agent: the log is a hint for a person, not part of the search.
  * @param {string} mapFile @param {string} q @param {number} hits @param {string[]} top
- * @param {boolean} [weak] слабый ответ (t952): места есть, но, скорее всего, не те — в счёте «не нашли». hits — по-прежнему «сколько мест показано»
- * @param {string} [root] папка проекта карты (t945): журнал — в её .kermach\codemap, где его читает окно
- * @returns {string} '' или текст ошибки
+ * @param {boolean} [weak] a weak answer (t952): there are places, but most likely not the right ones; it counts as "not found". hits is still "how many places were shown"
+ * @param {string} [root] the project folder of the map (t945): the log goes into its .kermach\codemap, where the window reads it
+ * @returns {string} '' or the error text
  */
 function record(mapFile, q, hits, top, weak = false, root = '') {
   /** @type {Record<string, any>} */
@@ -101,10 +101,10 @@ function record(mapFile, q, hits, top, weak = false, root = '') {
   try {
     const file = writeFileOf(mapFile, root);
     ownFile(file);
-    // Дозапись и сворачивание — под одним замком (t948): иначе строка, дописанная другим агентом между чтением
-    // и rename в fold, пропадала вместе со старым файлом.
+    // Appending and folding go under one lock (t948): otherwise a line appended by another agent between the read
+    // and the rename in fold vanished together with the old file.
     locked(file, () => {
-      // Одна строка за один вызов записи с O_APPEND: два агента разом не перемешают строки.
+      // One line per write call with O_APPEND: two agents at once do not mix the lines.
       fs.appendFileSync(file, `${JSON.stringify(row)}\n`);
       if (fs.statSync(file).size > MAX_BYTES) fold(file);
     });
@@ -112,19 +112,19 @@ function record(mapFile, q, hits, top, weak = false, root = '') {
   } catch (e) { return String((e && /** @type {any} */ (e).message) || e); }
 }
 
-/** Замок старше — брошен (процесс упал посреди записи): сворачивание 512 КБ идёт миллисекунды. */
+/** A lock older than this is abandoned (the process died mid-write): folding 512 KB takes milliseconds. */
 const LOCK_STALE_MS = 2000;
-/** Дольше замок не ждать (t1068): EPERM без файла замка (папка без права записи) иначе крутил цикл вечно. */
+/** Do not wait for the lock longer (t1068): EPERM without a lock file (a folder without write rights) otherwise spun the loop forever. */
 const LOCK_WAIT_MS = 3000;
 /**
- * Пауза между попытками взять замок (t2012), как шаг команды kermach у замка заметок (board.js LOCK_STEP_MS, t1992).
- * Круг с неудаляемым замком (open wx, lstat, unlink) после паузы стоит ~1–1,5 мс процессора. Atomics.wait на Windows ждёт кратно
- * шагу таймера ~15,6 мс: 5 мс — на деле ~15, 25 — ~31. За 3 с ~97 кругов, ~100–200 мс процессора (spikes/t2012-asked-lock/probe-result.txt).
+ * The pause between attempts to take the lock (t2012), like the step of the kermach command at the notes lock (board.js LOCK_STEP_MS, t1992).
+ * A round with an undeletable lock (open wx, lstat, unlink) costs ~1-1.5 ms of CPU after the pause. Atomics.wait on Windows waits in multiples of
+ * the timer step ~15.6 ms: 5 ms is really ~15, 25 is ~31. Over 3 s that is ~97 rounds, ~100-200 ms of CPU (spikes/t2012-asked-lock/probe-result.txt).
  */
 const LOCK_STEP_MS = 25;
 
 /**
- * Выполнить fn под замком <file>.lock. Замок — файл с wx: ссылку на его имени не открыть, создаётся только новый.
+ * Run fn under the lock <file>.lock. The lock is a file made with wx: a link on its name cannot be opened, only a new file is created.
  * @param {string} file @param {() => void} fn
  */
 function locked(file, fn) {
@@ -133,9 +133,9 @@ function locked(file, fn) {
   const until = Date.now() + LOCK_WAIT_MS;
   let code = '';
   for (let round = 0; ; round++) {
-    // t2012: предел и пауза — в начале каждого круга, кроме первого (как noteLockSteps в board.js, t2004). Брошенный замок,
-    // который не удалить (папка на его месте, файл держат открытым без права удаления), уходил на новый круг через continue
-    // мимо паузы: до LOCK_WAIT_MS цикл крутился без отдыха и занимал ядро (spikes/t2012-asked-lock).
+    // t2012: the limit and the pause are at the start of every round except the first (like noteLockSteps in board.js, t2004). An abandoned lock
+    // that cannot be deleted (a folder in its place, a file held open without delete rights) went to a new round through continue
+    // past the pause: up to LOCK_WAIT_MS the loop spun without rest and took a core (spikes/t2012-asked-lock).
     if (round > 0) {
       if (Date.now() > until) throw new Error(`журнал не записан: замок ${lock} не взять за ${LOCK_WAIT_MS / 1000} с (${code}) — нет права записи в папку или замок держит другой процесс`);
       Atomics.wait(nap, 0, 0, LOCK_STEP_MS);
@@ -143,22 +143,22 @@ function locked(file, fn) {
     try { fs.closeSync(fs.openSync(lock, 'wx')); break; } catch (e) {
       code = /** @type {any} */ (e).code;
       if (code !== 'EEXIST' && code !== 'EPERM') throw e;
-      // Замок, который другой процесс как раз удаляет, на Windows даёт EPERM и на lstat (t1382): он уходит — подождать и повторить.
+      // A lock that another process is just deleting gives EPERM on Windows even on lstat (t1382): it is going away, wait and repeat.
       let st;
       try { st = fs.lstatSync(lock, { throwIfNoEntry: false }); } catch (le) { if (/** @type {any} */ (le).code !== 'EPERM') throw le; }
-      if (st && Date.now() - st.mtimeMs > LOCK_STALE_MS) { try { fs.unlinkSync(lock); } catch { /* убрал другой или не удалить */ } }
+      if (st && Date.now() - st.mtimeMs > LOCK_STALE_MS) { try { fs.unlinkSync(lock); } catch { /* another process removed it, or it cannot be deleted */ } }
     }
   }
-  try { fn(); } finally { try { fs.unlinkSync(lock); } catch { /* уже убран как брошенный */ } }
+  try { fn(); } finally { try { fs.unlinkSync(lock); } catch { /* already removed as abandoned */ } }
 }
 
-/** Свернуть старое: первые строки — в carry, последние KEEP — как есть. Через временный файл и rename. @param {string} file */
+/** Fold the old part: the first lines go into carry, the last KEEP stay as they are. Through a temp file and rename. @param {string} file */
 function fold(file) {
   const rows = parse(fs.readFileSync(file, 'utf8'));
   const old = rows.slice(0, Math.max(0, rows.length - KEEP));
   const tmp = `${file}.${process.pid}.tmp`;
   const text = [{ carry: tally(old) }, ...rows.slice(old.length)].map((r) => JSON.stringify(r)).join('\n') + '\n';
-  // Временный — только новый (wx), как в writeMap (t903): ссылка на его имени увела бы запись наружу. Имя занято — убрать имя.
+  // The temp file is only a new one (wx), like in writeMap (t903): a link on its name would lead the write outside. If the name is taken, remove the name.
   try { fs.writeFileSync(tmp, text, { flag: 'wx' }); } catch (e) {
     if (/** @type {any} */ (e).code !== 'EEXIST') throw e;
     fs.unlinkSync(tmp);
@@ -167,11 +167,11 @@ function fold(file) {
   try { fs.renameSync(tmp, file); } catch (e) { fs.rmSync(tmp, { force: true }); throw e; }
 }
 
-/** Прошлый итог по файлу журнала: { key: mtime и размер, c: счёт }. @type {Map<string, { key: string, c: { asked: number, missed: number } }>} */
+/** The previous total for a log file: { key: mtime and size, c: the count }. @type {Map<string, { key: string, c: { asked: number, missed: number } }>} */
 const seen = new Map();
 
 /**
- * Счётчик для окна «Роадмапа». mapFile пуст (у проекта нет .kermach) — карты нет, журнала тоже.
+ * The counter for the Roadmap window. An empty mapFile (the project has no .kermach) means no map and no log.
  * @param {string | null} mapFile
  * @returns {{ asked: number, missed: number, file: string, error?: string }}
  */
@@ -183,7 +183,7 @@ function counts(mapFile) {
     if (/** @type {any} */ (e).code === 'ENOENT') return { asked: 0, missed: 0, file };
     return { asked: 0, missed: 0, file, error: String(/** @type {any} */ (e).message || e) };
   }
-  // snapshot() доски зовёт счётчик при каждом её обновлении, подряд по многу раз: файл не менялся — прошлый итог без чтения.
+  // The board snapshot() calls the counter at every refresh, many times in a row: if the file did not change, return the previous total without reading.
   const key = `${st.mtimeMs}:${st.size}`;
   const was = seen.get(file);
   if (was && was.key === key) return { ...was.c, file };
