@@ -3311,3 +3311,31 @@ puts the commit's `package.json` there); nothing else in it changed.
 **3. What is left.** Rostyslav: the days of work with the once-lines of `soak-log.md`, publishing, the check from a 1.0.9
 install, the tag ruleset. After publishing: merge 36, then `v1.1.1` when the owners say so. The branches `deps/2026-12-12`
 and `kermach-next` (after it, r38-39 §2 (5)).
+
+## 44. Answers r43: 1.1.1 is the first public release (13.12, night)
+
+**1. One pull request (40, `1504980`):** `package.json` 1.1.1; `docs/release-notes/1.1.1.md` made the notes of a first
+release from 1.0.9 (the text of `1.1.0.md` plus the D-014 line, Ukrainian and English); the top of `stable-release.md` and
+of `soak-log.md` say the first public release is 1.1.1. `soak-log.md` also got the once-lines checked on the 1.1.0 draft on
+12.12: a real Codex tab, the window reopened, the stop from the tray and the start after it (tabs resumed their
+conversations); the Windows notification was shown by the app and refused by Windows, because the owner has notifications
+of `electron.app.Kermach` turned off (as on 11.12 with the old version).
+
+**2. The `v1.1.1` draft.** Rostyslav tagged `v1.1.1` on `1504980`; `release-stable` run 49040876820 is green. The notes
+pasted in with `gh release edit --notes-file`, the four lines kept (version 1.1.1, commit
+`150498018b1b27a4d36fc99a96019d3c3de1f59c`, NSIS v3.13, SHA-256
+`70db1417ba60dcfd0669bdff0f6c4c027ec1aad12965f6a9f8b37bc8a80469d0`); `isDraft` true, `isPrerelease` false,
+`Kermach-Setup.exe` there. **The `v1.1.0` draft deleted** (it was a draft, never published); the tags `v1.1.0` (`ee136e5`)
+and `v1.1.1` stay.
+
+**3. Branches.** `fix/ensure-wait-30`, `docs/answers-03` and `deps/2026-12-12` deleted on GitHub after checking that none
+has a commit outside `main`. The setting «delete head branches on merge» is the owner's command; not run by me.
+
+**4. The live app on 1.1.1 (§1 (4) 1, in part).** The installer of the draft (sha256 checked) run over the running 1.1.0:
+the installer stopped the daemon, the new daemon wrote «… процесс жил 528 мс», the Projects window came 977 ms after the
+start, no error; a Claude tab ran a turn and its hook came. **Tabs coming back after the update is not checked yet:** the
+owner had closed every tab half an hour before, so there was nothing to bring back. To do with tabs open, with sleep/wake.
+
+**5. What is left.** Rostyslav: the update again with tabs open, sleep/wake, a day of work, publishing 1.1.1, the check from
+a 1.0.9 install, the tag ruleset, and if he wants it `gh repo edit … --delete-branch-on-merge`. The branch `kermach-next`
+(after it, r38-39 §2 (5)).
