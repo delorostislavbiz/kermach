@@ -52,8 +52,8 @@ export interface SleepStep {
 const NONE: SleepStep = { patch: {}, actions: [] };
 
 /**
- * Что на экране мешает сну: плашка фоновых задач в нижних рядах или строка лимита. '' — ничего.
- * `lines` — непустые ряды низа экрана (до 40 последних рядов буфера), без пробелов по краям.
+ * What on the screen prevents sleep: the background-tasks bar in the bottom rows, or the limit line. '' — nothing.
+ * `lines` are the non-empty rows at the bottom of the screen (from the last 40 rows of the buffer), trimmed at both edges.
  */
 export function sleepBlockOf(lines: readonly string[]): string {
   const bg = BG_TASKS.exec(lines.slice(-6).join('\n'));
@@ -64,9 +64,9 @@ export function sleepBlockOf(lines: readonly string[]): string {
 }
 
 /**
- * Пора ли усыпить (t1751, таймер демона). Только Claude по подписке с рецептом и номером разговора, «готово» дольше
- * порога — от позднего из «готово», последнего ввода и пробуждения; без набранного текста, фоновых задач и строки
- * лимита на экране. `block` читает низ экрана — спрашивается последним.
+ * Whether it is time to put a tab to sleep (t1751, a daemon timer). Only a Claude tab that can be woken (has a wake recipe) and has a conversation number,
+ * with "done" for longer than the threshold — counted from the latest of "done", the last input and the last wake-up; with no typed text, no background
+ * tasks and no limit line on the screen. `block` reads the bottom of the screen — it is asked last.
  */
 export function maySleep(t: SleepTab, sleepMin: number, now: number, block: () => string): SleepStep {
   if (
@@ -81,7 +81,7 @@ export function maySleep(t: SleepTab, sleepMin: number, now: number, block: () =
   const meta = t.desc.meta || {};
   if (!UUID.test(String(meta.claudeSessionId || ''))) return NONE;
   if (now - t.humanAt < sleepMin * 60000) return NONE;
-  // Прогрев включён (t1826): не усыпляем, пока не вышел его предел.
+  // Warm-up is on (t1826): do not put to sleep until its limit has run out.
   const warm = warmOn(t.desc);
   if (warm && !t.warmOver) return NONE;
   const patch: SleepStep['patch'] = {};
@@ -98,7 +98,7 @@ export function maySleep(t: SleepTab, sleepMin: number, now: number, block: () =
     }
     return { patch, actions };
   }
-  // Усыпить: погасить дерево claude. Выход pty придёт своим сигналом — там fellAsleep.
+  // Put to sleep: kill the tree of claude. The pty exit comes as its own signal — fellAsleep handles it.
   patch.sleepSkip = '';
   const fall = move(t, { _tag: 'Fall' });
   patch.life = fall.life;
@@ -114,7 +114,7 @@ export function maySleep(t: SleepTab, sleepMin: number, now: number, block: () =
   return { patch, actions };
 }
 
-/** Выход усыпляемого дерева не пришёл за SLEEP_EXIT_MS. */
+/** The exit of the tree that was being put to sleep did not come within SLEEP_EXIT_MS. */
 export function sleepStuck(t: SleepTab): SleepStep {
   if (t.gen !== t.sleepGen || acting(t.life)._tag !== 'falling') return NONE;
   if (t.ptyExited) {
@@ -152,8 +152,8 @@ export function sleepStuck(t: SleepTab): SleepStep {
 }
 
 /**
- * Дерево вышло: вкладка спит. Режимы мыши и фокуса снять, строку «спит» — в копию экрана и окнам. Придержанный ввод
- * будит сразу.
+ * The tree has exited: the tab is asleep. Turn off the mouse and focus modes, and send the "asleep" line to the screen copy and to the windows. Held
+ * input wakes the tab at once.
  */
 export function fellAsleep(t: SleepTab, code: number): SleepStep {
   const slept = move(t, { _tag: 'Slept' });
@@ -166,7 +166,7 @@ export function fellAsleep(t: SleepTab, code: number): SleepStep {
       // The process is gone: the timers that belong to it go with it (design note §7a [D]).
       ...PTY_TIMERS.map(dropTimer),
       logLine(`терминал ${t.sid}: claude уснул (код ${code}), экран оставлен, разбудит ввод`),
-      // Область прокрутки (DECSTBM) Claude — сбросить, иначе строка встанет внутрь его рамки; курсор — в последний ряд.
+      // Reset the scroll region (DECSTBM) of Claude, or the line would land inside its frame; put the cursor on the last row.
       output(
         `\x1b[?1004l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?1015l\x1b[?6l\x1b[r\x1b[${t.rows};1H\x1b[0m\r\n\x1b[2m[${t.wakeNote}]\x1b[0m`,
       ),
