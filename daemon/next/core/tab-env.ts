@@ -35,7 +35,7 @@ export function tabEnv(o: TabEnvInput): Record<string, string> {
   for (const k of Object.keys(env)) if (/^TERMINALUS_(HOOK_TOKEN|TAB_KEY|HOOK_PORT)$/i.test(k)) delete env[k];
   return {
     ...env,
-    ...(o.extra || {}),
+    ...o.extra,
     KERMACH_HOOK_TOKEN: o.hookToken,
     KERMACH_TAB_KEY: o.tabKey,
     KERMACH_HOOK_PORT: o.hookPort,
