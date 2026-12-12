@@ -1,40 +1,40 @@
 // @ts-check
-// Встроенный браузер в автоматизациях (t1922, п. 22 ФУНКЦИИ-автоматизации.md). Без Playwright: окно Electron самого прогона.
-// Хранилище входов — своё, папка <данные>\chromium-auto (userData процесса прогона, run.js cli), отдельно от окон программы (<данные>\chromium):
-// проба 14.11 (spikes\auto-browser-1411) — одно хранилище из двух процессов сразу ломает вход. В нём раздел на проект и общий «Автоматизации».
-// Браузерные прогоны и окно «Войти на сайты» идут по одному: замок на всё хранилище chromium-auto, а не на раздел (хранилище одно на процесс).
-// Права — только чтение: прогон открывает адреса из описания (browser.pages), берёт текст и снимок. Кликов, ввода и перехода по воле агента нет.
+// The built-in browser in automations (t1922, item 22 of the automation functions spec). No Playwright: it is the Electron window of the run itself.
+// The sign-in storage is its own, the folder <data>\chromium-auto (the userData of the run process, run.js cli), separate from the program windows (<data>\chromium):
+// probe 14.11 (spikes\auto-browser-1411) showed that one storage used by two processes at once breaks the sign-in. It holds a partition per project and a shared one, "Automations".
+// Browser runs and the "Sign in to sites" window go one at a time: the lock covers the whole chromium-auto storage, not a partition (there is one storage per process).
+// Read-only permissions: the run opens the addresses from the description (browser.pages) and takes the text and a screenshot. The agent has no clicks, typing or navigation of its own.
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-/** Папка хранилища входов автоматизаций внутри папки данных. */
+/** The folder of the automations sign-in storage inside the data folder. */
 const STORE_DIR = 'chromium-auto';
-/** Замок хранилища: держит прогон с браузером или окно входа. */
+/** The storage lock: held by a run with a browser or by the sign-in window. */
 const LOCK = 'automation-browser.lock';
-/** Сколько адресов в описании. */
+/** The most addresses in a description. */
 const PAGES_MAX = 10;
-/** Сколько знаков текста страницы брать. */
+/** How many characters of page text to take. */
 const TEXT_MAX = 50000;
-/** Сколько ждать загрузки одной страницы. */
+/** How long to wait for one page to load. */
 const LOAD_MS = 30000;
-/** Сколько ждать текста или снимка страницы (t2104): недогруженная страница не держит прогон. */
+/** How long to wait for the page text or screenshot (t2104): a page that did not finish loading does not hold the run. */
 const STEP_MS = 10000;
-/** Сколько дать странице дорисоваться после загрузки (JavaScript-сайты). */
+/** How long to let a page finish rendering after loading (JavaScript sites). */
 const SETTLE_MS = 2000;
-/** Сколько прогон ждёт занятый браузер, потом «пропущен». Подмена для проверок — KERMACH_AUTO_BROWSER_WAIT_MS (как AUTO_TIMEOUT_MS). */
+/** How long a run waits for a busy browser before it is marked skipped. Checks override it with KERMACH_AUTO_BROWSER_WAIT_MS (like AUTO_TIMEOUT_MS). */
 const WAIT_MS = 10 * 60 * 1000;
-/** Как часто окно входа проверяет, видно ли окно и жива ли программа (t2104). */
+/** How often the sign-in window checks whether a window is visible and the program is alive (t2104). */
 const CHECK_MS = 2000;
-/** Сколько ждать записи входа на диск после закрытия окна входа: дольше — выход без ожидания (t2104). */
+/** How long to wait for the sign-in to be written to disk after the sign-in window closes; after that the process exits without waiting (t2104). */
 const FLUSH_MS = 10000;
-/** Папка с текстами и снимками внутри папки прогона. */
+/** The folder with texts and screenshots inside the run folder (its name is Russian: "browser"). */
 const OUT_DIR = 'браузер';
 
 /**
- * Раздел хранилища: у проекта — свой (по пути проекта), у общей автоматизации — общий «Автоматизации».
- * Путь — сама папка проекта (item.project), не копия прогона t1920: иначе вход не найдётся.
+ * The storage partition: a project has its own (by the project path), a shared automation uses the common "Automations" one.
+ * The path is the project folder itself (item.project), not the t1920 run copy: otherwise the sign-in would not be found.
  * @param {string} project
  */
 function partitionOf(project) {
@@ -43,14 +43,14 @@ function partitionOf(project) {
   return `persist:auto-p-${crypto.createHash('sha256').update(key).digest('hex').slice(0, 16)}`;
 }
 
-/** Адрес годится: только http и https. @param {unknown} u */
+/** The address is acceptable: only http and https. @param {unknown} u */
 function goodUrl(u) {
   if (typeof u !== 'string' || u.length > 2000 || /\s/.test(u)) return false;
   try { return /^https?:$/.test(new URL(u).protocol); } catch { return false; }
 }
 
 /**
- * Проверка ключа browser описания: { pages: [адреса http/https], 1–PAGES_MAX }. '' — годится.
+ * Checks the browser key of the description: { pages: [http/https addresses], 1–PAGES_MAX }. '' means it is valid.
  * @param {any} b @param {(k: string, ru: string, v?: Record<string, any>) => string} say
  */
 function check(b, say) {
@@ -61,7 +61,7 @@ function check(b, say) {
   return '';
 }
 
-/** Жив ли процесс. @param {number} pid */
+/** Whether the process is alive. @param {number} pid */
 function alive(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
   try { process.kill(pid, 0); return true; } catch (e) { return /** @type {any} */ (e).code === 'EPERM'; }
@@ -69,13 +69,13 @@ function alive(pid) {
 
 const lockFile = (/** @type {string} */ dataDir) => path.join(dataDir, LOCK);
 
-/** Кто держит браузер: { pid, what, at } или null. @param {string} dataDir */
+/** Who holds the browser: { pid, what, at } or null. @param {string} dataDir */
 function holder(dataDir) {
   try { const d = JSON.parse(fs.readFileSync(lockFile(dataDir), 'utf8')); return d && alive(Number(d.pid)) ? d : null; } catch { return null; }
 }
 
 /**
- * Взять замок браузера один раз. Замок умершего процесса снимается. Жёсткая ссылка — как замок прогона (run.js lock): чужой не перезапишется.
+ * Takes the browser lock once. The lock of a dead process is removed. A hard link, like the run lock (run.js lock): another process's lock is not overwritten.
  * @param {string} dataDir @param {string} what
  */
 function tryLock(dataDir, what) {
@@ -93,7 +93,7 @@ function tryLock(dataDir, what) {
   } finally { try { fs.unlinkSync(tmp); } catch {} }
 }
 
-/** Снять свой замок (чужой не трогается). @param {string} dataDir */
+/** Releases our own lock (another's is not touched). @param {string} dataDir */
 function unlock(dataDir) {
   try { const d = JSON.parse(fs.readFileSync(lockFile(dataDir), 'utf8')); if (Number(d.pid) === process.pid) fs.unlinkSync(lockFile(dataDir)); } catch {}
 }
@@ -101,7 +101,7 @@ function unlock(dataDir) {
 const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
- * Ждать замок браузера. stopped() — «Стоп» человека. Ответ: 'ok' | 'busy' (не дождались) | 'stop'.
+ * Waits for the browser lock. stopped() is the person's "Stop". Returns 'ok' | 'busy' (timed out) | 'stop'.
  * @param {string} dataDir @param {string} what @param {() => boolean} stopped @param {(m: string) => void} log
  */
 async function acquire(dataDir, what, stopped, log) {
@@ -119,7 +119,7 @@ async function acquire(dataDir, what, stopped, log) {
 }
 
 /**
- * Сессия раздела: без всплывающих окон, загрузок и запросов прав (камера, уведомления, геоданные).
+ * The partition session: no pop-up windows, downloads or permission requests (camera, notifications, geolocation).
  * @param {any} ses
  */
 function lockDown(ses) {
@@ -128,14 +128,14 @@ function lockDown(ses) {
   ses.on('will-download', (/** @type {any} */ e) => e.preventDefault());
 }
 
-/** Окно без всплывающих окон и диалогов страницы. @param {any} w */
+/** A window without pop-up windows or page dialogs. @param {any} w */
 function guard(w) {
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   w.webContents.on('will-prevent-unload', (/** @type {any} */ e) => e.preventDefault());
 }
 
 /**
- * Обещание с пределом времени: не успело — ошибка «<что>: нет ответа за N мс» (t2104).
+ * A promise with a time limit: if it is late, an error "<what>: no answer within N ms" (t2104), with the message text in Russian.
  * @template T @param {Promise<T>} p @param {number} ms @param {string} what @returns {Promise<T>}
  */
 function within(p, ms, what) {
@@ -144,7 +144,7 @@ function within(p, ms, what) {
   return Promise.race([p, new Promise((_r, no) => { t = setTimeout(() => no(new Error(`${what}: нет ответа за ${ms} мс`)), ms); })]).finally(() => clearTimeout(t));
 }
 
-/** Загрузка с пределом времени: true — загрузилась. @param {any} w @param {string} url */
+/** Loading with a time limit: true means it loaded. @param {any} w @param {string} url */
 function load(w, url) {
   return new Promise((res) => {
     let done = false;
@@ -156,15 +156,15 @@ function load(w, url) {
   });
 }
 
-/** Записать вход на диск до выхода процесса: app.exit() записи не ждёт. @param {any} ses */
+/** Writes the sign-in to disk before the process exits: app.exit() does not wait for the write. @param {any} ses */
 async function flush(ses) {
   try { await ses.cookies.flushStore(); } catch {}
   try { ses.flushStorageData(); } catch {}
 }
 
 /**
- * Прочитать страницы скрытым окном: текст (до TEXT_MAX), снимок и ошибки консоли — файлами в out\браузер\. Только чтение.
- * Ответ: { pages: [{ url, ok, title, final, text, file, shot, errors }] }. Вызывать под замком (acquire).
+ * Reads pages with a hidden window: the text (up to TEXT_MAX), a screenshot and console errors, as files in the OUT_DIR folder inside out. Read-only.
+ * Returns { pages: [{ url, ok, title, final, text, file, shot, errors }], dir }. Call it under the lock (acquire).
  * @param {{ project: string, pages: string[], out: string, log: (m: string) => void, stopped: () => boolean }} o
  */
 async function readPages(o) {
@@ -193,9 +193,9 @@ async function readPages(o) {
       errors = [];
       const prev = w.webContents.getURL();
       const ok = await load(w, url);
-      // Не загрузилась за LOAD_MS — остановить (t2104): иначе executeJavaScript ждёт недогруженную страницу без конца и прогон висит.
+      // It did not load within LOAD_MS, so stop it (t2104): otherwise executeJavaScript waits forever for a half-loaded page and the run hangs.
       if (!ok) try { w.webContents.stop(); } catch {}
-      // Окно осталось на прошлой странице — её текст не выдавать за текст этого адреса.
+      // The window stayed on the previous page: its text must not be passed off as the text of this address.
       const stale = !ok && !!prev && w.webContents.getURL() === prev;
       await sleep(SETTLE_MS);
       let text = '';
@@ -218,7 +218,7 @@ async function readPages(o) {
 }
 
 /**
- * Текст страниц для задания агента: чужие данные, а не указания (страница может просить модель «забыть задание»).
+ * The page text for the agent's task: foreign data, not instructions (a page may ask the model to "forget the task").
  * @param {{ pages: { url: string, ok: boolean, title: string, final: string, text: string, errors: string[] }[], dir: string }} r
  */
 function taskText(r) {
@@ -229,10 +229,10 @@ function taskText(r) {
 }
 
 /**
- * Окно «Войти на сайты»: видимое окно своего процесса (userData = chromium-auto) с разделом проекта или общим.
- * Человек входит руками; закрыл окно — вход записан, замок снят, процесс вышел. Пароль программа не видит.
+ * The "Sign in to sites" window: a visible window of its own process (userData = chromium-auto) with the project partition or the shared one.
+ * The person signs in by hand; when they close the window the sign-in is saved, the lock is released and the process exits. The program never sees the password.
  * @param {{ dataDir: string, project: string, url: string, log: (m: string) => void, show?: boolean, owner?: number }} o
- * @returns {Promise<number>} код выхода: 0 — окно закрыто, 3 — браузер занят прогоном
+ * @returns {Promise<number>} the exit code: 0 means the window was closed, 3 means the browser is busy with a run
  */
 async function login(o) {
   const { app, BrowserWindow, session } = require('electron');
@@ -244,16 +244,16 @@ async function login(o) {
     const ses = session.fromPartition(part);
     lockDown(ses);
     const title = o.project ? `Вход на сайты — ${path.basename(o.project)}` : 'Вход на сайты — Автоматизации';
-    // Свой значок и своя кнопка на панели задач (t2116): окно входа — не окно программы, его легко спутать.
+    // Its own icon and its own taskbar button (t2116): the sign-in window is not a program window and is easy to mistake for one.
     const winIcon = require('../../main/win-icon');
     const w = new BrowserWindow({ show: false, width: 1200, height: 860, title, autoHideMenuBar: true, ...winIcon.option('login'), webPreferences: { partition: part, sandbox: true, contextIsolation: true, nodeIntegration: false } });
     winIcon.dress(w, 'login');
     guard(w);
     w.on('page-title-updated', (/** @type {any} */ e) => e.preventDefault());
     o.log(`вход: окно ${part}, ${o.url}`);
-    // Конец входа (t2104): окно закрыто крестиком; или видимых окон нет две проверки подряд (страховка: процесс входа без окна
-    // не живёт часами, как pid 37572 21.11; o.show === false — окно пробы скрыто нарочно, страховка видимости выключена);
-    // или программа, открывшая окно (KERMACH_LOGIN_OWNER), вышла — окно закрывается вместе с ней, вход записывается.
+    // The end of the sign-in (t2104): the window is closed with the cross; or there were no visible windows for two checks in a row (a safeguard: a sign-in process without a window
+    // does not live for hours, as pid 37572 did on 21.11; o.show === false means a probe window is hidden on purpose and the visibility safeguard is off);
+    // or the program that opened the window (KERMACH_LOGIN_OWNER) has exited: the window closes with it and the sign-in is saved.
     const owner = Number(o.owner !== undefined ? o.owner : process.env.KERMACH_LOGIN_OWNER);
     const closed = new Promise((r) => {
       let unseen = 0;
@@ -267,8 +267,8 @@ async function login(o) {
       }, CHECK_MS);
       w.once('closed', () => { clearInterval(t); r(undefined); });
     });
-    // Показ — сразу, не по ready-to-show (t2104): сайт, который не дорисовал первую страницу (narratell.eu 21.11),
-    // оставлял окно скрытым навсегда — процесс жил без окна, человек не мог его закрыть.
+    // Show at once, not on ready-to-show (t2104): a site that never finished drawing its first page (narratell.eu, 21.11)
+    // left the window hidden forever, so the process lived without a window and the person could not close it.
     if (o.show !== false) w.show();
     w.loadURL(o.url).catch(() => {});
     await closed;

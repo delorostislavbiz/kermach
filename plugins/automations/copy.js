@@ -1,25 +1,25 @@
 // @ts-check
-// Прогон в копии проекта (t1920, ФУНКЦИИ-автоматизации.md п. 20). Автоматизация с «Писать в папку проекта» пишет не в проект,
-// а в новую копию kermach copy (main\worktree.js): своя папка «<Проект>-копии\auto-<номер>-<прогон>» и ветка kermach/auto-<номер>-<прогон>.
-// Сама в проект правка не вливается никогда: «Посмотреть изменения», «Влить», «Выбросить» — в окне прогона.
-// Копия на каждый прогон — от свежего состояния проекта. Невлитых копий MAX_PENDING — прогон не идёт (пауза), пока человек не решит.
-// Счёт невлитых — по git (worktree list), а не своим списком: копию можно влить и командой kermach copy, история прогонов держит 50 последних.
+// A run in a copy of the project (t1920, the automation functions spec, item 20). An automation with "Write to the project folder" does not write to the project,
+// but to a new kermach copy (main\worktree.js): its own folder "<Project>-copies\auto-<number>-<run>" (the folder suffix is Russian in the code) and the branch kermach/auto-<number>-<run>.
+// The changes are never merged into the project by themselves: "View changes", "Merge", "Discard" are in the run window.
+// Each run gets a copy from the fresh state of the project. With MAX_PENDING unmerged copies the run does not start (a pause) until the person decides.
+// Unmerged copies are counted from git (worktree list), not from our own list: a copy can also be merged with the kermach copy command, and the run history keeps the last 50.
 const { execFile } = require('child_process');
 const worktree = require('../../main/worktree');
 const { gitExe } = require('../../main/find-program');
 
-/** Невлитых копий, при которых автоматизация на паузе. */
+/** The number of unmerged copies at which the automation is paused. */
 const MAX_PENDING = 3;
-/** Сколько знаков диффа отдаётся окну: больше — обрезка с пометкой. */
+/** How many characters of the diff go to the window: more is cut and marked. */
 const DIFF_MAX = 400000;
 
-/** Начало имени копии автоматизации. @param {string} id */
+/** The start of an automation's copy name. @param {string} id */
 const prefix = (id) => `auto-${id}-`;
-/** Имя копии прогона. @param {string} id @param {string} stamp */
+/** The name of a run's copy. @param {string} id @param {string} stamp */
 const nameOf = (id, stamp) => `${prefix(id)}${stamp}`;
 
 /**
- * Невлитые копии автоматизации: копии проекта с именем auto-<номер>-…; git не ответил — null.
+ * The unmerged copies of an automation: project copies named auto-<number>-…; null if git did not answer.
  * @param {string} project @param {string} id
  */
 async function pending(project, id) {
@@ -29,10 +29,10 @@ async function pending(project, id) {
 }
 
 /**
- * Копия одного прогона — от свежего состояния проекта, но только файлов под git: последний коммит плюс несохранённые правки человека
- * в файлах под git (снимок commit-tree тем же автором и сообщением, что у kermach copy, — mergeCopy узнаёт его, d366).
- * Неотслеженные файлы в копию не идут, в отличие от kermach copy new: там лежит и папка автоматизаций проекта (.kermach\automations —
- * описание, прогоны, running.json), и «Влить» занесло бы её в историю проекта (проба t1920, первый прогон).
+ * The copy of one run: from the fresh state of the project, but only files under git: the last commit plus the person's unsaved edits
+ * in files under git (a commit-tree snapshot with the same author and message as kermach copy, so mergeCopy recognises it, d366).
+ * Untracked files do not go into the copy, unlike kermach copy new: that one also takes the project's automations folder (.kermach\automations:
+ * the description, the runs, running.json), and "Merge" would carry it into the project history (probe t1920, the first run).
  * @param {string} project @param {string} id @param {string} stamp
  * @returns {Promise<{ path: string, branch: string, name: string } | { error: string }>}
  */
@@ -56,7 +56,7 @@ async function make(project, id, stamp) {
 }
 
 /**
- * git в папке проекта. @param {string[]} args @param {string} cwd @param {Record<string, string>} [env]
+ * Runs git in the project folder. @param {string[]} args @param {string} cwd @param {Record<string, string>} [env]
  * @returns {Promise<{ code: number, out: string, err: string }>}
  */
 function git(args, cwd, env) {
@@ -69,7 +69,7 @@ function git(args, cwd, env) {
 }
 
 /**
- * Удалить копию вместе с веткой, даже невлитой (worktree.remove ветку невлитой копии оставляет).
+ * Deletes a copy together with its branch, even an unmerged one (worktree.remove keeps the branch of an unmerged copy).
  * @param {string} project @param {{ path: string, branch: string, missing?: boolean }} c
  * @returns {Promise<{ ok: true } | { error: string }>}
  */
@@ -86,8 +86,8 @@ async function drop(project, c) {
 }
 
 /**
- * Конец прогона в копии: правки агента — коммитом в ветке копии (mergeCopy несохранённое не сливает), список файлов — от общей основы
- * с проектом. Агент ничего не поменял — копия удаляется сразу, в счёт невлитых не идёт.
+ * The end of a run in a copy: the agent's edits are committed on the copy branch (mergeCopy does not merge unsaved changes), the file list is taken from the base
+ * shared with the project. If the agent changed nothing, the copy is deleted at once and does not count as unmerged.
  * @param {string} project @param {{ path: string, branch: string, name: string }} c @param {string} message
  * @returns {Promise<{ files: { path: string, add: number, del: number, binary: boolean }[], removed: boolean, error?: string }>}
  */
@@ -102,9 +102,9 @@ async function settle(project, c, message) {
 }
 
 /**
- * Основа правки агента: первый коммит ветки, если это снимок несохранённых правок человека (make), иначе общая основа с проектом.
- * Так правки человека, взятые в копию снимком, не считаются правкой агента (иначе прогон без правок в проекте с несохранёнными файлами
- * оставлял бы копию «файлов N» и вёл к паузе).
+ * The base of the agent's edit: the first commit of the branch if it is a snapshot of the person's unsaved edits (make), otherwise the base shared with the project.
+ * This way the person's edits taken into the copy as a snapshot do not count as the agent's edit (otherwise a run that changed nothing, in a project with unsaved files,
+ * would leave a copy with "N files" and lead to a pause).
  * @param {string} project @param {string} branch @returns {Promise<{ base: string } | { error: string }>}
  */
 async function agentBase(project, branch) {
@@ -121,7 +121,7 @@ async function agentBase(project, branch) {
 }
 
 /**
- * Правка агента: от основы (agentBase) до конца ветки копии. stat — список файлов с числом строк, иначе текст диффа.
+ * The agent's edit: from the base (agentBase) to the end of the copy branch. With stat, a file list with line counts; otherwise the diff text.
  * @param {string} project @param {{ branch: string }} c @param {boolean} stat
  * @returns {Promise<{ files: { path: string, add: number, del: number, binary: boolean }[], patch: string } | { error: string }>}
  */
@@ -149,8 +149,8 @@ async function agentDiff(project, c, stat) {
 }
 
 /**
- * Невлитые копии автоматизации с числом файлов правки агента — для экрана автоматизации: снять паузу можно и тогда,
- * когда у прогона нет итога с кнопками (прогон оборвался, итог вытеснен из истории).
+ * The unmerged copies of an automation with the number of files in the agent's edit, for the automation screen: the pause can be lifted even
+ * when the run has no result with buttons (the run was cut off, the result was pushed out of the history).
  * @param {string} project @param {string} id
  */
 async function pendingList(project, id) {
@@ -165,7 +165,7 @@ async function pendingList(project, id) {
 }
 
 /**
- * Копия прогона по имени — только из списка git, путь из окна не принимается.
+ * A run's copy by name: only from the git list; a path from the window is not accepted.
  * @param {string} project @param {string} id @param {string} stamp
  */
 async function find(project, id, stamp) {
@@ -176,7 +176,7 @@ async function find(project, id, stamp) {
 }
 
 /**
- * Что изменено в копии — текст диффа для окна, с обрезкой. @param {string} project @param {{ path: string, branch: string }} c
+ * What changed in the copy: the diff text for the window, cut if long. @param {string} project @param {{ path: string, branch: string }} c
  * @returns {Promise<{ patch: string, cut: boolean } | { error: string }>}
  */
 async function diff(project, c) {
@@ -189,11 +189,11 @@ async function diff(project, c) {
 }
 
 /**
- * «Влить»: слияние коммитом в текущую ветку проекта (worktree.mergeCopy — проверка без касания, конфликт ничего не меняет); влито — копия удаляется.
+ * "Merge": a merge commit into the current project branch (worktree.mergeCopy checks without touching anything, a conflict changes nothing); once merged, the copy is deleted.
  * @param {string} project @param {{ name: string, path: string, branch: string }} c
  */
 async function merge(project, c) {
-  // Копия, у которой прогон оборвался до итога, может держать несохранённое — mergeCopy его не сливает.
+  // A copy whose run was cut off before the result may hold unsaved changes, and mergeCopy does not merge them.
   const s = await worktree.saveCopy(c.path, 'Kermach: несохранённое в копии автоматизации');
   if ('error' in s) return s;
   const r = await worktree.mergeCopy(project, c);
