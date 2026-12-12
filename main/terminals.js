@@ -8,7 +8,7 @@
 // Codex gets codex resume <conversation number> (codexSessionId from SessionStart), and without a number, afresh; Terminal starts afresh in the project folder. A system agent (agent:<id>, t183) also starts afresh, without continuing a conversation;
 // if it was turned off or removed from the system, the tab stays finished with a line saying why.
 // Important: a project has one window (project-window.js), and this condition holds the whole scheme together. The daemon keeps one subscription per
-// "client and terminal" pair (subs in daemon.js is a Map<Client,…>), and the main process is one client for the daemon.
+// "client and terminal" pair (the subscribers of a terminal are kept by its screen, daemon/next/infra/Screen.ts and domain/TabShell.ts), and the main process is one client for the daemon.
 // If two windows showed one terminal, the second connection would silently replace the first.
 const { ipcMain, webContents } = require('electron');
 const sender = require('./sender');
@@ -272,7 +272,7 @@ function codexNoDaemon(found, resume) {
 /** The hook flags and the Codex help (t1759) together: the tab waits for the longer of the two. @param {import('../daemon/client').DaemonClient} d @param {string} cwd */
 const codexPrep = (d, cwd) => Promise.all([codexHookArgs(d, cwd), codexHelp()]).then(([a]) => a);
 
-/** The result of the last Codex hook check by Codex itself (t797, daemon.js codexHookCheck); null means not checked yet. @type {any} */
+/** The result of the last Codex hook check by Codex itself (t797, codexHookCheck in daemon/next/infra/HookFiles.ts, started from daemon/next/Daemon.ts); null means not checked yet. @type {any} */
 let codexCheck = null;
 /** A tab shows the hint "the Codex hook does not work" once per program launch. */
 let codexHintShown = false;
@@ -873,7 +873,7 @@ function wakeOf(kind, id, d, ex, ag, bypass, name, p, win = '') {
 
 /**
  * The Claude Code settings folder is CLAUDE_CONFIG_DIR if set, otherwise ~\.claude. The daemon lets this variable through into a tab
- * (FOREIGN_ENV in daemon.js, t1193), so Claude in the tab writes to the same place the program looks at.
+ * (FOREIGN_ENV in daemon/next/core/tab-env.ts, t1193), so Claude in the tab writes to the same place the program looks at.
  */
 function claudeHome() {
   return process.env.CLAUDE_CONFIG_DIR ? path.resolve(process.env.CLAUDE_CONFIG_DIR) : path.join(os.homedir(), '.claude');
@@ -883,7 +883,7 @@ function claudeHome() {
 const conversationsDir = () => path.join(claudeHome(), 'projects');
 
 /**
- * The Codex conversations folder is CODEX_HOME\sessions, ~\.codex\sessions by default. The daemon does not remove CODEX_HOME from a terminal (FOREIGN_ENV in daemon.js),
+ * The Codex conversations folder is CODEX_HOME\sessions, ~\.codex\sessions by default. The daemon does not remove CODEX_HOME from a terminal (FOREIGN_ENV in daemon/next/core/tab-env.ts),
  * so both the tab's environment from the plugin and the program's environment are checked.
  * @param {Record<string, string>} [env]
  */
@@ -1424,7 +1424,7 @@ const FREE_WAIT_MS = 40000;
 const YOUNG_MS = 60000;
 /**
  * How long after Enter we wait for the line on the screen of a sleeping tab (t1773): the daemon raises claude --resume and gives the input when it is ready
- * (daemon.js WAKE_*, usually 2-4 s, a ceiling of 30 s). The command answer deadline is 70 s, and FREE_WAIT_MS also takes part of it: we wait no longer than 25 s.
+ * (WAKE_* in daemon/next/core/state-rules.ts: it waits for a quiet screen of 3 s, with a ceiling of 30 s). The command answer deadline is 70 s, and FREE_WAIT_MS also takes part of it: we wait no longer than 25 s.
  */
 const WAKE_SEEN_MS = 25000;
 /** Typing into a tab goes in a queue (t1760): two tasks at once into one tab would mix the characters. sid to the end of the last typing. @type {Map<string, Promise<any>>} */
@@ -1874,7 +1874,7 @@ async function attachTo(c, wc, sid, cols, rows) {
 
 /**
  * The reason from daemon.log for the line "the daemon did not start" (t1456): the last "crashed: …" line in the journal tail (not older than 5 minutes), whole
- * (daemon.js, need and uncaughtException), and the journal path. With no words: the line goes into {err} of the translation term.daemonFail.
+ * (daemon/next/main.ts, startFail and the uncaughtException handler), and the journal path. With no words: the line goes into {err} of the translation term.daemonFail.
  */
 function daemonCause() {
   const file = path.join(require('../daemon/protocol').DATA_DIR, 'logs', 'daemon.log');
@@ -2332,7 +2332,7 @@ function register(c) {
     if (live) {
       try { await /** @type {any} */ (r.c).request('update', { sid, ...f.fields }); } catch (err) { return { error: String(/** @type {any} */ (err).message || err) }; }
     }
-    // The daemon sets the manual-name flag itself (daemon.js, update); for a finished tab, here.
+    // The daemon sets the manual-name flag itself (titleManual in daemon/next/core/line.ts); for a finished tab, here.
     const inFile = tabs.patch(c.dataDir, p.id, sid, 'title' in f.fields ? { ...f.fields, titleManual: '1' } : f.fields, log);
     if (!live && !inFile) return { error: `у проекта нет вкладки ${sid}` };
     log(`вкладка ${sid} в ${p.path}${live ? '' : ' (завершённая)'}: ${JSON.stringify(f.fields)}`);
@@ -2479,7 +2479,7 @@ function register(c) {
 
   // "Close terminal": a live one is stopped first and then removed from the tabs file.
   // The answer comes only after the exit: otherwise the tab list could see the terminal alive and append it to the file again.
-  // The daemon removes a terminal from its list before it broadcasts the exit (daemon.js, onExit).
+  // The daemon removes a terminal from its list before it broadcasts the exit (daemon/next/Daemon.ts, the exit handler).
   ipcMain.handle('term:close', async (e, { sid }) => {
     if (!sender.allowed(e, 'term:close')) return sender.refused();
     const p = projectWindow.projectOf(e.sender);

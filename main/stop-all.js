@@ -1,7 +1,7 @@
 // @ts-check
 // A full stop (t147): the windows, the main process, the tray icon, the daemon and all tabs in it, in one action.
 // "Quit" at the tray icon (t34) closes only the main process: the daemon with its tabs lives on. Here the daemon gets shutdown:
-// it appends the tab descriptions to sessions.json and kills the tab trees (daemon.js, shutdown), and at the next launch
+// it appends the tab descriptions to sessions.json and kills the tab trees (daemon/next/Daemon.ts, shutdown), and at the next launch
 // the tabs come up again, Claude with --resume. Then the program exits.
 // Orca has no single button like this: "Quit" at the tray icon only exits the window and the daemon lives; "Kill all sessions" and "Restart daemon" are
 // separate buttons in the status row, always with a question. Here the question appears only if an agent is "working" or "needs an answer".
@@ -19,7 +19,7 @@ const i18n = require('./i18n');
 const ANSWER_MS = 2000;
 /**
  * How long to wait for the daemon to exit after it answered shutdown. The daemon waits for the root pid of a new tab (up to 6 s, own-root.js PID_WAIT_MS),
- * checks it (up to 3 s, QUERY_MS, t141), kills the tab trees (up to 5 s, TREE_KILL_MS), with a ceiling of 15 s (cap in daemon.js shutdown),
+ * checks it (up to 3 s, QUERY_MS, t141), kills the tab trees (up to 5 s, TREE_KILL_MS), with a ceiling of 15 s (CLOSED_MS in daemon/next/Daemon.ts, the sum of those waits plus 1 s),
  * and exits after 0.5 s: the worst case is 15.5 s. Waiting less is not allowed: we would kill the daemon while it kills the trees, and a root born
  * after the snapshot but before shutdown is not in our snapshot, so its children would outlive the program (t1028). Usually the daemon exits in a fraction of a second.
  */
@@ -117,7 +117,7 @@ function parentWindow() {
 }
 
 /**
- * The "Switch off the daemon?" question from the tray icon (t2116). What happens to agents, by the code: the daemon's shutdown (daemon.js) writes
+ * The "Switch off the daemon?" question from the tray icon (t2116). What happens to agents, by the code: the daemon's shutdown (daemon/next/Daemon.ts) writes
  * sessions.json and kills the tab trees; at launch the tabs come up again: Claude with --resume, Codex with codex resume
  * by the conversation id, system agents and the Terminal from scratch (terminals.js, the header).
  * @param {any[] | null} sessions @param {number} working @param {number} waiting @param {boolean} windows

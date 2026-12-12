@@ -5,7 +5,7 @@
 // process at exit starts a light holder: the same exe with --tray, no windows, a Chromium folder of its own, a channel of its own.
 // The main process itself does not stay without windows (decision t176: when the last window closes, the program exits, and the Codex, limits and
 // automation polling do not live without a window). The daemon creates no windows or icons: it is a separate node process without Electron.
-// The holder connects to the daemon with the role tray (the daemon does not count it for the idle exit, daemon.js checkIdle) and exits
+// The holder connects to the daemon with the role tray (the daemon does not count it for the idle exit, daemon/next/Daemon.ts checkIdle) and exits
 // when the link closes (the daemon exited) or when the program opens (it writes "bye" to the holder's channel and draws its own icon).
 // "Switch off the daemon" is the standard full stop, stop-all.js (shutdown to the daemon, waiting for the exit, finishing off a hung one by the snapshot),
 // always with a question: the number of agents and what will happen to them. From the main process the windows close too: otherwise a project window, asking

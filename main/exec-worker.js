@@ -28,7 +28,7 @@ const EXIT_QUIET_MS = 1000;
 const SETTLE_MS = STOP_MS + 5000;
 
 const WIN = process.platform === 'win32';
-/** taskkill by full path (t802): the program's PATH may be trimmed, as the daemon's is (TASKKILL in daemon.js). */
+/** taskkill by full path (t802): the program's PATH may be trimmed, as the daemon's is (TASKKILL in daemon/next/infra/ProcessTree.ts). */
 const TASKKILL = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe');
 /** The taskkill code for "process not found": the program exited by itself while taskkill ran, which is not a failure. */
 const NOT_FOUND = 128;

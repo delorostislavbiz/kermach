@@ -1,6 +1,6 @@
 // @ts-check
 // The Kermach main process: the Projects window and the project windows all live in one process; a project window has Claude, Codex and Terminal tabs.
-// The terminals are held by the daemon (daemon\daemon.js): when a window closes, claude keeps working; when a window opens, it connects to the same daemon.
+// The terminals are held by the daemon (daemon\next\Daemon.ts, bundled into dist\daemon-next.cjs): when a window closes, claude keeps working; when a window opens, it connects to the same daemon.
 // The link between windows and terminals is main\terminals.js.
 // The project: --project <folder> gives a project window (main\project-window.js); without it, the Projects window (main\projects-window.js).
 // A second launch of the program creates no windows: it passes the folder to the first one and exits.

@@ -2,7 +2,7 @@
 // Agents from the system (t183): the program finds the installed CLI agents by itself, using Orca's list, and offers to enable them in settings.
 // The list and commands come from Orca (ref\orca-out\main\chunks\tui-agent-config-*.js, display names in tui-agent-display-names-*.js).
 // Claude and Codex are built in: always enabled, with their own markers, sound and --resume (terminals.js). The others are off until enabled;
-// an enabled one works as a plain terminal, with no markers or sound: the daemon treats only meta.kind 'claude' and 'codex' as an agent (daemon.js, agent).
+// an enabled one works as a plain terminal, with no markers or sound: the daemon treats only meta.kind 'claude', 'codex' and 'credits' (a Claude tab on API credits) as an agent (daemon/next/core/tab-info.ts, tabAgent).
 // The search runs on every list request and on every tab start, not in a loop: if an agent was removed, the next request no longer sees it.
 // Named Claude agents (t251) are a different thing: files ~/.claude/agents/*.md and <project>\.claude\agents\*.md. Such a tab is a regular Claude
 // (kind 'claude', markers, sound, resume) with the flag --agent <name> (terminals.js). The list is read each time the "+" menu opens.

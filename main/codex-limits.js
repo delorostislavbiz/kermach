@@ -12,7 +12,7 @@ const { spawn, execFile } = require('child_process');
 const { findProgram, notFound } = require('./find-program');
 const { snapshot, parseSnapshot } = require('./proc-table');
 
-// System programs are run by full path (t802): the program's PATH may be trimmed, as the daemon's is (TASKKILL in daemon.js).
+// System programs are run by full path (t802): the program's PATH may be trimmed, as the daemon's is (TASKKILL in daemon/next/infra/ProcessTree.ts).
 // The process snapshot too: without it killOrphans and sweep got an empty list on a trimmed PATH and killed nothing.
 const SYSTEM32 = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
 const TASKKILL = path.join(SYSTEM32, 'taskkill.exe');
