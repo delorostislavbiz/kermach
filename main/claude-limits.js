@@ -1,9 +1,9 @@
-// Лимиты Claude для нижней строки окна (этап 6, t42).
-// Пишет файл <папка данных>\claude-rate-limits.json обёртка строки состояния (src\daemon\claude-statusline.js) —
-// после каждого ответа модели во вкладке Claude. Этот модуль его читает. Claude молчит — данные стареют,
-// поэтому в ответе всегда время записи (ts), а решает про «старое значение» строка (t44).
-// Форма как у codex-limits.js: { source, status, reason, message, checked_ts, ts, rate_limits{five_hour, seven_day} }.
-// Неделю Fable не читаем и не отдаём (решение пользователя по t54).
+// Claude limits for the bottom row of the window (stage 6, t42).
+// The file <data folder>\claude-rate-limits.json is written by the status-line wrapper (src\daemon\claude-statusline.js)
+// after each model reply in a Claude tab. This module reads it. When Claude is silent the data goes stale,
+// so the reply always carries the write time (ts), and the row decides what counts as an "old value" (t44).
+// The shape is as in codex-limits.js: { source, status, reason, message, checked_ts, ts, rate_limits{five_hour, seven_day} }.
+// We neither read nor return the Fable week (the user's decision on t54).
 'use strict';
 
 const fs = require('fs');
@@ -12,7 +12,7 @@ const path = require('path');
 const FILE_NAME = 'claude-rate-limits.json';
 
 /**
- * @typedef {{ used_percentage: number, resets_at: number | null }} Window  resets_at — секунды Unix
+ * @typedef {{ used_percentage: number, resets_at: number | null }} Window  resets_at - Unix seconds
  * @typedef {{ source: 'claude', status: 'ok' | 'no_data', reason: 'no_file' | 'bad_file' | 'no_limits' | null, message: string | null,
  *   checked_ts: number | null, ts: number | null, sessionId: string, rate_limits: { five_hour?: Window, seven_day?: Window } | null }} ClaudeLimits
  */
@@ -29,7 +29,7 @@ function noData(reason, message) {
 }
 
 /**
- * Прочитать файл лимитов Claude. Не бросает исключений: нет файла (Claude ещё не отвечал) или он битый — status no_data.
+ * Read the Claude limits file. Throws no exceptions: a missing file (Claude has not replied yet) or a broken one gives status no_data.
  * @param {string} dataDir
  * @returns {ClaudeLimits}
  */
@@ -41,7 +41,7 @@ function read(dataDir) {
   const five = windowOf(d && d.rate_limits && d.rate_limits.five_hour);
   const week = windowOf(d && d.rate_limits && d.rate_limits.seven_day);
   if (!five && !week) return noData('no_limits', 'в файле лимитов Claude нет окон 5 часов и недели');
-  // Файл старого вида (t33) без ts: время записи берём из savedAt.
+  // A file of the old kind (t33) without ts: the write time is taken from savedAt.
   const saved = d.savedAt ? Date.parse(d.savedAt) : NaN;
   const ts = typeof d.ts === 'number' ? d.ts : (Number.isFinite(saved) ? saved : null);
   return { source: 'claude', status: 'ok', reason: null, message: null, checked_ts: typeof d.checked_ts === 'number' ? d.checked_ts : ts, ts,

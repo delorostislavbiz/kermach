@@ -1,8 +1,8 @@
 'use strict';
-// «Прими фазу» (t1327): kermach roadmap accept fN печатает факты доски и инструкцию главной сессии (accept.md).
-// Факты считает программа: признаки фазы, карта-ревью, записи фазы, не начатые карты других фаз с пометкой «черновик».
-// Признаки проверяет и правки карт делает главная сессия: программа не знает, какой командой проверить признак.
-// t1428: вывод — на языке доски (lang: паспорта): факты словарём SAY, инструкция — accept.uk.md и т. п. Значения доски внутри кода — русские слова.
+// "Accept the phase" (t1327): `kermach roadmap accept fN` prints the board facts and the instruction for the main session (accept.md).
+// The program counts the facts: the phase signs, the review card, the phase records, the not-started cards of other phases marked "draft".
+// The main session checks the signs and edits the cards: the program does not know which command checks a sign.
+// t1428: the output is in the board language (the `lang:` of the passport): facts through the SAY dictionary, the instruction from accept.uk.md etc. Board values inside the code are Russian words.
 
 const fs = require('fs');
 const path = require('path');
@@ -10,19 +10,19 @@ const size = require('./size');
 const board = require('./board');
 const { langOf, langName, nameIn } = require('./prompt');
 
-/** Сколько строк карт в списке сверки: на большой доске вывод не раздувается, остальное — по файлам. */
+/** How many card lines go into the check list: on a big board the output does not swell, the rest is in the files. */
 const MAX_CARDS = 80;
-/** Сколько карт «Входящих» в списке разбора (Д5). */
+/** How many "Inbox" cards go into the triage list (D5). */
 const MAX_INBOX = 40;
-/** Сколько номеров карт со 2-й и с 3-й попытки в строке яруса (t1440). */
+/** How many card numbers from the 2nd and 3rd attempt go into a tier line (t1440). */
 const MAX_TRIED = 15;
-/** Договорённостей больше этого числа знаков — строка «предложи отменить или слить» (Д4). */
+/** More agreements than this many characters: a line "suggest to cancel or merge" (D4). */
 const PACTS_MAX = 15000;
-/** Карты, которые сверка может править: не начатые. «В работе» и дальше — только сказать человеку (РАБОЧИЙ-ПРОЦЕСС, часть Ж). */
+/** Cards the check may edit: not started. "In work" and later: only tell the person (the work-process document, part Zh). */
 const IDLE = ['в очереди', 'пауза'];
 /**
- * Строки приёмки на других языках (t1428): ключ — русский текст с подстановками {n}, значение — uk, en, de.
- * Русская доска — ключ как есть: прежний вывод не меняется. «проверка фазы идёт» — дословно: так отвечает программа.
+ * Acceptance lines in other languages (t1428): the key is the Russian text with {n} substitutions, the value is uk, en, de.
+ * A Russian board uses the key as is: the old output does not change. The "phase check is running" line is verbatim: this is how the program answers.
  * @type {Record<string, [string, string, string]>}
  */
 const SAY = {
@@ -99,42 +99,42 @@ const SAY = {
   'Не приняты: {v}. {id} пойдёт поверх непринятых — без «да» человека запуск только с этим предупреждением.': ['Не прийняті: {v}. {id} піде поверх неприйнятих — без «так» людини запуск лише з цим попередженням.', 'Not accepted: {v}. {id} will run on top of unaccepted ones — without the human\'s «yes» the run only goes with this warning.', 'Nicht abgenommen: {v}. {id} läuft über nicht abgenommenen — ohne «ja» des Menschen startet sie nur mit dieser Warnung.'],
   'Перед первой волной {id} свежий агент проверит фазу: черновики, «Как проверить», правки приёмки, признаки. Первый kermach roadmap wave {id} ответит «проверка фазы идёт» — это не ошибка, шаг 10.': ['Перед першою хвилею {id} свіжий агент перевірить фазу: чернетки, «{c}», правки приймання, ознаки. Перший kermach roadmap wave {id} відповість «проверка фазы идёт» — це не помилка, крок 10.', 'Before the first wave of {id} a fresh agent checks the phase: drafts, «{c}», acceptance edits, criteria. The first kermach roadmap wave {id} answers «проверка фазы идёт» (phase check running) — this is not an error, step 10.', 'Vor der ersten Welle von {id} prüft ein frischer Agent die Phase: Entwürfe, «{c}», Änderungen der Abnahme, Kriterien. Das erste kermach roadmap wave {id} antwortet «проверка фазы идёт» (Phasenprüfung läuft) — das ist kein Fehler, Schritt 10.'],
 };
-/** Строка приёмки на языке lang: перевод из SAY, нет — русский ключ; {имя} — из vars. @param {string} lang @param {string} ru @param {Record<string, string | number>} [vars] */
+/** An acceptance line in language lang: the translation from SAY, else the Russian key; {name} comes from vars. @param {string} lang @param {string} ru @param {Record<string, string | number>} [vars] */
 const tr = (lang, ru, vars = {}) => {
   const i = board.LANGS.indexOf(langOf(lang));
   const s = (i > 0 && SAY[ru] && SAY[ru][i - 1]) || ru;
   return s.replace(/\{([a-z]+)\}/g, (all, k) => (Object.hasOwn(vars, k) ? String(vars[k]) : all));
 };
-/** Слово доски на языке lang (статус, поле): внутри кода значение — русское слово. @param {string} v @param {string} lang */
+/** A board word in language lang (status, field): inside the code the value is a Russian word. @param {string} v @param {string} lang */
 const say = (v, lang) => board.say(v, langOf(lang));
 
-/** Местная дата ГГГГ-ММ-ДД. @param {Date} d */
+/** Local date YYYY-MM-DD. @param {Date} d */
 const day = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const cut = (/** @type {string} */ s, n) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
-/** Черновик карты (t1325): `draft: да` в шапке — как isDraft в main.js. @param {any} c */
+/** A draft card (t1325): the "draft" field set to yes in the header, like isDraft in main.js. @param {any} c */
 const isDraft = (c) => String((c.extra && c.extra.draft) || '').trim().toLowerCase() === 'да';
-/** Запись относится к фазе: её карта в фазе или номер карты фазы в заголовке — как decOfPhase в main.js. @param {any} d @param {Set<string>} ids */
+/** The record belongs to the phase: its card is in the phase or the phase card number is in the title, like decOfPhase in main.js. @param {any} d @param {Set<string>} ids */
 const decOfPhase = (d, ids) => (d.card ? [d.card] : String(d.title).match(/\bt\d{1,6}\b/g) || []).some((/** @type {string} */ x) => ids.has(x));
-/** Сколько номеров карт без проверяющего в строке (t1435). */
+/** How many card numbers without a checker go into a line (t1435). */
 const MAX_BARE = 15;
 /**
- * Карта «готово» без вкладки агента и без проверяющего (t1435, И4): tries: программа пишет при каждом запуске (t1440), checked: — итог проверяющего (t1330).
- * Нет обоих — карту закрыли сами (kermach roadmap close, правка файла, перенос в окне), не запуская: проверяющий зовётся только у запущенной карты.
- * served: не признак — у запущенной карты он пуст, когда записей подать было нечего. @param {any} c
+ * A "done" card without an agent tab and without a checker (t1435, I4): the program writes `tries:` at every launch (t1440), `checked:` is the checker's verdict (t1330).
+ * With neither, the card was closed by hand (kermach roadmap close, a file edit, a move in the window) without being launched: the checker is called only for a launched card.
+ * `served:` is not a sign: for a launched card it is empty when there were no records to serve. @param {any} c
  */
 const isBare = (c, recs = {}) => c.status === 'готово' && !String((c.extra && c.extra.tries) || '').trim() && !String((c.extra && c.extra.checked) || '').trim() && !(recs[c.id] && recs[c.id].grade);
-/** Проверяющий карты идёт или прерван и будет продолжен (t2186): итога в checked: ещё нет. Как gradeHeld в main.js. @param {any} rec */
+/** The card's checker is running or was interrupted and will continue (t2186): there is no verdict in checked: yet. Like gradeHeld in main.js. @param {any} rec */
 const gradeBusy = (rec) => !!(rec && rec.grade && (rec.grade.st === 'run' || rec.grade.st === 'cut'));
-/** Номер попытки по записи окна (t2186), когда tries: в карте нет: как soloTries в main.js; записи о проверке нет — 0. @param {any} rec */
+/** The attempt number from the window record (t2186) when the card has no tries:, like soloTries in main.js; no check record means 0. @param {any} rec */
 const recTries = (rec) => {
   if (!rec || !rec.grade) return 0;
   const r = Number(rec.grade.round) || 0;
   return rec.grade.st === 'back' || rec.grade.st === 'work' ? r + 1 : r;
 };
 /**
- * Записи окна о картах проекта (t2186): мешки runs и solo из settings.json и run-state.json папки данных, как roadmapBags в kermach.js; позже прочитанное главнее.
- * В режиме без вкладок («Конвейер», «Сама») tries: в карту не пишется, а проверяющий виден только здесь (grade). Нет папки или файла — пусто.
- * @param {string} project @param {string} [dataDir] папка данных плагина (plugins-data/roadmap) @returns {Record<string, any>}
+ * The window records about the project cards (t2186): the runs and solo bags from settings.json and run-state.json in the data folder, like roadmapBags in kermach.js; the later read wins.
+ * In the mode without tabs ("Conveyor", "Solo") tries: is not written into the card, and the checker is visible only here (grade). No folder or file: empty.
+ * @param {string} project @param {string} [dataDir] the plugin data folder (plugins-data/roadmap) @returns {Record<string, any>}
  */
 function recsOf(project, dataDir) {
   const dd = dataDir || dataDirOf();
@@ -149,11 +149,11 @@ function recsOf(project, dataDir) {
   return out;
 }
 /**
- * Строка «проверяющего не было» фазы для окна, отчёта и приёмки (t1435); нечего сказать — пусто.
- * Принятую фазу (status: готова) не трогаем: человек уже решил, а у фаз до t1440 tries: нет ни у одной карты — строка была бы ложной.
- * lang (t1428) — язык приёмки; окно и отчёт зовут без него — по-русски, как раньше.
- * recs (t2186) — записи окна recsOf: карта с проверяющим в записи не «без проверяющего», даже без tries: и checked:.
- * @param {any} f фаза @param {any[]} cards карты фазы @param {string} [lang] @param {Record<string, any>} [recs]
+ * The "there was no checker" line of a phase for the window, the report and the acceptance (t1435); nothing to say: empty.
+ * An accepted phase (status "done") is left alone: the person has already decided, and phases before t1440 have no tries: on any card, so the line would be false.
+ * lang (t1428) is the acceptance language; the window and the report call without it, in Russian as before.
+ * recs (t2186) are the window records from recsOf: a card with a checker in the records is not "without a checker", even without tries: and checked:.
+ * @param {any} f the phase @param {any[]} cards the phase cards @param {string} [lang] @param {Record<string, any>} [recs]
  */
 function bareLine(f, cards, lang = '', recs = {}) {
   if (f.status === 'готова') return '';
@@ -162,29 +162,29 @@ function bareLine(f, cards, lang = '', recs = {}) {
   return tr(lang, 'Проверяющего не было, фаза не принята: карт {n} из {m} закрыты без вкладки агента и без проверяющего — {v}.', { n: ids.length, m: cards.length, v: `${ids.slice(0, MAX_BARE).join(', ')}${ids.length > MAX_BARE ? ', …' : ''}` });
 }
 
-/** Последний итог проверяющего — отказ (t1641): причина из checked:, иначе пусто. Статус фазы не важен: отказ написан в карте словами, у старых фаз он тоже верен. @param {any} c */
+/** The last checker verdict is a rejection (t1641): the reason from checked:, else empty. The phase status does not matter: the rejection is written in the card in words, so it is true for old phases too. @param {any} c */
 const refusal = (c) => {
   const s = String((c.extra && c.extra.checked) || '').trim();
   return c.status === 'готово' && /^(нужна доработка|критерии не подходят)/.test(s) ? s : '';
 };
-/** Причина закрытия без файла (t1641): так поле пишет kermach roadmap close --no-file; иначе пусто. @param {any} c */
+/** The reason a card was closed without a file (t1641): the field is written so by `kermach roadmap close --no-file`; else empty. @param {any} c */
 const noFileWhy = (c) => { const m = /^Без файла, причина: ([^]*)$/.exec(String(c.fields.proof || '').trim()); return m ? m[1] : ''; };
-/** Запись о запуске фазы поверх замечаний (main.js launchNote); нет или не читается — null. @param {string} project @param {string} ph */
+/** The record of a phase launch over warnings (main.js launchNote); missing or unreadable: null. @param {string} project @param {string} ph */
 function launchOf(project, ph) {
   try {
     const v = JSON.parse(fs.readFileSync(path.join(project, '.kermach', 'grades', `launch-${ph}.json`), 'utf8'));
     return v && typeof v === 'object' ? v : null;
   } catch { return null; }
 }
-/** Папка данных плагина: из окна её передают, из команды — та же, что у kermach.js. Пусто, если не определить: своих копий тогда не сверяем. */
+/** The plugin data folder: the window passes it, from the command it is the same as in kermach.js. Empty if it cannot be found: then the own copies are not compared. */
 function dataDirOf() {
   try { return path.join(require('../../daemon/protocol.js').DATA_DIR, 'plugins-data', 'roadmap'); } catch { return ''; }
 }
 /**
- * Все замечания проекта (t1632): окно их больше не показывает, разбирает главная. Те же источники, что b.warnings в снимке доски main.js:
- * разбор файлов доски (board.js), отставшие свои копии шаблонов (t1417), сломанный проверяющий (t1419, запись окна), «Проверяющего не было» других непринятых фаз (t1435).
- * Строка этой фазы напечатана сверху — вдвойне её не показываем. Без обрезки: разбор не должен зависеть от числа строк (как заметки, t1629).
- * @param {any} b @param {any} f эта фаза; null — все фазы (команда check) @param {string} project @param {string} L @param {string} [dataDir] @returns {string[]}
+ * All warnings of the project (t1632): the window no longer shows them, the main session triages them. The same sources as b.warnings in the board snapshot of main.js:
+ * parsing of the board files (board.js), stale own copies of templates (t1417), a broken checker (t1419, a window record), "No checker" of other unaccepted phases (t1435).
+ * This phase's line is printed above, so it is not shown twice. No truncation: the triage must not depend on the number of lines (like the notes, t1629).
+ * @param {any} b @param {any} f this phase; null means all phases (the check command) @param {string} project @param {string} L @param {string} [dataDir] @returns {string[]}
  */
 function remarkLines(b, f, project, L, dataDir, recs = recsOf(project, dataDir)) {
   /** @type {{ file: string, reason: string }[]} */
@@ -202,13 +202,13 @@ function remarkLines(b, f, project, L, dataDir, recs = recsOf(project, dataDir))
   }
   return [...new Set(all.map((w) => `  ${w.file}: ${w.reason}`))];
 }
-/** Раздел замечаний в приёмке: с шагом разбора и строкой «нет». @param {any} b @param {any} f @param {string} project @param {string} L @param {string} [dataDir] @returns {string[]} */
+/** The warnings section of the acceptance: with a triage step and a "none" line. @param {any} b @param {any} f @param {string} project @param {string} L @param {string} [dataDir] @returns {string[]} */
 function warnLines(b, f, project, L, dataDir, recs) {
   const lines = remarkLines(b, f, project, L, dataDir, recs);
   return [lines.length ? tr(L, 'Замечания доски всего проекта ({n}) — разбери каждое, шаг 2:', { n: lines.length }) : tr(L, 'Замечаний доски нет — разбирать нечего.'), ...lines];
 }
 /**
- * Замечания для kermach roadmap check (t1695): те же строки, что в приёмке, на доске с фазами и без. Замечаний нет — пусто: вывод команды не меняется.
+ * The warnings for `kermach roadmap check` (t1695): the same lines as in the acceptance, on a board with phases and without. No warnings: empty, so the command output does not change.
  * @param {any} b @param {string} project @param {string} [dataDir] @returns {string[]}
  */
 function boardRemarks(b, project, dataDir) {
@@ -218,9 +218,9 @@ function boardRemarks(b, project, dataDir) {
 }
 
 /**
- * Нарушения фазы (t1641): закрыто поверх отказа, закрыто без файла, запуск поверх замечаний, карты без фазы без проверяющего. Показывает, не запрещает; чистая фаза — ни строки.
- * Даты приёмки в файле фазы нет, поэтому «после прошлой приёмки» — после последнего закрытия карт принятых фаз раньше этой: приёмка не раньше него, лишнюю карту покажем, нужную не скроем.
- * Карты без фазы — только у непринятой фазы: у старых нет tries:, строка была бы ложной (d574). Принятая фаза этим не задета: остальные признаки написаны в карте словами.
+ * The phase violations (t1641): closed over a rejection, closed without a file, a launch over warnings, cards without a phase and without a checker. It shows, it does not forbid; a clean phase gives no line.
+ * The phase file has no acceptance date, so "after the last acceptance" means after the last closing of cards of accepted phases earlier than this one: the acceptance is not earlier than it, so an extra card is shown and a needed one is not hidden.
+ * Cards without a phase count only for an unaccepted phase: old ones have no tries:, so the line would be false (d574). An accepted phase is not affected: its other signs are written in the card in words.
  * @param {any} b @param {any} f @param {any[]} own @param {string} project @param {string} L @returns {string[]}
  */
 function breaches(b, f, own, project, L, recs = {}) {
@@ -247,9 +247,9 @@ function breaches(b, f, own, project, L, recs = {}) {
 }
 
 /**
- * Итог фазы по виду проверки (t1642): сколько готовых обычных карт в какой среде, какие не видели настоящей среды, какие может проверить только человек.
- * Ревью и разведке поле не нужно, в счёт они не идут. Старая карта без поля — строка, а не ошибка. Смысл не проверяем: это работа проверяющего.
- * @param {any[]} own карты фазы @param {string} [L] язык доски @returns {string[]}
+ * The phase result by the kind of check (t1642): how many done ordinary cards in which environment, which never saw the real environment, which only a person can check.
+ * Review and recon cards do not need the field and are not counted. An old card without the field gives a line, not an error. The meaning is not checked: that is the checker's work.
+ * @param {any[]} own the phase cards @param {string} [L] the board language @returns {string[]}
  */
 function testedLines(own, L = '') {
   const done = own.filter((c) => c.status === 'готово' && c.kind === 'сделать');
@@ -268,7 +268,7 @@ function testedLines(own, L = '') {
   return out;
 }
 
-/** Строка карты для сверки: номер, пометки, заголовок, файлы. @param {any} c @param {string} [L] язык доски */
+/** A card line for the check: number, marks, title, files. @param {any} c @param {string} [L] the board language */
 function cardLine(c, L = '') {
   const marks = [isDraft(c) ? tr(L, 'черновик') : '', !String(c.fields.check || '').trim() ? tr(L, 'нет «Как проверить»', { c: say('Как проверить', L) }) : '', c.status !== 'в очереди' ? say(c.status, L) : ''].filter(Boolean);
   const files = cut(c.fields.files, 80);
@@ -276,10 +276,10 @@ function cardLine(c, L = '') {
 }
 
 /**
- * Факты доски для приёмки фазы ph. @param {any} b результат board.read @param {string} ph @param {string} project
- * @param {string} [today] ГГГГ-ММ-ДД, по умолчанию сегодня — для срока until договорённостей
- * @param {string} [dataDir] папка данных плагина: свои копии шаблонов (t1632)
- * @returns {{ lines: string[], notes?: string[], error?: string }} notes — список новых заметок, accept() печатает его после шагов (t1683)
+ * The board facts for accepting phase ph. @param {any} b the result of board.read @param {string} ph @param {string} project
+ * @param {string} [today] YYYY-MM-DD, today by default, for the until term of the agreements
+ * @param {string} [dataDir] the plugin data folder: own copies of templates (t1632)
+ * @returns {{ lines: string[], notes?: string[], error?: string }} notes is the list of new notes, accept() prints it after the steps (t1683)
  */
 function facts(b, ph, project, today = day(new Date()), dataDir = '') {
   const L = langOf(b.lang);
@@ -292,7 +292,7 @@ function facts(b, ph, project, today = day(new Date()), dataDir = '') {
   const recs = recsOf(project, dataDir);
   const bare = bareLine(f, own, L, recs);
   if (bare) out.push(bare, tr(L, 'Их работу чужими глазами не смотрел никто: скажи это человеку прямо, их «Как проверить» прогони сам.', { c: say('Как проверить', L) }));
-  // t2186: проверяющий ещё идёт — итога нет, но это не «проверяющего не было». Итог человеку — после его итога.
+  // t2186: the checker is still running, so there is no verdict, but this is not "there was no checker". The person gets the result after its verdict.
   const grading = own.filter((/** @type {any} */ c) => c.status === 'готово' && !String((c.extra && c.extra.checked) || '').trim() && gradeBusy(recs[c.id])).map((/** @type {any} */ c) => c.id);
   if (grading.length) out.push(tr(L, 'Проверяющий ещё идёт, итога нет ({n}): {v}. Принята карта — когда в её шапке есть строка checked: с итогом; дождись её у каждой, потом пиши итог человеку.', { n: grading.length, v: grading.join(', ') }));
   out.push(...breaches(b, f, own, project, L, recs));
@@ -303,7 +303,7 @@ function facts(b, ph, project, today = day(new Date()), dataDir = '') {
     out.push(tr(L, 'Скажи человеку, что фазу рано принимать. Приёмку продолжай, только если он так решил.'));
   }
   if (f.goal) out.push(`${say('Цель', L)}: ${cut(f.goal, 400)}`);
-  // t1642: итог ниже цели. Сразу за шапкой идут только нарушения: чистая фаза начинается с цели (проба t1641-accept).
+  // t1642: the result is below the goal. Right after the header go only the violations: a clean phase starts with the goal (probe t1641-accept).
   out.push(...testedLines(own, L));
   const rel =`.kermach/reports/${f.id}.md`;
   out.push(`${tr(L, 'Отчёт фазы: {v}', { v: rel })}${fs.existsSync(path.join(project, rel)) ? '' : tr(L, ' — файла нет: программа собирает его, когда все карты готовы и открыта панель «Роадмапа»')}`);
@@ -312,21 +312,21 @@ function facts(b, ph, project, today = day(new Date()), dataDir = '') {
   out.push('', f.criteria.length ? tr(L, 'Признаки готовности ({n}) — проверь каждый сам:', { n: f.criteria.length, w: crit }) : tr(L, 'Признаков готовности в файле фазы нет — спроси человека, по чему принимать фазу.', { w: crit }));
   f.criteria.forEach((/** @type {any} */ c, /** @type {number} */ i) => out.push(`  ${i + 1}. [${c.done ? 'x' : ' '}] ${c.text}`));
 
-  // Карта-ревью — последняя по номеру карта kind: ревью, как review в kermach.js (t1328).
+  // The review card is the last card by number with the review kind, like review in kermach.js (t1328).
   const rv = own.filter((/** @type {any} */ c) => c.kind === 'ревью').sort((/** @type {any} */ x, /** @type {any} */ y) => x.num - y.num).pop();
   out.push('', !rv ? tr(L, 'Карты-ревью в фазе нет: как сошлась работа соседних карт, никто не смотрел — проверь сам.')
     : rv.status === 'готово' ? tr(L, 'Ревью {id}: {v}', { id: rv.id, v: cut(rv.fields.done, 600) || '—' }) : tr(L, 'Ревью {id}: {st} — находок ещё нет.', { id: rv.id, st: say(rv.status, L) }));
 
   const ids = new Set(own.map((/** @type {any} */ c) => c.id));
-  // t1629: новая заметка фазы идёт в общий блок ниже, вдвойне её не показываем.
+  // t1629: the new phase note goes into the common block below, so it is not shown twice.
   const decs = b.decisions.filter((/** @type {any} */ d) => decOfPhase(d, ids) && board.noteState(d) !== 'новая');
   out.push('', decs.length ? tr(L, 'Записи фазы ({n}):', { n: decs.length }) : tr(L, 'Записей у карт фазы нет.'));
   for (const d of decs) out.push(`  ${d.id} (${say(d.type, L)}): ${cut(d.title, 110)}${d.card ? tr(L, ' — карта {id}', { id: d.card }) : ''}`);
 
-  // t1629: все новые заметки проекта, без обрезки: разбор не должен зависеть от их числа. Отбор и порядок — как у счётчика окна и kermach roadmap note.
+  // t1629: all new notes of the project, no truncation: the triage must not depend on their number. The selection and order are like the window counter and `kermach roadmap note`.
   const fresh = b.decisions.filter((/** @type {any} */ d) => board.noteState(d) === 'новая')
     .sort((/** @type {any} */ a, /** @type {any} */ z) => (z.date || '').localeCompare(a.date || '') || z.num - a.num);
-  // t1683: в фактах — только счётчик; сам список печатает accept() после шагов. Иначе сотни заметок сдвигают шаги в конец вывода, и при обрезке главная их не видит.
+  // t1683: the facts hold only the counter; accept() prints the list itself after the steps. Otherwise hundreds of notes push the steps to the end of the output, and when truncated the main session does not see them.
   out.push('', fresh.length ? tr(L, 'Новые заметки всего проекта ({n}): их список — в конце вывода, после шагов приёмки. Разбери все, шаг 2.', { n: fresh.length }) : tr(L, 'Новых заметок в проекте нет — разбирать нечего.'));
   /** @type {string[]} */
   const notes = [];
@@ -337,7 +337,7 @@ function facts(b, ph, project, today = day(new Date()), dataDir = '') {
 
   out.push('', ...tiers(own, L, recs));
 
-  // Сверка: не начатые карты всех других фаз, по порядку фаз на доске. «Входящие» — отдельным блоком ниже (Д5).
+  // The check: the not-started cards of all other phases, in the board phase order. "Inbox" is a separate block below (D5).
   const groups = b.phases.filter((/** @type {any} */ x) => x.id !== f.id).map((/** @type {any} */ x) => ({ head: `${x.id} «${cut(x.title, 50)}» [${say(x.status, L)}]`, ids: x.cards }));
   const idle = groups.map((g) => ({ head: g.head, cards: g.ids.map((/** @type {string} */ id) => byId.get(id)).filter((/** @type {any} */ c) => c && IDLE.includes(c.status)) })).filter((g) => g.cards.length);
   const total = idle.reduce((n, g) => n + g.cards.length, 0);
@@ -350,14 +350,14 @@ function facts(b, ph, project, today = day(new Date()), dataDir = '') {
   }
   if (shown < total) out.push(tr(L, '  … ещё {n} карт — файлы t<номер>.md в {v}', { n: total - shown, v: b.root }));
 
-  // «Входящие» (Д5): находки агентов и идеи человека. Разобрать: в следующую фазу, отменить, оставить.
+  // "Inbox" (D5): findings of agents and ideas of the person. To triage: into the next phase, cancel, keep.
   const inbox = b.inbox.map((/** @type {string} */ id) => byId.get(id)).filter((/** @type {any} */ c) => c && IDLE.includes(c.status));
   const inw = tr(L, 'Входящие');
   out.push('', inbox.length ? tr(L, '«Входящие» ({n}) — разбери каждую: в следующую фазу, отменить, оставить:', { n: inbox.length, w: inw }) : tr(L, '«Входящие» пусты — разбирать нечего.', { w: inw }));
   for (const c of inbox.slice(0, MAX_INBOX)) out.push(`${cardLine(c, L)}${c.created ? tr(L, ' (заведена {v})', { v: String(c.created).slice(0, 10) }) : ''}`);
   if (inbox.length > MAX_INBOX) out.push(tr(L, '  … ещё {n} — файлы t<номер>.md без phase: в {v}', { n: inbox.length - MAX_INBOX, v: b.root }));
 
-  // Что не проверил человек (t1644): по всем фазам и без обрезки, иначе долг снова скрыт. Открытых нет — ни строки.
+  // What the person has not checked (t1644): over all phases and without truncation, or the debt is hidden again. No open ones: no line.
   const human = b.phases.flatMap((/** @type {any} */ x) => x.human || []).filter((/** @type {any} */ h) => h.state === 'open');
   if (human.length) out.push('', tr(L, 'Не проверено человеком, все фазы ({n}) — покажи человеку на шаге 7:', { n: human.length }), ...human.map((/** @type {any} */ h) => `- ${h.id}: ${h.text}`));
 
@@ -369,10 +369,10 @@ function facts(b, ph, project, today = day(new Date()), dataDir = '') {
 }
 
 /**
- * Сводка ярусов фазы (Д10, Б7, t1440): ярус по словам карты (size.stepOf — то, что угадывают правила), с какой попытки сдана — по tries: шапки.
- * tries: программа пишет при каждом запуске (main.js у served:): счёт в мешке окна на «готово» стирается. Ярус считается по тексту карты сейчас,
- * а не в минуту запуска. Модель выбрал человек (pick: человек, model или effort в шапке) или исполнитель не claude — ярус не выбирался, в ярусы не идут.
- * @param {any[]} own карты фазы @param {string} [L] язык доски @returns {string[]}
+ * The phase tier summary (D10, B7, t1440): the tier by the card words (size.stepOf, which is what the rules guess), the attempt it was delivered on by the header tries:.
+ * The program writes tries: at every launch (main.js at served:): the count in the window bag is erased on "done". The tier is counted from the card text now,
+ * not at the launch minute. If a person chose the model (pick "human", model or effort in the header) or the executor is not claude, no tier was chosen and the card does not go into the tiers.
+ * @param {any[]} own the phase cards @param {string} [L] the board language @returns {string[]}
  */
 function tiers(own, L = '', recs = {}) {
   /** @type {Record<string, { all: number, n: string[][], none: number }>} */
@@ -384,12 +384,12 @@ function tiers(own, L = '', recs = {}) {
     if (!st) { if (String(c.agent || 'claude').trim().toLowerCase() === 'claude') human++; else other++; continue; }
     const g = by[st.tier] || (by[st.tier] = { all: 0, n: [[], [], []], none: 0 });
     g.all++;
-    // t2186: без tries: (режим без вкладок) — попытка по записи окна, как soloTries в main.js.
+    // t2186: without tries: (the mode without tabs) the attempt comes from the window record, like soloTries in main.js.
     const n = Number(String((c.extra && c.extra.tries) || '').trim()) || recTries(recs[c.id]);
     if (Number.isInteger(n) && n >= 1) g.n[Math.min(n, 3) - 1].push(c.id); else g.none++;
   }
   if (!done.length) return [tr(L, 'Ярусы карт (size.js): готовых карт в фазе нет — считать нечего.')];
-  // Номера карт со 2-й попытки и выше — по ним правят правила size.js; с 1-й — только число.
+  // Card numbers from the 2nd attempt and up: the size.js rules are fixed by them; for the 1st only the count.
   const ids = (/** @type {string[]} */ a) => (a.length ? ` (${a.slice(0, MAX_TRIED).join(', ')}${a.length > MAX_TRIED ? ', …' : ''})` : '');
   const out = [tr(L, 'Ярусы карт (size.js) — с какой попытки сданы, по строке tries: карты:')];
   for (const t of ['haiku', 'sonnet', 'opus'].filter((x) => by[x])) {
@@ -404,13 +404,13 @@ function tiers(own, L = '', recs = {}) {
 }
 
 /**
- * Действующие договорённости (Д4): подаются в каждый промпт каждой карты — как в prompt.js, без cancelled, wrong и с живым until.
- * @param {any} b @param {string} today ГГГГ-ММ-ДД @param {string} [L] язык доски @returns {string[]}
+ * The current agreements (D4): fed into every prompt of every card, as in prompt.js, without cancelled, wrong and with a live until.
+ * @param {any} b @param {string} today YYYY-MM-DD @param {string} [L] the board language @returns {string[]}
  */
 function pacts(b, today, L = '') {
   const live = b.decisions.filter((/** @type {any} */ d) => d.type === 'договорённость' && !d.cancelled && !(d.wrong && d.wrong.length) && !(d.until && d.until < today));
   if (!live.length) return [tr(L, 'Действующих договорённостей нет.')];
-  // Знаков — как строка «Договорённость (…): заголовок — текст» в части «Свежее» промпта.
+  // Characters: like the line "Agreement (…): title — text" in the "Fresh" part of the prompt.
   const chars = live.reduce((n, /** @type {any} */ d) => n + 30 + String(d.title).length + String(d.text || '').replace(/\s+/g, ' ').length, 0);
   const out = [tr(L, 'Договорённости ({n}, около {c} знаков в каждом промпте каждой карты) — сверь: устарела — cancelled:, две об одном — слить в одну:', { n: live.length, c: chars })];
   for (const d of live) out.push(`  ${d.id}${d.date ? ` (${d.date})` : ''}: ${cut(d.title, 110)}`);
@@ -418,7 +418,7 @@ function pacts(b, today, L = '') {
   return out;
 }
 
-/** Обзор проекта (Д6): есть ли, когда менялся, какие разделы. @param {string} project @param {string} [L] язык доски */
+/** The project overview (D6): whether it exists, when it changed, which sections. @param {string} project @param {string} [L] the board language */
 function overview(project, L = '') {
   const rel = '.kermach/обзор.md';
   let s;
@@ -429,8 +429,8 @@ function overview(project, L = '') {
 }
 
 /**
- * Следующая фаза (5.1) и непринятые фазы под ней (И3). Следующая — первая после ph по порядку доски, ещё не «готова».
- * Принята фаза — только status: готова; все карты готовы, а статус другой — фаза ждёт приёмки человеком. @param {any} b @param {any} f @param {string} [L] язык доски
+ * The next phase (5.1) and the unaccepted phases under it (I3). The next one is the first after ph in the board order that is not yet "done".
+ * A phase is accepted only with status "done"; all cards done with another status means the phase waits for the person's acceptance. @param {any} b @param {any} f @param {string} [L] the board language
  */
 function next(b, f, L = '') {
   const at = b.phases.indexOf(f);
@@ -442,14 +442,14 @@ function next(b, f, L = '') {
   const chk = say('Как проверить', L);
   const out = [tr(L, 'Следующая фаза: {id} «{title}» [{st}]: карт {n}{v}.', { id: nx.id, title: cut(nx.title, 60), st: say(nx.status, L), n: cs.length,
     v: `${drafts ? tr(L, ', черновиков {n}', { n: drafts }) : ''}${nocheck ? tr(L, ', без «Как проверить» {n}', { n: nocheck, c: chk }) : ''}` })];
-  // Все фазы до следующей, кроме принятых: эта фаза до «да» человека тоже среди них.
+  // All phases up to the next one except the accepted: this phase is among them too until the person says "yes".
   const before = b.phases.slice(0, b.phases.indexOf(nx)).filter((/** @type {any} */ x) => x.status !== 'готова');
   const why = (/** @type {any} */ x) => {
     const left = x.cards.filter((/** @type {string} */ id) => (byId.get(id) || {}).status !== 'готово').length;
     return `${x.id}${x.id === f.id ? tr(L, ' (эта)') : ''} — ${left ? tr(L, 'не готовы карт {n}', { n: left }) : x.cards.length ? tr(L, 'все карты готовы, ждёт приёмки') : tr(L, 'карт нет')}`;
   };
   if (before.length) out.push(tr(L, 'Не приняты: {v}. {id} пойдёт поверх непринятых — без «да» человека запуск только с этим предупреждением.', { v: before.map(why).join('; '), id: nx.id }));
-  // t1439: первая волна фазы после законченной предыдущей сначала зовёт свежего проверяющего фазы (main.js phaseGate) — шаг 10 инструкции.
+  // t1439: the first wave of a phase after the finished previous one first calls a fresh phase checker (main.js phaseGate): step 10 of the instruction.
   if (cs.length && cs.every((/** @type {any} */ c) => ['в очереди', 'пауза'].includes(c.status))) {
     out.push(tr(L, 'Перед первой волной {id} свежий агент проверит фазу: черновики, «Как проверить», правки приёмки, признаки. Первый kermach roadmap wave {id} ответит «проверка фазы идёт» — это не ошибка, шаг 10.', { id: nx.id, c: chk }));
   }
@@ -457,8 +457,8 @@ function next(b, f, L = '') {
 }
 
 /**
- * Инструкция из accept.md: всё после строки первого «## », с подстановками.
- * lang (t1428) — язык доски: accept.uk.md и т. п. рядом; перевода нет — русский accept.md. {язык} — название языка.
+ * The instruction from accept.md: everything after the first "## " line, with substitutions.
+ * lang (t1428) is the board language: accept.uk.md etc. next to it; no translation means the Russian accept.md. The language-name placeholder is filled with the language name.
  * @param {Record<string, string>} vars @param {string} [lang]
  */
 function instruction(vars, lang = '') {
@@ -473,14 +473,14 @@ function instruction(vars, lang = '') {
 }
 
 /**
- * Вывод kermach roadmap accept fN: факты и инструкция. Ошибка (нет фазы) — { error }.
- * @param {any} b результат board.read @param {string} ph @param {string} project @param {{ dataDir?: string }} [opts] окно передаёт свою папку данных @returns {{ text: string } | { error: string }}
+ * The output of `kermach roadmap accept fN`: the facts and the instruction. An error (no phase) is { error }.
+ * @param {any} b the result of board.read @param {string} ph @param {string} project @param {{ dataDir?: string }} [opts] the window passes its data folder @returns {{ text: string } | { error: string }}
  */
 function accept(b, ph, project, opts = {}) {
   const r = facts(b, ph, project, undefined, opts.dataDir);
   if (r.error) return { error: r.error };
   const text = instruction({ 'фаза': ph, 'отчёт': `.kermach/reports/${ph}.md`, 'папка': b.root + path.sep }, b.lang);
-  // t1683: список новых заметок — после шагов: длина списка не сдвигает шаги.
+  // t1683: the list of new notes goes after the steps: its length does not move the steps.
   const notes = r.notes && r.notes.length ? `\n${r.notes.join('\n')}\n` : '';
   return { text: `${r.lines.join('\n')}\n\n${text}\n${notes}` };
 }

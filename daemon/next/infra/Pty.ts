@@ -11,26 +11,26 @@ export interface PtySpawn {
   readonly rows: number;
   readonly cwd: string;
   readonly env: Record<string, string | undefined>;
-  /** Для строк журнала: номер вкладки. */
+  /** For journal lines: the number of the tab. */
   readonly sid: string;
 }
 
 export interface PtyHandle {
-  /** Номер корня: 0, пока node-pty его не узнал (1.2 — после подключения потока вывода, t909). */
+  /** The number of the root: 0 until node-pty has learned it (in 1.2 — after the output stream is connected, t909). */
   readonly pid: number;
   /**
-   * Процесс вышел. node-pty с conpty.dll знает код выхода сразу, а событие exit шлёт, когда дочитан вывод, — через
-   * ~60 мс. Открытого признака нет — смотрим код выхода у агента node-pty.
+   * The process has exited. node-pty with conpty.dll knows the exit code at once, but sends the exit event when the output has been read to the end — about
+   * 60 ms later. There is no public flag — we look at the exit code of the node-pty agent.
    */
   readonly exited: boolean;
-  /** Номер корня и время, когда он стал виден (own-root.js whenPid): верхняя граница окна сверки (t141). */
+  /** The number of the root and the time it became visible (own-root.js whenPid): the upper bound of the check window (t141). */
   readonly pidReady: Promise<{ pid: number; at: number }>;
   readonly write: (d: string) => void;
   readonly resize: (cols: number, rows: number) => void;
-  /** Закрыть консоль. */
+  /** Close the console. */
   readonly kill: () => void;
   readonly onData: (cb: (d: string) => void) => void;
-  /** Выход процесса. Остатки node-pty (поток вывода, сокет ввода) к этому времени закрыты. */
+  /** The exit of the process. The leftovers of node-pty (the output stream, the input socket) are closed by then. */
   readonly onExit: (cb: (code: number) => void) => void;
 }
 
@@ -41,8 +41,8 @@ export interface PtyApi {
 export class Pty extends Context.Service<Pty, PtyApi>()('kermach/Pty') {}
 
 /**
- * node-pty 1.2 на Windows держит у вышедшего терминала поток-рабочий вывода и сокет ввода (t1752): по одному на каждый
- * закрытый терминал, пока жив демон. Закрываем сами, когда терминал вышел.
+ * On Windows node-pty 1.2 keeps the output worker thread and the input socket of an exited terminal (t1752): one of each for every
+ * closed terminal while the daemon lives. We close them ourselves when the terminal has exited.
  */
 function releasePty(p: any, sid: string, log: LogFn): void {
   const agent = p && p._agent;
@@ -61,7 +61,7 @@ function releasePty(p: any, sid: string, log: LogFn): void {
   }
 }
 
-/** Настоящий терминал: модуль node-pty и whenPid из own-root.js. */
+/** The real terminal: the node-pty module and whenPid from own-root.js. */
 export function livePty(o: {
   readonly mod: any;
   readonly log: LogFn;
@@ -78,10 +78,10 @@ export function livePty(o: {
         env: s.env,
         useConptyDll: true,
       });
-      // До подписок домена: whenPid сам слушает выход, пока номера нет.
+      // Before the subscriptions of the domain: whenPid itself listens for the exit while there is no number.
       const pidReady = o.whenPid(p);
-      // Запись в pty асинхронная: ввод в процесс, который как раз выходит, даёт «write EAGAIN» на сокете ввода —
-      // без слушателя это необработанная ошибка демона.
+      // Writing to the pty is asynchronous: input to a process that is just exiting gives "write EAGAIN" on the input socket —
+      // without a listener that is an unhandled error of the daemon.
       const input = p._agent?.inSocket;
       if (input) input.on('error', (e: any) => log(`терминал ${s.sid}: ввод не дошёл (${e.code || e.message})`));
       return {

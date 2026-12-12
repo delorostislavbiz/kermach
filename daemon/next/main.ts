@@ -1,8 +1,8 @@
 // Daemon on Effect (plan 7, plan 03 S3) — entry point, bundled to dist/daemon-next.cjs.
-// What stays here and nowhere else: the log before anything else (the `упал: …` line, t1456), loading the native
+// What stays here and nowhere else: the log before anything else (the journal line that the daemon crashed, t1456), loading the native
 // modules after the log, the handler of unhandled errors, the real services (`DaemonLive`) and leaving the process.
 // The daemon itself is the program of Daemon.ts.
-// The first import, before daemon/protocol.js is loaded: the channel of the command line and «упал» when the channel
+// The first import, before daemon/protocol.js is loaded: the channel of the command line and the line that the daemon crashed, when the channel
 // cannot be told (D-012).
 import './infra/channel-first.ts';
 import path from 'node:path';
@@ -31,14 +31,14 @@ import { TabRuntimes, makeTabRuntime } from './domain/TabRuntime.ts';
 const { PROTOCOL_VERSION, PIPE, LEGACY_PIPE, DATA_DIR, KEY_FILE, lineReader, frame } = protocol;
 const LOG_FILE = path.join(DATA_DIR, 'logs', 'daemon.log');
 const SESSIONS_FILE = path.join(DATA_DIR, 'sessions.json');
-// Обёртки строки состояния Claude и хука Codex — отдельные файлы: их запускают Claude и Codex командой node <файл>.
-// Лежат в папке daemon рядом с папкой сборки (dist/daemon-next.cjs → daemon/); у прежнего демона — его же папка.
+// The wrappers of the Claude status line and of the Codex hook are separate files: Claude and Codex start them with the command node <file>.
+// They lie in the daemon folder next to the build folder (dist/daemon-next.cjs → daemon/); for the previous daemon it is its own folder.
 const SCRIPTS = path.resolve(path.dirname(process.argv[1] || ''), '..', 'daemon');
 
 const log: LogFn = openLog(LOG_FILE);
 const tree = liveProcessTree(log);
 
-// Необработанная ошибка (t1456) — в журнал: stderr демона никто не читает. Строку «упал: …» окно показывает человеку.
+// An unhandled error (t1456) goes to the journal: nobody reads the stderr of the daemon. The window shows the "crashed" line to the person.
 function startFail(err: unknown): never {
   const e = err as { stack?: string; message?: string } | undefined;
   log(`необработанная ошибка: ${(e && e.stack) || err}`);
@@ -47,8 +47,8 @@ function startFail(err: unknown): never {
 }
 process.on('uncaughtException', startFail);
 
-// Модули с собственным кодом — после журнала (t1456): установщики 1.0.0 и 1.0.1 вышли без node_modules,
-// и require('node-pty') ронял демона раньше первой строки журнала. Поэтому не import, а require после openLog.
+// The modules with native code load after the journal (t1456): the installers 1.0.0 and 1.0.1 shipped without node_modules,
+// and require('node-pty') dropped the daemon before the first journal line. So it is a require after openLog, not an import.
 const load = createRequire(process.argv[1] || path.join(process.cwd(), 'daemon-next.cjs'));
 function need<T>(name: string, get: () => T): T {
   try {
@@ -70,7 +70,7 @@ const screens = liveScreens({
 const hookToken = crypto.randomBytes(32).toString('hex');
 const DaemonLive = Layer.mergeAll(
   Layer.succeed(Log, { log }),
-  // Настройки из окружения — infra/Config.ts.
+  // The settings from the environment — infra/Config.ts.
   Layer.succeed(
     DaemonConfig,
     readConfig((k) => platform.envOf(process.env, k)),
@@ -84,7 +84,7 @@ const DaemonLive = Layer.mergeAll(
       scripts: SCRIPTS,
       key: crypto.randomBytes(32).toString('hex'),
       hookToken,
-      // Авария в одной команде не должна закрыть все терминалы с агентами. Обработчик запуска (startFail) больше не нужен.
+      // A failure in one command must not close all the terminals with agents. The start handler (startFail) is not needed any more.
       serving: () => {
         process.removeListener('uncaughtException', startFail);
         process.on('uncaughtException', (e) => log(`необработанная ошибка: ${e.stack || e}`));
@@ -117,7 +117,7 @@ Effect.runFork(
       Effect.sync(() => {
         // 1 — the key of the channel could not be written (D-013): the line is in the log, the pipe is freed.
         if (Exit.isSuccess(exit)) process.exit(exit.value);
-        // The error itself, as legacy gives it to `startFail`: «упал: <its message>» is what the window shows.
+        // The error itself, as legacy gives it to `startFail`: the crashed line with its message is what the window shows.
         startFail(Cause.squash(exit.cause));
       }),
     ),

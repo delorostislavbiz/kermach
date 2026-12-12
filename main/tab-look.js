@@ -1,45 +1,45 @@
 // @ts-check
-// Вид вкладки, её имя на ярлыке, цвет и значок (t645). Вынесено из terminals.js: то же имя нужно уведомлению (sound.js, notify.js).
-// agents.js (с electron и настройками) — при первом вопросе о виде агента: sound.js грузят и проверки под Node с подменами (t338).
+// A tab's kind, its label name, colour and icon (t645). Moved out of terminals.js: the notification needs the same name (sound.js, notify.js).
+// agents.js (which pulls in electron and settings) is loaded at the first question about an agent's kind: probes under Node with stubs load sound.js too (t338).
 
 /** @returns {typeof import('./agents')} */
 const agents = () => require('./agents');
 
-/** Что ставится новой вкладке. Цвета — из палитры макета. */
+/** What a new tab gets. The colours come from the layout palette. */
 const KINDS = /** @type {const} */ ({
   claude: { title: 'Claude', color: '#2091F6', icon: 'bot' },
   codex: { title: 'Codex', color: '#ECA855', icon: 'cpu' },
   shell: { title: 'Терминал', color: '#8D91A5', icon: 'terminal' },
-  // Claude на кредитах API (t1357): имя без «Claude Code» — так требуют правила Anthropic для сторонних программ (ТЗ).
+  // Claude on API credits (t1357): the name does not contain "Claude Code", as Anthropic's rules for third-party programs require (the spec).
   credits: { title: 'Claude Agent · кредиты', color: '#20A98C', icon: 'bot' },
 });
 
 /**
- * Агент из системы (t183): вид 'agent:<id>', id — из каталога main\agents.js, кроме Claude и Codex. Нет такого — пусто.
+ * A system agent (t183): the kind 'agent:<id>', the id from the catalog main\agents.js, except Claude and Codex. If there is none, empty.
  * @param {unknown} kind
  */
 const agentOf = (kind) => (typeof kind === 'string' && kind.startsWith('agent:') ? agents().extra(kind.slice(6)) : null);
 
-/** Имя, цвет и значок новой вкладки по виду: свои виды — из KINDS, агенты из системы — из каталога. @param {string} kind */
+/** The name, colour and icon of a new tab by kind: our own kinds from KINDS, system agents from the catalog. @param {string} kind */
 function lookOf(kind) {
   const a = agentOf(kind);
   if (a) return { title: a.title, ...agents().LOOK };
   return KINDS[/** @type {keyof typeof KINDS} */ (kind)] || KINDS.shell;
 }
 
-/** Вид вкладки по терминалу демона. Старые терминалы без цвета и значка получают их по виду. Агента нет в каталоге — «Терминал». @param {any} s */
+/** The tab kind from a daemon terminal. Old terminals without a colour and an icon get them by kind. If the agent is not in the catalog, it is the Terminal kind. @param {any} s */
 function kindOf(s) {
   const k = s.meta && s.meta.kind;
   return k === 'claude' || k === 'codex' || k === 'credits' || agentOf(k) ? k : 'shell';
 }
 
-/** Заголовок, который Claude пишет до первого вопроса, — не тема: вкладки остаются «Claude», «Claude 2». */
+/** The title Claude writes before the first question is not a topic: tabs stay "Claude", "Claude 2". */
 const NO_TOPIC = new Set(['Claude Code']);
 
 /**
- * Имя вкладки на экране. У Claude — тема разговора из заголовка терминала (autoTitle от демона), пока имя не дали вручную.
- * У Codex и «Терминала» — своё имя: их заголовки не проверялись, а PowerShell пишет туда своё.
- * Старый демон (этап 1) autoTitle не знает — тогда своё имя и у Claude.
+ * The tab name on screen. For Claude it is the conversation topic from the terminal title (autoTitle from the daemon), until a name is given by hand.
+ * Codex and the Terminal use their own name: their titles were not checked, and PowerShell writes its own there.
+ * An old daemon (stage 1) does not know autoTitle, so Claude gets its own name too.
  * @param {any} s
  */
 function shownTitle(s) {
@@ -47,10 +47,10 @@ function shownTitle(s) {
   return kindOf(s) === 'claude' && !s.titleManual && s.autoTitle && !NO_TOPIC.has(s.autoTitle) ? s.autoTitle : own;
 }
 
-// ——— Свои иконки вкладок (t2117) ———
-// Файл <папка данных>\tab-icons.json: [{ id, name, vb, body }]. body — уже очищенная разметка (renderer\icons.js cleanSvg);
-// при чтении файла и при добавлении разбор идёт заново: окно присылает сырой текст файла, главный процесс сам решает, что сохранить.
-// Принятые иконки попадают в GRID этого процесса (setOwn) — по нему projects.checkLook пропускает значок вкладки и проекта.
+// ——— Custom tab icons (t2117) ———
+// The file <data folder>\tab-icons.json: [{ id, name, vb, body }]. body is already sanitized markup (renderer\icons.js cleanSvg);
+// when the file is read and when an icon is added, parsing runs again: the window sends the raw file text and the main process decides what to save.
+// Accepted icons go into this process's GRID (setOwn), and projects.checkLook uses it to let a tab's or a project's icon through.
 
 /** @type {string} */
 let iconsFile = '';
@@ -65,7 +65,7 @@ function readIcons() {
   return listIcons(Array.isArray(raw) ? raw : []);
 }
 
-/** Через тот же разбор, что в окне: в ответе только то, что прошло. @param {any[]} raw */
+/** Through the same parsing as in the window: the result holds only what passed. @param {any[]} raw */
 function listIcons(raw) {
   const Icons = require('../renderer/icons');
   const ids = Icons.setOwn(raw);
@@ -81,7 +81,7 @@ function writeIcons(list) {
 }
 
 /**
- * Добавить иконку из текста файла .svg. Ответ { id, list } или { error: 'big' | 'bad' | 'empty' | 'many' }.
+ * Add an icon from the text of an .svg file. The reply is { id, list } or { error: 'big' | 'bad' | 'empty' | 'many' }.
  * @param {unknown} text @param {unknown} name
  */
 function addIcon(text, name) {
@@ -112,13 +112,13 @@ function removeIcon(id) {
 }
 
 /**
- * Каналы окна: tabIcons:list (синхронно), tabIcons:add, tabIcons:remove; после правки всем окнам — tabIcons:changed.
- * Electron — только здесь: модуль грузят и проверки под Node.
+ * Window channels: tabIcons:list (synchronous), tabIcons:add, tabIcons:remove; after a change, tabIcons:changed goes to all windows.
+ * Electron is used only here: probes under Node load the module too.
  * @param {{ dataDir: string, log: (m: string) => void }} o
  */
 function initIcons(o) {
-  // Один раз на процесс (t2124): зовут main.js и register окон «Проекты» и проекта. Окно с preload.cjs без обработчика
-  // tabIcons:list зависает на sendSync после перезагрузки страницы — поэтому окно само ставит обработчик, а не надеется на main.js.
+  // Once per process (t2124): main.js and the register of the Projects and project windows call it. A window with preload.cjs and no handler for
+  // tabIcons:list hangs on sendSync after the page reloads, so the window sets the handler itself instead of relying on main.js.
   if (iconsFile) return;
   const { ipcMain, BrowserWindow } = require('electron');
   const sender = require('./sender');

@@ -12,11 +12,11 @@ export interface ScreenOpts {
   readonly cols: number;
   readonly rows: number;
   readonly scrollback: number;
-  /** Программа сменила заголовок (OSC 0/2). */
+  /** The program changed the title (OSC 0/2). */
   readonly onTitle: (title: string) => void;
-  /** OSC 9: уведомление агента. Ответ true — последовательность обработана. */
+  /** OSC 9: a notification of the agent. Returning true means the sequence was handled. */
   readonly onOsc9: (data: string) => boolean;
-  /** Буфер прокрутился. onScroll xterm срабатывает и при смене буфера, поэтому — сама прокрутка буфера. */
+  /** The buffer scrolled. The xterm onScroll also fires when the buffer is switched, so this hooks the scrolling of the buffer itself. */
   readonly onScroll: () => void;
   /** The journal of the daemon: a failure while the size is changed. */
   readonly log: (line: string) => void;
@@ -56,14 +56,14 @@ export const withoutEmptyTail = (rows: string[]): string[] => {
 };
 
 export interface ScreenApi {
-  /** Терминал xterm headless. For this file and for the harnesses of the tests; a tab uses the operations below. */
+  /** The xterm headless terminal. For this file and for the harnesses of the tests; a tab uses the operations below. */
   readonly term: any;
   /** Output of the program: parsed later, in the order it was written; the followers get it now. */
   readonly write: (d: string) => void;
   /**
-   * Подписать: снимок экрана, следом — всё, что пришло после снимка. Копия экрана разбирает вывод не сразу, поэтому
-   * снимок снимается в колбэке пустой записи: к этому моменту разобран ровно весь вывод, пришедший до подписки, а
-   * более поздний придержан. No chunk is in both, none is lost. `key` — who subscribes: a second subscription of
+   * Subscribe: a snapshot of the screen, then everything that arrived after the snapshot. The screen copy does not parse output at once, so
+   * the snapshot is taken in the callback of an empty write: by then exactly all the output that came before the subscription has been parsed, and any
+   * later output is held. No chunk is in both, none is lost. `key` — who subscribes: a second subscription of
    * the same key replaces the first.
    */
   readonly subscribe: (key: unknown, follower: ScreenFollower) => void;
@@ -90,9 +90,9 @@ export interface ScreenApi {
   /** The alternate screen is shown and the scroll region is the whole screen. */
   readonly altFull: () => boolean;
   /**
-   * Снимок экрана с цветами. addon-serialize не сохраняет область прокрутки (DECSTBM) и сохранённый курсор (DECSC): Claude
-   * с областью прокрутки после повторного открытия окна прокручивал весь экран, рамка поля ввода уезжала (t465).
-   * Дописываем их сами, курсор — обратно на место: DECSTBM уводит его в начало.
+   * A snapshot of the screen with colours. addon-serialize does not keep the scroll region (DECSTBM) or the saved cursor (DECSC): a Claude
+   * with a scroll region scrolled the whole screen after the window was reopened, and the frame of the input box moved away (t465).
+   * We append them ourselves and put the cursor back in its place: DECSTBM moves it to the start.
    */
   readonly snapshot: () => string;
   /** The tab is over: the copy of the screen is given up. */
@@ -105,7 +105,7 @@ export interface ScreensApi {
 
 export class Screens extends Context.Service<Screens, ScreensApi>()('kermach/Screens') {}
 
-/** Настоящий экран: модули @xterm/headless, addon-unicode11, addon-serialize. */
+/** The real screen: the modules @xterm/headless, addon-unicode11, addon-serialize. */
 export function liveScreens(mods: {
   readonly Terminal: any;
   readonly Unicode11Addon: any;
@@ -113,7 +113,7 @@ export function liveScreens(mods: {
 }): ScreensApi {
   return {
     make: (o) => {
-      // reflowCursorLine — как у окна (t448).
+      // reflowCursorLine — as in the window (t448).
       const term = new mods.Terminal({
         cols: o.cols,
         rows: o.rows,
@@ -150,24 +150,24 @@ export function liveScreens(mods: {
         const region = b.scrollTop !== 0 || b.scrollBottom !== term.rows - 1;
         const saved = b.savedX !== 0 || b.savedY !== 0;
         if (!region && !saved) return s;
-        // Позиции ниже — от верха экрана: на время добавки режим origin выключен.
+        // The positions below count from the top of the screen: origin mode is switched off while the addition is written.
         if (origin) s += '\x1b[?6l';
         if (saved) s += `\x1b[${b.savedY + 1};${b.savedX + 1}H\x1b7`;
         if (region) s += `\x1b[${b.scrollTop + 1};${b.scrollBottom + 1}r`;
-        // Включение origin тоже уводит курсор — в начало области, и строки дальше считаются от её верха.
+        // Switching origin on also moves the cursor — to the start of the region, and the rows after that count from its top.
         if (origin) s += `\x1b[?6h\x1b[${b.y - b.scrollTop + 1};${b.x + 1}H`;
         else s += `\x1b[${b.y + 1};${b.x + 1}H`;
         return s;
       };
-      /** Подписчики на вывод. held — придержанный вывод, пока готовится снимок; null — вывод идёт сразу. */
+      /** The subscribers to the output. held is the output held back while the snapshot is prepared; null — the output goes at once. */
       const subs = new Map<unknown, { held: string[] | null; id: number; follower: ScreenFollower }>();
       let seq = 0;
-      /** Снимок подписчику — вторым проходом очереди. */
+      /** The snapshot for a subscriber — in the second pass of the queue. */
       const hand = (key: unknown, id: number, follower: ScreenFollower): void => {
         const sub = subs.get(key);
         if (!sub || sub.id !== id) return follower.cancelled();
         let taken = false;
-        // Бросок здесь остановил бы копию экрана вкладки навсегда (t633): что случилось, узнаёт подписчик.
+        // A throw here would stop the screen copy of the tab for good (t633): the subscriber is told what happened.
         try {
           follower.snapshot(snapshot());
           taken = true;
@@ -191,9 +191,9 @@ export function liveScreens(mods: {
         subscribe: (key, follower) => {
           const id = ++seq;
           subs.set(key, { held: [], id, follower });
-          // Два прохода очереди (t465): подписка с новым размером зовёт resize, keepCursor ставит курсор записью ESC в
-          // term, и эта запись встаёт в очередь после первого прохода. Придержанное до первого прохода разобрано к
-          // снимку — в снимок оно попадёт, повторять его нельзя.
+          // Two passes of the queue (t465): a subscription with a new size calls resize, keepCursor sets the cursor by writing ESC into
+          // term, and that write joins the queue after the first pass. What was held before the first pass is parsed by the
+          // time of the snapshot — it gets into the snapshot, so it must not be repeated.
           after(() => {
             const first = subs.get(key);
             if (first && first.id === id) first.held = [];
@@ -205,7 +205,7 @@ export function liveScreens(mods: {
         followers: () => subs.size,
         read: (format, done, failed) =>
           after(() => {
-            // Бросок здесь остановил бы копию экрана вкладки навсегда (t633).
+            // A throw here would stop the screen copy of the tab for good (t633).
             let text: string;
             try {
               text = format === 'ansi' ? snapshot() : withoutEmptyTail(lines()).join('\n');

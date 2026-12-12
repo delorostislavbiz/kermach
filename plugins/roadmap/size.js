@@ -1,15 +1,15 @@
-// size.js — ярус сложности карты по её тексту, без модели (t1045, внедрение t1046).
-// Плагин зовёт tierOf(card): карта с пустыми model и effort у исполнителя claude получает ступень лестницы по ярусу
-// (main.js nextOf — запуск и строка «следующий запуск» в окне; prompt.js — строка советника у яруса sonnet).
-// Считается при запуске, не при заведении: kermach roadmap new t и кнопка окна создают карту с полями «—»,
-// по одному заголовку ярус был бы ложным (t1046 сама получила sonnet по 108 знакам заголовка).
-// Проверка на истории (225 карт из брифов, 22 возврата) — spikes\t1045-size\validate.js, итог run5.txt.
-// Вход size(text): файл карты «Роадмапа» (t<N>.md), бриф старого образца (### tNN — … / - verify: / - Заметка:)
-// или бриф нового образца (# Бриф tNN: … / ## Карточка / ## Зона / ## verify по пунктам).
-// Выход: { tier: 'haiku'|'sonnet'|'opus', why: [...], f: {признаки} }.
-// Правило: мало данных → ярус выше. Ложный opus стоит токены, ложный sonnet — качество (t1042: t803).
-// haiku автоматически не ставится: на истории под подсказку попала 1 карта, и та не навигация (t815).
-// Ярус haiku — подсказка в note, модель sonnet; haiku ставит человек (pick: человек).
+// size.js: the complexity tier of a card from its text, without a model (t1045, rollout t1046).
+// The plugin calls tierOf(card): a card with empty model and effort for a claude executor gets a ladder step by tier
+// (main.js nextOf for the launch and the "next launch" line in the window; prompt.js for the advisor line of the sonnet tier).
+// It is counted at launch, not at creation: `kermach roadmap new t` and the window button create a card with empty fields,
+// and the tier by the title alone would be false (t1046 itself got sonnet from a 108-character title).
+// Checked on history (225 cards from briefs, 22 returns): spikes\t1045-size\validate.js, result run5.txt.
+// Input size(text): a Roadmap card file (t<N>.md), a brief of the old form (### tNN — … / - verify: / - Note:)
+// or a brief of the new form (# Brief tNN: … / ## Card / ## Zone / ## verify by items).
+// Output: { tier: 'haiku'|'sonnet'|'opus', why: [...], f: {signs} }.
+// Rule: little data means the higher tier. A false opus costs tokens, a false sonnet costs quality (t1042: t803).
+// haiku is not set automatically: on history only 1 card fit the hint, and it was not navigation (t815).
+// The haiku tier is a hint in note, the model is sonnet; haiku is set by a person (pick: human).
 'use strict';
 const fs = require('fs');
 
@@ -17,16 +17,16 @@ const RE = {
   file: /[\p{L}\p{N}_.\-\\/]+\.(?:js|mjs|cjs|ts|md|json|ps1|py|html|css|sh|cmd|txt|yml|yaml)\b/gu,
   src: /\bsrc[\\/]/,
   line: /\.(?:js|mjs|cjs|py|ts|css|html):\d+/,
-  // причина неизвестна или поведение плавающее
+  // the cause is unknown or the behavior floats
   cause: /причин|почему|не работает|не срабатывает|падает|виснет|зависает|висит|теряет|теряется|гонк|иногда|раз из \d|случайн|нестабильн|плавающ|не всегда|разобраться|выяснить|найти, (?:где|что|почему)|диагност/i,
-  // жесты, фокус, порядок событий, время — смысловые ошибки, которые Sonnet сдаёт (t803)
+  // gestures, focus, event order, time: meaning errors that Sonnet hands in (t803)
   ui: /жест|перетаск|drag|drop|мыш[ьи]|курсор|фокус|клавиш|горяч|Esc\b|прокрут|скролл|тайминг|таймаут|порядок событий|события|анимац|отрисов|перерисов|мигает|фокус/i,
-  // архитектура, развилка, протокол, демон
+  // architecture, a fork, a protocol, the daemon
   arch: /архитектур|спорн|развилк|как устроить|протокол|формат сообщени|переписк|демон|pty|перезапуск|переживает|миграц|совместим|сжати[ея] контекста|хук/i,
-  // прод, деньги, необратимое
+  // production, money, the irreversible
   prod: /прод\b|боев|оплат|платёж|рассылк|необратим|перезапис|бэкап|удал(?:ить|ение) (?:данных|базы|папк|файлов)|реестр|settings\.json|app\\|\bв app\b|перенос в app|apply\b/i,
   bigVerify: 4,
-  // навигация и механика без смысла: найти, собрать, перенести, снимок, замер, список
+  // navigation and mechanics without meaning: find, collect, move, snapshot, measure, list
   nav: /^(?:найти|собрать|перенести|переименовать|скопировать|снять снимок|замерить|посчитать|сосчитать|выгрузить|сверить|свести|пересчитать|обновить список|перечислить|где лежит|какие файлы|сколько)(?=[\s,:.;—«(]|$)/i,
   navAny: /\b(?:найти|собрать список|перенести файл|переименовать|снимок экрана|замер|посчитать|выгрузить|сверить|перечислить)/i,
   research: /исследов|разведк|изучить|сравнить|как у орки|как в орке|как устроен|прочитать и|обзор|документац|вопрос[ыа]? к|ревью|проверить гипотез/i,
@@ -37,13 +37,13 @@ function parse(text) {
   const out = { title: '', what: '', notes: '', files: '', verify: '', kind: '', depends: '', why: '', hint: '' };
   const fm = text.match(/^---\n([\s\S]*?)\n---/);
   if (fm) {
-    // карта «Роадмапа»
+    // a Roadmap card
     const head = {};
     for (const l of fm[1].split('\n')) { const i = l.indexOf(':'); if (i > 0) head[l.slice(0, i).trim()] = l.slice(i + 1).trim(); }
     out.kind = head.kind || 'сделать'; out.depends = head.depends || ''; out.hint = [head.model, head.effort].filter(Boolean).join(' ');
     const body = text.slice(fm[0].length);
     out.title = (body.match(/^# (.*)$/m) || [, ''])[1];
-    // t1580: конец поля — (?![\s\S]), не «$»: с флагом m «$» — конец первой строки, поле обрезалось (и в sec ниже)
+    // t1580: the end of the field is (?![\s\S]), not "$": with the m flag "$" is the end of the first line, and the field was cut off (in sec below too)
     const field = (name) => { const m = body.match(new RegExp('^' + name + ':\\s*([\\s\\S]*?)(?=\\n(?:Что сделать|Зачем|Файлы|Как проверить|Особые указания|Что сделано|Доказательство):|\\n\\n|\\n#|(?![\\s\\S]))', 'm')); return m ? m[1].trim() : ''; };
     out.what = field('Что сделать'); out.why = field('Зачем'); out.files = field('Файлы'); out.verify = field('Как проверить'); out.notes = field('Особые указания');
     return out;
@@ -69,7 +69,7 @@ function parse(text) {
   return out;
 }
 
-/** Поле с текстом: прочерк «—» — то же, что пусто. @param {string} s */
+/** A text field: the dash "—" is the same as empty. @param {string} s */
 const blank = (s) => (/^[—–-]?$/.test(String(s || '').trim()) ? '' : String(s).trim());
 
 function features(c) {
@@ -79,7 +79,7 @@ function features(c) {
   const verifyItems = c.verify ? c.verify.split(/\n|;/).filter(s => s.trim().length > 8).length : 0;
   return {
     chars: core.replace(/\s+/g, ' ').length,
-    // поля карты не заполнены (создана и не описана): «Что сделать», «Файлы», «Как проверить» пустые или «—»
+    // the card fields are not filled (created but not described): "What to do", "Files", "How to check" are empty or "—"
     empty: !blank(c.what) && !blank(c.files) && !blank(c.verify),
     files: files.size,
     src: RE.src.test(all),
@@ -121,7 +121,7 @@ function size(text) {
 
 function sizeFile(p) { return size(fs.readFileSync(p, 'utf8')); }
 
-/** Модель и усилие яруса: ярус haiku — sonnet низкое с подсказкой, haiku ставит человек. */
+/** Model and effort of a tier: the haiku tier is sonnet low with a hint, haiku is set by a person. */
 const STEP = {
   haiku: { model: 'sonnet', effort: 'низкое' },
   sonnet: { model: 'sonnet', effort: 'низкое' },
@@ -129,9 +129,9 @@ const STEP = {
 };
 
 /**
- * Ярус карты доски (объект из board.read): по заголовку, полям «Что сделать», «Зачем», «Файлы», «Как проверить», «Особые указания», kind и depends.
+ * The tier of a board card (an object from board.read): by the title, the fields "What to do", "Why", "Files", "How to check", "Special instructions", kind and depends.
  * @param {{ title?: string, kind?: string, depends?: string[], fields?: Record<string, string> }} card
- * @returns {{ tier: 'haiku' | 'sonnet' | 'opus', model: string, effort: string, why: string, hint: string }} why — причины одной строкой; hint — подсказка «можно haiku» или пусто
+ * @returns {{ tier: 'haiku' | 'sonnet' | 'opus', model: string, effort: string, why: string, hint: string }} why is the reasons in one line; hint is the "haiku is possible" hint or empty
  */
 function tierOf(card) {
   const fl = card.fields || {};
@@ -145,8 +145,8 @@ function tierOf(card) {
 }
 
 /**
- * Ступень запуска по ярусу, когда модель не выбрана: агент claude (или пусто), model и effort карты пусты, pick не «человек».
- * Иначе null — берутся поля карты. @param {any} card карта доски
+ * The launch step by tier when no model is chosen: the claude agent (or empty), card model and effort are empty, pick is not "human".
+ * Otherwise null: the card fields are used. @param {any} card a board card
  * @returns {ReturnType<typeof tierOf> | null}
  */
 function stepOf(card) {

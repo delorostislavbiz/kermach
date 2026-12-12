@@ -1,12 +1,12 @@
 // @ts-check
-// Лимиты Command Code (t1738): GET https://api.commandcode.ai/alpha/billing/credits и …/alpha/billing/subscriptions,
-// «Authorization: Bearer <ключ user_…>». Вид ответа — CodexBar, Providers/CommandCode/CommandCodeUsageFetcher.swift (08.11.2026):
-//   credits: { credits: { monthlyCredits (остаток), monthlyCreditsGranted, … }, windowLimits: { fiveHour, weekly } }
-//     (windowLimits бывает и внутри credits), окно — { cap, used, resetAt (с, мс или ISO) };
-//   subscriptions: { success, data: null | { planId, status, currentPeriodEnd } } — только время сброса месяца, его сбой не мешает.
-// Ключ: переменная COMMAND_CODE_API_KEY, затем ~\.commandcode\auth.json (его пишет `cmd login`). Имя поля в auth.json CodexBar не
-// называет — берём первое из apiKey, api_key, key, token, accessToken, access_token. Файл только читаем.
-// o.baseUrl и o.home — только для пробы spikes\t1738-droid-cc-zcode; index.js их не передаёт.
+// Command Code limits (t1738): GET https://api.commandcode.ai/alpha/billing/credits and …/alpha/billing/subscriptions,
+// "Authorization: Bearer <key user_…>". Reply shape from CodexBar, Providers/CommandCode/CommandCodeUsageFetcher.swift (08.11.2026):
+//   credits: { credits: { monthlyCredits (the remainder), monthlyCreditsGranted, … }, windowLimits: { fiveHour, weekly } }
+//     (windowLimits may also sit inside credits), a window is { cap, used, resetAt (s, ms or ISO) };
+//   subscriptions: { success, data: null | { planId, status, currentPeriodEnd } } - only the month's reset time; if it fails, nothing else is affected.
+// Key: the variable COMMAND_CODE_API_KEY, then ~\.commandcode\auth.json (written by `cmd login`). CodexBar does not name the field in
+// auth.json, so we take the first of apiKey, api_key, key, token, accessToken, access_token. The file is only read.
+// o.baseUrl and o.home are only for the probe spikes\t1738-droid-cc-zcode; index.js does not pass them.
 'use strict';
 
 const fs = require('fs');
@@ -19,7 +19,7 @@ const KEY_FIELDS = ['apiKey', 'api_key', 'key', 'token', 'accessToken', 'access_
 /** @param {any} v */
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v.trim()) ? Number(v) : null);
 
-/** Время в секундах Unix: число больше 1e10 — мс, строка — ISO. @param {any} v */
+/** Time in Unix seconds: a number above 1e10 is ms, a string is ISO. @param {any} v */
 function timeOf(v) {
   if (v == null) return null;
   const n = num(v);
@@ -31,7 +31,7 @@ function timeOf(v) {
 const clamp = (p) => Math.max(0, Math.min(100, Math.round(p * 10) / 10));
 
 /**
- * Окна из ответов credits и subscriptions. Чистая функция — её гоняет проба.
+ * Windows from the credits and subscriptions replies. A pure function, run by the probe.
  * @param {any} credits @param {any} [sub]
  * @returns {{ name: string, used_percentage: number, resets_at: number | null }[]}
  */
@@ -56,7 +56,7 @@ function parse(credits, sub) {
   return out;
 }
 
-/** Ключ Command Code: переменная, затем auth.json. Не бросает. @param {NodeJS.ProcessEnv} env @param {string} home */
+/** The Command Code key: the variable, then auth.json. Does not throw. @param {NodeJS.ProcessEnv} env @param {string} home */
 function keyOf(env, home) {
   if (env.COMMAND_CODE_API_KEY && env.COMMAND_CODE_API_KEY.trim()) return env.COMMAND_CODE_API_KEY.trim();
   let j;
@@ -69,7 +69,7 @@ function keyOf(env, home) {
 }
 
 /**
- * GET JSON со сроком. Не бросает. В итоге нет ни ключа, ни тела ответа — только код и разобранный JSON.
+ * GET JSON with a timeout. Does not throw. The result holds neither the key nor the response body, only the status code and the parsed JSON.
  * @param {string} url @param {string} key @param {number} timeoutMs @param {AbortSignal} [signal]
  * @returns {Promise<{ http: number, json?: any, error?: string, timedOut?: boolean, stopped?: boolean }>}
  */
@@ -112,7 +112,7 @@ module.exports = {
     if (r.http === 401 || r.http === 403) return none('unauthorized', `сервер Command Code не принял ключ (HTTP ${r.http})`);
     if (r.http !== 200) return none('http', `сервер Command Code ответил HTTP ${r.http}`);
     if (r.json === undefined) return none('bad_json', 'сервер Command Code вернул не JSON');
-    // Время сброса месяца — отдельным запросом; его сбой оставляет месяц без времени, а не «нет данных».
+    // The month's reset time is a separate request; if it fails, the month stays without a time instead of becoming "no data".
     const s = await getJson(`${baseUrl}/alpha/billing/subscriptions`, key, timeoutMs, signal);
     const windows = parse(r.json, s.http === 200 ? s.json : null);
     if (!windows.length) {

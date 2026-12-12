@@ -90,7 +90,7 @@ describe('a hook body that is not an object', () => {
 
 // divergence: D-008
 describe('a hook body that is null', () => {
-  // Legacy crashed into the journal here («необработанная ошибка: TypeError: Cannot read properties of null…» with a
+  // Legacy crashed into the journal here (the unhandled-error line "TypeError: Cannot read properties of null…" with a
   // stack); the Schema of the hook edge refuses the body with a line of its own.
   it.each([
     ['with the key of a tab', undefined],

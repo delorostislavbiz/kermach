@@ -23,7 +23,7 @@ import { agentOf, infoOf, update, type TabEnv, type TabLook, type TabMsg } from 
 import type { TabTimers } from './TabRuntime.ts';
 import { makeTabShell, type TabShell } from './TabShell.ts';
 
-// Сколько строк прокрутки хранит копия экрана — как в daemon.js.
+// How many rows of scrollback the screen copy keeps — as in daemon.js.
 const SCROLLBACK = 5000;
 
 /** A tab at work, as the daemon holds it. */
@@ -71,13 +71,13 @@ export interface TabDeps {
    * the map (infra/Probe.ts) is told here.
    */
   readonly wrote: (what: string) => void;
-  /** Процесс терминала (infra/Pty.ts) и копия экрана (infra/Screen.ts). */
+  /** The terminal process (infra/Pty.ts) and the screen copy (infra/Screen.ts). */
   readonly pty: PtyApi;
   readonly screens: ScreensApi;
   /** The files of a tab (infra/TabFiles.ts): the transcript of Claude, the journals of Codex, the log of the tab. */
   readonly files: TabFilesApi;
   readonly log: LogFn;
-  /** Гашение дерева процессов терминала (infra/ProcessTree.ts). */
+  /** Killing the tree of processes of the terminal (infra/ProcessTree.ts). */
   readonly tree: ProcessTreeApi;
   readonly hookToken: string;
   readonly hookPort: () => string;
@@ -92,9 +92,9 @@ export interface TabDeps {
    */
   readonly now: () => number;
   /**
-   * Очередь сигналов демона (plan 7.3, one inbox): всё, что меняет вкладку не из команды клиента, — вывод и выход
-   * процесса, заголовок, OSC 9, прокрутка, срок таймера, готовый номер процесса — приходит сюда и применяется тем же
-   * потоком, что и команды, в порядке прихода.
+   * The signal queue of the daemon (plan 7.3, one inbox): everything that changes a tab not from a client command — the output and exit
+   * of the process, the title, OSC 9, scrolling, a timer deadline, a ready process number — comes here and is applied by the same
+   * fiber as the commands, in the order of arrival.
    */
   readonly post: (s: TabHandle, sig: TabSignal) => void;
   /**
@@ -107,20 +107,20 @@ export interface TabDeps {
    * registers its terminal process under `pty`; a new process replaces the old registration.
    */
   readonly onClose: (name: string, release: () => void | Promise<void>) => void;
-  /** Событие всем готовым клиентам. */
+  /** An event to all ready clients. */
   readonly broadcast: (msg: unknown) => void;
   readonly saveSessions: () => void;
   readonly shuttingDown: () => boolean;
-  /** Терминал ещё в списке демона. */
+  /** The terminal is still in the list of the daemon. */
   readonly alive: (s: TabHandle) => boolean;
-  /** Порог сна вкладок Claude в минутах (t1751): 0 — не усыплять. Меняется командой sleep. */
+  /** The sleep threshold of Claude tabs in minutes (t1751): 0 — do not put to sleep. Changed by the sleep command. */
   readonly sleepMin: () => number;
-  /** Прогрев кеша (t1826): пауза между прогревами и предел от последнего настоящего хода, мс. */
+  /** Cache warm-up (t1826): the pause between warm-ups and the limit counted from the last real turn, ms. */
   readonly warmMs: number;
   readonly warmMaxMs: number;
-  /** Все терминалы демона — чтобы не взять номер разговора, занятый другой живой вкладкой. */
+  /** All terminals of the daemon — so that a conversation number held by another live tab is not taken. */
   readonly all: () => Iterable<TabHandle>;
-  /** Ошибка запуска терминала словами для человека. */
+  /** The terminal start error in words for a person. */
   readonly spawnError: (msg: string) => string;
 }
 
@@ -136,7 +136,7 @@ export function openTab(o: any, deps: TabDeps): TabHandle {
   const sid = crypto.randomUUID();
   const first = newTab({
     sid,
-    // Описание вкладки: переживает перезапуск окна, пишется в sessions.json.
+    // The description of the tab: it outlives a restart of the window and is written to sessions.json.
     desc: {
       sid,
       project: o.project || '',
@@ -163,22 +163,22 @@ export function openTab(o: any, deps: TabDeps): TabHandle {
   const { log } = deps;
   const post = (sig: TabSignal): void => deps.post(self, sig);
 
-  // Копия экрана: infra/Screen.ts.
+  // The screen copy: infra/Screen.ts.
   const screen = deps.screens.make({
     cols,
     rows,
     scrollback: SCROLLBACK,
-    // Колбэки xterm идут из разбора вывода: состояние вкладки они не меняют, а ставят сигнал.
+    // The xterm callbacks run from the parsing of output: they do not change the state of the tab, they post a signal.
     onTitle: (title) => post({ _tag: 'TitleChanged', title }),
     onOsc9: (d) => {
-      // Ответ xterm нужен сразу: наша ли это последовательность, решает вид вкладки на момент разбора.
+      // xterm needs the answer at once: whether the sequence is ours is decided by the kind of the tab at the moment of parsing.
       if (!ownsOsc9(agentOf(cur()), d)) return false;
       post({ _tag: 'Osc9', data: d });
       return true;
     },
     onScroll: () => {
-      // Буфер читается сейчас: к применению сигнала экран уже другой. Альтернативный экран целиком, вкладка агента —
-      // перерисовать (t1464). Область прокрутки (DECSTBM) — прокрутка программы.
+      // The buffer is read now: by the time the signal is applied the screen will be different. If the whole alternate screen scrolled in an agent tab,
+      // redraw (t1464). A scroll region (DECSTBM) means the program scrolls by itself.
       if (!!agentOf(cur()) && screen.altFull()) post({ _tag: 'AltScrolled' });
     },
     log,
@@ -272,8 +272,8 @@ export function openTab(o: any, deps: TabDeps): TabHandle {
   };
 
   /**
-   * The tab is over: give up the copy of the screen. Журнал вкладки (t1059): meta.logPath от плагина — буфер экрана
-   * простым текстом в файл; вывод до выхода дочитывается пустой записью.
+   * The tab is over: give up the copy of the screen. The log of the tab (t1059): meta.logPath from a plugin — the screen buffer as
+   * plain text into a file; the output up to the exit is read to the end by an empty write.
    */
   const closeScreen = (logPath: unknown): void => {
     if (typeof logPath !== 'string' || !path.isAbsolute(logPath)) return screen.dispose();
@@ -337,7 +337,7 @@ export function openTab(o: any, deps: TabDeps): TabHandle {
           shell.pidApplied(c.gen);
           break;
         case 'AfterScreen': {
-          // Колбэк только ставит сигнал.
+          // The callback only posts a signal.
           const { sig } = c;
           screen.after(() => post(sig));
           break;

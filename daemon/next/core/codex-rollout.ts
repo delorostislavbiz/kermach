@@ -11,8 +11,8 @@ import { tabInfo, type TabView } from './tab-info.ts';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * OSC 9 — уведомление Codex (проба t26). Виды ConEmu «код;параметры» — не уведомление: 9;4;… прогресс, 9;9;путь папка.
- * Конец хода — текст ответа: ответ «1572» — тоже конец хода (t580).
+ * OSC 9 is a Codex notification (probe t26). The ConEmu forms "code;parameters" are not a notification: 9;4;… is progress, 9;9;path is a folder.
+ * The end of a turn is the text of the answer: an answer such as "1572" is also the end of a turn (t580).
  */
 export const ownsOsc9 = (agent: string, d: string): boolean => agent === 'codex' && !/^\d{1,2};/.test(d);
 
@@ -56,14 +56,14 @@ export function osc9Step(tab: Osc9Tab, d: string, now: number, look: Osc9Look): 
   Object.assign(patch, step.patch);
   const actions: Command[] = [...step.actions];
   const meta = t.desc.meta || {};
-  // Первый ход закончен, а номера нет — SessionStart не пришёл (t777): запасной поиск по журналам разговоров.
-  // Один раз на вкладку.
+  // The first turn is over and there is no number — SessionStart did not come (t777): a fallback search in the conversation logs.
+  // Once per tab.
   if (meta.codexSessionId || t.codexLooked || meta.kind !== 'codex') return { patch, actions };
   patch.codexLooked = true;
-  // Номер — из журнала разговора: первая строка session_meta с папкой вкладки и временем не раньше её запуска, номер
-  // не занят другой живой вкладкой. Журнал должен меняться во время хода вкладки (t1057): mtime не раньше последнего
-  // Enter (иначе — начала «работает», иначе — запуска вкладки). Так Codex из другой программы в той же папке, давно
-  // закончивший ход, не принимается за свой.
+  // The number comes from the conversation log: the first session_meta line with the folder of the tab and a time not earlier than its start,
+  // and a number that no other live tab holds. The log must change during the turn of the tab (t1057): its mtime is not earlier than the last
+  // Enter (otherwise, the start of "working", otherwise, the start of the tab). So a Codex from another program in the same folder, which
+  // finished its turn long ago, is not taken for its own.
   const since = Date.parse(t.desc.createdAt) - 2000;
   const turnFrom = Math.max(since, (t.enterAt || t.workingAt || 0) - 2000);
   const taken = look.taken();
@@ -77,7 +77,7 @@ export function osc9Step(tab: Osc9Tab, d: string, now: number, look: Osc9Look): 
         look.same(String(p.cwd || ''), t.desc.cwd),
     )
     .map((p) => String(p.id));
-  // Подходящих несколько (две вкладки в одной папке) — номер не ставится: чужой номер хуже, чем никакого.
+  // Several fit (two tabs in one folder) — no number is set: a foreign number is worse than none.
   if (found.length !== 1) {
     actions.push(
       logLine(

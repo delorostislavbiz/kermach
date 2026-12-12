@@ -89,7 +89,7 @@ export type LineCommand =
   | { readonly _tag: 'Broadcast'; readonly msg: unknown }
   /** Kill the tree of the tab; its exit ends it. */
   | { readonly _tag: 'Kill'; readonly sid: unknown }
-  /** Спящая (t1751): процесса нет, выхода не будет — закрыть сразу. */
+  /** An asleep tab (t1751): there is no process, no exit will come — close it at once. */
   | { readonly _tag: 'EndAsleep'; readonly sid: unknown }
   /** A new sleep threshold: remember it and plan the looks again. */
   | { readonly _tag: 'SleepMin'; readonly min: number }
@@ -135,7 +135,7 @@ function hello(client: Client, msg: any, f: LineFacts): LineStep {
         return {
           client,
           commands: [
-            // Сам ключ в журнал не пишется (t33-hooks: 64 знака hex в daemon.log — провал).
+            // The key itself is not written to the journal (t33-hooks: 64 hex characters in daemon.log fail the check).
             {
               _tag: 'Log',
               line: `отказал клиенту ${who.role} ${who.name}: ${who.given ? 'чужой ключ канала' : 'без ключа канала'}`,
@@ -154,7 +154,7 @@ function hello(client: Client, msg: any, f: LineFacts): LineStep {
   });
   return {
     client: { ready: true, role: who.role, name: who.name },
-    // Роль известна только здесь — пересчитать простой.
+    // The role is known only here — recount the idle state.
     commands: who.role === 'tray' ? [{ _tag: 'CheckIdle' }, answer] : [answer],
   };
 }
@@ -162,20 +162,20 @@ function hello(client: Client, msg: any, f: LineFacts): LineStep {
 function command(client: Client, msg: any, f: LineFacts): readonly LineCommand[] {
   const id = msg && msg.id;
   const cmd = msg && msg.cmd;
-  // Демон останавливается: проходит только shutdown (t1027).
+  // The daemon is stopping: only shutdown passes (t1027).
   if (f.stopping && cmd !== 'shutdown') return [fail(id, 'демон останавливается')];
   const sid = msg.sid;
   const s = f.tab(sid);
-  // Поля команды читает одно место (core/command.ts) — мягко, как прежний демон.
+  // The fields of a command are read in one place (core/command.ts) — leniently, as the previous daemon did.
   const q = readCommand(msg);
   switch (q.cmd) {
     case 'error':
       return [fail(id, q.error)];
-    // Без номера корня терминала в списке нет (t909).
+    // A terminal without the number of its root is not in the list (t909).
     case 'list':
       return [reply(id, { sessions: f.listed() })];
     case 'create':
-      // Не в этом потоке: сетевая папка может отвечать секунды, а очередь сигналов одна на все вкладки.
+      // Not in this turn: a network folder may answer for seconds, and the signal queue is one for all tabs.
       return [{ _tag: 'CheckDir', id, msg: { ...msg, cwd: msg.cwd || f.defaultCwd() } }];
     case 'shutdown':
       return [
@@ -183,7 +183,7 @@ function command(client: Client, msg: any, f: LineFacts): readonly LineCommand[]
         reply(id),
         { _tag: 'Shutdown' },
       ];
-    // Порог сна вкладок Claude из «Настроек» (t1771): минуты, 0 — не усыплять. Переменная главнее — ответ говорит, чья цифра.
+    // The sleep threshold of Claude tabs from the settings (t1771): minutes, 0 — do not put to sleep. The environment variable wins — the reply says whose number it is.
     case 'sleep': {
       const words = (n: number): string => (n ? `${n} мин` : 'не усыплять');
       const changes = f.sleepEnv === null && q.min !== f.sleepMin;
@@ -199,7 +199,7 @@ function command(client: Client, msg: any, f: LineFacts): readonly LineCommand[]
           ]
         : [answer];
     }
-    // Флаги хука Codex, проверенные у самого Codex (t797).
+    // The flags of the Codex hook, checked against Codex itself (t797).
     case 'codexHook':
       if (!f.codexHookArgs.length)
         return [
@@ -236,10 +236,10 @@ function command(client: Client, msg: any, f: LineFacts): readonly LineCommand[]
         ...(q.meta ? [tabMsg(sid, { _tag: 'Desc', fields: { meta: mergeMeta(s.tab.desc.meta || {}, q.meta) } })] : []),
         { _tag: 'Next', msg: { _tag: 'Described', id, sid, was: agentOf(s.tab), titleGiven: q.titleGiven } },
       ];
-    // Окно узнало агента в простом терминале или его выход (t1858).
+    // The window recognized an agent in a plain terminal, or its exit (t1858).
     case 'runs':
       return [tabMsg(sid, { _tag: 'SetRuns', kind: q.runs }), { _tag: 'Next', msg: { _tag: 'RunsSet', id, sid } }];
-    // Окно открыло вкладку на экране (t1470): «не смотрел» снят. Рассылка — только при смене.
+    // The window opened the tab on the screen (t1470): the "unseen" mark is cleared. Broadcast only on a change.
     case 'seen':
       return s.tab.unseen
         ? [tabMsg(sid, { _tag: 'Seen' }), { _tag: 'Broadcast', msg: { ev: 'seen', sid: s.tab.sid } }, reply(id)]
@@ -249,7 +249,7 @@ function command(client: Client, msg: any, f: LineFacts): readonly LineCommand[]
   }
 }
 
-/** One step of the daemon for one client. May throw on a line that is not an object: the caller answers «ошибка демона». */
+/** One step of the daemon for one client. May throw on a line that is not an object: the caller answers with the "daemon error" reply. */
 export function line(client: Client, m: LineMsg, f: LineFacts): LineStep {
   switch (m._tag) {
     case 'Line':
@@ -261,7 +261,7 @@ export function line(client: Client, m: LineMsg, f: LineFacts): LineStep {
         client,
         commands: [
           ...(m.was !== agentOf(s.tab) ? [tabMsg(m.sid, { _tag: 'KindChanged', was: m.was })] : []),
-          // Имя дали вручную — оно главнее заголовка от программы.
+          // A name given by hand outweighs the title set by the program.
           ...(m.titleGiven ? [tabMsg(m.sid, { _tag: 'Desc', fields: { titleManual: true } })] : []),
           { _tag: 'Persist' },
           { _tag: 'Next', msg: { _tag: 'Tell', id: m.id, sid: m.sid } },

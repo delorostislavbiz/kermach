@@ -13,7 +13,7 @@ const t = read('main/terminals.js');
 const one = (re) => must(re.exec(t), re)[0];
 const T = new Function(`${one(/^const SEARCH_ROW = .*$/m)}\n${one(/^function searchOpen\(plain\) \{[\s\S]*?\n\}/m)}\n${one(/^const MARK_ROW = .*$/m)}\n${one(/^function pickOpen\(plain\) \{[\s\S]*?\n\}/m)}\nreturn { searchOpen, pickOpen };`)();
 const m = read('plugins/roadmap/main.js');
-const a = m.indexOf('const typedOf = '), z = m.indexOf('/** Как часто смотреть, не появилась ли .kermach');
+const a = m.indexOf('const typedOf = '), z = m.indexOf('const MAP_WAIT_MS = ');
 must(a > 0 && z > a, 'кусок roadmap/main.js');
 const F = new Function(`${m.slice(a, z)}; return { claudeFieldOf };`)();
 const self = (rows) => ({ term: { buffer: { active: { length: rows.length, getLine: (k) => ({ translateToString: () => rows[k] }) } } } });

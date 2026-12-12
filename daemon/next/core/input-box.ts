@@ -7,15 +7,15 @@
 export type BoxWhy = 'search' | 'history' | 'menu' | 'none';
 
 /**
- * Внизу экрана пустое поле ввода Claude (t2029): строка «❯» между двумя чертами «────» среди последних непустых строк
- * (spikes\t1483-ask\screen-visible-2.txt). В вопросе и меню выбора «❯ 1. …» стоит без черт вокруг (screen-default.txt), у оболочки поля нет.
- * Поиск по истории Ctrl+R (t2031) рамку не меняет: «❯» между теми же чертами, а под ними строка «search prompts:»
- * или «no matching prompt:» (.kermach\proofs\t2030\screen-4c-search-start.txt:33, :37) — это не пустое поле, Enter отправит найденное.
- * Верхняя черта бывает с подписью в конце (t2032): имя агента у --agent, имя разговора у -n или /rename — «──── seo-agent:seo-lead ─»
- * (.kermach\proofs\t2032\look-result.txt). Подпись «History 100/100» Claude ставит в начало черты («─── History …────»), когда стрелкой вверх
- * в поле подставлена прошлая команда, — это не пустое поле, и такую черту правило не берёт: перед подписью нужно не меньше 10 «─».
- * Знак поля — «❯» или «>» (t2152): Claude 2.1.332 без переменной TERM рисует «>». «>» бывает в цитатах ответа, поэтому решает нижний ряд со знаком
- * без отступа: текст ответа и пункты меню Claude рисует с отступом (spikes\t2152-field-mark\screens-gt).
+ * The empty input box of Claude at the bottom of the screen (t2029): a "❯" line between two "────" rules among the last non-empty lines
+ * (spikes\t1483-ask\screen-visible-2.txt). In a question and in a choice menu "❯ 1. …" stands without rules around it (screen-default.txt); a shell has no such box.
+ * A history search with Ctrl+R (t2031) does not change the frame: "❯" between the same rules, but below them a line "search prompts:"
+ * or "no matching prompt:" (.kermach\proofs\t2030\screen-4c-search-start.txt:33, :37) — this is not an empty box, Enter would send what was found.
+ * The top rule may carry a label at the end (t2032): the agent name of --agent, the conversation name of -n or /rename — "──── seo-agent:seo-lead ─"
+ * (.kermach\proofs\t2032\look-result.txt). Claude puts the label "History 100/100" at the start of the rule ("─── History …────") when a past command was
+ * put into the box with the up arrow — this is not an empty box, and the rule does not accept such a line: at least 10 "─" are needed before a label.
+ * The mark of the box is "❯" or ">" (t2152): Claude 2.1.332 without the TERM variable draws ">". ">" occurs in quotes of a reply, so the decision goes to the lowest row with the mark
+ * and no indent: Claude draws the text of a reply and menu items with an indent (spikes\t2152-field-mark\screens-gt).
  */
 export function inputBox(rows: readonly string[]): boolean {
   const lines: string[] = [];
@@ -30,7 +30,7 @@ export function inputBox(rows: readonly string[]): boolean {
   const rule = (s: string | undefined): boolean => !!s && /^─{10,}$/.test(s);
   const top = (s: string | undefined): boolean => !!s && /^─{10,}(?: [^─]+ ─+)?$/.test(s);
   for (let i = lines.length - 2; i >= Math.max(1, lines.length - 10); i--) {
-    // После «❯» бывает серая подсказка Claude — поле всё равно пустое (набранное ловит draft). «❯ 1.» — пункт выбора, не поле.
+    // A grey hint of Claude may follow "❯" — the box is still empty (typed text is caught by draft). "❯ 1." is a choice item, not the box.
     if (!/^[❯>](\s|$)/.test(raw[i] ?? '')) continue;
     return (
       !/^[❯>]\s*\d+\./.test(lines[i] ?? '') &&
@@ -43,11 +43,11 @@ export function inputBox(rows: readonly string[]): boolean {
 }
 
 /**
- * Почему inputBox не нашёл пустое поле (t2046) — только для подсказки у значка ♨; решение «греть или нет» за inputBox.
- * Снимки настоящего claude 2.1.326 — .kermach\proofs\t2039\real-new\screen-*-start.txt.
- * 'search' — открыт поиск Ctrl+R (строка «search prompts:» под полем); 'history' — в поле прошлая команда: подпись «History» в начале верхней черты;
- * 'menu' — выбор или окно команды (/model, /rewind, /add-dir, вопрос «разрешить?»): пункт «❯ 1.» или «Esc to cancel» внизу;
- * 'none' — поля не видно: Claude закрыт или другая версия рисует поле иначе.
+ * Why inputBox did not find an empty box (t2046) — only for the hint at the ♨ icon; the decision "warm up or not" belongs to inputBox.
+ * The screens of a real claude 2.1.326 are in .kermach\proofs\t2039\real-new\screen-*-start.txt.
+ * 'search' — the Ctrl+R search is open (the line "search prompts:" under the box); 'history' — a past command is in the box: the label "History" at the start of the top rule;
+ * 'menu' — a choice or a command window (/model, /rewind, /add-dir, an "allow?" question): the item "❯ 1." or "Esc to cancel" at the bottom;
+ * 'none' — no box is seen: Claude is closed or another version draws the box differently.
  */
 export function boxWhy(rows: readonly string[]): BoxWhy {
   const lines: string[] = [];

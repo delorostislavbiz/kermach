@@ -1,11 +1,11 @@
 // @ts-check
-// Лимиты Kimi Code (t1736): GET https://api.kimi.com/coding/v1/usages с токеном из ~\.kimi-code\credentials\kimi-code.json.
-// Источник — Орка 1.4.215 (out/main/index.js, поставщик kimi) и CodexBar docs/kimi.md (spikes\f50-limits-agents\итог.md).
-// Ответ: usage { limit, used | remaining, resetTime } — недельная квота; limits[] { window { duration, timeUnit }, detail { limit, used,
-// remaining, resetTime } } — скользящие окна, берём ближайшее к 5 часам (как Орка).
-// Файл входа только читаем. Токен устарел — не обновляем (обновление переписало бы файл входа Kimi): «нет данных», войти в kimi заново.
-// Токен не попадает ни в message, ни в журнал: в тексте ошибок — только код ответа и имена полей.
-// KIMI_CODE_HOME и KIMI_CODE_BASE_URL — те же переменные, что читают Kimi и Орка; адрес — только https или местный http (проба).
+// Kimi Code limits (t1736): GET https://api.kimi.com/coding/v1/usages with the token from ~\.kimi-code\credentials\kimi-code.json.
+// Sources: Orca 1.4.215 (out/main/index.js, the kimi provider) and CodexBar docs/kimi.md (the summary file of spikes\f50-limits-agents).
+// Reply: usage { limit, used | remaining, resetTime } is the weekly quota; limits[] { window { duration, timeUnit }, detail { limit, used,
+// remaining, resetTime } } are rolling windows, we take the one closest to 5 hours (like Orca).
+// The login file is only read. An expired token is not refreshed (a refresh would rewrite Kimi's login file): "no data", log in to kimi again.
+// The token never reaches message or the journal: error texts hold only the status code and field names.
+// KIMI_CODE_HOME and KIMI_CODE_BASE_URL are the same variables Kimi and Orca read; the address must be https or local http (the probe).
 'use strict';
 
 const fs = require('fs');
@@ -19,7 +19,7 @@ const TIMEOUT_MS = 10000;
 /** @param {NodeJS.ProcessEnv} env */
 const homeOf = (env) => (env.KIMI_CODE_HOME && env.KIMI_CODE_HOME.trim()) || path.join(env.USERPROFILE || env.HOME || os.homedir(), '.kimi-code');
 
-/** Адрес сервера: свой — только https или http на 127.0.0.1/localhost. @param {NodeJS.ProcessEnv} env */
+/** The server address: a custom one must be https or http on 127.0.0.1/localhost. @param {NodeJS.ProcessEnv} env */
 function baseOf(env) {
   const b = (env.KIMI_CODE_BASE_URL || '').trim().replace(/\/+$/, '');
   if (b && (/^https:\/\//i.test(b) || /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/i.test(b))) return b;
@@ -29,7 +29,7 @@ function baseOf(env) {
 /** @param {any} v */
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() && Number.isFinite(Number(v)) ? Number(v) : null);
 
-/** Длина окна в минутах из { duration, timeUnit }. @param {any} w */
+/** The window length in minutes from { duration, timeUnit }. @param {any} w */
 function minutesOf(w) {
   const d = num(w && w.duration);
   if (d === null) return null;
@@ -37,7 +37,7 @@ function minutesOf(w) {
   return u.includes('MINUTE') ? d : u.includes('HOUR') ? d * 60 : u.includes('DAY') ? d * 1440 : u.includes('SECOND') ? Math.round(d / 60) : d;
 }
 
-/** Окно из { limit, used | remaining, resetTime }: процент и сброс в секундах Unix, или null. @param {any} o */
+/** A window from { limit, used | remaining, resetTime }: the percentage and the reset in Unix seconds, or null. @param {any} o */
 function windowOf(o) {
   if (!o || typeof o !== 'object') return null;
   const lim = num(o.limit);
@@ -50,7 +50,7 @@ function windowOf(o) {
 }
 
 /**
- * Окна из ответа /usages. Чистая функция — её гоняет проба spikes\t1736-kimi-cursor.
+ * Windows from the /usages reply. A pure function, run by the probe spikes\t1736-kimi-cursor.
  * @param {any} j @returns {{ name: string, used_percentage: number, resets_at: number | null }[]}
  */
 function parse(j) {

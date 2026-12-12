@@ -1,42 +1,42 @@
 // @ts-check
-// Копия проекта (git worktree, t916): рядом с проектом, в папке «<Проект>-копии», своя ветка kermach/<имя>.
-// Только проекты под git. Файлы вне git (.env и подобные) копируются; node_modules — не копируется и не связывается; удаление копии — remove (t918).
-// Команда агента kermach copy (t1172, merge — t1173) — new, list, diff, merge, remove: src\bin\lib\kermach.js.
+// A project copy (git worktree, t916): next to the project, in a folder named <Project>-copies (the Russian suffix), with its own branch kermach/<name>.
+// Only projects under git. Files outside git (.env and the like) are copied; node_modules is neither copied nor linked; deleting a copy is remove (t918).
+// The agent command kermach copy (t1172, merge is t1173) has new, list, diff, merge, remove: src\bin\lib\kermach.js.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFile } = require('child_process');
-// git полным путём (t1280): короткое имя Windows ищет сначала в папке проекта.
+// git by its full path (t1280): Windows looks for a short name in the project folder first.
 const { gitExe } = require('./find-program');
 
-/** Тексты: в программе — i18n окна; kermach copy без Electron подставляет свой (useText), иначе i18n потянул бы settings.js и electron. */
+/** Texts: in the program they come from the window's i18n; kermach copy without Electron substitutes its own (useText), otherwise i18n would pull in settings.js and electron. */
 let tr = (/** @type {string} */ k, /** @type {string} */ ru, /** @type {any} */ v) => require('./i18n').t(k, ru, v);
 /** @param {(k: string, ru: string, v?: any) => string} f */
 const useText = (f) => { tr = f; };
-/** Подстановка {имя} ещё раз после tr (t1811): текст из useText, который переменных не подставил, всё равно полный. */
+/** The {name} substitution once more after tr (t1811): text from useText that did not substitute the variables is still complete. */
 const fillIn = (/** @type {string} */ s, /** @type {any} */ v) => (v ? String(s).replace(/\{(\w+)\}/g, (m, n) => (v[n] !== undefined ? String(v[n]) : m)) : s);
 const i18n = { t: (/** @type {string} */ k, /** @type {string} */ ru, /** @type {any} */ v) => fillIn(tr(k, ru, v), v) };
 
 const GIT_MS = 60000;
 /**
- * Предел для git add и commit по всему дереву (t2085, d983): на большом проекте (в TERMINALUS — 70 тыс. файлов проб) add -A
- * во временный индекс идёт дольше минуты, остановка по GIT_MS давала отказ слияния и вливание только со второго вызова.
- * Больший предел, а не add только путей копии: снимку слияния нужна вся рабочая папка человека — по нему видно его правки
- * в тех же файлах (mergeCopy). KERMACH_GIT_ADD_MS — для проб и медленных дисков.
+ * The limit for git add and commit over the whole tree (t2085, d983): on a big project (in TERMINALUS, 70 thousand probe files) add -A
+ * into a temporary index takes more than a minute, and a stop by GIT_MS made the merge refuse and merged only on the second call.
+ * A larger limit, rather than adding only the copy's paths: the merge snapshot needs the person's whole working folder, since it shows his edits
+ * in the same files (mergeCopy). KERMACH_GIT_ADD_MS is for probes and slow disks.
  */
 const GIT_ADD_MS = Number(process.env.KERMACH_GIT_ADD_MS) > 0 ? Number(process.env.KERMACH_GIT_ADD_MS) : 10 * 60000;
-/** Файл вне git крупнее — не копируем (кэши, дампы); .env и ключи малы. */
+/** A file outside git that is larger is not copied (caches, dumps); .env and keys are small. */
 const MAX_COPY_BYTES = 5 * 1024 * 1024;
-/** Всего файлов вне git в одну копию — не больше (t1065). */
+/** The total of files outside git per copy is no more than this (t1065). */
 const MAX_TOTAL_BYTES = 20 * 1024 * 1024;
 /**
- * Неотслеженных файлов (не в git и не в .gitignore) больше — в снимок для копии их не берём, только правки файлов под git (t1561).
- * Новые файлы человека (n.txt) в копию попадают; тысячи файлов проб (в TERMINALUS — 70 тыс.) — нет: слияние унесло бы их в историю ветки.
+ * If there are more untracked files (not in git and not in .gitignore), we do not take them into the copy's snapshot, only the edits of files under git (t1561).
+ * The person's new files (n.txt) get into the copy; thousands of probe files (in TERMINALUS, 70 thousand) do not: the merge would carry them into the branch history.
  */
 const UNTRACKED_MAX = 100;
 /**
- * Какие файлы вне git копируются — только настройки и ключи, по имени файла (t1065).
- * Остальное проигнорированное (логи, архивы, черновики, кэши) не копируется: на большом проекте это тысячи файлов и сотни МБ.
+ * Which files outside git are copied: only settings and keys, by file name (t1065).
+ * Everything else ignored (logs, archives, drafts, caches) is not copied: on a big project that is thousands of files and hundreds of MB.
  */
 const SETTINGS = [
   /^\.env(\..+)?$/i, /^\.dev\.vars$/i, /^\.npmrc$/i, /^\.yarnrc(\.yml)?$/i, /^\.pypirc$/i, /^\.netrc$/i,
@@ -45,19 +45,19 @@ const SETTINGS = [
   /\.(pem|key|p12|pfx|jks|keystore)$/i,
 ];
 
-/** Файл настроек по имени. @param {string} f путь от корня проекта, с прямыми косыми */
+/** A settings file by name. @param {string} f the path from the project root, with forward slashes */
 function isSettings(f) {
   const name = f.slice(f.lastIndexOf('/') + 1);
   return SETTINGS.some((re) => re.test(name));
 }
 
-/** @param {number} n байт */
+/** @param {number} n bytes */
 const mb = (n) => `${(n / 1024 / 1024).toFixed(1)} МБ`;
 
 /**
- * nogit: true — git не запустился (ENOENT при живой папке cwd): Git не установлен или не найден (t1669, d447).
- * timedOut: мс — git остановлен по пределу времени (t2085); err тогда — только напечатанное до остановки, причины в нём нет.
- * @param {string[]} args @param {string} cwd @param {object} [env] @param {number} [ms] предел, по умолчанию GIT_MS
+ * nogit: true means git did not start (ENOENT with a live cwd folder): Git is not installed or not found (t1669, d447).
+ * timedOut: ms means git was stopped by the time limit (t2085); err is then only what was printed before the stop, with no reason in it.
+ * @param {string[]} args @param {string} cwd @param {object} [env] @param {number} [ms] the limit, GIT_MS by default
  * @returns {Promise<{ code: number, out: string, err: string, nogit?: boolean, timedOut?: number }>}
  */
 function git(args, cwd, env, ms = GIT_MS) {
@@ -77,15 +77,15 @@ function isDir(d) {
   try { return fs.statSync(d).isDirectory(); } catch { return false; }
 }
 
-/** Текст отказа, когда git не запускается (t1669, d447). */
+/** The refusal text when git does not start (t1669, d447). */
 const noGitText = () => i18n.t('worktree.err23', 'git не найден — Git не установлен или его нет в PATH. Установите Git (git-scm.com) и откройте терминал заново');
 
-/** git запускается в этой папке (t1669, d447): false — Git не установлен или не найден. @param {string} dir */
+/** git starts in this folder (t1669, d447): false means Git is not installed or not found. @param {string} dir */
 async function hasGit(dir) {
   return !(await git(['--version'], dir)).nogit;
 }
 
-/** Проект под git: в папке есть .git (папка у основного проекта, файл у копии). @param {string} dir */
+/** A project under git: the folder has .git (a folder for the main project, a file for a copy). @param {string} dir */
 function isGit(dir) {
   try { return fs.existsSync(path.join(dir, '.git')); } catch { return false; }
 }
@@ -93,12 +93,12 @@ function isGit(dir) {
 /** @param {number} n */
 const two = (n) => String(n).padStart(2, '0');
 
-/** Имя для папки и ветки: без знаков, запрещённых в имени папки Windows и в имени ветки git. @param {string} s */
+/** A name for a folder and a branch: without the characters forbidden in a Windows folder name and in a git branch name. @param {string} s */
 function slug(s) {
   return s.replace(/[\\/:*?"<>|\s~^[\]@{}]+/g, '-').replace(/\.\.+/g, '.').replace(/^[-.]+|[-.]+$/g, '') || 'copy';
 }
 
-/** Папка копий и имя копии, которых ещё нет на диске; своё имя (kermach copy new имя, t1172) — как есть, без номера. @param {string} dir @param {Date} now @param {string} [own] */
+/** The copies folder and a copy name that do not yet exist on disk; a custom name (kermach copy new name, t1172) is used as is, without a number. @param {string} dir @param {Date} now @param {string} [own] */
 function target(dir, now, own) {
   const base = path.basename(dir) || 'project';
   const root = path.join(path.dirname(dir), `${base}-копии`);
@@ -110,10 +110,10 @@ function target(dir, now, own) {
 }
 
 /**
- * Файлы вне git, которые копируются: только проигнорированные (.env и подобные), без node_modules; крупнее MAX_COPY_BYTES не берём.
- * Изменённые и новые файлы под git сюда не входят: они попадают в копию через снимок рабочей папки (baseOf, t1172).
- * --directory сворачивает целиком проигнорированные папки (dist, .venv) в одну строку с косой — их пропускаем.
- * @param {string} dir @returns {Promise<string[]>} пути от корня проекта, с прямыми косыми
+ * Files outside git that are copied: only the ignored ones (.env and the like), without node_modules; those larger than MAX_COPY_BYTES are not taken.
+ * Changed and new files under git are not included here: they get into the copy through the working folder snapshot (baseOf, t1172).
+ * --directory collapses wholly ignored folders (dist, .venv) into one line with a slash, and we skip those.
+ * @param {string} dir @returns {Promise<string[]>} paths from the project root, with forward slashes
  */
 async function extras(dir) {
   const r = await git(['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z'], dir);
@@ -122,9 +122,9 @@ async function extras(dir) {
 }
 
 /**
- * Вложенные git без единого коммита (t1405): `git add -A` на них падает «does not have a commit checked out» (пробы оставляют такие, d540).
- * Их в снимок не берём; вызывающий называет папки в выводе. Вложенный git с коммитом git добавляет сам (как ссылку).
- * @param {string} dir @returns {Promise<string[]>} пути от корня проекта, с прямыми косыми, без хвостовой косой
+ * Nested git repos without a single commit (t1405): `git add -A` fails on them with "does not have a commit checked out" (probes leave such ones, d540).
+ * We do not take them into the snapshot; the caller names the folders in the output. A nested git with a commit is added by git itself (as a link).
+ * @param {string} dir @returns {Promise<string[]>} paths from the project root, with forward slashes and without a trailing slash
  */
 async function emptyNested(dir) {
   const r = await git(['ls-files', '--others', '--exclude-standard', '-z'], dir);
@@ -138,9 +138,9 @@ async function emptyNested(dir) {
 }
 
 /**
- * Строка причины из вывода ошибок git (t2016): первая строка error: или fatal:, иначе последняя непустая не warning:.
- * Последней строкой бывает предупреждение про CRLF в чужом файле, а причина отказа стоит выше (d958, t2016);
- * предупреждения причиной не считаются (t2085): в выводе только они — «git завершился с кодом N».
+ * The reason line from git's error output (t2016): the first error: or fatal: line, otherwise the last non-empty line that is not warning:.
+ * The last line is sometimes a CRLF warning about a foreign file, while the reason for the refusal stands higher (d958, t2016);
+ * warnings do not count as a reason (t2085): if the output holds only them, the result is "git exited with code N".
  * @param {string} err @param {number} [code] @returns {string}
  */
 function errLine(err, code) {
@@ -151,7 +151,7 @@ function errLine(err, code) {
 }
 
 /**
- * Причина отказа git для текста (t2085): остановлен по пределу — «не уложился в N с», иначе строка ошибки (errLine).
+ * The reason for a git refusal, for text (t2085): if stopped by the limit, "did not finish in N s", otherwise the error line (errLine).
  * @param {{ code: number, err: string, timedOut?: number }} r @returns {string}
  */
 function failText(r) {
@@ -160,9 +160,9 @@ function failText(r) {
 }
 
 /**
- * Дерево рабочей папки со всеми правками (изменённые, новые, удалённые; .gitignore соблюдается) через свой временный индекс:
- * настоящий .git\index, ветка и файлы не меняются — как снимок точки (plugins\git\points.js).
- * untracked: false — только правки файлов под git (add -u), новые файлы вне git не берутся (t1561).
+ * The working folder tree with all edits (changed, new, deleted; .gitignore is respected) through a temporary index of its own:
+ * the real .git\index, the branch and the files do not change, like a point snapshot (plugins\git\points.js).
+ * untracked: false means only the edits of files under git (add -u), and new files outside git are not taken (t1561).
  * @param {string} dir @param {{ untracked?: boolean }} [opt]
  * @returns {Promise<{ tree: string, headTree: string, nested: string[] } | { error: string }>}
  */
@@ -184,16 +184,16 @@ async function workTree(dir, opt = {}) {
     if (w.code !== 0) return { error: `git write-tree: ${failText(w)}` };
     return { tree: w.out.trim(), headTree: head.out.trim(), nested };
   } finally {
-    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* временная папка */ }
+    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* the temporary folder */ }
   }
 }
 
 /**
- * От чего делать копию (t1172, ответ пользователя 2а): несохранённые правки человека попадают в копию без его коммита.
- * Есть правки — коммит-снимок рабочей папки поверх HEAD (commit-tree: ветка и индекс проекта не меняются); история включена
- * (есть точки) — сперва точка возврата «Перед копией <имя>». Правок нет — HEAD.
- * Неотслеженных файлов больше UNTRACKED_MAX — снимок только из правок файлов под git, число пропущенных — в untracked (t1561):
- * иначе коммит-снимок с тысячами файлов проб после слияния копии остаётся в истории ветки проекта (t1367, d627).
+ * What to make the copy from (t1172, the user's answer 2a): the person's unsaved edits get into the copy without his commit.
+ * If there are edits, a snapshot commit of the working folder on top of HEAD (commit-tree: the project's branch and index do not change); if history is on
+ * (there are points), first a restore point "Before the copy <name>" (the Russian label). With no edits, HEAD.
+ * If there are more untracked files than UNTRACKED_MAX, the snapshot is made only from the edits of files under git, and the number skipped goes to untracked (t1561):
+ * otherwise a snapshot commit with thousands of probe files stays in the project branch history after the copy is merged (t1367, d627).
  * @param {string} dir @param {string} name
  * @returns {Promise<{ base: string, changed: number, nested: string[], untracked: number } | { error: string }>}
  */
@@ -207,7 +207,7 @@ async function baseOf(dir, name) {
   if (w.tree === w.headTree) return { base: 'HEAD', changed: 0, nested, untracked };
   const pts = await git(['for-each-ref', '--count=1', '--format=%(refname)', 'refs/kermach/points/'], dir);
   if (pts.code === 0 && pts.out.trim()) {
-    try { await require('../plugins/git/points.js').snapshot(dir, { label: `Перед копией ${name}` }); } catch { /* точка — запас, копия важнее */ }
+    try { await require('../plugins/git/points.js').snapshot(dir, { label: `Перед копией ${name}` }); } catch { /* the point is a reserve, the copy matters more */ }
   }
   const n = await git(['diff-tree', '-r', '--name-only', 'HEAD^{tree}', w.tree], dir);
   const who = { GIT_AUTHOR_NAME: 'Kermach', GIT_AUTHOR_EMAIL: 'copy@kermach.local', GIT_COMMITTER_NAME: 'Kermach', GIT_COMMITTER_EMAIL: 'copy@kermach.local' };
@@ -217,11 +217,11 @@ async function baseOf(dir, name) {
 }
 
 /**
- * Создаёт копию. Основная папка не меняется (кроме служебных данных git: новая ветка и запись о копии).
- * Копия — от рабочей папки с несохранёнными правками (baseOf, t1172), не от последнего коммита.
- * Файлы вне git — асинхронно (fs.promises), окна не замирают: только настройки (SETTINGS), каждый до 5 МБ, всего до 20 МБ (t1065).
- * @param {string} dir папка проекта
- * @param {{ now?: Date, log?: (m: string) => void, name?: string }} [opt] name — своё имя копии и ветки (kermach copy new имя)
+ * Creates a copy. The main folder does not change (except git's service data: a new branch and a record of the copy).
+ * The copy is made from the working folder with unsaved edits (baseOf, t1172), not from the last commit.
+ * Files outside git are copied asynchronously (fs.promises) so windows do not freeze: only settings (SETTINGS), each up to 5 MB, 20 MB in total (t1065).
+ * @param {string} dir the project folder
+ * @param {{ now?: Date, log?: (m: string) => void, name?: string }} [opt] name is a custom name for the copy and the branch (kermach copy new name)
  * @returns {Promise<{ path: string, branch: string, copied: string[], skipped: string[], changed: number, nested: string[], untracked: number } | { error: string }>}
  */
 async function create(dir, opt = {}) {
@@ -267,7 +267,7 @@ async function create(dir, opt = {}) {
   return { path: t.dir, branch, copied, skipped, changed: from.changed, nested: from.nested, untracked: from.untracked };
 }
 
-/** Удаление без следования по ссылкам: ссылка (symlink, junction — lstat видит и её) снимается сама, цель не трогается. @param {string} p */
+/** Deletion without following links: a link (a symlink or junction, lstat sees it too) is removed itself, and the target is not touched. @param {string} p */
 async function rmTree(p) {
   const fsp = fs.promises;
   const st = await fsp.lstat(p);
@@ -276,29 +276,29 @@ async function rmTree(p) {
     return;
   }
   if (st.isDirectory()) {
-    // Асинхронно: главный процесс отвечает окнам между вызовами (t1081). Ссылки внутри снимаются сами, цель не трогается.
+    // Asynchronously: the main process answers windows between the calls (t1081). Links inside are removed themselves, and the target is not touched.
     for (const n of await fsp.readdir(p)) await rmTree(path.join(p, n));
     await fsp.rmdir(p);
     return;
   }
   try { await fsp.unlink(p); } catch {
-    await fsp.chmod(p, 0o666); // файлы .git только для чтения
+    await fsp.chmod(p, 0o666); // .git files are read-only
     await fsp.unlink(p);
   }
 }
 
 /**
- * Удаляет копию, как Орка (t918): git status → переименовать папку → git worktree prune → удалить своим кодом.
- * `git worktree remove` не используем: на Windows он проходит по junction и стирает папку, на которую ссылка указывает.
- * Вкладки копии вызывающий останавливает до вызова: открытая папка не переименуется (ответ «папка занята», busy: true).
- * Ветку kermach/… удаляем только слитую (git branch -d); неслитая остаётся.
- * @param {string} copyDir папка копии
- * @param {{ force?: boolean }} [opt] force — удалять и с несохранёнными правками
+ * Deletes a copy the way Orca does (t918): git status, rename the folder, git worktree prune, delete with our own code.
+ * We do not use `git worktree remove`: on Windows it walks through a junction and wipes the folder the link points to.
+ * The caller stops the copy's tabs before the call: an open folder cannot be renamed (the answer is "folder is busy", busy: true).
+ * The kermach/… branch is deleted only if merged (git branch -d); an unmerged one stays.
+ * @param {string} copyDir the copy folder
+ * @param {{ force?: boolean }} [opt] force means delete even with unsaved edits
  * @returns {Promise<{ removed: true, branch: string, branchDeleted: boolean } | { error: string, dirty?: string[], busy?: boolean, leftover?: string }>}
  */
 async function remove(copyDir, opt = {}) {
   let gitFile = false;
-  try { gitFile = fs.lstatSync(path.join(copyDir, '.git')).isFile(); } catch { /* нет .git */ }
+  try { gitFile = fs.lstatSync(path.join(copyDir, '.git')).isFile(); } catch { /* there is no .git */ }
   if (!gitFile) return { error: i18n.t('worktree.err6', 'это не копия (нет файла .git): удалять нечего') };
   const common = await git(['rev-parse', '--path-format=absolute', '--git-common-dir'], copyDir);
   if (common.code !== 0) return { error: i18n.t('worktree.err7', 'git не ответил про основной проект: ') + (common.err.trim().split('\n').pop() || '') };
@@ -311,7 +311,7 @@ async function remove(copyDir, opt = {}) {
   const br = await git(['rev-parse', '--abbrev-ref', 'HEAD'], copyDir);
   const branch = br.code === 0 ? br.out.trim() : '';
   const trash = copyDir + '.del-' + Date.now();
-  // Только что остановленные вкладки отпускают папку не сразу (t1083): EBUSY/EPERM повторяем до 10 раз через 300 мс.
+  // Tabs that were just stopped release the folder not at once (t1083): EBUSY/EPERM is retried up to 10 times at 300 ms.
   for (let i = 0; ; i++) {
     try { fs.renameSync(copyDir, trash); break; } catch (e) {
       const code = /** @type {any} */ (e).code;
@@ -321,10 +321,10 @@ async function remove(copyDir, opt = {}) {
   }
   const pr = await git(['worktree', 'prune'], main);
   if (pr.code !== 0) {
-    try { fs.renameSync(trash, copyDir); } catch { /* осталась под другим именем */ }
+    try { fs.renameSync(trash, copyDir); } catch { /* it stayed under another name */ }
     return { error: i18n.t('worktree.err10', 'git worktree prune не удался: ') + pr.err.trim() };
   }
-  // Сбой здесь (t1084): git копию уже забыл, папки под прежним именем нет — назад не переименовываем, отдаём остаток (leftover).
+  // A failure here (t1084): git has already forgotten the copy and the folder under the old name is gone, so we do not rename back and give the remainder (leftover).
   try { await rmTree(trash); } catch (e) { return { error: i18n.t('worktree.err11', 'не всё удалилось, остаток в ') + trash + ': ' + (/** @type {any} */ (e).code || /** @type {any} */ (e).message || e), leftover: trash }; }
   let branchDeleted = false;
   if (branch.startsWith('kermach/')) branchDeleted = (await git(['branch', '-d', branch], main)).code === 0;
@@ -332,9 +332,9 @@ async function remove(copyDir, opt = {}) {
 }
 
 /**
- * Что пропадёт вместе с копией (t1080): правки из git status и строкой ниже — файлы из .gitignore, в том числе глобального.
- * Без --ignored git молчит про SESSION.md и заметки агентов, и окно говорило «правок нет». Журнал сессии — отдельной строкой первым,
- * чтобы не уйти за обрезку списка. Пусто — удалять можно без вопроса; git не ответил — null.
+ * What will vanish with the copy (t1080): the edits from git status and, below them, the files from .gitignore, including the global one.
+ * Without --ignored git is silent about SESSION.md and the agents' notes, and the window said "no edits". The session journal goes first on a line of its own,
+ * so as not to fall beyond the list cut. Empty means it can be deleted without a question; if git did not answer, null.
  * @param {string} dir @returns {Promise<string[] | null>}
  */
 async function leftovers(dir) {
@@ -343,9 +343,9 @@ async function leftovers(dir) {
   const lines = st.out.split('\n').filter(Boolean);
   const changed = lines.filter((l) => !l.startsWith('!! '));
   const main = await mainOf(dir);
-  // Не пропадает без следа: ссылка (junction на node_modules — цель цела) и файл, такой же, как в основном проекте (настройки из create).
-  // git сворачивает папку в одну строку («.claude/») — папку проверяем по файлам, не больше 200 штук, дальше считаем пропадающей.
-  // Чтение через fs.promises (d318): до 200 файлов по 5 МБ синхронно держали бы главный процесс.
+  // Does not vanish without a trace: a link (a junction to node_modules, the target stays intact) and a file identical to the one in the main project (the settings from create).
+  // git collapses a folder into one line (".claude/"), so we check the folder by its files, no more than 200, and beyond that we count it as vanishing.
+  // Reading through fs.promises (d318): up to 200 files of 5 MB read synchronously would hold the main process.
   let budget = 200;
   const fsp = fs.promises;
   /** @param {string} rel @returns {Promise<boolean>} */
@@ -358,7 +358,7 @@ async function leftovers(dir) {
       for (const n of await fsp.readdir(p)) if (!(await same(path.join(rel, n)))) return false;
       return true;
     }
-    if (st.size > MAX_COPY_BYTES) return false; // больше предела create не копирует — с основным не сверяем, не читаем в память
+    if (st.size > MAX_COPY_BYTES) return false; // create does not copy above the limit, so we do not compare with the main one and do not read into memory
     const m = path.join(main, rel);
     if ((await fsp.stat(m)).size !== st.size) return false;
     const [a, b] = await Promise.all([fsp.readFile(m), fsp.readFile(p)]);
@@ -378,7 +378,7 @@ async function leftovers(dir) {
   ];
 }
 
-/** Папка основного проекта копии; не вышло — null. @param {string} dir @returns {Promise<string | null>} */
+/** The main project folder of a copy; null if it failed. @param {string} dir @returns {Promise<string | null>} */
 async function mainOf(dir) {
   const r = await git(['rev-parse', '--path-format=absolute', '--git-common-dir'], dir);
   const gitDir = r.code === 0 ? r.out.trim() : '';
@@ -389,7 +389,7 @@ async function mainOf(dir) {
 const samePath = (a, b) => (process.platform === 'win32' ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase() : path.resolve(a) === path.resolve(b));
 
 /**
- * Где мы (kermach copy, t1172): основной проект и копия, если папка внутри копии. Не git — null.
+ * Where we are (kermach copy, t1172): the main project and the copy, if the folder is inside a copy. If it is not git, null.
  * @param {string} dir @returns {Promise<{ main: string, copy: string | null } | null>}
  */
 async function placeOf(dir) {
@@ -402,9 +402,9 @@ async function placeOf(dir) {
 }
 
 /**
- * Копии проекта (t1172): worktree с веткой kermach/…; коммитов в копии сверх проекта, файлов с несохранёнными правками.
- * @param {string} main папка основного проекта
- * @returns {Promise<{ name: string, path: string, branch: string, ahead: number, dirty: number, missing: boolean }[] | null>} git не ответил — null
+ * The project's copies (t1172): a worktree with a kermach/… branch; commits in the copy beyond the project, files with unsaved edits.
+ * @param {string} main the main project folder
+ * @returns {Promise<{ name: string, path: string, branch: string, ahead: number, dirty: number, missing: boolean }[] | null>} null if git did not answer
  */
 async function copies(main) {
   const r = await git(['worktree', 'list', '--porcelain'], main);
@@ -428,8 +428,8 @@ async function copies(main) {
 }
 
 /**
- * Отличия копии от проекта (t1172, ГИТ-устройство.md (а), (в)): от общей основы (merge-base, как три точки) до рабочей папки копии
- * вместе с несохранёнными и новыми файлами (workTree). Правки самого проекта после создания копии не попадают.
+ * The differences of the copy from the project (t1172, the git design document (a), (c)): from the common base (merge-base, like three dots) to the copy's working folder
+ * together with unsaved and new files (workTree). The project's own edits after the copy was created do not get in.
  * @param {string} main @param {{ path: string, branch: string }} c @param {{ stat?: boolean, paths?: string[] }} [opt]
  * @returns {Promise<{ files: { path: string, add: number, del: number, binary: boolean }[], add: number, del: number } | { patch: string } | { error: string }>}
  */
@@ -440,7 +440,7 @@ async function diffCopy(main, c, opt = {}) {
   if ('error' in w) return w;
   const range = [base.out.trim(), w.tree];
   if (!opt.stat) {
-    // paths — только эти файлы (t1476, сравнение решений): :(literal) — скобки и звёзды в имени не шаблон.
+    // paths are only these files (t1476, the comparison of solutions): :(literal) means brackets and asterisks in a name are not a pattern.
     const only = opt.paths && opt.paths.length ? ['--', ...opt.paths.map((p) => `:(literal)${p}`)] : [];
     const d = await git(['-c', 'core.quotePath=false', 'diff', '-M', '--ignore-cr-at-eol', ...range, ...only], main);
     return d.code === 0 ? { patch: d.out } : { error: `git diff: ${d.err.trim()}` };
@@ -461,9 +461,9 @@ async function diffCopy(main, c, opt = {}) {
 }
 
 /**
- * Несохранённое в копии — коммитом в её ветке (t1476, «взять решение»): mergeCopy такую копию не сливает.
- * Настройки git и правила .gitignore копии действуют как обычно. Сохранять нечего — { saved: false }.
- * @param {string} dir папка копии @param {string} message
+ * Unsaved work in the copy goes as a commit on its branch (t1476, "take the solution"): mergeCopy does not merge such a copy.
+ * The git settings and .gitignore rules of the copy work as usual. If there is nothing to save, { saved: false }.
+ * @param {string} dir the copy folder @param {string} message
  * @returns {Promise<{ saved: boolean } | { error: string }>}
  */
 async function saveCopy(dir, message) {
@@ -478,10 +478,10 @@ async function saveCopy(dir, message) {
   return { saved: true };
 }
 
-/** Пути из вывода git с -z. @param {string} out */
+/** Paths from git output with -z. @param {string} out */
 const zList =(out) => out.split('\0').filter(Boolean);
 
-/** Строки с метками конфликта (<<<<<<<) в файле дерева слияния: «7, 12»; меток нет (двоичный, удалён с одной стороны) — ''. @param {string} main @param {string} tree @param {string} f */
+/** The lines with conflict markers (<<<<<<<) in a merge tree file: "7, 12"; with no markers (binary, deleted on one side), ''. @param {string} main @param {string} tree @param {string} f */
 async function conflictLines(main, tree, f) {
   const r = await git(['cat-file', 'blob', `${tree}:${f}`], main);
   if (r.code !== 0) return '';
@@ -491,13 +491,13 @@ async function conflictLines(main, tree, f) {
 }
 
 /**
- * Сторона копии для слияния (t1669, d619, d710). Первый коммит ветки после общей основы — коммит-снимок несохранённых правок
- * проекта (baseOf). Файл из снимка, который агент потом не менял, а человек после создания копии поменял (несохранённо или коммитом,
- * его рабочая папка — wtree), — не правка агента: со стороны копии он возвращается к общей основе, и слияние берёт файл человека.
- * Без этого слияние отказывало «несохранённые правки в файлах слияния» или давало конфликт со старым снимком.
- * Файл, который человек с тех пор не трогал, остаётся как был (t1172/t1173: правка человека из снимка входит в коммит слияния).
- * Возвращает коммит для merge-tree: B или B' — дочерний коммит B без таких файлов; родитель слияния — по-прежнему B.
- * @param {string} main @param {string} H @param {string} B @param {string} wtree дерево рабочей папки проекта (workTree)
+ * The copy's side for a merge (t1669, d619, d710). The first commit of the branch after the common base is the snapshot commit of the project's unsaved edits
+ * (baseOf). A file from the snapshot that the agent did not change later, but the person changed after the copy was created (unsaved or by a commit,
+ * his working folder is wtree), is not the agent's edit: on the copy's side it returns to the common base, and the merge takes the person's file.
+ * Without this the merge refused with "unsaved edits in the merge files" or gave a conflict with the old snapshot.
+ * A file the person has not touched since stays as it was (t1172/t1173: the person's edit from the snapshot goes into the merge commit).
+ * Returns the commit for merge-tree: B or B' (a child commit of B without such files); the merge's parent is still B.
+ * @param {string} main @param {string} H @param {string} B @param {string} wtree the project working folder tree (workTree)
  * @returns {Promise<{ commit: string, dropped: string[] } | { error: string }>}
  */
 async function agentSide(main, H, B, wtree) {
@@ -529,7 +529,7 @@ async function agentSide(main, H, B, wtree) {
     const env = { GIT_INDEX_FILE: path.join(tmp, 'index'), GIT_LITERAL_PATHSPECS: '1' };
     const rt = await git(['read-tree', B], main, env);
     if (rt.code !== 0) return { error: `git read-tree: ${rt.err.trim().split('\n').pop()}` };
-    // Всё дерево основы, а не пути в командной строке: список файлов снимка бывает длиннее предела строки Windows.
+    // The whole base tree and not paths on the command line: the snapshot's file list can be longer than the Windows line limit.
     const was = await git(['-c', 'core.quotePath=false', 'ls-tree', '-r', '-z', base], main, env);
     if (was.code !== 0) return { error: `git ls-tree: ${was.err.trim().split('\n').pop()}` };
     const want = new Set(dropped);
@@ -558,18 +558,18 @@ async function agentSide(main, H, B, wtree) {
   } catch (e) {
     return { error: `${/** @type {any} */ (e).code || ''} ${/** @type {any} */ (e).message || e}`.trim() };
   } finally {
-    if (tmp) { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* временная папка */ } }
+    if (tmp) { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* the temporary folder */ } }
   }
 }
 
 /**
- * Вливает копию в проект (t1173, ГИТ-устройство.md (в), этап 9; ответ пользователя 3).
- * 1) В копии нет несохранённого — иначе отказ. 2) merge-tree --write-tree: слияние без касания папок и индекса. 3) Конфликт — ничего не меняем,
- * отдаём файлы и строки. 4) Правки человека в проекте, которые отличаются от итога слияния в тех же файлах, — отказ со списком.
- * Файл, где у человека то же, что в итоге (копия несёт коммит Kermach с его правками, baseOf, d366), правкой не считается:
- * git merge отказал бы по нему, поэтому сливаем сами — коммит слияния (commit-tree, два родителя), HEAD на него,
- * в рабочую папку и индекс выписываем только файлы, которые слияние меняет; остальные правки человека и его индекс не трогаем.
- * Перед слиянием — точка «Перед слиянием копии <имя>», если история включена.
+ * Merges a copy into the project (t1173, the git design document (c), stage 9; the user's answer 3).
+ * 1) The copy has nothing unsaved, otherwise a refusal. 2) merge-tree --write-tree: a merge without touching folders and the index. 3) On a conflict we change nothing
+ * and return the files and lines. 4) The person's edits in the project that differ from the merge result in the same files give a refusal with a list.
+ * A file where the person has the same as in the result (the copy carries a Kermach commit with his edits, baseOf, d366) does not count as an edit:
+ * git merge would refuse because of it, so we merge ourselves: a merge commit (commit-tree, two parents), HEAD moved to it,
+ * and into the working folder and the index we write out only the files the merge changes; the person's other edits and his index are not touched.
+ * Before the merge, a point "Before merging the copy <name>" (the Russian label), if history is on.
  * @param {string} main @param {{ name: string, path: string, branch: string }} c
  * @returns {Promise<{ merged: number, files: string[], commit: string } | { nothing: true }
  *   | { conflict: { file: string, lines: string }[] } | { error: string, copyDirty?: string[], humanDirty?: string[] }>}
@@ -587,7 +587,7 @@ async function mergeCopy(main, c) {
   const H = head.out.trim();
   const B = tip.out.trim();
   if ((await git(['merge-base', '--is-ancestor', B, H], main)).code === 0) return { nothing: true };
-  // Правки человека: рабочая папка против HEAD (ниже — мешают ли они слиянию).
+  // The person's edits: the working folder against HEAD (below, whether they get in the merge's way).
   const w = await workTree(main);
   if ('error' in w) return w;
   const side = await agentSide(main, H, B, w.tree);
@@ -603,7 +603,7 @@ async function mergeCopy(main, c) {
   const ch = await git(['-c', 'core.quotePath=false', 'diff-tree', '-r', '--name-only', '-z', `${H}^{tree}`, tree], main);
   if (ch.code !== 0) return { error: `git diff-tree: ${ch.err.trim()}` };
   const files = zList(ch.out);
-  // Мешают только правки человека в файлах слияния, которые не совпадают с его итогом.
+  // Only the person's edits in merge files that do not match its result get in the way.
   const names = async (/** @type {string} */ a, /** @type {string} */ b, /** @type {string[]} */ ...more) => new Set(zList((await git(['-c', 'core.quotePath=false', 'diff-tree', '-r', '--name-only', '-z', ...more, a, b], main)).out));
   /** @type {Set<string>} */
   let human = new Set();
@@ -613,7 +613,7 @@ async function mergeCopy(main, c) {
     const differ = await names(w.tree, tree);
     const clash = files.filter((f) => human.has(f) && differ.has(f));
     if (clash.length) return { error: i18n.t('worktree.err16', 'у человека несохранённые правки в файлах слияния'), humanDirty: clash };
-    // Старая копия (до t1561) несёт коммит-снимок с неотслеженными файлами проекта: слияние унесло бы их в историю ветки (t1367, d627).
+    // An old copy (before t1561) carries a snapshot commit with the project's untracked files: the merge would carry them into the branch history (t1367, d627).
     const carried = files.filter((f) => added.has(f) && human.has(f) && !differ.has(f));
     if (carried.length > UNTRACKED_MAX) {
       return { error: i18n.t('worktree.err17', 'слияние принесло бы в историю проекта {n} файлов, которых нет в git проекта (снимок рабочей папки в старой копии; например {list}) — ничего не изменено. Сделайте новую копию (kermach copy new) и перенесите в неё коммиты агента (git cherry-pick)', { n: carried.length, list: carried.slice(0, 3).join(', ') }) };
@@ -621,7 +621,7 @@ async function mergeCopy(main, c) {
   }
   const pts = await git(['for-each-ref', '--count=1', '--format=%(refname)', 'refs/kermach/points/'], main);
   if (pts.code === 0 && pts.out.trim()) {
-    try { await require('../plugins/git/points.js').snapshot(main, { label: `Перед слиянием копии ${c.name}` }); } catch { /* точка — запас */ }
+    try { await require('../plugins/git/points.js').snapshot(main, { label: `Перед слиянием копии ${c.name}` }); } catch { /* the point is a reserve */ }
   }
   const cm = await git(['-c', 'commit.gpgsign=false', 'commit-tree', tree, '-p', H, '-p', B, '-m', `Kermach: влита копия ${c.name} (${c.branch})`], main);
   if (cm.code !== 0) return { error: `git commit-tree: ${cm.err.trim().split('\n').pop()}` };
@@ -630,8 +630,8 @@ async function mergeCopy(main, c) {
   const del = await names(`${H}^{tree}`, tree, '--diff-filter=D');
   const keep = files.filter((f) => !del.has(f));
   const gone = files.filter((f) => del.has(f));
-  // Всё, что может упасть без git (временная папка, списки файлов, копия индекса), — до сдвига HEAD (t1561, ревью f31 №4):
-  // сбой здесь — ничего не изменено.
+  // Everything that can fail without git (a temporary folder, file lists, an index copy) is done before moving HEAD (t1561, review f31 no. 4):
+  // a failure here means nothing was changed.
   let tmp = '';
   let moved = false;
   let indexFile = '';
@@ -639,8 +639,8 @@ async function mergeCopy(main, c) {
   /** @type {Record<string, string>} */
   const spec = {};
   /**
-   * Сбой после сдвига HEAD (t1561, ревью f31 №3, d627): индекс — из копии, файлы слияния, которых человек не правил, — как в H,
-   * HEAD обратно на H (старое значение M — защита). Иначе следующий git commit откатил бы слияние.
+   * A failure after moving HEAD (t1561, review f31 no. 3, d627): the index comes from the copy, the merge files the person did not edit go back as in H,
+   * and HEAD goes back to H (the old value M is a guard). Otherwise the next git commit would roll the merge back.
    * @param {string} why @returns {Promise<{ error: string }>}
    */
   const undo = async (why) => {
@@ -658,7 +658,7 @@ async function mergeCopy(main, c) {
         if (r.code !== 0) notes.push(`файлы слияния не возвращены к прежним: ${r.err.trim().split('\n').pop()}`);
       } catch (e) { notes.push(`файлы слияния не возвращены к прежним: ${/** @type {any} */ (e).message || e}`); }
     }
-    for (const f of back.filter((x) => added.has(x))) { try { fs.unlinkSync(path.join(main, f)); } catch { /* не выписан */ } }
+    for (const f of back.filter((x) => added.has(x))) { try { fs.unlinkSync(path.join(main, f)); } catch { /* not written out */ } }
     const tail = notes.length ? `; ${notes.join('; ')} — сверьте git status` : '';
     let r;
     try { r = await git(['update-ref', '-m', `kermach copy merge ${c.branch}: откат`, 'HEAD', H, M], main); } catch (e) { r = { code: 1, out: '', err: String(/** @type {any} */ (e).message || e) }; }
@@ -677,7 +677,7 @@ async function mergeCopy(main, c) {
     const ix = await git(['rev-parse', '--git-path', 'index'], main);
     ixPath = ix.code === 0 ? path.resolve(main, ix.out.trim()) : '';
     if (ixPath && fs.existsSync(ixPath)) { indexFile = path.join(tmp, 'index'); fs.copyFileSync(ixPath, indexFile); }
-    // Старое значение HEAD — защита: проект сдвинулся за время слияния — update-ref откажет, ничего не меняем.
+    // The old HEAD value is a guard: if the project moved during the merge, update-ref refuses and we change nothing.
     const up = await git(['update-ref', '-m', `kermach copy merge ${c.branch}`, 'HEAD', M, H], main);
     if (up.code !== 0) return { error: `git update-ref: ${up.err.trim().split('\n').pop()}` };
     moved = true;
@@ -686,13 +686,13 @@ async function mergeCopy(main, c) {
       const r = await git([...args, `--pathspec-from-file=${spec[n]}`, '--pathspec-file-nul'], main, lit);
       if (r.code !== 0) return await undo(i18n.t('worktree.err21', 'файлы слияния не выписаны: git {n}: {err}', { n, err: r.err.trim().split('\n').pop() }));
     }
-    for (const f of gone) { try { fs.unlinkSync(path.join(main, f)); } catch { /* уже нет */ } }
+    for (const f of gone) { try { fs.unlinkSync(path.join(main, f)); } catch { /* already gone */ } }
   } catch (e) {
     const why = `${/** @type {any} */ (e).code || ''} ${/** @type {any} */ (e).message || e}`.replace(/\s+/g, ' ').trim();
     if (moved) return await undo(i18n.t('worktree.err22', 'файлы слияния не выписаны: {why}', { why }));
     return { error: i18n.t('worktree.err20', 'слияние не начато, ничего не изменено: {why}', { why }) };
   } finally {
-    if (tmp) { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* временная папка */ } }
+    if (tmp) { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* the temporary folder */ } }
   }
   return { merged: files.length, files, commit: M };
 }

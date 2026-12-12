@@ -1,12 +1,12 @@
 // @ts-check
-// Вкладки окна проекта — tabs\<номер проекта>.json в папке данных: порядок, вид, имя, цвет, значок, номер разговора Claude,
-// заголовок от программы (autoTitle) и признак ручного имени (titleManual: '1' или нет поля).
-// По файлу вкладки возвращаются в прежнем порядке, когда окно открывают снова.
-// Живые терминалы держит демон, поэтому для живого терминала главный — он: имя, цвет и значок берутся у демона и переписываются в файл.
-// Терминал, которого нет в файле (открыт не из этого окна — например, программой этапа 1), дописывается в конец.
-// Запись без живого терминала остаётся на своём месте: окно показывает её завершённой, а при открытии окна
-// terminals.js запускает её заново (Claude — claude --resume) и ставит номер нового терминала на место старого (replace).
-// Номер терминала (sid) демон даёт случайный (randomUUID), поэтому старая запись не совпадёт с чужим новым терминалом.
+// The project window's tabs: tabs\<project id>.json in the data folder holds the order, kind, name, colour, icon, the Claude conversation id,
+// the title from the program (autoTitle) and the manual-name flag (titleManual: '1' or no field).
+// From the file the tabs return in their old order when the window is opened again.
+// The daemon holds the live terminals, so for a live terminal it is the authority: the name, colour and icon are taken from the daemon and rewritten to the file.
+// A terminal that is not in the file (opened not from this window, for example by the stage 1 program) is appended to the end.
+// An entry without a live terminal stays in its place: the window shows it as finished, and when the window opens
+// terminals.js starts it again (Claude with claude --resume) and puts the new terminal's id in place of the old one (replace).
+// The daemon gives the terminal id (sid) at random (randomUUID), so an old entry will not match someone else's new terminal.
 const fs = require('fs');
 const path = require('path');
 
@@ -16,23 +16,23 @@ const path = require('path');
  */
 
 /**
- * Поля записи — в этом порядке и пишутся. Все строки: признак titleManual — '1', иначе поля нет ('false' читалось бы как да).
- * agent, agentMode — именованный агент Claude (t251): имя для --agent и режим для --permission-mode; revive повторяет оба.
- * warm — прогрев кеша Claude (t1795): '1' или нет поля; revive включает его снова.
- * ctxWin — своё окно контекста вкладки Claude (t2081): число токенов строкой или нет поля; revive запускает claude с --autocompact <число>.
- * bypass — Claude без вопросов о разрешениях (t851): '1' или нет поля; revive повторяет режим, с которым вкладку открыли.
- * codexSessionId — разговор Codex, продолженный плагином (t768): revive продолжает его через codex resume.
- * extra — запуск вкладки от плагина (t253): JSON { args, cwd, env }, чтобы revive повторил его. Первого сообщения в нём нет — revive его не повторяет.
+ * The entry's fields, written in this order. All are strings: the titleManual flag is '1', otherwise there is no field ('false' would be read as yes).
+ * agent, agentMode - a named Claude agent (t251): the name for --agent and the mode for --permission-mode; revive repeats both.
+ * warm - Claude cache warm-up (t1795): '1' or no field; revive turns it on again.
+ * ctxWin - the tab's own Claude context window (t2081): a token count as a string or no field; revive starts claude with --autocompact <number>.
+ * bypass - Claude without permission questions (t851): '1' or no field; revive repeats the mode the tab was opened with.
+ * codexSessionId - a Codex conversation continued by a plugin (t768): revive continues it through codex resume.
+ * extra - a tab launch by a plugin (t253): JSON { args, cwd, env }, so that revive repeats it. It holds no first message, and revive does not repeat one.
  */
 const FIELDS = /** @type {const} */ (['sid', 'kind', 'title', 'autoTitle', 'titleManual', 'color', 'icon', 'claudeSessionId', 'codexSessionId', 'createdAt', 'extra', 'agent', 'agentMode', 'bypass', 'hidden', 'logPath', 'warm', 'ctxWin']);
 
-/** Прочитанные файлы: номер проекта → вкладки. Файл читается один раз, дальше правится здесь и записывается целиком. @type {Map<string, TabsData>} */
+/** Files already read: project id to tabs. A file is read once, then edited here and written whole. @type {Map<string, TabsData>} */
 const cache = new Map();
 
 /**
- * Отложенные записи по номеру проекта (t106): смена темы Claude меняет autoTitle до 20 раз в секунду, и arrange переписывал файл на каждую.
- * Как sessions.json у демона (t85): первая запись — сразу, следующие в пределах SAVE_MS — одной записью в конце окна.
- * Выход программы дописывает отложенное (flush в main.js); главный процесс убили — теряется не больше последней секунды смен темы.
+ * Deferred writes by project id (t106): a change of Claude's topic changes autoTitle up to 20 times a second, and arrange rewrote the file for each one.
+ * As with the daemon's sessions.json (t85): the first write is immediate, the following ones within SAVE_MS go as one write at the end of the window.
+ * The program's exit finishes the deferred writes (flush in main.js); if the main process is killed, no more than the last second of topic changes is lost.
  * @type {Map<string, { last: number, timer: NodeJS.Timeout | null, dataDir: string, log: (m: string) => void }>}
  */
 const pending = new Map();
@@ -41,7 +41,7 @@ const SAVE_MS = 1000;
 /** @param {string} dataDir @param {string} id */
 const fileOf = (dataDir, id) => path.join(dataDir, 'tabs', `${id}.json`);
 
-/** Запись в одном виде: поля по порядку, пустых нет. @param {any} t @returns {TabEntry} */
+/** An entry in one shape: fields in order, none empty. @param {any} t @returns {TabEntry} */
 function entry(t) {
   /** @type {any} */
   const e = {};
@@ -53,7 +53,7 @@ function entry(t) {
 const same = (a, b) => FIELDS.every((k) => a[k] === b[k]);
 
 /**
- * Вкладки проекта. Файла нет — пусто. Испорченный файл не затирается: откладывается рядом как <id>.json.broken-<время>.
+ * The project's tabs. If there is no file, empty. A corrupted file is not overwritten: it is set aside next to it as <id>.json.broken-<time>.
  * @param {string} dataDir @param {string} id @param {(m: string) => void} log
  * @returns {TabsData}
  */
@@ -73,8 +73,8 @@ function load(dataDir, id, log) {
       try { fs.renameSync(file, aside); } catch {}
       log(`${path.basename(file)} не читается (${e.message}) — отложил в ${aside}, вкладки начинаю заново`);
     } else if (/** @type {any} */ (e).code !== 'ENOENT') {
-      // Файл есть, но не прочитан (занят — EBUSY, нет прав — EACCES): пустой список в кэш не кладём, иначе первая же
-      // запись затрёт вкладки проекта (t1573). Окно получает пустой список на этот раз; save без кэша не пишет; следующий вызов читает заново.
+      // The file exists but was not read (busy: EBUSY, no rights: EACCES): we do not put an empty list into the cache, otherwise the very first
+      // write would wipe the project's tabs (t1573). The window gets an empty list this time; save without a cache does not write; the next call reads again.
       log(`${file} не прочитан: ${e} — вкладки не меняю, прочитаю в следующий раз`);
       return data;
     }
@@ -83,15 +83,15 @@ function load(dataDir, id, log) {
   return data;
 }
 
-/** Записывает целиком: сначала во временный файл, потом подменой — оборванная запись не портит вкладки. @param {string} dataDir @param {string} id @param {(m: string) => void} log */
+/** Writes the whole file: first to a temporary file, then by a swap, so an interrupted write does not spoil the tabs. @param {string} dataDir @param {string} id @param {(m: string) => void} log */
 function save(dataDir, id, log) {
   const file = fileOf(dataDir, id);
-  // Файл пишется целиком: отложенная запись того же проекта больше не нужна.
+  // The file is written whole, so a deferred write of the same project is no longer needed.
   const p = pending.get(id);
   if (p && p.timer) clearTimeout(p.timer);
   pending.set(id, { last: Date.now(), timer: null, dataDir, log });
   const data = cache.get(id);
-  // Файл не прочитан (load не положил его в кэш) — записать нечего: в памяти не все вкладки проекта (t1573).
+  // The file was not read (load did not put it into the cache), so there is nothing to write: memory does not hold all the project's tabs (t1573).
   if (!data) { log(`вкладки не сохранены в ${file}: файл не прочитан, старый не трогаю`); return; }
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -100,7 +100,7 @@ function save(dataDir, id, log) {
   } catch (e) { log(`вкладки не сохранены в ${file}: ${e}`); }
 }
 
-/** Запись не чаще раза в SAVE_MS; в пределах окна — одна запись в его конце. @param {string} dataDir @param {string} id @param {(m: string) => void} log */
+/** A write no more often than once per SAVE_MS; within the window, one write at its end. @param {string} dataDir @param {string} id @param {(m: string) => void} log */
 function saveSoon(dataDir, id, log) {
   const p = pending.get(id);
   if (p && p.timer) return;
@@ -109,18 +109,18 @@ function saveSoon(dataDir, id, log) {
   pending.set(id, { last: p ? p.last : 0, timer: setTimeout(() => save(dataDir, id, log), wait), dataDir, log });
 }
 
-/** Дописать все отложенные записи — при выходе программы. */
+/** Finish all deferred writes, at the program's exit. */
 function flush() {
   for (const [id, p] of pending) if (p.timer) save(p.dataDir, id, p.log);
 }
 
 /**
- * Живые терминалы проекта → порядок вкладок. Терминалы из файла идут в его порядке, новые — в конец, и файл дополняется.
- * Записи без живого терминала остаются в порядке, их данные — из файла.
- * @param {string} dataDir @param {string} id номер проекта
- * @param {any[]} live записи по живым терминалам проекта, по времени открытия
+ * The project's live terminals to the tab order. Terminals from the file go in its order, new ones at the end, and the file is extended.
+ * Entries without a live terminal keep their place, and their data comes from the file.
+ * @param {string} dataDir @param {string} id the project id
+ * @param {any[]} live entries for the project's live terminals, by opening time
  * @param {(m: string) => void} log
- * @returns {{ sid: string, live: boolean }[]} вкладки по порядку
+ * @returns {{ sid: string, live: boolean }[]} the tabs in order
  */
 function arrange(dataDir, id, live, log) {
   const data = load(dataDir, id, log);
@@ -139,15 +139,15 @@ function arrange(dataDir, id, live, log) {
     data.tabs.push(n);
     order.push({ sid: n.sid, live: true });
     changed = true;
-    // Файл не прочитан (нет в кэше) — save его не тронет, «дописана» было бы неправдой (t1573).
+    // The file was not read (not in the cache), so save will not touch it and "appended" would be untrue (t1573).
     if (cache.has(id)) log(`вкладка ${n.title} (терминал ${n.sid}) дописана в ${path.basename(fileOf(dataDir, id))}`);
   }
-  // Здесь меняется и тема Claude (autoTitle) — пачками, поэтому запись отложенная. Остальные правки (add, patch, remove) пишут сразу.
+  // Claude's topic (autoTitle) also changes here, in batches, so the write is deferred. The other edits (add, patch, remove) write at once.
   if (changed) saveSoon(dataDir, id, log);
   return order;
 }
 
-/** Новая вкладка — в конец файла. @param {string} dataDir @param {string} id @param {any} t @param {(m: string) => void} log */
+/** A new tab goes to the end of the file. @param {string} dataDir @param {string} id @param {any} t @param {(m: string) => void} log */
 function add(dataDir, id, t, log) {
   const data = load(dataDir, id, log);
   if (data.tabs.some((x) => x.sid === t.sid)) return;
@@ -156,9 +156,9 @@ function add(dataDir, id, t, log) {
 }
 
 /**
- * Вкладку запустили заново: запись нового терминала встаёт на место старой, порядок вкладок не меняется.
+ * A tab was started again: the new terminal's entry takes the old one's place, and the tab order does not change.
  * @param {string} dataDir @param {string} id @param {string} oldSid @param {any} t @param {(m: string) => void} log
- * @returns {boolean} старая запись нашлась
+ * @returns {boolean} the old entry was found
  */
 function replace(dataDir, id, oldSid, t, log) {
   const data = load(dataDir, id, log);
@@ -170,9 +170,9 @@ function replace(dataDir, id, oldSid, t, log) {
 }
 
 /**
- * Имя, цвет или значок вкладки. Записи нет — ничего не делает.
+ * A tab's name, colour or icon. If there is no entry, it does nothing.
  * @param {string} dataDir @param {string} id @param {string} sid @param {{ title?: string, color?: string, icon?: string, titleManual?: string }} fields @param {(m: string) => void} log
- * @returns {boolean} запись нашлась
+ * @returns {boolean} the entry was found
  */
 function patch(dataDir, id, sid, fields, log) {
   const data = load(dataDir, id, log);
@@ -184,9 +184,9 @@ function patch(dataDir, id, sid, fields, log) {
 }
 
 /**
- * Запись вкладки убирается только по «Закрыть терминал». Выход терминала её не трогает: по ней разговор запустится заново при следующем открытии окна.
+ * A tab's entry is removed only by "Close terminal". A terminal's exit does not touch it: the conversation is started again from it at the next window opening.
  * @param {string} dataDir @param {string} id @param {string} sid @param {(m: string) => void} log
- * @returns {boolean} запись была
+ * @returns {boolean} the entry existed
  */
 function remove(dataDir, id, sid, log) {
   const data = load(dataDir, id, log);
@@ -198,10 +198,10 @@ function remove(dataDir, id, sid, log) {
 }
 
 /**
- * Порядок вкладок после перетаскивания мышкой (t211): записи с номерами из sids встают в этом порядке на места,
- * которые они занимали в файле; записи, которых в sids нет, остаются на своих местах.
+ * The tab order after a mouse drag (t211): the entries with ids from sids take, in this order, the places
+ * they occupied in the file; entries that are not in sids stay in their places.
  * @param {string} dataDir @param {string} id @param {string[]} sids @param {(m: string) => void} log
- * @returns {boolean} порядок изменился
+ * @returns {boolean} the order changed
  */
 function reorder(dataDir, id, sids, log) {
   const data = load(dataDir, id, log);
@@ -216,7 +216,7 @@ function reorder(dataDir, id, sids, log) {
   return true;
 }
 
-/** Имена всех вкладок проекта из файла, и живых, и завершённых. @param {string} dataDir @param {string} id @param {(m: string) => void} log */
+/** The names of all the project's tabs from the file, both live and finished. @param {string} dataDir @param {string} id @param {(m: string) => void} log */
 const titles = (dataDir, id, log) => load(dataDir, id, log).tabs.map((x) => x.title);
 
 module.exports = { load, arrange, add, replace, patch, remove, reorder, titles, fileOf, flush };

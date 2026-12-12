@@ -10,7 +10,7 @@ import type { ProcessTreeApi } from '../infra/ProcessTree.ts';
 import { gate, quiet } from '../infra/safe.ts';
 import type { TabSignal } from '../core/tab-signal.ts';
 
-/** Кому терминал отвечает и шлёт вывод: соединение клиента, как его видит домен. */
+/** Whom the terminal answers and sends its output to: the connection of a client as the domain sees it. */
 export interface Peer {
   readonly send: (msg: unknown) => void;
   readonly reply: (id: unknown, extra?: object) => void;
@@ -43,15 +43,15 @@ export interface TabShell {
    * throws, and then nothing is replaced. Every signal of the process carries `gen`.
    */
   readonly start: (o: PtySpawn, gen: number) => void;
-  /** Номер корня: 0, пока node-pty его не узнал и пока процесса нет. */
+  /** The number of the root: 0 until node-pty has learned it and while there is no process. */
   readonly pid: () => number;
-  /** Процесс в pty вышел: код выхода известен раньше события exit (infra/Pty.ts). */
+  /** The process in the pty has exited: the exit code is known before the exit event (infra/Pty.ts). */
   readonly exited: () => boolean;
   readonly write: (d: string) => void;
   /** Write for a process that may have exited already: a failure is dropped. */
   readonly writeQuiet: (d: string) => void;
   readonly resize: (cols: number, rows: number) => void;
-  /** Погасить дерево процесса терминала и закрыть консоль: ветки — в infra/ProcessTree.ts. */
+  /** Kill the process tree of the terminal and close the console: the branches are in infra/ProcessTree.ts. */
   readonly kill: () => Promise<void>;
   /**
    * Done when the number of the current process is known and its signal `PtyPid` is applied; fails if the wait for
@@ -65,9 +65,9 @@ export interface TabShell {
   /** How many waits for the number of a process are remembered: for the probe of the daemon (infra/Probe.ts). */
   readonly waits: () => number;
   /**
-   * Подписать клиента: снимок экрана, следом — всё, что пришло после снимка.
-   * Копия экрана разбирает вывод не сразу, поэтому снимок снимается в колбэке пустой записи:
-   * к этому моменту разобран ровно весь вывод, пришедший до подписки, а более поздний придержан в held.
+   * Subscribe a client: a snapshot of the screen, then everything that arrived after the snapshot.
+   * The screen copy does not parse output at once, so the snapshot is taken in the callback of an empty write:
+   * by then exactly all the output that came before the subscription has been parsed, and any later output is held in `held`.
    */
   readonly attach: (peer: Peer, reqId: unknown) => void;
   readonly detach: (peer: Peer) => void;
@@ -75,7 +75,7 @@ export interface TabShell {
   readonly detachAll: () => void;
   /** Output into the copy of the screen and to the subscribers. */
   readonly output: (d: string) => void;
-  /** Вывод терминала целиком: 'text' — простой текст, 'ansi' — с цветами (как снимок). После разбора уже пришедшего вывода. */
+  /** The whole output of the terminal: 'text' — plain text, 'ansi' — with colours (like a snapshot). Given after the output that has already come is parsed. */
   readonly read: (format?: string) => Promise<string>;
   /** The rows of the screen as text, without the empty rows at the end. */
   readonly lines: () => string[];
@@ -83,7 +83,7 @@ export interface TabShell {
 
 export const makeTabShell = (d: ShellDeps): TabShell => {
   const { sid, screen, log } = d;
-  // pty и pidReady меняются при пробуждении (start).
+  // pty and pidReady are replaced at a wake-up (start).
   let pty: PtyHandle | null = null;
   const proc = (): PtyHandle => {
     if (!pty) throw new Error(`терминал ${sid}: процесс не запущен`);
@@ -116,7 +116,7 @@ export const makeTabShell = (d: ShellDeps): TabShell => {
         if (pty !== p || p.exited) return;
         return kill();
       });
-      // Свой ли ещё этот pty, сверяется, когда сигнал применяется, а не когда пришёл: между ними вкладку могли разбудить.
+      // Whether this pty is still the tab's own is checked when the signal is applied, not when it arrived: the tab may have been woken in between.
       const mine = Deferred.makeUnsafe<void, unknown>();
       known = mine;
       void p.pidReady.then(
@@ -127,7 +127,7 @@ export const makeTabShell = (d: ShellDeps): TabShell => {
         (err) => void Deferred.doneUnsafe(mine, Effect.fail(err)),
       );
       p.onData((data: string) => d.post({ _tag: 'PtyOutput', gen, data }));
-      // Остатки node-pty у вышедшего терминала закрывает infra/Pty.ts (t1752) — до этого обработчика.
+      // The leftovers of node-pty of an exited terminal are closed by infra/Pty.ts (t1752) — before this handler.
       p.onExit((code) => d.post({ _tag: 'PtyExited', gen, code }));
     },
     pid: () => (pty ? pty.pid : 0),
@@ -154,7 +154,7 @@ export const makeTabShell = (d: ShellDeps): TabShell => {
         cancelled: () => peer.fail(reqId, 'подписка отменена'),
         failed: (e, taken) => {
           log(`терминал ${sid}: снимок для подписки не отправлен: ${(e as Error)?.stack || e}`);
-          // соединение могло уже закрыться
+          // the connection may have closed already
           if (!taken) quiet(() => peer.fail(reqId, 'снимок не снят'));
         },
       }),

@@ -9,42 +9,42 @@ import ownRoot from '../../own-root.js';
 import type { LogFn } from './Log.ts';
 import { quiet } from './safe.ts';
 
-// Дерево процессов терминала гасит taskkill (t127). Полный путь: PATH у демона бывает урезан.
+// The process tree of a terminal is killed by taskkill (t127). The full path is used: the PATH of the daemon is sometimes cut down.
 const TASKKILL = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe');
 export const TREE_KILL_MS = 5000;
-// Вне Windows: сколько ждать выхода группы процессов вкладки после SIGHUP, потом SIGKILL (t222-Б).
+// Outside Windows: how long to wait for the process group of a tab to exit after SIGHUP, then SIGKILL (t222-B).
 export const GROUP_KILL_MS = 2000;
 
 export type Verdict = 'own' | 'foreign' | 'absent' | 'unknown';
 
-/** Терминал, дерево которого гасят. */
+/** A terminal whose tree is being killed. */
 export interface TreeTarget {
   readonly sid: string;
-  /** Номер корня; 0 — номер не появился. */
+  /** The number of the root; 0 — the number did not appear. */
   readonly pid: number;
-  /** Окно запуска корня (мс): по нему сверяется, что номер свой (t141). */
+  /** The start window of the root (ms): it is used to check that the number is its own (t141). */
   readonly from: number;
   readonly to: number;
-  /** Корень уже вышел (читается каждый раз: он может выйти, пока идёт сверка). */
+  /** The root has already exited (read every time: it may exit while the check runs). */
   readonly exited: () => boolean;
-  /** Закрыть консоль (pty.kill). */
+  /** Close the console (pty.kill). */
   readonly close: () => void;
 }
 
 export interface ProcessTreeDeps {
   readonly log: LogFn;
   readonly platform: string;
-  /** Свой ли номер: время запуска процесса против окна (own-root.js). */
+  /** Whether the number is the tab's own: the start time of the process against the window (own-root.js). */
   readonly check: (pid: number, from: number, to: number) => Promise<{ verdict: Verdict; started?: number }>;
-  /** taskkill /PID pid /T /F; `err` — как у execFile, null — код 0. */
+  /** taskkill /PID pid /T /F; `err` is as in execFile, null — code 0. */
   readonly taskkill: (pid: number, done: (err: { code?: unknown } | null) => void) => void;
-  /** Сигнал группе процессов (вне Windows); false — группы нет. 0 — только проверить. */
+  /** A signal to a process group (outside Windows); false — there is no group. 0 — only check. */
   readonly signalGroup: (pid: number, sig: NodeJS.Signals | 0) => boolean;
   readonly groupKillMs?: number;
 }
 
 export interface ProcessTreeApi {
-  /** Погасить дерево процесса терминала и закрыть его консоль. Не отказывает. */
+  /** Kill the process tree of the terminal and close its console. Never fails. */
   readonly kill: (t: TreeTarget) => Promise<void>;
 }
 
@@ -55,14 +55,14 @@ export function makeProcessTree(deps: ProcessTreeDeps): ProcessTreeApi {
   const groupKillMs = deps.groupKillMs ?? GROUP_KILL_MS;
 
   /**
-   * Закрыть терминал вне Windows (t222-Б). node-pty запускает корень в своей сессии (forkpty → setsid): номер корня — номер
-   * группы, и дети вкладки в ней же. SIGHUP всей группе — как закрытие окна терминала; кто не вышел за GROUP_KILL_MS — SIGKILL.
-   * Группа уже пуста — сигнал не проходит, это не ошибка.
+   * Close a terminal outside Windows (t222-B). node-pty starts the root in its own session (forkpty → setsid): the number of the root is the number
+   * of the group, and the children of the tab are in it too. SIGHUP to the whole group is like closing a terminal window; whoever has not exited within GROUP_KILL_MS gets SIGKILL.
+   * If the group is already empty the signal does not go through, and that is not an error.
    */
   const killGroup = (t: TreeTarget): Promise<void> => {
     const pid = t.pid;
     if (pid && !t.exited()) deps.signalGroup(pid, 'SIGHUP');
-    // консоль уже закрыта (как в daemon.js: без строки в журнал)
+    // the console may be closed already (as in daemon.js: no journal line)
     quiet(() => t.close());
     if (!pid) return Promise.resolve();
     return new Promise((resolve) => {
@@ -81,9 +81,9 @@ export function makeProcessTree(deps: ProcessTreeDeps): ProcessTreeApi {
   };
 
   /**
-   * Windows: сначала taskkill /T /F по корню, потом закрыть консоль. /T — только пока корень не вышел (t98): по вышедшему
-   * корню сирот не найти, а его номер может достаться чужому процессу. Номер свой? (t141). Чужой или процесса нет —
-   * дерево не гасим, только консоль. PowerShell не ответил — гасим как раньше: иначе его сбой оставит живыми деревья Codex.
+   * Windows: first taskkill /T /F on the root, then close the console. /T only while the root has not exited (t98): orphans cannot be found
+   * by an exited root, and its number may go to a foreign process. Is the number its own? (t141). If it is foreign or there is no process,
+   * the tree is not killed, only the console. If PowerShell did not answer — kill as before: otherwise its failure would leave Codex trees alive.
    */
   const kill = (t: TreeTarget): Promise<void> => {
     if (deps.platform !== 'win32') return killGroup(t);
@@ -110,11 +110,11 @@ export function makeProcessTree(deps: ProcessTreeDeps): ProcessTreeApi {
         }
         if (verdict === 'unknown')
           log(`терминал ${t.sid}: не узнал, свой ли номер ${pid} (PowerShell не ответил), гашу дерево как раньше`);
-        // Корень мог выйти, пока шла сверка.
+        // The root may have exited while the check ran.
         if (t.exited()) return;
         return new Promise<void>((resolve) => {
           deps.taskkill(pid, (err) => {
-            // Код не 0 бывает и по делу: процесс из дерева вышел сам, пока taskkill шёл. Текст taskkill — в кодировке консоли, не пишем.
+            // A non-zero code can be legitimate: a process of the tree exited by itself while taskkill ran. The text of taskkill is in the console encoding and is not written.
             if (err) log(`терминал ${t.sid}: taskkill дерева ${pid} — код ${String(err.code)}`);
             resolve();
           });
@@ -129,7 +129,7 @@ export function makeProcessTree(deps: ProcessTreeDeps): ProcessTreeApi {
   return { kill };
 }
 
-/** Настоящее гашение: own-root.js, taskkill.exe, сигнал группе. */
+/** The real kill: own-root.js, taskkill.exe, a signal to the group. */
 export function liveProcessTree(log: LogFn): ProcessTreeApi {
   return makeProcessTree({
     log,
@@ -145,7 +145,7 @@ export function liveProcessTree(log: LogFn): ProcessTreeApi {
         process.kill(-pid, sig);
         return true;
       } catch {
-        // ESRCH: группы уже нет
+        // ESRCH: the group is gone already
         return false;
       }
     },

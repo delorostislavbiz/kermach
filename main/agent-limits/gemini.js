@@ -1,13 +1,13 @@
 // @ts-check
-// Лимиты Gemini (t1735): сервер Code Assist, как у Орки 1.4.215 и CodexBar (spikes\f50-limits-agents\итог.md, [O1], [C-gem]).
-//   1) POST https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist — узнать проект Code Assist (cloudaicompanionProject);
-//   2) POST …/v1internal:retrieveUserQuota { project } — квоты по моделям: buckets[{ modelId, remainingFraction, resetTime }].
-// Токен — access_token из ~\.gemini\oauth_creds.json. Файл только читаем: не пишем и не обновляем токен (обновление переписывает файл,
-// у Орки это риск сломать вход самого Gemini). Истёк токен или сервер ответил 401/403 — «нет данных: войдите в Gemini».
-// Токен не попадает ни в message, ни в журнал: в тексты идут только коды ответа и имена полей.
-// Окна: у Gemini дневные квоты по моделям. Главная модель (pro) — общее суточное окно 'one_day' (его показывает полоса), плюс все модели
-// под своими именами 'day:<модель>' (лежат в файле итога, в полосу не идут).
-// Адрес сервера для проб — KERMACH_GEMINI_API (подставной сервер); по умолчанию — настоящий.
+// Gemini limits (t1735): the Code Assist server, as in Orca 1.4.215 and CodexBar (the summary file of spikes\f50-limits-agents, [O1], [C-gem]).
+//   1) POST https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist - find the Code Assist project (cloudaicompanionProject);
+//   2) POST …/v1internal:retrieveUserQuota { project } - quotas per model: buckets[{ modelId, remainingFraction, resetTime }].
+// The token is access_token from ~\.gemini\oauth_creds.json. The file is only read: we neither write it nor refresh the token (a refresh rewrites the file,
+// and in Orca that risks breaking Gemini's own login). An expired token or a 401/403 reply means "no data: log in to Gemini".
+// The token never reaches message or the journal: only status codes and field names go into texts.
+// Windows: Gemini has daily quotas per model. The main model (pro) gives the shared daily window 'one_day' (the bar shows it), plus every model
+// under its own name 'day:<model>' (kept in the summary file, not shown in the bar).
+// The server address for probes is KERMACH_GEMINI_API (a stand-in server); by default the real one.
 'use strict';
 
 const fs = require('fs');
@@ -21,7 +21,7 @@ const API = 'https://cloudcode-pa.googleapis.com/v1internal';
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && /^-?\d+(\.\d+)?(e-?\d+)?$/i.test(v.trim()) ? Number(v) : null);
 
 /**
- * Окна из ответа retrieveUserQuota. Чистая функция для пробы. Без remainingFraction ведро пропускается.
+ * Windows from the retrieveUserQuota reply. A pure function for the probe. A bucket without remainingFraction is skipped.
  * @param {any} j @returns {{ name: string, used_percentage: number, resets_at: number | null }[]}
  */
 function parse(j) {
@@ -35,18 +35,18 @@ function parse(j) {
     const model = String(b.modelId || 'all').replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 60);
     const t = b.resetTime ? Date.parse(String(b.resetTime)) : NaN;
     const w = { name: `day:${model}`, used_percentage: Math.max(0, Math.min(100, Math.round((1 - left) * 1000) / 10)), resets_at: Number.isNaN(t) ? null : Math.round(t / 1000) };
-    // Одна модель в нескольких ведрах (виды токенов) — берём самое израсходованное.
+    // One model in several buckets (token kinds): take the most used one.
     const old = byName.get(w.name);
     if (!old || w.used_percentage > old.used_percentage) byName.set(w.name, w);
   }
   const list = [...byName.values()].sort((a, b) => b.used_percentage - a.used_percentage);
-  // Главная модель — самая израсходованная из pro (нет pro — самая израсходованная вообще): её окно — общее суточное 'one_day' для полосы.
+  // The main model is the most used among pro (no pro: the most used overall); its window becomes the shared daily 'one_day' for the bar.
   const main = list.find((w) => /pro/i.test(w.name)) || list[0];
   return main ? [{ ...main, name: 'one_day' }, ...list] : list;
 }
 
 /**
- * POST JSON с токеном. Не бросает. @param {string} url @param {string} token @param {any} body
+ * POST JSON with the token. Does not throw. @param {string} url @param {string} token @param {any} body
  * @param {{ timeoutMs?: number, signal?: AbortSignal }} o
  * @returns {Promise<{ status: number, json: any, error?: string, timedOut?: boolean, stopped?: boolean }>}
  */
@@ -91,7 +91,7 @@ module.exports = {
     if (!token) return none('not_logged_in', 'в файле входа Gemini нет access_token');
     const exp = num(creds.expiry_date);
     if (exp !== null && exp <= Date.now()) return none('expired', 'нет данных: войдите в Gemini (токен входа истёк, Kermach его не обновляет)');
-    // Свой адрес — только местный http на 127.0.0.1 (проба), иначе токен входа ушёл бы на чужой сервер (t1746).
+    // A custom address is allowed only as local http on 127.0.0.1 (the probe); otherwise the login token would go to a foreign server (t1746).
     const own = String(env.KERMACH_GEMINI_API || '').trim();
     const api = (/^http:\/\/127\.0\.0\.1(:\d+)?(\/|$)/.test(own) ? own : API).replace(/\/+$/, '');
     const fail = (/** @type {{ status: number, error?: string, timedOut?: boolean, stopped?: boolean }} */ r, /** @type {string} */ what) => {

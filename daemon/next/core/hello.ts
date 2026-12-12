@@ -11,7 +11,7 @@ export interface Hello {
   readonly name: string;
 }
 
-/** Ключ канала из hello совпал (t275). Сверка как у приёмника хуков. */
+/** The channel key from hello matches (t275). The check is the same as in the hook receiver. */
 export function keyOk(key: unknown, want: string): boolean {
   const got = Buffer.from(String(key || ''));
   const own = Buffer.from(want);

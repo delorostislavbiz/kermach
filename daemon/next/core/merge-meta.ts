@@ -1,8 +1,8 @@
 // Pure core (plan 7.1). Ported from `mergeMeta` of daemon/daemon.js, verbatim.
 
 /**
- * meta из update — по полям (t83): у окна может быть старая копия. Поле со значением null удаляется.
- * Номера разговоров ставит демон по хукам; окно их не меняет, пока вид вкладки тот же (сменился вид — в вкладке другая программа).
+ * The meta from update is merged field by field (t83): the window may hold an old copy. A field with the value null is deleted.
+ * The conversation numbers are set by the daemon from hooks; the window does not change them while the kind of the tab is the same (a changed kind means another program in the tab).
  */
 export function mergeMeta(had: Record<string, any>, patch: Record<string, any>): Record<string, any> {
   const out = { ...had };

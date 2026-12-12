@@ -71,8 +71,8 @@ export interface WarmStep {
 }
 
 /**
- * Чей claude греть (t2029): 'tab' — вкладка Claude (хуки, номер разговора); 'hand' — claude, запущенный руками в
- * терминале (runs, t1858). У второго нет хуков и номера разговора.
+ * Whose claude to warm up (t2029): 'tab' — a Claude tab (hooks, conversation number); 'hand' — a claude started by hand in a
+ * terminal (runs, t1858). The second has no hooks and no conversation number.
  */
 export const warmBy = (t: Pick<WarmTab, 'agent' | 'runs'>): 'tab' | 'hand' | '' => {
   if (t.agent === 'claude') return 'tab';
@@ -80,10 +80,10 @@ export const warmBy = (t: Pick<WarmTab, 'agent' | 'runs'>): 'tab' | 'hand' | '' 
 };
 
 /**
- * Пора ли греть (t1826, таймер демона). Только Claude в «готово», не спит, без набранного текста, меню, фоновых задач
- * и строки лимита. Вкладка Claude — с номером разговора. И вкладка Claude, и Claude, запущенный руками (t2029), —
- * только когда внизу пустое поле ввода (inputBox). Пауза — warmMs от позднего из настоящего хода, ввода и прошлого
- * прогрева.
+ * Whether it is time to warm up (t1826, a daemon timer). Only a Claude in "done", not asleep, with no typed text, no menu, no background tasks
+ * and no limit line. A Claude tab needs a conversation number. Both a Claude tab and a claude started by hand (t2029) are warmed
+ * only when there is an empty input box at the bottom (inputBox). The pause is warmMs from the latest of the real turn, the input and the previous
+ * warm-up.
  */
 export function mayWarm(tab: WarmTab, now: number, look: WarmLook): WarmStep {
   let t = tab;
@@ -93,7 +93,7 @@ export function mayWarm(tab: WarmTab, now: number, look: WarmLook): WarmStep {
     t = { ...t, ...p };
     Object.assign(patch, p);
   };
-  // Отметка у значка ♨ (t2046): окнам — updated, только когда она поменялась. Повтор того же пропуска — молча.
+  // The mark at the ♨ icon (t2046): the windows get `updated` only when the mark changed. A repeat of the same skip is silent.
   const show = (how: 'sent' | 'skip' | null, why = ''): void => {
     const was = t.warmLast;
     if (!how) {
@@ -113,10 +113,10 @@ export function mayWarm(tab: WarmTab, now: number, look: WarmLook): WarmStep {
   }
   const by = warmBy(t);
   const on = warmOn(t.desc);
-  // Отметка у значка (t2046): прогрев выключен — снять; пропуск, после которого человек работал, — уже неправда.
+  // The mark at the icon (t2046): warm-up is off — clear it; a skip after which the person worked is no longer true.
   if (t.warmLast && (!on || (t.warmLast.how === 'skip' && t.humanAt > t.warmLast.at))) show(null);
   if (!on || t.warmTurn || t.life._tag !== 'running' || !by || t.state !== 'done' || t.menu || t.ptyExited) {
-    // Срок прогрева вышел, а Claude всё ещё отвечает или ждёт ответа на вопрос (t2046) — только отметка.
+    // The warm-up time is due, but Claude is still answering or waits for an answer to a question (t2046) — only the mark.
     if (
       on &&
       by &&
@@ -152,8 +152,8 @@ export function mayWarm(tab: WarmTab, now: number, look: WarmLook): WarmStep {
     }
     const code = t.draft ? 'draft' : block ? (block.startsWith('на экране фоновые') ? 'tasks' : 'limit') : boxWhy(rows);
     show('skip', code);
-    // Поле ввода не найдено несколько проверок подряд (t2046) — одна строка в журнал с версией Claude: программа не
-    // знает, как поле рисует эта версия. Другой исход обнуляет счёт.
+    // The input box was not found in several checks in a row (t2046) — one journal line with the version of Claude: the program does not
+    // know how this version draws the box. Any other outcome resets the count.
     if (code !== 'none') put({ warmMiss: 0 });
     else {
       put({ warmMiss: t.warmMiss + 1 });
@@ -175,7 +175,7 @@ export function mayWarm(tab: WarmTab, now: number, look: WarmLook): WarmStep {
     logLine(
       `терминал ${t.sid}: прогрев кеша, ${by === 'hand' ? 'claude запущен руками в терминале' : `разговор ${meta.claudeSessionId}`}`,
     ),
-    // Строка и Enter отдельно, как typeLine: Claude принимает строку целиком. Мимо feed — это не ввод человека.
+    // The line and Enter are sent separately, as typeLine does: Claude takes the line whole. It bypasses feed — it is not input of the person.
     writePty(WARM_TEXT),
   );
   put({ warmEnterGen: t.gen });

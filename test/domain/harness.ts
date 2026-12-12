@@ -476,7 +476,7 @@ export async function startDaemon(o: WorldOptions = {}): Promise<World> {
         const tries = o.keyTries ?? 1;
         return { fail: null, tries, code: tries > 1 ? 'EPERM' : '' };
       },
-      // A folder that is not a text is not there, as for the real `fs.promises.stat` (legacy: «нет папки 5»).
+      // A folder that is not a text is not there, as for the real `fs.promises.stat` (legacy: the "no such folder" refusal for the folder 5).
       // `slow:` — a network folder that does not answer in time; `broken:` — the check itself fails.
       dirState: (dir) =>
         typeof dir === 'string' && dir.startsWith('broken:')

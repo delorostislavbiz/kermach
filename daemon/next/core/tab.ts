@@ -4,7 +4,7 @@
 import type { TabDesc } from './tab-info.ts';
 import { STARTING, type Life } from './life.ts';
 
-/** Рецепт пробуждения от окна (t1751): программа и аргументы с --resume. Нет --resume — рецепта нет. */
+/** The wake-up recipe from the window (t1751): the program and its arguments with --resume. No --resume — no recipe. */
 export interface WakeRecipe {
   readonly file: string;
   readonly args: string[];
@@ -14,82 +14,82 @@ export interface WakeRecipe {
 
 export interface Tab {
   readonly sid: string;
-  /** Описание вкладки: переживает перезапуск окна, пишется в sessions.json. */
+  /** The description of the tab: it outlives a restart of the window and is written to sessions.json. */
   readonly desc: TabDesc;
   readonly cols: number;
   readonly rows: number;
-  /** По окну spawnFrom..spawnTo terminate сверит, что номер свой (t141). */
+  /** By the time window spawnFrom..spawnTo, terminate checks that the number is its own (t141). */
   readonly spawnFrom: number;
   readonly spawnTo: number;
-  // Сон (t1751). wake — рецепт пробуждения от окна, только в памяти (env в sessions.json не пишется).
-  // sleep: '' — не спит, 'going' — дерево гасится, 'asleep' — спит. wakeQ — придержанный ввод, пока claude не поднялся.
+  // Sleep (t1751). wake is the wake-up recipe from the window, in memory only (env is not written to sessions.json).
+  // The stage of sleep (going down, asleep) and the input held until claude has come up are in `life` below.
   readonly wake: WakeRecipe | null;
-  /** Стадия жизни вкладки: запуск, работа, сон, пробуждение, закрытие, конец — и придержанный ввод (core/life.ts). */
+  /** The stage of the life of the tab: start, work, sleep, wake-up, closing, end — and the held input (core/life.ts). */
   readonly life: Life;
-  // Последний настоящий ввод (мс). draft — набран текст без Enter: claude --resume его не вернёт.
+  // The last real input (ms). draft — text was typed without Enter: claude --resume will not bring it back.
   readonly inputAt: number;
   readonly draft: boolean;
   readonly wokeAt: number;
-  // Последний вывод и последняя строка состояния (мс) — по ним видно, что проснувшийся claude готов к вводу.
+  // The last output and the last status line (ms) — they show that a claude that woke up is ready for input.
   readonly outAt: number;
   readonly statusAt: number;
-  /** Почему вкладку не усыпили в прошлый раз — в журнал один раз на причину. */
+  /** Why the tab was not put to sleep last time — written to the journal once per reason. */
   readonly sleepSkip: string;
-  // Прогрев (t1826): warmAt — когда слали последний (мс); warmTurn — идёт ход прогрева; warmSkip — причина пропуска для журнала.
-  // hand — claude запущен руками (t2029): конец хода по заголовку; busy — спиннер этого хода уже был.
+  // Warm-up (t1826): warmAt — when the last one was sent (ms); warmTurn — a warm-up turn is running; warmSkip — the reason for a skip, for the journal.
+  // hand — claude was started by hand (t2029): the end of the turn is seen by the title; busy — the spinner of this turn has already been seen.
   readonly warmAt: number;
   readonly warmTurn: { at: number; hand?: boolean; busy?: boolean } | null;
   readonly warmSkip: string;
-  /** Что окно показывает у значка ♨ (t2046). Не в desc — в sessions.json не пишется. */
+  /** What the window shows at the ♨ icon (t2046). Not in desc — it is not written to sessions.json. */
   readonly warmLast: { how: 'sent' | 'skip'; why: string; at: number } | null;
   readonly warmMiss: number;
-  /** Журнал разговора из хуков — по нему узнаётся версия Claude. */
+  /** The conversation log, from the hooks — the version of Claude is learned from it. */
   readonly transcript: string;
-  // Не в desc — в sessions.json не пишутся: после перезапуска демона они уже неправда.
-  /** Последнее событие хука. */
+  // Not in desc — not written to sessions.json: after a daemon restart they would no longer be true.
+  /** The last hook event. */
   readonly hook: Record<string, any> | null;
-  /** Последняя команда агенту и начало его ответа (t1469), секреты скрыты. */
+  /** The last command to the agent and the start of its reply (t1469), secrets hidden. */
   readonly prompt: { text: string; at: string } | null;
   readonly reply: { text: string; at: string; ask?: string } | null;
-  /** Значения, скрытые в командах вкладки (t1853). */
+  /** The values hidden in the commands of the tab (t1853). */
   readonly cmdSecrets: ReadonlySet<string>;
-  /** «Не смотрел» (t1470). */
+  /** "Not yet looked at" (t1470). */
   readonly unseen: boolean;
-  /** Состояние агента (t13): 'working' | 'waiting' | 'done' | 'error' | ''. */
+  /** The state of the agent (t13): 'working' | 'waiting' | 'done' | 'error' | ''. */
   readonly state: string;
-  /** Чем поставлено состояние (by): повтор того же от хука и OSC 9 Codex рассылается один раз (t1210). */
+  /** What set the state (by): a repeat of the same state from the hook and from the Codex OSC 9 is broadcast once (t1210). */
   readonly stateBy: string;
   readonly stateAt: string;
-  /** Агент, запущенный руками в простом терминале (t1858): его узнаёт окно и сообщает командой runs. */
+  /** An agent started by hand in a plain terminal (t1858): the window recognizes it and reports it with the runs command. */
   readonly runs: string;
-  /** Что прислало окно, как есть. */
+  /** What the window sent, as it is. */
   readonly runsKind: string;
-  /** Меню Codex до разговора («Hooks need review», t1210) стоит на экране. */
+  /** The Codex menu before a conversation ("Hooks need review", t1210) is on the screen. */
   readonly menu: boolean;
-  /** До этого времени спиннер в заголовке не значит «работает» (SETTLE_MS). */
+  /** Until this time a spinner in the title does not mean "working" (SETTLE_MS). */
   readonly settleUntil: number;
-  /** Когда началось «работает» (мс) — для звука «готов» у агентов без хуков (LOUD_WORK_MS). */
+  /** When "working" began (ms) — for the "done" sound of agents without hooks (LOUD_WORK_MS). */
   readonly workingAt: number;
-  // Строка хода Codex (CODEX_BUSY, t609): с какого времени видна и с какого её нет (мс, 0 — не так), видели ли её в этом «работает».
+  // The Codex turn line (CODEX_BUSY, t609): since when it has been visible and since when it has been absent (ms, 0 — not so), and whether it was seen in this "working".
   readonly busyOn: number;
   readonly busyOff: number;
   readonly busySeen: boolean;
-  /** Ряд экрана, где строку хода видели последний раз (-1 — не видели после сброса или смены размера). */
+  /** The screen row where the turn line was last seen (-1 — not seen since a reset or a size change). */
   readonly busyRow: number;
-  /** Когда был последний вывод (мс). */
+  /** When the last output was (ms). */
   readonly dataAt: number;
   /** The look at the turn line that is planned: its number; null — none, or it was reset. */
   readonly busyTimer: number | null;
   /** The number of the last planned look. */
   readonly busyStarted: number;
   readonly busyDue: number;
-  /** Когда сменился номер разговора Claude (мс). */
+  /** When the conversation number of Claude last changed (ms). */
   readonly claudeIdAt: number;
-  /** Искали ли номер разговора Codex в журналах (codexRollout, t777): один раз на вкладку. */
+  /** Whether the Codex conversation number was already searched for in the logs (codexRollout, t777): once per tab. */
   readonly codexLooked: boolean;
-  /** Когда в вкладку последний раз ввели Enter (мс): с него идёт ход, журнал своего Codex пишется после (t1057). */
+  /** When Enter was last typed in the tab (ms): the turn starts from it, and the log of its own Codex is written after it (t1057). */
   readonly enterAt: number;
-  // Незаказанная прокрутка альтернативного экрана (t1464).
+  // An unrequested scroll of the alternate screen (t1464).
   readonly joltCalm: number;
   /** What the timers of the tab need when they are due: the process the timer was started for, the start of a wake-up. */
   readonly warmEnterGen: number;
@@ -99,7 +99,7 @@ export interface Tab {
   readonly wakeInputGen: number;
   /** The generation of the terminal process: 1 for the first one, the next number at every wake-up. */
   readonly gen: number;
-  // На вопрос DA1 при запуске отвечает da1Step.
+  // The DA1 question at start is answered by da1Step.
   readonly da1Tail: string;
   readonly da1Until: number;
 }
@@ -166,7 +166,7 @@ export const newTab = (o: NewTab): Tab => ({
   da1Until: 0,
 });
 
-/** Рецепт пробуждения от окна (t1751): программа и аргументы с --resume. Нет --resume — рецепта нет. */
+/** The wake-up recipe from the window (t1751): the program and its arguments with --resume. No --resume — no recipe. */
 export function wakeRecipe(w: any): WakeRecipe | null {
   if (
     !w ||

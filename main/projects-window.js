@@ -1,9 +1,9 @@
 // @ts-check
-// Окно «Проекты» (экран 1 макета): проекты по группам, поиск, «Добавить папку», какие агенты у проекта запущены и сколько обычных терминалов.
-// Окно без системной рамки — заголовок и кнопки рисует страница (renderer\projects.html).
-// Список проектов — main\projects.js; число терминалов — у демона, по его событиям список обновляется сам.
-// Щелчок по проекту открывает его окно (main\project-window.js через ctx.openProject); окно «Проекты» остаётся открытым.
-// Какие группы свёрнуты и вид «список / плитка» — projects-view.json в папке данных (так Орка держит collapsedGroups в настройках вида, а не в списке).
+// The Projects window (screen 1 of the layout): projects by group, search, "Add folder", which agents run in a project and how many ordinary terminals.
+// The window has no system frame: the page draws the title and buttons (renderer\projects.html).
+// The project list is main\projects.js; the terminal count comes from the daemon, and the list updates itself on its events.
+// A click on a project opens its window (main\project-window.js through ctx.openProject); the Projects window stays open.
+// Which groups are collapsed and the "list / tiles" view are in projects-view.json in the data folder (as Orca keeps collapsedGroups in the view settings and not in the list).
 const { BrowserWindow, ipcMain, dialog } = require('electron');
 const sender = require('./sender');
 const fs = require('fs');
@@ -17,13 +17,13 @@ const windowButtons = require('./window-buttons');
 const catalog = require('./agents');
 const worktree = require('./worktree');
 const newProject = require('./new-project');
-// Срок ответа демона на list (t2022): демон завис — окно показывает проекты без чисел вкладок, а не ждёт вечно.
+// The daemon's reply timeout for list (t2022): if the daemon hangs, the window shows projects without tab counts and does not wait forever.
 const { ANSWER_MS } = require('../daemon/client');
 
 /**
- * data — общий на процесс список проектов: его же меняет запуск с --project. Нет — читается здесь.
- * openProject — открыть окно проекта. Нет — щелчок только пишется в журнал.
- * link — связь с демоном из main\daemon-link.js: новый клиент после обрыва связи (t125). Нет — только daemon.
+ * data is the project list shared by the process: a launch with --project changes the same one. If absent, it is read here.
+ * openProject opens the project window. If absent, a click is only written to the journal.
+ * link is the link to the daemon from main\daemon-link.js: a new client after a link break (t125). If absent, only daemon is used.
  * @typedef {{ dataDir: string, log: (m: string) => void, daemon: Promise<import('../daemon/client').DaemonClient>,
  *   data?: import('./projects').ProjectsData, openProject?: (p: import('./projects').Project) => void,
  *   link?: { onClient: (fn: (d: import('../daemon/client').DaemonClient) => void) => void } }} Ctx
@@ -39,17 +39,17 @@ let client = null;
 let win = null;
 
 /**
- * Вид окна: ключи свёрнутых групп — номер группы или '_none' для «Без группы» (projects-page.js). «Закреплённые» не сворачиваются.
- * mode — 'list' или 'tiles' (плитка). section — раздел левой колонки (t2155): 'wait', 'run', 'all', 'pin' или 'g:<номер группы>' ('g:_none' — «Без группы»);
- * без сохранённого — 'all': пробы ищут строки учебных проектов без группы.
+ * The window view: the keys of collapsed groups are the group id, or '_none' for "No group" (projects-page.js). "Pinned" cannot be collapsed.
+ * mode is 'list' or 'tiles'. section is the left column's section (t2155): 'wait', 'run', 'all', 'pin' or 'g:<group id>' ('g:_none' is "No group");
+ * with nothing saved it is 'all': probes look for the rows of test projects without a group.
  */
 /** @type {{ collapsed: string[], mode: 'list' | 'tiles', section: string }} */
 let view = { collapsed: [], mode: 'list', section: 'all' };
-/** Раздел левой колонки, который можно запомнить (t2155). @param {unknown} s */
+/** A left-column section that can be remembered (t2155). @param {unknown} s */
 const isSection = (s) => typeof s === 'string' && s.length <= 200 && /^(wait|run|all|pin|g:.+)$/.test(s);
 let viewFile = '';
 
-/** Читает вид один раз на процесс. Нет файла или он испорчен — всё развёрнуто, вид — список. @param {string} dataDir */
+/** Reads the view once per process. If there is no file or it is corrupted, everything is expanded and the view is a list. @param {string} dataDir */
 function loadView(dataDir) {
   viewFile = path.join(dataDir, 'projects-view.json');
   try {
@@ -60,7 +60,7 @@ function loadView(dataDir) {
   } catch {}
 }
 
-/** Пишет вид сразу при каждом изменении: окно могут закрыть или программу убить в любой момент. */
+/** Writes the view at once on every change: the window may be closed or the program killed at any moment. */
 function saveView() {
   try {
     fs.writeFileSync(viewFile + '.tmp', JSON.stringify({ v: 1, ...view }, null, 2));
@@ -71,13 +71,13 @@ function saveView() {
 const changed = () => { if (win && !win.isDestroyed()) win.webContents.send('projects:changed'); };
 
 /**
- * Сколько терминалов у каждого проекта и сколько из них агентов: номер проекта → число. Агент — Claude, Codex и агент из системы
- * (вид 'agent:<id>', t183); обычный терминал — не агент (t330).
- * kinds — то же по видам: вид терминала → число, { claude: 2, codex: 1, 'agent:grok': 1, term: 1 }; term — всё, что не агент.
- * По kinds страница рисует значки агентов (t325).
- * bg — скрытые вкладки (meta.hidden, t1059: фоновые карты «Роадмапа»): номер проекта → число. В n, agents, kinds, states они не входят,
- * страница пишет их отдельно — «1 в фоне» (t1238).
- * Путь сравнивается по номеру — у демона он в том написании, в каком открывали. Завершённых у демона нет — все живые.
+ * How many terminals each project has and how many of them are agents: project id to number. An agent is Claude, Codex or a system agent
+ * (the kind 'agent:<id>', t183); an ordinary terminal is not an agent (t330).
+ * kinds is the same by kind: terminal kind to number, { claude: 2, codex: 1, 'agent:grok': 1, term: 1 }; term is everything that is not an agent.
+ * The page draws the agent icons from kinds (t325).
+ * bg are the hidden tabs (meta.hidden, t1059: the Roadmap plugin's background maps): project id to number. They are not included in n, agents, kinds, states,
+ * and the page writes them separately, as "1 in background" (t1238).
+ * The path is compared by id; in the daemon it is spelled as it was opened. The daemon has no finished terminals, so all are live.
  */
 async function counts() {
   /** @type {Record<string, number>} */
@@ -99,14 +99,14 @@ async function counts() {
       n[id] = (n[id] || 0) + 1;
       let kind = String((s.meta && s.meta.kind) || '');
       let agent = kind === 'claude' || kind === 'codex' || kind.startsWith('agent:');
-      // Агент, запущенный руками в простом терминале (t406), — значком агента, пока он работает.
+      // An agent started by hand in a plain terminal (t406) shows as an agent icon while it works.
       const runs = agent ? '' : catalog.runningIn(s.sid);
       if (runs) { kind = runs; agent = true; }
       if (agent) agents[id] = (agents[id] || 0) + 1;
       const k = kinds[id] || (kinds[id] = {});
       const key = agent ? kind : 'term';
       k[key] = (k[key] || 0) + 1;
-      // Состояние терминала (t13): код → сколько терминалов проекта в нём. Пусто — состояния нет, не считается.
+      // The terminal state (t13): code to how many of the project's terminals are in it. Empty means no state, and it is not counted.
       if (s.state) { const m = states[id] || (states[id] = {}); m[s.state] = (m[s.state] || 0) + 1; }
     }
   } catch (e) { ctx?.log(`список терминалов не получен: ${e}`); }
@@ -114,14 +114,14 @@ async function counts() {
 }
 
 /**
- * «Добавить папку» (кнопка окна «Проекты» и «Открыть как проект» из терминала, t2167): проверка папки и запись в список.
+ * "Add folder" (the Projects window's button and "Open as project" from a terminal, t2167): a folder check and a write to the list.
  * @param {Ctx} c @param {unknown} dir
  * @returns {Promise<{ project: import('./projects').Project, added: boolean, error?: undefined } | { error: string }>}
  */
 async function addFolder(c, dir) {
   if (typeof dir !== 'string' || !dir) return { error: i18n.t('projects.err3', 'не указана папка') };
   const p = projects.normPath(dir);
-  // Сетевой путь на выключенном компьютере statSync держал бы все окна 21 с (t1300).
+  // A network path on a switched-off computer would make statSync hold all windows for 21 s (t1300).
   const st = await alive.state(p);
   if (st === 'slow') return { error: i18n.t('dialogs.dirSlow', 'Папка не отвечает: {p}', { p }) };
   if (st !== 'dir') return { error: i18n.t('projects.noDir', 'нет такой папки: {p}', { p }) };
@@ -132,8 +132,8 @@ async function addFolder(c, dir) {
 }
 
 /**
- * «Открыть как проект» по пути из терминала (t2167): тот же путь, что «Добавить папку», потом то же, что щелчок по проекту в окне «Проекты».
- * Папка уже в списке — открывается её окно (открытое выходит вперёд), второго проекта нет.
+ * "Open as project" by a path from a terminal (t2167): the same path as "Add folder", then the same as a click on a project in the Projects window.
+ * If the folder is already in the list, its window opens (an open one comes forward), and there is no second project.
  * @param {Ctx} c @param {string} dir
  * @returns {Promise<{ id: string, added: boolean, error?: undefined } | { error: string }>}
  */
@@ -148,27 +148,27 @@ async function openFolder(c, dir) {
   return { id: p.id, added: !!r.added };
 }
 
-/** Обработчики — один раз на процесс: ipcMain не даёт повесить второй handle на тот же канал. @param {Ctx} c */
+/** The handlers, once per process: ipcMain does not allow a second handle on the same channel. @param {Ctx} c */
 function register(c) {
   if (ctx) return;
   ctx = c;
   data = c.data || projects.load(c.dataDir, { log: c.log });
-  // Сетевая папка ответила иначе (t1300): список перерисуется с новым «есть / нет папки».
+  // A network folder answered differently (t1300): the list is redrawn with the new "folder exists / does not exist".
   alive.onChange(() => changed());
   windowState.init(c.dataDir, c.log);
   settings.register(c);
-  // Свои svg-иконки (t2117, t2124): preload.cjs зовёт tabIcons:list синхронно — без обработчика окно виснет после reload.
+  // Custom svg icons (t2117, t2124): preload.cjs calls tabIcons:list synchronously, and without a handler the window hangs after a reload.
   require('./tab-look').initIcons(c);
   require('../plugins/browser/main').registerSwitch(c);
   require('../plugins/automations/app').register(c);
-  // «Дела» (t1159): окно на все проекты; строка в окне проекта зовёт его через main.js плагина.
+  // Tasks (t1159): a window for all projects; a row in the project window calls it through the plugin's main.js.
   require('../plugins/tasks/app').register(c);
-  // Значок «ждут вас» у проектов (t1127): живые терминалы — от того же клиента демона, что числа запущенных.
-  // Срок ANSWER_MS (t2022): демон завис — terminals плагина отвечает { error }, значки без пометки «идёт во вкладке».
+  // The "waiting for you" badge on projects (t1127): live terminals come from the same daemon client as the running counts.
+  // The ANSWER_MS timeout (t2022): if the daemon hangs, the plugin's terminals answers { error }, and badges lack the "running in a tab" mark.
   require('../plugins/history/app').register(c, async () => (client ? (await client.request('list', {}, undefined, ANSWER_MS)).sessions : []));
   loadView(c.dataDir);
-  // Список рисуется сразу, без чисел; демон ответил — числа появляются, дальше обновляются по его событиям.
-  // Связь оборвалась и вернулась — числа снова от нового клиента (t125).
+  // The list is drawn at once, without counts; once the daemon answers, the counts appear and then update on its events.
+  // If the link broke and came back, the counts come again from the new client (t125).
   /** @param {import('../daemon/client').DaemonClient} d */
   const wire = (d) => {
     client = d;
@@ -186,7 +186,7 @@ function register(c) {
     const { n, agents, kinds, states, bg } = await counts();
     return { groups: d.groups, projects: d.projects, counts: n, agents, kinds, states, collapsed: view.collapsed, mode: view.mode, section: view.section, bg };
   });
-  // Свернуть или развернуть группы: keys — номера групп ('_none' — «Без группы»), shut — свернуть или развернуть.
+  // Collapse or expand groups: keys are group ids ('_none' is "No group"), and shut says collapse or expand.
   ipcMain.handle('projects:collapse', (e, keys, shut) => {
     if (!sender.allowed(e, 'projects:collapse')) return sender.refused();
     if (!Array.isArray(keys) || !keys.every((k) => typeof k === 'string')) return { error: i18n.t('projects.err1', 'нет групп') };
@@ -196,7 +196,7 @@ function register(c) {
     saveView();
     return { ok: true, collapsed: view.collapsed };
   });
-  // Вид «список» или «плитка».
+  // The "list" or "tiles" view.
   ipcMain.handle('projects:mode', (e, mode) => {
     if (!sender.allowed(e, 'projects:mode')) return sender.refused();
     if (mode !== 'list' && mode !== 'tiles') return { error: i18n.t('projects.err2', 'нет такого вида: {mode}', { mode }) };
@@ -204,7 +204,7 @@ function register(c) {
     saveView();
     return { ok: true, mode };
   });
-  // Раздел левой колонки (t2155): запоминается между запусками.
+  // The left column's section (t2155): remembered between launches.
   ipcMain.handle('projects:section', (e, section) => {
     if (!sender.allowed(e, 'projects:section')) return sender.refused();
     if (!isSection(section)) return { error: i18n.t('projects.errSection', 'нет такого раздела: {section}', { section: String(section).slice(0, 60) }) };
@@ -212,8 +212,8 @@ function register(c) {
     saveView();
     return { ok: true, section };
   });
-  // Системное окно выбора папки. Отмена — пустая строка.
-  // kind 'new' — папка для нового проекта (t1174): свой заголовок, можно создать папку.
+  // The system folder picker. A cancel gives an empty string.
+  // kind 'new' is a folder for a new project (t1174): it has its own title, and a folder can be created.
   ipcMain.handle('projects:pick', async (e, kind) => {
     if (!sender.allowed(e, 'projects:pick')) return sender.refused();
     const parent = BrowserWindow.fromWebContents(e.sender);
@@ -227,7 +227,7 @@ function register(c) {
     if (!sender.allowed(e, 'projects:add')) return sender.refused();
     return addFolder(c, dir);
   });
-  // Чистая папка данных Орку сама не читает (t1206); пустое окно «Проекты» предлагает перенос кнопкой, если Орка есть (t1266).
+  // A clean data folder does not read Orca by itself (t1206); an empty Projects window offers an import by a button if Orca exists (t1266).
   ipcMain.handle('projects:orcaHas', (e) => {
     if (!sender.allowed(e, 'projects:orcaHas')) return sender.refused();
     return projects.hasOrca();
@@ -238,8 +238,8 @@ function register(c) {
     if (!('error' in r)) changed();
     return r;
   });
-  // «Цвет и значок» и «Закрепить» / «Открепить» (pinned, t164). Открытое окно проекта перекрашивает заголовок и значок на панели задач.
-  // «Claude без вопросов о разрешениях» (bypass, t851) — только из окна «Проекты»: в окне проекта работают плагины, им эту настройку менять нельзя.
+  // "Colour and icon" and "Pin" / "Unpin" (pinned, t164). An open project window recolours its title and the taskbar icon.
+  // "Claude without permission questions" (bypass, t851) comes only from the Projects window: plugins run in the project window, and they must not change this setting.
   ipcMain.handle('projects:update', (e, id, look) => {
     if (!sender.allowed(e, 'projects:update')) return sender.refused();
     const fromList = !!win && !win.isDestroyed() && e.sender === win.webContents;
@@ -249,7 +249,7 @@ function register(c) {
     }
     const f = projects.checkLook(look, ['name', 'color', 'icon', 'image', 'pinned', 'bypass']);
     if (!f.fields) return f;
-    // Окно шлёт image при каждом сохранении, поэтому в журнал идёт только настоящая смена картинки (t1659).
+    // The window sends image on every save, so only a real change of the picture goes to the journal (t1659).
     const imageBefore = data.projects.find((x) => x.id === String(id))?.image || '';
     const p = projects.setLook(c.dataDir, /** @type {any} */ (data), String(id), f.fields);
     if (!p) return { error: i18n.t('projects.err4', 'нет проекта {id}', { id }) };
@@ -260,12 +260,12 @@ function register(c) {
     if (f.fields.bypass !== undefined) c.log(`проект ${p.path}: новые вкладки Claude ${f.fields.bypass ? 'без вопросов о разрешениях' : 'с вопросами о разрешениях, как обычно'}`);
     changed();
     const pwin = require('./project-window').windowFor(p.id);
-    // Заголовок окна (панель задач, Alt+Tab) задаётся при открытии; после переименования — сразу (t1764).
+    // The window title (taskbar, Alt+Tab) is set at opening; after a rename, at once (t1764).
     if (f.fields.name && pwin && !pwin.isDestroyed()) pwin.setTitle(`${p.name} — Kermach`);
     pwin?.webContents.send('project:changed');
     return { ok: true };
   });
-  // «Убрать из списка»: только запись. Папка, файл вкладок и терминалы проекта остаются; открытое окно проекта не закрывается.
+  // "Remove from the list": only the entry. The folder, the tabs file and the project's terminals stay; an open project window is not closed.
   ipcMain.handle('projects:remove', (e, id) => {
     if (!sender.allowed(e, 'projects:remove')) return sender.refused();
     const p = projects.remove(c.dataDir, /** @type {any} */ (data), String(id));
@@ -276,13 +276,13 @@ function register(c) {
     changed();
     return { ok: true };
   });
-  // «Создать копию» (t916): проект под git → git worktree рядом, в «<Проект>-копии»; копия — новый проект в списке той же группы.
+  // "Make a copy" (t916): a project under git gets a git worktree next to it, in a "<Project>-copies" folder (the suffix is the Russian word for copies); the copy is a new project in the same group's list.
   ipcMain.handle('projects:canCopy', (e, id) => {
     if (!sender.allowed(e, 'projects:canCopy')) return sender.refused();
     const p = data?.projects.find((x) => x.id === String(id));
     return !!p && worktree.isGit(p.path);
   });
-  /** Копии, которые уже делаются: вторая по тому же проекту параллельно не идёт. */
+  /** Copies that are already being made: a second one for the same project does not run in parallel. */
   const copying = new Set();
   ipcMain.handle('projects:copy', async (e, id) => {
     if (!sender.allowed(e, 'projects:copy')) return sender.refused();
@@ -307,14 +307,14 @@ function register(c) {
       return { ok: true, project: added.project, copied: r.copied.length };
     } finally { copying.delete(src.id); }
   });
-  // «Удалить копию» (t1071): только у копии — папка внутри «<Проект>-копии», в ней файл .git (worktree).
+  // "Delete copy" (t1071): only for a copy, which is a folder inside the "<Project>-copies" folder (the Russian suffix) and holds a .git file (a worktree).
   ipcMain.handle('projects:isCopy', (e, id) => {
     if (!sender.allowed(e, 'projects:isCopy')) return sender.refused();
     const p = data?.projects.find((x) => x.id === String(id));
     return !!p && isCopyDir(p.path);
   });
-  // Порядок: правки → отказ со списком, вкладки не трогаем; затем остановить вкладки демона внутри копии (иначе папка не переименуется),
-  // worktree.remove, убрать копию из списка и закрыть её окно. Вкладки вне папки копии не останавливаются.
+  // The order: unsaved changes lead to a refusal with a list and the tabs are not touched; then stop the daemon's tabs inside the copy (otherwise the folder cannot be renamed),
+  // then worktree.remove, then remove the copy from the list and close its window. Tabs outside the copy's folder are not stopped.
   ipcMain.handle('projects:removeCopy', async (e, id, force) => {
     if (!sender.allowed(e, 'projects:removeCopy')) return sender.refused();
     const p = data?.projects.find((x) => x.id === String(id));
@@ -335,7 +335,7 @@ function register(c) {
         c.log(`удаление копии ${p.path}: ${r.error}`);
         if (r.busy) return { error: i18n.t('projects.removeCopyHeld', 'Папку копии держит другая программа (редактор, сервер разработки, проводник). Вкладки копии уже остановлены. Закройте программу и повторите удаление.') };
         if (!r.leftover) return r;
-        // Папка уже переименована и отвязана от git (t1084): запись с несуществующей папкой не оставляем, остаток называем.
+        // The folder is already renamed and detached from git (t1084): we do not leave an entry with a nonexistent folder, and we name the leftover.
         projects.remove(c.dataDir, /** @type {any} */ (data), p.id);
         require('./project-window').windowFor(p.id)?.close();
         require('./project-window').forgetIcons(c.dataDir, p.id);
@@ -350,8 +350,8 @@ function register(c) {
       return { ok: true, stopped: stopped.n, branch: r.branch, branchDeleted: r.branchDeleted };
     } finally { copying.delete(p.id); }
   });
-  // «Включить историю изменений» (t1171, ГИТ-устройство.md (б), этап 7): пункт виден, пока у проекта нет точек — и без .git, и со своим гитом (ответ 1а).
-  // Ответ canHistory — { git } для текста подтверждения или false. git — из потока запуска (exec-worker.js), обход папки — в своём потоке.
+  // "Turn on change history" (t1171, the git design document (b), stage 7): the item is visible while the project has no points, both without .git and with its own git (answer 1a).
+  // The canHistory answer is { git } for the confirmation text, or false. git comes from the launch thread (exec-worker.js), and the folder walk runs in a thread of its own.
   /** @type {ReturnType<typeof import('./exec-worker').execWorker> | null} */
   let hx = null;
   const hrun = () => (hx || (hx = require('./exec-worker').execWorker(c.log))).run;
@@ -374,14 +374,14 @@ function register(c) {
     c.log(`история ${p.path}: не включена — ${r.error}`);
     return { error: r.error };
   });
-  // «Новый проект» (t1174, ГИТ-устройство.md (г)): варианты из project-setup.md, папка по умолчанию — настройка projectsBase или домашняя, плюс <название>.
+  // "New project" (t1174, the git design document (d)): the variants come from project-setup.md, and the default folder is the projectsBase setting or the home folder, plus <name>.
   ipcMain.handle('projects:presets', (e) => {
     if (!sender.allowed(e, 'projects:presets')) return sender.refused();
     const l = newProject.list();
     return { presets: l.presets.map((p) => ({ name: p.name, desc: p.desc, icon: p.icon, color: p.color, git: p.git, files: p.files.length })), fromFile: l.fromFile, base: newProject.defaultBase() };
   });
-  // Порядок: название и папка → файлы заготовки → история (галочка: git init, .gitignore, точка «История включена» — enable.js, гит в потоке запуска)
-  // → проект в списке → окно проекта. Ошибка названия или папки — { error, field }: страница пишет её под полем.
+  // The order: name and folder, then the starter files, then history (a checkbox: git init, .gitignore, the "History enabled" point, enable.js, git in the launch thread),
+  // then the project in the list, then the project window. A name or folder error is { error, field }: the page writes it under the field.
   ipcMain.handle('projects:create', async (e, o) => {
     if (!sender.allowed(e, 'projects:create')) return sender.refused();
     const name = String((o && o.name) || '').trim();
@@ -416,8 +416,8 @@ function register(c) {
     if (c.openProject) c.openProject(added.project);
     return { ok: true, project: added.project, made: w.made, warn };
   });
-  // Группы (t774): создать (projectId — сразу перенести в неё проект), переименовать, «Выше» / «Ниже», удалить; перенести проект в группу.
-  // Ошибка (пустое имя, повтор) — { error }, страница показывает её строкой ошибки.
+  // Groups (t774): create (projectId moves a project into it at once), rename, "Higher" / "Lower", delete; move a project into a group.
+  // An error (an empty name, a repeat) is { error }, and the page shows it as an error line.
   ipcMain.handle('projects:groupAdd', (e, name, projectId) => {
     if (!sender.allowed(e, 'projects:groupAdd')) return sender.refused();
     const r = projects.addGroup(c.dataDir, /** @type {any} */ (data), name, typeof projectId === 'string' ? projectId : undefined);
@@ -441,7 +441,7 @@ function register(c) {
     changed();
     return r;
   });
-  // Поставить группу на место index (t2155, перетаскивание в левой колонке): шагами «Выше» и «Ниже», файл тот же, что у меню группы.
+  // Put a group at the place index (t2155, a drag in the left column): by "Higher" and "Lower" steps, with the same file as the group menu.
   ipcMain.handle('projects:groupPlace', (e, id, index) => {
     if (!sender.allowed(e, 'projects:groupPlace')) return sender.refused();
     const d = /** @type {import('./projects').ProjectsData} */ (data);
@@ -456,7 +456,7 @@ function register(c) {
     if (from !== to) { c.log(`группа ${id} перенесена на место ${to + 1}`); changed(); }
     return { ok: true };
   });
-  // Удалить группу: проекты остаются и уходят в «Без группы». Ключ группы убирается из свёрнутых.
+  // Delete a group: its projects stay and go to "No group". The group's key is removed from the collapsed ones.
   ipcMain.handle('projects:groupRemove', (e, id) => {
     if (!sender.allowed(e, 'projects:groupRemove')) return sender.refused();
     const r = projects.removeGroup(c.dataDir, /** @type {any} */ (data), String(id));
@@ -474,7 +474,7 @@ function register(c) {
     changed();
     return { ok: true };
   });
-  // Щелчок по проекту — открытие: проект становится последним и поднимается в своём блоке списка.
+  // A click on a project opens it: the project becomes the last one and rises in its block of the list.
   ipcMain.on('projects:open', (e, id) => {
     if (!sender.allowed(e, 'projects:open')) return;
     const p = data?.projects.find((x) => x.id === id);
@@ -487,12 +487,12 @@ function register(c) {
 }
 
 /**
- * Копии, созданные без окна (kermach copy new / remove агента, t1179): пока окно «Проекты» открыто, раз в секунду смотрим время
- * изменения .git\worktrees у проектов списка — одна stat на проект, git не зовём. Изменилось — git worktree list этого проекта:
- * новая копия kermach/… в «<Проект>-копии» попадает в список, как из окна (t916); копия, чьей папки больше нет, из списка уходит.
- * fs.watch не берём: папки worktrees до первой копии нет, а слежение за всей .git будило бы на каждом коммите.
+ * Copies made without a window (an agent's kermach copy new / remove, t1179): while the Projects window is open, once a second we look at the modification time
+ * of .git\worktrees for the list's projects, one stat per project, without calling git. If it changed, git worktree list for that project runs:
+ * a new copy kermach/… in the "<Project>-copies" folder (the Russian suffix) lands in the list, as from the window (t916); a copy whose folder is gone leaves the list.
+ * We do not use fs.watch: the worktrees folder does not exist before the first copy, and watching the whole .git would wake on every commit.
  */
-/** @type {Map<string, number>} путь проекта → mtime .git\worktrees (0 — папки нет) */
+/** @type {Map<string, number>} project path to the mtime of .git\worktrees (0 means no folder) */
 const wtSeen = new Map();
 /** @type {NodeJS.Timeout | null} */
 let wtTimer = null;
@@ -511,12 +511,12 @@ async function syncCopies() {
   try {
     let any = false;
     for (const main of d.projects.slice()) {
-      // Сетевая папка без ответа: statSync .git\worktrees держал бы все окна 21 с на каждом круге (t1300).
+      // A network folder that does not answer: statSync of .git\worktrees would hold all windows for 21 s on every round (t1300).
       if (!alive.ok(main.path)) continue;
       const t = wtTime(main.path);
       const was = wtSeen.get(main.path);
       wtSeen.set(main.path, t);
-      // Первый взгляд без папки worktrees — копий нет, git не зовём.
+      // The first look without a worktrees folder means no copies, and we do not call git.
       if (t === was || (was === undefined && !t)) continue;
       const list = await worktree.copies(main.path);
       if (!list) continue;
@@ -524,7 +524,7 @@ async function syncCopies() {
       const key = (/** @type {string} */ p) => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
       const inRoot = (/** @type {string} */ p) => key(path.dirname(p)) === key(root);
       for (const w of list) {
-        // По пути, а не по id: id проекта не всегда sha1 пути (импорт из Орки, ручной projects.json).
+        // By path and not by id: a project's id is not always the sha1 of the path (an import from Orca, a hand-edited projects.json).
         if (w.missing || !inRoot(w.path) || d.projects.some((p) => key(p.path) === key(w.path))) continue;
         const added = projects.add(c.dataDir, d, w.path);
         added.project.name = i18n.t('projects.copyName', '{name} — копия', { name: main.name });
@@ -537,7 +537,7 @@ async function syncCopies() {
         any = true;
       }
       for (const p of d.projects.slice()) {
-        // Сетевая папка без ответа — не «удалена»: ok() не знает и не ждёт, такую копию не трогаем (t1300).
+        // A network folder that does not answer is not "deleted": ok() does not know and does not wait, so we leave such a copy alone (t1300).
         if (!inRoot(p.path) || alive.ok(p.path) || alive.isNet(p.path)) continue;
         projects.remove(c.dataDir, d, p.id);
         c.log(`копия проекта ${main.path} удалена без окна: ${p.path} — убрана из списка`);
@@ -548,15 +548,15 @@ async function syncCopies() {
   } catch (e) { c.log(`копии без окна: ${e}`); } finally { wtBusy = false; }
 }
 
-/** Копия проекта (t916): родитель — «…-копии», .git — файл, а не папка. @param {string} dir */
+/** A project copy (t916): the parent is a "…-copies" folder (the Russian suffix), and .git is a file and not a folder. @param {string} dir */
 function isCopyDir(dir) {
   if (!path.basename(path.dirname(dir)).endsWith('-копии')) return false;
   try { return fs.lstatSync(path.join(dir, '.git')).isFile(); } catch { return false; }
 }
 
 /**
- * Останавливает вкладки демона, у которых папка (cwd) или проект внутри dir, и ждёт их выхода — до 5 с на все.
- * Демона нет — останавливать нечего. @param {string} dir @returns {Promise<{ n: number } | { error: string }>}
+ * Stops the daemon's tabs whose folder (cwd) or project is inside dir, and waits for them to exit, up to 5 s for all of them.
+ * If there is no daemon, there is nothing to stop. @param {string} dir @returns {Promise<{ n: number } | { error: string }>}
  */
 async function stopInside(dir) {
   const d = client;
@@ -590,9 +590,9 @@ async function stopInside(dir) {
 }
 
 /**
- * Открывает окно «Проекты» или выводит уже открытое.
+ * Opens the Projects window or brings an already open one forward.
  * @param {Ctx} c
- * @param {{ show?: boolean }} [opt] show: false — окно не показывается (для проверок: не забирает фокус)
+ * @param {{ show?: boolean }} [opt] show: false means the window is not shown (for probes: it does not take focus)
  * @returns {BrowserWindow}
  */
 function open(c, opt = {}) {
@@ -602,25 +602,25 @@ function open(c, opt = {}) {
     win.focus();
     return win;
   }
-  // Новое окно — 1100 (t2171, ответ Ростислава 25.11 на вопрос 7): левая колонка разделов и таблица помещаются; сохранённый размер не меняется.
+  // A new window is 1100 wide (t2171, Rostislav's answer of 25.11 to question 7): the left column of sections and the table fit; a saved size does not change.
   const pl = windowState.place('projects', 1100, 760);
   win = new BrowserWindow({
     ...pl.bounds,
     minWidth: 480,
     minHeight: 320,
-    // macOS (t233): родные три кнопки слева поверх заголовка страницы, как в окне проекта (project-window.js).
+    // macOS (t233): the native three buttons sit on the left over the page's title bar, as in the project window (project-window.js).
     ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 11 } } : { frame: false }),
     show: false,
     backgroundColor: settings.background(),
     title: i18n.t('projects.kermachProekty', 'Kermach — Проекты'),
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true },
   });
-  // Тема «Скло» — полупрозрачность, только macOS (main\settings.js dress, t506).
+  // The "Sklo" (glass) theme is translucency, macOS only (main\settings.js dress, t506).
   settings.dress(win);
-  // macOS (t222-Б): у окна нет своего меню, меню — одно на программу (main.js).
+  // macOS (t222-B): the window has no menu of its own, and there is one menu for the whole program (main.js).
   if (process.platform !== 'darwin') win.setMenu(null);
-  // Значок и appId программы (t2129): «Проекты» живёт под закреплённым значком Kermach, своего значка у окна нет (было у t2116).
-  // Заголовок окна — document.title страницы: его переводит словарь языка (<title data-i18n>, t329), смена языка меняет и панель задач.
+  // The program's icon and appId (t2129): the Projects window lives under the pinned Kermach icon and has no icon of its own (it had one in t2116).
+  // The window title is the page's document.title: the language dictionary translates it (<title data-i18n>, t329), and a language change changes the taskbar too.
   windowState.track(win, 'projects', pl);
   if (opt.show !== false) win.once('ready-to-show', () => (pl.maximized ? win?.maximize() : win?.show()));
   win.on('closed', () => { win = null; if (wtTimer) clearInterval(wtTimer); wtTimer = null; });
@@ -630,12 +630,12 @@ function open(c, opt = {}) {
   return win;
 }
 
-/** Окно «Проекты»; закрыто — null. */
+/** The Projects window; null if closed. */
 const current = () => (win && !win.isDestroyed() ? win : null);
 
 /**
- * Проект открыт не из этого окна (щелчок по уведомлению, t1201): становится последним и поднимается в списке.
- * Список тот же, что у окна, — свой load записал бы файл поверх. Нет в списке или окно ещё не регистрировалось — null, файл не трогается.
+ * A project opened not from this window (a click on a notification, t1201): it becomes the last one and rises in the list.
+ * The list is the same as the window's, since our own load would write the file over it. If it is not in the list, or the window has not registered yet, the result is null and the file is not touched.
  * @param {string} dir
  */
 function remember(dir) {

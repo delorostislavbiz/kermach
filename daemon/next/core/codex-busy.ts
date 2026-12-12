@@ -30,17 +30,17 @@ export interface BusyScreen {
 }
 
 /**
- * Ряд живой строки хода Codex или -1: снизу вверх первая подходящая, с буквы в первой клетке, «esc» жирный, скобка
- * тусклая.
+ * The row of the live turn line of Codex, or -1: the first fitting one from the bottom up, with a letter in the first cell,
+ * "esc" in bold, the parenthesis dim.
  */
 export function busyLineRow(screen: BusyScreen): number {
   for (let y = screen.rows - 1; y >= 0; y--) {
     const s = screen.text(y);
     const m = CODEX_BUSY.exec(s);
     if (!m || !CODEX_BUSY_START.test(s)) continue;
-    // Обрезанный хвост — только у края панели и только начало «esc to interrupt)».
+    // A cut tail is allowed only at the edge of the panel and only as the beginning of "esc to interrupt)".
     if (m[2] !== CODEX_BUSY_TAIL && (s.length < screen.cols || !CODEX_BUSY_TAIL.startsWith(m[3] ?? ''))) continue;
-    // Позиция в строке — номер клетки, если левее нет широких знаков; иначе оформление не сверить.
+    // The position in the line is the number of the cell if there are no wide characters to the left; otherwise the styling cannot be checked.
     const x = m.index;
     const esc = x + (m[1] ?? '').length + 4;
     const paren = screen.cell(y, x);
@@ -53,8 +53,8 @@ export function busyLineRow(screen: BusyScreen): number {
 }
 
 /**
- * Ход прервали: надпись «■ Conversation interrupted …» доходит до ряда строки хода или ниже. В узкой панели надпись
- * переносится на несколько рядов и начинается выше. Конец надписи — последний непустой ряд подряд.
+ * The turn was interrupted: the note "■ Conversation interrupted …" reaches the row of the turn line or lower. In a narrow panel the note
+ * wraps over several rows and starts higher. The end of the note is the last non-empty row in a run.
  */
 export function busyStopped(screen: BusyScreen, busyRow: number): boolean {
   if (busyRow < 0) return false;
@@ -68,8 +68,8 @@ export function busyStopped(screen: BusyScreen, busyRow: number): boolean {
 }
 
 /**
- * Меню выбора Codex на экране (t1210): пункт под курсором «› 1. …», ещё пункт «2. …» и подсказка «enter confirm» или
- * «press enter».
+ * The Codex choice menu is on the screen (t1210): an item under the cursor "› 1. …", another item "2. …" and the hint "enter confirm" or
+ * "press enter".
  */
 export function menuShown(screen: BusyScreen): boolean {
   let cur = false;
@@ -85,39 +85,39 @@ export function menuShown(screen: BusyScreen): boolean {
 }
 
 export interface BusyInput {
-  /** Состояние вкладки сейчас: '', 'working', 'done', 'waiting', … */
+  /** The state of the tab now: '', 'working', 'done', 'waiting', … */
   readonly state: string;
-  /** Строка хода видна на экране. */
+  /** The turn line is visible on the screen. */
   readonly on: boolean;
   readonly now: number;
-  /** С какого времени строка видна и с какого её нет (мс, 0 — не так). */
+  /** Since when the line has been visible and since when it has been absent (ms, 0 — not so). */
   readonly busyOn: number;
   readonly busyOff: number;
-  /** В этом «работает» строку уже видели. */
+  /** The line was already seen in this "working". */
   readonly busySeen: boolean;
-  /** Время последнего вывода процесса. */
+  /** The time of the last output of the process. */
   readonly dataAt: number;
-  /** До этого времени поздний кадр не меняет состояние (ответ человека, OSC 9). */
+  /** Until this time a late frame does not change the state (the answer of the person, OSC 9). */
   readonly settleUntil: number;
-  /** Надпись «прервано» на месте строки хода. Спрашивается, только когда строки нет, а её видели. */
+  /** The "interrupted" note in place of the turn line. Asked only when the line is absent but was seen. */
   readonly stopped: () => boolean;
 }
 
 export interface BusyStep {
   readonly busyOn: number;
   readonly busyOff: number;
-  /** Строку видели в «работает» — записать до смены состояния. */
+  /** The line was seen in "working" — record it before the state changes. */
   readonly seen: boolean;
-  /** Сменить состояние (источник — 'screen') или '' — не менять. */
+  /** Change the state (the source is 'screen'), or '' — do not change. */
   readonly set: '' | 'working' | 'done';
-  /** Посмотреть ещё раз через столько мс; -1 — не надо. */
+  /** Look again in so many ms; -1 — no need. */
   readonly wait: number;
 }
 
 /**
- * Состояние Codex по строке хода. «Готов» или «состояния нет» → «работает»: строка видна BUSY_ON_MS и окно тишины
- * settleUntil прошло. «Работает» → «готов»: строки нет BUSY_OFF_MS и вывода нет BUSY_QUIET_MS, а в этом «работает» её
- * видели; надпись «прервано» — сразу. «Ждёт» строка не меняет.
+ * The state of Codex by the turn line. "Done" or "no state" → "working": the line has been visible for BUSY_ON_MS and the quiet window
+ * settleUntil has passed. "Working" → "done": the line has been absent for BUSY_OFF_MS and there has been no output for BUSY_QUIET_MS, and the line
+ * was seen in this "working"; the "interrupted" note — at once. The line does not change "waiting".
  */
 export function busyStep(i: BusyInput): BusyStep {
   const busyOn = i.on ? i.busyOn || i.now : 0;
@@ -137,7 +137,7 @@ export function busyStep(i: BusyInput): BusyStep {
     if (i.now - busyOn >= BUSY_ON_MS && i.now >= i.settleUntil) set = 'working';
     else wait = Math.max(BUSY_ON_MS - (i.now - busyOn), i.settleUntil - i.now);
   }
-  // Вывода может больше не быть (ход прервали, строка стоит без перерисовки) — проверить ещё раз по часам.
+  // There may be no more output (the turn was interrupted, the line stands with no redraw) — check again by the clock.
   return { busyOn, busyOff, seen, set, wait: wait >= 0 ? Math.max(wait, 50) : -1 };
 }
 
@@ -157,10 +157,10 @@ export interface LookStep {
 }
 
 /**
- * Состояние Codex по экрану: меню до разговора и строка хода (CODEX_BUSY). «Готов» → «работает»: строка видна BUSY_ON_MS.
- * «Работает» → «готов»: строки нет BUSY_OFF_MS и вывода нет BUSY_QUIET_MS, а в этом «работает» её видели — так кончается
- * ход, который прервали (Esc, Ctrl+C), OSC 9 тогда нет. На месте строки «■ Conversation interrupted» — сразу (t648).
- * «Состояния нет» → «работает» — так же, как из «готов» (t628, t637). «Ждёт» строка не меняет.
+ * The state of Codex by the screen: the menu before a conversation and the turn line (CODEX_BUSY). "Done" → "working": the line has been visible for BUSY_ON_MS.
+ * "Working" → "done": the line has been absent for BUSY_OFF_MS and there has been no output for BUSY_QUIET_MS, and the line was seen in this "working" — this is how a
+ * turn that was interrupted (Esc, Ctrl+C) ends, there is no OSC 9 then. "■ Conversation interrupted" in place of the line — at once (t648).
+ * "No state" → "working" — the same as from "done" (t628, t637). The line does not change "waiting".
  * The screen is read here, in the same turn, and only as far as the rules ask: the rows of the menu first, the cells
  * of the turn line after them.
  */
@@ -177,7 +177,7 @@ export function busyLook(tab: LookTab, screen: BusyScreen, now: number): LookSte
     put(step.patch);
     actions.push(...step.actions);
   };
-  // Меню до разговора (t1210, d254): вкладка без состояния, а Codex ждёт выбора. Ушло меню — снова без состояния.
+  // The menu before a conversation (t1210, d254): the tab has no state, and Codex waits for a choice. When the menu is gone — no state again.
   if (!t.state || t.menu) {
     const menu = menuShown(screen);
     if (menu && !t.state) {
@@ -228,9 +228,9 @@ export interface BusyLookStep {
 const NO_LOOK: BusyLookStep = { patch: {}, actions: [] };
 
 /**
- * Посмотреть строку хода Codex через ms (t609). Одна проверка на окно ms: вывод идёт кусками десятки раз в секунду.
- * Стоящий таймер позже нужного — заменить (t634). busyReset между таймером и взглядом стирает номер — тогда взгляд
- * устарел (t637).
+ * Look at the Codex turn line after ms (t609). One check per window of ms: the output comes in chunks dozens of times a second.
+ * A standing timer that is later than needed is replaced (t634). busyReset between the timer and the look erases the number — then the look
+ * is stale (t637).
  */
 export function lookBusyStep(t: BusyLookState, ms: number, now: number): BusyLookStep {
   const due = now + ms;
@@ -243,7 +243,7 @@ export function lookBusyStep(t: BusyLookState, ms: number, now: number): BusyLoo
   };
 }
 
-/** Забыть строку хода (t626): вид вкладки сменили с codex. */
+/** Forget the turn line (t626): the kind of the tab was changed away from codex. */
 export const busyResetStep = (): {
   readonly patch: { busyTimer: null; busyOn: number; busyOff: number; busySeen: boolean; busyRow: number };
   readonly actions: readonly Command[];

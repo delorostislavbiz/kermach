@@ -43,17 +43,17 @@ export const LIMIT_LINE =
   /^(?:You've hit your|You've reached your|You're out of usage credits|Your org is out of usage|You're out of extra usage|Your usage allocation has been disabled)|requires usage credits/;
 
 export const TITLE_RULES: Record<string, { ask: RegExp; work: RegExp; idle: RegExp }> = {
-  // «⚠ Action Required - ⠙ - …» — вопрос (кадр внутри, поэтому вопрос проверяется раньше спиннера); «⠙ - Responding - grok»; «Тема - grok».
+  // "⚠ Action Required - ⠙ - …" is a question (it holds a spinner frame, so the question is checked before the spinner); "⠙ - Responding - grok"; "Topic - grok".
   grok: { ask: /^⚠️?\s*Action Required\b/, work: /^[⠀-⣿]/, idle: /grok$/i },
-  // ✋ ждёт, ✦ и ⏲ работает, ◇ готов — значок в начале.
+  // ✋ waits, ✦ and ⏲ work, ◇ is done — the icon is at the start.
   gemini: { ask: /^✋/, work: /^[✦⏲]/, idle: /^◇/ },
-  // Знак после π: «π !» ждёт, «π :» работает, «π >» готов; старая форма — кадр брайля, «π - сессия» без кадра — готов.
+  // The mark after π: "π !" waits, "π :" works, "π >" is done; the old form is a Braille frame, and "π - session" without a frame is done.
   pi: {
     ask: /(?:^|[\s|])(?:π|Pi|OMP)[ \t]+!(?=\s|$)/u,
     work: /(?:^|[\s|])(?:π|Pi|OMP)[ \t]+:(?=\s|$)|[⠀-⣿]/u,
     idle: /(?:^|[\s|])(?:π|Pi|OMP)[ \t]+>(?=\s|$)|^π/u,
   },
-  // Кадр спиннера в начале — работает; «… - action required» — ждёт; имя агента без кадра — готов.
+  // A spinner frame at the start means working; "… - action required" means waiting; the agent name without a frame means done.
   opencode: { ask: ASK_WORDS, work: SPIN, idle: /\bOC \||opencode/i },
   cursor: { ask: ASK_WORDS, work: SPIN, idle: /cursor/i },
   droid: { ask: ASK_WORDS, work: SPIN, idle: /droid|⛬/i },

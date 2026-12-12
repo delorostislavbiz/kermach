@@ -3,7 +3,7 @@
 //
 // It takes the channel from the command line (`--channel next|stable`, put there by the starter, daemon/client.js)
 // and asks for the channel once. When that fails — the command line and the own package.json of an installed app
-// disagree, the word is unknown, or the file cannot be read — the daemon leaves here: «упал: …» on stderr, exit
+// disagree, the word is unknown, or the file cannot be read — the daemon leaves here: the line that the daemon crashed, on stderr, exit
 // code 1, before any pipe is opened and before any file of the data folder is written. The journal of the daemon
 // lies in the data folder, and the data folder follows from the channel, so there is no journal to write to; only
 // when KERMACH_DATA names the folder (tests, a start by hand) the line goes into its journal too.

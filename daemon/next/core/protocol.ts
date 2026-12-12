@@ -7,15 +7,11 @@
 // change answers.
 import { Schema } from 'effect';
 
-/** Состояние агента вкладки: '' — нет. */
+/** The state of the agent of a tab: '' — none. */
 export const TabState = Schema.Literals(['', 'working', 'done', 'waiting', 'error', 'exited']);
 
 const Bag = Schema.Record(Schema.String, Schema.Unknown);
 
-/**
- * Описание вкладки, как его видит клиент (Session.info). title, color, icon, project клиент может прислать любыми —
- * демон их не приводит (число остаётся числом).
- */
 /** The description of a tab (`Tab.desc`): what outlives the window and is written to sessions.json. */
 const descFields = {
   sid: Schema.String,
@@ -26,7 +22,7 @@ const descFields = {
   cwd: Schema.String,
   file: Schema.String,
   args: Schema.Array(Schema.String),
-  /** Обычно объект; create с текстом хранит текст. */
+  /** Usually an object; a create with text stores the text. */
   meta: Schema.Unknown,
   createdAt: Schema.String,
   autoTitle: Schema.String,
@@ -69,13 +65,17 @@ export function sessionsFile(
   return { doc: legacy, defect: String(r.failure).split(/\s+/).join(' ').slice(0, 300) };
 }
 
+/**
+ * The description of a tab as the client sees it (Session.info). The client may send any value for title, color, icon and project —
+ * the daemon does not convert them (a number stays a number).
+ */
 export const SessionInfo = Schema.Struct({
   ...descFields,
-  /** 0 — вкладка спит: процесса нет. */
+  /** 0 — the tab is asleep: there is no process. */
   pid: Schema.Finite,
   cols: Schema.Finite,
   rows: Schema.Finite,
-  /** Сколько клиентов подписано на вывод. */
+  /** How many clients are subscribed to the output. */
   attached: Schema.Finite,
   hook: Schema.NullOr(Bag),
   state: TabState,
@@ -89,7 +89,7 @@ export const SessionInfo = Schema.Struct({
   warmLast: Schema.optional(Bag),
 });
 
-/** События: демон шлёт их всем готовым клиентам (data — только подписанным на вкладку). */
+/** Events: the daemon sends them to all ready clients (data — only to those subscribed to the tab). */
 export const DaemonEvent = Schema.Union([
   Schema.Struct({ ev: Schema.Literal('created'), session: SessionInfo }),
   Schema.Struct({ ev: Schema.Literal('updated'), session: SessionInfo }),
@@ -105,7 +105,7 @@ export const DaemonEvent = Schema.Union([
     ev: Schema.Literal('state'),
     sid: Schema.String,
     state: TabState,
-    /** Кто сменил: hook, title, screen, osc9, input, menu, kind, runs, … */
+    /** Who changed it: hook, title, screen, osc9, input, menu, kind, runs, … */
     by: Schema.String,
     at: Schema.String,
     unseen: Schema.optional(Schema.Boolean),
@@ -120,13 +120,13 @@ export const DaemonEvent = Schema.Union([
   }),
 ]);
 
-/** Отказ: текст для человека. */
+/** A refusal: the text is for a person. */
 export const ReplyFail = Schema.Struct({ ok: Schema.Literal(false), error: Schema.String });
 
 const Ok = Schema.Struct({ ok: Schema.Literal(true) });
 const OkSession = Schema.Struct({ ok: Schema.Literal(true), session: SessionInfo });
 
-/** Удачный ответ на каждую команду (без id: он тот, что прислал клиент). */
+/** A successful reply to each command (without id: it is the one the client sent). */
 export const ReplyOk = {
   hello: Schema.Struct({
     ok: Schema.Literal(true),
@@ -157,7 +157,7 @@ export const ReplyOk = {
   shutdown: Ok,
 } as const;
 
-/** Любой ответ демона. */
+/** Any reply of the daemon. */
 export const Reply = Schema.Union([
   ReplyFail,
   ReplyOk.hello,

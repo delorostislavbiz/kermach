@@ -1,13 +1,13 @@
 // @ts-check
-// Условия запуска и догон пропущенного прогона (t1907, ФУНКЦИИ-автоматизации.md п. 9, решено 14.11).
-// Условия выбираются в описании каждой автоматизации (ключ conditions), в коде не вшиты:
-//   load  — компьютер перегружен: есть файл флага нагрузки СТОП-НАГРУЗКА.txt в папке проекта или в папке данных программы;
-//   gate  — идёт гейт: есть <проект>\spikes\gate\gate.lock (для TERMINALUS);
-//   cards — работают агенты карт: на доске проекта (.kermach\roadmap) есть карта со status: в работе;
-//   busy  — идёт другой прогон этой же автоматизации.
-// Условие сработало — прогон не идёт: в папке прогонов пишется pending.json (причина, когда пропущен, до какого времени догонять).
-// Несколько пропусков сливаются в один файл. Догоняет открытая программа (app.js, раз в минуту — catchUp): условий больше нет —
-// один прогон, файл удаляется. Пропуск старше следующего планового запуска не догоняется: файл удаляется, идёт плановый.
+// Run conditions and catching up a skipped run (t1907, the automation functions spec, item 9, decided 14.11).
+// The conditions are chosen in the description of each automation (the conditions key), not hard-coded:
+//   load  — the computer is overloaded: the load flag file (LOAD_FLAG) exists in the project folder or in the program data folder;
+//   gate  — the gate (the set of checks before a release) is running: <project>\spikes\gate\gate.lock exists (for TERMINALUS);
+//   cards — card agents are working: the project board (.kermach\roadmap) has a card with the status "in progress";
+//   busy  — another run of the same automation is going.
+// A condition fired, so the run does not start: pending.json is written to the runs folder (the reason, when it was skipped, until when to catch up).
+// Several skips merge into one file. The open program catches up (app.js, once a minute, catchUp): when no condition holds,
+// one run starts and the file is deleted. A skip older than the next scheduled run is not caught up: the file is deleted and the scheduled run goes.
 const fs = require('fs');
 const path = require('path');
 const store = require('./store');
@@ -15,13 +15,13 @@ const store = require('./store');
 const NAMES = ['load', 'gate', 'cards', 'busy'];
 const LOAD_FLAG = 'СТОП-НАГРУЗКА.txt';
 const PENDING = 'pending.json';
-/** Сколько начала файла карты читать в поисках status: шапка карты короче. */
+/** How many bytes from the start of a card file to read when looking for status: the card header is shorter. */
 const HEAD = 600;
 
 /** @typedef {{ load?: boolean, gate?: boolean, cards?: boolean, busy?: boolean }} Conditions */
 /** @typedef {{ first: string, last: string, count: number, until: string, reasons: string[] }} Pending */
 
-/** Проверка ключа conditions в automation.json. Текст ошибки или ''. @param {any} c */
+/** Checks the conditions key in automation.json. Returns the error text or ''. @param {any} c */
 function check(c) {
   if (c === undefined) return '';
   if (!c || typeof c !== 'object' || Array.isArray(c)) return 'conditions — объект, например {"load": true}';
@@ -32,7 +32,7 @@ function check(c) {
   return '';
 }
 
-/** Есть ли на доске проекта карта «в работе». Читается только начало каждого файла карты. @param {string} project */
+/** Whether the project board has a card "in progress". Only the start of each card file is read. @param {string} project */
 function cardsWorking(project) {
   const dir = path.join(project, '.kermach', 'roadmap');
   let names;
@@ -50,15 +50,15 @@ function cardsWorking(project) {
 }
 
 /**
- * Какие из включённых условий сейчас мешают запуску. Ответ — причины текстом; пусто — можно запускать.
- * busy здесь не смотрится: его ловит замок прогона (run.js lock), а догон — store.running.
+ * Which of the enabled conditions block a start right now. Returns the reasons as text; empty means the run may start.
+ * busy is not checked here: the run lock catches it (run.js lock), and the catch-up uses store.running.
  * @param {string} dataDir @param {{ project: string, cfg: any }} item
  */
 function blockers(dataDir, item) {
   const c = /** @type {Conditions} */ ((item.cfg && item.cfg.conditions) || {});
   /** @type {string[]} */
   const why = [];
-  const say = require('./lang').sayer(dataDir); // язык причин пропуска (t1932)
+  const say = require('./lang').sayer(dataDir); // language of the skip reasons (t1932)
   if (c.load) {
     const flag = [item.project, dataDir].filter(Boolean).map((d) => path.join(d, LOAD_FLAG)).find((f) => fs.existsSync(f));
     if (flag) why.push(say('auto.why.load', 'флаг нагрузки {file}', { file: flag }));
@@ -70,7 +70,7 @@ function blockers(dataDir, item) {
 
 const pendingFile = (/** @type {string} */ dataDir, /** @type {string} */ id) => path.join(store.runsOf(dataDir, id), PENDING);
 
-/** Пропуск, ждущий догона; null — нет. @param {string} dataDir @param {string} id @returns {Pending | null} */
+/** The skip waiting to be caught up; null if none. @param {string} dataDir @param {string} id @returns {Pending | null} */
 function pending(dataDir, id) {
   let p = null;
   try { p = store.readJson(pendingFile(dataDir, id)); } catch {}
@@ -78,8 +78,8 @@ function pending(dataDir, id) {
 }
 
 /**
- * Записать пропуск. Уже есть пропуск того же планового окна (тот же until) — сливается: count + 1, first прежний.
- * Нет следующего планового (разовый) — until пустой: догоняется, когда условия снимутся.
+ * Writes a skip. A skip of the same scheduled window (same until) already exists: they merge, count + 1, first stays.
+ * No next scheduled run (a one-off): until is empty and the skip is caught up once the conditions clear.
  * @param {string} dataDir @param {string} id @param {any} cfg @param {string[]} reasons @param {Date} [now]
  */
 function markSkipped(dataDir, id, cfg, reasons, now = new Date()) {
@@ -96,9 +96,9 @@ function markSkipped(dataDir, id, cfg, reasons, now = new Date()) {
 const clearPending = (/** @type {string} */ dataDir, /** @type {string} */ id) => { try { fs.unlinkSync(pendingFile(dataDir, id)); } catch {} };
 
 /**
- * Догон: по каждой своей включённой автоматизации с пропуском. Пропуск старше следующего планового — удалить без прогона.
- * Условия ещё мешают или прогон идёт — ждать. Иначе — удалить пропуск и запустить один прогон (start).
- * Ответ — что сделано, для журнала и проверки.
+ * Catch-up: for each own enabled automation that has a skip. A skip older than the next scheduled run is deleted without a run.
+ * Conditions still block or a run is going: wait. Otherwise delete the skip and start one run (start).
+ * Returns what was done, for the journal and for checks.
  * @param {string} dataDir @param {store.Item[]} items @param {(id: string) => void} start @param {Date} [now]
  * @returns {{ id: string, did: 'run' | 'expired' | 'wait', why?: string }[]}
  */

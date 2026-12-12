@@ -1,6 +1,6 @@
 // @ts-check
-// Место и размер окон между запусками — %APPDATA%\Kermach\windows.json.
-// Ключ — номер проекта (projects.projectId) или 'projects' для окна «Проекты».
+// The place and size of windows between launches: %APPDATA%\Kermach\windows.json.
+// The key is the project id (projects.projectId), or 'projects' for the Projects window.
 const { screen } = require('electron');
 const fs = require('fs');
 const path = require('path');
@@ -13,7 +13,7 @@ let log = () => {};
 /** @type {Record<string, Saved>} */
 let saved = {};
 
-/** Читает файл один раз на процесс. Испорченный или чужой файл — просто начинаем без сохранённых мест. @param {string} dataDir @param {(m: string) => void} [logFn] */
+/** Reads the file once per process. A corrupted or foreign file just means we start without saved places. @param {string} dataDir @param {(m: string) => void} [logFn] */
 function init(dataDir, logFn) {
   if (file) return;
   file = path.join(dataDir, 'windows.json');
@@ -24,7 +24,7 @@ function init(dataDir, logFn) {
   } catch {}
 }
 
-/** Сохранённое место годится, если полоса заголовка (верхние 36 точек) хотя бы на 100 точек видна на каком-то экране. @param {Saved} s */
+/** A saved place is usable if the title strip (the top 36 pixels) is visible for at least 100 pixels on some screen. @param {Saved} s */
 function reachable(s) {
   if (![s.x, s.y, s.width, s.height].every(Number.isFinite) || s.width < 200 || s.height < 150) return false;
   return screen.getAllDisplays().some(({ workArea: a }) => {
@@ -40,9 +40,9 @@ function reachable(s) {
  */
 
 /**
- * Где открыть окно: сохранённое место, если до заголовка можно дотянуться мышью; иначе размер по умолчанию,
- * не больше рабочей области, — без x и y окно встаёт по центру экрана.
- * exact — сохранённое место: его ставит track() после создания окна.
+ * Where to open a window: the saved place if the title can be reached with the mouse; otherwise the default size,
+ * no larger than the work area, and with no x and y the window is centred on the screen.
+ * exact is the saved place: track() sets it after the window is created.
  * @param {string} key @param {number} width @param {number} height
  * @returns {Place}
  */
@@ -57,11 +57,11 @@ function place(key, width, height) {
 }
 
 /**
- * Ставит окну сохранённое место и запоминает его место при закрытии. Развёрнутое окно — обычное место плюс отметка maximized.
- * Место ставится через setBounds сразу после создания: при дробном масштабе экрана (110%) окно из опций выходит больше
- * на 0,7%, через setBounds — на 1–2 точки. Эти точки — округление, а не движение мышью: окно сдвинули или растянули
- * не больше чем на 4 точки — записывается прежнее место, иначе окно росло бы с каждым открытием (проба spikes\step3-7\drift).
- * @param {import('electron').BrowserWindow} win @param {string} key @param {Place} [pl] то, что вернул place()
+ * Sets the saved place on a window and remembers its place on close. A maximized window is the normal place plus a maximized mark.
+ * The place is set through setBounds right after creation: at a fractional screen scale (110%) a window made from options comes out larger
+ * by 0.7%, and through setBounds by 1-2 pixels. Those pixels are rounding, not mouse movement: if the window was moved or stretched
+ * by no more than 4 pixels, the previous place is written, otherwise the window would grow with every opening (probe spikes\step3-7\drift).
+ * @param {import('electron').BrowserWindow} win @param {string} key @param {Place} [pl] what place() returned
  */
 function track(win, key, pl) {
   const placed = pl && pl.exact;

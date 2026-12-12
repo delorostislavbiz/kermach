@@ -1,7 +1,8 @@
 // Infrastructure (plan 03 S3): the receiver of hook events. The only file that touches `http`.
-// Приёмник событий хуков: путь /hook/<откуда>, ключ — заголовок X-Kermach-Token, вкладка — X-Kermach-Tab.
-// X-Terminalus-* — те же заголовки до t1307. Ответ — 200 с пустым телом, всегда и сразу: решений за человека приёмник
-// не принимает. Только POST, чужой ключ — 403, тело не дольше 5 с. Событие — сигналом в общую очередь.
+// The receiver of hook events: the path is /hook/<source>, the key is the header X-Kermach-Token, the tab is X-Kermach-Tab.
+// X-Terminalus-* are the same headers as they were before t1307. A request that passes gets 200 with an empty body, always, as soon as the body has been read
+// (before it is parsed): the receiver makes no decisions for the person. Only POST (other methods and paths get 404), a foreign key gets 403, the body must
+// arrive within 5 s. The event goes as a signal into the common inbox.
 import crypto from 'node:crypto';
 import http from 'node:http';
 import type net from 'node:net';
@@ -61,7 +62,7 @@ export function liveHookServer(o: { readonly log: LogFn; readonly token: string 
               req.on('error', () => {});
             });
             server = hookServer;
-            // Порт не дали — демон работает без хуков.
+            // No port was given — the daemon works without hooks.
             hookServer.once('error', (e) => {
               log(`ошибка приёмника хуков: ${e}`);
               resolve(0);

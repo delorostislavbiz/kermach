@@ -21,31 +21,31 @@ export interface SizeStep {
 
 const NONE: SizeStep = { patch: {}, actions: [] };
 
-/** Размер от окна: не меньше 2×2, целый; тот же размер — ничего. */
+/** A size from the window: not less than 2×2, whole; the same size — nothing. */
 export function resizeStep(t: SizeTab, cols: number, rows: number): SizeStep {
   cols = Math.max(2, Math.floor(cols));
   rows = Math.max(2, Math.floor(rows));
   if (!cols || !rows || (cols === t.cols && rows === t.rows)) return NONE;
   return {
-    // Ряды сдвинулись: прежнее «interrupted» может встать ниже старого ряда строки хода (t648).
+    // The rows moved: the former "interrupted" note may now sit below the old row of the turn line (t648).
     patch: { cols, rows, busyRow: -1 },
     actions: [
-      // Смена размера — в журнал (d370): по нему видно, менялась ли высота или ширина в момент порчи экрана (t1464).
+      // A size change goes to the journal (d370): it shows whether the height or the width changed at the moment the screen got corrupted (t1464).
       logLine(`терминал ${t.sid}: размер ${t.cols}x${t.rows} → ${cols}x${rows}`),
-      // Процесс уже вышел, а exit ещё не пришёл — resize у pty бросает ошибку, и attach обрывался без снимка (t88).
+      // The process has already exited but its exit has not come yet — the pty resize throws, and attach broke off without a snapshot (t88).
       ...(t.ptyExited ? [] : [resizePty(cols, rows, 'log')]),
       resizeScreen(cols, rows),
     ],
   };
 }
 
-/** Буфер альтернативного экрана агента прокрутился: перерисовать, когда вывод затихнет. После перерисовки — покой. */
+/** The alternate-screen buffer of the agent scrolled: redraw when the output goes quiet. After a redraw there is a calm period. */
 export const altScrollStep = (now: number, joltCalm: number): readonly Command[] =>
   now < joltCalm ? [] : [startTimer('jolt', JOLT_QUIET_MS)];
 
 /**
- * Ширина pty на столбец меньше и обратно: программа рисует кадр заново. Копия экрана и окна размер не меняют.
- * Процесс не принял размер — второй половины нет.
+ * The width of the pty goes one column down and back: the program draws the frame again. The copy of the screen and the windows keep their size.
+ * If the process did not accept the size, there is no second half.
  */
 export function joltStep(t: SizeTab, now: number): SizeStep {
   if (t.ptyExited || t.cols < 3) return NONE;

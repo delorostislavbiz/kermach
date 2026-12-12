@@ -415,7 +415,7 @@ describe('shutdown', () => {
 });
 
 describe('shutdown: the edges', () => {
-  // Not tested, because it cannot be seen: the refusal «демон останавливается» for a command that arrives after
+  // Not tested, because it cannot be seen: the "daemon is stopping" refusal for a command that arrives after
   // shutdown is written into a connection the daemon has already ended (the same in the old daemon: shutdown() ends
   // every socket in the same turn). What is left of that rule and can be seen is the create in flight (S4).
   it('a description that waits in the save window is written before the trees are killed', async () => {
@@ -643,7 +643,7 @@ describe('a bug in the handling of one signal (design note [B])', () => {
     w = await startDaemon();
     const c = w.connect();
     await c.hello();
-    // The line "открыл терминал …" is written while the daemon handles the ready pid of a new tab.
+    // The journal line that the terminal was opened is written while the daemon handles the ready pid of a new tab.
     w.throwOnLog('открыл терминал');
     c.send({ id: 'lost', ...tab() });
     await w.until('the unhandled error line', () => w.logs.some((l) => l.startsWith('необработанная ошибка: ')));

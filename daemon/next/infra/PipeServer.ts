@@ -63,7 +63,7 @@ export function livePipeServer(o: {
         if (alive) log(why);
         resume(Effect.succeed(alive));
       };
-      // Старого канала нет — ENOENT сразу; занятый канал (EBUSY) — тоже живой демон; молчит дольше 1 с — слушаем свой.
+      // No old pipe — ENOENT at once; a busy pipe (EBUSY) is also a live daemon; silent for more than 1 s — listen on our own.
       const timer = setTimeout(() => done(false, ''), 1000);
       probe.once('connect', () => done(true, `на старом канале ${o.legacyPipe} слушает живой демон, выхожу`));
       probe.once('error', (e: NodeJS.ErrnoException) =>
@@ -80,7 +80,7 @@ export function livePipeServer(o: {
             },
             end: () => void sock.end(),
           });
-          // Строки, а не Buffer (t2099): иначе буква UTF-8 на стыке кусков 64 КБ превращается в «�».
+          // Strings, not Buffer (t2099): otherwise a UTF-8 letter at the joint of two 64 KB chunks turns into a replacement character.
           sock.setEncoding('utf8');
           sock.on('data', o.lineReader(on.line));
           sock.on('close', on.close);
@@ -88,14 +88,14 @@ export function livePipeServer(o: {
         });
         server = srv;
         const busy = (): void => {
-          // Канал уже занят другим демоном — этот лишний.
+          // The pipe is already taken by another daemon — this one is surplus.
           log('канал занят другим демоном, выхожу');
           resume(Effect.succeed('busy'));
         };
         let staleTried = false;
         /**
-         * Файл сокета есть, но занят ли он? Подключились — живой демон, этот лишний. Отказ (ECONNREFUSED) — файл от
-         * упавшего демона: удалить и слушать заново. Один раз: второй EADDRINUSE — канал занят (t222).
+         * The socket file exists, but is it in use? If we connect — a live daemon, this one is surplus. A refusal (ECONNREFUSED) — the file is from
+         * a crashed daemon: delete it and listen again. Only once: a second EADDRINUSE means the pipe is busy (t222).
          */
         const retryStaleSocket = (): void => {
           staleTried = true;
@@ -107,13 +107,13 @@ export function livePipeServer(o: {
           probe.once('error', (err: NodeJS.ErrnoException) => {
             log(`файл сокета ${o.pipe} остался от прошлого демона (${err.code}) — удаляю и слушаю заново`);
             quiet(() => unlink(o.pipe));
-            // Без колбэка: первый listen оставил подписку на 'listening' — EADDRINUSE её не снимает.
+            // Without a callback: the first listen left its subscription to 'listening' — EADDRINUSE does not remove it.
             srv.listen(o.pipe);
           });
         };
         srv.on('error', (e: NodeJS.ErrnoException) => {
-          // Вне Windows канал — файл сокета: после аварии демона он остаётся, и listen отвечает EADDRINUSE, хотя
-          // слушать некому.
+          // Outside Windows the pipe is a socket file: after a daemon crash it stays, and listen answers EADDRINUSE although
+          // nobody listens.
           if (e.code === 'EADDRINUSE' && platform !== 'win32' && !staleTried) return retryStaleSocket();
           if (e.code === 'EADDRINUSE') return busy();
           log(`ошибка канала: ${e}`);

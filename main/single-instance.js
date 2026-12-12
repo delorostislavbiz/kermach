@@ -1,8 +1,8 @@
 // @ts-check
-// Один экземпляр программы (t1261, d428). Свой канал вместо app.requestSingleInstanceLock: Chromium на Windows гасит первую программу,
-// если её главный поток не отвечает ~20 с (d427). Здесь второй запуск только пишет в канал и выходит: ядро принимает соединение
-// и без главного потока, а первая программа прочтёт запрос, когда освободится.
-// Канал свой на каждую папку данных: проверки с другой папкой не мешают программе человека.
+// A single program instance (t1261, d428). A channel of our own instead of app.requestSingleInstanceLock: on Windows Chromium kills the first program
+// if its main thread does not respond for ~20 s (d427). Here a second launch only writes to the channel and exits: the kernel accepts the connection
+// even without the main thread, and the first program reads the request when it is free.
+// The channel is separate for each data folder: probes with another folder do not disturb the person's program.
 
 const net = require('net');
 const fs = require('fs');
@@ -10,13 +10,13 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 
-/** Сколько ждём подтверждения от первой программы, мс: не дождались — запрос всё равно лежит в канале. */
+/** How long we wait for the first program's confirmation, ms: if it does not come, the request still lies in the channel. */
 const ACK_MS = 3000;
-/** Сколько ждём самого соединения, мс. */
+/** How long we wait for the connection itself, ms. */
 const CONNECT_MS = 10000;
 const MAX_BYTES = 64 * 1024;
 
-/** @param {string} dataDir @param {string} [platform] @param {string} [name] приставка; 'terminalus' — канал до t1307 */
+/** @param {string} dataDir @param {string} [platform] @param {string} [name] a prefix; 'terminalus' is the channel from before t1307 */
 function channelPath(dataDir, platform = process.platform, name = 'kermach') {
   const id = crypto.createHash('sha1').update(path.resolve(dataDir).toLowerCase()).digest('hex').slice(0, 12);
   if (platform === 'win32') return `\\\\.\\pipe\\${name}-main-${id}`;
@@ -24,13 +24,13 @@ function channelPath(dataDir, platform = process.platform, name = 'kermach') {
   return Buffer.byteLength(p) <= 103 ? p : path.posix.join(os.tmpdir(), `${name}-main-${id}.sock`);
 }
 
-/** Пробует передать запрос первой программе. @param {string} chan @param {object} msg @returns {Promise<'sent' | 'none'>} */
+/** Tries to pass a request to the first program. @param {string} chan @param {object} msg @returns {Promise<'sent' | 'none'>} */
 function send(chan, msg) {
   return new Promise((resolve) => {
     const s = net.connect(chan);
     let done = false;
     const end = (/** @type {'sent' | 'none'} */ r) => { if (done) return; done = true; clearTimeout(timer); s.destroy(); resolve(r); };
-    // Таймер подтверждения идёт только после соединения: пока канал занят чужими запросами, соединение ждёт, и запрос терять нельзя.
+    // The confirmation timer starts only after the connection: while the channel is busy with other requests, the connection waits, and the request must not be lost.
     let timer = setTimeout(() => end('none'), CONNECT_MS);
     s.on('error', () => end('none'));
     s.on('connect', () => { clearTimeout(timer); timer = setTimeout(() => end('sent'), ACK_MS); s.write(JSON.stringify(msg) + '\n'); });
@@ -40,18 +40,18 @@ function send(chan, msg) {
 }
 
 /**
- * Первый запуск — true: канал открыт, запросы вторых запусков идут в onSecond. Иначе запрос передан первой — false.
+ * The first launch gives true: the channel is open, and requests of second launches go to onSecond. Otherwise the request was passed to the first one and the result is false.
  * @param {{ dataDir: string, project: string, log: (m: string) => void }} o
  * @returns {Promise<boolean>}
  */
 async function acquire({ dataDir, project, log }) {
   const chan = channelPath(dataDir);
-  // Программа до t1307 слушает канал со старой приставкой: открыта она — запрос ей, второй экземпляр не нужен. Нет канала — ответ сразу.
+  // A program from before t1307 listens on the channel with the old prefix: if it is open, the request goes to it and a second instance is not needed. If there is no channel, the answer comes at once.
   const old = channelPath(dataDir, process.platform, 'terminalus');
   if (old !== chan && await send(old, { project }) === 'sent') return false;
   for (let i = 0; i < 5; i++) {
     if (await send(chan, { project }) === 'sent') return false;
-    // Никто не слушает. Файл сокета от упавшей программы мешает слушать — убираем (на Windows канал исчезает сам).
+    // Nobody is listening. A socket file left by a crashed program prevents listening, so we remove it (on Windows the channel disappears by itself).
     if (process.platform !== 'win32') { try { fs.unlinkSync(chan); } catch {} }
     const ok = await new Promise((resolve) => {
       const srv = net.createServer(onConnection);
@@ -59,9 +59,9 @@ async function acquire({ dataDir, project, log }) {
       srv.listen(chan, () => { srv.removeAllListeners('error'); srv.on('error', (e) => log(`канал одного экземпляра: ${e}`)); resolve(true); });
     });
     if (ok) return true;
-    // Занято: другой запуск успел раньше — передаём запрос ему.
+    // Taken: another launch got there first, so we pass the request to it.
   }
-  // Две программы на одной папке данных хуже, чем несостоявшийся запуск: выходим.
+  // Two programs on one data folder are worse than a launch that did not happen, so we exit.
   log('канал одного экземпляра не открылся и не принимает запросы — запуск отменён');
   return false;
 }
@@ -92,7 +92,7 @@ function onConnection(sock) {
   });
 }
 
-/** Подписка на запросы вторых запусков; пришедшие раньше отдаются сразу. @param {(m: { project: string }) => void} fn */
+/** A subscription to requests of second launches; those that came earlier are delivered at once. @param {(m: { project: string }) => void} fn */
 function onSecond(fn) {
   handler = fn;
   while (pending.length) fn(/** @type {{ project: string }} */ (pending.shift()));

@@ -1,18 +1,18 @@
 // @ts-check
-// Связь главного процесса с демоном терминалов: первое подключение и переподключение после обрыва (t125).
-// Клиент один на процесс. Его получают подписчики onClient — первый и каждый следующий после обрыва.
-// После обрыва демона сам не поднимает: опрашивает канал, пока демон не появится (проверки гасят демона нарочно и ждут тишины, step3-12).
-// Поднимает заново только по просьбе окна — ensure(): окно открыли из значка или окно проекта просит список вкладок.
+// The link of the main process to the terminal daemon: the first connection and the reconnection after a break (t125).
+// There is one client per process. The onClient subscribers receive it: the first one and every next one after a break.
+// After a break it does not start the daemon itself: it polls the channel until the daemon appears (probes kill the daemon on purpose and wait for silence, step3-12).
+// It starts the daemon again only at a window's request, ensure(): a window was opened from the icon, or a project window asks for the tab list.
 
 const { connect, ensureDaemon } = require('../daemon/client');
 
 /** @typedef {import('../daemon/client').DaemonClient} DaemonClient */
 
-/** Опрос канала после обрыва: первые 30 с — раз в секунду, дальше — раз в 5 с. */
+/** Channel polling after a break: for the first 30 s once a second, then every 5 s. */
 const POLL_FAST_MS = 1000;
 const POLL_SLOW_MS = 5000;
 const POLL_FAST_FOR_MS = 30000;
-/** Другие ошибки опроса (не версия договора) — в журнал не чаще раза в минуту (t209). */
+/** Other polling errors (not a contract version) go to the journal no more often than once a minute (t209). */
 const POLL_ERROR_LOG_MS = 60000;
 
 /**
@@ -35,7 +35,7 @@ function create({ log, name }) {
 
   /** @param {DaemonClient} c */
   function take(c) {
-    // Подключение пришло после stop() (t1583): программа выходит — клиента закрыть, подписчикам не раздавать.
+    // The connection arrived after stop() (t1583): the program is exiting, so close the client and do not hand it to subscribers.
     if (stopped) { c.close(); return c; }
     client = c;
     c.setMaxListeners(0);
@@ -55,25 +55,25 @@ function create({ log, name }) {
     return c;
   }
 
-  /** Опрос канала без запуска демона. */
+  /** Channel polling without starting the daemon. */
   function poll() {
     if (stopped || client || pollTimer) return;
     const wait = Date.now() - lostAt < POLL_FAST_FOR_MS ? POLL_FAST_MS : POLL_SLOW_MS;
     pollTimer = setTimeout(async () => {
       pollTimer = null;
       if (stopped || client) return;
-      // Окно как раз поднимает демона (ensure) — опрос ждёт дальше: подъём может не удаться.
+      // A window is just starting the daemon (ensure): the polling keeps waiting, since the start may fail.
       if (pending) { poll(); return; }
       try {
         const c = await connect(hello);
         if (c && (stopped || client)) { c.close(); return; }
         if (c) { take(c); return; }
       } catch (e) {
-        // Демон другой версии договора — сказать один раз, опрос не бросать: его могут перезапустить.
+        // The daemon has another contract version: say so once, but keep polling, since it may be restarted.
         if (/** @type {any} */ (e).code === 'version') {
           if (!versionSaid) { versionSaid = true; log(`демон не подходит: ${e}`); }
         } else if (Date.now() - errorSaidAt >= POLL_ERROR_LOG_MS) {
-          // Например, «канал к демону закрыт»: демон как раз выходит. Опрос идёт дальше.
+          // For example the channel to the daemon is closed: the daemon is just exiting. The polling goes on.
           errorSaidAt = Date.now();
           log(`опрос демона: ${e}`);
         }
@@ -83,12 +83,12 @@ function create({ log, name }) {
   }
 
   /**
-   * Текущий клиент; нет — найти живого демона или запустить нового. Два вызова подряд ждут одного подключения.
+   * The current client; if none, find a live daemon or start a new one. Two calls in a row wait for one connection.
    * @returns {Promise<DaemonClient>}
    */
   function ensure() {
     if (client) return Promise.resolve(client);
-    // Программа выходит (полная остановка, t147): демона не поднимать, пока окна ещё живы.
+    // The program is exiting (a full stop, t147): do not start the daemon while windows are still alive.
     if (stopped) return Promise.reject(new Error('программа выходит, демон не поднимается'));
     if (!pending) {
       pending = ensureDaemon(hello).then((c) => {
@@ -100,20 +100,20 @@ function create({ log, name }) {
     return pending;
   }
 
-  /** Первое подключение — им становится промис ctx.daemon. */
+  /** The first connection becomes the promise ctx.daemon. */
   const ready = ensure();
 
   return {
     ready,
     ensure,
-    /** Сейчас подключён — клиент, нет — null. */
+    /** The client if connected now, otherwise null. */
     current: () => client,
-    /** Подписаться на каждого нового клиента; уже подключён — вызов сразу. @param {(c: DaemonClient) => void} fn */
+    /** Subscribe to every new client; if already connected, the call comes at once. @param {(c: DaemonClient) => void} fn */
     onClient(fn) {
       listeners.push(fn);
       if (client) fn(client);
     },
-    /** Выход программы: опрос остановить, клиента закрыть — без строки «связь потеряна». */
+    /** The program exits: stop the polling and close the client, without the journal line that the link was lost. */
     stop() {
       stopped = true;
       if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }

@@ -1,61 +1,61 @@
 // @ts-check
-// Роадмап (t510): файлы доски в <проект>\.kermach\roadmap\ — чтение, правка по строкам, следующий номер, слежение.
-// Без Electron: только fs и path — работает и в главной части плагина, и в пробе под node.
-// Формат для людей и агентов — FORMAT.md рядом, образцы — samples\.
-//   Правка меняет только строки своего поля: чужие ключи шапки, свободный текст и окончания строк (LF, CRLF) остаются как были.
-//   Файл с ошибкой не правится; ошибка одного файла не мешает читать остальные.
+// Roadmap (t510): the board files in <project>\.kermach\roadmap\: reading, line-by-line edits, the next number, watching.
+// Without Electron: only fs and path, so it works in the plugin main part and in a probe under node.
+// The format for people and agents is FORMAT.md next to it, the samples are samples\.
+//   An edit changes only the lines of its own field: foreign header keys, free text and line endings (LF, CRLF) stay as they were.
+//   A file with an error is not edited; an error in one file does not stop reading the others.
 const fs = require('fs');
 const path = require('path');
-// Жива ли папка без заморозки окон на мёртвом сетевом пути (t1300); вне программы — existsSync.
+// Whether the folder is alive, without freezing windows on a dead network path (t1300); outside the program, existsSync.
 const alive = (() => { try { return require('../../main/dir-alive'); } catch { return { ok: (/** @type {string} */ p) => fs.existsSync(p) }; } })();
 
 const DIR = path.join('.kermach', 'roadmap');
-/** Больше — файл не читаем: «слишком большой». */
+/** If larger, the file is not read: "too large". */
 const MAX_SIZE = 256 * 1024;
 const NAME_RE = /^([tfd])(\d{1,6})\.md$/;
 const REF_RE = /^(passport|[tfd]\d{1,6})$/;
-// Значение — до конца строки вместе с \r: «.» его не берёт, и \r в конце строки (файл с \r\r\n) ломал бы шапку (t641).
+// The value runs to the end of the line together with \r: "." does not take it, and a \r at the line end (a file with \r\r\n) would break the header (t641).
 const KEY_RE = /^([A-Za-z_][\w-]*):([\s\S]*)$/;
 
 const CARD_STATUS = ['в очереди', 'в работе', 'ждёт ответа', 'на проверке', 'на ревью', 'пауза', 'готово'];
 const PHASE_STATUS = ['запланирована', 'идёт', 'готова'];
 const HEALTH = ['зелёный', 'жёлтый', 'красный'];
 const HUMAN = ['без человека', 'нужен человек'];
-/** Кто нашёл ошибку в уже принятом (t1637): поле bug_by карты. */
+/** Who found an error in an already accepted item (t1637): the bug_by field of a card. */
 const BUG_BY = ['человек', 'живой прогон', 'ревью'];
-/** Вид проверки (t1642): поле tested карты, на чём проверена работа. Настоящая — то, с чем будет работать человек; смысл сверяет проверяющий, программа смотрит лишь поле. */
+/** The check kind (t1642): the tested field of a card, what the work was checked on. The real one is what a person will work with; the checker verifies the meaning, the program only looks at the field. */
 const TESTED = ['настоящая', 'подставная', 'только человек'];
 const KINDS = ['сделать', 'ревью', 'разведка'];
-/** Виды записей d<N>. «заметка» (t1046) — находка сбоку, которая не мешает сейчас: агентам не подаётся, в паттерны не идёт, живёт на доске для человека. */
+/** Record kinds d<N>. A "note" (t1046) is a finding on the side that does not interfere now: it is not given to agents, does not go into patterns, and lives on the board for a person. */
 const DTYPES = ['решение', 'тупик', 'договорённость', 'паттерн', 'заметка'];
-/** Поле how записи d<N> (t833): проверено прогоном или догадка. */
+/** The how field of a d<N> record (t833): checked by a run or a guess. */
 const HOW = ['проверено', 'догадка'];
-/** Поле for договорённости (t1433): кому она — агенту карты или программе и оркестратору (какую модель запускать). Пусто — агенту, как до t1433. */
+/** The for field of an agreement (t1433): whom it is for: the card agent, or the program and orchestrator (which model to launch). Empty means the agent, as before t1433. */
 const FOR = ['агент', 'программа'];
-/** Отзыв агента о поданной записи (t836): поле used карты; с t1433 агент пишет только «помогла: d12 — чем», прочие вердикты — старые карты. */
+/** An agent review of a given record (t836): the used field of a card; since t1433 an agent writes only "helped: d12 — how", the other verdicts are in old cards. */
 const VERDICTS = ['помогла', 'не пригодилась', 'неверна', 'не открывал'];
-/** Значение stack записи d<N> (t988): тема, плагин или библиотека в нижнем регистре, `@scope/` и версия через @ — по желанию. */
+/** The stack value of a d<N> record (t988): a theme, plugin or library in lower case, `@scope/` and a version after @ are optional. */
 const STACK = /^(@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._/-]*(@[0-9a-z][0-9a-z.*x_-]*)?$/;
-/** Заголовок раздела записи для других проектов (t988). */
+/** The heading of a record section for other projects (t988). */
 const PORTABLE = 'Переносимый вывод';
 
-/** Подписи тела карты и фазы: ключ → подпись в файле. */
+/** Card and phase body labels: key → label in the file. */
 const CARD_FIELDS = { what: 'Что сделать', why: 'Зачем', files: 'Файлы', check: 'Как проверить', notes: 'Особые указания', done: 'Что сделано', proof: 'Доказательство' };
 const PHASE_FIELDS = { goal: 'Цель', criteria: 'Признаки готовности' };
-/** Разделы паспорта: ключ → заголовок «## …». */
+/** Passport sections: key → the "## …" heading. */
 const PASSPORT = {
   transport: 'Транспорт и сервер', tools: 'Инструменты проекта', check: 'Команда проверки и ожидаемый итог', cache: 'Кэш после правки',
   disconnect: 'Обрыв соединения', samples: 'Где образцы и канон', keep: 'Что не трогать',
   required: 'Что ещё обязано быть, кроме зелёной проверки', journal: 'Журнал',
 };
 
-/** Языки доски (t1429): ru — и без поля lang: в шапке паспорта, как у всех досок до t1429. */
+/** Board languages (t1429): ru is also the case without the lang: field in the passport header, as on all boards before t1429. */
 const LANGS = ['ru', 'uk', 'en', 'de'];
 /**
- * Слова формата доски на других языках (t1429): русское слово → [uk, en, de]. Внутри программы значение остаётся русским словом
- * (CARD_STATUS и другие списки выше): с ним сравнивают окно, «Дела», «Дашборд», kermach и пробы. Значение шапки файл может писать
- * на любом из четырёх языков — читается русское слово; запись пишет слово языка доски.
- * Таблица своя, а не из словарей интерфейса: правка надписи окна не должна менять, какие файлы доски читаются.
+ * Board format words in other languages (t1429): the Russian word → [uk, en, de]. Inside the program the value stays the Russian word
+ * (CARD_STATUS and the other lists above): the window, "Tasks", "Dashboard", kermach and probes compare with it. A header value may be written in any of
+ * the four languages: the Russian word is read; a write uses the word of the board language.
+ * The table is its own, not from the interface dictionaries: a window label edit must not change which board files are read.
  * @type {Record<string, string[]>}
  */
 const WORDS = {
@@ -86,8 +86,8 @@ const WORDS = {
   'проверил': ['перевірив', 'checked', 'geprüft'], 'не нужно': ['не потрібно', 'not needed', 'nicht nötig'],
 };
 /**
- * Другие написания значений шапки при чтении (t1429): агент написал понятное, но не то слово — карта всё равно читается.
- * Пишутся всегда слова из WORDS. Подписям полей и разделам паспорта их нет: подпись читается на русском и на языке доски.
+ * Other spellings of header values on read (t1429): an agent wrote an understandable but wrong word, and the card is still read.
+ * The words from WORDS are always the ones written. Field labels and passport sections have none: a label is read in Russian and in the board language.
  * @type {Record<string, string[]>}
  */
 const ALIASES = {
@@ -95,64 +95,64 @@ const ALIASES = {
   'на ревью': ['reviewing'], 'пауза': ['pause'],
   'агент': ['агенту'], 'программа': ['программе', 'оркестратор', 'оркестратору', 'orchestrator'],
 };
-/** Язык доски по значению lang: из шапки паспорта: ru, пусто и незнакомое — '' (русский). @param {unknown} v */
+/** The board language by the lang: value of the passport header: ru, empty and unknown mean '' (Russian). @param {unknown} v */
 const langCode = (v) => { const s = String(v || '').trim().toLowerCase(); return LANGS.includes(s) && s !== 'ru' ? s : ''; };
-/** Слово формата на языке доски: русское слово из WORDS → перевод; нет перевода или русская доска — как есть. @param {string} v @param {string} [lang] */
+/** A format word in the board language: the Russian word from WORDS → the translation; with no translation or on a Russian board, as is. @param {string} v @param {string} [lang] */
 const say = (v, lang = '') => { const i = LANGS.indexOf(lang); return (i > 0 && WORDS[v] && WORDS[v][i - 1]) || v; };
 /**
- * Замечания доски, которые собирает read() (t1709): шаблон по-русски → [uk, en, de]; {имя} — подстановки. Русская доска — шаблон как есть.
- * Свои слова, не из WORDS: это предложения. @type {Record<string, string[]>}
+ * Board warnings collected by read() (t1709): a Russian template → [uk, en, de]; {name} are substitutions. A Russian board uses the template as is.
+ * Its own words, not from WORDS: these are sentences. @type {Record<string, string[]>}
  */
 const WARN_TEXT = {
-  // t1812: ошибка разбора файла
+  // t1812: a file parse error
   'нет шапки: файл начинается со строки ---': ['немає шапки: файл починається з рядка ---', 'no header: the file starts with a --- line', 'kein Kopf: die Datei beginnt mit einer Zeile ---'],
-  // t1812: ошибка разбора файла
+  // t1812: a file parse error
   'id «{v}» — нужно {p}<номер>': ['id «{v}» — потрібно {p}<номер>', 'id «{v}» — needs {p}<number>', 'id «{v}» — nötig ist {p}<Nummer>'],
-  // t1812: ошибка разбора файла
+  // t1812: a file parse error
   'в шапке нет id': ['у шапці немає id', 'the header has no id', 'im Kopf fehlt id'],
-  // t1812: ошибка разбора файла
+  // t1812: a file parse error
   'id {v} не совпадает с именем файла {name}': ['id {v} не збігається з іменем файлу {name}', 'id {v} does not match the file name {name}', 'id {v} passt nicht zum Dateinamen {name}'],
-  // t1812: ошибка разбора файла
+  // t1812: a file parse error
   'статус «{v}» неизвестен: допустимы {list}': ['статус «{v}» невідомий: допустимі {list}', 'status «{v}» is unknown: allowed are {list}', 'Status «{v}» ist unbekannt: erlaubt sind {list}'],
-  // t1812: ошибка разбора файла
+  // t1812: a file parse error
   'вид работы «{v}» неизвестен: допустимы {list}': ['вид роботи «{v}» невідомий: допустимі {list}', 'work kind «{v}» is unknown: allowed are {list}', 'Arbeitsart «{v}» ist unbekannt: erlaubt sind {list}'],
-  // t1812: ошибка разбора файла
+  // t1812: a file parse error
   'human «{v}»: допустимы {list}': ['human «{v}»: допустимі {list}', 'human «{v}»: allowed are {list}', 'human «{v}»: erlaubt sind {list}'],
-  // t1812: ошибка разбора файла
+  // t1812: a file parse error
   'phase «{v}» — нужно f<номер> или пусто': ['phase «{v}» — потрібно f<номер> або порожньо', 'phase «{v}» — needs f<number> or empty', 'phase «{v}» — nötig ist f<Nummer> oder leer'],
-  // t1812: ошибка разбора файла
+  // t1812: a file parse error
   '{key}: «{v}» — нужно {p}<номер>': ['{key}: «{v}» — потрібно {p}<номер>', '{key}: «{v}» — needs {p}<number>', '{key}: «{v}» — nötig ist {p}<Nummer>'],
-  // t1812: ошибка разбора файла
+  // t1812: a file parse error
   'статус фазы «{v}» неизвестен: допустимы {list}': ['статус фази «{v}» невідомий: допустимі {list}', 'phase status «{v}» is unknown: allowed are {list}', 'Phasenstatus «{v}» ist unbekannt: erlaubt sind {list}'],
-  // t1812: ошибка разбора файла
+  // t1812: a file parse error
   'здоровье «{v}»: допустимы {list} или пусто': ['здоров\'я «{v}»: допустимі {list} або порожньо', 'health «{v}»: allowed are {list} or empty', 'Zustand «{v}»: erlaubt sind {list} oder leer'],
-  // t1812: ошибка разбора файла
+  // t1812: a file parse error
   'type «{v}»: допустимы {list}': ['type «{v}»: допустимі {list}', 'type «{v}»: allowed are {list}', 'type «{v}»: erlaubt sind {list}'],
-  // t1812: ошибка разбора файла
+  // t1812: a file parse error
   'how «{v}»: допустимы {list} или пусто': ['how «{v}»: допустимі {list} або порожньо', 'how «{v}»: allowed are {list} or empty', 'how «{v}»: erlaubt sind {list} oder leer'],
-  // t1812: ошибка разбора файла
+  // t1812: a file parse error
   'until «{v}» — нужна дата ГГГГ-ММ-ДД или пусто': ['until «{v}» — потрібна дата РРРР-ММ-ДД або порожньо', 'until «{v}» — needs a date YYYY-MM-DD or empty', 'until «{v}» — nötig ist ein Datum JJJJ-MM-TT oder leer'],
-  // t1812: ошибка разбора файла
+  // t1812: a file parse error
   'cancelled «{v}» — нужна дата отмены ГГГГ-ММ-ДД или пусто': ['cancelled «{v}» — потрібна дата скасування РРРР-ММ-ДД або порожньо', 'cancelled «{v}» — needs the cancel date YYYY-MM-DD or empty', 'cancelled «{v}» — nötig ist das Absagedatum JJJJ-MM-TT oder leer'],
-  // t1812: ошибка разбора файла
+  // t1812: a file parse error
   'stack: «{v}» — имя темы, плагина или библиотеки: a-z, цифры, . - _ /, версия через @': ['stack: «{v}» — ім\'я теми, плагіна або бібліотеки: a-z, цифри, . - _ /, версія через @', 'stack: «{v}» — a topic, plugin or library name: a-z, digits, . - _ /, version after @', 'stack: «{v}» — Name eines Themas, Plugins oder einer Bibliothek: a-z, Ziffern, . - _ /, Version nach @'],
-  // t1812: ошибка разбора файла
+  // t1812: a file parse error
   'approved «{v}» — нужна дата утверждения ГГГГ-ММ-ДД или пусто': ['approved «{v}» — потрібна дата затвердження РРРР-ММ-ДД або порожньо', 'approved «{v}» — needs the approval date YYYY-MM-DD or empty', 'approved «{v}» — nötig ist das Freigabedatum JJJJ-MM-TT oder leer'],
-  // t1812: ошибка разбора файла
+  // t1812: a file parse error
   'pattern «{v}»: допустимо нет или пусто': ['pattern «{v}»: допустимо нет або порожньо', 'pattern «{v}»: allowed is нет or empty', 'pattern «{v}»: erlaubt ist нет oder leer'],
-  // t1812: ошибка разбора файла
+  // t1812: a file parse error
   'global «{v}»: допустимо да или пусто': ['global «{v}»: допустимо да або порожньо', 'global «{v}»: allowed is да or empty', 'global «{v}»: erlaubt ist да oder leer'],
-  // t1812: ошибка разбора файла
+  // t1812: a file parse error
   'for «{v}»: допустимы {list} или пусто': ['for «{v}»: допустимі {list} або порожньо', 'for «{v}»: allowed are {list} or empty', 'for «{v}»: erlaubt sind {list} oder leer'],
-  // t1812: ошибка разбора файла
+  // t1812: a file parse error
   'taken «{v}» — нужно t<номер> или пусто': ['taken «{v}» — потрібно t<номер> або порожньо', 'taken «{v}» — needs t<number> or empty', 'taken «{v}» — nötig ist t<Nummer> oder leer'],
-  // t1812: ошибка разбора файла
+  // t1812: a file parse error
   'сломанная шапка: нет закрывающей строки ---': ['зламана шапка: немає закривального рядка ---', 'broken header: no closing --- line', 'kaputter Kopf: keine schließende Zeile ---'],
-  // t1812: ошибка разбора файла
+  // t1812: a file parse error
   'сломанная шапка, строка {n}: «{l}» — нужно «ключ: значение», ключ латиницей': ['зламана шапка, рядок {n}: «{l}» — потрібно «ключ: значення», ключ латиницею', 'broken header, line {n}: «{l}» — needs «key: value», key in Latin letters', 'kaputter Kopf, Zeile {n}: «{l}» — nötig ist «Schlüssel: Wert», Schlüssel in lateinischen Buchstaben'],
-  // t1812: ошибка разбора файла
+  // t1812: a file parse error
   'сломанная шапка, строка {n}: «{l}» — внутри строки одиночный \\r (возврат каретки): редактор показывает его как перенос строки, уберите его': ['зламана шапка, рядок {n}: «{l}» — усередині рядка одиночний \\r (повернення каретки): редактор показує його як перенесення рядка, приберіть його', 'broken header, line {n}: «{l}» — a lone \\r (carriage return) inside the line: the editor shows it as a line break, remove it', 'kaputter Kopf, Zeile {n}: «{l}» — einzelnes \\r (Wagenrücklauf) in der Zeile: der Editor zeigt es als Zeilenumbruch, entfernen Sie es'],
-  // t1812: ошибка разбора файла
+  // t1812: a file parse error
   'сломанная шапка: ключ {k} дважды': ['зламана шапка: ключ {k} двічі', 'broken header: key {k} twice', 'kaputter Kopf: Schlüssel {k} doppelt'],
   'этот раздел': ['цей розділ', 'this section', 'dieser Abschnitt'], 'это поле': ['це поле', 'this field', 'dieses Feld'],
   '«{t}» внутри блока кода: выше в файле ``` без пары. Окно {what} не показывает, «Сохранить» его не запишет — закройте блок в файле': [
@@ -198,18 +198,18 @@ const WARN_TEXT = {
   'from: {r} — записи {r} нет или её файл с ошибкой': [
     'from: {r} — запису {r} немає або її файл з помилкою', 'from: {r} — entry {r} does not exist or its file has an error', 'from: {r} — den Eintrag {r} gibt es nicht oder seine Datei hat einen Fehler'],
 };
-/** Слова вердикта used на языке доски — только для текста замечания: читается по-прежнему русское слово (WORDS их не знает). @type {Record<string, string[]>} */
+/** Words of the used verdict in the board language: only for the warning text; the Russian word is still what is read (WORDS does not know them). @type {Record<string, string[]>} */
 const VERDICT_SAY = { 'помогла': ['допомогла', 'helped', 'hat geholfen'], 'не пригодилась': ['не стала в пригоді', 'not useful', 'nicht nützlich'], 'неверна': ['хибна', 'wrong', 'falsch'], 'не открывал': ['не відкривав', 'did not open', 'nicht geöffnet'] };
 /** @param {string} w @param {string} lang */
 const verdictSay = (w, lang) => { const i = LANGS.indexOf(lang); return (i > 0 && VERDICT_SAY[w] && VERDICT_SAY[w][i - 1]) || w; };
-/** Замечание доски на языке доски: шаблон из WARN_TEXT, подстановки {имя}. @param {string} k русский шаблон @param {string} lang @param {Record<string, string>} [vars] */
+/** A board warning in the board language: the template from WARN_TEXT, {name} substitutions. @param {string} k the Russian template @param {string} lang @param {Record<string, string>} [vars] */
 const warnSay = (k, lang, vars = {}) => {
   const i = LANGS.indexOf(lang);
   const t = (i > 0 && WARN_TEXT[k] && WARN_TEXT[k][i - 1]) || k;
   return t.replace(/\{(\w+)\}/g, (m, n) => (n in vars ? vars[n] : m));
 };
-/** Ключи шапки, которые правит программа; остальные ключи файла — чужие, их сохраняем и не трогаем. */
-/** Причина в тексте снятой заметки (t1628), слова этой строки русские на доске любого языка, как «Неверно (tN):». */
+/** Header keys edited by the program; the other file keys are foreign: we keep them and do not touch them. */
+/** The reason in the text of a dropped note (t1628): the words of this line are Russian on a board of any language, like the "Wrong (tN):" line. */
 const NOTE_DROP = /^Снята \(\d{4}-\d{2}-\d{2}\):[ \t]*(\S.*)$/m;
 const HEAD_KEYS = {
   t: ['phase', 'status', 'kind', 'agent', 'model', 'effort', 'depends', 'human', 'created', 'closed', 'source', 'used', 'served', 'from', 'bug_phase', 'bug_by', 'tested'],
@@ -217,80 +217,80 @@ const HEAD_KEYS = {
   d: ['type', 'card', 'files', 'date', 'agent', 'how', 'until', 'repeats', 'cancelled', 'differs', 'wrong', 'stack', 'from', 'approved', 'pattern', 'global', 'for', 'taken'],
   passport: [],
 };
-/** Свои ключи шапки карты из FORMAT.md (t830): update их пишет, а читаются они, как и прочие чужие ключи, в extra. */
-// t1753: mcp — серверы MCP, которые просит карта (agents.cardMcp).
-// t2182: mode и mode-since паспорта пишет kermach roadmap mode (режим проекта и время его включения).
+/** Own header keys of a card from FORMAT.md (t830): update writes them, and they are read like other foreign keys in extra. */
+// t1753: mcp is the MCP servers a card asks for (agents.cardMcp).
+// t2182: mode and mode-since of the passport are written by kermach roadmap mode (the project mode and the time it was switched on).
 const OWN_HEAD = { t: ['pick', 'advisor', 'agent_why', 'checked', 'tries', 'mcp'], f: [], d: [], passport: ['lang', 'mode', 'mode-since'] };
 
 /**
  * @typedef {{ file: string, reason: string }} Problem
  * @typedef {{ key: string, value: string, line: number }} HeadLine
  * @typedef {{ bom: string, eol: string, lines: string[], ends: string[], head: HeadLine[] | null, headEnd: number, error: string, errT?: [string, Record<string, string>] }} Parsed
- * ends[i] — конец строки i, как в файле (\r\n или \n): у файла со смешанными концами нетронутая строка пишется со своим концом (t638). eol — конец новых строк.
- * headEnd — номер строки сразу после шапки (0, если шапки нет).
+ * ends[i] is the end of line i as in the file (\r\n or \n): in a file with mixed endings an untouched line is written with its own ending (t638). eol is the ending of new lines.
+ * headEnd is the number of the line right after the header (0 if there is no header).
  * @typedef {{ key: string, start: number, end: number, value: string }} Span
- * start — строка подписи или заголовка раздела, end — первая строка после поля.
+ * start is the label or section heading line, end is the first line after the field.
  * @typedef {{ text: string, done: boolean }} Criterion
  * @typedef {{ id: string, num: number, file: string, title: string, phase: string, status: string, kind: string, agent: string, model: string,
  *   effort: string, depends: string[], human: string, created: string, closed: string, source: string, used: Record<string, string>, served: string[], fields: Record<string, string>,
  *   body?: string, from: string, bug_phase: string, bug_by: string, tested: string[], extra: Record<string, string> }} Card
- * from — дело «Дел», из которого карта (t1163): k<N> в .kermach\tasks того же проекта.
- * bug_phase, bug_by — карта чинит уже принятое (t1637): в какой фазе ошибка была принята и кто её нашёл (BUG_BY).
- * tested — вид проверки (t1642): русские слова из TESTED; нет поля — пустой список, такая карта старая или закрыта мимо close.
- * used — отзыв агента о поданных записях (t836): d<N> → «помогла», «не пригодилась», «неверна» или «не открывал» (t1336: запись не открыта — в долю «помогла» не входит).
- * served — какие d<N> программа подала агенту в задании (t1008), пишет addServed.
+ * from is the "Tasks" task the card came from (t1163): k<N> in .kermach\tasks of the same project.
+ * bug_phase, bug_by: the card fixes an already accepted item (t1637): in which phase the error was accepted and who found it (BUG_BY).
+ * tested is the check kind (t1642): Russian words from TESTED; with no field an empty list: such a card is old or was closed bypassing close.
+ * used is an agent review of given records (t836): d<N> → "helped", "was not needed", "wrong" or "did not open" (t1336: a record not opened does not count in the "helped" share).
+ * served is which d<N> the program gave the agent in the task (t1008), written by addServed.
  * @typedef {{ id: string, num: number, file: string, title: string, status: string, health: string, healthWhy: string, healthBy: string, healthAt: string,
  *   goal: string, criteria: Criterion[], ready: boolean, cards: string[], extra: Record<string, string> }} Phase
- * ready — отмечены все признаки готовности (и они есть).
+ * ready: all readiness signs are checked (and they exist).
  * @typedef {{ id: string, num: number, file: string, title: string, type: string, card: string, files: string[], date: string, agent: string, text: string,
  *   how: string, until: string, repeats: string[], cancelled: string, differs: string[], wrong: string[], wrongBare: string[],
  *   stack: string[], portable: string, from: string[], approved: string, pattern: string, global: boolean, for: string, taken: string, takenGone?: string, extra: Record<string, string> }} Decision
- * global — «global: да» (t698): человек пометил запись «для всех проектов», в общую базу она идёт и без «## Переносимый вывод».
- * for — у договорённости (t1433): «агент», «программа» или пусто — агенту; договорённость программы агенту карты не подаётся.
- * how — «проверено», «догадка» или пусто; until — срок годности ГГГГ-ММ-ДД, в этот день запись ещё действует; repeats — карты, где ту же причину нашли заново;
- * cancelled — дата отмены: запись больше не действует, но остаётся в истории (t833). differs — записи, на которые эта не похожа: человек нажал «не похоже» (t969), пометку «похожа» с ними не ставим.
- * stack — чей код виноват: тема, плагин, библиотека (t988); portable — раздел «## Переносимый вывод» для других проектов, в text его нет.
- * wrong — карты, чей агент отметил запись «неверна» (t836), только те, у кого в тексте есть строка «Неверно (tN): почему»: запись не подаётся агентам, ждёт человека. Пустое значение — то же, что нет ключа.
- * wrongBare — tN из шапки wrong без строки «Неверно (tN): …» (t998): отметка не действует, доска даёт замечание; окно снимает их по «верна».
- * from — записи, из которых собран паттерн (type: паттерн, t1002); approved — день, когда человек утвердил паттерн (действует, только если sha1 текста
- * совпал с approved.json в папке данных, t845); pattern — «нет»: человек сказал «не паттерн», запись больше не предлагается центром паттерна.
+ * global is "global: yes" (t698): a person marked the record "for all projects", it goes into the shared base even without "## Portable conclusion".
+ * for, for an agreement (t1433): "agent", "program" or empty means the agent; an agreement of the program is not given to a card agent.
+ * how is "checked", "guess" or empty; until is the shelf-life date YYYY-MM-DD, on that day the record still acts; repeats are the cards where the same cause was found again;
+ * cancelled is the cancel date: the record no longer acts but stays in history (t833). differs are the records this one is not similar to: a person pressed "not similar" (t969), the "similar" mark is not set with them.
+ * stack is whose code is to blame: a theme, plugin, library (t988); portable is the section "## Portable conclusion" for other projects, it is not in text.
+ * wrong is the cards whose agent marked the record "wrong" (t836), only those that have the line "Wrong (tN): why" in the text: the record is not given to agents and waits for a person. An empty value is the same as no key.
+ * wrongBare is the tN from the wrong header without a "Wrong (tN): …" line (t998): the mark does not act, the board gives a warning; the window removes them on "right".
+ * from is the records a pattern is built from (type pattern, t1002); approved is the day a person approved the pattern (it acts only if the text sha1
+ * matched approved.json in the data folder, t845); pattern "no" means a person said "not a pattern": the record is no longer suggested as a pattern center.
  * @typedef {{ file: string, sections: Record<string, { title: string, text: string, empty: boolean }>, missing: string[], hidden: string[], hiddenBy: '' | 'loose' | 'pair' }} Passport
- * hidden — разделы, которые есть только внутри блока кода ``` (hiddenKeys, t614, t622): окно их не видит, запись отказывает.
- * hiddenBy — отчего: loose — выше ``` без пары, pair — ``` в паре вокруг раздела.
+ * hidden are sections that exist only inside a ``` code block (hiddenKeys, t614, t622): the window does not see them, a write refuses.
+ * hiddenBy is why: loose means a ``` without a pair above, pair means a ``` pair around the section.
  * @typedef {{ root: string, lang: string, exists: boolean, passport: Passport | null, phases: Phase[], cards: Card[], inbox: string[], decisions: Decision[],
  *   counter: { t: number, d: number }, alike: Record<string, string>, lost: Record<string, string>, errors: Problem[], warnings: Problem[] }} Board
- * lang — язык доски из lang: паспорта (t1429): uk, en, de или '' — русский. Значения карт в Board всегда русскими словами.
- * counter — последние выданные номера с учётом файлов: следующий номер карты — counter.t + 1.
- * alike — карта «Входящих» → номер карты с таким же или очень похожим заголовком (t516): пометка «похоже на tNN».
+ * lang is the board language from the lang: of the passport (t1429): uk, en, de or '' for Russian. Card values in Board are always Russian words.
+ * counter is the last issued numbers counting files: the next card number is counter.t + 1.
+ * alike is an "Inbox" card → the number of a card with the same or a very similar title (t516): the mark "similar to tNN".
  */
 
-/** Сравнение значений: без регистра, «ё» как «е», апостроф ’ ʼ ` как ' (украинское «рев'ю», t1429). @param {string} s */
+/** Value comparison: case-insensitive, the Russian yo as ye, apostrophes ’ ʼ ` as ' (the Ukrainian spelling of "review", t1429). @param {string} s */
 const norm = (s) => s.trim().toLowerCase().replace(/ё/g, 'е').replace(/[’ʼ`]/g, "'");
 /**
- * Значение из списка допустимых в каноническом виде (русское слово) или ''. Слово другого языка доски и написание из ALIASES — то же значение (t1429).
+ * A value from the allowed list in canonical form (the Russian word) or ''. A word of another board language and a spelling from ALIASES are the same value (t1429).
  * @param {string[]} list @param {string} v
  */
 const canon = (list, v) => list.find((x) => norm(x) === norm(v))
   || list.find((x) => [...(WORDS[x] || []), ...(ALIASES[x] || [])].some((w) => norm(w) === norm(v))) || '';
-/** Кто нашёл ошибку (t1637), слово любого языка доски → русское слово из BUG_BY или ''. Значение флага --bug-by проверяется им. @param {string} v */
+/** Who found an error (t1637): a word of any board language → the Russian word from BUG_BY or ''. The value of the --bug-by flag is checked by it. @param {string} v */
 const bugByWord = (v) => canon(BUG_BY, v);
 /**
- * Разбор значения tested (t1642): слова через запятую, на любом языке доски. Значение флага --tested проверяется им, чтение карты — им же.
- * @param {string} v @returns {{ words: string[], bad: string[] }} words — русские слова без повторов, в порядке TESTED
+ * Parsing the tested value (t1642): words separated by commas, in any board language. The value of the --tested flag is checked by it, and so is card reading.
+ * @param {string} v @returns {{ words: string[], bad: string[] }} words are Russian words without repeats, in TESTED order
  */
 function testedWords(v) {
   const parts = list(String(v || ''));
   const known = parts.map((s) => canon(TESTED, s));
   return { words: TESTED.filter((x) => known.includes(x)), bad: parts.filter((_, i) => !known[i]) };
 }
-/** Прочерк и пустое — пустое значение. @param {string} v */
+/** A dash and empty mean an empty value. @param {string} v */
 const blank = (v) => (/^[—–-]?$/.test(v.trim()) ? '' : v.trim());
-/** Настоящая дата ГГГГ-ММ-ДД: 2026-13-45 — нет. @param {string} v */
+/** A real date YYYY-MM-DD: 2026-13-45 is not. @param {string} v */
 const isDay = (v) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v); const d = m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null; return !!d && d.toISOString().slice(0, 10) === v; };
 /** @param {string} v */
 const list = (v) => { const m = /^\[(.*)\]$/.exec(v.trim()); return (m ? m[1] : v).split(',').map((s) => s.trim()).filter(Boolean); };
 
-/** Вердикт в тексте отзыва (t1075): падежи и число — «не пригодились», «не помогло» (t1082), «помогло»; «пригодилась» без «не» — помогла. @param {string} s */
+/** The verdict in a review text (t1075): cases and number: "were not needed", "did not help" (t1082), "helped"; the Russian "was useful" without "not" counts as helped. @param {string} s */
 const verdictOf = (s) => {
   const t = norm(s);
   if (/не\s+открыв/.test(t)) return VERDICTS[3];
@@ -298,17 +298,17 @@ const verdictOf = (s) => {
   if (/неверн/.test(t)) return VERDICTS[2];
   return /(^|[^а-я])(помог|пригод)/.test(t) ? VERDICTS[0] : '';
 };
-/** Отзыв без счёта, но и не опечатка: «учтена», «к делу не относятся», «не открывал», пояснение после тире или в скобках. */
+/** A review without a count but not a typo: "taken into account", "not relevant", "did not open", an explanation after a dash or in brackets. */
 const NEUTRAL = /учтен|соблюд|относ|касал|касает|влия|справочн|прочитан|сведени|не запускал|не было|ничего|заведен|создан|затронут|понадоб|договор|[—(]/;
-/** Номер записи в отзыве: d<N> доски или s<N> общей базы. */
+/** A record number in a review: d<N> of the board or s<N> of the shared base. */
 const USED_ID = /(?<![a-zа-яё\d-])[ds]\d{1,6}(?![\d-])/gi;
-/** «Чем помогла» (t1433): не меньше стольких слов от 3 знаков, кроме номеров и слов вердикта. */
+/** "How it helped" (t1433): at least this many words of 3 characters or more, besides numbers and verdict words. */
 const HELP_WORDS = 2;
-/** Слова «чем помогла»: без номеров записей и карт, без «помогла», «пригодилась». @param {string} s */
+/** The words of "how it helped": without record and card numbers, without "helped", "was useful". @param {string} s */
 const helpWords = (s) => (s.match(/[\p{L}\p{N}_]{3,}/gu) || []).filter((w) => !/^[dst]\d+$/i.test(w) && !/^(помог|пригод)/i.test(norm(w))).length;
 /**
- * Часть отзыва новой формы (t1433): «помогла: d12, d13 — чем» или «d12 помогла — чем» («d12 помогла: чем»). Всё после тире — пояснение:
- * номера и слова в нём не разбираются («та же причина, что в d40»). Часть другой формы — null, её разбирают куски, как до t1433.
+ * A part of a review of the new form (t1433): "helped: d12, d13 — how" or "d12 helped — how" ("d12 helped: how"). Everything after the dash is an explanation:
+ * numbers and words in it are not parsed ("the same cause as in d40"). A part of another form is null, it is parsed by pieces, as before t1433.
  * @param {string} part @returns {{ ids: string[], tail: string } | null}
  */
 function helpPart(part) {
@@ -328,12 +328,12 @@ function helpPart(part) {
   return ids.length && /^помог(ла|ли|ло)?$/.test(rest) ? { ids, tail } : null;
 }
 /**
- * Разбор поля used (t836, мягче с t1075): «d1, d284, d285 не пригодились; d2 учтена (opus)». Отзыв — части через «;»,
- * часть — куски через запятую. d<N> без слов ждут вердикта следующего куска; первый вердикт куска забирают все ожидающие.
- * s<N> — запись общей базы (t698), как d<N>. t<N>, скобки и пояснения — без замечания. Замечание: d<N> без вердикта до конца отзыва; d<N> с неизвестным словом
- * («d5 хорошая»); первый кусок части без d<N>, t<N> и вердикта («ерунда»). Куски после пояснения — его продолжение.
- * t1433: часть «помогла: d12 — чем» разбирает helpPart. Строгий разбор (по умолчанию — kermach roadmap close) ещё и требует «чем»: «помогла» без
- * HELP_WORDS слов пояснения — замечание, close откажет с кодом 1. soft — чтение доски: старые карты с «d12 помогла» читаются без замечаний.
+ * Parsing the used field (t836, softer since t1075): "d1, d284, d285 were not needed; d2 taken into account (opus)". A review is parts separated by ";",
+ * a part is pieces separated by commas. d<N> without words wait for the verdict of the next piece; the first verdict of a piece is taken by all the waiting ones.
+ * s<N> is a record of the shared base (t698), like d<N>. t<N>, brackets and explanations give no warning. A warning: d<N> without a verdict up to the end of the review; d<N> with an unknown word
+ * ("d5 good"); the first piece of a part without d<N>, t<N> and a verdict ("nonsense"). Pieces after an explanation are its continuation.
+ * t1433: the part "helped: d12 — how" is parsed by helpPart. The strict parse (the default, kermach roadmap close) also requires "how": "helped" without
+ * HELP_WORDS words of explanation is a warning, and close refuses with code 1. soft is board reading: old cards with "d12 helped" are read without warnings.
  * @param {string} v @param {Record<string, string>} used @param {boolean} [soft]
  */
 function usedWarn(v, used, soft = false) {
@@ -346,7 +346,7 @@ function usedWarn(v, used, soft = false) {
     const hp = helpPart(part);
     if (hp) {
       for (const d of hp.ids) used[d.toLowerCase()] = VERDICTS[0];
-      // Строка замечания встаёт в «…» у kermach roadmap close: кавычка после самой части — своя, последнюю закрывает close после образца.
+      // The warning line goes into the quotes of kermach roadmap close: the quote right after the part is its own, the last one is closed by close after the sample.
       if (!soft && helpWords(hp.tail) < HELP_WORDS) warn.push(`${part.trim()}» — мало сказано, чем помогла: нужно не меньше ${HELP_WORDS} слов, например «${how(hp.ids)}`);
       continue;
     }
@@ -356,7 +356,7 @@ function usedWarn(v, used, soft = false) {
       const ts = /(?<![a-zа-яё\d-])t\d{1,6}(?!\d)/i.test(s);
       const words = s.replace(/(?<![a-zа-яё\d-])[dst]\d{1,6}(?!\d)/gi, '').replace(/(^|\s)и(?=\s|$)/g, ' ').replace(/[\s.:—–/()-]/g, '');
       const verdict = verdictOf(s);
-      // t1433: «d12 помогла» куском без пояснения — в строгом разборе отказ: агент пишет, чем помогла.
+      // t1433: "d12 helped" as a piece without an explanation is a refusal in the strict parse: the agent writes how it helped.
       if (verdict === VERDICTS[0] && !soft && helpWords(s) < HELP_WORDS) warn.push(`${s}» — не сказано, чем помогла: нужно не меньше ${HELP_WORDS} слов, например «${how([...wait, ...ds])}`);
       if (verdict) { for (const d of [...wait, ...ds]) used[d.toLowerCase()] = verdict; wait = []; waitText = ''; prose = true; continue; }
       if (!words) { wait.push(...ds); waitText = waitText ? `${waitText}, ${s}` : s; continue; }
@@ -370,20 +370,20 @@ function usedWarn(v, used, soft = false) {
   return warn;
 }
 
-/** Путь rel выходит вверх: «..» или «..» и разделитель, а не имя «..что-то» (t1196, d207 в). @param {string} rel */
+/** Path rel goes up: ".." or ".." and a separator, not a name like "..something" (t1196, d207 in). @param {string} rel */
 const up = (rel) => rel === '..' || rel.startsWith(`..${path.sep}`);
 
-/** Папка доски проекта. @param {string} project */
+/** The project board folder. @param {string} project */
 function root(project) {
   if (typeof project !== 'string' || !path.isAbsolute(project)) throw new Error('папка проекта — полный путь');
   return path.join(path.resolve(project), DIR);
 }
 
-/** Путь внутри папки доски; иначе — ошибка. @param {string} dir @param {string} name */
+/** A path inside the board folder; otherwise an error. @param {string} dir @param {string} name */
 function inside(dir, name) {
-  // t1871: ответ зависит только от двух строк — путь, уже признанный своим, не проверяем заново: path.relative на 2000 файлах
-  // настоящей доски стоил ~100 мс каждого чтения доски. Чужой путь в память не идёт и каждый раз даёт ошибку.
-  // t1997: память по папкам — склейка «папка\nимя» на каждый файл стоила ~10 мс на доске в 10 000 файлов, и общий предел на все окна чистил всё сразу.
+  // t1871: the answer depends only on two strings: a path already recognized as own is not checked again: path.relative on 2000 files
+  // of a real board cost ~100 ms on every board read. A foreign path does not go into memory and gives an error every time.
+  // t1997: memory by folders: joining "folder\nname" for every file cost ~10 ms on a board of 10,000 files, and a shared limit for all windows cleared everything at once.
   let m = INSIDE.get(dir);
   const was = m && m.get(name);
   if (was !== undefined) return was;
@@ -391,7 +391,7 @@ function inside(dir, name) {
   const rel = path.relative(dir, file);
   if (!rel || up(rel) || path.isAbsolute(rel) || rel.includes(path.sep)) throw new Error(`путь вне папки доски: ${name}`);
   if (!m) {
-    // Папок досок больше 64 — давняя прочь. Предел здесь, а не константой рядом: проба t1871 запускает текст этой функции отдельно.
+    // More than 64 board folders: the oldest goes away. The limit is here, not a constant nearby: the t1871 probe runs the text of this function separately.
     for (const old of INSIDE.keys()) { if (INSIDE.size < 64) break; INSIDE.delete(old); }
     m = new Map();
     INSIDE.set(dir, m);
@@ -400,10 +400,10 @@ function inside(dir, name) {
   m.set(name, file);
   return file;
 }
-/** Признанные своими пути inside (t1871): папка → имя → полный путь. @type {Map<string, Map<string, string>>} */
+/** Paths recognized as own by inside (t1871): folder → name → full path. @type {Map<string, Map<string, string>>} */
 const INSIDE = new Map();
 
-/** Папка доски не ведёт за пределы проекта (ссылка или junction). @param {string} project @param {string} dir */
+/** The board folder does not lead outside the project (a link or junction). @param {string} project @param {string} dir */
 function ownRoot(project, dir) {
   const real = fs.realpathSync(dir);
   const base = fs.realpathSync(path.resolve(project));
@@ -412,8 +412,8 @@ function ownRoot(project, dir) {
 }
 
 /**
- * Папка доски для записи: проект есть, .kermach и roadmap создаём по одной и проверяем каждую до следующего шага —
- * иначе mkdir через junction .kermach создал бы папку за пределами проекта. @param {string} project
+ * The board folder for writing: the project exists, .kermach and roadmap are created one by one and each is checked before the next step:
+ * otherwise mkdir through a .kermach junction would create a folder outside the project. @param {string} project
  */
 function ensureRoot(project) {
   const dir = root(project);
@@ -425,14 +425,14 @@ function ensureRoot(project) {
   return dir;
 }
 
-/** Разбор текста файла: строки, конец каждой строки, шапка. @param {string} text @returns {Parsed} */
+/** Parsing a file text: lines, the end of each line, the header. @param {string} text @returns {Parsed} */
 function parse(text) {
   const bom = text.startsWith('﻿') ? '﻿' : '';
   const body = bom ? text.slice(1) : text;
   const parts = body.split(/(\r?\n)/);
   const lines = parts.filter((_, i) => i % 2 === 0);
   const ends = parts.filter((_, i) => i % 2 === 1);
-  // Конец новых строк — какой у большинства строк файла, поровну — \r\n (t638): один случайный \r\n в LF-файле не делает правку CRLF.
+  // The ending of new lines is what most file lines have, on a tie \r\n (t638): one stray \r\n in an LF file does not make an edit CRLF.
   const crlf = ends.filter((e) => e === '\r\n').length;
   const eol = crlf && crlf >= ends.length - crlf ? '\r\n' : '\n';
   /** @type {Parsed} */
@@ -446,7 +446,7 @@ function parse(text) {
     const l = lines[i];
     if (!l.trim() || l.trimStart().startsWith('#')) continue;
     const m = KEY_RE.exec(l);
-    // Одиночный \r внутри строки редактор показывает переносом: человек видит две строки, вторая без «ключ:». Карту не читаем, \r в тексте ошибки виден (t641).
+    // A lone \r inside a line is shown by an editor as a break: a person sees two lines, the second without "key:". The card is not read, \r in the error text is visible (t641).
     const cr = /\r/.test(l.trim());
     if (!m || cr) {
       const why = cr ? 'внутри строки одиночный \\r (возврат каретки): редактор показывает его как перенос строки, уберите его' : 'нужно «ключ: значение», ключ латиницей';
@@ -464,18 +464,18 @@ function parse(text) {
 }
 
 /**
- * Ограждение блока кода: строка из трёх и больше ` (отступ до 3 пробелов). Дальше в строке ` нет:
- * строка «```npm test``` — команда» — код внутри строки, а не начало блока (t615, как в CommonMark).
+ * A code block fence: a line of three or more ` (indent up to 3 spaces). No more ` later in the line:
+ * a line "```npm test``` — a command" is code inside a line, not a block start (t615, as in CommonMark).
  */
 const FENCE = /^ {0,3}(`{3,})(?![^`]*`)/;
-/** Пустые строки по краям — прочь, отступ первой строки остаётся: им начинается блок кода с отступом (t616). @param {string} s */
+/** Empty lines at the edges are removed, the indent of the first line stays: a code block with an indent starts with it (t616). @param {string} s */
 const edges = (s) => s.replace(/^(?:[ \t]*\n)+/, '').trimEnd();
-/** Значение поля карты или фазы: прочерк и пустое — пустое, отступ строки блока кода в начале остаётся. @param {string} v */
+/** A card or phase field value: a dash and empty are empty, the indent of a code block line at the start stays. @param {string} v */
 const fieldValue = (v) => (/^[—–-]?$/.test(v.trim()) ? '' : edges(v));
 
 /**
- * Подпись в начале строки: ключ поля и остаток строки. Подпись — русская или на языке доски lang (t1429): «Why:» в свободном тексте
- * русской карты — не новое поле. @param {Record<string, string>} fields @param {string} line @param {string} [lang]
+ * A label at the start of a line: the field key and the rest of the line. The label is Russian or in the board language lang (t1429): "Why:" in the free text
+ * of a Russian card is not a new field. @param {Record<string, string>} fields @param {string} line @param {string} [lang]
  */
 function label(fields, line, lang = '') {
   const i = line.indexOf(':');
@@ -486,9 +486,9 @@ function label(fields, line, lang = '') {
 }
 
 /**
- * Поля тела с подписями: поле до следующей подписи, пустой строки или заголовка. Первое вхождение подписи главное.
- * Строки блока кода ``` — текст поля как есть (t610): подпись, «#» и пустая строка в блоке поле не кончают и полем не становятся.
- * @param {Parsed} p @param {Record<string, string>} fields @param {string} [lang] язык доски: подписи на нём — тоже подписи (t1429)
+ * Body fields with labels: a field runs to the next label, an empty line or a heading. The first occurrence of a label is the main one.
+ * Lines of a ``` code block are the field text as is (t610): a label, "#" and an empty line in a block do not end the field and do not become a field.
+ * @param {Parsed} p @param {Record<string, string>} fields @param {string} [lang] the board language: labels in it are labels too (t1429)
  */
 function spans(p, fields, lang = '') {
   /** @type {Record<string, Span>} */
@@ -500,7 +500,7 @@ function spans(p, fields, lang = '') {
     if (!m) continue;
     let end = i + 1;
     while (end < lines.length && (code[end] || (lines[end].trim() && !lines[end].startsWith('#') && !label(fields, lines[end], lang)))) end++;
-    // n-я строка списка — строка файла i + n (нулевая — остаток строки подписи, она не в блоке).
+    // Line n of a list is file line i + n (the zeroth is the rest of the label line, it is not in a block).
     const vals = [m.rest, ...lines.slice(i + 1, end).map((l, n) => (code[i + 1 + n] ? l : l.trim()))];
     if (!out[m.key]) out[m.key] = { key: m.key, start: i, end, value: vals.filter((l, n) => l || code[i + n]).join('\n') };
     i = end - 1;
@@ -509,9 +509,9 @@ function spans(p, fields, lang = '') {
 }
 
 /**
- * Строки внутри блоков кода ``` (t607): code[i] true — строка блока, вместе с ограждениями. Блок закрывает строка из ``` не короче открывшей.
- * Незакрытый ``` блоком не считается: иначе одна лишняя строка спрячет всё ниже, и «Сохранить» допишет второй раздел.
- * loose — строка последней ``` без пары или -1.
+ * Lines inside ``` code blocks (t607): code[i] true is a block line, with the fences. A block is closed by a line of ``` no shorter than the opening one.
+ * An unclosed ``` is not a block: otherwise one extra line would hide everything below, and "Save" would append a second section.
+ * loose is the line of the last ``` without a pair or -1.
  * @param {string[]} lines @param {number} [from]
  */
 function fences(lines, from = 0) {
@@ -528,29 +528,29 @@ function fences(lines, from = 0) {
   return { code: out, loose: open };
 }
 
-/** Маска строк блоков кода, как в fences. @param {string[]} lines @param {number} [from] */
+/** The mask of code block lines, as in fences. @param {string[]} lines @param {number} [from] */
 const codeMask = (lines, from = 0) => fences(lines, from).code;
 
 /**
- * Заголовок раздела паспорта «## …»: ключ ('' — раздел не наш) и название. Двоеточие в конце (`## Журнал:`) — тот же раздел (t599).
- * Название — русское или на языке доски lang (t1429). @param {string} line @param {string} [lang]
+ * A passport section heading "## …": the key ('' means not our section) and the name. A colon at the end (`## Journal:`) is the same section (t599).
+ * The name is Russian or in the board language lang (t1429). @param {string} line @param {string} [lang]
  */
 function secHead(line, lang = '') {
-  // Название — до одиночного \r: «.» его не берёт, и `## Журнал\r…` не узнавался (t642). Строка заголовка в файле не меняется: запись раздела её не трогает.
+  // The name runs to a lone \r: "." does not take it, and `## Journal\r…` was not recognized (t642). The heading line in the file does not change: a section write does not touch it.
   const m = /^##[^\S\r]+(?:\d+[.)]?[^\S\r]*)?([^\r]+?)[^\S\r]*:?[^\S\r]*(?:\r[\s\S]*)?$/.exec(line);
   if (!m) return null;
   const name = norm(m[1]);
   return { key: Object.keys(PASSPORT).find((k) => { const t = PASSPORT[/** @type {keyof PASSPORT} */ (k)]; return norm(t) === name || (lang && norm(say(t, lang)) === name); }) || '', title: m[1] };
 }
 
-/** Разделы паспорта «## …»: раздел до следующего заголовка. Заголовки внутри блоков кода — текст раздела (t607). @param {Parsed} p @param {string} [lang] язык доски */
+/** Passport sections "## …": a section up to the next heading. Headings inside code blocks are section text (t607). @param {Parsed} p @param {string} [lang] the board language */
 function sections(p, lang = '') {
   /** @type {Record<string, Span & { title: string }>} */
   const out = {};
   const { lines } = p;
   const code = codeMask(lines, p.headEnd);
   for (let i = p.headEnd; i < lines.length; i++) {
-    // Двоеточие в конце (`## Журнал:`) — тот же раздел, иначе «Сохранить» допишет в конец второй.
+    // A colon at the end (`## Journal:`) is the same section, otherwise "Save" would append a second one at the end.
     const m = code[i] ? null : secHead(lines[i], lang);
     if (!m) continue;
     let end = i + 1;
@@ -562,7 +562,7 @@ function sections(p, lang = '') {
   return out;
 }
 
-/** Заголовок «# …»: номер строки или -1. «# …» внутри блока кода ``` — не заголовок (t611). @param {Parsed} p */
+/** A "# …" heading: the line number or -1. A "# …" inside a ``` code block is not a heading (t611). @param {Parsed} p */
 function titleLine(p) {
   const code = codeMask(p.lines, p.headEnd);
   for (let i = p.headEnd; i < p.lines.length; i++) if (!code[i] && /^#\s+\S/.test(p.lines[i])) return i;
@@ -570,8 +570,8 @@ function titleLine(p) {
 }
 
 /**
- * Разделы «## Переносимый вывод» записи d<N> (t988): от заголовка до следующего `#`/`##` или конца файла.
- * Заголовок внутри блока кода — текст записи, как у паспорта (t607). @param {string[]} lines @param {number} from
+ * The sections "## Portable conclusion" of a d<N> record (t988): from the heading to the next `#`/`##` or the end of the file.
+ * A heading inside a code block is record text, as for the passport (t607). @param {string[]} lines @param {number} from
  */
 function portSpans(lines, from) {
   const code = codeMask(lines, from);
@@ -589,11 +589,11 @@ function portSpans(lines, from) {
 }
 
 /**
- * Разделы паспорта или поля карты и фазы, которые есть только внутри блока кода ``` (t614, t622): окно их не видит,
- * а «Сохранить» дописало бы в конец второй раздел с тем же именем.
- * Два случая. ``` без пары (t614): по правилу Markdown она берёт в пару ближайшую ``` ниже. Все ``` в паре (t622): две случайные ``` вокруг раздела
- * по файлу не отличить от образца паспорта в блоке — поэтому тоже замечание и отказ записи, а не молча. Раздел есть и вне блока — образец, всё как обычно.
- * @param {string} kind @param {Parsed} p @param {string} [lang] язык доски @returns {string[]}
+ * Passport sections or card and phase fields that exist only inside a ``` code block (t614, t622): the window does not see them,
+ * and "Save" would append a second section with the same name at the end.
+ * Two cases. A ``` without a pair (t614): by the Markdown rule it pairs with the nearest ``` below. All ``` in pairs (t622): two stray ``` around a section
+ * cannot be told from a passport sample in a block by the file, so it is also a warning and a write refusal, not silence. If the section exists outside a block too, it is a sample, all as usual.
+ * @param {string} kind @param {Parsed} p @param {string} [lang] the board language @returns {string[]}
  */
 function hiddenKeys(kind, p, lang = '') {
   if (kind !== 'passport' && kind !== 't' && kind !== 'f') return [];
@@ -610,14 +610,14 @@ function hiddenKeys(kind, p, lang = '') {
   return out;
 }
 
-/** Есть ли в файле ``` без пары: тогда спрятанное — от неё (t614), иначе — от ``` в паре (t622). @param {Parsed} p */
+/** Whether the file has a ``` without a pair: then the hidden thing comes from it (t614), otherwise from a ``` in a pair (t622). @param {Parsed} p */
 const looseFence = (p) => fences(p.lines, p.headEnd).loose >= 0;
 
-// Текст признака — [\s\S], а не «.»: «.» не берёт одиночный \r, и признак «а\rб» пропал бы с доски (t640). \n в строке не бывает — файл поделён по нему.
+// The sign text is [\s\S], not ".": "." does not take a lone \r, and the sign "a\rb" would vanish from the board (t640). There is no \n in a line: the file is split by it.
 const CRIT_RE = /^[-*]\s*\[([ xXхХ]?)\]\s*([\s\S]*)$/;
 /**
- * Строки признаков поля в файле — одно правило для чтения и щелчка (t607): строки внутри блоков кода ``` не признаки.
- * В строке подписи признак может стоять после двоеточия: «Признаки готовности: - [ ] …».
+ * Sign lines of a field in the file: one rule for reading and for a click (t607): lines inside ``` code blocks are not signs.
+ * On the label line a sign may stand after the colon: "Readiness signs: - [ ] …".
  * @param {Parsed} p @param {Span} sp @returns {{ i: number, text: string, done: boolean }[]}
  */
 function critLines(p, sp) {
@@ -632,15 +632,15 @@ function critLines(p, sp) {
   return out;
 }
 
-/** Признаки готовности поля. @param {Parsed} p @param {Span} sp @returns {Criterion[]} */
+/** The readiness signs of a field. @param {Parsed} p @param {Span} sp @returns {Criterion[]} */
 function criteria(p, sp) {
   return critLines(p, sp).map(({ text, done }) => ({ text, done }));
 }
 
 /**
- * Признаки по одной строке (t513): число признаков в поле совпало с новым списком — каждая строка признака сравнивается со своим.
- * Текст тот же — меняется только отметка в скобках, другой — строка пишется заново. Не совпало число — false, поле пишется целиком.
- * Строки признаков — те же, что показало окно (critLines): признак в блоке кода не отмечается.
+ * Signs line by line (t513): the number of signs in the field matched the new list: each sign line is compared with its own.
+ * The same text means only the mark in brackets changes, a different one means the line is written anew. If the number does not match: false, the field is written whole.
+ * Sign lines are the same as the window showed (critLines): a sign in a code block is not marked.
  * @param {Parsed} p @param {Span} sp @param {{ text: string, done: boolean }[]} list
  */
 function markCriteria(p, sp, list) {
@@ -658,19 +658,19 @@ function markCriteria(p, sp, list) {
   return true;
 }
 
-/** Шапка как объект. @param {Parsed} p */
+/** The header as an object. @param {Parsed} p */
 const headObj = (p) => Object.fromEntries((p.head || []).map((h) => [h.key, h.value]));
 
-/** Имя MCP-сервера в настройке паспорта — как MCP_NAME ядра (terminals.js). */
+/** An MCP server name in the passport setting: like MCP_NAME of the core (terminals.js). */
 const MCP_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-/** Без регистра, «ё» как «е». @param {string} s */
+/** Case-insensitive, the Russian yo as ye. @param {string} s */
 const low = (s) => s.trim().toLowerCase().replace(/ё/g, 'е');
 /**
- * Лёгкий старт агента карты (t1322): ключи шапки паспорта. card_mcp: все | никаких | имя, имя — MCP-серверы агента;
- * card_skills: да | нет — скиллы и команды «/». Ключа нет — «да», как до t1322. Неверное значение — warn, ключ не действует.
- * card_mcp без ключа (t1753) — «никаких»: серверы MCP карте даёт её поле mcp (agents.cardMcp), «все» — только словом в паспорте.
- * mcpSet — ключ card_mcp задан и действует.
- * @param {Record<string, string>} h шапка паспорта
+ * The light start of a card agent (t1322): passport header keys. card_mcp: all | none | a name, names are the agent MCP servers;
+ * card_skills: yes | no: skills and "/" commands. With no key it means "yes", as before t1322. A wrong value is a warn, the key does not act.
+ * card_mcp without a key (t1753) means "none": MCP servers are given to a card by its mcp field (agents.cardMcp), "all" only by the word in the passport.
+ * mcpSet means the card_mcp key is set and acts.
+ * @param {Record<string, string>} h the passport header
  * @returns {{ mcp: 'все' | 'никаких' | string[], mcpSet: boolean, skills: boolean, check: boolean, warn: string[] }}
  */
 function startOf(h, lang = '') {
@@ -688,22 +688,22 @@ function startOf(h, lang = '') {
   const k = low(h.card_skills || '');
   if (k === 'нет') out.skills = false;
   else if (k && k !== 'да') out.warn.push(warnSay('card_skills «{s}»: нужно «да» или «нет» — ключ не действует', lang, { s: h.card_skills }));
-  // Проверяющий карты (t1330): card_check «нет» — закрытую карту не проверяем.
+  // The card checker (t1330): card_check "no" means a closed card is not checked.
   const g = low(h.card_check || '');
   if (g === 'нет') out.check = false;
   else if (g && g !== 'да') out.warn.push(warnSay('card_check «{s}»: нужно «да» или «нет» — ключ не действует', lang, { s: h.card_check }));
   return out;
 }
 
-/** Паспорт без единого заполненного раздела (t1397): текст замечания или ''. @param {Record<string, { text: string }>} secs */
+/** A passport without a single filled section (t1397): the warning text or ''. @param {Record<string, { text: string }>} secs */
 function passportGap(secs, lang = '') {
   return Object.keys(PASSPORT).some((k) => secs[k] && secs[k].text) ? ''
     : warnSay('паспорт проекта пуст: нет ни одного заполненного раздела из {n} — агенты карт получат пустую часть 2 промпта; заполните разделы в окне «Паспорт»', lang, { n: String(Object.keys(PASSPORT).length) });
 }
 
 /**
- * Пустой ли паспорт перед запуском карты (t1397) — только passport.md, без полного read (d449). Паспорта нет — тоже пусто.
- * @param {string} project @returns {string} замечание или ''
+ * Whether the passport is empty before a card launch (t1397): only passport.md, without a full read (d449). No passport is also empty.
+ * @param {string} project @returns {string} a warning or ''
  */
 function passportEmpty(project) {
   let text;
@@ -714,13 +714,13 @@ function passportEmpty(project) {
   } catch { return `паспорта проекта нет (passport.md) — агент карты получит пустую часть 2 промпта`; }
   const p = parse(text);
   if (p.error) return '';
-  // t1451: разделы — и на языке доски из шапки (lang: en): паспорт с английскими заголовками не пустой.
+  // t1451: sections also in the board language from the header (lang: en): a passport with English headings is not empty.
   return passportGap(Object.fromEntries(Object.entries(sections(p, langCode(headObj(p).lang))).map(([k, v]) => [k, { text: v.value }])));
 }
 
 /**
- * Настройка старта агента карты проекта (t1322) — только шапка passport.md: полный read доски синхронный и медленный (d449).
- * Паспорта нет, файл не читается или шапка сломана — как до t1322; сломанная шапка — в warn.
+ * The card agent start setting of a project (t1322): only the passport.md header: a full board read is synchronous and slow (d449).
+ * No passport, an unreadable file or a broken header means as before t1322; a broken header goes into warn.
  * @param {string} project
  */
 function cardStart(project) {
@@ -735,35 +735,35 @@ function cardStart(project) {
   return startOf(headObj(p));
 }
 
-/** Язык доски по тексту passport.md (t1429): поле lang: шапки; нет поля или шапка сломана — '' (русский). @param {string} text */
+/** The board language by the passport.md text (t1429): the lang: header field; no field or a broken header means '' (Russian). @param {string} text */
 function langOfText(text) {
   const p = parse(text);
   return p.error ? '' : langCode(headObj(p).lang);
 }
 
-/** Язык доски проекта (t1429) — только шапка passport.md, без полного read (d449). Паспорта нет — '' (русский). @param {string} project */
+/** The project board language (t1429): only the passport.md header, without a full read (d449). No passport means '' (Russian). @param {string} project */
 function boardLang(project) {
   try { return langOfText(readCached(path.join(root(project), 'passport.md'))); } catch { return ''; }
 }
 
 /**
- * Режимы «Роадмапа» (t2174, шаг 1): файлы modes\<id>.md рядом с кодом плагина — шапка с переключателями (launch, worker, task-…).
- * Только встроенные: из папки проекта и папки данных не читаются (чужой режим — чужое задание главной с правами человека).
- * Переводы — modes\<id>.<lang>.md, из них берутся только title и about. Код спрашивает переключатель, а не имя режима.
- * Строка mode: паспорта на шаге 1 только читается: записывать её (OWN_HEAD.passport) и показывать в панели — шаги 2 и 3.
+ * Roadmap modes (t2174, step 1): files modes\<id>.md next to the plugin code: a header with switches (launch, worker, task-…).
+ * Only built-in ones: they are not read from the project folder and the data folder (a foreign mode is a foreign task for the main session with the person's rights).
+ * Translations are modes\<id>.<lang>.md, only title and about are taken from them. The code asks for a switch, not for a mode name.
+ * The passport mode: line is only read at step 1: writing it (OWN_HEAD.passport) and showing it in the panel are steps 2 and 3.
  * @typedef {{ id: string, file: string, head: Record<string, string>, default: boolean, aliases: string[] }} Mode
  */
 const MODES_DIR = path.join(__dirname, 'modes');
 /** @type {Mode[] | null} */
 let MODES = null;
-/** Встроенные режимы, разобранные один раз за жизнь процесса: файлы рядом с кодом меняет только обновление программы. @returns {Mode[]} */
+/** Built-in modes, parsed once per process life: the files next to the code change only with a program update. @returns {Mode[]} */
 function modes() {
   if (MODES) return MODES;
   /** @type {Mode[]} */
   const out = [];
   /** @type {string[]} */
   let names = [];
-  try { names = fs.readdirSync(MODES_DIR).filter((n) => /^[a-z][a-z0-9-]*\.md$/.test(n)).sort(); } catch { /* папки нет — режимов нет */ }
+  try { names = fs.readdirSync(MODES_DIR).filter((n) => /^[a-z][a-z0-9-]*\.md$/.test(n)).sort(); } catch { /* no folder: no modes */ }
   for (const n of names) {
     const p = parse(fs.readFileSync(path.join(MODES_DIR, n), 'utf8'));
     if (p.error) { sayMode(`roadmap: режим ${n} не прочитан: ${p.error}`); continue; }
@@ -776,28 +776,28 @@ function modes() {
   MODES = out;
   return out;
 }
-/** Режим по имени из строки mode: (id, title или aliases, без регистра); незнакомое — null. @param {unknown} v @returns {Mode | null} */
+/** A mode by the name from the mode: line (id, title or aliases, case-insensitive); an unknown one is null. @param {unknown} v @returns {Mode | null} */
 function modeByName(v) {
   const s = low(String(v || ''));
   return (s && modes().find((m) => m.aliases.includes(s))) || null;
 }
-/** Режим по умолчанию — с default: да в шапке (файл tabs.md, «Вкладки»). @returns {Mode} */
+/** The default mode: with default: yes in the header (the tabs.md file, "Tabs"). @returns {Mode} */
 function modeDefault() {
   const all = modes();
   const m = all.find((x) => x.default) || all[0];
   if (!m) throw new Error(`нет файлов режимов в ${MODES_DIR}`);
   return m;
 }
-/** Незнакомые значения mode:, уже названные в журнале: доска → значение. @type {Map<string, string>} */
+/** Unknown mode: values already named in the journal: board → value. @type {Map<string, string>} */
 const MODE_SAID = new Map();
 /**
- * Режим проекта (t2174): строка mode: в шапке паспорта доски, рядом с lang:. Строки нет — режим по умолчанию.
- * Незнакомое значение — режим по умолчанию и одна строка в журнале на доску и значение, без падения.
+ * The project mode (t2174): the mode: line in the passport header of the board, next to lang:. No line means the default mode.
+ * An unknown value means the default mode and one journal line per board and value, without a crash.
  * @param {string} project @returns {Mode}
  */
 function projectMode(project) {
   let v = '';
-  try { const p = parse(readCached(path.join(root(project), 'passport.md'))); if (!p.error) v = String(headObj(p).mode || '').trim(); } catch { /* паспорта нет */ }
+  try { const p = parse(readCached(path.join(root(project), 'passport.md'))); if (!p.error) v = String(headObj(p).mode || '').trim(); } catch { /* no passport */ }
   if (!v) return modeDefault();
   const m = modeByName(v);
   if (m) return m;
@@ -811,59 +811,59 @@ function projectMode(project) {
   return d;
 }
 /**
- * Совместимость t1500 — единственное место, где код знает имя режима: фаза с `solo: да` в шапке (kermach roadmap solo fN)
- * идёт в режиме с этим id, что бы ни стояло в паспорте. Начатые так фазы доделываются как раньше (решение Ростислава 27.11, q-modes-2).
+ * The t1500 compatibility is the only place where the code knows a mode name: a phase with `solo: yes` in the header (kermach roadmap solo fN)
+ * goes in the mode with this id, whatever the passport says. Phases started so are finished as before (the decision of the owner 27.11, q-modes-2).
  */
 const PHASE_SOLO_MODE = 'solo';
-/** Фаза помечена `solo: да` (t1500). @param {any} f */
+/** A phase is marked `solo: yes` (t1500). @param {any} f */
 const phaseSolo = (f) => !!f && String((f.extra && f.extra.solo) || '').trim().toLowerCase() === 'да';
-/** Режим совместимости для фаз `solo: да`. @returns {Mode} */
+/** The compatibility mode for `solo: yes` phases. @returns {Mode} */
 function phaseSoloMode() {
   const m = modes().find((x) => x.id === PHASE_SOLO_MODE);
   if (!m) throw new Error(`нет режима ${PHASE_SOLO_MODE} в ${MODES_DIR}`);
   return m;
 }
 /**
- * Какой режим у фазы (t2174): `solo: да` в шапке фазы — режим совместимости; иначе режим проекта из паспорта; строки нет — по умолчанию.
- * own — режим проекта, уже взятый в этом проходе (projectMode): цикл по фазам не разбирает паспорт на каждую фазу.
- * @param {string} project @param {any} f фаза доски (нет фазы — режим проекта) @param {Mode} [own] @returns {Mode}
+ * Which mode a phase has (t2174): `solo: yes` in the phase header is the compatibility mode; otherwise the project mode from the passport; with no line, the default.
+ * own is the project mode already taken in this pass (projectMode): the loop over phases does not parse the passport for every phase.
+ * @param {string} project @param {any} f a board phase (no phase means the project mode) @param {Mode} [own] @returns {Mode}
  */
 function phaseMode(project, f, own) {
   return phaseSolo(f) ? phaseSoloMode() : own || projectMode(project);
 }
-/** t2182: кто делает карты, кроме вкладки программы: главная сама (main) или её помощник (subagent). Окно следит за доской и отдаёт их «готово» проверяющему. */
+/** t2182: who makes cards besides a program tab: the main session itself (main) or its helper (subagent). The window watches the board and hands their "done" to the checker. */
 const NO_TAB_WORKERS = ['main', 'subagent'];
-/** Карты режима делает не вкладка программы (worker: main или subagent). @param {Mode | null | undefined} m */
+/** The cards of the mode are not made by a program tab (worker: main or subagent). @param {Mode | null | undefined} m */
 function noTabWorker(m) {
   return !!m && NO_TAB_WORKERS.includes(String(m.head.worker || '').trim());
 }
 /**
- * t2182: когда включён режим проекта — `mode-since: ГГГГ-ММ-ДД ЧЧ:ММ` в шапке паспорта (пишет kermach roadmap mode). Строки нет или она неверная — 0.
- * Проверяющий в режиме проекта без вкладок берёт только карты, ставшие «готово» после этого времени (t2175).
+ * t2182: when the project mode was switched on: `mode-since: YYYY-MM-DD HH:MM` in the passport header (written by kermach roadmap mode). No line or a wrong one means 0.
+ * The checker in the no-tabs project mode takes only cards that became "done" after this time (t2175).
  * @param {string} project @returns {number}
  */
 function modeSince(project) {
-  try { const p = parse(readCached(path.join(root(project), 'passport.md'))); if (!p.error) return stampMs(headObj(p)['mode-since']); } catch { /* паспорта нет */ }
+  try { const p = parse(readCached(path.join(root(project), 'passport.md'))); if (!p.error) return stampMs(headObj(p)['mode-since']); } catch { /* no passport */ }
   return 0;
 }
-/** Название и строка режима на языке доски: modes\<id>.<lang>.md, нет перевода — из шапки режима. @param {Mode} m @param {string} [lang] */
+/** The mode title and line in the board language: modes\<id>.<lang>.md, with no translation from the mode header. @param {Mode} m @param {string} [lang] */
 function modeSay(m, lang = '') {
   let t = m.head;
   if (lang && LANGS.includes(lang) && lang !== 'ru') {
-    try { const p = parse(fs.readFileSync(path.join(MODES_DIR, `${m.id}.${lang}.md`), 'utf8')); if (!p.error) t = { ...m.head, ...headObj(p) }; } catch { /* перевода нет */ }
+    try { const p = parse(fs.readFileSync(path.join(MODES_DIR, `${m.id}.${lang}.md`), 'utf8')); if (!p.error) t = { ...m.head, ...headObj(p) }; } catch { /* no translation */ }
   }
   return { title: String(t.title || m.id), about: String(t.about || '') };
 }
 
-/** Значения шапки, у которых слово зависит от языка доски (t1429): вид файла → ключ → допустимые значения. @type {Record<string, Record<string, string[]>>} */
+/** Header values whose word depends on the board language (t1429): file kind → key → allowed values. @type {Record<string, Record<string, string[]>>} */
 const HEAD_LISTS = { t: { status: CARD_STATUS, kind: KINDS, human: HUMAN, bug_by: BUG_BY }, f: { status: PHASE_STATUS, health: HEALTH }, d: { type: DTYPES, how: HOW, for: FOR }, passport: {} };
 /**
- * Значение шапки для записи (t1429): слово из списка — на языке доски. Русская доска пишет русское слово как прислали (регистр тоже),
- * слово другого языка — русским. Незнакомое значение — как есть: его отклонит проверка item.
+ * A header value for writing (t1429): a word from the list in the board language. A Russian board writes the Russian word as sent (case too),
+ * a word of another language becomes Russian. An unknown value stays as is: the item check will reject it.
  * @param {string} kind @param {string} key @param {unknown} v @param {string} lang
  */
 function headWord(kind, key, v, lang) {
-  // t1642: tested — список слов. Каждое пишется на языке доски, незнакомое остаётся как есть.
+  // t1642: tested is a list of words. Each is written in the board language, an unknown one stays as is.
   if (kind === 't' && key === 'tested' && typeof v === 'string') return list(v).map((s) => { const c = canon(TESTED, s); return c ? say(c, lang) : s; }).join(', ');
   const of = HEAD_LISTS[kind] && HEAD_LISTS[kind][key];
   if (!of || typeof v !== 'string') return v;
@@ -871,20 +871,20 @@ function headWord(kind, key, v, lang) {
   return c && (lang || norm(c) !== norm(v)) ? say(c, lang) : v;
 }
 
-/** Подпись строки «что проверить человеку» на всех языках (t1644): смена языка доски старые строки не переписывает. */
+/** The label of the "what a person should check" line in all languages (t1644): a board language change does not rewrite old lines. */
 const HUMAN_LABEL = 'Не проверено человеком';
 const HUMAN_LABELS = [HUMAN_LABEL, ...WORDS[HUMAN_LABEL]];
 const HUMAN_DONE = ['проверил', ...WORDS['проверил']];
 const HUMAN_SKIP = ['не нужно', ...WORDS['не нужно']];
 const HUMAN_RE = new RegExp(`^\\s*(?:[-*]\\s+(?!\\[[ xX]\\]))?(?:${HUMAN_LABELS.join('|')})\\s*:(.*)$`, 'i');
-/** Заголовок старого вида: раздел вместо строки, пункты в нём — то же самое (f19). */
+/** The heading of the old form: a section instead of a line, items in it are the same thing (f19). */
 const HUMAN_SEC = new RegExp(`^##\\s+(?:${HUMAN_LABELS.join('|')})\\s*:?\\s*$`, 'i');
-/** Отметка в конце части: [проверил ГГГГ-ММ-ДД] или [не нужно ГГГГ-ММ-ДД: причина], слова на любом из четырёх языков. */
+/** The mark at the end of a part: [checked YYYY-MM-DD] or [not needed YYYY-MM-DD: reason], words in any of the four languages. */
 const HUMAN_MARK = new RegExp(`\\s*\\[(${[...HUMAN_DONE, ...HUMAN_SKIP].join('|')})\\s+(\\d{4}-\\d{2}-\\d{2})(?::\\s*([^\\]]*))?\\]\\s*$`, 'i');
 const isHumanSkip = (/** @type {string} */ w) => HUMAN_SKIP.some((x) => x.toLowerCase() === w.toLowerCase());
 /**
- * Части одной строки: деление по «;» вне скобок, кавычек и `кода`. Скобка без пары дальше не делит: лучше одна длинная часть, чем обрывки.
- * @param {string} line @param {number} from с какого знака значение @returns {{ at: number, end: number }[]}
+ * Parts of one line: split by ";" outside brackets, quotes and `code`. A bracket without a pair does not split further: one long part is better than fragments.
+ * @param {string} line @param {number} from from which character the value starts @returns {{ at: number, end: number }[]}
  */
 function humanSplit(line, from) {
   /** @type {{ at: number, end: number }[]} */
@@ -902,8 +902,8 @@ function humanSplit(line, from) {
   return out;
 }
 /**
- * Причина «не нужно» для отметки: одна строка без знаков, которые ломают разбор соседних частей. «;» делит части, «]» закрывает отметку,
- * скобка или ёлочка без пары и обратная кавычка в humanSplit склеили бы эту часть со следующей. Парные скобки и ёлочки остаются.
+ * The "not needed" reason for a mark: one line without characters that break the parse of neighbor parts. ";" splits parts, "]" closes the mark,
+ * a bracket or guillemet without a pair and a backtick in humanSplit would glue this part to the next one. Paired brackets and guillemets stay.
  * @param {unknown} why @returns {string}
  */
 function humanReason(why) {
@@ -920,9 +920,9 @@ function humanReason(why) {
   return s.filter((_, i) => !drop.has(i)).join('').replace(/\s+/g, ' ').trim();
 }
 /**
- * Что посмотреть человеку (t1644): части строк «Не проверено человеком: …» файла фазы. Номер части — по порядку в файле, дописанные в конец
- * номера прежних не сдвигают. Блоки кода и признаки `- [ ]` не считаются: там это слова, а не строка. Значение «—» и «нет» — не часть.
- * @param {string} id номер фазы @param {Parsed} p
+ * What to show a person (t1644): parts of the "Not checked by a person: …" lines of a phase file. The part number is by order in the file, parts appended at the end
+ * do not shift the numbers of earlier ones. Code blocks and `- [ ]` signs do not count: there they are words, not a line. The value "—" and "no" is not a part.
+ * @param {string} id the phase number @param {Parsed} p
  * @returns {{ id: string, n: number, phase: string, text: string, state: 'open' | 'done' | 'skip', date: string, why: string, line: number, at: number, end: number }[]}
  */
 function humanParts(id, p) {
@@ -947,7 +947,7 @@ function humanParts(id, p) {
     const m = HUMAN_RE.exec(p.lines[i]);
     if (m) { add(i, p.lines[i].length - m[1].length); continue; }
     if (!HUMAN_SEC.test(p.lines[i])) continue;
-    // Старый вид: раздел до следующего заголовка. Есть пункты — части это они, а строка без маркера — пояснение; пунктов нет — все строки.
+    // The old form: a section up to the next heading. If there are items, the parts are they and a line without a marker is an explanation; if there are no items, all lines.
     let end = i + 1;
     while (end < p.lines.length && (code[end] || !/^#{1,2}\s/.test(p.lines[end]))) end++;
     const rows = [];
@@ -961,16 +961,16 @@ function humanParts(id, p) {
 }
 
 /**
- * Проверка и разбор одного файла доски. Возвращает предмет или текст ошибки.
- * @param {string} kind t, f, d или passport @param {number} num @param {string} file @param {string} text
- * @param {string} [lang] язык доски (t1429): подписи полей и разделы паспорта на нём читаются наравне с русскими; значения шапки — на любом языке
+ * Checking and parsing one board file. Returns an item or an error text.
+ * @param {string} kind t, f, d or passport @param {number} num @param {string} file @param {string} text
+ * @param {string} [lang] the board language (t1429): field labels and passport sections in it are read equally with Russian ones; header values in any language
  * @returns {{ item: Card | Phase | Decision | Passport, warn?: string[] } | { error: string }}
  */
 function item(kind, num, file, text, lang = '') {
   const p = parse(text);
   if (p.error) return { error: p.errT ? warnSay(p.errT[0], lang, p.errT[1]) : p.error };
   const name = path.basename(file);
-  /** t1812: текст ошибки на языке доски, как замечания (WARN_TEXT); русская доска — шаблон как есть. */
+  /** t1812: the error text in the board language, like warnings (WARN_TEXT); a Russian board uses the template as is. */
   const E = (/** @type {string} */ k, /** @type {Record<string, string>} */ v = {}) => ({ error: warnSay(k, lang, v) });
   const h = headObj(p);
   if (kind === 'passport') {
@@ -980,7 +980,7 @@ function item(kind, num, file, text, lang = '') {
     for (const [k, s] of Object.entries(secs)) out[k] = { title: s.title, text: s.value, empty: !s.value };
     const hidden = hiddenKeys(kind, p, lang);
     const st = startOf(h, lang);
-    // t1397: паспорт из одной шапки (card_mcp, card_skills) — агенты карт идут с пустой частью 2, замечание на доске.
+    // t1397: a passport of only a header (card_mcp, card_skills): card agents go with an empty part 2, a warning on the board.
     const gap = passportGap(out, lang);
     const warn = gap ? [...st.warn, gap] : st.warn;
     return { item: { file, sections: out, missing: Object.keys(PASSPORT).filter((k) => !secs[k]), hidden, hiddenBy: hidden.length ? (looseFence(p) ? 'loose' : 'pair') : '' }, ...(warn.length ? { warn } : {}) };
@@ -1005,7 +1005,7 @@ function item(kind, num, file, text, lang = '') {
     const depends = list(blank(h.depends || ''));
     const bad = depends.find((d) => !/^t\d{1,6}$/.test(d));
     if (bad) return E('{key}: «{v}» — нужно {p}<номер>', { key: 'depends', v: bad, p: 't' });
-    // t836: отзыв о записях — опечатка агента не прячет закрытую карту, а даёт замечание.
+    // t836: a review of records: an agent typo does not hide a closed card but gives a warning.
     /** @type {Record<string, string>} */
     const used = {};
     const warn = [];
@@ -1014,20 +1014,20 @@ function item(kind, num, file, text, lang = '') {
     for (const s of list(blank(h.served || ''))) { if (/^d\d{1,6}$/.test(s)) served.push(s); else warn.push(warnSay('served: «{s}» — нужно d<номер>', lang, { s })); }
     const from = blank(h.from || '');
     if (from && !/^k\d{1,6}$/.test(from)) warn.push(warnSay('from: «{s}» — нужно k<номер> дела', lang, { s: from }));
-    // t1637: отметка для счёта ошибок, как и used (t836): опечатка не прячет карту с доски и из волны, а даёт замечание; его печатает stats.
+    // t1637: a mark for counting errors, like used (t836): a typo does not hide a card from the board and the wave but gives a warning, which stats prints.
     const bugPhase = blank(h.bug_phase || '');
     if (bugPhase && !/^f\d{1,6}$/.test(bugPhase)) warn.push(warnSay('bug_phase: «{s}» — нужно f<номер> или пусто', lang, { s: bugPhase }));
     const bugWord = blank(h.bug_by || '');
     const bugBy = bugWord ? canon(BUG_BY, bugWord) : '';
     if (bugWord && !bugBy) warn.push(warnSay('bug_by: «{s}» — допустимы {v}', lang, { s: bugWord, v: BUG_BY.map((w) => say(w, lang)).join(', ') }));
-    // t1642: как bug_by: опечатка в файле не прячет карту, а даёт замечание. Отказ — только у close.
+    // t1642: like bug_by: a typo in the file does not hide a card but gives a warning. A refusal only by close.
     const tst = testedWords(blank(h.tested || ''));
     for (const s of tst.bad) warn.push(warnSay('tested: «{s}» — допустимы {v}', lang, { s, v: TESTED.map((w) => say(w, lang)).join(', ') }));
     const sp = spans(p, CARD_FIELDS, lang);
     /** @type {Record<string, string>} */
     const fields = {};
     for (const k of Object.keys(CARD_FIELDS)) fields[k] = sp[k] ? fieldValue(sp[k].value) : '';
-    // body (t1105) — весь текст после заголовка по порядку файла: поля, свободные строки, разделы «## Ответ оркестратора». Его подаёт часть 4 промпта.
+    // body (t1105) is the whole text after the heading in file order: fields, free lines, the sections "## Orchestrator answer". Part 4 of the prompt gives it.
     const body = (tl < 0 ? [] : p.lines.slice(tl + 1)).map((l) => l.replace(/\s+$/, '')).join('\n').trim();
     return { item: { id, num, file, title, phase, status, kind: kindOf, agent: blank(h.agent || ''), model: blank(h.model || ''), effort: blank(h.effort || ''),
       depends, human, created: h.created || '', closed: blank(h.closed || ''), source: blank(h.source || ''), used, served, fields, body, from: /^k\d{1,6}$/.test(from) ? from : '', bug_phase: /^f\d{1,6}$/.test(bugPhase) ? bugPhase : '', bug_by: bugBy, tested: tst.words, extra }, warn };
@@ -1064,7 +1064,7 @@ function item(kind, num, file, text, lang = '') {
   const stack = list(blank(h.stack || ''));
   const badStack = stack.find((s) => !STACK.test(s));
   if (badStack) return E('stack: «{v}» — имя темы, плагина или библиотеки: a-z, цифры, . - _ /, версия через @', { v: badStack });
-  // t1002: паттерн — обобщение записей из from; approved — день утверждения человеком; pattern: нет — человек сказал «не паттерн» про центр кандидата (t845).
+  // t1002: a pattern is a generalization of records from from; approved is the day a person approved it; pattern: no means a person said "not a pattern" about the candidate center (t845).
   const from = list(blank(h.from || ''));
   const badFrom = from.find((r) => !/^d\d{1,6}$/.test(r));
   if (badFrom) return E('{key}: «{v}» — нужно {p}<номер>', { key: 'from', v: badFrom, p: 'd' });
@@ -1075,18 +1075,18 @@ function item(kind, num, file, text, lang = '') {
   if (patV && !pattern) return E('pattern «{v}»: допустимо нет или пусто', { v: patV });
   const globV = blank(h.global || '');
   if (globV && globV.toLowerCase() !== 'да') return E('global «{v}»: допустимо да или пусто', { v: globV });
-  // t1433: кому договорённость — агенту карты или программе; пусто — агенту.
+  // t1433: whom an agreement is for: the card agent or the program; empty means the agent.
   const forV = blank(h.for || '');
   const forW = forV ? canon(FOR, forV) : '';
   if (forV && !forW) return E('for «{v}»: допустимы {list} или пусто', { v: forV, list: FOR.map((w) => say(w, lang)).join(', ') });
-  // t1628: заметку взяли в карту — её номер в taken.
+  // t1628: a note was taken into a card: its number is in taken.
   const taken = blank(h.taken || '');
   if (taken && !/^t\d{1,6}$/.test(taken)) return E('taken «{v}» — нужно t<номер> или пусто', { v: taken });
-  // t988: «## Переносимый вывод» — не в text: обрезка подбора (t959), похожесть (t835) и section() видят только свою часть записи.
+  // t988: "## Portable conclusion" is not in text: the selection cut (t959), similarity (t835) and section() see only their own part of the record.
   const port = tl < 0 ? [] : portSpans(p.lines, tl + 1);
   const text0 = tl < 0 ? '' : p.lines.slice(tl + 1).filter((_, i) => !port.some((s) => i + tl + 1 >= s.start && i + tl + 1 < s.end)).join('\n').trim();
   const portable = port.map((s) => p.lines.slice(s.start + 1, s.end).join('\n').trim()).filter(Boolean).join('\n\n');
-  // t836: «неверна» без причины не действует — запись подаётся, как раньше, а в замечаниях доски видно, чего не хватает.
+  // t836: "wrong" without a reason does not act: the record is given as before, and the board warnings show what is missing.
   const why = (/** @type {string} */ t) => new RegExp(`^Неверно \\(${t}\\):\\s*\\S`, 'm').test(text0);
   const wrong = marks.filter(why);
   const wrongBare = marks.filter((t) => !why(t));
@@ -1102,7 +1102,7 @@ function item(kind, num, file, text, lang = '') {
     stack, portable, how, until, repeats, cancelled, differs, wrong, wrongBare, from, approved, pattern, global: !!globV, for: forW, taken, dropWhy: dropLine ? dropLine[1].trim() : '', extra }, warn };
 }
 
-/** Безопасное чтение файла доски: не ссылка, не больше предела. @param {string} file */
+/** A safe board file read: not a link, not larger than the limit. @param {string} file */
 function readSmall(file) {
   const st = fs.lstatSync(file);
   if (st.isSymbolicLink()) throw new Error('ссылка на другой файл — не читаем');
@@ -1112,62 +1112,62 @@ function readSmall(file) {
 }
 
 /**
- * Тексты файлов доски по пути (t1197): файл не менялся (mtime, ctime, размер те же) — открывать и читать его заново не нужно.
- * Открытие файла в Electron стоит ~5 мс на файл, пока антивирус его не знает, — на доске в 950 файлов это секунды.
- * Только для чтения доски: перед записью файла читаем набело через readSmall.
- * t1997: ключ и отметка прогрева v — у каждого файла доски, всегда; текст — только у TEXTS_MAX последних файлов доски (HELD).
- * Текст старого файла выброшен — ключ остаётся, и read() берёт готовый разбор из PARSED, не открывая файл. Раньше переполнение
- * чистило память всех окон целиком, и доска больше 5000 файлов на каждой сверке читалась вся синхронно: 5–9 с главного процесса (t1994).
+ * Board file texts by path (t1197): if a file did not change (mtime, ctime, size are the same), there is no need to open and read it again.
+ * Opening a file in Electron costs ~5 ms per file while the antivirus does not know it: on a board of 950 files that is seconds.
+ * Only for board reading: before writing a file we read it clean through readSmall.
+ * t1997: the key and the warm-up mark v are for every board file, always; the text only for the last TEXTS_MAX board files (HELD).
+ * The text of an old file is thrown away, the key stays, and read() takes the ready parse from PARSED without opening the file. Before, an overflow
+ * cleared the memory of all windows whole, and a board of more than 5000 files was read whole and synchronously at every check: 5-9 s of the main process (t1994).
  * @type {Map<string, { key: string, text?: string, v?: number }>}
  */
 const TEXTS = new Map();
-/** Сколько текстов держать на одну доску (t1997); раньше — на все окна вместе. */
+/** How many texts to keep per board (t1997); before, per all windows together. */
 const TEXTS_MAX = 5000;
-/** Сколько досок держать в памяти (t1997): сигнала «окно закрыто» здесь нет. Больше — доска, которую дольше всех не читали, уходит из памяти целиком. */
+/** How many boards to keep in memory (t1997): there is no "window closed" signal here. Above it, the board read longest ago leaves memory whole. */
 const BOARDS_MAX = 16;
 /**
- * Папка доски → файлы, чей текст в памяти, давние первыми (t1997). Порядок самих досок — порядок чтения: давно читанная — первой.
+ * Board folder → files whose text is in memory, oldest first (t1997). The order of the boards themselves is the read order: the one read longest ago is first.
  * @type {Map<string, Set<string>>}
  */
 const HELD = new Map();
 
-/** Журнал программы (t1997): у board.js своего нет — его даёт setLog или opts.log слежения. @type {((s: string) => void) | null} */
+/** The program journal (t1997): board.js has none of its own: it is given by setLog or the opts.log of the watch. @type {((s: string) => void) | null} */
 let LOG = null;
-/** Доски, где текстов больше предела (t1997): папка → строка уже в журнале. Журнала ещё нет — строка ждёт его. @type {Map<string, boolean>} */
+/** Boards with more texts than the limit (t1997): folder → whether the line is already in the journal. If there is no journal yet, the line waits for it. @type {Map<string, boolean>} */
 const FULL = new Map();
 
-/** Журнал для строк board.js (t1997). @param {((s: string) => void) | null} f */
+/** The journal for board.js lines (t1997). @param {((s: string) => void) | null} f */
 function setLog(f) {
   LOG = typeof f === 'function' ? f : null;
   sayFull();
   sayModes();
 }
 
-/** Строки о режимах (t2174), сказанные до журнала: окно даёт журнал доске при первом слежении, а режим спрашивают раньше. @type {string[]} */
+/** Lines about modes (t2174) said before the journal exists: the window gives the journal to the board at the first watch, and the mode is asked earlier. @type {string[]} */
 const MODE_WAIT = [];
-/** Строка о режиме — в журнал; журнала ещё нет — ждёт его (как FULL). @param {string} line */
+/** A line about a mode goes into the journal; if there is no journal yet, it waits for it (like FULL). @param {string} line */
 function sayMode(line) {
-  if (LOG) { try { LOG(line); } catch { /* журнал не принял строку */ } } else if (MODE_WAIT.length < 20) MODE_WAIT.push(line);
+  if (LOG) { try { LOG(line); } catch { /* the journal did not take the line */ } } else if (MODE_WAIT.length < 20) MODE_WAIT.push(line);
 }
-/** Ждавшие строки о режимах — в журнал, когда он появился. */
+/** The waiting mode lines go into the journal when it appeared. */
 function sayModes() {
   if (!LOG) return;
-  for (const line of MODE_WAIT.splice(0)) { try { LOG(line); } catch { /* журнал не принял строку */ } }
+  for (const line of MODE_WAIT.splice(0)) { try { LOG(line); } catch { /* the journal did not take the line */ } }
 }
 
-/** Строка о переполнении — одна на доску за жизнь процесса (t1997). */
+/** The overflow line: one per board per process life (t1997). */
 function sayFull() {
   if (!LOG) return;
   for (const [dir, said] of FULL) {
     if (said) continue;
     FULL.set(dir, true);
-    try { LOG(`доска ${dir}: файлов больше ${TEXTS_MAX} — тексты давних файлов в памяти не держу; файл читается заново, только когда сменилось его время или размер`); } catch { /* журнал не принял строку */ }
+    try { LOG(`доска ${dir}: файлов больше ${TEXTS_MAX} — тексты давних файлов в памяти не держу; файл читается заново, только когда сменилось его время или размер`); } catch { /* the journal did not take the line */ }
   }
 }
 
 /**
- * Файлы доски, чьи тексты в памяти (t1997); touch — доска только что читалась, в конец очереди досок.
- * Досок больше BOARDS_MAX — самая давняя уходит целиком. @param {string} dir @param {boolean} touch
+ * Board files whose texts are in memory (t1997); touch means the board was just read, to the end of the board queue.
+ * If there are more than BOARDS_MAX boards, the oldest leaves whole. @param {string} dir @param {boolean} touch
  */
 function heldOf(dir, touch) {
   let s = HELD.get(dir);
@@ -1181,7 +1181,7 @@ function heldOf(dir, touch) {
   return s;
 }
 
-/** Доска уходит из памяти целиком (t1997): тексты, ключи, разбор, «похожие» и слова заголовков (t2014). Следующее чтение начнёт с файлов. @param {string} dir */
+/** A board leaves memory whole (t1997): texts, keys, parses, "similar" and title words (t2014). The next read starts from files. @param {string} dir */
 function forget(dir) {
   HELD.delete(dir);
   ALIKE_LAST.delete(dir);
@@ -1191,8 +1191,8 @@ function forget(dir) {
 }
 
 /**
- * Запись в TEXTS (t1997): текст — в конец очереди доски. Текстов больше TEXTS_MAX — у самого давнего файла текст выбрасываем,
- * ключ и отметку прогрева оставляем: прогрев и read() видят, что файл не менялся, и берут разбор из PARSED.
+ * An entry into TEXTS (t1997): the text goes to the end of the board queue. If there are more than TEXTS_MAX texts, the text of the oldest file is thrown away,
+ * the key and the warm-up mark stay: warm-up and read() see that the file did not change and take the parse from PARSED.
  * @param {string} file @param {{ key: string, text?: string, v?: number }} hit
  */
 function hold(file, hit) {
@@ -1203,7 +1203,7 @@ function hold(file, hit) {
   s.add(file);
   if (s.size <= TEXTS_MAX) return;
   let old = /** @type {string} */ (s.values().next().value);
-  // Паспорт — не выбрасываем: его текст нужен каждому чтению (язык доски), иначе первое чтение после прогрева большой доски открывало бы его.
+  // The passport is not thrown away: its text is needed at every read (the board language), otherwise the first read after a warm-up of a big board would open it.
   if (path.basename(old) === 'passport.md') { s.delete(old); s.add(old); old = /** @type {string} */ (s.values().next().value); }
   s.delete(old);
   const e = TEXTS.get(old);
@@ -1211,33 +1211,33 @@ function hold(file, hit) {
   if (!FULL.has(dir)) { FULL.set(dir, false); sayFull(); }
 }
 
-/** Файл ушёл с доски (t1997): ключ и текст прочь. @param {string} file */
+/** A file left the board (t1997): the key and the text go away. @param {string} file */
 function drop(file) {
   TEXTS.delete(file);
   const s = HELD.get(path.dirname(file));
   if (s) s.delete(file);
 }
 
-/** Как readSmall, но неизменённый файл отдаёт из памяти. @param {string} file */
+/** Like readSmall, but an unchanged file is given from memory. @param {string} file */
 function readCached(file) { return /** @type {string} */ (readKeyed(file, 0).text); }
 
-/** mtime файла из ключа TEXTS (t1701): без lstat; файла в памяти нет — undefined. @param {string} file @returns {number | undefined} */
+/** The file mtime from the TEXTS key (t1701): without lstat; if the file is not in memory, undefined. @param {string} file @returns {number | undefined} */
 function mtimeOf(file) {
   const w = TEXTS.get(file);
   return w ? Number(w.key.split(':')[0]) : undefined;
 }
 
 /**
- * Номер прогрева, который проверил запись TEXTS (t1711). read(project, { primed: true }) сразу после await prime() не делает lstatSync
- * по файлам, проверенным этим прогревом: 2000 синхронных lstat стоили ~200 мс главного процесса. Файл, сменённый между прогревом и чтением,
- * снова даст выстрел слежения — и новый прогрев. @type {Map<string, number>}
+ * The warm-up number that checked a TEXTS entry (t1711). read(project, { primed: true }) right after await prime() does no lstatSync
+ * on files checked by this warm-up: 2000 synchronous lstat cost ~200 ms of the main process. A file changed between the warm-up and the read
+ * will give a watch shot again and a new warm-up. @type {Map<string, number>}
  */
 const PRIMED = new Map();
 let primeGen = 0;
 
 /**
- * Текст и ключ файла (mtime, ctime, размер). trust — номер прогрева: запись, проверенная им, отдаётся без lstat.
- * need = false (t1997) — нужен только ключ: текст, выброшенный из памяти, не читается. Его прочитает parsedOf, если разбора нет.
+ * The file text and key (mtime, ctime, size). trust is the warm-up number: an entry checked by it is given without lstat.
+ * need = false (t1997) means only the key is needed: a text thrown out of memory is not read. parsedOf will read it if there is no parse.
  * @param {string} file @param {number} trust @param {boolean} [need] @returns {{ key: string, text?: string, v?: number }}
  */
 function readKeyed(file, trust, need = true) {
@@ -1251,14 +1251,14 @@ function readKeyed(file, trust, need = true) {
   const same = !!was && was.key === key;
   if (same && !need) return /** @type {{ key: string, text?: string, v?: number }} */ (was);
   if (same && was && was.text !== undefined) {
-    // Текст нужен (паспорт для языка доски на каждом чтении) — файл в конец очереди, чтобы его текст не выбросили первым.
+    // The text is needed (the passport for the board language at every read): the file goes to the end of the queue, so its text is not thrown away first.
     const s = HELD.get(path.dirname(file));
     if (s && s.has(file)) { s.delete(file); s.add(file); }
     return was;
   }
   const text = fs.readFileSync(file, 'utf8');
-  // Тот же ключ, текст был выброшен: текст — только этому вызову (разбор на новом языке), в память не возвращаем.
-  // Иначе он вытеснил бы текст следующего давнего файла, тому тоже понадобилось бы чтение — и смена языка читала бы всю доску.
+  // The same key, the text was thrown away: the text is only for this call (a parse in a new language), we do not return it to memory.
+  // Otherwise it would push out the text of the next old file, which would also need a read, and a language change would read the whole board.
   if (same && was) return was.v ? { key, text, v: was.v } : { key, text };
   const hit = { key, text };
   hold(file, hit);
@@ -1266,27 +1266,27 @@ function readKeyed(file, trust, need = true) {
 }
 
 /**
- * Разобранные файлы доски (t1711): файл не менялся (тот же ключ) и язык доски тот же — item() и поиск полей в блоках кода не повторяются.
- * Разбор 2000 файлов стоил ~250 мс главного процесса на каждое чтение доски. Наружу — копия предмета: вызывающие меняют предметы доски.
+ * Parsed board files (t1711): the file did not change (the same key) and the board language is the same: item() and the field search in code blocks are not repeated.
+ * Parsing 2000 files cost ~250 ms of the main process at every board read. A copy of the item goes out: callers change board items.
  * @type {Map<string, { key: string, lang: string, r: any, hidden: Array<{ file: string, reason: string }> }>}
  */
 const PARSED = new Map();
 
 /**
- * Разбор файла доски из PARSED или заново (t1711); заново — кладётся в PARSED. Предмет — общий с кэшем: наружу отдавать копию.
+ * The parse of a board file from PARSED or anew (t1711); anew it goes into PARSED. The item is shared with the cache: give out a copy.
  * @param {string} kind @param {number} num @param {string} name @param {string} file @param {{ key: string, text?: string }} got @param {string} lang
  * @returns {{ r: any, hidden: Array<{ file: string, reason: string }> }}
  */
 function parsedOf(kind, num, name, file, got, lang) {
   const was = PARSED.get(file);
   if (was && was.key === got.key && was.lang === lang) return was;
-  // t1997: разбора нет, а текст выброшен из памяти (доска больше предела) — читаем файл; ключ — от этого чтения.
+  // t1997: there is no parse and the text is thrown out of memory (the board is above the limit): read the file; the key is from this read.
   if (got.text === undefined) got = readKeyed(file, 0);
   const text = /** @type {string} */ (got.text);
   const r = item(kind, num, name, text, lang);
   /** @type {Array<{ file: string, reason: string }>} */
   const hidden = [];
-  // Раздел или поле только внутри блока кода (t614, t622) — замечание к файлу: иначе они пропадают из окна молча.
+  // A section or field only inside a code block (t614, t622) is a note to the file: otherwise they vanish from the window silently.
   const pp = !('error' in r) && text.includes('```') ? parse(text) : null;
   for (const k of pp ? hiddenKeys(kind, pp, lang) : []) {
     const t = say(kind === 'passport' ? PASSPORT[/** @type {keyof PASSPORT} */ (k)] : (kind === 't' ? CARD_FIELDS : PHASE_FIELDS)[k], lang);
@@ -1301,12 +1301,12 @@ function parsedOf(kind, num, name, file, got, lang) {
 }
 
 /**
- * Копия предмета доски для read() (t1711, t1701): поля — строки, числа, массивы строк или простых объектов, объекты строк (fields, used, extra, sections).
- * Копируем на два уровня — этого хватает, чтобы правка результата не попала в PARSED; structuredClone стоил ~45 мс на 2000 предметов.
+ * A copy of a board item for read() (t1711, t1701): fields are strings, numbers, arrays of strings or plain objects, string objects (fields, used, extra, sections).
+ * We copy two levels: enough so that editing the result does not reach PARSED; structuredClone cost ~45 ms on 2000 items.
  * @param {any} it
  */
 function copyItem(it) {
-  // t1997: копия целиком одним шагом, потом — только поля-массивы и поля-объекты. Сборка по полю стоила ~5 мкс на предмет: 50 мс на доске в 10 000 файлов.
+  // t1997: the whole copy in one step, then only the array and object fields. Building by field cost ~5 µs per item: 50 ms on a board of 10,000 files.
   /** @type {any} */
   const out = { ...it };
   for (const k in out) {
@@ -1318,24 +1318,24 @@ function copyItem(it) {
   return out;
 }
 
-/** Служебные файлы редакторов и наши временные — пропускаем молча. @param {string} name */
+/** Editor service files and our temp ones are skipped silently. @param {string} name */
 const ignored = (name) => name.startsWith('.') || name.endsWith('~');
 
-/** Идущий прогрев по папке доски: второй вызов ждёт тот же, а не читает второй раз. @type {Map<string, Promise<void>>} */
+/** A running warm-up of a board folder: a second call waits for the same one instead of reading twice. @type {Map<string, Promise<void>>} */
 const PRIMING = new Map();
-/** Прогрев, заказанный с fresh, пока шёл другой (t1701): один на папку, общий для всех ждущих. @type {Map<string, Promise<void>>} */
+/** A warm-up ordered with fresh while another ran (t1701): one per folder, shared by all waiting. @type {Map<string, Promise<void>>} */
 const PRIME_NEXT = new Map();
 
 /**
- * Тексты файлов доски в память readCached асинхронно, 16 потоками (t1293): после него read() не открывает ни одного файла.
- * Синхронное чтение новых для антивируса файлов стоит ~5 мс на файл, и на доске в 1000 файлов главный процесс стоял 5 с —
- * окно проекта не получало терминал. Здесь те же секунды уходят в потоки. Ссылки, не файлы и слишком большие пропускаем — их ошибку скажет read().
- * Сбой чтения не бросает: read() прочитает файл сам. @param {string} project @param {{ fresh?: boolean }} [opts] @returns {Promise<void>}
+ * Board file texts into the readCached memory asynchronously, in 16 threads (t1293): after it read() opens no files.
+ * A synchronous read of files new to the antivirus costs ~5 ms per file, and on a board of 1000 files the main process stood for 5 s:
+ * the project window did not get a terminal. Here the same seconds go into threads. Links, non-files and too big ones are skipped: read() will report their error.
+ * A read failure does not throw: read() will read the file itself. @param {string} project @param {{ fresh?: boolean }} [opts] @returns {Promise<void>}
  */
 function prime(project, opts = {}) {
   const dir = root(project);
   const was = PRIMING.get(dir);
-  // t1701: fresh — прогрев, начатый после вызова. Идущий мог прочитать файл до правки и отметить старый текст проверенным: read({ primed: true }) отдал бы его.
+  // t1701: fresh is a warm-up started after the call. A running one could have read a file before an edit and marked the old text as checked: read({ primed: true }) would give it.
   if (was && opts.fresh) {
     let next = PRIME_NEXT.get(dir);
     if (!next) {
@@ -1352,7 +1352,7 @@ function prime(project, opts = {}) {
     try { names = (await fs.promises.readdir(dir, { withFileTypes: true })).filter((e) => e.isFile() && !ignored(e.name) && e.name.endsWith('.md')).map((e) => e.name); } catch { return; }
     heldOf(dir, true);
     let lang = '';
-    try { lang = boardLang(project); } catch { /* паспорта нет — язык по умолчанию, как у read() */ }
+    try { lang = boardLang(project); } catch { /* no passport: the default language, as in read() */ }
     let i = 0;
     const worker = async () => {
       while (i < names.length) {
@@ -1364,7 +1364,7 @@ function prime(project, opts = {}) {
           const key = `${st.mtimeMs}:${st.ctimeMs}:${st.size}`;
           const hit = TEXTS.get(file);
           const m = NAME_RE.exec(names[n]);
-          // t1997: текст выброшен из памяти, а разбор того же файла на том же языке есть — файл не читаем. Паспорту текст нужен всегда (язык доски).
+          // t1997: the text is thrown out of memory and the parse of the same file in the same language exists: we do not read the file. The passport always needs the text (the board language).
           const pp = hit && hit.text === undefined && m ? PARSED.get(file) : undefined;
           if (hit && hit.key === key && (hit.text !== undefined || (pp && pp.key === key && pp.lang === lang))) {
             hit.v = gen;
@@ -1372,16 +1372,16 @@ function prime(project, opts = {}) {
             continue;
           }
           const text = await fs.promises.readFile(file, 'utf8');
-          // Файл сменился, пока читали: ключ уже не его — без отметки прогрева, read() проверит сам.
+          // The file changed while reading: the key is no longer its own, no warm-up mark, read() will check itself.
           const st2 = await fs.promises.lstat(file);
           const got = `${st2.mtimeMs}:${st2.ctimeMs}:${st2.size}` === key ? { key, text, v: gen } : { key, text };
-          // t1997: файл не менялся, его текст был выброшен, а разбор нужен заново (язык доски сменился) — текст только разбору, в память не кладём:
-          // иначе он вытеснит текст файла, до которого прогрев ещё не дошёл, и прогрев прочитает всю доску.
+          // t1997: the file did not change, its text was thrown out, and the parse is needed anew (the board language changed): the text only for the parse, we do not put it in memory:
+          // otherwise it would push out the text of a file the warm-up has not reached yet, and the warm-up would read the whole board.
           if (hit && hit.key === key && hit.text === undefined && m && got.v) { hit.v = gen; warmOf(dir, names[n], m[1], parsedOf(m[1], Number(m[2]), names[n], file, got, lang)); continue; }
           hold(file, got);
-          // t1711: разбор здесь, по файлу между чтениями, — read() после прогрева берёт готовое, а не разбирает 2000 файлов одним куском.
+          // t1711: the parse is here, file by file between reads: read() after the warm-up takes the ready one and does not parse 2000 files in one piece.
           if (m) warmOf(dir, names[n], m[1], parsedOf(m[1], Number(m[2]), names[n], file, got, lang));
-        } catch { /* файл пропал или не читается — read() скажет */ }
+        } catch { /* the file vanished or is unreadable: read() will say */ }
       }
     };
     await Promise.all(Array.from({ length: 16 }, worker));
@@ -1392,8 +1392,8 @@ function prime(project, opts = {}) {
 }
 
 /**
- * Прогрев памяти read() по разобранному файлу (t1871): путь (inside) и слова заголовка карты (titleOf для alike) — здесь, между чтениями прогрева,
- * а не в read() одним куском: на настоящей доске (2000 файлов) это ~100 мс первого чтения. Сбой — молча: read() сделает сам и скажет ошибку.
+ * Warming read() memory by a parsed file (t1871): the path (inside) and the card title words (titleOf for alike) are here, between warm-up reads,
+ * not in read() in one piece: on a real board (2000 files) that is ~100 ms of the first read. A failure is silent: read() will do it itself and report the error.
  * @param {string} dir @param {string} name @param {string} kind @param {{ r: any }} p
  */
 function warmOf(dir, name, kind, p) {
@@ -1401,7 +1401,7 @@ function warmOf(dir, name, kind, p) {
   if (kind === 't' && p && p.r && p.r.item && typeof p.r.item.title === 'string') titleOf(dir, p.r.item.title);
 }
 
-/** Файлы доски по видам: номер → имена; заодно неверные имена. @param {string} dir */
+/** Board files by kind: number → names; also wrong names. @param {string} dir */
 function scan(dir) {
   /** @type {Map<string, string[]>} */
   const byId = new Map();
@@ -1413,7 +1413,7 @@ function scan(dir) {
     const m = NAME_RE.exec(e.name);
     if (!m || !e.isFile()) { wrong.push(e.name); continue; }
     const id = `${m[1]}${Number(m[2])}`;
-    // t1997: в тот же массив, а не новый на каждый файл: на доске в 10 000 файлов это заметная часть чтения.
+    // t1997: into the same array, not a new one per file: on a board of 10,000 files this is a noticeable part of a read.
     const had = byId.get(id);
     if (had) had.push(e.name); else byId.set(id, [e.name]);
   }
@@ -1421,7 +1421,7 @@ function scan(dir) {
 }
 
 /**
- * Счётчик как в файле; нет файла — нули. text (t2059) — текст файла, из которого разобран счётчик: nextId сверяет с ним файл перед повтором записи.
+ * The counter as in the file; no file means zeros. text (t2059) is the file text the counter was parsed from: nextId checks the file against it before a write retry.
  * @param {string} dir @returns {{ obj: Record<string, any>, error: string, text?: string }}
  */
 function readCounter(dir) {
@@ -1436,7 +1436,7 @@ function readCounter(dir) {
   } catch (e) { return { obj: {}, error: `counter.json не читается: ${e instanceof Error ? e.message : e}` }; }
 }
 
-/** Самый большой номер вида среди имён файлов (и сломанных тоже: их номер уже занят). @param {Map<string, string[]>} byId @param {string} kind */
+/** The largest number of a kind among file names (broken ones too: their number is already taken). @param {Map<string, string[]>} byId @param {string} kind */
 function maxNum(byId, kind) {
   let n = 0;
   for (const id of byId.keys()) if (id[0] === kind) n = Math.max(n, Number(id.slice(1)));
@@ -1444,8 +1444,8 @@ function maxNum(byId, kind) {
 }
 
 /**
- * Вся доска проекта. Ошибки файлов — в errors, остальное читается.
- * opts.primed (t1711) — чтение сразу после await prime(): файлы, проверенные этим прогревом, без lstat.
+ * The whole project board. File errors go into errors, the rest is read.
+ * opts.primed (t1711) is a read right after await prime(): files checked by this warm-up go without lstat.
  * @param {string} project @param {{ primed?: boolean }} [opts] @returns {Board}
  */
 function read(project, opts = {}) {
@@ -1466,7 +1466,7 @@ function read(project, opts = {}) {
     todo.push([id[0], Number(id.slice(1)), names[0]]);
   }
   if (fs.existsSync(path.join(dir, 'passport.md'))) todo.push(['passport', 0, 'passport.md']);
-  // Язык доски (t1429) — до чтения карт: подписи полей на нём — поля. Ошибку чтения паспорта скажет его разбор ниже.
+  // The board language (t1429) goes before reading cards: field labels in it are fields. The passport read error will be told by its parse below.
   const lang = b.lang = boardLang(project);
   const seen = new Set();
   for (const [kind, num, name] of todo) {
@@ -1476,7 +1476,7 @@ function read(project, opts = {}) {
     /** @type {Array<{ file: string, reason: string }>} */
     let hidden = [];
     try {
-      // t1997: текст не нужен, когда разбор того же ключа есть: файл, чей текст выброшен из памяти, не читается.
+      // t1997: the text is not needed when a parse of the same key exists: a file whose text was thrown out of memory is not read.
       const got = readKeyed(file, trust, false);
       ({ r, hidden } = parsedOf(kind, num, name, file, got, lang));
       if (!('error' in r)) r = { ...r, item: copyItem(r.item) };
@@ -1489,9 +1489,9 @@ function read(project, opts = {}) {
     else if (kind === 'd') b.decisions.push(/** @type {Decision} */ (r.item));
     else b.passport = /** @type {Passport} */ (r.item);
   }
-  // Файлы, которых на доске больше нет, — прочь из разбора (t1711) и из TEXTS (t1997: её больше не чистит переполнение): память не растёт от удалённых карт.
+  // Files no longer on the board go out of the parse (t1711) and out of TEXTS (t1997: overflow no longer clears it): memory does not grow from deleted cards.
   for (const f of PARSED.keys()) if (!seen.has(f) && path.dirname(f) === dir) PARSED.delete(f);
-  // Из TEXTS — только файлы, которых нет на диске: ключ файла с неверным именем или парного номера нужен первому кругу слежения (seed), иначе он даст лишнее событие.
+  // From TEXTS only files not on disk: the key of a file with a wrong name or a paired number is needed by the first watch round (seed), otherwise it would give an extra event.
   const onDisk = (/** @type {string} */ n) => { const m = NAME_RE.exec(n); return m ? (byId.get(`${m[1]}${Number(m[2])}`) || []).includes(n) : wrong.includes(n); };
   for (const f of TEXTS.keys()) if (!seen.has(f) && path.dirname(f) === dir && !onDisk(path.basename(f))) drop(f);
   const c = readCounter(dir);
@@ -1501,7 +1501,7 @@ function read(project, opts = {}) {
   b.phases.sort(byNum); b.cards.sort(byNum); b.decisions.sort(byNum);
   const phases = new Map(b.phases.map((f) => [f.id, f]));
   const cards = new Set(b.cards.map((t) => t.id));
-  // Фазы, чей файл есть, но не прочитан (t709): их карта во «Входящих» с пометкой (lost), и перенос не ставит её на чужую фазу сам.
+  // Phases whose file exists but was not read (t709): their cards go to "Inbox" with a mark (lost), and a move does not put a card on a foreign phase by itself.
   const badF = new Set(b.errors.map((e) => NAME_RE.exec(e.file)).filter((m) => m && m[1] === 'f').map((m) => `f${Number(/** @type {RegExpExecArray} */ (m)[2])}`));
   for (const t of b.cards) {
     const f = t.phase ? phases.get(t.phase) : undefined;
@@ -1512,36 +1512,36 @@ function read(project, opts = {}) {
     if (f) f.cards.push(t.id); else b.inbox.push(t.id);
     for (const d of t.depends) if (!cards.has(d)) b.warnings.push({ file: t.file, reason: warnSay('зависит от {d}, а карты {d} нет', lang, { d }) });
   }
-  // t1002: from со ссылкой на запись, которой нет, — замечание: паттерн собран из неё, а прочитать её нельзя (файла нет или в нём ошибка).
+  // t1002: from with a link to a record that does not exist is a warning: the pattern is built from it, and it cannot be read (no file or an error in it).
   const decs = new Set(b.decisions.map((d) => d.id));
   for (const d of b.decisions) for (const r of d.from) if (!decs.has(r)) b.warnings.push({ file: d.file, reason: warnSay('from: {r} — записи {r} нет или её файл с ошибкой', lang, { r }) });
-  // t1691: заметку взяли в карту, а файл карты удалили (отмена — в Корзину) — заметка снова новая: take и drop работают, список её показывает.
-  // Файл карты есть, но с ошибкой, — карта жива: заметка остаётся взятой. Номер удалённой карты — в takenGone.
+  // t1691: a note was taken into a card and the card file was deleted (cancelled to the Recycle Bin): the note is new again: take and drop work, the list shows it.
+  // A card file exists but has an error: the card is alive, the note stays taken. The number of the deleted card is in takenGone.
   for (const d of b.decisions) if (d.type === 'заметка' && d.taken && !byId.has(d.taken)) { d.takenGone = d.taken; d.taken = ''; }
   b.alike = alike(b.cards, b.inbox, dir);
   return b;
 }
 
 /**
- * Слова заголовка для «похоже на» (t516): без регистра, «ё» как «е», без знаков. Короче трёх букв — прочь («в», «не», «к»),
- * длиннее пяти — первые пять: «доставке» и «доставка» — одно слово. Индексатора нет, сравнение простое. @param {string} s
+ * Title words for "similar to" (t516): case-insensitive, the Russian yo as ye, without punctuation. Shorter than three letters go away (short prepositions),
+ * longer than five: the first five: two forms of one word are the same word. There is no indexer, the comparison is simple. @param {string} s
  */
 const words = (s) => new Set((norm(s).match(/[\p{L}\p{N}]+/gu) || []).filter((w) => w.length > 2).map((w) => w.slice(0, 5)));
 /**
- * Заголовки «очень похожи», когда общих слов не меньше этой доли от всех разных слов двух заголовков.
- * «Тест корзины падает при пустом городе» и «Тест корзины падает при пустом адресе» — 5 из 7, похожи; одно общее слово из трёх-четырёх — нет.
+ * Titles are "very similar" when the shared words are no fewer than this share of all different words of the two titles.
+ * "The cart test fails with an empty city" and "The cart test fails with an empty address" are 5 of 7, similar; one shared word of three or four is not.
  */
 const ALIKE = 0.6;
 /** @typedef {{ ws: Set<string>, nt: string }} TitleWords */
 /**
- * Слова и norm заголовков по доскам (t1701, t2014): папка доски → заголовок → слова. alike на каждом чтении разбирал 1000+ заголовков заново (~30 мс).
- * t2014: у каждой доски своя память, без общего предела. Раньше общий предел — 5000 заголовков на все окна — чистил память целиком,
- * и на доске больше 5000 разных заголовков (или на двух досках вместе) каждый круг сверки разбирал все заголовки заново.
- * Рост памяти держит alike: после расчёта у доски остаются только заголовки её нынешних карт. Доска уходит из памяти — уходят и её слова (forget).
+ * Words and norm of titles by boards (t1701, t2014): board folder → title → words. alike at every read parsed 1000+ titles anew (~30 ms).
+ * t2014: each board has its own memory, with no shared limit. Before, a shared limit of 5000 titles for all windows cleared the memory whole,
+ * and on a board of more than 5000 different titles (or on two boards together) every check round parsed all titles anew.
+ * The memory growth is held by alike: after a count only the titles of the board current cards stay. A board leaves memory and its words leave too (forget).
  * @type {Map<string, Map<string, TitleWords>>}
  */
 const TITLES = new Map();
-/** Слова заголовка t доски slot: из памяти доски или разбор с записью в неё. @param {string} slot @param {string} t @returns {TitleWords} */
+/** The words of title t of board slot: from the board memory or a parse written into it. @param {string} slot @param {string} t @returns {TitleWords} */
 function titleOf(slot, t) {
   let m = TITLES.get(slot);
   if (!m) { m = new Map(); TITLES.set(slot, m); trimSlots(TITLES); }
@@ -1549,7 +1549,7 @@ function titleOf(slot, t) {
   if (!v) { v = { ws: words(t), nt: norm(t) }; m.set(t, v); }
   return v;
 }
-/** Памяти по доскам не больше BOARDS_MAX + 1 (папки досок и слот без папки): самая давняя — прочь. @param {Map<string, unknown>} m */
+/** Memory per board is no more than BOARDS_MAX + 1 (board folders and a slot without a folder): the oldest goes away. @param {Map<string, unknown>} m */
 function trimSlots(m) {
   for (const old of m.keys()) {
     if (m.size <= BOARDS_MAX + 1) break;
@@ -1557,19 +1557,19 @@ function trimSlots(m) {
   }
 }
 /**
- * Для карт ids — самая похожая другая карта доски: в фазе, во «Входящих», готовая — все (дубль готовой карты тоже дубль).
- * Одинаковая доля — меньший номер: карты отсортированы по номеру. slot (t1997) — папка доски: у каждой доски свой последний ответ.
- * t2014: карта ids сравнивается не со всеми картами доски, а только с теми, у кого есть общее слово из её самых редких слов
- * (или тот же заголовок целиком). Раньше расчёт рос как квадрат числа карт: 284 карты «Входящих» × 8935 карт — 1,3 с на каждом пересчёте.
- * Ответ прежний: доля — той же формулой, ничья — меньшая позиция в cards.
+ * For cards ids: the most similar other card of the board: in a phase, in "Inbox", done: all of them (a duplicate of a done card is a duplicate too).
+ * The same share: the smaller number: cards are sorted by number. slot (t1997) is the board folder: every board has its own last answer.
+ * t2014: a card of ids is compared not with all board cards but only with those that share one of its rarest words
+ * (or have the same whole title). Before, the count grew as the square of the card number: 284 "Inbox" cards × 8935 cards took 1.3 s at every recount.
+ * The answer is the same: the share by the same formula, a tie goes to the smaller position in cards.
  * @param {Card[]} cards @param {string[]} ids @param {string} [slot] @returns {Record<string, string>}
  */
 function alike(cards, ids, slot = '') {
-  // t1701: те же заголовки и те же карты для сравнения — тот же ответ: правка «Что сделано» заголовков не меняет.
+  // t1701: the same titles and the same cards to compare give the same answer: an edit of "What was done" does not change titles.
   const key = `${ids.join(',')}\n${cards.map((c) => `${c.id}\t${c.title}`).join('\n')}`;
   const last = ALIKE_LAST.get(slot);
   if (last && last.key === key) return { ...last.out };
-  // t2014: слова — из памяти доски; после расчёта в ней только заголовки нынешних карт (переименованные и удалённые уходят).
+  // t2014: words come from the board memory; after the count only the titles of current cards stay in it (renamed and deleted ones go away).
   const was = TITLES.get(slot);
   /** @type {Map<string, TitleWords>} */
   const held = new Map();
@@ -1577,10 +1577,10 @@ function alike(cards, ids, slot = '') {
   TITLES.delete(slot);
   TITLES.set(slot, held);
   trimSlots(TITLES);
-  // Слова карты — по номеру, как раньше: у двух карт с одним номером обе берут слова последней.
+  // Card words are by number, as before: of two cards with one number both take the words of the last.
   const byId = new Map(cards.map((c) => [c.id, /** @type {TitleWords} */ (held.get(c.title))]));
   const of = cards.map((c) => /** @type {TitleWords} */ (byId.get(c.id)));
-  // Индексы: слово → позиции карт с ним; заголовок целиком (norm) → позиции. Позиции в списках идут по возрастанию.
+  // Indexes: word → positions of cards with it; the whole title (norm) → positions. Positions in the lists go in ascending order.
   /** @type {Map<string, number[]>} */
   const byWord = new Map();
   /** @type {Map<string, number[]>} */
@@ -1591,16 +1591,16 @@ function alike(cards, ids, slot = '') {
   });
   /** @type {Record<string, string>} */
   const out = {};
-  // Отметка «карта уже в кандидатах» — номер карты ids в массиве, а не Set на каждую карту.
+  // The mark "the card is already among candidates" is the number of card ids in an array, not a Set per card.
   const mark = new Int32Array(cards.length).fill(-1);
   ids.forEach((id, q) => {
     const me = byId.get(id);
     const a = me ? me.ws : new Set();
     const nta = me ? me.nt : '';
-    // Доля n / (|a| + |z| − n) не больше min(|a|, |z|) / max(|a|, |z|): при доле не меньше ALIKE общих слов n не меньше ALIKE·|a|,
-    // и карта без любого из (|a| − need + 1) слов a похожей быть не может. Берём самые редкие слова — их списки короче.
-    // По той же причине |z| — от ALIKE·|a| до |a| / ALIKE. Запас 1e-9 — на дробную арифметику: лишний кандидат ответа не меняет,
-    // доля считается прежней формулой.
+    // The share n / (|a| + |z| − n) is no more than min(|a|, |z|) / max(|a|, |z|): with a share of at least ALIKE the shared words n are at least ALIKE·|a|,
+    // and a card without any of the (|a| − need + 1) words of a cannot be similar. We take the rarest words: their lists are shorter.
+    // For the same reason |z| is from ALIKE·|a| to |a| / ALIKE. The 1e-9 margin is for fractional arithmetic: an extra candidate does not change the answer,
+    // the share is counted by the old formula.
     const need = Math.max(1, Math.ceil(ALIKE * a.size - 1e-9));
     const lo = ALIKE * a.size - 1e-9, hi = a.size / ALIKE + 1e-9;
     const rare = [...a].sort((x, y) => /** @type {number[]} */ (byWord.get(x)).length - /** @type {number[]} */ (byWord.get(y)).length).slice(0, a.size - need + 1);
@@ -1614,8 +1614,8 @@ function alike(cards, ids, slot = '') {
         if (zs >= lo && zs <= hi) cand.push(j);
       }
     }
-    // Заголовок из одних коротких слов («Не то») слов не даёт — совпадение текста целиком всё равно «похоже».
-    // Тот же norm — те же слова и то же их число: такая карта, если уже отмечена, уже в кандидатах.
+    // A title of only short words ("Not that") gives no words: a whole-text match is still "similar".
+    // The same norm means the same words and the same number of them: such a card, if already marked, is already among candidates.
     if (nta) for (const j of byNt.get(nta) || []) if (mark[j] !== q) { mark[j] = q; cand.push(j); }
     cand.sort((x, y) => x - y);
     let best = 0;
@@ -1635,13 +1635,13 @@ function alike(cards, ids, slot = '') {
   return { ...out };
 }
 /**
- * Последний ответ alike (t1701): ключ — список ids, номера и заголовки карт. t1997: по доскам — один общий ответ на все окна
- * сбрасывался, когда сверялись два окна по очереди, и каждое чтение сравнивало карты заново: ~50 мс на двух досках по 3000 файлов.
+ * The last alike answer (t1701): the key is the list of ids, the numbers and titles of cards. t1997: by boards: one shared answer for all windows
+ * was reset when two windows checked in turn, and every read compared cards anew: ~50 ms on two boards of 3000 files.
  * @type {Map<string, { key: string, out: Record<string, string> }>}
  */
 const ALIKE_LAST = new Map();
 
-/** Файл по ссылке t12, f1, d3, passport: имя на диске (t09.md для t9) или новое. @param {string} project @param {string} ref */
+/** The file by reference t12, f1, d3, passport: the name on disk (t09.md for t9) or a new one. @param {string} project @param {string} ref */
 function locate(project, ref) {
   if (typeof ref !== 'string' || !REF_RE.test(ref)) throw new Error(`неверная ссылка «${ref}»: нужно passport, t<N>, f<N> или d<N>`);
   const dir = root(project);
@@ -1655,8 +1655,8 @@ function locate(project, ref) {
 }
 
 /**
- * t1711: свой записанный файл — в память прогрева с новым ключом и тем же номером прогрева: read({ primed }) видит записанное,
- * а первый круг слежения (seed) не принимает свою запись за чужую правку. Не вышло — запись прочь, read() проверит файл сам.
+ * t1711: an own written file goes into the warm-up memory with a new key and the same warm-up number: read({ primed }) sees what was written,
+ * and the first watch round (seed) does not take an own write for a foreign edit. If it did not work, the entry goes away, read() will check the file itself.
  * @param {string} file @param {string} text
  */
 function remember(file, text) {
@@ -1670,14 +1670,14 @@ function remember(file, text) {
 const SAVE_TRIES = 3;
 const SAVE_PAUSE_MS = 150;
 /**
- * Запись через временный файл рядом (t1196, d207 г, d219). Имя случайное и файл создаётся с wx: подложенная ссылка на предсказуемое имя
- * не уведёт запись наружу, чужой файл не затрётся. Rename — до 3 раз с паузой (на Windows редактор или антивирус держат файл долю секунды).
- * Прямой записи в файл карты нет: при падении в эти миллисекунды остались бы полфайла, а жёсткая ссылка на карту унесла бы запись наружу.
- * Не вышло — ошибка (окно оставляет введённое на месте), временный файл убран.
- * t2000: old — текст файла, из которого собран text. Файл был занят — его в этот миг мог писать агент. Перед каждым повтором файл
- * сверяется с old: другой или пропал — не пишем, бросаем «файл поменяли во время записи», вызвавший перечитает файл. Не прочитался
- * (занят) — попытка уходит без rename: вслепую не пишем. Сверка и rename — одним синхронным куском после паузы, как в grader.js (t1889).
- * t2100: сверка и перед первой попыткой — файл мог поменяться между чтением и записью (миллисекунды); чтение маленькое, паузы нет. Без old — сверки нет.
+ * A write through a temp file next to it (t1196, d207 g, d219). The name is random and the file is created with wx: a link planted on a predictable name
+ * will not lead the write outside, a foreign file will not be overwritten. Rename up to 3 times with a pause (on Windows an editor or antivirus holds the file for a fraction of a second).
+ * There is no direct write into a card file: a crash in those milliseconds would leave half a file, and a hard link to the card would carry the write outside.
+ * If it did not work, an error (the window leaves the typed text in place), the temp file is removed.
+ * t2000: old is the file text that text was built from. The file was busy: an agent could have been writing it at that moment. Before every retry the file
+ * is checked against old: if it is different or gone, we do not write and throw "the file was changed during the write", and the caller rereads the file. If it did not read
+ * (busy), the attempt goes without rename: we do not write blind. The check and rename are one synchronous piece after the pause, as in grader.js (t1889).
+ * t2100: the check also before the first attempt: the file could have changed between the read and the write (milliseconds); the read is small, there is no pause. Without old there is no check.
  * @param {string} file @param {string} text @param {string} [old]
  */
 function save(file, text, old) {
@@ -1699,8 +1699,8 @@ function save(file, text, old) {
         if (e && ['EBUSY', 'EPERM', 'EACCES'].includes(/** @type {any} */ (e).code)) { last = e; if (i < SAVE_TRIES - 1) pause(); continue; }
       }
       if (now !== old) {
-        try { fs.unlinkSync(tmp); } catch { /* временного файла уже нет */ }
-        // code — для повтора с пересчётом (nextId, t2059): текст ошибки для человека, по нему не узнают.
+        try { fs.unlinkSync(tmp); } catch { /* the temp file is already gone */ }
+        // code is for a retry with a recount (nextId, t2059): the error text is for a person, it is not recognized by it.
         throw Object.assign(new Error(`файл поменяли во время записи (${path.basename(file)}): правка не записана — перечитайте файл и повторите`), { code: 'KERMACH_CHANGED' });
       }
     }
@@ -1709,11 +1709,11 @@ function save(file, text, old) {
       if (i < SAVE_TRIES - 1) pause();
     }
   }
-  try { fs.unlinkSync(tmp); } catch { /* временного файла уже нет */ }
+  try { fs.unlinkSync(tmp); } catch { /* the temp file is already gone */ }
   throw new Error(`файл ${path.basename(file)} не записан (занят другой программой?): ${(last && /** @type {any} */ (last).message) || last}`);
 }
 
-/** Значение шапки строкой. @param {unknown} v */
+/** A header value as a string. @param {unknown} v */
 function headValue(v) {
   if (Array.isArray(v)) return `[${v.map(String).join(', ')}]`;
   const s = v === undefined || v === null ? '' : String(v);
@@ -1721,23 +1721,23 @@ function headValue(v) {
   return s;
 }
 
-/** Строки поля, как они лягут в файл: строки блока ``` как есть, остальные без пробелов по краям, пустые вне блока — прочь. @param {unknown} v */
+/** Field lines as they will lie in the file: lines of a ``` block as they are, the others without edge spaces, empty ones outside a block removed. @param {unknown} v */
 function bodyLs(v) {
   const raw = String(v === undefined || v === null ? '' : v).split(/\r?\n/);
   const rc = codeMask(raw);
   return raw.map((l, i) => (rc[i] ? l : l.trim())).filter((l, i) => l || rc[i]);
 }
 /**
- * Значение поля для сравнения — то, что прочтётся после записи (t621): отступ и пустая строка в блоке ``` — правка, пробелы в конце вне блока — нет.
- * Одиночный \r — как \n: поле ввода само делает из него \n, и нетронутое поле иначе считалось бы правкой (t636, как раздел паспорта в t600). В запись \r так и уходит. @param {unknown} v
+ * The field value for comparison is what will be read after writing (t621): an indent and an empty line in a ``` block are an edit, trailing spaces outside a block are not.
+ * A lone \r is like \n: the input field itself turns it into \n, and an untouched field would otherwise count as an edit (t636, like the passport section in t600). \r goes into the write so. @param {unknown} v
  */
 const sameField = (v) => fieldValue(bodyLs(String(v === undefined || v === null ? '' : v).replace(/\r\n?/g, '\n')).join('\n'));
 
 /**
- * Строки значения поля тела, как они лягут в файл: без пустых и пробелов по краям, пустое — прочерк.
- * Строки блока кода ``` — как есть, с отступом и пустыми (t617): «# тесты» в блоке ```bash — не новое поле.
- * code: 'heading' — строка вне блока читалась бы как новое поле или заголовок; 'fence' — блок ``` не закрыт. Проверка — по тем строкам, что уйдут в файл.
- * @param {unknown} v @param {Record<string, string>} fields @param {string} [lang] язык доски @returns {{ ls: string[], code: string, line: string }}
+ * Lines of a body field value as they will lie in the file: without empty lines and edge spaces, an empty one is a dash.
+ * Lines of a ``` code block are as they are, with indent and empty ones (t617): "# tests" in a ```bash block is not a new field.
+ * code: 'heading' means a line outside a block would be read as a new field or heading; 'fence' means a ``` block is not closed. The check is on the lines that go into the file.
+ * @param {unknown} v @param {Record<string, string>} fields @param {string} [lang] the board language @returns {{ ls: string[], code: string, line: string }}
  */
 function bodyText(v, fields, lang = '') {
   const ls = bodyLs(v);
@@ -1749,19 +1749,19 @@ function bodyText(v, fields, lang = '') {
   return { ls: ls.length ? ls : ['—'], code: '', line: '' };
 }
 
-/** Строки значения поля; ошибка — отказ с code для окна. @param {unknown} v @param {Record<string, string>} fields @param {string} [key] @param {string} [lang] */
+/** Field value lines; an error is a refusal with code for the window. @param {unknown} v @param {Record<string, string>} fields @param {string} [key] @param {string} [lang] */
 function bodyLines(v, fields, key = '', lang = '') {
   const r = bodyText(v, fields, lang);
   if (r.code) throw refuse({ [r.code]: [key] }, r.line);
   return r.ls;
 }
 
-/** Строки поля в файле: подпись и первая строка значения; блок кода ``` начинается с новой строки — после подписи ограждение не работает. @param {string} title @param {string[]} ls */
+/** Field lines in the file: the label and the first value line; a ``` code block starts on a new line: after a label the fence does not work. @param {string} title @param {string[]} ls */
 const fieldHead = (title, ls) => (FENCE.test(ls[0]) ? [`${title}:`, ...ls] : [`${title}: ${ls[0]}`, ...ls.slice(1)]);
 
 /**
- * Текст раздела паспорта, как он ляжет в файл: пустые строки по краям — прочь, отступ первой строки остаётся (t616).
- * code: 'heading' — # или ## вне блока кода, 'fence' — блок ``` не закрыт (сцепился бы с блоком соседнего раздела, t607).
+ * A passport section text as it will lie in the file: empty lines at the edges go away, the indent of the first line stays (t616).
+ * code: 'heading' means # or ## outside a code block, 'fence' means a ``` block is not closed (it would join the block of a neighbor section, t607).
  * @param {unknown} value @returns {{ v: string, code: string }}
  */
 function secText(value) {
@@ -1773,7 +1773,7 @@ function secText(value) {
   return { v, code: '' };
 }
 
-/** Тексты отказов по code — для журнала; окно пишет свои по code на языке программы. */
+/** Refusal texts by code, for the journal; the window writes its own by code in the program language. */
 const REFUSE = {
   heading: 'вне блока кода ``` строка читалась бы как заголовок или новое поле',
   fence: 'блок кода ``` не закрыт',
@@ -1781,8 +1781,8 @@ const REFUSE = {
   boxed: 'это место в файле только внутри блока кода ``` — если это не образец, уберите ``` вокруг',
 };
 /**
- * Отказ записи, который окно объясняет своими словами (t607): problems — все плохие поля по code (t615), code и field — первые.
- * @param {Record<string, string[]>} bad code → ключи полей @param {string} [line] строка, на которой споткнулись
+ * A write refusal that the window explains in own words (t607): problems are all bad fields by code (t615), code and field are the first.
+ * @param {Record<string, string[]>} bad code → field keys @param {string} [line] the line where it stumbled
  */
 function refuse(bad, line = '') {
   const problems = Object.entries(bad).map(([code, fields]) => ({ code, fields }));
@@ -1790,17 +1790,17 @@ function refuse(bad, line = '') {
   return Object.assign(new Error(`${msg}${line ? ` (строка «${line.trim().slice(0, 40)}»)` : ''}`), { code: problems[0].code, field: problems[0].fields[0], problems });
 }
 
-/** Заменить del строк с номера at на ins; у новых строк конец eol, у остальных — свой (t638). @param {Parsed} p @param {number} at @param {number} del @param {string[]} ins */
+/** Replace del lines from number at with ins; new lines end with eol, the others with their own (t638). @param {Parsed} p @param {number} at @param {number} del @param {string[]} ins */
 function put(p, at, del, ins) {
   p.lines.splice(at, del, ...ins);
   p.ends.splice(at, del, ...ins.map(() => p.eol));
 }
-/** Текст файла: каждая строка со своим концом, у последней конца нет. @param {Parsed} p */
+/** The file text: each line with its own ending, the last has none. @param {Parsed} p */
 const joined = (p) => p.bom + p.lines.map((l, i) => (i < p.lines.length - 1 ? l + (p.ends[i] || p.eol) : l)).join('');
 
 /**
- * Поданные агенту записи (t1008): served: карты пополняется — прежние номера остаются, новые дописываются в конец, в порядке подачи.
- * Ничего нового — файл не пишется. Файл читается заново здесь и в update: used:, которое агент вписал после открытия вкладки, не теряется.
+ * Records given to the agent (t1008): the served: of a card is topped up: earlier numbers stay, new ones are appended to the end, in the order of giving.
+ * If nothing is new, the file is not written. The file is read anew here and in update: a used: that an agent wrote after the tab opened is not lost.
  * @param {string} project @param {string} ref @param {string[]} ids
  */
 function addServed(project, ref, ids) {
@@ -1815,13 +1815,13 @@ function addServed(project, ref, ids) {
 }
 
 /**
- * Правка полей одного файла. Меняются только строки этих полей.
- * changes: ключи шапки (status, phase, health…), поля тела (what, goal, criteria…), разделы паспорта (transport…), title.
- * criteria — список { text, done }. Возвращает новый предмет после разбора.
+ * An edit of the fields of one file. Only the lines of these fields change.
+ * changes: header keys (status, phase, health…), body fields (what, goal, criteria…), passport sections (transport…), title.
+ * criteria is a list { text, done }. Returns the new item after parsing.
  * @param {string} project @param {string} ref @param {Record<string, unknown>} changes
  */
 function update(project, ref, changes) {
-  // t2100: файл поменяли между чтением и записью (save бросил KERMACH_CHANGED) — перечитываем и накладываем правку заново, до 3 раз.
+  // t2100: the file was changed between the read and the write (save threw KERMACH_CHANGED): reread and apply the edit anew, up to 3 times.
   for (let i = 0; ; i++) {
     try { return updateOnce(project, ref, changes); } catch (e) {
       if (!e || /** @type {any} */ (e).code !== 'KERMACH_CHANGED' || i >= 2) throw e;
@@ -1829,23 +1829,23 @@ function update(project, ref, changes) {
   }
 }
 
-/** Одна попытка update: чтение, правка, запись со сверкой. @param {string} project @param {string} ref @param {Record<string, unknown>} changes */
+/** One update attempt: read, edit, a write with a check. @param {string} project @param {string} ref @param {Record<string, unknown>} changes */
 function updateOnce(project, ref, changes) {
   const { kind, num, file } = locate(project, ref);
   if (!fs.existsSync(file)) throw new Error(`нет файла ${path.basename(file)}`);
   const old = readSmall(file);
-  // Язык доски (t1429): новые подписи и значения шапки пишутся на нём; у паспорта — из его же текста, правка lang: меняет его только для следующей записи.
+  // The board language (t1429): new labels and header values are written in it; for the passport it is from its own text, an edit of lang: changes it only for the next write.
   const lang = kind === 'passport' ? langOfText(old) : boardLang(project);
   const before = item(kind, num, path.basename(file), old, lang);
   if ('error' in before) throw new Error(`файл с ошибкой не правим: ${before.error}`);
   const p = parse(old);
   const lines = p.lines;
   const fields = kind === 't' ? CARD_FIELDS : kind === 'f' ? PHASE_FIELDS : {};
-  // Все поля проверяем до правки: отказ называет каждое плохое поле, а не первое (t615). Поле, спрятанное ``` без пары, не дописываем вторым (t614).
+  // We check all fields before the edit: a refusal names every bad field, not the first (t615). A field hidden by an unpaired ``` is not appended as a second one (t614).
   /** @type {Record<string, string[]>} */
   const bad = {};
   const hid = hiddenKeys(kind, p, lang);
-  // ``` без пары (t614) или в паре вокруг раздела (t622): окно объясняет по-разному.
+  // A ``` without a pair (t614) or in a pair around a section (t622): the window explains differently.
   const boxed = looseFence(p) ? 'hidden' : 'boxed';
   const has = kind === 'passport' ? sections(p, lang) : spans(p, fields, lang);
   for (const [key, value] of Object.entries(changes)) {
@@ -1854,7 +1854,7 @@ function updateOnce(project, ref, changes) {
     if (c) (bad[c] = bad[c] || []).push(key);
   }
   if (Object.keys(bad).length) throw refuse(bad);
-  /** Что должно прочитаться после записи: поле → значение. @type {Record<string, string>} */
+  /** What should be read after writing: field → value. @type {Record<string, string>} */
   const want = {};
   for (const [key, value] of Object.entries(changes)) {
     if (key === 'id') throw new Error('номер не меняется');
@@ -1870,7 +1870,7 @@ function updateOnce(project, ref, changes) {
       if (h) lines[h.line] = line;
       else if (p.head) put(p, p.headEnd - 1, 0, [line]);
       else {
-        // Файл без шапки (паспорт из образца, lang: t1429): шапку заводим, а не вставляем строку перед последней строкой файла.
+        // A file without a header (a passport from a sample, lang: t1429): we create the header, not insert a line before the last line of the file.
         put(p, 0, 0, ['---', line, '---']);
         p.head = [{ key, value: v, line: 1 }];
         p.headEnd = 3;
@@ -1882,10 +1882,10 @@ function updateOnce(project, ref, changes) {
       if (key !== 'criteria') want[key] = fieldValue(ls.join('\n'));
       const sp = spans(p, fields, lang)[key];
       const first = key === 'criteria' ? [`${say(fields[key], lang)}:`, ...ls] : fieldHead(say(fields[key], lang), ls);
-      // Признаков столько же, сколько в файле (щелчок по одному, t513) — меняем только строки, где признак другой; «* [X]» и строки без признака остаются как были.
-      if (key === 'criteria' && sp && markCriteria(p, sp, /** @type {any[]} */ (value))) { /* строки уже на месте */ }
+      // There are as many signs as in the file (a click on one, t513): we change only the lines where the sign is different; "* [X]" and lines without a sign stay as they were.
+      if (key === 'criteria' && sp && markCriteria(p, sp, /** @type {any[]} */ (value))) { /* the lines are already in place */ }
       else if (sp) {
-        // Подпись оставляем как написал человек (регистр), меняем только текст после двоеточия.
+        // The label is left as the person wrote it (case), only the text after the colon changes.
         first[0] = first[0].replace(/^[^:]*:/, lines[sp.start].slice(0, lines[sp.start].indexOf(':') + 1));
         put(p, sp.start, sp.end - sp.start, first);
       } else {
@@ -1895,13 +1895,13 @@ function updateOnce(project, ref, changes) {
         put(p, at, 0, first);
       }
     } else if (kind === 'passport' && Object.hasOwn(PASSPORT, key)) {
-      // Заголовки внутри блока кода — текст раздела (t607); незакрытый ``` и заголовки вне блока отклонены выше.
+      // Headings inside a code block are section text (t607); an unclosed ``` and headings outside a block were rejected above.
       const { v } = secText(value);
       want[key] = v;
       const s = sections(p, lang)[key];
       const ls = v ? v.split('\n') : [];
       if (s) {
-        // Заменяем строки между пустыми строками после заголовка и хвостом пустых строк раздела: отступы остаются.
+        // We replace the lines between the empty lines after the heading and the tail of empty section lines: the indents stay.
         let end = s.end;
         while (end > s.start + 1 && !lines[end - 1].trim()) end--;
         let from = s.start + 1;
@@ -1917,28 +1917,28 @@ function updateOnce(project, ref, changes) {
   const text = joined(p);
   const after = item(kind, num, path.basename(file), text, lang);
   if ('error' in after) throw new Error(`правка не принята: ${after.error}`);
-  // Записанное читается тем же текстом. Иначе ``` без пары выше в файле взяла бы в пару ограждение нового блока — не пишем.
+  // What was written is read with the same text. Otherwise a ``` without a pair above in the file would pair with the fence of the new block: we do not write.
   const got = kind === 'passport' ? sections(p, lang) : spans(p, fields, lang);
   const off = Object.keys(want).filter((k) => (got[k] ? (kind === 'passport' ? got[k].value : fieldValue(got[k].value)) : '') !== want[k]);
   if (off.length) throw refuse({ hidden: off });
   const wrote = text !== old;
-  // t2000: old — сверка перед повтором rename: агент записал карту, пока она была занята, — его правку не затираем, бросаем.
+  // t2000: old is the check before a rename retry: an agent wrote the card while it was busy, so we do not overwrite its edit, we throw.
   if (wrote) save(file, text, old);
-  // t1163: карту из дела закрыли — дело «Дел» отмечается сделанным само (ДЕЛА-устройство.md, пункт д). Сбой «Дел» правку карты не отменяет.
+  // t1163: a card from a task was closed: the "Tasks" task is marked done itself (the tasks-design document, item d). A "Tasks" failure does not cancel the card edit.
   if (kind === 't' && 'from' in after.item && after.item.from && after.item.status === 'готово' && 'status' in changes) {
-    try { require('../tasks/store').syncCards(project); } catch { /* дело поправится при следующем чтении окна «Дела» */ }
+    try { require('../tasks/store').syncCards(project); } catch { /* the task will be fixed at the next read of the "Tasks" window */ }
   }
-  // saved — файл правда изменился: журнал плагина не пишет «сохранено» без записи (t1196, d228). Не перечислимое — в окно не уходит.
+  // saved means the file really changed: the plugin journal does not write "saved" without a write (t1196, d228). It is not enumerable: it does not go to the window.
   Object.defineProperty(after.item, 'saved', { value: wrote, enumerable: false });
   return after.item;
 }
 
-/** Строка «<заголовок> (dN):» — начало текста, дописанного объединением (merge). */
+/** The line "<title> (dN):" is the start of the text appended by a merge. */
 const MERGED = /^.+ \(d\d+\):$/;
 /**
- * Общий раздел, а не одна причина (t835): запись не про одну карту (пусто в card, в заголовке нет ни t<N>, ни даты ДД.ММ),
- * а в своём тексте, до дописанного объединением, три строки и больше и ни одной «Причина:» — несколько фактов под одним названием
- * («Мелочи», «Снимки окон (этап 3)»). На доске t920 таких три: d4, d5, d14. Похожим его не помечают и не объединяют.
+ * A shared section, not one cause (t835): the record is not about one card (empty card, no t<N> or DD.MM date in the title),
+ * and in its own text, before what a merge appended, there are three lines or more and no "Cause:": several facts under one name
+ * ("Odds and ends", "Window snapshots (stage 3)"). On board t920 there are three such: d4, d5, d14. It is not marked as similar and not merged.
  * @param {Decision} d
  */
 function section(d) {
@@ -1950,17 +1950,17 @@ function section(d) {
 }
 
 /**
- * Объединить повтор с более старой записью (t835, кнопка «объединить» в окне — программа сама не сливает).
- * В старую: repeats — карта повтора (поле card или номера t<N> из заголовка) и его repeats; files — объединение;
- * в конец тела — заголовок повтора с его номером и весь его текст. Файл повтора убирает remove: всё, что в нём было по делу, уже в старой.
- * retitle(старый заголовок, заголовок повтора) — новый заголовок старой: в него дописывается обстоятельство повтора (t922: +1 попадание подбора).
- * Общий раздел (section) не объединяется ни как повтор, ни как старая: t922 — склейка с ним снимает попадания.
- * remove(файл повтора) — по умолчанию удалить; окно передаёт свою и кладёт файл в Корзину (t1032): шапка повтора (how, date, agent, until)
- * в старую не переходит, ошибочное объединение откатывается возвратом файла из Корзины.
- * @param {string} project @param {string} from повтор d<N> @param {string} into старая запись d<N>
+ * Merge a repeat into an older record (t835, the "merge" window button: the program does not merge by itself).
+ * Into the old one: repeats is the repeat card (the card field or t<N> numbers from the title) and its repeats; files is the union;
+ * to the end of the body: the repeat title with its number and its whole text. The repeat file is removed by remove: all that was useful in it is already in the old one.
+ * retitle(old title, repeat title) is the new title of the old one: the repeat circumstance is appended to it (t922: +1 selection hit).
+ * A shared section is merged neither as a repeat nor as an old one: t922: a merge with it removes hits.
+ * remove(repeat file) deletes by default; the window passes its own and puts the file into the Recycle Bin (t1032): the repeat header (how, date, agent, until)
+ * does not move to the old one, and a wrong merge is rolled back by returning the file from the Recycle Bin.
+ * @param {string} project @param {string} from the repeat d<N> @param {string} into the old record d<N>
  * @param {(old: string, rep: string) => string} [retitle]
  * @param {(file: string) => void} [remove]
- * @returns {Decision & { repointed: string[] }} repointed — паттерны, в from которых повтор заменён старой (t1014)
+ * @returns {Decision & { repointed: string[] }} repointed are the patterns whose from had the repeat replaced by the old one (t1014)
  */
 function merge(project, from, into, retitle, remove = fs.unlinkSync) {
   if (![from, into].every((r) => /^d\d+$/.test(String(r))) || from === into) throw new Error('объединяются две разные записи d<N>');
@@ -1978,17 +1978,17 @@ function merge(project, from, into, retitle, remove = fs.unlinkSync) {
   const own = new Set(cards(dst.d));
   const repeats = [...new Set([...dst.d.repeats, ...cards(src.d), ...src.d.repeats])].filter((c) => !own.has(c));
   const files = [...new Set([...dst.d.files, ...src.d.files])];
-  // stack повтора — только имена, которых у старой нет: woodmart рядом с woodmart@8.1 не дописываем.
+  // The stack of a repeat is only names the old one lacks: woodmart next to woodmart@8.1 is not appended.
   const named = (/** @type {string} */ s) => s.replace(/^(@?[^@]*)@.*$/, '$1');
   const stack = [...dst.d.stack, ...src.d.stack.filter((s, i, a) => a.indexOf(s) === i && !dst.d.stack.some((x) => named(x) === named(s)))];
-  // «Не похоже» повтора (t969) переходит к старой: та же причина не похожа на те же записи.
+  // The "not similar" of a repeat (t969) moves to the old one: the same cause is not similar to the same records.
   const differs = [...new Set([...dst.d.differs, ...src.d.differs])].filter((r) => r !== dst.d.id);
-  // t989: отзыв «неверна» повтора переходит к старой вместе со строкой «Неверно (tN): …» в теле — иначе неверная причина снова в подборе.
-  // Берём список из шапки как есть: отметка без строки причины тоже сохраняется, как в файле.
+  // t989: the "wrong" review of a repeat moves to the old one together with the "Wrong (tN): …" line in the body, otherwise the wrong cause is in the selection again.
+  // We take the header list as is: a mark without a reason line is kept too, as in the file.
   const rawWrong = (/** @type {string} */ text) => list(blank(((parse(text).head || []).find((x) => x.key === 'wrong') || { value: '' }).value));
   const wrongOld = rawWrong(dst.text);
   const wrong = [...new Set([...wrongOld, ...rawWrong(src.text)])];
-  // t1014: паттерн объединяется только с паттерном; from старого — объединение обоих, повтор в нём заменён старой, сама старая не входит.
+  // t1014: a pattern is merged only with a pattern; the from of the old one is the union of both, the repeat in it is replaced by the old one, the old one itself is not included.
   const isP = (/** @type {Decision} */ d) => d.type === 'паттерн';
   if (isP(src.d) !== isP(dst.d)) throw new Error(`${isP(src.d) ? from : into} — паттерн, ${isP(src.d) ? into : from} — нет: паттерн объединяют только с паттерном`);
   const relink = (/** @type {string[]} */ l, /** @type {string} */ self) => [...new Set(l.map((r) => (r === src.d.id ? dst.d.id : r)))].filter((r) => r !== self);
@@ -2001,11 +2001,11 @@ function merge(project, from, into, retitle, remove = fs.unlinkSync) {
     if (h) p.lines[h.line] = `${key}: ${headValue(v)}`; else put(p, p.headEnd - 1, 0, [`${key}: ${headValue(v)}`]);
     Object.assign(p, parse(joined(p)));
   }
-  // Строка «<заголовок> (dN):» уже есть — прошлый заход дописал тело, но не удалил файл: второй раз тело не дописываем.
+  // The line "<title> (dN):" is already there: the previous pass appended the body but did not delete the file: a second time we do not append the body.
   const mark = `${src.d.title} (${src.d.id}):`;
   if (!p.lines.some((l) => l.trim() === mark)) {
-    // t988: тело повтора — перед «## Переносимый вывод», иначе оно становится частью раздела; раздел повтора — в конец раздела старой.
-    // Раздел ищем ниже строки «# …», как item: выше заголовка он — не раздел записи.
+    // t988: the repeat body goes before "## Portable conclusion", otherwise it becomes part of the section; the repeat section goes to the end of the old section.
+    // The section is searched below the "# …" line, as in item: above the heading it is not a record section.
     const from = titleLine(p) + 1 || p.headEnd;
     const first = portSpans(p.lines, from)[0];
     const stop = first ? first.start : p.lines.length;
@@ -2025,10 +2025,10 @@ function merge(project, from, into, retitle, remove = fs.unlinkSync) {
   const text = joined(p);
   const after = item('d', dst.d.num, path.basename(dst.file), text);
   if ('error' in after) throw new Error(`объединение не принято: ${after.error}`);
-  // t2011: dst.text — сверка перед повтором rename (как update, t2000): старую запись правили, пока она была занята, — не затираем.
+  // t2011: dst.text is the check before a rename retry (as update, t2000): the old record was edited while it was busy: we do not overwrite.
   save(dst.file, text, dst.text);
-  // t1014: повтор стоял в from других паттернов — его причина теперь в старой, ссылку переводим на неё. Утверждение этих паттернов снимается само:
-  // отпечаток sha1 учитывает from. Делаем до удаления повтора: сбой здесь оставляет его файл, и повторное «объединить» доделает.
+  // t1014: the repeat was in the from of other patterns: its cause is now in the old one, we move the link to it. The approval of these patterns goes away by itself:
+  // the sha1 fingerprint counts from. We do it before deleting the repeat: a failure here leaves its file, and a repeated "merge" will finish.
   /** @type {string[]} */
   const repointed = [];
   for (const d of read(project).decisions) {
@@ -2052,8 +2052,8 @@ function merge(project, from, into, retitle, remove = fs.unlinkSync) {
 }
 
 /**
- * «Не похоже» (t969, кнопка в окне): в шапку from дописать other в differs — пометка «похожа» этой пары больше не ставится, и после перезапуска тоже.
- * Откат — убрать номер из differs в файле. @param {string} project @param {string} from d<N> @param {string} other d<N>
+ * "Not similar" (t969, a window button): append other to differs in the from header: the "similar" mark of this pair is no longer set, after a restart too.
+ * The rollback is removing the number from differs in the file. @param {string} project @param {string} from d<N> @param {string} other d<N>
  */
 function differ(project, from, other) {
   if (![from, other].every((r) => /^d\d+$/.test(String(r))) || from === other) throw new Error('нужны две разные записи d<N>');
@@ -2066,7 +2066,7 @@ function differ(project, from, other) {
   return /** @type {Decision} */ (update(project, from, { differs: [...d.differs, other] }));
 }
 
-/** Время для полей created: ГГГГ-ММ-ДД ЧЧ:ММ по местному. */
+/** The time for created fields: YYYY-MM-DD HH:MM by local time. */
 function stamp() {
   const d = new Date();
   const z = (/** @type {number} */ n) => String(n).padStart(2, '0');
@@ -2074,9 +2074,9 @@ function stamp() {
 }
 
 /**
- * Человек посмотрел запись с отзывом «неверна» и решил, что она верна (t989, кнопка «верна» в окне «Посмотреть»).
- * Строки «Неверно (tN): …» → «Проверено человеком (ГГГГ-ММ-ДД): верна, отзыв tN снят», tN уходит из wrong; остальные байты и концы строк
- * как были, поэтому запись возвращается в подбор. Возвращает прежние строки — для журнала и отката.
+ * A person looked at a record with the review "wrong" and decided it is right (t989, the "right" button in the "To look at" window).
+ * The lines "Wrong (tN): …" → "Checked by a person (YYYY-MM-DD): right, review tN removed", tN leaves wrong; the other bytes and line endings
+ * stay as they were, so the record returns to the selection. Returns the previous lines, for the journal and the rollback.
  * @param {string} project @param {string} ref d<N> @param {string} card t<N> @returns {string[]}
  */
 function reviewed(project, ref, card) {
@@ -2099,7 +2099,7 @@ function reviewed(project, ref, card) {
     p.lines[i] = `Проверено человеком (${stamp().slice(0, 10)}): верна, отзыв ${card} снят`;
   }
   if (!was.length) throw new Error(`у ${ref} нет строки «Неверно (${card}): …»`);
-  // tN без строки «Неверно» в wrong оставлять нельзя: доска покажет «отметка не действует».
+  // A tN without a "Wrong" line must not stay in wrong: the board would show "the mark does not act".
   const h = (p.head || []).find((x) => x.key === 'wrong');
   if (h) { const rest = list(blank(h.value)).filter((t) => t !== card); p.lines[h.line] = rest.length ? `wrong: ${headValue(rest)}` : 'wrong:'; }
   const text = joined(p);
@@ -2110,10 +2110,10 @@ function reviewed(project, ref, card) {
 }
 
 /**
- * Отметить часть строки «Не проверено человеком» (t1644): отметка с датой дописывается в конец этой части, строка остаётся, остальные байты файла те же.
- * Отмечают окно и команда; разбор — humanParts. Причина «не нужно» обязательна: без неё через полгода не понять, почему долг снят.
+ * Mark a part of a "Not checked by a person" line (t1644): a dated mark is appended to the end of this part, the line stays, the other bytes of the file are the same.
+ * The window and a command mark; the parse is humanParts. The "not needed" reason is required: without it in half a year nobody knows why the debt was lifted.
  * @param {string} project @param {string} ref f<N>.<K> @param {'done' | 'skip'} action @param {string} [why]
- * @param {string} [expect] текст части, который видел человек: файл поменялся и под номером теперь другое — отказ
+ * @param {string} [expect] the part text the person saw: if the file changed and another one is under the number, a refusal
  * @returns {{ id: string, text: string, state: string, date: string, why: string, was: string, file: string }}
  */
 function humanMark(project, ref, action, why = '', expect = '') {
@@ -2144,13 +2144,13 @@ function humanMark(project, ref, action, why = '', expect = '') {
   return { id: ref, text: part.text, state: action, date, why: action === 'skip' ? reason : '', was, file: path.basename(file) };
 }
 
-/** Выдать следующий номер карты (t) или записи (d) и записать его в счётчик. @param {string} project @param {'t' | 'd'} kind */
+/** Issue the next card (t) or record (d) number and write it into the counter. @param {string} project @param {'t' | 'd'} kind */
 function nextId(project, kind) {
   if (kind !== 't' && kind !== 'd') throw new Error('счётчик есть у карт (t) и записей (d)');
   const dir = ensureRoot(project);
-  // t2059 (d969): счётчик был занят, и в паузе повтора rename другой процесс (вторая «kermach roadmap new») продвинул его — запись вслепую
-  // вернула бы его назад, и номер удалённой карты между значениями выдался бы снова. Перед повтором save сверяет файл с прочитанным текстом;
-  // поменяли — читаем счётчик заново и считаем номер снова. Нет файла — сверять не с чем, пишем как раньше.
+  // t2059 (d969): the counter was busy, and in the pause of a rename retry another process (a second "kermach roadmap new") advanced it: a blind write
+  // would return it back, and the number of a deleted card between the values would be issued again. Before a retry save checks the file against the read text;
+  // if it changed, we read the counter anew and count the number again. If there is no file, there is nothing to check against, we write as before.
   for (let tries = 0; ; tries++) {
     const c = readCounter(dir);
     const n = Math.max(c.obj[kind] || 0, maxNum(scan(dir).byId, kind)) + 1;
@@ -2164,12 +2164,12 @@ function nextId(project, kind) {
   }
 }
 
-/** Подпись строки с дословным симптомом в теле записи d<N> (t867). */
+/** The label of the line with a verbatim symptom in the body of a d<N> record (t867). */
 const ERROR_LINE = 'Текст ошибки:';
 
 /**
- * Новая карта (во «Входящих», если нет phase), фаза или запись. Возвращает номер.
- * @param {string} project @param {'card' | 'phase' | 'decision'} what @param {Record<string, unknown>} data title и поля, как у update
+ * A new card (in "Inbox" if there is no phase), phase or record. Returns the number.
+ * @param {string} project @param {'card' | 'phase' | 'decision'} what @param {Record<string, unknown>} data title and fields, as in update
  */
 function create(project, what, data) {
   const kind = { card: 't', phase: 'f', decision: 'd' }[what];
@@ -2182,20 +2182,20 @@ function create(project, what, data) {
   /** @type {Record<string, unknown>} */
   const head = { ...defaults };
   for (const k of HEAD_KEYS[kind]) if (data[k] !== undefined) head[k] = data[k];
-  // Слова формата — на языке доски (t1429): статус, вид, подписи полей. Значения приходят русскими словами, как во всей программе.
+  // Format words are in the board language (t1429): status, kind, field labels. Values come as Russian words, as in the whole program.
   const lang = boardLang(project);
   const body = ['---', '---', `# ${title}`];
   if (kind === 't') for (const [k, l] of Object.entries(CARD_FIELDS)) body.push(...fieldHead(say(l, lang), bodyLines(data[k], CARD_FIELDS, k, lang)));
   if (kind === 'f') body.push(...fieldHead(say(PHASE_FIELDS.goal, lang), bodyLines(data.goal, PHASE_FIELDS, 'goal', lang)), `${say(PHASE_FIELDS.criteria, lang)}:`);
-  // t867: запись без текста получает строку «Текст ошибки:» — по дословному симптому её находит kermach roadmap notes, по одной причине не находит (t526 → d161).
+  // t867: a record without text gets an "Error text:" line: kermach roadmap notes finds it by the verbatim symptom, and does not find it by the cause alone (t526 → d161).
   if (kind === 'd') body.push(String(data.text || '').trim() || `${ERROR_LINE} —`);
   const headLines = Object.entries(head).map(([k, v]) => { const s = headValue(headWord(kind, k, v, lang)); return s ? `${k}: ${s}` : `${k}:`; });
   const textOf = (/** @type {string} */ id) => [body[0], `id: ${id}`, ...headLines, ...body.slice(1)].join('\n') + '\n';
-  // Проверяем до выдачи номера: неверные поля не должны сжечь номер в счётчике.
+  // We check before issuing a number: wrong fields must not burn a number in the counter.
   const check = item(kind, 1, `${kind}1.md`, textOf(`${kind}1`), lang);
   if ('error' in check) throw new Error(`не принято: ${check.error}`);
-  // Номер занят файлом, который появился после подсчёта (агент или другой процесс завёл карту в тот же миг, t804) — следующий номер:
-  // wx не даёт затереть чужой файл, а без повтора человек получал EEXIST и сгоревший номер.
+  // The number is taken by a file that appeared after the count (an agent or another process created a card at the same moment, t804): the next number:
+  // wx does not let a foreign file be overwritten, and without a retry a person got EEXIST and a burned number.
   let id = '';
   for (let tries = 0; ; tries++) {
     id = kind === 'f' ? `f${maxNum(scan(dir).byId, 'f') + 1}` : nextId(project, /** @type {'t' | 'd'} */ (kind));
@@ -2207,17 +2207,17 @@ function create(project, what, data) {
   return id;
 }
 
-/** Состояние заметки (t1628): снята, взята или новая; у записи другого вида — пусто. @param {any} d @returns {'' | 'новая' | 'взята' | 'снята'} */
+/** The note state (t1628): dropped, taken or new; for a record of another kind, empty. @param {any} d @returns {'' | 'новая' | 'взята' | 'снята'} */
 const noteState = (d) => (d.type !== 'заметка' ? '' : d.cancelled ? 'снята' : d.taken ? 'взята' : 'новая');
 
 /**
- * Текст заметки как поле карты: без пустой строки «Текст ошибки: —». Строка, которая прочиталась бы новым полем или заголовком
- * (а у незакрытого ``` — блоком до конца файла), получает «— » впереди: иначе одна такая строка в заметке запрещала бы завести карту.
+ * The note text as a card field: without an empty "Error text: —" line. A line that would be read as a new field or heading
+ * (and for an unclosed ``` as a block up to the end of the file) gets "— " in front: otherwise one such line in a note would forbid creating a card.
  * @param {string} text @param {string} lang @returns {string}
  */
 function noteBody(text, lang) {
   const ls = bodyLs(text).filter((l) => !/^[ \t]*Текст ошибки:[ \t]*[—-]?[ \t]*$/.test(l));
-  // bodyText не смотрит первую строку: она идёт за подписью поля. А в карте эта строка может встать не первой: перед ней текст команды или другая заметка.
+  // bodyText does not look at the first line: it follows the field label. But in a card this line may not be first: before it there is a command text or another note.
   for (let i = 0; i <= ls.length; i++) {
     const r = bodyText(['—', ...ls].join('\n'), CARD_FIELDS, lang);
     if (!r.code) break;
@@ -2228,25 +2228,25 @@ function noteBody(text, lang) {
   return ls.join('\n').trim();
 }
 
-/** Замок заметок доски (t1693): файл с точкой — scan его не видит. Старше LOCK_STALE_MS или от мёртвого процесса — снимается. */
+/** The board notes lock (t1693): a file with a dot, scan does not see it. Older than LOCK_STALE_MS or from a dead process, it is removed. */
 const NOTE_LOCK = '.notes.lock';
 const LOCK_STALE_MS = 30000;
 const LOCK_WAIT_MS = 5000;
 
-/** Жив ли процесс с этим номером. @param {number} pid */
+/** Whether the process with this number is alive. @param {number} pid */
 function pidAlive(pid) {
   if (!(pid > 0)) return false;
   try { process.kill(pid, 0); return true; } catch (e) { return /** @type {any} */ (e).code === 'EPERM'; }
 }
 
-// t1992: шаг опроса чужого замка. Команда kermach — 25 мс, как было. Главный процесс — 100 мс: каждый круг (wx, чтение замка, проверка процесса)
-// стоит около 1,4 мс потока, при шаге 25 мс ожидание 5 с занимало ~290 мс (spikes/t1992-note-lock); человек лишних 0,1 с у кнопки не заметит.
+// t1992: the polling step of a foreign lock. The kermach command is 25 ms, as it was. The main process is 100 ms: each round (wx, a lock read, a process check)
+// costs about 1.4 ms of the thread, with a 25 ms step a 5 s wait took ~290 ms (spikes/t1992-note-lock); a person will not notice an extra 0.1 s at a button.
 const LOCK_STEP_MS = 25;
 const LOCK_STEP_ASYNC_MS = 100;
 /**
- * t1992: шаги с паузами — генератор: в месте паузы он отдаёт число миллисекунд, а ждёт водитель (как grader.answer, t1987).
- * runSync ждёт Atomics.wait — команда kermach, свой процесс. runAsync ждёт setTimeout — главный процесс программы:
- * Atomics.wait там держал все окна и демон, пока замок заметок у другой сессии, — до 5 с.
+ * t1992: steps with pauses are a generator: at a pause it yields a number of milliseconds, and the driver waits (like grader.answer, t1987).
+ * runSync waits with Atomics.wait: the kermach command, its own process. runAsync waits with setTimeout: the program main process:
+ * Atomics.wait there held all windows and the daemon while another session holds the notes lock, up to 5 s.
  * @template T @param {Generator<number, T, void>} g @returns {T}
  */
 function runSync(g) {
@@ -2254,7 +2254,7 @@ function runSync(g) {
     for (let s = g.next(); ; s = g.next()) { if (s.done) return s.value; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, s.value); }
   } finally { g.return(/** @type {any} */ (undefined)); }
 }
-/** Асинхронный водитель (t1992): паузы — setTimeout, поток свободен. @template T @param {Generator<number, T, void>} g @returns {Promise<T>} */
+/** The asynchronous driver (t1992): pauses are setTimeout, the thread is free. @template T @param {Generator<number, T, void>} g @returns {Promise<T>} */
 async function runAsync(g) {
   try {
     for (let s = g.next(); ; s = g.next()) { if (s.done) return s.value; await new Promise((r) => setTimeout(r, s.value)); }
@@ -2262,21 +2262,21 @@ async function runAsync(g) {
 }
 
 /**
- * Выполнить fn под замком заметок доски: две сессии разом не заведут две карты на одну заметку и не дадут ей и taken, и cancelled.
- * Замок — файл .notes.lock (wx) с номером процесса и временем; после сбоя процесса он не висит: мёртвый номер или возраст — и его снимают.
- * Синхронно — для команды kermach (свой процесс). В главном процессе программы — withNoteLockAsync (t1992).
+ * Run fn under the board notes lock: two sessions at once will not create two cards for one note and will not give it both taken and cancelled.
+ * The lock is a .notes.lock file (wx) with the process number and time; after a process crash it does not hang: a dead number or age, and it is removed.
+ * Synchronous, for the kermach command (its own process). In the program main process it is withNoteLockAsync (t1992).
  * @template T @param {string} project @param {() => T} fn @returns {T}
  */
 function withNoteLock(project, fn) { return runSync(noteLockSteps(project, fn, LOCK_STEP_MS)); }
 /**
- * withNoteLock для главного процесса программы (t1992): ожидание чужого замка не держит поток; fn — та же, синхронная.
+ * withNoteLock for the program main process (t1992): waiting for a foreign lock does not hold the thread; fn is the same, synchronous.
  * @template T @param {string} project @param {() => T} fn @returns {Promise<T>}
  */
 function withNoteLockAsync(project, fn) { return runAsync(noteLockSteps(project, fn, LOCK_STEP_ASYNC_MS)); }
 /**
- * Шаги withNoteLock (t1992): yield — пауза перед новой попыткой взять замок.
- * Взятие замка, fn и снятие замка идут одним синхронным куском, после последней паузы: под замком пауз нет, как прежде.
- * @template T @param {string} project @param {() => T} fn @param {number} step пауза между попытками, мс @returns {Generator<number, T, void>}
+ * The steps of withNoteLock (t1992): yield is a pause before a new attempt to take the lock.
+ * Taking the lock, fn and releasing the lock are one synchronous piece after the last pause: there are no pauses under the lock, as before.
+ * @template T @param {string} project @param {() => T} fn @param {number} step the pause between attempts, ms @returns {Generator<number, T, void>}
  */
 function* noteLockSteps(project, fn, step) {
   const dir = ensureRoot(project);
@@ -2284,11 +2284,11 @@ function* noteLockSteps(project, fn, step) {
   const mine = JSON.stringify({ pid: process.pid, at: Date.now(), r: Math.random().toString(36).slice(2) });
   const until = Date.now() + LOCK_WAIT_MS;
   for (let round = 0; ; round++) {
-    // t2004: предел и пауза — в начале каждого круга, кроме первого. Ветки ниже уходят на новый круг через continue: замок не прочитать
-    // (папка на его месте, файл в удалении на Windows), statSync упал, брошенный замок не переименовать (файл держат без права удаления).
-    // Когда предел и пауза стояли в конце круга, такой замок крутил цикл без конца и без паузы: 20 000 кругов за 6,5 с, процессор 6,6 с,
-    // а в главном процессе окна (withNoteLockAsync) — ещё и поток без единого yield (spikes/t2004-notelock/probe-cpu-before.txt).
-    // Снятый брошенный замок тоже ждёт один шаг перед новой попыткой — 25 мс в команде, 100 мс в окне.
+    // t2004: the limit and the pause are at the start of every round except the first. The branches below go to a new round through continue: the lock cannot be read
+    // (a folder in its place, a file being deleted on Windows), statSync failed, an abandoned lock cannot be renamed (the file is held without delete rights).
+    // When the limit and the pause stood at the end of a round, such a lock spun the loop without end and without a pause: 20,000 rounds in 6.5 s, CPU 6.6 s,
+    // and in the window main process (withNoteLockAsync) also a thread without a single yield (spikes/t2004-notelock/probe-cpu-before.txt).
+    // A released abandoned lock also waits one step before a new attempt: 25 ms in the command, 100 ms in the window.
     if (round > 0) {
       if (Date.now() > until) throw new Error('заметки сейчас правит другая сессия — повторите команду через несколько секунд');
       yield step;
@@ -2303,34 +2303,34 @@ function* noteLockSteps(project, fn, step) {
     try { h = JSON.parse(seen); } catch { h = {}; }
     let age = 0;
     try { age = Date.now() - (Number(h.at) || fs.statSync(file).mtimeMs); } catch { continue; }
-    // Пустой или недописанный файл моложе секунды — сосед как раз пишет его; иначе по номеру процесса и возрасту.
+    // An empty or half-written file younger than a second: a neighbor is just writing it; otherwise by the process number and age.
     const stale = age > LOCK_STALE_MS || (h.pid ? !pidAlive(Number(h.pid)) : age > 1000);
     if (stale) {
-      // Снимаем переименованием: удастся одному. Унесли не тот файл (сосед успел снять и поставить свой) — возвращаем его.
+      // We release by rename: one will succeed. If the wrong file was carried off (a neighbor managed to release and put its own), we return it.
       const moved = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}`;
       try { fs.renameSync(file, moved); } catch { continue; }
       let got = '';
-      try { got = fs.readFileSync(moved, 'utf8'); } catch { /* нет */ }
-      if (got !== seen) { try { fs.linkSync(moved, file); } catch { /* уже новый */ } }
-      try { fs.unlinkSync(moved); } catch { /* нет */ }
+      try { got = fs.readFileSync(moved, 'utf8'); } catch { /* none */ }
+      if (got !== seen) { try { fs.linkSync(moved, file); } catch { /* already a new one */ } }
+      try { fs.unlinkSync(moved); } catch { /* none */ }
       continue;
     }
   }
   try { return fn(); } finally {
-    try { if (fs.readFileSync(file, 'utf8') === mine) fs.unlinkSync(file); } catch { /* уже снят */ }
+    try { if (fs.readFileSync(file, 'utf8') === mine) fs.unlinkSync(file); } catch { /* already released */ }
   }
 }
 
 /**
- * Завести одну карту из заметок (t1628): карта во «Входящих» (или в data.phase) с заголовком и текстом заметок, её номер — в taken каждой заметки.
- * Это и окно, и kermach roadmap note take, и new t --from-note: карта, заведённая так, закрывает заметку сама.
- * Все заметки уже взяты в одну карту (второй щелчок, вторая вкладка) — та же карта, а не вторая: again: true.
- * Заголовок по умолчанию — у одной заметки её заголовок, у нескольких с номерами; остальные поля карты — из data как у create.
+ * Create one card from notes (t1628): a card in "Inbox" (or in data.phase) with the title and text of the notes, its number goes into taken of each note.
+ * This is both the window, and kermach roadmap note take, and new t --from-note: a card created so closes the note itself.
+ * All notes are already taken into one card (a second click, a second tab): the same card, not a second one: again: true.
+ * The default title is the note title for one note, with numbers for several; the other card fields come from data as in create.
  * @param {string} project @param {string[]} refs d<N> @param {Record<string, any>} [data]
  * @returns {{ card: string, notes: string[], again: boolean }}
  */
 function noteCard(project, refs, data = {}) { return withNoteLock(project, () => noteCardNow(project, refs, data)); }
-/** noteCard для главного процесса программы (t1992): чужой замок заметок ждётся без остановки потока. @param {string} project @param {string[]} refs @param {Record<string, any>} [data] @returns {Promise<{ card: string, notes: string[], again: boolean }>} */
+/** noteCard for the program main process (t1992): a foreign notes lock is awaited without stopping the thread. @param {string} project @param {string[]} refs @param {Record<string, any>} [data] @returns {Promise<{ card: string, notes: string[], again: boolean }>} */
 function noteCardAsync(project, refs, data = {}) { return withNoteLockAsync(project, () => noteCardNow(project, refs, data)); }
 /** @param {string} project @param {string[]} refs @param {Record<string, any>} data */
 function noteCardNow(project, refs, data) {
@@ -2338,10 +2338,10 @@ function noteCardNow(project, refs, data) {
   if (!ids.length) throw new Error('нужен номер заметки d<N>');
   const bad = ids.find((r) => !/^d\d{1,6}$/.test(r));
   if (bad) throw new Error(`«${bad}» — нужно d<номер> заметки`);
-  // t2013 (d951): читаем только нужные заметки, а не всю доску. read() стоил ~170 мс из ~205 мс «в карту» на доске в 2400 файлов,
-  // и всё это время стоял главный процесс программы. Читаем под замком и набело (readSmall, не память прогрева): taken, который
-  // другой процесс записал миг назад, виден — замок защищает именно от двух карт на одну заметку.
-  // Номер ищем как read(): ключ scan — d725, «d0725» не найдётся. Два файла с номером, файл с ошибкой — отказ «нет записи», как было.
+  // t2013 (d951): we read only the needed notes, not the whole board. read() cost ~170 ms of ~205 ms of "to card" on a board of 2400 files,
+  // and the program main process stood all that time. We read under the lock and clean (readSmall, not the warm-up memory): a taken that
+  // another process wrote a moment ago is visible: the lock protects exactly from two cards for one note.
+  // We look for the number as read() does: the scan key is d725, "d0725" is not found. Two files with a number, a file with an error: a refusal "no record", as it was.
   const dir = root(project);
   ownRoot(project, dir);
   const { byId } = scan(dir);
@@ -2357,7 +2357,7 @@ function noteCardNow(project, refs, data) {
     const d = /** @type {Decision} */ (r.item);
     if (d.type !== 'заметка') throw new Error(`${ref} — не заметка, а «${d.type}»`);
     if (d.cancelled) throw new Error(`${ref} снята ${d.cancelled}: в карту не берётся`);
-    // t1691, как в read(): карты, в которую взяли заметку, нет (файл удалён) — заметка снова новая.
+    // t1691, as in read(): the card the note was taken into does not exist (the file was deleted): the note is new again.
     if (d.taken && !byId.has(d.taken)) d.taken = '';
     return d;
   });
@@ -2384,12 +2384,12 @@ function noteCardNow(project, refs, data) {
 }
 
 /**
- * Снять заметку (t1628): cancelled сегодняшним днём и строка «Снята (дата): причина» в тексте, файл остаётся. Причина обязательна.
- * Строка встаёт перед «## Переносимый вывод»: иначе ушла бы в чужой раздел. @param {string} project @param {string} ref d<N> @param {string} why
+ * Drop a note (t1628): cancelled with today's date and a line "Dropped (date): reason" in the text, the file stays. The reason is required.
+ * The line goes before "## Portable conclusion": otherwise it would land in a foreign section. @param {string} project @param {string} ref d<N> @param {string} why
  * @returns {{ id: string, date: string, why: string, file: string }}
  */
 function noteDrop(project, ref, why) { return withNoteLock(project, () => noteDropNow(project, ref, why)); }
-/** noteDrop для главного процесса программы (t1992). @param {string} project @param {string} ref @param {string} why @returns {Promise<{ id: string, date: string, why: string, file: string }>} */
+/** noteDrop for the program main process (t1992). @param {string} project @param {string} ref @param {string} why @returns {Promise<{ id: string, date: string, why: string, file: string }>} */
 function noteDropAsync(project, ref, why) { return withNoteLockAsync(project, () => noteDropNow(project, ref, why)); }
 /** @param {string} project @param {string} ref @param {string} why */
 function noteDropNow(project, ref, why) {
@@ -2405,7 +2405,7 @@ function noteDropNow(project, ref, why) {
   const d = /** @type {any} */ (before.item);
   if (d.type !== 'заметка') throw new Error(`${ref} — не заметка, а «${d.type}»`);
   if (d.cancelled) throw new Error(`${ref} уже снята ${d.cancelled}`);
-  // t1691: карты, в которую взяли заметку, нет (файл удалён) — заметку можно снять.
+  // t1691: the card the note was taken into does not exist (the file was deleted): the note can be dropped.
   if (d.taken && (scan(root(project)).byId.get(d.taken) || []).length) throw new Error(`${ref} уже взята в карту ${d.taken}: снимать нечего`);
   const date = stamp().slice(0, 10);
   const p = parse(old);
@@ -2414,8 +2414,8 @@ function noteDropNow(project, ref, why) {
   let at = port.length ? port[0].start : p.lines.length;
   while (at > p.headEnd && !p.lines[at - 1].trim()) at--;
   put(p, at, 0, [`Снята (${date}): ${reason}`]);
-  // Файл кончался концом строки: хвостовая пустая строка осталась после вставки. Не кончался — новая строка уже последняя, как и была.
-  // t1691: заметка была взята в удалённую карту — taken пустеет, иначе доска замечала бы «и взята, и снята».
+  // The file ended with a line end: the trailing empty line stayed after the insert. It did not: the new line is already the last, as it was.
+  // t1691: the note was taken into a deleted card: taken becomes empty, otherwise the board would notice "both taken and dropped".
   const tk = d.taken ? (p.head || []).find((x) => x.key === 'taken') : null;
   if (tk) p.lines[tk.line] = 'taken:';
   const h = (p.head || []).find((x) => x.key === 'cancelled');
@@ -2429,7 +2429,7 @@ function noteDropNow(project, ref, why) {
 }
 
 /**
- * Вернуть снятую заметку (t1692): строка cancelled уходит из шапки, строки «Снята (дата): причина» — из текста. Файл в остальном прежний.
+ * Return a dropped note (t1692): the cancelled line leaves the header, the "Dropped (date): reason" lines leave the text. The file is otherwise the same.
  * @param {string} project @param {string} ref d<N> @returns {{ id: string, was: string, file: string }}
  */
 function noteRestore(project, ref) { return withNoteLock(project, () => noteRestoreNow(project, ref)); }
@@ -2459,13 +2459,13 @@ function noteRestoreNow(project, ref) {
   return { id: String(ref), was: d.cancelled, file };
 }
 
-/** Что из файла прочитано, без слов формата: так сверяем файл до и после смены языка (t1429). @param {any} it */
+/** What was read from the file, without format words: so we compare a file before and after a language change (t1429). @param {any} it */
 const meaning = (it) => JSON.stringify({ ...it, body: undefined, sections: it.sections && Object.fromEntries(Object.entries(it.sections).map(([k, s]) => [k, /** @type {any} */ (s).text])) });
 
 /**
- * Слова формата одного файла на языке to (t1429): значения шапки из HEAD_LISTS, подписи полей карты и фазы, заголовки разделов паспорта;
- * у паспорта ещё lang: в шапке (ru — строки нет). Свободный текст, чужие ключи и концы строк — как были.
- * Файл должен прочитаться тем же, что до смены: иначе ошибка — свободная строка «Why: …» русской карты на английской доске стала бы полем.
+ * The format words of one file in language to (t1429): header values from HEAD_LISTS, card and phase field labels, passport section headings;
+ * for the passport also lang: in the header (ru means no line). Free text, foreign keys and line endings stay as they were.
+ * The file must be read the same as before the change: otherwise an error: a free line "Why: …" of a Russian card on an English board would become a field.
  * @param {string} kind @param {number} num @param {string} name @param {string} text @param {string} from @param {string} to
  * @returns {{ text: string } | { error: string, differs?: boolean }}
  */
@@ -2504,12 +2504,12 @@ function relang(kind, num, name, text, from, to) {
 }
 
 /**
- * Сменить язык доски (t1429): lang: в паспорте и слова формата во всех файлах — значения шапки, подписи полей, разделы паспорта.
- * Сначала все файлы переводятся в памяти. Хоть один прочитался бы на новом языке иначе — отказ, ничего не записано: на новой доске он
- * читался бы иначе и непереведённым. Файл с ошибкой разбора не правится — он в skipped: его не читает и прежняя доска.
- * Перед записью вся папка доски копируется в .kermach\roadmap-backup-ГГГГММДД-ЧЧММСС (вне папки доски: иначе read читал бы копию).
- * Паспорт с lang: пишется последним.
- * @param {string} project @param {string} lang ru, uk, en или de
+ * Change the board language (t1429): lang: in the passport and the format words in all files: header values, field labels, passport sections.
+ * First all files are translated in memory. If even one would be read differently in the new language, a refusal, nothing is written: on the new board it
+ * would be read differently and untranslated. A file with a parse error is not edited: it is in skipped: the old board does not read it either.
+ * Before writing, the whole board folder is copied to .kermach\roadmap-backup-YYYYMMDD-HHMMSS (outside the board folder: otherwise read would read the copy).
+ * The passport with lang: is written last.
+ * @param {string} project @param {string} lang ru, uk, en or de
  * @returns {{ lang: string, backup: string, changed: string[], skipped: Problem[] }}
  */
 function setLang(project, lang) {
@@ -2542,7 +2542,7 @@ function setLang(project, lang) {
   const d = new Date();
   const z = (/** @type {number} */ n) => String(n).padStart(2, '0');
   const base = path.join(path.dirname(dir), `roadmap-backup-${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`);
-  // Вторая смена языка в ту же секунду — копия с номером, прежнюю не трогаем.
+  // A second language change in the same second: a numbered copy, the previous one is not touched.
   let backup = base;
   for (let i = 2; ; i++) {
     try { fs.mkdirSync(backup); break; } catch (e) { if (!e || /** @type {any} */ (e).code !== 'EEXIST' || i > 99) throw e; backup = `${base}-${i}`; }
@@ -2551,29 +2551,29 @@ function setLang(project, lang) {
   /** @type {string[]} */
   const changed = [];
   for (const x of plan) {
-    // Файл правили, пока шёл перевод (агент закрыл карту) — его не затираем: он в skipped, его слова поправит повторная смена языка.
-    // t2011: x.text и в save — сверка ещё и перед повтором rename: файл был занят, агент его в этот миг дописал — тоже в skipped.
+    // The file was edited while the translation ran (an agent closed a card): we do not overwrite it: it is in skipped, its words will be fixed by a repeated language change.
+    // t2011: x.text also in save: a check before a rename retry too: the file was busy, an agent wrote to it at that moment: also into skipped.
     try {
       if (readSmall(x.file) !== x.text) { skipped.push({ file: x.name, reason: 'файл изменился во время смены языка — не тронут' }); continue; }
       save(x.file, x.out, x.text);
       changed.push(x.name);
     } catch (e) { skipped.push({ file: x.name, reason: e instanceof Error ? e.message : String(e) }); }
   }
-  // Паспорта нет — язык записать некуда: заводим паспорт из одной шапки.
+  // There is no passport: there is nowhere to write the language: we create a passport of one header.
   if (to !== 'ru' && !fs.existsSync(path.join(dir, 'passport.md'))) { save(inside(dir, 'passport.md'), `---\nlang: ${to}\n---\n`); changed.push('passport.md'); }
   return { lang: to, backup, changed, skipped };
 }
 
 /**
- * Слежение за папкой доски: onChange один раз на пачку правок, через delay мс после последней (не позже maxWait от первой).
- * Опрос, а не fs.watch (t533): fs.watch на Windows держит папку открытой, и папку проекта или любую выше нельзя переименовать (EPERM).
- * Опрос в два уровня, чтобы доска из 300 карт брала меньше 1% ядра (stat на Windows — 50–90 мкс процессора):
- * - раз в poll мс — список файлов папки: новая, удалённая, переименованная карта видна сразу;
- * - mtime и размер файлов — порциями по slice за круг: mtime папки правку файла внутри не показывает. Доска до slice карт проверяется целиком каждый круг.
- * Файлы, правку или появление которых уже видели (до HOT штук, HOT_MS), проверяются каждый круг: агент пишет в одну карту много раз.
- * pin — имена файлов, которые смотреть каждый круг без предела HOT и срока: карты с живым запуском (t515), в них пишет агент.
- * Нашли правку — до события круги идут раз в fast мс и смотрят только эти файлы: пачка правок даёт одно событие при любом poll.
- * Чтение асинхронное и одно за раз: зависшая папка не держит главный процесс, опросы не копятся. close() снимает всё: node выходит сам.
+ * Watching the board folder: onChange once per batch of edits, delay ms after the last (no later than maxWait from the first).
+ * Polling, not fs.watch (t533): fs.watch on Windows holds the folder open, and the project folder or any above cannot be renamed (EPERM).
+ * Polling at two levels, so a board of 300 cards takes less than 1% of a core (stat on Windows is 50-90 µs of CPU):
+ * - once per poll ms the folder file list: a new, deleted, renamed card is visible at once;
+ * - mtime and size of files in portions of slice per round: the folder mtime does not show an edit of a file inside. A board up to slice cards is checked whole every round.
+ * Files whose edit or appearance was already seen (up to HOT pieces, HOT_MS) are checked every round: an agent writes into one card many times.
+ * pin is file names to watch every round without the HOT limit and term: cards with a live launch (t515), an agent writes into them.
+ * When an edit is found, until the event the rounds go every fast ms and look only at these files: a batch of edits gives one event at any poll.
+ * The read is asynchronous and one at a time: a hung folder does not hold the main process, polls do not pile up. close() removes everything: node exits by itself.
  * @param {string} project @param {() => void} onChange
  * @param {{ delay?: number, maxWait?: number, poll?: number, fast?: number, slice?: number, log?: (s: string) => void, pin?: () => string[] }} [opts]
  */
@@ -2582,26 +2582,26 @@ function watch(project, onChange, opts = {}) {
   const delay = opts.delay ?? 250, maxWait = opts.maxWait ?? 800, poll = opts.poll ?? 500, fast = opts.fast ?? 200, slice = opts.slice ?? 50;
   const HOT = 10, HOT_MS = 10 * 60 * 1000;
   const log = opts.log || (() => {});
-  // t1997: журнал программы для строки о переполнении памяти доски — окно даёт его слежению; setLog, если звали, не перекрываем.
+  // t1997: the program journal for the line about board memory overflow: the window gives it to the watch; if setLog was called, we do not override it.
   if (opts.log && !LOG) setLog(opts.log);
   /** @type {NodeJS.Timeout | null} */
   let timer = null;
   /** @type {NodeJS.Timeout | null} */
   let next = null;
   let first = 0, closed = false, said = '', pos = 0;
-  /** Папка: null — первый круг ещё не прошёл (он только запоминает), false — папки нет, true — есть. @type {boolean | null} */
+  /** The folder: null means the first round has not passed (it only remembers), false means there is no folder, true means there is. @type {boolean | null} */
   let has = null;
-  /** Файл → «mtime размер»; '' — ещё не смотрели. @type {Map<string, string>} */
+  /** File → "mtime size"; '' means not seen yet. @type {Map<string, string>} */
   let files = new Map();
-  /** Файл → когда видели его правку. @type {Map<string, number>} */
+  /** File → when its edit was seen. @type {Map<string, number>} */
   const hot = new Map();
   /**
-   * t1711: «mtime размер» файлов, какими их видел последний прогрев (prime). Доску прочитали по прогреву без lstat —
-   * первый круг сравнивает с ним, и правка, сделанная после прогрева, но до слежения, даёт событие, а не теряется.
+   * t1711: "mtime size" of files as the last warm-up (prime) saw them. The board was read by the warm-up without lstat:
+   * the first round compares with it, and an edit made after the warm-up but before the watch gives an event and is not lost.
    * @type {Map<string, string>}
    */
   const seed = new Map();
-  // Берётся в первом круге, а не здесь: окно включает слежение до своих записей (phaseRun), а remember() кладёт их ключи в TEXTS.
+  // Taken in the first round, not here: the window turns on the watch before its writes (phaseRun), and remember() puts their keys into TEXTS.
   const seedNow = () => {
     const gen = PRIMED.get(dir) || 0;
     for (const [f, e] of TEXTS) if (gen && /** @type {any} */ (e).v === gen && path.dirname(f) === dir) { const k = e.key.split(':'); seed.set(path.basename(f), `${k[0]} ${k[2]}`); }
@@ -2618,13 +2618,13 @@ function watch(project, onChange, opts = {}) {
     if (timer) clearTimeout(timer);
     timer = setTimeout(fire, Math.max(0, Math.min(delay, first + maxWait - now)));
   };
-  /** Список файлов папки; папки нет или она ведёт за пределы проекта — null. @returns {Promise<string[] | null>} */
+  /** The folder file list; if there is no folder or it leads outside the project, null. @returns {Promise<string[] | null>} */
   const list = async () => {
     /** @type {fs.Dirent[]} */
     let all;
     try { all = await fs.promises.readdir(dir, { withFileTypes: true }); } catch { return null; }
-    // Папка доски ведёт за пределы проекта (ссылка) — не следим, одна строка в журнал на каждый новый отказ.
-    // Проверяем, когда папка появилась, а не на каждом круге: realpath дважды за круг — лишняя нагрузка.
+    // The board folder leads outside the project (a link): we do not watch, one journal line per each new refusal.
+    // We check when the folder appeared, not on every round: realpath twice per round is extra load.
     if (!has) {
       try { await ownRootAsync(project, dir); said = ''; } catch (e) {
         const m = e instanceof Error ? e.message : String(e);
@@ -2634,9 +2634,9 @@ function watch(project, onChange, opts = {}) {
     }
     return all.filter((e) => !ignored(e.name) && e.isFile()).map((e) => e.name).sort();
   };
-  /** «mtime размер» файла; файл пропал — ''. @param {string} name */
+  /** The "mtime size" of a file; if the file vanished, ''. @param {string} name */
   const sign = (name) => fs.promises.stat(path.join(dir, name)).then((s) => `${s.mtimeMs} ${s.size}`, () => '');
-  /** Один круг; quick — только файлы с правкой (идёт склейка пачки). */
+  /** One round; quick means only files with an edit (a batch is being merged). */
   const check = async (/** @type {boolean} */ quick) => {
     const names = await list();
     if (closed) return;
@@ -2647,11 +2647,11 @@ function watch(project, onChange, opts = {}) {
     /** @type {Map<string, string>} */
     const now = new Map();
     for (const n of names || []) now.set(n, files.has(n) ? /** @type {string} */ (files.get(n)) : (start && seed.has(n) ? /** @type {string} */ (seed.get(n)) : ''));
-    // Первый круг по прогреву: файл карты появился или пропал после прогрева — тоже правка.
+    // The first round by the warm-up: a card file that appeared or vanished after the warm-up is also an edit.
     let seedHit = start && seed.size > 0 && ([...seed.keys()].some((n) => !now.has(n)) || [...now.keys()].some((n) => n.endsWith('.md') && !seed.has(n)));
     if (!changed && (now.size !== files.size || [...now.keys()].some((n) => !files.has(n)))) changed = true;
     const t = Date.now();
-    // Новый файл — тоже «с правкой»: его обычно дописывают следом, и склейка должна его видеть.
+    // A new file is also "with an edit": it is usually appended next, and the merge must see it.
     if (!start) for (const n of now.keys()) if (!files.has(n)) hot.set(n, t);
     for (const [n, at] of hot) if (!now.has(n) || t - at > HOT_MS) hot.delete(n);
     /** @type {Set<string>} */
@@ -2682,21 +2682,21 @@ function watch(project, onChange, opts = {}) {
     try { await check(quick); } catch (e) { log(`опрос папки доски: ${e instanceof Error ? e.message : e}`); }
     if (!closed) next = setTimeout(loop, timer ? fast : poll);
   };
-  // Первый круг без вызова: доску только что прочитали. Он смотрит все файлы — каждый ещё не виден.
+  // The first round without a call: the board was just read. It looks at all files: each is not seen yet.
   loop();
   return {
     close() { closed = true; if (timer) clearTimeout(timer); timer = null; if (next) clearTimeout(next); next = null; },
   };
 }
 
-/** Признак готовности назван в тексте, когда в нём не меньше этой доли слов признака (words: без регистра, первые пять букв). */
+/** A readiness sign is named in a text when the text has at least this share of the sign words (words: case-insensitive, the first five letters). */
 const CRIT_HIT = 0.5;
 /**
- * Проверка роадмапа без ИИ (t1437): ошибки, которые видны осмотром файлов доски. Диск не читает — работает над прочитанной доской (d449).
- * Фаза: нет карты-ревью (noReview), нет признаков готовности (noCriteria). Карта фазы не «готово» и не черновик: пустое «Как проверить» (noCheck)
- * или «Файлы» (noFiles); ревью, в «Как проверить» которого признаки фазы не выписаны (reviewCrit: n из all нет) — ссылка «по каждому признаку» не считается.
- * Карта не «готово»: depends на карту, которой нет (dependsGone, dep); кольцо зависимостей (cycle, ring — номера по кругу, обход по всей доске: depends ходит между фазами).
- * phase — одна фаза; без неё — фазы не «готова», где карт нет или есть не готовые. ids — только эти карты (волна «выделенные»): проверок фазы нет.
+ * The roadmap check without AI (t1437): errors visible by looking at board files. It does not read the disk: it works over the already read board (d449).
+ * A phase: there is no review card (noReview), there are no readiness signs (noCriteria). A phase card that is not "done" and not a draft: an empty "How to check" (noCheck)
+ * or "Files" (noFiles); a review whose "How to check" does not list the phase signs (reviewCrit: n of all are missing): a reference "by each sign" does not count.
+ * A card that is not "done": depends on a card that does not exist (dependsGone, dep); a dependency ring (cycle, ring is the numbers around the circle, a walk over the whole board: depends goes between phases).
+ * phase is one phase; without it, the phases that are not "done" with no cards or with not done ones. ids are only these cards (the "selected" wave): there are no phase checks.
  * @param {Board} b @param {{ phase?: string, ids?: string[] }} [o]
  * @returns {{ code: string, phase: string, id: string, reason: string, dep?: string, ring?: string[], n?: number, all?: number }[]}
  */
@@ -2709,7 +2709,7 @@ function checkBoard(b, o = {}) {
   const want = o.ids ? new Set(o.ids) : null;
   const phases = b.phases.filter((f) => (o.phase ? f.id === o.phase
     : f.status !== 'готова' && (!f.cards.length || f.cards.some((id) => { const c = byId.get(id); return !c || c.status !== 'готово'; }))));
-  /** Карты, которые проверяем: фаз из phases, при ids — только они. */
+  /** The cards we check: of the phases in phases, with ids only they. */
   const scope = new Set();
   for (const f of phases) {
     const cards = f.cards.map((id) => byId.get(id)).filter((c) => !!c).map((c) => /** @type {Card} */ (c));
@@ -2741,8 +2741,8 @@ function checkBoard(b, o = {}) {
     if (c.status === 'готово') continue;
     for (const d of c.depends) if (!byId.has(d)) out.push({ code: 'dependsGone', phase: c.phase, id: c.id, dep: d, reason: `${c.id}: depends на ${d}, а карты ${d} нет` });
   }
-  // Кольца: обход в глубину по всей доске, обратное ребро — кольцо. Одно кольцо — одна строка, с какой бы карты его ни нашли.
-  /** @type {Map<string, number>} 1 — в пути, 2 — пройдена */
+  // Rings: a depth-first walk over the whole board, a back edge is a ring. One ring is one line, whichever card it was found from.
+  /** @type {Map<string, number>} 1 is on the path, 2 is passed */
   const mark = new Map();
   const seen = new Set();
   /** @type {string[]} */
@@ -2770,7 +2770,7 @@ function checkBoard(b, o = {}) {
   return out;
 }
 
-/** ownRoot без блокировки главного процесса: realpath асинхронный. @param {string} project @param {string} dir */
+/** ownRoot without blocking the main process: realpath is asynchronous. @param {string} project @param {string} dir */
 async function ownRootAsync(project, dir) {
   const real = await fs.promises.realpath(dir);
   const base = await fs.promises.realpath(path.resolve(project));
@@ -2778,7 +2778,7 @@ async function ownRootAsync(project, dir) {
   if (up(rel) || path.isAbsolute(rel)) throw new Error(`папка доски ведёт за пределы проекта: ${real}`);
 }
 
-/** Одна карта с диска, без чтения всей доски (t1638: close зовётся из вкладки агента на доске в тысячу карт). Нет файла или он с ошибкой — null. @param {string} project @param {string} ref */
+/** One card from disk, without reading the whole board (t1638: close is called from a card agent tab on a board of a thousand cards). If there is no file or it has an error, null. @param {string} project @param {string} ref */
 function oneCard(project, ref) {
   const { kind, num, file } = locate(project, ref);
   if (kind !== 't' || !fs.existsSync(file)) return null;
@@ -2786,16 +2786,16 @@ function oneCard(project, ref) {
   return 'error' in got ? null : got.item;
 }
 
-/** Сколько слов подряд пробовать как один путь с пробелами в --proof (t1638). */
+/** How many words in a row to try as one path with spaces in --proof (t1638). */
 const PROOF_SPAN = 8;
-/** Сколько слов --proof разбирать: длиннее — пересказ, а пути называют в начале. */
+/** How many --proof words to parse: longer is a retelling, and paths are named at the start. */
 const PROOF_WORDS = 4000;
-/** Сколько файлов смотреть в папке, названной в --proof: папка доказательств мала, а чужая большая не должна задерживать close. */
+/** How many files to look at in a folder named in --proof: a proof folder is small, and a foreign big one must not delay close. */
 const PROOF_DIR_MAX = 2000;
 
 /**
- * Куски текста --proof, которые могут быть путём (t1638): слово целиком, слова подряд (путь с пробелами), части слова до «;», «,», «:».
- * Обрезаются кавычки, знаки препинания и хвост «:строка». Адреса сайтов и сетевые пути не берём: обращение к недоступному серверу подвесило бы close.
+ * Pieces of the --proof text that may be a path (t1638): a whole word, words in a row (a path with spaces), parts of a word up to ";", ",", ":".
+ * Quotes, punctuation and the tail ":line" are cut. Site addresses and network paths are not taken: a call to an unreachable server would hang close.
  * @param {string} text @returns {string[]}
  */
 function proofCandidates(text) {
@@ -2812,10 +2812,10 @@ function proofCandidates(text) {
   };
   words.forEach((w, i) => {
     add(w);
-    // «файл:ИТОГ…», «a.txt;b.txt», «файл=…»: двоеточие диска (D:\) — не разделитель.
+    // "file:RESULT…", "a.txt;b.txt", "file=…": a drive colon (D:\) is not a separator.
     const parts = w.replace(/^([a-zA-Z]):(?=[\\/])/, '$1\u0000').split(/[;,=:]/);
     if (parts.length > 1) for (const p of parts) add(p.replace('\u0000', ':'));
-    // Путь с пробелами: последнее слово куска похоже на файл или папку, иначе перебор всех пар слов ничего не даёт.
+    // A path with spaces: the last word of the piece looks like a file or folder, otherwise going through all word pairs gives nothing.
     for (let n = 2; n <= PROOF_SPAN && i + n <= words.length; n++) {
       const last = words[i + n - 1];
       if (/[.\\/]/.test(last)) add(words.slice(i, i + n).join(' '));
@@ -2825,7 +2825,7 @@ function proofCandidates(text) {
 }
 
 /**
- * Папки, от которых искать относительный путь: сами bases и папки из поля «Файлы» карты (голое «daemon.js:28» при файле src/daemon/daemon.js).
+ * Folders to search a relative path from: bases themselves and the folders from the card "Files" field (a bare "daemon.js:28" for the file src/daemon/daemon.js).
  * @param {string[]} bases @param {any} card @returns {string[]}
  */
 function proofBases(bases, card) {
@@ -2839,7 +2839,7 @@ function proofBases(bases, card) {
   return [...new Set([...bases.map((b) => path.resolve(b)), ...dirs])];
 }
 
-/** Файл — список карты `.kermach/proofs/tN/checklist.md` (t1831), а не файл с тем же именем в другой папке. @param {string} f */
+/** The file is the card list `.kermach/proofs/tN/checklist.md` (t1831), not a file with the same name in another folder. @param {string} f */
 function isCardList(f) {
   const parts = path.resolve(f).split(/[\\/]/).map((x) => x.toLowerCase());
   const n = parts.length;
@@ -2847,21 +2847,21 @@ function isCardList(f) {
 }
 
 /**
- * Файлы, названные в --proof и существующие на диске (t1638). Путь — абсолютный или от любой из bases, с кириллицей, пробелами, обеими косыми;
- * «/d/папка» из Git Bash и %ПЕРЕМЕННАЯ% раскрываются. Папка со слешем в имени считается: берутся файлы прямо в ней.
+ * Files named in --proof and existing on disk (t1638). A path is absolute or from any of bases, with Cyrillic, spaces, both slashes;
+ * "/d/folder" from Git Bash and %VARIABLE% are expanded. A folder with a slash in the name counts: the files directly in it are taken.
  * @param {string} text @param {string[]} bases @param {any} [card] @returns {{ file: string, mtime: number }[]}
  */
 function proofFiles(text, bases, card) {
-  // Папка доказательств карты — всегда база: «only-result.txt» без пути там и лежит.
+  // The card proof folder is always a base: "only-result.txt" without a path lies there.
   const roots = proofBases(bases, card);
   if (card && card.id) for (const b of bases) roots.push(path.join(b, '.kermach', 'proofs', card.id));
-  // Папка проекта и корень диска — не доказательство: «/» в тексте или путь к проекту пропустили бы карту по любому файлу в них.
+  // The project folder and the disk root are not proof: a "/" in the text or the project path would let a card pass with any file in them.
   const notDirs = new Set(bases.map((b) => path.resolve(b).toLowerCase()));
   /** @type {Map<string, { file: string, mtime: number }>} */
   const found = new Map();
   /** @param {string} f @param {fs.Stats} st */
-  // t1802: файл-список агента — его слова, а не доказательство: свежий он у любой карты.
-  // t1831: файл с тем же именем в папке пробы — обычное доказательство.
+  // t1802: the agent list file is its words, not proof: it is fresh for any card.
+  // t1831: a file with the same name in a probe folder is ordinary proof.
   const keep = (f, st) => { if (!isCardList(f)) found.set(f.toLowerCase(), { file: f, mtime: st.mtimeMs }); };
   /** @param {string} f @param {boolean} dirOk */
   const look = (f, dirOk) => {
@@ -2877,32 +2877,32 @@ function proofFiles(text, bases, card) {
     try { names = fs.readdirSync(f).slice(0, PROOF_DIR_MAX); } catch { return; }
     for (const n of names) {
       const sub = path.join(f, n);
-      try { const s2 = fs.statSync(sub); if (s2.isFile()) keep(sub, s2); } catch { /* файл пропал — не наш */ }
+      try { const s2 = fs.statSync(sub); if (s2.isFile()) keep(sub, s2); } catch { /* the file vanished: not ours */ }
     }
   };
   const cands = proofCandidates(text);
   for (const raw of cands) {
     let s = raw.replace(/%([^%\s]+)%/g, (all, v) => process.env[v] || all);
     if (process.platform === 'win32') s = s.replace(/^\/([a-zA-Z])(?=\/)/, '$1:');
-    // Маска «папка/*.txt» — файлы папки: что совпало по маске, close не разбирает.
+    // A mask "folder/*.txt" is the folder files: what matched by the mask, close does not parse.
     const star = s.indexOf('*');
     if (star >= 0) s = path.dirname(s.slice(0, star) + 'x');
     const dirOk = star >= 0 || /[\\/]/.test(s);
     if (path.isAbsolute(s)) look(path.normalize(s), dirOk);
     else for (const b of roots) look(path.join(b, s), dirOk);
   }
-  // «папка/real.txt; probe-old.txt, only-result.txt» — голое имя рядом с уже названным файлом.
+  // "folder/real.txt; probe-old.txt, only-result.txt": a bare name next to an already named file.
   const near = [...new Set([...found.values()].map((f) => path.dirname(f.file)))];
   for (const s of cands) if (!/[\\/*]/.test(s)) for (const d of near) look(path.join(d, s), false);
   return [...found.values()];
 }
 
-/** Журналы сессии и записи оркестратора: свежие у любой карты, о проверке ничего не говорят (t1680). */
+/** Session journals and orchestrator records: fresh for any card, they say nothing about a check (t1680). */
 const PROOF_JOURNALS = /^(session(-[^\\/]*)?\.md|решения\.md)$/i;
 
 /**
- * Файл из --proof не доказательство у карты «сделать» (t1680): лежит в папке доски, журнал сессии или назван в поле «Файлы» (правленый код).
- * Папка доказательств и папки проб из «Файлы» (`spikes/tNN/`) не задеты: исключён только сам названный файл.
+ * A file from --proof is not proof for a "do" card (t1680): it lies in the board folder, is a session journal or is named in the "Files" field (edited code).
+ * The proof folder and the probe folders from "Files" (`spikes/tNN/`) are not affected: only the named file itself is excluded.
  * @param {string} file @param {string[]} bases @param {any} card
  */
 function proofNotEvidence(file, bases, card) {
@@ -2921,10 +2921,10 @@ function proofNotEvidence(file, bases, card) {
 }
 
 /**
- * «Как проверить» велит прогнать проверки гейта --only (t1638, t1681: ложный отказ дороже пропуска).
- * Нужно: команда run.js с --only; или голое --only на проекте, где есть spikes/gate/run.js.
- * Не считается: --only под отрицанием («без --only», «не нужен --only», without, ohne) и --only чужой команды (npm, pnpm, yarn, pip…).
- * @param {any} card @param {string[]} [bases] папки проекта: голое --only — только если в одной из них есть гейт
+ * "How to check" tells to run the gate --only checks (t1638, t1681: a false refusal costs more than a miss).
+ * Needed: a run.js command with --only; or a bare --only in a project that has spikes/gate/run.js.
+ * Does not count: --only under a negation ("without --only", "no --only needed", without, ohne) and --only of a foreign command (npm, pnpm, yarn, pip…).
+ * @param {any} card @param {string[]} [bases] project folders: a bare --only only if one of them has the gate
  */
 function proofNeedsOnly(card, bases = []) {
   const text = String((card && card.fields && card.fields.check) || '');
@@ -2932,7 +2932,7 @@ function proofNeedsOnly(card, bases = []) {
   const gate = (bases || []).some((b) => { try { return fs.existsSync(path.join(b, 'spikes', 'gate', 'run.js')); } catch { return false; } });
   for (let m; (m = word.exec(text));) {
     const at = m.index + m[1].length;
-    // Команда, в которой стоит слово: от начала строки или разделителя (`, ;, «, », «→») до слова.
+    // A command in which the word stands: from the line start or a separator (`, ;, quotes, an arrow) to the word.
     const head = text.slice(0, at).split(/[\n`;«»→]|&&|\|\|/).pop() || '';
     const before = text.slice(Math.max(0, at - 24), at).toLowerCase();
     if (/(^|[^\p{L}])(без|не|нет|ні|без|without|no|not|ohne|kein|keine)[\s«"'`]*(нужен|нужно|надо|требуется|потрібен|треба|needed|required|nötig|флага|ключа|слова|flag|option)?[\s«"'`]*$/u.test(before)) continue;
@@ -2943,16 +2943,16 @@ function proofNeedsOnly(card, bases = []) {
   return false;
 }
 
-/** Время строки created:/closed: карты — местное, с точностью до минуты; нет или не разобрать — 0. @param {unknown} s */
+/** The time of a created:/closed: line of a card: local, to the minute; none or unparsable means 0. @param {unknown} s */
 function stampMs(s) {
   const t = Date.parse(String(s || '').trim().replace(' ', 'T'));
   return Number.isFinite(t) ? t : 0;
 }
 
 /**
- * Начало работы карты для close (t1638): самое позднее из created:, начала запуска и, когда карту вернули из «готово», прошлого closed:
- * и последнего разбора проверяющего — так во втором круге старый файл не проходит. Карта ещё «готово» (правят текст закрытия) — круг тот же.
- * @param {any} card @param {number} started начало запуска из записи запуска, 0 — записи нет @param {number} graded время последнего файла разбора, 0 — нет
+ * The start of card work for close (t1638): the latest of created:, the launch start and, when the card was returned from "done", the previous closed:
+ * and the last checker review: so in a second round an old file does not pass. If the card is still "done" (the close text is being edited), the round is the same.
+ * @param {any} card @param {number} started the launch start from the launch record, 0 means no record @param {number} graded the time of the last review file, 0 means none
  * @returns {{ at: number, from: string }}
  */
 function proofStart(card, started, graded) {
@@ -2962,8 +2962,8 @@ function proofStart(card, started, graded) {
 }
 
 /**
- * Время файла для свежести (t1669, d688): start.stale(file) — файл не доказывает свежесть (в копии проекта под git и не менялся
- * с создания копии: время ему поставил git) — 0.
+ * The file time for freshness (t1669, d688): start.stale(file) means the file does not prove freshness (in a project copy under git and not changed
+ * since the copy was made: git set its time): 0.
  * @param {{ file: string, mtime: number }} f @param {{ stale?: (file: string) => boolean }} start
  */
 function evidenceTime(f, start) {
@@ -2971,10 +2971,10 @@ function evidenceTime(f, start) {
 }
 
 /**
- * Решение close по --proof (t1638). Сухой прогон зовёт его же с fresh: false — только «есть ли файл».
- * Ревью и разведка — файл должен быть, свежесть не нужна: их доказательство — чужой файл и строка. only-result.txt по слову --only — только карте с прогоном.
+ * The close decision by --proof (t1638). A dry run calls the same with fresh: false: only "is there a file".
+ * Review and recon: the file must exist, freshness is not needed: their proof is a foreign file and a line. only-result.txt by the word --only: only for a card with a run.
  * @param {any} card @param {string} proof @param {string[]} bases @param {{ at: number, from?: string, stale?: (file: string) => boolean }} start
- * @param {{ fresh?: boolean, say?: (t: string, v?: Record<string, string | number>) => string }} [o] say — перевод текста красной проверки (t1831)
+ * @param {{ fresh?: boolean, say?: (t: string, v?: Record<string, string | number>) => string }} [o] say is the translation of the red check text (t1831)
  * @returns {{ ok: boolean, code: string, why: string, found: { file: string, mtime: number }[] }}
  */
 function proofCheck(card, proof, bases, start, o = {}) {
@@ -2985,7 +2985,7 @@ function proofCheck(card, proof, bases, start, o = {}) {
   const said = String(proof).replace(/\s+/g, ' ').trim();
   if (!found.length) return { ok: false, code: 'нет файла', found, why: `в --proof нет файла, который есть на диске. В --proof написано: «${said.length > 120 ? `${said.slice(0, 120)}…` : said}». Искал от папок: ${bases.join(', ')}. Что сделать: сохраните вывод проверки или снимок файлом в ${dir} и назовите его путь в --proof` };
   if (['ревью', 'разведка'].includes(card.kind)) return { ok: true, code: '', why: '', found };
-  // t1680: файл доски, журнал и правленый файл из «Файлы» ничего не доказывают: свежие они у любой карты.
+  // t1680: a board file, a journal and an edited file from "Files" prove nothing: they are fresh for any card.
   const real = found.filter((f) => !proofNotEvidence(f.file, bases, card));
   if (!real.length) return { ok: false, code: 'не доказательство', found, why: `в --proof только файлы, которые ничего не доказывают: ${found.slice(0, 5).map((f) => f.file).join('; ')}. Файлы доски, журналы сессии и правленые файлы из поля «Файлы» не доказательство. Что сделать: сохраните вывод проверки или снимок файлом в ${dir} и назовите его путь в --proof` };
   const needOnly = proofNeedsOnly(card, bases);
@@ -2993,9 +2993,9 @@ function proofCheck(card, proof, bases, start, o = {}) {
   const list = (/** @type {{ file: string, mtime: number }[]} */ a) => a.slice(0, 5).map((f) => `${f.file} — ${start && typeof start.stale === 'function' && start.stale(f.file) ? say(CLOSE_SAY['close.copyStale']) : when(f.mtime)}`).join('; ');
   const since = `начало работы карты ${when(start.at)} (${start.from || ''})`;
   if (!fresh.length) return { ok: false, code: 'старый файл', found, why: `все файлы из --proof старше, чем ${since}: ${list(found)}. Что сделать: прогоните проверку заново, сохраните её вывод свежим файлом в ${dir} и назовите его в --proof` };
-  // Сверх only-result.txt: повторы only-result-2.txt и only-credits.txt, итог самого гейта result-partial-*.txt (сухой прогон: иначе ложные отказы t1558, t1581, t1592).
+  // Besides only-result.txt: repeats only-result-2.txt and only-credits.txt, the gate own result result-partial-*.txt (a dry run: otherwise false refusals t1558, t1581, t1592).
   const isOnly = (/** @type {{ file: string }} */ f) => /^(only[-_.]|result-partial).*\.txt$/i.test(path.basename(f.file));
-  // t1681: пустой итог — не итог, иначе ложный отказ учит заводить пустой файл.
+  // t1681: an empty result is not a result, otherwise a false refusal teaches to create an empty file.
   const filled = (/** @type {{ file: string }} */ f) => { try { return fs.readFileSync(f.file, 'utf8').trim().length > 0; } catch { return false; } };
   if (needOnly && !fresh.some((f) => isOnly(f) && filled(f))) {
     const old = found.filter(isOnly);
@@ -3006,7 +3006,7 @@ function proofCheck(card, proof, bases, start, o = {}) {
       ? `«Как проверить» велит прогнать --only, а only-result.txt старше, чем ${since}: ${list(old)}. Что сделать: прогоните --only заново, скопируйте итог в only-result.txt и назовите его в --proof`
       : `«Как проверить» велит прогнать --only, а в --proof нет файла only-result.txt. Что сделать: прогоните --only, скопируйте итог в ${dir}only-result.txt и назовите этот путь в --proof` };
   }
-  // t1803: свежий итог --only с проваленной проверкой — отказ. Сухой прогон (fresh: false) правило не берёт: там старые карты.
+  // t1803: a fresh --only result with a failed check is a refusal. A dry run (fresh: false) does not take the rule: it has old cards.
   if (needOnly && o.fresh !== false) {
     const red = proofRed(fresh.filter((f) => isOnly(f) && filled(f)));
     if (red) return { ok: false, code: 'красная проверка', found, why: red.names.length ? say(CLOSE_SAY['close.redNames'], { names: red.names.join(', '), files: red.files.join('; ') }) : say(CLOSE_SAY['close.redVerdict'], { verdict: red.verdict, files: red.files.join('; ') }) };
@@ -3015,10 +3015,10 @@ function proofCheck(card, proof, bases, start, o = {}) {
 }
 
 /**
- * Проваленные проверки в итогах --only (t1803). Формат — spikes/gate/run.js: строка «НЕТ  имя  …» с начала строки — проваленная проверка
- * (строки с отступом — подробности внутри проверки, не имена), «ИТОГ: …» — вердикт. По каждому имени решает самый новый файл: красная в старом
- * only-result.txt и зелёная в новом only-result-2.txt — починено. «ИТОГ: НЕТ» без имён (гейт оборвался) — красный, если это самый новый итог.
- * Файл без строки «ИТОГ:» — не итог гейта, правило его не касается. Файл больше 1 МБ не читается.
+ * Failed checks in --only results (t1803). The format is spikes/gate/run.js: a line starting with the Russian "no" marker and a name is a failed check
+ * (indented lines are details inside a check, not names), the line starting with the Russian "total" marker is the verdict. For each name the newest file decides: red in an old
+ * only-result.txt and green in a new only-result-2.txt means fixed. A total "no" without names (the gate broke off) is red if it is the newest result.
+ * A file without a "total" line is not a gate result, the rule does not touch it. A file over 1 MB is not read.
  * @param {{ file: string, mtime: number }[]} files @returns {{ names: string[], verdict: string, files: string[] } | null}
  */
 function proofRed(files) {
@@ -3036,21 +3036,21 @@ function proofRed(files) {
   }
   const bad = [...state].filter(([, s]) => !s.ok);
   if (bad.length) return { names: bad.map(([n]) => n), verdict: '', files: [...new Set(bad.map(([, s]) => s.file))] };
-  // t1831: гейт оборвался после зелёной — строки «да» есть, а итог «НЕТ»: красный.
+  // t1831: the gate broke off after a green one: there are "yes" lines but the result is "no": red.
   if (lastVerdict && /^ИТОГ: НЕТ/.test(lastVerdict.verdict)) return { names: [], verdict: lastVerdict.verdict, files: [lastVerdict.file] };
   return null;
 }
 
-/** Файл доказательства больше этого целиком в память не читается (t1803, t1804). */
+/** A proof file larger than this is not read whole into memory (t1803, t1804). */
 const MAX_SIZE_PROOF = 1024 * 1024;
 
-/** Доменные «расширения»: «example.com:8080» — адрес, а не файл (t1804). */
+/** Domain "extensions": "example.com:8080" is an address, not a file (t1804). */
 const LINK_DOMAINS = /^(com|org|net|io|ru|ua|de|dev|app|local|localhost)$/i;
 
 /**
- * Ссылки «файл:строка» в тексте (t1804): «a.js:12», «src/a.js:10-20», «a.js:12,40-50», «D:\x\y.js:5»; путь с пробелами — в `…`, «…» или "…"
- * («`папка с пробелом/файл.md`:12» и «`папка с пробелом/файл.md:12`»). У файла должно быть расширение с буквой: «12:30», «node:fs», «d12:» — не ссылки.
- * Адреса «http://host:3000», «example.com:8080», «user@host.com:22» — не ссылки.
+ * "file:line" references in text (t1804): "a.js:12", "src/a.js:10-20", "a.js:12,40-50", "D:\x\y.js:5"; a path with spaces is in `…`, quotes or "…"
+ * ("`folder with space/file.md`:12" and "`folder with space/file.md:12`"). The file must have an extension with a letter: "12:30", "node:fs", "d12:" are not references.
+ * Addresses "http://host:3000", "example.com:8080", "user@host.com:22" are not references.
  * @param {string} text @returns {{ ref: string, file: string, line: number, at: number }[]}
  */
 function linkRefs(text) {
@@ -3084,7 +3084,7 @@ function linkRefs(text) {
   return out;
 }
 
-/** Строк в файле: чтение кусками, без файла в памяти; дальше нужной строки не читает. @param {string} file @param {number} need */
+/** Lines in a file: reading in pieces, without the file in memory; it does not read past the needed line. @param {string} file @param {number} need */
 function linesAtLeast(file, need) {
   let fd;
   try { fd = fs.openSync(file, 'r'); } catch { return false; }
@@ -3102,17 +3102,17 @@ function linesAtLeast(file, need) {
 }
 
 /**
- * Неверные ссылки «файл:строка» (t1804): файла нет или в нём меньше строк, чем названо. Путь — абсолютный, от папок проекта,
- * от папок из поля «Файлы» карты и от папки доказательств; «/d/папка» из Git Bash раскрывается. Голое имя и путь, начала которого нет ни от одной
- * из этих папок, не найдены — пропускаются: где файл, не понять. Цифры кодом не проверяются.
+ * Wrong "file:line" references (t1804): there is no file or it has fewer lines than named. The path is absolute, from project folders,
+ * from the folders of the card "Files" field and from the proof folder; "/d/folder" from Git Bash is expanded. A bare name and a path whose start is in none
+ * of these folders are not found: skipped: where the file is cannot be told. Digits are not checked by code.
  * @param {string} text @param {string[]} bases @param {any} [card] @returns {{ ref: string, why: 'нет файла' | 'нет строки' }[]}
  */
-/** Слова перед ссылкой: дальше — чужие слова или файл, которого уже нет (t1830). До конца фразы, на всех языках доски.
- * Конец фразы (t1837) — «;» или «.», «!», «?» с пробелом и заглавной буквой: точка в пути, имени функции, «см.» фразу не обрывает. */
+/** Words before a reference: further on are foreign words or a file that is gone (t1830). Up to the end of the phrase, in all board languages.
+ * The end of a phrase (t1837) is ";" or ".", "!", "?" with a space and a capital letter: a dot in a path, a function name or an abbreviation does not end a phrase. */
 const LINK_CITE = /(?<![\p{L}])(текст ошибки|ошибка|проверяющ\p{L}*|замечани\p{L}*|пишет|написал\p{L}*|написано|указал\p{L}*|ссылается|было|удал\p{L}*|убра\p{L}*|помилк\p{L}*|перевіряюч\p{L}*|пише|написав|було|видал\p{L}*|прибра\p{L}*|error|reviewer|grader|wrote|says|was|deleted|removed|fehler|prüfer|schreibt|schrieb|war|gelöscht|entfernt)(?![\p{L}])[^;\n]*$/iu;
-/** Конец фразы для LINK_CITE без флага i: с i \p{Lu} ловит и строчные буквы (t1837). */
+/** The end of a phrase for LINK_CITE without the i flag: with i, \p{Lu} also catches lower-case letters (t1837). */
 const PHRASE_END = /[.!?]\s+(?=\p{Lu})/gu;
-/** Метка в последней фразе перед ссылкой. @param {string} before */
+/** A mark in the last phrase before a reference. @param {string} before */
 function citeBefore(before) {
   let cut = 0;
   for (const m of before.matchAll(PHRASE_END)) cut = m.index + m[0].length;
@@ -3120,9 +3120,9 @@ function citeBefore(before) {
 }
 
 /**
- * Ссылка внутри цитаты или рядом со словами «удалил», «было» (t1830): сверять её нечего — это чужой текст или файл, которого уже нет.
- * Цитата — «…» или "…", в которой кроме ссылки есть другие слова; кавычки только вокруг ссылки — это путь с пробелом, его сверяем.
- * Слова-метки — LINK_CITE в той же фразе перед ссылкой (до «;», до точки с пробелом и заглавной буквой или до конца строки).
+ * A reference inside a quote or next to words like "deleted", "was" (t1830): there is nothing to check: it is foreign text or a file that is gone.
+ * A quote is "…" or "…" with other words besides the reference; quotes only around the reference are a path with a space, and we check it.
+ * Mark words are LINK_CITE in the same phrase before the reference (up to ";", up to a dot with a space and a capital, or up to the line end).
  * @param {string} text @param {number} at @param {string} ref
  */
 function linkCited(text, at, ref) {
@@ -3140,9 +3140,9 @@ function linkCited(text, at, ref) {
     if (c < 0) return false;
     return line.slice(o + 1, c).replace(bare, '').replace(/[`«»"\s]/g, '').length > 0;
   };
-  // Ссылка сама в кавычках («путь с пробелом:4») — путь, а не цитата.
+  // A reference itself in quotes ("path with space:4") is a path, not a quote.
   if (/^[«"]/.test(ref)) return citeBefore(line.slice(0, pos));
-  // „…" и „…“ — немецкие кавычки: задание на немецкой доске велит брать цитату в них (t1831).
+  // „…" and „…“ are German quotes: the task on a German board tells to take a quote in them (t1831).
   if (inside('«', '»') || inside('"', '"') || inside('„', '"') || inside('„', '“')) return true;
   return citeBefore(line.slice(0, pos));
 }
@@ -3157,14 +3157,14 @@ function proofLinks(text, bases, card) {
     if (process.platform === 'win32') f = f.replace(/^\/([a-zA-Z])(?=\/)/, '$1:');
     const cands = path.isAbsolute(f) ? [path.normalize(f)] : roots.map((b) => path.join(b, f));
     const hit = cands.find((c) => { try { return fs.statSync(c).isFile(); } catch { return false; } });
-    // Голое «board.js:12» и неполное «roadmap/main.js:5» — где файл, по тексту не понять: ложный отказ дороже пропуска (t1681).
-    // Отказ — только когда начало пути есть: «src/нет.js» при папке src, абсолютный путь.
+    // A bare "board.js:12" and an incomplete "roadmap/main.js:5": where the file is cannot be told from the text: a false refusal costs more than a miss (t1681).
+    // A refusal only when the path start exists: "src/none.js" with a folder src, an absolute path.
     const head = f.split(/[\\/]/)[0];
     const anchored = path.isAbsolute(f) || (f.split(/[\\/]/).length > 1 && roots.some((b) => fs.existsSync(path.join(b, head))));
     if (!hit && !anchored) continue;
-    // t1830: цитата ошибки, слова проверяющего, удалённый файл — сверять нечего.
+    // t1830: an error quote, the checker words, a deleted file: there is nothing to check.
     if (linkCited(String(text || ''), r.at, r.ref)) continue;
-    // t1830: абсолютный путь вне папок проекта, которого нет на диске, — чужая машина (стек ошибки из CI): где файл, не понять.
+    // t1830: an absolute path outside project folders that is not on disk is a foreign machine (a CI error stack): where the file is cannot be told.
     if (!hit && path.isAbsolute(f) && !bases.some((b) => { const rel = path.relative(path.resolve(b), path.resolve(f)); return !!rel && !rel.startsWith('..') && !path.isAbsolute(rel); })) continue;
     if (!hit) bad.push({ ref: r.ref, why: 'нет файла' });
     else if (!linesAtLeast(hit, r.line)) bad.push({ ref: r.ref, why: 'нет строки' });
@@ -3172,12 +3172,12 @@ function proofLinks(text, bases, card) {
   return bad;
 }
 
-/** Файл-список «пункт — файл доказательства» в папке доказательств карты (t1802). Имя одно на всех языках доски. */
+/** The list file "item — proof file" in the card proof folder (t1802). One name for all board languages. */
 const CHECKLIST = 'checklist.md';
 
 /**
- * Русские шаблоны новых отказов close (t1831): kermach.js берёт их ключами словаря translate/LL.json и переводит на язык доски.
- * {переменные} подставляет say. Ключ — имя в словаре.
+ * Russian templates of new close refusals (t1831): kermach.js takes them as keys of the translate/LL.json dictionary and translates to the board language.
+ * {variables} are substituted by say. The key is the name in the dictionary.
  */
 const CLOSE_SAY = /** @type {Record<string, string>} */ ({
   'close.listHowNew': 'Что сделать: положите файл {rel} — по строке на каждый пункт полей «Что сделать» и «Как проверить»: «- пункт — файл доказательства[:строка]», несколько файлов — через «;», например «- отказ без файла — {example}». Файл — вывод проверки, снимок или место в правленом коде; слова без файла не доказательство',
@@ -3200,11 +3200,11 @@ const CLOSE_SAY = /** @type {Record<string, string>} */ ({
   'close.linkNoLine': 'в файле меньше строк',
 });
 
-/** Шаблон с {переменными} без перевода — русский текст по умолчанию. @param {string} t @param {Record<string, string | number>} [v] */
+/** A template with {variables} without a translation: the default Russian text. @param {string} t @param {Record<string, string | number>} [v] */
 function sayRu(t, v = {}) { return t.replace(/\{(\w+)\}/g, (m, n) => (n in v ? String(v[n]) : m)); }
 
 /**
- * Файлы одной части строки списка, если все они есть на диске; иначе null (t1831: «пункт — файл:строка — что видно»).
+ * The files of one part of a list line, if all are on disk; otherwise null (t1831: "item — file:line — what is visible").
  * @param {string} part @param {string[]} bases @param {any} card
  */
 function listPart(part, bases, card) {
@@ -3215,13 +3215,13 @@ function listPart(part, bases, card) {
 }
 
 /**
- * Файл-список карты (t1802): `.kermach/proofs/tN/checklist.md`, строки «- пункт — файл[:строка]», несколько файлов — через «;».
- * Пункт — текст до « — », файлы — часть после него, в которой все названные файлы есть (t1831: хвост « — что видно» — пояснение);
- * нет такой части — файлами считается последняя. Строка-пункт с отступом под другим пунктом — примечание к нему, не пункт (t1831).
- * Каждый названный файл есть; кроме ревью и разведки, хотя бы один файл списка
- * не старше начала работы карты (t1828): остальные — старые файлы пунктов, которые в этом круге не дорабатывали.
- * Ревью и разведка без списка закрываются как раньше; список есть — файлы из него должны быть.
- * say — перевод шаблона CLOSE_SAY на язык доски (t1831); по умолчанию русский.
+ * The card list file (t1802): `.kermach/proofs/tN/checklist.md`, lines "- item — file[:line]", several files separated by ";".
+ * The item is the text up to " — ", the files are the part after it in which all named files exist (t1831: the tail " — what is visible" is an explanation);
+ * if there is no such part, the last one counts as files. An item line with an indent under another item is a note to it, not an item (t1831).
+ * Every named file exists; except for review and recon, at least one file of the list
+ * is not older than the card work start (t1828): the others are old item files that were not reworked in this round.
+ * Review and recon without a list are closed as before; if there is a list, the files from it must exist.
+ * say is the translation of the CLOSE_SAY template into the board language (t1831); Russian by default.
  * @param {any} card @param {string[]} bases @param {{ at: number, from?: string }} start @param {(t: string, v?: Record<string, string | number>) => string} [say]
  * @returns {{ ok: boolean, why: string, text: string }}
  */
@@ -3231,9 +3231,9 @@ function proofChecklist(card, bases, start, say = sayRu) {
   const rel = `.kermach/proofs/${card.id}/${CHECKLIST}`;
   const example = `.kermach/proofs/${card.id}/probe-result.txt:12`;
   let text = null;
-  for (const b of bases) { try { text = fs.readFileSync(path.join(b, rel), 'utf8'); break; } catch { /* нет в этой папке */ } }
+  for (const b of bases) { try { text = fs.readFileSync(path.join(b, rel), 'utf8'); break; } catch { /* not in this folder */ } }
   if (text === null) return free ? { ok: true, why: '', text: '' } : { ok: false, why: S('close.listNone', { rel, how: S('close.listHowNew', { rel, example }) }), text: '' };
-  // t1828: список уже лежит — совет «положите файл» сбивает; формат строки тот же.
+  // t1828: the list is already there: the advice "put a file" confuses; the line format is the same.
   const how = S('close.listHowFix', { rel, example });
   /** @type {string[]} */
   const items = [];
@@ -3241,7 +3241,7 @@ function proofChecklist(card, bases, start, say = sayRu) {
   for (const l of text.split(/\r?\n/)) {
     const m = /^(\s*)(?:[-*]|\d+[.)])\s+(.+)$/.exec(l);
     if (!m) continue;
-    // t1831: «  - примечание» под пунктом — пояснение к нему, а не новый пункт.
+    // t1831: an indented "  - note" under an item is an explanation to it, not a new item.
     if (m[1].replace(/\t/g, '  ').length >= 2 && top) continue;
     top = true;
     items.push(m[2]);
@@ -3251,8 +3251,8 @@ function proofChecklist(card, bases, start, say = sayRu) {
   const when = (/** @type {number} */ ms) => { const d = new Date(ms); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; };
   /** @type {string[]} */
   const bad = [];
-  // t1828: свежесть — на весь список, как у --proof: хватит одного файла новее начала работы. Остальные файлы должны только быть:
-  // во втором круге пункты, которые не дорабатывали, и в первом — место в коде, которое карта не меняла, ссылаются на старые файлы.
+  // t1828: freshness is for the whole list, as in --proof: one file newer than the work start is enough. The other files only need to exist:
+  // in the second round the items that were not reworked, and in the first the place in code the card did not change, refer to old files.
   let newest = 0;
   for (const s0 of items) {
     const parts = s0.split(' — ');

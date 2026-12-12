@@ -16,10 +16,10 @@ export interface HookCtx {
 }
 
 /**
- * Событие хука — к его вкладке.
- * Ключ вкладки главнее session_id: он из окружения процесса и не меняется, а session_id Claude меняет на /clear.
- * Ключ есть, а вкладки нет — событие отбрасывается: процесс закрытой вкладки не должен зажигать чужую.
- * Ключа нет (Claude не подставил переменную) — вкладка по session_id, как до ключей.
+ * A hook event goes to its tab.
+ * The key of the tab outweighs session_id: it comes from the environment of the process and does not change, while Claude changes session_id on /clear.
+ * If there is a key but no such tab, the event is dropped: a process of a closed tab must not light up someone else's tab.
+ * If there is no key (Claude did not substitute the variable), the tab is found by session_id, as before the keys.
  */
 export function onHook(ctx: HookCtx, source: string, raw: unknown, tabKey: string): void {
   const { log } = ctx;
@@ -32,7 +32,7 @@ export function onHook(ctx: HookCtx, source: string, raw: unknown, tabKey: strin
     ? [...ctx.sessions.values()].find((x) => x.tab.desc.meta && x.tab.desc.meta.claudeSessionId === sessionId)
     : undefined;
   let s = bySession;
-  // Не номер терминала (например, «$KERMACH_TAB_KEY», если Claude переменную не подставил) — как без ключа.
+  // Not a terminal number (for example the literal "$KERMACH_TAB_KEY" when Claude did not substitute the variable) — treat it as no key.
   if (UUID.test(tabKey)) {
     s = ctx.sessions.get(tabKey);
     if (!s)

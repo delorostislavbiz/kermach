@@ -1,17 +1,17 @@
 // @ts-check
-// Главный процесс Kermach: окно «Проекты» и окна проектов — все в одном процессе; в окне проекта вкладки Claude, Codex, «Терминал».
-// Терминалы держит демон (daemon\daemon.js): окно закрылось — claude работает дальше; окно открылось — подключается к нему же.
-// Связь окон с терминалами — main\terminals.js.
-// Проект: --project <папка> — окно проекта (main\project-window.js); без него — окно «Проекты» (main\projects-window.js).
-// Второй запуск программы окон не создаёт: передаёт папку первому и выходит.
-// Закрыто последнее окно — программа выходит (t176); демон и вкладки в нём живут, следующий запуск подключится к ним же.
-// Данные пользователя — в %APPDATA%\Kermach (старая TERMINALUS переезжает сама, t1304) или в папке data рядом с exe (портативный режим).
-// Плагины окна проекта — main\plugins.js. Звук, когда агент закончил или ждёт, — main\sound.js.
-// Связь с демоном и переподключение после обрыва — main\daemon-link.js.
+// The Kermach main process: the Projects window and the project windows all live in one process; a project window has Claude, Codex and Terminal tabs.
+// The terminals are held by the daemon (daemon\next\Daemon.ts, bundled into dist\daemon-next.cjs): when a window closes, claude keeps working; when a window opens, it connects to the same daemon.
+// The link between windows and terminals is main\terminals.js.
+// The project: --project <folder> gives a project window (main\project-window.js); without it, the Projects window (main\projects-window.js).
+// A second launch of the program creates no windows: it passes the folder to the first one and exits.
+// When the last window is closed, the program exits (t176); the daemon and the tabs in it live on, and the next launch connects to them.
+// The user's data is in %APPDATA%\Kermach (the old TERMINALUS folder moves by itself, t1304) or in a data folder next to the exe (portable mode).
+// The project window's plugins are main\plugins.js. The sound for when an agent finished or waits is main\sound.js.
+// The link to the daemon and the reconnection after a break are main\daemon-link.js.
 
 const { app, ipcMain, dialog, clipboard, session, shell, Menu } = require('electron');
-// Обёртки над синхронными вызовами (t1993) — до остальных модулей: взявший функцию fs или child_process при загрузке держал бы исходную.
-// Журнал они получат в hang-watch.start; строки до него ждут в очереди.
+// The wrappers over synchronous calls (t1993) come before the other modules: a module that took an fs or child_process function at load time would hold the original.
+// They get the journal in hang-watch.start; lines before that wait in a queue.
 require('./hang-watch').wrapSync();
 const sender = require('./sender');
 const appScheme = require('./app-scheme');
@@ -34,12 +34,12 @@ try {
   return;
 }
 const { DATA_DIR, MOVE_NOTE } = protocolOfApp;
-// Автоматизация (t252): Планировщик запускает программу с --automation <номер> — один прогон claude без окон.
-// Ветка до app.setPath и requestSingleInstanceLock: прогон не мешает открытой программе, остальное ядро не грузится.
+// Automation (t252): the Scheduler launches the program with --automation <number>, one claude run without windows.
+// The branch comes before app.setPath and requestSingleInstanceLock: the run does not disturb an open program, and the rest of the core is not loaded.
 if (process.argv.includes('--automation')) { require('../plugins/automations/run').cli(process.argv, DATA_DIR); return; }
-// Забор итогов пачек автоматизаций (t2137): вторая задача Планировщика, тоже короткий процесс без окон.
+// Collecting the results of automation batches (t2137): the Scheduler's second task, also a short process without windows.
 if (process.argv.includes('--automation-batch')) { require('../plugins/automations/run').batchCli(DATA_DIR); return; }
-// Держатель значка у часов (t2116): программа закрыта, демон с вкладками жив. Тоже до одного экземпляра и до папки Chromium программы.
+// The tray icon holder (t2116): the program is closed, while the daemon with its tabs is alive. Also before the single instance and before the program's Chromium folder.
 if (process.argv.includes('--tray')) { require('./tray').holder(DATA_DIR); return; }
 const daemonLink = require('./daemon-link');
 const projects = require('./projects');
@@ -60,18 +60,18 @@ const osRules = require('./os-rules');
 const i18n = require('./i18n');
 const singleInstance = require('./single-instance');
 const trayIcon = require('./tray');
-/** Переменная программы: KERMACH_<имя>, нет — TERMINALUS_<имя> до t1307 (platform.envOf). @param {string} n */
+/** A program variable: KERMACH_<name>, or if absent TERMINALUS_<name> from before t1307 (platform.envOf). @param {string} n */
 const ENV = (n) => require('../daemon/platform').envOf(process.env, n);
 
-/** Сколько раз ещё ждать демона после «не ответил за 10 с» до ошибки «не запустился» (t1220). */
+/** How many more times to wait for the daemon after "did not answer in 10 s" before the error "did not start" (t1220). */
 const DAEMON_RETRIES = 2;
 
-// macOS (t222-Б): PATH из оболочки входа, меню программы, ссылки на пути /…. Ветка Windows этим не задета.
+// macOS (t222-B): PATH from the login shell, the program menu, links to paths /…. The Windows branch is not affected.
 const MAC = process.platform === 'darwin';
 
-// Иначе Chromium сложит кэш и настройки прямо в папку данных, рядом с sessions.json.
+// Otherwise Chromium would put its cache and settings right in the data folder, next to sessions.json.
 app.setPath('userData', path.join(DATA_DIR, 'chromium'));
-// Своя схема окна проекта (t1404) — права до готовности программы, обработчик — после (start).
+// The project window's own scheme (t1404): its privileges are set before the program is ready, and the handler after (start).
 appScheme.privileged();
 
 const LOG_FILE = path.join(DATA_DIR, 'logs', 'main.log');
@@ -95,22 +95,22 @@ function argProject(argv) {
   return '';
 }
 
-// Папка из --project уходит первому запуску полной: у второго запуска своя рабочая папка.
-// Отдельным полем, а не в его командной строке: в ней Chromium может переставить ключи и значения.
+// The folder from --project goes to the first launch in full: the second launch has its own working folder.
+// It goes in a separate field and not in its command line, where Chromium may reorder keys and values.
 const asked = argProject(process.argv);
-// Свой канал, а не app.requestSingleInstanceLock: Chromium гасит первую программу, если её главный поток стоит дольше ~20 с (t1261, d427, d428).
+// A channel of our own and not app.requestSingleInstanceLock: Chromium kills the first program if its main thread stands for more than ~20 s (t1261, d427, d428).
 singleInstance.acquire({ dataDir: DATA_DIR, project: asked ? path.resolve(asked) : '', log }).then((first) => {
-  // Программа уже открыта — окно откроет она (onSecond), этот запуск выходит.
+  // The program is already open: it opens the window (onSecond), and this launch exits.
   if (first) start(asked); else app.quit();
 });
 
-/** @param {string} asked папка из --project; пусто — окно «Проекты» */
+/** @param {string} asked the folder from --project; empty means the Projects window */
 function start(asked) {
   const t0 = Date.now();
-  // Ловушка зависаний (t1585, постоянная с t1862): строка в main.log при подвисании от 300 мс, профиль в diag — от 2 с.
+  // The hang trap (t1585, permanent since t1862): a line in main.log on a stall from 300 ms, and a profile in diag from 2 s.
   require('./hang-watch').start({ dataDir: DATA_DIR, log });
-  // macOS: из Dock или Finder программа получает короткий PATH, без Homebrew и ~/.local/bin — claude не нашёлся бы.
-  // До демона: он и вкладки наследуют окружение программы.
+  // macOS: from the Dock or Finder the program gets a short PATH, without Homebrew and ~/.local/bin, so claude would not be found.
+  // Before the daemon: it and the tabs inherit the program's environment.
   if (MAC) {
     const r = osRules.loginPath({
       shell: process.env.SHELL || '/bin/zsh', env: process.env, home: require('os').homedir(),
@@ -119,21 +119,21 @@ function start(asked) {
     process.env.PATH = r.path;
     log(`PATH ${r.from === 'shell' ? 'из оболочки входа' : 'не прочитан из оболочки — как был плюс Homebrew и ~/.local/bin'}; от запуска ${Date.now() - t0} мс`);
   }
-  // Список проектов — один на процесс: его меняют и окно «Проекты», и запуск с --project.
+  // The project list is one per process: both the Projects window and a launch with --project change it.
   /** @type {import('./projects').ProjectsData | null} */
   let data = null;
   try { data = projects.load(DATA_DIR, { log }); } catch (e) { log(`список проектов не прочитан: ${e}`); }
-  // Сетевые проекты — проверка в фоне сразу (t1300): иначе дела, автоматизации и агенты живого сетевого проекта скрыты до первого ответа.
+  // Network projects are checked in the background at once (t1300): otherwise the tasks, automations and agents of a live network project stay hidden until the first answer.
   if (data) require('./dir-alive').warm(data.projects.map((p) => p.path));
 
-  // Настройки (шрифты, звук; t181): до окон и звука, чтобы первое окно сразу взяло масштаб.
+  // The settings (fonts, sound; t181): before the windows and the sound, so that the first window takes the zoom at once.
   settings.register({ dataDir: DATA_DIR, log });
-  // Свои svg-иконки вкладок (t2117): до окон — первое окно берёт список синхронно.
+  // The tabs' own svg icons (t2117): before the windows, since the first window takes the list synchronously.
   require('./tab-look').initIcons({ dataDir: DATA_DIR, log });
-  // Ключ API для вкладки на кредитах (t1356): раздел «Кредиты API» в «Настройках».
+  // The API key for a tab on credits (t1356): the "API credits" section in Settings.
   require('./api-key').register({ dataDir: DATA_DIR, log });
-  // Начисления кредитов API (t1521): тот же раздел «Кредиты API»; хранилище и расчёт остатка — plugins\credits\main.js.
-  // op: list — { grants, nearest, uncovered, suggest }; add — { amount, expires, from? }; remove — дата, когда сгорает. Ошибка — { error }.
+  // The API credit grants (t1521): the same "API credits" section; the storage and the balance calculation are in plugins\credits\main.js.
+  // op: list gives { grants, nearest, uncovered, suggest }; add takes { amount, expires, from? }; remove takes the date it expires. An error is { error }.
   ipcMain.handle('credits:grants', (e, op, arg) => {
     if (!sender.allowed(e, 'credits:grants')) return sender.refused();
     try {
@@ -144,22 +144,22 @@ function start(asked) {
       return { ...cr.balanceNow(DATA_DIR), suggest: cr.suggestGrant(DATA_DIR) };
     } catch (err) { return { error: err instanceof Error ? err.message : String(err) }; }
   });
-  // Windows: ID уведомлений в реестре и постоянный CLSID (t712) — до первого уведомления. ID процесса и окон не меняется.
+  // Windows: the notification ID in the registry and a permanent CLSID (t712), before the first notification. The process and window ID does not change.
   notify.register({ log });
-  // Агенты из системы (t183): список для настроек и меню «+»; включены ли — по настройкам.
+  // The system agents (t183): the list for the settings and the "+" menu; whether they are on follows the settings.
   agents.register({ log });
 
-  // Демон ищется сразу, пока окно грузится, — так окно быстрее готово.
-  // Связь оборвалась — link переподключается сам, когда демон появится, и отдаёт нового клиента подписчикам (t125).
+  // The daemon is looked for at once while the window loads, so the window is ready sooner.
+  // If the link broke, link reconnects by itself when the daemon appears and gives the new client to the subscribers (t125).
   const link = daemonLink.create({ log, name: `main ${process.pid}` });
   const daemonReady = link.ready;
-  /** Второй запуск, пришедший во время «Остановить всё» (t216) или обычного выхода (t1216): программа откроется заново после выхода. @type {{ project: string, why: 'stop' | 'quit' } | null} */
+  /** A second launch that came during "Stop all" (t216) or an ordinary exit (t1216): the program opens again after the exit. @type {{ project: string, why: 'stop' | 'quit' } | null} */
   let relaunch = null;
-  /** Выход начался (will-quit): окна закрыты, процесс ждёт опрос Codex и потоки до 8 с — окно второго запуска закрылось бы вместе с ним (d129, d194). */
+  /** The exit has begun (will-quit): the windows are closed and the process waits for the Codex poll and the threads up to 8 s, and a second launch's window would close with it (d129, d194). */
   let quitting = false;
-  // Под нагрузкой демон отвечает дольше 10 с, а потом подключается (t1220): это не ошибка, а ожидание.
-  // Ещё два ensure (до ~30 с всего, окно зовёт тот же ensure); ошибка — если не подключился совсем или ошибка другая.
-  // Второй запуск (ниже) ждёт того же подключения: один ensure — одна строка в журнале.
+  // Under load the daemon answers in more than 10 s and then connects (t1220): this is not an error but a wait.
+  // Two more ensure calls (~30 s in total, the window calls the same ensure); it is an error if it did not connect at all or the error is a different one.
+  // The second launch (below) waits for the same connection: one ensure gives one journal line.
   /** @type {Promise<void> | null} */
   let waiting = null;
   const ensureLogged = () => {
@@ -179,43 +179,43 @@ function start(asked) {
     return waiting;
   };
   ensureLogged();
-  daemonReady.catch(() => {}); // в журнал его пишет ensureLogged
-  // Звук на «закончил», «просит разрешения», «ошибка» (t15). На каждого нового клиента.
+  daemonReady.catch(() => {}); // ensureLogged writes it to the journal
+  // The sound for "finished", "asks for permission", "error" (t15). It is attached to every new client.
   link.onClient((c) => sound.attach(c, { log }));
-  // Точка возврата, когда агент закончил работу (t1169): done и 5 с тишины, только где история включена.
+  // A restore point when an agent finished its work (t1169): done and 5 s of silence, only where history is on.
   link.onClient((c) => require('../plugins/git/auto-points').attach(c, { log }));
-  // Запуск автоматизаций по событию (t1916): вкладка закончила или ждёт ответа; коммит, слияние и цепочку слежение смотрит само раз в 2 с.
+  // Launching automations by an event (t1916): a tab finished or waits for an answer; the watcher checks a commit, a merge and a chain by itself once in 2 s.
   // Channel "next" (plan 5.3): no event-triggered runs. Project automations live in <project>\.kermach, which both builds see,
   // so the same event would start the same automation twice.
   if (require('../daemon/protocol').CHANNEL !== 'next') link.onClient((c) => require('../plugins/automations/events').attach(c, { dataDir: DATA_DIR, log }));
   terminals.register({ dataDir: DATA_DIR, log, daemon: daemonReady, link, t0 });
   plugins.register({ dataDir: DATA_DIR, log });
-  // Обработчик схемы — до открытия окон: этот then стоит раньше открывающего ниже.
+  // The scheme handler comes before the windows open: this then stands before the opening one below.
   app.whenReady().then(() => appScheme.register({ dataDir: DATA_DIR, log }));
-  // Число дел на сегодня на значке в панели задач (t1186).
+  // The number of today's tasks on the taskbar icon (t1186).
   require('./tasks-badge').start(log);
-  // Лимиты Codex — в codex-rate-limits.json раз в 5 минут. Первое чтение через 5 с: app-server (node и codex.exe)
-  // не отнимает время у окна, демона и терминалов, пока они поднимаются. Чтение идёт ~2,5 с.
-  // Выключатель — только KERMACH_CODEX_LIMITS=0 (t92): его ставят проверки (spikes\gate\run.js — всем), иначе они запускали бы
-  // свой подставной codex или настоящий (t72). Свой канал (KERMACH_PIPE) опрос не выключает: вторая копия программы тоже видит лимиты.
+  // The Codex limits go to codex-rate-limits.json once in 5 minutes. The first read comes after 5 s: app-server (node and codex.exe)
+  // does not take time from the window, the daemon and the terminals while they come up. A read takes ~2.5 s.
+  // The only switch is KERMACH_CODEX_LIMITS=0 (t92): the checks set it (spikes\gate\run.js sets it for all), otherwise they would launch
+  // their own fake codex or the real one (t72). A channel of its own (KERMACH_PIPE) does not turn the poll off: a second copy of the program sees the limits too.
   const codexOn = ENV('CODEX_LIMITS') !== '0';
   /** @type {ReturnType<typeof codexLimits.start> | null} */
   let codexPoll = null;
   const codexStart = codexOn ? setTimeout(() => { codexPoll = codexLimits.start({ dataDir: DATA_DIR, log }); }, 5000) : null;
-  // Лимиты других агентов (t1734, main\agent-limits): Grok и следующие поставщики — в <данные>\agent-limits\<агент>.json раз в 5 минут.
-  // Выключаются тем же KERMACH_CODEX_LIMITS=0, что ставит гейт всем проверкам, иначе каждая проверка запускала бы настоящий grok;
-  // отдельно — KERMACH_AGENT_LIMITS=0. KERMACH_AGENT_LIMITS=1 включает их и при выключенном Codex (проба spikes\t1734-agent-limits).
+  // The limits of other agents (t1734, main\agent-limits): Grok and the following providers go to <data>\agent-limits\<agent>.json once in 5 minutes.
+  // They are turned off by the same KERMACH_CODEX_LIMITS=0 that the gate sets for all checks, otherwise every check would launch the real grok;
+  // separately there is KERMACH_AGENT_LIMITS=0. KERMACH_AGENT_LIMITS=1 turns them on even with Codex off (probe spikes\t1734-agent-limits).
   const agentsOn = ENV('AGENT_LIMITS') === '1' || (codexOn && ENV('AGENT_LIMITS') !== '0');
   /** @type {ReturnType<typeof import('./agent-limits').start> | null} */
   let agentsPoll = null;
   const agentsStart = agentsOn ? setTimeout(() => { agentsPoll = require('./agent-limits').start({ dataDir: DATA_DIR, log }); }, 7000) : null;
-  // Выход ждёт остановки чтения: taskkill дерева codex — ребёнок Electron, и выход программы гасит его раньше,
-  // чем он погасит node и codex.exe (t72). Без чтения stop() заканчивается сразу.
-  // app.quit — следующим проходом: внутри will-quit Electron ещё считает, что выходит, и повторный вызов пропускает.
-  // Так же выход ждёт потоки запуска «Git» и «Файлов» (t463): окна закрыты, stop() плагинов позван, а поток ещё гасит git, sh и sleep
-  // или главный процесс гасит их по снимку. Без ожидания чистый выход держался на том, что поток успевал раньше Electron.
-  // Остановка опроса Codex — не дольше CODEX_STOP_MS (t480 б): её гашение дерева и снимок процессов своего общего срока не имеют.
-  // Меньше 8 с: столько выход ждёт и потоки (SETTLE_MS в exec-worker.js), выход не должен стать дольше.
+  // The exit waits for the read to stop: the taskkill of the codex tree is a child of Electron, and the program's exit kills it earlier
+  // than it kills node and codex.exe (t72). Without a read, stop() finishes at once.
+  // app.quit goes on the next pass: inside will-quit Electron still thinks it is exiting and skips a repeated call.
+  // The exit also waits for the launch threads of "Git" and "Files" (t463): the windows are closed, the plugins' stop() was called, and a thread still kills git, sh and sleep
+  // or the main process kills them by a snapshot. Without the wait, a clean exit depended on the thread finishing before Electron.
+  // Stopping the Codex poll takes no longer than CODEX_STOP_MS (t480 b): its tree kill and process snapshot have no common time limit of their own.
+  // Less than 8 s: the exit waits that long for the threads too (SETTLE_MS in exec-worker.js), and the exit must not become longer.
   const CODEX_STOP_MS = 6000;
   let codexStopped = false;
   let kidsWaited = false;
@@ -225,7 +225,7 @@ function start(asked) {
     if (agentsStart) clearTimeout(agentsStart);
     /** @type {Promise<unknown>[]} */
     const waits = [];
-    // Опрос агентов (t1734) — с тем же сроком, что у Codex: идущий grok гасится деревом, выход не ждёт дольше CODEX_STOP_MS.
+    // The agent poll (t1734) has the same limit as Codex: a running grok is killed as a tree, and the exit does not wait longer than CODEX_STOP_MS.
     if (agentsPoll) {
       const p = agentsPoll;
       agentsPoll = null;
@@ -247,13 +247,13 @@ function start(asked) {
     }
     if (!kidsWaited) {
       kidsWaited = true;
-      // Поток запуска schtasks у «Автоматизаций» (t475): остановка гасит schtasks с потомками, settle ниже её ждёт.
+      // The schtasks launch thread of Automations (t475): the stop kills schtasks with its descendants, and the settle below waits for it.
       require('../plugins/automations/app').stop();
       const ew = require('./exec-worker');
       const kids = ew.settle();
       if (kids) waits.push(kids);
-      // Потоки «Файлов», которые читают диск (t482): каждый либо выходит, либо через END_MS считается застрявшим — тогда на quit процесс гасит себя сам.
-      // Живое медленное чтение (сетевая папка, просыпающийся HDD — до 5 с) успевает вернуться, и выход обычный (ревью 1011d).
+      // The Files threads that read the disk (t482): each either exits or is counted as stuck after END_MS, and then on quit the process kills itself.
+      // A live slow read (a network folder, a waking HDD, up to 5 s) manages to return, and the exit is ordinary (review 1011d).
       const disk = ew.diskSettle();
       if (disk) waits.push(disk);
     }
@@ -261,15 +261,15 @@ function start(asked) {
     e.preventDefault();
     Promise.all(waits).finally(() => setImmediate(() => app.quit()));
   });
-  // Картинки вставки старше недели — в фоне, окно не ждёт.
+  // Paste images older than a week are removed in the background, and the window does not wait.
   pasteFiles.sweep({ log });
 
   /** @type {Parameters<typeof projectsWindow.open>[0]} */
   const ctx = { dataDir: DATA_DIR, log, daemon: daemonReady, link, data: data || undefined, openProject: (p) => projectWindow.open(ctx, p) };
-  // «Дашборд» (t1402): окно на все закреплённые проекты, кнопка — в окне «Проекты».
+  // The Dashboard (t1402): one window for all pinned projects, with its button in the Projects window.
   dashboardWindow.register(ctx);
   rail(ctx);
-  // Раздел «Проекты» в шапке окна проекта (t2108): вывести окно «Проекты» вперёд или открыть его.
+  // The Projects section in the project window header (t2108): bring the Projects window forward or open it.
   ipcMain.handle('projects:window', (e) => {
     if (!sender.allowed(e, 'projects:window')) return sender.refused();
     projectsWindow.open(ctx);
@@ -277,10 +277,10 @@ function start(asked) {
   });
 
   /**
-   * Раздел «Проекты» в левой панели окна проекта (t2073): все проекты, у каждого — есть ли окно и сколько его вкладок ждут ответа и работают.
-   * Источник тот же, что у окна «Проекты» (projects-window.js counts): список проектов в памяти (data) и list демона — диск не читается.
-   * Свой канал, а не projects:list: тот ставится только с окном «Проекты», а программу запускают и сразу с --project.
-   * Окнам проектов — projects:railChanged по событиям демона, открытию и закрытию окон; не чаще раза в RAIL_MS, список страница спросит сама.
+   * The Projects section in the project window's left panel (t2073): all projects, each with whether it has a window and how many of its tabs wait for an answer and work.
+   * The source is the same as for the Projects window (projects-window.js counts): the project list in memory (data) and the daemon's list, with no disk read.
+   * A channel of our own and not projects:list: that one is set only with the Projects window, while the program can be launched at once with --project.
+   * To the project windows goes projects:railChanged on daemon events and on opening and closing windows; no more than once per RAIL_MS, and the page asks for the list itself.
    * @param {typeof ctx} c
    */
   function rail(c) {
@@ -304,7 +304,7 @@ function start(asked) {
       const d = data;
       if (!d) return { projects: [] };
       const me = projectWindow.projectOf(e.sender);
-      // tabs — вкладки проекта в демоне (скрытые не в счёт), для числа справа в строке (t2084).
+      // tabs are the project's tabs in the daemon (hidden ones do not count), for the number at the right of the row (t2084).
       /** @type {Record<string, { waiting: number, working: number, tabs: number }>} */
       const st = {};
       const cl = link.current();
@@ -315,7 +315,7 @@ function start(asked) {
             const id = projects.projectId(s.project);
             const m = st[id] || (st[id] = { waiting: 0, working: 0, tabs: 0 });
             m.tabs++;
-            // Вопрос карты сейчас у главной сессии (t2125, hush из «Роадмапа») — не «ждёт ответа» для человека.
+            // The card's question is now with the main session (t2125, hush from the Roadmap plugin), so it is not "waiting for an answer" for the person.
             if (s.state === 'waiting') { if (!sound.isHushed(s.sid)) m.waiting++; }
             else if (s.state === 'working') m.working++;
           }
@@ -323,13 +323,13 @@ function start(asked) {
       }
       return {
         current: me ? me.id : '',
-        // pinned и place — для настроек раздела (t2084): «Только закреплённые» и порядок «как в окне „Проекты“» (место в списке проектов).
+        // pinned and place are for the section's settings (t2084): "Pinned only" and the order "as in the Projects window" (the place in the project list).
         projects: d.projects.map((p, place) => ({ id: p.id, name: p.name, color: p.color, icon: p.icon, image: p.image, openedAt: p.openedAt || '',
           open: !!projectWindow.windowFor(p.id), waiting: (st[p.id] || {}).waiting || 0, working: (st[p.id] || {}).working || 0,
           tabs: (st[p.id] || {}).tabs || 0, pinned: !!p.pinned, place })),
       };
     });
-    // Щелчок по строке: окно проекта есть — вперёд, нет — открыть, как щелчок в окне «Проекты» (там же проект становится недавним).
+    // A click on a row: if the project window exists, bring it forward; if not, open it, like a click in the Projects window (where the project also becomes recent).
     ipcMain.on('projects:railOpen', (e, id) => {
       if (!sender.allowed(e, 'projects:railOpen')) return;
       const p = data && data.projects.find((x) => x.id === id);
@@ -343,7 +343,7 @@ function start(asked) {
     });
   }
 
-  /** Окно проекта по папке из --project: нет в списке — проект добавляется в конец, окно «Проекты» его покажет. @param {string} dir */
+  /** The project window by the folder from --project: if it is not in the list, the project is added to the end and the Projects window will show it. @param {string} dir */
   function openAsked(dir) {
     const d = /** @type {import('./projects').ProjectsData} */ (data);
     const full = projects.normPath(dir);
@@ -359,13 +359,13 @@ function start(asked) {
 
   singleInstance.onSecond(({ project: want }) => {
     log(`второй запуск${want ? `: проект ${want}` : ''}`);
-    // Идёт «Остановить всё» (t216): окно сейчас открылось бы и закрылось вместе с программой. Запуск — после выхода, app.relaunch в quit.
+    // "Stop all" is in progress (t216): a window would open now and close with the program. The launch is after the exit, app.relaunch in quit.
     if (stop.stopping()) {
       relaunch = { project: want, why: 'stop' };
       log('второй запуск во время полной остановки: отложен до конца остановки, программа откроется заново после выхода');
       return;
     }
-    // Программа уже выходит (закрыто последнее окно, t1216): так же — запуск после выхода.
+    // The program is already exiting (the last window was closed, t1216): the same, a launch after the exit.
     if (quitting) {
       relaunch = { project: want, why: 'quit' };
       log('второй запуск во время выхода: отложен, программа откроется заново после выхода');
@@ -373,19 +373,19 @@ function start(asked) {
     }
     app.whenReady().then(() => {
       if (!data) return;
-      // Демон упал, а окна остались — второй запуск поднимает его заново (раньше это делал пункт «Проекты» значка у часов, t125, t176).
+      // The daemon fell while the windows remained, and the second launch raises it again (before, the "Projects" item of the tray icon did this, t125, t176).
       if (!link.current()) ensureLogged();
       if (want) openAsked(want);
       else projectsWindow.open(ctx);
     });
   });
 
-  // Окна программы не уходят со своей страницы: ссылка, location.href, брошенный на окно файл и window.open отклоняются.
-  // Иначе чужая страница в окне получает весь мост window.kermach — проект узнаётся по номеру webContents,
-  // а он после перехода тот же (t35, spikes\t35-browser\diag-nav.txt). Как в Орке: пускается только тот же файл.
-  // Окно проекта открыто со своей схемы kermach-app (t1404), остальные окна — с file:; схема та же, что у открытого.
-  // Гости webview (браузер в окне проекта) ходят по сайтам — их не трогаем.
-  /** Тот же файл, что открыт сейчас (hash и параметры не важны). @param {string} from @param {string} to */
+  // The program's windows do not leave their page: a link, location.href, a file dropped on the window and window.open are rejected.
+  // Otherwise a foreign page in the window would get the whole window.kermach bridge: the project is identified by the webContents number,
+  // and it stays the same after navigation (t35, spikes\t35-browser\diag-nav.txt). As in Orca: only the same file is allowed.
+  // The project window is opened from its own kermach-app scheme (t1404), the other windows from file:; the scheme is the same as the opened one.
+  // The webview guests (the browser in a project window) visit sites, and we do not touch them.
+  /** The same file as the one open now (the hash and parameters do not matter). @param {string} from @param {string} to */
   const samePage = (from, to) => {
     try {
       const a = new URL(from), b = new URL(to);
@@ -402,8 +402,8 @@ function start(asked) {
     };
     wc.on('will-navigate', (ev) => guard(ev, ev.url));
     wc.on('will-redirect', (ev) => guard(ev, ev.url));
-    // Подкадры страницам программы не нужны (t112): iframe с file:// достаёт мост родителя (parent.kermach),
-    // а такие вызовы идут из главного кадра — проверка отправителя (sender.js) их не отличит. Гости webview — отдельные webContents.
+    // The program's pages do not need subframes (t112): an iframe with file:// reaches the parent's bridge (parent.kermach),
+    // and such calls come from the main frame, so the sender check (sender.js) cannot tell them apart. The webview guests are separate webContents.
     wc.on('will-frame-navigate', (ev) => {
       if (ev.isMainFrame) return;
       ev.preventDefault();
@@ -415,9 +415,9 @@ function start(asked) {
     });
   });
 
-  // Камера, микрофон, уведомления, геолокация и прочие разрешения — отказ без вопроса, во всех сессиях (t111).
-  // Без обработчика Electron разрешает всё: чужая страница в окне или во вкладке сайта получила бы микрофон.
-  // Как в Орке (cb(false)). Хранилища вкладок сайта плагин браузера ставит свой такой же запрет — без строки в журнале.
+  // The camera, microphone, notifications, geolocation and other permissions are refused without a question, in all sessions (t111).
+  // Without a handler Electron allows everything: a foreign page in a window or in a site tab would get the microphone.
+  // As in Orca (cb(false)). For the site tabs' storages the browser plugin sets its own identical ban, without a journal line.
   /** @param {import('electron').Session} s */
   const denyPermissions = (s) => {
     s.setPermissionRequestHandler((wc, perm, cb) => {
@@ -436,13 +436,13 @@ function start(asked) {
     log(`[окно] ${msg}`);
   });
 
-  // Буфер обмена — здесь, а не в окне: окно работает в песочнице, у него нет доступа к буферу и к файлам.
-  // В Electron 44 буфер устроен как в браузере: все вызовы возвращают Promise, readImage больше нет.
+  // The clipboard is here and not in the window: the window runs in a sandbox and has no access to the clipboard or to files.
+  // In Electron 44 the clipboard works as in a browser: all calls return a Promise, and readImage is gone.
   ipcMain.on('clip:write', (e, text) => {
     if (!sender.allowed(e, 'clip:write')) return;
     clipboard.writeText(String(text)).catch((err) => log(`не записал в буфер: ${err}`));
   });
-  // Вставка как в Орке: сначала текст; текста нет — картинка во временный PNG, окно вставит путь к нему (Claude Code прикрепит её).
+  // Paste as in Orca: text first; if there is no text, the picture goes into a temporary PNG, and the window inserts the path to it (Claude Code attaches it).
   ipcMain.handle('clip:read', async (e) => {
     if (!sender.allowed(e, 'clip:read')) return sender.refused();
     try {
@@ -451,13 +451,13 @@ function start(asked) {
       const item = (await clipboard.read()).find((it) => it.types.includes('image/png'));
       if (!item) return {};
       const png = Buffer.from(await (await item.getType('image/png')).arrayBuffer());
-      // Ширина и высота — из заголовка PNG (блок IHDR), картинку раскодировать не нужно.
+      // The width and height come from the PNG header (the IHDR block), so the picture does not need decoding.
       const width = png.readUInt32BE(16), height = png.readUInt32BE(20);
       if (width * height > 32 * 1024 * 1024) return { error: i18n.t('main.imageTooBig', 'картинка слишком большая: {w}×{h}', { w: width, h: height }) };
       const file = pasteFiles.newFile();
       await fs.promises.writeFile(file, png);
       log(`картинка из буфера ${width}×${height} → ${file}`);
-      // Окно может жить неделями — старые картинки убираются и после каждой вставки, не только при запуске.
+      // A window can live for weeks, so old pictures are removed after every paste too, not only at launch.
       pasteFiles.sweep({ log });
       return { imagePath: file };
     } catch (err) {
@@ -465,22 +465,22 @@ function start(asked) {
       return { error: i18n.t('main.clipboardFail', 'буфер обмена не прочитан: {err}', { err }) };
     }
   });
-  // Ссылка из терминала (t58, t162), как в Орке по Ctrl+щелчку: адрес http(s) — в обычном браузере, путь — программой по умолчанию.
-  // Больше ничего: текст в терминале печатает любая программа, поэтому чужая схема (javascript:, file:) и программа (.exe, .cmd…)
-  // не открываются — openPath запустил бы программу. Путь — полный или от папки проекта окна (за её пределы — нет), только если файл или папка есть.
-  // Хвост :строка[:столбец] (src\a.js:120:5) отбрасывается: редактора нет, строку передать некому.
-  // Кто открыл (t895) — для журнала: слово окна, главный процесс его не проверяет; не из списка или пусто — терминал (Ctrl+щелчок как раньше).
+  // A link from a terminal (t58, t162), as in Orca on Ctrl+click: an http(s) address opens in an ordinary browser, a path with the default program.
+  // Nothing else: any program prints text in a terminal, so a foreign scheme (javascript:, file:) and a program (.exe, .cmd…)
+  // are not opened, since openPath would launch the program. A path is a full one or from the window's project folder (not beyond it), and only if the file or folder exists.
+  // The tail :line[:column] (src\a.js:120:5) is dropped: there is no editor, and nobody to pass the line to.
+  // Who opened it (t895) is for the journal: the window's word, which the main process does not check; if it is not in the list or empty, it is the terminal (Ctrl+click as before).
   const LINK_FROM = { terminal: 'из терминала', browser: 'из браузера', agents: 'из окна «Агенты»', markdown: 'из просмотра markdown' };
   /**
-   * Путь из ссылки → полный путь (t58, t162, t1209): хвост :строка[:столбец] отбрасывается; путь полный или от папки проекта окна (за её пределы нет);
-   * точка и пробел в конце имени, «:» дальше диска, путь от корня диска или от ~ — отказ. Общее для link:open и link:has.
+   * A path from a link to a full path (t58, t162, t1209): the tail :line[:column] is dropped; the path is a full one or from the window's project folder (not beyond it);
+   * a dot and a space at the end of a name, a ":" beyond the drive, a path from the drive root or from ~ are refused. Shared by link:open and link:has.
    * @param {Electron.WebContents} wc @param {string} target @returns {{ path: string, error?: undefined } | { error: string }}
    */
   const linkPath = (wc, target) => {
     const t = target.replace(/(?::\d+){1,2}$/, '');
     const full = MAC ? t.startsWith('/') : /^[a-zA-Z]:[\\/]/.test(t);
-    // Точку и пробел в конце имени Windows отбрасывает («run.cmd.» — это run.cmd), «:» дальше диска — поток NTFS: такие пути не открываются.
-    // Путь от корня диска (\Windows) и от домашней папки (~\) — тоже нет: это не папка проекта.
+    // Windows drops a dot and a space at the end of a name ("run.cmd." is run.cmd), and a ":" beyond the drive is an NTFS stream: such paths are not opened.
+    // A path from the drive root (\Windows) and from the home folder (~\) is not opened either: it is not the project folder.
     if (/[.\s]$/.test(t) || t.includes(':', full && !MAC ? 2 : 0) || (!full && /^[\\/~]/.test(t))) return { error: i18n.t('link.refuse', 'не открываю: {t}', { t }) };
     if (full) return { path: path.resolve(t) };
     const p = projectWindow.projectOf(wc);
@@ -490,9 +490,9 @@ function start(asked) {
     return { path: path.resolve(p.path, t) };
   };
   /**
-   * Файл скачан из интернета (t2096): лежит в папке «Загрузки» или несёт метку Zone.Identifier с ZoneId 3 (интернет) или 4 (опасные сайты).
-   * На macOS метки Zone.Identifier нет — только папка «Загрузки».
-   * @param {string} file полный путь @returns {Promise<boolean>}
+   * The file was downloaded from the internet (t2096): it lies in the Downloads folder or carries a Zone.Identifier mark with ZoneId 3 (internet) or 4 (dangerous sites).
+   * On macOS there is no Zone.Identifier mark, only the Downloads folder.
+   * @param {string} file a full path @returns {Promise<boolean>}
    */
   const downloaded = async (file) => {
     let dl = '';
@@ -505,8 +505,8 @@ function start(asked) {
     const mark = await fs.promises.readFile(`${file}:Zone.Identifier`, 'utf8').catch(() => '');
     return /^\s*ZoneId\s*=\s*[34]\s*$/im.test(mark);
   };
-  // Есть ли файл или папка по ссылке (t1209, d128, d161): окно спрашивает, чтобы не подчёркивать «и/или» и не предлагать открыть файл, которого нет.
-  // Ничего не открывает; отказ по правилам link:open — тоже «нет».
+  // Whether a file or folder exists for a link (t1209, d128, d161): the window asks, so as not to underline "and/or" and not to offer opening a file that does not exist.
+  // It opens nothing; a refusal by the link:open rules is also "no".
   ipcMain.handle('link:has', async (e, target) => {
     if (!sender.allowed(e, 'link:has')) return sender.refused();
     if (typeof target !== 'string' || !target || target.length > 1024) return { has: false };
@@ -531,13 +531,13 @@ function start(asked) {
       if (r.error) return { error: r.error };
       t = r.path;
       const isProgram = (MAC ? osRules.MAC_LINK_PROGRAMS : osRules.LINK_PROGRAMS).test(t);
-      // Скрипт (.js, .ps1, .cmd…) — текст: открывается на чтение в Блокноте (TextEdit), а не программой по умолчанию, которая его выполнила бы (t1209, d127).
+      // A script (.js, .ps1, .cmd…) is text: it opens for reading in Notepad (TextEdit) and not in the default program, which would run it (t1209, d127).
       const asText = isProgram && osRules.LINK_TEXT.test(t);
       if (isProgram && !asText) return { error: i18n.t('link.program', 'программу не запускаю: {t}', { t }) };
       const st = await fs.promises.stat(t).catch(() => { throw new Error(i18n.t('link.noFile', 'нет такого файла: {t}', { t })); });
       if (asText) {
         if (!st.isFile()) return { error: i18n.t('link.program', 'программу не запускаю: {t}', { t }) };
-        // Блокнот запускается по имени, путь — одним аргументом без оболочки: имя файла не станет командой.
+        // Notepad is launched by name, with the path as one argument without a shell: a file name cannot become a command.
         const cp = require('child_process');
         const child = MAC ? cp.spawn('open', ['-t', t], { stdio: 'ignore' }) : cp.spawn('notepad.exe', [t], { stdio: 'ignore' });
         child.on('error', (err) => log(`текстовый редактор не запустился: ${err}`));
@@ -546,8 +546,8 @@ function start(asked) {
         return {};
       }
       if (MAC && st.isFile() && osRules.executable(st.mode)) return { error: i18n.t('link.program', 'программу не запускаю: {t}', { t }) };
-      // Скачанный файл (t2096, ревью Antigravity S6+M7): сайт мог положить его в «Загрузки», агент — напечатать путь. По Ctrl+щелчку не открываем:
-      // файл в папке «Загрузки» или с меткой Windows «из интернета» (поток Zone.Identifier, ZoneId 3 или 4 — её ставит и наш браузер, и обычный).
+      // A downloaded file (t2096, the Antigravity review S6+M7): a site could have put it into Downloads, and an agent could have printed its path. On Ctrl+click we do not open:
+      // a file in the Downloads folder or with the Windows "from the internet" mark (the Zone.Identifier stream, ZoneId 3 or 4, set by our browser and by an ordinary one).
       if (st.isFile() && await downloaded(t)) {
         log(`ссылка ${by}: скачанный файл не открываю: ${t}`);
         return { error: i18n.t('link.downloaded', 'файл скачан из интернета — не открываю по ссылке: {t}. Доверяете ему — откройте в Проводнике.', { t }) };
@@ -561,8 +561,8 @@ function start(asked) {
     }
   });
 
-  // «Открыть как проект» (t2167): путь к папке из терминала — в список проектов тем же путём, что «Добавить папку», и окно проекта.
-  // Путь проходит те же правила, что link:open (linkPath); не папка — отказ, ничего не добавляется.
+  // "Open as a project" (t2167): a folder path from a terminal goes into the project list the same way as "Add folder", and then the project window opens.
+  // The path goes through the same rules as link:open (linkPath); if it is not a folder, a refusal, and nothing is added.
   ipcMain.handle('link:project', async (e, target) => {
     if (!sender.allowed(e, 'link:project')) return sender.refused();
     if (typeof target !== 'string' || !target || target.length > 1024) return { error: i18n.t('link.refuse', 'не открываю: {t}', { t: String(target).slice(0, 200) }) };
@@ -574,8 +574,8 @@ function start(asked) {
     if (o.error === undefined) log(`папка из терминала открыта как проект${o.added ? ' (добавлена в список)' : ''}: ${r.path}`);
     return o;
   });
-  // «Открыть в терминале» (t2188): путь к папке из терминала — новая вкладка «Терминал» в этом окне, рабочая папка — эта папка, название — имя папки.
-  // Вкладку открывает openTab с меткой ядра LINK_DIR (terminals.openLinkTerminal → checkExtra → linkCwd): только «Терминал», папка и вне проекта.
+  // "Open in terminal" (t2188): a folder path from a terminal becomes a new Terminal tab in this window, with that folder as the working folder and the folder name as the title.
+  // The tab is opened by openTab with the core mark LINK_DIR (terminals.openLinkTerminal, checkExtra, linkCwd): only a Terminal, and the folder may be outside the project.
   ipcMain.handle('link:terminal', async (e, target) => {
     if (!sender.allowed(e, 'link:terminal')) return sender.refused();
     if (typeof target !== 'string' || !target || target.length > 1024) return { error: i18n.t('link.refuse', 'не открываю: {t}', { t: String(target).slice(0, 200) }) };
@@ -592,8 +592,8 @@ function start(asked) {
   });
 
   app.whenReady().then(() => {
-    // macOS: без меню программы с «Правкой» не работают Cmd+C, Cmd+V, Cmd+A. Стандартное меню Electron не берём:
-    // в нём Cmd+R перезагружает окно, а Cmd+Alt+I открывает инструменты разработчика.
+    // macOS: without a program menu with Edit, Cmd+C, Cmd+V and Cmd+A do not work. We do not take the standard Electron menu:
+    // in it Cmd+R reloads the window and Cmd+Alt+I opens the developer tools.
     if (MAC) Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]));
     if (!data) {
       dialog.showErrorBox('Kermach', i18n.t('main.projectsUnread', 'Список проектов не прочитан: {file}\nПодробности — в {log}', { file: path.join(DATA_DIR, 'projects.json'), log: LOG_FILE }));
@@ -609,14 +609,14 @@ function start(asked) {
     log(`окно проекта открыто; от запуска ${Date.now() - t0} мс`);
   });
 
-  // Все окна закрыты — программа выходит (t176, решение пользователя; прежде оставался значок у часов, t34).
-  // Обработчика window-all-closed нарочно нет: без него Electron сам зовёт app.quit, и выход идёт через will-quit и quit ниже —
-  // остановка опроса Codex, отложенная запись темы Claude, закрытие связи. Демон с вкладками живёт: он отдельный процесс.
-  // Обработчик, поставленный где угодно в программе, этот выход отменит. Проверки, которые закрывают окна и живут дальше,
-  // ставят свою заглушку window-all-closed сами.
-  // Полная остановка (t147): демон со всеми вкладками и программа. Кнопкой окна «Проекты».
+  // When all windows are closed, the program exits (t176, the user's decision; before, a tray icon stayed, t34).
+  // There is deliberately no window-all-closed handler: without one Electron itself calls app.quit, and the exit goes through will-quit and quit below:
+  // stopping the Codex poll, the deferred write of the Claude theme, closing the link. The daemon with its tabs lives on: it is a separate process.
+  // A handler set anywhere in the program would cancel this exit. The checks that close windows and live on
+  // set their own window-all-closed stub themselves.
+  // The full stop (t147): the daemon with all its tabs, and the program. By a button of the Projects window.
   const stopAll = () => stop.stopAll({ log, link }).catch((e) => { log(`полная остановка не удалась: ${e.stack || e}`); return false; });
-  // Значок у часов (t2116): пока окна открыты — здесь, на выходе — держатель (tray.js). Выключение демона — та же остановка, вопрос всегда.
+  // The tray icon (t2116): while windows are open it is here, and on exit it belongs to the holder (tray.js). Shutting the daemon down is the same stop, and the question is always asked.
   /** @type {ReturnType<typeof trayIcon.startMain> | null} */
   let tray = null;
   if (trayIcon.enabled()) {
@@ -630,8 +630,8 @@ function start(asked) {
     log('полная остановка из окна');
     return stopAll();
   });
-  // Пустое окно проекта (t360): само ничего не запускает, а предлагает выбрать. KERMACH_AUTOSTART=claude (codex, shell) —
-  // выключатель для проверок и для того, кто хочет как раньше: пустое окно само открывает этот терминал. Гейт ставит его всем проверкам.
+  // An empty project window (t360): it starts nothing by itself, but offers a choice. KERMACH_AUTOSTART=claude (codex, shell) is
+  // a switch for the checks and for whoever wants it as before: an empty window opens this terminal itself. The gate sets it for all checks.
   const autostart = /^(claude|codex|shell)$/.test(ENV('AUTOSTART') || '') ? String(ENV('AUTOSTART')) : '';
   if (autostart) log(`KERMACH_AUTOSTART=${autostart}: пустые окна проектов сами открывают ${autostart}`);
   ipcMain.handle('app:autostart', (e) => {
@@ -642,11 +642,11 @@ function start(asked) {
   app.on('quit', () => {
     log('quit');
     if (tray) tray.handOff();
-    // Тема Claude пишется в файл вкладок не чаще раза в секунду (t106) — отложенную запись дописать до выхода.
+    // The Claude theme is written to the tabs file no more than once a second (t106), so the deferred write must be finished before exit.
     tabs.flush();
     link.stop();
-    // Отложенный второй запуск (t216): новый процесс стартует, когда этот выйдет (app.relaunch). Замок одного экземпляра
-    // отдаём сами, иначе новый запуск может застать его у выходящего процесса и выйти. Демон к этому времени остановлен.
+    // The deferred second launch (t216): the new process starts when this one exits (app.relaunch). We release the single-instance lock
+    // ourselves, otherwise the new launch may find it held by the exiting process and exit. The daemon is stopped by this time.
     if (relaunch) {
       const args = [];
       const argv = process.argv.slice(1);
@@ -659,13 +659,13 @@ function start(asked) {
       app.relaunch({ args });
       log(`запускаю программу заново после ${relaunch.why === 'stop' ? 'полной остановки' : 'выхода'}${relaunch.project ? `: проект ${relaunch.project}` : ''}`);
     }
-    // Самогашение (t482) — последним, после записи вкладок, связи с демоном и app.relaunch. Поток «Файлов», чей вызов диска не вернулся
-    // (зависшая или сетевая папка), terminate не гасит, и Node на выходе ждёт его вечно — программа не закрывалась бы.
-    // Сюда доходим после will-quit: опрос Codex и потоки запуска уже остановлены, их дети погашены. Демон — отдельный процесс, живёт дальше.
-    // Гасит себя только при застрявшем потоке (ревью 1011d): поток, который вышел, но чей exit ещё не дошёл (terminate → setImmediate), Node дождётся сам.
+    // Self-kill (t482) comes last, after the tabs write, the daemon link and app.relaunch. A Files thread whose disk call did not return
+    // (a hung or network folder) is not killed by terminate, and Node waits for it forever on exit, so the program would not close.
+    // We get here after will-quit: the Codex poll and the launch threads are already stopped, and their children are killed. The daemon is a separate process and lives on.
+    // It kills itself only with a stuck thread (review 1011d): a thread that exited but whose exit has not arrived yet (terminate, setImmediate) is waited for by Node itself.
     const d = require('./exec-worker').diskThreads();
     if (d.stuck) {
-      // Застрявшим бывает поток «Файлов» (срок END_MS) и чтение диска в главном процессе (diskRead, срок у каждого свой — t490).
+      // A stuck one can be a Files thread (the END_MS limit) or a disk read in the main process (diskRead, each with its own limit, t490).
       const why = [];
       if (d.stuck > d.stuckReads) why.push(`поток «Файлов» застрял — вызов диска не вернулся за ${require('./exec-worker').END_MS / 1000} с`);
       if (d.stuckReads) why.push(`чтение диска «Файлов» в главном процессе не вернулось за ${d.readMs / 1000} с`);

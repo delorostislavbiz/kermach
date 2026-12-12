@@ -1,10 +1,10 @@
 // @ts-check
-// Кто прислал вызов окна (t112). Второй слой после t61 (навигация): отвечать только главному кадру нашей страницы —
-// index.html или projects.html из папки renderer рядом с кодом программы (окно проекта — по схеме kermach-app://app/renderer/, t1404).
-// preload выполняется на любом адресе главного кадра. Если страницу окна подменили, чужая страница получила бы
-// весь мост window.kermach, а окно осталось бы окном проекта (projectOf, подписки term:write — по e.sender).
-// Код плагинов подключается тегом <script> в саму страницу (renderer\project-page.js) — его вызовы идут из главного кадра и проходят.
-// Гость вкладки сайта (browser:picked из plugins\browser\guest-preload.cjs) сюда не ходит: у него свой адрес, проверка там своя.
+// Who sent a window call (t112). The second layer after t61 (navigation): answer only the main frame of our own page,
+// index.html or projects.html from the renderer folder next to the program code (the project window goes by the scheme kermach-app://app/renderer/, t1404).
+// preload runs on any address of the main frame. If the window's page were replaced, a foreign page would get
+// the whole window.kermach bridge, while the window would still count as a project window (projectOf, term:write subscriptions go by e.sender).
+// Plugin code is attached by a <script> tag in the page itself (renderer\project-page.js); its calls come from the main frame and pass.
+// A site tab's guest (browser:picked from plugins\browser\guest-preload.cjs) does not come here: it has its own address and its own check.
 const path = require('path');
 const { fileURLToPath } = require('url');
 const appScheme = require('./app-scheme');
@@ -13,14 +13,14 @@ const PAGES = path.join(__dirname, '..', 'renderer');
 
 /** @type {(m: string) => void} */
 let log = () => {};
-/** Последняя строка отказа по каналу и адресу: не чаще раза в секунду, чтобы чужая страница не забила журнал. @type {Map<string, number>} */
+/** The last refusal line per channel and address: no more often than once a second, so a foreign page cannot flood the journal. @type {Map<string, number>} */
 const said = new Map();
 
-/** Журнал главного процесса — из main.js. @param {(m: string) => void} fn */
+/** The main process journal, from main.js. @param {(m: string) => void} fn */
 function init(fn) { log = fn; }
 
 /**
- * Вызов пришёл из главного кадра страницы программы. Иначе — строка в main.log и false.
+ * Whether the call came from the main frame of a program page. Otherwise a line goes to main.log and the result is false.
  * @param {Electron.IpcMainEvent | Electron.IpcMainInvokeEvent} e
  * @param {string} channel
  */
@@ -34,9 +34,9 @@ function allowed(e, channel) {
     if (frame !== e.sender.mainFrame) why = 'не главный кадр';
     else {
       let file = '';
-      // Окно проекта — со своей схемы kermach-app (t1404): файл по её же правилам; «Проекты» и прочие — file:.
-      // Не file: и не схема — fileURLToPath бросает; query и hash отрезаются сами.
-      // Без папки данных: папки своих плагинов схема здесь не знает, страница окна — только из renderer.
+      // The project window comes from its own scheme kermach-app (t1404): the file is resolved by that scheme's rules; Projects and the others use file:.
+      // If it is neither file: nor the scheme, fileURLToPath throws; the query and hash are cut off by it.
+      // No data folder: the scheme does not know own-plugin folders here, and the window page comes only from renderer.
       if (url.startsWith(`${appScheme.SCHEME}:`)) file = appScheme.fileOf(url, '');
       else try { file = fileURLToPath(new URL(url)); } catch {}
       const inside = file ? path.relative(PAGES, file) : '';
@@ -53,7 +53,7 @@ function allowed(e, channel) {
   return false;
 }
 
-/** Ответ на отклонённый invoke. */
+/** The reply to a rejected invoke. */
 const refused = () => ({ error: 'вызов не из окна программы' });
 
 module.exports = { init, allowed, refused };
