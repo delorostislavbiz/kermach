@@ -1,7 +1,7 @@
 // A measurement, not a check: the baseline of Migration 04 (docs/answers-03-r42.md §2, docs/migration-04-baseline.md).
 // A staged app of channel next (build/stage.mts --channel next --stage-only, out/stage/app) is started again and again
 // under the Electron binary of node_modules, with its own data folder, pipe and APPDATA, and nothing on the screen
-// (scripts/perf-baseline-main.cjs). Three kinds of start, in turn, so that a drift of the machine falls on all three:
+// (scripts/perf-baseline-main.cjs). Three kinds of start, one of each a round, in this order:
 //
 //   cold  no daemon: the app starts it          — program start → first window ready, → connected to the daemon
 //   warm  the daemon of the last start is alive — program start → first window ready, → connected
@@ -125,16 +125,21 @@ async function stopDaemon() {
   await c.request('shutdown').catch(() => {});
   c.close();
   for (let i = 0; i < 100; i++) {
-    if (!(await client.connect({}).catch(() => null))) return;
+    if (!(await client.connect({}).catch(() => null))) break;
     await sleep(100);
   }
+  // What the stopped daemon and the window saved of the tabs: a window would bring those tabs back (as the app does
+  // after a reboot), and the next start of kind tabs would hold more than three.
+  for (const f of ['sessions.json', 'sessions.previous.json', 'tabs'])
+    fs.rmSync(path.join(DATA, f), { recursive: true, force: true });
 }
 
 async function threeTabs() {
   // The daemon the app started: never one started by this script (it would run under Node, not Electron).
   const c = await client.connect({ role: 'client', name: 'perf-baseline' });
   if (!c) throw new Error('no daemon for the tabs');
-  const list = (await c.request('list', {})).sessions.filter((s) => s.project === PROJECT);
+  // The daemon holds only the tabs of this script (cold stops it each round), so all of them are counted.
+  const list = (await c.request('list', {})).sessions;
   for (let i = list.length; i < 3; i++)
     await c.request('create', {
       file: process.env.ComSpec || 'cmd.exe',
@@ -228,8 +233,8 @@ const median = (a) => {
   console.log(`  warm-up: ${JSON.stringify(await start('cold'))}`);
   const kinds = ['cold', 'warm', 'tabs'];
   for (let r = 0; r < rounds && !stopped; r++) {
-    const order = r % 2 ? [...kinds].reverse() : kinds;
-    for (const kind of order) {
+    // Always in this order: cold stops the daemon, so warm meets a daemon without tabs and tabs makes exactly three.
+    for (const kind of kinds) {
       if (STOP && fs.existsSync(STOP)) {
         stopped = true;
         console.log(`stopped before round ${r + 1}: ${STOP} exists`);
