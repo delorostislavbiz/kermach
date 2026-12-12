@@ -53,3 +53,24 @@ A standing rule of the owners, 12.12.2026:
 - Tags, publishing a release, changes of runtime dependencies and the soak target stay the owners'.
 - While the draft of a stable release is out (now 1.1.0), only documents and fixes are merged.
 - A pull request of someone else (for example the owner's dependency updates) is theirs to merge, not the executor's.
+
+## Comments
+
+A rule of the owners, 12.12.2026. It replaces "existing Russian comments are moved verbatim" (plan 02, the maintainer's
+answer §5 of 30.11; plan 03 §1).
+
+- **Every code comment in the repository is English.** Not in scope, decided later with the i18n of the UI: string
+  literals (log and journal lines, UI text) and the prompts the app loads (`plugins/**/*.md`). The frozen
+  `test/fixtures/legacy-daemon/` stays as it is.
+- A comment is read against the code it sits on. True and useful: translated, short. Only restates the code: dropped.
+  Out of date or wrong: rewritten to say what the code does now; the code is the truth and is not touched in such a
+  change. A mismatch that looks like a bug of the code is listed in the report with file and line, not fixed there.
+- Ticket and divergence references (`t1013`, `d427`, `D-0xx`) and dates are kept.
+- Not to be changed inside comments: directives (`@ts-check`, `@ts-expect-error`, `@ts-ignore`, `eslint-disable`,
+  `oxlint-disable`, `/// <reference>`, `#!` lines) and JSDoc tags with their types (`@param {…} name`, `@returns {…}`,
+  `@type {…}`, `@typedef …`); only their prose is translated.
+- **The proof of a comment-only pull request:** `node scripts/comment-proof.mjs proof origin/main <area>` — the tokens
+  without comments and the list of directives and typed JSDoc tags are the same before and after in every changed file;
+  `node scripts/typecheck.cjs` gives the same result per project, the baselines of `main/` and `bin/` included;
+  `node scripts/comment-proof.mjs cyrillic <area>` finds no Cyrillic left in the comments of the area; the normal checks
+  are green.

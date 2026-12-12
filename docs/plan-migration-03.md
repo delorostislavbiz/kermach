@@ -53,7 +53,7 @@ It is the planned UI framework (Migration 05). **Don't use it in the daemon.** D
 ## 1. Ground rules (changes against plan 02)
 
 Unchanged: commits on `kermach-next` only, small, `migration-03: <step> <what>`, English; new comments English, moved Russian comments
-verbatim; Windows first; secrets never logged; process hygiene (kill by PID as a tree, never by image name, assert no leftovers);
+verbatim (replaced on 12.12.2026: every comment English, `CONTRIBUTING.md` «Comments»); Windows first; secrets never logged; process hygiene (kill by PID as a tree, never by image name, assert no leftovers);
 third-party notices; never touch the stable Kermach (tests use isolated data dirs, pipes and the `next` channel).
 
 Changed:
