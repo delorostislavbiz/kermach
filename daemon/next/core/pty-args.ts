@@ -1,14 +1,14 @@
 // Pure core (plan 7.1). Ported from `quotedSpace`, `winArg`, `ptyArgs` of daemon/daemon.js, verbatim; the platform is a parameter.
 
-/** Аргумент целиком в кавычках и с пробелом: node-pty (argsToCommandLine) его не закавычит, и он распадётся на два (t1216, d137). */
+/** An argument that is wholly in quotes and has a space: node-pty (argsToCommandLine) would not quote it, and it would fall apart into two (t1216, d137). */
 const quotedSpace = (a: string): boolean => a.length > 1 && a.startsWith('"') && a.endsWith('"') && /\s/.test(a);
-/** Аргумент для командной строки Windows по правилам CommandLineToArgvW: в кавычках, " → \", обратные черты перед " и в конце удваиваются. */
+/** An argument for the Windows command line by the rules of CommandLineToArgvW: in quotes, " → \", backslashes before " and at the end are doubled. */
 const winArg = (a: string): string =>
   a && !/[\s"]/.test(a) ? a : `"${a.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1')}"`;
 
 /**
- * Аргументы для pty.spawn. На Windows с аргументом вида "a b" — готовая командная строка (node-pty берёт строку как есть):
- * программа получит его одним аргументом без изменений. Остальные случаи — массив, как раньше.
+ * The arguments for pty.spawn. On Windows, with an argument of the form "a b", a ready command line is passed (node-pty takes the string as it is):
+ * the program gets it as one argument, unchanged. In all other cases an array is passed, as before.
  */
 export function ptyArgs(args: string[], platform: string): string[] | string {
   return platform === 'win32' && args.some(quotedSpace) ? args.map(winArg).join(' ') : args;

@@ -1,17 +1,17 @@
 // @ts-check
-// Команда kermach (t381, имя с t396). Запуск — обёртки в папке выше: kermach.cmd (Windows) и kermach (sh: Git Bash, где команды запускает Claude, и Mac).
-// Старые обёртки terminalus и terminalus.cmd — прослойки до 1.0 (t1307): зовут kermach, их помнят агенты в разговорах до переименования.
-// Сам скрипт не в той папке (t388): она в PATH, а .JS в PATHEXT — «kermach.js» в cmd открыл бы Windows Script Host.
-// Они берут программу из KERMACH_NODE (сам Kermach.exe в режиме Node, ELECTRON_RUN_AS_NODE=1): у человека Node может не быть.
-// Канал и подпись проекта — в окружении терминала программы (plugins\browser\cli.js, envFor). Здесь только разбор аргументов, один запрос
-// и печать ответа; доступ проверяет главный процесс. Читать — любые вкладки сайта своего проекта; действовать (t382) — только в отданных агенту.
+// The kermach command (t381, named so since t396). It is started by the wrappers in the folder above: kermach.cmd (Windows) and kermach (sh: Git Bash, where Claude runs commands, and Mac).
+// The old wrappers terminalus and terminalus.cmd are shims until 1.0 (t1307): they call kermach, and agents remember them from conversations before the rename.
+// The script itself is not in that folder (t388): the folder is in PATH and .JS is in PATHEXT, so "kermach.js" in cmd would open Windows Script Host.
+// The wrappers take the program from KERMACH_NODE (Kermach.exe itself in Node mode, ELECTRON_RUN_AS_NODE=1): the user may have no Node.
+// The pipe and the project signature are in the environment of the program's terminal (plugins\browser\cli.js, envFor). Here are only the argument parsing, one request
+// and the printing of the answer; the main process checks access. Reading — any tab of the own project's site; acting (t382) — only in tabs handed to the agent.
 'use strict';
 const net = require('net');
-/** Переменная программы: KERMACH_<имя>, нет — TERMINALUS_<имя> до t1307 (platform.envOf). @param {string} n */
+/** A program variable: KERMACH_<name>, else TERMINALUS_<name> from before t1307 (platform.envOf). @param {string} n */
 const ENV = (n) => require('../../daemon/platform').envOf(process.env, n);
 
-/** Коды выхода: 1 — не те аргументы, 2 — нет доступа, 3 — программа, окно или вкладка недоступны, 4 — страница не ответила, 5 — вкладка не отдана агенту. */
-// t2107: в общей справке первой строкой — как агенту создать автоматизацию из чата.
+/** Exit codes: 1 — wrong arguments, 2 — no access, 3 — the program, window or tab is unavailable, 4 — the page did not answer, 5 — the tab was not handed to the agent. */
+// t2107: the first line of the general help says how an agent creates an automation from a chat.
 const AUTO_LINE = 'Автоматизацию просят создать из чата — сначала прочитайте kermach auto guide: какие вопросы задать человеку и что решить самому.';
 const HELP = `kermach browser — встроенный браузер Kermach: агент читает вкладки сайта своего проекта и действует в них.
 Работает только в терминале Kermach и только с вкладками окна этого проекта.
@@ -81,13 +81,13 @@ const HELP = `kermach browser — встроенный браузер Kermach: �
     upload — файл не из папки проекта и не снимок shot,
     удалить закладку или папку может только человек.`;
 
-/** kermach diag (t1431): замер главного процесса, когда человек видит задержку. */
+/** kermach diag (t1431): a measurement of the main process, for when the human sees a delay. */
 const DIAG_HELP = `kermach diag cpu [секунд] — профиль процессора главного процесса Kermach (по умолчанию 30 с, до 50).
 Только в терминале Kermach, окно проекта открыто. Программа не перезапускается; профилировщик работает только на время замера.
 Пишет в папку данных программы diag\\cpu-<время>.cpuprofile (открыть: DevTools → Performance) и сводку .txt —
 топ функций по своему времени с файлом:строкой. Путь печатает.`;
 
-/** kermach tab (t1052): вкладки терминалов окна проекта — оркестратор закрывает вкладки отработавших агентов. */
+/** kermach tab (t1052): the terminal tabs of a project window — the orchestrator closes the tabs of agents that have finished. */
 const TAB_HELP = `kermach tab — вкладки терминалов окна проекта Kermach. Только в терминале Kermach этого проекта, окно проекта открыто.
 
   kermach tab list                     вкладки окна: номер (sid), вид, жив ли терминал, заголовок; «агент» — Claude или Codex ещё работает
@@ -127,7 +127,7 @@ function tabArgs(rest) {
 }
 
 /**
- * kermach tab list / close (t1052): тем же каналом и подписью, что kermach browser и roadmap run.
+ * kermach tab list / close (t1052): over the same pipe and with the same signature as kermach browser and roadmap run.
  * @param {{ cmd: string, sid?: string, force?: boolean }} t
  */
 async function tabCmd(t) {
@@ -156,7 +156,7 @@ async function tabCmd(t) {
   process.stdout.write(`${clean(out.length ? out.join('\n') : 'вкладок нет')}\n`);
 }
 
-/** Доска «Роадмапа» (t684, t804): номер выдаёт программа, а не агент — два агента разом не возьмут один номер. */
+/** The Roadmap board (t684, t804): the program hands out the number, not the agent — two agents at once cannot take the same number. */
 const ROADMAP_HELP = `kermach roadmap — доска «Роадмапа» проекта: завести карту или запись с номером от программы, найти старые записи по тексту ошибки.
 Доска — папка .kermach\\roadmap в папке проекта; ищется от текущей папки вверх. Окно Kermach для этого не нужно.
 
@@ -341,13 +341,13 @@ const ROADMAP_HELP = `kermach roadmap — доска «Роадмапа» про
 5 — answer из вкладки агента карты: ответ человека агент сам не пишет;
 grade оттуда же — тоже 5: проверку заново агент сам не запускает; close --no-file оттуда же — тоже 5. У check 4 — проверка нашла ошибки.`;
 
-/** Действия во вкладке (t382): только в отданных агенту. */
+/** Actions in a tab (t382): only in tabs handed to the agent. */
 const ACTS = ['snapshot', 'click', 'fill', 'keypress', 'goto', 'back', 'reload', 'scroll', 'wait', 'eval', 'upload'];
 
 const CONTROL = /[\x00-\x08\x0B-\x1F\x7F-\x9F]/g;
-/** Знаки направления текста и нулевой ширины (t388) — как BIDI в plugins\browser\cli.js. */
+/** Text-direction and zero-width characters (t388) — as BIDI in plugins\browser\cli.js. */
 const BIDI = /[؜​-‏‪-‮⁠-⁤⁦-⁩﻿]/g;
-/** Повторная чистка перед печатью: ответ уже чистый, но вывод идёт в терминал агента. @param {unknown} s */
+/** A second cleaning before printing: the answer is already clean, but the output goes to the agent's terminal. @param {unknown} s */
 const clean = (s) => String(s == null ? '' : s).replace(CONTROL, '').replace(BIDI, '');
 
 /** @param {string} msg @param {number} code */
@@ -358,17 +358,17 @@ function die(msg, code) {
 
 /** @type {string | undefined} */
 let closeLangCache;
-/** Язык доски для отказов close (t1697): lang: паспорта uk, en, de или '' — русский; доски нет — русский. */
+/** The board language for close refusals (t1697): lang: of the passport — uk, en, de, or '' for Russian; no board — Russian. */
 function closeLang() {
   if (closeLangCache !== undefined) return closeLangCache;
   closeLangCache = '';
   try {
     const project = boardProject();
     if (project) closeLangCache = require('../../plugins/roadmap/board.js').boardLang(project) || '';
-  } catch { /* доска не читается — русский */ }
+  } catch { /* the board cannot be read — Russian */ }
   return closeLangCache;
 }
-/** Русские шаблоны отказов close → ключ словаря translate/LL.json (t1697). Русский текст — в коде, переводы — в словарях. */
+/** Russian templates of close refusals mapped to a key of the dictionary translate/LL.json (t1697). The Russian text is in the code, the translations are in the dictionaries. */
 const CLOSE_KEYS = /** @type {Record<string, string>} */ ({
   'roadmap close: нужен номер карты, например kermach roadmap close t12 --done "…" --proof "…". Справка — kermach roadmap --help': 'close.needRef',
   'не понял аргумент {a}. Справка — kermach roadmap --help': 'close.badArg',
@@ -392,7 +392,7 @@ const CLOSE_KEYS = /** @type {Record<string, string>} */ ({
   '«Как проверить» велит прогнать --only, а only-result.txt пустой: {list}. Что сделать: прогоните --only, скопируйте его итог в only-result.txt и назовите его в --proof': 'close.whyOnlyEmpty',
   '«Как проверить» велит прогнать --only, а в --proof нет файла only-result.txt. Что сделать: прогоните --only, скопируйте итог в {dir}only-result.txt и назовите этот путь в --proof': 'close.whyNoOnly',
 });
-/** t1682: строки о флаге нагрузки — ответы wave, status и отказ close. Ключи словаря — flag.* */
+/** t1682: lines about the load flag — the answers of wave and status, and a close refusal. The dictionary keys are flag.* */
 const FLAG_SAY = /** @type {Record<string, string>} */ ({
   wave: 'Сейчас стоит флаг нагрузки ({file} в папке проекта): волна принята, но новые карты не запускает, пока файл не уберут. Что делать: флаг ставят, когда ноутбуку не хватает памяти; уберите файл, когда нагрузка спадёт, — волна продолжит сама, без новой команды',
   status: 'Флаг нагрузки: стоит ({file} в папке проекта) — волны не запускают новые карты, проверяющие ждут. Уберите файл, когда нагрузка спадёт, — всё продолжится само',
@@ -401,7 +401,7 @@ const FLAG_SAY = /** @type {Record<string, string>} */ ({
 });
 for (const [k, ru] of Object.entries(FLAG_SAY)) CLOSE_KEYS[ru] = `flag.${k}`;
 /**
- * Строка о флаге нагрузки на языке доски (t1682) или '' — флага нет. Флаг лежит в папке основного проекта: из копии — тоже там. Один stat на команду.
+ * The load-flag line in the board language (t1682), or '' if there is no flag. The flag lies in the main project's folder: from a copy it is looked for there too. One stat per command.
  * @param {string} project @param {'wave' | 'status' | 'closeAgent' | 'closeMain'} kind
  */
 function flagNote(project, kind) {
@@ -414,7 +414,7 @@ function flagNote(project, kind) {
 /** @type {Record<string, Record<string, string>>} */
 const closeDict = {};
 /**
- * Отказ close на языке доски (t1697): русский шаблон → перевод из translate/LL.json по ключу CLOSE_KEYS; нет перевода — русский. Подстановки {имя}.
+ * A close refusal in the board language (t1697): the Russian template is turned into its translation from translate/LL.json by the CLOSE_KEYS key; no translation — Russian. Substitutions are {name}.
  * @param {string} ru @param {Record<string, string>} [vars]
  */
 function closeSay(ru, vars = {}) {
@@ -424,12 +424,12 @@ function closeSay(ru, vars = {}) {
     try {
       if (!closeDict[lang]) closeDict[lang] = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'plugins', 'translate', `${lang}.json`), 'utf8'));
       t = closeDict[lang][CLOSE_KEYS[ru]] || ru;
-    } catch { /* словаря нет — русский */ }
+    } catch { /* no dictionary — Russian */ }
   }
   return t.replace(/\{(\w+)\}/g, (m, n) => (n in vars ? vars[n] : m));
 }
 /**
- * Причина отказа proofCheck на языке доски (t1697): board.js пишет её по-русски; для другой доски текст собирается заново по коду и найденным файлам.
+ * The reason for a proofCheck refusal in the board language (t1697): board.js writes it in Russian; for a board in another language the text is built again from the code and the files found.
  * @param {{ code: string, why: string, found: { file: string, mtime: number }[] }} r @param {any} card @param {string} proof @param {string[]} bases
  */
 function closeWhy(r, card, proof, bases) {
@@ -446,7 +446,7 @@ function closeWhy(r, card, proof, bases) {
   if (r.code === 'старый файл') return closeSay('все файлы из --proof старше, чем {since}: {list}. Что сделать: прогоните проверку заново, сохраните её вывод свежим файлом в {dir} и назовите его в --proof', { since, list: list(r.found), dir });
   if (r.code === 'не доказательство') return closeSay('в --proof только файлы, которые ничего не доказывают: {list}. Файлы доски, журналы сессии и правленые файлы из поля «Файлы» не доказательство. Что сделать: сохраните вывод проверки или снимок файлом в {dir} и назовите его путь в --proof', { list: r.found.slice(0, 5).map((f) => f.file).join('; '), dir });
   if (r.code === 'нет only-result') {
-    // t1800: пустой only-result.txt — своя причина (t1681), а не «старше» с пустым временем.
+    // t1800: an empty only-result.txt has its own reason (t1681), not "older" with an empty time.
     const blank = (/** @type {{ file: string }} */ f) => { try { return !require('fs').readFileSync(f.file, 'utf8').trim(); } catch { return false; } };
     const empty = /only-result\.txt пустой/.test(r.why) ? r.found.filter((f) => isOnly(f) && blank(f)) : [];
     if (empty.length) return closeSay('«Как проверить» велит прогнать --only, а only-result.txt пустой: {list}. Что сделать: прогоните --only, скопируйте его итог в only-result.txt и назовите его в --proof', { list: list(empty) });
@@ -458,12 +458,12 @@ function closeWhy(r, card, proof, bases) {
   return r.why;
 }
 
-/** Слова, которыми агент попросит удалить закладку или папку (t1960): на них — отказ с кодом 5, удаляет только человек. */
+/** The words by which an agent would ask to delete a bookmark or folder (t1960): they are refused with code 5, only the human deletes. */
 const MARK_DELETE = ['delete', 'del', 'remove', 'rm', 'rmdir', 'clear', 'unmark'];
 
 /**
- * kermach browser marks add | edit | move (t1960): агент меняет закладки проекта по одной перемене. Удалять — только человек.
- * @param {string[]} a слова после marks
+ * kermach browser marks add | edit | move (t1960): the agent changes the project's bookmarks one change at a time. Only the human deletes.
+ * @param {string[]} a the words after marks
  */
 function marksArgs(a) {
   const sub = a[0];
@@ -485,7 +485,7 @@ function marksArgs(a) {
     else pos.push(x);
   }
   if (sub === 'add') {
-    // Адрес — слово с http:// или https://, имя — остальные слова: «marks add Админка сайта https://…» без кавычек тоже работает.
+    // The address is the word with http:// or https://, the name is the remaining words: "marks add Site admin https://…" without quotes works too.
     const urls = pos.filter((x) => /^https?:\/\//i.test(x));
     if (urls.length !== 1) die('marks add: нужен один адрес http:// или https:// и имя: kermach browser marks add ИМЯ АДРЕС [--folder ПАПКА]', 1);
     o.url = urls[0];
@@ -519,7 +519,7 @@ function parse(argv) {
   if (!['tabs', 'marks', 'info', 'text', 'console', 'shot', 'open', 'close', ...ACTS].includes(cmd)) die(`нет такой команды: browser ${cmd}. Справка — kermach browser --help`, 1);
   /** @type {{ cmd: string, tab?: number, max?: number, level?: string, json?: boolean, ref?: number, css?: string, value?: string, key?: string, url?: string, dir?: string, px?: number, text?: string, ms?: number, code?: string, any?: boolean, file?: string, full?: boolean }} */
   const o = { cmd };
-  /** Слова без флага по порядку (t382): ссылка e3, текст fill, клавиша, адрес, код. */
+  /** The words without a flag, in order (t382): the e3 reference, the fill text, the key, the address, the code. */
   const pos = [];
   for (let i = 1; i < rest.length; i++) {
     const a = rest[i];
@@ -549,7 +549,7 @@ function parse(argv) {
     if (!o.css) o.ref = refOf(need('элемент: ссылка из snapshot (e3) или --css СЕЛЕКТОР'));
     o.value = pos.splice(0).join(' ');
   }
-  // upload (t1962): поле, потом путь. Путь — полный от папки команды: окно сверяет его с папкой проекта, своей папки команды оно не знает.
+  // upload (t1962): the field, then the path. The path is made absolute from the command's folder: the window checks it against the project folder and does not know the command's own folder.
   if (cmd === 'upload') {
     if (!o.css) o.ref = refOf(need('элемент: поле файла — ссылка из snapshot (e3) или --css СЕЛЕКТОР'));
     o.file = require('path').resolve(need('путь к файлу (с пробелами или обратной косой — в кавычках)'));
@@ -568,10 +568,10 @@ function parse(argv) {
 }
 
 /**
- * Стандартный ввод целиком (t868): UTF-8, с меткой BOM или без; UTF-16 с меткой (файл из PowerShell 5.1 Out-File). Ввод с клавиатуры не ждём — пусто.
- * PowerShell 5.1 перекодирует трубу между программами (spikes\t868-stdin\ps-noprofile.ps1):
- * - по умолчанию ($OutputEncoding ASCII) кириллица приходит знаками «?» — вернуть нельзя, warn печатает подсказку;
- * - $OutputEncoding UTF-8 при консоли cp866 — «╨Э╨Х╨в»: UTF-8, прочитанный как cp866. Обратная перекодировка возвращает текст.
+ * All of standard input (t868): UTF-8, with or without a BOM; UTF-16 with a BOM (a file from PowerShell 5.1 Out-File). We do not wait for keyboard input — the result is empty.
+ * PowerShell 5.1 re-encodes the pipe between programs (spikes\t868-stdin\ps-noprofile.ps1):
+ * - by default ($OutputEncoding ASCII) Cyrillic arrives as "?" characters — it cannot be recovered, and warn prints a hint;
+ * - $OutputEncoding UTF-8 with a cp866 console gives box-drawing characters: UTF-8 read as cp866. The reverse re-encoding returns the text.
  * @returns {{ text: string, warn: string }}
  */
 function stdinText() {
@@ -580,7 +580,7 @@ function stdinText() {
   let buf;
   try { buf = fs.readFileSync(0); } catch (e) { if (e && /** @type {any} */ (e).code === 'EOF') return { text: '', warn: '' }; throw e; }
   let text = bomText(buf);
-  // Вторые байты кириллицы в cp866 — сами буквы А–п, поэтому признак — «╨» и «╤», а проверка — строгое чтение UTF-8 после обратной перекодировки.
+  // The second bytes of Cyrillic in cp866 are letters themselves (the cp866 range from capital A to small p), so the sign is the characters ╨ and ╤, and the check is a strict UTF-8 read after the reverse re-encoding.
   if (/[╨╤]/.test(text)) {
     try {
       const dec = new TextDecoder('ibm866');
@@ -590,7 +590,7 @@ function stdinText() {
       const raw = Buffer.from([...text].map((ch) => (ch.charCodeAt(0) < 0x80 ? ch.charCodeAt(0) : back.get(ch) ?? 0x3f)));
       const fixed = new TextDecoder('utf-8', { fatal: true }).decode(raw);
       if (/[А-Яа-яЁё]/.test(fixed) && !/[╨╤]/.test(fixed)) text = fixed;
-    } catch { /* не cp866 или нет таблицы — оставляем как пришло */ }
+    } catch { /* not cp866, or no table — leave it as it came */ }
   }
   const warn = /\?{3,}/.test(text) && !/[^\x00-\x7f]/.test(text)
     ? 'kermach: похоже, PowerShell заменил кириллицу знаками «?». Перед командой: [Console]::OutputEncoding = $OutputEncoding = [Text.UTF8Encoding]::new($false)  или в cmd /c "… | kermach roadmap notes -"'
@@ -598,17 +598,17 @@ function stdinText() {
   return { text, warn };
 }
 
-/** Байты → текст (t868, t2041): UTF-16 с меткой (Out-File PowerShell 5.1) или UTF-8 с меткой BOM и без. @param {Buffer} buf */
+/** Bytes to text (t868, t2041): UTF-16 with a BOM (PowerShell 5.1 Out-File) or UTF-8 with or without a BOM. @param {Buffer} buf */
 function bomText(buf) {
   return buf[0] === 0xff && buf[1] === 0xfe ? buf.subarray(2).toString('utf16le') : buf.toString('utf8').replace(/^﻿/, '');
 }
 
 /**
- * Длинный текст из файла (t2041): --done-file у close, --text-file у new и answer. Текст итога не идёт командной строкой процесса:
- * 17.11 Защитник Windows оборвал close агента t2034 из-за перечня сетевых команд в --done. «-» — стандартный ввод, как у notes -.
- * Файл не UTF-8 и не UTF-16 с меткой (например, cp1251 из Блокнота) — отказ, а не «кракозябры» в карте.
- * Путь — от текущей папки; нет там — от папки проекта (как у --proof): агент после cd в подпапку называет путь от корня проекта.
- * @param {string} p @param {string} flag имя флага для отказа
+ * Long text from a file (t2041): --done-file of close, --text-file of new and answer. The result text does not go on the process command line:
+ * on 17.11 Windows Defender cut off the close of agent t2034 because of a list of network commands in --done. "-" is standard input, as in notes -.
+ * A file that is neither UTF-8 nor UTF-16 with a BOM (for example cp1251 from Notepad) is refused, instead of putting garbled text in the card.
+ * The path is relative to the current folder; if the file is not there, to the project folder (as with --proof): an agent that did cd into a subfolder names the path from the project root.
+ * @param {string} p @param {string} flag the flag name for the refusal
  */
 function fileText(p, flag) {
   if (p === '-') {
@@ -634,13 +634,13 @@ function fileText(p, flag) {
   return bomText(buf);
 }
 
-/** Аргументы kermach roadmap (t684). @param {string[]} rest @returns {{ help?: boolean, status?: boolean, accept?: string, human?: boolean, all?: boolean, ref?: string, mark?: 'done' | 'skip', why?: string, notes?: string, wrong?: boolean, kind?: 't' | 'd', title?: string, phase?: string, card?: string }} */
+/** The arguments of kermach roadmap (t684). @param {string[]} rest @returns {{ help?: boolean, status?: boolean, accept?: string, human?: boolean, all?: boolean, ref?: string, mark?: 'done' | 'skip', why?: string, notes?: string, wrong?: boolean, kind?: 't' | 'd', title?: string, phase?: string, card?: string }} */
 function roadmapArgs(rest) {
-  // t817: справка — только на месте подкоманды или вида (roadmap --help, roadmap new --help). Дальше --help и -h — слова заголовка или значение флага:
-  // заголовок «--help» заводит карту, --phase -h — ошибка значения, а не справка вместо карты.
+  // t817: help only in the place of a subcommand or kind (roadmap --help, roadmap new --help). Further on, --help and -h are words of a title or the value of a flag:
+  // the title "--help" creates a card, and --phase -h is a value error, not help instead of a card.
   const isHelp = (/** @type {string | undefined} */ a) => a === '--help' || a === '-h';
   if (!rest.length || isHelp(rest[0]) || rest[0] === 'help' || ((rest[0] === 'new' || rest[0] === 'notes' || rest[0] === 'close' || rest[0] === 'run' || rest[0] === 'status' || rest[0] === 'accept' || rest[0] === 'answer' || rest[0] === 'grade' || rest[0] === 'check' || rest[0] === 'stats' || rest[0] === 'solo' || rest[0] === 'mode' || rest[0] === 'prompt' || rest[0] === 'human') && isHelp(rest[1]))) return { help: true };
-  // t1423: start, wave и new f. Отказ только агенту карты tN: построитель (KERMACH_CARD=compose) зовёт start в конце шага 6.
+  // t1423: start, wave and new f. Only a card agent tN is refused: the builder (KERMACH_CARD=compose) calls start at the end of step 6.
   const cardAgent = () => /^t\d{1,6}$/.test(String(ENV('CARD') || '').trim());
   if ((rest[0] === 'start' || rest[0] === 'wave') && isHelp(rest[1])) return { help: true };
   if (rest[0] === 'start') {
@@ -656,7 +656,7 @@ function roadmapArgs(rest) {
     } else if (rest.length !== 1) die('roadmap start: не понял аргументы. Нужно kermach roadmap start или kermach roadmap start --summary "итог сверки". Справка — kermach roadmap --help', 1);
     return { start: true, summary: summary.trim() };
   }
-  // t1500: solo fN [--off] — режим «сама»: главная сессия делает карты фазы без агентов. Включает и выключает только главная по слову человека.
+  // t1500: solo fN [--off] — the "on its own" mode: the main session does the phase's cards without agents. Only the main session turns it on and off, on the human's word.
   if (rest[0] === 'solo') {
     if (cardAgent()) die('roadmap solo: нет доступа — команду вызвал агент карты (вкладка с KERMACH_CARD). Режим «сама» включает главная сессия по слову человека', 5);
     const off = rest.slice(1).filter((x) => x === '--off').length;
@@ -664,14 +664,14 @@ function roadmapArgs(rest) {
     if (off > 1 || pos.length !== 1 || !/^f\d{1,6}$/.test(pos[0])) die('roadmap solo: нужен один номер фазы, например kermach roadmap solo f2 или kermach roadmap solo f2 --off. Справка — kermach roadmap --help', 1);
     return { solo: pos[0], off: off === 1 };
   }
-  // t2182: mode [ИМЯ] — режим проекта (строки mode: и mode-since: паспорта). Меняет только главная по слову человека.
+  // t2182: mode [NAME] — the project mode (the mode: and mode-since: lines of the passport). Changed only by the main session, on the human's word.
   if (rest[0] === 'mode') {
-    // t2185: режим меняют главная сессия (без KERMACH_CARD) и построитель роадмапа (KERMACH_CARD=compose) после слова человека; агент карты, пачка t1,t2 и «Новая карта» — отказ.
+    // t2185: the mode is changed by the main session (no KERMACH_CARD) and by the roadmap builder (KERMACH_CARD=compose), after the human's word; a card agent, a t1,t2 batch and "New card" are refused.
     { const c = String(ENV('CARD') || '').trim(); if (c && c !== 'compose') die('roadmap mode: нет доступа — команду вызвал агент карты (вкладка с KERMACH_CARD). Режим проекта меняет главная сессия или построитель роадмапа, только после слова человека в этом разговоре', 5); }
     if (rest.length > 2) die('roadmap mode: нужно одно имя режима, например kermach roadmap mode конвейер, или без имени — показать режим. Справка — kermach roadmap --help', 1);
     return { mode: true, name: String(rest[1] || '').trim() };
   }
-  // t2182: prompt tN — полный промпт карты для помощника главной; ничего не запускает.
+  // t2182: prompt tN — the full prompt of a card for the main session's helper; it starts nothing.
   if (rest[0] === 'prompt') {
     if (cardAgent()) die('roadmap prompt: нет доступа — команду вызвал агент карты (вкладка с KERMACH_CARD). Промпт карты берёт главная сессия для своего помощника', 5);
     if (rest.length !== 2 || !/^t\d{1,6}$/.test(rest[1])) die('roadmap prompt: нужен один номер карты, например kermach roadmap prompt t12. Справка — kermach roadmap --help', 1);
@@ -682,7 +682,7 @@ function roadmapArgs(rest) {
     if (rest.length !== 2 || !/^f\d{1,6}$/.test(rest[1])) die('roadmap wave: нужен один номер фазы, например kermach roadmap wave f2. Справка — kermach roadmap --help', 1);
     return { wave: rest[1] };
   }
-  // Д3: new f "Название" --goal "цель" — фаза; признаки готовности главная сессия дописывает в файл и показывает человеку.
+  // D3: new f "Title" --goal "goal" — a phase; the main session adds the readiness criteria to the file and shows them to the human.
   if (rest[0] === 'new' && rest[1] === 'f') {
     if (cardAgent()) die('roadmap new f: нет доступа — команду вызвал агент карты (вкладка с KERMACH_CARD). Новую фазу заводит главная сессия после «да» человека', 5);
     const words = [];
@@ -701,16 +701,16 @@ function roadmapArgs(rest) {
     if (!goal) die('roadmap new f: нужна цель — --goal "цель фазы". Справка — kermach roadmap --help', 1);
     return { kind: 'f', title, goal };
   }
-  // t1445: grade tN — проверка закрытой карты заново; из вкладки агента карты — отказ, код 5: агент не перепроверяет свою и чужие карты до нужного итога.
+  // t1445: grade tN — a closed card is checked again; from a card agent's tab it is refused with code 5: an agent does not re-check its own or other cards until it gets the result it wants.
   if (rest[0] === 'grade') {
     if (ENV('CARD')) die('roadmap grade: нет доступа — команду вызвал агент карты (вкладка с KERMACH_CARD). Проверку заново запускает человек или главная сессия', 5);
     if (rest.length !== 2 || !/^t\d{1,6}$/.test(rest[1])) die('roadmap grade: нужен один номер карты, например kermach roadmap grade t12. Справка — kermach roadmap --help', 1);
     return { grade: rest[1] };
   }
-  // t1354: answer tN "текст" | - — ответ человека с отпечатком; из вкладки агента карты (KERMACH_CARD) — отказ, код 5.
+  // t1354: answer tN "text" | - — the human's answer with a fingerprint; from a card agent's tab (KERMACH_CARD) it is refused with code 5.
   if (rest[0] === 'answer') {
     if (ENV('CARD')) die('roadmap answer: нет доступа — команду вызвал агент карты (вкладка с KERMACH_CARD). Ответ человека пишет человек: панель «Роадмап» или главная сессия', 5);
-    // t1393: --from session — ответ главной сессии; флаг вынимаем до склейки текста.
+    // t1393: --from session — an answer of the main session; the flag is taken out before the text is joined.
     const fi = rest.indexOf('--from');
     let from = '';
     if (fi >= 2) {
@@ -718,7 +718,7 @@ function roadmapArgs(rest) {
       from = 'session';
       rest.splice(fi, 2);
     }
-    // t2019: --to-human — передать вопрос карты человеку, без текста ответа.
+    // t2019: --to-human — hand the card's question to the human, with no answer text.
     const hi = rest.indexOf('--to-human');
     if (hi >= 0) {
       if (from || rest.length !== 3 || hi !== 2 || !/^t\d{1,6}$/.test(rest[1] || '')) die('roadmap answer: нужно kermach roadmap answer tN --to-human, без текста и без --from. Справка — kermach roadmap --help', 1);
@@ -732,7 +732,7 @@ function roadmapArgs(rest) {
       if (r.warn) process.stderr.write(`${r.warn}\n`);
       text = r.text;
     }
-    // t2041: answer tN --text-file путь — длинный ответ файлом, не командной строкой.
+    // t2041: answer tN --text-file path — a long answer in a file, not on the command line.
     else if (rest[2] === '--text-file') {
       if (rest.length !== 4 || !String(rest[3] || '').trim()) die('roadmap answer: после --text-file нужен один путь к файлу, например kermach roadmap answer t12 --text-file ответ.md. Справка — kermach roadmap --help', 1);
       text = fileText(rest[3], '--text-file');
@@ -740,8 +740,8 @@ function roadmapArgs(rest) {
     if (!text.trim()) die('roadmap answer: текст ответа пустой. Справка — kermach roadmap --help', 1);
     return { answer: ref, text, from };
   }
-  // t1327: accept fN — факты фазы и инструкция «Прими фазу» главной сессии (plugins\roadmap\accept.js).
-  // t1644: что проверить человеку. Отказ агенту карты и на список: отмечает человек или главная с его слов, агенту карты этот список не нужен.
+  // t1327: accept fN — the facts of a phase and the "accept the phase" instruction for the main session (plugins\roadmap\accept.js).
+  // t1644: what the human has to check. A card agent is refused, even for the list: the human, or the main session on their word, marks items, and a card agent does not need the list.
   if (rest[0] === 'human') {
     if (ENV('CARD')) die('roadmap human: нет доступа — команду вызвал агент карты (вкладка с KERMACH_CARD). Список и отметки — у человека, главной и сопутствующей', 5);
     if (rest.length === 1) return { human: true };
@@ -756,24 +756,24 @@ function roadmapArgs(rest) {
     if (rest.length !== 2 || !/^f\d{1,6}$/.test(rest[1])) die('roadmap accept: нужен один номер фазы, например kermach roadmap accept f1. Справка — kermach roadmap --help', 1);
     return { accept: rest[1] };
   }
-  // t1328: status [fN] — короткий итог доски: по фазам, ждут ответа, в работе, находки ревью.
+  // t1328: status [fN] — a short summary of the board: by phase, cards waiting for an answer, in progress, review findings.
   if (rest[0] === 'status') {
     if (rest.length > 2 || (rest[1] !== undefined && !/^f\d{1,6}$/.test(rest[1]))) die('roadmap status: нужен не больше чем один номер фазы, например kermach roadmap status f10. Справка — kermach roadmap --help', 1);
     return { status: true, phase: rest[1] || '' };
   }
-  // t1437: check [fN] — проверка роадмапа без ИИ, та же, что перед волной. Агенту карты не запрещена: только читает доску.
+  // t1437: check [fN] — the roadmap check without AI, the same as before a wave. A card agent may run it: it only reads the board.
   if (rest[0] === 'check') {
     if (rest.length > 2 || (rest[1] !== undefined && !/^f\d{1,6}$/.test(rest[1]))) die('roadmap check: нужен не больше чем один номер фазы, например kermach roadmap check f19. Справка — kermach roadmap --help', 1);
     return { check: true, phase: rest[1] || '' };
   }
-  // t1503: stats [fN] — таблица итогов готовых карт. Только читает доску.
+  // t1503: stats [fN] — the table of results of finished cards. It only reads the board.
   if (rest[0] === 'stats') {
     if (rest.length > 2 || (rest[1] !== undefined && !/^f\d{1,6}$/.test(rest[1]))) die('roadmap stats: нужен не больше чем один номер фазы, например kermach roadmap stats f19. Справка — kermach roadmap --help', 1);
     return { stats: true, phase: rest[1] || '' };
   }
-  // t1050: run tN — вкладка агента карты в окне проекта, как кнопка «Запустить»; нужен терминал Kermach этого проекта.
+  // t1050: run tN — a card agent's tab in the project window, like the "Run" button; a Kermach terminal of this project is needed.
   if (rest[0] === 'run') {
-    // t703: --one — пачка одним агентом: номера карт по порядку или --phase fN; --bg тут же, в любом месте.
+    // t703: --one — a batch for one agent: card numbers in order, or --phase fN; --bg is accepted here too, anywhere.
     if (rest.includes('--one')) {
       const one = { refs: /** @type {string[]} */ ([]), phase: '' };
       for (let i = 1; i < rest.length; i++) {
@@ -786,7 +786,7 @@ function roadmapArgs(rest) {
       if (!one.refs.length === !one.phase) die('roadmap run --one: нужны либо номера карт, либо --phase fN — одно из двух. Справка — kermach roadmap --help', 1);
       return { run: one.refs[0] || one.phase, one, bg: rest.includes('--bg') };
     }
-    // t1060: --bg — скрытая вкладка, как настройка «в фоне» панели; без флага — по настройке. t1358: --credits — вкладка на API-кредитах; оба в любом порядке.
+    // t1060: --bg — a hidden tab, like the panel's "in the background" setting; without the flag the setting decides. t1358: --credits — a tab on API credits; the two flags go in any order.
     const fl = rest.slice(2);
     const bg = fl.includes('--bg');
     const credits = fl.includes('--credits');
@@ -795,11 +795,11 @@ function roadmapArgs(rest) {
     }
     return { run: rest[1], bg, ...(credits ? { credits: true } : {}) };
   }
-  // t863: notes — все слова после него и есть текст ошибки, флагов нет: «--force не работает» — тоже текст.
+  // t863: notes — all the words after it are the error text, there are no flags: "--force does not work" is text too.
   if (rest[0] === 'notes') {
-    // t836: ровно «notes --wrong» — список «Посмотреть»; «--wrong что-то» — по-прежнему текст ошибки.
+    // t836: exactly "notes --wrong" is the "to look at" list; "--wrong something" is still error text.
     if (rest.length === 2 && rest[1] === '--wrong') return { wrong: true };
-    // t868: «-» — текст со стандартного ввода (вывод пробы | kermach roadmap notes -): многострочный текст в кавычках неудобен в cmd и PowerShell.
+    // t868: "-" means text from standard input (probe output | kermach roadmap notes -): multi-line text in quotes is awkward in cmd and PowerShell.
     if (rest.length === 2 && rest[1] === '-') {
       const { text: raw, warn } = stdinText();
       const text = raw.trim();
@@ -811,7 +811,7 @@ function roadmapArgs(rest) {
     if (!text) die('roadmap notes: нужен текст ошибки в кавычках. Справка — kermach roadmap --help', 1);
     return { notes: text };
   }
-  // t1043: close tN --done … --proof … [--used …] — карта закрыта одной командой: статус, время по часам, разделы.
+  // t1043: close tN --done … --proof … [--used …] — a card is closed with one command: the status, the clock time, the sections.
   if (rest[0] === 'close') {
     const ref = rest[1] || '';
     if (!/^t\d{1,6}$/.test(ref)) die(closeSay('roadmap close: нужен номер карты, например kermach roadmap close t12 --done "…" --proof "…". Справка — kermach roadmap --help'), 1);
@@ -825,7 +825,7 @@ function roadmapArgs(rest) {
       if (!['--done', '--done-file', '--proof', '--used', '--no-file', '--tested'].includes(a)) die(closeSay('не понял аргумент {a}. Справка — kermach roadmap --help', { a }), 1);
       if (v === undefined || !v.trim()) die(a === '--no-file' ? closeSay('после --no-file нужна причина: почему доказательства-файла нет, например --no-file "отменена: сделано в t12"') : closeSay('после {a} нужно значение', { a }), 1);
       if (a === '--no-file') o.nofile = v.trim();
-      // t2041: итог файлом — текст итога не попадает в командную строку процесса; читаем после разбора, чтобы ошибка аргументов шла первой.
+      // t2041: the result in a file — the result text stays off the process command line; it is read after parsing, so that an argument error comes first.
       else if (a === '--done-file') doneFile = v;
       else o[/** @type {'done' | 'proof' | 'used' | 'tested'} */ (a.slice(2))] = v.trim();
     }
@@ -834,35 +834,35 @@ function roadmapArgs(rest) {
       o.done = fileText(doneFile, '--done-file').trim();
       if (!o.done) die(`roadmap close: --done-file: файл ${doneFile} пустой. Карта не закрыта`, 1);
     }
-    // t1638: выход без файла — только главной. ENV('CARD'), как у answer: в пачке KERMACH_CARD=t1,t2 и у построителя тоже отказ.
+    // t1638: closing without a file is for the main session only. ENV('CARD'), as in answer: a batch (KERMACH_CARD=t1,t2) and the builder are refused too.
     if (o.nofile !== undefined && ENV('CARD')) die(closeSay('roadmap close --no-file: нет доступа — команду вызвал агент карты (вкладка с KERMACH_CARD). Закрыть карту без файла может только главная сессия; агент сохраняет вывод проверки файлом и называет его в --proof'), 5);
     if (o.nofile !== undefined && o.proof) die(closeSay('roadmap close: --proof и --no-file вместе не бывают: либо файл, либо причина, почему его нет'), 1);
     if (!o.done || (!o.proof && o.nofile === undefined)) die(closeSay('roadmap close: нужны оба — --done "что сделано" и --proof "файл с доказательством"'), 1);
-    // t1642: неверное значение — отказ сразу, карта ещё не нужна. Обязательность зависит от вида карты: её проверяет обработчик close.
+    // t1642: a wrong value is refused at once, the card is not needed yet. Whether it is required depends on the card kind: the close handler checks that.
     if (o.tested) {
       const { TESTED, testedWords, say } = require('../../plugins/roadmap/board.js');
       const t = testedWords(o.tested);
-      // t1697: допустимые слова — на языке доски (их и принимает testedWords), русские — запасные.
+      // t1697: the allowed words are in the board language (testedWords accepts them), the Russian ones are the fallback.
       const lang = closeLang();
       const ok = TESTED.map((/** @type {string} */ w) => (lang ? `${say(w, lang)} (${w})` : w)).join(', ');
       if (t.bad.length || !t.words.length) die(closeSay('roadmap close: --tested: неверное значение {bad}. Допустимы: {ok}; несколько — через запятую. Карта не закрыта', { bad: t.bad.map((/** @type {string} */ s) => `«${s}»`).join(', ') || '«»', ok }), 1);
       o.tested = t.words.join(', ');
     }
-    // t1333: --used тем же разбором, что замечания доски (board.js usedWarn) — «нет» не попадает в used: замечанием.
+    // t1333: --used goes through the same parser as the board's warnings (board.js usedWarn) — a "no" does not end up in used, it becomes a warning.
     if (o.used) {
       const bad = require('../../plugins/roadmap/board.js').usedWarn(o.used, {});
       if (bad.length) die(closeSay('roadmap close: --used не разобран: {bad} — в --used только записи, которые помогли, и чем: «помогла: d<номер> — чем помогла», «чем» не меньше двух слов, несколько — через «;», например --used "помогла: d12 — нашёл ту же причину". Не помогшие записи не перечисляйте; ни одна не помогла — закройте без --used. Карта не закрыта', { bad: bad.map((/** @type {string} */ s) => `«${s}»`).join(', ') }), 1);
     }
     return o;
   }
-  // t1628: разбор заметок без окна — и главной, и агентам: list, take, drop.
+  // t1628: sorting through notes without a window — for the main session and for agents: list, take, drop.
   if (rest[0] === 'note') {
     const verb = rest[1] && !rest[1].startsWith('--') ? rest[1] : 'list';
     const args = verb === rest[1] ? rest.slice(2) : rest.slice(1);
     /** @type {{ note: string, refs: string[], all?: boolean, fresh?: boolean, why?: string, title?: string, phase?: string }} */
     const o = { note: verb, refs: [] };
     if (!['list', 'take', 'drop', 'restore', 'allow'].includes(verb)) die(`roadmap note: нет такого действия: ${verb}. Есть list, take, drop, restore, allow. Справка — kermach roadmap --help`, 1);
-    // t1694: разрешение карте ставит только главная — ENV('CARD'), как у answer: и пачка, и построитель получают отказ.
+    // t1694: only the main session grants the permission to a card — ENV('CARD'), as in answer: a batch and the builder are both refused.
     if (verb === 'allow') {
       if (ENV('CARD')) die('roadmap note allow: нет доступа — команду вызвал агент карты (вкладка с KERMACH_CARD). Разрешить карте работу с заметками может только главная сессия', 5);
       const off = args.length === 2 && args[1] === '--off';
@@ -898,14 +898,14 @@ function roadmapArgs(rest) {
     const val = () => { const v = rest[++i]; if (v === undefined) die(`после ${a} нужно значение`, 1); return v; };
     if (a === '--phase' && kind === 't') { const v = val(); if (!/^f\d{1,6}$/.test(v)) die('--phase: номер фазы, например f2', 1); o.phase = v; }
     else if (a === '--card' && kind === 'd') { const v = val(); if (!/^t\d{1,6}$/.test(v)) die('--card: номер карты, например t12', 1); o.card = v; }
-    // t1043: запись или карта готова одной командой — поля проверяет board.create, неверное значение — отказ с текстом.
+    // t1043: a record or card is ready with one command — board.create checks the fields, a wrong value is refused with a message.
     else if (kind === 'd' && (a === '--type' || a === '--how' || a === '--agent' || a === '--error')) o[/** @type {'type' | 'how' | 'agent' | 'error'} */ (a.slice(2))] = val().trim();
-    // t698: --global пишет global: да в шапку. Общую базу, куда шла такая запись, убрали в t1685 — поле осталось только данными.
+    // t698: --global writes global: yes (the Russian word) into the header. The shared base where such a record went was removed in t1685 — the field is only data now.
     else if (a === '--global' && kind === 'd') o.global = true;
     else if (a === '--stack' && kind === 'd') o.stack = val().split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
     else if (a === '--files') o.files = val().split(',').map((s) => s.trim()).filter(Boolean);
     else if (a === '--text') { if (textFile) die('roadmap new: --text и --text-file вместе не бывают: текст либо словами, либо файлом', 1); o.text = val().trim(); }
-    // t2041: --text-file путь (или «-» — стандартный ввод) — длинный текст файлом, не командной строкой процесса.
+    // t2041: --text-file path (or "-" for standard input) — a long text in a file, not on the process command line.
     else if (a === '--text-file') {
       if (o.text !== undefined) die('roadmap new: --text и --text-file вместе не бывают: текст либо словами, либо файлом', 1);
       const v = val();
@@ -914,17 +914,17 @@ function roadmapArgs(rest) {
       o.text = fileText(v, '--text-file').trim();
       if (!o.text) die(`roadmap new: --text-file: файл ${v} пустой`, 1);
     }
-    // t1439: «Зачем» и «Как проверить» карты. Не o.check: так зовётся подкоманда roadmap check.
+    // t1439: the "Why" and "How to check" fields of a card. Not o.check: that is the name of the subcommand roadmap check.
     else if (a === '--why' && kind === 't') o.why = val().trim();
     else if (a === '--check' && kind === 't') o.verify = val().trim();
-    // t1628: карта из заметок: их номер получают в taken в той же команде. Заголовок и текст — из заметок, если не заданы.
+    // t1628: a card from notes: the notes get its number in taken within the same command. The title and text come from the notes, if not given.
     else if (a === '--from-note' && kind === 't') {
       const v = val().split(',').map((s) => s.trim()).filter(Boolean);
       const bad = v.find((s) => !/^d\d{1,6}$/.test(s));
       if (bad || !v.length) die(`--from-note: номера заметок через запятую, например d12,d14, а не «${bad || ''}»`, 1);
       o.from_note = v;
     }
-    // t1637: карта чинит уже принятое — в какой фазе ошибка была принята и кто нашёл. Слово — на любом языке доски, в файле оно будет на языке доски.
+    // t1637: a card fixes something already accepted — the phase in which the error was accepted and who found it. The word may be in any board language, and in the file it will be in the board language.
     else if (a === '--bug-phase' && kind === 't') { const v = val().trim(); if (!/^f\d{1,6}$/.test(v)) die(`--bug-phase: номер фазы, в которой ошибка была принята, например f2, а не «${v}»`, 1); o.bug_phase = v; }
     else if (a === '--bug-by' && kind === 't') {
       const v = val().trim();
@@ -932,13 +932,13 @@ function roadmapArgs(rest) {
       o.bug_by = bugByWord(v);
       if (!o.bug_by) die(`--bug-by: кто нашёл ошибку: ${BUG_BY.join(', ')}, а не «${v}»`, 1);
     }
-    // Флаг — одно слово с -- впереди; заголовок в кавычках с пробелом («--force не работает») и --help — слова заголовка.
+    // A flag is one word with -- in front; a quoted title with a space ("--force does not work") and --help are words of the title.
     else if (/^--\S+$/.test(a) && a !== '--help') die(`не понял аргумент ${a}. Справка — kermach roadmap --help`, 1);
     else words.push(a);
   }
   o.title = words.join(' ').trim();
   if (!o.title && !o.from_note) die(`roadmap new ${kind}: нужен заголовок в кавычках. Справка — kermach roadmap --help`, 1);
-  // Кто нашёл без фазы можно: фаза бывает не ясна. Фаза без «кто» — счёт по фазам не скажет, кем найдено.
+  // "Who found it" without a phase is allowed: the phase is sometimes unclear. A phase without "who" is not: the count by phase could not say who found it.
   if (o.bug_phase && !o.bug_by) die('--bug-phase: нужен и --bug-by — кто нашёл ошибку', 1);
   return o;
 }
@@ -947,7 +947,7 @@ const MAX_LINES = 40;
 const cut = (/** @type {string} */ s, n) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
 
 /**
- * Заметки для разбора без окна (t1628): новые сверху, до 40 строк; --all — все и с состоянием; --new (t1683) — все новые без обрезки, на него ссылается приёмка.
+ * The notes for sorting without a window (t1628): new ones first, up to 40 lines; --all — all of them with their state; --new (t1683) — all new ones without cutting, which the acceptance refers to.
  * @param {any} board @param {any} b @param {boolean} all @param {boolean} [whole] @returns {string[]}
  */
 function noteLines(board, b, all, whole = false) {
@@ -957,25 +957,25 @@ function noteLines(board, b, all, whole = false) {
   const show = all ? notes : whole ? fresh : fresh.slice(0, MAX_LINES);
   const out = [`Заметок: новых ${fresh.length}, всего ${notes.length}`];
   for (const d of show) out.push(`${d.id}${all ? ` [${mark(d)}]` : ''} ${cut(d.title, 90)}${d.card ? ` (${d.card})` : ''}`);
-  // t1702: обрезан только список новых — ссылка на все новые (--new), а не на все заметки с взятыми и снятыми (--all).
+  // t1702: only the list of new notes is cut — the hint points to all new ones (--new), not to all notes including taken and dropped ones (--all).
   if (show.length < (all ? notes : fresh).length) out.push(`и ещё ${fresh.length - show.length} новых: kermach roadmap note --new`);
   return out;
 }
 
-/** Первая строка вопроса карты «ждёт ответа»: строка «Вопрос…» в тексте, иначе первая непустая строка «Что сделано», иначе заголовок. */
+/** The first line of the question of a card that is waiting for an answer: the line starting with the Russian word for "Question" in the text, else the first non-empty line of the "Done" field, else the title. */
 function question(/** @type {any} */ c) {
   const line = String(c.body || '').split('\n').find((l) => /^Вопрос/.test(l));
   return cut((line || c.fields.done || c.title).replace(/^Вопрос[^:]*:\s*/, ''), 110);
 }
 
-/** Находки ревью фазы: последняя по номеру карта kind: ревью; её «Что сделано» — находки. */
+/** The findings of a phase review: the last card by number with kind: review (the Russian word); its "Done" field holds the findings. */
 function review(/** @type {any} */ b, /** @type {any} */ f) {
   const rv = f.cards.map((/** @type {string} */ id) => b.cards.find((/** @type {any} */ c) => c.id === id)).filter((/** @type {any} */ c) => c && c.kind === 'ревью').sort((/** @type {any} */ x, /** @type {any} */ y) => x.num - y.num).pop();
   if (!rv) return '';
   return rv.status === 'готово' ? `  ревью ${rv.id}: ${cut(rv.fields.done, 120) || '—'}` : `  ревью ${rv.id}: ${rv.status}`;
 }
 
-/** t1328: короткий итог доски. @param {any} b результат board.read @param {string} [only] fN — одна фаза, без свёртки
+/** t1328: a short summary of the board. @param {any} b the result of board.read @param {string} [only] fN — one phase, without folding
  * @returns {string[]}
  */
 function statusLines(b, only) {
@@ -1010,22 +1010,22 @@ function statusLines(b, only) {
   return out;
 }
 
-/** Папка проекта с доской: от текущей папки вверх до первой, где есть .kermach\roadmap. @returns {string} */
+/** The project folder with the board: from the current folder upward to the first one that has .kermach\roadmap. @returns {string} */
 function boardProject() {
   const fs = require('fs');
   const path = require('path');
   for (let d = process.cwd(); ; d = path.dirname(d)) {
-    try { if (fs.statSync(path.join(d, '.kermach', 'roadmap')).isDirectory()) return d; } catch { /* нет — выше */ }
+    try { if (fs.statSync(path.join(d, '.kermach', 'roadmap')).isDirectory()) return d; } catch { /* not here — go up */ }
     if (path.dirname(d) === d) return '';
   }
 }
 
 /**
- * Файлы копии, которые ничего не доказывают свежестью (t1669, d688): под git и не менялись с создания копии.
- * Git выписал их в копию в момент создания, и время файла — время копии, а не работы. Основа — коммит-снимок
- * несохранённых правок проекта (первый коммит ветки после общей основы с проектом) или сама общая основа.
- * git не ответил — пустая проверка (ничего не устарело), как было до t1669.
- * @param {string} copy папка копии @param {string} main папка основного проекта @returns {(file: string) => boolean}
+ * Files of a copy whose freshness proves nothing (t1669, d688): they are tracked by git and have not changed since the copy was made.
+ * Git wrote them into the copy at the moment of creation, so the file time is the time of the copy, not of the work. The base is the snapshot
+ * commit of the project's unsaved edits (the first commit of the branch after the common base with the project) or the common base itself.
+ * If git does not answer, the check is empty (nothing counts as stale), as it was before t1669.
+ * @param {string} copy the copy folder @param {string} main the main project folder @returns {(file: string) => boolean}
  */
 function copyStale(copy, main) {
   const path = require('path');
@@ -1062,8 +1062,8 @@ function copyStale(copy, main) {
 }
 
 /**
- * Папка основного проекта, когда команду зовут из копии (t1638): у копии .git — файл «gitdir: <проект>/.git/worktrees/<имя>».
- * Запись запуска и разборы проверяющего лежат под основным проектом, у копии их нет. Не копия — ''.
+ * The main project folder, when the command is called from a copy (t1638): the copy's .git is a file with the line "gitdir: <project>/.git/worktrees/<name>".
+ * The launch record and the reviewer's grades lie under the main project, a copy has none. Not a copy: ''.
  * @param {string} project
  */
 function copyMain(project) {
@@ -1072,13 +1072,13 @@ function copyMain(project) {
   try {
     const m = /^gitdir:\s*(.+?)[\\/]\.git[\\/]worktrees[\\/][^\\/]+\s*$/m.exec(fs.readFileSync(path.join(project, '.git'), 'utf8'));
     return m ? path.resolve(project, m[1]) : '';
-  } catch { return ''; /* .git — папка или её нет: не копия */ }
+  } catch { return ''; /* .git is a folder, or there is none: not a copy */ }
 }
 
 /**
- * Разрешение карте работать с заметками (t1694): ключ notes: да в шапке карты и отпечаток в notes-allow.json папки данных плагина.
- * Отпечаток пишет только kermach roadmap note allow из главной: агент, вписавший notes: да себе сам, отпечатка не получит.
- * Как у answers.json — защита от ошибки агента, не от обмана: тот же пользователь Windows может записать файл сам.
+ * The permission for a card to work with notes (t1694): the key notes: yes (the Russian word) in the card header and a fingerprint in notes-allow.json in the plugin's data folder.
+ * Only kermach roadmap note allow from the main session writes the fingerprint: an agent that writes notes: yes into its own card gets no fingerprint.
+ * As with answers.json, this guards against an agent's mistake, not against deceit: the same Windows user can write the file by hand.
  */
 const NOTES_ALLOW = 'notes-allow.json';
 /** @param {string} project @param {string} ref */
@@ -1101,17 +1101,17 @@ function notesAllowRead() {
     if (fs.statSync(f).size > 1024 * 1024) return {};
     const o = JSON.parse(fs.readFileSync(f, 'utf8'));
     return o && o.items && typeof o.items === 'object' && !Array.isArray(o.items) ? o.items : {};
-  } catch { return {}; /* нет файла или битый — разрешений нет */ }
+  } catch { return {}; /* no file or a broken one — no permissions */ }
 }
-/** Значение notes в шапке карты из текста файла: '' — ключа нет. @param {string} text */
+/** The value of notes in the card header, from the file text: '' — there is no key. @param {string} text */
 function notesHead(text) {
   const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
   const h = m && /^notes:[ \t]*(.*?)[ \t]*$/m.exec(m[1]);
   return h ? h[1].toLowerCase() : '';
 }
 /**
- * Отказ агенту карты в take, drop, restore и new t --from-note (t1694). Без KERMACH_CARD — главная, проходит как раньше.
- * С ним проходит, только если каждая карта вкладки (пачка t1,t2 — все) — tN с notes: да и отпечатком главной.
+ * A refusal for a card agent in take, drop, restore and new t --from-note (t1694). Without KERMACH_CARD it is the main session and passes as before.
+ * With it, it passes only if every card of the tab (for a t1,t2 batch, all of them) is a tN with notes: yes and the main session's fingerprint.
  * @param {string} project @param {string} what
  */
 function notesGuard(project, what) {
@@ -1130,7 +1130,7 @@ function notesGuard(project, what) {
   });
   if (!ok) die(`roadmap ${what}: нет доступа — команду вызвал агент карты (вкладка с KERMACH_CARD=${raw}). Брать и снимать заметки и заводить карту из заметки — дело главной сессии. Нашли, что заметка уже сделана или не нужна, — напишите это в «Что сделано» своей карты. Карте, которой это поручено, главная ставит разрешение: kermach roadmap note allow tN`, 5);
 }
-/** note allow tN [--off] (t1694): notes: да в шапке карты и отпечаток; --off — убрать оба. @param {string} project @param {string} ref @param {boolean} off */
+/** note allow tN [--off] (t1694): notes: yes in the card header and a fingerprint; --off removes both. @param {string} project @param {string} ref @param {boolean} off */
 function notesAllow(project, ref, off) {
   const fs = require('fs');
   const path = require('path');
@@ -1161,8 +1161,8 @@ function notesAllow(project, ref, off) {
 }
 
 /**
- * Начало последнего запуска карты (t1638): окна у close может не быть, поэтому запись — из settings.json папки данных, мешок плагина «Роадмап»:
- * runs и solo под ключом проекта, как key в main.js. Записи нет или файл не прочитан — 0, правило откатится на created.
+ * The start of a card's last run (t1638): close may have no window, so the record comes from the data folder, from the Roadmap plugin's bag
+ * (run-state.json, and settings.json for older programs — see below): runs and solo under the project key, as key in main.js. No record, or an unreadable file: 0, and the rule falls back to created.
  * @param {string} project @param {string} id
  */
 function runStarted(project, id) {
@@ -1170,7 +1170,7 @@ function runStarted(project, id) {
   const path = require('path');
   try {
     const { DATA_DIR } = require(path.join(__dirname, '..', '..', 'daemon', 'protocol.js'));
-    // t1870: записи запусков — в plugins-data\roadmap\run-state.json; программа до t1870 и пробы держат их в settings.json. Берём самое позднее начало.
+    // t1870: the launch records are in plugins-data\roadmap\run-state.json; the program before t1870 and the probes keep them in settings.json. The latest start is taken.
     /** @param {string} f @param {(j: any) => any} pick */
     const bagOf = (f, pick) => { try { return pick(JSON.parse(fs.readFileSync(f, 'utf8'))) || {}; } catch { return {}; } };
     const bags = [bagOf(path.join(DATA_DIR, 'plugins-data', 'roadmap', 'run-state.json'), (j) => j), bagOf(path.join(DATA_DIR, 'settings.json'), (j) => j.pluginSettings.roadmap)];
@@ -1179,7 +1179,7 @@ function runStarted(project, id) {
   } catch { return 0; }
 }
 
-/** Время последнего файла разбора проверяющего .kermach/grades/tN-K.md (t1638): карту вернули — с него идёт новый круг. Нет — 0. @param {string} project @param {string} id */
+/** The time of the last reviewer grade file .kermach/grades/tN-K.md (t1638): if the card was sent back, a new round starts from it. None — 0. @param {string} project @param {string} id */
 function lastGrade(project, id) {
   const fs = require('fs');
   const path = require('path');
@@ -1189,18 +1189,18 @@ function lastGrade(project, id) {
     for (const n of fs.readdirSync(dir)) {
       if (new RegExp(`^${id}-\\d+\\.md$`).test(n)) at = Math.max(at, fs.statSync(path.join(dir, n)).mtimeMs);
     }
-  } catch { /* разборов нет */ }
+  } catch { /* no grades */ }
   return at;
 }
 
 /**
- * Строки проверки роадмапа (t1437): ошибки по одной и итог последней строкой; ошибок нет — одна строка.
- * @param {any} board модуль board.js @param {any} b доска @param {string} [phase]
+ * The lines of the roadmap check (t1437): the errors one by one and the total as the last line; no errors — a single line.
+ * @param {any} board the module board.js @param {any} b the board @param {string} [phase]
  */
 function checkLines(board, b, phase = '') {
   const found = board.checkBoard(b, phase ? { phase } : {});
   const lang = (b && b.lang) || '';
-  // t1818: на доске uk, en, de — строки словаря доски (ключи roadmap.check.*, те же, что у панели window.js checkWhy); русская доска — reason из board.js.
+  // t1818: on a uk, en or de board the lines come from the board dictionary (keys roadmap.check.*, the same as the panel's window.js checkWhy); a Russian board uses reason from board.js.
   /** @param {string} key @param {string} ru @param {Record<string, string | number>} [v] */
   const say = (key, ru, v = {}) => {
     let t = ru;
@@ -1208,7 +1208,7 @@ function checkLines(board, b, phase = '') {
       try {
         if (!closeDict[lang]) closeDict[lang] = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'plugins', 'translate', `${lang}.json`), 'utf8'));
         t = closeDict[lang][`roadmap.check.${key}`] || ru;
-      } catch { /* словаря нет — русский */ }
+      } catch { /* no dictionary — Russian */ }
     }
     return t.replace(/\{(\w+)\}/g, (m, n) => (n in v ? String(v[n]) : m));
   };
@@ -1225,10 +1225,10 @@ function checkLines(board, b, phase = '') {
 }
 
 /**
- * Строка карты для таблицы итогов (t1503). Данные копит сама доска: agent, model, effort, kind, tries: (t1440) и checked: (t1330) в шапке готовой карты.
- * Модель и усилие пусты у claude — ярус size.js по тексту карты сейчас (как сводка accept.js), с пометкой «size.js»: в минуту запуска он мог быть другим.
- * Вернул проверяющий — в checked: круг 2 и выше или «нужна доработка». С первой попытки — tries: 1 и проверяющий не возвращал.
- * @param {any} c карта @param {any} size модуль size.js
+ * A card's row for the results table (t1503). The board itself collects the data: agent, model, effort, kind, tries: (t1440) and checked: (t1330) in the header of a finished card.
+ * For claude the model and effort are empty — the size.js tier from the card text as it is now (as in the accept.js summary), marked "size.js": at the time of the run it may have been different.
+ * Sent back by the reviewer means checked: round 2 or higher, or the Russian "needs rework" verdict. From the first attempt means tries: 1 and the reviewer did not send it back.
+ * @param {any} c the card @param {any} size the module size.js
  * @returns {{ kind: string, agent: string, pick: string, tries: number, back: boolean, first: boolean }}
  */
 function statsRow(c, size) {
@@ -1247,9 +1247,9 @@ function statsRow(c, size) {
 }
 
 /**
- * Вторая таблица kermach roadmap stats (t1637): ошибки в уже принятом — по фазе, где ошибка была принята, сколько и кем найдено.
- * Считает карты с отметкой bug_phase или bug_by в любом статусе: ошибка уже найдена, даже если карта ещё в очереди.
- * @param {any} b доска @param {string[]} kinds кто нашёл, board.BUG_BY @param {string} [phase] @returns {string[]}
+ * The second table of kermach roadmap stats (t1637): errors in what was already accepted — by the phase where the error was accepted, how many and who found them.
+ * It counts cards with a bug_phase or bug_by mark in any status: the error is already found even if the card is still queued.
+ * @param {any} b the board @param {string[]} kinds who found it, board.BUG_BY @param {string} [phase] @returns {string[]}
  */
 function bugLines(b, kinds, phase = '') {
   const where = phase ? `фаза ${phase}` : 'вся доска';
@@ -1273,14 +1273,14 @@ function bugLines(b, kinds, phase = '') {
     out.push('Фаза — где ошибка была принята, а не фаза самой карты. Считаются карты в любом статусе.');
     if (by.has(NONE)) out.push(`Фаза не ясна: ${(by.get(NONE) || []).map((c) => c.id).join(', ')}.`);
   }
-  // Опечатка в отметке прячет карту из счёта: item дал замечание, а не ошибку. Без этой строки число просто было бы меньше.
+  // A typo in a mark hides a card from the count: it gives a warning instead of an error. Without this line the number would just be smaller.
   for (const x of b.warnings.filter((/** @type {any} */ y) => /^bug_(phase|by):/.test(y.reason))) out.push(`замечание: ${x.file}: ${x.reason}`);
   return out;
 }
 
 /**
- * kermach roadmap stats [fN] (t1503): готовые карты по виду, агенту, модели и усилию — карт, с 1-й попытки, со 2-й и выше, вернул проверяющий, без tries:.
- * @param {any} b доска @param {any} size модуль size.js @param {string} [phase] @returns {string[]}
+ * kermach roadmap stats [fN] (t1503): finished cards by kind, agent, model and effort — cards, from the 1st attempt, from the 2nd and later, sent back by the reviewer, without tries:.
+ * @param {any} b the board @param {any} size the module size.js @param {string} [phase] @returns {string[]}
  */
 function statsLines(b, size, phase = '') {
   const done = b.cards.filter((/** @type {any} */ c) => c.status === 'готово' && (!phase || c.phase === phase));
@@ -1311,8 +1311,8 @@ function statsLines(b, size, phase = '') {
 }
 
 /**
- * Список «проверить человеку» (t1644): источник — строки в файлах фаз, разобранные board.js. Без обрезки: скрытый хвост снова стал бы забытым долгом.
- * @param {any} b доска @param {boolean} all и закрытые @returns {string[]}
+ * The "for the human to check" list (t1644): the source is the lines in the phase files, parsed by board.js. It is not cut: a hidden tail would again become a forgotten debt.
+ * @param {any} b the board @param {boolean} all closed ones too @returns {string[]}
  */
 function humanLines(b, all) {
   const parts = b.phases.flatMap((/** @type {any} */ f) => f.human || []);
@@ -1328,19 +1328,19 @@ function humanLines(b, all) {
   return lines;
 }
 
-/** kermach roadmap new (t684, t804): номер выдаёт board.create — тот же, что у кнопки в окне; печатает номер, путь и «похоже на». @param {any} o */
+/** kermach roadmap new (t684, t804): board.create hands out the number, the same as the button in the window; it prints the number, the path and the "looks like" hint. @param {any} o */
 async function roadmap(o) {
   const path = require('path');
   const project = boardProject();
   if (!project) die(`доски «Роадмапа» нет: ни в ${process.cwd()}, ни выше нет папки .kermach\\roadmap. Откройте в Kermach окно проекта → «Роадмап» → «Составить роадмап»`, 3);
-  // Скрипт лежит в bin\lib, доска — в plugins\roadmap того же дерева: и в src, и в собранной программе.
+  // The script lies in bin\lib and the board in plugins\roadmap of the same tree: in src and in the built program alike.
   const board = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'board.js'));
-  // t1423: start и wave — в окне проекта, тем же каналом, что run.
+  // t1423: start and wave go through the project window, over the same pipe as run.
   if (o.start) return roadmapWindow('start', project, o);
   if (o.wave) return roadmapWindow('wave', project, o);
   if (o.status) {
     const lines = statusLines(board.read(project), o.phase);
-    // t1682: флаг нагрузки — второй строкой, до свёртки по MAX_LINES не теряется: без неё «В работе: нет» при флаге ничего не объясняет.
+    // t1682: the load flag goes on the second line so that it is not lost when the output is folded to MAX_LINES: without it the "in progress: none" line explains nothing while the flag is up.
     const flag = flagNote(project, 'status');
     if (flag) lines.splice(1, 0, flag);
     process.stdout.write(`${clean(lines.join('\n'))}\n`);
@@ -1350,7 +1350,7 @@ async function roadmap(o) {
     const b = board.read(project);
     if (o.phase && !b.phases.some((/** @type {any} */ f) => f.id === o.phase)) return die(`roadmap check: фазы ${o.phase} на доске нет`, 4);
     const lines = checkLines(board, b, o.phase);
-    // t1695: замечания и сломанный проверяющий — на любой доске. На код выхода не влияют: он только об ошибках.
+    // t1695: the remarks and a broken reviewer are shown on any board. They do not affect the exit code: it is only about errors.
     const remarks = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'accept.js')).boardRemarks(b, project);
     process.stdout.write(`${clean([...lines, ...(remarks.length ? ['', ...remarks] : [])].join('\n'))}\n`);
     if (lines.length > 1) process.exitCode = 4;
@@ -1407,7 +1407,7 @@ async function roadmap(o) {
     return;
   }
   if (o.notes) {
-    // t863: до 5 записей d<N> по тексту ошибки — тот же подбор, что у части 6 «Заметки к задаче».
+    // t863: up to 5 records d<N> by the error text — the same selection as in part 6 of the card prompt, "Notes for the task".
     const prompt = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'prompt.js'));
     const r = prompt.search(board.read(project), o.notes);
     const out = r.shown.map((/** @type {any} */ x) => prompt.noteLine(x.d));
@@ -1417,7 +1417,7 @@ async function roadmap(o) {
     return;
   }
   if (o.toHuman) {
-    // t2019: положение вопроса живёт в окне проекта — без окна передать некому.
+    // t2019: the state of the question lives in the project window — without a window there is nobody to hand it to.
     if (!ENV('BROWSER_PIPE') || !ENV('BROWSER_AUTH')) return die('roadmap answer --to-human: нет доступа — работает только в терминале Kermach с открытым окном проекта', 3);
     /** @type {any} */
     const a = await ask({ v: 1, auth: ENV('BROWSER_AUTH'), cmd: 'roadmap-cli', sub: 'to-human', board: project, a: { ref: o.toHuman }, ...(ENV('TAB_KEY') ? { from: ENV('TAB_KEY') } : {}) }).catch((e) => ({ error: e instanceof Error ? e.message : String(e) }));
@@ -1426,22 +1426,22 @@ async function roadmap(o) {
     return;
   }
   if (o.answer) {
-    // Папка данных плагина — та же, что ctx.dataDir у окна (plugin-bridge.js): <папка данных Kermach>\plugins-data\roadmap.
+    // The plugin's data folder is the same as ctx.dataDir of the window (plugin-bridge.js): <Kermach data folder>\plugins-data\roadmap.
     const { DATA_DIR } = require(path.join(__dirname, '..', '..', 'daemon', 'protocol.js'));
     /** @type {any} */
     let r;
     try { r = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'grader.js')).answer(path.join(DATA_DIR, 'plugins-data', 'roadmap'), project, o.answer, o.text, new Date(), o.from); }
     catch (e) { return die(`ответ не записан: ${e instanceof Error ? e.message : e}`, 4); }
     process.stdout.write(`${clean(`записан ответ в ${o.answer}: раздел «${r.head}», отпечаток ${r.sha1.slice(0, 12)}`)}\n`);
-    // t1393: агент карты ждёт ответа в живой вкладке — окно проекта отдаёт ему текст тем же путём, что поле «Ответить» панели.
-    // Ответ уже записан: сбой доставки — строка, а не ошибка команды.
+    // t1393: a card agent waiting for an answer in a live tab gets the text from the project window by the same route as the panel's "Reply" field.
+    // The answer is already written: a delivery failure is a line of output, not a command error.
     let sent = 'агенту не отправлено: вкладки нет (терминал не Kermach — окна проекта не достать)';
     if (ENV('BROWSER_PIPE') && ENV('BROWSER_AUTH')) {
       /** @type {any} */
       const a = await ask({ v: 1, auth: ENV('BROWSER_AUTH'), cmd: 'roadmap-answer', ref: o.answer, text: o.text, head: r.head, sha1: r.sha1, board: project, ...(o.from ? { from: o.from } : {}) }).catch((e) => ({ error: e instanceof Error ? e.message : String(e) }));
       if (a && a.ok && a.sent) sent = `агенту отправлено: вкладка ${a.sid}${a.wasAsk ? ', статус ждёт ответа → в работе' : ' (агент в работе, строка встанет в очередь вкладки), статус не менялся'}`;
-      else if (a && a.ok && a.waiting) sent = `агенту отправится позже: ${a.why || 'вкладка агента занята'}`; // t1664: ждать может и запрос разрешения, не только поле ввода
-      // t2021: демон не ответил на запись в срок — ответ мог дойти. Не «не отправлено»: главная отправила бы его второй раз.
+      else if (a && a.ok && a.waiting) sent = `агенту отправится позже: ${a.why || 'вкладка агента занята'}`; // t1664: a permission request can be what waits, not only the input field
+      // t2021: the daemon did not confirm the write in time — the answer may have arrived. It is not reported as "not sent": the main session would send it a second time.
       else if (a && a.ok && a.unsure) sent = `дошёл ли до агента, неизвестно: вкладка ${a.sid || 'агента'} не подтвердила запись вовремя. Посмотрите вкладку, прежде чем отправлять снова: ответ мог уже дойти; стоит в поле ввода без отправки — нажмите там Enter`;
       else if (a && a.ok) sent = `агенту не отправлено: ${a.why || 'вкладки нет'}`;
       else sent = `агенту не отправлено: вкладки нет (окно проекта: ${(a && a.error) || 'нет ответа'})`;
@@ -1450,10 +1450,10 @@ async function roadmap(o) {
     return;
   }
   if (o.grade) {
-    // t1445: та же папка данных плагина, что у answer: шаблон grader.md и отпечатки ответов человека.
+    // t1445: the same plugin data folder as for answer: the grader.md template and the fingerprints of the human's answers.
     const { DATA_DIR } = require(path.join(__dirname, '..', '..', 'daemon', 'protocol.js'));
     const grader = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'grader.js'));
-    // Ctrl+C: выход через exit — обработчик grader.js гасит claude -p деревом, сиротой он не остаётся.
+    // Ctrl+C: exit through process.exit — the handler in grader.js kills the claude -p tree, so it is not left an orphan.
     process.on('SIGINT', () => process.exit(130));
     /** @type {any} */
     let r;
@@ -1464,7 +1464,7 @@ async function roadmap(o) {
     if (r.r.reminded) out.push(`со второго раза — после напоминания «только JSON»; первый ответ — ${r.raws.join(', ')}`);
     for (const x of r.r.items) out.push(`- ${x.ok ? 'да' : 'нет'} — ${x.criterion}`);
     if (String(r.r.remarks || '').trim()) out.push(`Замечания: ${String(r.r.remarks).trim()}`);
-    // t1889 (d567): карта «ждёт ответа» после «не проверена» — статус команда не меняет: «готово» мимо панели окно проверило бы ещё раз.
+    // t1889 (d567): a card "waiting for an answer" after a "not checked" result — the command does not change the status: a "done" set past the panel would make the window check it once more.
     if (r.status === 'ждёт ответа') out.push('статус не менялся: ждёт ответа. Дальше решает человек: принять карту — «готово» в панели (проверяющий её больше не запускает) — или вернуть агенту');
     process.stdout.write(`${clean(out.join('\n'))}\n`);
     return;
@@ -1472,41 +1472,41 @@ async function roadmap(o) {
   if (o.close) {
     /** @type {any} */
     let c;
-    // t1697: вкладка карты закрывает только свои карты: KERMACH_CARD=t12 или пачка t12,t13. Главная (без KERMACH_CARD) закрывает любую.
+    // t1697: a card's tab closes only its own cards: KERMACH_CARD=t12, or a batch t12,t13. The main session (no KERMACH_CARD) closes any.
     const own = String(ENV('CARD') || '').split(',').map((s) => s.trim()).filter(Boolean);
     if (own.length && !own.includes(o.close)) return die(closeSay('карта не закрыта: нет доступа — эта вкладка работает над {own}, а закрыть просили {ref}. Агент карты закрывает только свою карту; чужую карту закрывает её агент или главная сессия. Нашли, что {ref} уже сделана, — запишите это заметкой: kermach roadmap new d "…" --type заметка', { own: own.join(', '), ref: o.close }), 5);
-    // t1642: вид проверки обязателен у обычной карты, с файлом и без. Правило — только здесь, как у файла: окно и проверяющий пишут «готово» мимо него.
+    // t1642: the kind of check is required for an ordinary card, with a file or without. The rule is only here, as for the file: the window and the reviewer set "done" past it.
     if (!o.tested) {
       const main = copyMain(project);
       const card = (main && board.oneCard(main, o.close)) || board.oneCard(project, o.close);
       if (card && card.kind === 'сделать') return die(closeSay('карта не закрыта: нужен --tested, на чём проверена работа. Настоящая — то, с чем будет работать человек: настоящий агент, окно, установщик, сайт или сервер. Подставная — подставной агент, заглушка, пробная доска. Только человек — проверить может только он. Несколько — через запятую, например --tested "настоящая, подставная". Подставная проба — нормально, скрывать её нельзя. Справка — kermach roadmap --help'), 1);
     }
-    // t1638: файл из --proof есть и новее начала работы. Правило — только здесь: окно и проверяющий пишут «готово» через board.update мимо него.
+    // t1638: the file from --proof exists and is newer than the start of the work. The rule is only here: the window and the reviewer set "done" through board.update, past it.
     if (o.nofile === undefined) {
       const main = copyMain(project);
       const card = (main && board.oneCard(main, o.close)) || board.oneCard(project, o.close);
       if (card) {
         const home = main || project;
         const bases = [...new Set([project, ...(main ? [main] : []), process.cwd()])];
-        // t1831: новые отказы (файл-список, красная проверка, ссылки) — шаблоны board.CLOSE_SAY, перевод — словарь доски.
+        // t1831: the new refusals (the checklist file, a red check, links) are templates in board.CLOSE_SAY, and their translation is in the board dictionary.
         for (const [k, ru] of Object.entries(board.CLOSE_SAY)) CLOSE_KEYS[ru] = k;
         const start = board.proofStart(card, runStarted(home, o.close), lastGrade(home, o.close));
-        // t1669 (d688): в копии git ставит отслеживаемым файлам время создания копии — старый файл выглядел свежим.
+        // t1669 (d688): in a copy git gives the tracked files the copy's creation time — an old file looked fresh.
         if (main) start.stale = copyStale(project, main);
         const r = board.proofCheck(card, o.proof, bases, start, { say: closeSay });
-        // Подсказка --no-file — главной: агенту карты эта команда даёт отказ, код 5. t1697: и при «старом файле» — человек принял работу, нового файла не будет;
-        // агенту — что выход без файла есть только у главной, чтобы он спросил, а не гадал.
+        // The --no-file hint goes to the main session: a card agent is refused this command with code 5. t1697: it also applies to an "old file" — the human accepted the work and no new file will come;
+        // the agent is told that closing without a file exists only for the main session, so that it asks instead of guessing.
         const hint = r.code === 'нет файла' || r.code === 'старый файл'
           ? (ENV('CARD') ? closeSay('. Нового файла не будет (работу сделал или принял человек, карта отменена) — закрыть без файла может только главная сессия; агент карты ставит status: ждёт ответа и пишет вопрос в карту')
             : closeSay('. Файла и не будет (работу сделал человек, карта отменена) — закройте так: --no-file "причина"; --no-file доступен только главной сессии, не вкладке агента карты. Человек принял работу или ответил словами — сперва kermach roadmap answer {ref} "слова человека", иначе проверяющий его слов не увидит и вернёт карту', { ref: card.id }))
-          // t1831: красная проверка, а человек велел закрыть — главной сессии сказано, как: answer, потом --no-file.
+          // t1831: a red check while the human said to close — the main session is told how: answer, then --no-file.
           : r.code === 'красная проверка' && !ENV('CARD') ? closeSay(board.CLOSE_SAY['close.redMain'], { ref: card.id }) : '';
         if (!r.ok) return die(`${closeSay('карта не закрыта: {why}', { why: closeWhy(r, card, o.proof, bases) })}${hint}${flagNote(project, ENV('CARD') ? 'closeAgent' : 'closeMain')}${closeSay('. Справка — kermach roadmap --help')}`, 4);
-        // t1804: ссылки «файл:строка» в --done ведут на файл, который есть, и на строку, которая в нём есть.
-        // t1802: файл-список «пункт — файл доказательства»: каждый названный файл есть и свежий.
+        // t1804: the "file:line" links in --done must point to a file that exists and to a line that exists in it.
+        // t1802: the checklist file "item — proof file": every named file exists and is fresh.
         const list = board.proofChecklist(card, bases, start, closeSay);
         if (!list.ok) return die(`${closeSay('карта не закрыта: {why}', { why: list.why })}${closeSay('. Справка — kermach roadmap --help')}`, 4);
-        // t1830: --done и файл-список сверяются порознь — отказ называет, где неверная ссылка.
+        // t1830: --done and the checklist file are checked separately — the refusal names where the wrong link is.
         const C = board.CLOSE_SAY;
         const said = (/** @type {any[]} */ a) => a.slice(0, 8).map((l) => `«${l.ref}»: ${closeSay(l.why === 'нет файла' ? C['close.linkNoFile'] : C['close.linkNoLine'])}`).join('; ');
         const inDone = board.proofLinks(String(o.done), bases, card);
@@ -1519,8 +1519,8 @@ async function roadmap(o) {
     }
     try {
       const fields = { status: 'готово', closed: board.stamp(), done: o.done, proof: o.nofile === undefined ? o.proof : `Без файла, причина: ${o.nofile}`, ...(o.tested ? { tested: o.tested } : {}), ...(o.used ? { used: o.used } : {}) };
-      // t1669 (d687): из копии — и в доску основного проекта: её видят окно, волна и проверяющий. Та же запись в доске копии
-      // при слиянии совпадает с файлом основного проекта и отказа «несохранённые правки» не даёт.
+      // t1669 (d687): from a copy the card is also closed on the main project's board: the window, the wave and the reviewer see that one. The same record on the copy's board
+      // equals the main project's file on a merge and does not trigger the "unsaved edits" refusal.
       const main = copyMain(project);
       if (main && board.oneCard(main, o.close)) c = board.update(main, o.close, fields);
       if (board.oneCard(project, o.close) || !c) c = board.update(project, o.close, fields);
@@ -1538,7 +1538,7 @@ async function roadmap(o) {
     process.stdout.write(`${clean(out.join('\n'))}\n`);
     return;
   }
-  // t1637: отметка считается по фазам — номер фазы, которой нет, дал бы в таблице лишнюю строку.
+  // t1637: the mark is counted by phase — a phase number that does not exist would add a stray row to the table.
   if (o.bug_phase && !board.read(project).phases.some((/** @type {any} */ f) => f.id === o.bug_phase)) return die(`--bug-phase: фазы ${o.bug_phase} на доске нет`, 1);
   /** @type {string} */
   let id;
@@ -1567,16 +1567,16 @@ async function roadmap(o) {
   }
   for (const w of b.warnings.filter((/** @type {any} */ x) => x.file === `${id}.md`)) out.push(`замечание: ${w.reason}`);
   if (o.global) out.push('замечание: --global только пишет global: да в шапку — общей базы записей нет (d648, убрана в t1685), в другие проекты запись не уйдёт');
-  // t1439: без --check текст проверки уходил в «Что сделать» (t1433–t1435), а «Как проверить» оставалось пустым — проверка роадмапа держит волну фазы.
+  // t1439: without --check the check text used to go into "What to do" (t1433–t1435) and "How to check" stayed empty — the roadmap check holds the phase wave back.
   const bare = o.kind === 't' && o.phase && !o.verify;
   if (bare) out.push(`замечание: карта в фазе ${o.phase} без --check — «Как проверить» пусто. Допишите его в файл (или заведите карту заново с --check "как проверить"): иначе проверка роадмапа не даст запустить волну фазы`);
   out.push(o.text && !bare ? 'Файл готов; поправить можно в нём.' : 'Остальное допишите в этот файл.');
   process.stdout.write(`${clean(out.join('\n'))}\n`);
 }
 
-/** Один запрос к программе. @param {object} q @returns {Promise<any>} */
-// Срок ответа 70 с: дольше простоя, после которого главный процесс сам рвёт соединение (60 с), а тот — дольше худшего действия
-// (~55 с: click или keypress на загружающейся странице). Так агент не получит ошибку по сроку за уже сделанное действие.
+/** One request to the program. @param {object} q @returns {Promise<any>} */
+// The answer time limit is 70 s: longer than the idle time (60 s) after which the main process itself drops the connection, and that is longer than the worst action
+// (~55 s: a click or keypress on a page that is loading). So the agent does not get a timeout error for an action that has already been done.
 function ask(q, ms = 70000) {
   const pipe = ENV('BROWSER_PIPE');
   return new Promise((resolve) => {
@@ -1588,7 +1588,7 @@ function ask(q, ms = 70000) {
     sock.on('data', (d) => { buf += d; });
     sock.on('error', (/** @type {any} */ e) => {
       clearTimeout(timer);
-      // ECONNRESET и EPIPE — программа закрыла лишнее соединение (t388, maxConnections): занята, а не закрыта.
+      // ECONNRESET and EPIPE mean the program dropped an extra connection (t388, maxConnections): it is busy, not closed.
       resolve({ ok: false, code: 3, error: e.code === 'ENOENT' || e.code === 'ECONNREFUSED' ? 'Kermach не запущен — откройте программу и окно проекта'
         : e.code === 'ECONNRESET' || e.code === 'EPIPE' ? 'Kermach занят: слишком много команд kermach сразу — повторите через несколько секунд'
           : `нет связи с Kermach: ${e.message}` });
@@ -1603,7 +1603,7 @@ function ask(q, ms = 70000) {
 /** @param {any} t */
 const tabLine = (t) => `вкладка ${t.n}: ${t.title || '(без заголовка)'} — ${t.url || '(пустая вкладка)'}`;
 
-/** Сообщения консоли не ниже уровня: error — только ошибки, warning — ошибки и предупреждения, all — все. @param {any[]} list @param {string} [level] */
+/** The console messages at or above a level: error — errors only, warning — errors and warnings, all — everything. @param {any[]} list @param {string} [level] */
 const byLevel = (list, level) => list.filter((m) => !level || level === 'all' || m.level === 'error' || (level === 'warning' && m.level === 'warning'));
 
 /** @param {any} o @param {any} r */
@@ -1613,26 +1613,26 @@ function print(o, r) {
     if (!r.tabs.length) out.push(`Во встроенном браузере проекта «${r.project}» вкладок нет.`);
     else {
       out.push(`Вкладки браузера проекта «${r.project}» (* — активная):`);
-      // Пометка (t1954): вкладку открыл агент командой open — её он может закрыть.
+      // A mark (t1954): the agent opened this tab with the open command — it may close it.
       const tags = (/** @type {any} */ t) => t.byAgent ? `  [открыл агент — закрыть: kermach browser close --tab ${t.n}]` : '';
       for (const t of r.tabs) out.push(t.human ? `${t.active ? '*' : ' '} ${t.n}  (только для меня — агенту недоступна)`
         : `${t.active ? '*' : ' '} ${t.n}  ${t.title || '(без заголовка)'} — ${t.url || '(пустая вкладка, адрес не открыт)'}${tags(t)}`);
     }
   } else if (o.cmd === 'marks' || /^marks-/.test(o.cmd)) {
-    // Окно проекта закрыто — имени нет (cli.js знает его только по окну), закладки при этом есть.
-    // add | edit | move (t1960) — что сделано, затем весь список, как у marks.
+    // If the project window is closed there is no project name (cli.js knows it only from the window), but the bookmarks are there.
+    // add | edit | move (t1960) print what was done, then the whole list, as marks does.
     if (r.say) out.push(`готово: ${r.say}`);
     const of = r.project ? ` «${r.project}»` : '';
     if (!r.marks.length) out.push(`У проекта${of} закладок нет: их добавляет человек звёздочкой в адресной строке браузера.`);
     else {
       out.push(`Закладки проекта${of}:`);
-      // Прежние адреса (t1974) — под закладкой, с командой возврата.
+      // The previous addresses (t1974) go under the bookmark, with the command to go back.
       for (const m of r.marks) {
         out.push(`${m.title} — ${m.url}`);
         for (const o of Array.isArray(m.old) ? m.old : []) out.push(`    прежний адрес${o.at ? ` (сменён ${o.at})` : ''}: ${o.url} — вернуть: kermach browser marks edit ${m.url} --url ${o.url}`);
       }
     }
-    // Пустые папки (t1960): в списке закладок их не видно, а положить в них можно — marks move ЦЕЛЬ --folder ПАПКА.
+    // Empty folders (t1960): they are not visible in the list of bookmarks, but a bookmark can be put into them — marks move TARGET --folder FOLDER.
     const empty = (Array.isArray(r.folders) ? r.folders : []).filter((/** @type {any} */ f) => !f.count).map((/** @type {any} */ f) => `«${f.name}»`);
     if (empty.length) out.push(`Пустые папки: ${empty.join(', ')}`);
   } else if (o.cmd === 'info') {
@@ -1680,8 +1680,8 @@ function print(o, r) {
 }
 
 /**
- * kermach roadmap run tN (t1050): запрос тем же каналом, что kermach browser; запускает run плагина «Роадмап» в главном процессе.
- * Доску ищем от своей папки: главный процесс сверит её с проектом подписи терминала.
+ * kermach roadmap run tN (t1050): a request over the same pipe as kermach browser; it starts run of the Roadmap plugin in the main process.
+ * The board is searched from our own folder: the main process will check it against the project in the terminal's signature.
  * @param {string} ref
  */
 async function roadmapRun(ref, bg, one, credits) {
@@ -1690,8 +1690,8 @@ async function roadmapRun(ref, bg, one, credits) {
   }
   const board = boardProject();
   if (!board) die(`нет доступа: ни в ${process.cwd()}, ни выше нет доски .kermach\\roadmap — roadmap run запускают из папки проекта`, 2);
-  // t703: пачка — тот же запрос с refs или phase и one: true; ответ — карты пачки и пропущенные.
-  // from (t1126) — вкладка, из которой позвали (KERMACH_TAB_KEY демона): ей программа напишет «ждёт ответа» и «готово».
+  // t703: a batch is the same request with refs or phase and one: true; the answer lists the batch cards and the skipped ones.
+  // from (t1126) is the tab the command was called from (the daemon's KERMACH_TAB_KEY): the program writes "waiting for an answer" and "done" to it.
   const from = ENV('TAB_KEY') || '';
   const r = await ask({ v: 1, auth: ENV('BROWSER_AUTH'), cmd: 'roadmap-run', ref, board, ...(bg ? { bg: true } : {}), ...(credits ? { credits: true } : {}), ...(from ? { from } : {}), ...(one ? { one: true, refs: one.refs, phase: one.phase } : {}) });
   if (!r || !r.ok) die(r && r.error ? `${ref}: ${r.error}` : 'ответ не той формы', r && Number.isInteger(r.code) ? r.code : 3);
@@ -1703,8 +1703,8 @@ async function roadmapRun(ref, bg, one, credits) {
 }
 
 /**
- * Карты фазы по порядку: зависимости внутри фазы раньше, при равенстве — по номеру (t1500).
- * @param {any} b доска @param {any} f фаза @returns {any[]}
+ * The cards of a phase in order: dependencies inside the phase first, then by number (t1500).
+ * @param {any} b the board @param {any} f the phase @returns {any[]}
  */
 function soloOrder(b, f) {
   const cards = f.cards.map((/** @type {string} */ id) => b.cards.find((/** @type {any} */ c) => c.id === id)).filter(Boolean);
@@ -1713,7 +1713,7 @@ function soloOrder(b, f) {
   const out = [];
   const done = new Set();
   while (out.length < cards.length) {
-    // Кольцо зависимостей — берём меньший номер, чтобы порядок всё равно кончился (кольцо называет roadmap check).
+    // A ring of dependencies: the lowest number is taken so that the order still ends (roadmap check names the ring).
     const next = cards.find((/** @type {any} */ c) => !done.has(c.id) && c.depends.every((/** @type {string} */ d) => !inPhase.has(d) || done.has(d)))
       || cards.find((/** @type {any} */ c) => !done.has(c.id));
     out.push(next); done.add(next.id);
@@ -1721,9 +1721,9 @@ function soloOrder(b, f) {
   return out;
 }
 /**
- * kermach roadmap solo fN [--off] (t1500): строка solo: да в шапке фазы; задание режима и порядок карт — в вывод главной сессии.
- * Окно видит строку по слежению за доской: волна, «Запустить» и пачка этой фазы получают отказ, «готово» уходит проверяющему.
- * @param {any} board модуль board.js @param {string} project @param {string} ph @param {boolean} off
+ * kermach roadmap solo fN [--off] (t1500): the line solo: yes (the Russian word) in the phase header; the mode task and the order of cards go to the main session's output.
+ * The window sees the line by watching the board: the wave, "Run" and a batch of this phase are refused, and "done" goes to the reviewer.
+ * @param {any} board the module board.js @param {string} project @param {string} ph @param {boolean} off
  */
 function roadmapSolo(board, project, ph, off) {
   const path = require('path');
@@ -1736,7 +1736,7 @@ function roadmapSolo(board, project, ph, off) {
   const nl = text.includes('\r\n') ? '\r\n' : '\n';
   const m = /^(\uFEFF?---\r?\n)([\s\S]*?)(\r?\n---)/.exec(text);
   if (!m) return die(`roadmap solo: у ${f.file} нет шапки --- … ---`, 4);
-  // t1530: --off оставляет solo-off: время — карты, закрытые до выключения, окно всё равно отдаёт проверяющему (главная выключает режим тем же ходом, что закрыла последнюю карту).
+  // t1530: --off leaves solo-off: time — cards closed before the switch-off are still given to the reviewer by the window (the main session switches the mode off in the same move in which it closed the last card).
   const lines = m[2].split(/\r?\n/).filter((l) => !/^solo(-off)?:/.test(l));
   lines.push(off ? `solo-off: ${board.stamp()}` : 'solo: да');
   const next = m[1] + lines.join(nl) + m[3] + text.slice(m[0].length);
@@ -1747,7 +1747,7 @@ function roadmapSolo(board, project, ph, off) {
   if (off) {
     process.stdout.write(`${clean([
       was ? `режим «сама» для ${ph} выключен: строка solo: убрана из ${f.file}.` : `режим «сама» для ${ph} и так выключен.`,
-      // t2182 (d1099): режим проекта без вкладок — --off его не выключает, фаза остаётся в режиме проекта.
+      // t2182 (d1099): a project mode without tabs is not switched off by --off; the phase stays in the project mode.
       ...(board.noTabWorker(board.projectMode(project))
         ? [`Фаза остаётся в режиме проекта «${board.projectMode(project).head.title || board.projectMode(project).id}»: агентов на её карты программа не запускает. Сменить режим проекта — kermach roadmap mode ${String(board.modeDefault().head.title || board.modeDefault().id).toLowerCase()} (по слову человека).`]
         : ['Программа снова запускает агентов на карты фазы: волна — kermach roadmap wave ' + ph + ' (по слову человека).']),
@@ -1758,11 +1758,11 @@ function roadmapSolo(board, project, ph, off) {
   const { DATA_DIR } = require(path.join(__dirname, '..', '..', 'daemon', 'protocol.js'));
   const main = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'main.js'));
   const r = main.orchestrate(project, { dataDir: path.join(DATA_DIR, 'plugins-data', 'roadmap'), mode: board.phaseSoloMode(), phaseTask: true, phase: ph });
-  // t2174: фаза solo: да идёт в режиме совместимости (board.phaseSoloMode); задание — его раздел task-phase.
+  // t2174: a phase with solo: yes runs in the compatibility mode (board.phaseSoloMode); its task is the task-phase section.
   if ('error' in r) return die(`roadmap solo: ${r.error}`, 4);
   const byId = new Map(b.cards.map((/** @type {any} */ c) => [c.id, c]));
   const ready = (/** @type {any} */ c) => c.depends.every((/** @type {string} */ d) => { const x = byId.get(d); return x && x.status === 'готово'; });
-  // Следующая: сначала начатая («в работе» — на ней остановились), потом первая «в очереди» с готовыми зависимостями.
+  // The next one: first a card already started (in progress — that is where we stopped), then the first queued card whose dependencies are done.
   const cur = order.find((c) => c.status === 'в работе') || order.find((c) => c.status === 'в очереди' && ready(c));
   const out = [
     was ? `режим «сама» для ${ph} уже включён (solo: да в ${f.file}) — задание и порядок ниже, продолжай со следующей карты.` : `режим «сама» для ${ph} включён: solo: да в ${f.file}. Агентов на эту фазу программа не запускает.`,
@@ -1780,8 +1780,8 @@ function roadmapSolo(board, project, ph, off) {
 }
 
 /**
- * t2182: какой раздел orchestrator.md получила главная при start — строка task-after или task-new режима проекта (у «Конвейера» — «Конвейер»).
- * Режим не прочитан — пусто, вывод берёт прежние названия. @param {string} project @param {string} summary
+ * t2182: which section of orchestrator.md the main session got at start — the task-after or task-new line of the project mode (for the "Pipeline" mode, the "Pipeline" section).
+ * If the mode cannot be read, the result is empty and the output keeps the earlier names. @param {string} project @param {string} summary
  */
 function startTask(project, summary) {
   try {
@@ -1791,7 +1791,7 @@ function startTask(project, summary) {
 }
 
 /**
- * t2182: мешки окна «Роадмапа» для проекта из папки данных (как runStarted): runs — карты во вкладках, solo — карты без вкладок.
+ * t2182: the Roadmap window's bags for a project, from the data folder (as runStarted): runs — cards in tabs, solo — cards without tabs.
  * @param {string} project @returns {{ runs: Record<string, any>, solo: Record<string, any> }}
  */
 function roadmapBags(project) {
@@ -1803,21 +1803,21 @@ function roadmapBags(project) {
     const { DATA_DIR } = require(path.join(__dirname, '..', '..', 'daemon', 'protocol.js'));
     /** @param {string} f @param {(j: any) => any} pick */
     const bagOf = (f, pick) => { try { return pick(JSON.parse(fs.readFileSync(f, 'utf8'))) || {}; } catch { return {}; } };
-    // Старый settings.json раньше: run-state.json (t1870) главнее.
+    // The old settings.json goes first: run-state.json (t1870) takes precedence.
     const bags = [bagOf(path.join(DATA_DIR, 'settings.json'), (j) => j.pluginSettings.roadmap), bagOf(path.join(DATA_DIR, 'plugins-data', 'roadmap', 'run-state.json'), (j) => j)];
     const key = process.platform === 'win32' ? path.resolve(project).toLowerCase() : path.resolve(project);
     for (const bag of bags) for (const n of /** @type {const} */ (['runs', 'solo'])) Object.assign(out[n], (bag[n] && bag[n][key]) || {});
-  } catch { /* папки данных нет — мешки пустые */ }
+  } catch { /* no data folder — the bags are empty */ }
   return out;
 }
 
-/** Время ГГГГ-ММ-ДД ЧЧ:ММ по местным часам. @param {number} ms */
+/** A time as YYYY-MM-DD HH:MM by the local clock. @param {number} ms */
 const localStamp = (ms) => { const d = new Date(ms); const z = (/** @type {number} */ n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`; };
 
 /**
- * kermach roadmap mode [ИМЯ] (t2182): без имени — режим проекта и список режимов; с именем — пишет mode: и mode-since: в шапку паспорта.
- * Отказ: незнакомое имя (код 4, список режимов); карты «в работе» с вкладкой агента по записям окна (код 4, «Сначала дождитесь или остановите»).
- * @param {any} board модуль board.js @param {string} project @param {string} name
+ * kermach roadmap mode [NAME] (t2182): without a name — the project mode and the list of modes; with a name — it writes mode: and mode-since: into the passport header.
+ * Refusals: an unknown name (code 4, the list of modes); cards in progress with an agent tab, by the window's records (code 4, the "wait or stop them first" message).
+ * @param {any} board the module board.js @param {string} project @param {string} name
  */
 function roadmapMode(board, project, name) {
   const path = require('path');
@@ -1836,7 +1836,7 @@ function roadmapMode(board, project, name) {
   const b = board.read(project);
   const byId = new Map(b.cards.map((/** @type {any} */ c) => [c.id, c]));
   const { runs } = roadmapBags(project);
-  // Живая вкладка — запись запуска окна без gone (окно ставит gone, когда вкладки у демона нет).
+  // A live tab is a launch record of the window without gone (the window sets gone when the daemon has no such tab).
   const busy = Object.keys(runs).filter((id) => runs[id] && !runs[id].gone && runs[id].sid && (byId.get(id) || {}).status === 'в работе').sort((x, y) => Number(x.slice(1)) - Number(y.slice(1)));
   if (busy.length) return die(`roadmap mode: режим не сменён. Сначала дождитесь или остановите: ${busy.join(', ')}`, 4);
   const same = cur.id === m.id && board.modeSince(project) > 0;
@@ -1849,7 +1849,7 @@ function roadmapMode(board, project, name) {
     same ? `режим проекта уже «${board.modeSay(m, lang).title}» — паспорт не менял.` : `режим проекта: ${line(m)}\nВ шапке паспорта: mode: ${m.id}, mode-since: ${at}.`,
     ...(board.noTabWorker(m) ? [`Агентов на карты программа не запускает: волна, «Запустить» и пачка получают отказ. Проверяющий берёт карты, ставшие «готово» после mode-since:, — не больше ${Number(m.head['max-parallel']) || 1} сразу.`] : []),
     ...(solo.length ? [`Фазы с solo: да остаются в режиме «Сама»: ${solo.join(', ')}.`] : []),
-    // t2185: строку «Дальше:» построитель пересказывает человеку. По переключателям режима, без имён режимов.
+    // t2185: the builder retells the "Next:" line to the human. It goes by the mode switches, without mode names.
     board.noTabWorker(m)
       ? `Дальше: карты поведёт главная сессия — kermach roadmap start откроет её с заданием «${m.head['task-after'] || m.head['task-new'] || ''}»; вкладок агентов на карты программа не открывает.`
       : 'Дальше: kermach roadmap start откроет главную сессию; карты фаз она запускает волной, каждую — в своей вкладке агента.',
@@ -1866,9 +1866,9 @@ function roadmapMode(board, project, name) {
 }
 
 /**
- * kermach roadmap prompt tN (t2182): первая строка — агент, модель и усилие попытки (ступень лесенки по записи карты в мешке solo);
- * дальше — промпт карты побайтно, тот же prompt.build, что у вкладки агента. Ничего не запускает и не пишет. Предупреждения — в stderr.
- * @param {any} board модуль board.js @param {string} project @param {string} ref
+ * kermach roadmap prompt tN (t2182): the first line is the agent, model and effort of the attempt (a step of the ladder by the card's record in the solo bag);
+ * then comes the card prompt byte for byte, the same prompt.build as for an agent tab. It starts and writes nothing. Warnings go to stderr.
+ * @param {any} board the module board.js @param {string} project @param {string} ref
  */
 function roadmapPrompt(board, project, ref) {
   const path = require('path');
@@ -1883,12 +1883,12 @@ function roadmapPrompt(board, project, ref) {
   process.stdout.write(`${clean(head)}\n${r.text}`);
 }
 
-/** Итог сверки построителя для start (t1423): столько же берёт задание главной сессии (ORCH_SUMMARY_MAX в main.js). */
+/** The builder's check summary for start (t1423): the main session's task takes the same amount (ORCH_SUMMARY_MAX in main.js). */
 const SUMMARY_MAX = 4000;
 /**
- * kermach roadmap start и wave fN (t1423): тот же канал и та же сверка доски, что у run.
- * start — вкладка «Главная сессия» (А2, Д8); вкладка уже открыта — не ошибка, код 0 и её номер. wave — волна фазы в режиме «все» (Е, 2.1).
- * @param {'start' | 'wave'} cmd @param {string} board папка проекта с доской @param {any} o
+ * kermach roadmap start and wave fN (t1423): the same pipe and the same board check as run.
+ * start opens the "Main session" tab (A2, D8); if the tab is already open that is not an error: code 0 and its number. wave is a phase wave in the "all" mode (E, 2.1).
+ * @param {'start' | 'wave'} cmd @param {string} board the project folder with the board @param {any} o
  */
 async function roadmapWindow(cmd, board, o) {
   if (!ENV('BROWSER_PIPE') || !ENV('BROWSER_AUTH')) {
@@ -1906,7 +1906,7 @@ async function roadmapWindow(cmd, board, o) {
     if (r.already) out.push(`вкладка «Главная сессия» уже открыта: ${r.sid} — вторую не открываю`);
     else out.push(`вкладка: ${r.sid} «${r.title || 'Главная сессия'}»`, `агент: ${r.agent || 'claude'}`, `модель: ${r.model || '(по умолчанию агента)'}${r.effort ? `, усилие ${r.effort}` : ''}`,
       `задание: «${startTask(board, summary) || (summary ? 'После построителя' : 'Новая сессия')}»${summary ? `, итог сверки ${summary.length} знаков` : ''}`);
-    // t1437: построитель записал карты — проверка роадмапа здесь же, ему в вывод; главная сессия получила её в задании.
+    // t1437: the builder has written the cards — the roadmap check runs here and goes into its output; the main session got it in its task.
     if (summary && !r.already) {
       const bd = require(require('path').join(__dirname, '..', '..', 'plugins', 'roadmap', 'board.js'));
       try { out.push(...checkLines(bd, bd.read(board))); } catch (e) { out.push(`проверка роадмапа не прошла: ${(e && /** @type {any} */ (e).message) || e}`); }
@@ -1921,7 +1921,7 @@ async function roadmapWindow(cmd, board, o) {
   process.stdout.write(`${clean(out.join('\n'))}\n`);
 }
 
-/** kermach companion (t1486): сопутствующая сессия — вкладка агента с темой рядом с главной сессией. */
+/** kermach companion (t1486): a companion session — an agent tab with a topic, next to the main session. */
 const COMPANION_HELP = `kermach companion — сопутствующая сессия: вкладка агента рядом с главной сессией, обсуждает одну тему.
   kermach companion "тема" [--agent claude|codex|имя]
       открыть вкладку: заголовок — тема, первое сообщение — правила сопутствующей сессии (companion.md, на языке доски).
@@ -1936,7 +1936,7 @@ const COMPANION_HELP = `kermach companion — сопутствующая сес�
       «[сопутствующая „тема“, вкладка <номер>, агент]», «[человек, вкладка <номер>]» — терминал без агента, «[вкладка <номер>, терминал, «имя»]» — агент в терминале не проверен, «[без вкладки]» — вкладка не подтверждена по таблице процессов: команда не из вкладки или таблица не прочиталась.
 Агент карты эти команды не зовёт: вопрос и итог он пишет в карту.
 Коды выхода: 0 — да, 1 — нет темы, агента или такой сопутствующей, 2 — нет доступа, 3 — окно проекта закрыто, 4 — вкладка не открылась или демон не ответил.`;
-/** Разбор и запуск kermach companion «тема» [--agent имя] (t1486). @param {string[]} a */
+/** Parses and runs kermach companion "topic" [--agent name] (t1486). @param {string[]} a */
 async function companionCmd(a) {
   if (!a.length || a[0] === '--help' || a[0] === '-h' || a[0] === 'help') { process.stdout.write(`${COMPANION_HELP}\n`); return; }
   if ((a[0] === 'list' && a.length === 1) || a[0] === 'ask') return companionSub(a);
@@ -1950,14 +1950,14 @@ async function companionCmd(a) {
   const topic = words.join(' ').trim();
   if (!topic) die('companion: нужна тема — kermach companion "тема" [--agent codex]', 1);
   if (!ENV('BROWSER_PIPE') || !ENV('BROWSER_AUTH')) die('нет доступа: kermach companion работает только в терминале Kermach. Терминал открыт до обновления программы — откройте новую вкладку.', 2);
-  // t1619: доски может не быть — проект берётся из подписи терминала; найденную доску программа сверяет с проектом.
+  // t1619: there may be no board — the project is taken from the terminal's signature; the program checks a board that was found against the project.
   const board = boardProject();
   const from = ENV('TAB_KEY') || '';
   const r = await ask({ v: 1, auth: ENV('BROWSER_AUTH'), cmd: 'roadmap-cli', sub: 'companion', board, cwd: process.cwd(), a: { topic, ...(agent ? { agent } : {}) }, ...(from ? { from } : {}) });
   if (!r || !r.ok) die(r && r.error ? `companion: ${r.error}` : 'ответ не той формы', r && Number.isInteger(r.code) ? r.code : 3);
   process.stdout.write(`${clean([`вкладка: ${r.sid} «${r.title || topic}»`, `агент: ${r.agent}`, `тема: ${r.topic}`, ...(r.rules ? [`правила: ${r.rules}`] : [])].join('\n'))}\n`);
 }
-/** kermach companion list и kermach companion ask <вкладка> «вопрос» (t1488). @param {string[]} a */
+/** kermach companion list and kermach companion ask <tab> "question" (t1488). @param {string[]} a */
 async function companionSub(a) {
   const ask1 = a[0] === 'ask';
   const sid = ask1 ? String(a[1] || '').trim() : '';
@@ -1975,7 +1975,7 @@ async function companionSub(a) {
   process.stdout.write(`${clean(list.map((/** @type {any} */ c) => `${c.sid}  ${c.agent}  «${c.topic}»  писала в главную: ${c.told ? at(c.told) : 'нет'}`).join('\n'))}\n`);
 }
 
-/** kermach agent (t1611): вкладка любого установленного агента с заданием, без доски и без плагинов. */
+/** kermach agent (t1611): a tab of any installed agent with a task, without a board and without plugins. */
 const AGENT_HELP = `kermach agent — другие агенты программы: вкладка агента с заданием в окне этого проекта. Доска «Роадмапа» не нужна.
   kermach agent list
       агенты программы (claude, codex, остальные из каталога): установлен ли, включён ли, открыта ли уже его вкладка этой командой.
@@ -1994,22 +1994,22 @@ const AGENT_HELP = `kermach agent — другие агенты программ
 Открытая вкладка ждёт ответа на запрос разрешения или в её поле набран текст — команда ждёт до 40 с, потом отказ с кодом 5.
 Коды выхода: 0 — да, 1 — нет задания, такого агента или он не установлен или выключен, 2 — нет доступа, 3 — окно проекта закрыто, 4 — вкладка не открылась
 или задание в неё не ушло, 5 — открытая вкладка агента занята, задание не отправлено.`;
-/** Предел запроса к программе 64 КиБ (cli.js LIMIT.req): заранее и понятным текстом. */
+/** The program's request limit is 64 KiB (cli.js LIMIT.req): checked up front, with a clear message. */
 const AGENT_REQ_MAX = 60000;
-/** Разбор и запуск kermach agent (t1611). @param {string[]} a */
+/** Parses and runs kermach agent (t1611). @param {string[]} a */
 async function agentCmd(a) {
   if (!a.length || a[0] === '--help' || a[0] === '-h' || a[0] === 'help') { process.stdout.write(`${AGENT_HELP}\n`); return; }
   if (a[0] !== 'list' && a[0] !== 'open') die(`нет такой команды: agent ${a[0]}. Есть list и open, справка — kermach agent --help`, 1);
   if (a[0] === 'list' && a.length > 1) die(`agent list: лишний аргумент ${a[1]}`, 1);
   /** @type {any} */
   const q = { v: 1, auth: ENV('BROWSER_AUTH'), cmd: `agent-${a[0]}`, cwd: process.cwd() };
-  // t1760: своя вкладка — чтобы задание не ушло в неё саму и list не показал её как открытую вкладку агента.
+  // t1760: our own tab is sent along so that the task does not go into the tab itself and list does not show it as an open agent tab.
   const from = ENV('TAB_KEY') || '';
   if (from) q.from = from;
   if (a[0] === 'open') {
     const name = String(a[1] || '').trim();
     if (!name) die('agent open: нужно имя агента — kermach agent open <имя> "задание"; имена — kermach agent list', 1);
-    // t1760: --new — только отдельным словом сразу после имени; задание «--new …» одним аргументом остаётся заданием.
+    // t1760: --new counts only as a separate word right after the name; a task passed as one argument starting with "--new" stays a task.
     const fresh = a[2] === '--new';
     const rest = a.slice(fresh ? 3 : 2);
     const piped = rest[0] === '-' && rest.length === 1;
@@ -2036,7 +2036,7 @@ const MAIN_HELP = `kermach main — главная сессия окна про�
                                Строка ждёт, пока человек допечатает в главной, и не вставляется в середину набранного.
 Агент карты эти команды не зовёт: вопрос и итог он пишет в карту.
 Коды выхода: 0 — да, 1 — не та вкладка или нет текста, 2 — нет доступа, 3 — главной нет или окно проекта закрыто, 4 — демон не ответил.`;
-/** kermach main [tell «текст»] (t1487). @param {string[]} a */
+/** kermach main [tell "text"] (t1487). @param {string[]} a */
 async function mainCmd(a) {
   if (a[0] === '--help' || a[0] === '-h' || a[0] === 'help') { process.stdout.write(`${MAIN_HELP}\n`); return; }
   const tell = a[0] === 'tell';
@@ -2056,7 +2056,7 @@ async function mainCmd(a) {
   process.stdout.write(`${clean(out.join('\n'))}\n`);
 }
 
-/** kermach copy (t1172, ГИТ-устройство.md раздел (в)): копии проекта для агента. Ядро — src\main\worktree.js; окно Kermach не нужно. */
+/** kermach copy (t1172, the git design document, section (v)): project copies for an agent. The core is src\main\worktree.js; no Kermach window is needed. */
 const COPY_HELP = `kermach copy — копии проекта под git для работы агента: своя папка «<Проект>-копии\\<имя>» и своя ветка kermach/<имя>.
 Работает из папки проекта или из папки копии. Окно Kermach не нужно.
 
@@ -2098,11 +2098,11 @@ function copyArgs(rest) {
 async function copyCmd(o) {
   const path = require('path');
   const worktree = require(path.join(__dirname, '..', '..', 'main', 'worktree.js'));
-  // Пустой язык: i18n не трогает диск и settings.js (там electron) — тексты отказов по-русски.
+  // An empty language: i18n touches neither the disk nor settings.js (which needs electron), so the refusal texts stay in Russian.
   const i18n = require(path.join(__dirname, '..', '..', 'main', 'i18n.js'));
   worktree.useText(i18n.make({ lang: () => '', plugins: () => [], pluginOn: () => false, log: () => {} }).t);
   const at = await worktree.placeOf(process.cwd());
-  // t1669 (d447): без Git отказ называет Git, а не «не проект под git».
+  // t1669 (d447): when Git is missing, the refusal names Git instead of saying "not a project under git".
   if (!at && !(await worktree.hasGit(process.cwd()))) die(`kermach copy: ${worktree.noGitText()}`, 3);
   if (!at) die('не проект под git: kermach copy работает в папке проекта с git или в папке его копии', 3);
   if (o.sub === 'new') {
@@ -2116,7 +2116,7 @@ async function copyCmd(o) {
       r.changed ? `несохранённые правки проекта в копии: файлов ${r.changed}` : 'от последнего коммита: несохранённых правок в проекте нет',
       ...(r.copied.length ? [`файлы настроек вне git скопированы: ${r.copied.join(', ')}`] : []),
       ...(r.nested.length ? [`пропущены вложенные git без коммитов (в копию не попадают): ${r.nested.join(', ')}`] : []),
-      // t1669 (d632): больше 100 неотслеженных файлов — снимок без них (t1561); агент должен об этом знать.
+      // t1669 (d632): with more than 100 untracked files the snapshot is taken without them (t1561); the agent must know about it.
       ...(r.untracked ? [`неотслеженных файлов ${r.untracked} — в копию не попадают; нужные — git add в проекте до копии`] : []),
       `перейди: cd "${r.path}"`,
     ].join('\n'))}\n`);
@@ -2169,7 +2169,7 @@ async function copyCmd(o) {
   process.stdout.write(`${clean(`удалено: ${c.path}\nветка ${r.branch} ${r.branchDeleted ? 'удалена (влита в проект)' : 'осталась: в проект не влита'}`)}\n`);
 }
 
-/** kermach sessions (t809): вкладки всех проектов прямо у демона — для оркестратора, который смотрит за агентами разных окон. */
+/** kermach sessions (t809): the tabs of all projects straight from the daemon — for the orchestrator that watches agents in different windows. */
 const SESSIONS_HELP = `kermach sessions — все вкладки-терминалы всех проектов Kermach: что открыто, кто работает, где журнал разговора.
 Спрашивает демон терминалов напрямую: окно проекта не нужно, запускать можно из любой папки. Демон не запущен — код 3.
 
@@ -2200,12 +2200,12 @@ function sessionsArgs(rest) {
   return o;
 }
 
-// Секреты в хвосте экрана (t809) — общий модуль с демоном (t1135).
+// Secrets in the screen tail (t809): a module shared with the daemon (t1135).
 const { hideSecrets } = require('../../daemon/secrets');
 
 /**
- * Путь к журналу разговора — как hasConversation в main\terminals.js: Claude — <номер>.jsonl в любой подпапке projects в CLAUDE_CONFIG_DIR (иначе ~\.claude),
- * Codex — sessions\ГГГГ\ММ\ДД\rollout-…-<номер>.jsonl в CODEX_HOME. Не нашёлся — ''.
+ * The path to the conversation log, as hasConversation in main\terminals.js does it: for Claude, <id>.jsonl in any subfolder of projects in CLAUDE_CONFIG_DIR (else ~\.claude),
+ * for Codex, sessions\YYYY\MM\DD\rollout-…-<id>.jsonl in CODEX_HOME. If it is not found — ''.
  * @param {string} id @param {'claude' | 'codex'} kind
  */
 function conversationFile(id, kind) {
@@ -2217,7 +2217,7 @@ function conversationFile(id, kind) {
   const subdirs = (d) => { try { return fs.readdirSync(d, { withFileTypes: true }).filter((x) => x.isDirectory()).map((x) => path.join(d, x.name)); } catch { return []; } };
   if (kind === 'codex') {
     const tail = `-${id.toLowerCase()}.jsonl`;
-    // Свежие дни первыми: разговор вкладки обычно сегодняшний.
+    // Newest days first: a tab's conversation is usually today's.
     const days = subdirs(path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'sessions')).flatMap(subdirs).flatMap(subdirs).sort().reverse();
     for (const day of days) {
       try { const f = fs.readdirSync(day).find((x) => x.toLowerCase().endsWith(tail)); if (f) return path.join(day, f); } catch {}
@@ -2229,7 +2229,7 @@ function conversationFile(id, kind) {
   return '';
 }
 
-/** Имена проектов по пути — из projects.json в папке данных демона; нет файла или проекта — имя папки. */
+/** Project names by path, from projects.json in the daemon's data folder; if there is no file or no such project, the folder name. */
 function projectNames() {
   const fs = require('fs');
   const path = require('path');
@@ -2245,8 +2245,8 @@ function projectNames() {
 const pathKey = (p) => { const r = require('path').resolve(String(p || '')); return process.platform === 'win32' ? r.toLowerCase() : r; };
 
 /**
- * kermach sessions (t809): list у демона, для каждой вкладки — номер разговора и журнал, с --tail — read и последние строки.
- * Демона не запускает: нет его — код 3.
+ * kermach sessions (t809): list from the daemon; for each tab the conversation id and log, and with --tail also read and the last lines.
+ * It does not start the daemon: if there is none, exit code 3.
  * @param {{ tail?: number, json?: boolean }} o
  */
 async function sessionsCmd(o) {
@@ -2290,20 +2290,20 @@ async function sessionsCmd(o) {
 }
 
 async function main() {
-  // t841: kermach code — поиск по карте кода, без окна; разбор и справка — в plugins\roadmap\codemap\cli.js.
-  // t1264: kermach --version — номер из src\package.json, тот же, что в «Настройках».
+  // t841: kermach code is a search over the code map, without a window; parsing and help are in plugins\roadmap\codemap\cli.js.
+  // t1264: kermach --version prints the number from src\package.json, the same as in Settings.
   if (process.argv[2] === '--version' || process.argv[2] === '-v') { process.stdout.write(`${require(require('path').join(__dirname, '..', '..', 'package.json')).version}\n`); return; }
   if (process.argv[2] === 'code') return require(require('path').join(__dirname, '..', '..', 'plugins', 'roadmap', 'codemap', 'cli.js')).main(process.argv.slice(3));
-  // t1157: kermach tasks — дела проекта в файлах .kermach\tasks, без окна; разбор и справка — в plugins\tasks\cli.js.
+  // t1157: kermach tasks handles the project's tasks in the files of .kermach\tasks, without a window; parsing and help are in plugins\tasks\cli.js.
   if (process.argv[2] === 'tasks') return require(require('path').join(__dirname, '..', '..', 'plugins', 'tasks', 'cli.js')).main(process.argv.slice(3));
-  // t1369: kermach batch — пачки запросов (Message Batches API) без окна, над мостом «Кредитов»; разбор и справка — в plugins/credits/batch-cli.js.
+  // t1369: kermach batch runs batches of requests (Message Batches API) without a window, over the Credits bridge; parsing and help are in plugins/credits/batch-cli.js.
   if (process.argv[2] === 'batch') return require(require('path').join(__dirname, '..', '..', 'plugins', 'credits', 'batch-cli.js')).main(process.argv.slice(3));
-  // t1517: kermach credits — задания на кредитах в файлах .kermach\credits, без окна и без «Роадмапа»; разбор и справка — в plugins\credits\cli.js.
+  // t1517: kermach credits handles credit jobs in the files of .kermach\credits, without a window and without Roadmap; parsing and help are in plugins\credits\cli.js.
   if (process.argv[2] === 'credits') return require(require('path').join(__dirname, '..', '..', 'plugins', 'credits', 'cli.js')).main(process.argv.slice(3));
-  // t1915: kermach auto — агент создаёт и правит автоматизации проекта; включает и удаляет только человек в окне. Разбор и справка — в plugins\automations\cli.js.
+  // t1915: kermach auto lets an agent create and edit the project's automations; only a human in the window turns them on or deletes them. Parsing and help are in plugins\automations\cli.js.
   if (process.argv[2] === 'auto') return require(require('path').join(__dirname, '..', '..', 'plugins', 'automations', 'cli.js')).main(process.argv.slice(3));
-  // t1172: kermach copy — копии проекта, без окна; ядро — main\worktree.js.
-  // t1431: kermach diag cpu [секунд] — профиль процессора главного процесса программы, тем же каналом, что kermach tab.
+  // t1172: kermach copy handles project copies, without a window; the core is main\worktree.js.
+  // t1431: kermach diag cpu [seconds] takes a CPU profile of the program's main process, over the same pipe as kermach tab.
   if (process.argv[2] === 'diag') {
     const a = process.argv.slice(3);
     if (!a.length || a[0] === '--help' || a[0] === '-h' || a[0] === 'help') { process.stdout.write(`${DIAG_HELP}\n`); return; }
@@ -2332,19 +2332,19 @@ async function main() {
     if (r.help) process.stdout.write(`${ROADMAP_HELP}\n`); else if (r.run) await roadmapRun(r.run, !!r.bg, r.one, !!r.credits); else await roadmap(r);
     return;
   }
-  // Ключ tabCmd, не tab: o.tab у kermach browser — номер вкладки (--tab N), t1062.
+  // The key is tabCmd, not tab: o.tab of kermach browser is the tab number (--tab N), t1062.
   if ('tabCmd' in o) {
     const t = /** @type {any} */ (o).tabCmd;
     if (t.help) process.stdout.write(`${TAB_HELP}\n`); else await tabCmd(t);
     return;
   }
-  // kermach sessions (t809): у демона напрямую, без канала окна — работает из любой папки.
+  // kermach sessions (t809): asks the daemon directly, without the window's pipe — works from any folder.
   if ('sessions' in o) {
     const x = /** @type {any} */ (o).sessions;
     if (x.help) process.stdout.write(`${SESSIONS_HELP}\n`); else await sessionsCmd(x);
     return;
   }
-  // Общая справка — все команды (t931, kermach tab — t1052, kermach sessions — t809); справка kermach code — из её cli.js, он при загрузке берёт только fs и path.
+  // The general help lists all commands (t931, kermach tab t1052, kermach sessions t809); the help of kermach code comes from its cli.js, which loads only fs and path.
   if ('help' in o) { process.stdout.write(`${'all' in o ? `${AUTO_LINE}\n\n${HELP}\n\n${ROADMAP_HELP}\n\n${require(require('path').join(__dirname, '..', '..', 'plugins', 'tasks', 'cli.js')).HELP}\n\n${require(require('path').join(__dirname, '..', '..', 'plugins', 'credits', 'cli.js')).HELP}\n\n${require(require('path').join(__dirname, '..', '..', 'plugins', 'credits', 'batch-cli.js')).HELP}\n\n${require(require('path').join(__dirname, '..', '..', 'plugins', 'automations', 'cli.js')).HELP}\n\n${TAB_HELP}\n\n${SESSIONS_HELP}\n\n${COPY_HELP}\n\n${COMPANION_HELP}\n\n${AGENT_HELP}\n\n${require(require('path').join(__dirname, '..', '..', 'plugins', 'roadmap', 'codemap', 'cli.js')).HELP}` : HELP}\n`); return; }
   if (!ENV('BROWSER_PIPE') || !ENV('BROWSER_AUTH')) {
     die('нет доступа: команда работает только в терминале Kermach. Терминал открыт до обновления программы — откройте новую вкладку.', 2);
@@ -2353,7 +2353,7 @@ async function main() {
   const r = await ask({ v: 1, auth: ENV('BROWSER_AUTH'), ...q });
   if (!r || !r.ok) die(r && r.error ? r.error : 'ответ не той формы', r && Number.isInteger(r.code) ? r.code : 3);
   if (o.json) {
-    // --level и в --json (t388): список — как в обычном выводе; счётчики dropped и прочие поля ответа — как пришли.
+    // --level applies in --json too (t388): the list is the same as in the normal output; the dropped counters and the other answer fields stay as they came.
     const out = o.cmd === 'console' && Array.isArray(r.list) ? { ...r, list: byLevel(r.list, o.level) } : r;
     process.stdout.write(`${JSON.stringify(out, null, 2).replace(CONTROL, '').replace(BIDI, '')}\n`);
     return;

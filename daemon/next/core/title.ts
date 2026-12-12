@@ -16,14 +16,14 @@ export interface TitleStep {
 const SAME: TitleStep = { actions: [] };
 
 /**
- * Заголовок от программы (OSC 0 или 2). Claude пишет «<значок> <тема>»: ✳ ждёт, ◐◑ работает.
- * Берётся только заголовок со значком, и без значка: так отсеиваются имя программы и путь, которые ставят ConPTY и cmd,
- * и пустой заголовок при выходе. Значок меняется раз в секунду — updated уходит, только когда тема стала другой.
+ * A title from the program (OSC 0 or 2). Claude writes "<icon> <topic>": ✳ waits, ◐◑ works.
+ * Only a title with an icon is taken, and one without: this filters out the program name and the path that ConPTY and cmd set,
+ * and the empty title at exit. The icon changes once a second — updated is sent only when the topic became different.
  */
 export function topicStep(t: TabView & { readonly agent: string }, title: string): TitleStep {
-  // Заголовок Codex и других агентов каталога — только для состояния (t86, t334).
+  // The title of Codex and of the other agents of the catalogue serves only the state (t86, t334).
   if (t.agent && t.agent !== 'claude') return SAME;
-  // Кадр спиннера-брайля где угодно в заголовке — кадр анимации, а не тема (t333).
+  // A Braille spinner frame anywhere in the title is an animation frame, not a topic (t333).
   if (TITLE_FRAME.test(title)) return SAME;
   const m = TITLE_ICON.exec(String(title).trim());
   if (!m || m[1] === t.desc.autoTitle) return SAME;
@@ -46,9 +46,9 @@ export interface Da1Step {
 }
 
 /**
- * Консоль при запуске спрашивает терминал «кто ты» (DA1) и до 3 с не пускает вывод программы, пока нет ответа.
- * Окна в этот момент может и не быть — отвечает демон. Вопрос из вывода вырезается: иначе окно ответит второй раз.
- * Только первый вопрос — его задаёт консоль; следующие задают программы, им отвечает окно.
+ * At start the console asks the terminal "who are you" (DA1) and for up to 3 s does not let the output of the program through until it gets an answer.
+ * There may be no window at that moment — the daemon answers. The question is cut out of the output: otherwise the window would answer a second time.
+ * Only the first question — the console asks it; the next ones are asked by programs, and the window answers them.
  */
 export function da1Step(tail: string, d: string, now: number, until: number): Da1Step {
   const t = tail + d;
@@ -56,7 +56,7 @@ export function da1Step(tail: string, d: string, now: number, until: number): Da
   for (let i = t.indexOf('\x1b'); i !== -1; i = t.indexOf('\x1b', i + 1)) {
     const q = DA1_QUERIES.find((x) => t.startsWith(x, i));
     if (q) return { out: t.slice(0, i) + t.slice(i + q.length), tail: '', until: 0, reply: true };
-    // Вопрос разрезан между кусками вывода — начало придержать до следующего куска.
+    // The question is split between two pieces of output — hold its start until the next piece.
     const rest = t.slice(i);
     if (DA1_QUERIES.some((x) => x.length > rest.length && x.startsWith(rest)))
       return { out: t.slice(0, i), tail: rest, until, reply: false };

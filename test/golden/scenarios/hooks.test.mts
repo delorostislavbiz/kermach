@@ -139,7 +139,7 @@ describe(`hook receiver (${IMPL})`, { timeout: 60000 }, () => {
 
   it('Cyrillic in a body split in the middle of a character arrives whole', async () => {
     const body = Buffer.from(JSON.stringify(event('UserPromptSubmit', { prompt: 'Привіт, їжак — ёж' })), 'utf8');
-    // Cut inside the two-byte "П": the first byte goes in one chunk, the second in the next.
+    // Cut inside the first letter of the prompt, a two-byte Cyrillic letter: the first byte goes in one chunk, the second in the next.
     const cut = body.indexOf(Buffer.from('П', 'utf8')) + 1;
     expect(await post({ chunks: [body.subarray(0, cut), body.subarray(cut, cut + 7), body.subarray(cut + 7)] })).toBe(
       200,

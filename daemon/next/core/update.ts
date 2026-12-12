@@ -30,7 +30,7 @@ import type { TabSignal } from './tab-signal.ts';
 export interface TabLook extends Osc9Look {
   /** The rows of the copy of the screen as text, the scrollback first; `last` — only that many from the bottom. */
   readonly lines: (last?: number) => string[];
-  /** Видимый экран для чистого разбора (core/codex-busy.ts): ряд 0 — верхний. */
+  /** The visible screen for pure parsing (core/codex-busy.ts): row 0 is the top one. */
   readonly visible: () => BusyScreen;
   /** The version of Claude from the tail of the transcript; '' — not there. */
   readonly transcriptVersion: (file: string) => string;
@@ -42,17 +42,17 @@ export interface TabEnv {
   readonly now: number;
   /** The system clock: for what is compared with times the system gives (the window of the process start, dates of files). */
   readonly wall: number;
-  /** Номер корня процесса: 0, пока его нет. */
+  /** The number of the root process: 0 while there is none. */
   readonly pid: number;
-  /** Процесс в pty вышел: код выхода известен раньше события exit (infra/Pty.ts). */
+  /** The process in the pty has exited: the exit code is known before the exit event (infra/Pty.ts). */
   readonly ptyExited: boolean;
   /** How many clients are subscribed. */
   readonly attached: number;
-  /** Терминал ещё в списке демона. */
+  /** The terminal is still in the list of the daemon. */
   readonly alive: boolean;
-  /** Порог сна вкладок Claude в минутах (t1751): 0 — не усыплять. */
+  /** The sleep threshold of Claude tabs in minutes (t1751): 0 — do not put to sleep. */
   readonly sleepMin: number;
-  /** Прогрев кеша (t1826): пауза между прогревами и предел от последнего настоящего хода, мс. */
+  /** Cache warm-up (t1826): the pause between warm-ups and the limit counted from the last real turn, ms. */
   readonly warmMs: number;
   readonly warmMaxMs: number;
   readonly look: TabLook;
@@ -63,18 +63,18 @@ export type TabMsg =
   | Exclude<TabSignal, { readonly _tag: 'TimerFired' }>
   /** A named timer of the tab is due and its start still counts. */
   | { readonly _tag: 'TimerDue'; readonly name: string }
-  /** Ввод из окна или от плагина (write). */
+  /** Input from the window or from a plugin (write). */
   | { readonly _tag: 'Input'; readonly data: string }
   | { readonly _tag: 'Resize'; readonly cols: number; readonly rows: number }
   | { readonly _tag: 'SetState'; readonly state: string; readonly by: string }
-  /** Окно узнало агента в простом терминале или его выход (t1858). */
+  /** The window recognized an agent in a plain terminal, or its exit (t1858). */
   | { readonly _tag: 'SetRuns'; readonly kind: unknown }
   /** A hook event of this tab; `reply` — the tail of the transcript, if it had to be read. */
   | { readonly _tag: 'Hook'; readonly source: string; readonly e: HookBody; readonly reply: string | undefined }
   /** The looks of the daemon: is it time to put the tab to sleep, to warm its cache. */
   | { readonly _tag: 'MaySleep' }
   | { readonly _tag: 'MayWarm' }
-  /** Вид вкладки сменили командой update (t628); `was` — the kind before. */
+  /** The kind of the tab was changed by the update command (t628); `was` — the kind before. */
   | { readonly _tag: 'KindChanged'; readonly was: string }
   /** Fields of the description. */
   | { readonly _tag: 'Desc'; readonly fields: TabDesc }
@@ -84,7 +84,7 @@ export type TabMsg =
   | { readonly _tag: 'PidKnown' }
   /** The tab is being closed. */
   | { readonly _tag: 'Kill' }
-  /** Терминал кончился. */
+  /** The terminal is over. */
   | { readonly _tag: 'End'; readonly code: number; readonly state: 'exited' | 'error' }
   /** A terminal process is about to be started for the tab, and: it is started. */
   | { readonly _tag: 'Spawning' }
@@ -112,7 +112,7 @@ const apply = (tab: Tab, s: { readonly patch: Partial<Tab>; readonly actions: re
 /** Fields of the description: a new description, the keys keep their order (a new key goes last). */
 const withDesc = (tab: Tab, fields: TabDesc): Tab => ({ ...tab, desc: { ...tab.desc, ...fields } });
 
-/** Вид вкладки-агента: claude, codex, credits, имя из agent:<имя>; '' — обычный терминал. */
+/** The kind of an agent tab: claude, codex, credits, the name from agent:<name>; '' — an ordinary terminal. */
 export const agentOf = (tab: Tab): string => tabAgent(tab.desc);
 
 /** The tab as the windows see it (the input of `tabInfo`). */
@@ -138,7 +138,7 @@ export const viewOf = (tab: Tab, env: Pick<TabEnv, 'pid' | 'attached'>): TabView
 export const infoOf = (tab: Tab, env: Pick<TabEnv, 'pid' | 'attached'>): Record<string, any> =>
   tabInfo(viewOf(tab, env));
 
-/** То из вкладки, что читают правила состояний. Чьё состояние показывает вкладка: агент вкладки или агент, запущенный руками. */
+/** The part of a tab that the state rules read. Whose state the tab shows: the agent of the tab, or an agent started by hand. */
 const model = (tab: Tab): AgentModel => ({
   sid: tab.sid,
   agent: agentOf(tab),
@@ -169,10 +169,10 @@ const wakeTab = (tab: Tab, env: TabEnv): WakeTab => ({
   ptyExited: env.ptyExited,
 });
 
-/** Последний настоящий ход, ввод или пробуждение (мс). Ход прогрева stateAt не двигает. */
+/** The last real turn, input or wake-up (ms). A warm-up turn does not move stateAt. */
 const humanAt = (tab: Tab): number => Math.max(Date.parse(tab.stateAt) || 0, tab.inputAt, tab.wokeAt);
 
-/** Вышел ли предел прогрева. */
+/** Whether the warm-up limit has run out. */
 const warmOver = (tab: Tab, env: TabEnv): boolean => env.warmMaxMs > 0 && env.now - humanAt(tab) >= env.warmMaxMs;
 
 /** The tab as the rules of sleep read it (core/sleep.ts). */
@@ -204,7 +204,7 @@ const sizeTab = (tab: Tab, env: TabEnv): SizeTab => ({
 /** How many rows from the bottom of the buffer the sleep look reads, as legacy `sleepBlock` did. */
 const SLEEP_LOOK_ROWS = 40;
 
-/** Что на экране мешает сну: плашка фоновых задач в нижних рядах или строка лимита. '' — ничего. */
+/** What on the screen prevents sleep: the background-tasks bar in the bottom rows, or the limit line. '' — nothing. */
 const sleepBlock = (env: TabEnv): string => {
   // The screen is asked for the bottom rows only (docs/answers-03-s6.md §5): a long scrollback is not turned into
   // text at every look. The slice stays: a look may give more.
@@ -217,7 +217,7 @@ const sleepBlock = (env: TabEnv): string => {
   return sleepBlockOf(lines);
 };
 
-/** Версия Claude (t2046): поле version в хвосте журнала разговора, иначе шапка «Claude Code v…» на экране; '' — не узнал. */
+/** The version of Claude (t2046): the version field in the tail of the conversation log, otherwise the "Claude Code v…" header on the screen; '' — not found. */
 const claudeVersion = (tab: Tab, env: TabEnv): string => {
   const v = env.look.transcriptVersion(tab.transcript);
   if (v) return v;
@@ -239,10 +239,10 @@ const move = (tab: Tab, ev: LifeEvent): Step => {
 };
 
 /**
- * Вывод процесса: в копию экрана и подписчикам.
- * Консоль при запуске спрашивает терминал «кто ты» (DA1) и до 3 с не пускает вывод программы, пока нет ответа.
- * Окна в этот момент может и не быть — отвечает демон. Вопрос из вывода вырезается: иначе окно ответит второй раз.
- * Только первый вопрос — его задаёт консоль; следующие задают программы, им отвечает окно.
+ * The output of the process: to the screen copy and to the subscribers.
+ * At start the console asks the terminal "who are you" (DA1) and for up to 3 s does not let the output of the program through until it gets an answer.
+ * There may be no window at that moment — the daemon answers. The question is cut out of the output: otherwise the window would answer a second time.
+ * Only the first question — the console asks it; the next ones are asked by programs, and the window answers them.
  */
 const onData = (tab: Tab, data: string, env: TabEnv): Step => {
   let t = tab;
@@ -251,7 +251,7 @@ const onData = (tab: Tab, data: string, env: TabEnv): Step => {
   if (t.da1Until) {
     const s = da1Step(t.da1Tail, d, env.now, t.da1Until);
     t = { ...t, da1Tail: s.tail, da1Until: s.until };
-    // процесс мог уже выйти
+    // the process may have exited already
     if (s.reply) commands.push({ _tag: 'WriteQuiet', data: DA1_REPLY });
     d = s.out;
   }
@@ -264,12 +264,12 @@ const onData = (tab: Tab, data: string, env: TabEnv): Step => {
 };
 
 /**
- * Заголовок от программы (OSC 0 или 2). Claude пишет «<значок> <тема>»: ✳ ждёт, ◐◑ работает.
- * Берётся только заголовок со значком, и без значка: так отсеиваются имя программы и путь, которые ставят ConPTY и cmd.exe,
- * и пустой заголовок при выходе. Значок меняется раз в секунду — updated уходит, только когда тема стала другой.
+ * A title from the program (OSC 0 or 2). Claude writes "<icon> <topic>": ✳ waits, ◐◑ works.
+ * Only a title with an icon is taken, and one without: this filters out the program name and the path that ConPTY and cmd.exe set,
+ * and the empty title at exit. The icon changes once a second — updated is sent only when the topic became different.
  */
 const onTitle = (tab: Tab, title: string, env: TabEnv): Step => {
-  // Состояние по заголовку: правила — в core/agent-state.ts (titleSignal).
+  // The state by the title: the rules are in core/agent-state.ts (titleSignal).
   const sig = titleSignal(model(tab), String(title).trim(), env.now);
   const state = sig ? apply(tab, nextState(model(tab), sig, 'title', env.now)) : same(tab);
   const topic = topicStep({ ...viewOf(state.tab, env), agent: agentOf(state.tab) }, title);
@@ -279,7 +279,7 @@ const onTitle = (tab: Tab, title: string, env: TabEnv): Step => {
   };
 };
 
-/** OSC 9 Codex — конец хода или вопрос; номер разговора из журналов, если SessionStart не пришёл. Правила — core/codex-rollout.ts. */
+/** The Codex OSC 9 — the end of a turn or a question; the conversation number from the logs if SessionStart did not come. The rules are in core/codex-rollout.ts. */
 const onOsc9 = (tab: Tab, d: string, env: TabEnv): Step => {
   const step = osc9Step(
     { ...model(tab), ...viewOf(tab, env), codexLooked: tab.codexLooked, enterAt: tab.enterAt },
@@ -292,10 +292,10 @@ const onOsc9 = (tab: Tab, d: string, env: TabEnv): Step => {
 };
 
 /**
- * Состояние Codex по строке хода (CODEX_BUSY). «Готов» → «работает»: строка видна BUSY_ON_MS.
- * «Работает» → «готов»: строки нет BUSY_OFF_MS и вывода нет BUSY_QUIET_MS, а в этом «работает» её видели —
- * ход прервали (Esc, Ctrl+C), OSC 9 тогда нет. На месте строки «■ Conversation interrupted» — сразу (t648).
- * «Состояния нет» → «работает» — так же, как из «готов» (t628, t637). «Ждёт» строка не меняет: при вопросе её нет.
+ * The state of Codex by the turn line (CODEX_BUSY). "Done" → "working": the line has been visible for BUSY_ON_MS.
+ * "Working" → "done": the line has been absent for BUSY_OFF_MS and there has been no output for BUSY_QUIET_MS, and the line was seen in this "working" —
+ * the turn was interrupted (Esc, Ctrl+C), there is no OSC 9 then. "■ Conversation interrupted" in place of the line — at once (t648).
+ * "No state" → "working" — the same as from "done" (t628, t637). The line does not change "waiting": during a question it is absent.
  */
 const busyState = (tab: Tab, env: TabEnv): Step =>
   apply(
@@ -310,7 +310,7 @@ const onTimer = (tab: Tab, name: string, env: TabEnv): Step => {
       // The mark `runs` is not looked at here, on purpose: the reason is next to the start of this timer in warm.ts.
       return tab.gen === tab.warmEnterGen && !env.ptyExited ? { tab, commands: [writePty('\r')] } : same(tab);
     case 'sleep-stuck':
-      // Выход усыпляемого дерева не пришёл за SLEEP_EXIT_MS: правило — core/sleep.ts.
+      // The exit of the tree being put to sleep did not come within SLEEP_EXIT_MS: the rule is in core/sleep.ts.
       return apply(tab, sleepStuck(sleepTab(tab, env)));
     case 'wake-look':
       // A look at the claude that is waking up (every 250 ms): is it ready for the held input.
@@ -319,10 +319,10 @@ const onTimer = (tab: Tab, name: string, env: TabEnv): Step => {
       // One piece of the held input goes to the process; the next one WAKE_ENTER_MS later (the timer `wake-input`).
       return apply(tab, wakeStep(wakeTab(tab, env)));
     case 'busy-timer':
-      // Экран читается после пустой записи: к этому моменту весь вывод до неё разобран.
+      // The screen is read after an empty write: by then all the output before it has been parsed.
       return { tab, commands: [{ _tag: 'AfterScreen', sig: { _tag: 'BusyLooked', seq: tab.busyStarted } }] };
     case 'jolt':
-      // Ширина pty на столбец меньше и обратно: программа рисует кадр заново. Правило — core/redraw.ts.
+      // The width of the pty goes one column down and back: the program draws the frame again. The rule is in core/redraw.ts.
       return apply(tab, joltStep(sizeTab(tab, env), env.now));
     case 'jolt-back':
       return apply(tab, joltBackStep(sizeTab(tab, env), env.now));
@@ -353,12 +353,12 @@ const onHook = (tab: Tab, source: string, e: HookBody, reply: string | undefined
 };
 
 /**
- * Пора ли греть (t1826, таймер демона). Только Claude в «готово», не спит, без набранного текста, меню, фоновых задач и строки лимита.
- * Вкладка Claude — с номером разговора. И вкладка Claude, и Claude, запущенный руками (t2029), — только когда внизу экрана
- * пустое поле ввода (inputBox): вопросы «разрешить?» без хуков не видны, по заголовку они тоже «готово», и Enter прогрева выбрал бы пункт.
- * У вкладки Claude (t2039) стрелка вверх и Ctrl+R не ставят draft, а /model и /rewind открывают выбор без хуков: без поля текст
- * прогрева уходил вместе с прошлой командой, в поиск или Enter-ом в выбор.
- * Пауза — warmMs от позднего из настоящего хода, ввода и прошлого прогрева.
+ * Whether it is time to warm up (t1826, a daemon timer). Only a Claude in "done", not asleep, with no typed text, no menu, no background tasks and no limit line.
+ * A Claude tab needs a conversation number. Both a Claude tab and a claude started by hand (t2029) are warmed only when there is an
+ * empty input box at the bottom of the screen (inputBox): "allow?" questions are invisible without hooks, the title shows them as "done" too, and the Enter of the warm-up would pick an item.
+ * In a Claude tab (t2039) the up arrow and Ctrl+R do not set draft, and /model and /rewind open a choice without hooks: without the box the text
+ * of the warm-up would go out together with a past command, into a search, or as an Enter into a choice.
+ * The pause is warmMs from the latest of the real turn, the input and the previous warm-up.
  */
 const onMayWarm = (tab: Tab, env: TabEnv): Step =>
   apply(
@@ -397,7 +397,7 @@ const onMayWarm = (tab: Tab, env: TabEnv): Step =>
  */
 export function update(tab: Tab, msg: TabMsg, env: TabEnv): Step {
   switch (msg._tag) {
-    // Свой ли ещё этот процесс, сверяется здесь, когда сигнал применяется, а не когда пришёл: между ними вкладку могли разбудить.
+    // Whether the process is still the tab's own is checked here, when the signal is applied, not when it arrived: the tab may have been woken in between.
     case 'PtyPid':
       return {
         tab: msg.gen === tab.gen ? { ...tab, spawnTo: msg.at } : tab,
@@ -408,7 +408,7 @@ export function update(tab: Tab, msg: TabMsg, env: TabEnv): Step {
       return msg.gen === tab.gen ? onData(tab, msg.data, env) : same(tab);
     case 'PtyExited':
       if (msg.gen !== tab.gen) return same(tab);
-      // Усыпляемый claude вышел (t1751): вкладка, копия экрана и подписки остаются. Правило — core/sleep.ts.
+      // The claude that was being put to sleep has exited (t1751): the tab, the screen copy and the subscriptions stay. The rule is in core/sleep.ts.
       if (tab.life._tag === 'falling') return apply(tab, fellAsleep(sleepTab(tab, env), msg.code));
       return { tab, commands: [{ _tag: 'Exit', code: msg.code }] };
     case 'Woke':
@@ -418,12 +418,12 @@ export function update(tab: Tab, msg: TabMsg, env: TabEnv): Step {
     case 'Osc9':
       return onOsc9(tab, msg.data, env);
     case 'AltScrolled':
-      // Альтернативный экран целиком прокрутился у вкладки агента — перерисовать (t1464).
+      // The alternate screen of an agent tab scrolled as a whole — redraw it (t1464).
       return { tab, commands: altScrollStep(env.now, tab.joltCalm) };
     case 'TimerDue':
       return onTimer(tab, msg.name, env);
     case 'BusyLooked': {
-      // busyReset между таймером и взглядом стирает номер — тогда взгляд устарел (t637).
+      // busyReset between the timer and the look erases the number — then the look is stale (t637).
       if (tab.busyTimer !== msg.seq) return same(tab);
       const t: Tab = { ...tab, busyTimer: null };
       try {
@@ -435,18 +435,18 @@ export function update(tab: Tab, msg: TabMsg, env: TabEnv): Step {
         };
       }
     }
-    // Спящей вкладке и пока claude поднимается — придержать (спящую — будить; фокус и мышь не будят); иначе — в процесс.
+    // For a tab that is asleep or while claude is coming up, hold the input (wake the one that is asleep; focus and the mouse do not wake it); otherwise it goes to the process.
     case 'Input':
       return holds(tab.life)
         ? apply(tab, hold(wakeTab(tab, env), msg.data, env.now))
         : update(tab, { _tag: 'Feed', data: msg.data }, env);
-    // Ввод — в процесс, с отметками состояния и времени.
+    // The input goes to the process, with the marks of the state and of the time.
     case 'Feed':
       return apply(tab, feedStep({ ...model(tab), menu: tab.menu }, msg.data, env.now));
-    // Разбудить: в том же терминале claude --resume с нынешним номером разговора (после /clear он другой). Ввод — когда claude готов.
+    // Wake up: claude --resume in the same terminal with the current conversation number (after /clear it is another one). The input follows when claude is ready.
     case 'WakeUp':
       return apply(tab, wakeStart(wakeTab(tab, env), env.now));
-    // Посмотреть строку хода Codex через ms (t609). Одна проверка на окно ms: вывод идёт кусками десятки раз в секунду.
+    // Look at the Codex turn line after ms (t609). One check per window of ms: the output comes in chunks dozens of times a second.
     case 'LookBusy':
       return apply(
         tab,
@@ -454,11 +454,11 @@ export function update(tab: Tab, msg: TabMsg, env: TabEnv): Step {
       );
     case 'Resize':
       return apply(tab, resizeStep(sizeTab(tab, env), msg.cols, msg.rows));
-    // Сменить состояние агента: правила — в core/agent-state.ts.
+    // Change the state of the agent: the rules are in core/agent-state.ts.
     case 'SetState':
       return apply(tab, nextState(model(tab), msg.state, msg.by, env.now));
-    // Принимаются агенты, у которых по заголовку видны и «работает», и конец хода: claude и каталог TITLE_RULES. Codex — нет:
-    // конец хода у него — OSC 9 и строка хода. Смена — сброс в «состояния нет», как при смене вида.
+    // Accepted are the agents whose title shows both "working" and the end of a turn: claude and the TITLE_RULES catalogue. Codex is not:
+    // its end of a turn is OSC 9 and the turn line. A change resets to "no state", as a change of kind does.
     case 'SetRuns':
       return apply(
         tab,
@@ -466,8 +466,8 @@ export function update(tab: Tab, msg: TabMsg, env: TabEnv): Step {
       );
     case 'Hook':
       return onHook(tab, msg.source, msg.e, msg.reply, env);
-    // Пора ли усыпить (t1751, таймер демона). Только Claude по подписке с рецептом и номером разговора, «готово» дольше порога
-    // от позднего из «готово», последнего ввода и пробуждения; без набранного текста, фоновых задач и строки лимита на экране.
+    // Whether it is time to put the tab to sleep (t1751, a daemon timer). Only a Claude tab that can be woken (has a wake recipe) and has a conversation number, with "done" for longer than the threshold,
+    // counted from the latest of "done", the last input and the last wake-up; with no typed text, no background tasks and no limit line on the screen.
     case 'MaySleep':
       return apply(
         tab,
@@ -475,8 +475,8 @@ export function update(tab: Tab, msg: TabMsg, env: TabEnv): Step {
       );
     case 'MayWarm':
       return onMayWarm(tab, env);
-    // Состояние прежнего агента — не о новом, у оболочки состояния нет вовсе. Сброс в «состояния нет». Событие state уходит,
-    // чтобы окно и плагины перечитали список. Вид сменили с codex — забыть строку хода (t626).
+    // The state of the previous agent says nothing about the new one, and a shell has no state at all. Reset to "no state". The state event is sent
+    // so that the window and plugins reread the list. If the kind was changed away from codex, forget the turn line (t626).
     case 'KindChanged': {
       const reset = msg.was === 'codex' ? apply(tab, busyResetStep()) : same(tab);
       const t = reset.tab;
@@ -491,8 +491,8 @@ export function update(tab: Tab, msg: TabMsg, env: TabEnv): Step {
       return move(tab, { _tag: 'PidKnown' });
     case 'Kill':
       return move(tab, { _tag: 'Kill' });
-    // Терминал кончился: копию экрана закрыть. Журнал вкладки (t1059): meta.logPath от плагина — буфер экрана простым
-    // текстом в файл. The timers end with the lifetime of the tab (TabRuntime): nothing to stop here.
+    // The terminal is over: close the screen copy. The log of the tab (t1059): meta.logPath from a plugin — the screen buffer as plain
+    // text into a file. The timers end with the lifetime of the tab (TabRuntime): nothing to stop here.
     case 'End': {
       // D-007: a second end of a tab that is over does nothing — its screen is closed already.
       if (tab.life._tag === 'exited') return move(tab, { _tag: 'End', code: msg.code, state: msg.state });
@@ -502,7 +502,7 @@ export function update(tab: Tab, msg: TabMsg, env: TabEnv): Step {
         commands: [...m.commands, { _tag: 'CloseScreen', logPath: (m.tab.desc.meta || {}).logPath }],
       };
     }
-    // По окну spawnFrom..spawnTo гашение сверит, что номер свой (t141). Конец окна — время, когда номер стал виден (PtyPid).
+    // By the time window spawnFrom..spawnTo, the kill checks that the number is its own (t141). The end of the window is the time the number became visible (PtyPid).
     case 'Spawning':
       return same({ ...tab, da1Tail: '', da1Until: env.now + DA1_MS, spawnFrom: env.wall, gen: tab.gen + 1 });
     case 'Spawned':

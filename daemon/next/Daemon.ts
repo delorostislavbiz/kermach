@@ -27,12 +27,12 @@ import { TabFiles } from './infra/TabFiles.ts';
 import { SessionStores } from './infra/SessionStore.ts';
 
 interface Conn {
-  /** Соединение с клиентом (infra/PipeServer.ts). */
+  /** The connection to the client (infra/PipeServer.ts). */
   readonly port: ClientPort;
   ready: boolean;
   role: string;
   name: string;
-  /** Это же соединение, как его видит терминал (подписка на вывод). */
+  /** The same connection as the terminal sees it (the subscription to the output). */
   peer: Peer;
 }
 type Signal =
@@ -44,20 +44,35 @@ type Signal =
   | { readonly _tag: 'PidReady'; readonly c: Conn; readonly id: unknown; readonly s: TabHandle }
   | { readonly _tag: 'PidFail'; readonly c: Conn; readonly id: unknown; readonly s: TabHandle; readonly err: unknown }
   | { readonly _tag: 'Exited'; readonly s: TabHandle; readonly code: number; readonly lost: boolean }
-  // Всё, что меняет вкладку не из команды клиента (вывод и выход процесса, заголовок, OSC 9, сроки таймеров).
+  // Everything that changes a tab not from a client command (output and exit of the process, title, OSC 9, timer deadlines).
   | { readonly _tag: 'Tab'; readonly s: TabHandle; readonly sig: TabSignal }
   | { readonly _tag: 'Hook'; readonly source: string; readonly e: unknown; readonly tabKey: string }
   | { readonly _tag: 'Save' }
   | { readonly _tag: 'Look'; readonly what: 'sleep' | 'warm' };
 
 const send = (c: Conn, msg: unknown): void => c.port.send(msg);
-/** Ответ на запрос. Запрос без id (нажатия клавиш) ответа не ждёт. */
+/** The reply to a request. A request without an id (key presses) waits for no reply. */
 const reply = (c: Conn, id: unknown, data: object = {}): void => {
   if (id !== undefined) send(c, { id, ok: true, ...data });
 };
 const fail = (c: Conn, id: unknown, error: string): void => {
   if (id !== undefined) send(c, { id, ok: false, error });
 };
+
+/** The timer of a tab whose number of the process did not come: the limit of the wait for its exit (D-003). */
+const NO_EXIT = 'no-exit';
+/** The same limit as the wait for the number plus the check that the number is the tab's own (own-root.js). */
+export const NO_EXIT_MS = ownRoot.PID_WAIT_MS + ownRoot.QUERY_MS;
+/** The timer of a tab closed by the command `kill`: the limit of the wait for its exit (D-006). */
+const CLOSED = 'closed';
+/** D-010 (docs/answers-03-r26.md §3): the inbox is longer than this — the daemon falls behind; one journal line a minute. */
+export const INBOX_WARN = 1000;
+export const INBOX_WARN_EVERY_MS = 60000;
+/**
+ * The worst a tab may need to die: the wait for the number of its root, the check that the number is its own
+ * (t141), the kill of the tree, and a second on top. The stop of the daemon waits that long for every tab too.
+ */
+export const CLOSED_MS = ownRoot.PID_WAIT_MS + ownRoot.QUERY_MS + TREE_KILL_MS + 1000;
 
 /**
  * The daemon program. Everything it needs from outside comes as a service; `DaemonLive` (main.ts) gives the real
@@ -68,21 +83,6 @@ const fail = (c: Conn, id: unknown, error: string): void => {
  * pipe, and only then everything that writes to disk (the previous sessions, the key, the hook settings) — a second
  * daemon leaves before it touches the files of the working one.
  */
-/** The timer of a tab whose number of the process did not come: the limit of the wait for its exit (D-003). */
-const NO_EXIT = 'no-exit';
-/** The same limit as the wait for the number plus the check that the number is the tab's own (own-root.js). */
-export const NO_EXIT_MS = ownRoot.PID_WAIT_MS + ownRoot.QUERY_MS;
-/** The timer of a tab closed by the command `kill`: the limit of the wait for its exit (D-006). */
-const CLOSED = 'closed';
-/**
- * The worst a tab may need to die: the wait for the number of its root, the check that the number is its own
- * (t141), the kill of the tree, and a second on top. The stop of the daemon waits that long for every tab too.
- */
-/** D-010 (docs/answers-03-r26.md §3): the inbox is longer than this — the daemon falls behind; one journal line a minute. */
-export const INBOX_WARN = 1000;
-export const INBOX_WARN_EVERY_MS = 60000;
-export const CLOSED_MS = ownRoot.PID_WAIT_MS + ownRoot.QUERY_MS + TREE_KILL_MS + 1000;
-
 export const daemon = Effect.gen(function* () {
   const { log } = yield* Log;
   const host = yield* Host;
@@ -117,7 +117,7 @@ export const daemon = Effect.gen(function* () {
    * from a callback of the screen — the snapshot of an attach, `read`, the log file of a finished tab — reads no time).
    */
   let turnAt = clockNow();
-  // D-010: когда демон отстаёт, об этом одна строка в журнале, не чаще раза в минуту.
+  // D-010: when the daemon falls behind, one journal line says so, at most once a minute.
   let inboxWarnedAt = -Infinity;
   const now = (): number => turnAt;
   const scope = yield* Scope.make();
@@ -166,7 +166,7 @@ export const daemon = Effect.gen(function* () {
   const broadcast = (msg: unknown): void => {
     for (const c of clients) if (c.ready) send(c, msg);
   };
-  // sessions.json — infra/SessionStore.ts; срок отложенной записи приходит сигналом Save в общую очередь.
+  // sessions.json — infra/SessionStore.ts; the deadline of a delayed write arrives as the Save signal in the common inbox.
   const store = stores.make({
     list: () => [...sessions.values()].map((x) => x.tab.desc),
     // The store is also called from its own timer, outside a turn: it reads the clock itself.
@@ -213,15 +213,15 @@ export const daemon = Effect.gen(function* () {
   });
   if (taken === 'busy') return 0;
 
-  // Приёмник событий хуков — infra/HookServer.ts; событие — сигналом в общую очередь. Порт не дали — демон работает без хуков.
+  // The receiver of hook events — infra/HookServer.ts; an event goes as a signal into the common inbox. No port given — the daemon runs without hooks.
   const hookPort = yield* hookServer.listen((source, e, tabKey) => emit({ _tag: 'Hook', source, e, tabKey }));
   const hookCtx: HookCtx = { sessions, log, files };
 
-  // Описания от прошлого демона (перезагрузка, авария) не затираются: по ним окно предложит вернуть вкладки.
+  // The descriptions left by the previous daemon (reboot, crash) are not overwritten: the window offers to bring the tabs back from them.
   store.keepPrevious();
   // D-013: the dispatcher, which answers hello, starts only after the key is on disk. A key that cannot be written
   // (retries in Host.writeKey) ends the daemon here with code 1: the pipe is freed and a window starts another one
-  // (D-002). Before the fix such a daemon served for minutes and refused every window («демон не принял ключ канала»).
+  // (D-002). Before the fix such a daemon served for minutes and refused every window (the window showed that the daemon did not accept the channel key).
   const wrote = host.writeKey(key);
   if (wrote.fail) {
     log(`не записал ключ канала ${wrote.fail} — окна не подключатся — выхожу`);
@@ -232,9 +232,9 @@ export const daemon = Effect.gen(function* () {
   // Journal only: so that a day of the soak shows whether the retry was ever needed.
   if (wrote.tries > 1) log(`ключ канала записан с ${wrote.tries}-й попытки (${wrote.code})`);
   log(`слушаю ${host.pipeName}, версия договора ${PROTOCOL_VERSION}; ${host.about}`);
-  // Файл настроек записывает только демон, занявший канал, — лишний демон выходит раньше, не тронув файл рабочего.
   for (const file of host.missingScripts()) log(`нет файла ${file} — хуки с ним не заработают`);
-  /** Путь для claude --settings и флаги -c хука Codex (t777); отдаются клиентам в ответе на hello. */
+  // Only the daemon that took the pipe writes the settings file — a surplus daemon leaves earlier and does not touch the file of the working one.
+  /** The path for claude --settings and the -c flags of the Codex hook (t777); given to clients in the reply to hello. */
   const hooksSettings = hookPort ? hookFiles.writeHooksSettings(hookPort) : '';
   const codexHookArgs = hookPort ? hookFiles.makeCodexHookArgs() : [];
   log(
@@ -242,9 +242,9 @@ export const daemon = Effect.gen(function* () {
       ? `приёмник хуков: 127.0.0.1:${hookPort}, файл настроек ${hooksSettings || 'не записан'}`
       : 'приёмника хуков нет — Claude без хуков',
   );
-  // Сон и прогрев: таймеры только кладут сигнал в очередь, вкладки смотрит поток очереди.
+  // Sleep and warm-up: the timers only put a signal into the inbox, the dispatcher fiber looks at the tabs.
   let sleepMin = SLEEP_ENV === null ? 60 : SLEEP_ENV;
-  /** Как часто смотреть, кого усыпить: четверть порога, от 5 до 30 с. Порог 0 — не смотреть. */
+  /** How often to look for tabs to put to sleep: a quarter of the threshold, from 5 to 30 s. Threshold 0 — do not look. */
   const planSleep = (): void => {
     stop('sleep-look');
     if (sleepMin > 0)
@@ -266,7 +266,7 @@ export const daemon = Effect.gen(function* () {
   );
   host.serving();
 
-  /** Клиент значка у часов (t2116) не считается: он только смотрит список и сам выходит вместе с демоном. */
+  /** The client of the tray icon by the clock (t2116) does not count: it only looks at the list and leaves together with the daemon. */
   const checkIdle = Effect.gen(function* () {
     const isIdle = sessions.size === 0 && ![...clients].some((c) => c.role !== 'tray');
     if (isIdle && !idle && !shuttingDown) {
@@ -279,16 +279,16 @@ export const daemon = Effect.gen(function* () {
     }
   });
 
-  /** Канал — первым: иначе новое окно, подключившись во время остановки, получит «канал к демону закрыт». */
+  /** The pipe goes first: otherwise a new window that connects during the stop would get the "channel to the daemon is closed" error. */
   const shutdown = Effect.gen(function* () {
     if (shuttingDown) return;
     probe.write('stopping');
     shuttingDown = true;
     pipe.close();
     hookServer.close();
-    // До kill: после него терминалы уходят из списка, а описания должны остаться для перезагрузки.
+    // Before kill: after it the terminals leave the list, and the descriptions must stay for the reboot.
     flushSessions();
-    // terminate — после pidReady (t1013): без номера он гасит только консоль. Отказ одного не роняет остальных.
+    // terminate comes after pidReady (t1013): without the number it stops only the console. One failure does not drop the others.
     const down = (s: TabHandle): Effect.Effect<void> =>
       Deferred.await(s.shell.pidKnown()).pipe(
         Effect.ignore,
@@ -317,16 +317,16 @@ export const daemon = Effect.gen(function* () {
       );
     const trees: Fiber.Fiber<void>[] = [];
     for (const s of closing) trees.push(yield* Effect.forkChild(down(s), { startImmediately: true }));
-    // Выход — только после taskkill: он ребёнок демона и с выходом демона гибнет раньше, чем дойдёт до внуков (t72).
-    // Потолок — сумма худших ожиданий одного терминала: номер корня, сверка номера (t141), taskkill.
+    // The exit comes only after taskkill: it is a child of the daemon and dies with the daemon's exit before it reaches the grandchildren (t72).
+    // The ceiling is the sum of the worst waits of one terminal: the number of the root, the check of the number (t141), taskkill.
     const cap = Effect.sleep(CLOSED_MS);
-    // Ожидание — не в потоке очереди: сигналы PidReady и Exited применяются и во время остановки, как в прежнем демоне.
+    // The wait is not in the dispatcher fiber: the PidReady and Exited signals are applied during the stop too, as in the previous daemon.
     yield* Effect.forkChild(
       Effect.race(Fiber.awaitAll(trees), cap).pipe(Effect.andThen(Deferred.succeed(stopped, undefined))),
     );
   });
 
-  /** Сбой в ожидании номера (t1027): без этого запрос остался бы без ответа, а терминал — в sessions. */
+  /** A failure while waiting for the number (t1027): without this the request would stay unanswered and the terminal would stay in sessions. */
   const onPidFail = (c: Conn, id: unknown, s: TabHandle, err: unknown): Effect.Effect<void> =>
     Effect.gen(function* () {
       log(`терминал ${s.sid}: create не закончен — ${(err as Error)?.stack || err}`);
@@ -342,10 +342,10 @@ export const daemon = Effect.gen(function* () {
       fail(c, id, 'терминал не запустился: внутренняя ошибка демона, попробуйте открыть вкладку ещё раз');
     });
 
-  /** Терминал открыт: номер корня виден (t909) — журнал, рассылка created и ответ на create. */
+  /** The terminal is open: the number of the root is visible (t909) — the journal line, the broadcast of created and the reply to create. */
   const onPidReady = (c: Conn, id: unknown, s: TabHandle): Effect.Effect<void> =>
     Effect.gen(function* () {
-      // Демон останавливается: дерево гасит shutdown, он ждёт тот же pidReady (t1013).
+      // The daemon is stopping: shutdown kills the tree, and it waits for the same pidReady (t1013).
       if (shuttingDown) {
         log(`терминал ${s.sid}: номер ${s.shell.pid() || 'не появился'} уже при остановке демона — не открываю`);
         return fail(c, id, 'демон останавливается: терминал не открыт');
@@ -362,7 +362,7 @@ export const daemon = Effect.gen(function* () {
         }
         return fail(c, id, 'терминал не запустился: консоль не подключилась, попробуйте открыть вкладку ещё раз');
       }
-      // Номер есть, но терминал уже вышел (Exited снял запись): открывать нечего.
+      // The number is there, but the terminal has already exited (Exited removed the record): nothing to open.
       if (sessions.get(s.sid) !== s) {
         log(
           `терминал ${s.sid} вышел раньше, чем ушёл ответ на create: ${s.tab.desc.file} в ${s.tab.desc.cwd}, pid ${s.shell.pid()}`,
@@ -375,7 +375,6 @@ export const daemon = Effect.gen(function* () {
       reply(c, id, { session: s.info() });
     });
 
-  /** Терминал кончился: запись снять, копию экрана закрыть, окнам — exit. */
   /**
    * D-003 (plan 03 S7.8, docs/answers-03-s7.md §3): the wait for the number of the process failed, the tab was closed
    * and its exit did not come within the limit. The tab is over: one line in the journal, its lifetime is closed —
@@ -424,6 +423,7 @@ export const daemon = Effect.gen(function* () {
     if (entering) runtimes.get(s)?.timers.start(CLOSED, CLOSED_MS);
   };
 
+  /** The terminal is over: remove its record, close the copy of its screen, send `exit` to the windows. */
   const onExited = (s: TabHandle, code: number, lost: boolean): Effect.Effect<void> =>
     Effect.gen(function* () {
       // D-007: the tab is over already — it ended at a limit (D-003, D-004, D-006), and this is the exit event of its
@@ -434,7 +434,7 @@ export const daemon = Effect.gen(function* () {
       }
       // D-004: the rule that gave up the wait for the exit event has written its own line.
       if (!lost) log(`терминал ${s.sid} ${asleep(s.tab.life) ? 'закрыт спящим' : 'вышел'}, код ${code}`);
-      // «Ошибка» — только у Claude и Codex (и кредитов) при ненулевом коде, если вкладку не закрывали; остальные — «вышел».
+      // The state is `error` only for Claude, Codex (and credits) tabs with a non-zero code that were not closed; all others are `exited`.
       const kind = (s.tab.desc.meta || {}).kind;
       const known = kind === 'claude' || kind === 'codex' || kind === 'credits';
       const state = known && code !== 0 && !closing(s.tab.life) ? 'error' : 'exited';
@@ -456,7 +456,7 @@ export const daemon = Effect.gen(function* () {
       // ended only on the real exit, so its followers were never removed.
       s.shell.detachAll();
       broadcast({ ev: 'exit', sid: s.sid, code, state });
-      // При остановке демона описания остаются: по ним вкладки можно вернуть после перезагрузки.
+      // When the daemon stops the descriptions stay: the tabs can be brought back from them after a reboot.
       if (!shuttingDown) saveSessions();
       yield* checkIdle;
     });
@@ -500,7 +500,7 @@ export const daemon = Effect.gen(function* () {
   });
   /**
    * A line of a client: one step of core/line.ts, then its commands in the order it gave them — the one interpreter
-   * of the commands of a line. A command that throws ends the list (the caller answers «ошибка демона»).
+   * of the commands of a line. A command that throws ends the list (the caller answers with the "daemon error" reply).
    */
   const onLine = (c: Conn, m: LineMsg): Effect.Effect<void> =>
     Effect.gen(function* () {
@@ -749,7 +749,7 @@ export const daemon = Effect.gen(function* () {
   yield* Deferred.await(stopped);
   // The looks and a pending save end with the daemon.
   yield* Scope.close(scope, Exit.void);
-  // Как в прежнем демоне: выход через 0,5 с после остановки, чтобы ответы дошли до клиентов.
+  // As in the previous daemon: leave 0.5 s after the stop, so that the replies reach the clients.
   yield* Effect.sleep(500);
   return 0;
 });

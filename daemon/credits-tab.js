@@ -1,20 +1,20 @@
 // @ts-check
-// Вкладка «Claude Agent · кредиты» (t1357, ТЗ ТЗ-вкладка-на-кредитах.md): программа, которую демон запускает в терминале вкладки,
-// как claude у обычной вкладки. Сама запускает claude -p --input-format stream-json --output-format stream-json — это режим Agent SDK,
-// он платится API-кредитами (разведка t1355). Обычный Claude Code с окном разговора с ключом API не запускаем: его кредиты не покрывают.
-// В терминал — лента (что делает агент, его ответы, цена хода), внизу строка ввода: Enter — следующее сообщение, Ctrl+C — прервать ход
-// управляющим сообщением interrupt (сигнала у процесса с трубами нет, разведка t1355 п. 2). Вкладка живёт в демоне — переживает закрытие окна.
-// Ключ — только через apiKeyHelper (main\api-key.js helper): в окружение и аргументы не попадает. ANTHROPIC_* и CLAUDE* вкладки вырезаются.
-// Номер разговора даёт ядро (--session-id, main\terminals.js launch); после перезапуска демона ядро запускает обёртку с --resume.
-// Метки «работает / готово» — хуки демона из --settings (в -p они приходят, t1355 п. 1). Прерванный ход и потолок Stop не шлют —
-// тогда Stop обёртка шлёт сама тем же приёмником хуков (KERMACH_HOOK_PORT, ключ и номер вкладки из окружения демона).
-// Запуск: <Kermach или node> credits-tab.js --data <папка данных> --session <номер> [--resume] [--hooks <файл настроек демона>] [--bypass] [--card]
-// --card (t1553) — вкладка карты «Роадмапа»: режим разрешений из настроек пользователя, а не acceptEdits.
-// Подмена claude для проверок — KERMACH_CREDITS_CLAUDE=<файл.js>: запускается тем же node с теми же аргументами.
-// Задание «агент» (t1518): --job <файл.json> — без строки ввода: урезанный режим (--system-prompt из plugins\credits\agent.md, белый список
-// инструментов, без субагентов, советника, браузера и MCP, без настроек пользователя), одно сообщение, итог файлом out, выход.
-// Команды задания проверяет хук PreToolUse — эта же программа с --gate <файл.json>: claude сам пропускает «безопасные» команды
-// (echo, node --version) мимо --permission-prompts (проба t1518 probe-perm), хук видит каждую. Решение — main.js cmdAllowed.
+// The "Claude Agent · credits" tab (t1357, the task document for the credits tab): a program the daemon starts in the tab's terminal,
+// the way it starts claude for a normal tab. It starts claude -p --input-format stream-json --output-format stream-json itself — that is the Agent SDK mode,
+// which is paid with API credits (scouting t1355). We do not start ordinary Claude Code with its conversation window on an API key: credits do not cover it.
+// The terminal shows a feed (what the agent does, its replies, the price of a turn) and an input line below: Enter sends the next message, Ctrl+C interrupts the turn
+// with an interrupt control message (a process with pipes has no signal, scouting t1355 item 2). The tab lives in the daemon and survives the window closing.
+// The key goes only through apiKeyHelper (main\api-key.js helper): it does not reach the environment or the arguments. ANTHROPIC_* and CLAUDE* are cut from the tab's environment.
+// The conversation id comes from the core (--session-id, main\terminals.js launch); after a daemon restart the core starts the wrapper with --resume.
+// The "working / done" marks are the daemon hooks from --settings (they arrive in -p, t1355 item 1). Claude does not send Stop for an interrupted turn or a budget ceiling —
+// then the wrapper sends Stop itself to the same hook receiver (KERMACH_HOOK_PORT, the key and the tab number from the daemon's environment).
+// Run: <Kermach or node> credits-tab.js --data <data folder> --session <id> [--resume] [--hooks <daemon settings file>] [--bypass] [--card]
+// --card (t1553) — a Roadmap card tab: the permission mode comes from the user's settings, not acceptEdits.
+// Replacing claude for checks — KERMACH_CREDITS_CLAUDE=<file.js>: it is started with the same node and the same arguments.
+// The "agent" job (t1518): --job <file.json> — no input line: a trimmed mode (--system-prompt from plugins\credits\agent.md, a whitelist of
+// tools, no subagents, advisor, browser or MCP, no user settings), one message, the result in the out file, then exit.
+// The job's commands are checked by the PreToolUse hook — this same program with --gate <file.json>: claude itself lets "safe" commands
+// (echo, node --version) past --permission-prompts (probe t1518 probe-perm), and the hook sees every one. The decision is main.js cmdAllowed.
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
@@ -25,8 +25,8 @@ const arg = (name) => { const i = process.argv.indexOf(name); return i > 0 ? Str
 const has = (/** @type {string} */ name) => process.argv.includes(name);
 
 /**
- * Хук PreToolUse задания (t1518): на входе JSON вызова инструмента, команда из списка задания — решение allow,
- * иначе — отказ с причиной: агент её читает и пишет в ответ «не хватило разрешения на …». Битый вход — отказ: лучше лишний отказ, чем лишняя команда.
+ * The PreToolUse hook of the job (t1518): the input is the JSON of a tool call; a command from the job's list gets the decision allow,
+ * anything else gets a refusal with a reason: the agent reads it and ends its answer with a line saying the permission was missing (see the string in `reason`). Broken input is a refusal: better one refusal too many than one command too many.
  * @param {string} file JSON { allow: string[], copy: string }
  */
 function gate(file) {
@@ -42,8 +42,8 @@ function gate(file) {
     let copy = '';
     try { const g = JSON.parse(fs.readFileSync(file, 'utf8')); allow = g.allow || []; copy = String(g.copy || ''); } catch {}
     const cmd = String((m && m.tool_input && m.tool_input.command) || '');
-    // Разрешённую — явным allow: молчаливый выход оставил бы решение claude, а он в -p с --permission-prompts none
-    // сам отклоняет команды, которым нужно подтверждение (t1510; проверка t1518, круг 1).
+    // An allowed command gets an explicit allow: a silent exit would leave the decision to claude, and in -p with --permission-prompts none
+    // it rejects by itself the commands that need confirmation (t1510; check t1518, round 1).
     if (cmd && require('../plugins/credits/main').cmdAllowed(cmd, allow, copy)) {
       process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: 'команда из списка задания' } }));
       process.exit(0);
@@ -56,7 +56,7 @@ function gate(file) {
 // @ts-expect-error top-level return is valid in a CommonJS module
 if (has('--gate')) { gate(arg('--gate')); return; }
 
-/** Задание «агент» (t1518): { id, prompt, system, allow, model, effort, out, gate }. @type {any} */
+/** The "agent" job (t1518): { id, prompt, system, allow, model, effort, out, gate }. @type {any} */
 let JOB = null;
 if (has('--job')) {
   try { JOB = JSON.parse(fs.readFileSync(arg('--job'), 'utf8')); } catch (e) { process.stdout.write(`credits-tab: файл задания не прочитан: ${e instanceof Error ? e.message : e}\n`); process.exit(2); }
@@ -66,20 +66,20 @@ const DATA = arg('--data');
 const SESSION = arg('--session');
 const HOOKS = arg('--hooks');
 const BYPASS = has('--bypass');
-// Флаги карты от плагина (t1478, ALLOW_FLAGS.credits в main\terminals.js, ядро их уже проверило): модель карты важнее модели
-// из «Кредиты API», усилие и запрет субагентов (--disallowedTools=Agent, только через «=») — как есть.
-// Вопрос о разрешении человеку (t1510): обычная вкладка без --bypass. claude -p с --permission-prompts host --permission-prompt-tool stdio
-// присылает control_request can_use_tool на то, что спросило бы «можно?» (mkdir … && {…}, kermach roadmap close — проба spikes\t1510-perm\probe-ask.txt),
-// вкладка показывает его в ленте и ждёт ответа. Задание (JOB) — по-прежнему без вопросов: список держит хук привратника (d618).
+// The card flags from the plugin (t1478, ALLOW_FLAGS.credits in main\terminals.js, the core has already checked them): the card's model beats the model
+// from the "API credits" settings; the effort and the subagent ban (--disallowedTools=Agent, only with "=") are taken as they are.
+// A permission question to the human (t1510): an ordinary tab without --bypass. claude -p with --permission-prompts host --permission-prompt-tool stdio
+// sends a control_request can_use_tool for whatever would ask "may I?" (mkdir … && {…}, kermach roadmap close — probe spikes\t1510-perm\probe-ask.txt),
+// the tab shows it in the feed and waits for an answer. A job (JOB) still has no questions: the list is held by the gatekeeper hook (d618).
 const ASK = !JOB && !BYPASS;
-// Карта «Роадмапа» (t1553, флаг --card ставит ядро, main\terminals.js launchWith): режим разрешений — из настроек пользователя, без --permission-mode,
-// как у карты на подписке. С acceptEdits claude -p спрашивал о составных командах (cd …; ls | head; git log), в режиме auto — нет
-// (живая проба spikes\t1553-mode\raw-*-hard.txt). Вопросы, которые задал бы и обычный claude, по-прежнему идут в ленту (ASK).
+// A Roadmap card (t1553, the core sets the --card flag, main\terminals.js launchWith): the permission mode comes from the user's settings, with no --permission-mode,
+// as for a card on a subscription. With acceptEdits claude -p asked about compound commands (cd …; ls | head; git log), in auto mode it did not
+// (live probe spikes\t1553-mode\raw-*-hard.txt). The questions an ordinary claude would ask still go to the feed (ASK).
 const CARD = !JOB && !BYPASS && has('--card');
 const CARD_MODEL = (JOB && JOB.model) || arg('--model');
 const CARD_EFFORT = (JOB && JOB.effort) || arg('--effort');
 const NO_AGENT = !!JOB || has('--disallowedTools=Agent');
-/** Урезанный режим задания (проба t1516): только эти инструменты; запрещённые — ещё и списком, как в ТЗ (пункт 2). */
+/** The trimmed mode of a job (probe t1516): only these tools; the forbidden ones are also listed, as in the task document (item 2). */
 const JOB_TOOLS = 'Bash,Read,Edit,Write,Glob,Grep';
 const JOB_DENY = ['Agent', 'Task', 'Workflow', 'advisor', 'WebFetch', 'WebSearch', 'mcp__*'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -87,21 +87,21 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ak = require('../main/api-key');
 const { findProgram } = require('../main/find-program');
 
-// Цвета ленты — 16 цветов терминала: тема окна их перекрашивает, свои RGB не нужны.
+// The feed colours are the 16 terminal colours: the window theme recolours them, no RGB of our own is needed.
 const C = { dim: '\x1b[2m', bold: '\x1b[1m', red: '\x1b[31m', green: '\x1b[32m', yellow: '\x1b[33m', cyan: '\x1b[36m', off: '\x1b[0m' };
 const out = (/** @type {string} */ s) => process.stdout.write(s);
 
-/** Вопросы claude о разрешении, ждущие ответа человека (t1510): по одному, по порядку. @type {{ id: string, tool: string, input: any }[]} */
+/** claude's permission questions waiting for the human's answer (t1510): one at a time, in order. @type {{ id: string, tool: string, input: any }[]} */
 const asks = [];
-/** Строка ввода: что набрано и показано ли приглашение. */
+/** The input line: what has been typed and whether the prompt is shown. */
 let line = '';
 let promptShown = false;
-/** Показать строку ввода внизу. */
+/** Shows the input line at the bottom. */
 function prompt() {
   out(`\r\x1b[2K${asks.length ? `${C.yellow}${C.bold}Разрешить? Enter или «д» — да, «н» — нет: ${C.off}` : `${C.bold}> ${C.off}`}${line}`);
   promptShown = true;
 }
-/** Строка ленты: стереть строку ввода, вывести, вернуть строку ввода. Переводы строк — \r\n: терминал в сыром режиме их не добавляет. @param {string} s */
+/** A feed line: erase the input line, print, put the input line back. Line breaks are \r\n: a terminal in raw mode does not add them. @param {string} s */
 function say(s) {
   if (JOB) { out(s.replace(/\r?\n/g, '\r\n') + '\r\n'); return; }
   if (promptShown) out('\r\x1b[2K');
@@ -109,20 +109,20 @@ function say(s) {
   prompt();
 }
 
-/** Сумма с остановкой: 0,42 → «$0,42», мелочь — до 4 знаков. @param {number} n */
+/** An amount in dollars: 0.42 becomes "$0,42" (decimal comma), small sums go to 4 decimal places. @param {number} n */
 const usd = (n) => `$${(n >= 0.1 ? n.toFixed(2) : n >= 0.001 ? n.toFixed(3) : n.toFixed(4)).replace('.', ',')}`;
-/** Время хода: «3 мин 10 с» или «4 с». @param {number} ms */
+/** The duration of a turn: minutes and seconds ("3 min 10 s") or seconds only, in Russian. @param {number} ms */
 const dur = (ms) => { const s = Math.round(ms / 1000); return s >= 60 ? `${Math.floor(s / 60)} мин ${s % 60} с` : `${s} с`; };
 
-// Сумма за вкладку переживает перезапуск claude и демона: total_cost_usd в result — с начала запуска claude, а не всей вкладки (t1355 п. 2).
+// The tab's total survives a restart of claude and of the daemon: total_cost_usd in result counts from the start of this claude run, not of the whole tab (t1355 item 2).
 const totalFile = DATA && UUID.test(SESSION) ? path.join(DATA, 'credits', `${SESSION}.json`) : '';
 let tabTotal = 0;
 try { tabTotal = Number(JSON.parse(fs.readFileSync(totalFile, 'utf8')).total) || 0; } catch {}
-/** Модель запуска claude — для журнала расходов. */
+/** The model of the claude run — for the spending journal. */
 let runModel = '';
 /**
- * Журнал расходов (t1358): строка JSON на ход в <данные>/credits/journal.jsonl — его суммирует «Лимиты» за месяц.
- * Прерванный ход Claude отчитывает $0 (t1355 п. 2): пишем с unpriced, чтобы ноль не выглядел бесплатным ходом.
+ * The spending journal (t1358): one JSON line per turn in <data>/credits/journal.jsonl — "Limits" sums it for the month.
+ * Claude reports $0 for an interrupted turn (t1355 item 2): it is written with unpriced, so that the zero does not look like a free turn.
  * @param {number} cost @param {string} kind success | budget | interrupted | error
  */
 function journal(cost, kind) {
@@ -138,9 +138,9 @@ function saveTotal() {
 }
 
 /**
- * Событие приёмнику хуков демона — как от хука Claude. Stop — после прерывания и потолка Claude его не шлёт;
- * PermissionRequest с tool_name и tool_input — вопрос о разрешении (t1510): вкладка «ждёт ответа», дашборд пишет, что просят;
- * UserPromptSubmit без текста — ответ дан, снова «работает» (спиннера, по которому демон видит работу у обычной вкладки, здесь нет).
+ * An event to the daemon's hook receiver, as if from a Claude hook. Stop — Claude does not send it after an interrupt or a budget ceiling;
+ * PermissionRequest with tool_name and tool_input — a permission question (t1510): the tab is "waiting for an answer", and the dashboard says that permission is asked for;
+ * UserPromptSubmit without text — the answer is given, "working" again (there is no spinner here by which the daemon sees work in an ordinary tab).
  * @param {string} event @param {object} [extra]
  */
 function hook(event, extra) {
@@ -155,8 +155,8 @@ function hook(event, extra) {
 }
 
 /**
- * Файл --settings для claude: хуки демона и apiKeyHelper. Claude берёт один --settings, поэтому оба — в один файл папки данных.
- * Ключа в файле нет: helper — команда, которая его выдаёт. Строка состояния в -p не рисуется — её не берём.
+ * The --settings file for claude: the daemon hooks and apiKeyHelper. Claude takes one --settings, so both go into one file in the data folder.
+ * The key is not in the file: the helper is a command that hands it out. The status line is not drawn in -p, so we drop it.
  * @param {string} helper
  */
 function settingsFile(helper) {
@@ -165,7 +165,7 @@ function settingsFile(helper) {
   if (HOOKS) { try { base = JSON.parse(fs.readFileSync(HOOKS, 'utf8')); } catch {} }
   delete base.statusLine;
   if (JOB && JOB.gate) {
-    // Привратник команд задания: эта же программа с --gate. Прямые косые — команду хука Claude отдаёт bash (Git Bash).
+    // The gatekeeper of the job's commands: this same program with --gate. Forward slashes — Claude passes the hook command to bash (Git Bash).
     const q = (/** @type {string} */ p) => `"${p.replace(/\\/g, '/')}"`;
     const pre = Array.isArray(base.hooks && base.hooks.PreToolUse) ? base.hooks.PreToolUse : [];
     base.hooks = { ...(base.hooks || {}), PreToolUse: [...pre, { matcher: 'Bash|PowerShell', hooks: [{ type: 'command', command: `${q(process.execPath)} ${q(__filename)} --gate ${q(JOB.gate)}` }] }] };
@@ -176,7 +176,7 @@ function settingsFile(helper) {
   return f;
 }
 
-/** Коротко, что делает инструмент: «Read src/x.js», «Bash: node --check …». @param {string} name @param {any} inp */
+/** A short line on what a tool does: "Read src/x.js", "Bash: node --check …". @param {string} name @param {any} inp */
 function toolLine(name, inp) {
   const i = inp && typeof inp === 'object' ? inp : {};
   const what = i.command || i.file_path || i.path || i.pattern || i.url || i.description || i.query || '';
@@ -186,23 +186,23 @@ function toolLine(name, inp) {
 
 /** @type {import('child_process').ChildProcess | null} */
 let child = null;
-/** claude запущен хотя бы раз в этой обёртке: следующий запуск — --resume. После перезапуска демона ядро даёт --resume сразу. */
+/** claude has been started at least once in this wrapper: the next start is --resume. After a daemon restart the core passes --resume at once. */
 let started = has('--resume');
 let working = false;
-/** Ход прерван Ctrl+C — итог хода придёт error_during_execution. */
+/** The turn was interrupted with Ctrl+C — its result will arrive as error_during_execution. */
 let interrupted = false;
 let turnAt = 0;
-/** total_cost_usd прошлого result этого запуска claude: цена хода — разница. */
+/** total_cost_usd of the previous result of this claude run: the price of a turn is the difference. */
 let runCost = 0;
-/** Потолок этого запуска — для сообщения. */
+/** The budget ceiling of this run — for the message. */
 let budget = 0;
-/** Что ответить, когда claude не запущен: почему и что делает Enter. */
+/** What to say when claude is not running: why, and what Enter does. */
 let stopped = '';
-/** Почему claude остановлен, лента уже сказала (потолок): выход claude молчит. */
+/** The feed has already said why claude was stopped (the ceiling): claude's exit stays silent. */
 let told = false;
 let reqNo = 0;
 
-/** Запустить claude. Ошибка запуска — строкой в ленте, следующий Enter пробует снова. @returns {boolean} */
+/** Starts claude. A start error is one line in the feed, and the next Enter tries again. @returns {boolean} */
 function start() {
   ak.init(DATA);
   const info = ak.info();
@@ -213,17 +213,17 @@ function start() {
   if (!found) { stopped = 'Claude Code не найден.'; say(`${C.red}✗ ${stopped}${C.off}`); return false; }
   let conf;
   try { conf = settingsFile(helper); } catch (e) { stopped = `Файл настроек не записан: ${e instanceof Error ? e.message : e}`; say(`${C.red}✗ ${stopped}${C.off}`); return false; }
-  // Потолок из задания (t1522: кнопки «На кредиты» спрашивают его у человека) важнее общего из настроек.
+  // The ceiling from the job (t1522: the "On credits" buttons ask the human for it) beats the general one from the settings.
   const jb = JOB ? Number(JOB.budget) : NaN;
   budget = Number.isFinite(jb) && jb > 0 ? jb : info.budget;
   const model = CARD_MODEL || info.model || '';
   runModel = model;
-  // Правки файлов в папке проекта — без вопроса. Остальное, что требует вопроса: у обычной вкладки — вопрос человеку в ленте (t1510),
-  // у задания — отказ (спросить некому, список держит хук привратника). Вкладка карты (CARD, t1553) — режим из настроек пользователя.
+  // File edits in the project folder go without a question. Anything else that needs a question: in an ordinary tab, a question to the human in the feed (t1510),
+  // in a job, a refusal (nobody to ask, the list is held by the gatekeeper hook). A card tab (CARD, t1553) takes the mode from the user's settings.
   const mode = BYPASS && !JOB ? ['--dangerously-skip-permissions'] : CARD ? [] : ['--permission-mode', 'acceptEdits'];
   const prompts = ASK ? ['--permission-prompts', 'host', '--permission-prompt-tool', 'stdio'] : ['--permission-prompts', 'none'];
-  // Задание: без настроек пользователя (--setting-sources ''): его правила разрешений в ~/.claude пропустили бы команды мимо списка задания;
-  // хук привратника и apiKeyHelper — в файле --settings, он читается и так (проба t1518 probe-gate).
+  // A job runs without the user's settings (--setting-sources ''): the permission rules in ~/.claude would let commands past the job's list;
+  // the gatekeeper hook and apiKeyHelper are in the --settings file, which is read anyway (probe t1518 probe-gate).
   const lean = JOB ? ['--system-prompt', String(JOB.system || ''), '--setting-sources', '', '--tools', JOB_TOOLS, '--disallowedTools', ...JOB_DENY, '--strict-mcp-config']
     : NO_AGENT ? ['--disallowedTools=Agent'] : [];
   const args = [...found.pre, '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--settings', conf,
@@ -231,9 +231,9 @@ function start() {
     ...(CARD_EFFORT ? ['--effort', CARD_EFFORT] : []), ...lean,
     ...(started ? ['--resume', SESSION] : ['--session-id', SESSION])];
   const env = ak.cleanEnv();
-  // Обёртку демон запускает своим бинарником как node; claude этого знать не нужно.
+  // The daemon starts the wrapper with its own binary as node; claude need not know that.
   delete env.ELECTRON_RUN_AS_NODE;
-  // Хук привратника — этот же бинарник: у Kermach.exe без ELECTRON_RUN_AS_NODE открылось бы окно программы.
+  // The gatekeeper hook is this same binary: Kermach.exe without ELECTRON_RUN_AS_NODE would open the program window.
   if (fake || (JOB && process.versions.electron)) env.ELECTRON_RUN_AS_NODE = '1';
   let c;
   try { c = spawn(found.file, args, { cwd: process.cwd(), env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] }); } catch (e) {
@@ -248,7 +248,7 @@ function start() {
   let buf = '';
   /** @type {string[]} */
   const err = [];
-  // Текст, а не байты (t2101): буква, разрезанная между кусками, иначе стала бы «�».
+  // Text, not bytes (t2101): a letter split between chunks would otherwise become the replacement character.
   if (c.stdout) c.stdout.setEncoding('utf8');
   if (c.stderr) c.stderr.setEncoding('utf8');
   c.stdout && c.stdout.on('data', (d) => {
@@ -269,7 +269,7 @@ function start() {
   c.on('exit', (code) => {
     if (child !== c) return;
     child = null;
-    // Вопросы вышедшего claude отвечать уже некому.
+    // Nobody is left to answer the questions of a claude that has exited.
     if (asks.length) { asks.length = 0; line = ''; }
     const was = working;
     working = false;
@@ -282,15 +282,15 @@ function start() {
   return true;
 }
 
-/** Ответ на управляющий запрос claude. @param {import('child_process').ChildProcess} c @param {string} id @param {any} response */
+/** An answer to a claude control request. @param {import('child_process').ChildProcess} c @param {string} id @param {any} response */
 function control(c, id, response) {
   try { c.stdin && c.stdin.write(JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: id, response } }) + '\n'); } catch {}
 }
 
 /**
- * Показать первый вопрос очереди и сказать демону «ждёт ответа». С хуками демона (--hooks) claude шлёт PermissionRequest и сам,
- * а Notification permission_prompt — через ~6 с, только если ответа ещё нет (spikes\t1510-perm\probe-live-hooks*.txt): дубль безвреден,
- * а без --hooks вопрос виден демону только так.
+ * Shows the first question of the queue and tells the daemon "waiting for an answer". With the daemon hooks (--hooks) claude also sends PermissionRequest itself,
+ * and Notification permission_prompt after ~6 s, only if there is no answer yet (spikes\t1510-perm\probe-live-hooks*.txt): a duplicate is harmless,
+ * and without --hooks this is the only way the daemon sees the question.
  */
 function showAsk() {
   const a = asks[0];
@@ -300,7 +300,7 @@ function showAsk() {
 }
 
 /**
- * Ответ человека на первый вопрос очереди (t1510). allow — с тем же вводом, deny — с причиной: агент её читает.
+ * The human's answer to the first question of the queue (t1510). allow carries the same input, deny carries a reason: the agent reads it.
  * @param {boolean} ok @param {string} [why]
  */
 function answer(ok, why) {
@@ -312,19 +312,19 @@ function answer(ok, why) {
   else if (working) hook('UserPromptSubmit');
 }
 
-/** Событие потока claude. @param {any} m @param {import('child_process').ChildProcess} c */
+/** An event of the claude stream. @param {any} m @param {import('child_process').ChildProcess} c */
 function onEvent(m, c) {
   if (m.type === 'control_request' && m.request && typeof m.request === 'object') {
     const id = String(m.request_id || '');
     if (m.request.subtype !== 'can_use_tool') {
-      // Другой запрос вкладка не обслуживает: ответ ошибкой, чтобы claude не ждал его вечно.
+      // The tab does not serve any other request: it answers with an error so that claude does not wait for it for ever.
       try { c.stdin && c.stdin.write(JSON.stringify({ type: 'control_response', response: { subtype: 'error', request_id: id, error: `вкладка на кредитах не обслуживает ${m.request.subtype}` } }) + '\n'); } catch {}
       return;
     }
     const tool = String(m.request.tool_name || '?');
     const input = m.request.input && typeof m.request.input === 'object' ? m.request.input : {};
     if (tool === 'AskUserQuestion') {
-      // Окна выбора ответа в ленте нет: вопрос — текстом в конце ответа, человек ответит следующим сообщением.
+      // The feed has no window for choosing an answer: the question goes as text at the end of the reply, and the human answers with the next message.
       control(c, id, { behavior: 'deny', message: 'Окна вопросов здесь нет. Задай вопрос текстом в конце ответа — человек ответит следующим сообщением.' });
       return;
     }
@@ -333,7 +333,7 @@ function onEvent(m, c) {
     return;
   }
   if (m.type === 'control_cancel_request') {
-    // claude снял свой вопрос (ход прерван) — убрать из очереди.
+    // claude withdrew its question (the turn was interrupted) — remove it from the queue.
     const i = asks.findIndex((a) => a.id === String(m.request_id || ''));
     if (i >= 0) { asks.splice(i, 1); if (i === 0) { line = ''; if (asks.length) showAsk(); else prompt(); } }
     return;
@@ -345,7 +345,7 @@ function onEvent(m, c) {
       else if (x.type === 'tool_use') say(toolLine(String(x.name || '?'), x.input));
     }
   } else if (m.type === 'user' && m.message && Array.isArray(m.message.content)) {
-    // Отказ в разрешении и ошибка инструмента — одной строкой: агент о них узнаёт сам, человеку — что это было.
+    // A permission refusal and a tool error go on one line: the agent learns of them by itself, the human sees what it was.
     for (const x of m.message.content) {
       if (x && x.type === 'tool_result' && x.is_error) {
         const t = (Array.isArray(x.content) ? x.content.map((/** @type {any} */ y) => (y && y.text) || '').join(' ') : String(x.content || '')).replace(/\s+/g, ' ').trim();
@@ -353,7 +353,7 @@ function onEvent(m, c) {
       }
     }
   } else if (m.type === 'system' && m.subtype === 'api_retry' && (m.error_status === 401 || m.error_status === 403)) {
-    // С неверным ключом Claude повторяет запрос минутами (t1355 п. 3): первый же 401 и есть ответ.
+    // With a wrong key Claude retries the request for minutes (t1355 item 3): the very first 401 is the answer.
     stopped = `Ключ не работает: Anthropic ${m.error_status} ${m.error || ''}`.trim() + '.';
     working = false;
     killTree(c.pid);
@@ -371,14 +371,14 @@ function onEvent(m, c) {
       : interrupted || m.subtype === 'error_during_execution' ? 'interrupted' : 'error');
     if (m.subtype === 'success' && !m.is_error) say(`${C.green}✓ ход завершён · ${tail}${C.off}`);
     else if (m.subtype === 'error_max_budget_usd') {
-      // Claude жив, но каждое следующее сообщение этого запуска сразу получает тот же отказ (проба t1357 probe-budget): новый запуск с --resume.
+      // Claude is alive, but every next message of this run at once gets the same refusal (probe t1357 probe-budget): a new run with --resume is needed.
       stopped = `Потолок ${usd(budget)} на запуск достигнут.`;
       told = true;
       killTree(c.pid);
       say(`${C.yellow}■ потолок ${usd(budget)} на запуск достигнут · ${tail}. Enter — продолжить с новым потолком (меняется в «Настройки» → «Кредиты API»).${C.off}`);
       if (was) hook('Stop');
     } else if (interrupted || m.subtype === 'error_during_execution') {
-      // Прерванный ход отчитывается $0, хотя модель успела поработать (t1355 п. 2): настоящий расход — в Console.
+      // An interrupted turn is reported as $0 although the model had time to work (t1355 item 2): the real spending is in the Console.
       say(`${C.yellow}■ ход прерван · ${tail}${cost === 0 ? ' (за прерванный ход Claude цену не сообщает)' : ''}${C.off}`);
       if (was) hook('Stop');
     } else {
@@ -387,7 +387,7 @@ function onEvent(m, c) {
     }
     interrupted = false;
     if (JOB) {
-      // Задание — один ход: итог запоминаем, claude закрываем вводом; выход claude пишет файл итога (jobEnd).
+      // A job is one turn: we remember the result and close claude by closing its input; claude's exit writes the result file (jobEnd).
       const denials = Array.isArray(m.permission_denials) ? m.permission_denials : [];
       jobResult = { subtype: String(m.subtype || ''), ok: m.subtype === 'success' && !m.is_error, cost, session: SESSION, text: String(m.result || '').slice(0, 4000),
         turns: Number(m.num_turns) || 0,
@@ -397,16 +397,16 @@ function onEvent(m, c) {
   }
 }
 
-/** Итог задания этого запуска claude (t1518); null — итога не было. @type {any} */
+/** The result of the job of this claude run (t1518); null — there was no result. @type {any} */
 let jobResult = null;
-/** Задание кончилось: файл итога для раннера (main.js run) и выход. @param {string} reason почему claude вышел, если итога нет */
+/** The job is over: the result file for the runner (main.js run), then exit. @param {string} reason why claude exited, if there is no result */
 function jobEnd(reason) {
   const res = jobResult || { subtype: 'no_result', ok: false, cost: 0, session: SESSION, text: '', turns: 0, denied: [], error: reason };
   try { fs.writeFileSync(String(JOB.out), JSON.stringify(res)); } catch (e) { out(`credits-tab: файл итога не записан: ${e instanceof Error ? e.message : e}\r\n`); process.exit(3); }
   process.exit(jobResult ? 0 : 1);
 }
 
-/** Гасит дерево claude: claude.cmd → node → claude. @param {number | undefined} pid */
+/** Kills the tree of claude: claude.cmd, node, claude. @param {number | undefined} pid */
 function killTree(pid) {
   if (!pid) return;
   if (process.platform === 'win32') {
@@ -414,11 +414,11 @@ function killTree(pid) {
   } else { try { process.kill(pid); } catch {} }
 }
 
-/** Отправить набранное агенту. @param {string} text */
+/** Sends what was typed to the agent. @param {string} text */
 function send(text) {
   const t = text.trim();
   if (asks.length) {
-    // Ждёт ответа на вопрос о разрешении: claude новое сообщение сейчас не прочтёт, Enter — это ответ.
+    // A permission question is waiting: claude would not read a new message now, so Enter is the answer.
     const w = t.toLowerCase();
     if (!w || /^(д|да|y|yes)$/.test(w)) answer(true);
     else if (/^(н|нет|n|no)$/.test(w)) answer(false);
@@ -433,11 +433,11 @@ function send(text) {
   c.stdin && c.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content: t } }) + '\n');
 }
 
-/** Ctrl+C: идёт ход — прервать его; нет — подсказка, вкладка не закрывается. */
+/** Ctrl+C: a turn is running — interrupt it; otherwise a hint, and the tab does not close. */
 function ctrlC() {
   if (child && working && !interrupted) {
     interrupted = true;
-    // Ждущие вопросы — отказом, иначе claude может ждать их ответа и не заметить прерывания.
+    // Waiting questions are refused, otherwise claude may wait for their answers and not notice the interrupt.
     while (asks.length) answer(false, 'Человек прервал ход.');
     line = '';
     say(`${C.yellow}… прерываю ход${C.off}`);
@@ -445,14 +445,14 @@ function ctrlC() {
   } else if (line) { line = ''; prompt(); } else say(`${C.dim}Ctrl+C прерывает ход агента. Закрыть вкладку — крестиком на ярлыке.${C.off}`);
 }
 
-/** Набранное с клавиатуры: сырой режим терминала, Enter — \r, Ctrl+C — \x03. Стрелки и прочие ESC-последовательности не обрабатываются. @param {string} d */
+/** Keyboard input: the terminal is in raw mode, Enter is \r, Ctrl+C is \x03. Arrows and other ESC sequences are not handled. @param {string} d */
 function onKeys(d) {
   const s = d.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[O\]][^\x07\x1b]*(\x07|\x1b\\)?|\x1b./g, '');
   for (let i = 0; i < s.length; i++) {
     const ch = s[i];
     if (ch === '\x03') ctrlC();
     else if (ch === '\r' || ch === '\n') {
-      // Вставка с переводами строк: \r не последний — перевод строки внутри сообщения, а не отправка.
+      // A paste with line breaks: a \r that is not the last one is a line break inside the message, not a send.
       if (i < s.length - 1 && d.length > 1 && !asks.length) { line += '\n'; continue; }
       const t = line;
       line = '';
@@ -466,7 +466,7 @@ function onKeys(d) {
 function main() {
   if (!DATA || !UUID.test(SESSION)) { out(`credits-tab: нужны --data и --session <номер разговора>\r\n`); process.exit(2); }
   if (JOB) {
-    // Задание: ввода нет, одно сообщение. Ctrl+C раннера гасит всю группу; claude не остаётся сиротой (exit ниже).
+    // A job: no input, one message. Ctrl+C of the runner kills the whole group; claude is not left an orphan (the exit handler below).
     process.on('exit', () => { if (child && child.pid) killTree(child.pid); });
     out(`${C.bold}Задание ${JOB.id} · кредиты${C.off}\r\n`);
     if (!start()) jobEnd(stopped);
@@ -476,9 +476,9 @@ function main() {
   if (process.stdin.isTTY) process.stdin.setRawMode(true);
   process.stdin.setEncoding('utf8');
   process.stdin.on('data', (d) => onKeys(String(d)));
-  // Терминал вкладки закрыли — claude не остаётся сиротой (демон гасит дерево taskkill, это — запасной путь).
+  // The tab's terminal was closed — claude is not left an orphan (the daemon kills the tree with taskkill; this is the fallback).
   process.stdin.on('end', () => {
-    // У демона видно только «вышел, код 0» — причина в журнал вкладки рядом с суммой.
+    // The daemon sees only "exited, code 0" — the reason goes to the tab's journal next to the total.
     try { fs.appendFileSync(path.join(DATA, 'credits', `${SESSION}.log`), `${new Date().toISOString()} ввод закрыт (isTTY ${!!process.stdin.isTTY}), выход\n`); } catch {}
     if (child) killTree(child.pid);
     process.exit(0);
@@ -486,7 +486,7 @@ function main() {
   process.on('exit', () => { if (child && child.pid) { try { process.kill(child.pid); } catch {} } });
   out(`\x1b]0;Claude Agent · кредиты\x07${C.bold}Claude Agent · кредиты${C.off} ${C.dim}— Enter отправляет сообщение, Ctrl+C прерывает ход${C.off}\r\n`);
   if (tabTotal) out(`${C.dim}за вкладку уже потрачено ${usd(tabTotal)}${C.off}\r\n`);
-  // Продолжение после перезапуска демона — сразу, чтобы разговор был жив; новая вкладка — claude стартует с первым сообщением.
+  // After a daemon restart it continues at once, so that the conversation is alive; a new tab starts claude with the first message.
   if (started) start(); else prompt();
 }
 

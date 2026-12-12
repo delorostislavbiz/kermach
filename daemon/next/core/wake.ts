@@ -61,7 +61,7 @@ const rest = (t: WakeTab, held: readonly string[] | null): WakeStep => {
   return { patch: { life: m.life }, actions: m.actions };
 };
 
-/** Придержать ввод спящей или просыпающейся вкладки; спящую — будить. Фокус и мышь не будят. */
+/** Hold the input of a tab that is asleep or waking up; wake one that is asleep. Focus and the mouse do not wake it. */
 export function hold(t: WakeTab, d: string, now: number): WakeStep {
   const real = d.replace(NOT_INPUT, '');
   if (!real) return NONE;
@@ -73,8 +73,8 @@ export function hold(t: WakeTab, d: string, now: number): WakeStep {
 }
 
 /**
- * Разбудить: в том же терминале claude --resume с нынешним номером разговора (после /clear он другой). Сам запуск —
- * действие `SpawnWake`; его исход — `wakeSpawned` или `wakeFailed`.
+ * Wake up: run claude --resume in the same terminal with the current conversation number (after /clear it is another one). The start itself is
+ * the action `SpawnWake`; its outcome is `wakeSpawned` or `wakeFailed`.
  */
 export function wakeStart(t: WakeTab, now: number): WakeStep {
   if (!asleep(t.life) || !t.wakeArgs) return NONE;
@@ -88,14 +88,14 @@ export function wakeStart(t: WakeTab, now: number): WakeStep {
     actions: [
       ...waking.actions,
       logLine(`терминал ${t.sid}: ввод — бужу claude --resume ${i >= 0 ? args[i + 1] : '?'}`),
-      // Новая консоль считает экран пустым и рисует с верхнего угла: прежний экран — в историю прокрутки.
+      // The new console takes the screen to be empty and draws from the top corner: push the former screen into the scrollback.
       output(`${'\r\n'.repeat(t.rows)}\x1b[H`),
       spawnWake(args),
     ],
   };
 }
 
-/** claude не поднялся: вкладка снова спит, придержанный ввод брошен, причина — на экране. */
+/** claude did not come up: the tab is asleep again, the held input is dropped, the reason is shown on the screen. */
 export function wakeFailed(t: WakeTab, msg: string): WakeStep {
   const back = move(t, { _tag: 'WakeFailed' });
   return {
@@ -108,12 +108,12 @@ export function wakeFailed(t: WakeTab, msg: string): WakeStep {
   };
 }
 
-/** claude запущен (процесс поколения `gen`): каждые 250 мс смотреть, готов ли он к придержанному вводу. */
+/** claude is started (the process of generation `gen`): every 250 ms look whether it is ready for the held input. */
 export function wakeSpawned(gen: number, now: number): WakeStep {
   return { patch: { wakeGen: gen, wakeT0: now }, actions: [startTimer('wake-look', 250, true)] };
 }
 
-/** У поднятого claude появился номер процесса. */
+/** The claude that came up got a process number. */
 export function woke(t: WakeTab): WakeStep {
   return {
     patch: {},
@@ -147,8 +147,8 @@ export function wakeLook(t: WakeTab, now: number): WakeStep {
 }
 
 /**
- * Отдать придержанный ввод проснувшемуся claude кусками: текст, Enter отдельно. Только Enter, Esc или Ctrl+C, Ctrl+D —
- * будили, а не писали: их не отдаём.
+ * Give the held input to the claude that woke up, in pieces: the text, then Enter separately. If it is only Enter, Esc, Ctrl+C or Ctrl+D, the keys
+ * woke the tab and were not meant as typing: they are not given.
  */
 function drainWake(t: WakeTab): WakeStep {
   const first = (heldOf(t.life) || []).join('');
