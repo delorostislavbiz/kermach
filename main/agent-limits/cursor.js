@@ -1,12 +1,12 @@
 // @ts-check
-// Лимиты Cursor (t1736): GET https://cursor.com/api/usage-summary с cookie WorkosCursorSessionToken=<sub>%3A%3A<токен>, токен — из
-// файла входа cursor-agent: Windows %APPDATA%\Cursor\auth.json, macOS ~/.cursor/auth.json, Linux $XDG_CONFIG_HOME/cursor/auth.json,
-// поле accessToken (JWT, из него sub и exp). Источник — Орка 1.4.215 (поставщик cursor) и CodexBar docs/cursor.md (spikes\f50-limits-agents).
-// Орка читает ещё связку ключей системы и базу state.vscdb программы Cursor — здесь нет: карта t1736 называет только вход cursor-agent.
-// Ответ: billingCycleStart/End, individualUsage.plan { enabled, totalPercentUsed | used/limit, autoPercentUsed, apiPercentUsed },
-// individualUsage.onDemand, isUnlimited. Нет процента плана — запасной /api/usage?user=<sub>: { "<модель>": { numRequests, maxRequestUsage },
-// startOfMonth } (старые тарифы по запросам, сброс через месяц от startOfMonth).
-// Файл входа только читаем, токен не обновляем и не пишем никуда. Адрес сервера для пробы — KERMACH_CURSOR_BASE_URL, только местный http.
+// Cursor limits (t1736): GET https://cursor.com/api/usage-summary with the cookie WorkosCursorSessionToken=<sub>%3A%3A<token>, the token comes from
+// the cursor-agent login file: Windows %APPDATA%\Cursor\auth.json, macOS ~/.cursor/auth.json, Linux $XDG_CONFIG_HOME/cursor/auth.json,
+// field accessToken (a JWT; sub and exp are taken from it). Sources: Orca 1.4.215 (the cursor provider) and CodexBar docs/cursor.md (spikes\f50-limits-agents).
+// Orca also reads the system keychain and the state.vscdb database of the Cursor app; we do not: card t1736 names only the cursor-agent login.
+// Reply: billingCycleStart/End, individualUsage.plan { enabled, totalPercentUsed | used/limit, autoPercentUsed, apiPercentUsed },
+// individualUsage.onDemand, isUnlimited. No plan percentage - fall back to /api/usage?user=<sub>: { "<model>": { numRequests, maxRequestUsage },
+// startOfMonth } (old per-request plans, reset one month after startOfMonth).
+// The login file is only read; the token is neither refreshed nor written anywhere. The server address for the probe is KERMACH_CURSOR_BASE_URL, local http only.
 'use strict';
 
 const fs = require('fs');
@@ -17,7 +17,7 @@ const { findProgram } = require('../find-program');
 const BASE = 'https://cursor.com';
 const TIMEOUT_MS = 10000;
 
-/** Папка входа cursor-agent. @param {NodeJS.ProcessEnv} env */
+/** The cursor-agent login folder. @param {NodeJS.ProcessEnv} env */
 function dirOf(env) {
   const home = env.USERPROFILE || env.HOME || os.homedir();
   if (process.platform === 'win32') return path.join((env.APPDATA && env.APPDATA.trim()) || path.join(home, 'AppData', 'Roaming'), 'Cursor');
@@ -28,10 +28,10 @@ function dirOf(env) {
 /** @param {NodeJS.ProcessEnv} env */
 function baseOf(env) {
   const b = (env.KERMACH_CURSOR_BASE_URL || '').trim().replace(/\/+$/, '');
-  return b && /^http:\/\/127\.0\.0\.1(:\d+)?$/.test(b) ? b : BASE; // только 127.0.0.1: localhost можно перенаправить в hosts (t1746)
+  return b && /^http:\/\/127\.0\.0\.1(:\d+)?$/.test(b) ? b : BASE; // 127.0.0.1 only: localhost can be redirected in hosts (t1746)
 }
 
-/** sub и exp из JWT без проверки подписи (как Орка). @param {string} raw */
+/** sub and exp from a JWT without checking the signature (like Orca). @param {string} raw */
 function jwtOf(raw) {
   const p = raw.split('.');
   if (p.length < 2 || !p[1]) return null;
@@ -44,7 +44,7 @@ function jwtOf(raw) {
 
 /** @param {any} v */
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() && Number.isFinite(Number(v)) ? Number(v) : null);
-/** Время в мс: число (с или мс) или строка ISO/цифры. @param {any} v */
+/** Time in ms: a number (s or ms) or an ISO/digit string. @param {any} v */
 function msOf(v) {
   const n = num(v);
   if (n !== null) return n > 1e12 ? n : n * 1000;
@@ -55,8 +55,8 @@ function msOf(v) {
 const clamp = (/** @type {number} */ x) => Math.max(0, Math.min(100, Math.round(x * 10) / 10));
 
 /**
- * Окна из /api/usage-summary: month — общий процент плана, сброс — конец цикла оплаты; Cursor Models / Other Models / On-demand — свои
- * имена (лежат в файле, в строку не идут). Чистая функция — её гоняет проба spikes\t1736-kimi-cursor.
+ * Windows from /api/usage-summary: month is the overall plan percentage, reset is the end of the billing cycle; Cursor Models / Other Models / On-demand have their
+ * own names (kept in the file, not shown in the row). A pure function, run by the probe spikes\t1736-kimi-cursor.
  * @param {any} j @returns {{ windows: { name: string, used_percentage: number, resets_at: number | null }[], unlimited: boolean }}
  */
 function parseSummary(j) {
@@ -82,7 +82,7 @@ function parseSummary(j) {
 }
 
 /**
- * Запасной /api/usage: модель gpt-4 или с самым большим пределом, сброс — через месяц от startOfMonth.
+ * The fallback /api/usage: the gpt-4 model or the one with the largest limit; reset is one month after startOfMonth.
  * @param {any} j @returns {{ name: string, used_percentage: number, resets_at: number | null } | null}
  */
 function parseUsage(j) {

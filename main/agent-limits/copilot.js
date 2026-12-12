@@ -1,11 +1,11 @@
 // @ts-check
-// Лимиты GitHub Copilot (t1739): GET api.github.com/copilot_internal/user — quota_snapshots и quota_reset_date
-// (CodexBar docs/copilot.md, итог разведки spikes\f50-limits-agents\итог.md, строка Copilot).
-// Токен GitHub ищем там же, где сам copilot CLI: переменные COPILOT_GITHUB_TOKEN, GH_TOKEN, GITHUB_TOKEN; ~\.copilot\config.json
-// (поле copilot_tokens, когда системного хранилища нет); запасной путь — `gh auth token`. Системное хранилище Windows не читаем:
-// вход там — для нас «входа нет», строки нет. Файлы только читаем, токен — только в заголовок запроса, в итог и журнал не идёт.
-// Месячные premium-запросы — окно 'month' (сброс quota_reset_date). Безлимитные (unlimited) и чат строку не занимают.
-// Адрес сервера для проб — KERMACH_LIMITS_COPILOT_URL (spikes\t1739-copilot-oc-amp, подставной сервер).
+// GitHub Copilot limits (t1739): GET api.github.com/copilot_internal/user - quota_snapshots and quota_reset_date
+// (CodexBar docs/copilot.md, the scouting result in the summary file of spikes\f50-limits-agents, the Copilot row).
+// We look for the GitHub token where the copilot CLI itself does: the variables COPILOT_GITHUB_TOKEN, GH_TOKEN, GITHUB_TOKEN; ~\.copilot\config.json
+// (the copilot_tokens field, when there is no system store); the fallback is `gh auth token`. We do not read the Windows system store:
+// a login there counts for us as "no login", no row. Files are only read; the token goes only into the request header, not into the result or the journal.
+// Monthly premium requests are the 'month' window (reset quota_reset_date). Unlimited ones and chat take no row.
+// The server address for probes is KERMACH_LIMITS_COPILOT_URL (spikes\t1739-copilot-oc-amp, a stand-in server).
 'use strict';
 
 const fs = require('fs');
@@ -14,8 +14,8 @@ const path = require('path');
 const { findProgram } = require('../find-program');
 
 /**
- * GET с JSON-ответом. Не бросает. Помощник лежит здесь, а не в своём файле: index.js считает поставщиком любой *.js в папке.
- * Его берёт и opencode.js. Тело ответа в ошибку не попадает — только код состояния.
+ * GET with a JSON reply. Does not throw. The helper lives here, not in its own file, because index.js treats every *.js in the folder as a provider.
+ * opencode.js uses it too. The response body never reaches the error, only the status code.
  * @param {string} url @param {Record<string, string>} headers @param {{ timeoutMs?: number, signal?: AbortSignal }} o
  * @returns {Promise<{ status: number, json?: any, error?: string, message: string }>}
  */
@@ -51,7 +51,7 @@ function getJson(url, headers, { timeoutMs = 30000, signal } = {}) {
 
 const URL_DEFAULT = 'https://api.github.com/copilot_internal/user';
 
-/** Токен из config.json copilot CLI (JSON с комментариями). @param {NodeJS.ProcessEnv} env @returns {string | null} */
+/** The token from the copilot CLI's config.json (JSON with comments). @param {NodeJS.ProcessEnv} env @returns {string | null} */
 function tokenFromConfig(env) {
   const home = env.COPILOT_HOME || path.join(env.USERPROFILE || env.HOME || os.homedir(), '.copilot');
   let c;
@@ -64,14 +64,14 @@ function tokenFromConfig(env) {
   return typeof v === 'string' && v ? v : null;
 }
 
-/** Секунды Unix из ISO или ГГГГ-ММ-ДД (полночь UTC). @param {any} v */
+/** Unix seconds from ISO or YYYY-MM-DD (midnight UTC). @param {any} v */
 function resetOf(v) {
   if (typeof v !== 'string' || !v) return null;
   const t = Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T00:00:00Z` : v);
   return Number.isNaN(t) ? null : Math.round(t / 1000);
 }
 
-/** @param {any} s снимок квоты */
+/** @param {any} s a quota snapshot */
 function usedOf(s) {
   if (!s || typeof s !== 'object' || s.unlimited === true) return null;
   const pr = s.percent_remaining ?? s.percentRemaining;
@@ -82,7 +82,7 @@ function usedOf(s) {
 }
 
 /**
- * Окна из ответа copilot_internal/user. Чистая функция — её гоняет проба.
+ * Windows from the copilot_internal/user reply. A pure function, run by the probe.
  * @param {any} j @returns {{ name: string, used_percentage: number, resets_at: number | null }[]}
  */
 function parse(j) {
@@ -119,7 +119,7 @@ module.exports = {
       }
     }
     if (!token) return none('not_logged_in', 'в GitHub Copilot не выполнен вход');
-    // Свой адрес — только местный http на 127.0.0.1 (проба), иначе токен ушёл бы на чужой сервер (t1746).
+    // A custom address is allowed only as local http on 127.0.0.1 (the probe); otherwise the token would go to a foreign server (t1746).
     const own = String(env.KERMACH_LIMITS_COPILOT_URL || '').trim();
     const r = await getJson(/^http:\/\/127\.0\.0\.1(:\d+)?(\/|$)/.test(own) ? own : URL_DEFAULT, {
       Authorization: `token ${token}`, Accept: 'application/json', 'User-Agent': 'Kermach', 'X-Github-Api-Version': '2025-04-01',
