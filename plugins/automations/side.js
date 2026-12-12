@@ -1,8 +1,8 @@
 // @ts-check
-// Плагин «Автоматизации» (t252), часть окна проекта: строка «Автоматизации · N ●» внизу левой панели (host.side), щелчок — окно
-// автоматизаций с отбором по этому проекту. Число и точку даёт главный процесс (plugins\automations\app.js, auto:summary) через мост
-// окна (host.bridge.auto); событие auto:changed — прогон кончился, автоматизацию создали или удалили.
-// Точка — есть прогон, который ещё не открывали. Автоматизаций у проекта нет — строка всё равно есть: из неё создают первую.
+// The "Automations" plugin (t252), part of the project window: a row "Automations · N ●" at the bottom of the left panel (host.side); a click opens the
+// automations window filtered to this project. The count and the dot come from the main process (plugins\automations\app.js, auto:summary) through the
+// window bridge (host.bridge.auto); the auto:changed event means a run finished or an automation was created or deleted.
+// The dot means there is a run nobody has opened yet. A project with no automations still gets the row: the first one is created from it.
 
 /** @param {any} host */
 function autoSetup(host) {
@@ -16,7 +16,7 @@ function autoSetup(host) {
   row.onmouseenter = () => { row.style.background = 'var(--hover)'; row.style.color = 'var(--text)'; };
   row.onmouseleave = () => { row.style.background = ''; row.style.color = 'var(--muted)'; };
   row.onclick = () => api.open({ project: host.project.path });
-  // Место по алфавиту папок, как при загрузке (t1845, t1895): перед первой строкой плагина, чья папка дальше; включили заново — встаёт туда же, не в конец.
+  // Placed by folder name alphabetically, as at load time (t1845, t1895): before the first plugin row whose folder comes later; when re-enabled it returns to the same place, not to the end.
   const next = [...host.side.children].find((e) => e.id.startsWith('plugin-') && e.id > row.id);
   host.side.insertBefore(row, next || null);
   host.side.hidden = false;
