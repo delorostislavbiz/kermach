@@ -524,7 +524,7 @@ const ALLOW_FLAGS = {
   claude: { '--model': MODEL_RE, '--effort': /^(low|medium|high|xhigh|max)$/, '--strict-mcp-config': null, '--disable-slash-commands': null, '--disallowedTools': /^Agent$/,
     '--tools': /^[A-Za-z]{1,40}(,[A-Za-z]{1,40}){0,39}$/ },
   // A tab on credits (t1478): the model, the effort and the ban on card subagents go to the daemon\credits-tab.js wrapper, which passes them to claude -p.
-  // Модель карты важнее модели из «Кредиты API». Флаги лёгкого старта и mcp — нет: обёртка их не знает.
+  // The card's model takes precedence over the model from "API credits". The light-start and mcp flags do not: the wrapper does not know them.
   credits: { '--model': MODEL_RE, '--effort': /^(low|medium|high|xhigh|max)$/, '--disallowedTools': /^Agent$/ },
   codex: { '--model': MODEL_RE, '-m': MODEL_RE, '-c': /^model_reasoning_effort=(none|low|medium|high|xhigh|max)$/ },
   'agent:grok': { '--model': MODEL_RE, '-m': MODEL_RE, '--reasoning-effort': /^(low|medium|high|xhigh)$/, '--resume': UUID_RE },
@@ -534,15 +534,15 @@ const ALLOW_FLAGS = {
   'agent:omp': { '--model': MODEL_RE },
 };
 /**
- * Флаги-списки claude (`<tools...>`): в виде «--флаг значение» claude берёт в список и все слова дальше, первое сообщение тоже —
- * «Input must be provided» (t1322, spikes\t1322-light\variadic-space.txt). Поэтому только «--флаг=значение».
+ * The claude list flags (`<tools...>`): in the form "--flag value" claude takes all following words into the list, the first message too:
+ * "Input must be provided" (t1322, spikes\t1322-light\variadic-space.txt). So only "--flag=value" is used.
  */
 const LIST_FLAGS = ['--disallowedTools', '--tools'];
 
 /**
- * Первый аргумент не из списка разрешённых (t279) — текст отказа; всё в порядке — пусто. Обход слева направо: флаг берёт следующее слово
- * или «=значение» у длинного флага. Слово без флага перед ним — отказ: первое сообщение идёт полем prompt последним аргументом,
- * иначе оно стало бы значением флага без значения (--model в конце args).
+ * The first argument that is not in the allowed list (t279) gives the refusal text; if all is well, empty. It walks left to right: a flag takes the next word
+ * or "=value" for a long flag. A word with no flag before it is a refusal: the first message goes in the prompt field as the last argument,
+ * otherwise it would become the value of a flag without a value (--model at the end of args).
  * @param {string} kind @param {string[]} args
  */
 function notAllowed(kind, args) {
@@ -567,13 +567,13 @@ function notAllowed(kind, args) {
   return '';
 }
 
-/** Имя MCP-сервера в настройках Claude. */
+/** An MCP server name in the Claude settings. */
 const MCP_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 /**
- * Файл MCP-серверов для --mcp-config (t1322): только серверы с этими именами, определения — из настроек Claude, как их видит claude в папке проекта:
- * местные (projects[папка].mcpServers в .claude.json) выше .mcp.json проекта, тот выше общих (mcpServers в .claude.json).
- * Файл — в папке данных программы (в определениях бывают ключи), имя — по проекту и списку: revive перезаписывает тот же файл свежими определениями.
- * Путь к файлу плагин не передаёт: с любым файлом --mcp-config подключил бы любой сервер, то есть запустил бы любую команду.
+ * The MCP servers file for --mcp-config (t1322): only servers with these names, with definitions from the Claude settings as claude sees them in the project folder:
+ * the local ones (projects[folder].mcpServers in .claude.json) rank above the project's .mcp.json, which ranks above the shared ones (mcpServers in .claude.json).
+ * The file is in the program data folder (definitions may hold keys), and its name comes from the project and the list: revive rewrites the same file with fresh definitions.
+ * The plugin does not pass a file path: with any file, --mcp-config would connect any server, that is, run any command.
  * @param {string[]} names @param {string} project
  * @returns {{ file: string } | { error: string }}
  */
@@ -603,19 +603,19 @@ function mcpConfig(names, project) {
   return { file };
 }
 /**
- * Файлы MCP-серверов живых терминалов (t1342): sid → файл. В определениях бывают ключи — файл удаляется, когда вышел
- * последний терминал с ним (одинаковый список в одном проекте — один файл). revive пишет файл заново из настроек.
+ * The MCP server files of live terminals (t1342): sid to file. Definitions may hold keys, so the file is deleted when the
+ * last terminal using it has exited (an identical list in one project is one file). revive writes the file again from the settings.
  * @type {Map<string, string>}
  */
 const mcpFiles = new Map();
 /** @param {string[]} mcpArgs @returns {string} */
 const mcpFileOf = (mcpArgs) => ((mcpArgs || []).find((a) => a.startsWith('--mcp-config=')) || '').slice('--mcp-config='.length);
-/** Удаляет файл, если его не держит ни один терминал. @param {string} file */
+/** Deletes the file if no terminal holds it. @param {string} file */
 function mcpDrop(file) {
   if (!file || [...mcpFiles.values()].includes(file)) return;
   try { fs.rmSync(file, { force: true }); } catch (e) { if (ctx) ctx.log(`файл MCP-серверов ${file} не удалён: ${/** @type {any} */ (e).message || e}`); }
 }
-/** Терминал вышел: его файл MCP-серверов больше не нужен. @param {string} sid */
+/** A terminal exited: its MCP servers file is no longer needed. @param {string} sid */
 function mcpRelease(sid) {
   const file = mcpFiles.get(sid);
   if (!file) return;
@@ -624,9 +624,9 @@ function mcpRelease(sid) {
 }
 let mcpSeq = 0;
 /**
- * Держатель файла на время запуска (t1353): checkExtra уже записал файл, терминала ещё нет. Без держателя выход соседа
- * с тем же списком удалил бы файл, и claude стартовал бы без MCP. Ключ не похож на sid; снимает его mcpRelease —
- * после mcpFiles.set(s.sid) файл остаётся, без терминала удаляется. @param {string} file @returns {string} ключ или ''
+ * A file holder for the launch period (t1353): checkExtra has already written the file, but there is no terminal yet. Without a holder the exit of a neighbour
+ * with the same list would delete the file, and claude would start without MCP. The key does not look like a sid; mcpRelease removes it:
+ * after mcpFiles.set(s.sid) the file stays, and without a terminal it is deleted. @param {string} file @returns {string} the key or ''
  */
 function mcpHold(file) {
   if (!file) return '';
@@ -635,15 +635,15 @@ function mcpHold(file) {
   return key;
 }
 const ENV_KEY = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
-// Свои переменные плагинов, имена KERMACH_* ещё до t1307: «Роадмап» передаёт агенту карты KERMACH_CARD и KERMACH_BOARD (t1043).
-// Остальные KERMACH_* и TERMINALUS_* — переменные программы, плагину их не подменить.
+// The plugins' own variables with KERMACH_* names that predate t1307: the Roadmap plugin passes KERMACH_CARD and KERMACH_BOARD to the card agent (t1043).
+// The other KERMACH_* and TERMINALUS_* variables are the program's, and a plugin cannot substitute them.
 const PLUGIN_ENV = /^KERMACH_(CARD|BOARD|CODEMAP)$/;
 
 /**
- * Grok (t576): флаги -m и --reasoning-effort он запоминает в ~\.grok\config.toml как свои по умолчанию (прогон real1, 13.10) —
- * модель и усилие уходят наложением GROK_CONFIG (~\.grok\docs\user-guide\05-configuration.md: models в списке разрешённых), флагов в команде нет — кроме --resume <номер> (t1118, «История»).
- * Значения уже прошли ALLOW_FLAGS. GROK_CONFIG уже есть (env плагина или окружение программы) — models сливаются в его JSON; не JSON-объект — отказ.
- * В записи вкладки (extra) остаются флаги, а не готовый JSON (t589): слияние — при каждом запуске, и revive берёт GROK_CONFIG программы на этот момент.
+ * Grok (t576): it remembers the -m and --reasoning-effort flags in ~\.grok\config.toml as its own defaults (run real1, 13.10),
+ * so the model and effort go as a GROK_CONFIG overlay (~\.grok\docs\user-guide\05-configuration.md: models in the allowed list), and there are no flags in the command except --resume <number> (t1118, History).
+ * The values have already passed ALLOW_FLAGS. If GROK_CONFIG already exists (the plugin's env or the program's environment), models are merged into its JSON; if it is not a JSON object, a refusal.
+ * The tab's record (extra) keeps the flags and not the ready JSON (t589): the merge happens at every launch, and revive takes the program's GROK_CONFIG as of that moment.
  * @param {{ args?: string[], env?: Record<string, string> }} x
  * @returns {{ env: Record<string, string> } | { error: string }}
  */
@@ -656,13 +656,13 @@ function grokConfig(x) {
     const eq = a.startsWith('--') ? a.indexOf('=') : -1;
     const f = eq > 0 ? a.slice(0, eq) : a;
     const v = eq > 0 ? a.slice(eq + 1) : args[++i];
-    if (f === '--resume') continue; // t1118: номер разговора идёт в команду, не в GROK_CONFIG
+    if (f === '--resume') continue; // t1118: the conversation number goes into the command and not into GROK_CONFIG
     models[f === '--reasoning-effort' ? 'default_reasoning_effort' : 'default'] = v;
   }
-  // t1194: моделей нет (вкладка из «Истории» только с --resume) — GROK_CONFIG не пишем: заглушка {"models":{}} могла заменить модели из config.toml Grok
+  // t1194: there are no models (a tab from History has only --resume), so we do not write GROK_CONFIG: a stub {"models":{}} could replace the models from Grok's config.toml
   if (!Object.keys(models).length) return { env: { ...x.env } };
-  // `??` берёт GROK_CONFIG плагина, даже пустой: env: { GROK_CONFIG: '' } = «пусто = убрать», GROK_CONFIG программы тогда не учитывается (t591).
-  // Имя без учёта регистра (t1211): grok_config от плагина на Windows — та же переменная, демон заменит ею GROK_CONFIG программы.
+  // `??` takes the plugin's GROK_CONFIG even if empty: env: { GROK_CONFIG: '' } means "empty means remove", and then the program's GROK_CONFIG is ignored (t591).
+  // The name is case-insensitive (t1211): grok_config from a plugin on Windows is the same variable, and the daemon will replace the program's GROK_CONFIG with it.
   const own = x.env ? Object.keys(x.env).find((k) => k.toUpperCase() === 'GROK_CONFIG') : undefined;
   const was = (x.env && own !== undefined ? x.env[own] : undefined) ?? process.env.GROK_CONFIG ?? '';
   /** @type {any} */
@@ -681,19 +681,19 @@ function grokConfig(x) {
 }
 
 /**
- * Вкладка от плагина (t253): свои аргументы, папка, окружение, имя, первое сообщение. Проверка — у ядра: вид только из KINDS
- * и агентов каталога, программа — та, что нашёл launch; произвольной команды нет. Ошибка — строкой.
- * x — что повторит revive (в записи вкладки поле extra); первое сообщение и имя — только при создании.
+ * A tab from a plugin (t253): its own arguments, folder, environment, name and first message. The check belongs to the core: the kind only from KINDS
+ * and the catalogue agents, and the program is the one launch found; there is no arbitrary command. An error is a string.
+ * x is what revive will repeat (the extra field in the tab record); the first message and the name apply only at creation.
  * @param {string} kind @param {any} o @param {{ path: string }} p
- * agent — именованный агент Claude (t251): только у вида claude, файл агента есть в ~/.claude/agents или в папке проекта; режим — из файла.
- * resume — номер разговора Claude или Codex, который продолжить (t768); в x не идёт: Claude после перезапуска продолжает по номеру из записи вкладки (claudeSessionId).
- * mcp — имена MCP-серверов Claude (t1322, mcpConfig); флаги к ним — mcpArgs, в x только имена.
+ * agent is a named Claude agent (t251): only for the claude kind, with the agent file in ~/.claude/agents or in the project folder; the mode comes from the file.
+ * resume is the Claude or Codex conversation number to continue (t768); it does not go into x: after a restart Claude continues by the number from the tab record (claudeSessionId).
+ * mcp are the Claude MCP server names (t1322, mcpConfig); their flags are mcpArgs, and x holds only the names.
  * @returns {{ x: { args?: string[], cwd?: string, env?: Record<string, string>, mcp?: string[], auto?: boolean, link?: boolean } | null, prompt: string, title: string, ag: { name: string, mode: string } | null, resume: string, agentSkipped: string, mcpArgs: string[], ask?: boolean } | { error: string }}
  */
 function checkExtra(kind, o, p) {
   if (o === undefined || o === null) return { x: null, prompt: '', title: '', ag: null, resume: '', agentSkipped: '', mcpArgs: [] };
   if (typeof o !== 'object' || Array.isArray(o)) return { error: 'параметры вкладки: ждал объект' };
-  // Без вопросов о разрешениях (t851) — только выбор человека: term:create забирает поле меню до checkExtra, сюда оно приходит лишь от плагина.
+  // Without permission questions (t851) is only the person's choice: term:create takes the menu field before checkExtra, and here it comes only from a plugin.
   if (o.bypass !== undefined || o.human !== undefined) return { error: i18n.t('term.bypassHuman', 'Режим «без вопросов о разрешениях» включает только человек: пункт меню «+» или настройка проекта') };
   /** @type {{ args?: string[], cwd?: string, env?: Record<string, string>, mcp?: string[], auto?: boolean, link?: boolean }} */
   const x = {};
@@ -701,15 +701,15 @@ function checkExtra(kind, o, p) {
     if (!Array.isArray(o.args) || o.args.length > 32 || o.args.some((/** @type {any} */ a) => typeof a !== 'string' || a.length > 4096 || a.includes('\0'))) return { error: 'args: до 32 строк, каждая до 4096 знаков' };
     if (kind === 'shell' && o.args.length) return { error: 'у вкладки «Терминал» своих аргументов нет: произвольную команду ядро не запускает' };
     const own = OWN_FLAGS[kind] || [];
-    // Короткий флаг ловится и слитно со значением: codex понимает -CX как --cd X (t278), claude — -rX как --resume X.
+    // A short flag is caught even when glued to its value: codex understands -CX as --cd X (t278), and claude understands -rX as --resume X.
     const bad = o.args.find((/** @type {string} */ a) => own.some((f) => a === f || a.startsWith(`${f}=`) || (/^-[^-]$/.test(f) && a.startsWith(f))));
     if (bad) return { error: `аргумент ${bad} ставит ядро само` };
     const wrong = notAllowed(kind, o.args);
     if (wrong) return { error: wrong };
-    // Аргумент вида "a b" (в кавычках, с пробелом) демон передаёт готовой командной строкой Windows (ptyArgs, t1216): доходит одним аргументом.
+    // An argument like "a b" (quoted, with a space) is passed by the daemon as a ready Windows command line (ptyArgs, t1216): it arrives as one argument.
     if (o.args.length) x.args = o.args.slice();
   }
-  // MCP-серверы по именам (t1322): ядро пишет файл и ставит --strict-mcp-config --mcp-config=<файл>; имена — в x, revive пишет файл заново.
+  // MCP servers by name (t1322): the core writes the file and sets --strict-mcp-config --mcp-config=<file>; the names go in x, and revive writes the file again.
   /** @type {string[]} */
   let mcpArgs = [];
   if (o.mcp !== undefined) {
@@ -739,7 +739,7 @@ function checkExtra(kind, o, p) {
     const rel = path.relative(p.path, dir);
     if (rel.startsWith('..') || path.isAbsolute(rel)) return { error: `папка ${o.cwd} вне папки проекта` };
     let isDir = false;
-    // Папка проекта на мёртвом сетевом пути: statSync держал бы окна 21 с (t1300).
+    // The project folder on a dead network path: statSync would hold the windows for 21 s (t1300).
     if (!alive.ok(p.path)) return { error: i18n.t('term.dirDead', 'папка проекта не отвечает: {path}', { path: p.path }) };
     try { isDir = fs.statSync(dir).isDirectory(); } catch {}
     if (!isDir) return { error: i18n.t('term.noDir', 'нет папки {dir}', { dir }) };
@@ -751,15 +751,15 @@ function checkExtra(kind, o, p) {
     if (e.length > 32 || e.some(([k, v]) => !ENV_KEY.test(k) || (/^(KERMACH|TERMINALUS)_/i.test(k) && !PLUGIN_ENV.test(k)) || typeof v !== 'string' || v.length > 4096 || v.includes('\0'))) {
       return { error: 'env: до 32 переменных, имя из букв, цифр и _, не KERMACH_* (кроме CARD, BOARD, CODEMAP) и TERMINALUS_*, значение — строка до 4096 знаков' };
     }
-    // t424: CLAUDE*, ANTHROPIC_* от плагина увели бы разговор мимо ~/.claude/projects (CLAUDE_CONFIG_DIR) или перебили подписку (ANTHROPIC_API_KEY).
-    // Демон такие переменные из своего окружения убирает (FOREIGN_ENV), а extra кладёт поверх — поэтому отказ здесь.
-    // Windows не различает регистр имён (t1211): из GROK_CONFIG и grok_config ребёнку досталась бы любая.
+    // t424: CLAUDE* and ANTHROPIC_* from a plugin would take a conversation away from ~/.claude/projects (CLAUDE_CONFIG_DIR) or override the subscription (ANTHROPIC_API_KEY).
+    // The daemon removes such variables from its own environment (FOREIGN_ENV) but puts extra on top, hence the refusal here.
+    // Windows does not distinguish name case (t1211): from GROK_CONFIG and grok_config the child would get either one.
     if (new Set(e.map(([k]) => k.toUpperCase())).size !== e.length) return { error: 'env: две переменные с одним именем в разном регистре' };
     const own = e.find(([k]) => /^(CLAUDE|ANTHROPIC_)/i.test(k));
     if (own) return { error: `env: ${own[0]} плагину задавать нельзя — CLAUDE* и ANTHROPIC_* меняют папку разговоров и вход Claude` };
     if (e.length) x.env = Object.fromEntries(e);
   }
-  // Grok (t576): модель и усилие — не флагами, а наложением GROK_CONFIG (grokConfig). Отказ на битом GROK_CONFIG — здесь, до демона.
+  // Grok (t576): the model and effort go not by flags but by a GROK_CONFIG overlay (grokConfig). A refusal on a broken GROK_CONFIG happens here, before the daemon.
   if (kind === 'agent:grok' && x.args) {
     const g = grokConfig(x);
     if ('error' in g) return g;
@@ -767,7 +767,7 @@ function checkExtra(kind, o, p) {
   let prompt = '';
   if (o.prompt !== undefined && o.prompt !== '') {
     if (kind !== 'claude' && kind !== 'codex' && !kind.startsWith('agent:')) return { error: 'первое сообщение — только у агентов: у «Терминала» его нет' };
-    // Агент из системы (t576): берёт ли задание при запуске — поле prompt каталога (agents.js); флаг перед текстом ставит launchWith.
+    // A system agent (t576): whether it takes a task at launch is the catalogue's prompt field (agents.js); launchWith sets the flag before the text.
     if (agents.promptFlag(kind.slice(6)) === false) {
       return { error: i18n.t('term.noPrompt', '{title} не берёт первое сообщение при запуске: задание вводят во вкладке после старта.', { title: agents.extra(kind.slice(6))?.title || kind }) };
     }
@@ -780,7 +780,7 @@ function checkExtra(kind, o, p) {
     if (typeof o.title !== 'string' || !o.title.trim() || o.title.trim().length > 64) return { error: 'title: строка до 64 знаков' };
     title = o.title.trim();
   }
-  // Продолжение разговора (t768): номер — uuid, разговор есть на диске. --resume в args плагин не передаёт (OWN_FLAGS), только этим полем.
+  // Continuing a conversation (t768): the number is a uuid, and the conversation exists on disk. A plugin does not pass --resume in args (OWN_FLAGS), only through this field.
   let resume = '';
   if (o.resume !== undefined && o.resume !== '') {
     if (kind !== 'claude' && kind !== 'codex') return { error: 'resume — только у вкладок Claude и Codex' };
@@ -794,16 +794,16 @@ function checkExtra(kind, o, p) {
   let agentSkipped = '';
   if (o.agent !== undefined && o.agent !== '') {
     if (kind !== 'claude') return { error: 'agent — только у вкладки Claude' };
-    // Агент плагина Claude Code — «плагин:агент» (t2028), обе половины по тем же правилам.
+    // A Claude Code plugin's agent is "plugin:agent" (t2028), with both halves following the same rules.
     if (typeof o.agent !== 'string' || !agents.agentNameOk(o.agent)) return { error: 'agent: имя из букв, цифр и знаков _ . - до 64 знаков, у агента плагина — плагин:агент' };
     const found = agents.named(p.path).find((a) => a.name === o.agent);
-    // При продолжении имя агента приходит из журнала разговора, а файл агента могли удалить: разговор продолжается без --agent (строка в main.log).
+    // On continuation the agent name comes from the conversation journal, and the agent file could have been deleted: the conversation continues without --agent (a line in main.log).
     if (!found && resume) agentSkipped = o.agent;
     else if (!found) return { error: i18n.t('term.noAgent', 'агента Claude {name} нет ни в ~/.claude/agents, ни в .claude\\agents проекта', { name: o.agent }) };
     else ag = { name: found.name, mode: found.mode };
   }
-  // С подтверждениями (t1904, «Продолжить» прогона автоматизации): --permission-mode default поверх режима пользователя (defaultMode в ~/.claude/settings.json)
-  // и режима агента; без вопросов о разрешениях такая вкладка не запускается (openTabHeld). Только строже обычной вкладки — поле открыто любому вызову.
+  // With confirmations (t1904, "Continue" of an automation run): --permission-mode default on top of the user's mode (defaultMode in ~/.claude/settings.json)
+  // and the agent's mode; such a tab does not launch without permission questions (openTabHeld). It is only stricter than an ordinary tab, so the field is open to any call.
   let ask = false;
   if (o.ask !== undefined) {
     if (typeof o.ask !== 'boolean') return { error: 'ask: только true или false' };
@@ -814,41 +814,41 @@ function checkExtra(kind, o, p) {
 }
 
 /**
- * launch и запуск от плагина: свои аргументы и первое сообщение в конец, .cmd — мимо cmd.exe (cmd-shim.js). x — в meta.extra:
- * демон хранит его с терминалом, entryOf пишет в файл вкладок, revive повторяет.
+ * launch and a launch from a plugin: its own arguments and the first message go to the end, and .cmd goes around cmd.exe (cmd-shim.js). x goes in meta.extra:
+ * the daemon keeps it with the terminal, entryOf writes it to the tabs file, and revive repeats it.
  * @param {string} kind @param {string | undefined} resume @param {string | undefined} hooksSettings
  * @param {{ args?: string[], cwd?: string, env?: Record<string, string>, mcp?: string[], auto?: boolean, link?: boolean } | null} x @param {string} prompt
- * @param {{ name: string, mode: string } | null} [ag] агент Claude (t251)
- * @param {string[]} [codexHook] флаги -c хука SessionStart Codex от демона (t777)
- * @param {boolean} [bypass] без вопросов о разрешениях (t851, launch)
- * @param {string} [name] имя вкладки Claude (t1211, launch)
- * @param {string[]} [mcpArgs] флаги файла MCP-серверов от checkExtra (t1322): после аргументов плагина, до первого сообщения
- * @param {string} [win] своё окно контекста вкладки Claude (t2081, launch)
- * env — окружение вкладки для демона: env плагина, у Grok с GROK_CONFIG (grokConfig); в meta.extra — x как есть.
+ * @param {{ name: string, mode: string } | null} [ag] the Claude agent (t251)
+ * @param {string[]} [codexHook] the -c flags of the Codex SessionStart hook from the daemon (t777)
+ * @param {boolean} [bypass] without permission questions (t851, launch)
+ * @param {string} [name] the Claude tab name (t1211, launch)
+ * @param {string[]} [mcpArgs] the MCP servers file flags from checkExtra (t1322): after the plugin's arguments, before the first message
+ * @param {string} [win] the Claude tab's own context window (t2081, launch)
+ * env is the tab's environment for the daemon: the plugin's env, with GROK_CONFIG for Grok (grokConfig); in meta.extra x goes as is.
  * @returns {{ file: string, args: string[], meta: Record<string, any>, env?: Record<string, string> } | { error: string }}
  */
 function launchWith(kind, resume, hooksSettings, x, prompt, ag, codexHook, bypass, name, mcpArgs = [], win = '') {
   const how = launch(kind, resume, hooksSettings, ag, codexHook, bypass, name, win);
   if ('error' in how || !x && !prompt) return how;
   let args = (x && x.args) || [];
-  // Своё окружение вида (credits, t1357: ELECTRON_RUN_AS_NODE) — под env плагина.
+  // The kind's own environment (credits, t1357: ELECTRON_RUN_AS_NODE) goes under the plugin's env.
   let env = x && x.env ? { ...('env' in how ? how.env : {}), ...x.env } : 'env' in how ? how.env : undefined;
   if (kind === 'agent:grok' && x && x.args) {
     const g = grokConfig(x);
     if ('error' in g) return g;
     env = g.env;
-    // t1118: модель и усилие ушли в GROK_CONFIG, в команде остаётся только --resume <номер> («История», «Продолжить»)
+    // t1118: the model and effort went into GROK_CONFIG, and only --resume <number> stays in the command (History, Continue)
     const i = args.findIndex((a) => a === '--resume' || a.startsWith('--resume='));
     args = i < 0 ? [] : args[i].includes('=') ? [args[i]] : args.slice(i, i + 2);
   }
-  // Агент из системы (t576): первое сообщение своим флагом перед текстом (agents.js, поле prompt). Флаг ставит ядро после проверки
-  // аргументов плагина (checkExtra); без первого сообщения (revive) флага нет. Агента без задания при запуске отсёк checkExtra.
+  // A system agent (t576): the first message goes with its own flag before the text (agents.js, the prompt field). The core sets the flag after checking
+  // the plugin's arguments (checkExtra); without a first message (revive) there is no flag. checkExtra rejected an agent that takes no task at launch.
   const pf = prompt && kind.startsWith('agent:') ? agents.promptFlag(kind.slice(6)) : '';
-  // Сообщение одним словом программа приняла бы за подкоманду (t1211): claude update, codex resume. С пробелом в конце это уже не имя
-  // подкоманды, а текст (spikes\t1211-env\subcmd.txt). После флага агента (pf) слово — значение флага, его не трогаем; /init подкомандой не бывает.
+  // A one-word message would be taken by the program for a subcommand (t1211): claude update, codex resume. With a trailing space it is no longer a subcommand
+  // name but text (spikes\t1211-env\subcmd.txt). After the agent's flag (pf) the word is the flag's value, and we do not touch it; /init is never a subcommand.
   const msg = prompt && !pf && !prompt.startsWith('/') && !/\s/.test(prompt) ? `${prompt} ` : prompt;
-  // Карта «Роадмапа» на кредитах (t1553): плагин дал KERMACH_CARD — обёртке флаг --card, она запускает claude -p в режиме разрешений
-  // из настроек пользователя, как карту на подписке. Флаг ставит ядро после checkExtra: сам плагин его передать не может. revive повторяет x — флаг тоже.
+  // A Roadmap card on credits (t1553): the plugin gave KERMACH_CARD, so the wrapper gets the --card flag, and it runs claude -p in the permission mode
+  // from the user's settings, like a card on a subscription. The core sets the flag after checkExtra: the plugin cannot pass it itself. revive repeats x, and the flag too.
   if (kind === 'credits' && x && x.env && String(x.env.KERMACH_CARD || '').trim()) args = [...args, '--card'];
   const w = withExtra(how, [...args, ...mcpArgs, ...pf ? [pf] : []], msg);
   if ('error' in w) return w;
@@ -856,12 +856,12 @@ function launchWith(kind, resume, hooksSettings, x, prompt, ag, codexHook, bypas
 }
 
 /**
- * Рецепт пробуждения вкладки Claude (t1751, поле wake запроса create): демон усыпляет вкладку в «готово» дольше порога и по вводу запускает
- * в том же терминале эту команду, подставив вместо номера после --resume нынешний номер разговора. Команда — как у revive:
- * те же аргументы плагина, MCP, агент и режим, без первого сообщения. Не Claude по подписке — без рецепта, такая вкладка не усыпляется.
- * @param {string} kind @param {string} id номер разговора при запуске @param {any} d клиент демона @param {any} ex итог checkExtra
- * @param {any} ag агент Claude @param {boolean} bypass @param {string} name tabName @param {{ id: string, path: string }} p проект
- * @param {string} [win] своё окно контекста (t2081): проснувшаяся вкладка запускается с тем же --autocompact
+ * The wake recipe of a Claude tab (t1751, the wake field of the create request): the daemon puts a tab in "done" to sleep for longer than the threshold and on input launches
+ * this command in the same terminal, substituting the current conversation number for the one after --resume. The command is like revive's:
+ * the same plugin arguments, MCP, agent and mode, without the first message. If it is not Claude on a subscription, there is no recipe, and such a tab is not put to sleep.
+ * @param {string} kind @param {string} id the conversation number at launch @param {any} d the daemon client @param {any} ex the result of checkExtra
+ * @param {any} ag the Claude agent @param {boolean} bypass @param {string} name tabName @param {{ id: string, path: string }} p the project
+ * @param {string} [win] the own context window (t2081): the woken tab starts with the same --autocompact
  * @returns {{ file: string, args: string[], env: any, note: string } | undefined}
  */
 function wakeOf(kind, id, d, ex, ag, bypass, name, p, win = '') {
@@ -872,28 +872,28 @@ function wakeOf(kind, id, d, ex, ag, bypass, name, p, win = '') {
 }
 
 /**
- * Папка настроек Claude Code — CLAUDE_CONFIG_DIR, если её задали, иначе ~\.claude. Демон пропускает эту переменную во вкладку
- * (FOREIGN_ENV в daemon.js, t1193), поэтому Claude во вкладке пишет туда же, куда смотрит программа.
+ * The Claude Code settings folder is CLAUDE_CONFIG_DIR if set, otherwise ~\.claude. The daemon lets this variable through into a tab
+ * (FOREIGN_ENV in daemon.js, t1193), so Claude in the tab writes to the same place the program looks at.
  */
 function claudeHome() {
   return process.env.CLAUDE_CONFIG_DIR ? path.resolve(process.env.CLAUDE_CONFIG_DIR) : path.join(os.homedir(), '.claude');
 }
 
-/** Папка разговоров Claude Code — projects в папке настроек (claudeHome). */
+/** The Claude Code conversations folder: projects inside the settings folder (claudeHome). */
 const conversationsDir = () => path.join(claudeHome(), 'projects');
 
 /**
- * Папка разговоров Codex — CODEX_HOME\sessions, по умолчанию ~\.codex\sessions. CODEX_HOME демон терминалу не убирает (FOREIGN_ENV в daemon.js),
- * поэтому смотрится и окружение вкладки от плагина, и окружение программы.
+ * The Codex conversations folder is CODEX_HOME\sessions, ~\.codex\sessions by default. The daemon does not remove CODEX_HOME from a terminal (FOREIGN_ENV in daemon.js),
+ * so both the tab's environment from the plugin and the program's environment are checked.
  * @param {Record<string, string>} [env]
  */
 const codexSessionsDir = (env) => path.join((env && env.CODEX_HOME) || process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'sessions');
 
 /**
- * Есть ли разговор с таким номером. Claude — файл <номер>.jsonl в любой подпапке ~\.claude\projects: имя подпапки не вычисляется
- * (Claude строит его из пути, правила не наши) — подпапки просто обходятся.
- * Codex (t768) — sessions\ГГГГ\ММ\ДД\rollout-<время>-<номер>.jsonl: три уровня папок, по хвосту имени файла, содержимое не читается.
- * @param {string} id @param {'claude' | 'codex'} [kind] @param {Record<string, string>} [env] окружение вкладки (CODEX_HOME)
+ * Whether a conversation with such a number exists. For Claude it is a file <number>.jsonl in any subfolder of ~\.claude\projects: the subfolder name is not computed
+ * (Claude builds it from the path by rules that are not ours), so the subfolders are simply walked.
+ * Codex (t768) is sessions\YYYY\MM\DD\rollout-<time>-<number>.jsonl: three folder levels, matched by the tail of the file name, and the content is not read.
+ * @param {string} id @param {'claude' | 'codex'} [kind] @param {Record<string, string>} [env] the tab's environment (CODEX_HOME)
  */
 function hasConversation(id, kind = 'claude', env) {
   if (!UUID_RE.test(id)) return false;
@@ -910,8 +910,8 @@ function hasConversation(id, kind = 'claude', env) {
 }
 
 /**
- * Номер разговора вкладки grok и agy (t1194): ядро его не знает, но «Продолжить» из «Истории» кладёт его в аргументы вкладки
- * (--resume у grok, --conversation у agy; meta.extra.args). Вкладка без этих аргументов номера не несёт — плагин находит её по pid.
+ * The conversation number of a grok and agy tab (t1194): the core does not know it, but "Continue" from History puts it into the tab's arguments
+ * (--resume for grok, --conversation for agy; meta.extra.args). A tab without these arguments carries no number, and the plugin finds it by pid.
  * @param {any} meta
  */
 function resumeIdOf(meta) {
@@ -923,45 +923,45 @@ function resumeIdOf(meta) {
   return eq ? eq.slice(eq.indexOf('=') + 1) : '';
 }
 
-/** Что окно получает о терминале. state — код из STATE_WORDS или ''; старый демон его не знает — ''.
- * pics — получатель снимка и элемента со страницы: агент понимает картинку по пути (pics в каталоге agents.js, t416). @param {any} s */
+/** What the window receives about a terminal. state is a code from STATE_WORDS or ''; an old daemon does not know it and gives ''.
+ * pics is the recipient of a snapshot and a page element: the agent understands a picture by its path (pics in the agents.js catalogue, t416). @param {any} s */
 function pick(s) {
   const k = lookOf(kindOf(s));
   return {
     sid: s.sid, kind: kindOf(s), title: titleOf(s), color: s.color || k.color, icon: s.icon || k.icon, pid: s.pid, createdAt: s.createdAt, alive: true,
     state: String(s.state || ''), pics: agents.takesPics(kindOf(s)),
-    // Когда состояние сменилось последний раз (ISO) — конец последнего хода: от него окно считает, сколько ещё жив кэш Claude (t2131, paintCache).
+    // When the state last changed (ISO), the end of the last turn: the window counts from it how long the Claude cache is still alive (t2131, paintCache).
     stateAt: s.stateAt ? String(s.stateAt) : undefined,
-    // Заголовок, данный при открытии (или руками), без темы Claude: revive его переносит, а sid меняет — плагин узнаёт по нему свою вкладку (t568).
+    // The title given at opening (or by hand), without the Claude theme: revive carries it over while the sid changes, and a plugin recognises its tab by it (t568).
     ownTitle: String(s.title || ''),
-    // Номер разговора вкладки (t768): по нему плагин «История» отмечает разговор «идёт во вкладке». У Codex — только у продолженной вкладки:
-    // свежий Codex выбирает номер сам, флага вроде --session-id у него нет.
+    // The tab's conversation number (t768): the History plugin uses it to mark a conversation as "running in a tab". For Codex only on a continued tab:
+    // a fresh Codex picks the number itself, and has no flag like --session-id.
     claudeSessionId: (s.meta && s.meta.claudeSessionId) || undefined, codexSessionId: (s.meta && s.meta.codexSessionId) || undefined,
-    // grok и agy (t1194): номер разговора из аргументов вкладки — «История» по нему ведёт на вкладку
+    // grok and agy (t1194): the conversation number from the tab's arguments, which History uses to lead to the tab
     resumeId: resumeIdOf(s.meta) || undefined,
-    // Без вопросов о разрешениях (t851): окно помечает вкладку значком.
+    // Without permission questions (t851): the window marks the tab with an icon.
     bypass: s.meta && s.meta.bypass === '1' ? true : undefined,
-    // Скрытая вкладка (t1059): терминал живёт, окно её в полосе не рисует, пока плагин не скажет «показать» (showFromPlugin).
+    // A hidden tab (t1059): the terminal lives, and the window does not draw it in the strip until a plugin says "show" (showFromPlugin).
     hidden: s.meta && s.meta.hidden ? true : undefined,
-    // Прогрев кеша Claude (t1795): окно рисует значок и пункт меню «выключить».
+    // The Claude cache warm-up (t1795): the window draws an icon and a "turn off" menu item.
     warm: s.meta && s.meta.warm === '1' ? true : undefined,
-    // Своё окно контекста (t2081): ctxWin — заданное, ctxRun — с которым claude запущен сейчас; разные — «станет после перезапуска».
-    // card — вкладка карты «Роадмапа»: пункт меню у неё неактивен. В файл вкладок идёт только ctxWin (tabs.js FIELDS).
+    // The own context window (t2081): ctxWin is the set one, ctxRun is the one claude is running with now; if they differ, "will apply after a restart".
+    // card means a Roadmap card's tab: its menu item is inactive. Only ctxWin goes to the tabs file (tabs.js FIELDS).
     ctxWin: s.meta && ctxWinOk(s.meta.ctxWin) ? String(s.meta.ctxWin) : undefined,
     ctxRun: s.meta && ctxWinOk(s.meta.ctxRun) ? String(s.meta.ctxRun) : undefined,
     card: s.meta && isCardExtra(s.meta.extra) ? true : undefined,
-    // Последний прогрев (t2046): ушёл или пропущен и почему — значок ♨ и его подсказка. Старый демон поля не шлёт — значок обычный.
+    // The last warm-up (t2046): sent or skipped, and why, as the ♨ icon and its hint. An old daemon does not send the field, and the icon is ordinary.
     warmLast: s.warmLast && (s.warmLast.how === 'sent' || s.warmLast.how === 'skip') ? { how: String(s.warmLast.how), why: String(s.warmLast.why || ''), at: Number(s.warmLast.at) || 0 } : undefined,
-    // Последний хук (t1133): «Роадмап» отличает запрос разрешения (PermissionRequest, tool и what — что просит) от вопроса.
+    // The last hook (t1133): the Roadmap plugin tells a permission request (PermissionRequest, tool and what being requested) from a question.
     hook: s.hook && s.hook.event ? { event: String(s.hook.event), tool: String(s.hook.tool || ''), what: String(s.hook.what || '') } : undefined,
-    // Вопрос текстом в конце последнего ответа (t1483, askOf демона): «Роадмап» не закрывает такую вкладку (t1717). В файл вкладок не идёт: entryOf.
+    // A question as text at the end of the last answer (t1483, the daemon's askOf): the Roadmap plugin does not close such a tab (t1717). It does not go to the tabs file: entryOf.
     reply: s.reply && s.reply.ask ? { ask: String(s.reply.ask) } : undefined,
   };
 }
 
 /**
- * Что окно получает о живом терминале: pick и агент, запущенный руками в простом терминале (t406, agents.runningIn) — runs,
- * его значок и цвет вместо значка терминала. Значок и цвет, выбранные руками, остаются. В файл вкладок не идёт: там entryOf.
+ * What the window receives about a live terminal: pick, and an agent started by hand in a plain terminal (t406, agents.runningIn) as runs,
+ * its icon and colour instead of the terminal icon. An icon and colour chosen by hand stay. It does not go to the tabs file: entryOf does that.
  * @param {any} s
  */
 function pickLive(s) {
@@ -973,29 +973,29 @@ function pickLive(s) {
 }
 
 /**
- * Что окно получает о вкладке из файла без живого терминала.
- * failed — revive не смог её запустить (причина в notice): окно красит её «не запустился», а не «завершён» (t349).
- * @param {import('./tabs').TabEntry} t @param {string} dir папка проекта
+ * What the window receives about a tab from the file without a live terminal.
+ * failed means revive could not start it (the reason is in notice): the window paints it "did not start" and not "finished" (t349).
+ * @param {import('./tabs').TabEntry} t @param {string} dir the project folder
  */
 function pickSaved(t, dir) {
-  // Папка проекта — для titleOf (t2005): в файле вкладок её нет.
+  // The project folder is for titleOf (t2005): the tabs file does not have it.
   const s = { ...t, project: dir, meta: { kind: t.kind, claudeSessionId: t.claudeSessionId, codexSessionId: t.codexSessionId, bypass: t.bypass, hidden: t.hidden, warm: t.warm, ctxWin: t.ctxWin }, pid: undefined };
   return { ...pick(s), alive: false, failed: notices.has(t.sid), state: exits.get(t.sid) || 'exited', notice: notices.get(t.sid) || i18n.t('term.notStarted', '{title} не запущен — откройте окно заново', { title: titleOf(s) }) };
 }
 
-/** То же, пока вкладка ждёт своей очереди в revive: окно рисует её сразу и заменит на живую, когда придёт term:changed (t192). @param {import('./tabs').TabEntry} t @param {string} dir */
+/** The same while a tab waits its turn in revive: the window draws it at once and replaces it with a live one when term:changed arrives (t192). @param {import('./tabs').TabEntry} t @param {string} dir */
 function pickConnecting(t, dir) {
   return { ...pickSaved(t, dir), connecting: true, failed: false, state: '', notice: i18n.t('term.connecting', 'подключается…') };
 }
 
 /**
- * Запись файла вкладок по терминалу демона. Имя — своё, не показанное: иначе тема Claude осела бы в файле как имя,
- * и шаг 12 запустил бы вкладку с ней как с ручным именем.
+ * A tabs file record from a daemon terminal. The name is its own, not the displayed one: otherwise the Claude theme would settle in the file as the name,
+ * and step 12 would launch the tab with it as a hand-set name.
  * @param {any} s
  */
 const entryOf = (s) => ({
   ...pick(s), reply: undefined, title: s.title || lookOf(kindOf(s)).title,
-  // Имя для других сессий (t2005) — не тема: в файл вкладок не пишется, испорченное до t2005 уходит из файла.
+  // The name for other sessions (t2005) is not a theme: it is not written to the tabs file, and one corrupted before t2005 leaves the file.
   autoTitle: isTabNameEcho(s.project, s.autoTitle) ? undefined : s.autoTitle, titleManual: s.titleManual ? '1' : undefined,
   claudeSessionId: s.meta && s.meta.claudeSessionId, codexSessionId: s.meta && s.meta.codexSessionId, extra: s.meta && s.meta.extra ? JSON.stringify(s.meta.extra) : undefined,
   agent: s.meta && s.meta.agent, agentMode: s.meta && s.meta.agentMode, bypass: s.meta && s.meta.bypass === '1' ? '1' : undefined,
@@ -1004,23 +1004,23 @@ const entryOf = (s) => ({
 });
 
 /**
- * Имя вкладки Claude для других сессий (t1211, claude --name): папка проекта и заголовок вкладки, «МАРКЕТИНГ-Claude-2».
- * Только буквы, цифры, _ . - — имя проходит и через cmd.exe (SAFE в cmd-shim.js).
- * @param {string} dir папка проекта @param {string} title заголовок вкладки
+ * The Claude tab name for other sessions (t1211, claude --name): the project folder and the tab title, for example "MARKETING-Claude-2" (in Russian capitals).
+ * Only letters, digits and _ . -, since the name also passes through cmd.exe (SAFE in cmd-shim.js).
+ * @param {string} dir the project folder @param {string} title the tab title
  */
 function tabName(dir, title) {
   const base = nameClean(path.basename(dir));
   return [base, bareOfProject(base, nameClean(title))].filter(Boolean).join('-').slice(0, 64);
 }
 
-/** Имя для --name без пробелов и знаков, которых нет в SAFE cmd-shim.js (tabName). @param {string} s */
+/** A name for --name without spaces and without characters absent from SAFE in cmd-shim.js (tabName). @param {string} s */
 const nameClean = (s) => s.replace(/\s+/g, '-').replace(/[^\p{L}\p{N}_.-]/gu, '');
 
 /**
- * Заголовок без приставки проекта (t2005): «Pinter-Pinter-Claude» → «Claude». Имена, испорченные до t2005, — приставка повторена
- * много раз и обрезана до 64 знаков: от хвоста «Pinter-Pin» остаётся обрывок приставки — его тоже нет. Регистр не важен:
- * папка проекта на Windows может прийти в другом написании.
- * @param {string} base папка проекта после nameClean @param {string} t заголовок после nameClean
+ * A title without the project prefix (t2005): "Pinter-Pinter-Claude" becomes "Claude". Names corrupted before t2005 have the prefix repeated
+ * many times and cut to 64 characters: from the tail "Pinter-Pin" a stub of the prefix is left, and it is removed too. The letter case does not matter:
+ * a project folder on Windows can arrive in another spelling.
+ * @param {string} base the project folder after nameClean @param {string} t the title after nameClean
  */
 function bareOfProject(base, t) {
   if (!base) return t;
@@ -1031,10 +1031,10 @@ function bareOfProject(base, t) {
 }
 
 /**
- * Тема Claude — на деле имя для других сессий (t2005)? С --name Claude держит в заголовке «✳ <имя>» всё время, и после ответа тоже
- * (spikes\t2005-tabname\real-title.txt), а демон берёт его темой. Тогда revive снова приписывал проект: «Pinter-Pinter-…-Claude».
- * Имя — без пробелов (nameClean) и с приставкой папки проекта.
- * @param {string} dir папка проекта @param {string} [t] autoTitle
+ * Is the Claude theme actually the name for other sessions (t2005)? With --name Claude keeps "✳ <name>" in the title all the time, after an answer too
+ * (spikes\t2005-tabname\real-title.txt), and the daemon takes it as the theme. Then revive added the project again: "Pinter-Pinter-…-Claude".
+ * The name has no spaces (nameClean) and carries the project folder prefix.
+ * @param {string} dir the project folder @param {string} [t] autoTitle
  */
 function isTabNameEcho(dir, t) {
   const base = nameClean(path.basename(dir || ''));
@@ -1042,15 +1042,15 @@ function isTabNameEcho(dir, t) {
 }
 
 /**
- * Заголовок вкладки для окна и сообщений: shownTitle, но имя для других сессий темой не считается (t2005) — виден заголовок вкладки.
- * @param {any} s терминал или вкладка из файла @param {string} [dir] папка проекта; по умолчанию — s.project
+ * The tab title for the window and messages: shownTitle, but the name for other sessions does not count as a theme (t2005), so the tab title is visible.
+ * @param {any} s a terminal or a tab from the file @param {string} [dir] the project folder; s.project by default
  */
 const titleOf = (s, dir = s && s.project) => shownTitle(s && isTabNameEcho(dir, s.autoTitle) ? { ...s, autoTitle: '' } : s);
 
 /**
- * Имя новой вкладки: «Claude», «Claude 2»… — наименьшее, которого нет ни у живых терминалов, ни во вкладках из файла.
- * Файл нужен для завершённых вкладок: иначе новая получила бы имя завершённой. Закрытая вкладка из файла убрана — её имя свободно.
- * @param {string} base @param {any[]} live @param {string[]} saved имена из файла вкладок
+ * The name of a new tab: "Claude", "Claude 2"…, the smallest one that neither the live terminals nor the tabs from the file have.
+ * The file is needed for finished tabs: otherwise a new one would get a finished tab's name. A closed tab is removed from the file, so its name is free.
+ * @param {string} base @param {any[]} live @param {string[]} saved the names from the tabs file
  */
 function freeTitle(base, live, saved) {
   const taken = new Set([...live.map((s) => s.title), ...saved]);
@@ -1058,10 +1058,10 @@ function freeTitle(base, live, saved) {
   for (let n = 2; ; n++) if (!taken.has(`${base} ${n}`)) return `${base} ${n}`;
 }
 
-/** Окно проекта, которому принадлежит папка терминала. @param {any} s */
+/** The project window that owns the terminal's folder. @param {any} s */
 const windowOfSession = (s) => (s && s.project ? projectWindow.windowFor(projects.projectId(s.project)) : null);
 
-/** Окна, подключённые к терминалу. @param {string} sid */
+/** The windows connected to the terminal. @param {string} sid */
 function* watchersOf(sid) {
   for (const [wcId, m] of subs) {
     if (!m.has(sid)) continue;
