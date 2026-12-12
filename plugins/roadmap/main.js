@@ -2767,12 +2767,12 @@ module.exports = (ctx) => {
     const pc = composeCheck();
     let rec = reviewOf();
     if (rec && (!cp || rec.of !== cp.started)) rec = null;
-    // Вкладку построителя закрыли после круга — итог законченного круга всё равно в задании главной сессии.
+    // The builder tab was closed after the round: the result of the finished round is in the main session task anyway.
     if (!builder || !cp) return openTask('orch', title, { summary, check: rec && rec.st === 'done' ? `${pc.text}\n\n${reviewLine(rec)}` : pc.text });
     if (pc.n > 0) return { error: `${pc.text.replace(/\n/g, ' ')}. Свежий проверяющий запустится, когда программа ошибок не найдёт: исправь и выполни start ещё раз` };
     const busy = (/** @type {number} */ n) => ({ error: `${REVIEW_BUSY}: круг ${n} из ${REVIEW_ROUNDS}, свежий claude ${grader.MODEL} только читает доску. Итог программа напечатает в эту вкладку строкой «${REVIEW_HEAD}…», обычно через 1–20 минут. Вкладка главной сессии пока не открыта${loadBusyNote()}` });
     if (reviewStarting || reviewBusy(rec)) return busy(rec ? rec.round : 1);
-    // Строка круга с замечаниями во вкладку не дошла — отдаём её ответом: следующий круг без правки по замечаниям был бы впустую.
+    // The round line with remarks did not reach the tab: we give it as the answer: the next round without fixing the remarks would be in vain.
     if (rec && rec.st === 'done' && rec.told === false && typeof rec.msg === 'string' && rec.serious && !rec.error && rec.round < REVIEW_ROUNDS) {
       setReview({ ...rec, told: true });
       return { error: rec.msg };
@@ -2780,7 +2780,7 @@ module.exports = (ctx) => {
     if (rec && rec.st === 'done' && (rec.error || !rec.serious || rec.round >= REVIEW_ROUNDS)) {
       return openTask('orch', title, { summary, check: `${pc.text}\n\n${reviewLine(rec)}` });
     }
-    // Круг оборвался (st run без claude -p, lost — программу перезапустили) — тот же круг заново; после круга с замечаниями — следующий.
+    // The round broke off (st run without claude -p, lost: the program was restarted): the same round anew; after a round with remarks, the next one.
     const round = !rec ? 1 : rec.st === 'done' ? rec.round + 1 : rec.round;
     const prev = rec && rec.st === 'done' ? rec.left || '' : '';
     const pr = reviewTask(project, { dataDir: ctx.dataDir, round, summary, check: pc.text, prev });
@@ -2789,22 +2789,22 @@ module.exports = (ctx) => {
     reviewStarting = true;
     try {
       const nrec = { round, st: 'run', at: Date.now(), of: cp.started, args: { summary, check: pc.text, prev } };
-      // t1989: запись круга не записалась — claude -p не запускаем: итог тоже не записался бы, и следующий start начал бы тот же круг снова.
+      // t1989: the round record was not written: claude -p is not started: the result would not be written either, and the next start would begin the same round again.
       if (!setReview(nrec)) return { error: `проверка роадмапа не запущена — ${REFUSED}` };
       reviewRun(nrec, pr.text).catch((e) => ctx.log(`проверка роадмапа: ${why(e)}`));
     } finally { reviewStarting = false; }
     return busy(round);
   };
   /**
-   * Проверка фазы перед волной (t1439): дальние фазы — черновики, их дописывают после предыдущей фазы, человек правит на приёмке.
-   * Идёт, когда предыдущая фаза кончилась (принята или все её карты «готово»), а в этой ни одну карту не запускали; иначе — null, волна как раньше.
-   * Круги — как у роадмапа: не больше REVIEW_ROUNDS, пока круг идёт — отказ PHASE_BUSY. Итог — строкой во вкладку главной сессии; не дошла — её отдаст следующий wave.
-   * Серьёзные замечания первого круга — главная сессия правит, следующий wave начинает второй. Чисто, не состоялась (сказано) или второй круг кончился (сказано) — null, волна идёт.
-   * @param {import('./board').Board} b @param {any} f фаза @returns {{ error: string } | null}
+   * The phase check before a wave (t1439): distant phases are drafts, appended after the previous phase, a person edits them at acceptance.
+   * It goes when the previous phase ended (accepted or all its cards "done") and no card of this one was launched; otherwise null, the wave as before.
+   * Rounds are like for the roadmap: no more than REVIEW_ROUNDS, while a round goes, the PHASE_BUSY refusal. The result is a line into the main session tab; if it did not arrive, the next wave gives it.
+   * Serious remarks of the first round: the main session fixes them, the next wave begins the second. Clean, did not take place (said) or the second round ended (said): null, the wave goes.
+   * @param {import('./board').Board} b @param {any} f the phase @returns {{ error: string } | null}
    */
   /**
-   * Запись для приёмки (t1641): фазу запускают поверх замечаний или без проверки. Файл launch-fN.json рядом с разборами: журнал окна ротируется, а accept работает без окна.
-   * Волна могла не поднять ни одной карты и прийти сюда снова — файл один на фазу; чистый итог убирает прежнюю запись.
+   * A record for the acceptance (t1641): a phase is launched over remarks or without a check. The file launch-fN.json next to the analyses: the window journal rotates, and accept works without the window.
+   * A wave could have raised no card and come here again: one file per phase; a clean result removes the previous record.
    * @param {string} ph @param {{ round?: number, serious?: number, error?: string, file?: string } | null} v
    */
   const launchNote = (ph, v) => {
@@ -2827,7 +2827,7 @@ module.exports = (ctx) => {
     const busy = (/** @type {number} */ n) => ({ error: `${PHASE_BUSY} ${ph}: круг ${n} из ${REVIEW_ROUNDS}, свежий claude ${grader.MODEL} только читает карты фазы. Итог программа напечатает во вкладку главной сессии строкой «${PHASE_HEAD} ${ph}…», обычно через 1–20 минут; тогда выполните kermach roadmap wave ${ph} ещё раз${loadBusyNote()}` });
     const rec = reviewOf(ph);
     if (reviewBusy(rec, ph)) return busy(/** @type {any} */ (rec).round);
-    // Строка с замечаниями или о сбое во вкладку не дошла — отдаём её ответом: правка не вслепую, человек узнает о непроверенной фазе.
+    // A line with remarks or about a failure did not reach the tab: we give it as the answer: an edit not blindly, the person learns about an unchecked phase.
     if (rec && rec.st === 'done' && rec.told === false && typeof rec.msg === 'string' && (rec.serious || rec.error)) {
       setReview({ ...rec, told: true }, ph);
       return { error: rec.msg };
@@ -2837,27 +2837,27 @@ module.exports = (ctx) => {
       launchNote(ph, rec.error || rec.serious ? rec : null);
       return null;
     }
-    // Круг оборвался (run без claude -p — программу перезапустили) — тот же круг заново; после круга с замечаниями — следующий.
+    // The round broke off (run without claude -p: the program was restarted): the same round anew; after a round with remarks, the next one.
     const round = !rec ? 1 : rec.st === 'done' ? rec.round + 1 : rec.round;
     const pr = reviewTask(project, { dataDir: ctx.dataDir, round, phase: ph, before: before.id, prev: rec && rec.st === 'done' ? rec.left || '' : '',
       check: `Проверка программой (kermach roadmap check ${ph}) ошибок в фазе ${ph} не нашла: карты без «Файлов» и «Как проверить» (черновики не в счёт), ревью, признаки, depends.` });
-    // Задание не прочитано — фазу не держим: волна идёт, как до t1439, причина в журнале.
+    // The task was not read: we do not hold the phase: the wave goes, as before t1439, the reason is in the journal.
     if ('error' in pr) { ctx.log(`волна (${ph}): проверка фазы не запущена — ${pr.error}`); launchNote(ph, { error: `задание проверки не собрано: ${oneLine(pr.error, 300)}` }); return null; }
     for (const w of pr.warnings) ctx.log(`проверка фазы ${ph}: ${w}`);
     const nrec = { round, st: 'run', at: Date.now(), args: { before: before.id, prev: rec && rec.st === 'done' ? rec.left || '' : '', check: `Проверка программой (kermach roadmap check ${ph}) ошибок в фазе ${ph} не нашла: карты без «Файлов» и «Как проверить» (черновики не в счёт), ревью, признаки, depends.` } };
-    // t1989: как в startAfter — без записанного круга проверка фазы не запускается.
+    // t1989: as in startAfter: without a written round the phase check is not started.
     if (!setReview(nrec, ph)) return { error: `проверка фазы ${ph} не запущена — ${REFUSED}` };
     reviewRun(nrec, pr.text, ph).catch((e) => ctx.log(`проверка фазы ${ph}: ${why(e)}`));
     return busy(round);
   };
-  // Окно переоткрыли посреди круга: claude -p прежнего экземпляра ещё жив (grader.release ждёт GRADE_ADOPT_MS) — берём его итог, строку построителю напечатает этот экземпляр.
+  // The window was reopened in the middle of a round: the claude -p of the previous instance is still alive (grader.release waits GRADE_ADOPT_MS): we take its result, this instance will print the line to the builder.
   /**
-   * t1718: круг ждал флаг нагрузки, окно закрыли — claude -p не было, взять нечего. Задание собираем заново из args записи и запускаем круг: он дождётся снятия флага сам.
-   * t1723: так же — круг, ждавший место в очереди проверяющих (метка wait).
-   * @param {any} r0 @param {string} ph @returns {boolean} запущен
+   * t1718: the round waited for the load flag, the window was closed: there was no claude -p, nothing to take. We assemble the task anew from the record args and start the round: it will wait for the flag removal itself.
+   * t1723: the same for a round that waited for a place in the checker queue (the wait mark).
+   * @param {any} r0 @param {string} ph @returns {boolean} started
    */
   const reviveLoad = (r0, ph) => {
-    // Не в конструкторе: slotClear объявлен ниже, до конца разбора плагина он недоступен.
+    // Not in the constructor: slotClear is declared below, it is unavailable until the end of the plugin parse.
     if (!r0 || r0.st !== 'run' || !(r0.load || r0.wait) || grader.running(reviewKey(r0, ph))) return false;
     const a = r0.args && typeof r0.args === 'object' ? r0.args : {};
     const pr = reviewTask(project, { dataDir: ctx.dataDir, round: r0.round, ...(ph ? { phase: ph } : {}), summary: a.summary, check: a.check, prev: a.prev, before: a.before });
@@ -2869,7 +2869,7 @@ module.exports = (ctx) => {
     return true;
   };
   { const r0 = reviewOf(); if (r0 && r0.st === 'run' && grader.running(reviewKey(r0))) reviewRun(r0, '').catch((e) => ctx.log(`проверка роадмапа: ${why(e)}`)); else reviveLoad(r0, ''); }
-  // То же для проверок фаз (t1439): строку главной сессии напечатает этот экземпляр.
+  // The same for phase checks (t1439): the main session line will be printed by this instance.
   {
     const s0 = ctx.settings.get();
     const m0 = s0.phaseReview && typeof s0.phaseReview === 'object' && s0.phaseReview[key] && typeof s0.phaseReview[key] === 'object' ? s0.phaseReview[key] : {};
@@ -2880,7 +2880,7 @@ module.exports = (ctx) => {
     }
   }
   /**
-   * Строки проверки окну (t1437): по свежей доске заново. Фазу волны проверяем так же, как waveStart; ошибок больше нет — запись уходит.
+   * Check lines for the window (t1437): anew by the fresh board. A wave phase is checked the same way as in waveStart; when there are no more errors, the record goes away.
    * @param {import('./board').Board} b
    */
   const checksView = (b) => {
@@ -2893,14 +2893,14 @@ module.exports = (ctx) => {
     }
     return out;
   };
-  /** Доска окну, если поменялись волны или занятые места. */
-  /** Подпись того, что окно показывает помимо файлов доски. Счёт попыток (t830) и gone — в ней: сверка меняет их без правки файла, а окно показывает ступень следующего запуска (t832). */
+  /** The board to the window if the waves or busy slots changed. */
+  /** The signature of what the window shows besides board files. The attempt count (t830) and gone are in it: the check changes them without a file edit, and the window shows the step of the next launch (t832). */
   const sigNow = () => {
     const tries = Object.entries({ ...pastOf(), ...runsOf() }).map(([id, r]) => [id, r.tries, !!r.waited, !!r.gone]);
     return JSON.stringify([waves.map(waveView), cut.map((w) => w.id), usedOf(), maxOf(), tries, bgTabs, reviewsView(), gradeRows(), gradeCosts(), [...sums].map(([ph, s]) => ph + s.st), [...checks].map(([ph, e]) => ph + e.why + e.at)]);
   };
   const sendIfChanged = () => {
-    // Панель не открывали или закрыли — окну не шлём: откроют — возьмёт доску командой board.
+    // The panel was not opened or was closed: we do not send to the window: when opened, it takes the board with the board command.
     if (!panelOn) return;
     const sig = sigNow();
     if (sig === waveSig || stopped) return;
@@ -2909,9 +2909,9 @@ module.exports = (ctx) => {
   };
   reviewChanged = () => { try { sendIfChanged(); } catch (e) { ctx.log(`проверка: строка «В фоне» не отправлена: ${why(e)}`); } };
   /**
-   * Карта, которая держит общий с c файл (t1437): работает (живая запись запуска, вкладка открывается, «в работе», «ждёт ответа»),
-   * ждёт проверки или ревью, «готово» на проверке (t1330: итог может вернуть её агенту). Общий файл — prompt.shared или папка, в которой лежит файл другой карты.
-   * Нет такой — ''. @param {import('./board').Card} c @param {import('./board').Board} b
+   * A card that holds a file shared with c (t1437): works (a live launch record, the tab is opening, "in work", "waits for an answer"),
+   * waits for a check or review, "done" on a check (t1330: the result may return it to the agent). A shared file is prompt.shared or a folder where the file of another card lies.
+   * If there is none, ''. @param {import('./board').Card} c @param {import('./board').Board} b
    */
   const fileHolder = (c, b) => {
     const mine = prompt.paths(c.fields.files);
@@ -2929,25 +2929,25 @@ module.exports = (ctx) => {
     }
     return '';
   };
-  // ——— Флаг нагрузки (t1639): файл СТОП-НАГРУЗКА.txt в папке проекта ———
+  // ——— The load flag (t1639): the file СТОП-НАГРУЗКА.txt in the project folder ———
   const loadFlagFile = path.join(project, LOAD_FLAG);
-  /** Есть ли файл флага: один запрос к одному файлу, без обхода папок. Папка недоступна — флага нет: запуск сам скажет об ошибке. */
+  /** Whether the flag file exists: one request to one file, without walking folders. If the folder is unavailable, there is no flag: the launch will report an error itself. */
   const loadFlagOn = () => fs.promises.access(loadFlagFile).then(() => true, () => false);
-  /** Причина уже в журнале: одна строка на всё время, пока волна стоит. */
+  /** The reason is already in the journal: one line for the whole time the wave stands. */
   let loadSaid = false;
-  /** Таймер ожидания снятия флага; stop() его снимает. @type {NodeJS.Timeout | null} */
+  /** The timer waiting for the flag removal; stop() removes it. @type {NodeJS.Timeout | null} */
   let loadTimer = null;
-  /** t1698: кто ждал флаг с прошлого снятия. Строка «снят» называет их, даже если шаг волны опередил таймер и у карт уже другое состояние. @type {Set<string>} */
+  /** t1698: who waited for the flag since the last removal. The "removed" line names them, even if a wave step beat the timer and the cards already have another state. @type {Set<string>} */
   const loadNames = new Set();
   const loadWaveWaiting = () => active().flatMap((w) => w.items.filter((it) => it.st === 'load').map((it) => it.id));
-  /** Ждут сейчас: карты волн, проверяющие (запись ещё на проверке — карту могли увести из «готово») и круги проверки. */
+  /** Waiting now: wave cards, checkers (the record is still on a check: the card could have been moved out of "done") and check rounds. */
   const loadWaiting = () => {
     const recs = { ...runsOf(), ...soloOf() };
-    // Запись забыта или начата заново — это ожидание кончилось: новое напишет свою строку журнала и снова попадёт в строку «снят».
+    // The record was forgotten or started anew: this waiting ended: the new one will write its own journal line and again get into the "removed" line.
     for (const id of gradeLoad) if (!gradeHeld(recs[id])) gradeLoad.delete(id);
     return [...loadWaveWaiting(), ...gradeLoad, ...reviewLoad.values()];
   };
-  /** t1698: флаг снят — единственное место строки: её пишут и таймер, и шаг sync, кто первым увидел. */
+  /** t1698: the flag was removed: the only place of the line: it is written by both the timer and the sync step, whoever saw it first. */
   const loadRelease = () => {
     gradeLoad.clear();
     loadSaid = false;
@@ -2956,7 +2956,7 @@ module.exports = (ctx) => {
     loadNames.clear();
   };
   /**
-   * Пока карты стоят, смотрим только на файл флага: sync с чтением доски — лишь когда флаг сняли. Волну остановили и ждущих нет — таймер кончается.
+   * While cards stand, we look only at the flag file: sync with a board read only when the flag is removed. If the wave was stopped and nothing waits, the timer ends.
    */
   const loadWatch = () => {
     if (loadTimer || stopped) return;
@@ -2971,7 +2971,7 @@ module.exports = (ctx) => {
       });
     }, LOAD_POLL_MS);
   };
-  /** После шага волн: есть ждущие — одна строка журнала и слежение за флагом; ждущих больше нет — следующая остановка напишет свою строку. @param {boolean} on флаг сейчас */
+  /** After a wave step: if something waits, one journal line and the flag watch; if nothing waits any more, the next stop will write its own line. @param {boolean} on the flag now */
   const loadNote = (on) => {
     const list = loadWaveWaiting();
     if (!on) { loadRelease(); if (list.length) loadWatch(); return; }
@@ -2980,7 +2980,7 @@ module.exports = (ctx) => {
     if (!loadSaid) { loadSaid = true; ctx.log(`волны: флаг нагрузки (${LOAD_FLAG}) — новые карты не запускаю, идущие работают; ждут: ${list.join(', ')}`); }
     loadWatch();
   };
-  /** t1698: проверяющий карты не запущен из-за флага — одна строка журнала на ожидание, дальше слежение за флагом. @param {string} id */
+  /** t1698: a card checker is not started because of the flag: one journal line per waiting, then the flag watch. @param {string} id */
   const gradeLoadHold = (id) => {
     if (!gradeLoad.has(id)) {
       gradeLoad.add(id);
@@ -2989,11 +2989,11 @@ module.exports = (ctx) => {
     }
     loadWatch();
   };
-  /** Дописка к отказу «проверка идёт»: без неё обещанные 1–20 минут при флаге неверны. Один stat на одну команду. */
+  /** An addition to the "check is going" refusal: without it the promised 1-20 minutes are wrong with the flag. One stat per command. */
   const loadBusyNote = () => (fs.existsSync(loadFlagFile) ? `. Сейчас стоит флаг нагрузки (${LOAD_FLAG}): claude запустится, когда файл уберут` : '');
   /**
-   * t1698: место проверяющего для круга проверки, только когда флага нет. Пока флаг стоит, место не занято: очередь общая на программу, а флаг у каждого проекта свой.
-   * Флаг поставили, пока круг стоял в очереди, — место отдаём и ждём снова. @param {string} k @param {string} who @returns {Promise<(() => void) | null>} null — окно закрыли
+   * t1698: a checker slot for a check round, only when there is no flag. While the flag stands, the slot is not taken: the queue is shared by the program, and the flag is per project.
+   * If the flag was set while the round stood in the queue, we give the slot back and wait again. @param {string} k @param {string} who @returns {Promise<(() => void) | null>} null means the window was closed
    */
   const slotClear = async (k, who, onWait) => {
     for (;;) {
@@ -3014,11 +3014,11 @@ module.exports = (ctx) => {
       free();
     }
   };
-  /** Шаг волн: состояние запущенных карт по файлу и записям, затем старты по очереди, пока есть места. Зовётся только из sync — по одному. */
+  /** A wave step: the state of launched cards by the file and records, then starts in turn while there are slots. Called only from sync, one at a time. */
   const pump = async () => {
     const act = active();
     if (act.length) {
-      // t1701: fresh и чтение по прогреву — без 2000 синхронных lstat на каждом шаге волны.
+      // t1701: fresh and a read by the warm-up: without 2000 synchronous lstat at each wave step.
       await board.prime(project, { fresh: true });
       if (stopped) return;
       let b = board.read(project, { primed: true });
@@ -3029,41 +3029,41 @@ module.exports = (ctx) => {
           if (stopped || w.state !== 'run') break;
           const c = b.cards.find((x) => x.id === it.id);
           const rec = runsOf()[it.id];
-          // t1330: «готово» на проверке — ещё не готово для волны: итог может вернуть карту агенту, зависимые ждут.
-          // t1703: карта «сама» на проверке — тоже не готова, как в окне (grading по runs и solo).
+          // t1330: "done" on a check is not yet done for the wave: the result may return the card to the agent, the dependents wait.
+          // t1703: a "solo" card on a check is also not done, as in the window (grading by runs and solo).
           if (c && c.status === 'готово' && !gradeHeld(rec) && !gradeHeld(soloOf()[it.id])) { it.st = 'done'; it.why = ''; continue; }
-          // Карту запустили вручную, пока она ждала, — волна ведёт её как свою, но вкладку при «стоп» не закрывает (t728).
+          // A card launched by hand while it waited: the wave leads it as its own, but on "stop" does not close the tab (t728).
           if (!it.launched && rec && !rec.gone) { it.launched = true; it.manual = true; it.started = rec.started; }
           if (it.launched) {
-            // t1896 (d848): окно закрыли, пока вкладка открывалась, — launched в файле без started. Живая запись запуска — та самая вкладка волны.
+            // t1896 (d848): the window was closed while the tab was opening: launched in the file without started. A live launch record is that very wave tab.
             if (!it.started && rec && !rec.gone && !starting.has(it.id)) { it.started = rec.started; saveWaves(); }
-            // Запись другого запуска (started не тот): вкладку волны закрыли, карту запустили снова — свой запуск волны кончился.
+            // A record of another launch (started is not that): the wave tab was closed, the card was launched again: the own wave launch ended.
             const own = rec && rec.started === it.started ? rec : null;
-            // Карту отдали на проверку: волна её больше не ведёт, а место занято, пока жива вкладка (t707, usedOf).
+            // The card was given to a check: the wave no longer leads it, and the slot is busy while the tab is alive (t707, usedOf).
             if (c && HOLD.includes(c.status)) { it.st = 'off'; it.why = c.status; }
             else if (own && !own.gone) { it.st = 'run'; it.why = ''; }
             else if (rec) { it.st = 'closed'; it.why = ''; }
             else { it.st = 'off'; it.why = c ? c.status : 'карты нет на доске'; }
             continue;
           }
-          // skip — продолжение прерванной волны карту не взяло (t1422, Д9): решение окончательное, ждать её волна не будет.
+          // skip: the continuation of an interrupted wave did not take the card (t1422, D9): the decision is final, the wave will not wait for it.
           if (it.st === 'fail' || it.skip) continue;
           if (!c) { it.st = 'fail'; it.why = 'карты нет на доске'; continue; }
           if (c.status !== 'в очереди') { it.st = 'off'; it.why = c.status; continue; }
-          // t1588: «готово» без итога проверяющего — ещё не выполнена (depDone), обе волны: «все» и «независимые».
+          // t1588: "done" without a checker result is not yet satisfied (depDone), both waves: "all" and "independent".
           const wait = c.depends.filter((d) => !depDone(b.cards.find((y) => y.id === d)));
           if (wait.length) {
             it.st = 'wait'; it.why = wait.join(', ');
-            // t1492: зависимость сама стоит («пауза», черновик, «ждёт ответа» дольше порога, карты нет) — волна ждёт её зря, строка главной.
+            // t1492: the dependency itself stands ("pause", a draft, "waits for an answer" longer than the threshold, no card): the wave waits for it in vain, a line to the main session.
             const now = Date.now();
             /** @type {string[]} */
             const keys = [], whys = [];
             for (const d of wait) {
               const x = b.cards.find((y) => y.id === d);
               let mt = now;
-              if (x) try { mt = fs.statSync(path.join(board.root(project), x.file)).mtimeMs; } catch { /* файл пропал */ }
+              if (x) try { mt = fs.statSync(path.join(board.root(project), x.file)).mtimeMs; } catch { /* the file vanished */ }
               const old = now - mt >= stallCfg().quiet;
-              // t1525: зависимость «на проверке»/«на ревью» (проверяющий завис) или «в работе» без живой вкладки — дольше порога; «в очереди» вне волн — волна её не запустит.
+              // t1525: the dependency "on check"/"on review" (the checker hangs) or "in work" without a live tab, longer than the threshold; "in queue" outside waves: the wave will not launch it.
               const rd = x ? runsOf()[x.id] : null;
               const inWave = !!x && act.some((w2) => w2.items.some((i2) => i2.id === x.id && i2.st !== 'fail' && i2.st !== 'off' && !i2.skip));
               const s = !x ? 'нет' : x.status === 'пауза' ? 'пауза' : isDraft(x) ? 'черновик' : x.status === 'ждёт ответа' && old ? 'ждёт ответа'
@@ -3084,22 +3084,22 @@ module.exports = (ctx) => {
             else { const s0 = stallsOf()[it.id]; if (s0 && String(s0.key).startsWith('dep:')) stallClear(it.id, 'зависимость снова движется'); }
             continue;
           }
-          // t1437: карта с общим файлом уже работает — ждём, пока она не закрыта: два агента в одном файле затирают правки друг друга.
+          // t1437: a card with a shared file already works: we wait until it is closed: two agents in one file overwrite each other edits.
           const busy = fileHolder(c, b);
           if (busy) {
             if (it.st !== 'file' || it.why !== busy) ctx.log(`волна ${w.letter}: ${it.id} ждёт файл — его правит ${busy}`);
             it.st = 'file'; it.why = busy; continue;
           }
-          // t1639: флаг нагрузки — новую карту волна не запускает: load, причина у карты в окне. Раньше проверки мест: причина верна и при занятых местах.
+          // t1639: the load flag: the wave does not launch a new card: load, the reason is at the card in the window. Before the slot checks: the reason is true also with busy slots.
           if (loadOn) { it.st = 'load'; it.why = ''; continue; }
           if (usedOf() >= maxOf()) { it.st = 'slot'; it.why = ''; continue; }
-          // t1419, Д2: проверяющий упёрся в лимит подписки — новых агентов волна не запускает до сброса: они упёрлись бы в тот же лимит. Продолжает сама (gradeWake).
+          // t1419, D2: the checker hit the subscription limit: the wave launches no new agents until the reset: they would hit the same limit. It continues itself (gradeWake).
           const lim = graderHealth.limit;
           if (lim && lim.until > Date.now()) {
             if (it.why !== 'лимит подписки') ctx.log(`волна ${w.letter}: ${it.id} ждёт — лимит подписки, запуск после ${hhmm(lim.until)}`);
             it.st = 'slot'; it.why = 'лимит подписки'; gradeWake(lim.until); continue;
           }
-          // t1989: запись состояния отклоняется — новую карту не открываем: запуск не записался бы. Ждём, как лимит, сверка позовёт снова.
+          // t1989: a state write is rejected: we do not open a new card: the launch would not be written. We wait like for a limit, the check will call again.
           if (refusing()) {
             if (it.why !== 'запись отклонена') ctx.log(`волна ${w.letter}: ${it.id} ждёт — ${REFUSED}`);
             it.st = 'slot'; it.why = 'запись отклонена'; gradeWake(refusedUntil); continue;
@@ -3107,16 +3107,16 @@ module.exports = (ctx) => {
           it.st = 'run'; it.why = ''; it.launched = true;
           sendIfChanged();
           const r = await run(it.id, { quiet: true });
-          // Вкладка открывалась секунды: флаг могли поставить за это время.
+          // The tab was opening for seconds: the flag could have been set meanwhile.
           loadOn = await loadFlagOn();
           if (!r || 'error' in r) { it.st = 'fail'; it.why = r ? String(r.error) : 'нет ответа'; it.launched = false; ctx.log(`волна ${w.letter}: ${it.id} не запущена: ${it.why}`); continue; }
           it.started = (runsOf()[it.id] || {}).started;
-          // Запуск — в файл сразу: программа упадёт посреди волны — после открытия карта не запустится второй раз (t1422).
+          // The launch goes into the file at once: if the program crashes in the middle of a wave, after opening the card will not be launched a second time (t1422).
           saveWaves();
-          // «Стоп» нажали, пока вкладка открывалась: закрываем и её — тем же путём, что «стоп».
+          // "Stop" was pressed while the tab was opening: we close it too, by the same path as "stop".
           if (w.state !== 'run' && r.session) { ctx.log(`волна ${w.letter}: ${it.id} открылась после «стоп» — закрываю ${r.session.sid}`); ctx.send('waveClose', { sids: [r.session.sid] }); }
-          // t1998: после запуска — как в начале шага: прогрев потоками и чтение из памяти, без lstat каждого файла доски в главном потоке.
-          // Свою запись статуса прогрев уже знает (d793); остановку проверит следующий круг цикла.
+          // t1998: after a launch, as at the step start: a warm-up by streams and a read from memory, without lstat of each board file in the main thread.
+          // The warm-up already knows its own status write (d793); the next round of the loop will check the stop.
           await board.prime(project, { fresh: true });
           b = board.read(project, { primed: true });
         }
@@ -3132,22 +3132,22 @@ module.exports = (ctx) => {
     if (!panelOn && !active().length && !(await soloOnDisk()) && !panelOn && !active().length) unwatch();
   };
 
-  // ——— Сообщения тому, кто запустил (t1126) ———
+  // ——— Messages to whoever launched (t1126) ———
   /**
-   * Очередь строк во вкладки-источники: id карты, kind — wait («ждёт ответа»), perm («просит разрешение», t1133) или done («готово»), sid — вкладка агента, from — вкладка-источник,
-   * q — вопрос из карты или «Что сделано», at — когда поставлено. Сверка кладёт, tellFlush пишет по одной строке.
+   * The queue of lines into source tabs: id is the card, kind is wait ("waits for an answer"), perm ("asks permission", t1133) or done ("done"), sid is the agent tab, from is the source tab,
+   * q is a question from the card or "What was done", at is when queued. The check puts, tellFlush writes one line at a time.
    * @type {{ id: string, kind: 'wait' | 'perm' | 'done' | 'comp' | 'ask' | 'stuck' | 'grader', sid: string, from: string, q: string, at: number, held?: boolean }[]}
    */
   const tells = [];
   /**
-   * Карты, которым сообщение не дошло до вкладки-источника (t1215): карта → { st — статус, при котором не дошло, why, from — вкладка-источник }. Только в памяти.
-   * t1389: снимается и когда во вкладку from дошло следующее сообщение (там уже читают «Роадмап»), и когда карту открыли в панели.
+   * Cards whose message did not reach the source tab (t1215): card → { st is the status at which it did not reach, why, from is the source tab }. In memory only.
+   * t1389: it is removed both when the next message reached the from tab (they already read "Roadmap" there) and when the card was opened in the panel.
    * @type {Map<string, { st: string, why: string, from: string }>}
    */
   const untold = new Map();
   let tellTimer = /** @type {any} */ (null);
   let telling = false;
-  /** Строка сообщения: вопрос нет в карте — последний ответ агента с его экрана. @param {(typeof tells)[number]} m */
+  /** The message line: if there is no question in the card, the last agent answer from its screen. @param {(typeof tells)[number]} m */
   const tellText = async (m) => {
     if (m.kind === 'comp' || m.kind === 'ask' || m.kind === 'stuck' || m.kind === 'grader') return m.q;
     let q = m.q;
@@ -3157,27 +3157,27 @@ module.exports = (ctx) => {
     }
     if (!q && m.kind === 'wait') { try { const r = await ctx.readTab(m.sid, 'text'); q = replyOf(r && typeof r === 'object' && 'text' in r ? r.text : r); } catch {} }
     if (!q) q = m.kind === 'wait' ? tr('roadmap.tellNoQuestion', 'вопроса в карте нет — посмотрите вкладку агента', {}) : '—';
-    // t1128: строка уходит во вкладку как ввод человека — «@путь» из вопроса агента приложил бы файл оркестратору.
+    // t1128: the line goes into the tab as person input: an "@path" from an agent question would attach a file for the orchestrator.
     q = prompt.defuseAt(q);
     return m.kind === 'wait' ? tr('roadmap.tellWait', '[Роадмап] {id} ждёт ответа: {text}', { id: m.id, text: oneLine(q, 300) })
       : tr('roadmap.tellDone', '[Роадмап] {id} готово: {text}', { id: m.id, text: oneLine(q, 300) });
   };
-  /** Вкладки-источника нет — уведомление Windows по вкладке агента. @param {(typeof tells)[number]} m @param {string} text @param {string} why */
+  /** If there is no source tab, a Windows notification by the agent tab. @param {(typeof tells)[number]} m @param {string} text @param {string} why */
   const tellNotify = (m, text, why) => {
-    // t1632: главной сказать не удалось — человек видит одну строку обычными словами, а не текст для главной.
+    // t1632: the main session could not be told: the person sees one line in plain words, not the text for the main session.
     if (m.kind === 'grader') { graderUntold(why); return; }
     ctx.log(`${m.id}: ${why} — уведомление: «${text}»`);
-    // t1215 (d333): карту звали командой, а строка до вкладки не дошла — окно рисует у карты «некому сообщить», пока статус тот же.
-    // t1485: и без источника — главной вкладки нет или пометку сняли: значок у карты, как «некому сообщить» (признак 5 фазы f21).
-    // t1490: строка о вставших картах — про несколько карт сразу, пометки у карты нет: уведомление и журнал.
+    // t1215 (d333): the card was called by a command, and the line did not reach the tab: the window draws "nobody to tell" at the card while the status is the same.
+    // t1485: also without a source: no main tab or the mark was removed: an icon at the card, like "nobody to tell" (sign 5 of phase f21).
+    // t1490: a line about stuck cards is about several cards at once, there is no mark at the card: a notification and the journal.
     if (m.kind !== 'comp' && m.kind !== 'ask' && m.kind !== 'stuck') { untold.set(m.id, { st: m.kind !== 'done' ? 'ждёт ответа' : 'готово', why, from: m.from || '' }); void sendSnapshot(); }
     if (typeof ctx.notify === 'function') ctx.notify({ sid: m.sid, state: m.kind !== 'done' ? 'waiting' : 'done', text });
-    // t2019: вопрос карты главной не дошёл — он теперь человеку; уведомление уже показано строкой выше.
+    // t2019: the card question did not reach the main session: it is now for the person; the notification was already shown by the line above.
     if (m.kind === 'wait') askHuman(m.id, `строка главной не дошла: ${why}`, false);
   };
   /**
-   * t2019: главная есть — пометка «Главная» на живой вкладке или хотя бы одна главная вкладка Claude проекта.
-   * Строку она может не принять (две главные без пометки) — тогда tellNotify сам переведёт вопрос человеку.
+   * t2019: there is a main session: the "Main" mark on a live tab or at least one main Claude tab of the project.
+   * It may not accept the line (two main ones without a mark): then tellNotify itself will pass the question to the person.
    * @param {any[]} tabs
    */
   const mainLive = (tabs) => {
@@ -3185,7 +3185,7 @@ module.exports = (ctx) => {
     const mt = mk ? composeTabOf(tabs, mk) : undefined;
     return !!(mt && mt.alive !== false) || mainTabsOf(tabs, '').length > 0;
   };
-  /** t2019: вкладки агентов, которые «Роадмап» заглушил в sound.js. @type {Set<string>} */
+  /** t2019: agent tabs that "Roadmap" muted in sound.js. @type {Set<string>} */
   const hushedMine = new Set();
   /** @param {string} sid @param {boolean} on */
   const hushTab = (sid, on) => {
@@ -3194,9 +3194,9 @@ module.exports = (ctx) => {
     sound.hush(sid, on);
   };
   /**
-   * t2019: вопрос карты у главной (или вот-вот будет: в карте открытый вопрос, агент ещё не закончил ход) — вкладку агента глушим:
-   * без звука, мигания и уведомления Windows. Вопрос перешёл человеку, карта больше не спрашивает, главной нет — отметку снимаем.
-   * Зовут сверка и опрос вставших карт: своего таймера нет.
+   * t2019: a card question is with the main session (or about to be: an open question in the card, the agent has not finished the turn): we mute the agent tab:
+   * no sound, blinking and Windows notification. If the question passed to the person, the card no longer asks, or there is no main session: we remove the mark.
+   * Called by the check and the poll of stuck cards: there is no own timer.
    * @param {import('./board').Board} b @param {any[]} tabs
    */
   const hushSync = (b, tabs) => {
@@ -3209,7 +3209,7 @@ module.exports = (ctx) => {
         if (!run || run.gone || !run.sid) continue;
         const c = b.cards.find((x) => x.id === id);
         const s = st[id];
-        // t2126: вопрос проверяющего лежит в checked: карты, а не в её теле (asksOf его не видит) — отметка to: main решает сама.
+        // t2126: the checker question lies in the card checked:, not in its body (asksOf does not see it): the mark to: main decides itself.
         const asked = !!(s && s.key === 'ask' && s.to === 'main');
         if (!c || (c.status !== 'в работе' && c.status !== 'ждёт ответа') || !(asked || asksOf(c))) continue;
         if (s && s.key === 'ask' && s.to !== 'main') continue;
@@ -3221,9 +3221,9 @@ module.exports = (ctx) => {
     for (const sid of want) if (!hushedMine.has(sid)) { hushTab(sid, true); ctx.log(`вкладка ${sid}: вопрос карты у главной сессии — без звука, мигания и уведомления`); }
   };
   /**
-   * t2019: вопрос карты переходит человеку — главной нет, она не ответила за stall.mainAsk или сама передала (kermach roadmap answer tN --to-human).
-   * Отметка to: human — до показа (как t1989): не записалась — не показываем, иначе показ на каждом опросе. Дальше Telegram — сразу (tgDue),
-   * в панели оранжевая пометка. toast — показать уведомление Windows (tellNotify своё уже показал). Ответ — перешёл ли сейчас.
+   * t2019: a card question passes to the person: there is no main session, it did not answer within stall.mainAsk or itself passed it (kermach roadmap answer tN --to-human).
+   * The mark to: human is before the show (like t1989): if not written, we do not show, otherwise a show at every poll. Then Telegram at once (tgDue),
+   * an orange mark in the panel. toast: show a Windows notification (tellNotify already showed its own). The answer is whether it passed now.
    * @param {string} id @param {string} why @param {boolean} toast
    */
   const askHuman = (id, why, toast) => {
@@ -3238,29 +3238,29 @@ module.exports = (ctx) => {
     void sendSnapshot();
     return true;
   };
-  /** t2135: почему вопрос не дошёл до главной — словами для человека. @param {'typed' | 'ask' | ''} how */
+  /** t2135: why the question did not reach the main session: in words for a person. @param {'typed' | 'ask' | ''} how */
   const unsentWhy = (how) => {
     const n = String(Math.max(1, Math.round(stallCfg().send / 60000)));
     return how === 'typed' ? tr('roadmap.unsentTyped', 'не смог доставить главной за {n} мин: в её поле ввода набран текст', { n })
       : how === 'ask' ? tr('roadmap.unsentAsk', 'не смог доставить главной за {n} мин: в её вкладке открыт запрос', { n })
         : tr('roadmap.unsent', 'не смог доставить главной за {n} мин', { n });
   };
-  /** t2135: строка с вопросом ушла главной — срок «главная не ответила» и напоминание идут с этой минуты. @param {(typeof tells)[number]} m */
+  /** t2135: the line with the question went to the main session: the "main did not answer" term and the reminder count from this minute. @param {(typeof tells)[number]} m */
   const askSent = (m) => {
     const s = m.kind === 'wait' ? stallsOf()[m.id] : null;
     if (s && s.key === 'ask' && s.to === 'main' && s.sent === false) patchStalls({ [m.id]: { ...s, sent: true, told: Date.now() } });
   };
-  /** Поле Claude с рамкой (t2135) или null. @param {string} sid */
+  /** The Claude field with a frame (t2135) or null. @param {string} sid */
   const claudeField = async (sid) => {
     try { const r = await ctx.readTab(sid, 'ansi'); return claudeFieldOf(String(r && typeof r === 'object' && 'text' in r ? r.text : r || '')); } catch { return null; }
   };
-  /** Последняя строка программы, чей Enter вкладка не приняла (t2135): по ней своё застрявшее отличаем от набранного человеком. @type {Map<string, string>} */
+  /** The last program line whose Enter the tab did not accept (t2135): by it we tell our own stuck one from what the person typed. @type {Map<string, string>} */
   const lastLine = new Map();
   /**
-   * t2135: в поле главной текст. Своя застрявшая строка — жмём Enter. Текст человека не меняется TYPED_STILL_MS — откладываем его (Ctrl+S Claude Code),
-   * Claude сам вернёт черновик в поле, как только строка программы отправлена. Только поле Claude с рамкой и без уже отложенного черновика (второй Ctrl+S затёр бы его).
-   * Ответ — true: поле свободно, строку можно отправлять (m.stash — черновик отложен).
-   * @param {any} m строка очереди @param {any} t вкладка
+   * t2135: there is text in the main session field. Our own stuck line: we press Enter. The person text does not change for TYPED_STILL_MS: we set it aside (Ctrl+S of Claude Code),
+   * Claude itself returns the draft to the field as soon as the program line is sent. Only a Claude field with a frame and without an already set-aside draft (a second Ctrl+S would erase it).
+   * The answer is true: the field is free, the line can be sent (m.stash means the draft is set aside).
+   * @param {any} m a queue line @param {any} t a tab
    */
   const clearField = async (m, t) => {
     if (m.kind === 'ask' || m.noStash || t.kind !== 'claude') return false;
@@ -3286,7 +3286,7 @@ module.exports = (ctx) => {
     ctx.log(`${m.id}: вкладка ${m.from} не отложила текст по Ctrl+S — строка ждёт, пока поле опустеет`);
     return false;
   };
-  /** t2135: строка отправлена — черновик должен вернуться сам. Не вернулся, а поле пусто — Ctrl+S возвращает его. Метка бережёт его от сна вкладки. @param {string} sid @param {string} draft @param {string} id */
+  /** t2135: the line was sent: the draft should return by itself. If it did not return and the field is empty, Ctrl+S returns it. The mark protects it from the tab falling asleep. @param {string} sid @param {string} draft @param {string} id */
   const draftBack = async (sid, draft, id) => {
     let asked = false;
     for (const end = Date.now() + 15000; Date.now() < end && !stopped;) {
@@ -3294,15 +3294,15 @@ module.exports = (ctx) => {
       if (w && 'error' in w) ctx.log(`${id}: отметка черновика во вкладку ${sid} не ушла: ${oneLine(String(w.error), 120)}`);
       const f = await claudeField(sid);
       if (f && f.text === draft) { ctx.log(`${id}: черновик человека снова в поле вкладки ${sid}`); return; }
-      // Вернувшийся черновик первые секунды хода серый: поле читается пустым. Ctrl+S — только когда Claude пишет, что черновик ещё отложен.
+      // A returned draft is grey in the first seconds of the turn: the field is read as empty. Ctrl+S only when Claude says the draft is still set aside.
       if (f && f.text === '' && f.stashed && !asked) { asked = true; await ctx.writeTab(sid, '\x13'); }
       await new Promise((ok) => setTimeout(ok, 1000));
     }
     if (!stopped) ctx.log(`${id}: черновик человека в поле вкладки ${sid} за 15 с не увидел`);
   };
   /**
-   * Набранное во вкладке (t1395): сначала экран с цветами — серая подсказка Claude Code не набранное; цветов нет — простой текст, как раньше.
-   * t2135: поле Claude с рамкой — по рамке, целиком: typedOfAnsi смотрит 15 нижних рядов и не видит поле вверху экрана (после /clear, claude --resume).
+   * Typed in a tab (t1395): first the screen with colors: the grey hint of Claude Code is not typed; if there are no colors, plain text, as before.
+   * t2135: the Claude field with a frame: by the frame, whole: typedOfAnsi looks at the 15 bottom rows and does not see a field at the top of the screen (after /clear, claude --resume).
    * @param {string} sid
    */
   const typedIn = async (sid) => {
@@ -3311,9 +3311,9 @@ module.exports = (ctx) => {
     try { return typedOf(txt(await ctx.readTab(sid, 'text'))); } catch { return ''; }
   };
   /**
-   * Агент ждёт ответа на запрос разрешения или на вопрос с вариантами (t1606): в такую вкладку не пишем ничего, цифра или Enter выбрали бы пункт.
-   * Признак — состояние waiting. У Antigravity состояния нет, у него признак — меню на экране (agyAsks). Проверять раньше typedIn: строка меню «> 1. …» похожа на набранный текст.
-   * @param {any} t вкладка из свежего ctx.terminals()
+   * The agent waits for an answer to a permission request or to a question with options (t1606): we write nothing into such a tab, a digit or Enter would choose an item.
+   * The sign is the waiting state. Antigravity has no state, its sign is a menu on the screen (agyAsks). Check before typedIn: a menu line "> 1. …" looks like typed text.
+   * @param {any} t a tab from a fresh ctx.terminals()
    */
   const askOf = async (t) => {
     if (!t || t.alive === false) return false;
@@ -3321,19 +3321,19 @@ module.exports = (ctx) => {
     if (t.kind !== 'agent:antigravity') return false;
     try { const s = await ctx.readTab(t.sid, 'text'); return agyAsks(s && typeof s === 'object' && 'text' in s ? s.text : s); } catch { return false; }
   };
-  /** То же по номеру вкладки. @param {string} sid */
+  /** The same by tab number. @param {string} sid */
   const askOfSid = async (sid) => {
     try {
       const r = await ctx.terminals();
       return askOf(r && 'tabs' in r ? r.tabs.find((/** @type {any} */ x) => x.sid === sid) : null);
     } catch { return false; }
   };
-  /** Строки, ждущие ответа агенту на запрос (t1606): ключ → { at — начало ожидания, long — о долгом ожидании уже сказали }. @type {Map<any, { at: number, long: boolean }>} */
+  /** Lines waiting for the agent to answer a request (t1606): key → { at is the wait start, long means the long wait was already reported }. @type {Map<any, { at: number, long: boolean }>} */
   const askWait = new Map();
   /**
-   * Строка ждёт запроса: первая встреча — строка в журнал; дольше TELL_WAIT_MS — один раз журнал и уведомление, строка остаётся.
-   * Это же след для состояния, застрявшего в waiting без запроса на экране.
-   * @param {any} key @param {string} sid вкладка агента @param {string} what чья строка
+   * A line waits for a request: the first meeting is a journal line; longer than TELL_WAIT_MS: once a journal line and a notification, the line stays.
+   * It is also a trace for a state stuck in waiting without a request on the screen.
+   * @param {any} key @param {string} sid the agent tab @param {string} what whose line
    */
   const askHold = (key, sid, what) => {
     let w = askWait.get(key);
@@ -3348,30 +3348,30 @@ module.exports = (ctx) => {
     ctx.log(`${what}: вкладка ${sid} ждёт ответа на запрос дольше ${min} мин — строка остаётся в очереди. Запроса на экране нет — значит, состояние вкладки застряло`);
     if (typeof ctx.notify === 'function') ctx.notify({ sid, state: 'waiting', text: `[Роадмап] ${what}: строка ждёт дольше ${min} мин — агент не получил ответа на запрос. Ответьте в его вкладке` });
   };
-  /** Ожидание запроса кончилось. Ответ — было ли оно: тогда время для набранного текста считаем заново (t1606). @param {any} key */
+  /** The request wait ended. The answer is whether it was: then the time for typed text counts anew (t1606). @param {any} key */
   const askEnd = (key) => askWait.delete(key);
   /**
-   * Главные вкладки проекта (t1395): живые вкладки Claude, кроме вкладок агентов карт (запуски и счёт попыток) и заданий «Роадмапа» (составление, новая карта).
-   * @param {any[]} tabs @param {string} agent вкладка агента, о котором сообщение
+   * The main tabs of the project (t1395): live Claude tabs, except card agent tabs (launches and attempt count) and "Roadmap" task tabs (compose, new card).
+   * @param {any[]} tabs @param {string} agent the tab of the agent the message is about
    */
   const mainTabsOf = (tabs, agent) => {
     const busy = new Set([agent]);
     for (const v of [...Object.values(runsOf()), ...Object.values(pastOf())]) if (v && typeof v.sid === 'string') busy.add(v.sid);
     for (const bag of /** @type {const} */ (['compose', 'newcard'])) { const c = taskOf(bag); if (c) busy.add(c.sid); }
-    // t1408: вкладки «Итог агентом» (sums) тоже не главные; заголовок «f18 · итог фазы» — и после перезапуска, когда sums пуст.
+    // t1408: the "Result by agent" tabs (sums) are not main either; the title "f18 · phase result" (in Russian) also after a restart, when sums is empty.
     for (const s of sums.values()) busy.add(s.sid);
-    // Заголовок «t12 · …» — вкладка агента карты (run, wave) и без записи запуска: запись забыта, а вкладка жива. Скрытая (hidden, t1059) — не человека.
+    // The title "t12 · …" is a card agent tab (run, wave) even without a launch record: the record was forgotten, and the tab is alive. A hidden one (hidden, t1059) is not the person's.
     return tabs.filter((t) => t && t.kind === 'claude' && t.alive !== false && !t.hidden && !busy.has(t.sid)
       && !/^t\d+(\s|$)/.test(String(t.ownTitle || '')) && !/^f\d+ · итог фазы/.test(String(t.ownTitle || '')));
   };
   /**
-   * Строка сопутствующей не дошла до главной (t1514): запись сопутствующей хранит её в held (переживает перезапуск окна), уведомление Windows,
-   * а в саму сопутствующую — строка «главная не получила». Новая главная получит held при следующем tellFlush (compRelease).
+   * A companion line did not reach the main session (t1514): the companion record keeps it in held (survives a window restart), a Windows notification,
+   * and into the companion itself a line "the main session did not receive". A new main session will get held at the next tellFlush (compRelease).
    * @param {(typeof tells)[number]} m @param {string} text
    */
   const compHold = (m, text) => {
     const c = compOfSid(m.sid);
-    // t1989: запись отклонена — строка не сохранена, новая главная её не получит. Так и говорим, а не обещаем.
+    // t1989: the record was rejected: the line is not saved, a new main session will not get it. We say so, not promise.
     const kept = !!c && patchComps({ [c[0]]: { ...c[1], held: [...(Array.isArray(c[1].held) ? c[1].held : []), text].slice(-20) } });
     tellNotify(m, text, `главной вкладки нет — ${kept ? 'строка сопутствующей ждёт новую главную' : c ? `строка не сохранена (${REFUSED}), только в уведомлении` : 'строка сопутствующей только в уведомлении (записи сопутствующей нет)'}`);
     if (kept && !stopped) sendComps();
@@ -3379,9 +3379,9 @@ module.exports = (ctx) => {
       ? `[Роадмап] главная не получила строку: ${oneLine(text, 300)} — она уйдёт в новую главную, когда её отметят`
       : `[Роадмап] главная не получила строку: ${oneLine(text, 300)} — и сохранить её не удалось (${REFUSED}): в новую главную она не уйдёт, повтори её сам, когда главная будет`), at: Date.now() });
   };
-  /** Есть строки сопутствующих, ждущие главную (t1514). */
+  /** There are companion lines waiting for the main session (t1514). */
   const compHeldAny = () => Object.values(compsOf()).some((c) => Array.isArray(c.held) && c.held.length);
-  /** Главная снова есть — строки held в очередь к ней, записи чистые. @param {any} mt живая главная */
+  /** The main session is there again: held lines go into the queue to it, the records are clean. @param {any} mt the live main session */
   const compRelease = (mt) => {
     /** @type {Record<string, any>} */
     const ch = {};
@@ -3393,8 +3393,8 @@ module.exports = (ctx) => {
       const { held, ...rest } = c;
       ch[id] = rest;
     }
-    // t1989: сначала записать мешок без held, строки в очередь — только если записалось. Иначе held остаётся,
-    // и каждый tellFlush (сверка зовёт его, пока compHeldAny) отдавал бы главной те же строки снова.
+    // t1989: first write the bag without held, the lines into the queue only if it was written. Otherwise held stays,
+    // and every tellFlush (the check calls it while compHeldAny) would give the main session the same lines again.
     if (!out.length || !patchComps(ch)) return;
     for (const [id, c] of out) {
       for (const q of c.held) tells.push({ id: `comp-${id}`, kind: 'comp', sid: c.sid, from: mt.sid, q: String(q), at: Date.now() });
@@ -3412,7 +3412,7 @@ module.exports = (ctx) => {
         const mt0 = mk0 && r0 && 'tabs' in r0 ? composeTabOf(r0.tabs, mk0) : undefined;
         if (mt0 && mt0.alive !== false) compRelease(mt0);
       }
-      // t1606: вкладки, строки к которым сейчас ждут. Такую строку обходим: остальные вкладки получают свои, строки одной вкладки сохраняют порядок.
+      // t1606: tabs whose lines are waiting now. We skip such a line: the other tabs get theirs, the lines of one tab keep the order.
       /** @type {Set<string>} */
       const busy = new Set();
       /** @type {Set<string>} */
@@ -3422,17 +3422,17 @@ module.exports = (ctx) => {
         const drop = () => { tells.splice(i, 1); askEnd(m); };
         const text = await tellText(m);
         const r = await ctx.terminals();
-        // t1485: у окна есть вкладка с пометкой «Главная» — сообщение только в неё, любого агента, откуда бы карту ни запустили.
+        // t1485: the window has a tab with the "Main" mark: the message goes only into it, of any agent, wherever the card was launched from.
         const mk = taskOf('orch');
         const mt = mk && r && 'tabs' in r ? composeTabOf(r.tabs, mk) : undefined;
-        // t1514: главную закрыли или пометку сняли, пока строка ждала, — строку не выбрасываем: hold держит её до новой главной, уведомление и строка в саму сопутствующую.
+        // t1514: the main session was closed or the mark removed while the line waited: we do not throw the line away: hold keeps it until a new main session, a notification and a line into the companion itself.
         if (m.kind === 'comp' && !(mt && mt.alive !== false)) { drop(); compHold(m, text); continue; }
-        // t1488: вопрос в сопутствующую идёт в неё саму — мимо пометки «Главная» и поиска главной вкладки.
-        if (m.kind === 'ask') { /* from — вкладка сопутствующей */ } else if (mt && mt.alive !== false && mt.sid !== m.sid) {
+        // t1488: a question to a companion goes into it itself: bypassing the "Main" mark and the search for the main tab.
+        if (m.kind === 'ask') { /* from is the companion tab */ } else if (mt && mt.alive !== false && mt.sid !== m.sid) {
           if (m.from !== mt.sid) ctx.log(`${m.id}: сообщение в главную вкладку ${mt.sid} (${mt.kind})${m.from ? `, а не в источник ${m.from}` : ''}`);
           m.from = mt.sid;
         } else if (!m.from && r && 'tabs' in r) {
-          // t1395 (слово главной сессии 28.10): пометки нет, карту запустили кнопкой — сообщаем в главную вкладку проекта, если она одна.
+          // t1395 (the main session word of 28.10): no mark, the card was launched with the button: we report into the project main tab if there is one.
           const main = mainTabsOf(r.tabs, m.sid);
           if (main.length !== 1) { drop(); tellNotify(m, text, `карту запустили не командой, главных вкладок Claude ${main.length ? `${main.length}: ${main.map((x) => x.sid).join(', ')}` : 'нет'}`); continue; }
           m.from = main[0].sid;
@@ -3440,14 +3440,14 @@ module.exports = (ctx) => {
         }
         const t = m.from && r && 'tabs' in r ? r.tabs.find((/** @type {any} */ x) => x.sid === m.from) : null;
         if (!t) { drop(); tellNotify(m, text, m.from ? `вкладки-источника ${m.from} нет` : 'карту запустили не командой'); continue; }
-        // Раньше этой строки к той же вкладке уже ждёт другая — идём за ней, порядок не меняем.
-        // Вкладка в запросе — время идёт заново и у этой строки: иначе после ответа первая строка на экране покажется ей набранным текстом, а её старое время — ожиданием дольше TELL_WAIT_MS.
+        // Another line to the same tab is already waiting before this one: we go after it, the order is not changed.
+        // The tab is in a request: the time goes anew for this line too: otherwise after the answer the first line on the screen would look to it like typed text, and its old time like a wait longer than TELL_WAIT_MS.
         if (busy.has(m.from)) { if (asking.has(m.from)) m.at = Date.now(); i++; continue; }
-        // t1606: вкладка ждёт ответа на запрос — строка стоит, пока вкладка жива, и не выбрасывается по TELL_WAIT_MS. Запрос закрыли — время для набранного текста с этой минуты.
+        // t1606: the tab waits for an answer to a request: the line stands while the tab is alive, and is not thrown away by TELL_WAIT_MS. If the request is closed, the time for typed text counts from that minute.
         if (await askOf(t)) { m.hold = 'ask'; busy.add(m.from); asking.add(m.from); askHold(m, m.from, m.id); i++; continue; }
         if (askEnd(m)) m.at = Date.now();
-        // Человек набирает текст во вкладке-источнике — не вставляем в середину, ждём; набранное висит дольше TELL_WAIT_MS — уведомление.
-        // t2135: у спящей вкладки (процесса нет, pid 0) на экране старое поле: после claude --resume оно пустое — ввод разбудит.
+        // A person types text in the source tab: we do not insert into the middle, we wait; if typed text hangs longer than TELL_WAIT_MS: a notification.
+        // t2135: a sleeping tab (no process, pid 0) has an old field on the screen: after claude --resume it is empty: input will wake it.
         const typed = t.kind === 'claude' && t.pid === 0 ? '' : await typedIn(m.from);
         if (typed && !(await clearField(m, t))) {
           m.hold = 'typed';
@@ -3458,26 +3458,26 @@ module.exports = (ctx) => {
             continue;
           }
           if (Date.now() - m.at > TELL_WAIT_MS) { drop(); tellNotify(m, text, `во вкладке ${m.from} набран текст дольше ${TELL_WAIT_MS / 60000} мин`); continue; }
-          // t1389: начало набранного в журнал — по нему видно, текст это человека или подсказка Claude Code, которую typedOf не знает.
+          // t1389: the start of the typed text goes to the journal: by it we see whether it is the person text or a Claude Code hint that typedOf does not know.
           if (!m.held) { m.held = true; ctx.log(`${m.id}: во вкладке ${m.from} набран текст — сообщение подождёт (${typed.length} знаков: «${oneLine(typed, 40)}»)`); }
           busy.add(m.from);
           i++;
           continue;
         }
         drop();
-        // Одна строка и Enter отдельно (как Орка после вставки): Claude Code берёт ввод и посреди хода — в очередь сообщений.
-        // t1653: строка осталась в поле вместе с текстом человека — из очереди снята: после его Enter второй раз она не нужна. Сообщение одно, через tellNotify.
-        // t1654: окно закрыли в паузе — tellBye уже сказал человеку, что строка лежит без Enter. Здесь журнал о доставке не пишем, а уведомление после остановки не дойдёт.
+        // One line and Enter separately (like Orca after a paste): Claude Code takes input in the middle of a turn too: into the message queue.
+        // t1653: the line stayed in the field together with the person text: it is removed from the queue: after his Enter it is not needed a second time. One message, through tellNotify.
+        // t1654: the window was closed in the pause: tellBye already told the person the line lies without Enter. Here we do not write the delivery journal, and a notification will not arrive after the stop.
         const fail = await typeTo(m.from, text, true, !!m.stash);
         if (m.stash) {
           const draft = m.stash, from = m.from, id = m.id;
           if (!fail) { afterEnter(from, text, () => { void draftBack(from, draft, id); }); } else if (fail !== LEFT_CLOSED && fail !== TYPED_OVER) void draftBack(from, draft, id);
         }
         if (fail === LEFT_CLOSED) continue;
-        // t2135: неясная запись (строка могла дойти) — срок ответа тоже пошёл.
+        // t2135: an unclear write (the line could have arrived): the answer term has also started.
         if (!fail) afterEnter(m.from, text, () => askSent(m)); else if (unsureOf(fail)) askSent(m);
-        // t2021: неясная запись — строка могла дойти. tellNotify не зовём: он сказал бы «не приняла строку», поставил бы «некому сообщить»
-        // и отдал бы вопрос карты человеку как недошедший. Человеку — одно уведомление: исход неизвестен, текст строки, совет посмотреть вкладку.
+        // t2021: an unclear write: the line could have arrived. We do not call tellNotify: it would say "did not accept the line", set "nobody to tell"
+        // and give the card question to the person as undelivered. To the person one notification: the outcome is unknown, the line text, advice to look at the tab.
         if (unsureOf(fail)) {
           ctx.log(`${m.id}: во вкладку ${m.from}: ${oneLine(fail, 200)} — уведомление: «${oneLine(text, 200)}»`);
           if (typeof ctx.notify === 'function') ctx.notify({ sid: m.sid, state: m.kind !== 'done' ? 'waiting' : 'done', text: `[Роадмап] ${UNSURE} (вкладка ${m.from}). ${UNSURE_SAY}. Строка: «${oneLine(text, 300)}»` });
@@ -3492,43 +3492,43 @@ module.exports = (ctx) => {
     } catch (e) { ctx.log(`сообщения во вкладку: ${why(e)}`); } finally { telling = false; }
     if (tells.length && !stopped && !tellTimer) tellTimer = setTimeout(() => { tellTimer = null; tellFlush(); }, TELL_RETRY_MS);
   };
-  /** Поставить сообщение. @param {string} id @param {any} run @param {'wait' | 'done'} kind @param {any} c */
+  /** Queue a message. @param {string} id @param {any} run @param {'wait' | 'done'} kind @param {any} c */
   const tell = (id, run, kind, c, t) => {
-    // t1133: агент стоит на запросе разрешения, а не на вопросе — kind perm, q — инструмент и начало команды из хука.
+    // t1133: the agent stands on a permission request, not on a question: kind perm, q is the tool and the start of the command from the hook.
     const h = t && t.hook && t.hook.event === 'PermissionRequest' ? t.hook : null;
     if (h && kind === 'wait') kind = 'perm';
     const q = kind === 'perm' ? oneLine([h.tool, h.what].filter(Boolean).join(': '), 200) : kind === 'wait' ? questionOf(c) : oneLine(field(c, 'done').split('\n')[0], 300).replace(/^—$/, '');
     tells.push({ id, kind, sid: String(run.sid || ''), from: typeof run.from === 'string' ? run.from : '', q, at: Date.now() });
-    // t1526: вопрос ушёл главной — положение «ask» в мешок: не ответит за stall.remindMin, stallPoll напомнит один раз (statuses 'ждёт ответа' — как будет записан).
+    // t1526: the question went to the main session: the position "ask" goes into the bag: if it does not answer in stall.remindMin, stallPoll will remind once (statuses 'ждёт ответа' as it will be written).
     if (kind === 'wait') askMainMark(id, c);
   };
   /**
-   * t2019: to main — вопрос пока у главной: человеку ни уведомления, ни Telegram. Строка до главной не дошла — tellNotify переведёт его человеку.
-   * t2126: так же вопрос проверяющего (toHuman и повтор записи итога, gradeReput) — отметка одна на все три места.
-   * @param {string} id @param {any} c карта (ответы в ней — граница «главная ответила») или null
+   * t2019: to main: the question is still with the main session: no notification or Telegram to the person. If the line did not reach the main session, tellNotify will pass it to the person.
+   * t2126: the same for a checker question (toHuman and the result write repeat, gradeReput): one mark for all three places.
+   * @param {string} id @param {any} c the card (answers in it are the "main session answered" border) or null
    */
   const askMainMark = (id, c) => {
     const run0 = runsOf()[id];
     patchStalls({ [id]: { key: 'ask', to: 'main', sent: false, why: 'ждёт ответа', at: Date.now(), told: Date.now(), st: 'ждёт ответа', ans: c ? grader.answerSections(c.body).length : 0, run: run0 ? Number(run0.started) || 0 : 0 } });
   };
 
-  // ——— Вставшие карты (t1490–t1494): «карта не должна остановиться в тишине» ———
-  // Положение карты (stalls[проект][id] = { key, why, at, told, reminded, st, ans, run, until }) — в мешке: после переоткрытия окна то же положение не сообщается второй раз.
-  // События за STALL_GATHER_MS собираются в одну строку главной: «встали t1 (вкладка закрыта), t2 (лимит до 14:00)» (прожарка 31.10).
-  // Программа только сообщает: агента не останавливает, решает главная (orchestrator.md, «Вставшие карты»).
-  // Настройки мешка stall: { quietMin, remindMin, gatherSec, pollSec, mainAskMin, mainSendMin } — умолчания 10, половина mainAskMin, 60, 30, 10, 10; у карты порог тишины — поле шапки quiet: (минуты).
-  // t2128: remindMin не задан — напоминание главной вдвое короче срока, через который вопрос уходит человеку: главная успевает ответить до него.
+  // ——— Stuck cards (t1490–t1494): "a card must not stop in silence" ———
+  // A card position (stalls[project][id] = { key, why, at, told, reminded, st, ans, run, until }) is in the bag: after a window reopen the same position is not reported a second time.
+  // Events within STALL_GATHER_MS are gathered into one line to the main session: "stuck t1 (tab closed), t2 (limit until 14:00)" (shown in Russian) (roast of 31.10).
+  // The program only reports: it does not stop the agent, the main session decides (orchestrator.md, the section about stuck cards).
+  // The stall bag settings: { quietMin, remindMin, gatherSec, pollSec, mainAskMin, mainSendMin }: defaults 10, half of mainAskMin, 60, 30, 10, 10; a card quiet threshold is the header field quiet: (minutes).
+  // t2128: if remindMin is not set, the reminder to the main session is half as long as the term after which the question goes to the person: the main session has time to answer before it.
   const stallCfg = () => {
     const s = ctx.settings.get().stall || {};
     const n = (/** @type {any} */ v, /** @type {number} */ d) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);
     const mainAsk = n(s.mainAskMin, MAIN_ASK_MIN);
     return { quiet: n(s.quietMin, 10) * 60000, remind: n(s.remindMin, mainAsk / 2) * 60000, gather: n(s.gatherSec, 60) * 1000, poll: n(s.pollSec, 30) * 1000, mainAsk: mainAsk * 60000, send: n(s.mainSendMin, TELL_WAIT_MS / 60000) * 60000 };
   };
-  /** Порог тишины карты: поле quiet: в шапке (минуты), иначе настройка. @param {any} c */
+  /** The card quiet threshold: the quiet: field in the header (minutes), otherwise the setting. @param {any} c */
   const quietOf = (c) => { const v = Number(String((c && c.extra && c.extra.quiet) || '').replace(',', '.')); return Number.isFinite(v) && v > 0 ? v * 60000 : stallCfg().quiet; };
   /** @returns {Record<string, any>} */
   const stallsOf = () => { const s = ctx.settings.get(); const a = s.stalls && typeof s.stalls === 'object' ? s.stalls[key] : null; return a && typeof a === 'object' ? { ...a } : {}; };
-  /** @param {Record<string, any>} ch значение — запись, null — забыть */
+  /** @param {Record<string, any>} ch the value is a record, null means forget */
   const patchStalls = (ch) => {
     const s = ctx.settings.get();
     const all = { ...(s.stalls && typeof s.stalls === 'object' ? s.stalls : {}) };
@@ -3541,22 +3541,22 @@ module.exports = (ctx) => {
   const stallBuf = new Map();
   let stallTimer = /** @type {any} */ (null);
   /**
-   * Карта встала: положение sit (ключ), причина why — для строки главной. То же положение — ничего (одно сообщение на положение); новое — в буфер.
-   * c — карта: по её статусу, разделам ответа и запуску t1494 узнаёт реакцию главной. more — until у лимита.
+   * A card got stuck: the position sit (key), the reason why is for the main session line. The same position: nothing (one message per position); a new one goes into the buffer.
+   * c is the card: by its status, answer sections and launch, t1494 learns the main session reaction. more is until of the limit.
    * @param {string} id @param {string} sit @param {string} why @param {any} c @param {Record<string, any>} [more]
    */
   const stallNote = (id, sit, why, c, more = {}) => {
     const cur = stallsOf()[id];
     if (cur && cur.key === sit) return false;
     const run = runsOf()[id];
-    // t1989: положение не записалось — строку главной не ставим: без записи следующая проверка поставила бы её снова.
+    // t1989: the position was not written: we do not queue the line to the main session: without a record the next check would queue it again.
     if (!patchStalls({ [id]: { key: sit, why, at: Date.now(), st: c ? c.status : '', ans: c ? grader.answerSections(c.body).length : 0, run: run ? Number(run.started) || 0 : 0, ...more } })) return false;
     stallBuf.set(id, why);
     ctx.log(`${id}: карта встала — ${why}`);
     if (!stallTimer && !stopped) stallTimer = setTimeout(stallSend, stallCfg().gather);
     return true;
   };
-  /** Положение кончилось — забыть (следующее положение снова даст строку). @param {string} id @param {string} how */
+  /** The position ended: forget (the next position will give a line again). @param {string} id @param {string} how */
   const stallClear = (id, how) => {
     stallBuf.delete(id);
     if (!stallsOf()[id]) return;
@@ -3564,31 +3564,31 @@ module.exports = (ctx) => {
     if (telegram) telegram.close(key, id);
     ctx.log(`${id}: карта больше не стоит — ${how}`);
   };
-  /** Строка главной: kind stuck, q — готовый текст; sid — вкладка агента первой карты (уведомление Windows, если главной нет). @param {string[]} ids @param {string} text */
+  /** The main session line: kind stuck, q is the ready text; sid is the agent tab of the first card (a Windows notification if there is no main session). @param {string[]} ids @param {string} text */
   const stallPush = (ids, text) => {
     const run = runsOf()[ids[0]];
     tells.push({ id: ids.join(','), kind: 'stuck', sid: run ? String(run.sid || '') : '', from: '', q: prompt.defuseAt(text), at: Date.now() });
     tellFlush();
   };
   /**
-   * t2001: запись не прошла и после WRITE_RETRY_N повторов — одна строка человеку, как у gradeReput: в главную вкладку, главной нет — уведомление Windows.
-   * Отдельной строки журнала об отказе здесь нет: доставка (tellFlush) пишет в журнал саму строку, и на карту выходит одна строка в минуту.
-   * @param {string} id карта (у отпечатков экранов — «отпечатки») @param {string} sid вкладка агента для уведомления @param {string} text
+   * t2001: a write failed after WRITE_RETRY_N retries too: one line to the person, like gradeReput: into the main tab, if none, a Windows notification.
+   * There is no separate journal line about the refusal here: delivery (tellFlush) writes the line itself into the journal, and one line per minute comes out per card.
+   * @param {string} id the card (for screen fingerprints "fingerprints" in Russian) @param {string} sid the agent tab for the notification @param {string} text
    */
   const gaveUp = (id, sid, text) => {
     tells.push({ id, kind: 'stuck', sid, from: '', q: prompt.defuseAt(text), at: Date.now() });
     tellFlush();
   };
-  // ——— Проверяющий сломан (t1632): срочное не ждёт приёмки ———
-  /** Запись в файле для приёмки: when — hb.at записанной поломки, 0 — файла нет, -1 — ещё не сверяли. */
+  // ——— The checker is broken (t1632): the urgent does not wait for the acceptance ———
+  /** The file record for the acceptance: when is hb.at of the written breakage, 0 means no file, -1 means not checked yet. */
   let graderFileAt = -1;
-  /** Строка для человека (та же, что в окне: b.graderDown). @param {any} hb */
+  /** The line for the person (the same as in the window: b.graderDown). @param {any} hb */
   const graderHuman = (hb) => ({ at: hhmm(hb.at), min: Math.round(GRADE_PROBE_MS / 60000) });
-  /** Что уже сказано об этой поломке этому проекту: { at, how: 'main' | 'human', toast }. graderHealth общий на окна, у каждого проекта своя главная. */
+  /** What was already said about this breakage to this project: { at, how: 'main' | 'human', toast }. graderHealth is shared by windows, each project has its own main session. */
   const graderSaid = () => { const all = graderHealth.told || (graderHealth.told = {}); return all[project] || null; };
   const graderSay = (/** @type {any} */ v) => { const all = graderHealth.told || (graderHealth.told = {}); if (v) all[project] = v; else delete all[project]; };
   /**
-   * Запись для приёмки: accept работает без окна, а graderHealth живёт в памяти программы (как launch-fN.json, t1641). Поломка кончилась или программу перезапустили — файл убран.
+   * A record for the acceptance: accept works without a window, and graderHealth lives in program memory (like launch-fN.json, t1641). If the breakage ended or the program was restarted, the file is removed.
    * @param {any} hb
    */
   const graderRecord = (hb) => {
@@ -3600,7 +3600,7 @@ module.exports = (ctx) => {
       graderFileAt = at;
     } catch (e) { ctx.log(`проверяющий: запись для приёмки не обновлена: ${why(e)}`); }
   };
-  /** Главная сейчас есть: та же проверка, что в tellFlush. */
+  /** There is a main session now: the same check as in tellFlush. */
   const graderMainNow = async () => {
     const r = await ctx.terminals();
     if (!r || !('tabs' in r)) return false;
@@ -3609,7 +3609,7 @@ module.exports = (ctx) => {
     return !!(mt && mt.alive !== false) || mainTabsOf(r.tabs, '').length === 1;
   };
   /**
-   * Главной сказать не удалось: строка в окне и одно уведомление на поломку. Сообщение о том, что проверяющий снова работает, не дошло — неважно: строка в окне снята и так.
+   * The main session could not be told: a line in the window and one notification per breakage. A message that the checker works again did not arrive: it does not matter: the window line is removed anyway.
    * @param {string} because
    */
   const graderUntold = (because) => {
@@ -3622,7 +3622,7 @@ module.exports = (ctx) => {
     void sendSnapshot();
     if (!was.toast && typeof ctx.notify === 'function') ctx.notify({ sid: '', state: 'waiting', text });
   };
-  /** Сверка: зовут при поломке, при выздоровлении и по таймеру (другое окно могло сломать проверяющего, главная могла появиться). Строка на поломку — одна. */
+  /** The check: called on a breakage, on recovery and by a timer (another window could have broken the checker, a main session could have appeared). One line per breakage. */
   const graderTell = async () => {
     if (stopped) return;
     try {
@@ -3634,7 +3634,7 @@ module.exports = (ctx) => {
         graderSay(null);
         void sendSnapshot();
         if (said.how === 'main') {
-          // Строка о поломке ещё ждёт (в главной набран текст): сказать надо уже только о починке.
+          // The breakage line is still waiting (text typed in the main session): only the repair needs to be told now.
           for (let i = tells.length - 1; i >= 0; i--) if (tells[i].kind === 'grader') tells.splice(i, 1);
           tells.push({ id: GRADER_WARN, kind: 'grader', sid: '', from: '', q: tr('roadmap.tellGraderOk', '[Роадмап] проверяющий карт снова работает', {}), at: Date.now() });
           tellFlush();
@@ -3643,7 +3643,7 @@ module.exports = (ctx) => {
       }
       if (said && said.at === hb.at && said.how === 'main') return;
       if (tells.some((m) => m.kind === 'grader')) return;
-      // Главной не было: новая попытка, только когда она появилась, — иначе журнал и уведомление раз в stall.pollSec.
+      // There was no main session: a new attempt only when it appeared: otherwise the journal and notification once per stall.pollSec.
       if (said && said.at === hb.at && !(await graderMainNow())) return;
       if (graderHealth.broken !== hb || stopped) return;
       graderSay({ at: hb.at, how: 'main', toast: !!(said && said.at === hb.at && said.toast) });
@@ -3653,8 +3653,8 @@ module.exports = (ctx) => {
     } catch (e) { ctx.log(`проверяющий: сообщение главной: ${why(e)}`); }
   };
   /**
-   * Имя абзаца о вставших картах в CLAUDE.md проекта (t1813): CLAUDE.md собран из project-claude.<язык доски>.md, а сообщение — на языке окна.
-   * Имя берётся из того же файла (строка с «[Роадмап] встали»), так ссылка совпадает с абзацем у агента при любом сочетании языков.
+   * The name of the paragraph about stuck cards in the project CLAUDE.md (t1813): CLAUDE.md is assembled from project-claude.<board language>.md, and the message is in the window language.
+   * The name is taken from the same file (the line with the Russian "[Roadmap] stuck"), so the link matches the paragraph at the agent in any combination of languages.
    */
   const stuckPara = () => {
     const lang = board.boardLang(project);
@@ -3675,24 +3675,24 @@ module.exports = (ctx) => {
     /** @type {Record<string, any>} */
     const ch = {};
     const st = stallsOf();
-    // Вкладка пропала: строку демона «терминал … вышел, код N» он пишет чуть позже, чем плагин видит пропажу, — причину читаем заново к отправке.
+    // The tab vanished: the daemon line "terminal … exited, code N" is written by it a little later than the plugin sees the vanishing: we read the reason anew at send time.
     for (const e of list) if (st[e[0]] && st[e[0]].key === 'gone' && st[e[0]].sid) { e[1] = goneWhy(st[e[0]].sid); st[e[0]].why = e[1]; }
     for (const [id, w] of list) if (st[id]) ch[id] = { ...st[id], why: w, told: now };
     if (Object.keys(ch).length) patchStalls(ch);
     stallPush(list.map(([id]) => id), tr('roadmap.tellStuck', '[Роадмап] встали {list}. Что делать — абзац «{para}» в CLAUDE.md проекта', { para: stuckPara(), list: list.map(([id, w]) => `${id} (${oneLine(w, 160)})`).join(', ') }));
   };
   /**
-   * t1490: вкладки карты нет у демона. Причина — по файлу вкладок окна (tabs\<проект>.json папки данных программы): запись есть — окно держит вкладку
-   * «завершён», процесс вышел сам; записи нет — вкладку закрыли (крестик, «Остановить», «стоп» волны — всё это человек). Код выхода — строка демона
-   * «терминал <sid> вышел, код N» в logs\daemon.log. Событие exit до плагина не доходит (terminals.js раздаёт его только окнам), поэтому — файлы.
-   * Папка данных не та (подставное ядро без plugins-data) — общая причина без кода. @param {string} sid
+   * t1490: the card tab is not at the daemon. The reason is by the window tab file (tabs\<project>.json of the program data folder): if there is a record, the window holds the tab
+   * "finished", the process exited itself; if there is no record, the tab was closed (the cross, "Stop", wave "stop": all of it is a person). The exit code is the daemon line
+   * "terminal <sid> exited, code N" (in Russian) in logs\daemon.log. The exit event does not reach the plugin (terminals.js gives it only to windows), so files.
+   * The data folder is not the right one (a stub core without plugins-data): a general reason without a code. @param {string} sid
    */
   const goneWhy = (sid) => {
     const base = path.basename(path.dirname(ctx.dataDir || '')) === 'plugins-data' ? path.resolve(ctx.dataDir, '..', '..') : '';
     const pid = ctx.project && ctx.project.id ? String(ctx.project.id) : '';
     /** @type {boolean | null} */
     let inWin = null;
-    if (base && pid) try { const j = JSON.parse(fs.readFileSync(path.join(base, 'tabs', `${pid}.json`), 'utf8')); if (j && Array.isArray(j.tabs)) inWin = j.tabs.some((/** @type {any} */ t) => t && t.sid === sid); } catch { /* файла нет — не знаем */ }
+    if (base && pid) try { const j = JSON.parse(fs.readFileSync(path.join(base, 'tabs', `${pid}.json`), 'utf8')); if (j && Array.isArray(j.tabs)) inWin = j.tabs.some((/** @type {any} */ t) => t && t.sid === sid); } catch { /* no file: we do not know */ }
     let code = '';
     if (base && inWin !== false) {
       try {
@@ -3703,32 +3703,32 @@ module.exports = (ctx) => {
         try { fs.readSync(fd, buf, 0, len, size - len); } finally { fs.closeSync(fd); }
         const all = [...buf.toString('utf8').matchAll(new RegExp(`терминал ${sid.replace(/[^\w-]/g, '')} вышел, код (-?\\d+)`, 'g'))];
         if (all.length) code = all[all.length - 1][1];
-      } catch { /* журнала нет — без кода */ }
+      } catch { /* no journal: without a code */ }
     }
     if (inWin === true) return code ? tr('roadmap.goneExit', 'процесс агента вышел, код {code}', { code }) : tr('roadmap.goneExitNoCode', 'процесс агента вышел', {});
     if (inWin === false) return tr('roadmap.goneHuman', 'вкладка закрыта, закрыл человек', {});
     return code ? tr('roadmap.goneAnyCode', 'вкладка закрыта или процесс вышел, код {code}', { code }) : tr('roadmap.goneAny', 'вкладка закрыта или процесс вышел', {});
   };
-  /** Папка данных программы (над plugins-data) или '' у подставного ядра. */
+  /** The program data folder (above plugins-data) or '' for a stub core. */
   const appDir = () => (path.basename(path.dirname(ctx.dataDir || '')) === 'plugins-data' ? path.resolve(ctx.dataDir, '..', '..') : '');
   /**
-   * t1491: отпечаток экрана без того, что меняется само: строка спиннера и таймера Claude Code («✻ Thinking… (12s · esc to interrupt)»),
-   * строка «Working (12s • esc to interrupt)» Codex, числа в нижних строках (строка состояния: время, токены, проценты).
+   * t1491: a screen fingerprint without what changes by itself: the Claude Code spinner and timer line ("✻ Thinking… (12s · esc to interrupt)"),
+   * the Codex line "Working (12s • esc to interrupt)", numbers in the bottom lines (the status line: time, tokens, percents).
    * @param {string} scr
    */
   const screenSig = (scr) => {
     const ls = String(scr || '').split('\n').map((l) => l.trimEnd())
       .filter((l) => l.trim() && !/esc to (interrupt|cancel)|^\s*[✻✶✳✢✽·*⏺◐◓◑◒⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏•]\s*\S+…/i.test(l));
     const tail = ls.length - 6;
-    // t1532: хэш, а не текст — отпечатки переживают закрытие окна в мешке, экран целиком туда не кладём.
+    // t1532: a hash, not text: fingerprints survive window closing in the bag, we do not put the whole screen there.
     return require('crypto').createHash('sha1').update(ls.map((l, i) => (i >= tail ? l.replace(/\d+/g, '#') : l)).join('\n')).digest('hex');
   };
-  /** Строка ошибки (английская и русская), по которой ищется повтор по кругу. */
+  /** An error line (English and Russian) by which a repeat in a circle is looked for. */
   const ERR_LINE = /\b(error|failed|failure|exception|ECONN\w*|ETIMEDOUT|overloaded|rate limit|retrying)\b|ошибк/i;
   /**
-   * Строка ошибки, которая в хвосте экрана (40 непустых строк) стоит три раза и больше — числа не в счёт («attempt 3/10»),
-   * и последний её повтор — среди 8 нижних строк: агент всё ещё в этом круге, а не работает дальше под старым выводом тестов.
-   * Ответ — { line, n } (n — сколько повторов) или null. @param {string} scr
+   * An error line that stands three times or more in the screen tail (40 non-empty lines): numbers do not count ("attempt 3/10"),
+   * and its last repeat is among the 8 bottom lines: the agent is still in this circle, not working on under the old test output.
+   * The answer is { line, n } (n is how many repeats) or null. @param {string} scr
    */
   const errLoopOf = (scr) => {
     const ls = String(scr || '').split('\n').map((l) => l.trim()).filter(Boolean).slice(-40).map((l) => l.replace(/\d+/g, '#'));
@@ -3739,7 +3739,7 @@ module.exports = (ctx) => {
     for (const [l, k] of n) if (k >= 3 && ls.slice(-8).includes(l) && (!best || k > (n.get(best) || 0))) best = l;
     return best ? { line: best, n: n.get(best) || 0 } : null;
   };
-  /** Время сброса из строки лимита: «resets 2:40am», «try again at 7:19 PM». Не разобрано — 0. @param {string} line @param {number} now */
+  /** The reset time from a limit line: "resets 2:40am", "try again at 7:19 PM". If not parsed, 0. @param {string} line @param {number} now */
   const resetAt = (line, now) => {
     const m = /(?:resets|try again at)\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i.exec(String(line || ''));
     if (!m) return 0;
@@ -3751,9 +3751,9 @@ module.exports = (ctx) => {
     return d.getTime();
   };
   /**
-   * t1491: лимит подписки у агента вкладки. Экран: строка лимита в нижних 15 строках — те же начала, что узнаёт grader.limitOf (d561), знак «■» Codex впереди не мешает.
-   * Файлы лимитов программы (claude-rate-limits.json, codex-rate-limits.json — их пишут claude-limits.js и codex-limits.js): окно с 100 % и сбросом впереди.
-   * Ответ — { until, line } или null. @param {string} scr @param {string} kind
+   * t1491: the subscription limit of a tab agent. The screen: a limit line in the bottom 15 lines: the same starts that grader.limitOf (d561) recognizes, the Codex "■" mark in front does not interfere.
+   * The program limit files (claude-rate-limits.json, codex-rate-limits.json: written by claude-limits.js and codex-limits.js): a window with 100% and a reset ahead.
+   * The answer is { until, line } or null. @param {string} scr @param {string} kind
    */
   const limitOfTab = (scr, kind) => {
     const now = Date.now();
@@ -3769,14 +3769,14 @@ module.exports = (ctx) => {
         const at = Number(w && w.resets_at) * 1000;
         if (w && Number(w.used_percentage) >= 100 && at > now) return { until: at, line: `${file}: 100%` };
       }
-    } catch { /* файла нет — лимит неизвестен */ }
+    } catch { /* no file: the limit is unknown */ }
     return null;
   };
-  /** Экран вкладки карты: отпечаток и с какого времени он тот же; прошлая строка ошибки по кругу и число её повторов. @type {Map<string, { sig: string, at: number, err: string, errN?: number }>} */
+  /** A card tab screen: the fingerprint and since when it is the same; the last circular error line and the number of its repeats. @type {Map<string, { sig: string, at: number, err: string, errN?: number }>} */
   const screens = new Map();
-  // t1861: отпечатки экранов — в своём маленьком файле проекта в папке данных плагина (stall-screens\<sha1 пути>.json), а не в мешке настроек:
-  // запись мешка — settings.json целиком, apply всем окнам и подписчики, а опрос пишет отпечатки каждые 30 с, пока идёт агент.
-  // Файл: { key, _saved, screens: { sid: { sig, at, err, errN } } }; пишется атомарно (временный файл и rename).
+  // t1861: screen fingerprints are in their own small project file in the plugin data folder (stall-screens\<sha1 of the path>.json), not in the settings bag:
+  // a bag write is the whole settings.json, an apply to all windows and subscribers, while the poll writes fingerprints every 30 s while an agent works.
+  // The file: { key, _saved, screens: { sid: { sig, at, err, errN } } }; written atomically (a temporary file and rename).
   const screensDir = path.join(ctx.dataDir || '', 'stall-screens');
   const screensFileOf = (/** @type {string} */ k) => path.join(screensDir, `${require('crypto').createHash('sha1').update(k).digest('hex').slice(0, 16)}.json`);
   const screensFile = screensFileOf(key);
@@ -3786,19 +3786,19 @@ module.exports = (ctx) => {
     const tmp = `${file}.${process.pid}.tmp`;
     try { fs.writeFileSync(tmp, JSON.stringify(data)); fs.renameSync(tmp, file); } catch (e) { try { fs.unlinkSync(tmp); } catch {} throw e; }
   };
-  /** @param {any} o записи вкладок → screens */
+  /** @param {any} o tab records → screens */
   const takeScreens = (o) => {
     if (!o || typeof o !== 'object') return;
     for (const [sid, v] of Object.entries(o)) if (sid !== '_saved' && v && typeof v.sig === 'string' && Number(v.at) > 0) screens.set(sid, { sig: v.sig, at: Number(v.at), err: String(v.err || ''), errN: Number(v.errN) || 0 });
   };
-  /** Когда запись проекта сохраняли: _saved, у старой записи мешка без _saved (t1532) — самый свежий отпечаток. @param {any} v */
+  /** When the project record was saved: _saved; for an old bag record without _saved (t1532) the freshest fingerprint. @param {any} v */
   const savedAt = (v) => (v && typeof v === 'object' ? (Number(v._saved) || Math.max(0, ...Object.values(v.screens && typeof v.screens === 'object' ? v.screens : v).map((x) => Number(x && x.at) || 0))) : 0);
-  // t1532: окно закрывали — отпечатки, сохранённые stop() или опросом убитого окна (t1534), берём обратно: тишина за время закрытия засчитывается.
+  // t1532: the window was closed: fingerprints saved by stop() or by the poll of a killed window (t1534) we take back: silence during the closing is counted.
   try {
     const j = JSON.parse(fs.readFileSync(screensFile, 'utf8'));
     if (j && j.key === key) takeScreens(j.screens);
   } catch (e) { if (!e || /** @type {any} */ (e).code !== 'ENOENT') ctx.log(`вставшие карты: отпечатки экранов не прочитаны: ${why(e)}`); }
-  // t1861: старый мешок stallScreens в настройках — переносим один раз: каждый проект в свой файл (свой файл уже есть — он новее), ключ из настроек убираем.
+  // t1861: the old stallScreens bag in settings: we move it once: each project into its own file (if the own file exists, it is newer), the key is removed from settings.
   try {
     const s = ctx.settings.get();
     if (s && s.stallScreens !== undefined) {
@@ -3813,27 +3813,27 @@ module.exports = (ctx) => {
       }
       const rest = { ...s };
       delete rest.stallScreens;
-      // t1989: ключ не убран (отказ записи) — файлы проектов уже есть, следующий запуск окна попробует убрать его снова.
+      // t1989: the key was not removed (a write refusal): the project files already exist, the next window start will try to remove it again.
       if (put(rest)) ctx.log(`вставшие карты: отпечатки экранов перенесены из настроек в ${screensDir} (проектов ${Object.keys(bag).length})`);
       else ctx.log(`вставшие карты: отпечатки экранов записаны в ${screensDir}, но старый ключ из настроек не убран — запись отклонена`);
     }
   } catch (e) { ctx.log(`вставшие карты: отпечатки экранов из настроек не перенесены: ${why(e)}`); }
-  /** Что последним записали в свой файл (t1534): тот же текст заново не пишем. Когда последний раз чистили чужие старые файлы. */
+  /** What was last written into the own file (t1534): the same text is not written again. When foreign old files were last cleaned. */
   let screensSaved = '';
   let screensPruned = 0;
   /**
-   * t2001: отказы записи файла отпечатков подряд, срок следующей попытки и последняя ошибка. screensSaved ставится только после записи:
-   * прежде он стоял до записи, и те же отпечатки больше не писались. Опрос идёт раз в stall.pollSec — без срока каждый опрос писал бы снова и строку в журнал.
-   * После WRITE_RETRY_N повторов — строка человеку, до перезапуска окна опрос файл не пишет; stop() пробует всё равно — последний шанс.
+   * t2001: consecutive write refusals of the fingerprint file, the next attempt term and the last error. screensSaved is set only after the write:
+   * before, it stood before the write, and the same fingerprints were no longer written. The poll goes once per stall.pollSec: without a term every poll would write again and a journal line.
+   * After WRITE_RETRY_N retries a line to the person; until the window restart the poll does not write the file; stop() tries anyway: the last chance.
    */
   let screensFails = 0;
   let screensNext = 0;
   let screensQuit = false;
   /**
-   * t1534: отпечатки экранов — в свой файл по ходу опроса, не только в stop(): окно убили или оно упало — stop() не зовётся,
-   * а следующий экземпляр всё равно засчитает тишину и главная получит строку о вставшей карте. _saved — когда записали:
-   * файлы проектов, которые не сохранялись больше суток (проект больше не открывают), удаляются — проверка раз в час.
-   * @param {boolean} [force] писать, даже если отпечатки не менялись (stop())
+   * t1534: screen fingerprints go to their own file during the poll, not only in stop(): if the window was killed or crashed, stop() is not called,
+   * and the next instance still counts the silence and the main session gets a line about a stuck card. _saved is when written:
+   * project files not saved for more than a day (the project is no longer opened) are deleted: a check once per hour.
+   * @param {boolean} [force] write even if fingerprints did not change (stop())
    */
   const saveScreens = (force) => {
     try {
@@ -3842,14 +3842,14 @@ module.exports = (ctx) => {
         screensPruned = now;
         /** @type {string[]} */
         let names = [];
-        try { names = fs.readdirSync(screensDir); } catch { /* папки ещё нет */ }
+        try { names = fs.readdirSync(screensDir); } catch { /* no folder yet */ }
         for (const n of names) {
           const f = path.join(screensDir, n);
           if (f === screensFile) continue;
           if (n.endsWith('.tmp')) { try { if (now - fs.statSync(f).mtimeMs > 3600000) fs.unlinkSync(f); } catch {} continue; }
           if (!n.endsWith('.json')) continue;
           let at = 0;
-          try { at = savedAt(JSON.parse(fs.readFileSync(f, 'utf8'))); } catch { /* испорчен — по времени файла */ try { at = fs.statSync(f).mtimeMs; } catch {} }
+          try { at = savedAt(JSON.parse(fs.readFileSync(f, 'utf8'))); } catch { /* corrupt: by the file time */ try { at = fs.statSync(f).mtimeMs; } catch {} }
           if (now - at > 24 * 3600000) { try { fs.unlinkSync(f); } catch {} }
         }
       }
@@ -3859,13 +3859,13 @@ module.exports = (ctx) => {
       if (!force && (screensQuit || now < screensNext)) return;
       try {
         if (screens.size) writeScreensFile(screensFile, { key, _saved: now, screens: mine });
-        // t2001: файла нет — то, что нужно; другая ошибка (занят, нет прав) — отказ: старые отпечатки остались бы в файле.
+        // t2001: no file is what is needed; another error (busy, no rights) is a refusal: old fingerprints would stay in the file.
         else { try { fs.unlinkSync(screensFile); } catch (e) { if (!e || /** @type {any} */ (e).code !== 'ENOENT') throw e; } }
       } catch (e) {
         const reason = why(e);
         if (force) { ctx.log(`вставшие карты: отпечатки экранов не сохранены при закрытии окна: ${reason}`); return; }
         screensFails++;
-        // Срок — от отказа, а не от now до записи: время отказа плавает, и строки журнала шли бы чаще раза в минуту (как у checked:).
+        // The term is from the refusal, not from now before the write: the refusal time floats, and journal lines would go more often than once a minute (like checked:).
         screensNext = Date.now() + WRITE_RETRY_MS;
         if (screensFails <= WRITE_RETRY_N) { ctx.log(`вставшие карты: отпечатки экранов не сохранены: ${reason}; ${retryTail(screensFails)}`); return; }
         screensQuit = true;
@@ -3879,23 +3879,23 @@ module.exports = (ctx) => {
       screensSaved = text;
     } catch (e) { ctx.log(`вставшие карты: отпечатки экранов не сохранены: ${why(e)}`); }
   };
-  /** Карта → до какого времени экран не судим: главная отреагировала, агенту дан новый порог тишины (t1494). @type {Map<string, number>} */
+  /** Card → until what time the screen is not judged: the main session reacted, the agent was given a new quiet threshold (t1494). @type {Map<string, number>} */
   const calm = new Map();
   let polling = false;
   /**
-   * t1497: в Kermach не отреагировали за «минуты до дубля» (настройка Telegram) — то же напоминание уходит в группу Telegram, одно на положение (tg).
-   * Главной вкладки нет совсем (ни пометки «Главная», ни главной вкладки Claude) — сразу. Telegram не настроен: главной нет — значок у карты и уведомление
-   * Windows один раз (tgWarn), главная есть — ничего. Отреагировали раньше — stallClear снимает положение, сообщение не уходит.
-   * t2001: отметка tg — только когда сообщение ушло. До отправки в мешок пишется попытка (tgNext — раньше этого срока не шлём): мешок её не принял —
-   * не шлём (t1989), иначе каждый опрос слал бы снова. Не ушло — tgFails и повтор через WRITE_RETRY_MS; после WRITE_RETRY_N повторов — tg (больше не пробуем)
-   * и строка человеку. Пока запрос идёт, опрос второе сообщение не шлёт (tgSending).
+   * t1497: if Kermach did not react within "minutes before a duplicate" (a Telegram setting), the same reminder goes to the Telegram group, one per position (tg).
+   * If there is no main tab at all (neither a "Main" mark nor a main Claude tab): at once. If Telegram is not configured: if there is no main session, an icon at the card and a Windows notification
+   * once (tgWarn), if there is a main session, nothing. If it reacted earlier, stallClear removes the position, the message does not go.
+   * t2001: the tg mark is only when the message went. Before sending, an attempt is written into the bag (tgNext: we do not send earlier than this term): if the bag did not accept it,
+   * we do not send (t1989), otherwise every poll would send again. If it did not go: tgFails and a retry after WRITE_RETRY_MS; after WRITE_RETRY_N retries: tg (we no longer try)
+   * and a line to the person. While a request is going, the poll does not send a second message (tgSending).
    * @param {string} id @param {any} s положение @param {any} c карта @param {any[]} tabs @param {number} now
    */
   const tgDue = (id, s, c, tabs, now) => {
     if (!telegram || stopped || tgSending.has(id) || now < Number(s.tgNext)) return;
     const mk = taskOf('orch');
     const mt = mk ? composeTabOf(tabs, mk) : undefined;
-    // t2019: вопрос у главной — в Telegram не шлём. Перешёл человеку (to: human) — сразу, как без главной.
+    // t2019: the question is with the main session: we do not send to Telegram. If it passed to the person (to: human): at once, as without a main session.
     if (s.key === 'ask' && s.to === 'main') return;
     const toHuman = s.key === 'ask' && s.to === 'human';
     const noMain = toHuman || (!(mt && mt.alive !== false) && !mainTabsOf(tabs, '').length);
@@ -3910,7 +3910,7 @@ module.exports = (ctx) => {
       return;
     }
     if (!noMain && now < Number(s.told) + telegram.dupMs()) return;
-    // t2176: статус «ждёт ответа» без вопроса в карте («отвечать сейчас не нужно») — человеку в Telegram ничего; отметка tg — одна строка журнала на положение.
+    // t2176: the status "waits for an answer" without a question in the card ("no need to answer now", in Russian): nothing to the person in Telegram; the tg mark is one journal line per position.
     if (s.key === 'ask' && c && !asksOf(c)) {
       if (patchStalls({ [id]: { ...s, tg: now } })) ctx.log(`${id}: в Telegram не шлём — в карте нет вопроса, на который ждут ответа`);
       return;
@@ -3920,11 +3920,11 @@ module.exports = (ctx) => {
     if (!patchStalls({ [id]: { ...s, tgNext: now + WRITE_RETRY_MS } })) return;
     const whyNow = toHuman ? `вопрос человеку — ${s.toWhy || 'главная передала'}` : noMain ? 'главной вкладки нет' : `реакции в Kermach нет ${telegram.dupMs() >= 60000 ? `${Math.round(telegram.dupMs() / 60000)} мин` : `${Math.round(telegram.dupMs() / 1000)} с`}`;
     tgSending.add(id);
-    /** Ответ отправки: строка в журнал одна на попытку, после неё — отметка. @param {boolean} ok @param {string} err */
+    /** The send answer: one journal line per attempt, then the mark. @param {boolean} ok @param {string} err */
     const done = (ok, err) => {
       tgSending.delete(id);
       const t = Date.now();
-      // Положение перечитываем: пока шёл запрос, его могли снять (stallClear) или сменить — старым s запись воскресила бы его или затёрла reminded.
+      // We reread the position: while the request went, it could have been removed (stallClear) or changed: with the old s the write would resurrect it or erase reminded.
       const cur = stallsOf()[id];
       const same = cur && cur.key === s.key && Number(cur.at) === Number(s.at);
       const fails = (same ? Number(cur.tgFails) || 0 : 0) + (ok ? 0 : 1);
@@ -3944,31 +3944,31 @@ module.exports = (ctx) => {
       gaveUp(id, run ? String(run.sid || '') : '', tr('roadmap.tgUnsent', '[Роадмап] {id}: напоминание в Telegram не ушло — {why}. Программа пробовала {n} раз и больше не пробует. Само напоминание: {text}',
         { id, why: oneLine(err, 200), n: WRITE_RETRY_N + 1, text: oneLine(text, 300) }));
     };
-    // t2176: вопрос — блок для человека и варианты (askOf); «необратимое / прод» — по всему вопросу с блоком и вариантами, не по первой строке.
+    // t2176: the question is a block for the person and options (askOf); "irreversible / prod" is by the whole question with the block and options, not by the first line.
     const ask = s.key === 'ask' ? (c && typeof telegram.askOf === 'function' ? telegram.askOf(c.body) : { human: '', opts: [], whole: '' }) : null;
     const irrev = ask ? telegram.irreversible(`${ask.whole}\n${q}`) : false;
     telegram.send({ project: key, name: path.basename(project) || project, card: id, text, irrev, ...(ask ? { ask: true, human: ask.human, opts: ask.opts } : {}) })
       .then((r) => done(!!(r && r.ok), String((r && r.error) || 'нет ответа')), (e) => done(false, why(e)));
   };
-  /** t2001: напоминания в Telegram, запрос которых сейчас идёт. @type {Set<string>} */
+  /** t2001: Telegram reminders whose request is going now. @type {Set<string>} */
   const tgSending = new Set();
   /**
-   * Опрос вставших карт (t1491, t1492, t1494) раз в stall.pollSec: вкладки карт «в работе» — тишина, ошибка по кругу, лимит;
-   * волны — сверка (зависимость встала, t1492); напоминания главной (t1494). Нет запусков и положений — ничего не читаем.
+   * The poll of stuck cards (t1491, t1492, t1494) once per stall.pollSec: tabs of "in work" cards: silence, a circular error, a limit;
+   * waves: the check (a dependency got stuck, t1492); reminders to the main session (t1494). If there are no launches and positions, we read nothing.
    */
   const stallPoll = async () => {
     if (stopped || polling) return;
-    // t1500: фазу включили в «сама» командой при закрытой панели — слежение за доской нужно, чтобы «готово» дошло до проверяющего.
+    // t1500: a phase was switched into "solo" by a command with the panel closed: the board watch is needed so "done" reaches the checker.
     if (!watcher && await soloOnDisk()) { startWatch(); sync(); }
     if (!Object.keys(runsOf()).length && !Object.keys(stallsOf()).length && !active().length) { screens.clear(); return; }
     polling = true;
     try {
-      // Волны идут — сверка: в pump зависимость «ждёт ответа» дольше порога (t1492) видна только по времени.
+      // Waves are going: the check: in pump a dependency "waits for an answer" longer than the threshold (t1492) is visible only by time.
       if (active().length) await sync();
       const r = await ctx.terminals();
       termsSeen(r, 'вставшие карты');
       if (stopped || !r || 'error' in r) return;
-      // t1985: доска — по прогреву, как в sync. Без него сразу после запуска read() читал 2300 файлов синхронно: главный поток стоял 20 с (hang 16.11 11:54:53).
+      // t1985: the board by the warm-up, as in sync. Without it right after the start read() read 2300 files synchronously: the main thread stood 20 s (hang 16.11 11:54:53).
       await board.prime(project, { fresh: true });
       if (stopped) return;
       const b = board.read(project, { primed: true });
@@ -3979,8 +3979,8 @@ module.exports = (ctx) => {
       const now = Date.now();
       /** @type {Set<string>} */
       const seen = new Set();
-      // t1494: главной сообщили, а она не отреагировала за stall.remindMin — напоминание, одно на положение.
-      // Реакция: статус карты сменился, в карте новый раздел ответа, карту запустили снова. «kermach main tell» главная сама себе не шлёт (mainCli отказывает ей).
+      // t1494: the main session was told and did not react within stall.remindMin: a reminder, one per position.
+      // A reaction: the card status changed, a new answer section in the card, the card was launched again. The main session does not send "kermach main tell" to itself (mainCli refuses it).
       /** @type {string[]} */
       const late = [];
       for (const [id, s] of Object.entries(st)) {
@@ -3989,10 +3989,10 @@ module.exports = (ctx) => {
         const run = runs[id];
         const reacted = !c || c.status !== s.st || grader.answerSections(c.body).length > Number(s.ans || 0) || (run && Number(run.started) > Number(s.run || 0) && !run.gone);
         if (reacted) { if (c) calm.set(id, now + quietOf(c)); stallClear(id, !c ? 'карты нет' : c.status !== s.st ? `статус ${s.st} → ${c.status}` : 'главная ответила или перезапустила'); continue; }
-        // t2019: вопрос у главной — человеку, когда главной нет или она молчит дольше stall.mainAsk. Один раз: askHuman ставит to: human.
+        // t2019: the question is with the main session: to the person when there is no main session or it is silent longer than stall.mainAsk. Once: askHuman sets to: human.
         if (s.key === 'ask' && s.to === 'main') {
           const lim = stallCfg().mainAsk;
-          // t2135: строка ещё не доставлена — главная не молчит, её срок не идёт. Предел доставки свой (stall.mainSendMin); запас 30 с — чтобы раньше сказала tellFlush.
+          // t2135: the line is not delivered yet: the main session is not silent, its term does not go. The delivery limit is its own (stall.mainSendMin); a margin of 30 s so tellFlush says it earlier.
           const held = s.sent === false ? tells.find((x) => x.id === id && x.kind === 'wait') : null;
           const how = !mainLive(r.tabs) ? 'главной сессии нет' : s.sent === false ? (now >= Number(s.at) + stallCfg().send + 30000 ? unsentWhy(held ? held.hold || '' : '') : '') : now >= Number(s.told) + lim ? `главная не ответила ${lim >= 60000 ? `${Math.round(lim / 60000)} мин` : `${Math.round(lim / 1000)} с`}` : '';
           if (how && askHuman(id, how, true)) { const s2 = stallsOf()[id]; if (s2 && !s2.tg) tgDue(id, s2, c, r.tabs, now); }
@@ -4006,10 +4006,10 @@ module.exports = (ctx) => {
         /** @type {Record<string, any>} */
         const ch = {};
         for (const id of late) if (cur[id]) ch[id] = { ...cur[id], reminded: now };
-        // t1989: отметка «напомнили» не записалась — не напоминаем: иначе напоминание на каждом опросе.
+        // t1989: the "reminded" mark was not written: we do not remind: otherwise a reminder at every poll.
         if (!patchStalls(ch)) late.length = 0;
         const n = String(Math.round(stallCfg().remind / 60000));
-        // t1526: карты с вопросом без ответа (key ask) — своя строка: «tN ждёт ответа», остальные — как раньше.
+        // t1526: cards with a question without an answer (key ask) have their own line: "tN waits for an answer" (in Russian), the others as before.
         const asks = late.filter((id) => cur[id] && cur[id].key === 'ask'), rest = late.filter((id) => !asks.includes(id));
         if (asks.length) {
           ctx.log(`${asks.join(',')}: напоминание главной — вопрос без ответа`);
@@ -4025,7 +4025,7 @@ module.exports = (ctx) => {
         if (run.gone) continue;
         const c = b.cards.find((x) => x.id === id);
         if (!c || (c.status !== 'в работе' && c.status !== 'ждёт ответа')) continue;
-        // Пачка (t703): вкладка одна — смотрим её один раз, за текущую карту (первая «в работе» этой вкладки).
+        // A batch (t703): one tab: we look at it once, for the current card (the first "in work" of this tab).
         if (Array.isArray(run.batch)) { const cur = run.batch.find((/** @type {string} */ x) => { const m = runs[x], cx = b.cards.find((y) => y.id === x); return m && m.sid === run.sid && !m.gone && cx && cx.status === 'в работе'; }); if (cur !== id) continue; }
         const t = runTabOf(r.tabs, run);
         if (!t || t.alive === false || seen.has(t.sid)) continue;
@@ -4042,16 +4042,16 @@ module.exports = (ctx) => {
           continue;
         }
         if (s0 && String(s0.key).startsWith('limit:') && now > Number(s0.until || 0)) stallClear(id, 'лимит сброшен');
-        // Агент не работает (ждёт ответа, у приглашения) — это ведёт «ждёт ответа» сверки; тишина и ошибка — только у «работает».
+        // The agent does not work (waits for an answer, at the prompt): it is led by the check "waits for an answer"; silence and error are only for "works".
         if (t.state !== 'working' || c.status !== 'в работе') { screens.delete(t.sid); if (s0 && /^(quiet|err:)/.test(String(s0.key))) stallClear(id, 'агент не работает'); continue; }
-        // Главная только что отреагировала (t1494) — экран судим заново: тишина и круг считаются с нуля после паузы в один порог тишины.
+        // The main session just reacted (t1494): we judge the screen anew: silence and the circle count from zero after a pause of one quiet threshold.
         if (Number(calm.get(id) || 0) > now) { screens.delete(t.sid); continue; }
         calm.delete(id);
         const sig = screenSig(scr);
         const prev = screens.get(t.sid);
         const loop = errLoopOf(scr);
         const err = loop ? loop.line : '';
-        // Круг — та же ошибка два опроса подряд, и повторов прибавилось или экран стоит. Старые одинаковые строки, пока агент пишет дальше, — не круг.
+        // A circle: the same error two polls in a row, and repeats increased or the screen stands. Old identical lines while the agent writes on are not a circle.
         if (loop && prev && prev.err === err && (loop.n > Number(prev.errN || 0) || prev.sig === sig)) {
           stallNote(id, `err:${err.slice(0, 120)}`, tr('roadmap.stallErr', 'одна ошибка по кругу: «{err}»', { err: oneLine(err.replace(/#/g, 'N'), 120) }), c);
           screens.set(t.sid, { ...prev, err, errN: loop.n });
@@ -4076,8 +4076,8 @@ module.exports = (ctx) => {
   };
   const stallIv = setInterval(() => { stallPoll(); graderTell(); }, stallCfg().poll);
   if (stallIv.unref) stallIv.unref();
-  // t1532: окно открыли — карты, вставшие пока оно было закрыто, догоняем сразу: сверка вкладок (пропавшие → «встали tN») и опрос экранов,
-  // не дожидаясь первого шага stall.pollSec. Пауза stall.firstSec (умолчание 5 с) — окно успевает подключиться к демону.
+  // t1532: the window was opened: cards that got stuck while it was closed are caught up at once: a tab check (vanished → "stuck tN") and a screen poll,
+  // without waiting for the first stall.pollSec step. The pause stall.firstSec (default 5 s): the window has time to connect to the daemon.
   const stallFirst = setTimeout(async () => {
     if (stopped) return;
     graderTell();
@@ -4085,9 +4085,9 @@ module.exports = (ctx) => {
   }, (() => { const v = Number((ctx.settings.get().stall || {}).firstSec); return Number.isFinite(v) && v > 0 ? v * 1000 : 5000; })());
   if (stallFirst.unref) stallFirst.unref();
   /**
-   * t1532: окно закрывается — слежение остановится. Отпечатки экранов — в мешок (их возьмёт следующий экземпляр);
-   * карты в работе есть — человеку уведомление Windows: пока окно закрыто, о вставших картах никто не узнает.
-   * @param {string} [how] почему остановили (plugin-bridge: «окно проекта закрыто», плагин выключили)
+   * t1532: the window is closing: the watch will stop. Screen fingerprints go into the bag (the next instance will take them);
+   * if there are cards in work, a Windows notification to the person: while the window is closed, nobody learns about stuck cards.
+   * @param {string} [how] why it was stopped (plugin-bridge: "project window closed" in Russian, the plugin was switched off)
    */
   const stallBye = (how) => {
     if (screens.size) saveScreens(true);
