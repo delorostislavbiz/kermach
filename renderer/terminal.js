@@ -259,7 +259,7 @@ function rowCells(b, y, cols) {
  * Resize and put the cursor back at its old place in a long line (t451). Before reflowing, xterm presses the cursor to the new width,
  * and after narrowing it stood at the right edge instead of after the ">". conpty reflows the line together with the cursor and knows the right place.
  * The cursor is set by ESC[row;columnH inside xterm; nothing goes to the program. The alternate screen is not reflowed, and in DECOM mode the row is counted
- * from the scroll region, so it is left alone there. Probe: spikes\t451-cursor\probe.js. The same function exists in the daemon screen (daemon.js).
+ * from the scroll region, so it is left alone there. Probe: spikes\t451-cursor\probe.js. The same function exists in the daemon screen (daemon/next/infra/keep-cursor.ts).
  * All of it runs in the callback of an empty write (t465): xterm parses a write not at once, and a cursor read before the incoming output was parsed
  * was put where it stood before that output. Probe: spikes\t465-cursor\probe-race.js.
  * A height change on Windows goes through keepBottom (t1181). A width change, alone or together with height (a window corner, t1851): ConPTY does not reflow the visible rows
@@ -326,7 +326,7 @@ function keepCursorNow(term, resize, to) {
  * The program itself (Claude Code) redraws; ConPTY only takes the terminal cursor (ESC[6n). If it is empty under the cursor, it is a plain
  * shell that nobody will redraw: the change is left as it was, otherwise short cmd output would go into history (spikes\t1181-resize\cmd-probe.js).
  * The cursor is set directly in the buffer, not by writing ESC: the ConPTY redraw can arrive before the write is parsed. Probe: spikes\t1181-resize.
- * The same function exists in the daemon screen (daemon.js).
+ * The same function exists in the daemon screen (daemon/next/infra/keep-cursor.ts).
  * @param {any} term @param {() => void} resize
  */
 function keepBottom(term, resize) {

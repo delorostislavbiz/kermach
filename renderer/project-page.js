@@ -131,7 +131,7 @@
    */
   const stateOf = (x) => (x.failed ? 'failed' : x.lost ? 'lost' : x.connecting ? '' : !x.alive ? (x.state === 'error' ? 'error' : 'exited') : STATES[x.state] ? x.state : '');
   const glyph = (/** @type {string} */ st) => `<svg class="sg" width="12" height="12" viewBox="0 0 12 12">${STATES[st].g}</svg>`;
-  // The reason a warm-up was skipped (t2046), by the code from the daemon (warmLast.why, Session.showWarm in daemon.js).
+  // The reason a warm-up was skipped (t2046), by the code from the daemon (warmLast.why, set by mayWarm in daemon/next/core/warm.ts).
   /** @type {Record<string, [string, string]>} */
   const WARM_WHY = {
     draft: ['page.warmWhyDraft', 'в поле ввода набран текст'],
@@ -167,7 +167,7 @@
   };
 
   // How much longer the Claude conversation cache of an open tab lives (t2131), shown in the bottom line.
-  // The source is the same as for the warm-up (daemon.js humanAt, mayWarm): the daemon sends stateAt, when the last turn ended (Claude answered or asked),
+  // The source is the same as for the warm-up (humanAt in daemon/next/core/update.ts, mayWarm in daemon/next/core/warm.ts): the daemon sends stateAt, when the last turn ended (Claude answered or asked),
   // and warmLast, when the warm-up went. The cache lives CACHE_TTL after the last request, and each request extends it (Anthropic docs:
   // code.claude.com/docs/en/prompt-caching, "Cache lifetime"). The program does not know the term exactly: an hour on a subscription within the limit,
   // five minutes beyond the limit and on an API key. So the label has "≈", and an hour is counted, as for the warm-up (WARM_MIN 50 < 60).
