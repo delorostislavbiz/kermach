@@ -1,7 +1,7 @@
 // @ts-check
-// Окно автоматизаций (t252): список, настройки, автоматизация с прогонами, один прогон — экраны 02–06 образца spikes\t252-auto\mockup\.
-// Данные — из главного процесса (plugins\automations\app.js) через window.auto; окно файлы не читает. Ответ агента — простым текстом:
-// разметку не разбираем, чтобы текст из сети не стал кодом страницы.
+// The automations window (t252): the list, the settings, an automation with its runs, and a single run; screens 02–06 of the sample in spikes\t252-auto\mockup\.
+// The data comes from the main process (plugins\automations\app.js) through window.auto; the window reads no files. The agent's answer is shown as plain text:
+// we do not parse markup, so that text from the network cannot become page code.
 (function () {
   const w = /** @type {any} */ (window);
   const A = w.auto;
@@ -22,15 +22,15 @@
   const DAYS = () => [t('d0', 'вс'), t('d1', 'пн'), t('d2', 'вт'), t('d3', 'ср'), t('d4', 'чт'), t('d5', 'пт'), t('d6', 'сб')];
   const pad = (/** @type {number} */ n) => String(n).padStart(2, '0');
 
-  /** agents, codexModels, codexDefault — для списков «Агент» и «Модель» (t1908); keySet — задан ли API-ключ «Кредитов» (t1909, список «Оплата»); spend — расход за месяц (t1910). @type {{ projects: { path: string, name: string, color: string }[], filter: string, items: any[], agents?: { id: string, title: string }[], codexModels?: string[], codexDefault?: string, keySet?: boolean, spend?: any }} */
+  /** agents, codexModels, codexDefault are for the "Agent" and "Model" lists (t1908); keySet tells whether the "Credits" API key is set (t1909, the "Payment" list); spend is the month's spending (t1910). @type {{ projects: { path: string, name: string, color: string }[], filter: string, items: any[], agents?: { id: string, title: string }[], codexModels?: string[], codexDefault?: string, keySet?: boolean, spend?: any }} */
   let data = { projects: [], filter: '', items: [] };
-  /** Экран: list | edit | auto | run. */
+  /** The screen: list | edit | auto | run. */
   let view = { name: 'list', dir: '', stamp: '', chip: '', fresh: false, show: '', back: 'list', sec: 'main' };
   /** @type {any} */
   let runCache = null;
 
-  // ---- Слова ----
-  /** Время: сегодня 09:00, вчера 09:00, завтра 09:00, 15.10 18:00. @param {Date} d */
+  // ---- Words ----
+  /** Time as: today 09:00, yesterday 09:00, tomorrow 09:00, 15.10 18:00. @param {Date} d */
   function when(d) {
     if (!d || isNaN(d.getTime())) return '—';
     const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -40,13 +40,13 @@
     if (d.toDateString() === day(1)) return t('tomorrow', 'завтра {hm}', { hm });
     return `${pad(d.getDate())}.${pad(d.getMonth() + 1)} ${hm}`;
   }
-  /** Время прогона из его имени ГГГГ-ММ-ДД_ЧЧММСС. @param {string} s */
+  /** A run's time from its name YYYY-MM-DD_HHMMSS. @param {string} s */
   const stampDate = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})(\d{2})/.exec(s || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]) : new Date(NaN); };
   const money = (/** @type {any} */ n) => (typeof n === 'number' ? `$${n.toFixed(2).replace('.', ',')}` : '—');
-  // Цена прогона: меньше $0,10 или округление прячет превышение лимита ($0,0128 при $0,01 → «$0,01») — до тысячных.
-  // Ноль в тысячных лишний ($0,050 → «$0,05»), кроме случая, когда без него превышение не видно.
+  // A run's price: under $0.10, or when rounding would hide an excess over the limit ($0.0128 at $0.01 would show as "$0.01"), it is shown to the thousandth.
+  // A trailing zero in the thousandths is dropped ($0.050 shows as "$0.05"), except when without it the excess would not be visible.
   const cost = (/** @type {any} */ n, /** @type {any} */ budget, unknown = false) => {
-    // Остановлен до события с ценой (t1903): «цена неизвестна», а не ноль и не прочерк.
+    // Stopped before an event with a price (t1903): the price is "unknown", not zero and not a dash.
     if (typeof n !== 'number' && unknown) return t('costUnknown', 'цена неизвестна');
     if (typeof n !== 'number') return money(n);
     const over = typeof budget === 'number' && n > budget && n.toFixed(2) === budget.toFixed(2);
@@ -55,18 +55,18 @@
     const s = n.toFixed(3);
     return `$${(over || !s.endsWith('0') ? s : s.slice(0, -1)).replace('.', ',')}`;
   };
-  // Цена прогона из его итога. Цены нет, а прогон на ключе вошёл в лимит по бюджету (t1947, costEstimate) — «≈$0,30» с пометкой «оценка»:
-  // это не настоящая цена. long — карточка прогона: пометка словами, в списке и истории — подсказкой.
+  // A run's price from its result. If there is no price but the run on a key entered the limit by budget (t1947, costEstimate), it shows "≈$0.30" with an "estimate" note:
+  // this is not a real price. long is the run card: the note is in words; in the list and the history it is a tooltip.
   const runCost = (/** @type {any} */ r, /** @type {any} */ budget, long = false) => {
     const e = r && typeof r.costEstimate === 'number' && r.costEstimate > 0 && typeof r.cost !== 'number' ? r.costEstimate : null;
     if (e === null) return cost(r && r.cost, budget, r && r.costUnknown);
-    // Пачка (t2139): цена ещё не пришла или неизвестна — своё объяснение, прогон никто не останавливал.
+    // A batch (t2139): the price has not arrived yet or is unknown; it has its own explanation, and nobody stopped the run.
     if (r.batch) return `<span class="est" title="${esc(r.batch.state === 'sent' ? t('bt.costWait', 'Оценка «в худшем случае». Настоящая цена придёт с итогом пачки') : t('bt.costLost', 'Настоящая цена неизвестна. В лимите месяца стоит оценка «в худшем случае»'))}">≈${bMoney(e)}${long ? ` <span class="faint">${esc(t('bt.costEst', 'оценка «в худшем случае»'))}</span>` : ''}</span>`;
     const hint = esc(t('costEstimateHint', 'Цена не пришла: прогон остановлен до итога. В лимит месяца вошёл его бюджет — это оценка, а не настоящая цена'));
     return `<span class="est" title="${hint}">≈${money(e)}${long ? ` <span class="faint">${esc(t('costEstimate', 'оценка по бюджету'))}</span>` : ''}</span>`;
   };
   const MODELS = ['auto', 'haiku', 'sonnet', 'opus'];
-  /** Лимит из файла: у описания с ошибкой — если записан числом. @param {any} a */
+  /** The limit from the file: for a description with an error, only if it is written as a number. @param {any} a */
   const budgetOf = (a) => (a.cfg ? a.cfg.budget : a.raw && typeof a.raw.budget === 'number' ? a.raw.budget : undefined);
   /** @param {any} r */
   function repeatText(r) {
@@ -77,33 +77,33 @@
     if (r.kind === 'once') { const [y, m, d] = String(r.date).split('-'); return t('rep.once', 'один раз, {d}.{m}.{y} {time}', { ...r, y, m, d }); }
     return I18n.n('auto.rep.hours', r.hours, ['каждый {n} час', 'каждые {n} часа', 'каждые {n} часов']);
   }
-  // Агент прогона (t1908, ФУНКЦИИ-автоматизации.md п. 1): нет ключа agent — claude, как до t1908.
+  // The run's agent (t1908, the automation functions spec, item 1): with no agent key it is claude, as before t1908.
   const agentOf = (/** @type {any} */ c) => (c && typeof c.agent === 'string' && c.agent ? c.agent : 'claude');
-  /** Модели агента для списка «Модель»: первой — auto (у claude «Авто (sonnet)», у codex — «как в настройках codex»). @param {string} agent */
+  /** The agent's models for the "Model" list: auto goes first (for claude "Auto (sonnet)", for codex "as in codex settings"). @param {string} agent */
   const modelsOf = (agent) => (agent === 'codex' ? ['auto', ...(Array.isArray(data.codexModels) ? data.codexModels : [])] : MODELS);
   const modelText = (/** @type {string} */ m, agent = 'claude') => (m !== 'auto' ? m : agent === 'codex'
     ? t('model.codexAuto', 'как в настройках codex ({m})', { m: data.codexDefault || t('model.codexDefault', 'по умолчанию') }) : t('model.auto', 'Авто (sonnet)'));
-  // В списке формы — имя и чем модель отличается (d156): по одному слову «haiku» человек выбирать не умеет.
+  // The form's list shows the name and how the model differs (d156): a person cannot choose by the single word "haiku".
   /** @type {Record<string, () => string>} */
   const MODEL_NOTE = { haiku: () => t('model.haikuNote', 'быстрая и дешёвая'), sonnet: () => t('model.sonnetNote', 'обычная работа'), opus: () => t('model.opusNote', 'самая умная, дороже всех') };
   const modelLong = (/** @type {string} */ m, agent = 'claude') => (agent !== 'codex' && MODEL_NOTE[m] ? `${m} — ${MODEL_NOTE[m]()}` : modelText(m, agent));
-  /** Агент и модель прогона для истории (t1908): «codex · gpt-6-luna»; у прогонов до t1908 агента в итоге нет — только модель. @param {any} r */
-  // Скрипт (t1911): «скрипт · node»; в связке, где за скриптом пошёл агент, — агент и модель с пометкой «после скрипта».
+  /** The run's agent and model for the history (t1908): "codex · gpt-6-luna"; runs before t1908 have no agent in the result, only a model. @param {any} r */
+  // A script (t1911): "script · node"; in a combination where an agent followed the script, the agent and model with an "after the script" note.
   const runModel = (r) => (r.batch ? `${t('bt.tag', 'пачка')}${r.model ? ` · ${r.model}` : ''}` : r.agent ? `${r.script ? `${t('afterScript', 'после скрипта')}: ` : ''}${r.agent} · ${r.model || t('model.codexDefault', 'по умолчанию')}`
     : r.script ? `${t('script', 'скрипт')} · ${r.script.runner || '—'}` : r.model || '—');
-  /** Состояние скрипта словами (t1911): разрешён, ждёт «да», изменился, файл не прочитан. @param {any} s */
+  /** The script's state in words (t1911): allowed, waiting for a "yes", changed, or file not read. @param {any} s */
   const scriptStateText = (s) => (!s ? '' : s.code === 'ok' ? t('sc.ok', 'разрешён') : s.code === 'changed' ? t('sc.changed', 'изменился после вашего «да» — автоматизация стоит, посмотрите и разрешите заново')
     : s.code === 'bad' ? t('sc.bad', 'не прочитан: {e}', { e: s.error || '—' })
-    // Сетевые команды (t2034): обычное «да» есть, красного нет — стоит.
+    // Network commands (t2034): the ordinary "yes" is there but the red one is not, so it is held.
     : s.code === 'net' ? t('sc.net', 'ходит в сеть ({list}) — нужно отдельное красное «да», без него не запустится', { list: (s.net || []).join(', ') })
     : t('sc.none', 'ждёт вашего «да» — без него не запустится'));
-  /** Состояние скилла словами (t1912): разрешён, ждёт «да», изменился, не найден. @param {any} s */
+  /** The skill's state in words (t1912): allowed, waiting for a "yes", changed, or not found. @param {any} s */
   const skillStateText = (s) => (!s ? '' : s.code === 'ok' ? t('skl.ok', 'разрешён') : s.code === 'changed' ? t('skl.changed', 'изменился после вашего «да» — автоматизация стоит, посмотрите и разрешите заново')
     : s.code === 'bad' ? t('skl.bad', 'не найден: {e}', { e: s.error || '—' }) : t('skl.none', 'ждёт вашего «да» — без него агент не запустится'));
   /**
-   * Команда за пределами компьютера (t1912, п. 18; белый список — t1978) — копия store.externalOf для живой подсказки в форме и меток шаблонов;
-   * решает главный процесс, здесь только подсказка. Тело — то же до буквы (окно грузит page.js тегом script, общего модуля с store.js нет):
-   * правка — сначала в store.js, потом node spikes\t1978-whitelist\sync-page.js; проба t1978 сверяет текст и ответы.
+   * A command outside the computer (t1912, item 18; the whitelist is t1978): a copy of store.externalOf for the live hint in the form and the template labels;
+   * the main process decides, and this is only a hint. The body is identical to the letter (the window loads page.js with a script tag, and there is no module shared with store.js):
+   * edit store.js first, then run node spikes\t1978-whitelist\sync-page.js; the t1978 probe compares the text and the answers.
    * @param {string} cmd
    */
   function externalOf(cmd) {
@@ -115,7 +115,7 @@
     const rest = words.slice(1).map((w) => w.toLowerCase());
     if (prog === 'git' && rest.includes('push')) return 'git push';
     if (prog === 'npm' && (rest.includes('publish') || rest.includes('pub'))) return 'npm publish';
-    // Белый список (t1978): заведомо локальные команды чтения, которые не запускают других программ и сами не ходят в сеть.
+    // The whitelist (t1978): commands known to be local and read-only, which start no other programs and do not go to the network themselves.
     const LOCAL = ['dir', 'ls', 'tree', 'cat', 'type', 'head', 'tail', 'wc', 'grep', 'findstr', 'diff', 'cmp', 'cut', 'uniq', 'stat', 'file', 'du', 'df',
       'pwd', 'date', 'echo', 'ver', 'whoami', 'hostname', 'uname', 'where', 'which', 'md5sum', 'sha256sum'];
     const GIT_READ = ['status', 'log', 'diff', 'show', 'blame', 'shortlog', 'describe', 'rev-parse', 'ls-files'];
@@ -126,9 +126,9 @@
     const norm = (/** @type {string} */ w) => w.replace(/["'\\]/g, '').toLowerCase().replace(/\.(exe|com)$/, '');
     const base = (/** @type {string} */ w) => (w.replace(/["']/g, '').split(/[\\/]/).pop() || '').toLowerCase().replace(/\.(exe|com|cmd|bat)$/, '');
     if (bare.split(/[\s=,]+/).some((w) => WRAPPERS.includes(base(w)) || WRAPPERS.includes(norm(w)))) return 'wrapper';
-    // Сетевой путь — две косые подряд в любом сочетании (\\, //, \/, /\) и префикс \??\ (\??\UNC\сервер): Windows и Git Bash считают их адресом.
+    // A network path is two slashes in a row in any combination (\\, //, \/, /\) and the \??\ prefix (\??\UNC\server): Windows and Git Bash treat them as an address.
     if (/[\\/]{2}|[\\/]\?\?[\\/]|@|\b(https?|s?ftps?|ssh|smb|file|git):/i.test(bare)) return 'address';
-    // Перевод строки, управляющие знаки и запятая — красное: две команды в одной строке и склейка с соседним правом в --allowedTools.
+    // A line break, control characters and a comma are red: two commands in one line, and gluing to a neighbouring permission in --allowedTools.
     if (/[\u0000-\u001f\u007f\u0085\u2028\u2029,]/.test(s)) return 'other';
     if (EXACT.includes(bare.split(/\s+/).join(' ').toLowerCase())) return '';
     const first = norm(words[0]);
@@ -137,7 +137,7 @@
     return 'other';
   }
   /**
-   * Копия store.externalFor (t2057, d930): при «Писать в папку проекта» git любой подкомандой — красный, агент может вписать программу в .git/config.
+   * A copy of store.externalFor (t2057, d930): with "Write to the project folder", git with any subcommand is red, because the agent can write a program into .git/config.
    * @param {string} cmd @param {boolean} write
    */
   function extOf(cmd, write) {
@@ -146,7 +146,7 @@
     const first = (String(cmd || '').trim().split(/\s+/)[0] || '').replace(/["'\\]/g, '').toLowerCase().replace(/\.(exe|com|cmd|bat)$/, '');
     return first === 'git' ? 'git' : '';
   }
-  /** Подпись агента в списке «Агент»: имя из каталога программы; сохранённый, но не найденный — с пометкой. @param {string} id */
+  /** The agent's label in the "Agent" list: the name from the program's catalogue; a saved one that is not found gets a note. @param {string} id */
   const agentTitle = (id) => { const a = (Array.isArray(data.agents) ? data.agents : []).find((x) => x.id === id); return a ? a.title || id : t('agentMissing', '{a} — не установлен', { a: id }); };
   /** @param {number} ms */
   function lasted(ms) {
@@ -154,8 +154,8 @@
     const s = Math.round(ms / 1000);
     return s < 60 ? t('sec', '{s} с', { s }) : t('min', '{m} мин {s} с', { m: Math.floor(s / 60), s: pad(s % 60) });
   }
-  // ---- Вид «пачка» (t2139) ----
-  /** Состояние пачки прогона словами; '' — прогон не пачка или пачка не уходила (отказ, пропуск — обычными словами). @param {any} r */
+  // ---- The "batch" kind (t2139) ----
+  /** A run's batch state in words; '' means the run is not a batch or the batch never went (a refusal or a skip uses ordinary words). @param {any} r */
   function batchStatus(r) {
     const b = r && r.batch;
     if (!b || typeof b !== 'object') return '';
@@ -171,7 +171,7 @@
     if (b.state === 'unknown') return st('err', 'x', t('bt.unknown', 'Неизвестно, ушла ли пачка'));
     return '';
   }
-  /** Что значит состояние — одной фразой на экране прогона. @param {any} b */
+  /** What the state means, in one phrase on the run screen. @param {any} b */
   function batchMeans(b) {
     return b.state === 'sent' ? t('bt.sentLong', 'Пачка у сервера. Итог придёт сам, обычно меньше чем за час, самое большее за сутки. Уведомление придёт и при закрытом окне.')
       : b.state === 'done' ? (!Number(b.failed) ? t('bt.doneLong', 'Сервер ответил на все запросы.') : t('bt.partlyLong', 'Часть запросов не удалась. Какие и почему — в итоге пачки.'))
@@ -181,13 +181,13 @@
       : b.state === 'removed' ? t('bt.removedLong', 'Пачку убрали из списка до того, как пришёл итог. Настоящая цена неизвестна, в лимите месяца осталась оценка.')
       : b.state === 'unknown' ? t('bt.unknownLong', 'Связь оборвалась во время отправки. Посмотрите список пачек проекта: программа в этот срок повторно не отправит.') : '';
   }
-  /** Есть ли что открыть: итог пишется, когда пачка закрыта и не убрана из списка. @param {any} r */
+  /** Whether there is something to open: the result is written when the batch is closed and not removed from the list. @param {any} r */
   const batchHasFile = (r) => !!(r && r.batch && r.batch.pack && r.batch.folder && ['done', 'expired', 'canceled', 'lost'].includes(r.batch.state));
-  /** Деньги пачки: до десятой цента — маленькая пачка стоит доли цента. @param {any} n */
+  /** A batch's money: shown to a tenth of a cent, because a small batch costs a fraction of a cent. @param {any} n */
   const bMoney = (n) => (typeof n !== 'number' ? '—' : n > 0 && n < 0.1 ? cost(n, undefined) : money(n));
-  /** Примерная цена: меньше десятой цента — «<$0,001» без второго знака. @param {any} n */
+  /** An approximate price: below a tenth of a cent it shows "<$0.001" without the second sign. @param {any} n */
   const approx = (n) => { const s = bMoney(n); return s.startsWith('<') ? s : `≈${s}`; };
-  /** «Что делает» простыми словами: рецепт или начало указания, файлы, модель, веб-поиск. @param {any} a */
+  /** "What it does" in plain words: the recipe or the start of the instruction, the files, the model, the web search. @param {any} a */
   function batchWhat(a) {
     const c = a.cfg || {}, b = c.batch || {}, x = a.batch || {};
     const one = String(b.prompt || '').replace(/\s+/g, ' ').trim();
@@ -199,8 +199,8 @@
     return [...src, t('bt.model', 'модель {m}', { m: c.model }), x.web ? t('bt.webYes', 'с веб-поиском') : t('bt.webNo', 'без веб-поиска'), what].join(' · ');
   }
   /**
-   * За что платит человек (t2139) — экран подтверждения: указание целиком, источник, цена, порог, лимит, сколько пачек в месяц.
-   * Без записанного лимита — поле для него здесь же, кнопка «да» заперта. @param {any} a @param {any} b ответ auto:review (batch)
+   * What the person pays for (t2139), the confirmation screen: the whole instruction, the source, the price, the threshold, the limit and how many batches per month.
+   * If no limit is recorded, the field for it is right here and the "yes" button is locked. @param {any} a @param {any} b the auto:review answer (batch)
    */
   function batchPanel(a, b) {
     const cell = (/** @type {string} */ id, /** @type {string} */ k, /** @type {string} */ v, /** @type {string} */ color = '') => `<div id="${id}">${esc(k)}<b${color ? ` style="color:var(--${color})"` : ''}>${esc(v)}</b></div>`;
@@ -235,7 +235,7 @@
       <div class="rowf"><label for="revLimitIn">${esc(t('spend.limitLabel', 'Лимит в месяц, $'))}</label><input type="number" id="revLimitIn" min="0.01" step="0.5" style="width:90px"><button class="bbtn small" id="revLimitSave" style="width:auto">${esc(t('bt.limitSave', 'Записать лимит'))}</button><span class="msg" id="revLimitMsg"></span></div></div>`;
     return h;
   }
-  /** Карточка пачки на экране прогона. @param {any} r */
+  /** The batch card on the run screen. @param {any} r */
   function batchRunCard(r) {
     const b = r.batch || {};
     const cell = (/** @type {string} */ k, /** @type {string} */ v) => `<div>${esc(k)}<b>${v}</b></div>`;
@@ -248,16 +248,16 @@
       ${b.finished ? cell(t('bt.finished', 'Итог пришёл'), esc(when(new Date(b.finished)))) : ''}</div>`;
   }
 
-  /** Итог прогона словами и цветом. @param {any} r */
+  /** A run's result in words and colour. @param {any} r */
   function status(r) {
     const s = r ? r.status : '';
-    // Пачка (t2139) — раньше «тихо»: успешная отправка тихая, а человеку надо видеть «отправлено».
+    // A batch (t2139) is checked before "quiet": a successful send is quiet, but the person needs to see "sent".
     const bs = batchStatus(r);
     if (bs) return bs;
-    // Отказы в правах (run.js пишет denials в итог.json): «Готово» без них прятало, что часть задания не выполнена (d141).
+    // Permission refusals (run.js writes denials into the result .json): a plain "Done" without them hid that part of the task was not done (d141).
     if (s === 'done' && r.denials > 0) return `<span class="st lim">${ic('check', 13)}${t('st.doneDenied', 'Готово, отказов: {n}', { n: r.denials })}</span>`;
     if (s === 'done' && r.quiet) return `<span class="st off">${ic('check', 13)}${t('st.quiet', 'Тихо — сообщить нечего')}</span>`;
-    // Скрипт без агента (t1911): код 1 — «есть что сообщить»; код 0 — «тихо» строкой выше; другой код — «Ошибка».
+    // A script without an agent (t1911): code 1 means "something to report"; code 0 means "quiet", handled by the line above; any other code is "Error".
     if (s === 'done' && r.script && !r.agent) return `<span class="st ok">${ic('check', 13)}${t('st.news', 'Есть что сообщить')}</span>`;
     if (s === 'done') return `<span class="st ok">${ic('check', 13)}${t('st.done', 'Готово')}</span>`;
     if (s === 'budget') return `<span class="st lim">${ic('stop', 12)}${t('st.budget', 'Остановлен лимитом')}</span>`;
@@ -268,7 +268,7 @@
     if (s === 'refused' && r.scriptState === 'net') return `<span class="st err">${ic('x', 13)}${t('st.scriptNet', 'Стоит: скрипт ходит в сеть, нет красного «да»')}</span>`;
     if (s === 'refused' && r.scriptState === 'sites') return `<span class="st err">${ic('x', 13)}${t('st.sitesEmpty', 'Стоит: нет адресов сайтов')}</span>`;
     if (s === 'refused' && r.scriptState === 'none') return `<span class="st err">${ic('x', 13)}${t('st.scriptNone', 'Стоит: скрипт не разрешён')}</span>`;
-    // Права (t1912): скилл или команда за пределами компьютера без «да».
+    // Permissions (t1912): a skill or a command outside the computer without a "yes".
     if (s === 'refused' && r.permState === 'skill-changed') return `<span class="st err">${ic('x', 13)}${t('st.skillChanged', 'Стоит: скилл изменился')}</span>`;
     if (s === 'refused' && (r.permState === 'skill-none' || r.permState === 'skill-bad')) return `<span class="st err">${ic('x', 13)}${t('st.skillNone', 'Стоит: скилл не разрешён')}</span>`;
     if (s === 'refused' && r.permState === 'ext-none') return `<span class="st err">${ic('x', 13)}${t('st.extNone', 'Стоит: команда не разрешена')}</span>`;
@@ -280,11 +280,11 @@
   const projectOf = (/** @type {string} */ p) => data.projects.find((x) => x.path.toLowerCase() === String(p).toLowerCase());
   const projectName = (/** @type {string} */ p) => (p ? (projectOf(p) || { name: p.split(/[\\/]/).pop() }).name : t('common', 'Общая'));
   const itemOf = (/** @type {string} */ dir) => data.items.find((i) => i.dir === dir);
-  // Описание с ошибкой: cfg нет, имя — из файла как записано (raw), не длиннее 200 знаков, как в форме.
+  // A description with an error has no cfg, so the name comes from the file as written (raw), at most 200 characters, as in the form.
   const rawName = (/** @type {any} */ i) => { const s = i.raw && typeof i.raw.name === 'string' ? i.raw.name.trim() : ''; return s.length > 200 ? `${s.slice(0, 200)}…` : s; };
   const nameOf = (/** @type {any} */ i) => (i.cfg && i.cfg.name) || rawName(i) || i.id;
 
-  // ---- Экран 02–03: список ----
+  // ---- Screen 02–03: the list ----
   /** @param {any} a */
   function row(a) {
     const color = a.project ? (projectOf(a.project) || {}).color || '' : '';
@@ -294,41 +294,41 @@
     const next = !a.on ? `<span class="faint">${t('off', 'выключена')}</span>` : a.next ? `${t('next', 'Следующий:')}<br>${when(new Date(a.next))}` : '—';
     const right = a.foreign ? `<button class="bbtn small" data-on="${esc(a.dir)}">${isBatch(a) ? t('rev.viewAll', 'Посмотреть и включить') : t('enable', 'Включить')}</button>`
       : `<button class="sw${a.on ? ' on' : ''}" data-toggle="${esc(a.dir)}" title="${a.on ? t('turnOff', 'Выключить') : t('turnOn', 'Включить')}"></button>`;
-    // Строка — сетка колонок шапки (Д-21, t671): плитка 30×30 цвета проекта (у общих серая), метка нового результата — капсулой.
+    // The row is a grid of the header's columns (D-21, t671): a 30×30 tile in the project's colour (grey for shared ones), and the new-result mark is a capsule.
     return `<div class="row${a.foreign ? ' foreign' : ''}${a.on ? '' : ' disabled'}${a.error ? ' broken' : ''}" data-open="${esc(a.dir)}">
       <div class="who"><span class="tile"${color ? ` style="--tc:${esc(color)}"` : ''}>${ic('clock', 15)}</span>
       <div class="text"><span class="n"><span class="nm">${esc(nameOf(a))}</span>${a.batch ? `<span class="tag" data-batchtag>${esc(t('bt.tag', 'пачка'))}</span>` : ''}${a.unseen ? `<span class="dot new">${t('unseen', 'Новый результат')}</span>` : ''}</span><span class="p">${esc(p)}</span>${a.batch ? `<span class="p" data-batchwhat title="${esc(batchWhat(a))}">${esc(batchWhat(a))}</span>` : ''}</div></div>
       <div class="col">${last}</div><div class="col2">${next}</div><div class="col3">${a.last ? runCost(a.last, budgetOf(a)) : '—'}</div><div class="col4">${right}</div></div>`;
   }
 
-  /** Вторая строка у имени — по важности (Н9): ошибка, пришла с папкой, правка агента, выключилась сама, скрипт и права ждут «да», события, повтор. @param {any} a */
+  /** The second line under the name, by importance (N9): an error, came with the folder, an agent's edit, switched itself off, a script or permissions waiting for a "yes", events, a repeat. @param {any} a */
   function rowLine(a) {
-    // Ошибка важнее «пришла с папкой»: о том, что надо включить, говорит кнопка справа.
+    // An error outranks "came with the folder": the button on the right says that it needs to be switched on.
     return a.error ? t('broken', 'описание не читается: {e}', { e: a.error })
       : a.foreign ? t('foreign', 'пришла с папкой проекта — включите на этом компьютере')
       : a.agent === 'foreign' ? t('foreign', 'пришла с папкой проекта — включите на этом компьютере')
       : a.agent ? (a.agent === 'new' ? t('rev.rowNew', 'создал агент — посмотрите и включите') : a.agent === 'outside' ? t('rev.rowOutside', 'изменено мимо окна — посмотрите «было — стало» и включите') : t('rev.rowEdit', 'изменил агент — посмотрите «было — стало» и включите'))
-      // Выключилась сама после сбоев подряд (t2035): причина последнего сбоя и как включить.
+      // Switched itself off after failures in a row (t2035): the reason for the last failure and how to switch it on.
       : a.selfOff ? t('stop.row', 'выключена сама: сбоев подряд — {n}, последний: {why}. Включите переключателем, когда причина устранена', { n: a.selfOff.n, why: a.selfOff.error })
       : a.script && a.script.code !== 'ok' ? `${t('fScriptShort', 'Скрипт')}: ${scriptStateText(a.script)}`
       : a.perms && !a.perms.ok ? t('permsWait', 'Права ждут вашего «да» — без него агент не запустится')
       : a.cfg && !a.cfg.repeat && a.cfg.events ? eventsText(a.cfg.events) : repeatText(a.cfg && a.cfg.repeat);
   }
 
-  // ---- Экран 5, карта 2 (t2162): колонка отбора слева и таблица — только в оформлениях Kermach и Termius Dark ----
-  // Студія, Deck и Скло рисуют прежний список (listScreen, row): их вид эта карта не меняет.
+  // ---- Screen 5, card 2 (t2162): the filter column on the left and a table, only in the Kermach and Termius Dark appearances ----
+  // The Studio, Deck and Glass appearances draw the old list (listScreen, row): this card does not change their look.
   const newUi = () => { const de = document.documentElement; const u = (de && de.dataset && de.dataset.ui) || 'termius'; return u === 'kermach' || u === 'termius'; };
-  /** Поиск по имени и заданию (вопрос 6; поле в колонке, пока у окна нет общей шапки). */
+  /** Search by name and task (question 6; the field is in the column while the window has no shared header). */
   let query = '';
-  /** Плашки «Агент удалил…», у которых раскрыто «Как вернуть». @type {Set<string>} */
+  /** The "Agent deleted..." banners whose "How to restore" is expanded. @type {Set<string>} */
   const trashOpen = new Set();
-  /** Запомненный отбор: колонка «Показать» и «Где работает» переживают закрытие окна. */
+  /** The remembered filter: the "Show" and "Where it works" columns survive closing the window. */
   const KEEP = 'kermach.auto.listFilter';
-  /** Последний прогон кончился плохо: ошибка, отказ до запуска, прерван. Остановки лимитом, человеком и пропуски — не сбой. @param {any} a */
+  /** The last run ended badly: an error, a refusal before start, or interrupted. Stops by a limit or by the person, and skips, are not a failure. @param {any} a */
   const lastBad = (a) => !!a.last && !a.running && !['done', 'budget', 'skipped', 'cancelled', 'stopped'].includes(a.last.status);
-  /** Красная полоса: сломано и само не пройдёт — описание с ошибкой, выключилась сама, последний прогон с ошибкой. @param {any} a */
+  /** The red stripe: broken and will not pass by itself: a description with an error, switched itself off, or the last run ended with an error. @param {any} a */
   const badOf = (a) => !!a.error || !!a.selfOff || lastBad(a);
-  /** «Требуют внимания» (вопрос 2, А): не запустится или не включится без человека. @param {any} a */
+  /** "Need attention" (question 2, A): will not run or will not switch on without the person. @param {any} a */
   const needsOf = (a) => badOf(a) || !!a.foreign || !!a.agent || !!(a.script && a.script.code !== 'ok') || !!(a.perms && !a.perms.ok);
   /** @type {Record<string, (a: any) => boolean>} */
   const SHOWS = { attn: needsOf, running: (a) => !!a.running, off: (a) => !a.on, foreign: (a) => !!a.foreign };
@@ -339,9 +339,9 @@
   /** @param {any} a */
   const showOk = (a) => (view.fresh ? !!a.unseen : !view.show || !SHOWS[view.show] || SHOWS[view.show](a));
   function keepFilter() {
-    try { localStorage.setItem(KEEP, JSON.stringify({ chip: view.chip, show: view.show, fresh: view.fresh })); } catch { /* хранилище недоступно — отбор просто не запомнится */ }
+    try { localStorage.setItem(KEEP, JSON.stringify({ chip: view.chip, show: view.show, fresh: view.fresh })); } catch { /* storage unavailable: the filter is simply not remembered */ }
   }
-  /** Отбор с прошлого раза; проекта больше нет — «Везде». */
+  /** The filter from last time; if the project no longer exists, "Everywhere". */
   function keptFilter() {
     let k = null;
     try { k = JSON.parse(localStorage.getItem(KEEP) || 'null'); } catch { k = null; }
@@ -352,18 +352,18 @@
     view.fresh = k.fresh === true;
   }
 
-  /** Строка таблицы: переключатель слева, имя и строка важности, «Где», последний, следующий, цена (макет a13; Н7–Н13). @param {any} a */
+  /** A table row: the switch on the left, the name and the importance line, "Where", last, next, price (mockup a13; N7–N13). @param {any} a */
   function rowNew(a) {
     const pr = a.project ? projectOf(a.project) : null;
     const color = pr && pr.color ? pr.color : '';
     const p = rowLine(a);
     const bad = badOf(a), need = needsOf(a);
-    // Важное — цветом и полосой 3 px слева (Н9): красное — сломано, оранжевое — ждёт человека. Повтор — серым.
+    // Important things get a colour and a 3 px stripe on the left (N9): red means broken, orange means waiting for the person. A repeat is grey.
     const tone = bad ? ' bad' : need ? ' wait' : '';
     const last = a.running ? `${running()}<div class="w">${when(new Date(a.running.start))}</div>`
       : a.last ? `${status(a.last)}<div class="w">${when(stampDate(a.last.stamp))}</div>` : `<span class="st off">—</span><div class="w">${t('never', 'ещё не было')}</div>`;
     const next = !a.on ? `<span class="faint">${t('off', 'выключена')}</span>` : a.next ? when(new Date(a.next)) : '—';
-    // Пришла с папкой (Н13): вместо переключателя — кнопка, она шире ячейки и стоит справа от имени; в ячейке переключателя — «!».
+    // Came with the folder (N13): instead of the switch there is a button, wider than the cell and placed to the right of the name; the switch's cell holds "!".
     const sw = a.foreign ? `<span class="fmark" title="${esc(t('foreign', 'пришла с папкой проекта — включите на этом компьютере'))}">!</span>`
       : `<button class="sw${a.on ? ' on' : ''}" data-toggle="${esc(a.dir)}" title="${a.on ? t('turnOff', 'Выключить') : t('turnOn', 'Включить')}"></button>`;
     const on = a.foreign ? `<button class="bbtn small" data-on="${esc(a.dir)}">${isBatch(a) ? t('rev.viewAll', 'Посмотреть и включить') : t('enable', 'Включить')}</button>` : '';
@@ -374,7 +374,7 @@
       ${where}<div class="col">${last}</div><div class="col2">${next}</div><div class="col3">${a.last ? runCost(a.last, budgetOf(a)) : '—'}</div></div>`;
   }
 
-  /** Расход внизу колонки (Н6): месяц, ключ из лимита, подписка; от 80 % оранжевый, на 100 % красный. «Изменить лимит» — окошко. */
+  /** The spending at the bottom of the column (N6): the month, the key against the limit, the subscription; orange from 80 %, red at 100 %. "Change limit" opens a small dialog. */
   function spendBlock() {
     const s = data.spend;
     if (!s) return '';
@@ -394,7 +394,7 @@
       <button class="bbtn plain" id="spendEdit" title="${esc(t('spend.editHint', 'Лимит денег в месяц на прогоны с API-ключом. Прогоны по подписке он не касается'))}">${t('spend.edit', 'Изменить лимит')}</button></div>`;
   }
 
-  /** Окошко лимита (Н6, образец «Окошко» 460): поле, «Отмена», «Сохранить» — те же id, что у прежнего поля в строке. */
+  /** The limit dialog (N6, the 460 "dialog" sample): a field, "Cancel" and "Save", with the same ids as the old field in the row. */
   function limitModal() {
     const s = data.spend;
     if (!view.spendEdit || !s) return '';
@@ -407,13 +407,13 @@
       <div class="bb"><span class="sp"></span><button class="bbtn plain" id="spendCancel">${t('cancel', 'Отмена')}</button><button class="bbtn fill" id="spendSave">${t('save', 'Сохранить')}</button></div></div></div>`;
   }
 
-  /** Пункт колонки: подпись с «…» и число справа. @param {string} attr @param {string} label @param {number} n @param {boolean} on @param {string} [extra] */
+  /** A column item: a label with "…" and a number on the right. @param {string} attr @param {string} label @param {number} n @param {boolean} on @param {string} [extra] */
   const navItem = (attr, label, n, on, extra = '') => `<button class="ai${on ? ' on' : ''}${extra}" ${attr} title="${esc(label)}"><span class="al">${esc(label)}</span><span class="ac">${n}</span></button>`;
 
   /**
-   * Колонка отбора (t2162). На карточке и экране прогона (t2165, Н31–Н32) — та же колонка: экран справа от неё, пункт выбора ведёт в список.
-   * mark (t2169): '' — выбор отбора выделен; 'none' — экраны «да» и «Новая», пункт не выделен (Н16, Н31); 'tpl' — выделены «Шаблоны» (a53).
-   * Уже 1000 пикселей (вопрос 7, А) колонка прячется: слева узкая полоса с «☰», колонка выезжает поверх экрана (body.navOpen).
+   * The filter column (t2162). On the card and the run screen (t2165, N31–N32) it is the same column: the screen is to its right, and the filter item leads to the list.
+   * mark (t2169): '' means the filter choice is highlighted; 'none' means the "yes" screens and "New", with no item highlighted (N16, N31); 'tpl' means "Templates" is highlighted (a53).
+   * When narrower than 1000 pixels (question 7, A) the column hides: a narrow strip with "☰" stays on the left and the column slides out over the screen (body.navOpen).
    * @param {string} [mark]
    */
   function navNew(mark = '') {
@@ -422,7 +422,7 @@
     const cnt = (/** @type {(a: any) => boolean} */ f) => placed.filter(f).length;
     const attn = cnt(needsOf);
     const all = !view.fresh && !view.show && !mark;
-    // «Где работает»: проекты с автоматизациями и выбранный (окно открыли из проекта, где их ещё нет).
+    // "Where it works": the projects with automations and the selected one (the window was opened from a project that has none yet).
     const projs = data.projects.filter((p) => data.items.some((a) => a.project.toLowerCase() === p.path.toLowerCase()) || (chip && p.path.toLowerCase() === chip.toLowerCase()));
     const byPlace = (/** @type {string} */ k) => data.items.filter((a) => placeOk(a, k) && queryOk(a)).length;
     const on = (/** @type {boolean} */ b) => !mark && b;
@@ -454,26 +454,26 @@
     const nav = navNew();
     let h =`<div class="amain"><div class="head big"><div class="ht"><h1>${one ? esc(t('projectTitle', 'Автоматизации проекта {name}', { name: one.name })) : t('allTitle', 'Все автоматизации')}</h1>
       <span class="hs">${t('allSub', 'Агент сам выполняет задачи по расписанию')}</span></div></div>`;
-    // Пришли с папкой проекта (записка 17, п. 2; вопрос 3, А): одна полоса над таблицей и «Показать только их». «Включить все…» нет:
-    // пачка требует цены, скрипт — чтения текста, команда — своего «да».
+    // Came with the project folder (memo 17, item 2; question 3, A): one strip above the table and "Show only them". There is no "Enable all...":
+    // a batch needs its price, a script needs its text read, and a command needs its own "yes".
     const foreign = data.items.filter((a) => placeOk(a, chip) && a.foreign).length;
     if (foreign) {
       h += `<div class="fbar" id="foreignBar"><div class="ft"><b>${esc(I18n.n('auto.foreignSum', foreign, ['{n} пришла с папкой проекта', '{n} пришли с папкой проекта', '{n} пришли с папкой проекта']))}</b>
         <span>${esc(t('foreignHint', 'Они выключены на этом компьютере. Включите нужные по одной: у каждой своя кнопка в строке.'))}</span></div>
         <button class="bbtn plain${view.show === 'foreign' ? ' on' : ''}" data-show="foreign">${t('foreignOnly', 'Показать только их')}</button></div>`;
     }
-    // Реестр слишком большой (t527) и «Агент удалил…» (t2109) — плашками над таблицей, как раньше.
+    // "Registry too big" (t527) and "Agent deleted..." (t2109) are banners above the table, as before.
     if (data.warn) h += `<div class="card" id="regWarn" style="color:var(--danger)">${esc(data.warn)}</div>`;
     const dd = (/** @type {string} */ iso) => { const d = new Date(iso); return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`; };
-    // «Агент удалил…» (Н14): что и до какого числа лежит в корзине — строкой; команда возврата — по кнопке «Как вернуть», а не текстом в строке.
+    // "Agent deleted..." (N14): what lies in the trash and until which date, as a line; the restore command appears on the "How to restore" button, not as text in the line.
     for (const m of data.trashed || []) {
       const open = trashOpen.has(m.id);
       h += `<div class="card agentDeleted" data-trashed="${esc(m.id)}"><div class="trow"><span class="tt">${esc(t('trash.line', 'Агент удалил «{name}» ({date}). Лежит в корзине до {until}.', { name: m.name, date: dd(m.at), until: dd(m.until) }))}</span>
         <button class="bbtn plain small" data-howback="${esc(m.id)}" aria-expanded="${open}">${t('trash.how', 'Как вернуть')}</button></div>${open ? `<div class="thow">${esc(t('trash.howText', 'Вернуть можно до {until}: попросите агента в чате или выполните команду kermach auto restore {id}', { until: dd(m.until), id: m.id }))}</div>` : ''}</div>`;
     }
-    // Выбран один проект или «Общие» — колонка «Где» прячется (Н7): в каждой строке было бы одно и то же.
+    // If one project or "Shared" is selected, the "Where" column hides (N7): every row would show the same thing.
     h += `<div class="alist${chip ? ' nw' : ''}"><div class="thead"><span class="csw"></span><span class="who">${t('colName', 'Название и повтор')}</span><span class="where">${t('colWhere', 'Где')}</span><span class="col">${t('colLast', 'Последний прогон')}</span><span class="col2">${t('colNext', 'Следующий')}</span><span class="col3" title="${esc(t('costHint', 'Сколько стоил последний прогон, в долларах'))}">${t('colCost', 'Цена')}</span></div>`;
-    // Пустые состояния (Н15): автоматизаций нет; отбор пуст; поиск ничего не нашёл.
+    // Empty states (N15): there are no automations; the filter is empty; the search found nothing.
     if (!data.items.length) h += `<div class="empty"><div class="et">${t('emptyTitle', 'Автоматизаций пока нет')}</div><button class="bbtn fill" id="newEmpty">${ic('plus')}${t('new', 'Новая автоматизация')}</button></div>`;
     else if (!shown.length && query.trim()) h += `<div class="empty"><div class="et">${t('notFound', 'Ничего не найдено')}</div><button class="bbtn plain" id="clearSearch">${t('clearSearch', 'Стереть поиск')}</button></div>`;
     else if (!shown.length) h += `<div class="empty"><div class="et">${t('emptyFilter', 'Здесь пусто')}</div><button class="bbtn plain" id="showAll">${t('showAll', 'Показать все')}</button></div>`;
@@ -482,8 +482,8 @@
   }
 
   /**
-   * Строка расхода за месяц (t1910, ФУНКЦИИ-автоматизации.md п. 19): «Ноябрь: на ключе $3,40 из $10,00 · по подписке 41 прогон».
-   * От 80 % — жёлтая, на 100 % — красная с пояснением, что прогоны на ключе стоят. «Изменить» — поле лимита в той же строке.
+   * The month's spending line (t1910, the automation functions spec, item 19): "November: on the key $3.40 of $10.00 · by subscription 41 runs".
+   * From 80 % it is yellow, at 100 % red with a note that runs on the key are halted. "Change" opens the limit field in the same line.
    */
   function spendLine() {
     const s = data.spend;
@@ -497,7 +497,7 @@
     const tail = s.over ? `<span class="sw2">${t('spend.over', 'лимит исчерпан — прогоны на ключе стоят до 1-го числа')}</span>`
       : s.warn ? `<span class="sw2">${t('spend.warn', '{pct} % лимита', { pct: Math.floor(s.share * 100) })}</span>` : '';
     const unpriced = s.unpriced ? `<span class="faint" title="${esc(t('spend.unpricedHint', 'Прогон остановлен или оборвался до итога — цена не пришла. Модель успела ответить — в сумму вошла оценка по бюджету; claude вышел без ответа модели — 0 $'))}">${esc(t('spend.unpriced', 'без цены: {n}', { n: s.unpriced }))}</span>` : '';
-    // Доля оценок в сумме (t1947): оборванные прогоны на ключе вошли по бюджету — сумма не точная.
+    // The share of estimates in the total (t1947): runs on a key that were cut off entered by budget, so the sum is not exact.
     const estimated = s.estimated > 0 ? ` <span class="faint" title="${esc(t('costEstimateHint', 'Цена не пришла: прогон остановлен до итога. В лимит месяца вошёл его бюджет — это оценка, а не настоящая цена'))}">${esc(t('spend.estimated', '(из них оценка {sum})', { sum: money(s.estimated) }))}</span>` : '';
     const edit = view.spendEdit
       ? `<input type="number" id="spendIn" min="0.01" step="0.5" value="${esc(String(s.limit))}" aria-label="${esc(t('spend.limitLabel', 'Лимит в месяц, $'))}"><button class="bbtn small" id="spendSave">${t('save', 'Сохранить')}</button><button class="bbtn small" id="spendCancel">${t('cancel', 'Отмена')}</button><span class="msg" id="spendMsg"></span>`
@@ -515,15 +515,15 @@
       <span class="hs">${t('allSub', 'Агент сам выполняет задачи по расписанию')}</span></div>
       <button class="bbtn plain" id="toTpl" title="${esc(t('tmpl.hint', 'Готовые автоматизации: одна кнопка создаёт автоматизацию выключенной'))}">${ic('file')}${t('tmpl.btn', 'Шаблоны')}</button>
       <button class="bbtn fill" id="new">${ic('plus')}${t('new', 'Новая автоматизация')}</button></div>`;
-    // Отбор — наши фишки по каждому проекту, в виде сегментов (Д-21: точнее трёх сегментов макета «Все / Общие / Проектные»).
+    // The filter is our own chips per project, shown as segments (D-21: more precise than the mockup's three segments "All / Shared / Project").
     const chips = [['', t('chipAll', 'Все')], ['_common', t('commonGroup', 'Общие')]].concat(groups.slice(1).map((g) => [g.key, g.name]));
     h += `<div class="filter"><div class="segs">${chips.map(([k, n]) => `<button class="chip${chip === k ? ' on' : ''}" data-chip="${esc(k)}">${esc(n)}</button>`).join('')}</div>
       <button class="chip right${view.fresh ? ' on' : ''}" id="fresh"><span class="dot"></span>${t('onlyNew', 'Только с новым результатом')}</button></div>`;
     h += spendLine();
     h += `<div class="count thead"><span>${t('colName', 'Название и повтор')}</span><span>${t('colLast', 'Последний прогон')}</span><span>${t('colNext', 'Следующий')}</span><span class="r" title="${esc(t('costHint', 'Сколько стоил последний прогон, в долларах'))}">${t('colCost', 'Цена')}</span><span></span></div><div class="list"><div class="tbl">`;
-    // Реестр слишком большой (t527): главный процесс прочитал его пустым — причина видна над списком.
+    // The registry is too big (t527): the main process read it as empty, and the reason is visible above the list.
     if (data.warn) h += `<div class="card" id="regWarn" style="color:var(--danger)">${esc(data.warn)}</div>`;
-    // Удалил агент (t2109): строка на каждую за 7 дней — что, когда и какой командой вернуть до очистки корзины.
+    // Deleted by an agent (t2109): one line for each within 7 days: what, when, and which command restores it before the trash is cleared.
     const dd = (/** @type {string} */ iso) => { const d = new Date(iso); return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`; };
     for (const m of data.trashed || []) h += `<div class="card agentDeleted" data-trashed="${esc(m.id)}">${esc(t('agentDeleted', 'Агент удалил «{name}» ({date}). Лежит в корзине до {until}; вернуть — попросите агента или выполните kermach auto restore {id}', { name: m.name, date: dd(m.at), until: dd(m.until), id: m.id }))}</div>`;
     if (!data.items.length) h += `<div class="empty">${t('empty', 'Автоматизаций пока нет. Нажмите «Новая автоматизация».')}</div>`;
@@ -537,12 +537,12 @@
     return h + '</div></div>';
   }
 
-  // ---- Готовые шаблоны (t1913, п. 17) ----
+  // ---- Ready-made templates (t1913, item 17) ----
   /** @type {any[] | null} */
   let tplCache = null;
-  /** Куда создавать: проект из отбора списка, иначе первый проект; '' — общая. */
+  /** Where to create: the project from the list filter, otherwise the first project; '' means shared. */
   let tplWhere = '';
-  /** Группа на экране шаблонов (t1914): '' — для всех, 'wp' — WordPress. */
+  /** The group on the templates screen (t1914): '' means for all, 'wp' means WordPress. */
   let tplGroup = '';
   function tplScreen() {
     const list = (Array.isArray(tplCache) ? tplCache : []).filter((/** @type {any} */ x) => (x.group || '') === tplGroup);
@@ -555,7 +555,7 @@
       <div class="list"><div class="tpls">`;
     return h + tplCards(list, where) + '</div></div>';
   }
-  /** Карточки шаблонов — одни и те же в прежнем и новом виде (t2169). @param {any[]} list @param {string} where */
+  /** The template cards, the same in the old and the new look (t2169). @param {any[]} list @param {string} where */
   function tplCards(list, where) {
     let h = '';
     for (const x of list) {
@@ -567,8 +567,8 @@
       if (c.writeProject) tags.push(t('tmpl.tagWrite', 'пишет в папку проекта'));
       if (c.internet) tags.push(t('tmpl.tagNet', 'интернет'));
       if (c.commands && c.commands.length) tags.push(I18n.n('auto.tmpl.tagCmds', c.commands.length, ['{n} команда только для чтения', '{n} команды только для чтения', '{n} команд только для чтения']));
-      // Команды за пределами компьютера (ssh и др., t1914) — красной меткой: каждой нужно отдельное «да» (п. 18).
-      // Не ssh (t1978: белый список — powershell, node и прочее не из списка тоже красные) — метка без слова «ssh».
+      // Commands outside the computer (ssh and others, t1914) get a red label: each needs its own "yes" (item 18).
+      // If it is not ssh (t1978: with the whitelist, powershell, node and anything else not on the list are red too), the label has no word "ssh".
       const extList = (c.commands || []).filter((/** @type {string} */ s) => extOf(s, !!c.writeProject));
       const ext = extList.length;
       const extSsh = extList.every((/** @type {string} */ s) => externalOf(s) === 'ssh');
@@ -582,8 +582,8 @@
     return h;
   }
   /**
-   * Шаблоны в новом виде (t2169, макет a53): справа от колонки, в колонке выделены «Шаблоны». «Куда добавить» слева, группы с числами справа
-   * («Для всех · 6»). Риск — красная метка со знаком «!» (знак рисует CSS, текст метки прежний). Без проекта «+ Добавить» серая, причина рядом (Н17).
+   * Templates in the new look (t2169, mockup a53): to the right of the column, with "Templates" highlighted in the column. "Where to add" is on the left and the groups with numbers on the right
+   * ("For all · 6"). A risk is a red label with a "!" sign (CSS draws the sign, and the label text is as before). Without a project, "+ Add" is grey with the reason next to it (N17).
    */
   function tplScreenNew() {
     const all = Array.isArray(tplCache) ? tplCache : [];
@@ -598,11 +598,11 @@
     return yesLay('atpl', top, `${bar}<div class="tpls">${tplCards(list, where)}</div>`, '', 'tpl');
   }
 
-  // ---- Экран «Новая» (t2115): одно поле, остальное делает агент ----
-  // Слова Ростислава 22.11: «окно создать новую автоматизацию это просто поле ввода промпта для модели и все. Там работает тот же самый скилл».
-  // Текст поля живёт в composeText: перерисовка (смена языка) не стирает набранное. Шаблоны и примеры подставляют фразу в поле, а не создают.
+  // ---- The "New" screen (t2115): one field, and the agent does the rest ----
+  // The owner's words of 22.11: the window for creating a new automation is just an input field for a prompt to the model, and that is all; the same skill works there.
+  // The field's text lives in composeText: a redraw (a language change) does not erase what was typed. Templates and examples put a phrase into the field and do not create anything.
   let composeText = '';
-  /** Где работает: '' — общая, иначе папка проекта; ставится из отбора списка при входе на экран. */
+  /** Where it works: '' means shared, otherwise the project folder; it is set from the list filter on entering the screen. */
   let composeWhere = '';
   const examples = () => [
     t('compose.ex1', 'Каждое утро в 9:00 проверяй, открываются ли мои сайты, и пиши мне только если какой-то упал'),
@@ -628,27 +628,27 @@
       </div>`;
   }
   /**
-   * Экран 5, карта 5 (t2169): экраны «да», «Новая» и шаблоны — справа от той же колонки отбора (Н16, Н31, a53). Только Kermach и Termius Dark;
-   * Студія, Deck и Скло рисуют прежние экраны. Тело листается, низ с «Отмена» и главной кнопкой справа прижат. Окошко лимита — и здесь:
-   * «Изменить лимит» в колонке открывает его на любом экране с колонкой.
-   * @param {string} cls @param {string} top «←» и заголовок @param {string} body @param {string} [foot] @param {string} [mark] пункт колонки (navNew)
+   * Screen 5, card 5 (t2169): the "yes" screens, "New" and the templates are to the right of the same filter column (N16, N31, a53). Only Kermach and Termius Dark;
+   * the Studio, Deck and Glass appearances draw the old screens. The body scrolls, and the bottom with "Cancel" and the main button on the right stays pinned. The limit dialog is here too:
+   * "Change limit" in the column opens it on any screen that has the column.
+   * @param {string} cls @param {string} top "←" and the title @param {string} body @param {string} [foot] @param {string} [mark] the column item (navNew)
    */
   const yesLay = (cls, top, body, foot = '', mark = 'none') => `<div class="alay">${navNew(mark)}<div class="amain ayes ${cls}">${top}<div class="ybody">${body}</div>${foot}</div></div>${limitModal()}`;
-  /** «Новая» в новом виде (Н16): тот же экран — поле, примеры, шаблоны плашками, «Где работает», «Создать с агентом» справа внизу; итог — плашкой. */
+  /** "New" in the new look (N16): the same screen with a field, examples, templates as chips, "Where it works", and "Create with an agent" at the bottom right; the result is shown as a banner. */
   const composeScreenNew = () => yesLay('acompose', '', composeScreen());
-  /** Фраза шаблона для поля: название и что делает — агент по ней спросит остальное. @param {any} x */
+  /** A template's phrase for the field: the name and what it does; the agent will ask the rest from it. @param {any} x */
   const tplPhrase = (x) => `${x.name}: ${String(x.desc || '').replace(/\s+/g, ' ').trim()}`;
-  /** Подставить фразу в поле и поставить курсор в конец. @param {string} s */
+  /** Put a phrase into the field and place the cursor at the end. @param {string} s */
   function fillCompose(s) {
     composeText = s;
     const el = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('cText'));
     if (el) { el.value = s; el.focus(); el.setSelectionRange(s.length, s.length); }
   }
 
-  // ---- Экран 04: создание и настройки ----
+  // ---- Screen 04: creation and settings ----
   /**
-   * Описание с ошибкой: в форму — что записано в файле и проходит по типу. Неверное или нужное, но пропущенное поле — пустое, в bad.
-   * Значений по умолчанию не подставляем: «Сохранить» запишет нетронутые поля как были, а пустое обязательное не пропустит (store.check).
+   * A description with an error: the form gets what is written in the file and passes the type check. A wrong field, or a needed one that is missing, is left empty and goes into bad.
+   * We do not fill in default values: "Save" will write untouched fields as they were, and an empty required field will not pass (store.check).
    * @param {any} raw @param {Record<string, any>} bad
    */
   function fromRaw(raw, bad) {
@@ -667,12 +667,12 @@
     take(raw, 'memory', (v) => Number.isInteger(v) && v >= 0 && v <= 5);
     take(raw, 'commands', (v) => Array.isArray(v) && v.every((x) => typeof x === 'string'));
     take(raw, 'skills', (v) => Array.isArray(v) && v.every((x) => typeof x === 'string'));
-    take(raw, 'sites', (v) => Array.isArray(v) && v.every((x) => typeof x === 'string')); // адреса сайтов (t2102)
-    // Скрипт (t1911): объект с file или command — в форму; другое — пометка у поля «Что запускать».
+    take(raw, 'sites', (v) => Array.isArray(v) && v.every((x) => typeof x === 'string')); // the site addresses (t2102)
+    // A script (t1911): an object with file or command goes into the form; anything else gets a note at the "What to run" field.
     take(raw, 'script', (v) => !!v && typeof v === 'object' && !Array.isArray(v) && (typeof v.file === 'string' || typeof v.command === 'string'));
-    // События (t1916): объект — в форму как есть (неверные значения покажет отказ store.check при сохранении).
+    // Events (t1916): an object goes into the form as it is (wrong values will be shown by the store.check refusal on saving).
     take(raw, 'events', (v) => !!v && typeof v === 'object' && !Array.isArray(v));
-    // Только по событию: повтора в файле нет — в форме «Нет — только по событию», без пометки «повтора нет».
+    // Only on an event: there is no repeat in the file, so the form shows "No, only on an event", without the "no repeat" note.
     if (raw.repeat === undefined && c.events) return c;
     const r = raw.repeat && typeof raw.repeat === 'object' ? raw.repeat : {};
     if (raw.repeat !== undefined && r !== raw.repeat) bad.kind = raw.repeat;
@@ -685,10 +685,10 @@
     return c;
   }
 
-  /** Вид «пачка», в том числе с ошибкой в описании. @param {any} a */
+  /** The "batch" kind, including one with an error in its description. @param {any} a */
   const isBatch = (a) => !!((a.cfg && a.cfg.batch !== undefined) || (!a.cfg && a.raw && typeof a.raw === 'object' && a.raw.batch !== undefined));
   /**
-   * «Настройки» пачки (t2139): название, расписание, уведомления, условия, удаление. Что отправлять и чем платить меняет агент из чата — здесь только чтение.
+   * A batch's "Settings" (t2139): the name, the schedule, the notifications, the conditions, the deletion. What to send and how to pay is changed by the agent from the chat; here it is read-only.
    * @param {any} a
    */
   function batchEdit(a) {
@@ -721,7 +721,7 @@
       <div class="foot"><button class="bbtn danger" id="fDel">${t('delete', 'Удалить')}</button><span class="msg" id="fMsg"></span><span class="sp"></span>
         <button class="bbtn plain" id="fCancel">${t('cancel', 'Отмена')}</button><button class="bbtn fill" id="fSave">${t('save', 'Сохранить')}</button></div>`;
   }
-  /** Форма пачки → auto:save: остальное главный процесс берёт с диска. */
+  /** The batch form to auto:save: the main process takes the rest from disk. */
   function batchForm() {
     const v = (/** @type {string} */ id) => /** @type {HTMLInputElement} */ ($(id)).value;
     const on = (/** @type {string} */ id) => /** @type {HTMLInputElement} */ ($(id)).checked;
@@ -734,7 +734,7 @@
     return { dir: view.dir, batch: true, name: v('fName'), repeat, catchUp: on('fCatch'), notify: on('fNotify'), telegram: v('fTg'), on: $('fOn').classList.contains('on'),
       conditions: Object.fromEntries(['load', 'gate', 'cards', 'busy'].map((k) => [k, on(`fCond_${k}`)])) };
   }
-  /** Поля времени выбранного повтора. */
+  /** The time fields of the selected repeat. */
   function whenFields() {
     const k = /** @type {HTMLSelectElement} */ ($('fKind')).value;
     $('fDate').style.display = k === 'once' || k === 'hours' ? '' : 'none';
@@ -743,29 +743,29 @@
     $('kindHint').textContent = k === 'hours' ? t('hintHours', 'Первый запуск — в эту дату и время, дальше каждые N часов') : k === 'once' ? t('hintOnce', 'Дата и время одного запуска') : '';
   }
 
-  /** Данные формы настроек: общие для прежнего вида (editScreen) и правки разделами (editScreenNew, t2170). @param {any} a */
+  /** The settings form's data: shared by the old look (editScreen) and the edit by sections (editScreenNew, t2170). @param {any} a */
   function editCtx(a) {
     /** @type {Record<string, any>} */
     const bad = {};
     const c = a && !a.cfg ? fromRaw(a.raw || {}, bad) : (a && a.cfg) || { name: '', model: 'auto', budget: 0.5, repeat: { kind: 'daily', time: '09:00' }, catchUp: true, notify: true, internet: true };
-    // Только по событию (t1916): повтора нет, события есть — в списке «Повтор» выбрано «Нет — только по событию».
+    // Only on an event (t1916): there is no repeat but there are events, so the "Repeat" list has "No, only on an event" selected.
     const r = c.repeat || (c.events ? { kind: 'event', time: '09:00' } : { kind: 'daily', time: '09:00' });
     /** @type {any} */
     const ev = c.events && typeof c.events === 'object' ? c.events : {};
     const evOn = Array.isArray(ev.on) ? ev.on : [];
     const evAfter = Array.isArray(ev.after) ? ev.after : [];
-    // Слежение за папкой (t1918): { path, mask, each } или нет.
+    // Folder watching (t1918): { path, mask, each }, or none.
     const evFolder = ev.folder && typeof ev.folder === 'object' ? ev.folder : null;
-    // «Запускать после» (t1916): другие свои автоматизации; уже выбранная, которой нет в списке, остаётся с номером.
+    // "Run after" (t1916): the person's other automations; one already selected that is not in the list stays, shown with its number.
     const others = data.items.filter((/** @type {any} */ x) => !x.foreign && (!a || x.id !== a.id));
     const afterIds = [...others.map((/** @type {any} */ x) => x.id), ...evAfter.filter((/** @type {string} */ id) => !others.some((/** @type {any} */ x) => x.id === id))];
-    // Агент новой автоматизации — claude, если он установлен, иначе первый установленный (t1908).
+    // The agent of a new automation is claude if it is installed, otherwise the first installed one (t1908).
     const installed = (Array.isArray(data.agents) ? data.agents : []).map((x) => x.id);
     const agent = c.agent || (!installed.length || installed.includes('claude') ? 'claude' : installed[0]);
     const today = new Date();
     const date = r.date || ('date' in bad ? '' : `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`);
-    // Пометка у неверного поля: что записано в файле или что его нет.
-    // В пометке — подпись поля, а не ключ файла (model → «Модель»).
+    // A note at a wrong field: what is written in the file, or that it is missing.
+    // The note shows the field's label, not the file key (model becomes "Model").
     /** @type {Record<string, () => string>} */
     const label = { name: () => t('fName', 'Название'), agent: () => t('fAgent', 'Агент'), model: () => t('fModel', 'Модель'), budget: () => t('budget', 'Лимит на прогон'),
       kind: () => t('fRepeat', 'Повтор'), time: () => t('fTime', 'Время'), date: () => t('fDate', 'Дата'), day: () => t('fDay', 'День недели'),
@@ -778,7 +778,7 @@
     const opt = (/** @type {string} */ v, /** @type {string} */ n, /** @type {any} */ cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(n)}</option>`;
     const cb = (/** @type {string} */ id, /** @type {string} */ n, /** @type {boolean} */ on, dis = false) => `<label class="cb${dis ? ' dis' : ''}"><input type="checkbox" id="${id}"${on ? ' checked' : ''}${dis ? ' disabled' : ''}>${n}</label>`;
     const cmds = (c.commands || []).join(', ');
-    // Скрипт (t1911): режим формы из ключа script; у описания с ошибкой — из того, что записано в файле.
+    // A script (t1911): the form's mode comes from the script key; for a description with an error, from what is written in the file.
     /** @type {any} */
     const sc = c.script && typeof c.script === 'object' ? c.script : {};
     const mode = c.script ? (sc.agent ? 'both' : 'script') : 'agent';
@@ -864,42 +864,42 @@
     return h;
   }
 
-  // ---- Правка разделами (t2170, экран 5, карта 4; вопрос 1, А) — только Kermach и Termius Dark ----
-  // Разделы — показ и скрытие частей ОДНОЙ формы #form (атрибут data-sec и CSS), а не отдельные формы: «Сохранить» читает formOf() все поля разом,
-  // и правка в двух разделах уходит одним сохранением. Поля, их id и ключи — прежние; новых полей нет.
-  /** Разделы правки: ключ и подпись. */
+  // ---- Editing by sections (t2170, screen 5, card 4; question 1, A), only Kermach and Termius Dark ----
+  // The sections show and hide parts of ONE form #form (the data-sec attribute and CSS), and are not separate forms: "Save" reads all the fields at once through formOf(),
+  // and an edit in two sections goes out in one save. The fields, their ids and keys are as before; there are no new fields.
+  /** The edit sections: a key and a label. */
   const SECS = () => [['main', t('ed.main', 'Основное')], ['when', t('ed.when', 'Когда запускать')], ['agent', t('ed.agent', 'Агент и оплата')],
     ['out', t('ed.out', 'Итоги и уведомления')], ['rights', t('ed.rights', 'Права агента')], ['skills', t('ed.skills', 'Скиллы')]];
-  /** Пачка (Н10): только «Основное», «Когда запускать», «Итоги и уведомления». */
+  /** A batch (N10): only "Main", "When to run" and "Results and notifications". */
   const BATCH_SECS = ['main', 'when', 'out'];
-  /** Снимок формы на момент открытия: с ним сверяется «Есть несохранённые изменения». */
+  /** A snapshot of the form at the moment of opening: "There are unsaved changes" is checked against it. */
   let editSnap = '';
   /**
-   * Строка настройки (записка 17, п. 5): название и пояснения слева, управление справа; wide — управление под названием во всю ширину.
-   * Класс .fld остаётся: за него держатся пробы (closest('.fld')). @param {string} s @param {string} left @param {string} ctl @param {string} [attrs] @param {boolean} [wide]
+   * A settings row (memo 17, item 5): the name and the hints on the left, the control on the right; wide puts the control under the name at full width.
+   * The .fld class stays: the probes rely on it (closest('.fld')). @param {string} s @param {string} left @param {string} ctl @param {string} [attrs] @param {boolean} [wide]
    */
   const erow = (s, left, ctl, attrs = '', wide = false) => `<div class="fld er${wide ? ' ew' : ''}" data-s="${s}"${attrs}><div class="el">${left}</div><div class="ec">${ctl}</div></div>`;
-  /** Название строки и пояснения под ним. @param {string} id @param {string} name @param {string} [hints] */
+  /** The row's name and the hints under it. @param {string} id @param {string} name @param {string} [hints] */
   const elab = (id, name, hints = '') => `<label${id ? ` for="${id}"` : ''} class="en">${name}</label>${hints}`;
-  /** Переключатель вместо флажка: тот же input type=checkbox с тем же id — formOf и пробы читают .checked; вид — CSS. @param {string} id @param {boolean} on */
+  /** A switch instead of a checkbox: the same input type=checkbox with the same id, so formOf and the probes read .checked; the look is CSS. @param {string} id @param {boolean} on */
   const esw = (id, on, dis = false) => `<label class="cb${dis ? ' dis' : ''}"><input type="checkbox" id="${id}"${on ? ' checked' : ''}${dis ? ' disabled' : ''}></label>`;
-  /** Заголовок группы, пояснение — строкой под ним (записка 17, п. 6). @param {string} s @param {string} name */
+  /** A group heading, with the hint as a line under it (memo 17, item 6). @param {string} s @param {string} name */
   const egrp = (s, name, hint = '', attrs = '') => `<div class="eg" data-s="${s}"${attrs}>${name}${hint ? `<span class="egh">${hint}</span>` : ''}</div>`;
-  /** Пояснение строкой. @param {string} text */
+  /** A hint as a line. @param {string} text */
   const ehint = (text, id = '', warn = false, hidden = false) => `<span class="hint${warn ? ' warn' : ''}"${id ? ` id="${id}"` : ''}${hidden ? ' style="display:none"' : ''}>${text}</span>`;
-  /** Выбранный раздел: прошлый, если он есть у этой формы, иначе «Основное». @param {string[]} keys */
+  /** The selected section: the previous one if this form has it, otherwise "Main". @param {string[]} keys */
   const secOf = (keys) => (view.sec && keys.includes(view.sec) ? view.sec : 'main');
 
-  /** Колонка разделов (PartAutoEditNav): «← Имя», разделы, «Удалить автоматизацию…» внизу — подальше от «Сохранить» (записка 17, п. 7). @param {any} a @param {string[]} keys @param {string} cur @param {Record<string, string>} [marks] */
+  /** The sections column (PartAutoEditNav): "← Name", the sections, and "Delete automation..." at the bottom, away from "Save" (memo 17, item 7). @param {any} a @param {string[]} keys @param {string} cur @param {Record<string, string>} [marks] */
   function editNav(a, keys, cur, marks = {}) {
     const items = SECS().filter(([k]) => keys.includes(k)).map(([k, n]) => `<button class="ai${k === cur ? ' on' : ''}" data-sec="${k}" title="${esc(n)}"><span class="al">${esc(n)}</span><span class="ac${marks[k] ? ' wait' : ''}" data-secmark="${k}">${marks[k] || ''}</span></button>`).join('');
     return `<nav id="enav" class="anav enav"><div class="back" id="toBack" title="${esc(a ? nameOf(a) : t('backList', 'Назад к списку'))}">${ic('back', 13)}<span class="al">${a ? esc(nameOf(a)) : t('backList', 'Назад к списку')}</span></div>
       <div class="ascroll">${items}</div>${a ? `<div class="afoot"><button class="bbtn danger" id="fDel">${t('ed.delete', 'Удалить автоматизацию…')}</button></div>` : ''}</nav>`;
   }
-  /** Заголовок раздела и переключатель «включена» справа. @param {string[]} keys @param {string} cur @param {boolean} on */
+  /** The section heading and the "enabled" switch on the right. @param {string[]} keys @param {string} cur @param {boolean} on */
   const editHead = (keys, cur, on, tag = '') => `<div class="head"><h1 id="secTitle">${esc((SECS().find(([k]) => k === cur) || SECS()[0])[1])}</h1>${tag}<span class="sp"></span>
       <span class="muted onw" id="onText">${on ? t('on', 'включена') : t('off', 'выключена')}</span><button class="sw${on ? ' on' : ''}" id="fOn"></button></div>`;
-  /** Нижняя полоса: слева «Есть несохранённые изменения» или ошибка сохранения (Н29), справа «Отмена» и «Сохранить». */
+  /** The bottom strip: on the left "There are unsaved changes" or a save error (N29), on the right "Cancel" and "Save". */
   const editFoot = () => `<div class="foot"><span class="msg" id="fMsg"></span><span class="dirty" id="fDirty"></span><span class="sp"></span>
       <button class="bbtn plain" id="fCancel">${t('cancel', 'Отмена')}</button><button class="bbtn fill" id="fSave">${t('save', 'Сохранить')}</button></div>`;
 
@@ -909,7 +909,7 @@
     const { bad, c, r, ev, evOn, evAfter, evFolder, others, afterIds, agent, date, mark, none, project, opt, cmds, sc, mode } = editCtx(a);
     const keys = SECS().map(([k]) => k);
     const cur = secOf(keys);
-    // Права ждут «да» (Н27, ответ 4А): команде — «Да, разрешить» прямо в рамке раздела «Права агента», скиллу — на его экране из карточки.
+    // Permissions waiting for a "yes" (N27, answer 4A): a command gets "Yes, allow" right in the frame of the "Agent permissions" section, and a skill gets it on its own screen from the card.
     const pm = a && !a.foreign ? a.perms : null;
     const extWait = pm ? (pm.external || []).filter((/** @type {any} */ x) => x.code !== 'ok') : [];
     const skWait = pm ? (pm.skills || []).filter((/** @type {any} */ k) => k.code !== 'ok') : [];
@@ -917,7 +917,7 @@
     const AG = ' data-ag';
     const scriptOnly = `<div class="enote" data-s="{s}">${t('ed.scriptOnly', 'Агент не запускается: в разделе «Основное» в «Что запускать» выбран скрипт')}</div>`;
     let f = '';
-    // Основное: название, место, что запускать, скрипт и адреса сайтов (Н25), задание.
+    // Main: the name, the place, what to run, the script and the site addresses (N25), the task.
     f += erow('main', elab('fName', t('fName', 'Название'), mark('name')), `<input type="text" id="fName" value="${esc(c.name || '')}" maxlength="200" spellcheck="false">`);
     f += erow('main', elab('fWhere', t('fWhere', 'Где работает'), ehint(a ? t('whereFixed', 'Место нельзя поменять: создайте новую автоматизацию') : t('whereHint', 'Проектная работает в папке проекта и лежит в нём, в .kermach\\automations'))),
       `<select id="fWhere"${a ? ' disabled' : ''}>${opt('', t('commonLong', 'Общая (не для проекта)'), project)}${data.projects.map((p) => opt(p.path, p.name, project)).join('')}</select>`);
@@ -932,7 +932,7 @@
         + `${ehint('', 'sitesWarn', true)}${mark('sites')}`), `<textarea id="fSites" spellcheck="false" placeholder="https://example.com">${esc(c.sites.join('\n'))}</textarea>`, ' id="fSitesBox"', true);
     }
     f += erow('main', elab('fTask', t('fTask', 'Задание для агента')), `<textarea id="fTask" spellcheck="false">${esc(a ? a.task : '')}</textarea>`, ' id="fTaskBox"', true);
-    // Когда запускать (Н26, Н28): расписание, события, доска, папка, после других — несколько, как сейчас (огрех 6 макета), предел в час, «Когда не запускать».
+    // When to run (N26, N28): the schedule, events, the board, the folder, after others; several at once, as now (flaw 6 of the mockup), the per-hour limit, and "When not to run".
     f += egrp('when', t('ed.schedule', 'По расписанию'));
     f += erow('when', elab('fKind', t('fRepeat', 'Повтор'), mark('kind')),
       `<select id="fKind">${none(!r.kind)}${opt('once', t('k.once', 'Один раз'), r.kind)}${opt('daily', t('k.daily', 'Каждый день'), r.kind)}${opt('weekdays', t('k.weekdays', 'По будням'), r.kind)}${opt('weekly', t('k.weekly', 'Раз в неделю'), r.kind)}${opt('hours', t('k.hours', 'Каждые N часов'), r.kind)}${opt('event', t('k.event', 'Нет — только по событию'), r.kind)}</select>`);
@@ -958,20 +958,20 @@
       `<input type="number" id="fEvPer" min="1" max="60" step="1" value="${esc(Number.isInteger(ev.perHour) ? ev.perHour : 6)}">`);
     f += egrp('when', t('condTitle', 'Когда не запускать'), t('condHint', 'Пропущенный прогон запустится один раз, когда условие снимется. Пропуск старше следующего планового не догоняется'));
     f += ['load', 'gate', 'cards', 'busy'].map((k) => erow('when', elab(`fCond_${k}`, condText(k)), esw(`fCond_${k}`, !!(c.conditions && c.conditions[k])))).join('');
-    // Агент и оплата (Н27): у codex строки серые, пояснение под строкой оранжевым — как сейчас (agentFields, payFields).
+    // The agent and payment (N27): for codex the rows are grey and the hint under the row is orange, as now (agentFields, payFields).
     f += erow('agent', elab('fAgent', t('fAgent', 'Агент'), `${ehint(t('agentHint', 'Только установленные агенты, которых Kermach умеет запускать без человека'))}${mark('agent')}`), `<select id="fAgent">${agentOptions(agent)}</select>`, AG);
     f += erow('agent', elab('fModel', t('fModel', 'Модель'), mark('model')), `<select id="fModel">${modelOptions(agent, c.model)}</select>`, AG);
     f += erow('agent', elab('fPay', t('fPay', 'Оплата'), `${ehint('', 'payHint')}${mark('pay')}`), `<select id="fPay">${opt('sub', t('pay.sub', 'Подписка'), c.pay || 'sub')}${opt('key', t('pay.key', 'API-ключ («Кредиты»)'), c.pay || 'sub')}</select>`, AG);
     f += erow('agent', elab('fBudget', t('fBudget', 'Лимит денег на прогон, $'), `${ehint(t('budgetHint', 'дошёл до лимита — прогон остановится'), 'budgetHint')}${mark('budget')}`),
       `<input type="number" id="fBudget" min="0.01" max="100" step="0.01" value="${esc(c.budget === undefined ? '' : c.budget)}"><span class="muted">$</span>`, AG);
     f += scriptOnly.replace('{s}', 'agent');
-    // Итоги и уведомления.
+    // Results and notifications.
     f += erow('out', elab('fNotify', t('fNotify', 'Показать уведомление Windows, когда прогон закончится'), mark('notify')), esw('fNotify', c.notify !== false && !('notify' in bad)));
     f += erow('out', elab('fTg', t('fTg', 'Сообщение в Telegram'), `${ehint(t('tgHint', 'Бот из «Настроек». «Только статус» — для заданий с личными данными клиентов: текст итога не уйдёт через Telegram'))}${mark('telegram')}`),
       `<select id="fTg">${opt('text', t('tg.text', 'С текстом итога'), c.telegram || 'text')}${opt('status', t('tg.status', 'Только статус'), c.telegram || 'text')}${opt('off', t('tg.off', 'Не отправлять'), c.telegram || 'text')}</select>`);
     f += erow('out', elab('fMemory', t('fMemory', 'Сколько прошлых итогов помнить'), `${ehint(t('memoryHint', 'агент видит ответы прошлых прогонов, каждый до 4000 знаков; 0 — не помнить'))}${ehint(t('keep', 'Хранятся последние 50 прогонов'))}${mark('memory')}`),
       `<input type="number" id="fMemory" min="0" max="5" step="1" value="${esc(c.memory === undefined ? 1 : c.memory)}">`);
-    // Права агента: рамка команды, которая ждёт «да»; «Файлы», «Сеть и команды»; «Встроенный браузер» — группой здесь (Н25), он работает и у скрипта.
+    // Agent permissions: the frame of a command waiting for a "yes"; "Files", "Network and commands"; the "Built-in browser" is a group here (N25), and it works for a script too.
     if (extWait.length) {
       f += `<div data-s="rights"${AG}>${riskBox('permsEdit', t('ed.extWait', 'Команда за пределами компьютера ждёт вашего «да»'), extWait.map((/** @type {any} */ x) => `<div class="permrow pext"><span class="extLine">${esc(x.cmd)}</span>
         <span class="pst">${t('extWarnShort', 'действует за пределами этого компьютера: отправляет данные, заходит на серверы или публикует код. Агент сможет запускать её без вопроса каждый прогон')}</span>
@@ -992,7 +992,7 @@
     f += erow('rights', elab('fBrowser', t('brPages', 'Страницы, которые прогон прочитает'), mark('browser')),
       `<textarea id="fBrowser" spellcheck="false" placeholder="https://example.com/admin/orders">${esc(c.browser && Array.isArray(c.browser.pages) ? c.browser.pages.join('\n') : '')}</textarea>
       <div class="rowf"><button class="bbtn plain" id="loginSites" type="button">${t('brLogin', 'Войти на сайты')}</button><span class="muted">${esc(project ? t('brPart', 'вход для проекта «{name}»', { name: projectName(project) }) : t('brPartCommon', 'вход в общем разделе «Автоматизации»'))}</span></div>`, '', true);
-    // Скиллы: поле и пояснение; ждущий «да» скилл — строкой (посмотреть и разрешить — в карточке, его экран не теряет правку формы).
+    // Skills: a field and a hint; a skill waiting for a "yes" is a line (look and allow in the card, whose screen does not lose the form's edit).
     if (skWait.length) f += `<div data-s="skills"${AG}>${riskBox('skillsEdit', t('ed.skillWait', 'Ждёт вашего «да»: {names}. Посмотреть и разрешить — в карточке автоматизации', { names: skWait.map((/** @type {any} */ k) => k.name).join(', ') }), '', '')}</div>`;
     f += erow('skills', elab('fSkills', t('fSkills', 'Скиллы'), `${ehint(t('skillsHint', 'Имена скиллов через запятую — имя папки в .claude\\skills (вашей или проекта). Агент получит текст SKILL.md только после того, как вы его посмотрите и нажмёте «Да, разрешить». Изменится текст — автоматизация встанет до нового «да». Соседние файлы скилла агент не получает'))}
       ${ehint(t('skillsCodex', 'Скиллы — только для claude: codex их не получает'), 'skillsCodex', true, true)}${mark('skills')}`), `<input type="text" id="fSkills" value="${esc((c.skills || []).join(', '))}" spellcheck="false" placeholder="wp-backup">`, AG);
@@ -1005,7 +1005,7 @@
       <div class="form" id="form" data-sec="${cur}">${f}</div>${editFoot()}</div></div>`;
   }
 
-  /** Пачка (Н10): те же разделы, но только «Основное», «Когда запускать», «Итоги и уведомления»; «Что отправляет» — только чтение. @param {any} a */
+  /** A batch (N10): the same sections, but only "Main", "When to run" and "Results and notifications"; "What it sends" is read-only. @param {any} a */
   function batchEditNew(a) {
     const c = a.cfg || a.raw || {};
     const r = c.repeat && typeof c.repeat === 'object' ? c.repeat : {};
@@ -1034,15 +1034,15 @@
       <div class="form" id="form" data-batch="1" data-sec="${cur}">${f}</div>${editFoot()}</div></div>`;
   }
 
-  /** Снимок того, что уйдёт в auto:save. */
+  /** A snapshot of what will go to auto:save. */
   const editNow = () => { const f = document.getElementById('form'); return f ? JSON.stringify(f.dataset.batch ? batchForm() : formOf()) : ''; };
-  /** «Есть несохранённые изменения» (г, п. 6): форма отличается от снимка при открытии. Ошибка сохранения встаёт на это место (Н29, CSS). */
+  /** "There are unsaved changes" (g, item 6): the form differs from the snapshot taken at opening. A save error takes this place (N29, CSS). */
   function dirtyCheck() {
     const d = document.getElementById('fDirty');
     if (!d || view.name !== 'edit') return;
     d.textContent = editNow() !== editSnap ? t('ed.dirty', 'Есть несохранённые изменения') : '';
   }
-  /** Пометки разделов: «●» у раздела с неверным полем (Н29); «● ждёт „да“» ставит editNav. */
+  /** Section marks: "●" at a section with a wrong field (N29); editNav sets the "● waiting for a yes" mark. */
   function secMarks() {
     for (const m of /** @type {HTMLElement[]} */ ([...document.querySelectorAll('#enav [data-secmark]')])) {
       const k = m.dataset.secmark || '';
@@ -1050,7 +1050,7 @@
       if (document.querySelector(`#form [data-s="${k}"] [data-bad]`)) { m.textContent = '●'; m.classList.add('bad'); m.title = t('ed.bad', 'Здесь поле с ошибкой'); }
     }
   }
-  /** Переход между разделами без перерисовки: введённое в форму остаётся. @param {string} k */
+  /** A switch between sections without a redraw: what was typed into the form stays. @param {string} k */
   function setSec(k) {
     view.sec = k;
     const f = document.getElementById('form');
@@ -1064,21 +1064,21 @@
 
   const option = (/** @type {string} */ v, /** @type {string} */ n, /** @type {any} */ cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(n)}</option>`;
   /**
-   * Список «Агент» (t1908): только установленные и включённые (auto:list → agents). Сохранённый агент, которого здесь нет, остаётся выбранным
-   * с пометкой «не установлен» — молча на claude не подменяется. @param {string} cur
+   * The "Agent" list (t1908): only installed and enabled agents (auto:list, agents). A saved agent that is not here stays selected
+   * with a "not installed" note, and is not silently replaced by claude. @param {string} cur
    */
   function agentOptions(cur) {
     const ids = (Array.isArray(data.agents) ? data.agents : []).map((x) => x.id);
     if (cur && !ids.includes(cur)) ids.push(cur);
     return ids.map((id) => option(id, agentTitle(id), cur)).join('');
   }
-  /** Список «Модель» выбранного агента; сохранённая модель не из списка (codex сменил список) остаётся выбранной. @param {string} agent @param {string} [cur] */
+  /** The "Model" list of the selected agent; a saved model that is not in the list (codex changed its list) stays selected. @param {string} agent @param {string} [cur] */
   function modelOptions(agent, cur) {
     const list = modelsOf(agent).slice();
     if (cur && !list.includes(cur)) list.push(cur);
     return (cur ? '' : '<option value="" selected>—</option>') + list.map((m) => option(m, modelLong(m, agent), cur)).join('');
   }
-  /** Смена агента (t1908): список моделей — модели нового агента, первой — «как в настройках агента». */
+  /** An agent change (t1908): the model list becomes the new agent's models, with "as in the agent's settings" first. */
   function agentChanged() {
     const agent = /** @type {HTMLSelectElement} */ ($('fAgent')).value;
     $('fModel').innerHTML = modelOptions(agent, 'auto');
@@ -1086,9 +1086,9 @@
   }
 
   /**
-   * Поля, которых у codex нет (t1908, ФУНКЦИИ-автоматизации.md п. 1): лимит денег на прогон (codex не останавливается по деньгам),
-   * интернет (в песочнице codex на Windows сеть не работает), список команд (codex запускает команды в песочнице сам). Серые, с пояснением;
-   * значение галочек запоминается и возвращается при смене агента обратно на claude.
+   * The fields that codex does not have (t1908, the automation functions spec, item 1): the money limit per run (codex does not stop by money),
+   * the internet (in codex's sandbox on Windows the network does not work), and the command list (codex runs commands in its sandbox itself). They are grey, with a hint;
+   * the checkbox values are remembered and come back when the agent is switched back to claude.
    */
   function agentFields() {
     const codex = /** @type {HTMLSelectElement} */ ($('fAgent')).value === 'codex';
@@ -1097,7 +1097,7 @@
     $('budgetHint').textContent = codex ? t('budgetCodex', 'У codex лимита на прогон нет: он не сообщает цену и не останавливается по деньгам. Поле работает только у claude')
       : t('budgetHint', 'дошёл до лимита — прогон остановится');
     $('budgetHint').style.color = codex ? 'var(--warn)' : '';
-    // Галочки показывают, как у codex на деле: интернета нет (снята), команды запускает (стоит). Обе серые.
+    // The checkboxes show what codex actually does: no internet (unchecked), commands are run (checked). Both are grey.
     for (const [id, codexOn] of /** @type {[string, boolean][]} */ ([['fNet', false], ['fCmd', true]])) {
       const box = /** @type {HTMLInputElement} */ ($(id));
       if (codex && !box.disabled) { box.dataset.was = box.checked ? '1' : ''; box.checked = codexOn; }
@@ -1112,8 +1112,8 @@
   }
 
   /**
-   * Список «Оплата» (t1909, ФУНКЦИИ-автоматизации.md п. 2): у новой — подписка. У codex только подписка: ключ «Кредитов» — ключ Anthropic,
-   * список серый, выбор ключа запоминается и возвращается при смене агента обратно на claude. Ключ не задан — предупреждение.
+   * The "Payment" list (t1909, the automation functions spec, item 2): a new automation uses a subscription. For codex there is only a subscription: the "Credits" key is an Anthropic key,
+   * the list is grey, and the key choice is remembered and comes back when the agent is switched back to claude. If no key is set, there is a warning.
    * @param {boolean} codex
    */
   function payFields(codex) {
@@ -1129,7 +1129,7 @@
     $('payHint').classList.toggle('warn', warn);
   }
 
-  /** Показать поля, нужные выбранному повтору. */
+  /** Shows the fields the selected repeat needs. */
   function kindFields() {
     const codex = agentFields();
     const k = /** @type {HTMLSelectElement} */ ($('fKind')).value;
@@ -1145,7 +1145,7 @@
     /** @type {HTMLElement} */ ($('fWrite').parentElement).classList.toggle('dis', !proj);
     const cmdOn = /** @type {HTMLInputElement} */ ($('fCmd')).checked;
     /** @type {HTMLInputElement} */ ($('fCmds')).disabled = !cmdOn || codex;
-    // Предупреждение про команды — только когда они включены (d156): без команд оно пугает зря. У codex — своё пояснение cmdCodex.
+    // The warning about commands appears only when they are enabled (d156): without commands it frightens for nothing. Codex has its own hint, cmdCodex.
     $('cmdWarn').style.display = cmdOn && !codex ? '' : 'none';
     /** @type {HTMLInputElement} */ ($('fSkills')).disabled = codex;
     $('skillsCodex').style.display = codex ? '' : 'none';
@@ -1154,8 +1154,8 @@
   }
 
   /**
-   * Живая красная подсказка под командами (t1912, п. 18): команды не из белого списка заведомо локальных (externalOf, t1978) могут действовать
-   * за пределами компьютера — каждая потребует отдельного «да» в карточке автоматизации. У codex и при снятой галочке список не действует — подсказки нет.
+   * A live red hint under the commands (t1912, item 18): commands that are not on the whitelist of known-local ones (externalOf, t1978) may act
+   * outside the computer, and each will need its own "yes" in the automation's card. For codex, and when the checkbox is off, the list has no effect, so there is no hint.
    */
   function extHint() {
     const box = $('cmdExt');
@@ -1168,7 +1168,7 @@
     box.innerHTML = ext.length ? `<div class="extHead">${t('extHead', 'За пределами компьютера — после сохранения каждой нужно отдельное «да» в карточке автоматизации:')}</div>${ext.map((x) => `<div class="extLine">${esc(x)}</div>`).join('')}` : '';
   }
 
-  /** Поля скрипта (t1911): у режима «только скрипт» поля агента скрыты — агент не запускается; файл или команда — одно поле из двух. */
+  /** The script fields (t1911): in the "script only" mode the agent's fields are hidden because no agent runs; a file or a command is one field out of two. */
   function scriptFields() {
     const mode = /** @type {HTMLSelectElement} */ ($('fMode')).value;
     const cmd = /** @type {HTMLSelectElement} */ ($('fScriptKind')).value === 'command';
@@ -1182,8 +1182,8 @@
   }
 
   /**
-   * Адрес из поля «Адреса сайтов» (t2102) — копия store.normSite и store.siteOk: окно подсказывает сразу, решает store.check при сохранении.
-   * Ответ: адрес с https:// или '' — не адрес сайта. @param {string} raw
+   * An address from the "Site addresses" field (t2102): a copy of store.normSite and store.siteOk; the window hints at once, and store.check decides on saving.
+   * The answer is the address with https://, or '' if it is not a site address. @param {string} raw
    */
   function siteOf(raw) {
     const x = String(raw || '').trim();
@@ -1196,7 +1196,7 @@
     return h === 'localhost' || h.startsWith('[') || /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(h) ? s : '';
   }
 
-  /** Живая подсказка под полем «Адреса сайтов» (t2102): пусто — куда вписать; есть мусор — какая строка и как правильно. */
+  /** A live hint under the "Site addresses" field (t2102): if empty, where to enter them; if there is junk, which line and what is right. */
   function sitesHint() {
     const box = $('sitesWarn');
     if (!box) return;
@@ -1207,7 +1207,7 @@
     box.style.display = box.textContent ? '' : 'none';
   }
 
-  /** Форма → описание для auto:save. */
+  /** The form turned into a description for auto:save. */
   function formOf() {
     const v = (/** @type {string} */ id) => /** @type {HTMLInputElement} */ ($(id)).value;
     const on = (/** @type {string} */ id) => /** @type {HTMLInputElement} */ ($(id)).checked;
@@ -1215,17 +1215,17 @@
     /** @type {any} */
     const repeat = kind === 'event' ? null : { kind, time: v('fTime') };
     if (repeat && (kind === 'once' || kind === 'hours')) repeat.date = v('fDate');
-    // Пустой день (описание с ошибкой) — null: store.check откажет, а не сохранит воскресенье (Number('') = 0).
+    // An empty day (a description with an error) is null: store.check will refuse instead of saving Sunday (Number('') is 0).
     if (repeat && kind === 'weekly') repeat.day = v('fDay') === '' ? null : Number(v('fDay'));
     if (repeat && kind === 'hours') repeat.hours = Number(v('fHours'));
-    // События (t1916): галочки событий, «запускать после», предел в час. Проверку делает store.check, круг цепочки — store.chainLoop.
+    // Events (t1916): the event checkboxes, "run after", the per-hour limit. store.check does the validation and store.chainLoop detects a loop in the chain.
     const events = {
-      // Скрытый блок событий доски (проект без «Роадмапа») — его галочки не берутся (t1917).
+      // A hidden block of board events (a project without a Roadmap): its checkboxes are not taken (t1917).
       on: [...EVENT_NAMES, ...($('fEvBoardBox').style.display === 'none' ? [] : BOARD_EVENT_NAMES)].filter((k) => on(`fEv_${k}`)),
       after: [...document.querySelectorAll('#fAfterBox input[type=checkbox]')].filter((x) => /** @type {HTMLInputElement} */ (x).checked).map((x) => x.id.replace(/^fAfter_/, '')),
       perHour: v('fEvPer') === '' ? '' : Number(v('fEvPer')),
       waitHours: v('fEvWait') === '' ? '' : Number(v('fEvWait')),
-      // Слежение за папкой (t1918): галочка снята — ключа нет; пустая папка — отказ store.check с понятным текстом.
+      // Folder watching (t1918): if the checkbox is off, there is no key; an empty folder is a store.check refusal with a clear text.
       folder: on('fFolderOn') ? { path: v('fFolderPath').trim(), mask: v('fFolderMask').trim(), each: on('fFolderEach') } : null,
     };
     return {
@@ -1236,16 +1236,16 @@
       conditions: Object.fromEntries(['load', 'gate', 'cards', 'busy'].map((k) => [k, on(`fCond_${k}`)])),
       mode: v('fMode'), scriptKind: v('fScriptKind'), scriptFile: v('fScriptFile'), scriptCommand: v('fScriptCmd'), events,
       browser: v('fBrowser').split(/\r?\n/).map((s) => s.trim()).filter(Boolean),
-      // Адреса сайтов (t2102): поля нет — ключ не трогается; есть — список строк, даже пустой.
+      // Site addresses (t2102): if there is no field, the key is not touched; if there is, it is a list of lines, even an empty one.
       ...($('fSites') ? { sites: v('fSites').split(/\r?\n/).map((s) => s.trim()).filter(Boolean) } : {}),
     };
   }
 
-  /** События запуска (t1916): имена — как store.EVENTS. */
+  /** The start events (t1916): the names are the same as in store.EVENTS. */
   const EVENT_NAMES = ['commit', 'merge', 'tab-done', 'tab-waiting'];
-  /** События «Роадмапа» (t1917): имена — как store.BOARD_EVENTS. */
+  /** The Roadmap events (t1917): the names are the same as in store.BOARD_EVENTS. */
   const BOARD_EVENT_NAMES = ['card-done', 'phase-cards-done', 'phase-accepted', 'card-waiting', 'card-error', 'board-note'];
-  /** Подпись события запуска (t1916, t1917). @param {string} k */
+  /** A start event's label (t1916, t1917). @param {string} k */
   function eventText(k) {
     return k === 'commit' ? t('ev.commit', 'Коммит в git')
       : k === 'merge' ? t('ev.merge', 'Слияние в git')
@@ -1260,8 +1260,8 @@
       : k;
   }
   /**
-   * Показывать ли события доски (t1917): у проектной — когда у её проекта есть «Роадмап», у общей — когда он есть хоть у одного проекта.
-   * Событие доски уже выбрано (описание из файла) — блок виден всегда: иначе галочку нельзя было бы снять.
+   * Whether to show the board events (t1917): for a project automation, when its project has a Roadmap; for a shared one, when at least one project has it.
+   * If a board event is already selected (a description from a file), the block is always visible: otherwise the checkbox could not be cleared.
    */
   function boardShown() {
     const where = /** @type {HTMLSelectElement} */ ($('fWhere')).value;
@@ -1269,19 +1269,19 @@
     const has = where ? ps.some((/** @type {any} */ p) => p.path === where && p.board) : ps.some((/** @type {any} */ p) => p.board);
     return has || BOARD_EVENT_NAMES.some((k) => { const x = /** @type {HTMLInputElement | null} */ ($(`fEv_${k}`)); return !!(x && x.checked); });
   }
-  /** События одной строкой: «Коммит в git; после «Отчёт»». @param {any} e */
+  /** The events in one line, such as "Commit in git; after Report". @param {any} e */
   function eventsText(e) {
     if (!e || typeof e !== 'object') return '—';
     const on = Array.isArray(e.on) ? e.on.filter((/** @type {any} */ k) => EVENT_NAMES.includes(k) || BOARD_EVENT_NAMES.includes(k)).map((/** @type {string} */ k) => (k === 'card-waiting' ? t('ev.cardWaitingH', 'Карта ждёт ответа дольше {n} ч', { n: Number.isInteger(e.waitHours) ? e.waitHours : 2 }) : eventText(k))) : [];
     const after = Array.isArray(e.after) ? e.after.map((/** @type {any} */ id) => { const x = data.items.find((/** @type {any} */ y) => y.id === id); return t('ev.after', 'после «{name}»', { name: x ? nameOf(x) : String(id) }); }) : [];
-    // Слежение за папкой (t1918): «Новые файлы в D:\Входящие (*.pdf), пачкой».
+    // Folder watching (t1918): "New files in D:\Incoming (*.pdf), as a batch".
     const f = e.folder && typeof e.folder === 'object' && typeof e.folder.path === 'string' ? e.folder : null;
     const folder = f ? [t('ev.folder', 'Новые файлы в {path}', { path: f.path }) + (f.mask ? ` (${f.mask})` : '') + (f.each === true ? t('ev.folderEach', ', по одному') : t('ev.folderBatch', ', пачкой'))] : [];
     const all = [...on, ...folder, ...after];
     return all.length ? all.join('; ') : '—';
   }
 
-  /** Подпись условия запуска (t1907). @param {string} k */
+  /** A run condition's label (t1907). @param {string} k */
   function condText(k) {
     return k === 'load' ? t('cond.load', 'Компьютер перегружен (есть файл СТОП-НАГРУЗКА.txt)')
       : k === 'gate' ? t('cond.gate', 'Идёт гейт (для TERMINALUS)')
@@ -1289,20 +1289,20 @@
       : t('cond.busy', 'Идёт другой прогон этой автоматизации');
   }
 
-  // ---- Экран 05: автоматизация и её прогоны ----
+  // ---- Screen 05: an automation and its runs ----
   /** @param {any[]} runs */
   function autoScreen(runs) {
     const a = itemOf(view.dir);
     if (!a) return `<div class="empty">${t('gone', 'Автоматизации больше нет.')}</div>`;
     const c = a.cfg || {};
-    // У описания с ошибкой — что записано в файле, иначе «—»; значений по умолчанию не подставляем.
+    // For a description with an error, what is written in the file, otherwise "—"; we do not fill in default values.
     const raw = a.cfg ? null : a.raw || {};
     const agent = raw ? (typeof raw.agent === 'string' ? raw.agent : 'claude') : agentOf(c);
     const model = raw ? (typeof raw.model === 'string' ? raw.model : '—') : modelText(c.model || '', agent);
     const codexA = agent === 'codex';
     const catchUp = raw ? (typeof raw.catchUp === 'boolean' ? raw.catchUp : null) : c.catchUp !== false;
     const r0 = raw && raw.repeat && typeof raw.repeat === 'object' ? raw.repeat : {};
-    // day из чужого файла может быть любым ({"toString": null} ломал DAYS()[day]) — ключом идёт только целое 0–6.
+    // day from a foreign file can be anything ({"toString": null} used to break DAYS()[day]), so only an integer 0–6 is used as the key.
     const repOk = typeof r0.time === 'string' && (['daily', 'weekdays'].includes(r0.kind) || (r0.kind === 'weekly' && Number.isInteger(r0.day) && r0.day >= 0 && r0.day <= 6)
       || (r0.kind === 'once' && typeof r0.date === 'string') || (r0.kind === 'hours' && Number.isInteger(r0.hours) && r0.hours >= 1 && r0.hours <= 24));
     const rep = raw ? (repOk ? r0 : null) : c.repeat;
@@ -1312,8 +1312,8 @@
       <button class="bbtn plain" id="toEdit">${ic('gear')}${t('settings', 'Настройки')}</button>
       ${a.running && !a.foreign ? `<button class="bbtn" id="stopRun">${ic('stop', 12)}${t('stop', 'Стоп')}</button>` : `<button class="bbtn" id="runNow"${a.foreign || a.error ? ' disabled' : ''}>${ic('play', 13)}${t('runNow', 'Запустить сейчас')}</button>`}</div>`;
     if (a.error) h += `<div class="card" style="color:var(--danger)">${esc(a.error)}</div>`;
-    // Правка агентом (t1915, п. 16): выключена до «Включить» на экране «было — стало».
-    // Мимо окна (t1973): файлы описания правили напрямую — та же карточка своими словами.
+    // An edit by an agent (t1915, item 16): it stays off until "Enable" on the "was, now" screen.
+    // Bypassing the window (t1973): the description files were edited directly, and the same card is shown with its own words.
     if (a.agent && !a.foreign) h += `<div class="card" id="agentCard" style="color:var(--warn)"><div style="grid-column:1/-1">${a.agent === 'new'
       ? t('rev.cardNew', 'Эту автоматизацию создал агент. Она выключена и не запустится, пока вы её не посмотрите и не включите.')
       : a.agent === 'outside' ? t('rev.cardOutside', 'Файлы этой автоматизации изменили мимо окна — прямой записью в automation.json или задание.md. Она не запустится, пока вы не посмотрите «было — стало» и не включите её.')
@@ -1326,7 +1326,7 @@
       <div>${t('ifOff', 'Если был выключен')}<b>${catchUp === null ? '—' : catchUp ? t('catchYes', 'один раз после включения') : t('catchNo', 'пропустить')}</b></div>
       <div>${t('condTitle', 'Когда не запускать')}<b>${esc(['load', 'gate', 'cards', 'busy'].filter((k) => c.conditions && c.conditions[k]).map(condText).join('; ') || '—')}</b></div>
       ${isBatch(a) ? '</div>' : `<div>${t('evShort', 'По событию')}<b id="evCard">${esc(eventsText(c.events))}${c.events ? esc(t('evPerCard', ', не чаще {n} в час', { n: Number.isInteger(c.events.perHour) ? c.events.perHour : 6 })) : ''}</b></div></div>`}`;
-    // Скрипт (t1911): что запускается, разрешён ли; «Посмотреть и разрешить» — текст скрипта и кнопка «Да, включить».
+    // A script (t1911): what runs and whether it is allowed; "Look and allow" shows the script's text and the "Yes, enable" button.
     const s = a.script;
     if (s) h += `<div class="card" id="scriptCard"><div>${t('fScriptShort', 'Скрипт')}<b>${esc(s.kind === 'command' ? s.command : s.path)}</b></div>
       <div>${t('fMode', 'Что запускать')}<b>${s.agent ? t('mode.both', 'Скрипт, а если он вернул 1 — агента') : t('mode.script', 'Скрипт')}</b></div>
@@ -1334,7 +1334,7 @@
       ${Array.isArray(c.sites) ? `<div id="scriptSitesRow">${t('fSites', 'Адреса сайтов')}<b${c.sites.length ? '' : ' style="color:var(--danger)"'}>${c.sites.length ? esc(c.sites.join(', ')) : esc(t('sitesNone', 'не вписаны — нажмите «Настройки» и впишите их в поле «Адреса сайтов»'))}</b></div>` : ''}
       ${s.net && s.net.length ? `<div id="scriptNetRow">${t('scNet', 'Ходит в сеть')}<b style="color:var(--danger)">${esc(s.net.join(', '))}</b></div>` : ''}
       ${a.foreign ? '' : `<div><button class="bbtn${s.code === 'ok' ? ' plain' : ''}" id="scriptView">${s.code === 'ok' ? t('scriptLook', 'Посмотреть скрипт') : t('scriptView', 'Посмотреть и разрешить')}</button></div>`}</div>`;
-    // Права (t1912, п. 18): скиллы по имени и команды за пределами компьютера — каждое со своим «да».
+    // Permissions (t1912, item 18): skills by name and commands outside the computer, each with its own "yes".
     const pm = a.perms;
     if (pm) {
       const skillRows = (pm.skills || []).map((/** @type {any} */ k) => `<div class="permrow"><span>${t('skill', 'Скилл')} <b>${esc(k.name)}</b></span>
@@ -1356,12 +1356,12 @@
     return h + '</div>';
   }
 
-  // ---- Экран 5, карта 3 (t2165): карточка и прогон — только в оформлениях Kermach и Termius Dark ----
-  // Студія, Deck и Скло рисуют прежние autoScreen и runScreen. Экран стоит справа от колонки отбора (Н31, Н32).
-  // id и классы, за которые держатся пробы, — те же: .card, #agentCard, #scriptCard, #permsCard, #evCard, #scriptState, .runrow, #answer.
+  // ---- Screen 5, card 3 (t2165): the card and the run, only in the Kermach and Termius Dark appearances ----
+  // The Studio, Deck and Glass appearances draw the old autoScreen and runScreen. The screen stands to the right of the filter column (N31, N32).
+  // The ids and classes the probes rely on are the same: .card, #agentCard, #scriptCard, #permsCard, #evCard, #scriptState, .runrow, #answer.
   /**
-   * Знак итога формой (Н23) — по смыслу итога, цвет — прежний класс состояния: готово ○ (и «готово, отказов», и «тихо»), ошибка и прерван ✕,
-   * стоит или остановлен (отказ до запуска, лимит, время, пропуск, остановлен вами) (!), пачка ждёт итога ●. Идёт — ◉. @param {any} r
+   * The result sign as a shape (N23) follows the meaning of the result, while the colour is the old state class: done is ○ (both "done, with refusals" and "quiet"), error and interrupted are ✕,
+   * halted or stopped (a refusal before start, a limit, a time stop, a skip, stopped by you) is (!), and a batch waiting for its result is ●. Running is ◉. @param {any} r
    */
   function glyphOf(r) {
     const b = r && r.batch && typeof r.batch === 'object' ? r.batch : null;
@@ -1372,14 +1372,14 @@
     const s = r ? r.status : '';
     return s === 'done' ? '○' : ['refused', 'budget', 'stopped', 'skipped', 'cancelled'].includes(s) ? '(!)' : '✕';
   }
-  /** Итог словами со знаком вместо значка. @param {string} html ответ status() или running() @param {string} g знак */
+  /** The result in words with a sign instead of an icon. @param {string} html the answer of status() or running() @param {string} g the sign */
   const glyphed = (html, g) => html.replace(/^(<span class="st \w+">)(?:<svg[\s\S]*?<\/svg>|<span class="dot"><\/span>)/, (m, open) => `${open}<span class="gl" aria-hidden="true">${g}</span>`);
-  /** Строка сводки «название — значение» (записка 17, п. 4). @param {string} k @param {string} v уже экранировано @param {string} [attrs] у значения */
+  /** A summary line "name — value" (memo 17, item 4). @param {string} k @param {string} v already escaped @param {string} [attrs] on the value */
   const sumRow = (k, v, attrs = '') => `<div><span class="rk">${k}</span><b class="rv"${attrs}>${v}</b></div>`;
-  /** Рамка риска с «!» (Н19, Н21; README: риск — тёмной рамкой и знаком, не только цветом). @param {string} id @param {string} title @param {string} body @param {string} btns @param {string} [cls] */
+  /** A risk frame with "!" (N19, N21; README: a risk is shown by a dark frame and a sign, not by colour alone). @param {string} id @param {string} title @param {string} body @param {string} btns @param {string} [cls] */
   const riskBox = (id, title, body, btns, cls = ' risk') => `<div class="card abox2${cls}" id="${id}">${cls.includes('risk') ? '<span class="rmark" aria-hidden="true">!</span>' : ''}<div class="rb"><div class="rt">${title}</div>${body}</div>${btns ? `<div class="rbtn">${btns}</div>` : ''}</div>`;
 
-  /** Карточка автоматизации (макет a14). @param {any[]} runs */
+  /** The automation card (mockup a14). @param {any[]} runs */
   function autoScreenNew(runs) {
     const a = itemOf(view.dir);
     if (!a) return `<div class="alay">${navNew()}<div class="amain"><div class="empty">${t('gone', 'Автоматизации больше нет.')}</div></div></div>`;
@@ -1393,15 +1393,15 @@
     const repOk = typeof r0.time === 'string' && (['daily', 'weekdays'].includes(r0.kind) || (r0.kind === 'weekly' && Number.isInteger(r0.day) && r0.day >= 0 && r0.day <= 6)
       || (r0.kind === 'once' && typeof r0.date === 'string') || (r0.kind === 'hours' && Number.isInteger(r0.hours) && r0.hours >= 1 && r0.hours <= 24));
     const rep = raw ? (repOk ? r0 : null) : c.repeat;
-    // Заголовок (записка 17, п. 4): переключатель, «Изменить», «▶ Запустить сейчас» — главная. Идёт прогон — «Стоп» обычной кнопкой (Н18).
+    // The heading (memo 17, item 4): the switch, "Edit", and "▶ Run now" as the main button. While a run is going, "Stop" is an ordinary button (N18).
     let h = `<div class="back" id="toBack">${ic('back', 13)}${view.back === 'list' ? t('allTitle', 'Все автоматизации') : ''}</div>
       <div class="head"><h1 title="${esc(nameOf(a))}">${esc(nameOf(a))}</h1><span class="tag">${esc(projectName(a.project))}</span>${isBatch(a) ? `<span class="tag">${esc(t('bt.tag', 'пачка'))}</span>` : ''}<span class="sp"></span>
       ${a.foreign ? `<button class="bbtn" data-on="${esc(a.dir)}">${isBatch(a) ? t('rev.viewAll', 'Посмотреть и включить') : t('enable', 'Включить')}</button>` : `<span class="muted onw">${a.on ? t('on', 'включена') : t('off', 'выключена')}</span><button class="sw${a.on ? ' on' : ''}" data-toggle="${esc(a.dir)}" title="${a.on ? t('turnOff', 'Выключить') : t('turnOn', 'Включить')}"></button>`}
       <button class="bbtn plain" id="toEdit">${t('edit', 'Изменить')}</button>
       ${a.running && !a.foreign ? `<button class="bbtn plain" id="stopRun">${ic('stop', 12)}${t('stop', 'Стоп')}</button>` : `<button class="bbtn fill" id="runNow"${a.foreign || a.error ? ' disabled' : ''}>${ic('play', 13)}${t('runNow', 'Запустить сейчас')}</button>`}</div>`;
-    // Ошибка описания — красной рамкой, как раньше красной плашкой (Н4).
+    // A description error is a red frame, as it used to be a red banner (N4).
     if (a.error) h += riskBox('errCard', t('errTitle', 'Описание не читается — автоматизация не запустится'), `<div class="rd">${esc(a.error)}</div>`, '', ' risk bad');
-    // Создал или изменил агент, изменено мимо окна, пачка пришла с папкой — рамкой риска с «!» над сводкой (Н19).
+    // Created or changed by an agent, changed bypassing the window, or a batch that came with the folder: a risk frame with "!" above the summary (N19).
     if (a.agent && !a.foreign) h += riskBox('agentCard', a.agent === 'new' ? t('rev.rowNew', 'создал агент — посмотрите и включите') : a.agent === 'outside' ? t('rev.rowOutside', 'изменено мимо окна — посмотрите «было — стало» и включите') : a.agent === 'foreign' ? t('foreign', 'пришла с папкой проекта — включите на этом компьютере') : t('rev.rowEdit', 'изменил агент — посмотрите «было — стало» и включите'),
       `<div class="rd">${a.agent === 'new'
         ? t('rev.cardNew', 'Эту автоматизацию создал агент. Она выключена и не запустится, пока вы её не посмотрите и не включите.')
@@ -1409,7 +1409,7 @@
         : a.agent === 'foreign' ? t('rev.cardForeign', 'Эта пачка пришла с папкой проекта. Она не запустится, пока вы не посмотрите, что она отправит и сколько стоит, и не включите её.')
         : t('rev.cardEdit', 'Эту автоматизацию изменил агент. Она выключена и не запустится, пока вы не посмотрите «было — стало» и не включите её.')}</div>`,
       `<button class="bbtn" id="reviewView">${a.agent === 'outside' ? t('rev.view', 'Посмотреть «было — стало»') : t('rev.viewAll', 'Посмотреть и включить')}</button>`);
-    // Скрипт — рамкой над сводкой (Н21); не разрешён — рамка риска с «!».
+    // A script gets a frame above the summary (N21); if it is not allowed, a risk frame with "!".
     const s = a.script;
     if (s) {
       const rows = sumRow(t('fScriptShort', 'Скрипт'), esc(s.kind === 'command' ? s.command : s.path))
@@ -1420,7 +1420,7 @@
       h += riskBox('scriptCard', s.code === 'ok' ? t('fScriptShort', 'Скрипт') : `${t('fScriptShort', 'Скрипт')}: ${esc(scriptStateText(s))}`, `<div class="sum2">${rows}</div>`,
         a.foreign ? '' : `<button class="bbtn${s.code === 'ok' ? ' plain' : ''}" id="scriptView">${s.code === 'ok' ? t('scriptLook', 'Посмотреть скрипт') : t('scriptView', 'Посмотреть и разрешить')}</button>`, s.code === 'ok' ? ' plainbox' : ' risk');
     }
-    // Права с «да» (ответ 4А): команде — «Да, разрешить» прямо в рамке, команда видна целиком; скиллу — «Посмотреть и разрешить» на его экране.
+    // Permissions with a "yes" (answer 4A): a command gets "Yes, allow" right in the frame, with the whole command visible; a skill gets "Look and allow" on its own screen.
     const pm = a.perms;
     if (pm) {
       const wait = !pm.ok || (pm.skills || []).some((/** @type {any} */ k) => k.code !== 'ok') || (pm.external || []).some((/** @type {any} */ x) => x.code !== 'ok');
@@ -1433,16 +1433,16 @@
       h += riskBox('permsCard', wait ? t('permsWaitTitle', 'Ждёт вашего «да» — без него агент не запустится') : t('perms', 'Права с вашим «да»'),
         `${pm.error ? `<div class="rd" style="color:var(--danger)">${esc(pm.error)}</div>` : ''}${skillRows}${extRows}`, '', wait ? ' risk perms' : ' plainbox perms');
     }
-    // Сводка двумя колонками строк «название — значение» (записка 17, п. 4); «Прошлых итогов» — строкой сводки (Н20).
+    // The summary is two columns of "name — value" lines (memo 17, item 4); "Past results" is a summary line (N20).
     h += `<div class="card sum" id="sumCard">${sumRow(t('fRepeat', 'Повтор'), esc(!rep && c.events ? t('k.event', 'Нет — только по событию') : repeatText(rep)))}${sumRow(t('nextRun', 'Следующий прогон'), a.on && a.next ? when(new Date(a.next)) : '—')}
       ${isBatch(a) ? `<div id="batchWhat" class="wide"><span class="rk">${esc(t('bt.whatTitle', 'Что отправляет'))}</span><b class="rv">${a.cfg ? esc(batchWhat(a)) : '—'}</b></div>` : `${sumRow(t('fAgent', 'Агент'), c.script && !c.script.agent ? t('noAgent', 'не запускается — только скрипт') : esc(agent))}${sumRow(t('fModel', 'Модель'), esc(model))}${sumRow(t('budget', 'Лимит на прогон'), codexA ? t('budgetNone', 'нет у codex') : money(raw ? raw.budget : c.budget))}${sumRow(t('fMemoryShort', 'Прошлых итогов'), String(c.memory === undefined ? 1 : c.memory))}`}
       ${sumRow(t('fPay', 'Оплата'), !codexA && (raw ? raw.pay : c.pay) === 'key' ? t('pay.key', 'API-ключ («Кредиты»)') : t('pay.sub', 'Подписка'))}
       ${sumRow(t('ifOff', 'Если был выключен'), catchUp === null ? '—' : catchUp ? t('catchYes', 'один раз после включения') : t('catchNo', 'пропустить'))}
       ${sumRow(t('condTitle', 'Когда не запускать'), esc(['load', 'gate', 'cards', 'busy'].filter((k) => c.conditions && c.conditions[k]).map(condText).join('; ') || '—'))}
       ${isBatch(a) ? '' : sumRow(t('evShort', 'По событию'), `${esc(eventsText(c.events))}${c.events ? esc(t('evPerCard', ', не чаще {n} в час', { n: Number.isInteger(c.events.perHour) ? c.events.perHour : 6 })) : ''}`, ' id="evCard"')}</div>`;
-    // Правки в копии, которые ждут решения (Н22) — блоком над «Прогонами».
+    // Edits in a copy that wait for a decision (N22) form a block above "Runs".
     h += pendingCard(a);
-    // «Прогоны» (Н23): идущий — первой строкой «◉ Идёт сейчас»; итоги знаком и цветом. Пусто — фраза без второй главной кнопки (огрех 1).
+    // "Runs" (N23): a running one is the first line, "◉ Running now"; results get a sign and a colour. If empty, a phrase without a second main button (flaw 1).
     h += `<div class="rhead" id="runsTitle">${t('runsTitle', 'Прогоны')}</div>
       <div class="count"><span class="c1">${t('colWhen', 'Когда')}</span><span class="c2">${t('colResult', 'Итог')}</span><span class="c3">${t('colAgentModel', 'Агент · модель')}</span><span class="c4">${t('colLasted', 'Длилось')}</span><span class="c5">${t('colCost', 'Цена')}</span></div><div class="list">`;
     if (a.running) h += `<div class="runrow" data-run="${esc(a.running.stamp)}"><span class="c1">${when(new Date(a.running.start))}</span><span class="c2">${glyphed(running(), '◉')}</span></div>`;
@@ -1454,7 +1454,7 @@
     return `<div class="alay">${navNew()}<div class="amain acard">${h}</div></div></div>`;
   }
 
-  /** Экран прогона (Н32): «← Имя», «Прогон …» и знак итога; кнопки в строке заголовка, главной нет; сводка строками, ответ панелью, файлы списком. */
+  /** The run screen (N32): "← Name", "Run ..." and the result sign; the buttons are in the heading line with no main one; a summary in lines, the answer in a panel, the files as a list. */
   function runScreenNew() {
     const a = itemOf(view.dir);
     const x = runCache;
@@ -1489,8 +1489,8 @@
   }
 
   /**
-   * Окошко «точно?» (Н30, образец «Окошко» 460): вопрос, «Отмена» и действие справа; опасное — опасной кнопкой. Esc и щелчок мимо — «Отмена».
-   * В старых оформлениях — системный confirm, как раньше. @param {string} text @param {string} yes @param {boolean} danger @returns {Promise<boolean>}
+   * An "are you sure?" dialog (N30, the 460 "dialog" sample): the question, "Cancel", and the action on the right; a dangerous action gets a danger button. Esc and a click outside mean "Cancel".
+   * In the old appearances it is the system confirm, as before. @param {string} text @param {string} yes @param {boolean} danger @returns {Promise<boolean>}
    */
   function ask(text, yes, danger) {
     if (!newUi()) return Promise.resolve(confirm(text));
@@ -1518,15 +1518,15 @@
     });
   }
 
-  // ---- Скрипт: посмотреть и разрешить (t1911, ФУНКЦИИ-автоматизации.md п. 4) ----
-  /** Текст и хэш скрипта на момент открытия экрана: «Да, включить» шлёт этот хэш — главный процесс откажет, если файл с тех пор изменился. @type {any} */
+  // ---- Script: look and allow (t1911, the automation functions spec, item 4) ----
+  /** The script's text and hash at the moment the screen was opened: "Yes, enable" sends this hash, and the main process refuses if the file has changed since. @type {any} */
   let scriptCache = null;
   function scriptScreen() {
     const a = itemOf(view.dir);
     const x = scriptCache;
     if (!a || !x || (x.error && !x.path && !x.text)) return `<div class="empty">${esc((x && x.error) || t('gone', 'Автоматизации больше нет.'))}</div>`;
     const can = !x.error && !x.foreign && x.code !== 'ok';
-    // Сетевые команды в тексте (t2034): экран красный, кнопка красная — как у команды за пределами компьютера; «да» уходит со списком команд.
+    // Network commands in the text (t2034): the screen is red and the button is red, as for a command outside the computer; the "yes" goes out with the list of commands.
     const net = Array.isArray(x.net) ? x.net : [];
     return `<div class="back" id="toBack">${ic('back', 13)}${esc(nameOf(a))}</div>
       <div class="head"><h1>${t('scriptTitle', 'Скрипт автоматизации')}</h1><span class="sp"></span></div>
@@ -1541,12 +1541,12 @@
       ${can ? `<button class="bbtn fill${net.length ? ' danger' : ''}" id="scriptYes">${net.length ? t('scriptYesNet', 'Да, разрешить сеть и включить') : t('scriptYes', 'Да, включить')}</button>` : ''}</div>`;
   }
 
-  // ---- Правка агентом: было — стало (t1915, ФУНКЦИИ-автоматизации.md п. 16) ----
-  /** «Было — стало» и хэш на момент открытия экрана: «Включить» шлёт этот хэш — агент поправил ещё раз, главный процесс откажет. @type {any} */
+  // ---- An agent's edit: was, now (t1915, the automation functions spec, item 16) ----
+  /** The "was, now" and the hash at the moment the screen was opened: "Enable" sends this hash, and if the agent has edited it again, the main process refuses. @type {any} */
   let reviewCache = null;
   /**
-   * Построчная разница: [знак, строка], знак ' ' — без изменений, '-' — было, '+' — стало. Наибольшая общая подпоследовательность;
-   * очень длинные тексты (больше 4 млн пар строк) — целиком «было», потом целиком «стало»: окно не должно замереть.
+   * A line-by-line difference: [sign, line], where the sign ' ' means unchanged, '-' means was and '+' means now. It uses the longest common subsequence;
+   * for very long texts (more than 4 million line pairs) it shows all of "was" and then all of "now", because the window must not freeze.
    * @param {string} a @param {string} b @returns {[string, string][]}
    */
   function diffLines(a, b) {
@@ -1568,7 +1568,7 @@
     while (j < m) out.push(['+', y[j++]]);
     return out;
   }
-  /** Разница одного файла панелью; без изменений — строка «не менялся». @param {string} title @param {string} was @param {string} now @param {string} id */
+  /** One file's difference as a panel; if unchanged, a "not changed" line. @param {string} title @param {string} was @param {string} now @param {string} id */
   function diffPanel(title, was, now, id) {
     const d = diffLines(was, now);
     const changed = d.some((r) => r[0] !== ' ');
@@ -1594,18 +1594,18 @@
       ${a.error ? '' : `<button class="bbtn${x.batch && !x.batch.limitSet ? '' : ' fill'}" id="reviewYes"${x.batch && !x.batch.limitSet ? ' disabled' : ''}>${t('rev.yes', 'Включить')}</button>`}</div>` : reviewOne(a, x)}`;
   }
   /**
-   * Одна кнопка (t2110, ответ Ростислава 21.11 на пульте): пересказ в четыре строки — тот же текст, что у kermach auto, — и «Разрешить и включить».
-   * Настройки, «было — стало» и текст скрипта шаблона — под «Показать подробно», по умолчанию свёрнуты; текст не шаблонного скрипта (t2111) — раскрыт. Сетевой скрипт — красное предупреждение и красная кнопка вне подробностей.
-   * @param {any} a @param {any} x ответ auto:review
+   * One button (t2110, the owner's answer of 21.11 on the dashboard): a four-line retelling, the same text as in kermach auto, and "Allow and enable".
+   * The settings, the "was, now" and the template script's text are under "Show details" and collapsed by default; the text of a non-template script (t2111) is expanded. A network script gets a red warning and a red button outside the details.
+   * @param {any} a @param {any} x the auto:review answer
    */
   function reviewOne(a, x) {
     const sc = x.script;
     const net = sc && Array.isArray(sc.net) ? sc.net : [];
     const lines = Array.isArray(x.sum) ? x.sum : [];
     const scName = sc ? (sc.kind === 'command' ? sc.text : String(sc.path || '').split(/[\\/]/).pop()) : '';
-    // Скрипт не прочитан (нет файла, ссылка, большой) — разрешать нечего: кнопки нет, причина красным.
+    // The script was not read (no file, a link, too big), so there is nothing to allow: no button, and the reason is shown in red.
     const can = !a.error && !(sc && sc.error);
-    // Не шаблонный скрипт без «да» (t2111): программа не знает, что он делает, — текст раскрыт, кнопка предупреждающего цвета.
+    // A non-template script without a "yes" (t2111): the program does not know what it does, so the text is expanded and the button has a warning colour.
     const risky = !!sc && sc.code !== 'ok' && !sc.tpl;
     const open = risky && sc.kind !== 'command';
     const yesCls = net.length && sc.code !== 'ok' ? ' danger' : risky ? ' warnYes' : '';
@@ -1631,12 +1631,12 @@
       ${can ? `<button class="bbtn${bt && !bt.limitSet ? '' : ' fill'}${yesCls}"${yesStyle} id="reviewYes"${bt && !bt.limitSet ? ' disabled' : ''}>${t('rev.yesAll', 'Разрешить и включить')}</button>` : ''}</div>`;
   }
 
-  // ---- Право: посмотреть и разрешить (t1912, п. 18) ----
-  /** Скилл (путь, текст, хэш) или команда на момент открытия экрана: «Да, разрешить» шлёт этот хэш или текст. @type {any} */
+  // ---- A permission: look and allow (t1912, item 18) ----
+  /** A skill (path, text, hash) or a command at the moment the screen was opened: "Yes, allow" sends this hash or text. @type {any} */
   let permCache = null;
   /**
-   * Название команды на экране отдельного «да» (t1978): прежние пять ответов externalOf (ssh, scp, curl, git push, npm publish) — как есть,
-   * вместо служебных other, wrapper, address — первое слово команды без кавычек и пути.
+   * The command's name on the separate "yes" screen (t1978): the former five answers of externalOf (ssh, scp, curl, git push, npm publish) are used as they are,
+   * and instead of the service values other, wrapper and address, the command's first word without quotes and path.
    * @param {string} what @param {string} cmd
    */
   function extWhatOf(what, cmd) {
@@ -1669,12 +1669,12 @@
       ${foot(t('permYes', 'Да, разрешить'))}`;
   }
 
-  // ---- Экраны «да» в новом виде (t2169, Н31) ----
-  // Содержимое и id прежние: «да» уходит по тем же кэшам и хэшам (scriptCache, reviewCache, permCache). Риск — рамкой с «!» (riskBox),
-  // опасное «да» (сеть, команда за пределами компьютера) — опасной кнопкой; главная кнопка одна, справа внизу, «Отмена» слева от неё.
-  /** Автоматизации нет или экран не прочитан — фраза справа от колонки. @param {any} x */
+  // ---- The "yes" screens in the new look (t2169, N31) ----
+  // The content and ids are as before: the "yes" goes through the same caches and hashes (scriptCache, reviewCache, permCache). A risk gets a frame with "!" (riskBox),
+  // a dangerous "yes" (the network, a command outside the computer) gets a danger button; there is one main button, at the bottom right, with "Cancel" to its left.
+  /** The automation does not exist or the screen was not read: a phrase to the right of the column. @param {any} x */
   const yesGone = (x) => yesLay('', '', `<div class="empty">${esc((x && x.error) || t('gone', 'Автоматизации больше нет.'))}</div>`);
-  /** «← Имя» и заголовок экрана. Метки проекта в заголовок не ставим: имя проекта — не перевод, пробы языков читают .head целиком. @param {any} a @param {string} title */
+  /** "← Name" and the screen's title. We do not put project labels into the title: a project name is not a translation, and the language probes read .head whole. @param {any} a @param {string} title */
   const yesTop = (a, title) => `<div class="back" id="toBack">${ic('back', 13)}${esc(nameOf(a))}</div><div class="head"><h1>${title}</h1></div>`;
 
   function scriptScreenNew() {
@@ -1683,7 +1683,7 @@
     if (!a || !x || (x.error && !x.path && !x.text)) return yesGone(x);
     const can = !x.error && !x.foreign && x.code !== 'ok';
     const net = Array.isArray(x.net) ? x.net : [];
-    // Сведения — первой рамкой (пробы ищут путь в первой .card), сетевые команды — красной рамкой над ними.
+    // The details are the first frame (the probes look for the path in the first .card), and the network commands are a red frame above them.
     let b = net.length ? riskBox('scriptNetWarn', esc(t('scNetWarn', 'В скрипте есть команды, которые ходят в сеть: {list}. Такой скрипт может отправить данные с этого компьютера наружу. Разрешайте, только если вы знаете, куда и что он отправляет. Изменится текст — понадобится новое красное «да»', { list: net.join(', ') })), '', '', ' risk bad') : '';
     b += `<div class="card sum" id="scriptInfo">${sumRow(x.kind === 'command' ? t('sk.command', 'Команда') : t('sk.file', 'Файл'), esc(x.kind === 'command' ? x.text : x.path))}
       ${sumRow(t('scRunner', 'Чем запускается'), esc(x.kind === 'command' ? 'cmd.exe' : x.runner))}
@@ -1697,8 +1697,8 @@
   }
 
   /**
-   * «Посмотреть и включить» в новом виде: создал или изменил агент, изменено мимо окна, пачка с ценой и лимитом (Н31).
-   * Предупреждение — первой рамкой (пробы языков читают первую .card). Тело и низ — те же, что у прежнего экрана: reviewOne режется по своему низу.
+   * "Look and enable" in the new look: created or changed by an agent, changed bypassing the window, or a batch with a price and a limit (N31).
+   * The warning is the first frame (the language probes read the first .card). The body and the bottom are the same as on the old screen: reviewOne is cut at its own bottom.
    */
   function reviewScreenNew() {
     const a = itemOf(view.dir);
@@ -1718,7 +1718,7 @@
       foot = `<div class="foot"><span class="msg" id="fMsg"></span><span class="sp"></span><button class="bbtn plain" id="reviewBack">${t('cancel', 'Отмена')}</button>
       ${a.error ? '' : `<button class="bbtn${x.batch && !x.batch.limitSet ? '' : ' fill'}" id="reviewYes"${x.batch && !x.batch.limitSet ? ' disabled' : ''}>${t('rev.yes', 'Включить')}</button>`}</div>`;
     } else {
-      // Текст из файлов на экран попадает только через esc: строки «<div class="foot">» в нём быть не может — последний такой кусок и есть низ.
+      // Text from files reaches the screen only through esc, so a "<div class="foot">" string cannot be in it, and the last such piece is the bottom.
       const one = reviewOne(a, x);
       const cut = one.lastIndexOf('<div class="foot">');
       b += one.slice(0, cut);
@@ -1727,7 +1727,7 @@
     return yesLay(`areview${x.batch ? ' abatch' : ''}`, yesTop(a, title), b, foot);
   }
 
-  /** Скилл и команда за пределами компьютера в новом виде (Н31): сведения рамкой, предупреждение рамкой риска, текст скилла панелью. */
+  /** A skill and a command outside the computer in the new look (N31): the details in a frame, the warning in a risk frame, the skill's text in a panel. */
   function permScreenNew() {
     const a = itemOf(view.dir);
     const x = permCache;
@@ -1750,8 +1750,8 @@
     return yesLay('aperm', yesTop(a, esc(t('skillTitle', 'Скилл «{name}»', { name: x.name }))), b, foot);
   }
 
-  // ---- Экран 06: один прогон ----
-  // Ответа нет: лимит сработал до ответа модели или прогон оборвался.
+  // ---- Screen 06: one run ----
+  // There is no answer: the limit hit before the model's answer or the run was cut off.
   function noAnswer(/** @type {any} */ r, /** @type {any} */ a) {
     if (r.status !== 'budget') return t('noAnswer', 'Ответа нет');
     const budget = budgetOf(a);
@@ -1763,10 +1763,10 @@
     const x = runCache;
     if (!a || !x || x.error) return `<div class="empty">${esc((x && x.error) || t('gone', 'Автоматизации больше нет.'))}</div>`;
     const r = x.result;
-    // run.js пишет ответ со знаком перевода строки: пустой ответ модели — один перевод строки, не текст.
+    // run.js writes the answer with a line break: an empty model answer is a single line break, not text.
     const md = String(x.md || '').trim();
     const files = x.files || [];
-    // Окну отдаётся не больше 200 путей (store.readRun, t527); more — сколько ещё в итоге.
+    // The window gets at most 200 paths (store.readRun, t527); more is how many more there are in the result.
     const more = Number(x.more) || 0;
     const size = (/** @type {number} */ b) => (b < 0 ? t('noFile', 'файла уже нет') : b < 1024 ? t('sizeB', '{n} Б', { n: b }) : t('sizeKB', '{n} КБ', { n: (b / 1024).toFixed(1).replace('.', I18n.lang() === 'en' ? '.' : ',') }));
     const short = (/** @type {string} */ f) => (f.toLowerCase().startsWith(x.work.toLowerCase()) ? f.slice(x.work.length + 1) : f);
@@ -1792,13 +1792,13 @@
       <div class="files">${files.length ? files.map((/** @type {any} */ f) => `<div class="file">${ic('file', 14)}${esc(short(f.path))}<span class="muted">· ${size(f.size)}</span></div>`).join('') : `<span class="faint">${t('noFiles', 'нет')}</span>`}${more ? `<div class="faint" id="moreFiles">${esc(t('moreFiles', 'и ещё {n} — весь список в итог.json прогона', { n: more }))}</div>` : ''}</div>`}`;
   }
 
-  /** Дифф копии на экране прогона (t1920): stamp — чей, text — текст, cut — обрезан. */
+  /** A copy's diff on the run screen (t1920): stamp is whose it is, text is the text, cut means it was truncated. */
   let copyDiff = { stamp: '', text: '', cut: false };
-  /** Невлитые копии автоматизации на её экране (t1920): { name, stamp, files, dirty }. @type {any[]} */
+  /** The automation's unmerged copies on its screen (t1920): { name, stamp, files, dirty }. @type {any[]} */
   let pendingCopies = [];
   /**
-   * Экран автоматизации (t1920): правки, которые ждут решения, с теми же тремя кнопками — пауза снимается и тогда,
-   * когда у прогона нет итога с кнопками. @param {any} a
+   * The automation's screen (t1920): the edits waiting for a decision, with the same three buttons, so the pause can be lifted
+   * even when the run has no result with buttons. @param {any} a
    */
   function pendingCard(a) {
     if (!pendingCopies.length) return '';
@@ -1813,8 +1813,8 @@
       ${shown ? `<div class="panel" id="copyDiff" style="font-family:var(--mono, monospace);font-size:11px;white-space:pre">${esc(copyDiff.text || t('copyNoDiff', 'отличий нет'))}${copyDiff.cut ? `\n${esc(t('copyCut', '… дифф обрезан'))}` : ''}</div>` : ''}`;
   }
   /**
-   * Правка прогона в копии проекта (t1920, п. 20): сама в проект не вливается; «Посмотреть изменения», «Влить», «Выбросить».
-   * Пауза из-за невлитых копий — строкой с причиной. @param {any} r @param {string} state @param {any} a
+   * A run's edit in a project copy (t1920, item 20): it is not merged into the project by itself; the buttons are "View changes", "Merge" and "Discard".
+   * A pause because of unmerged copies is a line with the reason. @param {any} r @param {string} state @param {any} a
    */
   function copyCard(r, state, a) {
     if (r.paused && r.paused.length) return `<div class="card" id="copyPaused" style="color:var(--warn)">${esc(t('copyPaused', 'Автоматизация на паузе: {n} подготовленных правок ждут решения. Откройте прошлые прогоны и нажмите «Влить» или «Выбросить» — после этого прогоны пойдут снова', { n: r.paused.length }))}</div>`;
@@ -1836,7 +1836,7 @@
       ${shown ? `<div class="panel" id="copyDiff" style="font-family:var(--mono, monospace);font-size:11px;white-space:pre">${esc(copyDiff.text || t('copyNoDiff', 'отличий нет'))}${copyDiff.cut ? `\n${esc(t('copyCut', '… дифф обрезан'))}` : ''}</div>` : ''}`;
   }
 
-  // ---- Отрисовка и события ----
+  // ---- Drawing and events ----
   let busy = 0;
   async function render() {
     const my = ++busy;
@@ -1850,7 +1850,7 @@
     else if (view.name === 'edit') { html = newUi() ? editScreenNew() : editScreen(); sub = ` — ${t('settingsSub', 'настройки')}`; }
     else if (view.name === 'auto') {
       const runs = await A.runs(view.dir);
-      // Невлитые правки в копиях (t1920) — у проектной с «Писать в папку проекта»; по git, не по истории прогонов.
+      // Unmerged edits in copies (t1920) are looked up for a project automation with "Write to the project folder"; they come from git, not from the run history.
       const pc = a && a.project && a.cfg && a.cfg.writeProject && !a.foreign ? await A.copies(view.dir) : null;
       if (my !== busy) return;
       pendingCopies = pc && Array.isArray(pc.list) ? pc.list : [];
@@ -1862,8 +1862,8 @@
     else if (view.name === 'review') { html = newUi() ? reviewScreenNew() : reviewScreen(); sub = a ? ` — ${nameOf(a)}` : ''; }
     else if (view.name === 'tpl') { html = newUi() ? tplScreenNew() : tplScreen(); sub = ` — ${t('tmpl.title', 'Готовые шаблоны')}`; }
     else if (view.name === 'create') { html = newUi() ? composeScreenNew() : composeScreen(); sub = ` — ${t('newTitle', 'Новая автоматизация')}`; }
-    // Форму не перерисовываем по auto:changed: человек в ней печатает.
-    // Поиск (t2162): перерисовка по auto:changed не сбивает текст и курсор в поле.
+    // We do not redraw the form on auto:changed: the person is typing in it.
+    // Search (t2162): a redraw on auto:changed does not disturb the text and the cursor in the field.
     const fe = /** @type {HTMLInputElement | null} */ (document.activeElement && document.activeElement.id === 'aSearch' ? document.activeElement : null);
     const sel = fe ? [fe.selectionStart, fe.selectionEnd] : null;
     $('screen').innerHTML = html;
@@ -1875,14 +1875,14 @@
     else if (view.name === 'edit') {
       for (const id of ['fKind', 'fWhere', 'fCmd', 'fMode', 'fScriptKind']) $(id).addEventListener('change', kindFields);
       $('fAgent').addEventListener('change', agentChanged);
-      if ($('fSites')) $('fSites').addEventListener('input', sitesHint); // адреса сайтов (t2102)
+      if ($('fSites')) $('fSites').addEventListener('input', sitesHint); // the site addresses (t2102)
       $('fPay').addEventListener('change', () => payFields(/** @type {HTMLSelectElement} */ ($('fAgent')).value === 'codex'));
       $('fCmds').addEventListener('input', extHint);
       $('fWrite').addEventListener('change', extHint);
       kindFields();
     }
-    // Правка разделами (t2170): снимок для «Есть несохранённые изменения» — после kindFields, он сам меняет поля у codex; пометки разделов.
-    // Поддельный document пробы t1208 без querySelectorAll — снимок не берём (как newUi без documentElement, t2162).
+    // Editing by sections (t2170): the snapshot for "There are unsaved changes" is taken after kindFields, which itself changes the fields for codex; then the section marks.
+    // The fake document of probe t1208 has no querySelectorAll, so we do not take the snapshot (like newUi without documentElement, t2162).
     if (view.name === 'edit' && newUi() && typeof document.querySelectorAll === 'function') { editSnap = editNow(); secMarks(); }
     if (view.name === 'create') {
       $('cText').addEventListener('input', (ev) => { composeText = /** @type {HTMLTextAreaElement} */ (ev.target).value; });
@@ -1892,12 +1892,12 @@
   }
   /** @param {any} next */
   const go = (next) => { view = { ...view, ...next }; render(); };
-  // Выбор человека в колонке (t2162) запоминается; отбор от открытия из проекта или уведомления — нет: он не выбор человека.
+  // The person's choice in the column (t2162) is remembered; a filter set by opening from a project or a notification is not, because it is not the person's choice.
   /** @param {any} next */
   const pick = (next) => { view = { ...view, ...(view.name !== 'list' ? { name: 'list', dir: '' } : {}), ...next }; if (newUi()) keepFilter(); render(); };
   /** @param {any} r @param {string} [okText] */
   const said = (r) => { if (r && r.error) alertLine(r.error); else if (r && r.warn) alertLine(t('schedWarn', 'Сохранено, но Планировщик Windows не принял задачу: {e}', { e: r.warn }), true); };
-  /** Строка ошибки: в форме — внизу формы, в других экранах — в заголовке окна. @param {string} m @param {boolean} [warn] */
+  /** The error line: on the form it is at the bottom of the form, on other screens in the window's heading. @param {string} m @param {boolean} [warn] */
   function alertLine(m, warn = false) {
     const el = document.getElementById('fMsg');
     if (el) { el.textContent = m; el.className = warn ? 'msg warn' : 'msg'; return; }
@@ -1905,10 +1905,10 @@
   }
 
   document.addEventListener('click', async (e) => {
-    // Узкое окно (t2169, вопрос 7, А): «☰» открывает колонку поверх экрана; щелчок мимо колонки или по её кнопке — закрывает.
-    // Признак — класс body, а не разметка #screen: перерисовка его не стирает.
+    // A narrow window (t2169, question 7, A): "☰" opens the column over the screen; a click outside the column or on its button closes it.
+    // The flag is a class on body and not markup of #screen, so a redraw does not erase it.
     const tg = /** @type {HTMLElement} */ (e.target);
-    // Поддельный document пробы t1208 без body — колонке тут делать нечего.
+    // The fake document of probe t1208 has no body, so the column has nothing to do here.
     const bd = document.body;
     if (bd && tg.closest && tg.closest('#navTgl')) { bd.classList.toggle('navOpen'); return; }
     if (bd && bd.classList.contains('navOpen') && tg.closest && (!tg.closest('#anav') || tg.closest('button'))) bd.classList.remove('navOpen');
@@ -1923,20 +1923,20 @@
       const typed = /** @type {HTMLInputElement} */ ($('revLimitIn')).value;
       const r = await A.spendLimit(typed);
       if (!r || r.error) { $('revLimitMsg').textContent = (r && r.error) || ''; return; }
-      // Описание могло измениться, пока человек писал лимит: экран перечитывается целиком, «да» относится к тому, что на нём.
+      // The description may have changed while the person was writing the limit: the screen is reread whole, and the "yes" refers to what is on it.
       reviewCache = await A.review(view.dir);
       return render();
     }
-    // Раздел правки (t2170): без перерисовки — введённое остаётся.
+    // An edit section (t2170): no redraw, so what was typed stays.
     if (d.sec && view.name === 'edit') return setSec(d.sec);
     if (d.chip !== undefined) return pick({ chip: d.chip });
-    // Колонка «Показать» (t2162): повторный щелчок по выбранному — снова «Все».
+    // The "Show" column (t2162): a second click on the selected item goes back to "All".
     if (d.show !== undefined) return pick({ show: d.show && d.show === view.show ? '' : d.show, fresh: false });
     if (el.id === 'showAll') return pick({ chip: '', show: '', fresh: false });
     if (el.id === 'clearSearch') { query = ''; return render(); }
     if (d.howback) { if (trashOpen.has(d.howback)) trashOpen.delete(d.howback); else trashOpen.add(d.howback); return render(); }
     if (d.run) { runCache = await A.run(view.dir, d.run); return go({ name: 'run', stamp: d.run }); }
-    // Невлитая правка на экране автоматизации (t1920): те же три действия, что на экране прогона.
+    // An unmerged edit on the automation's screen (t1920): the same three actions as on the run screen.
     if (d.copy && d.stamp) {
       if (d.copy === 'diff') {
         const r = await A.copy(view.dir, d.stamp, 'diff');
@@ -1963,11 +1963,11 @@
       if (r && r.spend) data.spend = r.spend;
       return go({ spendEdit: false });
     }
-    // «Новая» (t2115) — одно поле и «Создать с агентом»; прежняя форма — только «Настройки» существующей (toEdit).
+    // "New" (t2115) is one field and "Create with an agent"; the old form remains only for the "Settings" of an existing one (toEdit).
     if (el.id === 'new' || el.id === 'newEmpty') {
       const one = view.chip && view.chip !== '_common' ? projectOf(view.chip) : null;
       composeWhere = one ? one.path : '';
-      // Шаблоны перечитываются при каждом входе (t2169): имена шаблонов — на языке программы, а он мог смениться после прошлого входа.
+      // The templates are reread on every entry (t2169): the template names are in the program's language, which may have changed since the last entry.
       { const got = await A.templates(); tplCache = Array.isArray(got) ? got : []; }
       return go({ name: 'create', dir: '' });
     }
@@ -1992,7 +1992,7 @@
       tplCache = await A.templates();
       const one = view.chip && view.chip !== '_common' ? projectOf(view.chip) : null;
       tplGroup = '';
-      // Без фильтра проекта — «Общая» (t2105): раньше вставал первый проект списка, и «Сторож сайтов» молча уходил в чужой проект.
+      // With no project filter it is "Shared" (t2105): it used to take the first project of the list, and the "Site watcher" template silently went into a foreign project.
       tplWhere = one ? one.path : '';
       return go({ name: 'tpl', dir: '' });
     }
@@ -2006,11 +2006,11 @@
     if (el.id === 'toEdit') return go({ name: 'edit', sec: 'main' });
     if (el.id === 'toBack' || el.id === 'fCancel' || el.id === 'scriptBack' || el.id === 'permBack' || el.id === 'reviewBack') return go(view.name === 'run' || view.name === 'script' || view.name === 'perm' || view.name === 'review' || (view.name === 'edit' && view.dir) ? { name: 'auto' } : { name: 'list', dir: '' });
     if (d.perm) { permCache = await A.perm(view.dir, d.perm, d.name || ''); return go({ name: 'perm' }); }
-    // «Да, разрешить» команде прямо в рамке карточки (t2165, ответ 4А): команда видна в рамке целиком, «да» идёт по её тексту, как с экрана команды.
+    // "Yes, allow" for a command right in the card's frame (t2165, answer 4A): the command is fully visible in the frame, and the "yes" goes by its text, as from the command's screen.
     if (d.permyes === 'ext' && d.name) {
       /** @type {HTMLButtonElement} */ (el).disabled = true;
       const r = await A.permOk(view.dir, 'ext', d.name, '');
-      // В рамке раздела «Права агента» (t2170): форму не перерисовывать — несохранённая правка не пропадает; строка команды — «разрешена».
+      // In the frame of the "Agent permissions" section (t2170): the form is not redrawn, so an unsaved edit is not lost; the command's line becomes "allowed".
       if (view.name === 'edit') {
         if (r && r.error) { /** @type {HTMLButtonElement} */ (el).disabled = false; return alertLine(r.error); }
         const row = el.closest('.permrow');
@@ -2034,25 +2034,25 @@
       /** @type {HTMLButtonElement} */ (el).disabled = true;
       const x = permCache;
       const r = await A.permOk(view.dir, x.kind, x.kind === 'ext' ? x.cmd : x.name, x.kind === 'ext' ? '' : x.hash);
-      // Скилл изменился, пока человек читал, — отказ: показать новый текст, «да» на него — отдельно.
+      // The skill changed while the person was reading, so it is a refusal: show the new text, and the "yes" for it is separate.
       if (r && r.error) { permCache = await A.perm(view.dir, x.kind, x.kind === 'ext' ? x.cmd : x.name); await render(); return alertLine(r.error); }
       return go({ name: 'auto' });
     }
     if (el.id === 'reviewView') { reviewCache = await A.review(view.dir); return go({ name: 'review' }); }
     if (el.id === 'reviewYes' && reviewCache) {
       /** @type {HTMLButtonElement} */ (el).disabled = true;
-      // Одна кнопка (t2110): оба хэша — того, что человек видел, — берутся до первого ожидания. Сначала «да» скрипту, потом описанию:
-      // сбой второго оставит разрешённый виденный скрипт у выключенной автоматизации, а не включённую с неразрешённым скриптом.
+      // One button (t2110): both hashes, of what the person saw, are taken before the first wait. First the "yes" for the script, then for the description:
+      // a failure of the second leaves an allowed, seen script on a switched-off automation, not a switched-on one with an unallowed script.
       const seen = reviewCache;
       const sc = seen.kind !== 'outside' ? seen.script : null;
-      // Разрешённый раньше скрипт тоже сверяется по хэшу: подменили после показа — отказ, а не включение с чужим текстом.
+      // A script allowed earlier is also checked by hash: if it was swapped after being shown, it is a refusal, not an enabling with foreign text.
       if (sc) {
         const s1 = await A.scriptOk(view.dir, sc.hash, Array.isArray(sc.net) ? sc.net : []);
-        // Скрипт изменился после показа — отказ: показать заново, включать — новым нажатием.
+        // The script changed after being shown, so it is a refusal: show it again, and enabling needs a new click.
         if (s1 && s1.error) { reviewCache = await A.review(view.dir); await render(); return alertLine(s1.error); }
       }
       const r = await A.reviewOk(view.dir, seen.hash);
-      // Агент поправил её, пока человек читал, — отказ: показать новую разницу, включать — заново.
+      // The agent edited it again while the person was reading, so it is a refusal: show the new difference, and enabling needs a new click.
       if (r && r.error) { reviewCache = await A.review(view.dir); await render(); return alertLine(r.error); }
       view = { ...view, name: 'auto', dir: r.dir || view.dir };
       await render();
@@ -2062,9 +2062,9 @@
     if (el.id === 'scriptView') { scriptCache = await A.script(view.dir); return go({ name: 'script' }); }
     if (el.id === 'scriptYes') {
       /** @type {HTMLButtonElement} */ (el).disabled = true;
-      // Сетевые команды, которые человек видел на красном экране (t2034): главный процесс сверит их с текстом сам.
+      // The network commands the person saw on the red screen (t2034): the main process will compare them with the text itself.
       const r = await A.scriptOk(view.dir, scriptCache && scriptCache.hash, scriptCache && Array.isArray(scriptCache.net) ? scriptCache.net : []);
-      // Файл изменился, пока человек читал, — отказ: показать новый текст, «да» на него — отдельно.
+      // The file changed while the person was reading, so it is a refusal: show the new text, and the "yes" for it is separate.
       if (r && r.error) { scriptCache = await A.script(view.dir); await render(); return alertLine(r.error); }
       return go({ name: 'auto' });
     }
@@ -2085,7 +2085,7 @@
       return go({ name: 'list', dir: '' });
     }
     if (el.id === 'runNow') { const r = await A.runNow(view.dir); said(r); return render(); }
-    // «Войти на сайты» (t1922): окно входа в хранилище автоматизаций — раздел проекта из «Где работает» или общий; адрес — первая страница.
+    // "Sign in to sites" (t1922): a sign-in window for the automations storage, using the project's section from "Where it works" or the shared one; the address is the first page.
     if (el.id === 'loginSites') {
       const url = String(/** @type {HTMLTextAreaElement} */ ($('fBrowser')).value || '').split(/\r?\n/).map((s) => s.trim()).find(Boolean) || '';
       if (!url) return alertLine(t('brNoUrl', 'Впишите адрес страницы, на которую нужно войти, первой строкой'));
@@ -2094,7 +2094,7 @@
     if (el.id === 'stopRun') { /** @type {HTMLButtonElement} */ (el).disabled = true; const r = await A.stop(view.dir); said(r); return render(); }
     if (el.id === 'resumeRun') { /** @type {HTMLButtonElement} */ (el).disabled = true; const r = await A.resume(view.dir, view.stamp); said(r); /** @type {HTMLButtonElement} */ (el).disabled = false; return; }
     if (el.id === 'openRun') { said(await A.folder(view.dir, view.stamp)); }
-    // Правка в копии (t1920): дифф — на экран прогона; «Влить» и «Выбросить» — с подтверждением, итог строкой.
+    // An edit in a copy (t1920): the diff goes to the run screen; "Merge" and "Discard" ask for confirmation, and the outcome is a line.
     if (el.id === 'copyView') {
       const r = await A.copy(view.dir, view.stamp, 'diff');
       if (r && r.error) return alertLine(r.error);
@@ -2115,26 +2115,26 @@
   });
 
   A.onChanged(async () => {
-    // Поле лимита открыто (t1910) — не перерисовывать: человек в нём печатает.
-    // Экран скрипта (t1911) — тоже: человек читает текст, «да» относится к тому, что он видит.
-    // Экран «было — стало» (t1915) — тоже: «Включить» относится к той разнице, что на экране.
-    // Экран «Новая» (t2115) — тоже: человек пишет в поле.
+    // If the limit field is open (t1910), do not redraw: the person is typing in it.
+    // The script screen (t1911) too: the person is reading the text, and the "yes" refers to what they see.
+    // The "was, now" screen (t1915) too: "Enable" refers to the difference that is on the screen.
+    // The "New" screen (t2115) too: the person is writing in the field.
     if (view.name === 'edit' || view.name === 'create' || view.name === 'script' || view.name === 'perm' || view.name === 'review' || (view.name === 'list' && view.spendEdit)) return;
-    // Экран прогона (t1903): ответ по ходу и итог после «Стоп» — перечитать прогон.
+    // The run screen (t1903): the answer as it goes and the result after "Stop" mean the run is reread.
     if (view.name === 'run' && view.stamp) runCache = await A.run(view.dir, view.stamp);
     render();
   });
   A.onFilter((/** @type {string} */ p) => { if (view.name !== 'edit' && view.name !== 'create') go(newUi() ? { name: 'list', dir: '', chip: p, show: '', fresh: false } : { name: 'list', dir: '', chip: p }); });
-  // Язык сменили на «Новой» или шаблонах (t2169): имена шаблонов приходят из главного процесса на языке программы — перечитать.
+  // The language was changed on "New" or on the templates (t2169): the template names come from the main process in the program's language, so they are reread.
   I18n.onChange(async () => { if (view.name === 'create' || view.name === 'tpl') { const got = await A.templates(); if (Array.isArray(got)) tplCache = got; } render(); });
-  // Оформление сменили на ходу: список, карточка и прогон меняют вид (с колонкой отбора или прежний).
-  // Экраны «да», «Новая» и шаблоны (t2169) — тоже: перерисовка берёт сохранённое (кэши экрана, набранный текст «Новой»), заново не читает. Правку — нет: в ней печатают.
+  // The appearance was changed on the fly: the list, the card and the run change their look (with the filter column or the old one).
+  // The "yes" screens, "New" and the templates (t2169) too: the redraw takes what is stored (the screen caches, the text typed into "New") and does not read again. The edit screen does not: people type in it.
   if (w.Theme && typeof w.Theme.onChange === 'function') w.Theme.onChange(() => { if (['list', 'auto', 'run', 'script', 'perm', 'review', 'tpl', 'create'].includes(view.name)) render(); });
   document.addEventListener('input', (e) => {
     const el = /** @type {HTMLInputElement} */ (e.target);
-    // Поиск с карточки или прогона (t2165) ведёт в список: искать больше негде.
+    // Search from the card or a run (t2165) leads to the list: there is nowhere else to search.
     if (el && el.id === 'aSearch') { query = el.value; if (view.name !== 'list') view = { ...view, name: 'list', dir: '' }; render(); }
-    // «Есть несохранённые изменения» (t2170): сверка после того, как обработчики формы поправили соседние поля.
+    // "There are unsaved changes" (t2170): the comparison runs after the form's handlers have adjusted the neighbouring fields.
     if (el && el.closest && el.closest('#form')) setTimeout(dirtyCheck, 0);
   });
   document.addEventListener('change', (e) => { const el = /** @type {HTMLElement} */ (e.target); if (el && el.closest && el.closest('#form')) setTimeout(dirtyCheck, 0); });
@@ -2143,7 +2143,7 @@
   (async () => {
     data = await A.list();
     view.chip = (data && data.filter) || '';
-    // Новый вид (t2162): окно открыто без проекта — отбор с прошлого раза; из проекта или уведомления — этот проект и «Все» (Н2).
+    // The new look (t2162): if the window is opened without a project, the filter from last time; from a project or a notification, this project and "All" (N2).
     if (newUi() && !view.chip && data && Array.isArray(data.items)) keptFilter();
     render();
   })();

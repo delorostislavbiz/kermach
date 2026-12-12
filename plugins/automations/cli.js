@@ -1,14 +1,14 @@
 // @ts-check
-// kermach auto (t1915, ФУНКЦИИ-автоматизации.md п. 16): агент создаёт и правит автоматизации своего проекта без окна. Зовёт bin\lib\kermach.js.
-// Решение Ростислава 13–14.11: «Да, может» — агент меняет, включает только человек в окне «Автоматизации».
-// Созданная и поправленная командой автоматизация выключена, в реестре компьютера — пометка агента (store.agentEdit): прогон отказывает,
-// пока человек не посмотрит «было — стало» и не нажмёт «Включить». Команды включить нет — на неё отказ с кодом 2.
-// t2109 (слова Ростислава 21.11 «агент не только создавал автоматизации но и удалял их»): delete переносит в корзину на 30 дней
-// (store.trash), restore возвращает выключенной, list --deleted показывает корзину.
-// Кто зовёт, команда не выясняет: kermach auto — всегда путь агента.
-// t2107 (разведка spikes\t2106-auto-chat\РАЗВЕДКА.md, слова Ростислава 21.11 «автоматизации должны создаваться прямо из чата»):
-// guide — инструкция агенту, templates и new --template — шаблоны, --shared — общая, --sites и --pages — адреса,
-// пересказ «что, когда, сколько стоит, где» после new, edit и в show, last — итог последнего прогона. Тексты — ключи auto.cli.* в translate\<язык>.json.
+// kermach auto (t1915, the automation functions spec, item 16): an agent creates and edits the automations of its own project without the window. It calls bin\lib\kermach.js.
+// The owner's decision of 13–14.11: "yes, it may": the agent changes, only the person enables, in the "Automations" window.
+// An automation created or edited by the command is switched off, and the computer registry holds an agent mark (store.agentEdit): a run refuses
+// until the person reviews the "was and now" view and presses "Enable". There is no enable command; it is refused with code 2.
+// t2109 (the owner's words of 21.11: the agent should not only create automations but also delete them): delete moves to the trash for 30 days
+// (store.trash), restore brings it back switched off, list --deleted shows the trash.
+// The command does not find out who calls it: kermach auto is always the agent's path.
+// t2107 (the scouting notes in spikes\t2106-auto-chat, the owner's words of 21.11: automations should be created right from the chat):
+// guide is the instruction for the agent, templates and new --template are the templates, --shared is a shared automation, --sites and --pages are addresses,
+// the retelling "what, when, how much it costs, where" after new, edit and in show, last is the result of the last run. The texts are the auto.cli.* keys in translate\<language>.json.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -84,7 +84,7 @@ const HELP = `kermach auto — автоматизации (окно «Автом
 Месячный лимит денег обязателен, его записывает человек в окне «Автоматизации»; команды для него нет.
 Пачка дороже $5 в худшем случае по расписанию не уйдёт. Созданная выключена и денег не тратит, пока человек не включит её.`;
 
-/** Инструкция агенту (t2107): kermach auto guide. Русский текст; переводы — ключ auto.cli.guide. */
+/** The instruction for the agent (t2107): kermach auto guide. The text is Russian; the translations are under the key auto.cli.guide. */
 const GUIDE = `Создать автоматизацию из чата (Kermach)
 
 Человек не помнит настройки — их выбираешь ты. Задай не больше пяти вопросов, по одному, простыми словами, и жди ответа на каждый:
@@ -132,15 +132,15 @@ const GUIDE = `Создать автоматизацию из чата (Kermach)
 - вернуть: kermach auto restore <номер> — вернётся выключенной; что в корзине — kermach auto list --deleted.
 Включить и разрешить скрипт ты не можешь — не ищи обход, скажи человеку, где кнопка.`;
 
-/** Команды, которые агенту запрещены: включить и разрешить — только человек в окне. Удалить можно (t2109) — DELETE. */
+/** Commands forbidden to the agent: enable and approve are for the person in the window only. Deleting is allowed (t2109): see DELETE. */
 const REFUSED = ['on', 'enable', 'activate', 'включить', 'approve', 'review-ok'];
-/** Слова удаления (t2109): все — одна команда delete, в корзину. */
+/** The delete words (t2109): all of them are one delete command, into the trash. */
 const DELETE = ['delete', 'remove', 'rm', 'del', 'drop', 'удалить'];
-/** Флаги без значения (t2107; deleted — t2109). */
+/** Flags without a value (t2107; deleted is t2109). */
 const BARE = ['shared', 'json', 'deleted', 'batch'];
-/** Флаги вида «пачка» (t2140): только вместе с --batch или у автоматизации-пачки. */
+/** Flags of the "batch" kind (t2140): only together with --batch or on a batch automation. */
 const BATCH_FLAGS = ['recipe', 'files', 'lines-file', 'web', 'max-tokens', 'effort'];
-/** Порог и оценка пачки — из прогона (t2141): второго расчёта нет. */
+/** The batch cap and estimate come from the run (t2141): there is no second calculation. */
 const { BATCH_CAP, batchEstimate, pricedModels, skippedText } = require('./run');
 
 /** @param {string} msg @param {number} code @returns {never} */
@@ -149,18 +149,18 @@ function die(msg, code) {
   process.exit(code);
 }
 
-/** Папка проекта: от текущей вверх до первой, где есть .kermach. @returns {string} */
+/** The project folder: from the current one upward to the first that has .kermach. @returns {string} */
 function project() {
   for (let d = process.cwd(); ; d = path.dirname(d)) {
-    try { if (fs.statSync(path.join(d, '.kermach')).isDirectory()) return d; } catch { /* нет — выше */ }
+    try { if (fs.statSync(path.join(d, '.kermach')).isDirectory()) return d; } catch { /* not here, so go up */ }
     if (path.dirname(d) === d) return '';
   }
 }
 
-/** Папка данных программы: та же, что у окна и прогона (KERMACH_DATA или %APPDATA%\Kermach). */
+/** The program data folder: the same as for the window and the run (KERMACH_DATA or %APPDATA%\Kermach). */
 const dataDir = () => require('../../daemon/protocol').DATA_DIR;
 
-/** Флаги → поля; позиционные — отдельно. --on и подобные — отказ: включает только человек. @param {string[]} rest */
+/** Flags become fields; positional arguments are kept apart. --on and the like are refused: only a person enables. @param {string[]} rest */
 function flags(rest) {
   const allowed = ['name', 'repeat', 'task', 'text', 'agent', 'model', 'budget', 'memory', 'internet', 'notify', 'write-project', 'config', 'template', 'sites', 'pages', ...BATCH_FLAGS, ...BARE];
   /** @type {Record<string, string>} */
@@ -180,10 +180,10 @@ function flags(rest) {
   return { o, pos };
 }
 
-/** Сегодня ГГГГ-ММ-ДД. */
+/** Today as YYYY-MM-DD. */
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
-/** Повтор из строки: daily 09:00, weekdays 09:00, weekly 1 09:00, hours 3 [дата] 09:00, once дата 09:00. @param {string} s */
+/** A repeat from a string: daily 09:00, weekdays 09:00, weekly 1 09:00, hours 3 [date] 09:00, once date 09:00. @param {string} s */
 function repeatOf(s) {
   const w = s.trim().split(/\s+/);
   const k = w[0];
@@ -195,20 +195,20 @@ function repeatOf(s) {
   return die(`повтор «${s}» не понят. Справка — kermach auto --help`, 1);
 }
 
-/** да/нет → true/false. @param {string} k @param {string} v */
+/** yes/no (in several languages) becomes true/false. @param {string} k @param {string} v */
 function yes(k, v) {
   if (/^(да|yes|true|1|так|ja)$/i.test(v)) return true;
   if (/^(нет|no|false|0|ні|nein)$/i.test(v)) return false;
   return die(`--${k}: да или нет`, 1);
 }
 
-/** Список адресов из строки «a, b» (запятая, точка с запятой, пробел или перевод строки). @param {string} s */
+/** A list of addresses from a string "a, b" (comma, semicolon, space or line break). @param {string} s */
 const urlsOf = (s) => String(s).split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean);
 
 /**
- * Поля флагов поверх cfg. --sites и --pages (t2107): адреса проверки доступности — только у автоматизации со скриптом
- * (сторож сайтов получает их переменной KERMACH_SITES); страницы — только у автоматизации с агентом: скрипт их не читает.
- * Ошибка Ростислава 21.11 — адрес сайта в поле страниц: у сторожа сайтов --pages — отказ с объяснением, куда класть адрес.
+ * The flag fields applied over cfg. --sites and --pages (t2107): availability-check addresses are only for an automation with a script
+ * (the site watcher gets them in the KERMACH_SITES variable); pages are only for an automation with an agent: a script does not read them.
+ * The owner's mistake of 21.11 was a site address in the pages field: for a site watcher --pages is refused with an explanation of where the address goes.
  * @param {any} cfg @param {Record<string, string>} o @param {store.Say} say
  */
 function apply(cfg, o, say) {
@@ -220,7 +220,7 @@ function apply(cfg, o, say) {
   }
   if (o.name !== undefined) cfg.name = o.name;
   if (o.repeat !== undefined) cfg.repeat = repeatOf(o.repeat);
-  // Без повтора (t1916): ключа нет совсем — так его пишет окно; проверка сохранения требует тогда событие.
+  // No repeat (t1916): the key is absent altogether, as the window writes it; the save check then requires an event.
   if (cfg.repeat === null) delete cfg.repeat;
   if (o.agent !== undefined) cfg.agent = o.agent;
   if (o.model !== undefined) cfg.model = o.model;
@@ -245,8 +245,8 @@ function apply(cfg, o, say) {
 }
 
 /**
- * Поля вида «пачка» (t2140) поверх cfg: указание (--text, --task), рецепт, маски файлов, строки, веб-поиск, длина, усилие.
- * --agent, --internet, --write-project и --sites, --pages в cfg остаются: отказ «у вида «пачка» нет ключа» даёт store.checkBatch — одно место правил.
+ * The "batch" kind fields (t2140) applied over cfg: the instruction (--text, --task), the recipe, file masks, lines, web search, length, effort.
+ * --agent, --internet, --write-project and --sites, --pages stay in cfg: the refusal "the batch kind has no such key" comes from store.checkBatch, the one place for the rules.
  * @param {any} cfg @param {Record<string, string>} o @param {store.Say} say
  */
 function applyBatch(cfg, o, say) {
@@ -256,12 +256,12 @@ function applyBatch(cfg, o, say) {
   if (o.sites !== undefined) cfg.sites = urlsOf(o.sites);
   if (o.pages !== undefined) cfg.browser = { pages: urlsOf(o.pages) };
   const b = cfg.batch;
-  if (!b || typeof b !== 'object' || Array.isArray(b)) return cfg; // форму поля назовёт store.check
+  if (!b || typeof b !== 'object' || Array.isArray(b)) return cfg; // store.check will name the shape of the field
   const off = (/** @type {string} */ v) => /^(нет|no|none|ні|nein|)$/i.test(v.trim());
   const text = taskOf(o);
   if (o.recipe !== undefined) {
     if (off(o.recipe)) delete b.recipe;
-    // Указание прежнего описания перекрыло бы указание нового рецепта (run.js: prompt важнее recipe).
+    // The instruction of the old description would override the new recipe's instruction (run.js: prompt wins over recipe).
     else { b.recipe = o.recipe.trim(); if (text === undefined && o.config === undefined) delete b.prompt; }
   }
   if (text !== undefined) b.prompt = text.trim();
@@ -278,24 +278,24 @@ function applyBatch(cfg, o, say) {
   return cfg;
 }
 
-/** задание.md пачки: её указание, без него — имя рецепта. Отправляет прогон поле batch, файл — для человека. @param {any} cfg @param {store.Say} say */
+/** The batch's task .md file: its instruction, or the recipe name without one. The run sends the batch field; the file is for the person. @param {any} cfg @param {store.Say} say */
 function batchTask(cfg, say) {
   const b = cfg.batch && typeof cfg.batch === 'object' ? cfg.batch : {};
   return (typeof b.prompt === 'string' && b.prompt.trim()) || say('auto.cli.batch.recipe', 'Рецепт «{r}»', { r: String(b.recipe || '') });
 }
 
-/** Модель пачки без цены в таблице (request.PRICE): прогон её не отправит никогда, поэтому описание не пишем. Текст отказа или ''. @param {any} cfg @param {store.Say} say */
+/** A batch model with no price in the table (request.PRICE): the run will never send it, so no description is written. Returns the refusal text or ''. @param {any} cfg @param {store.Say} say */
 function unpriced(cfg, say) {
   const request = require('../credits/request');
   const model = request.modelId(cfg.model);
   return Object.prototype.hasOwnProperty.call(request.PRICE, model) ? '' : say('auto.cli.batch.unpriced', 'цены модели {model} нет в таблице — оценить пачку нельзя, прогон её не отправит. Модели с известной ценой (--model): {models}', { model, models: pricedModels() });
 }
 
-/** Сумма оценки: от цента — до центов вверх, мельче — $0.0042. @param {number} n */
+/** An estimate sum: from one cent up, rounded up to cents; smaller is shown as $0.0042. @param {number} n */
 const cents = (n) => (n >= 0.01 ? `$${Math.ceil(n * 100 - 1e-6) / 100}` : `$${Number(n.toFixed(4))}`);
 
 /**
- * Строки оценки для человека: запросы и цена, порог, месячный лимит, пропущенные файлы. Нечего отправлять или нет цены модели — bad.
+ * The estimate lines for the person: requests and price, the cap, the monthly limit, skipped files. If there is nothing to send or the model has no price, bad is set.
  * @param {store.Say} say @param {string} data @param {any} cfg @param {ReturnType<typeof batchEstimate>} e
  */
 function estimateLines(say, data, cfg, e) {
@@ -320,14 +320,14 @@ function estimateLines(say, data, cfg, e) {
   return { lines, bad };
 }
 
-/** Текст задания из --task (файл или «-» — ввод) или --text; undefined — не задано. @param {Record<string, string>} o */
+/** The task text from --task (a file, or "-" for standard input) or --text; undefined if not given. @param {Record<string, string>} o */
 function taskOf(o) {
   if (o.text !== undefined) return o.text;
   if (o.task === undefined) return undefined;
   try { return (o.text = o.task === '-' ? fs.readFileSync(0, 'utf8') : fs.readFileSync(path.resolve(o.task), 'utf8')); } catch (e) { return die(`--task: ${e instanceof Error ? e.message : e}`, 1); }
 }
 
-/** Повтор словами для списка; без повтора — события (t1916). @param {any} r @param {any} [ev] */
+/** The repeat as a short phrase for the list; with no repeat, the events (t1916). @param {any} r @param {any} [ev] */
 function repeatShort(r, ev) {
   if (!r && ev && typeof ev === 'object') return `events ${[...(Array.isArray(ev.on) ? ev.on : []), ...(Array.isArray(ev.after) ? ev.after.map((a) => `after:${a}`) : []), ...(ev.folder && typeof ev.folder === 'object' ? [`folder:${ev.folder.path}`] : [])].join(',')}`;
   if (!r) return '—';
@@ -337,12 +337,12 @@ function repeatShort(r, ev) {
   return `${r.kind} ${r.time}`;
 }
 
-/** Автоматизации проекта; proj '' — общие (t2107). @param {string} data @param {string} proj */
+/** The project's automations; proj '' means the shared ones (t2107). @param {string} data @param {string} proj */
 const itemsOf = (data, proj) => (proj
   ? store.list(data, [proj]).filter((i) => i.project && path.resolve(i.project).toLowerCase() === path.resolve(proj).toLowerCase())
   : store.list(data, []).filter((i) => !i.project));
 
-/** Номер проверен и есть в проекте (или в общих, shared). @param {string} data @param {string} proj @param {string} id @param {boolean} [shared] */
+/** The number is validated and exists in the project (or among the shared ones, with shared). @param {string} data @param {string} proj @param {string} id @param {boolean} [shared] */
 function itemById(data, proj, id, shared = false) {
   if (!id || !store.ID_RE.test(id)) die(`нужен номер автоматизации вида a-1234abcd. Номера — kermach auto list`, 1);
   const i = (proj ? itemsOf(data, proj) : []).find((x) => x.id === id) || (shared ? itemsOf(data, '').find((x) => x.id === id) : undefined);
@@ -350,17 +350,17 @@ function itemById(data, proj, id, shared = false) {
   return /** @type {store.Item} */ (i);
 }
 
-/** Выключить задачу Планировщика после правки включённой: иначе каждый срок даёт отказ в истории. Прогон откажет и без этого. @param {string} id */
+/** Disables the Scheduler task after an enabled automation is edited: otherwise every due time adds a refusal to the history. The run would refuse anyway. @param {string} id */
 async function disableTask(id) {
   const schedule = require('./schedule');
   const r = await schedule.schtasks(['/Change', '/TN', schedule.taskName(id), '/DISABLE']);
   return r.code === 0 ? '' : r.out || `schtasks: код ${r.code}`;
 }
 
-/** Дата и время ДД.ММ.ГГГГ ЧЧ:ММ. @param {Date} d */
+/** Date and time as DD.MM.YYYY HH:MM. @param {Date} d */
 const when = (d) => `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 
-/** Повтор словами на языке человека. @param {store.Say} say @param {any} r */
+/** The repeat in words, in the person's language. @param {store.Say} say @param {any} r */
 function repeatWords(say, r) {
   if (r.kind === 'daily') return say('auto.cli.rep.daily', 'каждый день в {time}', { time: r.time });
   if (r.kind === 'weekdays') return say('auto.cli.rep.weekdays', 'по будням (пн–пт) в {time}', { time: r.time });
@@ -370,7 +370,7 @@ function repeatWords(say, r) {
   return String(r.kind);
 }
 
-/** Прогонов в месяц по повтору (оценка). @param {any} r */
+/** Runs per month for a repeat (an estimate). @param {any} r */
 function perMonth(r) {
   if (r.kind === 'daily') return 30;
   if (r.kind === 'weekdays') return 22;
@@ -379,10 +379,10 @@ function perMonth(r) {
   return 1;
 }
 
-/** Деньги: $0.05, $1.2. @param {number} n */
+/** Money: $0.05, $1.2. @param {number} n */
 const money = (n) => `$${Number(n.toFixed(2))}`;
 
-/** «Что» у пачки: указание или рецепт, источник, модель, поиск, когда придёт итог. @param {store.Say} say @param {any} cfg @param {string} name */
+/** The "What" line of a batch: the instruction or recipe, the source, the model, the search, when the result arrives. @param {store.Say} say @param {any} cfg @param {string} name */
 function batchWhat(say, cfg, name) {
   const b = cfg.batch && typeof cfg.batch === 'object' ? cfg.batch : {};
   const first = batchTask(cfg, say).split(/\r?\n/).map((l) => l.trim()).find(Boolean) || '';
@@ -395,8 +395,8 @@ function batchWhat(say, cfg, name) {
 }
 
 /**
- * Четыре строки пересказа (t2107, t2110): Что, Когда (следующий запуск), Сколько стоит, Где. Один источник текста
- * для kermach auto и экрана просмотра в окне «Автоматизации» (app.js, auto:review).
+ * The four lines of the retelling (t2107, t2110): What, When (the next start), How much it costs, Where. One source of text
+ * for kermach auto and for the review screen in the "Automations" window (app.js, auto:review).
  * @param {store.Say} say @param {any} cfg @param {string} task @param {{ project: string, on?: boolean, id: string }} it
  * @returns {string[]}
  */
@@ -437,10 +437,10 @@ function summaryLines(say, cfg, task, it) {
 }
 
 /**
- * Пересказ (t2107): четыре строки summaryLines и путь до кнопки. У правки агента (t2110) — одна кнопка «Разрешить и включить»:
- * она одобряет описание, разрешает скрипт и включает, поэтому отдельной строки про скрипт у неё нет.
+ * The retelling (t2107): the four summaryLines lines and the way to the button. An agent's edit (t2110) has one button, "Allow and enable":
+ * it approves the description, allows the script and enables, so it has no separate line about the script.
  * @param {store.Say} say @param {any} cfg @param {string} task @param {{ project: string, agent?: string, on?: boolean, id: string, dir?: string }} it
- * @param {string} data папка данных — состояние скрипта
+ * @param {string} data the data folder, which holds the script state
  */
 function summary(say, cfg, task, it, data) {
   const lines = summaryLines(say, cfg, task, it);
@@ -449,9 +449,9 @@ function summary(say, cfg, task, it, data) {
   }
   const name = cfg.name || it.id;
   const win = say('auto.name', 'Автоматизации');
-  // Пришедшая с папкой пачка (t2141) включается тем же экраном с ценой.
+  // A batch that arrived with the folder (t2141) is enabled through the same screen, with the price.
   const held = it.agent === 'new' || it.agent === 'edit' || it.agent === 'foreign' || (it.foreign && cfg.batch !== undefined);
-  // Мимо окна (t1973) — прежний путь через «было — стало»: одна кнопка t2110 только для созданного и поправленного агентом.
+  // Changed outside the window (t1973): the old path through "was and now"; the single t2110 button is only for what the agent created or edited.
   if (it.agent === 'outside') lines.push(say('auto.cli.sum.howOn', 'Включить (только человек): окно «{win}» → строка «{name}» → «{view}» → «{yes}».', { win, name, view: say('auto.rev.view', 'Посмотреть «было — стало»'), yes: say('auto.rev.yes', 'Включить') }));
   else if (held) lines.push(say('auto.cli.sum.howOn1', 'Включить (только человек): окно «{win}» → строка «{name}» → «{view}» → «{yes}».', { win, name, view: say('auto.rev.viewAll', 'Посмотреть и включить'), yes: say('auto.rev.yesAll', 'Разрешить и включить') }));
   else lines.push(it.on ? say('auto.cli.sum.isOn', 'Включена.') : say('auto.cli.sum.howOnPlain', 'Выключена. Включить (только человек): окно «{win}» → строка «{name}» → переключатель.', { win, name }));
@@ -463,7 +463,7 @@ function summary(say, cfg, task, it, data) {
   return lines.join('\n');
 }
 
-/** Состояние словами: включена, выключена, ждёт человека. @param {store.Say} say @param {store.Item} i */
+/** The state in words: enabled, disabled, waiting for the person. @param {store.Say} say @param {store.Item} i */
 function stateWords(say, i) {
   if (i.error) return say('auto.cli.st.error', 'ошибка в описании: {why}', { why: i.error });
   if (i.agent === 'outside') return say('auto.cli.st.outside', 'не идёт: файлы изменены мимо окна, ждёт человека');
@@ -474,10 +474,10 @@ function stateWords(say, i) {
   return i.on ? say('auto.cli.st.on', 'включена') : say('auto.cli.st.off', 'выключена');
 }
 
-/** Итог прогона словами (t2107, kermach auto last). @param {store.Say} say @param {any} r итог.json @param {string} md ответ */
+/** A run result in words (t2107, kermach auto last). @param {store.Say} say @param {any} r the result .json of the run @param {string} md the answer */
 function resultWords(say, r, md) {
   const s = r.status;
-  // Одна-две первые строки ответа (t2107): у сторожа сайтов первая — «Не отвечают:», вторая — сам адрес.
+  // The first one or two lines of the answer (t2107): for a site watcher the first is the "not responding" header and the second is the address itself.
   const line = String(r.error || md.split(/\r?\n/).map((l) => l.trim().replace(/^#+\s*/, '')).filter(Boolean).slice(0, 2).join(' ') || '');
   const cut = line.length > 240 ? `${line.slice(0, 237)}…` : line;
   const head = s === 'done' && r.batch && r.batch.state === 'sent' ? say('auto.cli.res.batchSent', 'пачка отправлена, итог ещё не пришёл (обычно меньше часа, предел сутки)')
@@ -493,15 +493,15 @@ function resultWords(say, r, md) {
   return `${head}${cost}${cut ? `: ${cut}` : '.'}`;
 }
 
-/** Прогон из имени папки ГГГГ-ММ-ДД_ЧЧММСС. @param {string} stamp */
+/** The run date from the folder name YYYY-MM-DD_HHMMSS. @param {string} stamp */
 const stampDate = (stamp) => { const m = /^(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})/.exec(stamp); return m ? `${m[3]}.${m[2]}.${m[1]} ${m[4]}:${m[5]}` : stamp; };
 
-/** Дата ДД.ММ.ГГГГ из ISO. @param {string} iso */
+/** A DD.MM.YYYY date from an ISO string. @param {string} iso */
 const day = (iso) => { const d = new Date(iso); return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`; };
 
 /**
- * Снять задачу Планировщика тем же путём, что окно (app.js, auto:delete): папка Kermach, потом прежняя TERMINALUS (t1305).
- * Задачи нет (создал агент, «только по событию») — не сбой. Ответ — текст ошибки или ''. @param {string} id
+ * Removes the Scheduler task the same way as the window (app.js, auto:delete): the Kermach folder, then the old TERMINALUS one (t1305).
+ * No task (created by the agent, "by event only") is not a failure. Returns the error text or ''. @param {string} id
  */
 async function dropTask(id) {
   const schedule = require('./schedule');
@@ -516,8 +516,8 @@ async function dropTask(id) {
 }
 
 /**
- * kermach auto delete a-… (t2109): в корзину. Номер — автоматизация своего проекта или общая (--shared не нужен).
- * Прогон идёт — отказ, код 4. Задачу Планировщика не снять — отказ до изменений на диске, код 4: в обход не удаляем.
+ * kermach auto delete a-… (t2109): into the trash. The number is an automation of this project or a shared one (--shared is not needed).
+ * A run in progress is refused, code 4. If the Scheduler task cannot be removed, it is refused before any change on disk, code 4: we do not delete around it.
  * @param {string[]} rest
  */
 async function del(rest) {
@@ -542,7 +542,7 @@ async function del(rest) {
   process.stdout.write(`${out.join('\n')}\n`);
 }
 
-/** kermach auto restore a-… (t2109): из корзины, выключенной. Только своего проекта или общую. @param {string[]} rest */
+/** kermach auto restore a-… (t2109): out of the trash, switched off. Only for this project or a shared one. @param {string[]} rest */
 async function restore(rest) {
   const data = dataDir();
   const say = store.sayOf(data);
@@ -556,16 +556,16 @@ async function restore(rest) {
   process.stdout.write(`${say('auto.cli.del.restored', 'Возвращена «{name}» ({id}), выключена. Включит человек: окно «{win}» → строка «{name}».', { name: m.name, id: m.id, win: say('auto.name', 'Автоматизации') })}\n`);
 }
 
-/** Просят пачку: --batch или поле batch в --config. @param {Record<string, string>} o */
+/** A batch is requested: --batch or a batch field in --config. @param {Record<string, string>} o */
 function batchAsked(o) {
   if (o.batch !== undefined) return true;
   if (o.config === undefined) return false;
-  try { const c = JSON.parse(fs.readFileSync(path.resolve(o.config), 'utf8')); return !!c && typeof c === 'object' && c.batch !== undefined; } catch { return false; } // причину скажет apply
+  try { const c = JSON.parse(fs.readFileSync(path.resolve(o.config), 'utf8')); return !!c && typeof c === 'object' && c.batch !== undefined; } catch { return false; } // apply will give the reason
 }
 
 /**
- * kermach auto estimate (t2140): цена одной пачки по флагам или по номеру. Описаний не пишет, к серверу не обращается, ключ не читает.
- * Месячный лимит для оценки не нужен: она и говорит, задан ли он. Нечего отправлять или нет цены — код 1.
+ * kermach auto estimate (t2140): the price of one batch from flags or by number. It writes no descriptions, does not contact the server and does not read the key.
+ * The monthly limit is not needed for an estimate: the estimate itself reports whether it is set. If there is nothing to send or no price, code 1.
  * @param {string} data @param {string} proj @param {Record<string, string>} o @param {string[]} pos @param {store.Say} say
  */
 function estimate(data, proj, o, pos, say) {
@@ -578,7 +578,7 @@ function estimate(data, proj, o, pos, say) {
     base = JSON.parse(JSON.stringify(i.cfg));
   } else if (!batchAsked(o)) die(say('auto.cli.batch.estHow', 'оценка считается для пачки: kermach auto estimate --batch --files "…" --text "…" или kermach auto estimate a-1234abcd'), 1);
   const cfg = apply(base, o, say);
-  // Расписание для оценки не обязательно: без него проверяем с любым, а строки «в месяц» нет.
+  // A schedule is not required for an estimate: without one we validate with an arbitrary one, and the "per month" line is not shown.
   const bad = store.check(cfg.repeat === undefined ? { ...cfg, repeat: { kind: 'daily', time: '09:00' } } : cfg, say);
   if (bad) die(bad, 1);
   let e;
@@ -618,7 +618,7 @@ async function main(argv) {
 
   const shared = o.shared !== undefined;
   const proj = project();
-  // Общая автоматизация (t2107) папки проекта не требует; list --shared, show и last общие тоже видят.
+  // A shared automation (t2107) does not need a project folder; list --shared, show and last see shared ones too.
   if (!proj && !(shared && cmd !== 'edit')) die('нет папки .kermach ни в текущей папке, ни выше — kermach auto работает в папке проекта Kermach (общая автоматизация — с флагом --shared)', 1);
   if (cmd === 'estimate') return estimate(data, proj, o, pos, say);
   if (shared && cmd === 'edit') die(say('auto.cli.commonNo', 'общие автоматизации агент не меняет — только автоматизации своего проекта'), 1);
@@ -689,9 +689,9 @@ async function main(argv) {
       if (x.project && !where) die(say('auto.cli.tplProject', 'шаблону «{id}» нужна папка проекта: создайте его без --shared, из папки проекта', { id: x.id }), 1);
       const one = tpl.list((k, ru) => say(k, ru), '*').find((t) => t.id === x.id);
       base = { ...base, ...JSON.parse(JSON.stringify(x.cfg)), name: one ? one.name : x.name };
-      // Повтор с датой отсчёта (каждые N часов, один раз) — от сегодняшнего дня, как у кнопки шаблона в окне (app.js).
+      // A repeat with a start date (every N hours, once) starts from today, as the template button in the window does (app.js).
       if (base.repeat && (base.repeat.kind === 'hours' || base.repeat.kind === 'once') && !base.repeat.date) base.repeat.date = today();
-      // Сторож сайтов из команды всегда с ключом sites (t2107): без него в окне нет поля «Адреса сайтов» (page.js, Array.isArray(c.sites)).
+      // A site watcher created by the command always has the sites key (t2107): without it the window has no "Website addresses" field (page.js, Array.isArray(c.sites)).
       if (x.id === 'sites' && !Array.isArray(base.sites)) base.sites = [];
       if (x.script) script = x.script;
       if (task === undefined) task = one ? one.task : x.task;
@@ -700,12 +700,12 @@ async function main(argv) {
     if (cfg.batch !== undefined) task = batchTask(cfg, say);
     if (cfg.agent === 'codex' && o.model === undefined) cfg.model = 'auto';
     if (task === undefined || !task.trim()) die('нужно задание: --task файл.md, --task - (из ввода) или --text "…"', 1);
-    // Сначала правила store (checkBatch называет модель, ключи, источник), потом цена: отказ до записи.
+    // First the store rules (checkBatch names the model, the keys, the source), then the price: a refusal comes before anything is written.
     if (cfg.batch !== undefined && !store.check(cfg, say)) { const why = unpriced(cfg, say); if (why) die(why, 1); }
     let id;
     try { id = store.create(data, { project: where, cfg, task, agent: true }); } catch (e) { die(e instanceof Error ? e.message : String(e), 1); }
     const item = store.find(data, id);
-    // Файл скрипта шаблона (t2107) — рядом с описанием, как у кнопки шаблона в окне. «Да» на скрипт даёт только человек.
+    // The template's script file (t2107) goes next to the description, as with the template button in the window. Only a person gives the "yes" for a script.
     if (script && item) { const sp = store.scriptPath(item, script.file); if (!fs.existsSync(sp)) fs.writeFileSync(sp, script.text); }
     process.stdout.write(`${say('auto.cli.created', 'создана {id}, выключена. Включит человек в окне «Автоматизации» кнопкой «Разрешить и включить».', { id })}\n`);
     process.stdout.write(`${summary(say, cfg, task, { project: where, agent: 'new', on: false, id, dir: item ? item.dir : '' }, data)}\n`);
@@ -727,7 +727,7 @@ async function main(argv) {
   let res;
   try { res = store.agentEdit(data, i, cfg, task); } catch (e) { die(e instanceof Error ? e.message : String(e), 1); }
   let warn = '';
-  // Задача Планировщика есть только у автоматизации с повтором (t1916: «только по событию» — без задачи).
+  // A Scheduler task exists only for an automation with a repeat (t1916: "by event only" has no task).
   if (res.wasOn && base.repeat) warn = await disableTask(res.id);
   process.stdout.write(`${say('auto.cli.edited', 'изменена {id}, выключена. Человек увидит пересказ и «было — стало» в окне «Автоматизации» и включит сам кнопкой «Разрешить и включить».', { id: res.id })}\n`);
   if (warn) process.stdout.write(`${say('auto.cli.taskWarn', 'задачу Планировщика не выключить ({why}) — прогон всё равно откажет, пока человек не посмотрит правку', { why: warn })}\n`);

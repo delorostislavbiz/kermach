@@ -1,19 +1,19 @@
 // @ts-check
-// Автоматизации (t252): задачи Планировщика Windows. Задача только из XML — у schtasks /Create нет ключа пропущенного запуска
-// (spikes\t252-auto\DESIGN.md п. 3, пробы spikes\t252-auto\design\). Имя задачи — Kermach\<номер>, команда — программа с --automation <номер>.
-// До t1305 задачи жили в папке TERMINALUS — app.js переносит их при запуске (copyOld, затем drop старой).
-// KERMACH_SCHTASKS — путь к своей замене schtasks (.js — запускается этим же exe как Node): её ставит проверка t252-auto, может поставить и человек.
+// Automations (t252): Windows Task Scheduler tasks. A task comes only from XML, because schtasks /Create has no switch for a missed start
+// (spikes\t252-auto\DESIGN.md item 3, probes spikes\t252-auto\design\). The task name is Kermach\<number>, the command is the program with --automation <number>.
+// Before t1305 the tasks lived in the TERMINALUS folder; app.js moves them at start (copyOld, then drop of the old one).
+// KERMACH_SCHTASKS is the path to a replacement for schtasks (a .js file is run by the same exe as Node): the t252-auto check sets it, and a person may set it too.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFile } = require('child_process');
-/** Переменная программы: KERMACH_<имя>, нет — TERMINALUS_<имя> до t1307 (platform.envOf). @param {string} n */
+/** A program variable: KERMACH_<name>, or TERMINALUS_<name> if absent, from before t1307 (platform.envOf). @param {string} n */
 const ENV = (n) => require('../../daemon/platform').envOf(process.env, n);
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const esc = (/** @type {string} */ s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-/** Триггер XML по повтору. Время без пояса — местное. Формула совпадает с store.nextRun. @param {import('./store').Repeat} r @param {string} today ГГГГ-ММ-ДД */
+/** The XML trigger for a repeat. A time without a zone is local time. The formula matches store.nextRun. @param {import('./store').Repeat} r @param {string} today YYYY-MM-DD */
 function trigger(r, today) {
   const start = `<StartBoundary>${r.date || today}T${r.time}:00</StartBoundary><Enabled>true</Enabled>`;
   if (r.kind === 'once') return `<TimeTrigger>${start}</TimeTrigger>`;
@@ -24,8 +24,8 @@ function trigger(r, today) {
 }
 
 /**
- * Текст задачи. Батарея: по умолчанию Планировщик не запускает и останавливает задачу без сети питания — ставим false.
- * ExecutionTimeLimit 40 мин: обёртка сама останавливает claude через 30.
+ * The task XML text. Battery: by default the Scheduler does not start a task off mains power and stops it when the power is lost, so both are set to false.
+ * ExecutionTimeLimit is 40 minutes: the wrapper itself stops claude after 30.
  * @param {{ id: string, exe: string, args: string[], repeat: import('./store').Repeat, catchUp: boolean, enabled: boolean, today: string }} o
  */
 function taskXml(o) {
@@ -53,7 +53,7 @@ function taskXml(o) {
 `;
 }
 
-/** Папка задач в Планировщике и прежняя, до t1305. */
+/** The task folder in the Scheduler and the old one, from before t1305. */
 const FOLDER = 'Kermach';
 const OLD_FOLDER = 'TERMINALUS';
 const description = (/** @type {string} */ id) => `Kermach: автоматизация ${esc(id)}`;
@@ -64,24 +64,24 @@ const taskName = (/** @type {string} */ id, folder = FOLDER) => `${folder}\\${id
  * @typedef {{ code: number, out: string }} Answer
  */
 
-/** Запуск в этом же потоке — когда поток запуска не передан (голый node, проверки). @type {Run} */
+/** Runs in this same thread, when no launch thread is passed (plain node, checks). @type {Run} */
 const here = (file, args, opts) => new Promise((resolve) => {
   execFile(file, args, { ...opts, encoding: 'utf8' }, (err, stdout, stderr) => resolve({ err, stdout: String(stdout || ''), stderr: String(stderr || '') }));
 });
 
-/** Ключи schtasks, которые меняют Планировщик. /Query (чтение) разрешено всегда. */
+/** The schtasks switches that change the Scheduler. /Query (read) is always allowed. */
 const WRITES = new Set(['/create', '/delete', '/change', '/run', '/end']);
 /**
- * Программа запущена из src — electron.exe из node_modules (пробы, d897). Её задачи легли бы в общую на пользователя папку \Kermach\
- * с командой «electron.exe путь-пробы»: своя папка данных Планировщик не разделяет. Признак по execPath, а не app.isPackaged:
- * cli.js и run.js идут и под ELECTRON_RUN_AS_NODE, где app нет. Голый node.exe (kermach из консоли) — не проба, ему можно.
+ * The program runs from src, as electron.exe from node_modules (probes, d897). Its tasks would land in the per-user shared folder \Kermach\
+ * with the command "electron.exe probe-path": the Scheduler does not separate data folders. The test is execPath, not app.isPackaged:
+ * cli.js and run.js also run under ELECTRON_RUN_AS_NODE, where there is no app. A plain node.exe (kermach from a console) is not a probe and is allowed.
  */
 const fromSource = () => /[\\/]node_modules[\\/]electron[\\/]dist[\\/]/i.test(process.execPath);
 
 /**
- * Вызов schtasks. Ответ { code, out }; code -1 — не запустился или не уложился в срок.
- * t450: был spawnSync — главный процесс стоял всё время работы schtasks (44–77 мс на /Query, до 20 с, если Планировщик не отвечает).
- * @param {string[]} args @param {Run} [run] как запустить; app.js даёт поток запуска (main\exec-worker.js), чтобы окна не замирали
+ * Calls schtasks. Returns { code, out }; code -1 means it did not start or did not finish in time.
+ * t450: it used to be spawnSync, so the main process stood still for the whole schtasks run (44–77 ms for /Query, up to 20 s if the Scheduler does not answer).
+ * @param {string[]} args @param {Run} [run] how to launch; app.js passes the launch thread (main\exec-worker.js) so the windows do not freeze
  * @returns {Promise<Answer>}
  */
 async function schtasks(args, run = here) {
@@ -90,24 +90,24 @@ async function schtasks(args, run = here) {
   // build never reads or changes it. Automations stay visible but cannot be scheduled there.
   if (!alt && require('../../daemon/protocol').CHANNEL === 'next') return { code: -1, out: 'automations are off in the Kermach-Next build' };
   if (!alt && fromSource() && WRITES.has(String(args[0] || '').toLowerCase())) return { code: -1, out: 'запись в Планировщик — только из установленной программы' };
-  const [file, argv, env] = !alt ? [path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'schtasks.exe'), args, process.env] // полный путь (t1191)
+  const [file, argv, env] = !alt ? [path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'schtasks.exe'), args, process.env] // full path (t1191)
     : alt.endsWith('.js') ? [process.execPath, [alt, ...args], { ...process.env, ELECTRON_RUN_AS_NODE: '1' }] : [alt, args, process.env];
   const r = await run(file, argv, { windowsHide: true, timeout: 20000, env });
   const out = `${r.stdout || ''}${r.stderr || ''}`.trim();
   if (!r.err) return { code: 0, out };
-  // Вышел с кодом — код и вывод, как было; не запустился (ENOENT) или срок вышел (killed) — -1 и причина.
+  // It exited with a code: return the code and the output as is; it did not start (ENOENT) or timed out (killed): -1 and the reason.
   if (typeof r.err.code === 'number' && !r.err.killed) return { code: r.err.code, out };
   return { code: -1, out: out || r.err.message };
 }
 
-/** Аргументы задачи одной строкой. @param {{ id: string, args: string[] }} o */
+/** The task arguments as one string. @param {{ id: string, args: string[] }} o */
 function argLine(o) {
   return [...o.args, '--automation', o.id].map((a) => (/[\s"]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a)).join(' ');
 }
 
 /**
- * Задачи папки folder (по умолчанию Kermach) одним /Query: номер → «Выполняемая задача» (exe и аргументы строкой). null — Планировщик не ответил.
- * Код 1 — папки ещё нет. Колонки по номерам: подписи у Windows на языке системы.
+ * The tasks of the folder (Kermach by default) in one /Query: number to the "task to run" column (exe and arguments as a string). null means the Scheduler did not answer.
+ * Code 1 means the folder does not exist yet. The columns are read by index: Windows prints the headings in the system language.
  * @param {Run} [run] @param {string} [folder] @returns {Promise<Record<string, string> | null>}
  */
 async function tasks(run, folder = FOLDER) {
@@ -117,7 +117,7 @@ async function tasks(run, folder = FOLDER) {
   /** @type {Record<string, string>} */
   const out = {};
   for (const line of r.out.split(/\r?\n/)) {
-    // Кавычки внутри поля schtasks не удваивает ("…exe "D:\a b" --automation …"), поэтому делим по "," — в команде его нет: argLine склеивает пробелом.
+    // schtasks does not double quotes inside a field ("…exe "D:\a b" --automation …"), so we split on "," — it cannot occur in the command: argLine joins with a space.
     const f = line.trim().replace(/^"|"$/g, '').split('","');
     const m = f.length > 8 ? /^\\([^\\]+)\\(a-[0-9a-f]{8})$/.exec(f[1]) : null;
     if (m && m[1].toLowerCase() === folder.toLowerCase()) out[m[2]] = f[8];
@@ -126,8 +126,8 @@ async function tasks(run, folder = FOLDER) {
 }
 
 /**
- * Та ли команда у задачи. Сравнение без кавычек, пробелов по краям и регистра; буквы не ASCII отбрасываются:
- * schtasks печатает в кодировке консоли, кириллица в пути приходит испорченной.
+ * Whether the task has this command. The comparison ignores quotes, edge spaces and case; non-ASCII characters are dropped:
+ * schtasks prints in the console encoding, so Cyrillic in a path comes back garbled.
  * @param {string} have @param {{ id: string, exe: string, args: string[] }} o
  */
 function sameCommand(have, o) {
@@ -136,7 +136,7 @@ function sameCommand(have, o) {
 }
 
 /**
- * Создать или заменить задачу. Файл XML — UTF-16 LE с BOM, как пишет сам Планировщик; после вызова удаляется.
+ * Creates or replaces a task. The XML file is UTF-16 LE with a BOM, as the Scheduler itself writes it; it is deleted after the call.
  * @param {{ id: string, exe: string, args: string[], repeat: import('./store').Repeat, catchUp: boolean, enabled: boolean }} o
  * @param {Run} [run] @returns {Promise<Answer>}
  */
@@ -146,7 +146,7 @@ async function put(o, run) {
   return create(o.id, taskXml({ ...o, today }), run);
 }
 
-/** Записать задачу из текста XML. @param {string} id @param {string} xml @param {Run} [run] @returns {Promise<Answer>} */
+/** Writes a task from XML text. @param {string} id @param {string} xml @param {Run} [run] @returns {Promise<Answer>} */
 async function create(id, xml, run) {
   const file = path.join(os.tmpdir(), `kermach-${id}-${process.pid}.xml`);
   fs.writeFileSync(file, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(xml, 'utf16le')]));
@@ -154,9 +154,9 @@ async function create(id, xml, run) {
 }
 
 /**
- * Старую задачу TERMINALUS\<номер> — в Kermach\<номер> как есть: тот же триггер, включена ли, команда; меняется только описание.
- * Для автоматизаций, описания которых программа сейчас не видит (проект не в списке, сетевой путь молчит). Старая не удаляется — это делает вызывающий.
- * schtasks печатает XML в кодировке консоли: не ASCII в команде пришли бы испорченными — такую задачу не копируем.
+ * Copies the old task TERMINALUS\<number> to Kermach\<number> as it is: the same trigger, enabled state and command; only the description changes.
+ * For automations whose descriptions the program cannot see right now (the project is not in the list, a network path does not answer). The old task is not deleted; the caller does that.
+ * schtasks prints XML in the console encoding: non-ASCII characters in the command would come back garbled, so such a task is not copied.
  * @param {string} id @param {Run} [run] @returns {Promise<Answer>}
  */
 async function copyOld(id, run) {
@@ -164,16 +164,16 @@ async function copyOld(id, run) {
   if (r.code !== 0) return r;
   const act = /<Actions[\s\S]*<\/Actions>/.exec(r.out);
   if (!act || !r.out.includes('<Task') || /[^\x00-\x7e\s]|\?/.test(act[0])) return { code: -1, out: 'команда старой задачи не ASCII или не прочитана — не копирую' };
-  // URI — старое имя, Author — имя пользователя в кодировке консоли: Планировщик проставит их сам.
+  // URI is the old name, Author is the user name in the console encoding: the Scheduler fills both in itself.
   const xml = r.out.replace(/<Description>[\s\S]*?<\/Description>/, `<Description>${description(id)}</Description>`).replace(/<(URI|Author)>[\s\S]*?<\/\1>/g, '');
   return create(id, xml, run);
 }
 
 const drop = (/** @type {string} */ id, /** @type {Run} */ run, folder = FOLDER) => schtasks(['/Delete', '/TN', taskName(id, folder), '/F'], run);
 /**
- * Задача опроса пачек (t2137): каждые POLL_MIN минут программа с --automation-batch. Одна на папку данных (имя — по её пути: у портативной копии своя).
- * 15 минут: сервер обычно готовит пакет меньше чем за час, значит итог опаздывает не больше чем на четверть часа; прогон — один короткий процесс,
- * а задача живёт, только пока есть что ждать. Под имя не подходит образец a-XXXXXXXX: сверка задач автоматизаций (tasks) её не видит.
+ * The batch polling task (t2137): every POLL_MIN minutes the program runs with --automation-batch. One per data folder (the name comes from its path: a portable copy has its own).
+ * 15 minutes: the server usually prepares a batch in under an hour, so the result is at most a quarter of an hour late; a run is one short process,
+ * and the task lives only while there is something to wait for. The name does not match the pattern a-XXXXXXXX, so the reconciliation of automation tasks (tasks) does not see it.
  */
 const POLL_MIN = 15;
 const pollName = (/** @type {string} */ dataDir) => `batch-${require('crypto').createHash('sha1').update(path.resolve(dataDir).toLowerCase()).digest('hex').slice(0, 8)}`;

@@ -1,65 +1,65 @@
 // @ts-check
-// Плагин «История» (t769), поток индекса (worker_threads): находит журналы Claude и Codex, разбирает их и ведёт базу index-db.js.
-// Отдельный поток — как у «Файлов» (files\search-worker.js): чтение гигабайта журналов и разбор JSON в главном процессе останавливали бы окна.
-// Порядок работы:
-//   1. Обход: верхние <id>.jsonl в <claude>\projects\<папка>\ и rollout-*.jsonl в <codex>\sessions\ГГГГ\ММ\ДД\. Новые и изменённые — в очередь.
-//   2. Начало новых файлов (Claude 64 КБ, Codex до 1 МБ — первое сообщение у него в среднем в 96 КБ от начала, t767) → запись в sessions сразу: список есть до индекса.
-//   3. Индекс: файлы очереди целиком потоком, новые первыми; дальше — только дописанное с files.offset. Файл стал короче — читается заново.
-//   4. Слежение: fs.watch корней (дописанный журнал — через 1,5 с) и полный обход раз в минуту — на случай, если наблюдатель что-то пропустил.
-// Запросы главной части (main.js) — сообщения { req, cmd, args }, ответ { req, result } или { req, error }. События — { event: 'progress' | 'changed' }.
-// Запросы отвечаются между кусками индекса: чтение файла — асинхронный поток, запись куска — одна синхронная транзакция.
-// Субагенты: Claude — файлы <id>\subagents\**\agent-*.jsonl, в обход не входят, считаются и показываются в подробностях.
-// Codex — обычные rollout-файлы с parent_thread_id или source.subagent: запись есть (для подробностей родителя), в список и в текстовый индекс не идут.
-// Antigravity (agy, t1122; формат — spikes\t1119-agy\ФОРМАТ.md): текст — <agy>\brain\<id>\.system_generated\logs\transcript.jsonl, строка — шаг;
-//   заголовок и папка — <agy>\conversation_summaries.db (только title и workspace_uris: status и step_count там отстают, d330). Файлы agy только читаются.
-// Grok (t1118; формат — по копии spikes\t1118-grok\sample): текст — <grok>\sessions\<папка проекта в URL-кодировке>\<id>\chat_history.jsonl,
-//   у строк нет времени; заголовок, папка и время начала — summary.json рядом (generated_title, info.cwd, created_at). Файлы Grok только читаются.
+// The "History" plugin (t769), the index thread (worker_threads): it finds the Claude and Codex journals, parses them and maintains the index-db.js database.
+// A separate thread, like in "Files" (files\search-worker.js): reading a gigabyte of journals and parsing JSON in the main process would freeze the windows.
+// The order of work:
+//   1. Walk: top-level <id>.jsonl in <claude>\projects\<folder>\ and rollout-*.jsonl in <codex>\sessions\YYYY\MM\DD\. New and changed files go to the queue.
+//   2. The start of new files (Claude 64 KB, Codex up to 1 MB, since its first message is on average 96 KB from the start, t767) goes to sessions at once: the list exists before the index.
+//   3. Index: queue files in full as a stream, new first; after that only what was appended, from files.offset. If a file became shorter, it is read again.
+//   4. Watching: fs.watch on the roots (an appended journal after 1.5 s) and a full walk once a minute, in case the watcher missed something.
+// The main part's requests (main.js) are messages { req, cmd, args }, answered by { req, result } or { req, error }. The events are { event: 'progress' | 'changed' }.
+// Requests are answered between index chunks: a file read is an asynchronous stream, and a chunk write is one synchronous transaction.
+// Subagents: for Claude, the files <id>\subagents\**\agent-*.jsonl are not part of the walk and are counted and shown in the details.
+// For Codex, they are ordinary rollout files with parent_thread_id or source.subagent: a record exists (for the parent's details) but they go neither into the list nor into the text index.
+// Antigravity (agy, t1122; the format is in the Russian-named FORMAT .md in spikes\t1119-agy): the text is <agy>\brain\<id>\.system_generated\logs\transcript.jsonl, one line per step;
+//   the title and folder are in <agy>\conversation_summaries.db (only title and workspace_uris: status and step_count lag behind there, d330). agy files are only read.
+// Grok (t1118; the format is from the copy spikes\t1118-grok\sample): the text is <grok>\sessions\<project folder in URL encoding>\<id>\chat_history.jsonl,
+//   the lines have no time; the title, folder and start time are in summary.json next to it (generated_title, info.cwd, created_at). Grok files are only read.
 const fs = require('fs');
 const path = require('path');
 const { isMainThread, parentPort, workerData } = require('worker_threads');
 
 const UUID = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/i;
-/** Предел текста одного сообщения в индексе: огромная вставка лога не раздувает базу. */
+/** The limit of one message's text in the index: a huge log paste does not bloat the database. */
 const TEXT_MAX = 50000;
-/** Строки журнала в одной транзакции записи. */
+/** Journal lines in one write transaction. */
 const BATCH = 2000;
-/** Страница списка. */
+/** A list page. */
 const PAGE = 200;
-/** Служебные тексты в роли человека — не первое сообщение и не текст разговора. */
+/** Service texts in the person's role are neither the first message nor conversation text. */
 const CLAUDE_SKIP = /^(<command-|<local-command-|This session is being continued)/;
 const CODEX_SKIP = /^(<|# AGENTS\.md)/;
-/** Вопрос в конце ответа агента: последняя строка кончается «?» (после неё бывают только знаки разметки), «жду ответа» или «напиши номер» (t1115). */
+/** A question at the end of an agent's answer: the last line ends with "?" (only markup characters may follow it), or with a Russian phrase meaning "waiting for an answer" or "write the number" (t1115). */
 const ASKS = /[?？][\s*_`)»"]*$|жду (вашего |твоего )?ответа|(напиши|выбери|назови) (номер|вариант)/i;
-/** Первое сообщение агента карты «Роадмапа» (t1142): промпт целиком (prompt.md) или ссылка на файл (roadmap\main.js longPrompt). Пачка «Одним агентом» — не карта. */
+/** The first message of a Roadmap card agent (t1142): the whole prompt (prompt.md) or a reference to a file (roadmap\main.js longPrompt). A batch "By one agent" is not a card. */
 const CARD_RE = /^Промпт карты (t\d+) |Ты работаешь над одной картой роадмапа: (t\d+)\b/;
-/** Номер карты по первому сообщению или null. @param {string | null | undefined} text */
+/** The card number from the first message, or null. @param {string | null | undefined} text */
 function cardOf(text) {
   const m = CARD_RE.exec(String(text || ''));
   return m ? m[1] || m[2] : null;
 }
-/** Инструменты, которыми агент спрашивает человека и ждёт выбора: имя → turn_why (t1115). */
+/** The tools an agent uses to ask the person and wait for a choice: the name maps to turn_why (t1115). */
 const ASK_TOOLS = { AskUserQuestion: 'options', ExitPlanMode: 'plan', request_user_input: 'options', ask_user_question: 'options', exit_plan_mode: 'plan' };
-/** Строка-ответ инструмента: разбирать её не нужно, важно только, что она есть — агент на середине хода (t1115). */
+/** A tool answer line: it need not be parsed, only its existence matters, meaning the agent is in the middle of a turn (t1115). */
 const TOOL_DONE = Object.freeze({ type: 'tool-done' });
 
 /**
- * Чем кончается журнал (t1115), поля s.turn и s.turn_why — из них main.js выводит состояние разговора:
- *   'ask' — агент спросил: вопрос в конце ответа (why 'question') или инструмент выбора без ответа (why 'options' | 'plan');
- *   'done' — агент закончил ход без вопроса; 'tool' — середина хода: вызван инструмент или пришёл его ответ;
- *   'user' — последнее слово человека; 'aborted' — ход прерван (Codex turn_aborted).
+ * How the journal ends (t1115), the fields s.turn and s.turn_why, from which main.js derives the conversation state:
+ *   'ask' means the agent asked: a question at the end of the answer (why 'question') or a choice tool without an answer (why 'options' | 'plan');
+ *   'done' means the agent finished the turn without a question; 'tool' is the middle of a turn: a tool was called or its answer arrived;
+ *   'user' means the person had the last word; 'aborted' means the turn was interrupted (Codex turn_aborted).
  * @param {any} s @param {string} turn @param {string} [why]
  */
 function setTurn(s, turn, why) { s.turn = turn; s.turn_why = why || null; }
-/** Ответ агента кончается вопросом. @param {string} text */
+/** The agent's answer ends with a question. @param {string} text */
 function asks(text) {
   const lines = text.split('\n');
   for (let i = lines.length - 1; i >= 0; i--) if (lines[i].trim()) return ASKS.test(lines[i].trim());
   return false;
 }
-/** Имя инструмента → turn_why для инструментов выбора, иначе ''. @param {any} name */
+/** A tool name maps to turn_why for choice tools, otherwise ''. @param {any} name */
 const askTool = (name) => (typeof name === 'string' && Object.hasOwn(ASK_TOOLS, name) ? /** @type {any} */ (ASK_TOOLS)[name] : '');
 
-/** Текст блоков сообщения: строка или массив { type: text | input_text | output_text, text }; вывод инструментов не берётся. @param {any} c */
+/** The text of message blocks: a string or an array { type: text | input_text | output_text, text }; tool output is not taken. @param {any} c */
 function textOf(c) {
   if (typeof c === 'string') return c;
   if (!Array.isArray(c)) return '';
@@ -68,12 +68,12 @@ function textOf(c) {
 }
 
 /** @typedef {'claude' | 'codex' | 'agy' | 'grok'} Agent */
-/** Новая запись разговора. @param {Agent} agent @param {string} id @param {string} file */
+/** A new conversation record. @param {Agent} agent @param {string} id @param {string} file */
 const fresh = (agent, id, file) => ({ agent, id, file, cwd: null, branch: null, model: null, agent_name: null, created: null, updated: null,
   messages: 0, first_prompt: null, custom_title: null, ai_title: null, agent_title: null, parent: null, subagents: 0, bytes: 0 });
 
 /**
- * Строка журнала Claude → поля записи s; сообщение для индекса — ответ { role, ts, text } или null.
+ * A Claude journal line updates the record fields s; the message for the index is the returned { role, ts, text } or null.
  * @param {any} s @param {any} o
  */
 function claudeLine(s, o) {
@@ -104,14 +104,14 @@ function claudeLine(s, o) {
   const text = textOf(o.message.content).trim();
   if (!text || (o.type === 'user' && CLAUDE_SKIP.test(text))) return null;
   if (o.type === 'user' && !s.first_prompt) s.first_prompt = text.slice(0, 2000);
-  // Текст и вызов инструмента в одной строке: ход решает вызов — он после текста.
+  // Text and a tool call on one line: the call decides the turn, since it comes after the text.
   if (!tool) setTurn(s, o.type === 'user' ? 'user' : asks(text) ? 'ask' : 'done', o.type === 'assistant' && asks(text) ? 'question' : '');
   return { role: o.type, ts: o.timestamp || '', text };
 }
 
 /**
- * Строка журнала Codex → поля записи s; сообщение для индекса — { role, ts, text } или null.
- * Текст берётся из response_item (у человека и агента); event_msg с тем же текстом — только для первого сообщения, чтобы не считать дважды.
+ * A Codex journal line updates the record fields s; the message for the index is { role, ts, text } or null.
+ * The text is taken from response_item (for the person and the agent); event_msg with the same text is used only for the first message, so it is not counted twice.
  * @param {any} s @param {any} o
  */
 function codexLine(s, o) {
@@ -149,9 +149,9 @@ function codexLine(s, o) {
 }
 
 /**
- * Строка журнала agy (шаг) → поля записи s; сообщение для индекса — { role, ts, text } или null (t1122).
- * USER_INPUT — человек (текст внутри <USER_REQUEST>); PLANNER_RESPONSE — ход модели: с tool_calls — середина хода, content без них — ответ;
- * thinking в индекс не идёт. Папка и заголовок — из сводки (agyMeta), не из журнала.
+ * An agy journal line (a step) updates the record fields s; the message for the index is { role, ts, text } or null (t1122).
+ * USER_INPUT is the person (the text is inside <USER_REQUEST>); PLANNER_RESPONSE is the model's turn: with tool_calls it is the middle of a turn, and content without them is an answer;
+ * thinking does not go into the index. The folder and title come from the summary (agyMeta), not from the journal.
  * @param {any} s @param {any} o
  */
 function agyLine(s, o) {
@@ -176,13 +176,13 @@ function agyLine(s, o) {
   return text ? { role: 'assistant', ts: o.created_at || '', text } : null;
 }
 
-/** Ответ инструмента Grok «ход прерван»: Ctrl+C или отказ в разрешении (t1118) — строка только отмечает конец хода. */
+/** A Grok tool answer "turn interrupted": Ctrl+C or a permission refusal (t1118); the line only marks the end of the turn. */
 const GROK_ABORT = Object.freeze({ type: 'grok-abort' });
 
 /**
- * Строка chat_history.jsonl Grok → поля записи s; сообщение для индекса — { role, ts: '', text } или null (t1118).
- * user с prompt_index — запрос человека (текст внутри <user_query>); без него — служебные (<user_info>, synthetic_reason: system_reminder).
- * assistant: content — строка, tool_calls — вызовы; system и reasoning не разбираются (parse). Времени у строк нет.
+ * A Grok chat_history.jsonl line updates the record fields s; the message for the index is { role, ts: '', text } or null (t1118).
+ * user with prompt_index is the person's request (the text is inside <user_query>); without it the line is a service one (<user_info>, synthetic_reason: system_reminder).
+ * assistant: content is a string and tool_calls are calls; system and reasoning are not parsed (parse). The lines have no time.
  * @param {any} s @param {any} o
  */
 function grokLine(s, o) {
@@ -209,10 +209,10 @@ function grokLine(s, o) {
   return text ? { role: 'assistant', ts: '', text } : null;
 }
 
-/** Разбор строки журнала по агенту. @param {Agent} agent @param {any} s @param {any} o */
+/** Parse a journal line by agent. @param {Agent} agent @param {any} s @param {any} o */
 const lineOf = (agent, s, o) => (agent === 'claude' ? claudeLine(s, o) : agent === 'codex' ? codexLine(s, o) : agent === 'grok' ? grokLine(s, o) : agyLine(s, o));
 
-/** Строки, которые стоит разбирать: без этих меток строка (вывод инструмента, служебная) пропускается не разбирая. */
+/** Lines worth parsing: without these marks a line (tool output, a service line) is skipped without parsing. */
 const MARKS = {
   claude: ['"type":"user"', '"type":"assistant"', '"type":"custom-title"', '"type":"ai-title"', '"type":"agent-name"', '"type":"agent-setting"'].map((m) => Buffer.from(m)),
   codex: ['"type":"session_meta"', '"type":"turn_context"', '"type":"message"', '"type":"user_message"', '"UserMessage"',
@@ -220,22 +220,22 @@ const MARKS = {
   agy: ['"type":"USER_INPUT"', '"type":"PLANNER_RESPONSE"'].map((m) => Buffer.from(m)),
   grok: ['"type":"user"', '"type":"assistant"'].map((m) => Buffer.from(m)),
 };
-/** Grok (t1118): тип — первый ключ строки, ищется в голове, как у agy. Ответ инструмента не разбирается — только «середина хода» или «прерван»:
- *  текст прерывания — в начале content, в первых сотнях байт. */
+/** Grok (t1118): the type is the first key of the line and is looked up in the head, as for agy. A tool answer is not parsed, only "middle of a turn" or "interrupted":
+ *  the interruption text is at the start of content, in the first hundreds of bytes. */
 const GROK_HEAD = 40;
 const GROK_OUT = Buffer.from('"type":"tool_result"');
 const GROK_HALT = ['Tool execution was halted by the harness', 'User rejected the execution'].map((m) => Buffer.from(m));
-/** Результат инструмента у agy (GENERIC): строка только отмечает середину хода. Тип шага — в начале строки, ищется в первых байтах:
- *  в выводе инструмента дальше по строке могут быть любые слова (t1122). */
+/** An agy tool result (GENERIC): the line only marks the middle of a turn. The step type is at the start of the line and is looked up in the first bytes:
+ *  further along the line the tool output may contain any words (t1122). */
 const AGY_OUT = Buffer.from('"type":"GENERIC"');
 const AGY_HEAD = 160;
-/** Ответы инструментов Codex: строка только отмечает середину хода, не разбирается (t1115). */
+/** Codex tool answers: the line only marks the middle of a turn and is not parsed (t1115). */
 const CODEX_OUT = ['"type":"function_call_output"', '"type":"custom_tool_call_output"'].map((m) => Buffer.from(m));
 const SIDECHAIN = Buffer.from('"isSidechain":true');
 const TOOL_RESULT = Buffer.from('"type":"tool_result"');
 const TEXT_BLOCK = Buffer.from('"type":"text"');
 
-/** Разобрать строку-буфер, если в ней есть что-то нужное. @param {Agent} agent @param {Buffer} b */
+/** Parse a buffer line if it holds anything needed. @param {Agent} agent @param {Buffer} b */
 function parse(agent, b) {
   if (agent === 'codex' && CODEX_OUT.some((m) => b.includes(m))) return TOOL_DONE;
   if (agent === 'grok') {
@@ -251,16 +251,16 @@ function parse(agent, b) {
     try { return JSON.parse(b.toString('utf8')); } catch { return null; }
   }
   if (!MARKS[agent].some((m) => b.includes(m))) return null;
-  // Ответ инструмента у Claude — строка user с tool_result; бывает в десятки мегабайт, текста человека в ней нет. Разбирать не нужно — только отметить ход (t1115).
+  // A Claude tool answer is a user line with tool_result; it can be tens of megabytes and holds no person's text. It need not be parsed, only the turn is marked (t1115).
   if (agent === 'claude' && b.includes(TOOL_RESULT) && !b.includes(TEXT_BLOCK)) return b.includes(SIDECHAIN) ? null : TOOL_DONE;
   try { return JSON.parse(b.toString('utf8')); } catch { return null; }
 }
 
 /**
- * Читать файл потоком с байта from, строку за строкой. Недописанная последняя строка (без \n) не читается: её дочитает следующий проход.
- * @param {string} file @param {number} from @param {number} to до какого байта (размер при обходе)
- * @param {(line: Buffer, pos: number) => void | boolean} onLine pos — смещение после этой строки; ответ true — хватит
- * @returns {Promise<number>} смещение после последней целой строки
+ * Read a file as a stream from byte from, line by line. An unfinished last line (without \n) is not read: the next pass will finish it.
+ * @param {string} file @param {number} from @param {number} to up to which byte (the size at the walk)
+ * @param {(line: Buffer, pos: number) => void | boolean} onLine pos is the offset after this line; returning true means enough
+ * @returns {Promise<number>} the offset after the last whole line
  */
 async function readLines(file, from, to, onLine) {
   if (to <= from) return from;
@@ -285,16 +285,16 @@ async function readLines(file, from, to, onLine) {
   return pos;
 }
 
-/** Ошибка строкой. @param {unknown} e */
+/** An error as a string. @param {unknown} e */
 const why = (e) => String((e && /** @type {any} */ (e).message) || e);
-/** Безопасный readdir. @param {string} d */
+/** A safe readdir. @param {string} d */
 const dir = (d) => { try { return fs.readdirSync(d, { withFileTypes: true }); } catch { return []; } };
 
-/** Журнал разговора agy по его папке в brain. @param {string} agyHome @param {string} id */
+/** An agy conversation journal by its folder in brain. @param {string} agyHome @param {string} id */
 const agyFile = (agyHome, id) => path.join(agyHome, 'brain', id, '.system_generated', 'logs', 'transcript.jsonl');
 const AGY_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Журналы разговоров в корнях. @param {{ claude: string, codex: string, agy?: string, grok?: string }} roots @returns {{ agent: Agent, id: string, file: string }[]} */
+/** The conversation journals in the roots. @param {{ claude: string, codex: string, agy?: string, grok?: string }} roots @returns {{ agent: Agent, id: string, file: string }[]} */
 function listFiles(roots) {
   /** @type {{ agent: Agent, id: string, file: string }[]} */
   const out = [];
@@ -336,7 +336,7 @@ function listFiles(roots) {
   return out;
 }
 
-/** Субагенты Claude разговора: файлы agent-*.jsonl в <папка>\<id>\subagents\ и глубже. @param {string} file журнал разговора @param {string} id */
+/** A conversation's Claude subagents: the agent-*.jsonl files in <folder>\<id>\subagents\ and deeper. @param {string} file the conversation journal @param {string} id */
 function claudeKids(file, id) {
   /** @type {{ file: string, size: number, mtime: number }[]} */
   const out = [];
@@ -346,7 +346,7 @@ function claudeKids(file, id) {
       const p = path.join(d, e.name);
       if (e.isDirectory() && depth < 3) walk(p, depth + 1);
       else if (e.isFile() && e.name.startsWith('agent-') && e.name.endsWith('.jsonl')) {
-        try { const st = fs.statSync(p); out.push({ file: p, size: st.size, mtime: st.mtimeMs }); } catch { /* исчез */ }
+        try { const st = fs.statSync(p); out.push({ file: p, size: st.size, mtime: st.mtimeMs }); } catch { /* it vanished */ }
       }
     }
   };
@@ -354,21 +354,21 @@ function claudeKids(file, id) {
   return out;
 }
 
-/** Заголовки Codex: ~\.codex\session_index.jsonl, { id, thread_name, updated_at } — последняя строка номера главнее. @param {string} file */
+/** Codex titles: ~\.codex\session_index.jsonl, { id, thread_name, updated_at }, where the last line for a number wins. @param {string} file */
 function codexTitles(file) {
   /** @type {Map<string, string>} */
   const m = new Map();
   let text = '';
   try { text = fs.readFileSync(file, 'utf8'); } catch { return m; }
   for (const l of text.split('\n')) {
-    try { const o = JSON.parse(l); if (o && o.id && o.thread_name) m.set(String(o.id).toLowerCase(), String(o.thread_name)); } catch { /* недописанная строка */ }
+    try { const o = JSON.parse(l); if (o && o.id && o.thread_name) m.set(String(o.id).toLowerCase(), String(o.thread_name)); } catch { /* an unfinished line */ }
   }
   return m;
 }
 
 /**
- * Сводка agy: conversation_summaries.db → номер → { title, cwd } (t1122). Только на чтение; статус и число шагов не берутся — отстают (d330).
- * workspace_uris — JSON-массив file:///…, первая папка — рабочая. Нет файла, другая схема — пустая карта: разговоры видны без заголовка.
+ * The agy summary: conversation_summaries.db maps a number to { title, cwd } (t1122). Read-only; the status and step count are not taken because they lag (d330).
+ * workspace_uris is a JSON array of file:///..., and the first folder is the working one. If the file is missing or the schema differs, the map is empty: conversations are visible without a title.
  * @param {string} file
  */
 function agyMeta(file) {
@@ -383,28 +383,28 @@ function agyMeta(file) {
     const { fileURLToPath } = require('url');
     for (const r of db.prepare('SELECT conversation_id AS id, title, workspace_uris AS ws FROM conversation_summaries').all()) {
       let cwd = '';
-      try { const ws = JSON.parse(String(r.ws || '[]')); if (Array.isArray(ws) && typeof ws[0] === 'string') cwd = ws[0].startsWith('file:') ? fileURLToPath(ws[0]) : ws[0]; } catch { /* без папки */ }
+      try { const ws = JSON.parse(String(r.ws || '[]')); if (Array.isArray(ws) && typeof ws[0] === 'string') cwd = ws[0].startsWith('file:') ? fileURLToPath(ws[0]) : ws[0]; } catch { /* no folder */ }
       if (r.id) m.set(String(r.id).toLowerCase(), { title: String(r.title || ''), cwd });
     }
-  } catch { /* другая схема или файл занят — без заголовков */ } finally { try { if (db) db.close(); } catch { /* закрыта */ } }
+  } catch { /* another schema or the file is busy, so no titles */ } finally { try { if (db) db.close(); } catch { /* closed */ } }
   return m;
 }
 
 /**
- * Сводка разговора Grok: summary.json рядом с chat_history.jsonl → { title, cwd, created } (t1118). Заголовок — generated_title, пустой — session_summary.
- * Нет файла или испорчен — пустые поля: разговор виден с заголовком из первого запроса.
+ * The Grok conversation summary: summary.json next to chat_history.jsonl gives { title, cwd, created } (t1118). The title is generated_title, and if it is empty, session_summary.
+ * If the file is missing or corrupted, the fields are empty: the conversation is visible with a title from the first request.
  * @param {string} file chat_history.jsonl
  */
 function grokMeta(file) {
   /** @type {any} */
   let j = null;
-  try { j = JSON.parse(fs.readFileSync(path.join(path.dirname(file), 'summary.json'), 'utf8')); } catch { /* нет или пишется */ }
+  try { j = JSON.parse(fs.readFileSync(path.join(path.dirname(file), 'summary.json'), 'utf8')); } catch { /* missing or being written */ }
   if (!j || typeof j !== 'object') return { title: '', cwd: '', created: '' };
   const str = (/** @type {any} */ v) => (typeof v === 'string' ? v.trim() : '');
   return { title: str(j.generated_title) || str(j.session_summary), cwd: str(j.info && j.info.cwd), created: str(j.created_at) };
 }
 
-/** Последние реплики журнала: хвост файла, до n сообщений, каждое до max знаков (выжимка передачи, t1475, — длиннее). @param {Agent} agent @param {string} file @param {number} n @param {number} [max] */
+/** The latest journal turns: the file tail, up to n messages, each up to max characters (the handoff excerpt, t1475, is longer). @param {Agent} agent @param {string} file @param {number} n @param {number} [max] */
 function tail(agent, file, n, max = 600) {
   /** @type {{ role: string, ts: string, text: string }[]} */
   let got = [];
@@ -431,7 +431,7 @@ function tail(agent, file, n, max = 600) {
   }
 }
 
-/** Путь a внутри папки b или равен ей, без учёта регистра. @param {string} a @param {string} b */
+/** The path a is inside the folder b or equals it, ignoring case. @param {string} a @param {string} b */
 function within(a, b) {
   if (!a || !b) return false;
   const x = path.resolve(a).toLowerCase();
@@ -439,7 +439,7 @@ function within(a, b) {
   return x === y || x.startsWith(y + path.sep);
 }
 
-/** Поток индекса. @param {{ roots: { claude: string, codex: string, agy?: string, grok?: string }, db: string }} wd */
+/** The index thread. @param {{ roots: { claude: string, codex: string, agy?: string, grok?: string }, db: string }} wd */
 function run(wd) {
   const port = /** @type {import('worker_threads').MessagePort} */ (parentPort);
   const idx = require('./index-db');
@@ -449,7 +449,7 @@ function run(wd) {
   const titlesFile = path.join(roots.codex, 'session_index.jsonl');
   let titles = codexTitles(titlesFile);
   let titlesAt = 0;
-  /** Сводка agy: перечитывается при обходе, когда изменилась база или её -wal (t1122). */
+  /** The agy summary: re-read during a walk when the database or its -wal changed (t1122). */
   const agyDb = roots.agy ? path.join(roots.agy, 'conversation_summaries.db') : '';
   /** @type {Map<string, { title: string, cwd: string }>} */
   let agyInfo = new Map();
@@ -458,16 +458,16 @@ function run(wd) {
   const agyFresh = () => {
     if (!agyDb) return;
     const t = agyStamp();
-    // первое чтение — до записей, окну сообщать нечего: лишнее «изменилось» — лишняя загрузка списка (t790-restore)
+    // the first read comes before the records and there is nothing to tell the window: a spurious "changed" means a spurious list load (t790-restore)
     if (t !== agyAt) { const first = !agyAt; agyAt = t; agyInfo = agyMeta(agyDb); if (!first) changed(); }
   };
-  /** Сводки Grok: номер → { at: время summary.json, title, cwd, created } (t1118). Заголовок Grok пишет после ответа, журнал при этом может не меняться —
-   *  поэтому сводки сверяются при каждом обходе, как сводка agy. @type {Map<string, { at: number, title: string, cwd: string, created: string }>} */
+  /** Grok summaries: the number maps to { at: the summary.json time, title, cwd, created } (t1118). Grok writes the title after the answer, while the journal may not change,
+   *  so summaries are checked on every walk, like the agy summary. @type {Map<string, { at: number, title: string, cwd: string, created: string }>} */
   const grokInfo = new Map();
-  /** Сводка разговора Grok: перечитать, если summary.json изменился; изменился заголовок или папка — сказать окну. @param {{ id: string, file: string }} f */
+  /** A Grok conversation summary: re-read if summary.json changed; if the title or folder changed, tell the window. @param {{ id: string, file: string }} f */
   const grokOf = (f) => {
     let at = 0;
-    try { at = fs.statSync(path.join(path.dirname(f.file), 'summary.json')).mtimeMs; } catch { /* нет сводки */ }
+    try { at = fs.statSync(path.join(path.dirname(f.file), 'summary.json')).mtimeMs; } catch { /* no summary */ }
     const was = grokInfo.get(f.id);
     if (was && was.at === at) return was;
     const g = { at, ...grokMeta(f.file) };
@@ -475,18 +475,18 @@ function run(wd) {
     if (was && (was.title !== g.title || was.cwd !== g.cwd)) changed();
     return g;
   };
-  /** Папка разговора: из журнала, у agy и Grok — из сводки. @param {any} r */
+  /** The conversation folder: from the journal, and for agy and Grok from the summary. @param {any} r */
   const cwdOf = (r) => r.cwd || (r.agent === 'agy' ? (agyInfo.get(r.id) || { cwd: '' }).cwd : r.agent === 'grok' ? (grokInfo.get(r.id) || { cwd: '' }).cwd : '') || '';
-  /** Сводку Grok — в запись: папка и время начала (у строк журнала времени нет). @param {any} s @param {{ id: string, file: string }} f */
+  /** Put the Grok summary into the record: the folder and start time (journal lines have no time). @param {any} s @param {{ id: string, file: string }} f */
   const grokInto = (s, f) => { const g = grokOf(f); if (!s.cwd && g.cwd) s.cwd = g.cwd; if (!s.created && g.created) s.created = g.created; };
-  /** Файлы, которые надо прочитать: путь → { agent, id, file }. @type {Map<string, { agent: Agent, id: string, file: string }>} */
+  /** Files to read: the path maps to { agent, id, file }. @type {Map<string, { agent: Agent, id: string, file: string }>} */
   const queue = new Map();
-  /** Пути, о которых сообщил наблюдатель. @type {Set<string>} */
+  /** Paths reported by the watcher. @type {Set<string>} */
   const touched = new Set();
   let phase = 'scanning';
   let error = '';
   let stopped = false;
-  /** Остановить чтение посреди файла — clear пересоздаёт базу. */
+  /** Stop reading in the middle of a file; clear recreates the database. */
   let halt = false;
   let busy = false;
   let again = false;
@@ -499,7 +499,7 @@ function run(wd) {
   let toldAt = 0;
   /** @type {NodeJS.Timeout | null} */
   let toldLater = null;
-  // После stop — ни отправки, ни отложенного таймера: база закрыта, status() упал бы на ней (d733, t1756).
+  // After stop there is no sending and no deferred timer: the database is closed, and status() would crash on it (d733, t1756).
   const progress = (force = false) => {
     if (stopped) return;
     const now = Date.now();
@@ -518,10 +518,10 @@ function run(wd) {
 
   const keyOf = (/** @type {string} */ agent, /** @type {string} */ id) => `${agent}:${id}`;
 
-  /** Начало нового файла → запись разговора без текста. @param {{ agent: Agent, id: string, file: string }} f @param {fs.Stats} st */
+  /** The start of a new file becomes a conversation record without text. @param {{ agent: Agent, id: string, file: string }} f @param {fs.Stats} st */
   async function head(f, st) {
     const s = fresh(f.agent, f.id, f.file);
-    // Grok (t1118): первым идёт системный промпт с описанием инструментов — первый запрос человека дальше 64 КБ, как у Codex.
+    // Grok (t1118): the system prompt with tool descriptions comes first, so the person's first request is beyond 64 KB, as with Codex.
     const limit = Math.min(st.size, f.agent === 'codex' || f.agent === 'grok' ? 1 << 20 : 64 << 10);
     await readLines(f.file, 0, limit, (b) => {
       const o = parse(f.agent, b);
@@ -536,7 +536,7 @@ function run(wd) {
     db.putSession(keyOf(f.agent, f.id), s);
   }
 
-  /** Прочитать файл в индекс с места остановки. @param {{ agent: Agent, id: string, file: string }} f */
+  /** Read a file into the index from where it stopped. @param {{ agent: Agent, id: string, file: string }} f */
   async function index(f) {
     const key = keyOf(f.agent, f.id);
     let st;
@@ -546,7 +546,7 @@ function run(wd) {
     /** @type {any} */
     let s = db.session(key);
     if (!row || offset > st.size || !s) {
-      // Новый или переписанный файл: всё заново.
+      // A new or rewritten file: everything anew.
       db.dropMsgs(key);
       offset = 0;
     }
@@ -573,7 +573,7 @@ function run(wd) {
       const o = parse(f.agent, b);
       const m = o && lineOf(f.agent, s, o);
       if (m) batch.push(m);
-      // Кусок записан вместе со смещением одной транзакцией: оборванное чтение продолжится с этого места без повторов.
+      // A chunk is written together with the offset in one transaction: an interrupted read continues from this place without repeats.
       if (++lines % BATCH === 0) flush(at);
       return stopped || halt;
     });
@@ -583,7 +583,7 @@ function run(wd) {
     db.putFile({ file: f.file, key, size: st.size, mtime: st.mtimeMs, offset: pos, done: 1 });
   }
 
-  /** Один файл, о котором сообщили: нет — убрать, новый — начало и в очередь, изменился — в очередь. @param {{ agent: Agent, id: string, file: string }} f */
+  /** One reported file: if it is gone, remove it; if new, take its start and queue it; if changed, queue it. @param {{ agent: Agent, id: string, file: string }} f */
   async function look(f) {
     let st;
     try { st = fs.statSync(f.file); } catch { const row = db.file(f.file); if (row) { db.drop(row.key, f.file); return true; } return false; }
@@ -594,21 +594,21 @@ function run(wd) {
     return true;
   }
 
-  /** Обход корней: новые, изменённые и пропавшие журналы. */
+  /** A walk of the roots: new, changed and vanished journals. */
   async function pass() {
     try {
       const st = fs.statSync(titlesFile);
       if (st.mtimeMs !== titlesAt) { titlesAt = st.mtimeMs; titles = codexTitles(titlesFile); changed(); }
-    } catch { /* нет файла заголовков */ }
+    } catch { /* no titles file */ }
     agyFresh();
     const found = listFiles(roots);
     for (const f of found) if (f.agent === 'grok') grokOf(f);
     const seen = new Set(found.map((f) => f.file));
     let any = false;
     for (const r of db.files()) if (!seen.has(r.file)) { db.drop(r.key, r.file); any = true; }
-    // Новые первыми получают запись (список виден сразу), потом всё ставится в очередь — свежие файлы первыми.
+    // New ones get a record first (the list is visible at once), then everything is queued, fresh files first.
     const stats = [];
-    for (const f of found) { try { stats.push({ f, st: fs.statSync(f.file) }); } catch { /* исчез между обходом и stat */ } }
+    for (const f of found) { try { stats.push({ f, st: fs.statSync(f.file) }); } catch { /* it vanished between the walk and stat */ } }
     stats.sort((a, b) => b.st.mtimeMs - a.st.mtimeMs);
     let heads = 0;
     for (const { f, st } of stats) {
@@ -622,7 +622,7 @@ function run(wd) {
     if (any) changed();
   }
 
-  /** Работа: обход (если просили) и очередь индекса; одновременно — одна. @param {boolean} full */
+  /** The work: a walk (if requested) and the index queue; only one at a time. @param {boolean} full */
   async function work(full) {
     if (busy) { again = again || full; return; }
     busy = true;
@@ -656,7 +656,7 @@ function run(wd) {
     }
   }
 
-  /** Путь из наблюдателя → журнал разговора или null (субагенты, tool-results, чужие файлы). @param {string} p */
+  /** A watcher path becomes a conversation journal or null (subagents, tool-results, foreign files). @param {string} p */
   function fileOf(p) {
     const a = agyFileOf(p) || grokFileOf(p);
     if (a) return a;
@@ -669,14 +669,14 @@ function run(wd) {
     if (!relx.startsWith('..') && !path.isAbsolute(relx) && path.basename(p).startsWith('rollout-')) return { agent: /** @type {const} */ ('codex'), id: m[1].toLowerCase(), file: p };
     return null;
   }
-  /** Путь из наблюдателя за brain agy → журнал: номер — имя папки, файл — <id>\.system_generated\logs\transcript.jsonl. @param {string} p */
+  /** A path from the agy brain watcher becomes a journal: the number is the folder name, and the file is <id>\.system_generated\logs\transcript.jsonl. @param {string} p */
   function agyFileOf(p) {
     if (!roots.agy) return null;
     const parts = path.relative(path.join(roots.agy, 'brain'), p).split(/[\\/]/);
     if (parts.length !== 4 || parts[0] === '..' || !AGY_ID.test(parts[0]) || parts[3] !== 'transcript.jsonl') return null;
     return { agent: /** @type {const} */ ('agy'), id: parts[0].toLowerCase(), file: agyFile(roots.agy, parts[0]) };
   }
-  /** Путь из наблюдателя за sessions Grok → журнал: <проект>\<id>\chat_history.jsonl; events, updates, prompt_history — не журнал (t1118). @param {string} p */
+  /** A path from the Grok sessions watcher becomes a journal: <project>\<id>\chat_history.jsonl; events, updates and prompt_history are not a journal (t1118). @param {string} p */
   function grokFileOf(p) {
     if (!roots.grok) return null;
     const sessions = path.join(roots.grok, 'sessions');
@@ -690,7 +690,7 @@ function run(wd) {
   const watch = (/** @type {string} */ root) => {
     try {
       const w = fs.watch(root, { recursive: true }, (_ev, name) => {
-        // Заголовок Grok приходит в summary.json после ответа, журнал при этом прежний: сводку перечитать сразу, не ждать обхода (t1118)
+        // The Grok title arrives in summary.json after the answer while the journal stays the same: re-read the summary at once without waiting for a walk (t1118)
         if (name && path.basename(String(name)) === 'summary.json') {
           const g = grokFileOf(path.join(root, path.dirname(String(name)), 'chat_history.jsonl'));
           if (g) grokOf(g);
@@ -706,14 +706,14 @@ function run(wd) {
   };
   watch(path.join(roots.claude, 'projects'));
   watch(path.join(roots.codex, 'sessions'));
-  // agy есть не у всех (macOS, без Antigravity): нет папки — не следить и не писать в журнал, что слежение не включилось.
+  // Not everyone has agy (macOS, no Antigravity): if there is no folder, do not watch and do not write to the journal that watching did not start.
   if (roots.agy && fs.existsSync(path.join(roots.agy, 'brain'))) watch(path.join(roots.agy, 'brain'));
   if (roots.grok && fs.existsSync(path.join(roots.grok, 'sessions'))) watch(path.join(roots.grok, 'sessions'));
   timers.push(setInterval(() => work(true), 60000));
 
-  // ---- запросы главной части ----
+  // ---- main part requests ----
 
-  /** Заголовок записи: свой → от ИИ → имя агента → Codex session_index → первое сообщение. @param {any} r */
+  /** The record title: its own, then from AI, then the agent name, then Codex session_index, then the first message. @param {any} r */
   function titleOf(r) {
     if (r.custom_title) return { title: r.custom_title, titleFrom: 'custom' };
     if (r.ai_title) return { title: r.ai_title, titleFrom: 'ai' };
@@ -724,7 +724,7 @@ function run(wd) {
     return { title: String(r.first_prompt || '').replace(/\s+/g, ' ').trim().slice(0, 120), titleFrom: 'prompt' };
   }
 
-  /** Строка sessions → запись контракта (без live и projectId — их добавляет main.js). @param {any} r @param {Map<string, number>} kids */
+  /** A sessions row becomes a contract record (without live and projectId, which main.js adds). @param {any} r @param {Map<string, number>} kids */
   const rec = (r, kids) => ({
     agent: r.agent, id: r.id, ...titleOf(r), cwd: cwdOf(r), projectId: null, branch: r.branch || null, model: r.model || null,
     agentName: r.agent_name || null, createdAt: r.created || r.updated || '', updatedAt: r.updated || '', messages: Number(r.messages) || 0,
@@ -732,7 +732,7 @@ function run(wd) {
     turn: r.turn || null, turnWhy: r.turn_why || null, card: cardOf(r.first_prompt),
   });
 
-  /** Видимые записи: не субагенты, не пустые прочитанные, в охвате и у агента. @param {{ scopePath?: string, agent?: string }} a */
+  /** Visible records: not subagents, not empty read ones, within scope and of the agent. @param {{ scopePath?: string, agent?: string }} a */
   function visible(a) {
     const done = new Set(db.files().filter((f) => f.done).map((f) => f.key));
     const rows = db.all();
@@ -740,7 +740,7 @@ function run(wd) {
     const kids = new Map();
     for (const r of rows) if (r.agent === 'codex' && r.parent && r.parent !== '?') kids.set(r.parent, (kids.get(r.parent) || 0) + 1);
     const scoped = rows.filter((r) => !r.parent && !(done.has(r.key) && !Number(r.messages) && !r.first_prompt) && (!a.scopePath || within(cwdOf(r), a.scopePath)));
-    // Фильтр агентов окна (t1149): сколько разговоров у каждого агента в охвате — до отбора по агенту, без поиска.
+    // The window's agent filter (t1149): how many conversations each agent has in scope, before selection by agent and without search.
     /** @type {Record<string, number>} */
     const agents = {};
     for (const r of scoped) agents[r.agent] = (agents[r.agent] || 0) + 1;
@@ -748,9 +748,9 @@ function run(wd) {
     return { out, kids, agents };
   }
 
-  // Страница всех проектов (t1699): отбор, порядок и сдвиг — в SQL, в поток приходят только строки страницы.
-  // Раньше visible() читал sessions целиком на каждое «Показать ещё» (d706). Условия те же, что в visible() без охвата:
-  // не субагент, не пустой прочитанный журнал; порядок — updated по убыванию (null как строка 'null', как String() в list), при равенстве — порядок таблицы.
+  // The all-projects page (t1699): selection, order and offset are done in SQL, and only the page rows come into the thread.
+  // Before, visible() read sessions entirely on every "Show more" (d706). The conditions are the same as in visible() without scope:
+  // not a subagent, not an empty read journal; the order is updated descending (null as the string 'null', like String() in list), and ties follow the table order.
   const SHOWN = `(s.parent IS NULL OR s.parent = '') AND NOT (COALESCE(s.messages, 0) = 0 AND COALESCE(s.first_prompt, '') = ''
     AND s.key IN (SELECT key FROM files WHERE done))`;
   /** @param {{ agent?: string, offset?: number }} a */
@@ -771,7 +771,7 @@ function run(wd) {
         kids.set(k.parent, Number(k.n));
       }
     }
-    // rows — сколько строк sessions пришло в поток; по нему проба t1699 видит, что таблица целиком не читается.
+    // rows is how many sessions rows came into the thread; the t1699 probe uses it to see that the table is not read entirely.
     return { items: rows.map((r) => rec(r, kids)), total, offset: o, more: total > o + PAGE, agents, rows: rows.length };
   }
 
@@ -790,7 +790,7 @@ function run(wd) {
       out.sort((x, y) => String(y.updated).localeCompare(String(x.updated)));
       return { ...page(out.map((r) => rec(r, kids)), a.offset), agents };
     },
-    // Весь список одним ответом и из одного чтения таблицы (t1686): постраничный проход читал sessions на каждую страницу — 19 раз и 217 МБ при 3645 разговорах.
+    // The whole list in one answer and from one table read (t1686): a page-by-page pass read sessions for every page, 19 times and 217 MB for 3645 conversations.
     listAll(a) {
       const { out, kids } = visible(a);
       out.sort((x, y) => String(y.updated).localeCompare(String(x.updated)));
@@ -810,7 +810,7 @@ function run(wd) {
         items.push({ ...rec(byKey.get(h.key), kids), hit: { role: h.role, snippet: h.snippet, ts: h.ts || '' } });
       }
       const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-      // Имена переименованных вкладок (t1506) — главная часть шлёт их с запросом: разговор находится и по имени вкладки.
+      // The names of renamed tabs (t1506): the main part sends them with the request, so a conversation is found by the tab name too.
       /** @type {Record<string, string>} */
       const names = a.names && typeof a.names === 'object' ? a.names : {};
       const meta = out.filter((r) => !used.has(r.key)).map((r) => rec(r, kids)).filter((x) => {
@@ -829,20 +829,20 @@ function run(wd) {
         subagents = claudeKids(r.file, r.id).sort((x, y) => y.mtime - x.mtime).slice(0, 100).map((k) => {
           /** @type {any} */
           let m = {};
-          try { m = JSON.parse(fs.readFileSync(k.file.replace(/\.jsonl$/, '.meta.json'), 'utf8')); } catch { /* без описания */ }
+          try { m = JSON.parse(fs.readFileSync(k.file.replace(/\.jsonl$/, '.meta.json'), 'utf8')); } catch { /* no description */ }
           return { id: path.basename(k.file, '.jsonl'), description: String(m.description || m.agentType || ''), agentType: String(m.agentType || ''),
             updatedAt: new Date(k.mtime).toISOString(), bytes: k.size };
         });
       } else {
         subagents = db.kids(r.id).map((/** @type {any} */ k) => ({ id: k.id, description: titleOf(k).title, agentType: 'codex', updatedAt: k.updated || '', bytes: Number(k.bytes) || 0 }));
       }
-      // Номер и имя агента — из журнала на диске: простое слово как есть, иначе в одинарных кавычках, как «Копировать команду» окна (t793, t800).
+      // The number and agent name come from the journal on disk: a simple word as it is, otherwise in single quotes, like the window's "Copy command" (t793, t800).
       const word = (/** @type {string} */ s) => (/^\w[\w.:\\/-]*$/.test(s) ? s : `'${String(s).replace(/'/g, "''")}'`);
       const command = r.agent === 'claude' ? `claude --resume ${word(r.id)}${r.agent_name ? ` --agent ${word(r.agent_name)}` : ''}` : r.agent === 'agy' ? `agy --conversation ${word(r.id)}`
         : r.agent === 'grok' ? `grok --resume ${word(r.id)}` : `codex resume ${word(r.id)}`;
       return { first: r.first_prompt || '', turns: tail(r.agent, r.file, 4), subagents, command, cwd: cwdOf(r) };
     },
-    // Выжимка для передачи другому агенту (t1475): первое сообщение, заголовок и последние реплики длиннее, чем в подробностях.
+    // The excerpt for handing over to another agent (t1475): the first message, title and last turns are longer than in the details.
     excerpt(a) {
       const r = db.session(String(a.key));
       if (!r) return { error: 'разговор не найден' };
@@ -872,13 +872,13 @@ function run(wd) {
     if (!m) return;
     if (m.stop) {
       stopped = true;
-      for (const w of watchers) { try { w.close(); } catch { /* закрыт */ } }
+      for (const w of watchers) { try { w.close(); } catch { /* closed */ } }
       for (const t of timers) clearInterval(t);
       if (soon) clearTimeout(soon);
-      // Отложенные прогресс и «изменилось» (t1756): иначе через ≤500 мс таймер читает закрытую базу — «statement has been finalized».
+      // The deferred progress and "changed" (t1756): otherwise within 500 ms or less a timer reads the closed database, giving "statement has been finalized".
       if (toldLater) { clearTimeout(toldLater); toldLater = null; }
       if (changedLater) { clearTimeout(changedLater); changedLater = null; }
-      // Дождаться конца куска индекса: закрыть базу посреди записи нельзя.
+      // Wait for the end of the index chunk: the database cannot be closed in the middle of a write.
       const until = Date.now() + 3000;
       while (busy && Date.now() < until) await new Promise((r) => setTimeout(r, 20));
       db.close();

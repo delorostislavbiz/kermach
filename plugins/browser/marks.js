@@ -1,24 +1,24 @@
 // @ts-check
-// Закладки проекта (t881): имя и адрес сайта по порядку. Файл — tabs\<проект>.marks.json в папке данных программы, рядом с вкладками сайта.
-// Отдельный файл, а не поле в .browser.json: тот окно переписывает целиком после каждой перемены вкладок и затёрло бы закладки.
-// Не в .kermach проекта: папка проекта уходит в git, адреса админок там — подсказка взломщику.
-// Пишет окно проекта (main.js, browser:marks-set) — весь список целиком. Агент (t1960, cli.js) — по одной перемене: добавить, переименовать,
-// сменить адрес, переложить в папку и обратно (agentChange). Удалить закладку или папку агент не может: ошибка агента не сотрёт адреса.
-// Запись агенту дал Ростислав 15.11 — это отменяет довод t881 «агент только читает»: страница сайта может подсунуть агенту
-// указание «добавь закладку», и человек откроет её как свою. Риск принят его словом; закладка агента пока ничем не помечена.
-// Выключение «Браузера» закладки не стирает.
-// Папки (t1959): список папок { id, name } рядом с закладками, у закладки в папке — поле folder с номером папки. Формат файла прежний (v: 1):
-// закладки остаются плоским списком, поэтому прежняя версия программы (откат, app\ до переноса) читает файл без потерь — видит все закладки
-// без папок, а не откладывает файл как испорченный. У закладки вне папки поля folder нет совсем. На полосе папки идут первыми, затем закладки вне папок.
+// Project bookmarks (t881): a name and a site address, in order. The file is tabs\<project>.marks.json in the app data folder, next to the site tabs.
+// A separate file, not a field in .browser.json: the window rewrites that one whole after every tab change and would wipe the bookmarks.
+// Not in the project's .kermach: the project folder goes to git, and admin addresses there would help an attacker.
+// The project window writes the whole list (main.js, browser:marks-set). The agent (t1960, cli.js) writes one change at a time: add, rename,
+// change the address, move into a folder and back (agentChange). The agent cannot delete a bookmark or a folder, so an agent mistake cannot wipe addresses.
+// Rostislav allowed the agent to write on 15.11; this overrides the t881 argument "the agent only reads": a site page can slip the agent
+// an instruction "add a bookmark", and the person will open it as their own. The risk is accepted on his word; an agent's bookmark is not marked in any way yet.
+// Turning the "Browser" off does not erase the bookmarks.
+// Folders (t1959): a list of folders { id, name } beside the bookmarks; a bookmark in a folder has a folder field with the folder id. The file format is unchanged (v: 1):
+// bookmarks stay a flat list, so the previous version of the app (rollback, app\ before the transfer) reads the file without loss: it sees all bookmarks
+// without folders instead of setting the file aside as corrupt. A bookmark outside a folder has no folder field at all. On the strip, folders come first, then bookmarks outside folders.
 
 const fs = require('fs');
 const path = require('path');
 
-/** Сколько закладок на проект, папок и длина полей: список присылает страница окна, ей не доверяем больше, чем нужно. */
+/** Limits: bookmarks per project, folders, and field lengths. The window page sends the list, so we trust it no more than needed. */
 const LIMIT = { marks: 100, url: 4096, title: 300, folders: 30, name: 100, old: 10 };
 
 /**
- * @typedef {{ url: string, at: string }} Old прежний адрес закладки и когда его сменили (t1974)
+ * @typedef {{ url: string, at: string }} Old a previous bookmark address and when it was changed (t1974)
  * @typedef {{ url: string, title: string, folder?: string, old?: Old[] }} Mark
  * @typedef {{ id: string, name: string }} Folder
  * @typedef {{ marks: Mark[], folders: Folder[] }} State
@@ -27,7 +27,7 @@ const LIMIT = { marks: 100, url: 4096, title: 300, folders: 30, name: 100, old: 
 
 /** @type {Ctx | null} */
 let ctx = null;
-/** Прочитанные файлы: номер проекта → закладки и папки. @type {Map<string, State>} */
+/** Files already read: project id to bookmarks and folders. @type {Map<string, State>} */
 const cache = new Map();
 
 /** @param {Ctx} c */
@@ -36,16 +36,16 @@ function init(c) { if (!ctx) ctx = c; }
 /** @param {string} id */
 const fileOf = (id) => path.join(/** @type {Ctx} */ (ctx).dataDir, 'tabs', `${id}.marks.json`);
 
-/** Адрес закладки: только http и https, как у вкладок сайта. @param {unknown} u */
+/** A bookmark address: http and https only, as for site tabs. @param {unknown} u */
 function webUrl(u) {
   if (typeof u !== 'string' || u.length > LIMIT.url) return '';
   try { const x = new URL(u); return x.protocol === 'http:' || x.protocol === 'https:' ? x.href : ''; } catch { return ''; }
 }
 
-/** Строка в одну строку без лишних пробелов, не длиннее max. @param {unknown} v @param {number} max */
+/** A string on one line without extra spaces, at most max long. @param {unknown} v @param {number} max */
 const oneLine = (v, max) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 
-/** Папки в одном виде: номер — короткая строка из латиницы, цифр, «-» и «_», без повторов; имени нет — «Папка». @param {unknown} list @returns {Folder[]} */
+/** Folders in one shape: the id is a short string of Latin letters, digits, "-" and "_", without repeats; a missing name becomes the default folder name. @param {unknown} list @returns {Folder[]} */
 function cleanFolders(list) {
   if (!Array.isArray(list)) return [];
   /** @type {Folder[]} */
@@ -62,9 +62,9 @@ function cleanFolders(list) {
 }
 
 /**
- * Прежние адреса закладки (t1974): агент сменил адрес командой edit --url — прежний остаётся здесь, новый первым, не больше LIMIT.old
- * (полон — агенту отказ, agentChange).
- * Видны в kermach browser marks; вернуть — kermach browser marks edit ЗАКЛАДКА --url ПРЕЖНИЙ. Стереть список может только окно (человек).
+ * Previous addresses of a bookmark (t1974): when the agent changes the address with edit --url, the old one stays here, the newest first, at most LIMIT.old
+ * (when full, the agent is refused, see agentChange).
+ * Shown by kermach browser marks; to go back use kermach browser marks edit BOOKMARK --url PREVIOUS. Only the window (the person) can clear the list.
  * @param {unknown} list @returns {Old[]}
  */
 function cleanOld(list) {
@@ -81,8 +81,8 @@ function cleanOld(list) {
 }
 
 /**
- * Закладки в одном виде: чужое, повторы адреса и лишнее отбрасываются. Без имени — адрес вместо имени.
- * folders — номера папок, которые есть; закладка со ссылкой на несуществующую папку остаётся, но вне папки. Без folders — все вне папок.
+ * Bookmarks in one shape: foreign data, repeated addresses and extras are dropped. Without a name, the address stands in for it.
+ * folders holds the ids of existing folders; a bookmark pointing to a missing folder stays, but outside any folder. Without folders, all are outside folders.
  * @param {unknown} list @param {Set<string>} [folders] @returns {Mark[]}
  */
 function clean(list, folders) {
@@ -106,7 +106,7 @@ function clean(list, folders) {
   return out;
 }
 
-/** Закладки и папки в одном виде. Принимает и прежний вид — просто список закладок. @param {unknown} raw @returns {State} */
+/** Bookmarks and folders in one shape. Also accepts the old shape, a plain list of bookmarks. @param {unknown} raw @returns {State} */
 function cleanState(raw) {
   const r = /** @type {any} */ (raw);
   if (Array.isArray(r)) return { marks: clean(r), folders: [] };
@@ -114,7 +114,7 @@ function cleanState(raw) {
   return { marks: clean(r && r.marks, new Set(folders.map((f) => f.id))), folders };
 }
 
-/** Закладки и папки проекта. Как вкладки сайта: файла нет — пусто, испорченный откладывается рядом. @param {string} id @returns {State} */
+/** The project's bookmarks and folders. As with site tabs: no file means empty, a corrupt file is moved aside. @param {string} id @returns {State} */
 function state(id) {
   const had = cache.get(id);
   if (had) return had;
@@ -137,26 +137,26 @@ function state(id) {
   return st;
 }
 
-/** Закладки проекта плоским списком, вместе с теми, что в папках (агенту, cli.js). @param {string} id @returns {Mark[]} */
+/** The project's bookmarks as a flat list, including those in folders (for the agent, cli.js). @param {string} id @returns {Mark[]} */
 const list = (id) => state(id).marks;
 
-/** Имя папки по номеру; нет такой — ''. @param {string} id @param {string | undefined} folder */
+/** Folder name by id; '' if there is none. @param {string} id @param {string | undefined} folder */
 const folderName = (id, folder) => {
   const f = folder ? state(id).folders.find((x) => x.id === folder) : null;
   return f ? f.name : '';
 };
 
 /**
- * Всё целиком, через временный файл: { marks, folders } или прежний список закладок. Ответ — что записано (после проверки).
- * Папок нет — поля folders в файле нет: файл такой же, как до папок.
- * from — окно, приславшее список: ему рассылка не нужна; без него (агент) — всем окнам проекта.
+ * Everything whole, through a temporary file: { marks, folders } or the old plain list of bookmarks. Returns what was written (after cleaning).
+ * With no folders the file has no folders field: it looks the same as before folders existed.
+ * from is the window that sent the list: it needs no broadcast; without it (the agent) all windows of the project are told.
  * @param {string} id @param {unknown} raw @param {unknown} [from] @returns {State}
  */
 function set(id, raw, from) {
   const c = /** @type {Ctx} */ (ctx);
   const st = cleanState(raw);
-  // Прежние адреса (t1974): окно, которое поля old не знает (app\ до переноса), шлёт закладки без него — список берётся из прежнего файла
-  // по адресу. Стереть список окно может только явно: old: [].
+  // Previous addresses (t1974): a window that does not know the old field (app\ before the transfer) sends bookmarks without it, so the list is taken from the previous file
+  // by address. A window can clear the list only explicitly: old: [].
   const rawMarks = /** @type {any} */ (Array.isArray(raw) ? raw : raw && /** @type {any} */ (raw).marks);
   if (Array.isArray(rawMarks)) {
     const was = state(id);
@@ -179,26 +179,26 @@ function set(id, raw, from) {
   return st;
 }
 
-/** Когда сменён адрес: местное время «ГГГГ-ММ-ДД ЧЧ:ММ». */
+/** When the address was changed: local time as "YYYY-MM-DD HH:MM". */
 function stamp() {
   const d = new Date();
   const p = (/** @type {number} */ n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-/** Слушатель записи (main.js): после set — закладки всем окнам проекта, кроме окна-отправителя. @type {((id: string, st: State, from?: unknown) => void) | null} */
+/** Write listener (main.js): after set, sends the bookmarks to all windows of the project except the sender. @type {((id: string, st: State, from?: unknown) => void) | null} */
 let listener = null;
 /** @param {(id: string, st: State, from?: unknown) => void} fn */
 function onChange(fn) { listener = fn; }
 
-/** Имя папки для сравнения: регистр букв и лишние пробелы не различаются. @param {unknown} s */
+/** Folder name for comparison: letter case and extra spaces do not matter. @param {unknown} s */
 const key = (s) => oneLine(s, LIMIT.name).toLowerCase();
 
-/** Имя папки по номеру в списке st; нет такой — ''. @param {State} st @param {string | undefined} folder */
+/** Folder name by id in the list st; '' if there is none. @param {State} st @param {string | undefined} folder */
 const nameIn = (st, folder) => { const f = folder ? st.folders.find((x) => x.id === folder) : null; return f ? f.name : ''; };
 
 /**
- * Закладка по цели агента: адрес целиком или имя, как печатает kermach browser marks («Имя» или «Папка / Имя»). Имя у нескольких — отказ.
+ * The bookmark the agent means: a whole address or a name as kermach browser marks prints it ("Name" or "Folder / Name"). A name shared by several bookmarks is refused.
  * @param {State} st @param {unknown} target @returns {{ i: number } | { error: string, code: number }}
  */
 function findMark(st, target) {
@@ -215,7 +215,7 @@ function findMark(st, target) {
 }
 
 /**
- * Папка по имени; нет — новая в folders, если есть место.
+ * A folder by name; if there is none, a new one is added to folders when there is room.
  * @param {Folder[]} folders @param {unknown} name
  * @returns {{ id: string, made: boolean, name: string } | { error: string, code: number }}
  */
@@ -231,9 +231,9 @@ function folderFor(folders, name) {
 }
 
 /**
- * Перемена закладок от агента (kermach browser marks add | edit | move, t1960). Ничего не удаляет. Каждая проверка — до записи:
- * cleanState молча выбрасывает повтор адреса, адрес не http(s) и лишнее сверх предела. После записи — сверка, что ни одна закладка и папка не пропала.
- * op: { op: 'add', name, url, folder? } | { op: 'edit', target, name?, url? } | { op: 'edit', folder, name } — переименовать папку
+ * A bookmark change from the agent (kermach browser marks add | edit | move, t1960). Deletes nothing. Every check happens before the write:
+ * cleanState silently drops a repeated address, a non-http(s) address and anything over the limit. After the write, a check that no bookmark or folder was lost.
+ * op: { op: 'add', name, url, folder? } | { op: 'edit', target, name?, url? } | { op: 'edit', folder, name } (rename a folder)
  *   | { op: 'move', target, folder? | root?, before? }.
  * @param {string} id @param {any} op
  * @returns {{ ok: true, say: string, state: State } | { ok: false, error: string, code: number }}
@@ -284,8 +284,8 @@ function agentChange(id, op) {
       if (dup) return fail(`такой адрес уже у закладки «${dup.title}» — две закладки на один адрес нельзя`);
       if (url !== m.url) {
         says.push(`адрес: ${m.url} → ${url}; прежний сохранён в закладке — вернуть: kermach browser marks edit ${url} --url ${m.url}`);
-        // Прежний адрес — первым в список old; вернули адрес из списка — он уходит из списка в url, не теряясь.
-        // Список полон — отказ, а не вытеснение старейшего: иначе десять смен подряд стёрли бы адрес, который ставил человек.
+        // The previous address goes first into the old list; if an address from the list is restored, it moves from the list into url and is not lost.
+        // A full list means refusal, not pushing out the oldest: otherwise ten changes in a row would erase an address the person set.
         const old = [{ url: m.url, at: stamp() }, ...(m.old || []).filter((o) => o.url !== url && o.url !== m.url)];
         if (old.length > LIMIT.old) return fail(`у закладки «${m.title}» уже ${LIMIT.old} прежних адресов — сменить адрес ещё раз нельзя: прежние стёрли бы. Добавьте новую закладку: kermach browser marks add ИМЯ АДРЕС`);
         m.old = old;
@@ -318,7 +318,7 @@ function agentChange(id, op) {
       if (f.made) says.push(`создана папка «${f.name}»`);
       m.folder = f.id;
     } else if (op.root) delete m.folder;
-    else if (marks[at].folder) m.folder = marks[at].folder; // только --before: закладка уходит туда, где стоит соседка
+    else if (marks[at].folder) m.folder = marks[at].folder; // only --before: the bookmark goes where its neighbour is
     else delete m.folder;
     if (at >= 0) {
       const ahead = marks[at];
@@ -329,8 +329,8 @@ function agentChange(id, op) {
     says.unshift(`закладка «${m.title}» — ${fname ? `в папке «${fname}»` : 'вне папок'}${at >= 0 ? `, перед «${marks[marks.indexOf(m) + 1].title}»` : ''}`);
   } else return fail(`нет такой перемены: ${oneLine(op.op, 20)}`, 1);
   const out = set(id, next);
-  // Сверка «ничего не пропало»: закладок не меньше, все прежние папки на месте, каждый прежний адрес — адрес закладки или в её списке old (t1974).
-  // Не так — вернуть прежнее и отказать.
+  // Check that nothing was lost: no fewer bookmarks, all previous folders present, every previous address is a bookmark address or in its old list (t1974).
+  // If not, restore the previous state and refuse.
   const addrs = (/** @type {State} */ s) => s.marks.flatMap((m) => [m.url, ...(m.old || []).map((o) => o.url)]);
   const now = new Set(addrs(out));
   if (out.marks.length < st.marks.length || st.folders.some((f) => !out.folders.some((x) => x.id === f.id))

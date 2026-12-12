@@ -1,22 +1,22 @@
 // @ts-check
-// Готовые шаблоны автоматизаций (t1913, ФУНКЦИИ-автоматизации.md п. 17; список и права — ШАБЛОНЫ-по-паттернам.md, раздел 2).
-// «6 для всех»: памятка проекта, черновик сообщения клиенту, разбор ссылок, сторож доступности сайтов, место на диске и память, что нового в Claude Code и Codex.
-// Шаблон создаёт обычную автоматизацию (automation.json и задание.md) — выключенной: включает человек, когда посмотрел задание и права.
-// Права — из столбца «Права» источника и не шире: команды поимённые (store.check), интернет — только у шаблонов, которым он нужен.
-// Тексты — русские в коде, переводы — ключи auto.tmpl.<id>.* в translate\<язык>.json. Имена файлов в задании тоже переводятся:
-// в английском и немецком тексте кириллицы быть не должно (проверка t321-lang).
+// Ready-made automation templates (t1913, the automation functions spec, item 17; the list and the permissions are in the templates-by-patterns spec, section 2).
+// "6 for everyone": a project memo, a draft message to a client, a link review, a website availability watcher, disk space and memory, what is new in Claude Code and Codex.
+// A template creates an ordinary automation (automation.json and the task .md file), switched off: the person turns it on after reading the task and the permissions.
+// The permissions come from the "Permissions" column of the source and are no wider: named commands (store.check), internet only for templates that need it.
+// The texts are Russian in the code; the translations are the keys auto.tmpl.<id>.* in translate\<language>.json. File names inside the task are translated too:
+// the English and German text must contain no Cyrillic (check t321-lang).
 
 /**
  * @typedef {{ id: string, group?: 'wp', project: boolean, cfg: import('./store').Config, name: string, desc: string, task: string, script?: { file: string, text: string } }} Template
- * group — группа шаблонов (t1914): нет — «для всех», 'wp' — группа «WordPress». На экране группы — переключателем.
- * project — шаблону нужна папка проекта (читает и пишет её); без проекта кнопка не создаёт.
- * script — файл скрипта, который ляжет в папку описания (t1911): запустится только после «да» человека.
+ * group — the template group (t1914): none means "for everyone", 'wp' is the "WordPress" group. On the screen the groups are a switch.
+ * project — the template needs a project folder (it reads and writes it); without a project the button does not create it.
+ * script — a script file that is placed in the description folder (t1911): it runs only after the person's "yes".
  */
 
 /**
- * Скрипт сторожа сайтов (t2102): адреса — из поля «Адреса сайтов» в настройках автоматизации (ключ sites), прогон передаёт их
- * переменной KERMACH_SITES, по адресу на строку. Текст скрипта от адресов не зависит: смена адресов не требует нового «да».
- * Код выхода 0 — все отвечают (тихо), 1 — какой-то не ответил. Пустой список прогон отказывает сам, до запуска (run.js).
+ * The website watcher script (t2102): the addresses come from the "Website addresses" field in the automation settings (the sites key); the run passes them in
+ * the KERMACH_SITES variable, one address per line. The script text does not depend on the addresses: changing them needs no new "yes".
+ * Exit code 0 means all respond (silent), 1 means one did not answer. The run itself refuses an empty list, before starting (run.js).
  */
 const SITES_JS = `// Сторож доступности сайтов (шаблон Kermach).
 // Адреса сайтов вписываются в поле «Адреса сайтов» в настройках этой автоматизации, сам файл править не нужно.
@@ -102,7 +102,7 @@ const TEMPLATES = [
   },
   {
     id: 'sites', project: false,
-    // sites: [] — в форме есть поле «Адреса сайтов» (t2102); пустое — прогон не запускается и просит вписать адреса.
+    // sites: [] — the form has a "Website addresses" field (t2102); while it is empty the run does not start and asks for the addresses.
     cfg: { model: 'haiku', budget: 0.05, repeat: { kind: 'hours', hours: 1, date: '', time: '00:00' }, internet: false, commands: [], memory: 1, script: { file: 'run.js' }, sites: [] },
     name: 'Сторож доступности сайтов',
     desc: 'Каждый час открывает главные страницы ваших сайтов. Все отвечают — молчит, какой-то не ответил — сообщает. Адреса вписываются в поле «Адреса сайтов». Работает скриптом, без модели и без денег.',
@@ -152,10 +152,10 @@ const TEMPLATES = [
 ];
 
 /*
- * Группа «WordPress» (t1914, п. 17): обновления с учётом своих правок, сторож бэкапов, сверка боевого сайта со стейджингом.
- * Все команды — по ssh (store.externalOf → красные, у каждой своё «да» человека, п. 18) и только читают: wp … list и ls.
- * Сервер — имя из ~/.ssh/config: в шаблоне my-site и my-staging, человек вписывает свои. Другой текст команды — новое «да».
- * Запятых в командах нет: поле «Команды» в форме делит список по запятой (page.js, fCmds).
+ * The "WordPress" group (t1914, item 17): updates that respect the owner's own edits, a backup watcher, a comparison of the live site with staging.
+ * All commands go over ssh (store.externalOf marks them red; each needs its own "yes" from the person, item 18) and only read: wp … list and ls.
+ * The server is a name from ~/.ssh/config: the template has my-site and my-staging, the person writes their own. A different command text needs a new "yes".
+ * The commands contain no commas: the "Commands" field in the form splits the list by comma (page.js, fCmds).
  */
 /** @type {Template[]} */
 const WP = [
@@ -237,14 +237,14 @@ my-site — боевой сервер, my-staging — стейджинг, име
   },
 ];
 
-/** Все шаблоны: шесть для всех и группа WordPress. */
+/** All templates: six for everyone and the WordPress group. */
 const ALL = TEMPLATES.concat(WP);
-/** Группы шаблонов на экране (t1914): '' — для всех, 'wp' — WordPress. */
+/** Template groups on the screen (t1914): '' is for everyone, 'wp' is WordPress. */
 const GROUPS = ['', 'wp'];
 
 /**
- * Шаблоны на языке человека. say — переводчик окна (i18n.t): ключ, русский текст → перевод.
- * group — '' (по умолчанию) — шесть «для всех», 'wp' — группа WordPress, '*' — все.
+ * Templates in the person's language. say is the window translator (i18n.t): key and Russian text give the translation.
+ * group — '' (the default) is the six "for everyone", 'wp' is the WordPress group, '*' is all.
  * @param {(key: string, ru: string) => string} say @param {string} [group]
  */
 function list(say, group = '') {

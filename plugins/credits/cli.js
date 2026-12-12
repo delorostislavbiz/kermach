@@ -1,6 +1,6 @@
 // @ts-check
-// kermach credits (t1517): задания на кредитах прямо в файлах .kermach\credits, без окна Kermach — как kermach tasks. Зовёт bin\lib\kermach.js.
-// Папка — первая от текущей вверх, где есть .kermach; «Роадмап» не нужен. Хранилище — main.js.
+// kermach credits (t1517): credit jobs directly in the .kermach\credits files, without the Kermach window, like kermach tasks. Called by bin\lib\kermach.js.
+// The folder is the first one going up from the current folder that has .kermach; the Roadmap is not needed. The storage is main.js.
 'use strict';
 const path = require('path');
 const fs = require('fs');
@@ -63,7 +63,7 @@ function die(msg, code) {
   process.exit(code);
 }
 
-/** Флаги команды → поля; allow можно повторять. @param {string[]} rest @param {string[]} allowed @param {string[]} [bools] */
+/** Command flags to fields; allow may be repeated. @param {string[]} rest @param {string[]} allowed @param {string[]} [bools] */
 function flags(rest, allowed, bools = []) {
   /** @type {Record<string, string>} */
   const o = {};
@@ -85,15 +85,15 @@ function flags(rest, allowed, bools = []) {
   return { o, pos, allow: hasAllow ? allow : undefined };
 }
 
-/** Папка проекта: от текущей вверх до первой, где есть .kermach. @returns {string} */
+/** The project folder: going up from the current one to the first that has .kermach. @returns {string} */
 function project() {
   for (let d = process.cwd(); ; d = path.dirname(d)) {
-    try { if (fs.statSync(path.join(d, '.kermach')).isDirectory()) return d; } catch { /* нет — выше */ }
+    try { if (fs.statSync(path.join(d, '.kermach')).isDirectory()) return d; } catch { /* not here, so go up */ }
     if (path.dirname(d) === d) return '';
   }
 }
 
-/** Строка списка: c3 агент sonnet в очереди Название. @param {import('./main').Job} j */
+/** A list row: c3 agent sonnet queued Title. @param {import('./main').Job} j */
 function line(j) {
   if (j.error) return `${j.id} ! файл не читается: ${j.error}`;
   const h = j.head;
@@ -104,11 +104,11 @@ function line(j) {
   return bits.join(' ');
 }
 
-/** Сумма: $1,25. @param {number} n */
+/** An amount: $1.25. @param {number} n */
 const usd = (n) => `$${(Math.round(n * 100) / 100).toFixed(2).replace('.', ',')}`;
 
 /**
- * Одно задание очереди: «запрос» — request.ask (пакетом — только отправить), «агент» — store.run. Ошибка — строкой, очередь идёт дальше.
+ * One queue job: a "request" job is request.ask (as a batch, only send), an "agent" job is store.run. An error is returned as a string, and the queue goes on.
  * @param {string} dir @param {import('./main').Job} j @param {string} dataDir
  */
 async function runOne(dir, j, dataDir) {
@@ -120,9 +120,9 @@ async function runOne(dir, j, dataDir) {
     return r.status;
   } catch (e) {
     const m = e instanceof Error ? e.message : String(e);
-    // Задание уже идёт в другом процессе (замок «запроса», t1574) — его шапку ведёт тот процесс, не трогаем.
+    // The job already runs in another process (the "request" lock, t1574): that process maintains its header, so we leave it alone.
     if (/** @type {any} */ (e).code === 'BUSY') { process.stdout.write(`\n${j.id}: не запустилось — ${m}\n`); return 'не прошло'; }
-    // Задание не запустилось — «не прошло». Файл не записать — очередь всё равно его больше не возьмёт (tried в queue, t1574).
+    // The job did not start, so it is marked as failed. If the file cannot be written, the queue still will not take it again (tried in queue, t1574).
     try { store.patchHead(j.file, { status: 'не прошло', result: `не прошло: ${m.replace(/[\r\n]+/g, ' ').slice(0, 300)}`, pid: '', pid_at: '', closed: store.stamp() }); } catch (we) {
       process.stdout.write(`\n${j.id}: итог «не прошло» в файл задания не записан (${we instanceof Error ? we.message : we}) — очередь его пропускает\n`);
     }
@@ -132,14 +132,14 @@ async function runOne(dir, j, dataDir) {
 }
 
 /**
- * Очередь по одному сверху вниз. topup — режим «Добрать остаток»: перед каждым заданием решение store.plan по остатку начислений.
+ * The queue goes one job at a time from top to bottom. topup is the "Use up the remainder" mode: before each job store.plan decides by the remaining credit grants.
  * @param {string} dir @param {{ topup?: { days: number, reserve: number } }} o
  */
 async function queue(dir, o) {
   const dataDir = require('../../daemon/protocol').DATA_DIR;
   let ran = 0;
-  // t1574 (№11): каждое задание — не больше раза за прогон. Файл задания не записать — оно осталось бы «в очереди»,
-  // и очередь брала бы его по кругу без конца (у «агента» — ещё и новая копия проекта каждый круг).
+  // t1574 (no. 11): each job runs at most once per pass. If the job file cannot be written, the job would stay queued,
+  // and the queue would take it again and again without end (for an agent job, with a new project copy on every round).
   /** @type {Set<string>} */
   const tried = new Set();
   for (;;) {
@@ -153,7 +153,7 @@ async function queue(dir, o) {
       await runOne(dir, p.job, dataDir);
     } else {
       const going = jobs.find((j) => !j.error && j.head.status === 'идёт' && j.head.pid && j.head.pid !== String(process.pid));
-      // t1675: номер упавшего раннера мог достаться чужой программе — сверка по времени запуска (pid_at), не по одному номеру.
+      // t1675: the pid of a crashed runner could have been given to a foreign program, so we compare by start time (pid_at), not by the pid alone.
       if (going && store.running(going.head)) die(`${going.id} уже идёт (процесс ${going.head.pid}) — очередь идёт по одному`, 3);
       if (store.loadFlag(dir)) { process.stdout.write(`Флаг нагрузки ${store.LOAD_FLAG} — очередь встала. Запущено заданий: ${ran}\n`); return; }
       const j = jobs.find((x) => !x.error && x.head.status === 'в очереди');
@@ -257,13 +257,13 @@ async function main(argv) {
       const ch = store.edit(dir, id, o, allow);
       process.stdout.write(ch.length ? `${id}: поменял ${ch.join(', ')}\n` : `${id}: всё уже так, файл не трогал\n`);
     } else if (cmd === 'fetch') {
-      // t1519: забрать ответы пакетов (Batch API) — одного задания или всех отправленных.
+      // t1519: fetch the batch answers (Batch API) of one job or of all sent ones.
       const { pos } = flags(rest, []);
       const dataDir = require('../../daemon/protocol').DATA_DIR;
       const rs = pos.length ? [await request.fetchOne(store, dir, ref(pos), { dataDir })] : await request.fetchAll(store, dir, { dataDir });
       process.stdout.write(rs.length ? `${rs.map((r) => `${r.id}: ${r.status} — ${r.result}${r.runCost !== undefined ? ` · $${r.runCost}${r.priced ? '' : ' (цены модели нет в таблице)'}` : ''}`).join('\n')}\n` : 'Отправленных пакетов нет.\n');
     } else if (cmd === 'run' && store.get(dir, ref(flags(rest, [], ['wait']).pos)).head.kind === 'запрос') {
-      // t1519: «запрос» — один запрос к модели без агента; пакетом — отправить или забрать ответ.
+      // t1519: a "request" is one request to the model without an agent; as a batch it is sent or its answer fetched.
       const { o, pos } = flags(rest, [], ['wait']);
       const id = ref(pos);
       const dataDir = require('../../daemon/protocol').DATA_DIR;
@@ -273,11 +273,11 @@ async function main(argv) {
       if (r.status === 'не прошло') process.exitCode = 4;
     } else if (cmd === 'run' || cmd === 'retry' || cmd === 'redo') {
       const { pos } = flags(rest, []);
-      // redo (t1560): номер и замечания одной строкой в кавычках; без замечаний — ждущая доработка (её записала панель).
+      // redo (t1560): the id and the remarks as one quoted string; without remarks, the rework that is waiting (the panel wrote it).
       const id = ref(cmd === 'redo' ? pos.slice(0, 1) : pos);
       if (cmd === 'redo' && pos.length > 2) die(`credits redo: замечания — одной строкой в кавычках, например kermach credits redo ${id} "сделай кнопку синей"`, 1);
       if (cmd === 'redo' && pos.length === 2) { const a = store.redoAdd(dir, id, pos[1]); process.stdout.write(`${id}: замечания записаны — доработка ${a.n}\n`); }
-      // Папка данных Kermach: ключ API (apiKeyHelper) и журнал расходов credits\journal.jsonl — те же, что у вкладки на кредитах.
+      // The Kermach data folder: the API key (apiKeyHelper) and the spending journal credits\journal.jsonl are the same as for a tab on credits.
       const dataDir = require('../../daemon/protocol').DATA_DIR;
       const opt = { dataDir, out: (/** @type {string} */ s) => { process.stdout.write(s); } };
       const r = cmd === 'retry' ? await store.retry(dir, id, opt) : await store.run(dir, id, cmd === 'redo' ? { ...opt, redo: true } : opt);

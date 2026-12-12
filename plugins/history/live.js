@@ -1,39 +1,39 @@
 // @ts-check
-// Плагин «История» (t769): какие разговоры идут сейчас.
-//   Во вкладке проекта — ctx.terminals(): у вкладки номер разговора claudeSessionId или codexSessionId (ядро, t768). Как у Орки: совпадение номера с вкладкой
-//   (ref\orca-out\renderer\assets\AiVaultPanel-BZQrwPrY.js, agentStatusByPaneKey), состояние — state вкладки.
-//   Вне Kermach (Орка, Windows Terminal, окно другого проекта) — ~\.claude\sessions\<pid>.json: { pid, sessionId, cwd, status: busy | idle }.
-//   Его пишет сам claude, пока идёт; файл остаётся и после падения, поэтому pid проверяется: жив ли процесс. Орка этой папкой не пользуется (t767).
-//   Файлы <pid>.<…>.key рядом не читаются.
-//   Codex вне Kermach (t775) — ~\.codex\thread-writer-locks\<номер>.lock. Сам файл после падения codex остаётся (spikes\t769-main\codex-locks.txt),
-//   но пока разговор открыт, codex держит на нём блокировку: чтение даёт EBUSY. Упал — блокировку снимает система. Проба — spikes\t775-live.
-//   Орка такого признака не делает: «идёт» у неё только по своим панелям (t767). pid по файлу не узнать — пометка без pid.
-//   На macOS блокировка flock чтению не мешает: там Codex вне Kermach не отмечается, ложной пометки нет.
-//   Antigravity (agy, t1122) — <agy>\presence\<номер>.lock, так же по блокировке (agyRunning). Вкладка agy в Kermach номера разговора не несёт:
-//   её разговор тоже отмечается по замку, как «в другом окне».
-//   Grok (t1118) — <grok>\active_sessions.json, запись с живым pid (grokRunning); вкладка grok тоже без номера разговора.
+// The "History" plugin (t769): which conversations are running now.
+//   In a project tab, ctx.terminals(): the tab carries the conversation number claudeSessionId or codexSessionId (core, t768). As in Orca: the number is matched with the tab
+//   (ref\orca-out\renderer\assets\AiVaultPanel-BZQrwPrY.js, agentStatusByPaneKey), and the state is the tab's state.
+//   Outside Kermach (Orca, Windows Terminal, another project's window): ~\.claude\sessions\<pid>.json: { pid, sessionId, cwd, status: busy | idle }.
+//   claude itself writes it while it runs; the file stays after a crash, so the pid is checked to see if the process is alive. Orca does not use this folder (t767).
+//   The <pid>.<...>.key files next to it are not read.
+//   Codex outside Kermach (t775): ~\.codex\thread-writer-locks\<number>.lock. The file itself stays after a codex crash (spikes\t769-main\codex-locks.txt),
+//   but while the conversation is open, codex holds a lock on it: a read gives EBUSY. After a crash, the system releases the lock. The probe is spikes\t775-live.
+//   Orca makes no such mark: "running" for it comes only from its own panes (t767). The pid cannot be learned from the file, so the mark has no pid.
+//   On macOS the flock lock does not block reading: there Codex outside Kermach is not marked, so there is no false mark.
+//   Antigravity (agy, t1122): <agy>\presence\<number>.lock, also by lock (agyRunning). An agy tab in Kermach carries no conversation number:
+//   its conversation is also marked by the lock, as "in another window".
+//   Grok (t1118): <grok>\active_sessions.json, an entry with a live pid (grokRunning); a grok tab also has no conversation number.
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
 
-/** Жив ли процесс: сигнал 0 ничего не шлёт, только проверяет. EPERM — процесс есть, но чужой. @param {number} pid */
+/** Whether the process is alive: signal 0 sends nothing, it only checks. EPERM means the process exists but is foreign. @param {number} pid */
 function alive(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
   try { process.kill(pid, 0); return true; } catch (e) { return /** @type {any} */ (e).code === 'EPERM'; }
 }
 
-/** PowerShell по полному пути (t1191): одноимённая программа в текущей папке или PATH не запустится. */
+/** PowerShell by its full path (t1191): a same-named program in the current folder or PATH will not be launched. */
 const POWERSHELL = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 
 const START_TTL_MS = 600000;
-/** Время запуска живого процесса не меняется: запись держится, пока pid жив, но не дольше срока (pid мог уйти другому процессу между опросами). st 0 — времени нет (чужой процесс). @type {Map<number, { st: number, at: number }>} */
+/** A live process's start time does not change: the entry is kept while the pid is alive, but no longer than a deadline (the pid may have gone to another process between polls). st 0 means no time (a foreign process). @type {Map<number, { st: number, at: number }>} */
 const startCache = new Map();
 /** @type {Promise<void> | null} */
 let pending = null;
 
 /**
- * Время запуска процессов (мс с 1970) из кэша, ничего не запуская. Нет в кэше — нет в карте (тогда верим alive).
- * Кэш наполняет refreshStartTimes.
+ * The process start times (ms since 1970) from the cache, launching nothing. If it is not in the cache, it is not in the map (and then we trust alive).
+ * refreshStartTimes fills the cache.
  * @param {number[]} pids
  * @returns {Map<number, number>}
  */
@@ -45,8 +45,8 @@ function startTimes(pids) {
 }
 
 /**
- * Спросить у PowerShell время запуска новых pid (асинхронно, главный процесс не стоит), положить в кэш и убрать из кэша мёртвые pid.
- * Только Windows; не вышло — кэш не меняется. Одновременные вызовы ждут друг друга, а не запускают второй PowerShell.
+ * Ask PowerShell for the start time of new pids (asynchronously, the main process does not stall), put them in the cache and remove dead pids from the cache.
+ * Windows only; if it failed, the cache does not change. Simultaneous calls wait for each other instead of starting a second PowerShell.
  * @param {number[]} pids
  * @returns {Promise<void>}
  */
@@ -64,7 +64,7 @@ function refreshStartTimes(pids) {
         const m = /^(\d+) (\d+)$/.exec(line.trim());
         if (m) startCache.set(Number(m[1]), { st: Number(m[2]), at: now });
       }
-      if (!err) for (const p of fresh) if (!startCache.has(p)) startCache.set(p, { st: 0, at: now }); // времени нет (чужой процесс) — не спрашивать снова до конца срока
+      if (!err) for (const p of fresh) if (!startCache.has(p)) startCache.set(p, { st: 0, at: now }); // no time (a foreign process), so do not ask again until the deadline ends
       pending = null;
       resolve();
     });
@@ -72,7 +72,7 @@ function refreshStartTimes(pids) {
   return pending;
 }
 
-/** pid из ~\.claude\sessions\<pid>.json с живым процессом: их время запуска нужно claudeRunning. @param {string} claudeHome */
+/** The pids from ~\.claude\sessions\<pid>.json with a live process: claudeRunning needs their start time. @param {string} claudeHome */
 function claudePids(claudeHome) {
   /** @type {number[]} */
   const pids = [];
@@ -81,14 +81,14 @@ function claudePids(claudeHome) {
       const m = /^(\d+)\.json$/.exec(n);
       if (m && alive(Number(m[1]))) pids.push(Number(m[1]));
     }
-  } catch { /* папки нет */ }
+  } catch { /* no folder */ }
   return pids;
 }
 
 /**
- * Разговоры Claude, идущие где угодно на этой машине: номер → { pid, status }.
- * @param {string} claudeHome папка ~\.claude
- * @param {(pids: number[]) => Map<number, number>} [getStartTimes] время запуска процессов; подмена для проб
+ * Claude conversations running anywhere on this machine: the number maps to { pid, status }.
+ * @param {string} claudeHome the ~\.claude folder
+ * @param {(pids: number[]) => Map<number, number>} [getStartTimes] process start times; a substitution for probes
  * @returns {Map<string, { pid: number, status: string }>}
  */
 function claudeRunning(claudeHome, getStartTimes = startTimes) {
@@ -108,9 +108,9 @@ function claudeRunning(claudeHome, getStartTimes = startTimes) {
       const pid = Number(j && j.pid);
       if (!j || typeof j.sessionId !== 'string' || !alive(pid)) continue;
       cand.push({ sid: j.sessionId.toLowerCase(), pid, status: j.status === 'busy' ? 'busy' : 'idle', mtime: fs.statSync(f).mtimeMs });
-    } catch { /* файл пишется прямо сейчас — в следующий раз */ }
+    } catch { /* the file is being written right now, so next time */ }
   }
-  // pid мог уйти другому процессу: файл пишет сам claude, поэтому настоящий процесс запущен не позже последней записи файла (t1058)
+  // The pid may have gone to another process: claude writes the file itself, so the real process started no later than the file's last write (t1058)
   const started = cand.length ? getStartTimes(cand.map((c) => c.pid)) : new Map();
   for (const c of cand) {
     const st = started.get(c.pid);
@@ -121,9 +121,9 @@ function claudeRunning(claudeHome, getStartTimes = startTimes) {
 }
 
 /**
- * Разговоры Codex, идущие где угодно на этой машине: номер → { pid: 0, status: '' }. Файл открывается только на чтение, со всеми флагами
- * совместного доступа (libuv): codex может писать и удалять его, пока мы читаем.
- * @param {string} codexHome папка ~\.codex
+ * Codex conversations running anywhere on this machine: the number maps to { pid: 0, status: '' }. The file is opened read-only, with all the
+ * sharing flags (libuv): codex may write and delete it while we read.
+ * @param {string} codexHome the ~\.codex folder
  * @returns {Map<string, { pid: number, status: string }>}
  */
 function codexRunning(codexHome) {
@@ -141,16 +141,16 @@ function codexRunning(codexHome) {
     let fd;
     try { fd = fs.openSync(path.join(dir, n), 'r'); fs.readSync(fd, buf, 0, 1, 0); }
     catch (e) { if (/** @type {any} */ (e).code === 'EBUSY') out.set(m[1].toLowerCase(), { pid: 0, status: '' }); }
-    finally { if (fd !== undefined) try { fs.closeSync(fd); } catch { /* уже закрыт */ } }
+    finally { if (fd !== undefined) try { fs.closeSync(fd); } catch { /* already closed */ } }
   }
   return out;
 }
 
 /**
- * Разговоры Antigravity (agy, t1122), идущие где угодно на этой машине: номер → { pid: 0, status: '' }. Признак — <agy>\presence\<номер>.lock:
- * пустой файл, живой agy держит на нём блокировку, чтение даёт EBUSY (проба spikes\t1119-agy\locktest.js: 6 занятых при 6 процессах agy).
- * Как у reader.py t1119: не открылся вовсе (кроме «нет файла») — тоже занят. Сам файл остаётся и после выхода agy, поэтому важна блокировка, а не файл.
- * @param {string} agyHome папка ~\.gemini\antigravity-cli
+ * Antigravity (agy, t1122) conversations running anywhere on this machine: the number maps to { pid: 0, status: '' }. The mark is <agy>\presence\<number>.lock:
+ * an empty file, a live agy holds a lock on it, and a read gives EBUSY (probe spikes\t1119-agy\locktest.js: 6 busy with 6 agy processes).
+ * As in reader.py t1119: if it did not open at all (except "no file"), it is busy too. The file itself stays after agy exits, so the lock matters, not the file.
+ * @param {string} agyHome the ~\.gemini\antigravity-cli folder
  * @returns {Map<string, { pid: number, status: string }>}
  */
 function agyRunning(agyHome) {
@@ -170,37 +170,37 @@ function agyRunning(agyHome) {
     try { fd = fs.openSync(path.join(dir, n), 'r'); fs.readSync(fd, buf, 0, 1, 0); }
     catch (e) {
       if (/** @type {any} */ (e).code === 'ENOENT') continue;
-      // born — когда создан замок (t1673, d398): по нему свежая вкладка agy узнаёт свой разговор, номера у вкладки нет.
+      // born is when the lock was created (t1673, d398): a fresh agy tab uses it to find its conversation, since the tab has no number.
       let born = 0;
-      try { born = fs.statSync(path.join(dir, n)).birthtimeMs || 0; } catch { /* нет времени — без пары с вкладкой */ }
+      try { born = fs.statSync(path.join(dir, n)).birthtimeMs || 0; } catch { /* no time, so no pairing with a tab */ }
       out.set(m[1].toLowerCase(), { pid: 0, status: '', agy: true, born });
     }
-    finally { if (fd !== undefined) try { fs.closeSync(fd); } catch { /* уже закрыт */ } }
+    finally { if (fd !== undefined) try { fs.closeSync(fd); } catch { /* already closed */ } }
   }
   return out;
 }
 
-/** Замок создан чуть раньше вкладки: часы файловой системы и демона расходятся. */
+/** The lock is created slightly before the tab: the file system and daemon clocks differ. */
 const AGY_SLACK_MS = 2000;
 
-/** Папка для сравнения: без регистра, слэши обратные, без хвостового. @param {any} p */
+/** A folder for comparison: case-insensitive, backslashes, without a trailing one. @param {any} p */
 const normDir = (p) => String(p || '').replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
 
 /**
- * Свежая вкладка agy без номера разговора (t1673, d398): её разговор — замок agy, созданный после запуска вкладки
- * в папке проекта окна. Пара есть, только когда после запуска вкладки таких замков ровно один. Замки разговоров
- * из других папок не считаются, разговор из другой папки пару не получает.
- * Неточность: папка разговора известна из записей «Истории». Пока agy не записал её в свою базу (или запись не на этой
- * странице списка), замок без папки считается как свой: два таких сразу — «в другом окне».
- * @param {string} id номер разговора @param {Map<string, any>} tabs @param {Map<string, any>} outside
- * @param {{ root?: string, cwdOf?: Map<string, string> }} [where] папка проекта окна и папки разговоров agy (номер → папка)
+ * A fresh agy tab without a conversation number (t1673, d398): its conversation is the agy lock created after the tab started
+ * in the window's project folder. A pair exists only when exactly one such lock appeared after the tab started. Locks of conversations
+ * from other folders do not count, and a conversation from another folder gets no pair.
+ * An inaccuracy: the conversation folder is known from the "History" records. Until agy has written it to its database (or the record is not on this
+ * page of the list), a lock without a folder counts as its own: two such at once mean "in another window".
+ * @param {string} id the conversation number @param {Map<string, any>} tabs @param {Map<string, any>} outside
+ * @param {{ root?: string, cwdOf?: Map<string, string> }} [where] the window's project folder and the agy conversation folders (number to folder)
  * @returns {{ sid: string, state: string } | null}
  */
 function agyTabOf(id, tabs, outside, where = {}) {
   const o = outside.get(id);
   if (!o || !o.agy || !o.born) return null;
   const root = normDir(where.root), cwdOf = where.cwdOf || new Map();
-  /** Папка разговора известна и не папка окна — замок чужой. @param {string} k */
+  /** The conversation folder is known and is not the window folder, so the lock is foreign. @param {string} k */
   const other = (k) => !!root && !!cwdOf.get(k) && normDir(cwdOf.get(k)) !== root;
   if (other(id)) return null;
   const locks = [...outside].filter(([k, x]) => x && x.agy && x.born && !other(k)).map(([, x]) => x);
@@ -213,7 +213,7 @@ function agyTabOf(id, tabs, outside, where = {}) {
   return hit.length === 1 ? hit[0] : null;
 }
 
-/** Записи <grok>\active_sessions.json: [{ session_id, pid, cwd, opened_at }] (t1118). Файла нет или пишется — пусто. @param {string} grokHome */
+/** The entries of <grok>\active_sessions.json: [{ session_id, pid, cwd, opened_at }] (t1118). If the file is missing or being written, the result is empty. @param {string} grokHome */
 function grokActive(grokHome) {
   if (!grokHome) return [];
   try {
@@ -222,15 +222,15 @@ function grokActive(grokHome) {
   } catch { return []; }
 }
 
-/** pid живых разговоров Grok: их время запуска нужно grokRunning. @param {string} grokHome */
+/** The pids of live Grok conversations: grokRunning needs their start time. @param {string} grokHome */
 const grokPids = (grokHome) => grokActive(grokHome).map((e) => Number(e.pid));
 
 /**
- * Разговоры Grok, идущие где угодно на этой машине: номер → { pid, status: '' } (t1118). Признак — запись в <grok>\active_sessions.json
- * с живым pid; запись остаётся и после падения grok, поэтому pid проверяется, а его время запуска — не позже opened_at (pid мог уйти другому процессу).
- * Вкладка grok в Kermach номера разговора не несёт: её разговор отмечается здесь, как «в другом окне», так же, как у agy.
- * @param {string} grokHome папка ~\.grok
- * @param {(pids: number[]) => Map<number, number>} [getStartTimes] время запуска процессов; подмена для проб
+ * Grok conversations running anywhere on this machine: the number maps to { pid, status: '' } (t1118). The mark is an entry in <grok>\active_sessions.json
+ * with a live pid; the entry stays after a grok crash, so the pid is checked and its start time must be no later than opened_at (the pid may have gone to another process).
+ * A grok tab in Kermach carries no conversation number: its conversation is marked here as "in another window", the same as for agy.
+ * @param {string} grokHome the ~\.grok folder
+ * @param {(pids: number[]) => Map<number, number>} [getStartTimes] process start times; a substitution for probes
  * @returns {Map<string, { pid: number, status: string }>}
  */
 function grokRunning(grokHome, getStartTimes = startTimes) {
@@ -248,20 +248,20 @@ function grokRunning(grokHome, getStartTimes = startTimes) {
 }
 
 /**
- * Вкладки проекта с номером разговора: номер → { sid, state }.
- * @param {any} r ответ ctx.terminals(): { tabs } или { error }
+ * The project's tabs with a conversation number: the number maps to { sid, state }.
+ * @param {any} r the ctx.terminals() answer: { tabs } or { error }
  * @returns {Map<string, { sid: string, state: string, pid: number }>}
  */
 function tabsRunning(r) {
   /** @type {Map<string, { sid: string, state: string, pid: number, at?: number }>} */
   const out = new Map();
   for (const t of (r && Array.isArray(r.tabs) ? r.tabs : [])) {
-    const sid = t && (t.claudeSessionId || t.codexSessionId || t.resumeId); // resumeId — grok и agy (t1194), app.js resumeIdOf
+    const sid = t && (t.claudeSessionId || t.codexSessionId || t.resumeId); // resumeId is for grok and agy (t1194), app.js resumeIdOf
     const id = typeof sid === 'string' ? sid.toLowerCase() : '';
     const pid = Number(t && t.pid) > 0 ? Number(t.pid) : 0;
     if (id) out.set(id, { sid: String(t.sid), state: String(t.state || ''), pid });
-    else if (pid && t && t.sid) out.set(`pid:${pid}`, { sid: String(t.sid), state: String(t.state || ''), pid }); // вкладка без номера разговора — по pid
-    // Свежая вкладка agy без номера (t1673, d398): пару ищет agyTabOf по времени запуска вкладки и созданию замка.
+    else if (pid && t && t.sid) out.set(`pid:${pid}`, { sid: String(t.sid), state: String(t.state || ''), pid }); // a tab without a conversation number is matched by pid
+    // A fresh agy tab without a number (t1673, d398): agyTabOf looks for the pair by the tab start time and the lock creation.
     if (!id && t && t.sid && /^(agent:)?(antigravity|agy)$/.test(String(t.kind || ''))) {
       const at = Date.parse(String(t.createdAt || ''));
       if (at) out.set(`agytab:${t.sid}`, { sid: String(t.sid), state: String(t.state || ''), pid, at });
@@ -271,17 +271,17 @@ function tabsRunning(r) {
 }
 
 /**
- * Пометка «идёт» для записи разговора: вкладка проекта главнее процесса вне Kermach (тот же claude виден и там, и там).
+ * The "running" mark for a conversation record: a project tab outranks a process outside Kermach (the same claude is visible in both).
  * @param {{ agent: string, id: string }} rec
  * @param {Map<string, { sid: string, state: string, pid: number }>} tabs
- * @param {Map<string, { pid: number, status: string }>} outside Claude и Codex вместе: номера — uuid, не пересекаются
- * @param {{ root?: string, cwdOf?: Map<string, string> }} [where] для свежей вкладки agy: папка окна и папки разговоров (t1673)
+ * @param {Map<string, { pid: number, status: string }>} outside Claude and Codex together: the numbers are uuids and do not overlap
+ * @param {{ root?: string, cwdOf?: Map<string, string> }} [where] for a fresh agy tab: the window folder and the conversation folders (t1673)
  */
 function liveOf(rec, tabs, outside, where) {
   const t = tabs.get(rec.id);
   if (t) return { where: 'tab', sid: t.sid, state: t.state };
   const o = outside.get(rec.id);
-  // t1194: вкладка grok без номера в аргументах — тот же процесс, что в active_sessions.json. У agy pid в замке нет.
+  // t1194: a grok tab without a number in its arguments is the same process as in active_sessions.json. For agy there is no pid in the lock.
   if (o && o.pid > 0) { const p = tabs.get(`pid:${o.pid}`); if (p) return { where: 'tab', sid: p.sid, state: p.state }; }
   const a = agyTabOf(rec.id, tabs, outside, where);
   if (a) return { where: 'tab', sid: a.sid, state: a.state };

@@ -1,16 +1,16 @@
-// when.js — дата, время и повтор словами на ru, uk, en (de — основное), без зависимостей (t1158, ДЕЛА-устройство.md (ж)).
-// parse(text, { now }) → { due: 'ГГГГ-ММ-ДД'|null, time: 'ЧЧ:ММ'|null, repeat: строка как ввёл человек|null, rest, parts }
-//   rest — строка без распознанного; parts — [{ start, end, text }] по исходной строке: по ним поле быстрого добавления
-//   подсвечивает плашки. Ничего не нашлось — due, time, repeat пустые, rest = text.
-// next(repeat, from, { now }) → следующая дата повтора в виде from ('ГГГГ-ММ-ДД' или 'ГГГГ-ММ-ДД ЧЧ:ММ'), null — не повтор.
-//   «каждый!» / «every!» — от даты выполнения (now), без «!» — от плановой даты, но не в прошлое: шагает, пока дата не позже сегодня.
-// Правила, которые выбраны (не угадывать при правке):
-// - день недели словом («в пятницу», «next fri») — ближайший после сегодня, сегодня не считается;
-// - «каждый вторник» во вторник — первый раз сегодня; время прошло — следующий раз;
-// - время без даты («в 10») — сегодня, а если время уже прошло — завтра;
-// - дата без года («31 окт», «21.10») — в этом году, а если уже прошла — в следующем;
-// - сокращения дней (пн, fri) — только после предлога или «каждый»: «sun cream» не дата;
-// - части дня: утро 09:00, день 13:00, вечер 19:00, ночь 22:00; «в 8 вечера» — 20:00, «в 2 ночи» — 02:00.
+// when.js: a date, time and repeat in words in ru, uk, en (de is the main one), without dependencies (t1158, the Russian-named tasks design .md, item Zh).
+// parse(text, { now }) → { due: 'YYYY-MM-DD'|null, time: 'HH:MM'|null, repeat: the string as the person typed it|null, rest, parts }
+//   rest is the string without what was recognized; parts is [{ start, end, text }] over the source string: the quick-add field
+//   uses them to highlight chips. If nothing was found, due, time and repeat are empty and rest = text.
+// next(repeat, from, { now }) → the next repeat date in the form of from ('YYYY-MM-DD' or 'YYYY-MM-DD HH:MM'), and null means not a repeat.
+//   "every!" (in any language) counts from the completion date (now); without "!" it counts from the planned date, but not into the past: it steps until the date is no later than today.
+// The rules that were chosen (do not guess when editing):
+// - a weekday by word (Russian "on Friday", "next fri") is the nearest after today, and today does not count;
+// - "every Tuesday" on a Tuesday means the first time is today; if the time has passed, the next time;
+// - a time without a date (Russian "at 10") is today, and if the time has passed, tomorrow;
+// - a date without a year (Russian "31 oct", "21.10") is this year, and if it has passed, next year;
+// - day abbreviations (Russian mon, English fri) only after a preposition or "every": "sun cream" is not a date;
+// - parts of the day: morning 09:00, day 13:00, evening 19:00, night 22:00; Russian "at 8 in the evening" is 20:00, "at 2 at night" is 02:00.
 'use strict';
 
 const LET = '[\\p{L}\\p{N}]';
@@ -74,7 +74,7 @@ const PART = {
   noon: 'в полдень|полдень|опівдні|(?:at )?noon|midday|mittags',
   midnight: 'в полночь|полночь|опівночі|(?:at )?midnight|mitternacht',
 };
-// «в 8 вечера», «о 7 ранку» — только после числа
+// Russian "at 8 in the evening" and Ukrainian "at 7 in the morning": only after a number
 const MOD = { morning: 'утра|ранку', day: 'дня', evening: 'вечера|вечора', night: 'ночи|ночі' };
 const PART_TIME = { morning: 9, day: 13, evening: 19, night: 22, noon: 12, midnight: 0 };
 
@@ -86,7 +86,7 @@ const numOf = s => { if (s == null) return 1; const t = lc(s); return /^\d+$/.te
 const unitOf = s => { for (const [k, v] of Object.entries(UNIT)) if (new RegExp(`^(?:${v})$`, 'iu').test(s)) return k; return null; };
 const partOf = s => { for (const [k, v] of [...Object.entries(PART), ...Object.entries(MOD)]) if (new RegExp(`^(?:${v})$`, 'iu').test(lc(s))) return k; return null; };
 
-// даты — дни от эпохи (UTC), чтобы переход на зимнее время не сдвигал сутки
+// dates are days since the epoch (UTC), so a switch to winter time does not shift the day
 const D = (y, m, d) => Date.UTC(y, m, d) / 864e5;
 const ymd = n => { const t = new Date(n * 864e5); return [t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate()]; };
 const wday = n => new Date(n * 864e5).getUTCDay();
@@ -99,33 +99,33 @@ const nowOf = now => { const t = now instanceof Date ? now : new Date(now == nul
 const yearFix = (y, m, d, today) => { if (y != null) return valid(y, m, d) ? D(y, m, d) : null; const [ty] = ymd(today); if (!valid(ty, m, d) && !(m === 1 && d === 29)) return null; let n = clamp(ty, m, d); if (n < today) n = clamp(ty + 1, m, d); return n; };
 const year4 = s => s == null ? null : (s.length === 2 ? 2000 + +s : +s);
 
-// --- повтор: правило из текста ---
+// --- repeat: a rule from the text ---
 const tailDom = `(?:\\s+(?:on\\s+the\\s+|on\\s+|the\\s+|am\\s+)?${DOM})?`;
 const R_REPEAT = [
-  // каждый будний день, по будням, every weekday
+  // every weekday (in Russian "every working day", "on weekdays"), and the English "every weekday"
   { re: w(`(?:${EVERY})(!)?\\s+(?:будний|рабочий|будній|робочий)\\s+день|(?:${EVERY})(!)?\\s+(?:weekday|workday)|по\\s+будням|по\\s+(?:буднях|робочих\\s+днях)|в\\s+будни|у\\s+будні|weekdays`),
     rule: m => ({ unit: 'week', n: 1, days: [1, 2, 3, 4, 5], bang: !!(m[1] || m[2]) }) },
-  // каждые 2 недели, каждый месяц 1 числа, every other week, every 3 days
-  // число после единицы — день месяца только у «месяца»: «каждую неделю 3 отчёта» — повтор, «3 отчёта» в названии
+  // Russian "every 2 weeks", "every month on the 1st", and English "every other week", "every 3 days"
+  // a number after the unit is a day of the month only for "month": the Russian "every week 3 reports" is a repeat, and "3 reports" belongs to the title
   { re: w(`(?:${EVERY})(!)?\\s+(?:(${NUM})(?:-?(?:й|ю|е))?\\s+)?(${UNIT.month})`) + tailDom,
     rule: m => { const r = { unit: 'month', n: numOf(m[2]), bang: !!m[1] }; if (m[4]) r.dom = +m[4]; return r; } },
   { re: w(`(?:${EVERY})(!)?\\s+(?:(${NUM})(?:-?(?:й|ю|е))?\\s+)?(${UNIT.day}|${UNIT.week}|${UNIT.year})`),
     rule: m => ({ unit: unitOf(m[3]), n: numOf(m[2]), bang: !!m[1] }) },
-  // каждый пн и пт, every mon, wed, fri
+  // Russian "every Mon and Fri", and English "every mon, wed, fri"
   { re: w(`(?:${EVERY})(!)?\\s+(?:${WD_ANY})(?:\\s*(?:,|и|і|та|and|und)\\s*(?:${WD_ANY}))*`),
     rule: m => { const days = []; for (const t of m[0].replace(/^\S+\s+/, '').split(/\s*(?:,|\sи\s|\sі\s|\sта\s|\sand\s|\sund\s)\s*/u)) { const i = wdOf(t.trim()); if (i >= 0 && !days.includes(i)) days.push(i); } return { unit: 'week', n: 1, days: days.sort(), bang: !!m[1] }; } },
-  // каждое 31 октября, every oct 31 — раз в год
+  // Russian "every 31 October", and English "every oct 31": once a year
   { re: w(`(?:${EVERY})(!)?\\s+(?:(\\d{1,2})(?:-?(?:го|е|ое|th|st|nd|rd|\\.))?\\s+(${MONTH})\\.?|(${MONTH})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?)`),
     rule: m => { const mo = monOf(m[3] || m[4]); const d = +(m[2] || m[5]); return valid(2024, mo, d) ? { unit: 'year', n: 1, month: mo, mday: d, bang: !!m[1] } : null; } },
-  // каждое 15 число, every 15th
+  // Russian "every 15th day of the month", and English "every 15th"
   { re: w(`(?:${EVERY})(!)?\\s+(\\d{1,2})(?:-?(?:го|е|ое|ого|th|st|nd|rd))?(?:\\s+(?:числа|число))`) + `|` + w(`(?:${EVERY})(!)?\\s+(\\d{1,2})(?:-?(?:го|е|ое|ого|th|st|nd|rd))`),
     rule: m => { const d = +(m[2] || m[4]); return d >= 1 && d <= 31 ? { unit: 'month', n: 1, dom: d, bang: !!(m[1] || m[3]) } : null; } },
-  // ежедневно, щотижня, monthly on the 1st
+  // Russian "daily", Ukrainian "weekly", and English "monthly on the 1st"
   { re: w('(ежемесячно|щомісяця|monthly|monatlich)(!)?') + tailDom,
     rule: m => { const r = { unit: 'month', n: 1, bang: !!m[2] }; if (m[3]) r.dom = +m[3]; return r; } },
   { re: w('(ежедневно|щодня|щоденно|daily|täglich|еженедельно|щотижня|weekly|wöchentlich|ежегодно|щороку|yearly|annually|jährlich)(!)?'),
     rule: m => { const t = lc(m[1]); const u = /^(ежед|щод|daily|tägl)/.test(t) ? 'day' : /^(еженед|щотиж|weekly|wöch)/.test(t) ? 'week' : 'year'; return { unit: u, n: 1, bang: !!m[2] }; } },
-  // по понедельникам, по понеділках
+  // Russian and Ukrainian "on Mondays"
   { re: w(`по\\s+(?:${WD_FULL.join('|')})`),
     rule: m => { const i = wdOf(m[0].replace(/^по\s+/u, '')); return i >= 0 ? { unit: 'week', n: 1, days: [i], bang: false } : null; } },
 ];
@@ -137,12 +137,12 @@ function ruleOf(repeat) {
     const m = s.match(r);
     if (m) { const rule = p.rule(m); if (rule) return rule; }
   }
-  // «каждый день!» (t1672): знак после всей фразы — тот же повтор от даты выполнения.
+  // Russian "every day!" (t1672): the mark after the whole phrase is the same repeat counted from the completion date.
   if (s.endsWith('!') && !s.endsWith('!!')) { const rule = ruleOf(s.slice(0, -1)); if (rule) return { ...rule, bang: true }; }
   return null;
 }
 
-// первое число по правилу не раньше day; at — минуты времени или null, minNow — минуты «сейчас», если day — сегодня
+// the first date by the rule no earlier than day; at is the time in minutes or null, and minNow is the minutes of "now" if day is today
 function firstOf(rule, day, at, minNow) {
   let c;
   if (rule.unit === 'day' || (rule.unit === 'week' && !rule.days) || (rule.unit === 'month' && !rule.dom) || (rule.unit === 'year' && rule.month == null)) c = day;
@@ -186,7 +186,7 @@ function next(repeat, from, opts = {}) {
   return fmt(c) + fm[4];
 }
 
-// --- разбор строки ---
+// --- parsing a string ---
 function parse(text, opts = {}) {
   const src = String(text == null ? '' : text);
   const { day: today, min: minNow } = nowOf(opts.now);
@@ -200,11 +200,11 @@ function parse(text, opts = {}) {
     if (st.rule) return false;
     const rule = p.rule(m);
     if (!rule) return false;
-    // «каждый день!» — знак после всей фразы повтора значит то же, что «каждый! день» (t1672); take() берёт m[0] вместе со знаком.
+    // Russian "every day!": the mark after the whole repeat phrase means the same as "every! day" (t1672); take() takes m[0] together with the mark.
     if (src[m.index + m[0].length] === '!') { m[0] += '!'; rule.bang = true; }
     st.rule = rule; st.repeat = m[0].trim(); return true;
   } });
-  // «через 3 дня», «in 2 weeks», «через 2 часа», «in 30 min»
+  // Russian "in 3 days", English "in 2 weeks", Russian "in 2 hours", English "in 30 min"
   P.push({ re: re(w(`(?:через|in)\\s+(?:(${NUM})\\s+)?(${UNIT_ANY})`)), fn: m => {
     if (st.day != null) return false;
     const n = numOf(m[1]), u = unitOf(m[2]);
@@ -219,29 +219,29 @@ function parse(text, opts = {}) {
   } });
   // 2026-10-21
   P.push({ re: re(w('(\\d{4})-(\\d{2})-(\\d{2})')), fn: m => { if (st.day != null || !valid(+m[1], m[2] - 1, +m[3])) return false; st.day = D(+m[1], m[2] - 1, +m[3]); return true; } });
-  // 21.10, 21.10.2027, 21.10.27 — по две цифры, иначе «версия 1.10» стала бы датой
+  // 21.10, 21.10.2027, 21.10.27, with two digits, otherwise the Russian "version 1.10" would become a date
   P.push({ re: re(`(?<![\\p{L}\\p{N}.:])(\\d{2})\\.(\\d{2})(?:\\.(\\d{4}|\\d{2}))?(?![\\p{L}\\p{N}:]|\\.\\d)`), fn: m => {
     if (st.day != null) return false; const n = yearFix(year4(m[3]), m[2] - 1, +m[1], today); if (n == null) return false; st.day = n; return true; } });
-  // 31 окт, 15 листопада 2027, 1st of may
+  // Russian "31 oct", Ukrainian "15 November 2027", and English "1st of may"
   P.push({ re: re(w(`(?:(?:на|в|у|on|am)\\s+)?(\\d{1,2})(?:-?(?:го|е|ого|st|nd|rd|th|\\.))?\\s+(?:of\\s+)?(${MONTH})\\.?(?:\\s+(\\d{4}))?`)), fn: m => {
     if (st.day != null) return false; const n = yearFix(m[3] ? +m[3] : null, monOf(m[2]), +m[1], today); if (n == null) return false; st.day = n; return true; } });
   // oct 31, October 31st, 2027
   P.push({ re: re(w(`(?:on\\s+)?(${MONTH})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?`)), fn: m => {
     if (st.day != null) return false; const n = yearFix(m[3] ? +m[3] : null, monOf(m[1]), +m[2], today); if (n == null) return false; st.day = n; return true; } });
-  // послезавтра, завтра, сегодня
+  // Russian "the day after tomorrow", "tomorrow", "today"
   const REL = [['послезавтра|післязавтра|(?:the\\s+)?day\\s+after\\s+tomorrow|übermorgen', 2], ['завтра|tomorrow|tmrw|morgen', 1], ['сегодня|сьогодні|today|heute', 0]];
   for (const [alt, n] of REL) P.push({ re: re(w(alt)), fn: () => { if (st.day != null) return false; st.day = today + n; return true; } });
-  // на следующей неделе → понедельник, в следующем месяце → 1 число, выходные → суббота, конец месяца
+  // Russian "next week" gives Monday, "next month" gives the 1st, "the weekend" gives Saturday, and "end of month"
   P.push({ re: re(w('на\\s+следующей\\s+неделе|на\\s+наступному\\s+тижні|наступного\\s+тижня|next\\s+week|nächste\\s+woche')), fn: () => { if (st.day != null) return false; st.day = today + 7 - ((wday(today) + 6) % 7); return true; } });
   P.push({ re: re(w('в\\s+следующем\\s+месяце|наступного\\s+місяця|у\\s+наступному\\s+місяці|next\\s+month|nächsten\\s+monat')), fn: () => { if (st.day != null) return false; const [y, mo] = ymd(today); st.day = clamp(y, mo + 1, 1); return true; } });
   P.push({ re: re(w('(?:в\\s+|на\\s+)?(?:выходные|выходных)|(?:у\\s+|на\\s+)?(?:вихідні|вихідних)|(?:this\\s+|on\\s+the\\s+)?weekend|am\\s+wochenende')), fn: () => { if (st.day != null) return false; let c = today; while (wday(c) !== 6) c++; st.day = c; return true; } });
   P.push({ re: re(w('в\\s+конце\\s+месяца|в\\s+кінці\\s+місяця|наприкінці\\s+місяця|(?:at\\s+the\\s+)?end\\s+of\\s+(?:the\\s+)?month')), fn: () => { if (st.day != null) return false; const [y, mo] = ymd(today); st.day = D(y, mo, dim(y, mo)); return true; } });
-  // день недели: «в пятницу», «у п'ятницю», «next fri», «понедельник»
+  // a weekday: Russian "on Friday", Ukrainian "on Friday", English "next fri", Russian "Monday"
   const PRE = `(?:в\\s+следующ(?:ий|ую|ее)|в\\s+эт(?:от|у|о)|следующ(?:ий|ую|ее)|у\\s+наступн(?:ий|у|е)|наступн(?:ий|у|ого|ої)|в|во|у|на|next|this|on|am|nächsten?)`;
   P.push({ re: re(w(`(?:${PRE}\\s+)?(?:${WD_FULL.join('|')})|${PRE}\\s+(?:${WD_ABBR.join('|')})`)), fn: m => {
     if (st.day != null) return false; const i = wdOf(m[0].split(/\s+/).pop()); if (i < 0) return false;
     let c = today + 1; while (wday(c) !== i) c++; st.day = c; return true; } });
-  // время: «в 10», «в 10:30», «в 8 вечера», «о 9», «at 5pm», «um 10 Uhr»
+  // a time: Russian "at 10", "at 10:30", "at 8 in the evening", Ukrainian "at 9", English "at 5pm", German "um 10 Uhr"
   const setTime = (h, mi, ap, part) => {
     h = +h; mi = mi == null ? 0 : +mi;
     if (ap) { const pm = /^p/i.test(ap); if (h < 1 || h > 12) return false; h = (h % 12) + (pm ? 12 : 0); }
@@ -264,7 +264,7 @@ function parse(text, opts = {}) {
     }
   }
 
-  // время по части дня
+  // a time by part of the day
   if (st.part) {
     if (st.hasTime) {
       const h = Math.floor(st.at / 60);

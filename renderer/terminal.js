@@ -1,9 +1,9 @@
 // @ts-nocheck
-// Один терминал на странице окна проекта — по одному на вкладку. Сам терминал живёт в демоне, страница только показывает его и передаёт клавиши.
-// Настройки — как у терминала в Орке Termius (orca-data.json), цвета — termius-dark.yaml. Вид одобрен 03.10 (журнал 16:50).
-// Клавиши копирования и вставки — как в Орке (разбор её кода — журнал 16:12).
+// One terminal on the project window page, one per tab. The terminal itself lives in the daemon; the page only shows it and passes the keys on.
+// Settings are as in the Orca terminal "Termius" (orca-data.json), colours are from termius-dark.yaml. The look was approved on 03.10 (journal 16:50).
+// Copy and paste keys are as in Orca (the analysis of its code is in journal 16:12).
 
-// Фон — --term макета Termius Dark (#11142A, ui-kermach.css), а не --bg окна #141729 из termius-dark.yaml (t693).
+// The background is --term of the Termius Dark layout (#11142A, ui-kermach.css), not the window --bg #141729 from termius-dark.yaml (t693).
 const THEME = {
   background: '#11142A',
   foreground: '#21B568',
@@ -28,26 +28,26 @@ const THEME = {
 
 const FONT = '100 17px "Kermach Mono"';
 
-/**
- * Шрифт — один раз, до первого терминала: xterm меряет ширину буквы при открытии.
- * @returns {Promise<boolean>} шрифт из папки загрузился
- */
 let fontReady = null;
+/**
+ * The font loads once, before the first terminal: xterm measures the letter width when it opens.
+ * @returns {Promise<boolean>} the font from the folder loaded
+ */
 function loadTerminalFont() {
   if (!fontReady) fontReady = document.fonts.load(FONT).then(() => document.fonts.check(FONT), () => false);
   return fontReady;
 }
 
-/**
- * Текст для программы из путей брошенных файлов — как в Орке на Windows (t62, ref\orca-out: pane-helpers, Yg в терминале):
- * путь только из [a-zA-Z0-9_./@:\-] — как есть, иначе в двойных кавычках; после пути пробел. Картинка с путём без знаков оболочки —
- * без кавычек, в скобках вставки: так Claude Code прикрепляет её, а не пишет путь текстом. Enter не добавляется.
- * @param {string[]} paths
- */
 const DROP_IMAGE = /\.(png|jpe?g|gif|svg|webp|bmp|ico)$/i;
-/** Тип данных перетаскивания с полными путями (JSON-массив строк) — строки панели «Файлы» (t1147). */
+/** Drag data type with full paths (a JSON array of strings): rows of the "Files" panel (t1147). */
 const DRAG_PATHS = 'application/x-kermach-paths';
 const DROP_SHELL = /["'`$;&|<>(){}[\]*?!#^%\x00-\x1f\x7f]/;
+/**
+ * The text for the program built from the paths of dropped files, as in Orca on Windows (t62, ref\orca-out: pane-helpers, Yg in the terminal):
+ * a path made only of [a-zA-Z0-9_./@:\-] goes as is, otherwise in double quotes; a space follows the path. An image whose path has no shell characters
+ * goes without quotes, inside the paste brackets: that is how Claude Code attaches it instead of writing the path as text. No Enter is added.
+ * @param {string[]} paths
+ */
 function dropText(paths) {
   const isImage = (p) => p !== undefined && DROP_IMAGE.test(p) && !DROP_SHELL.test(p);
   return paths.map((p, i) => {
@@ -57,29 +57,30 @@ function dropText(paths) {
   }).join('');
 }
 
-/**
- * Ссылки в строке экрана (t58, t162): адрес http(s); полный путь Windows (X:\… или X:/…); путь от папки проекта (src\a.js, ./a.js, src/a.js);
- * путь с пробелами — только в двойных кавычках. Хвост :строка[:столбец] остаётся в тексте ссылки — его отбрасывает главный процесс.
- * Голое имя документа (ОТЧЁТ.md, заметка.txt — t326; без косой черты) — ссылка только при включённом плагине «Markdown» (t220, bareOk): остальное окно такого не знает.
- * Знаки препинания в конце (точка, запятая, скобка…) — не часть ссылки. Строки, перенесённые терминалом (isWrapped), склеиваются,
- * как в Орке: длинный путь или адрес на двух строках экрана — одна ссылка.
- * Путь «слово/слово» без расширения (src/main) — maybe: ссылка, только если он есть на диске (dirOk, t1209); «и/или» и «10/21» такого пути не имеют.
- * @param {any} term @param {number} y @param {boolean} [bareOk] @param {boolean} [dirOk]
- * @returns {{ text: string, bare?: boolean, maybe?: boolean, range: { start: { x: number, y: number }, end: { x: number, y: number } } }[]}
- */
+// The regular expression for links; the rules are described at findLinks below.
 const LINK_RE = /https?:\/\/[^\s"'<>`]+|"((?:[a-zA-Z]:)?[^"\s][^"\r\n]*[\\/][^"\r\n]*)"|[a-zA-Z]:[\\/][^\s"'<>|*?]+|(?:\.{1,2}[\\/]|[\p{L}\p{N}_.-]+[\\/])[^\s"'<>|*?]+|[\p{L}\p{N}_.-]+\.(?:md|MD|markdown|txt|TXT)(?::\d+){0,2}/gu;
 /**
- * macOS (t222-Б): полный путь — от корня (/Users/…): без этой первой альтернативы /Users/x стал бы ссылкой Users/x от папки проекта.
- * Слева от / не буква и не ~ (~/x — не папка проекта, как ~\ на Windows). Ссылку открывает Cmd+щелчок, а не Ctrl+щелчок:
- * Ctrl+щелчок на macOS — правая кнопка. Окно в песочнице, process нет — система по navigator.platform.
+ * macOS (t222-B): a full path starts at the root (/Users/...): without this first alternative /Users/x would become the link Users/x relative to the project folder.
+ * To the left of / there is no letter and no ~ (~/x is not a project folder, like ~\ on Windows). A link opens with Cmd+click, not Ctrl+click:
+ * Ctrl+click on macOS is the right button. The window is sandboxed and has no process, so the system comes from navigator.platform.
  */
 const MAC = /Mac/.test(navigator.platform);
 const WIN = /Win/.test(navigator.platform);
 const LINKS = MAC ? new RegExp(String.raw`(?<![~\p{L}\p{N}_.-])\/[^\s"'<>|*?]+|` + LINK_RE.source, 'gu') : LINK_RE;
-/** Не больше стольких строк экрана в одной склейке: длиннее путей и адресов не бывает, а провайдер зовётся на каждое движение мыши. */
+/** At most this many screen rows in one join: paths and addresses are never longer, and the provider is called on every mouse move. */
 const LINK_ROWS = 20;
-// Отчёт мыши для программы в режиме мыши: X10 (ESC [ M и три байта) или SGR (ESC [ < кнопка;x;y M/m) — как HK у Орки.
+// A mouse report for a program in mouse mode: X10 (ESC [ M and three bytes) or SGR (ESC [ < button;x;y M/m), as HK in Orca.
 const MOUSE_REPORT = /^\x1b\[M[\s\S]{3}$|^\x1b\[<\d+;\d+;\d+[Mm]$/;
+/**
+ * Links in a screen row (t58, t162): an http(s) address; a full Windows path (X:\... or X:/...); a path from the project folder (src\a.js, ./a.js, src/a.js);
+ * a path with spaces only in double quotes. The :line[:column] tail stays in the link text; the main process strips it.
+ * A bare document name (REPORT.md, note.txt, t326; no slash) is a link only when the "Markdown" plugin is on (t220, bareOk): the rest of the window knows nothing of such names.
+ * Trailing punctuation (dot, comma, bracket...) is not part of the link. Rows wrapped by the terminal (isWrapped) are joined,
+ * as in Orca: a long path or address on two screen rows is one link.
+ * A "word/word" path without an extension (src/main) is "maybe": a link only if it exists on disk (dirOk, t1209); "and/or" and "10/21" are not such paths.
+ * @param {any} term @param {number} y @param {boolean} [bareOk] @param {boolean} [dirOk]
+ * @returns {{ text: string, bare?: boolean, maybe?: boolean, range: { start: { x: number, y: number }, end: { x: number, y: number } } }[]}
+ */
 function findLinks(term, y, bareOk = false, dirOk = false) {
   const { text, from, to } = rowsOf(term, y);
   const links = [];
@@ -87,15 +88,15 @@ function findLinks(term, y, bareOk = false, dirOk = false) {
     let start = m.index;
     let link = m[0];
     if (m[1]) { start += 1; link = m[1]; } else link = link.replace(/[.,;:!?)\]}>]+$/, '');
-    // Хвост чужого адреса (ftp://host/a, file:///…) и середина слова (ftp: — не диск p:) — не путь.
+    // The tail of another address (ftp://host/a, file:///...) and the middle of a word (ftp: is not drive p:) are not a path.
     if (!link || (!m[1] && /(?:[a-z][a-z0-9+.-]*:\/*|[\p{L}\p{N}])$/iu.test(text.slice(0, start)))) continue;
-    // Путь от папки проекта без ./ и без диска (слово/слово) — ссылка, только если у последнего звена есть расширение, он кончается косой
-    // или в нём есть обратная косая (docs\inner — папка Windows): «и/или», «чтение/запись», «10/21» — не ссылки (t1203, d128).
-    // Папка без расширения и с прямой косой (src/main) без косой в конце — «кандидат» (t1209, d387): ссылкой станет, если такой путь есть на диске
-    // (спрашивает главный процесс, как у голого имени). Без dirOk (поиск под мышью, щелчок решается сразу) — не ссылка.
+    // A path from the project folder without ./ and without a drive (word/word) is a link only if its last part has an extension, it ends with a slash,
+    // or it contains a backslash (docs\inner is a Windows folder): "and/or", "read/write", "10/21" are not links (t1203, d128).
+    // A folder without an extension, with a forward slash and no trailing slash (src/main) is a "candidate" (t1209, d387): it becomes a link if such a path exists on disk
+    // (the main process is asked, as for a bare name). Without dirOk (the hover search, where a click is decided at once) it is not a link.
     const maybe = !m[1] && !/^(?:https?:|[a-zA-Z]:|\.{1,2}[\\/])/i.test(link) && !(MAC && link[0] === '/') && /[\\/]/.test(link.replace(/(?::\d+){1,2}$/, '')) && !link.includes('\\') && !/(?:\/|[^/]\.[\p{L}\p{N}]+(?::\d+){0,2})$/u.test(link);
     if (maybe && !dirOk) continue;
-    // Голое имя .md: без косой, без диска и не адрес. Без плагина «Markdown» не ссылка.
+    // A bare document name: no slash, no drive, not an address. Without the "Markdown" plugin it is not a link.
     const bare = !m[1] && !/[\\/:]/.test(link.replace(/(?::\d+){1,2}$/, ''));
     if (bare && !bareOk) continue;
     const range = { start: from[start], end: to[start + link.length - 1] };
@@ -105,7 +106,7 @@ function findLinks(term, y, bareOk = false, dirOk = false) {
 }
 
 /**
- * Картинки «[Image #N]» Claude Code в строке экрана (t1148) — по той же склейке строк, что и ссылки.
+ * Claude Code "[Image #N]" pictures in a screen row (t1148), found over the same row join as links.
  * @param {any} term @param {number} y
  * @returns {{ text: string, n: number, range: { start: { x: number, y: number }, end: { x: number, y: number } } }[]}
  */
@@ -120,14 +121,14 @@ function findImages(term, y) {
   return out;
 }
 
-/** Текст склейки перенесённых строк вокруг строки y и клетка каждой его буквы (from, to — 1-based, как range у xterm). @param {any} term @param {number} y */
+/** The text of the join of wrapped rows around row y, and the cell of each of its letters (from, to are 1-based, like range in xterm). @param {any} term @param {number} y */
 function rowsOf(term, y) {
   const buf = term.buffer.active;
   let top = y - 1;
   while (top > 0 && y - top < LINK_ROWS && buf.getLine(top)?.isWrapped) top--;
   let bottom = y - 1;
   while (bottom - top + 1 < LINK_ROWS && buf.getLine(bottom + 1)?.isWrapped) bottom++;
-  // Текст склейки и клетка каждой его буквы: широкий знак занимает две клетки, поэтому номер буквы ≠ номер клетки.
+  // The joined text and the cell of each of its letters: a wide character takes two cells, so the letter index is not the cell index.
   let text = '';
   const from = [];
   const to = [];
@@ -137,10 +138,10 @@ function rowsOf(term, y) {
     for (let x = 0; x < term.cols; x++) {
       const cell = line.getCell(x);
       if (!cell || cell.getWidth() === 0) continue;
-      // Широкий знак не влез в конец строки — терминал оставил там пустую клетку и перенёс знак: это не пробел.
+      // A wide character did not fit at the end of the row: the terminal left an empty cell there and moved the character on. That cell is not a space.
       if (r < bottom && x === term.cols - 1 && !cell.getChars() && buf.getLine(r + 1)?.getCell(0)?.getWidth() === 2) continue;
       const ch = cell.getChars() || ' ';
-      // По единицам UTF-16, а не по знакам: m.index ниже считается так же (у эмодзи их две).
+      // By UTF-16 units, not by characters: m.index below counts the same way (an emoji has two).
       for (let k = 0; k < ch.length; k++) { from.push({ x: x + 1, y: r + 1 }); to.push({ x: x + cell.getWidth(), y: r + 1 }); }
       text += ch;
     }
@@ -148,7 +149,7 @@ function rowsOf(term, y) {
   return { text, from, to };
 }
 
-/** Есть ли документ с таким голым именем в папке проекта (t220): ответ главного процесса, на 3 с в памяти. @type {Map<string, { at: number, ok: Promise<boolean> }>} */
+/** Whether a document with this bare name exists in the project folder (t220): the main process answer, cached for 3 s. @type {Map<string, { at: number, ok: Promise<boolean> }>} */
 const docSeen = new Map();
 const DOC_TTL = 3000;
 /** @param {string} name @returns {Promise<boolean>} */
@@ -163,7 +164,7 @@ function docExists(name) {
   return ok;
 }
 
-/** Есть ли на диске путь «слово/слово» от папки проекта (t1209): ответ главного процесса, на 3 с в памяти, как у docExists. @type {Map<string, { at: number, ok: Promise<boolean> }>} */
+/** Whether a "word/word" path from the project folder exists on disk (t1209): the main process answer, cached for 3 s, as for docExists. @type {Map<string, { at: number, ok: Promise<boolean> }>} */
 const pathSeen = new Map();
 /** @param {string} target @returns {Promise<boolean>} */
 function pathExists(target) {
@@ -177,7 +178,7 @@ function pathExists(target) {
   return ok;
 }
 
-/** Настройки xterm окна — одни для вкладки и для замера места (t277). @param {number} fontSize */
+/** The window's xterm options, the same for a tab and for measuring the area (t277). @param {number} fontSize */
 const termOptions = (fontSize) => ({
   fontFamily: '"Kermach Mono"',
   fontSize,
@@ -188,19 +189,19 @@ const termOptions = (fontSize) => ({
   cursorBlink: true,
   scrollback: 5000,
   allowProposedApi: true,
-  // Строку с курсором тоже переносить при смене ширины (t448): conpty переносит свой экран сам и ничего не перерисовывает.
-  // Без этого xterm обрезал приглашение PowerShell по краю, а набранное ложилось поверх обрезка (spikes\t448-reflow\probe.js).
+  // Reflow the cursor row too when the width changes (t448): conpty reflows its own screen and redraws nothing.
+  // Without this xterm cut the PowerShell prompt at the edge, and what was typed landed over the cut-off part (spikes\t448-reflow\probe.js).
   reflowCursorLine: true,
-  // Схема плагина «Темы» (t257, renderer\theme.js); нет плагина — THEME, Termius dark.
+  // The scheme of the "Themes" plugin (t257, renderer\theme.js); with no plugin, THEME, Termius dark.
   theme: (window.Theme && window.Theme.terminal()) || THEME,
   minimumContrastRatio: contrastOf((window.Theme && window.Theme.terminal()) || THEME),
 });
 
 /**
- * Наименьший контраст текста к фону ячейки (t1145): 4.5 у светлого фона терминала, 1 (xterm цвета не трогает) у тёмного.
- * Claude Code с темой dark-ansi рисует полосу сообщения человека фоном brightBlack и текстом brightWhite (spikes\t1145-contrast\pty-raw.txt);
- * в светлой палитре это серое на сером (GitHub Light: 2.1). Светлота — по фону палитры, как в Орке (ближе к белому, чем к чёрному),
- * а не по kind: у схемы из папки пользователя kind может не быть. Тёмные схемы не меняются (в Орке у них 3).
+ * The minimum contrast of text against the cell background (t1145): 4.5 for a light terminal background, 1 (xterm leaves colours alone) for a dark one.
+ * Claude Code with the dark-ansi theme draws the person's message bar with a brightBlack background and brightWhite text (spikes\t1145-contrast\pty-raw.txt);
+ * in a light palette that is grey on grey (GitHub Light: 2.1). Lightness comes from the palette background, as in Orca (closer to white than to black),
+ * not from kind: a scheme from the user's folder may have no kind. Dark schemes are unchanged (in Orca they get 3).
  * @param {{ background?: string }} theme @returns {number}
  */
 function contrastOf(theme) {
@@ -215,9 +216,9 @@ function contrastOf(theme) {
 }
 
 /**
- * Размер терминала в месте host (#panes), пока в окне нет ни одной вкладки-терминала (t277): демон рождает терминал этим размером,
- * а не 80×24. Считает сам xterm: временный терминал с теми же настройками и рендером (webgl, если загрузился), что у вкладки,
- * в таком же .pane, размер — fitAddon.proposeDimensions(), как при подгонке. Место ещё 0×0 — null (тогда 80×24, как раньше).
+ * The terminal size for the area host (#panes) while the window has no terminal tab yet (t277): the daemon creates the terminal at this size,
+ * not at 80x24. xterm itself counts it: a temporary terminal with the same options and renderer as a tab (webgl, if it loaded),
+ * in the same .pane; the size is fitAddon.proposeDimensions(), as when fitting. If the area is still 0x0, null (then 80x24, as before).
  * @param {HTMLElement} host @param {number} fontSize @returns {{ cols: number, rows: number } | null}
  */
 function measureTerminal(host, fontSize) {
@@ -232,7 +233,7 @@ function measureTerminal(host, fontSize) {
     const fitAddon = new FitAddon.FitAddon();
     term.loadAddon(fitAddon);
     term.open(pane);
-    try { const gl = new WebglAddon.WebglAddon(); term.loadAddon(gl); ctx = glContext(gl); } catch (e) { /* как у вкладки: остаётся DOM */ }
+    try { const gl = new WebglAddon.WebglAddon(); term.loadAddon(gl); ctx = glContext(gl); } catch (e) { /* as for a tab: the DOM renderer stays */ }
     const d = fitAddon.proposeDimensions();
     return d && Number.isFinite(d.cols) && Number.isFinite(d.rows) ? { cols: d.cols, rows: d.rows } : null;
   } catch (e) {
@@ -245,8 +246,8 @@ function measureTerminal(host, fontSize) {
 }
 
 /**
- * Сколько клеток ряда y занято до переноса: вся ширина, кроме случая «широкий знак не влез и ушёл в следующий ряд» (как у Орки).
- * @param {any} b буфер xterm @param {number} y @param {number} cols
+ * How many cells of row y are used before the wrap: the full width, except when a wide character did not fit and went to the next row (as in Orca).
+ * @param {any} b xterm buffer @param {number} y @param {number} cols
  */
 function rowCells(b, y, cols) {
   const last = b.getLine(y) && b.getLine(y).getCell(cols - 1);
@@ -255,18 +256,18 @@ function rowCells(b, y, cols) {
 }
 
 /**
- * Сменить размер и вернуть курсор на прежнее место в длинной строке (t451). xterm до переноса прижимает курсор к новой ширине,
- * и после сужения он стоял у правого края, а не после «>». conpty переносит строку вместе с курсором и знает верное место.
- * Курсор ставит ESC[ряд;колонкаH в xterm, в программу ничего не уходит. Альтернативный экран не переносится, в режиме DECOM ряд считается
- * от области прокрутки — там не трогаем. Проба — spikes\t451-cursor\probe.js. Такая же функция — в экране демона (daemon.js).
- * Всё — в колбэке пустой записи (t465): xterm разбирает write не сразу, и курсор, снятый до разбора пришедшего вывода,
- * ставился туда, где он был до этого вывода. Проба — spikes\t465-cursor\probe-race.js.
- * Смена высоты на Windows — keepBottom (t1181). Смена ширины, одной или вместе с высотой (угол окна, t1851): ConPTY строки видимого экрана
- * по новой ширине не переносит и сразу рисует экран заново, а xterm переносил длинные ряды (линии, строку состояния) — лишние ряды
- * выталкивали верх экрана в историю, и после перерисовки строки ответа Claude Code стояли дважды. Поэтому видимые ряды
- * обрезаются по новой ширине и теряют признак переноса (их всё равно перерисуют), история переносится как обычно, высота — keepBottom.
- * Только когда под курсором есть нарисованные ряды, как в keepBottom; иначе прежний путь. Проба — spikes\t1851-both.
- * @param {any} term @param {() => void} resize @param {() => ({ cols: number, rows: number } | null)} [to] новый размер
+ * Resize and put the cursor back at its old place in a long line (t451). Before reflowing, xterm presses the cursor to the new width,
+ * and after narrowing it stood at the right edge instead of after the ">". conpty reflows the line together with the cursor and knows the right place.
+ * The cursor is set by ESC[row;columnH inside xterm; nothing goes to the program. The alternate screen is not reflowed, and in DECOM mode the row is counted
+ * from the scroll region, so it is left alone there. Probe: spikes\t451-cursor\probe.js. The same function exists in the daemon screen (daemon/next/infra/keep-cursor.ts).
+ * All of it runs in the callback of an empty write (t465): xterm parses a write not at once, and a cursor read before the incoming output was parsed
+ * was put where it stood before that output. Probe: spikes\t465-cursor\probe-race.js.
+ * A height change on Windows goes through keepBottom (t1181). A width change, alone or together with height (a window corner, t1851): ConPTY does not reflow the visible rows
+ * to the new width and redraws the screen at once, while xterm reflowed the long rows (lines, the status line); the extra rows
+ * pushed the top of the screen into history, and after the redraw the rows of the Claude Code answer stood twice. So the visible rows
+ * are cut to the new width and lose the wrapped flag (they are redrawn anyway), history is reflowed as usual, and the height goes through keepBottom.
+ * Only when there are drawn rows under the cursor, as in keepBottom; otherwise the old path. Probe: spikes\t1851-both.
+ * @param {any} term @param {() => void} resize @param {() => ({ cols: number, rows: number } | null)} [to] new size
  */
 function keepCursor(term, resize, to) {
   term.write('', () => keepCursorNow(term, resize, to));
@@ -290,7 +291,7 @@ function keepCursorNow(term, resize, to) {
         if (t.cols < term.cols) ln.replaceCells(t.cols, term.cols, fill);
       }
       keepBottom(term, resize);
-      // ConPTY после смены ширины прижимает текст к низу: внизу один пустой ряд, сверху — ряды из истории (t1851, шаг 100→120).
+      // After a width change ConPTY presses the text to the bottom: one empty row at the bottom, rows from history above (t1851, the step from 100 to 120 columns).
       let empty = 0;
       while (empty < term.rows - 1 && !buf.lines.get(buf.ybase + term.rows - 1 - empty).translateToString(true)) empty++;
       const k = Math.min(empty - 1, buf.ybase, term.rows - 2 - buf.y);
@@ -310,7 +311,7 @@ function keepCursorNow(term, resize, to) {
   while (row > 0 && b.getLine(row) && b.getLine(row).isWrapped) row--;
   let col = offset;
   while (col >= term.cols && b.getLine(row + 1) && b.getLine(row + 1).isWrapped) { col -= rowCells(b, row, term.cols); row++; }
-  // Курсор за концом строки (после хвоста из пробелов) — оставить, как поставил xterm.
+  // A cursor past the end of the line (after a tail of spaces) is left where xterm put it.
   if (col >= term.cols) return;
   const vy = row - b.baseY;
   if (vy < 0 || vy >= term.rows || (vy === b.cursorY && col === b.cursorX)) return;
@@ -318,14 +319,14 @@ function keepCursorNow(term, resize, to) {
 }
 
 /**
- * Смена высоты на Windows (t1181). ConPTY держит низ экрана: при сжатии верхние строки уходят в его историю, при росте возвращаются,
- * потом он стирает экран и рисует его заново с первого ряда. xterm так делает, только когда курсор на нижнем ряду; у Claude Code курсор
- * выше строки состояния, и xterm срезал строки под курсором и добавлял пустые снизу — перерисовка ложилась со сдвигом, строки
- * истории пропадали и повторялись. Поэтому на время смены курсор на нижний ряд, после — на прежнюю строку буфера.
- * Перерисовывает сама программа (Claude Code), ConPTY только принимает курсор терминала (ESC[6n). Под курсором пусто — обычная
- * оболочка, её никто не перерисует: смена как была, иначе короткий вывод cmd уходил бы в историю (spikes\t1181-resize\cmd-probe.js).
- * Курсор ставится прямо в буфере, а не записью ESC: перерисовка ConPTY может прийти раньше разбора записи. Проба — spikes\t1181-resize.
- * Такая же функция — в экране демона (daemon.js).
+ * A height change on Windows (t1181). ConPTY holds the bottom of the screen: on shrinking the top rows go into its history, on growing they come back,
+ * then it erases the screen and draws it again from the first row. xterm does the same only when the cursor is on the bottom row; in Claude Code the cursor is
+ * above the status line, and xterm cut the rows under the cursor and added empty ones at the bottom, so the redraw landed shifted and history
+ * rows vanished and repeated. So for the duration of the change the cursor goes to the bottom row, and afterwards back to its old buffer line.
+ * The program itself (Claude Code) redraws; ConPTY only takes the terminal cursor (ESC[6n). If it is empty under the cursor, it is a plain
+ * shell that nobody will redraw: the change is left as it was, otherwise short cmd output would go into history (spikes\t1181-resize\cmd-probe.js).
+ * The cursor is set directly in the buffer, not by writing ESC: the ConPTY redraw can arrive before the write is parsed. Probe: spikes\t1181-resize.
+ * The same function exists in the daemon screen (daemon/next/infra/keep-cursor.ts).
  * @param {any} term @param {() => void} resize
  */
 function keepBottom(term, resize) {
@@ -339,9 +340,9 @@ function keepBottom(term, resize) {
 }
 
 /**
- * Замер переключения вкладки по шагам (t1687). Дольше SLOW мс — строка в журнал: только так видно настоящие числа в окне человека.
- * Шаги до кадра меряются вокруг своего кода, «отрисовка» — от начала кадра до конца рисования xterm (в ней текстура букв),
- * «кадр» — от конца рисования до следующего кадра. Свёрнутое окно кадров не рисует: такое переключение не считается.
+ * Step-by-step timing of a tab switch (t1687). Longer than SLOW ms writes a journal line: that is the only way to see real numbers in a person's window.
+ * The steps before the frame are timed around their own code; "draw" runs from the start of the frame to the end of xterm drawing (the letter texture is built in it),
+ * "frame" runs from the end of drawing to the next frame. A minimised window draws no frames, so such a switch is not counted.
  */
 const KermachSwitch = (() => {
   const SLOW = 300;
@@ -350,7 +351,7 @@ const KermachSwitch = (() => {
   /** @type {(line: string) => void} */
   let log = () => {};
   const api = {
-    /** Последний законченный замер: мс и шаги. Читает проба. @type {{ ms: number, drawnMs: number, steps: Record<string, number> } | null} */
+    /** The last finished timing: ms and steps. Read by the probe. @type {{ ms: number, drawnMs: number, steps: Record<string, number> } | null} */
     last: null,
     /** @param {(line: string) => void} fn */
     setLog(fn) { log = fn; },
@@ -364,14 +365,14 @@ const KermachSwitch = (() => {
         requestAnimationFrame(() => { if (cur === c) api.end(c); });
       });
     },
-    /** Шаг с замером; замера нет — просто выполнить. @template T @param {string} name @param {() => T} fn @returns {T} */
+    /** A timed step; with no timing running, just run it. @template T @param {string} name @param {() => T} fn @returns {T} */
     step(name, fn) {
       const c = cur;
       if (!c || c.frame) return fn();
       const t = performance.now();
       try { return fn(); } finally { c.steps[name] = (c.steps[name] || 0) + performance.now() - t; }
     },
-    /** xterm закончил рисовать видимые строки. */
+    /** xterm finished drawing the visible rows. */
     drawn() { if (cur && cur.frame) cur.drawn = performance.now(); },
     /** @param {{ t0: number, steps: Record<string, number>, frame: number, drawn: number }} c */
     end(c) {
@@ -392,48 +393,48 @@ const KermachSwitch = (() => {
 })();
 /** @type {any} */ (window).KermachSwitch = KermachSwitch;
 
-/** Панели, у которых сейчас свой контекст WebGL (t1074); закрытые вкладки вычищаются при следующем createTerminal. @type {Set<HTMLElement>} */
+/** Panes that currently hold their own WebGL context (t1074); closed tabs are cleared out at the next createTerminal. @type {Set<HTMLElement>} */
 const glLive = new Set();
-/** Сколько новых вкладок без класса on получают WebGL сразу: запас до предела Chromium в 16 контекстов. */
+/** How many new tabs without the on class get WebGL at once: a margin below the Chromium limit of 16 contexts. */
 const GL_START = 8;
-/** Через сколько мс ушедшая в фон вкладка отдаёт WebGL (t1687). До предела в 16 контекстов так не дойти: это больше 50 переключений в секунду. */
+/** After how many ms a tab that went to the background gives up WebGL (t1687). The limit of 16 contexts cannot be reached this way: it would take more than 50 switches a second. */
 const GL_RELEASE_MS = 300;
-/** Клетка WebGL по размеру шрифта: { [px]: { width, height } }. По ней считает размер и вкладка на DOM-рендере (t1074). */
+/** WebGL cell by font size: { [px]: { width, height } }. A tab on the DOM renderer counts its size from it too (t1074). */
 const glCell = {};
 /**
- * Сброс текстуры букв WebGL у всех живых терминалов окна (t1225). Текстура у addon-webgl одна на все терминалы с теми же
- * настройками, а clearTextureAtlas очищает модель экрана только у того, кто сбросил: сброс у одного оставил бы соседям
- * координаты букв в уже стёртой текстуре. Поэтому — всегда у всех. Ключ — панель, значение — сброс её терминала.
+ * Reset of the WebGL letter texture in all live terminals of the window (t1225). addon-webgl has one texture for all terminals with the same
+ * options, and clearTextureAtlas clears the screen model only in the terminal that called it: a reset in one would leave its neighbours
+ * with letter coordinates in an already erased texture. So it is always done for all. The key is a pane, the value is the reset of its terminal.
  * @type {Map<HTMLElement, () => void>}
  */
 const glClears = new Map();
 /**
- * Контекст WebGL аддона (addon-webgl 0.19: _renderer._gl). Нужен до dispose: потом отрисовщика уже нет.
+ * The addon WebGL context (addon-webgl 0.19: _renderer._gl). It is needed before dispose: afterwards the renderer is gone.
  * @param {any} gl @returns {WebGL2RenderingContext | null}
  */
 function glContext(gl) {
   try { return (gl && gl._renderer && gl._renderer._gl) || null; } catch (e) { return null; }
 }
 /**
- * Отдать контекст браузеру сразу (t1732). dispose аддона снимает холст, но контекст живёт до сборки мусора — при переключении
- * двух десятков вкладок их копится больше 16, и Chromium отбирает контекст у видимых («Too many active WebGL contexts»).
+ * Hand the context back to the browser at once (t1732). The addon's dispose removes the canvas, but the context lives until garbage collection: while switching
+ * two dozen tabs more than 16 pile up, and Chromium takes the context away from visible ones (the "Too many active WebGL contexts" warning).
  * @param {WebGL2RenderingContext | null} ctx
  */
 function glLose(ctx) {
-  try { const ext = ctx && !ctx.isContextLost() && ctx.getExtension('WEBGL_lose_context'); if (ext) ext.loseContext(); } catch (e) { /* уже потерян */ }
+  try { const ext = ctx && !ctx.isContextLost() && ctx.getExtension('WEBGL_lose_context'); if (ext) ext.loseContext(); } catch (e) { /* already lost */ }
 }
 /**
- * Ширины букв DOM-рендера — одни на все терминалы окна (t2132). Отдав WebGL, вкладка получает новый DOM-рендер xterm с пустой
- * своей таблицей ширин (WidthCache), и он мерит каждую букву экрана через offsetWidth: подбор шрифта и раскладка текста — около 100 мс
- * главного потока после каждого переключения. Ключ — шрифт и размер (поля WidthCache._font и _fontSize: xterm ставит их на контейнер
- * замера, не на элемент), DPR, жирность и наклон элемента замера, текст; ноль не запоминаем, как xterm.
- * Смена DPI и догрузка шрифтов чистят таблицу. @type {Map<string, number>}
+ * Letter widths of the DOM renderer, shared by all terminals of the window (t2132). After giving up WebGL, a tab gets a new xterm DOM renderer with an empty
+ * table of its own (WidthCache), and it measures every letter on screen through offsetWidth: font matching and text layout take about 100 ms
+ * of the main thread after each switch. The key is the font and size (WidthCache fields _font and _fontSize: xterm sets them on the measuring
+ * container, not on the element), DPR, the weight and slant of the measuring element, and the text; zero is not remembered, as in xterm.
+ * A DPI change and late font loading clear the table. @type {Map<string, number>}
  */
 const widthMemo = new Map();
 let widthShared = false;
 /**
- * Общая таблица ширин: подмена WidthCache._measure у прототипа (xterm 6, DomRenderer._widthCache). Прототип берём у первого
- * DOM-рендера окна; нет такого поля — xterm мерит сам, как раньше. @param {any} term
+ * The shared width table: WidthCache._measure is replaced on the prototype (xterm 6, DomRenderer._widthCache). The prototype is taken from the first
+ * DOM renderer of the window; if there is no such field, xterm measures by itself, as before. @param {any} term
  */
 function shareWidths(term) {
   if (widthShared) return;
@@ -444,8 +445,8 @@ function shareWidths(term) {
     const own = proto._measure;
     proto._measure = function (/** @type {string} */ text, /** @type {number} */ variant) {
       const el = this._measureElements && this._measureElements[variant];
-      // Шрифт и размер xterm ставит на общий контейнер замера (WidthCache.setFont → _container.style), не на элемент: берём из
-      // его полей _font и _fontSize; их нет — общей таблицы нет (проверяющий t2132, круг 1).
+      // xterm sets the font and size on the shared measuring container (WidthCache.setFont -> _container.style), not on the element: they are taken from
+      // its fields _font and _fontSize; without them there is no shared table (reviewer of t2132, round 1).
       if (!el || typeof this._font !== 'string' || !this._font || !this._fontSize) return own.call(this, text, variant);
       const s = el.style;
       const key = `${this._font}|${this._fontSize}|${window.devicePixelRatio}|${s.fontWeight}|${s.fontStyle}|${text}`;
@@ -456,13 +457,13 @@ function shareWidths(term) {
       return w;
     };
     widthShared = true;
-  } catch (e) { /* другая версия xterm — без общей таблицы */ }
+  } catch (e) { /* another xterm version: no shared table */ }
 }
 if (document.fonts) document.fonts.addEventListener('loadingdone', () => widthMemo.clear());
 let glClearQueued = false;
 /**
- * Один сброс на такт: тему и шрифт получают все вкладки окна по очереди, каждая зовёт сброс — текстура рисуется заново один раз.
- * @param {string} why для чтения кода: откуда сброс
+ * One reset per tick: all tabs of the window get the theme and font in turn and each calls the reset, so the texture is redrawn once.
+ * @param {string} why for readers of the code: where the reset comes from
  */
 const glClearAll = (why) => {
   if (glClearQueued) return;
@@ -470,25 +471,25 @@ const glClearAll = (why) => {
   queueMicrotask(() => {
     glClearQueued = false;
     KermachSwitch.step('текстура', () => {
-      for (const [p, clear] of glClears) { if (!p.isConnected) { glClears.delete(p); continue; } try { clear(); } catch (e) { /* контекст потерян — DOM */ } }
+      for (const [p, clear] of glClears) { if (!p.isConnected) { glClears.delete(p); continue; } try { clear(); } catch (e) { /* context lost: DOM */ } }
     });
   });
 };
 /** @type {ReturnType<typeof setTimeout> | null} */
 let glShowTimer = null;
 let glShowCleared = -Infinity;
-/** Сброс при показе вкладки — не чаще раза в минуту (t1687): сброс выбрасывает буквы всех вкладок, и следующая рисует свои заново. */
+/** A reset on showing a tab happens at most once a minute (t1687): a reset throws away the letters of all tabs, and the next one draws its own again. */
 const GL_SHOW_CLEAR_MS = 60000;
 /**
- * Сброс после показа вкладки (t1687): на экране большого объёма каждый сброс — 130–270 мс отрисовки следующего переключения.
- * Порчу после сна и смены DPI чистят сбросы при фокусе, видимости и DPI, они без ограничения; Ctrl+Shift+R — тоже.
+ * A reset after showing a tab (t1687): on a large screen each reset adds 130-270 ms of drawing to the next switch.
+ * Corruption after sleep and a DPI change is cleared by the resets on focus, visibility and DPI, which have no limit; so does Ctrl+Shift+R.
  */
 const glClearAfterShow = () => {
   if (glShowTimer || performance.now() - glShowCleared < GL_SHOW_CLEAR_MS) return;
   glShowTimer = setTimeout(() => { glShowTimer = null; glShowCleared = performance.now(); glClearAll('show'); }, GL_RELEASE_MS + 50);
 };
-// После сна, смены видеокарты или DPI текстура могла испортиться без «потери контекста»: клетка пробела рисовала «─» во всех
-// окнах (t1225, xterm добавил clearTextureAtlas ровно для порчи после сна). Как у Орки: сброс при возврате окна и смене DPI.
+// After sleep, a graphics card change or a DPI change the texture could be corrupted without a "context loss": the space cell drew a box-drawing line in all
+// windows (t1225; xterm added clearTextureAtlas exactly for corruption after sleep). As in Orca: reset when the window comes back and on a DPI change.
 window.addEventListener('focus', () => glClearAll('focus'));
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') glClearAll('visible'); });
 const watchDpr = () => {
@@ -498,28 +499,28 @@ const watchDpr = () => {
 watchDpr();
 
 /**
- * Терминал в элементе pane.
- * io.write(data) — клавиши в программу; io.resize(cols, rows) — новый размер; io.clipRead(), io.clipWrite(text) — буфер обмена;
- * io.copySelect() — копировать ли выделенное мышью сразу, без Ctrl+C (настройка, t1097);
- * io.reattach() — экран заново из снимка демона (Ctrl+Shift+R, t1230); io.log(text) — строка в журнал программы; io.tabKey(kind, shift) — клавиша вкладок: 'recent' (Ctrl+Tab), 'prev', 'next' (Ctrl+PgUp / PgDn), 'close' (Ctrl+Shift+W, t739).
- * fontSize — размер шрифта в px страницы (настройка делится на масштаб окна, t181); потом меняется через setFont.
- * Размер подгоняет страница (fit()): у всех вкладок одно место, поэтому один ResizeObserver на всех.
+ * A terminal in the pane element.
+ * io.write(data) sends keys to the program; io.resize(cols, rows) is the new size; io.clipRead(), io.clipWrite(text) are the clipboard;
+ * io.copySelect() tells whether to copy a mouse selection at once, without Ctrl+C (a setting, t1097);
+ * io.reattach() rebuilds the screen from the daemon snapshot (Ctrl+Shift+R, t1230); io.log(text) writes a line to the program journal; io.tabKey(kind, shift) is a tab key: 'recent' (Ctrl+Tab), 'prev', 'next' (Ctrl+PgUp / PgDn), 'close' (Ctrl+Shift+W, t739).
+ * fontSize is the font size in page px (the setting is divided by the window scale, t181); it is changed later through setFont.
+ * The page fits the size (fit()): all tabs share one area, so one ResizeObserver serves all of them.
  */
 function createTerminal(pane, io, fontSize = 17) {
   const term = new Terminal(termOptions(fontSize));
-  // Ширина символов по Unicode 11 — как в Орке: значки-эмодзи занимают две клетки, а не одну.
+  // Character widths by Unicode 11, as in Orca: emoji icons take two cells, not one.
   term.loadAddon(new Unicode11Addon.Unicode11Addon());
   term.unicode.activeVersion = '11';
-  // До первой подгонки размера: новый терминал демон создаёт 80×24, и первая подгонка должна дойти до него.
-  // Отчёты мыши для программы, придержанные на время простого щелчка по ссылке (t326, ниже у ссылок): null — не держим.
+  // Mouse reports for the program held back during a plain click on a link (t326, see the links below): null means nothing is held.
   /** @type {string[] | null} */
   let held = null;
   term.onData((d) => { if (held && MOUSE_REPORT.test(d) && held.length < 64) held.push(d); else io.write(d); });
+  // Subscribed before the first size fit: the daemon creates a new terminal at 80x24, and the first fit must reach it.
   term.onResize(({ cols, rows }) => io.resize(cols, rows));
   term.open(pane);
-  // До первого WebGL рендер — DOM: с него берём прототип таблицы ширин (t2132).
+  // Before the first WebGL the renderer is DOM: the width table prototype is taken from it (t2132).
   shareWidths(term);
-  // Сменили схему — новая палитра; вкладку закрыли (pane убран из страницы) — подписка снимается сама.
+  // The scheme changed: a new palette; the tab was closed (pane removed from the page): the subscription removes itself.
   const offTheme = window.Theme ? window.Theme.onChange(() => {
     if (!pane.isConnected) return offTheme();
     term.options.theme = window.Theme.terminal() || THEME;
@@ -527,20 +528,20 @@ function createTerminal(pane, io, fontSize = 17) {
     glClearAll('theme');
   }) : null;
 
-  // WebGL — только у видимых вкладок (t1074): у Chromium не больше 16 контекстов на окно, при 17-й старые теряют свой
-  // («Too many active WebGL contexts») и рисуются DOM-рендером. Видимая — панель с классом on (одна вкладка или часть раскладки, t397).
-  // Ушла в фон — контекст отдаём; показали — берём заново, в том числе после потери контекста.
+  // WebGL only for visible tabs (t1074): Chromium allows at most 16 contexts per window, and at the 17th the old ones lose theirs
+  // (the "Too many active WebGL contexts" warning) and fall back to the DOM renderer. A visible tab is a pane with the on class (one tab or a part of a layout, t397).
+  // When a tab goes to the background the context is given back; when it is shown the context is taken again, also after a context loss.
   /** @type {any} */
   let webgl = null;
   let renderer = 'dom';
   let glFailed = false;
-  /** Вкладку уже показывали: новая без on отдаёт стартовый WebGL сразу, как раньше. */
+  /** The tab has been shown already: a new tab without on gives up its starting WebGL at once, as before. */
   let shown = pane.classList.contains('on');
   const glOn = () => {
     if (webgl) return;
     try {
       const gl = new WebglAddon.WebglAddon();
-      // Потеря контекста: строка в журнал и перерисовка всего экрана DOM-рендером — без неё вкладка оставалась чёрной (t1214, d271).
+      // Context loss: a journal line and a redraw of the whole screen with the DOM renderer; without it the tab stayed black (t1214, d271).
       gl.onContextLoss(() => { if (webgl === gl) { io.log('webgl потерян, перешёл на DOM'); glOff(); refit(); term.refresh(0, term.rows - 1); } });
       term.loadAddon(gl);
       webgl = gl;
@@ -560,19 +561,19 @@ function createTerminal(pane, io, fontSize = 17) {
     glLive.delete(pane);
     glClears.delete(pane);
     const ctx = glContext(gl);
-    try { gl.dispose(); } catch (e) { /* контекст уже потерян */ }
+    try { gl.dispose(); } catch (e) { /* the context is already lost */ }
     glLose(ctx);
   };
   /**
-   * Подгонка как у FitAddon (fit, proposeDimensions), но клетка — WebGL того же шрифта, даже если вкладка сейчас на DOM-рендере.
-   * У DOM клетка уже: в том же месте выходит на 3 столбца больше (120 и 123, step3-8), и смена рендера при каждом переключении
-   * вкладок слала бы программе resize. WebGL ещё ни у кого не было — клетка своя, как у FitAddon.
+   * Fitting as in FitAddon (fit, proposeDimensions), but the cell is the WebGL cell of the same font, even if the tab is now on the DOM renderer.
+   * The DOM cell is narrower: the same area gets 3 more columns (120 and 123, step3-8), and a renderer change on every tab switch
+   * would send the program a resize. If nobody has had WebGL yet, the cell is its own, as in FitAddon.
    */
   /** @returns {{ cols: number, rows: number } | null} */
   const proposed = () => {
     const core = /** @type {any} */ (term)._core;
-    // Подгонка из колбэка keepCursor могла прийти после закрытия вкладки: xterm уже разобран, отрисовщика нет (t207-views).
-    // В xterm 6 dimensions — геттер this._renderer.value.dimensions: после dispose value пуст, и само чтение бросает (t1586).
+    // A fit from the keepCursor callback may arrive after the tab was closed: xterm is already taken apart and there is no renderer (t207-views).
+    // In xterm 6 dimensions is a getter of this._renderer.value.dimensions: after dispose value is empty, and the read itself throws (t1586).
     if (term.element === undefined || !core._renderService || !core._renderService._renderer || !core._renderService._renderer.value) return null;
     const dims = core._renderService.dimensions;
     if (!dims) return null;
@@ -599,17 +600,17 @@ function createTerminal(pane, io, fontSize = 17) {
   };
   const rowsTo = () => proposed();
   const refit = () => { if (!pane.isConnected) return; keepCursor(term, fit, rowsTo); term.refresh(0, term.rows - 1); };
-  /** Рендер по видимости панели; сменился — подгонка (обычно без смены размера, клетка та же) и перерисовка (t465, t1070). */
-  /** Отложенная отдача WebGL ушедшей в фон вкладки (t1687). @type {ReturnType<typeof setTimeout> | null} */
+  /** The delayed WebGL release of a tab that went to the background (t1687). @type {ReturnType<typeof setTimeout> | null} */
   let glRelease = null;
+  /** The renderer follows pane visibility; on a change, a fit (usually the size stays the same, the cell is the same) and a redraw (t465, t1070). */
   const glSync = () => {
     const want = pane.isConnected && pane.classList.contains('on');
-    // Вернулись, пока контекст ещё не отдан: вкладка почти не была в фоне, он цел — ни создавать, ни сбрасывать нечего.
+    // Came back before the context was released: the tab was hardly in the background, the context is intact, so there is nothing to create or reset.
     if (want && glRelease) { clearTimeout(glRelease); glRelease = null; }
     if (want === !!webgl) return;
     if (!want) {
-      // Закрытую вкладку и новую, ещё без on, — сразу. Показанную раньше — после кадра новой: отдача на большом экране занимает
-      // 150–290 мс (t1687, больше всех шагов), а человек ждёт только новую вкладку.
+      // A closed tab and a new one that has no on yet are released at once. One shown before is released after the new tab's frame: releasing on a large screen takes
+      // 150-290 ms (t1687, longer than any other step), and the person waits only for the new tab.
       if (!pane.isConnected || !shown) { glOff(); refit(); return; }
       if (glRelease) return;
       glRelease = setTimeout(() => {
@@ -622,16 +623,16 @@ function createTerminal(pane, io, fontSize = 17) {
     }
     shown = true;
     KermachSwitch.step('webgl создать', glOn);
-    // Показали вкладку — общая текстура могла испортиться, пока она была в фоне (t1225). Сброс — после показа и редко: новая вкладка
-    // сразу рисуется из живой текстуры (её ещё держит ушедшая), а сброс перед кадром занимал 150 мс и больше на каждом показе (t1687).
+    // The tab was shown: the shared texture may have been corrupted while it was in the background (t1225). The reset comes after the show and rarely: the new tab
+    // is drawn at once from the live texture (the tab that left still holds it), while a reset before the frame took 150 ms or more on every show (t1687).
     if (webgl) glClearAfterShow();
     KermachSwitch.step('подгонка', refit);
   };
   term.onRender(() => KermachSwitch.drawn());
   /**
-   * «Перерисовать терминал» (Ctrl+Shift+R, t1225, t1230): WebGL этой вкладки — заново, текстура букв — у всех, и экран —
-   * заново из снимка демона (io.reattach): окно, разошедшееся с демоном («─» вместо пробелов у пользователя 21.10), снова
-   * совпадает с ним. Смена размера туда-обратно не помогает: conpty присылает только своё отличие, порча окна остаётся (t1230).
+   * "Redraw terminal" (Ctrl+Shift+R, t1225, t1230): WebGL of this tab is recreated, the letter texture is reset in all tabs, and the screen is rebuilt
+   * from the daemon snapshot (io.reattach): a window that drifted from the daemon (lines instead of spaces, seen by a user on 21.10) matches it again.
+   * Resizing back and forth does not help: conpty sends only its own difference, so the window corruption stays (t1230).
    */
   const redraw = () => {
     if (webgl) { glOff(); glOn(); }
@@ -639,32 +640,32 @@ function createTerminal(pane, io, fontSize = 17) {
     if (io.reattach) io.reattach();
     else term.refresh(0, term.rows - 1);
   };
-  // Новая вкладка ещё без on (её покажут следом): WebGL сразу, пока живых контекстов немного, — первая строка журнала
-  // говорит «отрисовка: webgl» (step3-8). Восстановление 25 вкладок разом этот запас не переходит; лишнее снимет glSync.
+  // A new tab without on yet (it will be shown next): WebGL at once while there are few live contexts, so the first journal line
+  // says the rendering is webgl (step3-8). Restoring 25 tabs at once does not go over this margin; glSync removes any extra.
   for (const p of glLive) if (!p.isConnected) glLive.delete(p);
   if (glLive.size < GL_START) glOn();
   new MutationObserver(glSync).observe(pane, { attributes: true, attributeFilter: ['class'] });
   queueMicrotask(glSync);
-  // Первая подгонка — сразу: буфер пуст, гонки t465 нет, а строка журнала о размере (project-page.js) пишется уже после неё (t1070).
+  // The first fit is immediate: the buffer is empty, so there is no t465 race, and the journal line about the size (project-page.js) is written after it (t1070).
   fit();
 
-  /** Сообщение программы в терминале — отдельной строкой, серым #8D91A5. Не цветом 90: в теме Termius он почти как фон. */
+  /** A program message in the terminal, on its own line, in grey #8D91A5. Not colour 90: in the Termius theme it is almost the background colour. */
   const notice = (text) => term.write(`\r\n\x1b[38;2;141;145;165m[${text}]\x1b[0m\r\n`);
 
-  /** Выделенное — в буфер обмена. Ничего не выделено — false. */
+  /** Put the selection on the clipboard. Returns false if nothing is selected. */
   const copySelection = () => {
     const text = term.getSelection();
     if (!text) return false;
     io.clipWrite(text);
     return true;
   };
-  /** Чужой текст в программу — очищенным (paste-safe.js). Скобки вставки xterm ставит сам, если программа их включила. */
+  /** Foreign text goes to the program cleaned (paste-safe.js). xterm adds the paste brackets itself if the program turned them on. */
   const pasteText = (text) => term.paste(cleanPasteText(text));
   /**
-   * Вставка человека (буфер, меню). Несколько строк, а программа скобки вставки не включила — каждая строка исполнилась бы
-   * сразу: сначала вопрос, как в Windows Terminal (t104). Claude и Codex скобки включают сами — у них вопроса нет.
-   * Одна строка с переводом строки в конце (скопирована с сайта целиком) без скобок вставки исполнилась бы сразу —
-   * перевод строки в конце убирается, Enter человек нажмёт сам (t2098). В скобках он команду не выполняет — текст как есть.
+   * A paste by the person (clipboard, menu). With several lines and a program that has not turned on paste brackets, every line would run
+   * at once, so a question comes first, as in Windows Terminal (t104). Claude and Codex turn the brackets on themselves, so they get no question.
+   * One line with a trailing newline (copied whole from a website) would run at once without paste brackets, so
+   * the trailing newline is removed and the person presses Enter (t2098). Inside brackets it does not run the command, so the text goes as is.
    */
   const userPaste = async (text) => {
     const body = text.replace(/[\r\n]+$/, '');
@@ -681,7 +682,7 @@ function createTerminal(pane, io, fontSize = 17) {
     }
     pasteText(text);
   };
-  /** Текст из буфера; текста нет — путь к картинке, всегда в скобках вставки, чтобы Claude Code её прикрепил. */
+  /** Text from the clipboard; with no text, the path of an image, always in paste brackets so that Claude Code attaches it. */
   const paste = async () => {
     const c = await io.clipRead();
     if (c.text) userPaste(c.text);
@@ -689,29 +690,29 @@ function createTerminal(pane, io, fontSize = 17) {
     else if (c.error) notice(c.error);
   };
 
-  // Буквы — по физической клавише (ev.code): при русской раскладке ev.key у Ctrl+V равен «м».
-  // preventDefault обязателен: иначе браузер сам вставит текст ещё раз, а Enter после Shift+Enter уйдёт следом.
+  // Letters are matched by physical key (ev.code): with a Russian layout ev.key of Ctrl+V is a Cyrillic letter, not "v".
+  // preventDefault is required: otherwise the browser pastes the text a second time, and an Enter follows Shift+Enter.
   term.attachCustomKeyEventHandler((ev) => {
-    // Cmd на Windows — не наша клавиша. На macOS Cmd — главная клавиша сочетаний (t228, keys.js).
+    // Cmd on Windows is not our key. On macOS Cmd is the main shortcut key (t228, keys.js).
     if (ev.type !== 'keydown' || ev.altKey || (ev.metaKey && !MAC)) return true;
     const K = /** @type {any} */ (window).Keys;
-    // Вкладки — как в Орке: Ctrl+Tab — к недавней (Shift — обратно), Ctrl+PgUp / PgDn — к соседней. В программу не уходят:
-    // Ctrl+Shift+Tab дошёл бы до Claude Code как Shift+Tab и переключил бы режим разрешений. Клавиши не зависят от раскладки — по ev.key.
-    // Удержание клавиши вкладки не листает: у Орки так же.
+    // Tabs as in Orca: Ctrl+Tab goes to the recent tab (Shift goes back), Ctrl+PgUp / PgDn go to a neighbour. They do not reach the program:
+    // Ctrl+Shift+Tab would arrive in Claude Code as Shift+Tab and switch the permission mode. These keys do not depend on the layout, they are matched by ev.key.
+    // Holding a tab key does not repeat the switch: the same as in Orca.
     const tabKey = K.tab(ev, MAC);
     if (tabKey) {
       ev.preventDefault();
       if (!ev.repeat) io.tabKey(tabKey, ev.shiftKey);
       return false;
     }
-    // Ctrl+Shift+W — закрыть эту вкладку (t739); Ctrl+W уходит в программу как «стереть слово». F2 — тоже программе.
+    // Ctrl+Shift+W closes this tab (t739); Ctrl+W goes to the program as "delete word". F2 goes to the program too.
     if (K.tabCmd(ev, MAC) === 'close') {
       ev.preventDefault();
       if (!ev.repeat) io.tabKey('close', false);
       return false;
     }
-    // Ctrl+C: есть выделение — копирует; нет — уходит в программу как ^C (прервать). Ctrl+Shift+C — только копирует.
-    // На macOS — Cmd+C и Cmd+V, а Ctrl+C и Ctrl+V уходят в программу, как в Терминале.
+    // Ctrl+C copies if there is a selection; otherwise it goes to the program as ^C (interrupt). Ctrl+Shift+C only copies.
+    // On macOS it is Cmd+C and Cmd+V, while Ctrl+C and Ctrl+V go to the program, as in Terminal.
     const clip = K.clip(ev, MAC, term.hasSelection());
     if (clip === 'copy') {
       ev.preventDefault();
@@ -723,14 +724,14 @@ function createTerminal(pane, io, fontSize = 17) {
       paste();
       return false;
     }
-    // Ctrl+Shift+R (на macOS Cmd+Shift+R) — «Перерисовать терминал» (t1225): сброс текстуры букв у всех терминалов окна
-    // и перерисовка, если буквы на экране испортились. В программу не уходит.
+    // Ctrl+Shift+R (Cmd+Shift+R on macOS) is "Redraw terminal" (t1225): it resets the letter texture in all terminals of the window
+    // and redraws, if the letters on screen got corrupted. It does not reach the program.
     if ((MAC ? ev.metaKey : ev.ctrlKey) && ev.shiftKey && ev.code === 'KeyR') {
       ev.preventDefault();
       if (!ev.repeat) redraw();
       return false;
     }
-    // Shift+Enter — новая строка в поле ввода Claude Code, а не отправка.
+    // Shift+Enter is a new line in the Claude Code input, not a send.
     if (!ev.ctrlKey && !ev.metaKey && ev.shiftKey && ev.key === 'Enter') {
       ev.preventDefault();
       io.write('\x1b\r');
@@ -738,26 +739,26 @@ function createTerminal(pane, io, fontSize = 17) {
     }
     return true;
   });
-  // Правая кнопка — как в Орке на Windows: есть выделение — копирует и снимает его, нет — вставляет.
-  // Само нажатие правой кнопки xterm не получает. Иначе в режиме мыши (его включает Claude Code) xterm передаст нажатие
-  // программе, от этого снимется выделение, а Claude Code вставит текст второй раз.
+  // The right button works as in Orca on Windows: with a selection it copies and clears it, without one it pastes.
+  // xterm does not get the right button press itself. Otherwise, in mouse mode (Claude Code turns it on), xterm would pass the press
+  // to the program, that would clear the selection, and Claude Code would paste the text a second time.
   for (const type of ['mousedown', 'mouseup']) {
     pane.addEventListener(type, (ev) => { if (ev.button === 2) ev.stopPropagation(); }, true);
   }
-  // По той же причине, пока есть выделение, xterm не получает движения мыши без нажатых кнопок: каждое такое движение
-  // ушло бы в Claude Code и сняло выделение, и тогда Ctrl+C прервал бы Claude вместо копирования.
+  // For the same reason, while there is a selection, xterm gets no mouse moves without pressed buttons: each such move
+  // would go to Claude Code and clear the selection, and then Ctrl+C would interrupt Claude instead of copying.
   pane.addEventListener('mousemove', (ev) => { if (ev.buttons === 0 && term.hasSelection()) ev.stopPropagation(); }, true);
-  // Выделил мышью — сразу в буфер (t1097): протяжка, двойной и тройной щелчок; в режиме мыши (Claude Code) — с Shift.
-  // Один раз, на отпускании левой кнопки, и только после жеста выделения: выделение программы (term.select) и снятое щелчком
-  // буфер не трогают. По onSelectionChange нельзя: на выделение с Shift в режиме мыши xterm его не присылает (проба t1097).
-  // Выделение не снимается, как в Windows Terminal. В Орке так же, но выключено по умолчанию (terminalClipboardOnSelect).
+  // A mouse selection goes to the clipboard at once (t1097): a drag, a double or a triple click; in mouse mode (Claude Code) with Shift.
+  // Once, on releasing the left button, and only after a selection gesture: a selection made by the program (term.select) and one cleared by a click
+  // do not touch the clipboard. onSelectionChange cannot be used: xterm does not send it for a Shift selection in mouse mode (probe t1097).
+  // The selection is not cleared, as in Windows Terminal. Orca does the same but has it off by default (terminalClipboardOnSelect).
   pane.addEventListener('mousedown', (down) => {
     if (down.button !== 0 || !io.copySelect || !io.copySelect()) return;
     if (term.modes.mouseTrackingMode !== 'none' && !down.shiftKey) return;
-    // Кнопку могут отпустить и за пределами терминала; xterm заканчивает выделение в своём mouseup, поэтому копия — следом.
+    // The button may be released outside the terminal; xterm ends the selection in its own mouseup, so the copy comes right after.
     window.addEventListener('mouseup', (up) => {
       const dragged = Math.abs(up.clientX - down.clientX) + Math.abs(up.clientY - down.clientY) > 3;
-      // Shift+щелчок продлевает выделение — в буфере должно быть то, что видно выделенным (t1239). Выделения нет — copySelection вернёт false.
+      // Shift+click extends the selection, so the clipboard must hold what is visibly selected (t1239). With no selection copySelection returns false.
       if (up.button === 0 && (dragged || down.detail >= 2 || down.shiftKey)) setTimeout(copySelection);
     }, { once: true, capture: true });
   }, true);
@@ -767,17 +768,17 @@ function createTerminal(pane, io, fontSize = 17) {
     else paste();
     term.focus();
   }, true);
-  // Событие paste страницы (вставка меню браузера) xterm вставил бы как есть, мимо очистки. Сейчас его не вызывает ничего:
-  // Ctrl+V и Shift+Insert перехвачены выше, меню у окна нет. На macOS его вызывает пункт меню Edit → Paste (t222-Б).
+  // xterm would paste the page paste event (a paste from the browser menu) as is, bypassing the cleanup. Nothing triggers it now:
+  // Ctrl+V and Shift+Insert are intercepted above, and the window has no menu. On macOS the menu item Edit -> Paste triggers it (t222-B).
   pane.addEventListener('paste', (ev) => {
     ev.preventDefault();
     ev.stopPropagation();
     const text = ev.clipboardData && ev.clipboardData.getData('text/plain');
     if (text) userPaste(text);
   }, true);
-  // Файл, брошенный на терминал (t62): путь — в программу, как в Орке (dropText). Без этого окно ушло бы на файл (переход запрещает t61).
-  // Строка панели «Файлы» (t1147) несёт полные пути в DRAG_PATHS — вставка та же. Пути проходят очистку вставки (paste-safe.js),
-  // перевод строки в имени — пробел: иначе программа приняла бы его за Enter.
+  // A file dropped on the terminal (t62): its path goes to the program, as in Orca (dropText). Without this the window would navigate to the file (t61 forbids navigation).
+  // A row of the "Files" panel (t1147) carries full paths in DRAG_PATHS, and the paste is the same. Paths go through the paste cleanup (paste-safe.js),
+  // and a newline in a name becomes a space: otherwise the program would take it for Enter.
   const hasFiles = (ev) => !!ev.dataTransfer && [...ev.dataTransfer.types].some((t) => t === 'Files' || t === DRAG_PATHS);
   pane.addEventListener('dragover', (ev) => {
     if (!hasFiles(ev)) return;
@@ -794,16 +795,16 @@ function createTerminal(pane, io, fontSize = 17) {
     if (paths.length) io.write(dropText(paths));
     term.focus();
   }, true);
-  // Ссылки (t58, t326): Ctrl+щелчок по адресу — меню у курсора «встроенный браузер / браузер системы» (как окошко действий Орки,
-  // terminalLinkClickBehavior 'actions', но два пункта и без настройки); плагина «Браузер» нет — сразу браузер системы; Shift+Ctrl — тоже сразу.
-  // По пути к файлу — программой по умолчанию, к папке — Проводником. Обычный браузер, файл и папку открывает главный процесс (link:open):
-  // окно само никуда не переходит (t61). Не открылось — сообщение в терминале.
+  // Links (t58, t326): Ctrl+click on an address opens a menu at the cursor, "embedded browser / system browser" (like the Orca actions dialog,
+  // terminalLinkClickBehavior 'actions', but with two items and no setting); with no "Browser" plugin it goes straight to the system browser; Shift+Ctrl also goes straight there.
+  // A file path opens in the default program. A folder path opens a menu (t2167, see below); when the path is not a folder it opens in Explorer. The system browser, files and folders
+  // are opened by the main process (link:open): the window never navigates anywhere itself (t61). If it did not open, a message appears in the terminal.
   const say = (r) => { if (r && r.error) notice(r.error); };
   const openLink = async (target, shift, x, y) => {
-    // Договор с плагином — spikes\t58-links\browser-api.md. Его отказ — «адрес не тот», в обычный браузер такой адрес не идёт.
+    // The contract with the plugin is in spikes\t58-links\browser-api.md. Its refusal means "the address is wrong", and such an address does not go to the system browser.
     const toTab = window.KermachBrowserOpen;
-    // Документ .md и .txt (t220, t326): плагин «Markdown» включён — вкладка документа; выключен — его окошко с выбором (KermachMarkdownOff, t348);
-    // отказал или выбрали программу — как раньше, программой по умолчанию.
+    // An .md or .txt document (t220, t326): with the "Markdown" plugin on it opens a document tab; with it off, the plugin's dialog with a choice opens (KermachMarkdownOff, t348);
+    // if it refused, or a program was chosen, it works as before: the default program.
     const toDoc = /** @type {any} */ (window).KermachMarkdownOpen || /** @type {any} */ (window).KermachMarkdownOff;
     if (!shift && !/^https?:\/\//i.test(target) && /\.(?:md|markdown|txt)(?::\d+){0,2}$/i.test(target) && typeof toDoc === 'function') {
       const plain = () => window.kermach.openLink(target).then(say);
@@ -814,17 +815,17 @@ function createTerminal(pane, io, fontSize = 17) {
         { id: 'sys', label: I18n.t('link.openInSystem', 'Открыть в браузере системы'), icon: 'link' },
       ]);
       term.focus();
-      // Пока меню было открыто, плагин могли выключить: тогда и «встроенный» — браузер системы.
+      // The plugin may have been turned off while the menu was open: then "embedded" also means the system browser.
       if (where === 'tab' && typeof window.KermachBrowserOpen === 'function') say(window.KermachBrowserOpen(target));
       else if (where) window.kermach.openLink(target).then(say);
     } else if (!shift && !/^https?:\/\//i.test(target) && typeof window.kermach.linkProject === 'function') {
-      // Путь к папке (t2167): меню у курсора — «Открыть как проект», «Открыть папку» (как щелчок раньше — Проводник), «Скопировать путь».
-      // Есть ли папка — спрашивается здесь, по щелчку, а не на каждую строку вывода. Не папка — как раньше.
+      // A folder path (t2167): a menu at the cursor with "Open as project", "Open folder" (as a click did before: Explorer), "Copy path".
+      // Whether the folder exists is asked here, on the click, not for every output row. If it is not a folder, it works as before.
       const r = await Promise.resolve(window.kermach.linkHas(target)).catch(() => null);
       if (!r || !r.has || !r.dir) { window.kermach.openLink(target).then(say); return; }
       const what = await window.Dialogs.menu(x, y, [
         { id: 'project', label: I18n.t('link.openAsProject', 'Открыть как проект'), icon: 'layers' },
-        // t2188: новая вкладка «Терминал» в этом окне с рабочей папкой = эта папка.
+        // t2188: a new "Terminal" tab in this window with the working folder set to this folder.
         ...(typeof window.kermach.linkTerminal === 'function' ? [{ id: 'terminal', label: I18n.t('link.openInTerminal', 'Открыть в терминале'), icon: 'terminal' }] : []),
         { id: 'folder', label: I18n.t('link.openFolder', 'Открыть папку'), icon: 'folder' },
         { id: 'copy', label: I18n.t('link.copyPath', 'Скопировать путь'), icon: 'clipboard' },
@@ -836,17 +837,17 @@ function createTerminal(pane, io, fontSize = 17) {
       else if (what === 'copy') io.clipWrite(target.replace(/(?::\d+){1,2}$/, ''));
     } else window.kermach.openLink(target).then(say);
   };
-  // Ссылки OSC 8 (ESC ] 8 ;; адрес ST): программа размечает их сама, xterm по умолчанию спрашивал confirm() и открывал новое окно,
-  // а окно проекта новые окна запрещает (t61) — не открывалось ничего. Теперь тот же путь, что у обычных ссылок: меню «где открыть»
-  // для http(s), Shift — сразу в браузер системы. Чужие схемы (file:, javascript:) xterm не пропускает без allowNonHttpProtocols (t1203, d147).
-  // Открывает не activate, а обработчики щелчка ниже — через hovered, как у обычных ссылок: так работают Ctrl+щелчок, Shift и режим мыши (held).
+  // OSC 8 links (ESC ] 8 ;; address ST): the program marks them up itself; by default xterm asked confirm() and opened a new window,
+  // while the project window forbids new windows (t61), so nothing opened. Now it takes the same path as ordinary links: an "open where" menu
+  // for http(s), and Shift goes straight to the system browser. Other schemes (file:, javascript:) are not let through by xterm without allowNonHttpProtocols (t1203, d147).
+  // It is not activate that opens them but the click handlers below, through hovered, as for ordinary links: this is how Ctrl+click, Shift and mouse mode (held) work.
   term.options.linkHandler = {
     activate: () => {},
     hover: (_ev, text) => { if (/^https?:\/\//i.test(text)) { hovered = text; hint(text); } },
     leave: () => { hovered = ''; hint(''); },
   };
-  // Подсказка при наведении на ссылку (t1209, d126): обычная всплывающая подсказка окна на экране терминала, как в Орке.
-  // Адрес можно открыть и в браузере системы (Shift), путь — только программой по умолчанию.
+  // A hover hint on a link (t1209, d126): the ordinary window tooltip on the terminal screen, as in Orca.
+  // An address can also be opened in the system browser (Shift), a path only in the default program.
   const hint = (/** @type {string} */ text) => {
     const screen = /** @type {HTMLElement | null} */ (pane.querySelector('.xterm-screen'));
     if (!screen) return;
@@ -855,8 +856,8 @@ function createTerminal(pane, io, fontSize = 17) {
     else if (/^https?:\/\//i.test(text)) screen.title = I18n.t('term.linkHintUrl', '{key}+щелчок — открыть, Shift+{key} — в обычном браузере', { key });
     else screen.title = I18n.t('term.linkHint', '{key}+щелчок — открыть', { key });
   };
-  // Щелчок ловится здесь, до xterm, а не в activate: в режиме мыши (его включает Claude Code) xterm отдал бы Ctrl+щелчок
-  // и программе (ESC[<16;…M). Орка его тоже не отдаёт (ptyMouseSuppression).
+  // The click is caught here, before xterm, not in activate: in mouse mode (Claude Code turns it on) xterm would also pass the Ctrl+click
+  // to the program (ESC[<16;...M). Orca does not pass it either (ptyMouseSuppression).
   let hovered = '';
   term.registerLinkProvider({
     provideLinks: (y, cb) => {
@@ -870,17 +871,17 @@ function createTerminal(pane, io, fontSize = 17) {
         }));
         cb(links.length ? links : undefined);
       };
-      // Голое имя и путь «слово/слово» — ссылка, только если такой файл или папка есть в папке проекта (спрашивает главный процесс;
-      // ответ 3 с в памяти: провайдер зовётся на каждое движение мыши).
+      // A bare name and a "word/word" path are a link only if such a file or folder exists in the project folder (the main process is asked;
+      // the answer is cached for 3 s: the provider is called on every mouse move).
       const ask = found.filter((l) => l.bare || l.maybe);
       if (!ask.length) { finish(found); return; }
       Promise.all(ask.map((l) => (l.bare ? docExists(l.text.replace(/(?::\d+){1,2}$/, '')) : pathExists(l.text)))).then((oks) => finish(found.filter((l) => !(l.bare || l.maybe) || oks[ask.indexOf(l)])), () => finish(found.filter((l) => !l.bare && !l.maybe)));
     },
   });
-  // Ссылка под мышью, когда xterm её не навёл (t326): он помнит последнюю клетку под мышью и в той же клетке наведение не повторяет,
-  // а меню «где открыть» поверх терминала наведение сняло (mouseleave). Без этого Esc и второй Ctrl+щелчок на том же месте не открывали ничего.
-  // Голое имя здесь не ищется: его надо спрашивать у главного процесса, а щелчок решается сразу.
-  /** Клетка буфера под мышью (1-based) или null. @param {MouseEvent} ev */
+  // A link under the mouse when xterm did not report a hover (t326): it remembers the last cell under the mouse and does not repeat the hover in the same cell,
+  // while the "open where" menu over the terminal cleared the hover (mouseleave). Without this, Esc and a second Ctrl+click in the same place opened nothing.
+  // A bare name is not searched for here: it has to be asked from the main process, and a click is decided at once.
+  /** The buffer cell under the mouse (1-based), or null. @param {MouseEvent} ev */
   const cellAt = (ev) => {
     const box = pane.querySelector('.xterm-screen')?.getBoundingClientRect();
     if (!box || !box.width || !box.height) return null;
@@ -892,14 +893,14 @@ function createTerminal(pane, io, fontSize = 17) {
     const l = c && findLinks(term, c.y).find(inside(c));
     return l ? l.text : (c && oscAt(c)) || '';
   };
-  // Адрес OSC 8 в клетке (t1203): xterm тоже не повторяет наведение в той же клетке, поэтому читаем разметку клетки сами (внутренности xterm, как keepBottom).
+  // The OSC 8 address in a cell (t1203): xterm does not repeat the hover in the same cell either, so we read the cell markup ourselves (xterm internals, like keepBottom).
   const oscAt = (/** @type {{ x: number, y: number }} */ c) => {
     try {
       const core = term._core;
       const line = core._bufferService.buffer.lines.get(c.y - 1);
       if (!line || c.x < 1 || c.x > term.cols) return '';
-      // Своя клетка, а не buffer.getNullCell(): тот отдаёт общую пустую клетку, которой xterm заливает стёртые клетки и новые строки.
-      // loadCell в неё — и все пустые места окна становились знаком под мышью: «!», «─», «3» (t1232).
+      // Our own cell, not buffer.getNullCell(): that returns the shared empty cell with which xterm fills erased cells and new rows.
+      // A loadCell into it turned all empty places of the window into a character under the mouse: "!", a box-drawing line, "3" (t1232).
       const cell = new (core._bufferService.buffer.getNullCell().constructor)();
       line.loadCell(c.x - 1, cell);
       const uri = cell.hasExtendedAttrs() && cell.extended.urlId ? core._oscLinkService.getLinkData(cell.extended.urlId)?.uri : '';
@@ -911,11 +912,11 @@ function createTerminal(pane, io, fontSize = 17) {
     return (c && findImages(term, c.y).find(inside(c))) || null;
   };
 
-  // Картинка «[Image #N]» Claude Code (t1148): наведение (через 250 мс) или щелчок — небольшая карточка с картинкой прямо в терминале,
-  // под строкой с номером, а нет места — над ней; за край терминала не выходит. Не окно и не вкладка — так просил пользователь 20.10.
-  // Картинку по номеру ищет главный процесс в журнале разговора вкладки (main\claude-images.js). Карточка не ловит мышь
-  // (pointer-events: none) — выделение и ввод идут в терминал как обычно. Уходит, когда мышь ушла с номера или с терминала,
-  // при прокрутке, колесе, любой клавише. Esc у карточки, открытой щелчком, только закрывает её: в Claude Code Esc прерывает агента.
+  // The Claude Code "[Image #N]" picture (t1148): on hover (after 250 ms) or click a small card with the picture appears right in the terminal,
+  // under the row with the number, or above it if there is no room; it never goes past the terminal edge. It is not a window or a tab, as a user asked on 20.10.
+  // The main process finds the picture by number in the tab's conversation journal (main\claude-images.js). The card does not catch the mouse
+  // (pointer-events: none), so selection and input go to the terminal as usual. It goes away when the mouse leaves the number or the terminal,
+  // on scrolling, the wheel, or any key. On a card opened by a click, Esc only closes it: in Claude Code Esc interrupts the agent.
   /** @type {{ el: HTMLElement, key: string, by: string } | null} */
   let card = null;
   let cardTimer = 0;
@@ -932,7 +933,7 @@ function createTerminal(pane, io, fontSize = 17) {
     el.style.cssText = `position:absolute;z-index:20;pointer-events:none;padding:4px;border-radius:6px;box-shadow:0 4px 16px rgba(0,0,0,.45);background:${th.background};border:1px solid ${th.brightBlack};color:${th.foreground};font:12px system-ui,sans-serif;white-space:nowrap`;
     const me = { el, key, by };
     card = me;
-    /** Под строкой номера или над ней, внутри панели. Размер карточки известен только после того, как она в странице. */
+    /** Place the card under the number row or above it, inside the pane. The card size is known only after it is in the page. */
     const place = () => {
       const box = pane.querySelector('.xterm-screen')?.getBoundingClientRect();
       const pb = pane.getBoundingClientRect();
@@ -957,7 +958,7 @@ function createTerminal(pane, io, fontSize = 17) {
       if (card !== me) return;
       if (!r || !r.url) { missing(); return; }
       const pic = new Image();
-      // Не больше трети панели по ширине и половины по высоте, но и не больше 360×240: это подсказка, а не просмотр.
+      // At most a third of the pane in width and half in height, and no more than 360x240: this is a hint, not a viewer.
       const pb = pane.getBoundingClientRect();
       pic.style.cssText = `display:block;max-width:${Math.max(80, Math.min(360, pb.width / 3))}px;max-height:${Math.max(60, Math.min(240, pb.height / 2))}px;border-radius:3px`;
       pic.onload = () => { if (card !== me) return; el.replaceChildren(pic); place(); };
@@ -998,9 +999,9 @@ function createTerminal(pane, io, fontSize = 17) {
       if (type === 'mouseup') openLink(target, ev.shiftKey, ev.clientX, ev.clientY);
     }, true);
   }
-  // Простой щелчок (t326) — как в Орке: ссылка открывается и без Ctrl. Нажатие уходит в xterm как обычно: протяжка выделяет текст.
-  // Щелчок — если мышь между нажатием и отпусканием не сдвинулась и выделения нет. В режиме мыши (Claude Code) отчёты о нажатии
-  // придерживаются (held), как у Орки (ptyMouseSuppression): открылась ссылка — выбрасываются, иначе уходят программе.
+  // A plain click (t326), as in Orca: a link opens without Ctrl too. The press goes to xterm as usual: a drag selects text.
+  // It counts as a click if the mouse did not move between press and release and there is no selection. In mouse mode (Claude Code) the press reports
+  // are held back (held), as in Orca (ptyMouseSuppression): if a link opened they are thrown away, otherwise they go to the program.
   /** @type {{ x: number, y: number, target: string, img?: any } | null} */
   let press = null;
   const release = () => { const h = held; held = null; if (h) for (const d of h) io.write(d); };
@@ -1010,23 +1011,23 @@ function createTerminal(pane, io, fontSize = 17) {
     release();
     if (ev.button !== 0 || ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) return;
     const target = hovered || linkAt(ev);
-    // «[Image #N]» (t1148) — щелчок показывает карточку картинки; нажатие в Claude Code придерживается, как у ссылки.
+    // "[Image #N]" (t1148): a click shows the picture card; in Claude Code the press is held back, as for a link.
     const img = target ? null : imageAt(ev);
     if (!target && !img) return;
     press = img ? { x: ev.clientX, y: ev.clientY, target: '', img } : { x: ev.clientX, y: ev.clientY, target };
     if (term.modes.mouseTrackingMode !== 'none') held = [];
   }, true);
   pane.addEventListener('mousemove', (ev) => { if (moved(ev)) { press = null; release(); } }, true);
-  // Мышь ушла с терминала: щелчка не будет, придержанное — программе (у Орки — mouseleave).
-  // Нажатия уже нет — щелчок открыл ссылку, придержанное ждёт выброса (setTimeout ниже). Окошко или меню, открытое щелчком,
-  // ложится под указатель и даёт mouseleave раньше таймера — тогда придержанное не отдаётся (t892).
+  // The mouse left the terminal: there will be no click, and what was held goes to the program (in Orca, mouseleave).
+  // If press is already gone, the click opened a link and the held reports wait to be thrown away (the setTimeout below). A dialog or menu opened by the click
+  // lands under the pointer and fires mouseleave before the timer, so then the held reports are not handed over (t892).
   pane.addEventListener('mouseleave', () => { const p = press; press = null; if (p) release(); });
   pane.addEventListener('mouseup', (ev) => {
     const p = press;
     press = null;
     if (!p || ev.button !== 0 || Math.hypot(ev.clientX - p.x, ev.clientY - p.y) > 3 || term.hasSelection()) { release(); return; }
-    // Отпускание идёт дальше в xterm: нажатие он уже видел, без отпускания осталась бы начатая протяжка выделения.
-    // Его отчёт программе ложится в held и выбрасывается вместе с отчётом о нажатии.
+    // The release goes on to xterm: it has already seen the press, and without the release a started selection drag would be left hanging.
+    // Its report to the program goes into held and is thrown away together with the press report.
     setTimeout(() => { held = null; }, 0);
     if (p.img) showCard(p.img, 'click');
     else openLink(p.target, false, ev.clientX, ev.clientY);
@@ -1039,9 +1040,9 @@ function createTerminal(pane, io, fontSize = 17) {
     pasteText,
     write: (d) => term.write(d),
     fit: () => keepCursor(term, fit, rowsTo),
-    /** Новый шрифт: строки и столбцы пересчитываются, onResize сообщает программе новый размер. @param {number} px */
+    /** A new font: rows and columns are recalculated, onResize tells the program the new size. @param {number} px */
     setFont: (px) => { if (term.options.fontSize === px) return; term.options.fontSize = px; keepCursor(term, fit, rowsTo); glClearAll('font'); },
-    /** Перерисовать терминал: сброс текстуры букв у всех терминалов окна (t1225). */
+    /** Redraw the terminal: reset the letter texture in all terminals of the window (t1225). */
     redraw,
     focus: () => term.focus(),
   };

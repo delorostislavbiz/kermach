@@ -1,31 +1,31 @@
 // @ts-check
-// Плагин «Рамка проекта» (t484): по краю окна проекта — полоса цвета проекта, по умолчанию 6 px. Видно, в окне какого проекта работаешь.
-// Окно с фокусом — рамка яркая, без фокуса — бледнее: так видно и проект, и окно, где курсор. Окно «Проекты» плагины не грузит — там рамки нет.
-// Рамка — слой поверх всего окна (и поверх окошек Dialogs, z-index 1000) с pointer-events: none: клики и перетаскивание заголовка идут сквозь него.
-// Содержимое окна отодвинуто внутрь на толщину рамки (padding у body): при 6–8 px слой иначе закрыл бы полосу прокрутки терминала,
-// кнопку закрытия и текст нижней строки.
-// Толщина 4, 6 или 8 px — pluginSettings.frame.width в settings.json, строка «Толщина» в «Настройках» под «Плагинами» (renderer\dialogs.js frameRow).
-// Сохранённые до 12.10 2 и 3 px в списке не значатся — рамка берёт 6.
-// Подписки на мост ставятся один раз при загрузке: у ipcRenderer.on в preload нет снятия, а плагин включают и выключают много раз.
+// The "Project frame" plugin (t484): along the edge of the project window runs a stripe in the project color, 6 px by default. It shows which project's window you work in.
+// A focused window has a bright frame and an unfocused one a paler frame: so you see both the project and the window where the cursor is. The "Projects" window does not load plugins, so it has no frame.
+// The frame is a layer over the whole window (and over Dialogs windows, z-index 1000) with pointer-events: none: clicks and title dragging pass through it.
+// The window content is moved inward by the frame thickness (body padding): at 6-8 px the layer would otherwise cover the terminal scrollbar,
+// the close button and the text of the bottom row.
+// The thickness of 4, 6 or 8 px is pluginSettings.frame.width in settings.json, the "Thickness" row in Settings under "Plugins" (renderer\dialogs.js frameRow).
+// Values of 2 and 3 px saved before 12.10 are not in the list, and the frame takes 6.
+// Bridge subscriptions are set once at load: ipcRenderer.on in the preload has no removal, and the plugin is turned on and off many times.
 (function () {
   const w = /** @type {any} */ (window);
   const t = w.kermach;
   const WIDTHS = [4, 6, 8];
   const WIDTH = 6;
-  /** Бледность рамки окна без фокуса. */
+  /** The paleness of the frame of an unfocused window. */
   const DIM = 0.45;
   const colorOf = (/** @type {string} */ c) => (/^#[0-9a-f]{6}$/i.test(c) ? c : w.Icons.DEFAULT_COLOR);
   /** @type {HTMLElement | null} */
   let el = null;
-  /** Полоса перетаскивания у верхнего края развёрнутого окна (d195). @type {HTMLElement | null} */
+  /** The drag strip at the top edge of a maximized window (d195). @type {HTMLElement | null} */
   let grip = null;
   let color = '';
   let width = WIDTH;
   let focused = document.hasFocus();
 
-  // Толщина — целым числом точек экрана: при дробном масштабе (110 %, 125 %) 6 px CSS — это 6,6 или 7,5 точки.
-  // У правого или нижнего края полоса всё равно бывает на точку тоньше: это зависит от размера окна, одинаково у border, тени, outline
-  // и четырёх полос (проба spikes\t484-frame\edge\probe.js).
+  // The thickness is a whole number of screen dots: at a fractional scale (110%, 125%) 6 CSS px is 6.6 or 7.5 dots.
+  // At the right or bottom edge the stripe is still sometimes one dot thinner: this depends on the window size, and is the same for border, shadow, outline
+  // and four stripes (probe spikes\t484-frame\edge\probe.js).
   const paint = () => {
     if (!el) return;
     const k = window.devicePixelRatio || 1;
@@ -34,9 +34,9 @@
     el.style.opacity = focused ? '1' : String(DIM);
     document.body.style.boxSizing = 'border-box';
     document.body.style.padding = `${px}px`;
-    // Развёрнутое окно (d195): верхний край экрана — место, за которое тянут окно, а под ним отступ body, не шапка.
-    // Полоса перетаскивания на толщину рамки — только у развёрнутого: у обычного окна там край, за который меняют размер.
-    // Стоит в разметке перед шапкой: у кнопок окна no-drag позже и перекрывает её, угловая точка остаётся «Закрыть» (t761).
+    // A maximized window (d195): the top screen edge is the place to drag the window, and below it is the body padding, not the header.
+    // The drag strip of the frame thickness exists only for a maximized window: for a normal window that is the edge used for resizing.
+    // It stands in the markup before the header: the window buttons' no-drag comes later and overlaps it, and the corner point stays "Close" (t761).
     if (grip) {
       const max = window.outerWidth >= screen.availWidth && window.outerHeight >= screen.availHeight;
       grip.style.height = `${px}px`;
@@ -44,19 +44,19 @@
     }
   };
 
-  // Цвет проекта сменили в окне «Проекты» — рамка перекрашивается сразу; пока плагин выключен, цвет просто запоминается.
+  // If the project color was changed in the "Projects" window, the frame is recolored at once; while the plugin is off, the color is just remembered.
   t.project.onChanged(async () => {
     const p = await t.project.info().catch(() => null);
     if (p) { color = colorOf(p.color); paint(); }
   });
-  // Фокус ушёл из окна — по главному процессу (t154): blur страницы бывает и при переходе в страницу сайта внутри того же окна.
-  // Вернулся — тоже по главному процессу: focus страницы не приходит, если щёлкнули сразу во вкладку сайта.
+  // Focus leaving the window comes from the main process (t154): a page blur also happens on moving into a site page inside the same window.
+  // Returning also comes from the main process: the page focus does not arrive if a click went straight into a site tab.
   t.win.onBlur(() => { focused = false; paint(); });
   t.win.onFocus(() => { focused = true; paint(); });
   window.addEventListener('focus', () => { focused = true; paint(); });
-  // Сменили шрифт окон (масштаб страницы) или окно ушло на экран с другим масштабом — пересчитать точки.
+  // If the window font (the page zoom) changed or the window moved to a screen with another scale, recompute the dots.
   window.addEventListener('resize', paint);
-  // Толщина — из своих настроек плагина; чужое значение — 6 px.
+  // The thickness comes from the plugin's own settings; a foreign value becomes 6 px.
   w.Dialogs.onSettings((/** @type {any} */ s) => {
     const v = s && s.pluginSettings && s.pluginSettings.frame ? Number(s.pluginSettings.frame.width) : WIDTH;
     width = WIDTHS.includes(v) ? v : WIDTH;
@@ -69,7 +69,7 @@
     el.id = 'project-frame';
     el.style.cssText = 'position:fixed;inset:0;box-sizing:border-box;z-index:10000;pointer-events:none';
     document.body.appendChild(el);
-    // Вкладка ждёт ответа — рамка мигает (d234): окно ставит body.waiting (project-page.js). Движение в системе уменьшено — не мигает.
+    // A tab waits for an answer, so the frame blinks (d234): the window sets body.waiting (project-page.js). If system motion is reduced, it does not blink.
     if (!document.getElementById('project-frame-style')) {
       const st = document.createElement('style');
       st.id = 'project-frame-style';

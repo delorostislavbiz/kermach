@@ -1,59 +1,59 @@
 // @ts-check
-// Плагин «История» (t769), главная часть: разговоры Claude, Codex, Antigravity (agy, t1122) и Grok (t1118) из журналов на диске — список, поиск по тексту, подробности, Корзина.
-// Как AI Vault у Орки (разбор и решения — spikes\t767-vault\ПЛАН-история.md). Контракт с окном — раздел 3 плана: запись разговора и команды.
-// Журналы читает и индексирует поток scan.js; база — <ctx.dataDir>\index.sqlite (%APPDATA%\Kermach\plugins-data\history), только на этом компьютере.
-// Поток один на программу: окна всех проектов смотрят одни и те же журналы. Экземпляры (по окну проекта, plugin-bridge.js) делят его;
-// последний stop() гасит поток. Модуль забывается мостом только без экземпляров — поток к этому времени уже остановлен.
-// Где журналы: ~\.claude (CLAUDE_CONFIG_DIR) и ~\.codex (CODEX_HOME). KERMACH_HISTORY_ROOTS=claude=<папка>;codex=<папка> — другие папки,
-// выключатель для проверки на поддельных журналах: настоящие — гигабайты и секреты. Его может поставить и человек.
-// Команды (окно → plugin.call('history', cmd, args)):
-//   list({ scope: 'project' | 'all', agent: 'all' | 'claude' | 'codex' | 'agy' | 'grok', offset }) и search({ q, … }) → { items, total, offset, more, agents }, по 200;
-//   agents — число разговоров у каждого агента в охвате, без отбора по агенту (t1149); у waiting — то же по виду «Ждут меня».
+// The "History" plugin (t769), the main part: conversations of Claude, Codex, Antigravity (agy, t1122) and Grok (t1118) from the journals on disk: a list, text search, details, the Trash.
+// Like AI Vault in Orca (the analysis and decisions are in the Russian-named history plan, spikes\t767-vault). The contract with the window is section 3 of the plan: the conversation record and commands.
+// The scan.js thread reads and indexes the journals; the database is <ctx.dataDir>\index.sqlite (%APPDATA%\Kermach\plugins-data\history), on this computer only.
+// There is one thread per app: the windows of all projects look at the same journals. The instances (one per project window, plugin-bridge.js) share it;
+// the last stop() kills the thread. The bridge forgets the module only when there are no instances, and by then the thread is already stopped.
+// Where the journals are: ~\.claude (CLAUDE_CONFIG_DIR) and ~\.codex (CODEX_HOME). KERMACH_HISTORY_ROOTS=claude=<folder>;codex=<folder> gives other folders,
+// a switch for checks on fake journals: the real ones are gigabytes and hold secrets. A person may set it too.
+// Commands (the window calls plugin.call('history', cmd, args)):
+//   list({ scope: 'project' | 'all', agent: 'all' | 'claude' | 'codex' | 'agy' | 'grok', offset }) and search({ q, ... }) return { items, total, offset, more, agents }, 200 per page;
+//   agents is the number of conversations per agent in scope, without selection by agent (t1149); for waiting it is the same for the "Waiting for me" view.
 //   details({ agent, id }) → { first, turns, subagents, command, cwd }; status(), refresh() → { phase, done, total, error? };
-//   trash({ agent, id }) — в Корзину файл журнала и папку <id>\ (субагенты, tool-results), после вопроса в окне. Идущий разговор — отказ.
-//   Путь проверяется realpath внутри корней, как у Орки (ref\orca-out\main\index.js, aiVault:deleteSession).
-//   clearIndex() — база заново из журналов; reveal / openCwd — журнал в Проводнике, рабочая папка.
-// События окну: progress (status), changed (перечитать список).
-// Состояние разговора (t1115) — поля записи state и stateWhy, без ИИ, по концу журнала (scan.js, turn) и пометке «идёт» (live.js), stateOf ниже.
-//   Разговор агента карты «Роадмапа» (t1142, поле card из scan.js) — по статусу карты и вкладке-источнику запуска: cardStateOf ниже.
-//   Порог «брошен» — staleDays в мешке настроек плагина, по умолчанию 3 дня; staleDays({ days? }) — прочитать или поставить.
-// Вид «Ждут меня» (t1116): waiting({ agent, offset, q? }) — разговоры всех проектов в состоянии wait, без отмеченных (t1130: next и stale — нет);
-//   у записи last — первая строка последнего ответа агента. mark({ agent, id, done | until: 'ГГГГ-ММ-ДД' | clear }) — «сделано», «отложить до»,
-//   снять. Отметки — <ctx.dataDir>\marks.json, журналы агентов не трогаются. Отметка помнит updatedAt разговора: журнал дописан — она не действует.
-// «Передать другому агенту» (t1475, handoff.js): handoffOf({ sid, kind?, runs?, claudeSessionId?, codexSessionId? }) → { agent, id, guessed } — разговор вкладки;
-//   handoffInfo({ agent, id }) → { title, text, live, targets, to, cwd, excerpt } — черновик первого сообщения и агенты с моделями;
-//   handoff({ agent, id, to, model, text }) — выжимка в <рабочая папка>\.kermach\handoff\, новая вкладка агента to с первым сообщением text. Прошлый разговор не трогается.
+//   trash({ agent, id }) moves the journal file and the <id>\ folder (subagents, tool-results) to the Trash, after a question in the window. A running conversation is refused.
+//   The path is checked with realpath inside the roots, as in Orca (ref\orca-out\main\index.js, aiVault:deleteSession).
+//   clearIndex() rebuilds the database from the journals; reveal / openCwd show the journal in Explorer and the working folder.
+// Events to the window: progress (status), changed (re-read the list).
+// The conversation state (t1115) is the record fields state and stateWhy, without AI, from the journal end (scan.js, turn) and the "running" mark (live.js), stateOf below.
+//   A conversation of a Roadmap card agent (t1142, the card field from scan.js) uses the card status and the launch source tab: cardStateOf below.
+//   The "abandoned" threshold is staleDays in the plugin's settings bag, 3 days by default; staleDays({ days? }) reads or sets it.
+// The "Waiting for me" view (t1116): waiting({ agent, offset, q? }) returns the conversations of all projects in the wait state, without marked ones (t1130: next and stale are excluded);
+//   a record has last, the first line of the agent's last answer. mark({ agent, id, done | until: 'YYYY-MM-DD' | clear }) means "done", "postpone until",
+//   or clear. The marks are in <ctx.dataDir>\marks.json, and the agents' journals are not touched. A mark remembers the conversation's updatedAt: if the journal is appended, the mark no longer applies.
+// "Hand over to another agent" (t1475, handoff.js): handoffOf({ sid, kind?, runs?, claudeSessionId?, codexSessionId? }) returns { agent, id, guessed }, the tab's conversation;
+//   handoffInfo({ agent, id }) returns { title, text, live, targets, to, cwd, excerpt }, a draft of the first message and agents with models;
+//   handoff({ agent, id, to, model, text }) writes the excerpt to <working folder>\.kermach\handoff\ and opens a new tab of agent to with the first message text. The previous conversation is not touched.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { Worker } = require('worker_threads');
-/** t1811: текст ошибки на языке программы; без главного процесса — русский. */
+/** t1811: the error text in the program language; without the main process it is Russian. */
 const tr = (/** @type {string} */ k, /** @type {string} */ ru, /** @type {any} */ v) => { try { return require('../../main/i18n').t(k, ru, v); } catch { return ru.replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? String(v[n]) : m)); } };
 const live = require('./live');
 const handoff = require('./handoff');
-/** Переменная программы: KERMACH_<имя>, нет — TERMINALUS_<имя> до t1307 (platform.envOf). @param {string} n */
+/** A program variable: KERMACH_<name>, and if absent, TERMINALUS_<name> from before t1307 (platform.envOf). @param {string} n */
 const ENV = (n) => require('../../daemon/platform').envOf(process.env, n);
 
-/** Номер разговора — uuid. */
+/** A conversation number is a uuid. */
 const ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** Агенты, чьи разговоры читает «История». */
+/** The agents whose conversations "History" reads. */
 const AGENTS = ['claude', 'codex', 'agy', 'grok'];
-/** Ответ на неверный { agent, id }. */
+/** The answer to an invalid { agent, id }. */
 const BAD_KEY = 'неверный разговор: нужны agent (claude | codex | agy | grok) и номер';
-/** Срок ответа потока на запрос. */
+/** The deadline for the thread's answer to a request. */
 const CALL_MS = 30000;
-/** Сколько держать ответ «что идёт сейчас»: окно спрашивает список часто. */
+/** How long to keep the "what is running now" answer: the window asks for the list often. */
 const LIVE_MS = 2000;
-/** Порог «брошен» по умолчанию: дней без движения (t1115). */
+/** The default "abandoned" threshold: days without activity (t1115). */
 const STALE_DAYS = 3;
 
 /**
- * Состояние разговора, как его увидит пользователь (t1115): 'live' «идёт сейчас», 'wait' «ждёт вас», 'next' «можно дальше», 'stale' «брошен»;
- * null — журнал ещё не прочитан. why у «ждёт вас»: 'question' вопрос в конце ответа, 'options' варианты на выбор, 'plan' план на одобрение,
- * 'permission' вкладка ждёт ответа (разрешение или вопрос; по журналу их не отличить — вызов инструмента пишется до вопроса «разрешить?»).
- * Идущий разговор «ждёт вас», если агент не работает, а последним он спросил; или вкладка Kermach в состоянии «ждёт».
+ * The conversation state as the user will see it (t1115): 'live' is "running now", 'wait' is "waiting for you", 'next' is "can continue", 'stale' is "abandoned";
+ * null means the journal has not been read yet. The why of "waiting for you": 'question' is a question at the end of the answer, 'options' is choices, 'plan' is a plan for approval,
+ * 'permission' means the tab waits for an answer (a permission or a question; they cannot be told apart by the journal, since a tool call is written before the "allow?" question).
+ * A running conversation is "waiting for you" if the agent is not working and asked last, or if the Kermach tab is in the "waiting" state.
  * @param {{ turn?: string | null, turnWhy?: string | null, updatedAt?: string }} it
- * @param {any} l пометка live.liveOf или null @param {number} days порог «брошен» @param {number} now
+ * @param {any} l the live.liveOf mark or null @param {number} days the "abandoned" threshold @param {number} now
  * @returns {{ state: string | null, why: string | null }}
  */
 function stateOf(it, l, days, now) {
@@ -71,12 +71,12 @@ function stateOf(it, l, days, now) {
 }
 
 /**
- * Разговор агента карты «Роадмапа» (t1142): его вопрос адресован оркестратору, а не пользователю. «Ждёт вас» остаётся, только если
- * карта сейчас «ждёт ответа» и извещение (t1126) некому было получить — у последнего запуска нет живой вкладки-источника.
- * Карта «готово» или «отменено», есть более новый разговор той же карты — 'gone' (в «Ждут меня» нет); карта не закрыта — «можно дальше».
- * Меняет только 'wait': идущий, брошенный и прочие — как у stateOf.
- * @param {{ state: string | null, why: string | null }} st из stateOf @param {string} status статус карты из её файла
- * @param {boolean} newer есть разговор той же карты новее @param {boolean} source вкладка-источник запуска жива
+ * A conversation of a Roadmap card agent (t1142): its question is addressed to the orchestrator, not to the user. It stays "waiting for you" only if
+ * the card is now "awaiting an answer" and nobody could receive the notice (t1126), meaning the last launch has no live source tab.
+ * If the card is "done" or "canceled", or a newer conversation of the same card exists, the result is 'gone' (not in "Waiting for me"); if the card is not closed, it is "can continue".
+ * It changes only 'wait': running, abandoned and the rest are as in stateOf.
+ * @param {{ state: string | null, why: string | null }} st from stateOf @param {string} status the card status from its file
+ * @param {boolean} newer a newer conversation of the same card exists @param {boolean} source the launch source tab is alive
  * @returns {{ state: string | null, why: string | null }}
  */
 function cardStateOf(st, status, newer, source) {
@@ -85,11 +85,11 @@ function cardStateOf(st, status, newer, source) {
   if (status === 'ждёт ответа' && !source) return st;
   return { state: 'next', why: null };
 }
-/** Статус карты из шапки её файла: путь → { t: mtimeMs, status } (t1142), общий для окон. @type {Map<string, { t: number, status: string }>} */
+/** The card status from its file header: the path maps to { t: mtimeMs, status } (t1142), shared by windows. @type {Map<string, { t: number, status: string }>} */
 const cardFiles = new Map();
 /**
- * Статус карты tN проекта root или null, если файла нет. Асинхронно (t1670, d600): синхронный stat на каждую запись «ждёт» с картой
- * держал главный процесс ~0,04 мс на запись, а dress идёт и по всему списку «Ждут меня». @param {string} root @param {string} card @returns {Promise<string | null>}
+ * The status of card tN of project root, or null if there is no file. Asynchronous (t1670, d600): a synchronous stat for every "waiting" record with a card
+ * held the main process ~0.04 ms per record, and dress runs over the whole "Waiting for me" list too. @param {string} root @param {string} card @returns {Promise<string | null>}
  */
 async function cardStatus(root, card) {
   const file = path.join(root, '.kermach', 'roadmap', `${card}.md`);
@@ -103,13 +103,13 @@ async function cardStatus(root, card) {
     const m = /^status:[ \t]*(.*)$/m.exec(head);
     status = m ? m[1].trim() : '';
   } catch { return null; }
-  // t1888: слово языка доски (awaiting answer, wartet auf Antwort) → русское слово разбором карты в board.js; карта не разобралась — слово как есть.
-  if (status) try { const c = require('../roadmap/board').oneCard(root, card); if (c && c.status) status = c.status; } catch { /* слово как есть */ }
+  // t1888: a board-language word (awaiting answer, wartet auf Antwort) becomes the Russian word by parsing the card in board.js; if the card did not parse, the word stays as it is.
+  if (status) try { const c = require('../roadmap/board').oneCard(root, card); if (c && c.status) status = c.status; } catch { /* the word as it is */ }
   cardFiles.set(file, { t, status });
   return status;
 }
 
-/** Папки журналов; agy — ~/.gemini/antigravity-cli (t1122), grok — ~/.grok (t1118); в KERMACH_HISTORY_ROOTS ключи agy и grok.
+/** The journal folders; agy is ~/.gemini/antigravity-cli (t1122), grok is ~/.grok (t1118); in KERMACH_HISTORY_ROOTS the keys are agy and grok.
  *  @returns {{ claude: string, codex: string, agy: string, grok: string }} */
 function rootsOf() {
   const env = ENV('HISTORY_ROOTS');
@@ -119,16 +119,16 @@ function rootsOf() {
   return {
     claude: set.claude || process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'),
     codex: set.codex || process.env.CODEX_HOME || path.join(os.homedir(), '.codex'),
-    // Корни заданы явно (пробы, t1122) без agy — Antigravity не читается: иначе проба индексировала бы настоящие разговоры agy
+    // If the roots are given explicitly (probes, t1122) without agy, Antigravity is not read: otherwise a probe would index the real agy conversations
     agy: env ? set.agy || '' : path.join(os.homedir(), '.gemini', 'antigravity-cli'),
-    // Так же Grok (t1118): в пробах без ключа grok настоящие разговоры не читаются
+    // The same for Grok (t1118): in probes without the grok key the real conversations are not read
     grok: env ? set.grok || '' : path.join(os.homedir(), '.grok'),
   };
 }
 
 /**
- * Вкладка разговора заглушена «Роадмапом» (t2125): вопрос карты сейчас только у главной сессии — значок и окно «Проекты» его не считают.
- * Список «Ждут меня» его показывает как есть. @param {any} it запись после dress
+ * The conversation tab was muted by the Roadmap (t2125): the card's question is now only with the main session, so the badge and the "Projects" window do not count it.
+ * The "Waiting for me" list shows it as it is. @param {any} it the record after dress
  */
 function hushedLive(it) {
   const l = it && it.live;
@@ -136,12 +136,12 @@ function hushedLive(it) {
   try { return require('../../main/sound').isHushed(String(l.sid)); } catch { return false; }
 }
 
-/** Порядок состояний в «Ждут меня» (t1116): сначала ждёт ответа, потом можно продолжить, брошенные последними. */
+/** The state order in "Waiting for me" (t1116): first those awaiting an answer, then those that can continue, with abandoned ones last. */
 const WAIT_ORDER = { wait: 0, next: 1, stale: 2 };
-/** Страница «Ждут меня». */
+/** A "Waiting for me" page. */
 const WAIT_PAGE = 200;
 
-/** Отметки «Ждут меня», общие для окон всех проектов: файл → { 'агент:номер': { seen, until? } }. @type {{ file: string, m: Record<string, any> } | null} */
+/** The "Waiting for me" marks, shared by windows of all projects: a file maps to { 'agent:number': { seen, until? } }. @type {{ file: string, m: Record<string, any> } | null} */
 let marks = null;
 /** @param {any} ctx */
 function marksOf(ctx) {
@@ -149,20 +149,20 @@ function marksOf(ctx) {
   if (marks && marks.file === file) return marks.m;
   /** @type {Record<string, any>} */
   let m = {};
-  try { const j = JSON.parse(fs.readFileSync(file, 'utf8')); if (j && typeof j === 'object' && !Array.isArray(j)) m = j; } catch { /* нет файла или испорчен — без отметок */ }
+  try { const j = JSON.parse(fs.readFileSync(file, 'utf8')); if (j && typeof j === 'object' && !Array.isArray(j)) m = j; } catch { /* no file or corrupted, so no marks */ }
   marks = { file, m };
   return m;
 }
-/** Записать отметки: временный файл и переименование — оборванная запись не портит старый. @param {any} ctx */
+/** Write the marks: a temporary file and a rename, so an interrupted write does not spoil the old one. @param {any} ctx */
 function saveMarks(ctx) {
   if (!marks) return;
   const tmp = `${marks.file}.tmp`;
   try { fs.writeFileSync(tmp, JSON.stringify(marks.m, null, 1)); fs.renameSync(tmp, marks.file); } catch (e) { ctx.log(`отметки «Ждут меня» не записаны: ${why(e)}`); }
 }
 /**
- * Имена вкладок, переименованных руками (t1506): номер разговора (нижний регистр) → имя. Источник — файлы вкладок всех проектов
- * (<данные>\tabs\*.json: titleManual '1' и claudeSessionId / codexSessionId / resumeId из extra). Вкладку закрыли — запись из файла уходит,
- * а имя остаётся в tab-names.json плагина: «История» показывает его и для закрытого разговора. Переименовали ещё раз — новое имя заменяет старое.
+ * The names of tabs renamed by hand (t1506): a conversation number (lower case) maps to a name. The source is the tab files of all projects
+ * (<data>\tabs\*.json: titleManual '1' and claudeSessionId / codexSessionId / resumeId from extra). When a tab is closed, the entry leaves the file,
+ * but the name stays in the plugin's tab-names.json: "History" shows it for a closed conversation too. If renamed again, the new name replaces the old.
  * @type {{ file: string, m: Record<string, string>, at: string } | null}
  */
 let names = null;
@@ -172,14 +172,14 @@ function tabNamesOf(ctx) {
   if (!names || names.file !== file) {
     /** @type {Record<string, string>} */
     let m = {};
-    try { const j = JSON.parse(fs.readFileSync(file, 'utf8')); if (j && typeof j === 'object' && !Array.isArray(j)) m = j; } catch { /* нет файла — пусто */ }
+    try { const j = JSON.parse(fs.readFileSync(file, 'utf8')); if (j && typeof j === 'object' && !Array.isArray(j)) m = j; } catch { /* no file, so empty */ }
     names = { file, m, at: '' };
   }
   const dir = path.join(ctx.dataDir, '..', '..', 'tabs');
   /** @type {string[]} */
   let list = [];
   try { list = fs.readdirSync(dir).filter((f) => f.endsWith('.json')); } catch { return names.m; }
-  // Отпечаток папки: имена и время файлов. Не изменился — файлы не перечитываются.
+  // The folder fingerprint: file names and times. If it did not change, the files are not re-read.
   const stamp = list.map((f) => { try { return `${f}:${fs.statSync(path.join(dir, f)).mtimeMs}`; } catch { return f; } }).join('|');
   if (stamp === names.at) return names.m;
   names.at = stamp;
@@ -196,7 +196,7 @@ function tabNamesOf(ctx) {
           const args = (JSON.parse(t.extra).args || []).map(String);
           const i = args.findIndex((/** @type {string} */ a) => a === '--resume' || a === '--conversation');
           if (i >= 0) id = args[i + 1] || '';
-        } catch { /* без номера */ }
+        } catch { /* no number */ }
       }
       if (typeof id !== 'string' || !id) continue;
       const k = id.toLowerCase();
@@ -211,33 +211,33 @@ function tabNamesOf(ctx) {
   return names.m;
 }
 
-/** Местная дата ГГГГ-ММ-ДД. @param {number} t */
+/** The local date YYYY-MM-DD. @param {number} t */
 const dayOf = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-/** Отметка прячет разговор: журнал не дописан после неё, и это «сделано» или срок «отложить» не наступил. @param {any} mk @param {any} it @param {string} today */
+/** A mark hides a conversation: the journal was not appended after it, and it is either "done" or the "postpone" date has not come. @param {any} mk @param {any} it @param {string} today */
 const hides = (mk, it, today) => !!mk && String(it.updatedAt || '') <= String(mk.seen || '') && (!mk.until || mk.until > today);
 
-/** Ошибка строкой. @param {unknown} e */
+/** An error as a string. @param {unknown} e */
 const why = (e) => String((e && /** @type {any} */ (e).message) || e);
 
 /**
- * Поток индекса, общий для окон всех проектов.
+ * The index thread, shared by the windows of all projects.
  * @typedef {{ w: Worker, roots: { claude: string, codex: string, agy: string, grok: string }, seq: number, wait: Map<number, { ok: (v: any) => void, timer: NodeJS.Timeout }>, exited: Promise<unknown> }} Engine
  */
 /** @type {Engine | null} */
 let engine = null;
-/** Последний запущенный поток: новый ждёт его выхода. Иначе окно, закрытое и сразу открытое, ставит второй поток на ту же базу,
- *  он не открывает её (database is locked) и строит индекс с нуля (spikes\t769-main\halt-result.txt). @type {Engine | null} */
+/** The last started thread: a new one waits for its exit. Otherwise a window that is closed and at once reopened puts a second thread on the same database,
+ *  which cannot open it (database is locked) and builds the index from zero (spikes\t769-main\halt-result.txt). @type {Engine | null} */
 let last = null;
-/** Номер версии индекса: растёт на каждое «changed» потока; по нему главная часть знает, что запомненный список устарел (t1131). */
+/** The index version number: it grows on each "changed" of the thread; the main part uses it to know the remembered list is stale (t1131). */
 let listGen = 0;
-/** Список всех проектов (без пометок) до следующего «changed» или «Обновить»: один на все окна — scopePath пустой (t1131). @type {{ agent: string, gen: number, p: Promise<any> } | null} */
+/** The list of all projects (without marks) until the next "changed" or "Refresh": one for all windows, with an empty scopePath (t1131). @type {{ agent: string, gen: number, p: Promise<any> } | null} */
 let allMemo = null;
-/** Экземпляры (окна проектов): ctx каждого. @type {Set<any>} */
+/** The instances (project windows): the ctx of each. @type {Set<any>} */
 const users = new Set();
-/** Отписка от смены отметки hush (t2125), одна на все окна. @type {(() => void) | null} */
+/** The unsubscribe from the hush mark change (t2125), one for all windows. @type {(() => void) | null} */
 let hushOff = null;
 
-/** Поток: есть — он, нет — новый. @param {any} ctx @returns {Engine} */
+/** The thread: the existing one, or a new one if there is none. @param {any} ctx @returns {Engine} */
 function engineOf(ctx) {
   if (engine) return engine;
   const roots = rootsOf();
@@ -270,7 +270,7 @@ function engineOf(ctx) {
   return e;
 }
 
-/** Запрос потоку. @param {any} ctx @param {string} cmd @param {any} [args] @returns {Promise<any>} */
+/** A request to the thread. @param {any} ctx @param {string} cmd @param {any} [args] @returns {Promise<any>} */
 async function call(ctx, cmd, args) {
   if (!engine && last) await last.exited;
   const e = engineOf(ctx);
@@ -282,7 +282,7 @@ async function call(ctx, cmd, args) {
   });
 }
 
-/** Погасить поток: попросить закрыть базу, не вышел за 3 с — terminate. */
+/** Stop the thread: ask it to close the database, and if it did not exit within 3 s, terminate. */
 function halt() {
   const e = engine;
   if (!e) return;
@@ -292,7 +292,7 @@ function halt() {
   e.w.postMessage({ stop: true });
 }
 
-/** Путь file внутри папки root после раскрытия ссылок. @param {string} file @param {string} root */
+/** The path file is inside the folder root after resolving links. @param {string} file @param {string} root */
 function insideReal(file, root) {
   try {
     const f = fs.realpathSync(file).toLowerCase();
@@ -301,8 +301,8 @@ function insideReal(file, root) {
   } catch { return false; }
 }
 
-/** Номер проекта по рабочей папке разговора: самый глубокий проект, внутри которого она лежит (list — по убыванию длины пути).
- *  Без обращений к диску; одинаковые папки считаются один раз (t1468). @param {{ id: string, root: string }[]} list @returns {(cwd: string) => string | null} */
+/** The project number by a conversation's working folder: the deepest project that contains it (list is sorted by descending path length).
+ *  With no disk access; identical folders are counted once (t1468). @param {{ id: string, root: string }[]} list @returns {(cwd: string) => string | null} */
 function projectOwner(list) {
   /** @type {Map<string, string | null>} */
   const seen = new Map();
@@ -321,23 +321,23 @@ function projectOwner(list) {
 /** @param {any} ctx */
 module.exports = (ctx) => {
   users.add(ctx);
-  // Отметка «вопрос у главной» сменилась (t2125) — значок пересчитать: окна спросят waitCount на changed.
-  if (!hushOff) try { hushOff = require('../../main/sound').onHush(() => { for (const u of users) u.send('changed', null); }); } catch { /* без звука — без подписки */ }
+  // The "question is with the main session" mark changed (t2125), so recompute the badge: windows ask waitCount on changed.
+  if (!hushOff) try { hushOff = require('../../main/sound').onHush(() => { for (const u of users) u.send('changed', null); }); } catch { /* without sound, no subscription */ }
   let liveAt = 0;
   /** @type {{ tabs: Map<string, any>, outside: Map<string, any> }} */
   let liveNow = { tabs: new Map(), outside: new Map() };
-  /** Проекты из списка «Проекты»: путь → номер; файл перечитывается, когда изменился. */
+  /** Projects from the "Projects" list: a path maps to a number; the file is re-read when it changes. */
   let projAt = -1;
   /** @type {{ id: string, path: string, root: string }[]} */
   let projs = [];
-  /** Первая строка последнего ответа агента: «агент:номер» → { u: updatedAt, text } (t1116). @type {Map<string, { u: string, text: string }>} */
+  /** The first line of the agent's last answer: "agent:number" maps to { u: updatedAt, text } (t1116). @type {Map<string, { u: string, text: string }>} */
   const lastCache = new Map();
 
   async function running() {
     if (Date.now() - liveAt < LIVE_MS) return liveNow;
     const r = await ctx.terminals().catch(() => null);
     const roots = rootsOf();
-    // t1066: PowerShell асинхронно, claudeRunning и grokRunning (t1118) читают кэш
+    // t1066: PowerShell runs asynchronously, and claudeRunning and grokRunning (t1118) read the cache
     await live.refreshStartTimes([...live.claudePids(roots.claude), ...live.grokPids(roots.grok)]);
     liveNow = { tabs: live.tabsRunning(r), outside: new Map([...live.claudeRunning(roots.claude), ...live.codexRunning(roots.codex), ...live.agyRunning(roots.agy),
       ...live.grokRunning(roots.grok)]) };
@@ -360,26 +360,26 @@ module.exports = (ctx) => {
     return projs;
   }
 
-  /** Порог «брошен» из настроек плагина, дней. */
+  /** The "abandoned" threshold from the plugin settings, in days. */
   function staleDays() {
     const v = Number(ctx.settings && ctx.settings.get().staleDays);
     return Number.isFinite(v) && v > 0 ? v : STALE_DAYS;
   }
 
-  /** Дополнить записи потока: проект, «идёт сейчас» и состояние (t1115). @param {any} r */
+  /** Complete the thread's records: the project, "running now" and the state (t1115). @param {any} r */
   async function dress(r) {
     if (!r || r.error || !Array.isArray(r.items)) return r;
     const now = await running();
     const days = staleDays();
     const at = Date.now();
-    // Список проектов — один раз за проход (t1468): stat projects.json на каждую запись тормозил ввод в главном процессе.
+    // The project list is read once per pass (t1468): a stat of projects.json for every record slowed input in the main process.
     const projectOf = projectOwner(projects());
     const tabName = tabNamesOf(ctx);
-    // Свежая вкладка agy ищет замок только в папке своего окна (t1673, d398): папки разговоров — из этих записей.
+    // A fresh agy tab looks for a lock only in its own window's folder (t1673, d398): the conversation folders come from these records.
     const agyWhere = { root: ctx.project && ctx.project.path, cwdOf: new Map(r.items.filter((/** @type {any} */ i) => i.agent === 'agy' && i.cwd)
       .map((/** @type {any} */ i) => [String(i.id).toLowerCase(), String(i.cwd)])) };
     for (const it of r.items) {
-      // Вкладку переименовали руками — её имя главнее заголовка из журнала (t1506).
+      // If a tab was renamed by hand, its name outranks the title from the journal (t1506).
       const tn = tabName[String(it.id || '').toLowerCase()];
       if (tn) { it.title = tn; it.titleFrom = 'tab'; }
       it.projectId = projectOf(it.cwd);
@@ -392,14 +392,14 @@ module.exports = (ctx) => {
     return r;
   }
 
-  /** Номер вкладок проекта, живых сейчас: id проекта → Set(sid); держится LIVE_MS, как running(). @type {{ at: number, m: Map<string, Promise<Set<string>>> }} */
+  /** The numbers of the project's tabs that are alive now: a project id maps to Set(sid); kept for LIVE_MS, like running(). @type {{ at: number, m: Map<string, Promise<Set<string>>> }} */
   let srcTabs = { at: 0, m: new Map() };
-  /** Живые вкладки проекта. Демон не ответил — пусто: извещение источнику не проверить, разговор остаётся «ждёт вас». @param {string} projectId */
+  /** The project's live tabs. If the daemon did not answer, the result is empty: the notice to the source cannot be checked, and the conversation stays "waiting for you". @param {string} projectId */
   function tabsOf(projectId) {
     if (Date.now() - srcTabs.at >= LIVE_MS) srcTabs = { at: Date.now(), m: new Map() };
     let p = srcTabs.m.get(projectId);
     if (!p) {
-      // Все проекты, не только свой: ctx.terminals() даёт вкладки только окна этого проекта, а «Ждут меня» — по всем.
+      // All projects, not only its own: ctx.terminals() gives only this project window's tabs, while "Waiting for me" covers all.
       p = require('../../main/terminals').projectTabs(projectId).then((/** @type {any} */ r) => new Set((r && Array.isArray(r.tabs) ? r.tabs : []).map((/** @type {any} */ t) => String(t.sid))))
         .catch(() => new Set());
       srcTabs.m.set(projectId, p);
@@ -407,7 +407,7 @@ module.exports = (ctx) => {
     return p;
   }
 
-  /** Вкладка-источник запуска карты (t1126, поле from записи запуска «Роадмапа») жива. @param {string} root @param {string} projectId @param {string} card */
+  /** The card launch source tab (t1126, the from field of the Roadmap launch record) is alive. @param {string} root @param {string} projectId @param {string} card */
   async function sourceAlive(root, projectId, card) {
     let from = '';
     try {
@@ -415,23 +415,23 @@ module.exports = (ctx) => {
       const key = process.platform === 'win32' ? path.resolve(root).toLowerCase() : path.resolve(root);
       const run = runs && runs[key] && runs[key][card];
       from = run && typeof run.from === 'string' ? run.from : '';
-    } catch { /* «Роадмапа» нет или запусков нет — источника нет */ }
+    } catch { /* there is no Roadmap or no launches, so no source */ }
     return !!from && (await tabsOf(projectId)).has(from);
   }
 
-  /** Разговоры агентов карт (t1142): состояние по карте — cardStateOf. Нет файла карты — разговор как обычный. @param {any[]} items */
+  /** Conversations of card agents (t1142): the state follows the card, via cardStateOf. If the card file is missing, the conversation is treated as an ordinary one. @param {any[]} items */
   async function cardsOf(items) {
     const roots = new Map(projects().map((p) => [p.id, p.path]));
-    /** Самый новый разговор карты: «проект карта» → createdAt. @type {Map<string, string>} */
+    /** The newest conversation of a card: "project card" maps to createdAt. @type {Map<string, string>} */
     const newest = new Map();
-    // Более новый разговор ищется по всем записям потока: запрос «Этот проект» несёт только свой проект — разговоры карт в нём же.
+    // A newer conversation is looked up among all the thread's records: a "This project" request carries only its own project, and card conversations are in it too.
     for (const it of items) {
       if (!it.card || !it.projectId) continue;
       const k = `${it.projectId} ${it.card}`;
       const at = String(it.createdAt || '');
       if (!newest.has(k) || at > String(newest.get(k))) newest.set(k, at);
     }
-    // Статусы — один раз на пару «проект карта» и все сразу (t1670, d600): stat асинхронный, главный процесс не ждёт диск.
+    // The statuses are read once per "project card" pair and all at once (t1670, d600): stat is asynchronous, and the main process does not wait for the disk.
     /** @type {Map<string, Promise<string | null>>} */
     const statusOf = new Map();
     for (const it of items) {
@@ -454,7 +454,7 @@ module.exports = (ctx) => {
     }
   }
 
-  /** Аргумент { agent, id } → ключ потока или ошибка. @param {any} a */
+  /** An { agent, id } argument becomes a thread key or an error. @param {any} a */
   function keyOf(a) {
     const agent = a && a.agent;
     const id = a && typeof a.id === 'string' ? a.id.toLowerCase() : '';
@@ -462,7 +462,7 @@ module.exports = (ctx) => {
     return { agent, id, key: `${agent}:${id}` };
   }
 
-  /** Запись разговора из базы и его пометка «идёт». @param {any} a */
+  /** A conversation record from the database and its "running" mark. @param {any} a */
   async function one(a) {
     const k = keyOf(a);
     if (!k) return { error: BAD_KEY };
@@ -472,7 +472,7 @@ module.exports = (ctx) => {
     return { k, row, live: live.liveOf({ agent: k.agent, id: k.id }, now.tabs, now.outside) };
   }
 
-  /** Первая строка последнего ответа агента — из хвоста журнала (details потока), кэш до следующей правки журнала (t1116). @param {any} it */
+  /** The first line of the agent's last answer, from the journal tail (the thread's details), cached until the journal is next edited (t1116). @param {any} it */
   async function lastOf(it) {
     const key = `${it.agent}:${it.id}`;
     const c = lastCache.get(key);
@@ -485,20 +485,20 @@ module.exports = (ctx) => {
     return text;
   }
 
-  /** Все разговоры всех проектов, без пометок; ошибка потока — { error }. @param {string} agent @returns {Promise<any>} */
+  /** All conversations of all projects, without marks; a thread error is { error }. @param {string} agent @returns {Promise<any>} */
   async function allOf(agent) {
     const r = await call(ctx, 'listAll', { scopePath: '', agent: agent || undefined });
     if (!r || r.error || !Array.isArray(r.items)) return r || { error: '—' };
     return r.items;
   }
-  /** Пометки «идёт» устарели (fresh, t825): посчитать заново. */
+  /** The "running" marks are stale (fresh, t825): recompute. */
   const stale = () => { liveAt = 0; };
 
-  /** Разговоры вида «Ждут меня» в его порядке, без отмеченных (t1116); ошибка потока — { error }. @param {any} a */
+  /** The conversations of the "Waiting for me" view in its order, without marked ones (t1116); a thread error is { error }. @param {any} a */
   async function waitAll(a) {
-    // Один проход по всем проектам до «changed»: список «Этот проект» (pin, t1130) и значок (waitCount) спрашивают его подряд (t1131).
-    // Пометки «идёт» и состояние — заново на каждый вызов (dress), сам список — только после «changed»: иначе каждая перерисовка окна — лишний запрос.
-    // Пустой агент и 'all' поток понимает одинаково (scan.js list): у значка и у списка один ключ.
+    // One pass over all projects until "changed": the "This project" list (pin, t1130) and the badge (waitCount) ask for it one after another (t1131).
+    // The "running" marks and the state are recomputed on every call (dress), and the list itself only after "changed": otherwise every window redraw is a needless request.
+    // An empty agent and 'all' are understood the same by the thread (scan.js list): the badge and the list share one key.
     const agent = a.agent && a.agent !== 'all' ? String(a.agent) : '';
     if (!allMemo || allMemo.agent !== agent || allMemo.gen !== listGen) allMemo = { agent, gen: listGen, p: allOf(agent) };
     const memo = allMemo;
@@ -514,27 +514,27 @@ module.exports = (ctx) => {
       .sort((x, y) => String(y.updatedAt).localeCompare(String(x.updatedAt)));
   }
 
-  /** Журнал внутри корней этого агента. @param {any} row */
+  /** The journal is inside this agent's roots. @param {any} row */
   function rootOf(row) {
     const roots = rootsOf();
     return row.agent === 'claude' ? path.join(roots.claude, 'projects') : row.agent === 'agy' ? path.join(roots.agy, 'brain')
       : row.agent === 'grok' ? path.join(roots.grok, 'sessions') : path.join(roots.codex, 'sessions');
   }
 
-  // ---- «Передать другому агенту» (t1475) ----
+  // ---- "Hand over to another agent" (t1475) ----
   const T = require('../../main/i18n').t;
-  /** Рабочая папка новой вкладки: папка разговора, если она есть и внутри проекта окна; иначе папка проекта. @param {string} cwd */
+  /** The working folder of the new tab: the conversation folder if it exists and is inside the window's project; otherwise the project folder. @param {string} cwd */
   function workdir(cwd) {
     const root = ctx.project.path;
     if (!cwd) return root;
     const c = path.resolve(cwd).toLowerCase();
     const r = path.resolve(root).toLowerCase().replace(/[\\/]+$/, '');
     let dir = false;
-    try { dir = fs.statSync(cwd).isDirectory(); } catch { /* нет папки */ }
+    try { dir = fs.statSync(cwd).isDirectory(); } catch { /* no folder */ }
     return dir && (c === r || c.startsWith(r + path.sep)) ? cwd : root;
   }
 
-  /** Агенты, которым можно передать: найдены и включены (ctx.agents), с моделями «Роадмапа» (roadmap\agents.js MODELS), как у «Нескольких агентов». */
+  /** The agents that can receive the handoff: found and enabled (ctx.agents), with the Roadmap models (roadmap\agents.js MODELS), as for "Several agents". */
   async function targets() {
     const tune = require('../roadmap/agents');
     /** @type {any[]} */
@@ -546,13 +546,13 @@ module.exports = (ctx) => {
     });
   }
 
-  /** Разговор вкладки: номер из данных вкладки, процесс вне Kermach с её pid или разговор, начатый в её папке после открытия (handoff.guessOf). @param {any} a */
+  /** A tab's conversation: the number from the tab data, a process outside Kermach with its pid, or a conversation started in its folder after it opened (handoff.guessOf). @param {any} a */
   async function handoffOf(a) {
     const sid = String(a.sid || '');
     const r = await ctx.terminals().catch(() => null);
     /** @type {any[]} */
     const all = r && Array.isArray(r.tabs) ? r.tabs : [];
-    // Вкладка вышла (у Codex кончился лимит, агент закрылся) — её нет у демона: вид и номер — от окна.
+    // The tab exited (Codex ran out of limit, the agent closed), so the daemon does not have it: the kind and number come from the window.
     const tab = all.find((t) => String(t.sid) === sid) || { sid, kind: String(a.kind || ''), runs: String(a.runs || ''), claudeSessionId: a.claudeSessionId, codexSessionId: a.codexSessionId };
     const agent = handoff.OF_KIND[String(tab.runs || '') || String(tab.kind || '')];
     if (!agent) return { error: T('history.handoffNotAgent', 'У этой вкладки нет разговора, который читает «История»: передать можно разговор Claude Code, Codex, Grok или Antigravity') };
@@ -572,10 +572,10 @@ module.exports = (ctx) => {
     return { agent, id, guessed: true };
   }
 
-  /** Выжимка разговора из потока индекса. @param {{ key: string }} k */
+  /** A conversation excerpt from the index thread. @param {{ key: string }} k */
   const excerptOf = (k) => call(ctx, 'excerpt', { key: k.key, n: handoff.TURNS, max: handoff.TURN_MAX });
 
-  /** Окно «Передать другому агенту…»: черновик первого сообщения, агенты с моделями, идёт ли прошлый агент. @param {any} a */
+  /** The "Hand over to another agent..." window: a draft of the first message, agents with models, and whether the previous agent is running. @param {any} a */
   async function handoffInfo(a) {
     stale();
     const o = await one(a);
@@ -590,7 +590,7 @@ module.exports = (ctx) => {
       targets: list, to, cwd, excerpt: handoff.relOf(o.k.agent, o.k.id), file: x.file };
   }
 
-  /** «Передать»: файл выжимки и новая вкладка агента to с первым сообщением. Прошлый разговор и его вкладка не трогаются. @param {any} a */
+  /** "Hand over": the excerpt file and a new tab of agent to with the first message. The previous conversation and its tab are not touched. @param {any} a */
   async function handoffRun(a) {
     const o = await one(a);
     if ('error' in o) return o;
@@ -614,13 +614,13 @@ module.exports = (ctx) => {
     let r;
     let how = 'arg';
     if (!entry.prompt) {
-      // Агент берёт задание только вводом во вкладку: путь ядра openAgentTask (папка — проекта, модели нет).
+      // The agent takes the task only as typed input into the tab: the core openAgentTask path (the project folder, no model).
       r = await terminals.openAgentTask(p, to, text);
       how = 'typed';
     } else {
       const kind = tune.kindOf(to);
       const base = { kind, args: tune.launchArgs(to, model, '').args, cwd, ...(kind === 'claude' ? { followBypass: true } : {}) };
-      // Длинный текст, текст с «-» в начале (ядро примет его за флаг) или обёртка .cmd без многострочных аргументов — файлом, первым сообщением ссылка.
+      // A long text, a text starting with "-" (the core would take it for a flag) or a .cmd wrapper without multi-line arguments goes as a file, with a reference as the first message.
       r = text.length > 16000 || text.startsWith('-') ? null : await ctx.openTab({ ...base, prompt: text });
       if (!r || r.code === 'cmd-unsafe') {
         how = 'file';
@@ -639,13 +639,13 @@ module.exports = (ctx) => {
   const cmds = {
     status: () => call(ctx, 'status'),
     refresh: () => { stale(); allMemo = null; return call(ctx, 'refresh'); },
-    // fresh — окно видит, что вкладка закрылась или claude вышел: запомненные пометки устарели (t825). Сама главная часть закрытия не узнаёт:
-    // ctx.onState выход и закрытие вкладки не присылает (terminals.js шлёт exit только окнам).
+    // fresh means the window sees that a tab closed or claude exited: the remembered marks are stale (t825). The main part itself does not learn about a close:
+    // ctx.onState does not deliver an exit or a tab close (terminals.js sends exit only to windows).
     list: async (a) => {
       if (a.fresh) stale();
       const r = await dress(await call(ctx, 'list', { scopePath: a.scope === 'all' ? '' : ctx.project.path, agent: a.agent, offset: a.offset }));
       if (a.scope === 'all' || !r || r.error || !Array.isArray(r.items)) return r;
-      // «Этот проект» (t1130): «ждёт вас» этого проекта — первыми, с пометкой pin; на страницах дальше их нет. next — сдвиг потока для «Показать ещё».
+      // "This project" (t1130): this project's "waiting for you" go first, with the pin mark, and are not on later pages. next is the thread offset for "Show more".
       const w = await waitAll({ agent: a.agent });
       if (!Array.isArray(w)) return r;
       const pins = w.filter((it) => it.projectId === ctx.project.id);
@@ -668,9 +668,9 @@ module.exports = (ctx) => {
       const o = await one(a);
       if ('error' in o) return o;
       if (o.live) return { error: tr('history.err1', 'идущий разговор удалить нельзя') };
-      // agy (t1122): журнал — лишь часть разговора, сводка и база шагов остаются у agy; его файлы «История» только читает.
+      // agy (t1122): the journal is only part of the conversation, and the summary and step database stay with agy; "History" only reads its files.
       if (o.k.agent === 'agy') return { error: tr('history.err2', 'разговор Antigravity в Корзину не убирается: его файлы «История» только читает') };
-      // Grok (t1118): журнал — один файл из десятка в папке разговора, а prompt_history.jsonl проекта ссылается на номер; файлы Grok «История» только читает.
+      // Grok (t1118): the journal is one file of about ten in the conversation folder, and the project's prompt_history.jsonl refers to the number; "History" only reads Grok files.
       if (o.k.agent === 'grok') return { error: tr('history.err3', 'разговор Grok в Корзину не убирается: его файлы «История» только читает') };
       const root = rootOf(o.row);
       if (!insideReal(o.row.file, root)) return { error: tr('history.err4', 'журнал вне папки журналов {root} — не удаляю', { root }) };
@@ -697,9 +697,9 @@ module.exports = (ctx) => {
       const o = await one(a);
       if ('error' in o) return o;
       const cwd = o.row.cwd;
-      // Только папка: путь к .exe, .cmd или .lnk из журнала shell.openPath запустил бы (t793).
+      // Only a folder: shell.openPath would launch a path to an .exe, .cmd or .lnk taken from a journal (t793).
       let dir = false;
-      try { dir = !!cwd && fs.statSync(cwd).isDirectory(); } catch { /* нет или нет доступа — как «папки нет» */ }
+      try { dir = !!cwd && fs.statSync(cwd).isDirectory(); } catch { /* missing or no access, treated as "no folder" */ }
       if (!dir) return { error: tr('history.err7', 'папки нет: {v0}', { v0: cwd || '(не записана)' }) };
       const err = await require('electron').shell.openPath(cwd);
       return err ? { error: err } : { ok: true };
@@ -707,7 +707,7 @@ module.exports = (ctx) => {
     stats: () => call(ctx, 'stats'),
     async waiting(a) {
       if (a.fresh) stale();
-      // Фильтр агентов окна (t1149): числа по агентам — из вида без отбора по агенту, тот же проход, что у значка.
+      // The window's agent filter (t1149): the per-agent numbers come from the view without selection by agent, the same pass as the badge.
       const every = await waitAll({ ...a, agent: '' });
       if (!Array.isArray(every)) return every;
       /** @type {Record<string, number>} */
@@ -719,14 +719,14 @@ module.exports = (ctx) => {
       await Promise.all(items.map(async (it) => { it.last = await lastOf(it); }));
       return { items, total: out.length, offset: o, more: out.length > o + WAIT_PAGE, agents };
     },
-    // Значок у строки «История» (t1117): сколько разговоров этого проекта «Ждут меня» показывает как «ждёт вас», отложенные и сделанные — нет.
+    // The badge on the "History" row (t1117): how many of this project's conversations "Waiting for me" shows as "waiting for you"; postponed and done ones do not count.
     async waitCount(a) {
       if (a.fresh) stale();
       const out = await waitAll({});
       if (!Array.isArray(out)) return out;
       return { n: out.filter((it) => it.state === 'wait' && it.projectId === ctx.project.id && !hushedLive(it)).length };
     },
-    // Значки окна «Проекты» (t1127, history\app.js): тот же отбор по всем проектам сразу — номер проекта → число, ноль не пишется.
+    // The badges of the "Projects" window (t1127, history\app.js): the same selection over all projects at once, a project number maps to a count, and zero is not written.
     async waitCounts(a) {
       if (a.fresh) stale();
       const out = await waitAll({});

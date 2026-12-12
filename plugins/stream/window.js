@@ -1,11 +1,11 @@
 // @ts-check
-// Плагин «Сцена стрима» (t1589, вид в окне — t1601). Окно запускает главную часть (main.js рядом),
-// а она отдаёт доску проекта по местному адресу 127.0.0.1 для сцены в браузере или OBS.
-// Вид: строка «Сцена стрима» внизу левой панели (host.side), по щелчку — панель справа с адресом выбора проекта и адресом этого проекта,
-// у каждого кнопка «Копировать». Адрес — из ответа start: при занятом порте он другой, поэтому порт здесь не записан.
-// Выключили плагин — мост зовёт stop() главной части, сервер закрывается, функция ниже убирает строку и панель.
+// The "Stream scene" plugin (t1589, the window view is t1601). The window starts the main part (main.js next to it),
+// which serves the project board at the local address 127.0.0.1 for a scene in a browser or OBS.
+// The view: a "Stream scene" row at the bottom of the left panel (host.side), and a click shows a panel on the right with the project choice address and this project's address,
+// each with a "Copy" button. The address comes from the start answer: if the port is taken it differs, so the port is not written here.
+// If the plugin is turned off, the bridge calls the main part's stop(), the server closes, and the function below removes the row and the panel.
 
-/** Сколько кнопка показывает «Скопировано». */
+/** How long the button shows "Copied". */
 const STREAM_COPIED_MS = 1500;
 
 /** @param {any} host */
@@ -52,11 +52,11 @@ function streamSetup(host) {
 
   let stopped = false;
   let open = false;
-  /** Номер последнего запроса start: ответ старого не рисуется. */
+  /** The number of the last start request: an old answer is not drawn. */
   let asked = 0;
-  /** Что показывать: адрес сервера, есть ли доска у проекта, причина отказа. @type {{ url: string, board: boolean, error: string }} */
+  /** What to show: the server address, whether the project has a board, and the refusal reason. @type {{ url: string, board: boolean, error: string }} */
   const state = { url: '', board: false, error: '' };
-  /** Адрес, у которого кнопка сейчас говорит «Скопировано». */
+  /** The address whose button currently says "Copied". */
   let copied = '';
   /** @type {any} */
   let copiedTimer = null;
@@ -117,10 +117,10 @@ function streamSetup(host) {
       else body.append(noteEl(T('noBoard', 'У этого проекта пока нет доски, поэтому своего адреса у него нет.')));
     }
   };
-  /** Запросить адрес. Сервер общий, повторный start его не перезапускает; заодно видно, появилась ли у проекта доска. */
+  /** Request the address. The server is shared, a repeated start does not restart it, and it also shows whether the project has gained a board. */
   const start = () => {
     const n = ++asked;
-    // Язык сцены — язык окна Kermach (I18n.lang(): '' — русский, иначе ru, uk, en, de).
+    // The scene language is the Kermach window language (I18n.lang(): '' is Russian, otherwise ru, uk, en, de).
     const lang = w.I18n && typeof w.I18n.lang === 'function' ? w.I18n.lang() : '';
     /** @param {string} why */
     const fail = (why) => {

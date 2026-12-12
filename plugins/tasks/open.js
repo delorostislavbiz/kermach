@@ -1,11 +1,11 @@
 'use strict';
-// t1219: вложение дела открывается по тем же правилам, что ссылка в терминале (main.js link:open): программа не запускается, скрипт — на чтение текстом.
+// t1219: a task attachment opens by the same rules as a terminal link (main.js link:open): a program is not launched, and a script is read as text.
 const osRules = require('../../main/os-rules');
 
 /**
- * Что делать с файлом вложения.
- * @param {string} f путь
- * @param {{ isFile: () => boolean, mode: number }} st stat файла
+ * What to do with an attachment file.
+ * @param {string} f the path
+ * @param {{ isFile: () => boolean, mode: number }} st the file's stat
  * @param {boolean} mac macOS
  * @returns {'program' | 'text' | 'open'}
  */

@@ -1,12 +1,12 @@
 // @ts-check
-// Тема окна (t257, крючки тем для плагина «Темы» t185). Подключается в <head> до отрисовки: цвета темы — CSS-переменными на <html>.
-// Тему отдаёт главный процесс: kermach.settings.look() — синхронный вызов, main\settings.js читает themes.json плагина с диска.
-// Спрашиваем при открытии (без тёмной вспышки на светлой теме) и после каждого settings:changed: включили плагин, сменили тему.
-// look = null — плагин выключен или его нет: переменные снимаются, окно берёт значения theme.css, то есть Termius dark как до плагина.
-// Терминалы подписываются через Theme.onChange (terminal.js).
-// look = null — это и Termius Dark без схемы (t651): data-ui="termius", переменные макета сверх theme.css — renderer\ui-kermach.css.
-// Ключи localStorage до t1307 — terminalus.*: один раз копируются в kermach.*, старые остаются (откат на прошлую версию их найдёт).
-// Один раз — по метке kermach.moved (t1315): ключ, который программа сняла removeItem, иначе вернулся бы из старого при следующем открытии окна.
+// Window theme (t257, theme hooks for the "Themes" plugin t185). Loaded in <head> before rendering: theme colours are CSS variables on <html>.
+// The main process supplies the theme: kermach.settings.look() is a synchronous call, main\settings.js reads the plugin's themes.json from disk.
+// Asked on open (so a light theme gets no dark flash) and after every settings:changed: the plugin was turned on, or the theme changed.
+// look = null means the plugin is off or missing: the variables are removed and the window takes the theme.css values, i.e. Termius dark as before the plugin.
+// Terminals subscribe through Theme.onChange (terminal.js).
+// look = null is also Termius Dark without a scheme (t651): data-ui="termius", the layout variables on top of theme.css are in renderer\ui-kermach.css.
+// localStorage keys before t1307 were terminalus.*: copied once to kermach.*, the old ones stay (a rollback to the previous version finds them).
+// Once, guarded by the kermach.moved flag (t1315): otherwise a key the program removed with removeItem would come back from the old one on the next window open.
 try {
   if (localStorage.getItem('kermach.moved') === null) {
     // D-001 (kermach-next): the old keys are collected first, then copied. setItem inside the walk over
@@ -26,7 +26,7 @@ try {
 } catch {}
 (function () {
   const w = /** @type {any} */ (window);
-  /** Поле цветов окна темы → CSS-переменная. */
+  /** Theme window colour field -> CSS variable. */
   const VARS = {
     bg: '--bg', text: '--text', side: '--side', title: '--title', tabbar: '--tabbar', tabActive: '--tab-active', tabActiveFg: '--tab-active-fg',
     tabInactiveFg: '--tab-fg', status: '--status', statusFg: '--status-fg', line: '--line', hover: '--hover', selected: '--selected',
@@ -36,25 +36,25 @@ try {
     danger: '--danger', dangerRgb: '--danger-rgb', dangerHover: '--danger-hover', warn: '--warn', info: '--info',
     claude: '--claude', codex: '--codex', agent: '--agent', overlay: '--overlay', tileNeed: '--tile-need', tileNeedHover: '--tile-need-hover', ok: '--ok',
   };
-  /** Без своего значения у темы: меню «+» и поле вокруг вида сайта — как поле ввода, плитка под мышью — как нажатая кнопка. */
+  /** Fallbacks when a theme has no value of its own: the "+" menu and the area around the site view use the input colour, a tile under the mouse uses the pressed-button colour. */
   const FALLBACK = { menu: 'input', viewBack: 'input', tileHover: 'raised' };
-  /** Переменные не из window: текст терминала (редактор Markdown, t248) и color-scheme. */
+  /** Variables that do not come from window: terminal text (Markdown editor, t248) and color-scheme. */
   const EXTRA = ['--term-fg', '--scheme'];
   const rgb = (/** @type {string} */ h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).join(',');
   /** @type {any} */
   let look = null;
-  /** Тема интерфейса из ответа главного процесса; null — Termius Dark без схемы плагина (t651). @type {any} */
+  /** Interface theme from the main process reply; null is Termius Dark without a plugin scheme (t651). @type {any} */
   let meta = null;
-  /** Свои переменные темы интерфейса (look.vars: шрифты, поверхность, радиусы), поставленные прошлым apply — снимаются при смене (t506). @type {string[]} */
+  /** The interface theme's own variables (look.vars: fonts, surface, radii) set by the previous apply; removed on a change (t506). @type {string[]} */
   let varsSet = [];
-  /** Прошлый ответ look() строкой; 'null' — темы не было (первое apply(null) подписчиков не зовёт). */
+  /** The previous look() reply as a string; 'null' means there was no theme (the first apply(null) does not call subscribers). */
   let lastJson = 'null';
   /** @type {Set<() => void>} */
   const subs = new Set();
 
-  /** @param {any} next — { id, kind, window, terminal, list } или null */
+  /** @param {any} next — { id, kind, window, terminal, list } or null */
   function apply(next) {
-    // Сравнение с прошлым ответом целиком (t1582): у схем «Тем» нет ui, meta всегда null — по нему выключение плагина не замечалось.
+    // Compare with the whole previous reply (t1582): schemes of the "Themes" plugin have no ui, so meta is always null, and turning the plugin off went unnoticed by it.
     const before = JSON.stringify(next);
     const was = lastJson;
     lastJson = before;
@@ -69,18 +69,18 @@ try {
       }
       if (look.terminal && look.terminal.foreground) st.setProperty('--term-fg', look.terminal.foreground); else st.removeProperty('--term-fg');
       st.setProperty('--scheme', look.kind === 'light' ? 'light' : 'dark');
-      // «Требует ответа» в теме — её жёлтый (renderer\states.js ставит --need, пока темы нет).
+      // "Needs an answer" in a theme uses its yellow (renderer\states.js sets --need while there is no theme).
       if (W.warn) { st.setProperty('--need', W.warn); st.setProperty('--need-rgb', rgb(W.warn)); }
       document.documentElement.dataset.theme = look.id;
     } else {
       for (const v of [...Object.values(VARS), ...EXTRA]) st.removeProperty(v);
-      // Обратно к цвету из таблицы states.js (STATES.waiting.base — без темы).
+      // Back to the colour from the states.js table (STATES.waiting.base is the no-theme colour).
       const need = w.States && w.States.STATES.waiting.base;
       if (need) { st.setProperty('--need', need); st.setProperty('--need-rgb', rgb(need)); }
       delete document.documentElement.dataset.theme;
     }
-    // Тема интерфейса (main\ui-themes.js, t506): data-ui — для renderer\ui.css, data-mode — светлый или тёмный вид.
-    // color-scheme окна — только у новых тем: у «Темы разработчика» полосы прокрутки и поля как раньше.
+    // Interface theme (main\ui-themes.js, t506): data-ui is for renderer\ui.css, data-mode is the light or dark look.
+    // The window color-scheme is set only for the new themes: the "Developer theme" keeps its old scrollbars and fields.
     const root = document.documentElement;
     for (const v of varsSet) st.removeProperty(v);
     varsSet = [];
@@ -92,13 +92,13 @@ try {
     if (before !== was) for (const cb of subs) { try { cb(); } catch {} }
   }
 
-  // Бесконечные анимации стоят, пока окно скрыто (t654): класс k-hidden на <html>, правило — renderer\ui-kermach.css.
+  // Infinite animations pause while the window is hidden (t654): the k-hidden class on <html>, the rule is in renderer\ui-kermach.css.
   const hidden = () => document.documentElement.classList.toggle('k-hidden', document.hidden);
   hidden();
   document.addEventListener('visibilitychange', hidden);
 
   const t = w.kermach;
-  // Нет моста или старый preload без look — окно в цветах theme.css, как до плагина.
+  // No bridge, or an old preload without look: the window keeps the theme.css colours, as before the plugin.
   const ask = () => { try { return t.settings.look(); } catch { return null; } };
   if (t && t.settings && typeof t.settings.look === 'function') {
     apply(ask());
@@ -106,17 +106,17 @@ try {
   }
 
   w.Theme = {
-    /** Тема xterm действующей темы или null — тогда своя тема терминала (Termius). */
+    /** The xterm theme of the current theme, or null, in which case the terminal uses its own theme (Termius). */
     terminal: () => (look ? look.terminal : null),
-    /** Цвет окна темы по имени поля (muted, accent…) или '' — темы нет. @param {string} name */
+    /** Theme window colour by field name (muted, accent...), or '' if there is no theme. @param {string} name */
     color: (name) => (look && look.window[name]) || '',
-    /** Тема интерфейса: kermach, termius, studio, deck, glass (macOS). */
+    /** Interface theme: kermach, termius, studio, deck, glass (macOS). */
     ui: () => (meta && meta.ui) || 'termius',
-    /** Светлый или тёмный вид действующей темы: light или dark. */
+    /** Light or dark look of the current theme: light or dark. */
     mode: () => (meta && meta.kind === 'light' ? 'light' : 'dark'),
-    /** id действующей схемы или '' — темы нет. */
+    /** id of the current scheme, or '' if there is no theme. */
     id: () => (look ? look.id : ''),
-    /** Тема сменилась. Ответ — функция снятия подписки. @param {() => void} cb */
+    /** The theme changed. Returns the unsubscribe function. @param {() => void} cb */
     onChange: (cb) => { subs.add(cb); return () => subs.delete(cb); },
   };
 })();

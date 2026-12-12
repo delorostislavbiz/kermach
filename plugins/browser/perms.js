@@ -1,11 +1,11 @@
 // @ts-check
-// Разрешение агенту на проект (t1953, вариант А Ростислава 15.11): «Агент может сам открывать вкладки» (open).
-// Один выключатель с t2036 (Ростислав 17.11): вкладка, которую агент открыл сам, сразу с «Агенту» и «Все сайты».
-// Второй выключатель «Агенту можно все сайты» (поле any) убран: в старом файле поле any читается и пропускается.
-// Выключено по умолчанию: файла нет или он испорчен — выключено. Файл — tabs\<проект>.agent.json в папке данных программы,
-// отдельно от .browser.json: тот окно переписывает целиком после каждой перемены вкладок и затёрло бы разрешения.
-// Не в .kermach проекта: агент пишет в папку проекта сам и включил бы себе разрешение.
-// Меняет только окно проекта (main.js, browser:perms-set, меню «⋯» на панели вкладки). Канал команды kermach (cli.js) только читает.
+// The agent's permission per project (t1953, option A of Rostislav, 15.11): "the agent may open tabs itself" (open).
+// A single switch since t2036 (Rostislav, 17.11): a tab the agent opens itself is at once marked "for the agent" and "all sites".
+// The second switch "the agent may use all sites" (field any) is gone: an old file's any field is read and ignored.
+// Off by default: a missing or corrupt file means off. The file is tabs\<project>.agent.json in the app data folder,
+// separate from .browser.json: the window rewrites that one whole after every tab change and would wipe the permissions.
+// Not in the project's .kermach: the agent writes into the project folder itself and could grant itself the permission.
+// Only the project window changes it (main.js, browser:perms-set, the "⋯" menu on the tab panel). The kermach command channel (cli.js) only reads.
 
 const fs = require('fs');
 const path = require('path');
@@ -17,7 +17,7 @@ const path = require('path');
 
 /** @type {Ctx | null} */
 let ctx = null;
-/** Прочитанные файлы: номер проекта → разрешения. @type {Map<string, Perms>} */
+/** Files already read: project id to permissions. @type {Map<string, Perms>} */
 const cache = new Map();
 
 /** @param {Ctx} c */
@@ -26,10 +26,10 @@ function init(c) { if (!ctx) ctx = c; }
 /** @param {string} id */
 const fileOf = (id) => path.join(/** @type {Ctx} */ (ctx).dataDir, 'tabs', `${id}.agent.json`);
 
-/** Только true включает: всё другое — выключено. Другие поля (any до t2036) пропускаются. @param {any} raw @returns {Perms} */
+/** Only true turns it on; anything else is off. Other fields (any, before t2036) are ignored. @param {any} raw @returns {Perms} */
 const clean = (raw) => ({ open: !!raw && raw.open === true });
 
-/** Разрешение проекта. Файла нет — выключено; испорченный откладывается рядом. @param {string} id @returns {Perms} */
+/** The project's permission. No file means off; a corrupt file is moved aside. @param {string} id @returns {Perms} */
 function get(id) {
   const had = cache.get(id);
   if (had) return had;
@@ -51,7 +51,7 @@ function get(id) {
   return perms;
 }
 
-/** { open? } → разрешение, записанное целиком через временный файл; другие поля пропускаются. @param {string} id @param {any} patch @returns {Perms} */
+/** { open? } becomes the permission, written whole through a temporary file; other fields are ignored. @param {string} id @param {any} patch @returns {Perms} */
 function set(id, patch) {
   const c = /** @type {Ctx} */ (ctx);
   const was = get(id);

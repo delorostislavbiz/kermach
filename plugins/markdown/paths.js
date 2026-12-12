@@ -1,10 +1,10 @@
 // @ts-check
-// Плагин «Markdown» (t230): разбор цели ссылки — чистая функция с параметром платформы, чтобы ветку Mac проверять на Windows
-// (spikes\t230-mdmac\unit). Windows: полный путь с диском, как было. Mac: полный путь — от корня «/».
+// The "Markdown" plugin (t230): parsing a link target is a pure function with a platform parameter, so the Mac branch can be checked on Windows
+// (spikes\t230-mdmac\unit). Windows: a full path with a drive, as before. Mac: a full path starts from the root "/".
 
 /**
- * Хвост :строка[:столбец] отбрасывается. full — путь полный, bad — отказ (знак «:» дальше диска, точка или пробел в конце,
- * начальные \ или ~ у пути от папки проекта; на Windows ещё и начальная /).
+ * The :line[:column] tail is dropped. full means the path is full, bad means refusal (a ":" beyond the drive, a trailing dot or space,
+ * a leading \ or ~ in a path from the project folder; on Windows a leading / too).
  * @param {string} target @param {NodeJS.Platform} [platform]
  * @returns {{ t: string, full: boolean, bad: boolean }}
  */

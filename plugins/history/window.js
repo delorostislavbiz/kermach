@@ -1,19 +1,19 @@
 // @ts-check
-// Плагин «История» (t770, этап av1), часть окна: строка «История» внизу левой панели (host.side), по щелчку — прошлые разговоры Claude, Codex, Antigravity и Grok (t1118) в правой панели.
-// Записи и поиск даёт главная часть (main.js, t769): list, search, details, status, trash, reveal, openCwd, clearIndex; формат записи — ПЛАН-история.md, раздел 3.
-// Окно ничего не зовёт при загрузке: первый list и status — при первом открытии панели. Главной части нет или она ответила { error } — строка в самой панели, журнал молчит.
-// Охват «Этот проект / Все» и агент — переключатели над списком; поиск — с задержкой 250 мс, Enter — сразу. В «Все» без поиска — группы по проекту, «Другие папки» последними.
-// Щелчок по строке — подробности: первое сообщение, последние реплики, папка и ветка, кнопки. «⋯» — меню строки.
-// «Продолжить» — host.openTab({ kind, resume, agent, cwd }) (t768). Идёт во вкладке этого окна — «Перейти к вкладке»; идёт вне Kermach — кнопка недоступна, pid в подсказке.
-// Разговор другого проекта: «Открыть проект» (окно того проекта, projects.open) и «Копировать команду»; папка без проекта — только команда.
-// Удаление — только в Корзину (trash главной части) и только после вопроса в окошке внутри панели: системных окон из страницы не открываем.
-// «Во всё окно» — та же панель вкладкой верхней полосы (host.pages), как у «Роадмапа» (t526). Открытая панель не запоминается: окно проекта открывается без неё.
-// «Ждут меня» (t1116) — третий охват: разговоры всех проектов, которые ждут ответа, можно продолжить или брошены (waiting главной части).
-//   Строка — проект, агент, состояние, дата, первая строка последнего ответа агента; щелчок — главное действие строки, как двойной щелчок в списке.
-//   «Сделано» и «Отложить до…» — отметка mark главной части; разговор с новым сообщением после отметки возвращается сам.
-// Цвета — переменные темы окна, с запасными значениями.
-// Новый каркас (kermach, termius; макет w24, t2145): разметка та же, вид — правилами FRAME. .nw видно только в нём, .od — только в старых оформлениях.
-// Шапки нет, её кнопки — в «⋯» у поля поиска; меню — общее (Dialogs.menu) с группами; подробности — коротко, остальное по «Подробнее…».
+// The "History" plugin (t770, stage av1), the window part: a "History" row at the bottom of the left panel (host.side), and a click shows past conversations of Claude, Codex, Antigravity and Grok (t1118) in the right panel.
+// The records and search come from the main part (main.js, t769): list, search, details, status, trash, reveal, openCwd, clearIndex; the record format is the Russian-named history plan .md, section 3.
+// The window calls nothing at load: the first list and status come on the first opening of the panel. If there is no main part or it answered { error }, a line appears in the panel itself and the journal stays silent.
+// The scope "This project / All" and the agent are switches above the list; search has a 250 ms delay and Enter searches at once. In "All" without a search there are groups by project, with "Other folders" last.
+// A click on a row shows the details: the first message, the last turns, the folder and branch, and buttons. "..." is the row menu.
+// "Continue" is host.openTab({ kind, resume, agent, cwd }) (t768). If it runs in this window's tab, the button is "Go to tab"; if it runs outside Kermach, the button is unavailable and the pid is in the tooltip.
+// A conversation of another project offers "Open project" (that project's window, projects.open) and "Copy command"; a folder without a project offers only the command.
+// Deletion goes only to the Trash (the main part's trash) and only after a question in a dialog inside the panel: we open no system windows from the page.
+// "Full window" shows the same panel as a tab of the top strip (host.pages), like the "Roadmap" (t526). An open panel is not remembered: the project window opens without it.
+// "Waiting for me" (t1116) is the third scope: conversations of all projects that wait for an answer, can be continued or are abandoned (the main part's waiting).
+//   A row shows the project, agent, state, date and the first line of the agent's last answer; a click performs the row's main action, like a double click in the list.
+//   "Done" and "Postpone until..." use the main part's mark; a conversation with a new message after the mark returns by itself.
+// The colors are window theme variables with fallback values.
+// The new frame (kermach, termius; mockup w24, t2145): the markup is the same, and the look comes from FRAME rules. .nw is visible only in it, and .od only in the old themes.
+// There is no header, and its buttons are in "..." at the search field; the menu is the shared one (Dialogs.menu) with groups; the details are short, and the rest is under "More...".
 function historySetup(host) {
   const w = /** @type {any} */ (window);
   const esc = (/** @type {any} */ s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -25,9 +25,9 @@ function historySetup(host) {
   const I_MORE = '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>';
   const I_CLOSE = '<path d="M6 6l12 12M18 6L6 18"/>';
   const I_SEARCH = '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>';
-  /** Цвет вкладки «История · проект» во всё окно. */
+  /** The color of the full-window "History · project" tab. */
   const TAB_COLOR = '#5B8DEF';
-  /** Задержка поиска после последней буквы, мс. */
+  /** The search delay after the last letter, ms. */
   const SEARCH_MS = 250;
 
   const FRAME = 'html:is([data-ui="kermach"], [data-ui="termius"]) #plugin-history-panel';
@@ -210,7 +210,7 @@ function historySetup(host) {
   `;
   document.head.appendChild(style);
 
-  // Строка в левой панели — кнопка панели, как у «Роадмапа».
+  // The row in the left panel is the panel button, like the "Roadmap" one.
   const row = document.createElement('div');
   row.id = 'plugin-history';
   row.style.cssText = 'margin:6px 6px 0;height:34px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--muted);font-size:12px;'
@@ -240,48 +240,48 @@ function historySetup(host) {
 
   let open = false;
   let stopped = false;
-  /** Вкладка «во всё окно»: { sid } или null. @type {{ sid: string } | null} */
+  /** The "full window" tab: { sid } or null. @type {{ sid: string } | null} */
   let tab = null;
   let scope = 'project';
-  /** Сдвиг следующей страницы. */
+  /** The offset of the next page. */
   let nextOff = 0;
-  // Фильтр агентов (t1149): выпадающий список из агентов, у которых в охвате есть разговоры (поле agents ответа главной части).
-  // Выбор — в localStorage окна для проекта, переживает перезапуск окна; агента нет в охвате — сброс на «Все агенты».
+  // The agent filter (t1149): a drop-down of agents that have conversations in scope (the agents field of the main part's answer).
+  // The choice is in the window's localStorage for the project and survives a window restart; if the agent is not in scope, it resets to "All agents".
   const AGENT_KEY = `kermach.historyAgent:${host.project && host.project.path}`;
   let agent = 'all';
   try { agent = String(localStorage.getItem(AGENT_KEY) || 'all'); } catch {}
-  /** Число разговоров по агентам в охвате, из последнего ответа списка. @type {Record<string, number>} */
+  /** The conversation counts per agent in scope, from the last list answer. @type {Record<string, number>} */
   let counts = {};
   let q = '';
-  /** Записи по контракту (раздел 3 плана). @type {any[]} */
+  /** Records by the contract (section 3 of the plan). @type {any[]} */
   let items = [];
   let total = 0;
   let hasMore = false;
   let loading = false;
   let failed = '';
-  /** Номер последнего запроса списка: ответ старого запроса не перерисовывает новый. */
+  /** The number of the last list request: an answer to an old request does not redraw the new one. */
   let reqNo = 0;
-  /** Открытая строка: «агент:номер». */
+  /** The open row: "agent:number". */
   let sel = '';
-  /** Строка, у которой раскрыто «Подробнее…» (новый каркас). */
+  /** The row whose "More..." is expanded (the new frame). */
   let full = '';
-  /** Строка, чьё меню «⋯» открыто: выделена, пока меню не закрыли. */
+  /** The row whose "..." menu is open: highlighted until the menu is closed. */
   let ctx = '';
-  /** Подробности по «агент:номер»: ответ details или { error }. @type {Map<string, any>} */
+  /** Details by "agent:number": the details answer or { error }. @type {Map<string, any>} */
   const details = new Map();
-  /** Ошибка «Продолжить» по «агент:номер» — строкой в подробностях. @type {Map<string, string>} */
+  /** A "Continue" error by "agent:number", shown as a line in the details. @type {Map<string, string>} */
   const why = new Map();
-  /** Индексация: { done, total } из status и события progress. @type {{ done: number, total: number } | null} */
+  /** Indexing: { done, total } from status and the progress event. @type {{ done: number, total: number } | null} */
   let index = null;
-  /** Имена проектов для групп «Все»: id → имя; загружаются один раз. @type {Map<string, string> | null} */
+  /** Project names for the "All" groups: an id maps to a name; loaded once. @type {Map<string, string> | null} */
   let names = null;
-  /** Папки проектов для подсказки заголовка группы «Ждут меня» (t1129): id → путь. @type {Map<string, string>} */
+  /** Project folders for the tooltip of a "Waiting for me" group header (t1129): an id maps to a path. @type {Map<string, string>} */
   const paths = new Map();
   /** @type {ReturnType<typeof setTimeout> | null} */ let searchTimer = null;
   /** @type {ReturnType<typeof setTimeout> | null} */ let changedTimer = null;
   /** @type {ReturnType<typeof setTimeout> | null} */ let liveTimer = null;
   /** @type {ReturnType<typeof setTimeout> | null} */ let toastTimer = null;
-  /** Вкладки, которые окно видело живыми (t790). @type {Set<string>} */
+  /** Tabs the window has seen alive (t790). @type {Set<string>} */
   const seen = new Set();
   /** @type {HTMLElement | null} */ let menuEl = null;
   /** @type {HTMLElement | null} */ let modalEl = null;
@@ -291,9 +291,9 @@ function historySetup(host) {
   const find = (/** @type {string} */ k) => items.find((it) => keyOf(it) === k);
   const agentName = (/** @type {string} */ a) => (a === 'codex' ? 'Codex' : a === 'agy' ? 'Antigravity' : a === 'grok' ? 'Grok'
     : !a || a === 'claude' ? 'Claude' : a[0].toUpperCase() + a.slice(1));
-  /** Порядок агентов в фильтре (t1149): известные — так, новые — за ними по алфавиту. */
+  /** The agent order in the filter (t1149): known ones in this order, new ones after them alphabetically. */
   const AGENT_ORDER = ['claude', 'codex', 'agy', 'grok'];
-  /** Список фильтра заново: «Все агенты» и агенты с разговорами в охвате, рядом число. */
+  /** Rebuild the filter list: "All agents" and the agents with conversations in scope, with a count next to each. */
   const paintAgents = () => {
     const rank = (/** @type {string} */ a) => (AGENT_ORDER.includes(a) ? AGENT_ORDER.indexOf(a) : AGENT_ORDER.length);
     const list = Object.keys(counts).filter((a) => counts[a] > 0).sort((x, y) => rank(x) - rank(y) || x.localeCompare(y));
@@ -306,17 +306,17 @@ function historySetup(host) {
     agent = a;
     try { if (a === 'all') localStorage.removeItem(AGENT_KEY); else localStorage.setItem(AGENT_KEY, a); } catch (e) { host.log(`фильтр агента не запомнен: ${e}`); }
   };
-  /** Папка внутри папки проекта, без учёта регистра и вида косой черты. @param {string} dir @param {string} root */
+  /** A folder inside the project folder, ignoring case and slash kind. @param {string} dir @param {string} root */
   const inside = (dir, root) => {
     const n = (/** @type {string} */ s) => String(s || '').replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
     const d = n(dir); const r = n(root);
     return !!r && (d === r || d.startsWith(`${r}\\`));
   };
-  /** Разговор этого окна: проект тот же или папка внутри папки проекта. @param {any} it */
+  /** A conversation of this window: the same project or a folder inside the project folder. @param {any} it */
   const mine = (it) => (it.projectId ? it.projectId === host.project.id : inside(it.cwd, host.project.path));
-  /** Слово для PowerShell (оболочка вкладки «терминал») и bash: простое — как есть, иначе в одинарных кавычках — в них $(…) не подставляется (t793). @param {string} s */
+  /** A word for PowerShell (the shell of a "terminal" tab) and bash: a simple one as it is, otherwise in single quotes, where $(...) is not substituted (t793). @param {string} s */
   const word = (s) => (/^\w[\w.:\\/-]*$/.test(s) ? s : `'${String(s).replace(/'/g, "''")}'`);
-  /** Команда продолжения для терминала. Папка, номер и имя агента — из журнала на диске, поэтому через word. @param {any} it */
+  /** The continue command for the terminal. The folder, number and agent name come from the journal on disk, hence through word. @param {any} it */
   const command = (it) => {
     const cd = it.cwd ? `cd ${word(it.cwd)}; ` : '';
     if (it.agent === 'codex') return `${cd}codex resume ${word(it.id)}`;
@@ -325,7 +325,7 @@ function historySetup(host) {
     return `${cd}claude --resume ${word(it.id)}${it.agentName ? ` --agent ${word(it.agentName)}` : ''}`;
   };
 
-  /** Время строки: только что, N мин назад, сегодня/вчера ЧЧ:ММ, N дней назад, ДД.ММ, ДД.ММ.ГГГГ. @param {string} iso */
+  /** The row time: just now, N min ago, today/yesterday HH:MM, N days ago, DD.MM, DD.MM.YYYY. @param {string} iso */
   const when = (iso) => {
     const at = Date.parse(iso);
     if (!at) return '';
@@ -343,7 +343,7 @@ function historySetup(host) {
     if (days < 7) return I18n.n('history.daysAgo', days, ['{n} день назад', '{n} дня назад', '{n} дней назад']);
     return d.getFullYear() === now.getFullYear() ? `${p2(d.getDate())}.${p2(d.getMonth() + 1)}` : `${p2(d.getDate())}.${p2(d.getMonth() + 1)}.${d.getFullYear()}`;
   };
-  /** Отрывок совпадения: [слово] из главной части — выделение, остальное экранировано. @param {string} s */
+  /** A match excerpt: [word] from the main part is the highlight, and the rest is escaped. @param {string} s */
   const marked = (s) => esc(s).replace(/\[([^\[\]]{1,200})\]/g, '<mark>$1</mark>');
   const youOrAgent = (/** @type {string} */ role) => (role === 'user' ? I18n.t('history.you', 'Вы') : I18n.t('history.agent', 'Агент'));
 
@@ -367,7 +367,7 @@ function historySetup(host) {
     if (tab && host.pages) host.pages.setTab(tab.sid, { title: tabTitle() });
   };
   const tabTitle = () => `${I18n.t('history.button', 'История')} · ${host.project.name || ''}`;
-  /** Кнопка шапки: в колонке — «во всё окно», во вкладке — «свернуть». Ядро без host.pages — кнопки нет. */
+  /** The header button: in the column it is "full window", in a tab it is "collapse". If the core has no host.pages, there is no button. */
   const paintFull = () => {
     const b = $('[data-act="full"]');
     b.hidden = !host.pages;
@@ -395,23 +395,23 @@ function historySetup(host) {
     /** @type {HTMLElement} */ ($('.st .bar i')).style.width = `${Math.round((index.done / index.total) * 100)}%`;
   };
 
-  /** Подсказка «идёт вне Kermach»: у Codex pid неизвестен (live.js, lock-файл), тогда без номера (t782). @param {any} l */
+  /** The "running outside Kermach" tooltip: for Codex the pid is unknown (live.js, a lock file), so it has no number (t782). @param {any} l */
   const outsideHint = (l) => (l.pid
     ? I18n.t('history.liveOutsideHint', 'Идёт в другом окне (pid {pid}) — продолжить нельзя, пока он не закрыт', { pid: l.pid })
     : I18n.t('history.liveOutsideHintNoPid', 'Идёт в другом окне — продолжить нельзя, пока он не закрыт'));
-  /** Метка «идёт» у строки: во вкладке этого окна — зелёная, вне Kermach — жёлтая, pid в подсказке, если известен. @param {any} it */
+  /** The "running" label of a row: green in this window's tab, yellow outside Kermach, with the pid in the tooltip if known. @param {any} it */
   const liveMark = (it) => {
     const l = it.live;
     if (!l) return '';
     if (l.where === 'tab') {
       const t = host.terminals().find((x) => x.sid === l.sid);
-      // Вкладку только что закрыли: список перерисован по onTerminals, а пометка ещё старая — подсказка без имени (t784).
+      // The tab was just closed: the list was redrawn on onTerminals while the mark is still old, so the tooltip has no name (t784).
       const tip = t && t.title ? I18n.t('history.liveTab', 'Идёт во вкладке «{name}»', { name: t.title }) : I18n.t('history.liveTabNoName', 'Идёт во вкладке этого окна');
       return `<span class="live" title="${esc(tip)}">${frameOn() ? '◉ ' : '● '}${esc(I18n.t('history.live', 'идёт'))}</span>`;
     }
     return `<span class="live out" title="${esc(outsideHint(l))}">${frameOn() ? '' : '● '}${esc(I18n.t('history.liveOutside', 'в другом окне'))}</span>`;
   };
-  /** Главная кнопка подробностей: продолжить, перейти к вкладке, открыть проект или недоступна. @param {any} it */
+  /** The main details button: continue, go to the tab, open the project, or unavailable. @param {any} it */
   const mainButton = (it) => {
     const l = it.live;
     if (l && l.where === 'tab') return `<button class="btn pri" data-do="jump">${esc(I18n.t('history.jump', 'Перейти к вкладке'))}</button>`;
@@ -421,11 +421,11 @@ function historySetup(host) {
     if (!mine(it)) return it.projectId ? `<button class="btn pri" data-do="project">${esc(I18n.t('history.openProject', 'Открыть проект'))}</button>` : '';
     return `<button class="btn pri" data-do="resume">${esc(I18n.t('history.resume', 'Продолжить в новой вкладке'))}</button>`;
   };
-  /** Подробности открытой строки. @param {any} it */
+  /** The details of the open row. @param {any} it */
   const detHtml = (it) => {
     const k = keyOf(it);
     const d = details.get(k);
-    // «Подробнее…» есть, когда под ним есть что показать.
+    // "More..." exists when there is something to show under it.
     let rest = !mine(it);
     let h = `<div class="det${k === full ? ' full' : ''}">`;
     if (!d) h += `<div class="k">${esc(I18n.t('history.loading', 'Загружаю…'))}</div>`;
@@ -453,35 +453,35 @@ function historySetup(host) {
       + (rest ? `<button class="btn nw" data-do="details">${esc(k === full ? I18n.t('history.detailsLess', 'Свернуть') : I18n.t('history.detailsMore', 'Подробнее…'))}</button>` : '') + '</div></div>';
     return h;
   };
-  /** Имя проекта разговора для «Ждут меня»: этот проект, проект из списка, иначе последняя папка пути. @param {any} it */
+  /** The conversation's project name for "Waiting for me": this project, a project from the list, otherwise the last folder of the path. @param {any} it */
   const projName = (it) => {
     if (it.projectId === host.project.id) return host.project.name || '';
     if (it.projectId && names && names.get(it.projectId)) return names.get(it.projectId);
     return String(it.cwd || '').split(/[\\/]/).filter(Boolean).pop() || I18n.t('history.otherFolders', 'Другие папки');
   };
-  /** Состояние словом (t1115): ждёт вас, можно дальше, брошен; у «ждёт вас» причина в подсказке. @param {any} it @param {boolean} [at] у названия */
+  /** The state as a word (t1115): waiting for you, can continue, abandoned; for "waiting for you" the reason is in the tooltip. @param {any} it @param {boolean} [at] next to the title */
   const stateHtml = (it, at = false) => {
     const label = it.state === 'wait' ? I18n.t('history.stateWait', 'ждёт вас') : it.state === 'next' ? I18n.t('history.stateNext', 'можно дальше') : I18n.t('history.stateStale', 'брошен');
     const tip = it.state !== 'wait' ? '' : it.stateWhy === 'options' ? I18n.t('history.whyOptions', 'Агент предложил варианты на выбор')
       : it.stateWhy === 'plan' ? I18n.t('history.whyPlan', 'Агент ждёт одобрения плана') : it.stateWhy === 'permission' ? I18n.t('history.whyPermission', 'Вкладка ждёт ответа')
         : I18n.t('history.whyQuestion', 'Агент закончил вопросом');
-    // Состояние — в двух местах разметки: у названия (новый каркас, со значком) и во второй строке (старые оформления).
+    // The state is in two places of the markup: next to the title (the new frame, with an icon) and in the second line (the old themes).
     const sign = it.state === 'wait' ? '● ' : it.state === 'next' ? '○ ' : '';
     return `<span class="wst s-${esc(it.state)} ${at ? 'nw' : 'od'}"${tip ? ` title="${esc(tip)}"` : ''}>${at ? sign : ''}${esc(label)}</span>`;
   };
   const agentCls = (/** @type {any} */ it) => `b-${it.agent === 'codex' || it.agent === 'agy' || it.agent === 'grok' ? it.agent : 'claude'}`;
-  /** Первая строка разговора. @param {any} it @param {boolean} state показывать состояние */
+  /** The first line of a conversation. @param {any} it @param {boolean} state whether to show the state */
   const headHtml = (it, state) => {
     const k = keyOf(it);
     return `<div class="it${k === sel ? ' sel' : ''}${k === ctx ? ' ctx' : ''}" data-k="${esc(k)}"><div class="t1"><span class="badge od ${agentCls(it)}">${agentName(it.agent)}</span>`
       + `<span class="tt" title="${esc(it.title)}">${esc(it.title || it.id)}</span>${state ? stateHtml(it, true) : ''}${liveMark(it)}<div class="ib" data-do="menu" title="${esc(I18n.t('history.actions', 'Действия'))}">${ICON(I_MORE, 13)}</div></div>`;
   };
-  /** Начало второй строки: агент словом (новый каркас); parts — всё содержимое, для подсказки. @param {any} it @param {string[]} parts */
+  /** The start of the second line: the agent as a word (the new frame); parts is the whole content, for the tooltip. @param {any} it @param {string[]} parts */
   const metaHtml = (it, parts) => `<div class="t2"${frameOn() ? ` title="${esc([agentName(it.agent), ...parts].filter(Boolean).join(' · '))}"` : ''}><span class="nw ag ${agentCls(it)}">${agentName(it.agent)}</span>`;
-  /** Модель коротко: «claude-opus-5-5» и «claude-3-5-sonnet-20241022» → «opus», «sonnet»; у других агентов имя целиком. @param {string} m */
+  /** The model in short: "claude-opus-5-5" and "claude-3-5-sonnet-20241022" become "opus" and "sonnet"; for other agents the whole name. @param {string} m */
   const modelShort = (m) => { const r = /^claude-(?:[0-9-]+-)?([a-z]+)/.exec(m); return r ? r[1] : m; };
-  /** Строка «Ждут меня»: агент, состояние, дата; первая строка ответа агента; «Отложить» и «Сделано».
-   * Проект — в заголовке группы (t1129); имя папки во второй строке только у «Других папок». @param {any} it */
+  /** A "Waiting for me" row: the agent, state and date; the first line of the agent's answer; "Postpone" and "Done".
+   * The project is in the group header (t1129); the folder name in the second line appears only for "Other folders". @param {any} it */
   const waitHtml = (it) => {
     const k = keyOf(it);
     const at = when(it.updatedAt || it.createdAt);
@@ -494,7 +494,7 @@ function historySetup(host) {
     if (k === sel) h += detHtml(it);
     return `${h}</div>`;
   };
-  /** Строка разговора. @param {any} it */
+  /** A conversation row. @param {any} it */
   const itemHtml = (it) => {
     if (scope === 'waiting') return waitHtml(it);
     const k = keyOf(it);
@@ -510,7 +510,7 @@ function historySetup(host) {
     if (k === sel) h += detHtml(it);
     return `${h}</div>`;
   };
-  /** Группы по проекту: этот проект первым, «Другие папки» последними, остальные — по свежести первого разговора. @param {any[]} list
+  /** Groups by project: this project first, "Other folders" last, the rest by the freshness of the first conversation. @param {any[]} list
    * @returns {[string, any[]][]} */
   const groupsOf = (list) => {
     /** @type {Map<string, any[]>} */
@@ -519,12 +519,12 @@ function historySetup(host) {
     const order = [...groups.keys()].sort((a, b) => (a === host.project.id ? -1 : b === host.project.id ? 1 : !a ? 1 : !b ? -1 : 0));
     return order.map((g) => [g, groups.get(g) || []]);
   };
-  /** Пометки «идёт во вкладке» строк списка и имена их вкладок — по ним onTerminals решает, нужна ли перерисовка (t1699). */
+  /** The "running in a tab" marks of list rows and their tab names; onTerminals uses them to decide whether a redraw is needed (t1699). */
   const liveSig = () => {
     const titles = new Map(host.terminals().map((x) => [x.sid, x.title || '']));
     return items.filter((it) => it.live && it.live.where === 'tab').map((it) => `${keyOf(it)}=${it.live.sid}:${titles.get(it.live.sid) || ''}`).join('|');
   };
-  /** Пометки на момент последней перерисовки. */
+  /** The marks at the time of the last redraw. */
   let drawnLive = '';
   const draw = () => {
     if (!open && !tab) return;
@@ -534,12 +534,12 @@ function historySetup(host) {
     if (failed) h = `<div class="msg bad">${esc(I18n.t('history.failed', 'Список не пришёл: {why}', { why: failed }))}${msgBtn('refresh', I18n.t('history.refresh', 'Обновить'))}</div>`;
     else if (!items.length) {
       const none = q ? I18n.t('history.nothing', 'Ничего не нашлось') : scope === 'waiting' ? I18n.t('history.waitingEmpty', 'Ничего не ждёт вашего внимания') : I18n.t('history.empty', 'Разговоров пока нет');
-      // Кнопка — только там, где она что-то меняет: в пустых «Все» показывать больше нечего.
+      // The button exists only where it changes something: in an empty "All" there is nothing more to show.
       const btn = loading ? '' : q ? msgBtn('clear', I18n.t('history.clearSearch', 'Очистить поиск')) : scope === 'all' ? '' : msgBtn('all', I18n.t('history.showAll', 'Показать все'));
       h = `<div class="msg">${esc(loading ? I18n.t('history.loading', 'Загружаю…') : none)}${btn}</div>`;
     } else if (scope === 'waiting') {
       h = `<div class="grp gn">${esc(I18n.n('history.waitingCount', total || items.length, ['{n} разговор ждёт внимания', '{n} разговора ждут внимания', '{n} разговоров ждут внимания']))}</div>`;
-      // Группы по проекту, порядок как в «Все» (t1129); внутри группы — порядок главной части (по состоянию).
+      // Groups by project, in the same order as in "All" (t1129); inside a group the order is the main part's (by state).
       for (const [g, list] of groupsOf(items)) {
         const name = !g ? I18n.t('history.otherFolders', 'Другие папки') : projName(list[0]);
         const tip = !g ? [...new Set(list.map((it) => String(it.cwd || '')).filter(Boolean))].join('\n') : g === host.project.id ? host.project.path || '' : paths.get(g) || list[0].cwd || '';
@@ -558,7 +558,7 @@ function historySetup(host) {
     drawnLive = liveSig();
   };
 
-  /** Список заново (more — следующая страница; fresh — вкладки сменились, пометки «идёт» посчитать заново, t825). Ответ — массив или { items, total, more }.
+  /** The list again (more is the next page; fresh means tabs changed, so recompute the "running" marks, t825). The answer is an array or { items, total, more }.
    * @param {boolean} [more] @param {boolean} [fresh] */
   const load = async (more = false, fresh = false) => {
     const no = ++reqNo;
@@ -578,12 +578,12 @@ function historySetup(host) {
       items = more ? items.concat(got) : got;
       total = typeof r.total === 'number' ? r.total : items.length;
       hasMore = !Array.isArray(r) && !!r.more;
-      // «Этот проект» (t1130): строки «ждёт вас» подняты наверх — сдвиг потока не равен числу строк, его даёт главная часть.
+      // "This project" (t1130): the "waiting for you" rows are raised to the top, so the thread offset is not the row count, and the main part supplies it.
       nextOff = !Array.isArray(r) && typeof r.next === 'number' ? r.next : items.length;
       if (!more && !Array.isArray(r) && r.agents && typeof r.agents === 'object') {
         counts = r.agents;
         paintAgents();
-        // Выбранный агент пропал из охвата (t1149) — «Все агенты» и список заново.
+        // The selected agent disappeared from the scope (t1149): switch to "All agents" and reload the list.
         if (agent !== 'all' && !(counts[agent] > 0)) { setAgent('all'); load(false, fresh); return; }
       }
     }
@@ -605,7 +605,7 @@ function historySetup(host) {
     index = { done: Number(r.done) || 0, total: r.total };
     paintStatus();
   };
-  /** Подробности строки: один запрос, ответ в кэше до обновления списка. @param {any} it */
+  /** A row's details: one request, with the answer cached until the list is refreshed. @param {any} it */
   const loadDetails = async (it) => {
     const k = keyOf(it);
     if (details.has(k)) return details.get(k);
@@ -625,22 +625,22 @@ function historySetup(host) {
   };
   const copy = (/** @type {string} */ text) => { if (!text) return; host.bridge.clipWrite(text); toast(I18n.t('history.copied', 'Скопировано')); };
 
-  /** «Продолжить»: вкладка этого окна с тем же разговором. Ошибка ядра — строкой в подробностях. @param {any} it */
+  /** "Continue": a tab of this window with the same conversation. A core error is shown as a line in the details. @param {any} it */
   const resume = async (it) => {
     const k = keyOf(it);
     why.delete(k);
-    // agy (t1122): своего resume у ядра нет — вкладка agent:antigravity с --conversation <номер>
-    // Grok (t1118): тоже вкладка агента из системы — agent:grok с --resume <номер>. Папка — из журнала: Grok ищет разговор в папке проекта своей рабочей папки
+    // agy (t1122): the core has no resume of its own, so it is an agent:antigravity tab with --conversation <number>
+    // Grok (t1118): also a system agent tab, agent:grok with --resume <number>. The folder comes from the journal: Grok looks for the conversation in the project folder of its working folder
     const o = it.agent === 'agy' ? { kind: 'agent:antigravity', args: ['--conversation', it.id], cwd: it.cwd || host.project.path }
       : it.agent === 'grok' ? { kind: 'agent:grok', args: ['--resume', it.id], cwd: it.cwd || host.project.path } : { kind: it.agent === 'codex' ? 'codex' : 'claude', resume: it.id, cwd: it.cwd || host.project.path, ...(it.agentName ? { agent: it.agentName } : {}) };
     const r = await host.openTab(o);
     if (stopped) return;
     if (r && r.error) { why.set(k, I18n.t('history.resumeFailed', 'Не продолжить: {why}', { why: r.error })); sel = k; draw(); return; }
-    // t1822: пометку «идёт во вкладке» ставит главная часть по списку демона, а новая вкладка сама список не перечитывает:
-    // без этого пометка ждала случайного «changed» индекса и под нагрузкой не приходила. fresh — мимо кэша вкладок (LIVE_MS).
+    // t1822: the main part sets the "running in a tab" mark from the daemon list, and a new tab does not re-read the list itself:
+    // without this the mark waited for a random index "changed" and under load did not come. fresh bypasses the tab cache (LIVE_MS).
     if (open || tab) load(false, true);
   };
-  /** Главное действие строки по её состоянию. @param {any} it */
+  /** The row's main action by its state. @param {any} it */
   const primary = (it) => {
     const l = it.live;
     if (l && l.where === 'tab') { if (host.pages) host.pages.show(l.sid); return; }
@@ -650,7 +650,7 @@ function historySetup(host) {
   };
 
   const closeMenu = () => { if (menuEl) { menuEl.remove(); menuEl = null; } };
-  /** Меню у кнопки: пункты { id, label, off?, tip?, red? } или '-'. @param {HTMLElement} at @param {any[]} list @param {(id: string) => void} pick */
+  /** A menu at a button: items { id, label, off?, tip?, red? } or '-'. @param {HTMLElement} at @param {any[]} list @param {(id: string) => void} pick */
   const showMenu = (at, list, pick) => {
     closeMenu();
     const m = document.createElement('div');
@@ -674,7 +674,7 @@ function historySetup(host) {
       pick(/** @type {string} */ (/** @type {HTMLElement} */ (d).dataset.id));
     };
   };
-  /** Общее меню программы (новый каркас): те же пункты, группы подписаны. Недоступному пункту — подсказка: сам Dialogs.menu её не знает.
+  /** The app's shared menu (the new frame): the same items, with labeled groups. An unavailable item gets a tooltip, since Dialogs.menu itself does not know it.
    * @param {HTMLElement} at @param {any[]} list @param {(id: string) => void} pick */
   const showGroups = async (at, list, pick) => {
     closeMenu();
@@ -689,7 +689,7 @@ function historySetup(host) {
     if (id && !stopped) pick(id);
   };
   const paintCtx = () => { for (const e of listEl.querySelectorAll('.it')) e.classList.toggle('ctx', /** @type {HTMLElement} */ (e).dataset.k === ctx); };
-  /** Меню «⋯» у поля поиска: кнопки бывшей шапки. */
+  /** The "..." menu at the search field: the buttons of the former header. */
   const moreMenu = async () => {
     const at = $('.hmore');
     at.classList.add('open');
@@ -698,7 +698,7 @@ function historySetup(host) {
     await showGroups(at, [...list, '-', { id: 'clearIndex', label: I18n.t('history.clearIndex', 'Очистить индекс поиска') }], headAct);
     at.classList.remove('open');
   };
-  /** Действия бывшей шапки. @param {string} act */
+  /** The actions of the former header. @param {string} act */
   const headAct = async (act) => {
     if (act === 'refresh') { api('refresh'); refresh(); }
     else if (act === 'full') { if (tab) closeFull(); else openFull(); }
@@ -709,21 +709,21 @@ function historySetup(host) {
       if (r && r.error) toast(String(r.error)); else refresh();
     }
   };
-  /** Меню «⋯» строки. @param {HTMLElement} at @param {any} it */
+  /** The row's "..." menu. @param {HTMLElement} at @param {any} it */
   const itemMenu = (at, it) => {
     const l = it.live;
     const outHint = l && l.where === 'outside' ? outsideHint(l) : '';
     const fr = frameOn();
     /** @type {any[]} */
     const list = [];
-    // Черта; в новом каркасе после неё — подпись группы.
+    // A separator; in the new frame a group label follows it.
     const cut = (/** @type {string} */ head) => { list.push('-'); if (fr) list.push({ head }); };
     if (fr) list.push({ head: I18n.t('history.actions', 'Действия') });
     if (mine(it)) list.push({ id: 'resume', label: I18n.t('history.resume', 'Продолжить в новой вкладке'), off: !!l, tip: outHint });
     if (mine(it)) list.push({ id: 'handoff', label: I18n.t('history.handoff', 'Передать другому агенту…') });
     else if (it.projectId) list.push({ id: 'project', label: I18n.t('history.openProject', 'Открыть проект') });
     if (l && l.where === 'tab') list.push({ id: 'jump', label: I18n.t('history.jump', 'Перейти к вкладке') });
-    // Папка без проекта: действий нет — подписи без пунктов тоже.
+    // A folder without a project has no actions, so no labels without items either.
     if (fr && list.length === 1) list.pop();
     if (scope === 'waiting') {
       cut(I18n.t('history.scopeWaiting', 'Ждут меня'));
@@ -769,7 +769,7 @@ function historySetup(host) {
   };
 
   const closeModal = () => { if (modalEl) { modalEl.remove(); modalEl = null; panel.focus({ preventScroll: true }); } };
-  /** Вопрос перед Корзиной — окошко внутри панели; «В Корзину» зовёт trash главной части. @param {any} it */
+  /** The question before the Trash is a dialog inside the panel; "To the Trash" calls the main part's trash. @param {any} it */
   const askTrash = (it) => {
     closeModal();
     const m = document.createElement('div');
@@ -804,24 +804,24 @@ function historySetup(host) {
     };
   };
 
-  /** Строка ушла из «Ждут меня» после отметки. @param {string} k */
+  /** A row left "Waiting for me" after a mark. @param {string} k */
   const dropRow = (k) => {
     items = items.filter((x) => keyOf(x) !== k);
     if (total) total -= 1;
     if (sel === k) sel = '';
     draw();
   };
-  /** Отметка главной части; seen — время разговора, которое видел человек: новое сообщение после него вернёт строку. @param {any} it @param {any} extra */
+  /** The main part's mark; seen is the conversation time the person saw, and a new message after it brings the row back. @param {any} it @param {any} extra */
   const mark = (it, extra) => api('mark', { agent: it.agent, id: it.id, seen: it.updatedAt, ...extra });
-  /** «Сделано»: строка уходит до нового сообщения в разговоре. @param {any} it */
+  /** "Done": the row leaves until a new message appears in the conversation. @param {any} it */
   const markDone = async (it) => {
     const r = await mark(it, { done: true });
     if (stopped) return;
     if (r && r.error) toast(String(r.error)); else { dropRow(keyOf(it)); toast(I18n.t('history.doneToast', 'Убрано до нового сообщения')); }
   };
-  /** Завтрашняя дата ГГГГ-ММ-ДД, местная. */
+  /** Tomorrow's date YYYY-MM-DD, local. */
   const tomorrow = () => { const d = new Date(Date.now() + 86400000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-  /** «Отложить до…» — окошко с датой внутри панели, по умолчанию завтра. @param {any} it */
+  /** "Postpone until...": a dialog with a date inside the panel, tomorrow by default. @param {any} it */
   const askSnooze = (it) => {
     closeModal();
     const m = document.createElement('div');
@@ -854,19 +854,19 @@ function historySetup(host) {
     };
   };
 
-  // ---- «Передать другому агенту…» (t1475) ----
+  // ---- "Hand over to another agent..." (t1475) ----
   /** @type {HTMLElement | null} */ let handEl = null;
   const closeHand = () => { if (handEl) { handEl.remove(); handEl = null; } };
-  /** Окошко с ошибкой и кнопкой «Закрыть». @param {HTMLElement} box @param {string} text */
+  /** A dialog with an error and a "Close" button. @param {HTMLElement} box @param {string} text */
   const handFail = (box, text) => {
     box.innerHTML = `<div class="q">${esc(I18n.t('history.handoffTitle', 'Передать другому агенту'))}</div><div class="why">${esc(text)}</div>`
       + `<div class="acts"><button class="btn" data-do="no">${esc(I18n.t('history.close', 'Закрыть'))}</button></div>`;
     /** @type {HTMLElement} */ (box.querySelector('[data-do="no"]')).focus();
   };
   /**
-   * Окно передачи: кому (агенты каталога, найденные и включённые), модель и первое сообщение. Черновик пишет главная часть (handoff.js) — человек может дописать.
-   * Окно — на document.body: его открывает и меню вкладки (событие kermach:handoff), когда панели «Истории» не видно.
-   * @param {{ agent: string, id: string } | null} ref @param {string} [note] строка сверху; @param {string} [fail] ошибка вместо окна
+   * The handoff window: to whom (catalog agents, found and enabled), the model and the first message. The main part (handoff.js) writes the draft, and the person may add to it.
+   * The window is on document.body: the tab menu (the kermach:handoff event) opens it too, when the "History" panel is not visible.
+   * @param {{ agent: string, id: string } | null} ref @param {string} [note] a line at the top; @param {string} [fail] an error instead of the window
    */
   const askHandoff = async (ref, note, fail) => {
     closeHand();
@@ -936,7 +936,7 @@ function historySetup(host) {
       closeHand();
     });
   };
-  /** Меню вкладки (project-page.js tabMenu) просит передать её разговор: detail — sid, вид и номера разговора, которые знает окно. @param {Event} ev */
+  /** The tab menu (project-page.js tabMenu) asks to hand over its conversation: detail is the sid, kind and conversation numbers the window knows. @param {Event} ev */
   const onHandoff = async (ev) => {
     const d = /** @type {CustomEvent} */ (ev).detail || {};
     const r = await api('handoffOf', d);
@@ -946,9 +946,9 @@ function historySetup(host) {
   };
   window.addEventListener('kermach:handoff', onHandoff);
 
-  /** Правая колонка видна, пока в ней есть видимая панель. */
+  /** The right column is visible while it holds a visible panel. */
   const paintRight = () => { host.right.hidden = ![...host.right.children].some((c) => !(/** @type {HTMLElement} */ (c)).hidden); };
-  /** Панель открыта впервые или снова: список и индексация заново — журналы могли измениться, пока она была закрыта. */
+  /** The panel was opened for the first time or again: the list and indexing start anew, since the journals may have changed while it was closed. */
   const refresh = () => { details.clear(); why.clear(); loadStatus(); load(); };
   /** @param {boolean} on */
   const setOpen = (on) => {
@@ -960,9 +960,9 @@ function historySetup(host) {
     if (on) { paintSeg(); refresh(); input.focus({ preventScroll: true }); }
   };
   const moved = () => { paintRight(); paintRow(); paintFull(); };
-  /** «Во всё окно»: панель — во вкладку «История · проект»; вкладка уже есть — показать её. */
-  // Открытая вкладка переживает перезапуск окна (t1106, как «Промпты» в t1103): место в полосе и «активна» — в localStorage окна для проекта.
-  // sid постоянный: в раскладке из нескольких частей окно находит вкладку по нему (findKey). Закрыли руками — запись снимается; остановка плагина её не трогает.
+  /** "Full window": the panel becomes a "History · project" tab; if the tab already exists, show it. */
+  // An open tab survives a window restart (t1106, like "Prompts" in t1103): its place in the strip and "active" are in the window's localStorage for the project.
+  // The sid is permanent: in a multi-part layout the window finds the tab by it (findKey). If closed by hand, the entry is removed; a plugin stop does not touch it.
   const SAVE_KEY = `kermach.historyTab:${host.project && host.project.path}`;
   /** @type {any} */
   let tabObj = null;
@@ -983,7 +983,7 @@ function historySetup(host) {
       sid, kind: 'history', title: tabTitle(), icon: 'clock', color: TAB_COLOR,
       pos: Number.isInteger(o.pos) ? o.pos : o.select ? undefined : Infinity,
       focus: () => panel.focus({ preventScroll: true }),
-      // Крестик вкладки, «свернуть» и остановка плагина: панель — обратно в колонку. Вопроса нет: ничего не теряется.
+      // The tab's cross, "collapse" and a plugin stop send the panel back to the column. There is no question, since nothing is lost.
       close: () => {
         if (tab && tab.sid === sid) { const sc = listEl.scrollTop; tab = null; tabObj = null; host.right.appendChild(panel); panel.hidden = !open; moved(); listEl.scrollTop = sc; }
         if (!stopped) { savedSig = ''; try { localStorage.removeItem(SAVE_KEY); } catch {} }
@@ -1002,13 +1002,13 @@ function historySetup(host) {
     listEl.scrollTop = sc;
     saveTab();
   };
-  // Вкладку перетащили или сделали активной — запомнить.
+  // If the tab was dragged or made active, remember it.
   if (host.pages) host.onTerminals(saveTab);
   const closeFull = () => { if (tab && host.pages) host.pages.removeTab(tab.sid); };
-  // Вкладка «во всё окно» есть — строка слева показывает её, а не прячет панель.
+  // If a "full window" tab exists, the row on the left shows it instead of hiding the panel.
   row.onclick = () => { if (tab && host.pages) host.pages.show(tab.sid); else setOpen(!open); };
-  // Значок «ждут вас» (t1117): число разговоров этого проекта в состоянии «ждёт вас», без отложенных и сделанных (waitCount главной части).
-  // Ноль или ошибка — значка нет. Щелчок — панель на «Ждут меня». Число заново — на changed (журнал дописан, отметка) и на смену вкладок, не чаще BADGE_MS.
+  // The "waiting for you" badge (t1117): the number of this project's conversations in the "waiting for you" state, without postponed and done ones (the main part's waitCount).
+  // Zero or an error means no badge. A click opens the panel on "Waiting for me". The number is recomputed on changed (journal appended, a mark) and on tab changes, no more often than BADGE_MS.
   const badge = /** @type {HTMLElement} */ (row.querySelector('.wn'));
   const BADGE_MS = 1500;
   let waitN = 0, badgeBusy = false, badgeAgain = false;
@@ -1083,7 +1083,7 @@ function historySetup(host) {
     const target = /** @type {HTMLElement} */ (ev.target);
     const b = /** @type {HTMLElement | null} */ (target.closest('[data-do]'));
     if (b && b.dataset.do === 'more') { load(true); return; }
-    // Кнопки «пусто» и «ошибка» (новый каркас).
+    // The "empty" and "error" buttons (the new frame).
     if (b && b.dataset.do === 'refresh') { headAct('refresh'); return; }
     if (b && b.dataset.do === 'clear') { /** @type {HTMLElement} */ ($('[data-act="clear"]')).click(); return; }
     if (b && b.dataset.do === 'all') { /** @type {HTMLElement} */ ($('[data-scope="all"]')).click(); return; }
@@ -1101,9 +1101,9 @@ function historySetup(host) {
       else if (d === 'resume' || d === 'jump' || d === 'project') primary(it);
       return;
     }
-    // Щелчок внутри подробностей (выделение текста) строку не сворачивает.
+    // A click inside the details (text selection) does not collapse the row.
     if (target.closest('.det')) return;
-    // «Ждут меня»: щелчок — сразу продолжить (t1116); подробности — в меню «⋯».
+    // "Waiting for me": a click continues at once (t1116); the details are in the "..." menu.
     if (scope === 'waiting') { primary(it); return; }
     const k = keyOf(it);
     sel = sel === k ? '' : k;
@@ -1119,7 +1119,7 @@ function historySetup(host) {
     if (it) primary(it);
   });
   listEl.addEventListener('scroll', closeMenu);
-  /** Меню закрывается щелчком мимо него. @param {PointerEvent} ev */
+  /** The menu closes on a click outside it. @param {PointerEvent} ev */
   const onDown = (ev) => {
     if (!menuEl) return;
     const t = /** @type {HTMLElement} */ (ev.target);
@@ -1127,7 +1127,7 @@ function historySetup(host) {
     closeMenu();
   };
   document.addEventListener('pointerdown', onDown, true);
-  // Escape — только когда фокус в панели: окошко, затем меню, затем поиск.
+  // Escape works only when the focus is in the panel: first the dialog, then the menu, then the search.
   panel.addEventListener('keydown', (ev) => {
     if (ev.key !== 'Escape') return;
     if (modalEl) closeModal();
@@ -1142,26 +1142,26 @@ function historySetup(host) {
     index = { done: Number(p.done) || 0, total: p.total };
     paintStatus();
   });
-  // Новые или изменённые разговоры: список заново, но не чаще раза в секунду и только у открытой панели.
+  // New or changed conversations: reload the list, but no more than once a second and only for an open panel.
   host.on('changed', () => {
     badgeSoon();
     if (stopped || (!open && !tab) || changedTimer) return;
     changedTimer = setTimeout(() => { changedTimer = null; if (!stopped && (open || tab) && !modalEl) { details.clear(); load(); } }, 1000);
   });
-  // Метка «идёт во вкладке» берёт имя вкладки из списка терминалов. Вкладку закрыли — пометка снимается сразу,
-  // а список загружается заново: пометки считает главная часть, она скажет, идёт ли разговор где-то ещё (t788).
+  // The "running in a tab" label takes the tab name from the terminal list. When the tab is closed, the mark is removed at once,
+  // and the list is reloaded: the main part computes the marks and will say whether the conversation is running elsewhere (t788).
   host.onTerminals(() => {
     if (stopped) return;
-    // Вышедший сам claude оставляет вкладку в полосе с alive: false — разговор в ней уже не идёт (t789).
+    // A claude that exited by itself leaves its tab in the strip with alive: false, and the conversation in it is no longer running (t789).
     const alive = new Set(host.terminals().filter((x) => x.alive).map((x) => x.sid));
     for (const s of alive) seen.add(s);
     badgeSoon();
-    // Пометку ставит главная часть по списку демона, а окно знает не все его вкладки: скрытые (t1059) не рисует, при открытии добавляет по одной.
-    // Снимается пометка только у вкладки, которую окно видело живой; иначе каждая перерисовка снимала её и грузила список заново (t790).
+    // The main part sets the mark from the daemon list, and the window does not know all its tabs: it does not draw hidden ones (t1059) and adds them one by one on opening.
+    // A mark is removed only for a tab the window saw alive; otherwise every redraw removed it and reloaded the list (t790).
     const gone = items.filter((it) => it.live && it.live.where === 'tab' && seen.has(it.live.sid) && !alive.has(it.live.sid));
     for (const it of gone) it.live = null;
-    // Перерисовать, только если пометки «идёт во вкладке» поменялись: снялись или у вкладки новое имя (подсказка liveMark).
-    // Раньше при живой вкладке каждое событие вкладок собирало весь список заново (d711, t1699).
+    // Redraw only if the "running in a tab" marks changed: removed, or the tab has a new name (the liveMark tooltip).
+    // Before, with a live tab every tab event rebuilt the whole list (d711, t1699).
     const mark = liveSig();
     if (gone.length || mark !== drawnLive) draw();
     if (gone.length && (open || tab) && !liveTimer) {
@@ -1173,11 +1173,11 @@ function historySetup(host) {
   paintRow();
   paintSeg();
   badgeSoon();
-  // Оформление сменили: подсказка поля и открытое меню — другие.
+  // The theme changed: the field hint and the open menu are different.
   const uiWatch = new MutationObserver(() => { closeMenu(); labels(); draw(); });
   uiWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-ui'] });
   const offLang = w.I18n ? w.I18n.onChange(() => { labels(); paintStatus(); draw(); }) : null;
-  // Вкладка прошлого раза — на своё место; была активной — снова активная.
+  // The tab from last time goes back to its place; if it was active, it is active again.
   /** @type {{ pos: number | null, active?: boolean } | null} */
   let wasTab = null;
   try { wasTab = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch { wasTab = null; }
@@ -1190,7 +1190,7 @@ function historySetup(host) {
     closeHand();
     uiWatch.disconnect();
     if (offLang) offLang();
-    // Вкладку снять до панели: close вернёт панель в колонку, и она уйдёт вместе с колонкой ниже.
+    // Remove the tab before the panel: close returns the panel to the column, and it goes away with the column below.
     closeFull();
     row.remove();
     panel.remove();

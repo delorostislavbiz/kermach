@@ -1,14 +1,14 @@
 // @ts-check
-// «Дела» (t1185, этап 10): форматирование описания дела, как у Todoist — Markdown в безопасный HTML.
-// Понимает: **жирный**, *курсив* и _курсив_, ~~зачёркнутый~~, `код`, [текст](http://адрес), голые http(s)-адреса,
-// «- » и «* » и «1. » списки (отступ в два пробела — вложенный), «> » цитата, «# » заголовок (1–3 решётки), пустая строка — абзац.
-// Весь текст экранируется до разметки, ссылки только http/https/mailto — исполняемого HTML на выходе не бывает.
-// Один файл на окно (<script>, window.TaskFormat) и на node (require) — проверка без Electron.
+// "Tasks" (t1185, stage 10): formatting of a task description, like Todoist: Markdown into safe HTML.
+// It understands: **bold**, *italic* and _italic_, ~~strikethrough~~, `code`, [text](http://address), bare http(s) addresses,
+// "- ", "* " and "1. " lists (a two-space indent is nested), "> " quote, "# " heading (1-3 hashes), and an empty line is a paragraph.
+// All text is escaped before the markup, and links are only http/https/mailto: there is no executable HTML in the output.
+// One file for the window (<script>, window.TaskFormat) and for node (require), so it can be checked without Electron.
 (function (root) {
   const esc = (/** @type {string} */ s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const SAFE = /^(?:https?:\/\/|mailto:)[^\s<>"']+$/i;
 
-  /** Строчная разметка одной строки. @param {string} line */
+  /** Inline markup of one line. @param {string} line */
   function inline(line) {
     /** @type {string[]} */
     const keep = [];
@@ -24,7 +24,7 @@
     return s.replace(/\u0001(\d+)\u0002/g, (_m, i) => keep[+i] || '');
   }
 
-  /** Описание → HTML (блоки div/ul/ol/blockquote). @param {string} text */
+  /** A description becomes HTML (div/ul/ol/blockquote blocks). @param {string} text */
   function render(text) {
     const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n');
     let out = '';

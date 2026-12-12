@@ -1,8 +1,8 @@
 // @ts-check
-// Значки и палитра — общие для списка проектов, заголовка окна, вкладок и боковой панели.
-// Подключается обычным тегом <script src="icons.js"> (окно работает в песочнице, require там нет) и кладёт всё в window.Icons.
-// Рисунки — объект I из макета design\TERMINALUS.dc.html (viewBox 24, только линии, цвет задаётся при рисовании).
-// rocket, bot, palette — из lucide (лицензия ISC, © Lucide Contributors), взяты из бандла Орки: в Орке ими помечены проекты.
+// Icons and palette, shared by the project list, the window title, tabs and the side panel.
+// Loaded with a plain <script src="icons.js"> tag (the window is sandboxed, there is no require); puts everything into window.Icons.
+// The drawings are the object I from the layout design\TERMINALUS.dc.html (viewBox 24, lines only, the colour is set when drawing).
+// rocket, bot, palette come from lucide (ISC license, (c) Lucide Contributors), taken from the Orca bundle: Orca marks projects with them.
 (function () {
   /** @type {Record<string, string>} */
   const ICONS = {
@@ -58,7 +58,7 @@
     rocket: '<path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09"/><path d="M9 12a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.4 22.4 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 .05 5 .05"/>',
     bot: '<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/>',
     palette: '<path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z"/><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/>',
-    // t2117: второй набор по смыслу работы — тот же стиль: viewBox 24, только линии.
+    // t2117: a second set, grouped by kind of work, in the same style: viewBox 24, lines only.
     server: '<rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/>',
     flask: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3M7.5 14h9"/>',
     hammer: '<path d="M15 4l5 5-3 3-5-5zM12 7l-8 8a2 2 0 0 0 3 3l8-8"/>',
@@ -111,7 +111,7 @@
     atom: '<circle cx="12" cy="12" r="1.5"/><ellipse cx="12" cy="12" rx="10" ry="4"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(120 12 12)"/>',
     hash: '<path d="M5 9h15M4 15h15M10 3L8 21M16 3l-2 18"/>',
     sparkles: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
-    // Служебные — для кнопок интерфейса, в выбор значка не входят.
+    // Service icons for interface buttons; they are not offered in the icon picker.
     plus: '<path d="M12 5v14M5 12h14"/>',
     chevrons: '<path d="M6 6l6 6-6 6M13 6l6 6-6 6"/>',
     up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
@@ -122,20 +122,20 @@
     sidebar: '<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/>',
   };
 
-  // Что можно выбрать в окошке «Цвет и значок» — в порядке макета, три новых в конце.
+  // What can be picked in the "Colour and icon" dialog, in layout order; rocket, bot, palette and the t2117 set come last.
   const GRID = ['folder', 'code', 'globe', 'brush', 'file', 'star', 'bolt', 'cart', 'trash', 'coin', 'sun', 'book', 'message', 'gear', 'terminal', 'home',
     'heart', 'flag', 'bell', 'camera', 'image', 'music', 'pen', 'lock', 'key', 'cloud', 'mail', 'calendar', 'clock', 'pin', 'tag', 'box',
     'layers', 'cpu', 'database', 'bug', 'leaf', 'moon', 'phone', 'user', 'chart', 'link', 'shield', 'grid', 'play', 'bookmark', 'wrench', 'search',
     'rocket', 'bot', 'palette',
-    // t2117: второй набор.
+    // t2117: the second set.
     'server', 'database', 'network', 'drive', 'archive', 'monitor', 'laptop', 'printer', 'wifi', 'plug', 'flask', 'hammer', 'doc', 'clipboard', 'list', 'done',
     'alert', 'info', 'help', 'eye', 'branch', 'merge', 'refresh', 'upload', 'download', 'send', 'share', 'filter', 'sliders', 'puzzle', 'inbox', 'hourglass',
     'store', 'card', 'gift', 'truck', 'briefcase', 'users', 'pie', 'trend', 'target', 'trophy', 'idea', 'fire', 'sparkles', 'atom', 'hash', 'map', 'compass',
     'video', 'mic', 'headphones', 'coffee'].filter((n, i, a) => a.indexOf(n) === i);
-  // Встроенные — без своих иконок, которые setOwn дописывает в конец GRID.
+  // Built-in ones, without the own icons that setOwn appends to the end of GRID.
   const BUILTIN = GRID.slice();
 
-  /** Подписи при наведении. @type {Record<string, string>} */
+  /** Hover captions. @type {Record<string, string>} */
   const TITLES = () => ({ folder: I18n.t('icons.folder', 'Папка'), code: I18n.t('icons.code', 'Код'), globe: I18n.t('icons.globe', 'Глобус'), brush: I18n.t('icons.brush', 'Кисть'), file: I18n.t('icons.file', 'Лист бумаги'), star: I18n.t('icons.star', 'Звезда'), bolt: I18n.t('icons.bolt', 'Молния'), cart: I18n.t('icons.cart', 'Корзина'),
     trash: I18n.t('common.delete', 'Удалить'), coin: I18n.t('icons.coin', 'Деньги'), sun: I18n.t('icons.sun', 'Солнце'), book: I18n.t('icons.book', 'Книга'), message: I18n.t('icons.message', 'Сообщение'), gear: I18n.t('icons.gear', 'Шестерёнка'), terminal: I18n.t('icons.terminal', 'Терминал'), home: I18n.t('icons.home', 'Дом'),
     heart: I18n.t('icons.heart', 'Сердце'), flag: I18n.t('icons.flag', 'Флаг'), bell: I18n.t('icons.bell', 'Колокольчик'), camera: I18n.t('icons.camera', 'Камера'), image: I18n.t('icons.image', 'Картинка'), music: I18n.t('icons.music', 'Музыка'), pen: I18n.t('icons.pen', 'Перо'), search: I18n.t('icons.search', 'Поиск'),
@@ -156,29 +156,29 @@
     headphones: I18n.t('icons.headphones', 'Наушники'), coffee: I18n.t('icons.coffee', 'Кофе'),
     ...Object.fromEntries(Object.entries(OWN).map(([id, o]) => [id, o.name])) });
 
-  // 30 цветов, три ряда по 10 (t1662): первые два ряда — яркие резкие, третий — нежные пастельные. Зелёных два: яркий и пастельный.
-  // 36 не поместилось: перебор дал наименьший ΔE около 12, 33 без оливковых — около 14,8. Подобраны так, чтобы рамкой окна (плагин «Рамка проекта»)
-  // отличаться от всех остальных и от серого «без цвета»: ΔE не меньше 15 — расчёт spikes\t1662-palette\calc.js (формула из spikes\t484-frame\colors.js).
+  // 30 colours, three rows of 10 (t1662): the first two rows are bright and sharp, the third is soft pastel. Two greens: a bright one and a pastel one.
+  // 36 did not fit: the search gave a smallest ΔE of about 12, and 33 without olives gave about 14.8. They are chosen so that, as a window frame (the "Project frame" plugin),
+  // each differs from all the others and from the grey "no colour": ΔE at least 15, calculated by spikes\t1662-palette\calc.js (formula from spikes\t484-frame\colors.js).
   const PALETTE = ['#FF531A', '#FF8C00', '#FFBF00', '#FFF200', '#16C65A', '#3DD9F5', '#1AAFFF', '#2559F4', '#8C00FF', '#F200FF',
     '#CC0014', '#B85E14', '#FF3352', '#CF1760', '#FF33A3', '#C20AA6', '#9B70FF', '#7B99F4', '#147EB8', '#149FB8',
     '#F1D5D0', '#FFA985', '#FF99A8', '#FAF8C6', '#B4F0C4', '#D0ECF1', '#D0D5F1', '#B8A0E3', '#FAC6ED', '#FF85ED'];
-  // Серый — проект или терминал, которому цвет не задавали (так же в main\projects.js).
+  // Grey is for a project or terminal that was given no colour (the same in main\projects.js).
   const DEFAULT_COLOR = '#737373';
-  // Фон окон — цвет рисунка на плитке.
+  // The window background: the colour of the drawing on a tile.
   const DARK = '#141729';
 
-  // Имя и цвет приходят из файлов пользователя — в разметку попадает только то, что прошло проверку.
+  // The name and colour come from the user's files: only what passed the check reaches the markup.
   const iconOf = (/** @type {string} */ name) => (Object.prototype.hasOwnProperty.call(ICONS, name) ? ICONS[name] : ICONS.folder);
   const colorOf = (/** @type {string} */ c) => (/^#[0-9a-f]{6}$/i.test(c) ? c : DEFAULT_COLOR);
-  // Картинка проєкту (фавікон, логотип) — лише растровий data:URL розумного розміру: те, що пройшло перевірку, потрапляє в розмітку.
+  // A project image (favicon, logo) is only a raster data: URL of a sensible size: only what passed the check reaches the markup.
   const MAX_IMAGE = 256 * 1024;
   const isImage = (/** @type {unknown} */ s) => typeof s === 'string' && s.length <= MAX_IMAGE && /^data:image\/(png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(s);
 
-  // ——— Свои иконки вкладок (t2117) ———
-  // Файл .svg — чужой текст. Сырой текст в разметку не попадает никогда: cleanSvg разбирает его и собирает новую разметку
-  // только из фигур (SHAPES) и атрибутов из списка, каждое значение — по своему образцу. Всё прочее — script, foreignObject, image, use,
-  // style, обработчики on…, ссылки href, url(…) — выпадает вместе с содержимым. Тот же разбор — в главном процессе перед записью
-  // и при чтении файла (main\tab-look.js) и в окне при получении списка: окно и файл на диске не считаются надёжными.
+  // --- Own tab icons (t2117) ---
+  // An .svg file is foreign text. Raw text never reaches the markup: cleanSvg parses it and builds new markup
+  // only from shapes (SHAPES) and attributes from the list, each value checked against its own pattern. Everything else (script, foreignObject, image, use,
+  // style, on... handlers, href links, url(...)) is dropped together with its content. The same parsing runs in the main process before writing
+  // and when reading the file (main\tab-look.js), and in the window when it receives the list: neither the window nor the file on disk is trusted.
   const MAX_OWN_FILE = 20 * 1024;
   const MAX_OWN = 60;
   const SHAPES = new Set(['path', 'circle', 'ellipse', 'rect', 'line', 'polyline', 'polygon']);
@@ -186,7 +186,7 @@
   const NUMS = /^[\d\s.,eE+-]*$/;
   const COLOR = /^(?:none|currentColor|transparent|#[0-9a-f]{3,8}|[a-z]{3,20}|rgba?\([\d\s.,%]+\))$/i;
   const WORD = /^[a-z-]{1,20}$/i;
-  /** Атрибут → образец значения. @type {Record<string, RegExp>} */
+  /** Attribute -> value pattern. @type {Record<string, RegExp>} */
   const ATTRS = {
     d: /^[MmLlHhVvCcSsQqTtAaZz\d\s.,eE+-]*$/, points: NUMS,
     cx: NUM, cy: NUM, r: NUM, rx: NUM, ry: NUM, x: NUM, y: NUM, width: NUM, height: NUM, x1: NUM, y1: NUM, x2: NUM, y2: NUM,
@@ -194,11 +194,11 @@
     fill: COLOR, stroke: COLOR, 'stroke-width': NUM, 'stroke-linecap': WORD, 'stroke-linejoin': WORD, 'stroke-miterlimit': NUM,
     'stroke-dasharray': NUMS, 'stroke-dashoffset': NUM, 'fill-rule': WORD, 'clip-rule': WORD, opacity: NUM, 'fill-opacity': NUM, 'stroke-opacity': NUM,
   };
-  // У корня <svg> берём только вид (заливка, линии): Feather и Lucide пишут туда fill="none" stroke="currentColor".
+  // From the <svg> root only the look is taken (fill, lines): Feather and Lucide write fill="none" stroke="currentColor" there.
   const ROOT_LOOK = ['fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'fill-rule', 'opacity'];
   const SAFE_NAME = /[^\p{L}\p{N} ._()-]/gu;
 
-  /** Атрибуты тега строкой → пары имя-значение; style разбирается на свойства тех же имён. @param {string} s */
+  /** Tag attributes as a string -> name-value pairs; style is split into properties of the same names. @param {string} s */
   function attrsOf(s) {
     /** @type {Record<string, string>} */
     const out = {};
@@ -218,7 +218,7 @@
     return out;
   }
 
-  /** Только разрешённые атрибуты с годными значениями, строкой для тега. @param {Record<string, string>} a @param {string[]} [only] */
+  /** Only allowed attributes with valid values, as a string for a tag. @param {Record<string, string>} a @param {string[]} [only] */
   function attrsStr(a, only) {
     let s = '';
     for (const k of only || Object.keys(ATTRS)) {
@@ -230,7 +230,7 @@
   }
 
   /**
-   * Разбор файла .svg в безопасную иконку.
+   * Parse an .svg file into a safe icon.
    * @param {unknown} text
    * @returns {{ vb: string, body: string, mono: boolean } | { error: 'big' | 'bad' | 'empty' }}
    */
@@ -242,8 +242,8 @@
     let vb = '';
     let rootLook = '';
     let seenRoot = false;
-    let skip = 0; // глубина внутри запрещённого элемента: всё его содержимое выпадает
-    /** @type {boolean[]} открытые g и svg: true — в разметку ушёл <g> */
+    let skip = 0; // depth inside a forbidden element: all its content is dropped
+    /** @type {boolean[]} open g and svg elements: true means a <g> */
     const open = [];
     let shapes = 0;
     let body = '';
@@ -275,14 +275,14 @@
       }
       if (!seenRoot) return { error: 'bad' };
       if (name === 'g' || name === 'svg') {
-        // Вложенный <svg> — просто группа: его x, y и viewBox не переносятся.
+        // A nested <svg> is just a group: its x, y and viewBox are not carried over.
         if (!self) { body += `<g${attrsStr(a, ['transform', ...ROOT_LOOK, 'fill-opacity', 'stroke-opacity', 'clip-rule'])}>`; open.push(true); }
         continue;
       }
       if (SHAPES.has(name)) {
         body += `<${name}${attrsStr(a)}/>`;
         shapes++;
-        if (!self) skip = 1; // у фигуры содержимого не бывает: <title> внутри и прочее — мимо
+        if (!self) skip = 1; // a shape has no content: a <title> inside and the like are skipped
         continue;
       }
       if (!self) skip = 1;
@@ -290,7 +290,7 @@
     if (!seenRoot) return { error: 'bad' };
     for (const g of open) if (g) body += '</g>';
     if (!shapes) return { error: 'empty' };
-    // Один цвет на весь рисунок (или ни одного) — красится цветом вкладки.
+    // One colour for the whole drawing (or none): it is painted in the tab colour.
     const colors = new Set();
     body.replace(/ (?:fill|stroke)="([^"]*)"/g, (_s, c) => { const k = c.toLowerCase(); if (k !== 'none' && k !== 'currentcolor' && k !== 'transparent') colors.add(k); return ''; });
     const mono = colors.size <= 1;
@@ -299,17 +299,17 @@
     return { vb, body, mono };
   }
 
-  /** Свои иконки: id → вид. Заполняет setOwn. @type {Record<string, { name: string, vb: string, body: string, mono: boolean }>} */
+  /** Own icons: id -> look. Filled by setOwn. @type {Record<string, { name: string, vb: string, body: string, mono: boolean }>} */
   let OWN = {};
   const OWN_ID = /^my-[0-9a-f]{6,16}$/;
   const ownOf = (/** @type {string} */ name) => (typeof name === 'string' && OWN_ID.test(name) && Object.prototype.hasOwnProperty.call(OWN, name) ? OWN[name] : null);
   const ownName = (/** @type {unknown} */ s) => String(s || '').replace(SAFE_NAME, '').trim().slice(0, 40) || 'svg';
 
   /**
-   * Список своих иконок от главного процесса. Каждая проходит cleanSvg заново; GRID получает их имена в конце —
-   * по GRID главный процесс проверяет значок (projects.checkLook), а окошко «Цвет и значок» — выбранный.
+   * The list of own icons from the main process. Each goes through cleanSvg again; GRID gets their ids at the end,
+   * because the main process checks an icon against GRID (projects.checkLook), and so does the "Colour and icon" dialog for the chosen one.
    * @param {unknown} list [{ id, name, vb, body }]
-   * @returns {string[]} принятые id
+   * @returns {string[]} accepted ids
    */
   function setOwn(list) {
     /** @type {typeof OWN} */
@@ -328,23 +328,23 @@
   const ownList = () => Object.keys(OWN);
 
   /**
-   * Значок строкой SVG — как в макете: линии 1.75, скруглённые концы и углы.
-   * @param {string} name имя из ICONS; неизвестное — папка
-   * @param {string} [color] цвет линий, #rrggbb
-   * @param {number} [size] сторона в точках
-   * @param {number} [width] толщина линий в единицах viewBox
+   * The icon as an SVG string, as in the layout: lines 1.75 wide, rounded ends and corners.
+   * @param {string} name name from ICONS; an unknown one gives a folder
+   * @param {string} [color] line colour, #rrggbb
+   * @param {number} [size] side in points
+   * @param {number} [width] line width in viewBox units
    */
   function svg(name, color = DEFAULT_COLOR, size = 18, width = 1.75) {
     const c = colorOf(color);
-    // Своя иконка (t2117): свой viewBox и заливка; одноцветная — цветом вкладки через currentColor, многоцветная — своими цветами.
+    // An own icon (t2117): its own viewBox and fill; a single-colour one takes the tab colour through currentColor, a multi-colour one keeps its colours.
     const own = ownOf(name);
     if (own) return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="${own.vb}" fill="${own.mono ? 'currentColor' : '#000'}" color="${c}" data-own="${name}">${own.body}</svg>`;
-    // color нужен для точек палитры: у них fill="currentColor".
+    // color is needed for the palette dots: they use fill="currentColor".
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${c}" color="${c}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round">${iconOf(name)}</svg>`;
   }
 
   /**
-   * Значок проєкту: його картинка, якщо є, інакше звичайний значок svg().
+   * A project icon: its image if there is one, otherwise the usual svg() icon.
    * @param {{ icon: string, image?: string }} p @param {string} [color] @param {number} [size]
    */
   function projectArt(p, color = DEFAULT_COLOR, size = 18) {
@@ -353,8 +353,8 @@
     return `<img src="${p.image}" alt="" width="${size}" height="${size}" draggable="false" data-art-icon="${icon}" data-art-color="${colorOf(color)}" style="position:relative;flex:none;display:block;object-fit:contain;border-radius:22%">`;
   }
 
-  // Строка прошла isImage, но картинка испорчена: вместо значка битого файла показываем обычный значок проекта (t1659).
-  // Событие error не всплывает, поэтому слушаем на перехвате: так видно и картинки, вставленные позже.
+  // The string passed isImage but the image is broken: instead of a broken-file icon we show the usual project icon (t1659).
+  // The error event does not bubble, so we listen in the capture phase: that also covers images inserted later.
   if (typeof document !== 'undefined') document.addEventListener('error', (e) => {
     const img = e.target;
     if (!(img instanceof HTMLImageElement) || !img.dataset.artIcon) return;
@@ -362,18 +362,18 @@
   }, true);
 
   /**
-   * Значок окна для панели задач и Alt-Tab — плитка: цветной квадрат со скруглёнными углами, на нём тёмный рисунок.
-   * Тот же рисунок, что в пробе А (spikes\taskbar\page.html). Окно отдаёт картинку главному процессу, тот ставит её setIcon.
-   * @param {string} name @param {string} color @param {number} [size] сторона в точках
-   * @param {string} [image] картинка проєкту: на білій плитці замість рисунка
-   * @returns {Promise<string>} PNG как data:URL
+   * The window icon for the taskbar and Alt-Tab is a tile: a coloured rounded square with a dark drawing on it.
+   * The same drawing as in probe A (spikes\taskbar\page.html). The window hands the picture to the main process, which sets it with setIcon.
+   * @param {string} name @param {string} color @param {number} [size] side in points
+   * @param {string} [image] project image: on a white tile instead of the drawing
+   * @returns {Promise<string>} PNG as a data: URL
    */
   async function tilePNG(name, color, size = 256, image = '') {
     const k = size / 256;
     const cv = document.createElement('canvas');
     cv.width = cv.height = size;
     const g = /** @type {CanvasRenderingContext2D} */ (cv.getContext('2d'));
-    // Строка прошла isImage, но картинка испорчена: decode отказывает. Тогда обычная плитка со значком, иначе окно осталось бы без значка (t1659).
+    // The string passed isImage but the image is broken: decode rejects it. Then a normal tile with the icon is used, otherwise the window would have no icon (t1659).
     /** @type {HTMLImageElement | null} */
     let pic = null;
     if (isImage(image)) {
@@ -392,7 +392,7 @@
       g.drawImage(pic, (size - w) / 2, (size - h) / 2, w, h);
       return cv.toDataURL('image/png');
     }
-    // Линия толще, чем в интерфейсе: в 16 точках на панели задач тонкая пропадает.
+    // The line is thicker than in the interface: at 16 points in the taskbar a thin line disappears.
     const img = new Image();
     img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg(name, DARK, 168 * k, 2.2));
     await img.decode();
@@ -400,7 +400,7 @@
     return cv.toDataURL('image/png');
   }
 
-  // Служебные рисунки окна «Дела» (стрелки свёртки, виды, флаг): не для выбора иконки проекта, поэтому не в ICONS и GRID (t1672).
+  // Service drawings of the "Tasks" window (collapse arrows, views, flag): not for choosing a project icon, so they are not in ICONS and GRID (t1672).
   /** @type {Record<string, string>} */
   const SVC = {
     chevR: '<path d="M9 6l6 6-6 6"/>', chevD: '<path d="M6 9l6 6 6-6"/>', arrowR: '<path d="M5 12h14M13 6l6 6-6 6"/>',
@@ -421,7 +421,7 @@
     cleanSvg, setOwn, ownList, ownOf, ownName, MAX_OWN_FILE, MAX_OWN };
   if (typeof window !== 'undefined') {
     /** @type {any} */ (window).Icons = api;
-    // Свои иконки (t2117) — до первой отрисовки, синхронно; добавили или удалили в любом окне — событие kermach-icons, окно перерисовывается.
+    // Own icons (t2117) are loaded synchronously, before the first render; when one is added or removed in any window, the kermach-icons event fires and the window redraws.
     const bridge = /** @type {any} */ (window).kermach;
     if (bridge && bridge.tabIcons) {
       try { setOwn(bridge.tabIcons.list()); } catch {}

@@ -1,26 +1,26 @@
 // @ts-check
-// Встроенный плагин «Браузер», часть окна проекта. Вкладка сайта — в общей полосе вкладок рядом с Claude и терминалом, как в Орке:
-// адресная строка, назад, вперёд, обновить и тег webview во всё место вкладки. Вкладок сайта может быть несколько.
-// Подключается тегом <script> в index.html до project-page.js; та вызывает KermachBrowser(host) и даёт место в полосе.
-// Защиту гостя ставит главный процесс (main.js рядом): здесь только адрес и хранилище проекта (partition), остальное он перезапишет.
-// Ссылка в новом окне (target=_blank, window.open) приходит от главного процесса через onOpen и становится новой вкладкой сайта;
-// отметки «только для меня» и «открыл агент» она наследует от вкладки-родителя (t1975).
-// Адрес, по которому щёлкнули в терминале (t58), — тоже новая вкладка сайта: terminal.js зовёт window.KermachBrowserOpen.
-// Вкладки и адреса сохраняются на проект: страница шлёт весь список после каждой перемены (browser:save).
-// «Скриншот» (t38) — снимок видимой части страницы, путь к картинке — в терминал агента (host.agentTarget()), Enter не нажимается.
-// «Выбрать элемент» (t39) — подсветка под мышью на странице, щелчок — описание элемента в терминал агента, тоже без Enter.
-// Выключатель (t188): KermachBrowser возвращает функцию остановки, project-page.js зовёт её по настройке «Браузер» в «Плагинах».
-// «Агенту» (t382) — переключатель на панели вкладки: агент может действовать только в отмеченных вкладках (cli.js); отметка хранится с вкладкой.
-// Клавиши вкладок (t131): фокус внутри страницы — Ctrl+Tab, Ctrl+PgUp / PgDn ловит главный процесс и присылает сюда, вкладки переключает host.tabKey.
-// Виды (t207): «Компьютер / Мобильный / Планшет». В узком виде тег шириной и высотой из настроек стоит по середине вкладки, не влез — прокрутка;
-// userAgent и мобильный экран гостю ставит главный процесс (browser:view). Вид хранится у вкладки (поле view), как viewportPresetId в Орке.
-// Панель разработчика (t208) — страницы сайта, отдельным окном; повторный щелчок закрывает, закрыли вкладку — гость уничтожен, панель уходит с ним.
+// The built-in "Browser" plugin, project-window part. A site tab sits in the shared tab strip next to Claude and the terminal, as in Orca:
+// an address bar, back, forward, reload, and a webview tag filling the tab. There can be several site tabs.
+// It is loaded by a <script> tag in index.html before project-page.js; that script calls KermachBrowser(host) and provides the place in the strip.
+// Guest protection is set by the main process (main.js next to this file): here only the address and the project store (partition) are given, and it overwrites the rest.
+// A link in a new window (target=_blank, window.open) arrives from the main process through onOpen and becomes a new site tab;
+// it inherits the "only for me" and "opened by the agent" marks from the parent tab (t1975).
+// An address clicked in a terminal (t58) is also a new site tab: terminal.js calls window.KermachBrowserOpen.
+// Tabs and addresses are saved per project: the page sends the whole list after every change (browser:save).
+// "Screenshot" (t38) is a shot of the visible part of the page; the image path goes to the agent's terminal (host.agentTarget()) and Enter is not pressed.
+// "Pick element" (t39) is a highlight under the mouse on the page; a click sends the element description to the agent's terminal, also without Enter.
+// The switch (t188): KermachBrowser returns a stop function, and project-page.js calls it according to the "Browser" setting in Plugins.
+// "For the agent" (t382) is a switch on the tab panel: the agent may act only in marked tabs (cli.js); the mark is stored with the tab.
+// Tab keys (t131): with focus inside a page, the main process catches Ctrl+Tab and Ctrl+PgUp / PgDn and sends them here; host.tabKey switches the tabs.
+// Views (t207): Desktop / Mobile / Tablet. In a narrow view the tag has the width and height from the settings and sits in the middle of the tab; if it does not fit, the tab scrolls;
+// the main process sets the userAgent and the mobile screen for the guest (browser:view). The view is stored with the tab (field view), like viewportPresetId in Orca.
+// The developer panel (t208) of a site page opens as a separate window; a second click closes it, and when the tab is closed the guest is destroyed and the panel goes with it.
 (function () {
   const w = /** @type {any} */ (window);
-  /** Пауза перед сохранением: сайт при загрузке меняет адрес и заголовок по нескольку раз. */
+  /** Pause before saving: while loading, a site changes the address and title several times. */
   const SAVE_MS = 300;
   const COLOR = '#62B0FA';
-  /** Значки панели, viewBox 24, только линии — как icons.js. */
+  /** Panel icons, viewBox 24, lines only, as in icons.js. */
   const GLYPH = {
     back: '<path d="M15 5l-7 7 7 7"/>',
     fwd: '<path d="M9 5l7 7-7 7"/>',
@@ -41,8 +41,8 @@
     globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
   };
   /**
-   * Закладки проекта (t881): полоса под адресом, звёздочка, список в пустой вкладке. Стили — здесь, а не в index.html: они только у «Браузера».
-   * Цвета — переменные темы окна, как у панели вкладки.
+   * Project bookmarks (t881): a strip under the address, a star, a list in an empty tab. The styles are here, not in index.html: they belong only to the Browser.
+   * Colours are window theme variables, as for the tab panel.
    */
   const MARK_CSS = `.bmarks { height: 28px; flex-shrink: 0; display: flex; align-items: center; gap: 2px; padding: 0 8px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
       border-bottom: 1px solid var(--line, rgba(141,145,165,.14)); }
@@ -114,16 +114,16 @@
     .bnask { position: fixed; z-index: 20; display: flex; gap: 4px; padding: 6px; border-radius: 6px; background: var(--panel, var(--bg)); color: var(--text);
       border: 1px solid var(--line, rgba(141,145,165,.3)); box-shadow: 0 6px 20px rgba(0,0,0,.3); font-size: 12px; }
     .bnask input { width: 240px; height: 22px; padding: 0 6px; border-radius: 4px; border: 1px solid var(--line, rgba(141,145,165,.3)); background: var(--bg); color: var(--text); font: inherit; }`;
-  /** Пометок на вкладке сайта не больше (t1474): текст уходит агенту одним сообщением. */
+  /** At most this many marks per site tab (t1474): the text goes to the agent as one message. */
   const NOTES_MAX = 50;
-  /** Управляющие знаки, кроме табуляции и перевода строки, — как CONTROL в grab.js. */
+  /** Control characters except tab and line feed, as CONTROL in grab.js. */
   const CONTROL = /[\x00-\x08\x0B-\x1F\x7F-\x9F]/g;
-  /** Подпись человека: одной строкой, без управляющих, не длиннее 1000 знаков. @param {unknown} v */
+  /** The person's caption: on one line, without control characters, at most 1000 characters. @param {unknown} v */
   const noteClean = (v) => String(typeof v === 'string' ? v : '').replace(CONTROL, '').replace(/\s+/g, ' ').trim().slice(0, 1000);
   /**
-   * Один текст для агента из пометок (t1474): описание каждой — как у «Выбрать элемент» (grab.js format, главный процесс уже вычистил),
-   * под ним строка «Что поменять» с подписью человека. В описании каждое поле одной строкой, поэтому строку «Что поменять:» страница начать не может.
-   * Пустая подпись — строки нет. Надписи «Пометка N» и «Что поменять:» — на языке окна (переводы плагина translate).
+   * One text for the agent built from the marks (t1474): each description is as for "Pick element" (grab.js format, already cleaned by the main process),
+   * with a "What to change" line below it holding the person's caption. In a description every field is on one line, so a page cannot start a "What to change:" line.
+   * An empty caption means no line. The labels "Mark N" and "What to change:" are in the window language (translations of the translate plugin).
    * @param {{ text: string, note: string }[]} list
    */
   const notesText = (list) => `${list.map((m, i) => {
@@ -132,32 +132,32 @@
     const what = I18n.t('browser.noteWhatLine', 'Что поменять:');
     return `${head}\n${String(m.text || '').replace(CONTROL, '').trimEnd()}${n ? `\n${what} ${n}` : ''}`;
   }).join('\n\n')}\n`;
-  /** Виды вкладки сайта (t207): кнопка — подпись. Считается при каждом показе — язык меняется на лету (t287). @param {'desktop' | 'mobile' | 'tablet'} k */
+  /** Site tab views (t207): button to caption. Computed at every display, because the language changes on the fly (t287). @param {'desktop' | 'mobile' | 'tablet'} k */
   const viewTitle = (k) => (k === 'mobile' ? I18n.t('browser.mobilnyy', 'Мобильный') : k === 'tablet' ? I18n.t('browser.planshet', 'Планшет') : I18n.t('browser.kompyuter', 'Компьютер'));
-  /** Вид «свой размер» (t1146): 'c:' и номер размера из «Настроек». */
+  /** The "custom size" view (t1146): 'c:' and the size id from Settings. */
   const isCustom = (/** @type {string} */ k) => /^c:/.test(k);
-  /** Сколько держится строка о неудаче рядом с адресом. */
+  /** How long the failure line next to the address stays. */
   const NOTE_MS = 5000;
-  /** Клавиши вкладок, которые страница окна понимает в host.tabKey (t131): как у терминала, плюс конец выбора, отмена и закрытие вкладки (Ctrl+Shift+W, t1198). */
+  /** Tab keys the window page understands in host.tabKey (t131): as for the terminal, plus end of choice, cancel and closing the tab (Ctrl+Shift+W, t1198). */
   const TAB_KEYS = new Set(['recent', 'prev', 'next', 'up', 'cancel', 'close']);
   /**
-   * Кому можно отдать снимок и выбранный элемент (t438): агенты каталога с признаком pics (main\agents.js, t416), новый с pics попадёт сам.
-   * Каталог ищет программы на диске (agents:list, поиск асинхронный — listAsync, t204; главный процесс не стоит), но запрос тяжёлый для диска, поэтому список читается не на открытии окна:
-   * через 2 с после открытия вкладки сайта (t443), при наведении на кнопку или строке «некуда вставить». До этого — общее «агента, понимающего картинки».
+   * Who can receive the screenshot and the picked element (t438): catalog agents with the pics flag (main\agents.js, t416); a new agent with pics appears by itself.
+   * The catalog searches for programs on disk (agents:list, an asynchronous search, listAsync, t204; the main process does not block), but the query is heavy for the disk, so the list is not read when the window opens:
+   * it is read 2 s after a site tab opens (t443), on hovering the button, or on the "nowhere to paste" line. Until then the generic "an agent that understands images" is shown.
    * @type {string[] | null}
    */
   let picTitles = null;
   /** @type {Promise<void> | null} */
   let picLoad = null;
   const PICS_EARLY_MS = 2000;
-  // Не прочитался (сбой, отказ, пустой список) — не запоминаем: следующее наведение спросит снова (t443).
+  // If it could not be read (failure, refusal, empty list) we do not remember it: the next hover asks again (t443).
   const loadPics = () => picLoad || (picLoad = Promise.resolve().then(() => w.kermach.agents.list())
     .then((/** @type {any} */ all) => {
       const t = Array.isArray(all) ? all.filter((a) => a && a.pics).map((a) => String(a.title)) : [];
       if (t.length) picTitles = t; else picLoad = null;
     })
     .catch(() => { picLoad = null; }));
-  /** «Claude, Codex или Grok» на языке окна. Считается при каждом показе — язык меняется на лету (t287). */
+  /** "Claude, Codex or Grok" in the window language. Computed at every display, because the language changes on the fly (t287). */
   const picNames = () => {
     const n = picTitles || [];
     if (!n.length) return I18n.t('browser.agentaPonimayuschegoKartinki', 'агента, понимающего картинки');
@@ -166,15 +166,15 @@
   const glyph = (/** @type {keyof GLYPH} */ k, size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${GLYPH[k]}</svg>`;
 
   /**
-   * Что набрали в адресной строке → адрес. Без схемы — https://, для localhost и IP — http://. Другие схемы не пускаем.
-   * @param {string} text @returns {string} адрес или '' — не адрес сайта
+   * What was typed in the address bar becomes an address. Without a scheme: https://, for localhost and IP: http://. Other schemes are not allowed.
+   * @param {string} text @returns {string} the address, or '' if it is not a site address
    */
   function toUrl(text) {
     let s = text.trim();
     if (!s || /\s/.test(s)) return '';
     if (!/^https?:\/\//i.test(s)) {
       const local = /^(localhost|\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:]+\])(:\d+)?([/?#]|$)/i.test(s);
-      // «что-то:» без точки перед двоеточием — чужая схема (file:, javascript:, mailto:): не пускаем.
+      // "something:" without a dot before the colon is a foreign scheme (file:, javascript:, mailto:): not allowed.
       if (!local && /^[a-z][a-z0-9+.-]*:/i.test(s) && !/^[^:/]*\.[^:/]*:\d+([/?#]|$)/.test(s)) return '';
       if (!local && !/^[^/?#]*\.[^/?#]+/.test(s)) return '';
       s = (local ? 'http://' : 'https://') + s;
@@ -189,43 +189,43 @@
    *   bar: HTMLElement, menu: HTMLElement, acts: { at: number, text: string }[], agentLine: boolean, actsBox: HTMLElement,
    *   pickKind?: string, notesBox: HTMLElement, notes: { text: string, short: string, selector: string, note: string }[], asking?: (() => void) | null, sending?: boolean,
    *   fold?: string, foldBox?: HTMLElement, busyN?: number, busyTimer?: ReturnType<typeof setTimeout> | 0, dlAsk?: any }} BTab
-   * Пометки (t1474): pickKind 'note' — идёт выбор для пометки, notes — список панели, asking — открыто поле «Что поменять» (вызов закрывает его).
-   * kind — 'desktop', 'mobile', 'tablet' или свой размер 'c:<id>' (t1146).
-   * Папки закладок (t1959): fold — номер раскрытой на полосе папки ('' — ни одной), foldBox — её список под полосой.
-   * Агент работает во вкладке (t1961): busyN — сколько команд идёт сейчас, busyTimer — разовый таймер гашения значка.
+   * Marks (t1474): pickKind 'note' means a pick for a mark is in progress, notes is the panel list, asking means the "What to change" field is open (the call closes it).
+   * kind is 'desktop', 'mobile', 'tablet' or a custom size 'c:<id>' (t1146).
+   * Bookmark folders (t1959): fold is the id of the folder expanded on the strip ('' for none), foldBox is its list under the strip.
+   * The agent works in a tab (t1961): busyN is how many commands run now, busyTimer is the one-shot timer that turns the icon off.
    * @typedef {{ url: string, title: string, folder?: string }} Mark
    * @typedef {{ id: string, name: string }} Folder
    */
 
-  /** @param {any} host место в окне от project-page.js */
+  /** @param {any} host the place in the window, from project-page.js */
   w.KermachBrowser = (host) => {
     const b = host.bridge.browser;
     let partition = '';
-    /** Вкладки сайта по порядку открытия. @type {BTab[]} */
+    /** Site tabs in the order they were opened. @type {BTab[]} */
     const list = [];
     /** @type {ReturnType<typeof setTimeout> | 0} */
     let timer = 0;
-    /** «Браузер» выключен (t188): ответы главного процесса, пришедшие позже, ничего не открывают и не пишут. */
+    /** The Browser is turned off (t188): main-process answers that arrive later open and write nothing. */
     let dead = false;
-    /** Снятие подписок onOpen, onViews (t195) и settings.onChanged (t218): выключение «Браузера» снимает их, повторное включение подписывается заново. @type {(() => void)[]} */
+    /** Unsubscribers for onOpen, onViews (t195) and settings.onChanged (t218): turning the Browser off removes them, and turning it on again subscribes anew. @type {(() => void)[]} */
     const offs = [];
-    /** Размеры видов (t207) из «Настроек» и масштаб окна: тег меряется в CSS-пикселях окна, страница — в точках экрана. */
+    /** View sizes (t207) from Settings and the window scale: the tag is measured in window CSS pixels, the page in screen dots. */
     /** @type {{ mobile: { width: number, height: number }, tablet: { width: number, height: number }, custom: { id: string, name: string, width: number, height: number }[] }} */
     let views = { mobile: { width: 390, height: 844 }, tablet: { width: 820, height: 1180 }, custom: [] };
-    /** Размер вида вкладки; «Компьютер» или удалённый свой размер — null. @param {string} k */
+    /** The size of a tab view; Desktop or a deleted custom size gives null. @param {string} k */
     const sizeOf = (k) => {
       if (k === 'mobile' || k === 'tablet') return views[k];
       const c = isCustom(k) ? views.custom.find((x) => `c:${x.id}` === k) : null;
       return c || null;
     };
     let zoom = 1;
-    /** Последняя показанная вкладка сайта (t381): агент зовёт kermach browser из своего терминала, и на виду тогда терминал, а не сайт. */
+    /** The last site tab shown (t381): the agent calls kermach browser from its terminal, so the terminal, not the site, is in view then. */
     let shown = '';
-    /** Снимки команды kermach browser, которые сейчас показывают вкладку (t387): номер гостя → сколько. @type {Map<number, number>} */
+    /** Screenshots of the kermach browser command that currently reveal a tab (t387): guest id to count. @type {Map<number, number>} */
     const reveals = new Map();
-    /** Мигание значка (t1961): гаснет через 4 с после последней команды; команда без конца — через 60 с. */
+    /** Icon blinking (t1961): it stops 4 s after the last command; a command without an end stops it after 60 s. */
     const BUSY_MS = 4000, BUSY_MAX = 60000;
-    /** Агент начал (on) или закончил команду во вкладке: значок мигает, пока идут команды и BUSY_MS после последней. @param {BTab} s @param {boolean} on */
+    /** The agent started (on) or finished a command in a tab: the icon blinks while commands run and for BUSY_MS after the last one. @param {BTab} s @param {boolean} on */
     const busy = (s, on) => {
       if (dead || !list.includes(s)) return;
       s.busyN = Math.max(0, (s.busyN || 0) + (on ? 1 : -1));
@@ -237,19 +237,19 @@
       }, s.busyN ? BUSY_MAX : BUSY_MS);
       host.setTab(s.sid, { busy: true });
     };
-    /** Закладки проекта (t881) по порядку — от главного процесса (marks.js); пишет весь список setMarks. @type {Mark[]} */
+    /** Project bookmarks (t881) in order, from the main process (marks.js); setMarks writes the whole list. @type {Mark[]} */
     let marks = [];
-    /** Папки закладок (t1959) по порядку; на полосе — до закладок вне папок. У закладки в папке поле folder — номер папки. @type {Folder[]} */
+    /** Bookmark folders (t1959) in order; on the strip they come before bookmarks outside folders. A bookmark in a folder has a folder field with the folder id. @type {Folder[]} */
     let folders = [];
-    /** Номер папки, которую сейчас тянут мышью (порядок папок). */
+    /** The id of the folder being dragged with the mouse (folder order). */
     let dragFold = '';
-    /** Разрешение агенту на этот проект (t1953, perms.js): сам открывает вкладки (с t2036 — сразу на все сайты). До ответа главного процесса — выключено. */
+    /** The agent's permission for this project (t1953, perms.js): it opens tabs itself (since t2036 at once for all sites). Off until the main process answers. */
     let perms = { open: false };
     /**
-     * Вопрос человеку (t2112): агенту отказано в kermach browser open — строка поверх окна «Агент хочет открыть сайт …».
-     * Видна и без вкладок браузера: до t2112 выключатель жил только в меню «⋯» панели вкладки. Одна строка на окно: новый отказ меняет адрес.
-     * «Разрешить» включает то же разрешение, что пункт меню (setPerms → browser:perms-set, perms.js), и только по настоящему щелчку (isTrusted):
-     * cli.js зовёт сюда лишь показ строки, а адрес агента идёт в текст через textContent.
+     * A question to the person (t2112): the agent was refused in kermach browser open, so a line appears over the window: "The agent wants to open the site ...".
+     * It is visible even with no browser tabs: before t2112 the switch lived only in the "⋯" menu of the tab panel. One line per window: a new refusal changes the address.
+     * "Allow" turns on the same permission as the menu item (setPerms, then browser:perms-set, perms.js), and only on a real click (isTrusted):
+     * cli.js calls here only to show the line, and the agent's address goes into the text through textContent.
      */
     const ask = document.createElement('div');
     ask.className = 'bpermask';
@@ -270,7 +270,7 @@
       askNo.textContent = I18n.t('browser.askOpenLater', 'Не сейчас');
     };
     const askHide = () => { ask.hidden = true; askUrl = ''; };
-    /** Разрешение пришло (меню, другое окно, строка) — включённое прячет строку. @param {any} r */
+    /** A permission arrived (menu, another window, the line): if it is on, the line is hidden. @param {any} r */
     const takePerms = (r) => { perms = { open: r.open === true }; if (perms.open) askHide(); };
     askYes.onclick = (e) => {
       if (!e.isTrusted || dead) return;
@@ -282,7 +282,7 @@
     document.body.appendChild(ask);
     offs.push(() => ask.remove());
     offs.push(I18n.onChange(() => { if (askUrl) askLabel(); }));
-    // Показ строки для cli.js (openTab при отказе). Ответ shown — строка на виду; адрес уже проверен там, здесь — ещё раз.
+    // Showing the line for cli.js (openTab on refusal). The answer shown means the line is visible; the address was already checked there, and is checked again here.
     w.KermachBrowserAskOpen = (/** @type {unknown} */ url) => {
       let href = '';
       if (typeof url === 'string' && url.length <= 4096) {
@@ -295,9 +295,9 @@
       return { shown: true };
     };
     offs.push(() => { if (w.KermachBrowserAskOpen) delete w.KermachBrowserAskOpen; });
-    /** Общий вход с другими проектами (t1995, shared.js). До ответа главного процесса — выключено; busy — идёт перенос входов. */
+    /** Shared login with other projects (t1995, shared.js). Off until the main process answers; busy means a login copy is running. */
     let shared = { on: false, busy: false };
-    /** Адрес закладки, которую сейчас тянут мышью (порядок закладок). */
+    /** The address of the bookmark being dragged with the mouse (bookmark order). */
     let dragUrl = '';
     if (!document.getElementById('bmarksCss')) {
       const st = document.createElement('style');
@@ -307,10 +307,10 @@
     }
 
     /**
-     * Стили показа на панели вкладки по счёту снимков (t387). Скрытую вкладку (visibility: hidden) Chromium не рисует, и снимок ждёт кадра вечно:
-     * на время снимка вкладка видима для Chromium, но прозрачна и под остальными — человек её не видит и не нажмёт.
-     * Вкладку выбрали во время снимка (класс on) — стили снимаются сразу (host.onChange), иначе до конца снимка она пустая и не нажимается.
-     * @param {BTab} x @returns {boolean} есть ли панель
+     * Reveal styles on the tab panel, counted by screenshots (t387). Chromium does not paint a hidden tab (visibility: hidden), and a screenshot would wait for a frame forever:
+     * for the duration of the shot the tab is visible to Chromium but transparent and below the others, so the person neither sees nor clicks it.
+     * If the tab is selected during the shot (class on), the styles are removed at once (host.onChange), otherwise it would stay empty and unclickable until the shot ends.
+     * @param {BTab} x @returns {boolean} whether there is a panel
      */
     function reveal(x) {
       const pane = x.view ? /** @type {HTMLElement | null} */ (x.view.closest('.pane')) : null;
@@ -325,8 +325,8 @@
     }
 
     /**
-     * Место в полосе (t133) — tab.pos от страницы окна. Пустые вкладки (без адреса) не сохраняются: после открытия окна их не будет,
-     * поэтому место считается без них. Нет места (вкладка из файла до t133) — поле не пишется, вкладка остаётся после терминалов.
+     * The place in the strip (t133) is tab.pos from the window page. Empty tabs (no address) are not saved: they will not exist after the window opens,
+     * so the place is counted without them. With no place (a tab from a file written before t133) the field is not written, and the tab stays after the terminals.
      * @param {BTab} x
      */
     function posOf(x) {
@@ -335,7 +335,7 @@
       return p - list.filter((y) => !y.url && y.tab.pos < p).length;
     }
 
-    /** Сайт адреса для отметки «Агенту»: имя хоста без www., как в cli.js. @param {string} u */
+    /** The site of an address for the "For the agent" mark: the host name without www., as in cli.js. @param {string} u */
     const siteOf = (u) => { try { return new URL(u).hostname.toLowerCase().replace(/^www\./, ''); } catch { return ''; } };
     function persist() {
       if (timer || dead) return;
@@ -347,7 +347,7 @@
       }, SAVE_MS);
     }
 
-    /** Назад и вперёд доступны — по тегу. @param {BTab} s */
+    /** Back and forward availability, taken from the tag. @param {BTab} s */
     function buttons(s) {
       const v = s.view;
       let back = false, fwd = false;
@@ -355,20 +355,20 @@
       s.btn.back.classList.toggle('off', !back);
       s.btn.fwd.classList.toggle('off', !fwd);
       s.btn.reload.classList.toggle('off', !v);
-      // Звёздочка (t881): залита — адрес вкладки в закладках проекта; у пустой вкладки добавлять нечего.
+      // The star (t881): filled when the tab address is in the project bookmarks; an empty tab has nothing to add.
       const on = marked(s.url);
       s.btn.mark.classList.toggle('on', on);
       s.btn.mark.classList.toggle('off', !s.url);
       s.btn.mark.title = on ? I18n.t('browser.markOff', 'Убрать из закладок проекта') : I18n.t('browser.markOn', 'Добавить в закладки проекта');
-      // «Открыть в браузере Windows» (t884): там работают расширения (Bitwarden), а пароль не проходит через Kermach. Только http(s).
+      // "Open in the Windows browser" (t884): extensions (Bitwarden) work there, and the password does not pass through Kermach. http(s) only.
       s.btn.out.classList.toggle('off', !/^https?:\/\//i.test(s.url));
       s.btn.out.title = I18n.t('browser.openOut', 'Открыть в обычном браузере (Chrome) — там работают ваши расширения, например Bitwarden');
-      // «Скриншот» — только когда есть страница и агент, куда вставить путь.
+      // "Screenshot" only when there is a page and an agent to paste the path into.
       const to = host.agentTarget();
       s.btn.shot.classList.toggle('off', !v || !to);
       s.btn.shot.title = to ? I18n.t('browser.skrinshotStranicyPutK', 'Скриншот страницы — путь к картинке в терминал агента') : I18n.t('browser.skrinshotVOkneNet', 'Скриншот: в окне нет {names}', { names: picNames() });
-      // «Выбрать элемент» — то же условие; пока выбор идёт, кнопка подсвечена и выключает его.
-      // «Пометить элемент» (t1474): агент нужен только при отправке — там его и выбирают, поэтому кнопка нужна только страница.
+      // "Pick element" has the same condition; while a pick is in progress the button is highlighted and turns it off.
+      // "Mark element" (t1474): the agent is needed only on sending, where it is chosen, so the button needs only a page.
       const noting = s.picking && s.pickKind === 'note';
       s.btn.notes.classList.toggle('off', !s.picking && !v);
       s.btn.notes.classList.toggle('on', noting);
@@ -379,9 +379,9 @@
       s.btn.pick.title = s.picking && !noting ? I18n.t('browser.vyborElementaIdetSchelknite', 'Выбор элемента идёт — щёлкните элемент на странице; Esc или эта кнопка — отмена')
         : to ? I18n.t('browser.vybratElementOpisanieV', 'Выбрать элемент — описание в терминал агента') : I18n.t('browser.vybratElementVOkne', 'Выбрать элемент: в окне нет {names}', { names: picNames() });
       for (const k of /** @type {const} */ (['desktop', 'mobile', 'tablet'])) s.btn[k].classList.toggle('on', s.kind === k);
-      // «Свои размеры» (t1146): видна, когда в «Настройках» есть свои; горит, когда вкладка в одном из них, подпись — его имя.
+      // "Custom sizes" (t1146): visible when Settings has custom sizes; lit when the tab is in one of them, and the caption is its name.
       const mine = sizeOf(s.kind);
-      // t1953: кнопка видна всегда — в её меню ещё и разрешения агенту на проект.
+      // t1953: the button is always visible, because its menu also holds the agent permissions for the project.
       s.btn.more.classList.toggle('on', isCustom(s.kind));
       s.btn.more.title = isCustom(s.kind) && mine ? I18n.t('browser.vid', 'Вид: {v1}', { v1: `${/** @type {any} */ (mine).name} ${mine.width} × ${mine.height}` })
         : views.custom.length ? I18n.t('browser.svoiRazmeryIPrava', 'Свои размеры и разрешения агенту') : I18n.t('browser.pravaAgentu', 'Разрешения агенту для этого проекта');
@@ -390,8 +390,8 @@
       s.btn.dev.classList.toggle('off', !v);
       s.btn.dev.classList.toggle('on', dev);
       s.btn.dev.title = dev ? I18n.t('browser.zakrytPanelRazrabotchika', 'Закрыть панель разработчика') : I18n.t('browser.panelRazrabotchikaStranicy', 'Панель разработчика страницы');
-      // «Агенту» (t382): вкладка отдана агенту — подсвечена; действовать (kermach browser click, fill…) агент может только в такой.
-      // «Только для меня» (t885): своё хранилище, агент в вкладке ничего не читает и не делает; «Агенту» тогда скрыта.
+      // "For the agent" (t382): the tab is given to the agent and highlighted; the agent can act (kermach browser click, fill...) only in such a tab.
+      // "Only for me" (t885): its own store; the agent reads and does nothing in the tab, and "For the agent" is hidden then.
       s.btn.human.classList.toggle('on', s.human);
       s.btn.human.title = s.human ? I18n.t('browser.humanOn', 'Вкладка только для вас: отдельное хранилище, агент её не видит. Щёлкните, чтобы вернуть в общее (страница откроется заново).')
         : I18n.t('browser.humanOff', 'Сделать вкладку только для вас: отдельное хранилище, агент её не увидит и ничего в ней не сделает (страница откроется заново).');
@@ -399,9 +399,9 @@
       s.btn.agent.classList.toggle('on', s.agent);
       s.btn.agent.title = s.agent ? I18n.t('browser.agentuOn', 'Вкладка отдана агенту: Claude может нажимать, заполнять поля и открывать адреса в ней. Щёлкните, чтобы забрать.')
         : I18n.t('browser.agentuOff', 'Отдать вкладку агенту: Claude сможет нажимать, заполнять поля и открывать адреса в ней. Читать страницу он может и без этого.');
-      // Вкладку открыл агент (t1954, kermach browser open): он же может её закрыть — человек видит это в подсказке кнопки.
+      // The agent opened the tab (t1954, kermach browser open): it can also close it, and the person sees this in the button tooltip.
       if (s.agent && s.byAgent) s.btn.agent.title += ' ' + I18n.t('browser.otkrylAgent', 'Эту вкладку открыл агент: он может закрыть её сам (kermach browser close).');
-      // «Все сайты» (решение пользователя 09.10): видна при включённом «Агенту». Выключена — агент действует только на сайте, открытом при включении.
+      // "All sites" (user decision 09.10): visible when "For the agent" is on. When off, the agent acts only on the site that was open when it was turned on.
       s.btn.any.style.display = s.agent ? '' : 'none';
       s.btn.any.classList.toggle('on', s.any);
       s.btn.any.title = s.any ? I18n.t('browser.vseSaytyOn', 'Агент может уходить на другие сайты. Щёлкните, чтобы оставить только {v1}.', { v1: s.site || '?' })
@@ -409,8 +409,8 @@
     }
 
     /**
-     * Размер тега по виду (t207). «Компьютер» — тег во всё место вкладки, как до t207 (стили index.html). Узкий вид — тег шириной и высотой
-     * из настроек по середине вкладки, сверху; не влез — прокрутка вкладки, а не уменьшение: снимок t201 — страница в своём размере.
+     * The tag size by view (t207). Desktop: the tag fills the tab, as before t207 (index.html styles). A narrow view: the tag has the width and height
+     * from the settings, centred in the tab at the top; if it does not fit, the tab scrolls instead of shrinking the tag, so the t201 screenshot shows the page at its own size.
      * @param {BTab} s
      */
     function layout(s) {
@@ -435,8 +435,8 @@
     }
 
     /**
-     * Вид гостю: userAgent и мобильный экран (главный процесс). userAgent сменился — перезагрузка: он действует со следующей загрузки.
-     * Гостя ещё нет (страница не загрузилась) — вид применится по dom-ready.
+     * The view for the guest: the userAgent and the mobile screen (main process). If the userAgent changed, the page reloads: it takes effect from the next load.
+     * If there is no guest yet (the page has not loaded), the view is applied on dom-ready.
      * @param {BTab} s
      */
     async function applyView(s) {
@@ -453,7 +453,7 @@
     }
 
     /**
-     * Меню «Свои размеры» (t1146): пункт — имя и ширина × высота, щелчок — вид вкладки. Открыто — повторный щелчок по кнопке закрывает.
+     * The "Custom sizes" menu (t1146): an item is a name and width × height, and a click sets the tab view. While open, a second click on the button closes it.
      * @param {BTab} s
      */
     function toggleMenu(s) {
@@ -473,14 +473,14 @@
         it.onclick = () => { m.hidden = true; setView(s, `c:${c.id}`); };
         m.appendChild(it);
       }
-      // Разрешения агенту на проект (t1953): свой класс, а не .bvitem — пункты своих размеров считает проверка t1146.
+      // Agent permissions for the project (t1953): its own class, not .bvitem, because the t1146 check counts the custom size items.
       if (views.custom.length) { const sep = document.createElement('div'); sep.className = 'bvsep'; m.appendChild(sep); }
       const cap = document.createElement('div');
       cap.className = 'bvcap';
       cap.textContent = I18n.t('browser.dlyaProekta', 'Для этого проекта:');
       m.appendChild(cap);
-      // Один выключатель (t2036, Ростислав 17.11): вкладка, которую агент открыл сам, сразу с «Агенту» и «Все сайты».
-      // Пункта «Агенту можно все сайты» больше нет; «Все сайты» на своей вкладке человек по-прежнему снимает кнопкой на панели.
+      // One switch (t2036, Rostislav 17.11): a tab the agent opens itself is at once marked "For the agent" and "All sites".
+      // The item "The agent may use all sites" is gone; on his own tab a person still removes "All sites" with the panel button.
       const it = document.createElement('div');
       it.className = 'bvperm';
       it.dataset.p = 'open';
@@ -496,7 +496,7 @@
           .catch((/** @type {any} */ e) => host.log(`разрешения агенту: ${e}`));
       };
       m.appendChild(it);
-      // Общий вход с другими проектами (t1995): свой класс .bvshare — проверка t1953 считает пункты .bvperm.
+      // Shared login with other projects (t1995): its own class .bvshare, because the t1953 check counts the .bvperm items.
       const sh = document.createElement('div');
       sh.className = 'bvshare';
       sh.classList.toggle('on', shared.on);
@@ -520,8 +520,8 @@
     }
 
     /**
-     * Ответ «Общего входа» (t1995): { on, partition }. Хранилище сменилось — теги открытых вкладок сайта пересоздаются на новом:
-     * хранилище тега после вставки не меняется (как «только для меня», t885). Страница при этом открывается заново.
+     * The answer for "Shared login" (t1995): { on, partition }. If the store changed, the tags of open site tabs are recreated on the new one:
+     * a tag's store does not change after insertion (as with "only for me", t885). The page is opened again meanwhile.
      * @param {any} r
      */
     function takeShared(r) {
@@ -539,7 +539,7 @@
       }
     }
 
-    /** Переключить вид вкладки (t207). @param {BTab} s @param {string} kind 'desktop', 'mobile', 'tablet' или 'c:<id>' (t1146) */
+    /** Switch the tab view (t207). @param {BTab} s @param {string} kind 'desktop', 'mobile', 'tablet' or 'c:<id>' (t1146) */
     function setView(s, kind) {
       if (s.kind === kind) return;
       s.kind = kind;
@@ -548,14 +548,14 @@
       applyView(s).catch((e) => host.log(`вид вкладки сайта: ${e}`));
     }
 
-    /** Панель разработчика страницы сайта (t208): открыта — закрыть, нет — открыть отдельным окном. @param {BTab} s */
+    /** The developer panel of the site page (t208): close it if open, otherwise open it as a separate window. @param {BTab} s */
     function devtools(s) {
       const v = s.view;
       if (!v) return;
       try { if (v.isDevToolsOpened()) v.closeDevTools(); else v.openDevTools(); } catch (e) { note(s, I18n.t('browser.panelRazrabotchikaNeOtkrylas', 'Панель разработчика не открылась: {e}', { e: e })); }
     }
 
-    /** Строка о неудаче рядом с адресом, на несколько секунд. @param {BTab} s @param {string} text */
+    /** A failure line next to the address, for a few seconds. @param {BTab} s @param {string} text */
     function note(s, text) {
       s.note.textContent = text;
       s.note.hidden = false;
@@ -565,7 +565,7 @@
       s.note.dataset.timer = String(setTimeout(() => { if (s.dlAsk) { downloadAsk(s, s.dlAsk); return; } if (s.acts && s.acts.length && s.agentLine) showAgent(s); else s.note.hidden = true; }, NOTE_MS));
     }
 
-    /** Строка «Агент: …» (t1236): последнее действие, остаётся до щелчка человека в странице. Щелчок по ней — список действий. @param {BTab} s */
+    /** The "Agent: ..." line (t1236): the last action; it stays until the person clicks in the page. A click on it shows the action list. @param {BTab} s */
     function showAgent(s) {
       const last = s.acts[s.acts.length - 1];
       clearTimeout(Number(s.note.dataset.timer));
@@ -577,7 +577,7 @@
       if (s.actsBox && !s.actsBox.hidden) drawActs(s);
     }
 
-    /** Гасит строку агента после щелчка человека в странице. @param {BTab} s */
+    /** Hides the agent line after the person clicks in the page. @param {BTab} s */
     function hideAgent(s) {
       if (!s.agentLine) return;
       s.agentLine = false;
@@ -588,7 +588,7 @@
       if (s.actsBox) s.actsBox.hidden = true;
     }
 
-    /** Список последних действий агента со временем. @param {BTab} s */
+    /** The list of the agent's latest actions with times. @param {BTab} s */
     function drawActs(s) {
       if (!s.actsBox) {
         s.actsBox = document.createElement('div');
@@ -610,15 +610,15 @@
       }
     }
 
-    /** Размер для строки загрузки: КБ или МБ. @param {number} n */
+    /** Size for the download line: KB or MB. @param {number} n */
     const size = (n) => (n >= 1048576 ? I18n.t('browser.mb', '{v1} МБ', { v1: (n / 1048576).toFixed(1) }) : I18n.t('browser.kb', '{v1} КБ', { v1: Math.max(1, Math.round(n / 1024)) }));
     /**
-     * Строка о загрузке файла с сайта (t132; файл кладёт главный процесс в папку «Загрузки», plugins\browser\main.js).
+     * The line about a file download from a site (t132; the main process puts the file into the Downloads folder, plugins\browser\main.js).
      * @param {BTab} s @param {{ state?: unknown, name?: unknown, received?: unknown, total?: unknown }} m
      */
     /**
-     * Вопрос «Сохранить файл?» (t2096): сайт начал загрузку, файл ждёт во временной папке. Строка у адреса остаётся до ответа,
-     * кнопки «Сохранить» и «Не сохранять» отвечают главному процессу (browser:download-answer). Без ответа главный процесс отменит загрузку через 5 минут.
+     * The "Save the file?" question (t2096): the site started a download and the file waits in a temporary folder. The line by the address stays until answered,
+     * and the Save and Do not save buttons answer the main process (browser:download-answer). With no answer the main process cancels the download after 5 minutes.
      * @param {BTab} s @param {any} m
      */
     function downloadAsk(s, m) {
@@ -659,7 +659,7 @@
 
     function downloadNote(s, m) {
       if (m.state === 'ask') { downloadAsk(s, m); return; }
-      // Ответа не было, а загрузка кончилась сама (вкладка ушла, 5 минут) — вопрос снимается.
+      // There was no answer and the download ended by itself (the tab left, 5 minutes): the question is removed.
       if (s.dlAsk && m.state !== 'start' && m.state !== 'progress') { s.dlAsk = null; s.note.style.maxWidth = ''; }
       const name = String(m.name || '').slice(0, 200);
       const got = Number(m.received) || 0;
@@ -674,9 +674,9 @@
     }
 
     /**
-     * «Скриншот» (t38): видимая часть страницы → PNG во временной папке (главный процесс) → путь в терминал агента, Enter не нажимается.
-     * Получатель — host.agentTarget(): выбранная вкладка агента, иначе последняя выбранная. После вставки открывается вкладка агента:
-     * там дописывают вопрос к картинке.
+     * "Screenshot" (t38): the visible part of the page becomes a PNG in a temporary folder (main process), and the path goes to the agent's terminal; Enter is not pressed.
+     * The recipient is host.agentTarget(): the selected agent tab, otherwise the last selected. After pasting, the agent tab opens,
+     * where the person adds a question about the image.
      * @param {BTab} s
      */
     async function shot(s) {
@@ -686,19 +686,19 @@
       let id = 0;
       try { id = s.view.getWebContentsId(); } catch {}
       const r = id ? await b.shot(id) : { error: I18n.t('browser.stranicaEscheNeZagruzilas', 'страница ещё не загрузилась') };
-      // Отмена в окне правки снимка (t201) — решение человека, не неудача: строки нет.
+      // A cancel in the screenshot editor window (t201) is the person's decision, not a failure: no line.
       if (r && r.error === 'отменено') return;
       if (!r || r.error) { note(s, I18n.t('browser.snimokNeSdelan', 'Снимок не сделан: {v1}', { v1: r ? r.error : I18n.t('browser.netOtveta', 'нет ответа') })); return; }
-      // Получатель — заново: пока правили снимок, агент мог выйти или выбрали другую вкладку (t406, ревью). Есть ли агент сейчас, проверяет главный процесс.
+      // The recipient is determined again: while the screenshot was edited, the agent may have exited or another tab was selected (t406, review). The main process checks whether an agent exists now.
       const now = host.agentTarget();
       if (!now || !(await host.pastePath(now, r.path))) { note(s, I18n.t('browser.vkladkaAgentaZakrylasSnimok', 'Вкладка агента закрылась — снимок не вставлен.')); return; }
       host.show(now);
     }
 
     /**
-     * «Выбрать элемент» (t39): главный процесс включает подсветку в странице и ждёт щелчка. Описание элемента он чистит и собирает в текст
-     * (grab.js), здесь текст уходит в терминал агента без Enter. Получатель — host.agentTarget() в момент щелчка: та же вкладка агента,
-     * что для снимка. Повторное нажатие кнопки — отмена.
+     * "Pick element" (t39): the main process turns on the highlight in the page and waits for a click. It cleans the element description and builds the text
+     * (grab.js); here the text goes to the agent's terminal without Enter. The recipient is host.agentTarget() at the moment of the click: the same agent tab
+     * as for the screenshot. Pressing the button again cancels.
      * @param {BTab} s
      */
     async function pick(s) {
@@ -710,7 +710,7 @@
       s.picking = true;
       s.pickKind = 'pick';
       buttons(s);
-      // Фокус — в страницу: там ловится Esc.
+      // Focus goes into the page: Esc is caught there.
       s.view.focus();
       /** @type {any} */
       let r;
@@ -723,9 +723,9 @@
     }
 
     /**
-     * «Пометить элемент» (t1474): тот же выбор, что у «Выбрать элемент» (описание чистит главный процесс, grab.js), но описание не уходит сразу:
-     * рядом с элементом — поле «Что поменять», «Добавить» кладёт пометку в список панели. Список уходит агенту кнопкой «Отправить агенту».
-     * Подпись набирает человек в окне программы: страница до поля не достаёт. Повторное нажатие кнопки — отмена.
+     * "Mark element" (t1474): the same pick as "Pick element" (the main process cleans the description, grab.js), but the description is not sent at once:
+     * a "What to change" field appears next to the element, and "Add" puts the mark into the panel list. The list goes to the agent with the "Send to the agent" button.
+     * The person types the caption in the app window: the page cannot reach the field. Pressing the button again cancels.
      * @param {BTab} s
      */
     async function notePick(s) {
@@ -752,8 +752,8 @@
     }
 
     /**
-     * Поле «Что поменять» у выбранного элемента. Ответ — подпись («» — без подписи) или null — «Отмена», Esc.
-     * Место — под элементом по его месту в странице (rect от гостя), не влезает — над ним; поле всегда внутри окна.
+     * The "What to change" field for the picked element. The answer is the caption ('' for no caption) or null for Cancel or Esc.
+     * It is placed under the element by its place in the page (rect from the guest), above it if it does not fit; the field is always inside the window.
      * @param {BTab} s @param {any} rect @returns {Promise<string | null>}
      */
     function askNote(s, rect) {
@@ -789,12 +789,12 @@
       });
     }
 
-    /** Номера пометок на странице (t1474): весь список гостю через тег webview, preload гостя рисует их в своём закрытом слое. @param {BTab} s */
+    /** Mark numbers on the page (t1474): the whole list goes to the guest through the webview tag, and the guest preload draws them in its own closed layer. @param {BTab} s */
     function badgesOut(s) {
       try { if (s.view && s.notes) s.view.send('browser:marks-show', s.notes.map((m, i) => ({ n: i + 1, selector: m.selector }))); } catch {}
     }
 
-    /** Список пометок на панели вкладки (t1474): номер, коротко элемент, подпись, «×»; сверху — «Отправить агенту» и «Очистить». @param {BTab} s */
+    /** The list of marks on the tab panel (t1474): the number, a short element description, the caption, "×"; at the top "Send to the agent" and "Clear". @param {BTab} s */
     function drawNotes(s) {
       const box = s.notesBox;
       if (!box || !s.notes) return;
@@ -834,10 +834,10 @@
     }
 
     /**
-     * «Отправить агенту» (t1474): меню — открытые в окне агенты, понимающие картинки (pics), и «Новый Claude Code», «Новый Codex».
-     * Все пометки одним текстом в терминал агента без Enter (как t39). Новый агент запускается только по выбору в меню — запуск тратит лимит;
-     * текст уходит, когда агент готов принять ввод (host.newAgent ждёт строку ввода): во время запуска вставка теряется.
-     * Список остаётся и после отправки, и после сбоя — убирает его только «Очистить».
+     * "Send to the agent" (t1474): the menu lists the agents open in the window that understand images (pics), plus "New Claude Code" and "New Codex".
+     * All marks go as one text to the agent's terminal without Enter (as in t39). A new agent starts only when chosen in the menu, because starting spends the limit;
+     * the text is sent when the agent is ready for input (host.newAgent waits for the input line): a paste during startup would be lost.
+     * The list stays after sending and after a failure; only "Clear" removes it.
      * @param {BTab} s @param {HTMLElement} at
      */
     async function sendNotes(s, at) {
@@ -864,18 +864,18 @@
       host.show(sid);
     }
 
-    /** Адрес в закладках проекта. @param {string} url */
+    /** Whether the address is in the project bookmarks. @param {string} url */
     const marked = (url) => !!url && marks.some((m) => m.url === url);
-    /** Адрес коротко для списка в пустой вкладке: без схемы и www. @param {string} url */
+    /** The address in short form for the list in an empty tab: without scheme and www. @param {string} url */
     const shortUrl = (url) => url.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '');
 
-    /** Закладки поменялись — полоса, список в пустой вкладке и звёздочка у всех вкладок окна. */
+    /** Bookmarks changed: the strip, the list in an empty tab and the star are redrawn for all tabs of the window. */
     function redrawMarks() {
       for (const x of list) { drawMarks(x); msgText(x); buttons(x); }
     }
 
     /**
-     * Ответ главного процесса о закладках: { marks, folders } (t1959) или прежний список закладок. Чужое — false, ничего не меняется.
+     * The main process answer about bookmarks: { marks, folders } (t1959) or the old plain list of bookmarks. Anything else returns false and changes nothing.
      * @param {any} v
      */
     function takeMarks(v) {
@@ -887,8 +887,8 @@
     }
 
     /**
-     * Все закладки и папки → главный процесс; он отвечает записанным (после своей проверки) и рассылает другим окнам проекта.
-     * Полоса перерисовывается сразу, не дожидаясь ответа. @param {Mark[]} next @param {Folder[]} [nextFolders] без него — папки прежние
+     * All bookmarks and folders go to the main process; it answers with what was written (after its own check) and broadcasts to the other windows of the project.
+     * The strip is redrawn at once without waiting for the answer. @param {Mark[]} next @param {Folder[]} [nextFolders] without it the folders stay as they were
      */
     function saveMarks(next, nextFolders = folders) {
       marks = next;
@@ -901,7 +901,7 @@
       }).catch((/** @type {any} */ e) => host.log(`закладки не сохранены: ${e}`));
     }
 
-    /** Звёздочка: адреса нет в закладках — добавить в конец с заголовком страницы, есть — убрать. @param {BTab} s */
+    /** The star: if the address is not in the bookmarks, add it at the end with the page title; if it is, remove it. @param {BTab} s */
     function toggleMark(s) {
       if (!s.url) return;
       if (marked(s.url)) saveMarks(marks.filter((m) => m.url !== s.url));
@@ -909,8 +909,8 @@
     }
 
     /**
-     * Открыть закладку. Пустая вкладка — сайт в ней. Вкладка с сайтом — новая вкладка рядом, а не в этой:
-     * эта может быть отдана агенту («Агенту»), и админка в ней стала бы доступна агенту.
+     * Open a bookmark. In an empty tab the site opens in it. In a tab that already has a site, a new tab opens next to it instead:
+     * this one may be given to the agent ("For the agent"), and an admin page opened in it would become available to the agent.
      * @param {BTab} s @param {string} url
      */
     function openMark(s, url) {
@@ -918,13 +918,13 @@
       if (!s.url) { s.input.value = url; go(s); } else open({ url, select: true });
     }
 
-    /** Закладка с другой папкой: '' — вне папок, поля folder тогда нет совсем (как в файле). @param {Mark} m @param {string} fid */
+    /** A bookmark with another folder: '' means outside folders, and then there is no folder field at all (as in the file). @param {Mark} m @param {string} fid */
     const inFolder = (m, fid) => { const { folder, ...rest } = m; return fid ? { ...rest, folder: fid } : rest; };
-    /** Папка закладки, если она есть в списке папок. @param {Mark} m */
+    /** The bookmark's folder, if it is in the folder list. @param {Mark} m */
     const folderOf = (m) => (m.folder && folders.some((f) => f.id === m.folder) ? m.folder : '');
 
     /**
-     * Новая папка (t1959): окошко имени, папка — в конец списка папок. into — адрес закладки, которая сразу уходит в новую папку.
+     * A new folder (t1959): a name dialog, and the folder goes to the end of the folder list. into is the address of a bookmark that moves into the new folder at once.
      * @param {string} [into]
      */
     async function newFolder(into) {
@@ -936,8 +936,8 @@
     }
 
     /**
-     * Правый щелчок по закладке: «Переименовать» — окошко имени, как у терминала; «Убрать из папки» у закладки в папке (t1959);
-     * «Новая папка» — с этой закладкой внутри; «Удалить». @param {string} url @param {number} x @param {number} y
+     * Right click on a bookmark: "Rename" opens a name dialog, as for a terminal; "Remove from folder" for a bookmark in a folder (t1959);
+     * "New folder" with this bookmark inside; "Delete". @param {string} url @param {number} x @param {number} y
      */
     async function markMenu(url, x, y) {
       const D = w.Dialogs;
@@ -959,7 +959,7 @@
     }
 
     /**
-     * Правый щелчок по папке (t1959): «Переименовать»; «Удалить» — только у пустой папки, чтобы закладки не пропали вместе с ней; «Новая папка».
+     * Right click on a folder (t1959): "Rename"; "Delete" only for an empty folder, so bookmarks do not vanish with it; "New folder".
      * @param {string} fid @param {number} x @param {number} y
      */
     async function folderMenu(fid, x, y) {
@@ -971,7 +971,7 @@
       if (dead || !f) return;
       if (pick === 'folder') await newFolder();
       else if (pick === 'delete') {
-        // Пока меню было открыто, закладку могли перетащить в папку из другого окна: удаляется только всё ещё пустая.
+        // While the menu was open, a bookmark could have been dragged into the folder from another window: only a folder that is still empty is deleted.
         if (!marks.some((k) => k.folder === fid)) saveMarks(marks, folders.filter((k) => k.id !== fid));
       } else if (pick === 'rename') {
         const name = await D.rename({ value: f.name, title: I18n.t('browser.folderName', 'Имя папки'), max: 100 });
@@ -980,7 +980,7 @@
     }
 
     /**
-     * Перенести закладку from перед to или после неё (порядок мышью). Закладка встаёт туда же, где to: в его папку или вне папок (t1959).
+     * Move bookmark from before or after to (ordering with the mouse). The bookmark lands where to is: in its folder or outside folders (t1959).
      * @param {string} from @param {string} to @param {boolean} after
      */
     function moveMark(from, to, after) {
@@ -993,21 +993,21 @@
       saveMarks(next);
     }
 
-    /** Закладку — в папку fid (t1959), последней в ней. @param {string} url @param {string} fid */
+    /** Move a bookmark into folder fid (t1959), as the last one in it. @param {string} url @param {string} fid */
     function intoFolder(url, fid) {
       const m = marks.find((k) => k.url === url);
       if (!m || !folders.some((f) => f.id === fid) || m.folder === fid) return;
       saveMarks([...marks.filter((k) => k !== m), inFolder(m, fid)]);
     }
 
-    /** Закладку — из папки на полосу, последней среди закладок вне папок (t1959). @param {string} url */
+    /** Move a bookmark from a folder onto the strip, as the last among bookmarks outside folders (t1959). @param {string} url */
     function outOfFolder(url) {
       const m = marks.find((k) => k.url === url);
       if (!m || !folderOf(m)) return;
       saveMarks([...marks.filter((k) => k !== m), inFolder(m, '')]);
     }
 
-    /** Перенести папку from перед to или после неё (порядок папок мышью). @param {string} from @param {string} to @param {boolean} after */
+    /** Move folder from before or after to (folder order with the mouse). @param {string} from @param {string} to @param {boolean} after */
     function moveFolder(from, to, after) {
       const f = folders.find((k) => k.id === from);
       if (!f || from === to) return;
@@ -1019,8 +1019,8 @@
     }
 
     /**
-     * Элемент закладки: в полосе ('bar'), строкой в пустой вкладке ('row') или строкой раскрытой папки ('fold', t1959).
-     * Щелчок — открыть, правый щелчок — меню, перетащить — порядок; бросили на закладку в папке — в эту папку, на закладку вне папок — из папки.
+     * A bookmark element: in the strip ('bar'), a row in an empty tab ('row') or a row of an expanded folder ('fold', t1959).
+     * A click opens it, a right click opens the menu, dragging changes the order; dropped on a bookmark in a folder it goes into that folder, dropped on a bookmark outside folders it leaves the folder.
      * @param {BTab} s @param {Mark} m @param {'bar' | 'row' | 'fold'} kind
      */
     function markEl(s, m, kind) {
@@ -1070,8 +1070,8 @@
     }
 
     /**
-     * Папка (t1959): на полосе ('bar') — щелчок раскрывает список под полосой; в пустой вкладке ('row') — заголовок над её закладками.
-     * Правый щелчок — меню папки. Бросили закладку — она уходит в папку; папку тянут на другую папку — порядок папок.
+     * A folder (t1959): on the strip ('bar') a click expands a list under the strip; in an empty tab ('row') it is a heading above its bookmarks.
+     * A right click opens the folder menu. A bookmark dropped on it goes into the folder; a folder dragged onto another folder changes the folder order.
      * @param {BTab} s @param {Folder} f @param {'bar' | 'row'} kind
      */
     function folderEl(s, f, kind) {
@@ -1120,8 +1120,8 @@
     }
 
     /**
-     * Свернуть раскрытую папку вкладки (t1959). Полоса не перерисовывается: сворачивание идёт и по mousedown,
-     * и замена кнопок под мышью съела бы щелчок по закладке на полосе. @param {BTab} s
+     * Collapse the tab's expanded folder (t1959). The strip is not redrawn: collapsing also happens on mousedown,
+     * and replacing the buttons under the mouse would swallow the click on a bookmark in the strip. @param {BTab} s
      */
     function closeFold(s) {
       s.fold = '';
@@ -1130,8 +1130,8 @@
     }
 
     /**
-     * Список раскрытой папки под её кнопкой на полосе (t1959). Список — в панели вкладки, а не в полосе: у полосы overflow hidden, внутри он обрезался бы.
-     * Папки больше нет (удалили в другом окне) — список закрыт. @param {BTab} s
+     * The list of an expanded folder under its button on the strip (t1959). The list lives in the tab panel, not in the strip: the strip has overflow hidden and would clip it.
+     * If the folder no longer exists (deleted in another window), the list is closed. @param {BTab} s
      */
     function drawFold(s) {
       if (!s.foldBox) {
@@ -1158,8 +1158,8 @@
     }
 
     /**
-     * Полоса закладок под адресом: сначала папки (t1959), потом закладки вне папок. Нет ни закладок, ни папок — полосы нет, место не занимает.
-     * Раскрытая папка остаётся раскрытой и после записи закладок: список рисуется заново.
+     * The bookmark strip under the address: folders first (t1959), then bookmarks outside folders. With no bookmarks and no folders there is no strip and it takes no space.
+     * An expanded folder stays expanded after bookmarks are written: the list is redrawn.
      * @param {BTab} s
      */
     function drawMarks(s) {
@@ -1168,11 +1168,11 @@
       drawFold(s);
     }
 
-    /** Тег webview — только когда есть адрес: пустая вкладка ждёт ввода. @param {BTab} s @param {string} url */
+    /** The webview tag exists only when there is an address: an empty tab waits for input. @param {BTab} s @param {string} url */
     function attach(s, url) {
       const v = document.createElement('webview');
-      // Хранилище и разрешение новых окон — до вставки в окно: потом тег их не меняет.
-      // allowpopups нужен, чтобы главный процесс узнал о новом окне (setWindowOpenHandler); окно он всё равно не открывает.
+      // The store and the new-window permission are set before insertion into the window: the tag does not change them afterwards.
+      // allowpopups is needed so the main process learns about a new window (setWindowOpenHandler); it never opens the window anyway.
       v.setAttribute('partition', s.human ? `${partition}-human` : partition);
       v.setAttribute('allowpopups', '');
       v.setAttribute('src', url);
@@ -1195,14 +1195,14 @@
         persist();
       });
       v.addEventListener('did-stop-loading', () => buttons(s));
-      // Вид (t207) — на каждой новой странице: после перезагрузки гость тот же, после краха — новый.
+      // The view (t207) is applied on every new page: after a reload the guest is the same, after a crash it is new.
       v.addEventListener('dom-ready', () => { if (s.kind !== 'desktop') applyView(s).catch((e) => host.log(`вид вкладки сайта: ${e}`)); });
-      // Номера пометок (t1474) — заново на каждой странице: новая страница слоя с номерами не имеет.
+      // Mark numbers (t1474) are sent again on every page: a new page has no numbers layer.
       v.addEventListener('dom-ready', () => badgesOut(s));
       v.addEventListener('devtools-opened', () => buttons(s));
       v.addEventListener('devtools-closed', () => buttons(s));
-      // Клавиши вкладок из страницы (t131): Ctrl+Tab, Ctrl+PgUp / PgDn, конец выбора и отмена. Страница окна (host.tabKey) переключает вкладки
-      // так же, как по клавишам терминала (t59).
+      // Tab keys from the page (t131): Ctrl+Tab, Ctrl+PgUp / PgDn, end of choice and cancel. The window page (host.tabKey) switches tabs
+      // the same way as with the terminal keys (t59).
       v.addEventListener('ipc-message', (/** @type {any} */ e) => {
         const [kind, shift] = e.args || [];
         if (e.channel === 'browser:tab-key' && TAB_KEYS.has(kind) && typeof host.tabKey === 'function') host.tabKey(kind, !!shift, s.sid);
@@ -1210,7 +1210,7 @@
         if (e.channel === 'browser:human') hideAgent(s);
       });
       v.addEventListener('did-fail-load', (/** @type {any} */ e) => {
-        // -3 — загрузку прервал новый переход, это не ошибка.
+        // -3 means a new navigation interrupted the load; it is not an error.
         if (e.isMainFrame && e.errorCode !== -3) host.log(`страница не открылась (${e.errorCode} ${e.errorDescription}): ${String(e.validatedURL).slice(0, 200)}`);
       });
       s.msg.hidden = true;
@@ -1220,7 +1220,7 @@
       buttons(s);
     }
 
-    /** Строка посреди пустой вкладки: приглашение ввести адрес или «это не адрес»; под ней — закладки проекта (t881). @param {BTab} s */
+    /** A line in the middle of an empty tab: a prompt to enter an address or "this is not an address"; the project bookmarks are below it (t881). @param {BTab} s */
     function msgText(s) {
       const text = s.badUrl ? I18n.t('browser.etoNeAdresSayta', 'Это не адрес сайта. Откроются только адреса http и https.')
         : marks.length ? I18n.t('browser.markEmpty', 'Введите адрес сайта или откройте закладку проекта.')
@@ -1231,15 +1231,15 @@
       const head = document.createElement('div');
       head.className = 'bmhead';
       head.textContent = text;
-      // Папки (t1959): заголовок папки и под ним её закладки с отступом, потом закладки вне папок — как на полосе.
+      // Folders (t1959): a folder heading with its bookmarks indented below it, then bookmarks outside folders, as on the strip.
       const rows = folders.flatMap((f) => [folderEl(s, f, 'row'), ...marks.filter((m) => m.folder === f.id).map((m) => markEl(s, m, 'row'))]);
       box.append(head, ...rows, ...marks.filter((m) => !folderOf(m)).map((m) => markEl(s, m, 'row')));
       s.msg.replaceChildren(box);
     }
 
     /**
-     * Надписи панели вкладки на текущем языке (t287): при открытии и после смены языка, без переоткрытия вкладки.
-     * Вкладка, которой сайт ещё не дал заголовка, — и имя «Новая вкладка»: это подпись, а не заголовок сайта.
+     * The tab panel labels in the current language (t287): on opening and after a language change, without reopening the tab.
+     * A tab whose site has not given a title yet also gets the name "New tab": it is a caption, not a site title.
      * @param {BTab} s
      */
     function label(s) {
@@ -1259,7 +1259,7 @@
       buttons(s);
     }
 
-    /** Перейти по тому, что набрали в строке. @param {BTab} s */
+    /** Go to what was typed in the bar. @param {BTab} s */
     function go(s) {
       const url = toUrl(s.input.value);
       if (!url) { s.msg.hidden = false; s.badUrl = true; msgText(s); if (s.view) s.view.hidden = true; return; }
@@ -1274,10 +1274,10 @@
     }
 
     /**
-     * Новая вкладка сайта. Без адреса — пустая, курсор в адресной строке.
-     * pos — место в полосе из файла (t133). Вкладка из файла без места — после терминалов (Infinity); новая (без id) — в конец полосы.
-     * view — вид из файла (t207), нет — «Компьютер». agent — отметка «Агенту» из файла (t382); новая вкладка не отдана.
-     * byAgent (t1954) — вкладку открыл агент командой kermach browser open: только такую он может закрыть сам. Держится, пока вкладка отдана агенту.
+     * A new site tab. Without an address it is empty, with the cursor in the address bar.
+     * pos is the place in the strip from the file (t133). A tab from a file with no place goes after the terminals (Infinity); a new one (no id) goes to the end of the strip.
+     * view is the view from the file (t207); none means Desktop. agent is the "For the agent" mark from the file (t382); a new tab is not given.
+     * byAgent (t1954) means the agent opened the tab with kermach browser open: only such a tab can it close itself. It holds while the tab is given to the agent.
      * @param {{ id?: string, url?: string, title?: string, pos?: number, view?: string, agent?: boolean, human?: boolean, site?: string, any?: boolean, byAgent?: boolean, select: boolean }} o
      */
     function open(o) {
@@ -1287,8 +1287,8 @@
         kind: o.view && sizeOf(o.view) ? o.view : 'desktop', agent: o.agent === true, site: typeof o.site === 'string' ? o.site : '', any: o.agent === true && o.any === true, byAgent: o.agent === true && o.byAgent === true });
       s.human = o.human === true;
       if (s.human) { s.agent = false; s.any = false; s.site = ''; s.byAgent = false; }
-      // Окно может попросить фокус ещё внутри addTab (раскладка восстанавливает часть с фокусом, t419), когда поля ввода и страницы ещё нет:
-      // тогда фокус ставится в конце open(), если вкладка всё ещё выбрана.
+      // The window may ask for focus while still inside addTab (the layout restores a part with focus, t419), when the input field and the page do not exist yet:
+      // then focus is set at the end of open(), if the tab is still selected.
       let focusLater = false;
       const focus = () => {
         if (!s.input) { focusLater = true; return; }
@@ -1308,7 +1308,7 @@
       s.tab = tab;
       s.savedPos = tab.pos;
       s.pane = tab.pane;
-      // Надписи панели ставит label(s): при открытии и после смены языка (t287).
+      // label(s) sets the panel labels: on opening and after a language change (t287).
       s.pane.innerHTML = `<div class="bbar"><div class="bb" data-b="back">${glyph('back')}</div>`
         + `<div class="bb" data-b="fwd">${glyph('fwd')}</div><div class="bb" data-b="reload">${glyph('reload')}</div>`
         + `<input spellcheck="false"><span class="bnote" hidden></span><div class="bb" data-b="mark" style="margin-left:2px">${glyph('mark')}</div>`
@@ -1340,14 +1340,14 @@
       for (const el of s.pane.querySelectorAll('.bb')) s.btn[/** @type {'back'} */ (/** @type {HTMLElement} */ (el).dataset.b)] = /** @type {HTMLElement} */ (el);
       label(s);
       drawMarks(s);
-      // Полоса прокрутки у закладок скрыта, а обычное колесо (deltaY) сам Chromium вбок не крутит (t890). Тачпад и колесо вбок (deltaX) — как есть.
+      // The bookmark strip's scrollbar is hidden, and Chromium does not scroll sideways on an ordinary wheel (deltaY) by itself (t890). A touchpad and a sideways wheel (deltaX) are left as they are.
       s.bar.addEventListener('wheel', (e) => {
         if (e.deltaX || !e.deltaY || s.bar.scrollWidth <= s.bar.clientWidth) return;
         s.bar.scrollLeft += e.deltaY;
         e.preventDefault();
       }, { passive: false });
-      // Папки (t1959): закладку из папки бросили на пустое место полосы — она уходит из папки в конец полосы.
-      // Правый щелчок по пустому месту полосы — «Новая папка». Прокрутили полосу — раскрытый список встаёт под свою кнопку.
+      // Folders (t1959): a bookmark from a folder dropped on an empty spot of the strip leaves the folder and goes to the end of the strip.
+      // A right click on an empty spot of the strip gives "New folder". When the strip scrolls, the expanded list moves under its button.
       s.bar.addEventListener('dragover', (e) => {
         const m = dragUrl ? marks.find((k) => k.url === dragUrl) : null;
         if (!m || !folderOf(m)) return;
@@ -1370,14 +1370,14 @@
           .then((/** @type {string | null} */ pick) => (pick === 'folder' ? newFolder() : undefined)).catch((/** @type {any} */ err) => host.log(`новая папка: ${err}`));
       });
       s.bar.addEventListener('scroll', () => { if (s.fold) drawFold(s); });
-      // Щелчок мимо раскрытой папки и её кнопки — папка сворачивается, как меню. Esc — тоже.
+      // A click away from the expanded folder and its button collapses the folder, like a menu. Esc does too.
       s.pane.addEventListener('mousedown', (e) => {
         const t = /** @type {HTMLElement} */ (e.target);
         if (s.fold && !(s.foldBox && s.foldBox.contains(t)) && !t.closest('.bfold')) closeFold(s);
       });
       s.pane.addEventListener('keydown', (e) => { if (e.key === 'Escape' && s.fold) closeFold(s); });
       s.btn.mark.onclick = () => toggleMark(s);
-      // Адрес открывает главный процесс (link:open, main.js): только http(s), в браузере Windows по умолчанию.
+      // The main process opens the address (link:open, main.js): http(s) only, in the default Windows browser.
       s.btn.out.onclick = () => {
         if (!/^https?:\/\//i.test(s.url)) return;
         host.bridge.openLink(s.url, 'browser').then((/** @type {any} */ r) => { if (r && r.error) host.log(`открыть в браузере: ${r.error}`); }, (/** @type {any} */ e) => host.log(`открыть в браузере: ${e}`));
@@ -1390,20 +1390,20 @@
       s.notesBox = /** @type {HTMLElement} */ (s.pane.querySelector('.bnotes'));
       s.notes = [];
       s.btn.notes.onclick = () => { notePick(s).catch((e) => host.log(`пометка: ${e}`)); };
-      // Подсказка без получателя называет агентов из каталога (t438): список — при первом наведении, потом подсказка перерисуется.
+      // A tooltip with no recipient names the agents from the catalog (t438): the list is read on the first hover, then the tooltip is redrawn.
       for (const k of /** @type {const} */ (['shot', 'pick'])) s.btn[k].addEventListener('mouseenter', () => { if (!picTitles) loadPics().then(() => buttons(s)); });
-      // Подсказка появляется раньше, чем приходит список, — первое наведение показало бы общую фразу (t443). Поэтому список читается
-      // заранее, через PICS_EARLY_MS после открытия вкладки сайта: не на открытии окна и только в окне, где есть вкладка сайта.
+      // The tooltip appears before the list arrives, so the first hover would show the generic phrase (t443). That is why the list is read
+      // early, PICS_EARLY_MS after a site tab opens: not when the window opens, and only in a window that has a site tab.
       setTimeout(() => { if (!picTitles) loadPics().then(() => { if (picTitles) buttons(s); }); }, PICS_EARLY_MS);
       for (const k of /** @type {const} */ (['desktop', 'mobile', 'tablet'])) s.btn[k].onclick = () => setView(s, k);
       s.btn.more.onclick = () => toggleMenu(s);
-      // Щелчок мимо меню своих размеров закрывает его.
+      // A click away from the custom sizes menu closes it.
       s.pane.addEventListener('mousedown', (e) => { if (s.actsBox && !s.actsBox.hidden && !s.actsBox.contains(/** @type {Node} */ (e.target)) && !s.note.contains(/** @type {Node} */ (e.target))) s.actsBox.hidden = true; if (!s.menu.hidden && !s.menu.contains(/** @type {Node} */ (e.target)) && !s.btn.more.contains(/** @type {Node} */ (e.target))) s.menu.hidden = true; });
       s.btn.dev.onclick = () => devtools(s);
-      // Включили «Агенту» — вкладка привязана к сайту, открытому сейчас; выключили — «Все сайты» тоже выключается.
-      // Человек забрал вкладку («Агенту» выключил) — она больше не агентская: закрыть её агент уже не может, даже если включат снова (t1954).
+      // When "For the agent" is turned on, the tab is bound to the site open now; when turned off, "All sites" is turned off too.
+      // If the person takes the tab back (turns "For the agent" off), it is no longer the agent's: the agent cannot close it even if it is turned on again (t1954).
       s.btn.agent.onclick = () => { s.agent = !s.agent; s.site = s.agent ? siteOf(s.url) : ''; if (!s.agent) { s.any = false; s.byAgent = false; } buttons(s); persist(); };
-      // «Только для меня» (t885): хранилище гостя задаётся до вставки тега, поэтому тег пересоздаётся — страница открывается заново.
+      // "Only for me" (t885): the guest store is set before the tag is inserted, so the tag is recreated and the page opens again.
       s.btn.human.onclick = () => {
         s.human = !s.human;
         if (s.human) { s.agent = false; s.any = false; s.site = ''; s.byAgent = false; }
@@ -1413,7 +1413,7 @@
       s.btn.any.onclick = () => { s.any = !s.any; buttons(s); persist(); };
       s.input.addEventListener('keydown', (ev) => {
         if (ev.key === 'Enter') { ev.preventDefault(); go(s); }
-        // Esc — вернуть в строку текущий адрес.
+        // Esc puts the current address back into the bar.
         else if (ev.key === 'Escape') { ev.preventDefault(); s.input.value = s.url; s.input.select(); }
       });
       s.input.addEventListener('focus', () => s.input.select());
@@ -1427,13 +1427,13 @@
       return s;
     }
 
-    // Пункт «Браузер» в «+» — после списка вкладок; до того пустая функция. Повторный addButton с тем же id меняет надпись на месте (t304).
+    // The "Browser" item in "+" comes after the tab list; until then it is an empty function. A repeated addButton with the same id changes the label in place (t304).
     let plus = () => {};
-    // Сменили язык (t287) — надписи панелей открытых вкладок и пункт «+» (t323) на новом языке, вкладки не переоткрываются.
+    // When the language changes (t287), the panel labels of open tabs and the "+" item (t323) switch to the new language; tabs are not reopened.
     offs.push(I18n.onChange(() => { for (const x of list) label(x); plus(); }));
 
-    // Размеры видов и масштаб окна (t207) — до вкладок из файла: тег узкого вида сразу получает свою ширину.
-    // Закладки (t881) — тоже до вкладок: полоса и список в пустой вкладке рисуются при открытии.
+    // View sizes and the window scale (t207) come before the tabs from the file: a narrow-view tag gets its width at once.
+    // Bookmarks (t881) also come before the tabs: the strip and the list in an empty tab are drawn on opening.
     Promise.all([b.list(), b.views().catch(() => null), host.bridge.settings.get().catch(() => null), b.marks().catch(() => null), b.perms ? b.perms().catch(() => null) : null, b.shared ? b.shared().catch(() => null) : null]).then(([/** @type {any} */ r, /** @type {any} */ v, /** @type {any} */ st, /** @type {any} */ mk, /** @type {any} */ pm, /** @type {any} */ sd]) => {
       if (v && v.mobile && v.tablet) views = { ...v, custom: Array.isArray(v.custom) ? v.custom : [] };
       takeMarks(mk);
@@ -1446,27 +1446,27 @@
       for (const x of r.tabs) open({ id: x.id, url: x.url, title: x.title, pos: x.pos, view: x.view, agent: x.agent, human: x.human, site: x.site, any: x.any, byAgent: x.byAgent, select: false });
       plus = () => host.addButton('addBrowser', I18n.t('browser.brauzer', 'Браузер'), () => open({ select: true }), { icon: 'globe', color: COLOR });
       plus();
-      // Агент открылся или закрылся — «Скриншот» и «Выбрать элемент» становятся доступными или нет.
-      // Закрыли вкладку левее — страница сдвинула места вкладок сайта (t133): файл переписывается.
-      // Размеры видов поменяли в «Настройках» (t207) — вкладки в узком виде меняют размер сразу, без перезапуска.
+      // An agent opened or closed: "Screenshot" and "Pick element" become available or not.
+      // A tab to the left was closed: the page shifted the places of site tabs (t133), and the file is rewritten.
+      // The view sizes were changed in Settings (t207): tabs in a narrow view resize at once, without a restart.
       offs.push(b.onViews((/** @type {any} */ v) => {
         if (dead || !v || !v.mobile || !v.tablet) return;
         views = { ...v, custom: Array.isArray(v.custom) ? v.custom : [] };
         for (const x of list) {
           x.menu.hidden = true;
-          // Свой размер вкладки удалили в «Настройках» (t1146) — вкладка возвращается в «Компьютер».
+          // The tab's custom size was deleted in Settings (t1146): the tab goes back to Desktop.
           if (isCustom(x.kind) && !sizeOf(x.kind)) { setView(x, 'desktop'); continue; }
           buttons(x);
           if (x.kind !== 'desktop') applyView(x).catch((e) => host.log(`вид вкладки сайта: ${e}`));
         }
       }));
-      // Закладки записало другое окно этого проекта (t881) — полоса здесь та же.
+      // Another window of this project wrote the bookmarks (t881): the strip here is updated to match.
       offs.push(b.onMarks((/** @type {any} */ v) => { if (!dead && takeMarks(v)) redrawMarks(); }));
-      // Разрешения агенту поменяли в другом окне этого проекта (t1953) — меню здесь покажет новые.
+      // The agent permissions were changed in another window of this project (t1953): the menu here will show the new ones.
       if (b.onPerms) offs.push(b.onPerms((/** @type {any} */ v) => { if (!dead && v && !v.error) takePerms(v); }));
-      // «Общий вход» (t1995) переключили в другом окне этого проекта — вкладки здесь переходят на новое хранилище.
+      // "Shared login" (t1995) was switched in another window of this project: tabs here move to the new store.
       if (b.onShared) offs.push(b.onShared((/** @type {any} */ v) => { if (!dead && v && !v.error) takeShared(v); }));
-      // Шрифт окон (масштаб окна) поменяли — тег узкого вида пересчитывается, чтобы страница осталась своей ширины.
+      // The window font (window scale) changed: the narrow-view tag is recalculated so the page keeps its own width.
       offs.push(host.bridge.settings.onChanged((/** @type {any} */ st) => {
         const z = Number(st && st.uiZoom) / 100;
         if (dead || !(z > 0) || z === zoom) return;
@@ -1479,13 +1479,13 @@
         const on = list.find((x) => host.isActive(x.sid));
         if (on) shown = on.sid;
       });
-      // Сайт открыл ссылку в новом окне: новая вкладка сайта; фоновая (Ctrl+щелчок) — без перехода на неё.
-      // Новая вкладка наследует от вкладки-родителя (t1975, решение главной сессии 16.11):
-      // - родитель «только для меня» — новая тоже: адрес с одноразовым ключом агенту не виден. Главный процесс шлёт human по хранилищу гостя,
-      //   окно добавляет свою отметку родителя — хватает любой;
-      // - родителя открыл агент (byAgent) — новую тоже «открыл агент»: он может её закрыть и убрать за собой. «Агенту» и «Все сайты» — от родителя,
-      //   не шире: сайт родителя, а не сайта нового адреса;
-      // - родитель — вкладка человека (даже с «Агенту») — новая обычная вкладка человека, без отметок.
+      // A site opened a link in a new window: a new site tab; a background one (Ctrl+click) is not switched to.
+      // The new tab inherits from the parent tab (t1975, decision of the main session 16.11):
+      // - the parent is "only for me": the new one is too, so an address with a one-time key is not visible to the agent. The main process sends human by the guest's store,
+      //   and the window adds its own parent mark; either one is enough;
+      // - the parent was opened by the agent (byAgent): the new one is also "opened by the agent", so the agent can close it and clean up after itself. "For the agent" and "All sites" come from the parent,
+      //   and no wider: the parent's site, not the site of the new address;
+      // - the parent is a person's tab (even with "For the agent"): the new one is an ordinary person's tab, without marks.
       offs.push(b.onOpen((/** @type {{ url: string, activate: boolean, guest?: number, human?: boolean }} */ m) => {
         if (dead) return;
         const from = list.find((s) => { try { return !!s.view && s.view.getWebContentsId() === m.guest; } catch { return false; } });
@@ -1497,9 +1497,9 @@
         }
         open({ url: m.url, select: !!m.activate });
       }));
-      // Адрес из терминала (t58, договор spikes\t58-links\browser-api.md) — новой вкладкой сайта в конце полосы, как в Орке.
-      // Только http и https целиком: текст без схемы не дописывается, как в адресной строке, — из вывода адрес приходит целиком.
-      // Функции нет, пока список вкладок не пришёл: terminal.js тогда открывает адрес обычным браузером.
+      // An address from the terminal (t58, contract spikes\t58-links\browser-api.md) becomes a new site tab at the end of the strip, as in Orca.
+      // Only whole http and https addresses: text without a scheme is not completed, as it is in the address bar, because an address from output arrives whole.
+      // The function does not exist until the tab list has arrived: terminal.js then opens the address in the ordinary browser.
       w.KermachBrowserOpen = (/** @type {unknown} */ url, /** @type {{ select?: boolean }} */ o) => {
         let href = '';
         if (typeof url === 'string' && url.length <= 4096) {
@@ -1509,28 +1509,28 @@
         const s = open({ url: href, select: !o || o.select !== false });
         return { ok: true, sid: s.sid };
       };
-      // kermach browser open (t1953): новая вкладка сайта сразу отдана агенту — «Агенту» на сайте адреса, any — ещё и «Все сайты»
-      // (с t2036 cli.js всегда передаёт any = true: вкладка агента сразу со всеми разрешениями).
-      // Разрешения проверяет главный процесс (cli.js, perms.js) до вызова. Вкладка открывается в фоне: на виду у человека остаётся его вкладка.
-      // Ответ — когда у тега есть гость (номер нужен команде для поиска вкладки); не дождались за 10 с — guest 0.
+      // kermach browser open (t1953): the new site tab is given to the agent at once: "For the agent" on the address's site, and any also gives "All sites"
+      // (since t2036 cli.js always passes any = true: the agent's tab gets all permissions at once).
+      // The main process checks the permissions (cli.js, perms.js) before the call. The tab opens in the background: the person's own tab stays in view.
+      // The answer comes when the tag has a guest (the command needs the id to find the tab); if it does not come within 10 s, guest is 0.
       w.KermachBrowserAgentOpen = async (/** @type {unknown} */ url, /** @type {unknown} */ any) => {
         let href = '';
         if (typeof url === 'string' && url.length <= 4096) {
           try { const u = new URL(url); if (u.protocol === 'http:' || u.protocol === 'https:') href = u.href; } catch {}
         }
-        if (!href) return { ok: false, error: 'bad-url' }; // текст для агента пишет cli.js: он проверяет адрес раньше окна
+        if (!href) return { ok: false, error: 'bad-url' }; // cli.js writes the text for the agent: it checks the address before the window does
         const s = open({ url: href, agent: true, site: siteOf(href), any: any === true, byAgent: true, select: false });
         buttons(s);
-        busy(s, true); busy(s, false); // новая вкладка агента мигает, как после команды (t1961)
+        busy(s, true); busy(s, false); // the agent's new tab blinks, as after a command (t1961)
         for (let i = 0; i < 100 && !dead; i++) {
           try { if (s.view) { const guest = s.view.getWebContentsId(); if (guest) return { ok: true, sid: s.sid, guest }; } } catch {}
           await new Promise((r) => setTimeout(r, 100));
         }
         return { ok: true, sid: s.sid, guest: 0 };
       };
-      // Вкладки сайта для команды kermach browser (t381): главный процесс берёт их отсюда (plugins\browser\cli.js, tabsOf) —
-      // порядок в полосе и какая на виду знает только окно. guest — номер гостя тега; 0 — пустая вкладка без адреса.
-      // Активная — показанная сейчас, иначе показанная последней; закрыли её — первая вкладка с адресом станет ей у команды.
+      // Site tabs for the kermach browser command (t381): the main process takes them from here (plugins\browser\cli.js, tabsOf),
+      // because only the window knows the strip order and which tab is in view. guest is the tag's guest id; 0 is an empty tab with no address.
+      // The active one is the one shown now, otherwise the one shown last; if it was closed, the first tab with an address becomes active for the command.
       w.KermachBrowserTabs = () => {
         const live = list.some((x) => x.sid === shown) ? shown : '';
         return [...list].sort((x, y) => (Number(x.tab.pos) || 0) - (Number(y.tab.pos) || 0)).map((x) => {
@@ -1539,8 +1539,8 @@
           return { guest, url: x.url, title: x.untitled ? '' : x.title, active: x.sid === live, agent: x.agent, human: x.human, site: x.site, any: x.any, byAgent: x.agent && x.byAgent && !x.human };
         });
       };
-      // kermach browser close (t1954): закрыть вкладку, которую открыл агент. Проверяем здесь ещё раз: человек мог забрать вкладку,
-      // пока шла команда. Закрытие — как кнопкой на вкладке (removeTab → close из addTab: вкладка уходит из списка и из файла).
+      // kermach browser close (t1954): close a tab the agent opened. We check again here: the person could have taken the tab back
+      // while the command was running. Closing is like the tab button (removeTab, then close from addTab: the tab leaves the list and the file).
       w.KermachBrowserAgentClose = (/** @type {number} */ guest) => {
         const x = list.find((s) => { try { return !!s.view && s.view.getWebContentsId() === guest; } catch { return false; } });
         if (!x) return { ok: false, error: 'gone' };
@@ -1549,7 +1549,7 @@
         host.removeTab(x.sid);
         return { ok: true, url };
       };
-      // Агент действует во вкладке (t382): строка рядом с адресом — пользователь видит, что сделал агент, если вкладка на виду.
+      // The agent acts in a tab (t382): a line next to the address shows the user what the agent did, if the tab is in view.
       w.KermachBrowserAct = (/** @type {number} */ guest, /** @type {unknown} */ what) => {
         const x = list.find((s) => { try { return !!s.view && s.view.getWebContentsId() === guest; } catch { return false; } });
         if (!x) return false;
@@ -1560,18 +1560,18 @@
         showAgent(x);
         return true;
       };
-      // Агент работает во вкладке (t1961): значок вкладки мигает. Главный процесс (cli.js, work) зовёт on=true перед командой и on=false после неё;
-      // команды идут и параллельно — считаем их, как показы. Последняя закончилась — через BUSY_MS без новых команд значок гаснет.
-      // Таймер один и разовый: мигание — CSS-анимация (ui-kermach-project.css), перерисовок по таймеру нет. Начало без конца (главный процесс
-      // оборвался посреди команды) гаснет само через BUSY_MAX.
+      // The agent works in a tab (t1961): the tab icon blinks. The main process (cli.js, work) calls on=true before a command and on=false after it;
+      // commands also run in parallel, so they are counted like reveals. When the last one ends, the icon stops after BUSY_MS with no new commands.
+      // There is one one-shot timer: the blinking is a CSS animation (ui-kermach-project.css), with no redraws on a timer. A start without an end (the main process
+      // broke off in the middle of a command) stops by itself after BUSY_MAX.
       w.KermachBrowserBusy = (/** @type {number} */ guest, /** @type {boolean} */ on) => {
         const x = list.find((s) => { try { return !!s.view && s.view.getWebContentsId() === guest; } catch { return false; } });
         if (!x) return false;
         busy(x, on);
         return true;
       };
-      // Снимок для команды (t381): вкладка на время снимка видима для Chromium, но не человеку (reveal выше).
-      // Показы считаются по гостю (t387): два снимка одной вкладки сразу — стили снимает последний, а не первый.
+      // A screenshot for the command (t381): for the duration of the shot the tab is visible to Chromium but not to the person (reveal above).
+      // Reveals are counted per guest (t387): with two screenshots of one tab at once, the last one removes the styles, not the first.
       w.KermachBrowserReveal = (/** @type {number} */ guest, /** @type {boolean} */ on) => {
         const x = list.find((s) => { try { return !!s.view && s.view.getWebContentsId() === guest; } catch { return false; } });
         if (!x || !x.view) return false;
@@ -1581,8 +1581,8 @@
       };
     }).catch((/** @type {any} */ e) => host.log(`вкладки сайта не получены: ${e}`));
 
-    // Остановка (t188): вкладки сайта закрываются во всех смыслах (страница, тег, место в полосе), кнопки «+ Браузер» и адреса для
-    // ссылок из терминала нет — terminal.js тогда открывает адрес обычным браузером. Главный процесс файл уже очистил и пишет не принимает.
+    // Stop (t188): site tabs are closed in every sense (page, tag, place in the strip), and the "+ Browser" button and the address handler for
+    // terminal links are gone, so terminal.js opens an address in the ordinary browser. The main process has already cleared the file and no longer accepts writes.
     return () => {
       dead = true;
       for (const off of offs.splice(0)) off();

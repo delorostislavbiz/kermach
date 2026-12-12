@@ -1,13 +1,13 @@
 // @ts-check
-// Пачки (t1367, фаза f17; ТЗ плагина пачек, «Как устроено»): много запросов одним Message Batch поверх «Кредитов».
-// Ключ, адрес API и запрос — только request.js (apiKey, call): второго ключа и второго клиента Batches API нет.
-// Пачка = один или несколько пакетов сервера (деление по 100 000 запросов и 256 МБ), в списке — одна строка.
-// Каждый кусок (файл, карта, строка) — запрос с custom_id r1, r2…; карта «номер → кусок» — в списке пачек.
-// Список пачек проекта — <данные>\plugins-data\batch\<проект>.json; расход — <данные>\plugins-data\batch\spend.jsonl
-// и строка kind: batch в <данные>\credits\journal.jsonl (её считает «Потрачено за месяц» и остаток начислений панели «Кредиты»).
-// Результаты — <проект>\.kermach\batch\<пачка>\: results\<номер>-<кусок>.md, results.jsonl (сырые строки сервера), итог.md,
-// requests.jsonl (отправленные запросы — для «Повторить» и «Дослать»). Папка .kermach/batch/ — в .gitignore проекта при первой пачке.
-// Опрос сервера — poll(): его зовёт main.js при открытии окна проекта и раз в 5 минут; окно закрыто — ничего не теряется.
+// Batches (t1367, phase f17; spec of the batch plugin, "How it works"): many requests in one Message Batch on top of "Credits".
+// The key, the API address and the request come only from request.js (apiKey, call): there is no second key and no second Batches API client.
+// A batch is one or more server packages (split by 100,000 requests and 256 MB), and it is one row in the list.
+// Each piece (a file, a card, a line) is a request with custom_id r1, r2...; the map "id to piece" is in the batch list.
+// The project's batch list is <data>\plugins-data\batch\<project>.json; the spending is <data>\plugins-data\batch\spend.jsonl
+// and a line with kind: batch in <data>\credits\journal.jsonl (counted by "Spent this month" and by the remaining credit grants of the "Credits" panel).
+// Results are in <project>\.kermach\batch\<batch>\: results\<id>-<piece>.md, results.jsonl (raw server lines), the summary file (a Russian-named .md),
+// requests.jsonl (the sent requests, for "Repeat" and "Send the rest"). The folder .kermach/batch/ goes into the project's .gitignore at the first batch.
+// Server polling is poll(): main.js calls it when a project window opens and every 5 minutes; if the window is closed nothing is lost.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -15,60 +15,60 @@ const crypto = require('crypto');
 const request = require('./request');
 
 const DIR = path.join('.kermach', 'batch');
-/** Пределы пакета сервера (документация batch-processing, «Batch limitations»); байты — с запасом на обёртку запроса. */
+/** Server package limits (the batch-processing documentation, "Batch limitations"); the bytes leave a margin for the request wrapper. */
 const LIMIT_COUNT = 100000;
 const LIMIT_BYTES = 255 * 1024 * 1024;
-/** Результаты на сервере — 29 дней со дня создания пакета; предупреждать за 3 дня. */
+/** Results stay on the server for 29 days from package creation; warn 3 days ahead. */
 const KEEP_DAYS = 29;
 const WARN_DAYS = 3;
 const DAY = 86400000;
-/** Веб-поиск — $10 за 1000, скидка пачки на него не действует (разведка t1365). */
+/** Web search costs $10 per 1000, and the batch discount does not apply to it (investigation t1365). */
 const SEARCH_USD = 0.01;
 const SEARCH_MAX_USES = 5;
-/** Модель пачки по умолчанию — sonnet (ТЗ, мастер шаг 3). */
+/** The default batch model is sonnet (spec, wizard step 3). */
 const MODEL_DEF = 'sonnet';
 /**
- * Лимит ответа по умолчанию (t1563). У Claude 5 размышления включены всегда и входят в max_tokens: на 1500 у Sonnet 5.5
- * 53 ответа из 140 ушли целиком в размышления (живая пачка «Ревью Kermach», 02.11). Лимит — ответ плюс размышления, с запасом.
+ * The default answer limit (t1563). In Claude 5 thinking is always on and counts toward max_tokens: with 1500 on Sonnet 5.5
+ * 53 answers out of 140 went entirely into thinking (the live batch "Kermach review", 02.11). The limit is the answer plus thinking, with a margin.
  */
 const MAX_TOKENS_DEF = 8000;
 /**
- * Глубина размышлений — output_config.effort (t1563): low | medium | high; у пачки по умолчанию low (у Sonnet 5.5 без поля — high).
- * thinking: { type: 'disabled' } не шлём: Sonnet 5.5 и Opus 5.5 отвечают на него 400.
+ * The thinking depth is output_config.effort (t1563): low | medium | high; a batch defaults to low (for Sonnet 5.5 without the field it is high).
+ * We do not send thinking: { type: 'disabled' }: Sonnet 5.5 and Opus 5.5 answer it with 400.
  */
 const EFFORTS = ['low', 'medium', 'high'];
 const EFFORT_DEF = 'low';
-/** «Примерно»: столько токенов выхода (размышления и текст) на ответ по усилию — не больше max_tokens. */
+/** "Approximately": this many output tokens (thinking and text) per answer by effort, at most max_tokens. */
 const TYPICAL_OUT = { low: 800, medium: 1500, high: 2500 };
-/** Знаков на токен для оценки цены (t1563): у живой пачки кода в среднем 2,17; «примерно» — 2,2, «в худшем случае» — 2 и 100 токенов обёртки на запрос. */
+/** Characters per token for the price estimate (t1563): a live batch of code averaged 2.17; "approximately" uses 2.2, "worst case" uses 2 and 100 wrapper tokens per request. */
 const CHARS_TYPICAL = 2.2;
 const CHARS_WORST = 2;
 const REQ_OVERHEAD = 100;
-/** Плотный текст (base64, длинные строки без пробелов) — около 1,3 знака на токен; в худшем случае считаем знак за токен. */
+/** Dense text (base64, long lines without spaces) is about 1.3 characters per token; in the worst case we count a character as a token. */
 const DENSE = /[A-Za-z0-9+\/=_-]{80,}/g;
-/** Кусок-файл — до 200 КБ, как у «запроса» (request.js). */
+/** A file piece is up to 200 KB, as for a "request" (request.js). */
 const FILE_MAX = 200 * 1024;
-/** Порог цены «в худшем случае», $: выше — отправка только с номером подтверждения, который выдал estimate (ТЗ, 6а). */
+/** The "worst case" price threshold, $: above it, sending needs a confirmation number issued by estimate (spec, 6a). */
 const THRESHOLD_DEF = 5;
-/** Обход папки по маске: сколько записей самое большее и какие папки не обходить. */
+/** Folder walk by mask: the most entries allowed and which folders to skip. */
 const WALK_MAX = 20000;
 const SKIP_DIRS = new Set(['.git', 'node_modules', '.kermach']);
-/** Секреты (ТЗ, «Секреты»): по имени и по содержимому. \bsk- с границей слова — иначе попадут task-, desk-, risk-. */
+/** Secrets (spec, "Secrets"): by name and by content. \bsk- with a word boundary, otherwise task-, desk-, risk- would match. */
 const SECRET_NAME = /^(\.env.*|.*\.kdbx|.*\.key|.*\.pem|id_rsa.*|secrets.*)$/i;
 const SECRET_TEXT = /sk-ant-|\bsk-[A-Za-z0-9]|ghp_|-----BEGIN [A-Z ]*PRIVATE KEY-----|password=/;
 
 /** @typedef {{ name: string, file?: string, text: string }} Piece */
 /**
  * @typedef {{ cid: string, name: string, file?: string, state: string, out?: string, stop?: string, error?: string, cost?: number, searches?: number, thinkOnly?: boolean }} Item
- * state: ждёт, готово, ошибка, истёк, отменён, не закончен (pause_turn), отказ (refusal), обрезан (max_tokens)
- * thinkOnly — обрезан без единой строки текста: весь лимит ушёл на размышления модели (t1563)
+ * state (a Russian word in the code): waiting, done, error, expired, canceled, unfinished (pause_turn), refusal, truncated (max_tokens)
+ * thinkOnly means truncated without a single line of text: the whole limit went to the model's thinking (t1563)
  */
 /** @typedef {{ batch: string, ids: string[], status: string, fetched: boolean, expires_at?: string, results_url?: string, error?: string }} Part */
 /**
  * @typedef {{ id: string, name: string, created: number, model: string, maxTokens: number, effort?: string, web: boolean, state: string, canceled?: boolean,
  *   from?: string, kind?: string, auto?: { id: string, stamp: string, worst: number }, lost?: boolean, parts: Part[], items: Item[], cost: number, searches: number, priced: boolean, notified?: boolean, done?: number, error?: string }} Pack
- * state: идёт, отменяется, готово, отменена
- * auto — пачка автоматизации (t2137): её прогон и оценка «в худшем случае»; lost — результаты на сервере удалены, цена неизвестна
+ * state (a Russian word in the code): running, canceling, done, canceled
+ * auto is an automation batch (t2137): its run and its "worst case" estimate; lost means the results were deleted on the server and the price is unknown
  */
 
 const z = (/** @type {number} */ n) => String(n).padStart(2, '0');
@@ -76,19 +76,19 @@ const ymd = (/** @type {number} */ ms) => { const d = new Date(ms); return `${d.
 const stampOf = (/** @type {number} */ ms) => { const d = new Date(ms); return `${ymd(ms)} ${z(d.getHours())}:${z(d.getMinutes())}`; };
 const r8 = (/** @type {number} */ n) => Math.round(n * 1e8) / 1e8;
 
-/** Имя файла списка проекта: имя папки и хэш пути — у двух проектов с одним именем списки разные. @param {string} dir */
+/** The project list file name: folder name plus a path hash, so two projects with the same name get different lists. @param {string} dir */
 function projectKey(dir) {
   const abs = path.resolve(dir);
   const base = path.basename(abs).replace(/[^\w.-]+/g, '_').slice(0, 40) || 'project';
   return `${base}-${crypto.createHash('sha1').update(abs.toLowerCase()).digest('hex').slice(0, 10)}`;
 }
 
-/** Папка плагина в данных Kermach. @param {string} dataDir */
+/** The plugin folder in the Kermach data. @param {string} dataDir */
 const home = (dataDir) => path.join(dataDir, 'plugins-data', 'batch');
 /** @param {string} dataDir @param {string} dir */
 const listFile = (dataDir, dir) => path.join(home(dataDir), `${projectKey(dir)}.json`);
 
-/** Пачки проекта; нет файла — пусто. @param {string} dataDir @param {string} dir @returns {Pack[]} */
+/** The project's batches; empty if there is no file. @param {string} dataDir @param {string} dir @returns {Pack[]} */
 function load(dataDir, dir) {
   try {
     const j = JSON.parse(fs.readFileSync(listFile(dataDir, dir), 'utf8'));
@@ -104,14 +104,14 @@ function save(dataDir, dir, packs) {
   fs.renameSync(`${f}.tmp`, f);
 }
 
-/** Пауза без цикла событий: замок списка держат миллисекунды. @param {number} ms */
-const pause = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch { /* без паузы */ } };
-/** Процесс жив. EPERM — жив, но чужой. @param {number} pid */
+/** A pause without the event loop: the list lock is held for milliseconds. @param {number} ms */
+const pause = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch { /* no pause */ } };
+/** The process is alive. EPERM means alive but foreign. @param {number} pid */
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return /** @type {any} */ (e).code === 'EPERM'; } };
 
 /**
- * Замок списка пачек проекта (t2137): прочитать, изменить, записать — без пауз внутри. Список меняют разные процессы: окно, задача Планировщика,
- * команда kermach batch, прогон автоматизации. Держат миллисекунды; старше 10 с — брошен.
+ * The lock of the project's batch list (t2137): read, change, write, with no pauses inside. Different processes change the list: the window, a Scheduler task,
+ * the kermach batch command, an automation run. It is held for milliseconds; one older than 10 s is abandoned.
  * @template T @param {string} dataDir @param {string} dir @param {() => T} fn @returns {T}
  */
 function withList(dataDir, dir, fn) {
@@ -121,24 +121,24 @@ function withList(dataDir, dir, fn) {
   let fd = -1;
   for (;;) {
     try { fd = fs.openSync(f, 'wx'); break; } catch (e) {
-      // EPERM, EACCES — на Windows так отвечает файл, который другой процесс как раз удаляет.
+      // EPERM, EACCES: on Windows a file answers this way while another process is deleting it.
       if (!['EEXIST', 'EPERM', 'EACCES'].includes(/** @type {any} */ (e).code)) throw e;
-      try { if (Date.now() - fs.statSync(f).mtimeMs > 10000) fs.unlinkSync(f); } catch { /* уже снят */ }
+      try { if (Date.now() - fs.statSync(f).mtimeMs > 10000) fs.unlinkSync(f); } catch { /* already released */ }
       if (Date.now() >= until) throw new Error('список пачек занят другим процессом');
       pause(20);
     }
   }
   try { return fn(); } finally {
-    try { fs.closeSync(fd); } catch { /* закрыт */ }
-    try { fs.unlinkSync(f); } catch { /* снят */ }
+    try { fs.closeSync(fd); } catch { /* closed */ }
+    try { fs.unlinkSync(f); } catch { /* released */ }
   }
 }
 
-/** Опрос старше этого — брошен, даже если номер его процесса занял другой. */
+/** A poll older than this is abandoned, even if another process took its pid. */
 const POLL_STALE_MS = 2 * 60 * 60 * 1000;
 /**
- * Замок опроса проекта (t2137): сервер спрашивает один процесс. Второй ждёт wait мс и уходит ни с чем. Владелец умер — замок снимается.
- * Ответ — снять замок, или null. Это бережёт запросы; «один раз» для цены и уведомления держит запись итога под withList.
+ * The project poll lock (t2137): only one process asks the server. A second one waits wait ms and leaves empty-handed. If the owner died, the lock is released.
+ * The answer is a function that releases the lock, or null. This saves requests; "once" for the price and the notification is held by writing the result under withList.
  * @param {string} dataDir @param {string} dir @param {number} wait @returns {Promise<(() => void) | null>}
  */
 async function pollLock(dataDir, dir, wait) {
@@ -149,23 +149,23 @@ async function pollLock(dataDir, dir, wait) {
   for (;;) {
     try {
       fs.writeFileSync(f, JSON.stringify({ pid: process.pid, token }), { flag: 'wx' });
-      return () => { try { if (JSON.parse(fs.readFileSync(f, 'utf8')).token === token) fs.unlinkSync(f); } catch { /* снят */ } };
+      return () => { try { if (JSON.parse(fs.readFileSync(f, 'utf8')).token === token) fs.unlinkSync(f); } catch { /* released */ } };
     } catch (e) { if (!['EEXIST', 'EPERM', 'EACCES'].includes(/** @type {any} */ (e).code)) throw e; }
     try {
       const age = Date.now() - fs.statSync(f).mtimeMs;
       let pid = 0;
-      try { pid = Number(JSON.parse(fs.readFileSync(f, 'utf8')).pid) || 0; } catch { /* пишется или битый */ }
+      try { pid = Number(JSON.parse(fs.readFileSync(f, 'utf8')).pid) || 0; } catch { /* being written, or corrupt */ }
       if (age > POLL_STALE_MS || (pid ? !alive(pid) : age > 10000)) { fs.unlinkSync(f); continue; }
-    } catch { /* снят другим */ }
+    } catch { /* released by someone else */ }
     if (Date.now() >= until) return null;
     await new Promise((r) => setTimeout(r, 100));
   }
 }
 
-/** Папка результатов пачки. @param {string} dir @param {string} id */
+/** The batch results folder. @param {string} dir @param {string} id */
 const packDir = (dir, id) => path.join(dir, DIR, id);
 
-/** Маска → регулярное выражение по пути с /: ** — любые папки, * и ? — внутри имени. @param {string} mask */
+/** A mask becomes a regular expression over a path with /: ** is any folders, * and ? are within a name. @param {string} mask */
 function maskRe(mask) {
   let s = '';
   const m = mask.replace(/\\/g, '/').replace(/^\.\//, '');
@@ -179,7 +179,7 @@ function maskRe(mask) {
   return new RegExp(`^${s}$`, process.platform === 'win32' ? 'i' : '');
 }
 
-/** Файлы проекта по маскам (через запятую или списком); без * и ? — файл как есть. @param {string} dir @param {string | string[]} masks @returns {string[]} пути от папки проекта с / */
+/** Project files by masks (comma-separated or a list); without * and ? the file is taken as it is. @param {string} dir @param {string | string[]} masks @returns {string[]} paths from the project folder with / */
 function expand(dir, masks) {
   const list = (Array.isArray(masks) ? masks : String(masks || '').split(/[,\n]/)).map((s) => s.trim()).filter(Boolean);
   /** @type {string[]} */
@@ -188,8 +188,8 @@ function expand(dir, masks) {
   for (const m of list.filter((x) => !/[*?]/.test(x))) out.push(m.replace(/\\/g, '/').replace(/^\.\//, ''));
   if (wild.length) {
     const res = wild.map(maskRe);
-    // Обход — от неизменной части маски (src/**/*.js → src), а не от корня проекта: иначе в проекте с большими
-    // папками проб (TERMINALUS, spikes — 70 тыс. файлов) маска упирается в WALK_MAX, хотя сама узкая.
+    // The walk starts from the fixed part of the mask (src/**/*.js gives src), not from the project root: otherwise in a project with large
+    // probe folders (TERMINALUS, spikes: 70 thousand files) the mask hits WALK_MAX even though it is narrow itself.
     const bases = [...new Set(wild.map((m) => {
       const segs = m.replace(/\\/g, '/').replace(/^\.\//, '').split('/');
       const fixed = [];
@@ -215,8 +215,8 @@ function expand(dir, masks) {
 }
 
 /**
- * Куски пачки: файлы по маскам, карты доски, строки. Секретные файлы пропускаются (skipped), их можно отправить только поштучно —
- * списком allowSecret.
+ * Batch pieces: files by masks, board cards, lines. Secret files are skipped (skipped), and they can be sent only one by one,
+ * through the allowSecret list.
  * @param {string} dir
  * @param {{ files?: string | string[], cards?: string[], lines?: string | string[], allowSecret?: string[] }} src
  * @returns {{ pieces: Piece[], skipped: { file: string, why: string }[] }}
@@ -252,7 +252,7 @@ function collect(dir, src) {
 }
 
 /**
- * Причина пропуска (collect пишет по-русски, по ней же сверяет мастер «Пачек») — на языке say: окно «Автоматизации», kermach auto, история прогона (t2141).
+ * The skip reason (collect writes it in Russian, and the "Batches" wizard compares against it too) in the language say: the "Automations" window, kermach auto, the run history (t2141).
  * @param {string} why @param {(key: string, ru: string, vars?: Record<string, any>) => string} say
  */
 function skipWhy(why, say) {
@@ -265,12 +265,12 @@ function skipWhy(why, say) {
   return why;
 }
 
-/** Чтение страниц (t1368): не больше 5 страниц на запрос и 20 000 токенов на страницу — так «худший случай» мастера конечен. */
+/** Page reading (t1368): at most 5 pages per request and 20,000 tokens per page, so the wizard's "worst case" is finite. */
 const FETCH_MAX_USES = 5;
 const FETCH_MAX_TOKENS = 20000;
 /**
- * Инструменты запроса на сервере Anthropic: веб-поиск, чтение страниц и выполнение кода (t1368). Версии без заголовка anthropic-beta
- * (документация web-fetch-tool и code-execution-tool, 02.11.2026). @param {boolean} web @param {boolean} [fetch] @param {boolean} [code]
+ * Request tools on the Anthropic server: web search, page reading and code execution (t1368). Versions without the anthropic-beta header
+ * (the web-fetch-tool and code-execution-tool documentation, 02.11.2026). @param {boolean} web @param {boolean} [fetch] @param {boolean} [code]
  */
 const toolsOf = (web, fetch, code) => {
   const t = [
@@ -281,7 +281,7 @@ const toolsOf = (web, fetch, code) => {
   return t.length ? t : undefined;
 };
 
-/** Усилие пачки: low | medium | high; пусто — по умолчанию low. @param {any} e @returns {string} */
+/** The batch effort: low | medium | high; empty means the default, low. @param {any} e @returns {string} */
 function effortOf(e) {
   const v = String(e === undefined || e === null ? '' : e).trim().toLowerCase();
   if (!v) return EFFORT_DEF;
@@ -290,8 +290,8 @@ function effortOf(e) {
 }
 
 /**
- * Запросы пачки: общее указание — system с меткой кэша на 1 час (пачка идёт дольше 5 минут), кусок — сообщение человека.
- * output_config.effort — глубина размышлений модели (t1563).
+ * Batch requests: the common instruction is a system message with a 1-hour cache mark (a batch runs longer than 5 minutes), and a piece is the human message.
+ * output_config.effort is the model's thinking depth (t1563).
  * @param {Piece[]} pieces @param {{ instruction: string, model?: string, maxTokens?: number, effort?: string, web?: boolean, fetch?: boolean, code?: boolean }} o
  */
 function build(pieces, o) {
@@ -312,7 +312,7 @@ function build(pieces, o) {
   }));
 }
 
-/** Деление на пакеты сервера: по числу и по байтам тела. @param {any[]} reqs @param {{ count?: number, bytes?: number }} [lim] @returns {any[][]} */
+/** Splitting into server packages: by count and by body bytes. @param {any[]} reqs @param {{ count?: number, bytes?: number }} [lim] @returns {any[][]} */
 function split(reqs, lim = {}) {
   const maxN = lim.count || LIMIT_COUNT;
   const maxB = lim.bytes || LIMIT_BYTES;
@@ -331,7 +331,7 @@ function split(reqs, lim = {}) {
   return out;
 }
 
-/** Цены пачки за миллион токенов: вход, выход, чтение кэша, запись кэша на 5 мин и на 1 ч (вдвое дороже входа) — уже со скидкой пачки. @param {string} model */
+/** Batch prices per million tokens: input, output, cache read, cache write for 5 min and for 1 h (twice the input price), already with the batch discount. @param {string} model */
 function rates(model) {
   const p = request.PRICE[/** @type {'claude-haiku-5-5'} */ (model)];
   if (!p) return null;
@@ -340,7 +340,7 @@ function rates(model) {
 }
 
 /**
- * Цена одного ответа по usage: токены по ценам пачки, веб-поиски — отдельно, без скидки.
+ * The price of one answer from usage: tokens at batch prices, web searches separately, without the discount.
  * @param {string} model @param {any} u @returns {{ cost: number, searches: number, priced: boolean, tokens: { in: number, out: number, read: number, write: number } }}
  */
 function priceOf(model, u) {
@@ -357,11 +357,11 @@ function priceOf(model, u) {
   return { cost: r8(tok + searches * SEARCH_USD), searches, priced: !!p, tokens };
 }
 
-/** Номера подтверждения дорогих пачек: номер → сумма «в худшем случае». Живут в процессе 30 минут. */
+/** Confirmation numbers for expensive batches: number to the "worst case" amount. They live in the process for 30 minutes. */
 const confirms = new Map();
 
 /**
- * Токены текста по длине (t1563): плотные куски (base64 и подобное) — по dense знаков на токен, остальное — по chars.
+ * Text tokens by length (t1563): dense pieces (base64 and the like) use dense characters per token, the rest use chars.
  * @param {string} text @param {number} chars @param {number} dense
  */
 function tokensOf(text, chars, dense) {
@@ -372,11 +372,11 @@ function tokensOf(text, chars, dense) {
 }
 
 /**
- * Число запросов и примерная цена до отправки (ТЗ, мастер шаг 4). Токены — по длине текста (tokensOf).
- * worst — каждый ответ во весь max_tokens (размышления входят в него), вход по 2 знака на токен и 100 токенов обёртки на запрос,
- * указание в каждом запросе — запись кэша на 1 ч (вдвое дороже входа), max_uses поисков на запрос.
- * Живая пачка «Ревью Kermach» (t1563): при 3 знаках на токен вход занижен на 28 % (1,04 млн против 1,45 млн токенов) —
- * отсюда $2,10 при худших $2,09; запись кэша там — 519 токенов на всю пачку, около $0,001.
+ * The number of requests and the approximate price before sending (spec, wizard step 4). Tokens come from the text length (tokensOf).
+ * worst means every answer uses the whole max_tokens (thinking counts toward it), input at 2 characters per token plus 100 wrapper tokens per request,
+ * the instruction in each request is a 1 h cache write (twice the input price), and max_uses searches per request.
+ * The live batch "Kermach review" (t1563): at 3 characters per token the input was underestimated by 28% (1.04 million against 1.45 million tokens),
+ * hence $2.10 against the worst case of $2.09; the cache write there was 519 tokens for the whole batch, about $0.001.
  * @param {string} dir @param {any} o
  */
 function estimate(dir, o) {
@@ -390,13 +390,13 @@ function estimate(dir, o) {
   const instrWorst = pieces.length * tokensOf(instrText, CHARS_WORST, 1);
   const p = rates(model);
   const typical = p ? (inTok * p.in + pieces.length * Math.min(maxTokens, TYPICAL_OUT[/** @type {'low'} */ (effort)]) * p.out) / 1e6 : 0;
-  // Чтение страниц (t1368): в худшем случае каждая из FETCH_MAX_USES страниц приходит на вход целиком, FETCH_MAX_TOKENS токенов.
+  // Page reading (t1368): in the worst case each of the FETCH_MAX_USES pages arrives in the input whole, FETCH_MAX_TOKENS tokens.
   const fetchTok = o.fetch ? pieces.length * FETCH_MAX_USES * FETCH_MAX_TOKENS : 0;
   const worst = p ? ((inWorst + fetchTok) * p.in + instrWorst * p.w1h + pieces.length * maxTokens * p.out) / 1e6 + (o.web ? pieces.length * SEARCH_MAX_USES * SEARCH_USD : 0) : 0;
   const threshold = Number(o.threshold) >= 0 && o.threshold !== undefined && o.threshold !== '' ? Number(o.threshold) : THRESHOLD_DEF;
   /** @type {string} */
   let token = '';
-  // Модели нет в таблице цен — цену не знаем, поэтому подтверждение нужно всегда (иначе worst = 0 и порог не сработает никогда).
+  // The model is not in the price table, so we do not know the price and confirmation is always required (otherwise worst = 0 and the threshold never fires).
   if (pieces.length && (worst > threshold || !p)) {
     token = crypto.randomBytes(8).toString('hex');
     confirms.set(token, { worst: r8(worst), model, at: Date.now() });
@@ -405,7 +405,7 @@ function estimate(dir, o) {
     inTokens: inTok, worstInTokens: inWorst + instrWorst, fetchTokens: fetchTok, maxTokens, effort, typical: r8(typical), worst: r8(worst), priced: !!p, model, threshold, needConfirm: !!token, token, skipped, names: pieces.map((x) => x.name) };
 }
 
-/** Дописать .kermach/batch/ в .gitignore проекта, если проект под git и строки нет. @param {string} dir */
+/** Append .kermach/batch/ to the project's .gitignore if the project is under git and the line is missing. @param {string} dir */
 function ignore(dir) {
   const gi = path.join(dir, '.gitignore');
   const hasGit = fs.existsSync(path.join(dir, '.git'));
@@ -418,7 +418,7 @@ function ignore(dir) {
   return true;
 }
 
-/** Имя папки пачки: дата и имя латиницей, кириллицей и цифрами; занято — с номером. @param {string} dir @param {Pack[]} packs @param {string} name @param {number} now */
+/** The batch folder name: the date and the name in Latin letters, Cyrillic letters and digits; if taken, with a number. @param {string} dir @param {Pack[]} packs @param {string} name @param {number} now */
 function newId(dir, packs, name, now) {
   const slug = String(name || 'пачка').trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'пачка';
   const base = `${ymd(now)}-${slug}`;
@@ -429,11 +429,11 @@ function newId(dir, packs, name, now) {
   throw new Error('не нашёл свободное имя пачки');
 }
 
-/** Файл куска в results\: номер впереди — одинаковые имена из разных папок не перезапишут друг друга. @param {Item} it @param {number} i */
+/** A piece file in results\: the number comes first, so equal names from different folders do not overwrite each other. @param {Item} it @param {number} i */
 const outName = (it, i) => `${String(i + 1).padStart(3, '0')}-${it.name.replace(/[\\/]+/g, '__').replace(/[^\p{L}\p{N}._ -]+/gu, '_').slice(0, 80)}.md`;
 
 /**
- * Отправить пачку: запросы → один или несколько пакетов сервера, запись в списке, requests.jsonl в папке пачки.
+ * Send a batch: the requests become one or more server packages, an entry in the list, and requests.jsonl in the batch folder.
  * @param {string} dir @param {string} dataDir
  * @param {{ name: string, instruction?: string, model?: string, maxTokens?: number, effort?: string, web?: boolean, files?: any, cards?: string[], lines?: any, allowSecret?: string[],
  *   threshold?: number, confirm?: string, requests?: any[], items?: { name: string, file?: string }[], from?: string, kind?: string, limits?: { count?: number, bytes?: number }, auto?: { id: string, stamp: string, worst: number } }} o
@@ -486,52 +486,52 @@ async function send(dir, dataDir, o, env = {}) {
       parts.push({ batch: String(b.id), ids: ch.map((r) => r.custom_id), status: String(b.processing_status || 'in_progress'), fetched: false, ...(b.expires_at ? { expires_at: String(b.expires_at) } : {}) });
     }
   } catch (e) {
-    // Часть пакетов ушла — пачка в списке с тем, что ушло, остальное помечено ошибкой: деньги за ушедшее не теряются из виду.
+    // Some packages went out: the batch is in the list with what went out, and the rest is marked as an error, so money for what went out is not lost from view.
     if (!parts.length) {
-      try { fs.rmSync(pd, { recursive: true, force: true }); } catch { /* пусть лежит */ }
-      // Ушёл ли первый пакет (t2134): сервер ответил ошибкой или соединения не было — точно нет; иначе (связь оборвалась, ответ не прочитан) —
-      // неизвестно, сервер мог принять пачку. Пачка по расписанию по этой метке не повторяет срок.
+      try { fs.rmSync(pd, { recursive: true, force: true }); } catch { /* let it stay */ }
+      // Whether the first package went out (t2134): if the server answered with an error or there was no connection, it did not; otherwise (the link broke, the answer was not read)
+      // it is unknown, and the server may have accepted the batch. A scheduled batch does not repeat its slot because of this mark.
       throw posted(e, !notSent(e));
     }
     const sent = new Set(parts.flatMap((p) => p.ids));
     for (const it of items) if (!sent.has(it.cid)) { it.state = 'ошибка'; it.error = `не отправлено: ${e instanceof Error ? e.message : e}`; }
     pack.error = `отправлено ${parts.length} из ${chunks.length} пакетов: ${e instanceof Error ? e.message : e}`;
   }
-  // Пакеты на сервере уже есть: сбой записи списка — тоже «ушло» (t2134).
+  // The packages are already on the server: a failure to write the list also counts as "went out" (t2134).
   try {
-    // Список перечитывается под замком (t2137): пока шла отправка, его мог изменить опрос другого процесса.
+    // The list is re-read under the lock (t2137): while sending ran, another process's poll could have changed it.
     withList(dataDir, dir, () => { const list = load(dataDir, dir); list.push(pack); save(dataDir, dir, list); });
     writeSummary(dir, pack);
   } catch (e) { throw posted(e, true); }
   return { ...pack, skipped };
 }
 
-/** Коды сети, при которых запрос до сервера не дошёл: соединение не установлено. */
+/** Network codes meaning the request did not reach the server: the connection was not established. */
 const NO_LINK = ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'ENETUNREACH', 'EHOSTUNREACH'];
 /**
- * Отправки точно не было (t2134): сервер ответил ошибкой (request.call: «API 401: …») или соединение не установилось.
- * Обрыв связи, срок ожидания, нечитаемый ответ — не «точно»: сервер мог пачку принять. @param {any} e
+ * Sending certainly did not happen (t2134): the server answered with an error (request.call: "API 401: ...") or the connection was not established.
+ * A broken link, a timeout, an unreadable answer are not "certain": the server may have accepted the batch. @param {any} e
  */
 function notSent(e) {
   if (e instanceof Error && /^API \d{3}:/.test(e.message)) return true;
   const c = e && e.cause;
   return !!(c && (NO_LINK.includes(c.code) || (c.errors && [...c.errors].some((/** @type {any} */ x) => x && NO_LINK.includes(x.code)))));
 }
-/** Ошибка с меткой batchPosted: true — пакет мог уйти на сервер (t2134). @param {any} e @param {boolean} maybe */
+/** An error with the mark batchPosted: true: the package could have gone to the server (t2134). @param {any} e @param {boolean} maybe */
 function posted(e, maybe) {
   const err = e instanceof Error ? e : new Error(String(e));
   if (maybe) /** @type {any} */ (err).batchPosted = true;
   return err;
 }
 
-/** Строка обрезанного ответа без текста (t1563): в results и итог.md. */
+/** The line for a truncated answer without text (t1563): in results and in the summary file. */
 const THINK_ONLY = 'Ответа нет: весь лимит ушёл на размышления модели — повторите с большим max_tokens или усилием low';
 
-/** Текст ответа и что с ним. @param {any} msg */
+/** The answer text and what happened to it. @param {any} msg */
 const textOf = (msg) => (Array.isArray(msg && msg.content) ? msg.content : []).filter((/** @type {any} */ c) => c && c.type === 'text').map((/** @type {any} */ c) => c.text).join('\n\n').trim();
 
 /**
- * Разобрать строку результата сервера в кусок пачки и файл results\.
+ * Parse a server result line into a batch piece and a file in results\.
  * @param {string} dir @param {Pack} pack @param {any} row
  */
 function take(dir, pack, row) {
@@ -547,7 +547,7 @@ function take(dir, pack, row) {
     it.stop = String(msg.stop_reason || '');
     it.state = it.stop === 'pause_turn' ? 'не закончен' : it.stop === 'refusal' ? 'отказ' : it.stop === 'max_tokens' ? 'обрезан' : 'готово';
     const text = textOf(msg);
-    // Claude 5 размышляет всегда, размышления входят в max_tokens: ответ без text-блока — весь лимит ушёл на них (t1563).
+    // Claude 5 always thinks and thinking counts toward max_tokens: an answer without a text block means the whole limit went to thinking (t1563).
     if (it.state === 'обрезан' && !text) it.thinkOnly = true; else delete it.thinkOnly;
     const think = Number(msg.usage && msg.usage.output_tokens_details && msg.usage.output_tokens_details.thinking_tokens) || 0;
     const note = it.state === 'не закончен' ? '\n\n> Модель не закончила (pause_turn): «Дослать незаконченные» отправит продолжение.\n'
@@ -564,7 +564,7 @@ function take(dir, pack, row) {
   else { it.state = 'ошибка'; it.error = `неизвестный итог ${r.type}`; }
 }
 
-/** Сводка пачки: сколько чего. @param {Pack} p */
+/** The batch summary: how many of each. @param {Pack} p */
 function counts(p) {
   /** @type {Record<string, number>} */
   const c = {};
@@ -572,7 +572,7 @@ function counts(p) {
   return c;
 }
 
-/** итог.md пачки. @param {string} dir @param {Pack} p */
+/** The batch summary file (the Russian-named summary .md). @param {string} dir @param {Pack} p */
 function writeSummary(dir, p) {
   const c = counts(p);
   const usd = (/** @type {number} */ n) => `$${n.toFixed(n >= 0.1 || n === 0 ? 2 : 6).replace(/0+$/, '').replace(/\.$/, '.00')}`;
@@ -596,14 +596,14 @@ function writeSummary(dir, p) {
   fs.writeFileSync(path.join(packDir(dir, p.id), 'итог.md'), `${lines.join('\n')}\n`);
 }
 
-/** Есть ли уже строка расхода этой пачки (обрыв между записью строки и списка). @param {string} file @param {number} from @param {(r: any) => boolean} same */
+/** Whether this batch already has a spending line (a break between writing the line and the list). @param {string} file @param {number} from @param {(r: any) => boolean} same */
 const written = (file, from, same) => require('../automations/spend').rowsSince(file, from).some(same);
 
 /**
- * Строка расхода пачки: spend.jsonl плагина и журнал «Кредитов». Зовётся под замком списка. Строка этой пачки уже есть — второй нет.
- * Пачка автоматизации (t2137): строка того же прогона (automation, stamp) — она заменяет строку с оценкой в месячном лимите (spend.monthOf),
- * пишется и при цене 0 (резерв возвращается). Цена неполная — unpriced и остаток оценки: лимит держит «в худшем случае». Не записалась —
- * исключение: пачка останется открытой, повторит следующий опрос.
+ * The batch spending line: the plugin's spend.jsonl and the "Credits" journal. Called under the list lock. If this batch already has a line, no second one is written.
+ * An automation batch (t2137): the line of the same run (automation, stamp) replaces the estimate line in the monthly limit (spend.monthOf),
+ * and is written even at price 0 (the reserve is returned). If the price is incomplete: unpriced and the rest of the estimate, so the limit holds the "worst case". If it was not written,
+ * an exception: the batch stays open and the next poll repeats it.
  * @param {string} dataDir @param {string} dir @param {Pack} p @param {number} now
  */
 function spend(dataDir, dir, p, now) {
@@ -617,7 +617,7 @@ function spend(dataDir, dir, p, now) {
     const f = path.join(home(dataDir), 'spend.jsonl');
     fs.mkdirSync(home(dataDir), { recursive: true });
     if (!written(f, since, (r) => r.pack === p.id && r.project === proj)) fs.appendFileSync(f, `${JSON.stringify(row)}\n`);
-  } catch { /* журнал — не главное */ }
+  } catch { /* the journal is secondary */ }
   if (!(p.cost > 0) && !p.auto) return;
   try {
     const f = path.join(dataDir, 'credits', 'journal.jsonl');
@@ -630,14 +630,14 @@ function spend(dataDir, dir, p, now) {
 }
 
 /**
- * Результатов на сервере больше нет (t2137): пакет в архиве, или сервер отвечает 404 / не даёт адреса после 29 дней. Молодая пачка с 404 — не конец:
- * так отвечает и чужой ключ (сменили рабочее пространство) — спросим позже. Через 30 дней — конец при любой причине.
+ * The results are no longer on the server (t2137): the package is archived, or the server answers 404 / gives no address after 29 days. A young batch with 404 is not the end:
+ * a foreign key (the workspace was changed) answers this way too, so we ask later. After 30 days it is the end for any reason.
  * @param {Pack} p @param {any} b @param {string} msg @param {number} now
  */
 const gone = (p, b, msg, now) => !!(b && b.archived_at) || (now - p.created > KEEP_DAYS * DAY && (/^API (404|410):/.test(msg) || !!(b && b.processing_status === 'ended' && !b.results_url)))
   || now - p.created > (KEEP_DAYS + 1) * DAY;
 
-/** Пакет без результатов: куски — ошибка, цена неизвестна. @param {Pack} p @param {Part} part */
+/** A package without results: its pieces are errors and the price is unknown. @param {Pack} p @param {Part} part */
 function lose(p, part) {
   const ids = new Set(part.ids);
   for (const it of p.items) if (ids.has(it.cid) && it.state === 'ждёт') { it.state = 'ошибка'; it.error = 'результаты удалены сервером (хранятся 29 дней)'; }
@@ -649,13 +649,13 @@ function lose(p, part) {
 }
 
 /**
- * Опрос: у каждой идущей пачки спросить пакеты сервера, законченные — скачать, разобрать, итог, расход, уведомление один раз.
- * Ключ берётся, только если есть что спрашивать.
- * t2137: опрашивают разные процессы (окно, задача Планировщика, kermach batch). Сервер спрашивает один (pollLock); итог пачки записывает тот,
- * кто под замком списка застал её открытой, — остальные её не трогают. Уведомление о пачке автоматизации показывает не опрос, а run.settleBatches.
+ * Polling: for each running batch ask the server packages; for finished ones download, parse, write the summary, the spending and one notification.
+ * The key is taken only if there is something to ask about.
+ * t2137: different processes poll (the window, a Scheduler task, kermach batch). Only one asks the server (pollLock); the batch result is written by the one
+ * that found it open under the list lock, and the others leave it alone. The notification about an automation batch is shown not by polling but by run.settleBatches.
  * @param {string} dir @param {string} dataDir
  * @param {{ now?: number, key?: string, wait?: number, only?: (p: Pack) => boolean, notify?: (p: Pack, text: string) => void, log?: (m: string) => void }} [o]
- * only — какие пачки спрашивать; wait — сколько ждать чужой опрос, мс
+ * only is which batches to ask about; wait is how long to wait for another process's poll, ms
  * @returns {Promise<{ checked: number, finished: string[], errors: string[], busy?: boolean }>}
  */
 async function poll(dir, dataDir, o = {}) {
@@ -666,19 +666,19 @@ async function poll(dir, dataDir, o = {}) {
     if (!free) return { ...out, busy: true };
     try { await pollOpen(dir, dataDir, o, out, isOpen); } finally { free(); }
   }
-  // Окно проекта: итог пачек автоматизаций — в историю и уведомлением (t2137). Без окна это делает задача Планировщика.
+  // The project window: the result of automation batches goes into the history and a notification (t2137). Without a window a Scheduler task does this.
   if (o.notify) {
     try { await require('../automations/run').settleBatches({ dataDir, project: dir, log: o.log || (() => {}) }); } catch (e) { out.errors.push(`итог пачки автоматизации: ${e instanceof Error ? e.message : e}`); }
   }
   return out;
 }
 
-/** Сам опрос под замком. @param {string} dir @param {string} dataDir @param {any} o @param {{ checked: number, finished: string[], errors: string[] }} out @param {(p: Pack) => boolean} isOpen */
+/** The poll itself under the lock. @param {string} dir @param {string} dataDir @param {any} o @param {{ checked: number, finished: string[], errors: string[] }} out @param {(p: Pack) => boolean} isOpen */
 async function pollOpen(dir, dataDir, o, out, isOpen) {
   let open = load(dataDir, dir).filter(isOpen);
   if (!open.length) return;
   const now = o.now || Date.now();
-  // Ключа нет — не конец: спросим позже. Но срок хранения прошёл (t2137; обычная — t2141) — пачка закрывается и без ключа.
+  // No key is not the end: we ask later. But once the retention period has passed (t2137; the ordinary one, t2141) the batch is closed even without a key.
   let key = o.key || '';
   let keyErr = '';
   if (!key) {
@@ -719,7 +719,7 @@ async function pollOpen(dir, dataDir, o, out, isOpen) {
     }
     const ended = p.parts.every((x) => x.fetched);
     if (p.auto && ended) {
-      // Строки куска нет или она не разобрана — за него могли взять деньги: цена неполная, оценка остаётся в лимите.
+      // The piece has no line or it was not parsed, so money could have been charged for it: the price is incomplete and the estimate stays in the limit.
       for (const it of p.items) if (it.state === 'ждёт') { it.state = 'ошибка'; it.error = 'сервер не прислал результат этого запроса'; p.priced = false; }
     }
     p.cost = r8(p.items.reduce((a, it) => a + (it.cost || 0), 0));
@@ -727,7 +727,7 @@ async function pollOpen(dir, dataDir, o, out, isOpen) {
     const won = withList(dataDir, dir, () => {
       const packs = load(dataDir, dir);
       const i = packs.findIndex((x) => x.id === p.id);
-      // Пока шла сеть, пачку закончил другой процесс или её убрали — наш итог лишний.
+      // While the network ran, another process finished the batch or it was removed, so our result is redundant.
       if (i < 0 || !(packs[i].state === 'идёт' || packs[i].state === 'отменяется')) return false;
       if (packs[i].canceled) { p.canceled = true; p.state = 'отменяется'; }
       if (ended) {
@@ -745,7 +745,7 @@ async function pollOpen(dir, dataDir, o, out, isOpen) {
     if (!ended) continue;
     out.finished.push(p.id);
     const c = counts(p);
-    // Удачные — только «готово»: обрезанный ответ (кончился max_tokens, бывает и на размышлении модели) — не готовый (живой прогон t1367).
+    // Only successful ones count as "done": a truncated answer (max_tokens ran out, possibly during the model's thinking) is not done (live run t1367).
     const ok = c['готово'] || 0;
     const rest = Object.entries(c).filter(([k]) => k !== 'готово').map(([k, v]) => `${k} ${v}`).join(', ');
     const text = p.lost ? `Пачка «${p.name}»: результаты удалены сервером (хранятся ${KEEP_DAYS} дней), цена неизвестна; получено ${ok} из ${p.items.length}`
@@ -756,14 +756,14 @@ async function pollOpen(dir, dataDir, o, out, isOpen) {
   }
 }
 
-/** Пачка по номеру. @param {Pack[]} packs @param {string} id */
+/** A batch by id. @param {Pack[]} packs @param {string} id */
 function find(packs, id) {
   const p = packs.find((x) => x.id === id);
   if (!p) throw new Error(`нет пачки «${id}»`);
   return p;
 }
 
-/** Отменить: пакеты, которые ещё идут, — cancel на сервере; готовые ответы скачает следующий опрос. @param {string} dir @param {string} dataDir @param {string} id @param {{ key?: string }} [o] */
+/** Cancel: packages still running get cancel on the server; the next poll downloads the ready answers. @param {string} dir @param {string} dataDir @param {string} id @param {{ key?: string }} [o] */
 async function cancel(dir, dataDir, id, o = {}) {
   const packs = load(dataDir, dir);
   const p = find(packs, id);
@@ -776,7 +776,7 @@ async function cancel(dir, dataDir, id, o = {}) {
     part.status = String((b && b.processing_status) || 'canceling');
     n++;
   }
-  // Опрос другого процесса мог за это время закончить пачку (t2137) — её итог не затираем.
+  // Meanwhile another process's poll could have finished the batch (t2137), so we do not overwrite its result.
   const now = withList(dataDir, dir, () => {
     const list = load(dataDir, dir);
     const q = find(list, id);
@@ -791,26 +791,26 @@ async function cancel(dir, dataDir, id, o = {}) {
   return { id, canceled: n };
 }
 
-/** Строки JSONL файла по custom_id (последняя побеждает). @param {string} file */
+/** The lines of a JSONL file by custom_id (the last one wins). @param {string} file */
 function byCid(file) {
   /** @type {Map<string, any>} */
   const m = new Map();
   let text = '';
   try { text = fs.readFileSync(file, 'utf8'); } catch { return m; }
-  for (const l of text.split('\n')) { if (!l.trim()) continue; try { const r = JSON.parse(l); if (r && r.custom_id) m.set(r.custom_id, r); } catch { /* битая строка */ } }
+  for (const l of text.split('\n')) { if (!l.trim()) continue; try { const r = JSON.parse(l); if (r && r.custom_id) m.set(r.custom_id, r); } catch { /* a corrupt line */ } }
   return m;
 }
 
-/** Какие куски берёт повтор; truncated — обрезанные (max_tokens), с большим лимитом (t1563). */
+/** Which pieces a repeat takes; truncated means the truncated ones (max_tokens), with a larger limit (t1563). */
 const AGAIN = { errored: ['ошибка'], expired: ['истёк', 'отменён'], paused: ['не закончен'], truncated: ['обрезан'] };
-/** Повтор обрезанных без своего лимита — вдвое больше прежнего, не меньше MAX_TOKENS_DEF и не больше AGAIN_MAX. */
+/** A repeat of truncated pieces without its own limit uses twice the previous one, at least MAX_TOKENS_DEF and at most AGAIN_MAX. */
 const AGAIN_MAX = 64000;
 
 /**
- * Новая пачка из кусков прежней: errored — ошибочные, expired — истёкшие и отменённые (те же запросы), paused — продолжение pause_turn:
- * тот же запрос плюс неизменный частичный ответ модели (документация, «Server tools and the agentic loop»); truncated — обрезанные
- * заново с лимитом opt.maxTokens (по умолчанию вдвое больше прежнего) и усилием opt.effort (по умолчанию прежнее, у старых пачек — low).
- * Отказы не повторяются.
+ * A new batch from pieces of the previous one: errored are the erroneous ones, expired are the expired and canceled ones (the same requests), paused is a pause_turn continuation:
+ * the same request plus the unchanged partial model answer (documentation, "Server tools and the agentic loop"); truncated are the truncated ones
+ * again with the limit opt.maxTokens (by default twice the previous one) and the effort opt.effort (by default the previous one, low for old batches).
+ * Refusals are not repeated.
  * @param {string} dir @param {string} dataDir @param {string} id @param {'errored'|'expired'|'paused'|'truncated'} what @param {{ key?: string, now?: number }} [env]
  * @param {{ maxTokens?: any, effort?: string }} [opt]
  */
@@ -834,7 +834,7 @@ async function again(dir, dataDir, id, what, env = {}, opt = {}) {
     if (what === 'truncated') {
       const old = Number(params.max_tokens) || MAX_TOKENS_DEF;
       params.max_tokens = mt || Math.min(AGAIN_MAX, Math.max(MAX_TOKENS_DEF, old * 2));
-      // Старые пачки (до t1563) ушли без output_config — у Sonnet 5.5 это high; повтор — low, если не сказано иначе.
+      // Old batches (before t1563) went without output_config, which for Sonnet 5.5 means high; a repeat uses low unless told otherwise.
       params.output_config = { ...(params.output_config || {}), effort: eff || (params.output_config && params.output_config.effort) || EFFORT_DEF };
     } else {
       if (mt) params.max_tokens = mt;
@@ -851,7 +851,7 @@ async function again(dir, dataDir, id, what, env = {}, opt = {}) {
   return send(dir, dataDir, { name: `${p.name} · ${kind}`, requests: out, items: its.map((it) => ({ name: it.name, ...(it.file ? { file: it.file } : {}) })), from: p.id, kind }, env);
 }
 
-/** Убрать пачку из списка (папка результатов остаётся). Идущую — нельзя. @param {string} dir @param {string} dataDir @param {string} id */
+/** Remove a batch from the list (the results folder stays). A running one cannot be removed. @param {string} dir @param {string} dataDir @param {string} id */
 function remove(dir, dataDir, id) {
   withList(dataDir, dir, () => {
     const packs = load(dataDir, dir);
@@ -862,7 +862,7 @@ function remove(dir, dataDir, id) {
   return { id, folder: packDir(dir, id) };
 }
 
-/** Пачки для окна: сводка, сроки, какие кнопки. @param {string} dir @param {string} dataDir @param {number} [now] */
+/** Batches for the window: the summary, the deadlines, which buttons. @param {string} dir @param {string} dataDir @param {number} [now] */
 function view(dir, dataDir, now = Date.now()) {
   return load(dataDir, dir).slice().reverse().map((p) => {
     const c = counts(p);
@@ -881,7 +881,7 @@ function view(dir, dataDir, now = Date.now()) {
   });
 }
 
-/** итог.md пачки текстом. @param {string} dir @param {string} id */
+/** The batch summary file as text. @param {string} dir @param {string} id */
 function summary(dir, id) {
   if (!/^[\p{L}\p{N}-]{1,80}$/u.test(String(id || ''))) throw new Error(`нет пачки «${id}»`);
   try { return fs.readFileSync(path.join(packDir(dir, id), 'итог.md'), 'utf8'); } catch { return ''; }

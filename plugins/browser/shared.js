@@ -1,20 +1,20 @@
 // @ts-check
-// Общий вход на сайты для отмеченных проектов (t1995, вариант 1 Ростислава 18.11): вошёл в одном отмеченном проекте — вход есть во всех отмеченных.
-// Хранилище одно, а не копия: сайт видит один вход, смена ключа входа сайтом его не ломает (проба spikes/t1995-cookies, probe-result.txt:14).
-// Два общих хранилища, как у проекта: обычное и «только для меня» (t885). Вход из вкладок «только для меня» в обычные вкладки не попадает.
-// Отметка — файл tabs\<проект>.shared.json в папке данных программы, как разрешения агенту (perms.js): не в .kermach проекта,
-// куда агент пишет сам. Меняет её только окно проекта (main.js, browser:shared-set, меню «⋯» на панели вкладки); у команды kermach browser
-// (cli.js) ни чтения, ни записи отметки и куки нет.
-// Включили — куки своего хранилища проекта переносятся в общее разово (carry): вход, который уже был в проекте, не пропадает из вида.
-// Сайт, который в общем хранилище уже есть, не переносится: иначе два входа смешались бы (probe-result.txt:16-17).
-// Выключили — проект снова на своём хранилище; входы, сделанные в общем, в нём не появляются.
+// Shared site login for marked projects (t1995, option 1 of Rostislav, 18.11): log in once in one marked project and you are logged in in all of them.
+// There is one store, not a copy: the site sees a single login, and the site rotating its login key does not break it (probe spikes/t1995-cookies, probe-result.txt:14).
+// Two shared stores, as a project has: the normal one and "only for me" (t885). A login from "only for me" tabs never reaches normal tabs.
+// The mark is the file tabs\<project>.shared.json in the app data folder, like the agent permissions (perms.js): not in the project's .kermach,
+// where the agent writes itself. Only the project window changes it (main.js, browser:shared-set, the "⋯" menu on the tab panel); the kermach browser command
+// (cli.js) can neither read nor write the mark or the cookies.
+// When turned on, the cookies of the project's own store are copied once into the shared one (carry), so a login the project already had does not disappear.
+// A site already in the shared store is not copied: two logins would mix (probe-result.txt:16-17).
+// When turned off, the project is back on its own store; logins made in the shared one do not appear in it.
 
 const fs = require('fs');
 const path = require('path');
 
-/** Номер проекта — 12 знаков sha1 (projects.js, projectId): со словом shared хранилище проекта не совпадёт. */
+/** A project id is 12 sha1 characters (projects.js, projectId), so a project's store can never equal the word "shared". */
 const SHARED = 'persist:browser-shared';
-/** Окно строит хранилище «только для меня» суффиксом -human (window.js, attach): у общего тот же суффикс. */
+/** The window builds the "only for me" store with the suffix -human (window.js, attach); the shared one uses the same suffix. */
 const SHARED_HUMAN = `${SHARED}-human`;
 
 /**
@@ -23,7 +23,7 @@ const SHARED_HUMAN = `${SHARED}-human`;
 
 /** @type {Ctx | null} */
 let ctx = null;
-/** Прочитанные файлы: номер проекта → отмечен. @type {Map<string, boolean>} */
+/** Files already read: project id to marked. @type {Map<string, boolean>} */
 const cache = new Map();
 
 /** @param {Ctx} c */
@@ -32,7 +32,7 @@ function init(c) { if (!ctx) ctx = c; }
 /** @param {string} id */
 const fileOf = (id) => path.join(/** @type {Ctx} */ (ctx).dataDir, 'tabs', `${id}.shared.json`);
 
-/** Проект отмечен. Файла нет или он испорчен — нет; испорченный откладывается рядом. @param {string} id @returns {boolean} */
+/** Whether the project is marked. A missing or corrupt file means no; a corrupt file is moved aside. @param {string} id @returns {boolean} */
 function on(id) {
   const had = cache.get(id);
   if (had !== undefined) return had;
@@ -54,7 +54,7 @@ function on(id) {
   return v;
 }
 
-/** Записать отметку целиком через временный файл. @param {string} id @param {boolean} v @returns {boolean} */
+/** Write the mark whole through a temporary file. @param {string} id @param {boolean} v @returns {boolean} */
 function set(id, v) {
   const c = /** @type {Ctx} */ (ctx);
   const was = on(id);
@@ -69,17 +69,17 @@ function set(id, v) {
   return v;
 }
 
-/** Обычное хранилище проекта: общее, если проект отмечен. @param {string} id */
+/** The project's normal store: the shared one if the project is marked. @param {string} id */
 const partitionOf = (id) => (on(id) ? SHARED : `persist:browser-${id}`);
-/** Хранилище вкладок «только для меня» (t885): общее «только для меня», если проект отмечен. @param {string} id */
+/** Store of the "only for me" tabs (t885): the shared "only for me" store if the project is marked. @param {string} id */
 const humanPartitionOf = (id) => (on(id) ? SHARED_HUMAN : `persist:browser-${id}-human`);
-/** Свои хранилища проекта — откуда переносится вход при включении. @param {string} id */
+/** The project's own stores: where the login is copied from when the mark is turned on. @param {string} id */
 const ownOf = (id) => ({ part: `persist:browser-${id}`, human: `persist:browser-${id}-human` });
 
 /**
- * Сайт куки для сравнения «есть ли сайт в общем хранилище»: два последних слова домена (accounts.google.com и .google.com — google.com),
- * адрес IP и имя из одного-двух слов — целиком. Для доменов вроде example.co.uk берётся co.uk — такие сайты не переносятся, если в общем
- * уже есть любой сайт на co.uk: лишний пропуск, а не смесь входов.
+ * The site of a cookie, for the check "is this site already in the shared store": the last two labels of the domain (accounts.google.com and .google.com give google.com);
+ * an IP address and a name of one or two labels are kept whole. For domains like example.co.uk this gives co.uk, so such sites are not copied if the shared store
+ * already has any site under co.uk: an extra skip, not a mix of logins.
  * @param {string} domain
  */
 function siteOf(domain) {
@@ -89,8 +89,8 @@ function siteOf(domain) {
 }
 
 /**
- * Разово перенести куки из хранилища в хранилище (t1995). Отбор по сайту — своим кодом: cookies.get({ domain }) теряет куки поддоменов
- * «только для хоста» (probe-result.txt:18). Куки только своего хоста ставятся без domain, иначе станут куки всего домена (probe.js:59).
+ * Copy cookies once from one store to another (t1995). Selection by site is done in our own code: cookies.get({ domain }) misses the cookies of subdomains
+ * that are "host only" (probe-result.txt:18). Host-only cookies are set without domain, otherwise they would become cookies of the whole domain (probe.js:59).
  * @param {import('electron').Session} from @param {import('electron').Session} to
  * @returns {Promise<{ cookies: number, sites: number, skipped: number, failed: number }>}
  */
