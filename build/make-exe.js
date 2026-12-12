@@ -80,7 +80,7 @@ const leadsTo = (lnk, exe) => fs.existsSync(lnk) && samePath(target(lnk).split('
 /** Creates a shortcut to Kermach.exe, or re-points an existing one. */
 const writeLnk = (lnk) => ps(`$l = (New-Object -ComObject WScript.Shell).CreateShortcut(${q(lnk)}); $l.TargetPath = ${q(NEW)}; $l.WorkingDirectory = ${q(APP)}; `
   + `$l.IconLocation = ${q(`${NEW},0`)}; $l.Description = ${q(`${NAME} — терминалы с Claude Code`)}; $l.Save()`);
-/** Processes started from the file f (the list is only read): the pid and whether it is the daemon — the daemon has daemon\daemon.js in its command line (src\daemon\client.js). */
+/** Processes started from the file f (the list is only read): the pid and whether it is the daemon — the test is daemon\daemon.js in the command line, the legacy daemon (up to 1.0.9); the daemon of today, dist\daemon-next.cjs, does not match it. */
 const running = (f) => ps(`Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -eq ${q(f)} } | ForEach-Object { [string]$_.ProcessId + '|' + $_.CommandLine }`)
   .split(/\r?\n/).filter(Boolean).map((l) => ({ pid: l.split('|')[0], daemon: /[\\/]daemon[\\/]daemon\.js/i.test(l) }));
 /** Names of the Task Scheduler tasks in the \TERMINALUS\ folder that run the exe. null — the Scheduler did not answer. Read only (/Query). */
