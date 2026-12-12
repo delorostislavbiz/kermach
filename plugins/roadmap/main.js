@@ -674,11 +674,11 @@ function ownDir(project, sub, what) {
  */
 function longPrompt(project, ref, text, subj = { title: `Промпт карты ${ref}`, it: 'Он' }) {
   const dir = ownDir(project, LONG_DIR, 'длинные промпты карт «Роадмапа»');
-  // Через временный файл: rename заменяет саму ссылку на месте файла, а не файл, куда она ведёт.
-  // Временный — только новый (wx): жёсткая ссылка на его имени увела бы запись за пределы проекта (t562). Имя занято (ссылка, остаток от сбоя) — убираем само имя, файл по ссылке цел.
+  // Through a temporary file: rename replaces the link itself in place of the file, not the file it points to.
+  // The temporary one is only new (wx): a hard link under its name would carry the write outside the project (t562). If the name is taken (a link, a leftover of a failure), we remove the name itself, the file behind the link stays whole.
   const file = path.join(dir, `${ref}.md`);
   const tmp = path.join(dir, `.${ref}.${process.pid}.tmp`);
-  // С меткой кодировки UTF-8 (BOM, t1755): Codex на Windows читает файл Get-Content в PowerShell 5.1, без BOM — кодировкой 1251 (как выжимка передачи, t1749).
+  // With a UTF-8 encoding mark (BOM, t1755): Codex on Windows reads the file with Get-Content in PowerShell 5.1, and without BOM it uses encoding 1251 (like the handoff digest, t1749).
   const fresh = () => fs.writeFileSync(tmp, `\uFEFF${text}`, { flag: 'wx' });
   try {
     try { fresh(); } catch (e) { if (!e || /** @type {any} */ (e).code !== 'EEXIST') throw e; fs.unlinkSync(tmp); fresh(); }
@@ -692,42 +692,42 @@ function longPrompt(project, ref, text, subj = { title: `Промпт карты
 }
 
 /**
- * sync всех живых экземпляров (t729): предел maxRuns один на программу, подняли его в одном окне — ждущие места карты других проектов
- * стартуют сразу. Мост держит один модуль, пока жив хоть один экземпляр плагина (plugin-bridge.js forget), поэтому список общий.
+ * sync of all live instances (t729): the maxRuns limit is one per program; raised in one window, the cards of other projects waiting for a slot
+ * start at once. The bridge keeps one module while at least one plugin instance is alive (plugin-bridge.js forget), so the list is shared.
  * @type {Set<() => Promise<void>>}
  */
 const live = new Set();
 
-/** Мешки ctx.settings с ключом «путь проекта» (t1196, d210, d218): запуски, счёт попыток, вкладки составления и новой карты, открытость панели, проверка роадмапа (t1438), проверка фаз (t1439), цена проверяющего и положение карт (t1990). */
+/** The ctx.settings bags keyed by "project path" (t1196, d210, d218): launches, attempt count, compose and new-card tabs, whether the panel is open, the roadmap check (t1438), the phase check (t1439), the checker cost and card placement (t1990). */
 const BY_PROJECT = ['runs', 'past', 'compose', 'newcard', 'orch', 'openIn', 'review', 'phaseReview', 'solo', 'gradeCost', 'stalls'];
 
-/** Задание свежего проверяющего роадмапа (t1438): шаблон review-roadmap.md, своя копия — в папке данных плагина, как compose.md. */
+/** The task of the fresh roadmap checker (t1438): the review-roadmap.md template, an own copy is in the plugin data folder, like compose.md. */
 const REVIEW = 'review-roadmap.md';
 /**
- * Своя русская копия задания на доске другого языка (t1451, как prompt.js у промпта карты, d587): берётся она — правка человека, — а окно предупреждает.
+ * An own Russian copy of the task on a board of another language (t1451, like prompt.js for the card prompt, d587): it is taken (a person edit) and the window warns.
  * @param {{ file: string, ownRu?: string }} tf
  */
 const ownRuWarn = (tf) => `своя копия ${tf.file} — русская, а доска на другом языке: взята она, агент получит русский текст. Нужен перевод — положите рядом копию ${path.basename(tf.ownRu || '')} (образец — ${tf.ownRu})`;
-/** Кругов проверки роадмапа: серьёзные замечания — построитель правит, второй круг; что осталось после него — человеку. */
+/** Rounds of the roadmap check: serious remarks are fixed by the builder, a second round; what is left after it goes to a person. */
 const REVIEW_ROUNDS = 2;
-/** Усилие проверяющего роадмапа: opus читает всю доску и обзор, а не одну карту — 20 минут по grader.timeoutOf. */
+/** The roadmap checker effort: opus reads the whole board and the overview, not one card: 20 minutes by grader.timeoutOf. */
 const REVIEW_EFFORT = 'высокое';
-/** Начало отказа start, пока идёт проверка роадмапа: по нему построитель (compose.md, шаг 6) отличает её от ошибки. */
+/** The start of the start refusal while the roadmap check runs: by it the builder (compose.md, step 6) tells it from an error. */
 const REVIEW_BUSY = 'проверка роадмапа идёт';
-/** Начало строки итога во вкладке построителя (compose.md, шаг 6). */
+/** The start of the result line in the builder tab (compose.md, step 6). */
 const REVIEW_HEAD = '[Роадмап] Проверка роадмапа';
-/** Раздел review-roadmap.md с заданием проверяющего фазы (t1439). */
+/** The review-roadmap.md section with the phase checker task (t1439). */
 const PHASE_SECTION = 'Проверка фазы';
-/** Начало отказа wave, пока идёт проверка фазы: по нему главная сессия (accept.md, шаг 10) отличает её от ошибки. */
+/** The start of the wave refusal while the phase check runs: by it the main session (accept.md, step 10) tells it from an error. */
 const PHASE_BUSY = 'проверка фазы идёт';
-/** Начало строки итога во вкладке главной сессии (accept.md, шаг 10); дальше — номер фазы. */
+/** The start of the result line in the main session tab (accept.md, step 10); then the phase number. */
 const PHASE_HEAD = '[Роадмап] Проверка фазы';
-/** Статусы карт не начатой фазы (t1439): ни одну карту ещё не запускали. */
+/** Card statuses of a phase not started (t1439): no card was launched yet. */
 const PHASE_IDLE = ['в очереди', 'пауза'];
 /**
- * Задание проверяющего (t1438) из review-roadmap.md: роадмап — первый раздел «## » до следующего, фаза (t1439) — раздел «## Проверка фазы».
- * Своя копия не читается или нужного раздела в ней нет — встроенный текст и предупреждение.
- * Подстановки: {проект}, {папка}, {формат}, {круг}, {кругов}, {итог}, {проверка}, {прошлое}; у фазы ещё {фаза} и {фаза-до} — фаза перед ней.
+ * The checker task (t1438) from review-roadmap.md: the roadmap is the first "## " section up to the next, the phase (t1439) is the section "## Phase check" (in Russian).
+ * If the own copy cannot be read or has no needed section, the built-in text and a warning.
+ * Substitutions (Russian names in braces): project, folder, format, round, rounds, summary, check, past; a phase also has phase and phase-before, the phase before it.
  * @param {string} project @param {{ dataDir?: string, round: number, summary?: string, check?: string, prev?: string, phase?: string, before?: string }} opts
  * @returns {{ text: string, warnings: string[], own: boolean } | { error: string }}
  */
@@ -743,7 +743,7 @@ function reviewTask(project, opts) {
     const end = lines.findIndex((l, i) => i > at && l.startsWith('## '));
     return lines.slice(at + 1, end < 0 ? undefined : end).join('\n').trim();
   };
-  // t1451: задание на языке доски (review-roadmap.uk.md), запасной встроенный текст — того же языка, FORMAT — тоже.
+  // t1451: the task in the board language (review-roadmap.uk.md), the fallback built-in text is of the same language, FORMAT too.
   const lang = board.boardLang(project);
   const tf = prompt.templateFile(opts.dataDir, REVIEW, lang);
   let text = '';
@@ -769,28 +769,28 @@ function reviewTask(project, opts) {
   return { text: out, warnings, own: tf.own };
 }
 
-/** Задание главной сессии (t1423, А2 и Д8): шаблон orchestrator.md, своя копия — в папке данных плагина, как compose.md. */
+/** The main session task (t1423, A2 and D8): the orchestrator.md template, an own copy is in the plugin data folder, like compose.md. */
 const ORCH = 'orchestrator.md';
-/** Предел итога построителя в задании: --summary — строка сверки, а не документ. */
+/** The limit of the builder summary in the task: --summary is a check line, not a document. */
 const ORCH_SUMMARY_MAX = 4000;
 /**
- * Задание вкладки главной сессии из orchestrator.md. Какой раздел — говорит режим (t2174, файл modes\<id>.md): task-after — построитель передал итог сверки (summary),
- * task-new — человек открыл главную сессию заново (Д8), task-phase — задание фазы, его печатает kermach roadmap solo fN (t1500, подстановка {фаза}).
- * Режим не передан — режим проекта (mode: паспорта). Строка заголовка в задание не идёт; подстановки — {проект}, {папка}, {итог}, {фаза}.
- * Своя копия без нужного раздела — встроенный текст и предупреждение. check — итог проверки роадмапа программой (t1437), идёт в {итог} после итога сверки, вне предела.
- * section — раздел по имени (t2185, вопрос о режиме построителю); lang — язык задания, когда доски ещё нет (по умолчанию язык доски).
+ * The main session tab task from orchestrator.md. Which section is told by the mode (t2174, file modes\<id>.md): task-after: the builder passed the check summary (summary),
+ * task-new: a person opened the main session anew (D8), task-phase: the phase task, printed by kermach roadmap solo fN (t1500, the phase substitution).
+ * If no mode is passed, the project mode (the passport mode:). The heading line does not go into the task; substitutions (Russian names): project, folder, summary, phase.
+ * An own copy without the needed section: the built-in text and a warning. check is the program roadmap check result (t1437), goes into the summary substitution after the check summary, outside the limit.
+ * section is a section by name (t2185, the mode question to the builder); lang is the task language when there is no board yet (the board language by default).
  * @param {string} project @param {{ dataDir?: string, summary?: string, check?: string, mode?: any, phaseTask?: boolean, phase?: string, section?: string, lang?: string }} [opts]
  */
 function orchestrate(project, opts = {}) {
   const summary = String(opts.summary || '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ').trim().slice(0, ORCH_SUMMARY_MAX);
   const mode = opts.mode || board.projectMode(project);
   const key = opts.phaseTask ? 'task-phase' : summary ? 'task-after' : 'task-new';
-  // t2185: section — раздел по имени (вопрос о режиме построителю), мимо выбора по режиму.
+  // t2185: section is a section by name (the mode question to the builder), bypassing the choice by mode.
   const head = opts.section ? String(opts.section) : String(mode.head[key] || '').trim();
   if (!head) return prompt.fail('noModeTask', 'в режиме {mode} нет строки {key}: — задание главной не выбрать', { mode: mode.id, key });
   /** @type {string[]} */
   const warnings = [];
-  /** Текст раздела head или null — раздела нет. @param {string} file */
+  /** The text of the head section or null if there is no section. @param {string} file */
   const sectionOf = (file) => {
     const lines = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n').split('\n');
     const at = lines.findIndex((l) => l.trim() === `## ${head}`);
@@ -798,7 +798,7 @@ function orchestrate(project, opts = {}) {
     const end = lines.findIndex((l, i) => i > at && l.startsWith('## '));
     return lines.slice(at + 1, end < 0 ? undefined : end).join('\n').trim() || null;
   };
-  // t1451: задание на языке доски (orchestrator.uk.md), запасной встроенный текст — того же языка.
+  // t1451: the task in the board language (orchestrator.uk.md), the fallback built-in text is of the same language.
   const lang = opts.lang !== undefined ? String(opts.lang) : board.boardLang(project);
   const tf = prompt.templateFile(opts.dataDir, ORCH, lang);
   let text = null;
@@ -817,11 +817,11 @@ function orchestrate(project, opts = {}) {
   const out = text.replace(/\{(проект|папка|итог|фаза)\}/g, (_, k) => vars[k]) + '\n';
   return { text: out, chars: out.length, warnings, templates: tf };
 }
-/** t2185: разделы orchestrator.md о режиме проекта, их получает построитель роадмапа (compose.md и adopt.md) в конце задания. */
+/** t2185: the orchestrator.md sections about the project mode, received by the roadmap builder (compose.md and adopt.md) at the end of the task. */
 const MODE_ASK = 'Режим — вопрос построителя';
 const MODE_CHOSEN = 'Режим — уже выбран';
 /**
- * t2185: в шапке паспорта доски есть строка mode: — режим уже выбран человеком (kermach roadmap mode ИМЯ). Режим по умолчанию без строки — не выбран.
+ * t2185: the board passport header has a mode: line, so the mode is already chosen by a person (kermach roadmap mode NAME). The default mode without the line is not chosen.
  * @param {string} project @returns {boolean}
  */
 function modeChosen(project) {
@@ -832,8 +832,8 @@ function modeChosen(project) {
   } catch { return false; }
 }
 /**
- * t2185: добавка к заданию построителя — вопрос «Как вести этот проект?» или, если в паспорте уже есть mode:, строка «режим уже выбран».
- * Имён режимов в тексте нет: список построитель берёт командой kermach roadmap mode. lang — язык окна для новой доски (доски ещё нет).
+ * t2185: an addition to the builder task: the question "How to run this project?" (in Russian) or, if the passport already has mode:, the line "mode already chosen".
+ * There are no mode names in the text: the builder takes the list with the kermach roadmap mode command. lang is the window language for a new board (there is no board yet).
  * @param {string} project @param {{ dataDir?: string, lang?: string }} [opts]
  */
 function modeAsk(project, opts = {}) {
@@ -842,9 +842,9 @@ function modeAsk(project, opts = {}) {
   return 'error' in r ? r : { ...r, chosen };
 }
 /**
- * t2182: номер попытки карты без вкладки (режимы с worker: main или subagent) — по записи мешка solo, тому же, что ведёт проверяющего.
- * Проверяющий вернул карту — grade.st back (или work) с номером круга: следующая попытка — круг + 1. Идёт или прошла проверка круга K — попытка K.
- * Записи нет или карта «в очереди» — первая попытка. @param {any} rec @param {string} status @returns {number}
+ * t2182: the attempt number of a card without a tab (modes with worker: main or subagent) by the solo bag record, the same one that leads the checker.
+ * The checker returned the card: grade.st back (or work) with the round number: the next attempt is round + 1. A check of round K is running or passed: attempt K.
+ * No record or the card is "in queue": the first attempt. @param {any} rec @param {string} status @returns {number}
  */
 function soloTries(rec, status) {
   if (!rec || !rec.grade || status === 'в очереди') return 1;
@@ -852,9 +852,9 @@ function soloTries(rec, status) {
   return Math.max(1, rec.grade.st === 'back' || rec.grade.st === 'work' ? r + 1 : r);
 }
 /**
- * t2182: полный промпт карты для помощника главной (kermach roadmap prompt tN): тот же prompt.build, что у вкладки агента (start),
- * с моделью и усилием попытки — ярус size.js и ступень лесенки agents.raise, как nextOf. Ничего не запускает и не пишет.
- * @param {string} project @param {string} ref @param {{ dataDir?: string, rec?: any, board?: any }} [opts] rec — запись карты в мешке solo
+ * t2182: the full card prompt for the main session helper (kermach roadmap prompt tN): the same prompt.build as the agent tab (start),
+ * with the model and effort of the attempt: the size.js tier and the agents.raise ladder step, like nextOf. It launches and writes nothing.
+ * @param {string} project @param {string} ref @param {{ dataDir?: string, rec?: any, board?: any }} [opts] rec is the card record in the solo bag
  */
 function cardPrompt(project, ref, opts = {}) {
   const b = opts.board || board.read(project);
@@ -868,21 +868,21 @@ function cardPrompt(project, ref, opts = {}) {
   if ('error' in pr) return { error: pr.error };
   return { text: pr.text, warnings: pr.warnings || [], tries, agent, model: up.model, effort: up.effort, note: up.note, status: c.status, ...(up.over ? { over: true } : {}) };
 }
-/** Правила сопутствующей сессии (t1486): шаблон companion.md на языке доски, своя копия — в папке данных плагина. */
+/** The companion session rules (t1486): the companion.md template in the board language, an own copy is in the plugin data folder. */
 const COMP = 'companion.md';
 const COMP_HEAD = 'Сопутствующая сессия';
-/** t1619: раздел для проекта без папки .kermach\roadmap — без карт и без kermach main tell: их там не выполнить. */
+/** t1619: the section for a project without a .kermach\roadmap folder: without cards and without kermach main tell: they cannot be run there. */
 const COMP_HEAD_FREE = 'Сопутствующая сессия без доски';
-/** t1619: агент с prompt: false — сколько ждать успокоения экрана перед вводом правил и сколько шагов по 500 мс экран не должен меняться. */
+/** t1619: an agent with prompt: false: how long to wait for the screen to settle before typing the rules, and how many 500 ms steps the screen must not change. */
 const COMP_TYPE_MS = 20000;
 const COMP_QUIET_STEPS = 4;
-/** Предел темы: она же заголовок вкладки. */
+/** The topic limit: it is also the tab title. */
 const TOPIC_MAX = 64;
-/** Тема без управляющих знаков и лишних пробелов, не длиннее TOPIC_MAX. @param {unknown} v */
+/** A topic without control characters and extra spaces, no longer than TOPIC_MAX. @param {unknown} v */
 const topicOf = (v) => String(v || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, TOPIC_MAX);
 /**
- * Первое сообщение сопутствующей сессии: раздел «## Сопутствующая сессия» из companion.md, подстановки {тема} и {проект}.
- * Своя копия без раздела — встроенный текст и предупреждение, как у orchestrate.
+ * The first message of a companion session: the section "## Companion session" (in Russian) of companion.md, with the topic and project substitutions.
+ * An own copy without the section: the built-in text and a warning, like orchestrate.
  * @param {string} project @param {string} topic @param {{ dataDir?: string }} [opts]
  */
 function companion(project, topic, opts = {}) {
@@ -890,7 +890,7 @@ function companion(project, topic, opts = {}) {
   const warnings = [];
   /** @type {boolean} */
   let hasBoard = false;
-  try { hasBoard = fs.statSync(path.join(project, '.kermach', 'roadmap')).isDirectory(); } catch { /* папки нет — доски нет */ }
+  try { hasBoard = fs.statSync(path.join(project, '.kermach', 'roadmap')).isDirectory(); } catch { /* no folder: no board */ }
   const head = hasBoard ? COMP_HEAD : COMP_HEAD_FREE;
   const sectionOf = (/** @type {string} */ file) => {
     const lines = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n').split('\n');
@@ -899,7 +899,7 @@ function companion(project, topic, opts = {}) {
     const end = lines.findIndex((l, i) => i > at && l.startsWith('## '));
     return lines.slice(at + 1, end < 0 ? undefined : end).join('\n').trim() || null;
   };
-  // t1619: без доски её языка нет — язык программы.
+  // t1619: without a board it has no language: the program language.
   let lang = board.boardLang(project);
   if (!hasBoard) { try { lang = String(require('../../main/settings').get().lang || ''); } catch { lang = ''; } }
   const tf = prompt.templateFile(opts.dataDir, COMP, lang);
@@ -917,9 +917,9 @@ function companion(project, topic, opts = {}) {
   return { text: out, chars: out.length, warnings, templates: tf };
 }
 /**
- * Мешок без записей проектов, которых нет на диске (удалён, переименован). Проект есть, если есть его папка; нет её, а папка выше есть — записи лишние.
- * Нет и папки выше (диск или сеть отключены) — не трогаем: вернётся. Свой ключ own не трогаем никогда. Нечего чистить — null.
- * @param {any} s мешок настроек @param {string} own @param {(p: string) => boolean} [exists]
+ * A bag without entries of projects that are not on disk (deleted, renamed). A project exists if its folder exists; if it is not there but the folder above is, the entries are extra.
+ * If the folder above is not there either (a disk or network is disconnected), we do not touch: it will come back. The own key own is never touched. If there is nothing to clean, null.
+ * @param {any} s the settings bag @param {string} own @param {(p: string) => boolean} [exists]
  * @returns {{ bag: any, dropped: string[] } | null}
  */
 function prune(s, own, exists = fs.existsSync) {
@@ -935,24 +935,24 @@ function prune(s, own, exists = fs.existsSync) {
       if (k !== own && path.isAbsolute(k) && !exists(k) && exists(path.dirname(k))) dropped.add(k);
       else keep[k] = v;
     }
-    // openIn не опустошаем при старом общем open: пустой openIn включает по open все проекты (t547).
+    // We do not empty openIn with the old shared open: an empty openIn turns on all projects by open (t547).
     if (name === 'openIn' && s.open && !Object.keys(keep).length) continue;
     if (Object.keys(keep).length !== Object.keys(all).length) bag[name] = keep;
   }
   return dropped.size ? { bag, dropped: [...dropped] } : null;
 }
 
-/** Сколько помнить проверку принятой фазы и цену проверяющего закрытой карты (t1990): без срока мешок run-state.json растёт с каждой фазой и картой, на 2 МБ запись отказывает. */
+/** How long to remember the check of an accepted phase and the checker cost of a closed card (t1990): without a term the run-state.json bag grows with every phase and card, and at 2 MB the write fails. */
 const FORGET_MS = 30 * 864e5;
-/** Время строки closed: карты, как board.js stampMs: местное, до минуты; нет или не разобрать — 0. @param {unknown} s */
+/** The time of a card closed: line, like board.js stampMs: local, to the minute; none or unparsable means 0. @param {unknown} s */
 const closedMs = (s) => { const t = Date.parse(String(s || '').trim().replace(' ', 'T')); return Number.isFinite(t) ? t : 0; };
 /**
- * Мешок без старых записей своего проекта (t1990). Забывается:
- * - проверка фазы (phaseReview): круг кончился (done) и итог сообщён, фаза «готова» и её карты уже запускали — phaseGate эту запись больше не читает
- *   (accept берёт launch-fN.json), а круг начат больше FORGET_MS назад;
- * - цена проверяющего (gradeCost): карта «готово», закрыта (closed:) больше FORGET_MS назад и не на проверке — окно пишет цену у закрытой карты, поэтому не сразу.
- * Фазы и карты нет на доске, нет closed:, запись идёт или не сообщена — не трогаем. Чужие ключи не трогаем. Нечего забывать — null.
- * @param {any} s мешок настроек @param {string} own ключ проекта @param {{ phases: any[], cards: any[] }} b доска @param {number} [now]
+ * A bag without old entries of its own project (t1990). Forgotten:
+ * - the phase check (phaseReview): the round ended (done) and the result was reported, the phase is "done" and its cards were already launched: phaseGate no longer reads this entry
+ *   (accept takes launch-fN.json), and the round started more than FORGET_MS ago;
+ * - the checker cost (gradeCost): the card is "done", closed (closed:) more than FORGET_MS ago and not on a check: the window writes the cost at a closed card, so not at once.
+ * A phase or card not on the board, no closed:, an entry that is running or not reported: we do not touch. Foreign keys we do not touch. If there is nothing to forget, null.
+ * @param {any} s the settings bag @param {string} own the project key @param {{ phases: any[], cards: any[] }} b the board @param {number} [now]
  * @returns {{ bag: any, phases: string[], cards: string[] } | null}
  */
 function forgetOld(s, own, b, now = Date.now()) {
@@ -998,20 +998,20 @@ function forgetOld(s, own, b, now = Date.now()) {
  *   terminals: () => Promise<any>, onState: (cb: (m: any) => void) => () => void, openTab: (o: any) => Promise<any> }} ctx */
 module.exports = (ctx) => {
   const project = ctx.project.path;
-  /** Ключ проекта в openIn: полный путь, на Windows без разницы в регистре. */
+  /** The project key in openIn: the full path, on Windows case-insensitive. */
   const key = process.platform === 'win32' ? path.resolve(project).toLowerCase() : path.resolve(project);
   let stopped = false;
   /** @type {{ close: () => void } | null} */
   let watcher = null;
-  /** sync идёт; again — за время прогона пришёл новый вызов, нужен ещё один. */
+  /** sync is running; again means a new call came during the run and one more is needed. */
   let syncing = false;
   let again = false;
-  /** t1999: когда в журнал ушла последняя строка «демон не дал список вкладок»; termsSaid — после неё ещё не было строки «снова отвечает». */
+  /** t1999: when the last line "the daemon gave no tab list" went to the journal; termsSaid means no line "answers again" has been written after it yet. */
   let termsFailAt = 0;
   let termsSaid = false;
   /**
-   * t1999: ответ ctx.terminals() у сверки и опроса вставших карт. Ошибка демона (не ответил за срок, нет связи) — строка в журнал
-   * не чаще TERMS_FAIL_LOG_MS: раньше сверка молчала, и человек не знал, что статусы карт стоят. Ответил снова — одна строка об этом.
+   * t1999: the ctx.terminals() answer in the check and in the poll of stuck cards. A daemon error (no answer in time, no connection) is a journal line
+   * no more often than TERMS_FAIL_LOG_MS: before, the check was silent and the person did not know the card statuses stood still. When it answers again, one line about it.
    * @param {any} r @param {string} who
    */
   const termsSeen = (r, who) => {
@@ -1026,54 +1026,54 @@ module.exports = (ctx) => {
       ctx.log(`${who}: демон снова дал список вкладок — статусы карт идут`);
     }
   };
-  /** Карты, у которых run ждёт вкладку: второй запуск той же карты — отказ (t554). Только в памяти: после сбоя не застрянет. */
+  /** Cards for which run waits for a tab: a second launch of the same card is a refusal (t554). In memory only: after a failure it will not get stuck. */
   const starting = new Set();
-  /** Пачки, которые ждут вкладку (t703): первая карта → все карты пачки. Для usedOf: пачка занимает одно место. @type {Map<string, string[]>} */
+  /** Batches waiting for a tab (t703): the first card → all cards of the batch. For usedOf: a batch takes one slot. @type {Map<string, string[]>} */
   const oneOf = new Map();
-  /** Карты, о которых уже сказали в журнал «файл не читается»: строка одна на сбой, а не на каждую сверку. */
+  /** Cards for which the journal already said "the file cannot be read": one line per failure, not per check. */
   const unread = new Set();
-  /** t2076: «пауза» пропавшей вкладки записана в файл карты, а запись запуска с gone — нет (отказ записи): карта → started запуска. Только в памяти. @type {Map<string, number>} */
+  /** t2076: the "pause" of a vanished tab is written into the card file but the launch record with gone is not (a write refusal): card → the launch started. In memory only. @type {Map<string, number>} */
   const pauseOwn = new Map();
   /**
-   * t2002: вкладка → когда ctx.onState последний раз сказал «working». Сверка читает список вкладок позже события и может не застать короткий ход
-   * (ответ → working → done с новым вопросом): по этой отметке удержание после ответа (ANSWER_HOLD_MS) знает, что ход был. Только в памяти.
+   * t2002: tab → when ctx.onState last said "working". The check reads the tab list later than the event and may miss a short turn
+   * (answer → working → done with a new question): by this mark the hold after an answer (ANSWER_HOLD_MS) knows the turn happened. In memory only.
    * @type {Map<string, number>}
    */
   const workedAt = new Map();
-  /** Карты, которые сейчас проверяет проверяющий этого экземпляра (t1330). Запись запуска с grade.st 'run' без карты здесь — проверка оборвалась (окно закрыли), сверка начнёт её снова. */
+  /** Cards now checked by the checker of this instance (t1330). A launch record with grade.st 'run' and no card here means the check was cut off (the window was closed), the check will start it again. */
   const grading = new Set();
-  /** t1698: карты, чей проверяющий не запущен из-за флага нагрузки. Запись остаётся grade.st run: волна ждёт, вкладка не закрывается. @type {Set<string>} */
+  /** t1698: cards whose checker is not started because of the load flag. The record stays grade.st run: the wave waits, the tab is not closed. @type {Set<string>} */
   const gradeLoad = new Set();
-  /** t1698: круги проверки роадмапа и фаз, ждущие снятия флага: ключ grader.shared → кто ждёт. @type {Map<string, string>} */
+  /** t1698: rounds of the roadmap and phase check waiting for the flag removal: the grader.shared key → who waits. @type {Map<string, string>} */
   const reviewLoad = new Map();
-  /** t1698: флаг нагрузки на начало шага sync; сверка решает по нему, запускать ли проверяющего. */
+  /** t1698: the load flag at the start of a sync step; the check decides by it whether to start the checker. */
   let gradeFlag = false;
-  /** Ключи grader.shared, которые ждёт этот экземпляр (t1340): stop() отдаёт их grader.release. @type {Set<string>} */
+  /** The grader.shared keys this instance waits for (t1340): stop() gives them to grader.release. @type {Set<string>} */
   const held = new Set();
-  /** Сверка ко времени повтора проверки или сброса лимита (t1419): один таймер на ближайшее время; stop() его снимает. @type {{ t: number, h: NodeJS.Timeout } | null} */
+  /** A check at the time of a checker retry or a limit reset (t1419): one timer for the nearest time; stop() removes it. @type {{ t: number, h: NodeJS.Timeout } | null} */
   let wake = null;
-  /** Позвать sync в момент t (не раньше чем через 1 с). @param {number} t */
+  /** Call sync at moment t (no earlier than in 1 s). @param {number} t */
   const gradeWake = (t) => {
     if (stopped || (wake && wake.t <= t)) return;
     if (wake) clearTimeout(wake.h);
     wake = { t, h: setTimeout(() => { wake = null; if (!stopped) sync(); }, Math.max(1000, t - Date.now())) };
   };
-  /** t1989: до этого времени запись состояния считается отклонённой — волна ждёт, run отказывает. 0 — отказов не было или запись прошла. */
+  /** t1989: until this time a state write counts as rejected: the wave waits, run refuses. 0 means there was no refusal or the write passed. */
   let refusedUntil = 0;
-  /** Когда последний раз писали в журнал об отказе: строка одна на REFUSE_MS, а не на каждую запись. */
+  /** When the last refusal was written to the journal: one line per REFUSE_MS, not per write. */
   let refusedTold = 0;
-  /** Запись состояния сейчас отклоняется (последний отказ моложе REFUSE_MS и после него ни одна запись не прошла). */
+  /** A state write is being rejected now (the last refusal is younger than REFUSE_MS and no write passed after it). */
   const refusing = () => Date.now() < refusedUntil;
-  /** t2080: время первого отказа записи подряд; 0 — последняя запись прошла. Пока не 0 — строка человеку в окне доски (b.writeRefused). */
+  /** t2080: the time of the first refusal in a row; 0 means the last write passed. While not 0, a line to the person in the board window (b.writeRefused). */
   let refusedSince = 0;
-  /** Подстановки строки roadmap.writeRefused: время первого отказа, пауза повтора, файл состояния. */
-  /** Снимок окну после смены refusedSince. put зовут и до объявления sendSnapshot ниже в фабрике — тогда снимок пошлёт первое открытие панели. */
-  const snapSoon = () => { try { void sendSnapshot(); } catch { /* sendSnapshot ещё не объявлен */ } };
+  /** Substitutions of the roadmap.writeRefused line: the first refusal time, the retry pause, the state file. */
+  /** A snapshot to the window after refusedSince changes. put is also called before the sendSnapshot declaration below in the factory: then the snapshot is sent by the first panel open. */
+  const snapSoon = () => { try { void sendSnapshot(); } catch { /* sendSnapshot is not declared yet */ } };
   const refusedHuman = () => ({ at: hhmm(refusedSince), sec: Math.round(REFUSE_MS / 1000), file: path.join(ctx.dataDir, 'run-state.json') });
   /**
-   * Записать мешок «Роадмапа» (t1989). Ответ — записалось ли: мост отдаёт признак refused, когда мешок отклонён по пределу и остался прежним.
-   * Нет признака — записалось (подставной ctx проб, ядро до t1989). Отказ — строка в журнал, сверка снова через REFUSE_MS, а не сразу.
-   * Вызывающий на false не делает действие, ради которого писал отметку.
+   * Write the "Roadmap" bag (t1989). The answer is whether it was written: the bridge gives the refused sign when the bag was rejected by the limit and stayed as it was.
+   * No sign means written (a stub ctx of probes, a core before t1989). A refusal is a journal line, the check again in REFUSE_MS, not at once.
+   * On false the caller does not do the action for which it wrote the mark.
    * @param {any} bag @returns {boolean}
    */
   const put = (bag) => {
@@ -1081,13 +1081,13 @@ module.exports = (ctx) => {
     const why = r && typeof r.refused === 'string' ? r.refused : '';
     if (!why) {
       refusedUntil = 0;
-      // t2080: запись снова прошла — строка в окне снята.
+      // t2080: the write passed again: the window line is removed.
       if (refusedSince) { refusedSince = 0; ctx.log('состояние карт снова записывается — строка в окне снята'); snapSoon(); }
       return true;
     }
     const now = Date.now();
     refusedUntil = now + REFUSE_MS;
-    // t2080 (d943): первый отказ подряд — строка в окне доски и одно уведомление, до первой прошедшей записи. Раньше отказ был виден только в main.log.
+    // t2080 (d943): the first refusal in a row: a line in the board window and one notification, until the first write that passes. Before, a refusal was visible only in main.log.
     if (!refusedSince) {
       refusedSince = now;
       snapSoon();
@@ -1100,10 +1100,10 @@ module.exports = (ctx) => {
     gradeWake(refusedUntil);
     return false;
   };
-  // Карта кода (t840): строится и обновляется в фоне, в отдельном процессе (codemap\host.js — один исполнитель на программу).
-  // Карта — в .kermach\codemap\ проекта, только если .kermach уже есть: в чужие папки не пишем. Отписка — в stop().
-  // .kermach нет (папку ещё не завели или сама папка пропала) — смотреть раз в MAP_WAIT_MS: появилась — карта строится без переоткрытия окна (t876).
-  // Начинается в конце фабрики (t871): упала фабрика ниже — plugin-bridge.js не зовёт stop(), и исполнитель остался бы без хозяина.
+  // The code map (t840): built and updated in the background, in a separate process (codemap\host.js: one executor per program).
+  // The map is in the project .kermach\codemap\, only if .kermach already exists: we do not write into foreign folders. The unsubscribe is in stop().
+  // If .kermach is not there (the folder was not created yet or it vanished), look once per MAP_WAIT_MS: when it appears, the map is built without reopening the window (t876).
+  // It starts at the end of the factory (t871): if the factory below fails, plugin-bridge.js does not call stop(), and the executor would be left without an owner.
   codemap.setLog(ctx.log);
   let offMap = () => {};
   /** @type {NodeJS.Timeout | null} */
@@ -1112,7 +1112,7 @@ module.exports = (ctx) => {
   const startMap = () => {
     mapWait = null;
     if (stopped) return;
-    // Сначала жива ли папка (t1300): mapFile синхронно смотрит .kermach, на мёртвом сетевом пути это 21 с.
+    // First, whether the folder is alive (t1300): mapFile looks at .kermach synchronously, and on a dead network path that is 21 s.
     const gone = !alive.ok(project);
     const mapFile = gone ? '' : codemap.mapFile(project, { where: 'project' });
     if (!mapFile) {
@@ -1121,7 +1121,7 @@ module.exports = (ctx) => {
       mapWait = setTimeout(startMap, MAP_WAIT_MS);
       return;
     }
-    // t1825: указатель большой карты для ориентира промпта — заранее, в фоне: первый запуск карты не ждёт его и после перезаписи карты.
+    // t1825: the pointer of a big map for the prompt orientation: in advance, in the background: the first card launch does not wait for it, nor after a map rewrite.
     prompt.warmMap(mapFile);
     offMap = codemap.watch(project, mapFile, (m) => {
       if (m.type === 'map') prompt.warmMap(mapFile);
@@ -1129,32 +1129,32 @@ module.exports = (ctx) => {
     });
   };
 
-  /** Файлы карт с живым запуском: слежение смотрит их каждый круг (board.watch, pin) — первая правка агента видна сразу и на большой доске. @type {string[]} */
+  /** Card files with a live launch: the watch looks at them every round (board.watch, pin): the first agent edit is visible at once, also on a big board. @type {string[]} */
   let pins = [];
-  /** Файл карты, открытой в окне (t1197, d211): правка в нём видна без ожидания очереди опроса — на доске в 500 карт она шла до 3 с. */
+  /** The card file open in the window (t1197, d211): an edit in it is visible without waiting for the poll queue: on a board of 500 cards it took up to 3 s. */
   let focusName = '';
-  /** Номер карты из имени файла (t1.md, t01.md → t1); не карта — пусто. @param {string} file */
+  /** The card number from a file name (t1.md, t01.md → t1); if not a card, empty. @param {string} file */
   const cardOf = (file) => { const m = /^t(\d{1,6})\.md$/.exec(file); return m ? `t${Number(m[1])}` : ''; };
-  /** Имена — с диска, а не `${id}.md`: карта t1 может лежать в t01.md (t562). @param {Record<string, { gone?: boolean }>} mine */
+  /** Names are from disk, not `${id}.md`: card t1 may lie in t01.md (t562). @param {Record<string, { gone?: boolean }>} mine */
   const repin = (mine) => {
     const ids = new Set(Object.entries(mine).filter(([, r]) => !r.gone).map(([id]) => id));
     let names = [];
-    if (ids.size) try { names = fs.readdirSync(board.root(project)); } catch { /* папки доски нет — смотреть нечего */ }
+    if (ids.size) try { names = fs.readdirSync(board.root(project)); } catch { /* no board folder: nothing to watch */ }
     pins = names.filter((n) => ids.has(cardOf(n)));
   };
-  /** Запуски этого проекта из мешка: карта → { sid, started, gone, st, at }. @returns {Record<string, { sid: string, started: number, gone?: boolean, st?: string, at?: number, tries?: number, waited?: boolean }>} */
+  /** The launches of this project from the bag: card → { sid, started, gone, st, at }. @returns {Record<string, { sid: string, started: number, gone?: boolean, st?: string, at?: number, tries?: number, waited?: boolean }>} */
   const runsOf = () => {
     const s = ctx.settings.get();
     const all = s.runs && typeof s.runs === 'object' ? s.runs : {};
     return all[key] && typeof all[key] === 'object' ? { ...all[key] } : {};
   };
-  /** Счёт попыток карт без записи запуска (t830): карта → { tries, waited }. */
+  /** The attempt count of cards without a launch record (t830): card → { tries, waited }. */
   const pastOf = () => {
     const s = ctx.settings.get();
     const all = s.past && typeof s.past === 'object' ? s.past : {};
     return all[key] && typeof all[key] === 'object' ? { ...all[key] } : {};
   };
-  /** Правка счёта попыток, как patchRuns: null — забыть. @param {Record<string, any>} ch */
+  /** An edit of the attempt count, like patchRuns: null means forget. @param {Record<string, any>} ch */
   const patchPast = (ch) => {
     const s = ctx.settings.get();
     const all = { ...(s.past && typeof s.past === 'object' ? s.past : {}) };
@@ -1165,27 +1165,27 @@ module.exports = (ctx) => {
     if (Object.keys(mine).length) all[key] = mine; else delete all[key];
     return put({ ...s, past: all });
   };
-  /** Правка записей запусков по ключам на свежем мешке (t555): значение — новая запись, null — забыть. @param {Record<string, any>} ch */
+  /** An edit of launch records by keys on a fresh bag (t555): the value is the new record, null means forget. @param {Record<string, any>} ch */
   const patchRuns = (ch) => {
     const s = ctx.settings.get();
     const all = { ...(s.runs && typeof s.runs === 'object' ? s.runs : {}) };
     const mine = all[key] && typeof all[key] === 'object' ? { ...all[key] } : {};
     for (const [id, v] of Object.entries(ch)) {
-      // d496, t1374: сверка пишет копию записи, прочитанную до await (:575), — base, дописанный тем временем после git rev-parse, пропал бы.
-      // base зависит только от started: у того же запуска переносим его из записи в мешке.
+      // d496, t1374: the check writes a copy of the record read before await (:575), so a base appended meanwhile after git rev-parse would vanish.
+      // base depends only on started: for the same launch we carry it over from the record in the bag.
       const was = mine[id];
       if (v && !v.base && was && was.base && was.started === v.started) mine[id] = { ...v, base: was.base };
       else if (v) mine[id] = v; else delete mine[id];
     }
     if (Object.keys(mine).length) all[key] = mine; else delete all[key];
-    // t1989: отказ записи — закрепы по тому, что в мешке осталось, а не по незаписанному.
+    // t1989: a write refusal: pins by what is left in the bag, not by the unwritten.
     const ok = put({ ...s, runs: all });
     repin(ok ? mine : runsOf());
     return ok;
   };
   /**
-   * Вкладка задания этого проекта из мешка: bag — compose (составление, t568) или newcard (новая карта, t818); title — заголовок, данный при открытии (ownTitle ядра).
-   * lang (t1429) — язык окна при «Составить роадмап»: его получит доска, когда агент заведёт паспорт.
+   * The task tab of this project from the bag: bag is compose (composing, t568) or newcard (new card, t818); title is the title given at open (ownTitle of the core).
+   * lang (t1429) is the window language at "Compose a roadmap": the board will get it when the agent creates the passport.
    * @param {'compose' | 'newcard' | 'orch'} bag @returns {{ sid: string, started: number, title: string, lang?: string } | null}
    */
   const taskOf = (bag) => {
@@ -1193,30 +1193,30 @@ module.exports = (ctx) => {
     const c = s[bag] && typeof s[bag] === 'object' ? s[bag][key] : null;
     return c && typeof c === 'object' && typeof c.sid === 'string' && c.sid
       ? { sid: c.sid, started: Number(c.started) || 0, title: typeof c.title === 'string' ? c.title : '', ...(typeof c.lang === 'string' && c.lang ? { lang: c.lang } : {}),
-        // t1485: главная вкладка может быть любого агента — вид и номер разговора, чтобы узнать её после revive.
+        // t1485: the main tab can be of any agent: the kind and the conversation number, to recognize it after revive.
         ...(typeof c.kind === 'string' && c.kind ? { kind: c.kind } : {}), ...(typeof c.sess === 'string' && c.sess ? { sess: c.sess } : {}) } : null;
   };
   const composeOf = () => taskOf('compose');
   /**
-   * Вкладка составления среди живых: по номеру, а после revive демона (номер новый) — по номеру разговора (t1485), потом того же вида с тем же заголовком открытия.
-   * Ядро без ownTitle — только по номеру. @param {any[]} tabs @param {{ sid: string, title: string, kind?: string, sess?: string }} rec
+   * The compose tab among live ones: by number, and after a daemon revive (the number is new) by the conversation number (t1485), then of the same kind with the same open title.
+   * A core without ownTitle: by number only. @param {any[]} tabs @param {{ sid: string, title: string, kind?: string, sess?: string }} rec
    */
   const composeTabOf = (tabs, rec) => tabs.find((t) => t.sid === rec.sid)
     || (rec.sess ? tabs.find((t) => (t.claudeSessionId || t.codexSessionId) === rec.sess) : undefined)
     || (rec.title ? tabs.find((t) => t.kind === (rec.kind || 'claude') && t.ownTitle === rec.title) : undefined);
   /**
-   * Вкладка запуска карты среди живых (t577): по номеру, после revive демона — того же агента с тем же заголовком открытия.
-   * Запись до t577 (без title) — только по номеру. @param {any[]} tabs @param {{ sid: string, title?: string, kind?: string }} rec
+   * The card launch tab among live ones (t577): by number, after a daemon revive of the same agent with the same open title.
+   * A record before t577 (without title): by number only. @param {any[]} tabs @param {{ sid: string, title?: string, kind?: string }} rec
    */
   /**
-   * Старые номера вкладок, которые revive ещё поднимет (t582, поле waiting ядра). Revive идёт по одной вкладке, а сверка приходит на каждое изменение:
-   * вкладки нет, но её номер здесь — она не закрыта, а ещё «подключается». Старое ядро поля не знает — пустой набор, как раньше.
-   * @param {any} r ответ ctx.terminals() @returns {Set<string>}
+   * Old tab numbers that revive will still raise (t582, the waiting field of the core). Revive goes tab by tab, and the check comes on every change:
+   * the tab is not there but its number is here: it is not closed but still "connecting". An old core does not know the field: an empty set, as before.
+   * @param {any} r the ctx.terminals() answer @returns {Set<string>}
    */
   const waitingOf = (r) => new Set(r && Array.isArray(r.waiting) ? r.waiting.map(String) : []);
   const runTabOf = (tabs, rec) => tabs.find((t) => t.sid === rec.sid) || (rec.title ? tabs.find((t) => t.kind === rec.kind && t.ownTitle === rec.title) : undefined);
   /**
-   * Записать или забыть (null) вкладку задания — на свежем мешке, только свой ключ (как patchRuns).
+   * Write or forget (null) a task tab: on a fresh bag, only its own key (like patchRuns).
    * @param {'compose' | 'newcard' | 'orch'} bag @param {{ sid: string, started: number, title: string, lang?: string } | null} v
    */
   const setTask = (bag, v) => {
@@ -1226,8 +1226,8 @@ module.exports = (ctx) => {
     return put({ ...s, [bag]: all });
   };
   /**
-   * Кнопки заданий (t519, t818): who — начало строк журнала, of — «вкладка … уже открыта», board — нужна ли доска, make — сборка задания, subj — подпись файла длинного задания.
-   * orch (t1423) — вкладка главной сессии: команда kermach roadmap start после построителя (А2) или когда человек открывает главную сессию заново (Д8).
+   * Task buttons (t519, t818): who is the start of journal lines, of is "tab ... already open", board is whether a board is needed, make is the task assembly, subj is the long task file label.
+   * orch (t1423) is the main session tab: the kermach roadmap start command after the builder (A2) or when a person opens the main session anew (D8).
    * @type {Record<'compose' | 'newcard' | 'orch', { who: string, of: string, board: boolean, make: (p: string, o: { dataDir?: string, summary?: string, check?: string, lang?: string }) => ReturnType<typeof prompt.compose>, subj: string }>}
    */
   const TASKS = {
@@ -1236,13 +1236,13 @@ module.exports = (ctx) => {
     orch: { who: 'главная сессия', of: 'главной сессии', board: true, make: orchestrate, subj: 'Задание главной сессии' },
   };
   /**
-   * Главная вкладка окна (t1485): запись orch — её ставит kermach roadmap start или человек пунктом «Главная вкладка» в меню вкладки.
-   * Сообщения о картах идут только в неё. Агент главной — настройка mainAgent мешка (по умолчанию claude), одна на программу.
+   * The main tab of the window (t1485): the orch record, set by kermach roadmap start or by a person with the "Main tab" item in the tab menu.
+   * Card messages go only into it. The main agent is the mainAgent bag setting (claude by default), one per program.
    */
   const mainAgentOf = () => { const a = String(ctx.settings.get().mainAgent || '').trim(); return /^[\w.-]{1,40}$/.test(a) ? a : 'claude'; };
   const sendMain = () => { const m = taskOf('orch'); ctx.send('main', { sid: m ? m.sid : '' }); };
   /**
-   * Поставить или снять пометку «Главная». sid '' — снять. Вкладка агента карты или задания «Роадмапа» главной не бывает.
+   * Set or remove the "Main" mark. sid '' removes it. A card agent tab or a "Roadmap" task tab is never the main one.
    * @param {string} sid @returns {Promise<{ sid: string } | { error: string }>}
    */
   const setMain = async (sid) => {
@@ -1263,8 +1263,8 @@ module.exports = (ctx) => {
     return { sid };
   };
   /**
-   * Сопутствующие сессии (t1486): мешок companions[проект] = { [id]: { sid, topic, kind, sess, started, title } }. id — время открытия, не меняется;
-   * sid после перезапуска вкладки меняется — сверка находит её по номеру разговора или по заголовку (composeTabOf).
+   * Companion sessions (t1486): the bag companions[project] = { [id]: { sid, topic, kind, sess, started, title } }. id is the open time, it does not change;
+   * sid changes after a tab restart: the check finds it by the conversation number or by the title (composeTabOf).
    * @returns {Record<string, { sid: string, topic: string, kind: string, sess?: string, started: number, title: string }>}
    */
   const compsOf = () => {
@@ -1275,7 +1275,7 @@ module.exports = (ctx) => {
     if (c && typeof c === 'object') for (const [id, v] of Object.entries(c)) if (v && typeof v === 'object' && typeof v.sid === 'string' && v.sid) out[id] = { ...v, topic: topicOf(v.topic), kind: String(v.kind || 'claude'), title: String(v.title || ''), started: Number(v.started) || 0 };
     return out;
   };
-  /** Правка записей сопутствующих на свежем мешке: значение — запись, null — забыть. @param {Record<string, any>} ch */
+  /** An edit of companion records on a fresh bag: the value is a record, null means forget. @param {Record<string, any>} ch */
   const patchComps = (ch) => {
     const s = ctx.settings.get();
     const all = { ...(s.companions && typeof s.companions === 'object' ? s.companions : {}) };
@@ -1285,8 +1285,8 @@ module.exports = (ctx) => {
     return put({ ...s, companions: all });
   };
   /**
-   * t1500: записи карт фазы «сама» (solo: да в шапке фазы, kermach roadmap solo fN): карта → { sid, from, started, solo, grade }.
-   * Отдельный мешок, а не runs: вкладка главной сессии — не вкладка агента карты (kermach main, «Главная вкладка», места волны, слежение за застоем считают runs).
+   * t1500: records of "solo" phase cards (solo: yes in the phase header, kermach roadmap solo fN): card → { sid, from, started, solo, grade }.
+   * A separate bag, not runs: the main session tab is not a card agent tab (kermach main, "Main tab", wave slots, stall watch count runs).
    * @returns {Record<string, any>}
    */
   const soloOf = () => {
@@ -1294,7 +1294,7 @@ module.exports = (ctx) => {
     const all = s.solo && typeof s.solo === 'object' ? s.solo : {};
     return all[key] && typeof all[key] === 'object' ? { ...all[key] } : {};
   };
-  /** Правка записей soloOf на свежем мешке: значение — запись, null — забыть. @param {Record<string, any>} ch */
+  /** An edit of soloOf records on a fresh bag: the value is a record, null means forget. @param {Record<string, any>} ch */
   const patchSolo = (ch) => {
     const s = ctx.settings.get();
     const all = { ...(s.solo && typeof s.solo === 'object' ? s.solo : {}) };
@@ -1303,12 +1303,12 @@ module.exports = (ctx) => {
     if (Object.keys(mine).length) all[key] = mine; else delete all[key];
     return put({ ...s, solo: all });
   };
-  /** Окну — номера вкладок сопутствующих и их темы: значок ◇ у вкладки. */
-  // named — окно уже дало вкладке имя-тему как ручное (companionNamed): иначе Claude сменил бы его на тему разговора. Второй раз окно имя не ставит, и ручное переименование человека остаётся.
+  /** To the window: companion tab numbers and their topics: the ◇ icon on a tab. */
+  // named: the window already gave the tab the topic name as a manual one (companionNamed): otherwise Claude would change it to the conversation topic. The window does not set the name a second time, and a manual rename by the person stays.
   const compList = () => Object.values(compsOf()).map((c) => ({ sid: c.sid, topic: c.topic, kind: c.kind, named: !!c.named, held: Array.isArray(c.held) ? c.held.length : 0 }));
-  // t1514: held — строки, которые не дошли до главной: окно рисует у ◇ пометку «некому сообщить», пока они ждут.
+  // t1514: held: lines that did not reach the main session: while they wait, the window draws next to ◇ a mark "nobody to tell".
   const sendComps = () => ctx.send('companions', { list: compList() });
-  /** Раздел «Сопутствующие сессии» для первого сообщения главной на языке доски; живых сопутствующих нет — ''. @param {any[]} tabs */
+  /** The "Companion sessions" section for the first message of the main session in the board language; if no companions are alive, ''. @param {any[]} tabs */
   const compsNote = (tabs) => {
     const live = new Set(tabs.filter((t) => t && t.alive !== false).map((t) => t.sid));
     const list = Object.values(compsOf()).filter((c) => live.has(c.sid));
@@ -1322,12 +1322,12 @@ module.exports = (ctx) => {
     const [h, t] = L[board.boardLang(project)] || L.ru;
     return `\n## ${h}\n${t}\n${list.map((c) => `- ${c.sid} (${c.kind}) «${c.topic}»`).join('\n')}\n`;
   };
-  /** Сопутствующая запись вкладки sid или null. @param {string} sid */
+  /** The companion record of tab sid or null. @param {string} sid */
   const compOfSid = (sid) => Object.entries(compsOf()).find(([, c]) => c.sid === sid) || null;
   let compOpening = false;
   /**
-   * Открыть сопутствующую сессию (t1486): вкладка агента agent (по умолчанию — агент главной), заголовок — тема, первое сообщение — правила companion.md.
-   * Агент «Агентов» (agent:имя) — без своих аргументов модели. Переменной KERMACH_CARD нет: сопутствующая зовёт kermach main tell.
+   * Open a companion session (t1486): a tab of agent agent (the main agent by default), the title is the topic, the first message is the companion.md rules.
+   * An "Agents" agent (agent:name) has no own model arguments. There is no KERMACH_CARD variable: the companion calls kermach main tell.
    * @param {string} topicRaw @param {string} [agentRaw]
    */
   const openCompanion = async (topicRaw, agentRaw) => {
@@ -1335,7 +1335,7 @@ module.exports = (ctx) => {
     if (!topic) return { error: 'нужна тема: kermach companion "тема"', code: 1 };
     const ag = String(agentRaw || '').trim() || mainAgentOf();
     if (!/^[\w.-]{1,40}$/.test(ag)) return { error: `агент «${ag.slice(0, 40)}» — имя не той формы`, code: 1 };
-    // t1619: агент с prompt: false первое сообщение аргументом не берёт — правила вводятся во вкладку после старта.
+    // t1619: an agent with prompt: false does not take the first message as an argument: the rules are typed into the tab after the start.
     let typed = false;
     if (!agents.AGENTS.includes(ag)) {
       const list = await ready();
@@ -1355,7 +1355,7 @@ module.exports = (ctx) => {
       const id = `c${Date.now()}`;
       const opened = { kind, args: la.args, env: {}, title: topic, ...(kind === 'claude' ? { followBypass: true } : {}) };
       let r = typed ? await ctx.openTab(opened) : await openWith(opened, `companion-${id}`, `сопутствующая «${topic}»`, pr.text, 'правила', { title: `Правила сопутствующей сессии «${topic}»`, it: 'Они' });
-      // Обёртка .cmd не от npm: текст через cmd.exe не передать, ни правила, ни ссылку на файл — тоже ввод после старта.
+      // A .cmd wrapper not from npm: the text cannot be passed through cmd.exe, neither the rules nor a file link: also typing after the start.
       if (!typed && r && r.code === 'cmd-unsafe') { typed = true; r = await ctx.openTab(opened); }
       if (!r || 'error' in r) { const e = r ? r.error : 'нет ответа'; ctx.log(`сопутствующая «${topic}»: вкладка не открылась: ${e}`); return { error: e, code: 4 }; }
       const sess = String(r.session.claudeSessionId || r.session.codexSessionId || '');
@@ -1365,7 +1365,7 @@ module.exports = (ctx) => {
       if (!typed) return { session: r.session, topic, agent: ag };
       const sid = r.session.sid;
       const screen = async () => { try { const t = await ctx.readTab(sid, 'text'); return String(t && typeof t === 'object' && 'text' in t ? t.text : t || ''); } catch { return ''; } };
-      // Строка ввода незнакомого агента неизвестна: ждём, пока экран непуст и не меняется.
+      // The input line of an unknown agent is unknown: we wait until the screen is non-empty and does not change.
       let last = '', same = 0;
       for (const end = Date.now() + COMP_TYPE_MS; same < COMP_QUIET_STEPS && Date.now() < end && !stopped;) {
         await new Promise((ok) => setTimeout(ok, 500));
@@ -1375,7 +1375,7 @@ module.exports = (ctx) => {
       }
       const rules = oneLine(pr.text, 4000);
       const e = await typeTo(sid, rules);
-      // t2021: неясная запись — не ошибка «закройте и откройте заново»: правила могли дойти, вторая вкладка с теми же правилами не нужна.
+      // t2021: an unclear write is not the error "close and open again": the rules could have arrived, a second tab with the same rules is not needed.
       if (unsureOf(e)) { ctx.log(`сопутствующая «${topic}»: правила во вкладку ${sid}: ${oneLine(e, 200)}`); return { session: r.session, topic, agent: ag, rules: `${UNSURE}. Посмотрите вкладку: правила с темой могли уже дойти. Стоят в поле ввода без отправки — нажмите там Enter; не дошли — напишите агенту тему сами` }; }
       if (e) { ctx.log(`сопутствующая «${topic}»: правила во вкладку ${sid} не ушли: ${e}`); return { error: `вкладка ${sid} открыта, но правила в неё не ушли: ${e}. Закройте её и откройте заново или напишите агенту тему сами`, code: 4 }; }
       await new Promise((ok) => setTimeout(ok, 1500));
@@ -1385,7 +1385,7 @@ module.exports = (ctx) => {
     } finally { compOpening = false; }
   };
   /**
-   * Подкоманды kermach (t1486–t1488). Ответ — поля для вывода команды или { error, code }.
+   * kermach subcommands (t1486–t1488). The answer is fields for the command output or { error, code }.
    * @param {string} sub @param {any} a @param {string} from
    */
   const cliCmd = async (sub, a, from) => {
@@ -1395,7 +1395,7 @@ module.exports = (ctx) => {
       return { sid: r.session.sid, title: String(r.session.ownTitle || r.topic), topic: r.topic, agent: r.agent, ...(r.rules ? { rules: r.rules } : {}) };
     }
     if (sub === 'main' || sub === 'main-tell') return mainCli(sub, a, from);
-    // t2019: kermach roadmap answer tN --to-human — главная передаёт вопрос карты человеку. Агенту карты — отказ (и kermach.js по KERMACH_CARD).
+    // t2019: kermach roadmap answer tN --to-human: the main session hands a card question to the person. A card agent gets a refusal (and kermach.js by KERMACH_CARD).
     if (sub === 'to-human') {
       const ref = String(a.ref || '');
       if (!/^t\d{1,6}$/.test(ref)) return { error: 'нужен номер карты, например t12', code: 1 };
@@ -1410,18 +1410,18 @@ module.exports = (ctx) => {
     if (sub === 'companion-list' || sub === 'companion-ask') return compCli(sub, a, from);
     return { error: `нет такой подкоманды: ${sub.slice(0, 40)}`, code: 1 };
   };
-  /** Вкладка агента карты (запуск, прошлый запуск, заголовок «t12 …»): kermach main не для неё — агент карты пишет в карту. @param {any[]} tabs @param {string} sid */
+  /** A card agent tab (launch, a past launch, the title "t12 …"): kermach main is not for it: a card agent writes into the card. @param {any[]} tabs @param {string} sid */
   const cardTab = (tabs, sid) => {
     for (const v of [...Object.values(runsOf()), ...Object.values(pastOf())]) if (v && v.sid === sid) return true;
     const t = tabs.find((x) => x.sid === sid);
     return !!t && /^t\d+(\s|$)/.test(String(t.ownTitle || ''));
   };
-  /** Тема или имя вкладки внутри подписи (t1607): их может задать агент, поэтому знаки, закрывающие подпись, убираем. @param {unknown} s */
+  /** A topic or tab name inside a signature (t1607): an agent can set them, so we remove the characters that close the signature. @param {unknown} s */
   const signWord = (s) => oneLine(String(s || '').replace(/[[\]«»„“”"]/g, ' '), 80);
   /**
-   * Отправитель команды kermach (t1655). real — вкладка, подтверждённая таблицей процессов: только по ней ставится подпись.
-   * from — вкладка для отказов и маршрута: подтверждённая, а если подтвердить нечем — объявленная клиентом. Объявленный номер даёт только «[без вкладки]».
-   * @param {any[]} tabs @param {any} a аргументы команды, a.pid — процесс команды @param {string} from номер из окружения клиента
+   * The sender of a kermach command (t1655). real is the tab confirmed by the process table: only by it is the signature set.
+   * from is the tab for refusals and routing: the confirmed one, and if there is nothing to confirm with, the one declared by the client. A declared number gives only "[no tab]".
+   * @param {any[]} tabs @param {any} a command arguments, a.pid is the command process @param {string} from the number from the client environment
    * @returns {Promise<{ from: string, real: string, rows?: any[] }>}
    */
   const senderOf = async (tabs, a, from) => {
@@ -1436,9 +1436,9 @@ module.exports = (ctx) => {
     return { from: r.sid || from, real: r.sid, rows: r.rows };
   };
   /**
-   * Подпись строки от другой сессии (t1607): ставит программа по вкладке отправителя, текст строки на неё не влияет. Получатель отвечает ей той же командой по номеру.
-   * «человек» — только вкладка-терминал, где агент не запущен. Вкладка не узнана, агент не проверен — не человек.
-   * @param {any[]} tabs @param {string} from подтверждённая вкладка (senderOf) @param {any} mt главная вкладка или undefined @param {any[]} [rows] таблица процессов этой проверки @returns {Promise<string>}
+   * The signature of a line from another session (t1607): set by the program by the sender tab, the line text does not affect it. The receiver answers it with the same command by number.
+   * "person" is only a terminal tab where no agent is running. If the tab is not recognized or the agent is not checked, it is not a person.
+   * @param {any[]} tabs @param {string} from the confirmed tab (senderOf) @param {any} mt the main tab or undefined @param {any[]} [rows] the process table of this check @returns {Promise<string>}
    */
   const signOf = async (tabs, from, mt, rows) => {
     const t = from ? tabs.find((x) => x && x.sid === from && x.alive !== false) : null;
@@ -1450,8 +1450,8 @@ module.exports = (ctx) => {
     const name = signWord(t.title || t.ownTitle);
     const tail = name ? `, «${name}»` : '';
     if (t.kind !== 'shell') return `[вкладка ${from}, ${word(t.kind)}${tail}]`;
-    // Простой терминал: агент мог быть запущен руками. Свежая таблица процессов и последнее узнанное.
-    // Таблица не прочиталась (null), а узнанного нет: опрос при сбое стирает узнанное, поэтому агент в этом терминале мог быть — подпись «терминал», а не «человек».
+    // A plain terminal: an agent could have been started by hand. A fresh process table and the last recognized one.
+    // The table was not read (null) and there is nothing recognized: a poll on failure erases the recognized, so an agent in this terminal could be there: the signature is "terminal", not "person".
     if (!coreAgents || !t.pid) return `[вкладка ${from}, терминал${tail}]`;
     const was = coreAgents.runningIn(from);
     /** @type {string | null} */
@@ -1462,9 +1462,9 @@ module.exports = (ctx) => {
     return now === null ? `[вкладка ${from}, терминал${tail}]` : `[человек, вкладка ${from}]`;
   };
   /**
-   * kermach main и kermach main tell (t1487). main — кто главная, первые строки SESSION-now.md, карты «ждёт ответа».
-   * tell — строка в главную тем же путём, что сообщения о картах (tells → tellFlush: ждать, пока человек допечатает), с подписью signOf.
-   * Коды: 1 — не та вкладка или нет текста, 3 — главной нет, 4 — демон не ответил.
+   * kermach main and kermach main tell (t1487). main is who the main session is, the first lines of SESSION-now.md, cards "waits for an answer".
+   * tell is a line to the main session by the same path as card messages (tells → tellFlush: wait until the person finishes typing), with the signOf signature.
+   * Codes: 1 is the wrong tab or no text, 3 is no main session, 4 is the daemon did not answer.
    * @param {string} sub @param {any} a @param {string} from
    */
   const mainCli = async (sub, a, said) => {
@@ -1478,10 +1478,10 @@ module.exports = (ctx) => {
     if (sub === 'main') {
       /** @type {string[]} */
       let now = [];
-      try { now = fs.readFileSync(path.join(project, 'SESSION-now.md'), 'utf8').split(/\r?\n/).map((l) => l.trimEnd()).filter((l) => l.trim()).slice(0, 8).map((l) => l.slice(0, 200)); } catch { /* файла нет — строк нет */ }
+      try { now = fs.readFileSync(path.join(project, 'SESSION-now.md'), 'utf8').split(/\r?\n/).map((l) => l.trimEnd()).filter((l) => l.trim()).slice(0, 8).map((l) => l.slice(0, 200)); } catch { /* no file: no lines */ }
       /** @type {string[]} */
       let waiting = [];
-      try { waiting = board.read(project).cards.filter((/** @type {any} */ c) => c.status === 'ждёт ответа').map((/** @type {any} */ c) => `${c.id} ${oneLine(String(c.title || ''), 100)}`).slice(0, 50); } catch { /* доска не читается — списка нет */ }
+      try { waiting = board.read(project).cards.filter((/** @type {any} */ c) => c.status === 'ждёт ответа').map((/** @type {any} */ c) => `${c.id} ${oneLine(String(c.title || ''), 100)}`).slice(0, 50); } catch { /* the board cannot be read: no list */ }
       return { sid: mt.sid, agent: String(mt.kind || ''), title: String(mt.ownTitle || mt.title || ''), now, waiting, self: from === mt.sid };
     }
     const text = oneLine(String(a.text || ''), 1000);
@@ -1491,16 +1491,16 @@ module.exports = (ctx) => {
     if (!c) return { error: 'kermach main tell — из вкладки сопутствующей сессии (открыть: kermach companion "тема"); из других вкладок главной пишет человек', code: 1 };
     const line = prompt.defuseAt(`${await signOf(r.tabs, real, mt, rows)} ${text}`);
     tells.push({ id: `comp-${c[0]}`, kind: 'comp', sid: from, from: mt.sid, q: line, at: Date.now() });
-    // t1488: когда сопутствующая писала в главную последний раз — для kermach companion list.
+    // t1488: when the companion last wrote to the main session: for kermach companion list.
     patchComps({ [c[0]]: { ...c[1], told: Date.now() } });
     ctx.log(`сопутствующая «${c[1].topic}»: строка главной ${mt.sid} в очередь`);
     tellFlush();
     return { sid: mt.sid, agent: String(mt.kind || ''), queued: true };
   };
   /**
-   * kermach companion list и kermach companion ask (t1488). Список хранит программа (мешок companions), а не главная.
-   * list — вкладка, агент, тема, когда писала в главную (told). ask — вопрос с подписью signOf в сопутствующую тем же путём tells → tellFlush.
-   * Из вкладки агента карты — отказ, код 1; нет такой сопутствующей — код 1.
+   * kermach companion list and kermach companion ask (t1488). The list is kept by the program (the companions bag), not by the main session.
+   * list is the tab, agent, topic, when it wrote to the main session (told). ask is a question with the signOf signature to the companion by the same path tells → tellFlush.
+   * From a card agent tab: a refusal, code 1; if there is no such companion: code 1.
    * @param {string} sub @param {any} a @param {string} from
    */
   const compCli = async (sub, a, said) => {
@@ -1529,48 +1529,48 @@ module.exports = (ctx) => {
     tellFlush();
     return { sid, agent: c[1].kind, topic: c[1].topic, queued: true };
   };
-  /** Записать статус карты и запомнить, что его записала программа: значение и время правки файла (t551). more — другие ключи шапки той же записью (checked, t1330). @param {string} id @param {string} status @param {Record<string, string>} [more] */
+  /** Write the card status and remember that the program wrote it: the value and the file edit time (t551). more is other header keys in the same write (checked, t1330). @param {string} id @param {string} status @param {Record<string, string>} [more] */
   const writeStatus = (id, status, more = {}) => {
     const item = board.update(project, id, { status, ...more });
     let at = 0;
-    // Файл — тот, что правил board.update: карта t1 может лежать в t01.md (t562).
-    try { at = fs.statSync(path.join(board.root(project), item.file)).mtimeMs; } catch { /* файл пропал сразу после записи */ }
+    // The file is the one board.update edited: card t1 may lie in t01.md (t562).
+    try { at = fs.statSync(path.join(board.root(project), item.file)).mtimeMs; } catch { /* the file vanished right after the write */ }
     return { item, own: { st: status, at } };
   };
   /**
-   * t1500: есть ли фаза «сама» — по шапкам файлов f<N>.md, без разбора всей доски: опрос раз в stallCfg().poll и решение, гасить ли слежение.
-   * t1689: файлы — в потоках: открытие свежего для антивируса файла стоит ~12 мс, 45 фаз держали главный процесс 558 мс при открытии окна. Меньше байт читать бесполезно, цена в открытии.
+   * t1500: whether there is a "solo" phase: by the headers of f<N>.md files, without parsing the whole board: a poll once per stallCfg().poll and a decision whether to turn the watch off.
+   * t1689: files are read in streams: opening a file fresh for the antivirus costs ~12 ms, 45 phases held the main process 558 ms at window open. Reading fewer bytes is useless, the cost is in the open.
    * @returns {Promise<boolean>}
    */
   const soloOnDisk = async () => {
     try {
       const dir = board.root(project);
       const names = (await fs.promises.readdir(dir)).filter((n) => /^f\d{1,6}\.md$/.test(n));
-      // t2174: режим проекта (mode: паспорта) с worker: main — так же, как `solo: да` у каждой фазы: следим, пока на доске есть фазы.
+      // t2174: the project mode (the passport mode:) with worker: main: the same as `solo: yes` on each phase: we watch while the board has phases.
       const own = board.projectMode(project);
       if (names.length && board.noTabWorker(own)) return true;
       const found = await Promise.all(names.map(async (n) => {
         const head = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---/.exec((await fs.promises.readFile(path.join(dir, n), 'utf8')).slice(0, 2000));
         if (!head) return false;
-        // t2174: шапка фазы — в режим фазы (совместимость `solo: да` решает board.phaseMode), без разбора всей доски.
+        // t2174: the phase header goes into the phase mode (`solo: yes` compatibility is decided by board.phaseMode), without parsing the whole board.
         /** @type {Record<string, string>} */
         const extra = {};
         for (const l of head[1].split(/\r?\n/)) { const m = /^([\w-]+):[ \t]*(.*?)[ \t]*$/.exec(l); if (m) extra[m[1]] = m[2]; }
         if (mainWorks(project, { extra }, own)) return true;
-        // t1530: режим выключен недавно — карты, закрытые до --off, ещё ждут проверяющего.
+        // t1530: the mode was switched off recently: cards closed before --off still wait for the checker.
         const off = /^solo-off:[ \t]*(\d{4}-\d\d-\d\d \d\d:\d\d)[ \t]*$/im.exec(head[1]);
         return !!off && Date.now() - Date.parse(off[1].replace(' ', 'T')) < SOLO_OFF_KEEP_MS;
       }));
       return found.includes(true);
     } catch { return false; }
   };
-  /** t1500: на доске есть фаза «сама» (solo: да). @param {any} b */
+  /** t1500: the board has a "solo" phase (solo: yes). @param {any} b */
   const anySolo = (b) => !!b && Array.isArray(b.phases) && (() => { const own = board.projectMode(project); return b.phases.some((/** @type {any} */ f) => mainWorks(project, f, own) || soloOffAt(f) > 0); })();
   /**
-   * t1500: карты фаз «сама» — их делает главная сессия, вкладок агентов нет. Запись карты (мешок solo) заводится, когда карта ушла из «в очереди»:
-   * started — время, с которого проверяющий смотрит изменения (git). Карта «готово» — к проверяющему тем же gradeLater/gradeOne, что карта агента;
-   * замечания печатаются во вкладку главной сессии. Фазу выключили (solo убран) или карту вернули «в очередь» — запись забыта.
-   * @param {any} b доска
+   * t1500: cards of "solo" phases are made by the main session, there are no agent tabs. A card record (the solo bag) is created when the card left "in queue":
+   * started is the time from which the checker looks at changes (git). A "done" card goes to the checker through the same gradeLater/gradeOne as an agent card;
+   * remarks are printed into the main session tab. If the phase was switched off (solo removed) or the card was returned "in queue", the record is forgotten.
+   * @param {any} b the board
    */
   const soloPass = (b) => {
     const recs = soloOf();
@@ -1578,33 +1578,33 @@ module.exports = (ctx) => {
     const sid = orch ? orch.sid : '';
     const own = board.projectMode(project);
     const on = new Set(b.phases.filter((/** @type {any} */ f) => mainWorks(project, f, own)).map((/** @type {any} */ f) => f.id));
-    // t2175: фазы в режиме проекта без вкладок (не `solo: да`). Их карты, ставшие «готово» до включения режима (mode-since: паспорта), проверяющему не идут:
-    // иначе включение режима на доске с сотнями закрытых карт запустило бы сотни проверяющих. Сразу — не больше max-parallel режима.
+    // t2175: phases in the project mode without tabs (not `solo: yes`). Their cards that became "done" before the mode was switched on (the passport mode-since:) do not go to the checker:
+    // otherwise switching the mode on a board with hundreds of closed cards would start hundreds of checkers. At once no more than the mode max-parallel.
     const proj = new Set(b.phases.filter((/** @type {any} */ f) => projectWorks(project, f, own)).map((/** @type {any} */ f) => f.id));
     const since = proj.size ? board.modeSince(project) || MODULE_START : 0;
     const cap = proj.size ? Number(own.head['max-parallel']) || 0 : 0;
     let busyN = 0;
     if (cap) for (const [id, r] of Object.entries(recs)) { const c = r && r.grade && r.grade.st === 'run' ? b.cards.find((/** @type {any} */ x) => x.id === id) : null; if (c && proj.has(c.phase)) busyN++; }
-    // t1530: фазы, где режим выключили недавно (solo-off:): карта «готово», закрытая до выключения, всё равно идёт к проверяющему.
-    // Главная закрывает последнюю карту и тем же ходом пишет --off — окно могло не успеть увидеть «готово» при solo: да.
+    // t1530: phases where the mode was switched off recently (solo-off:): a "done" card closed before the switch-off still goes to the checker.
+    // The main session closes the last card and in the same turn writes --off: the window might not have time to see "done" with solo: yes.
     /** @type {Map<string, number>} */
     const offAt = new Map();
     for (const f of b.phases) { const t = soloOffAt(f); if (t) offAt.set(f.id, t); }
-    /** Карта выключенной фазы, которую ещё ведёт проверяющий: «готово», и запись уже есть или закрыта до --off без checked:. @param {any} c @param {any} rec */
+    /** A card of a switched-off phase that the checker still leads: "done", and the record already exists or it was closed before --off without checked:. @param {any} c @param {any} rec */
     const offKeep = (c, rec) => {
       if (!offAt.has(c.phase) || c.status !== 'готово') return false;
       if (rec) return true;
       if (String((c.extra && c.extra.checked) || '').trim()) return false;
       const closed = Date.parse(String(c.closed || '').replace(' ', 'T'));
       const off = /** @type {number} */ (offAt.get(c.phase));
-      // closed: и solo-off: — с точностью до минуты; карту, закрытую задолго до режима, не берём.
+      // closed: and solo-off: are to the minute; a card closed long before the mode is not taken.
       return Number.isFinite(closed) && closed <= off + 60000 && closed >= off - GRADE_SOLO_BACK_MS;
     };
     /** @type {Record<string, any>} */
     const ch = {};
     /** @type {string[]} */
     const reput = [];
-    /** t1996: строка тому, кто запустил, и журнал после дозаписи итога — когда patchSolo записался. @type {(() => void)[]} */
+    /** t1996: the line to whoever launched and the journal after the result is appended, when patchSolo was written. @type {(() => void)[]} */
     const after = [];
     for (const id of Object.keys(recs)) { const c = b.cards.find((/** @type {any} */ x) => x.id === id); if (!c || b.inbox.includes(id) || (!on.has(c.phase) && !offKeep(c, recs[id]))) ch[id] = null; }
     for (const c of b.cards) {
@@ -1612,13 +1612,13 @@ module.exports = (ctx) => {
       if (!on.has(c.phase) && !offKeep(c, recs[c.id])) continue;
       const id = c.id;
       let rec = recs[id];
-      // Номер вкладки главной сменился (перезапуск) — замечания идут в новую.
+      // The main tab number changed (a restart): remarks go to the new one.
       if (rec && sid && rec.sid !== sid) rec = { ...rec, sid, from: sid };
       if (c.status === 'в очереди') { if (rec) ch[id] = null; continue; }
       if (c.status !== 'готово') {
-        // Карту увели из «готово» посреди проверки — итог той проверки уже не про эту работу (как t1340 у карты агента).
+        // The card was moved out of "done" in the middle of a check: the result of that check is no longer about this work (like t1340 for an agent card).
         if (rec && rec.grade && rec.grade.st === 'run') {
-          // t2010: увёл итог проверки, который не принял мешок, — дописываем его (как в syncOnce); номер вкладки главной — нынешний.
+          // t2010: it moved out the check result that the bag did not accept: we append it (like in syncOnce); the main tab number is the current one.
           const left = gradeUnsavedLeft(id, rec, c);
           if (left) { rec = sid && left.sid !== sid ? { ...left, sid, from: sid } : left; reput.push(id); } else {
             if (rec.grade.at && grader.cancel(gradeKey(id, rec, rec.grade.at))) ctx.log(`${id}: проверяющий, круг ${rec.grade.round} — остановлен: карту увели из «готово»`);
@@ -1626,16 +1626,16 @@ module.exports = (ctx) => {
             rec = { ...rec, grade: { st: 'cut', round: rec.grade.round } };
           }
         }
-        // Проверенная карта снова в работе — новая работа: время начала заново, круги — с первого.
+        // A checked card is in work again: new work: the start time anew, the rounds from the first.
         if (!rec || (rec.grade && rec.grade.st === 'done')) rec = { sid, from: sid, started: Date.now(), solo: true };
         if (rec !== recs[id]) ch[id] = rec;
         continue;
       }
       if (!rec) {
-        // «Готово» без замеченного «в работе» (окно было закрыто): начало — за GRADE_SOLO_BACK_MS до closed:, иначе проверяющий не увидел бы изменений.
+        // "Done" without a noticed "in work" (the window was closed): the start is GRADE_SOLO_BACK_MS before closed:, otherwise the checker would not see changes.
         const closed = Date.parse(String(c.closed || '').replace(' ', 'T'));
-        // t2175: карта закрыта до включения режима проекта (или без closed:) — не его работа, записи не заводим.
-        // Строка checked: без записи — проверяющий уже смотрел карту (запись пропала вместе с мешком): второй раз не запускаем, как offKeep.
+        // t2175: the card was closed before the project mode was switched on (or without closed:): not its work, we do not create a record.
+        // A checked: line without a record: the checker already looked at the card (the record vanished with the bag): we do not start a second time, like offKeep.
         if (proj.has(c.phase) && (!(Number.isFinite(closed) && closed >= since) || String((c.extra && c.extra.checked) || '').trim())) continue;
         rec = { sid, from: sid, started: (Number.isFinite(closed) ? closed : Date.now()) - GRADE_SOLO_BACK_MS, solo: true };
         ctx.log(`${id}: фаза «сама» — карта закрыта без замеченного «в работе», изменения смотрю с ${hhmm(rec.started)}`);
@@ -1644,16 +1644,16 @@ module.exports = (ctx) => {
       if ((g && (g.st === 'done' || g.st === 'stop')) || grading.has(id)) { if (rec !== recs[id]) ch[id] = rec; continue; }
       const skip = grader.skipOf(c, board.cardStart(project).check);
       if (skip) { ctx.log(`${id}: проверяющий не запускается — ${skip}`); ch[id] = { ...rec, grade: { st: 'done', round: g ? Number(g.round) || 0 : 0 } }; continue; }
-      // t2175: в режиме проекта сразу идёт не больше max-parallel проверяющих; остальные «готово» ждут следующей сверки (её будит итог проверяющего).
+      // t2175: in the project mode no more than max-parallel checkers go at once; the other "done" cards wait for the next check (woken by a checker result).
       if (cap && proj.has(c.phase) && !(g && g.st === 'run')) {
         if (busyN >= cap) { if (rec !== recs[id]) ch[id] = rec; continue; }
         busyN++;
       }
       const round = g && (g.st === 'run' || g.st === 'cut') ? g.round : g ? (Number(g.round) || 0) + 1 : 1;
-      // t1989: итог прошлого проверяющего не записался — пишем его снова, claude -p не запускаем (как в syncOnce).
+      // t1989: the previous checker result was not written: we write it again, claude -p is not started (like in syncOnce).
       const u = g && g.st === 'run' ? gradeUnsaved.get(id) : undefined;
       const mt = cardMtime(project, c);
-      // t1996: итог не лёг в файл карты — только запись файла, по паузам (как в syncOnce).
+      // t1996: the result did not get into the card file: only the file write, by pauses (like in syncOnce).
       const uf = gradeUnsavedOf(id, u, `${rec.started}:${g && g.at}`, mt);
       if (uf) {
         const r2 = gradeReput(id, rec, uf);
@@ -1670,29 +1670,29 @@ module.exports = (ctx) => {
       ch[id] = rec;
       const until = Math.max(Number(keepFail.retry) || 0, graderHealth.limit ? graderHealth.limit.until : 0);
       if (until > Date.now()) { gradeWake(until); continue; }
-      // t1698: идущий claude -p (окно переоткрыли) флаг не трогает, новый не запускаем.
+      // t1698: a running claude -p (the window was reopened) is not touched by the flag, a new one is not started.
       if (gradeFlag && !grader.running(gradeKey(id, rec, at))) { gradeLoadHold(id); continue; }
       soloGo.push([id, rec, round, at]);
     }
-    // Проверки — после записи: gradeOne сверяет свою запись с мешком (same). t1989: не записалось — проверки не ставим, следующая сверка соберёт их снова.
+    // Checks go after the write: gradeOne compares its record with the bag (same). t1989: if not written, we do not queue checks, the next check will collect them again.
     const go = soloGo.splice(0);
     if (Object.keys(ch).length && !patchSolo(ch)) { if (tells.length) tellFlush(); return; }
     for (const id of reput) gradeUnsaved.delete(id);
     for (const f of after) f();
     if (tells.length) tellFlush();
-    // Итог дозаписан — дальше по нему (строка, следующий круг) идёт следующая сверка; gradeOne, который звал её раньше, уже вышел.
+    // The result is appended: the next check goes on by it (the line, the next round); the gradeOne that called it earlier has already exited.
     if (reput.length) gradeWake(Date.now());
     for (const [id, rec, round, at] of go) gradeLater(id, rec, round, at);
   };
-  /** Очередь проверок soloPass до patchSolo. @type {[string, any, number, number][]} */
+  /** The queue of soloPass checks before patchSolo. @type {[string, any, number, number][]} */
   const soloGo = [];
   /**
-   * Статусы карт по живым вкладкам демона. Вкладки нет — «пауза»; запись остаётся с gone, по ней строка показывает время запуска.
-   * gone ставим вместе с записанной «паузой»: не записалась — следующая сверка попробует снова, запись не теряется (t553).
-   * Связи с демоном нет — ничего не меняем: пропажу вкладки от обрыва не отличить.
+   * Card statuses by the live daemon tabs. If there is no tab, "pause"; the record stays with gone, by it the line shows the launch time.
+   * We set gone together with the written "pause": if not written, the next check tries again, the record is not lost (t553).
+   * If there is no connection with the daemon, we change nothing: a vanished tab cannot be told from a disconnect.
    */
   const syncOnce = async () => {
-    // t1713: вести нечего, а скрытая вкладка готовой карты могла остаться без записи — поэтому список вкладок нужен и здесь.
+    // t1713: there is nothing to lead, and a hidden tab of a done card could have been left without a record: so the tab list is needed here too.
     if (!Object.keys(runsOf()).length && !Object.keys(pastOf()).length && !composeOf() && !taskOf('newcard') && !taskOf('orch') && !Object.keys(compsOf()).length && !Object.keys(soloOf()).length && !(await soloOnDisk())) {
       const r0 = await ctx.terminals();
       termsSeen(r0, 'статусы по вкладкам');
@@ -1704,22 +1704,22 @@ module.exports = (ctx) => {
     termsSeen(r, 'статусы по вкладкам');
     if (stopped || !r || 'error' in r) return;
     orphanPass(r.tabs);
-    // Вкладки задания нет у демона — забываем (t568, t818); после revive — новый номер. Запись новее вопроса не трогаем, как запуски ниже.
+    // The task tab is not at the daemon: we forget it (t568, t818); after revive the number is new. A record newer than the question we do not touch, like the launches below.
     const wait = waitingOf(r);
     for (const bag of /** @type {const} */ (['compose', 'newcard', 'orch'])) {
       const cp = taskOf(bag);
       const ct = cp && cp.started < asked ? composeTabOf(r.tabs, cp) : null;
-      // Вкладки нет, а revive её ещё поднимет (t582) — не забываем: следующая сверка найдёт её по заголовку.
+      // The tab is not there but revive will still raise it (t582): we do not forget: the next check finds it by the title.
       if (cp && cp.started < asked && (!ct || ct.sid !== cp.sid) && (ct || !wait.has(cp.sid))) {
         if (!setTask(bag, ct ? { ...cp, sid: ct.sid } : null)) continue;
         ctx.log(ct ? `${TASKS[bag].who}: вкладка ${cp.sid} запущена заново — теперь ${ct.sid}` : `${TASKS[bag].who}: вкладки ${cp.sid} нет у демона — запись забыта`);
-        // Строку «составляется…» окно рисует по записи compose; запись новой карты окну не нужна.
+        // The "composing…" line is drawn by the window by the compose record; the new-card record is not needed by the window.
         if (!stopped && bag === 'compose') void sendSnapshot();
-        // t1485: пометка «Главная» у вкладки окна — по записи orch; номер сменился или вкладки нет — окно перерисует пометку.
+        // t1485: the "Main" mark on a window tab is by the orch record; if the number changed or there is no tab, the window redraws the mark.
         if (!stopped && bag === 'orch') sendMain();
       }
     }
-    // t1486: сопутствующие — так же: после перезапуска вкладки новый номер (по разговору или заголовку), вкладки нет и revive её не ждёт — забыть.
+    // t1486: companions are the same: after a tab restart the number is new (by conversation or title); if there is no tab and revive does not wait for it, forget.
     {
       /** @type {Record<string, any>} */
       const cc = {};
@@ -1733,49 +1733,49 @@ module.exports = (ctx) => {
         cc[id] = ct ? { ...c, sid: ct.sid } : null;
         said.push(ct ? `сопутствующая «${c.topic}»: вкладка ${c.sid} запущена заново — теперь ${ct.sid}` : `сопутствующая «${c.topic}»: вкладки ${c.sid} нет у демона — запись забыта`);
       }
-      // t1989: строки — только записанному: отклонённая запись повторится на следующей сверке, строка была бы на каждой.
+      // t1989: lines only for the written: a rejected write will repeat on the next check, and the line would be on each.
       if (Object.keys(cc).length && patchComps(cc)) { for (const l of said) ctx.log(l); if (!stopped) sendComps(); }
-      // t1514: строки сопутствующих ждут главную — новую главную отметили (пункт меню или roadmap start), tellFlush отдаст их.
+      // t1514: companion lines wait for the main session: a new main one was marked (a menu item or roadmap start), tellFlush will give them.
       if (!stopped && compHeldAny() && taskOf('orch')) tellFlush();
     }
-    // t1500: карты фаз «сама» — к проверяющему, как карты агентов; записи запусков им не нужны.
-    // t1701: при живых запусках sync читал доску дважды без прогрева — по ~170 мс главного процесса (2000 lstat и разбор) каждые несколько секунд.
-    // Прогрев асинхронный, fresh — начат после этого места: чтение по нему не отдаст текст до правки.
+    // t1500: "solo" phase cards go to the checker like agent cards; they do not need launch records.
+    // t1701: with live launches sync read the board twice without a warm-up: ~170 ms of the main process (2000 lstat and a parse) every few seconds.
+    // The warm-up is asynchronous, fresh was started after this place: a read by it will not give text before the edit.
     await board.prime(project, { fresh: true });
     if (stopped) return;
     { const b0 = board.read(project, { primed: true }); if ((anySolo(b0) || Object.keys(soloOf()).length) && !b0.errors.some((e) => e.file === board.DIR)) soloPass(b0); }
     if (!Object.keys(runsOf()).length && !Object.keys(pastOf()).length) return;
-    // t1513: вкладка пачки закончила ход — кончается ли последний ответ вопросом. reply.ask демона (pick в terminals.js, t1717) видит только «?» в конце ответа,
-    // поэтому, если его нет, — по тексту экрана, до ожиданий ниже. Не прочли экран — считаем вопросом: лучше лишнее «ждёт ответа», чем пропущенный вопрос.
+    // t1513: a batch tab finished its turn: whether the last answer ends with a question. The daemon reply.ask (pick in terminals.js, t1717) sees only a "?" at the end of the answer,
+    // so if it is not there, by the screen text, before the waits below. If the screen could not be read, we count it a question: an extra "waits for an answer" is better than a missed question.
     /** @type {Set<string>} */
     const askSid = new Set();
     {
-      // t1777: и одиночные карты — агент, ждущий свой фоновый прогон, тоже кончает ход без «?».
+      // t1777: single cards too: an agent waiting for its background run also finishes the turn without "?".
       const live = Object.values(runsOf()).filter((x) => !x.gone);
       const bs = new Set(live.map((x) => x.sid));
       const batchSids = new Set(live.filter((x) => Array.isArray(x.batch)).map((x) => x.sid));
       for (const t of r.tabs) {
         if (!bs.has(t.sid) || t.state !== 'done') continue;
         if (t.reply && t.reply.ask) { askSid.add(t.sid); continue; }
-        // Одиночная карта не-Claude: экран другого агента читать не умеем — как раньше, «ждёт ответа» (лишняя строка дешевле потерянного вопроса).
+        // A single non-Claude card: we cannot read another agent screen: as before, "waits for an answer" (an extra line is cheaper than a lost question).
         if (!batchSids.has(t.sid) && t.kind !== 'claude' && t.kind !== 'credits') { askSid.add(t.sid); continue; }
         try {
           const s = await ctx.readTab(t.sid, 'text');
-          // readTab при ошибке отвечает { error }, а не исключением: экран не прочли — считаем вопросом.
+          // readTab answers { error } on a failure, not an exception: if the screen was not read, we count it a question.
           if (s && typeof s === 'object' && !('text' in s)) { askSid.add(t.sid); continue; }
           if (endsAsk(s && typeof s === 'object' ? s.text : s)) askSid.add(t.sid);
         } catch { askSid.add(t.sid); }
       }
       if (stopped) return;
     }
-    // t1701: прогрев — до runsOf: после него до patchRuns ожиданий нет.
+    // t1701: the warm-up is before runsOf: after it there are no waits until patchRuns.
     await board.prime(project, { fresh: true });
     if (stopped) return;
-    // Записи — после ответа демона (t555): пока он отвечал, карту могли запустить или перезапустить. Дальше до patchRuns ожиданий нет.
-    // Запуск новее вопроса к демону пропускаем: его вкладки может не быть в ответе, это не «пауза».
+    // Records go after the daemon answer (t555): while it answered, a card could have been launched or relaunched. After this there are no waits until patchRuns.
+    // A launch newer than the daemon question we skip: its tab may not be in the answer, it is not a "pause".
     const mine = runsOf();
     const b = board.read(project, { primed: true });
-    // Папка доски сама не читается (ведёт за пределы проекта) — о картах ничего не известно, записи не трогаем.
+    // The board folder itself cannot be read (it leads outside the project): nothing is known about the cards, we do not touch records.
     if (b.errors.some((e) => e.file === board.DIR)) return;
     const hurt = new Set(b.errors.map((e) => cardOf(e.file)));
     hushSync(b, r.tabs);
@@ -1783,22 +1783,22 @@ module.exports = (ctx) => {
     const ch = {};
     /** @type {Record<string, any>} */
     const pc = {};
-    // Счёт попыток без записи запуска: карта ушла в «готово» или «в очередь», её нет — забываем.
+    // The attempt count without a launch record: the card went to "done" or "in queue", it is not there: we forget.
     for (const id of Object.keys(pastOf())) {
       const c = b.cards.find((x) => x.id === id);
       if (!c ? !hurt.has(id) : RESET.includes(c.status)) pc[id] = null;
     }
-    /** Забыть запись запуска; карта не «готово» и не «в очереди» — счёт попыток переходит в past. @param {string} id @param {any} run @param {any} c */
+    /** Forget a launch record; if the card is neither "done" nor "in queue", the attempt count moves to past. @param {string} id @param {any} run @param {any} c */
     const drop = (id, run, c) => {
       ch[id] = null;
       pauseOwn.delete(id);
-      // t1421: asks и wby в past не переходят: сюда запись уходит, когда статус сменили мимо вкладки (человек), — ответ не ищем, «ждёт ответа» — ступень выше.
+      // t1421: asks and wby do not move to past: the record goes here when the status was changed bypassing the tab (a person): we do not look for an answer, "waits for an answer" is a step higher.
       if (c && !RESET.includes(c.status)) pc[id] = { tries: Number.isInteger(run.tries) && run.tries >= 1 ? run.tries : 1, waited: !!run.waited || c.status === 'ждёт ответа' };
     };
-    // Пачка (t703): вкладка одна на несколько карт. Статус по вкладке ведёт только текущая карта пачки; нет такой — пусто.
-    // t1425 (В2): карта с вопросом пачку не останавливает — агент берёт следующую. Вкладка «working» — текущая первая «в работе», карты с вопросом
-    // не текущие: иначе «working» затёр бы «ждёт ответа». Вкладка остановилась — первая «ждёт ответа», потом «в работе», как до t1425:
-    // агент, вставший после вопроса, не взятой карте «ждёт ответа» не даёт. busyOf — в пачке есть карты «в работе» или «ждёт ответа».
+    // A batch (t703): one tab for several cards. The status by the tab is led only by the current card of the batch; if there is none, empty.
+    // t1425 (V2): a card with a question does not stop the batch: the agent takes the next one. A "working" tab is the current first "in work" card, cards with a question
+    // are not current: otherwise "working" would erase "waits for an answer". If the tab stopped: the first "waits for an answer", then "in work", as before t1425:
+    // an agent that stopped after a question does not give "waits for an answer" to a card it has not taken. busyOf: the batch has cards "in work" or "waits for an answer".
     /** @type {Record<string, string>} */
     const curOf = {};
     /** @type {Record<string, boolean>} */
@@ -1811,16 +1811,16 @@ module.exports = (ctx) => {
       curOf[run.sid] = tab && tab.state === 'working' ? first(OWN[0]) : first(OWN[1]) || first(OWN[0]);
       busyOf[run.sid] = !!(first(OWN[0]) || first(OWN[1]));
     }
-    // t1392: вкладка пачки, где карта «готово» ещё ждёт проверяющего, — не закрывать: замечания пойдут в неё.
+    // t1392: a batch tab where a "done" card still waits for the checker: do not close: remarks will go into it.
     /** @type {Set<string>} */
     const gradeSid = new Set();
     for (const [x, m] of Object.entries(mine)) {
       const cx = b.cards.find((y) => y.id === x);
       if (Array.isArray(m.batch) && !m.gone && cx && cx.status === 'готово' && !(m.grade && m.grade.st === 'done') && !grader.skipOf(cx, board.cardStart(project).check)) gradeSid.add(m.sid);
     }
-    // t2002: после ответа агенту (ans в записи) вкладка ещё done — это старый ход со старым вопросом, пока она не побывала в working (workedAt),
-    // но не дольше ANSWER_HOLD_MS. Такой вкладке статус не меняем и «продолжай» не шлём; к концу срока сверка будит себя сама.
-    // По вкладке, а не по карте: в пачке после ответа текущей может стать соседняя карта без ans — старый вопрос ушёл бы через неё.
+    // t2002: after an answer to the agent (ans in the record) the tab is still done: it is the old turn with the old question until it has been in working (workedAt),
+    // but no longer than ANSWER_HOLD_MS. We do not change the status of such a tab and do not send "continue"; by the end of the term the check wakes itself.
+    // By tab, not by card: in a batch after an answer the current may become a neighbor card without ans: the old question would go away through it.
     /** @type {Set<string>} */
     const holdSid = new Set();
     for (const m of Object.values(mine)) {
@@ -1832,30 +1832,30 @@ module.exports = (ctx) => {
       gradeWake(a + ANSWER_HOLD_MS);
     }
     /**
-     * Взял ли агент карту пачки: первая — да; остальные — если файл правили после записи «в работе» программой (время правки не то, что в записи, t551).
+     * Whether the agent took the batch card: the first one yes; the others if the file was edited after the program "in work" write (the edit time is not the one in the record, t551).
      * @param {string} id @param {any} run @param {any} c
      */
     const takenOf = (id, run, c) => {
       if (run.batch[0] === id) return true;
       try { return fs.statSync(path.join(board.root(project), c.file)).mtimeMs !== run.at; } catch { return true; }
     };
-    // t1989: действия наружу (проверяющий, напоминание во вкладку, строки тому, кто запустил) — после patchRuns(ch) и только если он записался.
-    // Отметка не записалась — следующая сверка без неё сделала бы то же снова: 16.11 так круг без пауз занял главный поток на 90 %.
-    // От tell0 до patchRuns ожиданий нет: строки tells, поставленные циклом, — только его.
+    // t1989: actions outward (the checker, a reminder into a tab, lines to whoever launched) go after patchRuns(ch) and only if it was written.
+    // If the mark was not written, the next check without it would do the same again: on 16.11 this way a round without pauses took the main thread at 90%.
+    // From tell0 to patchRuns there are no waits: the tells lines set by the loop are only its own.
     const tell0 = tells.length;
     /** @type {(() => void)[]} */
     const after = [];
-    /** Карты, чей итог проверяющего ch пишет заново (gradeUnsaved): записалось — запись больше не нужна. @type {string[]} */
+    /** Cards whose checker result ch writes anew (gradeUnsaved): if written, the record is no longer needed. @type {string[]} */
     const reput = [];
-    /** t1996: строки человеку «статус не записан» — уходят и при отказе мешка: файл карты от него не зависит, а повторной строки не будет. @type {(typeof tells)[number][]} */
+    /** t1996: lines to the person "status not written": they go also on a bag refusal: the card file does not depend on it, and a repeated line will not come. @type {(typeof tells)[number][]} */
     const says = [];
     for (let [id, run] of Object.entries(mine)) {
       const c = b.cards.find((x) => x.id === id);
-      // t1340: карту увели из «готово» посреди проверки (человек вручную, «готово→в работе→готово») — итог той проверки уже не про эту работу.
-      // cut: grading её ещё держит; когда старая закончится, сверка начнёт тот же круг заново, gradeOne старой итог не запишет (grade.at другой).
-      // t1352: итог старой проверки всё равно выброшен — её claude -p гасим сразу, а не ждём до 10 мин.
+      // t1340: the card was moved out of "done" in the middle of a check (a person by hand, "done→in work→done"): the result of that check is no longer about this work.
+      // cut: grading still holds it; when the old one ends, the check starts the same round anew, the old gradeOne will not write the result (grade.at is different).
+      // t1352: the old check result is thrown away anyway: we kill its claude -p at once, not wait up to 10 min.
       if (c && c.status !== 'готово' && run.grade && run.grade.st === 'run') {
-        // t2010: из «готово» карту увёл итог проверки, который не принял мешок, — дописываем его; дальше по нему, как после записи.
+        // t2010: the card was moved out of "done" by a check result that the bag did not accept: we append it; then by it, as after a write.
         const left = gradeUnsavedLeft(id, run, c);
         if (left) { run = left; ch[id] = run; reput.push(id); } else {
           if (run.grade.at && grader.cancel(gradeKey(id, run, run.grade.at))) ctx.log(`${id}: проверяющий, круг ${run.grade.round} — остановлен: карту увели из «готово»`);
@@ -1869,12 +1869,12 @@ module.exports = (ctx) => {
       }
       unread.delete(id);
       if (run.started >= asked) continue;
-      // t2076: «пауза» без gone, которую записала сверка, — тоже своя: иначе запуск забылся бы без положения «встала» и строки главной.
+      // t2076: a "pause" without gone written by the check is also its own: otherwise the launch would be forgotten without the "stuck" position and the main session line.
       const own = c && (run.gone || pauseOwn.get(id) === run.started ? c.status === 'пауза' : OWN.includes(c.status));
       const hold = c && !run.gone && HOLD.includes(c.status);
-      // t1330: карта «готово» из «Запустить» — сначала проверяющий. Пока он работает, запись держим, вкладку не закрываем и «готово» источнику не сообщаем:
-      // итог может вернуть карту агенту. Карту пачки (t703) тоже (t1392): замечания — в ту же вкладку пачки, агент возьмёт их после текущего хода.
-      // «Готово» сверка видит по слежению за папкой или по ctx.onState: панель закрыта и волн нет — после смены состояния вкладки (агент закончил ход после close).
+      // t1330: a "done" card from "Run": the checker first. While it works, we keep the record, do not close the tab and do not report "done" to the source:
+      // the result may return the card to the agent. A batch card (t703) too (t1392): remarks go into the same batch tab, the agent takes them after the current turn.
+      // The check sees "done" by the folder watch or by ctx.onState: with the panel closed and no waves, after a tab state change (the agent finished the turn after close).
       if (c && c.status === 'готово' && !run.gone && !(run.grade && run.grade.st === 'done')) {
         if (grading.has(id)) continue;
         const skip = grader.skipOf(c, board.cardStart(project).check);
@@ -1882,14 +1882,14 @@ module.exports = (ctx) => {
         else {
           const g = run.grade;
           const round = g && (g.st === 'run' || g.st === 'cut') ? g.round : g && g.st !== 'stop' ? (Number(g.round) || 0) + 1 : 1;
-          // Проверка оборвалась (окно переоткрыли) — прежняя at: тот же ключ grader.shared, новый экземпляр берёт идущий claude -p (t1340).
-          // t1889 (d509): карту меняли, пока окно было закрыто (готово → в работе → готово), — старый claude -p гасим, проверяем заново с новой at.
+          // The check was cut off (the window was reopened): the previous at: the same grader.shared key, the new instance takes the running claude -p (t1340).
+          // t1889 (d509): the card was changed while the window was closed (done → in work → done): we kill the old claude -p, check anew with the new at.
           const mt = cardMtime(project, c);
           const resume = gradeResumable(g, mt);
           if (!resume && g && g.st === 'run' && g.at && grader.cancel(gradeKey(id, run, g.at))) ctx.log(`${id}: проверяющий, круг ${g.round} — остановлен: карту меняли, пока окно было закрыто, проверка заново`);
-          // t1989: итог прошлого проверяющего этой проверки не записался (отказ записи) — пишем его снова, claude -p второй раз не запускаем: повтор платный.
+          // t1989: the previous checker result of this check was not written (a write refusal): we write it again, claude -p is not started a second time: a repeat is paid.
           const u = g && g.st === 'run' ? gradeUnsaved.get(id) : undefined;
-          // t1996: итог не лёг в файл карты — повторяем только запись файла, по паузам. Файл карты с отказа меняли — итог про прежнюю работу: проверка заново.
+          // t1996: the result did not get into the card file: we repeat only the file write, by pauses. If the card file was changed since the refusal, the result is about the earlier work: a check anew.
           const uf = gradeUnsavedOf(id, u, `${run.started}:${g && g.at}`, mt);
           if (uf) {
             const r2 = gradeReput(id, run, uf);
@@ -1899,31 +1899,31 @@ module.exports = (ctx) => {
           }
           if (u && !u.file && u.key === `${run.started}:${g.at}`) { ch[id] = u.rec; reput.push(id); continue; }
           const at = resume ? g.at : Date.now();
-          // t1419: повтор после сбоя (fails, retry — В1) переживает и сверку, и переоткрытие окна.
+          // t1419: a retry after a failure (fails, retry, V1) survives both the check and a window reopen.
           const keepFail = resume && g.retry ? { fails: Number(g.fails) || 0, retry: Number(g.retry) } : {};
           ch[id] = { ...run, grade: { st: 'run', round, at, mt: resume && g.mt ? g.mt : mt, ...keepFail } };
-          // Пауза повтора (В1) или лимит подписки (Д2): запись остаётся st run — волна ждёт, вкладку не закрываем, «готово» не сообщаем.
+          // A retry pause (V1) or a subscription limit (D2): the record stays st run: the wave waits, we do not close the tab, we do not report "done".
           const until = Math.max(Number(keepFail.retry) || 0, graderHealth.limit ? graderHealth.limit.until : 0);
           if (until > Date.now()) { gradeWake(until); continue; }
-          // t1698: идущий claude -p (окно переоткрыли) флаг не трогает, новый не запускаем.
+          // t1698: a running claude -p (the window was reopened) is not touched by the flag, a new one is not started.
           if (gradeFlag && !grader.running(gradeKey(id, run, at))) { gradeLoadHold(id); continue; }
           after.push(() => gradeLater(id, run, round, at));
           continue;
         }
       }
-      // Карта «готово», а её вкладка скрытая (t1060) — закрыть самим через паузу; показанную закрывает человек.
-      // Карта пачки (t703) — только когда в пачке не осталось карт «в работе» и «ждёт ответа»: агент ещё делает следующую.
+      // A "done" card whose tab is hidden (t1060): close it ourselves after a pause; a shown one is closed by the person.
+      // A batch card (t703): only when no cards "in work" and "waits for an answer" are left in the batch: the agent is still doing the next one.
       if (c && c.status === 'готово' && !run.gone && !busyOf[run.sid] && !gradeSid.has(run.sid)) { const t = runTabOf(r.tabs, run); if (t && t.hidden) closeLater(id, t.sid); }
-      // t1126: «готово» — одна строка тому, кто запустил; запись запуска ниже забывается, повтора не будет.
+      // t1126: "done" is one line to whoever launched; the launch record below is forgotten, there will be no repeat.
       if (c && c.status === 'готово' && run.told !== 'готово') tell(id, run, 'done', c);
       if (!c || (!own && !hold)) { drop(id, run, c); continue; }
       if (run.gone) continue;
-      // t1547: карта на кредитах (запись credits без вкладки) «в работе» — идёт доработка, «ждёт ответа» — решает человек. Вкладки у неё нет и не будет:
-      // сверка по вкладкам увела бы её в «пауза» («карта встала»). Итог доработки переносит creditsSync.
+      // t1547: a card on credits (a credits record without a tab) "in work" is a rework going; "waits for an answer" is decided by a person. It has no tab and will not have:
+      // the check by tabs would take it to "pause" ("the card stopped"). The rework result is carried over by creditsSync.
       if (run.credits && !run.sid && c && OWN.includes(c.status)) continue;
-      // После revive демона у вкладки новый номер (t577): узнаём её по заголовку открытия, запись получает новый номер — это не «пауза».
+      // After a daemon revive the tab has a new number (t577): we recognize it by the open title, the record gets the new number: it is not a "pause".
       const t = runTabOf(r.tabs, run);
-      // Вкладка ещё «подключается» после перезапуска демона (t582) — это не «пауза»: статус и запись не трогаем до сверки после revive.
+      // The tab is still "connecting" after a daemon restart (t582): it is not a "pause": we do not touch the status and the record until the check after revive.
       if (!t && wait.has(run.sid)) continue;
       const moved = t && t.sid !== run.sid ? { ...run, sid: t.sid } : null;
       if (moved && t) ctx.log(`${id}: вкладка ${run.sid} запущена заново — теперь ${t.sid}`);
@@ -1931,17 +1931,17 @@ module.exports = (ctx) => {
         if (!t) { drop(id, run, c); ctx.log(`${id}: вкладка ${run.sid} закрыта, статус «${c.status}» не меняю — место свободно`); } else if (moved) ch[id] = moved;
         continue;
       }
-      // t1330: итог проверяющего только что записан (back — замечания во вкладке, «в работе»; stop — «ждёт ответа» человеку): статус не трогаем,
-      // пока вкладка не взялась за новое или не вышло GRADE_BACK_MS. Агент обычно закрывает карту посреди хода: «working» сразу после итога — ещё старый ход,
-      // строка ждёт в очереди claude. Взялся — вкладка после итога была не «working» (idle: ход кончился) и снова «working».
+      // t1330: the checker result was just written (back: remarks in the tab, "in work"; stop: "waits for an answer" for a person): we do not touch the status
+      // until the tab took up the new or GRADE_BACK_MS passed. An agent usually closes a card in the middle of a turn: "working" right after the result is still the old turn,
+      // the line waits in the claude queue. It took up: after the result the tab was not "working" (idle: the turn ended) and is "working" again.
       if (t && run.grade && (run.grade.st === 'back' || run.grade.st === 'stop') &&!(run.grade.idle && t.state === 'working') && Date.now() - run.grade.at < GRADE_BACK_MS) {
         const idle = !run.grade.idle && t.state !== 'working';
         if (moved || idle) ch[id] = { ...(moved || run), ...(idle ? { grade: { ...run.grade, idle: true } } : {}) };
         continue;
       }
-      // Карта пачки, которую агент ещё не взял (t703): вкладка жива — «в работе» как есть; вкладки нет — назад «в очередь», запись и счёт попыток забыты.
+      // A batch card the agent has not taken yet (t703): the tab is alive: "in work" as is; no tab: back to "in queue", the record and attempt count forgotten.
       if (Array.isArray(run.batch) && (t ? curOf[run.sid] !== id : !takenOf(id, run, c))) {
-        // t1425 (В2): вопрос не текущей карты пачки — источнику сразу, один раз; попытка дошла до «ждёт ответа» (waited, как ниже).
+        // t1425 (V2): a question of a non-current batch card: to the source at once, once; the attempt reached "waits for an answer" (waited, as below).
         if (t && c.status === 'ждёт ответа' && run.told !== 'ждёт ответа') {
           const rec = { ...(moved || run), told: 'ждёт ответа', ...(run.waited ? {} : { waited: true, asks: grader.answerSections(c.body).length }) };
           ch[id] = rec;
@@ -1958,23 +1958,23 @@ module.exports = (ctx) => {
         } catch (e) { ctx.log(`${id}: статус в очереди не записан: ${why(e)}`); }
         continue;
       }
-      // waited (t830): попытка дошла до «ждёт ответа» — следующий запуск этой карты пойдёт ступенью выше (triesOf). «Пауза» после закрытия вкладки его не стирает.
-      // asks (t1421, Б1) — сколько разделов ответа было в карте в эту минуту: ответ с отпечатком после них — вопрос агента, а не неудача.
+      // waited (t830): the attempt reached "waits for an answer": the next launch of this card goes a step higher (triesOf). A "pause" after closing the tab does not erase it.
+      // asks (t1421, B1): how many answer sections the card had at this minute: an answer with a fingerprint after them is an agent question, not a failure.
       let rec0 = moved || run;
-      // t2002: вкладка после ответа ещё в старом ходе (holdSid) — статус и запись не трогаем, кроме нового номера вкладки.
+      // t2002: after an answer the tab is still in the old turn (holdSid): we do not touch the status and the record, except a new tab number.
       if (t && t.state === 'done' && holdSid.has(t.sid)) { if (moved) ch[id] = rec0; continue; }
-      // Ход после ответа был или срок вышел — отметка больше не нужна; снятие запишут ветки ниже (rec !== run).
+      // The turn after the answer happened or the term ran out: the mark is no longer needed; the branches below will write its removal (rec !== run).
       if (rec0.ans) { const { ans: _a, ...y } = rec0; rec0 = y; }
-      // t1513, t1777 (и одиночная карта): агент закончил ход без вопроса (ответ без «?» — reply.ask демона пуст, в карте нет открытого вопроса, статус «в работе»):
-      // закончил карту или ждёт свой фоновый прогон. «Ждёт ответа» и строку человеку не пишем — агенту один раз напоминание продолжать пачку.
-      // Вопрос (reply.ask), запрос разрешения (waiting), ошибка, вопрос в карте — как раньше. nudged снимается, когда агент снова работает.
+      // t1513, t1777 (and a single card): the agent finished the turn without a question (an answer without "?": the daemon reply.ask is empty, no open question in the card, status "in work"):
+      // it finished the card or waits for its background run. We do not write "waits for an answer" or a line to the person: the agent gets one reminder to continue the batch.
+      // A question (reply.ask), a permission request (waiting), an error, a question in the card: as before. nudged is removed when the agent works again.
       if (t && t.state === 'done' && c.status === 'в работе' && !asksOf(c) && !askSid.has(t.sid) && !(t.reply && t.reply.ask)) {
-        // Не больше NUDGE_MAX напоминаний на карту: агент, который так и стоит, дальше — дело «вставших карт» (t1490), а не круг строк во вкладку.
+        // No more than NUDGE_MAX reminders per card: an agent that keeps standing is then a matter of "stuck cards" (t1490), not a circle of lines into the tab.
         if (!rec0.nudged && (Number(rec0.nudges) || 0) < NUDGE_MAX) {
           ch[id] = { ...rec0, nudged: true, nudges: (Number(rec0.nudges) || 0) + 1 };
           const nudge = tr('roadmap.tellGoOn', '[Роадмап] Ты остановился без вопроса, а работа не закончена: продолжай — текущая карта {id} или следующая из пачки. Ждёшь свой прогон — жди в этом же ходе: until <итог есть>; do sleep 30; done. Вопрос человеку — впиши в карту и поставь status: ждёт ответа.', { id });
           const nudgeSid = t.sid;
-          // t1654: журнал о доставке — только после записи Enter; ждёт отложенный Enter — afterEnter придержит строку журнала до него. Окно закрыли в паузе — журнал и человеку сказал tellBye.
+          // t1654: the journal about delivery goes only after the Enter write; if a deferred Enter waits, afterEnter holds the journal line until it. If the window was closed in the pause, the journal and the person were told by tellBye.
           after.push(() => typeTo(nudgeSid, nudge).then((e) => {
             if (e === LEFT_CLOSED) return;
             if (e) ctx.log(unsureOf(e) ? `${id}: напоминание пачке — ${oneLine(e, 200)}` : `${id}: напоминание пачке не ушло: ${e}`);
@@ -1986,18 +1986,18 @@ module.exports = (ctx) => {
       if (rec0.nudged && t && t.state === 'working') rec0 = { ...rec0, nudged: false };
       const want = t ? BY_STATE[t.state] || '' : 'пауза';
       const waitOf = (/** @type {any} */ x) => (x.waited ? x : { ...x, waited: true, asks: grader.answerSections(c.body).length });
-      // Человек ответил в той же вкладке, агент снова работает — попытка продолжается: отметку и её причину снимаем.
+      // The person answered in the same tab, the agent works again: the attempt continues: we remove the mark and its reason.
       const goOn = (/** @type {any} */ x) => { const { asks: _a, wby: _w, ...y } = x; return { ...y, waited: false }; };
       let rec = want === 'в работе' ? (rec0.waited || rec0.wby ? goOn(rec0) : rec0) : c.status === 'ждёт ответа' ? waitOf(rec0) : rec0;
-      // t1126: told — о каком статусе уже сообщили тому, кто запустил. Агент снова работает — следующий вопрос сообщим снова; тот же статус — одно сообщение.
+      // t1126: told is which status was already reported to whoever launched. The agent works again: the next question will be reported again; the same status is one message.
       if (want === 'в работе' && rec.told) rec = { ...rec, told: '' };
-      // t1330: агент взялся за замечания — следующее «готово» пойдёт к проверяющему следующим кругом.
+      // t1330: the agent took up the remarks: the next "done" goes to the checker with the next round.
       if (want === 'в работе' && rec.grade && rec.grade.st === 'back') rec = { ...rec, grade: { st: 'work', round: rec.grade.round } };
       const ask = !!t && want === 'ждёт ответа' && rec.told !== 'ждёт ответа';
       if (ask) rec = { ...rec, told: 'ждёт ответа' };
       if (!want) { if (rec !== run) ch[id] = rec; continue; }
-      // t2076: статус «пауза» записался во время отказа записи, а положение «встала» — нет. Вкладки нет, положения нет — ставим его здесь;
-      // gone пишем только с положением: с gone сверка карту больше не смотрит (run.gone выше), и главная о пропавшем агенте не узнала бы.
+      // t2076: the status "pause" was written during a write refusal, and the "stuck" position was not. If there is no tab and no position, we set it here;
+      // gone is written only with the position: with gone the check no longer looks at the card (run.gone above), and the main session would not learn about the vanished agent.
       if (want === c.status) {
         if (!t) {
           const st = !!stallsOf()[id] || stallNote(id, 'gone', goneWhy(String(rec.sid || '')), c, { sid: String(rec.sid || '') });
@@ -2012,20 +2012,20 @@ module.exports = (ctx) => {
         if (ask) tell(id, rec, 'wait', c, t);
         ctx.log(`${id}: статус ${c.status} → ${want} (вкладка ${rec.sid}${t ? `, состояние ${t.state}` : ' закрыта'})`);
       } catch (e) { ctx.log(`${id}: статус ${want} не записан: ${why(e)}`); if (rec !== run) ch[id] = rec; }
-      // t1490: карта не готова, а вкладки нет — главной строка с причиной; статус для реакции (t1494) — уже «пауза».
-      // t1532: статус не записался — строка всё равно уходит; повтор stallNote гасит. Статус положения — «пауза»: её допишет следующая сверка, это не реакция главной.
+      // t1490: the card is not done and there is no tab: a line with the reason to the main session; the status for the reaction (t1494) is already "pause".
+      // t1532: the status was not written: the line goes anyway; a repeat is suppressed by stallNote. The position status is "pause": the next check will append it, it is not a main session reaction.
       if (!t) stallNote(id, 'gone', goneWhy(String(rec.sid || '')), { ...c, status: want }, { sid: String(rec.sid || '') });
     }
     const okR = !Object.keys(ch).length || patchRuns(ch);
     if (okR) { for (const id of reput) gradeUnsaved.delete(id); for (const f of after) f(); } else tells.splice(tell0);
     if (says.length) tells.push(...says);
-    // Итог проверяющего дозаписан — «готово» и следующий круг делает следующая сверка; gradeOne, который звал её раньше, уже вышел.
+    // The checker result is appended: "done" and the next round are done by the next check; the gradeOne that called it earlier has already exited.
     if (okR && reput.length) gradeWake(Date.now());
     if (Object.keys(pc).length) patchPast(pc);
     if (Object.keys(ch).length || Object.keys(pc).length) sendIfChanged();
     if (tells.length) tellFlush();
-    // t1427 (П.1): человек поправил поля задания карты «в работе» — агенту строка «перечитай»: файл карты агент сам не перечитывает, а проверяющий читает новый текст.
-    // Сверка по отпечатку при запуске (spec), а не по времени файла: статус, «Что сделано» и разделы ответа пишут программа и агент — это не правка задания.
+    // t1427 (P.1): a person edited the task fields of an "in work" card: a line "reread" to the agent: the agent does not reread the card file itself, and the checker reads the new text.
+    // The check is by the fingerprint at launch (spec), not by file time: the status, "What was done" and answer sections are written by the program and the agent: that is not a task edit.
     /** @type {Record<string, any>} */
     const sp = {};
     /** @type {{ id: string, sid: string, started: number, spec: Record<string, string>, diff: string[], file: string }[]} */
@@ -2036,25 +2036,25 @@ module.exports = (ctx) => {
       const t = runTabOf(r.tabs, run);
       if (!t) continue;
       const now = specOf(c);
-      // Запуск до t1427 — отпечатка нет: берём нынешний молча, о прошлых правках не знаем.
+      // A launch before t1427 has no fingerprint: we take the current one silently, we know nothing of past edits.
       if (!run.spec || typeof run.spec !== 'object') { sp[id] = { ...run, spec: now }; continue; }
       const diff = specDiff(run.spec, now);
-      // t1989: строка о правке уже ушла, а новый отпечаток не записался (отказ записи) — второй раз её не шлём.
+      // t1989: the line about the edit already went and the new fingerprint was not written (a write refusal): we do not send it a second time.
       if (diff.length && editSaid.get(id) === `${run.started}:${JSON.stringify(now)}`) continue;
       if (diff.length) edits.push({ id, sid: t.sid, started: run.started, spec: now, diff, file: c.file });
     }
     if (Object.keys(sp).length) patchRuns(sp);
     if (edits.length) editFlush(edits);
   };
-  /** Строки «карту изменил человек» ждут, пока человек сотрёт набранное во вкладке агента (t1427): карта → с какого времени ждёт. */
+  /** Lines "the card was changed by a person" wait until the person erases the text typed in the agent tab (t1427): card → since when it waits. */
   const editWait = new Map();
-  /** t1989: строка о правке ушла, а отпечаток не записался: карта → started:отпечаток. Только в памяти. @type {Map<string, string>} */
+  /** t1989: the line about an edit went, but the fingerprint was not written: card → started:fingerprint. In memory only. @type {Map<string, string>} */
   const editSaid = new Map();
   let editing = false;
   /**
-   * Строка о правке карты — во вкладку запуска (t1427). Файл правили меньше EDIT_QUIET_MS назад — позже: строка одна на серию сохранений.
-   * Во вкладке набран текст — ждём, как tellFlush; дольше TELL_WAIT_MS — строку не шлём, отпечаток новый, в журнал строка.
-   * Отпечаток в записи запуска меняется после отправки: одна строка на одну правку, а не на каждую сверку.
+   * The line about a card edit goes into the launch tab (t1427). If the file was edited less than EDIT_QUIET_MS ago, later: one line per series of saves.
+   * If text is typed in the tab, we wait, like tellFlush; longer than TELL_WAIT_MS we do not send the line, the fingerprint is new, the line goes to the journal.
+   * The fingerprint in the launch record changes after sending: one line per edit, not per check.
    * @param {{ id: string, sid: string, started: number, spec: Record<string, string>, diff: string[], file: string }[]} list
    */
   const editFlush = async (list) => {
@@ -2064,7 +2064,7 @@ module.exports = (ctx) => {
       for (const e of list) {
         if (stopped) return;
         let mt = 0;
-        try { mt = fs.statSync(path.join(board.root(project), e.file)).mtimeMs; } catch { /* файла нет — следующая сверка забудет запуск */ }
+        try { mt = fs.statSync(path.join(board.root(project), e.file)).mtimeMs; } catch { /* no file: the next check will forget the launch */ }
         if (Date.now() - mt < EDIT_QUIET_MS) { gradeWake(mt + EDIT_QUIET_MS + 100); continue; }
         const done = (/** @type {string} */ line) => {
           editWait.delete(e.id);
@@ -2073,7 +2073,7 @@ module.exports = (ctx) => {
           if (line) ctx.log(line);
         };
         const names = e.diff.map((k) => `«${SPEC[/** @type {keyof typeof SPEC} */ (k)]}»`).join(', ');
-        // t1606: запрос во вкладке — ждём без предела, отпечаток не меняем: сверка повторит, а переоткрытое окно отправит. Запрос закрыли — время для набранного с этой минуты.
+        // t1606: a request in the tab: we wait without limit, the fingerprint is not changed: the check will repeat, and a reopened window will send. If the request is closed, the time for the typed text counts from that minute.
         const hold = `edit ${e.id}`;
         if (await askOfSid(e.sid)) { askHold(hold, e.sid, `${e.id}: строка о правке карты`); gradeWake(Date.now() + TELL_RETRY_MS); continue; }
         if (askEnd(hold)) editWait.delete(e.id);
@@ -2094,44 +2094,44 @@ module.exports = (ctx) => {
       }
     } catch (err) { ctx.log(`строка о правке карты: ${why(err)}`); } finally { editing = false; }
   };
-  // ——— Волна (t687) и предел (t689) ———
+  // ——— Wave (t687) and limit (t689) ———
   /**
-   * Волны этого окна в порядке запуска: раньше запущенная раньше получает место. Карта волны: st — wait (ждёт зависимость, why — какие),
-   * slot (ждёт места), file (ждёт файл, why — кто держит), load (стоит флаг нагрузки, t1639), run (запущена), done («готово» в файле), closed (вкладка закрыта, карта не готова), off (статус поставили другой, why — какой), fail (не запустилась, why).
-   * skipped — карты, которые волна не взяла: why — код причины (human, status со статусом в st, inbox, running, wave, phase), слова — в окне на языке программы.
+   * The waves of this window in launch order: one launched earlier gets the slot. A wave card: st is wait (waits for a dependency, why is which), slot (waits for a slot), file (waits for a file, why is who holds it),
+   * load (the load flag is up, t1639), run (launched), done ("done" in the file), closed (the tab closed, the card not done), off (the status was set by another, why is which), fail (did not start, why).
+   * skipped are the cards the wave did not take: why is a reason code (human, status with the status in st, inbox, running, wave, phase), the words are in the window in the program language.
    * @type {{ id: string, letter: string, phase: string, mode: string, state: string, started: number, ended: number, skipped: { id: string, why: string, st?: string }[],
    *   items: { id: string, st: string, why: string, launched: boolean, manual?: boolean, started?: number, skip?: boolean }[] }[]}
-   * manual — карту запустил человек кнопкой «Запустить», пока она ждала в волне (t728): волна её ведёт, но «стоп» её вкладку не закрывает.
-   * started — started записи запуска, который ведёт волна: по нему, а не по sid (sid меняется после revive, t577). Запись с другим started —
-   * карту запустили снова после закрытия её вкладки, руками или другой волной: это уже не запуск волны, и «стоп» его не закрывает.
-   * skip — продолжение прерванной волны (t1422) карту не взяло: изменена после остановки, другой статус, в другой волне; pump её больше не ведёт.
+   * manual: the card was launched by a person with the "Run" button while it waited in the wave (t728): the wave leads it, but "stop" does not close its tab.
+   * started is the started of the launch record the wave leads: by it, not by sid (sid changes after revive, t577). A record with another started is
+   * a card launched again after its tab was closed, by hand or by another wave: it is no longer a wave launch, and "stop" does not close it.
+   * skip: a continuation of an interrupted wave (t1422) did not take the card: changed after the stop, another status, in another wave; pump no longer leads it.
    */
   const waves = [];
   let waveSeq = 0;
   /**
-   * Прерванные волны (t1422, Б2): шли, когда окно закрыли или программа упала. Сами не идут — окно могли закрыть нарочно, чтобы всё остановить.
-   * Продолжает waveResume, убирает waveDrop. closedAt — когда остановилась: stop() окна, при сбое — время последней записи файла.
-   * Окну — полем cut, не в waves: окно без кнопки «продолжить» нарисовало бы незнакомое состояние строкой «завершена».
+   * Interrupted waves (t1422, B2): they were going when the window was closed or the program crashed. They do not go themselves: the window may have been closed on purpose to stop everything.
+   * Continued by waveResume, removed by waveDrop. closedAt is when it stopped: stop() of the window, on a crash the time of the last file write.
+   * To the window as the cut field, not in waves: a window without a "continue" button would draw an unknown state with the line "finished".
    * @type {((typeof waves)[number] & { closedAt: number })[]}
    */
   const cut = [];
   /**
-   * Итоги проверки роадмапа (t1437, board.checkBoard) по фазам — окну строкой под фазой. why: wave — волну не запустили из-за ошибок,
-   * у строки кнопка «запускать всё равно» (waveForce: та же волна, mode и ids); compose — проверка после построителя (start с итогом).
-   * Ошибки окну считаются заново по свежей доске (checksView): исправили карты — строка уходит сама. Только в памяти окна.
+   * Roadmap check results (t1437, board.checkBoard) by phase: to the window as a line under the phase. why: wave means the wave was not started because of errors,
+   * the line has the button "launch anyway" (waveForce: the same wave, mode and ids); compose means a check after the builder (start with a result).
+   * The errors are recounted for the window by the fresh board (checksView): if the cards are fixed, the line goes away by itself. In window memory only.
    * @type {Map<string, { why: 'wave' | 'compose', at: number, mode: string, ids: string[] }>}
    */
   const checks = new Map();
   const wavesFile = path.join(project, WAVES_DIR, 'waves.json');
-  /** Что лежит в файле: пишем только изменения. */
+  /** What lies in the file: we write only changes. */
   let wavesSaved = '';
-  /** Идущие и прерванные волны — в файл (tmp и rename). closing — время stop() окна: идущие уходят в файл с closedAt. @param {number} [closing] */
+  /** Running and interrupted waves go to the file (tmp and rename). closing is the window stop() time: running ones go to the file with closedAt. @param {number} [closing] */
   const saveWaves = (closing = 0) => {
     if (stopped && !closing) return;
     const list = [...active().map((w) => (closing ? { ...w, closedAt: closing } : w)), ...cut];
     const body = JSON.stringify({ seq: waveSeq, waves: list });
     if (body === wavesSaved) return;
-    // Волн не было и нет — папку в проекте не заводим.
+    // There were no waves and there are none: we do not create the folder in the project.
     if (!list.length && !fs.existsSync(wavesFile)) { wavesSaved = body; return; }
     const tmp = `${wavesFile}.${process.pid}.tmp`;
     try {
@@ -2139,9 +2139,9 @@ module.exports = (ctx) => {
       fs.writeFileSync(tmp, JSON.stringify({ v: 1, at: Date.now(), seq: waveSeq, waves: list }));
       fs.renameSync(tmp, wavesFile);
       wavesSaved = body;
-    } catch (e) { ctx.log(`волны: ${path.join(WAVES_DIR, 'waves.json')} не записан: ${why(e)}`); try { fs.unlinkSync(tmp); } catch { /* tmp не появился */ } }
+    } catch (e) { ctx.log(`волны: ${path.join(WAVES_DIR, 'waves.json')} не записан: ${why(e)}`); try { fs.unlinkSync(tmp); } catch { /* tmp did not appear */ } }
   };
-  /** Волны прошлого окна — в cut. Файла нет — волн не было; битый — строка в журнал, волн нет, как до t1422. */
+  /** The waves of the previous window go to cut. If there is no file, there were no waves; if it is broken, a journal line, no waves, as before t1422. */
   const loadWaves = () => {
     /** @type {any} */
     let s = null;
@@ -2162,14 +2162,14 @@ module.exports = (ctx) => {
     }
     wavesSaved = JSON.stringify({ seq: waveSeq, waves: cut });
   };
-  // Сетевую папку на выключенном компьютере не ждём (t1300): ok() отвечает из кэша.
+  // We do not wait for a network folder on a switched-off computer (t1300): ok() answers from the cache.
   if (alive.ok(project)) loadWaves();
-  /** Панель открыта (команда board): закрыли — слежение снимается, но только когда нет идущих волн. */
+  /** The panel is open (the board command): when closed, the watch is removed, but only when there are no running waves. */
   let panelOn = false;
-  /** Подпись волн и предела, которую окно видело последней: изменилась — окну новая доска. */
+  /** The signature of waves and the limit the window saw last: if it changed, the window gets a new board. */
   let waveSig = '';
-  // Снимок доски на диске (t1297): последняя прочитанная доска проекта, чтобы первое открытие панели не ждало чтения сотен файлов.
-  // Пишется с паузой SHOT_SAVE_MS после чтения, атомарно; поля этого запуска (run, untold, next) при чтении отбрасываются — snapshot() посчитает их заново.
+  // The board snapshot on disk (t1297): the last read board of the project, so the first panel open does not wait for reading hundreds of files.
+  // It is written with a pause SHOT_SAVE_MS after the read, atomically; the fields of this launch (run, untold, next) are dropped on reading: snapshot() will count them anew.
   let primedOnce = false;
   const shotFile = path.join(ctx.dataDir, 'board-shot', `${require('crypto').createHash('sha1').update(key).digest('hex').slice(0, 16)}.json`);
   /** @type {NodeJS.Timeout | null} */
@@ -2203,18 +2203,18 @@ module.exports = (ctx) => {
     } catch { return null; }
   };
   const maxOf = () => { const v = Number(ctx.settings.get().maxRuns); return Number.isInteger(v) && v >= 1 && v <= MAX_RUNS_TOP ? v : MAX_RUNS; };
-  /** Занятые места: живые записи запусков (без gone) и запуски, которые ещё ждут вкладку. */
-  // Пачка (t703) — одна вкладка на несколько карт: место — вкладка, поэтому считаем разные sid; запускающаяся пачка — одно место (oneOf).
+  /** Busy slots: live launch records (without gone) and launches that still wait for a tab. */
+  // A batch (t703) is one tab for several cards: the slot is the tab, so we count different sid; a batch being launched is one slot (oneOf).
   const usedOf = () => new Set([...Object.values(runsOf()).filter((r) => r && !r.gone).map((r) => r.sid), ...[...starting].filter((id) => ![...oneOf.values()].some((l) => l.includes(id) && l[0] !== id))]).size;
   const active = () => waves.filter((w) => w.state === 'run');
-  /** Карты, которые ведёт идущая волна: вторая волна их не берёт. */
+  /** Cards led by a running wave: a second wave does not take them. */
   const inWaves = () => new Set(active().flatMap((w) => w.items.filter((it) => !WAVE_END.includes(it.st)).map((it) => it.id)));
-  /** Волна для окна: без launched. @param {(typeof waves)[number]} w */
+  /** A wave for the window: without launched. @param {(typeof waves)[number]} w */
   const waveView = (w) => ({ id: w.id, letter: w.letter, phase: w.phase, mode: w.mode, state: w.state, started: w.started, ended: w.ended,
     done: w.items.filter((it) => it.st === 'done').length, all: w.items.length, skipped: w.skipped, items: w.items.map((it) => ({ id: it.id, st: it.st, why: it.why, ...(it.manual ? { manual: true } : {}) })) });
   /**
-   * Прерванная волна для окна (Б2): «Волна A прервана: сделано 3 из 8. Продолжить?». done — по доске: карты могли закончить после закрытия окна.
-   * stale — старше суток (Д9): продолжить нельзя, только «была прервана». @param {(typeof cut)[number]} w @param {import('./board').Board} b
+   * An interrupted wave for the window (B2): "Wave A interrupted: done 3 of 8. Continue?" (shown in Russian). done is by the board: cards could have finished after the window was closed.
+   * stale is older than a day (D9): it cannot be continued, only "was interrupted". @param {(typeof cut)[number]} w @param {import('./board').Board} b
    */
   const cutView = (w, b) => {
     const isDone = cutDoneOf(b);
@@ -2222,8 +2222,8 @@ module.exports = (ctx) => {
       done: w.items.filter(isDone).length, all: w.items.length };
   };
   /**
-   * Сделана ли карта прерванной волны (t1714, t1719): решает доска — карту могли вернуть в работу. «Готово» не считается, пока проверяющий ещё может вернуть карту (depDone и gradeHeld).
-   * Карты на доске нет — отметка волны, но файл с ошибкой чтения — это не удалённая карта: её статус неизвестен, значит, не сделана. @param {import('./board').Board} b
+   * Whether a card of an interrupted wave is done (t1714, t1719): the board decides: the card could have been returned to work. "Done" does not count while the checker can still return the card (depDone and gradeHeld).
+   * A card not on the board is a wave mark, but a file with a read error is not a deleted card: its status is unknown, so not done. @param {import('./board').Board} b
    */
   const cutDoneOf = (b) => {
     const byId = new Map(b.cards.map((c) => [c.id, c]));
@@ -2236,18 +2236,18 @@ module.exports = (ctx) => {
       return depDone(c, mine) && !gradeHeld(mine[it.id]) && !gradeHeld(solos[it.id]);
     };
   };
-  /** Продолжать нечего (t1714): все карты волны сделаны. @param {(typeof cut)[number]} w @param {import('./board').Board} b */
+  /** Nothing to continue (t1714): all cards of the wave are done. @param {(typeof cut)[number]} w @param {import('./board').Board} b */
   const cutFinished = (w, b) => w.items.every(cutDoneOf(b));
   /**
-   * t1665: строка прерванной волны больше не нужна — каждая её карта сделана или идёт в идущей волне той же фазы (новая волна после переноса взяла её карты).
-   * Осталась хоть одна своя карта — строка с «продолжить» и «убрать» остаётся. @param {(typeof cut)[number]} w @param {import('./board').Board} b
+   * t1665: the line of an interrupted wave is no longer needed: each of its cards is done or goes in a running wave of the same phase (a new wave after a move took its cards).
+   * If at least one own card is left, the line with "continue" and "remove" stays. @param {(typeof cut)[number]} w @param {import('./board').Board} b
    */
   const cutTaken = (w, b) => {
     const isDone = cutDoneOf(b);
     const taken = new Set(waves.filter((x) => x.state === 'run' && x.phase === w.phase).flatMap((x) => x.items.map((it) => it.id)));
     return w.items.every((it) => isDone(it) || taken.has(it.id));
   };
-  /** Убрать из cut и файла волны, у которых все карты сделаны (t1714): карты закончили уже после закрытия окна. Доска не прочиталась — не судим. @param {import('./board').Board} b */
+  /** Remove from cut and from the wave file the waves whose cards are all done (t1714): the cards finished after the window was closed. If the board was not read, we do not judge. @param {import('./board').Board} b */
   const dropFinishedCut = (b) => {
     if (!cut.length || !b.exists || b.errors.some((e) => e.file === board.DIR)) return;
     let gone = false;
@@ -2261,9 +2261,9 @@ module.exports = (ctx) => {
     if (gone) saveWaves();
   };
   /**
-   * Продолжить прерванную волну (Д9): сверка с доской, потом она снова идущая. Запущенные волной карты ведёт pump по записи запуска (started):
-   * вкладка пережила окно у демона — «run», закрыта — «closed»; второй раз их не запускает. Ещё не запущенные — только «в очереди», не в другой волне
-   * и с файлом не новее остановки: правку после остановки делал человек, карта могла поменять смысл. @param {string} id
+   * Continue an interrupted wave (D9): a check against the board, then it is running again. Cards launched by the wave are led by pump by the launch record (started):
+   * the tab survived the window at the daemon: "run", closed: "closed"; it does not launch them a second time. Not yet launched ones: only "in queue", not in another wave
+   * and with a file not newer than the stop: an edit after the stop was made by a person, the card could have changed meaning. @param {string} id
    */
   const waveResume = (id) => {
     const i = cut.findIndex((x) => x.id === id);
@@ -2275,14 +2275,14 @@ module.exports = (ctx) => {
     const busy = inWaves();
     /** @type {string[]} */
     const off = [];
-    /** Пропуски для строки волны в окне — кодом, как у waveStart: слова на языке программы. @type {{ id: string, why: string, st?: string }[]} */
+    /** Skips for the wave line in the window: by code, like waveStart: the words are in the program language. @type {{ id: string, why: string, st?: string }[]} */
     const skipped = [];
     for (const it of w.items) {
       if (it.launched || WAVE_END.includes(it.st)) continue;
       const c = b.cards.find((x) => x.id === it.id);
       if (c && c.status === 'готово') continue;
       let mt = 0;
-      if (c) try { mt = fs.statSync(path.join(board.root(project), c.file)).mtimeMs; } catch { /* файл пропал — ниже «карты нет» при следующем чтении */ }
+      if (c) try { mt = fs.statSync(path.join(board.root(project), c.file)).mtimeMs; } catch { /* the file vanished: below "no card" at the next read */ }
       const why = !c ? 'карты нет на доске' : c.status !== 'в очереди' ? c.status : busy.has(it.id) ? 'в другой волне' : mt > w.closedAt ? 'изменена после остановки' : '';
       if (why) {
         it.st = 'off'; it.why = why; it.skip = true; off.push(`${it.id} — ${why}`);
@@ -2295,27 +2295,27 @@ module.exports = (ctx) => {
     waves.push(nw);
     ctx.log(`волна ${nw.letter} (${nw.phase}): продолжена после остановки ${new Date(closedAt).toLocaleString('ru-RU')}${off.length ? `; не запускаю: ${off.join(', ')}` : ''}; предел ${maxOf()}, занято ${usedOf()}`);
     saveWaves();
-    // Слежение — как у идущей волны: «готово» в файле запускает зависимые, даже когда панель закрыта.
+    // The watch is like for a running wave: "done" in the file starts the dependents, even when the panel is closed.
     startWatch();
     sync();
     return { wave: waveView(nw) };
   };
   const letterOf = (/** @type {number} */ n) => String.fromCharCode(65 + (n % 26)) + (n >= 26 ? String(Math.floor(n / 26) + 1) : '');
   /**
-   * Новая волна по фазе. mode: free — независимые (все зависимости «готово»), all — все запускаемые карты фазы, sel — ids, выбранные человеком.
-   * Запускается только карта «в очереди» без живого запуска и не в другой идущей волне. «Нужен человек» и черновик (`draft: да`, t1325) — all и free пропускают с пометкой, sel запускает.
-   * Проверка роадмапа нашла ошибки (t1437) — волны нет, пока человек не нажмёт «запускать всё равно» (force — только из окна, командой waveForce).
-   * Первая волна фазы после законченной предыдущей — сначала свежий проверяющий фазы (t1439, phaseGate): пока он идёт, отказ.
+   * A new wave by phase. mode: free means independent (all dependencies "done"), all means all launchable cards of the phase, sel means ids chosen by the person.
+   * Only a card "in queue" without a live launch and not in another running wave is launched. "Needs a person" and a draft (`draft: yes`, t1325): all and free skip with a mark, sel launches.
+   * If the roadmap check found errors (t1437), no wave until the person presses "launch anyway" (force only from the window, the waveForce command).
+   * The first wave of a phase after the previous one is finished: first a fresh phase checker (t1439, phaseGate): while it runs, a refusal.
    * @param {string} phase @param {string} mode @param {unknown} ids @param {boolean} [force]
    */
   /**
-   * t1588: зависимость выполнена для волны — «готово», и проверяющий её не держит. Не выполнена только в двух случаях:
-   * (1) проверка идёт или вот-вот начнётся: живая запись запуска (не gone), итога нет (grade не done) — сюда же промежуток между
-   * «готово» в файле и grade.st run, который ставит сверка (так t1587 стартовало раньше итога t1585); (2) checked: «нужна доработка».
-   * Проверка выключена (card_check: нет), карта без записи запуска (закрыта руками, до t1330), вкладка закрыта (gone),
-   * checked «не проверена: проверяющий не запускается…» (keep) — выполнена: волна не ждёт проверяющего, которого не будет.
-   * t1703: карта фазы «сама» (запись soloOf) — так же: пока у записи нет итога проверяющего (grade не done и не stop), не выполнена; окно в это время пишет «проверяется».
-   * @param {any} x карта board.js или undefined @param {Record<string, any>} [mine] записи запуска @param {Record<string, any>} [solos] записи карт «сама»
+   * t1588: a dependency is satisfied for a wave: "done" and the checker does not hold it. Not satisfied only in two cases:
+   * (1) a check is running or about to start: a live launch record (not gone), no result (grade not done): this includes the gap between
+   * "done" in the file and grade.st run set by the check (that is how t1587 started before the result of t1585); (2) checked: "needs rework".
+   * The check is off (card_check: no), a card without a launch record (closed by hand, before t1330), the tab is closed (gone),
+   * checked "not checked: the checker is not started…" (keep): satisfied: the wave does not wait for a checker that will not come.
+   * t1703: a card of a "solo" phase (a soloOf record): the same: while the record has no checker result (grade not done and not stop), not satisfied; the window writes "being checked" meanwhile.
+   * @param {any} x a board.js card or undefined @param {Record<string, any>} [mine] launch records @param {Record<string, any>} [solos] records of "solo" cards
    */
   const depDone = (x, mine = runsOf(), solos = soloOf()) => {
     if (!x || x.status !== 'готово') return false;
@@ -2347,18 +2347,18 @@ module.exports = (ctx) => {
       const c = byId.get(id);
       if (!c) continue;
       const why = c.status !== 'в очереди' ? 'status' : b.inbox.includes(id) ? 'inbox' : (mine[id] && !mine[id].gone) || starting.has(id) ? 'running' : busy.has(id) ? 'wave' : '';
-      // Готовые и идущие карты в «все» и «независимые» — не пропуск, а не их случай: в пометку только выделенные.
+      // Done and running cards in "all" and "independent" are not a skip but not their case: only selected ones go into the mark.
       if (why) { if (want) skipped.push(why === 'status' ? { id, why, st: c.status } : { id, why }); continue; }
       if (mode !== 'sel' && c.human === 'нужен человек') { skipped.push({ id, why: 'human' }); continue; }
-      // Черновик дальней фазы (t1325): «Как проверить» допишут на сверке после предыдущей фазы, до неё агенту не выдаём.
+      // A draft of a distant phase (t1325): "How to check" will be appended at the check after the previous phase, until then we do not give it to an agent.
       if (mode !== 'sel' && isDraft(c)) { skipped.push({ id, why: 'draft' }); continue; }
-      // t1588: зависимости «готово», но проверяющий их ещё держит — карта в волне и ждёт (pump: st wait); иначе не её случай.
+      // t1588: the dependencies are "done" but the checker still holds them: the card is in the wave and waits (pump: st wait); otherwise not its case.
       if (mode === 'free' && c.depends.some((d) => { const x = byId.get(d); return !x || x.status !== 'готово'; })) continue;
       items.push({ id, st: 'slot', why: '', launched: false });
     }
     if (want) for (const id of want) if (!f.cards.includes(id)) skipped.push({ id, why: 'phase' });
     if (!items.length) return { error: 'нечего запускать', skipped };
-    // t1437: перед запуском фазы — проверка роадмапа. «Выделенные» — только выбранные карты: ревью и признаки фазы человеку здесь не нужны.
+    // t1437: before launching a phase: the roadmap check. "Selected" are only chosen cards: the review and phase signs are not needed by the person here.
     const found = board.checkBoard(b, want ? { phase, ids: [...want] } : { phase });
     if (found.length && !force) {
       checks.set(phase, { why: 'wave', at: Date.now(), mode, ids: want ? [...want] : [] });
@@ -2366,23 +2366,23 @@ module.exports = (ctx) => {
       sendIfChanged();
       return { error: checkError(phase, found), check: found, skipped };
     }
-    // t1439: первая волна фазы после законченной предыдущей — сначала свежий проверяющий фазы. «Выделенные» и «запускать всё равно» — решение человека, без него.
+    // t1439: the first wave of a phase after the previous one is finished: first a fresh phase checker. "Selected" and "launch anyway" are a person decision, without it.
     if (!force && !want) { const g = phaseGate(b, f); if (g) return { ...g, skipped }; }
     if (found.length) ctx.log(`волна (${phase}, ${mode}): запускаю, хотя проверка роадмапа нашла ${found.length} — человек нажал «запускать всё равно»`);
-    // Удачная «выделенные» проверила не всю фазу: отказ волны «все» или «независимые» и его «запускать всё равно» остаются.
+    // A successful "selected" did not check the whole phase: the refusal of the "all" or "independent" wave and its "launch anyway" stay.
     if (!want || (checks.get(phase) || { mode: 'sel' }).mode === 'sel') checks.delete(phase);
     const w = { id: `w${++waveSeq}`, letter: letterOf(waveSeq - 1), phase, mode, state: 'run', started: Date.now(), ended: 0, skipped, items };
     waves.push(w);
     ctx.log(`волна ${w.letter} (${phase}, ${mode}): ${items.map((it) => it.id).join(', ')}${skipped.length ? `; пропущены ${skipped.map((s) => `${s.id} — ${s.why}${s.st ? ` «${s.st}»` : ''}`).join(', ')}` : ''}; предел ${maxOf()}, занято ${usedOf()}`);
-    // d562, t1423: волну командой wave запускают и при закрытой панели — без слежения «готово» в файле карты не дошло бы до pump.
+    // d562, t1423: a wave is launched by the wave command also with the panel closed: without the watch "done" in the card file would not reach pump.
     startWatch();
-    // t1665: новая волна могла взять все незавершённые карты прерванной — её строка уходит сразу.
+    // t1665: a new wave could have taken all unfinished cards of the interrupted one: its line goes at once.
     dropFinishedCut(b);
     sync();
-    // cut — прерванные волны этой фазы (Б2): команда wave называет их, чтобы оркестратор не продолжил старую поверх новой.
+    // cut are the interrupted waves of this phase (B2): the wave command names them, so the orchestrator does not continue the old one over the new.
     return { wave: waveView(w), cut: cut.filter((x) => x.phase === phase).map((x) => x.letter) };
   };
-  /** «Стоп»: новых запусков нет, живые вкладки волны закрывает окно (waveClose); запущенные руками (manual, t728) остаются. @param {string} id */
+  /** "Stop": no new launches, the live tabs of the wave are closed by the window (waveClose); those launched by hand (manual, t728) stay. @param {string} id */
   const waveStop = (id) => {
     const w = waves.find((x) => x.id === id);
     if (!w) return { error: tr('roadmap.err15', 'волны {id} нет', { id }) };
@@ -2399,8 +2399,8 @@ module.exports = (ctx) => {
     sendIfChanged();
     return { wave: waveView(w), sids };
   };
-  // Список «В фоне» (t1073): скрытые вкладки проекта у демона. Берёт sync — его зовут ctx.onState и окно на каждое изменение списка вкладок, своего опроса нет.
-  // Пока панель закрыта, не спрашиваем: окну список не нужен, откроют — команда board позовёт sync.
+  // The "In background" list (t1073): the hidden tabs of the project at the daemon. Taken by sync: it is called by ctx.onState and the window at every change of the tab list, there is no own poll.
+  // While the panel is closed, we do not ask: the window does not need the list, when it is opened the board command will call sync.
   /** @type {{ sid: string, kind: string, title: string, own: string, state: string, at: number }[]} */
   let bgTabs = [];
   const refreshBg = async () => {
@@ -2410,15 +2410,15 @@ module.exports = (ctx) => {
     bgTabs = r.tabs.filter((t) => t.hidden).map((t) => ({ sid: t.sid, kind: String(t.kind || ''), title: String(t.title || ''), own: String(t.ownTitle || ''), state: String(t.state || ''), at: Date.parse(t.createdAt) || 0 }));
   };
   /**
-   * Строки списка «В фоне» для окна: карта — по записи запуска (runTabOf), без карты — заголовок вкладки.
-   * st: работает, ждёт ответа (вкладка без карты или waiting от хука — вопрос или разрешение в самом терминале), ask — вкладка стоит, в карте открытый «## Вопрос» (asksOf), stuck — вкладка стоит, вопроса человеку нет (t1375), закончил (карта «готово», вкладка ждёт закрытия), doneask — карта «готово», агент в waiting (t1713), упал.
-   * t1713: запись запуска забыта — карта по заголовку вкладки, но только готовая: иначе строка прежняя.
+   * The "In background" list lines for the window: a card by the launch record (runTabOf), without a card the tab title.
+   * st: works, waits for an answer (a tab without a card or waiting from a hook: a question or a permission in the terminal itself), ask (the tab stands, the card has an open "## Question", asksOf), stuck (the tab stands, there is no question to a person, t1375), finished (the card is "done", the tab waits for closing), doneask (the card is "done", the agent in waiting, t1713), crashed.
+   * t1713: the launch record is forgotten: the card by the tab title, but only a finished one: otherwise the line is as before.
    * @param {import('./board').Board} b
    */
   const bgView = (b) => {
     const mine = runsOf();
     const st = stallsOf();
-    /** t2019: вопрос карты у главной — вкладка заглушена или положение ask с to: main. @param {string} id @param {string} sid */
+    /** t2019: a card question is with the main session: the tab is muted or the position ask with to: main. @param {string} id @param {string} sid */
     const askMainOf = (id, sid) => hushedMine.has(sid) || !!(st[id] && st[id].key === 'ask' && st[id].to === 'main');
     return bgTabs.map((t) => {
       const ofTitle = cardsOfTitle(t.own);
@@ -2430,7 +2430,7 @@ module.exports = (ctx) => {
       return { sid: t.sid, card: id, title: c ? c.title : t.own || t.title, agent: (m && m.agent) || (c && c.agent) || t.kind, model: (m && m.model) || (c && c.model) || '', effort: (m && m.effort) || (c && c.effort) || '', st, since: (m && m.started) || t.at };
     });
   };
-  /** «Показать» и «Остановить» строки «В фоне» — только для скрытой вкладки этого проекта, по свежему списку демона. @param {string} sid */
+  /** "Show" and "Stop" of an "In background" line: only for a hidden tab of this project, by a fresh daemon list. @param {string} sid */
   const bgTabOf = async (sid) => {
     const r = await ctx.terminals();
     if (!r || 'error' in r) return { error: r ? r.error : 'нет ответа' };
@@ -2451,7 +2451,7 @@ module.exports = (ctx) => {
     sync();
     return {};
   };
-  // Остановить — окно закрывает вкладку term.close без вопроса, как kermach tab close --force; статус карты («пауза») поставит sync.
+  // Stop: the window closes the tab with term.close without a question, like kermach tab close --force; the card status ("pause") will be set by sync.
   /** @param {string} sid */
   const bgStop = async (sid) => {
     const f = await bgTabOf(sid);
@@ -2460,12 +2460,12 @@ module.exports = (ctx) => {
     ctx.send('bgStop', { sids: [sid] });
     return {};
   };
-  /** Отказ волны из-за проверки роадмапа (t1437): ошибки и что делать. @param {string} phase @param {ReturnType<typeof board.checkBoard>} found */
+  /** The wave refusal because of the roadmap check (t1437): errors and what to do. @param {string} phase @param {ReturnType<typeof board.checkBoard>} found */
   const checkError = (phase, found) => `проверка роадмапа нашла ошибки (${found.length}): ${found.map((x) => x.reason).join('; ')}. `
     + `Волна не запущена. Исправьте карты или нажмите «запускать всё равно» у фазы ${phase} в панели «Роадмапа» — это решает человек.`;
   /**
-   * Проверка после построителя (t1437): все незаконченные фазы, записи why: compose окну, строка в журнал. Текст для задания главной сессии; ошибок нет — строка «ошибок нет».
-   * Доска не читается — пусто: задание уходит без проверки, окно и так покажет ошибку доски. n — сколько ошибок (t1438: с ошибками свежий проверяющий не запускается), -1 — доска не прочитана.
+   * The check after the builder (t1437): all unfinished phases, records why: compose to the window, a line to the journal. Text for the main session task; if there are no errors, the line "no errors" (in Russian).
+   * The board cannot be read: empty: the task goes without a check, the window will show the board error anyway. n is how many errors (t1438: with errors the fresh checker is not started), -1 means the board was not read.
    * @returns {{ text: string, n: number }}
    */
   const composeCheck = () => {
@@ -2478,9 +2478,9 @@ module.exports = (ctx) => {
       : 'Проверка роадмапа программой: ошибок нет.' };
   };
   /**
-   * Проверка роадмапа свежим агентом (t1438): запись круга в мешке review под ключом проекта — переживает переоткрытие окна и перезапуск программы.
-   * of — начало вкладки построителя (started записи compose): новый построитель начинает с круга 1. st: run — идёт, done — итог есть, lost — оборвалась.
-   * ph — проверка фазы перед волной (t1439): мешок phaseReview, под ключом проекта — запись по номеру фазы, of нет.
+   * The roadmap check by a fresh agent (t1438): a round record in the review bag under the project key: it survives a window reopen and a program restart.
+   * of is the start of the builder tab (started of the compose record): a new builder starts from round 1. st: run is going, done means there is a result, lost means it broke off.
+   * ph is the phase check before a wave (t1439): the phaseReview bag, under the project key a record by the phase number, no of.
    * @param {string} [ph]
    * @returns {{ round: number, st: string, at: number, of: number, serious?: number, minor?: number, file?: string, left?: string, error?: string, told?: boolean, msg?: string } | null}
    */
@@ -2491,7 +2491,7 @@ module.exports = (ctx) => {
     if (ph) r = r && typeof r === 'object' ? r[ph] : null;
     return r && typeof r === 'object' && Number.isInteger(r.round) && typeof r.st === 'string' ? r : null;
   };
-  /** Записать или забыть (null) круг проверки роадмапа или фазы ph — на свежем мешке, только свой ключ. @param {any} v @param {string} [ph] */
+  /** Write or forget (null) a round of the roadmap or phase ph check: on a fresh bag, only its own key. @param {any} v @param {string} [ph] */
   const setReview = (v, ph = '') => {
     const s = ctx.settings.get();
     const name = ph ? 'phaseReview' : 'review';
@@ -2503,21 +2503,21 @@ module.exports = (ctx) => {
     } else if (v) all[key] = v; else delete all[key];
     return put({ ...s, [name]: all });
   };
-  /** Ключ grader.shared круга: после переоткрытия окна новый экземпляр берёт тот же claude -p (grader.adopt). @param {{ round: number, at: number }} r @param {string} [ph] */
+  /** The grader.shared key of a round: after a window reopen the new instance takes the same claude -p (grader.adopt). @param {{ round: number, at: number }} r @param {string} [ph] */
   const reviewKey = (r, ph = '') => `${project}\n${ph ? `фаза ${ph}` : 'роадмап'}\n${r.round}\n${r.at}`;
   /**
-   * Круг идёт: claude -p работает или круг ждёт места в очереди проверяющих (held — с начала reviewRun, grader.running — только с начала claude -p).
+   * The round is going: claude -p works or the round waits for a slot in the checker queue (held: from the start of reviewRun, grader.running: only from the start of claude -p).
    * @param {{ round: number, at: number, st: string } | null} r @param {string} [ph]
    */
   const reviewBusy = (r, ph = '') => !!r && r.st === 'run' && (held.has(reviewKey(r, ph)) || grader.running(reviewKey(r, ph)));
-  /** Окну — новые строки идущих проверок (t1571); ставится, когда sendIfChanged объявлен: reviewRun зовут и раньше, при создании. */
+  /** To the window: new lines of the running checks (t1571); set when sendIfChanged is declared: reviewRun is called earlier too, at creation. */
   let reviewChanged = () => {};
-  /** t1633: очередь проверяющих меняется и из других окон — каждое окно обновляет свои строки «ждёт места». */
+  /** t1633: the checker queue changes from other windows too: each window updates its own "waits for a slot" lines. */
   const lineSub = () => reviewChanged();
   GRADE_LINE.subs.add(lineSub);
   /**
-   * Взять место проверяющего (grader.slot), записав ключ в GRADE_LINE: очередь grader.js хранит только функции и не скажет, сколько карт впереди.
-   * @param {string} k ключ grader.shared
+   * Take a checker slot (grader.slot), writing the key into GRADE_LINE: the grader.js queue keeps only functions and will not tell how many cards are ahead.
+   * @param {string} k the grader.shared key
    */
   const slotIn = async (k) => {
     GRADE_LINE.keys.push(k);
@@ -2529,9 +2529,9 @@ module.exports = (ctx) => {
     return free;
   };
   /**
-   * Проверки карт для «В фоне» (t1633): по записям запуска, без чтения доски — идёт в подпись sigNow. Окну — только карты в «готово» (gradesView).
-   * st: run — claude -p идёт, queue — ждёт места (ahead — сколько впереди), limit — ждёт сброса лимита, retry — повтор после сбоя (until — когда),
-   * send — итог есть, замечания ждут вкладку агента, start — задание собирается или сверка вот-вот начнёт.
+   * Card checks for "In background" (t1633): by launch records, without reading the board: goes into the sigNow signature. To the window only cards in "done" (gradesView).
+   * st: run means claude -p is going, queue means waits for a slot (ahead is how many are ahead), limit means waits for a limit reset, retry means a retry after a failure (until is when),
+   * send means the result exists, remarks wait for the agent tab, start means the task is being assembled or the check is about to start.
    */
   const gradeRows = () => {
     /** @type {{ card: string, round: number, rounds: number, since: number, st: string, ahead?: number, until?: number, model: string }[]} */
@@ -2557,13 +2557,13 @@ module.exports = (ctx) => {
     add(soloOf());
     return out;
   };
-  /** Цена проверок карт (t1633): карта → { sum, n } — сумма total_cost_usd и сколько ответов сложено. Отдельный мешок: запись запуска заменяется при новом запуске карты. */
+  /** The cost of card checks (t1633): card → { sum, n }: the sum of total_cost_usd and how many answers were added. A separate bag: the launch record is replaced at a new card launch. */
   const gradeCosts = () => {
     const s = ctx.settings.get();
     const m = s.gradeCost && typeof s.gradeCost === 'object' ? s.gradeCost[key] : null;
     return m && typeof m === 'object' ? m : {};
   };
-  /** Прибавить цену ответа проверяющего к карте. @param {string} id @param {number} cost */
+  /** Add the checker answer cost to a card. @param {string} id @param {number} cost */
   const addGradeCost = (id, cost) => {
     const s = ctx.settings.get();
     const all = { ...(s.gradeCost && typeof s.gradeCost === 'object' ? s.gradeCost : {}) };
@@ -2574,7 +2574,7 @@ module.exports = (ctx) => {
     return put({ ...s, gradeCost: all });
   };
   /**
-   * Идущие проверки роадмапа и фаз для «В фоне» (t1571): claude -p без вкладки, иначе человек видит «в фоне никого», а потом строку итога неизвестно от кого.
+   * Running roadmap and phase checks for "In background" (t1571): claude -p without a tab, otherwise the person sees "nobody in background" and then a result line from unknown.
    * @returns {{ kind: string, phase: string, round: number, rounds: number, since: number, model: string }[]}
    */
   const reviewsView = () => {
@@ -2590,11 +2590,11 @@ module.exports = (ctx) => {
     }
     return out;
   };
-  /** Круг запускается (до записи run в мешок): второй start в эти доли секунды — «идёт», а не второй круг. */
+  /** A round is being started (before the run write into the bag): a second start in these fractions of a second means "going", not a second round. */
   let reviewStarting = false;
   /**
-   * Файл разбора круга в .kermach/grades: roadmap-1.md, roadmap-2.md…, у фазы — phase-f2-1.md… — следующий свободный номер, чужой файл не затираем. Путь — от папки проекта.
-   * @param {{ round: number }} rec @param {any} r итог grader.grade @param {string} at время записи @param {string} [ph]
+   * The round analysis file in .kermach/grades: roadmap-1.md, roadmap-2.md…, for a phase phase-f2-1.md…: the next free number, a foreign file is not overwritten. The path is from the project folder.
+   * @param {{ round: number }} rec @param {any} r the grader.grade result @param {string} at the write time @param {string} [ph]
    */
   const reviewSave = (rec, r, at, ph = '') => {
     const dir = grader.gradesDir(project);
@@ -2611,11 +2611,11 @@ module.exports = (ctx) => {
     }
   };
   /**
-   * Строка во вкладку построителя (t1438): одной строкой — перенос внутри текста вкладка приняла бы за Enter. Человек набирает в ней — ждём, пока поле опустеет,
-   * не дольше TELL_WAIT_MS; вкладки нет или не дождались — итог остаётся в файле разбора и в записи круга: его отдаст ответом следующий start. Напечатана ли строка.
-   * Пока ждём, строку мог уже отдать start (told) или начаться новый круг — тогда не печатаем: построитель её получил.
-   * ph — проверка фазы (t1439): строка во вкладку главной сессии, не дошла — её отдаст следующий wave.
-   * @param {string} msg @param {number} at запись круга @param {string} [ph] @returns {Promise<boolean>}
+   * A line into the builder tab (t1438): one line: a line break inside the text would be taken by the tab for Enter. If the person types in it, we wait until the field is empty,
+   * no longer than TELL_WAIT_MS; if there is no tab or we did not wait, the result stays in the analysis file and in the round record: the next start will give it as an answer. Whether the line was printed.
+   * While waiting, the line could have been given by start (told) or a new round begun: then we do not print: the builder got it.
+   * ph is the phase check (t1439): a line into the main session tab; if it did not arrive, the next wave will give it.
+   * @param {string} msg @param {number} at the round record @param {string} [ph] @returns {Promise<boolean>}
    */
   const reviewTell = async (msg, at, ph = '') => {
     let t0 = Date.now();
@@ -2630,7 +2630,7 @@ module.exports = (ctx) => {
       const tl = cp ? await ctx.terminals() : null;
       const t = tl && 'tabs' in tl && cp ? composeTabOf(tl.tabs, cp) : null;
       if (!t) { askEnd(hold); ctx.log(`${who}: вкладки ${tab} нет — итог отдаст следующий ${next}`); return false; }
-      // t1606: запрос во вкладке — ждём, пока вкладка жива; предел для набранного текста считаем от конца запроса.
+      // t1606: a request in the tab: we wait while the tab is alive; the limit for typed text counts from the end of the request.
       if (await askOf(t)) {
         askHold(hold, t.sid, who);
         t0 = Date.now();
@@ -2643,7 +2643,7 @@ module.exports = (ctx) => {
         if (gone()) return false;
         const line = prompt.defuseAt(oneLine(msg, 1500));
         const fail = await typeTo(t.sid, line);
-        // t2021: неясная запись — итог считаем отданным: следующий start или wave показал бы его второй раз. Разбор круга остаётся в файле.
+        // t2021: an unclear write: we count the result as given: the next start or wave would show it a second time. The round analysis stays in the file.
         if (unsureOf(fail)) { ctx.log(`${who}: итог — во вкладку ${tab} ${t.sid}: ${oneLine(fail, 200)}; второй раз не показываю`); return true; }
         if (fail) ctx.log(`${who}: вкладка ${t.sid} не приняла строку: ${oneLine(fail, 120)}`);
         else afterEnter(t.sid, line, `${who}: итог — во вкладку ${tab} ${t.sid}`);
@@ -2654,7 +2654,7 @@ module.exports = (ctx) => {
     }
   };
   /**
-   * Строки итога круга: построителю (роадмап) или главной сессии (фаза ph, t1439). at — где разбор. Ответ — строка для вкладки.
+   * Round result lines: for the builder (roadmap) or the main session (phase ph, t1439). at is where the analysis is. The answer is a line for the tab.
    * @param {{ round: number }} rec @param {string} ph @param {string} at @param {{ serious: number, minor: number, error: string }} d
    */
   const reviewMsg = (rec, ph, at, d) => {
@@ -2674,8 +2674,8 @@ module.exports = (ctx) => {
       : `${REVIEW_HEAD}, ${n}: осталось серьёзных замечаний ${d.serious}, третьего круга нет. ${at} Впиши их в итог для человека и ${again}: откроется главная сессия, замечания она получит и сама.`;
   };
   /**
-   * Круг проверки: claude -p (opus, только чтение) — через общую очередь проверяющих (grader.slot) или взятый после переоткрытия окна (grader.adopt).
-   * Итог — файл разбора, запись done в мешке и строка построителю (роадмап) или главной сессии (фаза ph, t1439). text пустой — круг берётся только через adopt.
+   * A check round: claude -p (opus, read only): through the shared checker queue (grader.slot) or taken after a window reopen (grader.adopt).
+   * The result is the analysis file, a done record in the bag and a line to the builder (roadmap) or the main session (phase ph, t1439). If text is empty, the round is taken only through adopt.
    * @param {{ round: number, st: string, at: number, of?: number }} rec @param {string} text @param {string} [ph]
    */
   const reviewRun = async (rec, text, ph = '') => {
@@ -2690,8 +2690,8 @@ module.exports = (ctx) => {
       if (took) r = await took;
       else if (!text) return;
       else {
-        // t1718: круг ждёт флаг — в записи метка load: окно закроют, новое окно запустит круг само, когда флаг снимут.
-        // t1723: круг ждёт место проверяющего — метка wait: окно закроют, пока круг в очереди, новое окно запустит его само (reviveLoad).
+        // t1718: the round waits for the flag: the record has the mark load: if the window is closed, the new window starts the round itself when the flag is removed.
+        // t1723: the round waits for a checker slot: the mark wait: if the window is closed while the round is in the queue, the new window starts it itself (reviveLoad).
         const mark = (/** @type {'load' | 'wait'} */ f, /** @type {boolean} */ on) => { const c = reviewOf(ph); if (c && c.at === rec.at && !!c[f] !== on) { const n = { ...c }; if (on) n[f] = true; else delete n[f]; setReview(n, ph); } };
         mark('wait', true);
         const free = await slotClear(k, who, () => mark('load', true));
@@ -2705,9 +2705,9 @@ module.exports = (ctx) => {
         } finally { free(); }
       }
     } catch (e) { r = { error: why(e) }; } finally { held.delete(k); reviewChanged(); }
-    // «критерии не подходят» — проверяющий не смог проверить доску по заданию: это сбой круга, а не замечание построителю.
+    // "criteria do not fit" (in Russian): the checker could not check the board by the task: it is a round failure, not a remark to the builder.
     if (r && !('error' in r) && r.verdict === 'критерии не подходят') r = { ...r, error: `проверяющий ответил «критерии не подходят»${r.remarks.trim() ? `: ${oneLine(r.remarks, 300)}` : ''}` };
-    // Окно переоткрыли посреди круга — итог заберёт новый экземпляр (adopt при создании), этот молчит.
+    // The window was reopened in the middle of a round: the result will be taken by the new instance (adopt at creation), this one is silent.
     if (stopped) return;
     const cur = reviewOf(ph);
     if (!cur || cur.at !== rec.at) { ctx.log(`${who}: итог круга ${rec.round} не нужен — запись сменилась`); return; }
@@ -2717,7 +2717,7 @@ module.exports = (ctx) => {
     let file = '';
     try { file = reviewSave(rec, r, board.stamp(), ph); } catch (e) { ctx.log(`${who}: разбор круга ${rec.round} не записан: ${why(e)}`); }
     const at = file ? `Разбор — ${file}${raws.length ? `, сырой ответ — ${raws.join(', ')}` : ''}.` : 'Разбор не записан — смотри журнал Kermach.';
-    // msg — строка во вкладку; told — напечатана ли: нет — start (wave у фазы) отдаст её ответом вместо следующего круга (правка не вслепую).
+    // msg is the line for the tab; told is whether it was printed: if not, start (wave for a phase) will give it as an answer instead of the next round (an edit not blindly).
     /** @type {any} */
     let done;
     if ('error' in r) {
@@ -2726,7 +2726,7 @@ module.exports = (ctx) => {
       ctx.log(`${who}: круг ${rec.round} не состоялся — ${err}`);
     } else {
       const bad = r.items.filter((/** @type {any} */ x) => !x.ok);
-      // «нужна доработка» без единой строки ok:false — замечание всё равно серьёзное: его текст в remarks.
+      // "needs rework" without a single ok:false line: the remark is serious anyway: its text is in remarks.
       const serious = bad.length || (r.verdict === 'выполнено' ? 0 : 1);
       const minor = r.remarks.trim() ? 1 : 0;
       const left = (bad.length ? bad.map((/** @type {any} */ x) => `- ${oneLine(x.criterion, 120)} — ${oneLine(x.proof, 300)}`) : serious ? [`- ${oneLine(r.remarks, 400)}`] : []).join('\n').slice(0, 2500);
@@ -2734,14 +2734,14 @@ module.exports = (ctx) => {
       ctx.log(`${who}: круг ${rec.round} из ${REVIEW_ROUNDS} — ${r.verdict}, серьёзных ${serious}${minor ? ', есть мелкие' : ''}`);
     }
     done.msg = reviewMsg(rec, ph, at, done);
-    // t1723: метки ожидания (load, wait) запись круга, поднятого после переоткрытия окна, в итог не несёт.
+    // t1723: the wait marks (load, wait) are not carried by the record of a round raised after a window reopen into the result.
     const { load: _l, wait: _w, ...base } = /** @type {any} */ (rec);
     setReview({ ...base, st: 'done', file, told: false, ...done }, ph);
     if (!(await reviewTell(done.msg, rec.at, ph))) return;
     const now = reviewOf(ph);
     if (now && now.at === rec.at) setReview({ ...now, told: true }, ph);
   };
-  /** Строка итога проверки роадмапа для задания главной сессии (t1438). @param {NonNullable<ReturnType<typeof reviewOf>>} r */
+  /** The roadmap check result line for the main session task (t1438). @param {NonNullable<ReturnType<typeof reviewOf>>} r */
   const reviewLine = (r) => {
     const head = `Проверка роадмапа свежим агентом (claude ${grader.MODEL}, только чтение), круг ${r.round} из ${REVIEW_ROUNDS}`;
     const at = r.file ? ` Разбор — ${r.file}.` : '';
@@ -2751,10 +2751,10 @@ module.exports = (ctx) => {
     return `${head}: осталось серьёзных замечаний ${r.serious} — ${cause}, решает человек. Покажи их ему до запуска фазы:\n${r.left || ''}${at ? `\n${at.trim()}` : ''}`;
   };
   /**
-   * start с итогом построителя (t1438). Главная сессия жива — «уже открыта», как раньше. Вкладки построителя нет (start из терминала человека, пробы t1423, t1437) —
-   * вкладка сразу, с проверкой программой, как раньше. Построитель жив: ошибки программы — отказ без круга; дальше круги свежего проверяющего, не больше REVIEW_ROUNDS;
-   * пока круг идёт, start отвечает отказом REVIEW_BUSY без sid (cli.js: sid в отказе — «уже открыта»). Чисто, второй круг кончился или проверка не состоялась — вкладка главной сессии,
-   * итог проверки — в её задании.
+   * start with the builder result (t1438). If the main session is alive: "already open", as before. If there is no builder tab (start from a person terminal, probes t1423, t1437):
+   * the tab at once, with the program check, as before. If the builder is alive: program errors are a refusal without a round; then rounds of the fresh checker, no more than REVIEW_ROUNDS;
+   * while a round goes, start answers with the REVIEW_BUSY refusal without sid (cli.js: sid in a refusal means "already open"). If clean, the second round ended or the check did not take place: the main session tab,
+   * the check result is in its task.
    * @param {string} title @param {string} summary
    */
   const startAfter = async (title, summary) => {
