@@ -1,7 +1,7 @@
-// t334, verify 5: настоящий grok во вкладке agent:grok на демоне (копия spikes\t334-states\daemon\ или src с --src), папка C:\kermach-check.
-// Вопрос без инструментов → ждём «готов»; просьба удалить t334-probe.txt → ждём «ждёт ответа», отказ цифрой 4 → «готов».
-// Пишет live-result.txt: события state по времени, заголовки из daemon.log и экраны. droid здесь не запускается.
-// Запуск: node spikes\t334-states\live.js [--src]
+// t334, verify 5: the real grok in an agent:grok tab on the daemon (the copy spikes\t334-states\daemon\ or src with --src), the folder C:\kermach-check.
+// A question without tools → we wait for "ready"; a request to delete t334-probe.txt → we wait for "waits for an answer", a refusal with the digit 4 → "ready".
+// It writes live-result.txt: the state events by time, the titles from daemon.log and the screens. droid is not started here.
+// Run: node spikes\t334-states\live.js [--src]
 const fs = require('fs');
 const path = require('path');
 const { spawn, execFileSync } = require('child_process');
