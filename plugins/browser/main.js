@@ -1,16 +1,16 @@
 // @ts-check
-// Встроенный плагин «Браузер», часть главного процесса. Вкладка сайта — тег webview в окне проекта (страница — window.js рядом).
-// Защита гостя (страницы сайта внутри webview) — как в Орке (ref\orca-out\main\index.js, will-attach-webview): всё, что прислала
-// страница окна, перезаписывается здесь; preload гостя — свой (guest-preload.cjs), моста window.kermach у сайта нет.
-// Хранилище входов (cookie, localStorage) — своё у каждого проекта: постоянный partition persist:browser-<номер проекта>.
-// Проект с отметкой «Общий вход с другими проектами» (t1995, shared.js) — на общем хранилище persist:browser-shared.
-// Ссылка в новом окне (target=_blank, window.open) — новая вкладка сайта в том же окне, как в Орке (openLinkInOrcaTab).
-// Из вкладки «только для меня» — тоже «только для меня» (t1975).
-// Вкладки сайта и их адреса — tabs\<номер проекта>.browser.json, рядом с вкладками терминалов (main\tabs.js).
-// Отдельный файл, а не записи в tabs\<номер>.json: запись без живого терминала main\terminals.js запустил бы заново как терминал.
-// Плагин встроенный: plugin.json нет, общий список плагинов (main\plugins.js) его не видит; окно подключает window.js само.
-// Загрузка файла с сайта (t132, t2096): сначала вопрос во вкладке сайта «Сохранить?», файл ждёт во временной папке; после «Сохранить» —
-// в папку «Загрузки» пользователя, без окна сохранения; занятое имя — «имя (1).расширение». Ход загрузки — строка во вкладке сайта.
+// The built-in "Browser" plugin, main-process part. A site tab is a webview tag in the project window (the page is window.js next to this file).
+// Guest protection (the site page inside the webview) is as in Orca (ref\orca-out\main\index.js, will-attach-webview): everything the
+// window page sent is overwritten here; the guest has its own preload (guest-preload.cjs), and the site has no window.kermach bridge.
+// The login store (cookie, localStorage) is separate for each project: the persistent partition persist:browser-<project id>.
+// A project marked "Shared login with other projects" (t1995, shared.js) uses the shared store persist:browser-shared.
+// A link in a new window (target=_blank, window.open) becomes a new site tab in the same window, as in Orca (openLinkInOrcaTab).
+// From an "only for me" tab it is also "only for me" (t1975).
+// Site tabs and their addresses are in tabs\<project id>.browser.json, next to the terminal tabs (main\tabs.js).
+// A separate file, not entries in tabs\<id>.json: main\terminals.js would start an entry with no live terminal again as a terminal.
+// The plugin is built in: there is no plugin.json, the general plugin list (main\plugins.js) does not see it; the window loads window.js itself.
+// Downloading a file from a site (t132, t2096): first a "Save?" question in the site tab, the file waits in a temporary folder; after "Save" it goes
+// to the user's Downloads folder with no save dialog; a taken name becomes "name (1).extension". The download progress is a line in the site tab.
 const { app, BrowserWindow, dialog, ipcMain, nativeImage, screen, session, webContents } = require('electron');
 const fs = require('fs');
 const path = require('path');
@@ -18,11 +18,11 @@ const { fileURLToPath } = require('url');
 const pasteFiles = require('../../main/paste-files');
 const settings = require('../../main/settings');
 const i18n = require('../../main/i18n');
-// Вызовы browser:* окна — только из главного кадра страницы программы (t153, как остальные вызовы окна с t112). browser:picked шлёт гость — там своя проверка.
+// browser:* calls from the window are accepted only from the main frame of an app page (t153, like the other window calls since t112). browser:picked is sent by the guest and has its own check.
 const sender = require('../../main/sender');
 const grab = require('./grab');
 const { tabKeyOf } = require('./keys');
-// Команда kermach browser (t381): канал для агента в терминале и консоль страниц с их загрузки.
+// The kermach browser command (t381): the channel for the agent in the terminal, and the page console from the moment a page loads.
 const cli = require('./cli');
 const marks = require('./marks');
 const perms = require('./perms');
@@ -30,8 +30,8 @@ const shared = require('./shared');
 
 /**
  * @typedef {{ dataDir: string, log: (m: string) => void }} Ctx
- * pos — место вкладки в общей полосе окна, считая терминалы (t133); нет — вкладка из файла до t133, встаёт после терминалов.
- * view — вид вкладки (t207): 'mobile', 'tablet' или свой размер 'c:<id>' (t1146); нет поля — «Компьютер», как до t207.
+ * pos is the place of the tab in the window's shared strip, terminals included (t133); without it the tab comes from a file written before t133 and goes after the terminals.
+ * view is the tab view (t207): 'mobile', 'tablet' or a custom size 'c:<id>' (t1146); no field means "Desktop", as before t207.
  * @typedef {{ id: string, url: string, title: string, pos?: number, view?: string, agent?: true, human?: true, site?: string, any?: true, byAgent?: true }} BrowserTab
  * @typedef {{ width: number, height: number }} ViewSize
  * @typedef {{ id: string, name: string, width: number, height: number }} CustomView
@@ -41,74 +41,74 @@ const shared = require('./shared');
  */
 
 const PRELOAD = path.join(__dirname, 'guest-preload.cjs');
-/** Сколько вкладок сайта хранится на проект и длина полей: файл пишет страница окна, ей не доверяем больше, чем нужно. */
+/** How many site tabs are kept per project, and the field lengths: the window page writes the file, so we trust it no more than needed. */
 const LIMIT = { tabs: 50, url: 4096, title: 300, pos: 999 };
-/** Сайт открывает новые вкладки не чаще 4 за 2 с — как бюджет Орки (tryConsumePageInitiatedTab): цикл window.open не завалит окно. */
+/** A site may open new tabs at most 4 per 2 s, like Orca's budget (tryConsumePageInitiatedTab): a window.open loop cannot flood the window. */
 const BUDGET = { count: 4, ms: 2000 };
 
 /** @type {Ctx | null} */
 let ctx = null;
 /** @type {ProjectOf} */
 let projectOf = () => null;
-/** Прочитанные файлы: номер проекта → вкладки сайта. @type {Map<string, BrowserData>} */
+/** Files already read: project id to site tabs. @type {Map<string, BrowserData>} */
 const cache = new Map();
-/** Пустые вкладки сайта (без адреса) в открытых окнах: номер webContents окна → сколько (t196). В файл они не пишутся,
- *  а вопрос «Вы уверены?» при выключении «Браузера» считает и их. Окно присылает число с каждым browser:save. @type {Map<number, number>} */
+/** Empty site tabs (no address) in open windows: window webContents id to how many (t196). They are not written to the file,
+ *  but the "Are you sure?" question when the Browser is turned off counts them too. The window sends the number with every browser:save. @type {Map<number, number>} */
 const blanks = new Map();
-/** Сессии, которым уже запрещены разрешения. @type {Set<string>} */
+/** Sessions where permissions are already denied. @type {Set<string>} */
 const guarded = new Set();
-/** Когда гость открывал новые вкладки: номер гостя → времена. @type {Map<number, number[]>} */
+/** When a guest opened new tabs: guest id to times. @type {Map<number, number[]>} */
 const opened = new Map();
 /**
- * Выбор элемента (t39), который ждёт щелчка: номер гостя → окно, которое его включило, и ответ ему.
- * Описание от гостя принимается, только если гость здесь есть и он в том же окне: страница сама выбор не начнёт и чужое окно не получит.
+ * Element picking (t39) that waits for a click: guest id to the window that turned it on, and the answer to it.
+ * A description from a guest is accepted only if the guest is here and in the same window: a page cannot start picking itself or reach another window.
  * @type {Map<number, { host: number, done: (r: { text?: string, cancelled?: true, error?: string }) => void }>}
  */
 const picking = new Map();
-/** Идёт выбор вкладки по Ctrl+Tab, начатый в странице сайта (t131): Ctrl ещё держат. Клавиатура одна — флаг один на все гости. */
+/** A tab choice by Ctrl+Tab, started inside a site page (t131), is in progress: Ctrl is still held. There is one keyboard, so one flag for all guests. */
 let walking = false;
-/** Пути загрузок, которые ещё идут (в нижнем регистре): файла на диске пока нет, а две загрузки с одним именем не должны получить один путь. */
+/** Paths of downloads still in progress (lower case): the file is not on disk yet, and two downloads with one name must not get the same path. */
 const reserved = new Set();
-/** Строка о ходе загрузки — не чаще раза в секунду. */
+/** The download progress line goes at most once a second. */
 const PROGRESS_MS = 1000;
-/** Окно правки снимка (t201): своя страница и свой preload с тремя вызовами. */
+/** The screenshot editor window (t201): its own page and its own preload with three calls. */
 const EDITOR = path.join(__dirname, 'editor.html');
 const EDITOR_PRELOAD = path.join(__dirname, 'editor-preload.cjs');
-/** Высота полосы инструментов окна правки (editor.html, #bar) — окно выше снимка на неё. */
+/** Height of the editor window's tool bar (editor.html, #bar): the window is taller than the screenshot by this much. */
 const EDITOR_BAR = 48;
 /**
- * Открытые окна правки: номер webContents окна правки → снимок и ответ на browser:shot. Одно окно правки на окно проекта (host).
- * Сырой снимок живёт только здесь, в памяти: на диск пишется одна готовая PNG после «Отправить».
+ * Open editor windows: editor webContents id to the screenshot and the answer to browser:shot. One editor window per project window (host).
+ * The raw screenshot lives only here, in memory: one finished PNG is written to disk after "Send".
  * @type {Map<number, { host: number, win: import('electron').BrowserWindow, image: string, width: number, height: number, scale: number, done: (png: Buffer | null) => void }>}
  */
 const editing = new Map();
 
 /**
- * Виды вкладки сайта (t207): размеры страницы в точках экрана, как в панели разработчика Chrome. Меняются в «Настройки» → «Плагины» → Браузер,
- * лежат в browser.json папки данных — свой файл плагина, общий settings.json (main\settings.js) чужие поля отбрасывает.
+ * Site tab views (t207): page sizes in screen dots, as in the Chrome developer panel. Changed in Settings, Plugins, Browser,
+ * and stored in browser.json in the data folder: the plugin's own file, because the shared settings.json (main\settings.js) drops foreign fields.
  * @type {Views}
  */
 const VIEWS = { mobile: { width: 390, height: 844 }, tablet: { width: 820, height: 1180 }, custom: [] };
-/** Границы размера вида (t1146, слово пользователя): меньше 200 и больше 4000 не сохраняются. */
+/** Limits of a view size (t1146, the user's word): below 200 and above 4000 are not saved. */
 const VIEW_MIN = 200;
 const VIEW_MAX = 4000;
-/** Своих размеров (t1146): всего с «Мобильным» и «Планшетом» не больше 8. Имя — не длиннее 40 знаков. */
+/** Custom sizes (t1146): no more than 8 in all together with Mobile and Tablet. A name is at most 40 characters. */
 const CUSTOM_MAX = 6;
 const NAME_MAX = 40;
-/** Вид вкладки «свой размер»: 'c:' и номер размера. */
+/** The "custom size" tab view: 'c:' and the size id. */
 const CUSTOM_RE = /^c:([0-9a-z]{1,16})$/i;
 /**
- * userAgent вида: мобильный — iPhone, как у Орки (IOr в ref\orca-out\main\index.js), планшет — iPad. Версия Chrome — своя (CriOS).
- * «Компьютер» — userAgent Electron без изменений.
+ * The userAgent of a view: mobile is an iPhone, as in Orca (IOr in ref\orca-out\main\index.js), tablet is an iPad. The Chrome version is our own (CriOS).
+ * "Desktop" uses the Electron userAgent unchanged.
  */
 const UA = {
   mobile: (/** @type {string} */ v) => `Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/${v}.0.0.0 Mobile/15E148 Safari/604.1`,
   tablet: (/** @type {string} */ v) => `Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/${v}.0.0.0 Mobile/15E148 Safari/604.1`,
 };
-/** Размеры видов, прочитанные из browser.json. @type {Views | null} */
+/** View sizes read from browser.json. @type {Views | null} */
 let views = null;
 
-/** Размер одного вида: целые в границах, иначе прежний. @param {any} raw @param {ViewSize} base @returns {ViewSize} */
+/** The size of one view: whole numbers within the limits, otherwise the previous value. @param {any} raw @param {ViewSize} base @returns {ViewSize} */
 function cleanSize(raw, base) {
   const r = raw && typeof raw === 'object' ? raw : {};
   const one = (/** @type {any} */ v, /** @type {number} */ d) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= VIEW_MIN && n <= VIEW_MAX ? n : d; };
@@ -116,8 +116,8 @@ function cleanSize(raw, base) {
 }
 
 /**
- * Свои размеры (t1146): номер — латиница и цифры, без повторов; пустое имя или неверное число — прежнее значение того же номера,
- * нового номера с неверным размером в списке не будет. Больше CUSTOM_MAX — лишние отброшены. Не массив — прежний список.
+ * Custom sizes (t1146): the id is Latin letters and digits, without repeats; an empty name or a wrong number keeps the previous value of the same id,
+ * and a new id with a wrong size does not get into the list. More than CUSTOM_MAX: the extras are dropped. Not an array: the previous list stays.
  * @param {any} raw @param {CustomView[]} base @returns {CustomView[]}
  */
 function cleanCustom(raw, base) {
@@ -142,7 +142,7 @@ function cleanCustom(raw, base) {
 const cleanViews = (raw, base) => ({ mobile: cleanSize(raw && raw.mobile, base.mobile), tablet: cleanSize(raw && raw.tablet, base.tablet),
   custom: cleanCustom(raw && raw.custom, base.custom) });
 
-/** Размер вида вкладки: 'mobile', 'tablet' или свой 'c:<id>'; такого нет — null. @param {unknown} kind @returns {ViewSize | null} */
+/** The size of a tab view: 'mobile', 'tablet' or a custom 'c:<id>'; null if there is none. @param {unknown} kind @returns {ViewSize | null} */
 function sizeOf(kind) {
   const v = getViews();
   if (kind === 'mobile' || kind === 'tablet') return v[kind];
@@ -151,7 +151,7 @@ function sizeOf(kind) {
   return c ? { width: c.width, height: c.height } : null;
 }
 
-/** Размеры видов. Нет файла — умолчания; испорчен — умолчания и строка в журнал. @returns {Views} */
+/** The view sizes. No file means defaults; a corrupt file means defaults and a journal line. @returns {Views} */
 function getViews() {
   if (views) return views;
   const c = /** @type {Ctx} */ (ctx);
@@ -167,8 +167,8 @@ function getViews() {
 }
 
 /**
- * Новые размеры видов: запись через временный файл и рассылка всем окнам — вкладки в этом виде меняют размер сразу.
- * custom в patch (t1146) — весь список своих размеров; длиннее CUSTOM_MAX — отказ целиком, а не обрезка.
+ * New view sizes: written through a temporary file and broadcast to all windows, so tabs in that view resize at once.
+ * custom in patch (t1146) is the whole list of custom sizes; longer than CUSTOM_MAX is refused as a whole, not cut.
  * @param {any} patch
  */
 function setViews(patch) {
@@ -194,12 +194,12 @@ function setViews(patch) {
 }
 
 /**
- * Вид гостя (t207): размер страницы задаёт сам тег (window.js), здесь — userAgent и эмуляция мобильного экрана (screen.width, meta viewport).
- * userAgent действует со следующей загрузки: сменился — ответ changed, страница окна перезагружает гостя.
- * Свой размер (t1146) — для проверки переломов вёрстки по ширине: userAgent компьютерный, экран этого размера.
- * Эмуляция — как у «Мобильного»: экран страницы (screen.width) того же размера. Ширина самой страницы — от размера вкладки в окне;
- * при масштабе экрана не 100 % она дробная и может быть больше заданной меньше чем на 1 px (замер t1146: 1280,6 при 110 %).
- * @param {import('electron').WebContents} g @param {string} kind 'desktop', 'mobile', 'tablet' или 'c:<id>'
+ * The guest view (t207): the page size is set by the tag itself (window.js); here are the userAgent and the mobile screen emulation (screen.width, meta viewport).
+ * The userAgent takes effect from the next load: if it changed, the answer says changed and the window page reloads the guest.
+ * A custom size (t1146) is for checking layout breakpoints by width: a desktop userAgent and a screen of that size.
+ * The emulation is as for Mobile: the page screen (screen.width) has the same size. The width of the page itself comes from the tab size in the window;
+ * at a screen scale other than 100 % it is fractional and can differ from the set width by less than 1 px (measurement t1146: 1280.6 at 110 %).
+ * @param {import('electron').WebContents} g @param {string} kind 'desktop', 'mobile', 'tablet' or 'c:<id>'
  * @param {ViewSize | null} size
  */
 function applyView(g, kind, size) {
@@ -215,12 +215,12 @@ function applyView(g, kind, size) {
   return changed;
 }
 
-/** Постоянное хранилище сайта для проекта; отмечен «Общий вход» (t1995) — общее. Считается на каждый вызов: отметку меняют на ходу. @param {string} id номер проекта */
+/** The project's persistent site store; the shared one if "Shared login" (t1995) is marked. Computed on every call, because the mark changes on the fly. @param {string} id project id */
 const partitionOf = (id) => shared.partitionOf(id);
-/** Хранилище вкладок «только для меня» (t885): отдельное от обычного, куки и входы из него агенту недоступны. @param {string} id */
+/** The store of "only for me" tabs (t885): separate from the normal one; its cookies and logins are not available to the agent. @param {string} id */
 const humanPartitionOf = (id) => shared.humanPartitionOf(id);
 
-/** Адрес, который пускаем во вкладку: только http и https. @param {unknown} u */
+/** An address we let into a tab: http and https only. @param {unknown} u */
 function webUrl(u) {
   if (typeof u !== 'string' || u.length > LIMIT.url) return '';
   try { const x = new URL(u); return x.protocol === 'http:' || x.protocol === 'https:' ? x.href : ''; } catch { return ''; }
@@ -229,7 +229,7 @@ function webUrl(u) {
 /** @param {string} id */
 const fileOf = (id) => path.join(/** @type {Ctx} */ (ctx).dataDir, 'tabs', `${id}.browser.json`);
 
-/** Записи в одном виде; чужое и лишнее отбрасывается. @param {unknown} list @returns {BrowserTab[]} */
+/** Entries in one shape; foreign and extra data are dropped. @param {unknown} list @returns {BrowserTab[]} */
 function clean(list) {
   if (!Array.isArray(list)) return [];
   /** @type {BrowserTab[]} */
@@ -244,23 +244,23 @@ function clean(list) {
     /** @type {BrowserTab} */
     const x = { id: t.id, url, title: typeof t.title === 'string' ? t.title.slice(0, LIMIT.title) : '' };
     if (Number.isInteger(t.pos) && t.pos >= 0 && t.pos <= LIMIT.pos) x.pos = t.pos;
-    // Свой размер (t1146) — только пока он есть в списке; удалили — вкладка в «Компьютере».
+    // A custom size (t1146) counts only while it is in the list; if it was deleted, the tab goes back to Desktop.
     if (t.view === 'mobile' || t.view === 'tablet' || (typeof t.view === 'string' && CUSTOM_RE.test(t.view) && sizeOf(t.view))) x.view = t.view;
-    // Отметка «Агенту» (t382): пользователь отдал вкладку агенту — после перезапуска окна она остаётся отданной.
-    // «Только для меня» (t885): вкладка в своём хранилище; агенту не отдаётся, отметка «Агенту» с неё снимается.
+    // The "For the agent" mark (t382): the user gave the tab to the agent, and it stays given after the window restarts.
+    // "Only for me" (t885): the tab uses its own store; it is not given to the agent, and the "For the agent" mark is removed from it.
     if (t.human === true) x.human = true;
     if (t.agent === true && !x.human) x.agent = true;
-    // Сайт, к которому привязана отметка, и «Все сайты» (решение пользователя 09.10): без «Все сайты» агент действует только на этом сайте.
+    // The site the mark is bound to, and "All sites" (user decision 09.10): without "All sites" the agent acts only on this site.
     if (x.agent && typeof t.site === 'string' && /^[0-9a-z.:\[\]-]{1,253}$/i.test(t.site)) x.site = t.site.toLowerCase();
     if (x.agent && t.any === true) x.any = true;
-    // Вкладку открыл агент (t1954, kermach browser open) — после перезапуска окна он по-прежнему может её закрыть. Только у отданной агенту.
+    // The agent opened the tab (t1954, kermach browser open): after the window restarts it can still close it. Only on a tab given to the agent.
     if (x.agent && t.byAgent === true) x.byAgent = true;
     out.push(x);
   }
   return out;
 }
 
-/** Вкладки сайта проекта. Как main\tabs.js: файла нет — пусто, испорченный откладывается рядом. @param {string} id */
+/** The project's site tabs. As in main\tabs.js: no file means empty, a corrupt file is moved aside. @param {string} id */
 function load(id) {
   const had = cache.get(id);
   if (had) return had;
@@ -283,25 +283,25 @@ function load(id) {
   return data;
 }
 
-/** Записывает целиком через временный файл, как main\tabs.js. @param {string} id */
+/** Writes everything through a temporary file, as main\tabs.js does. @param {string} id */
 function save(id) {
   const c = /** @type {Ctx} */ (ctx);
   const file = fileOf(id);
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    // Имя временного файла — со случайной частью (t2096, рядом с ревью Antigravity): заранее известное имя .tmp можно подменить.
+    // The temporary file name has a random part (t2096, alongside the Antigravity review): a known .tmp name could be substituted.
     const tmp = `${file}.${process.pid}-${require('crypto').randomBytes(6).toString('hex')}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(cache.get(id), null, 2), { flag: 'wx' });
     fs.renameSync(tmp, file);
   } catch (e) { c.log(`вкладки сайта не сохранены в ${file}: ${e}`); }
 }
 
-/** Сайтам в хранилище проекта — никаких разрешений: камера, микрофон, уведомления, буфер обмена, внешние программы. @param {string} part */
+/** Sites in the project store get no permissions: camera, microphone, notifications, clipboard, external programs. @param {string} part */
 function guardSession(part) {
   if (guarded.has(part)) return;
   guarded.add(part);
   const s = session.fromPartition(part);
-  // Строка в журнале — как у общего обработчика t111 (main\main.js): этот обработчик его заменяет для хранилища сайта (t148).
+  // The journal line matches the general handler of t111 (main\main.js); this handler replaces it for the site store (t148).
   s.setPermissionRequestHandler((wc, perm, cb) => {
     if (ctx) ctx.log(`разрешение запрещено (${perm}, ${wc.getType()} ${wc.id}): ${String(wc.getURL()).slice(0, 300)}`);
     cb(false);
@@ -311,8 +311,8 @@ function guardSession(part) {
 }
 
 /**
- * Имя файла от сайта, годное для Windows, — как j_n в Орке: последний кусок пути; знаки <>:"|?* и управляющие — «_»;
- * без точек и пробелов в конце; пустое — download; зарезервированное (CON, NUL, COM1…, в том числе CON.txt) — с «_» впереди.
+ * A file name from the site made valid for Windows, as j_n in Orca does: the last path segment; the characters <>:"|?* and control characters become "_";
+ * trailing dots and spaces are removed; an empty name becomes download; a reserved name (CON, NUL, COM1..., including CON.txt) gets "_" in front.
  * @param {string} name
  */
 function safeName(name) {
@@ -323,7 +323,7 @@ function safeName(name) {
   return n;
 }
 
-/** Свободный путь в папке: имя, иначе «имя (1).расширение» и дальше, до 1000 попыток, как в Орке. Не нашлось — ''. @param {string} dir @param {string} name */
+/** A free path in the folder: the name, otherwise "name (1).extension" and on, up to 1000 tries, as in Orca. '' if none is found. @param {string} dir @param {string} name */
 function freePath(dir, name) {
   const ext = path.extname(name);
   const stem = name.slice(0, name.length - ext.length);
@@ -334,22 +334,22 @@ function freePath(dir, name) {
   return '';
 }
 
-/** Сколько ждать ответа человека на вопрос о загрузке: дольше — загрузка отменяется. */
+/** How long to wait for the person's answer to the download question; after that the download is cancelled. */
 const ASK_MS = 5 * 60 * 1000;
 /**
- * Загрузки, которые ждут ответа человека или уже разрешены и идут (t2096): номер → загрузка, временная папка, гость и срок.
+ * Downloads that wait for the person's answer or are already allowed and running (t2096): id to the download, temporary folder, guest and deadline.
  * @typedef {{ item: import('electron').DownloadItem, dir: string, name: string, wc: import('electron').WebContents, yes: boolean, timer: NodeJS.Timeout | null, done?: boolean, finish?: () => void, drop?: () => void }} Asked
  * @type {Map<string, Asked>}
  */
 const asking = new Map();
 
 /**
- * Загрузка с сайта (t132, t2096). Electron требует путь сразу, в этом же вызове, иначе откроет окно сохранения. Поэтому файл качается
- * во временную папку со случайным именем (fs.mkdtemp) и сразу ставится на паузу. Во вкладке сайта — вопрос «Сохранить?» с кнопками (window.js).
- * «Сохранить» — загрузка продолжается, готовый файл переносится в «Загрузки» со свободным именем. «Не сохранять», 5 минут без ответа,
- * закрытая вкладка — загрузка отменяется, временная папка удаляется. Ответ принимается только от окна, в котором эта вкладка (browser:download-answer).
- * Раньше (t132, как в Орке) файл молча ложился в «Загрузки»: сайт мог положить туда .chm, агент — напечатать путь, человек — щёлкнуть (ревью Antigravity, S6).
- * @param {import('electron').DownloadItem} item @param {import('electron').WebContents} wc гость, с которого началась загрузка
+ * A download from a site (t132, t2096). Electron wants a path at once, in the same call, otherwise it opens a save dialog. So the file is downloaded
+ * into a temporary folder with a random name (fs.mkdtemp) and paused at once. The site tab shows a "Save?" question with buttons (window.js).
+ * "Save": the download continues and the finished file moves to Downloads under a free name. "Do not save", 5 minutes without an answer,
+ * or a closed tab: the download is cancelled and the temporary folder removed. The answer is accepted only from the window that holds this tab (browser:download-answer).
+ * Before (t132, as in Orca) the file silently went to Downloads: a site could drop a .chm there, an agent could print the path, a person could click it (Antigravity review, S6).
+ * @param {import('electron').DownloadItem} item @param {import('electron').WebContents} wc the guest that started the download
  */
 function download(item, wc) {
   const c = /** @type {Ctx} */ (ctx);
@@ -388,8 +388,8 @@ function download(item, wc) {
   let broken = false;
   item.on('updated', (_e, state) => {
     if (!rec.yes) return;
-    // Связь оборвалась, и Chromium сам уже не докачает (свои повторы он сделал до этого): done для такой загрузки не приходит.
-    // Отмена убирает недокачанный файл и заканчивает загрузку (done — cancelled), строка — о неудаче.
+    // The connection broke and Chromium will not resume by itself (it has already made its own retries): done does not arrive for such a download.
+    // Cancelling removes the partial file and ends the download (done with cancelled); the line tells about the failure.
     if (state === 'interrupted') {
       if (broken) return;
       broken = true;
@@ -404,7 +404,7 @@ function download(item, wc) {
     got = n;
     tell({ state: 'progress', name, received: n, total: item.getTotalBytes() });
   });
-  // Маленький файл Chromium докачивает и на паузе (проба t2096): тогда он ждёт ответа во временной папке, в «Загрузки» — только после «Сохранить».
+  // Chromium finishes a small file even while paused (probe t2096): then it waits for the answer in the temporary folder and goes to Downloads only after "Save".
   rec.finish = () => {
     let file = '';
     try {
@@ -439,8 +439,8 @@ function download(item, wc) {
 }
 
 /**
- * Готовый файл из временной папки — в «Загрузки». Другой диск — копия. Метку «из интернета» Chromium ставит сам (поток Zone.Identifier,
- * проба t2096); копия между дисками может её потерять — тогда метка пишется заново, чтобы Windows спросила перед запуском.
+ * The finished file moves from the temporary folder to Downloads. On another drive it is copied. Chromium sets the "from the internet" mark itself (the Zone.Identifier stream,
+ * probe t2096); a copy between drives may lose it, and then the mark is written again so that Windows asks before launching.
  * @param {string} from @param {string} to @param {string} url
  */
 function moveFile(from, to, url) {
@@ -460,8 +460,8 @@ function moveFile(from, to, url) {
 }
 
 /**
- * Ответ на вопрос о загрузке (t2096). yes — продолжить и сохранить в «Загрузки», иначе отменить. Повторный ответ — false.
- * @param {string} id @param {boolean} yes @param {string} why для журнала
+ * The answer to the download question (t2096). yes means continue and save to Downloads, otherwise cancel. A repeated answer returns false.
+ * @param {string} id @param {boolean} yes @param {string} why for the journal
  */
 function answer(id, yes, why) {
   const rec = asking.get(id);
@@ -478,13 +478,13 @@ function answer(id, yes, why) {
   asking.delete(id);
   c.log(`браузер: загрузка ${rec.name} отменена — ${why}`);
   if (!rec.done) { rec.item.cancel(); return true; }
-  // Файл уже докачан во временную папку: удаляется, строка во вкладке — «Загрузка отменена».
+  // The file is already fully downloaded into the temporary folder: it is deleted and the tab line says the download was cancelled.
   if (rec.drop) rec.drop();
   if (rec.wc && !rec.wc.isDestroyed()) rec.wc.send('browser:download', { state: 'cancelled', name: rec.name });
   return true;
 }
 
-/** Номера проектов, у которых есть файл вкладок сайта. */
+/** Ids of projects that have a site tabs file. */
 function savedIds() {
   const c = /** @type {Ctx} */ (ctx);
   try {
@@ -492,17 +492,17 @@ function savedIds() {
   } catch { return []; }
 }
 
-/** Сколько вкладок сайта во всех проектах: с адресом — по файлам (закрытое окно держит их там до следующего открытия),
- *  пустые — по числам от открытых окон (t196). */
+/** How many site tabs in all projects: those with an address come from the files (a closed window keeps them there until the next opening),
+ *  empty ones from the numbers sent by open windows (t196). */
 const countTabs = () => savedIds().reduce((n, id) => n + load(id).tabs.length, 0) + [...blanks.values()].reduce((n, k) => n + k, 0);
 
-/** «Вкладка» с числом: 1 вкладка, 2–4 вкладки, 5 вкладок. @param {number} n */
+/** The word "tab" with a number: 1 tab, 2-4 tabs, 5 tabs (stale: no function follows; kept because the typed tag cannot be dropped). @param {number} n */
 
 /**
- * Выключатель «Браузера» (t188). Выключение с вкладками сайта — вопрос, как у «Остановить всё» (t147): окно главного процесса.
- * «Да» — настройка пишется первой (после этого browser:save от окон игнорируется), потом вкладки сайта всех проектов стираются из файлов.
- * Входы на сайты (хранилище persist:browser-*) не трогаются. Ответ: { ok: true } — выключен; { ok: false } — отказ; { error }.
- * Обработчик ставят и «Проекты», и окно проекта: настройки открывают из «Проектов», а проверки поднимают окна по отдельности.
+ * The "Browser" switch (t188). Turning it off with site tabs open asks a question, like "Stop everything" (t147): a main-process dialog.
+ * "Yes": the setting is written first (after that browser:save from windows is ignored), then the site tabs of all projects are erased from the files.
+ * Site logins (the persist:browser-* store) are not touched. Answer: { ok: true } turned off; { ok: false } refused; { error }.
+ * The handler is registered by both Projects and the project window: settings open from Projects, while checks start windows separately.
  * @param {Ctx} c
  */
 function registerSwitch(c) {
@@ -535,7 +535,7 @@ function registerSwitch(c) {
     c.log(`браузер: выключен, закрыто вкладок сайта ${n}`);
     return { ok: true };
   });
-  // Размеры видов «Мобильный» и «Планшет» (t207): окошко «Настройки» открывают и из «Проектов», поэтому здесь, а не в register.
+  // The sizes of the Mobile and Tablet views (t207): the Settings window also opens from Projects, so this is here and not in register.
   ipcMain.handle('browser:views', (e) => (sender.allowed(e, 'browser:views') ? getViews() : sender.refused()));
   ipcMain.handle('browser:views-set', (e, patch) => (sender.allowed(e, 'browser:views-set') ? setViews(patch) : sender.refused()));
 }
@@ -543,7 +543,7 @@ function registerSwitch(c) {
 let switchReady = false;
 let ready = false;
 
-/** Обработчики — один раз на процесс. @param {Ctx} c @param {ProjectOf} of проект окна по его webContents */
+/** Handlers, once per process. @param {Ctx} c @param {ProjectOf} of the window's project by its webContents */
 function register(c, of) {
   if (ready) return;
   ready = true;
@@ -552,10 +552,10 @@ function register(c, of) {
   registerSwitch(c);
   cli.start(c, of);
   marks.init(c);
-  // Закладки проекта (t881, marks.js): читает окно проекта; весь список пишет только оно — после записи список уходит всем окнам этого проекта.
-  // С папками (t1959) окно получает и шлёт { marks, folders } целиком; прежний вид — просто список закладок — marks.set тоже принимает.
-  // Рассылка — из marks.set (t1960): закладки меняет и агент командой kermach browser marks add | edit | move, тогда окна получают их все —
-  // иначе окно держало бы старый список и следующей своей записью стёрло бы закладку агента.
+  // Project bookmarks (t881, marks.js): the project window reads them; only it writes the whole list, and after a write the list goes to all windows of that project.
+  // With folders (t1959) the window receives and sends { marks, folders } whole; marks.set also accepts the old shape, a plain list of bookmarks.
+  // The broadcast comes from marks.set (t1960): the agent also changes bookmarks with kermach browser marks add | edit | move, and then all windows get them,
+  // otherwise a window would keep the old list and its next write would erase the agent's bookmark.
   marks.onChange((pid, out, from) => {
     for (const win of BrowserWindow.getAllWindows()) {
       if (win.isDestroyed()) continue;
@@ -576,8 +576,8 @@ function register(c, of) {
     if (!p) return { error: 'окно без проекта' };
     return marks.set(p.id, list, e.sender);
   });
-  // Разрешения агенту на проект (t1953, perms.js): читает и меняет только окно проекта (меню «⋯» на панели вкладки);
-  // после записи — всем окнам этого проекта, чтобы меню в другом окне не показывало старое.
+  // Agent permissions per project (t1953, perms.js): only the project window reads and changes them (the "⋯" menu on the tab panel);
+  // after a write they go to all windows of that project, so a menu in another window does not show stale values.
   perms.init(c);
   ipcMain.handle('browser:perms', (e) => {
     if (!sender.allowed(e, 'browser:perms')) return sender.refused();
@@ -598,11 +598,11 @@ function register(c, of) {
     }
     return out;
   });
-  // Общий вход с другими проектами (t1995, shared.js): читает и меняет только окно проекта (меню «⋯»). У команды kermach browser этого нет.
-  // Включили — сначала разовый перенос своих куки проекта в общее хранилище (обычное → обычное, «только для меня» → «только для меня»),
-  // потом отметка. Ответ — новое хранилище; другие окна проекта получают его рассылкой и пересоздают теги вкладок сайта.
+  // Shared login with other projects (t1995, shared.js): only the project window reads and changes it (the "⋯" menu). The kermach browser command has no access.
+  // When turned on, first a one-time copy of the project's own cookies into the shared store (normal to normal, "only for me" to "only for me"),
+  // then the mark. The answer is the new store; other windows of the project get it by broadcast and recreate their site tab tags.
   shared.init(c);
-  /** Проекты, у которых сейчас идёт перенос: повторный щелчок ждёт конца, а не начинает второй. @type {Set<string>} */
+  /** Projects where a copy is running now: a repeated click waits for the end instead of starting a second one. @type {Set<string>} */
   const switching = new Set();
   const sharedState = (/** @type {string} */ id) => ({ on: shared.on(id), partition: partitionOf(id) });
   ipcMain.handle('browser:shared', (e) => {
@@ -649,14 +649,14 @@ function register(c, of) {
     if (!p) return { error: 'окно без проекта' };
     return { partition: partitionOf(p.id), tabs: settings.pluginOn('browser') ? load(p.id).tabs : [] };
   });
-  // Страница присылает весь список вкладок сайта по порядку: открыли, закрыли, сайт перешёл на другой адрес.
-  // «Браузер» выключен — список не пишется: окна закрывают вкладки сайта, и файл остаётся пустым.
+  // The page sends the whole list of site tabs in order: after a tab was opened, closed, or a site moved to another address.
+  // With the Browser off, the list is not written: windows close the site tabs and the file stays empty.
   ipcMain.on('browser:save', (e, list, blank) => {
     if (!sender.allowed(e, 'browser:save')) return;
     if (!settings.pluginOn('browser')) return;
     const p = projectOf(e.sender);
     if (!p) return;
-    // Пустые вкладки окна (t196): запись — до сверки с файлом, пустая вкладка файл не меняет. Окно закрылось — запись уходит.
+    // The window's empty tabs (t196): recorded before comparing with the file, because an empty tab does not change the file. When the window closes, the record goes away.
     const wc = e.sender;
     if (!blanks.has(wc.id)) { const id = wc.id; wc.once('destroyed', () => blanks.delete(id)); }
     blanks.set(wc.id, Number.isInteger(blank) && blank > 0 ? Math.min(blank, LIMIT.tabs) : 0);
@@ -666,9 +666,9 @@ function register(c, of) {
     cache.set(p.id, { v: 1, tabs });
     save(p.id);
   });
-  // «Скриншот» (t38): видимая часть страницы во вкладке → окно правки (t201) → PNG во временной папке, имя по правилу уборки
-  // картинок буфера (main\paste-files.js). Снимает сам гость: снимок окна место страницы не показывает (t37).
-  // Ответ тот же, что до окна правки: { path } — путь в терминал агента вставляет страница окна; отмена — { error: 'отменено' }.
+  // "Screenshot" (t38): the visible part of the page in the tab goes to the editor window (t201), then to a PNG in a temporary folder named by the cleanup rule
+  // for clipboard images (main\paste-files.js). The guest captures it itself: a window screenshot does not show the page area (t37).
+  // The answer is the same as before the editor window existed: { path }, which the window page pastes into the agent's terminal; a cancel is an { error } with the "cancelled" text.
   ipcMain.handle('browser:shot', async (e, id) => {
     if (!sender.allowed(e, 'browser:shot')) return sender.refused();
     const g = guestOf(e.sender, id);
@@ -687,7 +687,7 @@ function register(c, of) {
       const width = png.readUInt32BE(16), height = png.readUInt32BE(20);
       const part = width !== shot.width || height !== shot.height ? ` (область снимка ${shot.width}×${shot.height})` : '';
       c.log(`браузер: снимок страницы ${width}×${height} → ${file}${part}`);
-      // Окно живёт неделями — старые снимки и картинки убираются после каждого снимка, как после вставки картинки.
+      // The window lives for weeks, so old screenshots and images are cleaned up after every screenshot, as after pasting an image.
       pasteFiles.sweep({ log: c.log });
       return { path: file };
     } catch (err) {
@@ -695,11 +695,11 @@ function register(c, of) {
       return { error: i18n.t('browser.err4', 'снимок не сохранён: {err}', { err }) };
     }
   });
-  // Окно правки снимка (t201) берёт снимок, отдаёт готовую PNG или отменяет. Отправитель — только живое окно правки (editorOf).
+  // The screenshot editor window (t201) takes the screenshot, hands back the finished PNG or cancels. The sender must be a live editor window (editorOf).
   ipcMain.handle('browser:edit-open', (e) => {
     const w = editorOf(e, 'browser:edit-open');
     if (!w) return sender.refused();
-    // Схема плагина «Темы» (t264): editor.js ставит её цвета переменными; null — плагина нет или выключен, окно в своих цветах.
+    // The scheme of the Themes plugin (t264): editor.js applies its colours as variables; null means the plugin is missing or off, and the window uses its own colours.
     return { image: w.image, width: w.width, height: w.height, scale: w.scale, look: settings.look() };
   });
   ipcMain.handle('browser:edit-done', (e, bytes) => {
@@ -714,10 +714,10 @@ function register(c, of) {
     const w = editorOf(e, 'browser:edit-cancel');
     if (w) w.done(null);
   });
-  // Словарь языка окну правки (t299) — как settings:dict для окон программы. Ответ ставится всегда: без него sendSync подвесит окно.
+  // The language dictionary for the editor window (t299), like settings:dict for the app windows. The answer is always set: without it sendSync would hang the window.
   ipcMain.on('browser:edit-dict', (e) => { e.returnValue = editorOf(e, 'browser:edit-dict') ? i18n.dict() : null; });
-  // Вид вкладки сайта (t207): userAgent и эмуляция мобильного экрана гостя. Ответ — размер страницы в точках экрана, масштаб окна
-  // (тег в CSS-пикселях окна: точек = пикселей × масштаб) и changed — userAgent сменился, нужна перезагрузка.
+  // The site tab view (t207): the userAgent and the mobile screen emulation of the guest. The answer is the page size in screen dots, the window scale
+  // (the tag is in window CSS pixels: dots = pixels × scale) and changed, meaning the userAgent changed and a reload is needed.
   ipcMain.handle('browser:view', (e, id, kind) => {
     if (!sender.allowed(e, 'browser:view')) return sender.refused();
     const g = guestOf(e.sender, id);
@@ -732,16 +732,16 @@ function register(c, of) {
       return { error: i18n.t('browser.err7', 'вид не применён: {err}', { err }) };
     }
   });
-  // «Выбрать элемент» (t39): on — включить подсветку в госте и ждать щелчка; ответ { text } — описание для агента,
-  // { cancelled } — Esc, повторное нажатие кнопки или новая страница; { error }. on=false — выключить, ждущий вызов получит cancelled.
-  // Ответ человека на вопрос «Сохранить файл?» (t2096): только от страницы окна программы, в котором вкладка сайта с этой загрузкой.
-  // У гостя (страницы сайта) этого вызова нет; ответ от другого окна или по неизвестному номеру — отказ.
+  // The person's answer to the "Save the file?" question (t2096): only from the app window page that holds the site tab with this download.
+  // The guest (the site page) has no such call; an answer from another window or for an unknown id is refused.
   ipcMain.handle('browser:download-answer', (e, id, yes) => {
     if (!sender.allowed(e, 'browser:download-answer')) return sender.refused();
     const rec = typeof id === 'string' ? asking.get(id) : undefined;
     if (!rec || rec.wc.isDestroyed() || rec.wc.hostWebContents !== e.sender) return { error: i18n.t('browser.dlNoAsk', 'нет такой загрузки') };
     return answer(/** @type {string} */ (id), yes === true, 'человек отказался') ? {} : { error: i18n.t('browser.dlNoAsk', 'нет такой загрузки') };
   });
+  // "Pick an element" (t39): on turns the highlight on in the guest and waits for a click; the answer { text } is the description for the agent,
+  // { cancelled } means Esc, a second press of the button or a new page; or { error }. on=false turns it off, and a waiting call gets cancelled.
   ipcMain.handle('browser:pick', (e, id, on) => {
     if (!sender.allowed(e, 'browser:pick')) return sender.refused();
     const g = guestOf(e.sender, id);
@@ -750,7 +750,7 @@ function register(c, of) {
     if (was) { picking.delete(g.id); was.done({ cancelled: true }); }
     if (!on) { g.send('browser:pick-off'); return { cancelled: true }; }
     return new Promise((resolve) => {
-      // Гость закрылся или главная рамка ушла на другую страницу — подсветки там больше нет. Якорь (#) и рамки внутри — не уход.
+      // The guest closed or the main frame moved to another page, so the highlight is gone. An anchor (#) change or inner frames do not count as leaving.
       const stop = () => { const w = picking.get(g.id); if (w && w.done === done) { picking.delete(g.id); done({ cancelled: true }); } };
       /** @param {any} ev */
       const nav = (ev) => { if (ev.isMainFrame && !ev.isSameDocument) stop(); };
@@ -771,8 +771,8 @@ function register(c, of) {
     const d = grab.sanitize(raw);
     if (!d) { c.log('браузер: описание элемента не той формы или больше 64 КБ — не вставлено'); w.done({ error: i18n.t('browser.err9', 'описание элемента не прочитано') }); return; }
     c.log(`браузер: выбран элемент ${d.target.tagName} ${d.target.selector.slice(0, 120)}`);
-    // Строка «Экран» (t166): масштаб Windows и разрешение — дисплея, где стоит окно проекта. Со страницы их не берём:
-    // devicePixelRatio растёт от Ctrl+плюс, а screen.width страницы — в пикселях страницы, а не монитора.
+    // The "screen" line (t166): the Windows scale and resolution of the display where the project window sits. We do not take them from the page:
+    // devicePixelRatio grows with Ctrl+plus, and the page's screen.width is in page pixels, not monitor pixels.
     let disp = null;
     try {
       const win = BrowserWindow.fromWebContents(g.hostWebContents);
@@ -780,21 +780,21 @@ function register(c, of) {
         const s = screen.getDisplayMatching(win.getBounds());
         disp = grab.monitorOf(s.scaleFactor, s.size);
       }
-    } catch { /* дисплея нет — в «Экран» только страница */ }
-    // Пометки (t1474): место элемента — поле «Что поменять» рядом с ним, short и selector — строка списка и номер на странице.
+    } catch { /* no display: the "screen" line has only the page */ }
+    // Marks (t1474): the element's place is the "What to change" field next to it; short and selector are the list row and the number on the page.
     w.done({ text: grab.format(d, disp), short: grab.short(d), selector: d.target.selector, rect: d.target.rectViewport });
   });
 }
 
 /**
- * Окно проекта: тег webview, его защита и новые окна сайта. Зовётся для каждого нового окна.
+ * The project window: the webview tag, its protection and the site's new windows. Called for every new window.
  * @param {import('electron').BrowserWindow} win @param {{ id: string, name: string }} p
  */
 function attach(win, p) {
   const c = /** @type {Ctx} */ (ctx);
   const host = win.webContents;
   host.on('will-attach-webview', (e, prefs, params) => {
-    // Хранилища — на каждый тег, а не раз на окно: «Общий вход» (t1995) меняет их, пока окно открыто.
+    // Stores are computed for every tag, not once per window: "Shared login" (t1995) changes them while the window is open.
     const part = partitionOf(p.id);
     const humanPart = humanPartitionOf(p.id);
     const src = webUrl(params.src);
@@ -822,19 +822,19 @@ function attach(win, p) {
   host.on('did-attach-webview', (_e, guest) => {
     const gid = guest.id;
     guest.once('destroyed', () => opened.delete(gid));
-    // Консоль страницы для kermach browser console (t381) — с подключения тега, до первой загрузки.
-    // Гость «только для меня» (t885): консоль не собирается, команды агента в нём получают отказ (cli.js, humanGuests).
-    // Любое хранилище «только для меня» — своё проекта или общее (t1995): гость, подключённый до переключения «Общего входа», тоже закрыт от агента.
+    // The page console for kermach browser console (t381) is collected from the moment the tag attaches, before the first load.
+    // A guest "only for me" (t885): the console is not collected, and agent commands on it are refused (cli.js, humanGuests).
+    // Any "only for me" store counts, the project's own or the shared one (t1995): a guest attached before the "Shared login" switch is also closed to the agent.
     const humanGuest = guest.session === session.fromPartition(shared.ownOf(p.id).human) || guest.session === session.fromPartition(shared.SHARED_HUMAN);
     if (humanGuest) cli.markHuman(guest);
     else cli.watch(guest);
-    // Клавиши вкладок (t131): фокус внутри страницы — клавиши получает гость, окно их не видит. Как в Орке (oDr в ref\orca-out\main\index.js),
-    // ловим их здесь, до страницы. Окну они идут через preload гостя (sendToHost → тег webview → window.js).
-    // Ctrl+Tab и Ctrl+PgUp / PgDn здесь не гасятся: после погашенного нажатия Chromium не отдаёт гостю отпускания клавиш до следующего нажатия,
-    // и отпускание Ctrl в этой странице потом не закончило бы выбор (проба t131). Странице их не отдаёт preload (guest-preload.cjs).
-    // Отпускание Ctrl (конец выбора по Ctrl+Tab) и Esc при нажатом Ctrl (отмена) уходят окну всегда: выбор мог начаться в терминале или в другой
-    // вкладке сайта, а фокус уже здесь. Без выбора окно их не замечает (walkCommit, walkCancel в project-page.js). Страница их не получает,
-    // только пока идёт выбор, начатый в госте (walking — общий: выбор переходит из гостя в гость).
+    // Tab keys (t131): when focus is inside a page the guest receives the keys and the window does not see them. As in Orca (oDr in ref\orca-out\main\index.js),
+    // we catch them here, before the page. They reach the window through the guest preload (sendToHost, then the webview tag, then window.js).
+    // Ctrl+Tab and Ctrl+PgUp / PgDn are not swallowed here: after a swallowed press Chromium does not give the guest the key releases until the next press,
+    // and releasing Ctrl in that page would then not finish the choice (probe t131). The page does not get them because of the preload (guest-preload.cjs).
+    // The Ctrl release (the end of a Ctrl+Tab choice) and Esc with Ctrl held (cancel) always go to the window: the choice may have started in a terminal or in another
+    // site tab while focus is already here. With no choice in progress the window ignores them (walkCommit, walkCancel in project-page.js). The page does not receive them
+    // only while a choice started in a guest is in progress (walking is shared: the choice passes from guest to guest).
     guest.on('before-input-event', (e, i) => {
       if (i.type === 'keyDown' && i.key === 'Control' && !i.isAutoRepeat) walking = false;
       const kind = tabKeyOf(i, process.platform === 'darwin');
@@ -849,7 +849,7 @@ function attach(win, p) {
       walking = false;
       guest.send('browser:tab-key', end, false);
     });
-    // Новое окно сайта — новая вкладка сайта в этом же окне; само окно Electron не открывается никогда.
+    // A new site window becomes a new site tab in the same window; an Electron window itself is never opened.
     guest.setWindowOpenHandler(({ url, disposition }) => {
       const u = webUrl(url);
       if (!u) { c.log(`браузер: новое окно не открыто — не http(s): ${String(url).slice(0, 200)}`); return { action: 'deny' }; }
@@ -861,9 +861,9 @@ function attach(win, p) {
       }
       times.push(now);
       opened.set(gid, times);
-      // human (t1975): окно из вкладки «только для меня» — тоже «только для меня». Берём по хранилищу гостя здесь, а не только у окна:
-      // ссылка с одноразовым ключом (сброс пароля, вход по ссылке) не должна попасть в обычную вкладку, которую видит агент.
-      // Остальное наследование (вкладку открыл агент) окно решает само по номеру гостя-родителя (window.js, onOpen).
+      // human (t1975): a window from an "only for me" tab is also "only for me". We take it from the guest's store here, not only in the window:
+      // a link with a one-time key (password reset, login by link) must not land in a normal tab that the agent sees.
+      // The rest of the inheritance (the agent opened the tab) is decided by the window itself from the parent guest id (window.js, onOpen).
       if (!host.isDestroyed()) host.send('browser:open', { guest: gid, url: u, activate: disposition !== 'background-tab', human: humanGuest });
       return { action: 'deny' };
     });
@@ -871,10 +871,10 @@ function attach(win, p) {
 }
 
 /**
- * Окно правки снимка (t201): модальное к окну проекта, по размеру снимка в точках экрана, но не больше рабочей области экрана —
- * большой снимок editor.js уменьшает для показа. Ответ — готовая PNG после «Отправить», null — Отмена, Esc или окно закрыли.
- * Показ — по ready-to-show: окно не мигает белым и не выходит на экран раньше страницы.
- * @param {import('electron').WebContents} host окно проекта @param {import('electron').NativeImage} img снимок гостя
+ * The screenshot editor window (t201): modal to the project window, sized to the screenshot in screen dots but no larger than the screen work area;
+ * editor.js shrinks a large screenshot for display. The result is the finished PNG after "Send", or null for Cancel, Esc or a closed window.
+ * It is shown on ready-to-show: the window does not flash white and does not appear on screen before its page.
+ * @param {import('electron').WebContents} host the project window @param {import('electron').NativeImage} img the guest's screenshot
  * @returns {Promise<Buffer | null>}
  */
 function edit(host, img) {
@@ -887,7 +887,7 @@ function edit(host, img) {
     const d = parent ? screen.getDisplayMatching(parent.getBounds()) : screen.getPrimaryDisplay();
     scale = d.scaleFactor;
     area = d.workAreaSize;
-  } catch { /* дисплея нет — окно 1280×800 */ }
+  } catch { /* no display: a 1280×800 window */ }
   const w = Math.max(640, Math.min(Math.round(width / scale), area.width - 40));
   const h = Math.max(360, Math.min(Math.round(height / scale) + EDITOR_BAR, area.height - 40));
   return new Promise((resolve) => {
@@ -896,7 +896,7 @@ function edit(host, img) {
       title: i18n.t('browser.shotTitle', 'Снимок страницы — Kermach'), backgroundColor: settings.background(), autoHideMenuBar: true,
       webPreferences: { preload: EDITOR_PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false },
     });
-    // macOS (t222-Б): у окна нет своего меню, меню — одно на программу (main\main.js).
+    // macOS (t222-B): the window has no menu of its own; there is one menu for the whole app (main\main.js).
     if (process.platform !== 'darwin') win.setMenu(null);
     const id = win.webContents.id;
     let settled = false;
@@ -916,8 +916,8 @@ function edit(host, img) {
 }
 
 /**
- * Вызов из окна правки: живое окно правки из списка, его главный кадр, адрес — ровно editor.html. Иначе — строка в main.log и null.
- * Общая проверка sender.allowed сюда не годится: она пускает только страницы из renderer\, а editor.html лежит рядом с плагином.
+ * A call from the editor window: a live editor window from the list, its main frame, the address exactly editor.html. Otherwise a line in main.log and null.
+ * The general sender.allowed check does not fit here: it lets in only pages from renderer\, while editor.html sits next to the plugin.
  * @param {Electron.IpcMainEvent | Electron.IpcMainInvokeEvent} e @param {string} channel
  */
 function editorOf(e, channel) {
@@ -927,7 +927,7 @@ function editorOf(e, channel) {
   let file = '';
   try { file = fileURLToPath(new URL(url)); } catch {}
   if (w && frame && frame === e.sender.mainFrame && file && path.relative(EDITOR, file) === '') return w;
-  // Строка отказа — как у sender.allowed: по каналу и адресу, не чаще раза в секунду, чтобы чужая страница не забила журнал.
+  // The refusal line is as in sender.allowed: per channel and address, at most once a second, so a foreign page cannot flood the journal.
   const key = `${channel} ${url}`;
   const now = Date.now();
   if (ctx && now - (refusedAt.get(key) || 0) >= 1000) {
@@ -936,11 +936,11 @@ function editorOf(e, channel) {
   }
   return null;
 }
-/** Последняя строка отказа editorOf по каналу и адресу. @type {Map<string, number>} */
+/** The time of the last editorOf refusal line per channel and address. @type {Map<string, number>} */
 const refusedAt = new Map();
 
 /**
- * PNG из окна правки — как от чужого: подпись PNG, размер из заголовка не больше снимка, картинка читается и размер совпадает.
+ * A PNG from the editor window is treated as foreign input: the PNG signature, a header size no larger than the screenshot, a readable image whose size matches.
  * @param {unknown} bytes @param {number} maxW @param {number} maxH @returns {Buffer | null}
  */
 function pngOf(bytes, maxW, maxH) {
@@ -955,9 +955,9 @@ function pngOf(bytes, maxW, maxH) {
 }
 
 /**
- * Гость вкладки сайта по его номеру — только если он в окне, из которого пришёл вызов (для снимка t38 и выбора элемента t39).
- * Номер страница берёт у тега: webview.getWebContentsId().
- * @param {import('electron').WebContents} sender окно проекта @param {number} id номер гостя
+ * The site tab guest by its id, only if it is in the window the call came from (for the t38 screenshot and the t39 element pick).
+ * The page takes the id from the tag: webview.getWebContentsId().
+ * @param {import('electron').WebContents} sender the project window @param {number} id the guest id
  */
 function guestOf(sender, id) {
   const g = webContents.fromId(Number(id));
