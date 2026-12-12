@@ -161,6 +161,7 @@ every build. The memory line names the number of live terminals. Since D-013 a r
 | 09.12.2026 22:09 | 9.9 h | 7 live terminals (`list`), all Claude | 113.4 MB | 204.8 MB | 393 | `next-v1.0.9-5`, installed |
 | 10.12.2026 22:47 | 34.5 h | 6 live terminals (`list`), all Claude | 115.1 MB | 205.1 MB | 374 | `next-v1.0.9-5`, installed |
 | 11.12.2026 12:10 | 47.9 h | 2 live terminals (`list`, at 12:45), both Claude; the window closed, the machine slept 00:53–11:46 | 81.5 MB | 144.7 MB | 298 | `next-v1.0.9-5`, installed |
+| 12.12.2026 22:45 | 0.2 h | 2 terminals by the process tree of the daemon (a shell, Claude; not by `list`: the live daemon is not connected to) | 93.4 MB | 84.8 MB | 298 | **`v1.1.0` draft, installed — the first line of the stable soak** |
 
 ## Days
 
@@ -291,3 +292,17 @@ every build. The memory line names the number of live terminals. Since D-013 a r
 - **07.12.2026, a local build of the working tree that became `bf25228`** (`pnpm dist:win` on the owner's machine, installed at
   00:51): the daemon listens on its own pipe, its journal is in the Kermach-Next folder, a tab opened. Not a soak
   build: it has no tag.
+- **12.12.2026, the move to the 1.1.0 draft** (part 2 of `plan-decision-3.md`). Since 12.12 13:48 the owner had been working in
+  Kermach-Next (`-7`); `D:\TERMINALUS\app` was not running. Kermach-Next was stopped by «Остановить всё» (no `Kermach.exe`
+  left); task `a-c8042108` disabled; both data folders copied (`%APPDATA%\Kermach`, 17 804 files, 2 057 MB;
+  `%APPDATA%\Kermach-Next`, 1 126 files, 351 MB; the copies match). **The stable data stay the data of 1.1.0:** the
+  Kermach-Next folder lacks 50 of the 67 projects, Telegram, the automations, the API key and the browser profile; the
+  three projects that existed only in Kermach-Next were added by hand. The draft's `Kermach-Setup.exe` (sha256
+  `D7EF0516…DE17E8`, checked) installed at 22:34 into `%LOCALAPPDATA%\Programs\Kermach`; the daemon is
+  `resources\app\dist\daemon-next.cjs --channel stable` (pid 31084). Checked: «Автоматизации» opened once — both tasks name
+  the new path, `a-51b89b9d` stays disabled and `a-c8042108` is enabled again by the app; `hooks-settings.json` (22:34) names
+  the new `claude-statusline.js`; `codex-hook.json` still named `D:/TERMINALUS/app/…` until the first Codex tab, rewritten
+  at 22:38 to the new `codex-hook.js`; a Codex tab answered and its hook gave the conversation number and «закончил (hook)»;
+  a Claude tab resumed its conversation and the status line works; `kermach` answers in a tab; «Перевірити оновлення» says
+  the version is the latest (1.0.9 is the latest published). `daemon.log`: no «упал», no «не успевает», no key line.
+  The way back is written in `plan-decision-3.md`; the copies are on the owner's machine.
