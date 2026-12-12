@@ -1,8 +1,8 @@
 // @ts-check
-// Список проектов — projects.json в папке данных, версия 2: группы и проекты с цветом и значком.
-// Версия 1 (этапы 1–2) знала только пути и последний открытый проект. При первом чтении она переводится во 2-ю,
-// копия старого файла остаётся рядом (projects.v1.json), и список один раз дополняется проектами из Орки — только при переводе версии 1 или явном orcaFile; чистая папка данных Орку не читает.
-// Файл Орки только читается.
+// The project list: projects.json in the data folder, version 2: groups and projects with a colour and an icon.
+// Version 1 (stages 1-2) knew only paths and the last opened project. At the first read it is converted to version 2,
+// a copy of the old file stays next to it (projects.v1.json), and the list is extended once with projects from Orca, only when converting version 1 or with an explicit orcaFile; a clean data folder does not read Orca.
+// Orca's file is only read.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -12,26 +12,26 @@ const i18n = require('./i18n');
 const ORCA_FILE = path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'),
   'orca-termius', 'profiles', 'local-default', 'orca-data.json');
 
-// Значки Орки → наши (имена из макета design\TERMINALUS.dc.html). Подбор по смыслу, таблица — в CEL-terminalus.md.
+// Orca's icons to ours (names from the layout design\TERMINALUS.dc.html). Matched by meaning, with the table in CEL-terminalus.md.
 /** @type {Record<string, string>} */
 const FROM_EMOJI = { '🏵️': 'star', '👉': 'pin', '🌐': 'globe', '💪': 'bolt', '🍹': 'heart', '👥': 'user', '🍀': 'leaf', '🧑‍🧑‍🧒‍🧒': 'user', '✍️': 'pen' };
 /** @type {Record<string, string>} */
 const FROM_LUCIDE = { Rocket: 'rocket', Bot: 'bot', Palette: 'palette', Package: 'box' };
-// Серый — так Орка показывает проект, которому цвет не задавали.
+// Grey is how Orca shows a project that was never given a colour.
 const DEFAULT_COLOR = '#737373';
 
 /**
- * openedAt — когда проект открывали последний раз (ISO); нет — ни разу не открывали в Kermach. По нему окно «Проекты» ставит недавние выше.
- * image — картинка проекта вместо значка (data:URL, проверка — isImage в renderer\icons.js); icon остаётся запасным значком.
+ * openedAt is when the project was last opened (ISO); none means it was never opened in Kermach. The Projects window puts recent ones higher by it.
+ * image is the project's picture instead of an icon (a data URL, checked by isImage in renderer\icons.js); icon stays as the fallback icon.
  * @typedef {{ id: string, name: string, path: string, color: string, icon: string, image?: string, group: string | null, pinned?: boolean, bypass?: boolean, openedAt?: string }} Project
  * @typedef {{ at: string, count: number, note?: string }} OrcaImport
  * @typedef {{ v: 2, last: string, importedFromOrca?: OrcaImport, groups: { id: string, name: string }[], projects: Project[] }} ProjectsData
  */
 
-/** Папка в одном виде: полный путь, обратные косые, без косой в конце. @param {string} dir */
+/** A folder in one form: the full path, backslashes, no trailing slash. @param {string} dir */
 const normPath = (dir) => path.resolve(dir);
 
-/** Номер проекта — из пути; тот же путь в другом регистре даёт тот же номер. Он же appId окна и имя tabs\<id>.json. @param {string} dir */
+/** The project id comes from the path; the same path in another case gives the same id. It is also the window's appId and the name tabs\<id>.json. @param {string} dir */
 const projectId = (dir) => crypto.createHash('sha1').update(normPath(dir).toLowerCase()).digest('hex').slice(0, 12);
 
 /** @param {string} dir @returns {Project} */
@@ -41,9 +41,9 @@ function newProject(dir) {
 }
 
 /**
- * Картинка Орки для списка: загружена человеком, уменьшена до 128 точек, чтобы projects.json не разрастался.
- * Адрес в сети (аватар GitHub) не берётся. Без Electron (nativeImage) — как есть, если пройдёт проверку.
- * @param {unknown} src @returns {string} пусто — картинки нет
+ * Orca's picture for the list: uploaded by the person and shrunk to 128 pixels, so that projects.json does not grow.
+ * A network address (a GitHub avatar) is not taken. Without Electron (nativeImage), it is taken as is if it passes the check.
+ * @param {unknown} src @returns {string} empty means there is no picture
  */
 function orcaImage(src) {
   if (typeof src !== 'string' || !/^data:image\/(png|jpeg|webp);base64,/i.test(src)) return '';
@@ -51,7 +51,7 @@ function orcaImage(src) {
   try {
     const img = require('electron').nativeImage.createFromDataURL(src);
     const { width, height } = img.getSize();
-    // nativeImage не читает WebP: размер 0. Такой файл берём как есть, без уменьшения; другие форматы с размером 0 испорчены (t1659).
+    // nativeImage does not read WebP: the size is 0. Such a file is taken as is, without shrinking; other formats with size 0 are corrupted (t1659).
     if (!width || !height) return /^data:image\/webp;/i.test(src) && isImage(src) ? src : '';
     const out = Math.max(width, height) > 128 ? img.resize({ ...(width >= height ? { width: 128 } : { height: 128 }), quality: 'best' }) : img;
     return isImage(out.toDataURL()) ? out.toDataURL() : '';
@@ -59,8 +59,8 @@ function orcaImage(src) {
 }
 
 /**
- * Проекты Орки в её порядке: группы по tabOrder, внутри группы — ручной порядок projectGroupOrder, без группы — в конце.
- * В самой Орке может быть включена сортировка «по недавним» — она меняется каждый день, её не переносим.
+ * Orca's projects in its order: groups by tabOrder, within a group the manual order projectGroupOrder, and those without a group at the end.
+ * Orca itself may have sorting "by recent" turned on; it changes every day, so we do not carry it over.
  * @param {string} file
  */
 function readOrca(file) {
@@ -69,7 +69,7 @@ function readOrca(file) {
     .sort((a, b) => (a.tabOrder ?? 0) - (b.tabOrder ?? 0))
     .map((g) => ({ id: String(g.id), name: String(g.name) }));
   const rank = new Map(groups.map((g, i) => [g.id, i]));
-  // Закреплённые в Орке — ключ worktreeMeta вида «<id репозитория>::<папка>».
+  // Those pinned in Orca use a worktreeMeta key of the form "<repository id>::<folder>".
   const pinned = new Set(Object.entries(d.worktreeMeta || {})
     .filter(([, m]) => m && m.isPinned).map(([k]) => k.split('::')[0]));
   const repos = (d.repos || []).filter((/** @type {any} */ r) => r && r.path).map((/** @type {any} */ r, /** @type {number} */ i) => ({ r, i }));
@@ -88,7 +88,7 @@ function readOrca(file) {
     if (ic && ic.type === 'emoji') p.icon = FROM_EMOJI[ic.emoji] || 'folder';
     else if (ic && ic.type === 'lucide') p.icon = FROM_LUCIDE[ic.name] || 'folder';
     else if (ic && ic.type === 'image') {
-      p.icon = 'code'; // запасний значок; аватар GitHub — значит, репозиторий с кодом
+      p.icon = 'code'; // the fallback icon; a GitHub avatar means a repository with code
       const image = orcaImage(ic.src);
       if (image) p.image = image;
     }
@@ -100,10 +100,10 @@ function readOrca(file) {
 }
 
 /**
- * Дополняет список проектами Орки. Совпадение — по папке: запись Орки заменяет запись версии 1 (там была только папка).
- * Проекты, которых в Орке нет, остаются и идут после проектов Орки.
+ * Extends the list with Orca's projects. A match is by folder: Orca's entry replaces the version 1 entry (which held only the folder).
+ * Projects that are not in Orca stay and go after Orca's projects.
  * @param {ProjectsData} data @param {string} file @param {(m: string) => void} log
- * @returns {boolean} true — перенос состоялся или Орки нет; false — файл Орки не прочитан, попробовать при следующем запуске
+ * @returns {boolean} true means the transfer happened or there is no Orca; false means Orca's file was not read, so try again at the next launch
  */
 function importOrca(data, file, log) {
   const at = new Date().toISOString();
@@ -120,8 +120,8 @@ function importOrca(data, file, log) {
   for (const g of orca.groups) if (!data.groups.some((x) => x.id === g.id)) data.groups.push(g);
   const fromOrca = new Set(orca.projects.map((p) => p.id));
   const own = data.projects.filter((p) => !fromOrca.has(p.id));
-  // Свой проект с той же папкой: поля, которые человек поменял (не равные умолчанию newProject), остаются его.
-  // Запись v1 — одни умолчания, её Орка заменяет целиком.
+  // Our own project with the same folder: the fields the person changed (not equal to the newProject defaults) stay his.
+  // A v1 entry holds only defaults, and Orca replaces it entirely.
   const byId = new Map(data.projects.map((p) => [p.id, p]));
   const merged = orca.projects.map((op) => {
     const mine = byId.get(op.id);
@@ -152,7 +152,7 @@ function fromV1(raw) {
   return data;
 }
 
-/** Записывает целиком: сначала во временный файл, потом подменой — оборванная запись не портит список. @param {string} dataDir @param {ProjectsData} data */
+/** Writes the whole file: first to a temporary file, then by a swap, so an interrupted write does not spoil the list. @param {string} dataDir @param {ProjectsData} data */
 function save(dataDir, data) {
   const file = path.join(dataDir, 'projects.json');
   fs.mkdirSync(dataDir, { recursive: true });
@@ -161,10 +161,10 @@ function save(dataDir, data) {
 }
 
 /**
- * Убирает из записей негодное поле image: после ручной правки файла оно не давало открыть окно проекта и сменить цвет (t1661).
- * Прежний файл остаётся рядом как projects.json.bad-image-<время>. Пустая строка и null — картинки просто нет, их не трогаем.
+ * Removes an unusable image field from the entries: after a manual edit of the file it prevented opening the project window and changing the colour (t1661).
+ * The previous file stays next to it as projects.json.bad-image-<time>. An empty string and null simply mean there is no picture, and we leave them alone.
  * @param {ProjectsData} data @param {string} file @param {(m: string) => void} log
- * @returns {boolean} true — запись изменена, файл надо сохранить
+ * @returns {boolean} true means an entry was changed and the file must be saved
  */
 function dropBadImages(data, file, log) {
   const { isImage } = require('../renderer/icons');
@@ -182,9 +182,9 @@ function dropBadImages(data, file, log) {
 }
 
 /**
- * Читает список проектов. Версию 1 переводит во 2-ю, Орку переносит один раз (версия 1 или явный orcaFile; чистая папка — нет) и сразу сохраняет.
- * Испорченный файл не затирает — откладывает рядом как projects.json.broken-<время>.
- * @param {string} dataDir папка данных
+ * Reads the project list. It converts version 1 to version 2, imports Orca once (version 1 or an explicit orcaFile; a clean folder does not) and saves at once.
+ * A corrupted file is not overwritten but set aside next to it as projects.json.broken-<time>.
+ * @param {string} dataDir the data folder
  * @param {{ orcaFile?: string, log?: (m: string) => void }} [opt]
  * @returns {ProjectsData}
  */
@@ -207,7 +207,7 @@ function load(dataDir, opt = {}) {
   let data;
   if (raw && raw.v === 2) {
     data = { ...raw, groups: Array.isArray(raw.groups) ? raw.groups : [], projects: Array.isArray(raw.projects) ? raw.projects : [] };
-    // До переноса из Орки: он сохраняет поля своей записи, негодное поле пережило бы его.
+    // Before the import from Orca: it keeps the fields of its own entry, and an unusable field would survive it.
     if (dropBadImages(data, file, log)) changed = true;
   } else {
     if (raw) {
@@ -218,25 +218,25 @@ function load(dataDir, opt = {}) {
     changed = true;
   }
   if (!data.importedFromOrca) {
-    // Папка данных без projects.json — новый пользователь: чужие проекты Орки не тянем. Явный orcaFile — перенос по просьбе (пробы).
+    // A data folder without projects.json means a new user: we do not pull in Orca's projects. An explicit orcaFile is an import on request (probes).
     if (!raw && !opt.orcaFile) {
       data.importedFromOrca = { at: new Date().toISOString(), count: 0, note: 'чистая папка: Орку не читаем' };
       log('перенос из Орки пропущен: чистая папка данных');
       changed = true;
     } else if (importOrca(data, opt.orcaFile || ORCA_FILE, log)) changed = true;
   }
-  // Последний открытый — в том же написании, что у проекта в списке: по этой строке ищутся терминалы проекта у демона.
+  // The last opened project is spelled the same as the project in the list: this string is used to look up the project's terminals in the daemon.
   const lastProject = data.last ? data.projects.find((p) => p.id === projectId(data.last)) : null;
   if (lastProject && lastProject.path !== data.last) { data.last = lastProject.path; changed = true; }
   if (changed) save(dataDir, data);
   return data;
 }
 
-/** Есть ли на машине Орка — по её файлу проектов; по нему окно «Проекты» показывает кнопку переноса (t1266). @param {string} [file] */
+/** Whether Orca is on the machine, judged by its project file; the Projects window shows the import button by it (t1266). @param {string} [file] */
 const hasOrca = (file = ORCA_FILE) => fs.existsSync(file);
 
 /**
- * «Перенести проекты из Орки» (t1266): перенос по просьбе — и после того, как чистая папка данных его пропустила.
+ * "Import projects from Orca" (t1266): an import on request, also after a clean data folder skipped it.
  * @param {string} dataDir @param {ProjectsData} data @param {{ orcaFile?: string, log?: (m: string) => void }} [opt]
  * @returns {{ count: number } | { error: string }}
  */
@@ -252,7 +252,7 @@ function importFromOrca(dataDir, data, opt = {}) {
 const findByPath = (data, dir) => data.projects.find((p) => p.id === projectId(dir));
 
 /**
- * Проект открыт по папке: нет в списке — добавляется в конец, без группы; запоминается как последний, с временем открытия.
+ * A project opened by folder: if it is not in the list, it is added at the end, without a group; it is remembered as the last one, with the opening time.
  * @param {string} dataDir @param {ProjectsData} data @param {string} dir
  * @returns {Project}
  */
@@ -266,8 +266,8 @@ function remember(dataDir, data, dir) {
 }
 
 /**
- * «Добавить папку»: проект в конец списка, без группы. Последний открытый не меняется — добавить не значит открыть.
- * Уже есть в списке — возвращается тот, что есть, файл не трогается.
+ * "Add folder": a project at the end of the list, without a group. The last opened project does not change, since adding is not opening.
+ * If it is already in the list, the existing one is returned and the file is not touched.
  * @param {string} dataDir @param {ProjectsData} data @param {string} dir
  * @returns {{ project: Project, added: boolean }}
  */
@@ -277,17 +277,17 @@ function add(dataDir, data, dir) {
   const p = newProject(dir);
   data.projects.push(p);
   save(dataDir, data);
-  require('./dir-alive').warm([p.path]); // сетевой проект — ответ папки готов к первому списку дел (t1300)
+  require('./dir-alive').warm([p.path]); // a network project: the folder's answer is ready for the first task list (t1300)
   return { project: p, added: true };
 }
 
 /**
- * Проверка того, что пришло из окна: имя (1–60 знаков после обрезки пробелов), цвет #rrggbb, значок из набора icons.js.
- * Регистр цвета не меняется: у проектов из Орки цвета строчными буквами, в палитре — заглавными.
- * pinned — только true или false (t164): закрепление проекта в окне «Проекты».
- * bypass — только true или false (t851): все новые вкладки Claude проекта — без вопросов о разрешениях.
- * image — картинка проекта: data:URL или пустая строка (убрать картинку).
- * @param {any} f @param {('title' | 'color' | 'icon' | 'image' | 'pinned' | 'bypass')[]} keys какие поля можно менять
+ * A check of what came from the window: the name (1-60 characters after trimming spaces), the colour #rrggbb, an icon from the icons.js set.
+ * The colour's case is not changed: Orca's projects have lowercase colours, and the palette has uppercase ones.
+ * pinned is only true or false (t164): pinning the project in the Projects window.
+ * bypass is only true or false (t851): all new Claude tabs of the project run without permission questions.
+ * image is the project's picture: a data URL or an empty string (remove the picture).
+ * @param {any} f @param {('title' | 'color' | 'icon' | 'image' | 'pinned' | 'bypass')[]} keys which fields may be changed
  * @returns {{ fields: { title?: string, color?: string, icon?: string, image?: string, pinned?: boolean, bypass?: boolean }, error?: undefined } | { error: string, fields?: undefined }}
  */
 function checkLook(f, keys) {
@@ -325,11 +325,11 @@ function checkLook(f, keys) {
 }
 
 /**
- * Цвет, значок и закрепление проекта. Меняются поля того же объекта, а не подменяется сам объект: окно проекта держит ссылку на него
- * (project-window.js), и после смены оно видит новые цвет и значок.
- * Открепленный проект поля pinned не держит: оно пропадает из записи, как у проекта, никогда не бывшего закреплённым. Так же bypass (t851).
+ * A project's colour, icon and pinning. The fields of the same object are changed and the object itself is not replaced: the project window holds a reference to it
+ * (project-window.js), and after a change it sees the new colour and icon.
+ * An unpinned project does not keep the pinned field: it disappears from the entry, as for a project that was never pinned. The same for bypass (t851).
  * @param {string} dataDir @param {ProjectsData} data @param {string} id @param {{ name?: string, color?: string, icon?: string, image?: string, pinned?: boolean, bypass?: boolean }} look
- * @returns {Project | null} нет такого проекта — null
+ * @returns {Project | null} null if there is no such project
  */
 function setLook(dataDir, data, id, look) {
   const p = data.projects.find((x) => x.id === id);
@@ -348,10 +348,10 @@ function setLook(dataDir, data, id, look) {
 }
 
 /**
- * «Убрать из списка»: убирает только запись. Папка на диске и файл вкладок проекта остаются.
- * Проект был последним открытым — последнего открытого больше нет.
+ * "Remove from the list": removes only the entry. The folder on disk and the project's tabs file stay.
+ * If the project was the last opened one, there is no last opened project any more.
  * @param {string} dataDir @param {ProjectsData} data @param {string} id
- * @returns {Project | null} нет такого проекта — null
+ * @returns {Project | null} null if there is no such project
  */
 function remove(dataDir, data, id) {
   const i = data.projects.findIndex((x) => x.id === id);
@@ -362,10 +362,10 @@ function remove(dataDir, data, id) {
   return p;
 }
 
-// Группы (t774): создать, переименовать, сдвинуть, удалить; перенести проект. Номер новой группы — uuid: не пересечётся с номерами из Орки.
+// Groups (t774): create, rename, move, delete; move a project. The id of a new group is a uuid, so it will not collide with ids from Orca.
 
 /**
- * Имя группы: без пробелов по краям, не пустое, не длиннее 60 знаков и без повтора без учёта регистра (кроме самой группы except).
+ * A group name: no spaces at the edges, not empty, no longer than 60 characters and not a case-insensitive repeat (except the group except itself).
  * @param {ProjectsData} data @param {unknown} name @param {string} [except]
  * @returns {{ name: string } | { error: string }}
  */
@@ -380,7 +380,7 @@ function checkGroupName(data, name, except = '') {
 }
 
 /**
- * Новая группа — последней. pid — сразу перенести в неё этот проект (пункт «Новая группа…» в меню проекта).
+ * A new group goes last. pid means to move this project into it at once (the "New group…" item in the project menu).
  * @param {string} dataDir @param {ProjectsData} data @param {unknown} name @param {string} [pid]
  * @returns {{ group: { id: string, name: string } } | { error: string }}
  */
@@ -407,7 +407,7 @@ function renameGroup(dataDir, data, id, name) {
   return { group: g };
 }
 
-/** «Выше» (-1) и «Ниже» (1): меняется местами с соседней. Порядок групп — порядок в файле. @param {string} dataDir @param {ProjectsData} data @param {string} id @param {number} step */
+/** "Higher" (-1) and "Lower" (1): swaps places with the neighbour. The group order is the order in the file. @param {string} dataDir @param {ProjectsData} data @param {string} id @param {number} step */
 function moveGroup(dataDir, data, id, step) {
   const i = data.groups.findIndex((x) => x.id === id);
   if (i < 0) return { error: i18n.t('projects.err29', 'нет группы {id}', { id }) };
@@ -418,7 +418,7 @@ function moveGroup(dataDir, data, id, step) {
   return { ok: true };
 }
 
-/** Удалить группу: её проекты остаются в списке, «Без группы». @param {string} dataDir @param {ProjectsData} data @param {string} id @returns {{ moved: number } | { error: string }} */
+/** Delete a group: its projects stay in the list, under "No group". @param {string} dataDir @param {ProjectsData} data @param {string} id @returns {{ moved: number } | { error: string }} */
 function removeGroup(dataDir, data, id) {
   const i = data.groups.findIndex((x) => x.id === id);
   if (i < 0) return { error: i18n.t('projects.err31', 'нет группы {id}', { id }) };
@@ -429,7 +429,7 @@ function removeGroup(dataDir, data, id) {
   return { moved };
 }
 
-/** Перенести проект в группу; null — «Без группы». @param {string} dataDir @param {ProjectsData} data @param {string} id @param {string | null} groupId */
+/** Move a project into a group; null means "No group". @param {string} dataDir @param {ProjectsData} data @param {string} id @param {string | null} groupId */
 function setGroup(dataDir, data, id, groupId) {
   const p = data.projects.find((x) => x.id === id);
   if (!p) return { error: i18n.t('projects.err32', 'нет проекта {id}', { id }) };

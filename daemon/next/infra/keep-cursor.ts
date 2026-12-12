@@ -19,7 +19,7 @@ export interface KeepCursor {
 
 export function makeKeepCursor(log: (line: string) => void): KeepCursor {
   /**
-   * Сколько клеток ряда y занято до переноса: вся ширина, кроме случая «широкий знак не влез и ушёл в следующий ряд».
+   * How many cells of row y are used before the wrap: the whole width, except when a wide character did not fit and moved to the next row.
    */
   function rowCells(b: any, y: number, cols: number): number {
     const last = b.getLine(y) && b.getLine(y).getCell(cols - 1);
@@ -35,16 +35,16 @@ export function makeKeepCursor(log: (line: string) => void): KeepCursor {
   }
 
   /**
-   * Сменить размер копии экрана и вернуть курсор на прежнее место в длинной строке (t451) — как keepCursor окна (src\renderer\terminal.js),
-   * там подробности. Иначе снимок для окна, которое подключается заново, ставит курсор у правого края.
-   * В колбэке пустой записи — после разбора уже пришедшего вывода (t465). Смена высоты на Windows — низ экрана на месте, как у окна (t1181).
-   * Смена ширины на Windows (t1851, угол окна) — как у окна (terminal.js), там подробности: видимые ряды без переноса, keepBottom, внизу один пустой ряд.
-   * `to` — новый размер (число — новая высота).
+   * Change the size of the screen copy and put the cursor back in its place in a long line (t451) — like keepCursor of the window (src\renderer\terminal.js),
+   * which has the details. Otherwise the snapshot for a window that connects again puts the cursor at the right edge.
+   * It runs in the callback of an empty write — after the output that has already come is parsed (t465). A height change on Windows keeps the bottom of the screen in place, as in the window (t1181).
+   * A width change on Windows (t1851, a window corner) is like the window (terminal.js), which has the details: visible rows without a wrap, keepBottom, one empty row at the bottom.
+   * `to` is the new size (a number is a new height).
    */
   function keepCursor(term: Term, resize: () => void, to?: () => Size): void {
     term.write('', () => {
-      // t2059 (d865): исключение в колбэке term.write останавливает разбор вывода в @xterm/headless 6.0.0 — копия экрана вкладки застыла бы навсегда.
-      // Поэтому здесь ловим всё. Размер меняется ровно один раз: сбой до resize — меняем его здесь, после — не повторяем.
+      // t2059 (d865): an exception in the callback of term.write stops the parsing of output in @xterm/headless 6.0.0 — the screen copy of the tab would freeze for good.
+      // So everything is caught here. The size changes exactly once: after a failure before resize we change it here, after a failure past it we do not repeat it.
       let done = false;
       const once = (): void => {
         if (done) return;
@@ -60,7 +60,7 @@ export function makeKeepCursor(log: (line: string) => void): KeepCursor {
             `копия экрана: сбой при смене размера (${e instanceof Error ? e.message : e}) — курсор не выровнен, разбор вывода идёт дальше`,
           ),
         );
-        // размер не сменился: следующая смена размера его поправит
+        // the size did not change: the next size change will fix it
         if (!done) attempt(once);
       }
     });
@@ -69,7 +69,7 @@ export function makeKeepCursor(log: (line: string) => void): KeepCursor {
   function keepCursorNow(term: Term, resize: () => void, to?: () => Size): void {
     const before = term.buffer.active;
     if (before.type !== 'normal' || term.modes.originMode) return resize();
-    // Число — новая высота при той же ширине (так зовут пробы t1181), 0 — не трогать.
+    // A number is a new height at the same width (probes t1181 call it so), 0 — do not touch.
     const r = process.platform === 'win32' && to ? to() : null;
     const t = typeof r === 'number' ? (r ? { cols: term.cols, rows: r } : null) : r;
     if (t && t.cols !== term.cols) {
@@ -85,7 +85,7 @@ export function makeKeepCursor(log: (line: string) => void): KeepCursor {
           if (t.cols < term.cols) ln.replaceCells(t.cols, term.cols, fill);
         }
         keepBottom(term, resize);
-        // ConPTY после смены ширины прижимает текст к низу: внизу один пустой ряд, сверху — ряды из истории.
+        // After a width change ConPTY presses the text to the bottom: one empty row at the bottom, rows from the history above.
         let empty = 0;
         while (empty < term.rows - 1 && !buf.lines.get(buf.ybase + term.rows - 1 - empty).translateToString(true))
           empty++;
@@ -124,7 +124,7 @@ export function makeKeepCursor(log: (line: string) => void): KeepCursor {
   }
 
   /**
-   * Смена высоты на Windows (t1181), как keepBottom окна (src\renderer\terminal.js), там подробности.
+   * A height change on Windows (t1181), like keepBottom of the window (src\renderer\terminal.js), which has the details.
    */
   function keepBottom(term: Term, resize: () => void): void {
     const buf = term._core._bufferService.buffer;

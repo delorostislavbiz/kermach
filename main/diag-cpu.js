@@ -1,21 +1,21 @@
-// kermach diag cpu (t1431): профиль процессора главного процесса по просьбе человека, без перезапуска программы.
-// Профилировщик inspector включается только на время замера и выключается после; без команды ничего не работает.
-// Пишет <папка данных>\diag\cpu-<время>.cpuprofile (открывается в DevTools → Performance) и рядом сводку .txt.
+// kermach diag cpu (t1431): a CPU profile of the main process on a person's request, without restarting the program.
+// The inspector profiler is on only for the duration of the measurement and off afterwards; nothing runs without the command.
+// It writes <data folder>\diag\cpu-<time>.cpuprofile (open it in DevTools → Performance) and a .txt summary next to it.
 'use strict';
 
 const fs = require('fs');
 const path = require('path');
 
-// Не больше 50 с: канал команды рвёт соединение после 60 с простоя (onConn в plugins/browser/cli.js).
+// At most 50 s: the command channel drops the connection after 60 s of idleness (onConn in plugins/browser/cli.js).
 const MAX_SEC = 50;
 const TOP = 25;
 let running = false;
 
-/** Время в имени файла: 20261028-153012. */
+/** The time in the file name: 20261028-153012. */
 const stamp = () => new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
 
 /**
- * Сводка: функции по своему времени (без вызванных из неё), с файлом:строкой. Строки в профиле — с нуля.
+ * The summary: functions by their own time (excluding the functions they call), with file:line. Lines in the profile are zero-based.
  * @param {any} prof @param {number} sec
  */
 function summary(prof, sec) {
@@ -23,7 +23,7 @@ function summary(prof, sec) {
   const byId = new Map(prof.nodes.map((/** @type {any} */ n) => [n.id, n]));
   /** @type {Map<string, { ms: number, name: string, where: string }>} */
   const self = new Map();
-  // Полное время — с вызванными функциями: V8 встраивает горячую функцию в вызывающую, и своё время уходит той.
+  // Total time includes the called functions: V8 inlines a hot function into its caller, and its own time goes to the caller.
   /** @type {Map<string, { ms: number, name: string, where: string }>} */
   const full = new Map();
   /** @type {Map<number, number>} */
@@ -42,12 +42,12 @@ function summary(prof, sec) {
   const deltas = prof.timeDeltas || [];
   for (let i = 0; i < samples.length; i++) {
     const n = byId.get(samples[i]);
-    // Шаг i — время до образца i; у первого — от начала замера.
+    // Step i is the time up to sample i; for the first one, from the start of the measurement.
     const ms = Math.max(0, (deltas[i] || 0) / 1000);
     total += ms;
     if (!n) continue;
     add(self, keyOf(n.callFrame), ms);
-    // Рекурсия: функция, которая в стеке дважды, считается один раз.
+    // Recursion: a function that is on the stack twice is counted once.
     const seen = new Set();
     for (let id = n.id; id !== undefined; id = parent.get(id)) {
       const k = keyOf(/** @type {any} */ (byId.get(id)).callFrame);
@@ -71,8 +71,8 @@ function summary(prof, sec) {
 }
 
 /**
- * Снять профиль main на sec секунд.
- * @param {number} sec @param {string} dataDir папка данных программы
+ * Take the main process profile for sec seconds.
+ * @param {number} sec @param {string} dataDir the program's data folder
  * @returns {Promise<{ ok: true, profile: string, summary: string, text: string } | { ok: false, code: number, error: string }>}
  */
 async function cpuProfile(sec, dataDir) {
@@ -100,13 +100,13 @@ async function cpuProfile(sec, dataDir) {
   } catch (e) {
     return { ok: false, code: 4, error: `diag cpu: сбой профилировщика: ${/** @type {any} */ (e).message || e}` };
   } finally {
-    try { await post('Profiler.disable'); } catch { /* сессия уже закрыта */ }
-    try { s.disconnect(); } catch { /* уже отключена */ }
+    try { await post('Profiler.disable'); } catch { /* the session is already closed */ }
+    try { s.disconnect(); } catch { /* already disconnected */ }
     running = false;
   }
 }
 
-/** Включён ли профилировщик сейчас — для пробы «без команды ничего не включено». */
+/** Whether the profiler is on now, for the probe "nothing is on without the command". */
 const isRunning = () => running;
 
 module.exports = { cpuProfile, summary, isRunning, MAX_SEC };

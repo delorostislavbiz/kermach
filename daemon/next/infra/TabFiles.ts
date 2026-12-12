@@ -11,28 +11,28 @@ import type { RolloutMeta } from '../core/codex-rollout.ts';
 import { orElse } from './safe.ts';
 
 export interface TabFilesApi {
-  /** Версия Claude из журнала разговора: последнее поле version в хвосте файла; '' — не узнал. */
+  /** The version of Claude from the conversation log: the last version field in the tail of the file; '' — not found. */
   readonly transcriptVersion: (file: string) => string;
   /**
-   * Хвост журнала разговора Claude Code текстом (последние 64 КБ); '' — файла нет, он занят или это не .jsonl.
-   * Первая строка хвоста обычно обрезана. Что в нём искать, решает правило (core/hook-talk.ts).
+   * The tail of a Claude Code conversation log as text (the last 64 KB); '' — there is no file, it is busy, or it is not a .jsonl.
+   * The first line of the tail is usually cut. What to look for in it is decided by the rule (core/hook-talk.ts).
    */
   readonly transcriptTail: (file: unknown) => string;
   /**
-   * Первые строки (session_meta) журналов разговоров Codex за сегодня и вчера, менявшихся не раньше from (t777, t1057).
-   * Только чтение файлов: что из них подходит вкладке, решает правило.
+   * The first lines (session_meta) of the Codex conversation logs of today and yesterday that changed not earlier than `from` (t777, t1057).
+   * Files are only read: which of them fits a tab is decided by the rule.
    */
   readonly rollouts: (from: number) => RolloutMeta[];
-  /** Журнал вкладки (t1059): строки экрана простым текстом в файл, папка создаётся. Не вышло — исключение. */
+  /** The log of a tab (t1059): the rows of the screen as plain text into a file; the folder is created. If it fails — an exception. */
   readonly writeScreen: (file: string, lines: readonly string[]) => void;
 }
 
 export class TabFiles extends Context.Service<TabFiles, TabFilesApi>()('kermach/TabFiles') {}
 
-// Версия Claude и последний ответ — из хвоста журнала разговора: столько байт читаем с конца (t2046).
+// The version of Claude and the last reply come from the tail of the conversation log: this many bytes are read from the end (t2046).
 const TRANSCRIPT_TAIL = 64 * 1024;
 
-/** Хвост журнала разговора текстом; '' — файла нет, он занят или это не .jsonl. */
+/** The tail of a conversation log as text; '' — there is no file, it is busy, or it is not a .jsonl. */
 function tail(file: unknown): string {
   if (typeof file !== 'string' || !file.endsWith('.jsonl')) return '';
   let fd: number | undefined;
@@ -44,14 +44,14 @@ function tail(file: unknown): string {
     fs.readSync(fd, buf, 0, n, size - n);
     return buf.toString('utf8');
   } catch {
-    // Журнала нет или он занят.
+    // There is no log, or it is busy.
     return '';
   } finally {
     if (fd !== undefined) {
       try {
         fs.closeSync(fd);
       } catch {
-        // уже закрыт
+        // already closed
       }
     }
   }
@@ -92,10 +92,10 @@ export function liveTabFiles(
         }
         for (const f of names) {
           const file = path.join(day, f);
-          // журнал не читается или первая строка не JSON — не наш
+          // the log cannot be read, or its first line is not JSON — it is not ours
           const p = orElse<RolloutMeta | null>(() => {
             if (fs.statSync(file).mtimeMs < from) return null;
-            // Первая строка — session_meta, около 20 КБ (инструкции модели); читается только начало файла.
+            // The first line is session_meta, about 20 KB (the instructions of the model); only the start of the file is read.
             const fd = fs.openSync(file, 'r');
             const b = Buffer.alloc(256 * 1024);
             const n = fs.readSync(fd, b, 0, b.length, 0);

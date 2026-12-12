@@ -1,17 +1,17 @@
 // @ts-check
-// Значок Kermach у часов (t2116, пожелание пользователей 22.11): виден, пока открыто окно программы или жив демон с вкладками.
-// Меню: «Открыть Kermach», строка «Демон работает · N агентов» (только чтение), «Выключить демона».
-// Кто держит значок. Окно открыто — главный процесс (startMain). Последнее окно закрылось, а у демона есть вкладки, — главный
-// процесс на выходе запускает лёгкий держатель (holder): тот же exe с --tray, без окон, своя папка Chromium, свой канал.
-// Сам главный процесс без окон не остаётся (решение t176: закрыто последнее окно — программа выходит, опросы Codex, лимитов,
-// автоматизаций не живут без окна). Демон окон и значков не создаёт: он отдельный node-процесс без Electron.
-// Держатель подключается к демону ролью tray — демон её не считает при выходе по простою (daemon.js checkIdle) — и выходит,
-// когда связь закрылась (демон вышел) или когда открылась программа (она пишет в его канал «bye» и рисует свой значок).
-// «Выключить демона» — штатная полная остановка stop-all.js (shutdown демону, ожидание выхода, добивание зависшего по снимку)
-// с вопросом всегда: число агентов и что с ними будет. Из главного процесса закрываются и окна: иначе окно проекта на просьбу
-// о вкладках подняло бы демона заново (daemon-link ensure).
-// Выключатель: KERMACH_TRAY=0 — значка нет; своя папка данных (KERMACH_DATA — проверки и пробы) — тоже нет, если не KERMACH_TRAY=1
-// (как уведомления, notify.js). Так гейт не рисует значков у часов Ростислава.
+// The Kermach tray icon (t2116, a wish of users on 22.11): visible while a program window is open or a daemon with tabs is alive.
+// The menu: "Open Kermach", a line "Daemon is running · N agents" (read-only), "Switch off the daemon".
+// Who holds the icon. While a window is open, the main process (startMain). When the last window has closed but the daemon has tabs, the main
+// process at exit starts a light holder: the same exe with --tray, no windows, a Chromium folder of its own, a channel of its own.
+// The main process itself does not stay without windows (decision t176: when the last window closes, the program exits, and the Codex, limits and
+// automation polling do not live without a window). The daemon creates no windows or icons: it is a separate node process without Electron.
+// The holder connects to the daemon with the role tray (the daemon does not count it for the idle exit, daemon/next/Daemon.ts checkIdle) and exits
+// when the link closes (the daemon exited) or when the program opens (it writes "bye" to the holder's channel and draws its own icon).
+// "Switch off the daemon" is the standard full stop, stop-all.js (shutdown to the daemon, waiting for the exit, finishing off a hung one by the snapshot),
+// always with a question: the number of agents and what will happen to them. From the main process the windows close too: otherwise a project window, asking
+// for its tabs, would raise the daemon again (daemon-link ensure).
+// The switch: KERMACH_TRAY=0 means no icon; a data folder of its own (KERMACH_DATA, probes) also means none, unless KERMACH_TRAY=1
+// (like notifications, notify.js). This way the gate does not draw icons in Rostislav's tray.
 
 const fs = require('fs');
 const net = require('net');
@@ -20,17 +20,17 @@ const crypto = require('crypto');
 const { spawn } = require('child_process');
 const { envOf } = require('../daemon/platform');
 
-/** Опрос списка вкладок у демона для строки состояния, мс. list — ответ из памяти демона, десятки мс. */
+/** The polling of the tab list from the daemon for the status line, ms. list is an answer from the daemon's memory, tens of ms. */
 const POLL_MS = 5000;
 const ICON16 = path.join(__dirname, '..', 'icons', 'kermach-16.png');
 const ICON32 = path.join(__dirname, '..', 'icons', 'kermach-32.png');
 
-/** Подмены пробы: класс Tray и запуск процессов — значок не рисуется, держатель не запускается. @type {{ Tray?: any, spawn?: (file: string, args: string[]) => void }} */
+/** Probe stubs: the Tray class and process launch, so no icon is drawn and no holder is started. @type {{ Tray?: any, spawn?: (file: string, args: string[]) => void }} */
 let probe = {};
 /** @param {typeof probe} p */
 const setProbe = (p) => { probe = p || {}; };
 
-/** Значок включён. @param {NodeJS.ProcessEnv} [env] */
+/** The icon is enabled. @param {NodeJS.ProcessEnv} [env] */
 function enabled(env = process.env) {
   const v = envOf(env, 'TRAY');
   if (v === '0') return false;
@@ -38,20 +38,20 @@ function enabled(env = process.env) {
   return !envOf(env, 'DATA');
 }
 
-/** Канал держателя — свой на папку данных, как у одного экземпляра программы (single-instance.js). @param {string} dataDir */
+/** The holder's channel: its own per data folder, as for the single program instance (single-instance.js). @param {string} dataDir */
 function holderPipe(dataDir) {
   const id = crypto.createHash('sha1').update(path.resolve(dataDir).toLowerCase()).digest('hex').slice(0, 12);
   if (process.platform === 'win32') return `\\\\.\\pipe\\kermach-tray-${id}`;
   return path.join(require('os').tmpdir(), `kermach-tray-${id}.sock`);
 }
 
-/** Агентов во вкладках: всё, что не «Терминал» (claude, codex, кредиты, агенты из системы). @param {any[]} sessions */
+/** Agents in tabs: everything that is not the Terminal kind (claude, codex, credits, system agents). @param {any[]} sessions */
 const agentsOf = (sessions) => sessions.filter((s) => s.meta && s.meta.kind && s.meta.kind !== 'shell').length;
 
 /**
- * Пункты меню. Три пункта, между вторым и третьим черта: выключение не стоит вплотную к «Открыть».
+ * The menu items. Three items, with a separator between the second and the third: the switch-off does not stand right next to "Open".
  * @param {{ t: (k: string, ru: string, v?: any) => string, n: (k: string, n: number, ru: [string, string, string]) => string,
- *   sessions: any[] | null, open: () => void, stop: () => void }} o sessions — null, когда демона нет
+ *   sessions: any[] | null, open: () => void, stop: () => void }} o sessions is null when there is no daemon
  */
 function template(o) {
   const status = o.sessions
@@ -66,7 +66,7 @@ function template(o) {
 }
 
 /**
- * Значок с меню и опросом. list — список вкладок или null (демона нет).
+ * The icon with its menu and polling. list is the tab list or null (no daemon).
  * @param {{ log: (m: string) => void, t: any, n: any, list: () => Promise<any[] | null>, open: () => void, stop: () => void }} o
  */
 function create(o) {
@@ -99,18 +99,18 @@ function create(o) {
   return {
     tray,
     poll,
-    /** Сколько вкладок у демона по последнему опросу; null — демона нет. */
+    /** How many tabs the daemon has by the last poll; null means no daemon. */
     sessions: () => last,
     destroy() {
       if (gone) return;
       gone = true;
       clearInterval(timer);
-      try { tray.destroy(); } catch { /* уже убран */ }
+      try { tray.destroy(); } catch { /* already removed */ }
     },
   };
 }
 
-/** list у клиента демона со сроком. @param {any} d */
+/** list on the daemon client, with a timeout. @param {any} d */
 function listOf(d) {
   if (!d) return Promise.resolve(null);
   return Promise.race([
@@ -120,8 +120,8 @@ function listOf(d) {
 }
 
 /**
- * Запуск программы или держателя отдельно от себя. Через rundll32, как демон (client.js spawnDaemon): прямой spawn из Electron
- * отдаёт ребёнку служебный канал Chromium, и выходящий процесс ждёт ребёнка вечно.
+ * Launch the program or the holder apart from itself. Through rundll32, like the daemon (client.js spawnDaemon): a direct spawn from Electron
+ * hands the child Chromium's service channel, and the exiting process waits for the child forever.
  * @param {string[]} args
  */
 function launch(args) {
@@ -137,7 +137,7 @@ function launch(args) {
   else spawn(process.execPath, full, opts).unref();
 }
 
-/** Сказать держателю «bye»: программа открылась и рисует свой значок. @param {string} dataDir */
+/** Tell the holder "bye": the program has opened and draws its own icon. @param {string} dataDir */
 function byeHolder(dataDir) {
   return new Promise((resolve) => {
     const s = net.connect(holderPipe(dataDir));
@@ -147,9 +147,9 @@ function byeHolder(dataDir) {
 }
 
 /**
- * Значок главного процесса. Возвращает handOff — звать на quit: запускает держателя, если демон жив и у него есть вкладки.
+ * The main process's icon. It returns handOff, to be called on quit: it starts the holder if the daemon is alive and has tabs.
  * @param {{ dataDir: string, log: (m: string) => void, link: { current: () => any }, open: () => void, stopAll: () => Promise<unknown>,
- *   noHandOff: () => boolean }} c noHandOff — выход без держателя: полная остановка, перезапуск
+ *   noHandOff: () => boolean }} c noHandOff means an exit without a holder: a full stop, a restart
  */
 function startMain(c) {
   const i18n = require('./i18n');
@@ -169,23 +169,23 @@ function startMain(c) {
 }
 
 /**
- * Держатель значка: процесс без окон. Ветка main.js до одного экземпляра и до папки Chromium программы.
+ * The icon holder: a process without windows. A branch of main.js before the single instance and before the program's Chromium folder.
  * @param {string} dataDir
  */
 function holder(dataDir) {
   const { app } = require('electron');
   const logFile = path.join(dataDir, 'logs', 'tray.log');
   /** @param {string} m */
-  const log = (m) => { try { fs.mkdirSync(path.dirname(logFile), { recursive: true }); fs.appendFileSync(logFile, `${new Date().toISOString()} [${process.pid}] ${m}\n`); } catch { /* журнал не обязателен */ } };
+  const log = (m) => { try { fs.mkdirSync(path.dirname(logFile), { recursive: true }); fs.appendFileSync(logFile, `${new Date().toISOString()} [${process.pid}] ${m}\n`); } catch { /* the journal is optional */ } };
   process.on('uncaughtException', (e) => { log(`ошибка: ${e && e.stack || e}`); app.exit(1); });
   require('electron').dialog.showErrorBox = (title, text) => log(`окно ошибки не показано: ${title}: ${text}`);
   app.setPath('userData', path.join(dataDir, 'chromium-tray'));
-  // Окон нет — процесс видеокарты не нужен: без него держатель легче (замер — spikes\t2116-tray\result.txt).
+  // There are no windows, so the GPU process is not needed: the holder is lighter without it (measured in spikes\t2116-tray\result.txt).
   app.disableHardwareAcceleration();
-  // Окон нет; скрытое окно-родитель вопроса (stop-all parentWindow) закрывается — выход не по нему.
+  // There are no windows; the question's hidden parent window (stop-all parentWindow) closes, and the exit does not follow it.
   app.on('window-all-closed', () => {});
   if (!enabled()) { log('значок выключен (KERMACH_TRAY=0 или своя папка данных) — выхожу'); app.exit(0); return; }
-  // Проба (spikes\t2116-tray): подмена класса Tray модулем из KERMACH_TRAY_PROBE — только со своей папкой данных, у человека её нет.
+  // A probe (spikes\t2116-tray): the Tray class is replaced by a module from KERMACH_TRAY_PROBE, only with a data folder of its own, which the person does not have.
   const probeFile = envOf(process.env, 'TRAY_PROBE');
   if (probeFile && envOf(process.env, 'DATA')) setProbe(require(probeFile));
   const settings = require('./settings');

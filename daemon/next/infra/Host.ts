@@ -16,7 +16,7 @@ export interface HostApi {
   /** The pipe, for the log line only: the pipe itself belongs to PipeServer. */
   readonly pipeName: string;
   readonly pid: number;
-  /** The end of the first log line: `режим …, папка …, родитель …`. */
+  /** The end of the first log line: the mode, the folder and the parent process, in Russian words. */
   readonly about: string;
   /** The channel key of this run. Never logged. */
   readonly key: string;
@@ -41,11 +41,11 @@ export interface HostApi {
 export class Host extends Context.Service<Host, HostApi>()('kermach/Host') {}
 
 /**
- * Есть ли папка, без остановки демона (t1301), как в daemon.js. Сетевой путь (\\хост, //хост, \\?\UNC\) — в коротком
- * дочернем процессе, ответа ждём не дольше CWD_WAIT_MS: зависший на сетевом пути `fs.promises.stat` держит поток пула
- * libuv ~20 с, `process.exit` ждёт его при выходе, а четыре таких вкладки занимают весь пул — асинхронный fs демона
- * стоит в очереди. Дочерний процесс стоит 40–50 мс на вкладку, поэтому только для сетевого пути; подключённая буква
- * сетевого диска идёт быстрым путём.
+ * Whether the folder exists, without stopping the daemon (t1301), as in daemon.js. A network path (\\host, //host, \\?\UNC\) is checked in a short
+ * child process, and we wait for the answer no longer than CWD_WAIT_MS: an `fs.promises.stat` that hangs on a network path holds a libuv pool
+ * thread for ~20 s, `process.exit` waits for it at exit, and four such tabs take the whole pool — the asynchronous fs of the daemon
+ * stands in a queue. A child process costs 40–50 ms per tab, so it is used only for a network path; a mapped network drive letter
+ * goes the fast way.
  */
 export const dirStateWith =
   (probe: DirProbe) =>
@@ -210,12 +210,12 @@ export function liveHost(o: {
     key: o.key,
     hookToken: o.hookToken,
     /**
-     * Ключ канала — в файл, только когда канал уже наш: лишний демон с EADDRINUSE сюда не доходит и чужой ключ не переписывает.
-     * Через временный файл: клиент не прочитает половину. 0o600 — на Mac чужим не читать; на Windows права от папки данных.
-     * Повтор и уборка временных файлов — writeKeyWith (D-013).
+     * The channel key goes to the file only when the pipe is already ours: a surplus daemon with EADDRINUSE does not get here and does not overwrite the key of another.
+     * Through a temporary file: a client cannot read half of it. 0o600 — on a Mac others cannot read it; on Windows the rights come from the data folder.
+     * The retry and the cleanup of temporary files are in writeKeyWith (D-013).
      */
     writeKey: (key) => writeKeyWith(liveKeyFs)(o.keyFile, process.pid, key),
-    /** Папку проверяем без синхронного вызова (t1301): existsSync на выключенном сетевом хосте держал весь демон 21 с. */
+    /** The folder is checked without a synchronous call (t1301): existsSync on a switched-off network host held the whole daemon for 21 s. */
     dirState,
     defaultCwd: () => platform.defaultCwd({ platform: process.platform, env: process.env, home: os.homedir() }),
     home: os.homedir(),

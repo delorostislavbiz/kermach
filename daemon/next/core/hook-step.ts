@@ -1,5 +1,5 @@
 // Pure core (plan 03 S7, step 5.3): what a hook event does to the tab it belongs to. Ported from `onHook` and `newId`
-// of domain/hooks.ts (Russian comments and ticket numbers kept). No clock, no log, no sockets, no files: the two times
+// of domain/hooks.ts (ticket numbers kept). No clock, no log, no sockets, no files: the two times
 // come in, the tail of the transcript is read by the caller, and what has to be done comes out as ONE ordered list of
 // actions. `updated` carries the tab as it is in the MIDDLE of the event — the number of the conversation is new, the
 // hook and the state are still the former ones — so the info of the tab is computed here, at that point, and the
@@ -15,7 +15,7 @@ import { tabInfo, type TabView } from './tab-info.ts';
 import type { Tab } from './tab.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-// Notification с этими типами — «ждёт ответа».
+// A Notification of these types means "waiting for an answer".
 const NOTIFY_WAIT = ['elicitation_dialog', 'permission_prompt'];
 const HOOK_STATE: Record<string, string> = {
   UserPromptSubmit: 'working',
@@ -57,8 +57,8 @@ export interface HookStep {
 }
 
 /**
- * Событие хука во вкладке, которой оно принадлежит.
- * `reply` — хвост журнала разговора, если его пришлось читать (Stop без last_assistant_message); читает вызывающий.
+ * A hook event in the tab it belongs to.
+ * `reply` is the tail of the conversation log, if it had to be read (Stop without last_assistant_message); the caller reads it.
  */
 export function hookStep(tab: HookTab, source: string, e: HookBody, at: HookTimes, reply?: string): HookStep {
   let t = tab;
@@ -95,7 +95,7 @@ export function hookStep(tab: HookTab, source: string, e: HookBody, at: HookTime
   const event = String(e.hook_event_name || '');
   const sessionId = String(e.session_id || '');
   const meta = t.desc.meta || {};
-  // SessionStart Codex (t777) — только номер разговора: состояние вкладки не меняет.
+  // The Codex SessionStart (t777) carries only the conversation number: it does not change the state of the tab.
   if (source === 'codex') {
     if (meta.kind !== 'codex') return done();
     if (event === 'SessionStart') {
@@ -103,7 +103,7 @@ export function hookStep(tab: HookTab, source: string, e: HookBody, at: HookTime
         newId('codexSessionId', sessionId, `SessionStart ${String(e.source || '')}`.trim());
       return done();
     }
-    // Чужой номер во время хода — вложенный codex с ключом вкладки (t1210).
+    // A foreign number during a turn is a nested codex that holds the key of the tab (t1210).
     if (meta.codexSessionId && sessionId && meta.codexSessionId !== sessionId && t.state === 'working') {
       actions.push(
         logLine(
@@ -113,12 +113,12 @@ export function hookStep(tab: HookTab, source: string, e: HookBody, at: HookTime
       return done();
     }
   }
-  // Строка состояния — не событие: она обновляется много раз за ответ. Ни s.hook, ни рассылки hook, если номер не
-  // сменился.
+  // The status line is not an event: it is redrawn many times per answer. No s.hook and no hook broadcast unless the number
+  // changed.
   if (event === STATUS_EVENT) {
-    // Проснувшийся claude нарисовал поле (t1751): по строке состояния ему отдаётся придержанный ввод.
+    // A claude that woke up has drawn its input box (t1751): the status line releases the input that was held back for it.
     if (source === 'claude') put({ statusAt: at.now });
-    // Запущена раньше прошлой смены номера — это строка прежнего разговора, пришедшая с опозданием.
+    // Started before the last change of the number — this is a late status line of the previous conversation.
     const startedAt = Number(e.startedAt) || 0;
     if (
       source !== 'claude' ||
@@ -128,18 +128,18 @@ export function hookStep(tab: HookTab, source: string, e: HookBody, at: HookTime
       startedAt < t.claudeIdAt
     )
       return done();
-    // Вложенный claude вкладки зовёт строку состояния с тем же ключом (t1067): другой номер во время ответа — чужой.
+    // A claude nested in the tab calls the status line with the same key (t1067): another number during an answer is foreign.
     if (meta.claudeSessionId && t.state === 'working') return done();
     const had = !!meta.claudeSessionId;
     newId('claudeSessionId', sessionId, 'строка состояния');
-    // Номер сменился (/clear) — Claude ждёт вопроса, прежнее состояние уже неправда.
+    // The number changed (/clear) — Claude waits for a question, the former state is no longer true.
     if (had) {
       put({ settleUntil: at.now + SETTLE_MS });
       state('done', 'clear');
     }
     return done();
   }
-  // Ключ вкладки наследуют все её процессы (t1056): другой номер во время ответа или с agent_id — чужое событие.
+  // All processes of a tab inherit its key (t1056): another number during an answer, or an event with agent_id, is a foreign event.
   if (
     source === 'claude' &&
     meta.kind === 'claude' &&
@@ -157,21 +157,21 @@ export function hookStep(tab: HookTab, source: string, e: HookBody, at: HookTime
   }
   if (source === 'claude' && meta.kind === 'claude' && UUID.test(sessionId) && meta.claudeSessionId !== sessionId)
     newId('claudeSessionId', sessionId, event);
-  // Журнал разговора — по нему узнаётся версия Claude (t2046).
+  // The conversation log — the version of Claude is learned from it (t2046).
   if (source === 'claude' && typeof e.transcript_path === 'string') put({ transcript: e.transcript_path });
-  // Ход прогрева (t1826): команда и ответ «ок» — не разговор человека. hook, prompt, reply не трогаем и не рассылаем.
-  // Stop снимает warmTurn в setState.
+  // A warm-up turn (t1826): the command and the "ok" answer are not a conversation of the person. hook, prompt and reply are not touched or broadcast.
+  // Stop clears warmTurn in setState.
   if (t.warmTurn && (event === 'UserPromptSubmit' || event === 'Stop')) {
-    // Поздний кадр спиннера после Stop (t1841, d813): без settleUntil он вернул бы «работает» по заголовку.
+    // A late spinner frame after Stop (t1841, d813): without settleUntil it would bring back "working" by the title.
     if (event === 'Stop') {
       put({ settleUntil: at.now + SETTLE_MS });
       state('done', 'hook');
     }
     return done();
   }
-  // Notification «permission_prompt» приходит через ~6 с после PermissionRequest (t1483): что просят (tool, what) остаётся.
+  // The Notification "permission_prompt" comes ~6 s after PermissionRequest (t1483): what is asked for (tool, what) stays.
   const same = event === 'Notification' && t.state === 'waiting' && t.hook && t.hook.event === 'PermissionRequest';
-  // Команда вкладки (t1853): человека — prompt, агента — команда в запросе разрешения. Скрытое в ней запоминается.
+  // A command of the tab (t1853): of the person — the prompt, of the agent — the command in a permission request. What is hidden in it is remembered.
   const cmd =
     event === 'UserPromptSubmit'
       ? e.prompt
@@ -189,7 +189,7 @@ export function hookStep(tab: HookTab, source: string, e: HookBody, at: HookTime
     }
     if (values.length) put({ cmdSecrets: secrets });
   }
-  // Память раньше permOf (t1898): токен из этой же команды или прошлой просьбы скрыт.
+  // The memory is updated before permOf (t1898): a token from this same command or from an earlier request is hidden.
   const hook = same
     ? (t.hook as Record<string, any>)
     : { event, at: new Date(at.now).toISOString(), sessionId, source, ...permOf(event, e, secrets) };

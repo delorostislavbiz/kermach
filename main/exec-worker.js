@@ -1,58 +1,58 @@
 // @ts-check
-// Запуск программы (execFile) из отдельного потока worker_threads (t449). execFile создаёт процесс синхронно (CreateProcess)
-// в том потоке, который его вызвал: обычно 10 мс, но 1–3 запуска из 10 — 0,4–1,5 с (замер spikes\t341-freeze\spawn-electron-runs.txt).
-// Из главного процесса на это время замирают все окна. Здесь ждёт поток, главный процесс свободен.
-// Один поток на execWorker(): запросы идут через него по очереди сообщений; без запросов IDLE_MS поток завершается и при следующем
-// запросе поднимается снова. stop() завершает поток насовсем: ждущие и новые запросы получают ошибку с code 'STOPPED'.
-// Этот же файл — код потока (workerData.execWorker): отдельного файла потока нет.
-// Ревью Codex: terminate() гасит поток, но не запущенную программу, а с потоком пропадает и таймер execFile — зависший git жил дальше
-// (spikes\t449-git\orphan-node.txt). Поэтому stop() сначала просит поток погасить своих детей деревом (execTree, killKids), terminate — запасной.
-// t463: поток мог упасть или зависнуть — тогда гасить его детей некому. Поэтому execTree сообщает главному процессу номер и время запуска
-// каждого ребёнка (kid, kidExit, kidDone), а главный процесс после выхода потока гасит недогашенное сам, по снимку процессов (watchKids).
+// Starting a program (execFile) from a separate worker_threads thread (t449). execFile creates the process synchronously (CreateProcess)
+// in the thread that called it: usually 10 ms, but 1-3 starts out of 10 take 0.4-1.5 s (measured in spikes\t341-freeze\spawn-electron-runs.txt).
+// During that time all windows freeze if it runs in the main process. Here the thread waits and the main process stays free.
+// One thread per execWorker(): requests go through it as a queue of messages; with no requests for IDLE_MS the thread ends and is started again
+// at the next request. stop() ends the thread for good: pending and new requests get an error with code 'STOPPED'.
+// This same file is the thread's code (workerData.execWorker): there is no separate thread file.
+// Codex review: terminate() kills the thread but not the running program, and with the thread the execFile timer is lost too, so a hung git lived on
+// (spikes\t449-git\orphan-node.txt). So stop() first asks the thread to kill its children as a tree (execTree, killKids), and terminate is the fallback.
+// t463: the thread may crash or hang, and then nobody kills its children. So execTree reports to the main process the pid and the start time
+// of each child (kid, kidExit, kidDone), and after the thread exits the main process kills what is left by itself, from a process snapshot (watchKids).
 const { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
 const { execFile, execFileSync } = require('child_process');
 const path = require('path');
-// git полным путём (t1280): короткое имя Windows ищет сначала в текущей папке — подложенный в проект git.exe запустился бы.
+// git by full path (t1280): Windows looks for a short name in the current folder first, so a git.exe planted in the project would run.
 const { fullGit } = require('./find-program');
 
-/** Сколько поток живёт без запросов. */
+/** How long the thread lives without requests. */
 const IDLE_MS = 60000;
-/** Сколько stop() ждёт, пока поток погасит детей, прежде чем завершить его terminate(). */
+/** How long stop() waits for the thread to kill its children before ending it with terminate(). */
 const STOP_MS = 3000;
 /**
- * Программа вышла, а трубы её вывода всё ещё открыты и молчат столько — их держит её потомок (хук git, фоновый `start /b`, t466 г).
- * Обычно close приходит через миллисекунды после exit; молчание считается от последних данных, чтобы не срезать большой вывод, который ещё дочитывается.
+ * The program exited, but its output pipes are still open and silent for this long: a descendant of it holds them (a git hook, a background `start /b`, t466 g).
+ * Usually close arrives milliseconds after exit; the silence is counted from the last data, so as not to cut off a large output that is still being read.
  */
 const EXIT_QUIET_MS = 1000;
-/** Сколько выход программы ждёт остановки потоков и гашения их детей (settle). Снимок процессов — 1–2 с, taskkill — доли секунды. */
+/** How long the program's exit waits for the threads to stop and kill their children (settle). A process snapshot takes 1-2 s, taskkill a fraction of a second. */
 const SETTLE_MS = STOP_MS + 5000;
 
 const WIN = process.platform === 'win32';
-/** taskkill по полному пути (t802): PATH у программы бывает урезан, как у демона (TASKKILL в daemon.js). */
+/** taskkill by full path (t802): the program's PATH may be trimmed, as the daemon's is (TASKKILL in daemon/next/infra/ProcessTree.ts). */
 const TASKKILL = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe');
-/** Код taskkill «процесс не найден»: программа вышла сама, пока taskkill шёл, — не сбой. */
+/** The taskkill code for "process not found": the program exited by itself while taskkill ran, which is not a failure. */
 const NOT_FOUND = 128;
-/** Почему taskkill не сработал — для журнала; текст taskkill в кодировке консоли не пишем. @param {any} e */
+/** Why taskkill failed, for the journal; taskkill's text is in the console encoding and is not written. @param {any} e */
 const whyNot = (e) => (e.killed || e.code === 'ETIMEDOUT' ? 'не ответил за 10 с' : `код ${typeof e.code === 'string' ? e.code : typeof e.status === 'number' ? e.status : e.code}`);
 
-/** Программы, запущенные execTree в этом потоке и ещё не вышедшие. @type {Set<import('child_process').ChildProcess>} */
+/** Programs started by execTree in this thread and not yet exited. @type {Set<import('child_process').ChildProcess>} */
 const kids = new Set();
 
-/** Сообщение главному процессу о детях потока; в главном процессе execTree ничего не шлёт. @param {object} m */
+/** A message to the main process about the thread's children; in the main process execTree sends nothing. @param {object} m */
 const tell = (m) => { if (!isMainThread && parentPort) parentPort.postMessage(m); };
 
 /**
- * Погасить программу с её потомками. Только пока она жива: после выхода её номер может достаться чужому процессу (t98).
- * На Windows дерево — taskkill /T: git зовёт sh для core.fsmonitor, а kill() погасил бы один git. Синхронно — зовётся из потока, не из главного процесса.
- * На macOS (t466 а) программа запущена своей группой процессов (detached в execTree), и SIGKILL уходит всей группе: git, sh и sleep fsmonitor.
+ * Kill a program with its descendants. Only while it is alive: after it exits its pid may go to a foreign process (t98).
+ * On Windows the tree goes with taskkill /T: git calls sh for core.fsmonitor, and kill() would kill only git. It is synchronous, since it is called from the thread, not from the main process.
+ * On macOS (t466 a) the program runs in its own process group (detached in execTree), and SIGKILL goes to the whole group: git, sh and the fsmonitor sleep.
  * @param {import('child_process').ChildProcess} child
- * @returns {boolean} дерево погашено (программа была жива)
+ * @returns {boolean} the tree was killed (the program was alive)
  */
 function killTree(child) {
   if (!child.pid || child.exitCode !== null || child.signalCode !== null) return false;
   if (WIN) {
     try { execFileSync(TASKKILL, ['/T', '/F', '/PID', String(child.pid)], { windowsHide: true, stdio: 'ignore', timeout: 10000 }); } catch (e) {
-      // Не «не найден» — дерево могло остаться: строка в main.log через главный процесс (note).
+      // Anything but "not found" means the tree may have remained: a line in main.log through the main process (note).
       if (/** @type {any} */ (e).status !== NOT_FOUND) tell({ note: `taskkill дерева ${child.pid} — ${whyNot(e)}` });
       return false;
     }
@@ -62,30 +62,30 @@ function killTree(child) {
   return true;
 }
 
-/** Погасить всех детей этого потока, которые ещё живы. Погашенное деревом главному процессу гасить уже не нужно — kidDone. */
+/** Kill all of this thread's children that are still alive. What was killed as a tree no longer needs killing by the main process: kidDone. */
 function killKids() { for (const c of [...kids]) if (killTree(c)) tell({ kidDone: c.pid }); }
 
 /**
- * Потомки вышедшей программы, которые держат её вывод (t466 г). taskkill /T по номеру вышедшей программы звать нельзя (t98) —
- * поэтому по снимку процессов, как killOrphans у чтения лимитов Codex (t118): дети, запущенные между from и выходом, и их потомки.
- * @param {number} pid @param {number} from время перед запуском @param {number} to время выхода
- * @returns {Promise<number[]>} погашенные номера
+ * Descendants of an exited program that hold its output (t466 g). taskkill /T must not be called with the pid of an exited program (t98),
+ * so this goes by a process snapshot, like killOrphans in the Codex limits read (t118): children started between from and the exit, and their descendants.
+ * @param {number} pid @param {number} from the time before the start @param {number} to the exit time
+ * @returns {Promise<number[]>} the killed pids
  */
 async function killOrphans(pid, from, to) {
   const { snapshot, pickTree } = require('./codex-limits');
   const out = [];
   for (const p of pickTree(await snapshot(), pid, from, to)) {
-    try { process.kill(p.pid, WIN ? undefined : 'SIGKILL'); out.push(p.pid); } catch { /* уже вышел */ }
+    try { process.kill(p.pid, WIN ? undefined : 'SIGKILL'); out.push(p.pid); } catch { /* already exited */ }
   }
   return out;
 }
 
 /**
- * execFile, у которого таймаут и переполнение вывода гасят дерево процессов, а не одну программу; ребёнок записан в kids до выхода.
- * Ошибка по таймауту — как у execFile: killed true, signal SIGTERM. Переполнение — code ERR_CHILD_PROCESS_STDIO_MAXBUFFER, как у execFile.
- * Программа вышла, а вывод держит её потомок, — потомки гасятся по снимку, колбэк приходит с тем, что программа успела вывести (t466 г).
- * @param {string} file @param {string[]} args @param {any} opts как у execFile
- * @param {(err: any, stdout: string, stderr: string, swept: number[]) => void} cb swept — номера погашенных потомков вышедшей программы
+ * An execFile whose timeout and output overflow kill the process tree, not just the one program; the child is recorded in kids before it exits.
+ * A timeout error is as in execFile: killed true, signal SIGTERM. An overflow has code ERR_CHILD_PROCESS_STDIO_MAXBUFFER, as in execFile.
+ * If the program exited but a descendant holds the output, the descendants are killed from a snapshot and the callback arrives with what the program managed to print (t466 g).
+ * @param {string} file @param {string[]} args @param {any} opts as in execFile
+ * @param {(err: any, stdout: string, stderr: string, swept: number[]) => void} cb swept - the pids of the killed descendants of the exited program
  */
 function execTree(file, args, opts, cb) {
   [file, args] = fullGit(file, args);
@@ -102,8 +102,8 @@ function execTree(file, args, opts, cb) {
   let quiet = null;
   const from = Date.now();
   let exitedAt = 0;
-  // maxBuffer считаем сами: execFile на переполнении гасит kill() одну программу, её sh и sleep остались бы (t466 б).
-  // detached вне Windows — своя группа процессов, чтобы killTree погасил её целиком (t466 а).
+  // We count maxBuffer ourselves: on an overflow execFile kills only the one program with kill(), and its sh and sleep would stay (t466 b).
+  // detached outside Windows gives a process group of its own, so killTree can kill it whole (t466 a).
   const child = execFile(file, args, { ...rest, maxBuffer: Infinity, ...(WIN ? {} : { detached: true }) }, (err, stdout, stderr) => {
     done = true;
     if (timer) clearTimeout(timer);
@@ -112,13 +112,13 @@ function execTree(file, args, opts, cb) {
     tell({ kidDone: child.pid });
     if (over) err = Object.assign(new Error(`${file}: вывод больше ${maxBuffer} байт`), { code: 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' });
     if (err && timedOut) { /** @type {any} */ (err).killed = true; /** @type {any} */ (err).signal = 'SIGTERM'; }
-    // Как у execFile: при переполнении вывод обрезан до предела.
+    // As in execFile: on an overflow the output is cut at the limit.
     const cut = (/** @type {any} */ x) => (over ? String(x || '').slice(0, maxBuffer) : String(x || ''));
     cb(err, cut(stdout), cut(stderr), swept);
   });
   kids.add(child);
   if (child.pid) tell({ kid: child.pid, from, to: Date.now() });
-  /** Вышла, а вывод держат: потомков — по снимку, потом закрыть свои концы труб, чтобы пришёл close. */
+  /** Exited while the output is held: kill the descendants from a snapshot, then close our ends of the pipes so that close arrives. */
   const leftovers = () => {
     if (done || sweeping) return;
     sweeping = true;
@@ -144,14 +144,14 @@ function execTree(file, args, opts, cb) {
   return child;
 }
 
-/** Остановки потоков, которые ещё идут (stop → stopped → гашение по снимку). Выход программы ждёт их: settle(). @type {Set<Promise<void>>} */
+/** Thread stops that are still in progress (stop → stopped → kill from a snapshot). The program's exit waits for them: settle(). @type {Set<Promise<void>>} */
 const pending = new Set();
 /** @param {Promise<void>} p */
 function hold(p) { pending.add(p); p.finally(() => pending.delete(p)); }
 
 /**
- * Выход программы (t463): ждать, пока остановленные потоки погасят своих детей, но не дольше SETTLE_MS. Нечего ждать — null.
- * Без этого чистый выход держался на порядке событий: поток успевал выполнить taskkill раньше, чем Electron выходил.
+ * The program's exit (t463): wait for the stopped threads to kill their children, but no longer than SETTLE_MS. Nothing to wait for gives null.
+ * Without this a clean exit depended on the order of events: the thread managed to run taskkill before Electron exited.
  * @returns {Promise<void> | null}
  */
 function settle() {
@@ -160,24 +160,24 @@ function settle() {
 }
 
 /**
- * Потоки, которые читают диск (t482): поток → помечен ли застрявшим. Вызов диска, который не вернулся, держит поток пула libuv,
- * terminate() его не освобождает, и Node на выходе ждёт такой поток вечно (spikes\t463-kill\quit-stuck-src*.txt).
- * Список здесь, а не у «Файлов»: их код забывается из кэша require, когда закрыто последнее окно (plugin-bridge forget), а поток живёт дальше.
- * По этому же списку «Файлы» не начинают новое чтение, пока застрявшее не вернулось (t486, t485): на новом окне тоже.
- * root — чья папка; gone — поток вышел; ending — поток останавливается, ждём его выхода до END_MS.
- * Чтение папки в главном процессе (diskRead, t490) записано так же; ключ у него — пустой объект вместо потока, readMs — его срок.
+ * Threads that read the disk (t482): a thread mapped to whether it is marked stuck. A disk call that did not return holds a libuv pool thread,
+ * terminate() does not free it, and Node at exit waits for such a thread forever (spikes\t463-kill\quit-stuck-src*.txt).
+ * The list lives here, not in the Files plugin: its code is dropped from the require cache when the last window closes (plugin-bridge forget), while the thread lives on.
+ * By the same list the Files plugin does not start a new read until the stuck one has returned (t486, t485), in a new window too.
+ * root - whose folder; gone - the thread exited; ending - the thread is stopping, and we wait for its exit up to END_MS.
+ * A folder read in the main process (diskRead, t490) is recorded the same way; its key is an empty object instead of a thread, readMs is its timeout.
  * @type {Map<Worker | object, { stuck: boolean, root: string, gone: Promise<void>, ending: Promise<void> | null, readMs?: number }>}
  */
 const disk = new Map();
 /**
- * Сколько ждать выхода остановленного потока диска, прежде чем считать его застрявшим (ревью 1011d). terminate() не выходит, пока не вернётся
- * уже начатый вызов в пуле, а живое медленное чтение — сетевой диск, просыпающийся HDD — идёт 2–5 с. С порогом 1 с такое чтение давало
- * ложный отказ поиска и строку «папка не отвечает»; 6 с — больше живого чтения, и зависшее всё равно отказывает быстро.
+ * How long to wait for a stopped disk thread to exit before calling it stuck (review 1011d). terminate() does not return until the
+ * call already started in the pool returns, and a live slow read (a network drive, a waking HDD) takes 2-5 s. With a 1 s threshold such a read caused
+ * a false search refusal and the "folder does not respond" line; 6 s is more than a live read, and a hung one still gets refused quickly.
  */
 const END_MS = 6000;
 /**
- * Записать поток, который читает диск. Ответ — пометить его застрявшим: выход его не ждёт (diskSettle).
- * @param {Worker} w @param {string} [root] папка, которую он читает @returns {() => void}
+ * Record a thread that reads the disk. The returned function marks it stuck: the exit does not wait for it (diskSettle).
+ * @param {Worker} w @param {string} [root] the folder it reads @returns {() => void}
  */
 function diskThread(w, root = '') {
   const s = { stuck: false, root, gone: new Promise((r) => w.once('exit', () => r(undefined))), ending: /** @type {Promise<void> | null} */ (null) };
@@ -186,8 +186,8 @@ function diskThread(w, root = '') {
   return () => { s.stuck = true; };
 }
 /**
- * Поток диска останавливается (terminate или просьба stop): не вышел за END_MS — держит вызов диска, который не вернулся, и помечается застрявшим (t486, t485).
- * Без этого остановленный поток с зависшим чтением не считался: каждый новый поиск по зависшему файлу занимал ещё один поток пула libuv.
+ * A disk thread is stopping (terminate or a stop request): if it has not exited within END_MS, it holds a disk call that did not return and is marked stuck (t486, t485).
+ * Without this a stopped thread with a hung read was not counted: every new search on the hung file took yet another libuv pool thread.
  * @param {Worker | object} w
  */
 function diskEnding(w) {
@@ -199,11 +199,11 @@ function diskEnding(w) {
     s.gone.then(() => { clearTimeout(t); r(undefined); });
   });
 }
-/** Первый застрявший поток или null. */
+/** The first stuck thread, or null. */
 const firstStuck = () => { for (const s of disk.values()) if (s.stuck) return { root: s.root, gone: s.gone }; return null; };
 /**
- * Перед новым чтением диска: есть застрявший — отказ сразу; нет — дождаться останавливаемых потоков (до END_MS) и проверить снова.
- * Пул libuv один на процесс: пока застрявшее чтение не вернулось, новое не начинается ни в одной папке и ни в одном окне (t463, t481 — «Оставить так»).
+ * Before a new disk read: if there is a stuck one, refuse at once; if not, wait for the stopping threads (up to END_MS) and check again.
+ * There is one libuv pool per process: while a stuck read has not returned, no new one starts in any folder or any window (t463, t481, the "leave it" decision).
  * @returns {Promise<{ root: string, gone: Promise<void> } | null>}
  */
 async function diskStuck() {
@@ -215,8 +215,8 @@ async function diskStuck() {
   return firstStuck();
 }
 /**
- * Выход программы: каждый поток диска, не помеченный застрявшим, либо выходит, либо через END_MS помечается застрявшим (diskEnding).
- * После этого на quit живой поток — только застрявший (его процесс гасит сам) или тот, чей exit ещё не дошёл (ему Node даст выйти). Ждать нечего — null.
+ * The program's exit: every disk thread not marked stuck either exits or, after END_MS, is marked stuck (diskEnding).
+ * After this, at quit the only live thread is a stuck one (the process kills itself) or one whose exit has not arrived yet (Node lets it exit). Nothing to wait for gives null.
  * @returns {Promise<void> | null}
  */
 function diskSettle() {
@@ -227,7 +227,7 @@ function diskSettle() {
   return Promise.all(left.map(([, s]) => s.ending)).then(() => {});
 }
 /**
- * Живые потоки и чтения диска: застрявших, всего; из застрявших — чтений главного процесса (diskRead) и их наибольший срок.
+ * Live threads and disk reads: how many are stuck, how many in all; among the stuck ones, the main process's reads (diskRead) and their largest timeout.
  * @returns {{ stuck: number, alive: number, stuckReads: number, readMs: number }}
  */
 const diskThreads = () => {
@@ -236,18 +236,18 @@ const diskThreads = () => {
   return { stuck: st.length, alive: disk.size, stuckReads: reads.length, readMs: Math.max(0, ...reads.map((s) => s.readMs || 0)) };
 };
 
-/** Очередь чтений диска в главном процессе (diskRead): одно за другим на весь процесс, во всех окнах. @type {Promise<unknown>} */
+/** The queue of disk reads in the main process (diskRead): one after another for the whole process, across all windows. @type {Promise<unknown>} */
 let readQ = Promise.resolve();
-/** Выход программы начат (diskSettle): чтение из очереди уже не начинается — его не ждал бы ни diskSettle, ни самогашение (ревью t490). */
+/** The program's exit has begun (diskSettle): a read from the queue no longer starts, since neither diskSettle nor the self-kill would wait for it (review t490). */
 let closing = false;
 /**
- * Чтение диска в главном процессе без потока — раскрытие папки в дереве «Файлов» (t490). Тот же список, что у потоков: вызов диска,
- * который не вернулся, держит поток пула libuv (их 4 на процесс), и на четвёртом встают fs всех окон.
- * Чтения идут по одному на процесс: окно при возврате фокуса перечитывает все раскрытые папки сразу, и на зависшей папке каждое заняло бы поток пула.
- * Не вернулось за ms — помечено застрявшим, ответ { late }; до его ответа новое чтение не начинается (diskStuck) — ответ { stuck }.
- * Выход программы ждёт его до ms (diskSettle), застрявшее — процесс гасит себя сам, как с потоком. После начала выхода — ответ { closing } без чтения.
- * @template T @param {string} root чья папка @param {() => Promise<T>} fn @param {number} ms
- * @returns {Promise<{ value: T } | { late: true } | { closing: true } | { stuck: { root: string, gone: Promise<void> } }>} fn упала — отказ промиса, как у fn
+ * A disk read in the main process without a thread: expanding a folder in the Files tree (t490). The same list as for threads: a disk call
+ * that did not return holds a libuv pool thread (there are 4 per process), and at the fourth the fs of all windows stalls.
+ * Reads go one at a time per process: on regaining focus a window rereads all expanded folders at once, and on a hung folder each would take a pool thread.
+ * If it did not return within ms, it is marked stuck and the answer is { late }; until it answers, no new read starts (diskStuck) and the answer is { stuck }.
+ * The program's exit waits for it up to ms (diskSettle); a stuck one makes the process kill itself, as with a thread. After the exit has begun, the answer is { closing } with no read.
+ * @template T @param {string} root whose folder @param {() => Promise<T>} fn @param {number} ms
+ * @returns {Promise<{ value: T } | { late: true } | { closing: true } | { stuck: { root: string, gone: Promise<void> } }>} if fn throws, the promise rejects, as with fn
  */
 function diskRead(root, fn, ms) {
   const turn = readQ.then(async () => {
@@ -273,12 +273,12 @@ function diskRead(root, fn, ms) {
   return turn;
 }
 /**
- * Обход папки потоком (список файлов «Файлов», t481 в, е) — в той же очереди, что diskRead: пока он идёт, другой обход и раскрытие папки ждут.
- * Без очереди окна, начавшие обход в первые секунды зависания (до срока папки), висли каждое на своём чтении, а раскрытие папки — рядом с обходом.
- * Цена: пока идёт обход (обычно около 1 с с git, большая папка без git — до LIMITS.walkMs), раскрытие папки, «Открыть» и «Показать в Проводнике»
- * ждут его во всех окнах.
- * Застрявшее чтение есть — fn не зовётся, ответ { stuck }; выход программы начат — { closing }.
- * @template T @param {() => Promise<T>} fn держит очередь, пока не решится
+ * A folder walk by a thread (the Files plugin's file list, t481 v, e) goes in the same queue as diskRead: while it runs, another walk and a folder expansion wait.
+ * Without the queue, windows that started a walk in the first seconds of a hang (before the folder's timeout) each hung on their own read, and a folder expansion next to a walk too.
+ * The price: while a walk runs (usually about 1 s with git, a large folder without git up to LIMITS.walkMs), folder expansion, Open and Show in Explorer
+ * wait for it in all windows.
+ * If a stuck read exists, fn is not called and the answer is { stuck }; once the exit has begun, { closing }.
+ * @template T @param {() => Promise<T>} fn holds the queue until it settles
  * @returns {Promise<{ value: T } | { closing: true } | { stuck: { root: string, gone: Promise<void> } }>}
  */
 function diskTurn(fn) {
@@ -294,14 +294,14 @@ function diskTurn(fn) {
 }
 
 /**
- * Гашение из главного процесса, когда потока уже нет (t463). Номер берётся только свой: процесс с этим номером запущен внутри нашего execFile
- * (время запуска между from и to) — иначе номер достался чужому (t98). Жив — дерево (taskkill /T); вышел — его потомки по снимку, как в killOrphans.
- * Гасится всё сразу от одного снимка (ревью Codex): между снимком и гашением номер может перейти чужому, и очередь taskkill растила бы это окно.
- * Происхождение не доказано — номера в снимке нет, а когда программа вышла, неизвестно, — не гасится ничего: потомки с таким номером родителя
- * могут быть детьми чужого процесса, который взял номер и вышел. Остаться может наш процесс — это прежнее поведение; погасить чужой — новый вред (t98).
+ * Killing from the main process when the thread is already gone (t463). Only our own pid is taken: the process with this pid was started inside our execFile
+ * (start time between from and to); otherwise the pid went to a foreign process (t98). If alive, the tree goes (taskkill /T); if exited, its descendants go from a snapshot, as in killOrphans.
+ * Everything is killed at once from one snapshot (Codex review): between the snapshot and the kill the pid may pass to a foreign process, and a taskkill queue would widen that window.
+ * If the origin is not proven (the pid is not in the snapshot, and when the program exited is unknown), nothing is killed: descendants with such a parent pid
+ * may be children of a foreign process that took the pid and exited. Our process may stay, which is the old behaviour; killing a foreign one would be new harm (t98).
  * @param {[number, { from: number, to: number, exitedAt: number }][]} left
- * @returns {Promise<{ killed: number[], unproven: number[], failed: string[] }>} погашенные номера; номера, по которым гасить не стал;
- *   номера, по которым taskkill не сработал, с причиной
+ * @returns {Promise<{ killed: number[], unproven: number[], failed: string[] }>} the killed pids; the pids we did not kill;
+ *   the pids for which taskkill failed, with the reason
  */
 async function sweep(left) {
   const { snapshot, pickTree } = require('./codex-limits');
@@ -316,10 +316,10 @@ async function sweep(left) {
     const me = all.find((p) => p.pid === pid);
     if (me && !k.exitedAt && me.started >= k.from - 50 && me.started <= k.to + 50) { trees.push(pid); continue; }
     if (!me && !k.exitedAt) { unproven.push(pid); continue; }
-    // Гасятся потомки, запущенные строго раньше и выхода (kidExit), и запуска нового хозяина номера (ревью Codex).
-    // Новый хозяин — процесс с этим номером, запущенный вне окна нашего запуска (как в ветке trees, t98): часы потока и время
-    // из таблицы процессов могут расходиться, поэтому не сравниваем его с exitedAt. pickTree прибавляет к границе 50 мс — его вычитаем.
-    // Наши дети последних 51 мс перед выходом могут остаться: это прежняя утечка, а гашение детей чужого было бы новым вредом.
+    // Descendants are killed if they were started strictly before both the exit (kidExit) and the start of the pid's new owner (Codex review).
+    // The new owner is a process with this pid started outside the window of our launch (as in the trees branch, t98): the thread's clock and the time
+    // from the process table may differ, so we do not compare it with exitedAt. pickTree adds 50 ms to the bound, and we subtract it.
+    // Our children from the last 51 ms before the exit may remain: that is the old leak, while killing a foreign process's children would be new harm.
     const ours = !!me && me.started >= k.from - 50 && me.started <= k.to + 50;
     const owner = me && !ours ? me.started - 51 : Infinity;
     const to = Math.min(k.exitedAt ? k.exitedAt - 51 : Infinity, owner);
@@ -329,7 +329,7 @@ async function sweep(left) {
   const killed = [];
   /** @type {string[]} */
   const failed = [];
-  for (const pid of one) { try { process.kill(pid, WIN ? undefined : 'SIGKILL'); killed.push(pid); } catch { /* уже вышел */ } }
+  for (const pid of one) { try { process.kill(pid, WIN ? undefined : 'SIGKILL'); killed.push(pid); } catch { /* already exited */ } }
   await Promise.all(trees.map((pid) => {
     if (!WIN) { killed.push(pid); try { process.kill(-pid, 'SIGKILL'); } catch {} return null; }
     return new Promise((r) => execFile(TASKKILL, ['/T', '/F', '/PID', String(pid)], { windowsHide: true, timeout: 10000 }, (err) => {
@@ -342,9 +342,9 @@ async function sweep(left) {
 }
 
 /**
- * Следить за детьми потока w из главного процесса (t463). take(m) — служебное сообщение kid/kidExit/kidDone: записать и вернуть true.
- * done — поток вышел и недогашенные дети погашены; строка в журнал, если было кого гасить.
- * @param {Worker} w @param {(m: string) => void} log @param {string} what чей поток — для журнала
+ * Watch the children of thread w from the main process (t463). take(m) takes a service message kid/kidExit/kidDone: record it and return true.
+ * done - the thread exited and the left-over children were killed; a journal line if there was anyone to kill.
+ * @param {Worker} w @param {(m: string) => void} log @param {string} what whose thread it is, for the journal
  */
 function watchKids(w, log, what) {
   /** @type {Map<number, { from: number, to: number, exitedAt: number }>} */
@@ -392,14 +392,14 @@ if (!isMainThread && parentPort && workerData && workerData.execWorker) {
 }
 
 /**
- * Свой поток запуска программ. opts — как у execFile, только то, что копируется в поток (без функций); вывод всегда строкой.
- * @param {(m: string) => void} [log] строка в журнал (main.log): сбой потока не глушится молча
+ * Our own thread for starting programs. opts are as in execFile, only what can be copied into the thread (no functions); the output is always a string.
+ * @param {(m: string) => void} [log] a journal line (main.log): a thread failure is not silenced
  * @returns {{ run: (file: string, args: string[], opts?: object) => Promise<RunResult>, stop: () => void }}
  */
 function execWorker(log = () => {}) {
   /** @type {Worker | null} */
   let w = null;
-  /** @type {Promise<void> | null} дети текущего потока погашены после его выхода */
+  /** @type {Promise<void> | null} the current thread's children were killed after its exit */
   let wDone = null;
   let seq = 0;
   /** @type {Map<number, (r: RunResult) => void>} */
@@ -409,14 +409,14 @@ function execWorker(log = () => {}) {
   let stopped = false;
   /** @param {string} code @param {string} message */
   const failAll = (code, message) => { for (const f of wait.values()) f({ err: { message, code }, stdout: '', stderr: '' }); wait.clear(); };
-  /** @param {boolean} [kill] сначала погасить детей потока (stop); без запросов (простой) детей нет — сразу terminate. */
+  /** @param {boolean} [kill] kill the thread's children first (stop); with no requests (idle) there are no children, so terminate at once. */
   const end = (kill = false) => {
     if (idle) { clearTimeout(idle); idle = null; }
     if (!w) return;
     const x = w;
     w = null;
     if (!kill) { x.terminate().catch(() => {}); return; }
-    // Выход программы ждёт эту остановку (settle): и ответ потока, и гашение по снимку того, что он не погасил.
+    // The program's exit waits for this stop (settle): both the thread's answer and the snapshot kill of what it did not kill.
     if (wDone) { hold(wDone); wDone = null; }
     const t = setTimeout(() => { log(`поток запуска не ответил на остановку за ${STOP_MS} мс — завершаю, его программы погашу по снимку`); x.terminate().catch(() => {}); }, STOP_MS);
     if (t.unref) t.unref();
@@ -435,13 +435,13 @@ function execWorker(log = () => {}) {
       if (m.swept && m.swept.length) log(`программа вышла, а вывод держали её потомки — погашены: ${m.swept.join(', ')}`);
       f({ err: m.err, stdout: m.stdout, stderr: m.stderr });
       if (!wait.size && w === x) {
-        // Без запросов поток не держит программу (нужно голому node; Electron и так живёт) и через IDLE_MS завершается.
+        // With no requests the thread does not hold the program (bare node needs this; Electron stays alive anyway) and ends after IDLE_MS.
         x.unref();
         idle = setTimeout(end, IDLE_MS);
         if (idle.unref) idle.unref();
       }
     });
-    // Сбой потока: его программы гасит watchKids по снимку после выхода потока; здесь — строка в журнал.
+    // A thread failure: its programs are killed by watchKids from a snapshot after the thread exits; here only a journal line.
     x.on('error', (e) => { log(`поток запуска упал: ${e && e.stack || e}`); hold(k.done); });
     x.on('exit', (code) => {
       if (w !== x) return;

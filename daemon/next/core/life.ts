@@ -113,7 +113,7 @@ const noEnd = (l: Life): boolean => heldAsleep(l) || (l._tag === 'closing' && l.
  * What the table of the live stage allows and a closed tab cannot get (docs/answers-03-r23.md §3):
  * - closed while falling asleep: the exit of its process is its end, not its sleep (core/update.ts, `PtyExited`);
  * - closed while asleep — only by the stop of the daemon, and after that no command of a client reaches a tab
- *   (core/line.ts: «демон останавливается»): no input, no wake-up; with held input the stage does not exist at all;
+ *   (core/line.ts: the "daemon is stopping" refusal): no input, no wake-up; with held input the stage does not exist at all;
  * - closed while waking: the start of claude fails in the step of the wake-up itself, before any kill.
  */
 const cannotBeClosed = (from: Live, ev: Exclude<LifeEvent, { _tag: 'Kill' | 'End' }>): boolean => {

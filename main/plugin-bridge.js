@@ -1,40 +1,40 @@
 // @ts-check
-// Общий мост плагинов (t256): своя часть плагина в главном процессе по полю "main" в plugin.json (main\plugins.js).
-// Окно зовёт её одним каналом plugin:call (preload.cjs: plugin.call(id, cmd, ...args)), события идут обратно каналом plugin:event (plugin.on).
-// Новый плагин с главной частью не трогает preload.cjs и src\main: папка в %APPDATA%\Kermach\plugins и переоткрытие окна проекта.
+// The shared plugin bridge (t256): a plugin's own part in the main process, by the "main" field in plugin.json (main\plugins.js).
+// The window calls it through one channel plugin:call (preload.cjs: plugin.call(id, cmd, ...args)), and events come back through the channel plugin:event (plugin.on).
+// A new plugin with a main part does not touch preload.cjs and src\main: a folder in %APPDATA%\Kermach\plugins and a reopening of the project window are enough.
 //
-// Договор main.js: module.exports = (ctx) => ({ handle(cmd, ...args), stop() }).
-//   Фабрика зовётся при первом вызове из окна проекта — у каждого открытого проекта свой экземпляр, ctx.project у него постоянный.
-//   handle отвечает значением или обещанием; брошенная ошибка уходит окну как { error }.
-//   stop() — остановить таймеры и наблюдатели. Его зовут, когда окно проекта закрылось или плагин выключили в «Настройках».
-//   Тогда при следующем открытии окна main.js читается с диска заново. Нет stop() — экземпляр живёт до выхода программы
-//   и новым кодом не заменяется: иначе его таймеры остались бы вдвоём.
-// ctx: id, project { id, name, path }, dataDir — %APPDATA%\Kermach\plugins-data\<id> (создана), log(текст) — строка в main.log,
-//   settings.get() / settings.set(obj) — свой мешок pluginSettings[id] (main\settings.js). set заменяет весь мешок, не сливает:
-//   дописать поле — set({ ...settings.get(), поле }), null — мешок удалить (t502). Ответ set — записанный мешок; отклонён по пределу —
-//   прежний мешок с неперечисляемым полем refused (причина, t1989). send(event, payload) — событие окну проекта,
-//   readTab(sid, format) — вывод вкладки проекта (команда read демона),
-//   writeTab(sid, data) — записать байты во вкладку проекта, Enter — '\r' (t276); terminals() — живые вкладки проекта со state (t276)
-//   и номером разговора: claudeSessionId у Claude, codexSessionId у продолженного Codex (t768);
-//   onState(cb) — смена состояния вкладки проекта { sid, state, by, at }, ответ — отписка; при остановке экземпляра отписка сама (t276),
-//   openTab({ kind, args, cwd, env, title, prompt, focus }) — открыть и показать вкладку (t253, terminals.js checkExtra);
-//   focus: false — открыть, не переводя на неё окно (t706); agent — агент Claude (t251);
-//   resume — номер разговора Claude или Codex: ядро проверяет, что он есть на диске, и ставит claude --resume или codex resume (t768);
-//   agents() — ответ Promise: найденные и включённые агенты { id, title, prompt } для вида claude, codex или agent:<id> (t576).
-//   hidden: true в openTab — скрытая вкладка (t1059): работает как обычная, окно её не рисует; logPath — файл в папке проекта,
-//   куда демон пишет экран вкладки при выходе. showTab(sid, { focus }) — показать скрытую вкладку с историей экрана; hideTab(sid) — спрятать обратно (d307).
-//   followBypass: true в openTab — вкладка Claude следует настройке проекта «без вопросов о разрешениях» (t852); только плагинам при программе.
+// The main.js contract: module.exports = (ctx) => ({ handle(cmd, ...args), stop() }).
+//   The factory is called at the first call from the project window; every open project has its own instance, and its ctx.project is constant.
+//   handle answers with a value or a promise; a thrown error goes to the window as { error }.
+//   stop() stops timers and watchers. It is called when the project window has closed or the plugin was turned off in Settings.
+//   Then at the next window opening main.js is read from disk again. Without stop() the instance lives until the program exits
+//   and is not replaced by new code, otherwise its timers would be doubled.
+// ctx: id, project { id, name, path }, dataDir (%APPDATA%\Kermach\plugins-data\<id>, created), log(text) writes a line to main.log,
+//   settings.get() / settings.set(obj) is the plugin's own bag pluginSettings[id] (main\settings.js). set replaces the whole bag and does not merge:
+//   to add a field, set({ ...settings.get(), field }), and null deletes the bag (t502). The answer of set is the bag as written; if it was rejected by a limit,
+//   it is the previous bag with a non-enumerable field refused (the reason, t1989). send(event, payload) is an event to the project window,
+//   readTab(sid, format) is the output of a project tab (the daemon's read command),
+//   writeTab(sid, data) writes bytes to a project tab, Enter is '\r' (t276); terminals() gives the project's live tabs with state (t276)
+//   and the conversation id: claudeSessionId for Claude, codexSessionId for a continued Codex (t768);
+//   onState(cb) is a change of a project tab's state { sid, state, by, at }, and the answer is the unsubscribe function; when the instance stops, it unsubscribes by itself (t276),
+//   openTab({ kind, args, cwd, env, title, prompt, focus }) opens and shows a tab (t253, terminals.js checkExtra);
+//   focus: false opens it without switching the window to it (t706); agent is a Claude agent (t251);
+//   resume is a Claude or Codex conversation id: the core checks that it exists on disk and sets claude --resume or codex resume (t768);
+//   agents() answers a Promise: the found and enabled agents { id, title, prompt } for the kind claude, codex or agent:<id> (t576).
+//   hidden: true in openTab is a hidden tab (t1059): it works as an ordinary one and the window does not draw it; logPath is a file in the project folder
+//   where the daemon writes the tab's screen on exit. showTab(sid, { focus }) shows a hidden tab with its screen history; hideTab(sid) hides it back (d307).
+//   followBypass: true in openTab makes a Claude tab follow the project's "no permission questions" setting (t852); only for the program's own plugins.
 //
-// Кто может звать: любой код страницы окна проекта, с любым id. Код всех плагинов работает в одной странице и видит один мост
-// (main\sender.js), поэтому «только свой id» главный процесс проверить не может — такое ограничение было бы видимостью.
-// Проверяется другое: вызов из окна проекта, плагин есть, включён и у него есть главная часть.
-// Свой плагин (папка пользователя) — ещё и галочка «главная часть» в «Настройках» (settings.pluginMain, t1384): без неё main.js не загружается.
-// Встроенные browser и markdown сюда не переведены: у них свои обработчики (project-window.js) и своя проверка. git и limits — на мосту (t266).
+// Who may call: any code of the project window's page, with any id. The code of all plugins runs in one page and sees one bridge
+// (main\sender.js), so the main process cannot check "only its own id", and such a restriction would be for show.
+// What is checked is something else: the call comes from a project window, the plugin exists, is enabled and has a main part.
+// For a user plugin (the user's folder) there is also the "main part" checkbox in Settings (settings.pluginMain, t1384): without it main.js is not loaded.
+// The bundled browser and markdown are not moved here: they have their own handlers (project-window.js) and their own check. git and limits are on the bridge (t266).
 const { ipcMain } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const sender = require('./sender');
-/** t1811: текст ошибки на языке программы; без главного процесса — русский. */
+/** t1811: the error text in the program's language; without the main process, Russian. */
 const tr = (/** @type {string} */ k, /** @type {string} */ ru, /** @type {any} */ v) => { try { return require('./i18n').t(k, ru, v); } catch { return ru.replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? String(v[n]) : m)); } };
 const settings = require('./settings');
 const plugins = require('./plugins');
@@ -43,24 +43,24 @@ const plugins = require('./plugins');
  * @typedef {import('./projects').Project} Project
  * @typedef {{ handle?: (cmd: string, ...args: any[]) => any, stop?: (why?: string) => void }} Api
  * @typedef {{ id: string, dir: string, file: string, defaultOn: boolean, own: boolean, project: Project, api: Api | null, error: string, offs: (() => void)[], closing?: boolean }} Inst
- * api — что вернула фабрика; error — почему главной части нет (не загрузилась): запоминается до закрытия окна, а не повторяется каждым вызовом.
- * offs — отписки ctx.onState: снимаются при остановке экземпляра, даже если плагин сам не отписался.
- * own — плагин пользователя (t855): главная часть грузится только с галочкой settings.pluginMain (t1384).
+ * api is what the factory returned; error is why there is no main part (it did not load): it is remembered until the window closes and not repeated on every call.
+ * offs are the ctx.onState unsubscribe functions: they are called when the instance stops, even if the plugin did not unsubscribe itself.
+ * own is a user plugin (t855): its main part is loaded only with the settings.pluginMain checkbox (t1384).
  */
 
 /** @type {{ dataDir: string, log: (m: string) => void } | null} */
 let ctx = null;
 /** @type {{ projectOf: (wc: Electron.WebContents) => Project | null, windowFor: (id: string) => Electron.BrowserWindow | null }} */
 let wins = { projectOf: () => null, windowFor: () => null };
-/** Обработчики plugin:call поставлены; ctx может появиться раньше — от callOutside (t1127). */
+/** The plugin:call handlers are set; ctx may appear earlier, from callOutside (t1127). */
 let registered = false;
-/** Экземпляры главных частей: `${id}\n${номер проекта}` → экземпляр. @type {Map<string, Inst>} */
+/** The main-part instances: `${id}\n${project id}` to the instance. @type {Map<string, Inst>} */
 const insts = new Map();
 
 const ID_RE = /^[\w.-]{1,64}$/;
 const errText = (/** @type {any} */ e) => (e && e.message ? String(e.message) : String(e));
 
-/** Остановить экземпляр, если плагин умеет; умеет — убрать его и забыть код плагина. @param {string} key @param {string} why */
+/** Stop an instance if the plugin can be stopped; if it can, remove the instance and forget the plugin's code. @param {string} key @param {string} why */
 function stopInst(key, why) {
   const inst = insts.get(key);
   if (!inst) return;
@@ -72,7 +72,7 @@ function stopInst(key, why) {
   insts.delete(key);
   for (const off of inst.offs.splice(0)) off();
   if (inst.api && inst.api.stop) {
-    // t1532: во время stop() уведомление ещё можно послать (предупреждение «слежение остановится»), после — нет.
+    // t1532: during stop() a notification can still be sent (the warning "watching will stop"), and after it, not.
     inst.closing = true;
     try { inst.api.stop(why); } catch (e) { log(`плагин ${inst.id}: ошибка в stop(): ${e instanceof Error ? e.stack : e}`); } finally { inst.closing = false; }
     log(`плагин ${inst.id}: главная часть остановлена — ${why} (${inst.project.path})`);
@@ -80,7 +80,7 @@ function stopInst(key, why) {
   forget(inst.id, inst.dir);
 }
 
-/** Кода плагина больше никто не держит — убрать его из кэша require: следующий экземпляр прочитает файлы с диска. @param {string} id @param {string} dir */
+/** Nobody holds the plugin's code any more, so remove it from the require cache: the next instance reads the files from disk. @param {string} id @param {string} dir */
 function forget(id, dir) {
   for (const i of insts.values()) if (i.id === id && i.dir === dir) return;
   const pre = dir.endsWith(path.sep) ? dir : dir + path.sep;
@@ -88,7 +88,7 @@ function forget(id, dir) {
 }
 
 /**
- * Плагин при программе (t852): папка внутри src\plugins. По папке, а не по id: плагин пользователя с тем же именем заменяет встроенный (plugins.js full).
+ * A bundled plugin (t852): a folder inside src\plugins. By the folder, not by id: a user plugin with the same name replaces the bundled one (plugins.js full).
  * @param {string} dir
  */
 function builtIn(dir) {
@@ -98,15 +98,15 @@ function builtIn(dir) {
 }
 
 /**
- * Проект из общего списка (t852): экземпляр плагина держит объект с первого вызова, а настройку bypass окно «Проекты» меняет в списке.
- * Нет списка или проекта в нём — тот, что был. @param {Project} p @returns {Project}
+ * The project from the shared list (t852): the plugin instance holds the object from the first call, while the Projects window changes the bypass setting in the list.
+ * If there is no list or no such project in it, the one we had. @param {Project} p @returns {Project}
  */
 function projectNow(p) {
   const d = /** @type {any} */ (ctx).data;
   return (d && d.projects.find((/** @type {Project} */ x) => x.id === p.id)) || p;
 }
 
-/** Экземпляр плагина для проекта: есть — он, нет — новый (первый вызов). @param {import('./plugins').PluginFull} pl @param {Project} p @returns {Inst} */
+/** The plugin instance for a project: the existing one, or a new one (at the first call). @param {import('./plugins').PluginFull} pl @param {Project} p @returns {Inst} */
 function instOf(pl, p) {
   const key = `${pl.id}\n${p.id}`;
   const had = insts.get(key);
@@ -125,8 +125,8 @@ function instOf(pl, p) {
     settings: Object.freeze({
       get: () => { const s = settings.pluginSettingsOf(pl.id); return s ? s : {}; },
       /**
-       * Ответ — то, что записалось (мешок). Запись отклонена по пределу (settings.js cleanBags, t1989) — в ответе прежний мешок
-       * и поле refused с причиной: неперечисляемое — не уходит в JSON и окну, не возвращается в мешок через set({ ...ответ }).
+       * The answer is what was written (the bag). If the write was rejected by a limit (settings.js cleanBags, t1989), the answer is the previous bag
+       * and a refused field with the reason; it is non-enumerable, so it does not go into JSON and to the window, and does not return into the bag through set({ ...answer }).
        * @param {any} v
        */
       set: (v) => {
@@ -148,7 +148,7 @@ function instOf(pl, p) {
     },
     /** @param {string} sid @param {'text' | 'ansi'} [format] */
     readTab: (sid, format) => require('./terminals').readTab(p.id, String(sid), format),
-    /** Записать байты во вкладку проекта (t276). В журнал — номер и длина, не текст. @param {string} sid @param {string} data */
+    /** Write bytes to a project tab (t276). The journal gets the id and the length, not the text. @param {string} sid @param {string} data */
     writeTab: async (sid, data) => {
       if (insts.get(key) !== inst) return { error: 'плагин остановлен' };
       const r = await require('./terminals').writeTab(p.id, String(sid), data);
@@ -156,20 +156,20 @@ function instOf(pl, p) {
       return r;
     },
     /**
-     * Агенты, которых можно открыть вкладкой (t576): найдены в системе и включены (claude и codex — всегда, если найдены).
-     * Вид вкладки — claude, codex или agent:<id>; prompt — берёт ли первое сообщение при запуске.
-     * Асинхронно (t1190): поиск программ на PATH идёт listAsync, главный процесс не стоит на нём 130–180 мс.
-     * Прежний вызов без await получает список и подсказку в журнале (t1275, agents.pluginAgents).
+     * Agents that can be opened in a tab (t576): found on the system and enabled (claude and codex always, if found).
+     * The tab kind is claude, codex or agent:<id>; prompt says whether the agent takes a first message at launch.
+     * Asynchronous (t1190): the program search on PATH goes through listAsync, and the main process does not stand still on it for 130-180 ms.
+     * An old call without await gets the list and a hint in the journal (t1275, agents.pluginAgents).
      * @returns {Promise<{ id: string, title: string, prompt: boolean }[]>}
      */
     agents: () => require('./agents').pluginAgents(log),
-    /** Живые вкладки проекта со state (t276): { tabs } или { error }. */
+    /** The project's live tabs with state (t276): { tabs } or { error }. */
     terminals: async () => {
       if (insts.get(key) !== inst) return { error: 'плагин остановлен' };
       const out = outsideHooks.get(key);
       return out ? out.terminals() : require('./terminals').projectTabs(p.id);
     },
-    /** Смена состояния вкладки проекта (t276); ответ — отписка. @param {(m: any) => void} cb */
+    /** A change of a project tab's state (t276); the answer is the unsubscribe function. @param {(m: any) => void} cb */
     onState: (cb) => {
       if (typeof cb !== 'function' || insts.get(key) !== inst || inst.error) return () => {};
       const off = require('./terminals').onState(p.id, (/** @type {any} */ m) => { if (insts.get(key) === inst && !inst.error) cb(m); });
@@ -177,18 +177,18 @@ function instOf(pl, p) {
       return () => { off(); const i = inst.offs.indexOf(off); if (i >= 0) inst.offs.splice(i, 1); };
     },
     /**
-     * Вкладка проекта (t253): { kind, args, cwd, env, title, prompt, focus } — вид из KINDS или agent:<id>, папка внутри проекта,
-     * prompt — первое сообщение аргументом. Окно покажет её сразу; focus: false — нет, выбранная вкладка остаётся (t706). Ответ { session } или { error }.
+     * A project tab (t253): { kind, args, cwd, env, title, prompt, focus }: the kind from KINDS or agent:<id>, a folder inside the project,
+     * and prompt is the first message as an argument. The window shows it at once; focus: false means not, and the selected tab stays (t706). The answer is { session } or { error }.
      * @param {any} opts
      */
     openTab: async (opts) => (insts.get(key) !== inst ? { error: 'плагин остановлен' } : require('./terminals').openFromPlugin(projectNow(p), opts, { core: builtIn(pl.dir) })),
-    /** Показать скрытую вкладку проекта (t1059): снять meta.hidden; focus: false — окно на неё не переходит. @param {string} sid @param {{ focus?: boolean }} [o] */
+    /** Show a project's hidden tab (t1059): clear meta.hidden; focus: false means the window does not switch to it. @param {string} sid @param {{ focus?: boolean }} [o] */
     showTab: async (sid, o) => (insts.get(key) !== inst ? { error: 'плагин остановлен' } : require('./terminals').showFromPlugin(projectNow(p), String(sid), o)),
-    /** Спрятать показанную вкладку обратно (d307): терминал работает дальше, окно снимает её с полосы. @param {string} sid */
+    /** Hide a shown tab back (d307): the terminal keeps working, and the window removes it from the strip. @param {string} sid */
     hideTab: async (sid) => (insts.get(key) !== inst ? { error: 'плагин остановлен' } : require('./terminals').hideFromPlugin(projectNow(p), String(sid))),
     /**
-     * Уведомление Windows о вкладке проекта (t1126): state — waiting или done, text — строка вместо имени вкладки в заголовке.
-     * Тот же sid, что у уведомления состояния (sound.js): новое заменяет прежнее, щелчок открывает вкладку, скрытую — тоже (t1061).
+     * A Windows notification about a project tab (t1126): state is waiting or done, text is a line instead of the tab name in the title.
+     * It has the same sid as the state notification (sound.js): a new one replaces the old one, and a click opens the tab, a hidden one too (t1061).
      * @param {{ sid: string, state: string, text: string }} o
      */
     notify: (o) => {
@@ -210,21 +210,21 @@ function instOf(pl, p) {
   } catch (e) {
     inst.error = `главная часть не подключилась: ${errText(e)}`;
     c.log(`плагин ${pl.id}: ${inst.error}${e instanceof Error && e.stack ? `\n${e.stack}` : ''}`);
-    // Фабрика успела подписаться на onState и упала (t1583): подписки снять — события упавшему плагину не идут.
-    for (const off of inst.offs.splice(0)) { try { off(); } catch { /* отписка не должна мешать */ } }
+    // The factory managed to subscribe to onState and then failed (t1583): we remove the subscriptions, so events do not go to the failed plugin.
+    for (const off of inst.offs.splice(0)) { try { off(); } catch { /* an unsubscribe must not get in the way */ } }
     forget(pl.id, pl.dir);
   }
   return inst;
 }
 
-/** Плагин по id из папок плагинов; null — нет такого. @param {string} id */
+/** A plugin by id from the plugin folders; null means there is none. @param {string} id */
 function find(id) {
   const c = /** @type {{ dataDir: string, log: (m: string) => void }} */ (ctx);
   return plugins.full(plugins.dirsOf(c.dataDir), c.log).find((x) => x.id === id) || null;
 }
 
 /**
- * Обработчики — один раз на процесс; зовёт project-window.js.
+ * The handlers, once per process; project-window.js calls it.
  * @param {{ dataDir: string, log: (m: string) => void }} c
  * @param {{ projectOf: (wc: Electron.WebContents) => Project | null, windowFor: (id: string) => Electron.BrowserWindow | null }} w
  */
@@ -242,7 +242,7 @@ function register(c, w) {
   watchOff();
 }
 
-/** Выключили плагин в «Настройках» — его главные части останавливаются; включат снова — подключатся при первом вызове заново. Подписка одна на процесс. */
+/** If a plugin is turned off in Settings, its main parts stop; if it is turned on again, they are attached at the first call anew. One subscription per process. */
 let watching = false;
 function watchOff() {
   if (watching) return;
@@ -257,12 +257,12 @@ function watchOff() {
   });
 }
 
-/** Отказы без галочки, уже записанные в журнал: id и номер проекта — строка одна на окно, а не на каждый вызов. */
+/** Refusals for a missing checkbox that are already in the journal: id and project id, so one line per window and not one per call. */
 const mainRefused = new Set();
 
 /**
- * Свой плагин без галочки «главная часть» (t1384): main.js — это require в главном процессе со всеми правами программы,
- * поэтому без отдельного согласия человека он не загружается. Окно своего плагина работает, call отвечает { error }.
+ * A user plugin without the "main part" checkbox (t1384): main.js is a require in the main process with all the program's rights,
+ * so without the person's separate consent it is not loaded. The user plugin's window works, and call answers { error }.
  * @param {string} id @param {Project} p
  */
 function mainOff(id, p) {
@@ -274,7 +274,7 @@ function mainOff(id, p) {
   return { error: tr('bridge.err1', 'главная часть плагина {id} не включена: галочка «главная часть» в «Настройках»', { id }), mainOff: true };
 }
 
-/** Вызов главной части плагина для проекта: тот же путь у окна (plugin:call) и у терминала (callFor). @param {Project} p @param {unknown} id @param {unknown} cmd @param {unknown} args */
+/** A call of a plugin's main part for a project: the same path for the window (plugin:call) and for a terminal (callFor). @param {Project} p @param {unknown} id @param {unknown} cmd @param {unknown} args */
 async function callIn(p, id, cmd, args) {
   const c = /** @type {{ dataDir: string, log: (m: string) => void }} */ (ctx);
   if (typeof id !== 'string' || !ID_RE.test(id)) return { error: 'неверное имя плагина' };
@@ -300,8 +300,8 @@ async function callIn(p, id, cmd, args) {
 }
 
 /**
- * Вызов из главного процесса от имени окна проекта (t1050: kermach roadmap run из терминала, канал plugins\browser\cli.js).
- * Окно должно быть открыто: вкладка агента открывается в нём, а экземпляр плагина живёт, пока живо окно. Нет окна — { error, closed: true }.
+ * A call from the main process on behalf of a project window (t1050: kermach roadmap run from a terminal, the channel plugins\browser\cli.js).
+ * The window must be open: the agent's tab opens in it, and the plugin instance lives while the window lives. With no window the answer is { error, closed: true }.
  * @param {string} projectId @param {string} id @param {string} cmd @param {any[]} args
  */
 async function callFor(projectId, id, cmd, args) {
@@ -311,19 +311,19 @@ async function callFor(projectId, id, cmd, args) {
   return callIn(p, id, cmd, args);
 }
 
-/** Проект-метка экземпляра вне окна проекта (t1127): такого номера у проектов нет, closeProject его не получит. */
+/** A marker project for an instance outside a project window (t1127): no project has this id, so closeProject never receives it. */
 const OUTSIDE = Object.freeze({ id: '*', name: '', path: '' });
 
 /**
- * Вызов главной части плагина не от окна проекта (t1127: окно «Проекты» спрашивает «Историю» о всех проектах).
- * Экземпляр один на плагин и лежит в insts: forget не стирает код плагина, пока он жив, — иначе следующее окно проекта
- * загрузило бы второй модуль, а с ним второй поток индекса на ту же базу. send и terminals — из hooks звавшего, не из окна проекта.
+ * A call of a plugin's main part not from a project window (t1127: the Projects window asks the History plugin about all projects).
+ * There is one instance per plugin and it lies in insts: forget does not erase the plugin's code while it is alive, otherwise the next project window
+ * would load a second module, and with it a second index thread on the same database. send and terminals come from the caller's hooks, not from a project window.
  * @param {string} id @param {string} cmd @param {any[]} args
  * @param {{ send: (event: string, payload: any) => void, terminals: () => Promise<any> }} hooks
  * @param {{ dataDir: string, log: (m: string) => void }} c
  */
 async function callOutside(id, cmd, args, hooks, c) {
-  // Окно «Проекты» спрашивает раньше, чем открылось первое окно проекта (register): берём dataDir и log звавшего.
+  // The Projects window asks before the first project window has opened (register), so we take the caller's dataDir and log.
   ctx = ctx || c;
   watchOff();
   const key = `${id}\n${OUTSIDE.id}`;
@@ -339,12 +339,12 @@ async function callOutside(id, cmd, args, hooks, c) {
 /** @type {Map<string, { send: (event: string, payload: any) => void, terminals: () => Promise<any> }>} */
 const outsideHooks = new Map();
 
-/** Окно проекта закрылось: его экземпляры останавливаются, неудачные попытки забываются. @param {string} projectId */
+/** The project window closed: its instances stop, and failed attempts are forgotten. @param {string} projectId */
 function closeProject(projectId) {
   for (const [key, inst] of [...insts]) if (inst.project.id === projectId) stopInst(key, 'окно проекта закрыто');
 }
 
-/** Сколько экземпляров живо — для проверок и журнала. */
+/** How many instances are alive, for probes and the journal. */
 const count = () => insts.size;
 
 module.exports = { register, callFor, callOutside, closeProject, count, projectNow };

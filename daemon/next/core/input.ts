@@ -25,17 +25,17 @@ export interface InputStep {
   readonly actions: readonly Command[];
 }
 
-/** Ввод — в процесс, с отметками состояния и времени. */
+/** The input goes to the process, with the marks of the state and of the time. */
 export function feedStep(tab: InputTab, d: string, now: number): InputStep {
   let t = tab;
   const patch: InputStep['patch'] = {};
   const actions: Command[] = [];
-  // Ввод от клиента при «требует ответа». После ответа на вопрос событий нет (отказ Esc — проба t11), поэтому состояние
-  // снимает сам ввод. Ответ — Enter, Esc, Ctrl+C или одна клавиша (цифра варианта); стрелки, фокус окна и мышь — не
-  // ответ. Claude — готов. Codex — Esc и Ctrl+C: готов, остальное: работает (конец работы покажет OSC 9).
-  // Ответ на меню до разговора — не начало хода: состояние снимет уход меню с экрана (busyState).
+  // Input from a client while the state is "waiting for an answer". No events come after an answer to a question (a refusal with Esc — probe t11), so the state
+  // is cleared by the input itself. An answer is Enter, Esc, Ctrl+C or a single key (the digit of an option); arrows, window focus and the mouse are not an
+  // answer. Claude goes to "done". Codex: Esc and Ctrl+C give "done", anything else gives "working" (the end of the work will be shown by OSC 9).
+  // An answer to the menu before a conversation is not the start of a turn: the state is cleared when the menu leaves the screen (busyState).
   if (t.state === 'waiting' && !t.menu && (d.includes('\r') || /^[\x1b\x030-9a-zA-Z]$/.test(d))) {
-    // Ответ человека сильнее позднего кадра: спиннер сразу после быстрого «разрешить» — уже работа.
+    // The answer of the person outweighs a late frame: a spinner right after a quick "allow" is already work.
     t = { ...t, settleUntil: 0 };
     patch.settleUntil = 0;
     const step = setState(t, t.agent === 'codex' && d !== '\x1b' && d !== '\x03' ? 'working' : 'done', 'input', now);
@@ -44,14 +44,14 @@ export function feedStep(tab: InputTab, d: string, now: number): InputStep {
     actions.push(...step.actions);
   }
   if (d.includes('\r')) patch.enterAt = now;
-  // Отметить настоящий ввод (t1751): время и набранный без Enter текст. Фокус, мышь и ответы терминала — не ввод.
-  // draft снимают Enter и Ctrl+C (Claude очищает поле); стёртый Backspace текст draft не снимает — вкладка тогда
-  // просто не уснёт и не прогреется, пока человек не нажмёт Enter.
+  // Mark real input (t1751): the time and the text typed without Enter. Focus, the mouse and the answers of the terminal are not input.
+  // draft is cleared by Enter and Ctrl+C (Claude empties the box); text erased with Backspace does not clear draft — the tab
+  // then just does not fall asleep and does not warm up until the person presses Enter.
   const real = d.replace(NOT_INPUT, '');
   if (real) {
     patch.inputAt = now;
-    // Человек отправил своё (Enter) или прервал (Ctrl+C) во время прогрева (t1826) — дальше обычный ход, не прячем.
-    // Буквы без Enter ход прогрева не снимают: иначе его «ок» ушёл бы окнам как ответ со звуком.
+    // The person sent their own (Enter) or interrupted (Ctrl+C) during a warm-up (t1826) — from here it is an ordinary turn, not hidden.
+    // Letters without Enter do not end the warm-up turn: otherwise its "ok" would go to the windows as an answer with a sound.
     if (t.warmTurn && /[\r\x03]/.test(real)) patch.warmTurn = null;
     if (/[\r\x03]/.test(real)) patch.draft = false;
     const tail = real.split(/[\r\x03]/).pop() || '';
