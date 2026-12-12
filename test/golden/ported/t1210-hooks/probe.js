@@ -30,7 +30,7 @@ process.env.KERMACH_PIPE = `\\\\.\\pipe\\kermach-t1210-${process.pid}`;
 process.env.KERMACH_DATA = DATA;
 const { connect } = require(path.join(SRC_DAEMON, 'client.js'));
 
-const lines = [`Проба t1210, ${new Date().toISOString()}, демон ${RED ? process.env.T1210_DAEMON : 'src\\daemon\\daemon.js'}`];
+const lines = [`Проба t1210, ${new Date().toISOString()}, демон ${RED ? process.env.T1210_DAEMON : path.relative(ROOT, DAEMON)}`];
 let bad = 0;
 const ok = (cond, msg) => { lines.push(`${cond ? 'да ' : 'НЕТ'}  ${msg}`); if (!cond) bad++; return !!cond; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
