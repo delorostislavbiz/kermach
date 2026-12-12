@@ -100,7 +100,7 @@ function stageElectron(version: string): void {
   fs.rmSync(path.join(ELECTRON, 'resources'), { recursive: true, force: true });
   const exe = path.join(ELECTRON, 'Kermach.exe');
   fs.renameSync(path.join(ELECTRON, 'electron.exe'), exe);
-  // Version info and icon: the same rcedit calls as build/make-exe.js (apply and icon apply), without its shortcut and backup steps.
+  // Version info and icon: the rcedit calls of the TERMINALUS-era rename tool (t396, t432; removed), without its shortcut and backup steps.
   const set = (k: string, v: string): string[] => ['--set-version-string', k, v];
   execFileSync(
     PINNED.rcedit.file,
