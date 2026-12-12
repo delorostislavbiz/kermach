@@ -1,18 +1,18 @@
 'use strict';
 /**
- * Жива ли папка проекта — без заморозки окон (t1300). Сетевой путь \\сервер\папка на выключенном компьютере
- * держит existsSync/statSync ~21 с (замер t1288), а главный процесс один на все окна. Windows помнит отказ
- * меньше 3 минут — потом снова 21 с. Поэтому сетевой путь проверяется только обещанием с таймаутом (как setDir, t1287),
- * ответ кэшируется; синхронные места спрашивают ok(): ответ из кэша, проверка — в фоне.
- * Локальный путь — как раньше, existsSync: он отвечает сразу. Вне Electron (команда kermach) — тоже existsSync: окон нет.
+ * Whether a project folder is alive, without freezing windows (t1300). A network path \\server\folder on a powered-off computer
+ * holds existsSync/statSync for ~21 s (measured in t1288), and there is one main process for all windows. Windows remembers a refusal
+ * for under 3 minutes, then it is 21 s again. So a network path is checked only through a promise with a timeout (like setDir, t1287),
+ * and the answer is cached; synchronous places ask ok(): the answer comes from the cache, and the check runs in the background.
+ * A local path works as before, with existsSync: it answers at once. Outside Electron (the kermach command) it is existsSync too: there are no windows.
  */
 const fs = require('fs');
 
-/** Сколько ждать ответа папки, мс. */
+/** How long to wait for a folder's answer, ms. */
 const WAIT = 3000;
-/** Сколько верить живому ответу, мс: потом ok() отвечает старым и перепроверяет в фоне. */
+/** How long to trust a "alive" answer, ms: after that ok() answers with the old one and rechecks in the background. */
 const LIVE_MS = 30000;
-/** Сколько верить мёртвому ответу, мс: чаще проверять незачем, каждая проверка — поток libuv на 21 с. */
+/** How long to trust a "dead" answer, ms: checking more often is pointless, since each check holds a libuv thread for 21 s. */
 const DEAD_MS = 60000;
 
 /** @typedef {'dir' | 'file' | 'missing' | 'slow'} State */
@@ -23,12 +23,12 @@ const pending = new Map();
 /** @type {Array<(p: string, s: State) => void>} */
 const listeners = [];
 
-/** Сетевой путь: \\сервер\папка или //сервер/папка. @param {string} p */
+/** A network path: \\server\folder or //server/folder. @param {string} p */
 const isNet = (p) => /^(\\\\|\/\/)/.test(String(p || ''));
 const key = (/** @type {string} */ p) => String(p).replace(/[\\/]+$/, '').toLowerCase();
 
 /**
- * Проверить папку обещанием; сетевой путь не ответил за wait — 'slow'. Повторный вызов во время проверки ждёт ту же.
+ * Check a folder through a promise; a network path that did not answer within wait gives 'slow'. A repeated call during a check waits for the same one.
  * @param {string} p @param {number} [wait] @returns {Promise<State>}
  */
 function check(p, wait = WAIT) {
@@ -53,8 +53,8 @@ function check(p, wait = WAIT) {
 }
 
 /**
- * Папка есть — синхронно и без ожидания сети. Сетевой путь: ответ из кэша (нет ответа — false), устарел — перепроверка в фоне;
- * когда ответ поменяется, зовутся подписчики onChange.
+ * Whether the folder exists, synchronously and without waiting for the network. A network path: the answer from the cache (no answer gives false); if it is stale, a recheck runs in the background;
+ * when the answer changes, the onChange subscribers are called.
  * @param {string} p
  */
 function ok(p) {
@@ -65,7 +65,7 @@ function ok(p) {
   return !!c && (c.state === 'dir' || c.state === 'file');
 }
 
-/** Есть ли папка, обещанием: локальная — сразу, сетевая — свежий кэш или проверка с таймаутом. @param {string} p @returns {Promise<State>} */
+/** Whether the folder exists, as a promise: a local one at once, a network one from a fresh cache or a check with a timeout. @param {string} p @returns {Promise<State>} */
 async function state(p) {
   if (!p) return 'missing';
   if (!isNet(p)) {
@@ -76,12 +76,12 @@ async function state(p) {
   return check(p);
 }
 
-/** Подписка на смену ответа сетевой папки. @param {(p: string, s: State) => void} fn */
+/** Subscribe to a change of a network folder's answer. @param {(p: string, s: State) => void} fn */
 const onChange = (fn) => { listeners.push(fn); };
 
 /**
- * Прогрев: проверить сетевые папки в фоне, чтобы ok() у живого сетевого проекта отвечал «есть» сразу после запуска
- * и после добавления проекта, а не false до первого фонового ответа. Вне Electron — ничего: там ok() — existsSync.
+ * Warm-up: check the network folders in the background, so that ok() for a live network project says "exists" right after launch
+ * and after a project is added, instead of false until the first background answer. Outside Electron it does nothing: there ok() is existsSync.
  * @param {Iterable<string>} paths
  */
 function warm(paths) {
