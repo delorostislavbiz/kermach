@@ -1,7 +1,7 @@
 # Migration 03 — report
 
-**Read "Current state" first: it is the only part kept up to date.** Sections 14–39 below are historical snapshots,
-left in the order they were written (04.12–11.12.2026); where they disagree with "Current state", it wins. They were
+**Read "Current state" first: it is the only part kept up to date.** Sections 14–40 below are historical snapshots,
+left in the order they were written (04.12–12.12.2026); where they disagree with "Current state", it wins. Sections 14–39 were
 written in `docs/migration-02-report.md` and moved here on 12.12.2026 with their numbers (`docs/answers-03-r38-39.md`
 §2 (4)); sections 1–13 stay there. New sections go here until plan 04 starts.
 The plan in force is `docs/plan-migration-03.md`. Ukrainian: `migration-03-report.uk.md`.
@@ -16,7 +16,7 @@ Until 12.12 this section stood in `docs/migration-02-report.md`; its older state
 | Toolchain (pnpm hoisted, Vite+, TypeScript 7, Electron pinned), installer, CI, channel `next` | done |
 | Which daemon starts | the Effect daemon (`dist/daemon-next.cjs`), the only one, in every channel, since the cutover (`f1cd630`, 11.12). There is no switch; without the file an error names it (`daemon/client.js` `daemonEntry()`). The legacy daemon is a frozen copy for the tests, `test/fixtures/legacy-daemon` |
 | The Effect daemon | plan 03 S1–S9 are behind (report §14–§29): a tab is data and one pure `update`; every tab owns a `Scope`; layers `DaemonLive` / test services; `Schema` at the hook and `sessions.json` edges; the time rules on the clock of Effect; no empty `catch`, no `new Promise`, no platform timer outside `infra/` (counted by `test/unit/layers.test.mts`) |
-| The plan | S10 done: the cutover is on `main` (`f1cd630`, ADR 0005), accepted by the owners (`docs/answers-03-r38-39.md`). S11 done on 12.12: this report, `architecture.md`, ADRs 0003, 0005, 0006, the register, plan 03 §7 ticked with its evidence, `docs/migration-04-outline.md`. Next: `v1.1.0` tagged on `main`, its draft is the soak on the owner's live app (`docs/plan-decision-3.md`, part 2), then publish (`docs/stable-release.md`). While the draft is out `main` takes only documents and fixes. TERMINALUS is an archive |
+| The plan | S10 done: the cutover is on `main` (`f1cd630`, ADR 0005), accepted by the owners (`docs/answers-03-r38-39.md`). S11 done on 12.12: this report, `architecture.md`, ADRs 0003, 0005, 0006, the register, plan 03 §7 ticked with its evidence, `docs/migration-04-outline.md`. `v1.1.0` is tagged on `ee136e5` and its draft is built (§40); the draft is the soak on the owner's live app (`docs/plan-decision-3.md`, part 2), then publish (`docs/stable-release.md`). While the draft is out `main` takes only documents and fixes. TERMINALUS is an archive |
 | The soak | The verdict of 11.12, on `next-v1.0.9-5` (§32–§33, ADR 0005). The once-lines still open (real Codex tabs, the window closed and opened, sleep and wake, stop of the daemon from the tray, a Windows notification) are ticked on the 1.1.0 draft, on the owner's live app (`docs/soak-log.md`); they gate 1.1.0 |
 
 ### The channel defect and its fix, in five lines
@@ -3093,3 +3093,46 @@ deleted.
 
 **6. What 1.1.0 waits for:** the update test by hand, the once-lines on `-7`, some days of work on it. Not run yet, because all three need a tag: the
 tag pattern of `release-stable.yml`, the check of the tag against the number, the step that makes the draft.
+
+## 40. 12.12: the documents of r38-39, the docs-only CI, the tag of 1.1.0 (12.12, 18:30 local)
+
+**1. What merged on 12.12** (all with `--merge`, none by a bypass):
+
+| Pull request | What | Merge commit | Merged by |
+|---|---|---|---|
+| 10 | `ci.yml`: the job `changes`, a documents-only pull request skips `checks` and `golden` (§2 (0)) | `7eaf366` | an owner |
+| 11 | `soak-log.md`, `cutover-checklist.md`, `stable-release.md`: the soak on the 1.1.0 draft, the working-tree rule kept on purpose (§2 (1)) | `e749ef8` | an owner |
+| 12 | S11 of plan 03: this report, `architecture.md`, ADRs 0003, 0005, 0006, the register, plan 03 §7, `migration-04-outline.md` (§2 (4)) | `f9be3fe` | an owner |
+| 13 | `docs/release-notes/1.1.0.md`, Ukrainian and English (§2 (2)) | `6c0ad87` | an owner |
+| 14 | the user's dependency update: Electron 45.7.0, vite-plus 1.10.0, `@effect/tsgo` 0.77.1, pnpm 12.29.0 (`deps/2026-12-12`; not the executor's) | `ee136e5` | an owner |
+| 15 | `CONTRIBUTING.md`: the executor merges its own pull requests (the owners' rule of 12.12) | `d3a83ec` | the executor, the first one by the rule |
+| 16 | `plan-decision-3.md` part 2: the download command and the sha256 of the draft (§2 (3)) | `6608aed` | the executor |
+
+The remote branches wholly in `main` are deleted, each checked first with `git rev-list --count origin/main..origin/<b>` = 0:
+`ci/docs-only-light`, `docs/answers-r38-39`, `docs/notes-1.1.0`, `docs/s11`, `docs/soak-1.1.0`, `cutover-03`, `stable-01`,
+`dev/ci-skip-docs`. Kept: `kermach-next`, `macos`, `daemon-checks`, `project-image-icons`, `archive/**`, and `deps/2026-12-12`
+(the user's).
+
+**2. The proof of the docs-only CI** (§2 (0)), on real pull requests after #10 merged:
+
+- **Documents only** — #11, run 48988996755: `changes` 3 s, `checks` and `golden` **skipped**, reported as passing under
+  their own names; the pull request merged without waiting. #12 (48989279476), #13 (48989609454), #15 (49003242857) and #16
+  (49003522898) the same, `changes` 3–4 s each.
+- **Code** — #14, run 48998500412: `changes` 2 s, then the full run: `checks` 6 min, `golden` 8 min, both green. #10 itself
+  (it changes `ci.yml`) ran in full as well: run 48978898706, `checks` 6 min, `golden` 8 min.
+
+**3. Where 1.1.0 stands.**
+
+- **The tag** `v1.1.0` is on `ee136e5` (`main` after #14), pushed by Rostyslav at 17:10 UTC. It carries Electron 45.7.0 of #14.
+- **`release-stable` 49002017861 is green** in 10.5 minutes, every step of the tag for the first time: the version check, the
+  build, the install smoke test (install, run, the real names, update, uninstall, **update from 1.0.9**), the checksum, the draft.
+- **The draft:** `Kermach-Setup.exe`, 135 283 782 bytes, sha256
+  `d7ef0516aaca95ce5ca2441fbb3b51424cf12a75127f6ea36ba1182871de17e8`. Downloaded with the command of `plan-decision-3.md`
+  part 2 on 12.12: the same hash. Its notes still have the placeholder line.
+- **Not done yet, the owners':** the notes of `docs/release-notes/1.1.0.md` pasted into the draft; the move of the live app
+  (part 2 of `plan-decision-3.md`); the days of work on it and the once-lines of `soak-log.md`; publishing; then the tag
+  ruleset for `v*`.
+
+**4. Left of r38-39 §2.** (5) `kermach-next` out of the branch lists of the three workflows waits for the owner to delete the
+branch (the default branch of the repository is `main`, so it can be deleted). Being a change of workflows, it runs the full
+checks.
