@@ -1,13 +1,13 @@
 // @ts-check
-// Лимиты Antigravity (t1737): локальный сервер самого agy — LanguageServerService/RetrieveUserQuotaSummary (итог.md f50, [C-agy] CodexBar).
-// Что проверено по agy.exe 1.5.2 (строки в файле программы, 08.11.2026): сервер встроен в agy.exe, флаги запуска csrf_token,
-// extension_server_port, extension_server_csrf_token; заголовок x-codeium-csrf-token; пакет language_server_pb, сервис LanguageServerService;
-// в ответе BucketInfo с полем Remaining (remainingFraction) и временем сброса. Настоящего ответа сервера у нас нет (agy не был запущен),
-// поэтому разбор терпимый, по именам полей, как у grok.js.
-// Порядок: agy не установлен — строки нет; процесса agy с csrf_token нет — «нет данных: сервер agy не запущен»;
-// иначе POST на 127.0.0.1:<порт> (порт из строки запуска, иначе порты процесса из netstat), https с самоподписанным, потом http.
-// Токен берётся из строки запуска процесса и уходит только в заголовок запроса: не в message, не в журнал, не в файл.
-// Файлов входа agy не открываем совсем.
+// Antigravity limits (t1737): the local server of agy itself, LanguageServerService/RetrieveUserQuotaSummary (the summary file of f50, [C-agy] CodexBar).
+// Checked in agy.exe 1.5.2 (strings in the program file, 08.11.2026): the server is built into agy.exe, launch flags csrf_token,
+// extension_server_port, extension_server_csrf_token; header x-codeium-csrf-token; package language_server_pb, service LanguageServerService;
+// the reply holds BucketInfo with a Remaining field (remainingFraction) and a reset time. We have no real server reply (agy was never run),
+// so parsing is tolerant and goes by field names, like grok.js.
+// Order: agy not installed - no row; no agy process with csrf_token - "no data: the agy server is not running";
+// otherwise POST to 127.0.0.1:<port> (the port from the launch line, else the process's ports from netstat), https with a self-signed certificate, then http.
+// The token is taken from the process launch line and goes only into the request header: not into message, the journal or a file.
+// We never open agy's login files.
 'use strict';
 
 const http = require('http');
@@ -22,7 +22,7 @@ const SYSTEM32 = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v.trim()) ? Number(v) : null);
 
 /**
- * Токен и порты из строки запуска: --csrf_token X, --csrf_token=X, --extension_server_port N, --*_port N.
+ * Token and ports from the launch line: --csrf_token X, --csrf_token=X, --extension_server_port N, --*_port N.
  * @param {string} cmd @returns {{ token: string | null, ports: number[] }}
  */
 function parseCmdline(cmd) {
@@ -32,13 +32,13 @@ function parseCmdline(cmd) {
   const ports = [];
   for (const p of s.matchAll(/--([a-z_]*server_port)(?:=|\s+)(\d{2,5})/g)) {
     const n = Number(p[2]);
-    // Порт самого сервера — первым, порт расширения — последним.
+    // The server's own port goes first, the extension port last.
     if (n > 0 && n < 65536 && !ports.includes(n)) { if (p[1] === 'extension_server_port') ports.push(n); else ports.unshift(n); }
   }
   return { token: m ? m[2] : null, ports };
 }
 
-/** Окно по имени или длине. @param {string} s */
+/** The window name, from its name or length. @param {string} s */
 function nameOf(s) {
   const t = String(s || '').toLowerCase();
   if (/(^|[^0-9])5\s*h|five|hour|session|300\s*min|18000/.test(t)) return 'five_hour';
@@ -47,7 +47,7 @@ function nameOf(s) {
   return t.replace(/[^a-z0-9_]+/g, '_').slice(0, 40) || 'limit';
 }
 
-/** Время сброса: строка ISO, число (с или мс), объект Timestamp { seconds }. @param {any} o @returns {number | null} */
+/** Reset time: an ISO string, a number (s or ms), or a Timestamp object { seconds }. @param {any} o @returns {number | null} */
 function resetOf(o) {
   for (const k of ['resetTime', 'reset_time', 'resetsAt', 'resets_at', 'resetAt', 'nextResetTime', 'refreshTime']) {
     const v = o[k];
@@ -61,7 +61,7 @@ function resetOf(o) {
   return null;
 }
 
-/** Израсходованный процент или null. @param {any} o */
+/** The used percentage, or null. @param {any} o */
 function usedOf(o) {
   const rem = o.remaining && typeof o.remaining === 'object' ? o.remaining : o;
   for (const k of ['remainingFraction', 'remaining_fraction']) {
@@ -84,8 +84,8 @@ function usedOf(o) {
 }
 
 /**
- * Окна из ответа RetrieveUserQuotaSummary. Окно — объект с remainingFraction (прямо или в remaining). Имя — по полям окна/ключу.
- * Одинаковые окна у разных моделей — берётся самое израсходованное. Одно окно без имени — пятичасовое (основной лимит AI Pro, [A1]).
+ * Windows from the RetrieveUserQuotaSummary reply. A window is an object with remainingFraction (directly or inside remaining). The name comes from the window's fields or its key.
+ * Equal windows of different models: the most used one wins. A single window without a name is the five-hour one (the main AI Pro limit, [A1]).
  * @param {any} j @returns {{ name: string, used_percentage: number, resets_at: number | null }[]}
  */
 function parse(j) {
@@ -113,7 +113,7 @@ function parse(j) {
 }
 
 /**
- * Один POST на локальный сервер. Не бросает. @param {{ proto: 'https' | 'http', port: number, token: string, timeoutMs: number, signal?: AbortSignal }} o
+ * One POST to the local server. Does not throw. @param {{ proto: 'https' | 'http', port: number, token: string, timeoutMs: number, signal?: AbortSignal }} o
  * @returns {Promise<{ status: number, body: string } | { error: string }>}
  */
 function request({ proto, port, token, timeoutMs, signal }) {
@@ -125,7 +125,7 @@ function request({ proto, port, token, timeoutMs, signal }) {
     const fin = (v) => { if (!done) { done = true; resolve(v); } };
     try {
       const req = lib.request({ host: '127.0.0.1', port, path: METHOD, method: 'POST', timeout: timeoutMs, signal,
-        // Самоподписанный сертификат локального сервера agy; адрес только 127.0.0.1.
+        // agy's local server uses a self-signed certificate; the address is always 127.0.0.1.
         ...(proto === 'https' ? { rejectUnauthorized: false } : {}),
         headers: { 'content-type': 'application/json', 'connect-protocol-version': '1', 'x-codeium-csrf-token': token, 'content-length': Buffer.byteLength(body) } }, (res) => {
         let text = '';
@@ -142,9 +142,9 @@ function request({ proto, port, token, timeoutMs, signal }) {
 }
 
 /**
- * Процессы agy с csrf_token: PowerShell Get-CimInstance (только номер и строка запуска). Не бросает.
+ * agy processes with csrf_token: PowerShell Get-CimInstance (only the pid and the launch line). Does not throw.
  * @param {(prog: { file: string, pre?: string[] }, args: string[]) => Promise<import('./index').RunResult>} run
- * @returns {Promise<{ pid: number, cmd: string }[] | null>} null — список не получен
+ * @returns {Promise<{ pid: number, cmd: string }[] | null>} null - the list could not be read
  */
 async function listProcs(run) {
   if (process.platform !== 'win32') {
@@ -162,7 +162,7 @@ async function listProcs(run) {
   try { const j = JSON.parse(t); return (Array.isArray(j) ? j : [j]).map((p) => ({ pid: Number(p.pid), cmd: String(p.cmd || '') })); } catch { return null; }
 }
 
-/** Порты, которые слушает процесс (netstat -ano). @param {any} run @param {number} pid @returns {Promise<number[]>} */
+/** Ports the process listens on (netstat -ano). @param {any} run @param {number} pid @returns {Promise<number[]>} */
 async function listPorts(run, pid) {
   if (process.platform !== 'win32') return [];
   const r = await run({ file: path.join(SYSTEM32, 'netstat.exe') }, ['-ano', '-p', 'TCP']);
@@ -182,7 +182,7 @@ async function listPorts(run, pid) {
 const none = (reason, message) => ({ status: /** @type {'no_data'} */ ('no_data'), windows: [], reason, message });
 
 /**
- * Чтение с подменяемыми частями — её гоняет проба spikes\t1737-antigravity.
+ * The read with replaceable parts; the probe spikes\t1737-antigravity runs it.
  * @param {{ installed: boolean, procs: () => Promise<{ pid: number, cmd: string }[] | null>, ports: (pid: number) => Promise<number[]>,
  *   request: typeof request, timeoutMs?: number, signal?: AbortSignal }} d
  */
@@ -200,7 +200,7 @@ async function readWith(d) {
         if (d.signal && d.signal.aborted) return none('stopped', 'чтение прервано');
         const r = await d.request({ proto, port, token: /** @type {string} */ (p.token), timeoutMs: Math.min(d.timeoutMs || 10000, 10000), signal: d.signal });
         if ('error' in r) { last = none(/timeout/i.test(r.error) ? 'timeout' : 'no_server', `сервер agy не отвечает (${String(r.error).slice(0, 40)})`); continue; }
-        // 401/403 бывает двух видов: не принят CSRF-токен (в теле есть csrf) и нет входа в аккаунт (unauthenticated, sign in) — тогда строки нет.
+        // 401/403 comes in two kinds: the CSRF token was rejected (the body mentions csrf), or the account is not logged in (unauthenticated, sign in), in which case there is no row.
         if (r.status === 401 || r.status === 403) {
           if (!/csrf/i.test(r.body) && /unauthenticated|not.?(signed|logged).?in|sign.?in|log.?in|auth_error/i.test(r.body)) return none('not_logged_in', 'в Antigravity не выполнен вход');
           return none('unauthorized', `сервер agy отказал (${r.status}): не принят CSRF-токен`);

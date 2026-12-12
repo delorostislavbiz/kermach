@@ -1,16 +1,16 @@
 // @ts-check
-// Где у демона данные, канал, папка терминала по умолчанию и как зовут node — в зависимости от системы (t222-Б).
-// Чистые функции: система и окружение — параметрами, поэтому ветку macOS проверяет на Windows spikes\t222-mac\unit\check.js.
-// Ветка Windows отдаёт ровно то, что было до t222-Б.
+// Where the daemon keeps its data, the pipe, the default terminal folder, and what node is called — depending on the system (t222-B).
+// Pure functions: the system and the environment are parameters, so spikes\t222-mac\unit\check.js tests the macOS branch on Windows.
+// The Windows branch returns exactly what it did before t222-B.
 
 const path = require('path');
 
-/** Предел длины пути unix-сокета на macOS — 104 байта с нулём в конце. */
+/** Limit of a unix socket path on macOS — 104 bytes including the trailing zero. */
 const SOCK_MAX = 103;
 
 /**
- * Папка данных. Windows — %APPDATA%\Kermach (нет APPDATA — домашняя папка), macOS — ~/Library/Application Support/Kermach (t1304).
- * name 'TERMINALUS' — старая папка, из которой переезжают.
+ * The data folder. Windows — %APPDATA%\Kermach (no APPDATA: the home folder), macOS — ~/Library/Application Support/Kermach (t1304).
+ * name 'TERMINALUS' is the old folder that is moved from.
  * @param {{ platform: string, env: NodeJS.ProcessEnv, home: string, name?: string }} o
  */
 function dataDir({ platform, env, home, name = 'Kermach' }) {
@@ -19,8 +19,8 @@ function dataDir({ platform, env, home, name = 'Kermach' }) {
 }
 
 /**
- * Какую папку данных брать (t1304). Порядок: папка data рядом с exe (портативный режим, без переезда) → Kermach →
- * старая TERMINALUS, если есть только она (move — переехать, когда её никто не держит) → Kermach.
+ * Which data folder to use (t1304). The order: a data folder next to the exe (portable mode, no move) → Kermach →
+ * the old TERMINALUS, if only that one exists (move — to be moved when nobody holds it) → Kermach.
  * @param {{ platform: string, env: NodeJS.ProcessEnv, home: string, execPath: string, exists: (f: string) => boolean, channel?: string }} o
  * @returns {{ dir: string, portable: boolean, move: { from: string, to: string } | null }}
  */
@@ -37,10 +37,10 @@ function pickDataDir({ platform, env, home, execPath, exists, channel = '' }) {
 }
 
 /**
- * Канал к демону. Windows — именованный канал на пользователя; у портативной папки — свой, с хэшем её пути,
- * чтобы портативная копия и установленная не делили демон (t1304). Остальные — файл сокета в папке данных:
- * путь полный, иначе демон и окно, запущенные из разных папок, искали бы разные файлы. Длиннее предела — в /tmp.
- * name — приставка имени: 'terminalus' — канал демона до t1307, его клиент ищет, пока старый демон не перезапустится.
+ * The channel to the daemon. Windows — a named pipe per user; a portable folder gets its own, with a hash of its path,
+ * so that a portable copy and an installed one do not share a daemon (t1304). Other systems — a socket file in the data folder:
+ * the path is absolute, otherwise a daemon and a window started from different folders would look for different files. Longer than the limit: in /tmp.
+ * name is the name prefix: 'terminalus' is the daemon pipe before t1307, which the client looks for until the old daemon restarts.
  * @param {{ platform: string, user: string, dataDir: string, portable?: boolean, name?: string }} o
  */
 function pipePath({ platform, user, dataDir: dir, portable = false, name = 'kermach' }) {
@@ -153,7 +153,7 @@ function unnamedStable(env, channel, o = {}) {
 
 /**
  * Throws the error of `unnamedStable` (code 'channel', like the other channel errors: the window shows it and quits,
- * the next daemon writes «упал: …» and leaves with code 1).
+ * the next daemon writes the "crashed" line to its journal and leaves with code 1).
  * @param {NodeJS.ProcessEnv} env @param {'' | 'next'} channel
  * @param {{ installed?: boolean, arg?: '' | 'next' | 'stable' }} [o]
  */
@@ -168,9 +168,9 @@ function appName(channel) { return channel === 'next' ? 'Kermach-Next' : 'Kermac
 function pipeName(channel) { return channel === 'next' ? 'kermach-next' : 'kermach'; }
 
 /**
- * Переменная программы (t1307): KERMACH_<имя>, нет её — TERMINALUS_<имя>. Старое имя остаётся у вкладок,
- * открытых демоном или окном до переименования: из них работают kermach, хуки и строка состояния.
- * @param {NodeJS.ProcessEnv} env @param {string} name без приставки, например 'PIPE' @returns {string | undefined}
+ * A program variable (t1307): KERMACH_<name>, else TERMINALUS_<name>. The old name stays in tabs
+ * opened by the daemon or the window before the rename: kermach, the hooks and the status line run from them.
+ * @param {NodeJS.ProcessEnv} env @param {string} name without the prefix, for example 'PIPE' @returns {string | undefined}
  */
 function envOf(env, name) {
   const v = env[`KERMACH_${name}`];
@@ -178,7 +178,7 @@ function envOf(env, name) {
 }
 
 /**
- * Папка терминала, когда окно её не прислало. Windows — %USERPROFILE%, нет его — C:\; остальные — домашняя папка.
+ * The terminal folder when the window did not send one. Windows — %USERPROFILE%, else C:\; other systems — the home folder.
  * @param {{ platform: string, env: NodeJS.ProcessEnv, home: string }} o
  */
 function defaultCwd({ platform, env, home }) {
@@ -186,13 +186,13 @@ function defaultCwd({ platform, env, home }) {
   return home;
 }
 
-/** Имя файла node в PATH. @param {string} platform */
+/** The file name of node in PATH. @param {string} platform */
 const nodeFile = (platform) => (platform === 'win32' ? 'node.exe' : 'node');
 
 /**
- * Один аргумент команды строки состояния Claude, как его разбирает оболочка (t241). Чистая функция: система — параметром.
- * Windows — как было: двойные кавычки, `\` → `/`. Иначе — sh: одинарные кавычки, `'` → `'\''`; внутри них `$`, обратная кавычка,
- * `"` и `\` оболочка не трогает, путь доходит как есть.
+ * One argument of the Claude status-line command, as the shell parses it (t241). A pure function: the system is a parameter.
+ * Windows — as before: double quotes, `\` → `/`. Otherwise sh: single quotes, `'` → `'\''`; inside them the shell leaves `$`, the backtick,
+ * `"` and `\` alone, so the path arrives as it is.
  * @param {string} platform
  * @param {string} p
  */
@@ -202,10 +202,10 @@ function shellArg(platform, p) {
 }
 
 /**
- * Начало команды строки состояния Claude — что запускает claude-statusline.js (t239). Чистая функция: система, PATH и Electron — параметрами.
- * Не Windows и демон внутри Electron: свой бинарник программы как Node — `ELECTRON_RUN_AS_NODE=1 '<execPath>'`; Node человека не нужен
- * (Claude на Mac ставится без него). Иначе (Windows, демон под обычным node) — поиск node в PATH (у Claude может быть другой PATH),
- * не нашёл — просто node; Windows — ровно та строка, что была до t239. Пути — через shellArg.
+ * The start of the Claude status-line command — what runs claude-statusline.js (t239). A pure function: the system, PATH and Electron are parameters.
+ * Not Windows and the daemon inside Electron: the program's own binary as Node — `ELECTRON_RUN_AS_NODE=1 '<execPath>'`; the user's Node is not needed
+ * (Claude on Mac is installed without it). Otherwise (Windows, a daemon under plain node) — look for node in PATH (Claude may have a different PATH),
+ * and if it is not found, plain node; on Windows exactly the string it was before t239. Paths go through shellArg.
  * @param {{ platform: string, pathEnv?: string, execPath?: string, electron?: boolean, exists?: (f: string) => boolean }} o
  */
 function nodeCommand({ platform, pathEnv = '', execPath = '', electron = false, exists = (f) => require('fs').existsSync(f) }) {

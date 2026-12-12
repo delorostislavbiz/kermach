@@ -1,11 +1,11 @@
 // @ts-check
-// Свой ли процесс сидит под номером корня терминала (t141). Между «корень жив» и taskkill /T номер может достаться чужому:
-// node-pty закрывает дескриптор процесса сразу после его выхода (conpty.cc, SetupExitCallback), а exitCode в JS появляется позже.
-// Сверка — время запуска процесса под номером против окна от начала pty.spawn до времени, когда номер корня стал виден (whenPid):
-// в node-pty 1.1 корень создаётся внутри pty.spawn, в 1.2 — чуть позже, когда подключился поток вывода (t909).
-// Как в Орке (daemon-cgroup-scope, verifyTreeKillTarget === 'own', MIT), только по времени запуска, а не по цепочке родителей.
-// Время запуска читает PowerShell (Get-Process): wmic в Windows 11 нет. Один запуск — 0,4–0,85 с, поэтому номера,
-// спрошенные в одни 20 мс («Остановить всё»), идут одним запуском.
+// Whether the process under a terminal root's pid is our own (t141). Between "the root is alive" and taskkill /T the pid may go to a stranger:
+// node-pty closes the process handle right after the process exits (conpty.cc, SetupExitCallback), and exitCode appears in JS later.
+// The check compares the start time of the process under the pid with the window from the start of pty.spawn to the moment the root pid became visible (whenPid):
+// in node-pty 1.1 the root is created inside pty.spawn, in 1.2 a little later, when the output stream has connected (t909).
+// As in Orca (daemon-cgroup-scope, verifyTreeKillTarget === 'own', MIT), but by start time only, not by the chain of parents.
+// PowerShell (Get-Process) reads the start time: Windows 11 has no wmic. One run takes 0.4–0.85 s, so the pids
+// asked for within one 20 ms ("Stop all") go in a single run.
 
 const path = require('path');
 const { execFile } = require('child_process');
@@ -13,15 +13,15 @@ const { execFile } = require('child_process');
 const POWERSHELL = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 const GATHER_MS = 20;
 const QUERY_MS = 3000;
-/** Допуск между временем pty.spawn и временем запуска процесса: часы одни, разница — миллисекунды. */
+/** Tolerance between the time of pty.spawn and the process start time: one clock, the difference is milliseconds. */
 const SKEW_MS = 1000;
-/** Сколько ждать номер корня: node-pty 1.2 ждёт поток вывода до 5 с (CONNECTION_TIMEOUT, windowsPtyAgent.js), сверху запас. */
+/** How long to wait for the root pid: node-pty 1.2 waits for the output stream up to 5 s (CONNECTION_TIMEOUT, windowsPtyAgent.js), plus a margin. */
 const PID_WAIT_MS = 6000;
 const PID_POLL_MS = 5;
 
 /**
- * Время запуска процессов. Номер → мс (Unix) или NaN — процесс есть, время не читается (чужой пользователь, система).
- * Номера нет в ответе — процесса нет. null — PowerShell не ответил или упал.
+ * Start times of processes. pid → ms (Unix), or NaN — the process exists but its time cannot be read (another user, the system).
+ * A pid missing from the answer means no such process. null — PowerShell did not answer or failed.
  * @param {number[]} pids @param {number} [timeoutMs]
  * @returns {Promise<Map<number, number> | null>}
  */
@@ -44,7 +44,7 @@ function query(pids, timeoutMs = QUERY_MS) {
 /** @type {{ pids: Set<number>, done: Promise<Map<number, number> | null> } | null} */
 let batch = null;
 
-/** Номер в общий запуск: все, кого спросили в одни GATHER_MS. @param {number} pid */
+/** Puts a pid into the shared run: all pids asked for within one GATHER_MS. @param {number} pid */
 function batched(pid) {
   if (!batch) {
     const b = { pids: new Set(), done: /** @type {Promise<Map<number, number> | null>} */ (Promise.resolve(null)) };
@@ -56,11 +56,11 @@ function batched(pid) {
 }
 
 /**
- * Свой ли процесс под номером.
- * own — время запуска внутри [from − SKEW_MS, to + SKEW_MS], где from..to — от начала pty.spawn до whenPid;
- * foreign — процесс есть, время другое или не читается (свои дети того же пользователя читаются всегда);
- * absent — процесса с таким номером нет; unknown — PowerShell не ответил.
- * @param {number} pid @param {number} from @param {number} to @param {{ timeoutMs?: number }} [o] timeoutMs — отдельный запуск (для проб)
+ * Whether the process under the pid is our own.
+ * own — the start time is inside [from − SKEW_MS, to + SKEW_MS], where from..to runs from the start of pty.spawn to whenPid;
+ * foreign — the process exists, its time is different or cannot be read (own children of the same user are always readable);
+ * absent — no process with this pid; unknown — PowerShell did not answer.
+ * @param {number} pid @param {number} from @param {number} to @param {{ timeoutMs?: number }} [o] timeoutMs — a separate run (for probes)
  * @returns {Promise<{ verdict: 'own' | 'foreign' | 'absent' | 'unknown', started?: number }>}
  */
 async function check(pid, from, to, o = {}) {
@@ -73,11 +73,11 @@ async function check(pid, from, to, o = {}) {
 }
 
 /**
- * Номер корня терминала и время, когда он стал виден (t909). node-pty 1.1 даёт pty.pid сразу после spawn,
- * 1.2 — только после подключения потока вывода: обычно через 25–55 мс, под нагрузкой дольше.
- * Корень создаётся раньше, чем номер виден, поэтому at — верхняя граница окна сверки. Терминал вышел без номера или
- * номер не появился за maxMs — pid 0.
- * @param {{ pid: number, onExit: (cb: () => void) => { dispose: () => void } }} p терминал node-pty
+ * The terminal root pid and the time it became visible (t909). node-pty 1.1 gives pty.pid right after spawn,
+ * 1.2 only after the output stream connects: usually 25–55 ms later, longer under load.
+ * The root is created before the pid is visible, so `at` is the upper bound of the check window. If the terminal exited without a pid, or
+ * the pid did not appear within maxMs, the pid is 0.
+ * @param {{ pid: number, onExit: (cb: () => void) => { dispose: () => void } }} p the node-pty terminal
  * @param {number} [maxMs]
  * @returns {Promise<{ pid: number, at: number }>}
  */

@@ -1,46 +1,46 @@
 // @ts-check
-// Связи карты кода (t839, И10): кто вызывает функцию и что вызывает она. Читает готовую карту (index.js: calls и imports у файла), ничего не пишет.
-// Вызов в карте — только имя, приёмник и строка: кого именно зовут, решается здесь, по всей карте. Правила — от точного к «возможно»:
-// 1) без приёмника — объявление того же файла в области видимости (вложенная функция видна внутри родителя), потом импорт файла;
-// 2) this.m(), self.m(), $this->m() — метод того же класса или объекта;
-// 3) m.f(), где m — require('./m') или import — объявление f в том файле; внешний модуль (fs, path) — не код проекта, связи нет;
-// 4) X.f(), где X — класс проекта, — его метод f.
-// Иначе — все одноимённые объявления с пометкой «возможно». Один кандидат при неизвестном приёмнике — точно только у метода:
-// свободную функцию как x.f() без импорта не позовёшь, а встроенный метод с тем же именем (JSON.parse, list.find) позовёшь.
-// Функция, переданная значением (list.map(cb)), — связь вида «значением», только когда кандидат точный: иначе это почти всегда переменная.
-// Как в Орке: связей вызовов там нет (поиск «callers», «callHierarchy» по ref\orca-out\main — пусто), сравнить не с чем.
+// Code map links (t839, I10): who calls a function and what it calls. It reads the ready map (index.js: calls and imports of a file), writes nothing.
+// A call in the map is only a name, a receiver and a line: whom exactly it calls is decided here, over the whole map. The rules go from exact to "maybe":
+// 1) no receiver: a declaration of the same file in scope (a nested function is visible inside its parent), then an import of the file;
+// 2) this.m(), self.m(), $this->m(): a method of the same class or object;
+// 3) m.f(), where m is require('./m') or an import: the declaration of f in that file; an external module (fs, path) is not project code, no link;
+// 4) X.f(), where X is a project class: its method f.
+// Otherwise all declarations with the same name, marked "maybe". One candidate with an unknown receiver is exact only for a method:
+// a free function cannot be called as x.f() without an import, but a built-in method with the same name (JSON.parse, list.find) can.
+// A function passed as a value (list.map(cb)) is a link of the kind "by value", only when the candidate is exact: otherwise it is almost always a variable.
+// As in Orca: there are no call links there (a search for "callers", "callHierarchy" in ref\orca-out\main finds nothing), so there is nothing to compare with.
 const path = require('path');
 
-/** Расширения, которые подставляет require и import без расширения. */
+/** Extensions that require and import add when written without one. */
 const JS_EXT = ['', '.js', '.ts', '.mjs', '.cjs', '.jsx', '.tsx', '/index.js', '/index.ts'];
 const SELF = new Set(['this', 'self', 'cls', '$this', 'static']);
-/** Виды объявлений, которые можно позвать без приёмника; new — классы и функции-конструкторы. */
+/** Declaration kinds that can be called without a receiver; new covers classes and constructor functions. */
 const BARE = new Set(['function', 'class']);
-/** Переменные верхнего уровня (t929): видны в своём файле и через импорт, но не «по имени» — одноимённых констант много (MAX_BYTES). */
+/** Top-level variables (t929): visible in their file and through an import, but not "by name": there are many same-name constants (MAX_BYTES). */
 const VARS = new Set(['const', 'variable']);
-/** Языки, которые зовут друг друга: JS и TS подключают друг друга, остальные — только себя. */
+/** Languages that call each other: JS and TS connect to each other, the others only to themselves. */
 const FAMILY = /** @type {Record<string, string>} */ ({ js: 'js', ts: 'js', tsx: 'js' });
 
 /**
  * @typedef {{ file: string, id: string, kind: string, name: string, q: string, start: number, end: number, sig: string }} Sym
- * @typedef {{ to: Sym[], maybe: boolean, how: string }} Hit how — каким правилом найден: file, import, self, class или name (только по имени)
+ * @typedef {{ to: Sym[], maybe: boolean, how: string }} Hit how is the rule that found it: file, import, self, class or name (by name only)
  */
 
-/** Родитель объявления по полному имени: 'Session' у 'Session.setState', '' у верхнего. @param {Sym} s */
+/** The parent of a declaration by full name: 'Session' for 'Session.setState', '' for a top-level one. @param {Sym} s */
 const parentOf = (s) => (s.q.length > s.name.length ? s.q.slice(0, s.q.length - s.name.length - 1) : '');
 
 /**
- * Связи по карте. map — { head, files } из readMap или build.
+ * Links over the map. map is { head, files } from readMap or build.
  * @param {{ head: any, files: any[] }} map
  */
 function index(map) {
-  /** имя → объявления. Map, а не объект: имя «constructor» у объекта уже занято. @type {Map<string, Sym[]>} */
+  /** name → declarations. A Map, not an object: the name "constructor" is already taken on an object. @type {Map<string, Sym[]>} */
   const byName = new Map();
-  /** файл → семья языка: из PHP JS-функцию не позовёшь, кандидаты по имени — только своей семьи. @type {Map<string, string>} */
+  /** file → language family: a JS function cannot be called from PHP, so name candidates come only from the same family. @type {Map<string, string>} */
   const family = new Map(map.files.map((rec) => [rec.file, FAMILY[rec.lang] || rec.lang]));
   /** @type {Map<string, { rec: any, syms: Sym[], byId: Map<string, Sym>, imports: Map<string, string[]>, aliases: Map<string, string> }>} */
   const files = new Map();
-  /** Имена снаружи из экспорта под другим именем (t968): stopping у { stopping: stopping_ } — по ним вызов не отбрасывается сразу. */
+  /** Outer names from an export under another name (t968): stopping in { stopping: stopping_ }; a call by them is not dropped at once. */
   const outerNames = new Set();
   for (const rec of map.files) {
     const syms = rec.symbols.map((/** @type {any} */ s) => ({ file: rec.file, ...s }));
@@ -50,7 +50,7 @@ function index(map) {
   }
 
   /**
-   * Файл карты, который подключает spec из файла from; внешний пакет — null, файл не в карте — ''.
+   * The map file that file from imports with spec; an external package is null, a file not in the map is ''.
    * @param {string} from @param {string} spec @param {string} lang @returns {string | null}
    */
   function moduleOf(from, spec, lang) {
@@ -75,23 +75,23 @@ function index(map) {
     return '';
   }
 
-  /** Кандидаты в модуле: имя name; у имени из модуля (const { Parser } = require) — его метод. @param {string} mod @param {string} imported @param {string} name */
+  /** Candidates in a module: name name; for a name from a module (const { Parser } = require) it is its method. @param {string} mod @param {string} imported @param {string} name */
   function inModule(mod, imported, name) {
     const m = /** @type {any} */ (files.get(mod));
     const syms = m.syms;
     if (imported && imported !== '*' && imported !== 'default' && imported !== name) return syms.filter((/** @type {Sym} */ s) => s.q.endsWith(`${imported}.${name}`));
-    // Экспорт под другим именем (t968): stop.stopping() — верхнее stopping_ из module.exports = { stopping: stopping_ }.
+    // An export under another name (t968): stop.stopping() is the top-level stopping_ from module.exports = { stopping: stopping_ }.
     const local = m.aliases.get(name);
     if (local) { const to = syms.filter((/** @type {Sym} */ s) => s.name === local && !parentOf(s)); if (to.length) return to; }
     const all = syms.filter((/** @type {Sym} */ s) => s.name === name);
-    // Сначала то, что видно снаружи: верхнее объявление и поля exports, потом вложенные.
+    // First what is visible from outside: a top-level declaration and the exports fields, then the nested ones.
     const top = all.filter((/** @type {Sym} */ s) => !parentOf(s) || /^(?:module\.)?exports$/.test(parentOf(s)));
     return top.length ? top : all;
   }
 
   /**
-   * Кого зовёт строка связи row из файла file. null — не код проекта (встроенное, внешний модуль) или кандидатов нет.
-   * @param {string} file @param {any[]} row [имя, строка, id, приёмник, вид] @returns {Hit | null}
+   * Whom the link line row from file file calls. null means not project code (built-in, external module) or no candidates.
+   * @param {string} file @param {any[]} row [name, line, id, receiver, kind] @returns {Hit | null}
    */
   function resolve(file, row) {
     const f = files.get(file);
@@ -104,10 +104,10 @@ function index(map) {
     const all = (byName.get(name) || []).filter((s) => family.get(s.file) === fam);
     if (!all.length && !outerNames.has(name)) return null;
     const one = (/** @type {Sym[]} */ to, /** @type {string} */ how) => (to.length ? { to, maybe: to.length > 1, how } : null);
-    // Переменную только читают (вид «значением»): вызов stop.stopping() — не let stopping, а функция под тем же именем в exports.
+    // A variable is only read (kind "by value"): the call stop.stopping() is not `let stopping` but the function with the same name in exports.
     const fit = (/** @type {Sym[]} */ l) => (kind === 'r' ? l : l.filter((s) => !VARS.has(s.kind)));
     if (!recv) {
-      // 1. Свой файл, в области видимости: верхнее или в родителе вызова. Ближайший родитель закрывает дальних (вложенная val у parse).
+      // 1. Own file, in scope: top-level or in the parent of the call. The nearest parent hides the far ones (a nested val in parse).
       const local = f.syms.filter((s) => s.name === name && (BARE.has(s.kind) || (kind === 'r' && VARS.has(s.kind))) && (() => { const p = parentOf(s); return !p || cq === p || cq.startsWith(`${p}.`); })());
       if (local.length) {
         const deep = Math.max(...local.map((s) => parentOf(s).length));
@@ -119,7 +119,7 @@ function index(map) {
         if (mod === null) return null;
         if (mod) { const r = one(fit(inModule(mod, imp[1], name)), 'import'); if (r) return r; }
       }
-      // PHP: функции глобальные, одна с таким именем — она. JS и Python: имя могло прийти откуда угодно (параметр, глобал окна) — только «возможно».
+      // PHP: functions are global, and if there is one with this name, it is that. JS and Python: the name could come from anywhere (a parameter, a window global): only "maybe".
       const free = all.filter((s) => BARE.has(s.kind) && s.file !== file);
       if (!free.length) return null;
       return { to: free, maybe: !(lang === 'php' && free.length === 1), how: 'name' };
@@ -127,7 +127,7 @@ function index(map) {
     const parts = String(recv).split(/\.|->|::/);
     const base = parts[0];
     if (SELF.has(base) && parts.length === 1) {
-      // Метод того же класса или объекта: самый близкий охватывающий, потом выше (вложенный объект в методе класса).
+      // A method of the same class or object: the nearest enclosing one, then higher (a nested object in a class method).
       const up = cq.split('.');
       for (let k = up.length - 1; k >= 1; k--) {
         const want = `${up.slice(0, k).join('.')}.${name}`;
@@ -135,16 +135,16 @@ function index(map) {
         if (hit.length) return one(hit, 'self');
       }
     }
-    // Python: import a.b — местное имя 'a.b' целиком; JS — первое имя цепочки.
+    // Python: in `import a.b` the local name is 'a.b' as a whole; in JS it is the first name of the chain.
     const imp = f.imports.get(recv) || (parts.length === 1 || lang !== 'py' ? f.imports.get(base) : undefined);
     if (imp && !SELF.has(base)) {
       const mod = moduleOf(file, imp[0], lang);
       if (mod === null) return null;
       if (mod) {
-        // m.sub.f() — f ищется по последнему звену цепочки внутри модуля.
+        // m.sub.f(): f is searched by the last link of the chain inside the module.
         const r = one(fit(parts.length > 1 && lang !== 'py' ? inModule(mod, parts[parts.length - 1], name) : inModule(mod, imp[1], name)), 'import');
         if (r) return r;
-        // Поле модуля проекта значением (sender.id, где sender — require('./sender')): в модуле его нет — по имени не ищем, это не метод из другого файла.
+        // A project module field by value (sender.id, where sender is require('./sender')): it is not in the module, and we do not search by name: it is not a method from another file.
         if (kind === 'r' && parts.length === 1) return null;
       }
     }
@@ -158,12 +158,12 @@ function index(map) {
   }
 
   /**
-   * Кто вызывает объявление s: места вызова со своим объявлением (from; null — вне объявлений). Сначала точные, потом «возможно».
+   * Who calls declaration s: call sites with their own declaration (from; null means outside declarations). Exact ones first, then "maybe".
    * @param {Sym} s @returns {{ file: string, line: number, from: Sym | null, maybe: boolean, kind: string, how: string }[]}
    */
   function callers(s) {
     const out = [];
-    // Снаружи s зовут и под именем экспорта (t968): stop.stopping() у stopping_.
+    // From outside s is also called under the export name (t968): stop.stopping() for stopping_.
     const own = /** @type {any} */ (files.get(s.file));
     const names = new Set([s.name]);
     if (own && !parentOf(s)) for (const [outer, local] of own.aliases) if (local === s.name) names.add(outer);
@@ -180,7 +180,7 @@ function index(map) {
   }
 
   /**
-   * Что вызывает объявление s: вызовы прямо в его теле (во вложенных объявлениях — у них самих), только код проекта.
+   * What declaration s calls: calls right in its body (in nested declarations they belong to those), project code only.
    * @param {Sym} s @returns {{ line: number, name: string, to: Sym[], maybe: boolean, kind: string }[]}
    */
   function callees(s) {
@@ -191,14 +191,14 @@ function index(map) {
       if (row[2] !== s.id) continue;
       const r = resolve(s.file, row);
       if (!r || (row[4] === 'r' && r.maybe)) continue;
-      // Чтение константы — не вызов: «что вызывает» показывает только функции, классы и методы (t929).
+      // Reading a constant is not a call: "what it calls" shows only functions, classes and methods (t929).
       if (row[4] === 'r' && r.to.every((t) => VARS.has(t.kind))) continue;
       out.push({ line: row[1], name: row[0], to: r.to, maybe: r.maybe, kind: row[4] || '' });
     }
     return out.sort((a, b) => a.line - b.line);
   }
 
-  /** Объявления по имени: точное имя или полное (Session.setState, setState). @param {string} name @returns {Sym[]} */
+  /** Declarations by name: an exact name or a full one (Session.setState, setState). @param {string} name @returns {Sym[]} */
   function find(name) {
     const tail = name.split('.').pop() || name;
     return (byName.get(tail) || []).filter((s) => s.name === name || s.q === name || s.q.endsWith(`.${name}`));

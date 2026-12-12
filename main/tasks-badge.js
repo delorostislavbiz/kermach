@@ -1,17 +1,17 @@
 // @ts-check
-// Число открытых дел на сегодня на значке программы в панели задач (t1186, Todoist «Значок со счётчиком»).
-// Число берём у плагина «Дела» (globalThis[Symbol.for('kermach.tasks')].summary: сегодня и просроченные, все проекты)
-// раз в 30 с и при возврате фокуса. Есть дела — на кнопке каждого видимого окна синяя плашка с числом (setOverlayIcon),
-// нет дел — плашка снята. 100 и больше — «99+» не влезает, рисуем «++».
-// Оранжевая точка «агент ждёт» (attention.js) важнее: окно с ней не трогаем, а когда её снимают — attention зовёт refresh().
-// macOS: у Dock нет плашки поверх значка — число идёт в app.dock.setBadge, пока нет метки «агент ждёт».
-// t1223: по умолчанию выключено — плашку путали с сигналом «агент ждёт». Включает переключатель «Число дел на значке программы»
-// в «Настроить панель» окна «Дела» (prefs.json, badge); выключено — read() даёт 0, и плашка снимается.
-// Отдельный от «Дел» вход нужен, потому что окно «Дела» может быть не открыто: summary читает файлы дел сам.
+// The number of open tasks for today on the program's taskbar icon (t1186, Todoist's "icon with a counter").
+// We take the number from the Tasks plugin (globalThis[Symbol.for('kermach.tasks')].summary: today and overdue, all projects)
+// every 30 s and when focus returns. If there are tasks, the button of every visible window gets a blue badge with the number (setOverlayIcon),
+// and with no tasks the badge is removed. For 100 and more, "99+" does not fit, so we draw "++".
+// The orange "agent waits" dot (attention.js) is more important: we leave a window that has it alone, and when it is removed, attention calls refresh().
+// macOS: the Dock has no badge over the icon, so the number goes to app.dock.setBadge while there is no "agent waits" mark.
+// t1223: off by default, because people confused the badge with the "agent waits" signal. It is turned on by the switch "Task count on the program icon"
+// in the Tasks window's "Customize panel" (prefs.json, badge); when off, read() gives 0 and the badge is removed.
+// A separate entry from the Tasks window is needed because that window may not be open: summary reads the task files itself.
 
 const POLL_MS = 30000;
 const MAC = process.platform === 'darwin';
-/** Шрифт 3×5, строки по 3 бита. */
+/** A 3x5 font, rows of 3 bits. */
 const FONT = {
   0: [7, 5, 5, 5, 7], 1: [2, 6, 2, 2, 7], 2: [7, 1, 7, 4, 7], 3: [7, 1, 7, 1, 7], 4: [5, 5, 7, 1, 1],
   5: [7, 4, 7, 1, 7], 6: [7, 4, 7, 5, 7], 7: [7, 1, 1, 1, 1], 8: [7, 5, 7, 5, 7], 9: [7, 5, 7, 1, 7], '+': [0, 2, 7, 2, 0],
@@ -24,7 +24,7 @@ let count = 0;
 let timer = null;
 let listening = false;
 
-/** Число из плагина «Дела»; нет плагина или сбой — 0. @returns {number} */
+/** The number from the Tasks plugin; no plugin or a failure gives 0. @returns {number} */
 function read() {
   try {
     const api = /** @type {any} */ (globalThis)[Symbol.for('kermach.tasks')];
@@ -34,10 +34,10 @@ function read() {
   } catch { return 0; }
 }
 
-/** Текст на плашке: 1–99, больше — «++». @param {number} n */
+/** The badge text: 1-99, more gives "++". @param {number} n */
 const labelOf = (n) => (n > 99 ? '++' : String(n));
 
-/** Плашка 32×32: синий круг, белое число. @param {number} n */
+/** A 32x32 badge: a blue circle, a white number. @param {number} n */
 function image(n) {
   const text = labelOf(n);
   if (cache.has(text)) return cache.get(text);
@@ -47,10 +47,10 @@ function image(n) {
     const d = Math.hypot(x - c, y - c);
     if (d > c + 0.5) continue;
     const i = (y * S + x) * 4;
-    const [b, g, r] = d <= c - 2 ? [0xd8, 0x6a, 0x25] : [0x29, 0x17, 0x14]; // BGRA: синий #256AD8, тёмное кольцо
+    const [b, g, r] = d <= c - 2 ? [0xd8, 0x6a, 0x25] : [0x29, 0x17, 0x14]; // BGRA: blue #256AD8, a dark ring
     buf[i] = b; buf[i + 1] = g; buf[i + 2] = r; buf[i + 3] = 255;
   }
-  const k = text.length === 1 ? 4 : 3; // размер клетки шрифта
+  const k = text.length === 1 ? 4 : 3; // the font cell size
   const w = (text.length * 3 + (text.length - 1)) * k, h = 5 * k;
   const x0 = Math.round((S - w) / 2), y0 = Math.round((S - h) / 2);
   text.split('').forEach((ch, ci) => {
@@ -68,14 +68,14 @@ function image(n) {
   return img;
 }
 
-/** Окна с кнопкой на панели задач: видимые, не дочерние. */
+/** Windows with a taskbar button: visible, not child windows. */
 function targets() {
   const { BrowserWindow } = require('electron');
   return BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && w.isVisible() && !w.getParentWindow());
 }
 
 /**
- * Выставить значок по числу n на окнах wins; окна с меткой «агент ждёт» пропускаем.
+ * Set the badge by the number n on the windows wins; windows with the "agent waits" mark are skipped.
  * @param {number} n @param {any[]} wins @param {(w: any) => boolean} [skip]
  */
 function paint(n, wins, skip = () => false) {
@@ -86,7 +86,7 @@ function paint(n, wins, skip = () => false) {
   }
 }
 
-/** Применить текущее число ко всем окнам. */
+/** Apply the current number to all windows. */
 function refresh() {
   const attention = require('./attention');
   if (MAC) {
@@ -97,10 +97,10 @@ function refresh() {
   paint(count, targets(), (w) => attention.isMarked(w));
 }
 
-/** Перечитать число и применить. @param {(msg: string) => void} [log] */
+/** Reread the number and apply it. @param {(msg: string) => void} [log] */
 let last = 0;
 function tick(log, force) {
-  if (!force && Date.now() - last < 5000) return; // частый alt-tab не перечитывает файлы дел
+  if (!force && Date.now() - last < 5000) return; // frequent alt-tabbing does not reread the task files
   last = Date.now();
   const n = read();
   const changed = n !== count;
@@ -109,7 +109,7 @@ function tick(log, force) {
   if (changed && log) log(`значок: дел на сегодня ${n}`);
 }
 
-/** Запустить опрос; зовать один раз после plugins.register. @param {(msg: string) => void} log */
+/** Start the polling; call it once after plugins.register. @param {(msg: string) => void} log */
 function start(log) {
   if (timer) return;
   const { app } = require('electron');

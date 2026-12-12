@@ -1,24 +1,24 @@
 // @ts-check
-// Таблица процессов (t1189): одна для всех. Раньше свои копии держали codex-limits.js и stop-all.js — правка одной расходилась с другой.
-// Номер, родитель, группа (только macOS), время запуска (мс), команда. Асинхронно — главный процесс не замирает.
+// The process table (t1189): one for everyone. Before, codex-limits.js and stop-all.js each kept their own copy, and a fix in one drifted from the other.
+// Pid, parent, group (macOS only), start time (ms), command. It is asynchronous, so the main process does not freeze.
 'use strict';
 
 const path = require('path');
 const { execFile } = require('child_process');
 
-// powershell полным путём (t802): PATH у программы бывает урезан, как у демона. Без него снимок при урезанном PATH пуст.
+// powershell by full path (t802): the program's PATH may be trimmed, as the daemon's is. Without it the snapshot is empty on a trimmed PATH.
 const POWERSHELL = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 const PS_COMMAND = '[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId)|$($_.ParentProcessId)|$([DateTimeOffset]::new($_.CreationDate).ToUnixTimeMilliseconds())|$($_.CommandLine)" }';
 const MONTHS = { Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5, Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11 };
-/** Срок по умолчанию, мс. */
+/** The default timeout, ms. */
 const DEFAULT_MS = 20000;
 
-/** @typedef {{ pid: number, ppid: number, pgid: number, started: number, cmd: string }} Proc  pgid — 0 на Windows */
+/** @typedef {{ pid: number, ppid: number, pgid: number, started: number, cmd: string }} Proc  pgid is 0 on Windows */
 
 /**
- * Разбор снимка процессов — чистая функция, ветка задаётся параметром (t229; на Windows проверяется ветка macOS).
- * win32: строки «номер|родитель|мс Unix|команда» от powershell. Иначе: вывод `LC_ALL=C ps -axo pid=,ppid=,pgid=,lstart=,command=`,
- * время запуска lstart — «Mon Oct  5 22:10:00 2026», местное, с точностью до секунды (мс округляются вниз).
+ * Parsing a process snapshot: a pure function, the branch is set by a parameter (t229; on Windows the macOS branch is tested).
+ * win32: lines "pid|parent|Unix ms|command" from powershell. Otherwise the output of `LC_ALL=C ps -axo pid=,ppid=,pgid=,lstart=,command=`,
+ * where the start time lstart looks like "Mon Oct  5 22:10:00 2026", local, with one-second precision (ms are rounded down).
  * @param {string} text @param {NodeJS.Platform} [platform]
  * @returns {Proc[]}
  */
@@ -39,8 +39,8 @@ function parseSnapshot(text, platform = process.platform) {
 }
 
 /**
- * Снимок процессов. Сбой или срок — пустой список.
- * @param {number} [ms] срок, мс
+ * A process snapshot. A failure or a timeout gives an empty list.
+ * @param {number} [ms] the timeout, ms
  * @returns {Promise<Proc[]>}
  */
 function snapshot(ms = DEFAULT_MS) {

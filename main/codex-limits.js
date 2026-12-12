@@ -1,9 +1,9 @@
-// Лимиты Codex для нижней строки окна (этап 6, t43).
-// Раз в несколько минут главный процесс запускает скрытый `codex app-server` по stdio, спрашивает
-// account/rateLimits/read и закрывает его. Итог — <папка данных>\codex-rate-limits.json, его читает строка «Лимиты» (t44).
-// Протокол как у Орки (ref\orca-out\main\index.js): initialize → уведомление initialized → account/rateLimits/read.
-// Без --managed-daemon: общий сервер Codex не трогаем, app-server живёт только на время чтения и выходит по концу stdin.
-// Чтение лимитов квоту не тратит и разговоров не создаёт.
+// Codex limits for the bottom row of the window (stage 6, t43).
+// Every few minutes the main process starts a hidden `codex app-server` over stdio, asks for
+// account/rateLimits/read and closes it. The result is <data folder>\codex-rate-limits.json, read by the "Limits" row (t44).
+// The protocol is as in Orca (ref\orca-out\main\index.js): initialize → the initialized notification → account/rateLimits/read.
+// No --managed-daemon: we leave the shared Codex server alone; the app-server lives only for the read and exits when stdin ends.
+// Reading the limits spends no quota and creates no conversations.
 'use strict';
 
 const fs = require('fs');
@@ -12,27 +12,27 @@ const { spawn, execFile } = require('child_process');
 const { findProgram, notFound } = require('./find-program');
 const { snapshot, parseSnapshot } = require('./proc-table');
 
-// Системные программы — по полному пути (t802): PATH у программы бывает урезан, как у демона (TASKKILL в daemon.js).
-// Снимок тоже: без него killOrphans и sweep при урезанном PATH получали пустой список и не гасили ничего.
+// System programs are run by full path (t802): the program's PATH may be trimmed, as the daemon's is (TASKKILL in daemon/next/infra/ProcessTree.ts).
+// The process snapshot too: without it killOrphans and sweep got an empty list on a trimmed PATH and killed nothing.
 const SYSTEM32 = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
 const TASKKILL = path.join(SYSTEM32, 'taskkill.exe');
 
 const FILE_NAME = 'codex-rate-limits.json';
-/** Окно определяется по длине в минутах, а не по имени primary/secondary — как у Орки. Имена — как в rate_limits Claude. */
+/** A window is identified by its length in minutes, not by the name primary/secondary, as in Orca. The names are those of Claude's rate_limits. */
 const WINDOWS = { 300: 'five_hour', 10080: 'seven_day', 43200: 'month' };
-/** Переменные, которые не должны дойти до Codex (РЕШЕНИЯ.md, «Переменные окружения в терминалах»). */
+/** Variables that must not reach Codex (the decisions file, the section on environment variables in terminals). */
 const FOREIGN_ENV = /^(?!CLAUDE_CONFIG_DIR$)(CLAUDE|ANTHROPIC_|MCP_|ORCA_|ELECTRON_|CCD_)/i;
 /**
- * Ответы «не вошёл». Без входа app-server отвечает «codex account authentication required to read rate limits»,
- * с одним API-ключом — «chatgpt authentication required…». Остальное — из shared\codex-auth-errors.js Орки.
+ * Replies that mean "not logged in". Without a login the app-server says "codex account authentication required to read rate limits",
+ * with only an API key, "chatgpt authentication required…". The rest comes from Orca's shared\codex-auth-errors.js.
  */
 const AUTH_ERROR = /authentication required|not logged in|not signed in|sign in again|reauthenticate|could not be refreshed|refresh token|token data is not available/i;
-/** Флаги как в Орке плюс без проверки обновлений. MCP-серверы app-server для этого запроса не запускает (проверено в t43). */
+/** Flags as in Orca, plus no update check. The app-server does not start MCP servers for this request (checked in t43). */
 const ARGS = ['-c', 'approval_policy=never', '-c', 'features.plugins=false', '-c', 'check_for_update_on_startup=false',
   '-s', 'read-only', '-a', 'never', 'app-server'];
 
 /**
- * @typedef {{ used_percentage: number, resets_at: number | null }} Window  resets_at — секунды Unix, как у Claude
+ * @typedef {{ used_percentage: number, resets_at: number | null }} Window  resets_at - Unix seconds, as for Claude
  * @typedef {{ five_hour?: Window, seven_day?: Window, month?: Window }} Limits
  * @typedef {'not_installed' | 'not_logged_in' | 'timeout' | 'bad_response' | 'stopped'} Reason
  * @typedef {{ ok: true, rate_limits: Limits, extra: Record<string, Limits & { name: string | null, model: string | null }>, plan_type: string | null }
@@ -40,13 +40,13 @@ const ARGS = ['-c', 'approval_policy=never', '-c', 'features.plugins=false', '-c
  */
 
 /**
- * Где лежит Codex — та же функция, что у вкладки Codex (find-program.js, t71).
- * Окружение — параметром, чтобы проверка могла убрать Codex из поиска.
+ * Where Codex lives: the same function as for the Codex tab (find-program.js, t71).
+ * The environment is a parameter, so a probe can remove Codex from the search.
  * @param {NodeJS.ProcessEnv} env @returns {{ file: string, pre: string[] } | null}
  */
 const findCodex = (env) => findProgram('codex', env);
 
-/** Окна одного лимита из ответа app-server: { five_hour, seven_day }. @returns {Limits} */
+/** The windows of one limit from the app-server reply: { five_hour, seven_day }. @returns {Limits} */
 function windowsOf(limit) {
   /** @type {Limits} */
   const out = {};
@@ -58,40 +58,40 @@ function windowsOf(limit) {
 }
 
 /**
- * Гасит дерево процесса: cmd.exe → node → codex.exe. child.kill() убил бы только cmd.exe.
- * /T здесь не задевает чужих (t98): зовётся только для живого своего процесса — Node держит его хэндл, номер не достанется другому.
- * Чужой сирота с тем же номером родителя может быть только старше нашего процесса, а таких taskkill /T не трогает:
- * проба spikes\t71-find\taskkill-probe.txt, Windows 11 26300.
- * @param {number} pid @param {(m: string) => void} [log] строка в main.log, если taskkill не сработал, а корень жив
- * @param {() => boolean} [alive] жив ли ещё корень: код не 0 бывает и по делу — корень вышел сам, пока taskkill шёл
+ * Kills the process tree: cmd.exe → node → codex.exe. child.kill() would kill only cmd.exe.
+ * /T does not touch foreign processes here (t98): it is called only for our own live process, whose handle Node holds, so the pid cannot go to another process.
+ * A foreign orphan with the same parent pid could only be older than our process, and taskkill /T does not touch those:
+ * probe spikes\t71-find\taskkill-probe.txt, Windows 11 26300.
+ * @param {number} pid @param {(m: string) => void} [log] a line for main.log if taskkill failed while the root is alive
+ * @param {() => boolean} [alive] whether the root is still alive: a non-zero code can be legitimate, if the root exited by itself while taskkill ran
  */
 function killTree(pid, log = () => {}, alive = () => true) {
-  // macOS (t229): taskkill нет, дерево — по снимку ps: члены группы корня (он запущен detached) и его потомки, общий сервер не трогаем.
+  // macOS (t229): there is no taskkill, so the tree comes from a ps snapshot: members of the root's group (it is started detached) and its descendants; the shared server is left alone.
   if (process.platform !== 'win32') {
     return snapshot().then((all) => {
       for (const p of pickTree(all, pid, 0, Date.now() + 1000 * 60 * 60 * 24)) { try { process.kill(p.pid, 'SIGKILL'); } catch {} }
       try { process.kill(pid, 'SIGKILL'); } catch {}
     });
   }
-  // Срок, как у taskkill в exec-worker.js: без него зависший taskkill держал бы остановку опроса и выход программы (t480 б).
-  // Текст taskkill — в кодировке консоли, в журнал не пишем: только код.
+  // A timeout, as for taskkill in exec-worker.js: without it a hung taskkill would block stopping the polling and the program's exit (t480 b).
+  // taskkill's text is in the console encoding and is not written to the journal: only the code.
   return new Promise((resolve) => execFile(TASKKILL, ['/T', '/F', '/PID', String(pid)], { windowsHide: true, timeout: 10000 }, (err) => {
     if (err && alive()) log(`лимиты Codex: taskkill дерева ${pid} — ${/** @type {any} */ (err).killed ? 'не ответил за 10 с' : `код ${/** @type {any} */ (err).code}`}`);
     resolve();
   }));
 }
 
-/** Общий сервер Codex: им пользуются Codex человека — не гасим никогда, даже если он оказался в нашем дереве. */
+/** The shared Codex server: the person's own Codex uses it, so we never kill it, even if it ended up in our tree. */
 const SHARED = /app-server\b.*--managed-daemon|pid-update-loop/i;
 
 /**
- * Что гасить из снимка — чистая функция (t229). root — номер корня, from — время перед spawn, to — выход корня или «сейчас».
- * win32: как было с t118 — ребёнок корня запущен между from и to (±50 мс), дальше не старше родителя.
- * macOS: у вышедшего корня дети переходят к launchd (ppid 1), по ppid их не найти. Корень запущен отдельной группой процессов
- * (detached), поэтому свои — это члены группы root, дети root и их потомки по ppid (кто ушёл в свою группу). Время ps — до секунды и вниз:
- * настоящий старт лежит в [started, started+999], поэтому нижняя граница — from, округлённый вниз до секунды, а не from - 50 мс.
- * Верхняя — to + 50 мс, как на Windows. Чужой процесс с номером корня появится после выхода корня, то есть после to;
- * внутри одной секунды с to его не отличить — на Mac номера выдаются по кругу, повтор за секунды невозможен.
+ * What to kill from a snapshot: a pure function (t229). root - the root pid, from - the time before spawn, to - the root's exit or "now".
+ * win32: as since t118, a child of the root is started between from and to (±50 ms), and further down no older than its parent.
+ * macOS: when the root has exited its children pass to launchd (ppid 1), so they cannot be found by ppid. The root is started in a separate process group
+ * (detached), so ours are the members of root's group, root's children and their descendants by ppid (those that left for their own group). ps time is to the second and rounded down:
+ * the real start lies in [started, started+999], so the lower bound is from rounded down to the second, not from - 50 ms.
+ * The upper bound is to + 50 ms, as on Windows. A foreign process with the root's pid appears after the root exited, that is after to;
+ * within one second of to it cannot be told apart, but on a Mac pids are handed out cyclically, so a repeat within seconds is impossible.
  * @param {{ pid: number, ppid: number, pgid: number, started: number, cmd: string }[]} all
  * @param {number} root @param {number} from @param {number} to @param {NodeJS.Platform} [platform]
  */
@@ -114,32 +114,32 @@ function pickTree(all, root, from, to, platform = process.platform) {
     if (seen.has(p.pid)) continue;
     seen.add(p.pid);
     out.push(p);
-    if (!win && SHARED.test(p.cmd)) continue; // на Mac дети общего сервера — его, не наши
+    if (!win && SHARED.test(p.cmd)) continue; // on a Mac the children of the shared server belong to it, not to us
     for (const c of kids.get(p.pid) || []) if (c.pid !== root && c.started >= p.started) q.push(c);
   }
   return out.filter((p) => !SHARED.test(p.cmd));
 }
 
 /**
- * Погасить то, что осталось от нашего дерева, когда корня уже нет (t118): codex.cmd вышел, а внук (start /b) держит вывод.
- * taskkill /T по номеру вышедшего корня бить нельзя (t98), поэтому дерево — по снимку, по номеру и времени запуска, как в гейте:
- * ребёнок корня — запущен между нашим spawn и выходом корня (позже — это ребёнок чужого процесса, получившего тот же номер);
- * ребёнок остальных — не старше родителя. По имени не ищем. Потомков умершего промежуточного процесса не достать — у них нет живой связи с корнем.
- * Гасится process.kill по номеру сразу после снимка: окно — миллисекунды, тот же допуск, что у гейта.
- * @param {number} root @param {number} from время перед spawn @param {number} to время выхода корня (или сейчас)
- * @returns {Promise<number[]>} погашенные номера
+ * Kill what is left of our tree when the root is already gone (t118): codex.cmd exited, but a grandchild (start /b) holds the output.
+ * taskkill /T must not be aimed at the pid of an exited root (t98), so the tree comes from a snapshot, by pid and start time, as in the gate:
+ * a child of the root was started between our spawn and the root's exit (later, it is a child of a foreign process that received the same pid);
+ * a child of the others is no older than its parent. We never search by name. Descendants of a dead intermediate process cannot be reached, as they have no live link to the root.
+ * We kill with process.kill by pid right after the snapshot: the window is milliseconds, the same tolerance as in the gate.
+ * @param {number} root @param {number} from the time before spawn @param {number} to the root's exit time (or now)
+ * @returns {Promise<number[]>} the killed pids
  */
 async function killOrphans(root, from, to) {
   const out = pickTree(await snapshot(), root, from, to);
   const killed = [];
   for (const p of out) {
-    try { process.kill(p.pid, process.platform === 'win32' ? undefined : 'SIGKILL'); killed.push(p.pid); } catch { /* уже вышел */ }
+    try { process.kill(p.pid, process.platform === 'win32' ? undefined : 'SIGKILL'); killed.push(p.pid); } catch { /* already exited */ }
   }
   return killed;
 }
 
 /**
- * Прочитать лимиты один раз. Не бросает исключений: любая беда — { ok: false, reason, message }.
+ * Read the limits once. Throws no exceptions: any trouble gives { ok: false, reason, message }.
  * @param {{ dataDir: string, env?: NodeJS.ProcessEnv, cwd?: string, timeoutMs?: number, signal?: AbortSignal, log?: (m: string) => void }} o
  * @returns {Promise<ReadResult>}
  */
@@ -149,13 +149,13 @@ function readOnce({ dataDir, env = process.env, cwd, timeoutMs = 30000, signal, 
   /** @type {NodeJS.ProcessEnv} */
   const childEnv = {};
   for (const [k, v] of Object.entries(env)) if (!FOREIGN_ENV.test(k)) childEnv[k] = v;
-  // Своя пустая рабочая папка, как у Орки: в ней нет .codex, и Codex не жалуется на недоверенную папку.
+  // An empty working folder of our own, as in Orca: it has no .codex, so Codex does not complain about an untrusted folder.
   const dir = cwd || path.join(dataDir, 'codex-limits');
   try { fs.mkdirSync(dir, { recursive: true }); } catch {}
 
   return new Promise((resolve) => {
     let child;
-    // Границы времени для поиска внуков, переживших корень (killOrphans).
+    // Time bounds for finding grandchildren that outlived the root (killOrphans).
     const spawnedAt = Date.now();
     let exitedAt = 0;
     try {
@@ -172,7 +172,7 @@ function readOnce({ dataDir, env = process.env, cwd, timeoutMs = 30000, signal, 
     const closedPromise = new Promise((r) => child.once('close', (code) => { closed = true; r(code); }));
     child.once('exit', () => { exitedAt = Date.now(); });
 
-    /** Ответ отдать один раз, потом закрыть процесс: конец stdin, через 5 с — дерево по PID. */
+    /** Deliver the answer once, then close the process: end stdin, after 5 s kill the tree by PID. */
     const finish = async (/** @type {ReadResult} */ result, kill = false) => {
       if (done) return;
       done = true;
@@ -180,13 +180,13 @@ function readOnce({ dataDir, env = process.env, cwd, timeoutMs = 30000, signal, 
       if (signal) signal.removeEventListener('abort', onAbort);
       try { child.stdin.end(); } catch {}
       if (!kill) await Promise.race([closedPromise, new Promise((r) => setTimeout(r, 5000))]);
-      // Только пока корень жив (t98): после 'exit' Node закрывает его хэндл, и номер может достаться чужому процессу,
-      // а 'close' ждёт ещё и внука, который держит вывод (spikes\t71-find\exit-vs-close.txt).
+      // Only while the root is alive (t98): after 'exit' Node closes its handle and the pid may go to a foreign process,
+      // while 'close' also waits for a grandchild that holds the output (spikes\t71-find\exit-vs-close.txt).
       if (!closed && child.pid && child.exitCode === null && child.signalCode === null) {
         await killTree(child.pid, log, () => child.exitCode === null && child.signalCode === null);
         await Promise.race([closedPromise, new Promise((r) => setTimeout(r, 3000))]);
       }
-      // Корень вышел, а вывод всё ещё держат: внук пережил корень (t118).
+      // The root exited but the output is still held: a grandchild outlived the root (t118).
       if (!closed && child.pid) {
         await killOrphans(child.pid, spawnedAt, exitedAt || Date.now());
         await Promise.race([closedPromise, new Promise((r) => setTimeout(r, 3000))]);
@@ -219,7 +219,7 @@ function readOnce({ dataDir, env = process.env, cwd, timeoutMs = 30000, signal, 
         stdout = stdout.slice(i + 1);
         let m;
         try { m = JSON.parse(line); } catch { continue; }
-        // Уведомления (configWarning, account/updated…) идут без id — их пропускаем.
+        // Notifications (configWarning, account/updated…) come without an id, so we skip them.
         if (!m || m.id == null) continue;
         if (m.id === 1) {
           if (m.error) { finish({ ok: false, reason: 'bad_response', message: `initialize: ${m.error.message || JSON.stringify(m.error)}` }); return; }
@@ -235,7 +235,7 @@ function readOnce({ dataDir, env = process.env, cwd, timeoutMs = 30000, signal, 
           const main = r.rateLimits || {};
           const rate = windowsOf(main);
           if (!rate.five_hour && !rate.seven_day && !rate.month) { finish({ ok: false, reason: 'bad_response', message: `в ответе нет окон 5 часов, недели и 30 дней: ${JSON.stringify(r).slice(0, 300)}` }); return; }
-          // Другие лимиты (например Luna Reserve — base_model_inference): показывать ли, решает t54; в файл кладём.
+          // Other limits (for example Luna Reserve, base_model_inference): whether to show them is decided by t54; we put them into the file.
           const extra = {};
           for (const [id, lim] of Object.entries(r.rateLimitsByLimitId || {})) {
             if (id === main.limitId || !lim) continue;
@@ -251,9 +251,9 @@ function readOnce({ dataDir, env = process.env, cwd, timeoutMs = 30000, signal, 
 }
 
 /**
- * Записать итог в <dataDir>\codex-rate-limits.json. При ошибке прежние цифры и их время не стираются.
- * Форма — как у файла лимитов Claude ({ ts, rate_limits }) плюс состояние: строка «Лимиты» читает оба одинаково.
- * Запись через временный файл и переименование: читатель не увидит половину файла.
+ * Write the result into <dataDir>\codex-rate-limits.json. On an error the earlier numbers and their time are kept.
+ * The shape is as in the Claude limits file ({ ts, rate_limits }) plus the state: the "Limits" row reads both the same way.
+ * The write goes through a temporary file and a rename, so a reader never sees half a file.
  * @param {string} dataDir @param {ReadResult} result @param {number} [now]
  */
 function save(dataDir, result, now = Date.now()) {
@@ -274,8 +274,8 @@ function save(dataDir, result, now = Date.now()) {
 }
 
 /**
- * Опрос: сразу и потом раз в intervalMs. Чтения не накладываются: пока идёт одно, следующий тик пропускается.
- * В журнал — только смена состояния, а не каждое чтение.
+ * Polling: at once, then every intervalMs. Reads never overlap: while one runs, the next tick is skipped.
+ * The journal gets only a change of state, not every read.
  * @param {{ dataDir: string, log?: (m: string) => void, intervalMs?: number, env?: NodeJS.ProcessEnv, cwd?: string, timeoutMs?: number }} o
  * @returns {{ stop: () => Promise<void>, readNow: () => Promise<ReadResult | null> }}
  */

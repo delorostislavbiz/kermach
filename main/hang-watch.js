@@ -1,25 +1,25 @@
 // @ts-check
-// Ловушка зависаний главного потока Kermach (t1585, постоянная с t1862): работает всё время, пока открыта программа.
-// Главный поток раз в 200 мс пишет время в общую память и сам меряет, на сколько опоздал его таймер.
-// Опоздал на 300 мс и больше — строка «подвисание главного потока: N мс» в main.log, не чаще раза в минуту
-// (пропущенные за минуту — числом и самым долгим в следующей строке).
-// Поток Worker раз в 250 мс смотрит на время. Главный не отвечает дольше 2 с — поток подключается к нему через inspector
-// (Session.connectToMainThread), снимает профиль до конца паузы и пишет <папка данных>\diag\hang-<время>.cpuprofile и сводку .txt
-// (как kermach diag cpu, diag-cpu.js). Профиль — не чаще раза в 10 минут; в diag\ остаются 30 самых новых файлов.
-// Кто держал поток (t1993): профиль начинается после паузы и одиночный синхронный вызов не видит (d932). Поэтому wrapSync()
-// оборачивает синхронные вызовы главного процесса — fs.*Sync, child_process (spawnSync, execSync, execFileSync и синхронный
-// запуск spawn, fork, exec, execFile), Atomics.wait. Вызов дольше 500 мс — строка «синхронный вызов N мс: имя путь/команда; стек: …».
-// Таймер ловушки увидел разрыв больше 2 с, а обёрнутый вызов его не объясняет — строка «пауза N мс, синхронного вызова не было»
-// с числом и временем обёрнутых вызовов за паузу, процессором и памятью процесса и системы.
-// KERMACH_HANG_WATCH=0 — ловушка и обёртки выключены (для замера её цены).
-// Пауза для пробы — только по переменной KERMACH_HANG_TEST (список «через мс:длина мс»), в обычном запуске её нет.
+// A trap for hangs of Kermach's main thread (t1585, permanent since t1862): it runs the whole time the program is open.
+// Every 200 ms the main thread writes the time into shared memory and measures by how much its own timer was late.
+// If it was late by 300 ms or more, a "main thread hang: N ms" line goes to main.log, no more often than once a minute
+// (the ones skipped within the minute are reported as a count and the longest in the next line).
+// A Worker thread looks at the time every 250 ms. If the main thread does not answer for over 2 s, the worker connects to it through the inspector
+// (Session.connectToMainThread), takes a profile until the pause ends, and writes <data folder>\diag\hang-<time>.cpuprofile and a .txt summary
+// (like kermach diag cpu, diag-cpu.js). A profile is taken no more often than every 10 minutes; diag\ keeps the 30 newest files.
+// Who held the thread (t1993): the profile starts after the pause and does not see a single synchronous call (d932). So wrapSync()
+// wraps the main process's synchronous calls: fs.*Sync, child_process (spawnSync, execSync, execFileSync and the synchronous
+// start of spawn, fork, exec, execFile), Atomics.wait. A call longer than 500 ms gives a line "synchronous call N ms: name path/command; stack: …".
+// If the trap's timer saw a gap over 2 s that no wrapped call explains, a line "pause N ms, no synchronous call" is written
+// with the count and time of wrapped calls during the pause, and the CPU and memory of the process and the system.
+// KERMACH_HANG_WATCH=0 turns the trap and the wrappers off (to measure their cost).
+// A pause for the probe comes only from the variable KERMACH_HANG_TEST (a list of "after ms:length ms"); an ordinary run has none.
 'use strict';
 
 const path = require('path');
 const os = require('os');
 const { performance } = require('perf_hooks');
 
-/** Atomics.wait до обёртки: пауза пробы (hangTestPause) должна остаться в топе профиля сама, без обёртки над ней. */
+/** Atomics.wait from before wrapping: the probe's pause (hangTestPause) must stay at the top of the profile by itself, without a wrapper over it. */
 const ATOMICS_WAIT = Atomics.wait;
 
 const TICK_MS = 200;
@@ -28,10 +28,10 @@ const SHORT_EVERY_MS = 60000;
 const LIMIT_MS = 2000;
 const PROFILE_EVERY_MS = 600000;
 const DIAG_KEEP = 30;
-// Профиль не длиннее 20 с: дольше главный поток Chromium всё равно гасит (d427).
+// A profile no longer than 20 s: Chromium kills a main thread that hangs longer anyway (d427).
 const MAX_PROFILE_MS = 20000;
 
-/** Код потока: строкой, чтобы не зависеть от файла рядом при упаковке. */
+/** The thread's code as a string, so it does not depend on a neighbouring file when packaged. */
 const WORKER = `
 'use strict';
 const { workerData, parentPort } = require('worker_threads');
@@ -112,16 +112,16 @@ setInterval(() => {
 }, 250);
 `;
 
-// ── Кто держал поток (t1993) ──
+// ── Who held the thread (t1993) ──
 const LONG_MS = 500;
-/** Строк о долгих вызовах — не больше 30 в минуту; пропущенные — числом в следующей строке. */
+/** Lines about long calls: no more than 30 per minute; the skipped ones are reported as a count in the next line. */
 const LONG_LINES_PER_MIN = 30;
 const CP_NAMES = ['spawnSync', 'execSync', 'execFileSync', 'spawn', 'fork', 'exec', 'execFile'];
-/** У этих вызовов fs второй аргумент — тоже путь. У остальных он не пишется: у writeFileSync это содержимое файла. */
+/** For these fs calls the second argument is a path too. For the others it is not written: for writeFileSync it is the file content. */
 const FS_TWO_PATHS = new Set(['renameSync', 'copyFileSync', 'linkSync', 'symlinkSync', 'cpSync']);
 const ARG_MAX = 300;
 
-/** Счёт обёрнутых вызовов: всего (цена обёртки в пробе) и за окно таймера ловушки (строка паузы). */
+/** The count of wrapped calls: in total (the wrapper's cost in the probe) and per window of the trap timer (the pause line). */
 const sync = {
   installed: false,
   calls: 0,
@@ -131,12 +131,12 @@ const sync = {
   winMaxName: '',
   /** @type {((m: string) => void) | null} */
   log: null,
-  /** @type {string[]} строки до start(): журнал main.js ещё не подключён */
+  /** @type {string[]} lines before start(): the journal of main.js is not connected yet */
   queue: [],
   minuteFrom: 0,
   minuteLines: 0,
   skipped: 0,
-  /** @type {Map<string, Function>} исходные функции — только для замера цены в пробе */
+  /** @type {Map<string, Function>} the original functions, only for measuring the cost in the probe */
   originals: new Map(),
 };
 let depth = 0;
@@ -151,7 +151,7 @@ function argText(a) {
   return '';
 }
 
-/** Что именно вызвано: путь, команда или срок ожидания. Не пишет ни содержимое файлов, ни input, ни env. @param {string} name @param {IArguments} args */
+/** What exactly was called: a path, a command or a wait timeout. It never writes file content, input or env. @param {string} name @param {IArguments} args */
 function describe(name, args) {
   let s = '';
   if (name === 'Atomics.wait') s = `срок ${args[3] === undefined ? 'без срока' : `${args[3]} мс`}`;
@@ -172,7 +172,7 @@ function syncLog(line) {
   else if (sync.queue.length < 20) sync.queue.push(line);
 }
 
-/** Строка о долгом вызове. Ошибка здесь не должна мешать самому вызову. @param {string} name @param {number} ms @param {IArguments} args @param {Function} w */
+/** A line about a long call. An error here must not interfere with the call itself. @param {string} name @param {number} ms @param {IArguments} args @param {Function} w */
 function longCall(name, ms, args, w) {
   if (reporting) return;
   reporting = true;
@@ -190,7 +190,7 @@ function longCall(name, ms, args, w) {
   } catch {} finally { reporting = false; }
 }
 
-/** Обёртка: время вызова; дольше 500 мс — строка. Вложенный обёрнутый вызов меряет внешний. @param {string} name @param {Function} f */
+/** The wrapper: times the call; longer than 500 ms gives a line. A nested wrapped call is measured by the outer one. @param {string} name @param {Function} f */
 function wrap(name, f) {
   /** @this {any} */
   const w = function () {
@@ -209,7 +209,7 @@ function wrap(name, f) {
       if (ms > LONG_MS) longCall(name, ms, arguments, w);
     }
   };
-  // Свойства исходной функции — на обёртку: realpathSync.native, util.promisify.custom у exec и execFile (неперечислимое).
+  // Properties of the original function are copied to the wrapper: realpathSync.native, util.promisify.custom of exec and execFile (non-enumerable).
   for (const k of Reflect.ownKeys(f)) {
     if (k === 'prototype' || k === 'arguments' || k === 'caller') continue;
     const d = Object.getOwnPropertyDescriptor(f, k);
@@ -220,8 +220,8 @@ function wrap(name, f) {
 }
 
 /**
- * Обернуть синхронные вызовы главного процесса (t1993). Звать как можно раньше: модуль, взявший функцию
- * деструктуризацией до обёртки (exec-worker.js — execFileSync), держит исходную. Повторный вызов ничего не делает.
+ * Wrap the main process's synchronous calls (t1993). Call it as early as possible: a module that took a function
+ * by destructuring before the wrap (exec-worker.js, execFileSync) keeps the original. A repeated call does nothing.
  * @param {NodeJS.ProcessEnv} [env]
  */
 function wrapSync(env = process.env) {
@@ -238,7 +238,7 @@ function wrapSync(env = process.env) {
   put(Atomics, 'wait', 'Atomics.wait');
 }
 
-/** Окно таймера: обёрнутые вызовы с прошлого тика; счёт обнуляется. */
+/** The timer window: wrapped calls since the previous tick; the count is reset. */
 function takeWindow() {
   const w = { calls: sync.winCalls, ms: sync.winMs, max: sync.winMax, name: sync.winMaxName };
   sync.winCalls = 0;
@@ -248,7 +248,7 @@ function takeWindow() {
   return w;
 }
 
-/** Строка паузы, которую обёрнутый вызов не объясняет (больше 500 мс паузы сверх самого долгого вызова).
+/** The pause line for a pause that no wrapped call explains (more than 500 ms of pause beyond the longest call).
  * @param {number} late @param {{ calls: number, ms: number, max: number, name: string }} w @param {number} cpuMs @param {(m: string) => void} log */
 function pauseLine(late, w, cpuMs, log) {
   if (w.max >= late - LONG_MS) return;
@@ -265,7 +265,7 @@ function pauseLine(late, w, cpuMs, log) {
 }
 
 /**
- * Запустить ловушку. Ошибка запуска потока — строка в журнале, программа работает дальше.
+ * Start the trap. A thread start error gives a journal line, and the program keeps working.
  * @param {{ dataDir: string, log: (m: string) => void, env?: NodeJS.ProcessEnv }} o
  */
 function start({ dataDir, log, env = process.env }) {
@@ -292,7 +292,7 @@ function start({ dataDir, log, env = process.env }) {
       const c = process.cpuUsage();
       const cpuMs = Math.round((c.user - cpu.user + c.system - cpu.system) / 1000);
       cpu = c;
-      // Разрыв между тиками — late + TICK_MS; порог тот же, что у потока ловушки: иначе пауза 2,0 с даёт снимок без строки (t2086).
+      // The gap between ticks is late + TICK_MS; the threshold is the same as the trap thread's: otherwise a 2.0 s pause gives a snapshot without a line (t2086).
       if (late + TICK_MS > LIMIT_MS) pauseLine(late, win, cpuMs, log);
       if (late < SHORT_MS) return;
       if (now - lastLine < SHORT_EVERY_MS) { skipped++; skippedMax = Math.max(skippedMax, late); return; }
@@ -318,15 +318,15 @@ function start({ dataDir, log, env = process.env }) {
   }
 }
 
-/** Синхронная пауза — её проба должна найти в топе профиля. Ожидание, а не цикл: как настоящие синхронные fork и fs при запуске,
- * и V8 не встраивает функцию в вызывающую (горячий цикл встраивался — в топе было listOnTimeout).
+/** A synchronous pause that the probe must find at the top of the profile. A wait, not a loop: like the real synchronous fork and fs at startup,
+ * and V8 does not inline the function into its caller (a hot loop was inlined, and listOnTimeout was at the top).
  * @param {number} ms @param {(m: string) => void} log */
 function hangTestPause(ms, log) {
   log(`проба: пауза главного потока ${ms} мс`);
   ATOMICS_WAIT(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
-/** Только для пробы: KERMACH_HANG_TEST="15000:6000,130000:6000". @param {string | undefined} spec @param {(m: string) => void} log */
+/** For the probe only: KERMACH_HANG_TEST="15000:6000,130000:6000". @param {string | undefined} spec @param {(m: string) => void} log */
 function testPauses(spec, log) {
   if (!spec) return;
   for (const part of spec.split(',')) {

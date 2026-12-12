@@ -1,30 +1,30 @@
-// t396: файл Kermach.exe рядом с TERMINALUS.exe и ярлыки на него. Сборщика под Windows нет: app\TERMINALUS.exe — переименованный electron.exe.
-// Запуск: node spikes\t396-rename\exe\make-exe.js dry|apply|verify|rollback
-//   dry      — список действий, ничего не меняет;
-//   apply    — копия TERMINALUS.exe → Kermach.exe, свойства файла (rcedit): FileDescription, ProductName = Kermach, OriginalFilename = Kermach.exe;
-//              рабочий стол: TERMINALUS.lnk — копия в бэкап, новый Kermach.lnk на Kermach.exe, затем старый ярлык убирается;
-//              закреп панели задач: TERMINALUS.lnk копируется в бэкап и перенаправляется на Kermach.exe на месте, имя файла прежнее —
-//              панель задач хранит закреп по имени файла ярлыка (Taskband\Favorites), новый файл в этой папке закрепом не станет, а убранный старый оставит пустой значок;
-//   verify   — свойства Kermach.exe и куда ведут ярлыки;
-//   rollback — ярлыки из бэкапа, Kermach.lnk и Kermach.exe удаляются. Отказывает, пока запущен процесс из Kermach.exe
-//              или пока на Kermach.exe ведут чужие ярлыки на рабочем столе и в папке закрепа (например, Kermach закреплён заново вручную),
-//              или задачи Планировщика из папки \TERMINALUS\ (окно «Автоматизации» переписывает их на exe своего окна).
-// TERMINALUS.exe не удаляется и не меняется: под ним работает демон, к нему привязаны терминалы (TERMINALUS_NODE), задачи Планировщика.
-// Пути: T396_APP (папка с TERMINALUS.exe), T396_DESKTOP, T396_TASKBAR (папки ярлыков), T396_BACKUP. По умолчанию — настоящие.
-// Для копии app папки ярлыков и бэкап (T396_BACKUP) обязательны явно — пробы не трогают ярлыки и бэкап Ростислава. apply и rollback настоящего app — только с T396_CONFIRM=да.
-// rcedit — официальный выпуск electron/rcedit v2.0.0 (tools\gh\rcedit-x64.exe, sha256 3e7801db…): PowerShell свойства exe только читает.
-// Надёжность (t396-fix): рабочий стол на C:, бэкап на D: — renameSync между дисками даёт EXDEV, поэтому между папками только копия со сверкой байтов.
-// state.json пишется до каждого действия, через временный файл и замену; рядом запасной state.prev.json с тем же содержимым.
-// Ярлык возвращается из бэкапа, только если sha256 его копии записан в state.json — значит, копия проверена до того, как трогали исходник.
-// rollback смотрит на настоящие файлы, из бэкапа копирует, а не забирает: прерванный rollback, запущенный снова, доводит дело до конца.
-// T396_FAIL_AT=<шаг> — только для проб на копии: процесс обрывается сразу после этого шага, до записи в state.json.
-// T396_SCHTASKS — только для проб на копии: своя замена schtasks (.js запускается через node), настоящий Планировщик пробы не читают.
-// t432, иконка: node make-exe.js icon dry|apply|verify|rollback — вшить spikes\t432-icon\icon\kermach.ico (sha256 сверяется) в готовый Kermach.exe.
-//   icon apply    — копия Kermach.exe в бэкап (<repo>\backup-icon), rcedit --set-icon на копии рядом, замена Kermach.exe. Отказывает, пока Kermach.exe запущен;
-//   icon rollback — Kermach.exe из бэкапа байт в байт. Отказывает, если Kermach.exe с тех пор пересоздан (не тот sha256) — не подменяет новый файл старым;
-//   icon verify   — все кадры иконки в ресурсах Kermach.exe побайтно как в kermach.ico.
-// Обычный apply вшивает иконку тем же действием, если kermach.ico на месте, а обычный rollback, удалив Kermach.exe, гасит state.json иконки.
-// Бэкап иконки у копии app: T432_BACKUP, иначе папка icon внутри T396_BACKUP; без обоих — отказ, пробы не пишут в настоящий бэкап.
+// t396: a Kermach.exe file next to TERMINALUS.exe, and shortcuts to it. There is no Windows builder: app\TERMINALUS.exe is a renamed electron.exe.
+// Run: node make-exe.js dry|apply|verify|rollback (it was written as spikes\t396-rename\exe\make-exe.js; the paths below still assume that place)
+//   dry      — lists the actions, changes nothing;
+//   apply    — copies TERMINALUS.exe to Kermach.exe and sets the file properties (rcedit): FileDescription, ProductName = Kermach, OriginalFilename = Kermach.exe;
+//              desktop: TERMINALUS.lnk is copied to the backup, a new Kermach.lnk points at Kermach.exe, then the old shortcut is removed;
+//              taskbar pin: TERMINALUS.lnk is copied to the backup and re-pointed at Kermach.exe in place, keeping its file name —
+//              the taskbar stores a pin by the shortcut's file name (Taskband\Favorites), so a new file in this folder would not become a pin, and a removed old one would leave an empty icon;
+//   verify   — the properties of Kermach.exe and where the shortcuts point;
+//   rollback — restores the shortcuts from the backup, deletes Kermach.lnk and Kermach.exe. It refuses while a process of Kermach.exe runs,
+//              or while foreign shortcuts to Kermach.exe exist on the desktop and in the pin folder (for example Kermach was pinned again by hand),
+//              or while Task Scheduler tasks from the \TERMINALUS\ folder exist (the "Automations" window rewrites them to the exe of its own window).
+// TERMINALUS.exe is neither deleted nor changed: the daemon runs under it, the terminals are tied to it (TERMINALUS_NODE), and so are the Task Scheduler tasks.
+// Paths: T396_APP (the folder with TERMINALUS.exe), T396_DESKTOP, T396_TASKBAR (the shortcut folders), T396_BACKUP. By default the real ones.
+// For a copy of app the shortcut folders and the backup (T396_BACKUP) must be given explicitly — the probes do not touch the owner's shortcuts and backup. apply and rollback of the real app need T396_CONFIRM set to the Russian word for "yes".
+// rcedit is the official electron/rcedit v2.0.0 release (tools\gh\rcedit-x64.exe, sha256 3e7801db…): PowerShell only reads the exe properties.
+// Reliability (t396-fix): the desktop is on C:, the backup on D: — renameSync between disks gives EXDEV, so between folders only a copy with a byte comparison is used.
+// state.json is written before every action, through a temporary file and a replace; next to it a spare state.prev.json with the same content.
+// A shortcut is restored from the backup only if the sha256 of its copy is recorded in state.json — so the copy was verified before the original was touched.
+// rollback looks at the real files and copies from the backup rather than taking it away: an interrupted rollback, run again, finishes the job.
+// T396_FAIL_AT=<step> — only for probes on a copy: the process breaks off right after that step, before state.json is written.
+// T396_SCHTASKS — only for probes on a copy: its own replacement of schtasks (a .js is run through node); the probes do not read the real Task Scheduler.
+// t432, icon: node make-exe.js icon dry|apply|verify|rollback — embeds spikes\t432-icon\icon\kermach.ico (sha256 is checked) into a finished Kermach.exe.
+//   icon apply    — a copy of Kermach.exe to the backup (<repo>\backup-t432-icon), rcedit --set-icon on a copy next to it, then Kermach.exe is replaced. Refuses while Kermach.exe runs;
+//   icon rollback — Kermach.exe from the backup, byte for byte. Refuses if Kermach.exe has been recreated since (a different sha256) — it does not replace a new file with an old one;
+//   icon verify   — every icon frame in the resources of Kermach.exe is byte for byte the same as in kermach.ico.
+// A normal apply embeds the icon in the same action if kermach.ico is there, and a normal rollback, after deleting Kermach.exe, retires the icon state.json.
+// The icon backup of a copy of app: T432_BACKUP, else the icon folder inside T396_BACKUP; with neither it refuses, the probes do not write into the real backup.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -69,39 +69,39 @@ const ps = (script) => execFileSync('powershell.exe', ['-NoProfile', '-Execution
 const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
 const same = (a, b) => fs.existsSync(a) && fs.existsSync(b) && fs.readFileSync(a).equals(fs.readFileSync(b));
 const samePath = (a, b) => path.resolve(String(a)).toLowerCase() === path.resolve(String(b)).toLowerCase();
-/** Проба сбоя: оборвать процесс сразу после шага, как при выключении питания — без finally и без записи состояния. */
+/** Failure probe: break the process off right after a step, as in a power cut — no finally and no state write. */
 const point = (name) => { if (FAIL_AT === name) { say(`ПРОБА: обрыв после шага ${name}`); process.exit(3); } };
 
-/** Свойства exe: FileDescription, ProductName, OriginalFilename. */
+/** The exe properties: FileDescription, ProductName, OriginalFilename. */
 const props = (f) => JSON.parse(ps(`$v = (Get-Item -LiteralPath ${q(f)}).VersionInfo; @{ d = $v.FileDescription; p = $v.ProductName; o = $v.OriginalFilename } | ConvertTo-Json -Compress`));
-/** Куда ведёт ярлык. */
+/** Where a shortcut points: target, working folder, icon, description, joined by "|". */
 const target = (lnk) => ps(`$l = (New-Object -ComObject WScript.Shell).CreateShortcut(${q(lnk)}); $l.TargetPath + '|' + $l.WorkingDirectory + '|' + $l.IconLocation + '|' + $l.Description`);
 const leadsTo = (lnk, exe) => fs.existsSync(lnk) && samePath(target(lnk).split('|')[0] || '.', exe);
-/** Создать или перенаправить ярлык на Kermach.exe. */
+/** Creates a shortcut to Kermach.exe, or re-points an existing one. */
 const writeLnk = (lnk) => ps(`$l = (New-Object -ComObject WScript.Shell).CreateShortcut(${q(lnk)}); $l.TargetPath = ${q(NEW)}; $l.WorkingDirectory = ${q(APP)}; `
   + `$l.IconLocation = ${q(`${NEW},0`)}; $l.Description = ${q(`${NAME} — терминалы с Claude Code`)}; $l.Save()`);
-/** Процессы, запущенные из файла f (только чтение списка): номер и демон ли это — у демона в командной строке daemon\daemon.js (src\daemon\client.js). */
+/** Processes started from the file f (the list is only read): the pid and whether it is the daemon — the daemon has daemon\daemon.js in its command line (src\daemon\client.js). */
 const running = (f) => ps(`Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -eq ${q(f)} } | ForEach-Object { [string]$_.ProcessId + '|' + $_.CommandLine }`)
   .split(/\r?\n/).filter(Boolean).map((l) => ({ pid: l.split('|')[0], daemon: /[\\/]daemon[\\/]daemon\.js/i.test(l) }));
-/** Задачи Планировщика из папки \TERMINALUS\, которые запускают exe: имена. null — Планировщик не ответил. Только чтение (/Query). */
+/** Names of the Task Scheduler tasks in the \TERMINALUS\ folder that run the exe. null — the Scheduler did not answer. Read only (/Query). */
 function tasksTo(exe) {
   const [file, argv] = SCHTASKS.endsWith('.js') ? [process.execPath, [SCHTASKS]] : [SCHTASKS || 'schtasks.exe', []];
   let out;
   try { out = execFileSync(file, [...argv, '/Query', '/TN', '\\TERMINALUS\\', '/FO', 'CSV', '/V', '/NH'], { encoding: 'utf8', windowsHide: true, timeout: 20000, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) {
-    return e.status === 1 ? [] : null; // код 1 — папки \TERMINALUS\ нет
+    return e.status === 1 ? [] : null; // code 1 — there is no \TERMINALUS\ folder
   }
-  // Поля как в src\plugins\automations\schedule.js: [1] — имя задачи, [8] — «Выполняемая задача».
+  // The fields as in src\plugins\automations\schedule.js: [1] is the task name, [8] the "Task To Run" column.
   return out.split(/\r?\n/).map((l) => l.trim().replace(/^"|"$/g, '').split('","'))
     .filter((f) => f.length > 8 && /^\\TERMINALUS\\/i.test(f[1]) && f[8].toLowerCase().includes(exe.toLowerCase())).map((f) => f[1]);
 }
-/** Все ярлыки на рабочем столе и в папке закрепа (с подпапками), которые ведут на exe. Один вызов PowerShell на все файлы. */
+/** All shortcuts on the desktop and in the pin folder (with subfolders) that point at the exe. One PowerShell call for all the files. */
 const linksTo = (exe) => ps(`$s = New-Object -ComObject WScript.Shell; `
   + `@(Get-ChildItem -LiteralPath ${q(DESKTOP)} -Filter *.lnk -File -ErrorAction SilentlyContinue) + @(Get-ChildItem -LiteralPath ${q(TASKBAR)} -Filter *.lnk -File -Recurse -ErrorAction SilentlyContinue) `
   + `| Where-Object { $s.CreateShortcut($_.FullName).TargetPath -eq ${q(exe)} } | ForEach-Object { $_.FullName }`).split(/\r?\n/).filter(Boolean);
 
-/** Копия со сверкой байтов, исходник не трогает, между дисками работает. В бэкап — через временный файл и замену в той же папке.
- *  Ярлыки на место (inPlace) пишутся поверх, как раньше: замена файла в папке закрепа — это удаление и создание, как к нему отнесётся панель задач, не проверено.
- *  Оборванная запись поверх не страшна: копия в бэкапе цела, повторный rollback допишет. */
+/** A copy with a byte comparison; the source is not touched, and it works between disks. Into the backup it goes through a temporary file and a replace in the same folder.
+ *  Shortcuts put back in place (inPlace) are written over, as before: replacing a file in the pin folder is a delete and a create, and how the taskbar would take that has not been checked.
+ *  A write over that is cut off does no harm: the copy in the backup is intact and a repeated rollback finishes it. */
 function copyChecked(src, dst, inPlace = false) {
   const tmp = inPlace ? dst : `${dst}.t396tmp`;
   fs.copyFileSync(src, tmp);
@@ -110,13 +110,13 @@ function copyChecked(src, dst, inPlace = false) {
   if (!same(src, dst)) throw new Error(`после замены файл не совпадает с исходником: ${dst}`);
 }
 
-/** Запись состояния: временный файл и замена, затем то же содержимое в запасной state.prev.json. Действие начинается только после обеих записей. */
+/** Writes the state: a temporary file and a replace, then the same content into the spare state.prev.json. An action starts only after both writes. */
 function save(st, files = [STATE, PREV]) {
   const text = JSON.stringify(st, null, 2);
   for (const f of files) { fs.writeFileSync(`${f}.tmp`, text); fs.renameSync(`${f}.tmp`, f); }
 }
 
-/** Прочитать состояние: state.json, при порче — state.prev.json. Оба испорчены — отказ без изменений и что делать руками. */
+/** Reads the state: state.json, or state.prev.json if that is damaged. Both damaged: a refusal with no changes and what to do by hand. */
 function load() {
   if (!fs.existsSync(STATE) && !fs.existsSync(PREV)) fail(`нет ${STATE} — apply не делался или бэкап не тот`);
   for (const f of [STATE, PREV]) {
@@ -132,7 +132,7 @@ function load() {
     + `удалите ${path.join(DESKTOP, `${NAME}.lnk`)} и ${NEW}. TERMINALUS.exe не трогайте.`);
 }
 
-/** Кадры иконки в ресурсах exe: первая группа RT_GROUP_ICON (14) и её RT_ICON (3). Чтение файла и разбор PE, exe не запускается и не держится. */
+/** The icon frames in the exe resources: the first RT_GROUP_ICON group (14) and its RT_ICON entries (3). It reads the file and parses the PE; the exe is neither started nor held. */
 function exeIcons(f) {
   const b = fs.readFileSync(f);
   const pe = b.readUInt32LE(0x3c);
@@ -154,7 +154,7 @@ function exeIcons(f) {
     const n = b.readUInt16LE(o + 12) + b.readUInt16LE(o + 14);
     return Array.from({ length: n }, (_, i) => ({ id: b.readUInt32LE(o + 16 + i * 8), to: b.readUInt32LE(o + 20 + i * 8) }));
   };
-  // Первый язык ресурса: тип → id → данные.
+  // The first language of the resource: type, then id, then data.
   const data = (e) => { let to = e.to; while (to & 0x80000000) to = entries(base + (to & 0x7fffffff))[0].to; return b.subarray(off(b.readUInt32LE(base + to)), off(b.readUInt32LE(base + to)) + b.readUInt32LE(base + to + 4)); };
   const type = (t) => { const e = entries(base).find((x) => x.id === t); return e ? entries(base + (e.to & 0x7fffffff)) : []; };
   const icons = new Map(type(3).map((e) => [e.id, data(e)]));
@@ -163,32 +163,32 @@ function exeIcons(f) {
   const g = data(grp);
   return Array.from({ length: g.readUInt16LE(4) }, (_, i) => ({ size: g[6 + i * 14] || 256, bytes: icons.get(g.readUInt16LE(6 + i * 14 + 12)) || Buffer.alloc(0) }));
 }
-/** Кадры файла .ico: размер и байты картинки. */
+/** The frames of an .ico file: size and image bytes. */
 function icoFrames(f) {
   const b = fs.readFileSync(f);
   return Array.from({ length: b.readUInt16LE(4) }, (_, i) => { const e = 6 + i * 16; return { size: b[e] || 256, bytes: b.subarray(b.readUInt32LE(e + 12), b.readUInt32LE(e + 12) + b.readUInt32LE(e + 8)) }; });
 }
-/** Совпадает ли иконка exe с kermach.ico: столько же кадров и каждый побайтно тот же. */
+/** Whether the exe icon matches kermach.ico: the same number of frames, each byte for byte the same. */
 function iconMatch(f) {
   const have = exeIcons(f);
   const want = icoFrames(ICO);
   const ok = have.length === want.length && want.every((w) => have.some((h) => h.size === w.size && h.bytes.equals(w.bytes)));
   return { ok, text: `кадров в ресурсе ${have.length} (${have.map((h) => h.size).join(', ')})${ok ? ', все побайтно как в kermach.ico' : ''}` };
 }
-/** Состояние icon apply: state.json, при порче — state.prev.json; нет обоих — null. */
+/** The state of icon apply: state.json, or state.prev.json if that is damaged; neither: null. */
 function iconLoad() {
   if (!ICON_BACKUP) return null;
   for (const f of [ICON_STATE, ICON_PREV]) {
-    try { const st = JSON.parse(fs.readFileSync(f, 'utf8')); if (st && st.app && st.beforeSha) return st; } catch { /* следующий */ }
+    try { const st = JSON.parse(fs.readFileSync(f, 'utf8')); if (st && st.app && st.beforeSha) return st; } catch { /* try the next file */ }
   }
   return null;
 }
-/** Погасить состояние иконки: state.json переименовать в архивное имя, запасной убрать. */
+/** Retires the icon state: state.json is renamed to an archive name, the spare one is removed. */
 function iconRetire(why) {
   if (fs.existsSync(ICON_STATE)) fs.renameSync(ICON_STATE, path.join(ICON_BACKUP, `state-${why}-${Date.now()}.json`));
   fs.rmSync(ICON_PREV, { force: true });
 }
-/** Отказ, пока запущен процесс из Kermach.exe: запущенный exe Windows заменить не даст. */
+/** Refuses while a process of Kermach.exe runs: Windows does not let a running exe be replaced. */
 function refuseRunning(action) {
   const procs = running(NEW);
   const daemon = procs.filter((p) => p.daemon).map((p) => p.pid);
@@ -202,7 +202,7 @@ function needIcon() {
   if (!fs.existsSync(RCEDIT) || sha(RCEDIT) !== RCEDIT_SHA) fail(`rcedit не тот или нет: ${RCEDIT}`);
 }
 
-/** Вшить kermach.ico в Kermach.exe: бэкап, rcedit на копии рядом, замена. Из обычного apply — сразу после создания Kermach.exe (fromApply). */
+/** Embeds kermach.ico in Kermach.exe: backup, rcedit on a copy next to it, replace. From a normal apply it runs right after Kermach.exe is created (fromApply). */
 function iconApply(fromApply = false) {
   if (!fromApply && IS_REAL && process.env.T396_CONFIRM !== 'да') fail('настоящий app — нужен T396_CONFIRM=да (слово Ростислава)');
   needIcon();
@@ -236,7 +236,7 @@ function iconApply(fromApply = false) {
   say(`иконка вшита: ${m.text}`);
 }
 
-/** Вернуть Kermach.exe из бэкапа иконки байт в байт. */
+/** Puts Kermach.exe back from the icon backup, byte for byte. */
 function iconRollback() {
   if (IS_REAL && process.env.T396_CONFIRM !== 'да') fail('настоящий app — нужен T396_CONFIRM=да (слово Ростислава)');
   if (!ICON_BACKUP) fail('копия app — папка бэкапа иконки задаётся явно (T432_BACKUP или T396_BACKUP)');
@@ -245,7 +245,7 @@ function iconRollback() {
   if (!samePath(st.app, APP)) fail(`бэкап иконки от другого app: ${st.app}`);
   if (!fs.existsSync(NEW)) fail(`нет ${NEW} — откатывать нечего. Ничего не менял`);
   const now = sha(NEW);
-  // afterSha нет — icon apply оборван; Kermach.exe тогда прежний или уже с иконкой от этого же apply.
+  // No afterSha means icon apply was cut off; Kermach.exe is then the old one, or already has the icon from that same apply.
   if (now !== st.beforeSha && st.afterSha && now !== st.afterSha) fail('Kermach.exe изменён после icon apply (пересоздан обычным apply?) — старой копией не подменяю. '
     + 'Вернуть стандартную иконку: уберите kermach.ico, затем rollback и apply. Ничего не менял');
   if (now !== st.beforeSha) {
@@ -264,7 +264,7 @@ function iconRollback() {
   if (bad) process.exitCode = 1;
 }
 
-/** Строка про иконку в verify. С kermach.ico и state.json иконки — обязательная проверка; без state.json — только сведение. */
+/** The icon line in verify. With kermach.ico and the icon state.json it is a required check; without state.json it is only information. */
 function iconCheck(ok) {
   if (!fs.existsSync(ICO)) { say(`—    иконка: нет ${ICO} — не проверяю`); return; }
   if (!fs.existsSync(NEW)) return;
@@ -334,7 +334,7 @@ function apply() {
     needIcon();
     if (iconLoad()) fail(`в ${ICON_BACKUP} остался state.json иконки от прежнего Kermach.exe — уберите его (Kermach.exe уже нет), потом apply ещё раз`);
   }
-  // app, oldSha и пути пишутся первой записью и дальше не меняются: rollback годится любая версия файла.
+  // app, oldSha and the paths go in the first write and never change: any version of the file will do for rollback.
   const st = { at: new Date().toISOString(), app: APP, desktop: DESKTOP, taskbar: TASKBAR, oldSha: sha(OLD), step: '', done: [] };
   const begin = (step) => { st.step = step; save(st); };
   const end = (step) => { st.done.push(step); st.step = ''; save(st); };
@@ -350,7 +350,7 @@ function apply() {
   fs.renameSync(PART, NEW); point('exe-renamed');
   end('exe');
   say(`Kermach.exe создан: ${JSON.stringify(props(NEW))}`);
-  // Иконка — до ярлыков: Проводник запоминает значок ярлыка, когда впервые его показывает.
+  // The icon goes before the shortcuts: Explorer remembers a shortcut's icon the first time it shows it.
   if (withIcon) iconApply(true);
   else say(`ИКОНКА НЕ ВШИТА: нет ${ICO} — у Kermach.exe стандартная иконка Electron`);
   if (fs.existsSync(desktopOld)) {
@@ -408,7 +408,7 @@ function rollback() {
   if (!samePath(st.app, APP)) fail(`бэкап от другого app: ${st.app}`);
   if (!samePath(st.desktop, DESKTOP)) fail(`рабочий стол при apply был ${st.desktop}, сейчас ${DESKTOP} — запустите с теми же путями (T396_DESKTOP)`);
   if (!samePath(st.taskbar, TASKBAR)) fail(`закреп при apply был ${st.taskbar}, сейчас ${TASKBAR} — запустите с теми же путями (T396_TASKBAR)`);
-  // Копия в бэкапе годится, только если её sha256 записан в состоянии и совпадает: иначе исходник apply не трогал или копия испорчена.
+  // A backup copy is good only if its sha256 is recorded in the state and matches: otherwise apply never touched the original, or the copy is damaged.
   const bakOk = (f, want) => !!want && fs.existsSync(f) && sha(f) === want;
   if (st.desktopBakSha && !bakOk(bakDesktop, st.desktopBakSha)) fail(`копия ярлыка рабочего стола в бэкапе испорчена или пропала: ${bakDesktop} — ничего не менял`);
   if (st.pinBakSha && !bakOk(bakPinned, st.pinBakSha)) fail(`копия ярлыка закрепа в бэкапе испорчена или пропала: ${bakPinned} — ничего не менял`);
@@ -418,7 +418,7 @@ function rollback() {
     + '  Откат удалит Kermach.exe, поэтому сначала: дождитесь, пока агенты закончат, нажмите «Полная остановка» в окне «Проекты» (демон и все вкладки остановятся), потом rollback ещё раз.\n'
     + '  Или не откатывайте: Kermach.exe рабочий.');
   if (procs.length) fail(`запущены процессы из Kermach.exe: ${procs.map((p) => p.pid).join(', ')} — закройте окна программы (демон из TERMINALUS.exe не мешает). Ничего не менял`);
-  // Свои ярлыки — Kermach.lnk на рабочем столе (его удаляем) и закреп, если есть его копия. Остальные ярлыки на Kermach.exe останутся без цели.
+  // Its own shortcuts are Kermach.lnk on the desktop (deleted) and the pin, if its copy exists. Any other shortcut to Kermach.exe would be left without a target.
   const own = [desktopNew, ...(st.pinBakSha ? [pinned] : [])];
   const foreign = fs.existsSync(NEW) ? linksTo(NEW).filter((f) => !own.some((o) => samePath(o, f))) : [];
   if (foreign.length) fail(`на Kermach.exe ведут ярлыки, которые apply не делал (закреплено заново вручную?): ${foreign.join(', ')} — `
@@ -427,7 +427,7 @@ function rollback() {
   if (tasks === null) fail('Планировщик не ответил на schtasks /Query — не могу проверить, ведут ли задачи на Kermach.exe. Ничего не менял, запустите rollback ещё раз');
   if (tasks.length) fail(`на Kermach.exe ведут задачи Планировщика: ${tasks.join(', ')} — их переписало окно «Автоматизации». `
     + `Запустите ${OLD} и откройте «Автоматизации»: окно само перепишет задачи на свой exe. Закройте окна и запустите rollback ещё раз. Ничего не менял`);
-  // Сначала вернуть рабочие старые ярлыки, потом убирать новый ярлык и Kermach.exe.
+  // First put the old working shortcuts back, then remove the new shortcut and Kermach.exe.
   if (st.pinBakSha && !same(bakPinned, pinned)) { copyChecked(bakPinned, pinned, true); say(`закреп: TERMINALUS.lnk из бэкапа → ${target(pinned)}`); }
   point('pin-restored');
   if (st.desktopBakSha && !same(bakDesktop, desktopOld)) { copyChecked(bakDesktop, desktopOld, true); say(`рабочий стол: TERMINALUS.lnk из бэкапа → ${target(desktopOld)}`); }
@@ -449,7 +449,7 @@ function rollback() {
   if (!bad) {
     if (fs.existsSync(STATE)) fs.renameSync(STATE, path.join(BACKUP, `state-rolled-back-${Date.now()}.json`));
     fs.rmSync(PREV, { force: true });
-    // Kermach.exe удалён — бэкап иконки относится к файлу, которого нет; следующий apply сделает новый.
+    // Kermach.exe is deleted, so the icon backup belongs to a file that is gone; the next apply makes a new one.
     if (iconLoad()) { iconRetire('exe-removed'); say('state.json иконки погашен: Kermach.exe удалён'); }
   }
   say(`ИТОГ: ${bad ? `НЕТ — не прошло ${bad}` : 'всё вернулось'}`);

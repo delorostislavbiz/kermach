@@ -1,14 +1,14 @@
 // @ts-check
-// «Новый проект» в окне «Проекты» (t1174, ГИТ-устройство.md раздел (г), этап 10): варианты и файлы заготовки.
-// Тексты — из агента ~\.claude\agents\project-setup.md, только чтение: разделы «## Пресет: <имя>», строка «Описание:»,
-// блоки «Файл: <путь>» и содержимое между строками ~~~~. Файлы пишет сама программа, агент не запускается.
-// Нет файла или в нём нет пресетов — четыре варианта без файлов, только папка.
-// Чистые функции и запись на диск — без electron: их зовут projects-window.js и проба spikes\t1174-git10.
+// "New project" in the Projects window (t1174, section (g) of the git-design doc, stage 10): the variants and the starter files.
+// The texts come from the agent ~\.claude\agents\project-setup.md, read only: the sections "## Preset: <name>" (in Russian in the file), the description line,
+// the file blocks "File: <path>" (also in Russian) and the content between the ~~~~ lines. The program writes the files itself; the agent is not started.
+// If there is no file or it has no presets, there are four variants without files, only a folder.
+// The pure functions and the disk writes need no electron: projects-window.js and the probe spikes\t1174-git10 call them.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-/** Вид варианта в окне: значок из icons.js, цвет плитки, галочка «Вести историю» по умолчанию. Имя — как в «## Пресет:». */
+/** The look of a variant in the window: the icon from icons.js, the tile colour, the default state of the "keep history" checkbox. The name is as in the "## Preset:" heading. */
 const LOOK = {
   'Сайт': { icon: 'globe', color: '#2E8BEA', git: true },
   'Интернет-магазин': { icon: 'cart', color: '#E0B020', git: true },
@@ -16,7 +16,7 @@ const LOOK = {
   'Программа': { icon: 'code', color: '#8B5CF6', git: true },
 };
 
-/** Описания на случай, когда файла заготовок нет: те же строки «Описание:», что в project-setup.md на 20.10. */
+/** Descriptions for when the starter file is absent: the same "Description:" lines as in project-setup.md of 20.10. */
 const FALLBACK = [
   ['Сайт', 'сайт для клиента — WordPress или другой движок, от ТЗ до сдачи'],
   ['Интернет-магазин', 'интернет-магазин для клиента — WooCommerce или другой движок, товары, оплата, доставка'],
@@ -29,15 +29,15 @@ const FALLBACK = [
  * @typedef {{ name: string, desc: string, icon: string, color: string, git: boolean, files: PresetFile[] }} Preset
  */
 
-/** Файл заготовок агента project-setup: CLAUDE_CONFIG_DIR/agents, если задана (как agents.js named, t1193, d386). @returns {string} */
+/** The starter file of the project-setup agent: CLAUDE_CONFIG_DIR/agents if set (like named in agents.js, t1193, d386). @returns {string} */
 function presetFile() {
   const home = process.env.CLAUDE_CONFIG_DIR ? path.resolve(process.env.CLAUDE_CONFIG_DIR) : path.join(os.homedir(), '.claude');
   return path.join(home, 'agents', 'project-setup.md');
 }
 
 /**
- * Разбор project-setup.md. Чистая функция. Содержимое файла — строки между ~~~~ без самих ~~~~, в конце перевод строки.
- * Путь с «..» или абсолютный пропускается: заготовка пишет только внутрь папки проекта.
+ * Parses project-setup.md. A pure function. A file's content is the lines between ~~~~ without the ~~~~ themselves, with a newline at the end.
+ * A path with ".." or an absolute one is skipped: the starter writes only inside the project folder.
  * @param {string} md @returns {Preset[]}
  */
 function parse(md) {
@@ -72,14 +72,14 @@ function parse(md) {
   return out;
 }
 
-/** Путь внутри папки проекта: не абсолютный, без «..». @param {string} p */
+/** A path inside the project folder: not absolute, without "..". @param {string} p */
 function safeRel(p) {
   if (!p || path.isAbsolute(p) || /^[a-zA-Z]:/.test(p)) return false;
   return !p.split(/[\\/]/).some((s) => s === '..');
 }
 
 /**
- * Варианты для окна. Файла нет или пресетов в нём нет — четыре варианта без файлов.
+ * The variants for the window. If there is no file or no presets in it, four variants without files.
  * @param {string} [file] @returns {{ presets: Preset[], fromFile: boolean }}
  */
 function list(file = presetFile()) {
@@ -90,7 +90,7 @@ function list(file = presetFile()) {
   return { presets: FALLBACK.map(([name, desc]) => ({ name, desc, ...LOOK[/** @type {keyof typeof LOOK} */ (name)], files: [] })), fromFile: false };
 }
 
-/** Папка, где по умолчанию лежат новые проекты: настройка «projectsBase», если папка есть, иначе домашняя (t1265). */
+/** The folder where new projects go by default: the setting projectsBase if the folder exists, otherwise the home folder (t1265). */
 function defaultBase() {
   const b = require('./settings').get().projectsBase;
   if (b) { try { if (fs.statSync(b).isDirectory()) return b; } catch {} }
@@ -98,7 +98,7 @@ function defaultBase() {
 }
 
 /**
- * Название годится как имя папки. Ответ — код ошибки или ''. Чистая функция.
+ * Whether the name is fine as a folder name. The reply is an error code or ''. A pure function.
  * @param {string} name @returns {'' | 'empty' | 'chars' | 'long'}
  */
 function checkName(name) {
@@ -111,7 +111,7 @@ function checkName(name) {
 }
 
 /**
- * Папка для нового проекта: путь полный; нет — годится; есть и пустая — годится; есть файл или непустая папка — занята.
+ * The folder for a new project: the path is full; if it does not exist, it is fine; if it exists and is empty, fine; if it is a file or a non-empty folder, it is taken.
  * @param {string} dir @returns {'' | 'relative' | 'busy'}
  */
 function checkDir(dir) {
@@ -124,7 +124,7 @@ function checkDir(dir) {
 }
 
 /**
- * Создаёт папку и файлы заготовки. Файл уже есть — не трогается (как у агента project-setup).
+ * Creates the folder and the starter files. An existing file is left alone (as in the project-setup agent).
  * @param {string} dir @param {Preset} preset @returns {{ made: string[], kept: string[] }}
  */
 function write(dir, preset) {

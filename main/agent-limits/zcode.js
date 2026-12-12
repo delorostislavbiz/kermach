@@ -1,26 +1,26 @@
 // @ts-check
-// Лимиты ZCode (GLM Coding Plan, t1738): GET https://api.z.ai/api/monitor/usage/quota/limit с «Authorization: Bearer <ключ Z.ai>»,
-// для китайского BigModel — тот же путь на https://open.bigmodel.cn. Вид ответа — CodexBar docs/zai.md (08.11.2026):
+// ZCode limits (GLM Coding Plan, t1738): GET https://api.z.ai/api/monitor/usage/quota/limit with "Authorization: Bearer <Z.ai key>",
+// for the Chinese BigModel the same path on https://open.bigmodel.cn. Reply shape from CodexBar docs/zai.md (08.11.2026):
 //   { data: { limits: [{ type: TOKENS_LIMIT | CREDIT_LIMIT | TIME_LIMIT, unit, number, percentage, usage, currentValue, remaining,
-//   nextResetTime (мс) }], planName } }. Окна плана — TOKENS_LIMIT и CREDIT_LIMIT; TIME_LIMIT — лимит MCP, в строку не идёт.
-// Где ZCode хранит ключ (проверено 08.11.2026 по именам полей, без значений): ~\.zcode\v2\config.json,
-//   provider["builtin:zai-coding-plan"].options.apiKey (адрес api.z.ai) и provider["builtin:bigmodel-coding-plan"] (open.bigmodel.cn).
-//   Ключи *-start-plan ходят на zcode.z.ai/api/v1/zcode-plan — их лимит этим адресом не читается, их не берём.
-// Файл только читаем. o.baseUrl и o.home — только для пробы spikes\t1738-droid-cc-zcode; index.js их не передаёт.
+//   nextResetTime (ms) }], planName } }. The plan windows are TOKENS_LIMIT and CREDIT_LIMIT; TIME_LIMIT is the MCP limit and gets no row.
+// Where ZCode keeps the key (checked 08.11.2026 by field names, without values): ~\.zcode\v2\config.json,
+//   provider["builtin:zai-coding-plan"].options.apiKey (address api.z.ai) and provider["builtin:bigmodel-coding-plan"] (open.bigmodel.cn).
+//   Keys of *-start-plan go to zcode.z.ai/api/v1/zcode-plan; their limit cannot be read at this address, so we skip them.
+// The file is only read. o.baseUrl and o.home are only for the probe spikes\t1738-droid-cc-zcode; index.js does not pass them.
 'use strict';
 
 const fs = require('fs');
 const path = require('path');
 const { findProgram } = require('../find-program');
 
-/** Поставщики в config.json ZCode и их серверы — по порядку предпочтения. */
+/** Providers in ZCode's config.json and their servers, in order of preference. */
 const PLANS = [['builtin:zai-coding-plan', 'https://api.z.ai'], ['builtin:bigmodel-coding-plan', 'https://open.bigmodel.cn']];
 const UNIT_MIN = /** @type {Record<string, number>} */ ({ minute: 1, minutes: 1, hour: 60, hours: 60, day: 1440, days: 1440, week: 10080, weeks: 10080, month: 43200, months: 43200 });
 
 /** @param {any} v */
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v.trim()) ? Number(v) : null);
 
-/** Длина окна в минутах, если единица — слово (HOUR, DAY…). Числовые коды единиц не описаны — null. @param {any} l */
+/** The window length in minutes when the unit is a word (HOUR, DAY…). Numeric unit codes are not documented, so null. @param {any} l */
 function minutesOf(l) {
   const u = typeof l.unit === 'string' ? UNIT_MIN[l.unit.toLowerCase()] : undefined;
   const n = num(l.number);
@@ -28,9 +28,9 @@ function minutesOf(l) {
 }
 
 /**
- * Окна из ответа quota/limit. Чистая функция — её гоняет проба.
- * Имя окна: по длине (до 6 часов — five_hour, до 8 дней — seven_day, дальше — month); длина неизвестна — по времени сброса:
- * ближайшее — five_hour, следующее — seven_day (у плана 5 часов и неделя, итог.md f50).
+ * Windows from the quota/limit reply. A pure function, run by the probe.
+ * The window name goes by length (up to 6 hours five_hour, up to 8 days seven_day, longer month); if the length is unknown, by reset time:
+ * the nearest is five_hour, the next is seven_day (the plan has 5 hours and a week, the summary file of f50).
  * @param {any} j
  * @returns {{ name: string, used_percentage: number, resets_at: number | null }[]}
  */
@@ -65,7 +65,7 @@ function parse(j) {
   return out;
 }
 
-/** Ключ плана из config.json ZCode. Не бросает. @param {string} home @returns {{ key: string, base: string } | null | 'no_file'} */
+/** The plan key from ZCode's config.json. Does not throw. @param {string} home @returns {{ key: string, base: string } | null | 'no_file'} */
 function keyOf(home) {
   let j;
   try { j = JSON.parse(fs.readFileSync(path.join(home, '.zcode', 'v2', 'config.json'), 'utf8')); } catch { return 'no_file'; }
@@ -78,7 +78,7 @@ function keyOf(home) {
 }
 
 /**
- * GET JSON со сроком. Не бросает. В итоге нет ни ключа, ни тела ответа — только код и разобранный JSON.
+ * GET JSON with a timeout. Does not throw. The result holds neither the key nor the response body, only the status code and the parsed JSON.
  * @param {string} url @param {string} key @param {number} timeoutMs @param {AbortSignal} [signal]
  * @returns {Promise<{ http: number, json?: any, error?: string, timedOut?: boolean, stopped?: boolean }>}
  */

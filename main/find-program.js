@@ -1,15 +1,15 @@
 // @ts-check
-// Где лежит программа (claude, codex) — одна функция на вкладки (terminals.js) и лимиты Codex (codex-limits.js, t71).
-// Две копии могли разъехаться: вкладка Codex открылась бы, а лимиты сказали бы «не установлен».
+// Where a program (claude, codex) lives: one function for the tabs (terminals.js) and the Codex limits (codex-limits.js, t71).
+// Two copies could drift apart: the Codex tab would open while the limits said "not installed".
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-// Где ещё искать вне Windows, кроме PATH (t222-Б): Homebrew на Apple Silicon и Intel.
+// Where else to look outside Windows besides PATH (t222-B): Homebrew on Apple Silicon and Intel.
 const { UNIX_EXTRA } = require('./os-rules');
 
 /**
- * cmd.exe: ComSpec, а без него — полным путём из SystemRoot (t1276). Короткое имя Windows ищет и в текущей папке:
- * cmd.exe, подложенный в папку проекта, запустился бы вместо настоящего.
+ * cmd.exe: ComSpec, and without it the full path from SystemRoot (t1276). Windows also looks for a short name in the current folder:
+ * a cmd.exe planted in the project folder would run instead of the real one.
  * @param {NodeJS.ProcessEnv} [env]
  */
 function cmdExe(env = process.env) {
@@ -20,9 +20,9 @@ function cmdExe(env = process.env) {
 let gitFound = null;
 
 /**
- * git полным путём, один раз на процесс (t1280): execFile('git') с cwd проекта на Windows запустил бы git.exe или git.cmd из папки проекта.
- * Не нашёлся — не короткое имя (t1281): у человека без Git оно тоже нашло бы подделку в папке проекта. Путь внутри файла
- * программы существовать не может — запуск падает с ENOENT, как прежде без Git. Ненайденный не запоминается: поставят Git — найдётся.
+ * git by full path, once per process (t1280): execFile('git') with the project's cwd on Windows would run a git.exe or git.cmd from the project folder.
+ * If not found, not the short name either (t1281): for a person without Git it would also find a fake in the project folder. A path inside the
+ * program's own file cannot exist, so the launch fails with ENOENT, as before without Git. A miss is not remembered: once Git is installed, it will be found.
  * @returns {{ file: string, pre: string[] }}
  */
 function gitExe() {
@@ -31,7 +31,7 @@ function gitExe() {
 }
 
 /**
- * Для execFile: короткое 'git' — полным путём (gitExe), остальное как есть.
+ * For execFile: the short 'git' becomes the full path (gitExe), everything else stays as it is.
  * @param {string} file @param {string[]} args @returns {[string, string[]]}
  */
 function fullGit(file, args) {
@@ -41,16 +41,16 @@ function fullGit(file, args) {
 }
 
 /**
- * Сначала <имя>.exe, потом <имя>.cmd (установка через npm — её запускает cmd.exe).
- * Ищется в PATH, потом в ~\.local\bin (родная сборка Claude Code) и %APPDATA%\npm.
- * Окружение — параметром: проверка лимитов подменяет PATH, USERPROFILE и APPDATA, чтобы убрать настоящий Codex из поиска.
- * Вне Windows (t222-Б) — файл <имя> без расширения, исполняемый, в PATH, потом в ~/.local/bin, /opt/homebrew/bin, /usr/local/bin.
- * @param {string} name @param {NodeJS.ProcessEnv} [env] @param {string} [platform] система; параметр — для проверки ветки macOS на Windows
+ * First <name>.exe, then <name>.cmd (an npm install, which cmd.exe runs).
+ * It is searched in PATH, then in ~\.local\bin (the native Claude Code build) and %APPDATA%\npm.
+ * The environment is a parameter: the limits probe replaces PATH, USERPROFILE and APPDATA to remove the real Codex from the search.
+ * Outside Windows (t222-B) it is a file <name> with no extension, executable, in PATH, then in ~/.local/bin, /opt/homebrew/bin, /usr/local/bin.
+ * @param {string} name @param {NodeJS.ProcessEnv} [env] @param {string} [platform] the system; the parameter lets a probe test the macOS branch on Windows
  * @returns {{ file: string, pre: string[] } | null}
  */
 function findProgram(name, env = process.env, platform = process.platform) {
   if (platform !== 'win32') return findUnix(name, env);
-  // Копия окружения — простой объект: ключ PATH в нём может быть записан как Path.
+  // The environment copy is a plain object: the PATH key in it may be spelled Path.
   const dirs = (env.PATH || env.Path || '').split(path.delimiter).filter(Boolean);
   dirs.push(path.join(env.USERPROFILE || os.homedir(), '.local', 'bin'));
   if (env.APPDATA) dirs.push(path.join(env.APPDATA, 'npm'));
@@ -66,9 +66,9 @@ function findProgram(name, env = process.env, platform = process.platform) {
 }
 
 /**
- * Поиск сразу многих программ без блокировки главного процесса (t204): каждая папка PATH читается один раз (fs.promises.readdir),
- * имена сверяются по индексу — 50 асинхронных чтений вместо 22 имён × 50 папок × 2 расширения проверок существования.
- * Результат каждого имени тот же, что у findProgram: .exe по порядку папок, потом .cmd. Вне Windows — синхронный findUnix (папок мало).
+ * Searching for many programs at once without blocking the main process (t204): each PATH folder is read once (fs.promises.readdir),
+ * and names are matched against an index: 50 asynchronous reads instead of 22 names x 50 folders x 2 extensions of existence checks.
+ * The result for each name is the same as findProgram's: .exe in folder order, then .cmd. Outside Windows it is the synchronous findUnix (there are few folders).
  * @param {string[]} names @param {NodeJS.ProcessEnv} [env] @param {string} [platform]
  * @returns {Promise<Map<string, { file: string, pre: string[] } | null>>}
  */
@@ -79,7 +79,7 @@ async function findProgramsAsync(names, env = process.env, platform = process.pl
   const dirs = (env.PATH || env.Path || '').split(path.delimiter).filter(Boolean);
   dirs.push(path.join(env.USERPROFILE || os.homedir(), '.local', 'bin'));
   if (env.APPDATA) dirs.push(path.join(env.APPDATA, 'npm'));
-  // Имена файлов в нижнем регистре: existsSync на Windows не различает регистр.
+  // File names in lower case: existsSync on Windows is case-insensitive.
   const seen = await Promise.all(dirs.map((d) => fs.promises.readdir(d).then((l) => new Set(l.map((x) => x.toLowerCase())), () => new Set())));
   for (const name of names) {
     const low = name.toLowerCase();
@@ -95,7 +95,7 @@ async function findProgramsAsync(names, env = process.env, platform = process.pl
   return out;
 }
 
-/** Вне Windows: разделитель PATH — двоеточие; папка, а не файл, и файл без права запуска — не программа. @param {string} name @param {NodeJS.ProcessEnv} env */
+/** Outside Windows: the PATH separator is a colon; a folder rather than a file, and a file without the execute permission, are not a program. @param {string} name @param {NodeJS.ProcessEnv} env */
 function findUnix(name, env) {
   const dirs = (env.PATH || '').split(':').filter(Boolean);
   dirs.push(path.join(env.HOME || os.homedir(), '.local', 'bin'), ...UNIX_EXTRA);
@@ -111,11 +111,11 @@ function findUnix(name, env) {
 }
 
 /**
- * Хвост сообщения «не найден» — что искали. Windows: «нет claude.exe и claude.cmd в PATH», как было до t222-Б.
+ * The tail of a "not found" message: what was searched for. On Windows it says there is no claude.exe and claude.cmd in PATH, as before t222-B.
  * @param {string[]} names @param {string} [platform]
  */
 function notFound(names, platform = process.platform) {
-  // require здесь (t258): find-program грузится рано, а i18n при вызове тянет settings и plugins.
+  // require is here (t258): find-program loads early, while i18n pulls in settings and plugins when called.
   const i18n = require('./i18n');
   if (platform === 'win32') return i18n.t('find.notWin', 'нет {list} в PATH', { list: names.map((c) => `${c}.exe и ${c}.cmd`).join(', ') });
   return i18n.t('find.notUnix', 'нет {list} в PATH, ~/.local/bin, {extra}', { list: names.join(', '), extra: UNIX_EXTRA.join(', ') });

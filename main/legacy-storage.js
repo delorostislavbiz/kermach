@@ -1,10 +1,10 @@
 // @ts-check
-// Перенос localStorage окна из file:// в kermach-app:// (t1409). С t1404 окно — другой источник (origin), его localStorage пуст:
-// сбрасывались ширина правой панели, свёрнутая панель, вкладка плагина, фильтры. Старые значения лежат в хранилище источника file://
-// той же сессии. Главный процесс один раз за установку открывает скрытое окно на file://, снимает localStorage и отдаёт его окну проекта.
-// Окно применяет снимок в preload.cjs до первого скрипта страницы, ставит метку kermach.legacy и шлёт storage:legacy-done —
-// тогда главный процесс пишет файл legacy-storage.done в папку данных и больше окно не открывает.
-// Снимок не снят (3 с без ответа, ошибка) — окну приходит null: ничего не копируется, метки нет, следующее открытие пробует снова.
+// Moving a window's localStorage from file:// to kermach-app:// (t1409). Since t1404 the window is a different origin and its localStorage is empty:
+// the right panel's width, the collapsed panel, the plugin tab and the filters were reset. The old values sit in the storage of the file:// origin
+// of the same session. Once per installation the main process opens a hidden window on file://, takes the localStorage snapshot and hands it to the project window.
+// The window applies the snapshot in preload.cjs before the page's first script, sets the mark kermach.legacy and sends storage:legacy-done;
+// then the main process writes the file legacy-storage.done into the data folder and never opens that window again.
+// If the snapshot was not taken (3 s without an answer, an error), the window receives null: nothing is copied, there is no mark, and the next opening tries again.
 const { BrowserWindow, ipcMain } = require('electron');
 const fs = require('fs');
 const path = require('path');
@@ -12,16 +12,16 @@ const sender = require('./sender');
 
 /** @type {{ dataDir: string, log: (m: string) => void } | null} */
 let ctx = null;
-/** Снимок {ключ: значение}; null — не снят. @type {Record<string,string> | null} */
+/** A snapshot {key: value}; null means it was not taken. @type {Record<string,string> | null} */
 let ready = null;
-/** Идёт снятие. @type {Promise<void> | null} */
+/** A snapshot is being taken. @type {Promise<void> | null} */
 let pending = null;
 
 const doneFile = () => (ctx ? path.join(ctx.dataDir, 'legacy-storage.done') : '');
 const isDone = () => { try { return !!ctx && fs.existsSync(doneFile()); } catch { return false; } };
 const say = (/** @type {string} */ m) => { if (ctx) ctx.log(m); };
 
-/** Снимает localStorage file:// скрытым окном. Ошибка или 3 с без ответа — ready остаётся null. @returns {Promise<void>} */
+/** Takes the file:// localStorage with a hidden window. An error or 3 s without an answer leaves ready null. @returns {Promise<void>} */
 function snapshot() {
   return new Promise((resolve) => {
     let done = false;
@@ -49,7 +49,7 @@ function snapshot() {
   });
 }
 
-/** Готов ли снимок для окна: уже перенесено — сразу, иначе после снятия (не чаще одного снятия за раз). @returns {Promise<void>} */
+/** Whether the snapshot is ready for the window: if already moved, at once; otherwise after taking it (never more than one snapshot at a time). @returns {Promise<void>} */
 function take() {
   if (isDone() || ready) return Promise.resolve();
   if (!pending) pending = snapshot().finally(() => { pending = null; });

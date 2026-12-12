@@ -1,44 +1,44 @@
 // @ts-check
-// Telegram (фаза f23, t1496–t1498): сообщение о вставшей карте доходит, когда человек не у ноутбука, и на него можно ответить с телефона.
-// Бот и группа — свои у каждого пользователя (Ростислав 31.10): нашего бота и группы в программе нет.
-// t1496 — раздел «Telegram» в «Настройках»: токен бота хранится зашифрованным DPAPI («текущий пользователь Windows»), как ключ «Кредиты API»;
-//   открытый токен — только в памяти главного процесса. В settings.json, журналах и папке данных строки токена нет:
-//   токен стоит в адресе запроса (/bot<токен>/метод), поэтому каждая строка ошибки перед журналом и окном проходит scrub().
-//   Группа и владелец (аккаунт, чьи ответы принимаются) — по сообщению с одноразовым кодом из «Настроек» (t1527): его чат — группа, его автор — владелец.
-//   Код из 6 цифр — новый после каждого сохранения токена и по кнопке, живёт до успешной проверки. Личка боту и сообщения без кода владельца не назначают:
-//   иначе посторонний, нашедший бота и написавший первым, стал бы владельцем и отвечал бы в карты за человека.
-// t1497 — send(): в каждом сообщении — название проекта (прожарка 31.10). Минуты до дубля — dupMin, ими пользуется «Роадмап».
-// t1498 — ответ reply на сообщение о карте: только от владельца, только ответом (без reply бот переспрашивает), вопрос «необратимое / прод» —
-//   «подтвердите в Kermach». Опрос getUpdates — только пока есть сообщения, которые ждут ответа, и окно проекта их слушает.
-// t2176 — вопрос карты человеку: в Telegram уходит блок «### Для человека» (askOf) целиком, варианты — кнопками; ответ — кнопкой, цифрой reply
-//   или просто цифрой, если ждёт один вопрос. Блока нет — короткое «откройте Kermach». Сообщения «встала» и автоматизаций (notice) — как раньше.
-// Файл — telegram.json папки данных, отдельно от settings.json (тот рассылается окнам целиком). Один offset getUpdates на всё: и «Проверить», и опрос.
-// Адрес API подменяется переменной KERMACH_TG_API (проба с подставным сервером), интервал опроса — KERMACH_TG_POLL_MS.
-// Electron здесь не нужен: модуль работает под обычным node (проба spikes\t1496-telegram).
+// Telegram (phase f23, t1496-t1498): a message about a stalled card reaches the person when he is away from the laptop, and he can answer it from a phone.
+// The bot and the group are each user's own (Rostislav, 31.10): the program has no bot or group of ours.
+// t1496 is the Telegram section in Settings: the bot token is stored encrypted with DPAPI ("current Windows user"), like the "API credits" key;
+//   the plain token lives only in the main process's memory. There is no token string in settings.json, the journals or the data folder:
+//   the token stands in the request address (/bot<token>/method), so every error line passes through scrub() before the journal and the window.
+//   The group and the owner (the account whose answers are accepted) come from a message with a one-time code from Settings (t1527): its chat is the group, its author is the owner.
+//   The code has 6 digits, is new after every token save and on a button, and lives until a successful check. A private message to the bot and messages without the code do not assign an owner:
+//   otherwise a stranger who found the bot and wrote first would become the owner and answer cards in the person's place.
+// t1497 is send(): every message carries the project name (the roasting of 31.10). The minutes before a duplicate are dupMin, used by the Roadmap plugin.
+// t1498 is a reply to a card message: only from the owner, and only as a reply (without reply the bot asks again); an "irreversible / prod" question gets
+//   "confirm in Kermach". getUpdates polling runs only while there are messages waiting for an answer and a project window listens for them.
+// t2176 is a card's question to the person: the whole "### For the human" block (askOf) goes to Telegram, with the options as buttons; the answer is a button, a digit as a reply,
+//   or just a digit if one question is waiting. With no block, a short "open Kermach". The "stalled" and automation messages (notice) are as before.
+// The file is telegram.json in the data folder, separate from settings.json (which is broadcast to windows whole). There is one getUpdates offset for everything: both "Check" and polling.
+// The API address is replaced by the variable KERMACH_TG_API (a probe with a fake server), and the polling interval by KERMACH_TG_POLL_MS.
+// Electron is not needed here: the module works under plain node (probe spikes\t1496-telegram).
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
 const https = require('https');
 const { execFile } = require('child_process');
 
-/** Минуты до дубля по умолчанию (карта t1496). */
+/** The default minutes before a duplicate (card t1496). */
 const DUP_DEF = 15;
 const DUP_MAX = 1440;
-/** Сколько ждать ответа API, мс. */
+/** How long to wait for an API answer, ms. */
 const API_WAIT = 20000;
-/** Сколько помнить отправленные сообщения, ждущие ответа: дольше ответ из Telegram уже не принимается. */
+/** How long to remember the sent messages that wait for an answer: after that an answer from Telegram is no longer accepted. */
 const SENT_KEEP_MS = 3 * 24 * 3600 * 1000;
 const SENT_MAX = 200;
 
 /** @type {(m: string) => void} */
 let log = () => {};
 let file = '';
-/** Открытый токен в памяти; '' — ещё не расшифрован или его нет. */
+/** The plain token in memory; '' means not decrypted yet, or there is none. */
 let tokenMem = '';
 
 /**
- * Вопрос карты (t2176): ask — сообщение-вопрос (не «встала»), opts — варианты в том виде, в каком их увидел человек (запоминаются при отправке,
- * из карты при ответе не перечитываются), head — первая строка сообщения для «Принято: …».
+ * A card's question (t2176): ask is a question message (not "stalled"), opts are the options in the form the person saw them (remembered at sending,
+ * not reread from the card at answer time), and head is the first line of the message for "Accepted: …".
  * @typedef {{ n: number, text: string }} Opt
  * @typedef {{ mid: number, project: string, name: string, card: string, irrev: boolean, at: number, ask?: boolean, opts?: Opt[], head?: string }} Sent
  * @typedef {{ enc: string, last4: string, code: string, chat: { id: number, title: string } | null, owner: { id: number, user: string, name: string } | null,
@@ -100,37 +100,37 @@ function write(s) {
   fs.renameSync(file + '.tmp', file);
 }
 
-/** Строка без токена: токен и всё, что похоже на /bot<токен>/, заменяется на ••••. @param {any} m */
+/** A string without the token: the token and anything that looks like /bot<token>/ is replaced by ••••. @param {any} m */
 function scrub(m) {
   let s = String(m instanceof Error ? m.message : m);
   if (tokenMem) s = s.split(tokenMem).join('••••');
   return s.replace(/bot\d{5,}:[\w-]{20,}/g, 'bot••••').replace(/\b\d{5,}:[\w-]{30,}\b/g, '••••');
 }
 
-/** Метка вместо скрытого секрета в сообщении Telegram (t1933). */
+/** The marker in place of a hidden secret in a Telegram message (t1933). */
 const HIDDEN = '[секрет скрыт]';
 /**
- * Текст исходящего сообщения без секретов (t1933): сохранённый токен бота и всё, что похоже на ключи и токены
- * (шаблоны hideSecrets из daemon/secrets.js — общий список, своего здесь нет). Текст агента в режиме «С текстом итога» уходит сюда как есть.
- * @param {any} text @param {string} [tk] токен текущего запроса
+ * The text of an outgoing message without secrets (t1933): the saved bot token and anything that looks like keys and tokens
+ * (the hideSecrets patterns from daemon/secrets.js, a shared list with none of our own here). The agent's text in the "With the result text" mode arrives here as is.
+ * @param {any} text @param {string} [tk] the token of the current request
  */
 function clearOut(text, tk) {
   let s = String(text);
   const toks = [...new Set([tokenMem, tk].filter(Boolean))];
   for (const t of toks) s = s.split(/** @type {string} */ (t)).join(HIDDEN);
-  // t1938: ключ с известным началом, разбитый переносом строки, склеиваем до поиска шаблонов — иначе виден хвост или весь ключ.
-  // Только если следующая строка похожа на продолжение ключа (есть цифра) или токен бота до переноса неполный: «GitHub», «Authorization» с новой строки — обычный текст.
+  // t1938: a key with a known beginning that is split by a line break is joined before the pattern search, otherwise its tail or the whole key is visible.
+  // Only if the next line looks like a continuation of the key (it has a digit) or the bot token before the break is incomplete: "GitHub" or "Authorization" on a new line is ordinary text.
   s = s.replace(/(?<![A-Za-z0-9_-])((?:sk-|gh[pousr]_|github_pat_|glpat-|xox[abprs]-|AIza|(\d{8,10}):)[A-Za-z0-9_-]+)[ \t]*\r?\n[ \t]*([A-Za-z0-9_-]{4,})(?![A-Za-z0-9_-])/g,
     (g, head, bot, tail) => (/\d/.test(tail) || (bot && head.length - bot.length - 1 < 35) ? head + tail : g));
   try {
     const sec = require('../daemon/secrets');
-    s = sec.hideKnown(s, toks); // токен бота с переносом или пробелом внутри (t1938)
+    s = sec.hideKnown(s, toks); // a bot token with a line break or a space inside (t1938)
     s = sec.hideSecrets(s);
-  } catch { /* модуля нет — остаётся scrub ниже */ }
+  } catch { /* if the module is missing, the scrub below remains */ }
   return scrub(s.replace(/\[REDACTED:[^\]\s]+\]/g, HIDDEN)).replace(/bot••••|••••/g, HIDDEN);
 }
 
-/** Что видит окно: без шифровки и токена. @param {Store} [s] */
+/** What the window sees: without the ciphertext and the token. @param {Store} [s] */
 function info(s = read()) {
   return {
     has: !!s.enc, masked: s.enc ? `••••${s.last4}` : '', chat: s.chat ? s.chat.title || String(s.chat.id) : '',
@@ -139,30 +139,30 @@ function info(s = read()) {
   };
 }
 
-/** Одноразовый код (t1527): 6 цифр, случайные из crypto. */
+/** A one-time code (t1527): 6 digits, random from crypto. */
 const newCode = () => String(require('crypto').randomInt(0, 1000000)).padStart(6, '0');
 
-/** Код есть у каждого токена без владельца: файл t1496 без поля code получает его при первом «get». @param {Store} s @returns {boolean} изменилось */
+/** Every token without an owner has a code: a t1496 file without the code field gets one at the first "get". @param {Store} s @returns {boolean} whether it changed */
 function ensureCode(s) {
   if (!s.enc || (s.chat && s.owner) || s.code) return false;
   s.code = newCode();
   return true;
 }
 
-/** Настроено целиком: токен, группа и владелец. Пустые поля — ничего не уходит (t1497). */
+/** Fully configured: a token, a group and an owner. With empty fields nothing is sent (t1497). */
 function configured() { const s = read(); return !!(s.enc && s.chat && s.owner); }
 
-/** Минуты до дубля, мс (t1497). */
+/** The minutes before a duplicate, in ms (t1497). */
 function dupMs() { return read().dupMin * 60000; }
 
 const PS = () => path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 /** @param {string} script */
 const encoded = (script) => Buffer.from(script, 'utf16le').toString('base64');
 
-/** PowerShell: вход через stdin, выход — stdout. В командной строке процесса токена нет. @param {string} script @param {string} input @returns {Promise<string>} */
+/** PowerShell: input through stdin, output through stdout. The process command line holds no token. @param {string} script @param {string} input @returns {Promise<string>} */
 function ps(script, input) {
-  // t1863: сам запуск powershell.exe (CreateProcess, проверка антивирусом) синхронен и держал главный поток 2 с при запуске.
-  // Запуск — в рабочем потоке: главный поток только ждёт сообщение. Токен — в workerData, в командной строке его нет.
+  // t1863: the launch of powershell.exe itself (CreateProcess, an antivirus check) is synchronous and held the main thread for 2 s at startup.
+  // The launch is in a worker thread: the main thread only waits for a message. The token is in workerData, and not in the command line.
   const args = ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded(script)];
   let Worker;
   try { ({ Worker } = require('worker_threads')); } catch { Worker = null; }
@@ -176,14 +176,14 @@ function ps(script, input) {
   });
 }
 
-/** Текст рабочего потока ps (t1863): execFile в потоке, ответ — одно сообщение. */
+/** The text of the ps worker thread (t1863): execFile in a thread, with the answer as one message. */
 const PS_WORKER = `const { parentPort, workerData: d } = require('worker_threads');
 const p = require('child_process').execFile(d.exe, d.args, { windowsHide: true, timeout: 20000 }, (err, out) => {
   parentPort.postMessage(err ? { ok: false, out: String(err.message) } : { ok: true, out: String(out || '') });
 });
 if (p.stdin) p.stdin.end(d.input);`;
 
-/** Запасной путь без worker_threads. @param {string[]} args @param {string} input @returns {Promise<string>} */
+/** The fallback path without worker_threads. @param {string[]} args @param {string} input @returns {Promise<string>} */
 function psDirect(args, input) {
   return new Promise((res, rej) => {
     const p = execFile(PS(), args, { windowsHide: true, timeout: 20000 }, (err, out) => {
@@ -193,7 +193,7 @@ function psDirect(args, input) {
   });
 }
 
-/** Шифрует DPAPI «текущий пользователь» (как api-key.js). @param {string} token */
+/** Encrypts with DPAPI "current user" (as in api-key.js). @param {string} token */
 async function protect(token) {
   const b = await ps("$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.Security; $t=[Console]::In.ReadToEnd();"
     + " [Console]::Out.Write([Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect([Text.Encoding]::UTF8.GetBytes($t),$null,'CurrentUser')))", token);
@@ -201,7 +201,7 @@ async function protect(token) {
   return b;
 }
 
-/** Расшифровка один раз за запуск: дальше токен в памяти. @returns {Promise<string>} */
+/** Decryption once per launch: after that the token is in memory. @returns {Promise<string>} */
 async function token() {
   if (tokenMem) return tokenMem;
   const s = read();
@@ -212,15 +212,15 @@ async function token() {
   return tokenMem;
 }
 
-/** Адрес API: настоящий Telegram или подставной сервер пробы — только http://127.0.0.1[:порт], иначе токен ушёл бы на чужой сервер (t1805). */
+/** The API address: the real Telegram or a probe's fake server, only http://127.0.0.1[:port], otherwise the token would go to a foreign server (t1805). */
 const apiBase = () => {
   const own = String(process.env.KERMACH_TG_API || '').trim();
   return (/^http:\/\/127\.0\.0\.1(:\d+)?(\/|$)/.test(own) ? own : 'https://api.telegram.org').replace(/\/+$/, '');
 };
 
 /**
- * Вызов метода Bot API. Ответ — result или исключение с текстом без токена.
- * @param {string} method @param {Record<string, any>} [body] @param {string} [tk] токен (до сохранения — новый из поля)
+ * A call of a Bot API method. The answer is result, or an exception with text that holds no token.
+ * @param {string} method @param {Record<string, any>} [body] @param {string} [tk] the token (before saving, the new one from the field)
  */
 async function api(method, body = {}, tk) {
   const t = tk || await token();
@@ -248,17 +248,17 @@ async function api(method, body = {}, tk) {
   });
 }
 
-/** Имя аккаунта для подписи. @param {any} f */
+/** The account name for a caption. @param {any} f */
 const whoOf = (f) => ({ id: Number(f.id), user: String(f.username || ''), name: [f.first_name, f.last_name].filter(Boolean).join(' ') });
 
 /**
- * Новые обновления с общим offset: offset сдвигается и пишется сразу — второй потребитель не получит те же сообщения.
+ * New updates with a shared offset: the offset is advanced and written at once, so a second consumer does not get the same messages.
  * @param {string} [tk] @returns {Promise<any[]>}
  */
 async function updates(tk) {
   const s = read();
   /** @type {any[]} */
-  // t2176: callback_query — нажатия кнопок вариантов; без него в списке Telegram нажатия не присылает.
+  // t2176: callback_query is the presses of the option buttons; without it in the list, Telegram does not send presses.
   const list = await api('getUpdates', { offset: s.offset || undefined, timeout: 0, allowed_updates: ['message', 'edited_message', 'callback_query'] }, tk);
   const arr = Array.isArray(list) ? list : [];
   if (arr.length) {
@@ -270,8 +270,8 @@ async function updates(tk) {
 }
 
 /**
- * Сохранить (t1496). patch: { token } — новый токен (шифруется, группа и владелец сбрасываются: бот другой); { dupMin }; { clear: true } — удалить всё.
- * Ответ — info() или { error } понятным текстом; при ошибке файл не меняется.
+ * Save (t1496). patch: { token } is a new token (it is encrypted, and the group and owner are reset since the bot is different); { dupMin }; { clear: true } deletes everything.
+ * The answer is info() or { error } in plain text; on an error the file does not change.
  * @param {any} patch
  */
 async function save(patch) {
@@ -297,9 +297,9 @@ async function save(patch) {
 }
 
 /**
- * «Проверить» (t1496, t1527): группы и владельца нет — ищем сообщение с кодом из «Настроек» в группе (group/supergroup):
- * его чат — группа, его автор — владелец, код гасится. Личка и сообщения без кода не назначают никого. Потом пробное сообщение в группу.
- * Ответ { ok: true, ...info } или { ok: false, error }.
+ * "Check" (t1496, t1527): if there is no group and owner, we look for a message with the code from Settings in a group (group/supergroup):
+ * its chat is the group, its author is the owner, and the code is consumed. A private chat and messages without the code assign nobody. Then a test message goes to the group.
+ * The answer is { ok: true, ...info } or { ok: false, error }.
  */
 async function check() {
   let s = read();
@@ -308,7 +308,7 @@ async function check() {
   try {
     const me = await api('getMe');
     s = read();
-    // t1578: группа уже настроена — обновления не забираем: в них ответы владельца на карты, их разбирает poll().
+    // t1578: the group is already configured, so we do not take the updates: they hold the owner's answers to cards, and poll() handles them.
     const ups = s.chat && s.owner ? [] : await updates();
     if (ups.length) s = read();
     const msgs = ups.map((u) => u && (u.message || u.edited_message)).filter((m) => m && m.chat && m.from && !m.from.is_bot);
@@ -333,7 +333,7 @@ async function check() {
     }
     const ow = s.owner ? (s.owner.user ? `@${s.owner.user}` : s.owner.name) : '';
     await api('sendMessage', { chat_id: s.chat.id, text: `Kermach: проверка связи. Сообщения о вставших картах будут приходить сюда. Ответы принимаю только от ${ow} и только ответом (reply) на сообщение о карте.` });
-    // t1578: пока ждали Telegram, poll() и send() могли сдвинуть offset и дописать sent — пишем поверх свежего файла только своё.
+    // t1578: while we waited for Telegram, poll() and send() could advance the offset and append to sent, so over the fresh file we write only our own part.
     const s2 = read();
     if (s2.enc !== s.enc) return { ok: false, error: tr('telegram.err7', 'Настройки Telegram сменились во время проверки — нажмите «Проверить» ещё раз') };
     s2.chat = s.chat; s2.owner = s.owner; s2.code = s.code; s2.prevCode = s.prevCode; s2.checked = Date.now();
@@ -348,26 +348,26 @@ async function check() {
   }
 }
 
-/** Вопрос «необратимое / прод» (t1498): из Telegram на него не отвечают. @param {string} q */
-// Границы слова — через \p{L}: у \b без флага u кириллица не буква, и «прод» не находился (проба t1498).
+/** An "irreversible / prod" question (t1498): it is not answered from Telegram. @param {string} q */
+// Word boundaries use \p{L}: without the u flag \b does not treat Cyrillic as letters, and the Russian word for production was not found (probe t1498).
 const irreversible = (q) => /необратим|незворотн|irreversib|(?<!\p{L})(?:прод(?:е|а|у|ом)?|prod(?:uction)?)(?!\p{L})|боев(?:ой|ом|ого|ая|ую)\s+(?:сайт|сервер|баз)/iu.test(String(q || ''));
 
 /**
- * Блок для человека в вопросе карты (t2176). Метка — строка-заголовок «### Для человека» на всех четырёх языках промпта (как «Вопрос:»);
- * переведённые метки тоже принимаются: агент мог перевести заголовок вслед за текстом.
+ * The block for the human in a card's question (t2176). The label is the heading line "### For the human" in all four prompt languages (like "Question:");
+ * translated labels are accepted too: the agent could have translated the heading along with the text.
  */
 const HUMAN_RE = /^#{2,4}\s*(?:Для человека|Для людини|For the human|Für den Menschen)\s*:?\s*$/i;
 const ANSWER_RE = /^#{2,3}\s*Ответ (?:человека|главной сессии)/i;
 const QUESTION_RE = /^(?:\**Вопрос\**\s*:\s*\S|#{2,3}\s*Вопрос)/i;
-/** Вариант «1 — текст» (тире, короткое тире или дефис). */
+/** An option "1 - text" (an em dash, an en dash or a hyphen). */
 const OPT_RE = /^\s*([1-9])\s*[—–-]\s*(\S.*?)\s*$/;
-/** Пометка рекомендуемого варианта: в ответ, который пишется в карту, не идёт. */
+/** The mark of the recommended option: it does not go into the answer written to the card. */
 const REC_RE = /\s*[(«]?\s*(?:советую|раджу|recommended|empfohlen)\s*[)»]?\s*$/i;
 
 /**
- * Вопрос карты для Telegram (t2176). Всё считается от последнего раздела «## Ответ …»: блок уже отвеченного вопроса не уходит.
- * whole — весь вопрос от первой строки вопроса (или блока) до конца: по нему проверка «необратимое / прод».
- * human — текст блока без строки кнопок образца «[ 1 ]  [ 2 ]» и без ограды ```; opts — варианты блока по номерам.
+ * A card's question for Telegram (t2176). Everything is counted from the last "## Answer …" section: the block of an already answered question is not sent.
+ * whole is the whole question from the first line of the question (or block) to the end: the "irreversible / prod" check runs on it.
+ * human is the block text without the sample button line "[ 1 ]  [ 2 ]" and without the ``` fence; opts are the block's options by number.
  * @param {string} body @returns {{ human: string, opts: Opt[], whole: string }}
  */
 function askOf(body) {
@@ -399,17 +399,17 @@ function askOf(body) {
 }
 
 /**
- * Сообщение о карте (t1497): «[проект] текст». Ответ — { ok, mid } или { ok: false, error }; не настроено — { ok: false, error: 'не настроено' } без журнала.
- * meta.card — карта, на чьё сообщение ждём ответ; irrev — вопрос «необратимое / прод».
+ * A message about a card (t1497): "[project] text". The answer is { ok, mid } or { ok: false, error }; if not configured, { ok: false, error: <the Russian "not configured"> } with no journal line.
+ * meta.card is the card whose message we wait on for an answer; irrev is an "irreversible / prod" question.
  * @param {{ project: string, name: string, card: string, text: string, irrev?: boolean }} m
  */
-/** Текст на языке программы (src/main/i18n.js); под обычным node без Electron — русский. */
+/** Text in the program language (src/main/i18n.js); under plain node without Electron it is Russian. */
 function tr(key, ru, vars) { try { return require('./i18n').t(key, ru, vars); } catch { return ru.replace(/\{(\w+)\}/g, (m, k) => (vars && k in vars ? String(vars[k]) : m)); } }
 const replyHint = () => tr('telegram.replyHint', '\n\nЧтобы ответить, нажмите «Ответить» на это сообщение.');
 /**
- * t2176: m.ask — вопрос карты человеку. Уходит блок для человека (m.human) целиком: без «[проект]», номера карты, «ждёт ответа» и подсказки «Ответить».
- * Блока нет — короткое «Агент проекта X ждёт вашего решения, откройте Kermach»; технический текст (m.text) не уходит.
- * Варианты (m.opts) — кнопками с цифрами под сообщением и в запись sent; вопрос «необратимое / прод» — без кнопок, с пометкой «подтвердите в Kermach».
+ * t2176: m.ask is a card's question to the person. The whole human block (m.human) goes out, without "[project]", the card number, "waiting for an answer" and the "Reply" hint.
+ * With no block, a short "The agent of project X is waiting for your decision, open Kermach"; the technical text (m.text) is not sent.
+ * The options (m.opts) go as buttons with digits under the message and into the sent record; an "irreversible / prod" question has no buttons and carries a "confirm in Kermach" note.
  * @param {{ project: string, name: string, card: string, text: string, irrev?: boolean, ask?: boolean, human?: string, opts?: Opt[] }} m
  */
 async function send(m) {
@@ -444,7 +444,7 @@ async function send(m) {
 }
 
 /**
- * Сообщение без ответа (t1906, автоматизации): текст как есть, без «[проект]» и подсказки «Ответить» — ответа оно не ждёт, в sent не пишется.
+ * A message with no answer expected (t1906, automations): the text as is, without "[project]" and the "Reply" hint; it waits for no answer and is not written to sent.
  * @param {string} text @returns {Promise<{ ok: boolean, mid?: number, error?: string }>}
  */
 async function notice(text) {
@@ -456,7 +456,7 @@ async function notice(text) {
   } catch (e) { return { ok: false, error: scrub(e) }; }
 }
 
-/** Ответ больше не ждём: человек отреагировал в Kermach или ответ принят. @param {string} project @param {string} card */
+/** We no longer wait for an answer: the person reacted in Kermach, or the answer was accepted. @param {string} project @param {string} card */
 function close(project, card) {
   if (!file) return;
   const s = read();
@@ -466,7 +466,7 @@ function close(project, card) {
 }
 
 /**
- * Слушатели ответов по проектам (t1498): проект → обработчик. Обработчик получает { card, text, from } и отвечает { say } — текст боту в ответ.
+ * The answer listeners by project (t1498): project to handler. The handler receives { card, text, from } and returns { say }, the text for the bot's reply.
  * @type {Map<string, (a: { card: string, text: string, from: any }) => Promise<{ say: string, done?: boolean, saved?: boolean }>>}
  */
 const handlers = new Map();
@@ -477,12 +477,12 @@ function watch(project, fn) {
   return () => { if (handlers.get(project) === fn) handlers.delete(project); };
 }
 
-/** Ответ бота reply на сообщение человека. @param {number} chat @param {number} mid @param {string} text */
+/** The bot's reply to a person's message. @param {number} chat @param {number} mid @param {string} text */
 async function reply(chat, mid, text) {
   try { await api('sendMessage', { chat_id: chat, text, reply_to_message_id: mid, allow_sending_without_reply: true }); } catch (e) { log(`telegram: ответ бота не ушёл: ${scrub(e)}`); }
 }
 
-/** Есть что ждать: сообщения о картах, чьи проекты слушают, и всё настроено. */
+/** There is something to wait for: messages about cards whose projects are listening, and everything is configured. */
 const waiting = () => { const s = read(); return !!(s.enc && s.chat && s.owner && s.sent.some((x) => handlers.has(x.project))); };
 
 let polling = false;
@@ -490,7 +490,7 @@ let polling = false;
 let pollTimer = null;
 const pollMs = () => { const n = Number(process.env.KERMACH_TG_POLL_MS); return Number.isFinite(n) && n >= 100 ? n : 5000; };
 
-/** Опрос по таймеру — только пока есть что ждать (t1498). */
+/** Polling on a timer, only while there is something to wait for (t1498). */
 function kick() {
   if (pollTimer || !file) return;
   if (!waiting()) return;
@@ -498,22 +498,22 @@ function kick() {
   if (pollTimer.unref) pollTimer.unref();
 }
 
-/** Вариант n запомненного вопроса (t2176). @param {Sent} e @param {number} n */
+/** Option n of a remembered question (t2176). @param {Sent} e @param {number} n */
 const optOf = (e, n) => (e.opts || []).find((o) => o.n === n);
 
-/** Ответ на нажатие кнопки: Telegram держит «часики» на кнопке, пока его нет. @param {string} id @param {string} [text] */
+/** An answer to a button press: Telegram keeps a "clock" on the button until there is one. @param {string} id @param {string} [text] */
 async function cbAnswer(id, text) {
   try { await api('answerCallbackQuery', text ? { callback_query_id: id, text: text.slice(0, 190) } : { callback_query_id: id }); } catch (e) { log(`telegram: ответ на нажатие кнопки не ушёл: ${scrub(e)}`); }
 }
 
-/** Кнопки под сообщением убрать: вопрос больше не ждёт выбора. @param {number} chat @param {number} mid */
+/** Remove the buttons under a message: the question no longer waits for a choice. @param {number} chat @param {number} mid */
 async function dropKeys(chat, mid) {
   try { await api('editMessageReplyMarkup', { chat_id: chat, message_id: mid, reply_markup: { inline_keyboard: [] } }); } catch (e) { log(`telegram: кнопки не убраны: ${scrub(e)}`); }
 }
 
 /**
- * Выбран вариант n (t2176): кнопкой (cb — номер нажатия) или цифрой (rmid — сообщение человека). В карту — полный текст варианта, который человек видел.
- * Записано (saved) — сообщение бота меняется на «Принято: n — …» без кнопок. Не записано — сообщение не трогаем; ответ уже не ждётся (done) — кнопки убираем.
+ * Option n was chosen (t2176): by a button (cb is the press id) or by a digit (rmid is the person's message). The card gets the full text of the option the person saw.
+ * If saved, the bot's message changes to "Accepted: n - …" without buttons. If not saved, we leave the message alone; if an answer is no longer awaited (done), we remove the buttons.
  * @param {Sent} e @param {number} n @param {any} from @param {number} chat @param {number} rmid @param {string} cb
  */
 async function choose(e, n, from, chat, rmid, cb) {
@@ -538,8 +538,8 @@ async function choose(e, n, from, chat, rmid, cb) {
 }
 
 /**
- * Нажатие кнопки варианта (t2176). Только владелец и только в своей группе; вопрос «необратимое / прод» — не принимается (кнопок у него нет, но нажатие
- * могло прийти от старого сообщения). Повторное нажатие после записи: записи sent уже нет — «вопрос уже не ждёт ответа», в карту второй раз не пишется.
+ * A press of an option button (t2176). Only the owner and only in his own group; an "irreversible / prod" question is not accepted (it has no buttons, but a press
+ * could have come from an old message). A repeated press after the write: the sent record is already gone, so "the question no longer waits for an answer", and nothing is written to the card a second time.
  * @param {any} q callback_query
  */
 async function press(q) {
@@ -565,7 +565,7 @@ async function press(q) {
   await choose(e, n, w, s.chat.id, 0, id);
 }
 
-/** Один проход опроса: ответы владельца reply на сообщения о картах — обработчику проекта. */
+/** One polling pass: the owner's replies to card messages go to the project's handler. */
 async function poll() {
   if (polling || !waiting()) return;
   polling = true;
@@ -583,7 +583,7 @@ async function poll() {
       }
       const text = String(m.text || '').trim();
       const dg = /^[1-9]$/.test(text) ? Number(text) : 0;
-      // t2176: просто цифра без reply — ответ, если ждёт ровно один вопрос с таким вариантом; иначе переспрос, как раньше.
+      // t2176: a bare digit without reply is an answer if exactly one question with such an option is waiting; otherwise we ask again, as before.
       if (!m.reply_to_message && dg) {
         const asks = s.sent.filter((x) => x.ask);
         const one = asks.length === 1 ? asks[0] : null;
@@ -611,7 +611,7 @@ async function poll() {
   } catch (e) { log(`telegram: опрос — ${scrub(e)}`); } finally { polling = false; }
 }
 
-/** Действие окна «Настройки» (t1496) — через канал settings:set (поле telegramOp), своего канала в preload нет. @param {any} op */
+/** An action of the Settings window (t1496) through the settings:set channel (the telegramOp field); preload has no channel of its own for it. @param {any} op */
 function op(op) {
   const o = op && typeof op === 'object' ? op : {};
   if (o.op === 'get') { const s = read(); if (ensureCode(s)) { try { write(clean(s)); } catch {} } return info(s); }
@@ -622,7 +622,7 @@ function op(op) {
   return { error: 'неизвестное действие Telegram' };
 }
 
-/** Кнопка «Новый код» (t1527): прежний код больше не назначает владельца. */
+/** The "New code" button (t1527): the previous code no longer assigns an owner. */
 function newCodeOp() {
   const s = read();
   if (!s.enc) return { error: tr('telegram.err8', 'Токен бота не задан') };
@@ -634,7 +634,7 @@ function newCodeOp() {
   return info(s);
 }
 
-/** Папка данных — для проб без Electron. @param {string} dataDir @param {(m: string) => void} [l] */
+/** The data folder, for probes without Electron. @param {string} dataDir @param {(m: string) => void} [l] */
 function init(dataDir, l) {
   file = path.join(dataDir, 'telegram.json');
   if (l) log = (m) => l(scrub(m));

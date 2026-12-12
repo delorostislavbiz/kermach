@@ -1,6 +1,6 @@
 // @ts-check
-// Кнопки своего заголовка — «свернуть», «развернуть», «закрыть» — для любого окна программы без системной рамки.
-// Обработчики вешает первое открывшееся окно, один раз на процесс: при запуске с --project окно «Проекты» не открывается вовсе.
+// The buttons of the custom title bar (minimize, maximize, close) for any program window without a system frame.
+// The handlers are attached by the first window to open, once per process: when launched with --project, the Projects window is not opened at all.
 const { BrowserWindow, ipcMain } = require('electron');
 const sender = require('./sender');
 

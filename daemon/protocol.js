@@ -1,28 +1,28 @@
 // @ts-check
-// Договор между демоном терминалов и его клиентами (окна, плагины).
-// Кадр — одна строка JSON и перевод строки.
-// Запрос клиента: { id, cmd, ...поля }. Ответ демона: { id, ok: true, ...поля } или { id, ok: false, error }.
-// Событие демона (без id): { ev, ...поля }.
-// Первым запросом клиент обязан прислать hello с версией договора; при другой версии демон отказывает и закрывает канал.
-// Добавочные поля версии 1 (старые клиенты их не читают): ответ hello — hooksSettings (путь для claude --settings),
-// codexHookArgs (флаги -c хука SessionStart Codex, t777; meta.codexSessionId демон меняет сам и шлёт { ev: 'updated' });
-// у терминала — hook { event, at, sessionId, source } — последнее событие хука; событие { ev: 'hook', sid, hook }.
-// meta.claudeSessionId вкладки Claude меняет и сам демон: Claude после /clear прислал новый session_id — приходит { ev: 'updated' }.
-// У каждого терминала в окружении KERMACH_TAB_KEY = его sid: хук шлёт его заголовком X-Kermach-Tab (до t1307 — TERMINALUS_TAB_KEY и X-Terminalus-Tab, демон принимает оба).
-// Состояние агента (t13): у терминала state — код из STATES или '' (состояния нет: обычный терминал, агент до первого вопроса),
-// stateAt — когда агент последний раз сообщил состояние; событие { ev: 'state', sid, state, by, at }, by — откуда узнали (hook, title, osc9, input, screen — строка хода Codex, t609;
-// kind — вид вкладки сменили командой update, state '' — состояния нет, t628).
-// От hook и osc9 событие уходит всегда, кроме working (t129: звук не пропадает, если ввод или заголовок поставили то же раньше); от title и input — при смене.
-// В событии exit — state: 'exited' или 'error' (агент вышел с кодом не 0). updated из-за состояния не уходит.
-// Разговор вкладки (t1469): у терминала prompt { text, at } — последняя команда агенту (UserPromptSubmit), reply { text, at } — начало ответа (Stop:
-// last_assistant_message, у Claude без него — хвост transcript_path до 64 КБ); null — ещё не было. text — одна строка до 300 знаков, секреты скрыты.
-// Новое значение приходит полем prompt или reply в событии { ev: 'hook' }. Только в памяти демона: в sessions.json не пишется, после перезапуска null.
-// Сколько вкладка в состоянии — от stateAt.
-// «Не смотрел» (t1470): у терминала unseen — агент закончил (state done), а окно проекта вкладку после того на экране не открывало.
-// Ставится при переходе в done, снимается командой { cmd: 'seen', sid } (окно открыло вкладку) и новым ходом (working). Поле unseen есть и в событии state;
-// снятие командой рассылается событием { ev: 'seen', sid }. Только в памяти демона: перезапуск окна не сбрасывает, перезапуск демона — false.
+// The contract between the terminal daemon and its clients (windows, plugins).
+// A frame is one line of JSON and a newline.
+// A client request: { id, cmd, ...fields }. A daemon answer: { id, ok: true, ...fields } or { id, ok: false, error }.
+// A daemon event (no id): { ev, ...fields }.
+// The first request a client sends must be hello with the contract version; with another version the daemon refuses and closes the channel.
+// Added fields of version 1 (old clients do not read them): the hello answer has hooksSettings (the path for claude --settings),
+// codexHookArgs (the -c flags of the Codex SessionStart hook, t777; the daemon changes meta.codexSessionId itself and sends { ev: 'updated' });
+// a terminal has hook { event, at, sessionId, source } — the last hook event; and the event { ev: 'hook', sid, hook }.
+// meta.claudeSessionId of a Claude tab is also changed by the daemon itself: when Claude sends a new session_id after /clear, { ev: 'updated' } arrives.
+// Every terminal has KERMACH_TAB_KEY = its sid in its environment: the hook sends it in the header X-Kermach-Tab (before t1307 — TERMINALUS_TAB_KEY and X-Terminalus-Tab, the daemon accepts both).
+// Agent state (t13): a terminal has state — a code from STATES, or '' (no state: a plain terminal, or an agent before its first question),
+// stateAt — when the agent last reported a state; the event { ev: 'state', sid, state, by, at }, by — how it was learned (hook, title, osc9, input, screen — the Codex turn line, t609;
+// kind — the tab kind was changed by the update command, state '' — no state, t628).
+// From hook and osc9 the event always goes out, except for working (t129: the sound is not lost if input or the title set the same state earlier); from title and input — on a change.
+// The exit event carries state: 'exited' or 'error' (the agent exited with a non-zero code). updated is not sent because of a state.
+// The conversation of a tab (t1469): a terminal has prompt { text, at } — the last command to the agent (UserPromptSubmit), reply { text, at } — the start of the answer (Stop:
+// last_assistant_message; for Claude without it, the tail of transcript_path up to 64 KB); null — none yet. text is one line up to 300 characters, secrets hidden.
+// A new value arrives in the prompt or reply field of an { ev: 'hook' } event. Only in the daemon's memory: it is not written to sessions.json and is null after a restart.
+// How long a tab has been in its state is counted from stateAt.
+// "Not looked at" (t1470): a terminal has unseen — the agent finished (state done) and the project window has not opened the tab on screen since.
+// It is set on the move to done, and cleared by the command { cmd: 'seen', sid } (the window opened the tab) and by a new turn (working). The unseen field is also in the state event;
+// the clearing by command is broadcast as the event { ev: 'seen', sid }. Only in the daemon's memory: a window restart does not reset it, a daemon restart makes it false.
 
-/** Коды состояний агента. Русские слова — STATE_WORDS в main\terminals.js. */
+/** The agent state codes. The Russian words are STATE_WORDS in main\terminals.js. */
 const STATES = /** @type {const} */ (['working', 'waiting', 'done', 'error', 'exited']);
 
 const os = require('os');
@@ -32,9 +32,9 @@ const platform = require('./platform');
 
 const PROTOCOL_VERSION = 1;
 
-// KERMACH_PIPE и KERMACH_DATA — только для проверок: отдельный демон, который не трогает рабочий (до t1307 — TERMINALUS_*, читаются запасными).
-// Пути по системе — platform.js (t222-Б): на macOS канал — файл сокета в папке данных.
-// Папка — Kermach; портативная data рядом с exe; старая TERMINALUS переезжает в Kermach (t1304, отменяет d300 и договорённость t501 о папке).
+// KERMACH_PIPE and KERMACH_DATA are only for checks: a separate daemon that does not touch the working one (before t1307 — TERMINALUS_*, still read as a fallback).
+// The paths by system are in platform.js (t222-B): on macOS the pipe is a socket file in the data folder.
+// The folder is Kermach; a portable data folder next to the exe; the old TERMINALUS is moved to Kermach (t1304, which cancels d300 and the t501 agreement about the folder).
 const USER = os.userInfo().username;
 const ENV_DATA = platform.envOf(process.env, 'DATA');
 const ENV_PIPE = platform.envOf(process.env, 'PIPE');
@@ -56,17 +56,17 @@ try {
 }
 const picked = ENV_DATA ? null
   : platform.pickDataDir({ platform: process.platform, env: process.env, home: os.homedir(), execPath: process.execPath, exists: (f) => fs.existsSync(f), channel: CHANNEL });
-/** Что вышло с переездом старой папки — строка для main.log (пишет main.js); '' — переезда не было. */
+/** What came of moving the old folder — a line for main.log (main.js writes it); '' — there was no move. */
 let MOVE_NOTE = '';
 
 /**
- * Держит ли старую папку живой демон или живая программа (t1304). Windows — их каналы в списке \\.\pipe\ (список, а не
- * подключение: подключение заняло бы канал демона); macOS — файлы сокетов в самой папке.
+ * Whether a live daemon or a live program holds the old folder (t1304). Windows — their pipes in the list of \\.\pipe\ (the list, not
+ * a connection: a connection would take the daemon's pipe); macOS — the socket files in the folder itself.
  * @param {string} dir
  */
 function oldDirHeld(dir) {
   if (process.platform === 'win32') {
-    // Держать может и старая версия программы, и новая (t1307): обе приставки.
+    // Both an old and a new version of the program may hold it (t1307): both prefixes.
     const id = require('crypto').createHash('sha1').update(path.resolve(dir).toLowerCase()).digest('hex').slice(0, 12);
     let names = [];
     try { names = fs.readdirSync('\\\\.\\pipe\\'); } catch { return true; }
@@ -77,8 +77,8 @@ function oldDirHeld(dir) {
   return fs.existsSync(path.join(dir, 'daemon.sock')) || fs.existsSync(path.join(dir, 'main.sock'));
 }
 
-// Переезжает только главный процесс программы: демон и команда kermach берут ту папку, что есть, — иначе демон,
-// поднятый программой со старой папкой, унёс бы её из-под программы. Прогон автоматизации (--automation) не переезжает: журнала main.log у него нет.
+// Only the main process of the program moves the folder: the daemon and the kermach command take the folder that exists — otherwise a daemon
+// started by the program with the old folder would carry it away from under the program. An automation run (--automation) does not move it: it has no main.log.
 if (picked && picked.move && process.type === 'browser' && !process.argv.includes('--automation')) {
   const { from, to } = picked.move;
   if (oldDirHeld(from)) MOVE_NOTE = `папка данных: ${from} держит живой демон или программа — работаю с ней, переезд в ${to} при следующем запуске без демона`;
@@ -89,18 +89,18 @@ if (picked && picked.move && process.type === 'browser' && !process.argv.include
 }
 const DATA_DIR = ENV_DATA || /** @type {{ dir: string }} */ (picked).dir;
 const PIPE = ENV_PIPE || platform.pipePath({ platform: process.platform, user: USER, dataDir: DATA_DIR, portable: !!picked && picked.portable, name: platform.pipeName(CHANNEL) });
-// Канал демона до t1307 (terminalus-<user>): живой старый демон слушает его до своего перезапуска, клиент пробует его вторым.
-// Свой канал из окружения и портативная копия (старых демонов у неё нет) — без запасного; совпало с PIPE (macOS: сокет в папке) — тоже.
+// The daemon pipe from before t1307 (terminalus-<user>): a live old daemon listens on it until its own restart, and the client tries it second.
+// A pipe taken from the environment, and a portable copy (it has no old daemons), get no fallback; neither does a pipe equal to PIPE (macOS: the socket in the folder).
 // Channel "next" has no legacy pipe: neither the daemon's exit-if-alive check nor the client's fallback apply to it.
 const OLD_PIPE = ENV_PIPE || (picked && picked.portable) || CHANNEL ? ''
   : platform.pipePath({ platform: process.platform, user: USER, dataDir: DATA_DIR, name: 'terminalus' });
 const LEGACY_PIPE = OLD_PIPE === PIPE ? '' : OLD_PIPE;
-// Ключ канала (t275): демон пишет его сюда при запуске, клиент шлёт в hello. Без него канал открыт любому процессу пользователя.
-// Только файл: в окружении его раздал бы вкладкам terminalEnv демона.
+// The channel key (t275): the daemon writes it here at start, and the client sends it in hello. Without it the channel is open to any process of the user.
+// A file only: in the environment the daemon's terminalEnv would hand it out to the tabs.
 const KEY_FILE = path.join(DATA_DIR, 'daemon.key');
 
 /**
- * Режет поток на строки JSON. Битые строки пропускает.
+ * Splits a stream into JSON lines. Broken lines are skipped.
  * @param {(msg: any) => void} onMessage
  */
 function lineReader(onMessage) {

@@ -1,18 +1,18 @@
 // @ts-check
-// Лимиты Grok (t1734): `grok usage --json` — «Print the plan's usage limit as JSON» (grok 1.0.77, `grok usage --help`).
-// Файлы входа (~\.grok\auth.json) не открываем: в сеть ходит сам Grok через свою фоновую службу.
-// Что отвечает grok без ответа плана (~\.grok\docs\user-guide\17-sessions.md, «The grok usage Subcommand»):
-//   без фоновой службы (shell route) — stderr «Error: `grok usage` can't show your plan's usage here yet…», код 1 (так ответил и настоящий
-//   grok 08.11.2026, .kermach\proofs\t1734\grok-real.txt); старая служба — «…background service can't report usage yet», код 1;
-//   служба есть, входа нет — «not signed in» на stderr, код 1; лимиты у команды — «Usage limits are managed by your team.», код 0.
-// Вид JSON плана в документации не описан, и настоящего ответа у нас нет (служба на компьютере не запущена). Поэтому разбор терпимый:
-// окна ищутся по известным именам полей (как у Claude, Codex, CodexBar), а не по одной жёсткой схеме. Не узнали — «нет данных» и
-// в сообщении только имена полей верхнего уровня, без значений. Первый настоящий ответ надо сверить с разбором (заметка доски t1734).
+// Grok limits (t1734): `grok usage --json` - "Print the plan's usage limit as JSON" (grok 1.0.77, `grok usage --help`).
+// We do not open the login files (~\.grok\auth.json): Grok itself talks to the network through its background service.
+// What grok answers when it has no plan reply (~\.grok\docs\user-guide\17-sessions.md, "The grok usage Subcommand"):
+//   without the background service (shell route) - stderr "Error: `grok usage` can't show your plan's usage here yet…", code 1 (the real
+//   grok answered the same on 08.11.2026, .kermach\proofs\t1734\grok-real.txt); an old service - "…background service can't report usage yet", code 1;
+//   service present, not logged in - "not signed in" on stderr, code 1; limits managed by a team - "Usage limits are managed by your team.", code 0.
+// The plan JSON shape is not documented, and we have no real reply (the service is not running on this computer). So parsing is tolerant:
+// windows are looked up by known field names (as for Claude, Codex, CodexBar), not by one rigid schema. If nothing is recognised: "no data", and
+// the message holds only the top-level field names, no values. The first real reply must be checked against the parser (board note t1734).
 'use strict';
 
 const { findProgram } = require('../find-program');
 
-/** Окно по имени или длине: 5 часов, неделя, месяц. @param {string} s */
+/** The window name, from its name or length: 5 hours, week, month. @param {string} s */
 function nameOf(s) {
   const t = String(s || '').toLowerCase();
   if (/(^|[^0-9])5\s*h|five|300\s*min|18000/.test(t)) return 'five_hour';
@@ -24,7 +24,7 @@ function nameOf(s) {
 /** @param {any} v */
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v.trim()) ? Number(v) : null);
 
-/** Время сброса в секундах Unix: число (с или мс), строка ISO, или «через N секунд». @param {any} o @param {number} now мс */
+/** Reset time in Unix seconds: a number (s or ms), an ISO string, or "in N seconds". @param {any} o @param {number} now ms */
 function resetOf(o, now) {
   for (const k of ['resets_at', 'resetsAt', 'reset_at', 'resetAt', 'reset_time', 'resetTime', 'next_reset', 'nextReset', 'nextResetTime', 'next_reset_at', 'period_end', 'periodEnd', 'ends_at', 'endsAt']) {
     const v = o[k];
@@ -41,7 +41,7 @@ function resetOf(o, now) {
   return null;
 }
 
-/** Израсходованный процент окна или null. @param {any} o */
+/** The window's used percentage, or null. @param {any} o */
 function usedOf(o) {
   for (const k of ['used_percentage', 'usedPercentage', 'used_percent', 'usedPercent', 'percent_used', 'percentUsed', 'usage_percent', 'usagePercent', 'percentage', 'percent']) {
     const n = num(o[k]);
@@ -68,9 +68,9 @@ function usedOf(o) {
 }
 
 /**
- * Окна лимита из JSON любого из ожидаемых видов: объект-окно, массив окон, объект с окнами по именам, вложенный в usage/limits/plan.
- * Чистая функция — её гоняет проба spikes\t1734-agent-limits.
- * @param {any} j @param {number} [now] мс
+ * Limit windows from JSON of any expected shape: a window object, an array of windows, an object of windows by name, nested in usage/limits/plan.
+ * A pure function, run by the probe spikes\t1734-agent-limits.
+ * @param {any} j @param {number} [now] ms
  * @returns {{ name: string, used_percentage: number, resets_at: number | null }[]}
  */
 function parse(j, now = Date.now()) {
@@ -94,12 +94,12 @@ function parse(j, now = Date.now()) {
     for (const [k, v] of Object.entries(o)) if (v && typeof v === 'object') walk(v, k, depth + 1);
   };
   walk(j, '', 0);
-  // Одно окно без имени: у Grok общий недельный пул (SuperGrok, итог.md f50) — считаем его неделей.
+  // A single window without a name: Grok has one shared weekly pool (SuperGrok, the summary file of f50), so we treat it as a week.
   if (out.length === 1 && !/^(five_hour|seven_day|month)$/.test(out[0].name)) out[0].name = 'seven_day';
   return out;
 }
 
-/** Код причины по тексту ошибки grok. @param {string} text @returns {{ reason: string, message: string }} */
+/** The reason code from the text of a grok error. @param {string} text @returns {{ reason: string, message: string }} */
 function errorOf(text) {
   const t = String(text || '').replace(/\x1b\[[0-9;]*[A-Za-z]/g, '').trim();
   if (/can.t show your plan.s usage here/i.test(t)) return { reason: 'no_service', message: 'нужна фоновая служба Grok: без неё grok usage не показывает лимит плана' };

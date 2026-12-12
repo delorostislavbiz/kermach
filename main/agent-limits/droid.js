@@ -1,11 +1,11 @@
 // @ts-check
-// Лимиты Droid (Factory, t1738): GET https://api.factory.ai/api/billing/limits с «Authorization: Bearer <ключ>».
-// Вид ответа — CodexBar, Sources/CodexBarCore/Providers/Factory/FactoryStatusProbe.swift (прочитано 08.11.2026):
+// Droid limits (Factory, t1738): GET https://api.factory.ai/api/billing/limits with "Authorization: Bearer <key>".
+// Reply shape from CodexBar, Sources/CodexBarCore/Providers/Factory/FactoryStatusProbe.swift (read 08.11.2026):
 //   { usesTokenRateLimitsBilling, limits: { standard: { fiveHour, weekly, monthly }, core? }, extraUsageBalanceCents, … },
-//   окно — { usedPercent (0–100), windowEnd (с, мс или ISO), secondsRemaining }.
-// Ключ: переменная FACTORY_API_KEY, затем строка FACTORY_API_KEY=… в ~\.factory\.env (как у CodexBar). Файл только читаем.
-// Вход самого droid (~\.factory\auth.v2.keyring) зашифрован — его не открываем; без ключа строки нет (not_logged_in).
-// o.baseUrl и o.home — только для пробы spikes\t1738-droid-cc-zcode; index.js их не передаёт.
+//   a window is { usedPercent (0-100), windowEnd (s, ms or ISO), secondsRemaining }.
+// Key: the variable FACTORY_API_KEY, then the line FACTORY_API_KEY=… in ~\.factory\.env (as in CodexBar). The file is only read.
+// droid's own login (~\.factory\auth.v2.keyring) is encrypted and we do not open it; without a key there is no row (not_logged_in).
+// o.baseUrl and o.home are only for the probe spikes\t1738-droid-cc-zcode; index.js does not pass them.
 'use strict';
 
 const fs = require('fs');
@@ -17,7 +17,7 @@ const BASE = 'https://api.factory.ai';
 /** @param {any} v */
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v.trim()) ? Number(v) : null);
 
-/** Время сброса окна в секундах Unix или null. @param {any} w @param {number} now мс */
+/** The window's reset time in Unix seconds, or null. @param {any} w @param {number} now ms */
 function resetOf(w, now) {
   const left = num(w.secondsRemaining);
   if (left !== null && left > 0) return Math.round(now / 1000 + left);
@@ -29,8 +29,8 @@ function resetOf(w, now) {
 }
 
 /**
- * Окна из ответа billing/limits. Чистая функция — её гоняет проба.
- * @param {any} j @param {number} [now] мс
+ * Windows from the billing/limits reply. A pure function, run by the probe.
+ * @param {any} j @param {number} [now] ms
  * @returns {{ name: string, used_percentage: number, resets_at: number | null }[]}
  */
 function parse(j, now = Date.now()) {
@@ -47,7 +47,7 @@ function parse(j, now = Date.now()) {
   return out;
 }
 
-/** Ключ Factory: переменная, затем ~\.factory\.env. Не бросает. @param {NodeJS.ProcessEnv} env @param {string} home */
+/** The Factory key: the variable, then ~\.factory\.env. Does not throw. @param {NodeJS.ProcessEnv} env @param {string} home */
 function keyOf(env, home) {
   if (env.FACTORY_API_KEY && env.FACTORY_API_KEY.trim()) return env.FACTORY_API_KEY.trim();
   let text = '';
@@ -57,7 +57,7 @@ function keyOf(env, home) {
 }
 
 /**
- * GET JSON со сроком. Не бросает. В итоге нет ни ключа, ни тела ответа — только код и разобранный JSON.
+ * GET JSON with a timeout. Does not throw. The result holds neither the key nor the response body, only the status code and the parsed JSON.
  * @param {string} url @param {string} key @param {number} timeoutMs @param {AbortSignal} [signal]
  * @returns {Promise<{ http: number, json?: any, error?: string, timedOut?: boolean, stopped?: boolean }>}
  */
