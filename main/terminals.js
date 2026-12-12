@@ -1,15 +1,15 @@
 // @ts-check
-// Терминалы окон проектов — вкладки Claude, Codex и «Терминал». Сами терминалы живут в демоне, окно их только показывает.
-// Окно подключается к терминалам по номеру (sid). У каждого окна своя таблица «sid → отключить»; по ней же выбирается окно
-// для вывода терминала и для его выхода. Закрылось окно — отключаются все его терминалы, сами терминалы работают дальше.
-// Порядок вкладок и их описание — в tabs\<номер проекта>.json (main\tabs.js).
-// Вкладка из файла без живого терминала (компьютер перезагружали, демон останавливали) запускается заново при открытии окна:
-// Claude — claude --resume <номер разговора>; разговора на диске нет — новый разговор со строкой во вкладке (t165).
-// Codex — codex resume <номер разговора> (codexSessionId от SessionStart), без номера — заново; «Терминал» — заново в папке проекта. Агент из системы (agent:<id>, t183) — тоже заново, без продолжения разговора;
-// его выключили или удалили из системы — вкладка остаётся завершённой со строкой, почему.
-// Важно: у проекта одно окно (project-window.js), и это условие держит всю схему. Демон хранит одну подписку на пару
-// «клиент — терминал» (subs в daemon.js — Map<Client,…>), а главный процесс для демона — один клиент.
-// Если бы один терминал показывали два окна, второе подключение молча заменило бы первое.
+// The project windows' terminals: the Claude, Codex and Terminal tabs. The terminals themselves live in the daemon, and the window only shows them.
+// A window connects to terminals by number (sid). Each window has its own "sid to disconnect" table; it is also used to pick the window
+// for a terminal's output and for its exit. When a window closes, all its terminals are disconnected, and the terminals themselves keep working.
+// The order of tabs and their description are in tabs\<project number>.json (main\tabs.js).
+// A tab from the file without a live terminal (the computer was rebooted, or the daemon was stopped) is started again when the window opens:
+// Claude gets claude --resume <conversation number>; if the conversation is not on disk, a new conversation with a line in the tab (t165).
+// Codex gets codex resume <conversation number> (codexSessionId from SessionStart), and without a number, afresh; Terminal starts afresh in the project folder. A system agent (agent:<id>, t183) also starts afresh, without continuing a conversation;
+// if it was turned off or removed from the system, the tab stays finished with a line saying why.
+// Important: a project has one window (project-window.js), and this condition holds the whole scheme together. The daemon keeps one subscription per
+// "client and terminal" pair (subs in daemon.js is a Map<Client,…>), and the main process is one client for the daemon.
+// If two windows showed one terminal, the second connection would silently replace the first.
 const { ipcMain, webContents } = require('electron');
 const sender = require('./sender');
 const os = require('os');
@@ -23,28 +23,28 @@ const tabs = require('./tabs');
 const { findProgram, notFound } = require('./find-program');
 const agents = require('./agents');
 const claudeImages = require('./claude-images');
-// Вид вкладки, её имя, цвет и значок — общие с уведомлением (sound.js, t645).
+// The tab's kind, name, colour and icon are shared with the notification (sound.js, t645).
 const { KINDS, agentOf, lookOf, kindOf, shownTitle } = require('./tab-look');
 const i18n = require('./i18n');
 const { withExtra, unwrap } = require('./cmd-shim');
-// Срок ответа демона на вызовы плагинов readTab, writeTab, terminals (t1999): завис — ответ { error }, а не вечное ожидание.
+// The time limit for the daemon's answer to the plugin calls readTab, writeTab, terminals (t1999): if it hangs, the answer is { error }, not an endless wait.
 const { ANSWER_MS } = require('../daemon/client');
-// Окружение команды kermach browser (старое имя terminalus, t381): канал, подпись проекта, папка команды в PATH — в каждый новый терминал проекта.
+// The environment of the kermach browser command (the old name terminalus, t381): the channel, the project signature and the command folder in PATH go into every new terminal of the project.
 const browserCli = require('../plugins/browser/cli');
-/** Переменная программы: KERMACH_<имя>, нет — TERMINALUS_<имя> до t1307 (platform.envOf). @param {string} n */
+/** A program variable: KERMACH_<name>, or if absent TERMINALUS_<name> from before t1307 (platform.envOf). @param {string} n */
 const ENV = (n) => require('../daemon/platform').envOf(process.env, n);
 
 /**
- * dataDir — папка данных (там tabs\); t0 — время запуска программы, для строк журнала «от запуска N мс».
- * link — связь с демоном из main\daemon-link.js: новый клиент после обрыва, подъём демона по просьбе окна. Нет — только daemon, без переподключения.
+ * dataDir is the data folder (tabs\ is there); t0 is the program start time, for the journal lines "from launch N ms".
+ * link is the daemon link from main\daemon-link.js: a new client after a break, and raising the daemon at a window's request. If absent, only daemon, without reconnection.
  * @typedef {{ dataDir: string, log: (m: string) => void, daemon: Promise<import('../daemon/client').DaemonClient>, t0?: number,
  *   link?: { onClient: (fn: (d: import('../daemon/client').DaemonClient) => void) => void, ensure: () => Promise<import('../daemon/client').DaemonClient> } }} Ctx
  */
 
 
 /**
- * Состояние агента во вкладке (t13): код от демона → слово на экране. Одно на вкладки, боковую панель и окно «Проекты».
- * Пусто — состояния нет: обычный терминал или агент до первого вопроса.
+ * The agent's state in a tab (t13): a code from the daemon to a word on screen. One for the tabs, the side panel and the Projects window.
+ * Empty means there is no state: an ordinary terminal, or an agent before its first question.
  */
 const STATE_WORDS = /** @type {const} */ ({
   working: 'работает',
@@ -58,71 +58,71 @@ const STATE_WORDS = /** @type {const} */ ({
 let ctx = null;
 /** @type {import('../daemon/client').DaemonClient | null} */
 let client = null;
-/** Номер webContents окна → (sid → отключить). @type {Map<number, Map<string, () => void>>} */
+/** The window's webContents number to (sid to disconnect). @type {Map<number, Map<string, () => void>>} */
 const subs = new Map();
 /**
- * Ввод, набранный, пока окно подключается к терминалу (t446): «номер webContents sid» → { q: нажатия и вставки по порядку, n: сколько attach ждут ответа }.
- * Окно рисует вкладку раньше ответа демона на attach (t192) — без очереди эти нажатия выбрасывал term:write. Как в Орке (pty:write ждёт claim):
- * подключилось — очередь уходит в терминал по порядку, не подключилось — выбрасывается, в чужой терминал не попадает.
- * Вставка (term:paste) — { text, mode, done }: done(true|false) отвечает окну. len — знаков в q, over — предел EARLY_MAX уже записан в main.log,
- * busy — очередь уходит (вставка ждёт проверки агента), size — последний размер окна за время подключения.
- * to — связь с демоном последнего удачного attach: очередь пишется в неё.
+ * Input typed while a window connects to a terminal (t446): "webContents number + sid" to { q: the keystrokes and pastes in order, n: how many attach calls wait for an answer }.
+ * The window draws the tab before the daemon answers attach (t192), and without a queue term:write threw these keystrokes away. As in Orca (pty:write waits for claim):
+ * if it connected, the queue goes to the terminal in order; if not, it is thrown away and does not reach another terminal.
+ * A paste (term:paste) is { text, mode, done }: done(true|false) answers the window. len is the characters in q, over means the EARLY_MAX limit was already written to main.log,
+ * busy means the queue is being sent (a paste waits for the agent check), and size is the last window size during the connection.
+ * to is the daemon link of the last successful attach: the queue is written into it.
  * @type {Map<string, { q: any[], n: number, len: number, over: boolean, busy: boolean, size: { cols: number, rows: number } | null, to: any }>}
  */
 const early = new Map();
-/** Сколько знаков копится до подключения: больше — уже не набор руками; лишнее выбрасывается со строкой в main.log. */
+/** How many characters accumulate before the connection: more is no longer hand typing; the excess is thrown away with a line in main.log. */
 const EARLY_MAX = 1 << 20;
 /**
- * Почему вкладка из файла не запущена заново: sid → текст для окна. Только в памяти: при следующем открытии окна — новая попытка.
- * Запись убирается вместе с вкладкой (term:close) или при запуске заново (revive) — как exits (t117).
+ * Why a tab from the file was not started again: sid to the text for the window. Only in memory: the next window opening makes a new attempt.
+ * The entry is removed together with the tab (term:close) or at a restart (revive), like exits (t117).
  * @type {Map<string, string>}
  */
 const notices = new Map();
 /**
- * Вкладки, где прежний разговор Claude не нашёлся и запущен новый (t165): sid нового терминала → строка для вкладки.
- * Окно получает строку перед снимком экрана при каждом подключении — у демона её нет, иначе она пропала бы при новом открытии окна.
- * Только в памяти; убирается вместе с вкладкой (term:close) или при новом запуске заново (revive).
+ * The tabs where the previous Claude conversation was not found and a new one was started (t165): the new terminal's sid to a line for the tab.
+ * The window receives the line before the screen snapshot on every connection: the daemon does not have it, otherwise it would vanish when the window is opened again.
+ * Only in memory; it is removed with the tab (term:close) or at a new restart (revive).
  * @type {Map<string, string>}
  */
 const fresh = new Map();
-/** Запуск заново по проекту: пока идёт, список вкладок его ждёт — иначе новый терминал дописался бы в файл вторым. @type {Map<string, Promise<void>>} */
+/** A restart by project: while it runs, the tab list waits for it, otherwise a new terminal would be appended to the file second. @type {Map<string, Promise<void>>} */
 const reviving = new Map();
-/** Вкладки проекта, которые revive ещё не запустил заново (t192): id проекта → старые sid. Окно видит их как «подключается». @type {Map<string, Set<string>>} */
+/** The project's tabs that revive has not yet restarted (t192): the project id to the old sids. The window sees them as "connecting". @type {Map<string, Set<string>>} */
 const reviveLeft = new Map();
 /**
- * Номера разговоров, которые сейчас запускаются (t787): номер → { title, project, sid } вкладки, что его запускает. revive двух проектов
- * идут параллельно, и между list демона (runningConversation) и create второе окно проходило ту же проверку — два процесса на один журнал
- * (проба spikes	781-race, 8 из 10). Главный процесс один на все окна: номер заносится синхронно, до первого await, и снимается после create.
+ * The conversation numbers that are being started now (t787): the number to { title, project, sid } of the tab that starts it. The revive calls of two projects
+ * run in parallel, and between the daemon's list (runningConversation) and create a second window passed the same check, giving two processes on one journal
+ * (probe spikes	781-race, 8 of 10). The main process is one for all windows: the number is recorded synchronously, before the first await, and removed after create.
  * @type {Map<string, { title: string, project: string, sid: string }>}
  */
 const launching = new Map();
 /**
- * Окна, в которых revive уже начат (t582): первый term:list с open. До него вкладки окна без живого терминала ещё будут запущены заново —
- * плагин видит их в waiting, а не как закрытые. Номер webContents окна, а не проект: открыли окно проекта снова — новый номер, revive снова. @type {Set<number>}
+ * The windows where revive has already begun (t582): the first term:list with open. Before it, the window's tabs without a live terminal will still be restarted,
+ * and a plugin sees them as waiting and not as closed. It is the window's webContents number and not the project: if the project window is opened again, it gets a new number and revive runs again. @type {Set<number>}
  */
 const reviveBegun = new Set();
-/** Отметить окно в reviveBegun; окно закрыли — номер убирается. @param {Electron.WebContents} wc */
+/** Mark a window in reviveBegun; when the window is closed, the number is removed. @param {Electron.WebContents} wc */
 const beginRevive = (wc) => { if (reviveBegun.has(wc.id)) return; const id = wc.id; reviveBegun.add(id); wc.once('destroyed', () => reviveBegun.delete(id)); };
 /**
- * Срок первого списка (t592): страница окна упала до term:list — revive не будет, а вкладки из файла иначе «ждут» для плагина, пока окно открыто.
- * Отсчёт — с первого вопроса плагина без начатого revive; срок вышел — окно считается начавшим, подписчики onState получают пустое событие.
+ * The deadline for the first list (t592): the window's page crashed before term:list, so there will be no revive, and otherwise the tabs from the file "wait" for a plugin while the window is open.
+ * The countdown starts from the plugin's first question without a begun revive; when the deadline passes, the window counts as begun, and the onState subscribers get an empty event.
  */
 const FIRST_LIST_MS = Number(ENV('FIRST_LIST_MS')) || 30000;
-/** Окна, у которых идёт отсчёт срока первого списка. @type {Set<number>} */
+/** The windows whose first-list deadline countdown is running. @type {Set<number>} */
 const firstListTimers = new Set();
-/** Терминалы, запущенные для вкладки, которую закрыли раньше (t192): гасятся, в файл вкладок не попадают. */
+/** Terminals started for a tab that was closed earlier (t192): they are killed and do not get into the tabs file. */
 const abandoned = new Set();
 /**
- * Вышел с ошибкой: sid → 'error' из события exit демона. Только в памяти: у вкладки из файла без записи — 'exited',
- * поэтому 'exited' не хранится. Запись убирается вместе с вкладкой: закрыли (term:close) или запустили заново (revive) —
- * иначе Map рос бы на каждый вышедший терминал до перезапуска программы (t89).
+ * Exited with an error: sid to 'error' from the daemon's exit event. Only in memory: a tab from the file with no entry gets 'exited',
+ * so 'exited' is not stored. The entry is removed with the tab: when it is closed (term:close) or restarted (revive),
+ * otherwise the Map would grow with every exited terminal until the program restarts (t89).
  * @type {Map<string, string>}
  */
 const exits = new Map();
 
 /**
- * Программа с подсказкой о Kermach и его командах (t389, t1277) — флаги сразу после программы, до номера разговора: хвост args прежний.
- * .cmd от npm — мимо cmd.exe (cmd-shim.unwrap): текст с пробелами через два слоя cmd не дойдёт целым. Не обёртка npm — без подсказки.
+ * A program with a hint about Kermach and its commands (t389, t1277): the flags come right after the program, before the conversation number, and the args tail stays the same.
+ * An npm .cmd goes around cmd.exe (cmd-shim.unwrap): text with spaces would not arrive whole through two cmd layers. If it is not an npm wrapper, no hint.
  * @param {string} kind @param {{ file: string, pre: string[] }} p
  */
 function withHint(kind, p) {
@@ -134,8 +134,8 @@ function withHint(kind, p) {
 }
 
 /**
- * Обёртка npm для программы где-нибудь в PATH (t777): первая <имя>.cmd, которую понимает cmd-shim.unwrap. Для случая, когда первая
- * в PATH — своя обёртка человека. Windows; не нашлась — null.
+ * An npm wrapper for a program somewhere in PATH (t777): the first <name>.cmd that cmd-shim.unwrap understands. For the case where the first one
+ * in PATH is the person's own wrapper. Windows; if none is found, null.
  * @param {string} name @returns {{ file: string, pre: string[] } | null}
  */
 function npmShim(name) {
@@ -148,7 +148,7 @@ function npmShim(name) {
 }
 
 /**
- * Codex мимо обёртки .cmd — так ему доходят флаги хука (t777). Не .cmd — как есть; обёртка не npm и npm-овской в PATH нет — null.
+ * Codex goes around the .cmd wrapper, which is how the hook flags reach it (t777). If it is not .cmd, as is; if the wrapper is not npm's and there is no npm one in PATH, null.
  * @param {{ file: string, pre: string[] }} found findProgram('codex') @returns {{ file: string, pre: string[] } | null}
  */
 function codexDirect(found) {
@@ -158,23 +158,23 @@ function codexDirect(found) {
 }
 
 /**
- * Флаги, которые знает установленный Codex (t1759): --no-daemon есть не у всех версий — у старой вкладка сразу падает
- * «error: unexpected argument '--no-daemon' found», код 2 (отзыв коллеги 09.11). Ядро спрашивает codex --help и codex resume --help
- * один раз на установку: ключ — версия из package.json пакета npm @openai/codex или путь, размер и время файла codex.exe;
- * обновили Codex — ключ другой, справку спрашивают заново.
- * Справку спрашивают только у узнанной установки: подставной codex проверок пишет запись на каждый запуск (d435), лишний запуск спутал бы их.
- * Не узнали установку, справка не пришла за CODEX_HELP_MS или не похожа на справку Codex — флаг ставится как раньше.
- * Ядро само ставит Codex только --no-daemon, -c и подкоманду resume; --add-dir, -C, --cd, --worktree из OWN_FLAGS.codex — запрет плагину, ядро их не ставит.
- * @typedef {{ top: Set<string> | null, resume: Set<string> | null }} CodexHelp флаги из справки; null — справки нет
+ * The flags the installed Codex knows (t1759): --no-daemon is not in all versions, and in an old one the tab crashes at once with
+ * "error: unexpected argument '--no-daemon' found", code 2 (a colleague's report of 09.11). The core asks codex --help and codex resume --help
+ * once per installation: the key is the version from the package.json of the npm package @openai/codex, or the path, size and time of the file codex.exe;
+ * if Codex is updated, the key is different and the help is asked for again.
+ * Help is asked only from a recognised installation: the checks' fake codex writes a record on every launch (d435), and an extra launch would confuse them.
+ * If the installation is not recognised, or the help did not arrive within CODEX_HELP_MS, or does not look like Codex help, the flag is set as before.
+ * The core itself gives Codex only --no-daemon, -c and the resume subcommand; --add-dir, -C, --cd and --worktree from OWN_FLAGS.codex are forbidden to a plugin, and the core does not set them.
+ * @typedef {{ top: Set<string> | null, resume: Set<string> | null }} CodexHelp the flags from the help; null means there is no help
  */
 const CODEX_HELP_MS = Number(ENV('CODEX_HELP_MS')) || 8000;
-/** Справка по ключу установки — обещание: два окна и вкладки из файла не спрашивают её по разу каждая. @type {Map<string, Promise<CodexHelp>>} */
+/** The help by installation key is a promise: two windows and the tabs from the file do not each ask for it once. @type {Map<string, Promise<CodexHelp>>} */
 const codexHelps = new Map();
-/** Готовая справка по тому же ключу: launch синхронный. @type {Map<string, CodexHelp>} */
+/** The ready help by the same key: launch is synchronous. @type {Map<string, CodexHelp>} */
 const codexHelpDone = new Map();
 
 /**
- * Ключ установки Codex (t1759): '' — не узнали (своя обёртка, подделка проверки), тогда справку не спрашивают.
+ * The Codex installation key (t1759): '' means not recognised (an own wrapper, a check's fake), and then the help is not asked for.
  * @param {{ file: string, pre: string[] }} p codexDirect(found) @returns {string}
  */
 function codexInstall(p) {
@@ -182,7 +182,7 @@ function codexInstall(p) {
   try { real = fs.realpathSync(p.file); } catch {}
   const script = p.pre[0] && /\.[cm]?js$/i.test(p.pre[0]) ? p.pre[0] : /\.[cm]?js$/i.test(real) ? real : '';
   if (script) {
-    // Установка npm: …\node_modules\@openai\codex\bin\codex.js, версия — в package.json пакета.
+    // An npm installation: …\node_modules\@openai\codex\bin\codex.js, and the version is in the package's package.json.
     const pkg = path.join(path.dirname(path.dirname(script)), 'package.json');
     try {
       const j = JSON.parse(fs.readFileSync(pkg, 'utf8'));
@@ -195,9 +195,9 @@ function codexInstall(p) {
 }
 
 /**
- * Флаги из справки Codex (t1759): строки опций clap («  -c, --config <key=value>», «      --no-daemon»), слово целиком.
- * Не справка Codex (нет «Usage:» и «codex»), не код 0 или не уложилась в срок — null; висящую справку гасит деревом.
- * @param {{ file: string, pre: string[] }} p @param {string[]} sub подкоманда (['resume']) или [] @returns {Promise<Set<string> | null>}
+ * The flags from the Codex help (t1759): clap option lines ("  -c, --config <key=value>", "      --no-daemon"), the whole word.
+ * If it is not Codex help (no "Usage:" and "codex"), or the code is not 0, or it did not fit the deadline, null; a hanging help process is killed as a tree.
+ * @param {{ file: string, pre: string[] }} p @param {string[]} sub the subcommand (['resume']) or [] @returns {Promise<Set<string> | null>}
  */
 function codexHelpOf(p, sub) {
   const { spawn, execFile } = require('child_process');
@@ -208,7 +208,7 @@ function codexHelpOf(p, sub) {
     let c;
     const end = (/** @type {Set<string> | null} */ r) => { if (done) return; done = true; clearTimeout(timer); resolve(r); };
     const timer = setTimeout(() => {
-      // Обёртка npm (node codex.js) запускает codex.exe дочерним: kill снял бы только node — гасим деревом по номеру.
+      // The npm wrapper (node codex.js) starts codex.exe as a child: kill would remove only node, so we kill the tree by number.
       if (c && c.pid && process.platform === 'win32') execFile(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe'), ['/T', '/F', '/PID', String(c.pid)], { windowsHide: true }, () => {});
       else if (c) { try { c.kill('SIGKILL'); } catch {} }
       end(null);
@@ -231,7 +231,7 @@ function codexHelpOf(p, sub) {
 }
 
 /**
- * Справка установленного Codex (t1759) — до запуска вкладки, рядом с codexHookArgs. Не узнали установку — null.
+ * The installed Codex's help (t1759), before the tab starts, next to codexHookArgs. If the installation is not recognised, null.
  * @returns {Promise<CodexHelp | null>}
  */
 function codexHelp() {
@@ -241,10 +241,10 @@ function codexHelp() {
   if (!p || !key) return Promise.resolve(null);
   let pr = codexHelps.get(key);
   if (!pr) {
-    // codex resume --help не ответил — для продолжения берётся справка самого codex.
+    // codex resume --help did not answer, so for a resume the help of codex itself is used.
     pr = Promise.all([codexHelpOf(p, []), codexHelpOf(p, ['resume'])]).then(([top, resume]) => {
       const r = { top, resume: resume || top };
-      // Справки нет (не пришла за CODEX_HELP_MS, t1769) — не запоминаем пустую: следующий запуск спросит снова.
+      // There is no help (it did not arrive within CODEX_HELP_MS, t1769): we do not remember an empty one, and the next launch asks again.
       if (r.top) codexHelpDone.set(key, r);
       else if (codexHelps.get(key) === pr) codexHelps.delete(key);
       const no = (/** @type {Set<string> | null} */ s) => !!s && !s.has('--no-daemon');
@@ -259,7 +259,7 @@ function codexHelp() {
 }
 
 /**
- * Флаг --no-daemon для запуска (t1759): справки нет или в ней есть флаг — ставится, как раньше; справка без флага — нет.
+ * The --no-daemon flag for a launch (t1759): if there is no help or the flag is in it, it is set as before; if the help lacks the flag, it is not.
  * @param {{ file: string, pre: string[] }} found findProgram('codex') @param {boolean} resume codex resume @returns {string[]}
  */
 function codexNoDaemon(found, resume) {
@@ -269,18 +269,18 @@ function codexNoDaemon(found, resume) {
   return !flags || flags.has('--no-daemon') ? ['--no-daemon'] : [];
 }
 
-/** Флаги хука и справка Codex (t1759) — разом: вкладка ждёт дольшего из двух. @param {import('../daemon/client').DaemonClient} d @param {string} cwd */
+/** The hook flags and the Codex help (t1759) together: the tab waits for the longer of the two. @param {import('../daemon/client').DaemonClient} d @param {string} cwd */
 const codexPrep = (d, cwd) => Promise.all([codexHookArgs(d, cwd), codexHelp()]).then(([a]) => a);
 
-/** Итог последней проверки хука Codex у самого Codex (t797, daemon.js codexHookCheck); null — ещё не проверяли. @type {any} */
+/** The result of the last Codex hook check by Codex itself (t797, daemon.js codexHookCheck); null means not checked yet. @type {any} */
 let codexCheck = null;
-/** Подсказку «хук Codex не работает» вкладка показывает один раз за запуск программы. */
+/** A tab shows the hint "the Codex hook does not work" once per program launch. */
 let codexHintShown = false;
 
 /**
- * Флаги хука Codex для новой вкладки (t797): демон спрашивает сам Codex, доверяет ли он хуку, и при другой формуле хэша берёт хэш у Codex.
- * Первая вкладка Codex ждёт ответа (до 5 с на вопрос), следующие получают тот же итог. Старый демон команды не знает — флаги из hello как есть.
- * @param {import('../daemon/client').DaemonClient} d @param {string} cwd папка вкладки @param {boolean} [again] «Проверить снова»
+ * The Codex hook flags for a new tab (t797): the daemon asks Codex itself whether it trusts the hook, and with a different hash formula it takes the hash from Codex.
+ * The first Codex tab waits for the answer (up to 5 s per question), and the next ones get the same result. An old daemon does not know the command, so the flags from hello are used as is.
+ * @param {import('../daemon/client').DaemonClient} d @param {string} cwd the tab folder @param {boolean} [again] "Check again"
  * @returns {Promise<string[]>}
  */
 async function codexHookArgs(d, cwd, again) {
@@ -293,26 +293,26 @@ async function codexHookArgs(d, cwd, again) {
     codexCheck = r.check || null;
     return Array.isArray(r.args) ? r.args.map(String) : [];
   } catch (err) {
-    // Старый демон — флаги из hello, как до t797; другой сбой — без хука: непроверенный хук показал бы в Codex меню «Hooks need review».
+    // An old daemon: the flags from hello, as before t797; any other failure means no hook, since an unchecked hook would show the "Hooks need review" menu in Codex.
     return /неизвестная команда/.test(String(/** @type {any} */ (err).message || err)) ? d.codexHookArgs : [];
   }
 }
 
-/** Вкладке Codex — подсказка, если хук не работает: один раз за запуск, в fresh (строка перед снимком экрана). @param {string} sid */
+/** A hint for the Codex tab if the hook does not work: once per launch, into fresh (the line before the screen snapshot). @param {string} sid */
 function codexHintOnce(sid) {
   if (codexHintShown || !codexCheck || codexCheck.state !== 'off' || fresh.has(sid)) return;
   codexHintShown = true;
   fresh.set(sid, codexHint());
 }
 
-/** Строка во вкладке Codex, когда хук не работает. @returns {string} */
+/** The line in a Codex tab when the hook does not work. @returns {string} */
 const codexHint = () => i18n.t('term.codexHookOff', 'Хук Codex не работает (версия {v}): после /clear вкладка продолжит прежний разговор', { v: (codexCheck && codexCheck.version) || '?' });
 
 /**
- * Запрещён ли режим без вопросов о разрешениях в настройках Claude (t851): ключ permissions.disableBypassPermissionsMode: "disable".
- * Claude с таким запретом флаг не отвергает, а молча работает в обычном режиме (проба disabled, spikes\t851-bypass\probe-claude.txt) —
- * поэтому смотрит ядро и говорит причину. Файлы — как у Claude: управляемые настройки системы, ~/.claude, .claude проекта. Только чтение.
- * @param {string} dir папка проекта @returns {string} файл с запретом или ''
+ * Whether the mode without permission questions is forbidden in the Claude settings (t851): the key permissions.disableBypassPermissionsMode: "disable".
+ * Claude with such a ban does not reject the flag but silently works in the ordinary mode (probe disabled, spikes\t851-bypass\probe-claude.txt),
+ * so the core looks and states the reason. The files are as for Claude: the system's managed settings, ~/.claude, and the project's .claude. Read only.
+ * @param {string} dir the project folder @returns {string} the file with the ban, or ''
  */
 function bypassOff(dir) {
   const managed = process.platform === 'win32' ? path.join(process.env.ProgramFiles || 'C:\\Program Files', 'ClaudeCode', 'managed-settings.json')
@@ -326,80 +326,80 @@ function bypassOff(dir) {
   }
   return '';
 }
-/** Строка во вкладке и текст отказа: режим запрещён настройками Claude. @param {string} file */
+/** The line in a tab and the refusal text: the mode is forbidden by the Claude settings. @param {string} file */
 const bypassOffText = (file) => i18n.t('term.bypassOff', 'Режим «без вопросов о разрешениях» запрещён настройками Claude: {file} (permissions.disableBypassPermissionsMode)', { file });
 
 /**
- * Оболочка вкладки на Windows (t875): PowerShell 5.1 отдаёт строки другим программам по $OutputEncoding — по умолчанию ASCII,
- * и кириллица в трубе (`"текст" | kermach roadmap notes -`, `Get-Content f | node …`) приходит знаками «?». Как в PowerShell 7 — UTF-8 без BOM.
- * Кодировку консоли не трогаем: с 65001 Windows пишет сообщения cmd, ipconfig, where по-английски (spikes\t875-psenc\draftA\screen.txt).
- * Команда идёт после профиля человека, -NoExit оставляет оболочку открытой.
+ * The tab shell on Windows (t875): PowerShell 5.1 passes strings to other programs by $OutputEncoding, which is ASCII by default,
+ * and Cyrillic in a pipe (`"text" | kermach roadmap notes -`, `Get-Content f | node …`) arrives as "?" characters. As in PowerShell 7: UTF-8 without a BOM.
+ * We do not touch the console encoding: with 65001 Windows writes the messages of cmd, ipconfig and where in English (spikes\t875-psenc\draftA\screen.txt).
+ * The command runs after the person's profile, and -NoExit leaves the shell open.
  */
 const PS_ARGS = ['-NoLogo', '-NoExit', '-Command', '$OutputEncoding = [Text.UTF8Encoding]::new($false)'];
 
 /**
- * Как запускать вкладку — всё в одном месте.
- * @param {string} kind claude, codex, shell или agent:<id>
- * @param {string} [resume] номер разговора Claude или Codex, который продолжить
- * @param {string} [hooksSettings] файл настроек демона: хуки на его приёмник и строка состояния. Пусто (старый демон) — без --settings.
- * @param {{ name: string, mode: string } | null} [ag] именованный агент Claude (t251): --agent <имя>, режим из файла агента — --permission-mode
- * @param {string[]} [codexHook] флаги -c хука SessionStart Codex от демона (t777). Пусто (старый демон) — codex без хука.
- * @param {boolean} [bypass] Claude без вопросов о разрешениях (t851): --dangerously-skip-permissions, meta.bypass '1'
- * @param {string} [name] имя вкладки Claude для других сессий (t1211, tabName): --name
- * @param {string} [win] своё окно контекста вкладки Claude (t2081, ctxWinOk): --autocompact <число>, meta.ctxRun; пусто — порог из настроек Claude
+ * How to launch a tab, all in one place.
+ * @param {string} kind claude, codex, shell or agent:<id>
+ * @param {string} [resume] the Claude or Codex conversation number to continue
+ * @param {string} [hooksSettings] the daemon's settings file: hooks pointing at its receiver, and the status line. Empty (an old daemon) means no --settings.
+ * @param {{ name: string, mode: string } | null} [ag] a named Claude agent (t251): --agent <name>, with the mode from the agent file as --permission-mode
+ * @param {string[]} [codexHook] the -c flags of the Codex SessionStart hook from the daemon (t777). Empty (an old daemon) means codex without a hook.
+ * @param {boolean} [bypass] Claude without permission questions (t851): --dangerously-skip-permissions, meta.bypass '1'
+ * @param {string} [name] the Claude tab name for other sessions (t1211, tabName): --name
+ * @param {string} [win] the Claude tab's own context window (t2081, ctxWinOk): --autocompact <number>, meta.ctxRun; empty means the threshold from the Claude settings
  * @returns {{ file: string, args: string[], meta: Record<string, string>, env?: Record<string, string> } | { error: string }}
  */
 function launch(kind, resume, hooksSettings, ag, codexHook, bypass, name, win) {
   if (kind === 'claude') {
     const found = findProgram('claude');
     if (!found) return { error: i18n.t('term.noClaude', 'Claude Code не найден: {why}.', { why: notFound(['claude']) }) };
-    // Подсказка — и при --resume: Claude записывает инструкции на первом запросе разговора и потом берёт записанные (--system-prompt-snapshot).
+    // The hint is also given with --resume: Claude records the instructions at the conversation's first request and then takes the recorded ones (--system-prompt-snapshot).
     const p = withHint(kind, found);
-    // --settings дополняет ~/.claude/settings.json, а не заменяет (проба t10): хуки пользователя работают дальше.
-    // Имя для других сессий (ListAgents, SendMessage, t1211): без флага Claude даёт безликое claude-1c.
-    // Своё окно контекста (t2081): claude берёт его при каждом запуске, разговор его не помнит — revive и пробуждение подают ключ снова
-    // (проба .kermach\proofs\t2081\real-claude-flag.txt). Число выше окна модели claude сам урезает до окна модели.
+    // --settings extends ~/.claude/settings.json and does not replace it (probe t10): the user's hooks keep working.
+    // The name for other sessions (ListAgents, SendMessage, t1211): without the flag Claude gives a faceless claude-1c.
+    // The tab's own context window (t2081): claude takes it at every launch and the conversation does not remember it, so revive and waking pass the key again
+    // (probe .kermach\proofs\t2081\real-claude-flag.txt). A number above the model's window is cut by claude itself to the model's window.
     const w = win && ctxWinOk(win) ? win : '';
     const pre = [...p.pre, ...hooksSettings ? ['--settings', hooksSettings] : [], ...name ? ['--name', name] : [], ...w ? ['--autocompact', w] : []];
-    // Агент — и при --resume: без --agent продолженный разговор теряет модель агента (проба t259, q4-summary.txt).
-    // permissionMode файла агента при --agent не действует (t249) — его передаёт флаг; нет поля в файле — нет флага, режим пользователя.
-    // Без вопросов о разрешениях (t851) — флаг ставит только ядро: по пункту меню «+» или настройке проекта, не по аргументам плагина.
-    // Флаг как в Орке; --permission-mode bypassPermissions ведёт себя так же (spikes\t851-bypass\probe-claude.txt). Режим агента тогда не ставится: два флага прав спорили бы.
-    // Режим без агента (t1904, поле ask): ag с пустым именем — только --permission-mode, meta.agentMode без agent; revive и wakeOf повторяют его.
+    // The agent is passed also with --resume: without --agent a continued conversation loses the agent's model (probe t259, q4-summary.txt).
+    // The agent file's permissionMode does not apply with --agent (t249), so a flag passes it; if there is no field in the file, there is no flag, and the user's mode applies.
+    // Without permission questions (t851): only the core sets the flag, by a "+" menu item or a project setting and not by a plugin's arguments.
+    // The flag is as in Orca; --permission-mode bypassPermissions behaves the same (spikes\t851-bypass\probe-claude.txt). The agent's mode is then not set: two permission flags would conflict.
+    // A mode without an agent (t1904, the ask field): ag with an empty name gives only --permission-mode, and meta.agentMode without agent; revive and wakeOf repeat it.
     const agArgs = ag ? [...(ag.name ? ['--agent', ag.name] : []), ...(ag.mode && !bypass ? ['--permission-mode', ag.mode] : [])] : [];
     const agMeta = { ...(ag ? { ...(ag.name ? { agent: ag.name } : {}), ...(ag.mode ? { agentMode: ag.mode } : {}) } : {}), ...(bypass ? { bypass: '1' } : {}) };
     if (bypass) agArgs.push('--dangerously-skip-permissions');
-    // По номеру разговора событие хука находит вкладку; с --resume Claude присылает тот же номер.
+    // The hook event finds the tab by the conversation number; with --resume Claude sends the same number.
     if (w) /** @type {Record<string, string>} */ (agMeta).ctxRun = w;
     if (resume) return { file: p.file, args: [...pre, '--resume', resume, ...agArgs], meta: { kind, claudeSessionId: resume, ...agMeta } };
-    // Номер разговора: по нему разговор потом продолжается (claude --resume).
+    // The conversation number: the conversation is later continued by it (claude --resume).
     const sessionId = crypto.randomUUID();
     return { file: p.file, args: [...pre, '--session-id', sessionId, ...agArgs], meta: { kind, claudeSessionId: sessionId, ...agMeta } };
   }
   if (kind === 'codex') {
     const found = findProgram('codex');
     if (!found) return { error: i18n.t('term.noCodex', 'Codex не найден: {why}.', { why: notFound(['codex']) }) };
-    // Без флага Codex поднимает общий фоновый сервер (app-server --managed-daemon), он переживает вкладку.
-    // Гасить его нельзя — он общий для всех Codex. С --no-daemon сервер живёт внутри вкладки и закрывается с ней (ОТЧЁТ-t05-codex-server.md).
-    // Уведомления Codex — OSC 9 в вывод вкладки, всегда, даже когда окно в фокусе: по ним демон знает «готов» и «требует ответа» (t26).
-    // Значения проходят два слоя cmd (codex.cmd) — без кавычек и пробелов.
+    // Without the flag Codex raises a shared background server (app-server --managed-daemon), which outlives the tab.
+    // It must not be killed: it is shared by all Codex instances. With --no-daemon the server lives inside the tab and closes with it (the t05 Codex server report file).
+    // Codex notifications are OSC 9 in the tab's output, always, even when the window is in focus: the daemon learns "done" and "needs an answer" from them (t26).
+    // The values pass through two cmd layers (codex.cmd), so no quotes and no spaces.
     const notify = ['-c', 'tui.notifications=true', '-c', 'tui.notification_method=osc9', '-c', 'tui.notification_condition=always',
-      // Плашка «Update available» при каждом запуске вкладки засоряет экран (t1381, d519); ~/.codex/config.toml не трогаем.
+      // The "Update available" banner clutters the screen at every tab launch (t1381, d519); we do not touch ~/.codex/config.toml.
       '-c', 'check_for_update_on_startup=false'];
-    // Хук SessionStart (t777): по нему демон узнаёт номер разговора свежей вкладки и новый номер после /clear. В значениях кавычки, пробелы и <> —
-    // .cmd от npm запускается мимо cmd.exe (cmd-shim.unwrap), как подсказка Claude. Первый codex.cmd в PATH — своя обёртка (у пользователя
-    // ~/.local/bin/codex.cmd зовёт npm-овский через call): тогда обёртка npm дальше по PATH. Нет её — без хука: номер найдёт демон по журналу (codexRollout).
+    // The SessionStart hook (t777): the daemon learns from it the conversation number of a fresh tab and the new number after /clear. The values hold quotes, spaces and <>,
+    // so an npm .cmd is launched around cmd.exe (cmd-shim.unwrap), like Claude's hint. The first codex.cmd in PATH is an own wrapper (on the user's machine
+    // ~/.local/bin/codex.cmd calls the npm one through call): then the npm wrapper is further along PATH. If there is none, no hook: the daemon finds the number from the journal (codexRollout).
     const direct = codexHook && codexHook.length ? codexDirect(found) : null;
     const p = direct || found;
     const hook = direct ? /** @type {string[]} */ (codexHook) : [];
-    // Продолжение (t768): подкоманда resume первой, её флаги после неё, номер последним — свои аргументы и первое сообщение плагина встают за ним
-    // (codex resume [OPTIONS] [SESSION_ID] [PROMPT]). --no-daemon и -c — из справки самой подкоманды (codex 0.162, проба spikes\t768-core).
-    // --no-daemon — только если его знает установленный Codex (t1759, codexNoDaemon): у старой версии вкладка падала с кодом 2.
+    // Continuation (t768): the resume subcommand comes first, its flags after it, and the number last; the plugin's own arguments and first message go after it
+    // (codex resume [OPTIONS] [SESSION_ID] [PROMPT]). --no-daemon and -c come from the subcommand's own help (codex 0.162, probe spikes\t768-core).
+    // --no-daemon only if the installed Codex knows it (t1759, codexNoDaemon): in an old version the tab crashed with code 2.
     if (resume) return { file: p.file, args: [...p.pre, 'resume', ...codexNoDaemon(found, true), ...notify, ...hook, resume], meta: { kind, codexSessionId: resume } };
     return { file: p.file, args: [...p.pre, ...codexNoDaemon(found, false), ...notify, ...hook], meta: { kind } };
   }
-  // Claude Agent на кредитах API (t1357): в терминале — обёртка daemon\credits-tab.js, она запускает claude -p с ключом через apiKeyHelper.
-  // Свой бинарник программы как node: под Electron без ELECTRON_RUN_AS_NODE открылось бы окно программы. Номер разговора — как у Claude.
+  // Claude Agent on API credits (t1357): in the terminal it is the daemon\credits-tab.js wrapper, which runs claude -p with the key through apiKeyHelper.
+  // The program's own binary as node: under Electron without ELECTRON_RUN_AS_NODE the program window would open. The conversation number is as for Claude.
   if (kind === 'credits') {
     const ak = require('./api-key');
     if (!ak.info().has) return { error: i18n.t('term.noApiKey', 'Ключ API не задан: «Настройки» → «Кредиты API».') };
@@ -408,8 +408,8 @@ function launch(kind, resume, hooksSettings, ag, codexHook, bypass, name, win) {
     const args = [path.join(__dirname, '..', 'daemon', 'credits-tab.js'), '--data', dataDir, '--session', sessionId,
       ...resume ? ['--resume'] : [], ...hooksSettings ? ['--hooks', hooksSettings] : [], ...bypass ? ['--bypass'] : []];
     const meta = { kind, claudeSessionId: sessionId, ...(bypass ? { bypass: '1' } : {}) };
-    // На Windows electron.exe — оконная программа: консоли псевдотерминала у неё нет, ввод кончается сразу, и обёртка выходит
-    // (spikes\t1357-credits\probe-pty.txt). Поэтому Node человека из PATH — как у строки состояния (daemon\platform.js, nodeCommand).
+    // On Windows electron.exe is a windowed program: it has no pseudo-terminal console, the input ends at once, and the wrapper exits
+    // (spikes\t1357-credits\probe-pty.txt). So the person's Node from PATH is used, as for the status line (daemon\platform.js, nodeCommand).
     if (process.platform === 'win32') {
       const node = findProgram('node');
       if (!node) return { error: i18n.t('term.noNode', 'Для вкладки на кредитах нужен Node.js: {why}.', { why: notFound(['node']) }) };
@@ -417,23 +417,23 @@ function launch(kind, resume, hooksSettings, ag, codexHook, bypass, name, win) {
     }
     return { file: process.execPath, args, env: { ELECTRON_RUN_AS_NODE: '1' }, meta };
   }
-  // Агент из системы (t183) — как обычный терминал: демон считает агентом только claude и codex, меток и звука нет.
+  // A system agent (t183) works as an ordinary terminal: the daemon counts only claude and codex as agents, and there are no marks or sound.
   if (kind.startsWith('agent:')) {
     const how = agents.launchOf(kind.slice(6));
     return 'error' in how ? how : { ...how, meta: { kind } };
   }
-  // macOS (t222-Б): оболочка пользователя как оболочка входа — она читает .zprofile, PATH тот же, что в Терминале.
+  // macOS (t222-B): the user's shell as a login shell: it reads .zprofile, and PATH is the same as in Terminal.
   if (process.platform === 'darwin') return { file: process.env.SHELL || '/bin/zsh', args: ['-l'], meta: { kind } };
-  // Как в Орке: terminalWindowsShell — powershell.exe.
+  // As in Orca: terminalWindowsShell is powershell.exe.
   const ps = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   return { file: ps, args: [...PS_ARGS], meta: { kind } };
 }
 
 /**
- * Флаги, которыми ядро ведёт вкладку само (номер разговора, хуки, продолжение): свои аргументы плагина их не задают (t253).
- * И флаги, которые выводят агента за папку проекта (t278): --add-dir и --worktree (у claude ещё -w), у codex ещё -C / --cd — как cwd вне проекта.
- * Системные инструкции Claude — тоже у ядра: в них подсказка о команде kermach browser (t389).
- * Режим без вопросов о разрешениях — тоже (t851): его выбирает человек в меню «+» или в настройке проекта, плагин его не включает.
+ * The flags the core uses to run a tab itself (the conversation number, hooks, continuation): a plugin's own arguments do not set them (t253).
+ * And the flags that take an agent out of the project folder (t278): --add-dir and --worktree (claude also has -w), and codex also has -C / --cd, like a cwd outside the project.
+ * Claude's system instructions also belong to the core: they hold the hint about the kermach browser command (t389).
+ * The mode without permission questions too (t851): the person chooses it in the "+" menu or in a project setting, and a plugin does not turn it on.
  * @type {Record<string, string[]>}
  */
 const OWN_FLAGS = {
@@ -442,31 +442,31 @@ const OWN_FLAGS = {
     '--dangerously-skip-permissions', '--allow-dangerously-skip-permissions'],
   codex: ['--no-daemon', '--add-dir', '-C', '--cd', '--worktree'],
 };
-/** Своё окно контекста вкладки Claude (t2081): от 100 тыс. до 1 млн токенов. */
+/** A Claude tab's own context window (t2081): from 100 thousand to 1 million tokens. */
 const CTX_MIN = 100000;
 const CTX_MAX = 1000000;
 /**
- * Окно контекста вкладки — целое число токенов одной записью, без «k» и ведущих нулей: claude принимает и «400k», и «200» (тысячи),
- * но в файле вкладок и в ключе запуска одно значение пишется одним способом. Меньше 100 тыс. claude не принимает, больше 1 млн окна у моделей нет.
+ * A tab's context window is a whole number of tokens in one notation, without "k" and leading zeros: claude accepts both "400k" and "200" (thousands),
+ * but in the tabs file and in the launch key one value is written one way. Claude does not accept less than 100 thousand, and models have no window above 1 million.
  * @param {any} v
  */
 const ctxWinOk = (v) => typeof v === 'string' && /^[1-9][0-9]{5,6}$/.test(v) && Number(v) >= CTX_MIN && Number(v) <= CTX_MAX;
-/** Вкладка агента карты «Роадмапа» (t2081: её окно не трогаем) — плагин запускает её с KERMACH_CARD в окружении (plugins\roadmap\main.js). @param {any} extra */
+/** A Roadmap card agent's tab (t2081: we do not touch its window): the plugin launches it with KERMACH_CARD in the environment (plugins\roadmap\main.js). @param {any} extra */
 const isCardExtra = (extra) => !!(extra && extra.env && String(extra.env.KERMACH_CARD || '').trim());
-/** Номер разговора — uuid 8-4-4-4-12: у Claude v4, у Codex v7. */
+/** A conversation number is a uuid 8-4-4-4-12: v4 for Claude, v7 for Codex. */
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /**
- * «Продолжить» общей автоматизации (t1937, d867): единственная вкладка, чья папка вне проекта. Ключ — Symbol модуля: через IPC и JSON он не проходит,
- * плагин его не получит, ставит только openAutoContinue (и revive по пометке auto, которую пишет сам checkExtra). Значение — папка прогона.
+ * "Continue" of a shared automation (t1937, d867): the only tab whose folder is outside the project. The key is the module's Symbol: it does not pass through IPC and JSON,
+ * a plugin cannot obtain it, and only openAutoContinue sets it (and revive by the auto mark that checkExtra itself writes). The value is the run folder.
  */
 const AUTO_DIR = Symbol('autoDir');
 /**
- * «Открыть в терминале» из меню ссылки (t2188): вкладка «Терминал» с папкой, по которой щёлкнули, — и вне проекта. Ключ — Symbol модуля, как AUTO_DIR:
- * через IPC и JSON он не проходит, ставит только openLinkTerminal (её зовёт main.js, канал link:terminal) и revive по пометке link, которую пишет checkExtra.
+ * "Open in terminal" from the link menu (t2188): a Terminal tab with the clicked folder, even outside the project. The key is the module's Symbol, like AUTO_DIR:
+ * it does not pass through IPC and JSON, and only openLinkTerminal sets it (main.js calls it, the link:terminal channel) and revive by the link mark that checkExtra writes.
  */
 const LINK_DIR = Symbol('linkDir');
 /**
- * Папка вкладки из меню ссылки (t2188): только «Терминал», без своих аргументов, окружения, MCP, агента и первого сообщения; полный путь без «..», папка есть.
+ * The folder of a tab from the link menu (t2188): only Terminal, without its own arguments, environment, MCP, agent and first message; a full path without "..", and the folder exists.
  * @param {string} kind @param {any} o @returns {{ dir: string } | { error: string }}
  */
 function linkCwd(kind, o) {
@@ -479,12 +479,12 @@ function linkCwd(kind, o) {
   try { if (!fs.statSync(dir).isDirectory()) return { error: i18n.t('term.noDir', 'нет папки {dir}', { dir }) }; } catch { return { error: i18n.t('term.noDir', 'нет папки {dir}', { dir }) }; }
   return { dir: path.resolve(dir) };
 }
-/** Папка прогонов автоматизаций в данных программы — store.RUNS плагина automations (src\plugins\automations\store.js). */
+/** The automation runs folder in the program data: store.RUNS of the automations plugin (src\plugins\automations\store.js). */
 const AUTO_RUNS = 'automation-runs';
 
 /**
- * Папка вкладки «Продолжить» общей автоматизации (t1937): строго внутри <данные>\automation-runs, сверка настоящих путей (realpath) —
- * ссылка или .. наружу дают отказ. Только Claude, без своих аргументов, окружения, MCP, агента и первого сообщения.
+ * The folder of a shared automation's "Continue" tab (t1937): strictly inside <data>\automation-runs, with a check of the real paths (realpath);
+ * a link or .. going outside gives a refusal. Only Claude, without its own arguments, environment, MCP, agent and first message.
  * @param {string} kind @param {any} o @returns {{ dir: string } | { error: string }}
  */
 function autoCwd(kind, o) {
@@ -504,26 +504,26 @@ function autoCwd(kind, o) {
 }
 
 /**
- * Свои флаги плагина (t279): только из этого списка, у каждого вида свой; флаг → проверка его значения. Остальное — отказ:
- * флаги прав (claude --dangerously-skip-permissions, codex -c, -s, -a, -p, --dangerously-bypass-approvals-and-sandbox) запретом по одному не закрыть.
- * Плагины шлют модель (ОТЧЁТ-t279-allow.md) и усилие (t536, «Роадмап»). Агенты из системы (agent:<id>, t576) — только модель и усилие тех, у кого флаги
- * известны по Орке (index.js, объект zNn): grok -m и --reasoning-effort (значения — models_cache.json grok 1.0.50; в команду не идут — grokConfig
- * переносит их в GROK_CONFIG), gemini -m, antigravity --model
- * и --effort, cursor и omp --model. У остальных своих флагов нет: у каждого свои флаги прав.
- * Модель — алиас или полное имя, у Claude бывает с [1m]: без пробелов, кавычек и «-» в начале.
- * Усилие — только известные значения, флаги как в Орке: claude --effort (значения из claude --help); codex -c model_reasoning_effort=… — значения из ответа сервера
- * (spikes\t536-effort\minimal-400.txt): minimal и ultra клиент знает, сервер отвечает 400.
- * У codex -c — общий флаг настроек, им меняют и права (-c sandbox_mode=…): разрешён только ключ model_reasoning_effort одним словом, -c=… и -cX — отказ.
- * Лёгкий старт агента карты (t1322): null — флаг без значения (claude --strict-mcp-config, --disable-slash-commands), «=значение» у него — отказ.
- * --disallowedTools — только Agent (субагенты агенту карты запрещены). --mcp-config в списке нет: файл серверов пишет ядро само из поля mcp (mcpConfig).
- * --tools (t1750) — список встроенных инструментов агента карты через запятую: он только сужает набор claude по умолчанию, прав не даёт.
+ * A plugin's own flags (t279): only from this list, with its own for each kind; a flag maps to a check of its value. Anything else is a refusal:
+ * the permission flags (claude --dangerously-skip-permissions, codex -c, -s, -a, -p, --dangerously-bypass-approvals-and-sandbox) cannot be closed one by one with bans.
+ * Plugins send a model (the t279 allow report file) and an effort (t536, the Roadmap plugin). System agents (agent:<id>, t576) get only the model and effort of those whose flags
+ * are known from Orca (index.js, the object zNn): grok -m and --reasoning-effort (the values are from models_cache.json of grok 1.0.50; they do not go into the command, since grokConfig
+ * moves them into GROK_CONFIG), gemini -m, antigravity --model
+ * and --effort, cursor and omp --model. The others have no flags of their own: each has its own permission flags.
+ * A model is an alias or a full name, with [1m] possible for Claude: without spaces, quotes and a leading "-".
+ * An effort has only the known values, with flags as in Orca: claude --effort (the values from claude --help); codex -c model_reasoning_effort=… (the values from the server's answer
+ * (spikes\t536-effort\minimal-400.txt)): the client knows minimal and ultra, but the server answers 400.
+ * codex -c is a general settings flag and also changes permissions (-c sandbox_mode=…): only the key model_reasoning_effort in one word is allowed, and -c=… and -cX are refused.
+ * The light start of a card agent (t1322): null means a flag without a value (claude --strict-mcp-config, --disable-slash-commands), and "=value" on it is refused.
+ * --disallowedTools allows only Agent (subagents are forbidden to a card agent). --mcp-config is not in the list: the core itself writes the servers file from the mcp field (mcpConfig).
+ * --tools (t1750) is a comma-separated list of the card agent's built-in tools: it only narrows claude's default set and grants no permissions.
  * @type {Record<string, Record<string, RegExp | null>>}
  */
 const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:\[\]-]{0,63}$/;
 const ALLOW_FLAGS = {
   claude: { '--model': MODEL_RE, '--effort': /^(low|medium|high|xhigh|max)$/, '--strict-mcp-config': null, '--disable-slash-commands': null, '--disallowedTools': /^Agent$/,
     '--tools': /^[A-Za-z]{1,40}(,[A-Za-z]{1,40}){0,39}$/ },
-  // Вкладка на кредитах (t1478): модель, усилие и запрет субагентов карты идут обёртке daemon\credits-tab.js, она передаёт их claude -p.
+  // A tab on credits (t1478): the model, the effort and the ban on card subagents go to the daemon\credits-tab.js wrapper, which passes them to claude -p.
   // Модель карты важнее модели из «Кредиты API». Флаги лёгкого старта и mcp — нет: обёртка их не знает.
   credits: { '--model': MODEL_RE, '--effort': /^(low|medium|high|xhigh|max)$/, '--disallowedTools': /^Agent$/ },
   codex: { '--model': MODEL_RE, '-m': MODEL_RE, '-c': /^model_reasoning_effort=(none|low|medium|high|xhigh|max)$/ },
