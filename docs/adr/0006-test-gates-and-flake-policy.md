@@ -104,5 +104,6 @@ An entry is a debt with a way out, not a place to stay: it says what will remove
 - The cost of a quarantine entry is visible: one file, reviewed with the code.
 - Since the cutover (ADR 0005) the legacy side of the scenarios and of the ported checks runs on the frozen copy, still
   on every push, and the scenarios run on the Effect daemon by default.
-- On 12.12.2026 the quarantine holds one ported check (`t1210-hooks/probe.js`), no scenario, and one entry of
-  `infrastructure` (a vitest worker that exited with code 1, no test failed).
+- On 12.12.2026 the quarantine holds one ported check (`t1210-hooks/probe.js`), one scenario (the first test of
+  `restart-race.test.mts`: one slow first start on a loaded runner, report §42), and one entry of `infrastructure`
+  (a vitest worker that exited with code 1, no test failed).

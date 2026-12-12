@@ -8,7 +8,14 @@
       "since": "2026-12-05"
     }
   ],
-  "scenarios": [],
+  "scenarios": [
+    {
+      "id": "restart-race.test.mts > the first start is enough: the daemon is started once",
+      "reason": "Failed once on a GitHub runner (run 49008248603, attempt 1, 12.12, commit 1bedb7d that changes comments only), on the Effect daemon (next, node): the window started the daemon at 0, 3 and 6 s through rundll32 as it should, but none of the three processes wrote a line in 10.8 s; all three reached the pipe in the same 8 ms (18:13:43.800-.808), 11.6 s after the first start, one served at once and two left with \"pipe taken\". A hold common to the three processes before their code ran, on a loaded runner; not a missing start, not a daemon that never served. The usual first start is 0.9 s (attempt 2 of the same run).",
+      "note": "The implementer looks at it. The four tests now start clean each, so one slow start no longer turns the rest red. The entry goes away when a failure shows what held the starts, or after 50 green CI runs in a row.",
+      "since": "2026-12-12"
+    }
+  ],
   "infrastructure": [
     {
       "id": "vitest worker exited with code 1, no test failed",
