@@ -1,37 +1,37 @@
 // @ts-check
-// Встроенный плагин «Лимиты» (t44): нижняя строка окна проекта — сколько использовано у Claude и Codex за 5 часов и за неделю.
-// Данные — команда get главной части (main.js рядом, общий мост t256): файлы лимитов Claude (t42) и Codex (t43) как есть. Что показать — решается здесь.
-// Авторство: устроено по строке лимитов Орки (Orca, лицензия MIT; ref\orca-out\renderer\assets\StatusBar-*.js):
-//   время до сброса — как её Je («2 ч 14 мин», «3 д 4 ч»), цвет по израсходованному — как её ht (меньше 60 % — обычный,
-//   меньше 80 % — жёлтый, дальше красный), нет данных — «нет данных» (No data available), а не ноль;
-//   старые цифры показываются с временем, когда записаны (у Орки — «Updated 5m ago» и «showing cached data»).
-// Окно, у которого сброс уже прошёл, а новых цифр нет (t409): у Орки — прежний процент и «Resets now»; у нас — «сброс был в 12:40»
-//   и откуда придут новые цифры. Прежний процент после сброса неверен, а «нет данных» читается как поломка.
-// Своё: слова и вид — по макету (design\TERMINALUS.dc.html, экран 2); «использовано» — как на claude.ai (t177), число — израсходованное;
-// неделю Fable и другие окна Codex не показываем (решение пользователя по t54).
-// Строка обновляется раз в 30 с: файл Codex пишется раз в 5 минут, файл Claude — после каждого ответа модели.
+// The built-in "Limits" plugin (t44): the bottom row of the project window shows how much Claude and Codex have used over 5 hours and over a week.
+// The data is the get command of the main part (main.js next to it, the shared bridge t256): the Claude (t42) and Codex (t43) limit files as they are. What to show is decided here.
+// Authorship: built after the limits row of Orca (Orca, MIT license; ref\orca-out\renderer\assets\StatusBar-*.js):
+//   the time to reset is like its Je ("2 h 14 min", "3 d 4 h"), the color by the used share is like its ht (below 60% is plain,
+//   below 80% is yellow, beyond that red), and no data shows as "no data" (No data available), not zero;
+//   old numbers are shown with the time they were written (Orca has "Updated 5m ago" and "showing cached data").
+// A window whose reset has passed with no new numbers (t409): Orca shows the previous percentage and "Resets now"; we show "reset was at 12:40"
+//   and where new numbers will come from. The previous percentage after a reset is wrong, and "no data" reads as a breakage.
+// Our own: the words and look follow the mockup (design\TERMINALUS.dc.html, screen 2); "used" is as on claude.ai (t177), and the number is the used share;
+// we do not show the Fable week and other Codex windows (the user's decision on t54).
+// The row refreshes every 30 s: the Codex file is written every 5 minutes, and the Claude file after each model answer.
 
-/** Старше этого — цифры показываются с временем записи: «(на 14:20)». */
+/** Older than this, numbers are shown with the time they were written: "(at 14:20)". */
 const LIMITS_STALE_MS = 15 * 60 * 1000;
 const LIMITS_POLL_MS = 30 * 1000;
 const LIMITS_COLOR = { normal: '#C9D0DC', warn: '#ECA855', bad: '#F24E50' };
 const LIMITS_MONTHS = () => [I18n.t('limits.yanv', 'янв'), I18n.t('limits.fev', 'фев'), I18n.t('limits.mar', 'мар'), I18n.t('limits.apr', 'апр'), I18n.t('limits.maya', 'мая'), I18n.t('limits.iyun', 'июн'), I18n.t('limits.iyul', 'июл'), I18n.t('limits.avg', 'авг'), I18n.t('limits.sen', 'сен'), I18n.t('limits.okt', 'окт'), I18n.t('limits.noya', 'ноя'), I18n.t('limits.dek', 'дек')];
 
-/** Сколько использовано, целые проценты 0–100. @param {{ used_percentage: number }} w */
+/** How much is used, whole percents 0-100. @param {{ used_percentage: number }} w */
 const limitsUsed = (w) => Math.max(0, Math.min(100, Math.round(w.used_percentage)));
 
-/** Цвет числа: как у Орки по израсходованному — до 60 % обычный, до 80 % жёлтый, дальше красный. @param {number} used */
+/** The number color: as in Orca by the used share, plain up to 60%, yellow up to 80%, red beyond. @param {number} used */
 const limitsColor = (used) => {
   const k = used < 60 ? 'normal' : used < 80 ? 'warn' : 'bad';
-  // Со схемой плагина «Темы» (t185) — её текст, жёлтый и красный; без неё — переменная окна (--text у Termius Dark — зелёный терминала, t753);
-  // в проверках под node — LIMITS_COLOR.
+  // With the "Themes" plugin scheme (t185), its text, yellow and red; without it, a window variable (--text in Termius Dark is the terminal green, t753);
+  // in checks under node, LIMITS_COLOR.
   if (typeof window !== 'object') return LIMITS_COLOR[k];
   const T = /** @type {any} */ (window).Theme;
   const v = k === 'normal' ? getComputedStyle(document.documentElement).getPropertyValue('--text').trim() : '';
   return (T && T.color({ normal: 'text', warn: 'warn', bad: 'danger' }[k])) || v || LIMITS_COLOR[k];
 };
 
-/** Время до сброса: «2 ч 14 мин», «45 мин», «3 д 4 ч», «меньше минуты». @param {number} ms */
+/** The time to reset: "2 h 14 min", "45 min", "3 d 4 h", "less than a minute". @param {number} ms */
 function limitsIn(ms) {
   const m = Math.floor(ms / 60000);
   if (m < 1) return I18n.t('limits.mensheMinuty', 'меньше минуты');
@@ -41,7 +41,7 @@ function limitsIn(ms) {
   return m % 60 ? I18n.t('limits.chMin', '{h} ч {v2} мин', { h: h, v2: m % 60 }) : I18n.t('limits.ch', '{h} ч', { h: h });
 }
 
-/** Время по часам: сегодня — «14:20», другой день — «3 окт 14:20». @param {number} ts @param {number} now */
+/** The clock time: today is "14:20", another day is "3 Oct 14:20". @param {number} ts @param {number} now */
 function limitsClock(ts, now) {
   const d = new Date(ts);
   const n = new Date(now);
@@ -50,24 +50,24 @@ function limitsClock(ts, now) {
 }
 
 /**
- * @typedef {{ used_percentage: number, resets_at: number | null }} LimitsWindow  resets_at — секунды Unix
+ * @typedef {{ used_percentage: number, resets_at: number | null }} LimitsWindow  resets_at is Unix seconds
  * @typedef {{ status?: string, message?: string | null, ts?: number | null, rate_limits?: { five_hour?: LimitsWindow, seven_day?: LimitsWindow, month?: LimitsWindow } | null }} LimitsSource
  * @typedef {{ key: string, label: string, used: number | null, note?: string, tail: string, title: string }} LimitsPart
- *   used null — «нет данных», а с note — note вместо процента («сброс был в 12:40»); tail — текст после процента; title — подсказка при наведении.
+ *   used null means "no data", and with note, note replaces the percentage ("reset was at 12:40"); tail is the text after the percentage; title is the hover tooltip.
  */
 
 /**
- * Куски строки по ответу get главной части. Чистая функция: её же гоняет проверка spikes\t44-line.
- * Claude — «Claude: использовано 38 % · сброс через 2 ч 14 мин» и «Неделя: использовано 60 %»; Codex — «Codex: использовано 15 % · неделя 30 %».
- * Окно, у которого время сброса прошло, — «сброс был в 12:40» (t409): прежний процент уже неверен, а новых цифр ещё нет.
- * Подсказка тогда говорит, откуда придут новые: у Claude — после ответа во вкладке программы, у Codex — при следующем опросе.
- * Другие агенты (t1734, data.agents) — тем же видом, что Codex: «Grok: использовано 12 % · неделя 40 %» или «Grok: нет данных».
+ * The row pieces from the main part's get answer. A pure function: the check spikes\t44-line runs the same one.
+ * Claude shows "Claude: used 38% · reset in 2 h 14 min" and "Week: used 60%"; Codex shows "Codex: used 15% · week 30%".
+ * A window whose reset time has passed shows "reset was at 12:40" (t409): the previous percentage is already wrong, and there are no new numbers yet.
+ * The tooltip then says where new ones will come from: for Claude, after an answer in an app tab; for Codex, at the next poll.
+ * Other agents (t1734, data.agents) look the same as Codex: "Grok: used 12% · week 40%" or "Grok: no data".
  * @param {{ claude?: LimitsSource, codex?: LimitsSource, agents?: Record<string, LimitsSource & { label?: string }> } | null | undefined} data
  * @param {number} now
  * @returns {LimitsPart[]}
  */
 function limitsParts(data, now) {
-  /** Причина «нет данных» по коду reason (t184); кода в словаре нет — текст главного процесса. @param {string} key @param {any} d */
+  /** The "no data" reason by the reason code (t184); if the code is not in the dictionary, the main process text. @param {string} key @param {any} d */
   const reasonText = (key, d) => (d.reason ? I18n.t(`limits.why.${key}.${d.reason}`, d.message) : d.message);
   /** @type {LimitsPart[]} */
   const out = [];
@@ -76,8 +76,8 @@ function limitsParts(data, now) {
   /** @param {LimitsWindow | undefined} w */
   const resetText = (w) => (!w || !w.resets_at ? I18n.t('limits.vremyaSbrosaNeizvestno', 'время сброса неизвестно')
     : I18n.t('limits.v', '{v1} в {v2}', { v1: w.resets_at * 1000 <= now ? I18n.t('limits.sbrosByl', 'сброс был') : I18n.t('limits.sbros', 'сброс'), v2: limitsClock(w.resets_at * 1000, now) }));
-  // t1734: другие агенты (main\agent-limits) — после Claude и Codex, тем же видом, что Codex. Главная часть отдаёт только агентов
-  // с живой вкладкой в проекте; ключ — id поставщика ('grok'), подпись — label.
+  // t1734: other agents (main\agent-limits) come after Claude and Codex, looking the same as Codex. The main part returns only agents
+  // with a live tab in the project; the key is the provider id ('grok'), and the caption is label.
   const agents = (data && /** @type {any} */ (data).agents) || {};
   /** @type {[string, string, any][]} */
   const rows = [['claude', 'Claude', data && data.claude], ['codex', 'Codex', data && data.codex],
@@ -100,11 +100,11 @@ function limitsParts(data, now) {
     const f = live(five);
     const w = live(week);
     const m = live(mon);
-    /** Сброс прошёл, новых цифр нет: «сброс был в 12:40». @param {LimitsWindow | undefined} win */
+    /** The reset has passed and there are no new numbers: "reset was at 12:40". @param {LimitsWindow | undefined} win */
     const gone = (win) => (win && win.resets_at && win.resets_at * 1000 <= now
       ? I18n.t('limits.sbrosBylV', 'сброс был в {v1}', { v1: limitsClock(win.resets_at * 1000, now) }) : '');
-    // Откуда придут новые цифры. Claude пишет их после ответа модели: во вкладке программы — обёртка строки состояния (t42),
-    // в отдельном терминале — строка состояния пользователя (t410). Codex опрашивается раз в 5 минут (t43).
+    // Where new numbers will come from. Claude writes them after a model answer: in an app tab, the status line wrapper (t42),
+    // in a separate terminal, the user's status line (t410). Codex is polled every 5 minutes (t43).
     const where = key === 'claude'
       ? I18n.t('limits.otkudaClaude', '\nновые цифры придут после следующего ответа Claude')
       : !agent ? I18n.t('limits.otkudaCodex', '\nновые цифры придут при следующем опросе Codex')
@@ -122,13 +122,13 @@ function limitsParts(data, now) {
       out.push({ key: 'claude-week', label: I18n.t('limits.nedelya', 'Неделя'), used: w ? limitsUsed(w) : null, note: gone(week), tail: stale,
         title: titleOf(I18n.t('limits.nedelya2', 'неделя'), week) + (old || gone(week) ? where : '') });
     } else if (agent && day && !five && !week && !mon) {
-      // t1735: агент с суточным окном (у Gemini дневные квоты главной модели): процент суток — главное число.
+      // t1735: an agent with a daily window (Gemini has daily quotas of the main model): the daily percentage is the main number.
       const dd = live(day);
       out.push({ key, label, used: dd ? limitsUsed(dd) : null, note: gone(day),
         tail: (dd ? I18n.t('limits.zaSutki', ' за сутки') + (dd.resets_at ? I18n.t('limits.sbrosCherez', ' · сброс через {v1}', { v1: limitsIn(dd.resets_at * 1000 - now) }) : '') : '') + stale,
         title: titleOf(I18n.t('limits.sutki', 'сутки'), day) + (old || gone(day) ? where : '') });
     } else if (agent && !five && !mon) {
-      // Агент с одним недельным окном (у Grok — общий недельный пул): процент недели — главное число, окна 5 часов нет.
+      // An agent with a single weekly window (Grok has a shared weekly pool): the weekly percentage is the main number, and there is no 5-hour window.
       out.push({ key, label, used: w ? limitsUsed(w) : null, note: gone(week),
         tail: (w ? I18n.t('limits.zaNedelyu', ' за неделю') + (w.resets_at ? I18n.t('limits.sbrosCherez', ' · сброс через {v1}', { v1: limitsIn(w.resets_at * 1000 - now) }) : '') : '') + stale,
         title: titleOf(I18n.t('limits.nedelya2', 'неделя'), week) + (old || gone(week) ? where : '') });
@@ -139,24 +139,24 @@ function limitsParts(data, now) {
         title: `${titleOf(I18n.t('limits.5Chasov', '5 часов'), five)}\n${titleOf(I18n.t('limits.nedelya2', 'неделя'), week)}` + (mon ? `\n${titleOf(I18n.t('limits.30Dney', '30 дней'), mon)}` : '') + (gone(five) || gone(week) || gone(mon) ? where : '') });
     }
   }
-  // Кредиты API (t1358): сумма из ответов Claude по вкладкам на кредитах за месяц, а не баланс Anthropic. Нет ключа — нет и поля credits.
+  // API credits (t1358): the sum from Claude's answers across tabs on credits for the month, not the Anthropic balance. Without a key there is no credits field either.
   const cr = data && /** @type {any} */ (data).credits;
   if (cr && typeof cr.month === 'number') {
     out.push({ key: 'credits', label: I18n.t('limits.credits', 'Кредиты'), used: null,
       note: I18n.t('limits.creditsMonth', 'за месяц потрачено {v1} во вкладках Kermach', { v1: limitsUsd(cr.month) }),
-      // t1521: остаток ближайшего начисления — тот же расчёт, что у панели «Кредиты».
+      // t1521: the remainder of the nearest grant is the same calculation as the "Credits" panel's.
       tail: cr.nearest && typeof cr.nearest.left === 'number' ? I18n.t('limits.creditsLeft', 'осталось {v1} до {v2}', { v1: limitsUsd(cr.nearest.left), v2: String(cr.nearest.expires || '').slice(5).split('-').reverse().join('.') }) : '',
       title: I18n.t('limits.creditsTitle', 'Сумма цен ходов вкладок «Claude Agent · кредиты» с {v1}: {v2} ходов. Это не баланс Anthropic — остаток и расход других программ видны в Console', { v1: limitsClock(cr.from, now), v2: cr.turns }) });
   }
   return out;
 }
 
-/** Console Anthropic: расход и остаток кредитов (руководство «Кредиты API», t1359). */
+/** The Anthropic Console: credit spending and balance (the "API credits" guide, t1359). */
 const LIMITS_CONSOLE = 'https://platform.claude.com/settings/billing';
-/** Сумма в долларах: «$1,18», мелочь — «$0,004». @param {number} n */
+/** An amount in dollars: "$1,18", and small change as "$0,004". @param {number} n */
 const limitsUsd = (n) => `$${(n >= 0.1 || n === 0 ? n.toFixed(2) : n.toFixed(3)).replace('.', ',')}`;
 
-/** Текст куска без цвета — для проверки и журнала. @param {LimitsPart} p */
+/** The piece text without color, for a check and the journal. @param {LimitsPart} p */
 const limitsText = (p) => (p.used === null && p.note ? I18n.t('limits.note', '{label}: {note}{tail}', { label: p.label, note: p.note, tail: p.tail })
   : p.used === null ? I18n.t('limits.netDannyh2', '{label}: нет данных{tail}', { label: p.label, tail: p.tail }) : I18n.t('limits.ispolzovano', '{label}: использовано {used} %{tail}', { label: p.label, used: p.used, tail: p.tail }));
 
@@ -170,8 +170,8 @@ function limitsSetup(host) {
   const api = { get: () => host.call('get') };
   /** @type {any} */
   let data = null;
-  // «Продолжать после сброса лимита» (t1727). Отдельный элемент рядом со строкой: строка «Лимиты» остаётся только про цифры.
-  // Ответа без поля continue (проверки с подставным мостом) — элемента нет.
+  // "Continue after the limit reset" (t1727). A separate element next to the row: the "Limits" row stays only about numbers.
+  // An answer without the continue field (checks with a stub bridge) gives no element.
   /** @type {HTMLElement | null} */
   let cbar = null;
   /** @type {{ ov: HTMLElement, close: () => void, draw: () => void } | null} */
@@ -232,11 +232,11 @@ function limitsSetup(host) {
     close.id = 'limitsContinueClose';
     close.style.cssText = 'border:1px solid var(--line);border-radius:6px;padding:5px 12px;color:var(--text);background:var(--raised);font:inherit;cursor:pointer';
     acts.appendChild(close);
-    // t1730: у Claude включено своё автопродолжение — во вкладки Claude программа не пишет.
+    // t1730: Claude has its own auto-continue on, so the app does not write into Claude tabs.
     const self = document.createElement('p');
     self.id = 'limitsContinueClaudeSelf';
     self.style.cssText = 'margin:0 0 12px;line-height:1.5';
-    // t1880: своя настройка у каждой вкладки Claude и Codex. «Как общая» — включатель сверху, пустой текст — общий текст.
+    // t1880: each Claude and Codex tab has its own setting. "As shared" means the switch at the top, and an empty text means the shared text.
     const th = document.createElement('div');
     th.style.cssText = 'margin-top:14px;font-weight:600';
     const tp = document.createElement('p');
@@ -245,12 +245,12 @@ function limitsSetup(host) {
     tabsBox.id = 'limitsContinueTabs';
     tabsBox.style.cssText = 'display:grid;grid-template-columns:minmax(80px,auto) auto 1fr;gap:6px 8px;align-items:center;max-height:30vh;overflow:auto';
     let tabsDrawn = '';
-    // t1881: предупреждение о таймере вкладок — одной строкой над списком вкладок.
+    // t1881: the tab timer warning is one line above the tab list.
     const tw = document.createElement('p');
     tw.id = 'limitsTimerWarn';
     tw.style.cssText = 'margin:0 0 6px;line-height:1.5;color:var(--warn, var(--text))';
     box.append(h, p, self, lab, tl, inp, th, tp, tw, tabsBox, list, acts);
-    /** @param {any} t вкладка из view().tabs @param {string} common общий текст или текст по умолчанию */
+    /** @param {any} t a tab from view().tabs @param {string} common the shared text or the default text */
     const tabRow = (t, common) => {
       const name = document.createElement('span');
       name.textContent = t.title || t.sid;
@@ -280,7 +280,7 @@ function limitsSetup(host) {
       ti.onchange = saveTab;
       ti.dataset.saved = ti.value;
       tabsBox.append(name, sel, ti);
-      // t1881: таймер вкладки — включатель, период часами и минутами, свой текст. Строка во всю ширину под строкой вкладки.
+      // t1881: the tab timer is a switch, a period in hours and minutes, and its own text. A full-width row under the tab row.
       const tr = document.createElement('div');
       tr.className = 'lctimer';
       tr.dataset.sid = t.sid;
@@ -326,7 +326,7 @@ function limitsSetup(host) {
       tH.onchange = saveTimer;
       tM.onchange = saveTimer;
       tT.onchange = saveTimer;
-      /** @param {any} x вкладка из view().tabs @param {string} def текст таймера по умолчанию */
+      /** @param {any} x a tab from view().tabs @param {string} def the default timer text */
       const fillTimer = (x, def) => {
         const tm = x.timer || { on: false, min: 60, text: '' };
         tOnT.textContent = I18n.t('limits.timerOn', 'Таймер: каждые');
@@ -361,7 +361,7 @@ function limitsSetup(host) {
       const tabs = Array.isArray(c.tabs) ? c.tabs : [];
       th.hidden = tp.hidden = !tabs.length;
       const common = (c.text || '') || c.defaultText || '';
-      // Строки пересоздаются только при смене состава вкладок: иначе ответ на ввод в одной строке сбросил бы фокус и набранный текст.
+      // The rows are recreated only when the tab set changes: otherwise the answer to typing in one row would reset the focus and the typed text.
       const sig = tabs.map((/** @type {any} */ t) => `${t.sid}|${t.title}|${I18n.t('limits.continueTabCommon', 'Как общая')}`).join(',');
       if (sig !== tabsDrawn) {
         for (const r of rows.values()) { if (r.ti.value !== r.ti.dataset.saved) r.saveTab(); if (r.tT.value !== r.tT.dataset.saved) r.saveTimer(); }
@@ -387,13 +387,13 @@ function limitsSetup(host) {
       }
     };
     on.onchange = () => { host.call('continueSet', { on: on.checked }).then(setCont).catch(() => {}); };
-    // Многострочная вставка в однострочное поле уже без переводов строк; главная часть всё равно чистит текст сама.
+    // A multi-line paste into a single-line field already has no line breaks; the main part cleans the text itself anyway.
     const saveText = () => host.call('continueSet', { text: inp.value }).then(setCont).catch(() => {});
     inp.onchange = saveText;
     const key = (/** @type {KeyboardEvent} */ e) => { if (e.key === 'Escape') { e.stopPropagation(); shut(); } };
     const shut = () => {
       document.removeEventListener('keydown', key, true);
-      // Enter и закрытие без ухода из поля: change ещё не сработал, а текст человек уже набрал.
+      // Enter and closing without leaving the field: change has not fired yet, but the person has already typed the text.
       if (inp.value !== String(((data && data.continue) || {}).text || '')) saveText();
       for (const r of rows.values()) { if (r.ti.value !== r.ti.dataset.saved) r.saveTab(); if (r.tT.value !== r.tT.dataset.saved) r.saveTimer(); }
       ov.remove();
@@ -405,10 +405,10 @@ function limitsSetup(host) {
     document.body.appendChild(ov);
     dlg = { ov, close: shut, draw };
     draw();
-    // Строка внизу обновляется раз в 30 с. Язык могли сменить только что: текст по умолчанию и случаи берём свежими.
+    // The bottom row refreshes every 30 s. The language may have just changed, so we take the default text and the cases fresh.
     api.get().then((/** @type {any} */ d) => setCont(d && d.continue)).catch(() => {});
   };
-  /** Рядом со строкой «Лимиты»: включена ли настройка и у каких вкладок стоит сообщение. */
+  /** Next to the "Limits" row: whether the setting is on and which tabs have a message set. */
   const drawCont = () => {
     const c = data && data.continue;
     if (!c) return;
@@ -427,7 +427,7 @@ function limitsSetup(host) {
     b.title = I18n.t('limits.continueDialog', 'Продолжать после сброса лимита');
     b.onclick = openDlg;
     cbar.appendChild(b);
-    // t1881: у скольких вкладок включён таймер; нажатие открывает то же окно настройки.
+    // t1881: how many tabs have the timer on; a press opens the same settings window.
     if (c.timerTabs > 0) {
       const tb = document.createElement('button');
       tb.id = 'limitsTimerBar';
@@ -443,9 +443,9 @@ function limitsSetup(host) {
       s.textContent = I18n.t('limits.continueClaudeSelfShort', 'Claude продолжит сам');
       cbar.appendChild(s);
     }
-    // t1880: случаи выключенных вкладок главная часть уже не отдаёт, поэтому без проверки общего включателя.
+    // t1880: the main part no longer returns the cases of turned-off tabs, so there is no check of the shared switch.
     const list = c.cases || [];
-    // Лимит обычно настигает все вкладки сразу: длинный список ушёл бы за край окна. Две и больше — счётчик, вкладки и отмена в окне настройки.
+    // A limit usually hits all tabs at once: a long list would run past the window edge. Two or more show a counter, with the tabs and cancel in the settings window.
     if (list.length > 1) {
       const many = document.createElement('button');
       many.id = 'limitsContinueMany';
@@ -475,17 +475,17 @@ function limitsSetup(host) {
         const v = document.createElement('span');
         v.style.color = limitsColor(p.used);
         v.textContent = `${p.used} %`;
-        // Полоса 44×5 нового вида (Д-11): заполнение — израсходованный процент. Видна только в Kermach и Termius Dark (renderer\ui-kermach-project.css); текста не добавляет.
+        // A 44x5 bar of the new look (D-11): the fill is the used percentage. Visible only in Kermach and Termius Dark (renderer\ui-kermach-project.css); it adds no text.
         const bar = document.createElement('i');
         bar.className = 'lbar';
         const fill = document.createElement('b');
         fill.style.width = `${Math.max(0, Math.min(100, p.used))}%`;
-        // Как в макете: обычная полоса — --ok, жёлтая и красная — те же, что у числа.
+        // As in the mockup: the plain bar is --ok, and the yellow and red ones are the same as the number's.
         fill.style.background = p.used < 60 ? 'var(--ok, #41D68A)' : limitsColor(p.used);
         bar.appendChild(fill);
         s.append(bar,I18n.t('limits.ispolzovano2', '{label}: использовано ', { label: p.label }), v, p.tail);
       }
-      // Ссылка на Console (t1358): там остаток кредитов, которого программа не знает. Открывает браузер системы, как ссылка из терминала.
+      // The link to the Console (t1358): the credit balance is there, which the app does not know. It opens the system browser, like a link from the terminal.
       if (p.key === 'credits') {
         const a = document.createElement('a');
         a.href = '#';
@@ -505,17 +505,17 @@ function limitsSetup(host) {
     drawCont();
     if (dlg) dlg.draw();
   }).catch((/** @type {any} */ e) => {
-    // Одна строка в журнал на одну и ту же ошибку, а не каждые 30 с.
+    // One journal line per same error, not every 30 s.
     const m = String((e && e.message) || e);
     if (m !== said) { said = m; host.log(`лимиты не получены: ${m}`); }
     draw(limitsParts(data, Date.now()));
   });
   load();
   const timer = setInterval(load, LIMITS_POLL_MS);
-  // Выключили плагин в настройках (t182): убрать строку и опрос, окно не перезагружается.
-  // Сменили схему (t185) — цифры в её цветах сразу, а не через 30 с.
+  // The plugin was turned off in settings (t182): remove the row and the poll, and the window does not reload.
+  // The scheme changed (t185): the numbers appear in its colors at once, not after 30 s.
   const offTheme = /** @type {any} */ (window).Theme ? /** @type {any} */ (window).Theme.onChange(() => draw(limitsParts(data, Date.now()))) : null;
-  // Сменился язык (t184) — строка заново, а не через 30 с.
+  // The language changed (t184): the row is rebuilt at once, not after 30 s.
   const offLang = /** @type {any} */ (window).I18n ? /** @type {any} */ (window).I18n.onChange(() => { draw(limitsParts(data, Date.now())); drawCont(); if (dlg) dlg.draw(); }) : null;
   return () => { clearInterval(timer); if (offTheme) offTheme(); if (offLang) offLang(); if (typeof offCont === 'function') offCont(); if (dlg) dlg.close(); if (cbar) cbar.remove(); bar.remove(); };
 }
