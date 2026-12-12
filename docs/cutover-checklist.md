@@ -20,8 +20,10 @@ Plan 03 §6 S10: "the old daemon leaves the shipped app; the frozen copy moves t
 - [x] (11.12: both are on GitHub at `da4fc02`; their ruleset is still to be made) **The way back: the code of the old `main`** (`docs/answers-03-r34.md` §3). Before the merge the owners make, at
       the branch point `da4fc02`, a branch `archive/main-v1` and an annotated tag `main-v1-final`, and protect both on
       GitHub against moving and deleting. The owners do it; the executor does not push them.
-- [ ] (11.12: the rule came to `main` with the merge of `kermach-next`, as it is: a tree has to be told its channel. No answer has
-      chosen between the two yet; with TERMINALUS an archive nothing is delivered from a tree any more.)
+- [x] (12.12: **kept on purpose**, `docs/answers-03-r38-39.md`. The rule stops a source tree from opening the owner's live
+      pipe and data; `CONTRIBUTING.md` line 29 says how to run: `KERMACH_CHANNEL=next` or `KERMACH_CHANNEL=stable`.
+      11.12: the rule came to `main` with the merge of `kermach-next`, as it is: a tree has to be told its channel; with
+      TERMINALUS an archive nothing is delivered from a tree any more.)
       **At the merge to `main`: decide the working-tree rule there** (D-012 (4), `docs/answers-03-r30-2.md` §2). On
       this branch a working tree that nobody told its channel refuses to start: «из рабочего дерева канал не задан:
       KERMACH_CHANNEL=next или stable». On `main` the stable app is a working tree too, so after the merge a dev run

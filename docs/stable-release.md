@@ -1,8 +1,12 @@
 # How a stable release for Windows is made
 
-Prepared on the branch `stable-01` (`docs/answers-03-r35.md` §3 (3)), brought up to date with `main` after the cutover (11.12.2026). Not
-used yet: no tag was made. Before the first one: the update test by hand and the open once-lines of `docs/soak-log.md` on
-`next-v1.0.9-7` (`docs/answers-03-r37.md` §1, §5).
+Prepared on the branch `stable-01` (`docs/answers-03-r35.md` §3 (3)), brought up to date with `main` after the cutover (11.12.2026).
+**The first tag is `v1.1.0`, on `main` as it is** (`docs/answers-03-r38-39.md` §1). Its draft is the soak: the owner's live
+app moves to the draft's `Kermach-Setup.exe` (part 2 of `plan-decision-3.md`), the once-lines still open in
+`docs/soak-log.md` are ticked on it in two or three days of ordinary work, and then it is published by steps 4–5, with the
+notes of `docs/release-notes/1.1.0.md`. While the draft is out, `main` takes only documents and fixes; a fix for 1.1.0
+means the draft is deleted and `v1.1.0` is tagged again on the fixed `main`. After publishing: a tag ruleset for `v*`, no
+update and no deletion.
 
 1. **The number.** A commit on `main` raises `version` in `package.json`. It must be above the last published stable
    release: the updater compares numbers. The first one is `1.1.0`
