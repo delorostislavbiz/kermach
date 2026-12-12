@@ -4979,7 +4979,7 @@ module.exports = (ctx) => {
   };
   /**
    * Whether the question of a tab in waiting is real (t1713). If the screen was not read, is empty or the agent is not Claude (we do not know the look of its menu): we count it a question: an extra line is better than a killed question (t1078).
-   * In done (the Stop hook) a question exists only as text at the end of the answer (daemon.js askOf): an old menu on the screen does not count there. The screen look of other agents is unknown, for them done is as before, not a question.
+   * In done (the Stop hook) a question exists only as text at the end of the answer (askOf in daemon/next/core/hook-talk.ts): an old menu on the screen does not count there. The screen look of other agents is unknown, for them done is as before, not a question.
    * @param {any} t
    */
   const realAsk = async (t) => {
