@@ -1,65 +1,65 @@
 // @ts-check
-// Роадмап (t514): промпт карты из подписанных частей — общие правила, паспорт, шаблон вида работы, карта, свежее, заметки к задаче (t834).
-// Без Electron: только fs и path. Зовут main.js (кнопка «Показать промпт») и запуск вкладки агента (t515) — текст один и тот же.
-// Готовый текст нигде не хранится: собирается при каждом вызове из файлов доски и шаблонов.
-// Шаблоны — общие правила и виды работы, одни на все проекты; читаются при каждой сборке, правка видна без перезапуска.
-//   Своя копия — prompt.md в папке данных плагина (ctx.dataDir, %APPDATA%\Kermach\plugins-data\roadmap\): перенос программы её не затирает.
-//   Копии нет — встроенный prompt.md рядом с этим файлом. Копию человек кладёт сам: кнопки для неё нет (t547).
-// Задание «Составить роадмап» (t519, compose) — шаблон compose.md, своя копия в той же папке данных; пути FORMAT.md и образцов подставляются абсолютные.
-// Задание «Новая карта» (t818, newcard) — шаблон newcard.md, устроен и читается так же.
-// Задание «Использовать существующий план» (t1602, adopt) — шаблон adopt.md, своя копия там же. Своё в нём — начало, шаг 0, шаги 4–5;
-//   общие шаги ({состав:…}) программа берёт из compose.md при каждой сборке, поэтому разойтись с ним они не могут.
-// «Заметки к задаче» (часть 5; до t1433 — часть 6, а частью 5 было «Свежее» с решениями и тупиками по дате) — по порядку:
-//   договорённости агенту полным текстом — все действующие, без отбора по файлам и дате (t833); «for: программа» и заметки не подаются (t1433);
-//   утверждённые человеком паттерны (t1004, patterns.served); записи из их from и неутверждённые паттерны не подаются;
-//   до 6 решений и тупиков из всех действующих по словам и файлам карты (t834, см. pick()) — списком (t1324): номер, тип, заголовок, файлы, текст агент открывает сам;
-//   карты этой фазы, закрытые позже карты (по closed; нет поля — только карта, заведённая позже, t537), по тем же файлам; открытые карты «Входящих» по тем же файлам.
-//   Отменённая запись (cancelled) и запись с прошедшим сроком (until раньше сегодня) не подаются.
-// Своя копия устарела (t1417): программа сверяет отпечаток копии со встроенным — sha256 текста без строки отметки, первые 12 знаков.
-//   В копии человек пишет строку «<!-- основа: <отпечаток встроенного> -->»: с какого встроенного текста она сделана. Отметка равна отпечатку
-//   встроенного или текст копии совпадает со встроенным — молчим; иначе предупреждение со строкой, которую дописать. По времени файла не сравниваем:
-//   git clone и перенос программы меняют время файла, а не текст. Сама программа в копию не пишет: её кладёт и правит человек (t547).
+// Roadmap (t514): the card prompt from signed parts: general rules, the passport, the work kind template, the card, fresh items, notes for the task (t834).
+// Without Electron: only fs and path. It is called by main.js (the "Show prompt" button) and by the agent tab launch (t515): the text is the same.
+// The finished text is stored nowhere: it is assembled at every call from the board files and templates.
+// Templates (general rules and work kinds) are one for all projects; they are read at every build, an edit is seen without a restart.
+//   The own copy is prompt.md in the plugin data folder (ctx.dataDir, %APPDATA%\Kermach\plugins-data\roadmap\): moving the program does not erase it.
+//   With no copy, the built-in prompt.md next to this file is used. The person puts the copy there: there is no button for it (t547).
+// The task "Compose a roadmap" (t519, compose) is the compose.md template, with its own copy in the same data folder; the paths of FORMAT.md and the samples are substituted as absolute.
+// The task "New card" (t818, newcard) is the newcard.md template, built and read the same way.
+// The task "Use an existing plan" (t1602, adopt) is the adopt.md template, with its own copy there too. Its own parts are the start, step 0, steps 4-5;
+//   the shared steps ({composition:…}) the program takes from compose.md at every build, so they cannot drift from it.
+// "Notes for the task" (part 5; before t1433 it was part 6, and part 5 was "Fresh" with decisions and dead ends by date), in order:
+//   the agreements to the agent in full text: all active ones, without selection by files and date (t833); "for: program" items and notes are not given (t1433);
+//   patterns approved by a person (t1004, patterns.served); records from their from and unapproved patterns are not given;
+//   up to 6 decisions and dead ends from all active ones by the card words and files (t834, see pick()) as a list (t1324): number, type, title, files, the agent opens the text itself;
+//   the cards of this phase, cards closed later (by closed; with no field, only a card created later, t537), by the same files; open "Inbox" cards by the same files.
+//   A cancelled record (cancelled) and a record with an expired term (until before today) are not given.
+// An own copy went stale (t1417): the program compares the copy fingerprint with the built-in one: sha256 of the text without the stamp line, the first 12 characters.
+//   The person writes into the copy a "basis" stamp line holding the built-in fingerprint: which built-in text the copy was made from. If the stamp equals the fingerprint
+//   of the built-in or the copy text equals the built-in, we stay silent; otherwise a warning with the line to add. The file time is not compared:
+//   git clone and moving the program change the file time, not the text. The program itself does not write into the copy: the person puts and edits it (t547).
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const board = require('./board');
 const size = require('./size');
 
-/** Встроенные шаблоны: запасной текст, когда своей копии нет. */
+/** Built-in templates: the fallback text when there is no own copy. */
 const TEMPLATES = path.join(__dirname, 'prompt.md');
 const OWN = 'prompt.md';
-/** Шаблон задания «Составить роадмап» (t519): своя копия — compose.md в ctx.dataDir, как prompt.md. */
+/** The "Compose a roadmap" task template (t519): the own copy is compose.md in ctx.dataDir, like prompt.md. */
 const COMPOSE = 'compose.md';
-/** Шаблон задания «Новая карта» (t818): своя копия — newcard.md в ctx.dataDir. */
+/** The "New card" task template (t818): the own copy is newcard.md in ctx.dataDir. */
 const NEWCARD = 'newcard.md';
-/** Шаблон задания «Использовать существующий план» (t1602): своя копия — adopt.md в ctx.dataDir. */
+/** The "Use an existing plan" task template (t1602): the own copy is adopt.md in ctx.dataDir. */
 const ADOPT = 'adopt.md';
-/** Разделы adopt.md, из которых берётся шаг 0: заголовки одни и те же, русские, во всех переводах (как у prompt.md). */
+/** Sections of adopt.md that step 0 is taken from: the headings are the same Russian ones in all translations (like prompt.md). */
 const ADOPT_FILE = 'Файл выбран';
 const ADOPT_SEARCH = 'Файла нет';
-/** Шаблоны со своей копией в dataDir, которые сверяются со встроенным (t1417); язык в имени — prompt.uk.md (t1428). */
+/** Templates with an own copy in dataDir that are compared with the built-in one (t1417); the language is in the name, prompt.uk.md (t1428). */
 const OWN_RE = /^(prompt|compose|newcard|adopt|grader|orchestrator)(\.[a-z]{2})?\.md$/;
-/** Строка отметки основы в своей копии (t1417). */
+/** The basis stamp line in an own copy (t1417). */
 const BASE_RE = /^[ \t]*<!--[ \t]*основа:[ \t]*([0-9a-f]{12})[ \t]*-->[ \t]*$/im;
 const SAMPLES = 'samples';
 const MAX_TEMPLATES = 64 * 1024;
 /**
- * Язык промпта (t1428): язык доски (lang: паспорта, его ставит «Составить роадмап» по языку окна) или opts.lang. ru, пусто и незнакомое — '' (русский).
- * Русский файл — источник, перевод рядом: prompt.uk.md, FORMAT.en.md, samples.de\. Перевода нет — русский файл.
+ * The prompt language (t1428): the board language (the passport lang:, set by "Compose a roadmap" from the window language) or opts.lang. ru, empty and unknown mean '' (Russian).
+ * The Russian file is the source, the translation is next to it: prompt.uk.md, FORMAT.en.md, samples.de\. No translation means the Russian file.
  * @param {unknown} v
  */
 const langOf = (v) => { const s = String(v || '').trim().toLowerCase(); return board.LANGS.includes(s) && s !== 'ru' ? s : ''; };
-/** Имя перевода: prompt.md → prompt.uk.md, samples → samples.uk; русский — само имя. @param {string} name @param {string} [lang] */
+/** The translation name: prompt.md → prompt.uk.md, samples → samples.uk; Russian is the name itself. @param {string} name @param {string} [lang] */
 const nameIn = (name, lang) => { const l = langOf(lang); return !l ? name : /\.md$/i.test(name) ? name.replace(/\.md$/i, `.${l}.md`) : `${name}.${l}`; };
-/** Встроенный файл или папка рядом с кодом на языке lang; перевода нет — русский. @param {string} name @param {string} [lang] */
+/** A built-in file or folder next to the code in language lang; no translation means Russian. @param {string} name @param {string} [lang] */
 const builtinIn = (name, lang) => { const f = path.join(__dirname, nameIn(name, lang)); return langOf(lang) && fs.existsSync(f) ? f : path.join(__dirname, name); };
-/** {язык} (t1428) — на каком языке агент пишет текст для человека: название языка на нём самом. */
+/** The language-name placeholder (t1428): the language the agent writes text for the person in: the language name in itself. */
 const LANG_NAMES = { '': 'русский', uk: 'українська', en: 'English', de: 'Deutsch' };
 /** @param {string} [lang] */
 const langName = (lang) => LANG_NAMES[/** @type {keyof typeof LANG_NAMES} */ (langOf(lang))];
 /**
- * Строки промпта, которые пишет код (t1428): ключ — русский текст с подстановками {n}, значение — uk, en, de.
- * Русская доска — ключ как есть: прежний текст промпта не меняется. Окно подписи частей переводит само (roadmap.pnote.*), журнал (warnings, skipped) — по-русски.
+ * Prompt lines written by code (t1428): the key is the Russian text with {n} substitutions, the value is uk, en, de.
+ * A Russian board uses the key as is: the old prompt text does not change. The part label window translates itself (roadmap.pnote.*), the journal (warnings, skipped) stays Russian.
  * @type {Record<string, [string, string, string]>}
  */
 const SAY = {
@@ -115,7 +115,7 @@ const SAY = {
   'Ориентир в коде — места по словам заголовка карты (kermach code words), проверь сам, это подсказка:': ['Орієнтир у коді — місця за словами заголовка картки (kermach code words), перевір сам, це підказка:', 'Code pointers — places by the card title words (kermach code words), check yourself, this is a hint:', 'Wegweiser im Code — Stellen nach den Wörtern des Kartentitels (kermach code words), selbst prüfen, das ist ein Hinweis:'],
 };
 /**
- * Строка кода на языке lang (t1428): перевод из SAY, нет — русский ключ; {имя} — из vars. Незнакомая подстановка остаётся как есть.
+ * A code line in language lang (t1428): the translation from SAY, otherwise the Russian key; {name} comes from vars. An unknown substitution stays as it is.
  * @param {string} lang @param {string} ru @param {Record<string, string | number>} [vars]
  */
 const tr = (lang, ru, vars = {}) => {
@@ -123,37 +123,37 @@ const tr = (lang, ru, vars = {}) => {
   const s = (i > 0 && SAY[ru] && SAY[ru][i - 1]) || ru;
   return s.replace(/\{([a-z]+)\}/g, (all, k) => (Object.hasOwn(vars, k) ? String(vars[k]) : all));
 };
-/** Тип записи строкой части 5 на языке lang. @param {string} type @param {string} [lang] */
+/** The record type as a part 5 line in language lang. @param {string} type @param {string} [lang] */
 const typeWord = (type, lang = '') => tr(lang, type === 'тупик' ? 'Тупик' : type === 'заметка' ? 'Заметка' : 'Решение');
 const RULES = 'Общие правила';
-/** Закрытые карты фазы в части записей (t1105): до стольких, новые первыми; остальное — строкой «Ещё M». */
+/** Closed phase cards in the records part (t1105): up to this many, new first; the rest is a line "M more". */
 const FRESH_CARDS = 8;
 const KIND_RE = /^шаблон:\s*(.+)$/i;
 /**
- * Строки для агента вне частей промпта (t1425, В5) — разделы prompt.md, правятся своей копией, как правила:
- * batch — начало промпта пачки (t703); advisor — строка карты с advisor: да (t830), инструмента нет — агент говорит об этом, а не молчит;
- * advisorOnce — ярус sonnet (t1046): советник один раз, перед сдачей. Замер t1042: без советника Sonnet сдал скрытую ошибку t802 в 4 прогонах из 4,
- * с советником перед сдачей — 0 из 4; вызов «до первой правки» ошибок не ловил и стоил 20 % шагов;
- * answer, answerSession — ответ на вопрос во вкладку агента; remarks — замечания проверяющего (t1330).
+ * Lines for the agent outside the prompt parts (t1425, V5): sections of prompt.md, edited through the own copy, like the rules:
+ * batch is the start of a batch prompt (t703); advisor is the line of a card with advisor: yes (t830), when there is no tool the agent says so instead of staying silent;
+ * advisorOnce is the sonnet tier (t1046): the advisor once, before delivery. The t1042 measure: without the advisor Sonnet handed in the hidden error t802 in 4 runs of 4,
+ * with the advisor before delivery 0 of 4; a call "before the first edit" caught no errors and cost 20% of the steps;
+ * answer, answerSession are the answer to a question into an agent tab; remarks are the checker remarks (t1330).
  */
 const LINES = { batch: 'Пачка', advisor: 'Советник: два раза', advisorOnce: 'Советник: перед сдачей', answer: 'Ответ человека', answerSession: 'Ответ главной сессии', remarks: 'Замечания проверяющего' };
-/** Значение «да» в шапке: без регистра, пробелы по краям не важны. @param {unknown} v */
+/** The "yes" value in a header: case-insensitive, edge spaces do not matter. @param {unknown} v */
 const isYes = (v) => typeof v === 'string' && norm(v) === 'да';
 
 /**
  * @typedef {{ n: number, key: string, title: string, note: string, v: Record<string, string>, text: string }} Part
- * v — значения из подписи note: окно переводит подпись по ключу roadmap.pnote.<key> и подставляет их.
+ * v are values from the label note: the window translates the label by the key roadmap.pnote.<key> and substitutes them.
  * @typedef {{ id: string, why: string }} Skip
  */
 
-/** Сравнение подписей: без регистра, «ё» как «е». @param {string} s */
+/** Label comparison: case-insensitive, the Russian yo as ye. @param {string} s */
 const norm = (s) => s.trim().toLowerCase().replace(/ё/g, 'е');
-/** Название раздела шаблона: двоеточие в конце (`## Общие правила:`) — тот же раздел, как в паспорте (t599, t603). @param {string} s */
+/** A template section name: a colon at the end (`## General rules:`) is the same section, as in the passport (t599, t603). @param {string} s */
 const headName = (s) => s.trim().replace(/\s*:$/, '');
 
 /**
- * Разделы «## …» шаблона: название и строки до следующего заголовка. «## » внутри блока кода ``` — текст раздела (t612),
- * правило блоков то же, что у доски (board.codeMask). @param {string} text @returns {{ head: string, at: number, lines: string[] }[]}
+ * The "## …" sections of a template: the name and the lines up to the next heading. A "## " inside a ``` code block is section text (t612),
+ * the block rule is the same as for the board (board.codeMask). @param {string} text @returns {{ head: string, at: number, lines: string[] }[]}
  */
 function heads(text) {
   const lines = text.split('\n');
@@ -168,18 +168,18 @@ function heads(text) {
   return out;
 }
 
-/** Файл не больше предела, не ссылка. @param {string} file @param {number} max */
+/** The file is not larger than the limit and not a link. @param {string} file @param {number} max */
 function readSmall(file, max) {
   const st = fs.lstatSync(file);
   if (st.isSymbolicLink() || !st.isFile()) throw new Error(`${path.basename(file)} — не обычный файл`);
   if (st.size > max) throw new Error(`${path.basename(file)} слишком большой: ${st.size} байт, предел ${max}`);
-  // Одиночный \r — перенос строки, как в редакторе: иначе `## Шаблон: сделать\r…` не узнаётся — «.» в разборе его не берёт (t641).
+  // A lone \r is a line break, as in an editor: otherwise `## Template: do\r…` is not recognized, since "." in the parse does not take it (t641).
   return fs.readFileSync(file, 'utf8').replace(/^﻿/, '').replace(/\r\n?/g, '\n');
 }
 
 /**
- * Общие правила и шаблоны видов работы из prompt.md: разделы «## Общие правила» и «## Шаблон: <вид>», с двоеточием в конце или без.
- * Текст до первого «## » — пояснение для человека, в промпт не идёт. @param {string} [file]
+ * General rules and work kind templates from prompt.md: the sections "## General rules" and "## Template: <kind>", with or without a colon at the end.
+ * The text before the first "## " is an explanation for a person and does not go into the prompt. @param {string} [file]
  */
 function templates(file = TEMPLATES) {
   /** @type {{ rules: string, kinds: Record<string, string>, lines: Record<string, string>, error: string }} */
@@ -192,7 +192,7 @@ function templates(file = TEMPLATES) {
     if (norm(head) === norm(RULES)) out.rules = body;
     const m = KIND_RE.exec(head);
     if (m) { const k = board.KINDS.find((x) => norm(x) === norm(m[1])); if (k) out.kinds[k] = body; }
-    // t1425: строки для агента (LINES) — по ключу.
+    // t1425: the lines for the agent (LINES) by key.
     const l = Object.entries(LINES).find(([, v]) => norm(v) === norm(head));
     if (l) out.lines[l[0]] = body;
   }
@@ -200,13 +200,13 @@ function templates(file = TEMPLATES) {
 }
 
 /**
- * Строка для агента из раздела LINES[key] (t1425): из шаблонов t; там раздела нет (своя копия старше t1425) — из встроенного prompt.md.
- * one — одной строкой: её печатают во вкладку, перенос строки отправил бы её раньше времени. Раздела нет и во встроенном — ''.
- * lang (t1428) — язык строки: запасной текст берётся из встроенного перевода, {язык} — его название.
+ * A line for the agent from section LINES[key] (t1425): from templates t; if the section is missing there (an own copy older than t1425), from the built-in prompt.md.
+ * one means one line: it is typed into a tab, and a line break would send it too early. If the section is missing in the built-in too, ''.
+ * lang (t1428) is the language of the line: the fallback text comes from the built-in translation, the language-name placeholder is its name.
  * @param {keyof typeof LINES} key @param {Record<string, string>} vars @param {{ lines: Record<string, string> } | null} [t] @param {boolean} [one] @param {string} [lang]
  */
 function lineOf(key, vars, t, one, lang = '') {
-  // t1428: запасной — встроенный перевод языка lang, в нём раздела нет — встроенный русский.
+  // t1428: the fallback is the built-in translation of language lang; if it has no section, the built-in Russian.
   let s = (t && t.lines[key]) || (langOf(lang) ? templates(builtinIn(OWN, lang)).lines[key] : '') || templates(TEMPLATES).lines[key] || '';
   if (!Object.hasOwn(vars, 'язык')) vars = { ...vars, 'язык': langName(lang) };
   s = subst(s, vars);
@@ -214,8 +214,8 @@ function lineOf(key, vars, t, one, lang = '') {
 }
 
 /**
- * Строка для агента по шаблонам, которые берёт сборка: своя копия в dataDir или встроенный prompt.md (main.js: пачка, ответ, замечания проверяющего).
- * lang (t1428) — язык доски: шаблоны этого языка. Без него — русские, как до t1428.
+ * A line for the agent by the templates the build takes: an own copy in dataDir or the built-in prompt.md (main.js: a batch, an answer, checker remarks).
+ * lang (t1428) is the board language: the templates of that language. Without it, Russian ones, as before t1428.
  * @param {keyof typeof LINES} key @param {Record<string, string>} vars @param {string} [dataDir] @param {boolean} [one] @param {string} [lang]
  */
 function line(key, vars, dataDir, one, lang = '') {
@@ -223,12 +223,12 @@ function line(key, vars, dataDir, one, lang = '') {
   return lineOf(key, vars, t.error ? null : t, one, lang);
 }
 
-/** Файл или ссылка по пути есть? @param {string} f */
+/** Does a file or link exist at the path? @param {string} f */
 const has = (f) => { try { fs.lstatSync(f); return true; } catch { return false; } };
 /**
- * Какие шаблоны берёт сборка: своя копия в dataDir, если она есть, иначе встроенные. name — имя файла шаблона (compose.md — задание t519).
- * lang (t1428) — язык доски. Порядок: своя копия перевода (prompt.uk.md) → своя русская копия → встроенный перевод → встроенный русский.
- * Своя копия — правка человека (t547), она главнее встроенного перевода: русская копия на доске uk берётся, а сборка предупреждает — ownRu, путь перевода.
+ * Which templates the build takes: an own copy in dataDir if there is one, otherwise the built-in ones. name is the template file name (compose.md is the task t519).
+ * lang (t1428) is the board language. Order: an own translation copy (prompt.uk.md), an own Russian copy, a built-in translation, a built-in Russian one.
+ * An own copy is a person edit (t547), it outranks the built-in translation: a Russian copy on a uk board is taken, and the build warns: ownRu, the translation path.
  * @param {string} [dataDir] @param {string} [name] @param {string} [lang]
  * @returns {{ file: string, own: boolean, lang: string, ownRu?: string }}
  */
@@ -245,17 +245,17 @@ function templateFile(dataDir, name = OWN, lang = '') {
   if (tr8 && has(tr8)) return { file: tr8, own: false, lang: l };
   return { file: path.join(__dirname, name), own: false, lang: '' };
 }
-/** Предупреждение о своей русской копии на доске другого языка (t1428). @param {{ file: string, ownRu?: string }} tf */
+/** A warning about an own Russian copy on a board of another language (t1428). @param {{ file: string, ownRu?: string }} tf */
 const skippedOwn = (tf) => (tf.ownRu ? `своя копия ${tf.file} — русская, а доска на другом языке: взята она, агент получит русский текст. Нужен перевод — положите рядом копию ${path.basename(tf.ownRu)} (образец — ${tf.ownRu})` : '');
 
-/** Текст без строк отметки основы (t1417): отметка агенту не идёт и в отпечаток не входит. @param {string} text */
+/** The text without basis stamp lines (t1417): the stamp does not go to the agent and is not in the fingerprint. @param {string} text */
 const unstamp = (text) => text.replace(new RegExp(`${BASE_RE.source}\\n?`, 'gim'), '');
-/** Отпечаток шаблона: sha256 текста без отметки и без пустого хвоста, 12 знаков. @param {string} text */
+/** A template fingerprint: sha256 of the text without the stamp and without an empty tail, 12 characters. @param {string} text */
 const printOf = (text) => crypto.createHash('sha256').update(unstamp(text).replace(/\s+$/, '')).digest('hex').slice(0, 12);
-/** Кэш отпечатков по файлу: snapshot доски зовёт сверку на каждом шаге sync — файл читается, только когда сменились время или размер. */
+/** A cache of fingerprints by file: the board snapshot calls the comparison on every sync step, so the file is read only when the time or size changed. */
 /** @type {Map<string, { sig: string, print: string, stamp: string }>} */
 const printCache = new Map();
-/** Отпечаток и отметка файла шаблона; нет файла, не обычный файл или не читается — null. @param {string} file */
+/** A template file fingerprint and stamp; no file, not a regular file or unreadable means null. @param {string} file */
 function printed(file) {
   let st;
   try { st = fs.lstatSync(file); } catch { return null; }
@@ -272,8 +272,8 @@ function printed(file) {
 }
 
 /**
- * Своя копия name в dataDir отстала от встроенного (t1417)? Копии нет, текст совпадает со встроенным или отметка основы равна его отпечатку — null.
- * Иначе reason — строка для человека: что не так, путь встроенного файла и строка отметки, которую дописать после сверки.
+ * Is an own copy of name in dataDir behind the built-in one (t1417)? No copy, the text equals the built-in, or the stamp equals its fingerprint means null.
+ * Otherwise reason is a line for a person: what is wrong, the built-in file path and the stamp line to add after comparing.
  * @param {string} [dataDir] @param {string} [name] @returns {{ file: string, builtin: string, print: string, stamp: string, reason: string } | null}
  */
 function stale(dataDir, name = OWN) {
@@ -290,7 +290,7 @@ function stale(dataDir, name = OWN) {
   return { file, builtin, print: b.print, stamp: o.stamp, reason };
 }
 
-/** Все свои копии шаблонов в dataDir, отставшие от встроенного (t1417): prompt, compose, newcard, grader и их переводы. @param {string} [dataDir] */
+/** All own template copies in dataDir that are behind the built-in ones (t1417): prompt, compose, newcard, grader and their translations. @param {string} [dataDir] */
 function staleAll(dataDir) {
   if (!dataDir) return [];
   /** @type {string[]} */
@@ -299,32 +299,32 @@ function staleAll(dataDir) {
   return names.map((n) => stale(dataDir, n)).filter((x) => x !== null);
 }
 
-/** Подстановки по ключам vars: {папка}, {образец}, {карта} — промпт карты; {проект}, {формат}, {образцы} — задание t519. Чужие скобки остаются как есть. @param {string} text @param {Record<string, string>} vars */
+/** Substitutions by the keys of vars: folder, sample, card placeholders are the card prompt; project, format, samples placeholders are the task t519. Foreign braces stay as they are. @param {string} text @param {Record<string, string>} vars */
 /**
- * «@» в начале слова → «＠» (U+FF20), t1128: Claude Code в первом сообщении и в набранной строке разворачивает «@путь» во вложение файла —
- * пример в карте приложил агенту закрытый ключ. Проверено настоящим claude 2.1.304: с «＠» файл не читается (spikes/t1128-at).
- * «@» внутри слова (e-mail, user@host) Claude Code не трогает — и мы не трогаем. @param {string} s
+ * "@" at the start of a word → fullwidth "@" (U+FF20), t1128: Claude Code in the first message and in a typed line expands "@path" into a file attachment:
+ * an example in a card attached a private key to the agent. Checked with real claude 2.1.304: with the fullwidth one the file is not read (spikes/t1128-at).
+ * "@" inside a word (e-mail, user@host) is not touched by Claude Code, and we do not touch it either. @param {string} s
  */
 const defuseAt = (s) => String(s).replace(/(^|[\s"'`([{<«„])@(?=[^\s@])/gm, '$1＠');
 /**
- * Отказ с причиной для окна (t1610): error — по-русски, как раньше (журнал, cli.js); why — ключ и значения, окно переводит причину на свой язык.
- * Ключ — из словаря WHY в window.js; ru — русский образец с {имя}, значения подставляются.
+ * A refusal with a reason for the window (t1610): error is in Russian, as before (journal, cli.js); why is a key and values, the window translates the reason into its language.
+ * The key is from the WHY dictionary in window.js; ru is a Russian sample with {name}, values are substituted.
  * @param {string} k @param {string} ru @param {Record<string, string>} [v] @returns {{ error: string, why: { k: string, v: Record<string, string> } }}
  */
 const fail = (k, ru, v = {}) => ({ error: ru.replace(/\{(\w+)\}/g, (all, n) => (Object.hasOwn(v, n) ? String(v[n]) : all)), why: { k, v } });
 const subst = (text, vars) => text.replace(/\{([^{}\n]{1,60})\}/g, (all, k) => (Object.hasOwn(vars, k) ? vars[k] : all));
 /**
- * Слова формата доски для шаблонов (t1429): {доска:готово}, {доска:Как проверить} → слово на языке доски («готово», «done»…). Русская доска — русское слово.
- * Так шаблон называет агенту статус или подпись поля тем словом, которое программа сама пишет в файлы этой доски. @param {string} lang
+ * Board format words for templates (t1429): the status and field label placeholders turn into the word in the board language (Russian "done", English "done"…). A Russian board gives a Russian word.
+ * So a template names for the agent a status or a field label with the word the program itself writes into the files of this board. @param {string} lang
  */
 const boardWords = (lang) => Object.fromEntries(Object.keys(board.WORDS).map((w) => [`доска:${w}`, board.say(w, lang)]));
 
 /**
- * Пути файлов из поля «Файлы» карты или списка files решения: в обратных кавычках, если они есть, иначе через запятую.
- * При кавычках вне них берутся и слова, похожие на путь (t982): «a.js, `b\c.js`» — оба; проза («см.», «(главное)», «1.2») — нет.
- * Для сравнения: / вместо \, без ./ в начале, без регистра. @param {string | string[]} v
+ * Paths from the card "Files" field or a decision files list: in backticks if there are any, otherwise comma-separated.
+ * With backticks, words that look like a path are taken outside them too (t982): "a.js, `b\c.js`" gives both; prose ("see", "(main)", "1.2") does not.
+ * For comparison: / instead of \, no ./ at the start, case-insensitive. @param {string | string[]} v
  */
-/** Слова поля «Файлы», которые значат «файлов нет» (t1887): русская, украинская и английская доска. */
+/** Words of the "Files" field that mean "no files" (t1887): the Russian, Ukrainian and English board. */
 const NO_FILES = /^(нет|немає|нема|none|no|n\/a)(\s+(файлов|файлів|files))?$/;
 function paths(v) {
   const s = Array.isArray(v) ? v.join(',') : String(v || '');
@@ -332,37 +332,37 @@ function paths(v) {
   const loose = ticks.length ? s.replace(/`[^`]+`/g, ' ').split(/[\s,;]+/).map((w) => w.replace(/[.;,:]+$/, ''))
     .filter((w) => /^[\p{L}\p{N}_.\-/\\]+$/u.test(w) && (/[/\\]/.test(w) || /\.[A-Za-z][A-Za-z0-9]{0,7}$/.test(w))) : [];
   const raw = ticks.length ? [...ticks, ...loose] : s.split(/[,;\n]/);
-  // t1887 (d693): «нет», «none», «—» — файлов нет, а не путь: иначе волна видит общий файл «нет» и пускает такие карты по одной.
+  // t1887 (d693): the Russian "no", "none" and "—" mean no files, not a path: otherwise a wave sees a shared file named "no" and lets such cards go one at a time.
   const out = raw.map((p) => p.trim().replace(/[.;,]+$/, '').replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase()).filter((p) => p && !/^[—–-]$/.test(p) && !NO_FILES.test(p));
   return [...new Set(out)];
 }
 
-/** Общие файлы двух списков: путь целиком; имя без папки совпадает с последней частью пути. @param {string[]} a @param {string[]} b */
+/** Shared files of two lists: the whole path; a name without a folder matches the last part of a path. @param {string[]} a @param {string[]} b */
 function shared(a, b) {
   const base = (/** @type {string} */ p) => p.slice(p.lastIndexOf('/') + 1);
   return a.filter((x) => b.some((y) => x === y || ((!x.includes('/') || !y.includes('/')) && base(x) === base(y))));
 }
 
-/** «ГГГГ-ММ-ДД[ ЧЧ:ММ]» → мс по местному; не время — NaN. @param {string} s */
+/** "YYYY-MM-DD[ HH:MM]" → ms by local time; not a time means NaN. @param {string} s */
 function when(s) {
   const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/.exec(String(s || '').trim());
   return m ? new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)).getTime() : NaN;
 }
-/** Начало дня. @param {number} t */
+/** The start of a day. @param {number} t */
 const dayOf = (t) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
-/** Многострочное значение — в одну строку. @param {string} s */
+/** A multi-line value into one line. @param {string} s */
 const flat = (s) => String(s || '').split('\n').map((l) => l.trim()).filter(Boolean).join(' ');
-/** Текст записи одной строкой; незаполненная «Текст ошибки: —» из шаблона board.create (t867) агенту не подаётся. @param {string} s */
+/** The text of a record in one line; an unfilled "Error text: —" from the board.create template (t867) is not given to the agent. @param {string} s */
 const decText = (s) => flat(String(s || '').replace(/^Текст ошибки:\s*—\s*$/gm, ''));
 
 /**
- * Окружение карты в части записей (до t1433 — отдельная часть 5 «Свежее»): договорённости агенту, закрытые карты фазы и «Входящие» по тем же файлам.
- * Решения и тупики здесь не подаются (t1433, ЗАМЕЧАНИЯ-роадмапа.md З4): отбор по дате давал свежие записи о другой части программы — их подбирает только pick.
- * Когда закрыта карта — только по closed в её файле (t537): время правки файла после git clone или копирования доски у всех карт одно — время копии.
- * Нет closed — карта свежая, только если заведена позже (created): закрыть её раньше нельзя.
- * Договорённость (t833) — без отбора по файлам и дате: она действует, пока её не отменят; отменённая, просроченная и «for: программа» (t1433) — в skipped.
- * pacts — строки договорённостей (первыми в части), lines — закрытые карты и «Входящие».
- * @param {import('./board').Board} b @param {import('./board').Card} card @param {number} [now] «сегодня» для срока until (проба)
+ * The card surroundings in the records part (before t1433 a separate part 5 "Fresh"): agreements to the agent, closed phase cards and "Inbox" by the same files.
+ * Decisions and dead ends are not given here (t1433, the roadmap remarks document, Z4): selection by date gave fresh records about another part of the program; only pick selects them.
+ * When a card was closed is known only by closed in its file (t537): the file edit time after git clone or a board copy is the same for all cards, the copy time.
+ * With no closed, a card is fresh only if it was created later (created): it cannot have been closed earlier.
+ * An agreement (t833) has no selection by files and date: it acts until cancelled; cancelled, expired and "for: program" (t1433) ones go to skipped.
+ * pacts are the agreement lines (first in the part), lines are closed cards and "Inbox".
+ * @param {import('./board').Board} b @param {import('./board').Card} card @param {number} [now] "today" for the until term (a probe)
  */
 function fresh(b, card, now = Date.now()) {
   const since = when(card.created);
@@ -374,7 +374,7 @@ function fresh(b, card, now = Date.now()) {
   const pacts = [];
   /** @type {Skip[]} */
   const skipped = [];
-  /** @type {string[]} договорённости, поданные агенту: подбор t834 их не повторяет */
+  /** @type {string[]} agreements given to the agent: the t834 selection does not repeat them */
   const shown = [];
   /** @type {{ id: string, t: number, line: string }[]} */
   const closedLines = [];
@@ -384,13 +384,13 @@ function fresh(b, card, now = Date.now()) {
     const t = when(c.closed);
     if (!isNaN(since) && !isNaN(t) && t <= since) { skipped.push({ id: c.id, why: 'закрыта до карты (closed)' }); continue; }
     if (!isNaN(since) && isNaN(t) && !(when(c.created) > since)) { skipped.push({ id: c.id, why: 'нет closed, заведена не позже карты — когда закрыта, неизвестно' }); continue; }
-    // t1105: в большой фазе закрытых сотни — без общих файлов карта не подаётся (у карты без файлов — по фазе, как раньше).
+    // t1105: a big phase has hundreds of closed cards: a card without shared files is not given (a card without files goes by phase, as before).
     if (own.length && !shared(paths(c.fields.files), own).length) { skipped.push({ id: c.id, why: 'закрыта в этой фазе, но по другим файлам' }); continue; }
-    // t1324: строкой списка — «Что сделано» и «Доказательство» агент читает в файле карты, когда нужно.
+    // t1324: as a list line: the agent reads "What was done" and "Proof" in the card file when needed.
     const cf = paths(c.fields.files);
     closedLines.push({ id: c.id, t: isNaN(t) ? 0 : t, line: `${tr(b.lang, 'Закрыта {id} ({who}): {title}', { id: c.id, who: c.agent || tr(b.lang, 'агент не указан'), title: c.title })}${cf.length ? tr(b.lang, '; файлы: {v}', { v: cf.join(', ') }) : ''}` });
   }
-  // Новые первыми; сверх FRESH_CARDS — в skipped и строкой «ещё M» в конце части.
+  // New first; beyond FRESH_CARDS they go to skipped and a line "M more" at the end of the part.
   closedLines.sort((x, y) => y.t - x.t);
   for (const x of closedLines.slice(FRESH_CARDS)) skipped.push({ id: x.id, why: `сверх ${FRESH_CARDS} новых закрытых` });
   lines.push(...closedLines.slice(0, FRESH_CARDS).map((x) => x.line));
@@ -418,44 +418,44 @@ function fresh(b, card, now = Date.now()) {
   return { lines, pacts, skipped, shown };
 }
 
-// Часть 5 «Заметки к задаче» (t834, И3; до t1433 — часть 6): до 6 решений и тупиков из всех действующих; договорённости подаёт fresh,
-// заметки не подаются. Только слова и поля, без поиска по смыслу. Порядок — по ярусам, а не суммой весов:
-// куски текста ошибки → редкие слова названия → редкие слова текста (тема) → общие файлы; при равенстве проверенная выше догадки,
-// больше повторов выше, новее выше. Образец на 8 наших повторах — spikes\t834-pick5\ (4 из 8; сегодняшний отбор — 0 из 8).
-// Тот же порядок (rank) — у kermach roadmap notes «текст ошибки» (t863): запрос — ошибка из работы, а не карта; ещё 3 из 4 промахов, spikes\t863-notes\.
-// t1433: 6, а не 5 — без «Свежего» свежие записи соревнуются в отборе; 6 возвращает замеру t920 6 попаданий из 18 (при 5 — 5).
+// Part 5 "Notes for the task" (t834, I3; before t1433 part 6): up to 6 decisions and dead ends from all active ones; agreements are given by fresh,
+// notes are not given. Only words and fields, no search by meaning. The order is by tiers, not by a sum of weights:
+// error text pieces → rare title words → rare text words (theme) → shared files; on a tie a checked one is above a guess,
+// more repeats are higher, newer is higher. A sample on our 8 repeats is spikes\t834-pick5\ (4 of 8; today's selection gives 0 of 8).
+// The same order (rank) is used by kermach roadmap notes "error text" (t863): the query is an error from work, not a card; 3 of 4 more misses, spikes\t863-notes\.
+// t1433: 6, not 5: without "Fresh" the fresh records compete in the selection; 6 gives the t920 measure back 6 hits of 18 (with 5 it was 5).
 const PICK_LIMIT = 6;
-/** kermach roadmap notes — по-прежнему до 5 записей (справка команды, t863). */
+/** kermach roadmap notes still gives up to 5 records (the command help, t863). */
 const SEARCH_LIMIT = 5;
-/** Слово есть больше чем в этой доле записей — общее для доски («окно», «проект»), в ярусы не идёт. На образце счёт лучше веса по редкости. */
+/** A word present in more than this share of records is common for the board (words like "window", "project") and does not go into tiers. On the sample this count beats a rarity weight. */
 const PICK_COMMON = 0.08;
-/** Отсекать общие слова, только когда записей не меньше этого. */
+/** Cut common words only when there are at least this many records. */
 const PICK_MIN_COMMON = 25;
-/** Текст записи в части 5 — до стольких знаков, дальше агент открывает файл. */
+/** A record text in part 5 is up to this many characters, beyond that the agent opens the file. */
 const PICK_TEXT = 400;
-/** t959: строки «Причина:» и первая «Текст ошибки:» в обрезанном тексте — всегда, каждая до стольких знаков. */
+/** t959: the "Cause:" lines and the first "Error text:" in a cut text are always kept, each up to this many characters. */
 const PICK_LINE = 200;
 const ENDINGS = /(иями|ями|ами|ого|его|ому|ему|ыми|ими|ией|ов|ев|ей|ой|ий|ый|ая|яя|ое|ее|ые|ие|ом|ем|ах|ях|ам|ям|ую|юю|ы|и|а|я|о|е|у|ю|ь|й)$/;
-/** Основа слова: без регистра, ё → е, без окончания, беглая гласная (снимок → снимк), первые 6 букв; латиница — как есть. @param {string} w */
+/** A word stem: case-insensitive, yo → ye, without an ending, with a fleeting vowel dropped (snapshot → snapsh), the first 6 letters; Latin as is. @param {string} w */
 function stem(w) {
   const s = w.toLowerCase().replace(/ё/g, 'е');
   if (/^[a-z0-9_]+$/.test(s)) return s;
   const t = s.replace(ENDINGS, '');
   return (t.length >= 4 ? t : s).replace(/([^аеиоуыэюя])[ое]к$/, '$1к').slice(0, 6);
 }
-/** Общие имена ошибок (t869): есть в любой ошибке JS, ни записи, ни запроса не отличают — ни куском ошибки, ни словом. @param {string} s */
+/** Common error names (t869): present in any JS error, they distinguish neither a record nor a query, neither as an error piece nor as a word. @param {string} s */
 const generic = (s) => /^(uncaught\s+)?((type|reference|syntax|range|eval|uri|aggregate|internal)?error|exception|uncaught|errors|warning|failed|fail)[:.]?$/i.test(s.trim());
-/** Основы слов текста от 4 букв, без общих имён ошибок. @param {string} text */
+/** Word stems of a text from 4 letters, without common error names. @param {string} text */
 const stems = (text) => new Set((String(text || '').match(/[A-Za-zА-Яа-яЁё0-9_]{4,}/g) || []).filter((w) => !generic(w)).map(stem));
-/** Путь или имя файла — это ярус «файлы», не «ошибка». @param {string} s */
+/** A path or file name belongs to the "files" tier, not to "error". @param {string} s */
 const isPath = (s) => /[\\/]|\.(js|md|json|ps1|py|cmd|exe|txt|log|css|html|php|tsv|vbs)$/i.test(s);
-/** Похоже на текст ошибки, а не на подпись кнопки: слово ошибки, код, имя константы. @param {string} s */
+/** Looks like an error text, not a button label: an error word, a code, a constant name. @param {string} s */
 const errorLike = (s) => /ошибк|не удалось|не найден|нет доступа|отказ|упал|завис|error|fail|cannot|denied|not found|exception|timeout|\b0x[0-9a-f]{4,}|\bE[A-Z]{3,}\b|\b[A-Za-z]+_[A-Za-z0-9_]+\b|код \d|exit code/i.test(s);
-/** Коды и константы внутри текста ошибки: E_FAIL, 0x80070005, EPERM — у карты (errorBits) и у запроса notes (queryBits, t874). */
+/** Codes and constants inside an error text: E_FAIL, 0x80070005, EPERM: for a card (errorBits) and for a notes query (queryBits, t874). */
 const CODE_RE = /\b([A-Z][A-Z0-9]*_[A-Z0-9_]+|0x[0-9A-Fa-f]{4,}|E[A-Z]{3,})\b/g;
-/** Голое имя программы без пути (cmd.exe, codex.cmd) — кусок ошибки (t932, t963). Скрипты .js/.py/.ps1 — нет: шум. */
+/** A bare program name without a path (cmd.exe, codex.cmd) is an error piece (t932, t963). Scripts .js/.py/.ps1 are not: noise. */
 const PROGRAM_RE = /(?<![\w\\/.-])[\w-]+\.(?:exe|cmd|bat)\b(?![\\/])/gi;
-/** Куски текста ошибки из карты: в `кавычках` и «ёлочках» — если похожи на ошибку; имена констант, коды 0x… и E… — всегда. @param {string} text */
+/** Error text pieces from a card: in `backticks` and guillemets if they look like an error; constant names, 0x… codes and E… codes always. @param {string} text */
 function errorBits(text) {
   const s = String(text || '');
   /** @type {Set<string>} */
@@ -467,13 +467,13 @@ function errorBits(text) {
   for (const m of s.matchAll(/`([^`\n]{4,120})`/g)) add(m[1]);
   for (const m of s.matchAll(/«([^»\n]{4,120})»/g)) add(m[1]);
   for (const m of s.matchAll(CODE_RE)) add(m[1], false);
-  // t963: имя программы в `…` и «…» (`codex.cmd`) — как в queryBits (t932): isPath и errorLike его отбрасывают. Вне кавычек — нет, в карте их много мимоходом.
+  // t963: a program name in `…` and guillemets (`codex.cmd`) is as in queryBits (t932): isPath and errorLike drop it. Outside quotes no: a card mentions many in passing.
   for (const m of s.matchAll(/`([^`\n]{4,120})`|«([^»\n]{4,120})»/g)) for (const p of (m[1] || m[2]).matchAll(PROGRAM_RE)) bits.add(p[0].toLowerCase());
   return [...bits];
 }
 
 /**
- * Подбор записей к карте. decisions — уже без договорённостей, отменённых, просроченных и показанных.
+ * Selection of records for a card. decisions are already without agreements, cancelled, expired and shown ones.
  * @param {import('./board').Decision[]} decisions @param {import('./board').Card} card @param {number} [limit]
  * @returns {{ shown: Pick[], ranked: Pick[], total: number }}
  * @typedef {{ d: import('./board').Decision, tiers: number[], why: string[] }} Pick
@@ -483,41 +483,41 @@ function pick(decisions, card, limit = PICK_LIMIT) {
   return rank(decisions, { text: ctext, errs: errorBits(ctext), files: paths(card.fields.files) }, limit);
 }
 
-/** Куски запроса kermach roadmap notes: весь текст и каждая его строка, куски в кавычках, «кодовые» слова (capturePage, ESC[200~, E_FAIL), коды EPERM и 0x… внутри сообщения. @param {string} text */
+/** Pieces of a kermach roadmap notes query: the whole text and each of its lines, quoted pieces, "code" words (capturePage, ESC[200~, E_FAIL), EPERM and 0x… codes inside a message. @param {string} text */
 function queryBits(text) {
   const s = String(text || '');
   /** @type {Set<string>} */
   const bits = new Set();
   const add = (/** @type {string} */ b) => { const t = b.trim().toLowerCase(); if (t.length >= 4 && !isPath(t)) bits.add(t); };
   for (const l of s.split(/\r?\n/)) if (l.trim().length <= 120) add(l);
-  // В кавычках внутри текста ошибки — часто подпись кнопки или имя строки («Роадмап»): только если сам кусок похож на ошибку.
+  // In quotes inside an error text there is often a button label or a line name (a label like "Roadmap"): only if the piece itself looks like an error.
   for (const m of s.matchAll(/[`"'«]([^`"'»\n]{4,120})[`"'»]/g)) if (errorLike(m[1])) add(m[1]);
   for (const m of s.matchAll(/[A-Za-z][\w$.]*(?:[a-z][A-Z]|[_[~$])[\w$[\]~.]*/g)) add(m[0].replace(/\.$/, ''));
-  // t874: код внутри полного сообщения («Error: EPERM: operation not permitted, rename …») — отдельным куском, как у карты.
+  // t874: a code inside a full message ("Error: EPERM: operation not permitted, rename …") is a separate piece, as for a card.
   for (const m of s.matchAll(CODE_RE)) add(m[1]);
-  // t932: голое имя программы без пути (cmd.exe, codex.cmd) — ещё и кусок ошибки: isPath отдал его только ярусу «файлы», а «cmd», «exe» короче 4 букв.
-  // Скрипты (run.js, check.js) — нет: они в каждой второй записи проб, кусок ошибки из них — шум (t883: run.js 16 → 24 записей).
+  // t932: a bare program name without a path (cmd.exe, codex.cmd) is also an error piece: isPath gave it only to the "files" tier, and "cmd", "exe" are shorter than 4 letters.
+  // Scripts (run.js, check.js) are not: they are in every second probe record, and an error piece from them is noise (t883: run.js 16 → 24 records).
   for (const m of s.matchAll(PROGRAM_RE)) bits.add(m[0].toLowerCase());
   return [...bits];
 }
 
 /**
- * Записи по тексту ошибки (t863, И12 — kermach roadmap notes): тот же порядок ярусов, что у части 5; ярус «ошибка» — куски самого запроса.
+ * Records by an error text (t863, I12, kermach roadmap notes): the same tier order as in part 5; the "error" tier is pieces of the query itself.
  * @param {import('./board').Board} b @param {string} text @param {number} [limit] @param {number} [now]
  */
 function search(b, text, limit = SEARCH_LIMIT, now = Date.now()) {
   const today = dayOf(now);
-  // Паттерн (t1004) notes не показывает: утверждение — в папке данных программы, а у команды её нет; неутверждённый ушёл бы агенту как «Решение».
+  // notes does not show a pattern (t1004): the approval is in the program data folder, and the command has none; an unapproved one would go to the agent as a "Decision".
   const pool = b.decisions.filter((d) => d.type !== 'договорённость' && d.type !== 'паттерн' && d.type !== 'заметка' && !d.cancelled && !d.wrong?.length && !(d.until && when(d.until) < today));
   const files =String(text).match(/[\w.-]+[\\/][\w.\\/-]+|\b[\w-]+\.(?:js|md|json|ps1|py|cmd|php|css|html)\b/g) || [];
   return rank(pool, { text, errs: queryBits(text), files: paths(files) }, limit, SEARCH_MIN_THEME);
 }
-/** У kermach roadmap notes одного общего слова текста записи мало (t869): «--force не работает zzqx» давал 5 записей по слову «работа». */
+/** For kermach roadmap notes one common word of a record text is too little (t869): a query like "--force does not work zzqx" gave 5 records by the word "work". */
 const SEARCH_MIN_THEME = 2;
 
 /**
- * Список «Посмотреть» (t836, kermach roadmap notes --wrong): записи, которые агент отметил «неверна» с причиной; агентам они не подаются.
- * Под строкой записи — её строки «Неверно (tN): …» целиком: noteLine их может обрезать. @param {import('./board').Board} b @returns {string[]}
+ * The "To look at" list (t836, kermach roadmap notes --wrong): records an agent marked "wrong" with a reason; they are not given to agents.
+ * Under a record line are its "Wrong (tN): …" lines in full: noteLine may cut them. @param {import('./board').Board} b @returns {string[]}
  */
 function wrongNotes(b) {
   return b.decisions.filter((d) => !d.cancelled && d.wrong?.length)
@@ -525,19 +525,19 @@ function wrongNotes(b) {
 }
 
 /**
- * Общий подбор части 5 и kermach roadmap notes. q.text — текст запроса (карта или ошибка), q.errs — куски текста ошибки, q.files — пути.
- * minTheme — сколько слов текста записи нужно, если других совпадений (ошибка, название, файлы) нет.
+ * The shared selection of part 5 and kermach roadmap notes. q.text is the query text (a card or an error), q.errs are error text pieces, q.files are paths.
+ * minTheme is how many words of a record text are needed when there are no other matches (error, title, files).
  * @param {import('./board').Decision[]} decisions @param {{ text: string, errs: string[], files: string[] }} q @param {number} limit @param {number} [minTheme]
  * @returns {{ shown: Pick[], ranked: Pick[], total: number }}
  */
 function rank(decisions, q, limit, minTheme = 1) {
   const n = decisions.length;
-  // Подпись «Текст ошибки:» (t867) есть во многих записях — её слова не совпадение.
+  // The "Error text:" label (t867) is in many records: its words are not a match.
   const docs = decisions.map((d) => { const s = `${d.title}\n${String(d.text || '').replace(/^Текст ошибки:/gm, '')}`; return { d, title: stems(d.title), body: stems(s), raw: s.toLowerCase(), files: paths(d.files) }; });
-  /** @type {Map<string, number>} в скольких записях есть основа */
+  /** @type {Map<string, number>} in how many records the stem is present */
   const df = new Map();
   for (const x of docs) for (const w of x.body) df.set(w, (df.get(w) || 0) + 1);
-  // На маленькой доске частота слова ничего не говорит: из 10 записей про магазин «купон» в пяти — это и есть тема.
+  // On a small board a word frequency says nothing: of 10 records about a shop, "coupon" in five is the theme itself.
   const maxDf = n >= PICK_MIN_COMMON ? Math.floor(n * PICK_COMMON) : n;
   const errs = q.errs.filter((e) => !generic(e) && docs.filter((x) => x.raw.includes(e)).length <= maxDf);
   const words = [...stems(q.text)].filter((w) => (df.get(w) || 0) <= maxDf);
@@ -567,9 +567,9 @@ function rank(decisions, q, limit, minTheme = 1) {
 }
 
 /**
- * Длинный текст записи для части 5: первые PICK_TEXT знаков. Начало «Причина:» или первой «Текст ошибки:» за краем (t959) — тогда эти строки
- * остаются, до PICK_LINE знаков каждая, прочие (и другие «Текст ошибки:») по порядку — в остаток. Иначе симптомы повторов под `# …` (t933)
- * вытесняют «Причину». Запись — до ~800 знаков при любом числе повторов. @param {string} s
+ * A long record text for part 5: the first PICK_TEXT characters. If the start of "Cause:" or of the first "Error text:" is beyond the edge (t959), these lines
+ * stay, up to PICK_LINE characters each, and the others (and other "Error text:") go into the remainder in order. Otherwise the repeat symptoms under `# …` (t933)
+ * push out the "Cause". A record is up to ~800 characters at any number of repeats. @param {string} s
  */
 function cutText(s) {
   const cut = (/** @type {string} */ l, /** @type {number} */ n) => (l.length > n ? `${l.slice(0, n).trimEnd()}…` : l);
@@ -579,10 +579,10 @@ function cutText(s) {
   const err = lines.find((l) => l.startsWith('Текст ошибки:'));
   if (err) keep.add(err);
   if ([...keep].every((l) => head.includes(l.slice(0, 40)))) return head;
-  // Остаток — не меньше PICK_LINE, даже если оставленные строки длинные.
+  // The remainder is at least PICK_LINE, even if the kept lines are long.
   let left = Math.max(PICK_LINE, PICK_TEXT - [...keep].reduce((n, l) => n + Math.min(l.length, PICK_LINE) + 1, 0));
   const out = [];
-  // t984: прочие «Текст ошибки:» — в остаток последними, после самой записи; иначе при 3+ повторах не видно, что сделали.
+  // t984: other "Error text:" lines go into the remainder last, after the record itself; otherwise with 3+ repeats it is not visible what was done.
   for (const l of [...lines.filter((x) => keep.has(x) || !x.startsWith('Текст ошибки:')), ...lines.filter((x) => !keep.has(x) && x.startsWith('Текст ошибки:'))]) {
     if (keep.has(l)) { out.push(cut(l, PICK_LINE)); continue; }
     if (left <= 0) { if (!out[out.length - 1]?.endsWith('…')) out.push('…'); continue; }
@@ -592,10 +592,10 @@ function cutText(s) {
   return out.join(' ');
 }
 
-/** Кто и как записал запись — скобка строки части 5 на языке lang (t1428). @param {import('./board').Decision} d @param {string} lang */
+/** Who and how wrote a record: the line bracket of part 5 in language lang (t1428). @param {import('./board').Decision} d @param {string} lang */
 const whoOf = (d, lang) => [d.card, d.agent, d.how === 'догадка' ? tr(lang, 'догадка, не проверено') : '', d.repeats.length ? tr(lang, 'повторы: {v}', { v: d.repeats.join(', ') }) : ''].filter(Boolean).join(', ');
 
-/** Одна запись строкой — в части 5 и в выводе kermach roadmap notes. lang (t1428) — язык доски. @param {import('./board').Decision} d @param {string} [lang] */
+/** One record as a line, in part 5 and in the kermach roadmap notes output. lang (t1428) is the board language. @param {import('./board').Decision} d @param {string} [lang] */
 function noteLine(d, lang = '') {
   const who = whoOf(d, lang);
   const t = decText(d.text);
@@ -604,8 +604,8 @@ function noteLine(d, lang = '') {
 }
 
 /**
- * Запись строкой списка — часть 5 промпта карты (t1324): номер, тип, заголовок, файлы, без текста. Текст агент открывает сам (d.file в папке доски).
- * Поданный сразу текст «помог» у 18 % отзывов (ЭТАЛОН-до.md), остальной модель перечитывала каждым запросом. noteLine с текстом — у kermach roadmap notes.
+ * A record as a list line, part 5 of the card prompt (t1324): number, type, title, files, without text. The agent opens the text itself (d.file in the board folder).
+ * A text given at once "helped" in 18% of reviews (the baseline-before file), and the model reread the rest on every request. noteLine with the text is for kermach roadmap notes.
  * @param {import('./board').Decision} d
  */
 function listLine(d, lang = '') {
@@ -614,21 +614,21 @@ function listLine(d, lang = '') {
   return `${typeWord(d.type, lang)} ${d.id}${who ? ` (${who})` : ''}: ${d.title}${files.length ? tr(lang, '; файлы: {v}', { v: files.join(', ') }) : ''} — ${d.file}`;
 }
 
-/** Порог похожести записей (t835): на повторах доски t834 (t585) при 0.15 нет пометок мимо своей причины, ниже — появляются. */
+/** The record similarity threshold (t835): on the repeats of board t834 (t585) at 0.15 there are no marks outside the own cause, below it they appear. */
 const ALIKE_NOTE = 0.15;
-/** Второй проход (t938): порог ниже — при общем имени из кода, которое есть не больше чем у ALIKE_CODE_DF записей, или «Причине» похожей не меньше ALIKE_WHY. */
+/** The second pass (t938): a lower threshold: with a shared name from code present in no more than ALIKE_CODE_DF records, or with a "Cause" similar by at least ALIKE_WHY. */
 const ALIKE_LOW = 0.12;
 const ALIKE_CODE_DF = 10;
-/** t970: 0,1 → 0,11 — на t881 у d287 → d240 (разные причины) 0,102, у d199 → d72 (одна) 0,112; на t585 и t883 счёт тот же (spikes\t970-alike2\lab.txt). */
+/** t970: 0.1 → 0.11: on t881 d287 → d240 (different causes) is 0.102, d199 → d72 (one) is 0.112; on t585 and t883 the count is the same (spikes\t970-alike2\lab.txt). */
 const ALIKE_WHY = 0.11;
-/** Последний подсчёт alikeNotes: доска перечитывается на каждую смену файла, а записи меняются редко. */
+/** The last alikeNotes count: the board is reread on every file change, and records change rarely. */
 let alikeLast = { key: '', out: /** @type {Record<string, string>} */ ({}) };
 /**
- * Повторы среди записей (t835): запись → более старая с самым похожим заголовком и текстом. Мера — общие основы слов,
- * каждая с весом редкости на доске (взвешенный Жаккар): частые слова доски весят мало. Отменённые и общие разделы (board.section) не берём:
- * склейка с разделом снимает попадания подбора (t922). Паттерн сравнивается только с паттернами (t1015): он собран из своих записей и похож на них,
- * а объединить паттерн с обычной записью board.merge откажет (t1014).
- * Только подсказка человеку: объединяет кнопка в окне, сама программа записи не сливает.
+ * Repeats among records (t835): a record → an older one with the most similar title and text. The measure is shared word stems,
+ * each weighted by rarity on the board (weighted Jaccard): frequent board words weigh little. Cancelled records and shared sections (board.section) are not taken:
+ * merging with a section removes the selection hits (t922). A pattern is compared only with patterns (t1015): it is built from its own records and resembles them,
+ * and board.merge refuses to merge a pattern with an ordinary record (t1014).
+ * Only a hint for a person: the window button merges, the program does not merge records itself.
  * @param {import('./board').Decision[]} decisions @returns {Record<string, string>}
  */
 function alikeNotes(decisions) {
@@ -638,10 +638,10 @@ function alikeNotes(decisions) {
   return r.value;
 }
 /**
- * Как alikeNotes, но кусками не дольше sliceMs с уступкой циклу событий между ними (t1871): на настоящей доске (839 записей)
- * подсчёт целиком держал главный процесс ~230 мс при первом открытии доски. Ответ тот же и кладётся в тот же кэш (alikeLast).
- * @param {import('./board').Decision[]} decisions @param {number} [sliceMs] @param {() => boolean} [stop] — true: бросить подсчёт
- * @returns {Promise<Record<string, string> | null>} null — подсчёт брошен по stop
+ * Like alikeNotes, but in pieces no longer than sliceMs with a yield to the event loop between them (t1871): on a real board (839 records)
+ * the whole count held the main process ~230 ms at the first board open. The answer is the same and goes into the same cache (alikeLast).
+ * @param {import('./board').Decision[]} decisions @param {number} [sliceMs] @param {() => boolean} [stop] true: abandon the count
+ * @returns {Promise<Record<string, string> | null>} null means the count was abandoned by stop
  */
 async function alikeNotesSliced(decisions, sliceMs = 30, stop = () => false) {
   const g = alikeSteps(decisions);
@@ -654,7 +654,7 @@ async function alikeNotesSliced(decisions, sliceMs = 30, stop = () => false) {
   return r.value;
 }
 /**
- * Подсчёт alikeNotes шагами (t1871): yield — место, где можно уступить циклу событий. decisions между шагами не меняются — это снимок доски.
+ * The alikeNotes count in steps (t1871): yield is a place to yield to the event loop. decisions do not change between steps: it is a board snapshot.
  * @param {import('./board').Decision[]} decisions @returns {Generator<void, Record<string, string>, void>}
  */
 function* alikeSteps(decisions) {
@@ -669,14 +669,14 @@ function* alikeSteps(decisions) {
 ${String(d.text || '').replace(new RegExp(`^${board.ERROR_LINE}`, 'gm'), '')}`) });
     if (docs.length % 50 === 0) yield;
   }
-  /** Слово → номера записей в docs, где оно есть. @type {Map<string, number[]>} */
+  /** A word → the numbers of records in docs that have it. @type {Map<string, number[]>} */
   const has = new Map();
-  // t1871: push вместо копии списка на каждое слово — порядок номеров тот же.
+  // t1871: push instead of copying the list for every word: the order of numbers is the same.
   docs.forEach((x, i) => { for (const w of x.s) { const l = has.get(w); if (l) l.push(i); else has.set(w, [i]); } });
   yield;
   const idf = (/** @type {string} */ w) => Math.log(docs.length / ((has.get(w) || []).length || 1));
   const weight = docs.map((x) => [...x.s].reduce((a, w) => a + idf(w), 0));
-  // Для второго прохода: имена из кода в `…` без путей и основы строк «Причина:».
+  // For the second pass: names from code in `…` without paths and the stems of "Cause:" lines.
   const code = docs.map((x) => new Set([...`${x.d.title}\n${x.d.text || ''}`.matchAll(/`([^`\s]{3,60})`/g)].map((m) => m[1].toLowerCase()).filter((w) => !/[\\/]/.test(w))));
   const why = docs.map((x) => stems(String(x.d.text || '').split('\n').filter((l) => l.startsWith('Причина:')).join('\n')));
   /** @type {Map<string, number>} */
@@ -697,17 +697,17 @@ ${String(d.text || '').replace(new RegExp(`^${board.ERROR_LINE}`, 'gm'), '')}`) 
   for (let i = 0; i < docs.length; i++) {
     const x = docs[i];
     if (i && i % 20 === 0) yield;
-    // Общий вес слов с каждой более старой записью — по спискам слова, без перебора всех пар.
+    // The total weight of words with each older record: by the word lists, without going through all pairs.
     const both = new Float64Array(docs.length);
     for (const w of x.s) { const v = idf(w); for (const j of has.get(w) || []) if (docs[j].d.num < x.d.num) both[j] += v; }
-    // «Не похоже» (t969): пару, которую развёл человек, не помечаем ни в одном проходе — с какой бы стороны ни стояла запись.
+    // "Not similar" (t969): a pair a person separated is not marked in any pass, whichever side the record stands on.
     docs.forEach((y, j) => { if ((x.d.differs || []).includes(y.d.id) || (y.d.differs || []).includes(x.d.id)) both[j] = 0; });
-    // Паттерн и не паттерн (t1015) — не пара: с какой бы стороны ни стоял паттерн.
+    // A pattern and a non-pattern (t1015) are not a pair: whichever side the pattern stands on.
     docs.forEach((y, j) => { if ((y.d.type === 'паттерн') !== (x.d.type === 'паттерн')) both[j] = 0; });
     let best = -1, top = 0;
     both.forEach((v, j) => { const s = v ? v / (weight[i] + weight[j] - v) : 0; if (s >= ALIKE_NOTE && s > top) { top = s; best = j; } });
-    // Второй проход (t938, t949): порог ниже, но только при общем редком имени из кода в `…` или похожей строке «Причина:» — на доске t585 10 из 24 повторов вместо 6, мимо 0 (spikes\t949-alike\measure.js).
-    // t970: «Причина» есть у обеих — решает она, общее имя не в счёт: на t881 d238 → d234 (общие `.cmd`, `safe`) — разные причины.
+    // The second pass (t938, t949): a lower threshold, but only with a shared rare code name in `…` or a similar "Cause:" line: on board t585 10 of 24 repeats instead of 6, 0 misses (spikes\t949-alike\measure.js).
+    // t970: if both have a "Cause", it decides, and a shared name does not count: on t881 d238 → d234 (shared `.cmd`, `safe`) are different causes.
     if (best < 0) both.forEach((v, j) => { const s = v ? v / (weight[i] + weight[j] - v) : 0; if (s >= ALIKE_LOW && s > top && (whySim(i, j) >= ALIKE_WHY || (rareCode(i, j) && !(why[i].size && why[j].size)))) { top = s; best = j; } });
     if (best >= 0) out[x.d.id] = docs[best].d.id;
   }
@@ -716,16 +716,16 @@ ${String(d.text || '').replace(new RegExp(`^${board.ERROR_LINE}`, 'gm'), '')}`) 
 }
 
 /**
- * Пометка к «похожа на dN» (t1030): dN уже в утверждённом паттерне dM — человек дописывает повтор в паттерн, а не объединяет с dN.
- * Утверждённые — как в части 5 (patterns.served: approved: и отпечаток в approved.json); approved.json не читается — пометок нет.
- * Возвращает запись y из alike → dM. Источник в двух паттернах — первый по доске, как в skipped части 5.
+ * A mark for "similar to dN" (t1030): dN is already in an approved pattern dM, so the person appends the repeat to the pattern and does not merge with dN.
+ * The approved ones are as in part 5 (patterns.served: approved: and the fingerprint in approved.json); if approved.json is unreadable, there are no marks.
+ * It returns record y from alike → dM. A source in two patterns is the first on the board, as in skipped of part 5.
  * @param {string | undefined} dataDir @param {string} project @param {import('./board').Board} b @param {Record<string, string>} alike
  * @returns {Record<string, string>}
  */
 function alikePattern(dataDir, project, b, alike) {
   const r = require('./patterns').served(dataDir, project, b);
   const pats = new Set(r.all.map((p) => p.id));
-  /** @type {Map<string, string>} источник → паттерн */
+  /** @type {Map<string, string>} source → pattern */
   const into = new Map();
   for (const p of r.all) for (const id of p.from || []) if (!pats.has(id) && !into.has(id)) into.set(id, p.id);
   /** @type {Record<string, string>} */
@@ -735,8 +735,8 @@ function alikePattern(dataDir, project, b, alike) {
 }
 
 /**
- * Заголовок старой записи после объединения (t835): дописать обстоятельство повтора — слова его заголовка, которых в старом нет,
- * от первого такого слова до последнего, без хвоста «(t…, дата)». Подбор находит запись по словам названия: на досках t920 6 → 8 из 18 (spikes\t835-alike\merge-lab.js).
+ * The title of an old record after merging (t835): append the repeat circumstance: the words of its title that the old one lacks,
+ * from the first such word to the last, without the tail "(t…, date)". The selection finds a record by the title words: on boards t920 6 → 8 of 18 (spikes\t835-alike\merge-lab.js).
  * @param {string} old @param {string} rep @returns {string}
  */
 function mergeTitle(old, rep) {
@@ -753,7 +753,7 @@ function mergeTitle(old, rep) {
 }
 
 /**
- * Решения и тупики части 5 для карты. shown — уже поданные договорённости (fresh().shown).
+ * Decisions and dead ends of part 5 for a card. shown are the agreements already given (fresh().shown).
  * @param {import('./board').Board} b @param {import('./board').Card} card @param {string[]} shown @param {number} [now]
  */
 function notes(b, card, shown, now = Date.now()) {
@@ -768,8 +768,8 @@ function notes(b, card, shown, now = Date.now()) {
 }
 
 /**
- * Утверждённые паттерны (t1004, patterns.served) — строки части 5 после договорённостей, до 5, текст до PICK_TEXT знаков; больше — строка с grep.
- * hide и skipped — что убрать из части 5. approved.json не читается — паттернов нет, предупреждение.
+ * Approved patterns (t1004, patterns.served) are lines of part 5 after the agreements, up to 5, text up to PICK_TEXT characters; more gives a line with grep.
+ * hide and skipped are what to remove from part 5. If approved.json is unreadable, there are no patterns and a warning.
  * @param {string | undefined} dataDir @param {string} project @param {import('./board').Board} b @param {string[]} warnings
  */
 function patternNotes(dataDir, project, b, warnings) {
@@ -786,62 +786,62 @@ function patternNotes(dataDir, project, b, warnings) {
 }
 
 
-// Ориентир в коде (t843, И14) — до 5 мест карты кода (.kermach\codemap\map.jsonl) под записями части 5: агент начинает с места, а не с grep.
-// Запрос — только заголовок карты: длинный текст карты топит его общими словами («агент», «файл», «прогон»). Замер на 10 закрытых картах
-// по src до их работы — 7 из 10 с правленым файлом; с заголовком и 25 словами текста — 2–3 из 10 (spikes\t843-orient\bench-result*.txt).
-// Порог и порядок — как у kermach code words, по одному месту на файл. Карты нет или она старая — ориентира нет, без строки.
+// The landmark in code (t843, I14): up to 5 places of the code map (.kermach\codemap\map.jsonl) under the records of part 5: the agent starts from a place, not from grep.
+// The query is only the card title: the long card text drowns it in common words (such as "agent", "file", "run"). A measure on 10 closed cards
+// over src before their work: 7 of 10 with the edited file; with the title and 25 words of text: 2-3 of 10 (spikes\t843-orient\bench-result*.txt).
+// The threshold and order are as in kermach code words, one place per file. If there is no map or it is old, there is no landmark and no line.
 const ORIENT_LIMIT = 5;
 /**
- * Проект больше — ориентир не строится: byWords читает текст каждого файла карты в главном процессе, окно в это время стоит.
- * Замер t957 (spikes\t957-orient-speed): 400 файлов — медиана 170 мс, худший 292; 500 — худший 389; 1500 — медиана 703 мс.
- * Порог держит худший случай ниже 300 мс. Поиск в worker сделал бы build() асинхронным у всех вызывающих — ради ориентира не стоит.
+ * If the project is larger, the landmark is not built: byWords reads the text of every map file in the main process, and the window stands still meanwhile.
+ * The t957 measure (spikes\t957-orient-speed): 400 files, median 170 ms, worst 292; 500, worst 389; 1500, median 703 ms.
+ * The threshold keeps the worst case under 300 ms. A search in a worker would make build() asynchronous for all callers: not worth it for a landmark.
  */
 const ORIENT_MAX_FILES = 400;
 // eslint-disable-next-line no-control-regex
 const ORIENT_UNSAFE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/g;
 
 /**
- * Карта кода больше — orient не читает её синхронно (t1670, d390): map.jsonl TERMINALUS 55 МБ, cm.readMap держал главный процесс ~1 с
- * на каждый запуск карты (чтение 330 мс, разбор 8 тыс. строк JSON). Меньше порога — как раньше: 400 файлов карты — около 3 МБ.
+ * If the code map is larger, orient does not read it synchronously (t1670, d390): the TERMINALUS map.jsonl is 55 MB, cm.readMap held the main process ~1 s
+ * at every card launch (a 330 ms read, parsing 8 thousand JSON lines). Below the threshold it is as before: 400 map files are about 3 MB.
  */
 const ORIENT_SYNC_BYTES = 4 * 1048576;
 /**
- * Указателя нет ни в памяти, ни в файле рядом с картой (t1825): карта не больше этого — указатель строится сразу, синхронно, поиском байт.
- * Замер (spikes\t1825-orient-first\bench2.js): 55 МБ — чтение ~30 мс, разбор 12–23 мс, около 1 мс на МБ; первая загрузка codemap/index.js — ещё 16 мс. Карта 16 МБ в новом процессе — 49–53 мс, 12 МБ — 43; порог 13 МБ: карта проверки t843-orient (1564 файла) — 12,1 МБ, меньше нельзя (probe-result.txt, D).
- * Больше — указатель строится в фоне, orient отвечает строкой без мест (t1823): так бывает, только если карту переписали, пока программа была закрыта.
+ * There is no pointer in memory or in the file next to the map (t1825): a map no larger than this gets its pointer at once, synchronously, by a byte search.
+ * The measure (spikes\t1825-orient-first\bench2.js): 55 MB, read ~30 ms, parse 12-23 ms, about 1 ms per MB; the first load of codemap/index.js is 16 ms more. A 16 MB map in a new process is 49-53 ms, 12 MB is 43; the threshold is 13 MB: the t843-orient check map (1564 files) is 12.1 MB, so it cannot be lower (probe-result.txt, D).
+ * Larger: the pointer is built in the background, orient answers with a line without places (t1823): this happens only if the map was rewritten while the program was closed.
  */
 const IX_SYNC_BYTES = 13 * 1048576;
 /**
- * Указатель большой карты кода (t1670): по ключу файла (mtime:size) — шапка и место каждой строки файла в map.jsonl, без самих строк.
- * orient читает с диска только строки файлов из поля «Файлы» карты. ready: null — строится в фоне.
- * buf (t2040) — байты той же карты в памяти: строки режутся из них, запуск карты не открывает map.jsonl. null — читаются с диска, как раньше.
+ * The pointer of a big code map (t1670): by the file key (mtime:size), the header and the place of each file line in map.jsonl, without the lines themselves.
+ * orient reads from disk only the lines of files from the card "Files" field. ready: null means it is being built in the background.
+ * buf (t2040) are the bytes of the same map in memory: lines are cut from them, and a card launch does not open map.jsonl. null means they are read from disk, as before.
  * @type {Map<string, { key: string, ready: { head: any, ix: Array<{ file: string, start: number, len: number }>, buf?: Buffer | null } | null }>}
  */
 const MAP_IX = new Map();
 /**
- * Байт карт кода в памяти на все проекты вместе (t2040). Запуск карты открывал map.jsonl синхронно: в журнале 17.11 fs.openSync 571 мс
- * на карте 69 МБ (d997). Карту в фоне и так читают целиком (постройка указателя) — эти байты остаются в памяти, пока карта та же.
- * Сверх порога — прежнее чтение с диска: карта TERMINALUS 69 МБ помещается, вторая такая же — уже нет.
+ * Bytes of code maps in memory for all projects together (t2040). A card launch opened map.jsonl synchronously: in the journal of 17.11 fs.openSync took 571 ms
+ * on a 69 MB map (d997). The map is read whole in the background anyway (building the pointer): these bytes stay in memory while the map is the same.
+ * Above the threshold it is the old read from disk: the TERMINALUS map of 69 MB fits, a second one like it does not.
  */
 const MAP_KEEP_MAX = 128 * 1048576;
-/** Звали ли warmMap в этом процессе (t2040): только окно программы держит карту в памяти; разовый процесс (команда, проба) её в фоне не дочитывает. */
+/** Whether warmMap was called in this process (t2040): only the program window keeps the map in memory; a one-off process (a command, a probe) does not finish reading it in the background. */
 let mapWarmed = false;
-/** Начало строки, которого хватает на путь файла; шапке (первая строка) — до 1 МБ. */
+/** A line start long enough for a file path; for the header (the first line) up to 1 MB. */
 const IX_PREFIX = 2048;
-/** Начало строки файла в map.jsonl: перевод строки и `{"file":"`. */
+/** The start of a file line in map.jsonl: a line break and `{"file":"`. */
 const IX_MARK = Buffer.from('\n{"file":"');
-/** Строк за один шаг фонового разбора: около 2 мс главного процесса (t1825). */
+/** Lines per step of the background parse: about 2 ms of the main process (t1825). */
 const IX_STEP = 400;
-/** Файл указателя рядом с картой (t1825): после перезапуска программы первый orient берёт указатель из него, если карта не менялась. */
+/** The pointer file next to the map (t1825): after a program restart the first orient takes the pointer from it, if the map did not change. */
 const IX_FILE_MAX = 16 * 1048576;
 /** @param {string} file */
 const ixFile = (file) => `${file}.ix`;
-/** Длиннее строка файла в карте не бывает: число из указателя больше — указатель подменён или испорчен (t1677). */
+/** A file line in the map is never longer: a number from the pointer above it means the pointer was replaced or spoiled (t1677). */
 const IX_LINE_MAX = 64 * 1048576;
 /**
- * Записи файла указателя (t1677, d277): путь внутри проекта, место строки — целые числа в пределах. Указатель лежит рядом с картой
- * и подменяется вместе с ней (закоммиченная карта в чужом репозитории): «..\чужой» ушёл бы в чтение файла и в промпт,
- * а len NaN или 2^31 ронял Buffer.alloc в orient. Хоть одна запись не такая — указателя нет, его построит ixScanner по самой карте.
+ * Records of the pointer file (t1677, d277): a path inside the project, the line place as integers within bounds. The pointer lies next to the map
+ * and is replaced together with it (a committed map in a foreign repository): "..\foreign" would go into a file read and into the prompt,
+ * and len NaN or 2^31 crashed Buffer.alloc in orient. If even one record is not like that, there is no pointer, and ixScanner builds it from the map itself.
  * @param {any} files @returns {Array<{ file: string, start: number, len: number }> | null}
  */
 function ixEntries(files) {
@@ -857,9 +857,9 @@ function ixEntries(files) {
   return out;
 }
 /**
- * Разбор map.jsonl в буфере (t1825) — один на синхронную и фоновую постройку. Шапка — первая строка до 1 МБ;
- * строка файла — `{"file":"путь",…`, путь в первых IX_PREFIX байтах. Шапка чужого формата или карта отменена — head null, ix пустой.
- * Возвращает разборщик: step(n) разбирает до n строк и отвечает true, когда дошёл до конца.
+ * Parsing map.jsonl in a buffer (t1825): one for the synchronous and the background build. The header is the first line up to 1 MB;
+ * a file line is `{"file":"path",…`, the path in the first IX_PREFIX bytes. A header of a foreign format or a cancelled map gives head null and an empty ix.
+ * It returns a scanner: step(n) parses up to n lines and answers true when it reaches the end.
  * @param {Buffer} buf
  */
 function ixScanner(buf) {
@@ -888,8 +888,8 @@ function ixScanner(buf) {
   return { s, step };
 }
 /**
- * Указатель готов: в память и файлом рядом с картой (в фоне; не записался — следующий запуск построит заново).
- * buf (t2040) — байты карты, по которым строился указатель: остаются в памяти, если хватает места (mapKeep).
+ * The pointer is ready: in memory and as a file next to the map (in the background; if not written, the next launch builds it again).
+ * buf (t2040) are the map bytes the pointer was built from: they stay in memory if there is room (mapKeep).
  * @param {string} file @param {{ key: string, ready: any }} slot @param {any} head @param {Array<{ file: string, start: number, len: number }>} ix @param {Buffer} [buf]
  */
 function ixReady(file, slot, head, ix, buf) {
@@ -903,15 +903,15 @@ function ixReady(file, slot, head, ix, buf) {
     fs.rename(tmp, ixFile(file), (e) => { if (e) fs.rm(tmp, { force: true }, () => {}); });
   });
 }
-/** Хватит ли места держать в памяти ещё len байт карты file (t2040): сумма по остальным картам и len — не больше MAP_KEEP_MAX. @param {string} file @param {number} len */
+/** Is there room to keep in memory len more bytes of map file (t2040): the sum over the other maps plus len is no more than MAP_KEEP_MAX. @param {string} file @param {number} len */
 function mapKeep(file, len) {
   let used = 0;
   for (const [f, s] of MAP_IX) if (f !== file && s.ready && s.ready.buf) used += s.ready.buf.length;
   return used + len <= MAP_KEEP_MAX;
 }
 /**
- * Указатель взят из файла рядом с картой (t2040), а самой карты в памяти нет — прочитать её в фоне, в потоке ввода-вывода.
- * Длина не совпала с size ключа (карту переписали между stat и чтением) — не держим: строки читаются с диска, а следующий orient сменит ключ.
+ * The pointer was taken from the file next to the map (t2040), and the map itself is not in memory: read it in the background, in the I/O thread.
+ * If the length does not match the size in the key (the map was rewritten between stat and read), we do not keep it: lines are read from disk, and the next orient changes the key.
  * @param {string} file @param {{ key: string, ready: any }} slot @param {number} size
  */
 function mapBufLoad(file, slot, size) {
@@ -922,7 +922,7 @@ function mapBufLoad(file, slot, size) {
   });
 }
 /**
- * Указатель из файла рядом с картой (t1825), если он того же ключа (mtime:size карты). Нет, чужой или битый — null.
+ * The pointer from the file next to the map (t1825), if it has the same key (mtime:size of the map). Missing, foreign or broken means null.
  * @param {string} file @param {string} key
  */
 function ixLoad(file, key) {
@@ -936,8 +936,8 @@ function ixLoad(file, key) {
   } catch { return null; }
 }
 /**
- * Строит указатель map.jsonl. sync (t1825) — сейчас же, в этом вызове; иначе в фоне: чтение — в потоке ввода-вывода,
- * разбор — шагами по IX_STEP строк. Сбой чтения или чужой формат — указатель пустой (ix: []) и head null: orient скажет, что ориентира нет.
+ * Builds the map.jsonl pointer. sync (t1825) means right now, in this call; otherwise in the background: the read in the I/O thread,
+ * the parse in steps of IX_STEP lines. A read failure or a foreign format gives an empty pointer (ix: []) and head null: orient will say there is no landmark.
  * @param {string} file @param {string} key @param {boolean} [sync]
  */
 function mapIndexBuild(file, key, sync) {
@@ -964,9 +964,9 @@ function mapIndexBuild(file, key, sync) {
   });
 }
 /**
- * Указатель заранее, в фоне (t1825, круг 1): окно зовёт при открытии проекта и на событие worker «map».
- * Первый orient после старта программы тогда находит готовый указатель, даже если worker переписал карту до первого запуска карты.
- * Файл указателя рядом с картой того же ключа — берётся он, иначе фоновая постройка. Главный процесс не стоит: stat, чтение и разбор — асинхронно или шагами.
+ * The pointer in advance, in the background (t1825, round 1): the window calls it when a project opens and on the worker event "map".
+ * The first orient after the program start then finds a ready pointer, even if the worker rewrote the map before the first card launch.
+ * If the pointer file next to the map has the same key, it is taken, otherwise a background build. The main process does not stand still: stat, read and parse are asynchronous or in steps.
  * @param {string} file map.jsonl
  */
 function warmMap(file) {
@@ -991,13 +991,13 @@ function warmMap(file) {
     });
   });
 }
-/** Слежка за папкой карты кода по файлу map.jsonl (t1823). @type {Map<string, fs.FSWatcher>} */
+/** Watching the code map folder by the map.jsonl file (t1823). @type {Map<string, fs.FSWatcher>} */
 const MAP_WATCH = new Map();
-/** Пауза после последнего события папки: worker пишет tmp и переименовывает, событий несколько. */
+/** A pause after the last folder event: the worker writes tmp and renames, so there are several events. */
 const MAP_WATCH_MS = 300;
 /**
- * Указатель строится сразу после записи карты кода (t1823), а не при следующем orient: worker переписывает map.jsonl после правок
- * файлов проекта, и без этого первый запуск карты после каждой правки шёл бы без указателя. Слежка не держит процесс (persistent: false).
+ * The pointer is built right after the code map is written (t1823), not at the next orient: the worker rewrites map.jsonl after project file edits,
+ * and without this the first card launch after every edit would go without a pointer. The watch does not hold the process (persistent: false).
  * @param {string} file
  */
 function mapIndexWatch(file) {
@@ -1023,20 +1023,20 @@ function mapIndexWatch(file) {
     });
     w.on('error', () => { w.close(); MAP_WATCH.delete(file); });
     MAP_WATCH.set(file, w);
-  } catch { /* папки нет или слежка недоступна — указатель построит следующий orient */ }
+  } catch { /* no folder or watching is unavailable: the next orient will build the pointer */ }
 }
 /**
- * Большая карта кода для orient (t1670): { head, count, entries(fits) } по указателю или null, пока он строится (стройку начинаем здесь).
- * entries — записи только подходящих файлов: строки читаются из map.jsonl по месту (fs.readSync, единицы строк).
+ * A big code map for orient (t1670): { head, count, entries(fits) } by the pointer, or null while it is being built (the build starts here).
+ * entries are records of only the fitting files: lines are read from map.jsonl by place (fs.readSync, a few lines).
  * @param {string} file @param {fs.Stats} st
  */
 function mapLite(file, st) {
   const key = `${st.mtimeMs}:${st.size}`;
   const was = MAP_IX.get(file);
   if (!was || was.key !== key) {
-    // t1825: первый вызов после старта программы — указатель из файла рядом с картой; его нет, а карта не больше IX_SYNC_BYTES — строим сейчас.
+    // t1825: the first call after the program start takes the pointer from the file next to the map; if there is none and the map is no larger than IX_SYNC_BYTES, we build now.
     const got = ixLoad(file, key);
-    // t2040: указатель из файла — в окне программы (звали warmMap) байты карты дочитываются в фоне; до тех пор строки — с диска, как раньше.
+    // t2040: a pointer from the file: in the program window (warmMap was called) the map bytes are finished reading in the background; until then lines come from disk, as before.
     if (got) { const slot = { key, ready: { ...got, buf: null } }; MAP_IX.set(file, slot); mapIndexWatch(file); if (mapWarmed) mapBufLoad(file, slot, st.size); } else mapIndexBuild(file, key, st.size <= IX_SYNC_BYTES);
   }
   const now = MAP_IX.get(file);
@@ -1053,9 +1053,9 @@ function mapLite(file, st) {
       const cm = require('./codemap/index.js');
       /** @type {any[]} */
       const out = [];
-      // Путь строки — тот же, что в указателе, и внутри проекта (t1677): указатель из памяти строил ixScanner, но строку на месте могли переписать.
-      const take = (/** @type {Buffer} */ b, /** @type {{ file: string }} */ x) => { try { const r = JSON.parse(b.toString('utf8')); if (r && r.file === x.file && cm.inside(r.file)) out.push(r); } catch { /* строку переписали — пропуск */ } };
-      // t2040: карта в памяти — строки из неё, без открытия map.jsonl (fs.openSync держал запуск карты 571 мс, d997).
+      // The line path is the same as in the pointer and inside the project (t1677): a pointer from memory was built by ixScanner, but the line in place could have been rewritten.
+      const take = (/** @type {Buffer} */ b, /** @type {{ file: string }} */ x) => { try { const r = JSON.parse(b.toString('utf8')); if (r && r.file === x.file && cm.inside(r.file)) out.push(r); } catch { /* the line was rewritten: skip */ } };
+      // t2040: the map is in memory: lines come from it, without opening map.jsonl (fs.openSync held a card launch for 571 ms, d997).
       const mem = ready.buf;
       if (mem) { for (const x of want) take(mem.subarray(x.start, x.start + x.len), x); return out; }
       const fd = fs.openSync(file, 'r');
@@ -1072,8 +1072,8 @@ function mapLite(file, st) {
 }
 
 /**
- * Ориентир по большой карте кода (t1670): то же, что ветка «проект большой» в orient, но строки файлов — по указателю mapLite.
- * Указатель ещё строится — orient отвечает строкой без мест и карту не читает (t1823); строится он сразу после записи карты (mapIndexWatch).
+ * The landmark by a big code map (t1670): the same as the "project is big" branch in orient, but the file lines come by the mapLite pointer.
+ * If the pointer is still being built, orient answers with a line without places and does not read the map (t1823); it is built right after the map is written (mapIndexWatch).
  * @param {string} project @param {import('./board').Card} card @param {string} lang @param {string} f @param {NonNullable<ReturnType<typeof mapLite>>} lite
  */
 function orientBig(project, card, lang, f, lite) {
@@ -1088,30 +1088,30 @@ function orientBig(project, card, lang, f, lite) {
   return [tr(lang, 'Ориентир в коде: проект большой ({n} файлов в карте кода) — места по словам не подбирал; лучшие места в файлах из поля «Файлы», проверь сам, это подсказка:', { n: lite.count, f }), ...lines].join('\n');
 }
 
-/** Строки ориентира для карты; '' — карты кода нет. lang (t1428) — язык доски. @param {string} project @param {import('./board').Card} card @param {string} [lang] */
+/** The landmark lines for a card; '' means there is no code map. lang (t1428) is the board language. @param {string} project @param {import('./board').Card} card @param {string} [lang] */
 function orient(project, card, lang = '') {
   const f = board.say(board.CARD_FIELDS.files, lang);
   const cm = require('./codemap/index.js');
   const mapFile = path.join(project, '.kermach', 'codemap', 'map.jsonl');
   let st;
   try { st = fs.statSync(mapFile); } catch { return ''; }
-  // Большая карта: готов указатель и файлов больше порога — только нужные строки (t1670).
-  // Указатель строится в фоне — карту целиком не читаем (t1823: прежний путь держал главный процесс ~1 с), ориентир без мест.
-  // t1825: в фоне — только карта больше IX_SYNC_BYTES (13 МБ) без файла указателя; меньшую mapLite строит сразу.
+  // A big map: the pointer is ready and there are more files than the threshold: only the needed lines (t1670).
+  // The pointer is built in the background: we do not read the whole map (t1823: the old way held the main process ~1 s), the landmark has no places.
+  // t1825: in the background only a map larger than IX_SYNC_BYTES (13 MB) without a pointer file; mapLite builds a smaller one at once.
   const big = st.size > ORIENT_SYNC_BYTES;
   const lite = big ? mapLite(mapFile, st) : null;
   if (big && !lite) return tr(lang, 'Ориентир в коде: карта кода обновляется — места не подбирал. Ищи сам: kermach code words "слова".');
   if (lite && lite.count > ORIENT_MAX_FILES) return orientBig(project, card, lang, f, lite);
-  // Указатель готов, файлов не больше порога — строки берём по нему, без повторного чтения карты целиком (t1823).
+  // The pointer is ready, the files are no more than the threshold: we take lines by it, without reading the whole map again (t1823).
   const map = lite ? (lite.head ? { head: lite.head, files: lite.entries(() => true) } : null) : cm.readMap(mapFile);
   if (!map) return '';
   const { byWords, weakOf } = require('./codemap/cli.js');
-  // Сначала файлы из поля «Файлы» (t954): их назвал человек, это точнее слов. Лучшее место каждого — даже ниже порога, хоть одно слово заголовка.
-  // Путь поля — как у записей части 5 (paths); подходит целиком, хвостом («src/main/x.js» ↔ «main/x.js») или именем без папки.
+  // First the files from the "Files" field (t954): a person named them, it is more exact than words. The best place of each, even below the threshold, if at least one title word matches.
+  // The field path is as for the records of part 5 (paths); it fits whole, as a tail ("src/main/x.js" ↔ "main/x.js") or as a name without a folder.
   const own = paths(card.fields && card.fields.files);
   const fits = (/** @type {string} */ file) => { const f = file.toLowerCase(); return own.some((p) => f === p || f.endsWith(`/${p}`) || p.endsWith(`/${f}`) || (!p.includes('/') && f.slice(f.lastIndexOf('/') + 1) === p)); };
   if (map.files.length > ORIENT_MAX_FILES) {
-    // Большой проект (t973): по всей карте слова не ищем (t957), но названные в «Файлах» файлы ищем — один-три файла, единицы мс (spikes\t973-big\probe-result.txt).
+    // A big project (t973): we do not search the whole map by words (t957), but we do search the files named in "Files": one to three files, a few ms (spikes\t973-big\probe-result.txt).
     const files = own.length ? map.files.filter((x) => fits(x.file)) : [];
     const seen = new Set();
     const got = files.length ? byWords({ head: map.head, files }, project, card.title || '').hits.filter((h) => !seen.has(h.file) && seen.add(h.file)).slice(0, ORIENT_LIMIT) : [];
@@ -1124,8 +1124,8 @@ function orient(project, card, lang = '') {
   const seen = new Set();
   const first = own.length ? hits.filter((h) => fits(h.file) && !seen.has(h.file) && seen.add(h.file)) : [];
   const rest = hits.filter((h) => h.n >= need && !seen.has(h.file) && seen.add(h.file));
-  // Слабый ответ (t961, правило t944 — как у kermach code meaning): места, скорее всего, не про то, и агент начал бы с чужого файла.
-  // На 10 картах t843 слабый только t815, правленого файла в её местах и так не было (spikes\t961-orient-weak\bench-result.txt). Места из «Файлов» остаются.
+  // A weak answer (t961, rule t944, as in kermach code meaning): the places are most likely not about that, and the agent would start from a foreign file.
+  // On the 10 cards of t843 only t815 is weak, and the edited file was not in its places anyway (spikes\t961-orient-weak\bench-result.txt). Places from "Files" stay.
   const weak = rest.length > 0 && weakOf(words, missing, rest);
   const got = [...first, ...(weak ? [] : rest)].slice(0, ORIENT_LIMIT);
   if (!got.length && weak) return tr(lang, 'Ориентир в коде: по словам заголовка карты надёжных мест нет{v} — ищи сам: kermach code words "слова".', { v: missing.length ? tr(lang, ' (в коде нет «{v}»)', { v: missing.join('», «') }) : '' }).replace(ORIENT_UNSAFE, '');
@@ -1135,13 +1135,13 @@ function orient(project, card, lang = '') {
   return [head, ...lines].join('\n');
 }
 
-/** Паспорт строками «Раздел: текст»; пустой раздел — «(не заполнено)». @param {import('./board').Board} b */
+/** The passport as lines "Section: text"; an empty section is "(not filled)". @param {import('./board').Board} b */
 function passportText(b) {
   const p = b.passport;
   if (!p) return { text: tr(b.lang, 'Паспорта нет: файл passport.md в папке доски не заведён.'), empty: Object.keys(board.PASSPORT).length };
   let empty = 0;
   const lines = Object.entries(board.PASSPORT).map(([k, ru]) => {
-    // t1428: название раздела — словом доски, как в её паспорте.
+    // t1428: the section name is the board word, as in its passport.
     const title = board.say(ru, b.lang);
     const s = p.sections[k];
     const v = s && s.text ? s.text.split('\n').map((l) => l.trim()).filter(Boolean) : [];
@@ -1152,17 +1152,17 @@ function passportText(b) {
 }
 
 /**
- * Сама карта: заголовок, поля с подписями, зависимости со статусами, человек.
- * model — модель запуска (ступень лестницы из main.js nextOf); пусто — модель карты или ярус size.js. t — шаблоны сборки: строки советника (t1425).
+ * The card itself: the title, fields with labels, dependencies with statuses, the person.
+ * model is the launch model (a ladder step from main.js nextOf); empty means the card model or the size.js tier. t is the build templates: the advisor lines (t1425).
  * @param {import('./board').Board} b @param {import('./board').Card} c @param {string} [model] @param {{ lines: Record<string, string> } | null} [t]
  */
 function cardText(b, c, model, t) {
   const L = b.lang;
   const lines = [`${c.id}: ${c.title || tr(L, '(без заголовка)')}`];
   if (c.body) {
-    // t1105: весь текст карты по порядку файла — ответы «## Ответ оркестратора» и свободные строки доходят до агента.
-    // Пустые «Что сделано: —» и «Доказательство: —» не подаём, как раньше; поле, которого в файле нет, — строкой «—» в конце.
-    // t1428: подпись в файле — русская или на языке доски (board.js читает обе), новая строка — на языке доски.
+    // t1105: the whole card text in file order: the answers (the orchestrator answer section) and free lines reach the agent.
+    // Empty "What was done: —" and "Proof: —" are not given, as before; a field missing from the file is a line "—" at the end.
+    // t1428: the label in the file is Russian or in the board language (board.js reads both), a new line is in the board language.
     const both = (/** @type {string} */ ru) => [...new Set([ru, board.say(ru, L)])];
     const esc = (/** @type {string} */ s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const empty = new RegExp(`^(${[...both(board.CARD_FIELDS.done), ...both(board.CARD_FIELDS.proof)].map(esc).join('|')}):\\s*[—-]?\\s*$`);
@@ -1181,12 +1181,12 @@ function cardText(b, c, model, t) {
     lines.push(tr(L, 'Зависит от: {v}', { v: c.depends.map((d) => { const x = b.cards.find((y) => y.id === d); return `${d} (${x ? board.say(x.status, L) : tr(L, 'карты нет')})`; }).join(', ') }));
   }
   if (c.human) lines.push(tr(L, 'Человек: {v}', { v: board.say(c.human, L) }));
-  // Советник (t830): карта с advisor: да — прод, деньги, необратимое; длинная правка кода по готовому брифу (t831). Без прямой строки Sonnet его не зовёт (spikes\advisor-cmp\ИТОГ.md).
-  // Инструмент advisor есть только у claude: у codex и других агентов строку не даём, даже при ручном advisor: да.
+  // The advisor (t830): a card with advisor: yes is production, money, the irreversible; a long code edit from a ready brief (t831). Without a direct line Sonnet does not call it (spikes\advisor-cmp, the summary file).
+  // The advisor tool exists only for claude: codex and other agents get no line, even with a manual advisor: yes.
   const claude = norm(c.agent || 'claude') === 'claude';
   if (isYes(c.extra.advisor) && claude) lines.push(lineOf('advisor', {}, t, false, L));
   else if (claude) {
-    // Ярус sonnet (t1046): советник один раз перед сдачей. Модель запуска — из nextOf; без неё — поле карты или ярус size.js (команда prompt, окно).
+    // The sonnet tier (t1046): the advisor once before delivery. The launch model is from nextOf; without it, the card field or the size.js tier (the prompt command, the window).
     const step = size.stepOf(c);
     const m = norm(model || c.model || (step ? step.model : ''));
     if (m === 'sonnet') lines.push(lineOf('advisorOnce', {}, t, false, L));
@@ -1195,10 +1195,10 @@ function cardText(b, c, model, t) {
 }
 
 /**
- * Промпт карты. Возвращает части с подписями и весь текст; ошибка — { error }.
- * opts.board — уже прочитанная доска; opts.dataDir — папка данных плагина (своя копия шаблонов); opts.templates — файл шаблонов прямо (проба);
- * opts.model — модель этого запуска (ступень лестницы), для строки советника.
- * opts.lang (t1428) — язык промпта вместо языка доски (lang: паспорта): шаблоны этого языка, строки кода, {язык}.
+ * The card prompt. Returns parts with labels and the whole text; an error is { error }.
+ * opts.board is an already read board; opts.dataDir is the plugin data folder (an own copy of templates); opts.templates is a templates file directly (a probe);
+ * opts.model is the model of this launch (a ladder step), for the advisor line.
+ * opts.lang (t1428) is the prompt language instead of the board language (the passport lang:): templates of that language, code lines, the language-name placeholder.
  * @param {string} project @param {string} ref
  * @param {{ board?: import('./board').Board, dataDir?: string, templates?: string, model?: string, lang?: string }} [opts]
  */
@@ -1213,11 +1213,11 @@ function build(project, ref, opts = {}) {
   const tf = opts.templates ? { file: opts.templates, own: false } : templateFile(opts.dataDir, OWN, b.lang);
   { const w = skippedOwn(tf); if (w) warnings.push(w); }
   let t = templates(tf.file);
-  // Своя копия не читается (слишком большая, не файл) — встроенный текст и предупреждение: промпт всё равно собирается.
-  // t1428: встроенный — того же языка, перевода нет — русский.
+  // An own copy is unreadable (too big, not a file): the built-in text and a warning: the prompt is assembled anyway.
+  // t1428: the built-in one is of the same language; with no translation, Russian.
   if (t.error && tf.own) { const bi = builtinIn(OWN, b.lang); warnings.push(`своя копия ${tf.file}: ${t.error} — взят встроенный текст`); tf.file = bi; tf.own = false; t = templates(bi); }
   if (t.error) warnings.push(t.error);
-  // t1417: своя копия отстала от встроенного prompt.md — иначе правки встроенного молча не доходят до агента.
+  // t1417: an own copy is behind the built-in prompt.md: otherwise edits of the built-in one silently do not reach the agent.
   const st = tf.own ? stale(opts.dataDir, path.basename(tf.file)) : null;
   if (st) warnings.push(`своя копия ${st.file}: ${st.reason}`);
   if (!t.error && !t.rules) warnings.push(`в prompt.md нет раздела «## ${RULES}»`);
@@ -1228,10 +1228,10 @@ function build(project, ref, opts = {}) {
   const kindText = t.kinds[card.kind];
   if (!t.error && !kindText) warnings.push(`в prompt.md нет раздела «## Шаблон: ${card.kind}»`);
   const phase = b.phases.find((f) => f.id === card.phase);
-  // t1004: паттерн — не решение и не тупик. Утверждённый идёт строкой части 5 после договорённостей, неутверждённый не подаётся, записи из from утверждённого — тоже.
+  // t1004: a pattern is neither a decision nor a dead end. An approved one goes as a line of part 5 after the agreements, an unapproved one is not given, and records from the from of an approved one are not given either.
   const pt = patternNotes(opts.dataDir, project, b, warnings);
   const bb = pt.hide.size ? { ...b, decisions: b.decisions.filter((d) => !pt.hide.has(d.id)) } : b;
-  // t1433: части «Свежее» нет — её договорённости, закрытые карты фазы и «Входящие» по тем же файлам идут в часть 5, решения и тупики — только подбором.
+  // t1433: there is no "Fresh" part: its agreements, closed phase cards and "Inbox" by the same files go into part 5, decisions and dead ends only by selection.
   const fr = fresh(bb, card);
   fr.skipped.push(...pt.skipped);
   const nt = notes(bb, card, fr.shown);
@@ -1249,22 +1249,22 @@ function build(project, ref, opts = {}) {
       note: `${fr.pacts.length ? `договорённостей ${fr.pacts.length}; ` : ''}${pt.n ? `паттернов ${pt.n}; ` : ''}показано ${nt.n} из ${nt.m}, подбор по словам карты`,
       v: { n: String(nt.n), m: String(nt.m), pn: String(pt.n), an: String(fr.pacts.length) }, text: nt.text },
   ];
-  // t1128: «@путь» из карты, записей и шаблонов не должен стать вложением файла у Claude Code.
+  // t1128: an "@path" from a card, records and templates must not become a file attachment in Claude Code.
   for (const p of parts) p.text = defuseAt(p.text);
   const text = parts.map((p) => `## ${p.n}. ${p.title}\n${p.text}`).join('\n\n') + '\n';
-  // template — раздел «## Шаблон: <вид>» как в файле, без подстановок: его показывает «Открыть шаблон» (t604).
-  // served (t1008) — d<N>, поданные в части 5: договорённости, утверждённые паттерны, решения и тупики; s<N> общей базы — не номера этой доски, не входят.
+  // template is the section "## Template: <kind>" as in the file, without substitutions: the "Open template" button shows it (t604).
+  // served (t1008) is the d<N> given in part 5: agreements, approved patterns, decisions and dead ends; s<N> of the shared base are not numbers of this board and are not included.
   const served = [...new Set([...pt.ids, ...fr.shown, ...nt.ids])];
   return { card: card.id, title: card.title, kind: card.kind, parts, text, chars: text.length, warnings, skipped: fr.skipped, served, templates: tf,
     template: { kind: card.kind, text: kindText || '', file: tf.file, own: tf.own } };
 }
 
 /**
- * Задание вкладки из шаблона name (compose.md, newcard.md): всё после строки первого «## », с подстановками путей.
- * Пути FORMAT.md и образцов — абсолютные, из папки плагина: агент читает их сам. Ошибка — { error }.
- * lang (t1429) — язык доски для подстановок {доска:…}: у «Составить роадмап» доски ещё нет, язык даёт окно; иначе — из паспорта.
- * t1428: по нему же — перевод задания (compose.uk.md), FORMAT и образцов этого языка, {язык}.
- * t1602: adopt.md собирается из своего текста и кусков compose.md (adoptBody), opts.file — выбранный файл плана.
+ * A tab task from template name (compose.md, newcard.md): everything after the first "## " line, with path substitutions.
+ * The FORMAT.md and sample paths are absolute, from the plugin folder: the agent reads them itself. An error is { error }.
+ * lang (t1429) is the board language for the board-word substitutions: "Compose a roadmap" has no board yet, so the window gives the language; otherwise it comes from the passport.
+ * t1428: by it also the task translation (compose.uk.md), FORMAT and the samples of that language, the language-name placeholder.
+ * t1602: adopt.md is assembled from its own text and pieces of compose.md (adoptBody), opts.file is the chosen plan file.
  * @param {string} project @param {string} name @param {{ dataDir?: string, lang?: string, file?: string }} opts
  */
 function task(project, name, opts) {
@@ -1275,12 +1275,12 @@ function task(project, name, opts) {
   { const w = skippedOwn(tf); if (w) warnings.push(w); }
   /** @type {string | null} */
   let text = '';
-  // null — в файле нет строки «## », '' — строка есть, а после неё пусто (t571: это разные предупреждения).
-  // Первый «## » вне блока кода ``` (t612): пример с «## » в пояснении выше задания его не обрезает.
+  // null means the file has no "## " line, '' means the line exists but nothing follows it (t571: these are different warnings).
+  // The first "## " outside a ``` code block (t612): an example with "## " in the explanation above the task does not cut it.
   const read = (/** @type {string} */ f) => { const s = unstamp(readSmall(f, MAX_TEMPLATES)); const h = heads(s); return h.length ? s.split('\n').slice(h[0].at + 1).join('\n').trim() : null; };
   const lack = (/** @type {string | null} */ t) => t === null ? 'нет заголовка «## »' : 'после заголовка «## » пусто';
   try { text = read(tf.file); } catch (e) { if (!tf.own) return fail('tplRead', 'задание не прочитано: {e}', { e: String(e instanceof Error ? e.message : e) }); warnings.push(`своя копия ${tf.file}: ${e instanceof Error ? e.message : e} — взят встроенный текст`); }
-  // Своя копия не читается, в ней нет «## » или после него пусто — встроенный текст и предупреждение, как у шаблонов карты.
+  // An own copy is unreadable, has no "## " or nothing after it: the built-in text and a warning, as for card templates.
   if (!text && tf.own) {
     if (!warnings.length) warnings.push(`в своей копии ${tf.file} ${lack(text)} — взят встроенный текст`);
     tf.file = builtinIn(name, lang); tf.own = false;
@@ -1290,16 +1290,16 @@ function task(project, name, opts) {
   /** @type {Record<string, string>} */
   const vars = { ...boardWords(lang), 'проект': project, 'папка': board.root(project) + path.sep, 'формат': builtinIn('FORMAT.md', lang), 'образцы': builtinIn(SAMPLES, lang) + path.sep, 'язык': langName(lang) };
   if (name === ADOPT) {
-    // Выбранный файл: относительный путь — от папки проекта; файла нет — отказ, а не задание с неверным путём.
+    // The chosen file: a relative path is from the project folder; if the file is missing, a refusal, not a task with a wrong path.
     const file = String(opts.file || '').replace(/[\r\n]+/g, ' ').trim();
     vars['файл'] = file ? path.resolve(project, file) : '';
-    if (file) { let ok = false; try { ok = fs.statSync(vars['файл']).isFile(); } catch { /* нет файла */ } if (!ok) return fail('planMissing', 'файл плана не найден: {file}', { file: vars['файл'] }); }
+    if (file) { let ok = false; try { ok = fs.statSync(vars['файл']).isFile(); } catch { /* no file */ } if (!ok) return fail('planMissing', 'файл плана не найден: {file}', { file: vars['файл'] }); }
     text = adoptBody(text, !!file, opts.dataDir, lang, warnings);
   }
-  // {перенос} в compose.md (t1602): куда идти, если человек согласился использовать найденный план.
+  // The transfer placeholder in compose.md (t1602): where to go if the person agreed to use the plan found.
   if (name === COMPOSE) vars['перенос'] = templateFile(opts.dataDir, ADOPT, lang).file;
   if (name === COMPOSE || name === ADOPT) vars['паттерны'] = patternList(project, warnings, lang);
-  // t1025: своя копия сделана до t1007 — кандидатов в ней нет, а человек об этом не знает.
+  // t1025: an own copy was made before t1007: it has no candidates, and the person does not know it.
   { const st = tf.own ? stale(opts.dataDir, path.basename(tf.file)) : null; if (st) warnings.push(`своя копия ${st.file}: ${st.reason}`); }
   if (name === COMPOSE && tf.own && !text.includes('{паттерны}')) warnings.push(`в своей копии ${tf.file} нет {паттерны}: кандидаты в паттерн агенту не попадут — допишите строку «Кандидаты в паттерн …» из встроенного compose.md, шаг 5`);
   const out = subst(text, vars) + '\n';
@@ -1307,10 +1307,10 @@ function task(project, name, opts) {
 }
 
 /**
- * Куски задания compose.md для adopt.md (t1602): как — правила вкладки, 1, 2, 3, 6 — шаги целиком, 5.3, 5.4 — пункты шага 5, 5.2-поля — список полей карты из 5.2.
- * Шаг ищется по номеру в заголовке («### Шаг 1.», «### Krok»-переводы), поэтому один разбор на все языки.
- * Раздел без номера между шагами (compose: «### Готовый план», «### Вид: …») остаётся у шага 2, только если стоит после его заголовка.
- * @param {string} text текст задания compose.md без строки «## » @returns {Record<string, string>}
+ * Pieces of the compose.md task for adopt.md (t1602): the rules key is the tab rules, 1, 2, 3, 6 are whole steps, 5.3, 5.4 are items of step 5, the 5.2 fields key is the list of card fields from 5.2.
+ * A step is found by the number in its heading (the "Step 1." heading and translations), so one parse serves all languages.
+ * A section without a number between steps (compose: "Ready plan", "Kind: …") stays with step 2 only if it stands after its heading.
+ * @param {string} text the compose.md task text without the "## " line @returns {Record<string, string>}
  */
 function composeParts(text) {
   const lines = text.split('\n');
@@ -1338,9 +1338,9 @@ function composeParts(text) {
 }
 
 /**
- * Текст adopt.md, собранный для агента (t1602): раздел «## Задание», {выбор} — шаг 0 из «## Файл выбран» или «## Файла нет», {состав:…} — куски compose.md
- * того же языка и той же копии, что взяло бы «Составить роадмап». Своя копия без раздела или без куска — встроенный текст и предупреждение.
- * @param {string} text текст после строки первого «## » adopt.md @param {boolean} chosen файл выбран @param {string | undefined} dataDir @param {string} lang @param {string[]} warnings
+ * The adopt.md text assembled for the agent (t1602): the "## Task" section, the choice placeholder is step 0 from "## File chosen" or "## No file", the composition placeholders are pieces of compose.md
+ * of the same language and the same copy that "Compose a roadmap" would take. An own copy without a section or a piece gets the built-in text and a warning.
+ * @param {string} text the text after the first "## " line of adopt.md @param {boolean} chosen the file is chosen @param {string | undefined} dataDir @param {string} lang @param {string[]} warnings
  */
 function adoptBody(text, chosen, dataDir, lang, warnings) {
   const body = (/** @type {string} */ s) => { const h = heads(s); return h.length ? s.split('\n').slice(0, h[0].at).join('\n').trim() : s.trim(); };
@@ -1367,11 +1367,11 @@ function adoptBody(text, chosen, dataDir, lang, warnings) {
   });
 }
 
-/** Сколько кандидатов в паттерн перечисляет задание «Составить роадмап»: на большой доске список не раздувает задание (t1007). */
+/** How many pattern candidates the "Compose a roadmap" task lists: on a big board the list does not swell the task (t1007). */
 const COMPOSE_PATTERNS = 10;
 /**
- * {паттерны} в compose.md (t1007): кандидаты в паттерн по доске (patterns.candidates, порог PATTERN_MIN), строкой на кандидата.
- * Считает программа, а не агент на глаз. Доска не читается — предупреждение и «не посчитаны». lang (t1428) — язык задания.
+ * The patterns placeholder in compose.md (t1007): pattern candidates by the board (patterns.candidates, threshold PATTERN_MIN), a line per candidate.
+ * The program counts, not an agent by eye. If the board is unreadable, a warning and "not counted". lang (t1428) is the task language.
  * @param {string} project @param {string[]} warnings @param {string} [lang]
  */
 function patternList(project, warnings, lang = '') {
@@ -1383,7 +1383,7 @@ function patternList(project, warnings, lang = '') {
   const c = require('./patterns').candidates(b);
   if (!c.length) return tr(lang, 'кандидатов нет.');
   const how = { alike: tr(lang, 'похожи'), error: tr(lang, 'один «Текст ошибки:»') };
-  // t1024: кандидаты пересекаются (план t845: d136 — в «звезде» d77 и центр своей) — пометка с обеих сторон, выбирает человек.
+  // t1024: candidates overlap (plan t845: d136 is in the "star" of d77 and the center of its own): a mark on both sides, the person chooses.
   const cross = (/** @type {import('./patterns').Candidate} */ x) => c.filter((y) => y !== x).map((y) => {
     if (y.members.includes(x.id)) return tr(lang, '{x} входит и в кандидата {y}', { x: x.id, y: y.id });
     if (x.members.includes(y.id)) return tr(lang, '{y} — центр своего кандидата', { y: y.id });
@@ -1397,14 +1397,14 @@ function patternList(project, warnings, lang = '') {
   return `\n${lines.join('\n')}`;
 }
 
-/** Задание «Составить роадмап» (t519) из compose.md. @param {string} project @param {{ dataDir?: string, lang?: string }} [opts] */
+/** The "Compose a roadmap" task (t519) from compose.md. @param {string} project @param {{ dataDir?: string, lang?: string }} [opts] */
 const compose = (project, opts = {}) => task(project, COMPOSE, opts);
-/** Задание «Новая карта» (t818) из newcard.md: доска уже есть, агент заводит одну карту. @param {string} project @param {{ dataDir?: string }} [opts] */
+/** The "New card" task (t818) from newcard.md: the board exists, the agent creates one card. @param {string} project @param {{ dataDir?: string }} [opts] */
 const newcard = (project, opts = {}) => task(project, NEWCARD, opts);
-/** Задание «Использовать существующий план» (t1602) из adopt.md: файл задан — поиска нет; не задан — модель ищет план сама. @param {string} project @param {{ dataDir?: string, lang?: string, file?: string }} [opts] */
+/** The "Use an existing plan" task (t1602) from adopt.md: if the file is given, there is no search; if not, the model looks for a plan itself. @param {string} project @param {{ dataDir?: string, lang?: string, file?: string }} [opts] */
 const adopt = (project, opts = {}) => task(project, ADOPT, opts);
 
-/** Строки советника встроенного prompt.md (t830, t1046): пробы ищут их в промпте. Сборка берёт строку из своих шаблонов (lineOf). */
+/** The advisor lines of the built-in prompt.md (t830, t1046): probes look for them in the prompt. The build takes a line from its own templates (lineOf). */
 const ADVISOR_LINE = lineOf('advisor', {});
 const ADVISOR_ONCE = lineOf('advisorOnce', {});
 

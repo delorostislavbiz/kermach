@@ -1,10 +1,10 @@
 // @ts-check
-// «Проверить обновления» в «Настройках» (t1623). Работает только по нажатию: при запуске программы ничего не спрашивает и не скачивает.
-// Окно не присылает ни адресов, ни путей: выпуск, файл и страницу main помнит сам, окно только просит следующий шаг.
-// Ответы — коды, надписи на нужном языке делает окно (renderer\dialogs.js).
-// Скачать и установить можно только из установленной программы на Windows (installLocations + canInstall): app.isPackaged этого
-// не различает, рабочая копия из исходников выглядит так же. Остальные получают номер и ссылку на страницу выпуска.
-// Пробы задают адрес API вызовом setProbeApi из своего кода: снаружи процесса его не включить, переменных окружения этот файл не читает (t1634).
+// "Check for updates" in Settings (t1623). It works only on a press: at program launch it asks and downloads nothing.
+// The window sends no addresses and no paths: main remembers the release, the file and the page itself, and the window only asks for the next step.
+// The answers are codes, and the window makes the labels in the needed language (renderer\dialogs.js).
+// Download and install are possible only from an installed program on Windows (installLocations + canInstall): app.isPackaged does not
+// tell these apart, since a working copy from sources looks the same. Others get a number and a link to the release page.
+// Probes set the API address by calling setProbeApi from their own code: it cannot be turned on from outside the process, and this file reads no environment variables (t1634).
 const { ipcMain, net, shell } = require('electron');
 const { execFile, spawn } = require('child_process');
 const crypto = require('crypto');
@@ -19,12 +19,12 @@ const USER_AGENT = 'Kermach';
 const SETUP = 'Kermach-Setup.exe';
 const API_WAIT = 20000;
 const API_MAX = 8 * 1024 * 1024;
-/** Сколько ждать следующий кусок файла, мс. */
+/** How long to wait for the next chunk of the file, ms. */
 const STALL_WAIT = 60000;
 const FILE_MAX = 2 * 1024 * 1024 * 1024;
 
 /**
- * Номер из тега: v1.0.3 и 1.0.1-mac подходят, другой суффикс — нет (такой тег не считается выпуском).
+ * The number from a tag: v1.0.3 and 1.0.1-mac fit, another suffix does not (such a tag is not counted as a release).
  * @param {any} tag @returns {number[] | null}
  */
 function parseVersion(tag) {
@@ -32,7 +32,7 @@ function parseVersion(tag) {
   return m ? m[1].split('.').map(Number) : null;
 }
 
-/** Сравнение чисел по частям: 1.0.10 новее 1.0.9. @param {number[]} a @param {number[]} b */
+/** A part-by-part number comparison: 1.0.10 is newer than 1.0.9. @param {number[]} a @param {number[]} b */
 function compareVersions(a, b) {
   for (let i = 0; i < Math.max(a.length, b.length); i++) {
     const d = (a[i] || 0) - (b[i] || 0);
@@ -41,7 +41,7 @@ function compareVersions(a, b) {
   return 0;
 }
 
-/** Файл выпуска для этой системы. Windows — Kermach-Setup.exe, Mac — .dmg, другие системы выпусков не имеют. @param {any} rel @param {string} platform */
+/** The release file for this system. Windows has Kermach-Setup.exe, Mac has .dmg, and other systems have no releases. @param {any} rel @param {string} platform */
 function assetFor(rel, platform) {
   const list = Array.isArray(rel && rel.assets) ? rel.assets : [];
   if (platform === 'win32') return list.find((/** @type {any} */ a) => a && a.name === SETUP) || null;
@@ -50,7 +50,7 @@ function assetFor(rel, platform) {
 }
 
 /**
- * Новейший выпуск для системы. releases/latest не годится: последним может оказаться выпуск другой системы.
+ * The newest release for the system. releases/latest does not work: the latest one may be another system's release.
  * @param {any} releases @param {string} platform
  * @returns {{ version: string, parts: number[], page: string, asset: any } | null}
  */
@@ -68,8 +68,8 @@ function pickRelease(releases, platform) {
 }
 
 /**
- * Откуда можно скачивать. Первый адрес файла — только выпуски нашего репозитория: https://github.com/<REPO>/releases/…
- * Переходы (first = false) — ещё и *.githubusercontent.com: туда GitHub сам ведёт с адреса выпуска (t1650).
+ * Where downloading is allowed from. The first file address is only our repository's releases: https://github.com/<REPO>/releases/…
+ * Redirects (first = false) may also go to *.githubusercontent.com: GitHub itself leads there from the release address (t1650).
  * @param {any} url @param {boolean} [first]
  */
 function downloadAllowed(url, first = true) {
@@ -83,7 +83,7 @@ function downloadAllowed(url, first = true) {
   } catch { return false; }
 }
 
-/** Адрес ведёт на страницы нашего репозитория. Похожее имя (kermach-evil) не проходит. @param {any} url */
+/** The address leads to our repository's pages. A similar name (kermach-evil) does not pass. @param {any} url */
 function pageAllowed(url) {
   try {
     const u = new URL(String(url));
@@ -93,14 +93,14 @@ function pageAllowed(url) {
   } catch { return false; }
 }
 
-/** Страница выпуска: чужой адрес в ответе заменяется общей страницей выпусков. @param {any} url */
+/** The release page: a foreign address in the answer is replaced by the general releases page. @param {any} url */
 const pageOf = (url) => (pageAllowed(url) ? String(url) : PAGE_DEFAULT);
 
-/** Путь для сравнения: регистр и косая черта в конце не важны. @param {string} p */
+/** A path for comparison: letter case and a trailing slash do not matter. @param {string} p */
 const samePath = (p) => path.win32.normalize(String(p)).replace(/\\+$/, '').toLowerCase();
 
 /**
- * Эта программа установлена установщиком: система Windows и папка exe равна InstallLocation одной из записей реестра.
+ * This program was installed by the installer: the system is Windows and the exe folder equals the InstallLocation of one of the registry entries.
  * @param {{ platform: string, execDir: string, locations: string[] }} o
  */
 function canInstall(o) {
@@ -110,9 +110,9 @@ function canInstall(o) {
 }
 
 /**
- * InstallLocation записей HKCU …\Uninstall с издателем Kermach (его пишет kermach-setup.nsi). Имя записи у пробной сборки
- * своё (--name), поэтому имя не смотрим; запись чужой программы с той же папкой кнопку не даёт.
- * PowerShell, а не reg.exe: вывод reg.exe в кодировке OEM, и кириллическая папка пользователя не сошлась бы.
+ * The InstallLocation of the HKCU …\Uninstall entries with the publisher Kermach (kermach-setup.nsi writes it). A trial build's entry name
+ * is its own (--name), so we do not look at the name; an entry of a foreign program with the same folder does not enable the button.
+ * PowerShell and not reg.exe: reg.exe output is in the OEM encoding, and a user folder with Cyrillic letters would not match.
  * @returns {Promise<string[]>}
  */
 function installLocations() {
@@ -128,46 +128,46 @@ function installLocations() {
 /** @type {(m: string) => void} */
 let log = () => {};
 let dataDir = '';
-/** Выпуск из последней проверки. @type {{ version: string, page: string, asset: any, installable: boolean } | null} */
+/** The release from the last check. @type {{ version: string, page: string, asset: any, installable: boolean } | null} */
 let last = null;
-/** Идущее скачивание. @type {{ cancel: () => void } | null} */
+/** The download in progress. @type {{ cancel: () => void } | null} */
 let busy = null;
-/** Скачанный и сверенный файл и выпуск, из которого он взят. @type {{ file: string, sha: string, version: string, digest: string } | null} */
+/** The downloaded and verified file and the release it came from. @type {{ file: string, sha: string, version: string, digest: string } | null} */
 let ready = null;
-/** Новая проверка убрала скачанный файл, а окно ещё может спрашивать об установке этого файла (t1647). */
+/** A new check removed the downloaded file, while a window may still ask about installing this file (t1647). */
 let superseded = false;
-/** Идущий запуск установщика: два вызова подряд ждут один запуск. @type {Promise<{ ok?: boolean, error?: string }> | null} */
+/** The installer launch in progress: two calls in a row wait for one launch. @type {Promise<{ ok?: boolean, error?: string }> | null} */
 let installing = null;
-/** Установщик уже запущен: программа вот-вот закроется, второй запуск не нужен. */
+/** The installer is already running: the program is about to close, and a second launch is not needed. */
 let launched = false;
-/** Окна, где «Настройки» могут спросить об установке скачанного файла: скачали его или проверка ответила «уже скачан» (t1648). @type {Set<number>} */
+/** The windows where Settings may ask about installing the downloaded file: they downloaded it, or the check answered "already downloaded" (t1648). @type {Set<number>} */
 const holders = new Set();
-/** Окно, из которого идёт скачивание: отменить его может только оно (t1648). */
+/** The window the download runs from: only it can cancel it (t1648). */
 let busyOwner = 0;
 
 const updatesDir = () => path.join(dataDir, 'updates');
 const current = () => require('../package.json').version;
-/** Адрес API пробы. Пока он задан, проверка адреса скачивания снята. Обычная программа его не задаёт: окно и настройки до него не достают. */
+/** The probe's API address. While it is set, the download address check is lifted. The ordinary program does not set it: the window and the settings cannot reach it. */
 let probeApi = '';
-/** Только для кода проб. Пустая строка возвращает настоящий адрес и проверку. @param {string} url */
+/** For probe code only. An empty string restores the real address and the check. @param {string} url */
 const setProbeApi = (url) => { probeApi = String(url || ''); };
 const apiUrl = () => probeApi || API;
 const urlOk = (/** @type {string} */ u, first = true) => !!probeApi || downloadAllowed(u, first);
 
-/** Убирает скачанное раньше. Во время скачивания не трогает. */
+/** Removes what was downloaded earlier. It does not touch anything during a download. */
 function dropOld() {
   if (busy) return;
   ready = null;
   try { fs.rmSync(updatesDir(), { recursive: true, force: true }); } catch (e) { log(`обновление: старый файл не удалён: ${e}`); }
 }
 
-/** Скачанный файл взят из этого выпуска: тот же номер и та же сумма. @param {{ version: string, asset: any, installable: boolean } | null} rel */
+/** The downloaded file came from this release: the same number and the same checksum. @param {{ version: string, asset: any, installable: boolean } | null} rel */
 const fileFits = (rel) => !!ready && !!rel && rel.installable && ready.version === rel.version && ready.digest === String(rel.asset.digest || '');
 
 /**
- * Запоминает итог проверки. Проверка, которая не дошла до GitHub, сюда не попадает: она ничего не говорит о файле, и окно может спрашивать об его установке.
- * Сверенный файл того же выпуска остаётся: другое окно могло спросить об его установке. Остальное убирается.
- * @param {{ version: string, page: string, asset: any, installable: boolean } | null} rel @returns {boolean} файл этого выпуска уже скачан
+ * Remembers the check result. A check that did not reach GitHub does not come here: it says nothing about the file, and a window may ask about installing it.
+ * A verified file of the same release stays: another window could ask about installing it. Everything else is removed.
+ * @param {{ version: string, page: string, asset: any, installable: boolean } | null} rel @returns {boolean} this release's file is already downloaded
  */
 function settle(rel) {
   last = rel;
@@ -205,8 +205,8 @@ function getText(url) {
 }
 
 /**
- * Проверка по нажатию. Ответ: { state: 'latest' | 'new' | 'none', current, version?, canInstall?, fetched? } или { state: 'error', kind: 'net' | 'limit' | 'http' | 'bad', code? }.
- * @param {{ platform?: string }} [o] platform — для проб: подменять process.platform на весь процесс нельзя, от него зависят темы
+ * A check on a press. The answer: { state: 'latest' | 'new' | 'none', current, version?, canInstall?, fetched? } or { state: 'error', kind: 'net' | 'limit' | 'http' | 'bad', code? }.
+ * @param {{ platform?: string }} [o] platform is for probes: process.platform cannot be replaced for the whole process, since themes depend on it
  */
 async function check(o = {}) {
   const platform = o.platform || process.platform;
@@ -245,15 +245,15 @@ async function check(o = {}) {
 }
 
 /**
- * Скачивает файл выпуска и сверяет SHA-256 с assets[].digest. Несверенный файл лежит под именем .part и exe не становится.
- * Ответ: { ok: true } или { error: 'busy' | 'nofile' | 'url' | 'net' | 'http' | 'cancel' | 'nodigest' | 'digest' }.
+ * Downloads the release file and checks SHA-256 against assets[].digest. An unverified file lies under the name .part and does not become the exe.
+ * The answer: { ok: true } or { error: 'busy' | 'nofile' | 'url' | 'net' | 'http' | 'cancel' | 'nodigest' | 'digest' }.
  * @param {(pct: number) => void} progress
  * @returns {Promise<{ ok?: boolean, error?: string }>}
  */
 function download(progress) {
   if (busy) return Promise.resolve({ error: 'busy' });
   if (!last || !last.installable) return Promise.resolve({ error: 'nofile' });
-  // Этот выпуск уже скачан, например из другого окна. Качать заново значило бы стереть файл, об установке которого то окно спрашивает.
+  // This release is already downloaded, for example from another window. Downloading again would erase the file whose installation that window asks about.
   if (fileFits(last)) return Promise.resolve({ ok: true });
   const { asset, version } = last;
   superseded = false;
@@ -273,7 +273,7 @@ function download(progress) {
     /** @type {NodeJS.Timeout | undefined} */
     let stall;
     let over = false;
-    /** Один конец скачивания: закрыть файл, потом удалить или переименовать (Windows не удалит открытый). @param {string} error @param {string} [sha] */
+    /** One end of a download: close the file, then delete or rename it (Windows will not delete an open one). @param {string} error @param {string} [sha] */
     const finish = (error, sha) => {
       if (over) return;
       over = true;
@@ -302,14 +302,14 @@ function download(progress) {
     };
     const wake = () => { clearTimeout(stall); stall = setTimeout(() => finish('net'), STALL_WAIT); };
     busy = { cancel: () => finish('cancel') };
-    // finish сам закрывает файл. Если запись в этот момент ещё идёт, поток сообщает ERR_STREAM_DESTROYED: это не сбой записи.
+    // finish closes the file itself. If a write is still in progress at that moment, the stream reports ERR_STREAM_DESTROYED: this is not a write failure.
     const writeFailed = (/** @type {NodeJS.ErrnoException} */ e) => {
       if (over && e.code === 'ERR_STREAM_DESTROYED') return;
       log(`обновление: запись файла: ${e}`);
       finish('net');
     };
     out.on('error', writeFailed);
-    // Каждый переход проверяем отдельно: github.com ведёт на objects.githubusercontent.com.
+    // Every redirect is checked separately: github.com leads to objects.githubusercontent.com.
     req.on('redirect', (_status, _method, to) => {
       if (!urlOk(to, false)) { log(`обновление: переход отклонён: ${String(to).slice(0, 200)}`); finish('url'); return; }
       wake();
@@ -353,10 +353,10 @@ function download(progress) {
   });
 }
 
-/** Отмена идущего скачивания: файл удаляется. */
+/** Cancel of the download in progress: the file is deleted. */
 function cancel() { if (busy) busy.cancel(); }
 
-/** Сумма файла на диске. @param {string} file @returns {Promise<string>} */
+/** The checksum of the file on disk. @param {string} file @returns {Promise<string>} */
 function sha256(file) {
   return new Promise((resolve, reject) => {
     const h = crypto.createHash('sha256');
@@ -365,9 +365,9 @@ function sha256(file) {
 }
 
 /**
- * Запуск установщика после подтверждения в окне. /S /CLOSEAPP: тихо, установщик сам гасит эту программу и запускает новую версию.
- * Перед запуском сумма считается заново: файл мог измениться, пока человек читал вопрос.
- * Два вызова дают один запуск. Ответ: { ok: true } или { error: 'stale' | 'nofile' | 'digest' | 'run' }; stale — вышел другой выпуск, старый файл не запускается.
+ * The installer launch after a confirmation in the window. /S /CLOSEAPP: silently, and the installer itself shuts this program down and starts the new version.
+ * Before the launch the checksum is computed again: the file could have changed while the person read the question.
+ * Two calls give one launch. The answer: { ok: true } or { error: 'stale' | 'nofile' | 'digest' | 'run' }; stale means another release came out, and the old file is not run.
  * @returns {Promise<{ ok?: boolean, error?: string }>}
  */
 function install() {
@@ -379,7 +379,7 @@ function install() {
 /** @returns {Promise<{ ok?: boolean, error?: string }>} */
 async function runInstaller() {
   if (superseded) return { error: 'stale' };
-  // Файл докачался уже после проверки, которая нашла другой выпуск.
+  // The file finished downloading after a check that found another release.
   if (ready && !fileFits(last)) {
     log(`обновление: файл версии ${ready.version} не запущен: последняя проверка нашла другой выпуск`);
     dropOld();
@@ -389,7 +389,7 @@ async function runInstaller() {
   const { file, sha } = ready;
   let now = '';
   try { now = await sha256(file); } catch (e) { log(`обновление: файл не прочитан: ${e}`); return { error: 'nofile' }; }
-  // Пока считалась сумма, другое окно могло найти новый выпуск.
+  // While the checksum was being computed, another window could find a new release.
   if (!fileFits(last)) {
     log('обновление: файл не запущен: пока считалась сумма, проверка нашла другой выпуск');
     dropOld();
@@ -416,7 +416,7 @@ async function runInstaller() {
   });
 }
 
-/** Страница выпуска из последней проверки в обычном браузере. Окно адреса не присылает. */
+/** The release page from the last check in an ordinary browser. The window sends no address. */
 async function openPage() {
   const page = last ? last.page : PAGE_DEFAULT;
   if (!pageAllowed(page)) return { error: 'url' };
@@ -426,8 +426,8 @@ async function openPage() {
 }
 
 /**
- * Скачанный файл (около 120 МБ) никому не нужен: ни одно окно о нём не спрашивает. Удаляется сразу, а не при следующей проверке (t1648).
- * Не трогает идущее скачивание, идущий запуск установщика и файл запущенного установщика.
+ * The downloaded file (about 120 MB) is needed by nobody: no window asks about it. It is deleted at once and not at the next check (t1648).
+ * It does not touch a download in progress, an installer launch in progress and the file of a launched installer.
  */
 function releaseIfFree() {
   if (holders.size || busy || installing || launched || !ready) return;
@@ -435,13 +435,13 @@ function releaseIfFree() {
   dropOld();
 }
 
-/** Окно больше не спрашивает об установке: закрыли «Настройки» или само окно. @param {number} id */
+/** The window no longer asks about installing: Settings or the window itself was closed. @param {number} id */
 function release(id) {
   holders.delete(id);
   releaseIfFree();
 }
 
-/** Окно может спросить об установке файла. Окно закроют — отметка снимается. @param {Electron.WebContents} wc */
+/** The window may ask about installing the file. When the window is closed, the mark is removed. @param {Electron.WebContents} wc */
 function hold(wc) {
   if (holders.has(wc.id)) return;
   holders.add(wc.id);
@@ -450,7 +450,7 @@ function hold(wc) {
 
 let registered = false;
 
-/** Зовёт settings.register. @param {{ dataDir: string, log: (m: string) => void }} c */
+/** Called by settings.register. @param {{ dataDir: string, log: (m: string) => void }} c */
 function register(c) {
   if (registered) return;
   registered = true;
@@ -465,7 +465,7 @@ function register(c) {
   ipcMain.handle('update:download', (e) => {
     if (!sender.allowed(e, 'update:download')) return sender.refused();
     const wc = e.sender;
-    // Окно закрыли — скачивание некому показать и не с кем подтверждать установку.
+    // The window was closed: there is no one to show the download to and no one to confirm the installation with.
     const gone = () => cancel();
     wc.once('destroyed', gone);
     const start = download((pct) => { if (!wc.isDestroyed()) wc.send('update:progress', pct); }).then((r) => {
@@ -478,7 +478,7 @@ function register(c) {
     }
     return start;
   });
-  // Отмена скачивания и закрытие «Настроек»: окно больше не спросит об установке, ненужный файл удаляется (t1648).
+  // Download cancel and the closing of Settings: the window will no longer ask about installing, and the unneeded file is deleted (t1648).
   ipcMain.handle('update:cancel', (e) => {
     if (!sender.allowed(e, 'update:cancel')) return sender.refused();
     if (busyOwner === e.sender.id) cancel();

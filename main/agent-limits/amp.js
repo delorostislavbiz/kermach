@@ -1,14 +1,14 @@
 // @ts-check
-// Лимиты Amp (t1739): команда самого CLI `amp usage` (CodexBar docs/amp.md, spikes\f50-limits-agents\итог.md, строка Amp).
-// Файлов входа не открываем: в сеть ходит сам amp. Точного вида вывода у нас нет (CodexBar его не приводит, amp не установлен),
-// поэтому разбор терпимый: строка «Amp Free» с процентом («40% used», «60% remaining») или суммой («$6.00/$10.00 remaining»).
-// Amp Free — дневная сумма, сброс в 20:00 по Нью-Йорку (CodexBar): окно 'one_day' (сутки, t1735). Платный баланс кредитов окна не имеет —
-// «нет данных» с причиной credits_only. Первый настоящий вывод надо сверить с разбором (заметка доски t1739).
+// Amp limits (t1739): the output of the CLI's own `amp usage` command (CodexBar docs/amp.md, the summary file of spikes\f50-limits-agents, the Amp row).
+// We never open the login files: amp itself talks to the network. We have no exact output format (CodexBar does not give it,
+// amp is not installed), so parsing is tolerant: an "Amp Free" line with a percentage ("40% used", "60% remaining") or an amount ("$6.00/$10.00 remaining").
+// Amp Free is a daily amount that resets at 20:00 New York time (CodexBar): window 'one_day' (a day, t1735). The paid credit balance has no window,
+// so it gives "no data" with reason credits_only. The first real output must be checked against the parser (board note t1739).
 'use strict';
 
 const { findProgram } = require('../find-program');
 
-/** Ближайшие 20:00 по America/New_York после now, секунды Unix. @param {number} now мс */
+/** The next 20:00 America/New_York after now, Unix seconds. @param {number} now ms */
 function nextReset(now) {
   const part = (/** @type {number} */ t) => {
     const f = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -18,19 +18,19 @@ function nextReset(now) {
     return o;
   };
   const p = part(now);
-  // Смещение Нью-Йорка от UTC в эту минуту.
+  // New York's offset from UTC at this minute.
   const off = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(now / 1000) * 1000;
   let t = Date.UTC(p.year, p.month - 1, p.day, 20, 0, 0) - off;
   if (t <= now) t += 24 * 3600 * 1000;
   return Math.round(t / 1000);
 }
 
-/** Число из «1,234.50». @param {string} s */
+/** A number from "1,234.50". @param {string} s */
 const money = (s) => Number(String(s).replace(/,/g, ''));
 
 /**
- * Разбор вывода `amp usage`. Чистая функция — её гоняет проба.
- * @param {string} text @param {number} [now] мс
+ * Parses the output of `amp usage`. A pure function, run by the probe.
+ * @param {string} text @param {number} [now] ms
  * @returns {{ windows: { name: string, used_percentage: number, resets_at: number | null }[], credits: boolean, loggedOut: boolean }}
  */
 function parse(text, now = Date.now()) {

@@ -1,12 +1,14 @@
-// t1268: сборка Kermach-Setup.exe — node build\make-setup.js [--name Kermach] [--out <файл.exe>] [--src <папка кода>]
-// Берёт файлы Electron из app\ (Kermach.exe уже с иконкой и описанием, make-exe.js t396/t432) и код программы из src\,
-// версию — из src\package.json. app\ только читается.
-// Инструмент — NSIS 3.04 из кэша electron-builder (%LOCALAPPDATA%\electron-builder\Cache\nsis-3.0.4.1, плагин WinShell —
-// nsis-resources-3.4.1): им же собрана Орка (electron-builder, цель nsis). Кэша нет — NSIS_DIR=<папка NSIS> (winget install NSIS.NSIS),
-// тогда WinShell.dll положить в <NSIS>\Plugins\x86-unicode.
-// --src — код программы не из src\: проба t1269 собирает 0.2.0 и 0.2.1 из своих копий, src\package.json не трогая.
-// --name — имя папки установки, ярлыков и ключа «Приложений»: проба t1268 собирает Kermach-t1268, чтобы не задеть Kermach.lnk Ростислава.
-// --human-only (t1644) — только напечатать, что не проверил человек, и выйти: сборку не запускает.
+// t1268: builds Kermach-Setup.exe — node build\make-setup.js [--name Kermach] [--out <file.exe>] [--src <code folder>]
+// Takes the Electron files from app\ (Kermach.exe already has its icon and description, make-exe.js t396/t432) and the
+// program code from src\, the version from src\package.json. app\ is only read.
+// The tool is NSIS 3.04 from the electron-builder cache (%LOCALAPPDATA%\electron-builder\Cache\nsis-3.0.4.1, the WinShell
+// plugin in nsis-resources-3.4.1): Orca was built with the same one (electron-builder, nsis target). No cache: set
+// NSIS_DIR=<NSIS folder> (winget install NSIS.NSIS) and put WinShell.dll in <NSIS>\Plugins\x86-unicode.
+// --src — program code from somewhere other than src\: probe t1269 builds 0.2.0 and 0.2.1 from its own copies and leaves
+// src\package.json alone.
+// --name — name of the install folder, the shortcuts and the "Apps" key: probe t1268 builds Kermach-t1268 so as not to
+// touch the owner's Kermach.lnk.
+// --human-only (t1644) — only print what a human has not checked, then exit: it does not start the build.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -27,8 +29,9 @@ const STOPJS = path.join(__dirname, 'update-stop.js');
 const ICON = path.join(__dirname, 'icon', 'kermach.ico'); // [kermach-next] icon lives in build/icon
 const VERSION = require(path.join(SRCDIR, 'package.json')).version;
 
-// t1644: перед сборкой — что не проверил человек, по всем фазам. Сборку не останавливает: решает человек.
-// Доска — только рядом с этим скриптом, не из текущей папки: чужая доска здесь ни при чём. Доски нет или она не читается — молчит.
+// t1644: before the build, list what a human has not checked, across all phases. It does not stop the build: the human decides.
+// The board is read only next to this script, not from the current folder: a foreign board is none of its business. No
+// board, or an unreadable one: it prints nothing.
 function humanOpen() {
   try {
     if (!fs.existsSync(path.join(ROOT, '.kermach', 'roadmap'))) return;
@@ -37,13 +40,13 @@ function humanOpen() {
     if (!open.length) return;
     console.log(`Не проверено человеком: ${open.length}. Сборка идёт дальше, решает человек. Список и отметки: kermach roadmap human`);
     for (const h of open) console.log(`  ${h.id}  ${h.text}`);
-  } catch { /* сбой списка сборку не трогает */ }
+  } catch { /* a failure of the list does not touch the build */ }
 }
 humanOpen();
 if (process.argv.includes('--human-only')) process.exit(0);
 
 const cache = path.join(process.env.LOCALAPPDATA || '', 'electron-builder', 'Cache');
-/** Первая распакованная подпапка кэша electron-builder (имя с хвостом-случайностью). @param {string} dir */
+/** The first unpacked subfolder of the electron-builder cache (its name ends in a random tail). @param {string} dir */
 const unpacked = (dir) => {
   if (!fs.existsSync(dir)) return '';
   const d = fs.readdirSync(dir, { withFileTypes: true }).find((e) => e.isDirectory());
@@ -54,14 +57,15 @@ const RES = unpacked(path.join(cache, 'nsis-resources-3.4.1'));
 // [kermach-next] NSIS_PLUGINDIR: folder with WinShell.dll when it is not inside the NSIS folder (CI downloads a pinned copy).
 const PLUGINDIR = process.env.NSIS_PLUGINDIR || (RES ? path.join(RES, 'plugins', 'x86-unicode') : path.join(NSIS, 'Plugins', 'x86-unicode'));
 const makensis = path.join(NSIS, 'Bin', 'makensis.exe');
-// Модули демона: node_modules нет в git, чистая копия из git archive без них — 1.0.0 и 1.0.1 вышли без node-pty, терминалы не запускались.
+// The daemon modules: node_modules is not in git, so a clean copy from git archive has none. Builds 1.0.0 and 1.0.1
+// shipped without node-pty and the terminals did not start; hence these checks.
 for (const [what, p] of [['makensis', makensis], ['WinShell', path.join(PLUGINDIR, 'WinShell.dll')], ['Kermach.exe', path.join(APPDIR, 'Kermach.exe')], ['иконка', ICON],
   ['node-pty (скопируйте src/node_modules в --src)', path.join(SRCDIR, 'node_modules', 'node-pty', 'prebuilds', 'win32-x64', 'conpty.node')],
   ['@xterm/headless', path.join(SRCDIR, 'node_modules', '@xterm', 'headless', 'package.json')]]) {
   if (!fs.existsSync(p)) { console.error(`нет ${what}: ${p}`); process.exit(2); }
 }
 
-// Список удаления: верхний уровень того, что кладёт установка (app без resources и *.lnk, плюс resources).
+// The uninstall list: the top level of what the installer puts in (app without resources and *.lnk, plus resources).
 const top = fs.readdirSync(APPDIR, { withFileTypes: true }).filter((e) => e.name !== 'resources' && !e.name.endsWith('.lnk'));
 const lines = top.map((e) => (e.isDirectory() ? `  RMDir /r "$INSTDIR\\${e.name}"` : `  Delete "$INSTDIR\\${e.name}"`));
 lines.push('  RMDir /r "$INSTDIR\\resources"');

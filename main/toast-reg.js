@@ -1,15 +1,15 @@
 // @ts-check
-// Регистрация ID уведомлений в Windows (t712): ключ HKCU\Software\Classes\AppUserModelId\<ID> с именем и значком программы.
-// Без него Windows принимает уведомление (оно лежит в базе уведомлений, failed не приходит), но не показывает:
-// ни баннера, ни записи в центре уведомлений — оболочке не с чем сопоставить ID, ярлыка в «Пуске» с этим ID нет.
-// Так регистрирует программу без установщика Microsoft (CommunityToolkit, ToastNotificationManagerCompat) и Firefox.
-// Только Windows: на macOS не зовётся. Пишет reg.exe без окна консоли; снять — remove() или «reg delete <ключ> /f».
-// Чистый node, без Electron: проба зовёт те же функции со своим ключом.
+// Registration of the notification ID in Windows (t712): the key HKCU\Software\Classes\AppUserModelId\<ID> with the program's name and icon.
+// Without it Windows accepts the notification (it lies in the notification database, and no failed event arrives) but does not show it:
+// neither a banner nor an entry in the notification centre, since the shell has nothing to match the ID with and there is no Start menu shortcut with this ID.
+// This is how Microsoft registers a program without an installer (CommunityToolkit, ToastNotificationManagerCompat), and Firefox.
+// Windows only: it is not called on macOS. It writes through reg.exe with no console window; to remove it, use remove() or "reg delete <key> /f".
+// Plain node, no Electron: a probe calls the same functions with a key of its own.
 
 const { execFile } = require('child_process');
 const path = require('path');
 
-// Системная утилита по полному пути (t1191): reg.exe из текущей папки или PATH не должен подменить настоящую.
+// The system utility by its full path (t1191): a reg.exe from the current folder or PATH must not replace the real one.
 const REG = process.platform === 'win32' ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'reg.exe') : 'reg.exe';
 
 const ROOT = 'HKCU\\Software\\Classes\\AppUserModelId\\';
@@ -28,9 +28,9 @@ function reg(args) {
 }
 
 /**
- * Записать ключ. Пишет каждый запуск: путь к значку и имя могли поменяться (перенос папки, переименование).
+ * Write the key. It writes on every launch: the icon path and the name may have changed (a folder move, a rename).
  * @param {string} id @param {{ DisplayName: string, IconUri?: string, CustomActivator?: string }} values
- * @returns {Promise<string>} пусто — записано; иначе причина
+ * @returns {Promise<string>} empty means written; otherwise the reason
  */
 async function add(id, values) {
   for (const [name, value] of Object.entries(values)) {
@@ -41,14 +41,14 @@ async function add(id, values) {
   return '';
 }
 
-/** Снять ключ целиком. @param {string} id @returns {Promise<string>} пусто — снят или его не было */
+/** Remove the whole key. @param {string} id @returns {Promise<string>} empty means removed or it did not exist */
 async function remove(id) {
   if (!(await query(id))) return '';
   const r = await reg(['delete', keyOf(id), '/f']);
   return r.code === 0 ? '' : `reg.exe ${r.code} ${r.out.trim()}`;
 }
 
-/** Текст ключа, как его выводит reg query; ключа нет — пусто. @param {string} id */
+/** The key's text as reg query prints it; no key gives empty. @param {string} id */
 async function query(id) {
   const r = await reg(['query', keyOf(id)]);
   return r.code === 0 ? r.out.trim() : '';

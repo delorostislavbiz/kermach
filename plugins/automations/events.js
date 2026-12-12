@@ -1,72 +1,72 @@
 // @ts-check
-// Запуск автоматизаций по событию (t1916, ФУНКЦИИ-автоматизации.md п. 6). Следит открытая программа (главный процесс): закрыта — событий нет.
-// События: commit и merge — новая строка в .git/logs/HEAD проекта (файл читается как файл, git не запускается: он исполняет программы
-// из .git/config проекта, карта t1981); tab-done и tab-waiting — событие демона { ev: 'state' } (как sound.js), проект вкладки — из list;
-// after — у другой автоматизации появился итог.json прогона, который дошёл до конца (done, error, budget, stopped — по времени).
-// Защиты от зацикливания (п. 6, решено 14.11):
-// 1. Свои коммиты автоматизации — не событие: строка журнала с меткой kermach-auto (GIT_REFLOG_ACTION прогона, run.js) или со временем
-//    внутри прогона любой автоматизации этого проекта или общей (плюс OWN_GRACE_MS после конца) не считается ни для одной автоматизации:
-//    иначе коммит A запускал бы B, коммит B — снова A.
-// 2. Не чаще perHour запусков по событию в час (по умолчанию 6) — файл events-hour.json в папке прогонов, переживает перезапуск программы.
-// 3. Круг цепочки не сохраняется (store.chainLoop); если круг всё же собран мимо окна — след цепочки: автоматизация, уже бывшая в цепочке, не стартует.
-// Запуск — тот же процесс прогона, что у кнопки и Планировщика (--automation id) плюс --event: все проверки прогона (выключена, правка агентом
-// и мимо окна, скрипт, права, красные команды, месячный лимит) остаются в run.js.
-// Первый круг слежения только запоминает: старые строки журнала и старые итоги ничего не запускают.
-// События «Роадмапа» (t1917, п. 7) — только у проекта, где есть папка доски и её слушает хоть одна автоматизация (этого проекта или общая):
-// card-done, phase-cards-done, phase-accepted, board-note — сравнение доски с прошлым чтением (board.watch, затем prime и read, как окно «Роадмапа»);
-// card-waiting — карта в «ждёт ответа» дольше events.waitHours (с какого момента ждёт — файл board-wait.json, переживает перезапуск);
-// card-error — новое положение «одна ошибка по кругу» (err:…) в мешке «Роадмапа» или вкладка запуска карты встала с ошибкой (хук StopFailure); одно событие на запуск карты.
-// Защита 1 и для доски: правка карты, фазы или записи во время прогона автоматизации этого проекта или общей (по времени файла) — не событие.
-// Итог прогона заметкой (t1919, run.js boardNote) — шапка agent: kermach-auto <номер> — не событие board-note и без времени файла.
-// Слежение за папкой (t1918, п. 8) — событие folder у автоматизации с events.folder: файлы папки (без вложенных папок) под маской, новые или изменённые.
-// Пачкой (по умолчанию): файлы перестали появляться и меняться FOLDER_QUIET_MS — один прогон со списком всех. По одному (each): прогон на файл,
-// следующий — когда кончится предыдущий. Файл, открытый на запись (EBUSY), и недописанный (.crdownload, .part…) ждут. Прогон идёт или лимит
-// в час исчерпан — файлы ждут в очереди, а не теряются. Свои записи: файл со временем внутри прогона автоматизации, которая может писать
-// в эту папку (ownFile), — не событие. Список файлов — файлом в папке прогонов (--files), run.js отдаёт его в задание, итог.json и скрипту.
+// Starting automations on an event (t1916, the automation functions spec, item 6). The open program (the main process) watches: when it is closed there are no events.
+// The events: commit and merge are a new line in the project's .git/logs/HEAD (the file is read as a file and git is not run, because git executes programs
+// from the project's .git/config, card t1981); tab-done and tab-waiting are the daemon event { ev: 'state' } (as in sound.js), the tab's project comes from list;
+// after means another automation got a run result .json that ran to the end (done, error, budget, stopped, by time).
+// Protections against loops (item 6, decided 14.11):
+// 1. An automation's own commits are not an event: a journal line with the kermach-auto mark (the run's GIT_REFLOG_ACTION, run.js) or with a time
+//    inside a run of any automation of this project or a shared one (plus OWN_GRACE_MS after its end) counts for no automation:
+//    otherwise A's commit would start B, and B's commit would start A again.
+// 2. At most perHour event starts per hour (6 by default): the file events-hour.json in the runs folder, which survives a program restart.
+// 3. A chain loop is not saved (store.chainLoop); if a loop is still assembled outside the window, the chain trail applies: an automation that was already in the chain does not start.
+// The start is the same run process as for the button and the Scheduler (--automation id) plus --event: all the run's checks (switched off, an agent's edit
+// or a change outside the window, the script, the permissions, red commands, the monthly limit) stay in run.js.
+// The first watching round only remembers: old journal lines and old results start nothing.
+// The "Roadmap" events (t1917, item 7) exist only for a project that has a board folder and is listened to by at least one automation (of this project or a shared one):
+// card-done, phase-cards-done, phase-accepted, board-note compare the board with the previous reading (board.watch, then prime and read, as the "Roadmap" window does);
+// card-waiting is a card in "waiting for an answer" longer than events.waitHours (since when it has been waiting is kept in board-wait.json, which survives a restart);
+// card-error is a new "one error in a loop" state (err:…) in the "Roadmap" bag, or a card launch tab that stopped with an error (the StopFailure hook); one event per card launch.
+// Protection 1 applies to the board too: an edit of a card, a phase or a note during a run of an automation of this project or a shared one (by file time) is not an event.
+// A run result written as a note (t1919, run.js boardNote) has the header agent: kermach-auto <number>: it is not a board-note event and has no file time.
+// Watching a folder (t1918, item 8) is the folder event of an automation with events.folder: the folder's files (no nested folders) matching the mask, new or changed.
+// As a batch (the default): once files stop appearing and changing for FOLDER_QUIET_MS, one run gets the list of all of them. One by one (each): a run per file,
+// the next one when the previous ends. A file open for writing (EBUSY) and an unfinished one (.crdownload, .part…) wait. If a run is in progress or the hourly limit
+// is used up, the files wait in a queue and are not lost. Own writes: a file whose time falls inside a run of an automation that may write
+// to this folder (ownFile) is not an event. The file list goes as a file in the runs folder (--files); run.js passes it into the task, the result .json and the script.
 const fs = require('fs');
 const path = require('path');
 const store = require('./store');
 
-/** Тишина после «закончил», прежде чем считать ход законченным: done приходит несколько раз (заголовок, хук Stop). */
+/** The quiet time after "finished" before a turn counts as finished: done arrives several times (the title, the Stop hook). */
 const PAUSE_MS = 5000;
-/** Как часто смотреть журналы git и итоги прогонов. */
+/** How often to look at the git journals and the run results. */
 const POLL_MS = 2000;
-/** Коммит в течение этого времени после конца прогона — ещё прогона (запись журнала и конец процесса расходятся). */
+/** A commit within this time after a run ends still belongs to the run (the journal write and the process end do not coincide). */
 const OWN_GRACE_MS = 10000;
-/** Запуск отдан, а замка прогона ещё нет — столько считать, что прогон идёт: второе событие подряд не даёт второго процесса. */
+/** A start was handed over but the run lock does not exist yet: for this long we count the run as going, so a second event in a row does not start a second process. */
 const START_MS = 20000;
 const HOUR_MS = 3600000;
-/** Сколько нового журнала HEAD читать за раз: остальное — старые строки, их пропускаем. */
+/** How much of the new HEAD journal to read at once: the rest is old lines, which we skip. */
 const READ_MAX = 256 * 1024;
-/** Итоги, после которых цепочка идёт дальше: прогон дошёл до конца. Отказ, пропуск и «остановлен вами» — нет. */
+/** The results after which the chain goes on: the run ran to the end. A refusal, a skip and "stopped by you" do not count. */
 const FINISHED = new Set(['done', 'error', 'budget', 'stopped']);
-/** Откуда должно прийти состояние вкладки, чтобы считаться (как в sound.js): сам агент, а не догадка по заголовку. */
+/** Where a tab state must come from to count (as in sound.js): the agent itself, not a guess from the title. */
 const LOUD_BY = new Set(['hook', 'osc9']);
 const HOUR_FILE = 'events-hour.json';
 const MARK = 'kermach-auto';
-/** С какого момента карты ждут ответа и кого уже запустили (t1917): файл в папке общих автоматизаций. */
+/** Since when cards have been waiting for an answer and whom we have already started (t1917): a file in the shared automations folder. */
 const WAIT_FILE = 'board-wait.json';
-/** Как часто пересматривать, какие доски слушают автоматизации: список автоматизаций читает файлы. */
+/** How often to re-check which boards the automations listen to: building the automation list reads files. */
 const LISTEN_MS = 10000;
-/** Опрос папки доски: раз в секунду список файлов и 50 файлов по кругу (board.watch). Доска в 3000 карт — правка видна за минуту. */
+/** Polling the board folder: once a second the file list and 50 files in rotation (board.watch). On a board of 3000 cards an edit is seen within a minute. */
 const BOARD_POLL = { poll: 1000, slice: 50, delay: 500, maxWait: 2000, fast: 300 };
 const BOARD_EVENTS = new Set(store.BOARD_EVENTS);
-/** card-error по карте, чей запуск неизвестен, — не чаще раза в это время (errOnce). */
+/** card-error for a card whose launch is unknown fires at most once per this time (errOnce). */
 const ERR_SAME_MS = 30 * 60000;
-/** Слежение за папкой (t1918, п. 8, решено 14.11): пачка уходит, когда файлы перестали появляться и меняться столько времени; по одному — файл не менялся столько. */
+/** Folder watching (t1918, item 8, decided 14.11): a batch goes out when files have stopped appearing and changing for this long; in one-by-one mode, when a file has not changed for this long. */
 const FOLDER_QUIET_MS = 30000;
-/** Как часто смотреть папки: список имён и подписи части файлов (lookFolder). */
+/** How often to look at the folders: the name list and the signatures of some of the files (lookFolder). */
 const FOLDER_POLL_MS = 5000;
-/** Больше имён в папке не смотрим: список и маска 10 000 имён — около 20 мс главного потока. */
+/** We do not look at more names in a folder: a list and mask over 10,000 names take about 20 ms of the main thread. */
 const FOLDER_FILES_MAX = 10000;
-/** Сколько stat и сколько пробных открытий за один взгляд на каждый вид работы: 200 — около 11 и 14 мс (замер t1918). */
+/** How many stat calls and how many trial opens per look, for each kind of work: 200 takes about 11 and 14 ms (measured in t1918). */
 const FOLDER_SLICE = 200;
-/** Недописанные файлы браузеров и программ: такой файл ещё пишется, под ним появится настоящий — его и ждём. */
+/** Unfinished files of browsers and programs: such a file is still being written and the real one will appear under it, so we wait for that. */
 const PARTIAL_RE = /(\.(crdownload|part|partial|download|tmp|!ut)$)|(^~\$)|(^\.~lock\.)/i;
 
 /**
- * Вид строки журнала HEAD: 'commit', 'merge' или '' (переход по веткам, сброс, перебазирование — не событие).
- * Метка прогона — 'own'. @param {string} msg сообщение после табуляции
+ * The kind of a HEAD journal line: 'commit', 'merge' or '' (switching branches, a reset, a rebase are not events).
+ * A run's mark gives 'own'. @param {string} msg the message after the tab
  */
 function kindOf(msg) {
   const m = String(msg || '').trim();
@@ -77,7 +77,7 @@ function kindOf(msg) {
 }
 
 /**
- * Строка журнала HEAD: «старый новый имя <почта> секунды пояс<TAB>сообщение». null — не строка журнала.
+ * A HEAD journal line: "old new name <mail> seconds zone<TAB>message". null if it is not a journal line.
  * @param {string} line @returns {{ from: string, to: string, at: number, msg: string } | null}
  */
 function parseLine(line) {
@@ -89,7 +89,7 @@ function parseLine(line) {
 }
 
 /**
- * Файл журнала HEAD проекта. .git — папка или файл «gitdir: путь» (копия проекта, рабочее дерево). Нет — ''.
+ * The HEAD journal file of a project. .git is a folder or a file "gitdir: path" (a project copy, a worktree). If there is none, ''.
  * @param {string} project
  */
 function headLog(project) {
@@ -104,7 +104,7 @@ function headLog(project) {
   } catch { return ''; }
 }
 
-/** Проекты из списка программы (как app.js projectsOf). @param {string} dataDir @returns {string[]} */
+/** The projects from the program's list (like app.js projectsOf). @param {string} dataDir @returns {string[]} */
 function projectsOf(dataDir) {
   try {
     const file = path.join(dataDir, 'projects.json');
@@ -116,12 +116,12 @@ function projectsOf(dataDir) {
 
 const same = (/** @type {string} */ a, /** @type {string} */ b) => !!a && !!b && path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
 
-/** Живой ли процесс. @param {number} pid */
+/** Whether the process is alive. @param {number} pid */
 function alive(pid) {
   try { process.kill(pid, 0); return true; } catch (e) { return /** @type {any} */ (e).code === 'EPERM'; }
 }
 
-/** Замок прогона без сверки времени процесса (она стоит PowerShell): { start, stamp } или null. @param {string} dataDir @param {string} id */
+/** The run lock without checking the process start time (that check costs a PowerShell call): { start, stamp } or null. @param {string} dataDir @param {string} id */
 function lockOf(dataDir, id) {
   try {
     const r = store.readJson(path.join(store.runsOf(dataDir, id), 'running.json'));
@@ -130,7 +130,7 @@ function lockOf(dataDir, id) {
 }
 
 /**
- * Лимит в час (защита 2): запуски по событию за последний час из файла в папке прогонов. Ответ — можно ли ещё один; можно — время записано.
+ * The hourly limit (protection 2): the event starts of the last hour, from the file in the runs folder. Returns whether one more is allowed; if it is, the time is recorded.
  * @param {string} dataDir @param {string} id @param {number} perHour @param {number} now
  */
 function takeHour(dataDir, id, perHour, now) {
@@ -145,7 +145,7 @@ function takeHour(dataDir, id, perHour, now) {
 }
 
 /**
- * Запуск прогона по событию: тот же процесс, что у кнопки «Запустить» (app.js command), плюс --event, --chain и --detail.
+ * Starts a run on an event: the same process as the "Run" button (app.js command), plus --event, --chain and --detail.
  * @param {string} id @param {import('./run').Trigger} tr @param {(m: string) => void} log
  */
 function spawnRun(id, tr, log) {
@@ -160,7 +160,7 @@ function spawnRun(id, tr, log) {
 }
 
 /**
- * Окно событий: одно на процесс. c.launch, c.now, c.projects, c.pollMs, c.pauseMs, c.board, c.bag, c.boardPoll, c.folderQuietMs, c.folderPollMs — для проб.
+ * The event hub: one per process. c.launch, c.now, c.projects, c.pollMs, c.pauseMs, c.board, c.bag, c.boardPoll, c.folderQuietMs, c.folderPollMs are for probes.
  * @param {{ dataDir: string, log: (m: string) => void, launch?: (id: string, tr: import('./run').Trigger) => void, now?: () => number,
  *   projects?: () => string[], pollMs?: number, pauseMs?: number, pluginOn?: () => boolean, board?: any, bag?: () => any, boardPoll?: Record<string, number>,
  *   folderQuietMs?: number, folderPollMs?: number }} c
@@ -169,24 +169,24 @@ function createHub(c) {
   const now = c.now || (() => Date.now());
   const board = c.board || require('../roadmap/board');
   /**
-   * Мешок «Роадмапа» в настройках программы: вставшие карты (stalls) и запуски карт (runs). pluginSettingsOf, а не get():
-   * get() копирует все настройки (мешок «Роадмапа» до 2 МБ), а здесь чтение на каждом круге слежения.
+   * The "Roadmap" bag in the program settings: stalled cards (stalls) and card launches (runs). pluginSettingsOf, not get():
+   * get() copies all the settings (the "Roadmap" bag is up to 2 MB), and here it is read on every watching round.
    */
   const bag = c.bag || (() => { try { return require('../../main/settings').pluginSettingsOf('roadmap') || {}; } catch { return {}; } });
   const projects = c.projects || (() => projectsOf(c.dataDir));
   const log = (/** @type {string} */ m) => c.log(`события автоматизаций: ${m}`);
   const launch = c.launch || ((/** @type {string} */ id, /** @type {import('./run').Trigger} */ tr) => { const pid = spawnRun(id, tr, log); log(`${id}: прогон по событию ${tr.kind} запущен, pid ${pid}`); });
-  /** Журнал HEAD по проекту: файл и сколько байт уже прочитано. @type {Map<string, { file: string, size: number }>} */
+  /** The HEAD journal per project: the file and how many bytes are already read. @type {Map<string, { file: string, size: number }>} */
   const heads = new Map();
-  /** Последний учтённый прогон по автоматизации. @type {Map<string, string>} */
+  /** The last counted run of an automation. @type {Map<string, string>} */
   const lasts = new Map();
-  /** Когда отдан запуск по событию — до появления замка. @type {Map<string, number>} */
+  /** When an event start was handed over, until the lock appears. @type {Map<string, number>} */
   const started = new Map();
 
-  /** Свои автоматизации, которые слушают события. */
-  // Полное чтение (realpath и файлы каждого описания) — только когда сменился дешёвый отпечаток (t2095): иначе круг слежения
-  // раз в 10 с держал главный поток 110–130 мс на 49 описаниях. Объекты общие между вызовами — их не менять.
+  // A full read (realpath and the files of each description) happens only when the cheap fingerprint changed (t2095): otherwise the watching round
+  // once per 10 s held the main thread for 110–130 ms with 49 descriptions. The objects are shared between calls: do not change them.
   let cache = { stamp: '', all: /** @type {import('./store').Item[]} */ ([]) };
+  /** Our own automations that listen to events. */
   const items = () => {
     const ps = projects();
     const stamp = store.listStamp(c.dataDir, ps);
@@ -195,9 +195,9 @@ function createHub(c) {
   };
 
   /**
-   * Время внутри прогона автоматизации этого проекта или общей (защита 1): чей прогон или ''. Для коммитов и правок доски.
-   * early — допуск до начала прогона, мс: у строки журнала git время до секунды (2000), у файла доски — точное, и агент прогона
-   * правит доску только после его начала (0, t1917): иначе правка человека за миг до старта чужого прогона терялась.
+   * A time inside a run of an automation of this project or a shared one (protection 1): whose run it is, or ''. For commits and board edits.
+   * early is the allowance before the run starts, in ms: a git journal line has a time to the second (2000), a board file has an exact one, and the run's agent
+   * edits the board only after the run starts (0, t1917): otherwise a person's edit a moment before another run started would be lost.
    * @param {string} project @param {number} at @param {import('./store').Item[]} all @param {number} [early]
    */
   const ownAt = (project, at, all, early = 2000) => {
@@ -215,7 +215,7 @@ function createHub(c) {
   };
 
   /**
-   * Коммит прогона (защита 1): метка в сообщении или время строки внутри прогона автоматизации этого проекта или общей.
+   * A run's commit (protection 1): the mark in the message, or a line time inside a run of an automation of this project or a shared one.
    * @param {string} project @param {{ at: number, msg: string }} e @param {import('./store').Item[]} all
    */
   const ownCommit = (project, e, all) => (kindOf(e.msg) === 'own' ? 'метка kermach-auto' : ownAt(project, e.at, all));
@@ -223,13 +223,13 @@ function createHub(c) {
   const nameOf = (/** @type {import('./store').Item} */ i) => `${i.id} «${(i.cfg && i.cfg.name) || i.id}»`;
 
   /**
-   * Можно ли запустить автоматизацию по событию сейчас: включена, прогон не идёт, лимит в час не исчерпан (тогда время запуска записано).
-   * Ответ: { ok, count, per } или { ok: false, why: off | busy | limit | error, text } — text для журнала.
+   * Whether an automation may be started on an event now: it is enabled, no run is going, the hourly limit is not used up (then the start time is recorded).
+   * Returns { ok, count, per } or { ok: false, why: off | busy | limit | error, text }; text is for the journal.
    * @param {import('./store').Item} i @param {string} kind
    */
   const gate = (i, kind) => {
     const e = /** @type {any} */ (i.cfg).events || {};
-    // Выключенная, правленная агентом или мимо окна — не запускаем (прогон отказал бы и сам: run.js).
+    // One that is switched off, edited by an agent or changed outside the window is not started (the run would refuse itself too: run.js).
     if (!i.on) return { ok: false, why: 'off', text: `${kind} — выключена${i.agent ? ` (${i.agent === 'outside' ? 'изменена мимо окна' : 'правка агента'})` : ''}, не запускаю`, count: 0, per: 0 };
     const t = now();
     const st = started.get(i.id) || 0;
@@ -243,9 +243,9 @@ function createHub(c) {
   };
 
   /**
-   * Событие: кому оно и можно ли запускать. ev.project — проект события (git, вкладка); ev.from и ev.chain — у цепочки.
-   * Ответ — что вышло у каждой подходящей автоматизации: why '' — запущена, иначе off | busy | limit | error | loop | launch.
-   * opts.quiet(id, why) — true: отказ gate в журнал не писать (повтор того же отказа на следующем круге, pollWait).
+   * An event: who it is for and whether to start. ev.project is the event's project (git, a tab); ev.from and ev.chain belong to a chain.
+   * Returns what happened for each matching automation: why '' means started, otherwise off | busy | limit | error | loop | launch.
+   * opts.quiet(id, why) returning true means do not write the gate refusal to the journal (a repeat of the same refusal on the next round, pollWait).
    * @param {{ kind: string, project?: string, from?: string, chain?: string[], detail: string }} ev
    * @param {import('./store').Item[]} [all]
    * @param {{ quiet?: (id: string, why: string) => boolean }} [opts]
@@ -263,7 +263,7 @@ function createHub(c) {
         : Array.isArray(e.on) && e.on.includes(ev.kind) && (!i.project || same(i.project, ev.project || ''));
       if (!hit) continue;
       const name = nameOf(i);
-      // Защита 3 во время работы: эта автоматизация уже была в цепочке — круг.
+      // Protection 3 at run time: this automation was already in the chain, so it is a loop.
       if (i.on && ev.kind === 'after' && (chain.includes(i.id) || ev.from === i.id)) { log(`${name}: после ${ev.from} — уже была в цепочке ${chain.join(' → ')}, круг, не запускаю`); res.push({ id: i.id, why: 'loop' }); continue; }
       const g = gate(i, ev.kind);
       if (!g.ok) { if (!(opts.quiet && opts.quiet(i.id, g.why))) log(`${name}: ${g.text}`); res.push({ id: i.id, why: g.why }); continue; }
@@ -274,7 +274,7 @@ function createHub(c) {
     return res;
   };
 
-  /** Новые строки журналов HEAD проектов. Первый взгляд на файл — только запомнить размер. */
+  /** The new lines of the projects' HEAD journals. The first look at a file only remembers its size. */
   const pollGit = () => {
     /** @type {{ kind: string, project: string, detail: string, at: number, msg: string }[]} */
     const evs = [];
@@ -287,14 +287,14 @@ function createHub(c) {
       try { size = file ? fs.statSync(file).size : -1; } catch {}
       const was = heads.get(key);
       if (!was || was.file !== file || size < 0) { heads.set(key, { file, size: Math.max(size, 0) }); continue; }
-      if (size < was.size) { heads.set(key, { file, size }); continue; } // файл короче — переписан, запомнить заново
+      if (size < was.size) { heads.set(key, { file, size }); continue; } // the file got shorter, so it was rewritten: remember it anew
       if (size === was.size) continue;
       const from = Math.max(was.size, size - READ_MAX);
       const buf = Buffer.alloc(size - from);
       let fd = -1;
       try { fd = fs.openSync(file, 'r'); fs.readSync(fd, buf, 0, buf.length, from); } catch { continue; } finally { if (fd >= 0) try { fs.closeSync(fd); } catch {} }
       const text = buf.toString('utf8');
-      // Строка дописана не до конца — до последнего перевода строки, остальное в следующий раз.
+      // The last line may be incomplete: take text up to the last line break and leave the rest for next time.
       const end = text.lastIndexOf('\n');
       if (end < 0) continue;
       heads.set(key, { file, size: from + Buffer.byteLength(text.slice(0, end + 1)) });
@@ -315,7 +315,7 @@ function createHub(c) {
     }
   };
 
-  /** Новые итоги прогонов: цепочка. Первый взгляд — запомнить последний прогон. */
+  /** New run results: the chain. The first look only remembers the last run. */
   const pollChain = () => {
     const ids = new Set();
     const reg = store.registry(c.dataDir);
@@ -328,7 +328,7 @@ function createHub(c) {
       if (!lasts.has(id)) { lasts.set(id, newest); continue; }
       if (!newest || newest === lasts.get(id)) continue;
       const res = store.readResult(path.join(store.runsOf(c.dataDir, id), newest));
-      // Итога ещё нет — прогон идёт: ждать; замка нет — прогон оборвался, итога не будет.
+      // No result yet means the run is going, so wait; no lock means the run was cut off and there will be no result.
       if (!res.status) { const lk = lockOf(c.dataDir, id); if (lk && lk.stamp === newest) continue; }
       lasts.set(id, newest);
       if (!FINISHED.has(res.status)) continue;
@@ -340,32 +340,32 @@ function createHub(c) {
     for (const e of evs) dispatch(e, all);
   };
 
-  // ——— События «Роадмапа» (t1917) ———
+  // ——— "Roadmap" events (t1917) ———
   const active = c.pluginOn || (() => true);
-  /** Ключ проекта, как в мешке «Роадмапа» (roadmap/main.js key). @param {string} p */
+  /** The project key, as in the "Roadmap" bag (roadmap/main.js key). @param {string} p */
   const bagKey = (p) => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
-  /** События доски, которые слушает автоматизация. @param {import('./store').Item} i @returns {string[]} */
+  /** The board events that an automation listens to. @param {import('./store').Item} i @returns {string[]} */
   const boardKinds = (i) => { const e = i.cfg && /** @type {any} */ (i.cfg).events; return e && Array.isArray(e.on) ? e.on.filter((/** @type {string} */ k) => BOARD_EVENTS.has(k)) : []; };
-  /** Слушает ли автоматизация это событие доски этого проекта. @param {import('./store').Item} i @param {string} kind @param {string} project */
+  /** Whether an automation listens to this board event of this project. @param {import('./store').Item} i @param {string} kind @param {string} project */
   const hears = (i, kind, project) => boardKinds(i).includes(kind) && (!i.project || same(i.project, project));
   /**
-   * Доски под слежением: ключ проекта → состояние. snap — прошлое чтение (null — ещё не читали: первое чтение только запоминает).
+   * The boards being watched: project key to state. snap is the previous reading (null means not read yet: the first reading only remembers).
    * @type {Map<string, { project: string, snap: any, busy: Promise<void> | null, again: boolean, closed: boolean, close: () => void }>}
    */
   const boards = new Map();
-  /** Автоматизации, слушающие доску, — последний пересмотр listen() (для проверки срока ожидания; запуск берёт список заново). */
+  /** The automations that listen to a board, as of the last listen() review (for checking the waiting period; a start takes the list anew). */
   let hearers = /** @type {import('./store').Item[]} */ ([]);
   let listenAt = 0;
-  /** Вставшие с ошибкой карты, уже виденные: ключ проекта → «карта|положение|время». @type {Map<string, Set<string>>} */
+  /** Cards that stalled with an error and were already seen: project key to "card|state|time". @type {Map<string, Set<string>>} */
   const errSeen = new Map();
   /**
-   * Карты, по которым card-error уже отдан: ключ проекта → карта → запуск карты (started из мешка) и время. Одна поломка даёт два сигнала:
-   * сначала «одна ошибка по кругу», пока вкладка работает, потом вкладка встаёт с ошибкой. Событие — одно на запуск карты;
-   * запуск неизвестен (0) — одно за ERR_SAME_MS.
+   * The cards for which card-error was already delivered: project key to card to the card launch (started from the bag) and the time. One failure gives two signals:
+   * first "one error in a loop" while the tab still works, then the tab stops with an error. The event fires once per card launch;
+   * when the launch is unknown (0), once per ERR_SAME_MS.
    * @type {Map<string, Map<string, { run: number, at: number }>>}
    */
   const errFired = new Map();
-  /** Отдать card-error по карте id, если по этому её запуску ещё не отдавали. @param {string} k @param {string} id @param {number} run */
+  /** Delivers card-error for card id, if it was not yet delivered for this launch of the card. @param {string} k @param {string} id @param {number} run */
   const errOnce = (k, id, run) => {
     const m = errFired.get(k) || new Map();
     errFired.set(k, m);
@@ -375,9 +375,11 @@ function createHub(c) {
     m.set(id, { run, at: t });
     return true;
   };
-  /** С какого момента карта ждёт ответа и какие автоматизации по этому ожиданию уже запущены: ключ проекта → карта → запись. */
   const waitFile = path.join(store.commonRoot(c.dataDir), WAIT_FILE);
-  /** @type {Record<string, Record<string, { since: number, fired: string[], title: string }>>} */
+  /**
+   * Since when a card has been waiting for an answer and which automations were already started for that wait: project key to card to record.
+   * @type {Record<string, Record<string, { since: number, fired: string[], title: string }>>}
+   */
   let waits = {};
   try {
     const d = store.readJson(waitFile);
@@ -396,16 +398,16 @@ function createHub(c) {
     try { store.writeAtomic(waitFile, JSON.stringify(out, null, 2)); } catch (e) { log(`ожидание ответа карт не записано: ${e instanceof Error ? e.message : e}`); }
   };
 
-  /** Время правки файла — время события (как время строки журнала git): правка во время прогона — его. @param {string} f */
+  /** The file's edit time is the event time (like the time of a git journal line): an edit during a run belongs to that run. @param {string} f */
   const mtime = (f) => { try { return fs.statSync(f).mtimeMs; } catch { return now(); } };
   /** @param {any} d @param {string} f */
   const fileOf = (d, f) => (path.isAbsolute(f) ? f : path.join(d.root, f));
   const draft = (/** @type {any} */ t) => String((t.extra && t.extra.draft) || '').trim().toLowerCase() === 'да';
 
   /**
-   * Сравнить новое чтение доски с прошлым и разослать события. Карта, фаза или запись, чей файл сейчас не читается (пишется), —
-   * как в прошлый раз: иначе её закрытие после чтения показалось бы новой картой, а не сменой статуса.
-   * @param {string} k @param {{ project: string, snap: any }} b @param {any} d прочитанная доска (board.read)
+   * Compares a new board reading with the previous one and sends the events. A card, phase or note whose file cannot be read right now (it is being written)
+   * stays as it was last time: otherwise its closing after the read would look like a new card and not a status change.
+   * @param {string} k @param {{ project: string, snap: any }} b @param {any} d the board that was read (board.read)
    */
   const diff = (k, b, d) => {
     if (!d.exists) return;
@@ -415,7 +417,7 @@ function createHub(c) {
     const cards = new Map();
     if (prev) for (const [id, v] of prev.cards) if (bad.has(`${id}.md`)) cards.set(id, v);
     for (const t of d.cards) cards.set(t.id, { status: t.status, phase: t.phase, draft: draft(t), title: String(t.title || ''), file: fileOf(d, t.file) });
-    /** Карты фазы без черновиков: фаза → карты. @type {Map<string, { status: string, file: string }[]>} */
+    /** The cards of a phase without drafts: phase to cards. @type {Map<string, { status: string, file: string }[]>} */
     const byPhase = new Map();
     for (const t of cards.values()) if (t.phase && !t.draft) { const l = byPhase.get(t.phase); if (l) l.push(t); else byPhase.set(t.phase, [t]); }
     /** @type {Map<string, { status: string, all: boolean, title: string, file: string }>} */
@@ -429,13 +431,13 @@ function createHub(c) {
     const notes = new Set(prev ? [...prev.notes].filter((id) => bad.has(`${id}.md`)) : []);
     for (const x of d.decisions) notes.add(x.id);
     b.snap = { cards, phases, notes };
-    // Ожидание ответа: с первого взгляда на карту в «ждёт ответа»; вышла из него — забыть (новое ожидание — новый отсчёт и новый запуск).
+    // Waiting for an answer: counted from the first look at a card in the "waiting for an answer" status; when it leaves that status we forget it (a new wait is a new count and a new start).
     const w = waits[k] = waits[k] || {};
     let wch = false;
     for (const [id, t] of cards) if (t.status === 'ждёт ответа' && !t.draft && !w[id]) { w[id] = { since: now(), fired: [], title: t.title.slice(0, 200) }; wch = true; }
     for (const id of Object.keys(w)) { const t = cards.get(id); if (!t || t.status !== 'ждёт ответа' || t.draft) { delete w[id]; wch = true; } }
     if (wch) saveWaits();
-    if (!prev) return; // первое чтение — только запомнить
+    if (!prev) return; // the first reading only remembers
     /** @type {{ kind: string, at: number, detail: string }[]} */
     const evs = [];
     for (const [id, t] of cards) {
@@ -445,28 +447,28 @@ function createHub(c) {
     for (const [id, f] of phases) {
       const was = prev.phases.get(id);
       if (!was) continue;
-      // Время события — последняя правка карт фазы: stat только здесь, при переходе, а не на каждом чтении доски.
+      // The event time is the last edit of the phase's cards: stat is called only here, on the transition, and not on every board reading.
       if (!was.all && f.all) evs.push({ kind: 'phase-cards-done', at: Math.max(0, ...(byPhase.get(id) || []).map((t) => mtime(t.file))), detail: `${id} ${f.title}` });
       if (was.status !== 'готова' && f.status === 'готова') evs.push({ kind: 'phase-accepted', at: mtime(f.file), detail: `${id} ${f.title}` });
     }
     for (const x of d.decisions) {
       if (prev.notes.has(x.id) || x.type !== 'заметка' || x.cancelled) continue;
-      // Итог прогона заметкой (t1919, п. 11): шапка agent: kermach-auto <номер> — не событие ни для одной автоматизации, как коммит с меткой.
-      // Время файла тут не помогает, если прогон оборвался до итог.json (сбой замка): метка ловит и этот случай.
+      // A run result written as a note (t1919, item 11): the header agent: kermach-auto <number> is not an event for any automation, like a commit with the mark.
+      // The file time does not help here if the run was cut off before the result .json (a lock failure): the mark catches this case too.
       if (kindOf(String(x.agent || '')) === 'own') { log(`board-note в ${b.project} — итог прогона автоматизации (${String(x.agent).slice(0, 40)}), не событие: «${x.id} ${String(x.title || '').slice(0, 200)}»`); continue; }
       evs.push({ kind: 'board-note', at: mtime(fileOf(d, x.file)), detail: `${x.id} ${x.title}` });
     }
     if (!evs.length || !active()) return;
     const all = items();
     for (const e of evs) {
-      // Защита 1: правку доски сделал прогон автоматизации (карта закрыта, заметка заведена) — не событие ни для одной автоматизации.
+      // Protection 1: the board edit was made by an automation run (a card closed, a note created), so it is not an event for any automation.
       const own = ownAt(b.project, e.at, all, 0);
       if (own) { log(`${e.kind} в ${b.project} — правка доски во время прогона (${own}), не событие: «${e.detail.slice(0, 200)}»`); continue; }
       dispatch({ kind: e.kind, project: b.project, detail: e.detail.slice(0, 200) }, all);
     }
   };
 
-  /** Прочитать доску (прогрев, затем чтение по нему — как окно «Роадмапа») и сравнить. Чтение одно за раз; правка во время чтения — ещё круг. @param {string} k */
+  /** Reads the board (a warm-up, then a read on top of it, like the "Roadmap" window) and compares. One read at a time; an edit during a read means one more round. @param {string} k */
   const scan = (k) => {
     const b = boards.get(k);
     if (!b || b.closed) return Promise.resolve();
@@ -474,7 +476,7 @@ function createHub(c) {
     const run = (async () => {
       do {
         b.again = false;
-        try { await board.prime(b.project, { fresh: true }); } catch { /* read() прочитает сам */ }
+        try { await board.prime(b.project, { fresh: true }); } catch { /* read() will read it itself */ }
         if (b.closed) return;
         try { diff(k, b, board.read(b.project, { primed: true })); } catch (e) { log(`доска ${b.project}: ${e instanceof Error ? e.message : e}`); }
       } while (b.again && !b.closed);
@@ -484,8 +486,8 @@ function createHub(c) {
   };
 
   /**
-   * Какие доски слушать: проект из списка программы с папкой доски, у которого есть автоматизация с событием доски (своя или общая).
-   * Новой доске — слежение и первое чтение (только запомнить); доске, которую больше никто не слушает, — снять.
+   * Which boards to listen to: a project from the program's list that has a board folder and has an automation with a board event (its own or a shared one).
+   * A new board gets watching and a first reading (only remember); a board nobody listens to any more is released.
    * @param {import('./store').Item[]} [all]
    */
   const listen = (all = items()) => {
@@ -495,7 +497,7 @@ function createHub(c) {
     const want = new Map();
     if (hearers.length) for (const p of projects()) {
       if (!hearers.some((i) => !i.project || same(i.project, p))) continue;
-      // Мёртвый сетевой проект не опрашиваем (dir-alive, t1300): stat по нему держит главный поток.
+      // We do not poll a dead network project (dir-alive, t1300): a stat on it holds the main thread.
       try { if (!require('../../main/dir-alive').ok(p) || !fs.statSync(board.root(p)).isDirectory()) continue; } catch { continue; }
       want.set(bagKey(p), p);
     }
@@ -510,7 +512,7 @@ function createHub(c) {
     }
   };
 
-  /** Карты, ждущие ответа дольше waitHours: по одному запуску на ожидание для каждой автоматизации. */
+  /** Cards waiting for an answer longer than waitHours: one start per wait for each automation. */
   const pollWait = () => {
     if (!boards.size) return;
     /** @param {import('./store').Item[]} list */
@@ -526,10 +528,10 @@ function createHub(c) {
       return out;
     };
     if (!due(hearers).length) return;
-    // Срок вышел — список автоматизаций заново: выключенная минуту назад не запускается по старому списку.
+    // The time is up, so take the automation list anew: one switched off a minute ago must not start from the old list.
     const list = due(items());
-    // Карты одной автоматизации в одном проекте — один прогон со всеми (t2089): иначе вторую карту того же круга
-    // отказ «прогон уже идёт» терял бы навсегда.
+    // The cards of one automation in one project go as one run with all of them (t2089): otherwise the second card of the same round
+    // would be lost for good to the "a run is already going" refusal.
     /** @type {Map<string, { k: string, i: import('./store').Item, h: number, ids: string[] }>} */
     const groups = new Map();
     for (const x of list) {
@@ -544,8 +546,8 @@ function createHub(c) {
       const detail = g.ids.length > 1 ? `ждут ответа дольше ${g.h} ч: ${what}` : `${what} — ждёт ответа дольше ${g.h} ч`;
       const res = dispatch({ kind: 'card-waiting', project: b.project, detail }, [g.i], { quiet: (_id, why) => waitSkip.get(key) === why });
       const r = res.find((x) => x.id === g.i.id);
-      // fired — только после запуска (t2089). Занята, предел в час, счёт не записан — повторить на следующем круге;
-      // выключена или запуск упал — событие отдано, как раньше (иначе повтор каждый круг).
+      // fired is set only after the start (t2089). Busy, the hourly limit hit, or the count not written: retry on the next round;
+      // switched off or the start failed: the event counts as delivered, as before (otherwise it would repeat every round).
       if (r && (r.why === 'busy' || r.why === 'limit' || r.why === 'error')) { waitSkip.set(key, r.why); continue; }
       waitSkip.delete(key);
       for (const id of g.ids) w[id].fired.push(g.i.id);
@@ -553,10 +555,10 @@ function createHub(c) {
     }
     if (ch) saveWaits();
   };
-  /** Последний отказ pollWait по паре «доска + автоматизация»: тот же отказ на следующем круге в журнал не пишем. @type {Map<string, string>} */
+  /** The last pollWait refusal for a board and automation pair: the same refusal on the next round is not written to the journal. @type {Map<string, string>} */
   const waitSkip = new Map();
 
-  /** Новое положение «одна ошибка по кругу» в мешке «Роадмапа» (stallNote, err:…). Первый взгляд на проект — только запомнить. */
+  /** A new "one error in a loop" state in the "Roadmap" bag (stallNote, err:…). The first look at a project only remembers. */
   const pollStalls = () => {
     if (!boards.size) return;
     const st = (bag() || {}).stalls || {};
@@ -582,7 +584,7 @@ function createHub(c) {
     for (const e of evs) dispatch(e, all);
   };
 
-  /** Карта вкладки sid из запусков «Роадмапа» проекта: '' — вкладка не запуск карты. @param {string} project @param {string} sid */
+  /** The card of tab sid from the project's "Roadmap" launches: '' means the tab is not a card launch. @param {string} project @param {string} sid */
   const cardOfTab = (project, sid) => {
     const runs = (bag() || {}).runs || {};
     const mine = runs[bagKey(project)] || {};
@@ -591,8 +593,8 @@ function createHub(c) {
   };
 
   /**
-   * Вкладка встала с ошибкой (хук StopFailure): вкладка — запуск карты «Роадмапа» — событие card-error, одно на запуск карты (errOnce).
-   * Ответ — карта, по которой отдано событие, или ''. @param {string} project @param {string} sid
+   * A tab stopped with an error (the StopFailure hook): if the tab is a "Roadmap" card launch, the card-error event fires, once per card launch (errOnce).
+   * Returns the card for which the event was delivered, or ''. @param {string} project @param {string} sid
    */
   const tabError = (project, sid) => {
     const k = bagKey(project);
@@ -604,24 +606,24 @@ function createHub(c) {
     return id;
   };
 
-  /** Закрыть слежение за досками (выход программы, пробы). */
+  /** Stops watching the boards (the program exits, probes). */
   const close = () => { for (const b of boards.values()) { b.closed = true; b.close(); } boards.clear(); for (const s of folders.values()) unwatch(s); folders.clear(); };
 
-  // ——— Слежение за папкой (t1918, п. 8) ———
+  // ——— Watching a folder (t1918, item 8) ———
   const quietMs = c.folderQuietMs || FOLDER_QUIET_MS;
   const folderPollMs = c.folderPollMs === undefined ? FOLDER_POLL_MS : c.folderPollMs;
   /**
-   * Папки под слежением: номер автоматизации → состояние. key — путь, маска и режим: изменились — смотреть заново (первый взгляд только запоминает).
-   * seen — подпись каждого файла (размер и время правки; '' — имя известно с первого взгляда, подпись ещё не снята), pending — файлы,
-   * изменившиеся с прошлого прогона: when — когда слежение увидело последнее изменение (часы now), t — время файла для защиты «свои записи»,
-   * ok — проверен «не открыт на запись»; queue — готовые к прогону пути. watch — fs.watch папки: какие имена менялись (dirty), их stat — в первую
-   * очередь; ring — с какого места снимать подписи остальных по кругу (запасной путь, если fs.watch нет или он что-то пропустил).
+   * The folders being watched: automation number to state. key is the path, mask and mode: if they change, look anew (the first look only remembers).
+   * seen is the signature of each file (size and edit time; '' means the name is known from the first look and the signature is not taken yet), pending is the files
+   * changed since the last run: when is when the watcher saw the last change (the now clock), t is the file time for the "own writes" protection,
+   * ok means checked as "not open for writing"; queue is the paths ready for a run. watch is the fs.watch of the folder: which names changed (dirty), and their stat goes
+   * first; ring is the place from which to take the signatures of the rest in rotation (the fallback if fs.watch is missing or missed something).
    * @typedef {{ key: string, dir: string, mask: string, each: boolean, seen: Map<string, string> | null, pending: Map<string, { sig: string, when: number, t: number, ok: boolean }>,
    *   last: number, queue: { file: string, t: number }[], said: string, retry: number, over: boolean, dead: boolean, watch: fs.FSWatcher | null, dirty: Set<string>, ring: number }} FolderState
    * @type {Map<string, FolderState>}
    */
   const folders = new Map();
-  /** Слежение Windows за именами папки (ReadDirectoryChangesW): что менялось — stat в этот же взгляд. Не вышло — только круг. @param {FolderState} s */
+  /** Windows watching of the folder's names (ReadDirectoryChangesW): what changed gets a stat in the same look. If it fails, only the rotation remains. @param {FolderState} s */
   const watchDir = (s) => {
     try {
       const w = fs.watch(s.dir, { persistent: false }, (_ev, name) => { if (name) s.dirty.add(String(name)); });
@@ -633,22 +635,22 @@ function createHub(c) {
   const unwatch = (s) => { if (s.watch) try { s.watch.close(); } catch {} s.watch = null; };
   let folderListAt = 0;
   let folderPollAt = 0;
-  /** Папка child внутри папки parent или та же. @param {string} parent @param {string} child */
+  /** Folder child is inside folder parent, or is the same one. @param {string} parent @param {string} child */
   const inside = (parent, child) => {
     const r = path.relative(path.resolve(parent).toLowerCase(), path.resolve(child).toLowerCase());
     return r === '' || (!r.startsWith('..') && !path.isAbsolute(r));
   };
 
-  /** Какие автоматизации слушают папку: состояние новой — завести (первый взгляд только запоминает), ушедшей или изменённой — забыть. */
+  /** Which automations watch a folder: create the state of a new one (the first look only remembers), forget one that went away or changed. */
   const watchFolders = (all = items()) => {
     folderListAt = Date.now();
     const want = new Set();
     for (const i of all) {
       const f = /** @type {any} */ (i.cfg).events && /** @type {any} */ (i.cfg).events.folder;
       if (!f || typeof f.path !== 'string') continue;
-      // Неодобренное описание (t2087): создал или правил агент, изменено мимо окна — папку не смотрим до «да» человека. Выключенное человеком смотрим (t1918).
+      // An unapproved description (t2087): created or edited by an agent, or changed outside the window, so we do not watch the folder until the person says "yes". One the person switched off is still watched (t1918).
       if (i.agent) continue;
-      // Сетевая папка — только после отдельного красного «да» (t2087): взгляд на \\сервер отдаёт серверу данные входа Windows.
+      // A network folder only after a separate red "yes" (t2087): a look at \\server gives the server the Windows sign-in data.
       const nf = store.netFolderState(c.dataDir, i);
       if (nf && nf.code !== 'ok') continue;
       const each = f.each === true;
@@ -664,16 +666,16 @@ function createHub(c) {
   };
 
   /**
-   * Правка файла сделана прогоном (защита «свои записи не считаются»): время файла внутри прогона автоматизации, которая может писать в эту папку, —
-   * сама эта автоматизация, автоматизация со скриптом (скрипт пишет куда угодно), с папкой работы или прогонов вокруг этой папки,
-   * с правом «писать в проект», если папка внутри её проекта; любая автоматизация проекта — в папке его доски: итог прогона ложится туда заметкой (t1919).
-   * Окна прогонов читаются один раз; ответ — проверка по времени файла: чей прогон или ''.
+   * The file edit was made by a run (the protection "own writes do not count"): the file time falls inside a run of an automation that may write to this folder:
+   * the automation itself, an automation with a script (a script writes anywhere), one whose work folder or runs folder surrounds this folder,
+   * one with the "write to the project" permission if the folder is inside its project; any automation of the project, in the folder of its board: a run result lands there as a note (t1919).
+   * The run windows are read once; the result is a check by file time: whose run it is, or ''.
    * @param {string} id @param {string} dir @param {import('./store').Item[]} all @returns {(t: number) => string}
    */
   const ownFile = (id, dir, all) => {
     /** @type {{ a: number, b: number, who: string }[]} */
     const spans = [];
-    /** Папка доски проекта или '' (путь не полный — board.root отказывает). @param {string} p */
+    /** The project's board folder, or '' (an incomplete path is refused by board.root). @param {string} p */
     const boardDir = (p) => { try { return p ? board.root(p) : ''; } catch { return ''; } };
     for (const i of all) {
       const cfg = /** @type {any} */ (i.cfg);
@@ -692,20 +694,20 @@ function createHub(c) {
     return (t) => { const x = spans.find((s) => t >= s.a && t <= s.b); return x ? x.who : ''; };
   };
 
-  /** Файл ещё открыт на запись другой программой: открыть его на запись нельзя (EBUSY). Открытие ничего в файле не меняет. @param {string} f */
+  /** The file is still open for writing by another program: it cannot be opened for writing (EBUSY). Opening changes nothing in the file. @param {string} f */
   const writing = (f) => {
     let fd = -1;
     try { fd = fs.openSync(f, 'r+'); return false; } catch (e) { return /** @type {any} */ (e).code === 'EBUSY'; } finally { if (fd >= 0) try { fs.closeSync(fd); } catch {} }
   };
 
   /**
-   * Один взгляд на папку: новые и изменённые файлы — в pending; тихие дольше quietMs и не занятые записью — в очередь прогона.
-   * Главный поток: список имён — весь (5000 имён — около 10 мс), stat и пробное открытие — порциями по FOLDER_SLICE (около 55 и 70 мкс на файл,
-   * замер t1918): новые имена, имена из fs.watch, ждущие и круг по остальным. Пачка тысяч новых файлов снимается за несколько взглядов.
+   * One look at a folder: new and changed files go to pending; those quiet for longer than quietMs and not busy being written go to the run queue.
+   * The main thread: the whole name list (5000 names take about 10 ms), stat and a trial open in portions of FOLDER_SLICE (about 55 and 70 µs per file,
+   * measured in t1918): new names, names from fs.watch, the waiting ones, and a rotation over the rest. A batch of thousands of new files is processed over several looks.
    * @param {string} id @param {FolderState} s
    */
   const lookFolder = (id, s) => {
-    // Мёртвый сетевой путь не трогаем (dir-alive, t1300): stat по нему держит главный поток.
+    // We do not touch a dead network path (dir-alive, t1300): a stat on it holds the main thread.
     let ents;
     try {
       if (!require('../../main/dir-alive').ok(s.dir)) throw new Error('папка недоступна');
@@ -721,14 +723,14 @@ function createHub(c) {
     if (names.length > FOLDER_FILES_MAX && !s.over) log(`${id}: в папке ${s.dir} файлов ${names.length} — смотрю первые ${FOLDER_FILES_MAX}`);
     s.over = names.length > FOLDER_FILES_MAX;
     const list = names.slice(0, FOLDER_FILES_MAX);
-    // Первый взгляд — только запомнить имена; подписи снимет круг, изменением это не считается.
+    // The first look only remembers the names; the rotation takes the signatures and this does not count as a change.
     if (!s.seen) { s.seen = new Map(list.map((n) => [n, ''])); s.dirty.clear(); watchDir(s); return; }
     if (!s.watch) watchDir(s);
     const present = new Set(list);
-    for (const n of [...s.seen.keys()]) if (!present.has(n)) { s.seen.delete(n); s.pending.delete(n); } // удалён до прогона — не в список
+    for (const n of [...s.seen.keys()]) if (!present.has(n)) { s.seen.delete(n); s.pending.delete(n); } // deleted before the run, so it is not in the list
     const dirty = new Set([...s.dirty].filter((n) => present.has(n)));
     s.dirty.clear();
-    /** Чьи подписи снять в этот взгляд: новые имена (до FOLDER_SLICE, остальные — в следующий), из fs.watch, ждущие, круг по остальным. */
+    /** Whose signatures to take in this look: new names (up to FOLDER_SLICE, the rest in the next look), those from fs.watch, the waiting ones, and a rotation over the rest. */
     const want = new Set();
     let fresh = 0;
     for (const n of list) if (!s.seen.has(n) && fresh < FOLDER_SLICE) { want.add(n); fresh++; }
@@ -740,23 +742,23 @@ function createHub(c) {
     const t = now();
     for (const n of want) {
       let st;
-      try { st = fs.statSync(path.join(s.dir, n)); } catch { continue; } // удалён между списком и stat
+      try { st = fs.statSync(path.join(s.dir, n)); } catch { continue; } // deleted between the listing and stat
       const sig = `${st.size}|${st.mtimeMs}`;
       const was = s.seen.get(n);
       s.seen.set(n, sig);
       if (was === sig) continue;
-      // Имя с первого взгляда, подпись снята впервые — не изменение, если fs.watch о нём не сообщал.
+      // A name known from the first look whose signature is taken for the first time is not a change, unless fs.watch reported it.
       if (was === '' && !dirty.has(n)) continue;
-      // Время для «свои записи»: создание, правка или смена записи о файле (ctime: переименование и перенос внутри диска) — что позже.
-      // Переименованный прогоном файл сохраняет старые время правки и создания, а ctime сдвигается (проверено на NTFS, C: и D:, t1918).
+      // The time for "own writes": creation, edit, or a change of the file's record (ctime: a rename or a move within the disk), whichever is later.
+      // A file renamed by a run keeps its old edit and creation times while ctime moves (checked on NTFS, on C: and D:, t1918).
       s.pending.set(n, { sig, when: t, t: Math.max(st.mtimeMs, st.birthtimeMs || 0, st.ctimeMs || 0), ok: false });
       s.last = t;
     }
     if (!s.pending.size) return;
-    // Пачка — когда файлы перестали появляться и меняться quietMs; по одному — когда этот файл не менялся quietMs.
+    // A batch is ready when files have stopped appearing and changing for quietMs; in one-by-one mode, when this file has not changed for quietMs.
     const ready = [...s.pending].filter(([, p]) => t - (s.each ? p.when : s.last) >= quietMs);
     if (!ready.length) return;
-    // Не открыт ли на запись — порцией за взгляд; занятый ждёт дальше (у пачки — вся пачка).
+    // Whether it is open for writing: checked in a portion per look; a busy file keeps waiting (for a batch, the whole batch).
     let busy = false;
     let checked = 0;
     for (const [n, p] of ready) {
@@ -765,13 +767,13 @@ function createHub(c) {
       if (writing(path.join(s.dir, n))) { p.when = t; if (!s.each) s.last = t; busy = true; log(`${id}: ${n} ещё открыт на запись — жду`); } else p.ok = true;
     }
     const go = ready.filter(([, p]) => p.ok);
-    if (!s.each && (busy || go.length < ready.length)) return; // пачка уходит целиком, когда проверены все её файлы
+    if (!s.each && (busy || go.length < ready.length)) return; // a batch goes out whole, once all its files are checked
     if (!go.length) return;
-    // Свои записи отсеиваются здесь, один раз на файл: список автоматизаций и окна их прогонов читаются один раз за взгляд.
+    // Own writes are filtered out here, once per file: the automation list and their run windows are read once per look.
     const all = items();
     const own = ownFile(id, s.dir, all);
     const it = all.find((x) => x.id === id);
-    // Файл уже в очереди и снова изменился — встаёт в её конец (пути из одного readdir: сравнение строк, без resolve на каждую пару).
+    // A file already in the queue that changed again goes to its end (the paths come from one readdir: compare strings, no resolve for every pair).
     const queued = new Set(s.queue.map((q) => q.file));
     for (const [n, p] of go) {
       s.pending.delete(n);
@@ -784,8 +786,8 @@ function createHub(c) {
   };
 
   /**
-   * Запустить прогон по очереди папки: пачка — все файлы одним прогоном, по одному — первый файл. Прогон идёт или лимит в час — очередь ждёт
-   * (файлы не теряются); выключена — очередь сбрасывается. Пока прогон идёт или лимит не отпустил (retry), список автоматизаций не читается.
+   * Starts a run from a folder's queue: a batch is all files in one run, one by one is the first file. If a run is going or the hourly limit applies, the queue waits
+   * (files are not lost); if the automation is switched off, the queue is dropped. While a run is going or the limit has not released (retry), the automation list is not read.
    * @param {string} id @param {any} s
    */
   const fireFolder = (id, s) => {
@@ -799,9 +801,9 @@ function createHub(c) {
     const g = gate(i, 'folder');
     if (!g.ok) {
       if (g.why === 'off') { log(`${nameOf(i)}: ${g.text}; файлов в очереди ${keep.length} — сбросил`); s.queue = []; s.said = ''; return; }
-      // Лимит в час — следующая попытка через минуту, а не каждый круг.
+      // The hourly limit: the next attempt in a minute, not every round.
       if (g.why === 'limit') s.retry = t + 60000;
-      // Прогон идёт или лимит — ждать; строку в журнал — один раз на причину, а не каждый круг.
+      // A run is going or the limit applies: wait; write a journal line once per reason, not every round.
       const said = `${g.why}|${g.count}`;
       if (s.said !== said) log(`${nameOf(i)}: ${g.text}; файлов ждут в очереди ${keep.length}`);
       s.said = said;
@@ -814,7 +816,7 @@ function createHub(c) {
     const lf = path.join(runs, `folder-${now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.json`);
     try {
       fs.mkdirSync(runs, { recursive: true });
-      // Списки прошлых запусков, которые прогон не забрал (оборвался до чтения), — старше суток удалить.
+      // Delete the lists of earlier starts that a run never picked up (it was cut off before reading) when they are older than a day.
       for (const f of fs.readdirSync(runs)) if (/^folder-.*\.json$/.test(f)) try { if (Date.now() - fs.statSync(path.join(runs, f)).mtimeMs > 86400000) fs.unlinkSync(path.join(runs, f)); } catch {}
       store.writeAtomic(lf, JSON.stringify({ folder: s.dir, files: list }, null, 1));
     } catch (e) { log(`${nameOf(i)}: список файлов не записан (${e instanceof Error ? e.message : e}) — прогона нет`); return; }
@@ -825,7 +827,7 @@ function createHub(c) {
     catch (err) { log(`${nameOf(i)}: прогон не запущен: ${err instanceof Error ? err.message : err}`); }
   };
 
-  /** Круг по папкам: список слушающих — раз в LISTEN_MS, взгляд — раз в folderPollMs. */
+  /** A round over the folders: the list of watchers once per LISTEN_MS, a look once per folderPollMs. */
   const pollFolders = () => {
     if (Date.now() - folderListAt >= LISTEN_MS) watchFolders();
     if (!folders.size || Date.now() - folderPollAt < folderPollMs) return;
@@ -836,11 +838,11 @@ function createHub(c) {
     }
   };
 
-  /** Один круг слежения: git, цепочка, доски «Роадмапа» и папки. Ошибка — строка в журнал, слежение идёт дальше. */
+  /** One watching round: git, the chain, the "Roadmap" boards and the folders. An error becomes a journal line and the watching goes on. */
   const tick = () => {
     try { pollGit(); } catch (e) { log(`журналы git: ${e instanceof Error ? e.message : e}`); }
     try { pollChain(); } catch (e) { log(`итоги прогонов: ${e instanceof Error ? e.message : e}`); }
-    // Список автоматизаций читает файлы: доски и папки пересматриваются по одному чтению.
+    // Building the automation list reads files: the boards and the folders are reviewed from a single read.
     if (Date.now() - listenAt >= LISTEN_MS) {
       let all = /** @type {import('./store').Item[] | null} */ (null);
       try { all = items(); listen(all); } catch (e) { log(`доски «Роадмапа»: ${e instanceof Error ? e.message : e}`); }
@@ -851,7 +853,7 @@ function createHub(c) {
     try { pollFolders(); } catch (e) { log(`папки: ${e instanceof Error ? e.message : e}`); }
   };
 
-  /** Вкладка: ход закончен или ждёт ответа. @param {{ kind: string, project: string, detail: string }} ev */
+  /** A tab: the turn is finished or waiting for an answer. @param {{ kind: string, project: string, detail: string }} ev */
   const tab = (ev) => { try { dispatch(ev); } catch (e) { log(`вкладка: ${e instanceof Error ? e.message : e}`); } };
 
   return { tick, tab, tabError, dispatch, ownCommit, ownAt, heads, lasts, listen, scan, boards, waits: () => waits, cardOfTab, close, folders, watchFolders, pollFolders, ownFile };
@@ -861,12 +863,12 @@ function createHub(c) {
 let hub = null;
 /** @type {ReturnType<typeof setInterval> | null} */
 let timer = null;
-/** Клиенты, к которым уже подключено. @type {WeakSet<object>} */
+/** The clients that are already connected. @type {WeakSet<object>} */
 const attached = new WeakSet();
 
 /**
- * Запустить слежение (один раз на процесс) и подключить события вкладок демона этого клиента. Звать на каждого нового клиента (t125).
- * Плагин «Автоматизации» выключен в «Настройках» — событий нет: проверяется на каждое событие.
+ * Starts the watching (once per process) and connects the daemon tab events of this client. Call it for every new client (t125).
+ * If the "Automations" plugin is switched off in "Settings" there are no events: this is checked on every event.
  * @param {{ on: (ev: string, cb: (m: any) => void) => void, request: (cmd: string, a?: any) => Promise<any> } | null} client
  * @param {{ dataDir: string, log: (m: string) => void, launch?: (id: string, tr: import('./run').Trigger) => void, now?: () => number,
  *   projects?: () => string[], pollMs?: number, pauseMs?: number, pluginOn?: () => boolean }} c
@@ -876,7 +878,7 @@ function attach(client, c) {
   if (!hub) {
     hub = createHub({ ...c, pluginOn: on });
     const h = hub;
-    h.tick(); // первый круг — только запомнить
+    h.tick(); // the first round only remembers
     timer = setInterval(() => { if (on()) h.tick(); }, c.pollMs || POLL_MS);
     if (timer.unref) timer.unref();
   }
@@ -884,11 +886,11 @@ function attach(client, c) {
   attached.add(client);
   const h = hub;
   const pause = c.pauseMs || PAUSE_MS;
-  /** Ждущие «закончил» по вкладке. @type {Map<string, ReturnType<typeof setTimeout>>} */
+  /** The pending "finished" timers per tab. @type {Map<string, ReturnType<typeof setTimeout>>} */
   const timers = new Map();
-  /** Вкладки, по которым событие этого хода уже отдано: новое «работает» снимает отметку. @type {Set<string>} */
+  /** Tabs for which this turn's event was already delivered: a new "working" clears the mark. @type {Set<string>} */
   const fired = new Set();
-  /** Вкладки запуска карты, чья ошибка уже отдана событием card-error (t1917): новое «работает» снимает отметку. @type {Set<string>} */
+  /** Card launch tabs whose error was already delivered as a card-error event (t1917): a new "working" clears the mark. @type {Set<string>} */
   const failed = new Set();
   const cancel = (/** @type {string} */ sid) => { const t = timers.get(sid); if (t) { clearTimeout(t); timers.delete(sid); } };
   /** @param {string} sid @param {'done' | 'waiting'} st */
@@ -897,13 +899,13 @@ function attach(client, c) {
     if (fired.has(sid) || !on()) return;
     let s = null;
     try { const r = await client.request('list'); s = (r.sessions || []).find((/** @type {any} */ x) => x.sid === sid); } catch { return; }
-    // Прогрев кеша (t1795) — не работа агента; без проекта — некому.
+    // A cache warm-up (t1795) is not the agent's work; without a project there is nobody to tell.
     if (!s || !s.project || (s.meta && s.meta.warm === '1')) return;
     fired.add(sid);
     const kind = st === 'waiting' || (s.reply && s.reply.ask) ? 'tab-waiting' : 'tab-done';
     h.tab({ kind, project: String(s.project), detail: `${sid} ${String(s.title || '').slice(0, 100)}` });
   };
-  /** Вкладка встала с ошибкой (хук StopFailure): вкладка — запуск карты «Роадмапа» — событие card-error (t1917). @param {string} sid */
+  /** A tab stopped with an error (the StopFailure hook): if it is a "Roadmap" card launch, the card-error event (t1917). @param {string} sid */
   const fail = async (sid) => {
     if (failed.has(sid) || !on()) return;
     let s = null;
@@ -924,7 +926,7 @@ function attach(client, c) {
   return hub;
 }
 
-/** Остановить слежение (выход программы и пробы). */
+/** Stops the watching (the program exits, probes). */
 function stop() {
   if (timer) clearInterval(timer);
   if (hub) hub.close();

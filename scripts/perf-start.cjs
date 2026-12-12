@@ -1,5 +1,5 @@
 // A measurement, not a check (plan 03 S9): how long a daemon takes from the start of its process to the line
-// «слушаю …» in its journal. Several daemon files are run in turn; the order is reversed every round, so that no file
+// the "listening" line in its journal. Several daemon files are run in turn; the order is reversed every round, so that no file
 // is always first. The first round warms the disk cache and is dropped.
 //
 //   node scripts/perf-start.cjs [--runtime node|electron] [--rounds 12] label=file [label=file ...]

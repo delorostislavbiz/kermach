@@ -1,42 +1,42 @@
 // @ts-check
-// Список файлов проекта (t838, черновик общего модуля src\main\project-files.js): его берут плагин «Файлы» (tree.js) и карта кода «Роадмапа».
-// Без Electron и без worker_threads: о брошенном чтении папки сообщает колбэк onLate, а не parentPort — его подставляет tree.js.
-// В git-папке — git ls-files без игнорируемых .gitignore, иначе обход; node_modules, .git и ссылки на папки пропущены.
-// Учтён ли .gitignore — поле результата gitignore, причина «нет» — noIgnore. Обход без git читает .gitignore сам (t853): корневой и вложенные.
-// Папки нет — поле missing (t854), а не молча пустой список.
+// The project's file list (t838, a draft of the shared module src\main\project-files.js): it is used by the Files plugin (tree.js) and the Roadmap plugin's code map.
+// No Electron and no worker_threads: an abandoned folder read is reported by the onLate callback and not by parentPort, which tree.js supplies.
+// In a git folder, git ls-files without what .gitignore ignores, otherwise a walk; node_modules, .git and links to folders are skipped.
+// Whether .gitignore was taken into account is the result field gitignore, and the reason for "no" is noIgnore. A walk without git reads .gitignore itself (t853): the root one and the nested ones.
+// If the folder does not exist, the field missing (t854) is set, and not a silently empty list.
 const fs = require('fs');
 const path = require('path');
 const { execTree } = require('./exec-worker');
 
-/** Сколько ждать список файлов от git; дольше — обход папки. */
+/** How long to wait for the file list from git; longer, and we walk the folder. */
 const GIT_MS = 10000;
-/** Папки, в которые поиск не заходит: тысячи чужих файлов, искать в них нечего. В дереве node_modules виден, .git — нет. */
+/** Folders the search does not enter: thousands of foreign files with nothing to look for. node_modules is visible in the tree, .git is not. */
 const SKIP = new Set(['node_modules', '.git']);
 /**
- * Жёсткие пределы обхода (t454): какую бы папку ни открыли проектом — корень диска, большую папку без git, — дальше не читаем.
- * Не настройка: 11.10 широкий поиск прочитал весь D:, дошёл до испорченного файла, и ноутбук завис. Объект, а не константы, — проба ставит пределы меньше.
- * walkMax — записей обхода папки без git: замер 21.10 (t1195, spikes\t1195-files\walk-out.txt) на D:\TERMINALUS с чтением .gitignore — 91 тыс. записей за 2,8–5,7 с,
- *   50 тыс. — около 1,8 с чтения каталогов.
- * gitMax — записей из git ls-files (t1195, d189): список от git раньше не ограничивался, а за ним идёт lstat по всем папкам. На D:\TERMINALUS git отдаёт 80 тыс.
- *   (12,9 тыс. отслеживаемых и много неотслеживаемых проб); 300 тыс. — с запасом в разы, дальше список неполный (cut 'max').
- * walkMs — время обхода, запасной предел для сетевой или зависающей папки: диск занят не дольше минуты. Нагрузку держит walkMax; холодный диск HDD
- *   на 50 тыс. записей может идти десятки секунд, поэтому не меньше.
- * dirMs — чтение одной папки при обходе (t466 д): readdir не прерывается, и walkMs между папками его не ловит. Здоровая папка читается
- *   за миллисекунды, и на холодном HDD — меньше секунды; 10 с — как GIT_MS: папка не отвечает (сетевая, зависший диск), обход останавливается.
- * Пределы чтения текста (textBytes, textIdleMs) — у поиска «Файлов», tree.js дописывает их в этот же объект.
+ * Hard walk limits (t454): whatever folder is opened as a project, a disk root or a big folder without git, we read no further.
+ * Not a setting: on 11.10 a wide search read all of D:, reached a corrupted file, and the laptop hung. An object and not constants, because a probe sets smaller limits.
+ * walkMax is the number of walk entries for a folder without git: a measurement of 21.10 (t1195, spikes\t1195-files\walk-out.txt) on D:\TERMINALUS with .gitignore reading gave 91 thousand entries in 2.8-5.7 s,
+ *   and 50 thousand took about 1.8 s of directory reads.
+ * gitMax is the number of entries from git ls-files (t1195, d189): the list from git used to be unlimited, and an lstat of all folders follows it. On D:\TERMINALUS git gives 80 thousand
+ *   (12.9 thousand tracked and many untracked probes); 300 thousand is a margin of several times, and beyond it the list is incomplete (cut 'max').
+ * walkMs is the walk time, a fallback limit for a network or hanging folder: the disk is busy for no more than a minute. The load is held by walkMax; a cold HDD
+ *   may take tens of seconds for 50 thousand entries, so it is not less.
+ * dirMs is the read of one folder during a walk (t466 d): readdir cannot be interrupted, and walkMs does not catch it between folders. A healthy folder is read
+ *   in milliseconds, and on a cold HDD in under a second; 10 s is the same as GIT_MS: the folder does not answer (a network folder, a hung disk), and the walk stops.
+ * The text-reading limits (textBytes, textIdleMs) belong to the Files search, and tree.js adds them to this same object.
  */
 const LIMITS = { walkMax: 50000, gitMax: 300000, walkMs: 60000, dirMs: 10000 };
 
-/** Сколько «*» в одном имени правила .gitignore (t870 а): «*a*a*a» на имени в 255 знаков — 25 мс, четыре пары — секунда, пять — 38 с. */
+/** How many "*" in one name of a .gitignore rule (t870 a): "*a*a*a" on a 255-character name takes 25 ms, four pairs a second, five 38 s. */
 const MAX_STARS = 3;
-/** Сколько читать из одного .gitignore (t853): правил на столько не бывает, дальше — не правила, хвост не читаем. */
+/** How much to read from one .gitignore (t853): there are no rules this many, anything beyond is not rules, and we do not read the tail. */
 const IGNORE_BYTES = 256 * 1024;
 
-/** Ответ within: чтение не ответило за срок (t870). */
+/** The within answer: the read did not answer in time (t870). */
 const HUNG = Symbol('hung');
 /**
- * Ответ чтения за ms или HUNG (t870). Срок не отменяет само чтение: оно держит поток пула libuv, пока не вернётся. Поэтому тот, кто получил HUNG,
- * дальше не читает, а ждёт p — как readdir в walk (pending, onLate). По умолчанию срок — LIMITS.dirMs: одна операция с файлом, как одна папка.
+ * The read's answer within ms, or HUNG (t870). The timeout does not cancel the read itself: it holds a libuv pool thread until it returns. So whoever got HUNG
+ * does not read further but waits for p, like readdir in walk (pending, onLate). By default the timeout is LIMITS.dirMs: one file operation, like one folder.
  * @template T @param {Promise<T>} p @param {number} [ms] @returns {Promise<T | typeof HUNG>}
  */
 async function within(p, ms = LIMITS.dirMs) {
@@ -45,7 +45,7 @@ async function within(p, ms = LIMITS.dirMs) {
   try { return await Promise.race([p, new Promise((r) => { t = setTimeout(() => r(HUNG), ms); })]); } finally { clearTimeout(t); }
 }
 /**
- * Ошибка «чтение зависло» (t870): поле hung — промис, который решится, когда брошенное чтение вернётся. Раньше него эту папку снова не читать.
+ * The "read hung" error (t870): the field hung is a promise that settles when the abandoned read returns. Until then, this folder must not be read again.
  * @param {string} what @param {Promise<unknown>} p
  */
 function hungError(what, p) {
@@ -53,13 +53,13 @@ function hungError(what, p) {
 }
 
 /**
- * Строка .gitignore → правило (t853). Как у git: «#» — комментарий, «!» — вернуть, «\» перед «#» и «!» — сам знак; пробелы в конце срезаются;
- * «/» в конце — только папки; «/» в начале или середине — путь от папки этого .gitignore, иначе имя на любой глубине;
- * «*», «?», «[...]» — внутри одного имени, «**» целым сегментом — любое число папок. Регистр на Windows не важен — как у git (core.ignorecase).
- * Правило без «/» сверяется только с последним именем пути (name), остальные — с путём от папки .gitignore.
- * «*» подряд — одна «*»; больше MAX_STARS «*» в одном имени — правило неверное, бросает ошибку (t870 а).
+ * A .gitignore line becomes a rule (t853). As in git: "#" is a comment, "!" re-includes, "\" before "#" and "!" is the character itself; trailing spaces are cut;
+ * a trailing "/" means folders only; a "/" at the start or middle means a path from this .gitignore's folder, otherwise a name at any depth;
+ * "*", "?", "[...]" work inside one name, and "**" as a whole segment means any number of folders. Case does not matter on Windows, as in git (core.ignorecase).
+ * A rule without "/" is matched only against the last name of the path (name), the others against the path from the .gitignore folder.
+ * Consecutive "*" count as one; more than MAX_STARS "*" in one name is an invalid rule and throws an error (t870 a).
  * @param {string} line
- * @returns {{ re: RegExp, neg: boolean, dir: boolean, name: boolean } | null} null — пустая строка или комментарий
+ * @returns {{ re: RegExp, neg: boolean, dir: boolean, name: boolean } | null} null means an empty line or a comment
  */
 function ignoreRule(line) {
   let s = line.replace(/\r$/, '').replace(/(?<!\\)[ \t]+$/, '');
@@ -77,11 +77,11 @@ function ignoreRule(line) {
   for (let i = 0; i < s.length; i++) {
     const c = s[i];
     if (c === '*' && s[i + 1] === '*' && (i === 0 || s[i - 1] === '/') && (i + 2 === s.length || s[i + 2] === '/')) {
-      // «**» в конце — всё внутри папки; в начале и середине («**/», «/**/») — ноль или больше папок.
+      // "**" at the end means everything inside the folder; at the start or middle ("**/", "/**/") it means zero or more folders.
       if (i + 2 === s.length) { re += '.*'; i += 1; } else { re += '(?:.*/)?'; i += 2; stars = 0; }
     } else if (c === '*') {
-      // Каждая «*» — свой [^/]*, и RegExp перебирает их сочетания синхронно (t870 а): 8 «*» подряд на имени в 40 знаков — 4,5 с,
-      // «*a*a*a*a» на имени в 200 — 1 с, пять пар — 38 с. Подряд — одна «*»; больше MAX_STARS в имени — правило неверное.
+      // Each "*" is its own [^/]*, and RegExp tries their combinations synchronously (t870 a): 8 consecutive "*" on a 40-character name take 4.5 s,
+      // "*a*a*a*a" on a 200-character name takes 1 s, and five pairs take 38 s. Consecutive ones count as one "*"; more than MAX_STARS in a name is an invalid rule.
       while (s[i + 1] === '*') i++;
       if (++stars > MAX_STARS) throw new Error(`больше ${MAX_STARS} «*» в одном имени: ${line}`);
       re += '[^/]*';
@@ -96,13 +96,13 @@ function ignoreRule(line) {
     } else if (c === '\\') re += esc(s[++i] || '');
     else re += esc(c);
   }
-  // Без «/» — только последнее имя пути: приставка «(?:.*/)?» умножала перебор «*» на число папок в пути.
+  // Without "/" only the last name of the path is matched: the prefix "(?:.*/)?" multiplied the "*" search by the number of folders in the path.
   return { re: new RegExp(`^${re}$`, process.platform === 'win32' ? 'i' : ''), neg, dir, name: !anchored };
 }
 
 /**
- * Правила одного .gitignore; не прочитался — null. Неверная строка (например, «[z-a]» — ошибка RegExp) пропускается одна (t871):
- * раньше ошибка одной строки выбрасывала весь файл, а итог всё равно говорил «.gitignore учтён».
+ * The rules of one .gitignore; null if it could not be read. An invalid line (for example "[z-a]", a RegExp error) is skipped alone (t871):
+ * before, an error in one line threw away the whole file, while the result still said ".gitignore taken into account".
  * @param {string} file
  */
 async function readIgnore(file) {
@@ -115,15 +115,15 @@ async function readIgnore(file) {
     /** @type {{ re: RegExp, neg: boolean, dir: boolean, name: boolean }[]} */
     const out = [];
     for (const line of b.toString('utf8', 0, bytesRead).split('\n')) {
-      try { const r = ignoreRule(line); if (r) out.push(r); } catch { /* неверное правило — только оно не действует */ }
+      try { const r = ignoreRule(line); if (r) out.push(r); } catch { /* an invalid rule: only it has no effect */ }
     }
     return out;
   } catch { return null; } finally { if (fh) await fh.close().catch(() => {}); }
 }
 
 /**
- * Игнорирует ли .gitignore путь rel («/», от папки проекта). Наборы — от папки проекта вглубь; последнее совпавшее правило решает, как у git:
- * правило вложенного .gitignore сильнее корневого. Файл в игнорируемой папке вернуть нельзя — обход в такую папку просто не заходит.
+ * Whether .gitignore ignores the path rel ("/", from the project folder). The sets go from the project folder inward; the last matching rule decides, as in git:
+ * a nested .gitignore's rule beats the root one. A file in an ignored folder cannot be re-included, since the walk simply does not enter such a folder.
  * @param {{ base: string, rules: { re: RegExp, neg: boolean, dir: boolean, name: boolean }[] }[]} sets @param {string} rel @param {boolean} isDir
  */
 function ignoredBy(sets, rel, isDir) {
@@ -137,21 +137,21 @@ function ignoredBy(sets, rel, isDir) {
 }
 
 /**
- * Обход папки проекта в ширину: каждую запись отдаёт visit. Папки SKIP и ссылки не раскрываются, ссылки на файлы не отдаются.
- * Останавливается, когда stop() вернул true (окно закрыто), и на пределе LIMITS.walkMax записей или LIMITS.walkMs.
- * Папка, которая не прочиталась за LIMITS.dirMs (и не дольше остатка walkMs), — обход останавливается с cut 'time' и hung — эта папка.
- * o.ignore (t853) — читать .gitignore по пути: игнорируемое не отдаётся, в игнорируемые папки обход не заходит.
+ * A breadth-first walk of the project folder: visit receives each entry. SKIP folders and links are not expanded, and links to files are not given out.
+ * It stops when stop() returned true (the window closed), and at the limit of LIMITS.walkMax entries or LIMITS.walkMs.
+ * If a folder was not read within LIMITS.dirMs (and no longer than the rest of walkMs), the walk stops with cut 'time' and hung is that folder.
+ * o.ignore (t853) means reading .gitignore along the path: what is ignored is not given out, and the walk does not enter ignored folders.
  * @param {string} root
  * @param {(rel: string, name: string, isDir: boolean) => Promise<void> | void} visit
  * @param {() => boolean} stop
- * @param {() => void} [onLate] брошенное по сроку чтение папки вернулось (tree.js сообщает главному процессу)
+ * @param {() => void} [onLate] the folder read abandoned by timeout has returned (tree.js reports to the main process)
  * @param {{ ignore?: boolean }} [o]
  * @returns {Promise<{ seen: number, cut: 'max' | 'time' | null, hung: string | null, pending: boolean, missing: boolean, ignoreFiles: number, ignored: number }>}
- *   сколько записей просмотрено; cut — на каком пределе остановлен, а записи ещё были; hung — папка, которая не ответила (от папки проекта, '' — она сама);
- *   missing — папки проекта нет или это не папка (t854); ignoreFiles — сколько .gitignore прочитано, ignored — сколько записей они убрали
+ *   how many entries were seen; cut is the limit at which it stopped while entries remained; hung is the folder that did not answer (relative to the project folder, '' means the project folder itself);
+ *   missing means the project folder does not exist or is not a folder (t854); ignoreFiles is how many .gitignore files were read, and ignored is how many entries they removed
  */
 async function walk(root, visit, stop, onLate = () => {}, o = {}) {
-  // Сроки обхода — по performance.now (t492): Date.now сдвигается вместе с часами системы.
+  // The walk timeouts use performance.now (t492): Date.now shifts together with the system clock.
   const t0 = performance.now();
   let seen = 0;
   /** @type {'max' | 'time' | null} */
@@ -162,7 +162,7 @@ async function walk(root, visit, stop, onLate = () => {}, o = {}) {
   let missing = false;
   let ignoreFiles = 0;
   let ignored = 0;
-  /** Очередь папок; sets — правила .gitignore, которые действуют в папке (от корня вглубь). @type {{ rel: string, sets: Parameters<typeof ignoredBy>[0] }[]} */
+  /** The folder queue; sets are the .gitignore rules that apply in the folder (from the root inward). @type {{ rel: string, sets: Parameters<typeof ignoredBy>[0] }[]} */
   const queue = [{ rel: '', sets: [] }];
   while (queue.length && !stop() && !cut) {
     if (seen >= LIMITS.walkMax) { cut = 'max'; break; }
@@ -177,22 +177,22 @@ async function walk(root, visit, stop, onLate = () => {}, o = {}) {
     try {
       ents = await Promise.race([rd, new Promise((r) => { late = setTimeout(() => r(null), wait); })]);
     } catch (e) {
-      // Папку проекта не прочитать, потому что её нет (t854): без этого список молча пустой, как у пустой папки.
+      // The project folder cannot be read because it does not exist (t854): without this the list would be silently empty, like that of an empty folder.
       if (!rel && ['ENOENT', 'ENOTDIR'].includes(/** @type {any} */ (e).code)) missing = true;
       continue;
     } finally { clearTimeout(late); }
     if (!ents) {
-      // Ждали меньше dirMs — кончился весь срок обхода, а не эта папка зависла.
+      // We waited less than dirMs, so the whole walk time ran out and this folder did not hang.
       cut = 'time'; hung = wait >= LIMITS.dirMs ? rel : null; pending = true;
-      // Брошенное ожидание не прерывает само чтение: оно держит поток пула libuv, общего с главным процессом (4 потока).
-      // Вернулось — сказать главному процессу: до этого он держит поток живым и новый обход этой папки не начинает (t463).
+      // An abandoned wait does not interrupt the read itself: it holds a thread of the libuv pool shared with the main process (4 threads).
+      // When it returns, tell the main process: until then it keeps the thread alive and does not start a new walk of this folder (t463).
       rd.then(onLate, onLate);
       break;
     }
     const slash = path.sep === '/' ? rel : rel.split(path.sep).join('/');
     let sets = up;
     if (o.ignore && ents.some((e) => e.name === '.gitignore' && e.isFile())) {
-      // Срок — как у чтения папки (t870): зависший .gitignore (сетевой диск) держал обход мимо dirMs и walkMs. Завис — та же остановка, что у папки.
+      // The timeout is as for a folder read (t870): a hung .gitignore (a network disk) held the walk past dirMs and walkMs. If it hangs, the stop is the same as for a folder.
       const ri = readIgnore(path.join(root, rel, '.gitignore'));
       const rules = await within(ri, Math.max(0, Math.min(LIMITS.dirMs, LIMITS.walkMs - (performance.now() - t0))));
       if (rules === HUNG) { cut = 'time'; hung = rel; pending = true; ri.then(onLate, onLate); break; }
@@ -217,15 +217,15 @@ async function walk(root, visit, stop, onLate = () => {}, o = {}) {
 }
 
 /**
- * Файлы git-папки без игнорируемых (.gitignore): git ls-files — отслеживаемые и новые. Так ищет и Орка (ripgrep тоже читает .gitignore).
- * Замер 21.10: в папке D:\TERMINALUS обход видит 91 тыс. записей, git — 80 тыс. за 1,3–1,5 с (из них 12,9 тыс. отслеживаемых).
+ * The files of a git folder without the ignored ones (.gitignore): git ls-files gives tracked and new files. Orca searches the same way (ripgrep also reads .gitignore).
+ * A measurement of 21.10: in the folder D:\TERMINALUS a walk sees 91 thousand entries, and git 80 thousand in 1.3-1.5 s (12.9 thousand of them tracked).
  * @param {string} root
- * @returns {Promise<{ out: string } | { why: 'notRepo' | 'noGit' | 'timeout' | 'error' }>} out — пути через нулевой байт, разделитель «/»;
- *   why — почему списка нет: папка не в git, git не найден, не ответил за GIT_MS, упал
+ * @returns {Promise<{ out: string } | { why: 'notRepo' | 'noGit' | 'timeout' | 'error' }>} out is the paths separated by a zero byte, with "/" as the path separator;
+ *   why is the reason there is no list: the folder is not in git, git was not found, did not answer within GIT_MS, or crashed
  */
 function gitFiles(root) {
-  // -x node_modules: неотслеживаемый node_modules без .gitignore git иначе обходит целиком (проба t454: 5050 путей вместо 50), а мы потом выбрасываем.
-  // С -x git в такую папку не заходит. Отслеживаемые файлы под ней (в индексе) -x не убирает — их отсекает entriesOf.
+  // -x node_modules: an untracked node_modules without .gitignore is otherwise walked by git entirely (probe t454: 5050 paths instead of 50), and then we throw it away.
+  // With -x git does not enter such a folder. Tracked files under it (in the index) are not removed by -x; entriesOf cuts them off.
   const skip = [...SKIP].flatMap((s) => ['-x', s]);
   return new Promise((resolve) => {
     execTree('git', ['--no-optional-locks', '-C', root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard', ...skip],
@@ -239,32 +239,32 @@ function gitFiles(root) {
   });
 }
 
-/** Отдать цикл событий: разбор списка в десятки тысяч путей не должен держать главный процесс подолгу. */
+/** Yield the event loop: parsing a list of tens of thousands of paths must not hold the main process for long. */
 const breathe = () => new Promise((r) => setImmediate(r));
 
 /**
- * Файлы и папки проекта. В git-папке — по git ls-files (папки — из путей файлов), иначе — обход без SKIP.
+ * The project's files and folders. In a git folder, from git ls-files (folders come from the file paths), otherwise a walk without SKIP.
  * @param {string} root
- * @param {() => boolean} [cancelled] поток остановлен (окно закрыто) — обход прекращается
- * @param {{ onLate?: () => void }} [o] onLate — как у walk
+ * @param {() => boolean} [cancelled] the thread was stopped (the window closed), and the walk ends
+ * @param {{ onLate?: () => void }} [o] onLate is as for walk
  * @returns {Promise<{ entries: { rel: string, dir: boolean }[], git: boolean, gitignore: boolean, noIgnore?: 'notRepo' | 'noGit' | 'timeout' | 'error' | 'empty',
  *   missing?: boolean, ignored?: number, cut?: 'max' | 'time' | null, seen?: number, hung?: string | null, pending?: boolean, stages: Record<string, number> }>}
- *   gitignore — список учёл .gitignore: от git или обход прочитал хоть один .gitignore (t853); noIgnore — почему нет
- *   (empty — git ответил пустым списком: папка в чужом .gitignore или пустой репозиторий); missing — папки проекта нет (t854); ignored — сколько записей убрал .gitignore при обходе;
- *   cut — обход остановлен на пределе, список неполный; hung — папка, которая не ответила за LIMITS.dirMs;
- *   pending — брошенное чтение ещё не вернулось (придёт onLate)
+ *   gitignore means the list took .gitignore into account: from git, or the walk read at least one .gitignore (t853); noIgnore is why not
+ *   (empty means git answered with an empty list: the folder is in someone else's .gitignore, or an empty repository); missing means the project folder does not exist (t854); ignored is how many entries .gitignore removed during the walk;
+ *   cut means the walk stopped at a limit and the list is incomplete; hung is the folder that did not answer within LIMITS.dirMs;
+ *   pending means an abandoned read has not returned yet (onLate will come)
  */
 async function entriesOf(root, cancelled = () => false, o = {}) {
-  // Этапы списка (t585): git ls-files, разбор путей, lstat папок (поиск ссылок); без git — обход.
+  // The list stages (t585): git ls-files, path parsing, lstat of folders (looking for links); without git, a walk.
   let t = performance.now();
   const lap = () => { const n = performance.now(); const d = Math.round(n - t); t = n; return d; };
   const g = await gitFiles(root);
   const stages = { git: lap(), parse: 0, links: 0, walk: 0 };
   const all = 'out' in g ? g.out.split('\0') : [];
-  // Предел записей от git (t1195, d189): остальное отбрасывается, список помечается неполным (cut 'max').
+  // The limit of entries from git (t1195, d189): the rest is dropped, and the list is marked incomplete (cut 'max').
   const capped = all.length > LIMITS.gitMax;
   if (capped) all.length = LIMITS.gitMax;
-  // Пустой список — папка проекта внутри чужого репозитория и вписана в его .gitignore (или пустой репозиторий): тогда обход.
+  // An empty list means the project folder is inside someone else's repository and is listed in its .gitignore (or an empty repository): then a walk.
   if (all.some(Boolean)) {
     /** @type {string[]} */
     let files = [];
@@ -273,22 +273,22 @@ async function entriesOf(root, cancelled = () => false, o = {}) {
     for (let i = 0; i < all.length; i++) {
       if (i % 4000 === 3999) await breathe();
       const f = path.sep === '/' ? all[i] : all[i].replace(/\//g, path.sep);
-      // Повторы (конфликт слияния) — один раз. node_modules, не вписанный в .gitignore, git отдаёт как новые файлы — пропускаем, как и обход.
+      // Duplicates (a merge conflict) go once. A node_modules not listed in .gitignore is given by git as new files, and we skip it, like the walk does.
       if (!f || seen.has(f) || f.split(path.sep).some((x) => SKIP.has(x))) continue;
       seen.add(f);
       files.push(f);
       for (let d = path.dirname(f); d !== '.' && !dirs.has(d); d = path.dirname(d)) dirs.add(d);
     }
-    // Папка-ссылка (junction, symlink): git на Windows перечисляет файлы за ней как новые (проверено: jump\s.txt из папки снаружи).
-    // Такие папки и всё под ними выкидываем, как и обход. Папок в списке в разы меньше, чем файлов, — lstat по ним дёшев.
-    // Ссылку на файл git перечисляет тоже; её отсекает тот, кто файл читает (lstat перед чтением): lstat по каждому файлу здесь — лишний проход по диску.
+    // A link folder (junction, symlink): on Windows git lists the files behind it as new (checked: jump\s.txt from a folder outside).
+    // We throw out such folders and everything under them, like the walk does. There are several times fewer folders in the list than files, so lstat on them is cheap.
+    // A link to a file is also listed by git; whoever reads the file cuts it off (lstat before reading): an lstat of every file here would be an extra pass over the disk.
     stages.parse = lap();
     const links = new Set();
     const ds = [...dirs];
-    // Срок на каждый lstat (t870): одна зависшая папка держала весь список. Завис — списка нет, как у зависшей папки обхода: cut 'time', pending, onLate.
-    // Пропустить зависшие папки нельзя: не узнали, ссылка ли это, — файлы за ней могли быть снаружи проекта.
-    // По одному, а не пачкой (t481): пачка под зависшей папкой занимала все потоки пула libuv (проба — 9 висящих вызовов сразу), и вставал диск всех окон.
-    // Цена — 0,3 с на 6 тыс. папок D:\TERMINALUS вместо 0,05 с (spikes\t481-one\cost.js).
+    // A timeout on every lstat (t870): one hung folder held the whole list. If it hangs, there is no list, as for a hung folder of the walk: cut 'time', pending, onLate.
+    // Hung folders cannot be skipped: we do not know whether it is a link, and the files behind it could be outside the project.
+    // One at a time and not in a batch (t481): a batch under a hung folder took all the libuv pool threads (the probe made 9 hanging calls at once), and the disk of all windows stalled.
+    // The cost is 0.3 s per 6 thousand folders of D:\TERMINALUS instead of 0.05 s (spikes\t481-one\cost.js).
     for (let i = 0; i < ds.length; i++) {
       if (i % 256 === 255) { if (cancelled()) return { entries: [], git: true, gitignore: true, cut: null, seen: i, stages }; await breathe(); }
       const d = ds[i];
@@ -311,14 +311,14 @@ async function entriesOf(root, cancelled = () => false, o = {}) {
   const entries = [];
   const w = await walk(root, (rel, _name, dir) => { entries.push({ rel, dir }); }, cancelled, o.onLate, { ignore: true });
   stages.walk = lap();
-  // Обход прочитал хоть один .gitignore — список его учёл. Ни одного нет — причина «не учтён» та же, что у git: так видно, почему списка от git нет.
+  // If the walk read at least one .gitignore, the list took it into account. If there is none, the reason for "not taken into account" is the same as for git, so it shows why there is no list from git.
   const ign = w.ignoreFiles > 0;
   return { entries, git: false, gitignore: ign, ...(ign ? {} : { noIgnore: 'why' in g ? g.why : 'empty' }), ...(w.missing ? { missing: true } : {}), ignored: w.ignored,
     cut: w.cut, seen: w.seen, hung: w.hung, pending: w.pending, stages };
 }
 
 /**
- * entriesOf для карты кода (t870): папка не ответила (pending) — ошибка hungError. Неполный список карта приняла бы за полный, и файлы пропали бы из карты.
+ * entriesOf for the code map (t870): if a folder did not answer (pending), a hungError is thrown. The map would take an incomplete list for a complete one, and files would vanish from the map.
  * @param {string} root @param {() => boolean} stop
  */
 async function entriesOrHang(root, stop) {

@@ -1,45 +1,45 @@
 // @ts-check
-// Автоматизации (t252): что где лежит. Без Electron — работает и в окне программы, и в прогоне из Планировщика (run.js), и в проверке под node.
-// Устройство — spikes\t252-auto\DESIGN.md, п. 4, 6, 7.
-//   Описание: общая — <данные>\automations\<id>\, проектная — <проект>\.kermach\automations\automations\<id>\; в папке automation.json и задание.md.
-//   Реестр компьютера: <данные>\automations.json — { "<id>": { dir, project, on, seen } }. Включена на этом компьютере = запись с тем же dir.
-//   Прогоны: общей — <данные>\automation-runs\<id>\, проектной — <проект>\.kermach\automations\automation-runs\<id>\ (решение пользователя 07.10:
-//   «Глобальные в папке программы, проектные в папке проекта»; прогоны проектной идут в git вместе с проектом — так он выбрал).
-//   Внутри — работа\ (постоянная рабочая папка агента), <время>\ (один прогон), running.json (идёт сейчас).
-//   До t1305 проектная папка звалась <проект>\.terminalus — переезжает в .kermach\automations при первом обращении (home).
+// Automations (t252): what lives where. No Electron, so it works in the program window, in a run from the Scheduler (run.js), and in a check under node.
+// Design: spikes\t252-auto\DESIGN.md, items 4, 6, 7.
+//   Description: a shared one lives in <data>\automations\<id>\, a project one in <project>\.kermach\automations\automations\<id>\; the folder holds automation.json and the task .md file.
+//   The computer registry: <data>\automations.json, { "<id>": { dir, project, on, seen } }. Enabled on this computer means an entry with the same dir.
+//   Runs: a shared one in <data>\automation-runs\<id>\, a project one in <project>\.kermach\automations\automation-runs\<id>\ (the user's decision of 07.10:
+//   "global ones in the program folder, project ones in the project folder"; a project automation's runs go into git with the project, as he chose).
+//   Inside: the work folder (the agent's permanent working folder; its name is Russian), <time>\ (one run), running.json (running now).
+//   Before t1305 the project folder was called <project>\.terminalus; it moves to .kermach\automations on first access (home).
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-// Жива ли папка без заморозки окон на мёртвом сетевом пути (t1300); вне программы — existsSync.
+// Whether a folder is alive, without freezing windows on a dead network path (t1300); outside the program it is existsSync.
 const dirAlive = (() => { try { return require('../../main/dir-alive'); } catch { return { ok: (/** @type {string} */ p) => fs.existsSync(p) }; } })();
 
-/** Имя папки прогонов: в папке данных у общих, в .kermach\automations проекта у проектных. */
+/** The name of the runs folder: in the data folder for shared automations, in the project's .kermach\automations for project ones. */
 const RUNS = 'automation-runs';
-/** Сколько прогонов хранить у одной автоматизации. */
+/** How many runs to keep per automation. */
 const KEEP = 50;
-/** Больше — automation.json и задание.md не читаем и не пишем: «слишком большой» (t524). Как у доски Роадмапа. */
+/** Above this size we neither read nor write automation.json and the task .md file: "too big" (t524). Same as for the Roadmap board. */
 const MAX_SIZE = 256 * 1024;
 const ID_RE = /^a-[0-9a-f]{8}$/;
 const MODELS = ['auto', 'haiku', 'sonnet', 'opus'];
-/** Агенты прогона (t1908, ФУНКЦИИ-автоматизации.md п. 1): у каждого проверен запуск без человека и права. Нет ключа agent — claude, как до t1908. */
+/** The run agents (t1908, the automation functions spec, item 1): for each one, a start without a person and its permissions are verified. No agent key means claude, as before t1908. */
 const AGENTS = ['claude', 'codex'];
-/** Модель codex: auto — как в настройках codex, иначе имя модели. Список моделей меняется на сервере — проверяется вид имени, а не список. */
+/** The codex model: auto means as in the codex settings, otherwise a model name. The model list changes on the server, so the shape of the name is checked, not the list. */
 const CODEX_MODEL_RE = /^[A-Za-z0-9][\w.:-]{0,63}$/;
-/** Оплата прогона (t1909, ФУНКЦИИ-автоматизации.md п. 2): sub — подписка агента (нет ключа pay — тоже подписка), key — API-ключ из «Кредитов» (только claude). */
+/** How a run is paid (t1909, the automation functions spec, item 2): sub is the agent's subscription (no pay key also means subscription), key is the API key from "Credits" (claude only). */
 const PAYS = ['sub', 'key'];
 const KINDS = ['once', 'daily', 'weekdays', 'weekly', 'hours'];
 const KEYS = ['name', 'agent', 'model', 'budget', 'repeat', 'catchUp', 'notify', 'writeProject', 'internet', 'commands', 'conditions', 'memory', 'telegram', 'pay', 'script', 'skills', 'events', 'browser', 'sites', 'batch'];
 /**
- * Вид «пачка» (t2134, фаза f88): прогон по расписанию отправляет пачку запросов к Claude (плагин «Пачки», credits\batch.js) и сразу кончается.
- * Поле batch: prompt — указание для всех запросов, или recipe — встроенный рецепт «Пачек» (свои рецепты из .kermach\batch\recipes не берутся:
- * их файл «да» человека не покрывает); files — маски файлов проекта и/или lines — список строк; web — веб-поиск; maxTokens, effort — как у «Пачек».
- * Модель — cfg.model (haiku, sonnet, opus). Ни агента, ни скрипта, ни событий; оплата только ключом (pay: key); repeat обязателен.
+ * The "batch" kind (t2134, phase f88): a scheduled run sends a batch of requests to Claude (the "Batches" plugin, credits\batch.js) and ends at once.
+ * The batch field: prompt is the instruction for all requests, or recipe is a built-in "Batches" recipe (custom recipes from .kermach\batch\recipes are not taken:
+ * the person's "yes" does not cover their file); files are project file masks and/or lines is a list of strings; web is web search; maxTokens and effort work as in "Batches".
+ * The model is cfg.model (haiku, sonnet, opus). No agent, no script, no events; payment only by key (pay: key); repeat is required.
  */
 const BATCH_KEYS = ['prompt', 'recipe', 'files', 'lines', 'web', 'maxTokens', 'effort'];
 const BATCH_RECIPES = ['summary', 'review', 'research', 'cards'];
 const BATCH_MODELS = ['haiku', 'sonnet', 'opus'];
-/** Ключи описания, которые у вида «пачка» не имеют смысла: их наличие — ошибка, а не тихое «не действует». */
+/** The description keys that make no sense for the "batch" kind: their presence is an error, not a quiet "has no effect". */
 const BATCH_NOT = ['agent', 'script', 'skills', 'commands', 'browser', 'writeProject', 'internet', 'sites', 'events'];
 const BATCH_PROMPT_MAX = 20000;
 const BATCH_FILES_MAX = 50;
@@ -47,50 +47,49 @@ const BATCH_LINES_MAX = 2000;
 const BATCH_LINE_MAX = 4000;
 const BATCH_TOKENS_MAX = 64000;
 /**
- * Запуск по событию (t1916, ФУНКЦИИ-автоматизации.md п. 6): commit — коммит в git проекта, merge — слияние, tab-done — агент во вкладке закончил,
- * tab-waiting — агент во вкладке ждёт ответа. Цепочка «после другой автоматизации» — ключ after. Следит открытая программа (events.js).
- */
-/**
- * События «Роадмапа» (t1917, ФУНКЦИИ-автоматизации.md п. 7): card-done — карта закрылась, phase-cards-done — все карты фазы готовы,
- * phase-accepted — фаза принята, card-waiting — карта ждёт ответа дольше waitHours часов, card-error — карта встала с ошибкой,
- * board-note — на доске новая заметка. Есть только у проекта с «Роадмапом»: окно показывает их, когда у проекта есть папка доски.
+ * The Roadmap events (t1917, the automation functions spec, item 7): card-done means a card closed, phase-cards-done means all cards of a phase are ready,
+ * phase-accepted means the phase was accepted, card-waiting means a card has waited for an answer longer than waitHours hours, card-error means a card stopped with an error,
+ * board-note means a new note on the board. Only a project with a "Roadmap" has them: the window shows them when the project has a board folder.
+ * The events listed in EVENTS below follow the same rules; the first four are not Roadmap events.
+ * Start on an event (t1916, the automation functions spec, item 6): commit is a commit in the project's git, merge is a merge, tab-done means the agent in a tab finished,
+ * tab-waiting means the agent in a tab waits for an answer. A chain "after another automation" is the key after. The open program watches for them (events.js).
  */
 const BOARD_EVENTS = ['card-done', 'phase-cards-done', 'phase-accepted', 'card-waiting', 'card-error', 'board-note'];
 const EVENTS = ['commit', 'merge', 'tab-done', 'tab-waiting', ...BOARD_EVENTS];
 const EVENT_KEYS = ['on', 'after', 'perHour', 'waitHours', 'folder'];
 /**
- * Слежение за папкой (t1918, ФУНКЦИИ-автоматизации.md п. 8): events.folder = { path, mask, each }. path — полный путь папки (вложенные папки
- * не смотрятся), mask — маски имён через запятую или точку с запятой («*.pdf, *.docx»; пусто — все файлы), each: true — отдельный прогон
- * на каждый файл; нет ключа — пачкой: один прогон со списком всех новых файлов, когда они перестали появляться (events.js FOLDER_QUIET_MS).
+ * Folder watching (t1918, the automation functions spec, item 8): events.folder = { path, mask, each }. path is the full folder path (subfolders
+ * are not watched), mask is name masks separated by a comma or semicolon ("*.pdf, *.docx"; empty means all files), each: true means a separate run
+ * for each file; without the key it is a batch: one run with the list of all new files once they stop appearing (events.js FOLDER_QUIET_MS).
  */
 const FOLDER_KEYS = ['path', 'mask', 'each'];
 const FOLDER_PATH_MAX = 260;
 const FOLDER_MASK_MAX = 200;
-/** Одна маска имени: без папок и знаков, которых не бывает в именах Windows; * и ? — как в проводнике. */
+/** One name mask: no folders and none of the characters that Windows names cannot have; * and ? work as in Explorer. */
 const MASK_PART_RE = /^[^\\/:"<>|\u0000-\u001f]{1,100}$/;
-/** Запусков по событию в час, если в настройке не сказано иное (п. 6, защита 2). */
+/** Runs per hour on an event, unless the setting says otherwise (item 6, safeguard 2). */
 const PER_HOUR = 6;
-/** Сколько часов карта ждёт ответа, прежде чем это событие (t1917, п. 7: по умолчанию 2). */
+/** How many hours a card waits for an answer before this event fires (t1917, item 7: 2 by default). */
 const WAIT_HOURS = 2;
-/** Сколько автоматизаций можно назвать в «Запускать после». */
+/** How many automations can be named in "Start after". */
 const AFTER_MAX = 10;
-/** Скрипт вместо агента (t1911, ФУНКЦИИ-автоматизации.md п. 4): чем запускается файл по расширению. Команда — через cmd.exe (вне Windows — sh). */
+/** A script instead of an agent (t1911, the automation functions spec, item 4): the program that runs a file, by extension. A command goes through cmd.exe (outside Windows, sh). */
 const SCRIPT_EXT = { '.js': 'node', '.ps1': 'powershell', '.sh': 'bash' };
 const SCRIPT_KEYS = ['file', 'command', 'agent'];
-/** Имя скилла (t1912, п. 18): папка скилла, без косых и «..» — имя становится путём <skills>\<имя>\SKILL.md. */
+/** A skill name (t1912, item 18): the skill's folder name, with no slashes and no "..", because the name becomes the path <skills>\<name>\SKILL.md. */
 const SKILL_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
-/** Сколько скиллов у одной автоматизации. */
+/** How many skills one automation can have. */
 const SKILLS_MAX = 10;
 /**
- * Команды, которые могут действовать за пределами компьютера (t1912, п. 18; белый список — t1978): в окне красные,
- * прогон идёт только после отдельного «да» человека на каждую. Ответ '' — команда признана заведомо локальной, иначе — почему красная:
- * 'ssh', 'scp', 'curl', 'git push', 'npm publish' — прежние пять (t1912; первое слово без папки, .exe/.cmd/.bat и регистра,
- * у git и npm — подкоманда среди слов: git -C x push тоже push); 'wrapper' — обёртка-интерпретатор (sh -c, powershell -c, env, npx, node…) в любом слове;
- * 'address' — адрес сервера (\\сервер, //сервер, http:, user@host); 'other' — всё, что не в белом списке.
- * Без «да» идёт только: команда, первое слово которой — из LOCAL (после снятия кавычек, обратных кос, .exe и регистра; путь к программе — уже не она),
- * git с подкомандой чтения сразу после git (опция перед ней, git -c alias…, — красное), или точная команда из EXACT. Ошибка — только в сторону лишнего «да».
- * Копия — page.js (окно грузит файл тегом script и require не умеет): тело одно и то же до буквы, проба t1978 сверяет текст и ответы.
- * Цепочки и звёздочки check уже не пускает.
+ * Commands that may act outside the computer (t1912, item 18; the allow list is t1978): they are red in the window,
+ * and a run goes only after a separate "yes" from the person for each one. The answer '' means the command is known to be local; otherwise it says why it is red:
+ * 'ssh', 'scp', 'curl', 'git push', 'npm publish' are the original five (t1912; the first word without a folder, .exe/.cmd/.bat and case,
+ * and for git and npm the subcommand anywhere among the words: git -C x push is also push); 'wrapper' is an interpreter wrapper (sh -c, powershell -c, env, npx, node...) in any word;
+ * 'address' is a server address (\\server, //server, http:, user@host); 'other' is everything not on the allow list.
+ * Without a "yes" only these run: a command whose first word is in LOCAL (after stripping quotes, backslashes, .exe and case; a path to the program no longer counts),
+ * git with a read subcommand right after git (an option before it, git -c alias..., is red), or an exact command from EXACT. A mistake may only err toward an extra "yes".
+ * A copy lives in page.js (the window loads the file with a script tag and has no require): the body is identical letter for letter, and the t1978 check compares the text and the answers.
+ * check no longer lets chains and asterisks through.
  * @param {string} cmd
  */
 function externalOf(cmd) {
@@ -102,7 +101,7 @@ function externalOf(cmd) {
   const rest = words.slice(1).map((w) => w.toLowerCase());
   if (prog === 'git' && rest.includes('push')) return 'git push';
   if (prog === 'npm' && (rest.includes('publish') || rest.includes('pub'))) return 'npm publish';
-  // Белый список (t1978): заведомо локальные команды чтения, которые не запускают других программ и сами не ходят в сеть.
+  // The allow list (t1978): known local read commands that start no other programs and do not touch the network themselves.
   const LOCAL = ['dir', 'ls', 'tree', 'cat', 'type', 'head', 'tail', 'wc', 'grep', 'findstr', 'diff', 'cmp', 'cut', 'uniq', 'stat', 'file', 'du', 'df',
     'pwd', 'date', 'echo', 'ver', 'whoami', 'hostname', 'uname', 'where', 'which', 'md5sum', 'sha256sum'];
   const GIT_READ = ['status', 'log', 'diff', 'show', 'blame', 'shortlog', 'describe', 'rev-parse', 'ls-files'];
@@ -113,9 +112,9 @@ function externalOf(cmd) {
   const norm = (/** @type {string} */ w) => w.replace(/["'\\]/g, '').toLowerCase().replace(/\.(exe|com)$/, '');
   const base = (/** @type {string} */ w) => (w.replace(/["']/g, '').split(/[\\/]/).pop() || '').toLowerCase().replace(/\.(exe|com|cmd|bat)$/, '');
   if (bare.split(/[\s=,]+/).some((w) => WRAPPERS.includes(base(w)) || WRAPPERS.includes(norm(w)))) return 'wrapper';
-  // Сетевой путь — две косые подряд в любом сочетании (\\, //, \/, /\) и префикс \??\ (\??\UNC\сервер): Windows и Git Bash считают их адресом.
+  // A network path is two slashes in a row in any combination (\\, //, \/, /\) and the prefix \??\ (\??\UNC\server): Windows and Git Bash treat them as an address.
   if (/[\\/]{2}|[\\/]\?\?[\\/]|@|\b(https?|s?ftps?|ssh|smb|file|git):/i.test(bare)) return 'address';
-  // Перевод строки, управляющие знаки и запятая — красное: две команды в одной строке и склейка с соседним правом в --allowedTools.
+  // A line break, control characters and a comma are red: two commands in one line, and gluing with a neighbouring permission in --allowedTools.
   if (/[\u0000-\u001f\u007f\u0085\u2028\u2029,]/.test(s)) return 'other';
   if (EXACT.includes(bare.split(/\s+/).join(' ').toLowerCase())) return '';
   const first = norm(words[0]);
@@ -125,9 +124,9 @@ function externalOf(cmd) {
 }
 
 /**
- * Красная ли команда у этой автоматизации (t2057, d930, t1981): externalOf и ещё git любой подкомандой, когда у прогона есть «Писать в папку проекта».
- * Агент с правом записи впишет в .git/config проекта core.fsmonitor, core.pager или diff.external — и git status, log, diff запустят любую программу.
- * Ответ 'git' — только по этой причине. Копия правила — page.js (extOf). @param {string} cmd @param {Config | null | undefined} cfg
+ * Whether a command is red for this automation (t2057, d930, t1981): externalOf, plus git with any subcommand when the run has "Write to the project folder".
+ * An agent with write permission can put core.fsmonitor, core.pager or diff.external into the project's .git/config, and then git status, log and diff will run any program.
+ * The answer 'git' comes only for this reason. A copy of the rule is in page.js (extOf). @param {string} cmd @param {Config | null | undefined} cfg
  */
 function externalFor(cmd, cfg) {
   const k = externalOf(cmd);
@@ -137,18 +136,18 @@ function externalFor(cmd, cfg) {
 }
 
 /**
- * Сетевые команды в тексте скрипта автоматизации (t2034) — единственное место списка. Скрипт, в тексте которого есть хотя бы одна,
- * может отправить данные наружу: он стоит до отдельного красного «да» (scriptRun — код net), обычного «да» на текст мало.
- * Только программы и команды PowerShell: обращения к сети из кода (fetch в .js, Net.WebClient) поиск по словам не ловит — их видно в тексте.
+ * The network commands in an automation script's text (t2034): the only place for this list. A script whose text has at least one
+ * can send data outside: it waits for a separate red "yes" (scriptRun, code net), and the ordinary "yes" to the text is not enough.
+ * Only programs and PowerShell commands: network calls from code (fetch in .js, Net.WebClient) are not caught by a word search; they are visible in the text.
  */
 const NET_CMDS = ['curl', 'wget', 'invoke-webrequest', 'iwr', 'invoke-restmethod', 'irm', 'start-bitstransfer', 'bitsadmin', 'ssh', 'scp', 'sftp', 'ftp', 'rsync', 'telnet'];
 const NET_RE = new RegExp(`(?<![\\w-])(${NET_CMDS.join('|')})(?:\\.exe)?(?![\\w-])`, 'gi');
 
 /**
- * Какие сетевые команды из NET_CMDS есть в тексте скрипта (t2034), в порядке первого появления, строчными. Слово ищется целиком
- * (curly, my-curl, curl_x — не оно) и ещё раз после снятия знаков, которыми его прячут: обратной кавычки PowerShell (c`url),
- * ^ cmd (c^url), кавычек и обратной косой bash (c''url, c\url). Файл в UTF-16 (знак порядка байтов FF FE или FE FF) читается как UTF-16.
- * Ошибка — только в сторону лишнего красного «да». @param {string | Buffer | null} body
+ * Which network commands from NET_CMDS are in the script text (t2034), in order of first appearance, lowercase. The word is searched whole
+ * (curly, my-curl, curl_x do not count) and again after stripping the characters used to hide it: the PowerShell backtick (c`url),
+ * the cmd caret (c^url), quotes and the bash backslash (c''url, c\url). A UTF-16 file (byte order mark FF FE or FE FF) is read as UTF-16.
+ * A mistake may only err toward an extra red "yes". @param {string | Buffer | null} body
  */
 function netOf(body) {
   if (!body) return [];
@@ -167,52 +166,52 @@ function netOf(body) {
 
 /**
  * @typedef {{ kind: string, date?: string, time: string, day?: number, hours?: number }} Repeat
- * kind: once — один раз (date), daily, weekdays — пн–пт, weekly — день day (0 — воскресенье), hours — каждые hours часов от date и time.
+ * kind: once means one time (date), daily, weekdays means Mon-Fri, weekly means the day day (0 is Sunday), hours means every hours hours from date and time.
  * @typedef {{ name?: string, agent?: 'claude' | 'codex', model: string, budget: number, repeat?: Repeat, catchUp?: boolean, notify?: boolean, writeProject?: boolean, internet?: boolean, commands?: string[], conditions?: import('./conditions').Conditions, memory?: number, telegram?: 'text' | 'status' | 'off', pay?: 'sub' | 'key', script?: Script, skills?: string[], browser?: { pages: string[] }, sites?: string[], events?: { on?: string[], after?: string[], perHour?: number, waitHours?: number, folder?: Folder } }} Config
  * @typedef {{ path: string, mask?: string, each?: boolean }} Folder
- * agent — чем запускать прогон (t1908): claude или codex; нет ключа — claude. У codex budget хранится, но не действует: codex не останавливается по деньгам.
- * pay — чем платит прогон (t1909): sub — подписка, key — API-ключ «Кредитов» (расход — в их журнал); нет ключа — подписка.
- * memory — сколько прошлых итогов добавлять к заданию (t1905, п. 15): 0–5, нет ключа — 1.
- * script — скрипт вместо агента (t1911, п. 4): file — run.js, run.ps1 или run.sh (имя без папки — в папке описания; путь — от папки проекта или полный),
- * или command — готовая команда; agent: true — связка: агент запускается, только если скрипт вернул 1. Код выхода: 0 — тихо, 1 — есть что сообщить, другой — сбой.
+ * agent is what runs the run (t1908): claude or codex; no key means claude. For codex, budget is stored but has no effect: codex does not stop on money.
+ * pay is how the run pays (t1909): sub is the subscription, key is the "Credits" API key (the spending goes to their journal); no key means subscription.
+ * memory is how many past results to add to the task (t1905, item 15): 0-5, no key means 1.
+ * script is a script instead of an agent (t1911, item 4): file is run.js, run.ps1 or run.sh (a name without a folder lives in the description folder; a path is relative to the project folder or full),
+ * or command is a ready command; agent: true is a combination: the agent starts only if the script returned 1. Exit code: 0 is quiet, 1 means there is something to report, anything else is a failure.
  * @typedef {{ file?: string, command?: string, agent?: boolean }} Script
- * skills — скиллы по имени (t1912, п. 18): <папка claude>\skills\<имя>\SKILL.md или <проект>\.claude\skills\<имя>\SKILL.md; текст уходит в задание, только после «да» человека.
+ * skills are skills by name (t1912, item 18): <claude folder>\skills\<name>\SKILL.md or <project>\.claude\skills\<name>\SKILL.md; the text goes into the task, only after the person's "yes".
  * @typedef {{ dir: string, project: string, on: boolean, seen?: string, script?: { hash: string, at: string, net?: string }, skills?: Record<string, { hash: string, at: string }>, external?: { cmd: string, at: string }[], agent?: AgentMark, desc?: DescMark }} RegEntry
- * agent — автоматизацию создал или поправил агент командой kermach auto (t1915, п. 16): пока человек не посмотрит «было — стало»
- * и не нажмёт «Посмотреть и включить», она выключена и прогон отказывает. Лежит в реестре компьютера: из проекта агент её не снимет.
+ * agent means the automation was created or edited by an agent with the kermach auto command (t1915, item 16): until the person looks at "was and now"
+ * and presses "Review and enable", it is switched off and a run refuses. It lives in the computer registry, so an agent cannot remove it from the project.
  * @typedef {{ kind: 'new' | 'edit', at: string, last: string, edits: number }} AgentMark
- * desc — описание, которое одобрил человек (t1973): хэш настроек и задания после «Включить», сохранения в окне или «Посмотреть и включить».
- * Снимок того же текста — <данные>\automation-approved\<id>\. Файлы в папке не совпали с хэшем — их правили мимо окна и команды kermach auto:
- * прогон отказывает, окно показывает «было — стало». Записи без desc (включены до t1973) получают его при первом открытии окна или первом прогоне (adopt).
+ * desc is the description the person approved (t1973): the hash of the settings and the task after "Enable", a save in the window, or "Review and enable".
+ * A snapshot of the same text is in <data>\automation-approved\<id>\. If the files in the folder do not match the hash, they were edited outside the window and the kermach auto command:
+ * a run refuses and the window shows "was and now". Entries without desc (enabled before t1973) get it on the first window open or the first run (adopt).
  * @typedef {{ hash: string, at: string }} DescMark
- * skills — «да» человека на скилл (t1912): имя → хэш текста, который он видел; external — «да» на команды за пределами компьютера: точный текст команды и когда.
- * project — папка проекта или '' у общей; seen — время последнего просмотренного прогона.
- * script — «да» человека на скрипт (t1911): хэш того, что он видел; net — красное «да» сетевому скрипту (t2034): тот же хэш. Лежит в реестре компьютера, не в automation.json: описание проекта едет через git
- * и его может править агент — разрешить скрипт может только человек кнопкой в окне.
+ * skills is the person's "yes" to a skill (t1912): name to the hash of the text he saw; external is the "yes" to commands that act outside the computer: the exact command text and when.
+ * project is the project folder, or '' for a shared one; seen is the time of the last viewed run.
+ * script is the person's "yes" to a script (t1911): the hash of what he saw; net is the red "yes" to a network script (t2034): the same hash. It lives in the computer registry, not in automation.json: a project's description travels through git
+ * and an agent can edit it, so only a person can allow a script, with a button in the window.
  * @typedef {{ id: string, dir: string, project: string, cfg: Config | null, raw: any, task: string, error: string, on: boolean, foreign: boolean, agent?: '' | 'new' | 'edit' | 'outside' | 'foreign' }} Item
- * agent — у своей записи реестра есть пометка агента (t1915) или файлы описания не совпали с одобренным хэшем — 'outside' (t1973): тогда on всегда false.
- * agent 'foreign' (t2141) — своя запись реестра у пачки без одобренного хэша: человек на этом компьютере её не подтверждал (lookOf).
- * foreign — в реестре этого компьютера её нет (или там другая папка): пришла с папкой проекта или общая положена файлами в папку данных мимо окна (t2033).
- * Такая выключена, прогон её не находит (find — null), задачи Планировщика у неё нет, пока человек не нажал «Включить».
- * raw — automation.json как прочитан, без проверки (null — не прочитан): окно показывает из него имя и поля описания с ошибкой (t377). Прогон и Планировщик берут только cfg.
+ * agent: an own registry entry has an agent mark (t1915), or the description files do not match the approved hash, which gives 'outside' (t1973): then on is always false.
+ * agent 'foreign' (t2141) is an own registry entry of a batch without an approved hash: the person on this computer never confirmed it (lookOf).
+ * foreign means it is not in this computer's registry (or the registry has another folder): it came with a project folder, or a shared one was put as files into the data folder outside the window (t2033).
+ * Such an automation is switched off, a run does not find it (find returns null), and it has no Scheduler task until the person presses "Enable".
+ * raw is automation.json as read, unchecked (null means unreadable): the window shows the name and the description fields with the error from it (t377). A run and the Scheduler take only cfg.
  * @typedef {{ stamp: string, start: string, end: string, exit: number, status: string, cost?: number, agent?: string, model?: string, session?: string, thread?: string,
  *   denials?: number, files?: string[], error?: string, quiet?: boolean, costUnknown?: boolean, reasons?: string[], merged?: number, pay?: string, limit?: string, monthLimit?: { spent: number, limit: number }, boardNote?: string,
  *   copy?: { name: string, branch: string, path: string, files: number, list?: string[], error?: string }, paused?: string[] }} Result
- * copy — правка прогона в копии проекта (t1920, п. 20), paused — невлитые копии, из-за которых прогон на паузе.
- * skipped — пропущен по условию запуска (t1907): reasons — причины, merged — сколько пропусков слито в ждущий догон;
- * или кончился лимит подписки (t1909): limit — строка лимита из вывода агента, догона нет. pay — чем платил прогон (key — API-ключ).
- * status: done — готово, error — ошибка, budget — остановлен лимитом, refused — отказ до запуска claude, stopped — остановлен по времени, cancelled — остановлен вами («Стоп», t1903; costUnknown — цена не пришла).
+ * copy is the run's edit in a project copy (t1920, item 20), paused is the unmerged copies that put the run on pause.
+ * skipped means skipped by a run condition (t1907): reasons are the reasons, merged is how many skips were merged into a waiting catch-up;
+ * or the subscription limit ran out (t1909): limit is the limit line from the agent's output, and there is no catch-up. pay is how the run paid (key is the API key).
+ * status: done is ready, error is an error, budget means stopped by the limit, refused means refused before claude started, stopped means stopped by time, cancelled means stopped by you ("Stop", t1903; costUnknown means the price did not arrive).
  */
 
 /**
- * Перевод текста ошибки (t1950): (ключ, русский текст, подстановки {имя}) → текст на языке человека.
+ * Translation of an error text (t1950): (key, Russian text, substitutions {name}) gives the text in the person's language.
  * @typedef {(key: string, ru: string, vars?: Record<string, any>) => string} Say
  */
-/** Русский текст из кода — когда переводчика не дали. @type {Say} */
+/** The Russian text from the code, used when no translator was given. @type {Say} */
 const RU = require('./lang').sayer('', '');
 /**
- * Переводчик на языке папки данных (поле lang в settings.json, как у прогона — lang.js). Словарь читается при первом тексте ошибки:
- * list зовётся на каждое изменение в окне, а ошибки в описаниях редки. @param {string} dataDir @returns {Say}
+ * A translator into the language of the data folder (the lang field in settings.json, as for a run, see lang.js). The dictionary is read at the first error text:
+ * list is called on every change in the window, and errors in descriptions are rare. @param {string} dataDir @returns {Say}
  */
 function sayOf(dataDir) {
   /** @type {Say | null} */
@@ -220,7 +219,7 @@ function sayOf(dataDir) {
   return (key, ru, vars) => (f || (f = require('./lang').sayer(dataDir)))(key, ru, vars);
 }
 
-/** Проверка automation.json. Возвращает текст ошибки или ''. Правила — пробы spikes\t252-auto\РАЗБОР.md, раздел 1. @param {any} cfg @param {Say} [say] язык ошибки (t1950) */
+/** Checks automation.json. Returns the error text or ''. The rules come from the probes in spikes\t252-auto\ (the analysis document, section 1). @param {any} cfg @param {Say} [say] the error language (t1950) */
 function check(cfg, say = RU) {
   if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) return say('auto.chk.notObject', 'automation.json — не объект');
   const text = JSON.stringify(cfg);
@@ -240,12 +239,12 @@ function check(cfg, say = RU) {
   if (cfg.telegram !== undefined && !['text', 'status', 'off'].includes(cfg.telegram)) return say('auto.chk.telegram', 'telegram — text (с текстом итога), status (только статус) или off (не отправлять)');
   if (cfg.name !== undefined && (typeof cfg.name !== 'string' || cfg.name.length > 200)) return say('auto.chk.name', 'name — строка до 200 знаков');
   if (cfg.repeat !== undefined) { const bad = checkRepeat(cfg.repeat, say); if (bad) return bad; }
-  if (cfg.events !== undefined) { const bad = checkEvents(cfg.events, say); if (bad) return bad; } // запуск по событию (t1916)
-  { const bad = require('./conditions').check(cfg.conditions); if (bad) return bad; } // условия запуска (t1907)
-  if (cfg.script !== undefined) { const bad = checkScript(cfg.script, say); if (bad) return bad; } // скрипт вместо агента (t1911)
-  if (cfg.browser !== undefined) { const bad = require('./browser').check(cfg.browser, say); if (bad) return bad; } // встроенный браузер (t1922)
-  if (cfg.sites !== undefined) { const bad = checkSites(cfg.sites, say); if (bad) return bad; } // адреса сайтов для скрипта (t2102)
-  if (cfg.skills !== undefined) { // скиллы по имени (t1912, п. 18)
+  if (cfg.events !== undefined) { const bad = checkEvents(cfg.events, say); if (bad) return bad; } // start on an event (t1916)
+  { const bad = require('./conditions').check(cfg.conditions); if (bad) return bad; } // run conditions (t1907)
+  if (cfg.script !== undefined) { const bad = checkScript(cfg.script, say); if (bad) return bad; } // a script instead of an agent (t1911)
+  if (cfg.browser !== undefined) { const bad = require('./browser').check(cfg.browser, say); if (bad) return bad; } // the built-in browser (t1922)
+  if (cfg.sites !== undefined) { const bad = checkSites(cfg.sites, say); if (bad) return bad; } // site addresses for the script (t2102)
+  if (cfg.skills !== undefined) { // skills by name (t1912, item 18)
     if (!Array.isArray(cfg.skills) || cfg.skills.length > SKILLS_MAX) return say('auto.chk.skills', 'skills — список имён скиллов, не больше {max}, например ["wp-backup"]', { max: SKILLS_MAX });
     for (const s of cfg.skills) if (typeof s !== 'string' || !SKILL_RE.test(s)) return say('auto.chk.skillName', 'имя скилла «{s}» — латинские буквы, цифры, «-» и «_», до 64 знаков: это имя папки скилла', { s: String(s) });
     if (new Set(cfg.skills.map((s) => s.toLowerCase())).size !== cfg.skills.length) return say('auto.chk.skillTwice', 'скилл назван в skills дважды');
@@ -262,8 +261,8 @@ function check(cfg, say = RU) {
 }
 
 /**
- * Описание вида «пачка» (t2134): общие ключи — как у остальных, плюс поле batch; агент, скрипт, события и права агента — ошибка.
- * Месячный лимит (обязателен) проверяет не эта функция, а create и writeDesc: ему нужна папка данных (spend.limitSet). @param {any} cfg @param {Say} say
+ * A description of the "batch" kind (t2134): the common keys are as for the others, plus the batch field; an agent, a script, events and agent permissions are an error.
+ * The monthly limit (required) is checked not by this function but by create and writeDesc: it needs the data folder (spend.limitSet). @param {any} cfg @param {Say} say
  */
 function checkBatch(cfg, say) {
   const b = cfg.batch;
@@ -295,7 +294,7 @@ function checkBatch(cfg, say) {
 }
 
 /**
- * Пачке нужен месячный лимит, заданный человеком (t2134): без него описание не пишется. dataDir пустой — проверить нечем, решает прогон.
+ * A batch needs a monthly limit set by the person (t2134): without it the description is not written. If dataDir is empty there is nothing to check against, and the run decides.
  * @param {any} cfg @param {string} dataDir @param {Say} say
  */
 function batchLimit(cfg, dataDir, say) {
@@ -304,9 +303,9 @@ function batchLimit(cfg, dataDir, say) {
 }
 
 /**
- * Ключ events (t1916): on — события из EVENTS, after — номера автоматизаций, после которых запускаться, perHour — запусков по событию в час (1–60).
- * waitHours (t1917) — через сколько часов ожидания ответа карта даёт событие card-waiting (1–168, нет ключа — WAIT_HOURS).
- * Хотя бы одно событие или одна автоматизация в after. Свой номер в after и круг цепочки ловит chainLoop: для них нужен реестр. @param {any} e @param {Say} [say]
+ * The events key (t1916): on is the events from EVENTS, after is the numbers of automations to start after, perHour is runs per hour on an event (1-60).
+ * waitHours (t1917) is after how many hours of waiting for an answer a card fires the card-waiting event (1-168, no key means WAIT_HOURS).
+ * At least one event or one automation in after. An own number in after and a loop in the chain are caught by chainLoop: they need the registry. @param {any} e @param {Say} [say]
  */
 function checkEvents(e, say = RU) {
   if (!e || typeof e !== 'object' || Array.isArray(e)) return say('auto.chk.events', 'events — объект: { "on": ["commit"], "after": ["a-1234abcd"], "perHour": 6 }');
@@ -322,11 +321,11 @@ function checkEvents(e, say = RU) {
   return '';
 }
 
-/** Маски имён из строки: «*.pdf, *.docx» → ['*.pdf', '*.docx']. Пустая строка — []. @param {any} mask */
+/** Name masks from a string: "*.pdf, *.docx" gives ['*.pdf', '*.docx']. An empty string gives []. @param {any} mask */
 const maskParts = (mask) => String(mask || '').split(/[,;]/).map((x) => x.trim()).filter(Boolean);
 
 /**
- * Ключ events.folder (t1918): папка — полный путь, маска — маски имён через запятую, each — true или false. Текст ошибки или ''.
+ * The events.folder key (t1918): the folder is a full path, the mask is name masks separated by commas, each is true or false. The error text or ''.
  * @param {any} f @param {Say} [say]
  */
 function checkFolder(f, say = RU) {
@@ -340,7 +339,7 @@ function checkFolder(f, say = RU) {
 }
 
 /**
- * Подходит ли имя файла под маски (t1918): без масок — любое; * — любые знаки, ? — один знак; регистр не важен, как в Windows.
+ * Whether a file name fits the masks (t1918): with no masks any name fits; * is any characters, ? is one character; case does not matter, as in Windows.
  * @param {string} name @param {any} mask
  */
 function maskHit(name, mask) {
@@ -348,23 +347,23 @@ function maskHit(name, mask) {
   let re = MASK_RES.get(key);
   if (re === undefined) {
     const parts = maskParts(key);
-    // Одно выражение на строку масок: слежение зовёт maskHit на каждое имя папки каждые 5 с.
+    // One expression per mask string: the folder watcher calls maskHit for every name in the folder every 5 s.
     re = parts.length ? new RegExp(`^(?:${parts.map((m) => m.toLowerCase().replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')).join('|')})$`) : null;
     if (MASK_RES.size > 200) MASK_RES.clear();
     MASK_RES.set(key, re);
   }
   return !re || re.test(String(name).toLowerCase());
 }
-/** Собранные выражения масок: строка масок → выражение (null — масок нет, подходит всё). @type {Map<string, RegExp | null>} */
+/** The built mask expressions: a mask string to an expression (null means no masks, everything fits). @type {Map<string, RegExp | null>} */
 const MASK_RES = new Map();
 
-/** Есть ли у описания хоть одно событие запуска (t1916). @param {any} cfg */
+/** Whether the description has at least one start event (t1916). @param {any} cfg */
 const hasEvents = (cfg) => !!(cfg && cfg.events && ((Array.isArray(cfg.events.on) && cfg.events.on.length) || (Array.isArray(cfg.events.after) && cfg.events.after.length) || (cfg.events.folder && typeof cfg.events.folder === 'object')));
 
 /**
- * Цепочка, замкнутая в круг (t1916, п. 6, защита 3): после «A» запускается «B», после «B» — снова «A». Граф — все свои автоматизации этого компьютера
- * (реестр и общая папка) с описанием на диске; у автоматизации id вместо её файла — cfg, который сейчас сохраняют. Ответ — текст отказа или ''.
- * Ребро X → Y: Y запускается после X (X есть в Y.events.after). Ищется путь от id обратно к id; свой номер в after — круг из одной.
+ * A chain closed into a loop (t1916, item 6, safeguard 3): "B" starts after "A", and "A" again after "B". The graph is all own automations of this computer
+ * (the registry and the shared folder) with a description on disk; for the automation id it uses the cfg being saved right now instead of its file. The answer is the refusal text or ''.
+ * The edge X to Y: Y starts after X (X is in Y.events.after). We look for a path from id back to id; an own number in after is a loop of one.
  * @param {string} dataDir @param {string} id @param {any} cfg @param {Say} [say]
  */
 function chainLoop(dataDir, id, cfg, say = RU) {
@@ -379,10 +378,10 @@ function chainLoop(dataDir, id, cfg, say = RU) {
   for (const d of idDirs(commonRoot(dataDir))) if (!dirs.has(path.basename(d))) dirs.set(path.basename(d), d);
   for (const [k, d] of dirs) {
     if (k === id) continue;
-    try { const c = JSON.parse(readSmall(path.join(d, 'automation.json'))); g.set(k, { name: String((c && c.name) || k), after: afterOf(c) }); } catch { /* нет файла — связей нет */ }
+    try { const c = JSON.parse(readSmall(path.join(d, 'automation.json'))); g.set(k, { name: String((c && c.name) || k), after: afterOf(c) }); } catch { /* no file, so no links */ }
   }
   g.set(id, { name: String((cfg && cfg.name) || id), after: afterOf(cfg) });
-  /** Кто запускается после x. @param {string} x */
+  /** Who starts after x. @param {string} x */
   const next = (x) => [...g.keys()].filter((y) => /** @type {any} */ (g.get(y)).after.includes(x));
   /** @type {string[] | null} */
   let loop = null;
@@ -403,7 +402,7 @@ function chainLoop(dataDir, id, cfg, say = RU) {
   return say('auto.chk.chainLoop', 'цепочка замыкается в круг: {path}. Автоматизация запустила бы сама себя — уберите одну из связей «Запускать после»', { path: names });
 }
 
-/** Ключ script (t1911): ровно одно из file и command; agent — true или false. Текст ошибки или ''. @param {any} s @param {Say} [say] язык ошибки (t1950) */
+/** The script key (t1911): exactly one of file and command; agent is true or false. The error text or ''. @param {any} s @param {Say} [say] the error language (t1950) */
 function checkScript(s, say = RU) {
   if (!s || typeof s !== 'object' || Array.isArray(s)) return say('auto.chk.scriptObj', 'script — объект: { "file": "run.js" } или { "command": "…" }');
   for (const k of Object.keys(s)) if (!SCRIPT_KEYS.includes(k)) return say('auto.chk.scriptKey', 'script: неизвестный ключ «{k}»: допустимы {list}', { k, list: SCRIPT_KEYS.join(', ') });
@@ -417,19 +416,19 @@ function checkScript(s, say = RU) {
   return '';
 }
 
-/** Сколько адресов в поле «Адреса сайтов» (t2102). */
+/** How many addresses the "Site addresses" field holds (t2102). */
 const SITES_MAX = 50;
 
 /**
- * Адрес сайта из поля «Адреса сайтов» (t2102): пробелы по краям снимаются, адрес без схемы получает https://.
- * Копия правила — page.js (siteOf): окно подсказывает сразу, решает checkSites. @param {any} s
+ * A site address from the "Site addresses" field (t2102): spaces at the edges are trimmed, and an address without a scheme gets https://.
+ * A copy of the rule is in page.js (siteOf): the window hints at once, and checkSites decides. @param {any} s
  */
 function normSite(s) {
   const x = String(s === undefined || s === null ? '' : s).trim();
   return !x || /^[a-z][a-z0-9+.-]*:\/\//i.test(x) ? x : `https://${x}`;
 }
 
-/** Годится ли адрес: http или https, имя сайта с точкой (или localhost, или [IPv6]), без пробелов и без логина в адресе. @param {any} s */
+/** Whether an address is fit: http or https, a host name with a dot (or localhost, or [IPv6]), no spaces and no login in the address. @param {any} s */
 function siteOk(s) {
   if (typeof s !== 'string' || !s || s.length > 500 || /\s/.test(s)) return false;
   let u;
@@ -441,8 +440,8 @@ function siteOk(s) {
 }
 
 /**
- * Ключ sites (t2102): адреса сайтов, которые получает скрипт автоматизации переменной KERMACH_SITES (по адресу на строку).
- * Пустой список допустим: прогон тогда не запускается и просит вписать адреса. Текст ошибки или ''. @param {any} v @param {Say} [say]
+ * The sites key (t2102): the site addresses that the automation script gets in the KERMACH_SITES variable (one address per line).
+ * An empty list is allowed: the run then does not start and asks for addresses. The error text or ''. @param {any} v @param {Say} [say]
  */
 function checkSites(v, say = RU) {
   if (!Array.isArray(v) || v.length > SITES_MAX) return say('auto.chk.sites', 'Адреса сайтов — список, не больше {max} адресов', { max: SITES_MAX });
@@ -450,7 +449,7 @@ function checkSites(v, say = RU) {
   return '';
 }
 
-/** @param {any} r @param {Say} [say] язык ошибки (t1950) */
+/** @param {any} r @param {Say} [say] the error language (t1950) */
 function checkRepeat(r, say = RU) {
   if (!r || typeof r !== 'object' || !KINDS.includes(r.kind)) return say('auto.chk.repeatKind', 'повтор — один из {list}', { list: KINDS.join(', ') });
   if (typeof r.time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(r.time)) return say('auto.chk.repeatTime', 'время повтора — ЧЧ:ММ');
@@ -460,7 +459,7 @@ function checkRepeat(r, say = RU) {
   return '';
 }
 
-/** Ближайший запуск позже from по повтору; null — больше не будет (once в прошлом). Та же формула, что триггеры XML (schedule.js). @param {Repeat} r @param {Date} from */
+/** The nearest start after from by the repeat; null means there will be no more (once is in the past). The same formula as the XML triggers (schedule.js). @param {Repeat} r @param {Date} from */
 function nextRun(r, from) {
   const [hh, mm] = r.time.split(':').map(Number);
   const at = (/** @type {Date} */ d) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), hh, mm, 0, 0);
@@ -482,7 +481,7 @@ function nextRun(r, from) {
 }
 
 /**
- * Последний срок по повтору не позже now; null — срока ещё не было (t2134: ключ «одна пачка на один срок»). Формула та же, что nextRun.
+ * The last due time by the repeat that is not later than now; null means there has been none yet (t2134: the key for "one batch per due time"). The formula is the same as nextRun.
  * @param {Repeat} r @param {Date} now @returns {Date | null}
  */
 function lastRun(r, now) {
@@ -507,18 +506,18 @@ function lastRun(r, now) {
 const newId = () => `a-${crypto.randomBytes(4).toString('hex')}`;
 const commonRoot = (/** @type {string} */ dataDir) => path.join(dataDir, 'automations');
 
-/** Папка автоматизаций в проекте (t1305): своя подпапка .kermach, рядом с роадмапом и отчётами, не вперемешку. */
+/** The automations folder in a project (t1305): its own .kermach subfolder, next to the roadmap and the reports, not mixed in. */
 const HOME = ['.kermach', 'automations'];
-/** Старое место — до t1305. */
+/** The old location, before t1305. */
 const OLD_HOME = '.terminalus';
-/** Проекты, где переезд в этом процессе уже сделан или не нужен. */
+/** Projects where the move has already been done in this process or is not needed. */
 const moved = new Set();
 
 /**
- * Папка автоматизаций проекта; старая .terminalus переезжает в неё одним переименованием. Прогон из старой папки держит в ней
- * открытые файлы — переименование на Windows не пройдёт, папка останется до следующего обращения; жив процесс из running.json — не пробуем вовсе.
- * Новая папка уже есть — переносим по одной то, чего в ней нет; опустевшая старая удаляется.
- * Переезд отложен или не вышел — ответ старая папка: описания и прогоны до переезда читаются и пишутся там, где лежат.
+ * The project's automations folder; the old .terminalus moves into it with a single rename. A run from the old folder keeps
+ * files open in it, so the rename fails on Windows and the folder stays until the next call; if the process from running.json is alive, we do not even try.
+ * If the new folder already exists, we move over, one by one, what it lacks; the emptied old folder is deleted.
+ * If the move was postponed or failed, the answer is the old folder: descriptions and runs are read and written where they lie until the move.
  * @param {string} project
  */
 function home(project) {
@@ -546,7 +545,7 @@ function home(project) {
   return fs.existsSync(old) ? old : dir;
 }
 
-/** Идёт ли прогон из папки: running.json с живым процессом у какой-нибудь автоматизации. @param {string} base */
+/** Whether a run from the folder is in progress: a running.json with a live process for any automation. @param {string} base */
 function busy(base) {
   /** @type {string[]} */
   let ids = [];
@@ -559,7 +558,7 @@ function busy(base) {
 }
 
 /**
- * Путь из реестра со старым местом — в новое, если описание уже переехало (старого пути нет, новый есть); сам файл реестра поправится при следующей записи.
+ * Turns a registry path with the old location into the new one, if the description has already moved (the old path is gone, the new one exists); the registry file itself is corrected on the next write.
  * @param {RegEntry} r
  */
 function fixDir(r) {
@@ -573,9 +572,9 @@ function fixDir(r) {
 const projectRoot = (/** @type {string} */ project) => path.join(home(project), 'automations');
 
 /**
- * Куда на деле ведёт путь в проекте, если за пределы проекта (ссылка или junction на .kermach и ниже, t523); '' — внутри.
- * Смотрит ближайшую существующую папку пути: её realpath раскрывает все ссылки выше, а новые папки mkdir создаст уже внутри неё.
- * Не прочитать путь — тоже «за пределами»: писать туда нельзя. @param {string} project @param {string} file
+ * Where a path in a project actually leads, if outside the project (a link or junction at .kermach or below, t523); '' means inside.
+ * It looks at the nearest existing folder of the path: its realpath resolves all links above it, and mkdir will create the new folders inside it.
+ * A path that cannot be read also counts as "outside": writing there is not allowed. @param {string} project @param {string} file
  */
 function outside(project, file) {
   try {
@@ -588,7 +587,7 @@ function outside(project, file) {
   } catch (e) { return `${file} (${e instanceof Error ? e.message : e})`; }
 }
 
-/** Отказ, если путь в проекте ведёт за его пределы. @param {string} project @param {string} file */
+/** Refuses if a path in the project leads outside it. @param {string} project @param {string} file */
 function ownPath(project, file) {
   if (!fs.existsSync(project)) throw new Error(`нет папки проекта ${project}`);
   const real = outside(project, file);
@@ -596,8 +595,8 @@ function ownPath(project, file) {
 }
 
 /**
- * Папка прогонов. Проект — из реестра этого компьютера. Нет записи или папки проекта (отказ «нет папки проекта») — папка данных:
- * не создавать папку пропавшего проекта. Папка прогонов в проекте ведёт за его пределы — тоже папка данных: туда ляжет отказ прогона (readItem), а не чужая папка.
+ * The runs folder. The project comes from this computer's registry. With no entry or no project folder (the refusal "no project folder") it is the data folder:
+ * do not create a folder for a vanished project. If the runs folder in the project leads outside it, that is also the data folder: the run's refusal (readItem) lands there, not in a foreign folder.
  * @param {string} dataDir @param {string} id
  */
 function runsOf(dataDir, id) {
@@ -609,26 +608,26 @@ const workOf = (/** @type {string} */ dataDir, /** @type {string} */ id) => path
 const regFile = (/** @type {string} */ dataDir) => path.join(dataDir, 'automations.json');
 const same = (/** @type {string} */ a, /** @type {string} */ b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
 
-/** Записать файл целиком: сначала рядом, потом переименовать — прогон и окно не прочитают половину. @param {string} file @param {string} text */
+/** Writes a whole file: first next to it, then rename, so a run and the window never read half of it. @param {string} file @param {string} text */
 function writeAtomic(file, text) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
-  // t1675: нет места или файл занят — частично записанный .tmp не остаётся рядом с итогом и реестром.
+  // t1675: if there is no space or the file is busy, a partly written .tmp does not stay next to the result and the registry.
   try {
     fs.writeFileSync(tmp, text);
     fs.renameSync(tmp, file);
   } catch (e) {
-    try { fs.unlinkSync(tmp); } catch { /* не создан */ }
+    try { fs.unlinkSync(tmp); } catch { /* was not created */ }
     throw e;
   }
 }
 
-/** Код ошибки «слишком большой» у readSmall. */
+/** The "too big" error code of readSmall. */
 const TOO_BIG = 'TOO_BIG';
 
 /**
- * JSON реестра или прогона (t527). Нет файла или битый — null. Больше MAX_SIZE — ошибка «слишком большой»: файл в сотни МБ подвесил бы главный процесс,
- * а что делать с таким файлом, решает вызывающий. @param {string} file
+ * The JSON of the registry or a run (t527). A missing or broken file gives null. Above MAX_SIZE it is a "too big" error: a file of hundreds of MB would hang the main process,
+ * and the caller decides what to do with such a file. @param {string} file
  */
 function readJson(file) {
   let text;
@@ -637,8 +636,8 @@ function readJson(file) {
 }
 
 /**
- * Файл — символическая ссылка или ведёт не в свою папку (t1684): такой файл не читается, иначе окно покажет чужой файл
- * за пределами проекта. Папки-ссылки (junction) выше проверяют outside() и readRun. @param {string} file
+ * Whether a file is a symbolic link or leads out of its own folder (t1684): such a file is not read, otherwise the window would show a foreign file
+ * outside the project. Linked folders (junctions) above it are checked by outside() and readRun. @param {string} file
  */
 function linkOut(file) {
   if (fs.lstatSync(file).isSymbolicLink()) return true;
@@ -646,7 +645,7 @@ function linkOut(file) {
   return !rel || rel.includes(path.sep) || rel === '..' || path.isAbsolute(rel);
 }
 
-/** Файл описания текстом; больше MAX_SIZE — ошибка «слишком большой», файл в память не берётся. Ссылка — отказ (t1684). @param {string} file */
+/** A description file as text; above MAX_SIZE it is a "too big" error and the file is not loaded into memory. A link is refused (t1684). @param {string} file */
 function readSmall(file) {
   if (linkOut(file)) throw new Error(`файл — ссылка, не читаю: ${file}`);
   const size = fs.statSync(file).size;
@@ -654,17 +653,17 @@ function readSmall(file) {
   return fs.readFileSync(file, 'utf8');
 }
 
-/** Описание на запись: проверка и предел размера задания. Текст ошибки или ''. @param {Config} cfg @param {string} task @param {Say} [say] язык ошибки (t1950) */
+/** A description to be written: the check and the size limit of the task. The error text or ''. @param {Config} cfg @param {string} task @param {Say} [say] the error language (t1950) */
 function checkSave(cfg, task, say = RU) {
   const size = Buffer.byteLength(task);
-  // Запуск по событию (t1916) — без повтора можно: тогда её запускают только события.
+  // Start on an event (t1916) may have no repeat: then only events start it.
   return check(cfg, say) || (cfg.repeat || hasEvents(cfg) ? '' : say('auto.chk.noWhen', 'нет ни повтора, ни события запуска: автоматизация не запустится никогда'))
     || (size > MAX_SIZE ? say('auto.chk.taskBig', 'задание.md слишком большой: {size} байт, предел {max}', { size, max: MAX_SIZE }) : '');
 }
 
 /**
- * Реестр компьютера. Битый или нет файла — пустой. Слишком большой — тоже пустой: описания в папках читаются, но все — чужие и выключены (t2033),
- * а писать в такой реестр нельзя (regWritable) — записи остальных автоматизаций в нём не затираются. @param {string} dataDir @returns {Record<string, RegEntry>}
+ * The computer registry. A broken or missing file gives an empty one. A too-big one is also empty: the descriptions in folders are read but all are foreign and switched off (t2033),
+ * and writing to such a registry is forbidden (regWritable), so the entries of the other automations in it are not overwritten. @param {string} dataDir @returns {Record<string, RegEntry>}
  */
 function registry(dataDir) {
   let r = null;
@@ -674,7 +673,7 @@ function registry(dataDir) {
   return r;
 }
 
-/** Отказ, если реестр больше MAX_SIZE (t527): он прочитан пустым, и запись затёрла бы все его записи. Зовётся до первых изменений на диске. @param {string} dataDir */
+/** Refuses if the registry is above MAX_SIZE (t527): it was read as empty, and a write would erase all its entries. It is called before the first changes on disk. @param {string} dataDir */
 function regWritable(dataDir) {
   let size = 0;
   try { size = fs.statSync(regFile(dataDir)).size; } catch { return; }
@@ -685,13 +684,13 @@ function regWritable(dataDir) {
 function saveRegistry(dataDir, reg) {
   regWritable(dataDir);
   const text = JSON.stringify(reg, null, 2);
-  // Новый реестр больше предела не пишется (t1684): следующее чтение сочло бы его пустым, а запись — запретила.
+  // A new registry above the limit is not written (t1684): the next read would take it as empty, and writing would be forbidden.
   const size = Buffer.byteLength(text);
   if (size > MAX_SIZE) throw new Error(`реестр вышел бы ${size} байт, предел ${MAX_SIZE} — автоматизации не меняю`);
   writeAtomic(regFile(dataDir), text);
 }
 
-/** Описание из папки. @param {string} dir @param {string} project @param {Record<string, RegEntry>} reg @param {Say} [say] язык ошибки проверки (t1950) @returns {Item} */
+/** A description from a folder. @param {string} dir @param {string} project @param {Record<string, RegEntry>} reg @param {Say} [say] the language of the check error (t1950) @returns {Item} */
 function readItem(dir, project, reg, say = RU) {
   const id = path.basename(dir);
   let cfg = null;
@@ -708,46 +707,46 @@ function readItem(dir, project, reg, say = RU) {
   }
   const r = reg[id];
   const mine = !!r && same(r.dir, dir);
-  // Мимо окна (t1973): одобренный хэш есть, а файлы на диске другие. Пометка агента важнее: её «было — стало» уже идёт с версии человека.
+  // Outside the window (t1973): an approved hash exists but the files on disk differ. An agent mark takes priority: its "was and now" already starts from the person's version.
   const agent = !mine ? '' : agentOf(r) || (!away && driftOf(r, cfgText, task) ? 'outside' : !away && lookOf(r, cfgText) ? 'foreign' : '');
   return { id, dir, project, cfg: error ? null : cfg, raw: cfg && typeof cfg === 'object' && !Array.isArray(cfg) ? cfg : null, task, error, on: mine && !!r.on && !agent, foreign: !mine, agent };
 }
 
-/** Файлы описания не совпали с одобренным хэшем (t1973). Хэша нет (запись до t1973, создана агентом) — сверять не с чем. @param {RegEntry | undefined | null} r @param {string} cfgText @param {string} task */
+/** The description files do not match the approved hash (t1973). If there is no hash (an entry from before t1973, created by an agent), there is nothing to compare with. @param {RegEntry | undefined | null} r @param {string} cfgText @param {string} task */
 function driftOf(r, cfgText, task) {
   const d = r && r.desc;
   return !!d && typeof d === 'object' && typeof d.hash === 'string' && d.hash !== descHash(cfgText, task);
 }
 
 /**
- * Пачка, которую человек на этом компьютере не подтверждал (t2141, d1064): записи реестра нет (пришла с папкой проекта) или в ней нет
- * одобренного хэша. Пачка платит по ключу, поэтому её включает только экран с ценой (review → approveReview), а не переключатель.
- * Пометка агента — свой путь к тому же экрану. @param {RegEntry | undefined | null} r @param {string} cfgText automation.json
+ * A batch the person on this computer has not confirmed (t2141, d1064): there is no registry entry (it came with the project folder) or the entry has no
+ * approved hash. A batch pays by key, so only the screen with the price (review, then approveReview) enables it, not the switch.
+ * An agent mark is its own route to the same screen. @param {RegEntry | undefined | null} r @param {string} cfgText automation.json
  */
 function lookOf(r, cfgText) {
   if (r && (agentOf(r) || (r.desc && typeof r.desc === 'object' && typeof r.desc.hash === 'string'))) return false;
   try { const c = JSON.parse(cfgText); return !!c && typeof c === 'object' && c.batch !== undefined; } catch { return false; }
 }
 
-/** Пометка агента в записи реестра (t1915): 'new', 'edit' или ''. @param {RegEntry | undefined | null} r @returns {'' | 'new' | 'edit'} */
+/** The agent mark in a registry entry (t1915): 'new', 'edit' or ''. @param {RegEntry | undefined | null} r @returns {'' | 'new' | 'edit'} */
 function agentOf(r) {
   const a = r && r.agent;
   return a && typeof a === 'object' && (a.kind === 'new' || a.kind === 'edit') ? a.kind : '';
 }
 
-/** Папки с номером автоматизации внутри root. @param {string} root */
+/** The folders named by an automation number inside root. @param {string} root */
 function idDirs(root) {
   try { return fs.readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory() && ID_RE.test(d.name)).map((d) => path.join(root, d.name)); } catch { return []; }
 }
 
 /**
- * Все автоматизации: общие и из папок проектов. Общая своя, если её номер есть в реестре компьютера: путь не сверяется — папку данных могли перенести (t1304).
- * Общая без записи (положена файлами в папку данных мимо окна, d927; запись пропала из реестра) — чужая и выключена, как проектная (t2033).
+ * All automations: shared ones and those from project folders. A shared one is own if its number is in the computer registry: the path is not compared, because the data folder may have been moved (t1304).
+ * A shared one with no entry (put as files into the data folder outside the window, d927; the entry vanished from the registry) is foreign and switched off, like a project one (t2033).
  * @param {string} dataDir @param {string[]} projects @returns {Item[]}
  */
 function list(dataDir, projects) {
   const live = projects.filter((p) => dirAlive.ok(p));
-  for (const p of live) home(p); // переезд до чтения реестра: иначе запись со старым путём покажется чужой
+  for (const p of live) home(p); // move before reading the registry: otherwise an entry with the old path would look foreign
   const reg = registry(dataDir);
   const say = sayOf(dataDir);
   const out = idDirs(commonRoot(dataDir)).map((d) => {
@@ -756,17 +755,17 @@ function list(dataDir, projects) {
     const agent = agentOf(r) || (it.agent === 'outside' || it.agent === 'foreign' ? it.agent : '');
     return { ...it, foreign: !r, on: !!r && !!r.on && !agent, agent };
   });
-  // Мёртвый сетевой проект: readdirSync держал бы все окна 21 с (t1300).
+  // A dead network project: readdirSync would hold all windows for 21 s (t1300).
   for (const p of live) for (const d of idDirs(projectRoot(p))) out.push(readItem(d, p, reg, say));
   for (const it of out) DATA_OF.set(it, dataDir);
   return out;
 }
 
 /**
- * Отпечаток того, от чего зависит list() (t2095): реестр, живые проекты, папки описаний, время и размер их файлов.
- * Без realpath и чтения файлов: слежение (events.js) перечитывает список только при смене отпечатка — полное чтение 49 описаний
- * держало главный поток 110–130 мс каждые 10 с. Подмену папки ссылкой отпечаток может не заметить: прогон всё равно читает
- * описание заново (find) и отказывает выключенной и непрочитанной. @param {string} dataDir @param {string[]} projects
+ * A fingerprint of what list() depends on (t2095): the registry, the live projects, the description folders, and the time and size of their files.
+ * No realpath and no file reads: the watcher (events.js) re-reads the list only when the fingerprint changes, because a full read of 49 descriptions
+ * held the main thread for 110-130 ms every 10 s. The fingerprint may miss a folder replaced by a link: a run reads
+ * the description again anyway (find) and refuses one that is switched off or unreadable. @param {string} dataDir @param {string[]} projects
  */
 function listStamp(dataDir, projects) {
   const st = (/** @type {string} */ f) => { try { const s = fs.statSync(f); return `${s.mtimeMs}:${s.size}`; } catch { return '-'; } };
@@ -781,13 +780,13 @@ function listStamp(dataDir, projects) {
   return parts.join('\n');
 }
 
-/** Описание по номеру из реестра: так его находит прогон. null — номера нет в реестре или папки описания нет. @param {string} dataDir @param {string} id */
+/** A description by number from the registry: this is how a run finds it. null means the number is not in the registry or the description folder is missing. @param {string} dataDir @param {string} id */
 function find(dataDir, id) {
   if (!ID_RE.test(id)) return null;
-  // Общая без записи — null, как проектная (t2033, d927): папку в <данные>\automations мог положить агент мимо окна, человек её не видел.
-  // Прогон отказывает «нет описания», пока человек не нажмёт «Включить» в окне (setOn пишет запись).
+  // A shared one without an entry gives null, like a project one (t2033, d927): an agent could have put the folder into <data>\automations outside the window, and the person never saw it.
+  // A run refuses with "no description" until the person presses "Enable" in the window (setOn writes the entry).
   const was = registry(dataDir)[id];
-  if (was && was.project && fs.existsSync(was.project)) home(was.project); // переезд до чтения пути: путь из реестра переводится, только когда описание уже в новом месте
+  if (was && was.project && fs.existsSync(was.project)) home(was.project); // move before reading the path: a registry path is converted only when the description is already in the new place
   const r = was ? registry(dataDir)[id] : null;
   if (!r || !fs.existsSync(r.dir)) return null;
   const it = readItem(r.dir, r.project || '', { [id]: r }, sayOf(dataDir));
@@ -796,37 +795,37 @@ function find(dataDir, id) {
 }
 
 /**
- * Папка данных, из которой прочитано описание (t1973): store.update по ней запоминает хэш одобренного описания.
- * Окно и пробы зовут update с описанием из find или list — без нового параметра у всех вызовов. @type {WeakMap<object, string>}
+ * The data folder a description was read from (t1973): store.update uses it to remember the hash of the approved description.
+ * The window and the checks call update with a description from find or list, so no new parameter is needed in every call. @type {WeakMap<object, string>}
  */
 const DATA_OF = new WeakMap();
 
-/** Новая автоматизация: папка, файлы, запись в реестре (включена; on: false — сразу выключена, как из шаблона t1913). @param {string} dataDir @param {{ project?: string, cfg: Config, task: string, on?: boolean, agent?: boolean }} o агент (t1915) — с пометкой «создал агент», всегда выключена @returns {string} номер */
+/** A new automation: the folder, the files, a registry entry (enabled; on: false means switched off at once, as from a template t1913). @param {string} dataDir @param {{ project?: string, cfg: Config, task: string, on?: boolean, agent?: boolean }} o agent (t1915) means marked "created by an agent" and always switched off @returns {string} the number */
 function create(dataDir, o) {
   const bad = checkSave(o.cfg, o.task, sayOf(dataDir)) || batchLimit(o.cfg, dataDir, sayOf(dataDir));
   if (bad) throw new Error(bad);
   regWritable(dataDir);
   const id = newId();
-  { const loop = chainLoop(dataDir, id, o.cfg, sayOf(dataDir)); if (loop) throw new Error(loop); } // круг цепочки (t1916)
+  { const loop = chainLoop(dataDir, id, o.cfg, sayOf(dataDir)); if (loop) throw new Error(loop); } // a loop in the chain (t1916)
   const dir = path.join(o.project ? projectRoot(o.project) : commonRoot(dataDir), id);
-  // Папки проекта ещё нет — mkdir создаст её целиком, ссылок внутри неё быть не может.
+  // If the project folder does not exist yet, mkdir creates it whole, so there can be no links inside it.
   if (o.project && fs.existsSync(o.project)) { ownPath(o.project, dir); ownPath(o.project, path.join(home(o.project), RUNS, id)); }
   fs.mkdirSync(dir, { recursive: true });
   writeAtomic(path.join(dir, 'automation.json'), JSON.stringify(o.cfg, null, 2));
   writeAtomic(path.join(dir, 'задание.md'), o.task);
   const reg = registry(dataDir);
   const now = new Date().toISOString();
-  // Создал человек (окно, шаблон) — описание одобрено сразу (t1973). Создал агент — хэша нет: его ставит «Посмотреть и включить».
+  // Created by a person (window, template): the description is approved at once (t1973). Created by an agent: there is no hash, and "Review and enable" sets it.
   reg[id] = { dir, project: o.project || '', on: o.agent ? false : o.on !== false, ...(o.agent ? { agent: { kind: 'new', at: now, last: now, edits: 0 } } : { desc: approvedPut(dataDir, id, dir) }) };
   saveRegistry(dataDir, reg);
   return id;
 }
 
 /**
- * Поменять описание — правка человеком в окне. Хэш одобренного описания (t1973) обновляется, если до правки файлы совпадали с ним:
- * правка в окне прогон не останавливает. Были правлены мимо окна или есть пометка агента — хэш прежний, автоматизация ждёт «было — стало»:
- * сохранение формы её не «отмывает». Папка данных — dataDir или та, из которой описание прочитано (find, list).
- * @param {Item} item @param {Config} cfg @param {string} task @param {Say} [say] язык ошибки (t1950); без него — русский @param {string} [dataDir]
+ * Changes a description: an edit by a person in the window. The hash of the approved description (t1973) is updated if the files matched it before the edit:
+ * an edit in the window does not stop runs. If they were edited outside the window or have an agent mark, the hash stays and the automation waits for "was and now":
+ * saving the form does not "launder" it. The data folder is dataDir or the one the description was read from (find, list).
+ * @param {Item} item @param {Config} cfg @param {string} task @param {Say} [say] the error language (t1950); without it, Russian @param {string} [dataDir]
  */
 function update(item, cfg, task, say = RU, dataDir = '') {
   const data = dataDir || DATA_OF.get(item) || '';
@@ -836,7 +835,7 @@ function update(item, cfg, task, say = RU, dataDir = '') {
 }
 
 /**
- * Записать файлы описания, без хэша (правка агентом t1915 и update). Папка данных известна — цепочка, замкнутая в круг, не пишется (t1916).
+ * Writes the description files, without a hash (an agent edit t1915 and update). If the data folder is known, a chain closed into a loop is not written (t1916).
  * @param {Item} item @param {Config} cfg @param {string} task @param {Say} say @param {string} [dataDir]
  */
 function writeDesc(item, cfg, task, say, dataDir = '') {
@@ -848,35 +847,35 @@ function writeDesc(item, cfg, task, say, dataDir = '') {
 }
 
 /**
- * Своя запись без пометки агента, файлы на диске совпадают с одобренным хэшем или хэша ещё нет (запись до t1973) — можно запомнить новый хэш.
- * Читается с диска заново: описание из окна могло устареть. @param {string} dataDir @param {Item} item
+ * An own entry without an agent mark, whose files on disk match the approved hash or which has no hash yet (an entry from before t1973): a new hash may be remembered.
+ * It is read from disk again: the description from the window may be stale. @param {string} dataDir @param {Item} item
  */
 function cleanNow(dataDir, item) {
   const r = registry(dataDir)[item.id];
   if (!r || !same(r.dir, item.dir) || agentOf(r)) return false;
   let now;
   try { now = descText(item.dir); } catch { return false; }
-  return !driftOf(r, now.cfg, now.task) && !lookOf(r, now.cfg); // неподтверждённую пачку сохранение формы не одобряет (t2141)
+  return !driftOf(r, now.cfg, now.task) && !lookOf(r, now.cfg); // saving the form does not approve an unconfirmed batch (t2141)
 }
 
 /**
- * Включить на этом компьютере (пришедшую с папкой проекта — тоже). Номер занят другой папкой (копия проекта) — папка получает новый номер.
- * Пачку, которую человек здесь не подтверждал (t2141), включает только экран с ценой: seen — текст, который он видел (approveReview).
- * @param {string} dataDir @param {Item} item @param {boolean} on @param {{ cfg: string, task: string }} [seen] @returns {string} номер после включения
+ * Enables on this computer (also one that came with a project folder). If the number is taken by another folder (a project copy), the folder gets a new number.
+ * A batch the person has not confirmed here (t2141) is enabled only by the screen with the price: seen is the text he saw (approveReview).
+ * @param {string} dataDir @param {Item} item @param {boolean} on @param {{ cfg: string, task: string }} [seen] @returns {string} the number after enabling
  */
 function setOn(dataDir, item, on, seen) {
   if (item.project) ownPath(item.project, item.dir);
   regWritable(dataDir);
   const reg = registry(dataDir);
   let { id, dir } = item;
-  // Правка агента (t1915): включает только «Посмотреть и включить» на экране «было — стало» (approveReview), не переключатель.
+  // An agent's edit (t1915): only "Review and enable" on the "was and now" screen (approveReview) enables it, not the switch.
   if (on && reg[id] && same(reg[id].dir, dir) && agentOf(reg[id])) throw new Error(sayOf(dataDir)('auto.rev.needLook', 'автоматизацию изменил агент — сначала посмотрите «было — стало»'));
-  // Читается один раз: то, что проверено, то и одобряется. Папку могли подменить после показа списка.
+  // Read once: what is checked is what gets approved. The folder could have been swapped after the list was shown.
   const text = seen || (on ? descText(dir) : undefined);
   if (on && !seen && text && lookOf(reg[id] && same(reg[id].dir, dir) ? reg[id] : null, text.cfg)) throw new Error(sayOf(dataDir)('auto.rev.needLookForeign', 'пачка пришла с папкой проекта — сначала посмотрите, что она отправит и сколько стоит'));
-  // Мимо окна (t1973): так же — только «Включить» на экране «было — стало». Сверка с диском заново: описание из окна могло устареть.
+  // Outside the window (t1973): the same, only "Enable" on the "was and now" screen. Checked against the disk again: the description from the window may be stale.
   if (on && !seen && reg[id] && same(reg[id].dir, dir) && (item.agent === 'outside' || !cleanNow(dataDir, item))) throw new Error(sayOf(dataDir)('auto.rev.needLookOutside', 'описание изменили мимо окна — сначала посмотрите «было — стало»'));
-  // Круг цепочки (t1916): описание с ним не включается, даже если файлы собрали мимо окна.
+  // A loop in the chain (t1916): a description with one is not enabled, even if the files were assembled outside the window.
   if (on && item.cfg) { const loop = chainLoop(dataDir, id, item.cfg, sayOf(dataDir)); if (loop) throw new Error(loop); }
   if (reg[id] && !same(reg[id].dir, dir)) {
     id = newId();
@@ -884,24 +883,24 @@ function setOn(dataDir, item, on, seen) {
     fs.renameSync(dir, moved);
     dir = moved;
   }
-  // «Включить» человеком (t1973) — описание одобрено: хэш и снимок. Здесь же первый хэш у записи без него и у пришедшей с папкой проекта.
+  // "Enable" by a person (t1973) approves the description: the hash and a snapshot. This is also where an entry without a hash, or one that came with a project folder, gets its first hash.
   reg[id] = { ...(reg[id] || {}), dir, project: item.project, on, ...(on ? { desc: approvedPut(dataDir, id, dir, text) } : {}) };
   saveRegistry(dataDir, reg);
-  // Включил человек (t2035): счёт сбоев подряд — заново, иначе первый же сбой снова выключил бы автоматизацию.
+  // Enabled by a person (t2035): the count of consecutive failures starts again, otherwise the first failure would switch the automation off again.
   if (on) failsReset(dataDir, id);
   return id;
 }
 
-/** Удалить: описание, прогоны, запись реестра. Пришедшую с папкой (не своя) — только описание в папке проекта. @param {string} dataDir @param {Item} item */
+/** Deletes: the description, the runs, the registry entry. One that came with a project folder (not own) loses only the description in the project folder. @param {string} dataDir @param {Item} item */
 function remove(dataDir, item) {
-  // Через junction rmSync стёр бы чужую папку за пределами проекта (t523). Папки проекта уже нет — удалять там нечего, запись реестра уберём.
+  // Through a junction rmSync would erase a foreign folder outside the project (t523). If the project folder is already gone there is nothing to delete there, and we remove the registry entry.
   if (item.project && fs.existsSync(item.dir)) ownPath(item.project, item.dir);
-  // Реестр не прочитать — запись и прогоны остались бы без описания; удаление отказывает целиком (t527).
+  // If the registry cannot be read, the entry and the runs would be left without a description; the deletion refuses entirely (t527).
   regWritable(dataDir);
   fs.rmSync(item.dir, { recursive: true, force: true });
   const reg = registry(dataDir);
   if (reg[item.id] && same(reg[item.id].dir, item.dir)) {
-    // Путь прогонов — до удаления записи: проект проектной берётся из неё.
+    // The runs path is taken before the entry is deleted: a project automation's project comes from the entry.
     const runs = runsOf(dataDir, item.id);
     delete reg[item.id];
     saveRegistry(dataDir, reg);
@@ -912,24 +911,24 @@ function remove(dataDir, item) {
 }
 
 /**
- * Корзина (t2109, слова Ростислава 21.11 «агент не только создавал автоматизации но и удалял их»): kermach auto delete не стирает, а переносит.
- * Описание и прогоны проектной — в <проект>\.kermach\automations\automation-trash\<id>\ (рядом с automations и automation-runs, не внутри:
- * их обходят idDirs, busy и переезд home); общей — в <данные>\automation-trash\<id>\. Запись реестра (пометка агента, хэш одобренного описания,
- * разрешения) и снимки «было» лежат всегда в папке данных: корзину проекта агент может править, а restore не должен стать обходом «включает только человек».
- * Через TRASH_DAYS дней очистка стирает корзину насовсем.
+ * The trash (t2109, the owner's words of 21.11: the agent not only created automations but also deleted them): kermach auto delete does not erase, it moves.
+ * A project automation's description and runs go to <project>\.kermach\automations\automation-trash\<id>\ (next to automations and automation-runs, not inside them:
+ * idDirs, busy and the home move walk those); a shared one goes to <data>\automation-trash\<id>\. The registry entry (the agent mark, the hash of the approved description,
+ * the permissions) and the "was" snapshots always stay in the data folder: an agent can edit the project's trash, and restore must not become a way around "only a person enables".
+ * After TRASH_DAYS days the cleanup erases the trash for good.
  */
 const TRASH = 'automation-trash';
 const TRASH_DAYS = 30;
 const trashData = (/** @type {string} */ dataDir, /** @type {string} */ id) => path.join(dataDir, TRASH, id);
 const trashProj = (/** @type {string} */ project, /** @type {string} */ id) => path.join(home(project), TRASH, id);
-/** Куда лягут описание и прогоны в корзине. @param {string} dataDir @param {string} project @param {string} id */
+/** Where the description and the runs go in the trash. @param {string} dataDir @param {string} project @param {string} id */
 const trashBox = (dataDir, project, id) => (project ? trashProj(project, id) : trashData(dataDir, id));
 
 /**
  * @typedef {{ id: string, project: string, name: string, at: string, until: string, by: string, reg: RegEntry | null, runsIn: 'data' | 'project' | '' }} TrashMeta
  */
 
-/** Перенести папку, если она есть; ответ — перенесена ли. @param {string} from @param {string} to */
+/** Moves a folder if it exists; the answer says whether it was moved. @param {string} from @param {string} to */
 function moveIf(from, to) {
   if (!fs.existsSync(from)) return false;
   fs.mkdirSync(path.dirname(to), { recursive: true });
@@ -938,9 +937,9 @@ function moveIf(from, to) {
 }
 
 /**
- * В корзину (t2109). Прогон идёт — отказ: его файлы открыты, перенос на Windows не пройдёт, а прогон писал бы в пропавшую папку.
- * Реестр не прочитать — отказ (t527); путь в проекте ведёт наружу — отказ (t523). Перенос не прошёл — уже перенесённое возвращается назад.
- * @param {string} dataDir @param {Item} item @param {string} [by] кто удалил: 'agent' или 'human' @returns {TrashMeta}
+ * Into the trash (t2109). If a run is in progress it refuses: its files are open, the move would fail on Windows, and the run would write into a vanished folder.
+ * It also refuses if the registry cannot be read (t527) or a path in the project leads outside (t523). If the move failed, what was already moved goes back.
+ * @param {string} dataDir @param {Item} item @param {string} [by] who deleted: 'agent' or 'human' @returns {TrashMeta}
  */
 function trash(dataDir, item, by = 'agent') {
   const say = sayOf(dataDir);
@@ -983,14 +982,14 @@ function trash(dataDir, item, by = 'agent') {
   return m;
 }
 
-/** Описание корзины из папки данных; битое — null. @param {string} dataDir @param {string} id @returns {TrashMeta | null} */
+/** The trash description from the data folder; a broken one gives null. @param {string} dataDir @param {string} id @returns {TrashMeta | null} */
 function trashMeta(dataDir, id) {
   let m = null;
   try { m = readJson(path.join(trashData(dataDir, id), 'meta.json')); } catch {}
   return m && typeof m === 'object' && m.id === id ? m : null;
 }
 
-/** Стереть корзину с истёкшим сроком (t2109). Корзина проекта стирается только внутри проекта (t523). Ответ — стёртые номера. @param {string} dataDir */
+/** Erases trash whose time has expired (t2109). A project's trash is erased only inside the project (t523). The answer is the erased numbers. @param {string} dataDir */
 function trashPurge(dataDir) {
   /** @type {string[]} */
   const out = [];
@@ -1012,7 +1011,7 @@ function trashPurge(dataDir) {
 }
 
 /**
- * Корзина проекта (proj '' — общих): свежее сверху. Истёкшие сначала стираются. @param {string} dataDir @param {string | null} proj null — все
+ * A project's trash (proj '' means shared ones): the newest first. Expired ones are erased first. @param {string} dataDir @param {string | null} proj null means all
  * @returns {TrashMeta[]}
  */
 function trashList(dataDir, proj) {
@@ -1029,9 +1028,9 @@ function trashList(dataDir, proj) {
 }
 
 /**
- * Вернуть из корзины (t2109) — выключенной: запись реестра та, что была (пометка агента, хэш одобренного описания), с on: false.
- * Куда возвращать — по номеру и проекту из папки данных, не из файлов корзины проекта. Файлы в корзине правили — хэш не совпадёт,
- * и включить можно только через «было — стало» (t1973). Номер уже занят — отказ.
+ * Restores from the trash (t2109) switched off: the registry entry is the one that existed (the agent mark, the hash of the approved description), with on: false.
+ * Where to restore is decided by the number and the project from the data folder, not from the project's trash files. If the files in the trash were edited, the hash will not match,
+ * and enabling is possible only through "was and now" (t1973). If the number is already taken, it refuses.
  * @param {string} dataDir @param {string} id @returns {TrashMeta}
  */
 function restore(dataDir, id) {
@@ -1072,31 +1071,31 @@ function restore(dataDir, id) {
   return m;
 }
 
-/** «Было» правки агента (t1915): <данные>\automation-review\<id>\ — версия, которую видел человек. Вне проекта: агент её не подменит. */
+/** The "was" of an agent's edit (t1915): <data>\automation-review\<id>\, the version the person saw. It is outside the project, so an agent cannot swap it. */
 const REVIEW = 'automation-review';
 const reviewDir = (/** @type {string} */ dataDir, /** @type {string} */ id) => path.join(dataDir, REVIEW, id);
 
 /**
- * Хэш описания — для «Посмотреть и включить» и сверки перед прогоном (t1973): человек включает ровно то, что видел.
- * Концы строк приводятся к \n, как в «было — стало» окна: смена одних концов строк (git autocrlf) не правка. @param {string} cfgText @param {string} task
+ * The description hash, for "Review and enable" and for the check before a run (t1973): the person enables exactly what he saw.
+ * Line endings are normalised to \n, as in the window's "was and now": a change of line endings alone (git autocrlf) is not an edit. @param {string} cfgText @param {string} task
  */
 const descHash = (cfgText, task) => {
   const n = (/** @type {string} */ s) => String(s).replace(/\r\n/g, '\n');
   return crypto.createHash('sha256').update('auto\0').update(n(cfgText)).update('\0').update(n(task)).digest('hex');
 };
 
-/** Одобренная человеком версия (t1973): <данные>\automation-approved\<id>\ — «было» для правки мимо окна. Вне проекта: из папки проекта её не подменить. */
+/** The version approved by a person (t1973): <data>\automation-approved\<id>\, the "was" for an edit outside the window. It is outside the project, so it cannot be swapped from the project folder. */
 const APPROVED = 'automation-approved';
 const approvedDir = (/** @type {string} */ dataDir, /** @type {string} */ id) => path.join(dataDir, APPROVED, id);
 
-/** Тексты описания на диске; нет файла — ''. @param {string} dir */
+/** The description texts on disk; a missing file gives ''. @param {string} dir */
 function descText(dir) {
   return { cfg: textOr(path.join(dir, 'automation.json')), task: textOr(path.join(dir, 'задание.md')) };
 }
 
 /**
- * Снимок описания в одобренные и его хэш (t1973). Реестр не пишет: desc кладёт вызывающий в ту же запись реестра.
- * @param {string} dataDir @param {string} id @param {string} dir @param {{ cfg: string, task: string }} [text] что одобрено (по умолчанию — что на диске) @returns {DescMark}
+ * A snapshot of the description into the approved ones, and its hash (t1973). It does not write the registry: the caller puts desc into the same registry entry.
+ * @param {string} dataDir @param {string} id @param {string} dir @param {{ cfg: string, task: string }} [text] what is approved (by default, what is on disk) @returns {DescMark}
  */
 function approvedPut(dataDir, id, dir, text) {
   const t = text || descText(dir);
@@ -1106,7 +1105,7 @@ function approvedPut(dataDir, id, dir, text) {
   return { hash: descHash(t.cfg, t.task), at: new Date().toISOString() };
 }
 
-/** Запомнить одобренным то, что сейчас на диске (t1973). Реестр перечитывается прямо перед записью: его пишут и окно, и прогон. @param {string} dataDir @param {Item} item */
+/** Remembers what is on disk now as approved (t1973). The registry is re-read right before the write: both the window and a run write it. @param {string} dataDir @param {Item} item */
 function stampDesc(dataDir, item) {
   regWritable(dataDir);
   const desc = approvedPut(dataDir, item.id, item.dir);
@@ -1118,11 +1117,11 @@ function stampDesc(dataDir, item) {
 }
 
 /**
- * Первый хэш записям, включённым до t1973 (у них desc нет). Решение карты t1973: такие автоматизации не встают —
- * одобренной считается версия на диске в момент первого открытия окна после обновления или первого прогона, что раньше.
- * Правку мимо окна, сделанную до этого момента, отличить не от чего. Чтение (list, find, команда kermach auto) реестр не пишет —
- * только окно при старте и прогон. Пропуск: пометка агента (хэш ставит «Посмотреть и включить»), ошибка описания, папка за пределами проекта, нет папки.
- * @param {string} dataDir @param {string} [only] номер — только эта запись @returns {string[]} номера, получившие хэш
+ * The first hash for entries enabled before t1973 (they have no desc). The decision of card t1973: such automations do not stop;
+ * the version on disk at the first window open after the update, or at the first run, whichever comes first, counts as approved.
+ * An edit outside the window made before that moment cannot be told apart, as there is nothing to compare with. Reading (list, find, the kermach auto command) does not write the registry;
+ * only the window at start-up and a run do. Skipped: an agent mark (the hash is set by "Review and enable"), a description error, a folder outside the project, a missing folder.
+ * @param {string} dataDir @param {string} [only] a number, only this entry @returns {string[]} the numbers that got a hash
  */
 function adopt(dataDir, only) {
   const reg0 = registry(dataDir);
@@ -1135,9 +1134,9 @@ function adopt(dataDir, only) {
     if (r.project && (!dirAlive.ok(r.project) || !fs.existsSync(r.project))) continue;
     if (!fs.existsSync(r.dir)) continue;
     const it = readItem(r.dir, r.project || '', { [id]: r });
-    // Пачка без хэша — не старая запись (пачки новее t1973): её одобряет только человек (t2141).
+    // A batch without a hash is not an old entry (batches are newer than t1973): only a person approves it (t2141).
     if (it.error || !it.cfg || it.agent) continue;
-    try { got[id] = approvedPut(dataDir, id, r.dir); } catch { /* снимок не записан — хэш в следующий раз */ }
+    try { got[id] = approvedPut(dataDir, id, r.dir); } catch { /* the snapshot was not written, so the hash comes next time */ }
   }
   const ids = Object.keys(got);
   if (!ids.length) return [];
@@ -1155,20 +1154,20 @@ function adopt(dataDir, only) {
   return done;
 }
 
-/** Текст файла описания или '' (нет файла). @param {string} file */
+/** The text of a description file, or '' if there is no file. @param {string} file */
 function textOr(file) {
   try { return readSmall(file); } catch (e) { if (/** @type {any} */ (e).code === 'ENOENT') return ''; throw e; }
 }
 
 /**
- * Правка агентом (t1915, п. 16): kermach auto edit. Автоматизация выключается, в реестре — пометка агента. «Было» пишется один раз —
- * при первой правке после «да» человека: вторая правка агента его не трогает, человек сравнивает со своей версией.
- * Номер занят другой папкой (копия проекта включена здесь же) — отказ: пометку ставить некуда.
+ * An agent's edit (t1915, item 16): kermach auto edit. The automation is switched off and the registry gets an agent mark. The "was" is written once,
+ * at the first edit after the person's "yes": a second agent edit does not touch it, so the person compares against his own version.
+ * If the number is taken by another folder (a project copy enabled here), it refuses: there is nowhere to put the mark.
  * @param {string} dataDir @param {Item} item @param {Config} cfg @param {string} task @returns {{ id: string, wasOn: boolean }}
  */
 function agentEdit(dataDir, item, cfg, task) {
   const say = sayOf(dataDir);
-  // Круг цепочки (t1916) — до пометки агента: отказ не должен выключать автоматизацию и ставить ей «правку агента».
+  // A loop in the chain (t1916) is checked before the agent mark: a refusal must not switch the automation off and mark it "edited by an agent".
   const bad = checkSave(cfg, task, say) || chainLoop(dataDir, item.id, cfg, say) || batchLimit(cfg, dataDir, say);
   if (bad) throw new Error(bad);
   if (!item.project) throw new Error(say('auto.cli.commonNo', 'общие автоматизации агент не меняет — только автоматизации своего проекта'));
@@ -1180,8 +1179,8 @@ function agentEdit(dataDir, item, cfg, task) {
   const now = new Date().toISOString();
   const was = cur && agentOf(cur) ? /** @type {AgentMark} */ (cur.agent) : null;
   if (!was) {
-    // Снимок «было» — до изменения файлов; прежний снимок (после «да» человека он уже не нужен) заменяется целиком.
-    // Есть одобренная версия (t1973) — «было» она: агент мог сначала записать файлы мимо команды, тогда на диске уже не версия человека.
+    // The "was" snapshot is taken before the files change; the previous snapshot (no longer needed after the person's "yes") is replaced whole.
+    // If there is an approved version (t1973), it is the "was": the agent may have written the files outside the command first, and then the disk no longer holds the person's version.
     const snap = reviewDir(dataDir, item.id);
     const base = approvedText(dataDir, item.id, cur) || descText(item.dir);
     fs.rmSync(snap, { recursive: true, force: true });
@@ -1189,14 +1188,14 @@ function agentEdit(dataDir, item, cfg, task) {
     writeAtomic(path.join(snap, 'задание.md'), base.task);
   }
   const wasOn = !!(cur && cur.on);
-  // Сначала реестр (выключена, пометка), потом файлы: сбой между ними оставит выключенную старую версию, а не включённую новую.
+  // The registry first (switched off, mark), then the files: a failure between them leaves the old version switched off, not the new one switched on.
   reg[item.id] = { ...(cur || { dir: item.dir, project: item.project }), on: false, agent: was ? { ...was, last: now, edits: (was.edits || 0) + 1 } : { kind: 'edit', at: now, last: now, edits: 1 } };
   saveRegistry(dataDir, reg);
   writeDesc(item, cfg, task, say, dataDir);
   return { id: item.id, wasOn };
 }
 
-/** Одобренный снимок (t1973), если его хэш совпадает с хэшем в реестре; иначе null. @param {string} dataDir @param {string} id @param {RegEntry | undefined | null} r */
+/** The approved snapshot (t1973) if its hash matches the hash in the registry; otherwise null. @param {string} dataDir @param {string} id @param {RegEntry | undefined | null} r */
 function approvedText(dataDir, id, r) {
   if (!r || !r.desc || typeof r.desc.hash !== 'string') return null;
   try {
@@ -1206,8 +1205,8 @@ function approvedText(dataDir, id, r) {
 }
 
 /**
- * Что показать человеку (t1915): null — пометки агента нет. was — версия до агента (у созданной агентом — пустая), now — сейчас на диске,
- * hash — от now: его окно отдаёт обратно в approveReview.
+ * What to show the person (t1915): null means there is no agent mark. was is the version before the agent (empty for one created by an agent), now is what is on disk,
+ * hash is of now: the window passes it back to approveReview.
  * @param {string} dataDir @param {Item} item
  */
 function review(dataDir, item) {
@@ -1215,11 +1214,11 @@ function review(dataDir, item) {
   if (!r && item.error) return null;
   const now = descText(item.dir);
   const hash = descHash(now.cfg, now.task);
-  // Пачка, которую здесь не подтверждали (t2141): тот же экран, «было» пустое.
+  // A batch not confirmed here (t2141): the same screen, with an empty "was".
   if (lookOf(r, now.cfg)) return { kind: /** @type {'new' | 'edit' | 'outside' | 'foreign'} */ ('foreign'), at: '', last: '', edits: 0, was: { cfg: '', task: '' }, now, hash };
   if (!r) return null;
   const kind = agentOf(r);
-  // Мимо окна (t1973): «было» — одобренный снимок; at — когда человек его одобрил, last — когда файлы менялись последний раз.
+  // Outside the window (t1973): the "was" is the approved snapshot; at is when the person approved it, last is when the files changed most recently.
   if (!kind) {
     if (!driftOf(r, now.cfg, now.task)) return null;
     const was = descText(approvedDir(dataDir, item.id));
@@ -1233,30 +1232,30 @@ function review(dataDir, item) {
 }
 
 /**
- * «Посмотреть и включить» (t1915): пометка агента снимается, автоматизация включается. Хэш пересчитывается: агент поправил её, пока человек смотрел, — отказ.
- * @param {string} dataDir @param {Item} item @param {string} hash @returns {string} номер: у пришедшей с папкой (t2141) может быть новый, как у setOn
+ * "Review and enable" (t1915): the agent mark is removed and the automation is enabled. The hash is recomputed: if the agent edited it while the person looked, it refuses.
+ * @param {string} dataDir @param {Item} item @param {string} hash @returns {string} the number: for one that came with a folder (t2141) it may be new, as with setOn
  */
 function approveReview(dataDir, item, hash) {
   const say = sayOf(dataDir);
   const rv = review(dataDir, item);
   if (!rv) throw new Error(say('auto.rev.none', 'агент эту автоматизацию не менял — смотреть нечего'));
-  // rv.now — то, что человек видел (хэш сверен ниже): оно и становится одобренной версией (t1973).
+  // rv.now is what the person saw (the hash is checked below): it becomes the approved version (t1973).
   if (rv.hash !== hash) throw new Error(say('auto.rev.changedWhile', 'автоматизация изменилась, пока вы её смотрели — посмотрите ещё раз'));
   if (item.error || !item.cfg) throw new Error(item.error || say('auto.why.unread', 'описание не прочитано'));
   if (rv.kind === 'foreign') return setOn(dataDir, item, true, rv.now); // t2141
-  { const loop = chainLoop(dataDir, item.id, item.cfg, say); if (loop) throw new Error(loop); } // круг цепочки (t1916)
+  { const loop = chainLoop(dataDir, item.id, item.cfg, say); if (loop) throw new Error(loop); } // a loop in the chain (t1916)
   if (item.project) ownPath(item.project, item.dir);
   regWritable(dataDir);
   const reg = registry(dataDir);
   const { agent, ...rest } = reg[item.id];
   reg[item.id] = { ...rest, on: true, desc: approvedPut(dataDir, item.id, item.dir, rv.now) };
   saveRegistry(dataDir, reg);
-  failsReset(dataDir, item.id); // включил человек (t2035)
+  failsReset(dataDir, item.id); // enabled by a person (t2035)
   fs.rmSync(reviewDir(dataDir, item.id), { recursive: true, force: true });
   return item.id;
 }
 
-/** Папки прогонов от новых к старым: имя — время ГГГГ-ММ-ДД_ЧЧММСС, такое имя сортируется как время. @param {string} dataDir @param {string} id */
+/** The run folders from newest to oldest: the name is the time YYYY-MM-DD_HHMMSS, and such a name sorts like time. @param {string} dataDir @param {string} id */
 function runDirs(dataDir, id) {
   try {
     return fs.readdirSync(runsOf(dataDir, id), { withFileTypes: true })
@@ -1264,15 +1263,15 @@ function runDirs(dataDir, id) {
   } catch { return []; }
 }
 
-/** Прогоны с итогами, новые первыми. Прогон без итог.json (прерван, идёт) — с status: '' . @param {string} dataDir @param {string} id @param {number} [max] @returns {Result[]} */
+/** The runs with their results, newest first. A run without a result .json (interrupted, or in progress) has status: ''. @param {string} dataDir @param {string} id @param {number} [max] @returns {Result[]} */
 function runs(dataDir, id, max = KEEP) {
   const dir = runsOf(dataDir, id);
   return runDirs(dataDir, id).slice(0, max).map((stamp) => ({ ...readResult(path.join(dir, stamp)), stamp }));
 }
 
 /**
- * Итог прогона из его папки. Нет или битый — status '' («Прерван»). Больше MAX_SIZE (t527) — status error с причиной:
- * прогон остаётся в списке, а не «Прерван» — про сам прогон по такому файлу ничего не известно. @param {string} dir @returns {any}
+ * A run's result from its folder. A missing or broken one gives status '' ("Interrupted"). Above MAX_SIZE (t527) it gives status error with a reason:
+ * the run stays in the list and is not "Interrupted", because nothing about the run itself is known from such a file. @param {string} dir @returns {any}
  */
 function readResult(dir) {
   try { return readJson(path.join(dir, 'итог.json')) || { status: '' }; } catch (e) {
@@ -1280,16 +1279,16 @@ function readResult(dir) {
   }
 }
 
-/** Ответ агента длиннее — в окне только начало с пометкой «обрезано» (t527). */
+/** If the agent's answer is longer, the window shows only its beginning with a "truncated" note (t527). */
 const ANSWER_MAX = 1024 * 1024;
-/** Сколько путей из files итога проверять (stat) и показывать. */
+/** How many paths from the result's files to check (stat) and show. */
 const FILES_MAX = 200;
 
-/** Начало текстового файла не длиннее max байт: { text, size }. Нет файла — пустой текст. @param {string} file @param {number} max */
+/** The beginning of a text file, at most max bytes: { text, size }. A missing file gives empty text. @param {string} file @param {number} max */
 function readHead(file, max) {
   let fd;
   try {
-    if (linkOut(file)) return { text: '', size: 0 }; // ссылка — не читаю (t1684)
+    if (linkOut(file)) return { text: '', size: 0 }; // a link is not read (t1684)
     fd = fs.openSync(file, 'r');
   } catch { return { text: '', size: 0 }; }
   try {
@@ -1297,28 +1296,28 @@ function readHead(file, max) {
     const buf = Buffer.alloc(Math.min(size, max));
     const n = fs.readSync(fd, buf, 0, buf.length, 0);
     const text = buf.subarray(0, n).toString('utf8');
-    // Обрезано посреди буквы UTF-8 — неполная последняя буква отбрасывается.
+    // If it was cut in the middle of a UTF-8 character, the incomplete last character is dropped.
     return { text: n < size ? text.replace(/�+$/, '') : text, size };
   } catch { return { text: '', size: 0 }; } finally { fs.closeSync(fd); }
 }
 
 /**
- * Прогон для окна (auto:run): итог, ответ агента и файлы, которые он создал. Каждое чтение с пределом (t527): итог — readResult,
- * ответ — первые ANSWER_MAX байт и пометка «обрезано», файлы — первые FILES_MAX путей. @param {string} dir папка прогона
+ * A run for the window (auto:run): the result, the agent's answer and the files it created. Every read has a limit (t527): the result is readResult,
+ * the answer is the first ANSWER_MAX bytes with a "truncated" note, the files are the first FILES_MAX paths. @param {string} dir the run folder
  */
 function readRun(dir) {
-  // Папка прогона — ссылка (junction) наружу: ничего из неё не читается (t1684).
+  // If the run folder is a link (junction) pointing outside, nothing is read from it (t1684).
   let away = true;
   try { const rel = path.relative(fs.realpathSync(path.dirname(dir)), fs.realpathSync(dir)); away = !rel || rel.includes(path.sep) || rel === '..' || path.isAbsolute(rel); } catch {}
   if (away) return { result: { status: 'error', error: `папка прогона — ссылка или её нет: ${dir}` }, md: '', files: [], more: 0 };
   const result = readResult(dir);
-  // Прогон идёт (t1903): ответ.md ещё нет — показываем текст агента по ходу из ход.md.
+  // A run in progress (t1903): the answer .md does not exist yet, so we show the agent's text as it goes, from the progress .md file.
   const a0 = readHead(path.join(dir, 'ответ.md'), ANSWER_MAX);
   const a = a0.size || fs.existsSync(path.join(dir, 'ответ.md')) ? a0 : readHead(path.join(dir, 'ход.md'), ANSWER_MAX);
   const md = a.size > ANSWER_MAX ? `${a.text}\n\n… обрезано: показано ${Math.round(ANSWER_MAX / 1024)} КБ из ${Math.round(a.size / 1024)} КБ, весь ответ — ответ.md в папке прогона` : a.text;
   const list = Array.isArray(result.files) ? result.files.filter((/** @type {any} */ f) => typeof f === 'string') : [];
   const files = list.slice(0, FILES_MAX).map((/** @type {string} */ f) => {
-    // Сетевой путь не трогается (t1684): stat «\\server\share» уводит Windows к чужому серверу и держит главный процесс.
+    // A network path is not touched (t1684): stat on "\\server\share" sends Windows to a foreign server and holds the main process.
     let size = -1;
     if (!/^[\\/]{2}/.test(f)) try { size = fs.statSync(f).size; } catch {}
     return { path: f, size };
@@ -1326,9 +1325,9 @@ function readRun(dir) {
   return { result, md, files, more: Math.max(0, list.length - FILES_MAX) };
 }
 
-/** Реестр больше MAX_SIZE — текст для окна (t527): он прочитан пустым, все автоматизации показаны «чужими» и выключены (t2033). '' — реестр в порядке. @param {string} dataDir */
+/** If the registry is above MAX_SIZE, the text for the window (t527): it was read as empty, and all automations are shown as "foreign" and switched off (t2033). '' means the registry is fine. @param {string} dataDir */
 function regWarn(dataDir) {
-  // Реестр есть, но не читается как JSON (t2057, d992): registry() считает его пустым — все автоматизации чужие и выключены, человеку надо знать почему.
+  // The registry exists but does not parse as JSON (t2057, d992): registry() treats it as empty, so all automations are foreign and switched off, and the person must know why.
   let bad = '';
   try {
     const text = fs.readFileSync(regFile(dataDir), 'utf8');
@@ -1338,14 +1337,14 @@ function regWarn(dataDir) {
   try { regWritable(dataDir); return ''; } catch (e) { return `${e instanceof Error ? e.message : e}. Все автоматизации показаны выключенными, как не включённые на этом компьютере.`; }
 }
 
-/** Процесс жив. EPERM — жив, но чужой. @param {number} pid */
+/** Whether the process is alive. EPERM means alive but foreign. @param {number} pid */
 function alive(pid) {
   try { process.kill(pid, 0); return true; } catch (e) { return /** @type {any} */ (e).code === 'EPERM'; }
 }
 
 /**
- * Идёт ли прогон: running.json этого компьютера и живой процесс. Процесса нет — прогон прерван, файл остался.
- * Чужой компьютер (файл пришёл с папкой проекта через git) — не идёт: тот же pid здесь может быть любым живым процессом.
+ * Whether a run is in progress: a running.json from this computer and a live process. If there is no process, the run was interrupted and the file was left behind.
+ * A foreign computer (the file came with the project folder through git) means it is not in progress: the same pid here may be any live process.
  * @param {string} dataDir @param {string} id
  */
 function running(dataDir, id) {
@@ -1353,28 +1352,28 @@ function running(dataDir, id) {
   return c && c.state !== 'no' ? c.run : null;
 }
 
-/** Допуск сверки времени запуска (d636): округление и сдвиг часов. */
+/** The tolerance of the start-time check (d636): rounding and clock shift. */
 const PID_SLACK = 5000;
-/** Сверка «номер — время запуска» уже прошла: ключ pid|start. Пока процесс жив, его номер другому не достанется — повторно не сверяем. */
+/** The "process number and start time" check has already passed: the key is pid|start. While the process is alive its number goes to no one else, so we do not check again. */
 const verified = new Set();
 /**
- * Номер у другого процесса (t2043): ключ pid|start, процесс с этим номером запущен позже замка. Ответ не меняется: процесс, запущенный
- * позже замка, и любой следующий с тем же номером прогоном с этим start не станут. Без кэша окно на каждое обновление звало бы оболочку снова.
+ * The number belongs to another process (t2043): the key is pid|start, and the process with this number was started later than the lock. The answer does not change: a process started
+ * later than the lock, and any later one with the same number, will never become the run with this start. Without the cache the window would call the shell again on every refresh.
  */
 const foreign = new Set();
 /**
- * Главный процесс программы (t2043, d940): сверка не ждёт оболочку — синхронный lockState() отвечает из кэша, а на промах — 'unknown'
- * и сверяет в фоне; по ответу зовёт этот колбэк (окно перечитает список). null — ждать можно: отдельный процесс прогона, команда kermach.
+ * The program's main process (t2043, d940): the check does not wait for the shell. The synchronous lockState() answers from the cache, and on a miss answers 'unknown'
+ * and checks in the background; when the answer comes it calls this callback (the window re-reads the list). null means waiting is fine: a separate run process, the kermach command.
  * @type {(() => void) | null}
  */
 let noWait = null;
-/** Фоновые сверки: ключ pid|start → обещание ответа. Одинаковые запросы склеиваются — список с N замками не запускает N оболочек на каждое обновление. @type {Map<string, Promise<'yes'|'no'|'unknown'>>} */
+/** The background checks: the key pid|start to a promise of the answer. Identical requests are merged, so a list with N locks does not start N shells on every refresh. @type {Map<string, Promise<'yes'|'no'|'unknown'>>} */
 const inflight = new Map();
-/** Фоновая сверка не узнала время (ключ → когда): повтор не раньше UNKNOWN_RETRY_MS, иначе обновление окна по ответу снова запускало бы оболочку. @type {Map<string, number>} */
+/** A background check could not learn the time (key to when): a retry comes no sooner than UNKNOWN_RETRY_MS, otherwise the window refresh on the answer would start the shell again. @type {Map<string, number>} */
 const unknownAt = new Map();
 const UNKNOWN_RETRY_MS = 30000;
 
-/** Команда, которая печатает время запуска процесса. @param {number} pid @returns {{ file: string, args: string[], timeout: number }} */
+/** A command that prints a process's start time. @param {number} pid @returns {{ file: string, args: string[], timeout: number }} */
 function startCmd(pid) {
   if (process.platform === 'win32') {
     const ps = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
@@ -1384,7 +1383,7 @@ function startCmd(pid) {
   return { file: 'ps', args: ['-o', 'etimes=', '-p', String(Number(pid))], timeout: 5000 };
 }
 
-/** Вывод команды startCmd → мс от 1970; 0 — не узнать. @param {boolean} good код 0 @param {any} out */
+/** The output of the startCmd command, converted to ms since 1970; 0 means unknown. @param {boolean} good exit code 0 @param {any} out */
 function startOf(good, out) {
   const s = String(out || '').trim();
   if (!good) return 0;
@@ -1393,8 +1392,8 @@ function startOf(good, out) {
 }
 
 /**
- * Время запуска процесса, мс от 1970; 0 — узнать не удалось. Ждёт оболочку (PowerShell до 15 с) — только вне главного процесса программы
- * (прогон, команда kermach); главный зовёт procStartAsync (t2043). Подставной ответ для проб — KERMACH_PROCSTART_FAKE=0 («не узнать»).
+ * A process's start time, ms since 1970; 0 means it could not be learned. It waits for the shell (PowerShell, up to 15 s), so use it only outside the program's main process
+ * (a run, the kermach command); the main process calls procStartAsync (t2043). A fake answer for checks is KERMACH_PROCSTART_FAKE=0 ("unknown").
  * @param {number} pid
  */
 function procStart(pid) {
@@ -1407,7 +1406,7 @@ function procStart(pid) {
   } catch { return 0; }
 }
 
-/** То же без ожидания главным потоком (t2043): оболочка через execFile. Не бросает: сбой — 0. @param {number} pid @returns {Promise<number>} */
+/** The same without the main thread waiting (t2043): the shell runs through execFile. It does not throw: a failure gives 0. @param {number} pid @returns {Promise<number>} */
 function procStartAsync(pid) {
   if (process.env.KERMACH_PROCSTART_FAKE === '0') return Promise.resolve(0);
   const { execFile } = require('child_process');
@@ -1419,7 +1418,7 @@ function procStartAsync(pid) {
   });
 }
 
-/** Ответ сверки по времени запуска s и кэши. @param {string} key @param {number} at start замка @param {number} s @returns {'yes'|'no'|'unknown'} */
+/** The check's answer from start time s, and the caches. @param {string} key @param {number} at the lock's start @param {number} s @returns {'yes'|'no'|'unknown'} */
 function verdict(key, at, s) {
   if (!s) return 'unknown';
   if (s > at + PID_SLACK) { verified.delete(key); foreign.add(key); return 'no'; }
@@ -1428,12 +1427,12 @@ function verdict(key, at, s) {
 }
 
 /**
- * Замок без сверки: готовый ответ (done) или то, что надо сверить по времени запуска.
+ * A lock without a check: a ready answer (done) or what must be checked by start time.
  * @param {string} dataDir @param {string} id @param {boolean} [fresh]
  * @returns {{ done: LockState } | { run: { pid: number, start: string, stamp: string }, key: string, at: number }}
  */
 function lockHead(dataDir, id, fresh) {
-  // Слишком большой — как битый (t527): прогон не идёт, и замок прогона (run.js, lock) считает файл брошенным.
+  // Too big counts as broken (t527): the run is not in progress, and the run's lock (run.js, lock) treats the file as abandoned.
   let r = null;
   try { r = readJson(path.join(runsOf(dataDir, id), 'running.json')); } catch {}
   if (!r || !Number.isInteger(r.pid) || (r.host && r.host !== os.hostname()) || !alive(r.pid)) return { done: null };
@@ -1447,7 +1446,7 @@ function lockHead(dataDir, id, fresh) {
   return { run, key, at };
 }
 
-/** Сверка с кэшем через фоновую оболочку; одинаковые ключи склеиваются. @param {{ run: { pid: number }, key: string, at: number }} h */
+/** A check with the cache through a background shell; identical keys are merged. @param {{ run: { pid: number }, key: string, at: number }} h */
 function lookup(h) {
   let p = inflight.get(h.key);
   if (!p) {
@@ -1466,12 +1465,12 @@ function lookup(h) {
  */
 
 /**
- * Замок прогона со сверкой номера (t1940, d636): Windows раздаёт номера заново, и номер из замка умершего прогона бывает у чужой программы.
- * start в замке пишется прогоном после своего запуска, поэтому наш процесс запущен не позже start (+5 с); чужой — позже.
- * Ответ: null — замка нет, он чужого компьютера или процесс мёртв; иначе run и state: 'yes' — наш прогон; 'no' — номер у другого процесса;
- * 'unknown' — время запуска не узнать. Для running() 'unknown' — идёт (второй прогон рядом с живым — вторая оплата); «Стоп» гасит только 'yes'.
- * fresh — без кэша: для «Стопа». Кэш помнит пару pid|start, а не сам процесс: прогон мог умереть после сверки и отдать номер другому.
- * В главном процессе (noWait, t2043) оболочку не ждёт: промах кэша — 'unknown' сейчас и сверка в фоне; точный ответ — lockStateAsync.
+ * A run's lock with a process-number check (t1940, d636): Windows hands out numbers again, and the number in the lock of a dead run may belong to a foreign program.
+ * start in the lock is written by the run after it starts, so our process started no later than start (+5 s); a foreign one started later.
+ * The answer: null means there is no lock, it belongs to another computer, or the process is dead; otherwise run and state: 'yes' is our run; 'no' means the number belongs to another process;
+ * 'unknown' means the start time cannot be learned. For running(), 'unknown' counts as in progress (a second run next to a live one would be a second payment); "Stop" kills only 'yes'.
+ * fresh means without the cache: for "Stop". The cache remembers the pid|start pair, not the process itself: the run may have died after the check and given up its number.
+ * In the main process (noWait, t2043) it does not wait for the shell: a cache miss gives 'unknown' now and a background check; the exact answer is lockStateAsync.
  * @param {string} dataDir @param {string} id @param {boolean} [fresh]
  * @returns {LockState}
  */
@@ -1489,7 +1488,7 @@ function lockState(dataDir, id, fresh) {
 }
 
 /**
- * lockState без ожидания главным потоком (t2043): оболочка в фоне, ответ обещанием. fresh — мимо кэша и мимо уже идущей сверки.
+ * lockState without the main thread waiting (t2043): the shell runs in the background and the answer is a promise. fresh bypasses the cache and any check already in flight.
  * @param {string} dataDir @param {string} id @param {boolean} [fresh] @returns {Promise<LockState>}
  */
 async function lockStateAsync(dataDir, id, fresh) {
@@ -1499,19 +1498,19 @@ async function lockStateAsync(dataDir, id, fresh) {
   return { run: h.run, state };
 }
 
-/** running() без ожидания главным потоком (t2043). @param {string} dataDir @param {string} id */
+/** running() without the main thread waiting (t2043). @param {string} dataDir @param {string} id */
 async function runningAsync(dataDir, id) {
   const c = await lockStateAsync(dataDir, id);
   return c && c.state !== 'no' ? c.run : null;
 }
 
 /**
- * Включить режим главного процесса (t2043): синхронные running(), lockState(), state() больше не ждут оболочку.
- * onSettled — фоновая сверка закончилась (окну перечитать список). @param {() => void} onSettled
+ * Switches on main-process mode (t2043): the synchronous running(), lockState() and state() no longer wait for the shell.
+ * onSettled is called when a background check finishes (the window re-reads the list). @param {() => void} onSettled
  */
 function mainProcess(onSettled) { noWait = onSettled; }
 
-/** Состояние для списка: идёт сейчас, последний прогон, есть непросмотренный. @param {string} dataDir @param {string} id */
+/** The state for the list: running now, the last run, whether there is an unseen one. @param {string} dataDir @param {string} id */
 function state(dataDir, id) {
   const now = running(dataDir, id);
   const last = runs(dataDir, id, 2).find((r) => !now || r.stamp !== now.stamp) || null;
@@ -1520,7 +1519,7 @@ function state(dataDir, id) {
   return { running: now, last, unseen: !!newest && newest > seen && (!now || newest !== now.stamp) };
 }
 
-/** Отметить прогоны до stamp включительно просмотренными; ответ — изменилась ли отметка (t1903). @param {string} dataDir @param {string} id @param {string} stamp */
+/** Marks runs up to and including stamp as seen; the answer says whether the mark changed (t1903). @param {string} dataDir @param {string} id @param {string} stamp */
 function markSeen(dataDir, id, stamp) {
   const reg = registry(dataDir);
   if (!reg[id] || (reg[id].seen || '') >= stamp) return false;
@@ -1530,19 +1529,19 @@ function markSeen(dataDir, id, stamp) {
 }
 
 /**
- * Сбоев подряд, после которых автоматизация выключается сама (t2035): иначе сбой, который ничего не стоит (claude на ключе падает
- * до первого ответа — 0 $, t1970), повторяется по расписанию без конца, и человек получает только поток одинаковых уведомлений.
+ * The number of failures in a row after which an automation switches itself off (t2035): otherwise a failure that costs nothing (claude on a key fails
+ * before its first answer, $0, t1970) repeats on schedule without end, and the person gets only a stream of identical notifications.
  */
 const FAILS_STOP = 3;
-/** Счётчик сбоев подряд (t2035) — в папке прогонов: каждый прогон — отдельный процесс. */
+/** The counter of failures in a row (t2035) lives in the runs folder: each run is a separate process. The file name is Russian. */
 const FAILS_FILE = 'сбои-подряд.json';
 
 /**
  * @typedef {{ n: number, stamp?: string, error?: string, stopped?: { at: string, n: number, stamp: string, error: string } }} Fails
- * Счётчик сбоев подряд; stopped — когда и почему автоматизация выключилась сама (до включения человеком).
+ * The counter of failures in a row; stopped is when and why the automation switched itself off (until a person enables it).
  */
 
-/** Счётчик сбоев подряд; файла нет или он битый — с нуля. @param {string} dataDir @param {string} id @returns {Fails} */
+/** The counter of failures in a row; a missing or broken file means zero. @param {string} dataDir @param {string} id @returns {Fails} */
 function fails(dataDir, id) {
   try {
     const f = readJson(path.join(runsOf(dataDir, id), FAILS_FILE));
@@ -1552,22 +1551,22 @@ function fails(dataDir, id) {
 }
 
 /**
- * Итог прогона в счётчик (t2035): ошибка (error) — плюс один, успех (done) — ноль; остальные итоги (пропуск, отказ до запуска,
- * «Стоп», остановка по времени и лимитом) счётчик не меняют. Ответ — счётчик после записи.
+ * A run's result into the counter (t2035): an error adds one, a success (done) resets to zero; other results (a skip, a refusal before start,
+ * "Stop", a stop by time or by limit) leave the counter unchanged. The answer is the counter after writing.
  * @param {string} dataDir @param {string} id @param {string} status @param {string} stamp @param {string} [error] @returns {Fails}
  */
 function failCount(dataDir, id, status, stamp, error = '') {
   const was = fails(dataDir, id);
   if (status !== 'error' && status !== 'done') return was;
-  // Успех после самовыключения (человек нажал «Запустить сейчас») — отметка о выключении больше не нужна.
+  // A success after self-switch-off (the person pressed "Run now") means the switch-off mark is no longer needed.
   const now = status === 'error' ? { ...was, n: was.n + 1, stamp, error } : { n: 0 };
   writeAtomic(path.join(runsOf(dataDir, id), FAILS_FILE), JSON.stringify(now, null, 2));
   return now;
 }
 
 /**
- * Выключить после сбоев подряд (t2035): on: false в реестре, счётчик — с нуля, причина — в stopped. Задачу Планировщика выключает прогон.
- * Ответ — была ли включена: выключенную человеком не трогаем.
+ * Switches off after failures in a row (t2035): on: false in the registry, the counter starts from zero, and the reason goes into stopped. The run switches off the Scheduler task.
+ * The answer says whether it was enabled: one switched off by a person is not touched.
  * @param {string} dataDir @param {string} id @param {{ n: number, stamp: string, error: string }} why @returns {boolean}
  */
 function autoStop(dataDir, id, why) {
@@ -1580,19 +1579,19 @@ function autoStop(dataDir, id, why) {
   return true;
 }
 
-/** Человек включил (t2035): сбои до включения не считаются. @param {string} dataDir @param {string} id */
+/** A person enabled it (t2035): failures before enabling are not counted. @param {string} dataDir @param {string} id */
 function failsReset(dataDir, id) {
   try { fs.rmSync(path.join(runsOf(dataDir, id), FAILS_FILE), { force: true }); } catch {}
 }
 
-/** Удалить старые прогоны сверх keep; рабочую папку и running.json не трогает. @param {string} dataDir @param {string} id @param {number} [keep] */
+/** Deletes old runs beyond keep; it does not touch the work folder or running.json. @param {string} dataDir @param {string} id @param {number} [keep] */
 function prune(dataDir, id, keep = KEEP) {
   for (const stamp of runDirs(dataDir, id).slice(keep)) fs.rmSync(path.join(runsOf(dataDir, id), stamp), { recursive: true, force: true });
 }
 
 /**
- * Где файл скрипта (t1911): имя без папки — в папке описания (run.js рядом с automation.json); полный путь — как есть;
- * путь с папками — от папки проекта (у общей — от папки описания). @param {Item} item @param {string} file
+ * Where the script file is (t1911): a name without a folder is in the description folder (run.js next to automation.json); a full path is used as is;
+ * a path with folders is relative to the project folder (for a shared automation, to the description folder). @param {Item} item @param {string} file
  */
 function scriptPath(item, file) {
   const f = file.trim();
@@ -1601,24 +1600,24 @@ function scriptPath(item, file) {
   return path.resolve(item.project || item.dir, f);
 }
 
-/** Лежит ли файл внутри папки; на Windows без учёта регистра (t1948). @param {string} dir @param {string} file */
+/** Whether a file lies inside a folder; on Windows, case-insensitively (t1948). @param {string} dir @param {string} file */
 function scriptInside(dir, file) {
   if (!dir) return false;
   const norm = (/** @type {string} */ x) => (process.platform === 'win32' ? path.resolve(x).toLowerCase() : path.resolve(x));
   const rel = path.relative(norm(dir), norm(file));
-  // «..папка» внутри проекта — внутри; наружу ведут только «..» и «..\…».
+  // A folder named "..name" inside the project is inside; only ".." and "..\..." lead outside.
   return !!rel && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
 }
 
 /**
- * Скрипт автоматизации, его хэш и байты (t1911, t1948). Файл читается один раз: хэш и байты для запуска — из одного чтения.
- * @param {Item} item @param {Say} [say] язык ошибки (t1950): она уходит в окно, историю, ответ и Telegram
+ * The automation script, its hash and its bytes (t1911, t1948). The file is read once: the hash and the bytes to run come from one read.
+ * @param {Item} item @param {Say} [say] the error language (t1950): the error goes to the window, the history, the answer and Telegram
  */
 function readScript(item, say = RU) {
   const s = item && item.cfg && item.cfg.script;
   if (!s) return null;
-  // Связка «скрипт, потом агент» (t2057, d900): признак агента входит в хэш — включили агента после «да» на скрипт без агента — нужно новое «да».
-  // Без агента хэш прежний: уже данные «да» на такие скрипты остаются в силе.
+  // The "script, then agent" combination (t2057, d900): the agent flag is part of the hash, so enabling the agent after a "yes" to a script without one needs a new "yes".
+  // Without the agent the hash is unchanged: "yes" answers already given for such scripts stay valid.
   const tail = s.agent === true ? '\0agent' : '';
   const sha = (/** @type {(string | Buffer)[]} */ ...parts) => { const h = crypto.createHash('sha256'); for (const p of parts) h.update(p); if (tail) h.update(tail); return h.digest('hex'); };
   /** @type {Buffer | null} */
@@ -1629,7 +1628,7 @@ function readScript(item, say = RU) {
   }
   const file = scriptPath(item, String(s.file || ''));
   const runner = /** @type {Record<string, string>} */ (SCRIPT_EXT)[path.extname(file).toLowerCase()] || '';
-  // Вне проекта (t1948, решение по вопросу 1 ревью f75): такой путь разрешён, но экран «Да» говорит, что файл вне проекта.
+  // Outside the project (t1948, the decision on question 1 of review f75): such a path is allowed, but the "Yes" screen says the file is outside the project.
   const outside = !scriptInside(item.project || '', file) && !scriptInside(item.dir, file);
   const base = { kind: /** @type {'file' | 'command'} */ ('file'), runner, path: file, text: '', hash: '', outside, net: /** @type {string[]} */ ([]), bytes: none };
   if (!fs.existsSync(file)) return { ...base, error: say('auto.scr.noFile', 'нет файла скрипта {file}', { file }) };
@@ -1644,10 +1643,10 @@ function readScript(item, say = RU) {
 }
 
 /**
- * Скрипт автоматизации и его хэш (t1911). null — автоматизация без скрипта. error — файла нет, это ссылка или он больше MAX_SIZE.
- * Хэш — sha256 от вида запуска, полного пути и байтов файла (у команды — от её текста): сменили путь, файл или команду — «да» недействительно.
- * outside — файл вне папки проекта и папки описания (t1948). net — сетевые команды в тексте (t2034, netOf): есть — нужно красное «да».
- * @param {Item} item @param {Say} [say] язык ошибки (t1950)
+ * The automation script and its hash (t1911). null means an automation without a script. error means the file is missing, is a link, or is larger than MAX_SIZE.
+ * The hash is sha256 of the launch kind, the full path and the file bytes (for a command, of its text): if the path, the file or the command changes, the "yes" is void.
+ * outside means the file is outside the project folder and the description folder (t1948). net is the network commands in the text (t2034, netOf): if there are any, a red "yes" is needed.
+ * @param {Item} item @param {Say} [say] the error language (t1950)
  * @returns {{ kind: 'file' | 'command', runner: string, path: string, text: string, hash: string, error: string, outside: boolean, net: string[] } | null}
  */
 function scriptOf(item, say = RU) {
@@ -1658,9 +1657,9 @@ function scriptOf(item, say = RU) {
 }
 
 /**
- * Можно ли запускать скрипт (t1911): code ok — человек сказал «да» именно этому файлу; none — «да» ещё не было; changed — файл или команда
- * изменились после «да»; bad — файл не прочитан (error); net — «да» на этот текст есть, но обычное, а в тексте сетевые команды (t2034):
- * нужно отдельное красное «да» (записи до t2034 тоже). Пришедшая с папкой проекта — «да» нет: запись реестра с этим номером чужая.
+ * Whether the script may run (t1911): code ok means the person said "yes" to exactly this file; none means there was no "yes" yet; changed means the file or command
+ * changed after the "yes"; bad means the file was not read (error); net means a "yes" for this text exists but it is the ordinary one, and the text has network commands (t2034):
+ * a separate red "yes" is needed (entries from before t2034 too). One that came with a project folder has no "yes": the registry entry with this number is foreign.
  * @param {string} dataDir @param {Item} item
  */
 function scriptState(dataDir, item) {
@@ -1671,8 +1670,8 @@ function scriptState(dataDir, item) {
 }
 
 /**
- * То же, что scriptState, и байты, по которым посчитан хэш (t1948). Прогон запускает их копию, а не файл с диска:
- * файл, подменённый после сверки хэша, без нового «да» не выполняется. bytes есть только у файла с code ok.
+ * The same as scriptState, plus the bytes the hash was computed from (t1948). A run starts a copy of them, not the file on disk:
+ * a file swapped after the hash check does not run without a new "yes". bytes exist only for a file with code ok.
  * @param {string} dataDir @param {Item} item
  */
 function scriptRun(dataDir, item) {
@@ -1680,17 +1679,17 @@ function scriptRun(dataDir, item) {
   if (!sc) return null;
   const r = registry(dataDir)[item.id];
   const approved = r && same(r.dir, item.dir) && r.script && typeof r.script.hash === 'string' ? r.script.hash : '';
-  // Красное «да» (t2034) — net в записи реестра: хэш того же текста, на который его дали. Обычное «да» сетевому скрипту — код net.
+  // The red "yes" (t2034) is net in the registry entry: the hash of the same text it was given for. An ordinary "yes" for a network script gives code net.
   const red = !sc.net.length || (!!r && !!r.script && r.script.net === approved);
   const code = sc.error ? 'bad' : !approved ? 'none' : approved !== sc.hash ? 'changed' : !red ? 'net' : 'ok';
   return { ...sc, bytes: code === 'ok' ? sc.bytes : null, code, approved, at: approved && r && r.script ? String(r.script.at || '') : '' };
 }
 
 /**
- * «Да» человека на скрипт (t1911): хэш, который он видел в окне, — в реестр компьютера. Главный процесс пересчитывает хэш:
- * файл поменялся, пока человек читал, — отказ, смотреть заново. Пришедшую с папкой проекта сначала включают на этом компьютере.
- * net (t2034) — сетевые команды, которые человек видел на красном экране. Главный процесс ищет их в тексте сам (netOf) и окну не верит:
- * в тексте есть сетевая команда, которой в net нет, — отказ; без net сетевому скрипту «да» не даётся. Красное «да» — script.net = хэш.
+ * The person's "yes" to a script (t1911): the hash he saw in the window goes into the computer registry. The main process recomputes the hash:
+ * if the file changed while the person read, it refuses and he must look again. One that came with a project folder is enabled on this computer first.
+ * net (t2034) is the network commands the person saw on the red screen. The main process finds them in the text itself (netOf) and does not trust the window:
+ * if the text has a network command that is not in net, it refuses; without net a network script gets no "yes". The red "yes" is script.net = the hash.
  * @param {string} dataDir @param {Item} item @param {string} hash @param {string[]} [net]
  */
 function approveScript(dataDir, item, hash, net) {
@@ -1710,20 +1709,20 @@ function approveScript(dataDir, item, hash, net) {
   saveRegistry(dataDir, reg);
 }
 
-/** Папка настроек claude: CLAUDE_CONFIG_DIR, иначе ~\.claude — там же claude ищет скиллы человека. */
+/** The claude settings folder: CLAUDE_CONFIG_DIR, otherwise ~\.claude, where claude also looks for the person's skills. */
 const claudeHome = () => process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
 
 /**
- * Где искать скилл (t1912, п. 18), в порядке claude: скиллы человека раньше скиллов проекта. Только эти две папки: имя скилла
- * проверено SKILL_RE, путь из него наружу не уходит. @param {Item} item @param {string} name
+ * Where to look for a skill (t1912, item 18), in claude's order: the person's skills before the project's. Only these two folders: the skill name
+ * is checked by SKILL_RE, so the path built from it cannot escape. @param {Item} item @param {string} name
  */
 function skillPlaces(item, name) {
   return [path.join(claudeHome(), 'skills', name, 'SKILL.md')].concat(item.project ? [path.join(item.project, '.claude', 'skills', name, 'SKILL.md')] : []);
 }
 
 /**
- * Скилл по имени: путь, текст, хэш и байты из одного чтения (как readScript). Модели уходит только SKILL.md: соседние файлы скилла
- * прогон не получает. Хэш — sha256 от полного пути и байтов: скилл поменялся или нашёлся в другой папке — «да» недействительно.
+ * A skill by name: the path, the text, the hash and the bytes from one read (like readScript). Only SKILL.md goes to the model: the skill's neighbouring files
+ * are not given to the run. The hash is sha256 of the full path and the bytes: if the skill changed or was found in another folder, the "yes" is void.
  * @param {Item} item @param {string} name @param {Say} [say]
  */
 function readSkill(item, name, say = RU) {
@@ -1736,8 +1735,8 @@ function readSkill(item, name, say = RU) {
     const buf = fs.readFileSync(file);
     if (buf.length > MAX_SIZE) return { ...base, error: say('auto.skill.big', 'скилл «{name}» слишком большой: {size} байт, предел {max}', { name, size: buf.length, max: MAX_SIZE }) };
     const h = crypto.createHash('sha256').update(`skill\0${file.toLowerCase()}\0`).update(buf);
-    // Соседние файлы папки скилла (t2057, d928): SKILL.md может велеть прочитать их, а у прогона есть Read. Любая их правка — новое «да».
-    // Скилл из одного SKILL.md даёт прежний хэш: уже данные «да» на такие скиллы остаются в силе.
+    // The neighbouring files of the skill folder (t2057, d928): SKILL.md may tell the run to read them, and the run has Read. Any edit to them needs a new "yes".
+    // A skill made of SKILL.md alone gives the old hash: "yes" answers already given for such skills stay valid.
     const side = skillSide(path.dirname(file), say);
     if (side.error) return { ...base, error: say('auto.skill.unread', 'скилл «{name}» не прочитан: {msg}', { name, msg: side.error }) };
     for (const f of side.files) h.update(`\0side\0${f.rel.toLowerCase()}\0`).update(f.buf);
@@ -1745,13 +1744,13 @@ function readSkill(item, name, say = RU) {
   } catch (e) { return { ...base, error: say('auto.skill.unread', 'скилл «{name}» не прочитан: {msg}', { name, msg: e instanceof Error ? e.message : String(e) }) }; }
 }
 
-/** Сколько соседних файлов скилла читается в хэш (t2057) и их общий предел байтов: больше — скилл не прочитан, «да» не дать. */
+/** How many neighbouring skill files go into the hash (t2057) and their total byte limit: above that the skill counts as unread and no "yes" can be given. */
 const SKILL_SIDE_MAX = 200;
 const SKILL_SIDE_BYTES = 4 * MAX_SIZE;
 
 /**
- * Соседние файлы папки скилла, кроме SKILL.md в её корне (t2057, d928), по порядку пути. Ссылка внутри папки — ошибка:
- * через неё агент подменил бы файл вне папки. @param {string} dir @param {Say} [say] @returns {{ files: { rel: string, buf: Buffer }[], error: string }}
+ * The neighbouring files of a skill folder, except SKILL.md in its root (t2057, d928), in path order. A link inside the folder is an error:
+ * through it an agent could swap a file outside the folder. @param {string} dir @param {Say} [say] @returns {{ files: { rel: string, buf: Buffer }[], error: string }}
  */
 function skillSide(dir, say = RU) {
   /** @type {{ rel: string, buf: Buffer }[]} */
@@ -1777,17 +1776,17 @@ function skillSide(dir, say = RU) {
   try { const error = walk(''); return { files: error ? [] : files, error }; } catch (e) { return { files: [], error: e instanceof Error ? e.message : String(e) }; }
 }
 
-/** Своя запись реестра автоматизации или null (пришедшая с папкой проекта — чужая). @param {string} dataDir @param {Item} item */
+/** An automation's own registry entry, or null (one that came with a project folder is foreign). @param {string} dataDir @param {Item} item */
 function ownEntry(dataDir, item) {
   const r = registry(dataDir)[item.id];
   return r && same(r.dir, item.dir) ? r : null;
 }
 
 /**
- * Права автоматизации, которым нужно «да» человека (t1912, п. 18): скиллы по имени и команды за пределами компьютера из commands.
- * У каждого code: ok — «да» есть; none — не было; changed — скилл изменился после «да»; bad — скилл не найден или не прочитан.
- * ok — всё разрешено. null — разрешать нечего. У codex — null: скиллов ему check не даёт, а список команд у него не действует (run.js codexFlags).
- * bytes у скилла — только при code ok: прогон кладёт в задание именно их.
+ * The automation's permissions that need the person's "yes" (t1912, item 18): skills by name and commands from commands that act outside the computer.
+ * Each has a code: ok means there is a "yes"; none means there was none; changed means the skill changed after the "yes"; bad means the skill was not found or not read.
+ * ok means everything is allowed. null means there is nothing to allow. For codex it is null: check gives it no skills, and its command list has no effect (run.js codexFlags).
+ * A skill's bytes exist only with code ok: the run puts exactly them into the task.
  * @param {string} dataDir @param {Item} item
  */
 function permsRun(dataDir, item) {
@@ -1813,9 +1812,9 @@ function permsRun(dataDir, item) {
 }
 
 /**
- * Сетевая папка слежения (t2087): путь events.folder.path, который начинается с двух косых (\\сервер\папка, //сервер/папка, \\?\UNC, \??\UNC).
- * Взгляд на неё — обращение к чужому серверу (Windows отдаёт ему данные входа): слежение берёт её только после отдельного красного «да»,
- * как адрес в командах ('address'). «Да» — тот же список external реестра с точным текстом пути. Ответ — путь или ''. @param {Config | null | undefined} cfg
+ * A network watched folder (t2087): an events.folder.path that begins with two slashes (\\server\folder, //server/folder, \\?\UNC, \??\UNC).
+ * Even looking at it is a call to a foreign server (Windows hands it the sign-in data), so watching takes it only after a separate red "yes",
+ * like an address in commands ('address'). The "yes" is the same external list of the registry with the exact path text. The answer is the path or ''. @param {Config | null | undefined} cfg
  */
 function netFolderOf(cfg) {
   const f = cfg && cfg.events && cfg.events.folder;
@@ -1824,7 +1823,7 @@ function netFolderOf(cfg) {
 }
 
 /**
- * Сетевая папка слежения и «да» на неё (t2087): null — папка не сетевая; иначе { cmd: путь, kind: 'address', code: ok | none, at }.
+ * The network watched folder and the "yes" for it (t2087): null means the folder is not a network one; otherwise { cmd: the path, kind: 'address', code: ok | none, at }.
  * @param {string} dataDir @param {Item} item
  */
 function netFolderState(dataDir, item) {
@@ -1836,8 +1835,8 @@ function netFolderState(dataDir, item) {
 }
 
 /**
- * То же, что permsRun, без байтов скиллов: для окна. Сетевая папка слежения (t2087) — ещё одна строка external со своим «да»;
- * в permsRun её нет: прогон папку не смотрит, слежение само спрашивает netFolderState. @param {string} dataDir @param {Item} item
+ * The same as permsRun, without the skills' bytes: for the window. A network watched folder (t2087) is one more external row with its own "yes";
+ * permsRun does not have it: a run does not look at the folder, and the watcher asks netFolderState itself. @param {string} dataDir @param {Item} item
  */
 function permsState(dataDir, item) {
   const p = permsRun(dataDir, item);
@@ -1847,7 +1846,7 @@ function permsState(dataDir, item) {
   return nf ? { ...base, external: [...base.external, nf], ok: base.ok && nf.code === 'ok' } : base;
 }
 
-/** Запись реестра для «да»: своя или новая с текущим состоянием. Пришедшую с папкой проекта сначала включают здесь. @param {string} dataDir @param {Item} item @param {Say} say */
+/** The registry entry for a "yes": the own one, or a new one with the current state. One that came with a project folder must be enabled here first. @param {string} dataDir @param {Item} item @param {Say} say */
 function approveBase(dataDir, item, say) {
   if (item.foreign) throw new Error(say('auto.scr.foreign', 'автоматизация пришла с папкой проекта — сначала включите её на этом компьютере'));
   if (item.project) ownPath(item.project, item.dir);
@@ -1858,7 +1857,7 @@ function approveBase(dataDir, item, say) {
 }
 
 /**
- * «Да» человека на скилл (t1912): хэш того, что он видел, — в реестр компьютера. Хэш пересчитывается: скилл поменялся, пока человек читал, — отказ.
+ * The person's "yes" to a skill (t1912): the hash of what he saw goes into the computer registry. The hash is recomputed: if the skill changed while the person read, it refuses.
  * @param {string} dataDir @param {Item} item @param {string} name @param {string} hash
  */
 function approveSkill(dataDir, item, name, hash) {
@@ -1874,7 +1873,7 @@ function approveSkill(dataDir, item, name, hash) {
 }
 
 /**
- * «Да» человека на одну команду за пределами компьютера (t1912): точный текст команды — в реестр компьютера. Другой текст — новое «да».
+ * The person's "yes" to one command that acts outside the computer (t1912): the exact command text goes into the computer registry. A different text needs a new "yes".
  * @param {string} dataDir @param {Item} item @param {string} cmd
  */
 function approveExternal(dataDir, item, cmd) {

@@ -1,31 +1,31 @@
 // @ts-check
-// Лимит денег в месяц на прогоны с API-ключа (t1910, ФУНКЦИИ-автоматизации.md п. 19).
-// Деньги на ключе — строки журнала «Кредитов» <данные>\credits\journal.jsonl с полем automation (их пишет run.js journalAdd, t1909).
-// Строки вкладок на кредитах и пачек в лимит не идут: лимит — на автоматизации. Месяц — местный календарный, с 1-го числа.
-// Прогоны по подписке — свой журнал <данные>\automations-spend\sub.jsonl: история прогонов держит только 50 последних (store.prune).
-// Лимит и отметки «предупреждение ушло» — там же: limit.json и файлы warn-<месяц>-<лимит>-<вид>.flag (создаются один раз, wx).
-// Резерв (t1947, ревью t1931, находки 1–3): прогон на ключе перед запуском claude кладёт hold\<номер>_<прогон>.json с бюджетом,
-// урезанным до остатка лимита. Сумма и резерв — под замком hold.lock: два прогона разом не делят один остаток. Резерв входит в лимит, пока не снят.
-// Прогон кончился — строка в журнале, резерв снят. Цена не пришла (остановлен, оборвался) — строка без цены с estimate — бюджетом прогона
-// (t1970: claude сам вышел с ошибкой до первого ответа модели — строка без estimate, 0 $):
-// в лимит идёт оценка по бюджету (решение главной сессии 15.11 по вопросу 2 ревью). В «Кредитах» такая строка — 0 $: точной цены нет.
-// Резерв прогона, погашенного снаружи, закрывает строкой окно (запасной «Стоп»), следующий прогон на ключе или month().
+// The monthly money limit for runs with an API key (t1910, the automation functions spec, item 19).
+// Money spent on the key is the rows of the "Credits" journal <data>\credits\journal.jsonl that have an automation field (written by run.js journalAdd, t1909).
+// Rows of credit-paid tabs and of batches do not count toward the limit: the limit is per automation. The month is the local calendar month, from the 1st.
+// Runs on a subscription have their own journal <data>\automations-spend\sub.jsonl: the run history keeps only the last 50 (store.prune).
+// The limit and the marks "warning sent" are in the same place: limit.json and the files warn-<month>-<limit>-<kind>.flag (created once, wx).
+// The reserve (t1947, review t1931, findings 1–3): before starting claude, a run on a key writes hold\<number>_<run>.json with a budget
+// cut down to what is left of the limit. The sum and the reserve are under the hold.lock lock: two runs at once do not share one remainder. A reserve counts toward the limit until it is released.
+// When a run ends, a row goes to the journal and the reserve is released. If no price came (stopped, cut off), the row has no price and an estimate, which is the run's budget
+// (t1970: claude itself exited with an error before the model's first answer: a row without an estimate, 0 $):
+// the estimate by budget counts toward the limit (decision of the main session 15.11 on question 2 of the review). In "Credits" such a row shows 0 $: there is no exact price.
+// The reserve of a run that was killed from outside is closed with a row by the window (the backup "Stop"), by the next run on a key, or by month().
 const fs = require('fs');
 const path = require('path');
 
 const DIR = 'automations-spend';
 const LIMIT_DEFAULT = 10;
 const LIMIT_MAX = 10000;
-/** Доля лимита, с которой уходит предупреждение. */
+/** The share of the limit at which the warning is sent. */
 const WARN_SHARE = 0.8;
 const CHUNK = 256 * 1024;
 const HOLD = 'hold';
-/** Замок старше этого — брошен (держат его миллисекунды). */
+/** A lock older than this is abandoned (it is held for milliseconds). */
 const LOCK_STALE_MS = 10000;
 const LOCK_WAIT_MS = 10000;
-/** Резерв старше этого — прогон точно кончился (предел 30 мин и сторож), даже если номер его процесса занял другой. */
+/** A reserve older than this means the run has surely ended (the limit is 30 minutes, plus the watchdog), even if another process took its process number. */
 const HOLD_STALE_MS = 2 * 60 * 60 * 1000;
-/** Остаток меньше цента — прогон на ключе не стартует. */
+/** A remainder under one cent: a run on a key does not start. */
 const MIN_BUDGET = 0.01;
 
 const dirOf = (/** @type {string} */ dataDir) => path.join(dataDir, DIR);
@@ -33,19 +33,19 @@ const holdDir = (/** @type {string} */ dataDir) => path.join(dirOf(dataDir), HOL
 const holdFile = (/** @type {string} */ dataDir, /** @type {string} */ id, /** @type {string} */ stamp) => path.join(holdDir(dataDir), `${id}_${stamp}.json`);
 const journalOf = (/** @type {string} */ dataDir) => path.join(dataDir, 'credits', 'journal.jsonl');
 const cents = (/** @type {number} */ n) => Math.round(n * 1e8) / 1e8;
-/** Пауза без цикла событий: замок держат миллисекунды. @param {number} ms */
+/** A pause without the event loop: the lock is held for milliseconds. @param {number} ms */
 const pause = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch {} };
-/** Процесс жив. EPERM — жив, но чужой. @param {number} pid */
+/** The process is alive. EPERM means alive but not ours. @param {number} pid */
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return /** @type {any} */ (e).code === 'EPERM'; } };
-/** Начало месяца по местному времени. @param {number} now */
+/** The start of the month in local time. @param {number} now */
 const monthStart = (now) => { const d = new Date(now); return new Date(d.getFullYear(), d.getMonth(), 1).getTime(); };
-/** Начало следующего месяца. @param {number} now */
+/** The start of the next month. @param {number} now */
 const nextMonth = (now) => { const d = new Date(now); return new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime(); };
 /** 2026-11. @param {number} now */
 const monthKey = (now) => { const d = new Date(now); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
 
 /**
- * Лимит в месяц, долларов. Нет файла или число неверное — 10.
+ * The monthly limit in dollars. No file or an invalid number gives 10.
  * @param {string} dataDir
  */
 function limitOf(dataDir) {
@@ -57,15 +57,15 @@ function limitOf(dataDir) {
 }
 
 /**
- * Лимит задан человеком (t2134): limit.json есть и число в нём годится. limitOf молча отдаёт 10 и без файла —
- * автоматизация вида «пачка» без явного лимита не сохраняется и не отправляет. @param {string} dataDir
+ * The limit was set by the person (t2134): limit.json exists and its number is valid. limitOf quietly returns 10 even without a file,
+ * so a "batch" automation without an explicit limit is neither saved nor sent. @param {string} dataDir
  */
 function limitSet(dataDir) {
   try { return checkLimit(Number(JSON.parse(fs.readFileSync(path.join(dirOf(dataDir), 'limit.json'), 'utf8')).limit)) === ''; } catch { return false; }
 }
 
 /**
- * Проверка числа лимита: '' — годится. say — язык ошибки (t1950), без него — русский.
+ * Checks the limit number: '' means it is valid. say is the language of the error (t1950); without it the error is Russian.
  * @param {any} v @param {(key: string, ru: string, vars?: Record<string, any>) => string} [say]
  */
 function checkLimit(v, say = require('./lang').sayer('', '')) {
@@ -73,7 +73,7 @@ function checkLimit(v, say = require('./lang').sayer('', '')) {
 }
 
 /**
- * Записать лимит. Число округляется до центов. Ответ — { limit } или { error }; ошибка — на языке папки данных (t1950): её показывает окно.
+ * Writes the limit. The number is rounded to cents. Returns { limit } or { error }; the error is in the language of the data folder (t1950): the window shows it.
  * @param {string} dataDir @param {any} v
  */
 function setLimit(dataDir, v) {
@@ -89,8 +89,8 @@ function setLimit(dataDir, v) {
 }
 
 /**
- * Строки файла JSON Lines с at не раньше from — читает с конца кусками и останавливается на первой строке старше from.
- * Файл растёт годами, а нужен только текущий месяц: целиком его не читаем. Битые строки пропускаются.
+ * The rows of a JSON Lines file with at not earlier than from: reads from the end in chunks and stops at the first row older than from.
+ * The file grows for years and only the current month is needed, so it is not read whole. Broken rows are skipped.
  * @param {string} file @param {number} from @returns {any[]}
  */
 function rowsSince(file, from) {
@@ -106,7 +106,7 @@ function rowsSince(file, from) {
       pos -= n;
       const buf = Buffer.alloc(n);
       fs.readSync(fd, buf, 0, n, pos);
-      // Кусок мог разрезать букву UTF-8 — склеиваем байтами, режем по \n (в UTF-8 он не встречается внутри буквы).
+      // A chunk may cut a UTF-8 character in half, so we join as bytes and split on \n (in UTF-8 it never appears inside a character).
       const text = buf.toString('latin1') + rest;
       const lines = text.split('\n');
       rest = pos > 0 ? /** @type {string} */ (lines.shift()) : '';
@@ -127,8 +127,8 @@ function rowsSince(file, from) {
 }
 
 /**
- * Замок суммы и резервов (t1947): файл hold.lock, создаётся с wx. Брошенный (старше LOCK_STALE_MS) снимается.
- * Ответ — { value } или { busy: true }, если замок не взят за wait мс.
+ * The lock of the sum and the reserves (t1947): the file hold.lock, created with wx. An abandoned one (older than LOCK_STALE_MS) is removed.
+ * Returns { value } or { busy: true } if the lock was not taken within wait ms.
  * @template T @param {string} dataDir @param {() => T} fn @param {number} [wait] @returns {{ value: T, busy?: undefined } | { busy: true, value?: undefined }}
  */
 function locked(dataDir, fn, wait = LOCK_WAIT_MS) {
@@ -138,7 +138,7 @@ function locked(dataDir, fn, wait = LOCK_WAIT_MS) {
   let fd = -1;
   for (;;) {
     try { fd = fs.openSync(f, 'wx'); break; } catch (e) {
-      // EPERM, EACCES — на Windows так отвечает файл, который другой процесс как раз удаляет: тоже «занят».
+      // EPERM, EACCES: on Windows this is how a file answers while another process is deleting it, so it also means "busy".
       if (!['EEXIST', 'EPERM', 'EACCES'].includes(/** @type {any} */ (e).code)) throw e;
       try { if (Date.now() - fs.statSync(f).mtimeMs > LOCK_STALE_MS) fs.unlinkSync(f); } catch {}
       if (Date.now() >= until) return { busy: true };
@@ -152,7 +152,7 @@ function locked(dataDir, fn, wait = LOCK_WAIT_MS) {
 }
 
 /**
- * Резервы идущих прогонов: { id, stamp, budget, pid, at, project, model, file }. Битый файл пропускается.
+ * The reserves of running runs: { id, stamp, budget, pid, at, project, model, file }. A broken file is skipped.
  * @param {string} dataDir @returns {{ id: string, stamp: string, budget: number, pid: number, at: number, project: string, model: string, file: string }[]}
  */
 function holds(dataDir) {
@@ -171,11 +171,11 @@ function holds(dataDir) {
   return out;
 }
 
-/** Резерв брошен: процесса прогона нет или резерв старше HOLD_STALE_MS. @param {{ pid: number, at: number }} h @param {number} now */
+/** The reserve is abandoned: the run process is gone or the reserve is older than HOLD_STALE_MS. @param {{ pid: number, at: number }} h @param {number} now */
 const dead = (h, now) => !(Number.isInteger(h.pid) && h.pid > 0 && alive(h.pid)) || !(now - Number(h.at) < HOLD_STALE_MS);
 
 /**
- * Резерв → строка журнала без цены с оценкой по бюджету, резерв снят. Только под замком. Ответ — оценка или null, если резерва уже нет.
+ * Turns a reserve into a journal row without a price but with an estimate by budget, and releases the reserve. Only under the lock. Returns the estimate, or null if the reserve is already gone.
  * @param {string} dataDir @param {{ id: string, stamp: string, budget: number, project: string, model: string, file: string }} h @param {string} kind
  */
 function settleOne(dataDir, h, kind) {
@@ -188,7 +188,7 @@ function settleOne(dataDir, h, kind) {
   return estimate;
 }
 
-/** Брошенные резервы — строками без цены. Только под замком. Ответ — сколько закрыто. @param {string} dataDir @param {number} now */
+/** Closes abandoned reserves with rows without a price. Only under the lock. Returns how many were closed. @param {string} dataDir @param {number} now */
 function settleDeadLocked(dataDir, now) {
   let n = 0;
   for (const h of holds(dataDir)) if (dead(h, now) && settleOne(dataDir, h, 'interrupted') !== null) n++;
@@ -196,8 +196,8 @@ function settleDeadLocked(dataDir, now) {
 }
 
 /**
- * Сумма месяца без закрытия брошенных резервов (их закрывает month и reserve). Строки одного прогона (automation и stamp) считаются один раз:
- * строка с ценой важнее строки без цены — так окно и сам прогон, записавшие строку оба, не удваивают сумму.
+ * The month sum without closing abandoned reserves (month and reserve close them). Rows of one run (automation and stamp) are counted once:
+ * a row with a price wins over a row without one, so the window and the run itself, which both wrote a row, do not double the sum.
  * @param {string} dataDir @param {number} now
  */
 function monthOf(dataDir, now) {
@@ -213,7 +213,7 @@ function monthOf(dataDir, now) {
     const k = typeof r.stamp === 'string' && r.stamp ? `${r.automation}|${r.stamp}` : '';
     if (k) {
       const j = seen.get(k);
-      // Обе без цены (t1970): оценка окна по бюджету важнее строки прогона без оценки — погашенный снаружи прогон не обнуляется.
+      // Both without a price (t1970): the window's estimate by budget wins over the run's row without an estimate, so a run killed from outside is not counted as zero.
       if (j !== undefined) { if (rows[j].unpriced && (!r.unpriced || (Number(r.estimate) || 0) > (Number(rows[j].estimate) || 0))) rows[j] = r; continue; }
       seen.set(k, rows.length);
     }
@@ -226,14 +226,14 @@ function monthOf(dataDir, now) {
     if (Number.isFinite(c) && c > 0) priced += c;
     if (r.unpriced) {
       unpriced++;
-      // Оценка по бюджету (t1947). Старые строки без estimate (до t1947) — 0, как раньше: бюджета в них нет.
+      // The estimate by budget (t1947). Old rows without estimate (from before t1947) count as 0, as before: they hold no budget.
       const e = Number(r.estimate);
       if (Number.isFinite(e) && e > 0) estimated += e;
     }
   }
   let held = 0, running = 0;
   for (const h of holds(dataDir)) {
-    if (seen.has(`${h.id}|${h.stamp}`)) continue; // строка уже есть, резерв вот-вот снимут
+    if (seen.has(`${h.id}|${h.stamp}`)) continue; // the row already exists, the reserve is about to be released
     held += h.budget;
     running++;
   }
@@ -248,10 +248,10 @@ function monthOf(dataDir, now) {
 }
 
 /**
- * Расход за месяц. spent — сумма прогонов автоматизаций на ключе: priced — с ценой, estimated — оценка по бюджету у строк без цены (t1947).
- * keyRuns — число прогонов, unpriced — сколько из них без цены (остановлен до итога). held — резерв идущих прогонов, holds — их число,
- * left — сколько ещё можно дать новому прогону. subRuns — прогоны по подписке. share — spent / limit.
- * Брошенные резервы (процесс прогона погашен снаружи) по пути закрываются строками без цены — если замок свободен.
+ * The spending for the month. spent is the sum of automation runs on a key: priced is the rows with a price, estimated is the estimate by budget for rows without one (t1947).
+ * keyRuns is the number of runs, unpriced is how many of them have no price (stopped before the result). held is the reserve of running runs, holds is their count,
+ * left is how much can still be given to a new run. subRuns is the runs on a subscription. share is spent / limit.
+ * Abandoned reserves (the run process was killed from outside) are closed on the way with rows without a price, if the lock is free.
  * @param {string} dataDir @param {number} [now]
  */
 function month(dataDir, now = Date.now()) {
@@ -260,9 +260,9 @@ function month(dataDir, now = Date.now()) {
 }
 
 /**
- * Резерв на прогон (t1947): под замком закрыть брошенные резервы, посчитать остаток и положить резерв с бюджетом не больше остатка.
- * Ответ: { ok: true, budget, cut, m } — budget идёт в --max-budget-usd, cut — урезан; { ok: false, m } — остатка нет (меньше цента).
- * m — сумма до этого резерва. Замок не взят за 10 с или файл не записан — исключение: прогон на ключе без резерва не идёт.
+ * The reserve for a run (t1947): under the lock, close abandoned reserves, compute the remainder and write a reserve with a budget no larger than the remainder.
+ * Returns { ok: true, budget, cut, m }: budget goes to --max-budget-usd, cut means it was reduced; { ok: false, m } means nothing is left (under a cent).
+ * m is the sum before this reserve. If the lock is not taken within 10 s or the file is not written, it throws: a run on a key does not go without a reserve.
  * @param {string} dataDir @param {{ id: string, stamp: string, budget: number, pid: number, project: string, model: string }} o @param {number} [now]
  * @returns {{ ok: true, budget: number, cut: boolean, m: ReturnType<typeof monthOf> } | { ok: false, m: ReturnType<typeof monthOf> }}
  */
@@ -285,8 +285,8 @@ function reserve(dataDir, o, now = Date.now()) {
 }
 
 /**
- * Резерв на пачку (t2134): сумма «в худшем случае» целиком или отказ — урезать нельзя, пачка не ограничивается бюджетом по ходу.
- * Ответ: { ok: true, m } — резерв лежит; { ok: false, m } — остатка меньше суммы. Замок не взят — исключение, как у reserve.
+ * The reserve for a batch (t2134): the "worst case" sum in full, or a refusal: it cannot be reduced, a batch is not limited by a budget along the way.
+ * Returns { ok: true, m } when the reserve is in place; { ok: false, m } when the remainder is less than the sum. If the lock is not taken it throws, as reserve does.
  * @param {string} dataDir @param {{ id: string, stamp: string, amount: number, pid: number, project: string, model: string }} o @param {number} [now]
  * @returns {{ ok: boolean, m: ReturnType<typeof monthOf> }}
  */
@@ -307,15 +307,15 @@ function reserveExact(dataDir, o, now = Date.now()) {
   return /** @type {any} */ (r.value);
 }
 
-/** Снять резерв: строка расхода прогона уже в журнале. @param {string} dataDir @param {string} id @param {string} stamp */
+/** Releases a reserve: the run's spending row is already in the journal. @param {string} dataDir @param {string} id @param {string} stamp */
 function release(dataDir, id, stamp) {
   try { fs.unlinkSync(holdFile(dataDir, id, stamp)); } catch {}
 }
 
 /**
- * Прогон кончился без своей строки расхода (оборвался, погашен окном): резерв → строка без цены с оценкой по бюджету.
- * Ответ — оценка в долларах или null, если резерва нет (прогон сам записал строку или резерва не было). Замок занят — null, резерв остаётся в сумме.
- * Окно (главный процесс) передаёт короткий wait: замок занят — резерв остаётся, его закроет следующий подсчёт (процесс прогона мёртв).
+ * A run ended without its own spending row (cut off, killed by the window): the reserve becomes a row without a price but with an estimate by budget.
+ * Returns the estimate in dollars, or null if there is no reserve (the run wrote its row itself, or had no reserve). If the lock is busy it returns null and the reserve stays in the sum.
+ * The window (the main process) passes a short wait: if the lock is busy the reserve stays and the next count closes it (the run process is dead).
  * @param {string} dataDir @param {string} id @param {string} stamp @param {string} [kind] @param {number} [wait]
  */
 function settle(dataDir, id, stamp, kind = 'interrupted', wait = LOCK_WAIT_MS) {
@@ -330,7 +330,7 @@ function settle(dataDir, id, stamp, kind = 'interrupted', wait = LOCK_WAIT_MS) {
 }
 
 /**
- * Прогон по подписке — строкой в sub.jsonl (для строки «по подписке N прогонов»). Ответ — '' или причина сбоя записи.
+ * A run on a subscription is a row in sub.jsonl (for the line "N runs on a subscription"). Returns '' or the reason the write failed.
  * @param {string} dataDir @param {{ id: string, agent: string, status: string }} o
  */
 function subAdd(dataDir, o) {
@@ -342,8 +342,8 @@ function subAdd(dataDir, o) {
 }
 
 /**
- * Один раз за месяц и величину лимита: первый вызов создаёт отметку и отвечает true, следующие — false.
- * Лимит сменили — отметка другая, предупреждение может уйти снова. Файл создаётся с wx: два прогона разом не пошлют два сообщения.
+ * Once per month and limit value: the first call creates the mark and returns true, later calls return false.
+ * If the limit changes, the mark is different and the warning may be sent again. The file is created with wx: two runs at once do not send two messages.
  * @param {string} dataDir @param {{ key: string, limit: number }} m @param {'warn' | 'over'} kind
  */
 function once(dataDir, m, kind) {

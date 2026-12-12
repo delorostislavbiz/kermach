@@ -1,16 +1,16 @@
 // @ts-check
-// Сигнал «агент ждёт человека» на панели задач (t108). Повод — тот же, что у звука (sound.js):
-// агент сказал «закончил», «просит разрешения» или «оборвался», а окно его проекта не на виду.
-// - Есть видимое окно программы (свёрнутое тоже: у него есть кнопка на панели задач) — кнопка мигает (flashFrame)
-//   и на ней оранжевая точка (setOverlayIcon). Окно — окно проекта этого агента; нет его — «Проекты»; нет и его — любое видимое.
-// - Видимых окон нет — сигнала нет. Значка у часов нет (t176): закрыто последнее окно — программа вышла.
-// Любое окно программы получило фокус — человек вернулся: мигание и точка на кнопке снимаются.
-// В Орке на Windows нет ни flashFrame, ни setOverlayIcon: её значок у часов виден всегда, и точка на нём — весь сигнал
-// (ref\orca-out\main\index.js: OUt рисует точку, HUt включает, снимается на show и restore окна).
-// У нас значка нет, поэтому для свёрнутого окна — панель задач.
-// Дочерние окна (окно правки снимка) не мигают: мигает окно-владелец. Фокус в окне правки — не фокус окна проекта,
-// поэтому окно проекта под ним мигает — так же, как звук в sound.js (t12) играет при фокусе не в окне проекта (t206).
-// Скрытые окна (show: false в проверках) не мигают: у них нет кнопки на панели задач, на экран ничего не выходит.
+// The "agent is waiting for a human" signal on the taskbar (t108). The trigger is the same as for the sound (sound.js):
+// the agent said it finished, asks for permission, or broke off, and its project window is not in view.
+// - If there is a visible program window (a minimized one too: it has a taskbar button), the button flashes (flashFrame)
+//   and shows an orange dot (setOverlayIcon). The window is the agent's project window; if none, the Projects window; if none, any visible one.
+// - If there are no visible windows, there is no signal. There is no tray icon (t176): when the last window closes, the program exits.
+// When any program window gets focus, the person is back: the flashing and the dot on the button are removed.
+// In Orca on Windows there is neither flashFrame nor setOverlayIcon: its tray icon is always visible, and a dot on it is the whole signal
+// (ref\orca-out\main\index.js: OUt draws the dot, HUt turns it on, it is removed on a window's show and restore).
+// We have no tray icon, so for a minimized window the taskbar is used.
+// Child windows (the screenshot edit window) do not flash: the owner window flashes. Focus in the edit window is not focus in the project window,
+// so the project window under it flashes, just as the sound in sound.js (t12) plays when focus is not in the project window (t206).
+// Hidden windows (show: false in probes) do not flash: they have no taskbar button, and nothing reaches the screen.
 
 const { app, BrowserWindow, nativeImage } = require('electron');
 const projects = require('./projects');
@@ -18,17 +18,17 @@ const projectWindow = require('./project-window');
 const projectsWindow = require('./projects-window');
 const i18n = require('./i18n');
 
-// macOS (t222-Б): у кнопки в Dock нет точки поверх значка (setOverlayIcon) — вместо неё метка на значке программы (app.dock.setBadge),
-// одна на программу. flashFrame на macOS подпрыгивает значком в Dock.
+// macOS (t222-B): a Dock button has no dot over the icon (setOverlayIcon); instead there is a badge on the program icon (app.dock.setBadge),
+// one per program. flashFrame on macOS bounces the Dock icon.
 const MAC = process.platform === 'darwin';
 
-/** Окна, на которых сейчас мигание и точка. @type {Set<BrowserWindow>} */
+/** Windows that currently have the flashing and the dot. @type {Set<BrowserWindow>} */
 const marked = new Set();
 /** @type {Electron.NativeImage | null} */
 let badge = null;
 let listening = false;
 
-/** Точка для кнопки на панели задач: 16×16, цвет «требует ответа» (renderer\states.js), тёмное кольцо. */
+/** The dot for the taskbar button: 16x16, the "needs an answer" colour (renderer\states.js), a dark ring. */
 function badgeImage() {
   if (badge) return badge;
   const n = 16, buf = Buffer.alloc(n * n * 4);
@@ -38,7 +38,7 @@ function badgeImage() {
       const d = Math.hypot(x - c, y - c);
       if (d > c + 0.5) continue;
       const i = (y * n + x) * 4;
-      // BGRA. Внутри — оранжевая, по краю — тёмное кольцо, чтобы точка читалась на светлой панели.
+      // BGRA. Orange inside, a dark ring at the edge, so the dot reads on a light taskbar.
       const [b, g, r] = d <= c - 1 ? [0x55, 0xa8, 0xec] : [0x29, 0x17, 0x14];
       buf[i] = b; buf[i + 1] = g; buf[i + 2] = r; buf[i + 3] = 255;
     }
@@ -54,7 +54,7 @@ function listen(log) {
   app.on('browser-window-focus', () => clear(log));
 }
 
-/** Человек вернулся к окну: снять всё. @param {(msg: string) => void} log */
+/** The person is back at the window: remove everything. @param {(msg: string) => void} log */
 function clear(log) {
   const n = marked.size;
   for (const w of marked) {
@@ -64,24 +64,24 @@ function clear(log) {
   }
   if (MAC && n) app.dock?.setBadge('');
   marked.clear();
-  if (n) require('./tasks-badge').refresh(); // вместо точки вернуть число дел на сегодня (t1186)
+  if (n) require('./tasks-badge').refresh(); // in place of the dot, restore the count of today's tasks (t1186)
   if (n) log(`внимание: снято — окно в фокусе (окон ${n})`);
 }
 
-/** На окне сейчас точка «агент ждёт». @param {BrowserWindow} w */
+/** The window currently has the "agent is waiting" dot. @param {BrowserWindow} w */
 const isMarked = (w) => marked.has(w);
-/** Есть ли хоть одна метка (macOS: метка одна на программу). */
+/** Whether there is at least one mark (macOS: one mark per program). */
 const hasMarks = () => marked.size > 0;
 
 /**
- * Агент ждёт человека. Звать после проверки «окно проекта в фокусе» (sound.js) — там сигнала не нужно.
- * @param {string} project папка проекта терминала; пусто — проект не узнан
- * @param {string} what для журнала: «<sid> закончил (hook)»
+ * The agent is waiting for a human. Call it after the "project window is focused" check (sound.js), where no signal is needed.
+ * @param {string} project the terminal's project folder; empty means the project is unknown
+ * @param {string} what for the journal, for example "<sid> finished (hook)"
  * @param {(msg: string) => void} log
  */
 function raise(project, what, log) {
   listen(log);
-  // Дочерние окна (окно правки снимка, plugins\browser) своей кнопки на панели задач не имеют — сигнал уходит их владельцу (t206).
+  // Child windows (the screenshot edit window, plugins\browser) have no taskbar button of their own, so the signal goes to their owner (t206).
   const visible = BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && w.isVisible() && !w.getParentWindow());
   const own = project ? projectWindow.windowFor(projects.projectId(project)) : null;
   const target = [own, projectsWindow.current()].find((w) => w && visible.includes(w)) || visible[0] || null;

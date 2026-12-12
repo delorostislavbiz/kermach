@@ -1,9 +1,9 @@
 // @ts-check
-// Автоматизации (t252): главная часть — окно автоматизаций (одно на программу), каналы auto:*, задачи Планировщика, слежение за прогонами.
-// Регистрирует ядро из «Проектов» (main\projects-window.js), как браузер registerSwitch: окно проекта и «Проекты» спрашивают сводку,
-// окно открывается из обоих. Устройство — spikes\t252-auto\DESIGN.md п. 1, 3, 7.
-// Каналы для окон программы (auto:summary, auto:open) проверяет sender.allowed. Окно автоматизаций лежит рядом с плагином, а не в renderer\ —
-// его вызовы проверяет своя функция windowOf, как editorOf у окна правки снимка (РЕШЕНИЯ t201).
+// Automations (t252): the main part is the automations window (one per program), the auto:* channels, the Scheduler tasks, and watching the runs.
+// The core is registered from "Projects" (main\projects-window.js), like the browser's registerSwitch: the project window and "Projects" ask for the summary,
+// and the window opens from both. The design is in spikes\t252-auto\DESIGN.md items 1, 3, 7.
+// The channels for the program windows (auto:summary, auto:open) are checked by sender.allowed. The automations window sits next to the plugin, not in renderer\,
+// so its calls are checked by its own windowOf function, like editorOf for the snapshot edit window (the decisions log, t201).
 const { app, BrowserWindow, ipcMain, shell, webContents } = require('electron');
 const fs = require('fs');
 const path = require('path');
@@ -19,7 +19,7 @@ const spend = require('./spend');
 const schedule = require('./schedule');
 const conditions = require('./conditions');
 const { notifyDir, STOP_FILE, LIVE_FILE, jobName, killJob, BATCH_CAP, batchCap, batchEstimate, pricedModels } = require('./run');
-/** Сколько ждать, что прогон сам выйдет после «Стоп» (t1903): дальше окно гасит его процесс деревом. */
+/** How long to wait for a run to exit by itself after "Stop" (t1903): after that the window kills its process tree. */
 const STOP_WAIT_MS = 15000;
 const notify = require('../../main/notify');
 const { execWorker } = require('../../main/exec-worker');
@@ -32,14 +32,14 @@ const PRELOAD = path.join(__dirname, 'preload.cjs');
 let ctx = null;
 /** @type {BrowserWindow | null} */
 let win = null;
-/** Отбор, с которым окно открыли последний раз: '' — все, иначе папка проекта. */
+/** The filter the window was last opened with: '' means all, otherwise a project folder. */
 let filter = '';
 
-/** Проекты из списка программы: projects.json пишет окно «Проекты», здесь только чтение. @param {string} dataDir */
+/** The projects from the program's list: projects.json is written by the "Projects" window, here it is only read. @param {string} dataDir */
 function projectsOf(dataDir) {
   try {
     const file = path.join(dataDir, 'projects.json');
-    // Предел размера (t1684): файл в сотни МБ подвесил бы главный процесс — тогда список пустой.
+    // A size limit (t1684): a file of hundreds of MB would hang the main process, so the list is empty then.
     if (fs.statSync(file).size > 8 * 1024 * 1024) return [];
     const d = JSON.parse(fs.readFileSync(file, 'utf8'));
     return Array.isArray(d.projects) ? d.projects.map((/** @type {any} */ p) => ({ path: String(p.path), name: String(p.name || path.basename(p.path)), color: String(p.color || '') })) : [];
@@ -47,8 +47,8 @@ function projectsOf(dataDir) {
 }
 
 /**
- * Чем запускать прогон: собранная программа — Kermach.exe --automation id; разработка — electron.exe <главный файл> --automation id.
- * Тот же набор пишется в задачу Планировщика.
+ * What to launch a run with: the built program is Kermach.exe --automation id; in development it is electron.exe <main file> --automation id.
+ * The same set is written into the Scheduler task.
  */
 function command() {
   const entry = process.argv[1] && !process.argv[1].startsWith('-') ? path.resolve(process.argv[1]) : '';
@@ -56,8 +56,8 @@ function command() {
 }
 
 /**
- * schtasks — из потока запуска (main\exec-worker.js, t450): из главного процесса окна стояли всё время его работы.
- * Вызовы идут по очереди: сверка при открытии окна читает описания после ответа /Query, и её запись не ляжет поверх сохранения из окна.
+ * schtasks runs from the launch thread (main\exec-worker.js, t450): from the main process the windows froze for the whole time it ran.
+ * The calls go in a queue: the reconciliation at window open reads the descriptions after the /Query answer, so its write does not land on top of a save from the window.
  * @type {ReturnType<typeof execWorker> | null}
  */
 let ex = null;
@@ -72,8 +72,8 @@ function inQueue(fn) {
 const run = /** @type {import('./schedule').Run} */ ((file, args, opts) => /** @type {ReturnType<typeof execWorker>} */ (ex).run(file, args, opts));
 
 /**
- * Задача Планировщика по описанию. Ответ — текст ошибки или ''. Без повтора, только по событию (t1916) — задачи быть не должно:
- * повтор убрали у существующей — её задача удаляется, иначе Планировщик запускал бы прогоны дальше. @param {store.Item} item @returns {Promise<string>}
+ * The Scheduler task for a description. Returns the error text or ''. With no repeat, event-only (t1916), there must be no task:
+ * if the repeat was removed from an existing one, its task is deleted, otherwise the Scheduler would keep starting runs. @param {store.Item} item @returns {Promise<string>}
  */
 async function schedulePut(item) {
   if (item.cfg && !item.cfg.repeat && store.hasEvents(item.cfg)) {
@@ -91,26 +91,26 @@ async function schedulePut(item) {
 
 const log = (/** @type {string} */ m) => { if (ctx) ctx.log(`автоматизации: ${m}`); };
 
-/** Всё по папке описания: окно называет автоматизацию папкой, номер у копии проекта может совпасть со своей. @param {string} dir */
+/** Look up everything by the description folder: the window names an automation by its folder, since a project copy may have the same number as its original. @param {string} dir */
 function itemOf(dir) {
   const c = /** @type {Ctx} */ (ctx);
   return store.list(c.dataDir, projectsOf(c.dataDir).map((p) => p.path)).find((i) => path.resolve(i.dir).toLowerCase() === path.resolve(String(dir)).toLowerCase()) || null;
 }
 
-/** Строка списка: описание и состояние; у чужой состояния нет — её прогоны (если были) принадлежат другой папке. @param {store.Item} i */
+/** A list row: the description and the state; a foreign one has no state, because its runs (if any) belong to another folder. @param {store.Item} i */
 function row(i) {
   const c = /** @type {Ctx} */ (ctx);
   const st = i.foreign ? { running: null, last: null, unseen: false } : store.state(c.dataDir, i.id);
   const next = i.on && i.cfg && i.cfg.repeat ? store.nextRun(i.cfg.repeat, new Date()) : null;
   return { id: i.id, dir: i.dir, project: i.project, cfg: i.cfg, raw: i.raw, task: i.task, error: i.error, on: i.on, foreign: i.foreign,
     running: st.running, last: st.last, unseen: st.unseen, next: next ? next.toISOString() : '', script: scriptRow(i), perms: permsRow(i), agent: i.agent || '', batch: batchRow(i),
-    // Выключилась сама после сбоев подряд (t2035): число и причина — до включения человеком.
+    // Switched itself off after consecutive failures (t2035): the count and the reason stay until the person enables it.
     selfOff: i.foreign || i.on ? null : store.fails(c.dataDir, i.id).stopped || null };
 }
 
 /**
- * Скрипт в строке списка (t1911): вид, файл или команда, разрешён ли. Текст файла сюда не идёт — его даёт auto:script по кнопке.
- * code: ok — «да» есть; none — «да» не было; changed — файл изменился после «да»; bad — файл не прочитан. @param {store.Item} i
+ * The script in a list row (t1911): the kind, the file or command, whether it is allowed. The file text does not go here; auto:script gives it on a button press.
+ * code: ok means there is a "yes"; none means there was no "yes"; changed means the file changed after the "yes"; bad means the file could not be read. @param {store.Item} i
  */
 function scriptRow(i) {
   if (!i.cfg || !i.cfg.script) return null;
@@ -120,15 +120,15 @@ function scriptRow(i) {
   } catch (e) { return { code: 'bad', kind: '', runner: '', path: '', command: '', agent: false, error: e instanceof Error ? e.message : String(e), at: '', net: [] }; }
 }
 
-/** Сколько подходит файлов — не чаще раза в 15 с на пачку: auto:list зовут на каждое изменение, а маска обходит папки. @type {Map<string, { at: number, row: any }>} */
+/** How many files match, at most once per 15 s per batch: auto:list is called on every change, and the mask walks folders. @type {Map<string, { at: number, row: any }>} */
 const batchRows = new Map();
 
-/** Встроенный рецепт «Пачек» на языке lang; своих рецептов по расписанию нет. @param {string} proj @param {string} id @param {string} lang */
+/** A built-in "Batches" recipe in language lang; there are no own recipes for scheduled runs. @param {string} proj @param {string} id @param {string} lang */
 const recipeOf = (proj, id, lang) => (id ? require('../credits/main').recipes(proj, lang).find((/** @type {any} */ r) => r.id === id && !r.own) || null : null);
 
 /**
- * Вид «пачка» в строке списка (t2139): имя рецепта, веб-поиск, сколько файлов сейчас подходит под маски. null — не пачка.
- * files: число; null — маски нет или не посчитать (error — почему). @param {store.Item} i
+ * The "batch" kind in a list row (t2139): the recipe name, web search, how many files match the masks right now. null means it is not a batch.
+ * files is a number; null means there is no mask or it cannot be counted (error says why). @param {store.Item} i
  */
 function batchRow(i) {
   const cfg = /** @type {any} */ (i.cfg);
@@ -154,8 +154,8 @@ function batchRow(i) {
 }
 
 /**
- * За что платит человек (t2139) — для экрана подтверждения: указание целиком, источник, оценка «обычно» и «в худшем случае», порог, лимит.
- * К серверу не обращается. Порог, вход и числа — run.batchEstimate, та же функция, что у прогона и kermach auto (t2141).
+ * What the person pays for (t2139), for the confirmation screen: the whole instruction, the source, the "typical" and "worst case" estimates, the cap, the limit.
+ * It does not contact the server. The cap, the input and the numbers come from run.batchEstimate, the same function the run and kermach auto use (t2141).
  * @param {store.Item} i
  */
 function batchFull(i) {
@@ -171,7 +171,7 @@ function batchFull(i) {
     if (!i.project) throw new Error(i18n.t('auto.why.batchNoProject', 'у пачки нет папки проекта: файлы для запросов берутся из проекта'));
     if (!require('../../main/dir-alive').ok(i.project)) throw new Error(i18n.t('auto.bt.away', 'папка проекта сейчас недоступна'));
     const batch = require('../credits/batch');
-    const rec = recipeOf(i.project, b.recipe, 'ru'); // прогон отправляет русский текст рецепта
+    const rec = recipeOf(i.project, b.recipe, 'ru'); // the run sends the Russian text of the recipe
     const recHere = recipeOf(i.project, b.recipe, settings.langNow());
     x.recipeName = recHere ? recHere.name : '';
     x.instruction = String((typeof b.prompt === 'string' && b.prompt.trim()) || (rec && rec.instruction) || '').trim();
@@ -189,15 +189,15 @@ function batchFull(i) {
   return x;
 }
 
-/** Пачка без записанного человеком месячного лимита не включается (t2139): кнопка в окне заперта, здесь — отказ. @param {store.Item} i */
+/** A batch without a monthly limit written by the person is not enabled (t2139): the button in the window is locked, and here it is a refusal. @param {store.Item} i */
 function batchNoLimit(i) {
   const cfg = /** @type {any} */ (i.cfg);
   return cfg && cfg.batch && !spend.limitSet(/** @type {Ctx} */ (ctx).dataDir) ? i18n.t('auto.bt.needLimit', 'Сначала запишите месячный лимит денег на API-ключе: без него пачка не включается') : '';
 }
 
 /**
- * Права в строке списка (t1912, п. 18): скиллы по имени и команды за пределами компьютера с состоянием «да». Текст скилла сюда не идёт —
- * его даёт auto:perm по кнопке. null — разрешать нечего. @param {store.Item} i
+ * The permissions in a list row (t1912, item 18): skills by name and commands that reach outside the computer, with the "yes" state. The skill text does not go here;
+ * auto:perm gives it on a button press. null means there is nothing to allow. @param {store.Item} i
  */
 function permsRow(i) {
   try {
@@ -207,10 +207,10 @@ function permsRow(i) {
 }
 
 /**
- * Заготовка нового файла скрипта (t1911): что значат коды выхода. Только для файла в папке описания, которого ещё нет.
- * Комментарий и строка вывода — на языке программы (t1950). Перевод кладётся в строку в одинарных кавычках: кавычка и обратная косая
- * в нём экранируются по правилам языка скрипта, перевод строки в комментарии — пробел. '' — вид без заготовки.
- * @param {string} runner node, powershell или bash (store.SCRIPT_EXT)
+ * A starter for a new script file (t1911): what the exit codes mean. Only for a file in the description folder that does not exist yet.
+ * The comment and the output line are in the program language (t1950). The translation goes into a single-quoted string: a quote and a backslash
+ * in it are escaped by the script language's rules, and a line break in the comment becomes a space. '' means a kind without a starter.
+ * @param {string} runner node, powershell or bash (store.SCRIPT_EXT)
  */
 function scriptTemplate(runner) {
   const head = i18n.t('auto.tpl.head', 'Скрипт автоматизации Kermach. Код выхода: 0 — сообщать нечего, 1 — есть что сообщить (вывод уйдёт в итог), другой — сбой.').replace(/[\r\n]+/g, ' ');
@@ -221,14 +221,14 @@ function scriptTemplate(runner) {
   return '';
 }
 
-/** Модели codex, если его кэш моделей не прочитан (t1908: ~\.codex\models_cache.json codex 0.169.0, видимые — visibility list). */
+/** The codex models, if its model cache cannot be read (t1908: ~\.codex\models_cache.json of codex 0.169.0, the visible ones have visibility list). */
 const CODEX_FALLBACK = ['gpt-6-luna', 'gpt-5.6-terra', 'gpt-5.6-luna'];
-/** Список агентов для формы — не чаще раза в 15 с: окно спрашивает auto:list на каждое изменение. @type {{ at: number, list: { id: string, title: string }[] } | null} */
+/** The agent list for the form, at most once per 15 s: the window asks auto:list on every change. @type {{ at: number, list: { id: string, title: string }[] } | null} */
 let agentsCache = null;
 
 /**
- * Агенты формы (t1908, ФУНКЦИИ-автоматизации.md п. 1): найденные в системе и включённые в «Настройках» (main\agents.js, как ctx.agents у плагинов),
- * и только те, чей запуск без человека и права проверены: claude и codex (store.AGENTS). Сбой поиска — пустой список, форма покажет сохранённого агента.
+ * The agents for the form (t1908, the automation functions spec, item 1): those found on the system and enabled in "Settings" (main\agents.js, like ctx.agents for plugins),
+ * and only those whose unattended start and permissions have been verified: claude and codex (store.AGENTS). If the search fails the list is empty and the form shows the saved agent.
  */
 async function agentsNow() {
   if (agentsCache && Date.now() - agentsCache.at < 15000) return agentsCache.list;
@@ -242,12 +242,12 @@ async function agentsNow() {
   return list;
 }
 
-/** Задан ли API-ключ «Кредитов» (t1909): только признак, ключ не читается. Сбой — false. */
+/** Whether the "Credits" API key is set (t1909): only the flag, the key is not read. A failure gives false. */
 function keySet() {
   try { const ak = require('../../main/api-key'); if (ctx) ak.init(ctx.dataDir); return !!ak.info().has; } catch (e) { log(`ключ API не проверен: ${e instanceof Error ? e.message : e}`); return false; }
 }
 
-/** Модели codex: видимые из его кэша моделей (сервер меняет список), нет кэша — CODEX_FALLBACK. Первым в форме стоит «как в настройках codex». */
+/** The codex models: the visible ones from its model cache (the server changes the list), or CODEX_FALLBACK without a cache. The form puts "as in the codex settings" first. */
 function codexModels() {
   try {
     const home = process.env.CODEX_HOME || path.join(require('os').homedir(), '.codex');
@@ -261,8 +261,8 @@ function codexModels() {
 }
 
 /**
- * Есть ли у проекта доска «Роадмапа» (t1917): только тогда окно показывает события доски. Папка — как board.DIR.
- * Мёртвый сетевой проект не опрашиваем (dir-alive, t1300). @param {string} p
+ * Whether the project has a "Roadmap" board (t1917): only then does the window show board events. The folder is the same as board.DIR.
+ * We do not poll a dead network project (dir-alive, t1300). @param {string} p
  */
 function hasBoard(p) {
   try { return require('../../main/dir-alive').ok(p) && fs.statSync(path.join(p, '.kermach', 'roadmap')).isDirectory(); } catch { return false; }
@@ -271,8 +271,8 @@ function hasBoard(p) {
 function listAll() {
   const c = /** @type {Ctx} */ (ctx);
   const projects = projectsOf(c.dataDir).map((p) => ({ ...p, board: hasBoard(p.path) }));
-  // warn — реестр слишком большой (t527): окно говорит, почему проектные автоматизации стали «чужими».
-  // trashed (t2109): что за последние 7 дней удалил агент командой kermach auto delete — окно пишет строку над списком, как вернуть.
+  // warn means the registry is too big (t527): the window says why project automations became "foreign".
+  // trashed (t2109): what the agent deleted in the last 7 days with the kermach auto delete command; the window writes a line above the list on how to restore it.
   const mine = (/** @type {string} */ p) => !p || projects.some((x) => path.resolve(x.path).toLowerCase() === path.resolve(p).toLowerCase());
   let trashed = /** @type {store.TrashMeta[]} */ ([]);
   try { trashed = store.trashList(c.dataDir, null).filter((m) => m.by === 'agent' && Date.now() - Date.parse(m.at) < 7 * 86400000 && mine(m.project)); } catch (e) { log(`корзина не прочитана: ${e instanceof Error ? e.message : e}`); }
@@ -280,8 +280,8 @@ function listAll() {
 }
 
 /**
- * Число и точка для кнопки «Проектов» (project '') и строки окна проекта. Чужие не считаются.
- * foreign — в папке этого проекта есть не включённые здесь: общая без записи в реестре (t2033) тоже чужая, но к проекту не относится.
+ * The count and the dot for the "Projects" button (project '') and for the project window row. Foreign ones are not counted.
+ * foreign means the project folder holds some that are not enabled here: a shared one with no registry entry (t2033) is foreign too but does not belong to the project.
  * @param {string} project
  */
 function summary(project) {
@@ -292,8 +292,8 @@ function summary(project) {
   return { n: all.length, unseen: all.some((i) => store.state(c.dataDir, i.id).unseen), foreign: project ? store.list(c.dataDir, [project]).some((i) => i.foreign && own(i)) : false };
 }
 
-/** Событие всем окнам программы: «Проекты», окна проектов, окно автоматизаций. Не чаще раза в 300 мс. */
 let tick = /** @type {NodeJS.Timeout | null} */ (null);
+/** Sends an event to all program windows: "Projects", the project windows, the automations window. At most once per 300 ms. */
 function changed() {
   if (tick) return;
   tick = setTimeout(() => {
@@ -302,16 +302,16 @@ function changed() {
   }, 300);
 }
 
-/** Живые слежения по папкам; упавшее убирается и включается снова при открытии окна. @type {Map<string, { close: () => void }>} */
+/** The live folder watchers; one that failed is removed and started again when the window opens. @type {Map<string, { close: () => void }>} */
 const watchers = new Map();
 
-/** Как часто опрашивается папка автоматизаций проекта (.kermach\automations). */
+/** How often the project's automations folder (.kermach\automations) is polled. */
 const POLL_MS = 2000;
 
 /**
- * Слежение за папкой автоматизаций проекта опросом, а не fs.watch (t535): на Windows fs.watch держит папку и все папки выше,
- * и проект нельзя переименовать, пока окно открыто (EPERM). Смотрим <dir>/<id>/* и <dir>/automation-runs/<id>/<время прогона>/*:
- * подпись «имя mtime размер»; изменилась — событие. Круги не накладываются: следующий ставится после конца предыдущего.
+ * Watches the project's automations folder by polling, not fs.watch (t535): on Windows fs.watch holds the folder and all folders above it,
+ * and the project cannot be renamed while the window is open (EPERM). We look at <dir>/<id>/* and <dir>/automation-runs/<id>/<run time>/*:
+ * the signature is "name mtime size"; when it changes, an event fires. Rounds do not overlap: the next one is scheduled after the previous ends.
  * @param {string} dir @param {() => void} onChange
  */
 function pollDir(dir, onChange) {
@@ -330,13 +330,13 @@ function pollDir(dir, onChange) {
     for (const e of await names(dir)) {
       if (!e.isDirectory()) continue;
       if (e.name === store.RUNS) {
-        // <id>/<время прогона>/итог.json; <id>/работа — копия проекта для прогона, её не смотрим (старое слежение стреляло на каждый её файл)
+        // <id>/<run time>/the result .json; <id>/work (a folder with a Russian name) is the project copy for the run and is not watched (the old watching fired on each of its files)
         for (const r of await names(path.join(dir, e.name))) {
           if (!r.isDirectory()) continue;
           for (const st of await names(path.join(dir, e.name, r.name))) if (st.isDirectory() && st.name !== 'работа') await files(path.join(dir, e.name, r.name, st.name));
         }
       }
-      // Описания лежат в automations\<id>\ (store.projectRoot): смотрим их файлы, иначе прямую запись в задание.md окно не видит (t1973).
+      // The descriptions live in automations\<id>\ (store.projectRoot): we watch their files, otherwise the window would miss a direct write to the task .md file (t1973).
       else if (e.name === 'automations') {
         await files(path.join(dir, e.name));
         for (const a of await names(path.join(dir, e.name))) if (a.isDirectory()) await files(path.join(dir, e.name, a.name));
@@ -353,14 +353,14 @@ function pollDir(dir, onChange) {
 }
 
 /**
- * Прогоны и описания меняет и процесс прогона, без программы: следим за папками данных. Папки нет — создаём, иначе watch бросит.
- * Проектные включённые на этом компьютере пишут прогоны в <проект>\.kermach\automations — следим за ней у каждого проекта из реестра;
- * её не создаём (в ней уже лежит описание). Новый проект в реестре — слежение с вызова watch() при сохранении и открытии окна.
+ * Runs and descriptions are also changed by the run process, without the program, so we watch the data folders. If a folder is missing we create it, otherwise watch would throw.
+ * Project automations enabled on this computer write their runs to <project>\.kermach\automations, so we watch it for every project in the registry;
+ * we do not create it (the description already lives there). A new project in the registry gets watching from a watch() call on save and on window open.
  */
 function watch() {
   const c = /** @type {Ctx} */ (ctx);
   const own = [path.join(c.dataDir, store.RUNS), store.commonRoot(c.dataDir)];
-  const projects = Object.values(store.registry(c.dataDir)).map((r) => r.project).filter(Boolean).map((p) => store.home(p)); // home переносит старую .terminalus (t1305)
+  const projects = Object.values(store.registry(c.dataDir)).map((r) => r.project).filter(Boolean).map((p) => store.home(p)); // home migrates the old .terminalus folder (t1305)
   for (const dir of [...own, ...new Set(projects)]) {
     if (watchers.has(dir)) continue;
     try {
@@ -375,13 +375,13 @@ function watch() {
   }
 }
 
-/** Запрос старше этого — прогон уже показал тост сам или упал: удаляется без показа (например, лежал с прошлого запуска программы). */
+/** A request older than this means the run already showed the toast itself or failed: it is deleted without showing (for example, it was left from a previous program start). */
 const TOAST_STALE_MS = 30000;
 
 /**
- * Запросы тоста от прогонов (t1233, run.js handoff): взять файл — удалить его — и показать тост от имени программы.
- * Не удалился (ENOENT) — его уже забрал прогон и показывает через PowerShell. Решение «показывать ли» — здесь (настройка «уведомления»):
- * файл удаляется и при выключенной настройке, иначе прогон показал бы тост в обход неё. Щелчок — окно автоматизаций с отбором по проекту.
+ * Toast requests from runs (t1233, run.js handoff): take the file, delete it, and show the toast in the program's name.
+ * If the delete failed (ENOENT), the run already took it and shows it through PowerShell. The decision whether to show is made here (the "notifications" setting):
+ * the file is deleted even when the setting is off, otherwise the run would show the toast around it. A click opens the automations window filtered by project.
  */
 function toasts() {
   const c = /** @type {Ctx} */ (ctx);
@@ -399,7 +399,7 @@ function toasts() {
   }
 }
 
-/** События fs.watch идут пачкой на каждую запись прогона: запросы смотрим один раз на пачку. */
+/** fs.watch events come in a burst for each run write: we look at the requests once per burst. */
 let toastTick = /** @type {NodeJS.Timeout | null} */ (null);
 function toastsSoon() {
   if (toastTick) return;
@@ -407,7 +407,7 @@ function toastsSoon() {
 }
 
 /**
- * Вызов из окна автоматизаций: живое окно, его главный кадр, адрес — ровно window.html. Иначе — строка в журнале и false.
+ * A call from the automations window: a live window, its main frame, and the address exactly window.html. Otherwise a journal line and false.
  * @param {Electron.IpcMainEvent | Electron.IpcMainInvokeEvent} e @param {string} channel
  */
 function fromWindow(e, channel) {
@@ -420,7 +420,7 @@ function fromWindow(e, channel) {
   return false;
 }
 
-/** Открыть окно или поднять открытое. project — отбор по папке проекта. @param {string} project */
+/** Opens the window or raises the open one. project filters by project folder. @param {string} project */
 function open(project) {
   filter = project || '';
   if (win && !win.isDestroyed()) {
@@ -437,7 +437,7 @@ function open(project) {
     webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
   const w = win;
-  // Свой значок и своя кнопка на панели задач (t2116).
+  // Its own icon and its own taskbar button (t2116).
   winIcon.dress(w, 'automations');
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   w.webContents.on('will-navigate', (ev) => ev.preventDefault());
@@ -449,8 +449,8 @@ function open(project) {
 }
 
 /**
- * Сверить задачи Планировщика с описаниями одним /Query (Codex, п. 5): программу перенесли или обновили — у задачи старый путь к exe;
- * задачу удалили руками — прогонов нет. В обоих случаях задача пишется заново. Чужие и сломанные описания не трогаем.
+ * Reconciles the Scheduler tasks with the descriptions in one /Query (Codex review, item 5): if the program was moved or updated, the task has the old exe path;
+ * if the task was deleted by hand, there are no runs. In both cases the task is written anew. Foreign and broken descriptions are not touched.
  */
 async function syncTasks() {
   const c = /** @type {Ctx} */ (ctx);
@@ -459,7 +459,7 @@ async function syncTasks() {
   const { exe, args } = command();
   let n = 0;
   for (const i of store.list(c.dataDir, projectsOf(c.dataDir).map((p) => p.path))) {
-    // Только по событию (t1916): задача от прежнего повтора осталась — удалить.
+    // Event-only (t1916): a task from the earlier repeat is left over, so delete it.
     if (!i.foreign && !i.error && i.cfg && !i.cfg.repeat && store.hasEvents(i.cfg) && have[i.id] !== undefined) { await schedulePut(i); n++; continue; }
     if (i.foreign || i.error || !i.cfg || !i.cfg.repeat) continue;
     const cur = have[i.id];
@@ -472,9 +472,9 @@ async function syncTasks() {
 }
 
 /**
- * Задачи прежней папки Планировщика TERMINALUS — в Kermach (t1305). Сначала новая задача, старая удаляется только после неё:
- * сбой посередине оставит две задачи (вторая не запустится — IgnoreNew и замок прогона), но не ни одной.
- * Описание видно — задача пишется по нему, как при сохранении; не видно — копия старой (тот же триггер). Не вышло — старая остаётся до следующего запуска.
+ * Moves the tasks of the old Scheduler folder TERMINALUS into Kermach (t1305). The new task comes first and the old one is deleted only after it:
+ * a failure in the middle leaves two tasks (the second will not start, because of IgnoreNew and the run lock) but never none.
+ * If the description is visible, the task is written from it, as on save; if not, it is a copy of the old one (the same trigger). If that fails, the old one stays until the next start.
  */
 async function moveTasks() {
   const c = /** @type {Ctx} */ (ctx);
@@ -496,7 +496,7 @@ async function moveTasks() {
   }
 }
 
-/** Запустить прогон отдельным процессом, без окна; программа его не ждёт. @param {string} id */
+/** Starts a run as a separate process, without a window; the program does not wait for it. @param {string} id */
 function runNow(id) {
   const { exe, args } = command();
   const env = { ...process.env };
@@ -507,12 +507,12 @@ function runNow(id) {
   log(`прогон ${id} запущен вручную, pid ${p.pid}`);
 }
 
-/** Как часто открытая программа смотрит пропуски, ждущие догона (t1907). */
+/** How often the open program looks at skips waiting to be caught up (t1907). */
 const CATCH_MS = 60000;
 
 /**
- * Догон пропущенных прогонов (t1907, п. 9): условия сняты — один прогон; пропуск старше следующего планового — без прогона.
- * Замки ждущих догона сначала сверяются в фоне (t2043): синхронный store.running в conditions.catchUp берёт готовый ответ и оболочку не ждёт.
+ * Catching up skipped runs (t1907, item 9): when the conditions clear, one run; a skip older than the next scheduled run goes without a run.
+ * The locks of those waiting to be caught up are first checked in the background (t2043): the synchronous store.running in conditions.catchUp takes the ready answer and does not wait for the shell.
  */
 async function catchUpNow() {
   const c = /** @type {Ctx} */ (ctx);
@@ -523,65 +523,65 @@ async function catchUpNow() {
   if (done.some((d) => d.did !== 'wait')) changed();
 }
 
-/** Описание из формы окна: только известные поля, остальное отсечёт store.check. @param {any} f */
+/** A description from the window form: only the known fields, store.check rejects the rest. @param {any} f */
 function cfgOf(f) {
   /** @type {any} */
-  // Агент (t1908): неизвестное значение пишется как есть — store.check откажет, а не подменит молча на claude.
+  // The agent (t1908): an unknown value is written as is, so store.check refuses it instead of quietly replacing it with claude.
   const agent = f.agent === undefined || f.agent === '' ? 'claude' : String(f.agent);
   const cfg = { name: String(f.name || '').trim(), agent, model: f.model, budget: Number(f.budget), repeat: f.repeat, catchUp: !!f.catchUp, notify: !!f.notify, internet: agent === 'codex' ? false : !!f.internet };
-  // Только по событию (t1916): повтора нет — ключ не пишется.
+  // Event-only (t1916): there is no repeat, so the key is not written.
   if (!f.repeat) delete cfg.repeat;
-  // Запуск по событию (t1916, п. 6): события, «запускать после» и предел в час; ничего не выбрано — ключ не пишется. Значения проверит store.check.
+  // Starting on an event (t1916, item 6): the events, "start after" and the hourly limit; if nothing is chosen the key is not written. store.check validates the values.
   const ev = f.events && typeof f.events === 'object' ? f.events : {};
   const evOn = Array.isArray(ev.on) ? ev.on.map(String) : [];
   const evAfter = Array.isArray(ev.after) ? ev.after.map(String).filter(Boolean) : [];
-  // Слежение за папкой (t1918, п. 8): папка, маска (пусто — ключа нет), «по одному» (нет — пачкой, ключа нет).
+  // Folder watching (t1918, item 8): the folder, the mask (empty means no key), "one by one" (if not, it is a batch and there is no key).
   const fo = ev.folder && typeof ev.folder === 'object' ? ev.folder : null;
   const folder = fo ? { path: String(fo.path || '').trim(), ...(String(fo.mask || '').trim() ? { mask: String(fo.mask).trim() } : {}), ...(fo.each === true ? { each: true } : {}) } : null;
   if (evOn.length || evAfter.length || folder) {
     cfg.events = { ...(evOn.length ? { on: evOn } : {}), ...(evAfter.length ? { after: evAfter } : {}), ...(folder ? { folder } : {}) };
     const per = Number(ev.perHour);
     if (ev.perHour !== undefined && ev.perHour !== '' && per !== store.PER_HOUR) cfg.events.perHour = per;
-    // Часы ожидания ответа (t1917) — только когда выбрано «карта ждёт ответа» и не по умолчанию (2).
+    // The hours of waiting for an answer (t1917): only when "card waits for an answer" is chosen and the value is not the default (2).
     const wh = Number(ev.waitHours);
     if (evOn.includes('card-waiting') && ev.waitHours !== undefined && ev.waitHours !== '' && wh !== store.WAIT_HOURS) cfg.events.waitHours = wh;
   }
-  // Память между прогонами (t1905): 0–5, по умолчанию 1.
+  // Memory between runs (t1905): 0–5, 1 by default.
   const mem = Number(f.memory);
   cfg.memory = Number.isInteger(mem) && mem >= 0 && mem <= 5 ? mem : 1;
-  // Telegram (t1906): с текстом итога (по умолчанию), только статус или не отправлять.
+  // Telegram (t1906): with the result text (the default), status only, or do not send.
   cfg.telegram = ['text', 'status', 'off'].includes(f.telegram) ? f.telegram : 'text';
-  // Оплата (t1909, п. 2): подписка по умолчанию; API-ключ «Кредитов» — только у claude, у codex всегда подписка.
+  // Payment (t1909, item 2): a subscription by default; the "Credits" API key only for claude, codex always uses the subscription.
   cfg.pay = f.pay === 'key' && agent !== 'codex' ? 'key' : 'sub';
   if (f.project) cfg.writeProject = !!f.writeProject;
   const cmds = Array.isArray(f.commands) ? f.commands.map((/** @type {any} */ s) => String(s).trim()).filter(Boolean) : [];
-  // У codex список команд не действует (команды идут в песочнице, run.js codexFlags) — не пишется.
+  // The command list has no effect for codex (its commands run in a sandbox, run.js codexFlags), so it is not written.
   if (cmds.length && agent !== 'codex') cfg.commands = cmds;
-  // Скиллы по имени (t1912, п. 18): только у claude; пустой список не пишется. Имена проверит store.check.
+  // Skills by name (t1912, item 18): only for claude; an empty list is not written. store.check validates the names.
   const skills = Array.isArray(f.skills) ? f.skills.map((/** @type {any} */ s) => String(s).trim()).filter(Boolean) : [];
   if (skills.length && agent !== 'codex') cfg.skills = skills;
-  // Условия запуска (t1907): только включённые, ключ без условий не пишется.
+  // The run conditions (t1907): only the enabled ones; the key is not written when there are none.
   const cond = f.conditions && typeof f.conditions === 'object' ? conditions.NAMES.filter((k) => f.conditions[k] === true) : [];
   if (cond.length) cfg.conditions = Object.fromEntries(cond.map((k) => [k, true]));
-  // Скрипт (t1911, п. 4): режим agent — без скрипта; script — только скрипт; both — скрипт, а при коде 1 агент. Файл или команда.
+  // The script (t1911, item 4): mode agent means no script; script means only a script; both means a script, and the agent on exit code 1. A file or a command.
   if (f.mode === 'script' || f.mode === 'both') {
     const file = String(f.scriptFile || '').trim();
     const command = String(f.scriptCommand || '').trim();
     cfg.script = f.scriptKind === 'command' ? { command } : { file: file || 'run.js' };
     if (f.mode === 'both') cfg.script.agent = true;
   }
-  // Встроенный браузер (t1922, п. 22): адреса страниц; пусто — ключа нет. Адреса проверит store.check.
+  // The built-in browser (t1922, item 22): page addresses; empty means no key. store.check validates the addresses.
   const pages = Array.isArray(f.browser) ? f.browser.map((/** @type {any} */ s) => String(s).trim()).filter(Boolean) : [];
   if (pages.length) cfg.browser = { pages };
-  // Адреса сайтов для скрипта (t2102): поле есть в форме — ключ пишется и пустым (поле не пропадёт); адрес без схемы получает https://.
-  // Мусор отсечёт store.check с понятным текстом.
+  // Site addresses for the script (t2102): if the form has the field, the key is written even when empty (so the field does not vanish); an address without a scheme gets https://.
+  // store.check rejects garbage with a clear message.
   if (Array.isArray(f.sites)) cfg.sites = f.sites.map((/** @type {any} */ s) => store.normSite(s)).filter(Boolean);
   return cfg;
 }
 
 /**
- * Сохранение «Настроек» пачки (t2139): человек меняет название, расписание, уведомления и условия; что отправлять и чем платить — с диска.
- * cfgOf здесь не годится: он собирает описание агента и поле batch потерял бы. @param {any} f @param {any} was
+ * Saving a batch's "Settings" (t2139): the person changes the name, the schedule, the notifications and the conditions; what to send and how to pay come from disk.
+ * cfgOf does not fit here: it builds an agent description and would lose the batch field. @param {any} f @param {any} was
  */
 function batchCfgOf(f, was) {
   const full = cfgOf(f);
@@ -591,15 +591,15 @@ function batchCfgOf(f, was) {
 }
 
 /**
- * «Войти на сайты» (t1922): отдельный процесс с хранилищем автоматизаций (chromium-auto), не окно программы — её хранилище другое.
- * Браузер занят прогоном — процесс выйдет с кодом 3 и строкой в журнале автоматизаций.
+ * "Sign in to sites" (t1922): a separate process with the automations storage (chromium-auto), not a program window, because the program's own storage is different.
+ * If the browser is busy with a run, the process exits with code 3 and a line in the automations journal.
  * @param {string} project @param {string} url
  */
 function loginNow(project, url) {
   const { exe, args } = command();
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
-  // Программа вышла — окно входа закрывается вместе с ней, вход записывается (t2104): иначе процесс входа держит перенос новой версии.
+  // When the program exits, the sign-in window closes with it and the sign-in is saved (t2104): otherwise the sign-in process blocks the move to a new version.
   env.KERMACH_LOGIN_OWNER = String(process.pid);
   const p = spawn(exe, [...args, '--automation', 'login', '--browser-login', project, url], { detached: true, windowsHide: true, stdio: 'ignore', env });
   p.on('error', (e) => log(`окно входа не запущено: ${e.message}`));
@@ -607,26 +607,26 @@ function loginNow(project, url) {
   log(`окно входа на сайты запущено, pid ${p.pid}`);
 }
 
-/** Обработчики — один раз на процесс. @param {Ctx} c */
+/** The handlers, once per process. @param {Ctx} c */
 function register(c) {
   if (ctx) return;
   ctx = c;
   ex = execWorker(log);
-  // Сверка времени запуска прогона (t2043, d940) — без ожидания PowerShell главным потоком: ответ пришёл в фоне — окна перечитают список.
+  // Checking a run's start time (t2043, d940) without the main thread waiting for PowerShell: when the answer arrives in the background, the windows re-read the list.
   store.mainProcess(changed);
-  // Первый хэш описания записям, включённым до t1973: одобрена версия на диске сейчас (решение карты — store.adopt).
+  // The first description hash for records enabled before t1973: the version on disk now is approved (the card's decision, store.adopt).
   try { const got = store.adopt(c.dataDir); if (got.length) log(`первый хэш описания (записи до t1973): ${got.join(', ')}`); } catch (e) { log(`первый хэш описания не записан: ${e instanceof Error ? e.message : e}`); }
-  // Сетевая папка проекта ответила иначе (t1300): store.list пропускал её автоматизации — окнам «изменилось».
+  // A project's network folder answered differently (t1300): store.list skipped its automations, so tell the windows "changed".
   require('../../main/dir-alive').onChange(() => changed());
   watch();
-  toastsSoon(); // запросы, оставшиеся с прошлого запуска, — без показа
+  toastsSoon(); // requests left from the previous start are deleted without showing
   inQueue(moveTasks).catch((e) => log(`перенос задач Планировщика: ${e instanceof Error ? e.message : e}`));
-  // Пачки автоматизаций в пути (t2137): задача опроса могла пропасть или указывать на старую программу — записать заново.
+  // Automation batches in flight (t2137): the polling task may have vanished or point to an old program, so write it again.
   inQueue(() => require('./run').ensureBatchTask(c.dataDir, log, command(), run)).catch((e) => log(`задача опроса пачек: ${e instanceof Error ? e.message : e}`));
   setInterval(() => { catchUpNow().catch((e) => log(`догон: ${e instanceof Error ? e.message : e}`)); }, CATCH_MS).unref();
   ipcMain.handle('auto:summary', (e, project) => {
     if (!sender.allowed(e, 'auto:summary')) return sender.refused();
-    // Плагин выключен в «Настройках» — кнопки «Проектов» нет; задачи Планировщика при этом остаются.
+    // If the plugin is switched off in "Settings" there is no button in "Projects"; the Scheduler tasks stay.
     return settings.pluginOn('automations', true) ? summary(String(project || '')) : { off: true };
   });
   ipcMain.handle('auto:open', (e, o) => {
@@ -635,7 +635,7 @@ function register(c) {
     return { ok: true };
   });
 
-  // Окно автоматизаций: язык, тема, кнопки заголовка — свои каналы, общие settings:* и win:* его не пропускают.
+  // The automations window: the language, the theme and the title buttons use their own channels; the shared settings:* and win:* channels do not let it through.
   ipcMain.on('auto:look', (e) => { e.returnValue = fromWindow(e, 'auto:look') ? settings.look() : null; });
   ipcMain.on('auto:dict', (e) => { e.returnValue = fromWindow(e, 'auto:dict') ? i18n.dict() : null; });
   ipcMain.on('auto:win', (e, what) => {
@@ -649,11 +649,11 @@ function register(c) {
     if (!fromWindow(e, ch)) return { error: 'вызов не из окна автоматизаций' };
     try { return await fn(...a); } catch (err) { log(`${ch}: ${err instanceof Error ? err.message : err}`); return { error: err instanceof Error ? err.message : String(err) }; }
   });
-  // Агенты и модели codex для формы (t1908): установленные агенты, модели codex, модель из настроек codex.
-  // keySet (t1909): задан ли API-ключ в «Настройки» → «Кредиты API» — форма предупреждает у оплаты ключом. Сам ключ окну не уходит.
-  // spend (t1910, п. 19): расход за месяц — на ключе по журналу «Кредитов», прогоны по подписке, лимит в месяц.
+  // The agents and codex models for the form (t1908): the installed agents, the codex models, the model from the codex settings.
+  // keySet (t1909): whether the API key is set under "Settings", "API credits"; the form warns about paying by key. The key itself never goes to the window.
+  // spend (t1910, item 19): the spending for the month: on the key from the "Credits" journal, the subscription runs, and the monthly limit.
   handle('auto:list', async () => ({ ...listAll(), agents: await agentsNow(), codexModels: codexModels(), codexDefault: require('./run').codexConfigModel(), keySet: keySet(), spend: spend.month(c.dataDir) }));
-  // Лимит денег в месяц на прогоны с ключом (t1910): число проверяет spend.setLimit, окно — только поле ввода.
+  // The monthly money limit for runs with a key (t1910): spend.setLimit validates the number, the window is only an input field.
   handle('auto:spend-limit', (v) => {
     const r = spend.setLimit(c.dataDir, typeof v === 'number' || typeof v === 'string' ? v : NaN);
     if (r.error) return r;
@@ -661,7 +661,7 @@ function register(c) {
     changed();
     return { ok: true, spend: spend.month(c.dataDir) };
   });
-  // Скрипт автоматизации (t1911): текст и хэш для экрана «Посмотреть и разрешить». Текст — не больше store.MAX_SIZE, окно выводит его через esc().
+  // The automation script (t1911): the text and the hash for the "Review and allow" screen. The text is at most store.MAX_SIZE, and the window outputs it through esc().
   handle('auto:script', (dir) => {
     const i = itemOf(dir);
     if (!i) return { error: i18n.t('auto.err.noItem', 'описание не найдено') };
@@ -669,9 +669,9 @@ function register(c) {
     if (!s) return { error: i18n.t('auto.scr.none', 'у автоматизации нет скрипта') };
     return { kind: s.kind, runner: s.runner, path: s.path, outside: !!s.outside, text: s.text, hash: s.hash, code: s.code, error: s.error, at: s.at, net: s.net, agent: !!(i.cfg && i.cfg.script && i.cfg.script.agent), foreign: i.foreign };
   });
-  // «Да, включить» (t1911): окно присылает хэш того, что человек видел; store.approveScript пересчитывает его и откажет, если файл успел измениться.
-  // Модель этот канал не вызывает: он есть только у окна автоматизаций (fromWindow), а automation.json «да» не хранит.
-  // net (t2034) — сетевые команды, показанные на красном экране; store ищет их в тексте сам и без них сетевому скрипту «да» не даёт.
+  // "Yes, enable" (t1911): the window sends the hash of what the person saw; store.approveScript recomputes it and refuses if the file changed in the meantime.
+  // The model does not call this channel: only the automations window has it (fromWindow), and automation.json does not store the "yes".
+  // net (t2034) is the network commands shown on the red screen; store finds them in the text itself and gives a network script no "yes" without them.
   handle('auto:script-ok', (dir, hash, net) => {
     const i = itemOf(dir);
     if (!i) return { error: i18n.t('auto.err.noItem', 'описание не найдено') };
@@ -681,7 +681,7 @@ function register(c) {
     changed();
     return { ok: true };
   });
-  // Права с «да» человека (t1912, п. 18): скилл — путь, текст и хэш для экрана «Посмотреть и разрешить»; команда — её точный текст и какая из пяти.
+  // Permissions with the person's "yes" (t1912, item 18): a skill gives the path, the text and the hash for the "Review and allow" screen; a command gives its exact text and which of the five kinds it is.
   handle('auto:perm', (dir, kind, name) => {
     const i = itemOf(dir);
     if (!i) return { error: i18n.t('auto.err.noItem', 'описание не найдено') };
@@ -695,8 +695,8 @@ function register(c) {
     if (!x) return { error: i18n.t('auto.ext.notListed', 'команды «{cmd}» нет среди команд автоматизации, действующих за пределами компьютера', { cmd: String(name) }) };
     return { kind: 'ext', cmd: x.cmd, what: x.kind, code: x.code, at: x.at, foreign: i.foreign };
   });
-  // «Да, разрешить» (t1912): скилл — по хэшу, который человек видел (store пересчитает и откажет, если файл успел измениться); команда — по точному тексту.
-  // Как auto:script-ok: канал есть только у окна автоматизаций (fromWindow), модель его не вызывает, «да» лежит в реестре компьютера, не в automation.json.
+  // "Yes, allow" (t1912): a skill by the hash the person saw (store recomputes it and refuses if the file changed in the meantime); a command by its exact text.
+  // Like auto:script-ok: only the automations window has this channel (fromWindow), the model does not call it, and the "yes" lives in the computer registry, not in automation.json.
   handle('auto:perm-ok', (dir, kind, name, hash) => {
     const i = itemOf(dir);
     if (!i) return { error: i18n.t('auto.err.noItem', 'описание не найдено') };
@@ -717,11 +717,11 @@ function register(c) {
   handle('auto:run', async (dir, stamp) => {
     const i = itemOf(dir);
     if (!i || i.foreign || !/^[\d_-]+$/.test(String(stamp))) return { error: 'нет прогона' };
-    // Итог, ответ и файлы — с пределами размера (t527): итог.json в сотни МБ подвесил бы главный процесс.
+    // The result, the answer and the files are read with size limits (t527): a result .json of hundreds of MB would hang the main process.
     const { result, md, files, more } = store.readRun(path.join(store.runsOf(c.dataDir, i.id), String(stamp)));
-    // Отметка не изменилась — окнам не сообщаем (t1903): иначе окно на экране прогона перечитывает его по auto:changed и ходит по кругу.
+    // If the mark did not change, do not tell the windows (t1903): otherwise the run screen re-reads on auto:changed and goes in circles.
     if (store.markSeen(c.dataDir, i.id, String(stamp))) changed();
-    // Правка в копии (t1920): ждёт ли копия решения — по git, а не по итогу: её могли влить и командой kermach copy.
+    // The changes in the copy (t1920): whether the copy awaits a decision is judged by git, not by the result, because it could also be merged with the kermach copy command.
     let copyState = '';
     if (result && result.copy && result.copy.files && i.project) {
       const f = await require('./copy').find(i.project, i.id, String(stamp));
@@ -729,13 +729,13 @@ function register(c) {
     }
     return { result: { stamp, ...result }, md, files, more, work: store.workOf(c.dataDir, i.id), copyState };
   });
-  // Невлитые копии автоматизации (t1920): список для её экрана, по git.
+  // The unmerged copies of an automation (t1920): the list for its screen, taken from git.
   handle('auto:copies', async (dir) => {
     const i = itemOf(dir);
     if (!i || i.foreign || !i.project) return { list: [] };
     return require('./copy').pendingList(i.project, i.id);
   });
-  // «Посмотреть изменения», «Влить», «Выбросить» (t1920, п. 20): копию находит главный процесс по номеру и прогону, путь из окна не берётся.
+  // "View changes", "Merge", "Discard" (t1920, item 20): the main process finds the copy by the number and the run; a path from the window is not accepted.
   handle('auto:copy', async (dir, stamp, what) => {
     const i = itemOf(dir);
     if (!i || i.foreign || !i.project || !/^[\d_-]+$/.test(String(stamp))) return { error: i18n.t('auto.err.noCopy', 'нет копии этого прогона') };
@@ -756,48 +756,47 @@ function register(c) {
     if (f.dir && !item) return { error: i18n.t('auto.err.noItem', 'описание не найдено') };
     const was = item ? /** @type {any} */ (item.cfg || item.raw) : null;
     const pack = !!(was && typeof was === 'object' && was.batch !== undefined);
-    // Пачка и форма агента не смешиваются (t2139): описание сменило вид, пока форма была открыта, — отказ, а не потеря поля batch.
+    // A batch and an agent form are not mixed (t2139): if the description changed kind while the form was open, it is refused instead of losing the batch field.
     if (pack !== !!f.batch) return { error: i18n.t('auto.rev.changedWhile', 'автоматизация изменилась, пока вы её смотрели — посмотрите ещё раз') };
     const cfg = pack ? batchCfgOf(f, was) : cfgOf(f);
     const task = pack && item ? item.task || '' : String(f.task || '');
     if (pack && item && f.on && !item.on) { const no = batchNoLimit(item); if (no) return { error: no }; }
-    // Правка человеком (t1973): хэш одобренного описания обновляется, если файлы не правили мимо окна.
+    // An edit by the person (t1973): the hash of the approved description is updated if the files were not edited outside the window.
     if (item) store.update(item, cfg, task, i18n.t, c.dataDir);
     else { const id = store.create(c.dataDir, { project: f.project ? String(f.project) : '', cfg, task }); item = store.find(c.dataDir, id); }
     const saved = itemOf(/** @type {store.Item} */ (item).dir);
     if (!saved) return { error: i18n.t('auto.err.noItem', 'описание не найдено') };
     item = saved;
-    // Файл скрипта в папке описания ещё не создан (t1911) — заготовка с кодами выхода. Запустится он только после «да» человека.
+    // The script file is not yet created in the description folder (t1911): write a starter with the exit codes. It will run only after the person's "yes".
     const sf = cfg.script && cfg.script.file;
     if (sf && !/[\\/]/.test(sf)) {
       const sp = store.scriptPath(item, sf);
       const tpl = scriptTemplate(/** @type {Record<string, string>} */ (store.SCRIPT_EXT)[path.extname(sp).toLowerCase()] || '');
       if (tpl && !fs.existsSync(sp)) try { fs.writeFileSync(sp, tpl); } catch (e) { log(`заготовка скрипта не записана: ${e instanceof Error ? e.message : e}`); }
     }
-    // Правка агента (t1915) и мимо окна (t1973): включает только «Включить» на экране «было — стало» — сохранение формы оставляет её выключенной.
-    // Пачка, которую здесь не подтверждали (t2141), — тоже: включает экран с ценой.
+    // An agent's edit (t1915) or one made outside the window (t1973): only "Enable" on the "was and now" screen enables it; saving the form leaves it switched off.
+    // A batch that was not confirmed here (t2141) is the same: the screen with the price enables it.
     const alien = pack && (item.foreign || item.agent === 'foreign');
     const held = (!!item.agent || alien) && !!f.on;
-    // Номер занят своей (копия проекта) — setOn переносит папку под новый номер: искать по номеру, а не по старой папке.
+    // The number is taken by an own one (a project copy): setOn moves the folder to a new number, so look up by number and not by the old folder.
     if (!held && !!f.on !== item.on) {
       const moved = store.find(c.dataDir, store.setOn(c.dataDir, item, !!f.on));
-      // Папку убрали посреди сохранения: искать нечего.
+      // The folder was removed in the middle of saving: there is nothing to look for.
       if (!moved) return { error: i18n.t('auto.err.noItem', 'описание не найдено') };
       item = moved;
     }
     item = /** @type {store.Item} */ (itemOf(item.dir) || item);
-    // Пришедшая с папкой проекта и не включённая здесь: её задачи в Планировщике нет, а номер может быть у своей — schedulePut выключил бы ту (t472).
+    // One that came with the project folder and is not enabled here has no Scheduler task, and its number may belong to an own one, so schedulePut would switch that one off (t472).
     const put = item.foreign ? '' : await inQueue(() => schedulePut(item));
     const warn = [put, held ? (alien ? i18n.t('auto.rev.needLookForeign', 'пачка пришла с папкой проекта — сначала посмотрите, что она отправит и сколько стоит') : item.agent === 'outside' ? i18n.t('auto.rev.needLookOutside', 'описание изменили мимо окна — сначала посмотрите «было — стало»') : i18n.t('auto.rev.needLook', 'автоматизацию изменил агент — сначала посмотрите «было — стало»')) : ''].filter(Boolean).join('; ');
     watch();
     changed();
     return { ok: true, dir: item.dir, warn };
   });
-  // Правка агентом (t1915, п. 16): «было — стало» и «Посмотреть и включить». Хэш — того, что человек видел; агент поправил её ещё раз — отказ.
   /**
-   * Скрипт — готовый скрипт встроенного шаблона (t2111)? Файл с тем же именем, что у шаблона, и побайтно тот же текст — имя шаблона на языке человека, иначе ''.
-   * Сравнение здесь, в главном процессе: окно получает только итог. Байты читаются с диска заново и сверяются с текстом, который покажет экран.
-   * @param {any} s ответ store.scriptState
+   * Is the script a ready script of a built-in template (t2111)? A file with the same name as the template's and byte-for-byte the same text gives the template name in the person's language, otherwise ''.
+   * The comparison is here, in the main process: the window gets only the result. The bytes are read from disk again and compared with the text the screen will show.
+   * @param {any} s the answer of store.scriptState
    */
   function tplOf(s) {
     if (!s || s.kind !== 'file' || !s.path) return '';
@@ -808,21 +807,22 @@ function register(c) {
     const t = templates.ALL.find((x) => x.script && x.script.file.toLowerCase() === name && buf.equals(Buffer.from(x.script.text, 'utf8')));
     return t ? i18n.t(`auto.tmpl.${t.id}.name`, t.name) : '';
   }
+  // An agent's edit (t1915, item 16): "was and now" and "Review and enable". The hash is that of what the person saw; if the agent edited it again, it is refused.
   handle('auto:review', (dir) => {
     const i = itemOf(dir);
     if (!i) return { error: i18n.t('auto.err.noItem', 'описание не найдено') };
     const rv = store.review(c.dataDir, i);
     if (!rv) return { error: i18n.t('auto.rev.none', 'агент эту автоматизацию не менял — смотреть нечего') };
-    // Пересказ в четыре строки (t2110) — та же функция, что у kermach auto (cli.summaryLines): один источник текста.
-    // Язык — i18n.t на каждый запрос: человек мог сменить язык, пока окно открыто.
+    // The four-line retelling (t2110) comes from the same function as kermach auto (cli.summaryLines): one source of text.
+    // The language is i18n.t on every request: the person may have changed the language while the window was open.
     const cfg = i.cfg;
     const sum = cfg ? require('./cli').summaryLines(i18n.t, cfg, i.task || '', { project: i.project, on: false, id: i.id }) : [];
-    // Платная (t2110): не скрипт без модели и не codex — цена за прогон и в месяц видна у кнопки.
+    // Paid (t2110): not a script without a model and not codex; the price per run and per month is shown by the button.
     const paid = !!cfg && !(cfg.script && !cfg.script.agent) && cfg.agent !== 'codex';
-    // Скрипт на момент показа (t2110): «Разрешить и включить» шлёт этот хэш в auto:script-ok — сменился файл, пока человек читал, — отказ.
+    // The script at the moment of showing (t2110): "Allow and enable" sends this hash to auto:script-ok; if the file changed while the person was reading, it is refused.
     const s = cfg && cfg.script ? store.scriptState(c.dataDir, i) : null;
     const script = s ? { kind: s.kind, runner: s.runner, path: s.path, outside: !!s.outside, text: s.text, hash: s.hash, code: s.code, error: s.error, net: s.net, tpl: s.error ? '' : tplOf(s) } : null;
-    // Пачка (t2139): за что человек платит — целиком, до «да».
+    // A batch (t2139): what the person pays for, in full, before the "yes".
     return { ...rv, sum, paid, script, batch: cfg && /** @type {any} */ (cfg).batch ? batchFull(i) : null };
   });
   handle('auto:review-ok', async (dir, hash) => {
@@ -831,7 +831,7 @@ function register(c) {
     { const no = batchNoLimit(i); if (no) return { error: no }; }
     const nid = store.approveReview(c.dataDir, i, String(hash || ''));
     log(`${i.id}: правка агента просмотрена человеком и включена, хэш ${String(hash).slice(0, 12)}`);
-    // Номер был занят своей (копия проекта, t2141) — папка переехала под новый.
+    // The number was taken by an own one (a project copy, t2141), so the folder moved to a new number.
     const moved = store.find(c.dataDir, nid);
     const now = (moved && itemOf(moved.dir)) || itemOf(i.dir) || i;
     const warn = await inQueue(() => schedulePut(now));
@@ -839,9 +839,9 @@ function register(c) {
     changed();
     return { ok: true, dir: now.dir, warn };
   });
-  // Готовые шаблоны (t1913, п. 17): список на языке человека и создание одной кнопкой. Автоматизация из шаблона создаётся выключенной:
-  // включает человек, когда посмотрел задание и права. Задачи в Планировщике у неё нет, пока её не включат (auto:toggle ставит её сам).
-  // Все группы (t1914): шесть «для всех» и WordPress; группу выбирает переключатель на экране шаблонов.
+  // Ready-made templates (t1913, item 17): the list in the person's language and creation with one button. An automation from a template is created switched off:
+  // the person enables it after reading the task and the permissions. It has no Scheduler task until it is enabled (auto:toggle creates it).
+  // All groups (t1914): the six "for everyone" and WordPress; a switch on the templates screen chooses the group.
   handle('auto:templates', () => templates.list(i18n.t, '*'));
   handle('auto:from-template', (id, project) => {
     const x = templates.byId(String(id || ''));
@@ -853,7 +853,7 @@ function register(c) {
     /** @type {any} */
     const cfg = JSON.parse(JSON.stringify(x.cfg));
     cfg.name = one ? one.name : x.name;
-    // Повтор с датой отсчёта (каждые N часов, один раз) — от сегодняшнего дня.
+    // A repeat with a start date (every N hours, once) starts from today.
     if (cfg.repeat && (cfg.repeat.kind === 'hours' || cfg.repeat.kind === 'once') && !cfg.repeat.date) { const d = new Date(); cfg.repeat.date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
     const nid = store.create(c.dataDir, { project: proj, cfg, task: one ? one.task : x.task, on: false });
     const item = store.find(c.dataDir, nid);
@@ -869,7 +869,7 @@ function register(c) {
     if (on) { const no = batchNoLimit(i); if (no) return { error: no }; }
     const id = store.setOn(c.dataDir, i, !!on);
     const now = store.find(c.dataDir, id);
-    // Описание убрали между поиском и записью (t1202): без этой проверки окно получало бы TypeError про null.
+    // The description was removed between the lookup and the write (t1202): without this check the window would get a TypeError about null.
     if (!now) return { error: i18n.t('auto.err.noItem', 'описание не найдено') };
     const warn = await inQueue(() => schedulePut(/** @type {store.Item} */ (itemOf(now.dir)) || now));
     watch();
@@ -881,7 +881,7 @@ function register(c) {
     if (!i) return { error: i18n.t('auto.err.noItem', 'описание не найдено') };
     if (!i.foreign) {
       let r = await inQueue(() => schedule.drop(i.id, run));
-      if (r.code !== 0) { const o = await inQueue(() => schedule.drop(i.id, run, schedule.OLD_FOLDER)); if (o.code === 0) r = o; } // не перенесённая ещё задача (t1305)
+      if (r.code !== 0) { const o = await inQueue(() => schedule.drop(i.id, run, schedule.OLD_FOLDER)); if (o.code === 0) r = o; } // a task that has not been moved yet (t1305)
       if (r.code !== 0) log(`задача ${i.id} не удалена из Планировщика: код ${r.code}, ${r.out}`);
     }
     store.remove(c.dataDir, i);
@@ -906,19 +906,19 @@ function register(c) {
     runNow(i.id);
     return { ok: true };
   });
-  // «Стоп» (t1903, п. 14): просьба прогону — файл stop в папке прогона; прогон гасит claude деревом и пишет «остановлен вами».
-  // Прогон сам не вышел за STOP_WAIT_MS (повис) — гасим деревом его процесс и пишем итог за него.
+  // "Stop" (t1903, item 14): a request to the run is a stop file in the run folder; the run kills claude as a tree and writes "stopped by you".
+  // If the run did not exit by itself within STOP_WAIT_MS (it hung), we kill its process tree and write the result for it.
   handle('auto:stop', async (dir) => {
     const i = itemOf(dir);
     if (!i || i.foreign) return { error: i18n.t('auto.err.noItem', 'описание не найдено') };
-    // Сверка номера без кэша (t1940, d636): прогон мог умереть, не сняв замок, а его номер Windows отдала другой программе.
-    // PowerShell — в фоне (t2043): главный поток его не ждёт.
+    // Checking the process number without a cache (t1940, d636): the run may have died without releasing the lock, and Windows may have given its number to another program.
+    // PowerShell runs in the background (t2043): the main thread does not wait for it.
     const ls = await store.lockStateAsync(c.dataDir, i.id, true);
     const now = ls && ls.run;
     if (!ls || !now || !/^[\d_-]+$/.test(now.stamp)) return { error: 'прогон не идёт' };
     const out = path.join(store.runsOf(c.dataDir, i.id), now.stamp);
-    // Прогон на ключе погашен окном (t1947, находка 2 ревью t1931): его резерв денег — строкой без цены в журнале «Кредитов», в лимит — по бюджету.
-    // Прогон успел записать свою строку — резерва уже нет, settle ничего не пишет. Ответ — поле итога costEstimate или {}.
+    // A run on a key was killed by the window (t1947, finding 2 of review t1931): its money reserve becomes a row without a price in the "Credits" journal and counts toward the limit by budget.
+    // If the run managed to write its own row, the reserve is already gone and settle writes nothing. Returns the costEstimate result field, or {}.
     const settleHold = (/** @type {string} */ kind) => {
       try {
         const e = spend.settle(c.dataDir, i.id, now.stamp, kind, 300);
@@ -927,7 +927,7 @@ function register(c) {
         return { costEstimate: e };
       } catch (err) { log(`прогон ${i.id} ${now.stamp}: резерв денег не закрыт: ${err instanceof Error ? err.message : err}`); return {}; }
     };
-    /** Номер не наш или не опознан: процесс не гасим, прогон умер — задание по имени гасим как раньше, итог «сбой» с причиной, замок снят. @param {'no'|'unknown'} st */
+    /** The process number is not ours or not recognised: we do not kill the process, the run is dead; we kill the job by name as before, write a "failure" result with the reason and release the lock. @param {'no'|'unknown'} st */
     const orphan = (st) => {
       const say = require('./lang').sayer(c.dataDir);
       const error = st === 'no'
@@ -951,11 +951,11 @@ function register(c) {
       const still = await store.runningAsync(c.dataDir, i.id);
       if (!still || still.pid !== now.pid || still.stamp !== now.stamp) return;
       log(`прогон ${i.id} ${now.stamp} не вышел за ${STOP_WAIT_MS / 1000} с после «Стоп» — гашу деревом, pid ${now.pid}`);
-      // Сначала задание процессов прогона (t1935, d873): в нём и внук с detached, чей родитель уже вышел, — taskkill /T его не видит.
-      // Задания нет (прогон не смог его создать) — прежний путь: деревом по pid прогона.
+      // First the run's process job (t1935, d873): it also holds a detached grandchild whose parent has already exited, which taskkill /T does not see.
+      // If there is no job (the run could not create it), the old way: kill the tree by the run's pid.
       const written = () => {
         const res = path.join(out, 'итог.json');
-        // Ответ, как у обычного «Стопа» (d874): сделанное по ходу и строка «остановлен вами».
+        // The answer is like that of an ordinary "Stop" (d874): what was done along the way, and the line "stopped by you".
         const ans = path.join(out, 'ответ.md');
         if (!fs.existsSync(ans)) try {
           let live = ''; try { live = fs.readFileSync(path.join(out, LIVE_FILE), 'utf8'); } catch {}
@@ -968,7 +968,7 @@ function register(c) {
       };
       killJob(jobName(i.id, now.stamp), async (why) => {
         if (!why) { log(`прогон ${i.id} ${now.stamp}: задание процессов погашено`); written(); return; }
-        // Перед гашением по номеру — снова сверка без кэша (t1940): за 15 с прогон мог умереть и отдать номер.
+        // Before killing by number, check again without a cache (t1940): in 15 s the run may have died and given up its number.
         const again = await store.lockStateAsync(c.dataDir, i.id, true);
         if (!again || again.run.pid !== now.pid || again.run.stamp !== now.stamp) { log(`прогон ${i.id} ${now.stamp}: задание процессов не погашено (${why}), процесс уже вышел`); written(); return; }
         if (again.state !== 'yes') { log(`прогон ${i.id} ${now.stamp}: задание процессов не погашено (${why})`); orphan(again.state); return; }
@@ -978,14 +978,14 @@ function register(c) {
     }, STOP_WAIT_MS);
     return { ok: true };
   });
-  // «Продолжить» (t1904, ФУНКЦИИ-автоматизации.md п. 13): разговор прогона — вкладкой Claude в окне проекта, права обычной вкладки,
-  // но всегда с подтверждениями (ask): в разговоре может быть текст с чужих сайтов с подброшенными командами.
-  // Общая (t1937, d867): окно — проект, из которого открыли окно автоматизаций (filter), папка вкладки — рабочая папка прогона в данных программы
-  // (openAutoContinue — единственное исключение checkExtra, сверка настоящего пути). Окно открыли из «Проектов» — проекта нет: отказ с подсказкой.
+  // "Continue" (t1904, the automation functions spec, item 13): the run's conversation continues in a Claude tab in the project window, with the rights of an ordinary tab
+  // but always with confirmations (ask): the conversation may hold text from foreign sites with planted commands.
+  // A shared automation (t1937, d867): the window is the project from which the automations window was opened (filter), and the tab folder is the run's work folder in the program data
+  // (openAutoContinue is the only exception to checkExtra, with a check of the real path). If the window was opened from "Projects" there is no project: it is refused with a hint.
   handle('auto:continue', async (dir, stamp) => {
     const i = itemOf(dir);
     if (!i || i.foreign || !/^[\d_-]+$/.test(String(stamp))) return { error: 'нет прогона' };
-    // Папка окна — через dir-alive (t1300): мёртвый сетевой путь не держит главный процесс. Проектная идёт как раньше, без этой проверки.
+    // The window folder goes through dir-alive (t1300): a dead network path does not hold the main process. A project automation goes as before, without this check.
     const at = i.project || filter;
     if (!i.project && (!filter || !require('../../main/dir-alive').ok(filter))) return { error: i18n.t('auto.resumeNoWindow', 'Откройте «Автоматизации» из окна проекта: разговор общей автоматизации продолжится во вкладке этого окна') };
     if ((await store.runningAsync(c.dataDir, i.id))?.stamp === String(stamp)) return { error: 'прогон ещё идёт' };
@@ -998,7 +998,7 @@ function register(c) {
     /** @type {any} */
     const cc = c;
     if (typeof cc.openProject === 'function') cc.openProject(p); else require('../../main/project-window').open(cc, p);
-    const title = `${String(i.cfg && i.cfg.name || i.id).slice(0, 40)} · ${String(stamp)}`.slice(0, 64); // номер прогона целиком (d877): 40 + 3 + 20 знаков влезают в 64
+    const title = `${String(i.cfg && i.cfg.name || i.id).slice(0, 40)} · ${String(stamp)}`.slice(0, 64); // the whole run number (d877): 40 + 3 + 20 characters fit into 64
     const terms = require('../../main/terminals');
     const work = i.project ? '' : store.workOf(c.dataDir, i.id);
     const r = i.project ? await terms.openFromPlugin(p, { kind: 'claude', resume: session, ask: true, title, focus: false }, { core: true })
@@ -1008,10 +1008,10 @@ function register(c) {
     log(`«Продолжить» ${i.id} ${stamp}: разговор ${session} во вкладке ${r.session.sid} ${i.project ? `проекта ${p.path}` : `окна проекта ${p.path}, папка ${work}`}, с подтверждениями`);
     return { ok: true };
   });
-  // «Новая» — одно поле (t2115, слова Ростислава 22.11: «окно создать новую автоматизацию это просто поле ввода промпта для модели»).
-  // Текст человека уходит вкладке claude вместе с инструкцией kermach auto guide — тем же текстом, что печатает команда (cli.GUIDE и ключ auto.cli.guide).
-  // Путь — как «Продолжить» (t1904, t1937): проектная — окно этого проекта; общая — окно проекта, из которого открыли «Автоматизации» (filter), иначе отказ строкой.
-  // Вкладка — terminals.openAgentTask, как агенты копий (git/multi): длинное задание ляжет файлом .kermach\prompts\agent-*.md.
+  // "New" is a single field (t2115, the owner's words of 22.11: the window for creating a new automation is just an input field for a prompt to the model).
+  // The person's text goes to a claude tab together with the instruction kermach auto guide, the same text the command prints (cli.GUIDE and the key auto.cli.guide).
+  // The path is like "Continue" (t1904, t1937): a project automation uses the window of that project; a shared one uses the window of the project from which "Automations" was opened (filter), otherwise a refusal line.
+  // The tab is terminals.openAgentTask, like the copy agents (git/multi): a long task will be written as the file .kermach\prompts\agent-*.md.
   handle('auto:compose', async (text, project) => {
     const words = String(text || '').trim();
     if (!words) return { error: i18n.t('auto.compose.empty', 'Напишите, что должна делать автоматизация и когда') };
@@ -1051,7 +1051,7 @@ function register(c) {
     log(`«Создать с агентом»: задание ${task.length} знаков во вкладке ${r.session.sid} окна проекта ${p.path}${own ? '' : ', автоматизация общая'} (${r.how})`);
     return { ok: true, project: p.path };
   });
-  // «Открыть итог» пачки (t2139): путь строит главный процесс по записи прогона; файл обязан лежать в .kermach\batch проекта (ссылка наружу — отказ).
+  // "Open the result" of a batch (t2139): the main process builds the path from the run record; the file must lie in the project's .kermach\batch (a link pointing outside is refused).
   handle('auto:batch-open', async (dir, stamp) => {
     const i = itemOf(dir);
     const none = { error: i18n.t('auto.bt.noFile', 'Файла итога нет: папку пачки удалили или перенесли') };
@@ -1068,7 +1068,7 @@ function register(c) {
       if (path.isAbsolute(rel) || rel !== path.relative(i.project, file)) return none;
     } catch { return none; }
     const bad = await shell.openPath(file);
-    // Нет программы для .md — открывается папка пачки.
+    // If there is no program for .md, the batch folder is opened.
     if (bad) await shell.openPath(path.dirname(file));
     return { ok: true, path: file };
   });
@@ -1083,8 +1083,8 @@ function register(c) {
 }
 
 /**
- * Выход программы (t475): остановить поток запуска schtasks — он гасит schtasks с потомками деревом, а выход ждёт этого через settle().
- * Зовёт will-quit в main\main.js до settle(): свой обработчик will-quit здесь встал бы после него, и его остановку никто бы не дождался.
+ * The program exits (t475): stop the schtasks launch thread, which kills schtasks and its descendants as a tree, and the exit waits for that through settle().
+ * will-quit in main\main.js calls it before settle(): an own will-quit handler here would come after it, and nobody would wait for its stop.
  */
 function stop() { if (ex) ex.stop(); require('./events').stop(); }
 

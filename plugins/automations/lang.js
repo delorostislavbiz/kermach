@@ -1,15 +1,15 @@
 // @ts-check
-// Язык текстов прогона (t1932): сообщение Telegram и причины пропуска пишет прогон из Планировщика — отдельный процесс без main\i18n.js.
-// Язык — поле lang файла settings.json папки данных; словарь — plugins\translate\<lang>.json рядом. Нет файла, поля или ключа — русский текст из кода.
+// Language of the run's texts (t1932): the Telegram message and the skip reasons are written by a run started from the Task Scheduler, a separate process without main\i18n.js.
+// The language is the lang field of settings.json in the data folder; the dictionary is plugins\translate\<lang>.json next to it. No file, field or key: the Russian text from the code.
 const fs = require('fs');
 const path = require('path');
 
 const DICT_DIR = path.join(__dirname, '..', 'translate');
 
-/** {имя} → значение; неизвестное имя остаётся как есть. @param {string} s @param {Record<string, any>} [vars] */
+/** {name} becomes its value; an unknown name stays as it is. @param {string} s @param {Record<string, any>} [vars] */
 const fill = (s, vars) => (vars ? s.replace(/\{(\w+)\}/g, (m, k) => (Object.prototype.hasOwnProperty.call(vars, k) ? String(vars[k]) : m)) : s);
 
-/** Код языка из settings.json папки данных; '' — русский. @param {string} dataDir */
+/** Language code from settings.json in the data folder; '' means Russian. @param {string} dataDir */
 function langOf(dataDir) {
   try {
     const l = JSON.parse(fs.readFileSync(path.join(dataDir, 'settings.json'), 'utf8')).lang;
@@ -18,7 +18,7 @@ function langOf(dataDir) {
 }
 
 /**
- * t('ключ', 'русский текст', { подстановки }) на языке папки данных. lang можно дать прямо (проверка).
+ * t('key', 'Russian text', { substitutions }) in the language of the data folder. lang can be passed directly (checks).
  * @param {string} dataDir @param {string} [lang]
  * @returns {(key: string, ru: string, vars?: Record<string, any>) => string}
  */
@@ -28,7 +28,7 @@ function sayer(dataDir, lang) {
   let dict = {};
   if (l) try {
     const d = JSON.parse(fs.readFileSync(path.join(DICT_DIR, `${l}.json`), 'utf8'));
-    // Только объект (t1934, d872): JSON null, число или список — пустой словарь, тексты по-русски, прогон не падает.
+    // Only an object (t1934, d872): JSON null, a number or a list gives an empty dictionary, texts stay Russian, the run does not crash.
     if (d && typeof d === 'object' && !Array.isArray(d)) dict = d;
   } catch {}
   return (key, ru, vars) => fill(Object.prototype.hasOwnProperty.call(dict, key) && typeof dict[key] === 'string' && dict[key] ? dict[key] : ru, vars);

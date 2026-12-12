@@ -1,29 +1,29 @@
 // @ts-check
-// Общий поставщик лимитов подписки для агентов, кроме Claude и Codex (t1734, фаза f51).
-// Claude пишет лимиты сам (daemon\claude-statusline.js), Codex опрашивает main\codex-limits.js — их этот модуль не трогает.
+// The shared provider of subscription limits for agents other than Claude and Codex (t1734, phase f51).
+// Claude writes its limits itself (daemon\claude-statusline.js), Codex is polled by main\codex-limits.js; this module leaves both alone.
 //
-// КАК ДОБАВИТЬ ПОСТАВЩИКА (остальные карты фазы пишут только свой файл):
-//   1. Положи рядом файл <агент>.js, например gemini.js. index.js находит его сам: правок здесь, в main.js и в плагине не нужно.
-//   2. Файл экспортирует { id, title, kinds, read }:
-//        id     — имя файла без .js; итог ляжет в <папка данных>\agent-limits\<id>.json;
-//        title  — подпись в строке «Лимиты»: «Grok: использовано 12 %»;
-//        kinds  — виды вкладок агента ('agent:grok'): строка показывается, только пока в проекте есть живая вкладка этого вида;
-//        read(o) — одно чтение, o = { dataDir, env, cwd, timeoutMs, signal, log, run }. Не бросает исключений, возвращает
+// HOW TO ADD A PROVIDER (the other cards of the phase write only their own file):
+//   1. Put a file <agent>.js next to this one, for example gemini.js. index.js finds it by itself: no edits here, in main.js or in the plugin.
+//   2. The file exports { id, title, kinds, read }:
+//        id     - the file name without .js; the result is stored in <data folder>\agent-limits\<id>.json;
+//        title  - the label in the "Limits" row, for example "Grok: used 12 %";
+//        kinds  - the agent's tab kinds ('agent:grok'): the row is shown only while the project has a live tab of this kind;
+//        read(o) - one read, o = { dataDir, env, cwd, timeoutMs, signal, log, run }. Throws no exceptions, returns
 //          { status: 'ok', windows: [{ name, used_percentage, resets_at }], reason: null, message: null }
-//          или { status: 'no_data', windows: [], reason, message }.
-//        name — 'five_hour' | 'seven_day' | 'month' (их строка показывает так же, как у Codex), 'one_day' — сутки (t1735, у Gemini дневные
-//          квоты: строка «использовано N % за сутки»), или своё имя (лежит в файле, в строку не идёт).
-//        used_percentage — израсходовано, 0–100; resets_at — секунды Unix или null.
-//   3. reason: 'not_installed' и 'not_logged_in' — строки нет совсем (агент не установлен или в него не вошли);
-//      любой другой код — «Агент: нет данных», а в подсказке текст по ключу limits.why.<id>.<reason> из словарей
-//      src\plugins\translate\*.json (нет ключа — message как есть). Ключи добавь во все 4 словаря.
-//   4. Внешнюю программу запускай через o.run(file, args): срок, гашение дерева по номеру, пустая своя рабочая папка.
-//   5. Нельзя: перезаписывать файлы входа агента, писать токены в message, журнал и файл итога. message — короткий,
-//      без значений из ответа сервера (только имена полей); index.js дополнительно вырезает длинные строки, похожие на токены.
+//          or { status: 'no_data', windows: [], reason, message }.
+//        name - 'five_hour' | 'seven_day' | 'month' (the row shows them the same way as for Codex), 'one_day' - a day (t1735, Gemini has daily
+//          quotas: the row says used N % per day), or a custom name (kept in the file, not shown in the row).
+//        used_percentage - the used share, 0-100; resets_at - Unix seconds or null.
+//   3. reason: 'not_installed' and 'not_logged_in' mean no row at all (the agent is not installed or not logged in);
+//      any other code gives "Agent: no data", and the hint text comes from the key limits.why.<id>.<reason> in the dictionaries
+//      src\plugins\translate\*.json (no key: message as it is). Add the keys to all 4 dictionaries.
+//   4. Start an external program through o.run(file, args): it gives a timeout, kills the tree by pid, and a clean working folder of its own.
+//   5. Never: overwrite the agent's login files, or write tokens into message, the journal or the result file. message is short and
+//      holds no values from the server reply (only field names); index.js also cuts out long token-like strings.
 //
-// Опрос — как у Codex (codex-limits.start): сразу и потом не чаще раза в 5 минут, чтения не накладываются, в журнал — только смена
-// состояния. При ошибке прежние цифры и их время в файле остаются, меняется только status, reason, message.
-// Выключатель — тот же, что у Codex: KERMACH_CODEX_LIMITS=0 (его ставит гейт всем проверкам), отдельно — KERMACH_AGENT_LIMITS=0.
+// Polling is as for Codex (codex-limits.start): at once, then no more often than every 5 minutes, reads never overlap, and the journal gets only a change
+// of state. On an error the earlier numbers and their time stay in the file; only status, reason and message change.
+// The off switch is the same as for Codex: KERMACH_CODEX_LIMITS=0 (the gate sets it for all probes), and separately KERMACH_AGENT_LIMITS=0.
 'use strict';
 
 const fs = require('fs');
@@ -32,11 +32,11 @@ const { spawn, execFile } = require('child_process');
 
 const DIR_NAME = 'agent-limits';
 const MIN_INTERVAL_MS = 5 * 60 * 1000;
-/** Причины, при которых строки агента нет совсем. */
+/** Reasons for which the agent has no row at all. */
 const HIDDEN = new Set(['not_installed', 'not_logged_in']);
 const SYSTEM32 = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
 const TASKKILL = path.join(SYSTEM32, 'taskkill.exe');
-/** Переменные, которые не должны дойти до чужого агента — как FOREIGN_ENV у codex-limits. */
+/** Variables that must not reach another agent, like FOREIGN_ENV in codex-limits. */
 const FOREIGN_ENV = /^(CLAUDE|ANTHROPIC_|MCP_|ORCA_|ELECTRON_|CCD_|KERMACH_)/i;
 
 /**
@@ -46,10 +46,10 @@ const FOREIGN_ENV = /^(CLAUDE|ANTHROPIC_|MCP_|ORCA_|ELECTRON_|CCD_|KERMACH_)/i;
  * @typedef {{ id: string, title: string, kinds: string[], read: (o: any) => Promise<AgentRead> }} Provider
  */
 
-/** Длинные строки, похожие на ключи и токены, — вон из текста для журнала и файла. @param {string} s */
+/** Long strings that look like keys and tokens are cut out of the text for the journal and the file. @param {string} s */
 const scrub = (s) => String(s || '').replace(/\x1b\[[0-9;]*[A-Za-z]/g, '').replace(/[A-Za-z0-9_\-+/=.]{32,}/g, '…').slice(0, 400);
 
-/** Поставщики: все *.js рядом, кроме index.js. Битый файл не роняет остальных. @param {(m: string) => void} [log] @returns {Provider[]} */
+/** Providers: every *.js next to this file except index.js. A broken file does not take down the others. @param {(m: string) => void} [log] @returns {Provider[]} */
 function providers(log = () => {}) {
   /** @type {Provider[]} */
   const out = [];
@@ -66,7 +66,7 @@ function providers(log = () => {}) {
 }
 
 /**
- * Погасить дерево своего живого процесса. Только пока корень жив: номер вышедшего мог достаться чужому (как killTree в codex-limits, t98).
+ * Kill the tree of our own live process. Only while the root is alive: the pid of an exited process may have been given to someone else (like killTree in codex-limits, t98).
  * @param {import('child_process').ChildProcess} child
  */
 function killTree(child) {
@@ -76,7 +76,7 @@ function killTree(child) {
 }
 
 /**
- * Запустить программу агента один раз и собрать вывод. Не бросает. .cmd запускается через cmd.exe (find-program: pre).
+ * Run the agent's program once and collect the output. Does not throw. A .cmd file is run through cmd.exe (find-program: pre).
  * @param {{ file: string, pre?: string[] }} prog @param {string[]} args
  * @param {{ env?: NodeJS.ProcessEnv, cwd: string, timeoutMs?: number, signal?: AbortSignal }} o
  * @returns {Promise<RunResult>}
@@ -114,11 +114,11 @@ function run(prog, args, { env = process.env, cwd, timeoutMs = 30000, signal }) 
   });
 }
 
-/** Файл итога агента. @param {string} dataDir @param {string} id */
+/** The agent's result file. @param {string} dataDir @param {string} id */
 const fileOf = (dataDir, id) => path.join(dataDir, DIR_NAME, `${id}.json`);
 
 /**
- * Окна по именам строки «Лимиты»: { five_hour, one_day, seven_day, month } — та же форма, что rate_limits у Codex.
+ * Windows by the names of the "Limits" row: { five_hour, one_day, seven_day, month }, the same shape as rate_limits in Codex.
  * @param {AgentWindow[]} windows
  */
 function rateOf(windows) {
@@ -131,7 +131,7 @@ function rateOf(windows) {
 }
 
 /**
- * Записать итог чтения. При ошибке прежние цифры и их ts не стираются. Запись через временный файл и переименование.
+ * Write the result of a read. On an error the earlier numbers and their ts are kept. The write goes through a temporary file and a rename.
  * @param {string} dataDir @param {string} id @param {AgentRead} res @param {number} [now]
  */
 function save(dataDir, id, res, now = Date.now()) {
@@ -151,7 +151,7 @@ function save(dataDir, id, res, now = Date.now()) {
 }
 
 /**
- * Прочитать файл итога для строки «Лимиты». Не бросает: нет файла — null (агент ещё не опрошен — строки нет), битый — no_data.
+ * Read the result file for the "Limits" row. Does not throw: no file gives null (the agent was not polled yet, so no row), a broken file gives no_data.
  * @param {string} dataDir @param {string} id
  */
 function readFile(dataDir, id) {
@@ -164,7 +164,7 @@ function readFile(dataDir, id) {
 }
 
 /**
- * Одно чтение одного поставщика с общими услугами. Исключение поставщика — no_data, а не падение опроса.
+ * One read of one provider with the shared services. A provider's exception becomes no_data and does not crash the polling.
  * @param {Provider} p @param {{ dataDir: string, env?: NodeJS.ProcessEnv, timeoutMs?: number, signal?: AbortSignal, log?: (m: string) => void }} o
  * @returns {Promise<AgentRead>}
  */
@@ -180,7 +180,7 @@ async function readOne(p, { dataDir, env = process.env, timeoutMs = 30000, signa
 }
 
 /**
- * Опрос всех поставщиков: сразу и потом раз в intervalMs (не чаще раза в 5 минут). Поставщики идут по очереди, не накладываются.
+ * Polling of all providers: at once, then every intervalMs (no more often than every 5 minutes). Providers go one after another and never overlap.
  * @param {{ dataDir: string, log?: (m: string) => void, intervalMs?: number, env?: NodeJS.ProcessEnv, timeoutMs?: number, list?: Provider[] }} o
  * @returns {{ stop: () => Promise<void>, readNow: () => Promise<Record<string, AgentRead> | null> }}
  */

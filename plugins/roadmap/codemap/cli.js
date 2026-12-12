@@ -1,10 +1,10 @@
 // @ts-check
-// kermach code (t841, И12) — поиск агента по карте кода проекта: по имени, кто вызывает, что вызывает, по словам. Окно Kermach не нужно.
-// Карта — .kermach\codemap\map.jsonl в папке проекта; ищется от текущей папки вверх, как доска у kermach roadmap. Её строит программа в фоне (t840),
-// команда только читает: map.jsonl, links.js (связи t839) и, для «по словам», текст файлов из карты.
-// Ответ — строки «файл:строки вид имя», от точного к «возможно». Файл изменился после сборки карты — пометка: строки могли сдвинуться.
-// «По смыслу» (meaning) пока не подключён (решение 14.10, РЕШЕНИЯ «семантика отложена»): ищет по словам и честно говорит об этом.
-// Как в Орке: там встроенный ripgrep (поиск по тексту), карты объявлений и команды для агента нет — сравнить не с чем.
+// kermach code (t841, I12): an agent searches the project code map: by name, who calls, what it calls, by words. The Kermach window is not needed.
+// The map is .kermach\codemap\map.jsonl in the project folder; it is looked up from the current folder upward, like the board for `kermach roadmap`. The program builds it in the background (t840),
+// the command only reads: map.jsonl, links.js (links, t839) and, for "by words", the text of the files from the map.
+// The answer is lines "file:lines kind name", from exact to "maybe". If a file changed after the map was built, there is a mark: lines may have shifted.
+// "By meaning" (meaning) is not connected yet (decision 14.10, the decisions record "semantics postponed"): it searches by words and says so openly.
+// As in Orca: it has a built-in ripgrep (text search), no declaration map and no command for an agent, so there is nothing to compare with.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -28,9 +28,9 @@ const HELP = `kermach code — поиск по карте кода проект�
 Коды выхода: 0 — есть ответ, 1 — не те аргументы, 3 — карты нет или она устарела, 6 — ничего не нашлось.`;
 
 const CMDS = ['find', 'callers', 'calls', 'words', 'meaning'];
-/** Сколько строк ответа показать: дальше — «ещё N», чтобы агент сузил запрос, а не читал простыню. */
+/** How many answer lines to show: beyond that "N more", so the agent narrows the query instead of reading a sheet. */
 const MAX_LINES = 15;
-/** Управляющие знаки и знаки направления текста — не в терминал агента (как clean в bin\lib\kermach.js). */
+/** Control characters and text direction characters do not go into the agent terminal (like clean in bin\lib\kermach.js). */
 // eslint-disable-next-line no-control-regex
 const UNSAFE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/g;
 
@@ -41,7 +41,7 @@ function die(msg, code) {
 }
 
 /**
- * Файл карты и папка проекта. KERMACH_CODEMAP — путь к map.jsonl напрямую (проверки, чужая папка); папка проекта тогда — root из шапки карты.
+ * The map file and the project folder. KERMACH_CODEMAP is the path to map.jsonl directly (checks, a foreign folder); the project folder is then root from the map header.
  * @returns {{ file: string, project: string }}
  */
 function locate() {
@@ -53,7 +53,7 @@ function locate() {
   }
 }
 
-/** Слова запроса: имена из кода (closeTab, term:write, DEFAULTS) и русские слова — основой из первых 5 букв. @param {string} q */
+/** The query words: names from code (closeTab, term:write, DEFAULTS) and Russian words, reduced to the first 5 letters. @param {string} q */
 function wordsOf(q) {
   /** @type {Set<string>} */
   const out = new Set();
@@ -63,15 +63,15 @@ function wordsOf(q) {
 }
 
 /**
- * Окно «вне функций» (t1124): на 44 запросах t944 окна 20–50 строк дают одно и то же. 15 теряет верный ответ про i18n.js
- * (слова в строке 20 и в шапке), 100 снова даёт уверенный ответ без ответа у terminals.js — spikes/t1124-weak/rule-W*.txt.
- * Тексты запросов в комментарии не писать: их слова найдутся здесь же.
+ * The "outside functions" window (t1124): on 44 queries of t944 windows of 20-50 lines give the same. 15 loses the right answer about i18n.js
+ * (the words are in line 20 and in the header), 100 again gives a confident answer without an answer for terminals.js: spikes/t1124-weak/rule-W*.txt.
+ * Do not write query texts in the comment: their words would be found right here.
  */
 const TOP_LINES = 30;
 
 /**
- * Больше всего разных слов в TOP_LINES соседних строк — один проход двумя указателями. Ответ — номера слов лучшего окна (первого из равных):
- * их число — n блока «вне функций», сами номера — для правила латинского слова (t2024). @param {[number, number][]} at строка → номер слова
+ * The most different words in TOP_LINES neighbor lines, one pass with two pointers. The answer is the word numbers of the best window (the first of equals):
+ * their count is n of the "outside functions" block, the numbers themselves are for the Latin word rule (t2024). @param {[number, number][]} at line → word number
  */
 function inWindow(at) {
   /** @type {Map<number, number>} */
@@ -87,20 +87,20 @@ function inWindow(at) {
 }
 
 /**
- * По словам: у каждого объявления — сколько разных слов запроса нашлось в его имени, подписи, пути файла и строках тела.
- * Строка тела засчитывается самому вложенному объявлению: слово в методе — методу, а не всему классу.
+ * By words: for every declaration, how many different query words were found in its name, signature, file path and body lines.
+ * A body line counts for the most nested declaration: a word in a method counts for the method, not for the whole class.
  * @param {{ head: any, files: any[] }} map @param {string} root @param {string} q
  */
 /**
- * Текст файлов проекта между вызовами byWords (t1677, t1788, d769): ориентир строится на каждый промпт карты, и каждый раз
- * перечитывал все файлы карты — 400 файлов src, 4,7 МБ, около 430 мс из 660. Ключ — полный путь, годность — время и размер файла (stat).
- * Предел — TEXT_CACHE_MAX байт: больше — кэш очищается целиком и набирается заново.
+ * File text between byWords calls (t1677, t1788, d769): the landmark is built for every card prompt, and each time
+ * it reread all map files: 400 src files, 4.7 MB, about 430 ms of 660. The key is the full path, validity is the file time and size (stat).
+ * The limit is TEXT_CACHE_MAX bytes: above it the cache is cleared whole and filled again.
  * @type {Map<string, { mtime: number, size: number, lines: string[], text: string }>}
  */
 const TEXT_CACHE = new Map();
 const TEXT_CACHE_MAX = 64 * 1048576;
 let textCacheBytes = 0;
-/** Строки файла: из кэша, если время и размер те же; файла нет — null. @param {string} file */
+/** File lines: from the cache if the time and size are the same; no file means null. @param {string} file */
 function linesOf(file) {
   let st;
   try { st = fs.statSync(file); } catch { TEXT_CACHE.delete(file); return null; }
@@ -118,33 +118,33 @@ function linesOf(file) {
 
 function byWords(map, root, q) {
   const words = wordsOf(q);
-  // Слово из кода — целиком, по границам имени (token не находит blockTokens); русская основа — началом слова.
+  // A code word matches whole, by name boundaries (token does not find blockTokens); a Russian stem matches at the start of a word.
   const res = words.map((w) => new RegExp(/^[а-яё]/.test(w) ? `(?<![а-яё])${w}` : `(?<![\\w$])${w.replace(/[$.]/g, '\\$&')}(?![\\w$])`, 'i'));
-  /** @type {{ s: any, file: string, n: number, ks: number[], score: number, at: number, text: string }[]} ks — номера слов запроса, что нашлись у места */
+  /** @type {{ s: any, file: string, n: number, ks: number[], score: number, at: number, text: string }[]} ks are the numbers of query words found at the place */
   const hits = [];
-  /** @type {Set<number>} номера слов, нашедшихся хоть у одного места (t952) */
+  /** @type {Set<number>} numbers of words found at least at one place (t952) */
   const seen = new Set();
   if (!words.length) return { words, hits, missing: [] };
   for (const rec of map.files) {
     /** @type {string[] | null} */
     let lines = null;
-    const got0 = linesOf(path.join(root, rec.file)); // файла нет — только имена
+    const got0 = linesOf(path.join(root, rec.file)); // no file: only names
     if (got0) lines = got0.lines;
-    // Слова, что есть в файле хоть где-то (t1677): строки проверяются только ими. Ни одного — строки не перебираются вовсе.
+    // Words present anywhere in the file (t1677): lines are checked only for them. If there are none, lines are not scanned at all.
     const inFile = got0 ? res.map((re, k) => [re, k]).filter(([re]) => /** @type {RegExp} */ (re).test(got0.text)) : [];
-    // Самое вложенное объявление каждой строки: у вложенного начало позже, конец раньше. Строка вне объявлений — «вне функций» файла.
-    // Константа и переменная (t929) строк не берут: их находят по имени и подписи, текст строк остаётся «вне функций», как до t929 (t843: t834).
+    // The most nested declaration of each line: a nested one starts later and ends earlier. A line outside declarations is "outside functions" of the file.
+    // A constant and a variable (t929) take no lines: they are found by name and signature, the line text stays "outside functions", as before t929 (t843: t834).
     /** @type {any[]} */
     const owner = [];
     for (const s of rec.symbols) if (s.kind !== 'const' && s.kind !== 'variable') for (let i = s.start; i <= s.end; i++) if (!owner[i] || owner[i].start <= s.start) owner[i] = s;
     const top = { kind: 'строки', q: '(вне функций)', name: '', sig: '', start: 1, end: lines ? lines.length : 1 };
-    /** @type {Map<any, Map<number, number>>} объявление → номер слова → лучший вес: имя 10, подпись 4, путь или текст 1 */
+    /** @type {Map<any, Map<number, number>>} declaration → word number → best weight: name 10, signature 4, path or text 1 */
     const got = new Map();
-    /** @type {Map<any, { k: number, at: number }>} лучшая строка объявления: больше всего слов запроса */
+    /** @type {Map<any, { k: number, at: number }>} the best line of a declaration: the most query words */
     const best = new Map();
     const add = (/** @type {any} */ s, /** @type {number} */ w, /** @type {number} */ k) => { let m = got.get(s); if (!m) got.set(s, (m = new Map())); m.set(w, Math.max(m.get(w) || 0, k)); };
     const fileLow = rec.file.toLowerCase();
-    /** @type {Set<any>} слово в имени, подписи, пути или строке кода — не только рассказ в комментарии (t1187) */
+    /** @type {Set<any>} the word is in a name, signature, path or code line, not only in a story in a comment (t1187) */
     const named = new Set();
     for (const s of rec.symbols) {
       const head = `${s.q} ${s.sig}`;
@@ -156,13 +156,13 @@ function byWords(map, root, q) {
         named.add(s);
       });
     }
-    /** @type {[number, number][]} строка «вне функций» → номер слова, по возрастанию строк (t1124) */
+    /** @type {[number, number][]} an "outside functions" line → word number, by ascending lines (t1124) */
     const topAt = [];
     for (let i = 0; lines && inFile.length && i < lines.length; i++) {
       const s = owner[i + 1] || top;
       let n = 0;
       inFile.forEach(([re, k]) => { if (re.test(/** @type {string[]} */ (lines)[i])) { add(s, k, 1); n++; if (s === top) topAt.push([i, k]); } });
-      // При равном числе слов строка кода лучше комментария: место, а не рассказ о нём.
+      // With an equal number of words a code line is better than a comment: a place, not a story about it.
       const k = n && n + (/^\s*(?:\/\/|\/?\*|#)/.test(/** @type {string[]} */ (lines)[i]) ? 0 : 0.5);
       if (k % 1) named.add(s);
       if (k && (!best.has(s) || /** @type {any} */ (best.get(s)).k < k)) best.set(s, { k, at: i + 1 });
@@ -170,32 +170,32 @@ function byWords(map, root, q) {
     for (const [s, m] of got) {
       for (const k of m.keys()) seen.add(k);
       const b = best.get(s);
-      // «Вне функций» — весь файл: слова из несвязанных комментариев шапки и середины давали уверенный ответ о том, чего нет
-      // (t1124: запрос t944 без ответа — все слова у terminals.js). Здесь слова считаются в окне соседних строк.
+      // "Outside functions" is the whole file: words from unrelated comments of the header and the middle gave a confident answer about what is not there
+      // (t1124: the t944 query without an answer had all words in terminals.js). Here words are counted in a window of neighbor lines.
       const ks = s === top ? inWindow(topAt) : [...m.keys()];
       hits.push({ s: { file: rec.file, ...s }, file: rec.file, n: ks.length, ks, score: [...m.values()].reduce((a, c) => a + c, 0), at: b ? b.at : 0, talk: !named.has(s), text: b && lines ? lines[b.at - 1].trim().slice(0, 100) : '' });
     }
   }
-  // Больше разных слов — выше; при равенстве — слово в имени или подписи, потом короче объявление: большая функция собирает слова из одних строк текста.
+  // More different words ranks higher; on a tie, a word in the name or signature, then a shorter declaration: a big function collects words from plain text lines.
   hits.sort((a, b) => b.n - a.n || b.score - a.score || (a.s.end - a.s.start) - (b.s.end - b.s.start));
   return { words, hits, missing: words.filter((_, k) => !seen.has(k)) };
 }
 
 /**
- * Слабый ответ (t952, правило t944): какого-то слова запроса нет нигде в коде или у лучшего места совпала половина слов и меньше.
- * На 44 запросах по src: «нет ответа» распознаёт 21 из 23, ответ не трогает в 20 из 21 (ОТЧЁТ-t944-noanswer.md). Места не скрываются — помечаются.
- * С ростом src слова находились в чужих комментариях: 20 из 23 (t1187). Место, где все слова только в комментариях, слабое и при
- * перевесе в одно слово — 21 из 23 и 20 из 21. Окно строк для всех объявлений не помогло: 20 из 23 при 20–50 строк (spikes/t1187-weak).
- * Ещё слабое — у лучшего места нет ни одного слова запроса латиницей (latinOff, t2024).
- * @param {string[]} words @param {string[]} missing @param {{ n: number, talk?: boolean, ks?: number[] }[]} found места с порогом, лучшее первым
+ * A weak answer (t952, rule t944): some query word is nowhere in the code, or the best place matched half the words or fewer.
+ * On 44 queries over src: "no answer" is recognized in 21 of 23, an answer is left alone in 20 of 21 (the t944 no-answer report). Places are not hidden, they are marked.
+ * As src grew, words were found in foreign comments: 20 of 23 (t1187). A place where all words are only in comments is weak, and with
+ * a one-word lead it is 21 of 23 and 20 of 21. A line window for all declarations did not help: 20 of 23 at 20-50 lines (spikes/t1187-weak).
+ * Also weak: the best place has no query word in Latin letters (latinOff, t2024).
+ * @param {string[]} words @param {string[]} missing @param {{ n: number, talk?: boolean, ks?: number[] }[]} found places with the threshold, the best first
  */
 const weakOf = (words, missing, found) => missing.length > 0 || (found.length > 0 && (found[0].n * 2 <= words.length + (found[0].talk ? 1 : 0) || latinOff(words, found[0]).length > 0));
 
 /**
- * Слова латиницей (имена из кода, термины), которых нет у лучшего места, — когда у него нет ни одного из них (t2024).
- * Такое слово точнее русской основы из 5 букв: место без него — скорее всего, про другое. С ростом src слово появилось в чужом
- * комментарии, и «слова нет в коде» перестало ловить запрос без ответа. На снимках src с 21.10 по 17.11 верные ответы правило не трогает
- * (spikes/t2024-codemap). Места без номеров слов (ks) — правило не применяется. @param {string[]} words @param {{ ks?: number[] }} top
+ * Latin-letter words (names from code, terms) that the best place lacks, when it has none of them (t2024).
+ * Such a word is more exact than a Russian 5-letter stem: a place without it is most likely about something else. As src grew, the word appeared in a foreign
+ * comment, and "the word is not in the code" stopped catching a query without an answer. On src snapshots from 21.10 to 17.11 the rule leaves right answers alone
+ * (spikes/t2024-codemap). The rule is not applied to places without word numbers (ks). @param {string[]} words @param {{ ks?: number[] }} top
  */
 function latinOff(words, top) {
   const lat = words.map((w, k) => (/^[a-z_$]/.test(w) ? k : -1)).filter((k) => k >= 0);
@@ -204,8 +204,8 @@ function latinOff(words, top) {
 }
 
 /**
- * Имя по тексту файлов карты — для find, когда объявления нет: карта хранит функции, классы, методы и переменные верхнего уровня (t929), а поля объектов и переменные внутри функций — нет.
- * Строки, где имя объявляют или присваивают (const X =, define('X', X: …), — первыми.
+ * A name by the text of map files, for find when there is no declaration: the map keeps functions, classes, methods and top-level variables (t929), but not object fields or variables inside functions.
+ * Lines where the name is declared or assigned (const X =, define('X', X: …), go first.
  * @param {{ files: any[] }} map @param {string} root @param {string} name
  */
 function byText(map, root, name) {
@@ -223,11 +223,11 @@ function byText(map, root, name) {
   return out.sort((a, b) => Number(b.decl) - Number(a.decl));
 }
 
-/** Строка ответа. @param {any} s @param {string} [tail] */
+/** An answer line. @param {any} s @param {string} [tail] */
 const line = (s, tail = '') => `${s.file}:${s.start === s.end ? s.start : `${s.start}-${s.end}`} ${s.kind} ${s.q}${tail}`;
 
 /**
- * Файлы ответа, изменённые после сборки карты: размер или время не те, что в карте.
+ * Answer files changed after the map was built: the size or time differ from the map.
  * @param {{ files: any[] }} map @param {string} root @param {string[]} files
  */
 function changed(map, root, files) {
@@ -238,7 +238,7 @@ function changed(map, root, files) {
   });
 }
 
-/** @param {string[]} argv аргументы после «code» */
+/** @param {string[]} argv arguments after "code" */
 function main(argv) {
   const cmd = argv[0];
   if (!cmd || cmd === '--help' || cmd === '-h' || cmd === 'help' || (CMDS.includes(cmd) && (argv[1] === '--help' || argv[1] === '-h'))) { process.stdout.write(`${HELP}\n`); return; }
@@ -264,20 +264,20 @@ function main(argv) {
   if (cmd === 'words' || cmd === 'meaning') {
     const { words, hits, missing } = byWords(map, root, q);
     if (cmd === 'meaning') out.push('по смыслу поиск пока не подключён — искал по словам запроса');
-    // Журнал «по смыслу» (t842): что спросили и сколько нашлось — счётчик в «Роадмапе». Запрос без слов — тоже «не нашли»; слабый ответ (t952) — тоже.
+    // The "by meaning" log (t842): what was asked and how much was found, the counter in Roadmap. A query without words is also "not found"; a weak answer (t952) too.
     const ask = (/** @type {any[]} */ found, weak = false) => { if (cmd !== 'meaning') return;
-      // Журнал не записался (t981) — поиск прошёл, ответ и код те же; строка в stderr, чтобы stdout оставался списком мест.
+      // The log was not written (t981): the search went through, the answer and code are the same; a line goes to stderr so stdout stays a list of places.
       const err = require('./asked.js').record(where.file, q, found.length, found.slice(0, 3).map((h) => `${h.file}:${h.at || h.s.start}`), weak, root);
       if (err) process.stderr.write(`kermach: запрос не записан для счётчика «Роадмапа»: ${err.replace(UNSAFE, '')}\n`); };
     if (!words.length) { ask([]); die(`code ${cmd}: в запросе нет слов для поиска — нужны слова из кода (имя, строка) или русские слова от 4 букв`, 1); }
-    // Половина слов и больше — иначе «словам» хватит одного общего (data, текст).
+    // Half of the words or more: otherwise one common word (data, text) would be enough for "by words".
     const need = Math.max(1, Math.ceil(words.length / 2));
     const found = hits.filter((h) => h.n >= need);
     const weak = cmd === 'meaning' && found.length > 0 && weakOf(words, missing, found);
     ask(found, weak);
-    // Места при слабом ответе не скрываем: правило ошибается в 1 из 21 (t944) — агент решает сам, но знает, что ответ, скорее всего, не про то.
+    // Places are not hidden for a weak answer: the rule errs in 1 of 21 (t944): the agent decides itself but knows the answer is most likely not about that.
     if (weak) out.push(`слабый ответ: ${missing.length ? `в коде нет слов «${missing.join('», «')}»` : `у лучшего места совпало слов ${found[0].n} из ${words.length}${found[0].talk ? ', и только в комментариях' : ''}${latinOff(words, found[0]).length ? `, нет «${latinOff(words, found[0]).join('», «')}»` : ''}`} — скорее всего, это не то; ищите grep по файлам или другими словами`);
-    // У объявления — лучшая строка: где слов запроса больше всего (обработчик 'term:write' внутри большой register — строка 1269).
+    // A declaration's best line is where there are the most query words (the 'term:write' handler inside a big register is line 1269).
     show(found,(h) => `${h.s.kind === 'строки' ? `${h.file}:${h.at} строки (вне функций)` : line(h.s)} (слов ${h.n} из ${words.length})${h.at ? `${h.s.kind === 'строки' ? ' —' : ` — :${h.at}`} ${h.text}` : ''}`, (h) => h.file);
   } else {
     const links = require('./links.js');
@@ -299,7 +299,7 @@ function main(argv) {
         if (!list.length) out.push('  никто не вызывает (по карте; строкой-колбэком, через eval или из другого языка — не видно)');
         show(list, (c) => `${syms.length > 1 ? '  ' : ''}${c.file}:${c.line} ${c.from ? `${c.from.kind} ${c.from.q}` : '(вне функций)'}${c.kind === 'n' ? ' new' : c.kind === 'r' ? ' значением' : ''}${c.maybe ? ' возможно' : ''}`, (c) => c.file);
       } else {
-        // Точные — первыми; у «возможно» с многими кандидатами — только имя и число: список одноимённых шумит (x.close() — 11 close).
+        // Exact ones first; for "maybe" with many candidates only the name and the count: a list of same-name items is noise (x.close() has 11 close).
         const list = ix.callees(s).sort((a, b) => Number(a.maybe) - Number(b.maybe) || a.line - b.line);
         if (!list.length) out.push('  ничего из кода проекта не вызывает');
         show(list, (c) => `${syms.length > 1 ? '  ' : ''}${s.file}:${c.line} → ${c.maybe && c.to.length > 2 ? `${c.name}: по имени, кандидатов ${c.to.length}` : c.to.map((/** @type {any} */ t) => line(t)).join('; ')}${c.maybe ? ' возможно' : ''}`, () => s.file);

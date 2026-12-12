@@ -1,12 +1,12 @@
 // @ts-check
-// Окно «Дашборд» (t1402, полосы — t1472, ТЗ-дашборд-полосы.md): закреплённые проекты по полосам состояния. Одно окно на программу, как «Дела».
-// Открывается кнопкой «Дашборд» окна «Проекты» (dashboard:open). Узел проекта — фаза, процент, что делается сейчас, агенты из демона,
-// последняя работа; что откуда взято — plugins\dashboard\collect.js. Щелчок по карточке открывает окно проекта (ctx.openProject),
-// по агенту — окно проекта на его вкладке (dashboard:tab → project-window.showTab).
-// Пока окно открыто, данные собираются раз в POLL_MS; файлы проекта читаются, только когда сменилось их время (collect.js),
-// и только асинхронно (t2038): главный поток во время чтения доски свободен; новая сборка ждёт конца прошлой.
-// Агенты — список вкладок демона от того же клиента, что у окна «Проекты» (link.onClient); его события только просят пересобрать раньше.
-// Узлы приходят окну уже по полосам (t1471, collect.order): полоса, сколько в ней, разрешение, вопрос, команда, начало ответа, агенты с номером вкладки.
+// The Dashboard window (t1402, lanes t1472, the dashboard-lanes spec): pinned projects grouped into state lanes. One window per program, like the Tasks window.
+// It opens with the Dashboard button of the Projects window (dashboard:open). A project node holds the phase, the percentage, what is being done now, the agents from the daemon,
+// and the last work; where each comes from is in plugins\dashboard\collect.js. A click on a card opens the project window (ctx.openProject),
+// a click on an agent opens the project window on its tab (dashboard:tab → project-window.showTab).
+// While the window is open, data is collected every POLL_MS; project files are read only when their mtime changed (collect.js),
+// and only asynchronously (t2038): the main thread is free while the board is read; a new collection waits for the previous one to end.
+// Agents are the daemon's tab list from the same client as in the Projects window (link.onClient); its events only ask for an earlier rebuild.
+// Nodes reach the window already grouped by lane (t1471, collect.order): the lane, how many are in it, a permission, a question, a command, the start of an answer, agents with the tab id.
 const { BrowserWindow, ipcMain } = require('electron');
 const fs = require('fs');
 const path = require('path');
@@ -25,7 +25,7 @@ const DIR = path.join(__dirname, '..', 'plugins', 'dashboard');
 const PAGE = path.join(DIR, 'window.html');
 const PRELOAD = path.join(DIR, 'preload.cjs');
 const POLL_MS = 5000;
-/** Событие демона пересобирает данные не раньше, чем через столько после прошлой сборки. */
+/** A daemon event rebuilds the data no sooner than this long after the previous collection. */
 const MIN_MS = 3000;
 
 /** @typedef {{ dataDir: string, log: (m: string) => void, daemon: Promise<import('../daemon/client').DaemonClient>, data?: import('./projects').ProjectsData,
@@ -44,20 +44,20 @@ let sig = '';
 
 const log = (/** @type {string} */ m) => { if (ctx) ctx.log(`дашборд: ${m}`); };
 
-/** Список проектов: общий на процесс или с диска. */
+/** The project list: shared across the process, or from disk. */
 function dataOf() {
   const c = /** @type {Ctx} */ (ctx);
   return c.data || projects.load(c.dataDir, { log: c.log });
 }
 
-/** Команда или ответ вкладки (t1469): { text, at } с временем в мс или null. @param {any} x @returns {import('../plugins/dashboard/collect').Talk | null} */
+/** A tab's command or reply (t1469): { text, at } with the time in ms, or null. @param {any} x @returns {import('../plugins/dashboard/collect').Talk | null} */
 function talkOf(x) {
   if (!x || typeof x.text !== 'string' || !x.text) return null;
   const at = typeof x.at === 'number' ? x.at : Date.parse(x.at || '') || 0;
   return typeof x.ask === 'string' && x.ask ? { text: x.text, at, ask: x.ask } : { text: x.text, at };
 }
 
-/** Живые вкладки демона по номеру проекта. @returns {Promise<Map<string, import('../plugins/dashboard/collect').Tab[]>>} */
+/** The daemon's live tabs by project id. @returns {Promise<Map<string, import('../plugins/dashboard/collect').Tab[]>>} */
 async function tabsByProject() {
   /** @type {Map<string, import('../plugins/dashboard/collect').Tab[]>} */
   const out = new Map();
@@ -68,11 +68,11 @@ async function tabsByProject() {
       const id = projects.projectId(s.project);
       let kind = kindOf(s);
       const agent = kind === 'claude' || kind === 'codex' || kind.startsWith('agent:');
-      // Агент, запущенный руками в простом терминале (t406), — агентом, пока работает.
+      // An agent started by hand in a plain terminal (t406) counts as an agent while it runs.
       if (!agent) kind = catalog.runningIn(s.sid) || 'shell';
       const at = Date.parse(s.stateAt || '') || Date.parse(s.createdAt || '') || 0;
       const list = out.get(id) || [];
-      // AskUserQuestion приходит как PermissionRequest (t1483): это вопрос, а не разрешение — текст вопроса в question.
+      // AskUserQuestion arrives as a PermissionRequest (t1483): it is a question, not a permission, and the question text is in question.
       const req = s.hook && s.hook.event === 'PermissionRequest' && s.hook.tool ? { tool: String(s.hook.tool), what: String(s.hook.what || '') } : null;
       const perm = req && req.tool !== 'AskUserQuestion' ? req : null;
       const question = req && !perm ? req.what : '';
@@ -85,8 +85,8 @@ async function tabsByProject() {
 }
 
 /**
- * t2055 (d1001): есть ли папка проекта — без синхронного existsSync в главном потоке: локальная — fs.promises.access,
- * сетевая — как раньше, ответ dir-alive из кэша (перепроверка в фоне). @param {string} p
+ * t2055 (d1001): whether the project folder exists, without a synchronous existsSync in the main thread: a local one through fs.promises.access,
+ * a network one as before, the dir-alive answer from the cache (rechecked in the background). @param {string} p
  */
 async function aliveAsync(p) {
   if (!p) return false;
@@ -94,21 +94,21 @@ async function aliveAsync(p) {
   try { await fs.promises.access(p); return true; } catch { return false; }
 }
 
-/** Узлы закреплённых проектов в порядке окна «Проекты». */
+/** The nodes of pinned projects in the order of the Projects window. */
 async function listAll() {
   lastAt = Date.now();
   const d = dataOf();
   const tabs = await tabsByProject();
-  // Окно проекта открыто (t1507) — тот же список окон, что у звуков и уведомлений (project-window.windowFor); проверки подставляют isOpen.
+  // Whether the project window is open (t1507): the same list of windows as for sounds and notifications (project-window.windowFor); probes substitute isOpen.
   const c = /** @type {Ctx} */ (ctx);
   const isOpen = c.isOpen || ((/** @type {string} */ id) => { const w = require('./project-window').windowFor(id); return !!w && !w.isDestroyed(); });
-  // Файлы проектов читаются асинхронно (t2038): синхронное чтение доски держало главный поток до 24 с.
+  // Project files are read asynchronously (t2038): reading the board synchronously held the main thread for up to 24 s.
   const nodes = collect.order(await Promise.all(d.projects.filter((p) => p.pinned)
     .map(async (p) => collect.nodeOf(p, tabs.get(p.id) || [], await aliveAsync(p.path), isOpen(p.id)))));
   return { nodes, daemon: !!client, at: lastAt };
 }
 
-/** Собрать и отдать окну, если что-то изменилось. Началась сборка новее (gen) — результат этой не отдаём. @param {number} [my] */
+/** Collect and give to the window if something changed. If a newer collection has started (gen), this one's result is not delivered. @param {number} [my] */
 async function push(my = gen) {
   if (!win || win.isDestroyed()) return;
   const all = await listAll();
@@ -119,14 +119,14 @@ async function push(my = gen) {
   win.webContents.send('dashboard:changed', all);
 }
 
-/** Сборка идёт (t2038): на медленном диске она длится секунды, вторую разом не начинаем — запоминаем и собираем после.
- * busyAt — когда началась (0 — не идёт); gen — номер сборки: результат старой окну не уходит. */
+/** A collection is running (t2038): on a slow disk it takes seconds, so we do not start a second at once; we remember and collect afterwards.
+ * busyAt - when it started (0 means none is running); gen - the collection number: an old one's result does not reach the window. */
 let busyAt = 0;
 let again = false;
 let gen = 0;
-/** Сборка дольше этого считается зависшей (list демона без срока ответа): следующая начинается без неё.
- * Срок проверяет таймер, взведённый, когда сборку просили во время прошлой (событие демона, новое окно); без таких просьб
- * зависшая сборка держит окно, как и до t2038. */
+/** A collection longer than this counts as stuck (the daemon's list has no reply timeout): the next one starts without it.
+ * The timeout is checked by a timer armed when a collection was requested during the previous one (a daemon event, a new window); without such requests
+ * a stuck collection holds the window, as before t2038. */
 const STUCK_MS = 60000;
 
 function poll() {
@@ -146,7 +146,7 @@ function poll() {
   });
 }
 
-/** Событие демона: пересобрать раньше срока, но не чаще MIN_MS. */
+/** A daemon event: rebuild ahead of schedule, but no more often than MIN_MS. */
 function soon() {
   if (!win || win.isDestroyed()) return;
   const wait = Math.max(0, MIN_MS - (Date.now() - lastAt));
@@ -154,7 +154,7 @@ function soon() {
   timer = setTimeout(poll, wait);
 }
 
-/** Вызов из окна «Дашборд»: главный кадр нашей страницы. @param {Electron.IpcMainInvokeEvent | Electron.IpcMainEvent} e @param {string} channel */
+/** A call from the Dashboard window: the main frame of our page. @param {Electron.IpcMainInvokeEvent | Electron.IpcMainEvent} e @param {string} channel */
 function fromWindow(e, channel) {
   const frame = e.senderFrame;
   const url = frame ? String(frame.url) : '';
@@ -165,7 +165,7 @@ function fromWindow(e, channel) {
   return false;
 }
 
-/** Открыть окно или поднять открытое. @param {{ show?: boolean }} [o] */
+/** Open the window or raise the open one. @param {{ show?: boolean }} [o] */
 function open(o = {}) {
   if (win && !win.isDestroyed()) {
     if (win.isMinimized()) win.restore();
@@ -179,7 +179,7 @@ function open(o = {}) {
     webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
   const w = win;
-  // Свой значок и своя кнопка на панели задач (t2116).
+  // Its own icon and its own taskbar button (t2116).
   winIcon.dress(w, 'dashboard');
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   w.webContents.on('will-navigate', (ev) => ev.preventDefault());
@@ -193,20 +193,20 @@ function open(o = {}) {
   return w;
 }
 
-/** Обработчики — один раз на процесс. @param {Ctx} c */
+/** Handlers, once per process. @param {Ctx} c */
 function register(c) {
   if (ctx) return;
   ctx = c;
   /** @param {import('../daemon/client').DaemonClient} d */
   const wire = (d) => {
     client = d;
-    // hook — новая команда, ответ или просьба о разрешении (t1469), seen — вкладку открыли (t1470): карточка меняется и без смены состояния.
+    // hook is a new command, a reply or a permission request (t1469), seen means the tab was opened (t1470): the card changes even without a state change.
     for (const ev of ['created', 'exit', 'updated', 'state', 'hook', 'seen']) d.on(ev, soon);
     d.on('close', () => { if (client === d) client = null; soon(); });
     soon();
   };
   if (c.link) c.link.onClient(wire); else c.daemon.then(wire, () => {});
-  // Кнопка окна «Проекты» (renderer\projects-page.js): страницы программы проверяет sender.
+  // The button of the Projects window (renderer\projects-page.js): sender checks that the call comes from a program page.
   ipcMain.handle('dashboard:open', (e) => {
     if (!sender.allowed(e, 'dashboard:open')) return sender.refused();
     open();
@@ -221,7 +221,7 @@ function register(c) {
     else if (what === 'close') win.close();
   });
   ipcMain.handle('dashboard:list', async (e) => (fromWindow(e, 'dashboard:list') ? listAll() : { error: 'вызов не из окна «Дашборд»' }));
-  // Щелчок по узлу: окно проекта. Номер — только закреплённого проекта из списка.
+  // A click on a node opens the project window. The id must be that of a pinned project from the list.
   ipcMain.handle('dashboard:project', (e, id) => {
     if (!fromWindow(e, 'dashboard:project')) return { error: 'вызов не из окна «Дашборд»' };
     const d = dataOf();
@@ -233,7 +233,7 @@ function register(c) {
     if (c.openProject) c.openProject(p);
     return { ok: true };
   });
-  // Щелчок по агенту (t1472): окно проекта и в нём его вкладка. Вкладка — только живая видимая вкладка агента этого проекта у демона.
+  // A click on an agent (t1472) opens the project window and its tab. The tab must be a live visible agent tab of this project at the daemon.
   ipcMain.handle('dashboard:tab', async (e, id, sid) => {
     if (!fromWindow(e, 'dashboard:tab')) return { error: 'вызов не из окна «Дашборд»' };
     const d = dataOf();
@@ -250,7 +250,7 @@ function register(c) {
   });
 }
 
-/** Окно — для проверок. */
+/** The window, for probes. */
 const window = () => win;
 
 module.exports = { register, open, window, listAll };
