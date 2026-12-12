@@ -1,14 +1,14 @@
-// t1013: гонки whenPid в демоне (нашёл Codex). Свой демон на своём канале и в своей папке данных, задержка корня — race-hook.js.
-//   T1013_MODE=sd     — пункты 1 и 2: create, через T1013_GAP_MS по ВТОРОМУ подключению shutdown, пока номера корня нет.
-//                       Красное: демон после «остановка» открыл терминал (created, успешный ответ) или после выхода демона живо дерево.
-//   T1013_MODE=nofail — пункт 3: таймаут подключения node-pty без onExit (T1013_NOFAIL), create отказывает по PID_WAIT_MS.
-//                       Красное: отказанный терминал остался в sessions.json.
-//   T1013_MODE=exit   — пункт 1 без shutdown: терминал выходит сразу (cmd /c exit). Красное: exit пришёл раньше ответа create.
-//   T1013_MODE=update — t1027: update через T1013_GAP_MS после shutdown. Красное: sessions.json переписан после flushSessions.
-//   T1013_MODE=reject — t1027: whenPid отказывает (T1013_REJECT). Красное: create без ответа, запись осталась, демон не выходит.
-//   T1013_MODE=late   — t1027: create через T1013_GAP_MS после shutdown (канал create ещё читается). Красное: дерево пережило демон.
-// Демон — T1013_DAEMON (по умолчанию src\daemon\daemon.js). Итог — race-<T1013_TAG>.txt рядом.
-// В t994 (early-t994.js) shutdown уходил после синхронного снимка PowerShell (~1 с), то есть уже после номера: гонку та проба не создавала.
+// t1013: whenPid races in the daemon (found by Codex). Its own daemon on its own channel and in its own data folder, the root delay is race-hook.js.
+//   T1013_MODE=sd     - points 1 and 2: create, then T1013_GAP_MS later a shutdown on a SECOND connection, while the root pid is not known yet.
+//                       Red: after the daemon said it was stopping, it opened a terminal (created, a success reply), or the tree is alive after the daemon exited.
+//   T1013_MODE=nofail - point 3: the node-pty connection timeout without onExit (T1013_NOFAIL), create is rejected after PID_WAIT_MS.
+//                       Red: the rejected terminal stayed in sessions.json.
+//   T1013_MODE=exit   - point 1 without shutdown: the terminal exits at once (cmd /c exit). Red: exit came before the create reply.
+//   T1013_MODE=update - t1027: update T1013_GAP_MS after shutdown. Red: sessions.json was rewritten after flushSessions.
+//   T1013_MODE=reject - t1027: whenPid rejects (T1013_REJECT). Red: create without a reply, the record stayed, the daemon does not exit.
+//   T1013_MODE=late   - t1027: create T1013_GAP_MS after shutdown (the create channel is still being read). Red: the tree outlived the daemon.
+// The daemon is T1013_DAEMON (by default the legacy daemon, test/fixtures/legacy-daemon). The result is race-<T1013_TAG>.txt nearby.
+// In t994 (early-t994.js) shutdown went after a synchronous PowerShell snapshot (~1 s), that is, after the pid was known: that probe did not create the race.
 const fs = require('fs');
 const path = require('path');
 const { spawn, execFileSync } = require('child_process');
@@ -42,7 +42,7 @@ const readLog = () => { try { return fs.readFileSync(LOG, 'utf8'); } catch { ret
 const pidOf = (role) => { try { return Number(fs.readFileSync(path.join(TDIR, `${role}.pid`), 'utf8')); } catch { return 0; } };
 const ROLES = ['root', 'attached', 'detached'];
 
-/** Номер → время запуска для живых процессов по фильтру WMI. @param {string} filter @returns {Map<number, string>} */
+/** Pid to start time for the live processes matching a WMI filter. @param {string} filter @returns {Map<number, string>} */
 function snapBy(filter) {
   const out = execFileSync('powershell.exe', ['-NoProfile', '-Command',
     `Get-CimInstance Win32_Process -Filter "${filter}" | ForEach-Object { "$($_.ProcessId) $($_.CreationDate.ToString('o')) $($_.Name)" }`],
@@ -50,7 +50,7 @@ function snapBy(filter) {
   return new Map(out.split(/\r?\n/).filter(Boolean).map((l) => { const [p, t] = l.trim().split(' '); return [Number(p), t]; }));
 }
 const snap = (pids) => (pids.length ? snapBy(pids.map((p) => `ProcessId=${p}`).join(' OR ')) : new Map());
-/** @type {Map<number, string>} свои процессы (номер + время запуска) — для уборки */
+/** @type {Map<number, string>} our own processes (pid + start time), for cleanup */
 const ours = new Map();
 let daemon = null;
 let daemonExited = false;
@@ -64,7 +64,7 @@ async function connectRetry(name) {
   return null;
 }
 
-/** Сколько терминалов в sessions.json. */
+/** How many terminals are in sessions.json. */
 function savedCount() {
   try { return JSON.parse(fs.readFileSync(path.join(DATA, 'sessions.json'), 'utf8')).sessions.length; } catch { return -1; }
 }
@@ -95,7 +95,7 @@ async function main() {
       (e) => { created = `create отказ через ${Date.now() - t0} мс: ${e && e.message || e}`; events.push('отказ create'); });
 
   if (MODE === 'reject') {
-    // t1027: whenPid отказывает (T1013_REJECT). Красное: create без ответа, запись в sessions.json, демон не выходит по shutdown.
+    // t1027: whenPid rejects (T1013_REJECT). Red: create without a reply, a record in sessions.json, the daemon does not exit on shutdown.
     doCreate();
     for (let t = 0; t < 8000 && created === 'нет ответа'; t += 50) await sleep(50);
     lines.push(`  ${created}`);
@@ -113,13 +113,13 @@ async function main() {
     for (const [p, t] of alive) ours.set(p, t);
     for (const [p, t] of snapBy(`ParentProcessId=${daemon.pid}`)) ours.set(p, t);
   } else if (MODE === 'update') {
-    // t1027: update по первому каналу через T1013_GAP_MS после shutdown по второму. Красное: sessions.json переписан после flushSessions.
+    // t1027: update on the first channel T1013_GAP_MS after shutdown on the second. Red: sessions.json was rewritten after flushSessions.
     const c2 = await connectRetry('t1013 shutdown');
     if (!ok(!!c2, 'второе подключение для shutdown')) return;
     doCreate();
     for (let t = 0; t < 10000 && created === 'нет ответа'; t += 50) await sleep(50);
     if (!ok(createOk, `терминал открыт: ${created}`)) return;
-    // Дальше SAVE_MS от записи create: update иначе отложил бы запись таймером, а не писал сразу.
+    // Wait beyond SAVE_MS from the create write: otherwise update would defer the write with a timer instead of writing at once.
     await sleep(1500);
     t0 = Date.now();
     c2.request('shutdown').catch(() => {});
@@ -140,7 +140,7 @@ async function main() {
     for (const [p, t] of snapBy(`ParentProcessId=${daemon.pid}`)) ours.set(p, t);
     ok(alive.size === 0, `после выхода демона живых из дерева вкладки нет${alive.size ? `; живы: ${[...alive.keys()].join(', ')}` : ''}`);
   } else if (MODE === 'late') {
-    // t1027: create по первому каналу через T1013_GAP_MS (1–5 мс) после shutdown по второму. Канал create ещё открыт на чтение.
+    // t1027: create on the first channel T1013_GAP_MS (1-5 ms) after shutdown on the second. The create channel is still open for reading.
     const c2 = await connectRetry('t1013 shutdown');
     if (!ok(!!c2, 'второе подключение для shutdown')) return;
     t0 = Date.now();
@@ -162,9 +162,9 @@ async function main() {
   } else doCreate();
 
   if (MODE === 'late' || MODE === 'update' || MODE === 'reject') {
-    // проверки — выше
+    // the checks are above
   } else if (MODE === 'sd') {
-    // Второе подключение заранее: shutdown должен уйти ровно в GAP_MS, без снимков PowerShell перед ним.
+    // The second connection is opened beforehand: shutdown must go out exactly at GAP_MS, with no PowerShell snapshots before it.
     const c2 = await connectRetry('t1013 shutdown');
     if (!ok(!!c2, 'второе подключение для shutdown')) return;
     await sleep(Math.max(0, GAP_MS - (Date.now() - t0)));
@@ -175,7 +175,7 @@ async function main() {
     ok(daemonExited, `демон вышел через ${Date.now() - t0} мс`);
     lines.push(`  ${created}`);
     lines.push(`  события у создателя: ${events.join(' | ') || 'нет'}`);
-    // Столько, чтобы корень с задержкой точно успел родиться, если демон его не погасил.
+    // Long enough for the delayed root to be born for sure, if the daemon did not kill it.
     await sleep(Math.max(0, DELAY_MS - (Date.now() - t0)) + 3000);
     const born = Object.fromEntries(ROLES.map((r) => [r, pidOf(r)]));
     lines.push(`  родились: ${ROLES.map((r) => `${r} ${born[r] || '—'}`).join(', ')}`);
@@ -194,7 +194,7 @@ async function main() {
   } else if (MODE === 'nofail') {
     for (let t = 0; t < 15000 && created === 'нет ответа'; t += 50) await sleep(50);
     lines.push(`  ${created}`);
-    // saveSessions пишет не чаще раза в SAVE_MS (1 с): ждём с запасом.
+    // saveSessions writes no more often than once per SAVE_MS (1 s): wait with a margin.
     await sleep(1500);
     const n = savedCount();
     ok(!createOk, 'create отказал (номера нет, onExit нет)');
@@ -227,7 +227,7 @@ async function main() {
 }
 
 main().catch((e) => ok(false, `проверка упала: ${e && e.stack || e}`)).finally(() => {
-  // Уборка: только свои процессы (номер + время запуска), по одному, деревом.
+  // Cleanup: only our own processes (pid + start time), one by one, as a tree.
   let left = [];
   try { const now = snap([...ours.keys()]); left = [...ours].filter(([p, t]) => now.get(p) === t).map(([p]) => p); } catch {}
   for (const p of left) { try { execFileSync('taskkill', ['/T', '/PID', String(p), '/F'], { stdio: 'ignore', windowsHide: true }); } catch {} }

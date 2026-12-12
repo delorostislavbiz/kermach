@@ -1,5 +1,5 @@
 // Ported checks of the legacy daemon (plan 6.2): the maintainer's own check scripts, run as child processes.
-// A check passes when it exits with 0 and its last line starts with "ИТОГ:" and reports no failure.
+// A check passes when it exits with 0 and its last line starts with the Russian "result:" marker and reports no failure.
 // Usage: node test/golden/ported.cjs [name ...]      (no names: all)      --list prints the table
 // Without --daemon the checks run on the frozen legacy daemon (test/fixtures/legacy-daemon), the oracle.
 'use strict';
@@ -90,7 +90,7 @@ function leftovers() {
   }
 }
 
-// Checks marked 'ru' find the app window by its Russian title ("Kermach — Проекты"). The app takes its language from the
+// Checks marked 'ru' find the app window by its Russian title (the Projects window). The app takes its language from the
 // system, so on a machine with another UI language they cannot pass and are skipped, loudly. GitHub runners are English.
 // [kermach-next] The window checks start Electron with --lang=ru (app.getLocale() follows the switch), so the system
 // language no longer matters; the probe runs the same way and stays as a guard.

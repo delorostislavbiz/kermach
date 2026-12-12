@@ -1,14 +1,14 @@
-// t2039: подставной Claude для ВКЛАДКИ Claude (warmBy 'tab'): хуки на приёмник демона по --settings, номер разговора — --session-id (как t1826),
-// экран — как у Claude 2.1.x (как t2029 и снимки настоящего claude .kermach\proofs\t2030\screen-*-start.txt):
-//   поле — «❯» между двумя чертами, верхняя черта с именем разговора у --name («──── имя ─», t2032);
-//   стрелка вверх (ESC [A или ESC O A) — в поле прошлая команда, над полем «─── History 1/1 ───» (screen-3b-history-start.txt);
-//   Ctrl+R — поиск: поле то же, ниже строка «search prompts:» (screen-4c-search-start.txt:33, :37); Enter отправляет набранное как запрос;
-//   /model — выбор без поля, «❯ 5. Haiku 5.5 ✔» (screen-4a-model-start.txt); Enter — «Kept model», Esc — закрыть;
-//   /rewind — выбор без номеров, «❯ (current)» цветом, как у настоящего 2.1.327 (screen-4b-rewind-start.txt, t2048); Enter и Esc закрывают.
-//   /add-dir — окно с полем пути в рамке «╭ │ ╰», без «❯» между чертами (.kermach\proofs\t2030\screen-4d-adddir-start.txt); буквы идут в путь, Enter и Esc закрывают.
-// Местные команды (/model, /rewind) хуков не шлют. Обычная строка: UserPromptSubmit, ответ, Stop.
-// Журнал — T_WARM_TAB_LOGS\claude.txt: ARGS, LINE <разговор> <строка> (запрос ушёл в разговор),
-// GOT <разговор> <режим> <кусок> (каждый кусок ввода с «[Kermach»: куда попал текст прогрева), KEY <разговор> <режим> <клавиша> (Enter, Esc вне поля).
+// t2039: a fake Claude for a Claude TAB (warmBy 'tab'): hooks go to the daemon's receiver via --settings, the conversation id is --session-id (as in t1826),
+// the screen is like Claude 2.1.x (as in t2029 and the snapshots of the real claude .kermach\proofs\t2030\screen-*-start.txt):
+//   the input box is a prompt arrow between two rules, the top rule carries the conversation name from --name (t2032);
+//   arrow up (ESC [A or ESC O A) puts the previous command into the box, with a "History 1/1" rule above it (screen-3b-history-start.txt);
+//   Ctrl+R is a search: the same box, a "search prompts:" line below (screen-4c-search-start.txt:33, :37); Enter sends the typed text as a request;
+//   /model is a picker without the box, with the arrow on "5. Haiku 5.5" (screen-4a-model-start.txt); Enter prints "Kept model", Esc closes;
+//   /rewind is a picker without numbers, "(current)" in colour, like the real 2.1.327 (screen-4b-rewind-start.txt, t2048); Enter and Esc close it.
+//   /add-dir is a window with a path field in a box frame, without the arrow between two rules (.kermach\proofs\t2030\screen-4d-adddir-start.txt); letters go into the path, Enter and Esc close it.
+// Local commands (/model, /rewind) send no hooks. A normal line: UserPromptSubmit, the answer, Stop.
+// The log is T_WARM_TAB_LOGS\claude.txt: ARGS, LINE <conversation> <line> (a request went into the conversation),
+// GOT <conversation> <mode> <piece> (every piece of input with "[Kermach": where the warm-up text landed), KEY <conversation> <mode> <key> (Enter, Esc outside the box).
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
@@ -52,13 +52,13 @@ let line = '';
 let query = '';
 let menuRows = 0;
 const sent = [];
-/** Поле внизу: курсор после «❯ » и набранного (DECSC/DECRC). @param {string} top @param {string} hint */
+/** The box at the bottom: the cursor after the prompt arrow and the typed text (DECSC/DECRC). @param {string} top @param {string} hint */
 const box = (top, hint) => out(`\r\n${top}\r\n❯ ${mode === 'search' ? '' : line}\x1b7\r\n${RULE}\r\n  ${hint}${mode === 'search' ? query : ''}\x1b8`);
-/** Стереть поле (курсор на строке «❯») и нарисовать заново. */
+/** Erase the box (the cursor is on the prompt-arrow line) and draw it again. */
 const redraw = (top, hint) => { out('\r\x1b[1A\x1b[J'); out('\x1b[1A'); box(top, hint); };
 const field = () => { mode = 'field'; redraw(TOP, '? for shortcuts'); };
 
-/** Запрос в разговор: хуки, ответ, снова поле. @param {string} l */
+/** A request into the conversation: hooks, the answer, the box again. @param {string} l */
 let busy = Promise.resolve();
 function submit(l) {
   put(`LINE ${conv} ${l}`);
@@ -74,7 +74,7 @@ function submit(l) {
   });
 }
 let dirPath = '';
-/** Местная команда: выбор или окно без поля. @param {'model' | 'rewind' | 'adddir'} m */
+/** A local command: a picker or a window without the box. @param {'model' | 'rewind' | 'adddir'} m */
 function menu(m) {
   mode = m;
   dirPath = '';
@@ -91,14 +91,14 @@ function menu(m) {
   } else {
     t += '  Rewind\r\n  Restore the code and/or conversation to the point before…\r\n\r\n';
     for (const x of sent.slice(-2)) t += `    ${x}\r\n    No code changes\r\n\r\n`;
-    // t2048: настоящий claude 2.1.327 красит выбранный пункт — без цвета fieldOfAnsi читает «(current)» как набранный текст, и дыра не видна (d1015).
-    // Коды — как у настоящего: синий «❯», курсив «(current)» (.kermach\proofs\t2048\real\screen-6-rewind-start.ansi.txt).
+    // t2048: the real claude 2.1.327 colours the selected item - without the colour fieldOfAnsi reads "(current)" as typed text, and the hole is not visible (d1015).
+    // The codes are the real ones: a blue prompt arrow, "(current)" in italics (.kermach\proofs\t2048\real\screen-6-rewind-start.ansi.txt).
     t += '  \x1b[94;22m❯ \x1b[3m(current)\x1b[23;39m\r\n\r\n  Enter to continue · Esc to cancel';
   }
   menuRows = (t.match(/\r\n/g) || []).length;
   out(`❯ /${m === 'adddir' ? 'add-dir' : m}\r\n${t}`);
 }
-/** Закрыть выбор: стереть его строки (кроме «❯ /команда»), строка итога и снова поле. @param {string} note */
+/** Close the picker: erase its lines (except the prompt-arrow line with the command), print a result line, and draw the box again. @param {string} note */
 function closeMenu(note) {
   out('\r\x1b[2K');
   for (let i = 0; i < menuRows; i++) out('\x1b[1A\x1b[2K');
@@ -145,7 +145,7 @@ process.stdin.on('data', (d) => {
       if (mode === 'field') { line += ch; out(ch); }
       else if (mode === 'search') { query += ch; redraw(RULE, 'search prompts: '); }
       else if (mode === 'adddir') dirPath += ch;
-      // В выборе буквы не печатаются (как у настоящего: Haiku остаётся выбранным).
+      // Letters are not printed in a picker (like the real one: Haiku stays selected).
     }
   }
 });

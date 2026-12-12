@@ -1,15 +1,15 @@
-// t2039: прогрев кеша во ВКЛАДКЕ Claude (warmBy 'tab') не пишет поверх прошлой команды, поиска Ctrl+R, выборов /model, /rewind и окна /add-dir.
-// Настоящее окно проекта (скрытое), свой демон, канал и папка данных. Пауза прогрева 6 с (KERMACH_WARM_MIN 0.1), сон выключен.
-// Одна вкладка Claude H, случаи по очереди (как spikes\t2030-real-warm\win.js у вкладки-терминала):
-//   1 — пустое поле: прогрев уходит, два хода прогрева кончаются по хуку, состояние и stateAt не сдвигаются;
-//   3b — прошлая команда стрелкой вверх, 4c — поиск Ctrl+R, 4a — выбор /model, 4b — выбор /rewind, 4d — окно /add-dir: прогрев включён WAIT_NEG мс — ушло 0;
-//   6 — выбор закрыт (Esc), снова пустое поле: прогрев пошёл снова.
-// Перед каждым отрицательным случаем прогрев выключен: подготовка не сталкивается с ходом прогрева.
-// Подставной claude — fake-claude.js (по умолчанию). T_WARM_TAB_REAL=1 — настоящий claude.exe в C:\kermach-check
-// с --strict-mcp-config --model haiku --permission-mode default (подмена в поиске программ, хуки и --name ставит программа).
-// У настоящего выбор /model по Enter пишет модель по умолчанию в ~/.claude/settings.json: проба запоминает поле model и возвращает его,
-// если оно поменялось (строка «вернул model» в итоге). Код — из T_WARM_TAB_SRC или src\ рядом. Итог — result[-real][-<T_WARM_TAB_LABEL>].txt.
-// Запуск: node --check spikes\t-warm-tab\win.js && node_modules\electron\dist\electron.exe spikes\t-warm-tab\win.js (без ELECTRON_RUN_AS_NODE)
+// t2039: cache warm-up in a Claude TAB (warmBy 'tab') does not write over a previous command, a Ctrl+R search, the /model and /rewind pickers, or the /add-dir window.
+// A real project window (hidden), its own daemon, channel and data folder. The warm-up pause is 6 s (KERMACH_WARM_MIN 0.1), sleep is off.
+// One Claude tab H, the cases one after another (like spikes\t2030-real-warm\win.js for a terminal tab):
+//   1 - an empty box: the warm-up goes out, the two warm-up turns end by the hook, the state and stateAt do not move;
+//   3b - a previous command by arrow up, 4c - a Ctrl+R search, 4a - the /model picker, 4b - the /rewind picker, 4d - the /add-dir window: warm-up is on for WAIT_NEG ms - 0 went out;
+//   6 - the picker is closed (Esc), an empty box again: the warm-up went again.
+// Before every negative case the warm-up is off: the preparation does not collide with a warm-up turn.
+// The fake claude is fake-claude.js (the default). T_WARM_TAB_REAL=1 - the real claude.exe in C:\kermach-check
+// with --strict-mcp-config --model haiku --permission-mode default (the substitution is in the program search, the app sets the hooks and --name).
+// In the real one, Enter in the /model picker writes the default model into ~/.claude/settings.json: the probe remembers the model field and puts it back
+// if it changed (a "restored model" line in the result). The code comes from T_WARM_TAB_SRC or from src\ nearby. The result is result[-real][-<T_WARM_TAB_LABEL>].txt.
+// Run: node --check spikes\t-warm-tab\win.js && node_modules\electron\dist\electron.exe spikes\t-warm-tab\win.js (without ELECTRON_RUN_AS_NODE)
 require('electron').dialog.showErrorBox = () => {};
 const REAL = process.env.T_WARM_TAB_REAL === '1';
 const LABEL = process.env.T_WARM_TAB_LABEL || '';
@@ -50,7 +50,7 @@ const save = () => { try { fs.writeFileSync(RESULT, `${lines.join('\n')}\n`); } 
 const ok = (cond, msg) => { lines.push(`${cond ? 'да ' : 'НЕТ'}  ${stamp()}  ${msg}`); if (!cond) bad++; save(); return !!cond; };
 const info = (msg) => { lines.push(`     ${stamp()}  ${msg}`); save(); };
 
-// Окружение: убрать всё от сессии, которая запускает пробу (вложенный claude не должен считать себя дочерним, хуки — не в программу Ростислава).
+// Environment: remove everything that comes from the session that runs the probe (a nested claude must not think it is a child, and the hooks must not go to the owner's own app).
 // [kermach-next] KERMACH_DAEMON_ENTRY survives the cleanup: the same check on another daemon file (plan 6.2).
 const DAEMON_ENTRY = process.env.KERMACH_DAEMON_ENTRY;
 for (const k of Object.keys(process.env)) if (/^(CLAUDE|KERMACH_|TERMINALUS_|ORCA_)/i.test(k)) delete process.env[k];
@@ -76,7 +76,7 @@ if (REAL) {
   try { ver = execFileSync(CLAUDE, ['--version'], { encoding: 'utf8', timeout: 20000 }).trim(); } catch (e) { ver = `не узнал: ${e.message}`; }
   info(`claude: ${CLAUDE}, версия ${ver}; флаги перед программными: ${REAL_PRE.join(' ')}; model в ~/.claude/settings.json: ${JSON.stringify(model0)}`);
 }
-// Подмена claude — в самом поиске программ (d649), до загрузки terminals.js.
+// The claude substitution is in the program search itself (d649), before terminals.js loads.
 const fp = require(path.join(SRC, 'main', 'find-program.js'));
 const fp0 = fp.findProgram, fpa0 = fp.findProgramsAsync;
 const claudeAs = REAL ? { file: CLAUDE, pre: REAL_PRE } : { file: NODE, pre: [FAKE] };
@@ -132,7 +132,7 @@ const SENT = /прогрев кеша, разговор/;
 const ENDH = /прогрев кеша — ход закончен$/;
 const LONG = /ход прогрева идёт дольше/;
 const dlen = () => dlog().filter(Boolean).length;
-// Причины пропуска с from; повтор той же причины демон не пишет (warmSkip) — тогда последняя до from, с пометкой.
+// Skip reasons since from; the daemon does not write a repeat of the same reason (warmSkip) - then the last one before from, with a mark.
 const skips = (sid, from) => {
   const a = dlog().filter(Boolean);
   const pick = (x) => x.filter((y) => y.includes(sid) && /прогрев пропущен/.test(y)).map((y) => y.replace(/^.*прогрев пропущен — /, ''));
@@ -149,7 +149,7 @@ const evs = [];
 const list = async () => ((await watch.request('list')).sessions || []);
 const one = async (sid) => (await list()).find((s) => s.sid === sid);
 const screen = async (sid) => { try { return (await watch.request('read', { sid })).text || ''; } catch (e) { return `(не прочитан: ${e.message || e})`; } };
-/** То же правило, что inputBox демона после t2031–t2032, по тексту экрана — только для подписи снимков. */
+/** The same rule as the daemon's inputBox after t2031-t2032, applied to the screen text - only for the snapshot captions. */
 const boxOn = (text) => {
   const ls = text.split('\n').map((s) => s.trim()).filter(Boolean).slice(-40);
   const rule = (s) => !!s && /^─{10,}$/.test(s);
@@ -159,7 +159,7 @@ const boxOn = (text) => {
   }
   return false;
 };
-/** Что набрано в поле ввода (строка «❯» над нижней чертой рамки); null — поля нет. */
+/** What is typed in the input box (the prompt-arrow line above the bottom rule of the frame); null if there is no box. */
 const fieldText = (text) => {
   const ls = text.split('\n').map((s) => s.trim()).filter(Boolean).slice(-40);
   for (let i = ls.length - 2; i >= Math.max(1, ls.length - 10); i--) if (/^❯(\s|$)/.test(ls[i]) && /^─{10,}/.test(ls[i - 1]) && /^─{10,}$/.test(ls[i + 1])) return ls[i].slice(1).trim();
@@ -175,7 +175,7 @@ async function snap(sid, name, note) {
   return { s, text };
 }
 const warm = (sid, on) => watch.request('update', { sid, meta: { warm: on ? '1' : null } });
-/** Модель в ~/.claude/settings.json поменялась (Enter в /model) — вернуть прежнее значение только этого поля. */
+/** The model in ~/.claude/settings.json changed (Enter in /model): put back the previous value of that field only. */
 function keepModel(where) {
   if (!REAL) return;
   const now = modelOf();
@@ -211,7 +211,7 @@ async function run() {
   const typeIn = async (sid, d) => { await watch.request('write', { sid, data: d }); };
   const say = async (sid, text) => { await typeIn(sid, text); await sleep(400); await typeIn(sid, '\r'); };
 
-  // Вкладка Claude — как «+» → Claude: хуки, номер разговора, --name ставит программа.
+  // A Claude tab, like "+" then Claude: the app sets the hooks, the conversation id and --name.
   const r = await terminals.openFromPlugin(pA, { kind: 'claude' }, { core: true });
   const H = r && r.session && r.session.sid;
   if (!ok(!!H, `открыта вкладка Claude ${H || JSON.stringify(r)}`)) return;
@@ -228,7 +228,7 @@ async function run() {
   await firstTurn('Ответь одним словом: привет');
   await sleep(1500);
   info(`H: экран после первого хода:\n${tail(await screen(H), 8)}`);
-  /** Прогрев выключен и его ход не идёт. */
+  /** The warm-up is off and none of its turns is running. */
   const quiet = async () => {
     await warm(H, false);
     await waitFor(() => cnt(H, ENDH) + cnt(H, LONG) >= cnt(H, SENT), 60000, 500);
@@ -236,7 +236,7 @@ async function run() {
     await sleep(1500);
   };
 
-  // Случай 1: пустое поле. Прогрев включён пунктом меню вкладки.
+  // Case 1: an empty box. The warm-up is turned on by the tab menu item.
   const it = await menuPick(w, H, 'warm');
   const wi = it.find((x) => x.id === 'warm');
   ok(!!wi && /Прогрев кеша: включить/.test(wi.text), `H: в меню вкладки Claude пункт «${wi ? wi.text : 'нет'}»`);
@@ -245,7 +245,7 @@ async function run() {
   const stateAtH = (await one(H)).stateAt;
   await snap(H, '1-empty-start', 'случай 1, пустое поле, прогрев только что включён');
   const twoEnds = await waitFor(() => cnt(H, ENDH) >= 2, REAL ? 200000 : 60000, 500);
-  // Хук Stop приходит раньше, чем claude дорисует поле (у подставного — через 150 мс; прогон gate mwlatcut снял экран без поля).
+  // The Stop hook arrives before claude has drawn the box (for the fake one, after 150 ms; a gate run, mwlatcut, captured a screen without the box).
   await waitFor(async () => boxOn(await screen(H)), 10000, 250);
   const s1 =await snap(H, '1-empty-after', 'случай 1, после двух ходов прогрева');
   const sent1 = cnt(H, SENT), end1 = cnt(H, ENDH), long1 = cnt(H, LONG);
@@ -262,11 +262,11 @@ async function run() {
     if (left) { info(`H: перед случаем ${no} в поле «${left.slice(0, 60)}» — Ctrl+C`); await typeIn(H, '\x03'); await sleep(1500); await waitFor(async () => (await one(H))?.state === 'done', 60000, 500); }
     return ok(fieldText(await screen(H)) === '', `H: перед случаем ${no} поле ввода пустое («${fieldText(await screen(H))}»)`);
   };
-  /** Отрицательный случай: подготовка при выключенном прогреве, потом прогрев включён WAIT_NEG мс — ушло 0? */
+  /** A negative case: preparation with the warm-up off, then the warm-up is on for WAIT_NEG ms - did 0 go out? */
   const negative = async (no, name, mode, setup, cleanup) => {
     await quiet();
-    // Настоящий claude после Esc в поиске Ctrl+R оставляет найденную строку в поле (прогон real-old 1): /model дописался бы к ней.
-    // Ctrl+C — только при тексте в поле: на пустом поле второе нажатие закрыло бы claude.
+    // After Esc in a Ctrl+R search the real claude leaves the found line in the box (run real-old 1): /model would be appended to it.
+    // Ctrl+C only when the box holds text: on an empty box the second press would close claude.
     await ensureEmpty(no);
     await setup();
     await sleep(1500);
@@ -279,7 +279,7 @@ async function run() {
     const n = cnt(H, SENT) - n0;
     const why = [...new Set(skips(H, from))];
     const held = why.length ? `журнал демона: «прогрев пропущен — ${why.join('»; «')}»` : `пропуска в журнале нет; state в начале ${a.s.state}, в конце ${b.s.state}`;
-    // Куда попал первый текст прогрева (подставной пишет режим) — для настоящего видно по снимку экрана.
+    // Where the first warm-up text landed (the fake one writes the mode); for the real one it is visible in the screen snapshot.
     const got = flog().slice(f0).filter((x) => /^(GOT|KEY|LINE) /.test(x)).map((x) => x.replace(`${conv} `, '').slice(0, 120));
     const where = REAL ? `на экране строк прогрева ${onScr(a.text)} → ${onScr(b.text)}` : `подставной получил: ${got.slice(0, 4).join(' | ') || 'ничего'}`;
     const good = ok(n === 0 && onScr(b.text) <= onScr(a.text) && !got.some((x) => x.startsWith(`GOT ${mode}`)), `случай ${no} (${name}): прогревов ушло ${n}; ${where}; ${held}; state ${a.s.state}/${b.s.state}`);
@@ -312,10 +312,10 @@ async function run() {
   await negative('4c-search', 'открыт поиск по истории Ctrl+R', 'search', async () => { await typeIn(H, '\x12'); await sleep(1500); }, escBack);
   await negative('4a-model', 'открыт выбор /model', 'model', async () => { await say(H, '/model'); await sleep(1500); }, escBack);
   await negative('4b-rewind', 'открыт выбор отката /rewind', 'rewind', async () => { await say(H, '/rewind'); await sleep(2000); }, escBack);
-  // Случай 4d (как t2030 4d-adddir): окно /add-dir со своим полем пути в рамке «╭ │ ╰» — текст прогрева ушёл бы в путь, Enter — «добавить папку».
+  // Case 4d (like t2030 4d-adddir): the /add-dir window with its own path field in a box frame - the warm-up text would go into the path, and Enter would add the folder.
   await negative('4d-adddir', 'открыто окно /add-dir с полем пути', 'adddir', async () => { await say(H, '/add-dir'); await sleep(2000); }, escBack);
 
-  // Случай 6: выбор закрыт, снова пустое поле — пропущенный прогрев идёт снова.
+  // Case 6: the picker is closed, an empty box again - the skipped warm-up goes again.
   await quiet();
   const ok6box = (await ensureEmpty('6')) && boxOn(await screen(H));
   const n6 = cnt(H, SENT), e6 = cnt(H, ENDH), f6 = flog().length, t6 = Date.now();

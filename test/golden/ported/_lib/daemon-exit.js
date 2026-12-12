@@ -1,28 +1,28 @@
-// t312: остановить демон проверки и дождаться его выхода.
-// Демон отвечает на shutdown до taskkill своих терминалов; проверка, вышедшая раньше него, оставляет гейту процессы (t309, t175).
-// stop(d, say, opts): под Electron сначала закрыть окна (t319), потом shutdown, ждать выхода демона по PID до 11 с,
-//   не вышел — taskkill /PID … /T /F; строка в итог.
-//   d — клиент демона (client.connect), say — массив lines или функция записи строки.
-//   opts.keepWindows — не закрывать окна (если они нужны после stop). Таких проверок на 07.10 нет.
-//   Причина закрытия окон: окно программы, увидев обрыв канала, через 0,5 с запускает нового демона — он остаётся гейту.
-// Возвращает true, если демон вышел сам.
-// guard(resultFile, lines) — защита от кода 0 без итога (t187, t193): цикл событий опустел, а итога нет —
-//   записать «ИТОГ: НЕТ» с шагом, на котором встала проверка, и выйти с кодом 1.
-// В проверке:
+// t312: stop the check's daemon and wait until it has exited.
+// The daemon answers shutdown before it taskkills its terminals; a check that exits earlier leaves processes behind for the gate (t309, t175).
+// stop(d, say, opts): under Electron close the windows first (t319), then shutdown, wait for the daemon to exit by PID for up to 11 s,
+//   if it did not exit - taskkill /PID … /T /F; a line goes into the result.
+//   d is the daemon client (client.connect), say is a lines array or a function that records a line.
+//   opts.keepWindows - do not close the windows (if they are needed after stop). No check uses it as of 07.10.
+//   Why the windows are closed: the app window, seeing the channel drop, starts a new daemon after 0.5 s - and it stays behind for the gate.
+// Returns true if the daemon exited by itself.
+// guard(resultFile, lines) - protection from exit code 0 without a result (t187, t193): the event loop emptied and there is no result -
+//   write the Russian "result: NO" line with the step the check stopped at, and exit with code 1.
+// In a check:
 //   const daemonExit = require(path.join(__dirname, '..', '_lib', 'daemon-exit.js'));
 //   await daemonExit.stop(d, lines);
-//   daemonExit.guard(RESULT, lines);   // в конце файла
-// T312_WAIT_MS — срок ожидания в мс (красный способ: проба spikes\t312-checks\ с демоном, который не выходит).
+//   daemonExit.guard(RESULT, lines);   // at the end of the file
+// T312_WAIT_MS - the wait limit in ms (the red way: the spikes\t312-checks\ probe with a daemon that does not exit).
 const { execFileSync } = require('child_process');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
-/** Окна Electron закрыть до shutdown. Без Electron — ничего. */
+/** Close the Electron windows before shutdown. Without Electron, nothing. */
 function destroyWindows() {
   if (!process.versions.electron) return 0;
   let n = 0;
-  // Без своего обработчика Electron выходит с кодом 0, когда закрылось последнее окно, — проверка не успеет записать итог.
+  // Without its own handler Electron exits with code 0 when the last window closes, and the check cannot write its result.
   try { require('electron').app.on('window-all-closed', () => {}); } catch {}
   try { for (const w of require('electron').BrowserWindow.getAllWindows()) { try { w.destroy(); n++; } catch {} } } catch {}
   return n;

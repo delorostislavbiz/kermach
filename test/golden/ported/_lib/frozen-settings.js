@@ -1,23 +1,23 @@
-// t2017: подставной ctx.settings для проб плагинов с теми же свойствами, что у программы (src/main/settings.js + plugin-bridge.js).
-// Зачем: пробы давали плагину get: () => bag — сам мешок пробы, изменяемый. Плагин, который пишет в ответ get, в такой пробе
-// «записывал» настройки без set и проба оставалась зелёной; в программе ответ get заморожен (t1991) и такая запись пропадает.
+// t2017: a stand-in ctx.settings for plugin probes, with the same properties as the app (src/main/settings.js + plugin-bridge.js).
+// Why: the probes gave the plugin get: () => bag - the probe's own mutable bag. A plugin that writes into the get result
+// "saved" settings without set and the probe stayed green; in the app the get result is frozen (t1991) and such a write is lost.
 //
-// Перевод пробы — одна строка, хранилище пробы прежнее:
-//   было:  settings: { get: () => bag, set: (v) => { bag = v; } },
-//   стало: settings: require('../_lib/frozen-settings.js')(() => bag, (v) => { bag = v; }),
+// Converting a probe takes one line, the probe's storage stays as it was:
+//   was:  settings: { get: () => bag, set: (v) => { bag = v; } },
+//   now:  settings: require('../_lib/frozen-settings.js')(() => bag, (v) => { bag = v; }),
 //
-// Свойства (как в программе):
-// - get: глубоко замороженная копия мешка, одна и та же до следующей перемены мешка (settings.js pluginSettingsOf, t1991).
-//   Мешка нет — новый пустой {} на каждый вызов (plugin-bridge.js: `return s ? s : {}`).
-// - set(v): в хранилище пробы уходит JSON-копия v, а не сам объект плагина (settings.js кладёт в cur новый объект).
-//   Ответ — изменяемая копия мешка после записи (мост: settings.set(...).pluginSettings[id] — копия get()).
-//   Признак отказа refused (t1989, неперечисляемый) переносится из ответа сеттера пробы в ответ.
-// - Перемена мешка мимо set (проба правит свой мешок на месте или присваивает новый) видна плагину при следующем get —
-//   как запись другим писателем в программе. Поэтому сверка с прошлой копией — по тексту JSON, а не по ссылке.
-//   Для пробы это дёшево (мешки маленькие); в программе этого не нужно: там мешок меняет только set.
+// Properties (as in the app):
+// - get: a deeply frozen copy of the bag, the same one until the bag changes (settings.js pluginSettingsOf, t1991).
+//   No bag - a new empty {} on every call (plugin-bridge.js: `return s ? s : {}`).
+// - set(v): the probe's storage gets a JSON copy of v, not the plugin's own object (settings.js puts a new object into cur).
+//   The result is a mutable copy of the bag after the write (bridge: settings.set(...).pluginSettings[id] is a copy of get()).
+//   The refused flag (t1989, non-enumerable) is carried from the probe setter's result into the result.
+// - A change of the bag that bypasses set (the probe edits its bag in place or assigns a new one) is visible to the plugin at the next get -
+//   like a write by another writer in the app. So the comparison with the previous copy is by JSON text, not by reference.
+//   This is cheap for a probe (the bags are small); the app does not need it: there only set changes the bag.
 'use strict';
 
-/** Глубокая заморозка — как deepFreeze в src/main/settings.js. @param {any} v */
+/** Deep freeze, like deepFreeze in src/main/settings.js. @param {any} v */
 const deepFreeze = (v) => {
   if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); for (const k of Object.keys(v)) deepFreeze(v[k]); }
   return v;
@@ -25,8 +25,8 @@ const deepFreeze = (v) => {
 const copy = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
 
 /**
- * @param {() => any} getter мешок пробы сейчас
- * @param {(v: any) => any} [setter] запись мешка пробой; ответ с неперечисляемым refused — отказ записи
+ * @param {() => any} getter the probe's bag right now
+ * @param {(v: any) => any} [setter] the probe's write of the bag; a result with a non-enumerable refused means the write was refused
  * @returns {{ get: () => any, set: (v: any) => any }}
  */
 module.exports = function frozenSettings(getter, setter) {
