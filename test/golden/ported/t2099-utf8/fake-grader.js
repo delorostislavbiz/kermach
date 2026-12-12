@@ -1,5 +1,5 @@
-// Подставной claude -p для пробы t2099: ответ с кириллицей, разрезанный посреди буквы двумя записями с паузой.
-// T2099_MODE=ok — stdout: JSON claude с вердиктом и замечаниями 300 КБ; fail — stdout пуст, stderr с «ж…» и код 1.
+// A stand-in claude -p for probe t2099: an answer with Cyrillic, cut in the middle of a letter by two writes with a pause.
+// T2099_MODE=ok - stdout: claude JSON with a verdict and 300 KB of remarks; fail - stdout is empty, stderr holds Cyrillic letters and the exit code is 1.
 const BIG = ('Съешь ещё этих мягких французских булок, да выпей же чаю. ║═╗ ').repeat(3000).slice(0, 150000);
 function cutMid(buf, at) {
   let i = at;

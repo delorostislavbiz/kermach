@@ -1,7 +1,7 @@
-// t2059 (d865): настоящие keepCursor, keepCursorNow, keepBottom, rowCells из src/daemon/daemon.js (вырезаны из файла, как в t1181-resize/replay.js)
-// на @xterm/headless. Сбой внутри keepCursorNow — до смены размера (to() бросает) и после неё (resize бросает) — не замораживает копию экрана:
-// следующая запись разбирается, её колбэк вызывается; размер меняется ровно один раз.
-// Переменные: T2059_SRC — папка src, T2059_OUT — файл итога (по умолчанию cursor-result.txt рядом).
+// t2059 (d865): the real keepCursor, keepCursorNow, keepBottom, rowCells from the legacy daemon (test/fixtures/legacy-daemon; cut out of the file, as in t1181-resize/replay.js)
+// on @xterm/headless. A failure inside keepCursorNow - before the size change (to() throws) and after it (resize throws) - does not freeze the screen copy:
+// the next write is processed, its callback is called; the size changes exactly once.
+// Variables: T2059_SRC is the src folder, T2059_OUT is the result file (by default cursor-result.txt nearby).
 'use strict';
 const fs = require('fs'), path = require('path');
 const src = path.resolve(process.cwd(), process.env.T2059_SRC || path.join(__dirname, '../../../..'));
@@ -47,7 +47,7 @@ const row = (t, y) => t.buffer.active.getLine(y).translateToString(true);
     t.dispose();
   }
   ok(logged.length === 2, `строк в журнал демона о сбое: ${logged.length} (${logged.map((m) => `«${m}»`).join(' ')})`);
-  // Обычный путь без сбоя — как раньше.
+  // The normal path without a failure - as before.
   const t = new Terminal({ cols: 40, rows: 10, allowProposedApi: true });
   t.write('обычно');
   await sleep(50);

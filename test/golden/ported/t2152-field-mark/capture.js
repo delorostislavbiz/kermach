@@ -1,5 +1,5 @@
-// t2152: экраны настоящего claude в C:/kermach-check без единого запроса: набор, Ctrl+R, меню, прошлая команда. Enter жмётся только на местных командах,
-// в самих меню — Esc. Снимки — screens/<имя>.txt и .ansi.txt. Запуск: node capture.js
+// t2152: screens of the real claude in C:/kermach-check without a single request: typing, Ctrl+R, menus, a previous command. Enter is pressed only on local commands,
+// in the menus themselves - Esc. The snapshots are screens/<name>.txt and .ansi.txt. Run: node capture.js
 const fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
 const { execFileSync } = require('child_process');
 const M = path.join(__dirname, '..', '..', '..', '..', 'node_modules');
@@ -40,7 +40,7 @@ setTimeout(() => { log('срок 120 с'); done(); }, 120000);
   await key('\x12'); shot('3-search');
   await key('zzqqнетслова'); shot('3b-search-none');
   await key('\x1b'); await key('\x03'); shot('3c-closed');
-  // Меню — только если поле чистое: иначе Enter отправил бы старую строку запросом (d1006).
+  // A menu only if the box is clean: otherwise Enter would send the old line as a request (d1006).
   for (const [cmd, n] of [['/model', '4-model'], ['/rewind', '5-rewind'], ['/add-dir', '6-adddir']]) {
     await key(cmd, 1200);
     const row = text().split('\n').filter((r) => /^[>❯]/.test(r)).pop() || '';
