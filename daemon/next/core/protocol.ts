@@ -12,10 +12,6 @@ export const TabState = Schema.Literals(['', 'working', 'done', 'waiting', 'erro
 
 const Bag = Schema.Record(Schema.String, Schema.Unknown);
 
-/**
- * The description of a tab as the client sees it (Session.info). The client may send any value for title, color, icon and project —
- * the daemon does not convert them (a number stays a number).
- */
 /** The description of a tab (`Tab.desc`): what outlives the window and is written to sessions.json. */
 const descFields = {
   sid: Schema.String,
@@ -69,6 +65,10 @@ export function sessionsFile(
   return { doc: legacy, defect: String(r.failure).split(/\s+/).join(' ').slice(0, 300) };
 }
 
+/**
+ * The description of a tab as the client sees it (Session.info). The client may send any value for title, color, icon and project —
+ * the daemon does not convert them (a number stays a number).
+ */
 export const SessionInfo = Schema.Struct({
   ...descFields,
   /** 0 — the tab is asleep: there is no process. */

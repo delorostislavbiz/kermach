@@ -59,6 +59,21 @@ const fail = (c: Conn, id: unknown, error: string): void => {
   if (id !== undefined) send(c, { id, ok: false, error });
 };
 
+/** The timer of a tab whose number of the process did not come: the limit of the wait for its exit (D-003). */
+const NO_EXIT = 'no-exit';
+/** The same limit as the wait for the number plus the check that the number is the tab's own (own-root.js). */
+export const NO_EXIT_MS = ownRoot.PID_WAIT_MS + ownRoot.QUERY_MS;
+/** The timer of a tab closed by the command `kill`: the limit of the wait for its exit (D-006). */
+const CLOSED = 'closed';
+/** D-010 (docs/answers-03-r26.md §3): the inbox is longer than this — the daemon falls behind; one journal line a minute. */
+export const INBOX_WARN = 1000;
+export const INBOX_WARN_EVERY_MS = 60000;
+/**
+ * The worst a tab may need to die: the wait for the number of its root, the check that the number is its own
+ * (t141), the kill of the tree, and a second on top. The stop of the daemon waits that long for every tab too.
+ */
+export const CLOSED_MS = ownRoot.PID_WAIT_MS + ownRoot.QUERY_MS + TREE_KILL_MS + 1000;
+
 /**
  * The daemon program. Everything it needs from outside comes as a service; `DaemonLive` (main.ts) gives the real
  * ones, `DaemonTest` (test/domain/harness.ts) the test ones. It ends when the daemon has stopped; leaving the process
@@ -68,21 +83,6 @@ const fail = (c: Conn, id: unknown, error: string): void => {
  * pipe, and only then everything that writes to disk (the previous sessions, the key, the hook settings) — a second
  * daemon leaves before it touches the files of the working one.
  */
-/** The timer of a tab whose number of the process did not come: the limit of the wait for its exit (D-003). */
-const NO_EXIT = 'no-exit';
-/** The same limit as the wait for the number plus the check that the number is the tab's own (own-root.js). */
-export const NO_EXIT_MS = ownRoot.PID_WAIT_MS + ownRoot.QUERY_MS;
-/** The timer of a tab closed by the command `kill`: the limit of the wait for its exit (D-006). */
-const CLOSED = 'closed';
-/**
- * The worst a tab may need to die: the wait for the number of its root, the check that the number is its own
- * (t141), the kill of the tree, and a second on top. The stop of the daemon waits that long for every tab too.
- */
-/** D-010 (docs/answers-03-r26.md §3): the inbox is longer than this — the daemon falls behind; one journal line a minute. */
-export const INBOX_WARN = 1000;
-export const INBOX_WARN_EVERY_MS = 60000;
-export const CLOSED_MS = ownRoot.PID_WAIT_MS + ownRoot.QUERY_MS + TREE_KILL_MS + 1000;
-
 export const daemon = Effect.gen(function* () {
   const { log } = yield* Log;
   const host = yield* Host;
@@ -232,8 +232,8 @@ export const daemon = Effect.gen(function* () {
   // Journal only: so that a day of the soak shows whether the retry was ever needed.
   if (wrote.tries > 1) log(`ключ канала записан с ${wrote.tries}-й попытки (${wrote.code})`);
   log(`слушаю ${host.pipeName}, версия договора ${PROTOCOL_VERSION}; ${host.about}`);
-  // Only the daemon that took the pipe writes the settings file — a surplus daemon leaves earlier and does not touch the file of the working one.
   for (const file of host.missingScripts()) log(`нет файла ${file} — хуки с ним не заработают`);
+  // Only the daemon that took the pipe writes the settings file — a surplus daemon leaves earlier and does not touch the file of the working one.
   /** The path for claude --settings and the -c flags of the Codex hook (t777); given to clients in the reply to hello. */
   const hooksSettings = hookPort ? hookFiles.writeHooksSettings(hookPort) : '';
   const codexHookArgs = hookPort ? hookFiles.makeCodexHookArgs() : [];
