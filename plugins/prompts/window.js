@@ -1,8 +1,8 @@
 // @ts-check
-// Плагин «Промпты» (t427), часть окна проекта: вкладка-страница «Что получит агент» — только просмотр, ничего не пишет.
-// Слева — кто: Claude, Codex и агенты Claude (все проекты и этот проект); справа — файлы инструкций, которые он прочтёт, по порядку, с текстом.
-// Файлы читает главная часть (main.js рядом, общий мост): окно знает только ключи агентов, путь показывает для сведения.
-// Включение и выключение на лету: функция остановки закрывает вкладку и убирает пункт «+».
+// The "Prompts" plugin (t427), the project window part: a page tab "What the agent will get", view only, writes nothing.
+// On the left is who: Claude, Codex and Claude agents (all projects and this project); on the right are the instruction files it will read, in order, with the text.
+// The main part (main.js next to it, the shared bridge) reads the files: the window knows only the agent keys and shows the path for information.
+// Turning on and off on the fly: the stop function closes the tab and removes the "+" item.
 (function () {
   const w = /** @type {any} */ (window);
   const COLOR = '#7FB2E5';
@@ -35,7 +35,7 @@
     /** @typedef {{ key: string, scope: string, name: string, path: string }} Item */
     /** @type {Item[]} */
     let items = [];
-    /** Что справа: claude, codex или agent:<ключ>. */
+    /** What is on the right: claude, codex or agent:<key>. */
     let sel = 'claude';
     let dead = false;
     /** @type {{ sid: string, pane: HTMLElement } | null} */
@@ -48,7 +48,7 @@
       right();
     }
 
-    /** Список слева: Claude, Codex, агенты по областям. */
+    /** The list on the left: Claude, Codex, and agents by scope. */
     function paintList() {
       if (!tab) return;
       const pane = /** @type {HTMLElement} */ (tab.pane.querySelector('.prl'));
@@ -66,7 +66,7 @@
 
     const typeName = (/** @type {string} */ t) => ({ user: T('tipVse', 'все проекты'), project: T('tipProekt', 'проект'), local: T('tipLokalno', 'только у вас') })[t] || t;
 
-    /** Правая часть: файлы выбранного по порядку; каждый раз читаются с диска заново. */
+    /** The right part: the selected one's files in order; they are read from disk anew every time. */
     async function right() {
       if (!tab) return;
       const r = /** @type {HTMLElement} */ (tab.pane.querySelector('.prr'));
@@ -90,7 +90,7 @@
         ${files.length ? files.map(one).join('') : `<div class="muted">${esc(T('nichego', 'Файлов инструкций нет.'))}</div>`}`;
     }
 
-    /** Текст отказа главной части: по коду — на языке окна, без кода — как пришёл. @param {any} r */
+    /** The main part's refusal text: by code in the window language, without a code as it came. @param {any} r */
     const why = (r) => {
       if (!r) return T('netOtveta', 'нет ответа');
       const m = /** @type {Record<string, () => string>} */ ({
@@ -107,14 +107,14 @@
       paintList();
     }
 
-    /** Показать выбранного; повторный щелчок перечитывает файлы. @param {string} k */
+    /** Show the selected one; a repeated click re-reads the files. @param {string} k */
     function pick(k) {
       sel = k;
       paint();
     }
 
-    // Открытая вкладка переживает перезапуск окна (t1103): место в полосе — в localStorage окна для проекта, как у левой панели.
-    // Закрыли руками — запись снимается; выключили плагин — остаётся, включат — вкладка вернётся.
+    // An open tab survives a window restart (t1103): its place in the strip is in the window's localStorage for the project, like the left panel.
+    // If closed by hand, the entry is removed; if the plugin is turned off, it stays, and when turned on the tab returns.
     const SAVE_KEY = `kermach.promptsTab:${host.project && host.project.path}`;
     /** @type {any} */
     let tabObj = null;
@@ -149,7 +149,7 @@
       addPage({ select: true });
     }
 
-    // Строка в левой панели (t1143) — как у «Истории» и «Роадмапа»: пользователь искал вход там, а не в «+».
+    // A row in the left panel (t1143), like "History" and "Roadmap": the user looked for the entry there, not in "+".
     /** @type {HTMLElement | null} */
     let row = null;
     if (host.side) {
@@ -174,10 +174,10 @@
     };
     addButtons();
     const offLang = I18n.onChange ? I18n.onChange(() => { addButtons(); if (tab) pages.setTab(tab.sid, { title: T('nazvanie', 'Промпты') }); paint(); }) : null;
-    // Вкладку перетащили — новое место запоминается.
+    // If the tab was dragged, the new place is remembered.
     host.onTerminals(() => { if (tabObj && tabObj.pos !== savedPos) save(); });
 
-    // Вкладка прошлого раза — на своё место, без перехвата активной вкладки.
+    // The tab from last time goes to its place, without taking over the active tab.
     /** @type {{ pos: number | null } | null} */
     let was = null;
     try { was = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch { was = null; }

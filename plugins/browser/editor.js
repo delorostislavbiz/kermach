@@ -1,42 +1,42 @@
 // @ts-check
-// Окно правки снимка страницы (t201): Область (обрезка рамкой), Стрелка, Номер, Размытие, Рамка (t1958), Отменить последнее, Отправить, Отмена.
-// Рамка — красная обводка места, снимок по ней не обрезается: это пометка, как стрелка, и Ctrl+Z убирает её так же.
-// Снимок приходит из главного процесса (plugins\browser\main.js, browser:edit-open) в полном размере, на экране — уменьшенный под окно.
-// Пометки хранятся в пикселях снимка: готовая PNG собирается в полном размере, а не со снимка экрана окна.
-// Размытие — мозаика: область уменьшается с усреднением и растягивается обратно без сглаживания. Вшито в пиксели, обратно не восстановить.
-// Цвет пометок — малиновый с образца пользователя (05.10): номер — малиновый кружок, белая цифра, тонкие белые кольца; хвост — клин к месту.
+// The screenshot editor window (t201): Area (crop by a frame), Arrow, Number, Blur, Frame (t1958), Undo last, Send, Cancel.
+// A frame is a red outline of a place; the screenshot is not cropped by it: it is a mark like the arrow, and Ctrl+Z removes it the same way.
+// The screenshot comes from the main process (plugins\browser\main.js, browser:edit-open) at full size; on screen it is scaled down to the window.
+// Marks are stored in screenshot pixels: the finished PNG is built at full size, not from a screenshot of the window.
+// Blur is a mosaic: the area is shrunk with averaging and stretched back without smoothing. It is baked into the pixels and cannot be undone afterwards.
+// The mark colour is the crimson from the user's sample (05.10): a number is a crimson circle with a white digit and thin white rings; the tail is a wedge pointing to the place.
 (function () {
   /** @type {{ open: () => Promise<any>, done: (png: Uint8Array) => Promise<any>, cancel: () => void }} */
   const api = /** @type {any} */ (window).shotEditor;
-  // I18n — renderer\i18n.js, его подключает editor.html (t299). Надписи полосы переводит он сам по data-i18n; здесь — только строка #hint.
+  // I18n is renderer\i18n.js, loaded by editor.html (t299). It translates the bar labels itself by data-i18n; here only the #hint line is handled.
   const I18n = /** @type {any} */ (window).I18n;
   const RED = '#C10040';
-  /** Мелочи — рамка меньше этого (в пикселях снимка, умноженных на масштаб экрана) считается случайным щелчком. */
+  /** Minimum size: a frame smaller than this (in screenshot pixels, times the screen scale) counts as an accidental click. */
   const MIN = 4;
-  // Окно в песочнице, process нет — система по navigator.platform, как MAC в renderer\terminal.js.
+  // The window is sandboxed and has no process, so the platform comes from navigator.platform, like MAC in renderer\terminal.js.
   const MAC = /Mac/.test(navigator.platform);
-  /** Поле цветов окна схемы → переменная theme.css, которую берёт editor.html (t264). */
+  /** A window colour field of the scheme maps to the theme.css variable that editor.html uses (t264). */
   const LOOK_VARS = {
     bg: '--bg', text: '--text', title: '--title', line: '--line', hover: '--hover', accentBg: '--accent-bg', accent: '--accent', disabled: '--disabled',
     button: '--button', buttonFg: '--button-fg', accentHover: '--accent-hover', raised: '--raised', muted: '--muted', danger: '--danger', viewBack: '--view-back',
   };
 
   /**
-   * Схема плагина «Темы» (t264): plugins\browser\main.js кладёт settings.look() в ответ open() полем look — переменными на <html>, как renderer\theme.js.
-   * Нет look (Termius Dark без схемы) — переменных нет, окно в цветах theme.css и ui-kermach.css, как окно проекта (t695).
-   * Схему окно берёт один раз, при открытии: оно модальное и живёт, пока правят один снимок. Цвета пометок не меняются — они уходят в PNG.
+   * The scheme of the Themes plugin (t264): plugins\browser\main.js puts settings.look() into the open() answer as the look field, applied as variables on <html>, like renderer\theme.js.
+   * With no look (Termius Dark without a scheme) there are no variables and the window uses the colours of theme.css and ui-kermach.css, like the project window (t695).
+   * The window takes the scheme once, on opening: it is modal and lives while one screenshot is edited. The mark colours do not change, because they go into the PNG.
    * @param {any} look { id, kind, window }
    */
   function paintLook(look) {
-    // Тема интерфейса (main\ui-themes.js, t506): ui.css по data-ui. Нет look — Termius Dark без схемы, как renderer\theme.js (t695).
+    // The interface theme (main\ui-themes.js, t506): ui.css by data-ui. With no look it is Termius Dark without a scheme, like renderer\theme.js (t695).
     document.documentElement.dataset.ui = (look && look.ui) || 'termius';
     if (!look || !look.window) return;
     const st = document.documentElement.style;
     document.documentElement.dataset.mode = look.kind === 'light' ? 'light' : 'dark';
-    // Свои переменные новой темы — шрифты, радиусы.
+    // The new theme's own variables: fonts, radii.
     if (look.vars) for (const [k, v] of Object.entries(look.vars)) st.setProperty(k, String(v));
     for (const [k, v] of Object.entries(LOOK_VARS)) {
-      // Поля вокруг картинки нет в схеме — как поле ввода, так же, как renderer\theme.js.
+      // The scheme has no colour for the margin around the picture, so it uses the input field colour, as renderer\theme.js does.
       const val = look.window[k] || (k === 'viewBack' ? look.window.input : '');
       if (val) st.setProperty(v, val);
     }
@@ -45,8 +45,8 @@
 
   // --- editkey:begin
   /**
-   * Клавиша окна правки (t237): 'cancel' — Esc, 'send' — Enter без Ctrl, Cmd и Alt, 'undo' — Ctrl+Z, на Mac Cmd+Z; '' — не наша.
-   * Z — по месту клавиши (code): в русской раскладке key там «я». Обе ветки проверяет spikes\t222-mac\unit\browser-keys.js.
+   * A key of the editor window (t237): 'cancel' is Esc, 'send' is Enter without Ctrl, Cmd and Alt, 'undo' is Ctrl+Z (Cmd+Z on Mac); '' means not ours.
+   * Z is matched by key position (code): in the Russian layout the key there is a Cyrillic letter, not Z. Both branches are checked by spikes\t222-mac\unit\browser-keys.js.
    * @param {{ key: string, code: string, ctrlKey: boolean, metaKey: boolean, altKey: boolean, shiftKey: boolean }} e @param {boolean} mac
    */
   function editKey(e, mac) {
@@ -76,7 +76,7 @@
   /** @type {HTMLImageElement | null} */
   let img = null;
   let W = 0, H = 0;
-  /** Множитель толщины пометок: масштаб экрана, на котором снят снимок. На 150 % кружок крупнее в пикселях, а на глаз тот же. */
+  /** Mark thickness multiplier: the screen scale at which the screenshot was taken. At 150 % the circle is larger in pixels but looks the same. */
   let K = 1;
   /** @type {Op[]} */
   const ops = [];
@@ -84,10 +84,10 @@
   /** @type {{ x0: number, y0: number, x: number, y: number } | null} */
   let drag = null;
   let busy = false;
-  /** Снимок со всеми пометками, кроме области, в полном размере. */
+  /** The screenshot with all marks except the area, at full size. */
   const full = document.createElement('canvas');
 
-  // ——— рисование ———
+  // --- drawing ---
 
   /** @param {CanvasRenderingContext2D} c @param {number} x1 @param {number} y1 @param {number} x2 @param {number} y2 */
   function arrow(c, x1, y1, x2, y2) {
@@ -115,7 +115,7 @@
     c.restore();
   }
 
-  /** Радиус малинового кружка номера. */
+  /** Radius of the crimson number circle. */
   const radius = () => 15 * K;
 
   /** @param {CanvasRenderingContext2D} c @param {{ n: number, x: number, y: number, tx?: number, ty?: number }} o */
@@ -136,7 +136,7 @@
         c.fill();
       }
     }
-    // Кольца по образцу, снаружи внутрь: белое, тёмное, белое, потом малиновый кружок.
+    // Rings as in the sample, from outside in: white, dark, white, then the crimson circle.
     for (const [r, color] of /** @type {[number, string][]} */ ([[R + 4 * K, '#fff'], [R + 2.5 * K, '#111'], [R + 1.5 * K, '#fff'], [R, RED]])) {
       c.fillStyle = color;
       c.beginPath();
@@ -151,7 +151,7 @@
     c.restore();
   }
 
-  /** Мозаика: блок не меньше 10 точек экрана — мелкий и обычный текст под ним не читается. @param {CanvasRenderingContext2D} c @param {Rect} r */
+  /** Mosaic: a block of at least 10 screen dots, so small and normal text under it cannot be read. @param {CanvasRenderingContext2D} c @param {Rect} r */
   function blur(c, r) {
     const B = Math.max(8, Math.round(10 * K));
     const sw = Math.max(1, Math.round(r.w / B)), sh = Math.max(1, Math.round(r.h / B));
@@ -169,8 +169,8 @@
   }
 
   /**
-   * Рамка (t1958): сплошная малиновая обводка толщиной как у стрелки. Линия идёт внутри прямоугольника на полтолщины:
-   * рамка у самого края снимка (rectOf прижимает её к границе) не теряет половину линии за холстом.
+   * Frame (t1958): a solid crimson outline as thick as the arrow. The line runs half its thickness inside the rectangle,
+   * so a frame at the very edge of the screenshot (rectOf presses it to the border) does not lose half the line outside the canvas.
    * @param {CanvasRenderingContext2D} c @param {Rect} r
    */
   function outline(c, r) {
@@ -191,13 +191,13 @@
     else if (o.t === 'blur') blur(c, o.r);
   }
 
-  /** Область: последняя выбранная, иначе весь снимок. @returns {Rect} */
+  /** The area: the last one chosen, otherwise the whole screenshot. @returns {Rect} */
   function cropOf() {
     for (let i = ops.length - 1; i >= 0; i--) { const o = ops[i]; if (o.t === 'crop') return o.r; }
     return { x: 0, y: 0, w: W, h: H };
   }
 
-  /** Пересобрать снимок с пометками. Пометки ложатся по порядку: размытие поверх стрелки размывает и её. */
+  /** Rebuild the screenshot with the marks. Marks go on in order: a blur over an arrow blurs the arrow too. */
   function compose() {
     if (!img) return;
     full.width = W;
@@ -208,12 +208,12 @@
     undoBtn.disabled = ops.length === 0;
   }
 
-  // ——— показ ———
+  // --- display ---
 
   /**
-   * Полоса (t1958): с пятым инструментом подписи на немецком при ширине окна 640 (минимум в main.js) выталкивали «Отправить» за край.
-   * Не влезли — сначала значками «Отменить» и «Отмена» (класс tight), всё равно не влезли — все кнопки, кроме «Отправить» (narrow).
-   * Каждый раз начинаем с подписей: окно могли расширить.
+   * The bar (t1958): with the fifth tool, the German labels at a window width of 640 (the minimum in main.js) pushed "Send" off the edge.
+   * If it does not fit, first Undo and Cancel become icons (class tight); if it still does not fit, all buttons except Send become icons (narrow).
+   * Each time we start from the labels: the window may have been widened.
    */
   function fitBar() {
     bar.classList.remove('tight', 'narrow');
@@ -222,7 +222,7 @@
     if (over()) bar.classList.add('narrow');
   }
 
-  /** Размер на экране: снимок целиком в окне, не крупнее своих пикселей. */
+  /** Size on screen: the whole screenshot inside the window, no larger than its own pixels. */
   function layout() {
     fitBar();
     if (!img) return;
@@ -236,14 +236,14 @@
     paint();
   }
 
-  /** Прямоугольник по двум углам, целые пиксели, внутри снимка. @param {number} x0 @param {number} y0 @param {number} x1 @param {number} y1 @returns {Rect} */
+  /** A rectangle from two corners, whole pixels, inside the screenshot. @param {number} x0 @param {number} y0 @param {number} x1 @param {number} y1 @returns {Rect} */
   function rectOf(x0, y0, x1, y1) {
     const l = Math.max(0, Math.round(Math.min(x0, x1))), t = Math.max(0, Math.round(Math.min(y0, y1)));
     const r = Math.min(W, Math.round(Math.max(x0, x1))), b = Math.min(H, Math.round(Math.max(y0, y1)));
     return { x: l, y: t, w: Math.max(0, r - l), h: Math.max(0, b - t) };
   }
 
-  /** Пометка, которую сейчас тянут. @returns {Op | null} */
+  /** The mark being dragged right now. @returns {Op | null} */
   function draft() {
     if (!drag) return null;
     const { x0, y0, x, y } = drag;
@@ -262,7 +262,7 @@
     c.drawImage(full, 0, 0, view.width, view.height);
     c.setTransform(view.width / W, 0, 0, view.height / H, 0, 0);
     const d = draft();
-    // Стрелку, номер и рамку тянут сразу такими, какими они уйдут в PNG.
+    // An arrow, a number and a frame are drawn while dragging exactly as they will go into the PNG.
     if (d && (d.t === 'arrow' || d.t === 'num' || d.t === 'rect')) apply(c, d);
     if (d && d.t === 'blur') frame(c, d.r, RED);
     const crop = d && d.t === 'crop' ? d.r : cropOf();
@@ -276,7 +276,7 @@
     }
   }
 
-  /** Пунктирная рамка толщиной в одну точку экрана. @param {CanvasRenderingContext2D} c @param {Rect} r @param {string} color */
+  /** A dashed frame one screen dot thick. @param {CanvasRenderingContext2D} c @param {Rect} r @param {string} color */
   function frame(c, r, color) {
     const px = W / view.width;
     c.save();
@@ -287,7 +287,7 @@
     c.restore();
   }
 
-  // ——— мышь и клавиши ———
+  // --- mouse and keys ---
 
   /** @param {MouseEvent} e */
   function toImage(e) {
@@ -295,7 +295,7 @@
     return { x: Math.min(W, Math.max(0, (e.clientX - b.left) * W / b.width)), y: Math.min(H, Math.max(0, (e.clientY - b.top) * H / b.height)) };
   }
 
-  // Движение и отпускание слушает окно, а не холст: протянули за край снимка — рамка не обрывается, точка прижимается к краю.
+  // The window listens to move and release, not the canvas: dragging past the screenshot edge does not break the frame, and the point is pinned to the edge.
   view.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || !img || busy) return;
     e.preventDefault();
@@ -341,7 +341,7 @@
     api.cancel();
   }
 
-  /** Готовая PNG: снимок с пометками в полном размере, обрезанный по области. */
+  /** The finished PNG: the screenshot with marks at full size, cropped to the area. */
   async function send() {
     if (busy || !img) return;
     busy = true;

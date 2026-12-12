@@ -1,15 +1,15 @@
 // @ts-check
-// Встроенный плагин «Лимиты» (t44), главная часть на общем мосту плагинов (main\plugin-bridge.js, t256, t266): команда get —
-// оба файла лимитов одним ответом. stop() есть, поэтому переоткрытое окно получает main.js заново с диска.
-// Файлы пишут другие: claude-rate-limits.json — обёртка строки состояния Claude (daemon\claude-statusline.js, t42),
-// codex-rate-limits.json — опрос Codex в main.js (main\codex-limits.js, t43). Здесь только чтение, без записи.
-// Что показать и что считать старым — решает строка окна (window.js рядом): здесь данные как есть.
+// The built-in "Limits" plugin (t44), the main part on the shared plugin bridge (main\plugin-bridge.js, t256, t266): the get command
+// returns both limit files in one answer. It has stop(), so a reopened window gets main.js again from disk.
+// Others write the files: claude-rate-limits.json is the wrapper of the Claude status line (daemon\claude-statusline.js, t42),
+// codex-rate-limits.json is the Codex poll in main.js (main\codex-limits.js, t43). Here it is read-only, with no writing.
+// What to show and what to treat as old is decided by the window row (window.js next to it): here the data is as it is.
 const fs = require('fs');
 const path = require('path');
 const claudeLimits = require('../../main/claude-limits');
 const codexLimits = require('../../main/codex-limits');
 const agentLimits = require('../../main/agent-limits');
-/** Ключ «Кредиты API» (t1358, main\api-key.js); под проверкой без ядра — ключа нет. */
+/** The "API credits" key (t1358, main\api-key.js); under a check without the core there is no key. */
 const apiKey = (() => { try { return require('../../main/api-key'); } catch { return null; } })();
 const creditsKey = () => { try { return !!(apiKey && apiKey.info().has); } catch { return false; } };
 
@@ -18,9 +18,9 @@ const windowOf = (w) => (w && typeof w.used_percentage === 'number'
   ? { used_percentage: w.used_percentage, resets_at: typeof w.resets_at === 'number' ? w.resets_at : null } : null);
 
 /**
- * Файл лимитов Codex — той же формы, что отдаёт claude-limits.read. Не бросает: нет файла или он битый — status no_data.
- * Ошибка последнего опроса оставляет в файле прежние цифры и их ts (codex-limits.save) — они отдаются как есть.
- * Окна сверх 5 часов и недели (extra) не отдаются.
+ * The Codex limits file, of the same shape that claude-limits.read returns. It does not throw: a missing or corrupted file gives status no_data.
+ * An error of the last poll leaves the previous numbers and their ts in the file (codex-limits.save), and they are returned as they are.
+ * Windows beyond 5 hours and a week (extra) are not returned.
  * @param {string} dataDir
  */
 function readCodex(dataDir) {
@@ -37,16 +37,16 @@ function readCodex(dataDir) {
     rate_limits: five || week || month ? { ...(five && { five_hour: five }), ...(week && { seven_day: week }), ...(month && { month }) } : null };
 }
 
-/** Журнал расходов вкладок на кредитах (t1358): строка JSON на ход — { at, session, model, cost }; пишет обёртка daemon\credits-tab.js. */
+/** The journal of tab spending on credits (t1358): one JSON line per turn, { at, session, model, cost }; written by the wrapper daemon\credits-tab.js. */
 const CREDITS_JOURNAL = path.join('credits', 'journal.jsonl');
-/** Журнал больше — читаем только хвост: строка хода около 150 байт, хвоста хватит на десятки тысяч ходов. */
+/** If the journal is larger, we read only the tail: a turn line is about 150 bytes, and the tail holds tens of thousands of turns. */
 const CREDITS_TAIL = 4 * 1024 * 1024;
 
 /**
- * Расход на кредитах за текущий месяц по часам компьютера: сумма cost ходов журнала с at от первого числа. Это сумма из ответов Claude
- * (total_cost_usd), а не баланс Anthropic: баланс обычным ключом не узнать (ТЗ, «Неизвестно»). Не бросает: нет журнала — 0 ходов.
+ * Credit spending for the current month by the computer clock: the sum of cost of journal turns with at from the first of the month. It is a sum from Claude's answers
+ * (total_cost_usd), not the Anthropic balance: the balance cannot be learned with an ordinary key (the spec, "Unknown"). It does not throw: no journal means 0 turns.
  * @param {string} dataDir @param {number} [now]
- * @returns {{ month: number, turns: number, from: number, bad: number }} from — начало месяца, мс; bad — строк, которые не разобрать
+ * @returns {{ month: number, turns: number, from: number, bad: number }} from is the start of the month, ms; bad is the number of lines that cannot be parsed
  */
 function readCredits(dataDir, now = Date.now()) {
   const d = new Date(now);
@@ -62,7 +62,7 @@ function readCredits(dataDir, now = Date.now()) {
       const buf = Buffer.alloc(n);
       fs.readSync(fd, buf, 0, n, size - n);
       text = buf.toString('utf8');
-      // Хвост начался посреди строки — первую отбрасываем.
+      // The tail started in the middle of a line, so we drop the first one.
       if (n < size) text = text.slice(text.indexOf('\n') + 1);
     } finally { fs.closeSync(fd); }
   } catch { return out; }
@@ -83,7 +83,7 @@ function readCredits(dataDir, now = Date.now()) {
 }
 
 /**
- * Остаток ближайшего начисления (t1521) по расчёту плагина «Кредиты»: { nearest: { left, amount, expires, days } } или пусто.
+ * The remainder of the nearest grant (t1521) by the "Credits" plugin's calculation: { nearest: { left, amount, expires, days } } or empty.
  * @param {string} dataDir @param {number} [now]
  */
 function grantLeft(dataDir, now = Date.now()) {
@@ -94,9 +94,9 @@ function grantLeft(dataDir, now = Date.now()) {
 }
 
 /**
- * Лимиты агентов с живой вкладкой в проекте (t1734): { grok: { label, status, reason, message, ts, rate_limits } }.
- * Нет файла (ещё не опрошен), не установлен, нет входа — агента в ответе нет. Не бросает: список вкладок не получен — пусто.
- * @param {any} c ctx моста @param {string} dataDir
+ * The limits of agents with a live tab in the project (t1734): { grok: { label, status, reason, message, ts, rate_limits } }.
+ * If there is no file (not polled yet), it is not installed, or there is no login, the agent is absent from the answer. It does not throw: if the tab list was not obtained, the result is empty.
+ * @param {any} c the bridge ctx @param {string} dataDir
  */
 async function agentsOf(c, dataDir) {
   /** @type {Record<string, any>} */
@@ -116,24 +116,24 @@ async function agentsOf(c, dataDir) {
 }
 
 /**
- * Фабрика моста: экземпляр на окно проекта. ctx.dataDir — <данные>\plugins-data\limits (plugin-bridge.js), а файлы лимитов
- * лежат в самой папке данных — на два уровня выше.
+ * The bridge factory: one instance per project window. ctx.dataDir is <data>\plugins-data\limits (plugin-bridge.js), while the limit files
+ * are in the data folder itself, two levels up.
  * @param {{ dataDir: string }} ctx
  */
 function make(ctx) {
   const dataDir = path.resolve(ctx.dataDir, '..', '..');
-  // t1727: «продолжай» после сброса лимита. Проверки зовут фабрику с одной папкой данных: без вкладок и настроек модуль не нужен.
+  // t1727: "continue" after a limit reset. The checks call the factory with only a data folder: without tabs and settings the module is not needed.
   const c = /** @type {any} */ (ctx);
   const cont = c.settings && c.terminals && c.project ? require('./continue')(c) : null;
-  // credits (t1358) — только при сохранённом ключе «Кредиты API»: без ключа строки расхода нет.
-  // t1521: остаток ближайшего начисления — тот же расчёт, что у панели «Кредиты» (credits\main.js, balanceNow); require ленивый: плагина может не быть.
+  // credits (t1358) appear only with a saved "API credits" key: without a key there is no spending row.
+  // t1521: the remainder of the nearest grant is the same calculation as the "Credits" panel's (credits\main.js, balanceNow); the require is lazy, since the plugin may be absent.
   const base = () => ({ claude: claudeLimits.read(dataDir), codex: readCodex(dataDir), now: Date.now(), ...(creditsKey() ? { credits: { ...readCredits(dataDir), ...grantLeft(dataDir) } } : {}), ...(cont ? { continue: cont.view() } : {}) });
   return {
     /** @param {string} cmd @param {any[]} args */
     handle(cmd, ...args) {
-      // t1734: лимиты других агентов (main\agent-limits) — только у тех, чья живая вкладка есть в проекте. Без ctx.terminals
-      // (проверки с одной папкой данных) поля agents нет: ответ прежний, синхронный.
-      // t1880: список вкладок для своих настроек — свежий на каждый запрос окна, проход его обновляет только при включённой настройке.
+      // t1734: the limits of other agents (main\agent-limits) only for those whose live tab is in the project. Without ctx.terminals
+      // (checks with only a data folder) there is no agents field: the answer is the previous, synchronous one.
+      // t1880: the tab list for the own settings is fresh on every window request, and a pass refreshes it only with the setting on.
       if (cmd === 'get' && typeof c.terminals === 'function') return Promise.all([agentsOf(c, dataDir), cont ? cont.refresh() : null]).then(([agents]) => ({ ...base(), agents }));
       if (cmd === 'get') return base();
       if (cont && cmd === 'continueSet') return cont.set(args[0]);

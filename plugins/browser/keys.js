@@ -1,7 +1,7 @@
 // @ts-check
-// Клавиши вкладок из страницы сайта (t131, t237): чистая функция от нажатия и системы, обе ветки проверяет на Windows
-// spikes\t222-mac\unit\browser-keys.js. Набор — как Keys.tab в src\renderer\keys.js: Windows — Ctrl+Tab, Ctrl+PgUp / PgDn;
-// Mac — то же плюс Cmd+Shift+[ / ] к соседней вкладке, как в Safari. Скобки — по code: не зависит от раскладки.
+// Tab keys from a site page (t131, t237): a pure function of the key press and the platform; both branches are checked on
+// Windows by spikes\t222-mac\unit\browser-keys.js. The set matches Keys.tab in src\renderer\keys.js: Windows has Ctrl+Tab,
+// Ctrl+PgUp / PgDn; Mac has the same plus Cmd+Shift+[ / ] to the neighbouring tab, as in Safari. Brackets are matched by code, so the layout does not matter.
 
 /**
  * @param {Pick<import('electron').Input, 'type' | 'key' | 'code' | 'control' | 'meta' | 'alt' | 'shift'>} i
@@ -10,7 +10,7 @@
  */
 function tabKeyOf(i, mac) {
   if (i.type !== 'keyDown' || i.alt) return '';
-  // Ctrl+Shift+W (Mac — Cmd+Shift+W) — закрыть вкладку (t739, t1198), как в терминале: по code, не зависит от раскладки.
+  // Ctrl+Shift+W (Mac: Cmd+Shift+W) closes the tab (t739, t1198), as in the terminal; matched by code, so the layout does not matter.
   if (i.shift && i.code === 'KeyW' && (mac ? i.meta && !i.control : i.control && !i.meta)) return 'close';
   if (mac && i.meta && i.shift && !i.control) return i.code === 'BracketLeft' ? 'prev' : i.code === 'BracketRight' ? 'next' : '';
   if (!i.control || i.meta) return '';

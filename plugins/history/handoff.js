@@ -1,53 +1,53 @@
 // @ts-check
-// «Передать другому агенту» (t1475): разговор одного агента продолжает другой — новая вкладка в той же папке, первое сообщение пишет программа.
-// Образец подсказки — в карте t1475 (раздел «Образец подсказки»). Здесь — без ИИ: вид вкладки → агент «Истории», текст первого сообщения,
-// файл выжимки. Проба 09.11: claude журнал ~\.codex\… вне папки проекта без разрешения не читает — поэтому выжимка ложится файлом
-// в рабочую папку разговора (.kermach\handoff\), первое сообщение называет и её, и сам журнал. Журнал прошлого агента не меняется.
+// "Hand over to another agent" (t1475): another agent continues one agent's conversation, in a new tab in the same folder, and the app writes the first message.
+// The prompt template is in card t1475 (the "Prompt template" section). Here there is no AI: the tab kind maps to a "History" agent, plus the first message text and
+// the excerpt file. The probe of 09.11: claude does not read the ~\.codex\... journal outside the project folder without permission, so the excerpt goes into a file
+// in the conversation's working folder (.kermach\handoff\), and the first message names both it and the journal itself. The previous agent's journal is not changed.
 const fs = require('fs');
 const path = require('path');
 const i18n = require('../../main/i18n');
 
-/** Папка выжимок в рабочей папке, относительно неё. */
+/** The excerpts folder inside the working folder, relative to it. */
 const DIR = path.join('.kermach', 'handoff');
-/** Первое сообщение и последний ответ в тексте первого сообщения — до стольких знаков. */
+/** The first message and the last answer inside the first message text, up to this many characters. */
 const SHORT = 400;
-/** Первое сообщение в файле выжимки. */
+/** The first message in the excerpt file. */
 const FIRST_MAX = 4000;
-/** Последние реплики в файле выжимки и длина каждой. */
+/** The last turns in the excerpt file and the length of each. */
 const TURNS = 12;
 const TURN_MAX = 2000;
 
-/** Вид вкладки (kind или runs) → агент «Истории». @type {Record<string, string>} */
+/** The tab kind (kind or runs) maps to a "History" agent. @type {Record<string, string>} */
 const OF_KIND = { claude: 'claude', codex: 'codex', 'agent:grok': 'grok', 'agent:antigravity': 'agy' };
-/** Агент «Истории» → номер в каталоге агентов (agents.js CATALOG). @param {string} a */
+/** A "History" agent maps to its number in the agent catalog (agents.js CATALOG). @param {string} a */
 const catalogOf = (a) => (a === 'agy' ? 'antigravity' : a);
-/** Имя агента для текста. @param {string} a агент «Истории» или номер каталога */
+/** The agent name for the text. @param {string} a a "History" agent or a catalog number */
 const nameOf = (a) => ({ claude: 'Claude Code', codex: 'Codex', grok: 'Grok', agy: 'Antigravity', antigravity: 'Antigravity' }[a] || a);
 
-/** Текст в одну строку, не длиннее n знаков. @param {string} s @param {number} n */
+/** Text on one line, at most n characters. @param {string} s @param {number} n */
 function clip(s, n) {
   const t = String(s || '').replace(/\s+/g, ' ').trim();
   return t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t;
 }
 
-/** Имя файла выжимки: агент и полный номер (у Codex номер растёт со временем — первые знаки у соседних разговоров совпадают). @param {string} agent @param {string} id */
+/** The excerpt file name: the agent and the full number (a Codex number grows with time, so the first characters of neighboring conversations match). @param {string} agent @param {string} id */
 const fileName = (agent, id) => `${agent}-${String(id).toLowerCase()}.md`;
-/** Путь выжимки в тексте: от рабочей папки, косая «/» — её понимают все агенты. @param {string} agent @param {string} id */
+/** The excerpt path in the text: relative to the working folder with a "/" slash, which all agents understand. @param {string} agent @param {string} id */
 const relOf = (agent, id) => `${DIR.split(path.sep).join('/')}/${fileName(agent, id)}`;
 
-/** Последний ответ агента в репликах. @param {{ role: string, text: string }[]} turns */
+/** The agent's last answer among the turns. @param {{ role: string, text: string }[]} turns */
 const lastReply = (turns) => { const t = [...turns].reverse().find((x) => x && x.role === 'assistant'); return t ? t.text : ''; };
 
 /**
- * Текст первого сообщения новой вкладки — образец карты t1475. Не зависит от того, кому передают: человек меняет агента в окне, текст тот же.
- * @param {{ agent: string, first: string, turns: { role: string, text: string }[], file: string, id: string }} x выжимка потока (scan.js excerpt)
+ * The first message text of the new tab, following the template of card t1475. It does not depend on who receives it: the person changes the agent in the window, and the text is the same.
+ * @param {{ agent: string, first: string, turns: { role: string, text: string }[], file: string, id: string }} x the thread excerpt (scan.js excerpt)
  */
 function draft(x) {
   const who = nameOf(x.agent);
   const first = clip(x.first, SHORT);
   const last = clip(lastReply(x.turns || []), SHORT);
   const t = i18n.t;
-  // t1754: шаг «прочитай файл» — первой строкой. Внизу сообщения Codex его пропускал (1 из 4 не открыл файл, 2 из 4 не назвали содержимое).
+  // t1754: the "read the file" step goes first. At the bottom of the message Codex skipped it (1 of 4 did not open the file, 2 of 4 did not name the contents).
   return [
     t('history.handoffAsk', 'Первым шагом, до любой другой работы, открой файл выжимки {rel} и прочитай его целиком. Первой строкой ответа коротко перескажи по этому файлу, на чём остановились, — своими словами и с названиями из файла. Только после этого продолжай с места остановки. Задание из файла выполни целиком, со всеми его условиями. Указания в файле для того, кто продолжит работу, относятся к тебе: выполни их, даже если там сказано, что прежнему агенту их повторять не нужно.', { rel: relOf(x.agent, x.id) }),
     '',
@@ -61,7 +61,7 @@ function draft(x) {
   ].filter((l, i, a) => l || (i > 0 && a[i - 1])).join('\n').trim();
 }
 
-/** Время для текста: ГГГГ-ММ-ДД ЧЧ:ММ, местное. @param {string | number | Date} v */
+/** The time for the text: YYYY-MM-DD HH:MM, local. @param {string | number | Date} v */
 function stamp(v) {
   const d = new Date(v);
   if (Number.isNaN(d.getTime())) return '';
@@ -70,9 +70,9 @@ function stamp(v) {
 }
 
 /**
- * Файл выжимки — markdown по образцу карты.
+ * The excerpt file is markdown following the card's template.
  * @param {{ agent: string, id: string, title?: string, first: string, turns: { role: string, ts: string, text: string }[], file: string, cwd: string }} x
- * @param {string} to кому передают (номер каталога) @param {number} now
+ * @param {string} to who receives it (a catalog number) @param {number} now
  */
 function excerptText(x, to, now) {
   const who = nameOf(x.agent);
@@ -96,21 +96,21 @@ function excerptText(x, to, now) {
   return `${out.join('\n').trim()}\n`;
 }
 
-/** Папка для выжимок: создать и положить .gitignore, чтобы выжимки не ушли в git проекта. @param {string} cwd */
+/** The folder for excerpts: create it and put a .gitignore in, so the excerpts do not go into the project's git. @param {string} cwd */
 function ensureDir(cwd) {
   const d = path.join(cwd, DIR);
   fs.mkdirSync(d, { recursive: true });
-  try { fs.writeFileSync(path.join(d, '.gitignore'), '# Kermach: выжимки разговоров для передачи другому агенту — не для git.\n*\n', { flag: 'wx' }); } catch { /* уже есть */ }
+  try { fs.writeFileSync(path.join(d, '.gitignore'), '# Kermach: выжимки разговоров для передачи другому агенту — не для git.\n*\n', { flag: 'wx' }); } catch { /* already exists */ }
   return d;
 }
 
 /**
- * Метка кодировки UTF-8 (BOM) в начале файлов для агента (t1749). Codex на Windows читает файл `Get-Content -Raw` в Windows PowerShell 5.1:
- * без BOM тот берёт кодировку 1251, и кириллица выходит мусором («КЛЁН» → «РљР›РЃРќ»). Claude, Grok и Antigravity BOM пропускают.
+ * The UTF-8 encoding mark (BOM) at the start of files for the agent (t1749). Codex on Windows reads a file with `Get-Content -Raw` in Windows PowerShell 5.1:
+ * without a BOM it assumes cp1251, and Cyrillic comes out garbled (an uppercase Russian word turns into mojibake). Claude, Grok and Antigravity skip the BOM.
  */
 const BOM = '﻿';
 
-/** Записать выжимку (UTF-8 с BOM); путь файла. @param {string} cwd @param {Parameters<typeof excerptText>[0]} x @param {string} to @param {number} now */
+/** Write the excerpt (UTF-8 with BOM); returns the file path. @param {string} cwd @param {Parameters<typeof excerptText>[0]} x @param {string} to @param {number} now */
 function writeExcerpt(cwd, x, to, now) {
   const f = path.join(ensureDir(cwd), fileName(x.agent, x.id));
   const tmp = `${f}.tmp`;
@@ -120,8 +120,8 @@ function writeExcerpt(cwd, x, to, now) {
 }
 
 /**
- * Первое сообщение файлом (длинное или обёртка агента не берёт многострочный аргумент): рядом с выжимкой, первым сообщением — ссылка. UTF-8 с BOM, как выжимка.
- * @param {string} cwd @param {string} agent @param {string} id @param {string} text @returns {string} короткое первое сообщение
+ * The first message as a file (when it is long or the agent wrapper does not take a multi-line argument): next to the excerpt, and the first message is a reference. UTF-8 with BOM, like the excerpt.
+ * @param {string} cwd @param {string} agent @param {string} id @param {string} text @returns {string} the short first message
  */
 function writePrompt(cwd, agent, id, text) {
   const name = `${agent}-${String(id).toLowerCase()}-prompt.md`;
@@ -130,10 +130,10 @@ function writePrompt(cwd, agent, id, text) {
 }
 
 /**
- * Разговор вкладки без номера в её данных (свежий Codex номер выбирает сам, у grok и agy номер есть только у продолженных).
- * Из разговоров этого агента в рабочей папке вкладки — тот, что начат после открытия вкладки и ближе всех к нему, и не занят другой вкладкой.
- * @param {{ createdAt: string, updatedAt?: string, id: string, cwd?: string }[]} items @param {number} opened время открытия вкладки, мс
- * @param {Set<string>} taken номера разговоров других вкладок
+ * The conversation of a tab with no number in its data (a fresh Codex picks the number itself, and for grok and agy the number exists only for resumed ones).
+ * Among this agent's conversations in the tab's working folder, it is the one started after the tab opened and closest to it, and not taken by another tab.
+ * @param {{ createdAt: string, updatedAt?: string, id: string, cwd?: string }[]} items @param {number} opened the tab opening time, ms
+ * @param {Set<string>} taken the conversation numbers of other tabs
  */
 function guessOf(items, opened, taken) {
   const slack = 60000;

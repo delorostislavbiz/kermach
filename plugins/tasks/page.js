@@ -1,7 +1,7 @@
 // @ts-check
-// Окно «Дела» (t1159): левая колонка (виды, проекты Kermach, метки), список дел деревом любой глубины, быстрое добавление с плашками.
-// Данные — из главного процесса (plugins\tasks\app.js) через window.tasks; окно файлы не читает. Текст дел — только textContent/esc.
-// Иконки дел — общий набор renderer\icons.js; служебные (стрелки, входящие, повтор…) — здесь же, тем же рисунком, как в макете.
+// The "Tasks" window (t1159): a left column (views, Kermach projects, labels), a task list as a tree of any depth, and quick add with chips.
+// The data comes from the main process (plugins\tasks\app.js) through window.tasks; the window reads no files. Task text goes only through textContent/esc.
+// Task icons are the shared set renderer\icons.js; service ones (arrows, inbox, repeat...) are here too, with the same drawing as in the mockup.
 (function () {
   const w = /** @type {any} */ (window);
   const T = w.tasks;
@@ -10,26 +10,26 @@
   const t = (/** @type {string} */ k, /** @type {string} */ ru, /** @type {any} */ v) => I18n.t(`tasks.${k}`, ru, v);
   const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
   const esc = (/** @type {any} */ s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  // Служебные рисунки «Дел» — общий набор Icons.SVC (renderer\icons.js, t1672).
+  // The "Tasks" service drawings are the shared set Icons.SVC (renderer\icons.js, t1672).
   /** @type {Record<string, string>} */
   const SVC = /** @type {any} */ (window).Icons.SVC;
   const ico = (/** @type {string} */ n, s = 16, c = 'currentColor') => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="svc">${SVC[n] || ''}</svg>`;
-  /** Палитра дел (макет t1156): имя → #hex; #RRGGBB — как есть. */
+  /** The task palette (mockup t1156): a name maps to #hex; #RRGGBB goes as it is. */
   const PAL = /** @type {Record<string, string>} */ ({ red: '#E5484D', orange: '#EC7A30', amber: '#D99A1E', lime: '#86A92B', green: '#2FA86A', teal: '#14A39A',
     cyan: '#2B9FD9', blue: '#4C7DF0', indigo: '#7A6FF0', violet: '#A35BE0', pink: '#DB4B9C', gray: '#8B93A3' });
   const hex = (/** @type {string} */ c) => PAL[String(c || '').toLowerCase()] || (/^#[0-9a-f]{6}$/i.test(String(c || '')) ? String(c) : '');
-  /** Значок дела или проекта из общего набора; цвет — только #hex. */
+  /** A task or project icon from the shared set; the color is only #hex. */
   const art = (/** @type {string} */ name, /** @type {string} */ color, s = 14) => Icons.svg(name || 'folder', hex(color) || PAL.gray, s);
-  /** Значок проекта: его картинка, если есть (Icons.projectArt проверяет её isImage), иначе значок цветом проекта (t1678, d681). @param {any} p */
+  /** The project icon: its picture if there is one (Icons.projectArt checks it with isImage), otherwise an icon in the project color (t1678, d681). @param {any} p */
   const pArt = (p, s = 16) => (p.image ? Icons.projectArt({ icon: p.icon || 'folder', image: p.image }, hex(p.color) || PAL.gray, s) : art(p.icon, p.color, s));
   const list = (/** @type {string} */ v) => String(v || '').replace(/^\[|\]$/g, '').split(',').map((x) => x.trim()).filter(Boolean);
-  /** Новый дизайн (t2161): оформления Kermach и Termius Dark. В старых (Студія, Deck) окно прежнее. */
+  /** The new design (t2161): the Kermach and Termius Dark themes. In the old ones (Studia, Deck) the window is as before. */
   const nu = () => /^(kermach|termius)$/.test(document.documentElement.dataset.ui || '');
   const DD = ' <span class="dd">▾</span>';
 
   /** @type {any} */
   let data = { projects: [], pick: '', task: '', view: '', today: '', inbox: '', missed: [] };
-  /** Вид: project (path) | today | upcoming | all | label (name) | search. */
+  /** The view: project (path) | today | upcoming | all | label (name) | search. */
   let view = { name: 'project', path: '', label: '' };
   let query = '';
   let first = true;
@@ -39,20 +39,20 @@
   const dayOf = (/** @type {any} */ r) => String(r.head.due || '').slice(0, 10);
   const isToday = (/** @type {any} */ r) => open(r) && !!dayOf(r) && dayOf(r) <= data.today;
 
-  // ---- t1184: настройки вида (prefs.json), выбор нескольких дел, оверлеи. ----
+  // ---- t1184: view settings (prefs.json), selecting several tasks, overlays. ----
   const P = () => data.prefs || { sort: '', group: '', views: {}, fav: [], hide: [], nodate: false, badge: false };
-  /** t1185: дата в строке быстрого добавления не распознаётся один раз (крестик на плашке); сбрасывается при добавлении и пустой строке. */
+  /** t1185: a date in the quick-add line is not recognized once (the cross on the chip); it resets on adding and on an empty line. */
   let skipDate = false;
-  /** Ключ вида для настроек и избранного; совпадает с VIEWKEY в app.js. */
+  /** The view key for settings and favorites; it matches VIEWKEY in app.js. */
   const viewKey = () => (view.name === 'project' ? `project:${view.path}` : view.name === 'label' || view.name === 'filter' ? `${view.name}:${view.label}` : view.name);
   const SORT_NAMES = () => ({ manual: t('sManual', 'Вручную'), due: t('sDue', 'По сроку'), priority: t('sPriority', 'По приоритету'), name: t('sName', 'По названию'), project: t('sProject', 'По проекту'), created: t('sCreated', 'По дате создания') });
   const GROUP_NAMES = () => ({ none: t('gNone', 'Без групп'), day: t('gDay', 'По дням'), priority: t('gPriority', 'По приоритету'), project: t('gProject', 'По проекту') });
-  /** Сортировка вида: своя (own) или общая по умолчанию. */
+  /** The view's sorting: its own (own) or the shared default. */
   function sortOf(key = viewKey()) {
     const v = P().views[key];
     return v ? { sort: v.sort, group: v.group, own: true } : { sort: P().sort || '', group: P().group || '', own: false };
   }
-  /** Сравнение двух дел по выбранной сортировке; manual и пустая — как есть (в плоских видах — срок, потом приоритет). @param {string} sort @param {(x: any) => any} row @param {(x: any) => any} [proj] */
+  /** Comparing two tasks by the chosen sorting; manual and empty mean as they are (in flat views, due date, then priority). @param {string} sort @param {(x: any) => any} row @param {(x: any) => any} [proj] */
   function sorter(sort, row, proj) {
     const lang = I18n.lang() || 'ru';
     const due = (/** @type {any} */ a, /** @type {any} */ b) => String(row(a).head.due || '9').localeCompare(String(row(b).head.due || '9'));
@@ -60,27 +60,27 @@
     const nm = (/** @type {any} */ a, /** @type {any} */ b) => String(row(a).head.title || row(a).id).localeCompare(String(row(b).head.title || row(b).id), lang);
     if (sort === 'priority') return (/** @type {any} */ a, /** @type {any} */ b) => pr(a, b) || due(a, b);
     if (sort === 'name') return nm;
-    // t1294: created «ГГГГ-ММ-ДД ЧЧ:ММ» — новые сверху, без даты в конце.
+    // t1294: created "YYYY-MM-DD HH:MM", with new ones on top and those without a date at the end.
     if (sort === 'created') return (/** @type {any} */ a, /** @type {any} */ b) => String(row(b).head.created || '').localeCompare(String(row(a).head.created || '')) || due(a, b);
     if (sort === 'project' && proj) return (/** @type {any} */ a, /** @type {any} */ b) => String(proj(a).name).localeCompare(String(proj(b).name), lang) || due(a, b) || pr(a, b);
     return (/** @type {any} */ a, /** @type {any} */ b) => due(a, b) || pr(a, b);
   }
-  /** Заголовки групп на выбор: строка, проект → [ключ, HTML заголовка]. @type {Record<string, (r: any, p: any) => [string, string]>} */
+  /** The group headings to choose from: a row and a project map to [key, heading HTML]. @type {Record<string, (r: any, p: any) => [string, string]>} */
   const GROUPFN = {
     day: (r) => { const d = dayOf(r); return d ? [d, dayTitle(d)] : ['~', esc(t('noDate', 'Без срока'))]; },
     priority: (r) => { const n = /^[1-3]$/.test(r.head.priority) ? r.head.priority : '4'; return [`p${n}`, `P${n}`]; },
     project: (r, p) => [String(p.name).toLowerCase(), esc(p.name)],
   };
-  /** Выбранные дела: ключ «путь␟номер» в порядке выбора. @type {Set<string>} */
+  /** The selected tasks: the key "path␟number" in selection order. @type {Set<string>} */
   const sel = new Set();
   let lastSel = '';
   const SEP = '␟';
   const selKey = (/** @type {string} */ p, /** @type {string} */ id) => `${p}${SEP}${id}`;
   const selList = () => [...sel].map((k) => { const [p, id] = k.split(SEP); return { p, id }; });
-  /** Дело в окне закрыто/удалено — убрать из выбора. */
+  /** A task in the window was closed or deleted: remove it from the selection. */
   function selPrune() { for (const k of [...sel]) { const [p, id] = k.split(SEP); const r = rowOf(p, id); if (!r) sel.delete(k); } }
 
-  /** Срок словами: сегодня, завтра, вчера, день недели в пределах недели, иначе «21 окт». */
+  /** The due date in words: today, tomorrow, yesterday, a weekday within a week, otherwise a form like "21 Oct". */
   function dueText(/** @type {string} */ due) {
     const m = /^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}:\d{2}))?/.exec(due);
     if (!m) return { text: due, cls: '' };
@@ -94,7 +94,7 @@
     return { text, cls: diff < 0 ? 'late' : diff === 0 ? 'today' : '' };
   }
 
-  /** Строки проекта → ветки: { r, kids }. Уровень из дерева store.tree. @param {any[]} rows */
+  /** The project's rows become branches: { r, kids }. The level comes from the store.tree tree. @param {any[]} rows */
   function nest(rows) {
     /** @type {any[]} */
     const roots = [];
@@ -109,13 +109,13 @@
     return roots;
   }
 
-  /** Плашка карты «Роадмапа» (t1163): «t1170 · в работе»; файла карты нет — «t1170 · карты нет». @param {string} card @param {string} st */
+  /** A "Roadmap" card chip (t1163): "t1170 · in progress"; if the card file is absent, "t1170 · no card". @param {string} card @param {string} st */
   function cardText(card, st) {
     const key = { 'в очереди': 'csQueue', 'в работе': 'csWork', 'ждёт ответа': 'csWait', 'на проверке': 'csCheck', 'на ревью': 'csReview', 'пауза': 'csPause', 'готово': 'csDone' }[String(st)];
     return `${card} · ${!st ? t('cardGone', 'карты нет') : key ? t(key, st) : st}`;
   }
 
-  /** Ветка: строка + дети. @param {any} n @param {number} lv @param {any} p проект @param {boolean} [flat] без детей (виды «Сегодня», поиск) */
+  /** A branch: a row plus children. @param {any} n @param {number} lv @param {any} p the project @param {boolean} [flat] without children (the "Today" views, search) */
   function node(n, lv, p, flat) {
     const r = n.r, h = r.head;
     const has = !flat && n.kids.length > 0;
@@ -125,7 +125,7 @@
     const icons = list(h.icons).map((x) => { const [nm, c] = x.split(':'); return art(nm, c || 'gray', 14); }).join('');
     const due = h.due ? dueText(h.due) : null;
     const meta = (h.card ? `<span class="tcard">${esc(cardText(h.card, r.cardStatus))}</span>` : '')
-      // t2166: дело ушло агенту — плашка, пока его вкладка жива; щелчок — переход на неё.
+      // t2166: the task went to an agent: a chip while its tab is alive; a click jumps to it.
       + (r.agent ? `<span class="tagent" data-act="agentgo" title="${esc(t('agentGoHint', 'Перейти на вкладку агента'))}">${art('bot', 'teal', 13)}${esc(t('agentWork', 'в работе у агента'))}</span>` : '')
       + list(h.labels).map((l) => `<span class="tlab">@${esc(l)}</span>`).join('')
       + (nu() && open(r) && /^[1-3]$/.test(h.priority) ? `<span class="tprio q${h.priority}">P${h.priority}</span>` : '')
@@ -143,7 +143,7 @@
     return `<div class="br${color ? ' st' : ''}" style="--lv:${lv};${color ? `--st:${color}` : ''}">${row}${inner}</div>`;
   }
 
-  /** Дела проекта по разделам; корни — только открытые (сделанные видны внутри веток). @param {any} p */
+  /** The project's tasks by sections; roots are only open ones (done ones are visible inside branches). @param {any} p */
   function projectHtml(p) {
     if (!p.ok) return `<div class="tempty">${esc(t('noFolder', 'Папка проекта недоступна'))}</div>`;
     const roots = nest(p.rows).filter((n) => open(n.r));
@@ -162,8 +162,8 @@
   }
 
   /**
-   * Плоский список по условию, по сроку: «Сегодня», «Предстоящее», метка, поиск, фильтр. Папка недоступна — у проекта rows пустые, его дел здесь нет.
-   * group (t1161) — заголовки групп: строка → [ключ, HTML заголовка]; группы идут в порядке сортировки по сроку.
+   * A flat list by a condition, by due date: "Today", "Upcoming", a label, search, a filter. If the folder is unavailable, the project's rows are empty and its tasks are not here.
+   * group (t1161) holds the group headings: a row maps to [key, heading HTML]; groups go in due-date sort order.
    * @param {(r: any, p: any) => boolean} ok @param {(r: any, p: any) => [string, string]} [group]
    */
   function flatHtml(ok, group) {
@@ -183,31 +183,31 @@
     const gs = explicit ? [...by.entries()].sort((a, b) => a[0].localeCompare(b[0])).map((e) => e[1]) : [...by.values()];
     return gs.map((g) => `<h3>${g.title}<em>${g.items.length}</em></h3>` + g.items.map(({ p, n }) => node(n, 0, p, true)).join('')).join('');
   }
-  /** Заголовок дня: «Завтра · ср, 21 окт.», «пт, 23 окт.». @param {string} day ГГГГ-ММ-ДД */
+  /** A day heading: Russian "Tomorrow · Wed, 21 Oct." or "Fri, 23 Oct.". @param {string} day YYYY-MM-DD */
   function dayTitle(day) {
     const [y, m, d] = day.split('-').map(Number);
     const long = new Date(y, m - 1, d).toLocaleDateString(I18n.lang() || 'ru', { weekday: 'short', day: 'numeric', month: 'short' });
     const rel = day === data.today ? t('todayView', 'Сегодня') : day === TaskFilter.plus(data.today, 1) ? t('tomorrowDay', 'Завтра') : '';
     return esc(rel ? `${rel} · ${long}` : long);
   }
-  /** Дело для запроса фильтра (filter.js). @param {any} r @param {any} p */
+  /** A task for a filter query (filter.js). @param {any} r @param {any} p */
   const fitem = (r, p) => ({ title: r.head.title, body: r.body, labels: list(r.head.labels), priority: r.head.priority, due: r.head.due, project: p.name });
-  /** Запрос фильтра → условие строки или текст ошибки. @param {string} q */
+  /** A filter query becomes a row condition or an error text. @param {string} q */
   function byQuery(q) {
     try { const e = TaskFilter.parse(q); return { ok: (/** @type {any} */ r, /** @type {any} */ p) => open(r) && TaskFilter.test(e, fitem(r, p), data.today), error: '' }; }
     catch (err) { return { ok: () => false, error: String(err instanceof Error ? err.message : err) }; }
   }
-  /** «Сегодня»: просроченные сверху с кнопкой «Перенести на сегодня», потом сегодняшние (Todoist, раздел 3). */
+  /** "Today": overdue ones on top with a "Move to today" button, then today's (Todoist, section 3). */
   const todayHtml = () => flatHtml(isToday, (r) => (dayOf(r) < data.today
     ? ['late', `${esc(t('overdue', 'Просрочено'))}<span class="fbtn" data-act="resched">${esc(t('resched', 'Перенести на сегодня'))}</span>`]
     : ['today', dayTitle(data.today)]));
   const upcomingOk = (/** @type {any} */ r) => open(r) && !!dayOf(r) && dayOf(r) > data.today;
-  /** «Все дела» (t1294): открытые дела всех проектов одним списком. */
+  /** "All tasks" (t1294): the open tasks of all projects in one list. */
   const allOk = (/** @type {any} */ r) => open(r);
-  /** Сколько дел всех проектов подходит. @param {(r: any, p: any) => boolean} f */
+  /** How many tasks of all projects match. @param {(r: any, p: any) => boolean} f */
   const cntP = (f) => data.projects.reduce((/** @type {number} */ s, /** @type {any} */ p) => s + p.rows.filter((/** @type {any} */ r) => f(r, p)).length, 0);
 
-  /** Страница «Фильтры и метки»: результат запроса из строки выше с сохранением, сохранённые фильтры, метки. */
+  /** The "Filters and labels" page: the result of the query from the line above with saving, the saved filters, and labels. */
   function filtersHtml() {
     let h = '';
     const q = query.trim();
@@ -233,7 +233,7 @@
     return h;
   }
 
-  /** Перенести просроченные открытые дела на сегодня; время срока остаётся. */
+  /** Move overdue open tasks to today; the due time stays. */
   async function reschedule() {
     let n = 0;
     for (const p of data.projects) for (const r of p.rows) {
@@ -247,7 +247,7 @@
     await load();
   }
 
-  /** Плашка «пропущено» (t1162): напоминания, пока Kermach был закрыт; дела строками, «Понятно» убирает до следующего запуска. */
+  /** The "missed" chip (t1162): reminders while Kermach was closed; the tasks as rows, and "Got it" removes it until the next launch. */
   function missedHtml() {
     const ms = /** @type {any[]} */ (data.missed || []);
     if (!ms.length) return '';
@@ -256,9 +256,9 @@
       + `<span class="mx" data-act="mclear">${esc(t('missedOk', 'Понятно'))}</span></div>${rows}</div>`;
   }
 
-  /** Значок «в избранное» у пункта вида. @param {string} key */
+  /** The "to favorites" icon on a view item. @param {string} key */
   const starHtml = (key) => `<span class="star${P().fav.includes(key) ? ' on' : ''}" data-act="star" data-v="${esc(key)}" title="${esc(t('favHint', 'В избранное'))}">${ico('star', 14)}</span>`;
-  /** Название и значок пункта избранного по ключу вида; нет такого (проект убрали, фильтр удалили) — null. @param {string} key */
+  /** The name and icon of a favorites item by view key; if there is none (the project was removed, the filter deleted), null. @param {string} key */
   function favItem(key) {
     if (key.startsWith('project:')) { const p = projectOf(key.slice(8)); return p ? { icon: pArt(p, 16), label: p.inbox ? `${p.name} (${t('inbox', 'Входящие')})` : p.name, n: p.ok ? p.rows.filter((/** @type {any} */ r) => open(r)).length : 0, off: !p.ok } : null; }
     if (key.startsWith('label:')) { const l = key.slice(6); return { icon: ico('at'), label: l, n: cntP((r) => open(r) && list(r.head.labels).includes(l)), off: false }; }
@@ -281,7 +281,7 @@
       + (shown('all') ? nav('all', ico('layers'), t('allView', 'Все дела'), cnt(allOk), view.name === 'all') : '')
       + (shown('filters') ? nav('filters', ico('filter'), t('filters', 'Фильтры и метки'), 0, view.name === 'filters') : '')
       + (shown('done') ? nav('done', ico('check'), t('doneView', 'Выполненные'), 0, view.name === 'done') : '');
-    // t1184: избранное — над проектами; удалённый проект или фильтр показываем приглушённым, а не прячем.
+    // t1184: favorites go above projects; a deleted project or filter is shown dimmed, not hidden.
     const favs = P().fav;
     if (favs.length) {
       h += `<h4>${esc(t('favorites', 'Избранное'))}</h4>`;
@@ -307,7 +307,7 @@
       h += `<h4>${esc(t('labels', 'Метки'))}</h4>`;
       for (const [l, n] of [...labels].sort((a, b) => a[0].localeCompare(b[0]))) h += nav(`label:${l}`, ico('at'), l, n, view.name === 'label' && view.label === l, `label:${l}`);
     }
-    // Сохранённые фильтры (t1161) — группой, как метки; число — подходящие открытые дела.
+    // Saved filters (t1161) go as a group, like labels; the number is the matching open tasks.
     const fs = /** @type {any[]} */ (data.filters || []);
     if (fs.length && shown('filtersList')) {
       h += `<h4>${esc(t('filtersH', 'Фильтры'))}</h4>`;
@@ -330,7 +330,7 @@
     } else if (view.name === 'done') { head = `${ico('check', 20)}<span>${esc(t('doneView', 'Выполненные'))}</span>`; sub = t('doneSub', 'Журнал за месяц, все проекты. Сделанное больше 30 дней назад хранится только здесь'); body = doneHtml(); }
     else if (view.name === 'today') {
       head = `${ico('sun', 20)}<span>${esc(t('todayView', 'Сегодня'))}</span>`; body = missedHtml() + todayHtml();
-      // t2161: под заголовком — дата и сколько дел, из них просрочено (макет d52).
+      // t2161: under the heading are the date and how many tasks, of them overdue (mockup d52).
       if (nu()) {
         const [y, m, d] = String(data.today).split('-').map(Number);
         const late = cntP((r) => isToday(r) && dayOf(r) < data.today);
@@ -350,14 +350,14 @@
     else if (view.name === 'search') {
       head = `${ico('search', 20)}<span>${esc(t('search', 'Поиск'))}</span>`;
       const q = query.toLowerCase();
-      // Поиск — по названию, описанию с комментариями (body) и меткам, как у Todoist; номер kN — точно.
+      // Search covers the title, the description with comments (body) and labels, like Todoist; the number kN matches exactly.
       body = q ? flatHtml((r) => `${r.head.title || ''}\n${r.body || ''}\n${list(r.head.labels).join(' ')}`.toLowerCase().includes(q) || r.id === q) :`<div class="tempty">${esc(t('searchHint', 'Напишите слово в строке выше — найду дела всех проектов'))}</div>`;
     } else body = `<div class="tempty">${esc(t('noProjects', 'Нет проектов Kermach'))}</div>`;
-    // t1184: справа в шапке — сортировка вида и звезда избранного.
+    // t1184: on the right of the header are the view sorting and the favorites star.
     if (view.name !== 'done' && head) {
       const so = sortOf(), key = viewKey();
       const favable = /^(project|label|filter):/.test(key);
-      // t2161: в новом виде — «Порядок ▾», «Группы: … ▾» (только плоские виды) и «···» (избранное, CSV); звезда остаётся в разметке, её место — «···».
+      // t2161: in the new look: "Order ▾", "Groups: ... ▾" (flat views only) and "..." (favorites, CSV); the star stays in the markup, and its place is "...".
       const lab = nu() ? t('orderBtn', 'Порядок') : so.sort ? /** @type {any} */ (SORT_NAMES())[so.sort] : t('sortBtn', 'Сортировка');
       head += `<span class="hbtns"><span class="hbtn${so.own ? ' on' : ''}" data-act="sortmenu" title="${esc(t('sortHint', 'Сортировка и группировка'))}">${ico('sort', 14)}${esc(lab)}${DD}</span>`;
       if (nu() && view.name !== 'project' && view.name !== 'filters') {
@@ -368,17 +368,17 @@
       head += (favable ? `<span class="hbtn${P().fav.includes(key) ? ' on' : ''}" data-act="star" data-v="${esc(key)}" title="${esc(t('favHint', 'В избранное'))}">${ico('star', 14)}</span>` : '')
         + (nu() && (favable || view.name === 'project') ? `<span class="hbtn" data-act="moremenu" title="${esc(t('moreView', 'Ещё'))}">${ico('more', 16)}</span>` : '') + '</span>';
     }
-    // t2172: узкое окно (Н2) — ◧ слева от имени вида открывает левую колонку поверх списка; шире 640 кнопка спрятана правилом стиля.
+    // t2172: a narrow window (N2): ◧ to the left of the view name opens the left column over the list; above 640 the button is hidden by a style rule.
     if (nu() && head) head = `<i class="sidetg" data-act="sidetoggle" title="${esc(t('sideOpen', 'Показать колонку'))}">◧</i>${head}`;
     $('head').innerHTML = head;
     $('headSub').textContent = sub;
-    // Имя фильтра, которое человек сейчас пишет, переживает перерисовку от опроса.
+    // The filter name the person is typing now survives a redraw from polling.
     const fn = /** @type {HTMLInputElement | null} */ (document.activeElement && /** @type {HTMLElement} */ (document.activeElement).dataset.f === 'fname' ? document.activeElement : null);
     $('tlist').innerHTML = body;
     if (fn) { const n = /** @type {HTMLInputElement | null} */ ($('tlist').querySelector('[data-f="fname"]')); if (n) { n.value = fn.value; n.focus(); } }
     const inp = /** @type {HTMLInputElement} */ ($('qa'));
     inp.placeholder = view.name === 'search' ? t('searchPh', 'Найти дело') : view.name === 'filters' ? t('filterPh', 'Запрос: today & #Сайт, p1 | @звонки') : t('addPh', 'Новое дело: «Позвонить поставщику завтра в 10 p1 #Сайт @звонки»');
-    // t2161: в новом виде строка — одна: «+» или ⌕ (поиск и фильтры — запрос, не новое дело), плашки, «Enter — добавить».
+    // t2161: in the new look the line is single: "+" or ⌕ (search and filters are a query, not a new task), chips, and "Enter to add".
     const sym = qmode() && nu() ? 'search' : 'plus';
     if ($('qaSym').dataset.s !== sym) { $('qaSym').dataset.s = sym; $('qaSym').innerHTML = ico(sym, 16); }
     $('qaHint').textContent = t('enterAdd', 'Enter — добавить');
@@ -389,7 +389,7 @@
     $('sub').textContent = `· ${t('name', 'Дела')}`;
   }
 
-  // ---- t1164: выполненные (журнал done\ГГГГ-ММ.md всех проектов), импорт и экспорт CSV, шаблоны. ----
+  // ---- t1164: completed tasks (the done\YYYY-MM.md journal of all projects), CSV import and export, templates. ----
   /** @type {{ month: string, months: string[], items: { p: any, e: any }[] }} */
   let doneLog = { month: '', months: [], items: [] };
   async function loadDone(month = doneLog.month) {
@@ -403,7 +403,7 @@
       if (!r || r.error) continue;
       m = r.month;
       r.months.forEach((/** @type {string} */ x) => ms.add(x));
-      // Сделанное без повтора — последней строкой и только если потом не вернули и не удалили; каждый шаг повтора — своей строкой.
+      // A done non-recurring task is the last line and only if it was not returned or deleted afterwards; each step of a repeat is its own line.
       /** @type {Map<string, any>} */
       const last = new Map(), gone = new Map();
       for (const e of r.events) {
@@ -426,17 +426,17 @@
       const d = e.at.slice(0, 10);
       if (d !== day) { day = d; h += `<h3>${esc(dayTitle(d))}</h3>`; }
       const r = p.rows.find((/** @type {any} */ x) => x.id === e.id);
-      // «Вернуть» — пока файл дела жив и оно закрыто; у повтора и перенесённого в журнал вернуть нечего.
+      // "Return" works while the task file is alive and closed; there is nothing to return for a repeat or a task moved to the journal.
       const back = r && !open(r) && !e.more ? `<span class="fbtn" data-act="dback" data-p="${esc(p.path)}" data-v="${esc(e.id)}">${esc(t('reopen', 'Вернуть'))}</span>` : '';
       h += `<div class="drow">${ico('check', 16)}<span class="t" title="${esc(e.id)}">${esc(e.title || e.id)}</span>${e.more ? `<span class="tm">${ico('repeat', 12)}</span>` : ''}`
         + `<span class="tlab">${esc(p.name)}</span><span class="tm">${esc(e.at.slice(11))}</span>${back}</div>`;
     }
     return h;
   }
-  /** Кнопки под списком проекта: экспорт и импорт CSV (формат Todoist). */
+  /** Buttons under the project list: CSV export and import (the Todoist format). */
   const toolsHtml = () => `<div class="tools"><span class="fbtn" data-act="export">${ico('arrowR', 13)}${esc(t('exportCsv', 'Экспорт в CSV'))}</span>`
     + `<span class="fbtn" data-act="import">${ico('plus', 13)}${esc(t('importCsv', 'Импорт из CSV'))}</span></div>`;
-  /** CSV в файл через «Сохранить» браузера. @param {string} csv @param {string} name */
+  /** CSV to a file through the browser's "Save". @param {string} csv @param {string} name */
   function download(csv, name) {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([`﻿${csv}`], { type: 'text/csv' }));
@@ -444,7 +444,7 @@
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
-  /** Куда читать CSV: проект и дело-родитель (шаблон под дело). */
+  /** Where to read CSV into: a project and a parent task (a template under a task). */
   let importTo = { p: '', parent: '' };
 
   async function load() {
@@ -458,8 +458,8 @@
     else if (cur) await refresh();
   }
 
-  // ---- Окно дела (t1160): макет t1156, mockup2-icons.png. Всё сохраняется сразу в файл дела; окно перерисовывается из файла. ----
-  /** Открытое дело: проект, номер, свежие данные tasks:get. @type {{ p: string, id: string, d: any, key?: string } | null} */
+  // ---- The task window (t1160): mockup t1156, mockup2-icons.png. Everything is saved at once to the task file; the window is redrawn from the file. ----
+  /** The open task: the project, number and fresh tasks:get data. @type {{ p: string, id: string, d: any, key?: string } | null} */
   let cur = null;
   const COLORS = () => ({ red: t('c.red', 'красный'), orange: t('c.orange', 'оранжевый'), amber: t('c.amber', 'янтарный'), lime: t('c.lime', 'салатовый'),
     green: t('c.green', 'зелёный'), teal: t('c.teal', 'бирюзовый'), cyan: t('c.cyan', 'голубой'), blue: t('c.blue', 'синий'), indigo: t('c.indigo', 'индиго'),
@@ -474,7 +474,7 @@
   }
   function closeTask() { cur = null; closePick(); $('dlg').hidden = true; $('veil').hidden = true; }
 
-  /** Перечитать дело и перерисовать. Поле, которое человек сейчас правит, не трогаем — его допишет blur. */
+  /** Re-read the task and redraw. We do not touch the field the person is editing now; blur will finish it. */
   async function refresh(force = false) {
     if (!cur) return;
     const c = cur;
@@ -483,7 +483,7 @@
     if (cur !== c) return;
     if (d && Array.isArray(hist)) d.hist = hist;
     if (!d || d.gone || d.error) { closeTask(); say(d && d.error ? d.error : t('gone', '{id}: дела больше нет', { id: c.id }), !!(d && d.error)); return; }
-    // Опрос раз в 2 с: перерисовка — только если поменялось само дело или строки проекта (подзадачи).
+    // Polling every 2 s: a redraw only if the task itself or the project rows (subtasks) changed.
     const q = projectOf(c.p);
     const key = JSON.stringify([d, q ? q.rows : []]);
     const same = !force && c.key === key;
@@ -498,7 +498,7 @@
     const p = projectOf(pth) || { name: pth, icon: 'folder', color: '', sections: [], rows: [], folded: [] };
     const focus = /** @type {HTMLElement | null} */ (document.activeElement && $('dlg').contains(document.activeElement) ? document.activeElement : null);
     const keep = focus && focus.dataset.f ? { f: focus.dataset.f, v: /** @type {HTMLInputElement} */ (focus).value, s: /** @type {HTMLInputElement} */ (focus).selectionStart } : null;
-    // Хлебные крошки: проект / раздел / предки · номер.
+    // Breadcrumbs: project / section / ancestors · number.
     const chain = [];
     for (let q = h.parent, n = 0; q && n < 50; n++) { const r = rowOf(pth, q); if (!r) break; chain.unshift(r); q = r.head.parent; }
     const sec = (chain[0] ? chain[0].head.section : h.section) || '';
@@ -506,7 +506,7 @@
     const crumb = [`<a data-act="dproj">${esc(p.name)}</a>`, secName ? esc(secName) : '', ...chain.map((r) => `<a data-act="dgo" data-id="${esc(r.id)}">${esc(r.head.title || r.id)}</a>`)].filter(Boolean).join(' / ') + ` · ${esc(id)}`;
     const icons = list(h.icons).map((x) => { const [nm, c] = x.split(':'); return art(nm, c || 'gray', 16); }).join('');
     const pr = /^[1-3]$/.test(h.priority) ? ` p${h.priority}` : '';
-    // Подзадачи — ветка из дерева проекта, тем же видом, что в списке.
+    // Subtasks are a branch of the project tree, with the same look as in the list.
     const rows = p.rows || [];
     const at = rows.findIndex((/** @type {any} */ r) => r.id === id);
     const sub = [];
@@ -516,11 +516,11 @@
     const descEdit = !String(d.desc || '').trim() || !!(keep && keep.f === 'desc');
     const files = list(h.files);
     const cms = d.comments.map((/** @type {any} */ c) => `<div class="ci">${c.at ? `<b>${esc(c.at)}</b>` : ''}${linkify(c.text, cur ? cur.p : '')}</div>`).join('');
-    // t2172: в новом виде крошки — шапка окошка над делом и свойствами (Н22); в старых оформлениях — первой строкой слева, как было.
+    // t2172: in the new look the breadcrumbs are a dialog header above the task and properties (N22); in the old themes, the first line on the left, as before.
     $('dhd').innerHTML = nu() ? `<div class="crumb">${crumb}</div>` : '';
     $('dl').innerHTML = (nu() ? '' : `<div class="crumb">${crumb}</div>`)
       + `<div class="dh${pr}${h.status === 'сделано' ? ' done' : ''}"><span class="c" data-act="dtoggle" title="${esc(t('doneHint', 'Сделано'))}"></span><input class="dtitle" data-f="title" spellcheck="false" value="${esc(h.title || '')}"><span class="ic">${icons}</span></div>`
-      // t1185: описание с форматированием (format.js): прочитанное показывается отрендеренным, щелчок по нему открывает поле правки.
+      // t1185: a description with formatting (format.js): the read text is shown rendered, and a click on it opens the edit field.
       + `<div class="dview" data-act="dedit"${descEdit ? ' hidden' : ''}>${TaskFormat.render(d.desc)}</div>`
       + `<textarea class="ddesc" data-f="desc" rows="1" spellcheck="false"${descEdit ? '' : ' hidden'} placeholder="${esc(t('descPh', 'Описание'))}">${esc(d.desc)}</textarea>`
       + `<div class="files">${files.map((x) => `<div class="fl"><span class="fn" data-act="fopen" data-n="${esc(x)}" title="${esc(t('fileOpen', 'Открыть файл'))}">${ico('link', 14)}${esc(x)}</span><span class="rm" data-act="fdel" data-n="${esc(x)}" title="${esc(t('fileDel', 'Убрать файл'))}">${ico('x', 12)}</span></div>`).join('')}`
@@ -530,7 +530,7 @@
       + `<div class="addline">${ico('plus', 16)}<input class="addsub" data-f="sub" spellcheck="false" placeholder="${esc(t('addSub', 'Добавить подзадачу'))}"></div>`
       + `<div class="cm"><h3>${esc(t('comments', 'Комментарии'))}${d.comments.length ? `<em>${d.comments.length}</em>` : ''}</h3>${cms}`
       + `<div class="addline">${ico('plus', 16)}<input class="addcm" data-f="cm" spellcheck="false" placeholder="${esc(t('addComment', 'Написать комментарий'))}"></div></div>`
-      // t1164: история дела из журнала done\ГГГГ-ММ.md — когда сделано, открыто снова, удалено.
+      // t1164: the task history from the done\YYYY-MM.md journal: when done, reopened, deleted.
       + ((d.hist || []).length ? `<h3>${esc(t('history', 'История'))}</h3>${d.hist.map((/** @type {any} */ e) => `<div class="hist"><b>${esc(e.at)}</b>${esc(histText(e))}</div>`).join('')}` : '');
     const due = h.due ? dueText(h.due) : null;
     const dlv = h.deadline ? dueText(h.deadline) : null;
@@ -544,7 +544,7 @@
     const rem = list(h.reminders);
     $('dr').innerHTML = `<div class="prop">${esc(t('project', 'Проект'))}</div><div class="val">${art(p.icon, p.color, 14)}<span>${esc(p.name)}</span></div>`
       + `<div class="prop">${esc(t('due', 'Срок'))}</div><div class="val ${due ? due.cls : ''}">${ico(h.repeat ? 'repeat' : 'calendar', 14)}<input data-f="due" spellcheck="false" placeholder="${esc(t('duePh', 'завтра 10:00, каждый пн…'))}" value="${esc(due ? due.text + (h.repeat ? ` · ${h.repeat}` : '') : '')}"></div>`
-      // t1185: дедлайн — отдельная дата «к какому числу должно быть готово»; повтор двигает срок, дедлайн остаётся.
+      // t1185: the deadline is a separate date, "by which date it must be done"; a repeat moves the due date and the deadline stays.
       + `<div class="prop">${esc(t('deadline', 'Дедлайн'))}</div><div class="val ${dlv ? dlv.cls : ''}">${ico('flag', 14)}<input data-f="deadline" spellcheck="false" placeholder="${esc(t('deadlinePh', 'дата: пт, 2026-11-01…'))}" value="${esc(dlv ? dlv.text : '')}"></div>`
       + `<div class="prop">${esc(t('priority', 'Приоритет'))}</div><div class="val">${pp}</div>`
       + `<div class="prop">${esc(t('icons', 'Иконки'))}</div><div class="val">${ics || `<span class="dim">${esc(t('noIcons', 'нет'))}</span>`}<span class="add" data-act="dicon" data-i="-1" title="${esc(t('addIcon', 'Добавить иконку'))}">${ico('plus', 14)}</span></div>`
@@ -552,7 +552,7 @@
       + `<div class="sws">${sws}</div>`
       + `<div class="val"><span>${esc(t('fillRow', 'Залить строку'))}</span><span class="tog${fillOn ? ' on' : ''}${color ? '' : ' off'}" data-act="dfill"></span></div>`
       + `<div class="prop">${esc(t('reminders', 'Напоминания'))}</div><div class="val">${ico('clock', 14)}<input data-f="rem" spellcheck="false" placeholder="${esc(t('remPh', 'ГГГГ-ММ-ДД ЧЧ:ММ'))}" value="${esc(rem.join(', '))}"></div>`
-      // t1163: дело ушло в карту — плашка с её состоянием; нет карты (или её файл удалили) — кнопка «В роадмап проекта».
+      // t1163: the task went to a card: a chip with its state; if there is no card (or its file was deleted), a "To the project roadmap" button.
       + (h.card && me.cardStatus ? `<div class="prop">${esc(t('card', 'Карта роадмапа'))}</div><div class="val"><span class="tcard">${esc(cardText(h.card, me.cardStatus))}</span></div>`
         : h.status === 'сделано' ? '' : `<span class="btn2" data-act="dcard">${ico('arrowR', 14)}${esc(t('toRoadmap', 'В роадмап проекта'))}</span>`)
       + `<span class="btn2" data-act="dlink">${ico('link', 14)}${esc(t('mCopyLink', 'Копировать ссылку'))}</span>`
@@ -565,15 +565,15 @@
     grow();
     if (keep) {
       const el = /** @type {HTMLInputElement | null} */ ($('dlg').querySelector(`[data-f="${keep.f}"]`));
-      if (el) { el.value = keep.v; el.focus(); try { el.setSelectionRange(keep.s, keep.s); } catch { /* поле без выделения */ } }
+      if (el) { el.value = keep.v; el.focus(); try { el.setSelectionRange(keep.s, keep.s); } catch { /* a field without a selection */ } }
     }
     if (!$('pick').hidden) drawPick();
   }
-  /** Строка журнала словами. @param {any} e */
+  /** A journal line in words. @param {any} e */
   const histText = (e) => (/** @type {Record<string, string>} */ ({ сделано: t('hDone', 'сделано'), 'снова открыто': t('hReopen', 'снова открыто'), удалено: t('hDel', 'удалено'), возвращено: t('hBack', 'возвращено') }))[e.what] + (e.more ? `, ${e.more.replace(/^повтор/, t('hRepeat', 'повтор'))}` : '');
   const grow = () => { const a = /** @type {HTMLTextAreaElement | null} */ ($('dlg').querySelector('.ddesc')); if (a) { a.style.height = 'auto'; a.style.height = `${a.scrollHeight + 2}px`; } };
 
-  /** Сохранить и перечитать; ошибку — строкой внизу. @param {Promise<any>} job */
+  /** Save and re-read; an error goes as a line at the bottom. @param {Promise<any>} job */
   async function save(job) {
     const r = await job;
     if (r && r.error) say(r.error, true);
@@ -582,7 +582,7 @@
   }
   const setHead = (/** @type {Record<string, string>} */ set) => cur && save(T.edit(cur.p, cur.id, set));
 
-  /** Поле потеряло фокус или нажат Enter: сохранить, если поменялось. @param {HTMLInputElement} el */
+  /** The field lost focus or Enter was pressed: save if it changed. @param {HTMLInputElement} el */
   async function commit(el) {
     if (!cur || !cur.d) return;
     const f = el.dataset.f, v = el.value, h = cur.d.head;
@@ -609,8 +609,8 @@
     if (f === 'rem') { const s = list(v).join(', '); if (s !== list(h.reminders).join(', ')) await setHead({ reminders: s ? `[${s}]` : '' }); }
   }
 
-  // ---- Выбор иконки: поиск по подписям, сетка общего набора, цвет иконки, плашки «В деле». ----
-  /** @type {{ i: number, color: string, q: string }} индекс иконки в деле (-1 — новая), выбранный цвет, строка поиска */
+  // ---- Icon choice: search by captions, the grid of the shared set, the icon color, and "In the task" chips. ----
+  /** @type {{ i: number, color: string, q: string }} the icon index in the task (-1 is a new one), the chosen color, the search string */
   let pick = { i: -1, color: 'blue', q: '' };
   function openPick(/** @type {number} */ i, /** @type {HTMLElement} */ near) {
     const was = cur && cur.d ? list(cur.d.head.icons)[i] : '';
@@ -641,7 +641,7 @@
     const box = $('pick');
     const qv = /** @type {HTMLInputElement | null} */ (box.querySelector('input[data-f="iq"]'));
     const focused = qv && document.activeElement === qv;
-    // t2172: в новом виде — шапка окошка с названием и ×, как у образца «Окошко» (Н22).
+    // t2172: in the new look, a dialog header with a title and ×, like the "Dialog" sample (N22).
     box.innerHTML = (nu() ? `<div class="phd"><b>${esc(t('icons', 'Иконки'))}</b><span class="px" data-act="pclose" title="${esc(t('close', 'Закрыть'))}">${ico('x', 14)}</span></div>` : '')
       + `<div class="q">${ico('search', 14)}<input data-f="iq" spellcheck="false" placeholder="${esc(t('iconSearch', 'Найти иконку: телефон, деньги, звезда…'))}" value="${esc(pick.q)}"><small>${names.length}</small></div>`
       + `<div class="lab">${esc(t('iconLab', 'Иконка'))}</div><div class="grid">${grid}</div>`
@@ -649,12 +649,12 @@
       + `<div class="chosen"><span>${esc(t('inTask', 'В деле:'))}</span>${chips || `<span>${esc(t('noIcons', 'нет'))}</span>`}<span class="hint">${esc(t('iconsHint', 'до 3 иконок'))}</span></div>`;
     if (focused) { const n = /** @type {HTMLInputElement} */ (box.querySelector('input[data-f="iq"]')); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
   }
-  /** Записать иконки дела списком «имя:цвет». @param {string[]} arr */
+  /** Write the task icons as a "name:color" list. @param {string[]} arr */
   const setIcons = (arr) => setHead({ icons: arr.length ? `[${arr.join(', ')}]` : '' });
 
   async function pickClick(/** @type {HTMLElement} */ a) {
     if (!cur || !cur.d) return;
-    // Иконки — из файла, а не из последней перерисовки: два быстрых щелчка не затирают друг друга.
+    // The icons come from the file, not from the last redraw: two quick clicks do not overwrite each other.
     const fresh = await T.get(cur.p, cur.id);
     if (!cur || !fresh || fresh.gone || fresh.error) return;
     const have = list(fresh.head.icons);
@@ -670,7 +670,7 @@
     else if (a.dataset.act === 'prm') { have.splice(i, 1); pick.i = -1; await setIcons(have); }
   }
 
-  // ---- Перетаскивание ветки: строка тянется за мышью; уровень — сдвиг вбок по 14 px, не глубже строки выше +1. ----
+  // ---- Dragging a branch: the row follows the mouse; the level is a sideways shift in 14 px steps, no deeper than the row above plus 1. ----
   /** @type {{ el: HTMLElement, br: HTMLElement, p: string, id: string, x: number, y: number, on: boolean, to: any } | null} */
   let drag = null;
   const STEP = 14;
@@ -693,11 +693,11 @@
     }
     const p = projectOf(drag.p);
     if (!p) return;
-    // Строки-цели: видимые строки списка вне своей ветки.
+    // Target rows: the visible list rows outside its own branch.
     const rows = /** @type {HTMLElement[]} */ ([...$('tlist').querySelectorAll('.task')]).filter((r) => !drag || !drag.br.contains(r));
     const byId = new Map(p.rows.map((/** @type {any} */ r) => [r.id, r]));
     const list0 = $('tlist').getBoundingClientRect();
-    // Место — перед первой строкой, чья середина ниже мыши.
+    // The place is before the first row whose middle is below the mouse.
     let k = rows.findIndex((r) => { const b = r.getBoundingClientRect(); return e.clientY < b.top + b.height / 2; });
     if (k < 0) k = rows.length;
     const above = k > 0 ? rows[k - 1] : null;
@@ -707,7 +707,7 @@
     const start = me ? me.level : 0;
     const want = start + Math.round((e.clientX - drag.x) / STEP);
     const lv = Math.max(0, Math.min(above ? lvOf(above) + 1 : 0, want));
-    // Родитель — ближайшая строка выше на уровне lv−1; сосед-до — ближайшая строка выше на уровне lv в том же родителе.
+    // The parent is the nearest row above at level lv-1; the previous neighbor is the nearest row above at level lv in the same parent.
     let parent = '', after = '';
     for (let i = k - 1; i >= 0; i--) {
       const l = lvOf(rows[i]);
@@ -746,9 +746,9 @@
   document.addEventListener('mouseup', () => { dragEnd(); });
 
   let msgTimer = /** @type {any} */ (0);
-  /** «Отменить» к последнему сообщению (t1164): сделано, удалено. @type {(() => Promise<any>) | null} */
+  /** "Undo" for the last message (t1164): done, deleted. @type {(() => Promise<any>) | null} */
   let undo = null;
-  /** stick (t2166) — ошибка запуска агента держится до следующего сообщения или щелчка «×»: человек мог смотреть в окно проекта. */
+  /** stick (t2166): an agent launch error stays until the next message or a click on "×", since the person may have been looking at the project window. */
   function say(/** @type {string} */ s, err = false, /** @type {(() => Promise<any>) | null} */ back = null, stick = false) {
     undo = back;
     $('tmsg').innerHTML = esc(s) + (back ? `<span class="undo" data-act="undo">${esc(t('undo', 'Отменить'))}</span>` : '')
@@ -757,7 +757,7 @@
     clearTimeout(msgTimer);
     if (!stick) msgTimer = setTimeout(() => { $('tmsg').textContent = ''; undo = null; }, back ? 10000 : 6000);
   }
-  /** Сделано из строки списка или окна дела — с «Отменить». @param {string} pth @param {string} id */
+  /** Done from a list row or the task window, with "Undo". @param {string} pth @param {string} id */
   async function doneWithUndo(pth, id) {
     const r = await T.done(pth, id);
     if (!r || r.error) return say((r && r.error) || 'нет ответа', true);
@@ -767,11 +767,11 @@
     return r;
   }
 
-  // ---- t1184: меню дела «⋯», несколько дел, сортировка, настройка панели, Ctrl+K, ссылка на дело, вставка списка. ----
-  // Меню, панель выбора и палитра — отдельные узлы вне #tlist и #tside: опрос раз в 2 с их не пересоздаёт.
-  /** Что открыто в #menu: '' | 'task' | 'sort' | 'cfg'. */
+  // ---- t1184: the task menu "...", several tasks, sorting, panel settings, Ctrl+K, a task link, list paste. ----
+  // The menu, the selection panel and the palette are separate nodes outside #tlist and #tside: the 2 s poll does not recreate them.
+  /** What is open in #menu: '' | 'task' | 'sort' | 'cfg'. */
   let menuOpen = '';
-  /** Дела, к которым применится пункт меню дела. @type {{ p: string, id: string }[]} */
+  /** The tasks the task menu item will apply to. @type {{ p: string, id: string }[]} */
   let menuTargets = [];
   /** @type {{ left: number, right: number, top: number, bottom: number } | null} */
   let menuAnchor = null;
@@ -786,10 +786,10 @@
   }
   function closeMenu() { menuOpen = ''; $('menu').hidden = true; }
   const mi = (/** @type {string} */ m, /** @type {string} */ icon, /** @type {string} */ label, extra = '') => `<div class="mi${extra}" data-m="${esc(m)}">${icon ? ico(icon, 15) : '<span class="mi-i"></span>'}<span>${esc(label)}</span></div>`;
-  // ---- t2166: «Решить в новой вкладке». Агенты — найденные и включённые (tasks:agents); один — пункт запускает его сразу, несколько — подменю.
+  // ---- t2166: "Solve in a new tab". The agents are found and enabled ones (tasks:agents); with one, the item launches it at once, and with several, a submenu.
   /** @type {{ id: string, title: string }[] | null} */
   let agents = null;
-  /** Перечитать агентов; изменилось и меню или панель открыты — перерисовать. */
+  /** Re-read the agents; if they changed and the menu or panel is open, redraw. */
   async function agentsRefresh() {
     const r = await T.agents().catch(() => null);
     if (!Array.isArray(r)) return;
@@ -799,9 +799,9 @@
     if (menuOpen === 'task' || menuOpen === 'solve') drawMenu();
     if (sel.size === 1) drawBulk();
   }
-  /** Дело без проекта — дело «Входящих». @param {string} pth */
+  /** A task without a project is an "Inbox" task. @param {string} pth */
   const noProject = (pth) => { const q = projectOf(pth); return !!(q && q.inbox); };
-  /** Пункт для меню дела (kind 'mi') или панели выбора ('bb'): неактивен у дела без проекта, «›» — подменю агентов. @param {string} pth @param {'mi' | 'bb'} kind */
+  /** An item for the task menu (kind 'mi') or the selection panel ('bb'): inactive for a task without a project, and "›" is the agent submenu. @param {string} pth @param {'mi' | 'bb'} kind */
   function solveItem(pth, kind) {
     const label = t('solve', 'Решить в новой вкладке');
     const off = noProject(pth);
@@ -812,7 +812,7 @@
     const tag = kind === 'mi' ? 'div' : 'span';
     return `<${tag} ${attr} title="${esc(tip)}">${art('bot', off ? 'gray' : 'teal', kind === 'mi' ? 15 : 14)}${kind === 'mi' ? `<span>${esc(label)}</span>` : esc(label)}${many && kind === 'mi' ? '<em>›</em>' : many ? DD : ''}</${tag}>`;
   }
-  /** Дела, запуск которых идёт: второй щелчок ждёт первый. @type {Set<string>} */
+  /** Tasks whose launch is in progress: a second click waits for the first. @type {Set<string>} */
   const solvingNow = new Set();
   /** @param {{ p: string, id: string }} x @param {string} agent */
   async function solveTask(x, agent) {
@@ -847,10 +847,10 @@
         + `<hr><div class="mh">${esc(t('priority', 'Приоритет'))}</div>`
         + [1, 2, 3, 4].map((n) => mi(`prio:${n}`, 'flag', `P${n}`, r0 && String(r0.head.priority || '4') === String(n) ? ' on' : '')).join('')
         + '<hr>' + (one ? (nu() ? `<div class="mh">${esc(t('moreView', 'Ещё'))}</div>` : '') + mi('copy', 'link', t('mCopyLink', 'Копировать ссылку')) + mi('card', 'arrowR', t('toRoadmap', 'В роадмап проекта')) + solveItem(menuTargets[0].p, 'mi') : '')
-        // t2172: в новом виде опасное — последним, отдельно после черты (Н20, образец «Меню»).
+        // t2172: in the new look, the dangerous item goes last, separately after a divider (N20, the "Menu" sample).
         + (nu() && one ? '<hr>' : '') + mi('del', 'trash', t('delete', 'Удалить'), ' danger');
     } else if (menuOpen === 'solve') {
-      // t2166: подменю «Решить в новой вкладке» — включённые агенты, первый (Claude) по умолчанию.
+      // t2166: the "Solve in a new tab" submenu lists the enabled agents, with the first (Claude) as the default.
       h += `<div class="mh">${esc(t('solve', 'Решить в новой вкладке'))}</div>`
         + (agents || []).map((a, i) => `<div class="mi" data-m="solve:${esc(a.id)}">${art('bot', 'teal', 15)}<span>${esc(a.title)}</span>${i === 0 ? `<em>${esc(t('solveDefault', 'по умолчанию'))}</em>` : ''}</div>`).join('');
     } else if (menuOpen === 'sort') {
@@ -865,12 +865,12 @@
       }
       h += '<hr>' + mi('sortall', 'check', t('sortAll', 'Этот порядок — для всех видов')) + (so.own ? mi('sortreset', 'x', t('sortReset', 'Вернуть общий порядок')) : '');
     } else if (menuOpen === 'group') {
-      // t2161: «Группы ▾» — те же пункты группировки, что внизу меню «Порядок».
+      // t2161: "Groups ▾" has the same grouping items as the bottom of the "Order" menu.
       const so = sortOf(viewKey()), gn = /** @type {any} */ (GROUP_NAMES());
       h += `<div class="mh">${esc(t('groupBtn', 'Группировка'))}</div>` + mi('group:', 'sort', t('gDefault', 'Как в виде'), !so.group ? ' on' : '')
         + ['none', 'day', 'priority', 'project'].map((g) => mi(`group:${g}`, 'sort', gn[g], so.group === g ? ' on' : '')).join('');
     } else if (menuOpen === 'more') {
-      // t2161: «···» шапки вида — избранное и CSV (кнопки из-под списка проекта).
+      // t2161: the view header's "..." holds favorites and CSV (the buttons from under the project list).
       const key = viewKey();
       if (/^(project|label|filter):/.test(key)) h += mi('fav', 'star', P().fav.includes(key) ? t('favOff', 'Убрать из избранного') : t('favHint', 'В избранное'), P().fav.includes(key) ? ' on' : '');
       if (view.name === 'project') h += mi('export', 'arrowR', `${t('exportCsv', 'Экспорт в CSV')}…`) + mi('import', 'plus', `${t('importCsv', 'Импорт из CSV')}…`);
@@ -945,7 +945,7 @@
     await applyTo(targets, k, v);
   }
 
-  // ---- Несколько дел: Ctrl+клик — добавить, Shift+клик — диапазон, Esc — снять. ----
+  // ---- Several tasks: Ctrl+click adds, Shift+click selects a range, Esc clears. ----
   function markSel() {
     for (const el of /** @type {HTMLElement[]} */ ([...$('tlist').querySelectorAll('.task')])) el.classList.toggle('sel', sel.has(selKey(String(el.dataset.p), String(el.dataset.id))));
     drawBulk();
@@ -958,7 +958,7 @@
     else { if (sel.has(k)) sel.delete(k); else sel.add(k); lastSel = k; }
     markSel();
   }
-  /** Звезда «в избранное» у вида: шапка, пункт колонки, «···». @param {string} key */
+  /** The "to favorites" star of a view: the header, a column item, "...". @param {string} key */
   async function toggleFav(key) {
     const fav = P().fav.includes(key) ? P().fav.filter((/** @type {string} */ x) => x !== key) : [...P().fav, key];
     data.prefs = { ...P(), fav };
@@ -967,7 +967,7 @@
     const r = await T.prefs({ fav });
     if (r && r.error) say(r.error, true);
   }
-  /** Экспорт или импорт CSV открытого проекта: кнопки под списком и «···». @param {string} act */
+  /** Export or import of CSV for the open project: the buttons under the list and "...". @param {string} act */
   async function csvAct(act) {
     const p = projectOf(view.path);
     if (!p || view.name !== 'project') return;
@@ -978,11 +978,11 @@
     download(r.csv, `${p.name}.csv`);
     say(t('exported', 'Открытые дела «{p}» сохранены в CSV', { p: p.name }));
   }
-  /** Какой список панели выбора раскрыт: '' | 'due' | 'prio' (t2161). */
+  /** Which selection panel list is expanded: '' | 'due' | 'prio' (t2161). */
   let bulkPop = '';
   function drawBulk() {
     const b = $('bulk');
-    // t2161: в новом виде панель стоит прямо под списком (в main, но вне #tlist — опрос её не пересоздаёт), в старом — плавает внизу окна.
+    // t2161: in the new look the panel stands right under the list (in main but outside #tlist, so the poll does not recreate it), and in the old one it floats at the bottom of the window.
     const host = nu() ? $('tlist').parentElement : document.body;
     if (host && b.parentElement !== host) { if (nu()) $('tlist').after(b); else document.body.insertBefore(b, $('cmdk')); }
     if (!sel.size) { bulkPop = ''; b.hidden = true; return; }
@@ -1003,13 +1003,13 @@
     b.hidden = false;
   }
 
-  /** Копировать ссылку на дело: «Проект kN». @param {string} p @param {string} id */
+  /** Copy a task link: "Project kN". @param {string} p @param {string} id */
   async function copyLink(p, id) {
     const q = projectOf(p), text = `${q ? q.name : p} ${id}`;
     try { await navigator.clipboard.writeText(text); say(t('linkCopied', 'Ссылка скопирована: {l}', { l: text })); }
     catch { say(t('linkNoCopy', 'Не удалось скопировать. Ссылка: {l}', { l: text }), true); }
   }
-  /** Текст с ссылками на дела: «kN» своего проекта или «Проект kN» — щелчок открывает дело. Остальное — как есть. @param {string} text @param {string} pth */
+  /** Text with task links: "kN" of its own project or "Project kN", and a click opens the task. The rest is as it is. @param {string} text @param {string} pth */
   function linkify(text, pth) {
     let out = '', last = 0;
     const re = /\bk\d+\b/g;
@@ -1024,7 +1024,7 @@
     return out + esc(text.slice(last));
   }
 
-  /** Действие над делами из меню или панели выбора; ошибка одного дела не останавливает остальные. @param {{ p: string, id: string }[]} targets @param {string} kind @param {string} [v] */
+  /** An action on tasks from the menu or the selection panel; one task's error does not stop the others. @param {{ p: string, id: string }[]} targets @param {string} kind @param {string} [v] */
   async function applyTo(targets, kind, v = '') {
     if (kind === 'open') return openTask(targets[0].p, targets[0].id);
     if (kind === 'copy') return copyLink(targets[0].p, targets[0].id);
@@ -1087,7 +1087,7 @@
     await load();
   }
 
-  // ---- Ctrl+K: быстрый переход к виду, проекту, метке, фильтру или делу. ----
+  // ---- Ctrl+K: a quick jump to a view, project, label, filter or task. ----
   /** @type {{ items: { icon: string, label: string, hint: string, go: () => any }[], at: number }} */
   let ck = { items: [], at: 0 };
   function ckItems(/** @type {string} */ q) {
@@ -1154,7 +1154,7 @@
     ckDraw();
   });
 
-  // ---- Вставка списка: несколько строк в строку быстрого добавления → «Добавить N дел». ----
+  // ---- List paste: several lines into the quick-add line give "Add N tasks". ----
   /** @type {string[]} */
   let pasted = [];
   document.addEventListener('paste', (e) => {
@@ -1183,7 +1183,7 @@
     await load();
   }
 
-  /** Дело под мышью — для клавиши «.». @type {{ p: string, id: string } | null} */
+  /** The task under the mouse, for the "." key. @type {{ p: string, id: string } | null} */
   let hov = null;
   const rowEl = (/** @type {{ p: string, id: string }} */ x) => /** @type {HTMLElement | undefined} */ ([...$('tlist').querySelectorAll('.task')].find((r) => /** @type {HTMLElement} */ (r).dataset.p === x.p && /** @type {HTMLElement} */ (r).dataset.id === x.id));
   $('tlist').addEventListener('mouseover', (e) => { const r = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('.task')); hov = r ? { p: String(r.dataset.p), id: String(r.dataset.id) } : null; });
@@ -1195,7 +1195,7 @@
     taskMenuFor(String(r.dataset.p), String(r.dataset.id), { left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY });
   });
 
-  /** Перейти по ключу вида (project:, label:, filter: или имя вида). @param {string} v */
+  /** Go by a view key (project:, label:, filter: or a view name). @param {string} v */
   async function goKey(v) {
     const was = view.name;
     if (v.startsWith('project:')) view = { name: 'project', path: v.slice(8), label: '' };
@@ -1208,7 +1208,7 @@
     if (qmode()) qa.focus();
   }
 
-  // ---- Горячие клавиши (t1164), как у Todoist; по коду клавиши — работают и в русской раскладке. ----
+  // ---- Hotkeys (t1164), like Todoist; by key code, so they work in the Russian layout too. ----
   const KEYS = () => [['Q, A', t('kAdd', 'новое дело')], ['/', t('kSearch', 'поиск')], ['G I', t('kInbox', 'Входящие')], ['G T', t('kToday', 'Сегодня')],
     ['G U', t('kUpcoming', 'Предстоящее')], ['G A', t('kAll', 'Все дела')], ['G V', t('kFilters', 'Фильтры и метки')], ['G C', t('kDone', 'Выполненные')], ['Z', t('kUndo', 'отменить последнее')], ['Ctrl+K', t('kCmdk', 'быстрый переход')], ['.', t('kMenu', 'меню дела под мышью')], [t('kMultiKey', 'Ctrl/Shift + клик'), t('kMulti', 'выбрать несколько дел')],
     ['Enter', t('kEnter', 'добавить или сохранить поле')], ['Esc', t('kEsc', 'закрыть окно, отменить правку')], ['?', t('kHelp', 'эта справка')]];
@@ -1227,10 +1227,10 @@
     if (qmode()) qa.focus();
   }
 
-  /** Строка сверху — запрос, а не новое дело: поиск и «Фильтры и метки». */
+  /** The top line is a query, not a new task: search and "Filters and labels". */
   const qmode = (name = view.name) => name === 'search' || name === 'filters';
 
-  /** Плашки распознанного: срок и повтор (when.js в главном процессе), приоритет, #проект, @метки. */
+  /** Chips of what was recognized: due date and repeat (when.js in the main process), priority, #project, @labels. */
   let parseSeq = 0;
   async function chips() {
     const inp = /** @type {HTMLInputElement} */ ($('qa'));
@@ -1281,13 +1281,13 @@
     if (el.closest('#min')) return T.win('min');
     if (el.closest('#max')) return T.win('max');
     if (el.closest('#close')) return T.win('close');
-    // t1164: «Отменить», выполненные, CSV.
+    // t1164: "Undo", completed tasks, CSV.
     if (el.closest('[data-act="undo"]')) return runUndo();
     if (!$('help').hidden) { if (!el.closest('#help') || el.closest('[data-act="hclose"]')) helpClose(); return; }
-    // t2172: узкое окно — кнопка ◧ в шапке вида открывает левую колонку поверх списка; выбор пункта или щелчок мимо её закрывают.
+    // t2172: in a narrow window the ◧ button in the view header opens the left column over the list; choosing an item or clicking outside closes it.
     if (el.closest('[data-act="sidetoggle"]')) { document.body.classList.toggle('sideopen'); return; }
     if (document.body.classList.contains('sideopen') && (!el.closest('#tside') || el.closest('[data-view], [data-act="add"]'))) document.body.classList.remove('sideopen');
-    // t1184: палитра Ctrl+K, меню, панель выбора, избранное, вставка списка.
+    // t1184: the Ctrl+K palette, the menu, the selection panel, favorites, list paste.
     if (!$('cmdk').hidden) {
       const ci = /** @type {HTMLElement | null} */ (el.closest('[data-ck]'));
       if (ci) return ckGo(+String(ci.dataset.ck));
@@ -1299,7 +1299,7 @@
     const bb = /** @type {HTMLElement | null} */ (el.closest('#bulk [data-b]'));
     if (bb) {
       const [k, v = ''] = String(bb.dataset.b).split(':');
-      // t2166: несколько агентов — подменю над кнопкой панели выбора тем же #menu, что у меню дела.
+      // t2166: with several agents, a submenu above the selection panel button, in the same #menu as the task menu.
       if (k === 'solvemenu') { e.stopPropagation(); menuTargets = selList(); menuOpen = 'solve'; menuAnchor = bb.getBoundingClientRect(); drawMenu(); agentsRefresh(); return; }
       return applyTo(selList(), k, v);
     }
@@ -1326,7 +1326,7 @@
     if (el.closest('[data-act="dlink"]') && cur) return copyLink(cur.p, cur.id);
     if (el.closest('[data-act="nodate1"]')) { skipDate = true; chips(); $('qa').focus(); return; }
     if (el.closest('[data-act="redate"]')) { skipDate = false; chips(); $('qa').focus(); return; }
-    // t1185: описание, файлы, ссылки в описании.
+    // t1185: the description, files, links in the description.
     const fl = /** @type {HTMLElement | null} */ (el.closest('a.flink'));
     if (fl) { e.preventDefault(); const r = await T.openUrl(String(fl.dataset.url)); if (r && r.error) say(r.error, true); return; }
     if (el.closest('[data-act="dedit"]') && cur) {
@@ -1357,7 +1357,7 @@
       if (xa.dataset.act === 'dback') { await save(T.reopen(String(xa.dataset.p), String(xa.dataset.v))); await loadDone(); render(); return; }
       return csvAct(String(xa.dataset.act));
     }
-    // Фильтры (t1161): удалить, сохранить запрос под именем, перенести просроченные на сегодня.
+    // Filters (t1161): delete, save a query under a name, move overdue ones to today.
     const fa = /** @type {HTMLElement | null} */ (el.closest('[data-act="fdel"], [data-act="fsave"], [data-act="resched"]'));
     if (fa) {
       e.stopPropagation();
@@ -1375,7 +1375,7 @@
       return goKey(String(nav.dataset.view));
     }
     if (suppressClick) return;
-    // Выбор иконки: щелчок мимо закрывает.
+    // Icon choice: a click outside closes it.
     if (!$('pick').hidden && !el.closest('#pick') && !el.closest('[data-act="dicon"]')) closePick();
     if (el.closest('[data-act="pclose"]')) return closePick();
     const pa = /** @type {HTMLElement | null} */ (el.closest('#pick [data-act]'));
@@ -1445,7 +1445,7 @@
     if (r && r.error) say(r.error, true); else say(t('undone', 'Отменено'));
     await load();
   }
-  /** Импорт CSV: файл выбран — дела в проект (или шаблоном под дело). @param {string} text */
+  /** CSV import: once a file is chosen, tasks go into the project (or as a template under a task). @param {string} text */
   async function importText(text) {
     const { p, parent } = importTo;
     const r = await T.importCsv(p, text, parent);
@@ -1460,10 +1460,10 @@
     inp.value = '';
     if (f) await importText(await f.text());
   });
-  // Проба (t1164) зовёт импорт без системного окна выбора файла.
+  // The probe (t1164) calls the import without the system file picker window.
   w.tasksImportText = (/** @type {string} */ p, /** @type {string} */ parent, /** @type {string} */ text) => { importTo = { p, parent }; return importText(text); };
 
-  // Поля окна дела: Enter и уход фокуса сохраняют, Esc откатывает или закрывает окно.
+  // The task window fields: Enter and losing focus save, and Esc rolls back or closes the window.
   document.addEventListener('focusout', (e) => {
     const el = /** @type {HTMLInputElement} */ (e.target);
     if (el.closest && el.closest('#dlg') && ['title', 'desc', 'due', 'deadline', 'rem'].includes(String(el.dataset.f))) {
@@ -1471,7 +1471,7 @@
       if (el.dataset.f === 'desc') job.then(() => descView());
     }
   });
-  /** t1185: описание не правится — снова показать его отрендеренным (пустое остаётся полем). */
+  /** t1185: the description is not being edited, so show it rendered again (an empty one stays a field). */
   function descView() {
     const ta = /** @type {HTMLTextAreaElement | null} */ ($('dlg').querySelector('.ddesc'));
     const vw = /** @type {HTMLElement | null} */ ($('dlg').querySelector('.dview'));
@@ -1501,7 +1501,7 @@
     if (e.key === 'Escape' && menuOpen) { closeMenu(); return; }
     if (e.key === 'Escape' && document.body.classList.contains('sideopen')) { document.body.classList.remove('sideopen'); return; }
     if (e.key === 'Escape' && !$('cmdk').hidden) { ckClose(); return; }
-    // Клавиши — только когда курсор не в поле ввода и окно дела закрыто.
+    // The keys work only when the cursor is not in an input field and the task window is closed.
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || '') || (el.isContentEditable === true);
     if (!typing && !cur && !e.ctrlKey && !e.altKey && !e.metaKey) {
       const c = e.code;
@@ -1547,7 +1547,7 @@
     if (p && task) await openTask(p, task);
   });
   I18n.onChange(() => render());
-  // t2161: смена оформления на ходу — новый вид или прежний сразу, без перезапуска окна.
+  // t2161: a theme change on the fly gives the new look or the previous one at once, without restarting the window.
   new MutationObserver(() => { closeMenu(); render(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-ui'] });
   $('appIcon').innerHTML = ico('check', 15);
   load();

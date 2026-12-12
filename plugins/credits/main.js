@@ -1,10 +1,10 @@
 // @ts-check
-// Задания на кредитах (t1517, фаза f26; ТЗ — ТЗ-кредиты-задания.md, пункты 1–3): файлы .kermach\credits\cN.md в папке проекта,
-// одно задание на файл. Работает без «Роадмапа»: нужна только папка .kermach проекта.
-// Пока это хранилище для kermach credits (cli.js): plugin.json и окна нет — панель «Кредиты» и запуск заданий — карты t1518–t1522.
-// Номер — как у «Дел» (tasks/store.js): counter.json плюс самый большой номер среди файлов, файл пишется с флагом wx
-// и повтором на занятом номере — две сессии добавляют задание одновременно.
-// Правка задания меняет только свои строки шапки: остальные байты файла не трогаем.
+// Credit jobs (t1517, phase f26; spec "credit jobs", items 1-3): files .kermach\credits\cN.md in the project folder,
+// one job per file. It works without the Roadmap: only the project's .kermach folder is needed.
+// For now this is the storage for kermach credits (cli.js): there is no plugin.json and no window; the "Credits" panel and job running are cards t1518-t1522.
+// The id works as for "Tasks" (tasks/store.js): counter.json plus the largest id among the files, and the file is written with the wx flag
+// and a retry on a taken id, because two sessions add jobs at the same time.
+// Editing a job changes only its own header lines: we leave the other bytes of the file alone.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -16,20 +16,20 @@ const KEY_RE = /^([A-Za-z_][\w-]*):([\s\S]*)$/;
 const MAX_SIZE = 256 * 1024;
 const KINDS = ['агент', 'запрос'];
 const EFFORTS = ['низкое', 'среднее', 'высокое'];
-/** Состояния задания: очередь → идёт → прошло / не прошло. Запуск — t1518 и t1519. */
+/** Job states (Russian words in the code): queued, running, passed / failed. Running is t1518 and t1519. */
 const STATUS = ['в очереди', 'идёт', 'прошло', 'не прошло'];
-/** Модель по умолчанию: «запрос» — haiku (t1519); «агент» — sonnet: в урезанном режиме вдвое дешевле opus, файл верный (проба t1516). */
+/** The default model: a "request" job uses haiku (t1519); an "agent" job uses sonnet: in the trimmed mode it is twice as cheap as opus, and the file is right (probe t1516). */
 const MODEL = { агент: 'sonnet', запрос: 'haiku' };
 /**
- * Поля шапки по порядку: в этом порядке пишет новое задание add. kind_by — кто выбрал вид: программа или человек.
- * Запуск «агента» (t1518): copy и branch — копия проекта и её ветка, need — команды, на которые не хватило разрешения,
- * decision — принято или отклонено, session — разговор claude последнего запуска, pid — раннер идущего задания,
- * pid_at — время его запуска, мс от 1970 (t1574: «Стоп» гасит номер, только если время совпало — номер мог достаться чужой программе).
- * card — карта «Роадмапа», из которой задание (t1522: кнопки «На кредиты» и «Фазу на кредиты»); budget — потолок задания в долларах.
+ * The header fields in order: add writes a new job in this order. kind_by is who chose the kind: the program or a person.
+ * Running an "agent" job (t1518): copy and branch are the project copy and its branch, need is the commands that lacked permission,
+ * decision is accepted or rejected, session is the claude conversation of the last run, pid is the runner of the running job,
+ * pid_at is its start time, ms since 1970 (t1574: "Stop" kills the pid only if the time matches, because the pid could have gone to a foreign program).
+ * card is the Roadmap card the job came from (t1522: the buttons "To credits" and "Phase to credits"); budget is the job ceiling in dollars.
  */
 const HEAD = ['id', 'title', 'card', 'kind', 'kind_by', 'model', 'effort', 'budget', 'batch', 'files', 'check', 'allow', 'status', 'result', 'need', 'cost',
   'copy', 'branch', 'session', 'pid', 'pid_at', 'batch_id', 'decision', 'created', 'closed'];
-/** Поля, которые меняет edit: id, created, status, result, cost и closed — команда done. batch — «запрос» пакетом (t1519): да или пусто. */
+/** The fields edit changes: id, created, status, result, cost and closed belong to the done command. batch is a "request" run as a batch (t1519): yes (a Russian word) or empty. */
 const EDITABLE = ['title', 'kind', 'model', 'effort', 'batch', 'files', 'check', 'allow'];
 
 /** @typedef {{ id: string, num: number, file: string, head: Record<string, string>, body: string, error?: string }} Job */
@@ -37,18 +37,18 @@ const EDITABLE = ['title', 'kind', 'model', 'effort', 'batch', 'files', 'check',
 const z = (/** @type {number} */ n) => String(n).padStart(2, '0');
 const stamp = () => { const d = new Date(); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`; };
 
-/** Список в шапке: [a, b] → ['a', 'b']. Команды в allow разделены « ; », в них бывают запятые. @param {string} v @param {string} [sep] */
+/** A list in the header: [a, b] becomes ['a', 'b']. Commands in allow are separated by " ; ", and they may contain commas. @param {string} v @param {string} [sep] */
 function list(v, sep = ',') {
   const m = /^\[(.*)\]$/.exec((v || '').trim());
   return (m ? m[1] : v || '').split(sep).map((s) => s.trim()).filter(Boolean);
 }
 
-/** Команды allow → строка шапки. @param {string[]} cmds */
+/** The allow commands become a header line. @param {string[]} cmds */
 const allowLine = (cmds) => cmds.map((c) => c.replace(/\s*;\s*/g, ' ')).join(' ; ');
 
 /**
- * Вид задания по тексту (ТЗ, пункт 2): тексты и переводы — «запрос» (один запрос к модели), остальное — «агент» (работа по шагам).
- * Слова о коде и файлах перевешивают слова о тексте («напиши скрипт» — агент); перевод — всегда запрос.
+ * The job kind from the text (spec, item 2): texts and translations are a "request" (one request to the model), everything else is an "agent" (step-by-step work).
+ * Words about code and files outweigh words about text ("write a script" gives an agent); a translation is always a request.
  * @param {string} text @returns {'агент'|'запрос'}
  */
 function guessKind(text) {
@@ -60,7 +60,7 @@ function guessKind(text) {
   return words ? 'запрос' : 'агент';
 }
 
-/** Проверка значения поля; '' — верно, иначе — почему нет. @param {string} k @param {string} v */
+/** A field value check; '' means valid, otherwise why not. @param {string} k @param {string} v */
 function invalid(k, v) {
   if (/[\r\n]/.test(v)) return `${k}: значение — одна строка`;
   if (k === 'title' && !v.trim()) return 'название — одна непустая строка';
@@ -75,7 +75,7 @@ function invalid(k, v) {
   return '';
 }
 
-/** Шапка и текст файла задания. @param {string} src */
+/** The header and text of a job file. @param {string} src */
 function parse(src) {
   const s = src.replace(/^﻿/, '');
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(s);
@@ -89,10 +89,10 @@ function parse(src) {
   return { head, body: s.slice(m[0].length).replace(/^\r?\n/, '').replace(/\s+$/, '') };
 }
 
-/** Папка заданий проекта. @param {string} dir */
+/** The project's jobs folder. @param {string} dir */
 const root = (dir) => path.join(dir, DIR);
 
-/** Все задания проекта по номеру. Битый файл — запись с error, остальные читаются. @param {string} dir @returns {Job[]} */
+/** All project jobs by id. A corrupt file becomes an entry with error, and the others are read. @param {string} dir @returns {Job[]} */
 function read(dir) {
   /** @type {string[]} */
   let names;
@@ -116,14 +116,14 @@ function read(dir) {
 }
 
 /** @typedef {{ dir: string, names: string[], files: Map<string, { key: string, job: Job }> }} ScanMemo */
-/** Память scan: своя у каждого опроса. @returns {ScanMemo} */
+/** The scan memory: each poll has its own. @returns {ScanMemo} */
 const scanMemo = () => ({ dir: '', names: [], files: new Map() });
 
 /**
- * t1986: те же задания, что read, без синхронного fs — для опроса раз в секунду (панель «Роадмапа», askPoll).
- * Имена файлов читаются заново, только когда сменилось время правки папки: задание добавили, удалили или переименовали.
- * Файл читается заново, только когда сменились его время правки или размер: patch и done пишут файл на месте, время папки при этом прежнее.
- * Нет папки — один stat за вызов.
+ * t1986: the same jobs as read, without synchronous fs, for polling once a second (the Roadmap panel, askPoll).
+ * File names are re-read only when the folder modification time changed: a job was added, removed or renamed.
+ * A file is re-read only when its modification time or size changed: patch and done write the file in place, and the folder time stays the same.
+ * If there is no folder, one stat per call.
  * @param {string} dir @param {ScanMemo} memo @returns {Promise<Job[]>}
  */
 async function scan(dir, memo) {
@@ -146,7 +146,7 @@ async function scan(dir, memo) {
       /** @type {fs.Stats} */
       let st;
       try { st = await fs.promises.stat(file); } catch (e) {
-        // Файл пропал, а время папки то же (правка в тот же миг) — список перечитать в следующий раз, задания уже нет.
+        // The file vanished while the folder time is the same (an edit at the same instant): re-read the list next time, the job is gone.
         if (/** @type {any} */ (e).code === 'ENOENT') { memo.dir = ''; memo.files.delete(file); return null; }
         throw e;
       }
@@ -167,26 +167,26 @@ async function scan(dir, memo) {
   return /** @type {Job[]} */ (all.filter(Boolean)).sort((a, b) => a.num - b.num);
 }
 
-/** Следующий номер: counter.json и самый большой среди файлов. @param {string} dir */
+/** The next id: counter.json and the largest among the files. @param {string} dir */
 function nextNum(dir) {
   let n = 0;
-  try { n = Number(JSON.parse(fs.readFileSync(path.join(root(dir), 'counter.json'), 'utf8')).last) || 0; } catch { /* нет — с нуля */ }
-  try { for (const name of fs.readdirSync(root(dir))) { const m = NAME_RE.exec(name); if (m) n = Math.max(n, Number(m[1])); } } catch { /* нет папки */ }
+  try { n = Number(JSON.parse(fs.readFileSync(path.join(root(dir), 'counter.json'), 'utf8')).last) || 0; } catch { /* none, so start from zero */ }
+  try { for (const name of fs.readdirSync(root(dir))) { const m = NAME_RE.exec(name); if (m) n = Math.max(n, Number(m[1])); } } catch { /* no folder */ }
   return n + 1;
 }
 
-/** Текст файла по шапке и тексту. @param {Record<string, string>} head @param {string} body */
+/** The file text from the header and the text. @param {Record<string, string>} head @param {string} body */
 function render(head, body) {
   const lines = HEAD.filter((k) => head[k] !== undefined).map((k) => `${k}: ${head[k]}`.trimEnd());
   return `---\n${lines.join('\n')}\n---\n# ${head.title}\n${body ? `\n${body}\n` : ''}`;
 }
 
 /**
- * Новое задание. Вид не указан — программа предлагает по тексту (kind_by: программа), указан — человек (kind_by: человек).
- * В allow программа сама кладёт «Как проверить» и kermach credits done; git в копии разрешает запуск (t1518).
+ * A new job. If the kind is not given, the program proposes it from the text (kind_by is the program); if given, it is the person's (kind_by is the person; both are Russian words in the code).
+ * The program itself puts "How to verify" and kermach credits done into allow; git in the copy is allowed by the runner (t1518).
  * @param {string} dir
  * @param {{ title: string, body?: string, kind?: string, model?: string, effort?: string, batch?: boolean, files?: string, check?: string, allow?: string[], card?: string, budget?: string }} f
- * @returns {string} номер
+ * @returns {string} the id
  */
 function add(dir, f) {
   const title = String(f.title || '').trim();
@@ -228,15 +228,15 @@ function add(dir, f) {
     try {
       const cf = path.join(root(dir), 'counter.json');
       let last = 0;
-      try { last = Number(JSON.parse(fs.readFileSync(cf, 'utf8')).last) || 0; } catch { /* нет */ }
+      try { last = Number(JSON.parse(fs.readFileSync(cf, 'utf8')).last) || 0; } catch { /* none */ }
       if (num > last) fs.writeFileSync(cf, `${JSON.stringify({ last: num })}\n`);
-    } catch { /* счётчик — подсказка, номер берётся и по файлам */ }
+    } catch { /* the counter is a hint; the id is also taken from the files */ }
     return id;
   }
   throw new Error('не нашёл свободный номер за 50 попыток');
 }
 
-/** Задание по номеру; нет или битое — ошибка. @param {string} dir @param {string} id */
+/** A job by id; an error if it is missing or corrupt. @param {string} dir @param {string} id */
 function get(dir, id) {
   if (!REF_RE.test(id)) throw new Error(`нужен номер задания, например c3, а не «${id}»`);
   const j = read(dir).find((x) => x.id === id);
@@ -246,7 +246,7 @@ function get(dir, id) {
 }
 
 /**
- * Поменять строки шапки: свои строки заменяются, нет строки — добавляется перед концом шапки. Остальное не трогаем.
+ * Change header lines: existing lines are replaced, a missing line is added before the end of the header. We leave the rest alone.
  * @param {string} file @param {Record<string, string>} ch
  */
 function patch(file, ch) {
@@ -265,7 +265,7 @@ function patch(file, ch) {
 }
 
 /**
- * Итог задания (kermach credits done): прошло или не прошло, текст итога, цена.
+ * The job result (kermach credits done): passed or failed, the result text, the price.
  * @param {string} dir @param {string} id @param {{ result: string, failed?: boolean, cost?: string }} r
  */
 function done(dir, id, r) {
@@ -281,10 +281,10 @@ function done(dir, id, r) {
 }
 
 /**
- * Поправить поля (kermach credits edit): вид, модель, усилие, файлы, «Как проверить», разрешённые команды.
- * Смена вида человеком пишет kind_by: человек. allow — список команд целиком.
+ * Fix fields (kermach credits edit): the kind, the model, the effort, the files, "How to verify", the allowed commands.
+ * A kind change by a person writes kind_by as the person. allow is the whole command list.
  * @param {string} dir @param {string} id @param {Record<string, string>} o @param {string[]} [allow]
- * @returns {string[]} какие поля поменялись
+ * @returns {string[]} which fields changed
  */
 function edit(dir, id, o, allow) {
   const j = get(dir, id);
@@ -305,7 +305,7 @@ function edit(dir, id, o, allow) {
   if (ch.kind) ch.kind_by = 'человек';
   if (Object.keys(ch).length) patch(j.file, ch);
   if (ch.title) {
-    // Заголовок «# …» под шапкой — то же название.
+    // The "# ..." heading under the header is the same title.
     const src = fs.readFileSync(j.file, 'utf8');
     const out = src.replace(/(\r?\n---\r?\n)# [^\r\n]*/, `$1# ${ch.title}`);
     if (out !== src) fs.writeFileSync(j.file, out);
@@ -313,31 +313,31 @@ function edit(dir, id, o, allow) {
   return Object.keys(ch).filter((k) => k !== 'kind_by');
 }
 
-// ── Запуск задания «агент» (t1518; ТЗ, пункты 2, 6, 7) ──────────────────────────────────────────────────────────────
-// run: копия проекта (main\worktree.js, ветка kermach/credits-cN) → обёртка daemon\credits-tab.js --job в копии (урезанный режим,
-// хук-привратник команд) → коммит копии → «Как проверить» в копии → итог прошло / не прошло, цена, журнал cN.log рядом с заданием.
-// accept — влить копию в проект и удалить её; reject — удалить копию; retry — «Разрешить и повторить»; diff — правки копии для панели.
+// ── Running an "agent" job (t1518; spec, items 2, 6, 7) ──────────────────────────────────────────────────────────────
+// run: a project copy (main\worktree.js, branch kermach/credits-cN), then the wrapper daemon\credits-tab.js --job in the copy (trimmed mode,
+// a command gatekeeper hook), then a commit of the copy, then "How to verify" in the copy, then the result passed / failed, the price, and the cN.log journal next to the job.
+// accept merges the copy into the project and deletes it; reject deletes the copy; retry is "Allow and repeat"; diff shows the copy's changes for the panel.
 
-/** Сколько ждать «Как проверить». */
+/** How long to wait for "How to verify". */
 const CHECK_MS = 10 * 60 * 1000;
 /**
- * git в копии — только эти подкоманды, сразу после git: без push, pull, fetch, clone, remote, config (git push из копии ушёл бы
- * в настоящий remote). Белый список, а не запретный: «git -c core.sshCommand=… push» и «git -C ..» запретный пропустил бы.
- * Без checkout, switch, branch, tag и stash: ветки и stash общие с проектом человека — агент перешёл бы на чужую ветку
- * или удалил её, stash человека пропал бы. Откатить файл в копии — git restore.
+ * git in the copy allows only these subcommands, right after git: no push, pull, fetch, clone, remote, config (git push from the copy would go
+ * to the real remote). It is an allowlist, not a blocklist: "git -c core.sshCommand=... push" and "git -C .." would slip past a blocklist.
+ * No checkout, switch, branch, tag and stash: branches and the stash are shared with the person's project, so the agent would move to a foreign branch
+ * or delete it, and the person's stash would be lost. To revert a file in the copy, use git restore.
  */
 const GIT_OK = /^git\s+(status|diff|log|show|add|commit|restore|reset|rm|mv|grep|ls-files|blame|rev-parse)(\s|$)/;
 /**
- * Ключи git, которые запускают программу или пишут файл где угодно: git grep -O<программа> / --open-files-in-pager,
- * --output=<путь> у diff, log, show, --ext-diff, --exec. git принимает и сокращения длинных ключей (--out=), поэтому
- * запрещён любой длинный ключ, которым начинается опасное имя; и любой короткий набор ключей с O (-nOvim).
+ * git options that run a program or write a file anywhere: git grep -O<program> / --open-files-in-pager,
+ * --output=<path> for diff, log, show, --ext-diff, --exec. git also accepts abbreviations of long options (--out=), so
+ * any long option that begins a dangerous name is forbidden, and so is any short option cluster containing O (-nOvim).
  */
 const GIT_BAD_LONG = ['output', 'open-files-in-pager', 'ext-diff', 'exec', 'textconv', 'upload-pack', 'receive-pack', 'template'];
-/** Настоящие ключи git, которые сами — начало опасного имени (--text у diff и grep — не --textconv). */
+/** Real git options that are themselves the beginning of a dangerous name (--text of diff and grep is not --textconv). */
 const GIT_OK_LONG = ['text'];
 /**
- * Опасный ключ в части команды git. Слово целиком в кавычках или без кавычек, без \ и $: иначе bash склеит
- * --outp"ut"=x, --out\put=x, --outp$X=x в --output=x, а проверка по слову этого не увидит. @param {string} p
+ * A dangerous option in a git command part. A word must be wholly quoted or unquoted, without \ and $: otherwise bash would join
+ * --outp"ut"=x, --out\put=x, --outp$X=x into --output=x, and a per-word check would not see it. @param {string} p
  */
 function gitBadOpt(p) {
   const raw = p.match(/"[^"]*"|'[^']*'|\S+/g) || [];
@@ -354,11 +354,11 @@ function gitBadOpt(p) {
 }
 const EFFORT_EN = { низкое: 'low', среднее: 'medium', высокое: 'high' };
 
-/** Пробелы схлопнуть. @param {string} s */
+/** Collapse spaces. @param {string} s */
 const norm = (s) => String(s || '').trim().replace(/\s+/g, ' ');
 
 /**
- * Команда на части по &&, ||, ;, |, переводу строки — вне кавычек. Незакрытая кавычка — null (такой команде не верим).
+ * Split a command into parts by &&, ||, ;, | and a line break outside quotes. An unclosed quote gives null (we do not trust such a command).
  * @param {string} cmd @returns {string[] | null}
  */
 function splitCmd(cmd) {
@@ -376,7 +376,7 @@ function splitCmd(cmd) {
       if ((ch === '|' && cmd[i + 1] === '|') || ch === '&') i++;
       continue;
     }
-    if (ch === '&') return null; // фон «cmd &» — не разбираем
+    if (ch === '&') return null; // a background "cmd &" is not parsed
     cur += ch;
   }
   if (q) return null;
@@ -384,14 +384,14 @@ function splitCmd(cmd) {
   return parts.map(norm).filter(Boolean);
 }
 
-/** Путь Git Bash /d/x или D:/x → D:\x. @param {string} p */
+/** A Git Bash path /d/x or D:/x becomes D:\x. @param {string} p */
 const winPath = (p) => (process.platform === 'win32' ? p.replace(/^\/([a-zA-Z])(\/|$)/, '$1:/').replace(/\//g, '\\') : p);
 
 /**
- * Можно ли агенту задания эту команду (хук-привратник, ТЗ пункт 7): вся команда — из списка; или каждая её часть — команда из списка
- * или её продолжение («node check.js» разрешает «node check.js --verbose»), git в копии (GIT_OK), cd внутри копии.
- * Подстановки $(…), `…` и перенаправления < > — только если вся команда стоит в списке как есть.
- * @param {string} cmd @param {string[]} allow @param {string} [copy] папка копии — для cd
+ * Whether the job agent may run this command (the gatekeeper hook, spec item 7): the whole command is in the list; or each of its parts is a listed command
+ * or its continuation ("node check.js" allows "node check.js --verbose"), git in the copy (GIT_OK), cd inside the copy.
+ * Substitutions $(...), `...` and redirections < > are allowed only if the whole command is in the list as it is.
+ * @param {string} cmd @param {string[]} allow @param {string} [copy] the copy folder, for cd
  */
 function cmdAllowed(cmd, allow, copy) {
   const c = norm(cmd);
@@ -402,7 +402,7 @@ function cmdAllowed(cmd, allow, copy) {
   const parts = splitCmd(String(cmd));
   if (!parts || !parts.length) return false;
   return parts.every((p) => {
-    // Перенаправление пишет и читает файлы где угодно, в том числе вне копии: только если вся команда стоит в списке как есть.
+    // A redirection writes and reads files anywhere, including outside the copy: allowed only if the whole command is in the list as it is.
     if (/[<>]/.test(p.replace(/"[^"]*"|'[^']*'/g, ''))) return false;
     if (/^cd(\s|$)/.test(p)) {
       if (!copy) return false;
@@ -417,14 +417,14 @@ function cmdAllowed(cmd, allow, copy) {
   });
 }
 
-/** Ядро копий без окна: тексты — русские из вызова (как kermach copy без Electron). */
+/** The copies core without a window: the texts are the Russian ones from the call (as for kermach copy without Electron). */
 function worktree() {
   const wt = require('../../main/worktree');
   if (!process.versions.electron) wt.useText((k, ru, v) => String(ru).replace(/\{(\w+)\}/g, (m, n) => (v && v[n] !== undefined ? String(v[n]) : m)));
   return wt;
 }
 
-/** git в папке; код, вывод. @param {string[]} args @param {string} cwd @param {Record<string, string>} [env] @returns {Promise<{ code: number, out: string, err: string }>} */
+/** git in a folder; the code and the output. @param {string[]} args @param {string} cwd @param {Record<string, string>} [env] @returns {Promise<{ code: number, out: string, err: string }>} */
 function git(args, cwd, env) {
   const { execFile } = require('child_process');
   const g = require('../../main/find-program').gitExe();
@@ -436,7 +436,7 @@ function git(args, cwd, env) {
 }
 const WHO = { GIT_AUTHOR_NAME: 'Kermach', GIT_AUTHOR_EMAIL: 'credits@kermach.local', GIT_COMMITTER_NAME: 'Kermach', GIT_COMMITTER_EMAIL: 'credits@kermach.local' };
 
-/** Закоммитить всё в копии; нечего — false. @param {string} copy @param {string} msg */
+/** Commit everything in the copy; false if there is nothing to commit. @param {string} copy @param {string} msg */
 async function commitCopy(copy, msg) {
   const st = await git(['status', '--porcelain'], copy);
   if (st.code !== 0) throw new Error(`git status в копии: ${st.err.trim()}`);
@@ -448,14 +448,14 @@ async function commitCopy(copy, msg) {
   return true;
 }
 
-/** Жив ли процесс. @param {string} pid */
+/** Whether the process is alive. @param {string} pid */
 function alive(pid) {
   const n = Number(pid);
   if (!n) return false;
   try { process.kill(n, 0); return true; } catch (e) { return /** @type {any} */ (e).code === 'EPERM'; }
 }
 
-/** Команда, которая печатает время запуска процесса. @param {number} pid @returns {{ file: string, args: string[], timeout: number }} */
+/** The command that prints a process start time. @param {number} pid @returns {{ file: string, args: string[], timeout: number }} */
 function startCmd(pid) {
   if (process.platform === 'win32') {
     const ps = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
@@ -465,7 +465,7 @@ function startCmd(pid) {
   return { file: 'ps', args: ['-o', 'etimes=', '-p', String(Number(pid))], timeout: 5000 };
 }
 
-/** Вывод команды startCmd → мс от 1970; 0 — не узнать. @param {boolean} good код 0 @param {any} out */
+/** The output of startCmd becomes ms since 1970; 0 if unknown. @param {boolean} good exit code 0 @param {any} out */
 function startOf(good, out) {
   const s = String(out || '').trim();
   if (!good) return 0;
@@ -474,9 +474,9 @@ function startOf(good, out) {
 }
 
 /**
- * Время запуска процесса, мс от 1970; 0 — не узнать (процесса нет, чужой пользователь, ОС не ответила).
- * Дорого (PowerShell, до секунды, под нагрузкой до 15 с) — только для «Стоп» и замка «запроса», не для alive() в списке каждые 3 с.
- * Ждёт оболочку — только в отдельных процессах (раннер kermach credits, замок «запроса»); главный процесс программы зовёт procStartAsync (t2045).
+ * The process start time, ms since 1970; 0 if unknown (no such process, a foreign user, the OS did not answer).
+ * Expensive (PowerShell, up to a second, up to 15 s under load): only for "Stop" and the "request" lock, not for alive() in the list every 3 s.
+ * It waits for the shell, so only in separate processes (the kermach credits runner, the "request" lock); the app's main process calls procStartAsync (t2045).
  * @param {number} pid
  */
 function procStart(pid) {
@@ -489,8 +489,8 @@ function procStart(pid) {
 }
 
 /**
- * То же без ожидания главным потоком (t2045, как procStartAsync автоматизаций в t2043): оболочка через execFile. Не бросает: сбой — 0.
- * Текст ошибки execFile не пишем в журнал: в нём вся команда.
+ * The same without blocking the main thread (t2045, like the automations' procStartAsync in t2043): the shell goes through execFile. It does not throw: a failure gives 0.
+ * We do not write the execFile error text to the journal: it contains the whole command.
  * @param {number} pid @returns {Promise<number>}
  */
 function procStartAsync(pid) {
@@ -503,17 +503,17 @@ function procStartAsync(pid) {
   });
 }
 
-/** Допуск сверки времени запуска: на округление и сдвиг часов. */
+/** The tolerance for the start-time comparison: for rounding and clock shift. */
 const PID_SLACK = 5000;
-/** Время запуска этого процесса для pid_at. */
+/** The start time of this process, for pid_at. */
 const selfStart = () => String(Math.round(Date.now() - process.uptime() * 1000));
 
 /**
- * Тот ли это процесс (t1574): жив и запущен не позже записанного времени (+5 с). Номер без времени или время не узнать — не опознан:
- * Windows раздаёт номера заново, и номер из шапки упавшего раннера бывает у чужой программы.
- * Сверка односторонняя: pid_at всегда не раньше настоящего запуска (родитель пишет после spawn, а process.uptime()
- * под Electron-как-node тикает после инициализации — под нагрузкой это секунды). Чужой процесс с тем же номером
- * появился только после смерти нашего, то есть позже pid_at.
+ * Whether this is the same process (t1574): alive and started no later than the recorded time (+5 s). A pid without a time, or an unknown time, is not recognized:
+ * Windows reuses pids, and the pid in the header of a crashed runner may belong to a foreign program.
+ * The comparison is one-sided: pid_at is never earlier than the real start (the parent writes after spawn, and process.uptime()
+ * under Electron-as-node ticks after initialization, which takes seconds under load). A foreign process with the same pid
+ * appeared only after ours died, that is, later than pid_at.
  * @param {string|number} pid @param {string|number|undefined} at
  */
 function sameProc(pid, at) {
@@ -521,9 +521,9 @@ function sameProc(pid, at) {
 }
 
 /**
- * Сверка номера с тремя ответами (t1876): 'yes' — наш раннер; 'no' — номера нет, времени в шапке нет или процесс запущен позже pid_at;
- * 'unknown' — номер жив, pid_at есть, но время запуска не узнать (PowerShell не ответил за 15 с под нагрузкой, чужой пользователь).
- * Для «Стоп» 'unknown' — не гасить (sameProc); для «идёт ли» — идёт (running): второй запуск — вторая оплата с ключа человека.
+ * The pid comparison with three answers (t1876): 'yes' is our runner; 'no' means there is no such pid, no time in the header, or the process started later than pid_at;
+ * 'unknown' means the pid is alive and pid_at exists, but the start time cannot be learned (PowerShell did not answer in 15 s under load, a foreign user).
+ * For "Stop", 'unknown' means do not kill (sameProc); for "is it running", it means running (running): a second launch is a second charge to the person's key.
  * @param {string|number} pid @param {string|number|undefined} at @returns {'yes'|'no'|'unknown'}
  */
 function procState(pid, at) {
@@ -533,14 +533,14 @@ function procState(pid, at) {
   return stateBy(procStart(n), t);
 }
 
-/** Ответ сверки по времени запуска s (0 — не узнать) и pid_at t. @param {number} s @param {number} t @returns {'yes'|'no'|'unknown'} */
+/** The comparison answer for start time s (0 means unknown) and pid_at t. @param {number} s @param {number} t @returns {'yes'|'no'|'unknown'} */
 function stateBy(s, t) {
   if (!s) return 'unknown';
   return s <= t + PID_SLACK ? 'yes' : 'no';
 }
 
 /**
- * procState без ожидания главным потоком (t2045): кнопки окна «Кредиты» — «Запустить», «Разрешить и повторить», «очередь целиком», «Стоп», «Отклонить».
+ * procState without blocking the main thread (t2045): the buttons of the "Credits" window: "Run", "Allow and repeat", "the whole queue", "Stop", "Reject".
  * @param {string|number} pid @param {string|number|undefined} at @returns {Promise<'yes'|'no'|'unknown'>}
  */
 async function procStateAsync(pid, at) {
@@ -551,10 +551,10 @@ async function procStateAsync(pid, at) {
 }
 
 /**
- * Задание идёт по-настоящему (t1675): шапка «идёт» и номер принадлежит раннеру — сверка sameProc по pid_at.
- * Для действий (запуск, повтор, отклонить, очередь): номер упавшего раннера мог достаться чужой программе, и очередь стояла бы «уже идёт».
- * Номер этого же процесса (запуск внутри программы) — идёт без сверки. Список раз в 3 с (view) зовёт дешёвый alive(): сверка — PowerShell.
- * @param {Record<string, string>} h шапка
+ * The job is really running (t1675): the header says running and the pid belongs to the runner, checked with sameProc by pid_at.
+ * For actions (run, repeat, reject, queue): the pid of a crashed runner could have gone to a foreign program, and the queue would stand "already running".
+ * The pid of this same process (a launch inside the app) counts as running without comparison. The list every 3 s (view) calls the cheap alive(): the comparison is PowerShell.
+ * @param {Record<string, string>} h the header
  */
 function running(h) {
   if (h.status !== 'идёт' || !alive(h.pid)) return false;
@@ -562,14 +562,14 @@ function running(h) {
 }
 
 /**
- * Отказ «уже идёт» с причиной (t1876): время запуска процесса не узнать — человеку сказать, почему очередь стоит и что делать.
- * @param {string} id @param {Record<string, string>} h шапка
+ * The "already running" refusal with a reason (t1876): if the process start time cannot be learned, tell the person why the queue stands and what to do.
+ * @param {string} id @param {Record<string, string>} h the header
  */
 function busyText(id, h) {
   return busyLine(id, h, Number(h.pid) === process.pid ? 'yes' : procState(h.pid, h.pid_at));
 }
 
-/** Текст отказа «уже идёт» по готовому ответу сверки st. @param {string} id @param {Record<string, string>} h @param {'yes'|'no'|'unknown'} st */
+/** The "already running" refusal text from a ready comparison answer st. @param {string} id @param {Record<string, string>} h @param {'yes'|'no'|'unknown'} st */
 function busyLine(id, h, st) {
   const base = `${id} уже идёт (процесс ${h.pid})`;
   if (Number(h.pid) === process.pid || st !== 'unknown') return base;
@@ -578,8 +578,8 @@ function busyLine(id, h, st) {
 }
 
 /**
- * running() и busyText() одной фоновой сверкой (t2045): отказ «уже идёт» или '' — задание не идёт. Главный поток оболочку не ждёт.
- * @param {string} id @param {Record<string, string>} h шапка @returns {Promise<string>}
+ * running() and busyText() with one background comparison (t2045): the "already running" refusal, or '' if the job is not running. The main thread does not wait for the shell.
+ * @param {string} id @param {Record<string, string>} h the header @returns {Promise<string>}
  */
 async function busyAsync(id, h) {
   if (h.status !== 'идёт' || !alive(h.pid)) return '';
@@ -588,13 +588,13 @@ async function busyAsync(id, h) {
   return st === 'no' ? '' : busyLine(id, h, st);
 }
 
-/** Шапка та же: статус, номер раннера и время его запуска. @param {Record<string, string>} a @param {Record<string, string>} b */
+/** The header is the same: the status, the runner pid and its start time. @param {Record<string, string>} a @param {Record<string, string>} b */
 const sameHead = (a, b) => a.status === b.status && a.pid === b.pid && a.pid_at === b.pid_at;
 
 /**
- * Задание не идёт — сверка в фоне (t2045). Пока ждали оболочку, шапку мог переписать второй клик, раннер или «Добрать остаток»:
- * шапка после сверки другая — сверка заново (раньше синхронная сверка сама не пускала второй клик). Идёт — отказ busy(задание) или busyLine.
- * @param {string} dir @param {string} id @param {(j: Job) => string} [busy] @returns {Promise<Job>} задание, прочитанное после сверки
+ * The job is not running, checked in the background (t2045). While we waited for the shell, the header could have been rewritten by a second click, the runner or "Use up the remainder":
+ * if the header after the comparison differs, compare again (earlier the synchronous comparison itself blocked a second click). If running, the refusal is busy(job) or busyLine.
+ * @param {string} dir @param {string} id @param {(j: Job) => string} [busy] @returns {Promise<Job>} the job read after the comparison
  */
 async function idleJob(dir, id, busy) {
   for (let n = 0; n < 5; n++) {
@@ -607,13 +607,13 @@ async function idleJob(dir, id, busy) {
   throw new Error(`${id}: задание меняется прямо сейчас — повторите через минуту`);
 }
 
-/** Цвета терминала — вон: в журнал cN.log текстом. @param {string} s */
+/** Strip terminal colors: plain text for the cN.log journal. @param {string} s */
 const plain = (s) => s.replace(/\x1b\][^\x07]*\x07|\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\r\n/g, '\n');
 
-/** Одна строка итога: без переводов строк, до 400 знаков. @param {string} s */
+/** One result line: no line breaks, up to 400 characters. @param {string} s */
 const oneLine = (s) => { const t = norm(String(s).replace(/[\r\n]+/g, ' ')); return t.length > 400 ? `${t.slice(0, 397)}…` : t; };
 
-/** Задание агенту: что сделать, файлы, «Как проверить». @param {Job} j */
+/** The task for the agent: what to do, the files, "How to verify". @param {Job} j */
 function jobPrompt(j) {
   const h = j.head;
   const body = j.body.replace(/^# [^\n]*\n?/, '').trim();
@@ -621,15 +621,15 @@ function jobPrompt(j) {
     h.check ? `Как проверить (программа запустит сама, после тебя): ${h.check}` : ''].filter(Boolean).join('\n\n');
 }
 
-// ── «Доработать» (t1560): замечания человека к готовому заданию — тот же разговор claude (--resume session) в той же копии ──
-// Замечания — блок в конце текста задания: «## Доработка N · дата», ниже «Замечания:» и текст. Пока блок без строки «Итог:» —
-// доработка ждёт запуска (раннер — отдельный процесс, текст ему передаёт файл). После запуска run() дописывает в блок итог и цену.
+// ── "Rework" (t1560): a person's remarks on a finished job, in the same claude conversation (--resume session) in the same copy ──
+// The remarks are a block at the end of the job text: the heading "## Rework N · date" (Russian words in the file), then "Remarks:" and the text. While the block has no "Result:" line,
+// the rework waits to run (the runner is a separate process, and the file passes the text to it). After the run, run() appends the result and the price to the block.
 const REDO_RE = /^## Доработка (\d+) · [^\n]*\n([\s\S]*?)(?=^## Доработка \d+ · |(?![\s\S]))/gm;
 
 /**
- * Блоки доработок текста задания. budget (t1547) — потолок запуска доработки из строки «Потолок доработки: $x» над «Замечания:»;
- * cost — «Цена доработки: $x» законченного блока. @param {string} body
- * ok — итог блока «прошло». @returns {{ n: number, text: string, done: boolean, ok: boolean, budget: number, cost: number }[]}
+ * The rework blocks of the job text. budget (t1547) is the rework run ceiling from the line "Rework ceiling: $x" above "Remarks:";
+ * cost is "Rework price: $x" of a finished block. @param {string} body
+ * ok means the block result is "passed". @returns {{ n: number, text: string, done: boolean, ok: boolean, budget: number, cost: number }[]}
  */
 function redoBlocks(body) {
   return [...String(body || '').matchAll(REDO_RE)].map((m) => {
@@ -642,10 +642,10 @@ function redoBlocks(body) {
   });
 }
 
-/** Доработка, которая ждёт запуска; нет — null. @param {Job} j */
+/** A rework waiting to run; null if none. @param {Job} j */
 const redoPending = (j) => { const b = redoBlocks(j.body); const last = b[b.length - 1]; return last && !last.done ? last : null; };
 
-/** Почему задание нельзя доработать; '' — можно. @param {Job} j */
+/** Why the job cannot be reworked; '' means it can. @param {Job} j */
 function redoBlocked(j) {
   const h = j.head;
   if (h.kind !== 'агент') return `${j.id}: дорабатывается задание вида «агент», а это «${h.kind}»`;
@@ -658,10 +658,10 @@ function redoBlocked(j) {
 }
 
 /**
- * Записать замечания (kermach credits redo, кнопка «Доработать»): новый блок в конце текста задания. Запуск — run(…, { redo: true }).
- * opt.budget (t1547) — потолок этого запуска в долларах, строкой «Потолок доработки» в блоке; нет — потолок задания (budget шапки).
- * opt.left (t1842) — потолок запуска — остаток потолка доработок (redoLeft), посчитанный после закрытия прерванного блока; остатка меньше
- * REDO_MIN — отказ. У задания без budget в шапке потолка нет. opt.dataDir — папка данных Kermach: цена прерванного блока из журнала расходов.
+ * Write the remarks (kermach credits redo, the "Rework" button): a new block at the end of the job text. Running is run(..., { redo: true }).
+ * opt.budget (t1547) is this run's ceiling in dollars, as the "Rework ceiling" line in the block; if absent, the job ceiling (the header's budget).
+ * opt.left (t1842) is the run ceiling, the rest of the rework ceiling (redoLeft) computed after closing an interrupted block; if the rest is below
+ * REDO_MIN, refuse. A job without budget in the header has no ceiling. opt.dataDir is the Kermach data folder: the price of the interrupted block comes from the spending journal.
  * @param {string} dir @param {string} id @param {string} text @param {{ budget?: number, left?: boolean, dataDir?: string }} [opt] @returns {{ id: string, n: number, budget: number }}
  */
 function redoAdd(dir, id, text, opt = {}) {
@@ -672,7 +672,7 @@ function redoAdd(dir, id, text, opt = {}) {
   if (/^(## |Итог: )/m.test(t)) throw new Error('в замечаниях строка не может начинаться с «## » или «Итог: »');
   const bad = redoBlocked(j);
   if (bad) throw new Error(bad);
-  // t1842: блок без итога при шапке «не прошло» — доработку запускали и прервали. Заменить его — значит потерять потраченное: закрываем с ценой.
+  // t1842: a block without a result while the header says "failed" means a rework was started and interrupted. Replacing it would lose what was spent, so we close it with the price.
   if (redoPending(j) && j.head.status !== 'прошло') { redoAbort(j, 'не прошло: запуск прерван, итога нет', opt.dataDir); j = get(dir, id); }
   let budget = Number(opt.budget) > 0 ? Number(opt.budget) : 0;
   if (opt.left) {
@@ -684,7 +684,7 @@ function redoAdd(dir, id, text, opt = {}) {
   const n = (b.length ? b[b.length - 1].n : 0) + 1;
   const src = fs.readFileSync(j.file, 'utf8');
   const eol = src.includes('\r\n') ? '\r\n' : '\n';
-  // Ждущая доработка без итога (запуск не начался) заменяется новой: иначе агент получил бы старые замечания.
+  // A waiting rework without a result (the run did not start) is replaced by a new one: otherwise the agent would get the old remarks.
   let base = src;
   const last = b[b.length - 1];
   if (last && !last.done) {
@@ -697,12 +697,12 @@ function redoAdd(dir, id, text, opt = {}) {
   return { id, n: last && !last.done ? last.n : n, budget };
 }
 
-/** Остаток меньше этого — доработки нет (t1547, t1842): запуск на центы ничего не успеет. */
+/** A remainder below this means no rework (t1547, t1842): a run on cents can accomplish nothing. */
 const REDO_MIN = 0.05;
 
 /**
- * Остаток потолка доработок (t1547, t1842): потолок задания (budget шапки) на все доработки вместе минус «Цена доработки» законченных блоков.
- * cap 0 — у задания потолка нет. @param {Job} j @returns {{ cap: number, spent: number, left: number }}
+ * The rest of the rework ceiling (t1547, t1842): the job ceiling (the header's budget) for all reworks together minus the "Rework price" of the finished blocks.
+ * cap 0 means the job has no ceiling. @param {Job} j @returns {{ cap: number, spent: number, left: number }}
  */
 function redoLeft(j) {
   const cap = Number(j.head.budget) || 0;
@@ -711,10 +711,10 @@ function redoLeft(j) {
 }
 
 /**
- * Закрыть начатую доработку без итога (t1842): «Остановить», упавший раннер. Обёртку гасят деревом, а строку журнала расходов она
- * пишет только на конце хода — цена прерванного хода часто неизвестна. Цена — сумма журнала по заданию (поле job) с начала запуска
- * (pid_at шапки, без запаса: pid_at пишется до запуска claude, а строка прошлого запуска бывает за секунду до него); журнал цены не знает — засчитан потолок запуска (блока или задания), чтобы остаток не оказался больше настоящего.
- * Цена прибавляется к cost шапки. Блока без итога нет — null. @param {Job} j @param {string} result @param {string} [dataDir]
+ * Close a started rework without a result (t1842): "Stop", a crashed runner. The wrapper is killed as a tree, and it writes the spending journal line
+ * only at the end of a turn, so the price of an interrupted turn is often unknown. The price is the journal sum for the job (the job field) since the start of the run
+ * (the header's pid_at, with no margin: pid_at is written before claude starts, and a line of the previous run can be a second before it); if the journal does not know the price, the run ceiling (of the block or the job) is counted, so the remainder is not larger than the real one.
+ * The price is added to the header's cost. If there is no block without a result, null. @param {Job} j @param {string} result @param {string} [dataDir]
  * @returns {{ n: number, cost: number, priced: boolean } | null}
  */
 function redoAbort(j, result, dataDir) {
@@ -731,34 +731,34 @@ function redoAbort(j, result, dataDir) {
   return { n: last.n, cost: runCost, priced };
 }
 
-/** Сообщение агенту на доработку: замечания и «Как проверить». @param {Job} j @param {string} text */
+/** The message to the agent for a rework: the remarks and "How to verify". @param {Job} j @param {string} text */
 function redoPrompt(j, text) {
   return [`Доработка задания ${j.id}: ${j.head.title}`, 'Человек посмотрел твой результат в этой же копии и просит поправить. Его замечания:', text,
     j.head.check ? `Как проверить (программа запустит сама, после тебя): ${j.head.check}` : ''].filter(Boolean).join('\n\n');
 }
 
-/** Дописать в блок доработки итог и цену запуска (блок — в конце файла). @param {Job} j @param {string} status @param {string} result @param {number} runCost @param {string} cost @param {string} [note] */
+/** Append the result and the run price to the rework block (the block is at the end of the file). @param {Job} j @param {string} status @param {string} result @param {number} runCost @param {string} cost @param {string} [note] */
 function redoFinish(j, status, result, runCost, cost, note = '') {
   const src = fs.readFileSync(j.file, 'utf8');
   const eol = src.includes('\r\n') ? '\r\n' : '\n';
   fs.writeFileSync(j.file, `${src.replace(/\s+$/, '')}${eol}Итог: ${status} — ${result}${eol}Цена доработки: $${runCost} · всего по заданию $${cost}${note}${eol}`);
 }
 
-/** Системный текст из agent.md. @param {Job} j @param {string} copy @param {string[]} allow */
+/** The system text from agent.md. @param {Job} j @param {string} copy @param {string[]} allow */
 function systemText(j, copy, allow) {
   const t = fs.readFileSync(path.join(__dirname, 'agent.md'), 'utf8');
   return t.replace(/\{\{id\}\}/g, j.id).replace(/\{\{copy\}\}/g, copy).replace(/\{\{allow\}\}/g, allow.map((a) => `- ${a}`).join('\n') || '- (нет)').trim();
 }
 
 /**
- * Вывод процесса текстом (t2101): stdout и stderr с setEncoding('utf8') — буква, разрезанная между кусками, не становится «�».
+ * Process output as text (t2101): stdout and stderr with setEncoding('utf8'), so a letter split between chunks does not become a replacement character.
  * @param {import('child_process').ChildProcess} c @param {(s: string) => void} fn
  */
 function readOut(c, fn) {
   for (const s of [c.stdout, c.stderr]) if (s) { s.setEncoding('utf8'); s.on('data', fn); }
 }
 
-/** «Как проверить» в копии: оболочкой ОС, с потолком времени. @param {string} cmd @param {string} cwd @returns {Promise<{ code: number, out: string }>} */
+/** "How to verify" in the copy: through the OS shell, with a time ceiling. @param {string} cmd @param {string} cwd @returns {Promise<{ code: number, out: string }>} */
 function runCheck(cmd, cwd) {
   const { spawn } = require('child_process');
   return new Promise((resolve) => {
@@ -777,59 +777,59 @@ function runCheck(cmd, cwd) {
 }
 
 /**
- * Запустить задание «агент». Копия — своя на задание (ветка kermach/credits-cN); повтор — в той же копии.
- * Итог: отклонённые команды → «не прошло: нужно разрешение X» и need; агент не закончил → не прошло; иначе решает «Как проверить».
- * Цена — сумма запусков задания; каждый запуск — строка в журнале расходов (<данные>/credits/journal.jsonl, поле job) и в cN.log.
- * @param {string} dir папка проекта
+ * Run an "agent" job. The copy is the job's own (branch kermach/credits-cN); a repeat uses the same copy.
+ * The result: rejected commands give "failed: permission X needed" and need; if the agent did not finish, failed; otherwise "How to verify" decides.
+ * The price is the sum of the job's runs; each run is a line in the spending journal (<data>/credits/journal.jsonl, the job field) and in cN.log.
+ * @param {string} dir the project folder
  * @param {string} id
- * opt.redo (t1560) — доработка: замечания из ждущего блока «## Доработка N» (redoAdd), тот же разговор claude (--resume session)
- * в той же копии; итог и цена дописываются в блок. Копии или разговора нет — отказ, новой копии доработка не делает.
- * @param {{ dataDir: string, out?: (s: string) => void, redo?: boolean }} opt dataDir — папка данных Kermach (ключ API, журнал расходов); out — лента в терминал
+ * opt.redo (t1560) is a rework: the remarks from the waiting block "## Rework N" (redoAdd), the same claude conversation (--resume session)
+ * in the same copy; the result and the price are appended to the block. If there is no copy or conversation, refuse: a rework never makes a new copy.
+ * @param {{ dataDir: string, out?: (s: string) => void, redo?: boolean }} opt dataDir is the Kermach data folder (the API key, the spending journal); out is the feed into the terminal
  * @returns {Promise<{ id: string, status: string, result: string, cost: string, need: string[], copy: string, session: string, redo?: number }>}
  */
 async function run(dir, id, opt) {
   const j = get(dir, id);
   const h = j.head;
   if (h.kind !== 'агент') throw new Error(`${id}: вид «${h.kind}» — run запускает задания вида «агент»`);
-  // t1559: мост панели и «Добрать остаток» пишут «идёт» с pid этого процесса ещё до копии — это не второй запуск.
+  // t1559: the panel bridge and "Use up the remainder" write "running" with this process's pid before the copy exists; this is not a second run.
   const mine = h.pid === String(process.pid);
   if (!mine && running(h)) throw new Error(busyText(id, h));
   const redo = opt.redo ? redoPending(j) : null;
   if (opt.redo) {
-    // Мост уже написал «идёт» со своим pid — состояние он проверил до этого (redoAdd); здесь — копия, разговор, замечания.
+    // The bridge already wrote "running" with its own pid and checked the state before that (redoAdd); here we check the copy, the conversation, the remarks.
     const why = !redo ? `${id}: замечаний для доработки нет — kermach credits redo ${id} "что поправить"`
       : !h.copy || !fs.existsSync(h.copy) ? `${id}: копии задания нет — дорабатывать нечего` : !h.session ? `${id}: разговора прошлого запуска нет` : '';
     if (why) {
       if (mine) patch(j.file, { status: 'не прошло', result: oneLine(`не прошло: ${why}`), pid: '', pid_at: '', closed: stamp() });
-      // t1842: claude не запускался — блок закрыт с ценой 0, иначе следующая доработка сочла бы его прерванным и засчитала потолок.
-      if (redo) { try { redoFinish(j, 'не прошло', oneLine(`не прошло: ${why}`), 0, String(Number(h.cost) || 0)); } catch { /* итог — в шапке */ } }
+      // t1842: claude did not start, so the block is closed with price 0; otherwise the next rework would consider it interrupted and count the ceiling.
+      if (redo) { try { redoFinish(j, 'не прошло', oneLine(`не прошло: ${why}`), 0, String(Number(h.cost) || 0)); } catch { /* the result is in the header */ } }
       throw new Error(why);
     }
   }
   if (!opt.dataDir) {
-    // Шапку «идёт» написал мост — без итога строка висела бы «идёт, но процесса нет».
+    // The bridge wrote the "running" header; without a result the line would hang as "running, but there is no process".
     if (mine) patch(j.file, { status: 'не прошло', result: 'не прошло: нет папки данных Kermach', pid: '', pid_at: '', closed: stamp() });
-    if (redo) { try { redoFinish(j, 'не прошло', 'не прошло: нет папки данных Kermach', 0, String(Number(h.cost) || 0)); } catch { /* итог — в шапке */ } }
+    if (redo) { try { redoFinish(j, 'не прошло', 'не прошло: нет папки данных Kermach', 0, String(Number(h.cost) || 0)); } catch { /* the result is in the header */ } }
     throw new Error('нет папки данных Kermach');
   }
   const say = opt.out || (() => {});
   const logFile = path.join(root(dir), `${id}.log`);
-  const log = (/** @type {string} */ s) => { try { fs.appendFileSync(logFile, s.endsWith('\n') ? s : `${s}\n`); } catch { /* журнал — не главное */ } };
+  const log = (/** @type {string} */ s) => { try { fs.appendFileSync(logFile, s.endsWith('\n') ? s : `${s}\n`); } catch { /* the journal is secondary */ } };
   const wt = worktree();
   let copy = h.copy;
   let branch = h.branch;
   if (!copy || !fs.existsSync(copy)) {
-    // Ход копии — и в журнал задания: у раннера из панели вывода нет (stdio: ignore).
+    // The copy's progress goes to the job journal too: a runner started from the panel has no output (stdio: ignore).
     const step = (/** @type {string} */ m) => { say(`${m}\n`); log(`копия: ${plain(String(m)).trim()}`); };
     try {
-      // После «Отклонить» неслитая ветка остаётся (remove удаляет только слитую) — следующий запуск берёт имя с номером.
+      // After "Reject" the unmerged branch stays (remove deletes only a merged one), so the next run takes a name with a number.
       let r = await wt.create(dir, { name: `credits-${id}`, log: step });
       for (let n = 2; 'error' in r && /уже есть/.test(r.error) && n < 20; n++) r = await wt.create(dir, { name: `credits-${id}-${n}`, log: step });
       if ('error' in r) throw new Error(`копия проекта не создана: ${r.error}`);
       copy = r.path;
       branch = r.branch;
     } catch (e) {
-      // Шапку «идёт» написали за нас (панель) — итог «не прошло», иначе строка висела бы «идёт, но процесса нет».
+      // The "running" header was written for us (the panel), so the result is "failed"; otherwise the line would hang as "running, but there is no process".
       const m = e instanceof Error ? e.message : String(e);
       if (mine) patch(j.file, { status: 'не прошло', result: oneLine(`не прошло: ${m}`), pid: '', pid_at: '', closed: stamp() });
       log(`${stamp()} не запустилось: ${m}`);
@@ -838,7 +838,7 @@ async function run(dir, id, opt) {
   }
   const allow = list(h.allow, ';');
   const crypto = require('crypto');
-  // Доработка продолжает прошлый разговор: агент помнит, что делал, и видит свои правки в копии.
+  // A rework continues the previous conversation: the agent remembers what it did and sees its own changes in the copy.
   const session = redo ? h.session : crypto.randomUUID();
   patch(j.file, { status: 'идёт', result: '', need: '', copy, branch, session, pid: String(process.pid), pid_at: selfStart(), decision: '', closed: '' });
   log(`\n=== ${stamp()} ${redo ? `доработка ${redo.n}` : 'запуск'} ${id} · ${h.model || 'модель по умолчанию'}${h.effort ? ` · усилие ${h.effort}` : ''} · копия ${copy} (${branch}) · разговор ${session}${redo ? ' (продолжение)' : ''}`);
@@ -852,8 +852,8 @@ async function run(dir, id, opt) {
   fs.writeFileSync(gate, JSON.stringify({ allow, copy }));
   fs.writeFileSync(jobFile, JSON.stringify({ id, project: dir, prompt: redo ? redoPrompt(j, redo.text) : jobPrompt(j), system: systemText(j, copy, allow), allow, model: h.model || '',
     effort: EFFORT_EN[/** @type {'низкое'} */ (h.effort)] || '', out: outFile, gate,
-    // t1522: потолок задания; обёртка daemon\credits-tab.js применит его, когда станет читать поле budget (карта во «Входящих»).
-    // t1547: у доработки свой потолок — строка «Потолок доработки» блока (доработка по замечаниям проверяющего карты).
+    // t1522: the job ceiling; the wrapper daemon\credits-tab.js will apply it once it starts reading the budget field (the card in "Inbox").
+    // t1547: a rework has its own ceiling, the block's "Rework ceiling" line (a rework from the card reviewer's remarks).
     ...(redo && redo.budget > 0 ? { budget: redo.budget } : Number(h.budget) > 0 ? { budget: Number(h.budget) } : {}) }));
   /** @type {any} */
   let res = null;
@@ -870,15 +870,15 @@ async function run(dir, id, opt) {
       });
     });
   } finally {
-    // И то, что обёртка пишет на разговор (сумма вкладки, файл --settings): у задания разговор одноразовый.
-    for (const f of [gate, outFile, jobFile, path.join(tmp, `${session}.json`), path.join(tmp, `${session}.settings.json`)]) { try { fs.unlinkSync(f); } catch { /* уже нет */ } }
+    // Also what the wrapper writes for the conversation (the tab sum, the --settings file): a job's conversation is single-use.
+    for (const f of [gate, outFile, jobFile, path.join(tmp, `${session}.json`), path.join(tmp, `${session}.settings.json`)]) { try { fs.unlinkSync(f); } catch { /* already gone */ } }
   }
   const runCost = Number(res.cost) || 0;
   const cost = String(Math.round(((Number(h.cost) || 0) + runCost) * 1e4) / 1e4);
   let committed = false;
   try { committed = await commitCopy(copy, `Kermach: задание ${id} (${session.slice(0, 8)})`); } catch (e) { log(`коммит копии не удался: ${e instanceof Error ? e.message : e}`); }
   log(`агент: ${res.subtype}${res.error ? ` — ${res.error}` : ''} · $${runCost} · правки в копии ${committed ? 'закоммичены' : 'не появились'}`);
-  // Нужно разрешение: отклонённые привратником команды и строка агента «не хватило разрешения на X».
+  // A permission is needed: commands rejected by the gatekeeper and the agent's line saying it lacked permission for X.
   const need = [...new Set([
     ...(Array.isArray(res.denied) ? res.denied : []).filter((d) => /^(Bash|PowerShell)$/.test(d.tool) && d.command).map((d) => norm(d.command)),
     ...[...String(res.text || '').matchAll(/не хватило разрешения на\s+[«"`]?([^\n»"`]+)/g)].map((m) => norm(m[1]).replace(/[.。]$/, '')),
@@ -902,19 +902,19 @@ async function run(dir, id, opt) {
   return { id, status, result, cost, need, copy, session, ...(redo ? { redo: redo.n } : {}) };
 }
 
-/** Копия задания или ошибка. @param {Job} j */
+/** The job's copy, or an error. @param {Job} j */
 function copyOf(j) {
   if (!j.head.copy || !j.head.branch) throw new Error(`${j.id}: копии нет — задание не запускалось, принято или отклонено`);
   if (!fs.existsSync(j.head.copy)) throw new Error(`${j.id}: папки копии нет: ${j.head.copy}`);
   return { name: path.basename(j.head.copy), path: j.head.copy, branch: j.head.branch };
 }
 
-/** Правки копии против проекта (ТЗ пункт 6: «Правки» до «Принять»). @param {string} dir @param {string} id @param {{ stat?: boolean }} [o] */
+/** The copy's changes against the project (spec item 6: "Changes" before "Accept"). @param {string} dir @param {string} id @param {{ stat?: boolean }} [o] */
 async function diff(dir, id, o = {}) {
   const c = copyOf(get(dir, id));
   const r = await worktree().diffCopy(dir, c, { stat: !!o.stat });
   if ('error' in r) throw new Error(r.error);
-  // Файлы заданий (.kermach\credits) попадают в копию снимком проекта — это не правки агента, человеку их не показываем.
+  // Job files (.kermach\credits) get into the copy as a project snapshot; they are not the agent's changes, so we do not show them to the person.
   const svc = `${DIR.replace(/\\/g, '/')}/`;
   if ('files' in r) {
     const files = r.files.filter((f) => !f.path.startsWith(svc));
@@ -925,9 +925,9 @@ async function diff(dir, id, o = {}) {
 }
 
 /**
- * «Принять»: влить копию в проект и удалить её. Только у задания «прошло».
- * Файлы .kermach\credits проекта, видимые git, сначала кладутся в копию: раннер меняет их по ходу (статус, журнал), и без этого
- * kermach copy merge отказал бы — «правки человека в файлах слияния».
+ * "Accept": merge the copy into the project and delete it. Only for a job that passed.
+ * The project's .kermach\credits files visible to git are first put into the copy: the runner changes them along the way (status, journal), and without this
+ * kermach copy merge would refuse with "the person's changes in the merge files".
  * @param {string} dir @param {string} id
  */
 async function accept(dir, id) {
@@ -955,9 +955,9 @@ async function accept(dir, id) {
   return { id, merged: files, commit: 'commit' in m ? m.commit : '', removed: 'removed' in rm, removeError: 'error' in rm ? rm.error : '' };
 }
 
-/** «Отклонить»: удалить копию с правками, задание остаётся как было. @param {string} dir @param {string} id */
+/** "Reject": delete the copy with its changes; the job stays as it was. @param {string} dir @param {string} id */
 async function reject(dir, id) {
-  // Сверка номера в фоне (t2045): «Отклонить» окна идёт в главном процессе.
+  // The pid comparison in the background (t2045): the window's "Reject" runs in the main process.
   const j = await idleJob(dir, id, (x) => `${id} ещё идёт (процесс ${x.head.pid}) — дождитесь итога`);
   const c = copyOf(j);
   const r = await worktree().remove(c.path, { force: true });
@@ -967,7 +967,7 @@ async function reject(dir, id) {
 }
 
 /**
- * «Разрешить и повторить»: команды из need — в список задания, запуск заново в той же копии.
+ * "Allow and repeat": the commands from need go into the job's list, and the run starts again in the same copy.
  * @param {string} dir @param {string} id @param {{ dataDir: string, out?: (s: string) => void }} opt
  */
 async function retry(dir, id, opt) {
@@ -979,45 +979,45 @@ async function retry(dir, id, opt) {
   return { added: need, ...(await run(dir, id, opt)) };
 }
 
-// ── Панель «Кредиты» (t1520): главная часть на общем мосту плагинов (main\plugin-bridge.js) ──
-// Окно (window.js) зовёт handle(cmd, ...args). Долгое — запуск агента и запроса — идёт отдельным процессом kermach credits run cN:
-// он переживает закрытие окна, пишет в шапку pid своего процесса, и «Остановить» гасит его деревом. Окно перечитывает list по таймеру.
-// Начисления: <данные>\credits\grants.json, [{ "amount": 200, "from": "2026-10-29", "expires": "2026-12-02" }]; вводятся командой
-// kermach credits grants add и мостом (grantAdd) — окно «Настроек» для них ещё не сделано. Остаток каждого — balance() выше.
-// «Добрать остаток» (t1521): флаг topup в .kermach\credits\settings.json проекта, таймер в make() раз в три минуты, пока открыто окно проекта.
+// ── The "Credits" panel (t1520): the main part on the shared plugin bridge (main\plugin-bridge.js) ──
+// The window (window.js) calls handle(cmd, ...args). Long work, running an agent and a request, goes in a separate process kermach credits run cN:
+// it survives closing the window, writes its own pid into the header, and "Stop" kills it as a tree. The window re-reads list on a timer.
+// Credit grants: <data>\credits\grants.json, [{ "amount": 200, "from": "2026-10-29", "expires": "2026-12-02" }]; they are entered with the command
+// kermach credits grants add and the bridge (grantAdd); the Settings window for them is not done yet. The remainder of each is balance() above.
+// "Use up the remainder" (t1521): the topup flag in the project's .kermach\credits\settings.json, a timer in make() every three minutes while the project window is open.
 
 const SETTINGS = 'settings.json';
-/** Порог цены пачки (t1368): дороже — отправка только с номером подтверждения от main.js. Настройка batchThreshold в settings.json. */
+/** The batch price threshold (t1368): a more expensive batch is sent only with a confirmation number from main.js. The setting is batchThreshold in settings.json. */
 const BATCH_THRESHOLD = 5;
 const LOG_TAIL = 64 * 1024;
 
 /**
- * Флаги панели проекта: topup — «Добрать остаток»; days — сколько последних дней перед тем, как сгорит начисление (5);
- * batchAgents — флажок «Агенты карт могут отправлять пачки» (t1369; по умолчанию выключен: kermach batch new из вкладки с KERMACH_CARD — отказ);
- * reserve — запас в долларах (5); notified — о каком начислении (дата, когда сгорает) уже сказали «дошёл до запаса» и «закончил».
+ * The project panel flags: topup is "Use up the remainder"; days is how many last days before a grant expires (5);
+ * batchAgents is the checkbox "Card agents may send batches" (t1369; off by default: kermach batch new from a tab with KERMACH_CARD is refused);
+ * reserve is the reserve in dollars (5); notified is the grant (the expiry date) for which "reached the reserve" and "finished" were already announced.
  * @param {string} dir @returns {{ topup: boolean, days: number, reserve: number, notified: Record<string, string[]>, batchThreshold: number, batchAgents: boolean }}
  */
 function settings(dir) {
   /** @type {any} */
   let s = {};
-  try { s = JSON.parse(fs.readFileSync(path.join(root(dir), SETTINGS), 'utf8')) || {}; } catch { /* нет — по умолчанию */ }
+  try { s = JSON.parse(fs.readFileSync(path.join(root(dir), SETTINGS), 'utf8')) || {}; } catch { /* none, so defaults */ }
   const num = (/** @type {any} */ v, /** @type {number} */ d) => (Number.isFinite(Number(v)) && v !== null && v !== '' && Number(v) >= 0 ? Number(v) : d);
   return { topup: !!s.topup, days: num(s.days, TOPUP_DAYS), reserve: num(s.reserve, TOPUP_RESERVE), notified: s.notified && typeof s.notified === 'object' ? s.notified : {},
     batchThreshold: num(s.batchThreshold, BATCH_THRESHOLD), batchAgents: s.batchAgents === true };
 }
 
-/** Поменять флаги проекта, остальные поля файла сохранить. @param {string} dir @param {Record<string, any>} ch */
+/** Change the project flags and keep the other fields of the file. @param {string} dir @param {Record<string, any>} ch */
 function saveSettings(dir, ch) {
   fs.mkdirSync(root(dir), { recursive: true });
   /** @type {Record<string, any>} */
   let s = {};
-  try { s = JSON.parse(fs.readFileSync(path.join(root(dir), SETTINGS), 'utf8')) || {}; } catch { /* нет — новый */ }
+  try { s = JSON.parse(fs.readFileSync(path.join(root(dir), SETTINGS), 'utf8')) || {}; } catch { /* none, so a new one */ }
   Object.assign(s, ch);
   fs.writeFileSync(path.join(root(dir), SETTINGS), `${JSON.stringify(s, null, 2)}\n`);
   return settings(dir);
 }
 
-/** Начисления из <данные>\credits\grants.json (t1521); нет или битый — пусто. @param {string} dataDir */
+/** Credit grants from <data>\credits\grants.json (t1521); empty if missing or corrupt. @param {string} dataDir */
 function grants(dataDir) {
   try {
     const g = JSON.parse(fs.readFileSync(path.join(dataDir, 'credits', 'grants.json'), 'utf8'));
@@ -1027,12 +1027,12 @@ function grants(dataDir) {
   } catch { return []; }
 }
 
-// ── Остаток по начислениям, очередь и «Добрать остаток» (t1521; ТЗ, пункты 4, 5, 8) ──
-// Начисление: { amount, expires, from } в <данные>\credits\grants.json. Живёт с from (нет — месяц до expires) до конца дня expires
-// по часам компьютера. Начисления пересекаются: каждый ход журнала списывается с живого начисления, которое сгорает раньше, лишнее —
-// со следующего; ход вне всех живых начислений не считается. Это допущение: Console может считать иначе, баланс обычным ключом не узнать.
-// «Добрать остаток»: в последние days дней перед тем, как сгорит ближайшее начисление, задания очереди идут по одному, пока его остаток
-// выше запаса reserve; перед каждым — флаг СТОП-НАГРУЗКА.txt в корне проекта. Решение — чистая функция plan(): всё входом, без часов и диска.
+// ── The remainder by grants, the queue and "Use up the remainder" (t1521; spec, items 4, 5, 8) ──
+// A grant is { amount, expires, from } in <data>\credits\grants.json. It lives from "from" (if absent, a month before expires) to the end of the day "expires"
+// by the computer clock. Grants overlap: each journal turn is charged to the live grant that expires earliest, and the excess goes
+// to the next one; a turn outside all live grants is not counted. This is an assumption: the Console may count differently, and the balance cannot be learned with an ordinary key.
+// "Use up the remainder": in the last "days" days before the nearest grant expires, queue jobs run one by one while its remainder
+// is above the reserve; before each, the load-flag file (a Russian-named .txt) in the project root is checked. The decision is the pure function plan(): everything is an input, no clock and no disk.
 
 const LOAD_FLAG = 'СТОП-НАГРУЗКА.txt';
 const TOPUP_DAYS = 5;
@@ -1041,24 +1041,24 @@ const JOURNAL = path.join('credits', 'journal.jsonl');
 const JOURNAL_TAIL = 4 * 1024 * 1024;
 const DAY = 86400000;
 
-/** Дата ГГГГ-ММ-ДД по часам компьютера. @param {number} ms */
+/** A date YYYY-MM-DD by the computer clock. @param {number} ms */
 const ymd = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; };
-/** Начало дня ГГГГ-ММ-ДД по часам компьютера, мс. @param {string} s */
+/** The start of the day YYYY-MM-DD by the computer clock, ms. @param {string} s */
 const dayStart = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d).getTime(); };
-/** Та же дата месяцем позже; 31-е в коротком месяце — последний день. @param {string} s */
+/** The same date a month later; the 31st in a short month becomes the last day. @param {string} s */
 function plusMonth(s, k = 1) {
   const [y, m, d] = s.split('-').map(Number);
   const last = new Date(y, m - 1 + k + 1, 0).getDate();
   return ymd(new Date(y, m - 1 + k, Math.min(d, last)).getTime());
 }
 
-/** Ходы журнала расходов: [{ at, cost }] по времени. Нет журнала — пусто. @param {string} dataDir */
+/** Spending journal turns: [{ at, cost }] by time. Empty if there is no journal. @param {string} dataDir */
 function journal(dataDir) {
   return journalRows(dataDir).filter((m) => m.cost > 0).map((m) => ({ at: m.at, cost: m.cost }));
 }
 
 /**
- * Строки журнала расходов целиком (t1842: поле job — задание, kind, unpriced) по времени; последние JOURNAL_TAIL байт.
+ * The whole spending journal lines (t1842: the job field is the job, kind, unpriced) by time; the last JOURNAL_TAIL bytes.
  * @param {string} dataDir @returns {{ at: number, cost: number, job: string, kind: string, unpriced: boolean }[]}
  */
 function journalRows(dataDir) {
@@ -1084,18 +1084,18 @@ function journalRows(dataDir) {
       const at = Number(m && m.at);
       const cost = Number(m && m.cost);
       if (Number.isFinite(at) && Number.isFinite(cost) && cost >= 0) out.push({ at, cost, job: String(m.job || ''), kind: String(m.kind || ''), unpriced: !!m.unpriced });
-    } catch { /* битая строка — мимо */ }
+    } catch { /* a corrupt line, skip it */ }
   }
   return out.sort((a, b) => a.at - b.at);
 }
 
 /**
- * Остаток каждого начисления по ходам журнала.
+ * The remainder of each grant by the journal turns.
  * @param {{ amount: number, expires: string, from?: string }[]} gs
  * @param {{ at: number, cost: number }[]} entries
  * @param {number} now
  * @returns {{ grants: { amount: number, from: string, expires: string, spent: number, left: number, burned: boolean }[], nearest: any, uncovered: number }}
- *   nearest — живое начисление, которое сгорит раньше всех (с days — сколько дней до конца его последнего дня); uncovered — сумма ходов вне начислений
+ *   nearest is the live grant that expires earliest (with days, the number of days to the end of its last day); uncovered is the sum of turns outside the grants
  */
 function balance(gs, entries, now) {
   const list = gs.map((g) => {
@@ -1122,10 +1122,10 @@ function balance(gs, entries, now) {
 }
 
 /**
- * Решение «Добрать остаток» на сейчас. Чистая функция: часы, журнал, флаг и задания — входом.
+ * The "Use up the remainder" decision for now. A pure function: the clock, the journal, the flag and the jobs are inputs.
  * @param {{ nearest: any, jobs: Job[], days?: number, reserve?: number, flag?: boolean, alive?: (pid: string) => boolean }} o
  * @returns {{ act: 'run' | 'wait' | 'idle' | 'done', reason: string, job?: Job, low?: boolean }}
- *   run — запустить job; wait — задание идёт или флаг нагрузки; idle — не время (вне окна, начислений нет); done — «Добрать» закончил (low — остаток дошёл до запаса)
+ *   run means start job; wait means a job is running or the load flag is set; idle means not the time (outside the window, no grants); done means "Use up" finished (low means the remainder reached the reserve)
  */
 function plan(o) {
   const days = Number.isFinite(o.days) ? Number(o.days) : TOPUP_DAYS;
@@ -1143,10 +1143,10 @@ function plan(o) {
   return { act: 'run', job, reason: `остаток $${n.left} выше запаса $${reserve}, до ${n.expires} ${n.days} дн.` };
 }
 
-/** Флаг нагрузки в корне проекта. @param {string} dir */
+/** The load flag in the project root. @param {string} dir */
 const loadFlag = (dir) => fs.existsSync(path.join(dir, LOAD_FLAG));
 
-/** Записать начисления. @param {string} dataDir @param {{ amount: number, expires: string, from?: string }[]} gs */
+/** Write the grants. @param {string} dataDir @param {{ amount: number, expires: string, from?: string }[]} gs */
 function saveGrants(dataDir, gs) {
   const d = path.join(dataDir, 'credits');
   fs.mkdirSync(d, { recursive: true });
@@ -1155,7 +1155,7 @@ function saveGrants(dataDir, gs) {
   fs.renameSync(`${f}.tmp`, f);
 }
 
-/** Следующее начисление, которое предлагает программа: та же сумма, обе даты месяцем позже последнего. @param {string} dataDir @param {number} [now] */
+/** The next grant the program proposes: the same amount, both dates a month after the last one. @param {string} dataDir @param {number} [now] */
 function suggestGrant(dataDir, now = Date.now()) {
   const gs = grants(dataDir);
   const last = gs[gs.length - 1];
@@ -1164,7 +1164,7 @@ function suggestGrant(dataDir, now = Date.now()) {
   return { amount: last.amount, from: plusMonth(from), expires: plusMonth(last.expires) };
 }
 
-/** Добавить начисление; без from — сегодня. @param {string} dataDir @param {{ amount: any, expires: string, from?: string }} g @param {number} [now] */
+/** Add a grant; without from it is today. @param {string} dataDir @param {{ amount: any, expires: string, from?: string }} g @param {number} [now] */
 function addGrant(dataDir, g, now = Date.now()) {
   const amount = Number(String(g.amount).replace(',', '.'));
   if (!Number.isFinite(amount) || amount <= 0) throw new Error(`сумма «${g.amount}» — нужно число больше нуля, например 200`);
@@ -1183,7 +1183,7 @@ function addGrant(dataDir, g, now = Date.now()) {
   return { amount, from, expires };
 }
 
-/** Убрать начисление по дате, когда сгорает. @param {string} dataDir @param {string} expires */
+/** Remove a grant by its expiry date. @param {string} dataDir @param {string} expires */
 function removeGrant(dataDir, expires) {
   const gs = grants(dataDir);
   const left = gs.filter((x) => x.expires !== expires);
@@ -1192,10 +1192,10 @@ function removeGrant(dataDir, expires) {
   return gs.length - left.length;
 }
 
-/** Остаток на сейчас: начисления с журнала. @param {string} dataDir @param {number} [now] */
+/** The remainder for now: the grants with the journal. @param {string} dataDir @param {number} [now] */
 const balanceNow = (dataDir, now = Date.now()) => balance(grants(dataDir), journal(dataDir), now);
 
-/** Хвост файла текстом. @param {string} file */
+/** The file tail as text. @param {string} file */
 function tail(file) {
   try {
     const st = fs.statSync(file);
@@ -1210,7 +1210,7 @@ function tail(file) {
   } catch { return ''; }
 }
 
-/** Свой словарь панели: i18n.<язык>.json рядом (программный словарь берёт один файл на язык, сливать нельзя). Кэш по времени и размеру. */
+/** The panel's own dictionary: i18n.<language>.json next to it (the program dictionary takes one file per language, and merging is not allowed). Cached by time and size. */
 const dicts = new Map();
 /** @param {string} lang */
 function dict(lang) {
@@ -1228,22 +1228,22 @@ function dict(lang) {
 }
 
 /**
- * Запуск kermach credits run|retry cN отдельным процессом, без окна консоли; окно его не ждёт.
+ * Run kermach credits run|retry cN as a separate process without a console window; the window does not wait for it.
  * @param {string} dir @param {string} cmd @param {string} id @returns {number}
  */
 function spawnRunner(dir, cmd, id) {
   const { spawn } = require('child_process');
   const c = spawn(process.execPath, [path.join(__dirname, '..', '..', 'bin', 'lib', 'kermach.js'), 'credits', cmd, ...(id ? [id] : [])],
     { cwd: dir, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, windowsHide: true, detached: true, stdio: 'ignore' });
-  c.on('error', () => { /* запуск не удался — шапка остаётся «в очереди», окно покажет */ });
+  c.on('error', () => { /* the launch failed: the header stays "queued" and the window will show it */ });
   c.unref();
   return c.pid || 0;
 }
 
 /**
- * Доработка без панели (t1547: замечания проверяющего карты «Роадмапа»): блок замечаний, раннер kermach credits redo cN
- * и шапка «идёт» с его pid — как кнопка «Доработать» моста. runner — подмена для проб. @param {string} dir @param {string} id
- * opt.left и opt.dataDir (t1842) — как у redoAdd: потолок запуска — остаток после закрытия прерванного блока.
+ * A rework without the panel (t1547: the remarks of the Roadmap card reviewer): the remarks block, the runner kermach credits redo cN
+ * and the "running" header with its pid, like the bridge's "Rework" button. runner is a substitute for probes. @param {string} dir @param {string} id
+ * opt.left and opt.dataDir (t1842) work as for redoAdd: the run ceiling is the remainder after closing an interrupted block.
  * @param {string} text @param {{ budget?: number, left?: boolean, dataDir?: string, why?: string, runner?: (dir: string, cmd: string, id: string) => number }} [opt]
  * @returns {{ n: number, pid: number, budget: number }}
  */
@@ -1253,17 +1253,17 @@ function redoStart(dir, id, text, opt = {}) {
   const pid = (opt.runner || spawnRunner)(dir, 'redo', j.id);
   if (!pid) return { n: r.n, pid: 0, budget: r.budget };
   patch(j.file, { status: 'идёт', pid: String(pid), pid_at: String(Date.now()), result: '', closed: '' });
-  try { fs.appendFileSync(path.join(root(dir), `${j.id}.log`), `\n${stamp()} ${opt.why || 'доработка'}: доработка в прежней копии ${j.head.copy}, тот же разговор (процесс ${pid})\n`); } catch { /* журнал — не главное */ }
+  try { fs.appendFileSync(path.join(root(dir), `${j.id}.log`), `\n${stamp()} ${opt.why || 'доработка'}: доработка в прежней копии ${j.head.copy}, тот же разговор (процесс ${pid})\n`); } catch { /* the journal is secondary */ }
   return { n: r.n, pid, budget: r.budget };
 }
 
 /**
- * Погасить процесс деревом. Главный поток taskkill не ждёт (t2045: синхронный вызов держал «Стоп» окна 270 мс) — ответ обещанием,
- * когда taskkill вышел. @param {number} pid @returns {Promise<void>}
+ * Kill a process as a tree. The main thread does not wait for taskkill (t2045: a synchronous call held the window's "Stop" for 270 ms); the answer is a promise
+ * resolved when taskkill exits. @param {number} pid @returns {Promise<void>}
  */
 function killTree(pid) {
   if (process.platform !== 'win32') {
-    try { process.kill(-pid, 'SIGKILL'); } catch { try { process.kill(pid, 'SIGKILL'); } catch { /* уже нет */ } }
+    try { process.kill(-pid, 'SIGKILL'); } catch { try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ } }
     return Promise.resolve();
   }
   const { execFile } = require('child_process');
@@ -1272,15 +1272,15 @@ function killTree(pid) {
   });
 }
 
-// ── Мастер «Новая пачка» (t1368; ТЗ-плагин-пачки.md, «Что видит человек», «Рецепты») ──
+// ── The "New batch" wizard (t1368; spec of the batch plugin, "What the person sees", "Recipes") ──
 
-/** Поля входа мастера, которые main.js передаёт в batch.js. Остальное (requests, items, threshold, limits, from, kind) окно не задаёт. */
+/** The wizard input fields that main.js passes to batch.js. The window does not set the rest (requests, items, threshold, limits, from, kind). */
 const PACK_FIELDS = ['name', 'instruction', 'model', 'maxTokens', 'effort', 'web', 'fetch', 'code', 'files', 'cards', 'lines', 'allowSecret', 'confirm'];
 const PACK_MODELS = ['haiku', 'sonnet', 'opus'];
 const PACK_EFFORTS = ['low', 'medium', 'high'];
 
 /**
- * Вход окна → вход batch.js: только поля мастера; порог — из настроек проекта, окно может его только опустить (п. 6а: чужой код окна не поднимет порог).
+ * The window input becomes the batch.js input: only the wizard fields; the threshold comes from the project settings and the window can only lower it (item 6a: foreign window code cannot raise the threshold).
  * @param {string} dir @param {any} o
  */
 function packInput(dir, o) {
@@ -1290,20 +1290,20 @@ function packInput(dir, o) {
   for (const k of PACK_FIELDS) if (src[k] !== undefined) x[k] = src[k];
   for (const k of ['web', 'fetch', 'code']) x[k] = !!x[k];
   if (x.model !== undefined && !PACK_MODELS.includes(String(x.model))) throw new Error(`модель — haiku, sonnet или opus, а не «${x.model}»`);
-  // Усилие (t1563): low | medium | high; пусто — по умолчанию пачки (low).
+  // The effort (t1563): low | medium | high; empty means the batch default (low).
   if (x.effort === '' || x.effort === null) delete x.effort;
   if (x.effort !== undefined && !PACK_EFFORTS.includes(String(x.effort))) throw new Error(`усилие — low, medium или high, а не «${x.effort}»`);
   for (const k of ['files', 'cards', 'allowSecret']) if (x[k] !== undefined && !Array.isArray(x[k]) && typeof x[k] !== 'string') throw new Error(`${k} — список`);
   if (typeof x.files === 'string') x.files = x.files.split(/[\r\n,]+/).map((s) => s.trim()).filter(Boolean);
   if (typeof x.cards === 'string') x.cards = x.cards.split(/[\s,]+/).filter(Boolean);
-  // Порог из окна может только опустить порог настроек (строже), поднять — нет.
+  // The window's threshold can only lower the settings threshold (stricter), not raise it.
   const th = settings(dir).batchThreshold;
   const w = src.threshold;
   x.threshold = typeof w === 'number' && Number.isFinite(w) && w >= 0 ? Math.min(th, w) : th;
   return x;
 }
 
-/** Шапка карты доски: поля между --- и заголовок «# …». Читает только начало файла. @param {string} file */
+/** A board card header: the fields between --- and the "# ..." heading. Reads only the start of the file. @param {string} file */
 function cardHead(file) {
   let text = '';
   try {
@@ -1319,8 +1319,8 @@ function cardHead(file) {
 }
 
 /**
- * Карты доски для шага 1 с фильтром: фаза, статус, черновики ('only' — только черновики, 'no' — без них, иначе все).
- * Свежие сверху, не больше 300; фазы и статусы — для выпадающих списков.
+ * Board cards for step 1 with a filter: phase, status, drafts ('only' means only drafts, 'no' means none, otherwise all).
+ * The newest first, at most 300; the phases and statuses are for the drop-down lists.
  * @param {string} dir @param {{ phase?: string, status?: string, draft?: string, q?: string }} [f]
  */
 function boardCards(dir, f = {}) {
@@ -1339,10 +1339,10 @@ function boardCards(dir, f = {}) {
 }
 
 /**
- * Встроенные рецепты (ТЗ, «Рецепты»): тексты из словаря языка окна, русские — запасные.
- * source: files | cards | lines; files — маска по умолчанию.
- * maxTokens — ответ рецепта плюс размышления модели (t1563): у Claude 5 размышления всегда включены и входят в лимит;
- * effort — их глубина (output_config.effort), у всех встроенных low.
+ * Built-in recipes (spec, "Recipes"): the texts come from the window language dictionary, with the Russian ones as a fallback.
+ * source: files | cards | lines; files is the default mask.
+ * maxTokens is the recipe's answer plus the model's thinking (t1563): in Claude 5 thinking is always on and counts toward the limit;
+ * effort is its depth (output_config.effort), low for all built-in ones.
  * @param {(k: string, ru: string) => string} t
  */
 const builtinRecipes = (t) => [
@@ -1356,15 +1356,15 @@ const builtinRecipes = (t) => [
     instruction: t('rcpCardsText', 'Проверь карту по правилам хорошей карты. Ответ списком: где «Как проверить» расплывчато, где не названы файлы, где карта слишком большая и её стоит разделить. Всё хорошо — ответ «нет замечаний».') },
 ];
 
-/** Заголовки рецепта → поля. @type {Record<string, string>} */
+/** Recipe headings to fields. @type {Record<string, string>} */
 const RECIPE_HEADS = { 'источник': 'source', 'source': 'source', 'указание': 'instruction', 'instruction': 'instruction', 'модель': 'model', 'model': 'model',
   'инструменты': 'tools', 'tools': 'tools', 'формат ответа': 'format', 'format': 'format', 'длина ответа': 'maxTokens', 'max_tokens': 'maxTokens',
   'усилие': 'effort', 'effort': 'effort' };
 
 /**
- * Свой рецепт — .md в .kermach\batch\recipes\ (ТЗ, «Рецепты»): «# имя», затем «## Источник» (файлы: маска | карты | строки),
- * «## Указание», «## Модель», «## Инструменты» (веб-поиск, чтение страниц, код), «## Формат ответа» — дописывается к указанию,
- * «## Длина ответа» (max_tokens, по умолчанию 8000), «## Усилие» — low, medium или high (низкое, среднее, высокое; по умолчанию low, t1563).
+ * A custom recipe is a .md in .kermach\batch\recipes\ (spec, "Recipes"): "# name", then "## Source" (files: mask | cards | lines),
+ * "## Instruction", "## Model", "## Tools" (web search, page reading, code), "## Answer format" is appended to the instruction,
+ * "## Answer length" (max_tokens, 8000 by default), "## Effort" is low, medium or high (the headings and the effort words are Russian in the file; low by default, t1563).
  * @param {string} file @returns {any}
  */
 function parseRecipe(file) {
@@ -1397,31 +1397,31 @@ function parseRecipe(file) {
     web: /веб-поиск|web search|search/.test(tools), fetch: /чтение страниц|web fetch|fetch/.test(tools), code: /код|code/.test(tools), instruction: instr };
 }
 
-/** Рецепты: встроенные и свои из .kermach\batch\recipes\*.md (битый — с ошибкой, мастер покажет). @param {string} dir @param {string} lang */
+/** Recipes: built-in and custom ones from .kermach\batch\recipes\*.md (a corrupt one comes with an error, which the wizard shows). @param {string} dir @param {string} lang */
 function recipes(dir, lang) {
   const d = dict(lang) || {};
   const t = (/** @type {string} */ k, /** @type {string} */ ru) => (typeof d[`credits.${k}`] === 'string' ? d[`credits.${k}`] : ru);
   const out = builtinRecipes(t);
   const rd = path.join(dir, '.kermach', 'batch', 'recipes');
   let names = [];
-  try { names = fs.readdirSync(rd).filter((n) => /\.md$/i.test(n)).sort(); } catch { /* своих нет */ }
+  try { names = fs.readdirSync(rd).filter((n) => /\.md$/i.test(n)).sort(); } catch { /* no custom ones */ }
   for (const n of names) {
     try { out.push(parseRecipe(path.join(rd, n))); } catch (e) { out.push({ id: `own:${n}`, name: n, own: true, error: e instanceof Error ? e.message : String(e) }); }
   }
   return out;
 }
 
-/** Поля задания для окна. @param {Job} j */
+/** The job fields for the window. @param {Job} j */
 const view = (j) => ({ id: j.id, num: j.num, error: j.error || '', running: j.head.status === 'идёт' && alive(j.head.pid), hasLog: fs.existsSync(path.join(path.dirname(j.file), `${j.id}.log`)),
   hasAnswer: fs.existsSync(path.join(path.dirname(j.file), `${j.id}.answer.md`)), ...j.head, body: j.body,
-  // t1560: «Доработать» — у законченного агента с живой копией и разговором; redos — сколько доработок уже было.
+  // t1560: "Rework" is for a finished agent job with a live copy and conversation; redos is how many reworks there already were.
   canRedo: !j.error && !redoBlocked(j), redos: j.error ? 0 : redoBlocks(j.body).length });
 
 /**
- * Фабрика моста: экземпляр на окно проекта. ctx.project.path — папка проекта; ctx.dataDir — <данные>\plugins-data\credits,
- * папка данных Kermach — на два уровня выше.  * ctx.runner — подмена запуска для проб: (dir, cmd, id) => pid. ctx.notify — уведомление моста (plugin-bridge.js).
- * Для проб: ctx.now — подменные часы, ctx.tickMs — шаг таймера «Добрать» (0 — без таймера, тик зовётся командой topupTick),
- * ctx.batchMs — шаг опроса пачек (0 — только опрос при создании, меньше нуля — и его нет; тик — командой batchTick).
+ * The bridge factory: one instance per project window. ctx.project.path is the project folder; ctx.dataDir is <data>\plugins-data\credits,
+ * and the Kermach data folder is two levels above.  * ctx.runner is a launch substitute for probes: (dir, cmd, id) => pid. ctx.notify is the bridge notification (plugin-bridge.js).
+ * For probes: ctx.now is a substitute clock, ctx.tickMs is the "Use up" timer step (0 means no timer, the tick is called by the topupTick command),
+ * ctx.batchMs is the batch poll step (0 means only the poll at creation, below zero means not even that; the tick is the batchTick command).
  * @param {{ project: { path: string }, dataDir: string, log?: (m: string) => void, runner?: (dir: string, cmd: string, id: string) => number,
  *   notify?: (o: { sid: string, state: string, text: string }) => void, now?: () => number, tickMs?: number, batchMs?: number }} ctx
  */
@@ -1433,8 +1433,8 @@ function make(ctx) {
   /** @param {string} id */
   const ref = (id) => { if (!REF_RE.test(String(id || ''))) throw new Error(`нет задания «${id}»`); return String(id); };
   const now = ctx.now || Date.now;
-  const say = (/** @type {string} */ m) => { try { if (ctx.log) ctx.log(`кредиты: ${m}`); } catch { /* журнал — не главное */ } };
-  /** Уведомление один раз на начисление и повод. @param {string} expires @param {string} what @param {string} text */
+  const say = (/** @type {string} */ m) => { try { if (ctx.log) ctx.log(`кредиты: ${m}`); } catch { /* the journal is secondary */ } };
+  /** A notification once per grant and reason. @param {string} expires @param {string} what @param {string} text */
   const tell = (expires, what, text) => {
     const st = settings(dir);
     const had = Array.isArray(st.notified[expires]) ? st.notified[expires] : [];
@@ -1445,24 +1445,24 @@ function make(ctx) {
     return true;
   };
   /**
-   * Запуск задания отдельным процессом (t1559): шапка «идёт» с pid раннера — сразу, до копии проекта (у большого проекта до минуты),
-   * и первая строка журнала про подготовку. Раннер не запустился (pid 0) — шапку не трогаем. run() раннера свой pid в шапке пропускает.
-   * @param {Job} j @param {string} why @param {string} [cmd] run или redo (t1560)
+   * Run a job as a separate process (t1559): the "running" header with the runner pid at once, before the project copy (up to a minute for a large project),
+   * and the first journal line about preparation. If the runner did not start (pid 0), we leave the header alone. The runner's run() skips its own pid in the header.
+   * @param {Job} j @param {string} why @param {string} [cmd] run or redo (t1560)
    */
   const start = (j, why, cmd = 'run') => {
     const pid = runner(dir, cmd, j.id);
-    // Шапку «идёт» с pid заранее — только агенту: его run() в конце сам стирает pid. Запрос pid не пишет и не стирает
-    // (второй запуск держит замок cN.lock, request.js) — остался бы мёртвый номер. pid_at — время запуска раннера: «Стоп» сверяет его.
+    // The "running" header with the pid in advance applies only to an agent job: its run() erases the pid itself at the end. A request neither writes nor erases the pid
+    // (a second launch holds the cN.lock lock, request.js), and a dead pid would remain. pid_at is the runner start time: "Stop" compares it.
     if (!pid || j.head.kind !== 'агент') return pid || 0;
     patch(j.file, { status: 'идёт', pid: String(pid), pid_at: String(Date.now()), result: '', closed: '' });
     const prep = cmd === 'redo' ? `доработка в прежней копии ${j.head.copy}, тот же разговор` : j.head.copy && fs.existsSync(j.head.copy) ? `запускаю в прежней копии ${j.head.copy}` : 'готовлю копию проекта — у большого проекта до минуты';
-    try { fs.appendFileSync(path.join(root(dir), `${j.id}.log`), `\n${stamp()} ${why}: ${prep} (процесс ${pid})\n`); } catch { /* журнал — не главное */ }
+    try { fs.appendFileSync(path.join(root(dir), `${j.id}.log`), `\n${stamp()} ${why}: ${prep} (процесс ${pid})\n`); } catch { /* the journal is secondary */ }
     return pid;
   };
   /**
-   * Повтор после неудачной доработки (t1842): «Запустить заново» и «Разрешить и повторить» продолжают её — тот же разговор и копия,
-   * замечания последнего блока новым блоком, потолок — остаток потолка доработок. Раннер упал (шапка «идёт», процесса нет) — блок
-   * закрывается с ценой из журнала. Последний блок прошёл, блоков нет, копии или разговора нет — null: обычный запуск.
+   * A repeat after a failed rework (t1842): "Run again" and "Allow and repeat" continue it: the same conversation and copy,
+   * the remarks of the last block as a new block, and the ceiling is the rest of the rework ceiling. If the runner crashed (the header says running, but there is no process), the block
+   * is closed with the price from the journal. If the last block passed, there are no blocks, or there is no copy or conversation, null: an ordinary run.
    * @param {Job} j @param {string} why
    */
   const redoAgain = (j, why) => {
@@ -1476,7 +1476,7 @@ function make(ctx) {
     const r = redoAdd(dir, j.id, last.text, { left: true, dataDir });
     return { n: r.n, budget: r.budget, redo: true, pid: start(get(dir, j.id), `${why} — повтор доработки ${last.n}`, 'redo') };
   };
-  /** Шаг «Добрать остаток»: решение plan() и, если время, запуск одного задания. Остаток дошёл до запаса — уведомление и без «Добрать». */
+  /** A "Use up the remainder" step: the plan() decision and, if it is time, a launch of one job. If the remainder reached the reserve, a notification, even without "Use up". */
   const topupTick = () => {
     const st = settings(dir);
     const b = balanceNow(dataDir, now());
@@ -1487,7 +1487,7 @@ function make(ctx) {
     /** @type {any} */
     const out = { act: p.act, reason: p.reason, nearest: n };
     if (p.act === 'run' && p.job) {
-      // Шапка «идёт» сразу: следующий тик до того, как раннер сам её запишет, не запустит второе задание.
+      // The "running" header at once: a next tick before the runner writes it itself will not start a second job.
       const pid = start(p.job, '«Добрать остаток»');
       out.id = p.job.id; out.pid = pid;
       say(`«Добрать остаток»: ${pid ? `запущено ${p.job.id} (процесс ${pid})` : `${p.job.id} не запустилось`} — ${p.reason}`);
@@ -1499,8 +1499,8 @@ function make(ctx) {
   const tickMs = ctx.tickMs === undefined ? 3 * 60 * 1000 : ctx.tickMs;
   const timer = tickMs > 0 ? setInterval(() => { try { topupTick(); } catch (e) { say(`«Добрать остаток»: ${e instanceof Error ? e.message : e}`); } }, tickMs) : null;
   if (timer && timer.unref) timer.unref();
-  // Пачки (t1367, batch.js): опрос сервера сразу при открытии окна проекта и раз в 5 минут, пока окно открыто.
-  // Все действия с пачками — по одному (цепочка lock): опрос и отправка не перезапишут список друг друга.
+  // Batches (t1367, batch.js): server polling right when the project window opens and every 5 minutes while it stays open.
+  // All batch actions go one at a time (the lock chain): a poll and a send do not overwrite each other's list.
   const batch = require('./batch');
   let lock = Promise.resolve();
   /** @template T @param {() => Promise<T> | T} f @returns {Promise<T>} */
@@ -1523,9 +1523,9 @@ function make(ctx) {
       try { packs = batch.view(dir, dataDir, now()); } catch (e) { say(`пачки: ${e instanceof Error ? e.message : e}`); }
       return { jobs: read(dir).map(view), spent, grants: grants(dataDir), balance: balanceNow(dataDir, now()), settings: settings(dir), now: now(), packs };
     },
-    /** Очередь целиком по одному сверху вниз — отдельным процессом kermach credits run (без номера). */
+    /** The whole queue one job at a time from top to bottom, as a separate process kermach credits run (without an id). */
     async runQueue() {
-      // Сверка номеров в фоне (t2045); пока ждали оболочку, шапки изменились — сверка заново.
+      // The pid comparison in the background (t2045); if the headers changed while we waited for the shell, compare again.
       /** @param {Job[]} js */
       const heads = (js) => js.filter((j) => !j.error && j.head.status === 'идёт' && alive(j.head.pid));
       for (let n = 0; n < 5; n++) {
@@ -1536,15 +1536,15 @@ function make(ctx) {
       }
       throw new Error('задания меняются прямо сейчас — повторите через минуту');
     },
-    /** Шаг «Добрать остаток» сейчас (таймер зовёт его сам). */
+    /** A "Use up the remainder" step now (the timer calls it itself). */
     topupTick: () => topupTick(),
-    /** Начисления с остатком и предложение следующего (для «Настроек» → «Кредиты API»). */
+    /** The grants with remainders and a proposal for the next one (for Settings, "API credits"). */
     grants: () => ({ ...balanceNow(dataDir, now()), suggest: suggestGrant(dataDir, now()) }),
     /** @param {{ amount: any, expires: string, from?: string }} g */
     grantAdd: (g) => addGrant(dataDir, g || /** @type {any} */ ({}), now()),
     /** @param {string} expires */
     grantRemove: (expires) => ({ removed: removeGrant(dataDir, String(expires || '')) }),
-    /** Окно и запас «Добрать». @param {{ days?: any, reserve?: any }} o */
+    /** The "Use up" window and reserve. @param {{ days?: any, reserve?: any }} o */
     topupSet(o) {
       /** @type {Record<string, number>} */
       const ch = {};
@@ -1562,7 +1562,7 @@ function make(ctx) {
       return { id: add(dir, { title: String(f.title || '').trim(), body: String(f.text || ''), kind: kind || undefined, model: f.model || undefined,
         effort: f.effort || undefined, check: f.check || undefined, allow: [] }) };
     },
-    /** «Запустить», «Запустить заново»; после неудачной или упавшей доработки — её повтор (t1842). @param {string} id */
+    /** "Run" and "Run again"; after a failed or crashed rework, its repeat (t1842). @param {string} id */
     async run(id) {
       const j = await idleJob(dir, ref(id));
       const again = redoAgain(j, 'нажато «Запустить заново»');
@@ -1570,26 +1570,26 @@ function make(ctx) {
       return { pid: start(j, 'нажато «Запустить»') };
     },
     /**
-     * «Доработать» (t1560): замечания — блоком в задание сразу (раннер — отдельный процесс, прочтёт из файла), потом запуск kermach credits redo cN:
-     * тот же разговор в той же копии. @param {string} id @param {string} text
+     * "Rework" (t1560): the remarks go into the job as a block at once (the runner is a separate process and reads them from the file), then kermach credits redo cN runs:
+     * the same conversation in the same copy. @param {string} id @param {string} text
      */
     redo(id, text) {
       const j = get(dir, ref(id));
-      // t1842: потолок запуска — остаток потолка доработок задания, как у доработки по замечаниям проверяющего.
+      // t1842: the run ceiling is the rest of the job's rework ceiling, as for a rework from the reviewer's remarks.
       const r = redoAdd(dir, j.id, String(text || ''), { left: true, dataDir });
       return { n: r.n, budget: r.budget, pid: start(get(dir, j.id), 'нажато «Доработать»', 'redo') };
     },
-    /** «Разрешить и повторить»: команды need — в allow сразу (файл меняется до запуска), потом обычный запуск. @param {string} id */
+    /** "Allow and repeat": the need commands go into allow at once (the file changes before the run), then an ordinary run. @param {string} id */
     async retry(id) {
       const j0 = get(dir, ref(id));
       if (!list(j0.head.need, ';').length) throw new Error(`${j0.id}: разрешение не требовалось`);
-      // Сверка в фоне (t2045); шапку перечитали после неё — need берём оттуда.
+      // The comparison in the background (t2045); the header was re-read after it, and need is taken from there.
       const j = await idleJob(dir, j0.id);
       const need = list(j.head.need, ';');
       if (!need.length) throw new Error(`${j.id}: разрешение не требовалось`);
       const allow = [...new Set([...list(j.head.allow, ';'), ...need])];
       patch(j.file, { allow: `[${allowLine(allow)}]`, need: '' });
-      // t1842: не прошла доработка — повтор продолжает её: тот же разговор, те же замечания, остаток потолка.
+      // t1842: if a rework failed, the repeat continues it: the same conversation, the same remarks, the rest of the ceiling.
       const again = redoAgain(get(dir, j.id), 'нажато «Разрешить и повторить»');
       if (again) return { added: need, ...again };
       return { added: need, pid: start(j, 'нажато «Разрешить и повторить»') };
@@ -1600,10 +1600,10 @@ function make(ctx) {
       const pid = Number(j.head.pid);
       if (!(j.head.status === 'идёт' && alive(j.head.pid))) throw new Error(`${j.id} не идёт`);
       if (pid === process.pid) throw new Error(`${j.id} запущено внутри программы — остановить можно только закрыв её`);
-      // t1574: раннер упал, шапка осталась «идёт», а номер Windows отдала другой программе. Гасим деревом, только если
-      // время запуска процесса совпало с pid_at; не совпало или его нет — процесс не трогаем, задание снимаем с «идёт».
-      // Сверка в фоне (t2045). Пока ждали оболочку, задание могло закончиться или запуститься заново: его итог не затираем,
-      // нового раннера по старой сверке не гасим.
+      // t1574: the runner crashed, the header stayed "running", and Windows gave the pid to another program. We kill the tree only if
+      // the process start time matched pid_at; if it did not match or there is none, we leave the process alone and take the job off "running".
+      // The comparison is in the background (t2045). While we waited for the shell, the job could have finished or started again: we do not overwrite its result
+      // and do not kill a new runner by the old comparison.
       const st = await procStateAsync(pid, j.head.pid_at);
       const k = get(dir, j.id).head;
       if (!(k.status === 'идёт' && alive(k.pid))) throw new Error(`${j.id} не идёт`);
@@ -1611,16 +1611,16 @@ function make(ctx) {
       if (st !== 'yes') {
         redoAbort(get(dir, j.id), 'не прошло: раннер не опознан — снято человеком', dataDir);
         patch(j.file, { status: 'не прошло', result: `не прошло: процесс ${pid} не опознан как раннер задания (номер мог достаться другой программе) — не гасил`, pid: '', pid_at: '', closed: stamp() });
-        try { fs.appendFileSync(path.join(root(dir), `${j.id}.log`), `${stamp()} «Стоп»: процесс ${pid} не опознан как раннер (время запуска не совпало) — не гасил, задание снято\n`); } catch { /* журнал — не главное */ }
+        try { fs.appendFileSync(path.join(root(dir), `${j.id}.log`), `${stamp()} «Стоп»: процесс ${pid} не опознан как раннер (время запуска не совпало) — не гасил, задание снято\n`); } catch { /* the journal is secondary */ }
         return { stopped: 0, unknown: pid };
       }
       await killTree(pid);
-      // Пока taskkill работал, главный поток был свободен (t2045): раннер мог успеть записать свой итог — его не затираем.
+      // While taskkill ran, the main thread was free (t2045): the runner could have written its result, and we do not overwrite it.
       if (!sameHead(k, get(dir, j.id).head)) return { stopped: pid };
-      // t1842: прерванная доработка — итог и цена в блок, пока в шапке есть pid_at: иначе потраченное не вошло бы в остаток потолка.
+      // t1842: for an interrupted rework, the result and price go into the block while the header still has pid_at; otherwise the spent amount would not enter the rest of the ceiling.
       redoAbort(get(dir, j.id), 'не прошло: остановлено человеком', dataDir);
       patch(j.file, { status: 'не прошло', result: 'не прошло: остановлено человеком', pid: '', pid_at: '', closed: stamp() });
-      try { fs.appendFileSync(path.join(root(dir), `${j.id}.log`), `${stamp()} остановлено человеком (процесс ${pid})\n`); } catch { /* журнал — не главное */ }
+      try { fs.appendFileSync(path.join(root(dir), `${j.id}.log`), `${stamp()} остановлено человеком (процесс ${pid})\n`); } catch { /* the journal is secondary */ }
       return { stopped: pid };
     },
     /** @param {string} id */
@@ -1629,7 +1629,7 @@ function make(ctx) {
     reject: (id) => reject(dir, ref(id)),
     /** @param {string} id */
     diff: (id) => diff(dir, ref(id)),
-    /** Журнал и ответ задания. @param {string} id */
+    /** The job journal and answer. @param {string} id */
     log(id) {
       const j = get(dir, ref(id));
       return { log: tail(path.join(root(dir), `${j.id}.log`)), answer: tail(path.join(root(dir), `${j.id}.answer.md`)) };
@@ -1637,37 +1637,37 @@ function make(ctx) {
     /** @param {boolean} on */
     topup(on) {
       const st = saveSettings(dir, { topup: !!on });
-      // Включили — первый шаг сразу, не через три минуты.
+      // When turned on, the first step runs at once, not in three minutes.
       if (on) { try { topupTick(); } catch (e) { say(`«Добрать остаток»: ${e instanceof Error ? e.message : e}`); } }
       return st;
     },
-    /** Флажок «Агенты карт могут отправлять пачки» (t1675) — тот же флаг, что kermach batch allow on. @param {boolean} on */
+    /** The checkbox "Card agents may send batches" (t1675): the same flag as kermach batch allow on. @param {boolean} on */
     batchAgents: (on) => saveSettings(dir, { batchAgents: on === true }),
     /** @param {string} lang */
     i18n: (lang) => ({ dict: dict(lang) }),
-    /** Пачки проекта для окна. */
+    /** The project's batches for the window. */
     batchList: () => ({ packs: batch.view(dir, dataDir, now()), now: now() }),
-    /** Сколько запросов и сколько стоит — до отправки. @param {any} o */
+    /** How many requests and what they cost, before sending. @param {any} o */
     batchEstimate: (o) => batch.estimate(dir, packInput(dir, o)),
-    /** Отправка из мастера: поля — только мастера, порог — из настроек (packInput). @param {any} o */
+    /** Sending from the wizard: only the wizard fields, the threshold from the settings (packInput). @param {any} o */
     batchSend: (o) => one(() => batch.send(dir, dataDir, packInput(dir, o), { now: now() })),
-    /** Карты доски для шага 1 мастера. @param {any} f */
+    /** Board cards for wizard step 1. @param {any} f */
     batchCards: (f) => boardCards(dir, f && typeof f === 'object' ? f : {}),
-    /** Рецепты мастера: встроенные на языке окна и свои из .kermach\batch\recipes\. @param {string} lang */
+    /** Wizard recipes: built-in ones in the window language and custom ones from .kermach\batch\recipes\. @param {string} lang */
     batchRecipes: (lang) => ({ recipes: recipes(dir, String(lang || 'ru')) }),
-    /** Спросить сервер сейчас (таймер зовёт сам). */
+    /** Ask the server now (the timer calls it itself). */
     batchTick: () => batchTick(),
     /** @param {string} id */
     batchCancel: (id) => one(() => batch.cancel(dir, dataDir, String(id || ''))),
     /**
-     * Повтор errored, expired, продолжение paused (pause_turn) или обрезанных truncated — с лимитом o.maxTokens (по умолчанию вдвое больше) и усилием o.effort (t1563).
+     * A repeat of errored, expired, a continuation of paused (pause_turn), or of truncated ones with the limit o.maxTokens (twice as large by default) and the effort o.effort (t1563).
      * @param {string} id @param {'errored'|'expired'|'paused'|'truncated'} what @param {{ maxTokens?: number, effort?: string }} [o]
      */
     batchRetry: (id, what, o) => one(() => batch.again(dir, dataDir, String(id || ''), what, { now: now() },
       o && typeof o === 'object' ? { maxTokens: o.maxTokens, effort: o.effort } : {})),
     /** @param {string} id */
     batchRemove: (id) => one(() => batch.remove(dir, dataDir, String(id || ''))),
-    /** итог.md пачки. @param {string} id */
+    /** The batch summary file. @param {string} id */
     batchSummary: (id) => ({ text: batch.summary(dir, String(id || '')) }),
   };
   return {
@@ -1682,7 +1682,7 @@ function make(ctx) {
   };
 }
 
-// Хранилище — свойства фабрики: cli.js и request.js берут их как раньше (require('./main').read и т. д.).
+// The storage is properties of the factory: cli.js and request.js take them as before (require('./main').read and so on).
 module.exports = Object.assign(make, { DIR, KINDS, EFFORTS, STATUS, MODEL, EDITABLE, root, read, scan, scanMemo, add, get, done, edit, guessKind, list, parse,
   cmdAllowed, splitCmd, alive, sameProc, procState, procStateAsync, busyAsync, running, selfStart, run, accept, reject, retry, diff, redoAdd, redoBlocks, redoBlocked, redoStart, redoLeft, redoAbort, REDO_MIN, journalRows, patchHead: patch, stamp, settings, saveSettings, grants,
   journal, balance, balanceNow, plan, loadFlag, addGrant, removeGrant, suggestGrant, plusMonth, LOAD_FLAG, TOPUP_DAYS, TOPUP_RESERVE, recipes, packInput, runCheck, readOut });

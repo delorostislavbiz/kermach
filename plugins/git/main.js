@@ -1,17 +1,17 @@
 // @ts-check
-// Встроенный плагин «Git» (t182), главная часть на общем мосту плагинов (main\plugin-bridge.js, t256, t266): команда status —
-// ветка и изменённые файлы папки проекта окна. Папку даёт мост (ctx.project — проект окна), а не вызов: окно не может спросить
-// про чужую папку. Только чтение. stop() есть, поэтому переоткрытое окно получает main.js и status.js заново с диска.
-// git запускается из своего потока (main\exec-worker.js, t449): окно опрашивает раз в 10–30 с (t1430), а запуск программы из главного процесса
-// держал его до 1,5 с — замирали все окна. stop() завершает поток.
-// t1168: numstat — «+N −M» файлов для дерева; diff — изменения одного файла для вкладки «Изменения»; log и commit — последние коммиты.
+// The built-in "Git" plugin (t182), the main part on the shared plugin bridge (main\plugin-bridge.js, t256, t266): the status command gives
+// the branch and changed files of the window's project folder. The bridge supplies the folder (ctx.project is the window's project), not the call: a window cannot ask
+// about a foreign folder. Read-only. stop() exists, so a reopened window gets main.js and status.js again from disk.
+// git runs from its own thread (main\exec-worker.js, t449): the window polls every 10-30 s (t1430), and launching a program from the main process
+// held it for up to 1.5 s, freezing all windows. stop() ends the thread.
+// t1168: numstat gives "+N -M" per file for the tree; diff gives one file's changes for the "Changes" tab; log and commit give the latest commits.
 const { cut, readStatus, readNumstat, diffFile, readLog, commitFiles } = require('./status');
 const { execWorker } = require('../../main/exec-worker');
-// t1170: точки возврата в панели и откат к точке (раздел (б), этап 6). Номер точки из окна ищется в своём списке — чужой коммит не примем.
+// t1170: restore points in the panel and rollback to a point (section (b), stage 6). The point number from the window is looked up in our own list, so a foreign commit is not accepted.
 const points = require('./points');
 const rollback = require('./rollback');
 
-/** Путь файла из окна: только относительный, внутри проекта, через «/». @param {any} p */
+/** A file path from the window: relative only, inside the project, with "/" separators. @param {any} p */
 const relOk = (p) => typeof p === 'string' && p !== '' && !/^[\\/]|^[a-z]:|(^|[\\/])\.\.([\\/]|$)|^-/i.test(p);
 
 /** @param {{ project: { path: string }, log: (m: string) => void, terminals?: () => Promise<any> }} ctx */
@@ -36,20 +36,20 @@ module.exports = (ctx) => {
       if (cmd === 'pointFiles') {
         const p = (await points.list(dir, ex.run)).find((x) => x.n === args[0]);
         if (!p) return { error: 'нет такой точки' };
-        // t2148: filesOf любой отказ cat-file считает «прошлого дерева нет»; предел времени — не оно, а отказ на страницу.
+        // t2148: filesOf treats any cat-file failure as "there is no previous tree"; a time limit is not that, and goes to the page as a refusal.
         let no = '';
         const r = await points.filesOf(dir, p, async (f, a, o) => { const x = await ex.run(f, a, o); no = no || cut(x.err); return x; });
         return r.prevMissing && no ? { error: no } : r;
       }
       if (cmd === 'rollbackPlan') {
         const r = await rollback.plan(dir, args[0], ex.run);
-        // Агенты проекта, которые сейчас пишут файлы: окно подтверждения предупреждает о них (ТЗ, шаг 2 отката).
+        // Project agents that are writing files now: the confirmation window warns about them (spec, step 2 of the rollback).
         const t = ctx.terminals ? await ctx.terminals().catch(() => null) : null;
         const tabs = t && Array.isArray(t.tabs) ? t.tabs : [];
         return { ...r, working: tabs.filter((x) => x.state === 'working').map((x) => ({ sid: x.sid, title: x.title, kind: x.kind })) };
       }
       if (cmd === 'rollback') return rollback.restore(dir, args[0], { run: ex.run });
-      // t1171: «Включить историю» из панели — у проекта со своим гитом (панель видна только под git). Проверка размера и первая точка — enable.js.
+      // t1171: "Enable history" from the panel, for a project with its own git (the panel is visible only under git). The size check and the first point are in enable.js.
       if (cmd === 'enableHistory') return require('./enable').enable(dir, { run: ex.run, log: ctx.log });
       return { error: `нет команды ${cmd}` };
     },

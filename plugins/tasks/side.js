@@ -1,6 +1,6 @@
 // @ts-check
-// «Дела» (t1159), часть окна проекта: строка «Дела · N» внизу левой панели (host.side). N — открытые дела проекта на сегодня и просроченные.
-// Щелчок — окно «Дела» на все проекты с этим проектом первым; окно уже открыто — выходит на передний план (main.js → app.js).
+// "Tasks" (t1159), the project window part: a "Tasks · N" row at the bottom of the left panel (host.side). N is the project's open tasks for today and overdue ones.
+// A click opens the "Tasks" window for all projects with this project first; if the window is already open, it comes to the front (main.js to app.js).
 
 /** @param {any} host */
 function tasksSetup(host) {
@@ -30,5 +30,5 @@ function tasksSetup(host) {
   const offLang = I18n.onChange(draw);
   return () => { stopped = true; clearInterval(timer); if (offLang) offLang(); row.remove(); };
 }
-// @ts-ignore — kermachPlugin ставит окно проекта (renderer\project-page.js)
+// @ts-ignore — kermachPlugin is set by the project window (renderer\project-page.js)
 if (typeof kermachPlugin === 'function') kermachPlugin(tasksSetup);

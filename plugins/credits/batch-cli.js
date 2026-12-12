@@ -1,10 +1,10 @@
 // @ts-check
-// kermach batch (t1369; ТЗ-плагин-пачки.md, «Команда kermach batch»): отправить, посмотреть и скачать пачку без окна Kermach.
-// Над тем же мостом «Кредитов», что и окно: пачки — batch.js, мастер — packInput и recipes из main.js, ключ — request.apiKey
-// (тот же модуль ядра, расшифровка Windows). Второго ключа и второго клиента Batches API нет. Зовёт bin\lib\kermach.js.
-// Папка проекта — первая от текущей вверх, где есть .kermach.
-// Коды выхода: 1 — неверные аргументы, 3 — проекта нет или ошибка работы, 4 — не отправлено без подтверждения цены / пачка ещё не готова,
-// 5 — агент карты (KERMACH_CARD) или прогон автоматизации (KERMACH_AUTOMATION, t2134) зовёт new, again, cancel или allow.
+// kermach batch (t1369; spec "plugin of batches", section "The kermach batch command"): send, view and download a batch without the Kermach window.
+// It sits on the same "Credits" bridge as the window: batches are batch.js, the wizard is packInput and recipes from main.js, the key is request.apiKey
+// (the same core module, Windows decryption). There is no second key and no second Batches API client. Called by bin\lib\kermach.js.
+// The project folder is the first one going up from the current folder that has .kermach.
+// Exit codes: 1 wrong arguments, 3 no project or a work error, 4 not sent without price confirmation / the batch is not ready yet,
+// 5 a card agent (KERMACH_CARD) or an automation run (KERMACH_AUTOMATION, t2134) calls new, again, cancel or allow.
 'use strict';
 const path = require('path');
 const fs = require('fs');
@@ -46,16 +46,16 @@ function die(msg, code) {
   process.exit(code);
 }
 
-/** Агент карты: в окружении KERMACH_CARD вида t12. */
+/** A card agent: the environment has KERMACH_CARD like t12. */
 const cardAgent = () => /^t\d{1,6}$/.test(String(require('../../daemon/platform').envOf(process.env, 'CARD') || '').trim());
 /**
- * Прогон автоматизации (t2134): KERMACH_AUTOMATION вида a-1234abcd — его ставит run.js и агенту, и скрипту. Пачки по расписанию — вид «пачка»
- * с порогом и месячным лимитом; агенту и скрипту автоматизации пачки запрещены всегда, флажок batchAgents их не открывает.
+ * An automation run (t2134): KERMACH_AUTOMATION like a-1234abcd, set by run.js for both the agent and the script. Scheduled batches are the "batch" kind
+ * with a threshold and a monthly limit; batches are always forbidden to an automation agent and script, and the batchAgents flag does not open them.
  */
 const autoRun = () => /^a-[0-9a-f]{8}$/.test(String(require('../../daemon/platform').envOf(process.env, 'AUTOMATION') || '').trim());
 
 /**
- * Флаги → поля; allow-secret можно повторять. @param {string[]} rest @param {string[]} vals флаги со значением @param {string[]} bools флаги без значения
+ * Flags to fields; allow-secret may be repeated. @param {string[]} rest @param {string[]} vals flags with a value @param {string[]} bools flags without a value
  */
 function flags(rest, vals, bools = []) {
   /** @type {Record<string, string>} */
@@ -77,18 +77,18 @@ function flags(rest, vals, bools = []) {
   return { o, pos, secret };
 }
 
-/** Папка проекта: от текущей вверх до первой, где есть .kermach. @returns {string} */
+/** The project folder: going up from the current one to the first that has .kermach. @returns {string} */
 function project() {
   for (let d = process.cwd(); ; d = path.dirname(d)) {
-    try { if (fs.statSync(path.join(d, '.kermach')).isDirectory()) return d; } catch { /* нет — выше */ }
+    try { if (fs.statSync(path.join(d, '.kermach')).isDirectory()) return d; } catch { /* not here, so go up */ }
     if (path.dirname(d) === d) return '';
   }
 }
 
-/** Сумма: $1,25 (мелкая — до сотых долей цента). @param {number} n */
+/** An amount: $1.25 (a small one goes down to hundredths of a cent). @param {number} n */
 const usd = (n) => `$${n >= 0.01 ? (Math.round(n * 100) / 100).toFixed(2).replace('.', ',') : String(n).replace('.', ',')}`;
 
-/** Строка списка. @param {ReturnType<typeof batch.view>[number]} v */
+/** A list row. @param {ReturnType<typeof batch.view>[number]} v */
 function line(v) {
   const bits = [v.id, v.state, `${v.ok}/${v.total}`, usd(v.cost), v.name];
   if (v.warn) bits.push(`— ${v.warn}`);
@@ -96,14 +96,14 @@ function line(v) {
   return bits.join(' ');
 }
 
-/** Пачка по номеру из view; нет — ошибка. @param {string} dir @param {string} dataDir @param {string} id */
+/** A batch by id from view; an error if there is none. @param {string} dir @param {string} dataDir @param {string} id */
 function one(dir, dataDir, id) {
   const v = batch.view(dir, dataDir).find((x) => x.id === id);
   if (!v) throw new Error(`нет пачки «${id}». Список — kermach batch list`);
   return v;
 }
 
-/** Вход new: рецепт + флаги → вход мастера (то, что окно передаёт в batchSend). @param {string} dir @param {Record<string, string>} o @param {string[]} secret */
+/** The input of new: a recipe plus flags become the wizard input (what the window passes to batchSend). @param {string} dir @param {Record<string, string>} o @param {string[]} secret */
 function newInput(dir, o, secret) {
   /** @type {any} */
   let rec = null;
@@ -144,11 +144,11 @@ async function main(argv) {
   const CMDS = ['new', 'recipes', 'list', 'status', 'get', 'cancel', 'again', 'allow'];
   if (!CMDS.includes(cmd)) die(`нет такой команды: batch ${cmd}. Есть ${CMDS.join(', ')}. Справка — kermach batch --help`, 1);
   const rest = argv.slice(1);
-  // Прогон автоматизации (агент или скрипт) не тратит деньги ключа сам: отказ до любого чтения проекта и ключа (t2134).
+  // An automation run (an agent or a script) does not spend the key's money itself: refused before any reading of the project and the key (t2134).
   if (['new', 'again', 'cancel', 'allow'].includes(cmd) && autoRun()) {
     die(`batch ${cmd}: нет доступа — команду вызвал прогон автоматизации (KERMACH_AUTOMATION). Пачку по расписанию отправляет автоматизация вида «пачка» с порогом цены и месячным лимитом; пачками вручную распоряжается человек`, 5);
   }
-  // Агент карты не тратит деньги сам: отказ до любого чтения проекта и ключа.
+  // A card agent does not spend money itself: refused before any reading of the project and the key.
   if (['new', 'again', 'cancel', 'allow'].includes(cmd) && cardAgent()) {
     const dir0 = project();
     const open = (cmd === 'new' || cmd === 'again') && dir0 && store.settings(dir0).batchAgents;
@@ -206,7 +206,7 @@ async function main(argv) {
         const r = await batch.cancel(dir, dataDir, id);
         process.stdout.write(`пачка ${id}: отмена отправлена (пакетов ${r.canceled}); готовые ответы скачает kermach batch get ${id}\n`);
       } else {
-        // status и get: опрос сервера — готовые пакеты скачиваются в results\ (ключ нужен, только если есть идущие пачки).
+        // status and get poll the server: finished batches are downloaded into results\ (the key is needed only if some batches are running).
         const pr = await batch.poll(dir, dataDir);
         const v = one(dir, dataDir, id);
         process.stdout.write(`${line(v)}\n`);
