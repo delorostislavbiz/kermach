@@ -1,19 +1,19 @@
 // @ts-check
-// Плагин «Кредиты» (t1520, фаза f26; ТЗ — ТЗ-кредиты-задания.md, пункты 3, 6, 8), часть окна: строка «Кредиты» внизу левой панели (host.side),
-// по щелчку — панель вкладкой верхней полосы (host.pages), как «История» во всё окно. Макет — claude.ai/artifact/117qzn4fjV3EVbfcCEmJwk, экран 3.
-// Вверху: потрачено за месяц (журнал вкладок на кредитах, как у «Лимитов»), ближайшее начисление — расчётный остаток и дата, когда сгорает,
-//   переключатель «Добрать остаток» (флаг; сам режим — t1521). Начисления вводятся в «Настройках» (t1521): нет их — «—» и подсказка.
-// Список заданий: №, название, вид, модель и усилие, цена, итог, кнопки по состоянию:
-//   в очереди — «Запустить»; идёт — «Журнал», «Остановить»; агент «прошло» с копией — «Принять», «Правки», «Отклонить»;
-//   «не прошло: нужно разрешение X» — «Разрешить и повторить», «Отклонить»; запрос с ответом — «Ответ».
-// «Отклонить» удаляет правки — второй щелчок подтверждает (системных окон из страницы не открываем).
-// Внизу — журнал, правки или ответ выбранного задания. Данные — главная часть (main.js рядом): list, add, run, retry, stop, accept, reject, diff, log, topup.
-// Ниже заданий — «Пачки» (t1367, batch.js): мастер «Новая пачка» (t1368) в 4 шага — что обработать (маска файлов, карты доски с фильтром, строки),
-//   указание и рецепт (batchRecipes), модель и инструменты, проверка (batchEstimate: число, цена, что уйдёт на сервер, пропущенные секреты) → «Отправить»;
-//   порог цены и номер подтверждения проверяет main.js, не окно. Затем список пачек из команды list (packs) с кнопками Итог, Отменить, Повторить ошибки / истёкшие, Дослать незаконченные, Убрать из списка.
-// Перевод: словарь программы (I18n) берёт один файл на язык, поэтому у панели свой — i18n.<язык>.json, его читает команда i18n главной части.
-//   Ключ есть в словаре программы — он главнее; нет — свой; русский язык — текст из вызова.
-// Пока есть идущее задание или вкладка видна — список заново каждые 3 с, иначе раз в 15 с.
+// The "Credits" plugin (t1520, phase f26; spec "credit jobs", items 3, 6, 8), the window part: a "Credits" row at the bottom of the left panel (host.side),
+// a click opens the panel as a top-strip tab (host.pages), like "History" across the whole window. The layout is claude.ai/artifact/117qzn4fjV3EVbfcCEmJwk, screen 3.
+// At the top: spent this month (the journal of credit tabs, as for "Limits"), the nearest grant with the computed remainder and its expiry date,
+//   the "Use up the remainder" switch (a flag; the mode itself is t1521). Grants are entered in "Settings" (t1521): without them, a dash and a hint.
+// The job list: id, title, kind, model and effort, price, result, buttons by state:
+//   queued has "Run"; running has "Journal" and "Stop"; an agent job that passed with a copy has "Accept", "Changes", "Reject";
+//   "failed: permission X needed" has "Allow and repeat" and "Reject"; a request with an answer has "Answer".
+// "Reject" deletes the changes, and a second click confirms (we open no system dialogs from the page).
+// At the bottom are the journal, the changes or the answer of the selected job. The data comes from the main part (main.js nearby): list, add, run, retry, stop, accept, reject, diff, log, topup.
+// Below the jobs are "Batches" (t1367, batch.js): the "New batch" wizard (t1368) in 4 steps: what to process (a file mask, board cards with a filter, lines),
+//   the instruction and recipe (batchRecipes), the model and tools, a check (batchEstimate: the count, the price, what goes to the server, skipped secrets), then "Send";
+//   the price threshold and the confirmation number are checked by main.js, not the window. Then the batch list from the list command (packs) with the buttons Summary, Cancel, Repeat errors / expired, Send the unfinished, Remove from the list.
+// Translation: the program dictionary (I18n) takes one file per language, so the panel has its own, i18n.<language>.json, read by the i18n command of the main part.
+//   A key in the program dictionary wins; otherwise the panel's own; for Russian, the text from the call.
+// While a job is running or the tab is visible, the list refreshes every 3 s, otherwise every 15 s.
 
 /** @param {any} host */
 function creditsSetup(host) {
@@ -21,7 +21,7 @@ function creditsSetup(host) {
   const esc = (/** @type {any} */ s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   /** @type {Record<string, any> | null} */
   let own = null;
-  /** Текст на языке окна. @param {string} k @param {string} ru @param {Record<string, any>} [v] */
+  /** Text in the window language. @param {string} k @param {string} ru @param {Record<string, any>} [v] */
   const T = (k, ru, v) => {
     const key = `credits.${k}`;
     const mine = own && typeof own[key] === 'string' ? own[key] : ru;
@@ -30,7 +30,7 @@ function creditsSetup(host) {
   const lang = () => (w.I18n && w.I18n.lang ? w.I18n.lang() : '');
   const api = (/** @type {string} */ cmd, /** @type {any[]} */ ...a) => host.call(cmd, ...a).catch((/** @type {any} */ e) => ({ error: String((e && e.message) || e) }));
   /**
-   * Отказ «уже идёт» из-за неизвестного времени запуска (t1876, busyText в main.js) — на языке окна; другой текст — ''.
+   * The "already running" refusal caused by an unknown start time (t1876, busyText in main.js) in the window language; any other text gives ''.
    * @param {string} e @returns {string}
    */
   const busyUnknown = (e) => {
@@ -108,7 +108,7 @@ function creditsSetup(host) {
   `;
   document.head.appendChild(style);
 
-  // Строка в левой панели: щелчок открывает вкладку «Кредиты».
+  // A row in the left panel: a click opens the "Credits" tab.
   const row = document.createElement('div');
   row.id = 'plugin-credits';
   row.style.cssText = 'margin:6px 6px 0;height:34px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--muted);font-size:12px;'
@@ -123,17 +123,17 @@ function creditsSetup(host) {
 
   /** @type {any} */ let data = null;
   let failed = '';
-  /** Строка ошибки последнего действия. */
+  /** The error line of the last action. */
   let msg = '';
-  /** Выбранное задание и что внизу: log, diff, answer. */
+  /** The selected job and what is at the bottom: log, diff, answer. */
   let sel = '';
   let showWhat = 'log';
   /** @type {string} */ let bottom = '';
   let formOpen = false;
-  /** Пачки (t1367): форма новой пачки, расчёт до отправки, пачка, у которой «Отменить» ждёт второго щелчка. */
+  /** Batches (t1367): the new batch form, the estimate before sending, and the batch whose "Cancel" awaits a second click. */
   let packOpen = false;
   /** @type {any} */ let est = null;
-  /** Мастер (t1368): шаг, источник, рецепты, карты доски и фильтр, отмеченные карты, вход последнего расчёта. */
+  /** The wizard (t1368): the step, the source, the recipes, the board cards and filter, the checked cards, the input of the last estimate. */
   let packStep = 1;
   let packSrc = 'files';
   /** @type {any[] | null} */ let recipes = null;
@@ -142,11 +142,11 @@ function creditsSetup(host) {
   /** @type {Set<string>} */ const picked = new Set();
   /** @type {any} */ let lastO = null;
   let confirmCancel = '';
-  /** Задание, у которого «Отклонить» ждёт второго щелчка. */
+  /** The job whose "Reject" awaits a second click. */
   let confirmRej = '';
-  /** Задание, у которого открыта форма «Доработать» (t1560). */
+  /** The job whose "Rework" form is open (t1560). */
   let redoOpen = '';
-  /** Идущие действия по заданию: id → имя кнопки. @type {Map<string, string>} */
+  /** Actions in progress for a job: id to button name. @type {Map<string, string>} */
   const busy = new Map();
   let stopped = false;
   /** @type {{ sid: string } | null} */ let tab = null;
@@ -156,7 +156,7 @@ function creditsSetup(host) {
   const kindName = (/** @type {string} */ k) => (k === 'запрос' ? T('kindAsk', 'запрос') : k === 'агент' ? T('kindAgent', 'агент') : k || '—');
   const effortName = (/** @type {string} */ e) => ({ низкое: T('effLow', 'низкое'), среднее: T('effMid', 'среднее'), высокое: T('effHigh', 'высокое') })[/** @type {'низкое'} */ (e)] || e;
 
-  /** Ближайшее начисление — расчёт главной части (main.js, balance, t1521): ходы журнала списываются с того, что сгорает раньше. */
+  /** The nearest grant is computed by the main part (main.js, balance, t1521): journal turns are charged to the grant that expires earlier. */
   const nearest = () => {
     const bl = data && data.balance;
     if (!bl || !bl.nearest) return null;
@@ -165,7 +165,7 @@ function creditsSetup(host) {
     return { amount: x.amount, left: x.left, expires: x.expires, days: x.days, next: live[0] || null };
   };
 
-  /** Итог задания словами и цветом. @param {any} j */
+  /** The job result in words and color. @param {any} j */
   const resultOf = (j) => {
     if (j.error) return { cls: 'bad', text: T('broken', 'файл не читается: {e}', { e: j.error }) };
     if (j.status === 'идёт') return j.running ? { cls: 'run', text: T('running', '◐ идёт') } : { cls: 'bad', text: T('lost', 'идёт, но процесса нет — запустите заново') };
@@ -176,7 +176,7 @@ function creditsSetup(host) {
     return { cls: 'muted', text: T('queued', '○ в очереди') };
   };
 
-  /** Кнопки задания по состоянию. @param {any} j */
+  /** Job buttons by state. @param {any} j */
   const actsOf = (j) => {
     if (j.error) return [];
     /** @type {[string, string, string][]} */
@@ -230,7 +230,7 @@ function creditsSetup(host) {
     }
     h += `<div class="cr-card"><label><input type="checkbox" data-act="topup"${topup ? ' checked' : ''}>${esc(T('topup', 'Добрать остаток'))}</label>`
       + `<span class="l">${esc(T('topupNote', 'В последние 5 дней перед тем, как сгорит начисление, Kermach сам запускает очередь, пока не останется запас $5. Флаг нагрузки — пауза.'))}</span></div>`;
-    // t1675: флаг batchAgents в settings.json проекта — раньше только командой kermach batch allow on.
+    // t1675: the batchAgents flag in the project's settings.json; earlier it was set only by the command kermach batch allow on.
     h += `<div class="cr-card"><label><input type="checkbox" data-act="batchAgents"${agentsPack ? ' checked' : ''}>${esc(T('batchAgents', 'Агенты карт могут отправлять пачки'))}</label>`
       + `<span class="l">${esc(T('batchAgentsNote', 'Агент карты сам отправит пачку запросов командой kermach batch new — за деньги с ключа API. Выключено — пачки отправляет только человек.'))}</span></div>`;
     h += '</div>';
@@ -262,7 +262,7 @@ function creditsSetup(host) {
         + '</span></div>';
     }
     h += '</div>';
-    // Форма «Доработать» (t1560) — прямо в панели, как форма «Добавить»: так набранное переживает опрос списка (t1558).
+    // The "Rework" form (t1560) is right in the panel, like the "Add" form, so the typed text survives the list poll (t1558).
     const rj = redoOpen ? jobs.find((/** @type {any} */ x) => x.id === redoOpen) : null;
     if (rj) {
       h += `<form class="cr-form" data-form="redo" data-redo="${esc(rj.id)}"><b class="wide">${esc(T('redoHead', 'Доработать {id} · {t}', { id: rj.id, t: rj.title || '' }))}</b>`
@@ -280,7 +280,7 @@ function creditsSetup(host) {
       h += `<div class="cr-log" data-bottom="${esc(showWhat)}"><b>${esc(head)}${title ? ` · ${esc(title)}` : ''}</b><pre>${esc(bottom || T('nothing', '(пусто)'))}</pre></div>`;
     }
     const sc = panel.scrollTop;
-    // Формы не перерисовываются, пока в них печатают: иначе таймер стирает набранное.
+    // Forms are not redrawn while someone types in them: otherwise the timer wipes the typed text.
     /** @type {Map<string, Record<string, any>>} */
     const keep = new Map();
     for (const f of /** @type {HTMLFormElement[]} */ ([...panel.querySelectorAll('form[data-form]')])) {
@@ -289,8 +289,8 @@ function creditsSetup(host) {
       for (const el of /** @type {any} */ (f.elements)) if (el.name) k[el.name] = el.type === 'checkbox' ? el.checked : el.value;
       keep.set(f.dataset.form || '', k);
     }
-    // Курсор в форме — сама форма остаётся в документе, меняется всё вокруг неё (t1558):
-    // заменённое поле теряет фокус, и печатать в него можно только до следующего тика.
+    // If the cursor is in a form, the form itself stays in the document and everything around it changes (t1558):
+    // a replaced field loses focus, and typing into it works only until the next tick.
     const tpl = document.createElement('div');
     tpl.innerHTML = h;
     const form = /** @type {HTMLFormElement | null} */ ([...panel.querySelectorAll('form[data-form]')].find((f) => f.contains(document.activeElement)) || null);
@@ -310,7 +310,7 @@ function creditsSetup(host) {
     panel.scrollTop = sc;
   }
 
-  /** Набранное в формах — обратно, кроме формы, которая не перерисовывалась. @param {Map<string, Record<string, any>>} keep @param {string} skip */
+  /** Put the typed form text back, except for the form that was not redrawn. @param {Map<string, Record<string, any>>} keep @param {string} skip */
   function restore(keep, skip) {
     for (const f of /** @type {HTMLFormElement[]} */ ([...panel.querySelectorAll('form[data-form]')])) {
       const k = keep.get(f.dataset.form || '');
@@ -319,12 +319,12 @@ function creditsSetup(host) {
     }
   }
 
-  /** Состояние пачки словами и цветом. @param {any} p */
+  /** The batch state in words and color. @param {any} p */
   const packState = (p) => {
     if (p.state === 'идёт') return { cls: 'run', text: T('pkRun', '◐ идёт · {ok} из {n}', { ok: p.ok, n: p.total }) };
     if (p.state === 'отменяется') return { cls: 'warn', text: T('pkCanceling', '◐ отменяется') };
     const c = p.counts || {};
-    // Ключи счётчиков — данные (по-русски), подпись — на языке окна.
+    // The counter keys are data (in Russian), and the label is in the window language.
     const stLabel = { 'ошибка': T('pkStError', 'ошибка'), 'истёк': T('pkStExpired', 'истёк'), 'отменён': T('pkStCanceled', 'отменён'),
       'не закончен': T('pkStPaused', 'не закончен'), 'отказ': T('pkStRefused', 'отказ'), 'обрезан': T('pkStTruncated', 'обрезан') };
     const rest = Object.keys(stLabel).filter((k) => c[k]).map((k) => `${stLabel[/** @type {'ошибка'} */ (k)]} ${c[k]}`).join(', ');
@@ -332,7 +332,7 @@ function creditsSetup(host) {
     return { cls: rest ? 'warn' : p.state === 'отменена' ? 'muted' : 'ok', text: `${head} ${T('pkDone', '{ok} из {n}', { ok: p.ok, n: p.total })}${rest ? ` · ${rest}` : ''}` };
   };
 
-  /** Кнопки пачки. @param {any} p */
+  /** Batch buttons. @param {any} p */
   const packActs = (p) => {
     /** @type {[string, string, string][]} */
     const a = [['pkSummary', '', T('pkSummary', 'Итог')]];
@@ -340,17 +340,17 @@ function creditsSetup(host) {
     if (p.can.errored) a.push(['pkErrored', 'warn', T('pkErrored', 'Повторить ошибки')]);
     if (p.can.expired) a.push(['pkExpired', 'warn', T('pkExpired', 'Повторить истёкшие')]);
     if (p.can.paused) a.push(['pkPaused', 'warn', T('pkPaused', 'Дослать незаконченные')]);
-    // Обрезанные (t1563): заново с вдвое большим лимитом; у старых пачек — и с усилием low.
+    // Truncated ones (t1563): again with a twice larger limit; for old batches, also with the effort low.
     if (p.can.truncated) a.push(['pkTruncated', 'warn', T('pkTruncated', 'Повторить обрезанные (лимит ×2)')]);
     if (p.can.remove) a.push(['pkRemove', '', T('pkRemove', 'Убрать из списка')]);
     return a;
   };
 
-  // ── Мастер «Новая пачка» (t1368; ТЗ-плагин-пачки.md, «Что видит человек»): 1 — что обработать, 2 — указание, 3 — модель и инструменты,
-  // 4 — проверка перед отправкой. Шаги 1–3 — одна форма data-form="pack" (её не стирает перерисовка, t1558), шаг 4 — вне формы:
-  // форма с курсором остаётся на месте, а расчёт вокруг неё меняется. Отмеченные карты — в наборе picked, не в полях формы.
+  // ── The "New batch" wizard (t1368; spec of the batch plugin, "What the person sees"): 1 is what to process, 2 is the instruction, 3 is the model and tools,
+  // 4 is the check before sending. Steps 1-3 are one form data-form="pack" (redrawing does not wipe it, t1558), and step 4 is outside the form:
+  // a form with the cursor stays in place while the estimate around it changes. The checked cards are in the picked set, not in the form fields.
 
-  /** Причина пропуска файла (batch.js пишет по-русски) — на языке окна. @param {string} why */
+  /** The reason a file was skipped (batch.js writes it in Russian), in the window language. @param {string} why */
   const whyText = (why) => {
     const big = /^больше (\d+) КБ$/.exec(why || '');
     if (big) return T('whyBig', 'больше {n} КБ', { n: big[1] });
@@ -359,7 +359,7 @@ function creditsSetup(host) {
   };
   const isSecret = (/** @type {any} */ s) => /^секрет/.test(String(s.why || ''));
 
-  /** Список карт шага 1 (заполняет loadCards). */
+  /** The card list of step 1 (filled by loadCards). */
   const cardsHtml = () => {
     if (!cardsData) return `<div class="muted">${esc(T('loading', 'загружаю…'))}</div>`;
     if (cardsData.error) return `<div class="cr-msg">${esc(T('pkCardsFail', 'Карты не получены: {e}', { e: cardsData.error }))}</div>`;
@@ -373,10 +373,10 @@ function creditsSetup(host) {
     }
     return `${h}</div>`;
   };
-  /** Варианты фильтра карт. @param {string[]} list @param {string} cur @param {string} all */
+  /** The card filter options. @param {string[]} list @param {string} cur @param {string} all */
   const optsOf = (list, cur, all) => `<option value="">${esc(all)}</option>${list.map((x) => `<option value="${esc(x)}"${x === cur ? ' selected' : ''}>${esc(x)}</option>`).join('')}`;
 
-  /** Шаги 1–3 формой и шаг 4 — проверкой. */
+  /** Steps 1-3 as a form and step 4 as a check. */
   function wizardHtml() {
     const steps = [T('pkStep1', 'Что обработать'), T('pkStep2', 'Указание'), T('pkStep3', 'Модель и инструменты'), T('pkStep4', 'Проверка')];
     let h = `<div class="pk-steps">${steps.map((t, i) => `<button type="button" data-act="pkStep" data-step="${i + 1}" class="${packStep === i + 1 ? 'cur' : ''}">${i + 1}. ${esc(t)}</button>`).join('')}</div>`;
@@ -384,9 +384,9 @@ function creditsSetup(host) {
     const src = (/** @type {string} */ k) => (packSrc === k ? '' : ' hidden');
     const ph = (cardsData && cardsData.phases) || [];
     const stt = (cardsData && cardsData.statuses) || [];
-    // На шаге 4 форма спрятана: поля шагов 1–3 остаются в документе для отправки, пустой рамки над расчётом нет.
+    // On step 4 the form is hidden: the fields of steps 1-3 stay in the document for sending, and there is no empty frame above the estimate.
     h += `<form class="cr-form" data-form="pack"${packStep === 4 ? ' hidden' : ''}>`;
-    // 1. Что обработать
+    // 1. What to process
     h += `${sec(1)}<input class="wide" name="name" placeholder="${esc(T('pkName', 'Имя пачки — так назовётся папка результатов'))}">`
       + `<label class="wide muted">${esc(T('pkSource', 'Что обработать'))}</label>`
       + `<select class="wide" name="source" data-act="pkSource"><option value="files"${packSrc === 'files' ? ' selected' : ''}>${esc(T('pkSrcFiles', 'Файлы проекта по маске'))}</option>`
@@ -403,14 +403,14 @@ function creditsSetup(host) {
       + `<div class="wide"><button type="button" data-act="pkAll">${esc(T('pkAll', 'Отметить показанные'))}</button> <button type="button" data-act="pkClear">${esc(T('pkClear', 'Снять все'))}</button></div>`
       + `<div class="wide" data-pk-cards>${cardsHtml()}</div></div>`
       + `<textarea class="wide" name="lines" data-src="lines"${src('lines')} placeholder="${esc(T('pkLines', 'Или строки: каждая строка — отдельный запрос'))}"></textarea></div>`;
-    // 2. Указание и рецепт
+    // 2. The instruction and recipe
     const rs = recipes || [];
     h += `${sec(2)}<select class="wide" name="recipe" data-act="pkRecipe"><option value="">${esc(T('pkRecipe', 'Рецепт — заполнит мастер, текст можно поправить'))}</option>`
       + rs.map((/** @type {any} */ r) => `<option value="${esc(r.id)}"${r.error ? ' disabled' : ''}>${esc(r.name)}${r.own ? ` · ${esc(T('pkOwn', 'свой'))}` : ''}${r.error ? ` — ${esc(r.error)}` : ''}</option>`).join('')
       + '</select>'
       + `<textarea class="wide pk-instr" name="instruction" placeholder="${esc(T('pkInstr', 'Указание — общее для всех запросов'))}"></textarea>`
       + `<div class="wide muted">${esc(T('pkInstrHint', 'Указание одно на все запросы и стоит в начале каждого — сервер его кэширует. Свои рецепты — файлы .md в .kermach\\batch\\recipes\\ проекта.'))}</div></div>`;
-    // 3. Модель и инструменты
+    // 3. The model and tools
     h += `${sec(3)}<select name="model"><option value="haiku">Haiku</option><option value="sonnet" selected>Sonnet</option><option value="opus">Opus</option></select>`
       + `<input name="maxTokens" type="number" min="1" placeholder="${esc(T('pkMax2', 'Длина ответа с размышлениями, токенов (8000)'))}">`
       + `<select name="effort" title="${esc(T('pkEffortHint', 'Глубина размышлений модели. Размышления входят в длину ответа: на high лимит кончается раньше'))}">`
@@ -429,9 +429,9 @@ function creditsSetup(host) {
     return h;
   }
 
-  /** Имя куска из batch.js «строка N» — на языке окна; имена файлов как есть. @param {string} n */
+  /** A piece name from batch.js, "line N" (a Russian phrase in the code), in the window language; file names as they are. @param {string} n */
   const lineName = (n) => { const m = /^строка (\d+)$/.exec(n); return m ? T('pkLineN', 'строка {n}', { n: m[1] }) : n; };
-  /** Шаг 4: число запросов, цена, что уйдёт на сервер, что пропущено, кнопка «Отправить». */
+  /** Step 4: the number of requests, the price, what goes to the server, what was skipped, and the "Send" button. */
   function reviewHtml() {
     const back = `<button type="button" data-act="pkBack">${esc(T('pkBack', '← Назад'))}</button>`;
     if (!est) return `<div class="pk-review muted">${esc(T('pkCounting', 'считаю…'))}</div>`;
@@ -465,7 +465,7 @@ function creditsSetup(host) {
     return `${h}</div>`;
   }
 
-  /** Карты доски под фильтр — от главной части (batchCards); форма с курсором не перерисовывается, поэтому список и фильтры — прямо в документе. */
+  /** Board cards for the filter come from the main part (batchCards); a form with the cursor is not redrawn, so the list and filters live right in the document. */
   async function loadCards() {
     const r = await api('batchCards', cardFilter);
     if (stopped) return;
@@ -479,7 +479,7 @@ function creditsSetup(host) {
     fill('cPhase', cardsData.phases || [], T('pkAllPhases', 'Все фазы'));
     fill('cStatus', cardsData.statuses || [], T('pkAllStatuses', 'Все статусы'));
   }
-  /** Рецепты на языке окна (batchRecipes). */
+  /** Recipes in the window language (batchRecipes). */
   async function loadRecipes() {
     const r = await api('batchRecipes', lang() || 'ru');
     if (stopped) return;
@@ -487,7 +487,7 @@ function creditsSetup(host) {
     blurForm();
     render();
   }
-  /** Рецепт выбран — мастер заполнен. @param {string} id */
+  /** A recipe is chosen, so the wizard is filled in. @param {string} id */
   function applyRecipe(id) {
     const r = (recipes || []).find((/** @type {any} */ x) => x.id === id);
     const f = /** @type {HTMLFormElement | null} */ (panel.querySelector('form[data-form="pack"]'));
@@ -501,7 +501,7 @@ function creditsSetup(host) {
     blurForm();
     render();
   }
-  /** Перейти к шагу; на шаге 4 — расчёт. @param {number} n */
+  /** Go to a step; step 4 runs the estimate. @param {number} n */
   function goStep(n) {
     packStep = Math.max(1, Math.min(4, n));
     blurForm();
@@ -509,7 +509,7 @@ function creditsSetup(host) {
     render();
   }
 
-  /** Раздел «Пачки»: кнопка новой пачки, форма, расчёт, список. */
+  /** The "Batches" section: the new batch button, the form, the estimate, the list. */
   function packsHtml() {
     const packs = (data && data.packs) || [];
     let h = `<div class="cr-sub"><b>${esc(T('packs', 'Пачки'))}</b><button data-act="pkCheck">${esc(T('pkCheck', 'Проверить сейчас'))}</button>`
@@ -534,7 +534,7 @@ function creditsSetup(host) {
     return h;
   }
 
-  /** Список заново. */
+  /** Reload the list. */
   async function load() {
     const r = await api('list');
     if (stopped) return;
@@ -542,7 +542,7 @@ function creditsSetup(host) {
     render();
   }
 
-  /** Журнал, правки или ответ внизу. @param {string} id @param {string} what */
+  /** The journal, changes or answer at the bottom. @param {string} id @param {string} what */
   async function showBottom(id, what) {
     sel = id; showWhat = what; bottom = T('loading', 'загружаю…');
     render();
@@ -556,7 +556,7 @@ function creditsSetup(host) {
     if (!stopped) render();
   }
 
-  /** Открытый журнал или ответ перечитывается вместе со списком (t1552): и пока задание идёт, и после конца. */
+  /** An open journal or answer is re-read together with the list (t1552), both while the job runs and after it ends. */
   async function refreshBottom() {
     if (!sel || stopped || panel.hidden || !panel.parentElement || (showWhat !== 'log' && showWhat !== 'answer')) return;
     const id = sel, what = showWhat;
@@ -566,7 +566,7 @@ function creditsSetup(host) {
     if (text !== bottom) { bottom = text; render(); }
   }
 
-  /** Действие кнопки задания. @param {string} act @param {string} id */
+  /** A job button action. @param {string} act @param {string} id */
   async function act(act, id) {
     if (act === 'select') { if (sel === id) { sel = ''; render(); } else showBottom(id, 'log'); return; }
     if (act === 'log' || act === 'diff' || act === 'answer') { showBottom(id, act); return; }
@@ -588,14 +588,14 @@ function creditsSetup(host) {
     if ((act === 'run' || act === 'retry') && !(r && r.error)) showBottom(id, 'log');
   }
 
-  /** Кнопка «Запустить очередь» (t1521): kermach credits run без номера — задания по одному сверху вниз. */
+  /** The "Run the queue" button (t1521): kermach credits run without an id runs jobs one at a time from top to bottom. */
   async function queue() {
     const r = await api('runQueue');
     msg = r && r.error ? T('queueFail', 'Очередь не запущена: {e}', { e: busyUnknown(r.error) || r.error }) : '';
     await load();
   }
 
-  /** Поля формы пачки. @param {HTMLFormElement} f */
+  /** The batch form fields. @param {HTMLFormElement} f */
   const packFields = (f) => {
     const v = (/** @type {string} */ k) => String(/** @type {any} */ (f.elements.namedItem(k) || {}).value || '').trim();
     const on = (/** @type {string} */ k) => !!(/** @type {any} */ (f.elements.namedItem(k) || {}).checked);
@@ -604,10 +604,10 @@ function creditsSetup(host) {
       web: on('web'), fetch: on('fetch'), code: on('code'),
       ...(source === 'files' ? { files: v('files') } : source === 'cards' ? { cards: [...picked] } : { lines: v('lines') }) };
   };
-  /** Фокус из формы: иначе форма с курсором не перерисуется (t1558) и расчёт не появится. */
+  /** Take focus out of the form: otherwise a form with the cursor is not redrawn (t1558) and the estimate does not appear. */
   const blurForm = () => { const a = /** @type {HTMLElement | null} */ (document.activeElement); if (a && panel.contains(a) && a.blur) a.blur(); };
 
-  /** Кнопка пачки. @param {string} a @param {string} id */
+  /** A batch button. @param {string} a @param {string} id */
   async function packAct(a, id) {
     if (a === 'pkSummary') {
       if (sel === id && showWhat === 'summary') { sel = ''; render(); return; }
@@ -628,7 +628,7 @@ function creditsSetup(host) {
     await load();
   }
 
-  /** Посчитать или отправить пачку из формы. @param {boolean} go */
+  /** Estimate or send a batch from the form. @param {boolean} go */
   async function packSend(go) {
     const f = /** @type {HTMLFormElement | null} */ (panel.querySelector('form[data-form="pack"]'));
     if (!f) return;
@@ -644,7 +644,7 @@ function creditsSetup(host) {
     }
     if (!o.name) { est = { error: T('pkNeedName', 'Напишите имя пачки на шаге 1') }; render(); return; }
     busy.set('pack:send', 'pkSend'); render();
-    // Номер подтверждения выдал main.js при расчёте; поменялся вход — main.js посчитает заново и откажет, если сумма выросла.
+    // main.js issued the confirmation number at the estimate; if the input changed, main.js recomputes and refuses if the amount grew.
     const r = await api('batchSend', { ...o, confirm: est && est.token ? est.token : undefined });
     busy.delete('pack:send');
     if (r && r.error) { est = { error: T('pkSendFail', 'Пачка не отправлена: {e}', { e: r.error }) }; render(); return; }
@@ -714,7 +714,7 @@ function creditsSetup(host) {
   panel.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const f = /** @type {HTMLFormElement} */ (ev.target);
-    // Enter в мастере не прыгает к расчёту; в строке поиска карт — применяет фильтр.
+    // Enter in the wizard does not jump to the estimate; in the card search box it applies the filter.
     if (f.dataset.form === 'pack') {
       const a = /** @type {HTMLInputElement | null} */ (document.activeElement);
       if (a && a.name === 'cQ') { cardFilter.q = a.value; loadCards(); }
@@ -722,7 +722,7 @@ function creditsSetup(host) {
     }
     const v =(/** @type {string} */ k) => String(/** @type {any} */ (f.elements.namedItem(k) || {}).value || '').trim();
     if (f.dataset.form === 'redo') {
-      // t1560: замечания — в задание, запуск kermach credits redo cN; ошибка — форма остаётся с текстом.
+      // t1560: the remarks go into the job and kermach credits redo cN runs; on an error the form stays with the text.
       const id = f.dataset.redo || '';
       if (!v('text')) { msg = T('redoNeed', 'Напишите, что поправить'); render(); return; }
       if (busy.has(id)) return;
@@ -744,9 +744,9 @@ function creditsSetup(host) {
     await load();
   });
 
-  // Вкладка верхней полосы; без host.pages (старое окно) — правая колонка.
+  // A top-strip tab; without host.pages (an old window), the right column.
   const open = () => {
-    // Опрос ставился, пока панель была скрыта, — шаг 15 с; открыли — сразу шаг 3 с (t1559: «идёт» и «прошло» видны без ожидания).
+    // The poll was set while the panel was hidden, with a 15 s step; once opened, the step is 3 s at once (t1559: "running" and "passed" show without waiting).
     const quick = () => { if (timer) { clearTimeout(timer); tick(); } };
     if (tab && host.pages) { host.pages.show(tab.sid); load(); quick(); return; }
     if (host.pages) {
@@ -770,7 +770,7 @@ function creditsSetup(host) {
   };
   row.onclick = open;
 
-  // Свой словарь при смене языка.
+  // The panel's own dictionary when the language changes.
   const loadDict = async () => {
     const l = lang();
     if (!l) { own = null; render(); return; }
@@ -783,7 +783,7 @@ function creditsSetup(host) {
   loadDict();
 
   /** @type {ReturnType<typeof setTimeout> | null} */ let timer = null;
-  // Номер цепочки опроса: open() перезапускает её — старая, если уже ждёт list, дальше не идёт (иначе опроса два).
+  // The poll chain number: open() restarts it, and the old chain, if it is already waiting for list, goes no further (otherwise there would be two polls).
   let chain = 0;
   const tick = () => {
     if (stopped) return;
