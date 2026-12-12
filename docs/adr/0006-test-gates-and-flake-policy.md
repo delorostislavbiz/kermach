@@ -1,8 +1,8 @@
 # ADR 0006 — The test gates and the flake policy
 
-Status: **DRAFT** (S11, written during the cutover soak: `docs/answers-03-r29.md` §4; brought up to date on 10.12.2026).
-It records what the branch `kermach-next` does at `688ff5d`; it replaces the acceptance of plan 02 §6 and extends ADR 0002. Accepted with the
-owner's review of S11.
+Status: **complete, for the owners' acceptance with S11** (written during the cutover soak: `docs/answers-03-r29.md` §4;
+brought up to date on 10.12.2026; made final on 12.12.2026 for `main` after the cutover). It replaces the acceptance of
+plan 02 §6 and extends ADR 0002.
 
 ## Context
 
@@ -27,16 +27,21 @@ Three things were missing at the same time:
 | Static | `typecheck` (the projects `daemon`, `daemon/next`, `test/domain` at 0 errors; `main` and `bin` a recorded baseline), `vp check` (format and lint, 0 errors), the layout check, node-pty under both runtimes | `ci.yml`, job `checks` | every push |
 | Pure core | unit tests of `daemon/next/core` — `update` is a pure function of a tab, a message and the facts of the turn | `test/unit` | every push |
 | Domain | the daemon core on test layers: a fake pty, the real headless screen, the **test clock** — hours of warm, sleep and idle pass in milliseconds | `test/domain` | every push |
-| Golden scenarios | a real daemon process, a real pty, a real pipe; the legacy daemon and the Effect daemon; Node and Electron-as-Node | `test/golden/scenarios`, harness `test/golden/harness.ts` | every push |
+| Golden scenarios | a real daemon process, a real pty, a real pipe; the Effect daemon in Node and in Electron-as-Node, and the frozen legacy copy (`GOLDEN_IMPL=legacy`, the oracle) | `test/golden/scenarios`, harness `test/golden/harness.ts` | every push |
 | Ported checks | the maintainer's own check scripts, on legacy (the oracle) and on the Effect daemon | `test/golden/ported.cjs`, job `golden` | every push |
 | Smoke | the app from the source tree in both channels; the installer: install, run, update over a running daemon, uninstall, side by side with stable | `test/smoke`, `build/smoke-install.cjs` | every push / a tag |
 | Repeat | the scenarios twice in a row in both runtimes | `release-win.yml`, job `repeat` | a tag `next-v*` or `repeat-*`, **not a push gate** |
+| Stable release | the stable installer: the number of the tag against `package.json` and the last release, install, the update of the published 1.0.9 on its legacy daemon, a draft release | `release-stable.yml`, only on a runner | a tag `vX.Y.Z` (the whole name) |
 | Isolation | one shared guard (`test/guard.cjs`) for every entry point that starts a daemon or opens a pipe: a test pipe only by its name, a data folder only in the temporary folder, the real pipes of the user refused. `scripts/guard-proof.cjs` takes the isolation away from a scenario on purpose and shows that it stops before a daemon starts | every entry point; the proof in `ci.yml`, job `checks`, only on a runner | every push |
 | Real names | the installed app gets no pipe and no data folder from the test and must find its own, with and without a stable side on the machine | `build/smoke-install.cjs`, only on a runner | a tag `next-v*`, a push that touches the installer or the daemon |
 | Leftover guard | no process started by the tests is alive and no `kermach-golden-*` folder stayed in the temp dir | `scripts/leftover-guard.cjs`, last step of every test job | every push |
 
-"Every push" means every push to `main` or `kermach-next` that touches more than documents: `ci.yml` and `release-win.yml`
-name these two branches (since 11.12.2026), and nothing else starts them but a tag or a hand.
+"Every push" means every push to `main` or `kermach-next` that touches more than documents, and every pull request to
+them: `ci.yml`, `release-win.yml` and `release-stable.yml` name these two branches (since 11.12.2026), and nothing else
+starts them but a tag or a hand. A pull request always starts `ci.yml`, because `checks` and `golden` are required by
+the ruleset of `main`; when every file it changes is under `docs/` or a `*.md` at the root, the first job `changes`
+says so and both are skipped by their `if:`, which reports success under their names (`docs/answers-03-r38-39.md`
+§2 (0)). A failure of `changes` runs everything.
 
 Why the isolation and the real names are gates of their own: on 06.12.2026 a lost pair of lines sent `shutdown` from a
 test to the daemon the owner worked in, and five prereleases passed every check of the installer while their daemon
@@ -87,8 +92,8 @@ An entry is a debt with a way out, not a place to stay: it says what will remove
 - **"10 runs in a row" as a push gate** — dropped (plan 03 §1): it turns the noise of the runner into a red gate.
 - **An automatic retry for every test** — it would hide a real race behind a second run. The retry is per test, on a
   written reason.
-- **A nightly scheduled repeat** — a scheduled workflow runs only from the default branch, and `main` is frozen. The
-  repeat runs on a tag instead (`repeat-*` builds no installer). After the merge the reason is gone; the tag stays
+- **A nightly scheduled repeat** — a scheduled workflow runs only from the default branch, and `main` was frozen then.
+  The repeat runs on a tag instead (`repeat-*` builds no installer). Since the cutover the reason is gone; the tag stays
   unless somebody misses a nightly run.
 
 ## Consequences
@@ -97,5 +102,7 @@ An entry is a debt with a way out, not a place to stay: it says what will remove
 - The time-based rules are tested on the test clock on every push; the scenarios keep a few real-time cases as the
   proof that the wiring is the same.
 - The cost of a quarantine entry is visible: one file, reviewed with the code.
-- After the cutover (ADR 0005) the legacy side of the scenarios and of the ported checks runs on the frozen copy, still
+- Since the cutover (ADR 0005) the legacy side of the scenarios and of the ported checks runs on the frozen copy, still
   on every push, and the scenarios run on the Effect daemon by default.
+- On 12.12.2026 the quarantine holds one ported check (`t1210-hooks/probe.js`), no scenario, and one entry of
+  `infrastructure` (a vitest worker that exited with code 1, no test failed).

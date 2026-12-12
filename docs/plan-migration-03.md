@@ -234,15 +234,63 @@ flake policy), divergence register complete, outline of Migration 04 (main proce
 
 ## 7. Definition of done (checked by script where possible)
 
-- [ ] `daemon/next` outside `infra/`: no `setTimeout`/`setInterval`, no `new Promise`, no empty `catch` (a script in CI counts them)
-- [ ] No mutable `Session` class; tab state is data; `update` is pure and unit-tested
-- [ ] Every tab owns a `Scope`; pty, screen, timers and the process tree end with it (domain test + golden scenario)
-- [ ] `DaemonLive` / `DaemonTest` layers; domain tests on `TestClock` for every time-based rule in §6 S5
-- [ ] Runtime `Schema` at the hook and `sessions.json` edges; wire answers unchanged (crooked and transcript tests green)
-- [ ] All push gates green; quarantine list empty or each entry justified; leftover guard green
-- [ ] Perf within budget; memory over the soak days recorded
-- [ ] S1 soak findings all turned into scenarios; cutover soak passed; old daemon only as a test fixture
-- [ ] Report EN + UK, ADRs, divergence register, architecture updated
+Ticked in S11 on 12.12.2026, at `main` after the cutover (`f1cd630`; CI green on `bc777b0`, the last commit that
+changed code), each with its evidence. Report sections are those of `docs/migration-03-report.md`.
+
+- [x] `daemon/next` outside `infra/`: no `setTimeout`/`setInterval`, no `new Promise`, no empty `catch` (a script in CI counts them)
+      — `test/unit/layers.test.mts` («outside infra/»: no timer of the platform, no promise made by hand, no empty
+      catch; also nothing imports the file system and nothing touches xterm), on every push in `pnpm run test`.
+- [x] No mutable `Session` class; tab state is data; `update` is pure and unit-tested
+      — `Session` is gone since S7.9 (no `class Session` in `daemon/next`); a tab is `core/tab.ts`, the decisions are
+      `core/update.ts`, tested in `test/unit/core/update.test.mts`; `core/` takes nothing from Effect but `Schema`
+      (`test/unit/layers.test.mts`, «core/»). Report §16–§19.
+- [x] Every tab owns a `Scope`; pty, screen, timers and the process tree end with it (domain test + golden scenario)
+      — `domain/TabRuntime.ts`; domain: `test/domain/tab-runtime.test.mts` («what ends with the tab», «named timers of a
+      tab») and `test/domain/leaks.test.mts`; golden: `test/golden/scenarios/lifecycle.test.mts` («kill removes the
+      terminal with its grandchildren», «process exit with code …: the terminal leaves the list»).
+- [x] `DaemonLive` / `DaemonTest` layers; domain tests on `TestClock` for every time-based rule in §6 S5
+      — the harness `test/domain/harness.ts` (fake pty, real headless screen, in-memory store, test clock, the scheduler
+      of the shipped daemon). Cache warm: `test/domain/warm.test.mts`; sleep and wake, the busy line (the Codex turn
+      line), redraw: `test/domain/time-rules.test.mts`; idle exit: `test/domain/daemon.test.mts` («idle exit on the Effect clock»); the limits of a tab:
+      `test/domain/life.test.mts`, `limits.test.mts`. Report §14–§15.
+- [x] Runtime `Schema` at the hook and `sessions.json` edges; wire answers unchanged (crooked and transcript tests green)
+      — `core/hook-body.ts`, `infra/SessionStore.ts`; `test/domain/hooks-crooked.test.mts`, `sessions-file.test.mts`;
+      `test/golden/scenarios/crooked.test.mts`, `crooked-hooks.test.mts`, `transcript.test.mts` on both daemons. The one
+      change at the hook edge is registered: D-008. Report §25.
+- [x] All push gates green; quarantine list empty or each entry justified; leftover guard green
+      — `ci` green on `bc777b0` (jobs `checks` and `golden`, the leftover guard the last step of each) and on pull
+      request 10. `test/quarantine.json`: one ported check (`t1210-hooks/probe.js`) and one entry of `infrastructure`, each
+      with its reason, note and date; no scenario. ADR 0006.
+- [x] Perf within budget; memory over the soak days recorded — **with one exception**, the start and the bundle (below)
+      — the `perf` scenarios against S1: the flood +6.6 %, the quiet echo +3.9 %, under +10 % (report §26); against
+      legacy the echo with windows is 22.19 ms against 23.75 ms (§28.5). The start (+10 % against S1) and the bundle
+      (+95 %) are outside the budget by the letter; the owners made them watch items with tripwires, start +40 ms
+      against legacy and the bundle 1 MB (`docs/answers-03-r26.md` §1). At `688ff5d` (`-6`): the start +18.8 ms in Electron and
+      +29.2 ms in Node against legacy (§28.5), the bundle 675 526 bytes; not measured again on `main`. Memory:
+      `docs/soak-log.md`, «Memory of the daemon», 03.12–11.12.
+- [x] S1 soak findings all turned into scenarios; cutover soak passed; old daemon only as a test fixture — **with one
+      exception**, the once-lines still open (below)
+      — the findings of `docs/soak-log.md`: the Inbox refusal is not a difference; the bundled `package.json` has
+      `test/unit/bundle.test.mts` and the real names in `smoke-install`; the key of the channel has D-013 with
+      `test/unit/infra/host-key.test.mts`, `test/domain/daemon.test.mts` and `test/golden/scenarios/start-fail.test.mts`.
+      The verdict on the soak is of 11.12.2026 (ADR 0005), with the once-lines still open carried over to the 1.1.0 draft
+      (below). `daemon/` holds no daemon any more; legacy is `test/fixtures/legacy-daemon/`.
+- [x] Report EN + UK, ADRs, divergence register, architecture updated
+      — `docs/migration-03-report.md` and `.uk.md` (§14 onward, moved on 12.12), ADR 0003 (superseded in part), 0005
+      (the cutover), 0006 (complete, for the owners' acceptance), `docs/divergence-register.md` (D-001…D-013,
+      complete), `docs/architecture.md` §1–§4 and §13–§14.
+
+**Not met, carried over to Migration 04** (`docs/migration-04-outline.md`):
+
+- the once-lines of the soak still open — real Codex tabs, the window closed and opened, sleep and wake, stop of the
+  daemon from the tray, a Windows notification — are ticked on the 1.1.0 draft (`docs/answers-03-r38-39.md` §1). They
+  gate 1.1.0, not this plan; what they find is work of 04;
+- the start time and the bundle size, watch items of r26 §1, to be optimized after this plan;
+- one value for the whole model (`docs/daemon-core-design.md` §2) is not built;
+- the files of `daemon/` that stay JavaScript (`client.js`, `protocol.js`, `platform.js`, `own-root.js`, `secrets.js`,
+  `claude-statusline.js`, `codex-hook.js`, `credits-tab.js`) — used by `main/`, `bin/` and the hooks of the agents (ADR 0005);
+- the candidate of the register: the full stop of the window cannot stop a daemon that answers nobody;
+- the quarantine entries, removed by their own notes.
 
 ---
 

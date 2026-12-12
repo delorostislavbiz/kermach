@@ -1,6 +1,6 @@
 # Migration 02 — status, 02.12.2026
 
-**Historical working notes.** The current state is the first section of `migration-02-report.md`; the plan in force
+**Historical working notes.** The current state is the first section of `migration-03-report.md`; the plan in force
 is `plan-migration-03.md`. Known stale lines here: "10 runs in a row" is no longer a gate; the Effect entry in
 `THIRD-PARTY-NOTICES.txt` exists.
 
