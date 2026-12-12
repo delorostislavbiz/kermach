@@ -1,19 +1,19 @@
 // @ts-check
-// Плагины окна проекта. Плагин — папка с plugin.json и кодом окна:
-//   { "name": "Пробный", "window": "window.js" }   — window по умолчанию window.js.
-// "enabled": false — плагин по умолчанию выключен (t220): включается выключателем в «Настройках»; нет записи в настройках — берётся этот признак.
-// "lang": { "uk": { "file": "uk.json", "name": "Українська" } } — языки плагина (t184, main\i18n.js): окно настроек строит из них список «Язык программы».
-// Где искать: plugins\ рядом с кодом программы (resources\app\plugins) и %APPDATA%\Kermach\plugins.
-// Плагин пользователя (%APPDATA%\Kermach\plugins, t855) выключен, пока человек не включил его в «Настройках»; "enabled" в его plugin.json не читается.
-// Его код окна работает в Web Worker без моста (renderer\plugin-worker.js, t1289), главная часть — только с отдельной галочкой (t1384, ниже).
-// До включения человеком код не выполняется ни в окне, ни в главном процессе.
-// Имя папки, как у плагина при программе, — плагин пользователя пропускается со строкой в журнале: встроенный он не заменяет (t855).
-// Папки читаются при каждом открытии окна: плагин добавили или убрали — новое окно это уже видит.
-// Код встроенного плагина страница окна подключает тегом <script> (renderer\project-page.js). Он работает в самой странице,
-// с тем же мостом window.kermach, что и она: может писать в любой терминал проекта. Для своей программы это так задумано.
-// "main": "main.js" — своя часть в главном процессе (t256, main\plugin-bridge.js): подключается при первом вызове plugin.call
-// и только у включённого плагина. Это require в главном процессе: у главной части весь Node (child_process, fs), проверки моста её не ограничивают (t855).
-// Поэтому у своего плагина (%APPDATA%\Kermach\plugins) она грузится только с галочкой «главная часть» в «Настройках» (settings.pluginMain, t1384).
+// The project window's plugins. A plugin is a folder with plugin.json and the window code:
+//   { "name": "Sample", "window": "window.js" }   - window defaults to window.js.
+// "enabled": false means the plugin is off by default (t220): it is turned on by a switch in Settings; if there is no entry in the settings, this flag is used.
+// "lang": { "uk": { "file": "uk.json", "name": "Ukrainian" } } is the plugin's languages (t184, main\i18n.js): the settings window builds the "Program language" list from them.
+// Where to look: plugins\ next to the program code (resources\app\plugins) and %APPDATA%\Kermach\plugins.
+// A user plugin (%APPDATA%\Kermach\plugins, t855) is off until the person turns it on in Settings; "enabled" in its plugin.json is not read.
+// Its window code runs in a Web Worker without the bridge (renderer\plugin-worker.js, t1289), and the main part only with a separate checkbox (t1384, below).
+// Until the person turns it on, the code runs neither in the window nor in the main process.
+// A folder name equal to a bundled plugin's is skipped for a user plugin with a journal line: it does not replace the bundled one (t855).
+// The folders are read on every window opening: if a plugin was added or removed, a new window already sees it.
+// The code of a bundled plugin is attached by the window page with a <script> tag (renderer\project-page.js). It runs in the page itself,
+// with the same window.kermach bridge as the page: it can write to any terminal of the project. For the program's own plugins this is by design.
+// "main": "main.js" is a part of its own in the main process (t256, main\plugin-bridge.js): it is attached at the first plugin.call
+// and only for an enabled plugin. This is a require in the main process: the main part has all of Node (child_process, fs), and the bridge checks do not limit it (t855).
+// So for a user plugin (%APPDATA%\Kermach\plugins) it is loaded only with the "main part" checkbox in Settings (settings.pluginMain, t1384).
 const { ipcMain } = require('electron');
 const sender = require('./sender');
 const settings = require('./settings');
@@ -21,20 +21,20 @@ const fs = require('fs');
 const path = require('path');
 const appScheme = require('./app-scheme');
 const { langs } = require('./i18n');
-/** Имя папки плагина — как ключ выключателя в settings.js и ID_RE в plugin-bridge.js. */
+/** The plugin folder name, which is the switch key in settings.js and ID_RE in plugin-bridge.js. */
 const PLUGIN_ID = /^[\w.-]{1,64}$/;
 
 /**
  * @typedef {{ id: string, name: string, url: string, defaultOn: boolean, own?: boolean, hasMain?: boolean, langs?: Record<string, string> }} Plugin
- * id — имя папки, url — адрес кода окна по своей схеме (kermach-app://app/plugins/… или /own/…, main\app-scheme.js, t1404), defaultOn — включён, пока в настройках нет записи (plugin.json, "enabled": false — нет;
- * у плагина пользователя всегда нет). own — плагин пользователя (t855): окно настроек пишет под выключателем, что у него права программы.
- * hasMain — у своего плагина есть главная часть: окно настроек ставит под ним галочку «главная часть» (t1384); у встроенных поля нет.
- * langs — языки плагина: код → имя языка на нём самом; поля нет, если языков нет. Пути к словарям окну не отдаются.
+ * id is the folder name, url is the address of the window code under the program's own scheme (kermach-app://app/plugins/… or /own/…, main\app-scheme.js, t1404), defaultOn means on while the settings have no entry (plugin.json, "enabled": false gives no;
+ * for a user plugin it is always no). own is a user plugin (t855): the settings window writes under the switch that it has the program's rights.
+ * hasMain means a user plugin has a main part: the settings window puts a "main part" checkbox under it (t1384); bundled plugins have no such field.
+ * langs is the plugin's languages: code to the language's name in itself; there is no field if there are no languages. The dictionary paths are not given to the window.
  * @typedef {Omit<Plugin, 'langs'> & { dir: string, main: string, langs: Record<string, { file: string, name: string }> }} PluginFull
- * dir — папка плагина, main — полный путь к главной части или '' (поля main нет), langs — языки с файлами словарей; окну они не отдаются.
+ * dir is the plugin folder, main is the full path to the main part or '' (no main field), langs is the languages with dictionary files; they are not given to the window.
  */
 
-/** Файл rel внутри папки dir; вне папки — ошибка. @param {string} dir @param {string} rel @param {string} what */
+/** The file rel inside the folder dir; outside the folder it is an error. @param {string} dir @param {string} rel @param {string} what */
 function inside(dir, rel, what) {
   const file = path.resolve(dir, rel);
   const r = path.relative(dir, file);
@@ -44,7 +44,7 @@ function inside(dir, rel, what) {
 }
 
 /**
- * Плагины из папок dirs по порядку: первая — при программе, следующие — пользователя (t855: выключены по умолчанию, имя встроенного — пропуск).
+ * The plugins from the folders dirs in order: the first is the program's, the following are the user's (t855: off by default, a bundled name is skipped).
  * @param {string[]} dirs
  * @param {(m: string) => void} log
  * @returns {Plugin[]}
@@ -58,7 +58,7 @@ function list(dirs, log) {
 }
 
 /**
- * То же, что list, с папкой и главной частью каждого плагина.
+ * The same as list, with the folder and the main part of each plugin.
  * @param {string[]} dirs
  * @param {(m: string) => void} log
  * @returns {PluginFull[]}
@@ -66,23 +66,23 @@ function list(dirs, log) {
 function full(dirs, log) {
   /** @type {Map<string, PluginFull>} */
   const found = new Map();
-  /** Имена папок при программе (первая папка), с plugin.json и без: плагин пользователя с таким именем пропускается (t855). @type {Set<string>} */
+  /** The folder names under the program (the first folder), with or without plugin.json: a user plugin with such a name is skipped (t855). @type {Set<string>} */
   const core = new Set();
   for (const [i, root] of dirs.entries()) {
     const own = i > 0;
     /** @type {fs.Dirent[]} */
     let items;
-    // Нет папки plugins — обычное дело, в журнал не пишется.
+    // A missing plugins folder is normal and is not written to the journal.
     try { items = fs.readdirSync(root, { withFileTypes: true }); } catch { continue; }
     for (const it of items) {
       if (!it.isDirectory()) continue;
       const dir = path.join(root, it.name);
-      // Имя закреплено за программой по папке, а не по plugin.json: «Браузер» (plugins\browser) страница подключает сама, plugin.json у него нет,
-      // а выключатель plugins.browser общий — свой browser включался бы выключателем встроенного.
+      // The name is reserved for the program by the folder, not by plugin.json: the page attaches the Browser (plugins\browser) itself and it has no plugin.json,
+      // while the plugins.browser switch is shared, so a user's own browser would be turned on by the bundled one's switch.
       if (!own) core.add(it.name);
       else if (core.has(it.name)) { log(`плагин ${it.name} из ${dir} пропущен: так зовут плагин при программе, его он не заменяет`); continue; }
-      // Имя папки — ключ выключателя и имя для моста: settings.js cleanFlags и plugin-bridge.js ID_RE берут только [\w.-]{1,64} (t1140).
-      // Кириллица или пробел — выключатель молча не сохранялся бы, плагин был бы виден, но не включался.
+      // The folder name is the switch key and the bridge name: settings.js cleanFlags and plugin-bridge.js ID_RE accept only [\w.-]{1,64} (t1140).
+      // With Cyrillic letters or a space the switch would silently not be saved, and the plugin would be visible but could not be turned on.
       if (!PLUGIN_ID.test(it.name)) { log(`плагин ${it.name} пропущен: имя папки — только латиница, цифры, _ . - и до 64 знаков (${dir})`); continue; }
       const conf = path.join(dir, 'plugin.json');
       if (!fs.existsSync(conf)) continue;
@@ -103,14 +103,14 @@ function full(dirs, log) {
   return [...found.values()];
 }
 
-/** Папки плагинов: при программе и у пользователя. @param {string} dataDir */
+/** The plugin folders: the program's and the user's. @param {string} dataDir */
 const dirsOf = (dataDir) => [path.join(__dirname, '..', 'plugins'), path.join(dataDir, 'plugins')];
 
-/** Обработчик для окна — один раз на процесс. @param {{ dataDir: string, log: (m: string) => void }} c */
+/** The handler for the window, once per process. @param {{ dataDir: string, log: (m: string) => void }} c */
 function register(c) {
   ipcMain.handle('plugins:list', (e) => {
     if (!sender.allowed(e, 'plugins:list')) return sender.refused();
-    // Список всех плагинов с признаком enabled (t182): окно подключает включённые и по settings:changed включает и выключает на лету.
+    // The list of all plugins with the enabled flag (t182): the window attaches the enabled ones and turns them on and off on the fly by settings:changed.
     const all = list(dirsOf(c.dataDir), c.log).map((p) => ({ ...p, enabled: settings.pluginOn(p.id, p.defaultOn) }));
     if (all.length) c.log(`плагины: ${all.map((p) => p.id + (p.enabled ? '' : ' (выключен)')).join(', ')}`);
     return all;

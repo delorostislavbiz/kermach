@@ -1,10 +1,10 @@
 // @ts-check
-// Окна проектов: у проекта одно окно, все окна — в одном главном процессе.
-// У окна свой appId (Kermach.p.<номер проекта>) — отсюда своя кнопка на панели задач — и цветной значок проекта.
-// Значок рисует страница окна (canvas умеет SVG, nativeImage — нет) и присылает PNG; он же ложится в icons\,
-// поэтому со второго открытия значок стоит сразу, а не после загрузки страницы.
-// Место и размер окна — window-state.js.
-// Вкладки сайта (встроенный плагин «Браузер», plugins\browser\) — тег webview; его защиту ставит plugins\browser\main.js.
+// Project windows: a project has one window, and all windows live in one main process.
+// A window has its own appId (Kermach.p.<project id>), hence its own taskbar button, and the project's coloured icon.
+// The window's page draws the icon (a canvas can do SVG, nativeImage cannot) and sends a PNG; it is also saved in icons\,
+// so from the second opening the icon is there at once and not after the page loads.
+// The window's place and size are handled by window-state.js.
+// Site tabs (the bundled Browser plugin, plugins\browser\) use the webview tag; its protection is set by plugins\browser\main.js.
 const { BrowserWindow, ipcMain, nativeImage } = require('electron');
 const sender = require('./sender');
 const appScheme = require('./app-scheme');
@@ -18,7 +18,7 @@ const windowButtons = require('./window-buttons');
 const browser = require('../plugins/browser/main');
 const pluginBridge = require('./plugin-bridge');
 
-/** macOS (t222-Б): у окна нет своего значка, меню и appId — эти вызовы только для Windows. */
+/** macOS (t222-B): the window has no icon, menu or appId of its own, so these calls are for Windows only. */
 const MAC = process.platform === 'darwin';
 
 /**
@@ -28,31 +28,31 @@ const MAC = process.platform === 'darwin';
 
 /** @type {Ctx | null} */
 let ctx = null;
-/** Номер проекта → его окно. @type {Map<string, BrowserWindow>} */
+/** Project id to its window. @type {Map<string, BrowserWindow>} */
 const windows = new Map();
-/** Номер webContents окна → проект: по нему главный процесс узнаёт, из какого проекта пришёл вызов. @type {Map<number, Project>} */
+/** The window's webContents id to the project: the main process uses it to learn which project a call came from. @type {Map<number, Project>} */
 const byContents = new Map();
 
 const iconDir = () => path.join(/** @type {Ctx} */ (ctx).dataDir, 'icons');
-/** Цвет и рисунок — в имени файла: сменился цвет — значок рисуется заново. Так само з картинкою проєкту — за її хешем. @param {Project} p */
+/** The colour and the picture are in the file name: if the colour changed, the icon is drawn anew. The same goes for the project's picture, by its hash. @param {Project} p */
 const iconFile = (p) => path.join(iconDir(), `${p.id}-${String(p.color).replace(/[^0-9a-z]/gi, '')}-${String(p.icon).replace(/[^0-9a-z-]/gi, '')}${p.image ? `-${crypto.createHash('sha1').update(p.image).digest('hex').slice(0, 8)}` : ''}.png`);
 
-/** Обработчики — один раз на процесс. @param {Ctx} c */
+/** The handlers, once per process. @param {Ctx} c */
 function register(c) {
   if (ctx) return;
-  // Берём только dataDir и log (t683): notify.reopen зовёт open с урезанным ctx, остальные поля главного ctx здесь не читаются.
+  // We take only dataDir and log (t683): notify.reopen calls open with a trimmed ctx, and the other fields of the main ctx are not read here.
   ctx = { dataDir: c.dataDir, log: c.log };
   windowState.init(c.dataDir, c.log);
   settings.register(c);
-  // Свои svg-иконки (t2117, t2124): preload.cjs зовёт tabIcons:list синхронно — без обработчика окно виснет после reload.
+  // Custom svg icons (t2117, t2124): preload.cjs calls tabIcons:list synchronously, and without a handler the window hangs after a reload.
   require('./tab-look').initIcons(c);
   windowButtons.register();
   browser.register(c, projectOf);
-  // Плагин «Markdown» (t220): обработчики ставятся всегда, а отвечают только пока плагин включён (умолчание — plugin.json плагина, с t348 включён).
+  // The Markdown plugin (t220): the handlers are always set, and they answer only while the plugin is on (the default comes from the plugin's plugin.json, and since t348 it is on).
   require('../plugins/markdown/main').register(c, projectOf);
-  // Главные части плагинов по полю main в plugin.json (t256): один канал plugin:call; закрылось окно — экземпляры проекта останавливаются.
+  // The plugins' main parts by the main field in plugin.json (t256): one channel plugin:call; when the window closes, the project's instances stop.
   pluginBridge.register(c, { projectOf, windowFor });
-  // Точка автоматизаций (t252): окно проекта зовёт auto:summary и тогда, когда программа запущена сразу с --project, без окна «Проекты».
+  // The automations dot (t252): the project window calls auto:summary also when the program was launched straight with --project, without the Projects window.
   require('../plugins/automations/app').register(c);
   ipcMain.handle('project:info', (e) => {
     if (!sender.allowed(e, 'project:info')) return sender.refused();
@@ -66,7 +66,7 @@ function register(c) {
     if (!p || !win || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/png;base64,')) return;
     const img = nativeImage.createFromDataURL(dataUrl);
     if (img.isEmpty()) return;
-    // macOS (t222-Б): у окна своего значка нет — только у программы в Dock.
+    // macOS (t222-B): the window has no icon of its own, only the program has one in the Dock.
     if (!MAC) win.setIcon(img);
     const file = iconFile(p);
     if (fs.existsSync(file)) return;
@@ -80,10 +80,10 @@ function register(c) {
 }
 
 /**
- * Открывает окно проекта или выводит уже открытое.
+ * Opens the project window or brings an already open one forward.
  * @param {Ctx} c
- * @param {Project} p проект из общего списка (main\projects.js)
- * @param {{ show?: boolean }} [opt] show: false — окно не показывается (для проверок: не забирает фокус)
+ * @param {Project} p a project from the shared list (main\projects.js)
+ * @param {{ show?: boolean }} [opt] show: false means the window is not shown (for probes: it does not take focus)
  * @returns {BrowserWindow}
  */
 function open(c, p, opt = {}) {
@@ -101,29 +101,29 @@ function open(c, p, opt = {}) {
     ...pl.bounds,
     minWidth: 640,
     minHeight: 400,
-    // Заголовок 36 с цветом и значком проекта рисует страница (renderer\index.html), как в окне «Проекты».
-    // macOS (t233): родные три кнопки слева поверх заголовка страницы, свои кнопки страница прячет.
+    // The 36 px title bar with the project's colour and icon is drawn by the page (renderer\index.html), as in the Projects window.
+    // macOS (t233): the native three buttons sit on the left over the page's title bar, and the page hides its own buttons.
     ...(MAC ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 11 } } : { frame: false }),
     show: false,
     backgroundColor: settings.background(),
     title: `${p.name} — Kermach`,
     ...(fs.existsSync(icon) ? { icon } : {}),
-    // webviewTag — для вкладок сайта. Настройки гостя страница не выбирает: их перезаписывает plugins\browser\main.js.
+    // webviewTag is for site tabs. The page does not choose the guest's settings: plugins\browser\main.js overwrites them.
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, webviewTag: true },
   });
-  // Тема «Скло» — полупрозрачность, только macOS (main\settings.js dress, t506).
+  // The "Sklo" (glass) theme is translucency, macOS only (main\settings.js dress, t506).
   settings.dress(win);
-  // Только Windows и Linux: на macOS этих методов у окна нет, меню — одно на программу (main.js).
+  // Windows and Linux only: on macOS the window has no such methods, and there is one menu for the whole program (main.js).
   if (!MAC) {
     win.setAppDetails({ appId: `Kermach.p.${p.id}` });
     win.setMenu(null);
   }
-  // Заголовок — имя проекта; страница его не перебивает.
+  // The title is the project name; the page does not override it.
   win.on('page-title-updated', (ev) => ev.preventDefault());
-  // Окно потеряло фокус (t154): странице сигнал, что человек ушёл из окна. Сама она это не отличит от перехода фокуса в страницу сайта,
-  // а отпускание Ctrl после ухода не увидит никто — выбор по Ctrl+Tab остался бы висеть (walkCancel в project-page.js).
+  // The window lost focus (t154): a signal to the page that the person left the window. The page cannot tell this from focus moving into a site page,
+  // and nobody would see the Ctrl release after leaving, so the Ctrl+Tab selection would hang (walkCancel in project-page.js).
   win.on('blur', () => { if (!win.webContents.isDestroyed()) win.webContents.send('win:blur'); });
-  // Окно снова в фокусе (t484): focus страницы не приходит, если щёлкнули сразу во вкладку сайта, — рамка проекта осталась бы бледной.
+  // The window is in focus again (t484): the page's focus does not arrive if a click went straight into a site tab, and the project's frame would stay pale.
   win.on('focus', () => { if (!win.webContents.isDestroyed()) win.webContents.send('win:focus'); });
   windowState.track(win, p.id, pl);
   browser.attach(win, p);
@@ -132,21 +132,21 @@ function open(c, p, opt = {}) {
   byContents.set(wcId, p);
   win.on('closed', () => { windows.delete(p.id); byContents.delete(wcId); pluginBridge.closeProject(p.id); });
   if (opt.show !== false) win.once('ready-to-show', () => (pl.maximized ? win.maximize() : win.show()));
-  // Со своей схемы, не с диска (t1404): под CSP окна свой плагин не загрузит файл с диска (main\app-scheme.js).
-  // Сначала снимок localStorage из file:// (t1409): окно на новом источнике начинало бы с пустого хранилища.
+  // From its own scheme, not from disk (t1404): under the window's CSP a user plugin cannot load a file from disk (main\app-scheme.js).
+  // First the localStorage snapshot from file:// (t1409): a window on a new origin would otherwise start with an empty storage.
   legacyStorage.take().then(() => { if (!win.isDestroyed()) win.loadURL(appScheme.pageUrl('index.html')); });
   c.log(`окно проекта ${p.path}`);
   return win;
 }
 
-/** Проект окна, из которого пришёл вызов; не окно проекта — null. @param {import('electron').WebContents} wc */
+/** The project of the window that a call came from; null if it is not a project window. @param {import('electron').WebContents} wc */
 const projectOf = (wc) => byContents.get(wc.id) || null;
 
 /**
- * Показать вкладку в окне проекта (t1472, щелчок по агенту в «Дашборде»): term:show, как у ctx.openTab.
- * Окно только что открыто — страница подписывается на term:show после первых await (project-page.js), поэтому ждём,
- * пока она нарисует панель этой вкладки ([data-sid]), не дольше SHOW_WAIT_MS; не дождались — шлём всё равно (страница запомнит wantShow).
- * @param {string} id номер проекта @param {string} sid
+ * Show a tab in the project window (t1472, a click on an agent in the Dashboard): term:show, as for ctx.openTab.
+ * If the window was just opened, the page subscribes to term:show after its first awaits (project-page.js), so we wait
+ * until it draws this tab's panel ([data-sid]), for no longer than SHOW_WAIT_MS; if it does not, we send anyway (the page remembers wantShow).
+ * @param {string} id the project id @param {string} sid
  */
 function showTab(id, sid) {
   const w = windowFor(id);
@@ -166,15 +166,15 @@ function showTab(id, sid) {
 }
 const SHOW_WAIT_MS = 15000;
 
-/** Открытое окно проекта по его номеру; нет — null. @param {string} id */
+/** An open project window by its id; null if there is none. @param {string} id */
 function windowFor(id) {
   const w = windows.get(id);
   return w && !w.isDestroyed() ? w : null;
 }
 
 /**
- * Проект убрали из списка (t1678, d679): его значки `<id>-….png` удаляются из папки значков, иначе файл лежит вечно.
- * Возвращает число удалённых файлов; папки нет — 0.
+ * A project was removed from the list (t1678, d679): its icons `<id>-….png` are deleted from the icons folder, otherwise the file lies there forever.
+ * Returns the number of deleted files; if there is no folder, 0.
  * @param {string} dataDir @param {string} id
  */
 function forgetIcons(dataDir, id) {
@@ -184,7 +184,7 @@ function forgetIcons(dataDir, id) {
   try { names = fs.readdirSync(dir); } catch { return 0; }
   for (const f of names) {
     if (!f.startsWith(`${id}-`) || !f.endsWith('.png')) continue;
-    try { fs.rmSync(path.join(dir, f), { force: true }); n++; } catch { /* файл занят — останется до следующего удаления */ }
+    try { fs.rmSync(path.join(dir, f), { force: true }); n++; } catch { /* the file is busy, so it stays until the next deletion */ }
   }
   return n;
 }
