@@ -25,7 +25,7 @@ const RUNS = [
 ];
 // [kermach-next] --daemon <file>: the same check on another daemon file (plan 6.2).
 if (process.argv.includes('--daemon')) process.env.T1013_DAEMON = path.resolve(process.argv[process.argv.indexOf('--daemon') + 1]);
-const lines = [`Проба t1013 + t1027, ${new Date().toISOString()}, демон ${process.env.T1013_DAEMON || 'src\\daemon\\daemon.js'}`];
+const lines = [`Проба t1013 + t1027, ${new Date().toISOString()}, демон ${process.env.T1013_DAEMON || path.join('test', 'fixtures', 'legacy-daemon', 'daemon', 'daemon.js')}`];
 let bad = 0;
 for (const r of RUNS) {
   const env = { ...process.env, T1013_TAG: r.tag, ...r.env };
