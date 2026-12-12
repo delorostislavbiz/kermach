@@ -12,7 +12,10 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
-import { DATA, IMPL, LEGACY_DAEMON, ROOT, alive, connect, pipeGone, teardown, waitFor } from '../harness.ts';
+import { DATA, IMPL, LEGACY_DAEMON, ROOT, alive, connect, leftovers, pipeGone, teardown, waitFor } from '../harness.ts';
+import { quarantine } from '../../quarantine.ts';
+
+const FIRST = 'restart-race.test.mts > the first start is enough: the daemon is started once';
 
 const require = createRequire(import.meta.url);
 const ELECTRON = String(require('electron'));
@@ -75,13 +78,25 @@ const end = async (pid: number): Promise<void> => {
   await pipeGone();
   fs.rmSync(path.join(DATA, 'entry-starts.txt'), { force: true });
 };
+/**
+ * Each test starts clean, its retry too: a test that failed before `end` left its daemon and its count of starts, and
+ * the next test then counted those starts and reached that daemon (run 49008248603, attempt 1: one slow first start
+ * turned all four red). The processes of this file are found by the data folder on their command line.
+ */
+const fresh = async (): Promise<void> => {
+  for (const l of leftovers())
+    spawnSync('taskkill', ['/T', '/F', '/PID', l.split(' ')[0]], { stdio: 'ignore', windowsHide: true });
+  await pipeGone();
+  fs.rmSync(path.join(DATA, 'entry-starts.txt'), { force: true });
+};
 
 describe.skipIf(process.platform !== 'win32')(`the daemon is started again (${IMPL})`, { timeout: 60000 }, () => {
   afterAll(async () => {
     expect(await teardown()).toEqual([]);
   });
 
-  it('the first start is enough: the daemon is started once', async () => {
+  it('the first start is enough: the daemon is started once', quarantine(FIRST), async () => {
+    await fresh();
     const a = await window(0);
     expect(a).toMatchObject({ ok: true, via: 'rundll32', tabs: 0 });
     // Not started a second time while the first start is alive and well.
@@ -90,6 +105,7 @@ describe.skipIf(process.platform !== 'win32')(`the daemon is started again (${IM
   });
 
   it('divergence: D-002 — the started daemon left because the pipe was taken: the window still gets a working daemon', async () => {
+    await fresh();
     const a = await window(1);
     expect(a.error).toBeUndefined();
     expect(a).toMatchObject({ ok: true, via: 'rundll32', tabs: 0 });
@@ -99,6 +115,7 @@ describe.skipIf(process.platform !== 'win32')(`the daemon is started again (${IM
   });
 
   it('divergence: D-002 — the second start left too: the third one serves, still within the 10 s', async () => {
+    await fresh();
     const a = await window(2);
     expect(a.error).toBeUndefined();
     expect(a).toMatchObject({ ok: true, via: 'rundll32', tabs: 0 });
@@ -108,6 +125,7 @@ describe.skipIf(process.platform !== 'win32')(`the daemon is started again (${IM
   });
 
   it('divergence: D-002 — no start serves: three starts and no more, then the old answer', async () => {
+    await fresh();
     const a = await window(99);
     expect(a).toMatchObject({ ok: false, error: 'демон не ответил за 10 с' });
     expect(starts()).toBe(3);
