@@ -59,6 +59,18 @@ see the old app, not stop it and not warn. So the old one is stopped by hand.
 2. **A copy of `%APPDATA%\Kermach`** beside it. This folder stays the data of the app: projects, tabs, settings and
    sessions carry over with nothing to move. It is also the one thing the new version writes into, so the way back needs it.
 3. **The installer**, default folder. Start; the tabs come back, Claude with `--resume`.
+   - **The file of the draft** (added 12.12.2026, `docs/answers-03-r38-39.md` §2 (3)): the draft of `v1.1.0`, built by
+     `release-stable` 49002017861 on `ee136e5`. A draft is seen only by people who can write to the repository, so the
+     download goes through `gh`, signed in. In PowerShell, in the folder where the file should go:
+     ```
+     gh release download v1.1.0 -R delorostislavbiz/kermach -p Kermach-Setup.exe
+     (Get-FileHash .\Kermach-Setup.exe -Algorithm SHA256).Hash
+     ```
+   - **The sha256 to compare** (the same is in the notes of the draft):
+     `D7EF0516AACA95CE5CA2441FBB3B51424CF12A75127F6EA36BA1182871DE17E8` (135 283 782 bytes). Checked on 12.12: the file
+     downloaded with the command above gives this hash. Another hash: do not install, tell the executor.
+   - Then run `Kermach-Setup.exe` by a double click: it installs into `%LOCALAPPDATA%\Programs\Kermach`.
+     Windows SmartScreen may warn: the installer is not signed.
 4. **The window «Автоматизации» is opened once.** Only opening it compares the tasks with the place of the program and writes
    them again [R]; a start alone does not. Until then a task would start the **old** program on the live data. Then
    look in the Scheduler: both tasks name the new path. The program puts back its own on/off state: `a-51b89b9d` is off in it
