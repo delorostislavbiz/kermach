@@ -1,7 +1,11 @@
 # CI for main and the kermach-next branch (plan 5.4). Windows only; no signing, no mac job.
 # A push that changes only docs/ and the root *.md files starts no run: nothing here reads them. A pull request always
-# runs: `checks` and `golden` are required on main, and GitHub waits for ever for a required check of a run that was
-# skipped by its paths (docs/answers-03-r37.md §2). The filter is root-level `*.md`, not `**/*.md`: plugins/roadmap/*.md and plugins/credits/agent.md are prompts the app loads.
+# starts a run: `checks` and `golden` are required on main, and GitHub waits for ever for a required check of a run that
+# was skipped by its paths (docs/answers-03-r37.md §2). Instead the light job `changes` lists the files of the pull
+# request, and `checks` and `golden` are skipped by their `if:` when all of them are documents. A job skipped by its
+# `if:` reports success under its own name, so the job names must stay `checks` and `golden` (docs/answers-03-r38-39.md
+# §2 (0)). Any other file, ci.yml itself included, runs everything; so does a failure of `changes`.
+# The filter is root-level `*.md`, not `**/*.md`: plugins/roadmap/*.md and plugins/credits/agent.md are prompts the app loads.
 # Run by hand from the Actions tab (workflow_dispatch) when a docs-only change should be checked anyway.
 name: ci
 
@@ -23,7 +27,55 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Seconds, no third-party action: the files of the pull request from the GitHub API, the renamed ones with their old
+  # name too. code=false only when every one is under docs/ or a *.md at the root, and the list is complete (its length
+  # equals changed_files of the pull request). push and workflow_dispatch: code=true, everything runs as before.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.files.outputs.code }}
+    steps:
+      - name: Did a file outside docs/ and the root *.md change?
+        id: files
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          TOTAL: ${{ github.event.pull_request.changed_files }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "$EVENT: everything runs" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh api --paginate "repos/$REPO/pulls/$PR/files" \
+            --jq '.[] | [.filename, (.previous_filename // "")] | @tsv' > "$RUNNER_TEMP/files.tsv"
+          listed=$(wc -l < "$RUNNER_TEMP/files.tsv")
+          if [ "$listed" -ne "$TOTAL" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "The API listed $listed of $TOTAL files: everything runs" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          other=$(tr '\t' '\n' < "$RUNNER_TEMP/files.tsv" | grep -v '^$' | grep -Ev '^docs/|^[^/]+\.md$' || true)
+          if [ -n "$other" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            { echo "Files outside docs/ and the root *.md, everything runs:"; echo '```'; echo "$other"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "code=false" >> "$GITHUB_OUTPUT"
+            echo "All $TOTAL files are documents: checks and golden are skipped" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
   checks:
+    needs: changes
+    # Skipped only when `changes` succeeded and said: documents only. If `changes` failed, this runs.
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -125,6 +177,9 @@ jobs:
 
   # The maintainer's own check scripts, ported (plan 6.2): on the frozen legacy daemon and on the daemon of the app.
   golden:
+    needs: changes
+    # As `checks`: skipped only for a documents-only pull request.
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
