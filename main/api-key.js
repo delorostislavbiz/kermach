@@ -1,27 +1,27 @@
 // @ts-check
-// Ключ API Anthropic для вкладки на кредитах (t1356, ТЗ «вкладка на кредитах»): поле «Настроек» → раздел «Кредиты API».
-// Два способа: сам ключ — хранится зашифрованным DPAPI (область «текущий пользователь», расшифрует только этот пользователь Windows);
-// или «команда, которая выдаёт ключ» — для менеджера паролей, хранится как есть, ключа в ней нет.
-// Ключ в окружение не кладётся и никуда не пишется открытым текстом: Claude получает его сам через apiKeyHelper (helper()).
-// Команда-помощник расшифровывает файл без окна Kermach — агент на кредитах работает и после закрытия окна.
-// Файл — api-key.json папки данных, отдельно от settings.json: settings.json рассылается окнам целиком, шифровку им видеть незачем.
-// Потолок на запуск и модель по умолчанию — там же: их берёт вкладка на кредитах (t1357) вместе с помощником.
-// Electron здесь только в register: остальное работает под обычным node (проба spikes\t1356-apikey).
+// The Anthropic API key for a credits tab (t1356, the spec of the credits tab): a field of Settings, the "API credits" section.
+// Two ways: the key itself, stored encrypted with DPAPI (scope "current user", only this Windows user can decrypt it);
+// or "a command that prints the key", for a password manager, stored as is and holding no key.
+// The key is never put into the environment or written anywhere in plain text: Claude gets it by itself through apiKeyHelper (helper()).
+// The helper command decrypts the file without a Kermach window, so an agent on credits keeps working after the window is closed.
+// The file is api-key.json in the data folder, apart from settings.json: settings.json is sent to windows whole, and they have no need to see the ciphertext.
+// The per-run ceiling and the default model live there too: the credits tab takes them (t1357) together with the helper.
+// Electron appears here only in register: the rest works under plain node (probe spikes\t1356-apikey).
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn, execFile } = require('child_process');
-/** t1811: текст ошибки на языке программы; без главного процесса — русский. */
+/** t1811: the error text in the program's language; without the main process, Russian. */
 const tr = (/** @type {string} */ k, /** @type {string} */ ru, /** @type {any} */ v) => { try { return require('./i18n').t(k, ru, v); } catch { return ru.replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? String(v[n]) : m)); } };
 
-/** Потолок на один запуск по умолчанию, $ (ТЗ). */
+/** The default ceiling for one run, in $ (the spec). */
 const BUDGET_DEF = 5;
 const BUDGET_MAX = 1000;
-/** Модели списка «Модель по умолчанию»: '' — как у обычной вкладки, своего флага нет. */
+/** The models of the "default model" list: '' means as in an ordinary tab, with no flag of its own. */
 const MODELS = ['', 'haiku', 'sonnet', 'opus'];
-/** Сколько ждать ответа «Проверить», мс: с неверным ключом Claude повторяет запрос минутами, но 401 ловим сразу (разведка t1355). */
+/** How long to wait for the reply of the check button, ms: with a wrong key Claude retries for minutes, but we catch the 401 at once (scouting t1355). */
 const CHECK_WAIT = 90000;
-/** Потолок проверочного запроса, $: один короткий ответ Haiku стоит около $0.005. */
+/** The ceiling of the check request, in $: one short Haiku reply costs about $0.005. */
 const CHECK_BUDGET = 0.05;
 
 /** @type {(m: string) => void} */
@@ -30,7 +30,7 @@ let file = '';
 
 /**
  * @typedef {{ mode: '' | 'key' | 'cmd', enc: string, last4: string, cmd: string, budget: number, model: string }} Store
- * mode — '' ключа нет; key — enc (DPAPI, base64) и last4 для подписи «••••abcd»; cmd — команда, которая выдаёт ключ.
+ * mode - '' means no key; key - enc (DPAPI, base64) and last4 for a label like "••••abcd"; cmd - a command that prints the key.
  */
 
 /** @returns {Store} */
@@ -68,18 +68,18 @@ function write(s) {
   fs.renameSync(file + '.tmp', file);
 }
 
-/** Что видит окно: без шифровки. @param {Store} [s] */
+/** What the window sees: without the ciphertext. @param {Store} [s] */
 function info(s = read()) {
   return { mode: s.mode, has: !!s.mode, masked: s.mode === 'key' ? `••••${s.last4}` : '', cmd: s.cmd, budget: s.budget, model: s.model, budgetDef: BUDGET_DEF, models: MODELS, win: process.platform === 'win32' };
 }
 
 const PS = () => path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-/** Текст для -EncodedCommand: UTF-16LE в base64 — без кавычек, одинаково проходит через cmd, bash и PowerShell. @param {string} script */
+/** Text for -EncodedCommand: UTF-16LE in base64, with no quotes, passes the same way through cmd, bash and PowerShell. @param {string} script */
 const encoded = (script) => Buffer.from(script, 'utf16le').toString('base64');
-/** Строка PowerShell в одинарных кавычках. @param {string} s */
+/** A PowerShell string in single quotes. @param {string} s */
 const psq = (s) => `'${s.replace(/'/g, "''")}'`;
 
-/** Шифрует DPAPI «текущий пользователь». Ключ идёт в PowerShell через stdin — в командной строке процесса его не видно. @param {string} key @returns {Promise<string>} */
+/** Encrypts with DPAPI for the current user. The key goes to PowerShell through stdin, so it is not visible in the process command line. @param {string} key @returns {Promise<string>} */
 function protect(key) {
   const script = "$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.Security; $t=[Console]::In.ReadToEnd();"
     + " [Console]::Out.Write([Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect([Text.Encoding]::UTF8.GetBytes($t),$null,'CurrentUser')))";
@@ -94,9 +94,9 @@ function protect(key) {
 }
 
 /**
- * Команда для apiKeyHelper Claude: она печатает ключ в stdout, больше никуда. '' — ключа нет.
- * key — PowerShell расшифровывает api-key.json (путь внутри -EncodedCommand), окно Kermach для этого не нужно.
- * cmd — команда человека как есть.
+ * The command for Claude's apiKeyHelper: it prints the key to stdout and nowhere else. '' means no key.
+ * key - PowerShell decrypts api-key.json (the path is inside -EncodedCommand); no Kermach window is needed for this.
+ * cmd - the user's command as it is.
  */
 function helper() {
   const s = read();
@@ -105,18 +105,18 @@ function helper() {
   const script = "$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.Security;"
     + ` $j=Get-Content -Raw -LiteralPath ${psq(file)} | ConvertFrom-Json;`
     + " [Console]::Out.Write([Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect([Convert]::FromBase64String($j.enc),$null,'CurrentUser')))";
-  // Прямые косые: команду Claude отдаёт bash (Git Bash), обратная косая в пути там съелась бы.
+  // Forward slashes: Claude hands the command to bash (Git Bash), where a backslash in the path would be eaten.
   return `"${PS().replace(/\\/g, '/')}" -NoProfile -NonInteractive -EncodedCommand ${encoded(script)}`;
 }
 
 /**
- * Сохранить (t1356). patch: { key } — новый ключ; { cmd } — команда вместо ключа; { budget, model } — без смены ключа; { clear: true } — удалить ключ и команду.
- * Ответ — info() или { error } понятным текстом; при ошибке файл не меняется.
+ * Save (t1356). patch: { key } - a new key; { cmd } - a command instead of a key; { budget, model } - without changing the key; { clear: true } - delete the key and the command.
+ * The reply is info() or { error } in plain text; on an error the file is not changed.
  * @param {any} patch
  */
 async function save(patch) {
   const pt = patch && typeof patch === 'object' ? patch : {};
-  // Шифрование идёт 1–2 с: снимок файла берётся после него, иначе запись затёрла бы потолок или модель, сохранённые в это время (t1577).
+  // Encryption takes 1-2 s: the file snapshot is taken after it, otherwise the write would overwrite a ceiling or a model saved in the meantime (t1577).
   let enc = '';
   if (typeof pt.key === 'string' && pt.key.trim()) {
     const key = pt.key.trim();
@@ -145,7 +145,7 @@ async function save(patch) {
   return info();
 }
 
-/** Окружение Claude на кредитах: без ANTHROPIC_* и CLAUDE* вкладки — ключ и вход только через apiKeyHelper. @param {NodeJS.ProcessEnv} [env] */
+/** The environment of Claude on credits: without the tab's ANTHROPIC_* and CLAUDE* variables, so the key and the login come only through apiKeyHelper. @param {NodeJS.ProcessEnv} [env] */
 function cleanEnv(env = process.env) {
   /** @type {Record<string, string>} */
   const out = {};
@@ -153,7 +153,7 @@ function cleanEnv(env = process.env) {
   return out;
 }
 
-/** Гасит дерево процесса: claude.cmd → node → claude, kill() убил бы только верхний. @param {number | undefined} pid */
+/** Kills the process tree: claude.cmd → node → claude; kill() would kill only the top one. @param {number | undefined} pid */
 function killTree(pid) {
   if (!pid) return;
   if (process.platform === 'win32') execFile(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe'), ['/T', '/F', '/PID', String(pid)], { windowsHide: true }, () => {});
@@ -161,10 +161,10 @@ function killTree(pid) {
 }
 
 /**
- * «Проверить» (t1356): короткий запрос на Haiku через claude -p с apiKeyHelper — тот же путь, что у вкладки на кредитах.
- * Ответ { ok: true, cost } — «ключ работает»; { ok: false, error } — текст ошибки Anthropic из потока.
- * С неверным ключом Claude повторяет запрос до 10 раз (api_retry 401, разведка t1355) — первый же 401 и есть ответ, процесс гасится.
- * o: claude — [файл, аргументы до своих] (проба), cwd — рабочая папка Claude.
+ * The check button (t1356): a short Haiku request through claude -p with apiKeyHelper, the same path as the credits tab.
+ * The reply { ok: true, cost } means the key works; { ok: false, error } carries Anthropic's error text from the stream.
+ * With a wrong key Claude retries up to 10 times (api_retry 401, scouting t1355); the first 401 is already the answer, and the process is killed.
+ * o: claude - [file, arguments before our own] (probe), cwd - Claude's working folder.
  * @param {{ claude?: [string, string[]], cwd?: string }} [o]
  * @returns {Promise<{ ok: boolean, error?: string, cost?: number, session?: string }>}
  */
@@ -179,7 +179,7 @@ async function check(o = {}) {
   }
   const dir = path.join(path.dirname(file), 'api-check');
   try { fs.mkdirSync(dir, { recursive: true }); } catch {}
-  // В файле настроек только команда-помощник: ключа в ней нет.
+  // The settings file holds only the helper command, with no key in it.
   const conf = path.join(dir, 'settings.json');
   fs.writeFileSync(conf, JSON.stringify({ apiKeyHelper: cmd }));
   const cwd = o.cwd || dir;
@@ -227,7 +227,7 @@ async function check(o = {}) {
   });
 }
 
-/** Папка данных — для проб без Electron. @param {string} dataDir @param {(m: string) => void} [l] */
+/** The data folder, for probes without Electron. @param {string} dataDir @param {(m: string) => void} [l] */
 function init(dataDir, l) {
   file = path.join(dataDir, 'api-key.json');
   if (l) log = l;
@@ -235,7 +235,7 @@ function init(dataDir, l) {
 
 let registered = false;
 
-/** Каналы окна «Настройки». @param {{ dataDir: string, log: (m: string) => void }} c */
+/** The channels of the Settings window. @param {{ dataDir: string, log: (m: string) => void }} c */
 function register(c) {
   if (registered) return;
   registered = true;

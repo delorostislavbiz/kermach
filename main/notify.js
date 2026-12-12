@@ -1,29 +1,29 @@
 // @ts-check
-// Уведомление Windows «агент закончил, ждёт ответа или оборвался» (t151). Повод и решение «показывать ли» — в sound.js:
-// только от агента (hook, osc9 или loud), окно проекта не в фокусе. Здесь — текст, показ и щелчок.
-// Как в Орке (ref\orca-out\main\index.js, Ufi и Jfi): Electron Notification, щелчок — окно проекта на экран и его вкладка.
-// Отличия от Орки: в тексте нет последней реплики агента — демон её не присылает; нет паузы 5 с между уведомлениями проекта —
-// новое уведомление той же вкладки заменяет прежнее, у разных вкладок — свои: видно, какая именно закончила.
-// Звука у уведомления нет (silent): звук играет sound.js по своей настройке.
-// KERMACH_TOAST=0 — выключатель для проверок: строка с заголовком и текстом пишется в журнал, уведомление не показывается.
-// Своя папка данных (KERMACH_DATA) — тоже молчит, если не KERMACH_TOAST=1 (t681): её ставят только проверки и пробы (daemon\protocol.js),
-// а проба, запущенная руками без гейта, иначе вывела бы уведомление на экран.
-// Настройка «уведомления» (settings.js) читается на каждое событие: выключили — не показывает, мигание и звук живут своими.
-// Windows показывает уведомление, только если ID программы зарегистрирован (t712): register() при запуске, toast-reg.js.
-// Первое уведомление ждёт записи ключа (t1201, d241): иначе Windows покажет его без имени и значка.
-// Ключ и CLSID пишет только собранная программа (app.isPackaged, d71): запуск electron.exe из node_modules не перетирает ключи Kermach.exe.
-// И только владелец ключа (whoOwns, t1857): собранная проба из Mac\ или spikes\ не перетирает ключ рабочей копии и уведомлений не показывает.
+// A Windows notification "the agent finished, is waiting for an answer, or broke off" (t151). The trigger and the decision whether to show it are in sound.js:
+// only from the agent (hook, osc9 or loud), with the project window not in focus. Here are the text, the display and the click.
+// As in Orca (ref\orca-out\main\index.js, Ufi and Jfi): an Electron Notification, and a click brings the project window and its tab to the screen.
+// Differences from Orca: the text has no last reply of the agent (the daemon does not send it); there is no 5 s pause between a project's notifications:
+// a new notification of the same tab replaces the old one, and different tabs have their own, so it is visible which one finished.
+// The notification has no sound (silent): the sound is played by sound.js under its own setting.
+// KERMACH_TOAST=0 is the off switch for probes: a line with the title and text is written to the journal, and no notification is shown.
+// A data folder of its own (KERMACH_DATA) also keeps silent unless KERMACH_TOAST=1 (t681): only probes set it (daemon\protocol.js),
+// and a probe started by hand without the gate would otherwise put a notification on the screen.
+// The notifications setting (settings.js) is read on every event: if it is off, nothing is shown, while flashing and sound live by their own settings.
+// Windows shows a notification only if the program's ID is registered (t712): register() at launch, toast-reg.js.
+// The first notification waits for the key to be written (t1201, d241): otherwise Windows would show it without a name and an icon.
+// The key and the CLSID are written only by a built program (app.isPackaged, d71): running electron.exe from node_modules does not overwrite the keys of Kermach.exe.
+// And only by the key's owner (whoOwns, t1857): a built probe from Mac\ or spikes\ does not overwrite the working copy's key and shows no notifications.
 
 const path = require('path');
 const i18n = require('./i18n');
 const toastReg = require('./toast-reg');
-/** Переменная программы: KERMACH_<имя>, нет — TERMINALUS_<имя> до t1307 (platform.envOf). @param {string} n */
+/** A program variable: KERMACH_<name>, if absent TERMINALUS_<name> as before t1307 (platform.envOf). @param {string} n */
 const ENV = (n) => require('../daemon/platform').envOf(process.env, n);
 
 /**
- * Постоянный CLSID «активатора» — COM-объекта, через который Windows передаёт программе щелчок из центра уведомлений.
- * Без app.setToastActivatorCLSID Electron берёт случайный на каждый запуск и каждый раз пишет новый ключ
- * HKCU\Software\Classes\CLSID\{…} (windows_toast_activator.cc, EnsureCLSIDRegistry) — ключи копятся.
+ * A permanent CLSID of the "activator", the COM object through which Windows hands the program a click from the notification centre.
+ * Without app.setToastActivatorCLSID Electron takes a random one on every launch and writes a new key every time,
+ * HKCU\Software\Classes\CLSID\{…} (windows_toast_activator.cc, EnsureCLSIDRegistry), so the keys pile up.
  */
 const STABLE_CLSID = '{602C9370-B98D-4766-9DF6-39345CD61D2F}';
 // Channel "next" (plan 5.3) has its own CLSID: Electron writes HKCU\Software\Classes\CLSID\{…}\LocalServer32 with the exe path,
@@ -34,17 +34,17 @@ const clsidOf = (channel) => (channel === 'next' ? NEXT_CLSID : STABLE_CLSID);
 const TOAST_CLSID = clsidOf(require('../daemon/protocol').CHANNEL);
 
 /**
- * ID уведомлений — тот, что Electron 44 берёт сам: «electron.app.<ProductName из свойств exe>» (shell\common\application_info_win.cc).
- * Electron ставит его процессу при первом уведомлении; app.setAppUserModelId не зовём: ID с первого окна поменял бы кнопку
- * окна «Проекты» на панели задач и отвязал бы закреп (t396). ProductName exe и productName package.json — оба «Kermach».
- * Под electron.exe из node_modules (пробы) Electron возьмёт «electron.app.Electron» — там уведомления молчат (testing).
+ * The notification ID is the one Electron 44 takes by itself: "electron.app.<ProductName from the exe properties>" (shell\common\application_info_win.cc).
+ * Electron sets it on the process at the first notification; we do not call app.setAppUserModelId: an ID from the first window would change the taskbar button
+ * of the Projects window and unpin it (t396). The exe's ProductName and the productName of package.json are both "Kermach".
+ * Under electron.exe from node_modules (probes) Electron takes "electron.app.Electron", where notifications stay silent (testing).
  */
 const toastId = () => `electron.app.${require('electron').app.getName()}`;
 
 /**
- * Запуск программы, только Windows: постоянный CLSID и ключ ID уведомлений с именем и значком. До первого уведомления.
- * В проверках ключ не пишется — только строка в журнал. owns — кто владеет ключом (по умолчанию whoOwns, читает реестр);
- * проба подставляет свой, чтобы не зависеть от реестра машины.
+ * Program launch, Windows only: the permanent CLSID and the notification ID key with a name and an icon. Before the first notification.
+ * In probes the key is not written, only a journal line. owns says who owns the key (by default whoOwns, which reads the registry);
+ * a probe substitutes its own, so as not to depend on the machine's registry.
  * @param {{ log: (msg: string) => void, owns?: (id: string, execDir: string) => Promise<{ owner: boolean, why: string }> }} o
  */
 function register({ log, owns = whoOwns }) {
@@ -53,9 +53,9 @@ function register({ log, owns = whoOwns }) {
   if (!app.isPackaged) { log('уведомления: запуск не из собранной программы — ключи в реестре не пишу'); return; }
   const id = toastId();
   if (testing()) { log(`уведомления: ID ${id}, ключ не пишу — проверка`); return; }
-  // Владелец ключа решается до первого уведомления (t1857): show и remind ждут keyWrite.
+  // The key's owner is decided before the first notification (t1857): show and remind wait for keyWrite.
   keyWrite = owns(id, path.dirname(process.execPath))
-    // Реестр не прочитан — пишет, как до t1857: рабочая программа без уведомлений хуже, чем редкий перехват ключа пробой.
+    // If the registry could not be read, it writes, as before t1857: a working program without notifications is worse than a rare takeover of the key by a probe.
     .catch((e) => ({ owner: true, why: `владелец не выяснен, пишу: ${e instanceof Error ? e.message : e}` }))
     .then(async (r) => {
       owner = r.owner;
@@ -70,16 +70,16 @@ function register({ log, owns = whoOwns }) {
 }
 
 /**
- * Кто владеет ключом ID уведомлений и CLSID (t1857, d396). Щелчок по уведомлению Windows уходит той копии, что записала ключ
- * последней, поэтому собранная проба из Mac\ или spikes\ не должна перетирать ключ рабочей программы.
- * По порядку:
- * 1) копия из папки установки (запись Uninstall издателя Kermach, update.installLocations) — владелец, забирает ключ;
- * 2) папка копии уже в ключе (IconUri = <папка>\resources\app\icons\…) — владелец;
- * 3) в ключе другая папка и её exe на месте — не владелец: живую копию не вытесняет ни проба, ни чужая запись Uninstall
- *    (её пишут и пробные сборки установщика под своим именем, update.js installLocations);
- * 4) ключа нет или exe из ключа больше нет — владелец, если нет живой установки (exe в папке установки на месте); есть — ключ ждёт её.
+ * Who owns the notification ID key and the CLSID (t1857, d396). A click on a Windows notification goes to the copy that wrote the key
+ * last, so a built probe from Mac\ or spikes\ must not overwrite the working program's key.
+ * In order:
+ * 1) a copy from the installation folder (the Uninstall entry of the publisher Kermach, update.installLocations) is the owner and takes the key;
+ * 2) the copy's folder is already in the key (IconUri = <folder>\resources\app\icons\…): the owner;
+ * 3) the key holds another folder and its exe is in place: not the owner, a live copy is displaced neither by a probe nor by a foreign Uninstall entry
+ *    (installer test builds write one too, under their own name, update.js installLocations);
+ * 4) there is no key, or the exe from the key is gone: the owner if there is no live installation (the exe in the installation folder is in place); if there is one, the key waits for it.
  * @param {string} id @param {string} execDir
- * @param {{ locations?: () => Promise<string[]>, query?: (id: string) => Promise<string>, exists?: (f: string) => boolean, exe?: string }} [dep] для проб
+ * @param {{ locations?: () => Promise<string[]>, query?: (id: string) => Promise<string>, exists?: (f: string) => boolean, exe?: string }} [dep] for probes
  * @returns {Promise<{ owner: boolean, why: string }>}
  */
 async function whoOwns(id, execDir, dep = {}) {
@@ -99,8 +99,8 @@ async function whoOwns(id, execDir, dep = {}) {
 }
 
 /**
- * IconUri ключа ID уведомлений; ключа нет — пусто. PowerShell, а не reg.exe: reg.exe выводит в кодировке OEM,
- * и папка с кириллицей не сошлась бы (как в update.installLocations). @param {string} id @returns {Promise<string>}
+ * The IconUri of the notification ID key; no key gives empty. PowerShell, not reg.exe: reg.exe prints in the OEM encoding,
+ * and a folder with Cyrillic letters would not match (as in update.installLocations). @param {string} id @returns {Promise<string>}
  */
 function iconOf(id) {
   const key = `HKCU:\\Software\\Classes\\AppUserModelId\\${id}`.replace(/'/g, "''");
@@ -111,13 +111,13 @@ function iconOf(id) {
   });
 }
 
-/** Эта копия владеет ключом (whoOwns). Нет — уведомления не показываются: щелчок ушёл бы другой копии. */
+/** This copy owns the key (whoOwns). If not, notifications are not shown: a click would go to another copy. */
 let owner = true;
 
-/** Идёт запись ключа в реестр (register); пока она не кончилась, show и remind ждут (t1201). @type {Promise<void> | null} */
+/** The key is being written to the registry (register); until it ends, show and remind wait (t1201). @type {Promise<void> | null} */
 let keyWrite = null;
 
-/** Слова состояния. Без «error» и «ошибка»: проверки считают такие строки main.log ошибками программы. */
+/** State words. They avoid the word "error" and its Russian equivalent: probes count such main.log lines as program errors. */
 const BODY = {
   done: ['notify.done', 'Агент закончил ход'],
   waiting: ['notify.waiting', 'Агент ждёт ответа'],
@@ -125,18 +125,18 @@ const BODY = {
 };
 
 /**
- * Показанные уведомления по номеру вкладки. Ссылка держит объект: без неё сборщик мусора уносит обработчик щелчка.
- * Убирается по щелчку, отказу Windows, замене и выходу вкладки — не по close (t681): на Windows close приходит, когда баннер ушёл по таймеру,
- * а уведомление осталось в центре уведомлений и по нему ещё щёлкнут. @type {Map<string, any>}
+ * The notifications shown, by tab id. The reference holds the object: without it the garbage collector takes away the click handler.
+ * An entry is removed on a click, a Windows refusal, a replacement and the tab's exit, but not on close (t681): on Windows close arrives when the banner left by timer,
+ * while the notification stayed in the notification centre and may still be clicked. @type {Map<string, any>}
  */
 const shown = new Map();
 
 /**
- * Показать уведомление. Звать после проверок sound.js: агент сам сказал, окно проекта не в фокусе.
+ * Show a notification. Call it after the sound.js checks: the agent said so itself, and the project window is not in focus.
  * @param {{ sid: string, state: string, project: string, name: string, tab: string, on: boolean, hidden?: boolean }} o
- *   project — папка проекта (для щелчка), name — имя проекта, tab — имя вкладки, on — настройка «уведомления»,
- *   hidden — вкладка скрытая (t1059): щелчок сначала выводит её на полосу (t1061)
- * @param {string} what для журнала: «<sid> закончил (hook)»
+ *   project - the project folder (for the click), name - the project name, tab - the tab name, on - the notifications setting,
+ *   hidden - the tab is hidden (t1059): a click first brings it onto the strip (t1061)
+ * @param {string} what for the journal, for example "<sid> finished (hook)"
  * @param {(msg: string) => void} log
  */
 function show(o, what, log) {
@@ -166,15 +166,15 @@ function show(o, what, log) {
 }
 
 /**
- * Предел частоты (t683): не больше BURST_MAX показанных уведомлений за BURST_MS на всю программу.
- * 20 вкладок закончили разом — на экран выйдут первые пять, остальные только строкой в журнале.
+ * A rate limit (t683): no more than BURST_MAX shown notifications per BURST_MS for the whole program.
+ * If 20 tabs finish at once, the first five reach the screen and the others only get a journal line.
  * @type {number[]}
  */
 const recent = [];
 const BURST_MAX = 5;
 const BURST_MS = 3000;
 
-/** @param {number} now мс. true — показать, и момент запомнен. */
+/** @param {number} now ms. true means show, and the moment is remembered. */
 function allow(now) {
   while (recent.length && now - recent[0] >= BURST_MS) recent.shift();
   if (recent.length >= BURST_MAX) return false;
@@ -183,14 +183,14 @@ function allow(now) {
 }
 
 /**
- * Уведомление без вкладки (t1162): напоминание «Дел». Щелчок — click от плагина (окно «Дела» и дело), не окно проекта.
- * Тот же выключатель для проверок, настройка «уведомления» и предел частоты, что у show. Новое уведомление с тем же key заменяет прежнее.
+ * A notification without a tab (t1162): a reminder from the Tasks plugin. A click calls the plugin's click (the Tasks window and the task), not the project window.
+ * The same probe off switch, the notifications setting and the rate limit as for show. A new notification with the same key replaces the old one.
  * @param {{ key: string, title: string, body: string, on: boolean, click: () => void }} o
  * @param {(msg: string) => void} log
  * @returns {'shown' | 'test' | 'off' | 'no'}
  */
 function remind(o, log) {
-  if (keyWrite) { keyWrite.then(() => remind(o, log)); return 'shown'; } // исход покажет журнал после записи ключа; вызывающие значение не читают
+  if (keyWrite) { keyWrite.then(() => remind(o, log)); return 'shown'; } // the outcome will show in the journal after the key is written; callers do not read the value
   const line = `уведомление: «${o.title}» | «${o.body}»`;
   if (testing()) { log(`${line} — выключено для проверки`); return 'test'; }
   if (!owner) { log(`${line} — не показано: ключом уведомлений владеет другая копия программы`); return 'no'; }
@@ -212,17 +212,17 @@ function remind(o, log) {
   } catch (e) { log(`${line} — не показано: ${e instanceof Error ? e.message : e}`); return 'no'; }
 }
 
-/** Проверка или проба: KERMACH_TOAST=0 или своя папка данных без KERMACH_TOAST=1. */
+/** A probe run: KERMACH_TOAST=0, or a data folder of its own without KERMACH_TOAST=1. */
 const testing = () => ENV('TOAST') === '0' || (!!ENV('DATA') && ENV('TOAST') !== '1');
 
-/** Вкладка вышла: ссылку на её уведомление больше не держим. @param {string} sid */
+/** The tab exited: we no longer hold the reference to its notification. @param {string} sid */
 function forget(sid) {
   shown.delete(sid);
 }
 
 /**
- * Щелчок по уведомлению: окно проекта на экран и его вкладка. Окно закрыто — открывается, как щелчком в «Проектах» (t647).
- * Скрытая вкладка (t1061): сначала снимается пометка — иначе окно её не нарисует и term:show повиснет в wantShow.
+ * A click on a notification: the project window and its tab come to the screen. If the window is closed, it opens as from a click in the Projects window (t647).
+ * A hidden tab (t1061): the mark is removed first, otherwise the window will not draw it and term:show will hang in wantShow.
  */
 function open(/** @type {{ sid: string, project: string, hidden?: boolean }} */ o, /** @type {(msg: string) => void} */ log) {
   if (o.hidden && o.project) {
@@ -245,14 +245,14 @@ function open(/** @type {{ sid: string, project: string, hidden?: boolean }} */ 
   log(`уведомление: щелчок по ${o.sid} — окно «${w.getTitle()}», вкладка открыта`);
 }
 
-/** Проект из уведомления становится последним в «Проектах» (t1201, d233). @param {string} project @param {(msg: string) => void} log */
+/** The project from a notification becomes the last one in the Projects window (t1201, d233). @param {string} project @param {(msg: string) => void} log */
 function remember(project, log) {
   try { if (!require('./projects-window').remember(project)) log(`уведомление: проект ${project} не отмечен последним — его нет в списке окна «Проекты» или окно не готово`); } catch (e) { log(`уведомление: проект ${project} не отмечен последним — ${e instanceof Error ? e.message : e}`); }
 }
 
 /**
- * Окно проекта закрыто, агент живёт в демоне: окно открывается заново, вкладка — когда страница загрузилась
- * (до этого её term:show некому принять; вкладки ещё нет в списке — страница покажет её, когда та придёт, wantShow в project-page.js).
+ * The project window is closed while the agent lives in the daemon: the window is opened anew, and the tab is shown once the page has loaded
+ * (before that nobody can accept its term:show; the tab is not in the list yet, and the page will show it when it arrives, wantShow in project-page.js).
  * @param {{ sid: string, project: string }} o @param {(msg: string) => void} log
  */
 function reopen(o, log) {
@@ -260,7 +260,7 @@ function reopen(o, log) {
   const projectWindow = require('./project-window');
   const { DATA_DIR } = require('../daemon/protocol');
   try {
-    // Список проектов — тот, что держит окно «Проекты» (remember отмечает проект последним); окно не готово — читаем файл.
+    // The project list is the one held by the Projects window (remember marks a project as last); if the window is not ready, we read the file.
     const p = o.project ? (require('./projects-window').remember(o.project) || projects.findByPath(projects.load(DATA_DIR, { log }), o.project)) : null;
     if (!p) { log(`уведомление: щелчок по ${o.sid} — проекта ${o.project || '?'} нет в списке, окно не открываю`); return; }
     const w = projectWindow.open({ dataDir: DATA_DIR, log }, p);

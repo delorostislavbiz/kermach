@@ -1,24 +1,24 @@
 // @ts-check
-// Темы интерфейса (Тема Нагорняка): «Скло», «Студія», «Пульт» — каждая в светлом и тёмном виде.
-// «Тема разработчика» — прежний вид программы: цвета theme.css и схемы плагина «Темы», здесь её нет.
-// Ответ look() — в том же виде, что у плагина «Темы» ({ id, kind, window, terminal }), его красит renderer\theme.js;
-// сверх того ui (имя темы для ui.css) и vars — CSS-переменные, которых нет в окне схемы (шрифты, поверхность, радиусы).
-// Чистые функции: акцент системы и светлый/тёмный вид — параметрами.
-// Kermach (макет Claude Design, t651): kermach — Светлая и Тёмная по appearance, termius — Termius Dark, всегда тёмная.
-// termius — наследник «Темы разработчика»: цвета theme.css и схемы плагина «Темы» (termius() ниже), сверх них — переменные макета.
-// Таблица цветов — README макета, «Токены тем»; новые переменные: --card, --term, --line-strong, --off, --knob, --tint-a, --ok.
+// The interface themes (Nahorniak's themes): "Sklo" (glass), "Studio" and "Pult" (console), each in a light and a dark look.
+// The "Developer theme" is the program's old look: the colours of theme.css and the schemes of the Themes plugin; it is not here.
+// The answer of look() has the same shape as the Themes plugin's ({ id, kind, window, terminal }), and renderer\theme.js paints it;
+// on top of that, ui (the theme name for ui.css) and vars, the CSS variables that the scheme window lacks (fonts, surface, radii).
+// Pure functions: the system accent and the light/dark look are passed as parameters.
+// Kermach (the Claude Design layout, t651): kermach is Light and Dark by appearance, termius is Termius Dark, always dark.
+// termius is the heir of the "Developer theme": the colours of theme.css and the Themes plugin schemes (termius() below), plus the layout's variables on top.
+// The colour table is in the layout README, "Theme tokens"; the new variables are --card, --term, --line-strong, --off, --knob, --tint-a, --ok.
 
-/** Имена тем. Неизвестное сохранённое значение (и прежний вид до t651) читается как тема по умолчанию (settings.js). */
+/** The theme names. An unknown saved value (and the old look before t651) is read as the default theme (settings.js). */
 const UIS = ['kermach', 'termius', 'glass', 'studio', 'deck'];
-/** Тема по умолчанию (решение t643, вопрос 1): Termius Dark — нынешние цвета программы. */
+/** The default theme (decision t643, question 1): Termius Dark, the program's current colours. */
 const DEFAULT_UI = 'termius';
 const APPEARANCES = ['system', 'light', 'dark'];
-/** Темы, доступные в системе: «Скло» держится на полупрозрачности macOS (vibrancy), на Windows окно было бы прозрачным без фона (t506). @param {string} platform */
+/** The themes available on the system: "Sklo" relies on macOS translucency (vibrancy), and on Windows the window would be transparent with no background (t506). @param {string} platform */
 const uisFor = (platform) => UIS.filter((u) => u !== 'glass' || platform === 'darwin');
 
 const rgb = (/** @type {string} */ h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).join(',');
 
-/** Окно схемы из короткой записи: *Rgb выводятся из цвета. @param {Record<string, string>} w */
+/** A scheme window from a short entry: the *Rgb fields are derived from the colour. @param {Record<string, string>} w */
 function win(w) {
   return { ...w, mutedRgb: rgb(w.muted), accentRgb: rgb(w.accent), dangerRgb: rgb(w.danger) };
 }
@@ -27,18 +27,18 @@ const FONT_SYS = "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica N
 const FONT_ONEST = "'Kermach Onest', -apple-system, system-ui, sans-serif";
 const FONT_GOLOS = "'Kermach Golos', -apple-system, system-ui, sans-serif";
 const FONT_MONO = "'Kermach JBMono', 'Kermach Mono', ui-monospace, Menlo, monospace";
-/** Шрифт макета (t652): Segoe UI Variable на Windows 11, на macOS — системный. */
+/** The layout font (t652): Segoe UI Variable on Windows 11, the system one on macOS. */
 const FONT_KERMACH = "'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', -apple-system, BlinkMacSystemFont, system-ui, sans-serif";
 
 /**
- * Палитры. a — акцент: у «Скла» — акцент системы (systemPreferences), остальные свои.
- * Состояния агента берут роли окна: работает — accent, готов — info, требует ответа — warn, ошибка — danger; они различимы в каждой теме.
- * @param {string} ui @param {'light' | 'dark'} mode @param {string} sysAccent #rrggbb акцент macOS
+ * Palettes. a is the accent: for "Sklo" it is the system accent (systemPreferences), the others have their own.
+ * Agent states take window roles: working is accent, ready is info, needs an answer is warn, error is danger; they are distinguishable in every theme.
+ * @param {string} ui @param {'light' | 'dark'} mode @param {string} sysAccent the macOS accent as #rrggbb
  */
 function palette(ui, mode, sysAccent) {
   const dark = mode === 'dark';
   if (ui === 'kermach') {
-    // Светлая и Тёмная макета (t651). ok — «работает» (renderer\states.js), info — ссылки и «готов» вкладки сайта.
+    // The layout's Light and Dark (t651). ok is "working" (renderer\states.js), info is links and the site tab's "ready".
     return dark ? {
       window: win({ bg: '#1E1E20', text: '#F2F2F5', side: '#29292C', title: '#1E1E20', tabbar: '#1E1E20', tabActive: '#3A3A3D', tabActiveFg: '#F2F2F5',
         tabInactiveFg: '#98989F', status: '#1E1E20', statusFg: '#98989F', line: 'rgba(255,255,255,.08)', hover: 'rgba(255,255,255,.08)', selected: 'rgba(255,255,255,.08)',
@@ -126,7 +126,7 @@ function palette(ui, mode, sysAccent) {
   };
 }
 
-/** Тема xterm: ANSI-цвета под светлый или тёмный фон. @param {boolean} dark @param {{ background: string, foreground: string, cursor: string }} o */
+/** The xterm theme: ANSI colours for a light or a dark background. @param {boolean} dark @param {{ background: string, foreground: string, cursor: string }} o */
 function term(dark, o) {
   const ansi = dark ? {
     black: '#2A2E35', red: '#F07171', green: '#4CC38A', yellow: '#E2A543', blue: '#6AA6F8', magenta: '#C792EA', cyan: '#4FC1C9', white: '#B8BFC9',
@@ -138,7 +138,7 @@ function term(dark, o) {
   return { ...ansi, ...o, cursorAccent: o.background, selectionBackground: dark ? 'rgba(255,255,255,.18)' : 'rgba(0,0,0,.14)' };
 }
 
-/** Шрифты и форма темы — CSS-переменные для ui.css. @param {string} ui */
+/** The fonts and shape of a theme: CSS variables for ui.css. @param {string} ui */
 function shape(ui) {
   if (ui === 'kermach' || ui === 'termius') return { '--font-ui': FONT_KERMACH, '--font-label': FONT_KERMACH, '--r-sm': '6px', '--r-md': '8px', '--r-lg': '10px' };
   if (ui === 'glass') return { '--font-ui': FONT_SYS, '--font-label': FONT_SYS, '--r-sm': '6px', '--r-md': '8px', '--r-lg': '12px' };
@@ -147,7 +147,7 @@ function shape(ui) {
 }
 
 /**
- * Вид темы для окна. null — «Тема разработчика» (прежний путь: схемы плагина «Темы»).
+ * A theme's look for a window. null means the "Developer theme" (the old path: the Themes plugin schemes).
  * @param {{ ui: string, appearance: string, systemDark: boolean, sysAccent?: string }} o
  */
 function look(o) {
@@ -158,10 +158,10 @@ function look(o) {
 }
 
 /**
- * Вид Termius Dark (t651). scheme — схема плагина «Темы» ({ id, kind, window, terminal, list }) или null — плагина нет или он выключен.
- * Без схемы — null, как «Тема разработчика» до t651 (проверка t185 ждёт null): окно берёт цвета theme.css,
- * переменные макета сверх них — renderer\ui-kermach.css, правило html[data-ui="termius"]:not([data-theme]).
- * Со схемой — её цвета; переменные макета выводятся из неё, ok — зелёный её терминала.
+ * The Termius Dark look (t651). scheme is a Themes plugin scheme ({ id, kind, window, terminal, list }) or null when the plugin is absent or off.
+ * Without a scheme it gives null, like the "Developer theme" before t651 (the t185 check expects null): the window takes the colours of theme.css,
+ * and the layout's variables on top come from renderer\ui-kermach.css, the rule html[data-ui="termius"]:not([data-theme]).
+ * With a scheme, its colours are used; the layout's variables are derived from it, and ok is the green of its terminal.
  * @param {any} scheme
  */
 function termius(scheme) {
@@ -170,7 +170,7 @@ function termius(scheme) {
   const m = W.mutedRgb || (/^#[0-9a-f]{6}$/i.test(W.muted || '') ? rgb(W.muted) : '141,145,165');
   const light = scheme.kind === 'light';
   const ok = (scheme.terminal && scheme.terminal.green) || W.accent;
-  // Текст окна — цвет текста терминала схемы (t757; в Termius Dark без схемы то же делает ui-kermach.css, t753). Нет цвета у терминала — text схемы.
+  // The window text is the scheme's terminal text colour (t757; in Termius Dark without a scheme ui-kermach.css does the same, t753). If the terminal has no colour, the scheme's text.
   const fg = (scheme.terminal && /^#[0-9a-f]{6}$/i.test(scheme.terminal.foreground || '') && scheme.terminal.foreground) || W.text;
   return {
     ...scheme, ui: 'termius', window: { ...W, ok, text: fg, tabActiveFg: fg },
@@ -179,7 +179,7 @@ function termius(scheme) {
   };
 }
 
-/** Акцент macOS из systemPreferences.getAccentColor(): «rrggbbaa» → #rrggbb; не прочитан — ''. @param {string} s */
+/** The macOS accent from systemPreferences.getAccentColor(): "rrggbbaa" becomes #rrggbb; if it was not read, ''. @param {string} s */
 const accentOf = (s) => (/^[0-9a-f]{6}/i.test(String(s || '')) ? `#${String(s).slice(0, 6)}` : '');
 
 module.exports = { UIS, DEFAULT_UI, APPEARANCES, uisFor, look, termius, accentOf, palette, shape };

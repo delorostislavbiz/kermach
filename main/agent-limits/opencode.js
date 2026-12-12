@@ -1,11 +1,11 @@
 // @ts-check
-// Лимиты OpenCode Go (t1739): GET opencode.ai/zen/go/v1/usage, окна 5 часов / неделя / месяц (CodexBar docs/opencode.md,
-// spikes\f50-limits-agents\итог.md). Одна строка на OpenCode и OpenCode 2: подписка Go общая на аккаунт.
-// Ключ: переменная OPENCODE_API_KEY или файл входа OpenCode <XDG_DATA_HOME или ~\.local\share>\opencode\auth.json — запись
-// 'opencode-go' или 'opencode' вида { type: 'api', key }. Файл только читаем; ключ идёт только в заголовок запроса.
-// Пишет ли OpenCode 2 вход в тот же auth.json — у нас нет данных (итог.md f50); другой файл — для нас «входа нет», строки нет.
-// Вид ответа: usage.rolling/weekly/monthly.percent и resetInSec, либо rollingUsage/weeklyUsage/monthlyUsage.usagePercent.
-// Адрес сервера для проб — KERMACH_LIMITS_OPENCODE_URL (spikes\t1739-copilot-oc-amp).
+// OpenCode Go limits (t1739): GET opencode.ai/zen/go/v1/usage, windows 5 hours / week / month (CodexBar docs/opencode.md,
+// the summary file of spikes\f50-limits-agents). One row for OpenCode and OpenCode 2: the Go subscription is shared per account.
+// Key: the variable OPENCODE_API_KEY or the OpenCode login file <XDG_DATA_HOME or ~\.local\share>\opencode\auth.json, the entry
+// 'opencode-go' or 'opencode' of the form { type: 'api', key }. The file is only read; the key goes only into the request header.
+// Whether OpenCode 2 writes its login into the same auth.json, we have no data (the summary file of f50); another file counts for us as "no login", no row.
+// Reply shape: usage.rolling/weekly/monthly.percent and resetInSec, or rollingUsage/weeklyUsage/monthlyUsage.usagePercent.
+// The server address for probes is KERMACH_LIMITS_OPENCODE_URL (spikes\t1739-copilot-oc-amp).
 'use strict';
 
 const fs = require('fs');
@@ -16,13 +16,13 @@ const { getJson } = require('./copilot');
 
 const URL_DEFAULT = 'https://opencode.ai/zen/go/v1/usage';
 
-/** Путь файла входа. @param {NodeJS.ProcessEnv} env */
+/** The path of the login file. @param {NodeJS.ProcessEnv} env */
 function authPath(env) {
   const base = env.XDG_DATA_HOME || path.join(env.USERPROFILE || env.HOME || os.homedir(), '.local', 'share');
   return path.join(base, 'opencode', 'auth.json');
 }
 
-/** Ключ OpenCode Go из файла входа или null. @param {NodeJS.ProcessEnv} env */
+/** The OpenCode Go key from the login file, or null. @param {NodeJS.ProcessEnv} env */
 function keyOf(env) {
   if (env.OPENCODE_API_KEY) return env.OPENCODE_API_KEY;
   let a;
@@ -39,8 +39,8 @@ function keyOf(env) {
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 /**
- * Окна из ответа /usage. Чистая функция — её гоняет проба.
- * @param {any} j @param {number} [now] мс
+ * Windows from the /usage reply. A pure function, run by the probe.
+ * @param {any} j @param {number} [now] ms
  * @returns {{ name: string, used_percentage: number, resets_at: number | null }[]}
  */
 function parse(j, now = Date.now()) {
@@ -71,7 +71,7 @@ module.exports = {
     if (!findProgram('opencode', env) && !findProgram('opencode2', env)) return none('not_installed', 'OpenCode не установлен');
     const key = keyOf(env);
     if (!key) return none('not_logged_in', 'в OpenCode нет ключа OpenCode Go');
-    // Свой адрес — только местный http на 127.0.0.1 (проба), иначе ключ ушёл бы на чужой сервер (t1746).
+    // A custom address is allowed only as local http on 127.0.0.1 (the probe); otherwise the key would go to a foreign server (t1746).
     const own = String(env.KERMACH_LIMITS_OPENCODE_URL || '').trim();
     const r = await getJson(/^http:\/\/127\.0\.0\.1(:\d+)?(\/|$)/.test(own) ? own : URL_DEFAULT, { Authorization: `Bearer ${key}`, Accept: 'application/json', 'User-Agent': 'Kermach' }, { timeoutMs, signal });
     if (r.status === 401 || r.status === 403) return none('unauthorized', `сервер OpenCode не принял ключ (${r.status})`);
