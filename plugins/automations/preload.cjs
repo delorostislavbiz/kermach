@@ -1,6 +1,6 @@
 // @ts-check
-// Мост окна автоматизаций (t252). Свой preload, не общий main\preload.cjs: окну не нужны терминалы и проекты.
-// Отправителя проверяет plugins\automations\app.js (fromWindow). kermach.settings — ровно то, что берут renderer\theme.js и i18n.js.
+// The bridge of the automations window (t252). Its own preload, not the shared main\preload.cjs: the window needs no terminals or projects.
+// The sender is checked by plugins\automations\app.js (fromWindow). kermach.settings is exactly what renderer\theme.js and i18n.js take.
 const { contextBridge, ipcRenderer } = require('electron');
 
 /** @param {string} ch @param {(...a: any[]) => void} cb */
@@ -20,45 +20,45 @@ contextBridge.exposeInMainWorld('auto', {
   remove: (dir) => ipcRenderer.invoke('auto:delete', dir),
   /** @param {string} dir */
   runNow: (dir) => ipcRenderer.invoke('auto:run-now', dir),
-  /** «Войти на сайты» (t1922): окно входа в хранилище автоматизаций. @param {string} project @param {string} url */
+  /** "Sign in to sites" (t1922): the sign-in window for the automations storage. @param {string} project @param {string} url */
   login: (project, url) => ipcRenderer.invoke('auto:login', project || '', url),
-  /** «Стоп» идущего прогона (t1903). @param {string} dir */
+  /** "Stop" for a running run (t1903). @param {string} dir */
   stop: (dir) => ipcRenderer.invoke('auto:stop', dir),
-  /** «Продолжить» прогон разговором во вкладке проекта (t1904). @param {string} dir @param {string} stamp */
+  /** "Continue" a run as a conversation in a project tab (t1904). @param {string} dir @param {string} stamp */
   resume: (dir, stamp) => ipcRenderer.invoke('auto:continue', dir, stamp),
-  /** «Открыть итог» пачки (t2139). @param {string} dir @param {string} stamp */
+  /** "Open the result" of a batch (t2139). @param {string} dir @param {string} stamp */
   batchOpen: (dir, stamp) => ipcRenderer.invoke('auto:batch-open', dir, stamp),
   /** @param {string} dir @param {string} [stamp] */
   folder: (dir, stamp) => ipcRenderer.invoke('auto:folder', dir, stamp || ''),
-  /** Правка прогона в копии (t1920): what — diff, merge или drop. @param {string} dir @param {string} stamp @param {string} what */
+  /** Handling of a run's changes in the copy (t1920): what is diff, merge or drop. @param {string} dir @param {string} stamp @param {string} what */
   copy: (dir, stamp, what) => ipcRenderer.invoke('auto:copy', dir, stamp, what),
-  /** Невлитые копии автоматизации (t1920). @param {string} dir */
+  /** The unmerged copies of an automation (t1920). @param {string} dir */
   copies: (dir) => ipcRenderer.invoke('auto:copies', dir),
-  /** Лимит денег в месяц на прогоны с API-ключом (t1910). @param {number | string} v */
+  /** The monthly money limit for runs with an API key (t1910). @param {number | string} v */
   spendLimit: (v) => ipcRenderer.invoke('auto:spend-limit', v),
-  /** Скрипт автоматизации: текст и хэш для просмотра (t1911). @param {string} dir */
+  /** The automation script: the text and the hash for viewing (t1911). @param {string} dir */
   script: (dir) => ipcRenderer.invoke('auto:script', dir),
-  /** «Да, включить» скрипт: хэш того, что человек видел (t1911); net — сетевые команды с красного экрана (t2034). @param {string} dir @param {string} hash @param {string[]} [net] */
+  /** "Yes, enable" for a script: the hash of what the person saw (t1911); net is the network commands from the red screen (t2034). @param {string} dir @param {string} hash @param {string[]} [net] */
   scriptOk: (dir, hash, net) => ipcRenderer.invoke('auto:script-ok', dir, hash, Array.isArray(net) ? net : []),
-  /** Скилл или команда за пределами компьютера: что разрешать (t1912). @param {string} dir @param {'skill' | 'ext'} kind @param {string} name */
+  /** A skill or a command that reaches outside the computer: what to allow (t1912). @param {string} dir @param {'skill' | 'ext'} kind @param {string} name */
   perm: (dir, kind, name) => ipcRenderer.invoke('auto:perm', dir, kind, name),
-  /** «Да, разрешить» скилл (по хэшу) или команду (по тексту) (t1912). @param {string} dir @param {'skill' | 'ext'} kind @param {string} name @param {string} [hash] */
+  /** "Yes, allow" for a skill (by hash) or a command (by text) (t1912). @param {string} dir @param {'skill' | 'ext'} kind @param {string} name @param {string} [hash] */
   permOk: (dir, kind, name, hash) => ipcRenderer.invoke('auto:perm-ok', dir, kind, name, hash || ''),
-  /** Правка агентом: «было — стало» и хэш того, что сейчас (t1915). @param {string} dir */
+  /** An agent's edit: "was and now" and the hash of the current state (t1915). @param {string} dir */
   review: (dir) => ipcRenderer.invoke('auto:review', dir),
-  /** «Посмотреть и включить» правку агента: хэш того, что человек видел (t1915). @param {string} dir @param {string} hash */
+  /** "Review and enable" an agent's edit: the hash of what the person saw (t1915). @param {string} dir @param {string} hash */
   reviewOk: (dir, hash) => ipcRenderer.invoke('auto:review-ok', dir, hash),
-  /** Готовые шаблоны на языке окна (t1913). */
+  /** Ready-made templates in the window language (t1913). */
   templates: () => ipcRenderer.invoke('auto:templates'),
-  /** Создать автоматизацию из шаблона — выключенной (t1913). @param {string} id @param {string} project */
+  /** Creates an automation from a template, switched off (t1913). @param {string} id @param {string} project */
   fromTemplate: (id, project) => ipcRenderer.invoke('auto:from-template', id, project || ''),
-  /** «Создать с агентом» (t2115): текст человека — вкладке claude с инструкцией kermach auto guide. @param {string} text @param {string} project '' — общая */
+  /** "Create with an agent" (t2115): the person's text goes to a claude tab with the instruction kermach auto guide. @param {string} text @param {string} project '' means the shared one */
   compose: (text, project) => ipcRenderer.invoke('auto:compose', String(text || ''), project || ''),
   /** @param {'min' | 'max' | 'close'} what */
   win: (what) => ipcRenderer.send('auto:win', what),
   /** @param {() => void} cb */
   onChanged: (cb) => on('auto:changed', cb),
-  /** Окно уже открыто, его открыли снова с другим отбором. @param {(project: string) => void} cb */
+  /** The window is already open and was opened again with a different filter. @param {(project: string) => void} cb */
   onFilter: (cb) => on('auto:filter', cb),
 });
 
