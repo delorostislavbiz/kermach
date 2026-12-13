@@ -2,5 +2,12 @@
   {
     "about": "The rename map of S5 (docs/main-design.md §7.6, §8.3; format in test/transcripts/replay.cjs). A core part's command is the full old channel name, plugin:call('credits', 'credits:grants', args): it collides with no command of a bridge part of the same plugin (tasks has summary and open, credits has grants), and the sender check refuses with the old name. The 'list' of §7.6 was an example."
   },
-  { "from": "credits:grants", "kind": "invoke", "to": "plugin:call", "args": ["credits", "credits:grants", "$args"] }
+  { "from": "credits:grants", "kind": "invoke", "to": "plugin:call", "args": ["credits", "credits:grants", "$args"] },
+  { "from": "history:waits", "kind": "invoke", "to": "plugin:call", "args": ["history", "history:waits", "$args"] },
+  {
+    "from": "history:changed",
+    "kind": "event",
+    "to": "plugin:event",
+    "payload": { "id": "history", "event": "changed", "payload": "$payload" }
+  }
 ]

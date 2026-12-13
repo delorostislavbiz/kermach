@@ -253,7 +253,7 @@ const windowSteps = (name, win) => {
 /** The Projects window: the calls of its own that S5 moves. */
 const projectsSteps = (win) => [
   step('projects-calls', win, [
-    ['history-waits', 'kermach.history.waits(true)'],
+    ['history-waits', callMoved('history.waits', 'true')],
     ['tasks-summary', 'kermach.tasks.summary()'],
     ['auto-summary', 'kermach.auto.summary()'],
     ['browser-views', 'kermach.browser.views()'],

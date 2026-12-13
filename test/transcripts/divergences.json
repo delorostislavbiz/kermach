@@ -10,7 +10,9 @@
       "ch": "plugin:call",
       "kind": "invoke",
       "args": [7, null, []],
-      "answer": { "error": "окно без проекта" }
+      "answer": {
+        "error": "окно без проекта"
+      }
     }
   },
   {
@@ -24,7 +26,9 @@
       "ch": "plugin:call",
       "kind": "invoke",
       "args": [null, null, []],
-      "answer": { "error": "окно без проекта" }
+      "answer": {
+        "error": "окно без проекта"
+      }
     }
   },
   {
@@ -37,8 +41,16 @@
       "win": "projects",
       "ch": "plugin:call",
       "kind": "invoke",
-      "args": [{ "crooked": true }, null, []],
-      "answer": { "error": "окно без проекта" }
+      "args": [
+        {
+          "crooked": true
+        },
+        null,
+        []
+      ],
+      "answer": {
+        "error": "окно без проекта"
+      }
     }
   },
   {
@@ -52,7 +64,9 @@
       "ch": "plugin:call",
       "kind": "invoke",
       "args": ["<x × 100000>", null, []],
-      "answer": { "error": "окно без проекта" }
+      "answer": {
+        "error": "окно без проекта"
+      }
     }
   },
   {
@@ -66,7 +80,9 @@
       "ch": "plugin:call",
       "kind": "invoke",
       "args": [],
-      "answer": { "error": "вызов не из окна программы" }
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
     }
   },
   {
@@ -91,7 +107,9 @@
       "ch": "plugin:call",
       "kind": "invoke",
       "args": [],
-      "answer": { "error": "окно без проекта" }
+      "answer": {
+        "error": "окно без проекта"
+      }
     }
   },
   {
@@ -105,7 +123,9 @@
       "ch": "plugin:call",
       "kind": "invoke",
       "args": [7],
-      "answer": { "error": "окно без проекта" }
+      "answer": {
+        "error": "окно без проекта"
+      }
     }
   },
   {
@@ -117,6 +137,70 @@
       "k": "log",
       "file": "main.log",
       "lines": ["[<pid>] вызов plugin:call отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>"]
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["history", "history:waits", [true]],
+      "answer": {
+        "error": "нет команды history:waits"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["history", "history:waits", [false]],
+      "answer": {
+        "error": "нет команды history:waits"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["history", "history:waits", [true]],
+      "answer": {
+        "error": "нет команды history:waits"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["history", "history:waits", [true]],
+      "answer": {
+        "error": "нет команды history:waits"
+      }
     }
   }
 ]

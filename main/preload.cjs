@@ -144,12 +144,7 @@ const bridge = {
   tasks: { summary: () => ipcRenderer.invoke('tasks:summary'), open: () => ipcRenderer.invoke('tasks:open') },
   // The Dashboard window (main\dashboard-window.js, t1402): a button of the Projects window.
   dashboard: { open: () => ipcRenderer.invoke('dashboard:open') },
-  // The History plugin for the Projects window (plugins\history\app.js, t1127): waits is { counts: { project id: N } } of conversations "waiting for you",
-  // and { off: true } means the plugin is off. fresh rereads the "in progress" marks. onChanged returns the unsubscribe function.
-  history: {
-    waits: (fresh) => ipcRenderer.invoke('history:waits', !!fresh),
-    onChanged: (cb) => { const f = () => cb(); ipcRenderer.on('history:changed', f); return () => ipcRenderer.removeListener('history:changed', f); },
-  },
+  // The History plugin for the Projects window (plugins\history\app.js, t1127) is a core part: plugin.call('history', 'history:waits', fresh), plugin.on('history', 'changed').
   // The Markdown plugin (plugins\markdown\main.js, t220): the project's .md documents. The main process answers only while the plugin is on, and only about files
   // that the window got from it (resolve, pick, list, create, tabs): reading and writing anything by a path is not allowed.
   markdown: {

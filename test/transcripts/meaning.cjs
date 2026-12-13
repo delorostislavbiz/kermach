@@ -140,6 +140,7 @@ const channelOf = (r) =>
  *   project:info              after project:changed        renderer/project-page.js:43
  *   projects:list             after projects:changed       renderer/projects-page.js:1348 (refreshSoon)
  *   history:waits             after projects:changed       renderer/projects-page.js:1348 (waitsSoon)
+ *   plugin:call history history:waits   the same call behind plugin:call since S5 (test/transcripts/moved.json)
  *   plugin:call history waitCount   on tab changes          plugins/history/window.js:1011
  *   plugin:call roadmap sync        on tab changes          plugins/roadmap/window.js:3782
  */
@@ -149,6 +150,7 @@ const ASK_AGAIN = new Set([
   'project:info',
   'projects:list',
   'history:waits',
+  'plugin:call history.history:waits',
   'plugin:call history.waitCount',
   'plugin:call roadmap.sync',
 ]);

@@ -8,6 +8,7 @@
 /** The removed member's path in window.kermach -> the source of the function that replaces it in the page. */
 const MOVED_MEMBERS = {
   'apiKey.grants': "(op, arg) => window.kermach.plugin.call('credits', 'credits:grants', op, arg)",
+  'history.waits': "(fresh) => window.kermach.plugin.call('history', 'history:waits', !!fresh)",
 };
 
 /** A page expression: the object of the moved members, by path. */

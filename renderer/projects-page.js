@@ -536,7 +536,7 @@
   async function loadWaits(fresh = false) {
     if (waitsBusy) { waitsAgain = true; return; }
     waitsBusy = true;
-    const r = await t.history.waits(fresh).catch(() => null);
+    const r = await t.plugin.call('history', 'history:waits', !!fresh).catch(() => null);
     waitsBusy = false;
     const next = r && r.counts && typeof r.counts === 'object' ? r.counts : {};
     if (JSON.stringify(next) !== JSON.stringify(waits)) { waits = next; if (applied && !dragId) render(); }
@@ -1346,7 +1346,7 @@
     gEnd();
   }, true);
   t.projects.onChanged(() => { refreshSoon(); waitsSoon(true); });
-  t.history.onChanged(() => waitsSoon());
+  t.plugin.on('history', 'changed', () => waitsSoon());
   t.settings.onChanged(() => waitsSoon());
   // The language changed (t184): the labels drawn by JS are drawn again.
   I18n.onChange(() => render());

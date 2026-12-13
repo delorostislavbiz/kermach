@@ -51,6 +51,14 @@ const bridgeSweep = (skip) => `(async () => {
   walk(window.kermach, '');
   const moved = ${movedObject()};
   for (const p of Object.keys(moved)) if (!skip.has(p) && !paths.includes(p)) paths.push(p);
+  // In the walk's own order (sorted keys, depth first): a member's call comes where it came when it was in the preload,
+  // so it finds main as it was then (a handler that another member's call registers, projects.window, comes later).
+  const bySegments = (a, b) => {
+    const x = a.split('.'), y = b.split('.');
+    for (let i = 0; i < Math.min(x.length, y.length); i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;
+    return x.length - y.length;
+  };
+  paths.sort(bySegments);
   let n = 0;
   for (const p of paths) {
     const at = p.split('.'); const name = at.pop();
