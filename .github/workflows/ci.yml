@@ -2,34 +2,51 @@
 # A push that changes only docs/ and the root *.md files starts no run: nothing here reads them. A pull request always
 # starts a run: `checks` and `golden` are required on main, and GitHub waits for ever for a required check of a run that
 # was skipped by its paths (docs/answers-03-r37.md §2). Instead the light job `changes` lists the files of the pull
-# request, and `checks` and `golden` are skipped by their `if:` when all of them are documents. A job skipped by its
-# `if:` reports success under its own name, so the job names must stay `checks` and `golden` (docs/answers-03-r38-39.md
-# §2 (0)). Any other file, ci.yml itself included, runs everything; so does a failure of `changes`.
+# request, and the work is skipped by `if:` when all of them are documents. The job names `checks` and `golden` must stay
+# (docs/answers-03-r38-39.md §2 (0)).
 # The filter is root-level `*.md`, not `**/*.md`: plugins/roadmap/*.md and plugins/credits/agent.md are prompts the app loads.
 # Run by hand from the Actions tab (workflow_dispatch) when a docs-only change should be checked anyway.
+#
+# Wall time (plan-migration-04 S0): the work runs in parallel jobs (`static`, `scenarios`, `ported`). `checks` and `golden`
+# are small jobs that wait for their parts, so the required checks keep their names. A gate passes only when each part
+# succeeded, or was skipped for the reason it may be skipped (documents only; no daemon-side file); a part skipped because
+# the run was cancelled fails it. The daemon's own suites — the golden scenarios on Electron-as-Node and on the frozen
+# legacy daemon, and the ported checks that only drive the daemon — run on a pull request only when a file outside the
+# app's own folders changed (scripts/ci-changes.sh); always on a push to main, on a version tag, every night and by hand.
+# The ported checks that drive the app or main's code (APP_PORTED below; on a runner the ones that need a Russian UI
+# language are skipped anyway, see test/golden/ported.cjs) run on every code pull request.
 name: ci
 
 on:
   push:
     branches: [main, kermach-next]
+    tags: ['v*', 'next-v*']
     paths-ignore:
       - 'docs/**'
       - '*.md'
   pull_request:
     branches: [main, kermach-next]
+  schedule:
+    - cron: '30 1 * * *'
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# A newer push cancels the run of a pull request; on main, a tag and the nightly run every run finishes, because there
+# the daemon's own suites are not skipped.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # The ported checks that start the app, load main's code or the app's settings, or that the plan names (docs/main-inventory.md §7).
+  APP_PORTED: t1216-launch t1315-moved t1316-legacy t-warm-tab t2099-utf8 t334-states t2152-field-mark t2059-safe
 
 jobs:
   # Seconds, no third-party action: the files of the pull request from the GitHub API, the renamed ones with their old
-  # name too. code=false only when every one is under docs/ or a *.md at the root, and the list is complete (its length
-  # equals changed_files of the pull request). push and workflow_dispatch: code=true, everything runs as before.
+  # name too, sorted by scripts/ci-changes.sh. Both outputs are true when the list is incomplete (its length is not
+  # changed_files of the pull request), and for push, schedule and workflow_dispatch.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -38,8 +55,14 @@ jobs:
       pull-requests: read
     outputs:
       code: ${{ steps.files.outputs.code }}
+      daemon: ${{ steps.files.outputs.daemon }}
     steps:
-      - name: Did a file outside docs/ and the root *.md change?
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/ci-changes.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Did a file outside docs/ and the root *.md change? A file outside the app's own folders?
         id: files
         shell: bash
         env:
@@ -51,7 +74,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$EVENT" != "pull_request" ]; then
-            echo "code=true" >> "$GITHUB_OUTPUT"
+            { echo "code=true"; echo "daemon=true"; } >> "$GITHUB_OUTPUT"
             echo "$EVENT: everything runs" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
@@ -59,20 +82,16 @@ jobs:
             --jq '.[] | [.filename, (.previous_filename // "")] | @tsv' > "$RUNNER_TEMP/files.tsv"
           listed=$(wc -l < "$RUNNER_TEMP/files.tsv")
           if [ "$listed" -ne "$TOTAL" ]; then
-            echo "code=true" >> "$GITHUB_OUTPUT"
+            { echo "code=true"; echo "daemon=true"; } >> "$GITHUB_OUTPUT"
             echo "The API listed $listed of $TOTAL files: everything runs" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          other=$(tr '\t' '\n' < "$RUNNER_TEMP/files.tsv" | grep -v '^$' | grep -Ev '^docs/|^[^/]+\.md$' || true)
-          if [ -n "$other" ]; then
-            echo "code=true" >> "$GITHUB_OUTPUT"
-            { echo "Files outside docs/ and the root *.md, everything runs:"; echo '```'; echo "$other"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
-          else
-            echo "code=false" >> "$GITHUB_OUTPUT"
-            echo "All $TOTAL files are documents: checks and golden are skipped" | tee -a "$GITHUB_STEP_SUMMARY"
-          fi
+          tr '\t' '\n' < "$RUNNER_TEMP/files.tsv" | grep -v '^$' > "$RUNNER_TEMP/names.txt" || true
+          bash scripts/ci-changes.sh "$RUNNER_TEMP/names.txt" | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+          { echo '```'; cat "$RUNNER_TEMP/names.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
-  checks:
+  # Type check, lint, unit and domain tests, the golden scenarios on Node, the guard proof, the app smoke in both channels.
+  static:
     needs: changes
     # Skipped only when `changes` succeeded and said: documents only. If `changes` failed, this runs.
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
@@ -80,35 +99,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-
-      # pnpm version comes from "packageManager" in package.json.
-      - name: Enable pnpm
-        run: corepack enable pnpm
-
-      - name: Get pnpm store path
-        id: store
-        shell: bash
-        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/cache@v6
-        with:
-          path: ${{ steps.store.outputs.path }}
-          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-${{ runner.os }}-
-
-      - run: pnpm install --frozen-lockfile
-
-      # Electron downloads its binary on first require, not at install time.
-      - name: Fetch Electron binary
-        run: node -e "require('electron')"
-
-      # Leftover guard (plan 03): remember what runs now; the last step fails when a process of the tests is still alive.
-      - name: Remember the processes before the tests
-        run: node scripts/leftover-guard.cjs before "${{ runner.temp }}/processes-before.json"
+      - uses: ./.github/actions/setup
 
       - name: Layout check (real files, no links)
         run: pnpm run verify:layout
@@ -135,17 +126,6 @@ jobs:
       - name: The guard stops a scenario that lost its isolation
         run: node scripts/guard-proof.cjs
 
-      - name: All golden scenarios on Electron-as-Node
-        run: pnpm exec vp test run test/golden/scenarios
-        env:
-          GOLDEN_RUNTIME: electron
-
-      # The oracle (docs/adr/0005): the same scenarios on the frozen legacy daemon, test/fixtures/legacy-daemon.
-      - name: All golden scenarios on the frozen legacy daemon
-        run: pnpm exec vp test run test/golden/scenarios
-        env:
-          GOLDEN_IMPL: legacy
-
       # The real app from the source tree, hidden, on its own data dir and daemon pipe.
       - name: App smoke test
         run: pnpm run test:smoke
@@ -161,7 +141,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: golden-logs
+          name: golden-logs-static
           path: test-results/golden-logs/
           retention-days: 7
           if-no-files-found: ignore
@@ -175,60 +155,92 @@ jobs:
         if: always()
         run: if (Test-Path "$env:RUNNER_TEMP\vitest-worker-exit.log") { Get-Content "$env:RUNNER_TEMP\vitest-worker-exit.log" } else { Write-Host "every worker ended with 0" }
 
-  # The maintainer's own check scripts, ported (plan 6.2): on the frozen legacy daemon and on the daemon of the app.
-  golden:
+  # The golden scenarios once more, on Electron-as-Node and on the frozen legacy daemon (the oracle, docs/adr/0005).
+  scenarios:
     needs: changes
-    # As `checks`: skipped only for a documents-only pull request.
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.daemon == 'true') }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [electron, legacy]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+
+      - name: Build the Effect daemon
+        run: pnpm run build:daemon
+
+      - name: All golden scenarios on Electron-as-Node
+        if: matrix.side == 'electron'
+        run: pnpm exec vp test run test/golden/scenarios
+        env:
+          GOLDEN_RUNTIME: electron
+
+      - name: All golden scenarios on the frozen legacy daemon
+        if: matrix.side == 'legacy'
+        run: pnpm exec vp test run test/golden/scenarios
+        env:
+          GOLDEN_IMPL: legacy
+
+      - name: Journals of the failed scenarios
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: golden-logs-${{ matrix.side }}
+          path: test-results/golden-logs/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: No process of the tests is left alive
+        if: always()
+        run: node scripts/leftover-guard.cjs after "${{ runner.temp }}/processes-before.json"
+
+      - name: How the vitest workers ended (only the ones that did not end with 0)
+        if: always()
+        run: if (Test-Path "$env:RUNNER_TEMP\vitest-worker-exit.log") { Get-Content "$env:RUNNER_TEMP\vitest-worker-exit.log" } else { Write-Host "every worker ended with 0" }
+
+  # The maintainer's own check scripts, ported (plan 6.2): on the frozen legacy daemon and on the daemon of the app.
+  # Without a daemon-side change only APP_PORTED run.
+  ported:
+    needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
     runs-on: windows-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [legacy, effect]
+    env:
+      # Not empty: run only APP_PORTED (ported.cjs takes the names of checks as arguments). Empty: every check.
+      ONLY: ${{ (needs.changes.result == 'success' && needs.changes.outputs.daemon != 'true') && 'app' || '' }}
     steps:
       - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-
-      - name: Enable pnpm
-        run: corepack enable pnpm
-
-      - name: Get pnpm store path
-        id: store
-        shell: bash
-        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/cache@v6
-        with:
-          path: ${{ steps.store.outputs.path }}
-          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-${{ runner.os }}-
-
-      - run: pnpm install --frozen-lockfile
-
-      - name: Fetch Electron binary
-        run: node -e "require('electron')"
-
-      # Leftover guard (plan 03): remember what runs now; the last step fails when a process of the tests is still alive.
-      - name: Remember the processes before the tests
-        run: node scripts/leftover-guard.cjs before "${{ runner.temp }}/processes-before.json"
+      - uses: ./.github/actions/setup
 
       # Three window checks need a Russian UI language and are skipped here (see test/golden/ported.cjs).
       - name: Ported checks on the frozen legacy daemon
-        run: pnpm run test:golden
+        if: matrix.side == 'legacy'
+        shell: bash
+        run: node test/golden/ported.cjs ${ONLY:+$APP_PORTED}
 
       # The same checks on the Effect daemon (plan 7.5): those that start the daemon file themselves take --daemon,
       # those that go through the app take KERMACH_DAEMON_ENTRY from the runner.
       - name: Build the Effect daemon
+        if: matrix.side == 'effect'
         run: pnpm run build:daemon
 
       - name: Ported checks on the Effect daemon
-        run: node test/golden/ported.cjs --daemon dist/daemon-next.cjs
+        if: matrix.side == 'effect'
+        shell: bash
+        run: node test/golden/ported.cjs --daemon dist/daemon-next.cjs ${ONLY:+$APP_PORTED}
 
       - name: Reports of the checks
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: golden-reports
+          name: golden-reports-${{ matrix.side }}
           path: |
             test/golden/ported/*/result*.txt
             test/golden/ported/*/*.log
@@ -239,3 +251,47 @@ jobs:
       - name: No process of the tests is left alive
         if: always()
         run: node scripts/leftover-guard.cjs after "${{ runner.temp }}/processes-before.json"
+
+  # The required checks. A part passes when it succeeded, or when it was skipped for its own reason: `static` and
+  # `ported` only for a documents-only pull request, `scenarios` only for a pull request without a daemon-side file.
+  # Anything else (failed, cancelled, skipped because the run was cancelled) fails the gate.
+  checks:
+    needs: [changes, static, scenarios]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: The parts of checks
+        shell: bash
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+          DAEMON: ${{ needs.changes.outputs.daemon }}
+          STATIC: ${{ needs.static.result }}
+          SCENARIOS: ${{ needs.scenarios.result }}
+        run: |
+          echo "changes: $CHANGES (code=$CODE daemon=$DAEMON); static: $STATIC; scenarios: $SCENARIOS"
+          docs_only=false; no_daemon=false
+          if [ "$CHANGES" = success ] && [ "$CODE" = false ]; then docs_only=true; fi
+          if [ "$CHANGES" = success ] && [ "$DAEMON" != true ]; then no_daemon=true; fi
+          ok() { [ "$1" = success ] || { [ "$1" = skipped ] && [ "$2" = true ]; }; }
+          ok "$STATIC" "$docs_only" || { echo "static: $STATIC"; exit 1; }
+          ok "$SCENARIOS" "$no_daemon" || { echo "scenarios: $SCENARIOS"; exit 1; }
+
+  golden:
+    needs: [changes, ported]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: The parts of golden
+        shell: bash
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+          PORTED: ${{ needs.ported.result }}
+        run: |
+          echo "changes: $CHANGES (code=$CODE); ported: $PORTED"
+          if [ "$PORTED" = success ]; then exit 0; fi
+          if [ "$PORTED" = skipped ] && [ "$CHANGES" = success ] && [ "$CODE" = false ]; then exit 0; fi
+          exit 1
