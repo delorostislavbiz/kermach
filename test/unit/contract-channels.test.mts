@@ -34,6 +34,30 @@ for (const f of fs.readdirSync(MAIN).filter((n) => n.endsWith('.js'))) {
     registered.set(m[2] as string, kind);
   }
 }
+/**
+ * The two entries of §8.3 that stay outside plugin:call and are served from plugins/browser/main.js until the adapter of
+ * S6 serves them: read from there the same way.
+ */
+const SERVED_FROM_PLUGINS = ['pluginWin:dict', 'browser:picked'];
+const fromPlugins = new Map<string, Kind>();
+{
+  const text = fs.readFileSync(path.join(ROOT, 'plugins', 'browser', 'main.js'), 'utf8');
+  for (const m of text.matchAll(/ipcMain\.(handle|on)\(\s*'([^']+)'/g)) {
+    if (!SERVED_FROM_PLUGINS.includes(m[2] as string)) continue;
+    const body = text.slice(m.index, m.index + 400);
+    fromPlugins.set(m[2] as string, m[1] === 'handle' ? 'invoke' : /returnValue/.test(body) ? 'sync' : 'send');
+  }
+}
+/** The plain renames of S5 (test/transcripts/moved.json): the baseline has the channel under its old name. */
+const RENAMED = new Map<string, string>(
+  (
+    JSON.parse(fs.readFileSync(path.join(ROOT, 'test', 'transcripts', 'moved.json'), 'utf8')) as Array<
+      Record<string, unknown>
+    >
+  )
+    .filter((m) => m.from && !m.args && !m.payload && !m.toKind)
+    .map((m) => [`${String(m.kind)} ${String(m.from)}`, String(m.to)]),
+);
 const sorted = (m: Iterable<[string, string]>) => [...m].map(([c, k]) => `${k} ${c}`).sort();
 const contract = Object.entries(channels()).flatMap(([k, list]) => list.map((c) => [c, k] as [string, string]));
 
@@ -41,7 +65,8 @@ describe('contract: the channel set (first form)', () => {
   it("the contract's channels are main's registrations minus the plugin-owned ones, kind by kind", () => {
     expect(registered.size).toBe(97 - MOVED_BY_S5.length);
     const owned = [...registered].filter(([c]) => !PLUGIN_OWNED_IN_MAIN.includes(c));
-    expect(sorted(contract)).toEqual(sorted(owned));
+    expect([...fromPlugins.keys()].sort()).toEqual([...SERVED_FROM_PLUGINS].sort());
+    expect(sorted(contract)).toEqual(sorted([...owned, ...fromPlugins]));
   });
 
   it('the plugin-owned channels left out are the ones §8.2 lists', () => {
@@ -71,15 +96,19 @@ describe('contract: the channel set (first form)', () => {
       if (!l) continue;
       const r = JSON.parse(l);
       if (r.k === 'step') step = r.name;
-      else if (r.k === 'ipc') swept.add(`${r.kind} ${r.ch}`);
-      if (r.k === 'ipc' && step === 'refusal-sweep') inSweep.add(`${r.kind} ${r.ch}`);
+      const ch = r.k === 'ipc' ? (RENAMED.get(`${r.kind} ${r.ch}`) ?? r.ch) : '';
+      if (r.k === 'ipc') swept.add(`${r.kind} ${ch}`);
+      if (r.k === 'ipc' && step === 'refusal-sweep') inSweep.add(`${r.kind} ${ch}`);
     }
     expect(sorted(contract).filter((x) => !swept.has(x))).toEqual([]);
+    // browser:picked and pluginWin:dict (browser:edit-dict in 1.1.1) come with the browser's register, with a project window too.
     expect(sorted(contract).filter((x) => !inSweep.has(x))).toEqual([
       'invoke plugin:call',
       'invoke project:info',
+      'send browser:picked',
       'send storage:legacy-done',
       'send win:icon',
+      'sync pluginWin:dict',
       'sync storage:legacy',
     ]);
   });
