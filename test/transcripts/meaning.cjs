@@ -157,6 +157,12 @@ function meaning(records) {
         (timers[`${launch} ${r.win}`] ??= new Set()).add(JSON.stringify(r));
         continue;
       }
+      // A launch after the first asks storage:legacy again when the carry-over mark the previous launch's preload
+      // set (main/preload.cjs: localStorage kermach.legacy) did not reach Chromium's disk: seen on a loaded machine,
+      // where the page's later kermach.moved (renderer/theme.js:25) was on disk and the mark was not. Main answers
+      // null (main/legacy-storage.js:63, already carried over) and the preload does nothing with it. Left out (§7.5,
+      // added in S3); the first launch's call, which carries the snapshot, stays.
+      if (r.k === 'ipc' && r.ch === 'storage:legacy' && r.answer === null && launch > 0) continue;
       // Within a window the order is compared per channel: a page runs independent chains at once (the terminal's
       // own input, a handler of an event of main, a timer), and how their calls interleave is the page's scheduling.
       // `plugin:call` carries the channels of the plugins: each plugin's method is a channel of its own.

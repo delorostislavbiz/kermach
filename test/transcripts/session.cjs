@@ -231,19 +231,8 @@ async function runSession(name, o) {
           resolve(c);
         });
       });
-      // The renderer, GPU and utility processes of the app go with it, but on a loaded machine some outlive the main
-      // process by seconds, and the next launch on the same data folder would meet the Chromium storage they still
-      // hold. The next launch starts when none of them is left (their command lines name <data>\chromium).
+      // The renderer and GPU processes of the app go with it; give them a moment, then check.
       await sleep(500);
-      for (let t0 = Date.now(), first = true; Date.now() - t0 < 30000; await sleep(500), first = false) {
-        const still = foundByRun([path.join(dirs.data, 'chromium')]);
-        if (!still.length) {
-          if (!first) log(`launch ${i}: waited ${Date.now() - t0} ms for the app's own processes to end`);
-          break;
-        }
-        if (Date.now() - t0 > 29000)
-          log(`launch ${i}: processes of the app still alive after 30 s: ${still.join(', ')}`);
-      }
       const records = fs
         .readFileSync(out, 'utf8')
         .split('\n')

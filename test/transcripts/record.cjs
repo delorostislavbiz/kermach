@@ -484,8 +484,8 @@ dialog.showErrorBox = (title, content) => {
   // The machine's own settings that the app reads, pinned so that every machine records the same transcript:
   //   - the label language: with no `lang` in settings.json the app takes app.getLocale() (main/settings.js sysLang,
   //     "it honours the --lang switch"); ru is the app's own language, the one its texts are written in;
-  //   - the pixel scale: a terminal's columns and rows are the window's CSS size over the font's cell, and the cell is
-  //     rounded in device pixels (xterm), so a 150 % screen gives other numbers than a 100 % one.
+  //   - the pixel scale, as a precaution (no difference was seen from it): a terminal's columns and rows are the
+  //     window's CSS size over the font's cell, and xterm measures the cell in device pixels.
   app.commandLine.appendSwitch('lang', 'ru');
   app.commandLine.appendSwitch('force-device-scale-factor', '1');
 }

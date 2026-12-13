@@ -856,7 +856,7 @@ Note on S3 (what the recorder does beyond the table, found while building it):
   it is recorded as an error of the run.
 - **The machine's settings the app reads, pinned** (all machines record the same transcript): the label language
   (`--lang ru`: with no `lang` in `settings.json`, `main/settings.js` `sysLang` takes `app.getLocale()`, which honours
-  the switch; the runner's locale gave English labels), the pixel scale (`--force-device-scale-factor=1`), and the
+  the switch; the runner's locale gave English labels), the pixel scale (`--force-device-scale-factor=1`, a precaution: no difference was seen from it), and the
   time zone (`TZ=UTC` for the app and the daemon: the month start of "Credits" was one hour apart between the runner
   and this laptop). The data folder stays empty, so the first-launch path (the language chosen by the system) is the
   one recorded.
@@ -866,10 +866,6 @@ Note on S3 (what the recorder does beyond the table, found while building it):
   as main. What it records reaches main through a `BroadcastChannel` and is written there with `thread: true`. Proved by
   `node test/transcripts/probe-worker.cjs` (a `schtasks` through `exec-worker.js` is recorded as doubled and does not
   run; a `cmd` the same way is recorded and runs).
-- **Between two launches** of a session the runner waits until no process of the app (command line naming
-  `<data>\chromium`) is left: the next launch must not meet the Chromium storage a slow child still holds. On a loaded
-  machine the second launch otherwise asked `storage:legacy` again in 2 of 14 runs; after the wait, 0 of 22. That a
-  held storage is the cause is not proven: the wait never had to wait longer than its first check (about 1 s).
 - The daemon of a session is the worktree's build (`dist/daemon-next.cjs`), also when the app root is the `v1.1.1`
   tree: the daemon's code is the same in both.
 
@@ -990,6 +986,7 @@ depend on it.
 | What worker threads start (`thread: true`): per launch as a set of distinct records; the process snapshot of `main/proc-table.js` (`Get-CimInstance Win32_Process`) left out | They reach main by a message, so their place among main's records is the threads' scheduling, and a thread serves timers too (the git plugin's 2 s tick). The snapshot is taken when a program's pipes stay open 1 s after it exited (`main/exec-worker.js` `leftovers`, `EXIT_QUIET_MS`), which a loaded machine does without any descendant. These records are new in part 2: before, nothing a thread started was compared. |
 | The Codex hook trust hash (`trusted_hash="sha256:…"` in the `hello` reply) → `<hash of the command>` | `sha256` of the hook command (`daemon/next/infra/HookFiles.ts` `codexHookArgs`), whose text names this machine's node and app paths; the command itself is compared next to it, normalized. |
 | A project's window icon: the `win:icon` data URL → `<png W×H>`; the file `icons/*.png` of the data folder → `<png>` | The page's raster (`main/project-window.js:62`): the same on one machine, the machine's rasterizer across machines. Its size is the page's choice and stays. |
+| In a launch after the first, a `storage:legacy` call that main answers `null` is left out; the first launch's call stays | Whether the page asks again depends on whether the carry-over mark its preload set in the previous launch (`main/preload.cjs`, `localStorage` `kermach.legacy`) reached Chromium's disk. On a loaded machine it did not in 4 of 50 runs: in a kept run the page's later `kermach.moved` (`renderer/theme.js:25`) was in `Local Storage\leveldb\000003.log` and the mark was not. Main answers `null` (already carried over, `main/legacy-storage.js:63`) and the preload does nothing with it. Why the write is lost is not known (see the report). |
 | A named folder (the data, project, temp and home folders) in both spellings: as made and as Windows resolves it (`realpathSync.native`) | On the runner the temporary folder is an 8.3 short name (`RUNNER~1`) and a shell prints the long one in its prompt: the runner's snapshot had `PS <path>>` where this laptop had `PS <project1>>`. Checked here with `TEMP` set to a short name: green. |
 
 No other normalization is allowed. A new one is added only with a line in this table and its reason.
