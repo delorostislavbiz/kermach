@@ -129,8 +129,13 @@ const clockCode = `(${installClock.toString()})(${CLOCK.start}, ${CLOCK.t0});\n`
 // ---- processes (§7.2 "Processes"): recorded; schtasks, reg, the registry reads of powershell and rundll32 doubled ----
 // The function is self-contained: its text runs in every worker thread too (the Worker wrapper below), since a thread
 // has a child_process module of its own (main/exec-worker.js starts git and schtasks from one).
-/** @param {(r: any) => void} rec @param {(v: any) => any} clone */
-function installProcesses(rec, clone) {
+/**
+ * @param {(r: any) => void} rec @param {(v: any) => any} clone
+ * @param {boolean} [strict] part 4 of S3, for the sessions that reach the automations (a session's `strictProcesses`):
+ *   every powershell with `-EncodedCommand` or with its script on stdin (`-Command -`) is doubled too, whatever the
+ *   script; recorded with the decoded script, and what is written to its stdin as `stdin` records.
+ */
+function installProcesses(rec, clone, strict) {
   const path = require('path');
   const cp = require('child_process');
   const base = (f) =>
@@ -138,14 +143,48 @@ function installProcesses(rec, clone) {
       .basename(String(f || ''))
       .toLowerCase()
       .replace(/\.exe$/, '');
+  /** The app's own program: this process's executable, or an electron / Kermach executable. @param {string} file */
+  const self = (file) => {
+    const b = base(file);
+    return (
+      b === 'electron' ||
+      b === 'kermach' ||
+      b === 'kermach-next' ||
+      path.resolve(String(file || '')).toLowerCase() === path.resolve(process.execPath).toLowerCase()
+    );
+  };
+  /** A detached run of the app without windows and without these doubles (part 4 of S3). @param {string[]} args */
+  const childRun = (args) => args.some((a) => String(a).startsWith('--automation') || String(a) === '--browser-login');
+  /** -EncodedCommand (and its short forms) of powershell. @param {string[]} args */
+  const encodedAt = (args) =>
+    args.findIndex((a) =>
+      /^-(e|ec|en|enc|enco|encod|encode|encoded|encodedc|encodedco|encodedcom|encodedcomm|encodedcomma|encodedcomman|encodedcommand)$/i.test(
+        String(a),
+      ),
+    );
+  /** `-Command -`: the script comes on stdin. @param {string[]} args */
+  const stdinScript = (args) => args.some((a, i) => /^-(c|command)$/i.test(String(a)) && String(args[i + 1]) === '-');
   /** Does this start get a double instead of running. @param {string} file @param {string[]} args */
   function doubled(file, args) {
     const b = base(file);
     if (b === 'schtasks' || b === 'reg' || b === 'rundll32') return true;
-    if (b === 'powershell' || b === 'pwsh')
+    if (self(file) && childRun(args)) return true;
+    if (b === 'powershell' || b === 'pwsh') {
+      if (strict && (encodedAt(args) >= 0 || stdinScript(args))) return true;
       return /HKCU:|HKLM:|HKEY_|Registry::|Get-ItemProperty/i.test(args.join(' '));
+    }
     return false;
   }
+  /** The decoded script of -EncodedCommand (UTF-16LE in base64), for the record. @param {string[]} args */
+  const scriptOf = (args) => {
+    const i = encodedAt(args);
+    if (i < 0 || typeof args[i + 1] !== 'string') return undefined;
+    try {
+      return Buffer.from(args[i + 1], 'base64').toString('utf16le');
+    } catch {
+      return undefined;
+    }
+  };
   /** `exec` takes one command line: its first word is the program. @param {string} cmd */
   const cmdFile = (cmd) => {
     const m = /^\s*(?:"([^"]+)"|(\S+))/.exec(String(cmd));
@@ -154,12 +193,14 @@ function installProcesses(rec, clone) {
   const { EventEmitter } = require('events');
   const { PassThrough } = require('stream');
   /** A child process that ran and exited with 0, with nothing on its outputs. */
-  function fakeChild() {
+  function fakeChild(file) {
     const c = new EventEmitter();
     c.stdout = new PassThrough();
     c.stderr = new PassThrough();
     c.stdin = new PassThrough();
     c.stdio = [c.stdin, c.stdout, c.stderr];
+    // What the program writes to a doubled child's stdin (a powershell script on stdin, part 4 of S3).
+    c.stdin.on('data', (b) => rec({ k: 'edge', what: 'stdin', file: String(file || ''), text: String(b) }));
     c.pid = undefined;
     c.exitCode = null;
     c.killed = false;
@@ -179,8 +220,18 @@ function installProcesses(rec, clone) {
   const optsOf = (a) => a.find((x) => x && typeof x === 'object' && !Array.isArray(x)) || {};
   const emptyOut = (o) => (o.encoding && o.encoding !== 'buffer' ? '' : Buffer.alloc(0));
   /** @param {string} what @param {string} file @param {string[]} args @param {boolean} double */
-  const edgeProc = (what, file, args, double, cwd) =>
-    rec({ k: 'edge', what, file: String(file), args: clone(args), ...(cwd ? { cwd: String(cwd) } : {}), double });
+  const edgeProc = (what, file, args, double, cwd) => {
+    const script = double ? scriptOf(args) : undefined;
+    rec({
+      k: 'edge',
+      what,
+      file: String(file),
+      args: clone(args),
+      ...(cwd ? { cwd: String(cwd) } : {}),
+      double,
+      ...(script !== undefined ? { script } : {}),
+    });
+  };
   {
     const o = { ...cp };
     cp.spawn = function (file, args, opts) {
@@ -188,7 +239,7 @@ function installProcesses(rec, clone) {
       const op = Array.isArray(args) ? opts || {} : args || {};
       const d = doubled(file, a);
       edgeProc('spawn', file, a, d, op.cwd);
-      return d ? fakeChild() : o.spawn.apply(this, arguments);
+      return d ? fakeChild(file) : o.spawn.apply(this, arguments);
     };
     cp.spawnSync = function (file, args, opts) {
       const a = Array.isArray(args) ? args : [];
@@ -206,7 +257,7 @@ function installProcesses(rec, clone) {
       const d = doubled(file, a);
       edgeProc('execFile', file, a, d, op.cwd);
       if (!d) return o.execFile.call(this, file, ...rest);
-      const c = fakeChild();
+      const c = fakeChild(file);
       if (cb) setImmediate(() => cb(null, emptyOut(op), emptyOut(op)));
       return c;
     };
@@ -223,7 +274,7 @@ function installProcesses(rec, clone) {
       const d = doubled(cmdFile(cmd), String(cmd).split(/\s+/));
       edgeProc('exec', cmdFile(cmd), [String(cmd)], d, op.cwd);
       if (!d) return o.exec.call(this, cmd, ...rest);
-      const c = fakeChild();
+      const c = fakeChild(file);
       if (cb) setImmediate(() => cb(null, emptyOut(op), emptyOut(op)));
       return c;
     };
@@ -234,12 +285,14 @@ function installProcesses(rec, clone) {
       return d ? emptyOut(op) : o.execSync.apply(this, arguments);
     };
     cp.fork = function (file, args) {
-      edgeProc('fork', file, Array.isArray(args) ? args : [], false);
-      return o.fork.apply(this, arguments);
+      const a = Array.isArray(args) ? args : [];
+      const d = childRun(a);
+      edgeProc('fork', file, a, d);
+      return d ? fakeChild(file) : o.fork.apply(this, arguments);
     };
   }
 }
-installProcesses(rec, clone);
+installProcesses(rec, clone, !!CTX.strict);
 // Worker threads have module instances of their own. Each one gets, before its own code, the shifted clock and the
 // same process wrappers; what a thread records reaches main through a BroadcastChannel and is written here, in the
 // order main receives it (one numbering of records, §7.4).
@@ -252,7 +305,7 @@ const THREAD_CHANNEL = `kermach-transcript-${process.pid}`;
 const threadCode =
   clockCode +
   `{ const bc = new (require('worker_threads').BroadcastChannel)(${JSON.stringify(THREAD_CHANNEL)}); if (bc.unref) bc.unref();\n` +
-  `(${installProcesses.toString()})((r) => bc.postMessage(r), ${clone.toString()}); }\n`;
+  `(${installProcesses.toString()})((r) => bc.postMessage(r), ${clone.toString()}, ${JSON.stringify(!!CTX.strict)}); }\n`;
 {
   const wt = require('worker_threads');
   const W = wt.Worker;

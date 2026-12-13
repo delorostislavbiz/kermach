@@ -174,6 +174,14 @@ async function runSession(name, o) {
     GIT_AUTHOR_DATE: '2026-11-27T12:00:00Z',
     GIT_COMMITTER_DATE: '2026-11-27T12:00:00Z',
     GIT_CONFIG_NOSYSTEM: '1',
+    // A seam of the app itself that a session may set (part 4 of S3): KERMACH_SCHTASKS, the schtasks the app runs
+    // instead of System32\schtasks.exe (plugins/automations/schedule.js:87-94). Nothing else.
+    ...Object.fromEntries(
+      Object.entries(fix.env || {}).map(([k, v]) => {
+        if (k !== 'KERMACH_SCHTASKS') throw new Error(`a session may set only KERMACH_SCHTASKS, not ${k}`);
+        return [k, String(v)];
+      }),
+    ),
   });
 
   const exe = electronExe();
@@ -224,6 +232,8 @@ async function runSession(name, o) {
         home: dirs.home,
         projects: fix.projects,
         args: session.launches[i].args({ projects: fix.projects }),
+        // Part 4 of S3: every powershell with an encoded or stdin script doubled too (record.cjs installProcesses).
+        strict: !!session.strictProcesses,
       };
       fs.writeFileSync(ctxFile, JSON.stringify(ctx, null, 2));
       fs.writeFileSync(out, '');

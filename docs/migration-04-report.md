@@ -173,3 +173,25 @@ The owners' answers (`docs/answers-04-s2.md`) approved the design; S3 started.
   through the app's own `KERMACH_SCHTASKS` seam (`plugins/automations/schedule.js:87-94`, present in 1.1.1). A start of an
   `--automation` or `--browser-login` child, and an encoded or stdin powershell, are doubled in main and in every worker,
   proved by a probe first. The scheduler on the real names stays with the install smoke.
+
+## S3. Part 4 (13.12.2026): sessions 6a `plugins` and 6b `schedule` — S3 done
+
+- **`plugins`** in channel next: the 13 plugins switched off and on in Settings, the automations, tasks and dashboard windows
+  opened, and 100 of the 105 channels S5 moves called; the other five (four of the snapshot editor and `browser:picked`)
+  are called with crooked arguments in `crooked-ipc`. About 30 are reached only on their refusal branch, on purpose (a run
+  of an automation that does not exist).
+- **`schedule`** in channel next, through the app's own `KERMACH_SCHTASKS` seam and a fake: create, change the time, off
+  and on, delete; the fake gets `/Query`, `/Create`, `/Delete`, and the task's XML is in the data snapshot.
+- **Safety:** a start of an `--automation` or `--browser-login` child is doubled in every session, in main and in every
+  worker; a probe showed the children of "run now" and of the catch-up recorded and not started, and no real `schtasks` or
+  `reg`. The powershell double for `-EncodedCommand` and a script on stdin is on only in these two sessions: everywhere, it
+  breaks the DPAPI of the API key in `settings`.
+- **Departures from design §7.3,** rows «Added in part 4 of S3» in §7.5: no run in channel stable; the channels are called
+  through the pages' bridges, not by clicks; `stream` is not switched on (its server takes the fixed port 47821, the same as
+  the owner's app).
+- **Baselines** of all eight sessions from the runner (run 49153095194 on `v1.1.1`: recorded, then replayed green there).
+- **Open, small:** the reflog of a project copy holds the user name, e-mail and machine name; they are replaced as `<who>`
+  only when comparing. The runner's baselines hold the runner's name only, but a recording on a developer's machine would
+  carry personal data, so the replacement moves to the recording with the next re-recording.
+
+**S3 is done:** eight sessions recorded on 1.1.1 main, replayed green on the unchanged JavaScript, in CI under `checks`.

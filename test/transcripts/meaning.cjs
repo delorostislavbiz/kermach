@@ -29,6 +29,23 @@ const MACHINE_LOAD = [
 ];
 /** @param {string} l */
 const machineLoad = (l) => MACHINE_LOAD.some((re) => re.test(l));
+/**
+ * Who wrote a reflog line of a project's repository (`.git/logs/...`: `<old> <new> NAME <EMAIL> <time> <zone>\t...`):
+ * git takes it from the machine's own git settings and host name, not from the app (the app sets no identity), and a
+ * runner's host name is new on every run (`runneradmin@runnervm…`). Compared as `<who>` (§7.5, added in part 4 of S3).
+ * @param {Record<string, any>} files
+ */
+const wholess = (files) => {
+  /** @type {Record<string, any>} */
+  const o = {};
+  for (const [name, v] of Object.entries(files)) {
+    const who = (/** @type {any} */ l) =>
+      typeof l === 'string' ? l.replace(/^(\S+ \S+ )[^<\t]*<[^>\t]*>( (?:<time>|\d+) [+-]\d{4})/, '$1<who>$2') : l;
+    // The repository's own reflogs and those of its worktrees (`.git/worktrees/<name>/logs/HEAD`, a project copy).
+    o[name] = /(^|\/)\.git\/(worktrees\/[^/]+\/)?logs\//.test(name) ? (Array.isArray(v) ? v.map(who) : who(v)) : v;
+  }
+  return o;
+};
 /** The order of a set: by the text, the same on every machine. @param {string} a @param {string} b */
 const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const MARK = 'kermach-transcript-mark-';
@@ -120,6 +137,8 @@ function meaning(records) {
   /** @type {any} */
   let cur = null;
   let launch = 0;
+  /** @type {Map<string, number>} how many times a launch has logged each plugin's main part attached */
+  let attached = new Map();
   const output = {};
   /** @type {Record<string, Set<string>>} the calls of a page's timer, per launch and window */
   const timers = {};
@@ -144,6 +163,7 @@ function meaning(records) {
     counts[r.k] = (counts[r.k] || 0) + 1;
     if (r.k === 'launch') {
       launch = r.index;
+      attached = new Map();
       open('(launch)');
       cur.windows['(exit)'] = [{ code: r.code }];
       continue;
@@ -170,6 +190,20 @@ function meaning(records) {
       if (r.k === 'ipc' && r.ch === 'term:log') {
         if (!machineLoad(String(r.args && r.args[0])))
           cur.log.push(`(term:log ${r.win}) ${JSON.stringify(r.args)}${r.threw ? ` threw ${r.threw}` : ''}`);
+        continue;
+      }
+      // The history plugin's index progress (plugins/history/scan.js work -> progress): besides the scan the session's
+      // steps start, the thread scans again every 60 s (scan.js:712 setInterval), so how many scans a launch sees and
+      // the step each lands in are the clock's. Per launch and window as a set of distinct events (§7.5, added in
+      // part 4 of S3).
+      if (
+        r.k === 'event' &&
+        r.ch === 'plugin:event' &&
+        r.payload &&
+        r.payload.id === 'history' &&
+        r.payload.event === 'progress'
+      ) {
+        (timers[`${launch} ${r.win} (history progress)`] ??= new Set()).add(JSON.stringify(r));
         continue;
       }
       if (timerCall(r)) {
@@ -243,6 +277,15 @@ function meaning(records) {
         (timers[`${launch} (worker threads)`] ??= new Set()).add(JSON.stringify(r));
         continue;
       }
+      // The start of the launch thread main/exec-worker.js: with no requests for IDLE_MS (60 s) the thread ends and the
+      // next request starts a new one, so whether a launch restarts it, how often and in which step is the clock's (in
+      // `plugins` it idles while the git plugin is off). Every start of it, the first one too, is compared per launch as
+      // a set: equal records fold into one, so what is compared is that the launch started the thread (§7.5, added in
+      // part 4 of S3). Only this thread: the others (the history scan) are started by the session's own steps.
+      if (r.what === 'worker' && /[\\/]main[\\/]exec-worker\.js$/.test(String(r.file))) {
+        (timers[`${launch} (exec-worker starts)`] ??= new Set()).add(JSON.stringify(r));
+        continue;
+      }
       if (copiesEdge(r)) {
         (timers[`${launch} (copies list)`] ??= new Set()).add(JSON.stringify(r));
         continue;
@@ -251,11 +294,24 @@ function meaning(records) {
       continue;
     }
     if (r.k === 'files') {
-      cur.files[r.root] = r.files;
+      cur.files[r.root] = r.files && typeof r.files === 'object' ? wholess(r.files) : r.files;
       continue;
     }
     if (r.k === 'log') {
-      cur.log.push(...r.lines.filter((l) => !machineLoad(l)));
+      for (const l of r.lines) {
+        if (machineLoad(l)) continue;
+        // A plugin's main part is attached on the first plugin:call for the project (main/plugin-bridge.js callIn ->
+        // instOf), again after the plugin was switched off and on. That call comes from a page's timer (the side
+        // panel's polls), so the step the line lands in is the timer's. Per launch, with the number of times each line
+        // came (§7.5, added in part 4 of S3).
+        if (/^\[<pid>\] плагин [\w-]+: главная часть подключена для /.test(l)) {
+          const n = (attached.get(l) || 0) + 1;
+          attached.set(l, n);
+          (timers[`${launch} (plugin main parts)`] ??= new Set()).add(`${l} #${n}`);
+          continue;
+        }
+        cur.log.push(l);
+      }
       continue;
     }
   }

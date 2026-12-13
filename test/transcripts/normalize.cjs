@@ -114,6 +114,16 @@ function contextOf(run) {
     for (const m of s.match(UUID) || []) if (!ids.has(m)) ids.set(m, `<conv${++convs}>`);
   }
 
+  // Automation numbers (plugins/automations/store.js ID_RE `a-<8 hex>`, random at creation), in the order the records
+  // name them (part 4 of S3). Only the numbers of automations the run created, the ones that name a folder under
+  // `automations` in the data folder: the texts of the app hold an example number (`a-1234abcd`, the dictionaries).
+  let autos = 0;
+  for (const r of all) {
+    const s = JSON.stringify(r);
+    for (const m of s.matchAll(/automations(?:\\\\|\/)(a-[0-9a-f]{8})(?![\w])/g))
+      if (!ids.has(m[1])) ids.set(m[1], `<auto${++autos}>`);
+  }
+
   // Git object names (sha1) in the projects' repositories, part 3 of S3: a restore point is a commit dated by main's
   // clock (plugins/git/points.js `when`, seconds since the shifted start), so its name, and every name that refers to
   // it, follows the machine's pace. Numbered in a stable order: the repositories' files by name (not the loose
@@ -220,6 +230,9 @@ function textOf(cx) {
     for (const [sid, name] of cx.sids) out = out.split(sid).join(name);
     for (const [id, name] of cx.ids) out = out.split(id).join(name);
     for (const [sha, name] of cx.shas) out = out.split(sha).join(name);
+    // The task XML's temporary file `kermach-<id>-<pid>.xml` (plugins/automations/schedule.js put): the pid follows a
+    // `-`, which the pid rule below does not take (part 4 of S3).
+    out = out.replace(/(kermach-<auto\d+>-)\d+(\.xml)/g, '$1<pid>$2');
     for (const p of cx.ports) out = out.split(`127.0.0.1:${p}`).join('127.0.0.1:<port>');
     out = out.replace(TIME, '<time>').replace(WIN_PATH, '<path>');
     // The trust hash of a Codex hook (daemon/next/infra/HookFiles.ts codexHookArgs): sha256 of the hook command, whose

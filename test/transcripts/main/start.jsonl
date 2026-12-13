@@ -7,8 +7,8 @@
 {"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":2,"cmd":"list"}}
 {"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":3,"cmd":"sleep","min":60}}
 {"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":2,"ok":true,"sessions":[]}}
-{"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":3,"ok":true,"min":60,"env":false}}
 {"k":"ipc","win":"projects","ch":"settings:look","kind":"sync","args":[],"answer":null}
+{"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":3,"ok":true,"min":60,"env":false}}
 {"k":"ipc","win":"projects","ch":"settings:dict","kind":"sync","args":[],"answer":null}
 {"k":"ipc","win":"projects","ch":"tabIcons:list","kind":"sync","args":[],"answer":[]}
 {"k":"ipc","win":"projects","ch":"projects:orcaHas","kind":"invoke","args":[],"answer":false}
@@ -19,8 +19,8 @@
 {"k":"ipc","win":"projects","ch":"history:waits","kind":"invoke","args":[false],"answer":{"counts":{}}}
 {"k":"edge","what":"worker","file":"<app>\\plugins\\history\\scan.js"}
 {"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":4,"cmd":"list"}}
-{"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":5,"cmd":"list"}}
 {"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":4,"ok":true,"sessions":[]}}
+{"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":5,"cmd":"list"}}
 {"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":5,"ok":true,"sessions":[]}}
 {"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":6,"cmd":"list"}}
 {"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":6,"ok":true,"sessions":[]}}

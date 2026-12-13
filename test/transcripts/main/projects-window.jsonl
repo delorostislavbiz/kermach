@@ -6,8 +6,8 @@
 {"k":"event","win":"projects","ch":"projects:changed","payload":null}
 {"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":2,"cmd":"list"}}
 {"k":"ipc","win":"projects","ch":"settings:look","kind":"sync","args":[],"answer":null}
-{"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":2,"ok":true,"sessions":[]}}
 {"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":3,"cmd":"sleep","min":60}}
+{"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":2,"ok":true,"sessions":[]}}
 {"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":3,"ok":true,"min":60,"env":false}}
 {"k":"ipc","win":"projects","ch":"settings:dict","kind":"sync","args":[],"answer":null}
 {"k":"ipc","win":"projects","ch":"tabIcons:list","kind":"sync","args":[],"answer":[]}
@@ -19,8 +19,8 @@
 {"k":"ipc","win":"projects","ch":"history:waits","kind":"invoke","args":[false],"answer":{"counts":{}}}
 {"k":"edge","what":"worker","file":"<app>\\plugins\\history\\scan.js"}
 {"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":4,"cmd":"list"}}
-{"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":4,"ok":true,"sessions":[]}}
 {"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":5,"cmd":"list"}}
+{"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":4,"ok":true,"sessions":[]}}
 {"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":5,"ok":true,"sessions":[]}}
 {"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":6,"cmd":"list"}}
 {"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":6,"ok":true,"sessions":[]}}
@@ -91,10 +91,10 @@
 {"k":"ipc","win":"project:<p3>","ch":"projects:rail","kind":"invoke","args":[],"answer":{"current":"<p3>","projects":[{"id":"<p1>","name":"alpha","color":"#737373","icon":"folder","openedAt":"","open":false,"waiting":0,"working":0,"tabs":0,"pinned":false,"place":0},{"id":"<p2>","name":"beta","color":"#737373","icon":"folder","openedAt":"","open":false,"waiting":0,"working":0,"tabs":0,"pinned":false,"place":1},{"id":"<p3>","name":"gamma","color":"#2E8BEA","icon":"globe","openedAt":"<time>","open":true,"waiting":0,"working":0,"tabs":0,"pinned":false,"place":2}]}}
 {"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":15,"cmd":"list"}}
 {"k":"ipc","win":"project:<p3>","ch":"apikey:get","kind":"invoke","args":[],"answer":{"mode":"","has":false,"masked":"","cmd":"","budget":5,"model":"","budgetDef":5,"models":["","haiku","sonnet","opus"],"win":true}}
-{"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":15,"ok":true,"sessions":[]}}
 {"k":"ipc","win":"project:<p3>","ch":"plugins:list","kind":"invoke","args":[],"answer":[{"id":"automations","name":"Автоматизации","url":"kermach-app://app/plugins/automations/side.js","defaultOn":true,"enabled":true},{"id":"credits","name":"Кредиты","url":"kermach-app://app/plugins/credits/window.js","defaultOn":true,"enabled":true},{"id":"files","name":"Файлы","url":"kermach-app://app/plugins/files/window.js","defaultOn":true,"enabled":true},{"id":"frame","name":"Рамка проекта","url":"kermach-app://app/plugins/frame/window.js","defaultOn":true,"enabled":true},{"id":"git","name":"Git","url":"kermach-app://app/plugins/git/window.js","defaultOn":true,"enabled":true},{"id":"history","name":"История","url":"kermach-app://app/plugins/history/window.js","defaultOn":true,"enabled":true},{"id":"limits","name":"Лимиты","url":"kermach-app://app/plugins/limits/window.js","defaultOn":true,"enabled":true},{"id":"markdown","name":"Markdown","url":"kermach-app://app/plugins/markdown/window.js","defaultOn":true,"enabled":true},{"id":"prompts","name":"Промпты","url":"kermach-app://app/plugins/prompts/window.js","defaultOn":true,"enabled":true},{"id":"roadmap","name":"Роадмап","url":"kermach-app://app/plugins/roadmap/window.js","defaultOn":true,"enabled":true},{"id":"stream","name":"Сцена стрима","url":"kermach-app://app/plugins/stream/window.js","defaultOn":false,"enabled":false},{"id":"tasks","name":"Дела","url":"kermach-app://app/plugins/tasks/side.js","defaultOn":true,"enabled":true},{"id":"themes","name":"Темы","url":"kermach-app://app/plugins/themes/window.js","defaultOn":false,"enabled":false},{"id":"translate","name":"Перевод программы","url":"kermach-app://app/plugins/translate/window.js","defaultOn":true,"langs":{"uk":"Українська","en":"English","de":"Deutsch"},"enabled":true}]}
 {"k":"ipc","win":"project:<p3>","ch":"settings:get","kind":"invoke","args":[],"answer":{"uiZoom":100,"termFont":17,"mdShift":0,"sound":true,"notify":true,"copySelect":true,"sleepMin":60,"theme":"","ui":"termius","appearance":"system","lang":"","projectsBase":"","inboxDir":"","plugins":{},"pluginMain":{},"agents":{},"pluginSettings":{},"layoutPresets":[]}}
 {"k":"ipc","win":"project:<p3>","ch":"agents:list","kind":"invoke","args":[],"answer":[{"id":"claude","title":"Claude","found":true,"file":"<tmp>\\bin\\claude.cmd","enabled":true,"builtin":true,"pics":true},{"id":"codex","title":"Codex","found":true,"file":"<tmp>\\bin\\codex.cmd","enabled":true,"builtin":true,"pics":true},{"id":"gemini","title":"Gemini","found":false,"file":"","enabled":false,"builtin":false,"pics":false},{"id":"antigravity","title":"Antigravity","found":false,"file":"","enabled":false,"builtin":false,"pics":false},{"id":"amp","title":"Amp","found":false,"file":"","enabled":false,"builtin":false,"pics":false},{"id":"opencode","title":"OpenCode","found":false,"file":"","enabled":false,"builtin":false,"pics":false},{"id":"opencode2","title":"OpenCode 2","found":false,"file":"","enabled":false,"builtin":false,"pics":false},{"id":"mimo-code","title":"MiMo Code","found":false,"file":"","enabled":false,"builtin":false,"pics":false},{"id":"cursor","title":"Cursor","found":false,"file":"","enabled":false,"builtin":false,"pics":false},{"id":"pi","title":"Pi","found":false,"file":"","enabled":false,"builtin":false,"pics":false},{"id":"omp","title":"OMP","found":false,"file":"","enabled":false,"builtin":false,"pics":false},{"id":"prime-agent","title":"Prime Agent","found":false,"file":"","enabled":false,"builtin":false,"pics":false},{"id":"droid","title":"Droid","found":false,"file":"","enabled":false,"builtin":false,"pics":false},{"id":"command-code","title":"Command Code","found":false,"file":"","enabled":false,"builtin":false,"pics":false},{"id":"grok","title":"Grok","found":false,"file":"","enabled":false,"builtin":false,"pics":true},{"id":"copilot","title":"GitHub Copilot","found":false,"file":"","enabled":false,"builtin":false,"pics":false},{"id":"hermes","title":"Hermes","found":false,"file":"","enabled":false,"builtin":false,"pics":false},{"id":"devin","title":"Devin","found":false,"file":"","enabled":false,"builtin":false,"pics":false},{"id":"kimi","title":"Kimi","found":false,"file":"","enabled":false,"builtin":false,"pics":false},{"id":"muse","title":"Muse","found":false,"file":"","enabled":false,"builtin":false,"pics":false},{"id":"zcode","title":"ZCode","found":false,"file":"","enabled":false,"builtin":false,"pics":false}]}
+{"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":15,"ok":true,"sessions":[]}}
 {"k":"ipc","win":"project:<p3>","ch":"browser:list","kind":"invoke","args":[],"answer":{"partition":"persist:browser-<p3>","tabs":[]}}
 {"k":"ipc","win":"project:<p3>","ch":"browser:views","kind":"invoke","args":[],"answer":{"mobile":{"width":390,"height":844},"tablet":{"width":820,"height":1180},"custom":[]}}
 {"k":"ipc","win":"project:<p3>","ch":"settings:get","kind":"invoke","args":[],"answer":{"uiZoom":100,"termFont":17,"mdShift":0,"sound":true,"notify":true,"copySelect":true,"sleepMin":60,"theme":"","ui":"termius","appearance":"system","lang":"","projectsBase":"","inboxDir":"","plugins":{},"pluginMain":{},"agents":{},"pluginSettings":{},"layoutPresets":[]}}
@@ -142,24 +142,24 @@
 {"k":"ipc","win":"project:<p3>","ch":"term:log","kind":"send","args":["плагин translate: загружен"]}
 {"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":16,"cmd":"list"}}
 {"k":"edge","what":"execFile","file":"<path>","args":["--no-optional-locks","-C","<project3>","status","--porcelain=v1","-z","-b","-uall"],"double":false,"thread":true}
+{"k":"event","win":"project:<p3>","ch":"projects:railChanged","payload":null}
 {"k":"ipc","win":"project:<p3>","ch":"term:list","kind":"invoke","args":[{"open":true,"cols":69,"rows":20}],"answer":{"sessions":[]}}
+{"k":"ipc","win":"project:<p3>","ch":"projects:rail","kind":"invoke","args":[],"answer":{"current":"<p3>","projects":[{"id":"<p1>","name":"alpha","color":"#737373","icon":"folder","openedAt":"","open":false,"waiting":0,"working":0,"tabs":0,"pinned":false,"place":0},{"id":"<p2>","name":"beta","color":"#737373","icon":"folder","openedAt":"","open":false,"waiting":0,"working":0,"tabs":0,"pinned":false,"place":1},{"id":"<p3>","name":"gamma","color":"#2E8BEA","icon":"globe","openedAt":"<time>","open":true,"waiting":0,"working":0,"tabs":0,"pinned":false,"place":2}]}}
 {"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":17,"cmd":"list"}}
 {"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":16,"ok":true,"sessions":[]}}
 {"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":18,"cmd":"list"}}
+{"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":19,"cmd":"list"}}
 {"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":17,"ok":true,"sessions":[]}}
 {"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":18,"ok":true,"sessions":[]}}
-{"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":19,"cmd":"list"}}
-{"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":20,"cmd":"list"}}
 {"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":19,"ok":true,"sessions":[]}}
+{"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":20,"cmd":"list"}}
+{"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":21,"cmd":"list"}}
 {"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":20,"ok":true,"sessions":[]}}
+{"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":21,"ok":true,"sessions":[]}}
 {"k":"ipc","win":"project:<p3>","ch":"app:autostart","kind":"invoke","args":[],"answer":""}
 {"k":"edge","what":"execFile","file":"<path>","args":["--no-optional-locks","-c","core.quotepath=false","-C","<project3>","rev-parse","--show-toplevel"],"double":false,"thread":true}
 {"k":"ipc","win":"project:<p3>","ch":"plugin:call","kind":"invoke","args":["roadmap","mainGet",[]],"answer":{"sid":""}}
 {"k":"ipc","win":"project:<p3>","ch":"plugin:call","kind":"invoke","args":["roadmap","companions",[]],"answer":{"list":[]}}
-{"k":"event","win":"project:<p3>","ch":"projects:railChanged","payload":null}
-{"k":"ipc","win":"project:<p3>","ch":"projects:rail","kind":"invoke","args":[],"answer":{"current":"<p3>","projects":[{"id":"<p1>","name":"alpha","color":"#737373","icon":"folder","openedAt":"","open":false,"waiting":0,"working":0,"tabs":0,"pinned":false,"place":0},{"id":"<p2>","name":"beta","color":"#737373","icon":"folder","openedAt":"","open":false,"waiting":0,"working":0,"tabs":0,"pinned":false,"place":1},{"id":"<p3>","name":"gamma","color":"#2E8BEA","icon":"globe","openedAt":"<time>","open":true,"waiting":0,"working":0,"tabs":0,"pinned":false,"place":2}]}}
-{"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":21,"cmd":"list"}}
-{"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":21,"ok":true,"sessions":[]}}
 {"k":"ipc","win":"project:<p3>","ch":"plugin:call","kind":"invoke","args":["roadmap","sync",[]],"answer":{}}
 {"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":22,"cmd":"list"}}
 {"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":22,"ok":true,"sessions":[]}}
@@ -183,9 +183,9 @@
 {"k":"ipc","win":"projects","ch":"projects:list","kind":"invoke","args":[],"answer":{"groups":[{"id":"<g1>","name":"first"}],"projects":[{"id":"<p1>","name":"alpha","path":"<project1>","color":"#737373","icon":"folder","group":null},{"id":"<p2>","name":"beta","path":"<project2>","color":"#737373","icon":"folder","group":null},{"id":"<p3>","name":"gamma","path":"<project3>","color":"#2E8BEA","icon":"globe","group":null,"openedAt":"<time>"}],"counts":{},"agents":{},"kinds":{},"states":{},"collapsed":[],"mode":"list","section":"all","bg":{}}}
 {"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":25,"cmd":"list"}}
 {"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":26,"cmd":"list"}}
+{"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":27,"cmd":"list"}}
 {"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":25,"ok":true,"sessions":[]}}
 {"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":26,"ok":true,"sessions":[]}}
-{"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":27,"cmd":"list"}}
 {"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":27,"ok":true,"sessions":[]}}
 {"k":"ipc","win":"projects","ch":"projects:groupAdd","kind":"invoke","args":["second",null],"answer":{"group":{"id":"<g2>","name":"second"}}}
 {"k":"event","win":"projects","ch":"projects:changed","payload":null}
@@ -269,9 +269,9 @@
 {"k":"ipc","win":"projects","ch":"projects:list","kind":"invoke","args":[],"answer":{"groups":[{"id":"<g1>","name":"first-renamed"},{"id":"<g2>","name":"second"}],"projects":[{"id":"<p1>","name":"alpha","path":"<project1>","color":"#737373","icon":"folder","group":null},{"id":"<p2>","name":"beta","path":"<project2>","color":"#737373","icon":"folder","group":"<g1>"},{"id":"<p3>","name":"gamma","path":"<project3>","color":"#2E8BEA","icon":"globe","group":null,"openedAt":"<time>"}],"counts":{},"agents":{},"kinds":{},"states":{},"collapsed":[],"mode":"list","section":"all","bg":{}}}
 {"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":40,"cmd":"list"}}
 {"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":41,"cmd":"list"}}
+{"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":42,"cmd":"list"}}
 {"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":40,"ok":true,"sessions":[]}}
 {"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":41,"ok":true,"sessions":[]}}
-{"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":42,"cmd":"list"}}
 {"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":42,"ok":true,"sessions":[]}}
 {"k":"ipc","win":"projects","ch":"history:waits","kind":"invoke","args":[true],"answer":{"counts":{}}}
 {"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":43,"cmd":"list"}}
@@ -374,6 +374,7 @@
 {"k":"ipc","win":"project:<p4>","ch":"browser:shared","kind":"invoke","args":[],"answer":{"on":false,"partition":"persist:browser-<p4>"}}
 {"k":"ipc","win":"project:<p4>","ch":"term:log","kind":"send","args":["плагин browser: включён"]}
 {"k":"ipc","win":"project:<p4>","ch":"agents:named","kind":"invoke","args":[],"answer":[]}
+{"k":"ipc","win":"projects","ch":"projects:list","kind":"invoke","args":[],"answer":{"groups":[{"id":"<g2>","name":"second"}],"projects":[{"id":"<p1>","name":"alpha","path":"<project1>","color":"#737373","icon":"folder","group":null},{"id":"<p2>","name":"beta","path":"<project2>","color":"#737373","icon":"folder","group":null},{"id":"<p3>","name":"gamma","path":"<project3>","color":"#2E8BEA","icon":"globe","group":null,"openedAt":"<time>"},{"id":"<p4>","name":"alpha — копия","path":"<project1>-копии\\alpha-1127-1200","color":"#737373","icon":"folder","group":null,"openedAt":"<time>"}],"counts":{},"agents":{},"kinds":{},"states":{},"collapsed":[],"mode":"list","section":"all","bg":{}}}
 {"k":"ipc","win":"project:<p4>","ch":"auto:summary","kind":"invoke","args":["<project1>-копии\\alpha-1127-1200"],"answer":{"n":0,"unseen":false,"foreign":false}}
 {"k":"ipc","win":"project:<p4>","ch":"term:log","kind":"send","args":["плагин automations: включён"]}
 {"k":"ipc","win":"project:<p4>","ch":"term:log","kind":"send","args":["плагин automations: загружен"]}
@@ -385,6 +386,7 @@
 {"k":"ipc","win":"project:<p4>","ch":"term:log","kind":"send","args":["плагин files: загружен"]}
 {"k":"ipc","win":"project:<p4>","ch":"term:log","kind":"send","args":["плагин frame: включён"]}
 {"k":"ipc","win":"project:<p4>","ch":"term:log","kind":"send","args":["плагин frame: загружен"]}
+{"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":50,"cmd":"list"}}
 {"k":"ipc","win":"project:<p4>","ch":"plugin:call","kind":"invoke","args":["git","status",[{"force":false}]],"answer":{"repo":true,"branch":"kermach/alpha-1127-1200","detached":false,"upstream":"","ahead":0,"behind":0,"files":[],"total":0}}
 {"k":"edge","what":"worker","file":"<app>\\main\\exec-worker.js"}
 {"k":"ipc","win":"project:<p4>","ch":"plugin:call","kind":"invoke","args":["git","multiRuns",[]],"answer":{"runs":[]}}
@@ -401,6 +403,8 @@
 {"k":"ipc","win":"project:<p4>","ch":"term:log","kind":"send","args":["плагин markdown: загружен"]}
 {"k":"ipc","win":"project:<p4>","ch":"term:log","kind":"send","args":["плагин prompts: включён"]}
 {"k":"ipc","win":"project:<p4>","ch":"term:log","kind":"send","args":["плагин prompts: загружен"]}
+{"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":51,"cmd":"list"}}
+{"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":50,"ok":true,"sessions":[]}}
 {"k":"ipc","win":"project:<p4>","ch":"plugin:call","kind":"invoke","args":["roadmap","lists",[]],"answer":{"AGENTS":["claude","codex"],"MODELS":{"claude":["fable","opus","sonnet","haiku"],"codex":["gpt-5.6-sol","gpt-5.6-terra","gpt-5.6-luna","gpt-5.5","gpt-5.2-codex"],"grok":["grok-4.7","grok-4.7-build-fast","grok-4.6","grok-4.5"],"gemini":["gemini-3-pro-preview","gemini-3-flash-preview","gemini-2.5-pro","gemini-2.5-flash"],"cursor":["auto","gpt-5.3-codex","claude-opus-4-8"],"antigravity":[],"omp":[]},"EFFORT":{"минимальное":{"flag":"minimal","key":"minimal"},"низкое":{"flag":"low","key":"low"},"среднее":{"flag":"medium","key":"mid"},"высокое":{"flag":"high","key":"high"},"очень высокое":{"flag":"xhigh","key":"xhigh"},"максимальное":{"flag":"max","key":"max"}},"EFFORTS":{"claude":["низкое","среднее","высокое","очень высокое","максимальное"],"codex":["низкое","среднее","высокое","очень высокое"],"grok":["низкое","среднее","высокое","очень высокое"],"antigravity":["низкое","среднее","высокое"]},"TUNE":{"claude":{"model":true,"effort":true},"codex":{"model":true,"effort":true},"grok":{"model":true,"effort":true},"gemini":{"model":true,"effort":false},"antigravity":{"model":true,"effort":true},"cursor":{"model":true,"effort":false},"omp":{"model":true,"effort":false}},"READY":[{"id":"claude","title":"Claude","prompt":true},{"id":"codex","title":"Codex","prompt":true}]}}
 {"k":"ipc","win":"project:<p4>","ch":"plugin:call","kind":"invoke","args":["roadmap","state",[]],"answer":{"open":false,"hideDone":false,"maxRuns":3,"bg":false,"mainAgent":"claude","mainAskMin":10,"mainAskChoices":[1,2,3,5,10,15,20,30,60]}}
 {"k":"ipc","win":"project:<p4>","ch":"term:log","kind":"send","args":["плагин roadmap: включён"]}
@@ -411,16 +415,12 @@
 {"k":"ipc","win":"project:<p4>","ch":"term:log","kind":"send","args":["плагин tasks: загружен"]}
 {"k":"ipc","win":"project:<p4>","ch":"term:log","kind":"send","args":["плагин themes: загружен"]}
 {"k":"ipc","win":"project:<p4>","ch":"term:log","kind":"send","args":["плагин translate: загружен"]}
-{"k":"ipc","win":"projects","ch":"projects:list","kind":"invoke","args":[],"answer":{"groups":[{"id":"<g2>","name":"second"}],"projects":[{"id":"<p1>","name":"alpha","path":"<project1>","color":"#737373","icon":"folder","group":null},{"id":"<p2>","name":"beta","path":"<project2>","color":"#737373","icon":"folder","group":null},{"id":"<p3>","name":"gamma","path":"<project3>","color":"#2E8BEA","icon":"globe","group":null,"openedAt":"<time>"},{"id":"<p4>","name":"alpha — копия","path":"<project1>-копии\\alpha-1127-1200","color":"#737373","icon":"folder","group":null,"openedAt":"<time>"}],"counts":{},"agents":{},"kinds":{},"states":{},"collapsed":[],"mode":"list","section":"all","bg":{}}}
-{"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":50,"cmd":"list"}}
-{"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":51,"cmd":"list"}}
 {"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":52,"cmd":"list"}}
-{"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":50,"ok":true,"sessions":[]}}
-{"k":"edge","what":"execFile","file":"<path>","args":["--no-optional-locks","-C","<project1>-копии\\alpha-1127-1200","status","--porcelain=v1","-z","-b","-uall"],"double":false,"thread":true}
 {"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":53,"cmd":"list"}}
 {"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":51,"ok":true,"sessions":[]}}
 {"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":52,"ok":true,"sessions":[]}}
 {"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":53,"ok":true,"sessions":[]}}
+{"k":"edge","what":"execFile","file":"<path>","args":["--no-optional-locks","-C","<project1>-копии\\alpha-1127-1200","status","--porcelain=v1","-z","-b","-uall"],"double":false,"thread":true}
 {"k":"ipc","win":"project:<p4>","ch":"term:list","kind":"invoke","args":[{"open":true,"cols":69,"rows":20}],"answer":{"sessions":[]}}
 {"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":54,"cmd":"list"}}
 {"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":54,"ok":true,"sessions":[]}}
@@ -505,8 +505,8 @@
 {"k":"edge","what":"execFile","file":"<path>","args":["--no-optional-locks","-C","<project2>","update-ref","refs/kermach/points/00000001","<sha2>",""],"double":false,"thread":true}
 {"k":"event","win":"projects","ch":"projects:changed","payload":null}
 {"k":"ipc","win":"projects","ch":"projects:list","kind":"invoke","args":[],"answer":{"groups":[{"id":"<g2>","name":"second"}],"projects":[{"id":"<p1>","name":"alpha","path":"<project1>","color":"#737373","icon":"folder","group":null},{"id":"<p2>","name":"beta","path":"<project2>","color":"#737373","icon":"folder","group":null},{"id":"<p3>","name":"gamma","path":"<project3>","color":"#2E8BEA","icon":"globe","group":null,"openedAt":"<time>"}],"counts":{},"agents":{},"kinds":{},"states":{},"collapsed":[],"mode":"list","section":"all","bg":{}}}
-{"k":"ipc","win":"projects","ch":"projects:list","kind":"invoke","args":[],"answer":{"groups":[{"id":"<g2>","name":"second"}],"projects":[{"id":"<p1>","name":"alpha","path":"<project1>","color":"#737373","icon":"folder","group":null},{"id":"<p2>","name":"beta","path":"<project2>","color":"#737373","icon":"folder","group":null},{"id":"<p3>","name":"gamma","path":"<project3>","color":"#2E8BEA","icon":"globe","group":null,"openedAt":"<time>"}],"counts":{},"agents":{},"kinds":{},"states":{},"collapsed":[],"mode":"list","section":"all","bg":{}}}
 {"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":65,"cmd":"list"}}
+{"k":"ipc","win":"projects","ch":"projects:list","kind":"invoke","args":[],"answer":{"groups":[{"id":"<g2>","name":"second"}],"projects":[{"id":"<p1>","name":"alpha","path":"<project1>","color":"#737373","icon":"folder","group":null},{"id":"<p2>","name":"beta","path":"<project2>","color":"#737373","icon":"folder","group":null},{"id":"<p3>","name":"gamma","path":"<project3>","color":"#2E8BEA","icon":"globe","group":null,"openedAt":"<time>"}],"counts":{},"agents":{},"kinds":{},"states":{},"collapsed":[],"mode":"list","section":"all","bg":{}}}
 {"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":66,"cmd":"list"}}
 {"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":65,"ok":true,"sessions":[]}}
 {"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":66,"ok":true,"sessions":[]}}
