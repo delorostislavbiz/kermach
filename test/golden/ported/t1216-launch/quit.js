@@ -26,7 +26,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const waitFor = async (fn, ms) => { const t0 = Date.now(); for (;;) { try { if (await fn()) return true; } catch {} if (Date.now() - t0 > ms) return false; await sleep(100); } };
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 const read = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
-const notes = () => read(PIDS).split(/\r?\n/).filter(Boolean).map((l) => { const m = /^(\d+) (\d+) (.*)$/.exec(l); return m && { t: +m[1], pid: +m[2], msg: m[3] }; }).filter(Boolean);
+// i: the place of the note in the file. Each program appends its notes synchronously (appendFileSync in launch.js), so the order of one
+// program's notes in the file is the order of its events; two notes of one millisecond have the same t.
+const notes = () => read(PIDS).split(/\r?\n/).filter(Boolean).map((l, i) => { const m = /^(\d+) (\d+) (.*)$/.exec(l); return m && { i, t: +m[1], pid: +m[2], msg: m[3] }; }).filter(Boolean);
 const pids = () => [...new Set(notes().map((n) => n.pid))];
 const T0 = Date.now();
 // A pid from the file may already belong to a foreign process: Windows reuses the pid of an exited process within seconds (d590).
@@ -96,7 +98,9 @@ async function run() {
   ok(aLog.some((l) => /второй запуск во время выхода: отложен/.test(l)), 'main.log A: «второй запуск во время выхода: отложен»');
   ok(aLog.some((l) => /запускаю программу заново после выхода/.test(l)), 'main.log A: «запускаю программу заново после выхода»');
   const closed = notes().find((n) => n.pid === a.pid && n.msg === 'закрываю окно «Проекты»');
-  const aWins = closed ? notes().filter((n) => n.pid === a.pid && n.t >= closed.t && /^окно: /.test(n.msg)) : [];
+  // After the close by the order of A's notes, not by their time: A's own window loads and is closed within one millisecond at times,
+  // and `t >= closed.t` took that window for a new one (1 red of 26 runs, 13.12).
+  const aWins = closed ? notes().filter((n) => n.pid === a.pid && n.i > closed.i && /^окно: /.test(n.msg)) : [];
   ok(!!closed && aWins.length === 0, `A после закрытия окна новых окон не открывал${aWins.length ? `: ${aWins.map((n) => n.msg.slice(6)).join(', ')} — окно открылось и пропало вместе с A` : ''}`);
   lines.push('  main.log:', ...read(LOG).split(/\r?\n/).filter((l) => /второй запуск|отложен|заново|quit|окно/.test(l)).map((l) => '    ' + l));
   lines.push('  pids.txt:', ...read(PIDS).split(/\r?\n/).filter(Boolean).map((l) => '    ' + l));
