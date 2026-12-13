@@ -92,6 +92,11 @@ Two things found on the way, kept as they were:
   after a break would wait for it for ever.
 - The link is made under `runSync`; its later fibers are started by the runtime's `runFork`, not by a context
   captured under `runSync` (which carries the scheduler of that one run).
+- The app quits while the start waits: the runtime's second phase interrupts it. `start()` then settles without a
+  rejection and writes no line, as the old `ensureLogged` did (it never rejected, and died with the process). Test 7c.
+- A poll loop that a new client detached during its connect finishes that connect and ends, as a running timer
+  callback of the old poll did after `clearTimeout`. Each loop has a number, and only the owner clears the handle,
+  so after the next break one loop polls. Test 5c.
 
 **Decision 13: `daemon/client.js` and `daemon/protocol.js` stay unchanged**, not generated from the TypeScript.
 Why: a generated `daemon/<name>.js` needs `vp pack` to emit into `daemon/` at that name, which §11 leaves to an S9
