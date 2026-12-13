@@ -5,6 +5,8 @@
 'use strict';
 const path = require('path');
 
+/** A loose object of a git repository: `.git/objects/xx/<38 hex>`. */
+const GIT_OBJECT = /(^|\/)\.git\/objects\/([0-9a-f]{2})\/([0-9a-f]{38})$/;
 const TIME = /\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z/g;
 // Any absolute Windows path, with either slash (test/golden/transcript.ts:90).
 const WIN_PATH = /(?<![A-Za-z])[A-Za-z]:[\\/][^"'\n\r<>|*?]*/g;
@@ -86,7 +88,13 @@ function contextOf(run) {
   const seeProject = (v) => {
     if (!v || typeof v !== 'object') return;
     if (typeof v.id === 'string' && typeof v.path === 'string' && /^[A-Za-z]:/.test(v.path)) {
-      const i = projectIndex.get(low(v.path));
+      // A project the run made itself (a copy, part 3 of S3) is numbered after the fixture's: its id is derived
+      // from its path, which is under the run folder.
+      let i = projectIndex.get(low(v.path));
+      if (!i && !ids.has(v.id) && /^[0-9a-f]{12}$/.test(v.id)) {
+        i = projectIndex.size + 1;
+        projectIndex.set(low(v.path), i);
+      }
       if (i && !ids.has(v.id)) ids.set(v.id, `<p${i}>`);
     }
     if (Array.isArray(v.groups))
@@ -97,9 +105,53 @@ function contextOf(run) {
   };
   all.forEach(seeProject);
 
+  // Conversation numbers: random UUIDs the app makes for a Claude tab (`--session-id`, meta.claudeSessionId) and
+  // the like, in the order the records name them. Part 3 of S3.
+  const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+  let convs = 0;
+  for (const r of all) {
+    const s = JSON.stringify(r);
+    for (const m of s.match(UUID) || []) if (!ids.has(m)) ids.set(m, `<conv${++convs}>`);
+  }
+
+  // Git object names (sha1) in the projects' repositories, part 3 of S3: a restore point is a commit dated by main's
+  // clock (plugins/git/points.js `when`, seconds since the shifted start), so its name, and every name that refers to
+  // it, follows the machine's pace. Numbered in a stable order: the repositories' files by name (not the loose
+  // objects, whose order is their names'), then the other records; the zero name of a new ref stays.
+  const SHA = /(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])/g;
+  /** @type {Map<string, string>} */
+  const shas = new Map();
+  const seeSha = (s) => {
+    for (const m of String(s).match(SHA) || [])
+      if (!/^0+$/.test(m) && !shas.has(m)) shas.set(m, `<sha${shas.size + 1}>`);
+  };
+  for (const r of all)
+    if (r.k === 'files' && r.files)
+      for (const k of Object.keys(r.files).sort())
+        if (/(^|\/)\.git\//.test(k) && !GIT_OBJECT.test(k)) seeSha(JSON.stringify(r.files[k]));
+  for (const r of all) if (r.k !== 'files') seeSha(JSON.stringify(r));
+
   // Secrets: the daemon key; the browser command's key (data\browser-cli.key, KERMACH_BROWSER_AUTH of a tab).
   const secrets = new Set();
   if (run.daemonKey) secrets.add(run.daemonKey);
+  // A session's fixture API key (sessions/settings.cjs KEY), and the DPAPI blobs main writes for a key or a token
+  // (api-key.json, telegram.json: random per encryption, §7.5).
+  try {
+    const s = require(`./sessions/${run.name}.cjs`);
+    if (s && typeof s.KEY === 'string') secrets.add(s.KEY);
+  } catch {
+    // a run without a session file of its own
+  }
+  const seeEnc = (v) => {
+    if (!v || typeof v !== 'object') return;
+    for (const [k, x] of Object.entries(v)) {
+      if (typeof x === 'string' && /^enc$/i.test(k) && x.length >= 16) secrets.add(x);
+      else seeEnc(x);
+    }
+  };
+  for (const r of all)
+    if (r.k === 'files' && r.files)
+      for (const f of ['api-key.json', 'telegram.json']) if (r.files[f]) seeEnc(r.files[f]);
   for (const r of all) {
     if (r.k === 'daemon' && r.dir === 'c2d' && r.msg && typeof r.msg.key === 'string') secrets.add(r.msg.key);
     if (r.k === 'daemon' && r.dir === 'c2d' && r.msg && r.msg.env && typeof r.msg.env.KERMACH_BROWSER_AUTH === 'string')
@@ -132,6 +184,7 @@ function contextOf(run) {
     pids,
     sids,
     ids,
+    shas,
     secrets: [...secrets].filter(Boolean),
     ports: [...ports],
     pipes,
@@ -163,6 +216,7 @@ function textOf(cx) {
     for (const [from, name] of cx.named) out = out.replace(new RegExp(escRe(from), 'gi'), name);
     for (const [sid, name] of cx.sids) out = out.split(sid).join(name);
     for (const [id, name] of cx.ids) out = out.split(id).join(name);
+    for (const [sha, name] of cx.shas) out = out.split(sha).join(name);
     for (const p of cx.ports) out = out.split(`127.0.0.1:${p}`).join('127.0.0.1:<port>');
     out = out.replace(TIME, '<time>').replace(WIN_PATH, '<path>');
     // The trust hash of a Codex hook (daemon/next/infra/HookFiles.ts codexHookArgs): sha256 of the hook command, whose
@@ -224,6 +278,25 @@ function normalize(run) {
           if (/\.sqlite-(wal|shm|journal)$/.test(name)) continue;
           if (name.endsWith('.sqlite')) {
             files[text(name)] = '<sqlite>';
+            continue;
+          }
+          // A git repository in a project (part 3 of S3): Git's own templates (hooks/*.sample, description,
+          // info/exclude) are the installed Git's, left out; the index is a cache of the working tree's file times and
+          // inodes; an object is kept by its name (its content hash), its bytes are zlib's of that Git.
+          if (/(^|\/)\.git\/(hooks\/|description$|info\/exclude$)/.test(name)) continue;
+          if (/(^|\/)\.git\/(worktrees\/[^/]+\/)?index$/.test(name)) {
+            files[text(name)] = '<git index>';
+            continue;
+          }
+          const obj = GIT_OBJECT.exec(name);
+          if (obj) {
+            const sha = cx.shas.get(obj[2] + obj[3]);
+            files[sha ? text(name.replace(GIT_OBJECT, `$1.git/objects/${sha}`)) : text(name)] = '<git object>';
+            continue;
+          }
+          // A reflog line's time (`<email> <unix seconds> +0000`): a restore point's commit time is main's clock.
+          if (/(^|\/)\.git\/(worktrees\/[^/]+\/)?logs\//.test(name) && Array.isArray(value)) {
+            files[text(name)] = value.map((l) => text(l).replace(/(> )\d{9,11}( [+-]\d{4}\t)/, '$1<time>$2'));
             continue;
           }
           // A project's window icon (main/project-window.js win:icon writes the page's raster here): its bytes are

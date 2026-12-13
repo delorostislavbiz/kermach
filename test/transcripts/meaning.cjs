@@ -22,6 +22,8 @@ const MACHINE_LOAD = [
   /^(\[[^\]]*\] )?подвисание главного потока: /,
   /^(\[[^\]]*\] )?пауза \S+ мс, /,
   /^(\[[^\]]*\] )?ловушка зависания: главный поток не отвечал /,
+  // A wrapped synchronous call that took longer than its threshold (main/hang-watch.js:189 syncLog), part 3 of S3.
+  /^(\[[^\]]*\] )?синхронный вызов <ms>: /,
   // A page's own measure (renderer/terminal.js:389): the tab switch is logged only when it took more than SLOW 300 ms.
   /^(\[[^\]]*\] )?(\[окно\] )?переключение вкладки: /,
 ];
@@ -63,6 +65,23 @@ const timerCall = (r) =>
     Array.isArray(r.args) &&
     ['git status', 'limits get', 'tasks summary'].includes(`${r.args[0]} ${r.args[1]}`)) ||
     (r.ch === 'tasks:summary' && r.win === 'projects'));
+
+/**
+ * The git a list of a project's copies runs (main/worktree.js copies: `worktree list --porcelain`, then per copy
+ * `rev-list --count HEAD..kermach/…` and `status --porcelain`). Main calls it on its own 1 s timer while the Projects
+ * window is open (main/projects-window.js:627 syncCopies, when .git\worktrees changed), and the git plugin from its
+ * tick (plugins/git/multi.js:107): where these land among the other git of a step is the timer's. Per launch as a set,
+ * like the page timers (§7.5, added in part 3 of S3).
+ */
+const copiesEdge = (r) => {
+  if (r.k !== 'edge' || r.what !== 'execFile' || !Array.isArray(r.args)) return false;
+  const a = r.args.map(String);
+  return (
+    (a.length === 3 && a[0] === 'worktree' && a[1] === 'list' && a[2] === '--porcelain') ||
+    (a.length === 3 && a[0] === 'rev-list' && a[1] === '--count' && a[2].startsWith('HEAD..kermach/')) ||
+    (a.length === 2 && a[0] === 'status' && a[1] === '--porcelain')
+  );
+};
 
 /** The channel of a record; a plugin's method behind `plugin:call` counts as its own channel. */
 const channelOf = (r) =>
@@ -222,6 +241,10 @@ function meaning(records) {
         // lags `exit` by that much without any descendant. Left out (§7.5, added in S3).
         if (Array.isArray(r.args) && r.args.some((a) => /Get-CimInstance Win32_Process/.test(String(a)))) continue;
         (timers[`${launch} (worker threads)`] ??= new Set()).add(JSON.stringify(r));
+        continue;
+      }
+      if (copiesEdge(r)) {
+        (timers[`${launch} (copies list)`] ??= new Set()).add(JSON.stringify(r));
         continue;
       }
       cur.edges.push(r);
