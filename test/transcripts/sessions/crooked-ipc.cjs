@@ -192,11 +192,13 @@ module.exports = {
           },
         },
         {
-          name: 'quit',
+          // The crooked win:close from a page sender.allowed accepts (the foreign one was refused in the sweep): the
+          // window closes, and with it the app.
+          name: 'win-close',
           ends: true,
           run: async (h) => {
             const w = await projectsWin(h);
-            await h.click(w, '#close');
+            await h.js(w, `window.rawIpc.send('win:close', [7]), true`);
           },
         },
       ],

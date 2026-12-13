@@ -633,7 +633,13 @@ function pageName(wc, url0) {
         queueMicrotask(() => {
           if (sync && mine.answer === undefined && e.returnValue !== undefined) mine.answer = clone(e.returnValue);
           if (sync && mine.answer === undefined) diag(`sync ${ch}: no answer seen`);
-          write(mine);
+          // An async listener (main/terminals.js:2343 term:seen) rejects instead of throwing: the record waits for its
+          // promise, at most 2 s, so a rejection is its `threw` too (part 3 of S3).
+          if (mine.pending) {
+            const p = mine.pending;
+            delete mine.pending;
+            void Promise.race([p, new Promise((r) => setTimeout(r, 2000))]).then(() => write(mine));
+          } else write(mine);
         });
       }
       // The `returnValue` of a sendSync event is taken by Electron's native side as it is assigned: a JS accessor or
@@ -654,7 +660,15 @@ function pageName(wc, url0) {
             })
           : e;
       try {
-        return fn.call(this, ev, ...args);
+        const out = fn.call(this, ev, ...args);
+        if (out && typeof out.then === 'function')
+          r.pending = out.then(
+            () => undefined,
+            (err) => {
+              r.threw = text(err);
+            },
+          );
+        return out;
       } catch (err) {
         // A send or sync listener that throws: in the app it is an uncaught exception of main, and Electron's
         // default handler shows its error box and goes on (the app has no handler of its own). Here the throw is the
