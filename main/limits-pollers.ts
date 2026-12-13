@@ -52,7 +52,18 @@ export const limitsPoller = (o: {
   Effect.scoped(
     Effect.gen(function* () {
       yield* Effect.sleep(o.delayMs);
-      yield* Effect.acquireRelease(Effect.sync(o.start), (p) =>
+      // A start that throws leaves one line and ends the poller: nothing was started, so nothing is stopped at the exit.
+      // (1.1.1 threw from its timer into Electron's uncaught handler; a fiber would die without a word.)
+      const started = yield* Effect.sync((): Poll | null => {
+        try {
+          return o.start();
+        } catch (err) {
+          o.log(`${o.what}: опрос не запущен: ${String(err)}`);
+          return null;
+        }
+      });
+      if (!started) return;
+      yield* Effect.acquireRelease(Effect.succeed(started), (p) =>
         Effect.promise(() => stopWithin(p, o.what, o.log, o.stopMs ?? STOP_MS)),
       );
       return yield* Effect.never;
