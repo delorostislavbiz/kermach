@@ -1,13 +1,19 @@
-// Typecheck (plan 1.4). daemon/ must be clean; main/ and bin/ are a recorded baseline for now.
+// Typecheck (plan 1.4; the ratchet of plan-migration-04 S0). A strict project must have 0 errors. A baseline project
+// (main/, bin/ until Migration 04 converts them) may not have more errors than its ceiling in scripts/typecheck-baseline.json:
+// more fails; fewer is green and asks for the ceiling to be lowered (`--update` writes the new counts). A project whose
+// ceiling reaches 0 is moved to strict by hand, so a folder at 0 stays at 0.
 // tsc follows require() into other folders and reports their errors too, so results are counted by path:
 // a project fails only on errors inside its own folder.
-// Usage: node scripts/typecheck.cjs [--all]   (--all prints every error line)
+// Usage: node scripts/typecheck.cjs [--all] [--update]   (--all prints every error line)
 'use strict';
+const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
 
 const root = path.join(__dirname, '..');
 const tsc = path.join(root, 'node_modules', 'typescript', 'bin', 'tsc');
+const BASELINE = path.join(__dirname, 'typecheck-baseline.json');
+const ceilings = JSON.parse(fs.readFileSync(BASELINE, 'utf8'));
 const PROJECTS = [
   { dir: 'daemon', strict: true },
   { dir: 'daemon/next', strict: true },
@@ -16,7 +22,9 @@ const PROJECTS = [
   { dir: 'bin', strict: false },
 ];
 const all = process.argv.includes('--all');
+const update = process.argv.includes('--update');
 let failed = false;
+const counts = {};
 for (const p of PROJECTS) {
   const r = spawnSync(process.execPath, [tsc, '-p', path.join(p.dir, 'tsconfig.json'), '--pretty', 'false'], {
     cwd: root,
@@ -30,14 +38,36 @@ for (const p of PROJECTS) {
     failed = true;
     continue;
   }
-  console.log(
-    `${p.dir}: ${own.length} error(s)${p.strict ? '' : ' (baseline, not enforced)'}; ${lines.length - own.length} in files pulled in from other folders`,
-  );
-  if (p.strict && own.length) {
-    failed = true;
-    for (const l of own) console.error(`  ${l}`);
-  } else if (all) {
-    for (const l of own) console.log(`  ${l}`);
+  const pulled = `${lines.length - own.length} in files pulled in from other folders`;
+  if (p.strict) {
+    console.log(`${p.dir}: ${own.length} error(s); ${pulled}`);
+    if (own.length) {
+      failed = true;
+      for (const l of own) console.error(`  ${l}`);
+    }
+    continue;
   }
+  counts[p.dir] = own.length;
+  const max = ceilings[p.dir];
+  if (typeof max !== 'number') {
+    console.error(`${p.dir}: no ceiling in ${path.basename(BASELINE)}`);
+    failed = true;
+    continue;
+  }
+  const note =
+    own.length > max
+      ? ` — MORE than the ceiling ${max}: the new errors must be fixed`
+      : own.length < max
+        ? ` — fewer than the ceiling ${max}: lower it (node scripts/typecheck.cjs --update)`
+        : '';
+  console.log(`${p.dir}: ${own.length} error(s) (baseline, ceiling ${max})${note}; ${pulled}`);
+  if (own.length > max) failed = true;
+  if (all || own.length > max) for (const l of own) console.log(`  ${l}`);
+}
+if (update && !failed) {
+  const next = { ...ceilings };
+  for (const [dir, n] of Object.entries(counts)) if (n < next[dir]) next[dir] = n;
+  fs.writeFileSync(BASELINE, `${JSON.stringify(next, null, 2)}\n`);
+  console.log(`ceilings written: ${JSON.stringify(next)}`);
 }
 process.exit(failed ? 1 : 0);
