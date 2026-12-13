@@ -104,3 +104,31 @@ recommendation, and a list of the places where it departs from the plan. The two
 2. **S5 is about 2.5 times the plan:** plugins own 105 channels, not about 40.
 
 S3 does not start before the owners' answer.
+
+## S3. Transcripts of main — part 1 (13.12.2026)
+
+The owners' answers (`docs/answers-04-s2.md`) approved the design; S3 started.
+
+- **Done:** the recorder (`test/transcripts/record.cjs`, the hooks of design §7.2), sessions 1 `start` and 2
+  `project-three-tabs`, the normalizer, the comparison by meaning and the replay runner (`pnpm run test:transcripts`), the
+  baselines frozen by `SHA256SUMS`, and `.github/workflows/transcripts-record.yml`, which records on the runner.
+- **Proof:** the replay of sessions 1 and 2 on the unchanged JavaScript, against baselines recorded on `v1.1.1`, was green
+  5 times in a row. With a deliberate change (`apikey:get` answering `budget: 6`) it was red and named the step, the window
+  and the channel. `pnpm-lock.yaml` is the same at `v1.1.1` and `main`, and main's code does not differ between them.
+- **The baselines are temporary:** recorded on the executor's machine, which design §7.6 does not allow for the real ones.
+  They are replaced by a run of `transcripts-record.yml` on the runner, once this workflow is on `main`.
+- **For the owners' OK: new rows in design §7.5,** marked there «Added in S3». Each was found over five recordings of one
+  tree, with its reason and the code it comes from.
+  - Replacements of values: the run's pipes, the daemon's hook port, the browser command key, the daemon build paths, `now`
+    as a time key, `*.sqlite` compared by name only, `chromium\` and `logs\` left out of the data-folder snapshot.
+  - **Looser comparisons:** the order inside a window is compared per channel, and inside a daemon connection per terminal;
+    the page's timer calls (`git status`, `limits get`, `tasks summary`) are compared as a set for the whole run; identical
+    repeats of an "ask again" call (`projects:rail`, `term:list`) count once per step. What the oracle no longer catches:
+    a swap of two different channels in one window, a lost repeat of an ask-again call, a timer call moved to another step.
+- **Found, to fix before session 6:** the doubles do not reach the worker threads. `main/exec-worker.js` has its own
+  `child_process`, so what it starts (`schtasks`, git) is neither recorded nor doubled. Sessions 1–2 do not reach it; session
+  6 in channel stable would start a real `schtasks`. The fix puts the same wrappers into each worker, and then the baselines
+  are recorded again.
+- **Open: the UI language.** The baselines hold Russian titles and journal lines; the CI runner is English. Whether the
+  recording pins the language is decided when the first runner recording shows the difference.
+- **Next:** sessions 3–7, the doubles in workers, the runner baselines, `test:transcripts` in CI. Then S4.
