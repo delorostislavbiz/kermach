@@ -99,7 +99,11 @@ function processes() {
 /** The process and all its descendants. */
 function tree(all, root) {
   const out = [];
+  // Each pid once: Windows reuses pids, and a dead parent's pid can go to a child of its own child (a ring).
+  const seen = new Set();
   const take = (pid) => {
+    if (seen.has(pid)) return;
+    seen.add(pid);
     const p = all.find((x) => x.pid === pid);
     if (!p) return;
     out.push(p);
