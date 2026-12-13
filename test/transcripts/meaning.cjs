@@ -29,6 +29,23 @@ const MACHINE_LOAD = [
 ];
 /** @param {string} l */
 const machineLoad = (l) => MACHINE_LOAD.some((re) => re.test(l));
+/**
+ * Who wrote a reflog line of a project's repository (`.git/logs/...`: `<old> <new> NAME <EMAIL> <time> <zone>\t...`):
+ * git takes it from the machine's own git settings and host name, not from the app (the app sets no identity), and a
+ * runner's host name is new on every run (`runneradmin@runnervm…`). Compared as `<who>` (§7.5, added in part 4 of S3).
+ * @param {Record<string, any>} files
+ */
+const wholess = (files) => {
+  /** @type {Record<string, any>} */
+  const o = {};
+  for (const [name, v] of Object.entries(files)) {
+    const who = (/** @type {any} */ l) =>
+      typeof l === 'string' ? l.replace(/^(\S+ \S+ )[^<\t]*<[^>\t]*>( (?:<time>|\d+) [+-]\d{4})/, '$1<who>$2') : l;
+    // The repository's own reflogs and those of its worktrees (`.git/worktrees/<name>/logs/HEAD`, a project copy).
+    o[name] = /(^|\/)\.git\/(worktrees\/[^/]+\/)?logs\//.test(name) ? (Array.isArray(v) ? v.map(who) : who(v)) : v;
+  }
+  return o;
+};
 /** The order of a set: by the text, the same on every machine. @param {string} a @param {string} b */
 const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const MARK = 'kermach-transcript-mark-';
@@ -120,8 +137,6 @@ function meaning(records) {
   /** @type {any} */
   let cur = null;
   let launch = 0;
-  /** @type {Set<string>} the worker files a launch has started (main's own `worker` records) */
-  let threads = new Set();
   /** @type {Map<string, number>} how many times a launch has logged each plugin's main part attached */
   let attached = new Map();
   const output = {};
@@ -148,7 +163,6 @@ function meaning(records) {
     counts[r.k] = (counts[r.k] || 0) + 1;
     if (r.k === 'launch') {
       launch = r.index;
-      threads = new Set();
       attached = new Map();
       open('(launch)');
       cur.windows['(exit)'] = [{ code: r.code }];
@@ -263,17 +277,14 @@ function meaning(records) {
         (timers[`${launch} (worker threads)`] ??= new Set()).add(JSON.stringify(r));
         continue;
       }
-      // A thread started again (main/exec-worker.js: with no requests for IDLE_MS, 60 s, the thread ends, and the next
-      // request starts a new one): the step it lands in is the clock's, not the session's; in `plugins` the git plugin
-      // is off for a while and its 2 s tick stops asking. The first start of a file stays in its step; a later start of
-      // the same file is compared per launch as a set (§7.5, added in part 4 of S3). Only this thread: the others (the
-      // history scan) are started by the session's own steps.
+      // The start of the launch thread main/exec-worker.js: with no requests for IDLE_MS (60 s) the thread ends and the
+      // next request starts a new one, so whether a launch restarts it, how often and in which step is the clock's (in
+      // `plugins` it idles while the git plugin is off). Every start of it, the first one too, is compared per launch as
+      // a set: equal records fold into one, so what is compared is that the launch started the thread (§7.5, added in
+      // part 4 of S3). Only this thread: the others (the history scan) are started by the session's own steps.
       if (r.what === 'worker' && /[\\/]main[\\/]exec-worker\.js$/.test(String(r.file))) {
-        if (threads.has(r.file)) {
-          (timers[`${launch} (worker restarts)`] ??= new Set()).add(JSON.stringify(r));
-          continue;
-        }
-        threads.add(r.file);
+        (timers[`${launch} (exec-worker starts)`] ??= new Set()).add(JSON.stringify(r));
+        continue;
       }
       if (copiesEdge(r)) {
         (timers[`${launch} (copies list)`] ??= new Set()).add(JSON.stringify(r));
@@ -283,7 +294,7 @@ function meaning(records) {
       continue;
     }
     if (r.k === 'files') {
-      cur.files[r.root] = r.files;
+      cur.files[r.root] = r.files && typeof r.files === 'object' ? wholess(r.files) : r.files;
       continue;
     }
     if (r.k === 'log') {

@@ -115,11 +115,13 @@ function contextOf(run) {
   }
 
   // Automation numbers (plugins/automations/store.js ID_RE `a-<8 hex>`, random at creation), in the order the records
-  // name them (part 4 of S3).
+  // name them (part 4 of S3). Only the numbers of automations the run created, the ones that name a folder under
+  // `automations` in the data folder: the texts of the app hold an example number (`a-1234abcd`, the dictionaries).
   let autos = 0;
   for (const r of all) {
     const s = JSON.stringify(r);
-    for (const m of s.match(/(?<![\w-])a-[0-9a-f]{8}(?![\w])/g) || []) if (!ids.has(m)) ids.set(m, `<auto${++autos}>`);
+    for (const m of s.matchAll(/automations(?:\\\\|\/)(a-[0-9a-f]{8})(?![\w])/g))
+      if (!ids.has(m[1])) ids.set(m[1], `<auto${++autos}>`);
   }
 
   // Git object names (sha1) in the projects' repositories, part 3 of S3: a restore point is a commit dated by main's

@@ -193,7 +193,33 @@ const windowSteps = (name, win) => {
         ],
         ['export', "tasks.exportCsv(window.__t && window.__t.project || '', '')"],
         ['import', "tasks.importCsv(window.__t && window.__t.project || '', 'title\\nImported', '')"],
+        ['quickMany', "tasks.quickMany(['One more task', 'And one more'], window.__t && window.__t.project || '')"],
+        // The file dialog of an attachment: the recorder's double answers it as cancelled.
+        [
+          'attachPick',
+          "tasks.attachPick(window.__t && window.__t.project || '', window.__t && window.__t.id || 'no-such-task')",
+        ],
+        // Refused before anything opens: no copy of the file on disk; not an http, https or mailto address.
+        [
+          'openFile (refused: no such file)',
+          "tasks.openFile(window.__t && window.__t.project || '', window.__t && window.__t.id || 'no-such-task', 'no-such-file').catch((e) => ({ rejected: String(e && e.message) }))",
+        ],
+        [
+          'openUrl (refused: not a web address)',
+          "tasks.openUrl('not a web address').catch((e) => ({ rejected: String(e && e.message) }))",
+        ],
+        // No agent tab of the task: answered with "the tab is gone" before any window or tab is touched.
+        ['agentGo (refused: no agent tab)', "tasks.agentGo(window.__t && window.__t.project || '', 'no-such-task')"],
+        ['missedClear', 'tasks.missedClear()'],
         ['done', "tasks.done(window.__t && window.__t.project || '', window.__t && window.__t.id || 'no-such-task')"],
+        [
+          'undoDone',
+          "tasks.undoDone(window.__t && window.__t.project || '', window.__t && window.__t.id || 'no-such-task', '')",
+        ],
+        [
+          'done again',
+          "tasks.done(window.__t && window.__t.project || '', window.__t && window.__t.id || 'no-such-task')",
+        ],
         [
           'reopen',
           "tasks.reopen(window.__t && window.__t.project || '', window.__t && window.__t.id || 'no-such-task')",

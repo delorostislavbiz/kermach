@@ -5,6 +5,7 @@
 //   - no schtasks or reg ran for real (every such start recorded is doubled), and the scheduling reached the fake
 //     schtasks of KERMACH_SCHTASKS with /Create;
 //   - the run exited 0 and left nothing alive.
+// Before the session the watch must see a control process of its own (control below), so a clean watch means something.
 //   node test/transcripts/probe-automation.cjs
 'use strict';
 const fs = require('fs');
@@ -40,7 +41,35 @@ const look = () =>
     );
   });
 
+/**
+ * The control of the watch: this tree's electron as plain node (no window, no app) with `--automation control` in its
+ * command line, for up to 15 s. The watch must see it, or a clean watch below proves nothing. Killed by its pid.
+ * @returns {Promise<string>} what is wrong, '' when the watch saw it
+ */
+async function control() {
+  const { spawn } = require('child_process');
+  const c = spawn(ELECTRON, ['-e', 'setTimeout(() => {}, 15000)', '--', '--automation', 'control'], {
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+    windowsHide: true,
+    stdio: 'ignore',
+  });
+  const until = Date.now() + 12000;
+  let saw = false;
+  while (!saw && Date.now() < until) saw = (await look()).some((l) => l.startsWith(`${c.pid}|`));
+  await new Promise((r) => execFile('taskkill', ['/T', '/F', '/PID', String(c.pid)], { windowsHide: true }, () => r()));
+  const gone = !(await look()).some((l) => l.startsWith(`${c.pid}|`));
+  process.stdout.write(
+    `  control: pid ${c.pid} ${saw ? 'seen' : 'NOT seen'} by the watch, ${gone ? 'gone' : 'STILL ALIVE'}\n`,
+  );
+  return saw && gone ? '' : `the watch control failed (seen ${saw}, gone ${gone})`;
+}
+
 (async () => {
+  const controlBad = await control();
+  if (controlBad) {
+    process.stdout.write(`PROBE-AUTOMATION: RED — ${controlBad}\n`);
+    process.exit(1);
+  }
   let running = true;
   const seen = [];
   const watcher = (async () => {
