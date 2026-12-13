@@ -5,7 +5,7 @@
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { Context } from 'effect';
-import ownRoot from '../../own-root.js';
+import * as ownRoot from '../../src/own-root.ts';
 import type { LogFn } from './Log.ts';
 import { quiet } from './safe.ts';
 

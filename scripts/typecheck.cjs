@@ -1,5 +1,5 @@
 // Typecheck (plan 1.4; the ratchet of plan-migration-04 S0). A strict project must have 0 errors. A baseline project
-// (main/, bin/ until Migration 04 converts them) may not have more errors than its ceiling in scripts/typecheck-baseline.json:
+// (main/ until Migration 04 converts it) may not have more errors than its ceiling in scripts/typecheck-baseline.json:
 // more fails; fewer is green and asks for the ceiling to be lowered (`--update` writes the new counts). A project whose
 // ceiling reaches 0 is moved to strict by hand, so a folder at 0 stays at 0.
 // tsc follows require() into other folders and reports their errors too, so results are counted by path:
@@ -16,12 +16,15 @@ const BASELINE = path.join(__dirname, 'typecheck-baseline.json');
 const ceilings = JSON.parse(fs.readFileSync(BASELINE, 'utf8'));
 const PROJECTS = [
   { dir: 'daemon', strict: true },
+  // The TypeScript of the shared helpers and the scripts other programs run (Migration 04 S9).
+  { dir: 'daemon/src', strict: true },
   { dir: 'daemon/next', strict: true },
   { dir: 'test/domain', strict: true },
   // The contract of the main-owned channels (Migration 04 S6, docs/main-design.md §1.7).
   { dir: 'contract', strict: true },
   { dir: 'main', strict: false },
-  { dir: 'bin', strict: false },
+  // The CLI, bin/src/kermach.ts (Migration 04 S9): at 0, so strict.
+  { dir: 'bin', strict: true },
 ];
 const all = process.argv.includes('--all');
 const update = process.argv.includes('--update');

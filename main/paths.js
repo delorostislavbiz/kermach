@@ -45,7 +45,48 @@ const TARGETS = {
 };
 
 /**
+ * The other builds of a working tree (Migration 04 S9, build/pack-scripts.mjs): each output and the source folders it
+ * is built from. A bundle inlines the helpers of daemon/src, so every file of its folders counts.
+ * @type {[string, string[]][]}
+ */
+const SCRIPT_BUILDS = [
+  ['dist/bin/kermach.cjs', ['bin/src', 'daemon/src']],
+  ...['platform', 'channel-arg', 'own-root', 'secrets', 'claude-statusline', 'codex-hook', 'credits-tab'].map(
+    (n) => /** @type {[string, string[]]} */ ([`daemon/${n}.js`, ['daemon/src']]),
+  ),
+];
+
+/**
+ * Why a build of SCRIPT_BUILDS is missing or older than a file of its sources, or ''. The installed app has no
+ * bin/src or daemon/src, so there it is always ''.
+ * @param {string} root
+ * @returns {string}
+ */
+function staleScripts(root) {
+  for (const [out, dirs] of SCRIPT_BUILDS) {
+    const srcs = dirs.filter((d) => fs.existsSync(path.join(root, d)));
+    if (!srcs.length) continue;
+    let built = 0;
+    try {
+      built = fs.statSync(path.join(root, out)).mtimeMs;
+    } catch {
+      return `${out} is missing: run "pnpm run build:daemon"`;
+    }
+    for (const d of srcs) {
+      for (const e of fs.readdirSync(path.join(root, d), { withFileTypes: true })) {
+        if (!e.isFile() || !/\.ts$/.test(e.name)) continue;
+        if (built < fs.statSync(path.join(root, d, e.name)).mtimeMs) {
+          return `${out} is older than ${d}/${e.name}: run "pnpm run build:daemon"`;
+        }
+      }
+    }
+  }
+  return '';
+}
+
+/**
  * In a working tree (the sources of main/ beside dist/): why dist/main/ is not the build of main/, or '' when it is.
+ * The builds of bin/src and daemon/src are checked too (staleScripts).
  * The installed app has no main/ folder, so there it is always ''. A source file newer than its built file, or one
  * without a built file, means the app would run old code.
  * @param {string} [root]
@@ -76,7 +117,7 @@ function staleBuild(root = APP_ROOT) {
       }
     }
   }
-  return '';
+  return staleScripts(root);
 }
 
-module.exports = { APP_ROOT, MAIN_DIR, appPath, mainPath, TARGETS, staleBuild };
+module.exports = { APP_ROOT, MAIN_DIR, appPath, mainPath, TARGETS, staleBuild, SCRIPT_BUILDS };

@@ -5,3 +5,11 @@ out/
 build/tools/
 dist/
 test-results/
+# Written by the build from daemon/src/ (build/pack-scripts.mjs, Migration 04 S9).
+/daemon/platform.js
+/daemon/channel-arg.js
+/daemon/own-root.js
+/daemon/secrets.js
+/daemon/claude-statusline.js
+/daemon/codex-hook.js
+/daemon/credits-tab.js
