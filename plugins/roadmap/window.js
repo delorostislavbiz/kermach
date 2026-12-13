@@ -905,7 +905,7 @@ function roadmapSetup(host) {
       const d = await Promise.resolve(toDoc(r.full)).catch(() => null);
       if (d && d.ok) return;
     }
-    const o = w.kermach && typeof w.kermach.openLink === 'function' ? await w.kermach.openLink(r.full).catch((/** @type {any} */ e) => ({ error: String(e && e.message || e) })) : { error: '?' };
+    const o = host.caps ? await host.caps.links.open(r.full).catch((/** @type {any} */ e) => ({ error: String(e && e.message || e) })) : { error: '?' };
     if (o && o.error) { waveNote = { phase: ph, text: T('report.openFail', 'Отчёт не открылся: {why}', { why: o.error }) }; host.log(`отчёт ${ph}: не открылся: ${o.error}`); draw(); }
   };
   /** The line under a phase by the result tab state (t1182). @param {string} st */
@@ -1785,7 +1785,7 @@ function roadmapSetup(host) {
     // The passport from the prompt screen (t579, screen 09): the card and the prompt stay open, "back" from the passport comes here.
     if (a.dataset.pact === 'passport') { if (last && last.passport) { psBack = true; promptEl.hidden = true; openPassport(); } return; }
     if (a.dataset.pact === 'copy' && pv.r && !pv.r.error) {
-      host.bridge.clipWrite(pv.r.text);
+      host.caps.clipboard.write(pv.r.text);
       pv.copied = T('copied', 'скопировано');
       paintPrompt();
     }
@@ -3860,20 +3860,20 @@ function roadmapSetup(host) {
     last = b; if (open) drawSoft(); refreshPassport(); refreshPhase(); inboxSoft(); humanSoft(); notesSoft(); paintDecs(); if (!foundEl.hidden) paintFound(); if (cur) refreshCard(); if (pv) loadPromptSoon(); });
   // A hidden "done" card tab (t1060): the main part waited out the pause, the window closes it without a question; the screen is written by the daemon into .kermach/runs/<card>-<time>.log.
   host.on('runClose', (/** @type {any} */ x) => {
-    const term = host.bridge && host.bridge.term;
+    const close = host.caps && host.caps.tabs && host.caps.tabs.closeSilently;
     for (const sid of x && Array.isArray(x.sids) ? x.sids : []) {
-      if (!term || typeof term.close !== 'function') { host.log(`фон: вкладку ${sid} закрыть нечем — нет term.close`); continue; }
+      if (typeof close !== 'function') { host.log(`фон: вкладку ${sid} закрыть нечем — нет term.close`); continue; }
       // Then a check, as for "Stop" (t703): a hidden tab is not in the strip, and without it the "In background" row would stay until the next change.
       const what = x.why === 'sum' ? `итог: вкладка ${sid}` : `фон: скрытая вкладка ${sid}`;
-      Promise.resolve(term.close(String(sid))).then((/** @type {any} */ r) => { host.log(r && r.error ? `${what} не закрыта: ${r.error}` : `${what} закрыта — ${x.why === 'sum' ? 'итог записан' : 'карта готова'}`); if (!stopped) api('sync'); });
+      Promise.resolve(close(String(sid))).then((/** @type {any} */ r) => { host.log(r && r.error ? `${what} не закрыта: ${r.error}` : `${what} закрыта — ${x.why === 'sum' ? 'итог записан' : 'карта готова'}`); if (!stopped) api('sync'); });
     }
   });
   // "Stop" in the "In background" list (t1073): the window closes the tab without a question, like kermach tab close --force; then a check: the row goes away.
   host.on('bgStop', (/** @type {any} */ x) => {
-    const term = host.bridge && host.bridge.term;
+    const close = host.caps && host.caps.tabs && host.caps.tabs.closeSilently;
     for (const sid of x && Array.isArray(x.sids) ? x.sids : []) {
-      if (!term || typeof term.close !== 'function') { host.log(`в фоне: вкладку ${sid} закрыть нечем — нет term.close`); continue; }
-      Promise.resolve(term.close(String(sid))).then((/** @type {any} */ r) => {
+      if (typeof close !== 'function') { host.log(`в фоне: вкладку ${sid} закрыть нечем — нет term.close`); continue; }
+      Promise.resolve(close(String(sid))).then((/** @type {any} */ r) => {
         host.log(r && r.error ? `в фоне: вкладка ${sid} не остановлена: ${r.error}` : `в фоне: вкладка ${sid} остановлена`);
         if (!stopped) api('sync');
       });
@@ -3883,10 +3883,10 @@ function roadmapSetup(host) {
   const bgClock = setInterval(() => { if (open) for (const e of body.querySelectorAll('.bgr .bt')) e.textContent = lasted(Number(/** @type {HTMLElement} */ (e).dataset.since) || 0); }, 60000);
   // A wave "stop" (t687): the main part named the tabs, the window closes them without a question, like term.close; the status "pause" will be set by sync.
   host.on('waveClose', (/** @type {any} */ x) => {
-    const term = host.bridge && host.bridge.term;
+    const close = host.caps && host.caps.tabs && host.caps.tabs.closeSilently;
     for (const sid of x && Array.isArray(x.sids) ? x.sids : []) {
-      if (!term || typeof term.close !== 'function') { host.log(`волна: вкладку ${sid} закрыть нечем — нет term.close`); continue; }
-      Promise.resolve(term.close(String(sid))).then((/** @type {any} */ r) => host.log(r && r.error ? `волна: вкладка ${sid} не закрыта: ${r.error}` : `волна: вкладка ${sid} закрыта по «стоп»`));
+      if (typeof close !== 'function') { host.log(`волна: вкладку ${sid} закрыть нечем — нет term.close`); continue; }
+      Promise.resolve(close(String(sid))).then((/** @type {any} */ r) => host.log(r && r.error ? `волна: вкладка ${sid} не закрыта: ${r.error}` : `волна: вкладка ${sid} закрыта по «стоп»`));
     }
   });
 

@@ -594,7 +594,7 @@ function historySetup(host) {
   const loadNames = async () => {
     names = new Map();
     try {
-      const r = await host.bridge.projects.list();
+      const r = await host.caps.projects.list();
       for (const p of (r && Array.isArray(r.projects) ? r.projects : [])) if (p && p.id) { names.set(p.id, String(p.name || p.path || p.id)); if (p.path) paths.set(p.id, String(p.path)); }
     } catch {}
     if (!stopped) draw();
@@ -623,7 +623,7 @@ function historySetup(host) {
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { panel.querySelector('.toast')?.remove(); }, 1600);
   };
-  const copy = (/** @type {string} */ text) => { if (!text) return; host.bridge.clipWrite(text); toast(I18n.t('history.copied', 'Скопировано')); };
+  const copy = (/** @type {string} */ text) => { if (!text) return; host.caps.clipboard.write(text); toast(I18n.t('history.copied', 'Скопировано')); };
 
   /** "Continue": a tab of this window with the same conversation. A core error is shown as a line in the details. @param {any} it */
   const resume = async (it) => {
@@ -645,7 +645,7 @@ function historySetup(host) {
     const l = it.live;
     if (l && l.where === 'tab') { if (host.pages) host.pages.show(l.sid); return; }
     if (l && l.where === 'outside') return;
-    if (!mine(it)) { if (it.projectId) host.bridge.projects.open(it.projectId); return; }
+    if (!mine(it)) { if (it.projectId) host.caps.projects.open(it.projectId); return; }
     resume(it);
   };
 
@@ -748,7 +748,7 @@ function historySetup(host) {
       const k = keyOf(it);
       if (id === 'resume') resume(it);
       else if (id === 'handoff') askHandoff({ agent: it.agent, id: it.id });
-      else if (id === 'project') host.bridge.projects.open(it.projectId);
+      else if (id === 'project') host.caps.projects.open(it.projectId);
       else if (id === 'jump' && host.pages) host.pages.show(l.sid);
       else if (id === 'copyPrompt') { const d = await loadDetails(it); if (d && !d.error) copy(String(d.first || '')); }
       else if (id === 'copyId') copy(it.id);
