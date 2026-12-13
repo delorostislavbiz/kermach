@@ -10,7 +10,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { callMoved } = require('../moved-members.cjs');
+const { callMoved, viaMoved } = require('../moved-members.cjs');
 
 /**
  * The built-in plugins with a checkbox in Settings (plugins:list; the browser has its own). Left out: `stream` (off by
@@ -51,11 +51,12 @@ ${list.map(([label, code]) => `  try { await wait(${code}); } catch (e) { bad.pu
   return bad;
 })()`;
 
+// A member S5 moved is called as test/transcripts/moved-members.cjs gives it (the arguments of the baseline's call).
 const step = (name, win, list) => ({
   name,
   run: async (h) => {
     const w = await win(h);
-    const bad = await h.js(w, run(list));
+    const bad = await h.js(w, run(list.map(([label, code]) => [label, viaMoved(code)])));
     // A call that throws in the page (a member that is not there) is a fault of the session, not an answer of main.
     if (bad.length) throw new Error(`${name}: ${bad.join('; ')}`);
   },

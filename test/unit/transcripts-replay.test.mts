@@ -91,6 +91,41 @@ describe('replay: an entry limited to some windows', () => {
   });
 });
 
+describe('replay: a new answer of one command (D-018)', () => {
+  const watch = (answer?: unknown) => ({
+    ...ipc('project:<p1>', 'plugin:call', ['markdown', 'markdown:watch', ['a.md', true]], answer),
+    ...(answer === undefined ? { answer: undefined } : {}),
+  });
+  const base = [
+    launch(0),
+    step('a'),
+    ipc('project:<p1>', 'markdown:watch', ['a.md', true], undefined, 'send'),
+    called([]),
+  ];
+  const divs = [
+    {
+      id: 'D-018',
+      session: 's',
+      launch: 0,
+      step: 'a',
+      ch: 'plugin:call',
+      call: 'markdown markdown:watch',
+      answer: null,
+    },
+  ];
+  it('sets the answer of that command only, in that launch', () => {
+    const r = adjusted('s', base, MOVED, divs);
+    expect(r[2]).toMatchObject({ kind: 'invoke', answer: null });
+    expect(r[3]).toEqual(called([]));
+    expect(adjusted('s', base, MOVED, [{ ...divs[0], launch: 1 }])[2].answer).toBeUndefined();
+  });
+  it('is red without the entry, green with it', () => {
+    const now = [launch(0), step('a'), watch(null), called([])];
+    expect(diff(base, now)).not.toBeNull();
+    expect(diff(base, now, MOVED, divs)).toBeNull();
+  });
+});
+
 describe('replay: added records (D-025)', () => {
   const base = [launch(0), step('a'), grants([]), step('b'), grants([7]), launch(1), step('b')];
   const now = (extra: unknown[], at: 'b0' | 'b1' = 'b0') => [

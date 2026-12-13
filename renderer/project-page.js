@@ -2582,6 +2582,40 @@
   };
   // The old name from before t1307: the person's plugins call terminalusPlugin(setup). Kept until 1.0.
   w.terminalusPlugin = w.kermachPlugin;
+  /**
+   * The capabilities of the built-in plugins (docs/main-design.md §8.1), the ones moved so far: each is a thin function over today's member of window.kermach,
+   * with today's answer. offs collects the unsubscribes of one activation (pluginOffs), or is null for kermachPluginCore, called once per page.
+   * @param {string} id @param {boolean} once
+   */
+  const makeCaps = (id, once) => {
+    const keep = (/** @type {() => void} */ off) => {
+      if (!once) { const offs = pluginOffs.get(id) || []; offs.push(off); pluginOffs.set(id, offs); }
+      return off;
+    };
+    return {
+      links: {
+        open: (/** @type {string} */ target, /** @type {string=} */ from) => t.openLink(target, from),
+        has: (/** @type {string} */ target) => t.linkHas(target),
+      },
+      settings: {
+        get: () => t.settings.get(),
+        set: (/** @type {any} */ patch) => t.settings.set(patch),
+        onChanged: (/** @type {(s: any) => void} */ cb) => keep(t.settings.onChanged(cb)),
+      },
+    };
+  };
+  /**
+   * The second hook of the built-in plugins (docs/main-design.md §8.1): called at load, whether the plugin is on or not, for helpers that work while it is off
+   * (markdown's KermachMarkdownOff and KermachMarkdownHas). core has the capabilities and call to the plugin's own main part. Checked by the tag like kermachPlugin.
+   */
+  w.kermachPluginCore = (/** @type {(core: any) => void} */ setup) => {
+    const s = /** @type {HTMLScriptElement | null} */ (document.currentScript);
+    if (!s || !s.dataset.plugin) { t.log('kermachPluginCore вызван не из кода плагина при загрузке — пропущен'); return; }
+    const id = ownTags.get(s);
+    if (!id) { t.log(`kermachPluginCore: тег ${String(s.dataset.plugin).slice(0, 64)} вставлен не окном — пропущен`); return; }
+    try { setup({ id, caps: makeCaps(id, true), call: (/** @type {string} */ cmd, /** @type {any[]} */ ...args) => t.plugin.call(id, cmd, ...args) }); }
+    catch (e) { t.log(`плагин ${id}: ошибка в kermachPluginCore: ${/** @type {any} */ (e).stack || e}`); }
+  };
   /** The plugin places in the window: each activation gets its own host. @param {string} id */
   const makeHost = (id) => {
     const host = {
@@ -2596,6 +2630,8 @@
       log: (/** @type {string} */ m) => t.log(`плагин ${id}: ${m}`),
       /** The window bridge (window.kermach) and places for page tabs (t220): a tab in the strip and an item of the "+" menu. term.close also removes the tab (t705). */
       bridge: { ...t, term: { ...t.term, close: closeFromPlugin } },
+      /** The capabilities (docs/main-design.md §8.1) that replace bridge for the plugins moved so far. */
+      caps: makeCaps(id, false),
       pages: pageApi,
       call: (/** @type {string} */ cmd, /** @type {any[]} */ ...args) => t.plugin.call(id, cmd, ...args),
       /**

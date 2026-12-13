@@ -62,5 +62,83 @@
       "id": "automations",
       "event": "changed"
     }
+  },
+  {
+    "from": "markdown:resolve",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["markdown", "markdown:resolve", "$args"]
+  },
+  {
+    "from": "markdown:has",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["markdown", "markdown:has", "$args"]
+  },
+  {
+    "from": "markdown:read",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["markdown", "markdown:read", "$args"]
+  },
+  {
+    "from": "markdown:save",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["markdown", "markdown:save", "$args"]
+  },
+  {
+    "from": "markdown:list",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["markdown", "markdown:list", "$args"]
+  },
+  {
+    "from": "markdown:create",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["markdown", "markdown:create", "$args"]
+  },
+  {
+    "from": "markdown:pick",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["markdown", "markdown:pick", "$args"]
+  },
+  {
+    "from": "markdown:image",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["markdown", "markdown:image", "$args"]
+  },
+  {
+    "from": "markdown:tabs",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["markdown", "markdown:tabs", "$args"]
+  },
+  {
+    "from": "markdown:watch",
+    "kind": "send",
+    "to": "plugin:call",
+    "toKind": "invoke",
+    "args": ["markdown", "markdown:watch", "$args"]
+  },
+  {
+    "from": "markdown:save-tabs",
+    "kind": "send",
+    "to": "plugin:call",
+    "toKind": "invoke",
+    "args": ["markdown", "markdown:save-tabs", "$args"]
+  },
+  {
+    "from": "markdown:changed",
+    "kind": "event",
+    "to": "plugin:event",
+    "payload": {
+      "id": "markdown",
+      "event": "changed",
+      "payload": "$payload"
+    }
   }
 ]

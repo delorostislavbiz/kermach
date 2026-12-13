@@ -12,6 +12,18 @@ const MOVED_MEMBERS = {
   'auto.open': "(o) => window.kermach.plugin.call('automations', 'auto:open', o || {})",
   'dashboard.open': "() => window.kermach.plugin.call('dashboard', 'dashboard:open')",
   'history.waits': "(fresh) => window.kermach.plugin.call('history', 'history:waits', !!fresh)",
+  'markdown.resolve': "(target) => window.kermach.plugin.call('markdown', 'markdown:resolve', target)",
+  'markdown.has': "(name) => window.kermach.plugin.call('markdown', 'markdown:has', name)",
+  'markdown.read': "(file) => window.kermach.plugin.call('markdown', 'markdown:read', file)",
+  'markdown.save':
+    "(file, text, eol, bom) => window.kermach.plugin.call('markdown', 'markdown:save', file, text, eol, bom)",
+  'markdown.watch': "(file, on) => window.kermach.plugin.call('markdown', 'markdown:watch', file, !!on)",
+  'markdown.list': "() => window.kermach.plugin.call('markdown', 'markdown:list')",
+  'markdown.create': "(name) => window.kermach.plugin.call('markdown', 'markdown:create', name)",
+  'markdown.pick': "() => window.kermach.plugin.call('markdown', 'markdown:pick')",
+  'markdown.image': "(file, src) => window.kermach.plugin.call('markdown', 'markdown:image', file, src)",
+  'markdown.tabs': "() => window.kermach.plugin.call('markdown', 'markdown:tabs')",
+  'markdown.saveTabs': "(list) => window.kermach.plugin.call('markdown', 'markdown:save-tabs', list)",
   'tasks.summary': "() => window.kermach.plugin.call('tasks', 'tasks:summary')",
   'tasks.open': "() => window.kermach.plugin.call('tasks', 'tasks:open')",
 };
@@ -28,4 +40,10 @@ const callMoved = (p, args) => {
   return `(${MOVED_MEMBERS[p]})(${args})`;
 };
 
-module.exports = { MOVED_MEMBERS, movedObject, callMoved };
+/** A page expression with every `kermach.<moved member>(` call replaced by its function. @param {string} code */
+const viaMoved = (code) =>
+  code.replace(/kermach\.(\w+)\.(\w+)\(/g, (m, ns, name) =>
+    MOVED_MEMBERS[`${ns}.${name}`] ? `(${MOVED_MEMBERS[`${ns}.${name}`]})(` : m,
+  );
+
+module.exports = { MOVED_MEMBERS, movedObject, callMoved, viaMoved };

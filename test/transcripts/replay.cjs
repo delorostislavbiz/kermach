@@ -18,7 +18,8 @@
 //       under its old name).
 //       The baseline's record is rewritten, then compared exactly. An entry with "about" and no "from" is a note.
 //   test/transcripts/divergences.json — [{ "id": "D-0xx", "session", "step", "win", "ch", "answer" }]: the new answer
-//       of that call in that step. Or [{ "id": "D-0xx", "session", "launch", "step", "add": <record> }]: a record the
+//       of that call in that step; "launch" limits it to one launch, and "call": "<id> <cmd>" to one command of a
+//       plugin:call (D-018: a former send now answers). Or [{ "id": "D-0xx", "session", "launch", "step", "add": <record> }]: a record the
 //       app makes now and 1.1.1 did not (D-025: plugin:call answers in a launch with only the Projects window), put at
 //       the end of that step of that launch, exactly as the app writes it (an ipc record with win, ch, kind, args and
 //       answer, or a log record with its lines). A new record that no entry names stays red, and so does an entry whose
@@ -140,7 +141,15 @@ function adjusted(session, records, moved = readJson('moved.json'), divs = readJ
     }
     for (const d of divs) {
       if (d.add) continue;
-      if (d.session === session && d.step === step && r.k === 'ipc' && r.ch === d.ch && (!d.win || d.win === r.win))
+      if (
+        d.session === session &&
+        d.step === step &&
+        (d.launch === undefined || d.launch === launch) &&
+        r.k === 'ipc' &&
+        r.ch === d.ch &&
+        (!d.win || d.win === r.win) &&
+        (!d.call || (Array.isArray(r.args) && `${r.args[0]} ${r.args[1]}` === d.call))
+      )
         r = { ...r, answer: d.answer };
     }
     out.push(r);

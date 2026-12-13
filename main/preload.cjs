@@ -139,22 +139,7 @@ const bridge = {
   // and overdue across all projects, or { off: true }; plugin.call('tasks', 'tasks:open') opens the window.
   // The Dashboard window (main\dashboard-window.js, t1402) is a core part: plugin.call('dashboard', 'dashboard:open').
   // The History plugin for the Projects window (plugins\history\app.js, t1127) is a core part: plugin.call('history', 'history:waits', fresh), plugin.on('history', 'changed').
-  // The Markdown plugin (plugins\markdown\main.js, t220): the project's .md documents. The main process answers only while the plugin is on, and only about files
-  // that the window got from it (resolve, pick, list, create, tabs): reading and writing anything by a path is not allowed.
-  markdown: {
-    resolve: (target) => ipcRenderer.invoke('markdown:resolve', target),
-    has: (name) => ipcRenderer.invoke('markdown:has', name),
-    read: (file) => ipcRenderer.invoke('markdown:read', file),
-    save: (file, text, eol, bom) => ipcRenderer.invoke('markdown:save', file, text, eol, bom),
-    watch: (file, on) => ipcRenderer.send('markdown:watch', file, !!on),
-    list: () => ipcRenderer.invoke('markdown:list'),
-    create: (name) => ipcRenderer.invoke('markdown:create', name),
-    pick: () => ipcRenderer.invoke('markdown:pick'),
-    image: (file, src) => ipcRenderer.invoke('markdown:image', file, src),
-    tabs: () => ipcRenderer.invoke('markdown:tabs'),
-    saveTabs: (list) => ipcRenderer.send('markdown:save-tabs', list),
-    onChanged: (cb) => { const f = (_e, file) => cb(file); ipcRenderer.on('markdown:changed', f); return () => ipcRenderer.removeListener('markdown:changed', f); },
-  },
+  // The Markdown plugin (plugins\markdown\main.js, t220) is a core part: plugin.call('markdown', 'markdown:read', file) and so on (the plugin's window.js).
   // Site tabs (plugins\browser\main.js): the project's storage and the saved tabs; the whole list comes after every change.
   // onOpen means a site opened a link in a new window: { guest, url, activate }.
   // onOpen and onViews return the unsubscribe function: turning the Browser off removes them (t195), otherwise every turning on would add one more.
