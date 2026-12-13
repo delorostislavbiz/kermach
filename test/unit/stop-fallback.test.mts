@@ -94,11 +94,23 @@ describe('stopAll with no client of the daemon', () => {
   let quit: number;
   let snapResult: ReturnType<typeof daemonProc>[];
   let alivePids: Set<number>;
+  /** The questions shown, and the button the person presses (0 — stop, 1 — cancel). */
+  let asked: string[];
+  let answer: number;
 
   /** stop-all.js loaded fresh with its edges replaced. */
   function loadStopAll() {
     const stubs: Record<string, unknown> = {
-      electron: { app: { quit: () => quit++ }, dialog: {}, BrowserWindow: {} },
+      electron: {
+        app: { quit: () => quit++ },
+        dialog: {
+          showMessageBox: async (_w: unknown, opts: { message: string; detail: string }) => {
+            asked.push(`${opts.message} | ${opts.detail.split('\n')[0]}`);
+            return { response: answer };
+          },
+        },
+        BrowserWindow: { getFocusedWindow: () => ({ isDestroyed: () => false }), getAllWindows: () => [] },
+      },
       '../daemon/client': {
         // A daemon that refuses this window's key: the hello never gives a client.
         connect: () => Promise.reject(Object.assign(new Error('демон отказал: ключ'), { code: 'key' })),
@@ -133,6 +145,8 @@ describe('stopAll with no client of the daemon', () => {
     quit = 0;
     snapResult = [];
     alivePids = new Set();
+    asked = [];
+    answer = 0;
     fs.mkdirSync(path.join(DATA, 'logs'), { recursive: true });
     fs.rmSync(path.join(DATA, 'logs', 'daemon.log'), { force: true });
     vi.spyOn(process, 'kill').mockImplementation(((pid: number, sig?: unknown) => {
@@ -154,19 +168,37 @@ describe('stopAll with no client of the daemon', () => {
     return ok;
   };
 
-  it('a daemon that answers nobody is killed by the pid of its journal, with its tree', async () => {
+  const QUESTION =
+    'Остановить всё? | Демон терминалов не отвечает: что делают агенты, неизвестно. Их работа прервётся.';
+  const ourDaemon = () => {
     fs.writeFileSync(path.join(DATA, 'logs', 'daemon.log'), line(4242));
     alivePids.add(4242);
     const tab = { pid: 4300, ppid: 4242, started: AT + 1000, cmd: 'claude.exe' };
     const shared = { pid: 4301, ppid: 4242, started: AT + 1000, cmd: 'codex.exe app-server --managed-daemon' };
     snapResult = [daemonProc(4242), tab, shared, daemonProc(9999)];
+  };
+
+  it('a daemon that answers nobody: the question of a daemon with no list, then the kill by its journal pid, with its tree', async () => {
+    ourDaemon();
     expect(await run()).toBe(true);
+    expect(asked).toEqual([QUESTION]);
     expect(killed).toEqual([4242, 4300]);
     expect(quit).toBe(1);
     expect(lines).toEqual([
+      'полная остановка: подтверждена (агенты не известны: демон не отвечает)',
       'полная остановка: демон не на связи, по его журналу это 4242 — гашу по номеру и времени запуска',
       'полная остановка: демон 4242 погашен по номеру и времени запуска; из дерева (3) погашено 2: 4242, 4300',
     ]);
+  });
+
+  it('the person refuses: nothing is killed, the program stays', async () => {
+    ourDaemon();
+    answer = 1;
+    expect(await run()).toBe(false);
+    expect(asked).toEqual([QUESTION]);
+    expect(killed).toEqual([]);
+    expect(quit).toBe(0);
+    expect(lines).toEqual(['полная остановка: отказ (агенты не известны: демон не отвечает)']);
   });
 
   it('no daemon (its journal pid is dead): no snapshot, the line of 1.1.1', async () => {

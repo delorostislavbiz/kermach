@@ -129,8 +129,10 @@ After the rebase onto main the real `dist/bin/kermach.cjs` of S9 is there; the t
 - D-019 (§6.7, Fix 1): `main/stop-fallback.ts` and `stop-all.js`. With no client of the daemon the full stop takes the
   pid of the last «слушаю» line of its own `logs/daemon.log`; only when that pid is alive is a process snapshot taken.
   The process is killed as `killDaemon` kills when its command line names this app's daemon entry and it started
-  before that line. The kill comes without the question «Остановить всё?», as the design says: the question needs the
-  list of tabs, and a daemon that answers no window gives none.
+  before that line. Before the kill the person gets the question that a connected daemon with no list gets today
+  («Остановить всё?», «Демон терминалов не отвечает…»; from the tray «Выключить демона?»): the kill skips `shutdown`, so
+  the tabs are not written to `sessions.json`. A refusal kills nothing. §6.7 does not say whether to ask; this is my
+  choice, for the owners to confirm.
 - D-020 (§6.8, Fix 2): `main/codex-hook.ts`, the `codexHook` request with `ANSWER_MS`. The queue check: one 5 s timer per
   ask of Codex, at most two asks, asks with the same key share one check; so the limit does not cut a live daemon.
 
