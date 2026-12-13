@@ -1,0 +1,5 @@
+{
+  "$schema": "../node_modules/@effect/tsgo/schema.json",
+  "extends": "../daemon/next/tsconfig.json",
+  "include": ["**/*.ts"]
+}

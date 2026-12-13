@@ -18,6 +18,10 @@ const PROJECTS = [
   { dir: 'daemon', strict: true },
   { dir: 'daemon/next', strict: true },
   { dir: 'test/domain', strict: true },
+  // Main's TypeScript modules (Migration 04 S7): strict from the first file, with the Effect rules of daemon/next. The
+  // baseline project of main/ below follows the require of a .js into them as well; an error there counts in both.
+  { dir: 'main', name: 'main (ts)', config: 'tsconfig.ts.json', strict: true, only: /\.ts\(/ },
+  { dir: 'test/main-domain', strict: true },
   { dir: 'main', strict: false },
   { dir: 'bin', strict: false },
 ];
@@ -35,21 +39,27 @@ const counts = {};
   }
 }
 for (const p of PROJECTS) {
-  const r = spawnSync(process.execPath, [tsc, '-p', path.join(p.dir, 'tsconfig.json'), '--pretty', 'false'], {
-    cwd: root,
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
-  });
+  const r = spawnSync(
+    process.execPath,
+    [tsc, '-p', path.join(p.dir, p.config || 'tsconfig.json'), '--pretty', 'false'],
+    {
+      cwd: root,
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+    },
+  );
   const lines = (r.stdout || '').split(/\r?\n/).filter((l) => /error TS\d+/.test(l));
-  const own = lines.filter((l) => l.replace(/\\/g, '/').startsWith(`${p.dir}/`));
+  const own = lines.filter((l) => l.replace(/\\/g, '/').startsWith(`${p.dir}/`) && (!p.only || p.only.test(l)));
   if (r.error || (r.status !== 0 && !lines.length)) {
-    console.error(`${p.dir}: tsc did not run: ${r.error || (r.stderr || r.stdout || '').trim().slice(0, 300)}`);
+    console.error(
+      `${p.name || p.dir}: tsc did not run: ${r.error || (r.stderr || r.stdout || '').trim().slice(0, 300)}`,
+    );
     failed = true;
     continue;
   }
   const pulled = `${lines.length - own.length} in files pulled in from other folders`;
   if (p.strict) {
-    console.log(`${p.dir}: ${own.length} error(s); ${pulled}`);
+    console.log(`${p.name || p.dir}: ${own.length} error(s); ${pulled}`);
     if (own.length) {
       failed = true;
       for (const l of own) console.error(`  ${l}`);

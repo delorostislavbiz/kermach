@@ -1,13 +1,18 @@
 import { recommended } from '@effect/tsgo/oxlint-presets';
 import { defineConfig } from 'vite-plus';
-import { mainPack } from './build/pack-main.mjs';
+import { effectPack, mainPack } from './build/pack-main.mjs';
 
 // Formatter and linter run on new and converted code only (plan 1.5): the legacy code is not reformatted.
 // Everything that existed before the migration is listed here; new folders are checked by default.
 const LEGACY = [
   'bin/**',
   'daemon/*.js',
-  'main/**',
+  // main/ is JavaScript until Migration 04 converts it; its TypeScript modules are new code and are checked.
+  'main/**/*.js',
+  'main/**/*.cjs',
+  'main/**/*.json',
+  'main/**/*.html',
+  'main/**/*.txt',
   'plugins/**',
   'renderer/**',
   'fonts/**',
@@ -92,5 +97,7 @@ export default defineConfig({
     },
     // Main (Migration 04 S4, docs/main-design.md §3.2): main/**/*.js -> dist/main/, one file per source file.
     mainPack(),
+    // The Effect of main's TypeScript modules in one file (build/effect-main.ts): dist/effect-main.cjs.
+    effectPack(),
   ],
 });

@@ -56,6 +56,15 @@ function staleBuild(root = APP_ROOT) {
   const out = path.join(root, 'dist', 'main');
   if (!fs.existsSync(src)) return '';
   if (!fs.existsSync(path.join(out, 'main.js'))) return `dist/main/main.js is missing: run "pnpm run build:daemon"`;
+  // The Effect of main's TypeScript modules (build/effect-main.ts): the build of every .ts requires it.
+  const effect = path.join(root, 'dist', 'effect-main.cjs');
+  let effectAt = 0;
+  try {
+    effectAt = fs.statSync(effect).mtimeMs;
+  } catch {}
+  if (effectAt < fs.statSync(path.join(root, 'build', 'effect-main.ts')).mtimeMs) {
+    return `dist/effect-main.cjs is missing or older than build/effect-main.ts: run "pnpm run build:daemon"`;
+  }
   /** @type {string[]} */
   const stack = [''];
   while (stack.length) {
@@ -66,10 +75,11 @@ function staleBuild(root = APP_ROOT) {
         stack.push(r);
         continue;
       }
-      if (!/\.(c?js|html)$/.test(e.name)) continue;
+      if (!/\.(c?js|html|ts)$/.test(e.name) || e.name.endsWith('.d.ts')) continue;
       let built = 0;
       try {
-        built = fs.statSync(path.join(out, r)).mtimeMs;
+        // A TypeScript module is built to its name with .js (build/pack-main.mjs).
+        built = fs.statSync(path.join(out, r.replace(/\.ts$/, '.js'))).mtimeMs;
       } catch {}
       if (built < fs.statSync(path.join(src, r)).mtimeMs) {
         return `dist/main is older than main/${r.split(path.sep).join('/')}: run "pnpm run build:daemon"`;

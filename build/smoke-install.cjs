@@ -174,6 +174,8 @@ try {
     // Main is its build (Migration 04 S4): package.json `main` is dist/main/main.js.
     'resources/app/dist/main/main.js',
     'resources/app/dist/main/main.js.map',
+    // The Effect of main's TypeScript modules (build/effect-main.ts, Migration 04 S7).
+    'resources/app/dist/effect-main.cjs',
     'resources/app/node_modules/node-pty/prebuilds/win32-x64/conpty.node',
     'resources/app/node_modules/@xterm/headless/package.json',
   ])
