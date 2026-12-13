@@ -114,3 +114,35 @@ second launch sharing the start. The t1220 test is new: with `HELLO_RETRIES = 0`
 
 The baseline project `main` goes from 312 to 311: the old `main/daemon-link.js` had one error
 (`TS2694`, no exported `DaemonClient` in `daemon/client`).
+
+# S7, part 2 — 14.12.2026 (branch `m04/s7-part2`)
+
+## The channel check knows the built CLI (decision 19)
+
+`daemon/protocol.js` takes a main file under `dist/bin/` as an entry of the tree, as `daemon/`, `bin/` and `plugins/`:
+with no channel named it leaves with the one D-012 line and code 1, not with a stack. `test/unit/channel-entry.test.mts`
+runs a stand-in entry at `dist/bin/` (red before), at `bin/`, and at another folder of `dist/` (the stack stays).
+After the rebase onto main the real `dist/bin/kermach.cjs` of S9 is there; the test may then run it instead.
+
+## D-019 and D-020
+
+- D-019 (§6.7, Fix 1): `main/stop-fallback.ts` and `stop-all.js`. With no client of the daemon the full stop takes the
+  pid of the last «слушаю» line of its own `logs/daemon.log`; only when that pid is alive is a process snapshot taken.
+  The process is killed as `killDaemon` kills when its command line names this app's daemon entry and it started
+  before that line. The kill comes without the question «Остановить всё?», as the design says: the question needs the
+  list of tabs, and a daemon that answers no window gives none.
+- D-020 (§6.8, Fix 2): `main/codex-hook.ts`, the `codexHook` request with `ANSWER_MS`. The queue check: one 5 s timer per
+  ask of Codex, at most two asks, asks with the same key share one check; so the limit does not cut a live daemon.
+
+Both are rows of `docs/divergence-register.md`, each with a test that was red first.
+
+## The limits pollers
+
+`main/limits-pollers.ts`: the Codex and agent limits polls are fibers of MainRuntime's pollers' scope, with the delays,
+the 6 s stop bound and the journal lines of 1.1.1. The pollers' scope is now `parallel`, so two hanging stops take one
+bound, as in 1.1.1. Only a started poll is waited for at the exit, so a quit in the first 5 s keeps the path of 1.1.1.
+The polls themselves (`codex-limits.js`, `agent-limits/index.js`) are not converted to Effect yet.
+
+## Not done in part 2
+
+hang-watch, the exec-worker lifecycle, the updater, Telegram, worktrees, the polls' own Effect form.
