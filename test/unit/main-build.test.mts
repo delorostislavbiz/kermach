@@ -108,7 +108,7 @@ describe("main's build in dist/main/", { timeout: 120000 }, () => {
     expect(v.ampExports).toContain('read');
   });
 
-  it("finds every path of main/paths.js in this tree, from the build and from the sources", () => {
+  it('finds every path of main/paths.js in this tree, from the build and from the sources', () => {
     for (const file of [path.join(OUT, 'paths.js'), path.join(SRC, 'paths.js')]) {
       const p = require(file);
       expect(path.resolve(p.APP_ROOT)).toBe(path.resolve(ROOT));

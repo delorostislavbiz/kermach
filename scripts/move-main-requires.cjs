@@ -29,7 +29,10 @@ const one = (f) => {
   let out = src.replace(/require\((\s*)(['"])(\.[^'"]+)\2(\s*)\)/g, (all, s1, q, id, s2) => {
     const abs = path.resolve(path.dirname(f), id);
     if (!abs.startsWith(MAIN + path.sep)) return all;
-    let rel = path.relative(path.dirname(f), path.join(OUT, path.relative(MAIN, abs))).split(path.sep).join('/');
+    let rel = path
+      .relative(path.dirname(f), path.join(OUT, path.relative(MAIN, abs)))
+      .split(path.sep)
+      .join('/');
     if (!rel.startsWith('.')) rel = `./${rel}`;
     n++;
     return `require(${s1}${q}${rel}${q}${s2})`;

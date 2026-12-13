@@ -17,9 +17,11 @@ Module._load = function (req, parent, isMain) {
   if (req !== 'electron') {
     try {
       f = Module._resolveFilename(req, parent, isMain);
-    } catch {}
+    } catch {
+      // not resolvable: the module's own load reports it
+    }
   }
-  if (f === 'electron' || f.startsWith(path.join(root, 'daemon') + path.sep) || /hang-watch\.js$/.test(f)) {
+  if (f === 'electron' || f.startsWith(path.join(root, 'daemon') + path.sep) || f.endsWith('hang-watch.js')) {
     refused.push(f);
     throw new Error(`guard: ${f} must not load`);
   }
@@ -35,7 +37,7 @@ const direct = require(path.join(out, 'find-program.js'));
 for (const m of ['os-rules.js', 'dir-alive.js', 'proc-table.js', 'cmd-shim.js', 'i18n.js', 'paths.js']) {
   require(path.join(out, m));
 }
-const fpKeys = ours().filter((k) => /find-program\.js$/.test(k));
+const fpKeys = ours().filter((k) => k.endsWith('find-program.js'));
 const result = {
   ampExports: Object.keys(amp),
   findProgramKeys: fpKeys.map(rel),

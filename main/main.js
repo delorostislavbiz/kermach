@@ -40,17 +40,15 @@ const { DATA_DIR, MOVE_NOTE } = protocolOfApp;
 // A working tree runs dist/main/, the build of main/ (docs/main-design.md §3.6). A build older than the sources would run
 // old code without a word, so the app says why in main.log and on stderr and quits; the branches below run the same
 // code, so the check comes before them. The installed app has no main/ folder: there this is one existsSync.
-{
-  const stale = require('./paths').staleBuild();
-  if (stale) {
-    try {
-      fs.mkdirSync(path.join(DATA_DIR, 'logs'), { recursive: true });
-      fs.appendFileSync(path.join(DATA_DIR, 'logs', 'main.log'), `${new Date().toISOString()} [${process.pid}] сборка main устарела: ${stale}\n`);
-    } catch {}
-    process.stderr.write(`Kermach: ${stale}\n`);
-    app.exit(1);
-    return;
-  }
+const staleMain = require('./paths').staleBuild();
+if (staleMain) {
+  try {
+    fs.mkdirSync(path.join(DATA_DIR, 'logs'), { recursive: true });
+    fs.appendFileSync(path.join(DATA_DIR, 'logs', 'main.log'), `${new Date().toISOString()} [${process.pid}] сборка main устарела: ${staleMain}\n`);
+  } catch {}
+  process.stderr.write(`Kermach: ${staleMain}\n`);
+  // Synchronous: nothing below runs. (A top-level `return` here would be one more TS1108 of the ratchet.)
+  process.exit(1);
 }
 // Automation (t252): the Scheduler launches the program with --automation <number>, one claude run without windows.
 // The branch comes before app.setPath and requestSingleInstanceLock: the run does not disturb an open program, and the rest of the core is not loaded.

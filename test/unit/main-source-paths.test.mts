@@ -15,18 +15,16 @@ const SKIP = new Set(['node_modules', 'next', 'vendor']);
 /** @returns every place in a file (its text, read when not given) that loads a source file of main/ */
 function sourceRequires(file: string, text = fs.readFileSync(file, 'utf8')): string[] {
   const found: string[] = [];
-  text
-    .split('\n')
-    .forEach((line, i) => {
-      for (const m of line.matchAll(/require\(\s*['"](\.[^'"]+)['"]\s*\)/g)) {
-        const abs = path.resolve(path.dirname(file), m[1]);
-        if (abs.startsWith(MAIN + path.sep)) found.push(`${i + 1}: ${m[1]}`);
-      }
-      // path.join(__dirname, …, 'main', …) without 'dist' before 'main' (bin/lib/kermach.js builds its paths so).
-      if (/path\.(join|resolve)\([^)]*['"]main['"]/.test(line) && !/['"]dist['"],\s*['"]main['"]/.test(line)) {
-        if (/require\(|import\(|__dirname/.test(line)) found.push(`${i + 1}: ${line.trim()}`);
-      }
-    });
+  text.split('\n').forEach((line, i) => {
+    for (const m of line.matchAll(/require\(\s*['"](\.[^'"]+)['"]\s*\)/g)) {
+      const abs = path.resolve(path.dirname(file), m[1]);
+      if (abs.startsWith(MAIN + path.sep)) found.push(`${i + 1}: ${m[1]}`);
+    }
+    // path.join(__dirname, …, 'main', …) without 'dist' before 'main' (bin/lib/kermach.js builds its paths so).
+    if (/path\.(join|resolve)\([^)]*['"]main['"]/.test(line) && !/['"]dist['"],\s*['"]main['"]/.test(line)) {
+      if (/require\(|import\(|__dirname/.test(line)) found.push(`${i + 1}: ${line.trim()}`);
+    }
+  });
   return found;
 }
 
