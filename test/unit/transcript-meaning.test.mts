@@ -1,0 +1,81 @@
+// The rules of test/transcripts/meaning.cjs added for the S4 flakes (docs/main-design.md §7.5): each leaves out only
+// what the clock decides, and a different answer is still a difference.
+import { describe, expect, it } from 'vite-plus/test';
+import { createRequire } from 'node:module';
+
+const req = createRequire(import.meta.url);
+const { meaning } = req('../transcripts/meaning.cjs');
+const { firstDifference } = req('../transcripts/replay.cjs');
+
+const step = (name: string) => ({ k: 'step', name });
+const ev = (win: string, ch: string) => ({ k: 'event', win, ch, payload: null });
+const call = (win: string, ch: string, answer: unknown, args: unknown[] = []) => ({
+  k: 'ipc',
+  win,
+  ch,
+  kind: 'invoke',
+  args,
+  answer,
+});
+const log = (...lines: string[]) => ({ k: 'log', file: 'main.log', lines });
+const diff = (a: unknown[], b: unknown[]) => firstDifference('t', meaning(a), meaning(b));
+const W = 'plugin:tasks';
+
+describe('transcript meaning: the S4 flakes', () => {
+  it('a page answer to a void event: only the last of the step counts', () => {
+    const settled = [step('s'), call(W, 'tasks:list', 'start'), ev(W, 'tasks:changed'), call(W, 'tasks:list', 'end')];
+    const midway = [
+      step('s'),
+      call(W, 'tasks:list', 'start'),
+      ev(W, 'tasks:changed'),
+      call(W, 'tasks:list', 'midway'),
+      ev(W, 'tasks:changed'),
+      call(W, 'tasks:list', 'end'),
+    ];
+    expect(diff(settled, midway)).toBeFalsy();
+    // The state the step settled in is still compared.
+    expect(diff(settled, [...midway.slice(0, -1), call(W, 'tasks:list', 'other')])).toBeTruthy();
+    // The session's own call before any event stays at its place.
+    expect(diff(settled, [step('s'), call(W, 'tasks:list', 'changed'), ...settled.slice(2)])).toBeTruthy();
+    // No answer at all where the baseline has one is a difference.
+    expect(diff(settled, settled.slice(0, 3))).toBeTruthy();
+  });
+
+  it('auto:changed is compared as "at least one", with auto:list and auto:summary as its answers', () => {
+    const A = 'plugin:automations';
+    const one = [step('s'), call(A, 'auto:save', { ok: true }), ev(A, 'auto:changed'), call(A, 'auto:list', 1)];
+    const two = [
+      step('s'),
+      ev(A, 'auto:changed'),
+      call(A, 'auto:list', 0),
+      call(A, 'auto:save', { ok: true }),
+      ev(A, 'auto:changed'),
+      call(A, 'auto:list', 1),
+    ];
+    expect(diff(one, two)).toBeFalsy();
+    expect(diff(one, [step('s'), call(A, 'auto:save', { ok: true })])).toBeTruthy();
+    const P = 'projects';
+    expect(
+      diff(
+        [step('s'), ev(P, 'auto:changed'), call(P, 'auto:summary', { n: 1 }, [''])],
+        [step('s'), ev(P, 'auto:changed'), call(P, 'auto:summary', { n: 2 }, [''])],
+      ),
+    ).toBeTruthy();
+  });
+
+  it("the Credits window's own poll is compared per launch as a set", () => {
+    const C = 'project:<p1>';
+    const list = (answer: unknown) => call(C, 'plugin:call', answer, ['credits', 'list', []]);
+    const early = [step('a'), list({ jobs: [] }), step('b')];
+    const late = [step('a'), step('b'), list({ jobs: [] }), list({ jobs: [] })];
+    expect(diff(early, late)).toBeFalsy();
+    expect(diff(early, [step('a'), step('b'), list({ jobs: ['x'] })])).toBeTruthy();
+  });
+
+  it("hang-watch's pause line is left out after normalization, other lines stay", () => {
+    const base = [step('s'), log('[<pid>] плагин frame: выключен')];
+    const loaded = [step('s'), log('[<pid>] плагин frame: выключен', '[<pid>] пауза <ms>, синхронного вызова не было')];
+    expect(diff(base, loaded)).toBeFalsy();
+    expect(diff(base, [step('s'), log('[<pid>] плагин frame: включён')])).toBeTruthy();
+  });
+});

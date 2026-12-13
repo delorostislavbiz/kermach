@@ -98,6 +98,19 @@ async function runSession(name, o) {
   // A missing or old build of the tree under test fails here, before a daemon starts.
   const { entry } = appEntry(appRoot);
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-transcript-'));
+  // The run folder is this run's own for the leftover guard (scripts/leftover-guard.cjs ownFolders): replay.cjs starts
+  // it with this process's environment, and a live run of another worktree then is not this run's leftover. Both
+  // spellings: on the runner the temporary folder is an 8.3 short name.
+  {
+    const own = new Set(
+      String(process.env.KERMACH_LEFTOVER_OWN || '')
+        .split(path.delimiter)
+        .filter(Boolean),
+    );
+    own.add(base);
+    own.add(fs.realpathSync.native(base));
+    process.env.KERMACH_LEFTOVER_OWN = [...own].join(path.delimiter);
+  }
   // TEMP of the app is the run folder itself: test/guard.cjs takes a data folder only inside the temporary folder of
   // the process that checks it, and the app's %TEMP%\kermach-* files are then the run's own.
   const dirs = {
