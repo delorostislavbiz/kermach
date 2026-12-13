@@ -18,6 +18,51 @@ import { hideSecrets } from '../../daemon/src/secrets.ts';
 /** A program variable: KERMACH_<name>, else TERMINALUS_<name> from before t1307 (platform.envOf). */
 const ENV = (n: string) => envOf(process.env, n);
 
+/**
+ * The channel refusal of daemon/protocol.js (D-012, decision 19 of docs/answers-04-s2.md): a working tree that named no
+ * channel. protocol.js itself leaves with its one line and code 1 when require.main lies under daemon/, bin/ or plugins/
+ * of the app. This script is dist/bin/kermach.cjs, so until protocol.js learns dist/bin/ the error comes back here, and
+ * the command leaves the same way: no `try` of a caller may swallow it and go on. Other errors are not touched.
+ */
+function refuseUnnamed(e: unknown): void {
+  const x = e as { code?: unknown; message?: unknown } | null;
+  if (x && x.code === 'channel' && x.message === UNNAMED) {
+    process.stderr.write(`${UNNAMED}\n`);
+    process.exit(1);
+  }
+}
+/** daemon/protocol.js of this app, from disk (the app's one copy); its channel refusal goes through refuseUnnamed. */
+function protocol(): any {
+  try {
+    return require(path.join(__dirname, '..', '..', 'daemon', 'protocol.js'));
+  } catch (e) {
+    refuseUnnamed(e);
+    throw e;
+  }
+}
+/**
+ * The Roadmap plugin data folder for plugins/roadmap/accept.js. Its own dataDirOf loads protocol.js inside a `try` and
+ * takes '' on any error: in the old bin/lib/kermach.js the channel refusal ended the process there, from dist/bin/ it
+ * would be swallowed and accept/check would go on without the window records. So the CLI passes the folder itself:
+ * the same path as dataDirOf, the refusal through refuseUnnamed, any other error '' as there.
+ */
+function roadmapDataDir(): string {
+  try {
+    return path.join(protocol().DATA_DIR, 'plugins-data', 'roadmap');
+  } catch {
+    return '';
+  }
+}
+/** daemon/client.js of this app, from disk; it loads protocol.js, so the same refusal. */
+function daemonClient(): any {
+  try {
+    return require(path.join(__dirname, '..', '..', 'daemon', 'client.js'));
+  } catch (e) {
+    refuseUnnamed(e);
+    throw e;
+  }
+}
+
 /** Exit codes: 1 — wrong arguments, 2 — no access, 3 — the program, window or tab is unavailable, 4 — the page did not answer, 5 — the tab was not handed to the agent. */
 // t2107: the first line of the general help says how an agent creates an automation from a chat.
 const AUTO_LINE =
@@ -1601,7 +1646,7 @@ function notesAllowSha(project: string, ref: string) {
   return crypto.createHash('sha1').update(`${key}|${ref}|notes: да`).digest('hex');
 }
 function notesAllowFile(): string {
-  const { DATA_DIR } = require(path.join(__dirname, '..', '..', 'daemon', 'protocol.js'));
+  const { DATA_DIR } = protocol();
   return path.join(DATA_DIR, 'plugins-data', 'roadmap', NOTES_ALLOW);
 }
 function notesAllowRead(): Record<string, { at: string; where: string }> {
@@ -1691,7 +1736,7 @@ function notesAllow(project: string, ref: string, off: boolean) {
  */
 function runStarted(project: string, id: string) {
   try {
-    const { DATA_DIR } = require(path.join(__dirname, '..', '..', 'daemon', 'protocol.js'));
+    const { DATA_DIR } = protocol();
     // t1870: the launch records are in plugins-data\roadmap\run-state.json; the program before t1870 and the probes keep them in settings.json. The latest start is taken.
     const bagOf = (f: string, pick: (j: any) => any) => {
       try {
@@ -1987,6 +2032,7 @@ async function roadmap(o: any) {
     const remarks = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'accept.js')).boardRemarks(
       b,
       project,
+      roadmapDataDir(),
     );
     process.stdout.write(`${clean([...lines, ...(remarks.length ? ['', ...remarks] : [])].join('\n'))}\n`);
     if (lines.length > 1) process.exitCode = 4;
@@ -2047,10 +2093,15 @@ async function roadmap(o: any) {
     return;
   }
   if (o.accept) {
+    const b = board.read(project);
+    // accept.js reads the data folder only for a phase that is on the board: without one its error comes first, as before.
     const r = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'accept.js')).accept(
-      board.read(project),
+      b,
       o.accept,
       project,
+      {
+        dataDir: b.phases.some((f: any) => f.id === o.accept) ? roadmapDataDir() : '',
+      },
     );
     if ('error' in r) return die(`roadmap accept: ${r.error}`, 4);
     process.stdout.write(clean(r.text));
@@ -2106,7 +2157,7 @@ async function roadmap(o: any) {
   }
   if (o.answer) {
     // The plugin's data folder is the same as ctx.dataDir of the window (plugin-bridge.js): <Kermach data folder>\plugins-data\roadmap.
-    const { DATA_DIR } = require(path.join(__dirname, '..', '..', 'daemon', 'protocol.js'));
+    const { DATA_DIR } = protocol();
     let r: any;
     try {
       r = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'grader.js')).answer(
@@ -2152,7 +2203,7 @@ async function roadmap(o: any) {
   }
   if (o.grade) {
     // t1445: the same plugin data folder as for answer: the grader.md template and the fingerprints of the human's answers.
-    const { DATA_DIR } = require(path.join(__dirname, '..', '..', 'daemon', 'protocol.js'));
+    const { DATA_DIR } = protocol();
     const grader = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'grader.js'));
     // Ctrl+C: exit through process.exit — the handler in grader.js kills the claude -p tree, so it is not left an orphan.
     process.on('SIGINT', () => process.exit(130));
@@ -2668,7 +2719,7 @@ function roadmapSolo(board: any, project: string, ph: string, off: boolean) {
     );
     return;
   }
-  const { DATA_DIR } = require(path.join(__dirname, '..', '..', 'daemon', 'protocol.js'));
+  const { DATA_DIR } = protocol();
   const main = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'main.js'));
   const r = main.orchestrate(project, {
     dataDir: path.join(DATA_DIR, 'plugins-data', 'roadmap'),
@@ -2727,7 +2778,7 @@ function startTask(project: string, summary: string) {
 function roadmapBags(project: string): { runs: Record<string, any>; solo: Record<string, any> } {
   const out: { runs: Record<string, any>; solo: Record<string, any> } = { runs: {}, solo: {} };
   try {
-    const { DATA_DIR } = require(path.join(__dirname, '..', '..', 'daemon', 'protocol.js'));
+    const { DATA_DIR } = protocol();
     const bagOf = (f: string, pick: (j: any) => any) => {
       try {
         return pick(JSON.parse(fs.readFileSync(f, 'utf8'))) || {};
@@ -2823,7 +2874,7 @@ function roadmapMode(board: any, project: string, name: string) {
   ];
   const d = board.modeDefault();
   if (String(m.head['task-new'] || '') !== String(d.head['task-new'] || '')) {
-    const { DATA_DIR } = require(path.join(__dirname, '..', '..', 'daemon', 'protocol.js'));
+    const { DATA_DIR } = protocol();
     const main = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'main.js'));
     const r = main.orchestrate(project, { dataDir: path.join(DATA_DIR, 'plugins-data', 'roadmap'), mode: m });
     if ('error' in r) out.push(`задание главной не собрано: ${r.error}`);
@@ -2845,7 +2896,7 @@ function roadmapMode(board: any, project: string, name: string) {
  * @param board the module board.js
  */
 function roadmapPrompt(board: any, project: string, ref: string) {
-  const { DATA_DIR } = require(path.join(__dirname, '..', '..', 'daemon', 'protocol.js'));
+  const { DATA_DIR } = protocol();
   const main = require(path.join(__dirname, '..', '..', 'plugins', 'roadmap', 'main.js'));
   const b = board.read(project);
   const r = main.cardPrompt(project, ref, {
@@ -3390,7 +3441,7 @@ function conversationFile(id: string, kind: 'claude' | 'codex') {
 
 /** Project names by path, from projects.json in the daemon's data folder; if there is no file or no such project, the folder name. */
 function projectNames() {
-  const { DATA_DIR } = require(path.join(__dirname, '..', '..', 'daemon', 'protocol.js'));
+  const { DATA_DIR } = protocol();
   const m: Map<string, string> = new Map();
   try {
     for (const p of JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'projects.json'), 'utf8')).projects || [])
@@ -3408,7 +3459,7 @@ const pathKey = (p: string) => {
  * It does not start the daemon: if there is none, exit code 3.
  */
 async function sessionsCmd(o: { tail?: number; json?: boolean }) {
-  const { connect } = require(path.join(__dirname, '..', '..', 'daemon', 'client.js'));
+  const { connect } = daemonClient();
   const ms = 15000;
   let c: any = null;
   const timer = setTimeout(() => {
@@ -3592,14 +3643,9 @@ async function main() {
   print(o, r);
 }
 
-// The channel refusal of daemon/protocol.js (D-012, decision 19 of docs/answers-04-s2.md): a working tree that named no
-// channel. protocol.js leaves with its one line and code 1 itself when require.main lies under daemon/, bin/ or
-// plugins/ of the app; this script is dist/bin/kermach.cjs, so until protocol.js learns dist/bin/ the error comes here,
-// and it gets the same line and code instead of «сбой команды» and a stack.
+// The channel refusal from plugin code the commands load (it requires protocol.js itself): the same line and code
+// instead of «сбой команды» and a stack (refuseUnnamed).
 main().catch((e) => {
-  if (e && e.code === 'channel' && e.message === UNNAMED) {
-    process.stderr.write(`${e.message}\n`);
-    process.exit(1);
-  }
+  refuseUnnamed(e);
   die(`сбой команды: ${(e && e.stack) || e}`, 4);
 });

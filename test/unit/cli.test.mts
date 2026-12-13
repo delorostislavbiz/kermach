@@ -85,6 +85,37 @@ describe('dist/bin/kermach.cjs', { timeout: 120000 }, () => {
     const r = run(process.execPath, [CLI, 'sessions'], guard.unnamedChild(process.env, path.join(work, 'unnamed')));
     expect([r.status, r.stdout, r.stderr]).toEqual([1, '', `${UNNAMED}\n`]);
   });
+  it('the same refusal where plugin code would swallow it: roadmap accept and check on a board with a phase', () => {
+    // plugins/roadmap/accept.js loads protocol.js inside a try; the CLI passes the data folder itself (roadmapDataDir).
+    const project = path.join(work, 'board-project');
+    const board = path.join(project, '.kermach', 'roadmap');
+    fs.mkdirSync(board, { recursive: true });
+    const samples = path.join(ROOT, 'plugins', 'roadmap', 'samples');
+    for (const n of fs.readdirSync(samples)) fs.copyFileSync(path.join(samples, n), path.join(board, n));
+    const env = guard.unnamedChild(process.env, path.join(work, 'unnamed-board'));
+    for (const args of [
+      ['roadmap', 'accept', 'f1'],
+      ['roadmap', 'check'],
+    ]) {
+      const r = spawnSync(process.execPath, [CLI, ...args], {
+        cwd: project,
+        env,
+        encoding: 'utf8',
+        windowsHide: true,
+        timeout: 30000,
+      });
+      expect([args.join(' '), r.status, r.stdout, r.stderr]).toEqual([args.join(' '), 1, '', `${UNNAMED}\n`]);
+    }
+    // No such phase: the board's error comes first, as in bin/lib/kermach.js before S9.
+    const none = spawnSync(process.execPath, [CLI, 'roadmap', 'accept', 'f99'], {
+      cwd: project,
+      env,
+      encoding: 'utf8',
+      windowsHide: true,
+      timeout: 30000,
+    });
+    expect(none.status).toBe(4);
+  });
   it.runIf(WIN)('runs through bin/kermach.cmd with KERMACH_NODE (Node mode) and with node from PATH', () => {
     const cmd = path.join(ROOT, 'bin', 'kermach.cmd');
     const withNode = run('cmd.exe', ['/d', '/c', cmd, '--version'], { ...named(), KERMACH_NODE: process.execPath });
@@ -99,6 +130,12 @@ describe('dist/bin/kermach.cjs', { timeout: 120000 }, () => {
       KERMACH_NODE: process.execPath,
     });
     expect([old.status, old.stdout.trim()]).toEqual([0, VERSION]);
+    // The program binary itself in Node mode, as in a Kermach terminal (the wrapper sets ELECTRON_RUN_AS_NODE).
+    const electron = path.join(ROOT, 'node_modules', 'electron', 'dist', 'electron.exe');
+    if (fs.existsSync(electron)) {
+      const viaExe = run('cmd.exe', ['/d', '/c', cmd, '--version'], { ...named(), KERMACH_NODE: electron });
+      expect([viaExe.status, viaExe.stdout.trim()]).toEqual([0, VERSION]);
+    }
   });
   it('runs through the sh wrapper bin/kermach', (ctx) => {
     const sh = spawnSync('sh', ['-c', 'echo ok'], { encoding: 'utf8', windowsHide: true });
@@ -112,13 +149,15 @@ describe('dist/bin/kermach.cjs', { timeout: 120000 }, () => {
   it('runs from the staged layout of the installer, without the sources', () => {
     const app = path.join(work, 'staged');
     copyAppCode(ROOT, app);
-    fs.copyFileSync(path.join(ROOT, 'package.json'), path.join(app, 'package.json'));
+    // Another version in the staged copy: the CLI reads the package.json of the app it lies in, not the repository's.
+    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+    fs.writeFileSync(path.join(app, 'package.json'), JSON.stringify({ ...pkg, version: '9.8.7-staged' }));
     for (const d of ['bin/src', 'daemon/src', 'daemon/next', 'bin/lib'])
       expect(fs.existsSync(path.join(app, d)), d).toBe(false);
     for (const f of [CLI_OUT, ...DAEMON_OUT, 'bin/kermach.cmd', 'bin/kermach'])
       expect(fs.existsSync(path.join(app, f)), f).toBe(true);
     const r = run(process.execPath, [path.join(app, CLI_OUT), '--version'], named());
-    expect([r.status, r.stdout, r.stderr]).toEqual([0, `${VERSION}\n`, '']);
+    expect([r.status, r.stdout, r.stderr]).toEqual([0, '9.8.7-staged\n', '']);
     // A command that loads plugin code from the staged app.
     const help = run(process.execPath, [path.join(app, CLI_OUT), 'tasks', '--help'], named());
     expect(help.status).toBe(0);
