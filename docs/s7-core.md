@@ -1,0 +1,116 @@
+# S7, part 1: TypeScript in main, MainRuntime and DaemonLink — 13.12.2026
+
+Migration 04 S7 (plan §6 S7, `docs/main-design.md` §4–§6, decisions 11–13 and 17 of `docs/answers-04-s2.md`). This
+note keeps the evidence behind the choices that a reader of `build/pack-main.mjs`, `build/effect-main.ts`,
+`main/runtime.ts` and `main/daemon-link.ts` would otherwise have to guess.
+
+## TypeScript in main's build
+
+- `main/*.ts` lies beside the `.js` and is built file by file like them: `main/x.ts` -> `dist/main/x.js`
+  (`build/pack-main.mjs`, `mainEntries`).
+- A `.ts` imports a sibling with its extension, as `daemon/next` does (`import { a } from './x.ts'`). The pack plugin
+  writes the path of the build (`require("./x.js")`). A `.js` requires a `.ts` sibling without an extension
+  (`require('./x')`), which finds `x.js` in `dist/main/`.
+- A path that leaves `main/` is written from the output folder, as for the `.js` files: `'../daemon/protocol.js'` becomes
+  `require("../../daemon/protocol.js")`. A default import of a CommonJS file goes through rolldown's helper
+  `dist/main/_virtual/_rolldown/runtime.js` (`__toESM`).
+- Imports are hoisted in a `.ts` module, as ES imports are. Nothing in the start order of §3.5 depends on a `.ts`
+  module's imports: `main.js` stays the entry and loads `daemon/protocol.js` before it requires any `.ts` module.
+
+The proof was a throw-away probe (`main/zz-probe-a.ts` importing `./zz-probe-b.ts`, `../daemon/protocol.js` and
+`effect`; `main/zz-probe-user.js` requiring `./zz-probe-a`). It was built, loaded in Node 24.23.0 and in Electron 45.7.0
+as Node, and removed before the commit. The built files and the load lines are in
+`D:\AI-PROJECTS\Kermach\s7-core-proof\` (`built-zz-probe-*.js`, `ts-probe-load.txt`). Since then the real modules
+(`runtime.ts`, `daemon-link.ts`, `daemon-wire.ts`, `daemon-link-live.ts`) are checked by
+`test/unit/main-build.test.mts`: one build per source, the same files loaded in the same order, every relative require
+resolved, none into `main/`.
+
+## Effect for main: one file, `dist/effect-main.cjs`
+
+`docs/main-design.md` §3.4 says that `effect` may stay in `node_modules` for main. Measured, it may not:
+
+| How main loads Effect | Electron 45.7.0 as Node, ms (3 runs) |
+|---|---|
+| `require('effect')` (the barrel; `effect` 4.2.1 is ESM only, loaded through `require(esm)`) | 514, 513, 537 |
+| `require('effect/<module>')` for the 9 modules main needs | 139, 145 |
+| the barrel bundled into one CommonJS file (5 MB) | 153, 188, 153 |
+| **the modules main needs bundled into one CommonJS file** (`dist/effect-main.cjs`, ~0.9 MB) | **19, 20, 19** |
+
+Main's start budget is 590 ms to the first window (§10), and the daemon link is made before it. So
+`build/effect-main.ts` re-exports the modules main uses, and the pack bundles them into `dist/effect-main.cjs`. An
+`import { Effect } from 'effect'` in a `.ts` of main becomes `require("../effect-main.cjs")`. The rules, checked by
+`test/unit/main-build.test.mts`:
+
+- main imports from `'effect'` only, never a subpath: a subpath would get the whole file in place of one module;
+- only names that `build/effect-main.ts` re-exports; a new module is added there first;
+- the build of a `.ts` never requires `effect` from `node_modules`.
+
+The tests (vitest) import main's `.ts` files directly, so they use `effect` from `node_modules`, the same version.
+The staging copies the file (`build/app-files.mts`) and the install smoke asserts it (`build/smoke-install.cjs`).
+`main/paths.js` `staleBuild` reports a missing or old `dist/effect-main.cjs`.
+
+## Typecheck
+
+`scripts/typecheck.cjs` has two strict projects more:
+
+- `main (ts)`: `main/tsconfig.ts.json`, the `.ts` files of `main/`, with the options and Effect rules of
+  `daemon/next/tsconfig.json`;
+- `test/main-domain`: the domain tests of main.
+
+The baseline project `main` (the `.js` files) follows a `require` into a `.ts` file. Its tsconfig allows
+the `.ts` extension in imports, so it counts no error there that the strict project does not.
+
+## MainRuntime
+
+`main/runtime.ts`. One `ManagedRuntime` in the app process, made in `start()` before `app.whenReady()`: it holds
+`MainLog`, `MainConfig`, the pollers' scope and the app's scope, and nothing in it calls Electron (decision 11;
+`test/unit/main-runtime.test.mts` reads every `.ts` of `main/` for an `electron` import). A service that needs Electron
+is acquired by `afterReady(layer)` after `markReady()`, on the same memo map. The close has two phases (decision 12):
+
+- `closePollers()` in `will-quit`: closes the pollers' scope. It gives `null` when no poller was forked (there is none
+  yet in this part), and then `will-quit` adds no wait, so the exit and its `main.log` lines stay as they were;
+- `dispose()` in `quit`: the last call, after `link.stop()`, not awaited.
+
+## DaemonLink
+
+| File | What |
+|---|---|
+| `main/daemon-link-core.ts` | the service: connect, connectSettled, ensureDaemon (D-014), the hello limit on the Effect clock, the poll after a break, ensure, start (t1220), onClient, stop; the typed errors with today's texts and codes. No pipe, no process, no file. |
+| `main/daemon-wire.ts` | the wire client `DaemonClient`, line for line the one of `daemon/client.js`; the live `DaemonWire` and `DaemonStarter` (rundll32). `daemonEntry` and `daemonArgs` are still `client.js`'s. |
+| `main/daemon-link-facade.ts` | the plain facade on MainRuntime, with the wire as a layer (the domain tests give a scripted one). |
+| `main/daemon-link.ts` | `create({ log, name, runtime })`, the export of the old `main/daemon-link.js`, with the live wire. |
+
+What `main.js` changed: it makes MainRuntime, passes it to `create`, and its `ensureLogged` is `link.start()`.
+The facade keeps `ready`, `ensure`, `current`, `onClient`, `stop` for `terminals.js`, `projects-window.js`,
+`dashboard-window.js`, `stop-all.js` and `tray.js`, and they are not changed.
+
+Two things found on the way, kept as they were:
+
+- `runFork` of Effect 4.2.1 runs a fiber at once, so an attempt that ends without waiting has finished before
+  `pending = runFork(…)` is assigned. The link keeps the fiber only when it has not finished
+  (`daemon-link-core.ts`, `ensure`, `start`, `poll`): otherwise a finished attempt would stay "pending" and the poll
+  after a break would wait for it for ever.
+- The link is made under `runSync`; its later fibers are started by the runtime's `runFork`, not by a context
+  captured under `runSync` (which carries the scheduler of that one run).
+- The app quits while the start waits: the runtime's second phase interrupts it. `start()` then settles without a
+  rejection and writes no line, as the old `ensureLogged` did (it never rejected, and died with the process). Test 7c.
+- A poll loop that a new client detached during its connect finishes that connect and ends, as a running timer
+  callback of the old poll did after `clearTimeout`. Each loop has a number, and only the owner clears the handle,
+  so after the next break one loop polls. Test 5c.
+
+**Decision 13: `daemon/client.js` and `daemon/protocol.js` stay unchanged**, not generated from the TypeScript.
+Why: a generated `daemon/<name>.js` needs `vp pack` to emit into `daemon/` at that name, which §11 leaves to an S9
+spike; and its users outside main (the tray holder, `bin/lib/kermach.js`, plugins, `stop-all.js`, and the
+`update-stop.js` of every later installer, which loads them from the installed app) keep the same files. Until the
+generation, two copies of the wire client exist; `test/unit/main-daemon-wire.test.mts` runs both on the same
+scripted socket (frames, ids, events, close, limits, attach order), and `ANSWER_MS` of the link is checked against
+`client.js`.
+
+Tests (`test/main-domain/daemon-link.test.mts`, TestClock, through the facade): the eight of design §6.6 — test 8, the
+attach order, is in the wire test — and more: the missing daemon file, the legacy pipe, a stop during the start, the
+second launch sharing the start. The t1220 test is new: with `HELLO_RETRIES = 0` it is red (the log says «демон не
+запустился» at 15 s instead of «жду»), with 2 green (`D:\AI-PROJECTS\Kermach\s7-core-proof\t1220-red.txt`,
+`t1220-green.txt`).
+
+The baseline project `main` goes from 312 to 311: the old `main/daemon-link.js` had one error
+(`TS2694`, no exported `DaemonClient` in `daemon/client`).

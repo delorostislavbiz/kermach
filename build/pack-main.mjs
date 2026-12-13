@@ -10,14 +10,17 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const MAIN = path.join(ROOT, 'main');
 export const MAIN_OUT = 'dist/main';
 
-/** Every .js and .cjs file under main/, relative to the repository root. */
+/**
+ * Every .js, .cjs and .ts file under main/ (not .d.ts), relative to the repository root. A TypeScript module is built
+ * to its name with `.js` (Migration 04 S7): `main/runtime.ts` -> `dist/main/runtime.js`.
+ */
 export function mainEntries() {
   const files = [];
   const walk = (d) => {
     for (const e of fs.readdirSync(path.join(ROOT, d), { withFileTypes: true })) {
       const rel = `${d}/${e.name}`;
       if (e.isDirectory()) walk(rel);
-      else if (/\.c?js$/.test(e.name)) files.push(rel);
+      else if (/\.(c?js|ts)$/.test(e.name) && !e.name.endsWith('.d.ts')) files.push(rel);
     }
   };
   walk('main');
@@ -26,25 +29,68 @@ export function mainEntries() {
 
 const inMain = (abs) => abs.startsWith(MAIN + path.sep);
 
+/** `./x.ts` -> `./x.js`: a TypeScript module of main/ is imported with its extension and runs as its build. */
+const asBuilt = (id) => id.replace(/\.ts$/, '.js');
+
 /**
  * Every relative require stays a require, in its place. A path inside main/ is kept as written: the output mirrors
  * main/. A path that leaves main/ is written from the OUTPUT file's folder, so `../daemon/x` in main/a.js becomes
  * `../../daemon/x` in dist/main/a.js. Rolldown's own `external: 'relative'` renders it from the source folder, so the
- * plugin writes the path itself.
+ * plugin writes the path itself. An import of a TypeScript module of main/ (`./x.ts`, as daemon/next writes them)
+ * becomes the path of its build (`./x.js`); an extensionless require from a .js file (`require('./x')`) stays as it is
+ * and finds `x.js` beside it in the output.
+ * `effect` (and `effect/<module>`) imported by a TypeScript module becomes the path of dist/effect-main.cjs, the one
+ * file of Effect for main (build/effect-main.ts says why).
  * @param {string} outDir absolute
  */
-export const keepRequires = (outDir) => ({
-  name: 'kermach-keep-requires',
-  resolveId(id, importer) {
-    if (!importer || !id.startsWith('.')) return null;
-    const abs = path.resolve(path.dirname(importer), id);
-    if (inMain(abs)) return { id, external: true };
+export const keepRequires = (outDir) => {
+  /** @param {string} importer @param {string} abs */
+  const fromOutput = (importer, abs) => {
     const outFolder = path.join(outDir, path.relative(MAIN, path.dirname(importer)));
-    let rel = path.relative(outFolder, abs).split(path.sep).join('/');
-    if (!rel.startsWith('.')) rel = `./${rel}`;
-    return { id: rel, external: true };
-  },
-});
+    const rel = path.relative(outFolder, abs).split(path.sep).join('/');
+    return rel.startsWith('.') ? rel : `./${rel}`;
+  };
+  return {
+    name: 'kermach-keep-requires',
+    // Before the dependency rule of the pack, which makes `effect` (a dependency in package.json) external as it is.
+    resolveId: {
+      order: 'pre',
+      handler(id, importer) {
+        if (!importer) return null;
+        if (/^effect(\/|$)/.test(id) && inMain(path.resolve(importer))) {
+          return { id: fromOutput(importer, EFFECT_FILE), external: true };
+        }
+        if (!id.startsWith('.')) return null;
+        const abs = path.resolve(path.dirname(importer), id);
+        if (inMain(abs)) return { id: asBuilt(id), external: true };
+        return { id: fromOutput(importer, abs), external: true };
+      },
+    },
+  };
+};
+
+/** The one file of Effect for main's TypeScript modules (build/effect-main.ts). */
+export const EFFECT_OUT = 'dist/effect-main.cjs';
+const EFFECT_FILE = path.join(ROOT, EFFECT_OUT);
+
+/** The pack config of dist/effect-main.cjs: Effect bundled, nothing else. */
+export function effectPack() {
+  return {
+    name: 'effect-main',
+    entry: { 'effect-main': 'build/effect-main.ts' },
+    outDir: 'dist',
+    format: ['cjs'],
+    platform: 'node',
+    target: 'node24',
+    sourcemap: false,
+    dts: false,
+    report: false,
+    // Its own file only, like the daemon bundle: the configs build side by side.
+    clean: [EFFECT_OUT],
+    deps: { alwaysBundle: [/^effect(\/|$)/], onlyBundle: ['effect'] },
+    checks: { legacyCjs: false },
+  };
+}
 
 /** @param {string} [outDir] relative to the repository root */
 export function mainPack(outDir = MAIN_OUT) {
