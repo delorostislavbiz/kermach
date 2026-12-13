@@ -13,8 +13,8 @@
 # the run was cancelled fails it. The daemon's own suites — the golden scenarios on Electron-as-Node and on the frozen
 # legacy daemon, and the ported checks that only drive the daemon — run on a pull request only when a file outside the
 # app's own folders changed (scripts/ci-changes.sh); always on a push to main, on a version tag, every night and by hand.
-# The ported checks that drive the app or main's code (APP_PORTED below; on a runner the ones that need a Russian UI
-# language are skipped anyway, see test/golden/ported.cjs) run on every code pull request.
+# The ported checks that drive the app or main's code (APP_PORTED below) run on every code pull request; the ones that
+# need a Russian UI start Electron with --lang=ru, so they run on the English runner too (test/golden/ported.cjs).
 name: ci
 
 on:
@@ -219,7 +219,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
 
-      # Three window checks need a Russian UI language and are skipped here (see test/golden/ported.cjs).
+      # The window checks that need a Russian UI start Electron with --lang=ru, so they run here too (test/golden/ported.cjs).
       - name: Ported checks on the frozen legacy daemon
         if: matrix.side == 'legacy'
         shell: bash
