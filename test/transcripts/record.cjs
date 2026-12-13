@@ -1,0 +1,934 @@
+// kermach-transcript: the recorder of the transcript oracle of main (docs/main-design.md §7.2).
+// An Electron main script that runs BEFORE the app's main, as test/smoke/app-smoke.cjs does: it wraps only what stays
+// external after S4 (electron, fs, child_process, net, http), never the app's own modules, then requires
+// <app root>/main/main.js and drives one launch of a scripted session by clicking the page's own elements.
+//
+// Started only by test/transcripts/session.cjs with TRANSCRIPT_CTX = a JSON file of the run:
+//   { session, launch, appRoot, out, p1, p2, data, tmp, home, projects: [dirs] }
+// Every record goes to `out` as one JSON line, raw (real paths, pids, sids); test/transcripts/normalize.cjs makes them
+// comparable. The recorder writes with the fs functions it took before main loaded: hang-watch wraps the sync ones
+// (main/main.js:15) and would count the recorder's own writes as stalls of main.
+'use strict';
+const electron = require('electron');
+electron.dialog.showErrorBox = () => {};
+const fs = require('fs');
+const path = require('path');
+
+const CTX = JSON.parse(fs.readFileSync(String(process.env.TRANSCRIPT_CTX), 'utf8'));
+const OUT = CTX.out;
+const DIAG = `${OUT}.diag.txt`;
+// The originals, before anything else can wrap them.
+const F = {
+  appendFileSync: fs.appendFileSync,
+  readFileSync: fs.readFileSync,
+  existsSync: fs.existsSync,
+  statSync: fs.statSync,
+  promises: { readdir: fs.promises.readdir, readFile: fs.promises.readFile, stat: fs.promises.stat },
+  readdirSync: fs.readdirSync,
+};
+const diag = (msg) => {
+  try {
+    F.appendFileSync(DIAG, `${msg}\n`);
+  } catch {
+    // the diagnostics file is only for a human
+  }
+};
+let ended = false;
+process.on('uncaughtException', (e) => {
+  diag(`uncaught: ${(e && e.stack) || e}`);
+  try {
+    F.appendFileSync(
+      OUT,
+      `${JSON.stringify({ k: 'error', where: 'uncaught', message: String((e && e.message) || e) })}\n`,
+    );
+  } catch {
+    // nothing more can be done
+  }
+  ended = true;
+  electron.app.exit(1);
+});
+
+// ---- isolation (test/guard.cjs): the app talks only to the proxy pipe the runner made, the proxy only to P1 ----
+const guard = require('../guard.cjs');
+guard.assertIsolated({ pipe: process.env.KERMACH_PIPE, data: process.env.KERMACH_DATA }, 'transcript');
+guard.installNetGuard();
+guard.adopt(String(process.env.KERMACH_PIPE));
+guard.adopt(String(CTX.p1));
+if (process.env.KERMACH_PIPE !== CTX.p2) throw new Error('transcript: KERMACH_PIPE is not the proxy pipe of this run');
+if (process.env.KERMACH_CHANNEL !== 'next') throw new Error('transcript: a run names channel next');
+
+// ---- the records ----
+let seq = 0;
+let lastAt = Date.now();
+/** The number of a record: the order of the calls, not of their answers. */
+const nextN = () => ++seq;
+const write = (r) => {
+  lastAt = Date.now();
+  F.appendFileSync(OUT, `${JSON.stringify(r)}\n`);
+};
+const rec = (r) => write({ n: nextN(), ...r });
+
+/** A copy that is plain JSON: Buffers as their hash, functions and windows dropped, cycles cut. */
+function clone(v) {
+  const seen = new WeakSet();
+  const walk = (x, depth) => {
+    if (x === undefined) return null;
+    if (x === null || typeof x === 'boolean' || typeof x === 'string') return x;
+    if (typeof x === 'number') return Number.isFinite(x) ? x : String(x);
+    if (typeof x === 'bigint') return String(x);
+    if (typeof x === 'function' || typeof x === 'symbol') return null;
+    if (depth > 40) return '<deep>';
+    if (Buffer.isBuffer(x) || x instanceof Uint8Array)
+      return `sha256:${require('crypto').createHash('sha256').update(x).digest('hex')}`;
+    if (x instanceof Error) return { error: String(x.message) };
+    if (x instanceof Date) return Number.isNaN(x.getTime()) ? 'Invalid Date' : x.toISOString();
+    if (typeof x === 'object') {
+      if (seen.has(x)) return '<circular>';
+      seen.add(x);
+      if (x instanceof Map) return { map: [...x.entries()].map(([k, y]) => [walk(k, depth + 1), walk(y, depth + 1)]) };
+      if (x instanceof Set) return { set: [...x].map((y) => walk(y, depth + 1)) };
+      if (Array.isArray(x)) return x.map((y) => walk(y, depth + 1));
+      const ctor = x.constructor && x.constructor.name;
+      if (ctor === 'BrowserWindow' || ctor === 'WebContents') return `<${ctor}>`;
+      const o = {};
+      for (const k of Object.keys(x)) {
+        const y = x[k];
+        if (y === undefined || typeof y === 'function') continue;
+        o[k] = walk(y, depth + 1);
+      }
+      return o;
+    }
+    return String(x);
+  };
+  return walk(v, 0);
+}
+const text = (e) => String((e && e.message) || e);
+
+// ---- the clock of main: a fixed start plus the real time since the start (§7.2 "The clock") ----
+// Worker threads get the same clock (see the Worker wrapper below): hang-watch compares a beat that main writes with
+// the time of its worker, and two clocks would read as a stall of 16 days.
+/** @param {number} START @param {number} T0 */
+function installClock(START, T0) {
+  const RealDate = Date;
+  const now = () => START + (RealDate.now() - T0);
+  function ShiftedDate(...a) {
+    if (!new.target) return new RealDate(now()).toString();
+    return a.length ? new RealDate(...a) : new RealDate(now());
+  }
+  ShiftedDate.prototype = RealDate.prototype;
+  ShiftedDate.now = now;
+  ShiftedDate.parse = RealDate.parse;
+  ShiftedDate.UTC = RealDate.UTC;
+  Object.defineProperty(ShiftedDate, Symbol.hasInstance, { value: (x) => x instanceof RealDate });
+  globalThis.Date = ShiftedDate;
+}
+const CLOCK = { start: new Date(2026, 10, 27, 12, 0, 0, 0).getTime(), t0: Date.now() };
+installClock(CLOCK.start, CLOCK.t0);
+const clockCode = `(${installClock.toString()})(${CLOCK.start}, ${CLOCK.t0});\n`;
+
+// ---- processes (§7.2 "Processes"): recorded; schtasks, reg, the registry reads of powershell and rundll32 doubled ----
+const cp = require('child_process');
+const base = (f) =>
+  path
+    .basename(String(f || ''))
+    .toLowerCase()
+    .replace(/\.exe$/, '');
+/** Does this start get a double instead of running. @param {string} file @param {string[]} args */
+function doubled(file, args) {
+  const b = base(file);
+  if (b === 'schtasks' || b === 'reg' || b === 'rundll32') return true;
+  if (b === 'powershell' || b === 'pwsh') return /HKCU:|HKLM:|HKEY_|Registry::|Get-ItemProperty/i.test(args.join(' '));
+  return false;
+}
+/** `exec` takes one command line: its first word is the program. @param {string} cmd */
+const cmdFile = (cmd) => {
+  const m = /^\s*(?:"([^"]+)"|(\S+))/.exec(String(cmd));
+  return m ? m[1] || m[2] : '';
+};
+const { EventEmitter } = require('events');
+const { PassThrough } = require('stream');
+/** A child process that ran and exited with 0, with nothing on its outputs. */
+function fakeChild() {
+  const c = new EventEmitter();
+  c.stdout = new PassThrough();
+  c.stderr = new PassThrough();
+  c.stdin = new PassThrough();
+  c.stdio = [c.stdin, c.stdout, c.stderr];
+  c.pid = undefined;
+  c.exitCode = null;
+  c.killed = false;
+  c.kill = () => true;
+  c.unref = () => c;
+  c.ref = () => c;
+  setImmediate(() => {
+    c.emit('spawn');
+    c.stdout.end();
+    c.stderr.end();
+    c.exitCode = 0;
+    c.emit('exit', 0, null);
+    c.emit('close', 0, null);
+  });
+  return c;
+}
+const optsOf = (a) => a.find((x) => x && typeof x === 'object' && !Array.isArray(x)) || {};
+const emptyOut = (o) => (o.encoding && o.encoding !== 'buffer' ? '' : Buffer.alloc(0));
+/** @param {string} what @param {string} file @param {string[]} args @param {boolean} double */
+const edgeProc = (what, file, args, double, cwd) =>
+  rec({ k: 'edge', what, file: String(file), args: clone(args), ...(cwd ? { cwd: String(cwd) } : {}), double });
+{
+  const o = { ...cp };
+  cp.spawn = function (file, args, opts) {
+    const a = Array.isArray(args) ? args : [];
+    const op = Array.isArray(args) ? opts || {} : args || {};
+    const d = doubled(file, a);
+    edgeProc('spawn', file, a, d, op.cwd);
+    return d ? fakeChild() : o.spawn.apply(this, arguments);
+  };
+  cp.spawnSync = function (file, args, opts) {
+    const a = Array.isArray(args) ? args : [];
+    const op = Array.isArray(args) ? opts || {} : args || {};
+    const d = doubled(file, a);
+    edgeProc('spawnSync', file, a, d, op.cwd);
+    if (!d) return o.spawnSync.apply(this, arguments);
+    const out = emptyOut(op);
+    return { pid: 0, status: 0, signal: null, stdout: out, stderr: out, output: [null, out, out] };
+  };
+  cp.execFile = function (file, ...rest) {
+    const a = Array.isArray(rest[0]) ? rest[0] : [];
+    const cb = rest.find((x) => typeof x === 'function');
+    const op = optsOf(rest.filter((x) => !Array.isArray(x)));
+    const d = doubled(file, a);
+    edgeProc('execFile', file, a, d, op.cwd);
+    if (!d) return o.execFile.call(this, file, ...rest);
+    const c = fakeChild();
+    if (cb) setImmediate(() => cb(null, emptyOut(op), emptyOut(op)));
+    return c;
+  };
+  cp.execFileSync = function (file, args, opts) {
+    const a = Array.isArray(args) ? args : [];
+    const op = Array.isArray(args) ? opts || {} : args || {};
+    const d = doubled(file, a);
+    edgeProc('execFileSync', file, a, d, op.cwd);
+    return d ? emptyOut(op) : o.execFileSync.apply(this, arguments);
+  };
+  cp.exec = function (cmd, ...rest) {
+    const cb = rest.find((x) => typeof x === 'function');
+    const op = optsOf(rest);
+    const d = doubled(cmdFile(cmd), String(cmd).split(/\s+/));
+    edgeProc('exec', cmdFile(cmd), [String(cmd)], d, op.cwd);
+    if (!d) return o.exec.call(this, cmd, ...rest);
+    const c = fakeChild();
+    if (cb) setImmediate(() => cb(null, emptyOut(op), emptyOut(op)));
+    return c;
+  };
+  cp.execSync = function (cmd, opts) {
+    const op = opts || {};
+    const d = doubled(cmdFile(cmd), String(cmd).split(/\s+/));
+    edgeProc('execSync', cmdFile(cmd), [String(cmd)], d, op.cwd);
+    return d ? emptyOut(op) : o.execSync.apply(this, arguments);
+  };
+  cp.fork = function (file, args) {
+    edgeProc('fork', file, Array.isArray(args) ? args : [], false);
+    return o.fork.apply(this, arguments);
+  };
+}
+// Worker threads have module instances of their own: what they start is not seen here. Their start is.
+{
+  const wt = require('worker_threads');
+  const W = wt.Worker;
+  wt.Worker = class extends W {
+    constructor(file, opts) {
+      // A worker from a code string is named by the hash of the code.
+      const src =
+        opts && opts.eval
+          ? `eval:sha256:${require('crypto').createHash('sha256').update(String(file)).digest('hex')}`
+          : '';
+      rec({ k: 'edge', what: 'worker', file: src || String(file instanceof URL ? file.href : file) });
+      // The worker runs the shifted clock first, then its own code: a code string as it is, a file by require.
+      if (opts && opts.eval) {
+        // A 'use strict' prologue stays the first statement.
+        const code = String(file);
+        const m = /^\s*(['"])use strict\1;?/.exec(code);
+        super(m ? `${m[0]}\n${clockCode}${code.slice(m[0].length)}` : clockCode + code, opts);
+      } else {
+        const p = file instanceof URL ? require('url').fileURLToPath(file) : path.resolve(String(file));
+        super(`${clockCode}require(${JSON.stringify(p)});\n`, { ...opts, eval: true });
+      }
+    }
+  };
+}
+{
+  const up = electron.utilityProcess;
+  const fork = up.fork.bind(up);
+  up.fork = (modulePath, args, opts) => {
+    rec({ k: 'edge', what: 'utilityProcess.fork', file: String(modulePath), args: clone(args || []) });
+    return fork(modulePath, args, opts);
+  };
+}
+
+// ---- the network (§7.2 "Network"): loopback passes, anything else is recorded and fails ----
+const loopback = (host) => /^(localhost|127\.\d+\.\d+\.\d+|::1|\[::1\])$/i.test(String(host || ''));
+const netError = () =>
+  Object.assign(new Error('getaddrinfo ENOTFOUND (kermach-transcript: no network)'), { code: 'ENOTFOUND' });
+{
+  const net = require('net');
+  const failing = () => {
+    const s = new net.Socket();
+    process.nextTick(() => s.destroy(netError()));
+    return s;
+  };
+  for (const [mod, proto] of [
+    [require('http'), 'http:'],
+    [require('https'), 'https:'],
+  ]) {
+    for (const name of ['request', 'get']) {
+      const orig = mod[name];
+      mod[name] = function (...a) {
+        let url = '';
+        let host = '';
+        if (typeof a[0] === 'string' || a[0] instanceof URL) {
+          const u = new URL(String(a[0]));
+          url = u.href;
+          host = u.hostname;
+        } else {
+          const op = a[0] || {};
+          host = op.hostname || op.host || 'localhost';
+          url = `${op.protocol || proto}//${host}${op.port ? `:${op.port}` : ''}${op.path || '/'}`;
+        }
+        if (loopback(host)) return orig.apply(this, a);
+        rec({ k: 'edge', what: 'http', url, double: true });
+        const extra = { createConnection: failing, agent: false };
+        if (typeof a[0] === 'string' || a[0] instanceof URL) {
+          if (a[1] && typeof a[1] === 'object') a[1] = { ...a[1], ...extra };
+          else a.splice(1, 0, extra);
+        } else a[0] = { ...a[0], ...extra };
+        return orig.apply(this, a);
+      };
+    }
+  }
+  /** A URL that does not go out: not a network scheme (file:, data:, the app's own scheme), or a loopback host. */
+  const passes = (url) => {
+    let u;
+    try {
+      u = new URL(url);
+    } catch {
+      return true;
+    }
+    return !/^(https?|wss?|ftp):$/.test(u.protocol) || loopback(u.hostname);
+  };
+  const fetch0 = globalThis.fetch;
+  globalThis.fetch = function (input, init) {
+    const url = String((input && input.url) || input);
+    if (passes(url)) return fetch0.call(this, input, init);
+    rec({ k: 'edge', what: 'fetch', url, double: true });
+    return Promise.reject(Object.assign(new TypeError('fetch failed'), { cause: netError() }));
+  };
+  const enet = electron.net;
+  const request0 = enet.request.bind(enet);
+  enet.request = (o) => {
+    const url =
+      typeof o === 'string' ? o : o.url || `${o.protocol || 'https:'}//${o.hostname || o.host}${o.path || '/'}`;
+    if (passes(url)) return request0(o);
+    rec({ k: 'edge', what: 'net.request', url, double: true });
+    const r = new EventEmitter();
+    r.setHeader = () => {};
+    r.write = () => true;
+    r.abort = () => {};
+    r.end = () => setImmediate(() => r.emit('error', netError()));
+    return r;
+  };
+  const efetch = enet.fetch.bind(enet);
+  enet.fetch = (input, init) => {
+    const url = String((input && input.url) || input);
+    if (passes(url)) return efetch(input, init);
+    rec({ k: 'edge', what: 'net.fetch', url, double: true });
+    return Promise.reject(Object.assign(new TypeError('fetch failed'), { cause: netError() }));
+  };
+}
+
+// ---- notifications, shell, dialogs, clipboard, login items, the screen (§7.2) ----
+const { app, BrowserWindow, ipcMain, shell, dialog, clipboard } = electron;
+{
+  const N = electron.Notification;
+  // Recorded, never shown.
+  N.prototype.show = function () {
+    rec({ k: 'edge', what: 'notification', title: String(this.title || ''), body: String(this.body || '') });
+  };
+}
+for (const [name, ret] of [
+  ['openExternal', () => Promise.resolve()],
+  ['openPath', () => Promise.resolve('')],
+  ['showItemInFolder', () => undefined],
+  ['trashItem', () => Promise.resolve()],
+  ['beep', () => undefined],
+  ['writeShortcutLink', () => true],
+]) {
+  shell[name] = (...a) => {
+    rec({ k: 'edge', what: `shell.${String(name)}`, args: clone(a), double: true });
+    return ret();
+  };
+}
+for (const [name, ret] of [
+  ['setLoginItemSettings', () => undefined],
+  ['getLoginItemSettings', () => ({ openAtLogin: false, openAsHidden: false, executableWillLaunchAtLogin: false })],
+  ['setAsDefaultProtocolClient', () => true],
+  ['removeAsDefaultProtocolClient', () => true],
+  ['setUserTasks', () => true],
+  ['setJumpList', () => 'ok'],
+  ['addRecentDocument', () => undefined],
+  ['clearRecentDocuments', () => undefined],
+]) {
+  app[name] = (...a) => {
+    rec({ k: 'edge', what: `app.${String(name)}`, args: clone(a), double: true });
+    return ret();
+  };
+}
+/** What the session's script answers to the next dialog; a dialog nobody scripted is cancelled. */
+const dialogAnswers = [];
+const dialogOpts = (a) => clone(a.find((x) => x && typeof x === 'object' && x.constructor === Object) || {});
+for (const name of ['showOpenDialog', 'showSaveDialog', 'showMessageBox', 'showCertificateTrustDialog']) {
+  const cancel = (o) =>
+    name === 'showOpenDialog'
+      ? { canceled: true, filePaths: [] }
+      : name === 'showSaveDialog'
+        ? { canceled: true, filePath: '' }
+        : name === 'showMessageBox'
+          ? { response: typeof o.cancelId === 'number' ? o.cancelId : 0, checkboxChecked: false }
+          : undefined;
+  dialog[name] = (...a) => {
+    const o = dialogOpts(a);
+    const answer = dialogAnswers.length ? dialogAnswers.shift() : cancel(o);
+    rec({ k: 'edge', what: `dialog.${name}`, options: o, answer: clone(answer), double: true });
+    return Promise.resolve(answer);
+  };
+  dialog[`${name}Sync`] = (...a) => {
+    const o = dialogOpts(a);
+    const answer = dialogAnswers.length ? dialogAnswers.shift() : cancel(o);
+    rec({ k: 'edge', what: `dialog.${name}Sync`, options: o, answer: clone(answer), double: true });
+    return name === 'showOpenDialog' ? answer.filePaths : name === 'showSaveDialog' ? answer.filePath : answer.response;
+  };
+}
+dialog.showErrorBox = (title, content) => {
+  rec({ k: 'edge', what: 'dialog.showErrorBox', title: String(title), body: String(content), double: true });
+};
+{
+  // An in-memory clipboard: the owner's clipboard is never read or written.
+  const board = { text: '', html: '', rtf: '', bookmark: { title: '', url: '' }, image: null, find: '' };
+  const w = (name, fn) => {
+    clipboard[name] = (...a) => {
+      rec({ k: 'edge', what: `clipboard.${name}`, args: clone(a.filter((x) => typeof x !== 'object' || !x.isEmpty)) });
+      return fn(...a);
+    };
+  };
+  clipboard.readText = () => board.text;
+  clipboard.readHTML = () => board.html;
+  clipboard.readRTF = () => board.rtf;
+  clipboard.readBookmark = () => ({ ...board.bookmark });
+  clipboard.readFindText = () => board.find;
+  clipboard.readImage = () => board.image || electron.nativeImage.createEmpty();
+  clipboard.readBuffer = () => Buffer.alloc(0);
+  clipboard.availableFormats = () => [board.text ? 'text/plain' : '', board.html ? 'text/html' : ''].filter(Boolean);
+  clipboard.has = (f) => clipboard.availableFormats().includes(f);
+  clipboard.read = () => '';
+  w('writeText', (t) => {
+    board.text = String(t);
+  });
+  w('writeHTML', (t) => {
+    board.html = String(t);
+  });
+  w('writeRTF', (t) => {
+    board.rtf = String(t);
+  });
+  w('writeBookmark', (title, url) => {
+    board.bookmark = { title: String(title), url: String(url) };
+  });
+  w('writeFindText', (t) => {
+    board.find = String(t);
+  });
+  w('writeImage', (img) => {
+    board.image = img;
+  });
+  w('writeBuffer', () => {});
+  w('write', (d) => {
+    if (d && d.text !== undefined) board.text = String(d.text);
+    if (d && d.html !== undefined) board.html = String(d.html);
+  });
+  w('clear', () => {
+    board.text = '';
+    board.html = '';
+    board.image = null;
+  });
+}
+{
+  // The screen: one display of a fixed size, so the size of a window (window-state.js place) is the same on every
+  // machine. The windows are hidden, nothing is drawn on the real screen.
+  const scr = electron.screen;
+  const display = {
+    id: 1,
+    label: 'transcript',
+    bounds: { x: 0, y: 0, width: 1920, height: 1080 },
+    workArea: { x: 0, y: 0, width: 1920, height: 1040 },
+    size: { width: 1920, height: 1080 },
+    workAreaSize: { width: 1920, height: 1040 },
+    scaleFactor: 1,
+    rotation: 0,
+    internal: true,
+    monochrome: false,
+    accelerometerSupport: 'unknown',
+    touchSupport: 'unknown',
+    colorDepth: 24,
+    colorSpace: '',
+    depthPerComponent: 8,
+    displayFrequency: 60,
+    detected: true,
+  };
+  app.once('ready', () => {
+    scr.getPrimaryDisplay = () => ({ ...display });
+    scr.getAllDisplays = () => [{ ...display }];
+    scr.getDisplayMatching = () => ({ ...display });
+    scr.getDisplayNearestPoint = () => ({ ...display });
+    scr.getCursorScreenPoint = () => ({ x: 0, y: 0 });
+  });
+}
+
+// ---- windows never show (§7.3) ----
+for (const k of ['show', 'showInactive', 'focus', 'restore', 'maximize', 'moveTop'])
+  BrowserWindow.prototype[k] = function () {};
+BrowserWindow.prototype.flashFrame = function (on) {
+  rec({ k: 'edge', what: 'flashFrame', args: [!!on], double: true });
+};
+
+// ---- the windows' names (§7.4) ----
+/** The project id of a window by its title «<name> — Kermach» and the project list of the data folder. */
+function projectOfTitle(title) {
+  const name = String(title).replace(/ — Kermach$/, '');
+  try {
+    const d = JSON.parse(String(F.readFileSync(path.join(CTX.data, 'projects.json'), 'utf8')));
+    const p = (d.projects || []).find((x) => x.name === name);
+    if (p) return p.id;
+  } catch {
+    // no list yet
+  }
+  return '';
+}
+/** The name of each webContents once its page is known; before that a window is `wc:<id>`, and a {k:'window'} record
+ * tells the normalizer the name of that id (§7.5 "webContents ids → window names"). */
+const named = new Map();
+function winName(wc, url0) {
+  if (!wc) return 'none';
+  let id = -1;
+  try {
+    id = wc.id;
+    if (wc.isDestroyed()) return named.get(id) || `wc:${id}`;
+    const n = pageName(wc, url0);
+    if (n === 'blank') return named.get(id) || `wc:${id}`;
+    if (!named.has(id)) {
+      named.set(id, n);
+      rec({ k: 'window', id, name: n });
+    }
+    return n;
+  } catch {
+    return named.get(id) || `wc:${id}`;
+  }
+}
+function pageName(wc, url0) {
+  {
+    if (wc.getType() === 'webview') return 'guest';
+    const url = String(url0 || wc.getURL() || '');
+    if (url.startsWith('data:')) return 'foreign';
+    const page = url.split(/[?#]/)[0].replace(/\\/g, '/');
+    const bw = BrowserWindow.fromWebContents(wc);
+    const title = bw && !bw.isDestroyed() ? bw.getTitle() : '';
+    if (page.endsWith('/renderer/projects.html')) return 'projects';
+    if (page.endsWith('/renderer/index.html') || (!page && title.endsWith(' — Kermach')))
+      return projectOfTitle(title) ? `project:${projectOfTitle(title)}` : 'blank';
+    if (page.endsWith('legacy-storage.html')) return 'legacy-storage';
+    const pl = /\/plugins\/([^/]+)\//.exec(page);
+    if (pl) return `plugin:${pl[1]}`;
+    return page ? `page:${path.posix.basename(page)}` : 'blank';
+  }
+}
+
+// ---- calls from pages (§7.2 "Calls from pages") ----
+{
+  const handle0 = ipcMain.handle.bind(ipcMain);
+  const handleOnce0 = ipcMain.handleOnce.bind(ipcMain);
+  const wrapHandle = (ch, fn) =>
+    async function (e, ...args) {
+      const r = { n: nextN(), k: 'ipc', win: winName(e.sender), ch, kind: 'invoke', args: clone(args) };
+      try {
+        const answer = await fn.call(this, e, ...args);
+        r.answer = clone(answer);
+        write(r);
+        return answer;
+      } catch (err) {
+        r.threw = text(err);
+        write(r);
+        throw err;
+      }
+    };
+  ipcMain.handle = (ch, fn) => handle0(ch, wrapHandle(ch, fn));
+  ipcMain.handleOnce = (ch, fn) => handleOnce0(ch, wrapHandle(ch, fn));
+  const on0 = ipcMain.on.bind(ipcMain);
+  const once0 = ipcMain.once.bind(ipcMain);
+  const off0 = ipcMain.removeListener.bind(ipcMain);
+  /** @type {WeakMap<Function, Map<string, Function>>} */
+  const wrapped = new WeakMap();
+  /** @type {WeakMap<object, any>} */
+  const open = new WeakMap();
+  const wrapOn = (ch, fn) => {
+    const w = function (e, ...args) {
+      let r = open.get(e);
+      if (!r) {
+        // A sendSync event has `returnValue` as a setter that sends the reply (its getter gives nothing), so the
+        // answer is taken where the setter sends it: the event's reply channel.
+        // A sendSync event carries a reply channel (Electron 45: `_replyChannel`); the answer is read where the reply
+        // is sent, and from `returnValue` after the listeners.
+        const reply = e._replyChannel;
+        const sync = !!reply;
+        r = { n: nextN(), k: 'ipc', win: winName(e.sender), ch, kind: sync ? 'sync' : 'send', args: clone(args) };
+        open.set(e, r);
+        const mine = r;
+        if (reply && typeof reply.sendReply === 'function') {
+          const send = reply.sendReply.bind(reply);
+          reply.sendReply = (v) => {
+            mine.answer = clone(v);
+            return send(v);
+          };
+        }
+        // Every listener of the channel runs inside one emit: the record is written after the last of them.
+        queueMicrotask(() => {
+          if (sync && mine.answer === undefined && e.returnValue !== undefined) mine.answer = clone(e.returnValue);
+          if (sync && mine.answer === undefined) diag(`sync ${ch}: no answer seen`);
+          write(mine);
+        });
+      }
+      // The `returnValue` of a sendSync event is taken by Electron's native side as it is assigned: a JS accessor or
+      // a read after the listeners sees nothing (probed on Electron 45). The listener gets a proxy of the event that
+      // notes the assignment and passes it on to the real event; reads and methods go to the real event.
+      const rec0 = r;
+      const ev =
+        rec0.kind === 'sync'
+          ? new Proxy(e, {
+              set: (t, k, v) => {
+                if (k === 'returnValue') rec0.answer = clone(v);
+                return Reflect.set(t, k, v);
+              },
+              get: (t, k) => {
+                const v = Reflect.get(t, k);
+                return typeof v === 'function' ? v.bind(t) : v;
+              },
+            })
+          : e;
+      try {
+        return fn.call(this, ev, ...args);
+      } catch (err) {
+        r.threw = text(err);
+        throw err;
+      }
+    };
+    let m = wrapped.get(fn);
+    if (!m) wrapped.set(fn, (m = new Map()));
+    m.set(ch, w);
+    return w;
+  };
+  ipcMain.on = (ch, fn) => on0(ch, wrapOn(ch, fn));
+  ipcMain.addListener = (ch, fn) => ipcMain.on(ch, fn);
+  ipcMain.once = (ch, fn) => once0(ch, wrapOn(ch, fn));
+  ipcMain.removeListener = (ch, fn) => off0(ch, (wrapped.get(fn) && wrapped.get(fn).get(ch)) || fn);
+  ipcMain.off = (ch, fn) => ipcMain.removeListener(ch, fn);
+}
+
+// ---- events to pages (§7.2 "Events to pages") and the pages' own messages (diagnostics only) ----
+const pageErrors = [];
+app.on('web-contents-created', (_e, wc) => {
+  const send0 = wc.send.bind(wc);
+  wc.send = (ch, ...a) => {
+    rec({ k: 'event', win: winName(wc), ch, payload: clone(a.length > 1 ? a : a[0]) });
+    return send0(ch, ...a);
+  };
+  try {
+    wc.setBackgroundThrottling(false);
+    // The name of the window is told as soon as its page is known.
+    for (const ev of ['did-navigate', 'dom-ready', 'did-finish-load']) wc.on(ev, () => winName(wc));
+  } catch {
+    // a guest that cannot
+  }
+  wc.on('console-message', (ev, level, message) => {
+    const lvl = ev && ev.level !== undefined ? ev.level : level;
+    const msg = ev && ev.message !== undefined ? ev.message : message;
+    if (lvl === 'warning' || lvl === 'error' || lvl === 2 || lvl === 3) {
+      pageErrors.push(`${winName(wc)} ${lvl}: ${msg}`);
+      diag(`page ${winName(wc)} ${lvl}: ${msg}`);
+    }
+  });
+});
+
+// ---- the daemon: a recording proxy pipe (§7.2 "The daemon"), P2 -> P1 ----
+/** Output of each terminal as the daemon sent it, for the session's waits. @type {Map<string, string>} */
+const output = new Map();
+const proxyReady = new Promise((resolve, reject) => {
+  const net = require('net');
+  const { StringDecoder } = require('string_decoder');
+  /** Names of the connections open now. */
+  const live = new Set();
+  const server = net.createServer((down) => {
+    const up = net.connect(String(CTX.p1));
+    let name = '';
+    const lines = (dir) => {
+      const dec = new StringDecoder('utf8');
+      let buf = '';
+      return (chunk) => {
+        buf += dec.write(chunk);
+        let i;
+        while ((i = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, i);
+          buf = buf.slice(i + 1);
+          if (!line.trim()) continue;
+          let msg;
+          try {
+            msg = JSON.parse(line);
+          } catch {
+            msg = { raw: line };
+          }
+          if (!name && dir === 'c2d') {
+            const n0 = msg && msg.cmd === 'hello' ? `${msg.role || 'client'}:${msg.name || ''}` : 'unnamed';
+            name = n0;
+            for (let k = 2; live.has(name); k++) name = `${n0}#${k}`;
+            live.add(name);
+          }
+          if (dir === 'd2c' && msg && msg.ev === 'data' && typeof msg.sid === 'string')
+            output.set(msg.sid, (output.get(msg.sid) || '') + String(msg.data || ''));
+          rec({ k: 'daemon', conn: name || 'unnamed', dir, msg });
+        }
+      };
+    };
+    const c2d = lines('c2d');
+    const d2c = lines('d2c');
+    down.on('data', (d) => {
+      c2d(d);
+      up.write(d);
+    });
+    up.on('data', (d) => {
+      d2c(d);
+      down.write(d);
+    });
+    const close = () => {
+      if (name) live.delete(name);
+      down.destroy();
+      up.destroy();
+    };
+    down.on('close', close);
+    up.on('close', close);
+    down.on('error', close);
+    up.on('error', close);
+  });
+  server.on('error', reject);
+  server.listen(String(CTX.p2), () => resolve(server));
+});
+
+// ---- file snapshots at the end of each step (§7.2 "Files") ----
+/** Folders of the data folder that are not main's: Chromium's own (app.setPath userData) and the journals (k: 'log'). */
+const DATA_SKIP = new Set(['chromium', 'logs']);
+async function walk(root, skip, out, rel = '') {
+  let names = [];
+  try {
+    names = await F.promises.readdir(path.join(root, rel), { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const d of names) {
+    const r = rel ? `${rel}/${d.name}` : d.name;
+    if (!rel && skip.has(d.name)) continue;
+    if (d.isDirectory()) await walk(root, skip, out, r);
+    else if (d.isFile()) out[r] = await fileValue(path.join(root, r));
+  }
+}
+async function fileValue(file) {
+  let b;
+  try {
+    b = await F.promises.readFile(file);
+  } catch (e) {
+    return `<unreadable ${e.code || ''}>`;
+  }
+  const hash = () => `sha256:${require('crypto').createHash('sha256').update(b).digest('hex')}`;
+  if (b.length > 1024 * 1024 || b.includes(0)) return hash();
+  const s = b.toString('utf8');
+  if (Buffer.from(s, 'utf8').length !== b.length) return hash();
+  if (/\.json$/i.test(file)) {
+    try {
+      return JSON.parse(s.replace(/^﻿/, ''));
+    } catch {
+      // a JSON file that is not JSON is kept as text
+    }
+  }
+  return s.split(/\r?\n/);
+}
+let logAt = 0;
+function logLines() {
+  const file = path.join(CTX.data, 'logs', 'main.log');
+  let s = '';
+  try {
+    s = String(F.readFileSync(file, 'utf8'));
+  } catch {
+    return [];
+  }
+  const now = s.slice(logAt);
+  logAt = s.length;
+  return now.split('\n').filter(Boolean);
+}
+async function snapshot() {
+  const roots = [{ root: CTX.data, skip: DATA_SKIP }, ...CTX.projects.map((p) => ({ root: p, skip: new Set() }))];
+  for (const { root, skip } of roots) {
+    const files = {};
+    await walk(root, skip, files);
+    rec({ k: 'files', root, files });
+  }
+  const tmp = {};
+  let names = [];
+  try {
+    names = await F.promises.readdir(CTX.tmp, { withFileTypes: true });
+  } catch {
+    names = [];
+  }
+  for (const d of names) {
+    if (!d.name.startsWith('kermach-')) continue;
+    if (d.isDirectory()) await walk(CTX.tmp, new Set(), tmp, d.name);
+    else tmp[d.name] = await fileValue(path.join(CTX.tmp, d.name));
+  }
+  rec({ k: 'files', root: CTX.tmp, files: tmp });
+  rec({ k: 'log', file: 'main.log', lines: logLines() });
+}
+/** The same at the exit of the app, synchronously: the last step ends the app. */
+function snapshotSync() {
+  const walkSync = (root, skip, out, rel = '') => {
+    let names = [];
+    try {
+      names = F.readdirSync(path.join(root, rel), { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const d of names) {
+      const r = rel ? `${rel}/${d.name}` : d.name;
+      if (!rel && skip.has(d.name)) continue;
+      if (d.isDirectory()) walkSync(root, skip, out, r);
+      else if (d.isFile()) {
+        let b;
+        try {
+          b = F.readFileSync(path.join(root, r));
+        } catch {
+          out[r] = '<unreadable>';
+          continue;
+        }
+        const s = b.toString('utf8');
+        if (b.length > 1024 * 1024 || b.includes(0) || Buffer.from(s, 'utf8').length !== b.length)
+          out[r] = `sha256:${require('crypto').createHash('sha256').update(b).digest('hex')}`;
+        else if (/\.json$/i.test(r)) {
+          try {
+            out[r] = JSON.parse(s.replace(/^﻿/, ''));
+          } catch {
+            out[r] = s.split(/\r?\n/);
+          }
+        } else out[r] = s.split(/\r?\n/);
+      }
+    }
+  };
+  for (const { root, skip } of [
+    { root: CTX.data, skip: DATA_SKIP },
+    ...CTX.projects.map((p) => ({ root: p, skip: new Set() })),
+  ]) {
+    const files = {};
+    walkSync(root, skip, files);
+    rec({ k: 'files', root, files });
+  }
+  const tmp = {};
+  let names = [];
+  try {
+    names = F.readdirSync(CTX.tmp, { withFileTypes: true });
+  } catch {
+    names = [];
+  }
+  const kept = names.filter((d) => d.name.startsWith('kermach-'));
+  for (const d of kept) walkSync(CTX.tmp, new Set(), tmp, d.isDirectory() ? d.name : '');
+  rec({
+    k: 'files',
+    root: CTX.tmp,
+    files: Object.fromEntries(Object.entries(tmp).filter(([k]) => k.startsWith('kermach-'))),
+  });
+  rec({ k: 'log', file: 'main.log', lines: logLines() });
+}
+
+// ---- the session ----
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Waits until no record came for `quiet` ms (a step is over), at most `max` ms. */
+async function settle(quiet = 1200, max = 15000) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < max) {
+    if (Date.now() - lastAt >= quiet) return true;
+    await sleep(100);
+  }
+  return false;
+}
+const drive = require('./drive.cjs');
+const h = drive.helpers({ BrowserWindow, winName, output, dialogAnswers, settle, sleep, diag });
+let stepOpen = false;
+let exitSnapped = false;
+app.on('will-quit', () => diag('will-quit'));
+process.on('exit', () => {
+  if (stepOpen && !exitSnapped && !ended) {
+    exitSnapped = true;
+    try {
+      snapshotSync();
+    } catch (e) {
+      diag(`exit snapshot: ${text(e)}`);
+    }
+  }
+  diag(`exit; page errors: ${pageErrors.length}`);
+});
+
+const SESSION = require(`./sessions/${CTX.session}.cjs`);
+const LAUNCH = SESSION.launches[CTX.launch];
+// The first step starts before main loads: main's start-up calls and its first daemon connection belong to it.
+rec({ k: 'step', name: LAUNCH.steps[0].name });
+stepOpen = true;
+async function runLaunch() {
+  for (const [i, step] of LAUNCH.steps.entries()) {
+    if (i) rec({ k: 'step', name: step.name });
+    stepOpen = true;
+    diag(`step ${step.name}`);
+    await step.run(h, CTX);
+    if (step.ends) {
+      // The step ends the app: its snapshot is written at the exit.
+      await sleep(30000);
+      throw new Error(`step ${step.name}: the app did not exit within 30 s`);
+    }
+    await settle(step.quiet || 1200, step.max || 15000);
+    await snapshot();
+    stepOpen = false;
+  }
+  throw new Error('the last step of a launch must end the app (ends: true)');
+}
+
+// A launch that does not end in its time is a failure, not a hang.
+setTimeout(() => {
+  rec({ k: 'error', where: 'timeout', message: 'the launch did not end in 180 s' });
+  ended = true;
+  app.exit(1);
+}, 180000).unref();
+
+void app.whenReady().then(() =>
+  proxyReady.then(runLaunch).catch((e) => {
+    diag(`session failed: ${(e && e.stack) || e}`);
+    rec({ k: 'error', where: 'session', message: text(e) });
+    ended = true;
+    app.exit(1);
+  }),
+);
+
+for (const a of CTX.args || []) process.argv.push(a);
+proxyReady.catch((e) => {
+  diag(`proxy: ${e}`);
+  ended = true;
+  app.exit(1);
+});
+require(path.join(CTX.appRoot, 'main', 'main.js'));

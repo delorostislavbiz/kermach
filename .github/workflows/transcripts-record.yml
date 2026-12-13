@@ -1,0 +1,98 @@
+# kermach-transcript: records the baselines of the transcript oracle of main on the tag v1.1.1 (docs/main-design.md
+# §7.6 "Where": the baselines are recorded on the CI Windows runner, never on the owner's machine). Started by hand.
+#
+# The tree is the tag; only test/transcripts comes from the chosen branch (the recorder, the sessions, the runner). The
+# daemon is built from the tag itself. The result is an artifact: test/transcripts/main/*.jsonl and SHA256SUMS. They are
+# committed by hand, read first; recording again replaces the oracle (a session that has to change gets a new name).
+name: transcripts-record
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The tag to record on
+        default: v1.1.1
+        required: true
+      sessions:
+        description: Sessions, comma-separated (empty = all)
+        default: ''
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  record:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: The tag
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag }}
+
+      - name: The recorder from the branch
+        uses: actions/checkout@v7
+        with:
+          path: overlay
+          sparse-checkout: test/transcripts
+
+      - name: Overlay test/transcripts on the tag (without the branch's baselines)
+        shell: pwsh
+        run: |
+          if (Test-Path test/transcripts) { throw 'the tag has test/transcripts of its own: nothing to overlay' }
+          Copy-Item -Recurse overlay/test/transcripts test/transcripts
+          Remove-Item -Force test/transcripts/main/*.jsonl, test/transcripts/main/SHA256SUMS -ErrorAction SilentlyContinue
+          Remove-Item -Recurse -Force overlay
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Enable pnpm
+        shell: pwsh
+        run: corepack enable pnpm
+
+      - name: Install
+        shell: pwsh
+        run: pnpm install --frozen-lockfile
+
+      - name: Fetch Electron binary
+        shell: pwsh
+        run: node -e "require('electron')"
+
+      - name: Build the Effect daemon of the tag
+        shell: pwsh
+        run: pnpm run build:daemon
+
+      - name: Remember the processes before the recording
+        shell: pwsh
+        run: node scripts/leftover-guard.cjs before "${{ runner.temp }}/processes-before.json"
+
+      - name: Record
+        shell: pwsh
+        run: |
+          $s = '${{ inputs.sessions }}'
+          if ($s) { node test/transcripts/replay.cjs --record --force --app-root . --session $s }
+          else { node test/transcripts/replay.cjs --record --force --app-root . }
+
+      - name: The same sessions replayed once on the tag (the baseline must be green on its own tree)
+        shell: pwsh
+        run: |
+          $s = '${{ inputs.sessions }}'
+          if ($s) { node test/transcripts/replay.cjs --app-root . --session $s }
+          else { node test/transcripts/replay.cjs --app-root . }
+
+      - name: The baselines
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: transcripts-main-${{ inputs.tag }}
+          path: test/transcripts/main/
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: No process of the recording is left alive
+        if: always()
+        shell: pwsh
+        run: node scripts/leftover-guard.cjs after "${{ runner.temp }}/processes-before.json"

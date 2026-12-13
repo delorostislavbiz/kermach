@@ -1,0 +1,296 @@
+// kermach-transcript: the replay runner of the transcript oracle (docs/main-design.md §7.6).
+//
+//   node test/transcripts/replay.cjs [--app-root <tree>] [--session a,b] [--out <dir>] [--keep]
+//       runs each session against <tree>/main/main.js (default: this worktree), normalizes (normalize.cjs), and compares
+//       by meaning (meaning.cjs) with the baselines in test/transcripts/main/. Prints the first difference: session,
+//       step, window or connection, channel. Exit 1 on any difference, on a baseline whose sha256 is not the one in
+//       main/SHA256SUMS, and on a run that left a process alive.
+//   node test/transcripts/replay.cjs --record --app-root <tree> [--session a,b] [--force]
+//       records the baselines on <tree> (the tag v1.1.1) and writes their sha256 into main/SHA256SUMS. An existing
+//       baseline is not recorded again without --force: recording again removes the oracle (§7.6), a session that has to
+//       change gets a new name.
+//
+// What the baseline may differ in, besides the normalizations:
+//   test/transcripts/moved.json — the rename map of S5: [{ "from": "<ch>", "kind": "invoke|send|sync|event",
+//       "to": "<ch>", "args": [..., "$args"] | "payload": {..., "payload": "$payload"} }]. "$args" and "$payload" stand
+//       for the baseline's own arguments and payload. The baseline's record is rewritten, then compared exactly.
+//   test/transcripts/divergences.json — [{ "id": "D-0xx", "session", "step", "win", "ch", "answer" }]: the new answer
+//       of that call in that step. A divergence is visible here, never made by editing a baseline.
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { spawnSync } = require('child_process');
+const { runSession } = require('./session.cjs');
+const { normalize } = require('./normalize.cjs');
+const { meaning } = require('./meaning.cjs');
+
+const HERE = __dirname;
+const WORKTREE = path.join(HERE, '..', '..');
+const BASE = path.join(HERE, 'main');
+const SUMS = path.join(BASE, 'SHA256SUMS');
+/** The sessions of §7.3 that exist so far, in their order. */
+const SESSIONS = ['start', 'project-three-tabs'];
+
+function args() {
+  const a = process.argv.slice(2);
+  const o = { record: false, force: false, keep: false, appRoot: WORKTREE, sessions: SESSIONS, out: '' };
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] === '--record') o.record = true;
+    else if (a[i] === '--force') o.force = true;
+    else if (a[i] === '--keep') o.keep = true;
+    else if (a[i] === '--app-root') o.appRoot = path.resolve(a[++i]);
+    else if (a[i] === '--session') o.sessions = String(a[++i]).split(',').filter(Boolean);
+    else if (a[i] === '--out') o.out = path.resolve(a[++i]);
+    else throw new Error(`unknown argument ${a[i]}`);
+  }
+  for (const s of o.sessions) if (!SESSIONS.includes(s)) throw new Error(`no session ${s}`);
+  return o;
+}
+
+const sha = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+const readSums = () => {
+  const m = new Map();
+  try {
+    for (const l of fs.readFileSync(SUMS, 'utf8').split('\n')) {
+      const x = /^([0-9a-f]{64}) {2}(\S+)$/.exec(l.trim());
+      if (x) m.set(x[2], x[1]);
+    }
+  } catch {
+    // no sums yet
+  }
+  return m;
+};
+const writeSums = (m) =>
+  fs.writeFileSync(
+    SUMS,
+    [...m.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([f, h]) => `${h}  ${f}\n`)
+      .join(''),
+  );
+const toLines = (records) => records.map((r) => JSON.stringify(r)).join('\n') + '\n';
+const fromLines = (s) =>
+  s
+    .split('\n')
+    .filter(Boolean)
+    .map((l) => JSON.parse(l));
+const short = (v) => {
+  const s = JSON.stringify(v);
+  return s && s.length > 700 ? `${s.slice(0, 700)}…` : s;
+};
+
+/** The baseline after the rename map and the divergences. @param {string} session @param {any[]} records */
+function adjusted(session, records) {
+  const moved = JSON.parse(fs.readFileSync(path.join(HERE, 'moved.json'), 'utf8'));
+  const divs = JSON.parse(fs.readFileSync(path.join(HERE, 'divergences.json'), 'utf8'));
+  const fill = (tpl, key, value) => JSON.parse(JSON.stringify(tpl), (_k, v) => (v === key ? value : v));
+  let step = '';
+  return records.map((r0) => {
+    let r = r0;
+    if (r.k === 'step') step = r.name;
+    for (const m of moved) {
+      if ((r.k === 'ipc' || r.k === 'event') && r.ch === m.from && (!m.kind || m.kind === (r.kind || 'event'))) {
+        r = { ...r, ch: m.to };
+        if (m.args) r.args = fill(m.args, '$args', r0.args);
+        if (m.payload) r.payload = fill(m.payload, '$payload', r0.payload);
+      }
+    }
+    for (const d of divs) {
+      if (d.session === session && d.step === step && r.k === 'ipc' && r.ch === d.ch && (!d.win || d.win === r.win))
+        r = { ...r, answer: d.answer };
+    }
+    return r;
+  });
+}
+
+/** The first difference of two meanings, or null. */
+function firstDifference(session, a, b) {
+  const at = (step, where, channel, baseline, actual) => ({ session, step, where, channel, baseline, actual });
+  const names = (m) => m.steps.map((s) => s.name);
+  if (JSON.stringify(names(a)) !== JSON.stringify(names(b))) return at('(steps)', '-', '-', names(a), names(b));
+  for (let i = 0; i < a.steps.length; i++) {
+    const x = a.steps[i];
+    const y = b.steps[i];
+    if (y.errors.length) return at(y.name, 'run', 'error', null, y.errors);
+    const seqs = [
+      ['window', x.windows, y.windows, (e) => e.ch || e.code],
+      ['window (void events)', x.voids, y.voids, (e) => e],
+      ['connection', x.conns, y.conns, (e) => e.cmd || (e.event && e.event.ev) || 'reply'],
+      ['connection (polls)', x.polls, y.polls, () => 'list'],
+    ];
+    for (const [kind, xa, ya, chOf] of seqs) {
+      const keys = [...new Set([...Object.keys(xa), ...Object.keys(ya)])].sort();
+      for (const k of keys) {
+        const p = xa[k] || [];
+        const q = ya[k] || [];
+        for (let j = 0; j < Math.max(p.length, q.length); j++) {
+          if (JSON.stringify(p[j]) !== JSON.stringify(q[j]))
+            return at(x.name, `${kind} ${k} #${j + 1}`, chOf(p[j] || q[j]), p[j] ?? '(none)', q[j] ?? '(none)');
+        }
+      }
+    }
+    for (let j = 0; j < Math.max(x.edges.length, y.edges.length); j++) {
+      if (JSON.stringify(x.edges[j]) !== JSON.stringify(y.edges[j]))
+        return at(
+          x.name,
+          `edge #${j + 1}`,
+          (x.edges[j] || y.edges[j]).what,
+          x.edges[j] ?? '(none)',
+          y.edges[j] ?? '(none)',
+        );
+    }
+    const roots = [...new Set([...Object.keys(x.files), ...Object.keys(y.files)])].sort();
+    for (const r of roots) {
+      const p = x.files[r] || {};
+      const q = y.files[r] || {};
+      for (const f of [...new Set([...Object.keys(p), ...Object.keys(q)])].sort()) {
+        if (JSON.stringify(p[f]) !== JSON.stringify(q[f]))
+          return at(x.name, `files ${r}`, f, p[f] ?? '(no file)', q[f] ?? '(no file)');
+      }
+    }
+    const lx = new Set(x.log);
+    const ly = new Set(y.log);
+    const missing = x.log.filter((l) => !ly.has(l));
+    const extra = y.log.filter((l) => !lx.has(l));
+    if (missing.length || extra.length) return at(x.name, 'main.log', '-', missing, extra);
+  }
+  const tk = [...new Set([...Object.keys(a.timers), ...Object.keys(b.timers)])].sort();
+  for (const k of tk)
+    if (JSON.stringify(a.timers[k]) !== JSON.stringify(b.timers[k]))
+      return at('(whole launch)', `timer calls of ${k}`, '-', a.timers[k] ?? '(none)', b.timers[k] ?? '(none)');
+  const keys = [...new Set([...Object.keys(a.output), ...Object.keys(b.output)])].sort();
+  for (const k of keys)
+    if (JSON.stringify(a.output[k]) !== JSON.stringify(b.output[k]))
+      return at(
+        '(whole session)',
+        `terminal output ${k}`,
+        'marker lines',
+        a.output[k] ?? '(none)',
+        b.output[k] ?? '(none)',
+      );
+  return null;
+}
+
+/** A transcript that proves nothing is a failure: every kind of record must be there. */
+function vacuous(m) {
+  const need = ['step', 'ipc', 'daemon', 'files', 'log'];
+  return need.filter((k) => !m.counts[k]);
+}
+
+async function main() {
+  const o = args();
+  const log = (s) => process.stdout.write(`${s}\n`);
+  const versionOf = (root) => {
+    try {
+      return JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
+    } catch {
+      return '';
+    }
+  };
+  const guardFile = path.join(require('os').tmpdir(), `kermach-transcript-guard-${process.pid}.json`);
+  const leftoverGuard = (mode) =>
+    spawnSync(process.execPath, [path.join(WORKTREE, 'scripts', 'leftover-guard.cjs'), mode, guardFile], {
+      encoding: 'utf8',
+      windowsHide: true,
+    });
+  leftoverGuard('before');
+  const sums = readSums();
+  let failed = false;
+  for (const name of o.sessions) {
+    const file = path.join(BASE, `${name}.jsonl`);
+    const rel = `${name}.jsonl`;
+    if (!o.record) {
+      if (!fs.existsSync(file)) {
+        log(`${name}: NO BASELINE (${rel}); record it with --record --app-root <v1.1.1 tree>`);
+        failed = true;
+        continue;
+      }
+      const want = sums.get(rel);
+      if (!want || want !== sha(file)) {
+        log(
+          `${name}: the baseline ${rel} does not match main/SHA256SUMS (${want ? 'changed' : 'not listed'}): refusing`,
+        );
+        failed = true;
+        continue;
+      }
+    } else if (fs.existsSync(file) && !o.force) {
+      log(`${name}: a baseline exists; recording again removes the oracle (§7.6). Use a new session name, or --force`);
+      failed = true;
+      continue;
+    }
+    const t0 = Date.now();
+    const run = await runSession(name, { appRoot: o.appRoot, keep: o.keep, log: (s) => log(`  ${name}: ${s}`) });
+    run.versions = [...new Set([versionOf(o.appRoot), versionOf(WORKTREE)].filter(Boolean))];
+    const records = normalize(run);
+    if (o.out) {
+      fs.mkdirSync(o.out, { recursive: true });
+      fs.writeFileSync(path.join(o.out, `${name}.jsonl`), toLines(records));
+    }
+    const secs = ((Date.now() - t0) / 1000).toFixed(1);
+    if (run.leftovers.length) {
+      log(`${name}: processes of the run left alive (killed): ${run.leftovers.join(', ')}`);
+      failed = true;
+    }
+    const bad = run.launches.filter((l) => l.code !== 0);
+    const mine = meaning(records);
+    if (bad.length || run.launches.length === 0) {
+      log(`${name}: the run failed (exit ${bad.map((l) => l.code).join(', ')}); its journal:`);
+      for (const l of run.launches) log(l.diag.split('\n').slice(-12).join('\n'));
+      failed = true;
+      continue;
+    }
+    if (o.record) {
+      const empty = vacuous(mine);
+      if (empty.length) {
+        log(`${name}: nothing recorded of ${empty.join(', ')}: not written`);
+        failed = true;
+        continue;
+      }
+      fs.writeFileSync(file, toLines(records));
+      sums.set(rel, sha(file));
+      writeSums(sums);
+      log(`${name}: recorded ${records.length} records on ${o.appRoot} in ${secs} s -> ${rel}`);
+      continue;
+    }
+    const baseline = meaning(adjusted(name, fromLines(fs.readFileSync(file, 'utf8'))));
+    const empty = [...new Set([...vacuous(baseline), ...vacuous(mine)])];
+    const counts = Object.entries(mine.counts)
+      .map(([k, v]) => `${k} ${v}`)
+      .join(', ');
+    if (empty.length) {
+      log(`${name}: RED — no records of ${empty.join(', ')}`);
+      failed = true;
+      continue;
+    }
+    const d = firstDifference(name, baseline, mine);
+    if (d) {
+      failed = true;
+      log(`${name}: RED in ${secs} s (${counts})`);
+      log(`  first difference: session ${d.session}, step ${d.step}, ${d.where}, channel ${d.channel}`);
+      log(`  baseline: ${short(d.baseline)}`);
+      log(`  now:      ${short(d.actual)}`);
+    } else log(`${name}: green in ${secs} s — ${mine.steps.length} steps (${counts})`);
+  }
+  const g = leftoverGuard('after');
+  try {
+    fs.rmSync(guardFile, { force: true });
+  } catch {
+    // a file in the temporary folder
+  }
+  const gOut = `${g.stdout || ''}${g.stderr || ''}`.trim();
+  if (g.status !== 0) {
+    log(gOut);
+    failed = true;
+  } else log(gOut.split('\n').pop() || '');
+  log(failed ? 'TRANSCRIPTS: RED' : 'TRANSCRIPTS: green');
+  process.exit(failed ? 1 : 0);
+}
+
+module.exports = { firstDifference, vacuous, adjusted };
+
+if (require.main === module)
+  main().catch((e) => {
+    process.stdout.write(`TRANSCRIPTS: RED — ${(e && e.stack) || e}\n`);
+    process.exit(1);
+  });

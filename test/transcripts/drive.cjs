@@ -1,0 +1,108 @@
+// kermach-transcript: the helpers a session step drives the pages with (docs/main-design.md §7.3). A step clicks the
+// page's own elements by `executeJavaScript` and polls the DOM, as test/golden/ported/t-warm-tab/win.js does, so the
+// calls recorded are the ones the real UI makes. Keys go to the page by `sendInputEvent`: never the system's keyboard
+// and never the clipboard (`webContents.paste` would read the real one).
+'use strict';
+
+/** @param {{ BrowserWindow: any, winName: (wc: any) => string, output: Map<string, string>, dialogAnswers: any[], settle: Function, sleep: (ms: number) => Promise<void>, diag: (m: string) => void }} o */
+function helpers(o) {
+  const { BrowserWindow, winName, output, sleep } = o;
+  const all = () => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed());
+  /** @param {() => any} fn @param {number} ms @param {string} what */
+  const waitFor = async (fn, ms, what) => {
+    const t0 = Date.now();
+    for (;;) {
+      let v;
+      try {
+        v = await fn();
+      } catch {
+        v = undefined;
+      }
+      if (v) return v;
+      if (Date.now() - t0 > ms) throw new Error(`waited ${ms} ms for ${what}`);
+      await sleep(150);
+    }
+  };
+  const js = (w, code) => w.webContents.executeJavaScript(code);
+  const h = {
+    sleep,
+    settle: o.settle,
+    diag: o.diag,
+    waitFor,
+    js,
+    /** A loaded window whose name (§7.4) matches. @param {RegExp} re */
+    win: (re, ms = 30000) =>
+      waitFor(
+        () =>
+          all().find((w) => re.test(winName(w.webContents)) && !w.webContents.isLoading() && w.webContents.getURL()),
+        ms,
+        `a window ${re}`,
+      ),
+    windows: () => all().map((w) => winName(w.webContents)),
+    /** Until the page's expression is true. */
+    until: (w, code, ms = 20000) => waitFor(() => js(w, code), ms, code),
+    /** A click on the page's own element; it must be there. */
+    click: async (w, sel) => {
+      const ok = await js(
+        w,
+        `(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return false; el.click(); return true; })()`,
+      );
+      if (!ok) throw new Error(`no element ${sel}`);
+    },
+    /** The context menu of a tab and one of its items (as t-warm-tab/win.js menuPick). */
+    tabMenu: async (w, sid, id) => {
+      await js(
+        w,
+        `(() => { const el = document.querySelector('#tabs .tab[data-sid="${sid}"]'); const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 5 })); })()`,
+      );
+      await h.until(w, `!!document.querySelector('.dlg-menu .item[data-id="${id}"]')`, 5000);
+      await h.click(w, `.dlg-menu .item[data-id="${id}"]`);
+    },
+    /** The tabs of the strip, in their order. */
+    sids: (w) => js(w, `[...document.querySelectorAll('#tabs .tab[data-sid]')].map((e) => e.dataset.sid)`),
+    /** Drags a tab by the mouse events the page listens to: from tab `sid` to the left half of tab `before`. */
+    drag: (w, sid, before) =>
+      js(
+        w,
+        `(async () => {
+          // The strip on top (#tabs) or the list on the left (#list), whichever the theme shows.
+          const q = (s) => [...document.querySelectorAll('#tabs > [data-sid="' + s + '"], #list > [data-sid="' + s + '"]')].find((e) => e.offsetParent && e.getBoundingClientRect().width > 0);
+          const ea = q(${JSON.stringify(sid)});
+          const eb = q(${JSON.stringify(before)});
+          if (!ea || !eb) return false;
+          const a = ea.getBoundingClientRect();
+          const b = eb.getBoundingClientRect();
+          const across = ea.parentElement.id === 'tabs';
+          const from = [a.left + 10, a.top + a.height / 2];
+          const to = across ? [b.left + 3, b.top + b.height / 2] : [b.left + 10, b.top + 3];
+          const at = (type, x, y, buttons) => document.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons }));
+          ea.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientX: from[0], clientY: from[1], button: 0, buttons: 1 }));
+          for (let i = 1; i <= 5; i++) { at('mousemove', from[0] + ((to[0] - from[0]) * i) / 5, from[1] + ((to[1] - from[1]) * i) / 5, 1); await new Promise((r) => setTimeout(r, 30)); }
+          at('mouseup', to[0], to[1], 0);
+          return true;
+        })()`,
+      ),
+    /** Types into the focused terminal of the window, key by key. */
+    type: async (w, s) => {
+      const wc = w.webContents;
+      for (const ch of s) {
+        if (ch === '\r') {
+          wc.sendInputEvent({ type: 'keyDown', keyCode: 'Return' });
+          wc.sendInputEvent({ type: 'char', keyCode: '\r' });
+          wc.sendInputEvent({ type: 'keyUp', keyCode: 'Return' });
+        } else wc.sendInputEvent({ type: 'char', keyCode: ch });
+        await sleep(15);
+      }
+    },
+    /** The joined output of a terminal as the daemon sent it. */
+    output: (sid) => output.get(sid) || '',
+    /** Until the output of a terminal holds `marker` at least `count` times. */
+    waitOutput: (sid, marker, count = 2, ms = 20000) =>
+      waitFor(() => (output.get(sid) || '').split(marker).length - 1 >= count, ms, `${count} × ${marker} in ${sid}`),
+    /** The answer of the next dialog main opens (§7.2 "dialog.* answer from the session's script"). */
+    answerDialog: (a) => o.dialogAnswers.push(a),
+  };
+  return h;
+}
+
+module.exports = { helpers };

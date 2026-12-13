@@ -6,7 +6,7 @@
 //                                                     or when a folder of the golden scenarios (kermach-golden-*) that
 //                                                     was not there before stays in the temp dir
 // "Belongs": its program file or its command line points into this repository or into a test folder in the temp dir
-// (kermach-golden-, kermach-smoke-, kermach-ported-, kermach-theme-moved-, kermach-measure-).
+// (kermach-golden-, kermach-smoke-, kermach-ported-, kermach-theme-moved-, kermach-measure-, kermach-transcript-).
 'use strict';
 const fs = require('fs');
 const os = require('os');
@@ -14,7 +14,14 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
-const TEMP_MARKS = ['kermach-golden-', 'kermach-smoke-', 'kermach-ported-', 'kermach-theme-moved-', 'kermach-measure-'];
+const TEMP_MARKS = [
+  'kermach-golden-',
+  'kermach-smoke-',
+  'kermach-ported-',
+  'kermach-theme-moved-',
+  'kermach-measure-',
+  'kermach-transcript-',
+];
 
 /** Every process: pid, parent, name, program file, command line. */
 function list() {
