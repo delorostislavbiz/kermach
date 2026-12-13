@@ -3,7 +3,7 @@
 // loads and attaches its tabs), the tray icon is a stub, a dialog is a line in the notes. Every event the measurement
 // needs is one line in PB_NOTES: `<ms since epoch> <pid> <event>`.
 //
-//   PB_APP    the staged app folder (its main/main.js is run)
+//   PB_APP    the staged app folder (its package.json `main` is run: main/main.js up to 1.1.1, dist/main/main.js from S4)
 //   PB_NOTES  the notes file
 //   PB_HOLD   ms after the first window is ready before the app quits by itself (the sample of memory falls in it)
 'use strict';
@@ -70,4 +70,8 @@ setTimeout(() => {
   note('not done in 60 s');
   app.exit(1);
 }, 60000).unref();
-require(path.join(String(process.env.PB_APP), 'main', 'main.js'));
+{
+  const appDir = String(process.env.PB_APP);
+  const entry = JSON.parse(fs.readFileSync(path.join(appDir, 'package.json'), 'utf8')).main || 'main/main.js';
+  require(path.join(appDir, entry));
+}
