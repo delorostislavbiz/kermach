@@ -211,6 +211,9 @@ function textOf(cx) {
     : null;
   return (s) => {
     let out = String(s);
+    // The 100 kB string of the crooked-ipc session (sessions/crooked-ipc.cjs BAD) and every cut or echo of it: its
+    // length stays, its bytes are the session's own (§7.5, added in part 3 of S3).
+    if (out.length >= 1000) out = out.replace(/x{1000,}/g, (m) => `<x × ${m.length}>`);
     for (const v of cx.secrets) out = out.split(v).join('<secret>');
     for (const [p, name] of cx.pipes) out = out.split(p).join(name);
     for (const [from, name] of cx.named) out = out.replace(new RegExp(escRe(from), 'gi'), name);

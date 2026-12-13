@@ -434,50 +434,41 @@ dialog.showErrorBox = (title, content) => {
 };
 {
   // An in-memory clipboard: the owner's clipboard is never read or written.
-  const board = { text: '', html: '', rtf: '', bookmark: { title: '', url: '' }, image: null, find: '' };
+  // The API of Electron 44 and later, the one main calls (main/main.js:443 "all calls return a Promise"): has, read,
+  // readText, write, writeText (Promises) and clear. The double of part 1 had the old synchronous API, so main's
+  // `clipboard.writeText(…).catch` threw, found by crooked-ipc in part 3.
+  /** @type {{ type: string, data: string }[]} the items on the board: a mime type and its text */
+  let board = [];
   const w = (name, fn) => {
     clipboard[name] = (...a) => {
-      rec({ k: 'edge', what: `clipboard.${name}`, args: clone(a.filter((x) => typeof x !== 'object' || !x.isEmpty)) });
+      rec({ k: 'edge', what: `clipboard.${name}`, args: clone(a) });
       return fn(...a);
     };
   };
-  clipboard.readText = () => board.text;
-  clipboard.readHTML = () => board.html;
-  clipboard.readRTF = () => board.rtf;
-  clipboard.readBookmark = () => ({ ...board.bookmark });
-  clipboard.readFindText = () => board.find;
-  clipboard.readImage = () => board.image || electron.nativeImage.createEmpty();
-  clipboard.readBuffer = () => Buffer.alloc(0);
-  clipboard.availableFormats = () => [board.text ? 'text/plain' : '', board.html ? 'text/html' : ''].filter(Boolean);
-  clipboard.has = (f) => clipboard.availableFormats().includes(f);
-  clipboard.read = () => '';
-  w('writeText', (t) => {
-    board.text = String(t);
+  const item = (type, data) => ({
+    types: [type],
+    getType: async (t) => {
+      if (t !== type) throw new Error(`NotFoundError: no ${t}`);
+      return new Blob([data], { type });
+    },
   });
-  w('writeHTML', (t) => {
-    board.html = String(t);
+  clipboard.readText = async () => (board.find((x) => x.type === 'text/plain') || { data: '' }).data;
+  clipboard.read = async () => board.map((x) => item(x.type, x.data));
+  clipboard.has = async (t) => board.some((x) => x.type === t);
+  w('writeText', async (t) => {
+    board = [{ type: 'text/plain', data: String(t) }];
   });
-  w('writeRTF', (t) => {
-    board.rtf = String(t);
-  });
-  w('writeBookmark', (title, url) => {
-    board.bookmark = { title: String(title), url: String(url) };
-  });
-  w('writeFindText', (t) => {
-    board.find = String(t);
-  });
-  w('writeImage', (img) => {
-    board.image = img;
-  });
-  w('writeBuffer', () => {});
-  w('write', (d) => {
-    if (d && d.text !== undefined) board.text = String(d.text);
-    if (d && d.html !== undefined) board.html = String(d.html);
+  w('write', async (items) => {
+    const next = [];
+    for (const it of Array.isArray(items) ? items : [])
+      for (const t of (it && it.types) || []) {
+        const b = await it.getType(t);
+        next.push({ type: t, data: typeof b === 'string' ? b : await b.text() });
+      }
+    board = next;
   });
   w('clear', () => {
-    board.text = '';
-    board.html = '';
-    board.image = null;
+    board = [];
   });
 }
 {
@@ -533,8 +524,8 @@ dialog.showErrorBox = (title, content) => {
   });
 }
 
-// ---- windows never show (§7.3) ----
-for (const k of ['show', 'showInactive', 'focus', 'restore', 'maximize', 'moveTop'])
+// ---- windows never show (§7.3); minimize too, as a precaution: crooked-ipc sends win:min (part 3) ----
+for (const k of ['show', 'showInactive', 'focus', 'restore', 'maximize', 'minimize', 'moveTop'])
   BrowserWindow.prototype[k] = function () {};
 BrowserWindow.prototype.flashFrame = function (on) {
   rec({ k: 'edge', what: 'flashFrame', args: [!!on], double: true });
@@ -665,8 +656,12 @@ function pageName(wc, url0) {
       try {
         return fn.call(this, ev, ...args);
       } catch (err) {
+        // A send or sync listener that throws: in the app it is an uncaught exception of main, and Electron's
+        // default handler shows its error box and goes on (the app has no handler of its own). Here the throw is the
+        // record's `threw` and the run goes on the same way; rethrown, it would reach this file's handler, which ends
+        // the run (part 3 of S3: crooked-ipc sends term:resize with no payload).
         r.threw = text(err);
-        throw err;
+        return undefined;
       }
     };
     let m = wrapped.get(fn);

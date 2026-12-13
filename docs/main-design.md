@@ -916,7 +916,10 @@ calls the test invented. Each step writes a `{k: 'step', name}` line, so a diffe
      It loads `renderer/projects.html`, which `sender.allowed` accepts, for the SA channels. It loads a `data:` page, which
      `sender.allowed` refuses as «чужая страница» (`main/sender.js:43`), for the **refusal sweep** of every channel.
      The SA + PO channels need a project window: there the raw functions come from an extra preload added to the
-     window's session with `session.registerPreloadScript` (not verified in Electron 45).
+     window's session with `session.registerPreloadScript` (part 3 of S3: present in Electron 45.7.0 and used; a
+     session preload applies to a page loaded after it, so the project page is reloaded once after the registration).
+     The refusal sweep and the raw sweep take the channels from what main registered (`ipcMain._invokeHandlers`,
+     `ipcMain.eventNames()`), not from a list; the 100 kB string is normalized (§7.5).
    This pins the refusal answers, the `{error}` of the boolean channels, the throws of inventory §8, the send handlers
    that throw, and the answers to sloppy payloads. These are the red-first cases of D-015…D-018.
 
@@ -996,6 +999,8 @@ depend on it.
 | The git a list of copies runs (`main/worktree.js` `copies`: `worktree list --porcelain`, `rev-list --count HEAD..kermach/…`, `status --porcelain`): per launch as a set, like the page timers | Main runs it on its own 1 s timer while the Projects window is open (`main/projects-window.js:627` `syncCopies`), and the git plugin from its tick (`plugins/git/multi.js:107`): where it lands among the git of the copy is the timer's. `removeCopy`'s own `status --porcelain` is in the set too, and loses its place in that chain. |
 | A project the run made itself (a copy) gets the next `<pN>` after the fixture's projects | Its id is derived from its path (`main/projects.js`), which is under the run folder. |
 | `main.log` lines of `hang-watch`'s «синхронный вызов N мс: …» left out (`main/hang-watch.js:189`) | Written when a wrapped synchronous call took longer than its threshold: the DPAPI `powershell` of the API key took more on a loaded machine and less on a quiet one. Same reason as the load lines of part 2. |
+| A run of 1000 or more `x` → `<x × N>` | The 100 kB string of `crooked-ipc` (`sessions/crooked-ipc.cjs` `BAD`) and every cut or echo of it in answers and journal lines: its length stays, its bytes are the session's own. Without it the baseline would grow by 100 kB per call. |
+| Not a normalization, the recorder (`record.cjs`): a send or sync listener that throws is recorded as `threw` and the run goes on; the clipboard double has Electron 45's Promise API; `minimize` is a no-op like `show` | In the app such a throw is an uncaught exception of main, and Electron's default handler shows its error box and goes on (the app has no handler of its own); rethrown, it reached the recorder's handler, which ends the run (`term:resize` and `term:write` with no payload, from a foreign page and from a project page). The old synchronous clipboard double made main's `clipboard.writeText(…).catch` throw. `minimize` of a hidden window may put it on the Windows taskbar (a precaution, not tried), and the raw sweep sends `win:min`. |
 | The steps of `settings` and `projects-window` settle after 2.2 s of quiet, not 1.2 s (`quiet` of the step) | Not a normalization: a wait for the steady state. After a change of the projects or the settings the Projects window asks for its "waiting" icons after `WAITS_MS` = 1.5 s (`renderer/projects-page.js:533`): with 1.2 s the call fell into the next step on a loaded machine. |
 
 No other normalization is allowed. A new one is added only with a line in this table and its reason.
