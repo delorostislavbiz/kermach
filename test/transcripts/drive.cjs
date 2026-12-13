@@ -58,6 +58,31 @@ function helpers(o) {
       await h.until(w, `!!document.querySelector('.dlg-menu .item[data-id="${id}"]')`, 5000);
       await h.click(w, `.dlg-menu .item[data-id="${id}"]`);
     },
+    /** A right click on the page's element `sel`, then the item `id` of the menu it opens (dialogs.js menu). */
+    menuOf: async (w, sel, id) => {
+      const ok = await js(
+        w,
+        `(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return false; const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 5 })); return true; })()`,
+      );
+      if (!ok) throw new Error(`no element ${sel}`);
+      await h.until(w, `!!document.querySelector('.dlg-menu .item[data-id="${id}"]')`, 5000);
+      await h.click(w, `.dlg-menu .item[data-id="${id}"]`);
+    },
+    /** The open dialog's text field (dialogs.js rename) gets `value`, then its "Done". */
+    fillDialog: async (w, value) => {
+      await h.until(w, "!!document.querySelector('.dlg-back .field')", 5000);
+      await js(
+        w,
+        `(() => { const f = document.querySelector('.dlg-back .field'); f.value = ${JSON.stringify(value)}; f.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('.dlg-back .btns .ok').click(); })()`,
+      );
+      await h.until(w, "!document.querySelector('.dlg-back')", 5000);
+    },
+    /** The open dialog's button `sel` (`.yes` of dialogs.js confirm, `.cancel`), and the dialog is gone. */
+    dialogButton: async (w, sel) => {
+      await h.until(w, `!!document.querySelector('.dlg-back .btns ${sel}')`, 10000);
+      await h.click(w, `.dlg-back .btns ${sel}`);
+      await h.until(w, "!document.querySelector('.dlg-back')", 10000);
+    },
     /** The tabs of the strip, in their order. */
     sids: (w) => js(w, `[...document.querySelectorAll('#tabs .tab[data-sid]')].map((e) => e.dataset.sid)`),
     /** Drags a tab by the mouse events the page listens to: from tab `sid` to the left half of tab `before`. */

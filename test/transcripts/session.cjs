@@ -110,6 +110,9 @@ async function runSession(name, o) {
   fs.mkdirSync(localappdata, { recursive: true });
   const fix = session.fixture(base);
   for (const p of fix.projects) fs.mkdirSync(p, { recursive: true });
+  // What a session needs inside its folders before the first launch (a git repository with a commit, …): run here,
+  // with the run's own home folder, never the owner's.
+  if (typeof fix.prepare === 'function') fix.prepare({ base, home: dirs.home, projects: fix.projects });
   fakeAgents(dirs.bin);
   /** The long spelling of each folder (normalize.cjs addPath): os.tmpdir() may be an 8.3 short name. */
   const long = {};
@@ -138,6 +141,14 @@ async function runSession(name, o) {
   ]
     .filter(Boolean)
     .join(';');
+  // Never a real agent: the app takes the first claude/codex .exe on PATH, then the first .cmd (main/find-program.js
+  // findProgram), so no folder of this PATH but the fake one may hold either.
+  for (const d of PATH.split(';'))
+    if (path.resolve(d) !== path.resolve(dirs.bin))
+      for (const n of ['claude', 'codex', 'grok', 'agy'])
+        for (const ext of ['.exe', '.cmd', '.bat', '.ps1'])
+          if (fs.existsSync(path.join(d, n + ext)))
+            throw new Error(`a real agent on the session's PATH: ${path.join(d, n + ext)}`);
   const env0 = guard.scrub(process.env);
   for (const k of Object.keys(env0))
     if (/^(CLAUDE|CODEX|ORCA_|ANTHROPIC|OPENAI|ELECTRON_|NODE_OPTIONS$|TERMINALUS)/i.test(k) || /^path$/i.test(k))
@@ -158,6 +169,11 @@ async function runSession(name, o) {
     // One time zone on every machine: the month start of "Credits" (plugins/credits) and every local date main
     // computes are in the zone of the process; Node takes TZ on Windows too.
     TZ: 'UTC',
+    // The git the app runs (history points, a copy's worktree): commits with a fixed date, so their hashes are the
+    // same every run, and without the installed Git's system settings, which differ between machines (part 3).
+    GIT_AUTHOR_DATE: '2026-11-27T12:00:00Z',
+    GIT_COMMITTER_DATE: '2026-11-27T12:00:00Z',
+    GIT_CONFIG_NOSYSTEM: '1',
   });
 
   const exe = electronExe();
