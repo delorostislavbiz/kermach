@@ -13,7 +13,6 @@ const ROOT = path.join(import.meta.dirname, '..', '..');
 const MAIN = path.join(ROOT, 'main');
 /** Plugin-owned channels that main/ registers itself (main/dashboard-window.js, main/credits-grants): §8.2. S5 moves them. */
 const PLUGIN_OWNED_IN_MAIN = [
-  'dashboard:open',
   'dashboard:look',
   'dashboard:dict',
   'dashboard:win',
@@ -22,7 +21,7 @@ const PLUGIN_OWNED_IN_MAIN = [
   'dashboard:tab',
 ];
 /** The plugin-owned channels of §8.2 that S5 has moved behind plugin:call: main no longer registers them. */
-const MOVED_BY_S5 = ['credits:grants'];
+const MOVED_BY_S5 = ['credits:grants', 'dashboard:open'];
 
 type Kind = 'invoke' | 'send' | 'sync';
 const registered = new Map<string, Kind>();

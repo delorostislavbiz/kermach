@@ -142,8 +142,7 @@ const bridge = {
   },
   // The Tasks plugin for the Projects window header (plugins\tasks\app.js, t2153): summary is { n } for today and overdue across all projects, and { off: true } means the plugin is off.
   tasks: { summary: () => ipcRenderer.invoke('tasks:summary'), open: () => ipcRenderer.invoke('tasks:open') },
-  // The Dashboard window (main\dashboard-window.js, t1402): a button of the Projects window.
-  dashboard: { open: () => ipcRenderer.invoke('dashboard:open') },
+  // The Dashboard window (main\dashboard-window.js, t1402) is a core part: plugin.call('dashboard', 'dashboard:open').
   // The History plugin for the Projects window (plugins\history\app.js, t1127) is a core part: plugin.call('history', 'history:waits', fresh), plugin.on('history', 'changed').
   // The Markdown plugin (plugins\markdown\main.js, t220): the project's .md documents. The main process answers only while the plugin is on, and only about files
   // that the window got from it (resolve, pick, list, create, tabs): reading and writing anything by a path is not allowed.

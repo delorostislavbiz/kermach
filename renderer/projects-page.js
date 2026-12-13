@@ -622,9 +622,9 @@
   // The "Automations N" button (t252): the automations window; the number is the user's own automations, and green means there is a run that was not opened.
   // If the plugin is off in "Settings", there is no button, and the Scheduler tasks remain. The caption is set from code: markup that JS changes is not translated by data-i18n (t287).
   $('autos').onclick = () => t.auto.open({});
-  // The "Dashboard" button (t1402): the window with a map of pinned projects (main\dashboard-window.js). With no bridge there is no button.
-  $('dash').hidden = !(t.dashboard && t.dashboard.open);
-  $('dash').onclick = () => t.dashboard.open();
+  // The "Dashboard" button (t1402): the window with a map of pinned projects (main\dashboard-window.js, a core part behind plugin:call). With no bridge there is no button.
+  $('dash').hidden = !(t.plugin && t.plugin.call);
+  $('dash').onclick = () => t.plugin.call('dashboard', 'dashboard:open');
   const autosText = () => {
     $('autosName').textContent = I18n.t('auto.name', 'Автоматизации');
     $('autos').title = I18n.t('auto.buttonTitle', 'Задания для агента по расписанию');

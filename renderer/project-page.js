@@ -1990,7 +1990,7 @@
     return el;
   };
   const navProjects = navItem('hdrProjects', () => { t.projects.window().then((/** @type {any} */ r) => { if (r && r.error) t.log(`окно «Проекты» не открыто: ${r.error}`); }, () => {}); });
-  const navDash = navItem('hdrDash', () => { t.dashboard.open(); });
+  const navDash = navItem('hdrDash', () => { t.plugin.call('dashboard', 'dashboard:open'); });
   const navTasks = navItem('hdrTasks', () => { const r = document.getElementById('plugin-tasks'); if (r) r.click(); });
   const navAuto = navItem('hdrAuto', () => { const r = document.getElementById('plugin-automations'); if (r) r.click(); });
   const navSet = navItem('hdrSet', () => SD.settings(t));
@@ -2000,7 +2000,7 @@
     navProjects.textContent = I18n.t('page.hdrProjects', 'Проекты');
     navProjects.hidden = !(t.projects && t.projects.window);
     navDash.textContent = I18n.t('projects.dash', 'Дашборд');
-    navDash.hidden = !(t.dashboard && t.dashboard.open);
+    navDash.hidden = !(t.plugin && t.plugin.call);
     for (const [el, id] of /** @type {[HTMLElement, string][]} */ ([[navTasks, 'plugin-tasks'], [navAuto, 'plugin-automations']])) {
       const r = document.getElementById(id);
       el.hidden = !r || r.hidden;
