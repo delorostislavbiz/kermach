@@ -142,8 +142,8 @@ The owners' answers (`docs/answers-04-s2.md`) approved the design; S3 started.
 - **Under load** (7–8 sessions at once) six more flakes were found; each has its row in design §7.5 («Added in part 2 of
   S3»): the journal lines that measure the machine's load (`hang-watch`, a slow tab switch), the `list` polls of a step
   (the last one is compared), the shell's redraw of the typed `echo` line, the process snapshot of `exec-worker`, and a
-  `storage:legacy` asked again in a later launch (4 runs of 50; why the preload's localStorage write is sometimes lost is
-  not known yet). 40 runs under load and 5 in a row were green; a deliberate change was still red.
+  `storage:legacy` asked again in a later launch (4 runs of 50; the cause is the app's own `localStorage`, see
+  «After the owners' answers to S3» below). 40 runs under load and 5 in a row were green; a deliberate change was still red.
 - **The same on every machine:** the recorder pins `--lang ru`, `TZ=UTC`, a 1024×768 screen double, long path names (the
   runner's TEMP is an 8.3 name), the hash of the Codex hook command and the window icon raster.
 - **Worker threads are doubled:** the process wrappers and doubles run in every worker before its code
@@ -195,6 +195,31 @@ The owners' answers (`docs/answers-04-s2.md`) approved the design; S3 started.
   carry personal data, so the replacement moves to the recording with the next re-recording.
 
 **S3 is done:** eight sessions recorded on 1.1.1 main, replayed green on the unchanged JavaScript, in CI under `checks`.
+
+## After the owners' answers to S3 (`docs/answers-04-s3.md`)
+
+- **The `storage:legacy` loss is the app's, not the harness's (D-021).** 170 runs under load, 8 at once, two launches on one
+  data folder each:
+  - an own minimal entry without the recorder, quitting by the window's own close button, as a user does: the mark lost in
+    4 of 100;
+  - the same with `session.defaultSession.flushStorageData()` before the close: lost in 1 of 20, so a flush alone does not fix it;
+  - the harness's session unchanged: lost in 1 of 50. No process of the first launch was alive when the second started.
+
+  Two kinds were seen. In 2 losses the first launch wrote nothing of its `localStorage` to disk (the page saw the mark in
+  memory). In 4 the mark was on disk, the database opened normally, and the second launch's page still read `null`. The cause
+  inside Chromium is not found. For a user it means: `legacy-storage.done` is already written, so the carried-over settings
+  can be lost for good, and in the first kind everything a launch wrote to `localStorage` is lost (window settings, panel
+  widths). D-021 is a candidate: write `done` only when a later launch reports that it sees the mark. Its red-first case needs
+  about 150 runs (at about 4 %, a series of 50 stays green by chance in about 13 % of tries). When to make it is the owners'
+  call. The §7.5 row stays, with its reason corrected.
+- **D-022, `term:log` without a limit:** a cap per line and a rate limit, red first in `crooked-ipc`, made in S6 with D-015
+  to D-018.
+- **The i18n keys:** a unit test (`test/unit/i18n-keys.test.mts`) checks that every literal key in the code (4,030 uses,
+  3,112 keys, 34 wrappers, 55 files) is in `plugins/translate/en.json` and `uk.json`, as a ratchet over
+  `test/unit/i18n-missing.json`. Missing in both: **`roadmap.pl.de` and `roadmap.pl.en`** (`plugins/roadmap/window.js:1806`);
+  their fallback texts are already "Deutsch" and "English", so no Russian line shows. Not checked: 21 keys built from
+  template strings, and 83 uses through a translate function passed as a parameter (`plugins/automations/browser.js`,
+  `plugins/credits/batch.js`; all 83 are in both dictionaries today).
 
 ## S4. Main is built file by file into `dist/main/` (13.12.2026)
 

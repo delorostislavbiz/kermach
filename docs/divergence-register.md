@@ -14,6 +14,12 @@ start) is the last entry of Migration 03 and ships in 1.1.1. From here, "legacy"
 `v1.1.1`), as its transcripts record it (plan 04 §3.3): every intended change of what main does at its edges, and every
 legacy bug of main fixed on the way, gets an entry from D-015 on, with a test that was red first.
 
+Candidates of Migration 04 found after the design (D-015 to D-020 are numbered in `docs/main-design.md`); each becomes a
+row of the table when it is made:
+
+- **D-021** — the carry-over of `localStorage` is not durable: under load a launch's page `localStorage` is sometimes cut off from Chromium's disk for the whole launch, with the app's own quit by the window's close button and no recorder (4 of 100 runs; 1 of 20 with `session.flushStorageData()` before the close): either nothing the page wrote reaches `Local Storage\leveldb`, or what is there is not seen by the next launch; so the mark `kermach.legacy` (`main/preload.cjs:12`) and the carried keys can be gone while `legacy-storage.done` says carried over, and a user's old settings are lost for good; write `legacy-storage.done` only when a later launch reports the mark (until then main answers the snapshot again, the preload does not overwrite keys), a flush alone is not enough; the cause of the cut-off is not found yet; red first in the repeated-launch probe (two launches on one data folder, 7–8 at once, a lost mark is red; at about 4 % a loss per run it needs 150 runs to be red by more than chance, unless a sure trigger is found); when it is made is the owners' decision.
+- **D-022** — `term:log` has no limit: a page can write 100 kB into `main.log`; a cap per line and a rate limit like the sender check's one line a second; red first in `crooked-ipc`; made in S6 with D-015 to D-018.
+
 | Id | Date | What differs from legacy | Why | Covered by | Commit |
 |---|---|---|---|---|---|
 | D-001 | 03.12.2026 | `renderer/theme.js`: the one-time copy of `localStorage` keys `terminalus.*` → `kermach.*` collects the old keys first and then copies them. Legacy called `setItem` while walking `localStorage.key(i)`. | An insert changes the order of the keys, so legacy skipped some and set the mark `kermach.moved` anyway: after the rename a part of the window settings did not move. In a hidden window 111 of 300 random key sets lost a key. It also made the ported check `t1315-moved` red about once in six runs. | `test/smoke/theme-moved.cjs` (red on the legacy loop, green after the fix; runs in `pnpm run test:smoke`); the ported check `t1315-moved` | `migration-03: S0 D-001` |
