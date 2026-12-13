@@ -1,6 +1,8 @@
 // D-012, decision 19 (docs/main-design.md §11): the built CLI at dist/bin/ is an entry of the tree, as daemon/, bin/
 // and plugins/ are. With no channel named it leaves with the one line and code 1, not with a thrown error and a stack.
-// The built CLI comes with S9; until then a stand-in entry at the same place loads daemon/protocol.js the same way.
+// The check is in daemon/protocol.js and looks at the main file's place under the app root (the parent of daemon/). So
+// the test copies daemon/protocol.js with what it loads (platform.js, channel-arg.js, package.json) into a temporary
+// tree and puts a stand-in entry in it: nothing is written into bin/ or dist/ of this tree, which other tests list.
 import { describe, it, expect, afterAll } from 'vite-plus/test';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -9,50 +11,42 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const made: string[] = [];
-afterAll(() => {
-  for (const f of made.reverse()) {
-    fs.rmSync(f, { recursive: true, force: true });
-  }
-});
+const TREE = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-test-unit-entry-'));
+fs.mkdirSync(path.join(TREE, 'daemon'));
+for (const f of ['protocol.js', 'platform.js', 'channel-arg.js'])
+  fs.copyFileSync(path.join(ROOT, 'daemon', f), path.join(TREE, 'daemon', f));
+fs.copyFileSync(path.join(ROOT, 'package.json'), path.join(TREE, 'package.json'));
+afterAll(() => fs.rmSync(TREE, { recursive: true, force: true }));
 
-/** Writes an entry file at `rel` of the tree that loads daemon/protocol.js, runs it with no channel named. */
+/** Writes an entry file at `rel` of the temporary tree that loads its daemon/protocol.js, runs it with no channel named. */
 function runEntry(rel: string) {
-  const file = path.join(ROOT, rel);
-  // Only the folders this test made are removed after it (dist/ may hold the build).
-  let dir = path.dirname(file);
-  const fresh: string[] = [];
-  while (!fs.existsSync(dir)) {
-    fresh.push(dir);
-    dir = path.dirname(dir);
-  }
+  const file = path.join(TREE, rel);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(
     file,
-    `require(${JSON.stringify(path.join(ROOT, 'daemon', 'protocol.js'))});console.log('loaded');\n`,
+    `require(${JSON.stringify(path.join(TREE, 'daemon', 'protocol.js'))});console.log('loaded');\n`,
   );
-  made.push(...(fresh.length ? [fresh[fresh.length - 1]!] : [file]));
   const env = { ...process.env };
   for (const k of ['KERMACH_CHANNEL', 'KERMACH_DATA', 'KERMACH_PIPE', 'TERMINALUS_DATA', 'TERMINALUS_PIPE'])
     delete env[k];
   env.APPDATA = path.join(os.tmpdir(), `kermach-test-unit-appdata-${process.pid}`);
-  return spawnSync(process.execPath, [file], { cwd: ROOT, env, encoding: 'utf8' });
+  return spawnSync(process.execPath, [file], { cwd: TREE, env, encoding: 'utf8' });
 }
 
 describe('the channel check knows the built CLI', () => {
   it('dist/bin/: one line and code 1, no stack', () => {
-    const r = runEntry(path.join('dist', 'bin', `zz-d012-${process.pid}.cjs`));
+    const r = runEntry(path.join('dist', 'bin', 'kermach.cjs'));
     expect(r.status).toBe(1);
     expect(r.stdout).toBe('');
     expect(r.stderr).toMatch(/^из рабочего дерева канал не задан: KERMACH_CHANNEL=next или stable[^\n]*\n$/);
   });
   it('bin/ (the old place) is still an entry', () => {
-    const r = runEntry(path.join('bin', `zz-d012-${process.pid}.cjs`));
+    const r = runEntry(path.join('bin', 'lib', 'kermach.js'));
     expect(r.status).toBe(1);
     expect(r.stderr).toMatch(/^из рабочего дерева канал не задан[^\n]*\n$/);
   });
   it('another folder of dist/ is not an entry: the error itself, with its stack', () => {
-    const r = runEntry(path.join('dist', `zz-d012-other-${process.pid}`, 'x.cjs'));
+    const r = runEntry(path.join('dist', 'main', 'x.cjs'));
     expect(r.status).toBe(1);
     expect(r.stderr).toMatch(/из рабочего дерева канал не задан/);
     expect(r.stderr).toMatch(/\n\s+at /);
