@@ -68,6 +68,8 @@
 | Plugin `apiVersion` | **In 04.** `"apiVersion": 1` in `plugin.json`; missing means 1, today's behaviour; the v1 interface is typed, frozen and published. User plugins keep working unchanged: they never had `host.bridge`. |
 | Hidden terminal tabs (for 05) | **Keep streaming.** Pause-and-resume only on protocol v2, and only if measured CPU asks for it. Recorded here so 05 inherits it. |
 | Where the work happens | **On `main`, in small pull requests, the app releasable after each one.** No long-lived branch: main cannot run beside itself the way the daemon did, so the safety net is the transcript oracle (§3.3) and the gates (§4). |
+| Main's inner architecture | **Boundaries in 04, wherever the code is converted anyway** (§3.4): thin IPC handlers, application code free of `electron`, and `terminals.js` split along boundaries fixed in S2. The full target structure is **designed in S2** (`docs/main-architecture.md`) and carried out after 05, as "Main Architecture Evolution". |
+| Effect RPC | **The contract takes the form of `RpcGroup` now; the transport is decided later** (§3.1). In 04 it is served over the existing Electron IPC. Whether Effect RPC over `MessagePort` replaces that is decided by a measured spike at the start of 05. |
 | Releases | `package.json` goes to 1.2.0 in S0. The end of 04 is stable **1.2.0**, soaked as its draft on the owner's live app. A hotfix during 04 is made on `release/1.1.x` from the tag `v1.1.1` and cherry-picked to `main`. |
 
 ### 0.3 Not in this plan
@@ -150,6 +152,20 @@ windows, verbatim arguments, process trees.
 - **Synchronous reads stay** only for values a page needs before its first paint. The six of today are checked one by one.
 - **`term:changed` stays a coarse signal,** and `term:lost` stays owned by main: the renderer never runs a reconnect loop of its own.
 - **The wire protocol with the daemon is frozen** (v1). `DaemonLink` speaks it exactly as `daemon/client.js` does.
+- **The control plane takes the form of Effect RPC: one `RpcGroup` per domain** (projects, terminals, settings, plugins,
+  windows, app). Each operation is an `Rpc.make` with its payload, success and error schemas.
+  - This is the form that `UiRpc` (`effect/ui`) turns into Query, Command and Stream services in 05, so the renderer gets
+    them without describing each call again.
+  - **In 04 it is served over the existing Electron IPC** by a small adapter: one channel per operation; decode, authorize,
+    handler, encode. Today's renderer keeps calling `window.kermach`, typed from the groups.
+  - `effect/rpc` is marked *unstable* in 4.2.1, so the contract uses only `Rpc.make`, `RpcGroup` and `Schema`, never the
+    server's internals.
+  - Events are either `stream: true` operations or typed event channels; S2 decides which.
+- **The data plane stays raw:** `term:data`, `term:write` and `term:resize` get plain types, with no schema per chunk and no
+  RPC framing.
+- **The transport is not changed in 04.** Effect RPC over a `MessagePort` bound to its window's `WebContents` is the first
+  spike of 05 (§8). Today's sender check (`sender.allowed`, and the project taken from the sender's window, never from the
+  payload) is kept whichever transport carries the calls.
 
 ### 3.2 Plugin interface v1
 
@@ -187,6 +203,27 @@ A runner replays the same sessions against the main under work and compares the 
 pids, paths). For the channels that §3.2 moves, the comparison is made where it still holds: the calls that reach the
 plugin's main part. The S2 design note says how the recording is done (shims only in test builds) and which normalizations
 are allowed.
+
+### 3.4 Boundaries inside main
+
+They apply wherever 04 converts code anyway. Modules that 04 does not otherwise touch are not reorganized.
+
+- **An IPC handler is an adapter.** It decodes (the contract's schema), authorizes (the sender check; the project comes from
+  the sender's window), calls one application function and encodes the answer. No algorithm lives in a handler.
+- **Application code does not import `electron`.** It gets what it needs through the thin services of §2 or as parameters.
+  A test checks the imports, as `test/unit/layers.test.mts` does for the daemon: only the entry, the windows and the
+  Electron adapters may import `electron`.
+- **`terminals.js` is split in S8 along boundaries fixed in S2,** without changing its algorithms. The expected parts:
+  - a pure **launch spec**: the command line of a Claude or Codex tab from settings, permission mode, MCP servers and plugins;
+  - the **terminal application service**: create, restore, close, reorder;
+  - the **tab store**: persistence;
+  - the **window event dispatch**;
+  - `DaemonLink` (S7).
+
+  Then "create a terminal" can be tested without Electron, with test layers for the daemon, the files and the settings.
+- **The full target structure** (application, domain, adapters, IPC and windows, per domain where it pays) is written in S2
+  as `docs/main-architecture.md`. It gives 04 a direction; carrying it out across the rest of main is the later "Main
+  Architecture Evolution" (§8).
 
 ---
 
@@ -256,7 +293,8 @@ and 8 min for `golden`, which run side by side):
 - the edges of the machine it touches.
 
 **S2 — Design note → STOP for the owners' OK** → `docs/main-design.md`. It covers:
-- the contract module and where `Schema` is used;
+- the contract: the `RpcGroup` per domain, the adapter over Electron IPC, the events, and the raw data plane (§3.1);
+- the boundaries of §3.4, the split of `terminals.js`, and `docs/main-architecture.md`;
 - the build: the bundles, the externals, how the start-up order and the entry modes are kept, and the paths;
 - `MainRuntime` and the service graph;
 - which modules become Effect, each with its reason;
@@ -326,6 +364,11 @@ baseline lacks.
   - [ ] every channel is in `contract/`, and the channel-set test is green;
   - [ ] no `ipcMain` handler sits outside it;
   - [ ] no channel is owned by a single plugin in the preload.
+- [ ] **The boundaries of §3.4:**
+  - [ ] the import test finds no `electron` outside the entry, the windows and the adapters;
+  - [ ] the handlers hold no algorithms;
+  - [ ] the launch spec of a tab is pure and unit-tested;
+  - [ ] `docs/main-architecture.md` is written.
 - [ ] **Every preload subscription returns an unsubscribe,** and the window close/reopen test leaves no listener behind.
 - [ ] **The plugin interface is v1:**
   - [ ] `host.bridge` is gone;
@@ -353,6 +396,7 @@ baseline lacks.
 
 | Next | Scope |
 |---|---|
-| 05 | The UI on Effect UI: renderer pages and plugin windows behind one adapter typed from `contract/`; the one-day CSP check first (notes §4.1); hidden tabs keep streaming (§0.2) |
+| 05 | The UI on Effect UI: renderer pages and plugin windows behind one adapter typed from `contract/`; hidden tabs keep streaming (§0.2). **It starts with two spikes:** the one-day CSP check (notes §4.1), and the transport spike. The transport spike is an `RpcServer`/`RpcClient` protocol over a `MessagePort` bound to its `WebContents`, with the sender check kept, and `UiRpc` on one vertical (`term:list` with `term:changed`). It is measured against today's IPC, and adopted only if it is not slower and is simpler than the adapter |
+| — | **Main Architecture Evolution** (after 05): main moved, domain by domain, to the structure of `docs/main-architecture.md`, where it pays |
 | — | Protocol v2 for the daemon (sequence numbers, a snapshot on reconnect); pause-and-resume for hidden tabs only if 05's numbers ask for it |
 | — | The i18n of strings; capabilities and permissions for user plugins; the plugins' own code in TypeScript; the merge of the `macos` line |
