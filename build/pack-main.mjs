@@ -49,6 +49,7 @@ export const keepRequires = (outDir) => ({
 /** @param {string} [outDir] relative to the repository root */
 export function mainPack(outDir = MAIN_OUT) {
   return {
+    name: 'main',
     entry: mainEntries(),
     root: 'main',
     outDir,

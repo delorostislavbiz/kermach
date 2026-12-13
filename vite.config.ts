@@ -65,11 +65,12 @@ export default defineConfig({
     // The ratchet of the life edges: counted by the run itself, checked when it ends (test/life-edges.global.ts).
     globalSetup: ['test/life-edges.global.ts'],
   },
-  // One `vp pack` (`pnpm run build:daemon`) builds all of dist/: the daemon bundle and main file by file. tsdown cleans
-  // the output folders of both once, before either is built, so the daemon's `clean` does not remove dist/main/.
+  // One `vp pack` (`pnpm run build:daemon`, `pnpm run build`) builds all of dist/: the daemon bundle and main file by
+  // file. `vp pack -F daemon` or `-F main` builds one of them; each cleans only its own output.
   pack: [
     // Daemon bundle (plan 1.6, used from Phase 4): daemon/next/main.ts -> dist/daemon-next.cjs.
     {
+      name: 'daemon',
       entry: { 'daemon-next': 'daemon/next/main.ts' },
       outDir: 'dist',
       format: ['cjs'],
@@ -77,7 +78,8 @@ export default defineConfig({
       target: 'node24',
       sourcemap: true,
       dts: false,
-      clean: true,
+      // Its own two files only: dist/main/ is main's (a `vp pack -F daemon` leaves it as it is).
+      clean: ['dist/daemon-next.cjs', 'dist/daemon-next.cjs.map'],
       deps: {
         neverBundle: ['node-pty', '@xterm/headless', '@xterm/addon-serialize', 'electron'],
         // Effect goes inside the bundle: the daemon outlives app updates (plan 2), and a module loaded lazily from
