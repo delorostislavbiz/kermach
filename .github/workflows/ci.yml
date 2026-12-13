@@ -255,27 +255,61 @@ jobs:
   # The transcript oracle of main (docs/main-design.md §7.6): the sessions of test/transcripts/sessions/ replayed against
   # this tree and compared by meaning with the baselines of v1.1.1 in test/transcripts/main/ (recorded on a runner by
   # transcripts-record.yml). The run's own transcripts are an artifact, so a red difference can be read in full.
+  # The sessions run in three groups in parallel (one session after another, ~6 min, was the longest job). The groups are
+  # balanced by the times of CI on 13.12.2026: plugins 149 s; projects-window 65, project-three-tabs 44, start 6;
+  # settings 37, crooked-ipc 29, schedule 28, agents 12. Each group checks first that the groups together are exactly
+  # SESSIONS of replay.cjs, each once: a new session that is not put into a group fails every group, it is never skipped.
   transcripts:
     needs: changes
     # Skipped only when `changes` succeeded and said: documents only. If `changes` failed, this runs.
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
     runs-on: windows-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [0, 1, 2]
+    env:
+      TRANSCRIPT_GROUPS: plugins;projects-window,project-three-tabs,start;settings,crooked-ipc,schedule,agents
+      TRANSCRIPT_GROUP: ${{ matrix.group }}
     steps:
       - uses: actions/checkout@v7
+
+      - name: The groups are exactly the sessions of replay.cjs
+        shell: bash
+        run: |
+          node -e '
+            const fs = require("fs");
+            const m = /const SESSIONS = \[([^\]]*)\]/.exec(fs.readFileSync("test/transcripts/replay.cjs", "utf8"));
+            const all = m ? [...m[1].matchAll(/\x27([^\x27]+)\x27/g)].map((x) => x[1]) : [];
+            const groups = process.env.TRANSCRIPT_GROUPS.split(";").map((g) => g.split(",").filter(Boolean));
+            const flat = groups.flat();
+            const twice = flat.filter((s, i) => flat.indexOf(s) !== i);
+            const missing = all.filter((s) => !flat.includes(s));
+            const unknown = flat.filter((s) => !all.includes(s));
+            const mine = groups[Number(process.env.TRANSCRIPT_GROUP)] || [];
+            console.log(`SESSIONS of replay.cjs: ${all.join(", ")}; this group: ${mine.join(", ")}`);
+            if (!all.length || twice.length || missing.length || unknown.length || !mine.length) {
+              console.log(`the groups do not match: not in a group: ${missing.join(", ") || "-"}; twice: ${twice.join(", ") || "-"}; not a session: ${unknown.join(", ") || "-"}`);
+              process.exit(1);
+            }
+            fs.appendFileSync(process.env.GITHUB_ENV, `SESSIONS=${mine.join(",")}\n`);
+          '
+
       - uses: ./.github/actions/setup
 
       - name: Build the Effect daemon
         run: pnpm run build:daemon
 
       - name: Transcripts of main against the baselines of v1.1.1
-        run: node test/transcripts/replay.cjs --out "${{ runner.temp }}/transcripts-now"
+        shell: bash
+        run: node test/transcripts/replay.cjs --session "$SESSIONS" --out "${{ runner.temp }}/transcripts-now"
 
       - name: The transcripts of this run
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: transcripts-now
+          name: transcripts-now-${{ matrix.group }}
           path: ${{ runner.temp }}/transcripts-now/
           retention-days: 7
           if-no-files-found: ignore
@@ -287,6 +321,8 @@ jobs:
   # The required checks. A part passes when it succeeded, or when it was skipped for its own reason: `static`,
   # `transcripts` and `ported` only for a documents-only pull request, `scenarios` only for a pull request without a
   # daemon-side file. Anything else (failed, cancelled, skipped because the run was cancelled) fails the gate.
+  # `scenarios` and `transcripts` are matrices: their result is `success` only when every leg succeeded, and `skipped`
+  # only when the job's own `if:` skipped all of it (the `if:` is read before the matrix is expanded).
   checks:
     needs: [changes, static, scenarios, transcripts]
     if: ${{ always() }}
