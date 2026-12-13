@@ -42,6 +42,7 @@ const KEY = String.raw`[A-Za-z][\w-]*(?:\.[\w-]+)+`;
 const PART = String.raw`[\w-]+(?:\.[\w-]+)*`;
 const OBJ = String.raw`(?:(?<![\w$.])(?:I18n|i18n|o)|require\(\s*['"][./\w-]*i18n['"]\s*\))\s*\.\s*(?:t|n)`;
 
+/** Code and pages; .ts too (not .d.ts): the CLI is bin/src/kermach.ts since Migration 04 S9. */
 function files(root: string): string[] {
   const out: string[] = [];
   const walk = (rel: string) => {
@@ -50,7 +51,7 @@ function files(root: string): string[] {
       const r = `${rel}/${e.name}`;
       if (e.isDirectory()) {
         if (!SKIP_DIRS.some((d) => `${r}/`.startsWith(d))) walk(r);
-      } else if (/\.(?:c|m)?js$|\.html$/.test(e.name) && !SKIP_FILES.has(r)) out.push(r);
+      } else if (/\.(?:c|m)?js$|\.html$|(?<!\.d)\.ts$/.test(e.name) && !SKIP_FILES.has(r)) out.push(r);
     }
   };
   for (const d of DIRS) walk(d);

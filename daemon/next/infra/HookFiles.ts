@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile, execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import protocol from '../../protocol.js';
-import platform from '../../platform.js';
+import * as platform from '../../src/platform.ts';
 import type { LogFn } from './Log.ts';
 import { orElse } from './safe.ts';
 

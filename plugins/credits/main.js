@@ -1233,7 +1233,7 @@ function dict(lang) {
  */
 function spawnRunner(dir, cmd, id) {
   const { spawn } = require('child_process');
-  const c = spawn(process.execPath, [path.join(__dirname, '..', '..', 'bin', 'lib', 'kermach.js'), 'credits', cmd, ...(id ? [id] : [])],
+  const c = spawn(process.execPath, [path.join(__dirname, '..', '..', 'dist', 'bin', 'kermach.cjs'), 'credits', cmd, ...(id ? [id] : [])],
     { cwd: dir, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, windowsHide: true, detached: true, stdio: 'ignore' });
   c.on('error', () => { /* the launch failed: the header stays "queued" and the window will show it */ });
   c.unref();

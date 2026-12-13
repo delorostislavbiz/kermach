@@ -1,19 +1,38 @@
-// @ts-check
 // Where the daemon keeps its data, the pipe, the default terminal folder, and what node is called — depending on the system (t222-B).
 // Pure functions: the system and the environment are parameters, so spikes\t222-mac\unit\check.js tests the macOS branch on Windows.
 // The Windows branch returns exactly what it did before t222-B.
-
-const path = require('path');
+// Migration 04 S9: the source of daemon/platform.js, which the build writes beside daemon/protocol.js (build/pack-scripts.mjs).
+// The daemon bundle and the CLI bundle import this file; main, plugins and daemon/protocol.js require the built one.
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import * as channelArg from './channel-arg.ts';
 
 /** Limit of a unix socket path on macOS — 104 bytes including the trailing zero. */
 const SOCK_MAX = 103;
 
+type Env = NodeJS.ProcessEnv;
+/** For tests: instead of the folder of this file and of what daemon/channel-arg.js took. */
+interface ChannelOpts {
+  installed?: boolean;
+  arg?: channelArg.ChannelArg;
+}
+
 /**
  * The data folder. Windows — %APPDATA%\Kermach (no APPDATA: the home folder), macOS — ~/Library/Application Support/Kermach (t1304).
  * name 'TERMINALUS' is the old folder that is moved from.
- * @param {{ platform: string, env: NodeJS.ProcessEnv, home: string, name?: string }} o
  */
-function dataDir({ platform, env, home, name = 'Kermach' }) {
+function dataDir({
+  platform,
+  env,
+  home,
+  name = 'Kermach',
+}: {
+  platform: string;
+  env: Env;
+  home: string;
+  name?: string;
+}): string {
   if (platform === 'darwin') return path.posix.join(home, 'Library', 'Application Support', name);
   return path.join(env.APPDATA || home, name);
 }
@@ -21,10 +40,22 @@ function dataDir({ platform, env, home, name = 'Kermach' }) {
 /**
  * Which data folder to use (t1304). The order: a data folder next to the exe (portable mode, no move) → Kermach →
  * the old TERMINALUS, if only that one exists (move — to be moved when nobody holds it) → Kermach.
- * @param {{ platform: string, env: NodeJS.ProcessEnv, home: string, execPath: string, exists: (f: string) => boolean, channel?: string }} o
- * @returns {{ dir: string, portable: boolean, move: { from: string, to: string } | null }}
  */
-function pickDataDir({ platform, env, home, execPath, exists, channel = '' }) {
+function pickDataDir({
+  platform,
+  env,
+  home,
+  execPath,
+  exists,
+  channel = '',
+}: {
+  platform: string;
+  env: Env;
+  home: string;
+  execPath: string;
+  exists: (f: string) => boolean;
+  channel?: string;
+}): { dir: string; portable: boolean; move: { from: string; to: string } | null } {
   const p = platform === 'win32' ? path.win32 : path.posix;
   const portable = p.join(p.dirname(execPath), 'data');
   if (execPath && exists(portable)) return { dir: portable, portable: true, move: null };
@@ -41,12 +72,23 @@ function pickDataDir({ platform, env, home, execPath, exists, channel = '' }) {
  * so that a portable copy and an installed one do not share a daemon (t1304). Other systems — a socket file in the data folder:
  * the path is absolute, otherwise a daemon and a window started from different folders would look for different files. Longer than the limit: in /tmp.
  * name is the name prefix: 'terminalus' is the daemon pipe before t1307, which the client looks for until the old daemon restarts.
- * @param {{ platform: string, user: string, dataDir: string, portable?: boolean, name?: string }} o
  */
-function pipePath({ platform, user, dataDir: dir, portable = false, name = 'kermach' }) {
+function pipePath({
+  platform,
+  user,
+  dataDir: dir,
+  portable = false,
+  name = 'kermach',
+}: {
+  platform: string;
+  user: string;
+  dataDir: string;
+  portable?: boolean;
+  name?: string;
+}): string {
   if (platform === 'win32') {
     if (!portable) return `\\\\.\\pipe\\${name}-${user}`;
-    const id = require('crypto').createHash('sha1').update(path.win32.resolve(dir).toLowerCase()).digest('hex').slice(0, 12);
+    const id = crypto.createHash('sha1').update(path.win32.resolve(dir).toLowerCase()).digest('hex').slice(0, 12);
     return `\\\\.\\pipe\\${name}-${user}-p${id}`;
   }
   const p = path.posix.join(dir, 'daemon.sock');
@@ -56,18 +98,20 @@ function pipePath({ platform, user, dataDir: dir, portable = false, name = 'kerm
 /**
  * The package.json of the app, from the disk. Not `require`: the bundler puts a `require`d package.json of the
  * repository inside dist/daemon-next.cjs, and the bundled daemon of an installed Kermach-Next then took the stable
- * pipe and data folder (found 07.12.2026). Both daemon/ and dist/ are one level below the package.json of the app.
- * @returns {any}
+ * pipe and data folder (found 07.12.2026).
+ * The root comes from the caller (docs/main-design.md §3.6). The default is right only for code that lies one level
+ * below the app root: daemon/platform.js and dist/daemon-next.cjs. A bundle elsewhere (dist/bin/kermach.cjs) must
+ * pass its root.
  */
-function readOwnPackage() {
-  return JSON.parse(require('fs').readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+function readOwnPackage(root: string = path.join(__dirname, '..')): any {
+  return JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 }
 
 /**
  * Does this code lie in an installed app (`resources\app`). The same sign by which daemon/client.js ignores
- * KERMACH_DAEMON_ENTRY. @param {string} dir the folder of the code @returns {boolean}
+ * KERMACH_DAEMON_ENTRY. dir is the folder of the code.
  */
-function isInstalled(dir) {
+function isInstalled(dir: string): boolean {
   return /[\\/]resources[\\/]app[\\/]/i.test(dir + path.sep);
 }
 
@@ -84,22 +128,16 @@ function isInstalled(dir) {
  * the pipe and the data folder of the other app. In an installed app the command line and the file must agree.
  * A file that cannot be read or parsed is an error with code 'channel', never "stable": on 04–07.12.2026 a daemon
  * that read the wrong file took the stable pipe and data folder.
- * @param {NodeJS.ProcessEnv} env
- * @param {() => any} [readPackage]
- * @param {{ installed?: boolean, arg?: '' | 'next' | 'stable' }} [o] for tests: instead of the folder of this file and
- *   of what daemon/channel-arg.js took
- * @returns {'' | 'next'}
  */
-function channelOf(env, readPackage = readOwnPackage, o = {}) {
+function channelOf(env: Env, readPackage: () => any = () => readOwnPackage(), o: ChannelOpts = {}): '' | 'next' {
   const installed = o.installed !== undefined ? o.installed : isInstalled(__dirname);
-  const arg = o.arg !== undefined ? o.arg : require('./channel-arg').get();
-  /** @returns {'' | 'next'} */
-  const ofFile = () => {
+  const arg = o.arg !== undefined ? o.arg : channelArg.get();
+  const ofFile = (): '' | 'next' => {
     let pkg;
     try {
       pkg = readPackage();
     } catch (e) {
-      const why = String((e && /** @type {any} */ (e).message) || e).split('\n')[0];
+      const why = String((e && (e as Error).message) || e).split('\n')[0];
       throw Object.assign(new Error(`cannot read package.json: ${why}`), { code: 'channel' });
     }
     return pkg && pkg.channel === 'next' ? 'next' : '';
@@ -109,7 +147,7 @@ function channelOf(env, readPackage = readOwnPackage, o = {}) {
     if (installed) {
       const own = ofFile();
       if (own !== named) {
-        const say = (/** @type {string} */ c) => c || 'stable';
+        const say = (c: string) => c || 'stable';
         throw Object.assign(
           new Error(`the command line names the channel ${say(named)}, package.json names ${say(own)}`),
           { code: 'channel' },
@@ -137,14 +175,11 @@ const UNNAMED = 'из рабочего дерева канал не задан: 
  * Not affected: an installed app (no field is the stable app, as before); a process whose channel came out as
  * `next`; a process given both names, KERMACH_PIPE and KERMACH_DATA (tests, a start by hand). One of the two names
  * is not enough: the other one would still be the stable one.
- * @param {NodeJS.ProcessEnv} env
- * @param {'' | 'next'} channel what `channelOf` answered
- * @param {{ installed?: boolean, arg?: '' | 'next' | 'stable' }} [o] for tests, as in `channelOf`
- * @returns {boolean} true — the process must refuse
+ * channel is what `channelOf` answered; o is for tests, as in `channelOf`. true — the process must refuse.
  */
-function unnamedStable(env, channel, o = {}) {
+function unnamedStable(env: Env, channel: '' | 'next', o: ChannelOpts = {}): boolean {
   const installed = o.installed !== undefined ? o.installed : isInstalled(__dirname);
-  const arg = o.arg !== undefined ? o.arg : require('./channel-arg').get();
+  const arg = o.arg !== undefined ? o.arg : channelArg.get();
   if (installed || channel !== '' || arg) return false;
   const v = env.KERMACH_CHANNEL;
   if (v === 'next' || v === 'stable') return false;
@@ -154,49 +189,46 @@ function unnamedStable(env, channel, o = {}) {
 /**
  * Throws the error of `unnamedStable` (code 'channel', like the other channel errors: the window shows it and quits,
  * the next daemon writes the "crashed" line to its journal and leaves with code 1).
- * @param {NodeJS.ProcessEnv} env @param {'' | 'next'} channel
- * @param {{ installed?: boolean, arg?: '' | 'next' | 'stable' }} [o]
  */
-function assertChannelNamed(env, channel, o = {}) {
+function assertChannelNamed(env: Env, channel: '' | 'next', o: ChannelOpts = {}): void {
   if (unnamedStable(env, channel, o)) throw Object.assign(new Error(UNNAMED), { code: 'channel' });
 }
 
-/** Folder and product name for a channel. @param {string} channel @returns {string} */
-function appName(channel) { return channel === 'next' ? 'Kermach-Next' : 'Kermach'; }
+/** Folder and product name for a channel. */
+function appName(channel: string): string {
+  return channel === 'next' ? 'Kermach-Next' : 'Kermach';
+}
 
-/** Daemon pipe name prefix for a channel. @param {string} channel @returns {string} */
-function pipeName(channel) { return channel === 'next' ? 'kermach-next' : 'kermach'; }
+/** Daemon pipe name prefix for a channel. */
+function pipeName(channel: string): string {
+  return channel === 'next' ? 'kermach-next' : 'kermach';
+}
 
 /**
  * A program variable (t1307): KERMACH_<name>, else TERMINALUS_<name>. The old name stays in tabs
  * opened by the daemon or the window before the rename: kermach, the hooks and the status line run from them.
- * @param {NodeJS.ProcessEnv} env @param {string} name without the prefix, for example 'PIPE' @returns {string | undefined}
+ * name is without the prefix, for example 'PIPE'.
  */
-function envOf(env, name) {
+function envOf(env: Env, name: string): string | undefined {
   const v = env[`KERMACH_${name}`];
   return v !== undefined ? v : env[`TERMINALUS_${name}`];
 }
 
-/**
- * The terminal folder when the window did not send one. Windows — %USERPROFILE%, else C:\; other systems — the home folder.
- * @param {{ platform: string, env: NodeJS.ProcessEnv, home: string }} o
- */
-function defaultCwd({ platform, env, home }) {
+/** The terminal folder when the window did not send one. Windows — %USERPROFILE%, else C:\; other systems — the home folder. */
+function defaultCwd({ platform, env, home }: { platform: string; env: Env; home: string }): string {
   if (platform === 'win32') return env.USERPROFILE || 'C:\\';
   return home;
 }
 
-/** The file name of node in PATH. @param {string} platform */
-const nodeFile = (platform) => (platform === 'win32' ? 'node.exe' : 'node');
+/** The file name of node in PATH. */
+const nodeFile = (platform: string): string => (platform === 'win32' ? 'node.exe' : 'node');
 
 /**
  * One argument of the Claude status-line command, as the shell parses it (t241). A pure function: the system is a parameter.
  * Windows — as before: double quotes, `\` → `/`. Otherwise sh: single quotes, `'` → `'\''`; inside them the shell leaves `$`, the backtick,
  * `"` and `\` alone, so the path arrives as it is.
- * @param {string} platform
- * @param {string} p
  */
-function shellArg(platform, p) {
+function shellArg(platform: string, p: string): string {
   if (platform === 'win32') return `"${p.replace(/\\/g, '/')}"`;
   return `'${p.replace(/'/g, `'\\''`)}'`;
 }
@@ -206,9 +238,20 @@ function shellArg(platform, p) {
  * Not Windows and the daemon inside Electron: the program's own binary as Node — `ELECTRON_RUN_AS_NODE=1 '<execPath>'`; the user's Node is not needed
  * (Claude on Mac is installed without it). Otherwise (Windows, a daemon under plain node) — look for node in PATH (Claude may have a different PATH),
  * and if it is not found, plain node; on Windows exactly the string it was before t239. Paths go through shellArg.
- * @param {{ platform: string, pathEnv?: string, execPath?: string, electron?: boolean, exists?: (f: string) => boolean }} o
  */
-function nodeCommand({ platform, pathEnv = '', execPath = '', electron = false, exists = (f) => require('fs').existsSync(f) }) {
+function nodeCommand({
+  platform,
+  pathEnv = '',
+  execPath = '',
+  electron = false,
+  exists = (f: string) => fs.existsSync(f),
+}: {
+  platform: string;
+  pathEnv?: string;
+  execPath?: string;
+  electron?: boolean;
+  exists?: (f: string) => boolean;
+}): string {
   if (platform !== 'win32' && electron && execPath) return `ELECTRON_RUN_AS_NODE=1 ${shellArg(platform, execPath)}`;
   const p = platform === 'win32' ? path.win32 : path.posix;
   const file = nodeFile(platform);
@@ -218,4 +261,21 @@ function nodeCommand({ platform, pathEnv = '', execPath = '', electron = false, 
   return 'node';
 }
 
-module.exports = { channelOf, unnamedStable, assertChannelNamed, UNNAMED, isInstalled, appName, pipeName, dataDir, pickDataDir, pipePath, envOf, defaultCwd, nodeFile, nodeCommand, shellArg, SOCK_MAX };
+export {
+  channelOf,
+  unnamedStable,
+  assertChannelNamed,
+  UNNAMED,
+  isInstalled,
+  appName,
+  pipeName,
+  dataDir,
+  pickDataDir,
+  pipePath,
+  envOf,
+  defaultCwd,
+  nodeFile,
+  nodeCommand,
+  shellArg,
+  SOCK_MAX,
+};

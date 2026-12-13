@@ -2,7 +2,7 @@
 // commands. No `process`, `fs`, `net` or `http` here — they are behind the services of infra/. The entry point
 // (main.ts) builds the real services and runs this program; a domain test runs the same program on test services.
 import { Clock, Deferred, Effect, Exit, Fiber, FiberMap, Queue, Scope } from 'effect';
-import ownRoot from '../own-root.js';
+import * as ownRoot from '../src/own-root.ts';
 import { createRefusalText, dirRefusal, refusalOf, spawnErrorText } from './core/create-refusal.ts';
 import { line, type LineFacts, type LineMsg } from './core/line.ts';
 import { thrown } from './core/thrown.ts';
