@@ -120,6 +120,10 @@ function meaning(records) {
   /** @type {any} */
   let cur = null;
   let launch = 0;
+  /** @type {Set<string>} the worker files a launch has started (main's own `worker` records) */
+  let threads = new Set();
+  /** @type {Map<string, number>} how many times a launch has logged each plugin's main part attached */
+  let attached = new Map();
   const output = {};
   /** @type {Record<string, Set<string>>} the calls of a page's timer, per launch and window */
   const timers = {};
@@ -144,6 +148,8 @@ function meaning(records) {
     counts[r.k] = (counts[r.k] || 0) + 1;
     if (r.k === 'launch') {
       launch = r.index;
+      threads = new Set();
+      attached = new Map();
       open('(launch)');
       cur.windows['(exit)'] = [{ code: r.code }];
       continue;
@@ -170,6 +176,20 @@ function meaning(records) {
       if (r.k === 'ipc' && r.ch === 'term:log') {
         if (!machineLoad(String(r.args && r.args[0])))
           cur.log.push(`(term:log ${r.win}) ${JSON.stringify(r.args)}${r.threw ? ` threw ${r.threw}` : ''}`);
+        continue;
+      }
+      // The history plugin's index progress (plugins/history/scan.js work -> progress): besides the scan the session's
+      // steps start, the thread scans again every 60 s (scan.js:712 setInterval), so how many scans a launch sees and
+      // the step each lands in are the clock's. Per launch and window as a set of distinct events (§7.5, added in
+      // part 4 of S3).
+      if (
+        r.k === 'event' &&
+        r.ch === 'plugin:event' &&
+        r.payload &&
+        r.payload.id === 'history' &&
+        r.payload.event === 'progress'
+      ) {
+        (timers[`${launch} ${r.win} (history progress)`] ??= new Set()).add(JSON.stringify(r));
         continue;
       }
       if (timerCall(r)) {
@@ -243,6 +263,18 @@ function meaning(records) {
         (timers[`${launch} (worker threads)`] ??= new Set()).add(JSON.stringify(r));
         continue;
       }
+      // A thread started again (main/exec-worker.js: with no requests for IDLE_MS, 60 s, the thread ends, and the next
+      // request starts a new one): the step it lands in is the clock's, not the session's; in `plugins` the git plugin
+      // is off for a while and its 2 s tick stops asking. The first start of a file stays in its step; a later start of
+      // the same file is compared per launch as a set (§7.5, added in part 4 of S3). Only this thread: the others (the
+      // history scan) are started by the session's own steps.
+      if (r.what === 'worker' && /[\\/]main[\\/]exec-worker\.js$/.test(String(r.file))) {
+        if (threads.has(r.file)) {
+          (timers[`${launch} (worker restarts)`] ??= new Set()).add(JSON.stringify(r));
+          continue;
+        }
+        threads.add(r.file);
+      }
       if (copiesEdge(r)) {
         (timers[`${launch} (copies list)`] ??= new Set()).add(JSON.stringify(r));
         continue;
@@ -255,7 +287,20 @@ function meaning(records) {
       continue;
     }
     if (r.k === 'log') {
-      cur.log.push(...r.lines.filter((l) => !machineLoad(l)));
+      for (const l of r.lines) {
+        if (machineLoad(l)) continue;
+        // A plugin's main part is attached on the first plugin:call for the project (main/plugin-bridge.js callIn ->
+        // instOf), again after the plugin was switched off and on. That call comes from a page's timer (the side
+        // panel's polls), so the step the line lands in is the timer's. Per launch, with the number of times each line
+        // came (§7.5, added in part 4 of S3).
+        if (/^\[<pid>\] плагин [\w-]+: главная часть подключена для /.test(l)) {
+          const n = (attached.get(l) || 0) + 1;
+          attached.set(l, n);
+          (timers[`${launch} (plugin main parts)`] ??= new Set()).add(`${l} #${n}`);
+          continue;
+        }
+        cur.log.push(l);
+      }
       continue;
     }
   }

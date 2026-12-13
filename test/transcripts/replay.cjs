@@ -30,7 +30,16 @@ const WORKTREE = path.join(HERE, '..', '..');
 const BASE = path.join(HERE, 'main');
 const SUMS = path.join(BASE, 'SHA256SUMS');
 /** The sessions of §7.3 that exist so far, in their order. */
-const SESSIONS = ['start', 'project-three-tabs', 'agents', 'settings', 'projects-window', 'crooked-ipc'];
+const SESSIONS = [
+  'start',
+  'project-three-tabs',
+  'agents',
+  'settings',
+  'projects-window',
+  'plugins',
+  'schedule',
+  'crooked-ipc',
+];
 
 function args() {
   const a = process.argv.slice(2);
