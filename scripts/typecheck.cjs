@@ -22,6 +22,8 @@ const PROJECTS = [
   // baseline project of main/ below follows the require of a .js into them as well; an error there counts in both.
   { dir: 'main', name: 'main (ts)', config: 'tsconfig.ts.json', strict: true, only: /\.ts\(/ },
   { dir: 'test/main-domain', strict: true },
+  // The contract of the main-owned channels (Migration 04 S6, docs/main-design.md §1.7).
+  { dir: 'contract', strict: true },
   { dir: 'main', strict: false },
   { dir: 'bin', strict: false },
 ];

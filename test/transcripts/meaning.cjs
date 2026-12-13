@@ -8,7 +8,31 @@
 //   - the calls of a page timer (timerCall below) per launch and window as a set.
 'use strict';
 
-const VOID_EVENTS = new Set(['term:changed', 'projects:changed', 'project:changed', 'projects:railChanged']);
+const VOID_EVENTS = new Set([
+  'term:changed',
+  'projects:changed',
+  'project:changed',
+  'projects:railChanged',
+  // Added for the S4 flakes (§7.5): their count is the clock's.
+  //   auto:changed   plugins/automations/app.js:297 changed(): one event per 300 ms, and fs.watch of the folders
+  //                  (:370) calls it too, so a step whose calls take longer than 300 ms gets two.
+  //   tasks:changed  plugins/tasks/app.js:475 lap(): main's poll of the tasks folders every 2 s.
+  'auto:changed',
+  'tasks:changed',
+]);
+/**
+ * What a page asks right after a void event (added for the S4 flakes, §7.5): the first call of the channel in the
+ * window after the event is the page's answer to it. Where in the step the event comes is the clock's, so the page's
+ * answer reads the state at that moment; of these answers only the last one of the step and window is compared (the
+ * state the step settled in, as the daemon polls). The session's own calls of the channel stay at their place.
+ *   auto:changed  -> auto:list     plugins/automations/page.js:2117 (render)
+ *   auto:changed  -> auto:summary  plugins/automations/side.js:35, renderer/projects-page.js:748
+ *   tasks:changed -> tasks:list    plugins/tasks/page.js:1542 (load)
+ */
+const ANSWER_OF = new Map([
+  ['auto:changed', ['auto:list', 'auto:summary']],
+  ['tasks:changed', ['tasks:list']],
+]);
 const POLLS = new Set(['list']);
 /**
  * The lines of the main-thread watch (main/hang-watch.js start, pauseLine): it measures how late its own 500 ms timer
@@ -20,7 +44,8 @@ const POLLS = new Set(['list']);
  */
 const MACHINE_LOAD = [
   /^(\[[^\]]*\] )?подвисание главного потока: /,
-  /^(\[[^\]]*\] )?пауза \S+ мс, /,
+  // After normalization the duration is `<ms>` («пауза <ms>, …»); the raw form stays for a line not normalized yet.
+  /^(\[[^\]]*\] )?пауза (\S+ мс|<ms>), /,
   /^(\[[^\]]*\] )?ловушка зависания: главный поток не отвечал /,
   // A wrapped synchronous call that took longer than its threshold (main/hang-watch.js:189 syncLog), part 3 of S3.
   /^(\[[^\]]*\] )?синхронный вызов <ms>: /,
@@ -75,12 +100,14 @@ const markerLines = (s) =>
  *   plugin:call limits get     plugins/limits/window.js:514 (LIMITS_POLL_MS 30 s)
  *   plugin:call tasks summary  plugins/tasks/side.js:29 (30 s)
  *   tasks:summary (projects)   renderer/projects-page.js:712 (30 s)
+ *   plugin:call credits list   plugins/credits/window.js:793 (3 s while the panel is seen, 15 s while not; added for
+ *                              the S4 flakes, §7.5)
  */
 const timerCall = (r) =>
   r.k === 'ipc' &&
   ((r.ch === 'plugin:call' &&
     Array.isArray(r.args) &&
-    ['git status', 'limits get', 'tasks summary'].includes(`${r.args[0]} ${r.args[1]}`)) ||
+    ['git status', 'limits get', 'tasks summary', 'credits list'].includes(`${r.args[0]} ${r.args[1]}`)) ||
     (r.ch === 'tasks:summary' && r.win === 'projects'));
 
 /**
@@ -159,11 +186,14 @@ function meaning(records) {
   open('(before the first step)');
   /** @type {Map<string, any>} calls of a connection waiting for their reply, by `conn id` */
   const pending = new Map();
+  /** @type {Map<string, string>} `win channel` -> the void event whose answer the next call of it is (ANSWER_OF) */
+  const answers = new Map();
   for (const r of records) {
     counts[r.k] = (counts[r.k] || 0) + 1;
     if (r.k === 'launch') {
       launch = r.index;
       attached = new Map();
+      answers.clear();
       open('(launch)');
       cur.windows['(exit)'] = [{ code: r.code }];
       continue;
@@ -184,6 +214,15 @@ function meaning(records) {
       }
       if (r.k === 'event' && VOID_EVENTS.has(r.ch)) {
         (cur.voids[r.win] ??= new Set()).add(r.ch);
+        for (const ch of ANSWER_OF.get(r.ch) || []) answers.set(`${r.win} ${ch}`, r.ch);
+        continue;
+      }
+      // The page's answer to a void event (ANSWER_OF): the last one of the step and window.
+      if (r.k === 'ipc' && answers.has(`${r.win} ${r.ch}`)) {
+        const ev = answers.get(`${r.win} ${r.ch}`);
+        answers.delete(`${r.win} ${r.ch}`);
+        const { k, win, ...rest } = r;
+        cur.windows[`${win} ${r.ch} (the page's answer to ${ev}: the last)`] = [{ k, ...rest }];
         continue;
       }
       // A page's journal line goes to main.log: compared with it, per step as a set.

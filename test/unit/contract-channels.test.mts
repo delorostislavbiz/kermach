@@ -1,0 +1,86 @@
+// The channel-set test in its first form (docs/main-design.md §1.8): the channels of the contract, by kind, are the
+// channels main registers today minus the plugin-owned ones it registers for its plugins (§8.2). Read statically from
+// main/*.js (`ipcMain.handle('…'` is an invoke; `ipcMain.on('…'` is a sync read when its listener sets
+// `e.returnValue`, a send otherwise), and checked against the refusal sweep of the baseline crooked-ipc, which sends
+// every channel main listens to. S6 proper replaces the static read by the run-time one of the app smoke and the
+// rule that ipcMain appears only in main/ipc/adapter.ts.
+import { describe, expect, it } from 'vite-plus/test';
+import fs from 'node:fs';
+import path from 'node:path';
+import { channels } from '../../contract/index.ts';
+
+const ROOT = path.join(import.meta.dirname, '..', '..');
+const MAIN = path.join(ROOT, 'main');
+/** Plugin-owned channels that main/ registers itself (main/dashboard-window.js, main/credits-grants): §8.2. S5 moves them. */
+const PLUGIN_OWNED_IN_MAIN = [
+  'credits:grants',
+  'dashboard:open',
+  'dashboard:look',
+  'dashboard:dict',
+  'dashboard:win',
+  'dashboard:list',
+  'dashboard:project',
+  'dashboard:tab',
+];
+
+type Kind = 'invoke' | 'send' | 'sync';
+const registered = new Map<string, Kind>();
+for (const f of fs.readdirSync(MAIN).filter((n) => n.endsWith('.js'))) {
+  const text = fs.readFileSync(path.join(MAIN, f), 'utf8');
+  for (const m of text.matchAll(/ipcMain\.(handle|on)\(\s*'([^']+)'/g)) {
+    // The listener's first lines: a sync read sets e.returnValue.
+    const body = text.slice(m.index, m.index + 400);
+    const kind: Kind = m[1] === 'handle' ? 'invoke' : /returnValue/.test(body) ? 'sync' : 'send';
+    registered.set(m[2] as string, kind);
+  }
+}
+const sorted = (m: Iterable<[string, string]>) => [...m].map(([c, k]) => `${k} ${c}`).sort();
+const contract = Object.entries(channels()).flatMap(([k, list]) => list.map((c) => [c, k] as [string, string]));
+
+describe('contract: the channel set (first form)', () => {
+  it("the contract's channels are main's registrations minus the plugin-owned ones, kind by kind", () => {
+    expect(registered.size).toBe(97);
+    const owned = [...registered].filter(([c]) => !PLUGIN_OWNED_IN_MAIN.includes(c));
+    expect(sorted(contract)).toEqual(sorted(owned));
+  });
+
+  it('the plugin-owned channels left out are the ones §8.2 lists', () => {
+    const design = fs.readFileSync(path.join(ROOT, 'docs', 'main-design.md'), 'utf8');
+    const s82 = design.slice(design.indexOf('### 8.2'), design.indexOf('### 8.3'));
+    for (const c of PLUGIN_OWNED_IN_MAIN) {
+      const [domain, name] = c.split(':') as [string, string];
+      expect(
+        s82.includes(`\`${c}\``) || (s82.includes(`dashboard 6`) && domain === 'dashboard' && s82.includes(name)),
+      ).toBe(true);
+      expect(registered.has(c)).toBe(true);
+    }
+  });
+
+  // The refusal sweep (a data: page) reaches what main listens to at that moment. Five channels are registered later,
+  // with a project window (main/project-window.js register: plugin:call through main/plugin-bridge.js:236,
+  // project:info, win:icon; main/legacy-storage.js:64 storage:legacy and -done): §1.8 lazy registration. The session's
+  // project-window steps reach them.
+  it('the crooked sweep of 1.1.1 reached every channel of the contract with the same kind', () => {
+    const lines = fs
+      .readFileSync(path.join(ROOT, 'test', 'transcripts', 'main', 'crooked-ipc.jsonl'), 'utf8')
+      .split('\n');
+    const swept = new Set<string>();
+    const inSweep = new Set<string>();
+    let step = '';
+    for (const l of lines) {
+      if (!l) continue;
+      const r = JSON.parse(l);
+      if (r.k === 'step') step = r.name;
+      else if (r.k === 'ipc') swept.add(`${r.kind} ${r.ch}`);
+      if (r.k === 'ipc' && step === 'refusal-sweep') inSweep.add(`${r.kind} ${r.ch}`);
+    }
+    expect(sorted(contract).filter((x) => !swept.has(x))).toEqual([]);
+    expect(sorted(contract).filter((x) => !inSweep.has(x))).toEqual([
+      'invoke plugin:call',
+      'invoke project:info',
+      'send storage:legacy-done',
+      'send win:icon',
+      'sync storage:legacy',
+    ]);
+  });
+});
