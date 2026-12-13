@@ -162,6 +162,7 @@ function register(c) {
   require('./tab-look').initIcons(c);
   require('../plugins/browser/main').registerSwitch(c);
   require('../plugins/automations/app').register(c);
+  require('./plugin-bridge').registerCore('automations', require('../plugins/automations/app').core);
   // Tasks (t1159): a window for all projects; a row in the project window calls it through the plugin's main.js.
   require('../plugins/tasks/app').register(c);
   require('./plugin-bridge').registerCore('tasks', require('../plugins/tasks/app').core);

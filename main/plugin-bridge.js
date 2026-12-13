@@ -233,14 +233,28 @@ function find(id) {
  * For a core part the bridge adds neither its «плагин выключен» check nor its catch: the part answers off and errors itself, as its channel did.
  * @typedef {{ kind: 'project' | 'projects' | 'page', project: Project | null, webContents: Electron.WebContents }} Caller
  * @typedef {{ cmds: ReadonlySet<string>, handle: (cmd: string, args: any[], from: Caller) => any }} CorePart
+ * @typedef {{ sharedPage: (wc: Electron.WebContents) => boolean }} CoreHost what a core part gets at registration (attach)
  */
 /** @type {Map<string, CorePart>} */
 const cores = new Map();
 
-/** Main registers a core part where its channel was registered. @param {string} id @param {{ cmds: string[], handle: CorePart['handle'] }} part */
+/**
+ * Main registers a core part where its channel was registered. attach, if the part has it, gets the bridge's helpers once.
+ * @param {string} id @param {{ cmds: string[], handle: CorePart['handle'], attach?: (host: CoreHost) => void }} part
+ */
 function registerCore(id, part) {
   if (cores.has(id)) return;
   cores.set(id, { cmds: new Set(part.cmds), handle: part.handle });
+  if (typeof part.attach === 'function') part.attach({ sharedPage });
+}
+
+/**
+ * A page of the shared preload (main/preload.cjs): a project window or the Projects window. A core part's event goes there as plugin:event;
+ * a plugin's own window keeps its own channel until its preload moves. @param {Electron.WebContents} wc
+ */
+function sharedPage(wc) {
+  const k = callerOf(wc).kind;
+  return k === 'project' || k === 'projects';
 }
 
 /** The commands of the core parts as [id, cmd], for probes and the transcripts' sweep of every channel. */

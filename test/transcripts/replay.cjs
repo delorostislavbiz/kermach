@@ -13,7 +13,9 @@
 // What the baseline may differ in, besides the normalizations:
 //   test/transcripts/moved.json — the rename map of S5: [{ "from": "<ch>", "kind": "invoke|send|sync|event",
 //       "to": "<ch>", "args": [..., "$args"] | "payload": {..., "payload": "$payload"} }]. "$args" and "$payload" stand
-//       for the baseline's own arguments and payload; "toKind" is the new kind (D-018: a send that became an invoke).
+//       for the baseline's own arguments and payload; "toKind" is the new kind (D-018: a send that became an invoke);
+//       "win" (a regular expression) limits the entry to those windows (an event that a plugin's own window still gets
+//       under its old name).
 //       The baseline's record is rewritten, then compared exactly. An entry with "about" and no "from" is a note.
 //   test/transcripts/divergences.json — [{ "id": "D-0xx", "session", "step", "win", "ch", "answer" }]: the new answer
 //       of that call in that step. Or [{ "id": "D-0xx", "session", "launch", "step", "add": <record> }]: a record the
@@ -124,7 +126,12 @@ function adjusted(session, records, moved = readJson('moved.json'), divs = readJ
     }
     let r = r0;
     for (const m of moved) {
-      if ((r.k === 'ipc' || r.k === 'event') && r.ch === m.from && (!m.kind || m.kind === (r.kind || 'event'))) {
+      if (
+        (r.k === 'ipc' || r.k === 'event') &&
+        r.ch === m.from &&
+        (!m.kind || m.kind === (r.kind || 'event')) &&
+        (!m.win || new RegExp(m.win).test(String(r.win)))
+      ) {
         r = { ...r, ch: m.to };
         if (m.args) r.args = fill(m.args, '$args', r0.args);
         if (m.payload) r.payload = fill(m.payload, '$payload', r0.payload);

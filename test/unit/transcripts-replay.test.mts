@@ -64,6 +64,33 @@ describe('replay: the rename map', () => {
   });
 });
 
+describe('replay: an entry limited to some windows', () => {
+  const moved = [
+    {
+      from: 'auto:changed',
+      kind: 'event',
+      win: '^(projects|project:.+)$',
+      to: 'plugin:event',
+      payload: { id: 'automations', event: 'changed', payload: '$payload' },
+    },
+  ];
+  const ev = (win: string) => ({ k: 'event', win, ch: 'auto:changed' });
+  it("renames the event of the shared pages and keeps the plugin window's own", () => {
+    const r = adjusted(
+      's',
+      [launch(0), step('a'), ev('projects'), ev('project:<p1>'), ev('plugin:automations')],
+      moved,
+      [],
+    );
+    expect(r.slice(2).map((x: any) => [x.win, x.ch])).toEqual([
+      ['projects', 'plugin:event'],
+      ['project:<p1>', 'plugin:event'],
+      ['plugin:automations', 'auto:changed'],
+    ]);
+    expect(r[2].payload).toEqual({ id: 'automations', event: 'changed' });
+  });
+});
+
 describe('replay: added records (D-025)', () => {
   const base = [launch(0), step('a'), grants([]), step('b'), grants([7]), launch(1), step('b')];
   const now = (extra: unknown[], at: 'b0' | 'b1' = 'b0') => [

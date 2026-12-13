@@ -55,6 +55,7 @@ function register(c) {
   pluginBridge.register(c, { projectOf, windowFor });
   // The automations dot (t252): the project window calls auto:summary also when the program was launched straight with --project, without the Projects window.
   require('../plugins/automations/app').register(c);
+  pluginBridge.registerCore('automations', require('../plugins/automations/app').core);
   ipcMain.handle('project:info', (e) => {
     if (!sender.allowed(e, 'project:info')) return sender.refused();
     const p = byContents.get(e.sender.id);

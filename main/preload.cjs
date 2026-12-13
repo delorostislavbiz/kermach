@@ -133,13 +133,8 @@ const bridge = {
       return () => ipcRenderer.removeListener('plugin:event', f);
     },
   },
-  // The Automations plugin (plugins\automations\app.js, t252): the count and the dot of a new result for the Projects button and the project window's row;
-  // open is the automations window, and { project } opens it filtered by project. onChanged returns the unsubscribe function.
-  auto: {
-    summary: (project) => ipcRenderer.invoke('auto:summary', project || ''),
-    open: (o) => ipcRenderer.invoke('auto:open', o || {}),
-    onChanged: (cb) => { const f = () => cb(); ipcRenderer.on('auto:changed', f); return () => ipcRenderer.removeListener('auto:changed', f); },
-  },
+  // The Automations plugin (plugins\automations\app.js, t252) is a core part: plugin.call('automations', 'auto:summary', project) and
+  // plugin.call('automations', 'auto:open', { project }); plugin.on('automations', 'changed').
   // The Tasks plugin for the Projects window header (plugins\tasks\app.js, t2153) is a core part: plugin.call('tasks', 'tasks:summary') is { n } for today
   // and overdue across all projects, or { off: true }; plugin.call('tasks', 'tasks:open') opens the window.
   // The Dashboard window (main\dashboard-window.js, t1402) is a core part: plugin.call('dashboard', 'dashboard:open').

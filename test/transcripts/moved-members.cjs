@@ -8,6 +8,8 @@
 /** The removed member's path in window.kermach -> the source of the function that replaces it in the page. */
 const MOVED_MEMBERS = {
   'apiKey.grants': "(op, arg) => window.kermach.plugin.call('credits', 'credits:grants', op, arg)",
+  'auto.summary': "(project) => window.kermach.plugin.call('automations', 'auto:summary', project || '')",
+  'auto.open': "(o) => window.kermach.plugin.call('automations', 'auto:open', o || {})",
   'dashboard.open': "() => window.kermach.plugin.call('dashboard', 'dashboard:open')",
   'history.waits': "(fresh) => window.kermach.plugin.call('history', 'history:waits', !!fresh)",
   'tasks.summary': "() => window.kermach.plugin.call('tasks', 'tasks:summary')",

@@ -105,7 +105,7 @@ const projectSteps = (win) => [
     ['save-tabs', 'kermach.markdown.saveTabs([])'],
   ]),
   step('auto-credits-calls', win, [
-    ['auto-summary', 'kermach.auto.summary()'],
+    ['auto-summary', callMoved('auto.summary', '')],
     ['credits-grants', callMoved('apiKey.grants', "'list'")],
   ]),
 ];
@@ -255,7 +255,7 @@ const projectsSteps = (win) => [
   step('projects-calls', win, [
     ['history-waits', callMoved('history.waits', 'true')],
     ['tasks-summary', callMoved('tasks.summary', '')],
-    ['auto-summary', 'kermach.auto.summary()'],
+    ['auto-summary', callMoved('auto.summary', '')],
     ['browser-views', 'kermach.browser.views()'],
   ]),
 ];
