@@ -269,14 +269,17 @@ jobs:
       fail-fast: false
       matrix:
         group: [0, 1, 2]
-    env:
-      TRANSCRIPT_GROUPS: plugins;projects-window,project-three-tabs,start;settings,crooked-ipc,schedule,agents
-      TRANSCRIPT_GROUP: ${{ matrix.group }}
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
 
+      # The variables are this step's only: the replay below runs in the same environment as before the split.
       - name: The groups are exactly the sessions of replay.cjs
+        id: groups
         shell: bash
+        env:
+          TRANSCRIPT_GROUPS: plugins;projects-window,project-three-tabs,start;settings,crooked-ipc,schedule,agents
+          TRANSCRIPT_GROUP: ${{ matrix.group }}
         run: |
           node -e '
             const fs = require("fs");
@@ -293,17 +296,14 @@ jobs:
               console.log(`the groups do not match: not in a group: ${missing.join(", ") || "-"}; twice: ${twice.join(", ") || "-"}; not a session: ${unknown.join(", ") || "-"}`);
               process.exit(1);
             }
-            fs.appendFileSync(process.env.GITHUB_ENV, `SESSIONS=${mine.join(",")}\n`);
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `sessions=${mine.join(",")}\n`);
           '
-
-      - uses: ./.github/actions/setup
 
       - name: Build the Effect daemon
         run: pnpm run build:daemon
 
       - name: Transcripts of main against the baselines of v1.1.1
-        shell: bash
-        run: node test/transcripts/replay.cjs --session "$SESSIONS" --out "${{ runner.temp }}/transcripts-now"
+        run: node test/transcripts/replay.cjs --session "${{ steps.groups.outputs.sessions }}" --out "${{ runner.temp }}/transcripts-now"
 
       - name: The transcripts of this run
         if: failure()
