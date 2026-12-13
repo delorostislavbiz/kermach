@@ -1,5 +1,6 @@
 import { recommended } from '@effect/tsgo/oxlint-presets';
 import { defineConfig } from 'vite-plus';
+import { mainPack } from './build/pack-main.mjs';
 
 // Formatter and linter run on new and converted code only (plan 1.5): the legacy code is not reformatted.
 // Everything that existed before the migration is listed here; new folders are checked by default.
@@ -64,19 +65,30 @@ export default defineConfig({
     // The ratchet of the life edges: counted by the run itself, checked when it ends (test/life-edges.global.ts).
     globalSetup: ['test/life-edges.global.ts'],
   },
-  // Daemon bundle (plan 1.6, used from Phase 4): daemon/next/main.ts -> dist/daemon-next.cjs.
-  pack: {
-    entry: { 'daemon-next': 'daemon/next/main.ts' },
-    outDir: 'dist',
-    format: ['cjs'],
-    platform: 'node',
-    target: 'node24',
-    sourcemap: true,
-    dts: false,
-    clean: true,
-    external: ['node-pty', '@xterm/headless', '@xterm/addon-serialize', 'electron'],
-    // Effect goes inside the bundle: the daemon outlives app updates (plan 2), and a module loaded lazily from
-    // node_modules could be replaced under a running daemon.
-    noExternal: ['effect'],
-  },
+  // One `vp pack` (`pnpm run build:daemon`) builds all of dist/: the daemon bundle and main file by file. tsdown cleans
+  // the output folders of both once, before either is built, so the daemon's `clean` does not remove dist/main/.
+  pack: [
+    // Daemon bundle (plan 1.6, used from Phase 4): daemon/next/main.ts -> dist/daemon-next.cjs.
+    {
+      entry: { 'daemon-next': 'daemon/next/main.ts' },
+      outDir: 'dist',
+      format: ['cjs'],
+      platform: 'node',
+      target: 'node24',
+      sourcemap: true,
+      dts: false,
+      clean: true,
+      deps: {
+        neverBundle: ['node-pty', '@xterm/headless', '@xterm/addon-serialize', 'electron'],
+        // Effect goes inside the bundle: the daemon outlives app updates (plan 2), and a module loaded lazily from
+        // node_modules could be replaced under a running daemon.
+        alwaysBundle: ['effect'],
+        // Effect is the only package the bundle may carry; anything else bundled by mistake fails the build.
+        onlyBundle: ['effect'],
+      },
+      checks: { legacyCjs: false },
+    },
+    // Main (Migration 04 S4, docs/main-design.md §3.2): main/**/*.js -> dist/main/, one file per source file.
+    mainPack(),
+  ],
 });
