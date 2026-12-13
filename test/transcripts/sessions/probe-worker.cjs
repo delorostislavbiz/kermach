@@ -20,7 +20,10 @@ module.exports = {
         {
           name: 'worker-start',
           run: async () => {
-            const { execWorker } = require(path.join(process.cwd(), 'main', 'exec-worker.js'));
+            // The app's own copy of the module (cwd is the tree): the folder of its package.json `main`.
+            const pkg = require(path.join(process.cwd(), 'package.json'));
+            const dir = path.dirname(path.join(process.cwd(), pkg.main || 'main/main.js'));
+            const { execWorker } = require(path.join(dir, 'exec-worker.js'));
             const x = execWorker();
             const task = await x.run('schtasks', ['/Query', '/TN', 'kermach-transcript-probe-no-such-task']);
             // A program that is not doubled runs for real from the thread, and is recorded too.

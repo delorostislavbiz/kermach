@@ -10,6 +10,7 @@ const path = require('path');
 const net = require('net');
 const { spawn, spawnSync, execFileSync } = require('child_process');
 const guard = require('../guard.cjs');
+const { appEntry } = require('../app-entry.cjs');
 
 const HERE = __dirname;
 const WORKTREE = path.join(HERE, '..', '..');
@@ -93,7 +94,9 @@ async function runSession(name, o) {
   if (STOP_FLAG && fs.existsSync(STOP_FLAG)) throw new Error(`the load flag is set (${STOP_FLAG}): no session now`);
   const session = require(path.join(HERE, 'sessions', `${name}.cjs`));
   const appRoot = path.resolve(o.appRoot);
-  if (!fs.existsSync(path.join(appRoot, 'main', 'main.js'))) throw new Error(`no main/main.js in ${appRoot}`);
+  // The tree's own entry (its package.json `main`): main/main.js on v1.1.1, dist/main/main.js, the build, from S4 on.
+  // A missing or old build of the tree under test fails here, before a daemon starts.
+  const { entry } = appEntry(appRoot);
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-transcript-'));
   // TEMP of the app is the run folder itself: test/guard.cjs takes a data folder only inside the temporary folder of
   // the process that checks it, and the app's %TEMP%\kermach-* files are then the run's own.
@@ -224,6 +227,7 @@ async function runSession(name, o) {
         session: name,
         launch: i,
         appRoot,
+        entry,
         out,
         p1,
         p2,

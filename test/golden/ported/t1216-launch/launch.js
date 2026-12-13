@@ -52,4 +52,5 @@ app.whenReady().then(async () => {
   note('окна «Проекты» нет за 20 с');
 });
 
-require(path.join(SRC, 'main', 'main.js'));
+// The tree's entry (Migration 04 S4): dist/main/main.js when the tree is built, main/main.js for old code.
+require(require(path.join(__dirname, '..', '..', '..', 'app-entry.cjs')).appEntry(SRC).entry);

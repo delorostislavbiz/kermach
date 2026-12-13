@@ -8,6 +8,8 @@ const { spawnSync, execFileSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..', '..');
 const electron = String(require('electron'));
+// The app runs from its build (dist/main/): a missing or old build fails here with one line, before Electron starts.
+require('../app-entry.cjs').appEntry(ROOT);
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-smoke-'));
 const data = path.join(base, 'data');
 const project = path.join(base, 'project');

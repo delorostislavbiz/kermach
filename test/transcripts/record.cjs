@@ -1035,4 +1035,5 @@ proxyReady.catch((e) => {
   ended = true;
   app.exit(1);
 });
-require(path.join(CTX.appRoot, 'main', 'main.js'));
+// The tree's own entry (session.cjs): main/main.js on v1.1.1, dist/main/main.js from S4 on.
+require(CTX.entry || path.join(CTX.appRoot, 'main', 'main.js'));
