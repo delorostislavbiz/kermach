@@ -132,3 +132,22 @@ The owners' answers (`docs/answers-04-s2.md`) approved the design; S3 started.
 - **Open: the UI language.** The baselines hold Russian titles and journal lines; the CI runner is English. Whether the
   recording pins the language is decided when the first runner recording shows the difference.
 - **Next:** sessions 3–7, the doubles in workers, the runner baselines, `test:transcripts` in CI. Then S4.
+
+## S3. Part 2 (13.12.2026): stable across machines, the runner's baselines, CI
+
+- **The first runner recording replayed red on its own tag** (run 49128830475): the screen snapshot in the answer of the
+  `attach` that main sends right after `create` holds what the shell printed before it, which depends on the machine's
+  speed. For a terminal created in the same step the snapshot is now joined to that terminal's output and compared by its
+  marker lines; later snapshots (show, reopen) are compared as before.
+- **Under load** (7–8 sessions at once) six more flakes were found; each has its row in design §7.5 («Added in part 2 of
+  S3»): the journal lines that measure the machine's load (`hang-watch`, a slow tab switch), the `list` polls of a step
+  (the last one is compared), the shell's redraw of the typed `echo` line, the process snapshot of `exec-worker`, and a
+  `storage:legacy` asked again in a later launch (4 runs of 50; why the preload's localStorage write is sometimes lost is
+  not known yet). 40 runs under load and 5 in a row were green; a deliberate change was still red.
+- **The same on every machine:** the recorder pins `--lang ru`, `TZ=UTC`, a 1024×768 screen double, long path names (the
+  runner's TEMP is an 8.3 name), the hash of the Codex hook command and the window icon raster.
+- **Worker threads are doubled:** the process wrappers and doubles run in every worker before its code
+  (`installProcesses`); a probe shows a `schtasks` through `main/exec-worker.js` recorded and doubled, not run.
+- **The baselines are the runner's now** (run 49134479547 of `transcripts-record.yml` on `v1.1.1`: recorded, then replayed
+  green on the runner), and replayed green on the executor's machine as well.
+- **CI:** a `transcripts` job, which the `checks` gate waits for; skipped only for a documents-only pull request.
