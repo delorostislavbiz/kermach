@@ -1921,5 +1921,15 @@
         "error": "окно без проекта"
       }
     }
+  },
+  {
+    "id": "D-018",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "raw-project",
+    "win": "project:<p1>",
+    "ch": "plugin:call",
+    "call": "browser browser:edit-cancel",
+    "answer": null
   }
 ]

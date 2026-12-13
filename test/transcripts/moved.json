@@ -282,5 +282,29 @@
       "event": "shared",
       "payload": "$payload"
     }
+  },
+  {
+    "from": "browser:edit-open",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["browser", "browser:edit-open", "$args"]
+  },
+  {
+    "from": "browser:edit-done",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["browser", "browser:edit-done", "$args"]
+  },
+  {
+    "from": "browser:edit-cancel",
+    "kind": "send",
+    "to": "plugin:call",
+    "toKind": "invoke",
+    "args": ["browser", "browser:edit-cancel", "$args"]
+  },
+  {
+    "from": "browser:edit-dict",
+    "kind": "sync",
+    "to": "pluginWin:dict"
   }
 ]

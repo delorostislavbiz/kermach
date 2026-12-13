@@ -22,6 +22,8 @@ const SYNC = new Set([
   'browser:edit-dict',
   'dashboard:dict',
   'dashboard:look',
+  // browser:edit-dict since S5 (plugins/browser/main.js): the sync channel of the plugins' own windows (docs/main-design.md §8.3).
+  'pluginWin:dict',
   'settings:dict',
   'settings:look',
   'settings:schemes',

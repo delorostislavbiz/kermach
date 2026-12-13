@@ -707,13 +707,15 @@ function register(c, of) {
     }
   });
   // The screenshot editor window (t201) takes the screenshot, hands back the finished PNG or cancels. The sender must be a live editor window (editorOf).
-  ipcMain.handle('browser:edit-open', (e) => {
+  // They are commands of the core part whose sender check is this editorOf, not the bridge's (EDITOR_CMDS below): the editor window's own preload
+  // calls plugin:call('browser', 'browser:edit-open') and so on (editor-preload.cjs), and the bridge hands over the IPC event itself.
+  cmd('browser:edit-open', (/** @type {any} */ e) => {
     const w = editorOf(e, 'browser:edit-open');
     if (!w) return sender.refused();
     // The scheme of the Themes plugin (t264): editor.js applies its colours as variables; null means the plugin is missing or off, and the window uses its own colours.
     return { image: w.image, width: w.width, height: w.height, scale: w.scale, look: settings.look() };
   });
-  ipcMain.handle('browser:edit-done', (e, bytes) => {
+  cmd('browser:edit-done', (/** @type {any} */ e, bytes) => {
     const w = editorOf(e, 'browser:edit-done');
     if (!w) return sender.refused();
     const png = pngOf(bytes, w.width, w.height);
@@ -721,12 +723,16 @@ function register(c, of) {
     w.done(png);
     return { ok: true };
   });
-  ipcMain.on('browser:edit-cancel', (e) => {
+  // A former send (D-018): an invoke whose answer, undefined, the editor does not wait for.
+  cmd('browser:edit-cancel', (/** @type {any} */ e) => {
     const w = editorOf(e, 'browser:edit-cancel');
     if (w) w.done(null);
   });
   // The language dictionary for the editor window (t299), like settings:dict for the app windows. The answer is always set: without it sendSync would hang the window.
-  ipcMain.on('browser:edit-dict', (e) => { e.returnValue = editorOf(e, 'browser:edit-dict') ? i18n.dict() : null; });
+  // pluginWin:dict (docs/main-design.md §8.3) replaces browser:edit-dict: the one sync channel of the plugins' own windows, which stays outside plugin:call
+  // because the first paint needs it at once. The editor is the only window on it so far (the windows of automations, tasks and the dashboard keep
+  // their own *:dict until their preloads move), so a refusal is the editor's, with its line under the old name, as in 1.1.1.
+  ipcMain.on('pluginWin:dict', (e) => { e.returnValue = editorOf(e, 'browser:edit-dict') ? i18n.dict() : null; });
   // The site tab view (t207): the userAgent and the mobile screen emulation of the guest. The answer is the page size in screen dots, the window scale
   // (the tag is in window CSS pixels: dots = pixels × scale) and changed, meaning the userAgent changed and a reload is needed.
   cmd('browser:view', (e, id, kind) => {
@@ -977,11 +983,13 @@ const SWITCH_CMDS = ['browser:disable', 'browser:views', 'browser:views-set'];
 /** The commands that register sets, with a project window. */
 const WINDOW_CMDS = ['browser:list', 'browser:save', 'browser:shot', 'browser:pick', 'browser:download-answer', 'browser:view',
   'browser:marks', 'browser:marks-set', 'browser:perms', 'browser:perms-set', 'browser:shared', 'browser:shared-set'];
-/** @param {string} cmd @param {any[]} args @param {{ webContents: Electron.WebContents }} from */
+/** The commands of the snapshot editor window: their sender check is editorOf, so the bridge passes the IPC event (main\plugin-bridge.js own). */
+const EDITOR_CMDS = ['browser:edit-open', 'browser:edit-done', 'browser:edit-cancel'];
+/** @param {string} cmd @param {any[]} args @param {{ webContents: Electron.WebContents, event?: Electron.IpcMainInvokeEvent }} from */
 const handle = (cmd, args, from) => {
   const fn = cmds.get(cmd);
   if (!fn) return { error: `нет команды ${cmd}` };
-  return fn({ sender: from.webContents }, ...args);
+  return fn(from.event || { sender: from.webContents }, ...args);
 };
 /** @param {{ sharedPage: (wc: Electron.WebContents) => boolean }} host */
 const attachCore = (host) => { sharedPage = host.sharedPage; };
@@ -990,6 +998,6 @@ const attachCore = (host) => { sharedPage = host.sharedPage; };
  * core after register (main\project-window.js). The bridge adds the commands of the second to the first.
  */
 const switchCore = { cmds: SWITCH_CMDS, handle, attach: attachCore };
-const core = { cmds: [...SWITCH_CMDS, ...WINDOW_CMDS], handle, attach: attachCore };
+const core = { cmds: [...SWITCH_CMDS, ...WINDOW_CMDS, ...EDITOR_CMDS], own: EDITOR_CMDS, handle, attach: attachCore };
 
 module.exports = { register, registerSwitch, attach, guestOf, partitionOf, core, switchCore };
