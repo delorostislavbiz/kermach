@@ -29,7 +29,9 @@
 // (main\sender.js), so the main process cannot check "only its own id", and such a restriction would be for show.
 // What is checked is something else: the call comes from a project window, the plugin exists, is enabled and has a main part.
 // For a user plugin (the user's folder) there is also the "main part" checkbox in Settings (settings.pluginMain, t1384): without it main.js is not loaded.
-// The bundled browser and markdown are not moved here: they have their own handlers (project-window.js) and their own check. git and limits are on the bridge (t266).
+// The built-in code that had channels of its own moves behind the same channel as core parts (registerCore, docs/main-design.md §8.3), one plugin at a time:
+// credits:grants so far. A core part may be called from any page of the program (the sender check by its old channel name), the Projects window too.
+// The bundled browser and markdown still have their own handlers (project-window.js) and their own check. git and limits are on the bridge (t266).
 const { ipcMain } = require('electron');
 const fs = require('fs');
 const path = require('path');
@@ -224,22 +226,72 @@ function find(id) {
 }
 
 /**
- * The handlers, once per process; project-window.js calls it.
- * @param {{ dataDir: string, log: (m: string) => void }} c
- * @param {{ projectOf: (wc: Electron.WebContents) => Project | null, windowFor: (id: string) => Electron.BrowserWindow | null }} w
+ * Core parts (docs/main-design.md §8.3): the built-in code that had channels of its own (credits:grants, history:waits, …) answers behind plugin:call.
+ * The interface is internal, not the published v1: handle(cmd, args, from) with the caller, and cmds are the commands the part takes.
+ * A command is the full old channel name (plugin:call('credits', 'credits:grants', args)): it collides with no command of a bridge part of the same plugin
+ * (tasks has summary and open, credits has grants), and the sender check takes it as it is, so a refusal line reads as before, «вызов credits:grants отклонён».
+ * For a core part the bridge adds neither its «плагин выключен» check nor its catch: the part answers off and errors itself, as its channel did.
+ * @typedef {{ kind: 'project' | 'projects' | 'page', project: Project | null, webContents: Electron.WebContents }} Caller
+ * @typedef {{ cmds: ReadonlySet<string>, handle: (cmd: string, args: any[], from: Caller) => any }} CorePart
  */
-function register(c, w) {
+/** @type {Map<string, CorePart>} */
+const cores = new Map();
+
+/** Main registers a core part where its channel was registered. @param {string} id @param {{ cmds: string[], handle: CorePart['handle'] }} part */
+function registerCore(id, part) {
+  if (cores.has(id)) return;
+  cores.set(id, { cmds: new Set(part.cmds), handle: part.handle });
+}
+
+/** The commands of the core parts as [id, cmd], for probes and the transcripts' sweep of every channel. */
+const coreCommands = () => [...cores].flatMap(([id, part]) => [...part.cmds].map((cmd) => [id, cmd]));
+
+/** The core part that takes (id, cmd), or null; a crooked id or cmd is not a core call. @param {unknown} id @param {unknown} cmd */
+const coreOf = (id, cmd) => {
+  if (typeof id !== 'string' || typeof cmd !== 'string') return null;
+  const part = cores.get(id);
+  return part && part.cmds.has(cmd) ? part : null;
+};
+
+/** Who called: a project window, the Projects window, or another page of the program. @param {Electron.WebContents} wc @returns {Caller} */
+function callerOf(wc) {
+  const project = wins.projectOf(wc);
+  if (project) return { kind: 'project', project, webContents: wc };
+  const pw = require('./projects-window').current();
+  return { kind: pw && pw.webContents === wc ? 'projects' : 'page', project: null, webContents: wc };
+}
+
+/**
+ * The channel plugin:call, once per process, from the start of the app (main.js): the Projects window calls core parts before any project window opens.
+ * A call that needs a project from a window without one answers { error: 'окно без проекта' } (D-025).
+ * @param {{ dataDir: string, log: (m: string) => void }} c
+ */
+function serve(c) {
+  ctx = ctx || c;
   if (registered) return;
   registered = true;
-  ctx = ctx || c;
-  wins = w;
   ipcMain.handle('plugin:call', async (e, id, cmd, args) => {
+    const core = coreOf(id, cmd);
+    if (core) {
+      if (!sender.allowed(e, /** @type {string} */ (cmd))) return sender.refused();
+      return core.handle(/** @type {string} */ (cmd), Array.isArray(args) ? args : [], callerOf(e.sender));
+    }
     if (!sender.allowed(e, 'plugin:call')) return sender.refused();
-    const p = w.projectOf(e.sender);
+    const p = wins.projectOf(e.sender);
     if (!p) return { error: 'окно без проекта' };
     return callIn(p, id, cmd, args);
   });
   watchOff();
+}
+
+/**
+ * The project windows; project-window.js calls it.
+ * @param {{ dataDir: string, log: (m: string) => void }} c
+ * @param {{ projectOf: (wc: Electron.WebContents) => Project | null, windowFor: (id: string) => Electron.BrowserWindow | null }} w
+ */
+function register(c, w) {
+  wins = w;
+  serve(c);
 }
 
 /** If a plugin is turned off in Settings, its main parts stop; if it is turned on again, they are attached at the first call anew. One subscription per process. */
@@ -347,4 +399,4 @@ function closeProject(projectId) {
 /** How many instances are alive, for probes and the journal. */
 const count = () => insts.size;
 
-module.exports = { register, callFor, callOutside, closeProject, count, projectNow };
+module.exports = { register, serve, registerCore, coreCommands, callFor, callOutside, closeProject, count, projectNow };

@@ -234,8 +234,7 @@ const bridge = {
     get: () => ipcRenderer.invoke('apikey:get'),
     save: (patch) => ipcRenderer.invoke('apikey:save', patch),
     check: () => ipcRenderer.invoke('apikey:check'),
-    // Credit grants (t1521): op is list | add | remove; the answer is { grants, nearest, suggest } or { error }.
-    grants: (op, arg) => ipcRenderer.invoke('credits:grants', op, arg),
+    // Credit grants (t1521) are the credits core part: plugin.call('credits', 'credits:grants', op, arg) (docs/main-design.md §8.3).
   },
   // System agents (main\agents.js, t183): [{ id, title, found, enabled, builtin }], the whole catalog, searched on every call.
   // The "+" menu shows found && enabled && !builtin; the launch is term.create('agent:<id>'). A turning on or off goes through settings.onChanged (the agents field).

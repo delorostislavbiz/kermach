@@ -13,9 +13,14 @@
 // What the baseline may differ in, besides the normalizations:
 //   test/transcripts/moved.json — the rename map of S5: [{ "from": "<ch>", "kind": "invoke|send|sync|event",
 //       "to": "<ch>", "args": [..., "$args"] | "payload": {..., "payload": "$payload"} }]. "$args" and "$payload" stand
-//       for the baseline's own arguments and payload. The baseline's record is rewritten, then compared exactly.
+//       for the baseline's own arguments and payload; "toKind" is the new kind (D-018: a send that became an invoke).
+//       The baseline's record is rewritten, then compared exactly. An entry with "about" and no "from" is a note.
 //   test/transcripts/divergences.json — [{ "id": "D-0xx", "session", "step", "win", "ch", "answer" }]: the new answer
-//       of that call in that step. A divergence is visible here, never made by editing a baseline.
+//       of that call in that step. Or [{ "id": "D-0xx", "session", "launch", "step", "add": <record> }]: a record the
+//       app makes now and 1.1.1 did not (D-025: plugin:call answers in a launch with only the Projects window), put at
+//       the end of that step of that launch, exactly as the app writes it (an ipc record with win, ch, kind, args and
+//       answer, or a log record with its lines). A new record that no entry names stays red, and so does an entry whose
+//       record the app does not make. A divergence is visible here, never made by editing a baseline.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -89,28 +94,52 @@ const short = (v) => {
   return s && s.length > 700 ? `${s.slice(0, 700)}…` : s;
 };
 
-/** The baseline after the rename map and the divergences. @param {string} session @param {any[]} records */
-function adjusted(session, records) {
-  const moved = JSON.parse(fs.readFileSync(path.join(HERE, 'moved.json'), 'utf8'));
-  const divs = JSON.parse(fs.readFileSync(path.join(HERE, 'divergences.json'), 'utf8'));
+const readJson = (name) => JSON.parse(fs.readFileSync(path.join(HERE, name), 'utf8'));
+
+/**
+ * The baseline after the rename map and the divergences.
+ * @param {string} session @param {any[]} records
+ * @param {any[]} [moved] test/transcripts/moved.json @param {any[]} [divs] test/transcripts/divergences.json
+ */
+function adjusted(session, records, moved = readJson('moved.json'), divs = readJson('divergences.json')) {
   const fill = (tpl, key, value) => JSON.parse(JSON.stringify(tpl), (_k, v) => (v === key ? value : v));
+  for (const d of divs)
+    if (!/^D-\d{3}$/.test(String(d.id)) || typeof d.session !== 'string' || typeof d.step !== 'string')
+      throw new Error(`divergences.json: an entry without id, session and step: ${JSON.stringify(d).slice(0, 200)}`);
+  const adds = divs.filter((d) => d.session === session && d.add);
   let step = '';
-  return records.map((r0) => {
+  let launch = 0;
+  const out = [];
+  /** The added records of the step that just ended. */
+  const flush = () => {
+    for (const d of adds) if ((d.launch || 0) === launch && d.step === step) out.push(d.add);
+  };
+  for (const r0 of records) {
+    if (r0.k === 'step' || r0.k === 'launch') {
+      flush();
+      if (r0.k === 'launch') {
+        launch = r0.index;
+        step = '';
+      } else step = r0.name;
+    }
     let r = r0;
-    if (r.k === 'step') step = r.name;
     for (const m of moved) {
       if ((r.k === 'ipc' || r.k === 'event') && r.ch === m.from && (!m.kind || m.kind === (r.kind || 'event'))) {
         r = { ...r, ch: m.to };
         if (m.args) r.args = fill(m.args, '$args', r0.args);
         if (m.payload) r.payload = fill(m.payload, '$payload', r0.payload);
+        if (m.toKind) r.kind = m.toKind;
       }
     }
     for (const d of divs) {
+      if (d.add) continue;
       if (d.session === session && d.step === step && r.k === 'ipc' && r.ch === d.ch && (!d.win || d.win === r.win))
         r = { ...r, answer: d.answer };
     }
-    return r;
-  });
+    out.push(r);
+  }
+  flush();
+  return out;
 }
 
 /** The first difference of two meanings, or null. */

@@ -13,7 +13,6 @@ const ROOT = path.join(import.meta.dirname, '..', '..');
 const MAIN = path.join(ROOT, 'main');
 /** Plugin-owned channels that main/ registers itself (main/dashboard-window.js, main/credits-grants): §8.2. S5 moves them. */
 const PLUGIN_OWNED_IN_MAIN = [
-  'credits:grants',
   'dashboard:open',
   'dashboard:look',
   'dashboard:dict',
@@ -22,6 +21,8 @@ const PLUGIN_OWNED_IN_MAIN = [
   'dashboard:project',
   'dashboard:tab',
 ];
+/** The plugin-owned channels of §8.2 that S5 has moved behind plugin:call: main no longer registers them. */
+const MOVED_BY_S5 = ['credits:grants'];
 
 type Kind = 'invoke' | 'send' | 'sync';
 const registered = new Map<string, Kind>();
@@ -39,7 +40,7 @@ const contract = Object.entries(channels()).flatMap(([k, list]) => list.map((c) 
 
 describe('contract: the channel set (first form)', () => {
   it("the contract's channels are main's registrations minus the plugin-owned ones, kind by kind", () => {
-    expect(registered.size).toBe(97);
+    expect(registered.size).toBe(97 - MOVED_BY_S5.length);
     const owned = [...registered].filter(([c]) => !PLUGIN_OWNED_IN_MAIN.includes(c));
     expect(sorted(contract)).toEqual(sorted(owned));
   });
@@ -47,12 +48,12 @@ describe('contract: the channel set (first form)', () => {
   it('the plugin-owned channels left out are the ones §8.2 lists', () => {
     const design = fs.readFileSync(path.join(ROOT, 'docs', 'main-design.md'), 'utf8');
     const s82 = design.slice(design.indexOf('### 8.2'), design.indexOf('### 8.3'));
-    for (const c of PLUGIN_OWNED_IN_MAIN) {
+    for (const c of [...PLUGIN_OWNED_IN_MAIN, ...MOVED_BY_S5]) {
       const [domain, name] = c.split(':') as [string, string];
       expect(
         s82.includes(`\`${c}\``) || (s82.includes(`dashboard 6`) && domain === 'dashboard' && s82.includes(name)),
       ).toBe(true);
-      expect(registered.has(c)).toBe(true);
+      expect(registered.has(c)).toBe(!MOVED_BY_S5.includes(c));
     }
   });
 

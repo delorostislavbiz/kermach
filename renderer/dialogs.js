@@ -1368,6 +1368,8 @@
         ex: /** @type {HTMLInputElement} */ (q('.gex')), er: q('.ger'),
       };
       tx(q('.gh'), 'dialogs.grantHint', 'Сумма, с какого дня и когда сгорает. Поля уже заполнены следующим начислением: та же сумма, месяц спустя. Тратится сначала то, что сгорает раньше.');
+      // The grants are the credits core part behind plugin:call (docs/main-design.md §8.3); op and arg go as the old apiKey.grants passed them.
+      const grants = (/** @type {string} */ op, /** @type {any} */ arg) => t.plugin.call('credits', 'credits:grants', op, arg);
       const gnPaint = (/** @type {any} */ r) => {
         if (!r || r.error) { gn.er.textContent = String((r && r.error) || ''); gn.er.hidden = !gn.er.textContent; return; }
         gn.er.hidden = true;
@@ -1381,16 +1383,16 @@
           const del = document.createElement('button');
           del.className = 'pick';
           del.textContent = I18n.t('dialogs.apiDelete', 'Удалить');
-          del.onclick = async () => gnPaint(await t.apiKey.grants('remove', g.expires));
+          del.onclick = async () => gnPaint(await grants('remove', g.expires));
           row.append(s, del);
           gn.list.appendChild(row);
         }
         if (!(r.grants || []).length) { const s = document.createElement('span'); s.className = 'sub'; s.textContent = I18n.t('dialogs.grantNone', 'Начислений нет'); gn.list.appendChild(s); }
         if (r.suggest && document.activeElement !== gn.am) { gn.am.value = String(r.suggest.amount); gn.fr.value = r.suggest.from || ''; gn.ex.value = r.suggest.expires; }
       };
-      const gnAdd = async () => gnPaint(await t.apiKey.grants('add', { amount: gn.am.value, from: gn.fr.value || undefined, expires: gn.ex.value }));
+      const gnAdd = async () => gnPaint(await grants('add', { amount: gn.am.value, from: gn.fr.value || undefined, expires: gn.ex.value }));
       q('.gadd').onclick = gnAdd;
-      if (t.apiKey && t.apiKey.grants) Promise.resolve(t.apiKey.grants('list')).then(gnPaint, () => {});
+      if (t.plugin && t.plugin.call) Promise.resolve(grants('list', undefined)).then(gnPaint, () => {});
       q('.asv').onclick = () => { if (ak.key.value.trim()) akSave({ key: ak.key.value }); };
       ak.key.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); ev.stopPropagation(); if (ak.key.value.trim()) akSave({ key: ak.key.value }); } });
       q('.acs').onclick = () => akSave({ cmd: ak.cmd.value });

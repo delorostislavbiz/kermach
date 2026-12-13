@@ -10,6 +10,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const { callMoved } = require('../moved-members.cjs');
 
 /**
  * The built-in plugins with a checkbox in Settings (plugins:list; the browser has its own). Left out: `stream` (off by
@@ -105,7 +106,7 @@ const projectSteps = (win) => [
   ]),
   step('auto-credits-calls', win, [
     ['auto-summary', 'kermach.auto.summary()'],
-    ['credits-grants', "kermach.apiKey.grants('list')"],
+    ['credits-grants', callMoved('apiKey.grants', "'list'")],
   ]),
 ];
 
