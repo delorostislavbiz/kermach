@@ -80,8 +80,19 @@ jobs:
         shell: pwsh
         run: |
           $s = '${{ inputs.sessions }}'
-          if ($s) { node test/transcripts/replay.cjs --app-root . --session $s }
-          else { node test/transcripts/replay.cjs --app-root . }
+          $out = '${{ runner.temp }}/transcripts-replay'
+          if ($s) { node test/transcripts/replay.cjs --app-root . --session $s --out $out }
+          else { node test/transcripts/replay.cjs --app-root . --out $out }
+
+      # The replay's own transcripts: when it is red, the first difference can be read in full against the baseline.
+      - name: The transcripts of the replay
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: transcripts-replay-${{ inputs.tag }}
+          path: ${{ runner.temp }}/transcripts-replay/
+          retention-days: 30
+          if-no-files-found: ignore
 
       - name: The baselines
         if: always()
