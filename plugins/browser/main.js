@@ -19,6 +19,10 @@ const pasteFiles = require('../../dist/main/paste-files');
 const settings = require('../../dist/main/settings');
 const i18n = require('../../dist/main/i18n');
 // browser:* calls from the window are accepted only from the main frame of an app page (t153, like the other window calls since t112). browser:picked is sent by the guest and has its own check.
+// The window's calls are a core part behind plugin:call (docs/main-design.md §8.3; core and switchCore below, which main registers where these channels
+// were registered): plugin.call('browser', 'browser:list') and so on; the bridge checks the sender by the old channel name, so a refusal reads as before.
+// browser:save was a send: it is an invoke now whose answer the page does not wait for (D-018). The events of the shared pages are plugin:event
+// { id: 'browser', event: 'open' | 'views' | 'marks' | 'perms' | 'shared', payload }. The editor's edit-* channels and the guest's browser:picked stay here.
 const sender = require('../../dist/main/sender');
 const grab = require('./grab');
 const { tabKeyOf } = require('./keys');
@@ -50,6 +54,15 @@ const BUDGET = { count: 4, ms: 2000 };
 let ctx = null;
 /** @type {ProjectOf} */
 let projectOf = () => null;
+/**
+ * The commands of the core part, by the old channel name: fn gets an event-like { sender } (the caller's page) and the arguments, as the handlers did.
+ * registerSwitch sets three of them, register the rest. @type {Map<string, (e: { sender: Electron.WebContents }, ...a: any[]) => any>}
+ */
+const cmds = new Map();
+/** The bridge's test for a page of the shared preload (main\plugin-bridge.js sharedPage), given when main registers the core part (attach). */
+let sharedPage = (/** @type {Electron.WebContents} */ _wc) => false;
+/** An event of the browser for a page of the shared preload (docs/main-design.md §8.3). @param {string} event @param {unknown} payload */
+const eventOf = (event, payload) => ({ id: 'browser', event, payload });
 /** Files already read: project id to site tabs. @type {Map<string, BrowserData>} */
 const cache = new Map();
 /** Empty site tabs (no address) in open windows: window webContents id to how many (t196). They are not written to the file,
@@ -189,7 +202,12 @@ function setViews(patch) {
   } catch (e) { c.log(`браузер: размеры видов не записаны в ${file}: ${e}`); }
   c.log(`браузер: вид «Мобильный» ${views.mobile.width}×${views.mobile.height}, «Планшет» ${views.tablet.width}×${views.tablet.height}`
     + `, свои: ${views.custom.map((x) => `«${x.name}» ${x.width}×${x.height}`).join(', ') || 'нет'}`);
-  for (const w of webContents.getAllWebContents()) if (!w.isDestroyed() && w.getType() === 'window') w.send('browser:views', views);
+  // The pages of the shared preload get plugin:event; the other windows (the plugins' own windows, the editor) get browser:views as before.
+  for (const w of webContents.getAllWebContents()) {
+    if (w.isDestroyed() || w.getType() !== 'window') continue;
+    if (sharedPage(w)) w.send('plugin:event', eventOf('views', views));
+    else w.send('browser:views', views);
+  }
   return views;
 }
 
@@ -509,8 +527,7 @@ function registerSwitch(c) {
   if (switchReady) return;
   switchReady = true;
   if (!ctx) ctx = c;
-  ipcMain.handle('browser:disable', async (e) => {
-    if (!sender.allowed(e, 'browser:disable')) return sender.refused();
+  cmds.set('browser:disable', async (/** @type {{ sender: Electron.WebContents }} */ e) => {
     if (!settings.pluginOn('browser')) return { ok: true };
     const n = countTabs();
     if (n > 0) {
@@ -536,8 +553,8 @@ function registerSwitch(c) {
     return { ok: true };
   });
   // The sizes of the Mobile and Tablet views (t207): the Settings window also opens from Projects, so this is here and not in register.
-  ipcMain.handle('browser:views', (e) => (sender.allowed(e, 'browser:views') ? getViews() : sender.refused()));
-  ipcMain.handle('browser:views-set', (e, patch) => (sender.allowed(e, 'browser:views-set') ? setViews(patch) : sender.refused()));
+  cmds.set('browser:views', () => getViews());
+  cmds.set('browser:views-set', (/** @type {unknown} */ _e, /** @type {any} */ patch) => setViews(patch));
 }
 
 let switchReady = false;
@@ -550,6 +567,8 @@ function register(c, of) {
   ctx = c;
   projectOf = of;
   registerSwitch(c);
+  /** A command of the core part: the bridge has checked the frame by the name ch. @param {string} ch @param {(e: { sender: Electron.WebContents }, ...a: any[]) => any} fn */
+  const cmd = (ch, fn) => { cmds.set(ch, fn); };
   cli.start(c, of);
   marks.init(c);
   // Project bookmarks (t881, marks.js): the project window reads them; only it writes the whole list, and after a write the list goes to all windows of that project.
@@ -562,16 +581,14 @@ function register(c, of) {
       const wc = win.webContents;
       if (wc.isDestroyed() || wc === from) continue;
       const q = projectOf(wc);
-      if (q && q.id === pid) wc.send('browser:marks', out);
+      if (q && q.id === pid) wc.send('plugin:event', eventOf('marks', out));
     }
   });
-  ipcMain.handle('browser:marks', (e) => {
-    if (!sender.allowed(e, 'browser:marks')) return sender.refused();
+  cmd('browser:marks', (e) => {
     const p = projectOf(e.sender);
     return p ? marks.state(p.id) : { error: 'окно без проекта' };
   });
-  ipcMain.handle('browser:marks-set', (e, list) => {
-    if (!sender.allowed(e, 'browser:marks-set')) return sender.refused();
+  cmd('browser:marks-set', (e, list) => {
     const p = projectOf(e.sender);
     if (!p) return { error: 'окно без проекта' };
     return marks.set(p.id, list, e.sender);
@@ -579,13 +596,11 @@ function register(c, of) {
   // Agent permissions per project (t1953, perms.js): only the project window reads and changes them (the "⋯" menu on the tab panel);
   // after a write they go to all windows of that project, so a menu in another window does not show stale values.
   perms.init(c);
-  ipcMain.handle('browser:perms', (e) => {
-    if (!sender.allowed(e, 'browser:perms')) return sender.refused();
+  cmd('browser:perms', (e) => {
     const p = projectOf(e.sender);
     return p ? perms.get(p.id) : { error: 'окно без проекта' };
   });
-  ipcMain.handle('browser:perms-set', (e, patch) => {
-    if (!sender.allowed(e, 'browser:perms-set')) return sender.refused();
+  cmd('browser:perms-set', (e, patch) => {
     const p = projectOf(e.sender);
     if (!p) return { error: 'окно без проекта' };
     const out = perms.set(p.id, patch);
@@ -594,7 +609,7 @@ function register(c, of) {
       const wc = win.webContents;
       if (wc.isDestroyed() || wc === e.sender) continue;
       const q = projectOf(wc);
-      if (q && q.id === p.id) wc.send('browser:perms', out);
+      if (q && q.id === p.id) wc.send('plugin:event', eventOf('perms', out));
     }
     return out;
   });
@@ -605,13 +620,11 @@ function register(c, of) {
   /** Projects where a copy is running now: a repeated click waits for the end instead of starting a second one. @type {Set<string>} */
   const switching = new Set();
   const sharedState = (/** @type {string} */ id) => ({ on: shared.on(id), partition: partitionOf(id) });
-  ipcMain.handle('browser:shared', (e) => {
-    if (!sender.allowed(e, 'browser:shared')) return sender.refused();
+  cmd('browser:shared', (e) => {
     const p = projectOf(e.sender);
     return p ? sharedState(p.id) : { error: 'окно без проекта' };
   });
-  ipcMain.handle('browser:shared-set', async (e, want) => {
-    if (!sender.allowed(e, 'browser:shared-set')) return sender.refused();
+  cmd('browser:shared-set', async (e, want) => {
     const p = projectOf(e.sender);
     if (!p) return { error: 'окно без проекта' };
     if (typeof want !== 'boolean') return { error: 'не то значение' };
@@ -639,20 +652,19 @@ function register(c, of) {
       const wc = win.webContents;
       if (wc.isDestroyed() || wc === e.sender) continue;
       const q = projectOf(wc);
-      if (q && q.id === p.id) wc.send('browser:shared', out);
+      if (q && q.id === p.id) wc.send('plugin:event', eventOf('shared', out));
     }
     return { ...out, moved };
   });
-  ipcMain.handle('browser:list', (e) => {
-    if (!sender.allowed(e, 'browser:list')) return sender.refused();
+  cmd('browser:list', (e) => {
     const p = projectOf(e.sender);
     if (!p) return { error: 'окно без проекта' };
     return { partition: partitionOf(p.id), tabs: settings.pluginOn('browser') ? load(p.id).tabs : [] };
   });
   // The page sends the whole list of site tabs in order: after a tab was opened, closed, or a site moved to another address.
   // With the Browser off, the list is not written: windows close the site tabs and the file stays empty.
-  ipcMain.on('browser:save', (e, list, blank) => {
-    if (!sender.allowed(e, 'browser:save')) return;
+  // A former send (D-018): an invoke whose answer, undefined, the page does not wait for.
+  cmd('browser:save', (e, list, blank) => {
     if (!settings.pluginOn('browser')) return;
     const p = projectOf(e.sender);
     if (!p) return;
@@ -669,8 +681,7 @@ function register(c, of) {
   // "Screenshot" (t38): the visible part of the page in the tab goes to the editor window (t201), then to a PNG in a temporary folder named by the cleanup rule
   // for clipboard images (main\paste-files.js). The guest captures it itself: a window screenshot does not show the page area (t37).
   // The answer is the same as before the editor window existed: { path }, which the window page pastes into the agent's terminal; a cancel is an { error } with the "cancelled" text.
-  ipcMain.handle('browser:shot', async (e, id) => {
-    if (!sender.allowed(e, 'browser:shot')) return sender.refused();
+  cmd('browser:shot', async (e, id) => {
     const g = guestOf(e.sender, id);
     if (!g) return { error: i18n.t('browser.err1', 'вкладка сайта не найдена') };
     for (const w of editing.values()) {
@@ -718,8 +729,7 @@ function register(c, of) {
   ipcMain.on('browser:edit-dict', (e) => { e.returnValue = editorOf(e, 'browser:edit-dict') ? i18n.dict() : null; });
   // The site tab view (t207): the userAgent and the mobile screen emulation of the guest. The answer is the page size in screen dots, the window scale
   // (the tag is in window CSS pixels: dots = pixels × scale) and changed, meaning the userAgent changed and a reload is needed.
-  ipcMain.handle('browser:view', (e, id, kind) => {
-    if (!sender.allowed(e, 'browser:view')) return sender.refused();
+  cmd('browser:view', (e, id, kind) => {
     const g = guestOf(e.sender, id);
     if (!g) return { error: i18n.t('browser.err6', 'вкладка сайта не найдена') };
     const size = kind === 'desktop' ? null : sizeOf(kind);
@@ -734,16 +744,14 @@ function register(c, of) {
   });
   // The person's answer to the "Save the file?" question (t2096): only from the app window page that holds the site tab with this download.
   // The guest (the site page) has no such call; an answer from another window or for an unknown id is refused.
-  ipcMain.handle('browser:download-answer', (e, id, yes) => {
-    if (!sender.allowed(e, 'browser:download-answer')) return sender.refused();
+  cmd('browser:download-answer', (e, id, yes) => {
     const rec = typeof id === 'string' ? asking.get(id) : undefined;
     if (!rec || rec.wc.isDestroyed() || rec.wc.hostWebContents !== e.sender) return { error: i18n.t('browser.dlNoAsk', 'нет такой загрузки') };
     return answer(/** @type {string} */ (id), yes === true, 'человек отказался') ? {} : { error: i18n.t('browser.dlNoAsk', 'нет такой загрузки') };
   });
   // "Pick an element" (t39): on turns the highlight on in the guest and waits for a click; the answer { text } is the description for the agent,
   // { cancelled } means Esc, a second press of the button or a new page; or { error }. on=false turns it off, and a waiting call gets cancelled.
-  ipcMain.handle('browser:pick', (e, id, on) => {
-    if (!sender.allowed(e, 'browser:pick')) return sender.refused();
+  cmd('browser:pick', (e, id, on) => {
     const g = guestOf(e.sender, id);
     if (!g) return { error: i18n.t('browser.err8', 'вкладка сайта не найдена') };
     const was = picking.get(g.id);
@@ -864,7 +872,7 @@ function attach(win, p) {
       // human (t1975): a window from an "only for me" tab is also "only for me". We take it from the guest's store here, not only in the window:
       // a link with a one-time key (password reset, login by link) must not land in a normal tab that the agent sees.
       // The rest of the inheritance (the agent opened the tab) is decided by the window itself from the parent guest id (window.js, onOpen).
-      if (!host.isDestroyed()) host.send('browser:open', { guest: gid, url: u, activate: disposition !== 'background-tab', human: humanGuest });
+      if (!host.isDestroyed()) host.send('plugin:event', eventOf('open', { guest: gid, url: u, activate: disposition !== 'background-tab', human: humanGuest }));
       return { action: 'deny' };
     });
   });
@@ -964,4 +972,24 @@ function guestOf(sender, id) {
   return g && !g.isDestroyed() && g.getType() === 'webview' && g.hostWebContents && g.hostWebContents.id === sender.id ? g : null;
 }
 
-module.exports = { register, registerSwitch, attach, guestOf, partitionOf };
+/** The commands of the switch: registerSwitch sets them, from the Projects window too (its Settings). */
+const SWITCH_CMDS = ['browser:disable', 'browser:views', 'browser:views-set'];
+/** The commands that register sets, with a project window. */
+const WINDOW_CMDS = ['browser:list', 'browser:save', 'browser:shot', 'browser:pick', 'browser:download-answer', 'browser:view',
+  'browser:marks', 'browser:marks-set', 'browser:perms', 'browser:perms-set', 'browser:shared', 'browser:shared-set'];
+/** @param {string} cmd @param {any[]} args @param {{ webContents: Electron.WebContents }} from */
+const handle = (cmd, args, from) => {
+  const fn = cmds.get(cmd);
+  if (!fn) return { error: `нет команды ${cmd}` };
+  return fn({ sender: from.webContents }, ...args);
+};
+/** @param {{ sharedPage: (wc: Electron.WebContents) => boolean }} host */
+const attachCore = (host) => { sharedPage = host.sharedPage; };
+/**
+ * The core part (docs/main-design.md §8.3) in two registrations, as the channels were: switchCore after registerSwitch (main\projects-window.js),
+ * core after register (main\project-window.js). The bridge adds the commands of the second to the first.
+ */
+const switchCore = { cmds: SWITCH_CMDS, handle, attach: attachCore };
+const core = { cmds: [...SWITCH_CMDS, ...WINDOW_CMDS], handle, attach: attachCore };
+
+module.exports = { register, registerSwitch, attach, guestOf, partitionOf, core, switchCore };

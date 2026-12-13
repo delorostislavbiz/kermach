@@ -1055,5 +1055,871 @@
     "ch": "plugin:call",
     "call": "markdown markdown:save-tabs",
     "answer": null
+  },
+  {
+    "id": "D-018",
+    "session": "plugins",
+    "launch": 0,
+    "step": "browser-calls",
+    "win": "project:<p1>",
+    "ch": "plugin:call",
+    "call": "browser browser:save",
+    "answer": null
+  },
+  {
+    "id": "D-018",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "win": "project:<p1>",
+    "ch": "plugin:call",
+    "call": "browser browser:save",
+    "answer": null
+  },
+  {
+    "id": "D-018",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "raw-project",
+    "win": "project:<p1>",
+    "ch": "plugin:call",
+    "call": "browser browser:save",
+    "answer": null
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:download-answer", [7, null]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:download-answer", [null, null]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": [
+        "browser",
+        "browser:download-answer",
+        [
+          {
+            "crooked": true
+          },
+          null
+        ]
+      ],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:download-answer", ["<x × 100000>", null]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:list", []],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:list", []],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:list", []],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:list", []],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:marks", []],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:marks", []],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:marks", []],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:marks", []],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:perms", []],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:perms", []],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:perms", []],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:perms", []],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:pick", [7, null]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:pick", [null, null]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": [
+        "browser",
+        "browser:pick",
+        [
+          {
+            "crooked": true
+          },
+          null
+        ]
+      ],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:pick", ["<x × 100000>", null]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:save", [7, null]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:save", [null, null]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": [
+        "browser",
+        "browser:save",
+        [
+          {
+            "crooked": true
+          },
+          null
+        ]
+      ],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:save", ["<x × 100000>", null]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:marks-set", [7]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:marks-set", [null]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": [
+        "browser",
+        "browser:marks-set",
+        [
+          {
+            "crooked": true
+          }
+        ]
+      ],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:marks-set", ["<x × 100000>"]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:perms-set", [7]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:perms-set", [null]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": [
+        "browser",
+        "browser:perms-set",
+        [
+          {
+            "crooked": true
+          }
+        ]
+      ],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:perms-set", ["<x × 100000>"]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:shared-set", [7]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:shared-set", [null]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": [
+        "browser",
+        "browser:shared-set",
+        [
+          {
+            "crooked": true
+          }
+        ]
+      ],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:shared-set", ["<x × 100000>"]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:shared", []],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:shared", []],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:shared", []],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:shared", []],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:shot", [7]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:shot", [null]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": [
+        "browser",
+        "browser:shot",
+        [
+          {
+            "crooked": true
+          }
+        ]
+      ],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:shot", ["<x × 100000>"]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:view", [7, null]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:view", [null, null]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": [
+        "browser",
+        "browser:view",
+        [
+          {
+            "crooked": true
+          },
+          null
+        ]
+      ],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["browser", "browser:view", ["<x × 100000>", null]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
   }
 ]

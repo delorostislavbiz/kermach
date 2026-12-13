@@ -723,7 +723,7 @@
         if (i.dataset.d === 'width') tx(i, 'dialogs.shirina', 'Ширина', 'title'); else tx(i, 'dialogs.vysota', 'Высота', 'title');
         inp[`${r.k}.${i.dataset.d}`] = i;
         i.addEventListener('change', () => {
-          t.browser.setViews({ [r.k]: { [i.dataset.d || '']: Number(i.value) } }).then(fill).catch(() => {});
+          t.plugin.call('browser', 'browser:views-set', { [r.k]: { [i.dataset.d || '']: Number(i.value) } }).then(fill).catch(() => {});
         });
       }
       box.appendChild(row);
@@ -747,7 +747,7 @@
     /** An invalid value: the field is highlighted for 3 s and gets the old value back. @param {HTMLInputElement} i @param {string} was */
     const bad = (i, was) => { i.classList.add('bad'); i.value = was; setTimeout(() => i.classList.remove('bad'), 3000); };
     /** The next change is counted from the list that was sent, not from the last reply: otherwise two changes in a row lose the first one (t1226). @param {typeof custom} next */
-    const save = (next) => { custom = next; return t.browser.setViews({ custom: next }).then(fill).catch(() => {}); };
+    const save = (next) => { custom = next; return t.plugin.call('browser', 'browser:views-set', { custom: next }).then(fill).catch(() => {}); };
     function drawCustom() {
       list.innerHTML = '';
       for (const c of custom) {
@@ -799,7 +799,8 @@
       custom = Array.isArray(v.custom) ? v.custom : [];
       drawCustom();
     }
-    t.browser.views().then(fill).catch(() => {});
+    // The view sizes are the browser core part behind plugin:call (docs/main-design.md §8.3), with the arguments the old browser.views and setViews passed.
+    t.plugin.call('browser', 'browser:views').then(fill).catch(() => {});
   }
 
   /**
@@ -1157,7 +1158,7 @@
           cb.addEventListener('change', async () => {
             // Turning "Browser" off: if site tabs exist, the main process asks "Are you sure?". If the person declines, the switch stays on.
             if (pl.id === 'browser' && !cb.checked) {
-              const r = await t.browser.disable();
+              const r = await t.plugin.call('browser', 'browser:disable');
               if (!r || r.ok !== true) { cb.checked = true; if (cur) paint(cur); }
               return;
             }

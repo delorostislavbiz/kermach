@@ -30,8 +30,8 @@
 // What is checked is something else: the call comes from a project window, the plugin exists, is enabled and has a main part.
 // For a user plugin (the user's folder) there is also the "main part" checkbox in Settings (settings.pluginMain, t1384): without it main.js is not loaded.
 // The built-in code that had channels of its own moves behind the same channel as core parts (registerCore, docs/main-design.md §8.3), one plugin at a time:
-// credits:grants so far. A core part may be called from any page of the program (the sender check by its old channel name), the Projects window too.
-// The bundled browser and markdown still have their own handlers (project-window.js) and their own check. git and limits are on the bridge (t266).
+// credits, history, dashboard, tasks, automations, markdown and browser. A core part may be called from any page of the program (the sender check by its
+// old channel name), the Projects window too. The browser editor's and the guest's channels keep their own handlers. git and limits are on the bridge (t266).
 const { ipcMain } = require('electron');
 const fs = require('fs');
 const path = require('path');
@@ -232,7 +232,7 @@ function find(id) {
  * (tasks has summary and open, credits has grants), and the sender check takes it as it is, so a refusal line reads as before, «вызов credits:grants отклонён».
  * For a core part the bridge adds neither its «плагин выключен» check nor its catch: the part answers off and errors itself, as its channel did.
  * @typedef {{ kind: 'project' | 'projects' | 'page', project: Project | null, webContents: Electron.WebContents }} Caller
- * @typedef {{ cmds: ReadonlySet<string>, handle: (cmd: string, args: any[], from: Caller) => any }} CorePart
+ * @typedef {{ cmds: Set<string>, handle: (cmd: string, args: any[], from: Caller) => any }} CorePart
  * @typedef {{ sharedPage: (wc: Electron.WebContents) => boolean }} CoreHost what a core part gets at registration (attach)
  */
 /** @type {Map<string, CorePart>} */
@@ -240,10 +240,17 @@ const cores = new Map();
 
 /**
  * Main registers a core part where its channel was registered. attach, if the part has it, gets the bridge's helpers once.
+ * A part registered again under the same id adds its commands and keeps its first handle: the browser registers the three
+ * commands of its switch with the Projects window (registerSwitch) and the rest with the project window (register), as its
+ * channels were, so a launch with only the Projects window has only those three.
  * @param {string} id @param {{ cmds: string[], handle: CorePart['handle'], attach?: (host: CoreHost) => void }} part
  */
 function registerCore(id, part) {
-  if (cores.has(id)) return;
+  const had = cores.get(id);
+  if (had) {
+    for (const cmd of part.cmds) had.cmds.add(cmd);
+    return;
+  }
   cores.set(id, { cmds: new Set(part.cmds), handle: part.handle });
   if (typeof part.attach === 'function') part.attach({ sharedPage });
 }

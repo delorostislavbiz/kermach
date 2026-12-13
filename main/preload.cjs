@@ -140,41 +140,8 @@ const bridge = {
   // The Dashboard window (main\dashboard-window.js, t1402) is a core part: plugin.call('dashboard', 'dashboard:open').
   // The History plugin for the Projects window (plugins\history\app.js, t1127) is a core part: plugin.call('history', 'history:waits', fresh), plugin.on('history', 'changed').
   // The Markdown plugin (plugins\markdown\main.js, t220) is a core part: plugin.call('markdown', 'markdown:read', file) and so on (the plugin's window.js).
-  // Site tabs (plugins\browser\main.js): the project's storage and the saved tabs; the whole list comes after every change.
-  // onOpen means a site opened a link in a new window: { guest, url, activate }.
-  // onOpen and onViews return the unsubscribe function: turning the Browser off removes them (t195), otherwise every turning on would add one more.
-  browser: {
-    list: () => ipcRenderer.invoke('browser:list'),
-    // blank is how many empty site tabs (with no address) the window has: they are not written to the file, but the question at turning off counts them (t196).
-    save: (tabs, blank) => ipcRenderer.send('browser:save', tabs, blank),
-    onOpen: (cb) => { const f = (_e, m) => cb(m); ipcRenderer.on('browser:open', f); return () => ipcRenderer.removeListener('browser:open', f); },
-    // A snapshot of the visible part of the page (t38): the guest id is webview.getWebContentsId(); the answer is { path } or { error }.
-    shot: (guest) => ipcRenderer.invoke('browser:shot', guest),
-    // Element picking (t39): on turns on the highlight and waits for a click, and the answer is { text } | { cancelled } | { error }; false turns it off.
-    pick: (guest, on) => ipcRenderer.invoke('browser:pick', guest, on),
-    // The person's answer to the "Save the file?" question (t2096): id is the download id from the tab's row, yes means save; the answer is {} or { error }.
-    downloadAnswer: (id, yes) => ipcRenderer.invoke('browser:download-answer', id, yes),
-    // Turn the Browser off (t188): with site tabs open, the main process asks first; { ok: true } means turned off, { ok: false } means refused.
-    disable: () => ipcRenderer.invoke('browser:disable'),
-    // A tab's view (t207): kind is 'desktop' | 'mobile' | 'tablet'; the answer is { kind, size, zoom, changed } or { error }.
-    view: (guest, kind) => ipcRenderer.invoke('browser:view', guest, kind),
-    // The view sizes (t207): { mobile: { width, height }, tablet: { width, height } }; setViews accepts a part and answers with all of them.
-    views: () => ipcRenderer.invoke('browser:views'),
-    setViews: (patch) => ipcRenderer.invoke('browser:views-set', patch),
-    onViews: (cb) => { const f = (_e, v) => cb(v); ipcRenderer.on('browser:views', f); return () => ipcRenderer.removeListener('browser:views', f); },
-    // The project's bookmarks (t881): [{ url, title }] in order; setMarks writes the whole list and answers with what was written, and onMarks is a list from another window of the project.
-    marks: () => ipcRenderer.invoke('browser:marks'),
-    setMarks: (list) => ipcRenderer.invoke('browser:marks-set', list),
-    onMarks: (cb) => { const f = (_e, v) => cb(v); ipcRenderer.on('browser:marks', f); return () => ipcRenderer.removeListener('browser:marks', f); },
-    // The agent's permissions on the project (t1953): { open, any }; setPerms accepts a part and answers with all of them, and onPerms is a change from another window of the project.
-    perms: () => ipcRenderer.invoke('browser:perms'),
-    setPerms: (patch) => ipcRenderer.invoke('browser:perms-set', patch),
-    onPerms: (cb) => { const f = (_e, v) => cb(v); ipcRenderer.on('browser:perms', f); return () => ipcRenderer.removeListener('browser:perms', f); },
-    // A sign-in shared with other projects (t1995): { on, partition }; setShared(true | false) answers with the new storage, and onShared is a change from another window of the project.
-    shared: () => ipcRenderer.invoke('browser:shared'),
-    setShared: (on) => ipcRenderer.invoke('browser:shared-set', on),
-    onShared: (cb) => { const f = (_e, v) => cb(v); ipcRenderer.on('browser:shared', f); return () => ipcRenderer.removeListener('browser:shared', f); },
-  },
+  // The Browser (plugins\browser\main.js) is a core part: plugin.call('browser', 'browser:list') and so on (plugins\browser\window.js, the Settings
+  // dialog); its events are plugin.on('browser', 'open' | 'views' | 'marks' | 'perms' | 'shared'). browser:save does not wait for its answer (D-018).
   // The program settings (main\settings.js, t181): { uiZoom, termFont, sound, lang }. set accepts some of the fields and answers with all of them.
   settings: {
     get: () => ipcRenderer.invoke('settings:get'),

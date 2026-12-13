@@ -2721,6 +2721,10 @@
     // The first start happens when settings arrive: a turned-off "Browser" does not open site tabs even for a moment.
     plugins.set('browser', { stop: null, on: false, setup: () => w.KermachBrowser({
         bridge: t,
+        // The browser's main part is a core part behind plugin:call (docs/main-design.md §8.3): host.call('browser:list'), host.on('views', cb).
+        // The browser keeps the unsubscribes of host.on itself and removes them when it is turned off (t195).
+        call: (/** @type {string} */ cmd, /** @type {any[]} */ ...args) => t.plugin.call('browser', cmd, ...args),
+        on: (/** @type {string} */ event, /** @type {(payload: any) => void} */ cb) => t.plugin.on('browser', event, cb),
         icons: w.Icons,
         ...pageApi,
         agentTarget,

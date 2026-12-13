@@ -199,7 +199,27 @@
 
   /** @param {any} host the place in the window, from project-page.js */
   w.KermachBrowser = (host) => {
-    const b = host.bridge.browser;
+    // The main part's commands with the shaping of the old window.kermach.browser members (main\preload.cjs before S5); save is not waited for (D-018).
+    const b = {
+      list: () => host.call('browser:list'),
+      save: (/** @type {any[]} */ tabs, /** @type {number} */ blank) => { host.call('browser:save', tabs, blank).catch(() => {}); },
+      onOpen: (/** @type {(m: any) => void} */ cb) => host.on('open', cb),
+      shot: (/** @type {number} */ guest) => host.call('browser:shot', guest),
+      pick: (/** @type {number} */ guest, /** @type {boolean} */ on) => host.call('browser:pick', guest, on),
+      downloadAnswer: (/** @type {string} */ id, /** @type {boolean} */ yes) => host.call('browser:download-answer', id, yes),
+      view: (/** @type {number} */ guest, /** @type {string} */ kind) => host.call('browser:view', guest, kind),
+      views: () => host.call('browser:views'),
+      onViews: (/** @type {(v: any) => void} */ cb) => host.on('views', cb),
+      marks: () => host.call('browser:marks'),
+      setMarks: (/** @type {any} */ list) => host.call('browser:marks-set', list),
+      onMarks: (/** @type {(v: any) => void} */ cb) => host.on('marks', cb),
+      perms: () => host.call('browser:perms'),
+      setPerms: (/** @type {any} */ patch) => host.call('browser:perms-set', patch),
+      onPerms: (/** @type {(v: any) => void} */ cb) => host.on('perms', cb),
+      shared: () => host.call('browser:shared'),
+      setShared: (/** @type {boolean} */ on) => host.call('browser:shared-set', on),
+      onShared: (/** @type {(v: any) => void} */ cb) => host.on('shared', cb),
+    };
     let partition = '';
     /** Site tabs in the order they were opened. @type {BTab[]} */
     const list = [];

@@ -140,5 +140,147 @@
       "event": "changed",
       "payload": "$payload"
     }
+  },
+  {
+    "from": "browser:list",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["browser", "browser:list", "$args"]
+  },
+  {
+    "from": "browser:shot",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["browser", "browser:shot", "$args"]
+  },
+  {
+    "from": "browser:pick",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["browser", "browser:pick", "$args"]
+  },
+  {
+    "from": "browser:download-answer",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["browser", "browser:download-answer", "$args"]
+  },
+  {
+    "from": "browser:disable",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["browser", "browser:disable", "$args"]
+  },
+  {
+    "from": "browser:view",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["browser", "browser:view", "$args"]
+  },
+  {
+    "from": "browser:views",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["browser", "browser:views", "$args"]
+  },
+  {
+    "from": "browser:views-set",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["browser", "browser:views-set", "$args"]
+  },
+  {
+    "from": "browser:marks",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["browser", "browser:marks", "$args"]
+  },
+  {
+    "from": "browser:marks-set",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["browser", "browser:marks-set", "$args"]
+  },
+  {
+    "from": "browser:perms",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["browser", "browser:perms", "$args"]
+  },
+  {
+    "from": "browser:perms-set",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["browser", "browser:perms-set", "$args"]
+  },
+  {
+    "from": "browser:shared",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["browser", "browser:shared", "$args"]
+  },
+  {
+    "from": "browser:shared-set",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["browser", "browser:shared-set", "$args"]
+  },
+  {
+    "from": "browser:save",
+    "kind": "send",
+    "to": "plugin:call",
+    "toKind": "invoke",
+    "args": ["browser", "browser:save", "$args"]
+  },
+  {
+    "from": "browser:open",
+    "kind": "event",
+    "to": "plugin:event",
+    "payload": {
+      "id": "browser",
+      "event": "open",
+      "payload": "$payload"
+    }
+  },
+  {
+    "from": "browser:views",
+    "kind": "event",
+    "win": "^(projects|project:.+)$",
+    "to": "plugin:event",
+    "payload": {
+      "id": "browser",
+      "event": "views",
+      "payload": "$payload"
+    }
+  },
+  {
+    "from": "browser:marks",
+    "kind": "event",
+    "to": "plugin:event",
+    "payload": {
+      "id": "browser",
+      "event": "marks",
+      "payload": "$payload"
+    }
+  },
+  {
+    "from": "browser:perms",
+    "kind": "event",
+    "to": "plugin:event",
+    "payload": {
+      "id": "browser",
+      "event": "perms",
+      "payload": "$payload"
+    }
+  },
+  {
+    "from": "browser:shared",
+    "kind": "event",
+    "to": "plugin:event",
+    "payload": {
+      "id": "browser",
+      "event": "shared",
+      "payload": "$payload"
+    }
   }
 ]
