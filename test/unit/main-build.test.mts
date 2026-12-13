@@ -106,9 +106,10 @@ describe("main's build in dist/main/", { timeout: 120000 }, () => {
       expect(built).toContain(`${f}.map`);
     }
     const extra = built.filter((f) => !f.endsWith('.map') && !names.includes(f));
-    // Not code: copied beside it by build/pack-main.mjs. And with a TypeScript module, rolldown's helper file.
-    const ts = sources().some((f) => f.endsWith('.ts'));
-    expect(extra).toEqual([...(ts ? [RUNTIME] : []), 'THIRD-PARTY-orca.txt', 'legacy-storage.html'].sort());
+    // Not code: copied beside it by build/pack-main.mjs. And rolldown's helper file, when a build requires it (the
+    // default import of a CommonJS file by a TypeScript module).
+    const helper = names.some((f) => code(path.join(OUT, f)).includes(RUNTIME));
+    expect(extra).toEqual([...(helper ? [RUNTIME] : []), 'THIRD-PARTY-orca.txt', 'legacy-storage.html'].sort());
   });
 
   it('requires the same files as the sources, in the same order', () => {
