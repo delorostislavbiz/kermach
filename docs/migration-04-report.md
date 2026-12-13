@@ -151,3 +151,25 @@ The owners' answers (`docs/answers-04-s2.md`) approved the design; S3 started.
 - **The baselines are the runner's now** (run 49134479547 of `transcripts-record.yml` on `v1.1.1`: recorded, then replayed
   green on the runner), and replayed green on the executor's machine as well.
 - **CI:** a `transcripts` job, which the `checks` gate waits for; skipped only for a documents-only pull request.
+
+## S3. Part 3 (13.12.2026): sessions 3, 4, 5 and 7
+
+- **Done:** `agents` (the launch command lines of the fake Claude and Codex in the `create` frame), `settings`, `projects-window`
+  (groups, a copy in a temp git repository and its removal, History), `crooked-ipc` (the bridge with wrong types; raw IPC
+  from a `data:` page for the refusal sweep of every channel, and from the Projects and project windows). Each replayed
+  green 5 times in a row and 7 at once. `session.registerPreloadScript` exists in Electron 45.7.0; it acts on pages loaded
+  after it, so the two windows are reloaded once. New rows of design §7.5 are marked «Added in part 3 of S3».
+- **Baselines** from the runner (run 49143569297 of `transcripts-record.yml` on `v1.1.1`: all six sessions recorded, then
+  replayed green on the runner).
+- **What `crooked-ipc` pins, as today's behaviour:** the `term:*` handlers read their arguments before the sender check, so an
+  empty payload throws in main, also from a foreign page, and the send listeners of `term:write` and `term:resize` throw an
+  uncaught exception in main; `term:seen` gives a rejected promise; the boolean channels of projects answer `{error}` on a
+  refusal; `term:log` writes 100 kB into the journal without a limit. These are the red-first cases of D-015 to D-018.
+- **Session 6 `plugins` is not done yet, and it departs from design §7.3: it does not run in channel stable.** Reading the
+  code showed paths around the doubles there: the detached `--automation` child is another Electron process, and in it
+  `run.js:901` runs a real `reg query HKLM` and `/Query` reaches the real Task Scheduler; the powershell double does not see
+  `-EncodedCommand` or a script on stdin; and a child that lost `KERMACH_PIPE` in stable would compute the owner's live pipe.
+  So session 6 becomes `plugins` in channel next, which never reaches an `--automation` run, and `schedule` in channel next
+  through the app's own `KERMACH_SCHTASKS` seam (`plugins/automations/schedule.js:87-94`, present in 1.1.1). A start of an
+  `--automation` or `--browser-login` child, and an encoded or stdin powershell, are doubled in main and in every worker,
+  proved by a probe first. The scheduler on the real names stays with the install smoke.
