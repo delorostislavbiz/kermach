@@ -1,0 +1,73 @@
+// Shapes shared by several groups. Built from the answers of 1.1.1 in test/transcripts/main/*.jsonl and from the
+// handlers named next to each.
+import { Schema } from 'effect';
+
+export const Num = Schema.Finite;
+/** A map whose values the baselines do not show (always empty there): typed in S6 proper from its handler. */
+export const OpenMap = Schema.Record(Schema.String, Schema.Unknown);
+
+/** A project as main/projects.js keeps it. `openedAt` once the project was opened; `group` null outside a group. */
+export const Project = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  path: Schema.String,
+  color: Schema.String,
+  icon: Schema.String,
+  group: Schema.NullOr(Schema.String),
+  openedAt: Schema.optionalKey(Schema.String),
+});
+
+export const Group = Schema.Struct({ id: Schema.String, name: Schema.String });
+
+/** A tab as the daemon describes it (term:list, term:create): the fields the baselines show. */
+export const Session = Schema.Struct({
+  sid: Schema.String,
+  kind: Schema.String,
+  title: Schema.String,
+  ownTitle: Schema.String,
+  color: Schema.String,
+  icon: Schema.String,
+  state: Schema.String,
+  alive: Schema.Boolean,
+  pics: Schema.Boolean,
+  pid: Num,
+  createdAt: Schema.String,
+  hidden: Schema.optionalKey(Schema.Boolean),
+  claudeSessionId: Schema.optionalKey(Schema.String),
+  codexSessionId: Schema.optionalKey(Schema.String),
+});
+
+/** The settings object (main/settings.js get): the keys the baselines show; the rest of the file passes as it is. */
+export const Settings = Schema.Struct({
+  agents: OpenMap,
+  appearance: Schema.String,
+  copySelect: Schema.Boolean,
+  inboxDir: Schema.String,
+  lang: Schema.String,
+  layoutPresets: Schema.Array(Schema.Unknown),
+  mdShift: Num,
+  notify: Schema.Boolean,
+  pluginMain: OpenMap,
+  pluginSettings: OpenMap,
+  plugins: Schema.Record(Schema.String, Schema.Boolean),
+  projectsBase: Schema.String,
+  sleepMin: Num,
+  sound: Schema.Boolean,
+  termFont: Num,
+  theme: Schema.String,
+  ui: Schema.String,
+  uiZoom: Num,
+});
+
+/** The API key state (main/api-key.js): never the key itself, only `masked`. */
+export const ApiKeyState = Schema.Struct({
+  has: Schema.Boolean,
+  masked: Schema.String,
+  mode: Schema.String,
+  model: Schema.String,
+  models: Schema.Array(Schema.String),
+  budget: Num,
+  budgetDef: Num,
+  cmd: Schema.String,
+  win: Schema.Boolean,
+});

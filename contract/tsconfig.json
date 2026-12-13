@@ -1,0 +1,22 @@
+{
+  "$schema": "../node_modules/@effect/tsgo/schema.json",
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "diagnosticSeverity": {
+          "schemaNumber": "error",
+          "unstableApiUsage": "off",
+          "unsafeEffectTypeAssertion": "error"
+        }
+      }
+    ]
+  },
+  "include": ["**/*.ts"]
+}
