@@ -56,10 +56,11 @@ export interface MainRuntime<R = never> {
 const scopeLayer = <I, S extends { readonly scope: Scope.Closeable }>(
   tag: Context.Service<I, S>,
   make: (scope: Scope.Closeable) => S,
+  strategy: 'sequential' | 'parallel' = 'sequential',
 ): Layer.Layer<I> =>
   Layer.effect(
     tag,
-    Effect.acquireRelease(Effect.map(Scope.make(), make), (s) => Scope.close(s.scope, Exit.void)),
+    Effect.acquireRelease(Effect.map(Scope.make(strategy), make), (s) => Scope.close(s.scope, Exit.void)),
   );
 
 /**
@@ -74,7 +75,8 @@ export function makeMainRuntime<R = never>(o: {
   const base = Layer.mergeAll(
     Layer.succeed(MainLog, { log: o.log }),
     Layer.succeed(MainConfig, { dataDir: o.dataDir }),
-    scopeLayer(Pollers, (scope) => ({ scope })),
+    // Parallel: the pollers stop at once, so the exit waits for the longest stop, not for their sum (as in 1.1.1).
+    scopeLayer(Pollers, (scope) => ({ scope }), 'parallel'),
     scopeLayer(AppScope, (scope) => ({ scope })),
   );
   const layer = (o.extra ? Layer.merge(base, o.extra) : base) as Layer.Layer<MainServices | R>;

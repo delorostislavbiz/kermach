@@ -203,52 +203,33 @@ function start(asked) {
   // The only switch is KERMACH_CODEX_LIMITS=0 (t92): the checks set it (spikes\gate\run.js sets it for all), otherwise they would launch
   // their own fake codex or the real one (t72). A channel of its own (KERMACH_PIPE) does not turn the poll off: a second copy of the program sees the limits too.
   const codexOn = ENV('CODEX_LIMITS') !== '0';
-  /** @type {ReturnType<typeof codexLimits.start> | null} */
-  let codexPoll = null;
-  const codexStart = codexOn ? setTimeout(() => { codexPoll = codexLimits.start({ dataDir: DATA_DIR, log }); }, 5000) : null;
+  // Since Migration 04 S7 each poll is a fiber of MainRuntime's pollers' scope (main/limits-pollers.ts): its delay, its
+  // start, and its stop within 6 s (CODEX_STOP_MS, t480 b) with the journal lines of 1.1.1, in will-quit by closePollers().
+  const limitsPollers = require('./limits-pollers');
+  /** How many polls have started: a poll still in its delay needs no wait at the exit. */
+  let pollsStarted = 0;
+  if (codexOn) mainRuntime.forkPoller(limitsPollers.limitsPoller({ delayMs: 5000, what: 'лимиты Codex', log, start: () => { pollsStarted++; return codexLimits.start({ dataDir: DATA_DIR, log }); } }));
   // The limits of other agents (t1734, main\agent-limits): Grok and the following providers go to <data>\agent-limits\<agent>.json once in 5 minutes.
   // They are turned off by the same KERMACH_CODEX_LIMITS=0 that the gate sets for all checks, otherwise every check would launch the real grok;
   // separately there is KERMACH_AGENT_LIMITS=0. KERMACH_AGENT_LIMITS=1 turns them on even with Codex off (probe spikes\t1734-agent-limits).
   const agentsOn = ENV('AGENT_LIMITS') === '1' || (codexOn && ENV('AGENT_LIMITS') !== '0');
-  /** @type {ReturnType<typeof import('./agent-limits').start> | null} */
-  let agentsPoll = null;
-  const agentsStart = agentsOn ? setTimeout(() => { agentsPoll = require('./agent-limits').start({ dataDir: DATA_DIR, log }); }, 7000) : null;
+  if (agentsOn) mainRuntime.forkPoller(limitsPollers.limitsPoller({ delayMs: 7000, what: 'лимиты агентов', log, start: () => { pollsStarted++; return require('./agent-limits').start({ dataDir: DATA_DIR, log }); } }));
   // The exit waits for the read to stop: the taskkill of the codex tree is a child of Electron, and the program's exit kills it earlier
   // than it kills node and codex.exe (t72). Without a read, stop() finishes at once.
   // app.quit goes on the next pass: inside will-quit Electron still thinks it is exiting and skips a repeated call.
   // The exit also waits for the launch threads of "Git" and "Files" (t463): the windows are closed, the plugins' stop() was called, and a thread still kills git, sh and sleep
   // or the main process kills them by a snapshot. Without the wait, a clean exit depended on the thread finishing before Electron.
-  // Stopping the Codex poll takes no longer than CODEX_STOP_MS (t480 b): its tree kill and process snapshot have no common time limit of their own.
+  // Stopping a limits poll takes no longer than 6 s (STOP_MS of limits-pollers.ts, t480 b): its tree kill and process snapshot have no common time limit of their own.
   // Less than 8 s: the exit waits that long for the threads too (SETTLE_MS in exec-worker.js), and the exit must not become longer.
-  const CODEX_STOP_MS = 6000;
-  let codexStopped = false;
   let kidsWaited = false;
   app.on('will-quit', (e) => {
     quitting = true;
-    if (codexStart) clearTimeout(codexStart);
-    if (agentsStart) clearTimeout(agentsStart);
     /** @type {Promise<unknown>[]} */
     const waits = [];
-    // The agent poll (t1734) has the same limit as Codex: a running grok is killed as a tree, and the exit does not wait longer than CODEX_STOP_MS.
-    if (agentsPoll) {
-      const p = agentsPoll;
-      agentsPoll = null;
-      /** @type {ReturnType<typeof setTimeout> | null} */
-      let lateA = null;
-      waits.push(Promise.race([
-        p.stop().then(() => true, (err) => { log(`лимиты агентов: опрос не остановлен: ${err}`); return true; }),
-        new Promise((r) => { lateA = setTimeout(() => r(false), CODEX_STOP_MS); }),
-      ]).then((done) => { if (lateA) clearTimeout(lateA); if (!done) log(`лимиты агентов: опрос не остановился за ${CODEX_STOP_MS / 1000} с — выход его не ждёт`); }));
-    }
-    if (codexPoll && !codexStopped) {
-      codexStopped = true;
-      /** @type {ReturnType<typeof setTimeout> | null} */
-      let late = null;
-      waits.push(Promise.race([
-        codexPoll.stop().then(() => true, (err) => { log(`лимиты Codex: опрос не остановлен: ${err}`); return true; }),
-        new Promise((r) => { late = setTimeout(() => r(false), CODEX_STOP_MS); }),
-      ]).then((done) => { if (late) clearTimeout(late); if (!done) log(`лимиты Codex: опрос не остановился за ${CODEX_STOP_MS / 1000} с — выход его не ждёт`); }));
-    }
+    // MainRuntime, phase 1: the pollers' scope — a poll in its delay never starts, a started one stops (both at once).
+    // Only a started poll is waited for: otherwise the exit takes the path of 1.1.1 (no second will-quit).
+    const pollers = mainRuntime.closePollers();
+    if (pollers && pollsStarted) waits.push(pollers);
     if (!kidsWaited) {
       kidsWaited = true;
       // The schtasks launch thread of Automations (t475): the stop kills schtasks with its descendants, and the settle below waits for it.
@@ -261,9 +242,6 @@ function start(asked) {
       const disk = ew.diskSettle();
       if (disk) waits.push(disk);
     }
-    // MainRuntime, phase 1: the pollers' scope. Nothing forked into it yet — then no wait, the exit takes its old path.
-    const pollers = mainRuntime.closePollers();
-    if (pollers) waits.push(pollers);
     if (!waits.length) return;
     e.preventDefault();
     Promise.all(waits).finally(() => setImmediate(() => app.quit()));
