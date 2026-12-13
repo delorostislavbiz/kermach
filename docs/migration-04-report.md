@@ -195,3 +195,41 @@ The owners' answers (`docs/answers-04-s2.md`) approved the design; S3 started.
   carry personal data, so the replacement moves to the recording with the next re-recording.
 
 **S3 is done:** eight sessions recorded on 1.1.1 main, replayed green on the unchanged JavaScript, in CI under `checks`.
+
+## S4. Main is built file by file into `dist/main/` (13.12.2026)
+
+Owners' decision 1; the evidence and the choices are in `docs/s4-build.md`.
+
+- **The build.** `pack` is `[daemon, main]` in one `vp pack`; `pnpm run build:daemon` keeps its name (all workflows call
+  it) and builds both. The daemon block moved to `deps.*`: no warnings, the bundle byte-identical. Main: 61 files, each
+  `require` the same file as its source (`test/unit/main-build.test.mts`).
+- **`package.json` `main` is `dist/main/main.js`;** the preload is `dist/main/preload.cjs` (one config, no second copy).
+  `main/paths.js` holds the ten `..` paths and the files beside main; checked in the tree, in the staged layout and by the
+  install smoke. `process.setSourceMapsEnabled(true)` is the first line of main.
+- **The mechanical commit:** 134 requires in 36 files of `plugins/`, `bin/` and `daemon/` load `dist/main/`;
+  `test/unit/main-source-paths.test.mts` forbids `main/` source paths.
+- **A working tree without a fresh build** stops with one line (`сборка main устарела: …` in `main.log`; the test entries,
+  the typecheck and the staging say what to run). The tests do not build; CI builds once per job.
+- **Staging** ships `dist/` and no `main/`.
+- **Proof** (on this laptop): `vp check`, typecheck (312 / 46 / 0 as before), `vp test run` 1460 passed; smoke green in
+  both channels; the ported checks that start the app green on both sides (legacy 13, effect 5).
+- **Transcripts:** 6 of 8 green in one run of all eight. `schedule` was green in 2 more runs. `plugins` is red, and it is
+  red the same way on the tree before S4 (`72eb241`). Compared with the baseline by meaning, one S4 run differs only in
+  three kinds of records whose place or count depends on the machine's speed: the credits window's own 15 s poll, a second
+  `auto:changed` (300 ms coalescing of `fs.watch`) with the page asking again, and hang-watch's pause line.
+  The runner is the judge (CI on the pull request).
+- **New row in design §7.5, for the owners' OK:** main's folder `<app>\dist\main` is compared as `<app>\main` (the worker
+  file of `exec-worker.js`).
+- **Perf**, start → first window, median of 7 rounds, staged apps, the same sitting. The daemon of 1.1.1 was built with
+  today's vite-plus.
+
+  | | cold | warm | tabs |
+  |---|---|---|---|
+  | baseline (`docs/migration-04-baseline.md`) | 590 | 563 | 675 |
+  | 1.1.1 now | 577 | 562 | 698 |
+  | S4 | 586 | 550 | 654 |
+  | +10 % limit | 649 | 619 | 742 |
+
+  The third tab attached: S4 1076, 1.1.1 1123, baseline 1111 ms.
+- **Not run:** the install smoke locally. It installs for real and writes to HKCU, so it runs only in CI
+  (release workflows).
