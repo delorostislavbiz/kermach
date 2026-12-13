@@ -39,9 +39,13 @@ function contextOf(run) {
   const all = run.launches.flatMap((l) => l.records);
   /** @type {[string, string][]} named paths, longest first */
   const named = [];
+  // A path is named in both spellings: as the runner made it and as Windows resolves it. On a machine whose temporary
+  // folder is an 8.3 short name (the GitHub runner: C:\Users\RUNNER~1\...), a shell prints the long one in its prompt.
   const addPath = (p, name) => {
     if (!p) return;
-    for (const f of forms(p)) named.push([f, name]);
+    // session.cjs runSession resolves them while the folders exist (run.long).
+    const spellings = new Set([p, (run.long && run.long[p]) || p]);
+    for (const s of spellings) for (const f of forms(s)) named.push([f, name]);
   };
   addPath(run.dirs.data, '<data>');
   run.projects.forEach((p, i) => addPath(p, `<project${i + 1}>`));
@@ -135,6 +139,15 @@ function contextOf(run) {
   };
 }
 
+/** A PNG data URL as `<png W×H>` (the IHDR chunk); anything else as it is. @param {string} url */
+function pngSize(url) {
+  const m = /^data:image\/png;base64,(.*)$/s.exec(url);
+  if (!m) return url;
+  const b = Buffer.from(m[1].slice(0, 64), 'base64');
+  if (b.length < 24 || b.toString('latin1', 12, 16) !== 'IHDR') return '<png>';
+  return `<png ${b.readUInt32BE(16)}×${b.readUInt32BE(20)}>`;
+}
+
 /** @param {ReturnType<typeof contextOf>} cx */
 function textOf(cx) {
   const pidRe = cx.pids.size
@@ -152,6 +165,9 @@ function textOf(cx) {
     for (const [id, name] of cx.ids) out = out.split(id).join(name);
     for (const p of cx.ports) out = out.split(`127.0.0.1:${p}`).join('127.0.0.1:<port>');
     out = out.replace(TIME, '<time>').replace(WIN_PATH, '<path>');
+    // The trust hash of a Codex hook (daemon/next/infra/HookFiles.ts codexHookArgs): sha256 of the hook command, whose
+    // text names this machine's node and app paths. The command itself is compared next to it, normalized.
+    out = out.replace(/(trusted_hash=\\?")sha256:[0-9a-f]{64}/g, '$1<hash of the command>');
     if (pidRe) out = out.replace(pidRe, '<pid>');
     if (verRe) out = out.replace(verRe, '<version>');
     return out;
@@ -210,12 +226,21 @@ function normalize(run) {
             files[text(name)] = '<sqlite>';
             continue;
           }
+          // A project's window icon (main/project-window.js win:icon writes the page's raster here): its bytes are
+          // the machine's rasterizer (the GPU or the software one), the same on one machine, not across machines.
+          if (/(^|\/)icons\/[^/]+\.png$/.test(name)) {
+            files[text(name)] = '<png>';
+            continue;
+          }
           // Window geometry (windows.json): the screen of the machine.
           files[text(name)] = walk(value, '', /(^|\/)windows\.json$/.test(name));
         }
         out.push({ k: 'files', root: text(rest.root), files });
         continue;
       }
+      // The same raster as it leaves the page: kept as its size, which is the page's choice; the pixels are not.
+      if (rest.k === 'ipc' && rest.ch === 'win:icon' && Array.isArray(rest.args) && typeof rest.args[0] === 'string')
+        rest.args = [pngSize(rest.args[0]), ...rest.args.slice(1)];
       if (rest.k === 'ipc' && rest.ch === 'settings:version' && typeof rest.answer === 'string')
         rest.answer = '<version>';
       out.push(walk(rest, '', false));

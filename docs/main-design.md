@@ -849,11 +849,23 @@ Note on S3 (what the recorder does beyond the table, found while building it):
   event that notes the assignment and passes it to the real event.
 - **The clock in worker threads too.** `hang-watch` compares a beat main writes with its worker's clock; two clocks
   read as a stall of days. A worker starts with the same shifted clock before its own code.
-- **The screen** is one display of a fixed size (`screen.*` answer 1920×1080), so the size of a new window, and the
-  `cols`/`rows` of its terminals, do not depend on the machine's screen.
+- **The screen** is one display of a fixed size (`screen.*` answer 1024×768, work area 1024×720), so the size of a new
+  window, and the `cols`/`rows` of its terminals, do not depend on the machine's screen. Windows still keeps a window,
+  a hidden one too, within the real screen: the first runner recording had 69×20 terminals where this laptop had
+  123×27 under a 1920×1080 double. So the double is no larger than the runner's screen, and a real screen smaller than
+  it is recorded as an error of the run.
+- **The machine's settings the app reads, pinned** (all machines record the same transcript): the label language
+  (`--lang ru`: with no `lang` in `settings.json`, `main/settings.js` `sysLang` takes `app.getLocale()`, which honours
+  the switch; the runner's locale gave English labels), the pixel scale (`--force-device-scale-factor=1`, a precaution: no difference was seen from it), and the
+  time zone (`TZ=UTC` for the app and the daemon: the month start of "Credits" was one hour apart between the runner
+  and this laptop). The data folder stays empty, so the first-launch path (the language chosen by the system) is the
+  one recorded.
 - `moveTop` and `flashFrame` are no-ops too (`flashFrame` recorded).
-- What a worker thread starts (`child_process` inside `exec-worker.js` and the like) is not seen: a worker has its own
-  module instances. The start of the worker is recorded.
+- **Worker threads get the process wrappers too.** A worker has a `child_process` module of its own
+  (`main/exec-worker.js` starts git and `schtasks` from one): before its own code it runs the same wrappers and doubles
+  as main. What it records reaches main through a `BroadcastChannel` and is written there with `thread: true`. Proved by
+  `node test/transcripts/probe-worker.cjs` (a `schtasks` through `exec-worker.js` is recorded as doubled and does not
+  run; a `cmd` the same way is recorded and runs).
 - The daemon of a session is the worktree's build (`dist/daemon-next.cjs`), also when the app root is the `v1.1.1`
   tree: the daemon's code is the same in both.
 
@@ -959,13 +971,23 @@ depend on it.
 | `now` is a time key | The clock (`credits` answers the time of the answer). |
 | SQLite databases (`*.sqlite`) by name only; their `-wal`, `-shm`, `-journal` left out | SQLite's page layout and checkpoint timing; the History index is compared through its answers. |
 | Files of the data folder: `chromium\` and `logs\` left out | `chromium\` is Chromium's own (`app.setPath('userData')`); the journals are compared as `log` records. |
-| The tab-switch journal line (`renderer/terminal.js:389`): its list of parts → `<steps>` | Each part is a duration without its unit, and which parts are there depends on timing (a WebGL context given back or not). |
+| The tab-switch journal line (`renderer/terminal.js:389`): its list of parts → `<steps>`; and since part 2 of S3 the line is left out altogether (below) | Each part is a duration without its unit, and which parts are there depends on timing (a WebGL context given back or not). |
 | `term:log` calls compared with `main.log`, per step as a set | They are `main.log` lines sent by a page (`main/main.js:437`). |
 | The order within one window is compared per channel; within one daemon connection per terminal (calls naming no terminal together) | A page runs independent chains at once (the terminal's input, a handler of an event of main), and main sends the calls of all its windows over one connection: how they interleave is concurrency, as across windows. |
 | `plugin:call` counts each plugin's method as a channel of its own (for the order per channel above) | It carries the channels of the plugins; S5 moves more of them behind it. |
 | The calls a page makes to ask again after a void event (`meaning.cjs` `ASK_AGAIN`: `projects:rail`, `term:list`, `project:info`, `projects:list`, `history:waits`, History's `waitCount`, Roadmap's `sync`): repeated identical calls (same arguments, same answer) in a step and window count once | Their count follows the count of the void events, which the row above already leaves uncounted (`renderer/project-page.js:43, 419, 2340`, `renderer/projects-page.js:1348`, `plugins/history/window.js:1011`, `plugins/roadmap/window.js:3782`). |
-| The daemon polls of a step (`list`) as a set, not at their place in the connection | A poll comes on a timer; where it falls between other calls is timing (completes "collapsed to one"). |
+| The daemon polls of a step (`list`) apart from the other calls, not at their place in the connection (part 2: only the last one of the step, see below) | A poll comes on a timer; where it falls between other calls is timing (completes "collapsed to one"). |
 | The calls of a page's own timer (`meaning.cjs` `timerCall`: `git status`, `limits get`, `tasks summary`, the Projects window's `tasks:summary`) per launch and window as a set | The timer fires in one step or the next by wall-clock time (`plugins/git/window.js:1241`, `plugins/limits/window.js:514`, `plugins/tasks/side.js:29`, `renderer/projects-page.js:712`). |
+| **Added in part 2 of S3** (found by the runner's recording and by seven or eight sessions run at once on this laptop): | |
+| Lines that measure the machine's load left out of `main.log` and `term:log`: `hang-watch`'s «подвисание главного потока», «пауза N мс, …», «ловушка зависания: главный поток не отвечал …» (`main/hang-watch.js:262, 300, 312`), and the tab-switch line (`renderer/terminal.js:389`, written only when the switch took more than 300 ms) | They appear when the machine is slow, not when the program does something else; the watch's other lines (started, turned off, its thread fell) stay. |
+| The screen snapshot of the `attach` main makes right after `create` (a terminal created in the same step) joins the output stream of its `sid`, compared there by its marker lines; the reply keeps `snapshot: '<starting: in the output>'` | It holds what the shell printed before the attach landed, the rest comes as live `data` (`daemon/client.js` `attach`: "the screen snapshot first, then the live output — with no gaps and no repeats"). The runner's own recording had `""` for two new tabs and `"\u001b[?1004h"` for the third. The snapshots of later attaches (show, reopen) stay compared as they are. |
+| The daemon polls of a step (`list`): only the last one, the state the step settled in (replaces "as a set" above) | A poll during "hide" sampled the tab hidden but still attached on a loaded machine: the state between two daemon writes. |
+| In the joined output, the line of the typed command (`echo <marker>`) left out; the lines the command printed stay | The raw stream has the line being typed drawn again by PSReadLine after the keys it got, and how many keys come between two redraws is the machine's pace. `transcript.ts` reads a drawn screen, where this does not arise. |
+| What worker threads start (`thread: true`): per launch as a set of distinct records; the process snapshot of `main/proc-table.js` (`Get-CimInstance Win32_Process`) left out | They reach main by a message, so their place among main's records is the threads' scheduling, and a thread serves timers too (the git plugin's 2 s tick). The snapshot is taken when a program's pipes stay open 1 s after it exited (`main/exec-worker.js` `leftovers`, `EXIT_QUIET_MS`), which a loaded machine does without any descendant. These records are new in part 2: before, nothing a thread started was compared. |
+| The Codex hook trust hash (`trusted_hash="sha256:…"` in the `hello` reply) → `<hash of the command>` | `sha256` of the hook command (`daemon/next/infra/HookFiles.ts` `codexHookArgs`), whose text names this machine's node and app paths; the command itself is compared next to it, normalized. |
+| A project's window icon: the `win:icon` data URL → `<png W×H>`; the file `icons/*.png` of the data folder → `<png>` | The page's raster (`main/project-window.js:62`): the same on one machine, the machine's rasterizer across machines. Its size is the page's choice and stays. |
+| In a launch after the first, a `storage:legacy` call that main answers `null` is left out; the first launch's call stays | Whether the page asks again depends on whether the carry-over mark its preload set in the previous launch (`main/preload.cjs`, `localStorage` `kermach.legacy`) reached Chromium's disk. On a loaded machine it did not in 4 of 50 runs: in a kept run the page's later `kermach.moved` (`renderer/theme.js:25`) was in `Local Storage\leveldb\000003.log` and the mark was not. Main answers `null` (already carried over, `main/legacy-storage.js:63`) and the preload does nothing with it. Why the write is lost is not known (see the report). |
+| A named folder (the data, project, temp and home folders) in both spellings: as made and as Windows resolves it (`realpathSync.native`) | On the runner the temporary folder is an 8.3 short name (`RUNNER~1`) and a shell prints the long one in its prompt: the runner's snapshot had `PS <path>>` where this laptop had `PS <project1>>`. Checked here with `TEMP` set to a short name: green. |
 
 No other normalization is allowed. A new one is added only with a line in this table and its reason.
 

@@ -1,7 +1,7 @@
 // kermach-transcript: what a normalized transcript means (docs/main-design.md §7.5, the rows on comparing):
 //   - the order within one window (per channel) and within one daemon connection is compared; across them it is not;
 //   - the coarse void events between two steps are compared as "at least one", not by count;
-//   - repeated identical daemon polls (`list`) between two steps are collapsed to one;
+//   - the daemon polls (`list`) of a step: the last one, the state the step settled in;
 //   - `term:data` and daemon `data` frames are not compared chunk by chunk: the joined output per sid is compared by
 //     its marker lines (test/golden/transcript.ts markerLines);
 //   - main.log per step as a set of lines, with the journal lines pages send by term:log;
@@ -10,6 +10,23 @@
 
 const VOID_EVENTS = new Set(['term:changed', 'projects:changed', 'project:changed', 'projects:railChanged']);
 const POLLS = new Set(['list']);
+/**
+ * The lines of the main-thread watch (main/hang-watch.js start, pauseLine): it measures how late its own 500 ms timer
+ * fired, so a line appears when the machine is loaded, not when the program does something else. They are left out of
+ * the journal comparison (§7.5, added in S3). Its other lines (started, turned off, the thread fell) stay.
+ *   "подвисание главного потока: N мс"                         hang-watch.js:300 (late >= SHORT_MS 300)
+ *   "пауза N мс, ..."                                            hang-watch.js:262 (pause > LIMIT_MS 2000)
+ *   "ловушка зависания: главный поток не отвечал N с, профиль"   hang-watch.js:312
+ */
+const MACHINE_LOAD = [
+  /^(\[[^\]]*\] )?подвисание главного потока: /,
+  /^(\[[^\]]*\] )?пауза \S+ мс, /,
+  /^(\[[^\]]*\] )?ловушка зависания: главный поток не отвечал /,
+  // A page's own measure (renderer/terminal.js:389): the tab switch is logged only when it took more than SLOW 300 ms.
+  /^(\[[^\]]*\] )?(\[окно\] )?переключение вкладки: /,
+];
+/** @param {string} l */
+const machineLoad = (l) => MACHINE_LOAD.some((re) => re.test(l));
 /** The order of a set: by the text, the same on every machine. @param {string} a @param {string} b */
 const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const MARK = 'kermach-transcript-mark-';
@@ -17,13 +34,19 @@ const MARK = 'kermach-transcript-mark-';
 // oxlint-disable-next-line no-control-regex -- the escape character is what the pattern is about
 const ANSI = /\x1b\[[0-9;?<=>!]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)|\x1b[@-Z\\-_]/g;
 
-/** Lines with a marker, the shell prompt in front of a command cut (transcript.ts markerLines). @param {string} s */
+/**
+ * Lines with a marker, the shell prompt in front of a command cut (transcript.ts markerLines). transcript.ts reads a
+ * drawn screen; this is the raw output stream, where the line being typed is drawn again after each key by the shell
+ * (PSReadLine), as many times as the keys it got before it redrew, and that is the machine's pace. So the typed
+ * command (`echo <marker>`) is left out, and the lines the command printed stay (§7.5, added in S3).
+ * @param {string} s
+ */
 const markerLines = (s) =>
   String(s)
     .replace(ANSI, '')
     .split(/\r?\n|\r/)
     .map((l) => l.trimEnd())
-    .filter((l) => l.includes(MARK))
+    .filter((l) => l.includes(MARK) && !l.includes(`echo ${MARK}`))
     .map((l) => l.replace(/^.*>(?=\S)/, '<prompt>'));
 
 /**
@@ -82,7 +105,17 @@ function meaning(records) {
   /** @type {Record<string, Set<string>>} the calls of a page's timer, per launch and window */
   const timers = {};
   const open = (name) => {
-    cur = { name: `${launch}:${name}`, windows: {}, voids: {}, conns: {}, edges: [], files: {}, log: [], errors: [] };
+    cur = {
+      name: `${launch}:${name}`,
+      windows: {},
+      voids: {},
+      conns: {},
+      edges: [],
+      files: {},
+      log: [],
+      errors: [],
+      starting: new Set(),
+    };
     steps.push(cur);
   };
   open('(before the first step)');
@@ -116,13 +149,20 @@ function meaning(records) {
       }
       // A page's journal line goes to main.log: compared with it, per step as a set.
       if (r.k === 'ipc' && r.ch === 'term:log') {
-        cur.log.push(`(term:log ${r.win}) ${JSON.stringify(r.args)}${r.threw ? ` threw ${r.threw}` : ''}`);
+        if (!machineLoad(String(r.args && r.args[0])))
+          cur.log.push(`(term:log ${r.win}) ${JSON.stringify(r.args)}${r.threw ? ` threw ${r.threw}` : ''}`);
         continue;
       }
       if (timerCall(r)) {
         (timers[`${launch} ${r.win}`] ??= new Set()).add(JSON.stringify(r));
         continue;
       }
+      // A launch after the first asks storage:legacy again when the carry-over mark the previous launch's preload
+      // set (main/preload.cjs: localStorage kermach.legacy) did not reach Chromium's disk: seen on a loaded machine,
+      // where the page's later kermach.moved (renderer/theme.js:25) was on disk and the mark was not. Main answers
+      // null (main/legacy-storage.js:63, already carried over) and the preload does nothing with it. Left out (§7.5,
+      // added in S3); the first launch's call, which carries the snapshot, stays.
+      if (r.k === 'ipc' && r.ch === 'storage:legacy' && r.answer === null && launch > 0) continue;
       // Within a window the order is compared per channel: a page runs independent chains at once (the terminal's
       // own input, a handler of an event of main, a timer), and how their calls interleave is the page's scheduling.
       // `plugin:call` carries the channels of the plugins: each plugin's method is a channel of its own.
@@ -152,14 +192,38 @@ function meaning(records) {
       } else if (m.id !== undefined) {
         const call = pending.get(`${r.conn} ${m.id}`);
         const { id: _id, ...reply } = m;
+        // The screen snapshot of the attach that main makes right after `create` (main/terminals.js openTabRun,
+        // attachTo): it holds what the shell printed before the attach landed, and the rest comes as live `data`
+        // (daemon/client.js attach: "the screen snapshot first, then the live output — with no gaps and no repeats").
+        // Where the line falls between the two is the shell's start-up speed, so for a terminal created in this step
+        // the snapshot joins the output stream of the sid, compared there by its marker lines (§7.5, added in S3).
+        if (call && call.cmd === 'attach' && typeof reply.snapshot === 'string' && cur.starting.has(call.request.sid)) {
+          const sid = call.request.sid;
+          output[`daemon ${sid}`] = (output[`daemon ${sid}`] || '') + reply.snapshot;
+          reply.snapshot = '<starting: in the output>';
+        }
         if (call) {
           call.reply = reply;
           pending.delete(`${r.conn} ${m.id}`);
         } else list.push({ reply });
-      } else list.push({ event: m });
+      } else {
+        if (m.ev === 'created' && m.session && m.session.sid) cur.starting.add(m.session.sid);
+        list.push({ event: m });
+      }
       continue;
     }
     if (r.k === 'edge') {
+      // What a worker thread starts (record.cjs installProcesses in the thread): it reaches main by a message, so its
+      // place among main's own records is the threads' scheduling, and a thread works for callers on timers too
+      // (main/exec-worker.js runs the git of the git plugin's 2 s tick). Per launch, as a set of distinct records.
+      if (r.thread) {
+        // The process snapshot (main/proc-table.js PS_COMMAND) a thread takes when a program's output pipes stay open
+        // EXIT_QUIET_MS (1 s) after it exited (main/exec-worker.js execTree, leftovers): on a loaded machine `close`
+        // lags `exit` by that much without any descendant. Left out (§7.5, added in S3).
+        if (Array.isArray(r.args) && r.args.some((a) => /Get-CimInstance Win32_Process/.test(String(a)))) continue;
+        (timers[`${launch} (worker threads)`] ??= new Set()).add(JSON.stringify(r));
+        continue;
+      }
       cur.edges.push(r);
       continue;
     }
@@ -168,22 +232,24 @@ function meaning(records) {
       continue;
     }
     if (r.k === 'log') {
-      cur.log.push(...r.lines);
+      cur.log.push(...r.lines.filter((l) => !machineLoad(l)));
       continue;
     }
   }
   for (const s of steps) {
-    // Repeated identical polls: one of each in a step. A poll comes on a timer, so where it falls between the other
-    // calls of the connection is timing too: the polls of a step are kept apart, as a set.
+    // The polls of a step: the last one, the state the step settled in. A poll comes on a timer or after a void
+    // event, so where it falls between the other calls of the connection is timing, and so is the state it samples
+    // in the middle of a change: a `list` during "hide" may see the tab hidden but still attached (§7.5, added in
+    // S3; the earlier rule kept every distinct answer, and a loaded machine sampled one more).
     s.polls = {};
     for (const [conn, list] of Object.entries(s.conns)) {
-      const seen = new Set();
+      let last = '';
       s.conns[conn] = list.filter((c) => {
         if (!c.cmd || !POLLS.has(c.cmd)) return true;
-        seen.add(JSON.stringify([c.request, c.reply]));
+        last = JSON.stringify([c.request, c.reply]);
         return false;
       });
-      if (seen.size) s.polls[conn] = [...seen].sort(byText);
+      if (last) s.polls[conn] = [last];
     }
     for (const w of Object.keys(s.voids)) s.voids[w] = [...s.voids[w]].sort(byText);
     s.log = [...new Set(s.log)].sort(byText);

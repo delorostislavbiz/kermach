@@ -127,112 +127,132 @@ installClock(CLOCK.start, CLOCK.t0);
 const clockCode = `(${installClock.toString()})(${CLOCK.start}, ${CLOCK.t0});\n`;
 
 // ---- processes (§7.2 "Processes"): recorded; schtasks, reg, the registry reads of powershell and rundll32 doubled ----
-const cp = require('child_process');
-const base = (f) =>
-  path
-    .basename(String(f || ''))
-    .toLowerCase()
-    .replace(/\.exe$/, '');
-/** Does this start get a double instead of running. @param {string} file @param {string[]} args */
-function doubled(file, args) {
-  const b = base(file);
-  if (b === 'schtasks' || b === 'reg' || b === 'rundll32') return true;
-  if (b === 'powershell' || b === 'pwsh') return /HKCU:|HKLM:|HKEY_|Registry::|Get-ItemProperty/i.test(args.join(' '));
-  return false;
+// The function is self-contained: its text runs in every worker thread too (the Worker wrapper below), since a thread
+// has a child_process module of its own (main/exec-worker.js starts git and schtasks from one).
+/** @param {(r: any) => void} rec @param {(v: any) => any} clone */
+function installProcesses(rec, clone) {
+  const path = require('path');
+  const cp = require('child_process');
+  const base = (f) =>
+    path
+      .basename(String(f || ''))
+      .toLowerCase()
+      .replace(/\.exe$/, '');
+  /** Does this start get a double instead of running. @param {string} file @param {string[]} args */
+  function doubled(file, args) {
+    const b = base(file);
+    if (b === 'schtasks' || b === 'reg' || b === 'rundll32') return true;
+    if (b === 'powershell' || b === 'pwsh')
+      return /HKCU:|HKLM:|HKEY_|Registry::|Get-ItemProperty/i.test(args.join(' '));
+    return false;
+  }
+  /** `exec` takes one command line: its first word is the program. @param {string} cmd */
+  const cmdFile = (cmd) => {
+    const m = /^\s*(?:"([^"]+)"|(\S+))/.exec(String(cmd));
+    return m ? m[1] || m[2] : '';
+  };
+  const { EventEmitter } = require('events');
+  const { PassThrough } = require('stream');
+  /** A child process that ran and exited with 0, with nothing on its outputs. */
+  function fakeChild() {
+    const c = new EventEmitter();
+    c.stdout = new PassThrough();
+    c.stderr = new PassThrough();
+    c.stdin = new PassThrough();
+    c.stdio = [c.stdin, c.stdout, c.stderr];
+    c.pid = undefined;
+    c.exitCode = null;
+    c.killed = false;
+    c.kill = () => true;
+    c.unref = () => c;
+    c.ref = () => c;
+    setImmediate(() => {
+      c.emit('spawn');
+      c.stdout.end();
+      c.stderr.end();
+      c.exitCode = 0;
+      c.emit('exit', 0, null);
+      c.emit('close', 0, null);
+    });
+    return c;
+  }
+  const optsOf = (a) => a.find((x) => x && typeof x === 'object' && !Array.isArray(x)) || {};
+  const emptyOut = (o) => (o.encoding && o.encoding !== 'buffer' ? '' : Buffer.alloc(0));
+  /** @param {string} what @param {string} file @param {string[]} args @param {boolean} double */
+  const edgeProc = (what, file, args, double, cwd) =>
+    rec({ k: 'edge', what, file: String(file), args: clone(args), ...(cwd ? { cwd: String(cwd) } : {}), double });
+  {
+    const o = { ...cp };
+    cp.spawn = function (file, args, opts) {
+      const a = Array.isArray(args) ? args : [];
+      const op = Array.isArray(args) ? opts || {} : args || {};
+      const d = doubled(file, a);
+      edgeProc('spawn', file, a, d, op.cwd);
+      return d ? fakeChild() : o.spawn.apply(this, arguments);
+    };
+    cp.spawnSync = function (file, args, opts) {
+      const a = Array.isArray(args) ? args : [];
+      const op = Array.isArray(args) ? opts || {} : args || {};
+      const d = doubled(file, a);
+      edgeProc('spawnSync', file, a, d, op.cwd);
+      if (!d) return o.spawnSync.apply(this, arguments);
+      const out = emptyOut(op);
+      return { pid: 0, status: 0, signal: null, stdout: out, stderr: out, output: [null, out, out] };
+    };
+    cp.execFile = function (file, ...rest) {
+      const a = Array.isArray(rest[0]) ? rest[0] : [];
+      const cb = rest.find((x) => typeof x === 'function');
+      const op = optsOf(rest.filter((x) => !Array.isArray(x)));
+      const d = doubled(file, a);
+      edgeProc('execFile', file, a, d, op.cwd);
+      if (!d) return o.execFile.call(this, file, ...rest);
+      const c = fakeChild();
+      if (cb) setImmediate(() => cb(null, emptyOut(op), emptyOut(op)));
+      return c;
+    };
+    cp.execFileSync = function (file, args, opts) {
+      const a = Array.isArray(args) ? args : [];
+      const op = Array.isArray(args) ? opts || {} : args || {};
+      const d = doubled(file, a);
+      edgeProc('execFileSync', file, a, d, op.cwd);
+      return d ? emptyOut(op) : o.execFileSync.apply(this, arguments);
+    };
+    cp.exec = function (cmd, ...rest) {
+      const cb = rest.find((x) => typeof x === 'function');
+      const op = optsOf(rest);
+      const d = doubled(cmdFile(cmd), String(cmd).split(/\s+/));
+      edgeProc('exec', cmdFile(cmd), [String(cmd)], d, op.cwd);
+      if (!d) return o.exec.call(this, cmd, ...rest);
+      const c = fakeChild();
+      if (cb) setImmediate(() => cb(null, emptyOut(op), emptyOut(op)));
+      return c;
+    };
+    cp.execSync = function (cmd, opts) {
+      const op = opts || {};
+      const d = doubled(cmdFile(cmd), String(cmd).split(/\s+/));
+      edgeProc('execSync', cmdFile(cmd), [String(cmd)], d, op.cwd);
+      return d ? emptyOut(op) : o.execSync.apply(this, arguments);
+    };
+    cp.fork = function (file, args) {
+      edgeProc('fork', file, Array.isArray(args) ? args : [], false);
+      return o.fork.apply(this, arguments);
+    };
+  }
 }
-/** `exec` takes one command line: its first word is the program. @param {string} cmd */
-const cmdFile = (cmd) => {
-  const m = /^\s*(?:"([^"]+)"|(\S+))/.exec(String(cmd));
-  return m ? m[1] || m[2] : '';
-};
-const { EventEmitter } = require('events');
-const { PassThrough } = require('stream');
-/** A child process that ran and exited with 0, with nothing on its outputs. */
-function fakeChild() {
-  const c = new EventEmitter();
-  c.stdout = new PassThrough();
-  c.stderr = new PassThrough();
-  c.stdin = new PassThrough();
-  c.stdio = [c.stdin, c.stdout, c.stderr];
-  c.pid = undefined;
-  c.exitCode = null;
-  c.killed = false;
-  c.kill = () => true;
-  c.unref = () => c;
-  c.ref = () => c;
-  setImmediate(() => {
-    c.emit('spawn');
-    c.stdout.end();
-    c.stderr.end();
-    c.exitCode = 0;
-    c.emit('exit', 0, null);
-    c.emit('close', 0, null);
-  });
-  return c;
-}
-const optsOf = (a) => a.find((x) => x && typeof x === 'object' && !Array.isArray(x)) || {};
-const emptyOut = (o) => (o.encoding && o.encoding !== 'buffer' ? '' : Buffer.alloc(0));
-/** @param {string} what @param {string} file @param {string[]} args @param {boolean} double */
-const edgeProc = (what, file, args, double, cwd) =>
-  rec({ k: 'edge', what, file: String(file), args: clone(args), ...(cwd ? { cwd: String(cwd) } : {}), double });
+installProcesses(rec, clone);
+// Worker threads have module instances of their own. Each one gets, before its own code, the shifted clock and the
+// same process wrappers; what a thread records reaches main through a BroadcastChannel and is written here, in the
+// order main receives it (one numbering of records, §7.4).
+const THREAD_CHANNEL = `kermach-transcript-${process.pid}`;
 {
-  const o = { ...cp };
-  cp.spawn = function (file, args, opts) {
-    const a = Array.isArray(args) ? args : [];
-    const op = Array.isArray(args) ? opts || {} : args || {};
-    const d = doubled(file, a);
-    edgeProc('spawn', file, a, d, op.cwd);
-    return d ? fakeChild() : o.spawn.apply(this, arguments);
-  };
-  cp.spawnSync = function (file, args, opts) {
-    const a = Array.isArray(args) ? args : [];
-    const op = Array.isArray(args) ? opts || {} : args || {};
-    const d = doubled(file, a);
-    edgeProc('spawnSync', file, a, d, op.cwd);
-    if (!d) return o.spawnSync.apply(this, arguments);
-    const out = emptyOut(op);
-    return { pid: 0, status: 0, signal: null, stdout: out, stderr: out, output: [null, out, out] };
-  };
-  cp.execFile = function (file, ...rest) {
-    const a = Array.isArray(rest[0]) ? rest[0] : [];
-    const cb = rest.find((x) => typeof x === 'function');
-    const op = optsOf(rest.filter((x) => !Array.isArray(x)));
-    const d = doubled(file, a);
-    edgeProc('execFile', file, a, d, op.cwd);
-    if (!d) return o.execFile.call(this, file, ...rest);
-    const c = fakeChild();
-    if (cb) setImmediate(() => cb(null, emptyOut(op), emptyOut(op)));
-    return c;
-  };
-  cp.execFileSync = function (file, args, opts) {
-    const a = Array.isArray(args) ? args : [];
-    const op = Array.isArray(args) ? opts || {} : args || {};
-    const d = doubled(file, a);
-    edgeProc('execFileSync', file, a, d, op.cwd);
-    return d ? emptyOut(op) : o.execFileSync.apply(this, arguments);
-  };
-  cp.exec = function (cmd, ...rest) {
-    const cb = rest.find((x) => typeof x === 'function');
-    const op = optsOf(rest);
-    const d = doubled(cmdFile(cmd), String(cmd).split(/\s+/));
-    edgeProc('exec', cmdFile(cmd), [String(cmd)], d, op.cwd);
-    if (!d) return o.exec.call(this, cmd, ...rest);
-    const c = fakeChild();
-    if (cb) setImmediate(() => cb(null, emptyOut(op), emptyOut(op)));
-    return c;
-  };
-  cp.execSync = function (cmd, opts) {
-    const op = opts || {};
-    const d = doubled(cmdFile(cmd), String(cmd).split(/\s+/));
-    edgeProc('execSync', cmdFile(cmd), [String(cmd)], d, op.cwd);
-    return d ? emptyOut(op) : o.execSync.apply(this, arguments);
-  };
-  cp.fork = function (file, args) {
-    edgeProc('fork', file, Array.isArray(args) ? args : [], false);
-    return o.fork.apply(this, arguments);
-  };
+  const bc = new (require('worker_threads').BroadcastChannel)(THREAD_CHANNEL);
+  bc.onmessage = (e) => rec({ ...e.data, thread: true });
+  if (bc.unref) bc.unref();
 }
-// Worker threads have module instances of their own: what they start is not seen here. Their start is.
+const threadCode =
+  clockCode +
+  `{ const bc = new (require('worker_threads').BroadcastChannel)(${JSON.stringify(THREAD_CHANNEL)}); if (bc.unref) bc.unref();\n` +
+  `(${installProcesses.toString()})((r) => bc.postMessage(r), ${clone.toString()}); }\n`;
 {
   const wt = require('worker_threads');
   const W = wt.Worker;
@@ -244,15 +264,16 @@ const edgeProc = (what, file, args, double, cwd) =>
           ? `eval:sha256:${require('crypto').createHash('sha256').update(String(file)).digest('hex')}`
           : '';
       rec({ k: 'edge', what: 'worker', file: src || String(file instanceof URL ? file.href : file) });
-      // The worker runs the shifted clock first, then its own code: a code string as it is, a file by require.
+      // The worker runs the shifted clock and the wrappers first, then its own code: a code string as it is, a file
+      // by require.
       if (opts && opts.eval) {
         // A 'use strict' prologue stays the first statement.
         const code = String(file);
         const m = /^\s*(['"])use strict\1;?/.exec(code);
-        super(m ? `${m[0]}\n${clockCode}${code.slice(m[0].length)}` : clockCode + code, opts);
+        super(m ? `${m[0]}\n${threadCode}${code.slice(m[0].length)}` : threadCode + code, opts);
       } else {
         const p = file instanceof URL ? require('url').fileURLToPath(file) : path.resolve(String(file));
-        super(`${clockCode}require(${JSON.stringify(p)});\n`, { ...opts, eval: true });
+        super(`${threadCode}require(${JSON.stringify(p)});\n`, { ...opts, eval: true });
       }
     }
   };
@@ -460,16 +481,30 @@ dialog.showErrorBox = (title, content) => {
   });
 }
 {
+  // The machine's own settings that the app reads, pinned so that every machine records the same transcript:
+  //   - the label language: with no `lang` in settings.json the app takes app.getLocale() (main/settings.js sysLang,
+  //     "it honours the --lang switch"); ru is the app's own language, the one its texts are written in;
+  //   - the pixel scale, as a precaution (no difference was seen from it): a terminal's columns and rows are the
+  //     window's CSS size over the font's cell, and xterm measures the cell in device pixels.
+  app.commandLine.appendSwitch('lang', 'ru');
+  app.commandLine.appendSwitch('force-device-scale-factor', '1');
+}
+{
   // The screen: one display of a fixed size, so the size of a window (window-state.js place) is the same on every
-  // machine. The windows are hidden, nothing is drawn on the real screen.
+  // machine. The windows are hidden, nothing is drawn on the real screen. Windows still keeps a window within the real
+  // screen (a hidden one too): the double is small enough for any machine's screen (the GitHub runner's is
+  // 1024 × 768), and a real screen smaller than it is an error of the run, not a different transcript.
   const scr = electron.screen;
+  const W = 1024;
+  const H = 768;
+  const AREA_H = 720;
   const display = {
     id: 1,
     label: 'transcript',
-    bounds: { x: 0, y: 0, width: 1920, height: 1080 },
-    workArea: { x: 0, y: 0, width: 1920, height: 1040 },
-    size: { width: 1920, height: 1080 },
-    workAreaSize: { width: 1920, height: 1040 },
+    bounds: { x: 0, y: 0, width: W, height: H },
+    workArea: { x: 0, y: 0, width: W, height: AREA_H },
+    size: { width: W, height: H },
+    workAreaSize: { width: W, height: AREA_H },
     scaleFactor: 1,
     rotation: 0,
     internal: true,
@@ -483,6 +518,13 @@ dialog.showErrorBox = (title, content) => {
     detected: true,
   };
   app.once('ready', () => {
+    const real = scr.getPrimaryDisplay().size;
+    if (real.width < W || real.height < AREA_H)
+      rec({
+        k: 'error',
+        where: 'screen',
+        message: `the real screen ${real.width} × ${real.height} is smaller than the double's window area ${W} × ${AREA_H}: windows would be cut to it`,
+      });
     scr.getPrimaryDisplay = () => ({ ...display });
     scr.getAllDisplays = () => [{ ...display }];
     scr.getDisplayMatching = () => ({ ...display });

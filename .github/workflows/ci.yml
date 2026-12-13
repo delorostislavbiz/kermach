@@ -252,11 +252,43 @@ jobs:
         if: always()
         run: node scripts/leftover-guard.cjs after "${{ runner.temp }}/processes-before.json"
 
-  # The required checks. A part passes when it succeeded, or when it was skipped for its own reason: `static` and
-  # `ported` only for a documents-only pull request, `scenarios` only for a pull request without a daemon-side file.
-  # Anything else (failed, cancelled, skipped because the run was cancelled) fails the gate.
+  # The transcript oracle of main (docs/main-design.md §7.6): the sessions of test/transcripts/sessions/ replayed against
+  # this tree and compared by meaning with the baselines of v1.1.1 in test/transcripts/main/ (recorded on a runner by
+  # transcripts-record.yml). The run's own transcripts are an artifact, so a red difference can be read in full.
+  transcripts:
+    needs: changes
+    # Skipped only when `changes` succeeded and said: documents only. If `changes` failed, this runs.
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+
+      - name: Build the Effect daemon
+        run: pnpm run build:daemon
+
+      - name: Transcripts of main against the baselines of v1.1.1
+        run: node test/transcripts/replay.cjs --out "${{ runner.temp }}/transcripts-now"
+
+      - name: The transcripts of this run
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: transcripts-now
+          path: ${{ runner.temp }}/transcripts-now/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: No process of the tests is left alive
+        if: always()
+        run: node scripts/leftover-guard.cjs after "${{ runner.temp }}/processes-before.json"
+
+  # The required checks. A part passes when it succeeded, or when it was skipped for its own reason: `static`,
+  # `transcripts` and `ported` only for a documents-only pull request, `scenarios` only for a pull request without a
+  # daemon-side file. Anything else (failed, cancelled, skipped because the run was cancelled) fails the gate.
   checks:
-    needs: [changes, static, scenarios]
+    needs: [changes, static, scenarios, transcripts]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -269,14 +301,16 @@ jobs:
           DAEMON: ${{ needs.changes.outputs.daemon }}
           STATIC: ${{ needs.static.result }}
           SCENARIOS: ${{ needs.scenarios.result }}
+          TRANSCRIPTS: ${{ needs.transcripts.result }}
         run: |
-          echo "changes: $CHANGES (code=$CODE daemon=$DAEMON); static: $STATIC; scenarios: $SCENARIOS"
+          echo "changes: $CHANGES (code=$CODE daemon=$DAEMON); static: $STATIC; scenarios: $SCENARIOS; transcripts: $TRANSCRIPTS"
           docs_only=false; no_daemon=false
           if [ "$CHANGES" = success ] && [ "$CODE" = false ]; then docs_only=true; fi
           if [ "$CHANGES" = success ] && [ "$DAEMON" != true ]; then no_daemon=true; fi
           ok() { [ "$1" = success ] || { [ "$1" = skipped ] && [ "$2" = true ]; }; }
           ok "$STATIC" "$docs_only" || { echo "static: $STATIC"; exit 1; }
           ok "$SCENARIOS" "$no_daemon" || { echo "scenarios: $SCENARIOS"; exit 1; }
+          ok "$TRANSCRIPTS" "$docs_only" || { echo "transcripts: $TRANSCRIPTS"; exit 1; }
 
   golden:
     needs: [changes, ported]
