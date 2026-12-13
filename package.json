@@ -16,6 +16,7 @@
     "dist:win": "node build/stage.mts",
     "dist:stable": "node build/stage.mts --channel stable",
     "test:golden": "node test/golden/ported.cjs",
+    "test:transcripts": "node test/transcripts/replay.cjs",
     "prepare": "effect-tsgo patch --typescript --oxlint --tsrs"
   },
   "dependencies": {

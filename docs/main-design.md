@@ -843,6 +843,20 @@ working once main is one bundle, so the recorder never does it.
 | The clock | `Date.now` and `new Date()` of main are shifted to a fixed start (for example 27.11.2026 12:00 local) plus the real time since the start, so timers still run. Answers that depend on "today" (`tasks:summary`, deadline parsing in `tasks:parse`) then match the baseline. The pages' clock is not shifted: dates the page computes and sends are normalized as times. |
 | Agents and the machine | `PATH` = System32, node's folder, git's folder and a fake folder with `claude.cmd` and `codex.cmd` (node scripts). `main/find-program.js:87-91` takes any `.exe` on `PATH` before a `.cmd`, so the user's own agent folders must not be on `PATH`. `HOME`, `USERPROFILE`, `APPDATA` and `LOCALAPPDATA` point into the run's temp folder (`guard.childOptions`, `test/guard.cjs:168`), so `agents:list`, `agents:named`, `projects:orcaHas` and the `~/.claude` reads answer from fixtures. |
 
+Note on S3 (what the recorder does beyond the table, found while building it):
+- **Sync answers.** On Electron 45 the `returnValue` of a `sendSync` event is taken by Electron's native side as it is
+  assigned: a JS accessor on it, or a read after the listeners, sees nothing (probed). The listener gets a `Proxy` of the
+  event that notes the assignment and passes it to the real event.
+- **The clock in worker threads too.** `hang-watch` compares a beat main writes with its worker's clock; two clocks
+  read as a stall of days. A worker starts with the same shifted clock before its own code.
+- **The screen** is one display of a fixed size (`screen.*` answer 1920×1080), so the size of a new window, and the
+  `cols`/`rows` of its terminals, do not depend on the machine's screen.
+- `moveTop` and `flashFrame` are no-ops too (`flashFrame` recorded).
+- What a worker thread starts (`child_process` inside `exec-worker.js` and the like) is not seen: a worker has its own
+  module instances. The start of the worker is recorded.
+- The daemon of a session is the worktree's build (`dist/daemon-next.cjs`), also when the app root is the `v1.1.1`
+  tree: the daemon's code is the same in both.
+
 **How a test build differs from a release build:** it does not. The product has no flag, no variable and no seam for the
 recorder. The recorder is only the test entry, and `test/` is not staged (`build/stage.mts:45`). Two checks keep it so:
 the install smoke asserts the staged app has no `test\` folder, and that no file of it contains the recorder's marker
@@ -937,6 +951,19 @@ depend on it.
 | `term:data` and daemon `data` frames: not compared chunk by chunk; the joined output per `sid` is compared by its marker lines (`markerLines`, `transcript.ts:123-128`) | Chunking is timing; the shell's banner has the Windows version. |
 | The order across windows and across daemon connections: not compared; the order within one window and one connection is | Concurrency. |
 | `main.log`: compared per step as a set of lines (time prefix cut, `<ms>`, paths normalized, a stack trace cut to its first line); lines of Electron and Chromium themselves left out | Journal lines are what the owner reads (D-005 treated the daemon's the same way). A line that changes on purpose is a D-entry. |
+| **Added in S3, for the owners' OK** (each found by recording the same tree five times; `test/transcripts/normalize.cjs`, `meaning.cjs`): | |
+| The run's pipes: `KERMACH_PIPE` and the names main derives from it (`KERMACH_BROWSER_PIPE`, the `kermach` browser pipe in `main.log`) → `<pipe>`; the daemon's → `<daemon-pipe>` | Minted per run by `test/guard.cjs` `mintPipe` (pid and time in the name). |
+| The daemon's hook port in `127.0.0.1:<port>/hook/` (the `hello` reply, `hooks-settings.json`) → `<port>` | The daemon listens on port 0 (`daemon/next/infra/HookServer.ts:70`): the OS picks it. |
+| The browser command's key (`browser-cli.key`, a tab's `KERMACH_BROWSER_AUTH`) → `<secret>` | Random per start; a secret. |
+| The paths of the run's daemon build (the hook scripts it names) → `<app>` | The sessions run with the daemon built from a tree of the repository (`dist/daemon-next.cjs`); its code is the same in 1.1.1 and main. |
+| `now` is a time key | The clock (`credits` answers the time of the answer). |
+| SQLite databases (`*.sqlite`) by name only; their `-wal`, `-shm`, `-journal` left out | SQLite's page layout and checkpoint timing; the History index is compared through its answers. |
+| Files of the data folder: `chromium\` and `logs\` left out | `chromium\` is Chromium's own (`app.setPath('userData')`); the journals are compared as `log` records. |
+| The tab-switch journal line (`renderer/terminal.js:389`): its list of parts → `<steps>` | Each part is a duration without its unit, and which parts are there depends on timing (a WebGL context given back or not). |
+| `term:log` calls compared with `main.log`, per step as a set | They are `main.log` lines sent by a page (`main/main.js:437`). |
+| The order within one window is compared per channel; within one daemon connection per terminal (calls naming no terminal together) | A page runs independent chains at once (the terminal's input, a handler of an event of main), and main sends the calls of all its windows over one connection: how they interleave is concurrency, as across windows. |
+| The daemon polls of a step (`list`) as a set, not at their place in the connection | A poll comes on a timer; where it falls between other calls is timing (completes "collapsed to one"). |
+| The calls of a page's own timer (`meaning.cjs` `timerCall`: `git status`, `limits get`, `tasks summary`, the Projects window's `tasks:summary`) per launch and window as a set | The timer fires in one step or the next by wall-clock time (`plugins/git/window.js:1241`, `plugins/limits/window.js:514`, `plugins/tasks/side.js:29`, `renderer/projects-page.js:712`). |
 
 No other normalization is allowed. A new one is added only with a line in this table and its reason.
 

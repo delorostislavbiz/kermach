@@ -1,0 +1,227 @@
+// kermach-transcript: the allowed normalizations of docs/main-design.md §7.5, and nothing else. Each replaces a value
+// that differs from run to run or from machine to machine, and on which the code's behaviour does not depend.
+// The rules that compare "by meaning" (void events, repeated polls, terminal output, order across windows, main.log as
+// a set) are in test/transcripts/meaning.cjs; the rules here only replace values.
+'use strict';
+const path = require('path');
+
+const TIME = /\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z/g;
+// Any absolute Windows path, with either slash (test/golden/transcript.ts:90).
+const WIN_PATH = /(?<![A-Za-z])[A-Za-z]:[\\/][^"'\n\r<>|*?]*/g;
+// Numbers under time keys (test/golden/transcript.ts:91), with the time keys §7.5 names.
+const NUMBER_KEYS = /^(pid|port|at|now|stateAt|createdAt|startedAt|openedAt|mtimeMs|ms|since|idleMs|bytes)$|At$|Pid$/;
+const DURATION = /\d+(\.\d+)? ?(мс|ms)(?!\p{L})/gu;
+const LOG_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z /;
+/**
+ * Durations in a journal line → <ms>. The tab-switch line (renderer/terminal.js:389) lists its parts after the total,
+ * each a duration in ms without the unit, and which parts are there depends on timing (a WebGL context given back or
+ * not): the list is cut to <steps>.
+ * @param {string} line
+ */
+const logLine = (line) =>
+  String(line)
+    .replace(DURATION, '<ms>')
+    .replace(/(переключение вкладки: <ms>) \([^()]*\)/, '$1 (<steps>)');
+const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** The forms one path takes in a transcript: both slashes, JSON-escaped backslashes, a file URL. @param {string} p */
+function forms(p) {
+  const back = path.resolve(p);
+  const fwd = back.replace(/\\/g, '/');
+  return [back.replace(/\\/g, '\\\\'), back, fwd, `file:///${fwd}`, `file://${fwd}`].filter(Boolean);
+}
+
+/**
+ * The replacements of one run, from what the runner knows and what the records name.
+ * @param {any} run the result of session.cjs runSession
+ */
+function contextOf(run) {
+  const all = run.launches.flatMap((l) => l.records);
+  /** @type {[string, string][]} named paths, longest first */
+  const named = [];
+  const addPath = (p, name) => {
+    if (!p) return;
+    for (const f of forms(p)) named.push([f, name]);
+  };
+  addPath(run.dirs.data, '<data>');
+  run.projects.forEach((p, i) => addPath(p, `<project${i + 1}>`));
+  addPath(run.dirs.tmp, '<tmp>');
+  addPath(run.appRoot, '<app>');
+  // The daemon of the run is built from a tree of the repository too (dist/daemon-next.cjs): its own paths (the hook
+  // scripts it names) are the app root's.
+  addPath(path.dirname(path.dirname(run.daemonFile)), '<app>');
+  addPath(run.dirs.home, '<home>');
+  addPath(run.exe, '<exe>');
+  named.sort((a, b) => b[0].length - a[0].length);
+
+  // pids: the processes of the run, and every number under a pid key the records carry.
+  const pids = new Set([...run.pids, ...run.launches.map((l) => l.pid)].filter(Boolean).map(Number));
+  const seePid = (v, key = '') => {
+    if (typeof v === 'number' && /^(pid|.*Pid)$/.test(key)) pids.add(v);
+    else if (Array.isArray(v)) v.forEach((x) => seePid(x, key));
+    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) seePid(x, k);
+  };
+  all.forEach((r) => seePid(r));
+
+  // sids in the order the daemon names them.
+  /** @type {Map<string, string>} */
+  const sids = new Map();
+  const seeSid = (v) => {
+    if (!v || typeof v !== 'object') return;
+    if (typeof v.sid === 'string' && v.sid && !v.sid.startsWith('-') && !sids.has(v.sid))
+      sids.set(v.sid, `<sid${sids.size + 1}>`);
+    for (const x of Object.values(v)) seeSid(x);
+  };
+  for (const r of all) if (r.k === 'daemon' && r.dir === 'd2c') seeSid(r.msg);
+
+  // Project ids (derived from the path) in the order of the fixture's folders; group ids in their order.
+  /** @type {Map<string, string>} */
+  const ids = new Map();
+  const low = (s) => path.resolve(String(s)).toLowerCase();
+  const projectIndex = new Map(run.projects.map((p, i) => [low(p), i + 1]));
+  const seeProject = (v) => {
+    if (!v || typeof v !== 'object') return;
+    if (typeof v.id === 'string' && typeof v.path === 'string' && /^[A-Za-z]:/.test(v.path)) {
+      const i = projectIndex.get(low(v.path));
+      if (i && !ids.has(v.id)) ids.set(v.id, `<p${i}>`);
+    }
+    if (Array.isArray(v.groups))
+      for (const g of v.groups)
+        if (g && typeof g.id === 'string' && !ids.has(g.id))
+          ids.set(g.id, `<g${[...ids.values()].filter((x) => x.startsWith('<g')).length + 1}>`);
+    for (const x of Object.values(v)) seeProject(x);
+  };
+  all.forEach(seeProject);
+
+  // Secrets: the daemon key; the browser command's key (data\browser-cli.key, KERMACH_BROWSER_AUTH of a tab).
+  const secrets = new Set();
+  if (run.daemonKey) secrets.add(run.daemonKey);
+  for (const r of all) {
+    if (r.k === 'daemon' && r.dir === 'c2d' && r.msg && typeof r.msg.key === 'string') secrets.add(r.msg.key);
+    if (r.k === 'daemon' && r.dir === 'c2d' && r.msg && r.msg.env && typeof r.msg.env.KERMACH_BROWSER_AUTH === 'string')
+      secrets.add(r.msg.env.KERMACH_BROWSER_AUTH);
+    if (r.k === 'files' && r.files) {
+      const k = r.files['browser-cli.key'];
+      if (Array.isArray(k)) k.filter((x) => x && x.length >= 16).forEach((x) => secrets.add(x.trim()));
+      else if (typeof k === 'string' && k.length >= 16) secrets.add(k.trim());
+    }
+  }
+
+  // The daemon's hook port (a port of the OS, chosen by the daemon at its start).
+  const ports = new Set();
+  const PORT = /127\.0\.0\.1:(\d+)\/hook\//g;
+  for (const r of all) {
+    const s = JSON.stringify(r);
+    let m;
+    while ((m = PORT.exec(s))) ports.add(m[1]);
+  }
+
+  const pipes = [
+    [String(run.p2 || '').replace(/^\\\\\.\\pipe\\/, ''), '<pipe>'],
+    [String(run.p1 || '').replace(/^\\\\\.\\pipe\\/, ''), '<daemon-pipe>'],
+  ]
+    .filter(([p]) => p)
+    .sort((a, b) => b[0].length - a[0].length);
+
+  return {
+    named,
+    pids,
+    sids,
+    ids,
+    secrets: [...secrets].filter(Boolean),
+    ports: [...ports],
+    pipes,
+    versions: run.versions || [],
+  };
+}
+
+/** @param {ReturnType<typeof contextOf>} cx */
+function textOf(cx) {
+  const pidRe = cx.pids.size
+    ? new RegExp(`(?<![\\w.-])(${[...cx.pids].filter((p) => p >= 100).join('|')})(?![\\w.-])`, 'g')
+    : null;
+  const verRe = cx.versions.length
+    ? new RegExp(`(?<![\\w.-])(${cx.versions.map(escRe).join('|')})(?![\\w-]|\\.\\d)`, 'g')
+    : null;
+  return (s) => {
+    let out = String(s);
+    for (const v of cx.secrets) out = out.split(v).join('<secret>');
+    for (const [p, name] of cx.pipes) out = out.split(p).join(name);
+    for (const [from, name] of cx.named) out = out.replace(new RegExp(escRe(from), 'gi'), name);
+    for (const [sid, name] of cx.sids) out = out.split(sid).join(name);
+    for (const [id, name] of cx.ids) out = out.split(id).join(name);
+    for (const p of cx.ports) out = out.split(`127.0.0.1:${p}`).join('127.0.0.1:<port>');
+    out = out.replace(TIME, '<time>').replace(WIN_PATH, '<path>');
+    if (pidRe) out = out.replace(pidRe, '<pid>');
+    if (verRe) out = out.replace(verRe, '<version>');
+    return out;
+  };
+}
+
+/**
+ * The normalized records of one run, in the order of the calls, launch after launch.
+ * @param {any} run the result of session.cjs runSession
+ */
+function normalize(run) {
+  const cx = contextOf(run);
+  const text = textOf(cx);
+  /** @param {any} v @param {string} key @param {boolean} geometry */
+  const walk = (v, key, geometry) => {
+    if (typeof v === 'string') return text(v);
+    if (typeof v === 'number') {
+      if (geometry) return '<n>';
+      return NUMBER_KEYS.test(key) ? `<${key}>` : v;
+    }
+    if (Array.isArray(v)) return v.map((x) => walk(x, key, geometry));
+    if (v && typeof v === 'object')
+      return Object.fromEntries(Object.entries(v).map(([k, x]) => [text(k), walk(x, k, geometry || k === 'bounds')]));
+    return v;
+  };
+  const out = [];
+  run.launches.forEach((l, i) => {
+    out.push({ k: 'launch', index: i, code: l.code });
+    // webContents ids → window names: a call or event of a page whose address was not known yet is named `wc:<id>`.
+    const names = new Map(l.records.filter((r) => r.k === 'window').map((r) => [`wc:${r.id}`, r.name]));
+    const sorted = [...l.records].filter((r) => r.k !== 'window').sort((a, b) => a.n - b.n);
+    for (const r of sorted) {
+      const { n: _n, ...rest } = r;
+      if (typeof rest.win === 'string' && names.has(rest.win)) rest.win = names.get(rest.win);
+      if (rest.k === 'log') {
+        out.push({
+          k: 'log',
+          file: rest.file,
+          lines: rest.lines
+            // A stack trace is cut to its first line.
+            .filter((line) => !/^\s+at /.test(line))
+            .map((line) => text(logLine(line.replace(LOG_TIME, '')))),
+        });
+        continue;
+      }
+      // A page's journal line (term:log) is a main.log line sent by the page: the same normalizations.
+      if (rest.k === 'ipc' && rest.ch === 'term:log' && Array.isArray(rest.args) && typeof rest.args[0] === 'string')
+        rest.args = [logLine(rest.args[0]), ...rest.args.slice(1)];
+      if (rest.k === 'files') {
+        const files = {};
+        for (const [name, value] of Object.entries(rest.files)) {
+          // An SQLite database (the History plugin's index): its bytes are SQLite's page layout, and its -wal and
+          // -shm files come and go with SQLite's checkpoints. The database is kept by name only.
+          if (/\.sqlite-(wal|shm|journal)$/.test(name)) continue;
+          if (name.endsWith('.sqlite')) {
+            files[text(name)] = '<sqlite>';
+            continue;
+          }
+          // Window geometry (windows.json): the screen of the machine.
+          files[text(name)] = walk(value, '', /(^|\/)windows\.json$/.test(name));
+        }
+        out.push({ k: 'files', root: text(rest.root), files });
+        continue;
+      }
+      if (rest.k === 'ipc' && rest.ch === 'settings:version' && typeof rest.answer === 'string')
+        rest.answer = '<version>';
+      out.push(walk(rest, '', false));
+    }
+  });
+  return out;
+}
+
+module.exports = { normalize, contextOf, TIME, WIN_PATH, NUMBER_KEYS };
