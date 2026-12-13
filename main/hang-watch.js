@@ -305,7 +305,7 @@ function start({ dataDir, log, env = process.env }) {
     tick.unref();
     const w = new Worker(WORKER, {
       eval: true,
-      workerData: { sab, dataDir, diagCpu: path.join(__dirname, 'diag-cpu.js'), limitMs: LIMIT_MS, maxMs: MAX_PROFILE_MS, every: PROFILE_EVERY_MS, keep: DIAG_KEEP },
+      workerData: { sab, dataDir, diagCpu: require('./paths').TARGETS.diagCpu, limitMs: LIMIT_MS, maxMs: MAX_PROFILE_MS, every: PROFILE_EVERY_MS, keep: DIAG_KEEP },
     });
     w.unref();
     w.on('message', (m) => {

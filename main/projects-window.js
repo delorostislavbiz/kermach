@@ -9,6 +9,7 @@ const sender = require('./sender');
 const fs = require('fs');
 const alive = require('./dir-alive');
 const path = require('path');
+const { TARGETS } = require('./paths');
 const projects = require('./projects');
 const windowState = require('./window-state');
 const settings = require('./settings');
@@ -613,7 +614,7 @@ function open(c, opt = {}) {
     show: false,
     backgroundColor: settings.background(),
     title: i18n.t('projects.kermachProekty', 'Kermach — Проекты'),
-    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true },
+    webPreferences: { preload: TARGETS.preload, contextIsolation: true, sandbox: true },
   });
   // The "Sklo" (glass) theme is translucency, macOS only (main\settings.js dress, t506).
   settings.dress(win);
@@ -626,7 +627,7 @@ function open(c, opt = {}) {
   win.on('closed', () => { win = null; if (wtTimer) clearInterval(wtTimer); wtTimer = null; });
   if (!wtTimer) { wtTimer = setInterval(syncCopies, 1000); wtTimer.unref?.(); }
   syncCopies();
-  win.loadFile(path.join(__dirname, '..', 'renderer', 'projects.html'));
+  win.loadFile(TARGETS.projectsPage);
   return win;
 }
 

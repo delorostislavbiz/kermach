@@ -19,6 +19,7 @@ const sender = require('./sender');
 const settings = require('./settings');
 const fs = require('fs');
 const path = require('path');
+const { TARGETS } = require('./paths');
 const appScheme = require('./app-scheme');
 const { langs } = require('./i18n');
 /** The plugin folder name, which is the switch key in settings.js and ID_RE in plugin-bridge.js. */
@@ -104,7 +105,7 @@ function full(dirs, log) {
 }
 
 /** The plugin folders: the program's and the user's. @param {string} dataDir */
-const dirsOf = (dataDir) => [path.join(__dirname, '..', 'plugins'), path.join(dataDir, 'plugins')];
+const dirsOf = (dataDir) => [TARGETS.plugins, path.join(dataDir, 'plugins')];
 
 /** The handler for the window, once per process. @param {{ dataDir: string, log: (m: string) => void }} c */
 function register(c) {
