@@ -111,6 +111,15 @@ async function runSession(name, o) {
   const fix = session.fixture(base);
   for (const p of fix.projects) fs.mkdirSync(p, { recursive: true });
   fakeAgents(dirs.bin);
+  /** The long spelling of each folder (normalize.cjs addPath): os.tmpdir() may be an 8.3 short name. */
+  const long = {};
+  for (const p of [...Object.values(dirs), ...fix.projects]) {
+    try {
+      long[p] = fs.realpathSync.native(p);
+    } catch {
+      long[p] = p;
+    }
+  }
 
   const p1 = guard.mintPipe('test');
   const p2 = guard.mintPipe('test');
@@ -146,6 +155,9 @@ async function runSession(name, o) {
     KERMACH_CHANNEL: 'next',
     KERMACH_CODEX_LIMITS: '0',
     KERMACH_AGENT_LIMITS: '0',
+    // One time zone on every machine: the month start of "Credits" (plugins/credits) and every local date main
+    // computes are in the zone of the process; Node takes TZ on Windows too.
+    TZ: 'UTC',
   });
 
   const exe = electronExe();
@@ -154,7 +166,20 @@ async function runSession(name, o) {
   if (!fs.existsSync(daemonFile)) throw new Error(`no daemon build: ${daemonFile} (run "pnpm run build:daemon")`);
   const pids = [];
   const started = [];
-  const result = { name, base, dirs, projects: fix.projects, appRoot, exe, p1, p2, pids, daemonFile, launches: [] };
+  const result = {
+    name,
+    base,
+    dirs,
+    long,
+    projects: fix.projects,
+    appRoot,
+    exe,
+    p1,
+    p2,
+    pids,
+    daemonFile,
+    launches: [],
+  };
   try {
     const denv = { ...env, KERMACH_PIPE: p1, ELECTRON_RUN_AS_NODE: '1' };
     guard.assertIsolated({ pipe: denv.KERMACH_PIPE, data: denv.KERMACH_DATA }, 'transcript daemon');
@@ -206,8 +231,19 @@ async function runSession(name, o) {
           resolve(c);
         });
       });
-      // The renderer and GPU processes of the app go with it; give them a moment, then check.
+      // The renderer, GPU and utility processes of the app go with it, but on a loaded machine some outlive the main
+      // process by seconds, and the next launch on the same data folder would meet the Chromium storage they still
+      // hold. The next launch starts when none of them is left (their command lines name <data>\chromium).
       await sleep(500);
+      for (let t0 = Date.now(), first = true; Date.now() - t0 < 30000; await sleep(500), first = false) {
+        const still = foundByRun([path.join(dirs.data, 'chromium')]);
+        if (!still.length) {
+          if (!first) log(`launch ${i}: waited ${Date.now() - t0} ms for the app's own processes to end`);
+          break;
+        }
+        if (Date.now() - t0 > 29000)
+          log(`launch ${i}: processes of the app still alive after 30 s: ${still.join(', ')}`);
+      }
       const records = fs
         .readFileSync(out, 'utf8')
         .split('\n')
