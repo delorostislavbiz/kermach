@@ -1,0 +1,228 @@
+// The literal i18n keys of the code (docs/answers-04-s3.md §3): every key the code passes to the translation as a
+// string literal, with the file and line of each use. Read by test/unit/i18n-keys.test.mts; runs under plain Node too
+// (type stripping), so a script can print the same list.
+//
+// What counts as a translation call:
+//   - `I18n.t` / `I18n.n` (renderer/i18n.js), `i18n.t` / `i18n.n` and `require('…/i18n').t` / `.n` (main/i18n.js),
+//     `o.t` / `o.n` (main/tray.js gets i18n.t and i18n.n as o.t and o.n);
+//   - a wrapper a file defines over one of those: `const t = (k, ru, v) => I18n.t(\`auto.${k}\`, ru, v)` (the key is
+//     the prefix plus the literal), `const tr = (k, ru, v) => … i18n').t(k, ru, v)`, `const t = i18n.t`; the position of
+//     the key is the wrapper's parameter that goes into the call (renderer/dialogs.js `tx(el, key, ru)`);
+//   - the run's sayer of the automations (plugins/automations/lang.js `sayer`, store.js `sayOf`): the same dictionaries;
+//   - the html markup `data-i18n`, `data-i18n-title`, `-placeholder`, `-aria-label` (renderer/i18n.js), in .html files
+//     and in html built by code.
+// Not counted: the roadmap's own four-language tables (plugins/roadmap/board.js `say`, `S`), which are not keys of the
+// translate dictionaries; vendored code (marked, web-tree-sitter); the engines themselves (main/i18n.js,
+// renderer/i18n.js, plugins/automations/lang.js).
+import fs from 'node:fs';
+import path from 'node:path';
+
+export interface Use {
+  key: string;
+  file: string;
+  line: number;
+}
+export interface Dynamic {
+  file: string;
+  line: number;
+  arg: string;
+}
+
+const DIRS = ['main', 'renderer', 'plugins', 'bin'];
+const SKIP_FILES = new Set([
+  'main/i18n.js',
+  'renderer/i18n.js',
+  'plugins/automations/lang.js',
+  'plugins/markdown/marked.umd.js',
+]);
+const SKIP_DIRS = ['plugins/roadmap/codemap/vendor/'];
+/** A full dictionary key: dotted words. */
+const KEY = String.raw`[A-Za-z][\w-]*(?:\.[\w-]+)+`;
+/** The literal a prefixed wrapper takes: one word or dotted words. */
+const PART = String.raw`[\w-]+(?:\.[\w-]+)*`;
+const OBJ = String.raw`(?:(?<![\w$.])(?:I18n|i18n|o)|require\(\s*['"][./\w-]*i18n['"]\s*\))\s*\.\s*(?:t|n)`;
+
+function files(root: string): string[] {
+  const out: string[] = [];
+  const walk = (rel: string) => {
+    for (const e of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {
+      if (e.name === 'node_modules' || e.name.startsWith('.')) continue;
+      const r = `${rel}/${e.name}`;
+      if (e.isDirectory()) {
+        if (!SKIP_DIRS.some((d) => `${r}/`.startsWith(d))) walk(r);
+      } else if (/\.(?:c|m)?js$|\.html$/.test(e.name) && !SKIP_FILES.has(r)) out.push(r);
+    }
+  };
+  for (const d of DIRS) walk(d);
+  return out.sort();
+}
+
+const lineAt = (s: string, i: number) => {
+  let n = 1;
+  for (let j = 0; j < i; j++) if (s.charCodeAt(j) === 10) n++;
+  return n;
+};
+const esc = (s: string) => s.replace(/[$]/g, '\\$');
+/** A parameter list without comments and defaults: the names. */
+const params = (p: string) =>
+  p
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .split(',')
+    .map((x) => x.replace(/=.*$/, '').trim());
+
+interface Wrapper {
+  name: string;
+  prefix: string;
+  /** The index of the key among the call's arguments. */
+  at: number;
+  /** The parameter that carries the key, and the lines of the body where it is passed on. */
+  param: string;
+  line: number;
+  last: number;
+}
+
+/** The arguments before the key, for a call regex. */
+const before = (at: number) => (at === 0 ? '' : String.raw`(?:[^,()]+,\s*){${at}}`);
+
+/** The wrappers a file defines: over a translation call, then over those wrappers (dialogs.js `group` over `tx`). */
+function wrappers(s: string): Wrapper[] {
+  const out: Wrapper[] = [];
+  const seen = new Set<string>();
+  const push = (w: Wrapper) => {
+    const id = `${w.name}|${w.prefix}|${w.at}`;
+    if (!seen.has(id)) {
+      seen.add(id);
+      out.push(w);
+    }
+  };
+  const defs = [
+    ...s.matchAll(/(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*\(([^)]*)\)\s*=>/g),
+    // main/telegram.js `function tr(key, ru, vars) { … }`
+    ...s.matchAll(/(?<![\w$.])function\s+([A-Za-z_$][\w$]*)\s*\(([^)]*)\)\s*\{/g),
+  ];
+  for (let pass = 0; pass < 2; pass++) {
+    const inner = out.slice();
+    for (const m of defs) {
+      // The body: the rest of the line, or a block of a few lines.
+      const from = m.index + m[0].length;
+      const eol = s.indexOf('\n', from);
+      const oneLine = s.slice(from, eol < 0 ? undefined : eol);
+      const body = /^\s*\{?\s*$/.test(oneLine) ? s.slice(from, from + 600) : oneLine;
+      for (const [at, p] of params(m[2]).entries()) {
+        if (!/^[A-Za-z_$][\w$]*$/.test(p)) continue;
+        const q = esc(p);
+        let prefix: string | null = null;
+        if (pass === 0) {
+          const pre = new RegExp(String.raw`${OBJ}\(\s*\x60([\w.-]*)\$\{\s*${q}\s*\}\x60`).exec(body);
+          if (pre) prefix = pre[1];
+          else if (new RegExp(String.raw`${OBJ}\(\s*${q}\s*[,)]`).test(body)) prefix = '';
+          // plugins/automations/run.js say0: a wrapper over the sayer.
+          else if (new RegExp(String.raw`sayer\([^)]*\)\(\s*${q}\s*[,)]`).test(body)) prefix = '';
+        } else {
+          for (const w of inner)
+            if (
+              w.name !== m[1] &&
+              new RegExp(String.raw`(?<![\w$.])${esc(w.name)}\(\s*${before(w.at)}${q}\s*[,)]`).test(body)
+            )
+              prefix = w.prefix;
+        }
+        if (prefix !== null) {
+          push({ name: m[1], prefix, at, param: p, line: lineAt(s, m.index), last: lineAt(s, from + body.length) });
+          break;
+        }
+      }
+    }
+    if (pass === 0)
+      // An alias of a translation function, or a sayer of the automations (lang.js sayer, store.js sayOf).
+      for (const m of s.matchAll(
+        /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:(?:i18n|I18n)\s*\.\s*t\s*;|(?:o\.say\s*\|\|\s*)?(?:require\([^)]*\)\.|store\.)?(?:sayer|sayOf)\()/g,
+      ))
+        push({ name: m[1], prefix: '', at: 0, param: '', line: lineAt(s, m.index), last: lineAt(s, m.index) });
+  }
+  return out;
+}
+
+export function collect(root: string): { uses: Use[]; dynamic: Dynamic[]; wrappers: string[] } {
+  const uses: Use[] = [];
+  const dynamic: Dynamic[] = [];
+  const wrapperNames: string[] = [];
+  for (const file of files(root)) {
+    // Comments are blanked (newlines kept, so the line numbers stay): an example in a comment is not a use. Only the
+    // comment itself: a line comment that starts its line, a block comment that starts its line, an inline
+    // `/** @type … */` cast; the code after a cast stays.
+    const blank = (c: string) => c.replace(/[^\n]/g, ' ');
+    const s = fs
+      .readFileSync(path.join(root, file), 'utf8')
+      .replace(/^[ \t]*\/\*[\s\S]*?\*\//gm, blank)
+      .replace(/\/\*\*[^*\n]*?\*\//g, blank)
+      .replace(/^[ \t]*\/\/.*$/gm, blank);
+    const ws = wrappers(s);
+    for (const w of ws) wrapperNames.push(`${file}:${w.line} ${w.name}${w.prefix ? ` (${w.prefix}…)` : ''}`);
+    const add = (key: string, i: number) => uses.push({ key, file, line: lineAt(s, i) });
+    const dynSeen = new Set<string>();
+    const dyn = (arg: string, i: number) => {
+      const line = lineAt(s, i);
+      const a = arg.trim();
+      // A wrapper passing its own key parameter on is not a key built at run time.
+      if (ws.some((w) => line >= w.line && line <= w.last && (a === w.param || a.includes(`\${${w.param}}`)))) return;
+      // The same for an inline arrow on the line: `tpl.list((k, ru) => say(k, ru))`.
+      if (/^[A-Za-z_$][\w$]*$/.test(a)) {
+        const text = s.split('\n')[line - 1] || '';
+        if (new RegExp(String.raw`\(([^()]*[\s,(])?${esc(a)}\s*(?:,[^()]*)?\)\s*=>`).test(` ${text}`)) return;
+      }
+      const id = `${line}|${a}`;
+      if (dynSeen.has(id)) return;
+      dynSeen.add(id);
+      dynamic.push({ file, line, arg: a.slice(0, 80) });
+    };
+    // The translation objects.
+    for (const m of s.matchAll(new RegExp(String.raw`${OBJ}\(\s*(?:(['"])(${KEY})\1\s*[,)]|([^\s'")][^,)]*))`, 'g'))) {
+      if (m[2]) add(m[2], m.index);
+      else if (m[3] !== undefined) dyn(m[3], m.index);
+    }
+    // The wrappers of this file.
+    for (const w of ws) {
+      const lead = before(w.at);
+      const lit = w.prefix ? PART : KEY;
+      const re = new RegExp(
+        String.raw`(?<![\w$.])${esc(w.name)}\(\s*${lead}(?:(['"])(${lit})\1\s*[,)]|([^\s'")][^,)]*))`,
+        'g',
+      );
+      for (const m of s.matchAll(re)) {
+        if (m[2]) add(w.prefix + m[2], m.index);
+        else if (m[3] !== undefined && !/^(?:\/\*\*|\(|[A-Za-z_$][\w$]*\s*=>)/.test(m[3])) dyn(m[3], m.index);
+      }
+    }
+    // The tables whose keys a call takes through a variable (renderer/dialogs.js SECTIONS, main/notify.js): a key literal
+    // in an array or object, followed by its Russian text. Only in a file without a prefixed wrapper: there a table key
+    // may be a suffix. A last word that is a file extension is a file name ('automation.json', 'задание.md').
+    if (!ws.some((w) => w.prefix)) {
+      const had = new Set(uses.filter((u) => u.file === file).map((u) => `${u.line}|${u.key}`));
+      for (const m of s.matchAll(
+        new RegExp(
+          String.raw`(?:[[{,]|\bkey:)\s*(['"])(${KEY})\1\s*,\s*(?:\w+:\s*)?(['"\x60])[^'"\x60\n]*?[а-яёіїєґА-ЯЁІЇЄҐ]`,
+          'g',
+        ),
+      )) {
+        if (/\.(?:json|md|js|cjs|mjs|ts|txt|html|css|png|svg|exe|cmd|ps1|log)$/i.test(m[2])) continue;
+        const i = m.index + m[0].indexOf(m[2]);
+        if (!had.has(`${lineAt(s, i)}|${m[2]}`)) add(m[2], i);
+      }
+    }
+    // The html markup.
+    for (const m of s.matchAll(/data-i18n(?:-title|-placeholder|-aria-label)?=(["'])([^"']*)\1/g)) {
+      if (new RegExp(String.raw`^${KEY}$`).test(m[2])) add(m[2], m.index);
+      else dyn(`data-i18n="${m[2]}"`, m.index);
+    }
+  }
+  return { uses, dynamic, wrappers: wrapperNames };
+}
+
+/** The keys missing from a dictionary, each with its first use. */
+export function missing(uses: Use[], dict: Record<string, unknown>): Use[] {
+  const first = new Map<string, Use>();
+  for (const u of uses) if (!first.has(u.key)) first.set(u.key, u);
+  return [...first.values()]
+    .filter((u) => !Object.prototype.hasOwnProperty.call(dict, u.key))
+    .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+}
