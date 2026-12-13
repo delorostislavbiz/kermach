@@ -19,8 +19,8 @@
 {"k":"ipc","win":"projects","ch":"history:waits","kind":"invoke","args":[false],"answer":{"counts":{}}}
 {"k":"edge","what":"worker","file":"<app>\\plugins\\history\\scan.js"}
 {"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":4,"cmd":"list"}}
-{"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":4,"ok":true,"sessions":[]}}
 {"k":"daemon","conn":"window:main <pid>","dir":"c2d","msg":{"id":5,"cmd":"list"}}
+{"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":4,"ok":true,"sessions":[]}}
 {"k":"daemon","conn":"window:main <pid>","dir":"d2c","msg":{"id":5,"ok":true,"sessions":[]}}
 {"k":"ipc","win":"projects","ch":"settings:schemes","kind":"sync","args":[],"answer":[{"id":"github-dark-default","name":"GitHub Dark Default","kind":"dark"},{"id":"one-dark-pro","name":"One Dark Pro","kind":"dark"},{"id":"dracula","name":"Dracula","kind":"dark"},{"id":"atom-one-dark","name":"Atom One Dark","kind":"dark"},{"id":"ayu-dark","name":"Ayu Dark","kind":"dark"},{"id":"github-light-default","name":"GitHub Light Default","kind":"light"}]}
 {"k":"ipc","win":"projects","ch":"term:sleepState","kind":"invoke","args":[],"answer":{"refused":false}}
