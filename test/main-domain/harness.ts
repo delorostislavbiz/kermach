@@ -3,6 +3,8 @@
 // DaemonStarter. No pipe, no process and no file is touched.
 // Each connection is an outcome on the test clock, decided by the script from the pipe, the number of the connection and
 // the time: no listener, a hello answer after N ms, no answer at all, a close during hello, a refusal.
+// The first import, as every test entry: the names of a test pipe and data folder (the guard, test/guard.cjs).
+import '../unit/test-names.ts';
 import { EventEmitter } from 'node:events';
 import { Effect, Layer } from 'effect';
 import { TestClock } from 'effect/testing';

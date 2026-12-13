@@ -79,7 +79,8 @@ export function makeLink(o: {
   return {
     ready,
     ensure,
-    start: () => rt.runPromiseExit(link.start).then(settle),
+    // As the old ensureLogged: it never rejects, also when the runtime closes under it (the journal has the failure).
+    start: () => rt.runPromiseExit(link.start).then(() => undefined),
     current: () => link.current() as DaemonClient | null,
     onClient: (fn) => link.onClient((c) => fn(c as DaemonClient)),
     stop: link.stop,

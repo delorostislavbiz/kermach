@@ -298,6 +298,10 @@ const errorOf = (exit: Exit.Exit<unknown, LinkError>): LinkError | null => {
   return null;
 };
 
+/** Only interrupted: the runtime closes (the app quits), nothing failed. */
+const interrupted = (exit: Exit.Exit<unknown, unknown>): boolean =>
+  Exit.isFailure(exit) && exit.cause.reasons.length > 0 && exit.cause.reasons.every((r) => r._tag === 'Interrupt');
+
 /** The stack or text of a failure for the journal, as `${e.stack || e}` of main.js. */
 const describe = (exit: Exit.Exit<unknown, LinkError>): string => {
   const e = errorOf(exit);
@@ -331,7 +335,14 @@ export const makeDaemonLink = (o: {
     let pending: Fiber.Fiber<LinkClient, LinkError> | null = null;
     let waiting: Fiber.Fiber<void> | null = null;
     let pollFiber: Fiber.Fiber<void> | null = null;
-    /** The poll sleeps now (a new client cancels the sleep, as clearTimeout did); during its connect it does not. */
+    /**
+     * The number of the poll loop that owns pollFiber; 0 — none. A loop that a new client detached during its connect
+     * (as clearTimeout could not stop a timer callback that was running) finishes that connect and ends; it neither
+     * clears a newer loop's handle nor polls on beside it.
+     */
+    let pollOwner = 0;
+    let pollCount = 0;
+    /** The owning poll sleeps now: a new client cancels the sleep, as clearTimeout did. During its connect it does not. */
     let pollSleeping = false;
     let lostAt = 0;
     let stopped = false;
@@ -341,6 +352,7 @@ export const makeDaemonLink = (o: {
     const endPoll = (): void => {
       if (pollFiber && pollSleeping) pollFiber.interruptUnsafe();
       pollFiber = null;
+      pollOwner = 0;
       pollSleeping = false;
     };
 
@@ -374,53 +386,61 @@ export const makeDaemonLink = (o: {
       return c;
     }
 
-    /** The poll of the channel after a break, without starting the daemon. */
-    const pollLoop: Effect.Effect<void> = Effect.gen(function* () {
-      for (;;) {
-        const wait = now() - lostAt < POLL_FAST_FOR_MS ? POLL_FAST_MS : POLL_SLOW_MS;
-        pollSleeping = true;
-        yield* Effect.sleep(wait);
-        pollSleeping = false;
-        if (stopped || client) {
-          pollFiber = null;
-          return;
-        }
-        // A window is just starting the daemon (ensure): the poll keeps waiting, since the start may fail.
-        if (pending) continue;
-        const r = yield* Effect.exit(connect(wire, hello));
-        if (Exit.isSuccess(r)) {
-          const c = r.value;
-          if (c && (stopped || client)) {
-            c.close();
-            pollFiber = null;
+    /** The poll of the channel after a break, without starting the daemon. `me` — the number of this loop. */
+    const pollLoop = (me: number): Effect.Effect<void> =>
+      Effect.gen(function* () {
+        const release = (): void => {
+          if (pollOwner === me) endPoll();
+        };
+        for (;;) {
+          // Detached by a new client while it connected: the newer loop (if any) polls.
+          if (pollOwner !== me) return;
+          const wait = now() - lostAt < POLL_FAST_FOR_MS ? POLL_FAST_MS : POLL_SLOW_MS;
+          pollSleeping = true;
+          yield* Effect.sleep(wait);
+          pollSleeping = false;
+          if (stopped || client) {
+            release();
             return;
           }
-          if (c) {
-            pollFiber = null;
-            take(c);
-            return;
-          }
-        } else {
-          const e = errorOf(r);
-          // Another contract version: said once, the poll goes on, since the daemon may be restarted.
-          if (e && e._tag === 'VersionMismatch') {
-            if (!versionSaid) {
-              versionSaid = true;
-              log(`демон не подходит: ${toError(e)}`);
+          // A window is just starting the daemon (ensure): the poll keeps waiting, since the start may fail.
+          if (pending) continue;
+          const r = yield* Effect.exit(connect(wire, hello));
+          if (Exit.isSuccess(r)) {
+            const c = r.value;
+            if (c && (stopped || client)) {
+              c.close();
+              release();
+              return;
             }
-          } else if (errorSaidAt === null || now() - errorSaidAt >= POLL_ERROR_LOG_MS) {
-            // For example the channel is closed: the daemon is just leaving. The poll goes on.
-            errorSaidAt = now();
-            log(`опрос демона: ${e ? toError(e) : describe(r)}`);
+            if (c) {
+              release();
+              take(c);
+              return;
+            }
+          } else {
+            const e = errorOf(r);
+            // Another contract version: said once, the poll goes on, since the daemon may be restarted.
+            if (e && e._tag === 'VersionMismatch') {
+              if (!versionSaid) {
+                versionSaid = true;
+                log(`демон не подходит: ${toError(e)}`);
+              }
+            } else if (errorSaidAt === null || now() - errorSaidAt >= POLL_ERROR_LOG_MS) {
+              // For example the channel is closed: the daemon is just leaving. The poll goes on.
+              errorSaidAt = now();
+              log(`опрос демона: ${e ? toError(e) : describe(r)}`);
+            }
           }
         }
-      }
-    });
+      });
 
     function poll(): void {
       if (stopped || client || pollFiber) return;
-      const f = runFork(pollLoop);
-      if (!f.pollUnsafe()) pollFiber = f;
+      const me = ++pollCount;
+      pollOwner = me;
+      // The loop sleeps first, so it never ends inside runFork.
+      pollFiber = runFork(pollLoop(me));
     }
 
     const attempt: Effect.Effect<LinkClient, LinkError> = Effect.gen(function* () {
@@ -462,6 +482,9 @@ export const makeDaemonLink = (o: {
           if (now() - t > 10000) log(`демон ответил через ${Math.round((now() - t) / 1000)} с`);
           return;
         }
+        // The app quits while the start waits (the runtime's second phase): the old ensureLogged died with the
+        // process and wrote nothing, so neither does this.
+        if (interrupted(r)) return;
         const e = errorOf(r);
         if (left > 0 && e && codeOf(e) === 'timeout') {
           if (left === HELLO_RETRIES) log('демон не ответил на приветствие, жду');

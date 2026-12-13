@@ -168,6 +168,30 @@ describe('DaemonLink: after a break', () => {
     ]);
   });
 
+  it('5c. a poll detached during its connect ends after it: one poll at a time after the next break', async () => {
+    // 1: the first client; 2: the poll's try, closed after 0.5 s; 3: a window's ensure; then nobody listens.
+    const x = make(({ n }) =>
+      n === 1 ? hello() : n === 2 ? { kind: 'closed', after: 500 } : n === 3 ? hello() : none,
+    );
+    await x.tick(0);
+    x.conns[0]!.client.lose();
+    await x.tick(1200);
+    // The poll connects since 1 s; a window gets the daemon at 1.2 s, before that try ends.
+    const win = track(x.link.ensure());
+    await x.tick(100);
+    expect(win.state()).toBe('ok');
+    x.conns[2]!.client.lose();
+    await x.tick(4000);
+    expect(x.opens.map((o) => o.at)).toEqual([0, 1000, 1200, 2300, 3300, 4300, 5300]);
+    expect(x.lines()).toEqual([
+      '0 подключился к демону, pid 4001; хуки Claude: mem:/hooks.json',
+      '0 связь с демоном потеряна',
+      '1200 подключился к демону, pid 4003; хуки Claude: mem:/hooks.json',
+      '1300 связь с демоном потеряна',
+      '1500 опрос демона: Error: канал к демону закрыт',
+    ]);
+  });
+
   it('5b. a version error is said once; other errors at most once a minute', async () => {
     const version: Outcome = { kind: 'refuse', reply: { error: 'version', v: 2 } };
     const x = make(({ n, at }) => (n === 1 ? hello() : at < 40000 ? version : { kind: 'closed' }));
@@ -234,6 +258,21 @@ describe('DaemonLink: stop', () => {
     const refused = track(x.link.ensure());
     await x.tick(0);
     expect(refused.error?.message).toBe('программа выходит, демон не поднимается');
+  });
+
+  it('7c. the app quits while the start waits: start() settles without a rejection, no journal line', async () => {
+    const x = make(() => silent);
+    const start = track(x.link.start());
+    const ready = track(x.link.ready);
+    await x.tick(5000);
+    x.link.stop();
+    x.mr.dispose();
+    await x.settle();
+    await x.settle();
+    expect(start.state()).toBe('ok');
+    expect(ready.state()).toBe('failed');
+    expect(ready.error.message).toBe('программа выходит, демон не поднимается');
+    expect(x.lines()).toEqual([]);
   });
 
   it('7b. stop during the start: the client of the late hello is closed, the start refused', async () => {
