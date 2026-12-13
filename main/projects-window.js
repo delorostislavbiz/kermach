@@ -164,6 +164,7 @@ function register(c) {
   require('../plugins/automations/app').register(c);
   // Tasks (t1159): a window for all projects; a row in the project window calls it through the plugin's main.js.
   require('../plugins/tasks/app').register(c);
+  require('./plugin-bridge').registerCore('tasks', require('../plugins/tasks/app').core);
   // The "waiting for you" badge on projects (t1127): live terminals come from the same daemon client as the running counts.
   // The ANSWER_MS timeout (t2022): if the daemon hangs, the plugin's terminals answers { error }, and badges lack the "running in a tab" mark.
   require('../plugins/history/app').register(c, async () => (client ? (await client.request('list', {}, undefined, ANSWER_MS)).sessions : []));

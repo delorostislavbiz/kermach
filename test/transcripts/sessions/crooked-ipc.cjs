@@ -105,7 +105,10 @@ function channels() {
   const bridge = bridgeFile ? require.cache[bridgeFile].exports : null;
   if (bridge && typeof bridge.coreCommands === 'function')
     for (const [id, cmd] of bridge.coreCommands()) out.push(['plugin:call', 'core', id, cmd]);
-  return out.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] < b[1] ? -1 : 1));
+  // A command sorts by its old channel name: it is sent where its channel was, so it finds main as it was then (the
+  // tasks window that tasks:open opens is not there yet when tabIcons:add tells every window).
+  const key = (x) => (x[1] === 'core' ? x[3] : x[0]);
+  return out.sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : a[1] < b[1] ? -1 : 1));
 }
 
 /** A hidden window of the session itself, with the raw preload, on `url`. */

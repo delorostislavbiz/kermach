@@ -4,6 +4,8 @@
   },
   { "from": "credits:grants", "kind": "invoke", "to": "plugin:call", "args": ["credits", "credits:grants", "$args"] },
   { "from": "dashboard:open", "kind": "invoke", "to": "plugin:call", "args": ["dashboard", "dashboard:open", "$args"] },
+  { "from": "tasks:summary", "kind": "invoke", "to": "plugin:call", "args": ["tasks", "tasks:summary", "$args"] },
+  { "from": "tasks:open", "kind": "invoke", "to": "plugin:call", "args": ["tasks", "tasks:open", "$args"] },
   { "from": "history:waits", "kind": "invoke", "to": "plugin:call", "args": ["history", "history:waits", "$args"] },
   {
     "from": "history:changed",

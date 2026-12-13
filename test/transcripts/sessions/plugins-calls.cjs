@@ -254,7 +254,7 @@ const windowSteps = (name, win) => {
 const projectsSteps = (win) => [
   step('projects-calls', win, [
     ['history-waits', callMoved('history.waits', 'true')],
-    ['tasks-summary', 'kermach.tasks.summary()'],
+    ['tasks-summary', callMoved('tasks.summary', '')],
     ['auto-summary', 'kermach.auto.summary()'],
     ['browser-views', 'kermach.browser.views()'],
   ]),

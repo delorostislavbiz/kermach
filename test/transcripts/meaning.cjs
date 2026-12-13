@@ -102,13 +102,18 @@ const markerLines = (s) =>
  *   tasks:summary (projects)   renderer/projects-page.js:712 (30 s)
  *   plugin:call credits list   plugins/credits/window.js:793 (3 s while the panel is seen, 15 s while not; added for
  *                              the S4 flakes, §7.5)
+ *   plugin:call tasks tasks:summary (projects)   the same call behind plugin:call since S5 (test/transcripts/moved.json)
  */
 const timerCall = (r) =>
   r.k === 'ipc' &&
   ((r.ch === 'plugin:call' &&
     Array.isArray(r.args) &&
     ['git status', 'limits get', 'tasks summary', 'credits list'].includes(`${r.args[0]} ${r.args[1]}`)) ||
-    (r.ch === 'tasks:summary' && r.win === 'projects'));
+    (r.ch === 'tasks:summary' && r.win === 'projects') ||
+    (r.ch === 'plugin:call' &&
+      Array.isArray(r.args) &&
+      `${r.args[0]} ${r.args[1]}` === 'tasks tasks:summary' &&
+      r.win === 'projects'));
 
 /**
  * The git a list of a project's copies runs (main/worktree.js copies: `worktree list --porcelain`, then per copy

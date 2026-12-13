@@ -697,12 +697,12 @@
   // "Tasks · N": the number is as in the row of the project window, but across all projects. The main process reads the task files, so it runs at most once per 30 s and not in a minimised window.
   $('navTasks').onclick = async () => {
     showError('');
-    const r = await t.tasks.open();
+    const r = await t.plugin.call('tasks', 'tasks:open');
     if (r && r.error) showError(r.error);
   };
   const tasks = async () => {
-    if (!t.tasks) return;
-    const s = await t.tasks.summary().catch(() => null);
+    if (!t.plugin) return;
+    const s = await t.plugin.call('tasks', 'tasks:summary').catch(() => null);
     $('navTasks').hidden = !!(s && s.off);
     if (s && !s.off && !s.error) $('navTasksN').textContent = s.n ? ' · ' + s.n : '';
     fitSoon();

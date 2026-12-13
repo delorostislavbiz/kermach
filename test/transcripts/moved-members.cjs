@@ -10,6 +10,8 @@ const MOVED_MEMBERS = {
   'apiKey.grants': "(op, arg) => window.kermach.plugin.call('credits', 'credits:grants', op, arg)",
   'dashboard.open': "() => window.kermach.plugin.call('dashboard', 'dashboard:open')",
   'history.waits': "(fresh) => window.kermach.plugin.call('history', 'history:waits', !!fresh)",
+  'tasks.summary': "() => window.kermach.plugin.call('tasks', 'tasks:summary')",
+  'tasks.open': "() => window.kermach.plugin.call('tasks', 'tasks:open')",
 };
 
 /** A page expression: the object of the moved members, by path. */
