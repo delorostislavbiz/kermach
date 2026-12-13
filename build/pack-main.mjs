@@ -21,7 +21,7 @@ export function mainEntries() {
     }
   };
   walk('main');
-  return files.sort();
+  return files.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
 const inMain = (abs) => abs.startsWith(MAIN + path.sep);
