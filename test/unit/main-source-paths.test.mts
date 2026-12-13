@@ -29,12 +29,13 @@ function sourceRequires(file: string, text = fs.readFileSync(file, 'utf8')): str
 }
 
 const files: string[] = [];
+// .js, .cjs, .mjs, and .ts: bin/src and daemon/src are TypeScript since Migration 04 S9.
 const walk = (d: string): void => {
   for (const e of fs.readdirSync(d, { withFileTypes: true })) {
     const p = path.join(d, e.name);
     if (e.isDirectory()) {
       if (!SKIP.has(e.name)) walk(p);
-    } else if (/\.(c?js|mjs)$/.test(e.name)) files.push(p);
+    } else if (/\.(c?js|mjs|ts)$/.test(e.name)) files.push(p);
   }
 };
 for (const d of DIRS) walk(path.join(ROOT, d));

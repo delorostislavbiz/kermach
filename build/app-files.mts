@@ -8,6 +8,8 @@ import path from 'node:path';
 
 export const CODE_DIRS = ['daemon', 'renderer', 'plugins', 'bin', 'fonts', 'icons'];
 export const CODE_FILES = ['LICENSE', 'THIRD-PARTY-NOTICES.txt'];
+/** Source folders inside CODE_DIRS that are not shipped: the app runs their build. */
+const SOURCE_DIRS = ['daemon/next', 'daemon/src', 'bin/src'];
 
 const require = createRequire(import.meta.url);
 
@@ -16,9 +18,13 @@ export function copyAppCode(root: string, app: string): void {
   for (const d of CODE_DIRS) {
     fs.cpSync(path.join(root, d), path.join(app, d), {
       recursive: true,
-      // daemon/next holds TypeScript sources; the app ships dist/daemon-next.cjs instead (Phase 4).
+      // daemon/next holds TypeScript sources; the app ships dist/daemon-next.cjs instead (Phase 4). daemon/src and
+      // bin/src hold the TypeScript of Migration 04 S9: the app ships their build (build/pack-scripts.mjs), and the
+      // .d.ts files beside daemon/'s built helpers are for the type check only.
       filter: (src) =>
-        path.relative(root, src).replace(/\\/g, '/') !== 'daemon/next' && !/(^|[\\/])tsconfig\.json$/.test(src),
+        !SOURCE_DIRS.includes(path.relative(root, src).replace(/\\/g, '/')) &&
+        !/(^|[\\/])tsconfig\.json$/.test(src) &&
+        !src.endsWith('.d.ts'),
     });
   }
   for (const f of CODE_FILES) fs.copyFileSync(path.join(root, f), path.join(app, f));
@@ -35,4 +41,6 @@ export function copyAppCode(root: string, app: string): void {
   if (!fs.existsSync(effect)) throw new Error('dist/effect-main.cjs is missing: run "pnpm run build:daemon" first');
   fs.copyFileSync(effect, path.join(app, 'dist', 'effect-main.cjs'));
   fs.cpSync(path.join(root, 'dist', 'main'), path.join(app, 'dist', 'main'), { recursive: true });
+  // The CLI (bin/kermach.cmd and bin/kermach run it) and its source map.
+  fs.cpSync(path.join(root, 'dist', 'bin'), path.join(app, 'dist', 'bin'), { recursive: true });
 }

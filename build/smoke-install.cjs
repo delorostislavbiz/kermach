@@ -171,6 +171,19 @@ try {
     // The bundled daemon reads these two wrappers from daemon/ beside dist/.
     'resources/app/daemon/claude-statusline.js',
     'resources/app/daemon/codex-hook.js',
+    // Run by path too: the credits tab (main/terminals.js, plugins/credits/main.js), and the files the update-stop.js
+    // of every later installer requires from the old install. The helpers are built from daemon/src (Migration 04 S9).
+    'resources/app/daemon/credits-tab.js',
+    'resources/app/daemon/protocol.js',
+    'resources/app/daemon/client.js',
+    'resources/app/daemon/platform.js',
+    'resources/app/daemon/channel-arg.js',
+    'resources/app/daemon/own-root.js',
+    'resources/app/daemon/secrets.js',
+    // The kermach command: the wrappers in bin/ (the tabs' PATH) run dist/bin/kermach.cjs.
+    'resources/app/bin/kermach.cmd',
+    'resources/app/bin/kermach',
+    'resources/app/dist/bin/kermach.cjs',
     // Main is its build (Migration 04 S4): package.json `main` is dist/main/main.js.
     'resources/app/dist/main/main.js',
     'resources/app/dist/main/main.js.map',
@@ -185,6 +198,9 @@ try {
   // The sources of main/ are not shipped: only their build. And every fixed path main uses (main/paths.js TARGETS)
   // exists in the installed layout, as the build test checks it in the staged one.
   check('the sources of main/ are not shipped', !fs.existsSync(path.join(APP, 'main')));
+  // Nor those of Migration 04 S9: bin/src and daemon/src.
+  for (const d of ['bin/src', 'daemon/src'])
+    check(`the sources of ${d}/ are not shipped`, !fs.existsSync(path.join(APP, d)));
   {
     let missing = 'paths.js not loaded';
     try {
