@@ -9,8 +9,8 @@
 // when KERMACH_DATA names the folder (tests, a start by hand) the line goes into its journal too.
 import fs from 'node:fs';
 import path from 'node:path';
-import channelArg from '../../channel-arg.js';
-import platform from '../../platform.js';
+import * as channelArg from '../../src/channel-arg.ts';
+import * as platform from '../../src/platform.ts';
 import { attempt } from './safe.ts';
 
 try {

@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import type { Deferred } from 'effect';
 import os from 'node:os';
 import path from 'node:path';
-import platform from '../../platform.js';
+import * as platform from '../../src/platform.ts';
 import { CreateRefused } from '../core/create-refusal.ts';
 import { tabEnv } from '../core/tab-env.ts';
 import { ptyArgs } from '../core/pty-args.ts';

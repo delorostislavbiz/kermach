@@ -1,11 +1,12 @@
 import { recommended } from '@effect/tsgo/oxlint-presets';
 import { defineConfig } from 'vite-plus';
 import { mainPack } from './build/pack-main.mjs';
+import { helpersFromSource, scriptPacks } from './build/pack-scripts.mjs';
 
 // Formatter and linter run on new and converted code only (plan 1.5): the legacy code is not reformatted.
 // Everything that existed before the migration is listed here; new folders are checked by default.
 const LEGACY = [
-  'bin/**',
+  // daemon/protocol.js and daemon/client.js, and the files the build writes into daemon/ (build/pack-scripts.mjs).
   'daemon/*.js',
   'main/**',
   'plugins/**',
@@ -89,8 +90,13 @@ export default defineConfig({
         onlyBundle: ['effect'],
       },
       checks: { legacyCjs: false },
+      // daemon/protocol.js requires ./platform: the bundle takes daemon/src/platform.ts, the same copy daemon/next
+      // imports (Migration 04 S9).
+      plugins: [helpersFromSource()],
     },
     // Main (Migration 04 S4, docs/main-design.md §3.2): main/**/*.js -> dist/main/, one file per source file.
     mainPack(),
+    // Migration 04 S9 (docs/main-design.md §11): the helpers and scripts of daemon/ and the CLI dist/bin/kermach.cjs.
+    ...scriptPacks(),
   ],
 });

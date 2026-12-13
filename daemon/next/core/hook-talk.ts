@@ -4,7 +4,7 @@
 // `lastReply` takes the tail of a transcript as text: the file is read by infra/TabFiles.ts (plan 03 S7.8); in
 // legacy the same function read the file itself.
 // Unit tests: test/unit/core/hook-talk.test.mts runs the same cases on this module and on the legacy text.
-import secrets from '../../secrets.js';
+import * as secrets from '../../src/secrets.ts';
 import type { HookBody } from './hook-body.ts';
 
 const { hideSecrets, hideKnown } = secrets;
