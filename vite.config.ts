@@ -56,6 +56,14 @@ export default defineConfig({
       'effecttsgo/promise-race-in-effect': 'error',
       'effecttsgo/global-date-in-effect': 'error',
     },
+    overrides: [
+      {
+        // The contract is written with effect/rpc, which is unstable at the tag by plan (docs/main-design.md §1: every
+        // module of effect/rpc is `@stability unstable`; only Rpc.make, RpcGroup and Schema are used).
+        files: ['contract/**'],
+        rules: { 'effecttsgo/unstable-api-usage': 'off' },
+      },
+    ],
   },
   // Setup and teardown of a scenario start and stop a real daemon and look for leftover processes through PowerShell.
   // On a CI runner the teardown alone took more than the default 10 s (all tests green, the run red).

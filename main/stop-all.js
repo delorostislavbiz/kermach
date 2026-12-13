@@ -92,6 +92,10 @@ async function killDaemon(log, pid, before, until) {
   if (!now.length) { log(`полная остановка: демон ${pid} не погашен — снимок процессов не снят`); return; }
   const left = sameNow(tree, now).filter((p) => !SHARED.test(p.cmd));
   const killed = [];
+  // One pid at a time on purpose, not `taskkill /T`: `left` is already the whole tree of the daemon (treeOf over the snapshot
+  // before shutdown), and each member is checked by pid and start time against a fresh snapshot (sameNow). A live /T would walk
+  // the parent links of now: it would take the shared Codex server (SHARED) and the children of a reused pid. What this misses:
+  // a process born after the first snapshot (see DAEMON_EXIT_MS). The start-time check and the kill are milliseconds apart.
   for (const p of left) { try { process.kill(p.pid); killed.push(p.pid); } catch { /* already exited */ } }
   if (!killed.length) log(`полная остановка: демона ${pid} в снимке нет тем же процессом (номер занят другим или он вышел) — не трогаю`);
   else log(`полная остановка: демон ${pid} погашен по номеру и времени запуска; из дерева (${tree.length}) погашено ${killed.length}: ${killed.join(', ')}`);

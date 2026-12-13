@@ -55,7 +55,11 @@ function list() {
 /**
  * Processes that are new since `before` and belong to this tree. Pure: the lists come from the caller.
  * @param {{pid:number,ppid:number,name:string,exe:string,cmd:string}[]} now
- * @param {number[]} before @param {{root:string,temp:string,self:number}} o
+ * @param {number[]} before @param {{root:string,temp:string,self:number,own?:string[]}} o
+ *   own: the run folders of a transcripts run (KERMACH_LEFTOVER_OWN, set by test/transcripts/session.cjs). Given, a
+ *   kermach-transcript- process counts only when it is in one of them or descends from a process of this tree, so a
+ *   live run of another worktree on the same machine is not this run's leftover. Not given (the CI steps, which have
+ *   the runner to themselves): every kermach-transcript- process counts, as before.
  */
 function leftovers(now, before, o) {
   const known = new Set(before);
@@ -66,11 +70,32 @@ function leftovers(now, before, o) {
   const norm = (s) => s.replace(/\\/g, '/').toLowerCase();
   const root = norm(o.root);
   const temp = norm(o.temp);
+  const own = o.own && o.own.length ? o.own.map((d) => norm(d).replace(/\/+$/, '')) : null;
+  const textOf = (p) => norm(`${p.exe} ${p.cmd}`);
+  const ofTree = (p) => textOf(p).includes(root);
+  /** A process of this tree up its parent chain (not the guard's own chain). */
+  const underTree = (p) => {
+    for (let q = byPid.get(p.ppid), n = 0; q && n < 64; q = byPid.get(q.ppid), n++) {
+      if (mine.has(q.pid)) return false;
+      if (ofTree(q)) return true;
+    }
+    return false;
+  };
+  const marks = own ? TEMP_MARKS.filter((m) => m !== 'kermach-transcript-') : TEMP_MARKS;
   return now.filter((p) => {
     if (known.has(p.pid) || mine.has(p.pid)) return false;
-    const text = norm(`${p.exe} ${p.cmd}`);
-    return text.includes(root) || TEMP_MARKS.some((m) => text.includes(`${temp}/${m}`));
+    const text = textOf(p);
+    if (text.includes(root) || marks.some((m) => text.includes(`${temp}/${m}`))) return true;
+    if (!own) return false;
+    return own.some((d) => text.includes(`${d}/`) || text.includes(`${d}"`) || text.endsWith(d)) || underTree(p);
   });
+}
+
+/** The run folders a transcripts run names as its own (KERMACH_LEFTOVER_OWN, path.delimiter between). */
+function ownFolders(env = process.env) {
+  return String(env.KERMACH_LEFTOVER_OWN || '')
+    .split(path.delimiter)
+    .filter(Boolean);
 }
 
 /** The folders of the golden scenarios in the temp dir (docs/answers-03-r26.md §6): a run must not leave one. */
@@ -87,7 +112,7 @@ function newFolders(now, before) {
   return now.filter((n) => !known.has(n));
 }
 
-module.exports = { leftovers, newFolders, TEMP_MARKS };
+module.exports = { leftovers, newFolders, ownFolders, TEMP_MARKS };
 
 if (require.main === module) {
   const [mode, file] = process.argv.slice(2);
@@ -104,7 +129,7 @@ if (require.main === module) {
   }
   const remembered = JSON.parse(fs.readFileSync(file, 'utf8'));
   const before = remembered.pids;
-  const o = { root: ROOT, temp: os.tmpdir(), self: process.pid };
+  const o = { root: ROOT, temp: os.tmpdir(), self: process.pid, own: ownFolders() };
   let left = leftovers(now, before, o);
   // A daemon that was asked to stop kills its process trees first and exits half a second later: a process that is
   // on its way out is not a leftover. Two more looks, 4 s apart; reported is what is alive in all three.

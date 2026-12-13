@@ -42,6 +42,51 @@ describe('leftover-guard', () => {
     ];
     expect(leftovers(now, before, o)).toEqual([]);
   });
+  describe('a transcripts run that names its own folders (o.own, KERMACH_LEFTOVER_OWN)', () => {
+    const T = 'C:\\Users\\runner\\AppData\\Local\\Temp';
+    const own = { ...o, own: [`${T}\\kermach-transcript-Mine01`] };
+    // A neighbour's live run from another worktree: its record.cjs names its own tree, its Electron children name
+    // only their kermach-transcript- folder.
+    const neighbour = [
+      p(90, 1, 'electron.exe', 'electron.exe D:\\b\\other-tree\\test\\transcripts\\record.cjs'),
+      p(
+        91,
+        90,
+        'electron.exe',
+        `electron.exe --type=renderer --user-data-dir="${T}\\kermach-transcript-Theirs\\data\\chromium"`,
+      ),
+      p(
+        92,
+        90,
+        'electron.exe',
+        `electron.exe --type=gpu-process --user-data-dir="${T}\\kermach-transcript-Theirs\\data\\chromium"`,
+      ),
+    ];
+    it("a neighbour's live run is not counted", () => {
+      expect(leftovers(neighbour, before, own)).toEqual([]);
+    });
+    it('a leftover of its own run is still caught: by its folder, and as a child of its own tree', () => {
+      const now = [
+        ...neighbour,
+        p(
+          93,
+          1,
+          'electron.exe',
+          `electron.exe --type=gpu-process --user-data-dir="${T}\\kermach-transcript-Mine01\\data\\chromium"`,
+        ),
+        p(94, 1, 'electron.exe', 'electron.exe D:\\a\\kermach\\test\\transcripts\\record.cjs'),
+        p(95, 94, 'powershell.exe', 'powershell -NoLogo'),
+      ];
+      expect(leftovers(now, before, own).map((x: any) => x.pid)).toEqual([93, 94, 95]);
+    });
+    it('the other test folders keep the rule of the whole machine', () => {
+      const now = [p(96, 1, 'cmd.exe', `cmd /c ${T}\\kermach-golden-Ab12\\fake.cmd`)];
+      expect(leftovers(now, before, own).map((x: any) => x.pid)).toEqual([96]);
+    });
+    it('without own folders (the CI steps) every kermach-transcript- process counts, as before', () => {
+      expect(leftovers(neighbour, before, o).map((x: any) => x.pid)).toEqual([91, 92]);
+    });
+  });
   it('the guard itself and the shells that started it are not leftovers', () => {
     const now = [
       p(40, 1, 'pwsh.exe', 'pwsh -File D:\\a\\kermach\\step.ps1'),
