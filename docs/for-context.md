@@ -1,6 +1,6 @@
 # The reference sources: `for-context`
 
-Five repositories to read beside this one (`docs/answers-03-r37.md` §4). They lie in `for-context`, **next to** the folder of the
+Six repositories to read beside this one (`docs/answers-03-r37.md` §4). They lie in `for-context`, **next to** the folder of the
 working copy and not inside it: inside, `pnpm`, `tsgo` and `vp` would see their files.
 
 | Folder | Repository | Branch | Read at (11.12.2026) |
@@ -10,14 +10,29 @@ working copy and not inside it: inside, `pnpm`, `tsgo` and `vp` would see their 
 | `effectcn` | https://github.com/Effect-TS/effectcn | `main` | `d5a89ca` |
 | `tsgo` | https://github.com/Effect-TS/tsgo | `main` | `99d3616e` |
 | `website` | https://github.com/Effect-TS/website | `main` | `9e7f3901` |
+| `opencode` | https://github.com/anomalyco/opencode | `dev` | `0038c6b861` (13.12.2026) |
 
-Full clones of the default branch. The five stay siblings: `docs-effect` is built from `../website` and `../effect`.
+Full clones of the default branch. The six stay siblings: `docs-effect` is built from `../website` and `../effect`.
 
 ## Where to start
 
 - `docs-effect/LLMS.md`, then `docs-effect/generated/CATALOG.md`.
 - The source and the examples: `effect/packages/effect/src`, `effect/ai-docs`.
 - For the interface (Migration 05): `effectcn`.
+
+## `opencode`: prior art for plan 04 §3.1
+
+Its Electron desktop was removed on 13.12.2026 (`3dfd0fbe39`, OpenCode moved to a native "Rune" shell): `packages/desktop`
+has 446 files at `3dfd0fbe39^` (`e63e5a4b3f`) and none at `3dfd0fbe39`. Read it at `3dfd0fbe39^`, for example
+`git -C ../for-context/opencode show 3dfd0fbe39^:packages/desktop/src/main/ipc.ts`:
+
+- `packages/desktop/src/main/ipc.ts`, `main/ipc-transport.ts`, `main/ipc-machine.ts`;
+- `packages/desktop/src/renderer/ipc-client.ts`;
+- `packages/desktop/src/preload/index.ts`;
+- `packages/desktop/src/shared/ipc-rpc/*` (`app`, `events`, `files`, `menu`, `plugins`, `storage`, `window`).
+
+What it shows for plan 04 §3.1: an `RpcGroup` per domain, ports bound to a `WebContents`, no terminal data over IPC, and one
+async bootstrap snapshot instead of `sendSync`. Reference only: nothing is copied from it.
 
 ## Rules
 
@@ -29,5 +44,5 @@ Full clones of the default branch. The five stay siblings: `docs-effect` is buil
 
 ## Updating
 
-When a task needs newer documentation, or a dependency is upgraded: `git -C ../for-context/<folder> pull --ff-only` for each of the five.
+When a task needs newer documentation, or a dependency is upgraded: `git -C ../for-context/<folder> pull --ff-only` for each of the six (`opencode` is read at its fixed commit, so its pull is not needed).
 Write the new commits into the table above and into the report.
