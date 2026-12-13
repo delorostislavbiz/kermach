@@ -11,8 +11,11 @@
 // if the daemon did not answer shutdown, within 9 s of shutdown; if it answered but did not exit, within 18.5 s (t214, t1028). Usually as soon as the daemon has exited.
 
 const { app, dialog, BrowserWindow } = require('electron');
-const { connect } = require('../daemon/client');
+const path = require('path');
+const { connect, daemonEntry } = require('../daemon/client');
+const { DATA_DIR } = require('../daemon/protocol');
 const { snapshot } = require('./proc-table');
+const { ownDaemon, readTail, lastListening } = require('./stop-fallback');
 const i18n = require('./i18n');
 
 /** The daemon's reply timeout for connect, list and shutdown. A live daemon answers in tens of ms; to shutdown, before it kills the tabs. */
@@ -99,6 +102,30 @@ async function killDaemon(log, pid, before, until) {
   for (const p of left) { try { process.kill(p.pid); killed.push(p.pid); } catch { /* already exited */ } }
   if (!killed.length) log(`полная остановка: демона ${pid} в снимке нет тем же процессом (номер занят другим или он вышел) — не трогаю`);
   else log(`полная остановка: демон ${pid} погашен по номеру и времени запуска; из дерева (${tree.length}) погашено ${killed.length}: ${killed.join(', ')}`);
+}
+
+/**
+ * D-019 (Fix 1, main/stop-fallback.ts): no client of the daemon was had. The pid of this data folder's daemon from its own
+ * journal; when that process is alive, is this app's daemon and started before its «слушаю» line, it is killed as killDaemon
+ * kills. A process snapshot is taken only when the journal's pid is alive: with no daemon there is nothing new.
+ * @param {(m: string) => void} log @returns {Promise<boolean>} whether the journal's daemon was found
+ */
+async function stopByJournal(log) {
+  const tail = readTail(path.join(DATA_DIR, 'logs', 'daemon.log'));
+  const last = lastListening(tail);
+  if (!last || !alive(last.pid)) return false;
+  const t0 = Date.now();
+  const snap = await snapshot(SNAP_MS);
+  let entry = '';
+  try { entry = daemonEntry(); } catch { /* no daemon file: nothing can be ours */ }
+  const r = ownDaemon(tail, snap, entry);
+  if (!('proc' in r)) {
+    log(`полная остановка: демон не на связи, по его журналу pid ${last.pid}, но ${r.why} — не гашу`);
+    return false;
+  }
+  log(`полная остановка: демон не на связи, по его журналу это ${last.pid} — гашу по номеру и времени запуска`);
+  await killDaemon(log, last.pid, Promise.resolve(snap), t0 + STOP_SILENT_MS);
+  return true;
 }
 
 let running = false;
@@ -236,7 +263,7 @@ async function stopAll(c) {
       }
     } else {
       stopping = true;
-      c.log('полная остановка: демона нет');
+      if (!(await stopByJournal(c.log))) c.log('полная остановка: демона нет');
     }
     app.quit();
     return true;
