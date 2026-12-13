@@ -172,7 +172,7 @@ function createHub(c) {
    * The "Roadmap" bag in the program settings: stalled cards (stalls) and card launches (runs). pluginSettingsOf, not get():
    * get() copies all the settings (the "Roadmap" bag is up to 2 MB), and here it is read on every watching round.
    */
-  const bag = c.bag || (() => { try { return require('../../main/settings').pluginSettingsOf('roadmap') || {}; } catch { return {}; } });
+  const bag = c.bag || (() => { try { return require('../../dist/main/settings').pluginSettingsOf('roadmap') || {}; } catch { return {}; } });
   const projects = c.projects || (() => projectsOf(c.dataDir));
   const log = (/** @type {string} */ m) => c.log(`события автоматизаций: ${m}`);
   const launch = c.launch || ((/** @type {string} */ id, /** @type {import('./run').Trigger} */ tr) => { const pid = spawnRun(id, tr, log); log(`${id}: прогон по событию ${tr.kind} запущен, pid ${pid}`); });
@@ -498,7 +498,7 @@ function createHub(c) {
     if (hearers.length) for (const p of projects()) {
       if (!hearers.some((i) => !i.project || same(i.project, p))) continue;
       // We do not poll a dead network project (dir-alive, t1300): a stat on it holds the main thread.
-      try { if (!require('../../main/dir-alive').ok(p) || !fs.statSync(board.root(p)).isDirectory()) continue; } catch { continue; }
+      try { if (!require('../../dist/main/dir-alive').ok(p) || !fs.statSync(board.root(p)).isDirectory()) continue; } catch { continue; }
       want.set(bagKey(p), p);
     }
     for (const [k, b] of boards) if (!want.has(k)) { b.closed = true; b.close(); boards.delete(k); errSeen.delete(k); errFired.delete(k); }
@@ -710,7 +710,7 @@ function createHub(c) {
     // We do not touch a dead network path (dir-alive, t1300): a stat on it holds the main thread.
     let ents;
     try {
-      if (!require('../../main/dir-alive').ok(s.dir)) throw new Error('папка недоступна');
+      if (!require('../../dist/main/dir-alive').ok(s.dir)) throw new Error('папка недоступна');
       ents = fs.readdirSync(s.dir, { withFileTypes: true });
     } catch (e) {
       if (!s.dead) log(`${id}: папка ${s.dir} не читается (${e instanceof Error ? e.message : e}) — жду, пока появится`);
@@ -874,7 +874,7 @@ const attached = new WeakSet();
  *   projects?: () => string[], pollMs?: number, pauseMs?: number, pluginOn?: () => boolean }} c
  */
 function attach(client, c) {
-  const on = c.pluginOn || (() => { try { return require('../../main/settings').pluginOn('automations', true); } catch { return true; } });
+  const on = c.pluginOn || (() => { try { return require('../../dist/main/settings').pluginOn('automations', true); } catch { return true; } });
   if (!hub) {
     hub = createHub({ ...c, pluginOn: on });
     const h = hub;

@@ -30,7 +30,15 @@ const APP = path.resolve(opt('app', ''));
 const rounds = Number(opt('rounds', '7'));
 const OUT = opt('out', '');
 const SAMPLE_MS = Number(process.env.PB_SAMPLE || 8000);
-if (!fs.existsSync(path.join(APP, 'main', 'main.js')) || !(rounds >= 1)) {
+// The app's entry is its package.json `main`: main/main.js up to 1.1.1, dist/main/main.js from Migration 04 S4.
+const entryOf = (dir) => {
+  try {
+    return path.join(dir, JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).main || 'main/main.js');
+  } catch {
+    return path.join(dir, 'main', 'main.js');
+  }
+};
+if (!fs.existsSync(entryOf(APP)) || !(rounds >= 1)) {
   console.error('usage: node scripts/perf-baseline.cjs --app <staged app folder> [--rounds N] [--out file]');
   process.exit(2);
 }
@@ -91,7 +99,11 @@ function processes() {
 /** The process and all its descendants. */
 function tree(all, root) {
   const out = [];
+  // Each pid once: Windows reuses pids, and a dead parent's pid can go to a child of its own child (a ring).
+  const seen = new Set();
   const take = (pid) => {
+    if (seen.has(pid)) return;
+    seen.add(pid);
     const p = all.find((x) => x.pid === pid);
     if (!p) return;
     out.push(p);

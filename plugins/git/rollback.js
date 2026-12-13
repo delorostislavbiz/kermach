@@ -7,7 +7,7 @@
 // The real index .git\index, the branch and the commits do not change: we do not use `git checkout <point> -- .`, since it writes to the real index.
 const { execFile } = require('child_process');
 // git by its full path (t1280): Windows looks for a short name in the current folder first.
-const { fullGit } = require('../../main/find-program');
+const { fullGit } = require('../../dist/main/find-program');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');

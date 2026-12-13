@@ -2,9 +2,10 @@
   "name": "kermach",
   "version": "1.2.0",
   "private": true,
-  "main": "main/main.js",
+  "main": "dist/main/main.js",
   "scripts": {
-    "start": "electron .",
+    "start": "vp pack && electron .",
+    "build": "vp pack",
     "typecheck": "node scripts/typecheck.cjs",
     "verify:layout": "node scripts/verify-layout.cjs",
     "verify:pty": "node scripts/verify-pty.cjs",

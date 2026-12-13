@@ -12,6 +12,7 @@ const legacyStorage = require('./legacy-storage');
 const fs = require('fs');
 const crypto = require('crypto');
 const path = require('path');
+const { TARGETS } = require('./paths');
 const windowState = require('./window-state');
 const settings = require('./settings');
 const windowButtons = require('./window-buttons');
@@ -109,7 +110,7 @@ function open(c, p, opt = {}) {
     title: `${p.name} — Kermach`,
     ...(fs.existsSync(icon) ? { icon } : {}),
     // webviewTag is for site tabs. The page does not choose the guest's settings: plugins\browser\main.js overwrites them.
-    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, webviewTag: true },
+    webPreferences: { preload: TARGETS.preload, contextIsolation: true, sandbox: true, webviewTag: true },
   });
   // The "Sklo" (glass) theme is translucency, macOS only (main\settings.js dress, t506).
   settings.dress(win);

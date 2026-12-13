@@ -7,8 +7,8 @@ const path = require('path');
 const fs = require('fs');
 const { Worker } = require('worker_threads');
 const tree = require('./tree');
-const osRules = require('../../main/os-rules');
-const { STOP_MS, watchKids, hold, diskThread, diskEnding, diskStuck, diskThreads, diskRead, diskTurn } = require('../../main/exec-worker');
+const osRules = require('../../dist/main/os-rules');
+const { STOP_MS, watchKids, hold, diskThread, diskEnding, diskStuck, diskThreads, diskRead, diskTurn } = require('../../dist/main/exec-worker');
 
 const MAC = process.platform === 'darwin';
 /**

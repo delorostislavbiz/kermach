@@ -31,7 +31,7 @@ const NODE = execFileSync('where.exe', ['node'], { encoding: 'utf8' }).split(/\r
 const seed = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'dev-data', 'projects.json'), 'utf8'));
 fs.writeFileSync(path.join(DATA, 'projects.json'), JSON.stringify(seed, null, 2));
 
-const projectsWindow = require(path.join(ROOT, 'main', 'projects-window.js'));
+const projectsWindow = require(path.join(require(path.join(__dirname, '..', '..', '..', 'app-entry.cjs')).appEntry(ROOT).mainDir, 'projects-window.js'));
 const { ensureDaemon } = require(path.join(SRC ? path.join(ROOT, 'daemon') : path.join(OUT, 'daemon'), 'client.js'));
 const { app } = electron;
 app.setPath('userData', path.join(DATA, 'chromium'));

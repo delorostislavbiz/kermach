@@ -1,0 +1,82 @@
+// @ts-check
+// The app's own paths (Migration 04 S4, docs/main-design.md §3.6). Main runs from dist/main/ (one built file per file
+// of main/), one folder deeper than the sources, so a path made from `__dirname` and '..' would point into dist/.
+// Every path into the app is made here, from one root found once and checked.
+// A test may still load a source file of main/ (main/paths.js): the root is then one folder up instead of two.
+const fs = require('fs');
+const path = require('path');
+
+/** The folder of main's own files: dist/main in the app, main/ for a test that loads a source file. */
+const MAIN_DIR = __dirname;
+const BUILT = path.basename(path.dirname(MAIN_DIR)) === 'dist';
+/** The app root: the folder with package.json, renderer/, plugins/, daemon/, icons/ (resources\app when installed). */
+const APP_ROOT = BUILT ? path.join(MAIN_DIR, '..', '..') : path.join(MAIN_DIR, '..');
+if (!fs.existsSync(path.join(APP_ROOT, 'package.json'))) {
+  throw new Error(`Kermach: no package.json in the app root ${APP_ROOT} (found from ${MAIN_DIR})`);
+}
+
+/** A path under the app root. @param {...string} parts */
+const appPath = (...parts) => path.join(APP_ROOT, ...parts);
+/** A path beside main's own files. @param {...string} parts */
+const mainPath = (...parts) => path.join(MAIN_DIR, ...parts);
+
+/** Every fixed path main uses, by its user. The build test and the install smoke check that each one exists. */
+const TARGETS = {
+  /** app-scheme.js: the root served by kermach-app:// */
+  appRoot: APP_ROOT,
+  /** sender.js: the pages a sender must come from (the sender check) */
+  renderer: appPath('renderer'),
+  /** projects-window.js: the Projects window */
+  projectsPage: appPath('renderer', 'projects.html'),
+  /** dashboard-window.js: the Dashboard plugin's folder */
+  dashboard: appPath('plugins', 'dashboard'),
+  /** plugins.js: the built-in plugins */
+  plugins: appPath('plugins'),
+  /** notify.js, tray.js, win-icon.js */
+  icons: appPath('icons'),
+  /** terminals.js: the credits tab is run by node from daemon/ */
+  creditsTab: appPath('daemon', 'credits-tab.js'),
+  /** project-window.js, projects-window.js: the shared preload, built beside main */
+  preload: mainPath('preload.cjs'),
+  /** legacy-storage.js: the hidden file:// page of the localStorage move, copied beside main by the build */
+  legacyStoragePage: mainPath('legacy-storage.html'),
+  /** hang-watch.js: the watch thread loads it by this path */
+  diagCpu: mainPath('diag-cpu.js'),
+};
+
+/**
+ * In a working tree (the sources of main/ beside dist/): why dist/main/ is not the build of main/, or '' when it is.
+ * The installed app has no main/ folder, so there it is always ''. A source file newer than its built file, or one
+ * without a built file, means the app would run old code.
+ * @param {string} [root]
+ * @returns {string}
+ */
+function staleBuild(root = APP_ROOT) {
+  const src = path.join(root, 'main');
+  const out = path.join(root, 'dist', 'main');
+  if (!fs.existsSync(src)) return '';
+  if (!fs.existsSync(path.join(out, 'main.js'))) return `dist/main/main.js is missing: run "pnpm run build:daemon"`;
+  /** @type {string[]} */
+  const stack = [''];
+  while (stack.length) {
+    const rel = /** @type {string} */ (stack.pop());
+    for (const e of fs.readdirSync(path.join(src, rel), { withFileTypes: true })) {
+      const r = path.join(rel, e.name);
+      if (e.isDirectory()) {
+        stack.push(r);
+        continue;
+      }
+      if (!/\.(c?js|html)$/.test(e.name)) continue;
+      let built = 0;
+      try {
+        built = fs.statSync(path.join(out, r)).mtimeMs;
+      } catch {}
+      if (built < fs.statSync(path.join(src, r)).mtimeMs) {
+        return `dist/main is older than main/${r.split(path.sep).join('/')}: run "pnpm run build:daemon"`;
+      }
+    }
+  }
+  return '';
+}
+
+module.exports = { APP_ROOT, MAIN_DIR, appPath, mainPath, TARGETS, staleBuild };

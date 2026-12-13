@@ -15,11 +15,19 @@
 // The daemon gets shutdown, like "Stop all" (stop-all.js): it finishes writing sessions.json and ends the tab trees; when the new
 // version starts the tabs come back, Claude with --resume. If it has not exited in 17 s, its tree is killed. Only processes whose
 // exe lies in the install folder are killed: another install may run a Kermach.exe of the same name.
+// D-023: never by a bare pid. Each kill is preceded by a fresh process list, and a process is killed only while it is still
+// the one that was found: the same pid, the same start time and the same exe. Windows soon gives the pid of an exited process
+// to a new one, and a kill by that pid (with /T, its whole tree) would end a stranger's program.
 // The log is update.log in the data folder: it shows what was found, which warning was shown and how it ended.
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
+
+// By full path (t802, D-023): the PATH of the installer or of an old program may be trimmed or hold a file of the same name.
+const SYSTEM32 = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
+const POWERSHELL = path.join(SYSTEM32, 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+const TASKKILL = path.join(SYSTEM32, 'taskkill.exe');
 
 const [mode, instArg, answer] = process.argv.slice(2);
 const INST = path.resolve(instArg || path.dirname(process.execPath));
@@ -35,20 +43,37 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * Processes whose exe is inside the install folder, except this one. The path is compared without regard to case.
- * @returns {{ pid: number, ppid: number, exe: string, cmd: string }[] | null} null — the list could not be read (an error or a PowerShell limit)
+ * The start time is Unix ms (NaN when Windows does not give it: such a process never matches and is never killed).
+ * @returns {{ pid: number, ppid: number, started: number, exe: string, cmd: string }[] | null} null — the list could not be read (an error or a PowerShell limit)
  */
 function mine() {
-  const ps = `Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath } | ForEach-Object { "$($_.ProcessId)\`t$($_.ParentProcessId)\`t$($_.ExecutablePath)\`t$($_.CommandLine)" }`;
+  const ps = `Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath } | ForEach-Object { $t = if ($_.CreationDate) { [DateTimeOffset]::new($_.CreationDate).ToUnixTimeMilliseconds() } else { '-' }; "$($_.ProcessId)\`t$($_.ParentProcessId)\`t$t\`t$($_.ExecutablePath)\`t$($_.CommandLine)" }`;
   let out = '';
   try {
-    out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `[Console]::OutputEncoding=[Text.Encoding]::UTF8; ${ps}`], { encoding: 'utf8', windowsHide: true, timeout: 30000 });
+    out = execFileSync(POWERSHELL, ['-NoProfile', '-NonInteractive', '-Command', `[Console]::OutputEncoding=[Text.Encoding]::UTF8; ${ps}`], { encoding: 'utf8', windowsHide: true, timeout: 30000 });
   } catch (e) { log(`список процессов не получен: ${e.message}`); return null; }
   const prefix = INST.toLowerCase().replace(/\\+$/, '') + '\\';
-  return out.split(/\r?\n/).map((l) => l.split('\t')).filter((a) => a.length >= 3 && a[2].toLowerCase().startsWith(prefix))
-    .map((a) => ({ pid: Number(a[0]), ppid: Number(a[1]), exe: a[2], cmd: a.slice(3).join('\t') })).filter((p) => p.pid !== process.pid);
+  return out.split(/\r?\n/).map((l) => l.split('\t')).filter((a) => a.length >= 4 && a[3].toLowerCase().startsWith(prefix))
+    .map((a) => ({ pid: Number(a[0]), ppid: Number(a[1]), started: Number(a[2]), exe: a[3], cmd: a.slice(4).join('\t') })).filter((p) => p.pid !== process.pid);
 }
-const kill = (pid, tree) => spawnSync('taskkill', [...(tree ? ['/T'] : []), '/F', '/PID', String(pid)], { stdio: 'ignore', windowsHide: true }).status === 0;
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+/** The same process: pid, start time and exe. */
+const same = (a, b) => a.pid === b.pid && a.started === b.started && !Number.isNaN(a.started) && a.exe.toLowerCase() === b.exe.toLowerCase();
+/**
+ * Kills each process of the list that is still the one that was found (D-023): a fresh list is taken right before, and only a
+ * process with the same pid, start time and exe is killed. With tree, by /T: its tree as Windows sees it now.
+ * @param {{ pid: number, started: number, exe: string }[]} list @param {boolean} tree
+ * @returns {string[]} for each process of the list: «да», «нет» (taskkill failed), «уже нет», or why it was not killed
+ */
+function kill(list, tree) {
+  if (!list.length) return [];
+  const now = mine();
+  return list.map((p) => {
+    if (!now) return 'не гашу: список процессов не прочитался';
+    if (!now.some((q) => same(p, q))) return alive(p.pid) ? 'не гашу: под этим номером уже другой процесс' : 'уже нет';
+    return spawnSync(TASKKILL, [...(tree ? ['/T'] : []), '/F', '/PID', String(p.pid)], { stdio: 'ignore', windowsHide: true }).status === 0 ? 'да' : 'нет';
+  });
+}
 
 /** Connects to the daemon without starting it. No daemon, or the contract does not match: null. */
 async function daemon() {
@@ -137,7 +162,8 @@ if (mode === 'ready') {
   const dpid = d ? d.daemonPid : 0;
   const ours = !!dpid && procs.some((p) => p.pid === dpid);
   if (d && !ours) log(`демон ${dpid} на канале — не из этой папки установки, его не трогаю`);
-  for (const p of procs) if (p.pid !== dpid && kind(p) !== 'демон' && kind(p) !== 'консоль вкладки') log(`гашу ${kind(p)} ${p.pid}: ${kill(p.pid, false) ? 'да' : 'уже нет'}`);
+  const program = procs.filter((p) => p.pid !== dpid && kind(p) !== 'демон' && kind(p) !== 'консоль вкладки');
+  kill(program, false).forEach((r, i) => log(`гашу ${kind(program[i])} ${program[i].pid}: ${r}`));
 
   // 2. The daemon: shutdown, like "Stop all".
   if (d && ours) {
@@ -150,7 +176,8 @@ if (mode === 'ready') {
     try { d.close(); } catch { /* the channel is already closed */ }
     const t1 = Date.now();
     while (alive(dpid) && Date.now() - t1 < 17000) await sleep(200);
-    if (alive(dpid)) log(`демон ${dpid} не вышел за 17 с — гашу деревом: ${kill(dpid, true) ? 'да' : 'нет'}`);
+    // The record of the first list: after 17 s the pid may already be another process's.
+    if (alive(dpid)) log(`демон ${dpid} не вышел за 17 с — гашу деревом: ${kill(procs.filter((p) => p.pid === dpid), true)[0]}`);
     else log(`демон ${dpid} вышел за ${Date.now() - t1} мс`);
   } else if (d) d.close();
 
@@ -158,7 +185,8 @@ if (mode === 'ready') {
   let rest = mine();
   for (const t2 = Date.now(); rest && rest.length && Date.now() - t2 < 5000; rest = mine()) await sleep(500);
   if (!rest) { log('остановка: НЕ ВСЁ — список процессов не прочитался, не знаю, что осталось'); process.exit(1); }
-  for (const p of rest) log(`остался ${kind(p)} ${p.pid} — гашу деревом: ${kill(p.pid, true) ? 'да' : 'нет'}`);
+  const left = rest;
+  kill(left, true).forEach((r, i) => log(`остался ${kind(left[i])} ${left[i].pid} — гашу деревом: ${r}`));
   if (rest.length) { await sleep(1000); rest = mine(); }
   if (!rest) { log('остановка: НЕ ВСЁ — список процессов не прочитался после гашения'); process.exit(1); }
   log(`остановка: ${rest.length ? `НЕ ВСЁ — живы ${rest.map((p) => p.pid).join(', ')}` : 'из папки установки ничего не работает'}, ${Date.now() - t0} мс`);

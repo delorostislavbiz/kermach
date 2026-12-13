@@ -6,10 +6,10 @@
 const { ipcMain, dialog, BrowserWindow } = require('electron');
 const fs = require('fs');
 const path = require('path');
-const sender = require('../../main/sender');
+const sender = require('../../dist/main/sender');
 /** t1811: the error text in the program language; without the main process, Russian. */
-const tr = (/** @type {string} */ k, /** @type {string} */ ru, /** @type {any} */ v) => { try { return require('../../main/i18n').t(k, ru, v); } catch { return ru.replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? String(v[n]) : m)); } };
-const settings = require('../../main/settings');
+const tr = (/** @type {string} */ k, /** @type {string} */ ru, /** @type {any} */ v) => { try { return require('../../dist/main/i18n').t(k, ru, v); } catch { return ru.replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? String(v[n]) : m)); } };
+const settings = require('../../dist/main/settings');
 const { parseTarget } = require('./paths');
 
 /** @typedef {{ dataDir: string, log: (m: string) => void }} Ctx */

@@ -13,6 +13,8 @@ const shotLib = require(path.join(__dirname, '..', '_lib', 'shot.js'));
 const { execFileSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..', '..', '..', '..');
+// The tree's entry and main's modules (Migration 04 S4): dist/main/, the build of main/.
+const APP = require(path.join(__dirname, '..', '..', '..', 'app-entry.cjs')).appEntry(ROOT);
 const DATA = process.env.T1315_DATA || path.join(__dirname, 'data', Date.now().toString(36));
 const TMP = path.join(DATA, 'tmp');
 const BIN = path.join(DATA, 'bin');
@@ -80,7 +82,7 @@ fs.writeFileSync(UCL, '# для всех\n');
 fs.writeFileSync(PCL, ['# проект', ...Array.from({ length: 80 }, (_, i) => `строка ${i + 1}`)].join('\n') + '\n');
 fs.writeFileSync(LINESF, 'строка\n');
 
-const projects = require(path.join(ROOT, 'main', 'projects.js'));
+const projects = require(path.join(APP.mainDir, 'projects.js'));
 const proj = { id: projects.projectId(PROJ), name: 'prompts', path: projects.normPath(PROJ), color: '#62B0FA', icon: 'book', group: null };
 const seed = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'dev-data', 'projects.json'), 'utf8'));
 seed.projects.push(proj);
@@ -219,4 +221,4 @@ async function finish() {
 
 setTimeout(() => { ok(false, 'проверка не уложилась в 150 с'); finish(); }, 150000);
 app.whenReady().then(() => run().catch((e) => ok(false, `сбой проверки: ${e.stack || e}`)).finally(finish));
-require(path.join(ROOT, 'main', 'main.js'));
+require(APP.entry);

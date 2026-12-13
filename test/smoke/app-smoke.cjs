@@ -173,4 +173,5 @@ app.whenReady().then(async () => {
 });
 
 process.argv.push('--project', process.env.SMOKE_PROJECT);
-require(path.join(ROOT, 'main', 'main.js'));
+// The tree's own entry: dist/main/main.js, the build of main/ (test/app-entry.cjs).
+require(require('../app-entry.cjs').appEntry(ROOT).entry);

@@ -8,6 +8,7 @@
 const { BrowserWindow, ipcMain } = require('electron');
 const fs = require('fs');
 const path = require('path');
+const { TARGETS } = require('./paths');
 const sender = require('./sender');
 
 /** @type {{ dataDir: string, log: (m: string) => void } | null} */
@@ -44,7 +45,7 @@ function snapshot() {
           .then((s) => finish(JSON.parse(s) || {}, ''), (err) => finish(null, String(err)));
       });
       w.webContents.once('did-fail-load', (_e, code, desc) => finish(null, `загрузка: ${code} ${desc}`));
-      w.loadFile(path.join(__dirname, 'legacy-storage.html'));
+      w.loadFile(TARGETS.legacyStoragePage);
     } catch (err) { finish(null, String(err)); }
   });
 }

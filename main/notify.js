@@ -15,6 +15,7 @@
 // And only by the key's owner (whoOwns, t1857): a built probe from Mac\ or spikes\ does not overwrite the working copy's key and shows no notifications.
 
 const path = require('path');
+const { TARGETS } = require('./paths');
 const i18n = require('./i18n');
 const toastReg = require('./toast-reg');
 /** A program variable: KERMACH_<name>, if absent TERMINALUS_<name> as before t1307 (platform.envOf). @param {string} n */
@@ -61,7 +62,7 @@ function register({ log, owns = whoOwns }) {
       owner = r.owner;
       if (!r.owner) { log(`уведомления: ID ${id}, ключ и CLSID не трогаю — ${r.why}; уведомления этой копии не показываются`); return; }
       try { app.setToastActivatorCLSID(TOAST_CLSID); } catch (e) { log(`уведомления: CLSID не задан: ${e instanceof Error ? e.message : e}`); }
-      const icon = path.join(__dirname, '..', 'icons', 'tray@2x.png');
+      const icon = path.join(TARGETS.icons, 'tray@2x.png');
       const why = await toastReg.add(id, { DisplayName: app.getName(), IconUri: icon, CustomActivator: TOAST_CLSID })
         .catch((e) => `сбой: ${e instanceof Error ? e.message : e}`);
       log(`уведомления: ID ${id}, владелец ключа — ${r.why}; ключ ${toastReg.keyOf(id)} ${why ? `не записан: ${why}` : 'записан'}`);

@@ -171,13 +171,32 @@ try {
     // The bundled daemon reads these two wrappers from daemon/ beside dist/.
     'resources/app/daemon/claude-statusline.js',
     'resources/app/daemon/codex-hook.js',
-    'resources/app/main/main.js',
+    // Main is its build (Migration 04 S4): package.json `main` is dist/main/main.js.
+    'resources/app/dist/main/main.js',
+    'resources/app/dist/main/main.js.map',
     'resources/app/node_modules/node-pty/prebuilds/win32-x64/conpty.node',
     'resources/app/node_modules/@xterm/headless/package.json',
   ])
     check(`installed: ${f}`, fs.existsSync(path.join(INST, f)));
   const freshFiles = fs.readdirSync(INST).sort().join(', ');
   check('default Electron app is not shipped', !fs.existsSync(path.join(INST, 'resources', 'default_app.asar')));
+  // The sources of main/ are not shipped: only their build. And every fixed path main uses (main/paths.js TARGETS)
+  // exists in the installed layout, as the build test checks it in the staged one.
+  check('the sources of main/ are not shipped', !fs.existsSync(path.join(APP, 'main')));
+  {
+    let missing = 'paths.js not loaded';
+    try {
+      const { TARGETS, APP_ROOT } = require(path.join(APP, 'dist', 'main', 'paths.js'));
+      missing = Object.entries(TARGETS)
+        .filter(([, p]) => !fs.existsSync(p))
+        .map(([k]) => k)
+        .join(', ');
+      if (path.resolve(APP_ROOT) !== path.resolve(APP)) missing = `app root ${APP_ROOT}`;
+    } catch (e) {
+      missing = String(e.message);
+    }
+    check("main's paths exist in the installed app", missing === '', missing);
+  }
   const pkg = fs.existsSync(path.join(APP, 'package.json'))
     ? JSON.parse(fs.readFileSync(path.join(APP, 'package.json'), 'utf8'))
     : {};
@@ -189,6 +208,7 @@ try {
 
   // 2. Identity: three sources of the notification ID must agree (docs/channel-next.md).
   check('package.json productName', pkg.productName === ID.product, String(pkg.productName));
+  check('package.json main is the build', pkg.main === 'dist/main/main.js', String(pkg.main));
   const product = ps(`(Get-Item '${q(EXE)}').VersionInfo.ProductName`);
   check('exe ProductName', product === ID.product, product);
   const aumid = lnkAumid(startMenu, LNK);

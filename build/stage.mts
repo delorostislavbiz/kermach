@@ -13,6 +13,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { copyAppCode } from './app-files.mts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'out');
@@ -42,9 +43,7 @@ const DISPLAY = STABLE ? 'Kermach' : 'Kermach Next'; // shortcuts and the "Apps"
 const AUMID = `electron.app.${PRODUCT}`; // what Electron derives from ProductName; the shortcut gets the same
 const SETUP = path.resolve(arg('--out', path.join(OUT, `${PRODUCT}-Setup.exe`)));
 
-// Program code that goes into resources\app. Not staged: docs/, test/, build/, scripts/, dev configs, .git*.
-const CODE_DIRS = ['main', 'daemon', 'renderer', 'plugins', 'bin', 'fonts', 'icons'];
-const CODE_FILES = ['LICENSE', 'THIRD-PARTY-NOTICES.txt'];
+// The program code that goes into resources\app is listed in build/app-files.mts.
 
 const PINNED = {
   rcedit: {
@@ -121,20 +120,8 @@ function stageElectron(version: string): void {
 }
 
 function stageApp(version: string): void {
-  for (const d of CODE_DIRS) {
-    fs.cpSync(path.join(ROOT, d), path.join(APP, d), {
-      recursive: true,
-      // daemon/next holds TypeScript sources; the app ships dist/daemon-next.cjs instead (Phase 4).
-      filter: (src) =>
-        path.relative(ROOT, src).replace(/\\/g, '/') !== 'daemon/next' && !/(^|[\\/])tsconfig\.json$/.test(src),
-    });
-  }
-  for (const f of CODE_FILES) fs.copyFileSync(path.join(ROOT, f), path.join(APP, f));
-  const next = path.join(ROOT, 'dist', 'daemon-next.cjs');
-  // The bundle is the only daemon of the app (docs/adr/0005): a missing one is an error, not a skip.
-  if (!fs.existsSync(next)) throw new Error('dist/daemon-next.cjs is missing: run "pnpm run build:daemon" first');
-  fs.mkdirSync(path.join(APP, 'dist'), { recursive: true });
-  fs.copyFileSync(next, path.join(APP, 'dist', 'daemon-next.cjs'));
+  // The code, the daemon bundle and main's build (build/app-files.mts).
+  copyAppCode(ROOT, APP);
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   const staged = { ...pkg, version, productName: PRODUCT, channel: 'next' };
   // No field is the stable app (daemon/platform.js channelOf).

@@ -9,16 +9,16 @@ const { BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { fileURLToPath } = require('url');
-const settings = require('../../main/settings');
-const sender = require('../../main/sender');
-const i18n = require('../../main/i18n');
-const winIcon = require('../../main/win-icon');
+const settings = require('../../dist/main/settings');
+const sender = require('../../dist/main/sender');
+const i18n = require('../../dist/main/i18n');
+const winIcon = require('../../dist/main/win-icon');
 const store = require('./store');
 const openRules = require('./open');
 const when = require('./when');
 const filter = require('./filter');
-const notify = require('../../main/notify');
-const alive = require('../../main/dir-alive');
+const notify = require('../../dist/main/notify');
+const alive = require('../../dist/main/dir-alive');
 
 const PAGE = path.join(__dirname, 'window.html');
 const PRELOAD = path.join(__dirname, 'preload.cjs');
@@ -328,7 +328,7 @@ async function agentTabsCheck() {
   const all = agentTabsRead();
   const keys = Object.keys(all);
   if (!keys.length) { agentLive.clear(); agentSig = ''; return ''; }
-  const terms = require('../../main/terminals');
+  const terms = require('../../dist/main/terminals');
   let changed = false;
   for (const pid of new Set(keys.map((k) => all[k].pid))) {
     const r = await terms.projectTabs(pid).catch((/** @type {any} */ e) => ({ error: String(e) }));
@@ -356,7 +356,7 @@ let agentSig = '';
 
 /** Enabled and found agents for the menu; Claude is first, and it is the default. */
 async function agentsReady() {
-  const list = await require('../../main/agents').listAsync();
+  const list = await require('../../dist/main/agents').listAsync();
   return list.filter((a) => a.found && a.enabled).map((a) => ({ id: a.id, title: a.title }));
 }
 
@@ -382,14 +382,14 @@ function solveText(name, t) {
 
 /** A Kermach project by folder with the window number (projects.json, without writing "last opened"). @param {string} dir */
 function projectFull(dir) {
-  const projects = require('../../main/projects');
+  const projects = require('../../dist/main/projects');
   return projects.findByPath(projects.load(/** @type {Ctx} */ (ctx).dataDir, { log }), dir) || null;
 }
 /** The project window: open or bring to the front, like a jump from the "Dashboard". @param {any} p */
 function windowOf(p) {
   /** @type {any} */
   const cc = ctx;
-  if (typeof cc.openProject === 'function') cc.openProject(p); else require('../../main/project-window').open(cc, p);
+  if (typeof cc.openProject === 'function') cc.openProject(p); else require('../../dist/main/project-window').open(cc, p);
 }
 
 /**
@@ -407,20 +407,20 @@ async function solve(dir, id, agentId) {
   if (solving.has(key)) return fail('busy', '{id}: вкладка для этого дела уже открывается', { id });
   solving.add(key);
   try {
-    const a = (await require('../../main/agents').listAsync()).find((x) => x.id === agentId);
+    const a = (await require('../../dist/main/agents').listAsync()).find((x) => x.id === agentId);
     if (!a) return fail('noAgent', 'Агента {a} нет в программе', { a: agentId });
     if (!a.found) return fail('notFound', '{a} не установлен на этом компьютере', { a: a.title });
     if (!a.enabled) return fail('off', '{a} выключен: включите его в «Настройках» → «Агенты»', { a: a.title });
     const p = projectFull(dir);
     if (!p) return fail('noKermach', 'Этого проекта нет в списке программы');
-    const terms = require('../../main/terminals');
+    const terms = require('../../dist/main/terminals');
     const ping = await terms.projectTabs(p.id).catch((/** @type {any} */ e) => ({ error: String(e) }));
     if (!ping || 'error' in ping) return fail('daemon', 'Терминалы не отвечают: {e}. Вкладка не открыта', { e: ping ? ping.error : '' });
     windowOf(p);
     const r = await terms.openAgentTask(p, a.id, solveText(p.name, t));
     if (!r || 'error' in r) { log(`${id}: вкладка ${a.id} в ${p.path} не открыта — ${r ? r.error : 'нет ответа'}`); return fail('failed', 'Вкладка агента не открылась: {e}', { e: r ? r.error : '' }); }
     const sid = String(r.session.sid);
-    require('../../main/project-window').showTab(p.id, sid);
+    require('../../dist/main/project-window').showTab(p.id, sid);
     const all = agentTabsRead();
     all[key] = { project: dir, id, pid: p.id, sid, agent: a.id, conv: String(r.session.claudeSessionId || r.session.codexSessionId || ''), at: new Date().toISOString() };
     agentTabsWrite(all);
@@ -439,7 +439,7 @@ async function agentGo(dir, id) {
   const p = projectFull(dir);
   if (!p) return gone;
   windowOf(p);
-  require('../../main/project-window').showTab(p.id, rec.sid);
+  require('../../dist/main/project-window').showTab(p.id, rec.sid);
   return { ok: true };
 }
 

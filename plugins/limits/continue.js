@@ -14,7 +14,7 @@
 // T1729_LIMIT_LINE substitutes only condition 1 for the real run t1729, since a limit cannot be triggered on purpose. It is read on every pass.
 const fs = require('fs');
 const path = require('path');
-const i18n = (() => { try { return require('../../main/i18n'); } catch { return null; } })();
+const i18n = (() => { try { return require('../../dist/main/i18n'); } catch { return null; } })();
 
 const STEP_MS = 10000;
 const AFTER_RESET_MS = 15000;
@@ -329,7 +329,7 @@ function make(ctx, opts = {}) {
    */
   const savedSids = () => {
     try {
-      const tabsFile = require('../../main/tabs');
+      const tabsFile = require('../../dist/main/tabs');
       return new Set(tabsFile.load(limitsDir, projectId, ctx.log).tabs.map((/** @type {any} */ t) => String(t.sid)));
     } catch { return null; }
   };

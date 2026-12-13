@@ -6,12 +6,13 @@
 const { protocol, net } = require('electron');
 const fs = require('fs');
 const path = require('path');
+const { TARGETS } = require('./paths');
 const { pathToFileURL } = require('url');
 
 const SCHEME = 'kermach-app';
 /** The start of the address: the whole project window is one origin, otherwise 'self' in the CSP would not let plugin code in. */
 const ORIGIN = `${SCHEME}://app`;
-const SRC = path.join(__dirname, '..');
+const SRC = TARGETS.appRoot;
 /** The name of an own plugin's folder, as PLUGIN_ID in plugins.js. */
 const ID_RE = /^[\w.-]{1,64}$/;
 

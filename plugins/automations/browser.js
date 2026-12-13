@@ -245,7 +245,7 @@ async function login(o) {
     lockDown(ses);
     const title = o.project ? `Вход на сайты — ${path.basename(o.project)}` : 'Вход на сайты — Автоматизации';
     // Its own icon and its own taskbar button (t2116): the sign-in window is not a program window and is easy to mistake for one.
-    const winIcon = require('../../main/win-icon');
+    const winIcon = require('../../dist/main/win-icon');
     const w = new BrowserWindow({ show: false, width: 1200, height: 860, title, autoHideMenuBar: true, ...winIcon.option('login'), webPreferences: { partition: part, sandbox: true, contextIsolation: true, nodeIntegration: false } });
     winIcon.dress(w, 'login');
     guard(w);

@@ -8,11 +8,12 @@
 
 const fs = require('fs');
 const path = require('path');
+const { TARGETS } = require('./paths');
 
 /** @typedef {'dashboard' | 'tasks' | 'automations' | 'login'} WinName */
 
 /** @param {WinName} name */
-const file = (name) => path.join(__dirname, '..', 'icons', `win-${name}.ico`);
+const file = (name) => path.join(TARGETS.icons, `win-${name}.ico`);
 
 /**
  * The icon field for new BrowserWindow: the icon is there from the first frame. No file, or not Windows, gives empty.

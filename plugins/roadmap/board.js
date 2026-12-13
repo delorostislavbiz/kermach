@@ -7,7 +7,7 @@
 const fs = require('fs');
 const path = require('path');
 // Whether the folder is alive, without freezing windows on a dead network path (t1300); outside the program, existsSync.
-const alive = (() => { try { return require('../../main/dir-alive'); } catch { return { ok: (/** @type {string} */ p) => fs.existsSync(p) }; } })();
+const alive = (() => { try { return require('../../dist/main/dir-alive'); } catch { return { ok: (/** @type {string} */ p) => fs.existsSync(p) }; } })();
 
 const DIR = path.join('.kermach', 'roadmap');
 /** If larger, the file is not read: "too large". */
