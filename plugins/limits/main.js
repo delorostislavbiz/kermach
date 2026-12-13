@@ -6,11 +6,11 @@
 // What to show and what to treat as old is decided by the window row (window.js next to it): here the data is as it is.
 const fs = require('fs');
 const path = require('path');
-const claudeLimits = require('../../main/claude-limits');
-const codexLimits = require('../../main/codex-limits');
-const agentLimits = require('../../main/agent-limits');
+const claudeLimits = require('../../dist/main/claude-limits');
+const codexLimits = require('../../dist/main/codex-limits');
+const agentLimits = require('../../dist/main/agent-limits');
 /** The "API credits" key (t1358, main\api-key.js); under a check without the core there is no key. */
-const apiKey = (() => { try { return require('../../main/api-key'); } catch { return null; } })();
+const apiKey = (() => { try { return require('../../dist/main/api-key'); } catch { return null; } })();
 const creditsKey = () => { try { return !!(apiKey && apiKey.info().has); } catch { return false; } };
 
 /** @param {any} w */

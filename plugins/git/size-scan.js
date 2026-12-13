@@ -60,7 +60,7 @@ function scanThread(root, o = {}) {
     // The thread reads the disk, so record it like the walk threads of "Files" (exec-worker.js). If it did not answer within SCAN_MS, mark it stuck:
     // the app exit does not wait for it (diskSettle), and the enabling gets a refusal.
     let stuck = () => {};
-    try { stuck = require('../../main/exec-worker').diskThread(w, root); } catch { /* bare node, does not matter */ }
+    try { stuck = require('../../dist/main/exec-worker').diskThread(w, root); } catch { /* bare node, does not matter */ }
     const t = setTimeout(() => { stuck(); reject(new Error('папка не отвечает')); w.terminate(); }, SCAN_MS);
     w.once('message', (r) => { clearTimeout(t); resolve(r); w.terminate(); });
     w.once('error', (e) => { clearTimeout(t); reject(e); });

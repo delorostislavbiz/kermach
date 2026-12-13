@@ -6,7 +6,7 @@
 // held it for up to 1.5 s, freezing all windows. stop() ends the thread.
 // t1168: numstat gives "+N -M" per file for the tree; diff gives one file's changes for the "Changes" tab; log and commit give the latest commits.
 const { cut, readStatus, readNumstat, diffFile, readLog, commitFiles } = require('./status');
-const { execWorker } = require('../../main/exec-worker');
+const { execWorker } = require('../../dist/main/exec-worker');
 // t1170: restore points in the panel and rollback to a point (section (b), stage 6). The point number from the window is looked up in our own list, so a foreign commit is not accepted.
 const points = require('./points');
 const rollback = require('./rollback');

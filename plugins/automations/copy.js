@@ -5,8 +5,8 @@
 // Each run gets a copy from the fresh state of the project. With MAX_PENDING unmerged copies the run does not start (a pause) until the person decides.
 // Unmerged copies are counted from git (worktree list), not from our own list: a copy can also be merged with the kermach copy command, and the run history keeps the last 50.
 const { execFile } = require('child_process');
-const worktree = require('../../main/worktree');
-const { gitExe } = require('../../main/find-program');
+const worktree = require('../../dist/main/worktree');
+const { gitExe } = require('../../dist/main/find-program');
 
 /** The number of unmerged copies at which the automation is paused. */
 const MAX_PENDING = 3;

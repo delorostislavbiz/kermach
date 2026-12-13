@@ -5,7 +5,7 @@
 // otherwise a walk; node_modules, .git (SKIP) and folder links are skipped. Here are the text read limits and the message about an abandoned folder read (readdirBack).
 const fs = require('fs');
 const path = require('path');
-const files = require('../../main/project-files');
+const files = require('../../dist/main/project-files');
 
 /** How long to wait for git, the folders not entered, and the walk limits live in project-files; LIMITS is the same object, and a probe changes limits through tree.LIMITS. */
 const { SKIP, LIMITS, GIT_MS } = files;

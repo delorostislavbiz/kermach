@@ -12,7 +12,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 // Whether a folder is alive, without freezing windows on a dead network path (t1300); outside the program it is existsSync.
-const dirAlive = (() => { try { return require('../../main/dir-alive'); } catch { return { ok: (/** @type {string} */ p) => fs.existsSync(p) }; } })();
+const dirAlive = (() => { try { return require('../../dist/main/dir-alive'); } catch { return { ok: (/** @type {string} */ p) => fs.existsSync(p) }; } })();
 
 /** The name of the runs folder: in the data folder for shared automations, in the project's .kermach\automations for project ones. */
 const RUNS = 'automation-runs';

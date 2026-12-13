@@ -7,9 +7,9 @@
 // the branch, commits and the real index do not change (the snapshot goes through a temporary index).
 const { execFile } = require('child_process');
 // git by its full path (t1280): Windows looks for a short name in the current folder first.
-const { fullGit } = require('../../main/find-program');
+const { fullGit } = require('../../dist/main/find-program');
 const fs = require('fs');
-const alive = require('../../main/dir-alive');
+const alive = require('../../dist/main/dir-alive');
 const path = require('path');
 const points = require('./points');
 const sizeScan = require('./size-scan');

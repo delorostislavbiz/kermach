@@ -10,7 +10,7 @@ const path = require('path');
 const crypto = require('crypto');
 
 /** The project file list: a walk shared with "Files". */
-const { entriesOrHang, within, hungError, HUNG, SKIP } = require('../../../main/project-files');
+const { entriesOrHang, within, hungError, HUNG, SKIP } = require('../../../dist/main/project-files');
 
 /** The map format version: a different one means the map is built anew. 2 adds the declaration id, the full sha1, grammar versions and rules in the header, cancelled. */
 const FORMAT = 2;

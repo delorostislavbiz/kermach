@@ -1,6 +1,6 @@
 'use strict';
 // t1219: a task attachment opens by the same rules as a terminal link (main.js link:open): a program is not launched, and a script is read as text.
-const osRules = require('../../main/os-rules');
+const osRules = require('../../dist/main/os-rules');
 
 /**
  * What to do with an attachment file.

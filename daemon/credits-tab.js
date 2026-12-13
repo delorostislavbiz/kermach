@@ -84,8 +84,8 @@ const JOB_TOOLS = 'Bash,Read,Edit,Write,Glob,Grep';
 const JOB_DENY = ['Agent', 'Task', 'Workflow', 'advisor', 'WebFetch', 'WebSearch', 'mcp__*'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const ak = require('../main/api-key');
-const { findProgram } = require('../main/find-program');
+const ak = require('../dist/main/api-key');
+const { findProgram } = require('../dist/main/find-program');
 
 // The feed colours are the 16 terminal colours: the window theme recolours them, no RGB of our own is needed.
 const C = { dim: '\x1b[2m', bold: '\x1b[1m', red: '\x1b[31m', green: '\x1b[32m', yellow: '\x1b[33m', cyan: '\x1b[36m', off: '\x1b[0m' };

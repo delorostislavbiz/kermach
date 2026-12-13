@@ -6,7 +6,7 @@
 // Retention: the last 200 and all from the last 14 days (the user, 20.10, answer 4a).
 const { execFile } = require('child_process');
 // git by its full path (t1280): Windows looks for a short name in the current folder first.
-const { fullGit } = require('../../main/find-program');
+const { fullGit } = require('../../dist/main/find-program');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');

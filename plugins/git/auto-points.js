@@ -7,7 +7,7 @@
 // In a project with its own git we write no points without the user's word (answer 1a, 20.10).
 // git runs from the launch thread (main\exec-worker.js), so the main process does not freeze.
 const fs = require('fs');
-const alive = require('../../main/dir-alive');
+const alive = require('../../dist/main/dir-alive');
 const path = require('path');
 const points = require('./points');
 
@@ -54,9 +54,9 @@ function attach(client, c) {
   attached.add(client);
   const pause = c.pauseMs || PAUSE_MS;
   /** @type {import('./points').Run} */
-  const run = c.run || require('../../main/exec-worker').execWorker(c.log).run;
+  const run = c.run || require('../../dist/main/exec-worker').execWorker(c.log).run;
   const look = c.look || (() => {
-    const tl = require('../../main/tab-look');
+    const tl = require('../../dist/main/tab-look');
     return { shownTitle: tl.shownTitle, agentTitle: (/** @type {any} */ s) => tl.lookOf(tl.kindOf(s)).title };
   })();
   /** Pending snapshots per terminal. @type {Map<string, ReturnType<typeof setTimeout>>} */

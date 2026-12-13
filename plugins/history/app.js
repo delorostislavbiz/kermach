@@ -6,9 +6,9 @@
 // Channels: history:waits returns { counts: { project number: N } } | { off: true } | { error }; the history:changed event to the "Projects" window
 // means conversations or marks changed, so ask again.
 const { ipcMain } = require('electron');
-const sender = require('../../main/sender');
-const settings = require('../../main/settings');
-const bridge = require('../../main/plugin-bridge');
+const sender = require('../../dist/main/sender');
+const settings = require('../../dist/main/settings');
+const bridge = require('../../dist/main/plugin-bridge');
 
 /** @type {{ dataDir: string, log: (m: string) => void } | null} */
 let ctx = null;
@@ -30,7 +30,7 @@ function register(c, sessions) {
       try {
         const all = await sessions();
         return { tabs: all.map((s) => ({ sid: s.sid, state: String(s.state || ''), claudeSessionId: s.meta && s.meta.claudeSessionId, codexSessionId: s.meta && s.meta.codexSessionId,
-          pid: s.pid, resumeId: require('../../main/terminals').resumeIdOf(s.meta) || undefined })) }; // t1194: grok and agy
+          pid: s.pid, resumeId: require('../../dist/main/terminals').resumeIdOf(s.meta) || undefined })) }; // t1194: grok and agy
       } catch (e) { return { error: e instanceof Error ? e.message : String(e) }; }
     },
   };

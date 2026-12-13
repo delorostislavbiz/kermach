@@ -6,8 +6,8 @@
 // The window polls multiStatus; git runs here only at the window's request (multiFiles, multiDiff): polling the state spawns no processes.
 const fs = require('fs');
 const path = require('path');
-const worktree = require('../../main/worktree');
-const i18n = require('../../main/i18n');
+const worktree = require('../../dist/main/worktree');
+const i18n = require('../../dist/main/i18n');
 const tune = require('../roadmap/agents');
 const { parseDiff, SHOW_LINES } = require('./status');
 
@@ -85,7 +85,7 @@ function writeTask(dir, text) {
  * @param {any} p the copy's project @param {string} id @param {string} model @param {string} text
  */
 async function launch(p, id, model, text) {
-  const terminals = require('../../main/terminals');
+  const terminals = require('../../dist/main/terminals');
   if (!model) return terminals.openAgentTask(p, id, text);
   const kind = tune.kindOf(id);
   const base = { kind, args: tune.launchArgs(id, model, '').args, ...(kind === 'claude' ? { followBypass: true } : {}) };
@@ -106,7 +106,7 @@ async function start(ctx, o) {
   const known = await ctx.agents();
   const mine = await worktree.copies(dir);
   if (!mine) return { error: 'git worktree list не ответил' };
-  const bridge = require('../../main/plugin-bridge');
+  const bridge = require('../../dist/main/plugin-bridge');
   const src = bridge.projectNow(ctx.project);
   const items = [];
   for (const it of asked) {
@@ -159,7 +159,7 @@ function stateOf(item, tabs) {
 async function status(ctx, id) {
   const got = itemOf(load(ctx), id);
   if (got.error) return got;
-  const terminals = require('../../main/terminals');
+  const terminals = require('../../dist/main/terminals');
   const items = [];
   for (const it of /** @type {any} */ (got.run).items) {
     const tabs = await terminals.projectTabs(it.copyId).catch(() => null);
@@ -205,7 +205,7 @@ async function take(ctx, id, i) {
   if (got.error) return got;
   const it = /** @type {any} */ (got.item);
   if (it.taken) return { error: i18n.t('git.multiAlready', 'Это решение уже взято') };
-  const tabs = await require('../../main/terminals').projectTabs(it.copyId).catch(() => null);
+  const tabs = await require('../../dist/main/terminals').projectTabs(it.copyId).catch(() => null);
   if (stateOf(it, tabs) === 'working') return { error: i18n.t('git.multiStillWorking', 'Агент ещё работает. Дождитесь конца или остановите его.') };
   const st = await worktree.diffCopy(ctx.project.path, it, { stat: true });
   if ('error' in st) return st;

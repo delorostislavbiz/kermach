@@ -8,7 +8,7 @@
 // and answers stopped, then main.js finishes it; terminate alone would leave a hung git alive (Codex review, t449).
 const { parentPort, workerData } = require('worker_threads');
 const tree = require('./tree');
-const { killKids } = require('../../main/exec-worker');
+const { killKids } = require('../../dist/main/exec-worker');
 
 // The folder walk (tree.walk) also reads the stop flag: before t454 it was not canceled, because cancelled in the thread was always false.
 let stop = false;
