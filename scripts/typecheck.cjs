@@ -18,6 +18,8 @@ const PROJECTS = [
   { dir: 'daemon', strict: true },
   { dir: 'daemon/next', strict: true },
   { dir: 'test/domain', strict: true },
+  // The contract of the main-owned channels (Migration 04 S6, docs/main-design.md §1.7).
+  { dir: 'contract', strict: true },
   { dir: 'main', strict: false },
   { dir: 'bin', strict: false },
 ];

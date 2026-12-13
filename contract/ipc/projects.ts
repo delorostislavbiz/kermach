@@ -1,0 +1,146 @@
+// The group `projects` (docs/main-design.md §1.1): 28 invoke, 2 send. Handlers: main/projects-window.js,
+// main/project-window.js (project:info, projects:rail, projects:railOpen), main/layout.js (layout:*).
+import { Schema } from 'effect';
+import { RpcGroup } from 'effect/rpc';
+import { ErrorAnswer, orError } from '../errors.ts';
+import { invoke0, invokeN, invoke1, opt, send1 } from '../op.ts';
+import { Group, Num, OpenMap, Project } from '../shapes.ts';
+
+const Ok = Schema.Struct({ ok: Schema.Boolean });
+const Id = Schema.String;
+/** A not-yet-typed success: the baselines hold only its refusal (S6 proper types it from the handler). */
+const Untyped = Schema.Unknown;
+
+/** The project of a rail entry (main/project-window.js rail). */
+const RailProject = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  color: Schema.String,
+  icon: Schema.String,
+  open: Schema.Boolean,
+  openedAt: Schema.String,
+  pinned: Schema.Boolean,
+  place: Num,
+  tabs: Num,
+  waiting: Num,
+  working: Num,
+});
+
+export const projects = RpcGroup.make(
+  invoke0(
+    'projects:list',
+    orError(
+      Schema.Struct({
+        groups: Schema.Array(Group),
+        projects: Schema.Array(Project),
+        // Keyed by project id, from counts() (main/projects-window.js:186); empty in the baselines.
+        counts: OpenMap,
+        agents: OpenMap,
+        kinds: OpenMap,
+        states: OpenMap,
+        bg: OpenMap,
+        collapsed: Schema.Array(Schema.String),
+        mode: Schema.String,
+        section: Schema.String,
+      }),
+    ),
+  ),
+  invokeN(
+    'projects:collapse',
+    [Schema.Array(Schema.String), Schema.Boolean],
+    orError(Schema.Struct({ ok: Schema.Boolean, collapsed: Schema.Array(Schema.String) })),
+  ),
+  invokeN('projects:mode', [Schema.String], orError(Schema.Struct({ ok: Schema.Boolean, mode: Schema.String }))),
+  invokeN('projects:section', [Schema.String], orError(Schema.Struct({ ok: Schema.Boolean, section: Schema.String }))),
+  // The folder dialog: '' when cancelled.
+  invokeN('projects:pick', [opt(Schema.String)], orError(Schema.String)),
+  invokeN('projects:add', [Schema.String], orError(Schema.Struct({ added: Schema.Boolean, project: Project }))),
+  // D-015 candidate (§1.3): a boolean channel answers `{ error }` on refusal.
+  invoke0('projects:orcaHas', orError(Schema.Boolean)),
+  invoke0('projects:orcaImport', orError(Untyped)),
+  invokeN(
+    'projects:update',
+    [Id, Schema.Record(Schema.String, Schema.Unknown)],
+    // projects.checkLook (main/projects-window.js:252): `{ fields }` cleaned, or `{ error }`.
+    orError(Untyped),
+  ),
+  invokeN('projects:remove', [Id], orError(Ok)),
+  invokeN('projects:canCopy', [Id], orError(Schema.Boolean)),
+  invokeN('projects:copy', [Id], orError(Schema.Struct({ ok: Schema.Boolean, copied: Num, project: Project }))),
+  invokeN('projects:isCopy', [Id], orError(Schema.Boolean)),
+  invokeN(
+    'projects:removeCopy',
+    [Id, Schema.Boolean],
+    Schema.Union([
+      Schema.Struct({ ok: Schema.Boolean, branch: Schema.String, branchDeleted: Schema.Boolean, stopped: Num }),
+      Schema.Struct({ error: Schema.String, dirty: Schema.optionalKey(Schema.Boolean) }),
+    ]),
+  ),
+  // `{ git }` when the folder is not a git repository yet (main/projects-window.js:358).
+  invokeN(
+    'projects:canHistory',
+    [Id],
+    Schema.Union([Schema.Boolean, Schema.Struct({ git: Schema.Boolean }), ErrorAnswer]),
+  ),
+  invokeN(
+    'projects:enableHistory',
+    [Id],
+    orError(Schema.Struct({ ok: Schema.Boolean, files: Num, n: Num, own: Schema.Boolean })),
+  ),
+  invoke0(
+    'projects:presets',
+    orError(
+      Schema.Struct({
+        base: Schema.String,
+        fromFile: Schema.Boolean,
+        presets: Schema.Array(
+          Schema.Struct({
+            name: Schema.String,
+            desc: Schema.String,
+            color: Schema.String,
+            icon: Schema.String,
+            git: Schema.Boolean,
+            files: Num,
+          }),
+        ),
+      }),
+    ),
+  ),
+  invoke1(
+    'projects:create',
+    Schema.Struct({ dir: Schema.String, name: Schema.String, git: Schema.Boolean, preset: Schema.String }),
+    Schema.Union([
+      Schema.Struct({ ok: Schema.Boolean, project: Project, made: Schema.Array(Schema.String), warn: Schema.String }),
+      Schema.Struct({ error: Schema.String, field: Schema.optionalKey(Schema.String) }),
+    ]),
+  ),
+  invokeN('projects:groupAdd', [Schema.String, opt(Id)], orError(Schema.Struct({ group: Group }))),
+  invokeN('projects:groupRename', [Id, Schema.String], orError(Schema.Struct({ group: Group }))),
+  invokeN('projects:groupMove', [Id, Num], orError(Ok)),
+  invokeN('projects:groupPlace', [Id, Num], orError(Ok)),
+  invokeN('projects:groupRemove', [Id], orError(Schema.Struct({ moved: Num }))),
+  invokeN('projects:setGroup', [Id, Schema.NullOr(Id)], orError(Ok)),
+  send1('projects:open', Id),
+  invoke0('projects:rail', orError(Schema.Struct({ current: Schema.String, projects: Schema.Array(RailProject) })), {
+    access: 'project',
+  }),
+  send1('projects:railOpen', Id, { access: 'project' }),
+  invoke0(
+    'project:info',
+    orError(
+      Schema.Struct({
+        id: Schema.String,
+        name: Schema.String,
+        path: Schema.String,
+        color: Schema.String,
+        icon: Schema.String,
+      }),
+    ),
+    { access: 'project' },
+  ),
+  // The layout of the project window: null when none is saved (main/layout.js:47).
+  invoke0('layout:get', Schema.Union([Schema.Null, Schema.Record(Schema.String, Schema.Unknown), ErrorAnswer]), {
+    access: 'project',
+  }),
+  invokeN('layout:set', [Schema.Record(Schema.String, Schema.Unknown)], orError(Ok), { access: 'project' }),
+);
