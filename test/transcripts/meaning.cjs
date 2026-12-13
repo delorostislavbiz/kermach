@@ -41,6 +41,33 @@ const timerCall = (r) =>
     ['git status', 'limits get', 'tasks summary'].includes(`${r.args[0]} ${r.args[1]}`)) ||
     (r.ch === 'tasks:summary' && r.win === 'projects'));
 
+/** The channel of a record; a plugin's method behind `plugin:call` counts as its own channel. */
+const channelOf = (r) =>
+  r.ch === 'plugin:call' && Array.isArray(r.args) ? `plugin:call ${r.args[0]}.${r.args[1]}` : r.ch;
+
+/**
+ * Calls a page makes to ask again after a void event (the events of §7.5 that mean "ask again"). Their count follows
+ * the count of those events, which is timing; repeated identical ones (same arguments, same answer) in a step and
+ * window count once.
+ *   projects:rail             after projects:railChanged   renderer/project-page.js:419
+ *   term:list                 after term:changed (sync)    renderer/project-page.js:2340, 2212
+ *   project:info              after project:changed        renderer/project-page.js:43
+ *   projects:list             after projects:changed       renderer/projects-page.js:1348 (refreshSoon)
+ *   history:waits             after projects:changed       renderer/projects-page.js:1348 (waitsSoon)
+ *   plugin:call history waitCount   on tab changes          plugins/history/window.js:1011
+ *   plugin:call roadmap sync        on tab changes          plugins/roadmap/window.js:3782
+ */
+const ASK_AGAIN = new Set([
+  'projects:rail',
+  'term:list',
+  'project:info',
+  'projects:list',
+  'history:waits',
+  'plugin:call history.waitCount',
+  'plugin:call roadmap.sync',
+]);
+const askAgain = (r) => r.k === 'ipc' && ASK_AGAIN.has(channelOf(r));
+
 /**
  * @param {any[]} records the normalized records of one session
  * @returns {{ steps: any[], counts: Record<string, number> }}
@@ -98,8 +125,13 @@ function meaning(records) {
       }
       // Within a window the order is compared per channel: a page runs independent chains at once (the terminal's
       // own input, a handler of an event of main, a timer), and how their calls interleave is the page's scheduling.
+      // `plugin:call` carries the channels of the plugins: each plugin's method is a channel of its own.
       const { k, win, ...rest } = r;
-      (cur.windows[`${win} ${r.ch}`] ??= []).push({ k, ...rest });
+      const key = `${win} ${channelOf(r)}`;
+      const list = (cur.windows[key] ??= []);
+      // A call that asks again after a void event: its repeats follow the count of the events.
+      if (askAgain(r) && list.some((x) => JSON.stringify(x) === JSON.stringify({ k, ...rest }))) continue;
+      list.push({ k, ...rest });
       continue;
     }
     if (r.k === 'daemon') {
