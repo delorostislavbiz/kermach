@@ -79,9 +79,6 @@ const trayIcon = require('./tray');
 /** A program variable: KERMACH_<name>, or if absent TERMINALUS_<name> from before t1307 (platform.envOf). @param {string} n */
 const ENV = (n) => require('../daemon/platform').envOf(process.env, n);
 
-/** How many more times to ask a daemon that took the connection but did not answer hello in time (t1220, D-014). */
-const HELLO_RETRIES = 2;
-
 // macOS (t222-B): PATH from the login shell, the program menu, links to paths /…. The Windows branch is not affected.
 const MAC = process.platform === 'darwin';
 
@@ -167,7 +164,11 @@ function start(asked) {
 
   // The daemon is looked for at once while the window loads, so the window is ready sooner.
   // If the link broke, link reconnects by itself when the daemon appears and gives the new client to the subscribers (t125).
-  const link = daemonLink.create({ log, name: `main ${process.pid}` });
+  // MainRuntime (main/runtime.ts, Migration 04 S7): made before app.whenReady, as the link needs it, and nothing in it
+  // calls Electron. It is closed in two phases: the pollers' scope in will-quit, the rest last in quit.
+  const mainRuntime = require('./runtime').makeMainRuntime({ log, dataDir: DATA_DIR });
+  app.whenReady().then(() => mainRuntime.markReady());
+  const link = daemonLink.create({ log, name: `main ${process.pid}`, runtime: mainRuntime });
   const daemonReady = link.ready;
   /** A second launch that came during "Stop all" (t216) or an ordinary exit (t1216): the program opens again after the exit. @type {{ project: string, why: 'stop' | 'quit' } | null} */
   let relaunch = null;
@@ -179,24 +180,8 @@ function start(asked) {
   // start three more daemons. Still retried, twice: a daemon that took the connection and did not answer hello within
   // ANSWER_MS (code 'timeout', daemon/client.js) — a busy daemon that may answer the next hello; ensureDaemon does not wait for that.
   // The second launch (below) waits for the same connection: one ensure gives one journal line.
-  /** @type {Promise<void> | null} */
-  let waiting = null;
-  const ensureLogged = () => {
-    if (waiting) return waiting;
-    const t = Date.now();
-    /** @param {number} left @returns {Promise<void>} */
-    const attempt = (left) => link.ensure().then(
-      () => { if (Date.now() - t > 10000) log(`демон ответил через ${Math.round((Date.now() - t) / 1000)} с`); },
-      (e) => {
-        if (left > 0 && e && e.code === 'timeout') {
-          if (left === HELLO_RETRIES) log('демон не ответил на приветствие, жду');
-          return attempt(left - 1);
-        }
-        log(`демон не запустился: ${e.stack || e}`);
-      });
-    waiting = attempt(HELLO_RETRIES).finally(() => { waiting = null; });
-    return waiting;
-  };
+  // Since Migration 04 S7 the retry (HELLO_RETRIES) and its journal lines are link.start() (main/daemon-link-core.ts).
+  const ensureLogged = () => link.start();
   ensureLogged();
   daemonReady.catch(() => {}); // ensureLogged writes it to the journal
   // The sound for "finished", "asks for permission", "error" (t15). It is attached to every new client.
@@ -276,6 +261,9 @@ function start(asked) {
       const disk = ew.diskSettle();
       if (disk) waits.push(disk);
     }
+    // MainRuntime, phase 1: the pollers' scope. Nothing forked into it yet — then no wait, the exit takes its old path.
+    const pollers = mainRuntime.closePollers();
+    if (pollers) waits.push(pollers);
     if (!waits.length) return;
     e.preventDefault();
     Promise.all(waits).finally(() => setImmediate(() => app.quit()));
@@ -691,6 +679,8 @@ function start(asked) {
       log(`выход: ${why.join('; ')} (застрявших ${d.stuck}, всего ${d.alive}); процесс гасит себя сам`);
       process.kill(process.pid);
     } else if (d.alive) log(`выход: поток или чтение диска «Файлов» ещё не закончились, не застряли (всего ${d.alive}) — обычный выход`);
+    // MainRuntime, phase 2: the last call, not awaited (main/runtime.ts). The link was stopped above, synchronously.
+    mainRuntime.dispose();
   });
   process.on('exit', (code) => log(`process exit ${code}`));
 }

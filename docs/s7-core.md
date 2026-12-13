@@ -57,5 +57,55 @@ The staging copies the file (`build/app-files.mts`) and the install smoke assert
   `daemon/next/tsconfig.json`;
 - `test/main-domain`: the domain tests of main.
 
-The baseline project `main` (the `.js` files, ceiling 312) follows a `require` into a `.ts` file. Its tsconfig allows
+The baseline project `main` (the `.js` files) follows a `require` into a `.ts` file. Its tsconfig allows
 the `.ts` extension in imports, so it counts no error there that the strict project does not.
+
+## MainRuntime
+
+`main/runtime.ts`. One `ManagedRuntime` in the app process, made in `start()` before `app.whenReady()`: it holds
+`MainLog`, `MainConfig`, the pollers' scope and the app's scope, and nothing in it calls Electron (decision 11;
+`test/unit/main-runtime.test.mts` reads every `.ts` of `main/` for an `electron` import). A service that needs Electron
+is acquired by `afterReady(layer)` after `markReady()`, on the same memo map. The close has two phases (decision 12):
+
+- `closePollers()` in `will-quit`: closes the pollers' scope. It gives `null` when no poller was forked (there is none
+  yet in this part), and then `will-quit` adds no wait, so the exit and its `main.log` lines stay as they were;
+- `dispose()` in `quit`: the last call, after `link.stop()`, not awaited.
+
+## DaemonLink
+
+| File | What |
+|---|---|
+| `main/daemon-link-core.ts` | the service: connect, connectSettled, ensureDaemon (D-014), the hello limit on the Effect clock, the poll after a break, ensure, start (t1220), onClient, stop; the typed errors with today's texts and codes. No pipe, no process, no file. |
+| `main/daemon-wire.ts` | the wire client `DaemonClient`, line for line the one of `daemon/client.js`; the live `DaemonWire` and `DaemonStarter` (rundll32). `daemonEntry` and `daemonArgs` are still `client.js`'s. |
+| `main/daemon-link-facade.ts` | the plain facade on MainRuntime, with the wire as a layer (the domain tests give a scripted one). |
+| `main/daemon-link.ts` | `create({ log, name, runtime })`, the export of the old `main/daemon-link.js`, with the live wire. |
+
+What `main.js` changed: it makes MainRuntime, passes it to `create`, and its `ensureLogged` is `link.start()`.
+The facade keeps `ready`, `ensure`, `current`, `onClient`, `stop` for `terminals.js`, `projects-window.js`,
+`dashboard-window.js`, `stop-all.js` and `tray.js`, and they are not changed.
+
+Two things found on the way, kept as they were:
+
+- `runFork` of Effect 4.2.1 runs a fiber at once, so an attempt that ends without waiting has finished before
+  `pending = runFork(…)` is assigned. The link keeps the fiber only when it has not finished
+  (`daemon-link-core.ts`, `ensure`, `start`, `poll`): otherwise a finished attempt would stay "pending" and the poll
+  after a break would wait for it for ever.
+- The link is made under `runSync`; its later fibers are started by the runtime's `runFork`, not by a context
+  captured under `runSync` (which carries the scheduler of that one run).
+
+**Decision 13: `daemon/client.js` and `daemon/protocol.js` stay unchanged**, not generated from the TypeScript.
+Why: a generated `daemon/<name>.js` needs `vp pack` to emit into `daemon/` at that name, which §11 leaves to an S9
+spike; and its users outside main (the tray holder, `bin/lib/kermach.js`, plugins, `stop-all.js`, and the
+`update-stop.js` of every later installer, which loads them from the installed app) keep the same files. Until the
+generation, two copies of the wire client exist; `test/unit/main-daemon-wire.test.mts` runs both on the same
+scripted socket (frames, ids, events, close, limits, attach order), and `ANSWER_MS` of the link is checked against
+`client.js`.
+
+Tests (`test/main-domain/daemon-link.test.mts`, TestClock, through the facade): the eight of design §6.6 — test 8, the
+attach order, is in the wire test — and more: the missing daemon file, the legacy pipe, a stop during the start, the
+second launch sharing the start. The t1220 test is new: with `HELLO_RETRIES = 0` it is red (the log says «демон не
+запустился» at 15 s instead of «жду»), with 2 green (`D:\AI-PROJECTS\Kermach\s7-core-proof\t1220-red.txt`,
+`t1220-green.txt`).
+
+The baseline project `main` goes from 312 to 311: the old `main/daemon-link.js` had one error
+(`TS2694`, no exported `DaemonClient` in `daemon/client`).
