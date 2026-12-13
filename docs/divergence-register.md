@@ -9,6 +9,11 @@ that is not listed here is a regression. The scenario or check that covers an en
 purpose after D-013; the repair of `build/update-stop.js` (pull request 5) and the updater's 100 releases
 (`2631eac`) fix the installer and the updater, not a behaviour of legacy. A new entry starts at D-014.
 
+**Open for Migration 04 from D-015** (`docs/plan-migration-04.md` §1 (2), 13.12.2026). D-014 (the wait for a held daemon
+start) is the last entry of Migration 03 and ships in 1.1.1. From here, "legacy" for main is main of 1.1.1 (tag
+`v1.1.1`), as its transcripts record it (plan 04 §3.3): every intended change of what main does at its edges, and every
+legacy bug of main fixed on the way, gets an entry from D-015 on, with a test that was red first.
+
 | Id | Date | What differs from legacy | Why | Covered by | Commit |
 |---|---|---|---|---|---|
 | D-001 | 03.12.2026 | `renderer/theme.js`: the one-time copy of `localStorage` keys `terminalus.*` → `kermach.*` collects the old keys first and then copies them. Legacy called `setItem` while walking `localStorage.key(i)`. | An insert changes the order of the keys, so legacy skipped some and set the mark `kermach.moved` anyway: after the rename a part of the window settings did not move. In a hidden window 111 of 300 random key sets lost a key. It also made the ported check `t1315-moved` red about once in six runs. | `test/smoke/theme-moved.cjs` (red on the legacy loop, green after the fix; runs in `pnpm run test:smoke`); the ported check `t1315-moved` | `migration-03: S0 D-001` |
