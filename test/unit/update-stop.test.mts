@@ -41,7 +41,8 @@ const kids: ChildProcess[] = [];
 const dirs: string[] = [];
 afterEach(() => {
   for (const k of kids.splice(0)) if (k.exitCode === null && k.signalCode === null) k.kill();
-  for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true });
+  // The link of node may be held for a moment after its process is killed.
+  for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
 const alive = (pid: number) => {
@@ -53,8 +54,11 @@ const alive = (pid: number) => {
   }
 };
 
-/** Runs `update-stop.js stop` with the stand-in listed twice: first with start time `found`, then with `now`. */
-function run(found: number, now: number) {
+/**
+ * Runs `update-stop.js stop` with the stand-in listed twice: first with start time `found`, then with `now`.
+ * real: no views — the child runs from a link of node in the install folder, and the script sees it only in the real lists.
+ */
+function run(found: number, now: number, real = false) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-test-upd-'));
   dirs.push(tmp);
   const inst = path.join(tmp, 'inst');
@@ -64,14 +68,26 @@ function run(found: number, now: number) {
   fs.writeFileSync(preload, PRELOAD);
   const calls = path.join(tmp, 'calls.jsonl');
   fs.writeFileSync(calls, '');
-  const kid = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 120000)'], { stdio: 'ignore', windowsHide: true });
+  const exe = path.join(inst, 'Kermach.exe');
+  if (real) {
+    try {
+      fs.linkSync(process.execPath, exe);
+    } catch {
+      fs.copyFileSync(process.execPath, exe);
+    }
+  }
+  const kid = spawn(real ? exe : process.execPath, ['-e', 'setTimeout(() => {}, 120000)'], {
+    stdio: 'ignore',
+    windowsHide: true,
+  });
   kids.push(kid);
   const pid = kid.pid as number;
-  const exe = path.join(inst, 'Kermach.exe');
-  const views = [
-    { pid, started: found, exe },
-    { pid, started: now, exe },
-  ];
+  const views = real
+    ? []
+    : [
+        { pid, started: found, exe },
+        { pid, started: now, exe },
+      ];
   const r = spawnSync(process.execPath, ['--require', preload, FILE, 'stop', inst, 'test'], {
     encoding: 'utf8',
     windowsHide: true,
@@ -118,5 +134,15 @@ describe.skipIf(!WIN)('update-stop: never a bare pid (D-023)', () => {
       files.every((f) => f.startsWith(sys + '\\')),
       files.join(', '),
     ).toBe(true);
+  }, 120000);
+
+  it('a real process of the install folder, seen only by the real lists, matches itself and is killed', async () => {
+    const r = run(0, 0, true);
+    await settle(r.pid);
+    expect(alive(r.pid), r.log).toBe(false);
+    expect(r.log).toContain(`процессов из неё 1: ${r.pid} программа`);
+    expect(r.log).toContain(`гашу программа ${r.pid}: да`);
+    expect(r.log).toContain('из папки установки ничего не работает');
+    expect(r.code, r.log).toBe(0);
   }, 120000);
 });
