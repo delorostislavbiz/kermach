@@ -147,10 +147,15 @@ export function collect(root: string): { uses: Use[]; dynamic: Dynamic[]; wrappe
   const dynamic: Dynamic[] = [];
   const wrapperNames: string[] = [];
   for (const file of files(root)) {
-    // Comment lines are blanked (their length kept, so the line numbers stay): an example in a comment is not a use.
+    // Comments are blanked (newlines kept, so the line numbers stay): an example in a comment is not a use. Only the
+    // comment itself: a line comment that starts its line, a block comment that starts its line, an inline
+    // `/** @type … */` cast; the code after a cast stays.
+    const blank = (c: string) => c.replace(/[^\n]/g, ' ');
     const s = fs
       .readFileSync(path.join(root, file), 'utf8')
-      .replace(/^[ \t]*(?:\/\/|\/\*|\*).*$/gm, (l) => ' '.repeat(l.length));
+      .replace(/^[ \t]*\/\*[\s\S]*?\*\//gm, blank)
+      .replace(/\/\*\*[^*\n]*?\*\//g, blank)
+      .replace(/^[ \t]*\/\/.*$/gm, blank);
     const ws = wrappers(s);
     for (const w of ws) wrapperNames.push(`${file}:${w.line} ${w.name}${w.prefix ? ` (${w.prefix}…)` : ''}`);
     const add = (key: string, i: number) => uses.push({ key, file, line: lineAt(s, i) });
@@ -186,6 +191,22 @@ export function collect(root: string): { uses: Use[]; dynamic: Dynamic[]; wrappe
       for (const m of s.matchAll(re)) {
         if (m[2]) add(w.prefix + m[2], m.index);
         else if (m[3] !== undefined && !/^(?:\/\*\*|\(|[A-Za-z_$][\w$]*\s*=>)/.test(m[3])) dyn(m[3], m.index);
+      }
+    }
+    // The tables whose keys a call takes through a variable (renderer/dialogs.js SECTIONS, main/notify.js): a key literal
+    // in an array or object, followed by its Russian text. Only in a file without a prefixed wrapper: there a table key
+    // may be a suffix. A last word that is a file extension is a file name ('automation.json', 'задание.md').
+    if (!ws.some((w) => w.prefix)) {
+      const had = new Set(uses.filter((u) => u.file === file).map((u) => `${u.line}|${u.key}`));
+      for (const m of s.matchAll(
+        new RegExp(
+          String.raw`(?:[[{,]|\bkey:)\s*(['"])(${KEY})\1\s*,\s*(?:\w+:\s*)?(['"\x60])[^'"\x60\n]*?[а-яёіїєґА-ЯЁІЇЄҐ]`,
+          'g',
+        ),
+      )) {
+        if (/\.(?:json|md|js|cjs|mjs|ts|txt|html|css|png|svg|exe|cmd|ps1|log)$/i.test(m[2])) continue;
+        const i = m.index + m[0].indexOf(m[2]);
+        if (!had.has(`${lineAt(s, i)}|${m[2]}`)) add(m[2], i);
       }
     }
     // The html markup.
