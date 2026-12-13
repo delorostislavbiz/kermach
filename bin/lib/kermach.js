@@ -1032,7 +1032,7 @@ function copyStale(copy, main) {
   const cp = require('child_process');
   const none = () => false;
   try {
-    const { gitExe } = require(path.join(__dirname, '..', '..', 'main', 'find-program.js'));
+    const { gitExe } = require(path.join(__dirname, '..', '..', 'dist', 'main', 'find-program.js'));
     const g = gitExe();
     const run = (/** @type {string} */ cwd, /** @type {string[]} */ a) => {
       const r = cp.spawnSync(g.file, [...g.pre, '-c', 'core.quotePath=false', ...a], { cwd, encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024, timeout: 30000 });
@@ -2097,9 +2097,9 @@ function copyArgs(rest) {
 /** @param {{ sub: string, name: string, stat: boolean, force: boolean }} o */
 async function copyCmd(o) {
   const path = require('path');
-  const worktree = require(path.join(__dirname, '..', '..', 'main', 'worktree.js'));
+  const worktree = require(path.join(__dirname, '..', '..', 'dist', 'main', 'worktree.js'));
   // An empty language: i18n touches neither the disk nor settings.js (which needs electron), so the refusal texts stay in Russian.
-  const i18n = require(path.join(__dirname, '..', '..', 'main', 'i18n.js'));
+  const i18n = require(path.join(__dirname, '..', '..', 'dist', 'main', 'i18n.js'));
   worktree.useText(i18n.make({ lang: () => '', plugins: () => [], pluginOn: () => false, log: () => {} }).t);
   const at = await worktree.placeOf(process.cwd());
   // t1669 (d447): when Git is missing, the refusal names Git instead of saying "not a project under git".

@@ -13,7 +13,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const cm = require('./index');
-const { entriesOrHang, within, hungError, HUNG } = require('../../../main/project-files');
+const { entriesOrHang, within, hungError, HUNG } = require('../../../dist/main/project-files');
 
 const PERIOD_MS = Number(process.env.T840_PERIOD_MS) || 3000;
 /** How many previous round times to wait before the next: a 100 ms round means the next one is not earlier than 2 s. */

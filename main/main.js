@@ -9,6 +9,9 @@
 // The project window's plugins are main\plugins.js. The sound for when an agent finished or waits is main\sound.js.
 // The link to the daemon and the reconnection after a break are main\daemon-link.js.
 
+// Main runs from dist/main/, built file by file from main/ (docs/main-design.md §3.7): the stacks main writes to main.log
+// name the lines of main/ through the source maps beside the built files.
+process.setSourceMapsEnabled(true);
 const { app, ipcMain, dialog, clipboard, session, shell, Menu } = require('electron');
 // The wrappers over synchronous calls (t1993) come before the other modules: a module that took an fs or child_process function at load time would hold the original.
 // They get the journal in hang-watch.start; lines before that wait in a queue.
@@ -34,6 +37,19 @@ try {
   return;
 }
 const { DATA_DIR, MOVE_NOTE } = protocolOfApp;
+// A working tree runs dist/main/, the build of main/ (docs/main-design.md §3.6). A build older than the sources would run
+// old code without a word, so the app says why in main.log and on stderr and quits; the branches below run the same
+// code, so the check comes before them. The installed app has no main/ folder: there this is one existsSync.
+const staleMain = require('./paths').staleBuild();
+if (staleMain) {
+  try {
+    fs.mkdirSync(path.join(DATA_DIR, 'logs'), { recursive: true });
+    fs.appendFileSync(path.join(DATA_DIR, 'logs', 'main.log'), `${new Date().toISOString()} [${process.pid}] сборка main устарела: ${staleMain}\n`);
+  } catch {}
+  process.stderr.write(`Kermach: ${staleMain}\n`);
+  // Synchronous: nothing below runs. (A top-level `return` here would be one more TS1108 of the ratchet.)
+  process.exit(1);
+}
 // Automation (t252): the Scheduler launches the program with --automation <number>, one claude run without windows.
 // The branch comes before app.setPath and requestSingleInstanceLock: the run does not disturb an open program, and the rest of the core is not loaded.
 if (process.argv.includes('--automation')) { require('../plugins/automations/run').cli(process.argv, DATA_DIR); return; }

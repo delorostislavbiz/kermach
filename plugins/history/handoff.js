@@ -5,7 +5,7 @@
 // in the conversation's working folder (.kermach\handoff\), and the first message names both it and the journal itself. The previous agent's journal is not changed.
 const fs = require('fs');
 const path = require('path');
-const i18n = require('../../main/i18n');
+const i18n = require('../../dist/main/i18n');
 
 /** The excerpts folder inside the working folder, relative to it. */
 const DIR = path.join('.kermach', 'handoff');

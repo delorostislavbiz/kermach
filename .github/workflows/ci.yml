@@ -107,15 +107,17 @@ jobs:
       - name: node-pty under Node and Electron-as-Node
         run: pnpm run verify:pty
 
+      # The app has one daemon, and it is built: everything below starts dist/daemon-next.cjs. The app runs from
+      # dist/main/, the build of main/, and the typecheck follows the requires of plugins/, bin/ and daemon/ into it
+      # (Migration 04 S4), so the build comes first.
+      - name: Build dist/ (the daemon bundle and main)
+        run: pnpm run build:daemon
+
       - name: Typecheck
         run: pnpm run typecheck
 
       - name: Format and lint (new code only)
         run: pnpm run check
-
-      # The app has one daemon, and it is built: everything below starts dist/daemon-next.cjs.
-      - name: Build the Effect daemon
-        run: pnpm run build:daemon
 
       - name: Unit and domain tests, all golden scenarios on Node
         run: pnpm run test
@@ -219,6 +221,11 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
 
+      # Both sides: the app runs from dist/main/, the build of main/ (Migration 04 S4); the effect side also takes the
+      # daemon bundle.
+      - name: Build dist/ (the daemon bundle and main)
+        run: pnpm run build:daemon
+
       # The window checks that need a Russian UI start Electron with --lang=ru, so they run here too (test/golden/ported.cjs).
       - name: Ported checks on the frozen legacy daemon
         if: matrix.side == 'legacy'
@@ -227,10 +234,6 @@ jobs:
 
       # The same checks on the Effect daemon (plan 7.5): those that start the daemon file themselves take --daemon,
       # those that go through the app take KERMACH_DAEMON_ENTRY from the runner.
-      - name: Build the Effect daemon
-        if: matrix.side == 'effect'
-        run: pnpm run build:daemon
-
       - name: Ported checks on the Effect daemon
         if: matrix.side == 'effect'
         shell: bash

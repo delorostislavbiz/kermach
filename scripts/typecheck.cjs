@@ -25,6 +25,15 @@ const all = process.argv.includes('--all');
 const update = process.argv.includes('--update');
 let failed = false;
 const counts = {};
+// Plugins, bin/ and daemon/credits-tab.js require main's build in dist/main/ (Migration 04 S4), and tsc follows them:
+// without the build the strict daemon project would count «Cannot find module» errors. One line says why instead.
+{
+  const stale = require(path.join(root, 'main', 'paths.js')).staleBuild(root);
+  if (stale) {
+    console.error(`typecheck: ${stale}`);
+    process.exit(1);
+  }
+}
 for (const p of PROJECTS) {
   const r = spawnSync(process.execPath, [tsc, '-p', path.join(p.dir, 'tsconfig.json'), '--pretty', 'false'], {
     cwd: root,

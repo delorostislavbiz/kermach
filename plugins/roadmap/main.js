@@ -32,7 +32,7 @@
 // The limit (t689) is maxRuns in the bag: how many card launches of the project live at once, manual "Run" too. A manual launch is not delayed by the limit but takes a slot.
 const fs = require('fs');
 // Whether the folder is alive, without freezing windows on a dead network path (t1300); outside the program, existsSync.
-const alive = (() => { try { return require('../../main/dir-alive'); } catch { return { ok: (/** @type {string} */ p) => fs.existsSync(p) }; } })();
+const alive = (() => { try { return require('../../dist/main/dir-alive'); } catch { return { ok: (/** @type {string} */ p) => fs.existsSync(p) }; } })();
 const path = require('path');
 const board = require('./board');
 const prompt = require('./prompt');
@@ -44,7 +44,7 @@ const askLog = require('./codemap/asked');
 const grader = require('./grader');
 const acceptMod = require('./accept');
 /** The program dictionary (t1126): lines into the source tab and the notification are in the program language. Without the core (a probe outside Electron) in Russian. */
-const i18n = (() => { try { return require('../../main/i18n'); } catch { return null; } })();
+const i18n = (() => { try { return require('../../dist/main/i18n'); } catch { return null; } })();
 /** @param {string} k @param {string} ru @param {Record<string, any>} vars */
 const tr = (k, ru, vars) => (i18n ? i18n.t(k, ru, vars) : ru.replace(/\{(\w+)\}/g, (m, n) => (n in vars ? String(vars[n]) : m)));
 /** A message into the source tab (t1126): we wait until the person erases the typed text, no longer than that, then a notification. The pause before Enter is like Orca after a paste. */
@@ -83,14 +83,14 @@ const tellEnterMs = (text) => Math.min(3000, TELL_ENTER_MS + 3 * String(text).le
  * The API key of a credits tab (t1358): main\api-key.js of the core, the same main process module as "Settings" → "API credits".
  * Under a check without the core it is null: no key, no "Run on credits" button.
  */
-const apiKey = (() => { try { return require('../../main/api-key'); } catch { return null; } })();
+const apiKey = (() => { try { return require('../../dist/main/api-key'); } catch { return null; } })();
 /** Whether a key or a command that gives it is saved. */
 // Telegram (t1497, t1498): a reminder about a stuck card goes to the person group, the reply goes into the card. If the module is missing (a stub core), nothing is sent.
-const telegram = (() => { try { return require('../../main/telegram'); } catch { return null; } })();
+const telegram = (() => { try { return require('../../dist/main/telegram'); } catch { return null; } })();
 /** t2019: sound, blinking and a notification of an agent tab: sound.js; it skips a tab with a question to the main session (hush). */
-const sound = (() => { try { return require('../../main/sound'); } catch { return null; } })();
+const sound = (() => { try { return require('../../dist/main/sound'); } catch { return null; } })();
 /** t1607: an agent started by hand in a plain terminal. If the module is missing, we claim nothing about such a tab. */
-const coreAgents = (() => { try { return require('../../main/agents'); } catch { return null; } })();
+const coreAgents = (() => { try { return require('../../dist/main/agents'); } catch { return null; } })();
 const creditsKey = () => { try { return !!(apiKey && apiKey.info().has); } catch { return false; } };
 /** The default model from "API credits"; empty means the Claude default. */
 const creditsModel = () => { try { return String((apiKey && apiKey.info().model) || ''); } catch { return ''; } };
@@ -901,7 +901,7 @@ function companion(project, topic, opts = {}) {
   };
   // t1619: without a board it has no language: the program language.
   let lang = board.boardLang(project);
-  if (!hasBoard) { try { lang = String(require('../../main/settings').get().lang || ''); } catch { lang = ''; } }
+  if (!hasBoard) { try { lang = String(require('../../dist/main/settings').get().lang || ''); } catch { lang = ''; } }
   const tf = prompt.templateFile(opts.dataDir, COMP, lang);
   let text = null;
   try { text = sectionOf(tf.file); } catch (e) { if (!tf.own) return { error: tr('roadmap.err4', 'правила сопутствующей сессии не прочитаны: {v0}', { v0: why(e) }) }; warnings.push(`своя копия ${tf.file}: ${why(e)} — взят встроенный текст`); }
@@ -5525,7 +5525,7 @@ module.exports = (ctx) => {
     let file = '';
     try {
       const { dialog } = require('electron');
-      const parent = require('../../main/project-window').windowFor(/** @type {any} */ (ctx.project).id);
+      const parent = require('../../dist/main/project-window').windowFor(/** @type {any} */ (ctx.project).id);
       const o = { title: heading, defaultPath: project, properties: /** @type {'openFile'[]} */ (['openFile']) };
       const r = parent ? await dialog.showOpenDialog(parent, o) : await dialog.showOpenDialog(o);
       if (r.canceled || !r.filePaths[0]) return { canceled: true };

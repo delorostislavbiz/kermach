@@ -16,14 +16,15 @@
 const fs = require('fs');
 const net = require('net');
 const path = require('path');
+const { TARGETS } = require('./paths');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 const { envOf } = require('../daemon/platform');
 
 /** The polling of the tab list from the daemon for the status line, ms. list is an answer from the daemon's memory, tens of ms. */
 const POLL_MS = 5000;
-const ICON16 = path.join(__dirname, '..', 'icons', 'kermach-16.png');
-const ICON32 = path.join(__dirname, '..', 'icons', 'kermach-32.png');
+const ICON16 = path.join(TARGETS.icons, 'kermach-16.png');
+const ICON32 = path.join(TARGETS.icons, 'kermach-32.png');
 
 /** Probe stubs: the Tray class and process launch, so no icon is drawn and no holder is started. @type {{ Tray?: any, spawn?: (file: string, args: string[]) => void }} */
 let probe = {};

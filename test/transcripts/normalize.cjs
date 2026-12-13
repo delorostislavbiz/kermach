@@ -49,6 +49,16 @@ function contextOf(run) {
     const spellings = new Set([p, (run.long && run.long[p]) || p]);
     for (const s of spellings) for (const f of forms(s)) named.push([f, name]);
   };
+  // Main's own folder (added in S4, §7.5): from S4 main runs from its build, <app>\dist\main, and on v1.1.1 from
+  // <app>\main. A path of main's own file (the worker thread's file of exec-worker.js) is named `<app>\main\…` either
+  // way, in the separator of each spelling. Longer than the app root, so it is replaced first.
+  {
+    const built = path.join(run.appRoot, 'dist', 'main');
+    const src = path.join(run.appRoot, 'main');
+    const roots = forms(run.appRoot);
+    const mains = forms(src);
+    forms(built).forEach((f, i) => named.push([f, `<app>${mains[i].slice(roots[i].length)}`]));
+  }
   addPath(run.dirs.data, '<data>');
   run.projects.forEach((p, i) => addPath(p, `<project${i + 1}>`));
   addPath(run.dirs.tmp, '<tmp>');

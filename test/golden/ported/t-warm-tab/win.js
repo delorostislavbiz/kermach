@@ -27,6 +27,8 @@ const { execFileSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..', '..', '..', '..');
 const SRC = process.env.T_WARM_TAB_SRC ? path.resolve(process.env.T_WARM_TAB_SRC) : ROOT;
+// The tree's entry and main's modules (Migration 04 S4): dist/main/ when the tree is built, main/ for old code.
+const APP = require(path.join(__dirname, '..', '..', '..', 'app-entry.cjs')).appEntry(SRC);
 const SHOTS = REAL ? path.join(ROOT, '.kermach', 'proofs', 't2039', TAG) : path.join(__dirname, 'screens', TAG || 'gate');
 fs.mkdirSync(SHOTS, { recursive: true });
 const daemonExit = require(path.join(__dirname, '..', '_lib', 'daemon-exit.js'));
@@ -77,7 +79,7 @@ if (REAL) {
   info(`claude: ${CLAUDE}, версия ${ver}; флаги перед программными: ${REAL_PRE.join(' ')}; model в ~/.claude/settings.json: ${JSON.stringify(model0)}`);
 }
 // The claude substitution is in the program search itself (d649), before terminals.js loads.
-const fp = require(path.join(SRC, 'main', 'find-program.js'));
+const fp = require(path.join(APP.mainDir, 'find-program.js'));
 const fp0 = fp.findProgram, fpa0 = fp.findProgramsAsync;
 const claudeAs = REAL ? { file: CLAUDE, pre: REAL_PRE } : { file: NODE, pre: [FAKE] };
 fp.findProgram = (name, ...r) => (name === 'claude' ? claudeAs : fp0(name, ...r));
@@ -92,10 +94,10 @@ app.on('window-all-closed', () => {});
 shell.openPath = async () => '';
 shell.openExternal = async () => {};
 const notes = [];
-require(path.join(SRC, 'main', 'notify.js')).show = (o) => { notes.push({ at: Date.now(), o }); };
+require(path.join(APP.mainDir, 'notify.js')).show = (o) => { notes.push({ at: Date.now(), o }); };
 const client = require(path.join(SRC, 'daemon', 'client.js'));
 
-const projects = require(path.join(SRC, 'main', 'projects.js'));
+const projects = require(path.join(APP.mainDir, 'projects.js'));
 const DIR = REAL ? (process.env.KERMACH_CHECK_DIR || 'C:\\kermach-check') : `${(process.env.KERMACH_CHECK_DIR || 'C:\\kermach-check')}\\t2039-${RUN}`;
 fs.mkdirSync(DIR, { recursive: true });
 const pA = { id: projects.projectId(DIR), name: 'test', path: projects.normPath(DIR), color: '#62B0FA', icon: 'book', group: null };
@@ -199,7 +201,7 @@ async function menuPick(w, sid, id) {
 }
 
 async function run() {
-  const terminals = require(path.join(SRC, 'main', 'terminals.js'));
+  const terminals = require(path.join(APP.mainDir, 'terminals.js'));
   let pw = null;
   await waitFor(() => (pw = byTitle('Kermach — Проекты')[0]), 15000);
   if (!ok(!!pw, 'окно «Проекты» открылось')) return;
@@ -359,5 +361,5 @@ async function finish() {
 
 setTimeout(() => { ok(false, `проба не уложилась в ${REAL ? 720 : 300} с`); finish(); }, REAL ? 720000 : 300000);
 app.whenReady().then(() => run().catch((e) => ok(false, `сбой пробы: ${e.stack || e}`)).finally(finish));
-require(path.join(SRC, 'main', 'main.js'));
+require(APP.entry);
 daemonExit.guard(RESULT, lines);

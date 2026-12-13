@@ -9,7 +9,7 @@
 const fs = require('fs');
 const path = require('path');
 const { spawn, execFile } = require('child_process');
-const { findProgram, fullGit } = require('../../main/find-program');
+const { findProgram, fullGit } = require('../../dist/main/find-program');
 const agents = require('./agents');
 const prompt = require('./prompt');
 /** @param {string} n */

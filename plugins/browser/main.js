@@ -15,11 +15,11 @@ const { app, BrowserWindow, dialog, ipcMain, nativeImage, screen, session, webCo
 const fs = require('fs');
 const path = require('path');
 const { fileURLToPath } = require('url');
-const pasteFiles = require('../../main/paste-files');
-const settings = require('../../main/settings');
-const i18n = require('../../main/i18n');
+const pasteFiles = require('../../dist/main/paste-files');
+const settings = require('../../dist/main/settings');
+const i18n = require('../../dist/main/i18n');
 // browser:* calls from the window are accepted only from the main frame of an app page (t153, like the other window calls since t112). browser:picked is sent by the guest and has its own check.
-const sender = require('../../main/sender');
+const sender = require('../../dist/main/sender');
 const grab = require('./grab');
 const { tabKeyOf } = require('./keys');
 // The kermach browser command (t381): the channel for the agent in the terminal, and the page console from the moment a page loads.

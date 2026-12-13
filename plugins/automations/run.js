@@ -14,7 +14,7 @@ const store = require('./store');
 const conditions = require('./conditions');
 const spend = require('./spend');
 const copies = require('./copy');
-const { findProgram } = require('../../main/find-program');
+const { findProgram } = require('../../dist/main/find-program');
 /** A program variable: KERMACH_<name>, otherwise TERMINALUS_<name> from before t1307 (platform.envOf). @param {string} n */
 const ENV = (n) => require('../../daemon/platform').envOf(process.env, n);
 
@@ -408,7 +408,7 @@ async function taskOff(id, cfg) {
  */
 async function tgSend(text, log, id) {
   try {
-    const tg = require('../../main/telegram');
+    const tg = require('../../dist/main/telegram');
     if (!tg.configured()) return;
     const r = await tg.notice(text);
     log(r.ok ? `${id}: Telegram — сообщение ушло, №${r.mid}` : `${id}: Telegram — не ушло: ${r.error}`);
@@ -778,7 +778,7 @@ function scriptCommand(sc, env, held = '', say = require('./lang').sayer('', '')
     if (process.platform !== 'win32') return { file: '/bin/sh', args: ['-c', sc.text] };
     // /s /c and the outer quotes pass the command to cmd as is, without Node parsing it. The run has no console, so chcp has no effect:
     // the output of cmd's built-in commands arrives in the OEM encoding, and decodeOut decodes it.
-    return { file: require('../../main/find-program').cmdExe(), args: ['/d', '/s', '/c', `"${sc.text}"`], verbatim: true };
+    return { file: require('../../dist/main/find-program').cmdExe(), args: ['/d', '/s', '/c', `"${sc.text}"`], verbatim: true };
   }
   env.KERMACH_SCRIPT = sc.path;
   if (sc.runner === 'node') { env.ELECTRON_RUN_AS_NODE = '1'; return { file: process.execPath, args: ['-e', NODE_LOADER, sc.path], stdin: true }; }
@@ -1033,7 +1033,7 @@ async function startBatch(o) {
   // The monthly limit is required (the main session's decision): a description without it is not saved, and the limit file may have been deleted later.
   if (!spend.limitSet(dataDir)) return refuse(say('auto.why.batchLimit', 'не задан месячный лимит денег на API-ключе — задайте его в окне «Автоматизации»'));
   {
-    const ak = require('../../main/api-key');
+    const ak = require('../../dist/main/api-key');
     ak.init(dataDir);
     if (!ak.helper()) return refuse(say('auto.why.noKey', 'оплата API-ключом, а ключа нет: «Настройки» → «Кредиты API»'));
   }
@@ -1367,7 +1367,7 @@ function batchCli(dataDir) {
   process.on('uncaughtException', (e) => { log(`ошибка: ${e.stack || e}`); app.exit(1); });
   app.setPath('userData', path.join(dataDir, 'chromium-auto'));
   app.on('window-all-closed', () => {});
-  try { require('../../main/telegram').init(dataDir, log); } catch (e) { log(`Telegram не подключён: ${e instanceof Error ? e.message : e}`); }
+  try { require('../../dist/main/telegram').init(dataDir, log); } catch (e) { log(`Telegram не подключён: ${e instanceof Error ? e.message : e}`); }
   collectBatches({ dataDir, log }).then(() => app.exit(0), (e) => { log(`ошибка: ${e.stack || e}`); app.exit(1); });
 }
 
@@ -1861,7 +1861,7 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
       // A project without git: there is nothing to make a copy from, and item 20 does not allow writing into the project itself, so it is a refusal with a reason, not a quiet write into the project.
       // A repeat on schedule is quiet while the project is the same (the mark works like the one for an agent-edit refusal): otherwise there would be a notification and Telegram on every run.
       const noGitMark = path.join(runs, NOGIT_MARK);
-      if (!require('../../main/worktree').isGit(proj)) {
+      if (!require('../../dist/main/worktree').isGit(proj)) {
         const why = say0('auto.why.copyNoGit', '«Писать в папку проекта» работает только в проекте под git: правка идёт в копию проекта, влить её решаете вы. Сделайте в проекте git init и первый коммит или снимите галочку');
         let seen = '';
         try { seen = fs.readFileSync(noGitMark, 'utf8'); } catch {}
@@ -1930,7 +1930,7 @@ function runAutomation({ dataDir, id, log, trigger = null }) {
     if (pay === 'key') {
       // The key goes through apiKeyHelper in the --settings file (like the credits tab): it does not reach the environment, the arguments or cmd.txt.
       // --setting-sources "" does not switch off the --settings file (probe t1518 probe-gate). ANTHROPIC_* and CLAUDE* are cut out of the environment: claude takes the key only from the helper.
-      const ak = require('../../main/api-key');
+      const ak = require('../../dist/main/api-key');
       ak.init(dataDir);
       const helper = ak.helper();
       if (!helper) return refuse(say0('auto.why.noKey', 'оплата API-ключом, а ключа нет: «Настройки» → «Кредиты API»'));
@@ -2284,7 +2284,7 @@ function cli(argv, dataDir) {
   const trigger = triggerOf(argv);
   log(`${id}: старт${trigger ? ` по событию ${trigger.kind}${trigger.chain.length ? `, цепочка ${trigger.chain.join(' → ')}` : ''}` : ''}`);
   // Telegram (t1906): the module reads telegram.json of this data folder; the token is decrypted on the first send (DPAPI, without a window).
-  try { require('../../main/telegram').init(dataDir, log); } catch (e) { log(`Telegram не подключён: ${e instanceof Error ? e.message : e}`); }
+  try { require('../../dist/main/telegram').init(dataDir, log); } catch (e) { log(`Telegram не подключён: ${e instanceof Error ? e.message : e}`); }
   runAutomation({ dataDir, id, log, trigger }).then((code) => app.exit(code), (e) => { log(`ошибка: ${e.stack || e}`); app.exit(1); });
 }
 

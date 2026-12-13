@@ -16,6 +16,7 @@ const os = require('os');
 const fs = require('fs');
 const alive = require('./dir-alive');
 const path = require('path');
+const { TARGETS } = require('./paths');
 const crypto = require('crypto');
 const projects = require('./projects');
 const projectWindow = require('./project-window');
@@ -405,7 +406,7 @@ function launch(kind, resume, hooksSettings, ag, codexHook, bypass, name, win) {
     if (!ak.info().has) return { error: i18n.t('term.noApiKey', 'Ключ API не задан: «Настройки» → «Кредиты API».') };
     const dataDir = ctx ? ctx.dataDir : '';
     const sessionId = resume || crypto.randomUUID();
-    const args = [path.join(__dirname, '..', 'daemon', 'credits-tab.js'), '--data', dataDir, '--session', sessionId,
+    const args = [TARGETS.creditsTab, '--data', dataDir, '--session', sessionId,
       ...resume ? ['--resume'] : [], ...hooksSettings ? ['--hooks', hooksSettings] : [], ...bypass ? ['--bypass'] : []];
     const meta = { kind, claudeSessionId: sessionId, ...(bypass ? { bypass: '1' } : {}) };
     // On Windows electron.exe is a windowed program: it has no pseudo-terminal console, the input ends at once, and the wrapper exits

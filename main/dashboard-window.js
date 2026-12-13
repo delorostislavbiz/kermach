@@ -10,6 +10,7 @@
 const { BrowserWindow, ipcMain } = require('electron');
 const fs = require('fs');
 const path = require('path');
+const { TARGETS } = require('./paths');
 const { fileURLToPath } = require('url');
 const sender = require('./sender');
 const settings = require('./settings');
@@ -21,7 +22,7 @@ const { kindOf, shownTitle } = require('./tab-look');
 const catalog = require('./agents');
 const collect = require('../plugins/dashboard/collect');
 
-const DIR = path.join(__dirname, '..', 'plugins', 'dashboard');
+const DIR = TARGETS.dashboard;
 const PAGE = path.join(DIR, 'window.html');
 const PRELOAD = path.join(DIR, 'preload.cjs');
 const POLL_MS = 5000;

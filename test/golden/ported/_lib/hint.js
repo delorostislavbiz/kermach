@@ -15,7 +15,7 @@ function noTarget(key, root = ROOT) {
   if (!m || !m[1].includes('{names}')) throw new Error(`в window.js нет шаблона browser.${key} с {names}`);
   const [head, tail] = m[1].split('{names}');
   // The catalog is loaded at the first comparison: agents.js loads in the same order as without this helper (after the check's main.js).
-  const titles = () => require(path.join(root, 'main', 'agents.js')).CATALOG.filter((a) => a.pics).map((a) => a.title);
+  const titles = () => require(path.join(require(path.join(__dirname, '..', '..', '..', 'app-entry.cjs')).appEntry(root).mainDir, 'agents.js')).CATALOG.filter((a) => a.pics).map((a) => a.title);
   const re = new RegExp(`^${esc(head)}(.+)${esc(tail)}$`);
   return {
     text: m[1],

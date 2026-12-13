@@ -18,7 +18,9 @@ const finish = (text, code) => {
 process.on('uncaughtException', (e) => finish(`uncaught: ${(e && e.stack) || e}\n`, 1));
 
 electron.app.whenReady().then(async () => {
-  const update = require(path.join(__dirname, '..', '..', 'main', 'update.js'));
+  const update = require(
+    path.join(require('../app-entry.cjs').appEntry(path.join(__dirname, '..', '..')).mainDir, 'update.js'),
+  );
   update.setProbeApi('http://127.0.0.1:9/releases');
   const r = await update.check();
   finish(JSON.stringify({ channel: process.env.KERMACH_CHANNEL || '', state: r.state, kind: r.kind || '' }) + '\n', 0);

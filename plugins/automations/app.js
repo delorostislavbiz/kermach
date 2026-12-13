@@ -9,10 +9,10 @@ const fs = require('fs');
 const path = require('path');
 const { spawn, execFile } = require('child_process');
 const { fileURLToPath } = require('url');
-const sender = require('../../main/sender');
-const settings = require('../../main/settings');
-const i18n = require('../../main/i18n');
-const winIcon = require('../../main/win-icon');
+const sender = require('../../dist/main/sender');
+const settings = require('../../dist/main/settings');
+const i18n = require('../../dist/main/i18n');
+const winIcon = require('../../dist/main/win-icon');
 const templates = require('./templates');
 const store = require('./store');
 const spend = require('./spend');
@@ -21,8 +21,8 @@ const conditions = require('./conditions');
 const { notifyDir, STOP_FILE, LIVE_FILE, jobName, killJob, BATCH_CAP, batchCap, batchEstimate, pricedModels } = require('./run');
 /** How long to wait for a run to exit by itself after "Stop" (t1903): after that the window kills its process tree. */
 const STOP_WAIT_MS = 15000;
-const notify = require('../../main/notify');
-const { execWorker } = require('../../main/exec-worker');
+const notify = require('../../dist/main/notify');
+const { execWorker } = require('../../dist/main/exec-worker');
 
 const PAGE = path.join(__dirname, 'window.html');
 const PRELOAD = path.join(__dirname, 'preload.cjs');
@@ -141,7 +141,7 @@ function batchRow(i) {
   const row = { recipeName: '', web: !!b.web, lines: Array.isArray(b.lines) ? b.lines.length : 0, files: null, error: '' };
   try {
     if (!i.project) row.error = i18n.t('auto.why.batchNoProject', 'у пачки нет папки проекта: файлы для запросов берутся из проекта');
-    else if (!require('../../main/dir-alive').ok(i.project)) row.error = i18n.t('auto.bt.away', 'папка проекта сейчас недоступна');
+    else if (!require('../../dist/main/dir-alive').ok(i.project)) row.error = i18n.t('auto.bt.away', 'папка проекта сейчас недоступна');
     else {
       const rec = recipeOf(i.project, b.recipe, settings.langNow());
       if (rec) { row.recipeName = rec.name; if (b.web === undefined) row.web = !!rec.web; }
@@ -169,7 +169,7 @@ function batchFull(i) {
     cap: BATCH_CAP, limitSet, limit: limitSet ? m.limit : null, busy: Math.round((m.spent + m.held) * 1e8) / 1e8, keySet: keySet(), once: cfg.repeat && cfg.repeat.kind === 'once', perMonth: cfg.repeat ? require('./cli').perMonth(cfg.repeat) : 0, pricedModels: pricedModels(), error: '' };
   try {
     if (!i.project) throw new Error(i18n.t('auto.why.batchNoProject', 'у пачки нет папки проекта: файлы для запросов берутся из проекта'));
-    if (!require('../../main/dir-alive').ok(i.project)) throw new Error(i18n.t('auto.bt.away', 'папка проекта сейчас недоступна'));
+    if (!require('../../dist/main/dir-alive').ok(i.project)) throw new Error(i18n.t('auto.bt.away', 'папка проекта сейчас недоступна'));
     const batch = require('../credits/batch');
     const rec = recipeOf(i.project, b.recipe, 'ru'); // the run sends the Russian text of the recipe
     const recHere = recipeOf(i.project, b.recipe, settings.langNow());
@@ -235,7 +235,7 @@ async function agentsNow() {
   /** @type {{ id: string, title: string }[]} */
   let list = [];
   try {
-    const all = await require('../../main/agents').listAsync();
+    const all = await require('../../dist/main/agents').listAsync();
     list = all.filter((a) => a.found && a.enabled && store.AGENTS.includes(a.id)).map((a) => ({ id: a.id, title: a.title }));
   } catch (e) { log(`список агентов не получен: ${e instanceof Error ? e.message : e}`); }
   agentsCache = { at: Date.now(), list };
@@ -244,7 +244,7 @@ async function agentsNow() {
 
 /** Whether the "Credits" API key is set (t1909): only the flag, the key is not read. A failure gives false. */
 function keySet() {
-  try { const ak = require('../../main/api-key'); if (ctx) ak.init(ctx.dataDir); return !!ak.info().has; } catch (e) { log(`ключ API не проверен: ${e instanceof Error ? e.message : e}`); return false; }
+  try { const ak = require('../../dist/main/api-key'); if (ctx) ak.init(ctx.dataDir); return !!ak.info().has; } catch (e) { log(`ключ API не проверен: ${e instanceof Error ? e.message : e}`); return false; }
 }
 
 /** The codex models: the visible ones from its model cache (the server changes the list), or CODEX_FALLBACK without a cache. The form puts "as in the codex settings" first. */
@@ -265,7 +265,7 @@ function codexModels() {
  * We do not poll a dead network project (dir-alive, t1300). @param {string} p
  */
 function hasBoard(p) {
-  try { return require('../../main/dir-alive').ok(p) && fs.statSync(path.join(p, '.kermach', 'roadmap')).isDirectory(); } catch { return false; }
+  try { return require('../../dist/main/dir-alive').ok(p) && fs.statSync(path.join(p, '.kermach', 'roadmap')).isDirectory(); } catch { return false; }
 }
 
 function listAll() {
@@ -617,7 +617,7 @@ function register(c) {
   // The first description hash for records enabled before t1973: the version on disk now is approved (the card's decision, store.adopt).
   try { const got = store.adopt(c.dataDir); if (got.length) log(`первый хэш описания (записи до t1973): ${got.join(', ')}`); } catch (e) { log(`первый хэш описания не записан: ${e instanceof Error ? e.message : e}`); }
   // A project's network folder answered differently (t1300): store.list skipped its automations, so tell the windows "changed".
-  require('../../main/dir-alive').onChange(() => changed());
+  require('../../dist/main/dir-alive').onChange(() => changed());
   watch();
   toastsSoon(); // requests left from the previous start are deleted without showing
   inQueue(moveTasks).catch((e) => log(`перенос задач Планировщика: ${e instanceof Error ? e.message : e}`));
@@ -987,24 +987,24 @@ function register(c) {
     if (!i || i.foreign || !/^[\d_-]+$/.test(String(stamp))) return { error: 'нет прогона' };
     // The window folder goes through dir-alive (t1300): a dead network path does not hold the main process. A project automation goes as before, without this check.
     const at = i.project || filter;
-    if (!i.project && (!filter || !require('../../main/dir-alive').ok(filter))) return { error: i18n.t('auto.resumeNoWindow', 'Откройте «Автоматизации» из окна проекта: разговор общей автоматизации продолжится во вкладке этого окна') };
+    if (!i.project && (!filter || !require('../../dist/main/dir-alive').ok(filter))) return { error: i18n.t('auto.resumeNoWindow', 'Откройте «Автоматизации» из окна проекта: разговор общей автоматизации продолжится во вкладке этого окна') };
     if ((await store.runningAsync(c.dataDir, i.id))?.stamp === String(stamp)) return { error: 'прогон ещё идёт' };
     const { result } = store.readRun(path.join(store.runsOf(c.dataDir, i.id), String(stamp)));
     const session = result && typeof result.session === 'string' ? result.session : '';
     if (!session) return { error: 'у прогона нет разговора claude' };
-    const projects = require('../../main/projects');
+    const projects = require('../../dist/main/projects');
     const data = projects.load(c.dataDir, { log });
     const p = projects.remember(c.dataDir, data, at);
     /** @type {any} */
     const cc = c;
-    if (typeof cc.openProject === 'function') cc.openProject(p); else require('../../main/project-window').open(cc, p);
+    if (typeof cc.openProject === 'function') cc.openProject(p); else require('../../dist/main/project-window').open(cc, p);
     const title = `${String(i.cfg && i.cfg.name || i.id).slice(0, 40)} · ${String(stamp)}`.slice(0, 64); // the whole run number (d877): 40 + 3 + 20 characters fit into 64
-    const terms = require('../../main/terminals');
+    const terms = require('../../dist/main/terminals');
     const work = i.project ? '' : store.workOf(c.dataDir, i.id);
     const r = i.project ? await terms.openFromPlugin(p, { kind: 'claude', resume: session, ask: true, title, focus: false }, { core: true })
       : await terms.openAutoContinue(p, { dir: work, resume: session, title });
     if ('error' in r) { log(`«Продолжить» ${i.id} ${stamp}: ${r.error}`); return { error: r.error }; }
-    require('../../main/project-window').showTab(p.id, r.session.sid);
+    require('../../dist/main/project-window').showTab(p.id, r.session.sid);
     log(`«Продолжить» ${i.id} ${stamp}: разговор ${session} во вкладке ${r.session.sid} ${i.project ? `проекта ${p.path}` : `окна проекта ${p.path}, папка ${work}`}, с подтверждениями`);
     return { ok: true };
   });
@@ -1021,7 +1021,7 @@ function register(c) {
     const hit = want ? projectsOf(c.dataDir).find((p) => key(p.path) === key(want)) : null;
     if (want && !hit) return { error: i18n.t('auto.compose.noProject', 'Этого проекта нет в списке программы') };
     const own = hit ? hit.path : '';
-    const dirAlive = require('../../main/dir-alive');
+    const dirAlive = require('../../dist/main/dir-alive');
     const at = own || filter;
     if (!own && (!filter || !dirAlive.ok(filter))) return { error: i18n.t('auto.compose.noWindow', 'Общую автоматизацию агент создаёт во вкладке окна проекта. Откройте «Автоматизации» из окна любого проекта или выберите проект в поле «Где работает»') };
     const say = store.sayOf(c.dataDir);
@@ -1039,15 +1039,15 @@ function register(c) {
       '---',
       say('auto.cli.guide', require('./cli').GUIDE),
     ].join('\n');
-    const projects = require('../../main/projects');
+    const projects = require('../../dist/main/projects');
     const data = projects.load(c.dataDir, { log });
     const p = projects.remember(c.dataDir, data, at);
     /** @type {any} */
     const cc = c;
-    if (typeof cc.openProject === 'function') cc.openProject(p); else require('../../main/project-window').open(cc, p);
-    const r = await require('../../main/terminals').openAgentTask(p, 'claude', task);
+    if (typeof cc.openProject === 'function') cc.openProject(p); else require('../../dist/main/project-window').open(cc, p);
+    const r = await require('../../dist/main/terminals').openAgentTask(p, 'claude', task);
     if ('error' in r) { log(`«Создать с агентом»: ${r.error}`); return { error: r.error }; }
-    require('../../main/project-window').showTab(p.id, r.session.sid);
+    require('../../dist/main/project-window').showTab(p.id, r.session.sid);
     log(`«Создать с агентом»: задание ${task.length} знаков во вкладке ${r.session.sid} окна проекта ${p.path}${own ? '' : ', автоматизация общая'} (${r.how})`);
     return { ok: true, project: p.path };
   });
@@ -1056,7 +1056,7 @@ function register(c) {
     const i = itemOf(dir);
     const none = { error: i18n.t('auto.bt.noFile', 'Файла итога нет: папку пачки удалили или перенесли') };
     if (!i || i.foreign || !i.project || !/^[\d_-]+$/.test(String(stamp))) return none;
-    if (!require('../../main/dir-alive').ok(i.project)) return none;
+    if (!require('../../dist/main/dir-alive').ok(i.project)) return none;
     const { result } = store.readRun(path.join(store.runsOf(c.dataDir, i.id), String(stamp)));
     const pack = result && result.batch && typeof result.batch.pack === 'string' ? result.batch.pack : '';
     if (!pack || /[\\/:]|^\.+$/.test(pack)) return none;

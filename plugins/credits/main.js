@@ -419,7 +419,7 @@ function cmdAllowed(cmd, allow, copy) {
 
 /** The copies core without a window: the texts are the Russian ones from the call (as for kermach copy without Electron). */
 function worktree() {
-  const wt = require('../../main/worktree');
+  const wt = require('../../dist/main/worktree');
   if (!process.versions.electron) wt.useText((k, ru, v) => String(ru).replace(/\{(\w+)\}/g, (m, n) => (v && v[n] !== undefined ? String(v[n]) : m)));
   return wt;
 }
@@ -427,7 +427,7 @@ function worktree() {
 /** git in a folder; the code and the output. @param {string[]} args @param {string} cwd @param {Record<string, string>} [env] @returns {Promise<{ code: number, out: string, err: string }>} */
 function git(args, cwd, env) {
   const { execFile } = require('child_process');
-  const g = require('../../main/find-program').gitExe();
+  const g = require('../../dist/main/find-program').gitExe();
   return new Promise((resolve) => {
     execFile(g.file, [...g.pre, ...args], { cwd, timeout: 60000, windowsHide: true, maxBuffer: 64 * 1024 * 1024, encoding: 'utf8', env: { ...process.env, ...(env || {}) } }, (e, out, err) => {
       resolve({ code: e ? (typeof (/** @type {any} */ (e)).code === 'number' ? /** @type {any} */ (e).code : 1) : 0, out: String(out || ''), err: String(err || (e && e.message) || '') });

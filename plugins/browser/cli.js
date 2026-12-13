@@ -22,8 +22,8 @@ const os = require('os');
 const path = require('path');
 const { PIPE, LEGACY_PIPE, DATA_DIR } = require('../../daemon/protocol');
 const { SOCK_MAX } = require('../../daemon/platform');
-const pasteFiles = require('../../main/paste-files');
-const settings = require('../../main/settings');
+const pasteFiles = require('../../dist/main/paste-files');
+const settings = require('../../dist/main/settings');
 const { CONTROL } = require('./grab');
 const marks = require('./marks');
 const perms = require('./perms');
@@ -875,7 +875,7 @@ async function handle(q) {
   // kermach tab buffer (t1231): the tab screen in the window against the daemon text.
   if (q.cmd === 'tab-buffer') return termBuffer(q, id);
   // kermach diag cpu (t1431): the CPU profile of the main process.
-  if (q.cmd === 'diag-cpu') return require('../../main/diag-cpu').cpuProfile(Number(q.sec), DATA_DIR);
+  if (q.cmd === 'diag-cpu') return require('../../dist/main/diag-cpu').cpuProfile(Number(q.sec), DATA_DIR);
   if (!settings.pluginOn('browser')) return fail(3, '«Браузер» выключен: «Настройки» → «Плагины» → «Браузер»');
   const n = busy.get(id) || 0;
   if (n >= LIMIT.busy) return fail(3, `занято: окно проекта уже выполняет ${n} команды kermach browser — повторите через несколько секунд`);
@@ -928,13 +928,13 @@ async function roadmapRun(q, id) {
   // from (t1126) is the source tab: only a live tab of this project, otherwise we do not pass it and the card messages go as a notification.
   let from = '';
   if (typeof q.from === 'string' && /^[\w.:-]{1,80}$/.test(q.from)) {
-    const tl = await Promise.resolve(require('../../main/terminals').projectTabs(id)).catch(() => null);
+    const tl = await Promise.resolve(require('../../dist/main/terminals').projectTabs(id)).catch(() => null);
     if (tl && Array.isArray(tl.tabs) && tl.tabs.some((/** @type {any} */ t) => t && t.sid === q.from)) from = q.from;
     else /** @type {Ctx} */ (ctx).log(`roadmap run ${ref}: вкладка-источник ${q.from} не из проекта — сообщения карты пойдут уведомлением`);
   }
   // t1358: --credits means a tab on API credits; the Roadmap checks the key and the agent itself.
   const opt = { ...(q.bg === true ? { bg: true } : {}), ...(from ? { from } : {}), ...(q.credits === true && !one ? { credits: true } : {}) };
-  const bridge = require('../../main/plugin-bridge');
+  const bridge = require('../../dist/main/plugin-bridge');
   const r = one ? await bridge.callFor(id, 'roadmap', 'runOne', [refs, phase, opt])
     : await bridge.callFor(id, 'roadmap', 'run', [ref, opt]);
   const str = (/** @type {unknown} */ v) => clean(v).slice(0, 300);
@@ -961,7 +961,7 @@ async function roadmapAnswer(q, id) {
   const p = host ? /** @type {any} */ (projectOf(host)) : null;
   if (!p) return fail(3, 'окно проекта закрыто');
   if (typeof q.board !== 'string' || !q.board || !p.path || !samePath(q.board, p.path)) return { ...fail(2, `нет доступа: доска ${clean(q.board).slice(0, 300)} не в проекте этого терминала`), signed: true };
-  const r = await require('../../main/plugin-bridge').callFor(id, 'roadmap', 'answer', [ref, q.text.slice(0, 20000), { head: q.head.slice(0, 200), sha1: String(q.sha1 || '').slice(0, 40), from: q.from === 'session' ? 'session' : '' }]);
+  const r = await require('../../dist/main/plugin-bridge').callFor(id, 'roadmap', 'answer', [ref, q.text.slice(0, 20000), { head: q.head.slice(0, 200), sha1: String(q.sha1 || '').slice(0, 40), from: q.from === 'session' ? 'session' : '' }]);
   if (!r || 'error' in r) return fail(r && r.closed ? 3 : 4, r ? String(r.error) : 'нет ответа');
   const a = r.agent || {};
   // t2021: unsure means the daemon did not answer the write in time, and whether the answer arrived is unknown: the command will not say that nothing was sent to the agent.
@@ -987,7 +987,7 @@ async function roadmapOrch(q, id) {
     /** @type {Ctx} */ (ctx).log(`${what}: отказ — доска не в проекте терминала (${clean(p.path).slice(0, 300)})`);
     return { ...fail(2, `нет доступа: доска ${clean(q.board).slice(0, 300)} не в проекте этого терминала «${clean(p.name).slice(0, 200)}» (${clean(p.path).slice(0, 300)})`), signed: true };
   }
-  const bridge = require('../../main/plugin-bridge');
+  const bridge = require('../../dist/main/plugin-bridge');
   const str = (/** @type {unknown} */ v) => clean(v).slice(0, 300);
   const skip = (/** @type {any} */ s) => Array.isArray(s) ? s.map((x) => `${x.id} — ${/** @type {any} */ (WAVE_WHY)[x.why] || x.why}${x.st ? ` «${x.st}»` : ''}`).join(', ') : '';
   const project = clean(p.name).slice(0, 200);
@@ -1029,13 +1029,13 @@ async function roadmapCli(q, id) {
   }
   let from = '';
   if (typeof q.from === 'string' && /^[\w.:-]{1,80}$/.test(q.from)) {
-    const tl = await Promise.resolve(require('../../main/terminals').projectTabs(id)).catch(() => null);
+    const tl = await Promise.resolve(require('../../dist/main/terminals').projectTabs(id)).catch(() => null);
     if (tl && Array.isArray(tl.tabs) && tl.tabs.some((/** @type {any} */ t) => t && t.sid === q.from)) from = q.from;
   }
   /** @type {Record<string, string>} */
   const a = {};
   if (q.a && typeof q.a === 'object') for (const [k, v] of Object.entries(q.a)) if (/^[a-z]{1,20}$/.test(k) && (typeof v === 'string' || typeof v === 'boolean')) a[k] = typeof v === 'string' ? v.slice(0, 20000) : v ? '1' : '';
-  const r = await require('../../main/plugin-bridge').callFor(id, 'roadmap', 'cli', [sub, a, from]);
+  const r = await require('../../dist/main/plugin-bridge').callFor(id, 'roadmap', 'cli', [sub, a, from]);
   if (!r || 'error' in r) return fail(r && r.closed ? 3 : r && Number.isInteger(r.code) ? r.code : 4, r ? String(r.error) : 'нет ответа');
   /** An answer string without control characters. @param {unknown} v */
   const str = (v) => clean(v).slice(0, 2000);
@@ -1080,12 +1080,12 @@ async function termTab(q, id) {
  * @param {any} q @param {string} id project id
  */
 async function agentCmd(q, id) {
-  const agents = require('../../main/agents');
+  const agents = require('../../dist/main/agents');
   const list = await agents.listAsync();
   // t1760: from is the tab the call came from (KERMACH_TAB_KEY): the task will not go into it. The client declares the id, and it only excludes the tab from the choice.
   const from = typeof q.from === 'string' && /^[\w.:-]{1,80}$/.test(q.from) ? q.from : '';
   /** @type {Record<string, string>} */
-  const opened = q.cmd === 'agent-list' ? await require('../../main/terminals').taskTabsOf(id, from).catch(() => ({})) : {};
+  const opened = q.cmd === 'agent-list' ? await require('../../dist/main/terminals').taskTabsOf(id, from).catch(() => ({})) : {};
   const out = (/** @type {any} */ a) => {
     const tab = opened[agents.kindOfAgent(a)];
     return { id: clean(a.id).slice(0, 80), title: clean(a.title).slice(0, 200), found: !!a.found, enabled: !!a.enabled, prompt: agents.promptFlag(a.id) !== false, ...(tab ? { tab: clean(tab).slice(0, 80) } : {}) };
@@ -1103,10 +1103,10 @@ async function agentCmd(q, id) {
   const host = hostOf(id);
   const own = host ? /** @type {any} */ (projectOf(host)) : null;
   if (!own) return fail(3, 'окно проекта закрыто — откройте проект в Kermach и повторите');
-  const bridge = require('../../main/plugin-bridge');
+  const bridge = require('../../dist/main/plugin-bridge');
   const p = bridge.projectNow(own);
   if (!inProject(q.cwd, p.path)) return outsideProject(q.cwd, p);
-  const r = await require('../../main/terminals').openAgentTask(p, a.id, text, { cli: true, fresh: q.fresh === true, from });
+  const r = await require('../../dist/main/terminals').openAgentTask(p, a.id, text, { cli: true, fresh: q.fresh === true, from });
   if (!r || 'error' in r) return fail(r && 'code' in r && r.code === 5 ? 5 : 4, r ? clean(r.error).slice(0, 1000) : 'нет ответа');
   // kermach tab list asks the window page, which learns about the tab later than the core answers: the id is printed when the list already sees it.
   const inList = `typeof window.KermachTermTabs === "function" && window.KermachTermTabs().some((t) => t && t.sid === ${JSON.stringify(String(r.session.sid))})`;
@@ -1135,7 +1135,7 @@ async function termBuffer(q, id) {
   const win = await within(host.executeJavaScript(`typeof window.KermachTermBuffer === "function" ? window.KermachTermBuffer(${JSON.stringify(sid)}) : null`, false), LIMIT.wait, 'окно не ответило').catch(() => null);
   if (!win || typeof win !== 'object') return fail(3, 'окно проекта ещё не готово или не отвечает — повторите через несколько секунд');
   if (!win.ok) return fail([3, 4].includes(win.code) ? win.code : 4, clean(win.error).slice(0, 500));
-  const d = await require('../../main/terminals').readTab(id, sid, 'text');
+  const d = await require('../../dist/main/terminals').readTab(id, sid, 'text');
   if (!d || 'error' in d) return fail(4, `демон не отдал текст вкладки: ${clean(d && d.error).slice(0, 300)}`);
   const trim = (/** @type {unknown} */ s) => String(s == null ? '' : s).replace(/\s+$/, '');
   const dl = d.text.split('\n');

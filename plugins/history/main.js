@@ -28,7 +28,7 @@ const os = require('os');
 const path = require('path');
 const { Worker } = require('worker_threads');
 /** t1811: the error text in the program language; without the main process it is Russian. */
-const tr = (/** @type {string} */ k, /** @type {string} */ ru, /** @type {any} */ v) => { try { return require('../../main/i18n').t(k, ru, v); } catch { return ru.replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? String(v[n]) : m)); } };
+const tr = (/** @type {string} */ k, /** @type {string} */ ru, /** @type {any} */ v) => { try { return require('../../dist/main/i18n').t(k, ru, v); } catch { return ru.replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? String(v[n]) : m)); } };
 const live = require('./live');
 const handoff = require('./handoff');
 /** A program variable: KERMACH_<name>, and if absent, TERMINALUS_<name> from before t1307 (platform.envOf). @param {string} n */
@@ -133,7 +133,7 @@ function rootsOf() {
 function hushedLive(it) {
   const l = it && it.live;
   if (!l || l.where !== 'tab' || !l.sid) return false;
-  try { return require('../../main/sound').isHushed(String(l.sid)); } catch { return false; }
+  try { return require('../../dist/main/sound').isHushed(String(l.sid)); } catch { return false; }
 }
 
 /** The state order in "Waiting for me" (t1116): first those awaiting an answer, then those that can continue, with abandoned ones last. */
@@ -322,7 +322,7 @@ function projectOwner(list) {
 module.exports = (ctx) => {
   users.add(ctx);
   // The "question is with the main session" mark changed (t2125), so recompute the badge: windows ask waitCount on changed.
-  if (!hushOff) try { hushOff = require('../../main/sound').onHush(() => { for (const u of users) u.send('changed', null); }); } catch { /* without sound, no subscription */ }
+  if (!hushOff) try { hushOff = require('../../dist/main/sound').onHush(() => { for (const u of users) u.send('changed', null); }); } catch { /* without sound, no subscription */ }
   let liveAt = 0;
   /** @type {{ tabs: Map<string, any>, outside: Map<string, any> }} */
   let liveNow = { tabs: new Map(), outside: new Map() };
@@ -400,7 +400,7 @@ module.exports = (ctx) => {
     let p = srcTabs.m.get(projectId);
     if (!p) {
       // All projects, not only its own: ctx.terminals() gives only this project window's tabs, while "Waiting for me" covers all.
-      p = require('../../main/terminals').projectTabs(projectId).then((/** @type {any} */ r) => new Set((r && Array.isArray(r.tabs) ? r.tabs : []).map((/** @type {any} */ t) => String(t.sid))))
+      p = require('../../dist/main/terminals').projectTabs(projectId).then((/** @type {any} */ r) => new Set((r && Array.isArray(r.tabs) ? r.tabs : []).map((/** @type {any} */ t) => String(t.sid))))
         .catch(() => new Set());
       srcTabs.m.set(projectId, p);
     }
@@ -411,7 +411,7 @@ module.exports = (ctx) => {
   async function sourceAlive(root, projectId, card) {
     let from = '';
     try {
-      const runs = require('../../main/settings').get().pluginSettings.roadmap.runs;
+      const runs = require('../../dist/main/settings').get().pluginSettings.roadmap.runs;
       const key = process.platform === 'win32' ? path.resolve(root).toLowerCase() : path.resolve(root);
       const run = runs && runs[key] && runs[key][card];
       from = run && typeof run.from === 'string' ? run.from : '';
@@ -522,7 +522,7 @@ module.exports = (ctx) => {
   }
 
   // ---- "Hand over to another agent" (t1475) ----
-  const T = require('../../main/i18n').t;
+  const T = require('../../dist/main/i18n').t;
   /** The working folder of the new tab: the conversation folder if it exists and is inside the window's project; otherwise the project folder. @param {string} cwd */
   function workdir(cwd) {
     const root = ctx.project.path;
@@ -606,8 +606,8 @@ module.exports = (ctx) => {
     let file;
     try { file = handoff.writeExcerpt(cwd, x, to, Date.now()); } catch (e) { return { error: T('history.handoffNoFile', 'Выжимка не записана: {why}', { why: why(e) }) }; }
     const tune = require('../roadmap/agents');
-    const terminals = require('../../main/terminals');
-    const p = require('../../main/plugin-bridge').projectNow(ctx.project);
+    const terminals = require('../../dist/main/terminals');
+    const p = require('../../dist/main/plugin-bridge').projectNow(ctx.project);
     const model = entry.canModel ? String(a.model || '').trim() : '';
     if (model && !entry.models.includes(model)) return { error: T('history.handoffBadModel', 'Модели {model} нет у {agent}', { model, agent: entry.title }) };
     /** @type {any} */

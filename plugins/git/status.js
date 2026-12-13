@@ -2,7 +2,7 @@
 // The "Git" plugin (t182), reading the repository state. It only looks: git status, writes nothing, holds no locks.
 // One command: git --no-optional-locks status --porcelain=v1 -z -b -uall (the branch and files together; -uall lists the files of a new folder one by one, t1242). If the folder is not a git folder or there is no git, the result is { repo: false }.
 // t2148: if -uall hit the time or output limit, retry with -unormal (a new folder as one line, folded); if that did not fit either, the result is unread with the branch. That is not "no git".
-const { execTree } = require('../../main/exec-worker');
+const { execTree } = require('../../dist/main/exec-worker');
 
 const TIMEOUT_MS = 5000;
 /** How many files go to the window; the rest are reported as a number. */

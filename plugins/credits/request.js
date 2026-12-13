@@ -74,7 +74,7 @@ function price(model, u, batch) {
  * @param {string} dataDir @returns {Promise<string>}
  */
 function apiKey(dataDir) {
-  const ak = require('../../main/api-key');
+  const ak = require('../../dist/main/api-key');
   ak.init(dataDir);
   const cmd = ak.helper();
   if (!cmd) return Promise.reject(new Error('ключ API не задан: «Настройки» → «Кредиты API»'));
