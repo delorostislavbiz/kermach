@@ -18,6 +18,7 @@ const { app, ipcMain, dialog, clipboard, session, shell, Menu } = require('elect
 require('./hang-watch').wrapSync();
 const sender = require('./sender');
 const ipc = require('./ipc/adapter');
+const serveProjects = ipc.part('projects');
 const appScheme = require('./app-scheme');
 const fs = require('fs');
 const path = require('path');
@@ -290,7 +291,7 @@ function start(asked) {
     link.onClient((d) => { for (const ev of ['created', 'exit', 'state']) d.on(ev, poke); d.on('close', poke); poke(); });
     app.on('browser-window-created', (_e, w) => { poke(); w.once('closed', poke); });
     sound.onHush(poke);
-    ipcMain.handle('projects:rail', async (e) => {
+    serveProjects('projects:rail', async (e) => {
       if (!sender.allowed(e, 'projects:rail')) return sender.refused();
       const d = data;
       if (!d) return { projects: [] };
@@ -321,7 +322,7 @@ function start(asked) {
       };
     });
     // A click on a row: if the project window exists, bring it forward; if not, open it, like a click in the Projects window (where the project also becomes recent).
-    ipcMain.on('projects:railOpen', (e, id) => {
+    serveProjects('projects:railOpen', (e, id) => {
       if (!sender.allowed(e, 'projects:railOpen')) return;
       const p = data && data.projects.find((x) => x.id === id);
       if (!p || !data) return log(`проекты слева: щелчок по ${id} — такого нет в списке`);

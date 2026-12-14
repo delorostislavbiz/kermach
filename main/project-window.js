@@ -6,6 +6,8 @@
 // The window's place and size are handled by window-state.js.
 // Site tabs (the bundled Browser plugin, plugins\browser\) use the webview tag; its protection is set by plugins\browser\main.js.
 const { BrowserWindow, ipcMain, nativeImage } = require('electron');
+// The channels of the groups projects and windows (contract/ipc/) go through main's IPC adapter (Migration 04 S6).
+const serveProjects = require('./ipc/adapter').part('projects');
 const sender = require('./sender');
 const appScheme = require('./app-scheme');
 const legacyStorage = require('./legacy-storage');
@@ -59,7 +61,7 @@ function register(c) {
   // The automations dot (t252): the project window calls auto:summary also when the program was launched straight with --project, without the Projects window.
   require('../plugins/automations/app').register(c);
   pluginBridge.registerCore('automations', require('../plugins/automations/app').core);
-  ipcMain.handle('project:info', (e) => {
+  serveProjects('project:info', (e) => {
     if (!sender.allowed(e, 'project:info')) return sender.refused();
     const p = byContents.get(e.sender.id);
     return p ? { id: p.id, name: p.name, path: p.path, color: p.color, icon: p.icon, image: p.image } : null;

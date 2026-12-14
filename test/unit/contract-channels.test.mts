@@ -32,6 +32,9 @@ const ADDED_BY_S5 = ['pluginWin:look', 'pluginWin:dict', 'pluginWin:win'];
 
 type Kind = 'invoke' | 'send' | 'sync';
 const registered = new Map<string, Kind>();
+const contractKind = new Map(
+  Object.entries(channels()).flatMap(([k, list]) => list.map((c) => [c, k as Kind] as [string, Kind])),
+);
 for (const f of fs.readdirSync(MAIN).filter((n) => n.endsWith('.js'))) {
   const text = fs.readFileSync(path.join(MAIN, f), 'utf8');
   for (const m of text.matchAll(/ipcMain\.(handle|on)\(\s*'([^']+)'/g)) {
@@ -39,6 +42,11 @@ for (const f of fs.readdirSync(MAIN).filter((n) => n.endsWith('.js'))) {
     const body = text.slice(m.index, m.index + 400);
     const kind: Kind = m[1] === 'handle' ? 'invoke' : /returnValue/.test(body) ? 'sync' : 'send';
     registered.set(m[2] as string, kind);
+  }
+  // A group's part through the adapter (main/ipc/adapter.ts part, S6): `serveProjects('projects:list', …)`, by the
+  // contract's kind, which the adapter registers it by.
+  for (const m of text.matchAll(/\bserve[A-Z]\w*\(\s*'([^']+)'/g)) {
+    registered.set(m[1] as string, contractKind.get(m[1] as string) ?? 'invoke');
   }
 }
 /**

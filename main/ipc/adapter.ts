@@ -197,6 +197,14 @@ export function serve<G extends GroupName>(group: G, handlers: Handlers<G>): voi
 }
 
 /**
+ * A group's channels one at a time, for a module that registers them one by one where it registered them before:
+ * `const serveProjects = part('projects'); serveProjects('projects:list', handler)` is `serve('projects', { … })`.
+ */
+export function part<G extends GroupName>(group: G): <K extends TagsOf<G>>(tag: K, fn: Handler) => void {
+  return (tag, fn) => serve(group, { [tag]: fn } as Handlers<G>);
+}
+
+/**
  * The raw data plane (§1.5): term:write and term:resize. The sender check, then the handler; no payload check and no
  * framing, they are on the path of every key press. Whether the window is attached to the sid stays the handler's,
  * after its early-input queue (main/terminals.js).
