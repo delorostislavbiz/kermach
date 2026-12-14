@@ -708,8 +708,12 @@ medians of both sittings pooled, n = 18 a side. No product code was changed for 
 - **The start after a reboot is not measured yet.** It needs six restarts of the owner's machine. The two apps for
   `perf-reboot.cjs` are staged again from these two builds, and each was started once (661 and 691 ms, no errors). The
   steps are in the Ukrainian report, «Кроки для Ростислава».
-- **The final sitting.** Main is measured once more before the tag `v1.2.0`. Its numbers are in
-  `docs/migration-04-measure.md`, in the section «The final sitting before v1.2.0», not here.
+- **The final sitting.** Main `658d64f` was measured once more before the tag `v1.2.0` (#102), against a fresh
+  v1.1.1, 18 starts a side in two sittings. Cold start +6.9 %, warm start +9.2 %, the project window with three tabs
+  **+11.2 %** (794 ms against the limit 785.4 ms). So the three-tab row is over the +10 % limit; the other rows are
+  within it. The three-tab row moved between the two sittings (+14.6 % and +7.9 %), and the machine was busier than in
+  earlier sittings: v1.1.1 itself was slower too. Nothing was tuned after the result, by the stop rule: the numbers go to
+  the owners. The detail is in `docs/migration-04-measure.md`, «The final sitting before v1.2.0».
 
 ## After the owners' answers to S10 (`docs/answers-04-s10.md`, #81)
 
