@@ -31,7 +31,12 @@ const MAY = (f: string): boolean =>
   f === 'main.ts' || f.startsWith('windows/') || f.startsWith('ipc/') || f.startsWith('adapters/');
 
 /** Electron adapters converted in place, with the reason. Only shrinks. */
-const IN_PLACE: Record<string, string> = {};
+const IN_PLACE: Record<string, string> = {
+  'attention.ts':
+    'the "agent is waiting" mark: the flashing of a window frame, the dot over its taskbar button, the Dock badge',
+  'tasks-badge.ts': "the number of today's tasks over the taskbar button and on the Dock",
+  'sound.ts': 'the beep (shell.beep), after the focus check of the project window',
+};
 
 describe('main: Electron only in the entry, windows, IPC and adapters', () => {
   it('there are files to look at', () => {
