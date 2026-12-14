@@ -69,6 +69,25 @@ function newProject(dir: string): Project {
   return { id: projectId(p), name: path.basename(p) || p, path: p, color: DEFAULT_COLOR, icon: 'folder', group: null };
 }
 
+/** A picture as the shrinking of Orca's picture uses it (Electron's NativeImage). */
+export interface Picture {
+  getSize(): { width: number; height: number };
+  resize(o: { width?: number; height?: number; quality: 'best' }): Picture;
+  toDataURL(): string;
+}
+/**
+ * What the project list takes from Electron (Migration 04 part B, item 14): a picture from a data: address
+ * (nativeImage.createFromDataURL). The live one is adapters/electron/projects.ts; a probe gives a fake. Under Node
+ * the live one throws, and the picture is taken as is, as before.
+ */
+export interface Pictures {
+  fromDataURL(src: string): Picture;
+}
+/** The live pictures, loaded at the first picture of Orca, as Electron was. */
+let pics: Pictures | null = null;
+const pictures = (): Pictures =>
+  (pics ??= (require('./adapters/electron/projects') as typeof import('./adapters/electron/projects.ts')).pictures);
+
 /**
  * Orca's picture for the list: uploaded by the person and shrunk to 128 pixels, so that projects.json does not grow.
  * A network address (a GitHub avatar) is not taken. Without Electron (nativeImage), it is taken as is if it passes the check.
@@ -78,7 +97,7 @@ function orcaImage(src: unknown): string {
   if (typeof src !== 'string' || !/^data:image\/(png|jpeg|webp);base64,/i.test(src)) return '';
   const { isImage } = require('../renderer/icons');
   try {
-    const img = require('electron').nativeImage.createFromDataURL(src);
+    const img = pictures().fromDataURL(src);
     const { width, height } = img.getSize();
     // nativeImage does not read WebP: the size is 0. Such a file is taken as is, without shrinking; other formats with size 0 are corrupted (t1659).
     if (!width || !height) return /^data:image\/webp;/i.test(src) && isImage(src) ? src : '';

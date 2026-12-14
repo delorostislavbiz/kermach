@@ -70,8 +70,12 @@ pnpm run test           # unit tests
 pnpm start              # run the app from the source tree
 ```
 
-`pnpm start` uses the same data folder and daemon as an installed Kermach until the separate `next` channel is in place.
-If you have Kermach installed, set `KERMACH_DATA` and `KERMACH_PIPE` to your own values first.
+`pnpm start` (`scripts/start.cjs`) makes the development build and starts the app on a sandbox: the channel `next`, the
+data folder `.sandbox/data` of this tree and a daemon pipe of its own. It touches neither an installed Kermach nor an
+installed Kermach-Next. In this sandbox there is no update check, no Task Scheduler, no automations started by tab
+events, and no tray icon, sound or notifications. The daemon keeps running after the window is closed, and the next
+`pnpm start` of the same tree connects to it again. To run the stable channel from a tree, name it by hand:
+`KERMACH_CHANNEL=stable pnpm start`. Then the stable data folder and pipe are used, those of an installed Kermach.
 
 The migration plan is in `docs/plan-migration-02-corrected.md`.
 
