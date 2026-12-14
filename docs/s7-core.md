@@ -307,6 +307,13 @@ Now (`main/main-clock.ts` `watch`: `Fiber.addObserver`, no new member of the bun
 | the daemon link's poll after a break | «опрос демона упал: <stack>» | — |
 | the daemon link's start (start-critical) | «запуск связи с демоном упал: <stack>» | Electron's uncaught handler |
 | a throw in `start()` of `app.ts` (start-critical) | «запуск не удался: <stack>» | Electron's uncaught handler |
+| a throw in the first window's `whenReady` step of `app.ts` (start-critical) | «первое окно не открылось: <stack>» | Electron's uncaught handler |
+| a throw while `main.ts` requires `app.ts` (a module's top) | «запуск не удался: <stack>», written by `main.ts` | the throw goes on: Electron's error box, as in 1.1.1 |
+
+The sweep (`D:\AI-PROJECTS\Kermach\fiber-log-proof\sweep\`): each of the 60 members of `build/effect-main.ts` taken out in
+turn, one hidden start each. Before the last two rows, 11 members gave no line: 9 at a module's top (Electron's box, no
+line) and 2 (`Effect.serviceOption`, `Option.getOrNull`) in the first window's step (no window, no box, no line). After,
+every member either leaves the window and the link working or writes a failure line.
 
 An interruption (a cancel, a closed scope, `dispose()`) writes nothing. A limits poll whose `start()` throws keeps its own
 line «<what>: опрос не запущен». A defect in an attempt of the link is caught by the start, as 1.1.1 caught a throw inside

@@ -75,21 +75,27 @@ function argProject(argv: string[]) {
 // The folder from --project goes to the first launch in full: the second launch has its own working folder.
 // It goes in a separate field and not in its command line, where Chromium may reorder keys and values.
 const asked = argProject(process.argv);
-// A channel of our own and not app.requestSingleInstanceLock: Chromium kills the first program if its main thread stands for more than ~20 s (t1261, d427, d428).
 /** The probe of a start that breaks: only in a working tree (not packaged), never in the installed app. */
 const DEFECT = testDefect(app.isPackaged, ENV('TEST_DEFECT'));
-void singleInstance.acquire({ dataDir: DATA_DIR, project: asked ? path.resolve(asked) : '', log }).then((first) => {
-  // The program is already open: it opens the window (onSecond), and this launch exits.
-  if (!first) return app.quit();
-  // A throw in start() (a run of MainRuntime that died, a missing function of dist/effect-main.cjs) ended it before the
-  // window, as an unhandled rejection of this promise: no window, no line, no error box (1.1.1 the same). Now one line,
-  // and the error goes to Electron's uncaught handler: its error box, as for an uncaught error of 1.1.1.
+/**
+ * A step of the start that runs in a promise: start() and the first window. A throw there (a run of MainRuntime that
+ * died, a missing function of dist/effect-main.cjs) was an unhandled rejection: no window, no line, no error box (1.1.1
+ * the same). Now one line, and the error goes to Electron's uncaught handler: its error box, as for an uncaught error of
+ * 1.1.1.
+ */
+const startStep = (failed: string, f: () => void) => (): void => {
   try {
-    start(asked);
+    f();
   } catch (e) {
-    log(`запуск не удался: ${String((e as { stack?: unknown } | null)?.stack || e)}`);
+    log(`${failed}: ${String((e as { stack?: unknown } | null)?.stack || e)}`);
     raise(e);
   }
+};
+// A channel of our own and not app.requestSingleInstanceLock: Chromium kills the first program if its main thread stands for more than ~20 s (t1261, d427, d428).
+void singleInstance.acquire({ dataDir: DATA_DIR, project: asked ? path.resolve(asked) : '', log }).then((first) => {
+  // The program is already open: it opens the window (onSecond), and this launch exits.
+  if (first) startStep('запуск не удался', () => start(asked))();
+  else app.quit();
 });
 
 /** asked: the folder from --project; empty means the Projects window */
@@ -679,35 +685,37 @@ function start(asked: string) {
     return {};
   });
 
-  void app.whenReady().then(() => {
-    // macOS: without a program menu with Edit, Cmd+C, Cmd+V and Cmd+A do not work. We do not take the standard Electron menu:
-    // in it Cmd+R reloads the window and Cmd+Alt+I opens the developer tools.
-    if (MAC)
-      Menu.setApplicationMenu(
-        Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]),
-      );
-    if (!data) {
-      dialog.showErrorBox(
-        'Kermach',
-        i18n.t('main.projectsUnread', 'Список проектов не прочитан: {file}\nПодробности — в {log}', {
-          file: path.join(DATA_DIR, 'projects.json'),
-          log: LOG_FILE,
-        }),
-      );
-      app.quit();
-      return;
-    }
-    if (!asked) {
-      projectsWindow.open(ctx);
-      log(`окно «Проекты»; от запуска ${Date.now() - t0} мс`);
-      return;
-    }
-    if (!openAsked(asked)) {
-      app.quit();
-      return;
-    }
-    log(`окно проекта открыто; от запуска ${Date.now() - t0} мс`);
-  });
+  void app.whenReady().then(
+    startStep('первое окно не открылось', () => {
+      // macOS: without a program menu with Edit, Cmd+C, Cmd+V and Cmd+A do not work. We do not take the standard Electron menu:
+      // in it Cmd+R reloads the window and Cmd+Alt+I opens the developer tools.
+      if (MAC)
+        Menu.setApplicationMenu(
+          Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]),
+        );
+      if (!data) {
+        dialog.showErrorBox(
+          'Kermach',
+          i18n.t('main.projectsUnread', 'Список проектов не прочитан: {file}\nПодробности — в {log}', {
+            file: path.join(DATA_DIR, 'projects.json'),
+            log: LOG_FILE,
+          }),
+        );
+        app.quit();
+        return;
+      }
+      if (!asked) {
+        projectsWindow.open(ctx);
+        log(`окно «Проекты»; от запуска ${Date.now() - t0} мс`);
+        return;
+      }
+      if (!openAsked(asked)) {
+        app.quit();
+        return;
+      }
+      log(`окно проекта открыто; от запуска ${Date.now() - t0} мс`);
+    }),
+  );
 
   // When all windows are closed, the program exits (t176, the user's decision; before, a tray icon stayed, t34).
   // There is deliberately no window-all-closed handler: without one Electron itself calls app.quit, and the exit goes through will-quit and quit below:
