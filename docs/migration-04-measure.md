@@ -275,7 +275,8 @@ two builds, not as absolute values.
 | without the profiler: `daemon-link.create`, synchronous | 0.7 ms | 4.1 ms |
 | without the profiler: `dist/effect-main.cjs`, compile and top level | — | 10.6 ms |
 
-The four candidates of §1, one by one:
+The four candidates of §1, one by one. Only the source maps could be tested by taking them out of a staged copy (the
+sitting below). The other three were timed in the trace against v1.1.1, not taken out:
 
 - **The source maps.** They cost time. With `setSourceMapsEnabled(true)`, Node runs `maybeCacheSourceMap` for every
   file loaded after it. It scans the lines of the file (`lineLengths`) and keeps them. The `.map` files themselves are
@@ -362,7 +363,7 @@ The stop rule was written before sitting 1 (`stop-rule.txt`): no third sitting, 
 Other conditions:
 - Node 24.23.0 and Electron 45.7.0, as before;
 - the quiet flag `perf-quiet.flag` was held for each sitting, with three minutes of wait before it;
-- available memory before the blocks was 12,070–13,331 MB, and the processor load 1–32 %;
+- available memory before the blocks (`AvailableMBytes` by CIM) was 12,275–13,331 MB, and the processor load 1–32 %;
 - the owner's Kermach ran beside it with 10 processes and was never touched.
 
 | Measure | v1.1.1 now | main now | main vs v1.1.1 | Within +10 %? |
@@ -396,4 +397,6 @@ The sittings one by one, main against v1.1.1:
 - **The outliers are in the ranges, not in the medians.** Two cold starts of v1.1.1 took 1562 and 1693 ms, and one of
   them had its first line of JavaScript at 999 ms: the machine was busy before main ran.
 - **The start after a reboot:** the two apps of `s10-proof\reboot\apps` are staged again, from these two builds
-  (v1.1.1 and main at `88b89e6`). The command is the same as above, and `reboot\` holds no sample.
+  (v1.1.1 and main at `88b89e6`). Each was started once with the line `perf-reboot.cjs` runs (`perf-baseline.cjs
+  --first-only`, output outside `reboot\`): 661 and 691 ms, no errors (`reboot-check-*.jsonl`). The command is the same
+  as above, and `reboot\` holds no sample.
