@@ -331,7 +331,7 @@ only from `'effect'`. Plugins, `bin/` and `daemon/credits-tab.js` require `dist/
 **The start.**
 
 ```
-main/main.ts            process.setSourceMapsEnabled; hang-watch-first (the sync wrappers, before fs and child_process)
+main/main.ts            hang-watch-first: the source maps of a dev build; the sync wrappers, before fs and child_process
    │                    --automation, --automation-batch, --tray: their branch, no module of the app
    ▼
 MainRuntime             main/runtime.ts, made before app.whenReady(): MainLog, MainConfig, the pollers' scope,
