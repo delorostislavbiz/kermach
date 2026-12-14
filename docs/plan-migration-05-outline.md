@@ -42,30 +42,39 @@ Two items of 04 wait for 05:
 
 ## 3. Left over from Migration 04
 
-The executor proposes to take these into 05, or into a short step before it. Each is named in the report of 04:
+The owners' answers of 14.12 (`docs/answers-04-s10.md`) moved most of these into 04 («04-finish», on `main` before 05
+starts). What is done, and what is left for 05, with the pull requests:
 
 1. **The limit providers' `fetch` and `https.get` go through the `Http` adapter,** and `ps()` of `telegram.ts` through
-   `Processes` (#72: "the providers' fetch/https.get themselves, telegram.js ps() past Processes").
-2. **`main/ipc/terminals.ts`: the wire and the handlers are split.** Today they share closures (#76).
-3. **Ports for the launch spec.** `findProgram`, the files, `randomUUID` and `env` are still used directly in
-   `main/terminals/launch-spec.ts`. With ports it becomes pure and can be unit-tested without the machine (#76; plan 04
-   §7 asks for "pure and unit-tested").
+   `Processes`. Done in 04 (part B, item 7; #87).
+2. **`main/ipc/terminals.ts`: the wire and the handlers are split.** Done in 04 (part B, item 3; #86): the file is only the
+   wire, and the bodies are in `main/terminals/handlers.ts`.
+3. **Ports for the launch spec.** Done in 04 (part B, item 4; #86): `main/terminals/launch-spec.ts` gets `LaunchPorts`, and
+   `test/unit/launch-spec.test.mts` names it.
 4. **The lint warnings of converted code:** 62 new warnings since the type-aware lint sees the old code (`no-empty`,
    `restrict-template-expressions`, `no-floating-promises`, …), left to keep the code text unchanged (#76). Each fix that
-   changes behaviour, for example an empty catch that starts to log, is a D-entry.
-5. **Electron in application modules → adapters.** Done in 04 (part B, item 14): settings, projects, notify, attention,
+   changes behaviour, for example an empty catch that starts to log, is a D-entry. Left for 05, as the owners said.
+5. **Electron in application modules → adapters.** Done in 04 (part B, item 14; #93): settings, projects, notify, attention,
    tasks-badge and sound take Electron through ports, and both lists (`debt` of `test/unit/main-electron.ts`, `IN_PLACE`
    of `test/unit/main-layers.test.mts`) are empty.
-6. **The D-021 fix,** if the owners want it made (report item 8): write `legacy-storage.done` only when a later launch
-   reports that it sees the mark. Its red-first case needs about 150 runs. It matters for 05 because the new renderer
-   relies on the same `localStorage` carry-over.
-7. **`main/paths.js` to TypeScript,** by the option the owners choose (report item 15). Done in 04 part B (option 2):
-   `main/paths.ts`, and the stale-build check in `build/stale-build.cjs`.
-8. **The copy-poll race of the Projects window** (`syncCopies`, report item 16), if the owners call it a bug.
-9. **The plan 04 §7 items not met**, unless S10 and S11 close them:
-   - a test that closes and reopens a window and counts the listeners (design §1.8);
-   - a script that counts timers and hand-made promises in main's Effect modules;
-   - TestClock tests for the plugin lifecycles.
+6. **The D-021 fix.** The owners decided: not in 04, with 05 (report item 8). Write `legacy-storage.done` only when a later
+   launch reports that it sees the mark; its red-first case needs about 150 runs. The carry-over has shipped since `v1.0.7`,
+   so only an update from 1.0.6 or older can lose it, but the wider finding stays: under load a launch's `localStorage` can
+   be cut off from the disk. 05 decides where the UI keeps its settings, and if it is still `localStorage`, the fix comes
+   with it. The new renderer relies on the same carry-over.
+7. **`main/paths.js` to TypeScript.** Done in 04 (part B, item 1; #96, option 2): `main/paths.ts`, and the stale-build check
+   in `build/stale-build.cjs`.
+8. **The copy-poll race of the Projects window** (`syncCopies`). Fixed in 04 as D-028 (#82): the poll skips the copies in
+   `copying`.
+9. **The plan 04 §7 items:**
+   - a test that closes and reopens a window and counts the listeners (design §1.8): done (#95, `test/smoke/listeners.cjs`);
+   - a script that counts timers and hand-made promises in main's Effect modules: done (#84,
+     `scripts/check-effect-hygiene.cjs`); whether it also counts `.catch(() => {})` and `on('error', () => {})` is the
+     owners' to say (report item 20);
+   - TestClock tests for the plugin lifecycles: done for the bridge as it is (#91). `PluginLifecycles` of design §4.3
+     itself was never built (report item 19);
+   - the Russian comments of `main/hang-watch.ts` stay open until the owners choose (report item 18).
+10. **Rule 1 and `notify.ts`, and `killTree` of `api-key.ts`** (report items 21 and 22), if the owners want them.
 
 ## 4. Go / no-go for 05 (from notes §4.5, brought up to date)
 
