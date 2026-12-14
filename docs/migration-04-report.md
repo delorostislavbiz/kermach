@@ -4,56 +4,73 @@ The executor's report on `docs/plan-migration-04.md`, a section per step. A Ukra
 
 ## The definition of done (plan §7), as a checklist
 
-Ticked only when checked, with the step that did it. State on 14.12.2026, after #77; what is still missing is written
+Ticked only when checked, with the step that did it. State on 14.12.2026, after #100; what is still missing is written
 under the item.
 
 - [ ] **No JavaScript left** in `main/` or `bin/lib/`, and none of the old `daemon/*.js`: the shipped hook scripts are
       bundles built from TypeScript. `scripts/typecheck.cjs` has no baseline project left, and every project is at 0 errors.
   - Done: `bin/lib/` is gone and the CLI is `bin/src/kermach.ts` (S9, #62); the hook scripts and `credits-tab` are bundles,
-    and `daemon/src/*.ts` build the four shared files (S9, #62); main is TypeScript but one file (S8, #75–#77).
-  - Missing: `main/paths.js` (item 15 of «For the owners' decision»); `daemon/client.js` and `daemon/protocol.js` stay
-    JavaScript by decision 13 (#64); `scripts/typecheck.cjs` still has the baseline project `main`, at the ceiling 0.
+    and `daemon/src/*.ts` build the four shared files (S9, #62); main is TypeScript, and `main/paths.js` too: it is
+    `main/paths.ts`, and the stale-build check is `build/stale-build.cjs` (#96); `scripts/typecheck.cjs` has no baseline
+    project left, its ceilings are `{}` (#96).
+  - Missing: `daemon/client.js` and `daemon/protocol.js` stay hand-written JavaScript. The owners accepted this for 04
+    (`docs/answers-04-s10.md` §2, the note on decision 13; #64). Building them from TypeScript, and a self-contained
+    `update-stop.js`, go on the list for after 05.
 - [x] **The contract is complete:**
   - [x] every channel is in `contract/`, and the channel-set test is green (S6, #73: the smoke asserts all 93 channels
         registered);
   - [x] no `ipcMain` handler sits outside it (S6, #73: `test/unit/ipc-only-adapter.test.mts`, its "not yet" list empty);
   - [x] no channel is owned by a single plugin in the preload (S5, #67).
-- [ ] **The boundaries of §3.4:**
-  - [ ] the import test finds no `electron` outside the entry, the windows and the adapters. Missing: three `debt` entries
-        and the three `IN_PLACE` modules still load Electron (#76, #77; item 14);
-  - [ ] the handlers hold no algorithms. Missing: the wire and the handlers inside `main/ipc/terminals.ts` share closures
-        and are not split (#76);
-  - [ ] the launch spec of a tab is pure and unit-tested. Missing: it is its own file, `main/terminals/launch-spec.ts`
-        (#76), but `findProgram`, the files, `randomUUID` and `env` are used directly, not through ports; I found no unit
-        test that names it;
+- [x] **The boundaries of §3.4:**
+  - [x] the import test finds no `electron` outside the entry, the windows and the adapters: settings, projects, notify,
+        attention, tasks-badge and sound take Electron through ports, and both lists (`debt` of
+        `test/unit/main-electron.ts`, `IN_PLACE` of `test/unit/main-layers.test.mts`) are empty (#93). The test checks
+        `electron` only; see item 22 of «For the owners' decision»;
+  - [x] the handlers hold no algorithms: `main/ipc/terminals.ts` is only the wire (20 channels, the sender check), and the
+        bodies are in `main/terminals/handlers.ts`, which imports no Electron (#86);
+  - [x] the launch spec of a tab is pure and unit-tested: `main/terminals/launch-spec.ts` gets its ports (`findProgram`,
+        the files, `randomUUID`, `env` and the rest), and `test/unit/launch-spec.test.mts` names it (#86);
   - [x] `docs/main-architecture.md` is written (S2, #47).
-- [ ] **Every preload subscription returns an unsubscribe,** and the window close/reopen test leaves no listener behind.
-  - Done: every `on*` member returns an unsubscribe (S6, #73), and the three capabilities return the real one (#74).
-  - Missing: I found no test that closes and reopens a window and counts the listeners (design §1.8).
+- [x] **Every preload subscription returns an unsubscribe,** and the window close/reopen test leaves no listener behind.
+  - Done: every `on*` member returns an unsubscribe (S6, #73), and the three capabilities return the real one (#74);
+    `test/smoke/listeners.cjs` opens and closes each kind of window five times and counts the listeners: no leak found
+    (#95).
 - [x] **The plugin interface is v1:**
   - [x] `host.bridge` is gone (S5, #67);
   - [x] all 14 `plugin.json` have `apiVersion` (S5, #67);
-  - [x] `contract/plugin.ts` and `docs/plugins-api.md` are published (S5, #67);
+  - [x] `contract/plugin.ts` and `docs/plugins-api.md` are published (S5, #67); since #85 `terminalusPlugin` is typed and
+        deprecated, and the types are `WindowToWorker` and `WorkerToWindow` (the old names are `@deprecated` aliases);
   - [x] a user plugin from before 04 still loads (a test fixture; S5, #67).
 - [ ] **One `MainRuntime`,** and no `NodeRuntime.runMain`. Outside the thin Electron wrappers, the Effect modules have no
       `setTimeout`, `setInterval`, hand-made `new Promise` or empty `catch` (a script counts them). Every module of §2 has
       domain tests on `TestClock`.
-  - Done: one `MainRuntime` (S7, #64, #71), and `main/` has no `NodeRuntime`; TestClock tests in `test/main-domain/` for
-    the daemon link, exec-worker, hang-watch, the host, the limits polls, `main-clock`, the Telegram poll, `update-net` and
-    the worktree retry (S7, #64–#72).
-  - Missing: I found no script that counts the timers and promises of main's Effect modules; the plugin lifecycles have
-    no TestClock test in `test/main-domain/`.
+  - [x] one `MainRuntime` (S7, #64, #71), and `main/` has no `NodeRuntime`;
+  - [x] the script that counts is `scripts/check-effect-hygiene.cjs`, run by `test/unit/effect-hygiene.test.mts`: 16 found
+        in 7 modules, 4 moved onto Effect, 12 stay in its allow list, each with its reason (#84);
+  - [x] TestClock tests in `test/main-domain/` for the daemon link, exec-worker, hang-watch, the host, the limits polls,
+        `main-clock`, the Telegram poll, `update-net`, the worktree retry (S7, #64–#72) and the plugin lifecycles (#91,
+        `plugin-life.test.mts`, 9 tests);
+  - Missing: the lifecycles of plugin main parts are not on Effect scopes. `PluginLifecycles` of design §4.3 was never
+    built, and #91 tests the plain bridge as it is (item 19 of «For the owners' decision»). The counter does not see
+    `.catch(() => {})` and `on('error', () => {})` (item 20).
 - [ ] **The test gates are green,** with each quarantine entry justified:
-  - [ ] transcripts, golden, ported, smoke and install smoke. The first four are green in CI on every merged pull
-        request up to #77 (the required checks `checks` and `golden`); the install smoke runs only in the release
-        workflows (S11);
-  - [ ] the update from 1.0.9 and from 1.1.x (S11).
+  - [x] transcripts, golden, ported and smoke: green in CI on every pull request merged since #77, by the required checks
+        `checks` and `golden`; `main` at `658d64f` has both green. The install smoke ran once on a branch, by hand:
+        `release-win.yml` at `de63934`, run 49307720447, «INSTALL SMOKE: ok» (#96);
+  - [ ] the install smoke on a release, and the update from 1.0.9 and from 1.1.x (S11). Missing: no tag yet; the install
+        smoke runs in the release workflows, and the updates are Rostyslav's list (see the Ukrainian report, «Кроки для
+        Ростислава»).
 - [ ] **Perf is within +10 % of the baseline,** and the start after a reboot is measured (S10).
+  - [x] the start within +10 % of a fresh 1.1.1: cold +7.1 %, warm +8.0 %, three tabs +5.6 % (S10, #80, #88, #89; `main` at
+        `88b89e6`, two sittings);
+  - [ ] the start after a reboot. Missing: six restarts of the owner's machine; `perf-reboot.cjs` is ready and the two
+        apps are staged again (#89). It does not stop the tag (`docs/answers-04-s10.md` §1).
 - [ ] **1.2.0 is out:** soaked as its draft on the owner's live app, with the once-lines ticked, then published (S11).
+      Missing: the tag `v1.2.0`, which the owners put once 1.1.1 is published.
 - [x] **The docs are done:**
-  - [x] the report in English and Ukrainian (S12);
-  - [x] ADR 0007 and ADR 0008 (S12, status Proposed);
-  - [x] the register (S12);
+  - [x] the report in English and Ukrainian (S12), with the S10 section and this checklist brought up to date after #100;
+  - [x] ADR 0007 and ADR 0008 (S12; both Accepted: ADR 0008 by #85, ADR 0007 by #95);
+  - [x] the register (S12; D-028 and D-029 added);
   - [x] `architecture.md` (S12);
   - [x] the outline of 05 (S12).
 
@@ -249,7 +266,8 @@ Owners' decision 1; the evidence and the choices are in `docs/s4-build.md`.
   `require` the same file as its source (`test/unit/main-build.test.mts`).
 - **`package.json` `main` is `dist/main/main.js`;** the preload is `dist/main/preload.cjs` (one config, no second copy).
   `main/paths.js` holds the ten `..` paths and the files beside main; checked in the tree, in the staged layout and by the
-  install smoke. `process.setSourceMapsEnabled(true)` is the first line of main.
+  install smoke. In S4, `process.setSourceMapsEnabled(true)` was the first line of main; since #88 it is called only in a
+  development build, when the entry's own map is beside it (`main/hang-watch-first.ts`).
 - **The mechanical commit:** 134 requires in 36 files of `plugins/`, `bin/` and `daemon/` load `dist/main/`;
   `test/unit/main-source-paths.test.mts` forbids `main/` source paths.
 - **A working tree without a fresh build** stops with one line (`сборка main устарела: …` in `main.log`; the test entries,
@@ -627,8 +645,8 @@ worker; `run-plugins-pre04`.
   Electron is named with its kind and reason: entry, window, ipc, adapter, debt, or types (a type-only import).
   `main-layers.test.mts` unites the list with part A's `IN_PLACE` and main's folder rule. Every name must exist and must
   name Electron, a `types` entry must load nothing at run time, and both lists only shrink. Three application modules
-  still take an Electron API and are listed as debts: settings (window zoom, the folder picker), projects (`nativeImage`)
-  and notify (`Notification`). Moving them behind adapters is left for later (item 14 below).
+  took an Electron API and were listed as debts: settings (window zoom, the folder picker), projects (`nativeImage`) and
+  notify (`Notification`). They moved behind adapters in #93 (item 14 below), so both lists are empty now.
 - **i18n:** the `tr` wrapper of api-key had a return type that the key collector did not read. The collected keys now
   equal `be28707`'s: 4,030 uses, 3,112 keys, 29 dynamic.
 - **A candidate product bug, not fixed:** the 1 s copy poll of the Projects window (`syncCopies`,
@@ -641,6 +659,217 @@ worker; `run-plugins-pre04`.
   - smoke on both channels; the ported checks 13 of 13 on legacy and 5 of 5 on `dist/daemon-next.cjs`;
   - start time, A B A B against main, medians of 10 starts per side: window ready −0.9 % cold, +1.0 % warm, +1.8 % with
     three tabs; three tabs attached −10.8 %; private memory at most +3.1 %.
+
+## S10. The measure of main against 1.1.1 (14.12.2026, #79)
+
+`docs/migration-04-measure.md`. Main at `2068d6f` (all of S3 to S9 merged) against a fresh build of `v1.1.1` in the same
+sitting; two sittings of the same method, in both orders; the stop rule was written before the second sitting; the
+medians of both sittings pooled, n = 18 a side. No product code was changed for it.
+
+- **The result: the perf gate was not met.** The first window was later than a fresh 1.1.1 by +13.5 % cold, +14.8 % warm
+  and +13.8 % with three tabs; the limit is +10 %. Within it: the third tab attached (+4.9 %), the echo, the memory, the
+  first line of JavaScript and the daemon alone. The warm connect to the daemon was +22.1 % (72 ms); it is not a row of
+  the budget.
+- **How the drift went unseen.** S4 was within budget against a fresh 1.1.1. S6 and S8 were each measured against the
+  main before them, not against 1.1.1 as design §10 asks, so the small steps added up (`docs/answers-04-s10.md` §1).
+- **The causes found** (#80, #88). A bisection of the merges, A B A B in one sitting, separates only S9 → S7-1, about
+  +33 ms of the warm connect; S6 (about +10 ms) and S8 (about +20 ms) overlap. The CPU profile of the warm start, from
+  the entry's first line to the connect line, and then the candidates one by one, gave three causes:
+  - **The Effect bundle** was 0.89 MB, because `export * as` kept every member of a module: about 14 ms to compile and
+    6 ms to run. Each module is now an object of only the members main uses, 0.28 MB (#80). A new case of
+    `main-build.test.mts` fails on a member that main uses and the bundle lacks.
+  - **The require extensions.** 114 modules were loaded before the connect against 78 in 1.1.1: +22 ms to compile and
+    +19 ms of `stat`, `lstat` and reads in the loader. The build now gives each extensionless relative `require` the
+    extension Node would find (#80).
+  - **The source maps,** 5.5 to 9 ms of the first window (in the profile, 7.5 ms in `maybeCacheSourceMap`, which scans
+    every file loaded after `setSourceMapsEnabled(true)`). The production build has no maps now (#88, below).
+  - Tried and left as they were: deleting only the `.map` files, and making rolldown's `__toESM` interop run once per
+    module. Neither helped.
+- **The result after the fixes.** #80 alone brought the pooled numbers within +10 % by 1 to 6 ms, but sitting 2 alone was
+  still over on cold (+10.1 %) and three tabs (+11.2 %), so that was not yet enough. After #88, main at `88b89e6` (with
+  #83 to #87 in it) against a fresh 1.1.1, two sittings pooled, n = 18 a side (#89):
+
+  | Measure | v1.1.1 | main `88b89e6` | main vs v1.1.1 | Limit |
+  |---|---|---|---|---|
+  | first window, cold | 579 ms | 620 ms | +7.1 % | 637 ms |
+  | first window, warm | 547 ms | 591 ms | +8.0 % | 602 ms |
+  | first window, three tabs | 690 ms | 728.5 ms | +5.6 % | 759 ms |
+  | third tab attached | 1167.5 ms | 1162.5 ms | −0.4 % | — |
+  | connected to the daemon, warm (not a budget row) | 327.5 ms | 374.5 ms | +14.4 % | — |
+
+  Each sitting alone is within the limit too; the worst is +9.6 %, three tabs in sitting 2. The memory, the first line of
+  JavaScript and the daemon alone stay within it. The echo was not run again: `dist/daemon-next.cjs` is byte-identical to
+  the one S10 measured (+4.1 %).
+- **What is still over 1.1.1, and why it is not fixed.** The warm connect is +14.4 % (about 47 ms), and the first window
+  is 38 to 44 ms later. Most of it is the Effect link (its bundle, its first fiber run, its four files) and main split
+  into more files. Both follow from decisions already taken, and no single cause is left. The owners ruled out blind
+  tuning (`docs/answers-04-s10.md` §1). #90 measured the source-map candidate again in a quiet sitting, because the first
+  A/B of #89 overlapped another agent's tests: the maps off are earlier on every row, by 4 to 28 ms. The verdict stands.
+- **The start after a reboot is not measured yet.** It needs six restarts of the owner's machine. The two apps for
+  `perf-reboot.cjs` are staged again from these two builds, and each was started once (661 and 691 ms, no errors). The
+  steps are in the Ukrainian report, «Кроки для Ростислава».
+- **The final sitting.** Main is measured once more before the tag `v1.2.0`. Its numbers are in
+  `docs/migration-04-measure.md`, in the section «The final sitting before v1.2.0», not here.
+
+## After the owners' answers to S10 (`docs/answers-04-s10.md`, #81)
+
+#81 is the owners' document. It accepted the S10 measurement and not its result, accepted ADR 0007 and ADR 0008, and
+decided the 17 items. Below, what was done, by the owners' list of §3, and the pull requests that were not on it. Each
+was merged by the required checks.
+
+| Pull request | The owners' item (§3) | What |
+|---|---|---|
+| #80 | A (1) | the Effect bundle 0.89 → 0.28 MB; explicit require extensions |
+| #88 | A (1) | no source maps in the production build; `build:dev` turns them on |
+| #89, #90 | A (1) | S10 measured again: the gate is met; the maps candidate once more in a quiet sitting |
+| #83, #95 | A (2) | a failing fiber writes its line; D-029 |
+| #95 | A (3) | the close-and-reopen test of main's listeners |
+| #96 | B (1) | `main/paths.ts`; `build/stale-build.cjs` |
+| #93 | B (2) | Electron in six modules behind ports |
+| #86 | B (3), (4) | the terminal channels' wire apart from the handlers; the launch spec behind ports |
+| #84 | B (5) | the hygiene counter; four hand-made waits moved onto Effect |
+| #91 | B (6) | TestClock tests for the plugin lifecycles |
+| #87 | B (7) | the limit providers' `fetch` and `get` through `Http`; Telegram's PowerShell through `Processes` |
+| #85 | B (8) | the renames, `terminalusPlugin`, ADR 0008 |
+| #82 | B (8), item 16 | D-028: the copies poll |
+| #92 | B (10) | `pnpm start` |
+| #94, #98, #99, #100 | none | fixes found by CI (below) |
+
+### Part A, before the tag
+
+1. **The perf work (#80, #88, #89, #90).** The numbers are in S10 above. #88 made the split the owners described:
+   - the default build, `vp pack`, which CI tests and the installer ships, is the production one: `build/pack-main.mjs`
+     builds main with `sourcemap: false`, and `build/app-files.mts` stops copying maps;
+   - `build:dev` (`vp pack && vp pack -F main --sourcemap`) is the development build, and `pnpm start` runs it. The build is
+     chosen by the script, not by an environment variable. Its code is the production code line for line: each of the 97
+     files gets one `//# sourceMappingURL` line at the end;
+   - `main/hang-watch-first.ts` turns the maps on only when the entry's own map is there. The false comment «as in 1.1.1»
+     is gone: 1.1.1 had no maps;
+   - `release-win.yml` and `release-stable.yml` build main again with maps after the installer and keep
+     `dist/main/**/*.map` as the artifact `main-source-maps` (90 days);
+   - `build/smoke-install.cjs` checks that the installed `main.js.map` is absent; `test/unit/main-build.test.mts` checks
+     the build has no map beside any file; design §3.7 says so.
+
+   From now on every pull request that touches main's start is measured against a fresh 1.1.1.
+2. **A throw is not silent (#83, #95; item 10).** A fiber of main that fails or dies writes one line to `main.log`;
+   interruption writes nothing. The lines come from the Fibers runner (timer callbacks too), `forkPoller`, `inAppScope`,
+   the hang watch's tick, the link's poll after a break, the link's start, `start()`, the first window's step and the load
+   of `app.ts`. The three start-critical ones (the link's start, `start()`, the first window) then pass the error to
+   Electron's uncaught handler, as 1.1.1 did for an uncaught error.
+   - What was silent: a member missing from `dist/effect-main.cjs` made `start()` throw inside a promise. That was an
+     unhandled rejection with no window, no line and no error box. 1.1.1 had the same shape.
+   - `test/main-domain/fiber-log.test.mts`: red first, 9 of 12. The probe seam `KERMACH_TEST_DEFECT=start|link-start` is
+     read only when `app.isPackaged` is false. A sweep of all 60 bundle members is in the proof folder.
+   - Start time, A B A B against main, 3 sittings of n = 30: warm first window 601 → 603.5 ms (+2.5 ms, p ≈ 0.29).
+   - #95 wrote it into the register as **D-029** (the row names the 1.1.1 behaviour: a throw from a timer reached the
+     uncaught handler and an error box, a rejected promise gave only Node's warning).
+3. **The close-and-reopen test (#95).** `test/smoke/listeners.cjs`, run by `test/smoke/run.cjs` in both channels. The
+   Projects window, the Dashboard, the Tasks and Automations windows, and the project window with three shell tabs are each
+   opened and closed five times while another window keeps the app up. Counted with the window open and after it closed;
+   nothing may grow against cycle 2:
+   - `ipcMain` listeners per channel and its invoke handlers; the listeners main adds to `app`, `nativeTheme`, `screen`,
+     `powerMonitor`, `process`, the sessions and the windows; the adapter's channels;
+   - DaemonLink's `onClient` subscribers, each wire client's listeners, attach subscriptions not detached, live clients;
+   - MainRuntime's running root fibers; the tables of `main/terminals/state.ts` and the plugin main parts.
+
+   In the project window one daemon `updated` gives the same `term:changed` count each cycle, and each close writes
+   «главная часть остановлена» once per main part it ends. Red first: leaks planted in main for one run (app, `ipcMain`,
+   `nativeTheme`, a wire client, a fiber, a state table, double delivery, growing listeners per new window); every window
+   kind went red, then the plants were removed. `test/main-domain/window-scope.test.mts` covers the pure part
+   (`main/terminals/dispatch.ts`); it was red with the first-list timer left uncleared. **No leak was found in main**, and
+   main's code is not changed by #95. The same pull request writes the owners' ADR 0007 decisions into the ADR (Accepted)
+   and the decision on D-021 into the register.
+4. **This section and the checklist** (this pull request).
+
+### Part B, «04-finish»
+
+1. **`main/paths.ts` (#96, item 15 option 2).** `build/stale-build.cjs` is plain CommonJS and requires nothing of `main/`; it
+   holds `staleBuild`, `staleScripts` and `SCRIPT_BUILDS`, moved as they were. The rest of `paths.js` is `main/paths.ts`,
+   built to `dist/main/paths.js` with the same exports (`build/smoke-install.cjs` requires it there). The baseline project
+   `main` leaves `scripts/typecheck.cjs`. The start (warm first window, A B A B, 10 blocks, three sides) shows the branch
+   does not differ from main. The install smoke on the branch (run 49307720447) is «ok», with «main's paths exist in the
+   installed app» and «main ships no source map».
+2. **Electron behind ports (#93, item 14).** `SettingsHost`, `Pictures`, `Toasts`, `Taskbar` (for attention and
+   tasks-badge) and `Beeper` are ports declared where they are used; the live ones are `main/adapters/electron/settings.ts`,
+   `projects.ts` and `signals.ts`, loaded at the first use, so the probes that replace Electron (`Module._load`, t2059) and
+   the recorder's replaced methods still reach it. `IN_PLACE` is `{}` and the `debt` kind is gone;
+   `test/unit/electron-ports.test.mts` has 11 cases on fake ports. Start time: against main without the change, 20 a
+   side, first window 696 → 685 ms: no added start time.
+3. **The wire apart from the handlers (#86, item 3).** `main/ipc/terminals.ts` registers the 20 channels of the group,
+   checks the sender, takes the project from the sender's window and calls one handler. The bodies, and what were the
+   closures of `register` (the daemon link and its events to the windows, the early-input queue, the sleep threshold), are
+   in `main/terminals/handlers.ts`, which gets Electron through a `TermWindows` port and imports none.
+   `test/unit/terminals-wire.test.mts` holds it.
+4. **The launch spec behind ports (#86, item 4).** `main/terminals/launch-spec.ts` is pure: `launchSpec(ports)` gets
+   `LaunchPorts` and returns `checkExtra`, `launchWith`, `wakeOf`, `bypassOff` and `bypassOffText`. The live ports are in
+   `main/terminals/launch-live.ts` (each reads its module or `process.env` when called, because the ported checks replace
+   `findProgram` on the exports); the MCP files are in `main/terminals/mcp-files.ts`. `test/unit/launch-spec.test.mts` gives
+   the exact spec of claude, codex, credits, shell, grok and agy, and the plugin cases, on fake ports.
+5. **The hygiene counter (#84, item 5).** `scripts/check-effect-hygiene.cjs` counts `setTimeout`/`setInterval`,
+   `new Promise`/`Promise.withResolvers` and empty `catch` (a comment inside does not fill it) in every TypeScript module of
+   `main/` that imports Effect. The allow list is keyed by file, kind and line, each entry with a reason; a new hit or a
+   stale entry fails `test/unit/effect-hygiene.test.mts`, which also runs the counter on a fixture of each kind. On
+   `50dc2f3` it found 16 in 7 modules (daemon-wire 3, processes 2, main-clock 3, exec-worker-life 2, update-net 4,
+   limits-pollers 1, hang-watcher 1), so the owners' expectation was right for daemon-wire and processes and was corrected
+   for the rest. Four waits moved onto Effect with the same answers and lines (`promiseOf` in main-clock, `stopWithin`
+   and `settleWithin` on `Effect.timeoutOrElse`, the updater's `getText`, `openPipe` as `Effect.callback`); 12 stay, with
+   their reasons in `docs/s7-core.md`.
+6. **TestClock tests for the plugin lifecycles (#91, item 6).** `test/main-domain/plugin-life.test.mts`, 9 tests: the real
+   bridge drives a fixture main part shaped as the Git plugin's, and its timers run on a MainRuntime with the TestClock.
+   They cover the attach at the first call, the idle end, the stop on window close, a failing factory, a hanging stop, a
+   `stop()` that throws, a `handle` that never answers, `plugin:event` from a plugin timer, a part without `stop()` and the
+   quit. **They test the plain bridge as it is.** Not tested, because the code has no such timer: a ready timeout of the
+   factory, a grace time of `stop()`, a restart or back-off, timeouts of `plugin:call` and `plugin:event`. Test-only; no bug
+   found. This is item 19 of «For the owners' decision».
+7. **`Http` and `Processes` for the rest (#87, item 7).** The limit providers' `fetch` and `https.get` go through
+   `Http.fetch` and `Http.get` (the platform's own, looked up at each call, so the transcripts' recorder still sees them),
+   and `ps()` of `telegram.ts` through `Processes.execFileThread`. antigravity's own local `https.request` stays behind its
+   own port. All 8 transcript sessions are green; the transcripts record none of these calls.
+8. **Items 7, 11 and 16 (#85, #82).** `WorkerToPlugin` → `WindowToWorker` and `PluginToWorker` → `WorkerToWindow`, with
+   the old names as `@deprecated` aliases (three compile-time assertions and a unit case hold that they are the same
+   types); `terminalusPlugin` is typed in `contract/plugin.ts` as `TerminalusPlugin`, `@deprecated`, and
+   `docs/plugins-api.md` says «deprecated, works in v1». ADR 0008 is Accepted with both written in;
+   `docs/main-design.md` §3.4 says Effect for main is bundled. Item 16 is D-028 (#82, below).
+9. **Not done: the Russian comments of `main/hang-watch.ts`.** They lie inside the `WORKER` code string, and the
+   transcript recorder names an eval Worker by the sha256 of its code (`test/transcripts/record.cjs`, line 342 now).
+   The baseline pins the hash of 1.1.1. Translating them turned the `plugins` session red (`edge worker eval:sha256`
+   differs; found by #85). The owners choose (item 18 of «For the owners' decision»). The second part of item 9, the false
+   «as in 1.1.1» in `hang-watch-first.ts`, is done in #88.
+10. **`pnpm start` (#92, item 10).** `start` is `scripts/start.cjs`: the development build, then Electron on a sandbox:
+    `KERMACH_CHANNEL=next`, `KERMACH_DATA=.sandbox/data` of the tree (git-ignored) and a pipe `kermach-dev-<hash of the
+    tree>`. `KERMACH_CHANNEL=stable` by hand passes through with no sandbox; any other word is refused. In channel next the
+    update check answers `none` with no request, the Task Scheduler is never called and tab-event automations are not
+    attached; a live hidden run confirmed all three, with the installed apps' data, pipes, scheduled tasks and the
+    `settings.json` and `config.toml` of Claude and Codex unchanged. `test/unit/start-script.test.mts` has 12 cases. The
+    Development sections of `README.md`, `README-uk.md` and `CONTRIBUTING.md` are corrected.
+
+### CI fixes found on the way
+
+- **D-028 (#82): the copies poll leaves copies being made or removed to the handlers.** The once-a-second poll of the
+  Projects window did not look at the `copying` set of `projects:copy` and `projects:removeCopy` (same in 1.1.1). Seen in
+  the CI of #80 (a copy dropped with «… удалена без окна») and of #67 (the copy never listed). The round moved to
+  `main/copies-poll.ts`, which has no Electron: a project being copied is not listed, a copy being removed is not dropped,
+  and the mtime is not kept. With no handler at work nothing changes, and the baselines are unchanged.
+  `test/main-domain/copies-poll.test.mts` was red first 5 of 6, green 6 of 6.
+- **The build check after `pnpm start` (#94).** After a development build `dist/main/` holds a map beside each file, and
+  `main-build.test.mts` failed on the first one. The check now tells the builds apart by the files: a file built for
+  development names its map in its last line. Locally either build passes when it is whole; a map beside a file that does
+  not name it is still an extra file; on CI only the production build passes. Also: README.md and README-uk.md say pnpm 12,
+  as `package.json` pins.
+- **Two timing rows of the transcripts, not product races (#98, #99).** `projects-window`, step `group-add`: the session
+  added the second group before the page's calls for the first were answered; the step now waits for the page's
+  `projects:list`. `plugins`, step `dashboard-close`: the dashboard's timed collection (every 5 s, as in 1.1.1) came 100 ms
+  before the step began, and a little later it fell into the next one; `dashboard-calls` now ends after the next timed
+  collection. Both found their cause in the run's own transcript and were held deterministically, locally; the baselines
+  and `meaning.cjs` are not changed; each session green 10 of 10 in a row.
+- **Issue #97, and #100 (`Refs #97`).** Twice a `ported` job hung until the 45-minute cap (run 352 `ported (effect)`, run
+  335 `ported (legacy)`), the log lost. #100 makes a hang visible and ends it sooner: `ported.cjs` prints a `start` line
+  before each check, limits `Get-CimInstance` (60 s) and `taskkill` (30 s), and marks a check that ran 300 s;
+  `test/golden/watch-ported.cjs` prints the elapsed time, the free memory and this run's live processes every 30 s after
+  the first 120 s; both ported steps have `timeout-minutes: 15` and the job cap is 20 minutes. Proved on a forced stall,
+  old code against new. **The cause is not found, and the issue stays open** until the next hang's live log names the
+  running check and the memory left. The 20-minute job cap is the protection to count on: if the runner's worker stops
+  answering, the step limit may never fire.
 
 ## S12. Docs (14.12.2026)
 
@@ -664,6 +893,11 @@ worker; `run-plugins-pre04`.
 
 Each item: what was done, why, and what the other way would be. Nothing here blocks the next steps; each one waits for
 an OK or a "change it".
+
+**Items 1 to 17 were answered by the owners on 14.12** (`docs/answers-04-s10.md` §2). Accepted as they were: 1, 2, 3, 4,
+5, 6, 9, 12, 13 and 17. Decided otherwise or with a change, and done: 7 (part of v1, deprecated; #85), 8 (not in 04,
+with 05), 10 (a throw on `main-clock` writes a line; #83, #95), 11 (renamed now; #85), 14 (finish in 04; #93), 15
+(option 2; #96) and 16 (a bug; D-028, #82). Items 18 to 22 are new, from the work after the answers.
 
 1. **§7.5, the row «Added in S4»: main's folder `<app>\dist\main` is compared as `<app>\main`.**
    - Done: when comparing, the folder is read in both spellings of the separator. It shows up as the file of the launch
@@ -693,7 +927,8 @@ an OK or a "change it".
    - The other way: compare them, and accept a red replay whenever the machine is loaded.
 4. **Effect for main is bundled into `dist/effect-main.cjs`, not loaded from `node_modules` (design §3.4).**
    - Done: `build/effect-main.ts` re-exports the modules main uses, and the build bundles them into one CommonJS file of
-     about 0.9 MB. Main imports only from `'effect'`, never a subpath, and a test holds this.
+     about 0.9 MB when it was measured (0.28 MB since #80, which keeps only the members main uses). Main imports only from
+     `'effect'`, never a subpath, and a test holds this.
    - Why: measured in Electron 45.7.0 as Node (`docs/s7-core.md`), 3 runs each:
 
      | How main loads Effect | ms |
@@ -753,6 +988,8 @@ an OK or a "change it".
       same throw from a `setTimeout` reached the uncaught handler. This was read in the code, not tested: none of today's
       callbacks throws.
     - The question: is the line's wording right, and should a throw on `main-clock` write a journal line too.
+    - The owners' answer: the wording is accepted, and yes, a throw writes a line. Done in #83 and written down as D-029
+      in #95.
 11. **The names `WorkerToPlugin` and `PluginToWorker` in `contract/plugin.ts`.**
     - What they are: `WorkerToPlugin` is the messages from the window to the plugin's Worker; `PluginToWorker` is the
       messages from the Worker to the window (`docs/plugins-api.md`). The names do not say "window", so they read as if
@@ -782,9 +1019,10 @@ an OK or a "change it".
       `test/unit/main-electron.ts`; and `attention`, `tasks-badge`, `sound` in `IN_PLACE` of
       `test/unit/main-layers.test.mts`. Both lists only shrink.
     - Why: S8 converts in place and does not move files (main-architecture §5).
-    - What it means for plan §7: the item "the import test finds no `electron` outside the entry, the windows and the
-      adapters" is not met.
-    - The question: move them behind adapters in 04, or in Migration 05 or later (the outline of 05 lists it).
+    - What it meant for plan §7: the item "the import test finds no `electron` outside the entry, the windows and the
+      adapters" was not met.
+    - The owners' answer: finish it in 04. Done in #93: the six modules take Electron through ports whose live side is in
+      `main/adapters/electron/`, and both lists are empty. The item is met.
 15. **`main/paths.js` stays JavaScript (#75).**
     - Why: these loaders require it from the sources before any build, for `staleBuild`: `scripts/typecheck.cjs`,
       `build/app-files.mts`, `test/app-entry.cjs` (also run under Electron) and two unit tests. A `.ts` there needs a
@@ -796,6 +1034,7 @@ an OK or a "change it".
          of `paths.js` to `paths.ts`;
       3. load `paths.ts` from the sources through Node's type stripping. Whether the Node of Electron 45 does this is not
          checked.
+    - The owners' answer: option 2. Done in #96: `main/paths.ts`, and `staleBuild` in `build/stale-build.cjs`.
 16. **A candidate product bug: the copy poll of the Projects window races `projects:removeCopy` (#77).**
     - What happens: `syncCopies` in `main/projects-window.ts` polls the copies every second, and it does not skip a copy
       that `projects:removeCopy` is removing: the set `copying` is not checked there. When the poll sees the folder gone
@@ -803,6 +1042,8 @@ an OK or a "change it".
       копия». The code is the same in `be28707`, so S8 did not bring it.
     - Seen: the transcript `projects-window` caught it once in 15 runs.
     - The question: fix it as a D-entry (the poll skips the copies in `copying`), with its red-first case, or leave it.
+    - The owners' answer: it is a bug. Fixed as D-028 in #82 (the poll leaves a copy being made or removed to the
+      handler; red first 5 of 6).
 17. **The divergence kind `relog` (D-022, #73), and what it stops comparing.**
     - Done: an entry `{ id, session, launch, step, relog: { from, to } }` in `divergences.json` replaces the baseline's
       journal line `from` by `to` in that launch and step. An entry that replaces nothing is refused
@@ -812,3 +1053,43 @@ an OK or a "change it".
     - What is no longer compared: the baseline's text of those 3 lines in `crooked-ipc`; the new line `to` is compared in
       its place.
     - The question: accept `relog` as a kind of the register, beside `add` and `drop` (item 6).
+
+18. **The Russian comments of `main/hang-watch.ts`: keep them, or accept a new hash (part B item 9; #85).**
+    - What: the owners asked for the moved Russian comments (lines 46–47, 50, 67 and 94) in English. They lie inside the
+      `WORKER` string (`main/hang-watch.ts`, from line 34), and the transcript recorder names an eval Worker by the
+      sha256 of its code (`test/transcripts/record.cjs:342`). The baseline holds the hash of 1.1.1's code. Translating the
+      comments changes the string, `edge worker eval:sha256` differs, and the `plugins` session is red (tried in #85).
+    - The options: (1) keep these few comments in Russian, with a line saying why; (2) translate them and accept the new
+      hash through the transcript rules (a record of the change, and the baseline).
+    - The executor's view: (1) costs a handful of comments inside a string that the test pins; (2) changes the oracle's
+      baseline for a comment.
+19. **`PluginLifecycles` of design §4.3 was never built: the docs and the code disagree (#91).**
+    - What the docs say: `docs/main-design.md` §4.3 has `PluginLifecycles` «one Scope per plugin instance», and the table of
+      `docs/plan-migration-04.md` §2 (the line at :133) puts the lifecycles of plugin main parts under `Scope`,
+      `acquireRelease` and `FiberMap`.
+    - What the code is: `main/plugin-bridge.ts` is plain. The bridge has no timers of its own: no ready timeout of the
+      factory, no grace time or deadline of `stop()`, no restart or back-off of a failed main part, no timeout of
+      `plugin:call` or `plugin:event`. A call to a `handle` that never answers waits for ever. A factory that throws after it
+      started timers: the catch (`main/plugin-bridge.ts`, about :284–296) removes the `onState` subscriptions (t1583) and
+      forgets the instance, but cannot stop timers it does not know; I read this in the code and did not run it, so they
+      stay until the quit's `dispose()`. #91 tests this behaviour, as a characterization.
+    - The question: build `PluginLifecycles` (Effect scopes, with these timers; the tests of #91 then change), or write down
+      that the bridge is plain and the plugins keep their own timers (design §4.3, the plan's table, ADR 0007).
+20. **The hygiene counter does not see two kinds of empty handler (#84).**
+    - What: `.catch(() => {})` at `main/exec-worker-life.ts:87`, `:97` and `:102`, and `sock.on('error', () => {})` at
+      `main/daemon-wire.ts:82`. They swallow an error as an empty `catch` does, and the counter reads only `catch` blocks.
+    - The question: add these two shapes to the rule, with the allow list for the ones that must stay, or leave the rule as
+      the owners wrote it.
+21. **`killTree` of `main/api-key.ts` kills by a bare pid; check it against D-023.**
+    - What: `killTree(pid)` (`main/api-key.ts:211-219`) runs `taskkill /T /F /PID <pid>` by the full System32 path, for the
+      pid of the child that «Проверить» started (`c.pid`, line 286), when the check ends or times out. It does not look at
+      the start time. D-023 forbids a kill by a bare pid in the update stop, and `Processes.killTree` (#72) kills only a child
+      object Node still holds. Windows can give the pid of an exited process to a new one.
+    - The question: move this kill onto `Processes.killTree`, or accept it, because the process is the program's own child
+      and is killed right after its answer.
+22. **`main/notify.ts` calls `fs` and `child_process` directly (rule 1 of `docs/main-architecture.md` §3).**
+    - What: `whoOwns` reads `require('fs').existsSync` (:144), and `iconOf` runs `require('child_process').execFile`
+      (:166) with `powershell.exe` by its short name. Rule 1 says the application layer imports no `node:fs` or
+      `node:child_process`, but `test/unit/main-layers.test.mts` checks `electron` only, so nothing fails.
+    - The question: move them behind ports, as #93 did for Electron, and widen the test to `fs` and `child_process` (other
+      modules may then show up); or write the rule as it is tested.
