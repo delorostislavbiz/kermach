@@ -449,7 +449,7 @@ right after):
 | processor before the blocks | 21–51 % | 12–36 % |
 | the owner's Kermach beside it | 10 processes | 10 processes |
 
-In sitting 2 the first block (main) ran with 6.7 GB available (another agent was working); it recovered to 8.9 GB for the next
+In sitting 2 the first block (main) ran with 6.7 GB available (cause not known); it recovered to 8.9 GB for the next
 block and to 11 GB after. Available memory also fell during sitting 1, to 9.3 GB at its end. Both are noted, not corrected.
 
 | Measure | v1.1.1 now | main now | main vs v1.1.1 | Limit | Within +10 %? |
