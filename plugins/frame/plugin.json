@@ -1,5 +1,6 @@
 {
   "name": "Рамка проекта",
   "window": "window.js",
-  "enabled": true
+  "enabled": true,
+  "apiVersion": 1
 }
