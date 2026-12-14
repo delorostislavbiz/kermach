@@ -282,6 +282,24 @@ contract/
 
 A closed window's renderer dies with its listeners, so the renderer side of "no listener left" is step 1, not step 2.
 
+**Step 2 as made (14.12.2026, `docs/answers-04-s10.md` §3 part A 3):** `test/smoke/listeners.cjs`, run by
+`test/smoke/run.cjs` after its two starts, so in both channels of CI. It cycles every kind of window main opens from a
+page: the Projects window, the Dashboard, the Tasks window, the Automations window and the project window (three shell
+tabs), five times each, with another window open so the app stays up. With the window open and after it closed it reads:
+the listeners per channel of `ipcMain` and its invoke handlers; the listeners per event of `app`, `nativeTheme`,
+`screen`, `powerMonitor`, `process`, the default session, the project's site sessions, the window that stays open, and
+the new window and its `webContents`; the adapter's registered channels; DaemonLink's `onClient` subscribers, each live
+wire client's listeners, the attach subscriptions not detached and the number of live clients; MainRuntime's running root
+fibers; the tables of `main/terminals/state.ts` and the plugin main parts alive; the windows and `webContents` of
+Electron. Nothing may grow against the second cycle. For the project window also: one daemon `updated` gives the same
+number of `term:changed` to the new window in each cycle, and each close writes «главная часть остановлена — окно проекта
+закрыто» once per main part it ends. It wraps main's exports from outside (`Module._load`), so main's code has no test
+seam. Red first with leaks planted in main for one run (`D:\AI-PROJECTS\Kermach\listeners-proof\`). Not cycled: the
+snapshot editor of the Browser plugin (it opens only over a captured site page), the window of «Stop all» and the
+one-time `legacy-storage` helper (each once per process); Settings is a dialog inside the page (`renderer/dialogs.js`), not a window. The
+pure part of a project window's scope, `main/terminals/dispatch.ts`, has its domain test,
+`test/main-domain/window-scope.test.mts`.
+
 ## 2. Boundaries and the split of `terminals.js`
 
 The target layering, the folder layout and the per-domain table are in `docs/main-architecture.md`. This section holds the rules of plan §3.4 as they apply to the code, and the split of `terminals.js`.
