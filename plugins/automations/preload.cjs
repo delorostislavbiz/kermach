@@ -2,13 +2,33 @@
 // The bridge of the automations window (t252). Its own preload, not the shared main\preload.cjs: the window needs no terminals or projects.
 // The sender is checked by plugins\automations\app.js (fromWindow). kermach.settings is exactly what renderer\theme.js and i18n.js take.
 // The window's calls are commands of the automations core part behind plugin:call (docs/main-design.md §8.3): plugin:call('automations', 'auto:list', [])
-// and so on; the language, the theme and the title buttons are pluginWin:dict, pluginWin:look and pluginWin:win, the channels of the plugins' own windows.
+// and so on; the language, the theme and the title buttons are pluginWin:dict, pluginWin:look and pluginWin:win, the channels of the plugins' own windows;
+// its events are plugin:event { id: 'automations', event: 'changed' } and { id: 'automations', event: 'filter', payload: project }.
 const { contextBridge, ipcRenderer } = require('electron');
 
 /** @param {string} ch @param {(...a: any[]) => void} cb */
 const on = (ch, cb) => { const f = (/** @type {any} */ _e, /** @type {any[]} */ ...a) => cb(...a); ipcRenderer.on(ch, f); return () => ipcRenderer.removeListener(ch, f); };
 /** A command of the automations main part. @param {string} cmd @param {unknown[]} args */
 const call = (cmd, args) => ipcRenderer.invoke('plugin:call', 'automations', cmd, args);
+/**
+ * The window's events come as plugin:event { id: 'automations', event, payload } (docs/main-design.md §8.3). One listener on the channel for
+ * all subscriptions, as in main\preload.cjs: a listener per subscription would pass Node's 10 listeners of one channel.
+ * @type {Set<{ event: string, cb: (payload: any) => void }>}
+ */
+const subs = new Set();
+let listening = false;
+/** @param {any} _e @param {{ id?: string, event?: string, payload?: unknown }} m */
+const onEvent = (_e, m) => {
+  if (!m || m.id !== 'automations') return;
+  for (const s of [...subs]) if (s.event === m.event) s.cb(m.payload);
+};
+/** @param {string} event @param {(payload: any) => void} cb */
+const onPlugin = (event, cb) => {
+  const sub = { event, cb };
+  subs.add(sub);
+  if (!listening) { listening = true; ipcRenderer.on('plugin:event', onEvent); }
+  return () => { subs.delete(sub); };
+};
 
 contextBridge.exposeInMainWorld('auto', {
   list: () => call('auto:list', []),
@@ -61,9 +81,9 @@ contextBridge.exposeInMainWorld('auto', {
   /** @param {'min' | 'max' | 'close'} what */
   win: (what) => ipcRenderer.send('pluginWin:win', what),
   /** @param {() => void} cb */
-  onChanged: (cb) => on('auto:changed', cb),
+  onChanged: (cb) => onPlugin('changed', () => cb()),
   /** The window is already open and was opened again with a different filter. @param {(project: string) => void} cb */
-  onFilter: (cb) => on('auto:filter', cb),
+  onFilter: (cb) => onPlugin('filter', cb),
 });
 
 contextBridge.exposeInMainWorld('kermach', {
