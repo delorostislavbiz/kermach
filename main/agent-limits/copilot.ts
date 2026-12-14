@@ -34,7 +34,6 @@ export function getJson(
       resolve({ status: 0, error: 'bad_response', message: 'неверный адрес сервера' });
       return;
     }
-    const lib = (u.protocol === 'http:' ? require('http') : require('https')) as typeof import('node:http');
     let done = false;
     const end = (r: any) => {
       if (!done) {
@@ -65,7 +64,8 @@ export function getJson(
         });
       });
     try {
-      req = lib.get(u, { headers }, (res) => {
+      // The Http adapter (main/processes.ts; MainRuntime's in the app process): http(s).get by the protocol, unchanged.
+      req = (require('../processes') as typeof import('../processes.ts')).httpAdapter().get(u, { headers }, (res) => {
         let body = '';
         res.setEncoding('utf8');
         res.on('data', (d) => {

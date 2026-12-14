@@ -63,3 +63,15 @@ export function resumeIdOf(meta: any) {
   const eq = args.find((a: string) => /^--(resume|conversation)=/.test(a));
   return eq ? eq.slice(eq.indexOf('=') + 1) : '';
 }
+/**
+ * The shared context window from the Claude settings (t2081, "As for everyone (now N)"): autoCompactWindow in
+ * settings.json of the settings folder, a number or a string as written; '' if absent or unreadable. Read only.
+ */
+export function claudeCtxDefault(): number | string {
+  try {
+    const v = JSON.parse(fs.readFileSync(path.join(claudeHome(), 'settings.json'), 'utf8')).autoCompactWindow;
+    return typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' ? v : '';
+  } catch {
+    return '';
+  }
+}

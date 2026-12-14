@@ -4,7 +4,7 @@ import * as agents from '../agents.ts';
 import { reviveBegun, ENV, subs, fresh, early, stateSubs, state, firstListTimers, type Wc } from './state.ts';
 
 /** Mark a window in reviveBegun; when the window is closed, the number is removed. */
-export const beginRevive = (wc: Electron.WebContents) => {
+export const beginRevive = (wc: Wc) => {
   if (reviveBegun.has(wc.id)) return;
   const id = wc.id;
   reviveBegun.add(id);

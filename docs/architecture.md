@@ -351,8 +351,8 @@ main/app.ts             the app after the branches: windows, tray, IPC, plugins
 | Entry | `main.ts`, `hang-watch-first.ts`, `app.ts` | the order of start-up, the process modes, the app after the branches |
 | Runtime | `runtime.ts`, `main-clock.ts` | one `ManagedRuntime`; a host cell through which the plain facades find their services; a small runtime for processes without the app |
 | Daemon link | `daemon-link.ts`, `daemon-link-core.ts`, `daemon-link-facade.ts`, `daemon-wire.ts` | `DaemonLink` on Effect: connect, the wait, reconnect, `term:lost`; the wire client, line for line `daemon/client.js` |
-| IPC | `ipc/adapter.ts`, `ipc/channels.ts`, `ipc/terminals.ts`, `ipc/agents.ts`, `ipc/tab-icons.ts`, `ipc/page-log.ts` | the only registration on `ipcMain`; the terminals' daemon events to windows; the `term:log` limit (D-022) |
-| Terminals | `terminals.ts` (facade), `terminals/*` (launch spec, service, agent task, dispatch, tab view, conversations, Codex install, state), `tabs.ts` | `terminals.js` split along design §2, algorithms unchanged |
+| IPC | `ipc/adapter.ts`, `ipc/channels.ts`, `ipc/terminals.ts`, `ipc/agents.ts`, `ipc/tab-icons.ts`, `ipc/page-log.ts` | the only registration on `ipcMain`; `ipc/terminals.ts` is the wire of the terminal channels (the sender check, the project, one handler call); the `term:log` limit (D-022) |
+| Terminals | `terminals.ts` (facade), `terminals/*` (launch spec, its live ports, MCP files, handlers, service, agent task, dispatch, tab view, conversations, Codex install, state), `tabs.ts` | `terminals.js` split along design §2, algorithms unchanged. `terminals/handlers.ts` holds the logic of the channels and the daemon events to windows, with Electron behind a `TermWindows` port. `terminals/launch-spec.ts` is pure: the machine comes in through `LaunchPorts` (`launch-live.ts` the live ones; `test/unit/launch-spec.test.mts` fake ones) |
 | Effect services | `exec-worker-life.ts`, `hang-watcher.ts`, `limits-poll.ts`, `limits-pollers.ts`, `telegram-poll.ts`, `worktree-retry.ts`, `update-net.ts`, `processes.ts` | the lifetimes, timers and retries; the `Processes` and `Http` adapters |
 | Electron adapters | `adapters/electron/stop-all-ui.ts`, `update-net-shell.ts` | what the stop and the updater need from Electron |
 | Windows | `projects-window.ts`, `project-window.ts`, `dashboard-window.ts`, `tray.ts`, `plugin-windows.ts`, … | at the root of `main/`, converted in place |
@@ -398,7 +398,5 @@ retry, exec-worker and hang-watch have one owner each in MainRuntime; the plugin
 **Left for later**, listed in `docs/plan-migration-05-outline.md`:
 - the target folders of `docs/main-architecture.md` §3;
 - Electron in the six modules above;
-- the wire and the handlers of `ipc/terminals.ts`, which still share closures;
-- the ports of the launch spec;
 - `fetch` and `https.get` of the limit providers, and `ps()` of `telegram.ts`, past the adapters;
 - `main/paths.js`.

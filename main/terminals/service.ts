@@ -22,21 +22,9 @@ import {
   reviveBegun,
   type Wc,
 } from './state.ts';
-import {
-  checkExtra,
-  AUTO_DIR,
-  LINK_DIR,
-  mcpFileOf,
-  mcpHold,
-  bypassOff,
-  isCardExtra,
-  ctxWinOk,
-  launchWith,
-  wakeOf,
-  bypassOffText,
-  mcpRelease,
-  mcpDrop,
-} from './launch-spec.ts';
+import { AUTO_DIR, LINK_DIR, mcpFileOf, isCardExtra, ctxWinOk } from './launch-spec.ts';
+import { checkExtra, bypassOff, launchWith, wakeOf, bypassOffText } from './launch-live.ts';
+import { mcpHold, mcpRelease, mcpDrop } from './mcp-files.ts';
 import { armFirstList, attachTo } from './dispatch.ts';
 import { hasConversation, UUID_RE, conversationsDir, codexSessionsDir } from './conversations.ts';
 import { codexPrep, codexHintOnce } from './codex-install.ts';

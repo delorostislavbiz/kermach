@@ -79,7 +79,8 @@ async function post(
     else signal.addEventListener('abort', onAbort, { once: true });
   }
   try {
-    const r = await fetch(url, {
+    // The Http adapter (main/processes.ts; MainRuntime's in the app process): the platform's fetch, unchanged.
+    const r = await (require('../processes') as typeof import('../processes.ts')).httpAdapter().fetch(url, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
