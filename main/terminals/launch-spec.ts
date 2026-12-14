@@ -1,18 +1,86 @@
-import crypto from 'node:crypto';
-import fs from 'node:fs';
-import os from 'node:os';
+// The launch spec of a tab (docs/main-design.md §2.3, Migration 04 part B): the command line, the meta and the
+// environment of a tab from its kind, the plugin's parameters and the facts of the machine. Pure: everything it needs
+// from the machine (the found programs, the files it reads and writes, the folder checks, a fresh UUID, the environment)
+// comes in through the ports of LaunchPorts. The live ports are main/terminals/launch-live.ts, which also gives the
+// bound functions the service calls; test/unit/launch-spec.test.mts gives fake ones.
+import { createHash } from 'node:crypto';
 import path from 'node:path';
-// The environment of the kermach browser command (the old name terminalus, t381): the channel, the project signature and the command folder in PATH go into every new terminal of the project.
-import * as browserCli from '../../plugins/browser/cli.js';
-import * as agents from '../agents.ts';
-import { withExtra } from '../cmd-shim.ts';
-import * as alive from '../dir-alive.ts';
-import { findProgram, notFound } from '../find-program.ts';
-import * as i18n from '../i18n.ts';
-import { TARGETS } from '../paths.js';
-import { withHint, codexDirect, codexNoDaemon } from './codex-install.ts';
-import { claudeHome, UUID_RE, hasConversation, conversationsDir, codexSessionsDir } from './conversations.ts';
-import { state, mcpFiles } from './state.ts';
+import { UUID_RE } from './conversations.ts';
+
+/** A program to start: the file and the arguments before the tab's own (find-program.ts). */
+export type Found = { file: string; pre: string[] };
+/** A Claude agent the spec knows by name: its name and the permission mode from its file (agents.ts named). */
+export type NamedAgentOf = { name: string; mode: string };
+
+/** What the launch spec takes from the machine and from its neighbours. Each is read at the moment of the call. */
+export interface LaunchPorts {
+  // The machine.
+  /** A program by name in PATH (find-program.ts findProgram), null if absent. */
+  findProgram(name: string): Found | null;
+  /** The reason text for a program that is not found (find-program.ts notFound). */
+  notFound(names: string[]): string;
+  /** The text of a file; throws if it cannot be read. */
+  readText(file: string): string;
+  /** Whether the path is a folder: true, false (it is something else), null (it cannot be read). */
+  isDir(p: string): boolean | null;
+  /** The real path (fs.realpathSync.native); throws if there is none. */
+  realpath(p: string): string;
+  /** Write the file through a temporary one beside it, making its folder; throws on failure. */
+  writeAtomic(dir: string, file: string, text: string): void;
+  /** Whether a project folder answers (dir-alive.ts ok): a dead network path would hold the windows. */
+  dirAlive(p: string): boolean;
+  /** A fresh conversation number. */
+  randomUUID(): string;
+  /** A variable of the program's environment (process.env). */
+  env(name: string): string | undefined;
+  /** process.platform. */
+  platform(): string;
+  /** process.execPath: the program's own binary. */
+  execPath(): string;
+  /** The person's home folder (os.homedir). */
+  homedir(): string;
+  // The neighbours.
+  /** The Claude or Codex command with the hint about the kermach commands (codex-install.ts withHint). */
+  withHint(kind: string, found: Found): Found;
+  /** Codex without its npm .cmd wrapper (codex-install.ts codexDirect), null if it cannot be unwrapped. */
+  codexDirect(found: Found): Found | null;
+  /** ['--no-daemon'] if the installed Codex knows it (codex-install.ts codexNoDaemon). */
+  codexNoDaemon(found: Found, resume: boolean): string[];
+  /** The plugin's own arguments and the first message appended, past cmd.exe (cmd-shim.ts withExtra). */
+  withExtra(
+    how: { file: string; args: string[] },
+    extra: string[],
+    prompt?: string,
+  ): { file: string; args: string[] } | { error: string; code?: string };
+  /** The Claude settings folder (conversations.ts claudeHome). */
+  claudeHome(): string;
+  /** Whether the conversation is on disk (conversations.ts hasConversation). */
+  hasConversation(id: string, kind: 'claude' | 'codex', env?: Record<string, string> | null): boolean;
+  /** Where the Claude conversations are (conversations.ts conversationsDir). */
+  conversationsDir(): string;
+  /** Where the Codex conversations are (conversations.ts codexSessionsDir). */
+  codexSessionsDir(env?: Record<string, string> | null): string;
+  /** The named Claude agents of the project (agents.ts named). */
+  namedAgents(projectPath: string): NamedAgentOf[];
+  /** Whether a Claude agent name is well formed (agents.ts agentNameOk). */
+  agentNameOk(name: unknown): boolean;
+  /** How to start a system agent (agents.ts launchOf). */
+  agentLaunch(id: string): { file: string; args: string[] } | { error: string };
+  /** The flag before a system agent's first message; false if it takes none at launch (agents.ts promptFlag). */
+  promptFlag(id: string): string | false;
+  /** The title of a system agent of the catalogue (agents.ts extra), undefined if unknown. */
+  agentTitle(id: string): string | undefined;
+  /** Whether an API key is set (api-key.ts info().has). */
+  apiKeySet(): boolean;
+  /** The program's data folder, null while the terminals are not registered yet. */
+  dataDir(): string | null;
+  /** The path of daemon/credits-tab.js (paths TARGETS.creditsTab). */
+  creditsTab(): string;
+  /** The environment of a new project terminal (plugins/browser/cli.js envFor). */
+  tabEnv(p: { id: string }, env: Record<string, string> | undefined): Record<string, string>;
+  /** A text of the program in the person's language (i18n.ts t). */
+  t(key: string, def: string, vars?: Record<string, unknown>): string;
+}
 
 /**
  * Whether the mode without permission questions is forbidden in the Claude settings (t851): the key permissions.disableBypassPermissionsMode: "disable".
@@ -20,30 +88,30 @@ import { state, mcpFiles } from './state.ts';
  * so the core looks and states the reason. The files are as for Claude: the system's managed settings, ~/.claude, and the project's .claude. Read only.
  * @param dir the project folder @returns the file with the ban, or ''
  */
-export function bypassOff(dir: string): string {
+function bypassOff(io: LaunchPorts, dir: string): string {
   const managed =
-    process.platform === 'win32'
-      ? path.join(process.env.ProgramFiles || 'C:\\Program Files', 'ClaudeCode', 'managed-settings.json')
-      : process.platform === 'darwin'
+    io.platform() === 'win32'
+      ? path.join(io.env('ProgramFiles') || 'C:\\Program Files', 'ClaudeCode', 'managed-settings.json')
+      : io.platform() === 'darwin'
         ? '/Library/Application Support/ClaudeCode/managed-settings.json'
         : '/etc/claude-code/managed-settings.json';
   const files = [
     managed,
-    path.join(claudeHome(), 'settings.json'),
+    path.join(io.claudeHome(), 'settings.json'),
     path.join(dir, '.claude', 'settings.json'),
     path.join(dir, '.claude', 'settings.local.json'),
   ];
   for (const f of files) {
     try {
-      const j = JSON.parse(fs.readFileSync(f, 'utf8'));
+      const j = JSON.parse(io.readText(f));
       if (j && j.permissions && j.permissions.disableBypassPermissionsMode === 'disable') return f;
     } catch {}
   }
   return '';
 }
 /** The line in a tab and the refusal text: the mode is forbidden by the Claude settings. */
-export const bypassOffText = (file: string) =>
-  i18n.t(
+const bypassOffText = (io: LaunchPorts, file: string) =>
+  io.t(
     'term.bypassOff',
     'Режим «без вопросов о разрешениях» запрещён настройками Claude: {file} (permissions.disableBypassPermissionsMode)',
     { file },
@@ -67,6 +135,7 @@ const PS_ARGS = ['-NoLogo', '-NoExit', '-Command', '$OutputEncoding = [Text.UTF8
  * @param win the Claude tab's own context window (t2081, ctxWinOk): --autocompact <number>, meta.ctxRun; empty means the threshold from the Claude settings
  */
 function launch(
+  io: LaunchPorts,
   kind: string,
   resume?: string,
   hooksSettings?: string,
@@ -77,11 +146,11 @@ function launch(
   win?: string,
 ): { file: string; args: string[]; meta: Record<string, string>; env?: Record<string, string> } | { error: string } {
   if (kind === 'claude') {
-    const found = findProgram('claude');
+    const found = io.findProgram('claude');
     if (!found)
-      return { error: i18n.t('term.noClaude', 'Claude Code не найден: {why}.', { why: notFound(['claude']) }) };
+      return { error: io.t('term.noClaude', 'Claude Code не найден: {why}.', { why: io.notFound(['claude']) }) };
     // The hint is also given with --resume: Claude records the instructions at the conversation's first request and then takes the recorded ones (--system-prompt-snapshot).
-    const p = withHint(kind, found);
+    const p = io.withHint(kind, found);
     // --settings extends ~/.claude/settings.json and does not replace it (probe t10): the user's hooks keep working.
     // The name for other sessions (ListAgents, SendMessage, t1211): without the flag Claude gives a faceless claude-1c.
     // The tab's own context window (t2081): claude takes it at every launch and the conversation does not remember it, so revive and waking pass the key again
@@ -115,7 +184,7 @@ function launch(
         meta: { kind, claudeSessionId: resume, ...agMeta },
       };
     // The conversation number: the conversation is later continued by it (claude --resume).
-    const sessionId = crypto.randomUUID();
+    const sessionId = io.randomUUID();
     return {
       file: p.file,
       args: [...pre, '--session-id', sessionId, ...agArgs],
@@ -123,8 +192,8 @@ function launch(
     };
   }
   if (kind === 'codex') {
-    const found = findProgram('codex');
-    if (!found) return { error: i18n.t('term.noCodex', 'Codex не найден: {why}.', { why: notFound(['codex']) }) };
+    const found = io.findProgram('codex');
+    if (!found) return { error: io.t('term.noCodex', 'Codex не найден: {why}.', { why: io.notFound(['codex']) }) };
     // Without the flag Codex raises a shared background server (app-server --managed-daemon), which outlives the tab.
     // It must not be killed: it is shared by all Codex instances. With --no-daemon the server lives inside the tab and closes with it (the t05 Codex server report file).
     // Codex notifications are OSC 9 in the tab's output, always, even when the window is in focus: the daemon learns "done" and "needs an answer" from them (t26).
@@ -143,7 +212,7 @@ function launch(
     // The SessionStart hook (t777): the daemon learns from it the conversation number of a fresh tab and the new number after /clear. The values hold quotes, spaces and <>,
     // so an npm .cmd is launched around cmd.exe (cmd-shim.unwrap), like Claude's hint. The first codex.cmd in PATH is an own wrapper (on the user's machine
     // ~/.local/bin/codex.cmd calls the npm one through call): then the npm wrapper is further along PATH. If there is none, no hook: the daemon finds the number from the journal (codexRollout).
-    const direct = codexHook && codexHook.length ? codexDirect(found) : null;
+    const direct = codexHook && codexHook.length ? io.codexDirect(found) : null;
     const p = direct || found;
     const hook = direct ? (codexHook as string[]) : [];
     // Continuation (t768): the resume subcommand comes first, its flags after it, and the number last; the plugin's own arguments and first message go after it
@@ -152,20 +221,19 @@ function launch(
     if (resume)
       return {
         file: p.file,
-        args: [...p.pre, 'resume', ...codexNoDaemon(found, true), ...notify, ...hook, resume],
+        args: [...p.pre, 'resume', ...io.codexNoDaemon(found, true), ...notify, ...hook, resume],
         meta: { kind, codexSessionId: resume },
       };
-    return { file: p.file, args: [...p.pre, ...codexNoDaemon(found, false), ...notify, ...hook], meta: { kind } };
+    return { file: p.file, args: [...p.pre, ...io.codexNoDaemon(found, false), ...notify, ...hook], meta: { kind } };
   }
   // Claude Agent on API credits (t1357): in the terminal it is the daemon\credits-tab.js wrapper, which runs claude -p with the key through apiKeyHelper.
   // The program's own binary as node: under Electron without ELECTRON_RUN_AS_NODE the program window would open. The conversation number is as for Claude.
   if (kind === 'credits') {
-    const ak = require('../api-key');
-    if (!ak.info().has) return { error: i18n.t('term.noApiKey', 'Ключ API не задан: «Настройки» → «Кредиты API».') };
-    const dataDir = state.ctx ? state.ctx.dataDir : '';
-    const sessionId = resume || crypto.randomUUID();
+    if (!io.apiKeySet()) return { error: io.t('term.noApiKey', 'Ключ API не задан: «Настройки» → «Кредиты API».') };
+    const dataDir = io.dataDir() ?? '';
+    const sessionId = resume || io.randomUUID();
     const args = [
-      TARGETS.creditsTab,
+      io.creditsTab(),
       '--data',
       dataDir,
       '--session',
@@ -177,26 +245,26 @@ function launch(
     const meta = { kind, claudeSessionId: sessionId, ...(bypass ? { bypass: '1' } : {}) };
     // On Windows electron.exe is a windowed program: it has no pseudo-terminal console, the input ends at once, and the wrapper exits
     // (spikes\t1357-credits\probe-pty.txt). So the person's Node from PATH is used, as for the status line (daemon\platform.js, nodeCommand).
-    if (process.platform === 'win32') {
-      const node = findProgram('node');
+    if (io.platform() === 'win32') {
+      const node = io.findProgram('node');
       if (!node)
         return {
-          error: i18n.t('term.noNode', 'Для вкладки на кредитах нужен Node.js: {why}.', { why: notFound(['node']) }),
+          error: io.t('term.noNode', 'Для вкладки на кредитах нужен Node.js: {why}.', { why: io.notFound(['node']) }),
         };
       return { file: node.file, args: [...node.pre, ...args], meta };
     }
-    return { file: process.execPath, args, env: { ELECTRON_RUN_AS_NODE: '1' }, meta };
+    return { file: io.execPath(), args, env: { ELECTRON_RUN_AS_NODE: '1' }, meta };
   }
   // A system agent (t183) works as an ordinary terminal: the daemon counts only claude and codex as agents, and there are no marks or sound.
   if (kind.startsWith('agent:')) {
-    const how = agents.launchOf(kind.slice(6));
+    const how = io.agentLaunch(kind.slice(6));
     return 'error' in how ? how : { ...how, meta: { kind } };
   }
   // macOS (t222-B): the user's shell as a login shell: it reads .zprofile, and PATH is the same as in Terminal.
-  if (process.platform === 'darwin') return { file: process.env.SHELL || '/bin/zsh', args: ['-l'], meta: { kind } };
+  if (io.platform() === 'darwin') return { file: io.env('SHELL') || '/bin/zsh', args: ['-l'], meta: { kind } };
   // As in Orca: terminalWindowsShell is powershell.exe.
   const ps = path.join(
-    process.env.SystemRoot || 'C:\\Windows',
+    io.env('SystemRoot') || 'C:\\Windows',
     'System32',
     'WindowsPowerShell',
     'v1.0',
@@ -262,10 +330,10 @@ export const LINK_DIR = Symbol('linkDir');
 /**
  * The folder of a tab from the link menu (t2188): only Terminal, without its own arguments, environment, MCP, agent and first message; a full path without "..", and the folder exists.
  */
-function linkCwd(kind: string, o: any): { dir: string } | { error: string } {
+function linkCwd(io: LaunchPorts, kind: string, o: any): { dir: string } | { error: string } {
   const dir = o[LINK_DIR];
   const no = (why: string) => ({
-    error: i18n.t('term.linkDir', 'Папка {dir} — не открыть во вкладке «Терминал»: {why}', { dir: String(dir), why }),
+    error: io.t('term.linkDir', 'Папка {dir} — не открыть во вкладке «Терминал»: {why}', { dir: String(dir), why }),
   });
   if (kind !== 'shell') return no('только вкладка «Терминал»');
   if (typeof dir !== 'string' || !dir || dir.includes('\0') || !path.isAbsolute(dir) || o.cwd !== dir)
@@ -273,11 +341,7 @@ function linkCwd(kind: string, o: any): { dir: string } | { error: string } {
   if (dir.split(/[\\/]+/).includes('..')) return no('путь с ..');
   if (['args', 'env', 'mcp', 'agent', 'prompt', 'resume'].some((k) => o[k] !== undefined && o[k] !== ''))
     return no('свои аргументы, окружение, MCP, агент и первое сообщение запрещены');
-  try {
-    if (!fs.statSync(dir).isDirectory()) return { error: i18n.t('term.noDir', 'нет папки {dir}', { dir }) };
-  } catch {
-    return { error: i18n.t('term.noDir', 'нет папки {dir}', { dir }) };
-  }
+  if (!io.isDir(dir)) return { error: io.t('term.noDir', 'нет папки {dir}', { dir }) };
   return { dir: path.resolve(dir) };
 }
 /** The automation runs folder in the program data: store.RUNS of the automations plugin (src\plugins\automations\store.js). */
@@ -286,16 +350,17 @@ const AUTO_RUNS = 'automation-runs';
  * The folder of a shared automation's "Continue" tab (t1937): strictly inside <data>\automation-runs, with a check of the real paths (realpath);
  * a link or .. going outside gives a refusal. Only Claude, without its own arguments, environment, MCP, agent and first message.
  */
-function autoCwd(kind: string, o: any): { dir: string } | { error: string } {
+function autoCwd(io: LaunchPorts, kind: string, o: any): { dir: string } | { error: string } {
   const dir = o[AUTO_DIR];
   const no = (why: string) => ({
-    error: i18n.t('term.autoDir', 'Папка {dir} — не папка прогона общей автоматизации: {why}', {
+    error: io.t('term.autoDir', 'Папка {dir} — не папка прогона общей автоматизации: {why}', {
       dir: String(dir),
       why,
     }),
   });
   if (kind !== 'claude') return no('только вкладка Claude');
-  if (!state.ctx || typeof dir !== 'string' || !dir || dir.includes('\0') || !path.isAbsolute(dir) || o.cwd !== dir)
+  const data = io.dataDir();
+  if (data === null || typeof dir !== 'string' || !dir || dir.includes('\0') || !path.isAbsolute(dir) || o.cwd !== dir)
     return no('ждал полный путь');
   if (dir.split(/[\\/]+/).includes('..')) return no('путь с ..');
   if (['args', 'env', 'mcp', 'agent', 'prompt'].some((k) => o[k] !== undefined && o[k] !== ''))
@@ -303,18 +368,16 @@ function autoCwd(kind: string, o: any): { dir: string } | { error: string } {
   let root = '';
   let real = '';
   try {
-    root = fs.realpathSync.native(path.join(state.ctx.dataDir, AUTO_RUNS));
-    real = fs.realpathSync.native(dir);
+    root = io.realpath(path.join(data, AUTO_RUNS));
+    real = io.realpath(dir);
   } catch {
     return no('папки нет');
   }
   const rel = path.relative(root, real);
   if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return no(`настоящий путь ${real} вне ${root}`);
-  try {
-    if (!fs.statSync(real).isDirectory()) return no('не папка');
-  } catch {
-    return no('папки нет');
-  }
+  const isDir = io.isDir(real);
+  if (isDir === null) return no('папки нет');
+  if (!isDir) return no('не папка');
   return { dir: real };
 }
 /**
@@ -399,16 +462,18 @@ const MCP_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
  * The file is in the program data folder (definitions may hold keys), and its name comes from the project and the list: revive rewrites the same file with fresh definitions.
  * The plugin does not pass a file path: with any file, --mcp-config would connect any server, that is, run any command.
  */
-function mcpConfig(names: string[], project: string): { file: string } | { error: string } {
-  if (!state.ctx) return { error: i18n.t('term.notReady', 'терминалы ещё не готовы') };
+function mcpConfig(io: LaunchPorts, names: string[], project: string): { file: string } | { error: string } {
+  const data = io.dataDir();
+  if (data === null) return { error: io.t('term.notReady', 'терминалы ещё не готовы') };
   const read = (f: string) => {
     try {
-      return JSON.parse(fs.readFileSync(f, 'utf8'));
+      return JSON.parse(io.readText(f));
     } catch {
       return null;
     }
   };
-  const home = process.env.CLAUDE_CONFIG_DIR ? path.resolve(process.env.CLAUDE_CONFIG_DIR) : os.homedir();
+  const configDir = io.env('CLAUDE_CONFIG_DIR');
+  const home = configDir ? path.resolve(configDir) : io.homedir();
   const user = read(path.join(home, '.claude.json')) || {};
   const key = path.resolve(project).toLowerCase();
   const local = Object.entries(user.projects || {}).find(([k]) => path.resolve(k).toLowerCase() === key);
@@ -425,19 +490,16 @@ function mcpConfig(names: string[], project: string): { file: string } | { error
     if (!def) return { error: `MCP-сервера «${n}» нет в настройках Claude: ни в .claude.json, ни в .mcp.json проекта` };
     out[n] = def;
   }
-  const dir = path.join(state.ctx.dataDir, 'mcp');
+  const dir = path.join(data, 'mcp');
   const file = path.join(
     dir,
-    `${crypto
-      .createHash('sha1')
+    `${createHash('sha1')
       .update(`${key}\n${names.join('\n')}`)
       .digest('hex')
       .slice(0, 16)}.json`,
   );
   try {
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(`${file}.tmp`, JSON.stringify({ mcpServers: out }, null, 2));
-    fs.renameSync(`${file}.tmp`, file);
+    io.writeAtomic(dir, file, JSON.stringify({ mcpServers: out }, null, 2));
   } catch (e) {
     return { error: `файл MCP-серверов не записан: ${(e as any).message || e}` };
   }
@@ -445,33 +507,7 @@ function mcpConfig(names: string[], project: string): { file: string } | { error
 }
 export const mcpFileOf = (mcpArgs: string[]): string =>
   ((mcpArgs || []).find((a) => a.startsWith('--mcp-config=')) || '').slice('--mcp-config='.length);
-/** Deletes the file if no terminal holds it. */
-export function mcpDrop(file: string) {
-  if (!file || [...mcpFiles.values()].includes(file)) return;
-  try {
-    fs.rmSync(file, { force: true });
-  } catch (e) {
-    if (state.ctx) state.ctx.log(`файл MCP-серверов ${file} не удалён: ${(e as any).message || e}`);
-  }
-}
-/** A terminal exited: its MCP servers file is no longer needed. */
-export function mcpRelease(sid: string) {
-  const file = mcpFiles.get(sid);
-  if (!file) return;
-  mcpFiles.delete(sid);
-  mcpDrop(file);
-}
-/**
- * A file holder for the launch period (t1353): checkExtra has already written the file, but there is no terminal yet. Without a holder the exit of a neighbour
- * with the same list would delete the file, and claude would start without MCP. The key does not look like a sid; mcpRelease removes it:
- * after mcpFiles.set(s.sid) the file stays, and without a terminal it is deleted. @returns the key or ''
- */
-export function mcpHold(file: string): string {
-  if (!file) return '';
-  const key = `запуск:${++state.mcpSeq}`;
-  mcpFiles.set(key, file);
-  return key;
-}
+// Who holds the file, and its deletion, are in main/terminals/mcp-files.ts (state and the disk, not the spec).
 const ENV_KEY = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 // The plugins' own variables with KERMACH_* names that predate t1307: the Roadmap plugin passes KERMACH_CARD and KERMACH_BOARD to the card agent (t1043).
 // The other KERMACH_* and TERMINALUS_* variables are the program's, and a plugin cannot substitute them.
@@ -482,10 +518,13 @@ const PLUGIN_ENV = /^KERMACH_(CARD|BOARD|CODEMAP)$/;
  * The values have already passed ALLOW_FLAGS. If GROK_CONFIG already exists (the plugin's env or the program's environment), models are merged into its JSON; if it is not a JSON object, a refusal.
  * The tab's record (extra) keeps the flags and not the ready JSON (t589): the merge happens at every launch, and revive takes the program's GROK_CONFIG as of that moment.
  */
-function grokConfig(x: {
-  args?: string[];
-  env?: Record<string, string>;
-}): { env: Record<string, string> } | { error: string } {
+function grokConfig(
+  io: LaunchPorts,
+  x: {
+    args?: string[];
+    env?: Record<string, string>;
+  },
+): { env: Record<string, string> } | { error: string } {
   const models: Record<string, string> = {};
   const args = x.args || [];
   for (let i = 0; i < args.length; i++) {
@@ -501,7 +540,7 @@ function grokConfig(x: {
   // `??` takes the plugin's GROK_CONFIG even if empty: env: { GROK_CONFIG: '' } means "empty means remove", and then the program's GROK_CONFIG is ignored (t591).
   // The name is case-insensitive (t1211): grok_config from a plugin on Windows is the same variable, and the daemon will replace the program's GROK_CONFIG with it.
   const own = x.env ? Object.keys(x.env).find((k) => k.toUpperCase() === 'GROK_CONFIG') : undefined;
-  const was = (x.env && own !== undefined ? x.env[own] : undefined) ?? process.env.GROK_CONFIG ?? '';
+  const was = (x.env && own !== undefined ? x.env[own] : undefined) ?? io.env('GROK_CONFIG') ?? '';
   let cfg: any = {};
   if (was.trim()) {
     try {
@@ -536,7 +575,8 @@ function grokConfig(x: {
  * resume is the Claude or Codex conversation number to continue (t768); it does not go into x: after a restart Claude continues by the number from the tab record (claudeSessionId).
  * mcp are the Claude MCP server names (t1322, mcpConfig); their flags are mcpArgs, and x holds only the names.
  */
-export function checkExtra(
+function checkExtra(
+  io: LaunchPorts,
   kind: string,
   o: any,
   p: { path: string },
@@ -565,7 +605,7 @@ export function checkExtra(
   // Without permission questions (t851) is only the person's choice: term:create takes the menu field before checkExtra, and here it comes only from a plugin.
   if (o.bypass !== undefined || o.human !== undefined)
     return {
-      error: i18n.t(
+      error: io.t(
         'term.bypassHuman',
         'Режим «без вопросов о разрешениях» включает только человек: пункт меню «+» или настройка проекта',
       ),
@@ -611,7 +651,7 @@ export function checkExtra(
       return { error: 'mcp: от 1 до 16 имён MCP-серверов из букв, цифр и знаков . _ -' };
     }
     const names = [...new Set(o.mcp as string[])];
-    const m = mcpConfig(names, p.path);
+    const m = mcpConfig(io, names, p.path);
     if ('error' in m) return m;
     x.mcp = names;
     mcpArgs = [
@@ -620,12 +660,12 @@ export function checkExtra(
     ];
   }
   if (o[AUTO_DIR] !== undefined) {
-    const a = autoCwd(kind, o);
+    const a = autoCwd(io, kind, o);
     if ('error' in a) return a;
     x.cwd = a.dir;
     x.auto = true;
   } else if (o[LINK_DIR] !== undefined) {
-    const a = linkCwd(kind, o);
+    const a = linkCwd(io, kind, o);
     if ('error' in a) return a;
     x.cwd = a.dir;
     x.link = true;
@@ -636,12 +676,10 @@ export function checkExtra(
     if (rel.startsWith('..') || path.isAbsolute(rel)) return { error: `папка ${o.cwd} вне папки проекта` };
     let isDir = false;
     // The project folder on a dead network path: statSync would hold the windows for 21 s (t1300).
-    if (!alive.ok(p.path))
-      return { error: i18n.t('term.dirDead', 'папка проекта не отвечает: {path}', { path: p.path }) };
-    try {
-      isDir = fs.statSync(dir).isDirectory();
-    } catch {}
-    if (!isDir) return { error: i18n.t('term.noDir', 'нет папки {dir}', { dir }) };
+    if (!io.dirAlive(p.path))
+      return { error: io.t('term.dirDead', 'папка проекта не отвечает: {path}', { path: p.path }) };
+    isDir = io.isDir(dir) === true;
+    if (!isDir) return { error: io.t('term.noDir', 'нет папки {dir}', { dir }) };
     if (rel) x.cwd = dir;
   }
   if (o.env !== undefined) {
@@ -677,7 +715,7 @@ export function checkExtra(
   }
   // Grok (t576): the model and effort go not by flags but by a GROK_CONFIG overlay (grokConfig). A refusal on a broken GROK_CONFIG happens here, before the daemon.
   if (kind === 'agent:grok' && x.args) {
-    const g = grokConfig(x);
+    const g = grokConfig(io, x);
     if ('error' in g) return g;
   }
   let prompt = '';
@@ -685,12 +723,12 @@ export function checkExtra(
     if (kind !== 'claude' && kind !== 'codex' && !kind.startsWith('agent:'))
       return { error: 'первое сообщение — только у агентов: у «Терминала» его нет' };
     // A system agent (t576): whether it takes a task at launch is the catalogue's prompt field (agents.js); launchWith sets the flag before the text.
-    if (agents.promptFlag(kind.slice(6)) === false) {
+    if (io.promptFlag(kind.slice(6)) === false) {
       return {
-        error: i18n.t(
+        error: io.t(
           'term.noPrompt',
           '{title} не берёт первое сообщение при запуске: задание вводят во вкладке после старта.',
-          { title: agents.extra(kind.slice(6))?.title || kind },
+          { title: io.agentTitle(kind.slice(6)) || kind },
         ),
       };
     }
@@ -712,12 +750,12 @@ export function checkExtra(
     if (kind !== 'claude' && kind !== 'codex') return { error: 'resume — только у вкладок Claude и Codex' };
     if (typeof o.resume !== 'string' || !UUID_RE.test(o.resume))
       return { error: 'resume: номер разговора вида xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx' };
-    if (!hasConversation(o.resume, kind, x.env)) {
+    if (!io.hasConversation(o.resume, kind, x.env)) {
       return {
-        error: i18n.t('term.noConversation', 'разговора {agent} {id} нет в {dir}', {
+        error: io.t('term.noConversation', 'разговора {agent} {id} нет в {dir}', {
           agent: kind === 'claude' ? 'Claude' : 'Codex',
           id: o.resume,
-          dir: kind === 'claude' ? conversationsDir() : codexSessionsDir(x.env),
+          dir: kind === 'claude' ? io.conversationsDir() : io.codexSessionsDir(x.env),
         }),
       };
     }
@@ -728,14 +766,14 @@ export function checkExtra(
   if (o.agent !== undefined && o.agent !== '') {
     if (kind !== 'claude') return { error: 'agent — только у вкладки Claude' };
     // A Claude Code plugin's agent is "plugin:agent" (t2028), with both halves following the same rules.
-    if (typeof o.agent !== 'string' || !agents.agentNameOk(o.agent))
+    if (typeof o.agent !== 'string' || !io.agentNameOk(o.agent))
       return { error: 'agent: имя из букв, цифр и знаков _ . - до 64 знаков, у агента плагина — плагин:агент' };
-    const found = agents.named(p.path).find((a) => a.name === o.agent);
+    const found = io.namedAgents(p.path).find((a) => a.name === o.agent);
     // On continuation the agent name comes from the conversation journal, and the agent file could have been deleted: the conversation continues without --agent (a line in main.log).
     if (!found && resume) agentSkipped = o.agent;
     else if (!found)
       return {
-        error: i18n.t('term.noAgent', 'агента Claude {name} нет ни в ~/.claude/agents, ни в .claude\\agents проекта', {
+        error: io.t('term.noAgent', 'агента Claude {name} нет ни в ~/.claude/agents, ни в .claude\\agents проекта', {
           name: o.agent,
         }),
       };
@@ -767,7 +805,8 @@ export function checkExtra(
  * @param win the Claude tab's own context window (t2081, launch)
  * env is the tab's environment for the daemon: the plugin's env, with GROK_CONFIG for Grok (grokConfig); in meta.extra x goes as is.
  */
-export function launchWith(
+function launchWith(
+  io: LaunchPorts,
   kind: string,
   resume: string | undefined,
   hooksSettings: string | undefined,
@@ -787,13 +826,13 @@ export function launchWith(
   mcpArgs: string[] = [],
   win: string = '',
 ): { file: string; args: string[]; meta: Record<string, any>; env?: Record<string, string> } | { error: string } {
-  const how = launch(kind, resume, hooksSettings, ag, codexHook, bypass, name, win);
+  const how = launch(io, kind, resume, hooksSettings, ag, codexHook, bypass, name, win);
   if ('error' in how || (!x && !prompt)) return how;
   let args = (x && x.args) || [];
   // The kind's own environment (credits, t1357: ELECTRON_RUN_AS_NODE) goes under the plugin's env.
   let env = x && x.env ? { ...('env' in how ? how.env : {}), ...x.env } : 'env' in how ? how.env : undefined;
   if (kind === 'agent:grok' && x && x.args) {
-    const g = grokConfig(x);
+    const g = grokConfig(io, x);
     if ('error' in g) return g;
     env = g.env;
     // t1118: the model and effort went into GROK_CONFIG, and only --resume <number> stays in the command (History, Continue)
@@ -802,14 +841,14 @@ export function launchWith(
   }
   // A system agent (t576): the first message goes with its own flag before the text (agents.js, the prompt field). The core sets the flag after checking
   // the plugin's arguments (checkExtra); without a first message (revive) there is no flag. checkExtra rejected an agent that takes no task at launch.
-  const pf = prompt && kind.startsWith('agent:') ? agents.promptFlag(kind.slice(6)) : '';
+  const pf = prompt && kind.startsWith('agent:') ? io.promptFlag(kind.slice(6)) : '';
   // A one-word message would be taken by the program for a subcommand (t1211): claude update, codex resume. With a trailing space it is no longer a subcommand
   // name but text (spikes\t1211-env\subcmd.txt). After the agent's flag (pf) the word is the flag's value, and we do not touch it; /init is never a subcommand.
   const msg = prompt && !pf && !prompt.startsWith('/') && !/\s/.test(prompt) ? `${prompt} ` : prompt;
   // A Roadmap card on credits (t1553): the plugin gave KERMACH_CARD, so the wrapper gets the --card flag, and it runs claude -p in the permission mode
   // from the user's settings, like a card on a subscription. The core sets the flag after checkExtra: the plugin cannot pass it itself. revive repeats x, and the flag too.
   if (kind === 'credits' && x && x.env && String(x.env.KERMACH_CARD || '').trim()) args = [...args, '--card'];
-  const w = withExtra(how, [...args, ...mcpArgs, ...(pf ? [pf] : [])], msg);
+  const w = io.withExtra(how, [...args, ...mcpArgs, ...(pf ? [pf] : [])], msg);
   if ('error' in w) return w;
   return { file: w.file, args: w.args, meta: x ? { ...how.meta, extra: x } : how.meta, env };
 }
@@ -821,7 +860,8 @@ export function launchWith(
  * @param ag the Claude agent @param name tabName @param p the project
  * @param win the own context window (t2081): the woken tab starts with the same --autocompact
  */
-export function wakeOf(
+function wakeOf(
+  io: LaunchPorts,
   kind: string,
   id: string,
   d: any,
@@ -833,12 +873,27 @@ export function wakeOf(
   win: string = '',
 ): { file: string; args: string[]; env: any; note: string } | undefined {
   if (kind !== 'claude' || !id || !UUID_RE.test(id)) return undefined;
-  const w = launchWith(kind, id, d.hooksSettings, ex.x, '', ag, [], bypass, name, ex.mcpArgs, win);
+  const w = launchWith(io, kind, id, d.hooksSettings, ex.x, '', ag, [], bypass, name, ex.mcpArgs, win);
   if ('error' in w) return undefined;
   return {
     file: w.file,
     args: w.args,
-    env: browserCli.envFor(p, w.env),
-    note: i18n.t('term.sleepNote', 'спит — нажмите клавишу'),
+    env: io.tabEnv(p, w.env),
+    note: io.t('term.sleepNote', 'спит — нажмите клавишу'),
   };
 }
+
+/** The parameters of a spec function after its ports. */
+type Rest<F> = F extends (io: LaunchPorts, ...rest: infer R) => unknown ? R : never;
+
+/** The launch spec over these ports: the functions the service calls, each with the ports already given. */
+export function launchSpec(io: LaunchPorts) {
+  return {
+    bypassOff: (...a: Rest<typeof bypassOff>) => bypassOff(io, ...a),
+    bypassOffText: (...a: Rest<typeof bypassOffText>) => bypassOffText(io, ...a),
+    checkExtra: (...a: Rest<typeof checkExtra>) => checkExtra(io, ...a),
+    launchWith: (...a: Rest<typeof launchWith>) => launchWith(io, ...a),
+    wakeOf: (...a: Rest<typeof wakeOf>) => wakeOf(io, ...a),
+  };
+}
+export type LaunchSpec = ReturnType<typeof launchSpec>;
