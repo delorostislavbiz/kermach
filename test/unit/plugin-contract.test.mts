@@ -104,7 +104,7 @@ describe('contract/plugin.ts against the code (docs/main-design.md §8.6)', () =
   });
 
   it('PluginJson: the fields main reads from plugin.json', () => {
-    const plugins = read('main/plugins.js');
+    const plugins = read('main/plugins.ts');
     const fields = tags(plugins.slice(plugins.indexOf('function full(')), /\bj\.(\w+)/g);
     // lang is read by main/i18n.js langs(conf), which plugins.js calls with the whole object.
     expect(/conf && conf\.lang\b/.test(read('main/i18n.js'))).toBe(true);

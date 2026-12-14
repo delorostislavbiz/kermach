@@ -80,7 +80,7 @@ function setup() {
 describe('the launch thread (main/exec-worker-life.ts)', () => {
   it('has the numbers of 1.1.1, and the thread file keeps the same ones', () => {
     expect({ IDLE_MS, STOP_MS, SETTLE_MS }).toEqual({ IDLE_MS: 60000, STOP_MS: 3000, SETTLE_MS: 8000 });
-    const plain = createRequire(import.meta.url)('../../main/exec-worker.js');
+    const plain = createRequire(import.meta.url)('../../dist/main/exec-worker.js');
     expect({ IDLE_MS: plain.IDLE_MS, STOP_MS: plain.STOP_MS }).toEqual({ IDLE_MS, STOP_MS });
   });
 
