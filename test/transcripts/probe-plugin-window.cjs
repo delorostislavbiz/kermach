@@ -7,6 +7,8 @@
 //     plugin's command (git status) with sender.allowed's answer and line («вызов не из окна программы», «чужая страница»);
 //   - gets an answer of pluginWin:look and pluginWin:dict with no refusal line of its own («не окно «Дела»»), and its
 //     pluginWin:win 'close' closes it;
+//   - opened again, it gets its pick event as plugin:event { id: 'tasks', event: 'pick', payload: [3] } (no tasks:pick,
+//     no tasks:changed), and its page answers it with plugin:call tasks:list through its own preload;
 //   - the run exited 0 and left nothing alive.
 //   node test/transcripts/probe-plugin-window.cjs
 'use strict';
@@ -49,6 +51,35 @@ const { runSession } = require('./session.cjs');
     if (!mine.some((r) => r.ch === ch && r.kind === 'sync' && 'answer' in r)) bad.push(`${ch} was not answered`);
   if (has(/отклонён \(не окно «Дела»/)) bad.push('the window refused itself');
   if (!mine.some((r) => r.ch === 'pluginWin:win')) bad.push('no pluginWin:win');
+  // Opened again (step pick): the window gets plugin:event { id: 'tasks', event: 'pick' }, no tasks:pick and no
+  // tasks:changed under the old names, and its page answers through its own preload with plugin:call tasks:list.
+  const at = recs.findIndex((r) => r.k === 'step' && r.name === 'pick');
+  const end = recs.findIndex((r, i) => i > at && r.k === 'step');
+  const pick = at < 0 ? [] : recs.slice(at, end < 0 ? recs.length : end);
+  const events = recs.filter((r) => r.k === 'event' && r.win === 'plugin:tasks');
+  const ev = pick.findIndex(
+    (r) =>
+      r.k === 'event' &&
+      r.win === 'plugin:tasks' &&
+      r.ch === 'plugin:event' &&
+      r.payload &&
+      r.payload.id === 'tasks' &&
+      r.payload.event === 'pick',
+  );
+  if (ev < 0)
+    bad.push(
+      `no plugin:event tasks.pick in step pick: ${JSON.stringify(pick.filter((r) => r.k === 'event')).slice(0, 300)}`,
+    );
+  else if (!Array.isArray(pick[ev].payload.payload) || pick[ev].payload.payload.length !== 3)
+    bad.push(`plugin:event tasks.pick payload: ${JSON.stringify(pick[ev].payload)}`);
+  else if (
+    !pick
+      .slice(ev)
+      .some((r) => r.k === 'ipc' && r.win === 'plugin:tasks' && r.ch === 'plugin:call' && r.args[1] === 'tasks:list')
+  )
+    bad.push('the page did not answer the pick event with tasks:list');
+  const old = events.filter((r) => r.ch === 'tasks:pick' || r.ch === 'tasks:changed');
+  if (old.length) bad.push(`old event channels: ${old.map((r) => r.ch).join(', ')}`);
   const errors = recs.filter((r) => r.k === 'error');
   if (errors.length) bad.push(`errors: ${JSON.stringify(errors).slice(0, 400)}`);
   if (run.leftovers.length) bad.push(`left alive: ${run.leftovers.join(', ')}`);

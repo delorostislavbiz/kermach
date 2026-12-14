@@ -297,7 +297,8 @@ let tick = /** @type {NodeJS.Timeout | null} */ (null);
 let sharedPage = (/** @type {Electron.WebContents} */ _wc) => false;
 /**
  * Sends an event to all program windows: "Projects", the project windows, the automations window. At most once per 300 ms.
- * The pages of the shared preload get it as plugin:event { id: 'automations', event: 'changed' } (docs/main-design.md §8.3), the other windows as auto:changed.
+ * The pages of the shared preload and the automations window (its own preload) get it as plugin:event { id: 'automations', event: 'changed' }
+ * (docs/main-design.md §8.3); the other windows, which do not listen to it, as auto:changed, as before.
  */
 function changed() {
   if (tick) return;
@@ -305,7 +306,7 @@ function changed() {
     tick = null;
     for (const w of webContents.getAllWebContents()) {
       if (w.isDestroyed() || w.getType() !== 'window') continue;
-      if (sharedPage(w)) w.send('plugin:event', { id: 'automations', event: 'changed' });
+      if (sharedPage(w) || (win && !win.isDestroyed() && w === win.webContents)) w.send('plugin:event', { id: 'automations', event: 'changed' });
       else w.send('auto:changed');
     }
   }, 300);
@@ -433,7 +434,8 @@ function fromWindow(e, channel) {
 function open(project) {
   filter = project || '';
   if (win && !win.isDestroyed()) {
-    win.webContents.send('auto:filter', filter);
+    // The window's own preload gives it to the page's onFilter (plugin:event, docs/main-design.md §8.3); an empty filter is sent as it is.
+    win.webContents.send('plugin:event', { id: 'automations', event: 'filter', payload: filter });
     if (win.isMinimized()) win.restore();
     win.show();
     win.focus();

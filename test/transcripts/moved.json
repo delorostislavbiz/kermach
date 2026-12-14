@@ -56,7 +56,7 @@
   {
     "from": "auto:changed",
     "kind": "event",
-    "win": "^(projects|project:.+)$",
+    "win": "^(projects|project:.+|plugin:automations)$",
     "to": "plugin:event",
     "payload": {
       "id": "automations",
@@ -699,5 +699,44 @@
     "from": "auto:win",
     "kind": "send",
     "to": "pluginWin:win"
+  },
+  {
+    "from": "dashboard:changed",
+    "kind": "event",
+    "to": "plugin:event",
+    "payload": {
+      "id": "dashboard",
+      "event": "changed",
+      "payload": "$payload"
+    }
+  },
+  {
+    "from": "tasks:changed",
+    "kind": "event",
+    "to": "plugin:event",
+    "payload": {
+      "id": "tasks",
+      "event": "changed"
+    }
+  },
+  {
+    "from": "tasks:pick",
+    "kind": "event",
+    "to": "plugin:event",
+    "payload": {
+      "id": "tasks",
+      "event": "pick",
+      "payload": "$payload"
+    }
+  },
+  {
+    "from": "auto:filter",
+    "kind": "event",
+    "to": "plugin:event",
+    "payload": {
+      "id": "automations",
+      "event": "filter",
+      "payload": "$payload"
+    }
   }
 ]
