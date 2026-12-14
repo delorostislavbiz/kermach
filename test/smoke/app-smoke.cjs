@@ -142,6 +142,10 @@ app.whenReady().then(async () => {
       if (projectPage)
         await projectPage.webContents.executeJavaScript('window.kermach.projects.window()').catch(() => {});
       let missing = null;
+      // The table of main's channels (main/ipc/channels.ts), which a unit test holds equal to the contract.
+      const channelCount = Object.keys(
+        require(path.join(require('../app-entry.cjs').appEntry(ROOT).mainDir, 'ipc', 'channels.js')).CHANNELS,
+      ).length;
       const ipcAdapter = require(path.join(require('../app-entry.cjs').appEntry(ROOT).mainDir, 'ipc', 'adapter.js'));
       for (let i = 0; i < 20; i++) {
         await sleep(500);
@@ -150,8 +154,8 @@ app.whenReady().then(async () => {
       }
       check(
         'every channel of the contract is registered through the adapter',
-        !!missing && !missing.length && ipcAdapter.registered().size === 93,
-        `registered ${ipcAdapter.registered().size}${missing && missing.length ? `, missing ${missing.join(' ')}` : ''}`,
+        !!missing && !missing.length && ipcAdapter.registered().size === channelCount,
+        `registered ${ipcAdapter.registered().size} of ${channelCount}${missing && missing.length ? `, missing ${missing.join(' ')}` : ''}`,
       );
       fs.writeFileSync(path.join(process.env.SMOKE_DATA, 'smoke-sid.txt'), `${sid} ${made.session.pid}`);
     } else {

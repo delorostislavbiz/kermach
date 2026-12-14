@@ -71,13 +71,18 @@ export function _use(o: {
   ipcMain: IpcMainLike;
   allowed?: (e: any, ch: string) => boolean;
   log?: (m: string) => void;
+  /** The delay of the schemas' load (the unit tests: 0). */
+  loadAfterMs?: number;
 }) {
   ipc = o.ipcMain;
   if (o.allowed) allowed = o.allowed;
   if (o.log) log = o.log;
+  loadAfterMs = o.loadAfterMs ?? LOAD_AFTER_MS;
   served.clear();
   checker = null;
   pending.length = 0;
+  if (loadTimer) clearTimeout(loadTimer);
+  loadTimer = null;
   said.clear();
 }
 
@@ -97,6 +102,9 @@ let checker: Check | null | false = null;
 /** Calls that came before the checker was loaded: checked when it is. At most MAX_PENDING. */
 const pending: Array<[string, ReadonlyArray<unknown>]> = [];
 const MAX_PENDING = 200;
+const LOAD_AFTER_MS = 1500;
+let loadTimer: ReturnType<typeof setTimeout> | null = null;
+let loadAfterMs = LOAD_AFTER_MS;
 /** The last time a line was written, per channel and line: at most one a second (as main/sender.js refusals). */
 const said = new Map<string, number>();
 const SAID_MAX = 1000;
@@ -135,9 +143,13 @@ const run = (tag: string, args: ReadonlyArray<unknown>): void => {
 const checkPayload = (tag: ChannelName, args: ReadonlyArray<unknown>): void => {
   if (CHANNELS[tag].args === 'none' || checker === false) return;
   if (checker) return run(tag, args);
-  // The first payload: Schema loads (~40 ms) after this call's answer, not in its way.
+  // The first payload: the schemas load (~18 ms) LOAD_AFTER_MS later, after the first window is up, not in the way
+  // of the start (the pages call with payloads while they load); the calls of that time are checked from the queue.
   if (pending.length < MAX_PENDING) pending.push([tag, args]);
-  if (pending.length === 1) setImmediate(load);
+  if (pending.length === 1 && !loadTimer) {
+    loadTimer = setTimeout(load, loadAfterMs);
+    loadTimer.unref?.();
+  }
 };
 
 // ---- registration ----

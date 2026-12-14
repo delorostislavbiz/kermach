@@ -27,7 +27,7 @@ const fake = () => {
   };
 };
 const event = (ok: boolean) => ({ ok, returnValue: undefined as unknown, sender: { id: 1 } });
-const settle = () => new Promise((r) => setImmediate(r));
+const settle = () => new Promise((r) => setTimeout(r, 5));
 const setup = () => {
   const f = fake();
   const lines: string[] = [];
@@ -39,6 +39,7 @@ const setup = () => {
       return e.ok;
     },
     log: (m) => lines.push(m),
+    loadAfterMs: 0,
   });
   return { ...f, lines, checked };
 };
