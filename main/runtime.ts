@@ -7,7 +7,17 @@
 // - The close has two phases, in the order of main.js: closePollers() in will-quit (the scope of the pollers; each stop
 //   keeps its own bound and journal line), and dispose() in quit, last, after the link is stopped, not awaited.
 // Other processes (--automation, --tray, the CLI) make a small runtime of their own, not this one.
-import { Context, Effect, Exit, Layer, ManagedRuntime, Scope } from 'effect';
+// The services of the plain facades (S7, the rest): the launch threads, the busy-folder retry, the Telegram poll loop,
+// the limits polls.
+// Their layers are part of this runtime, on its Fibers runner: fibers of this runtime, interrupted by dispose().
+// main.js hands the runtime to main/main-clock.ts (useHost), and a facade finds its service there; outside the app
+// process (or before useHost) a facade builds the same layer on a small runtime of main-clock.ts.
+import { Context, Effect, Exit, Fiber, Layer, ManagedRuntime, Scope } from 'effect';
+import { ExecWorkersLayer } from './exec-worker-life.ts';
+import { LimitsPollsLayer } from './limits-poll.ts';
+import { Fibers, lookup, type Host, type Runner } from './main-clock.ts';
+import { TelegramPollLayer } from './telegram-poll.ts';
+import { WorktreesLayer } from './worktree-retry.ts';
 
 /** main.log: the writer of main.js, unchanged format. */
 export class MainLog extends Context.Service<MainLog, { readonly log: (msg: string) => void }>()('kermach/main/Log') {}
@@ -27,7 +37,10 @@ export class AppScope extends Context.Service<AppScope, { readonly scope: Scope.
 ) {}
 
 /** The services of the runtime that exist before `ready`. */
-export type MainServices = MainLog | MainConfig | Pollers | AppScope;
+export type MainServices = MainLog | MainConfig | Pollers | AppScope | Fibers;
+
+/** The services of the plain facades, on the runtime's Fibers. */
+const facadeServices = Layer.mergeAll(ExecWorkersLayer, WorktreesLayer, TelegramPollLayer, LimitsPollsLayer);
 
 export interface MainRuntime<R = never> {
   /** The runtime before `ready`. */
@@ -56,6 +69,10 @@ export interface MainRuntime<R = never> {
   readonly closePollers: () => Promise<void> | null;
   /** Phase 2, quit: the last call. Not awaited; a second call does nothing. */
   readonly dispose: () => void;
+  /** A service of the runtime's layer for a plain facade (main-clock.ts Host); null when it has none or is disposed. */
+  readonly service: Host['service'];
+  /** A service that needs a ready Electron, built once by afterReady (main-clock.ts Host); null before ready. */
+  readonly readyService: Host['readyService'];
 }
 
 const scopeLayer = <I, S extends { readonly scope: Scope.Closeable }>(
@@ -84,13 +101,27 @@ export function makeMainRuntime<R = never>(o: {
     scopeLayer(Pollers, (scope) => ({ scope }), 'parallel'),
     scopeLayer(AppScope, (scope) => ({ scope })),
   );
-  const layer = (o.extra ? Layer.merge(base, o.extra) : base) as Layer.Layer<MainServices | R>;
+  // The runner of the facades' services: root fibers of this runtime, on its Clock (the TestClock of a test's `extra`).
+  // ManagedRuntime of Effect 4.2.1 keeps the fibers it forks and interrupts them at dispose() (ManagedRuntime.ts,
+  // disposeEffect: «Closing fiberScope interrupts and awaits every managed fiber»). After dispose() a fiber is
+  // interrupted at once, as a closed FiberSet's run, so a timer asked for then never fires (the runtime itself would
+  // let it die with «ManagedRuntime disposed»).
+  const fibers: Runner = {
+    runFork: <A>(effect: Effect.Effect<A>): Fiber.Fiber<A> =>
+      disposed ? Effect.runFork(Effect.interrupt as Effect.Effect<A>) : runtime.runFork(effect),
+  };
+  const own = (o.extra ? Layer.merge(base, o.extra) : base) as Layer.Layer<MainServices | R>;
+  const withFibers = Layer.merge(own, Layer.succeed(Fibers, fibers));
+  // The facades' services see the runtime's own services (the Clock of `extra` in a test).
+  const layer = Layer.provideMerge(facadeServices, withFibers) as Layer.Layer<MainServices | R>;
   const runtime = ManagedRuntime.make(layer);
   let ready = false;
   let disposed = false;
   let pollersClosed = false;
   let pollersUsed = false;
   const later: ManagedRuntime.ManagedRuntime<any, never>[] = [];
+  /** The runtimes of readyService, one per service. */
+  const readyMade = new Map<string, ManagedRuntime.ManagedRuntime<any, never>>();
   return {
     runtime,
     markReady: () => {
@@ -123,6 +154,17 @@ export function makeMainRuntime<R = never>(o: {
       disposed = true;
       for (const rt of later.splice(0).reverse()) void rt.dispose();
       void runtime.dispose();
+    },
+    service: (tag) => (disposed ? null : lookup(runtime, tag)),
+    readyService: (tag, extra) => {
+      if (!ready || disposed) return null;
+      let rt = readyMade.get(tag.key);
+      if (!rt) {
+        rt = ManagedRuntime.make(Layer.provideMerge(extra, layer), { memoMap: runtime.memoMap });
+        later.push(rt);
+        readyMade.set(tag.key, rt);
+      }
+      return lookup(rt, tag);
     },
   };
 }

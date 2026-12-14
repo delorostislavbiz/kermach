@@ -21,8 +21,8 @@
 //   5. Never: overwrite the agent's login files, or write tokens into message, the journal or the result file. message is short and
 //      holds no values from the server reply (only field names); index.js also cuts out long token-like strings.
 //
-// Polling is as for Codex (codex-limits.start): at once, then no more often than every 5 minutes, reads never overlap, and the journal gets only a change
-// of state. On an error the earlier numbers and their time stay in the file; only status, reason and message change.
+// Polling is as for Codex (codex-limits.start, both on main/limits-poll.ts since Migration 04 S7): at once, then no more often than every 5 minutes,
+// reads never overlap, and the journal gets only a change of state. On an error the earlier numbers and their time stay in the file; only status, reason and message change.
 // The off switch is the same as for Codex: KERMACH_CODEX_LIMITS=0 (the gate sets it for all probes), and separately KERMACH_AGENT_LIMITS=0.
 'use strict';
 
@@ -86,6 +86,8 @@ function run(prog, args, { env = process.env, cwd, timeoutMs = 30000, signal }) 
   const childEnv = {};
   for (const [k, v] of Object.entries(env)) if (!FOREIGN_ENV.test(k)) childEnv[k] = v;
   try { fs.mkdirSync(cwd, { recursive: true }); } catch {}
+  // The read's limit is on Effect's clock (main/limits-poll.ts, Migration 04 S7): MainRuntime's in the app process.
+  const timers = require('../limits-poll').readTimers();
   return new Promise((resolve) => {
     /** @type {import('child_process').ChildProcess} */
     let child;
@@ -99,13 +101,13 @@ function run(prog, args, { env = process.env, cwd, timeoutMs = 30000, signal }) 
     const finish = async (extra) => {
       if (done) return;
       done = true;
-      clearTimeout(timer);
+      timer.cancel();
       if (signal) signal.removeEventListener('abort', onAbort);
       if (extra.timedOut || extra.stopped) await killTree(child);
       resolve({ code: child.exitCode, stdout: out, stderr: err, ...extra });
     };
     const onAbort = () => finish({ stopped: true });
-    const timer = setTimeout(() => finish({ timedOut: true }), timeoutMs);
+    const timer = timers.timer(timeoutMs, () => finish({ timedOut: true }));
     if (signal) { if (signal.aborted) { onAbort(); return; } signal.addEventListener('abort', onAbort, { once: true }); }
     child.stdout && child.stdout.on('data', (d) => { out = (out + d).slice(-200000); });
     child.stderr && child.stderr.on('data', (d) => { err = (err + d).slice(-20000); });
@@ -186,25 +188,19 @@ async function readOne(p, { dataDir, env = process.env, timeoutMs = 30000, signa
  */
 function start({ dataDir, log = () => {}, intervalMs = MIN_INTERVAL_MS, env, timeoutMs, list }) {
   const all = list || providers(log);
-  /** @type {Promise<Record<string, AgentRead> | null> | null} */
-  let running = null;
-  /** @type {AbortController | null} */
-  let ctrl = null;
-  let stopped = false;
   /** @type {Map<string, string>} */
   const lastState = new Map();
-  const readNow = () => {
-    if (stopped) return Promise.resolve(null);
-    if (running) return running;
-    const c = new AbortController();
-    ctrl = c;
-    running = (async () => {
+  // The loop (at once, then every intervalMs, no overlap, the stop) is main/limits-poll.ts on Effect's clock since
+  // Migration 04 S7: MainRuntime's in the app process.
+  return require('../limits-poll').pollTicks().loop({
+    intervalMs: Math.max(MIN_INTERVAL_MS, intervalMs),
+    read: async (/** @type {AbortSignal} */ signal, /** @type {() => boolean} */ stopped) => {
       /** @type {Record<string, AgentRead>} */
       const res = {};
       for (const p of all) {
-        if (stopped) break;
-        const r = await readOne(p, { dataDir, env, timeoutMs, signal: c.signal, log });
-        if (stopped) break;
+        if (stopped()) break;
+        const r = await readOne(p, { dataDir, env, timeoutMs, signal, log });
+        if (stopped()) break;
         res[p.id] = r;
         try { save(dataDir, p.id, r); } catch (e) { log(`лимиты ${p.title}: файл не записан: ${/** @type {any} */ (e).message}`); }
         const state = r.status === 'ok' ? 'ok' : String(r.reason);
@@ -212,21 +208,8 @@ function start({ dataDir, log = () => {}, intervalMs = MIN_INTERVAL_MS, env, tim
         lastState.set(p.id, state);
       }
       return res;
-    })().finally(() => { running = null; });
-    return running;
-  };
-  readNow();
-  const timer = setInterval(readNow, Math.max(MIN_INTERVAL_MS, intervalMs));
-  if (timer.unref) timer.unref();
-  return {
-    readNow,
-    stop: async () => {
-      stopped = true;
-      clearInterval(timer);
-      if (ctrl) ctrl.abort();
-      if (running) await running;
     },
-  };
+  });
 }
 
 module.exports = { DIR_NAME, HIDDEN, MIN_INTERVAL_MS, providers, run, save, readFile, readOne, rateOf, scrub, start };

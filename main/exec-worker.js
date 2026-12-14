@@ -156,7 +156,7 @@ function hold(p) { pending.add(p); p.finally(() => pending.delete(p)); }
  */
 function settle() {
   if (!pending.size) return null;
-  return require('./exec-worker-life').settleWithin(pending);
+  return require('./exec-worker-life').execWorkers().settle(pending);
 }
 
 /**
@@ -394,12 +394,13 @@ if (!isMainThread && parentPort && workerData && workerData.execWorker) {
 /**
  * Our own thread for starting programs. opts are as in execFile, only what can be copied into the thread (no functions); the output is always a string.
  * The lifetime (the start at a request, the idle end after IDLE_MS, the stop within STOP_MS) is main/exec-worker-life.ts
- * since Migration 04 S7, on Effect's clock; it is loaded here, in the calling thread, never in the launch thread.
+ * since Migration 04 S7, on Effect's clock (the ExecWorkers service: MainRuntime's in the app process); it is loaded
+ * here, in the calling thread, never in the launch thread.
  * @param {(m: string) => void} [log] a journal line (main.log): a thread failure is not silenced
  * @returns {{ run: (file: string, args: string[], opts?: object) => Promise<RunResult>, stop: () => void }}
  */
 function execWorker(log = () => {}) {
-  return require('./exec-worker-life').makeExecLife({
+  return require('./exec-worker-life').execWorkers().make({
     log,
     hold,
     spawn: () => {

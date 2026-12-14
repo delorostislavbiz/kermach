@@ -183,28 +183,20 @@ function settle(rel) {
   return false;
 }
 
+/**
+ * The updater's network (main/update-net.ts, Migration 04 S7): the Updater service on ElectronNet. In the app process it is
+ * MainRuntime's, acquired after ready (decision 11); without MainRuntime (the update smoke, a probe) the same layer runs on
+ * the held runner of main-clock.ts.
+ * @returns {import('./update-net').Updater['Service']}
+ */
+function updater() {
+  const u = require('./update-net');
+  return clock.readyServiceOf(u.Updater, u.UpdaterLayer, u.netLayer((o) => net.request(o)), 'held');
+}
+
 /** @param {string} url @returns {Promise<{ status: number, headers: Record<string, any>, body: string }>} */
 function getText(url) {
-  return new Promise((resolve, reject) => {
-    const req = net.request({ url, method: 'GET', redirect: 'follow', useSessionCookies: false, credentials: 'omit' });
-    req.setHeader('User-Agent', USER_AGENT);
-    req.setHeader('Accept', 'application/vnd.github+json');
-    const timer = clock.timer(clock.heldRunner(), API_WAIT, () => { req.abort(); reject(new Error('нет ответа')); });
-    req.on('error', (e) => { timer.cancel(); reject(e); });
-    req.on('response', (res) => {
-      /** @type {Buffer[]} */
-      const parts = [];
-      let size = 0;
-      res.on('data', (c) => {
-        size += c.length;
-        if (size > API_MAX) { timer.cancel(); req.abort(); reject(new Error('слишком большой ответ')); return; }
-        parts.push(c);
-      });
-      res.on('end', () => { timer.cancel(); resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(parts).toString('utf8') }); });
-      res.on('error', (/** @type {any} */ e) => { timer.cancel(); reject(e); });
-    });
-    req.end();
-  });
+  return updater().getText(url, { userAgent: USER_AGENT, accept: 'application/vnd.github+json', waitMs: API_WAIT, maxBytes: API_MAX });
 }
 
 /**
@@ -269,91 +261,33 @@ function download(progress) {
     return Promise.resolve({ error: 'net' });
   }
   const part = path.join(updatesDir(), `${SETUP}.part`);
-  return new Promise((resolve) => {
-    const out = fs.createWriteStream(part);
-    const hash = crypto.createHash('sha256');
-    const req = net.request({ url, method: 'GET', redirect: 'manual', useSessionCookies: false, credentials: 'omit' });
-    // The stall: no data for STALL_WAIT ends the download with 'net'; every redirect and every piece starts it again.
-    const stall = clock.watchdog(clock.heldRunner(), STALL_WAIT, () => finish('net'));
-    let over = false;
-    /** One end of a download: close the file, then delete or rename it (Windows will not delete an open one). @param {string} error @param {string} [sha] */
-    const finish = (error, sha) => {
-      if (over) return;
-      over = true;
-      stall.clear();
-      if (error) { try { req.abort(); } catch {} }
-      const after = () => {
-        busy = null;
-        if (error) {
-          try { fs.rmSync(part, { force: true }); } catch (e) { log(`обновление: файл не удалён: ${e}`); }
-          log(`обновление: скачивание ${version} не вышло: ${error}`);
-          resolve({ error });
-          return;
-        }
-        const file = path.join(updatesDir(), SETUP);
-        try { fs.renameSync(part, file); ready = { file, sha: String(sha), version, digest: String(asset.digest || '') }; } catch (e) {
-          log(`обновление: файл не переименован: ${e}`);
-          try { fs.rmSync(part, { force: true }); } catch {}
-          resolve({ error: 'net' });
-          return;
-        }
-        log(`обновление: ${version} скачана, сумма совпала`);
-        resolve({ ok: true });
-      };
-      if (out.closed) after();
-      else { out.once('close', after); out.destroy(); }
-    };
-    const wake = () => stall.wake();
-    busy = { cancel: () => finish('cancel') };
-    // finish closes the file itself. If a write is still in progress at that moment, the stream reports ERR_STREAM_DESTROYED: this is not a write failure.
-    const writeFailed = (/** @type {NodeJS.ErrnoException} */ e) => {
-      if (over && e.code === 'ERR_STREAM_DESTROYED') return;
-      log(`обновление: запись файла: ${e}`);
-      finish('net');
-    };
-    out.on('error', writeFailed);
-    // Every redirect is checked separately: github.com leads to objects.githubusercontent.com.
-    req.on('redirect', (_status, _method, to) => {
-      if (!urlOk(to, false)) { log(`обновление: переход отклонён: ${String(to).slice(0, 200)}`); finish('url'); return; }
-      wake();
-      req.followRedirect();
-    });
-    req.on('error', (e) => { log(`обновление: сеть: ${e.message}`); finish('net'); });
-    req.on('response', (res) => {
-      if (res.statusCode !== 200) { log(`обновление: файл, код ${res.statusCode}`); finish('http'); return; }
-      const told = Number(res.headers['content-length']) || 0;
-      const total = told || Number(asset.size) || 0;
-      let got = 0;
-      let shown = -1;
-      const show = (/** @type {number} */ pct) => { if (pct !== shown) { shown = pct; try { progress(pct); } catch {} } };
-      wake();
-      res.on('data', (c) => {
-        if (over) return;
-        got += c.length;
-        if (got > FILE_MAX) { finish('net'); return; }
-        wake();
-        hash.update(c);
-        if (!out.write(c)) { res.pause(); out.once('drain', () => res.resume()); }
-        if (total) show(Math.min(99, Math.floor((got / total) * 100)));
-      });
-      res.on('error', () => finish('net'));
-      res.on('aborted', () => finish('net'));
-      res.on('end', () => {
-        if (over) return;
-        stall.clear();
-        if (told && got !== told) { finish('net'); return; }
-        const m = /^sha256:([0-9a-f]{64})$/i.exec(String(asset.digest || ''));
-        if (!m) { finish('nodigest'); return; }
-        const sha = hash.digest('hex');
-        if (sha !== m[1].toLowerCase()) { finish('digest'); return; }
-        show(100);
-        out.end((/** @type {any} */ e) => { if (e) writeFailed(e); else finish('', sha); });
-      });
-    });
-    wake();
-    req.setHeader('User-Agent', USER_AGENT);
-    req.end();
+  const out = fs.createWriteStream(part);
+  const hash = crypto.createHash('sha256');
+  // The request, the stall watchdog and the checks are main/update-net.ts (download); the part file's end is here.
+  let ended = false;
+  const d = updater().download({
+    url, userAgent: USER_AGENT, stallMs: STALL_WAIT, fileMax: FILE_MAX, digest: String(asset.digest || ''), size: Number(asset.size) || 0,
+    out, hash, urlOk: (to) => urlOk(to, false), log, progress,
+    after: (error, sha) => {
+      ended = true;
+      busy = null;
+      if (error) {
+        try { fs.rmSync(part, { force: true }); } catch (e) { log(`обновление: файл не удалён: ${e}`); }
+        log(`обновление: скачивание ${version} не вышло: ${error}`);
+        return { error };
+      }
+      const file = path.join(updatesDir(), SETUP);
+      try { fs.renameSync(part, file); ready = { file, sha: String(sha), version, digest: String(asset.digest || '') }; } catch (e) {
+        log(`обновление: файл не переименован: ${e}`);
+        try { fs.rmSync(part, { force: true }); } catch {}
+        return { error: 'net' };
+      }
+      log(`обновление: ${version} скачана, сумма совпала`);
+      return { ok: true };
+    },
   });
+  if (!ended) busy = { cancel: d.cancel };
+  return d.done;
 }
 
 /** Cancel of the download in progress: the file is deleted. */

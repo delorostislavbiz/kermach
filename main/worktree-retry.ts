@@ -2,7 +2,10 @@
 // (main/main-clock.ts; its held runner: the wait keeps a CLI process alive, as 1.1.1's setTimeout did): tabs that were just stopped release the folder not at once (t1083), so EBUSY or EPERM is tried
 // again up to BUSY_TRIES times in all, BUSY_WAIT_MS apart, as in 1.1.1. git's own limits (GIT_MS, GIT_ADD_MS) stay
 // the timeout of execFile, which kills git itself.
-import { heldRunner, sleepMs, type Runner } from './main-clock.ts';
+// Since S7, the rest: a service of MainRuntime, Worktrees ← Fibers. In the app process (the Projects window, plugins)
+// the waits are fibers of MainRuntime; in the CLI the same layer runs on the held runner of main-clock.ts (serviceOf).
+import { Context, Effect, Layer } from 'effect';
+import { Fibers, heldRunner, serviceOf, sleepMs, type Runner } from './main-clock.ts';
 
 /** How many times the rename is tried in all. */
 export const BUSY_TRIES = 10;
@@ -30,3 +33,17 @@ export async function retryBusy(op: () => void, runner: Runner = heldRunner()): 
     }
   }
 }
+
+/** The busy-folder retry as a service, on the runner it is given. */
+export class Worktrees extends Context.Service<
+  Worktrees,
+  { readonly retryBusy: (op: () => void) => Promise<{ why: unknown } | null> }
+>()('kermach/main/Worktrees') {}
+
+export const WorktreesLayer: Layer.Layer<Worktrees, never, Fibers> = Layer.effect(
+  Worktrees,
+  Effect.map(Effect.service(Fibers), (runner) => ({ retryBusy: (op: () => void) => retryBusy(op, runner) })),
+);
+
+/** The facade's service: MainRuntime's in the app process, else the held module runner's (a CLI waits for it). */
+export const worktrees = (): Worktrees['Service'] => serviceOf(Worktrees, WorktreesLayer, 'held');

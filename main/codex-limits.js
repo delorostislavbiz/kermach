@@ -153,6 +153,11 @@ function readOnce({ dataDir, env = process.env, cwd, timeoutMs = 30000, signal, 
   const dir = cwd || path.join(dataDir, 'codex-limits');
   try { fs.mkdirSync(dir, { recursive: true }); } catch {}
 
+  // The read's timers are on Effect's clock (main/limits-poll.ts, Migration 04 S7): MainRuntime's in the app process.
+  // Loaded here, not at the top: the launch thread of exec-worker.js requires this file for snapshot and pickTree and
+  // never loads Effect.
+  const timers = require('./limits-poll').readTimers();
+  const wait = (/** @type {number} */ ms) => new Promise((r) => { timers.timer(ms, () => r(undefined)); });
   return new Promise((resolve) => {
     let child;
     // Time bounds for finding grandchildren that outlived the root (killOrphans).
@@ -168,6 +173,7 @@ function readOnce({ dataDir, env = process.env, cwd, timeoutMs = 30000, signal, 
     let closed = false;
     let stdout = '';
     let stderr = '';
+    /** @type {{ cancel: () => void } | null} */
     let timer = null;
     const closedPromise = new Promise((r) => child.once('close', (code) => { closed = true; r(code); }));
     child.once('exit', () => { exitedAt = Date.now(); });
@@ -176,20 +182,20 @@ function readOnce({ dataDir, env = process.env, cwd, timeoutMs = 30000, signal, 
     const finish = async (/** @type {ReadResult} */ result, kill = false) => {
       if (done) return;
       done = true;
-      clearTimeout(timer);
+      if (timer) timer.cancel();
       if (signal) signal.removeEventListener('abort', onAbort);
       try { child.stdin.end(); } catch {}
-      if (!kill) await Promise.race([closedPromise, new Promise((r) => setTimeout(r, 5000))]);
+      if (!kill) await Promise.race([closedPromise, wait(5000)]);
       // Only while the root is alive (t98): after 'exit' Node closes its handle and the pid may go to a foreign process,
       // while 'close' also waits for a grandchild that holds the output (spikes\t71-find\exit-vs-close.txt).
       if (!closed && child.pid && child.exitCode === null && child.signalCode === null) {
         await killTree(child.pid, log, () => child.exitCode === null && child.signalCode === null);
-        await Promise.race([closedPromise, new Promise((r) => setTimeout(r, 3000))]);
+        await Promise.race([closedPromise, wait(3000)]);
       }
       // The root exited but the output is still held: a grandchild outlived the root (t118).
       if (!closed && child.pid) {
         await killOrphans(child.pid, spawnedAt, exitedAt || Date.now());
-        await Promise.race([closedPromise, new Promise((r) => setTimeout(r, 3000))]);
+        await Promise.race([closedPromise, wait(3000)]);
       }
       resolve(result);
     };
@@ -198,7 +204,7 @@ function readOnce({ dataDir, env = process.env, cwd, timeoutMs = 30000, signal, 
       if (signal.aborted) { onAbort(); return; }
       signal.addEventListener('abort', onAbort, { once: true });
     }
-    timer = setTimeout(() => finish({ ok: false, reason: 'timeout', message: `Codex не ответил за ${Math.round(timeoutMs / 1000)} с` }, true), timeoutMs);
+    timer = timers.timer(timeoutMs, () => finish({ ok: false, reason: 'timeout', message: `Codex не ответил за ${Math.round(timeoutMs / 1000)} с` }, true));
     const tail = () => stderr.replace(/\x1b\[[0-9;]*m/g, '').trim().split(/\r?\n/).slice(-3).join(' | ').slice(0, 500);
     const send = (obj) => { try { child.stdin.write(JSON.stringify(obj) + '\n'); } catch {} };
 
@@ -280,15 +286,12 @@ function save(dataDir, result, now = Date.now()) {
  * @returns {{ stop: () => Promise<void>, readNow: () => Promise<ReadResult | null> }}
  */
 function start({ dataDir, log = () => {}, intervalMs = 5 * 60 * 1000, env, cwd, timeoutMs }) {
-  let running = null;
-  let ctrl = null;
-  let stopped = false;
   let lastState = null;
-  const readNow = () => {
-    if (stopped) return Promise.resolve(null);
-    if (running) return running;
-    ctrl = new AbortController();
-    running = readOnce({ dataDir, env, cwd, timeoutMs, signal: ctrl.signal, log }).then((r) => {
+  // The loop (at once, then every intervalMs, no overlap, the stop) is main/limits-poll.ts on Effect's clock since
+  // Migration 04 S7: MainRuntime's in the app process.
+  return require('./limits-poll').pollTicks().loop({
+    intervalMs,
+    read: (signal) => readOnce({ dataDir, env, cwd, timeoutMs, signal, log }).then((r) => {
       if (r.ok || r.reason !== 'stopped') {
         try { save(dataDir, r); } catch (e) { log(`лимиты Codex: файл не записан: ${e.message}`); }
         const state = r.ok ? 'ok' : r.reason;
@@ -296,21 +299,8 @@ function start({ dataDir, log = () => {}, intervalMs = 5 * 60 * 1000, env, cwd, 
         lastState = state;
       }
       return r;
-    }).finally(() => { running = null; });
-    return running;
-  };
-  readNow();
-  const timer = setInterval(readNow, intervalMs);
-  if (timer.unref) timer.unref();
-  return {
-    readNow,
-    stop: async () => {
-      stopped = true;
-      clearInterval(timer);
-      if (ctrl) ctrl.abort();
-      if (running) await running;
-    },
-  };
+    }),
+  });
 }
 
 module.exports = { FILE_NAME, findCodex, readOnce, save, start, parseSnapshot, pickTree, snapshot };

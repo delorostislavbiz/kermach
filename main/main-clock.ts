@@ -7,7 +7,11 @@
 // alive (the launch thread, the Telegram poll), and heldRunner() on plain ones, which do (the retry of a busy folder,
 // the updater). In the app process the kind changes nothing (Electron does not exit on an empty loop); in a bare-node
 // process (a plugin's `--automation`, the CLI) it decides whether the process waits for the timer.
-import { Clock, Duration, Effect, Fiber, Layer, ManagedRuntime } from 'effect';
+// The host (S7, the rest): in the app process main.js gives MainRuntime (useHost), and the facades take their services
+// from it (serviceOf): their fibers run on MainRuntime and end with its dispose(). Elsewhere (the CLI, `--automation`,
+// a probe that requires a module by itself) there is no host, and the same layer is built on a small runtime of this
+// module, with the runner of 1.1.1's kind of timer.
+import { Clock, Context, Duration, Effect, Fiber, Layer, ManagedRuntime, Option } from 'effect';
 
 /** A Clock whose sleeps keep no process alive (setTimeout + unref); the time is the default clock's. */
 export const unrefClock: Layer.Layer<never> = Layer.effect(
@@ -43,6 +47,65 @@ let held: ManagedRuntime.ManagedRuntime<never, never> | null = null;
  * folder (a CLI process waits for it) and the updater's waits. Effect's default clock.
  */
 export const heldRunner = (): Runner => (held ??= ManagedRuntime.make(Layer.empty));
+
+/** The runner of a process's services, as a service: MainRuntime's own in the app process, a module runner elsewhere. */
+export class Fibers extends Context.Service<Fibers, Runner>()('kermach/main/Fibers') {}
+
+/** What the facades need from MainRuntime (main/runtime.ts): a service of its layer; null — not there, or disposed. */
+export interface Host {
+  readonly service: <I, S>(tag: Context.Key<I, S>) => S | null;
+  /**
+   * A service that needs a ready Electron (decision 11): `layer` built once on top of the host's own services, after
+   * ready. null — not ready yet, or disposed.
+   */
+  readonly readyService: <I, S>(tag: Context.Key<I, S>, layer: Layer.Layer<I, never, Fibers>) => S | null;
+}
+
+let host: Host | null = null;
+/** main.js gives MainRuntime right after making it. null takes it back (tests). */
+export const useHost = (h: Host | null): void => {
+  host = h;
+};
+
+const local = new Map<string, unknown>();
+/**
+ * The service of a plain facade, read at each call: MainRuntime's when there is a host that has it, else `layer` on the
+ * module runner of `kind` (built once per process). The same code either way; only the runner differs.
+ */
+export function serviceOf<I, S>(
+  tag: Context.Key<I, S>,
+  layer: Layer.Layer<I, never, Fibers>,
+  kind: 'live' | 'held',
+): S {
+  const s = host ? host.service(tag) : null;
+  if (s) return s;
+  const key = `${tag.key} ${kind}`;
+  if (local.has(key)) return local.get(key) as S;
+  const runner = kind === 'live' ? liveRunner() : heldRunner();
+  const rt = ManagedRuntime.make(Layer.provide(layer, Layer.succeed(Fibers, runner)));
+  const made = rt.runSync(Effect.service(tag));
+  local.set(key, made);
+  return made;
+}
+
+/**
+ * serviceOf for a service on an Electron wrapper (`wrap`: ElectronNet of main/update.js): the host builds it after ready;
+ * without a ready host the same layers run on the module runner of `kind`.
+ */
+export function readyServiceOf<I, S, X>(
+  tag: Context.Key<I, S>,
+  layer: Layer.Layer<I, never, X | Fibers>,
+  wrap: Layer.Layer<X>,
+  kind: 'live' | 'held',
+): S {
+  const full = Layer.provide(layer, wrap) as Layer.Layer<I, never, Fibers>;
+  const s = host ? host.readyService(tag, full) : null;
+  return s ?? serviceOf(tag, full, kind);
+}
+
+/** The host's lookup on a runtime: the service of its layer, or null when the layer has none. */
+export const lookup = <I, S>(rt: ManagedRuntime.ManagedRuntime<any, never>, tag: Context.Key<I, S>): S | null =>
+  Option.getOrNull(rt.runSync(Effect.serviceOption(tag)));
 
 /** A timer on the runner's clock: f after ms; after cancel() f never runs (a cancel after it ran does nothing). */
 export const timer = (runner: Runner, ms: number, f: () => void): { cancel: () => void } => {
