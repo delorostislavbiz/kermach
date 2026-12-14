@@ -495,3 +495,80 @@ What the numbers say:
   §10 needs no repeated sitting.
 
 No tuning was done and no third sitting was run, by the stop rule (`docs/answers-04-s10.md` §1 (4)): the numbers go to the owners.
+
+## The quiet re-measure before v1.2.0
+
+Done 14.12.2026, 20:17–21:02 local time. Evidence: `D:\AI-PROJECTS\Kermach\quiet-measure-proof\`. This is an additional measure
+after the owners' decision on speed for 1.2.0 (`docs/answers-04-s11.md` §1); it changes no earlier number and no decision.
+
+**Why.** The sitting above ran on a loaded machine (sitting 2 began at 45 % processor and 6.6 GB available) and its
+three-tab row jumped between sittings (+14.6 % / +7.9 %). The owner asked to measure again in quiet. If the three-tab row
+were over +10 % again, the cause would be looked for later; this was not part of the task.
+
+**Method.** The same as the sitting above: main `658d64f` code (the tree is origin/main with docs only after it; worktree
+`quiet-measure`, `vp pack` without `.map`, `node build/stage.mts --channel next --stage-only`) against the same v1.1.1 tree
+`v111-tree` (not rebuilt), Node 24.23.0, Electron 45.7.0, `scripts/perf-baseline.cjs`, three blocks of three rounds a side per
+sitting, A B A B A B; sitting 1 had v1.1.1 first in every pair, sitting 2 had main first; n = 18 a side, nothing tuned, no
+third sitting. `sum.cjs` is the same file. The difference is the quiet rule: before **each** block of nine runs
+`wait-quiet.ps1` waited until the mean processor load over 60 s (a sample every 5 s) was under 15 % and the available memory
+(`Win32_PerfFormattedData_PerfOS_Memory`) over 9000 MB; the flag `perf-quiet.flag` was held for the whole run. The owner's
+Kermach and sessions stayed running beside it, as a background.
+
+**The machine.**
+
+| Block | wait for quiet | available memory / processor at the first start (one sample) |
+|---|---|---|
+| sitting 1, block 1 / 2 / 3 | 72 / 73 / 72 s | 11,539 / 11,715 / 11,549 MB; 10 / 12 / 4 % |
+| sitting 2, block 1 / 2 / 3 | **709** / 199 / 110 s | 11,550 / 11,142 / 11,171 MB; 7 / 11 / **58** % |
+
+The waits sum to 1,235 s (20.6 min); the longest was the first block of sitting 2 (processor load of other programs, up to
+46 % in single samples, until the 60 s mean fell). Available memory was 9.97–11.7 GB in every reading (the lowest at the end of sitting 1). The one-sample
+processor reading was above the rule's 15 % in some pairs after the wait (23 % before start-new-3 of sitting 1, 32 % before
+start-v111-2 and 58 % before start-new-3 of sitting 2): the rule is checked before a block, not between its runs, and the
+runs themselves load the machine. The owner's Kermach had 10 processes in sitting 1 and 11 in sitting 2 (one more from
+the second pair of block 1 on). Noted, not corrected.
+
+**Result: the gate rows are within +10 % on the pooled medians of the two quiet sittings.**
+
+| Measure | v1.1.1 now | main now | main vs v1.1.1 | Limit | Within +10 %? |
+|---|---|---|---|---|---|
+| first window, cold | 586.5 ms [564..705] | 638 ms [618..828] | **+8.8 %** | 645.2 | yes |
+| first window, warm | 555.5 ms [534..645] | 610 ms [581..2310] | **+9.8 %** | 611.1 | yes (by 1 ms) |
+| first window, the project window with 3 tabs | 685.5 ms [656..815] | 745 ms [688..849] | **+8.7 %** | 754.1 | yes (by 9 ms) |
+| program start → the third tab attached | 1154 ms [1075..1411] | 1196 ms [1107..1316] | +3.6 % | 1269 | yes |
+| program start → connected to the daemon, warm (not a budget row) | 333 ms [314..381] | 386 ms [370..482] | +15.9 % | — | — |
+| memory 8 s after the first window, cold: working set / private | 533 / 378 MB | 554 / 392 MB | +3.9 % / +3.5 % | | yes |
+| the same, warm | 602 / 387 MB | 609 / 397 MB | +1.2 % / +2.5 % | | yes |
+| the same, tabs | 846 / 604 MB | 868 / 624 MB | +2.6 % / +3.4 % | | yes |
+| program start → first line of JavaScript | 61 ms | 62.5 ms | +2.5 % | | yes |
+
+The sittings one by one, main against v1.1.1:
+
+| | sitting 1 (1.1.1 first) | sitting 2 (main first) | pooled |
+|---|---|---|---|
+| first window, cold | +8.2 % | +9.4 % | +8.8 % |
+| first window, warm | +8.0 % | **+10.6 %** | +9.8 % |
+| first window, 3 tabs | +4.9 % | +10.0 % | +8.7 % |
+| third tab attached | +2.3 % | +5.3 % | +3.6 % |
+| connected, warm | +13.1 % | +17.5 % | +15.9 % |
+
+The medians of each side in the sittings: cold 586 / 634 ms and 596 / 652; warm 553 / 597 and 556 / 615; three tabs 710 / 745 and
+677 / 745 (v1.1.1 / main).
+
+What the numbers say:
+- **The three-tab row is back within the limit (+8.7 % against +11.2 %), and it moved less between sittings** (+4.9 % and
+  +10.0 %, against +14.6 % and +7.9 %). The v1.1.1 medians are lower than in the loaded sitting on all three window rows
+  (586.5 / 555.5 / 685.5 ms against 621.5 / 575 / 714), and so are main's (638 / 610 / 745 against 664.5 / 628 / 794): the
+  load explained part of the earlier gap, not all of it.
+- **The warm row is within the limit by 1 ms** (610 against 611.1), and sitting 2 alone is over it (+10.6 %). One warm main
+  run of sitting 2 took 2310 ms; it is in the range, not in the median. The cold row (+8.8 %) is within with 7 ms to spare.
+- **The warm connect is +15.9 %,** as before (+14.4 % in the loaded sitting, +14.4 % in perf2, +14.8 % in the fix). It is not a
+  budget row and did not change.
+- Memory and the first line of JavaScript are within the limit. No row had an error; every tab row had three tabs attached.
+  The echo and the daemon control were not re-run (as in the sitting above; the daemon control was not part of this task).
+- **All four sittings pooled** (this run's two and the two of the loaded sitting, via `sum.cjs` without any change, n = 36 a
+  side; `sum-all4.txt`): cold +8.6 %, warm +9.9 %, three tabs **+10.3 %** (769 against 697 ms, limit 766.7), third tab +6.0 %. The
+  pooled number mixes the loaded and the quiet sittings and is not the gate's measure; it is given for completeness. The
+  quiet pair alone is the answer to the owner's question.
+
+No tuning was done and no third sitting was run.

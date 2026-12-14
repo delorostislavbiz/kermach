@@ -714,6 +714,11 @@ medians of both sittings pooled, n = 18 a side. No product code was changed for 
   within it. The three-tab row moved between the two sittings (+14.6 % and +7.9 %), and the machine was busier than in
   earlier sittings: v1.1.1 itself was slower too. Nothing was tuned after the result, by the stop rule: the numbers go to
   the owners. The detail is in `docs/migration-04-measure.md`, «The final sitting before v1.2.0».
+- **The quiet re-measure.** The same measure was repeated on a quiet machine (a wait for under 15 % processor and over 9 GB
+  free before each block of nine runs), 18 starts a side in two sittings, nothing tuned. Cold start +8.8 %, warm start
+  +9.8 % (610 ms against the limit 611.1 ms), the project window with three tabs **+8.7 %** (745 against 754.1 ms): all
+  three within +10 %. Sitting 2 alone had warm at +10.6 % and three tabs at +10.0 %. The warm connect is +15.9 %, as
+  before. The detail is in `docs/migration-04-measure.md`, «The quiet re-measure before v1.2.0».
 
 ## After the owners' answers to S10 (`docs/answers-04-s10.md`, #81)
 
