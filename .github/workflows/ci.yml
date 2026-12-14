@@ -209,7 +209,9 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
     runs-on: windows-latest
-    timeout-minutes: 45
+    # The job takes ~4-5 min. Issue #97: twice a ported job hung and its runner went silent (no log, no `always()` step),
+    # and only this cap ended it, 45 min plus 10. 20 min ends it sooner; the step caps below act when the runner is alive.
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -230,6 +232,8 @@ jobs:
       - name: Ported checks on the frozen legacy daemon
         if: matrix.side == 'legacy'
         shell: bash
+        # ~4 min; a stuck step fails here, and the reports and the leftover check after it still run.
+        timeout-minutes: 15
         run: node test/golden/ported.cjs ${ONLY:+$APP_PORTED}
 
       # The same checks on the Effect daemon (plan 7.5): those that start the daemon file themselves take --daemon,
@@ -237,6 +241,7 @@ jobs:
       - name: Ported checks on the Effect daemon
         if: matrix.side == 'effect'
         shell: bash
+        timeout-minutes: 15
         run: node test/golden/ported.cjs --daemon dist/daemon-next.cjs ${ONLY:+$APP_PORTED}
 
       - name: Reports of the checks

@@ -6,7 +6,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawnSync, execFileSync } = require('child_process');
+const { spawn, spawnSync, execFileSync } = require('child_process');
 
 const DIR = path.join(__dirname, 'ported');
 // The shared guard of every entry point (docs/answers-03-r30.md §2). A ported check names its pipe and its folder
@@ -82,12 +82,35 @@ function leftovers() {
   const esc = (s) => s.replace(/'/g, "''");
   const q = `Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne ${process.pid} -and $_.CommandLine -and ($_.CommandLine -like '*${esc(work)}*' -or $_.CommandLine -like '*${esc(DIR)}*') -and $_.Name -ne 'powershell.exe' } | ForEach-Object { "$($_.ProcessId) $($_.Name)" }`;
   try {
-    return execFileSync('powershell', ['-NoProfile', '-Command', q], { encoding: 'utf8', windowsHide: true })
+    // A time limit (issue #97): without it a stuck WMI query holds the job with no line in the log.
+    return execFileSync('powershell', ['-NoProfile', '-Command', q], {
+      encoding: 'utf8',
+      windowsHide: true,
+      timeout: 60000,
+    })
       .split(/\r?\n/)
       .filter(Boolean);
-  } catch {
+  } catch (e) {
+    console.log(`      the list of leftover processes failed (${e && e.code ? e.code : e})`);
     return [];
   }
+}
+
+/** The check runs at most this long; then spawnSync kills it (issue #97: the timeout does fire, a held pipe included). */
+const CHECK_MS = 300000;
+/** Starts the watcher of one check (test/golden/watch-ported.cjs): silent in the normal time, then it reports. */
+function watch(label) {
+  return spawn(process.execPath, [path.join(__dirname, 'watch-ported.cjs')], {
+    env: {
+      ...process.env,
+      PORTED_WATCH_PARENT: String(process.pid),
+      PORTED_WATCH_LABEL: label,
+      PORTED_WATCH_WORK: work,
+      PORTED_WATCH_DIR: DIR,
+    },
+    stdio: ['ignore', 'inherit', 'inherit'],
+    windowsHide: true,
+  });
 }
 
 // Checks marked 'ru' find the app window by its Russian title (the Projects window). The app takes its language from the
@@ -139,6 +162,8 @@ for (const [name, runtime, entry, needs, screen] of todo) {
   Object.assign(env, guard.childOptions(env));
   fs.mkdirSync(env.KERMACH_CHECK_DIR, { recursive: true });
   const t0 = Date.now();
+  console.log(`start ${name}/${entry}`);
+  const watcher = watch(`${name}/${entry}`);
   const r = spawnSync(
     runtime !== 'node' ? electron : process.execPath,
     [
@@ -150,10 +175,19 @@ for (const [name, runtime, entry, needs, screen] of todo) {
       cwd: path.join(DIR, name),
       env,
       encoding: 'utf8',
-      timeout: 300000,
+      timeout: CHECK_MS,
       windowsHide: true,
     },
   );
+  // As a tree: the watcher may be in the middle of its PowerShell query.
+  if (process.platform === 'win32')
+    spawnSync('taskkill', ['/T', '/F', '/PID', String(watcher.pid)], {
+      stdio: 'ignore',
+      windowsHide: true,
+      timeout: 30000,
+    });
+  else watcher.kill();
+  const timedOut = Object(r.error).code === 'ETIMEDOUT';
   const out = `${r.stdout || ''}${r.stderr || ''}`.trim().split(/\r?\n/);
   // Most checks write their report into result*.txt next to themselves, not to stdout: take the newest file of this run.
   let report = '';
@@ -172,9 +206,13 @@ for (const [name, runtime, entry, needs, screen] of todo) {
   const ok = r.status === 0 && /ИТОГ/.test(last) && !/НЕТ|не прош|провал|сбой/i.test(last);
   const left = leftovers();
   for (const l of left)
-    spawnSync('taskkill', ['/T', '/F', '/PID', l.split(' ')[0]], { stdio: 'ignore', windowsHide: true });
+    spawnSync('taskkill', ['/T', '/F', '/PID', l.split(' ')[0]], {
+      stdio: 'ignore',
+      windowsHide: true,
+      timeout: 30000,
+    });
   console.log(
-    `${ok ? 'ok  ' : 'FAIL'} ${name}/${entry}  ${Math.round((Date.now() - t0) / 1000)} s  exit ${r.status}${r.signal ? ` ${r.signal}` : ''}  ${last.slice(0, 160)}${left.length ? `  [left and killed: ${left.join(', ')}]` : ''}`,
+    `${ok ? 'ok  ' : 'FAIL'} ${name}/${entry}  ${Math.round((Date.now() - t0) / 1000)} s  exit ${r.status}${r.signal ? ` ${r.signal}` : ''}${timedOut ? ` (timeout after ${CHECK_MS / 1000} s)` : ''}  ${last.slice(0, 160)}${left.length ? `  [left and killed: ${left.join(', ')}]` : ''}`,
   );
   if (!ok) {
     // Flake policy (plan 03 §4): a check listed in test/quarantine.json gets one more run; the second run must pass.

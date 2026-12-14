@@ -10,6 +10,11 @@ node test/golden/ported.cjs --daemon <file>      # the 11 checks that depend on 
 node test/golden/ported.cjs --list
 ```
 
+Each check runs at most 300 s; on the limit its line says `(timeout after 300 s)`. Next to each check runs
+`watch-ported.cjs`. It is silent for the first 120 s; the longest normal check takes about 60 s. After that it prints
+`still running <check>` every 30 s with the free memory and the processes of the run (issue #97: a hung CI job can lose its
+log, so the live log is the only place where a hang shows).
+
 ## What each check needs from a new daemon
 
 | Group | Checks | `--daemon` |
