@@ -14,13 +14,10 @@ const ADAPTER = 'main/ipc/adapter.ts';
 const NOT_MOVED_YET = [
   'main/legacy-storage.js',
   'main/main.js',
-  'main/plugin-bridge.js',
   'main/plugin-windows.js',
-  'main/plugins.js',
   'main/project-window.js',
   'main/update.js',
   'main/window-buttons.js',
-  'plugins/browser/main.js',
 ];
 const LISTEN = /\bipcMain\s*\.\s*(handle|handleOnce|on|once|addListener)\s*\(/;
 

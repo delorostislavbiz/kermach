@@ -32,6 +32,8 @@ const ADDED_BY_S5 = ['pluginWin:look', 'pluginWin:dict', 'pluginWin:win'];
 
 type Kind = 'invoke' | 'send' | 'sync';
 const registered = new Map<string, Kind>();
+/** A channel served through the adapter: `serveProjects('…'`, `ipc.serveRaw('…'` or `part('plugins')('…'`. */
+const ADAPTER_PART = /(?:\bserve[A-Z]\w*|\bpart\('\w+'\))\(\s*'([^']+)'/g;
 const contractKind = new Map(
   Object.entries(channels()).flatMap(([k, list]) => list.map((c) => [c, k as Kind] as [string, Kind])),
 );
@@ -45,7 +47,7 @@ for (const f of fs.readdirSync(MAIN).filter((n) => n.endsWith('.js'))) {
   }
   // A group's part through the adapter (main/ipc/adapter.ts part, S6): `serveProjects('projects:list', …)`, by the
   // contract's kind, which the adapter registers it by.
-  for (const m of text.matchAll(/\bserve[A-Z]\w*\(\s*'([^']+)'/g)) {
+  for (const m of text.matchAll(ADAPTER_PART)) {
     registered.set(m[1] as string, contractKind.get(m[1] as string) ?? 'invoke');
   }
 }
@@ -61,6 +63,11 @@ const fromPlugins = new Map<string, Kind>();
     if (!SERVED_FROM_PLUGINS.includes(m[2] as string)) continue;
     const body = text.slice(m.index, m.index + 400);
     fromPlugins.set(m[2] as string, m[1] === 'handle' ? 'invoke' : /returnValue/.test(body) ? 'sync' : 'send');
+  }
+  // Served by the adapter from S6 (main/ipc/adapter.ts part): `part('plugins')('browser:picked', …)`.
+  for (const m of text.matchAll(ADAPTER_PART)) {
+    if (SERVED_FROM_PLUGINS.includes(m[1] as string))
+      fromPlugins.set(m[1] as string, contractKind.get(m[1] as string) ?? 'invoke');
   }
 }
 /** The plain renames of S5 (test/transcripts/moved.json): the baseline has the channel under its old name. */

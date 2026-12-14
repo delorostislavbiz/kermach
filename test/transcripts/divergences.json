@@ -2837,5 +2837,87 @@
         "[<pid>] вызов tabIcons:remove: данные не по договору ([0]: Missing key) — обработан как пришёл"
       ]
     }
+  },
+  {
+    "id": "D-017",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "log",
+      "file": "main.log",
+      "lines": [
+        "[<pid>] вызов plugin:call: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов plugin:call: данные не по договору ([1]: Expected string) — обработан как пришёл"
+      ]
+    }
+  },
+  {
+    "id": "D-017",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "refusal-sweep",
+    "add": {
+      "k": "log",
+      "file": "main.log",
+      "lines": ["[<pid>] вызов plugin:call: данные не по договору ([0]: Missing key) — обработан как пришёл"]
+    }
+  },
+  {
+    "id": "D-017",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "raw-projects",
+    "add": {
+      "k": "log",
+      "file": "main.log",
+      "lines": [
+        "[<pid>] вызов plugin:call: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов plugin:call: данные не по договору ([0]: Missing key) — обработан как пришёл"
+      ]
+    }
+  },
+  {
+    "id": "D-017",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "open",
+    "add": {
+      "k": "log",
+      "file": "main.log",
+      "lines": [
+        "[<pid>] вызов plugin:call: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов plugin:call: данные не по договору ([0]: Missing key) — обработан как пришёл",
+        "[<pid>] вызов plugin:call: данные не по договору ([1]: Expected string) — обработан как пришёл"
+      ]
+    }
+  },
+  {
+    "id": "D-017",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "log",
+      "file": "main.log",
+      "lines": [
+        "[<pid>] вызов plugin:call: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов plugin:call: данные не по договору ([1]: Expected string) — обработан как пришёл"
+      ]
+    }
+  },
+  {
+    "id": "D-017",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "raw-project",
+    "add": {
+      "k": "log",
+      "file": "main.log",
+      "lines": [
+        "[<pid>] вызов plugin:call: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов plugin:call: данные не по договору ([0]: Missing key) — обработан как пришёл"
+      ]
+    }
   }
 ]
