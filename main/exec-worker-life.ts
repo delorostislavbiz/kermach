@@ -5,11 +5,11 @@
 // - stop(): for good; the thread is asked to kill its children, and after STOP_MS without an answer it is ended
 //   (one line); the kill of what it left is held for the exit;
 // - settle(): the exit (will-quit, phase 1 of MainRuntime's close) waits for the held stops, at most SETTLE_MS.
-// The timers sleep on Effect's clock. The live one is `unrefClock`: its timers keep no process alive, as the unref'd
+// The timers sleep on Effect's clock (main/main-clock.ts). The live one keeps no process alive, as the unref'd
 // timers of 1.1.1 did (a plugin's bare-node process, `--automation`, must exit while a thread idles). The thread
 // itself, its messages and the kill of its children (watchKids) stay in main/exec-worker.js: that file is also the
 // thread's code, and the thread never loads this module.
-import { Clock, Duration, Effect, Fiber, Layer, ManagedRuntime } from 'effect';
+import { liveRunner, timer, type Runner } from './main-clock.ts';
 
 /** How long the thread lives without requests. */
 export const IDLE_MS = 60000;
@@ -17,40 +17,6 @@ export const IDLE_MS = 60000;
 export const STOP_MS = 3000;
 /** How long the program's exit waits for the threads to stop and kill their children (settle). */
 export const SETTLE_MS = STOP_MS + 5000;
-
-/** A Clock whose sleeps keep no process alive (setTimeout + unref); the time is the default clock's. */
-export const unrefClock: Layer.Layer<never> = Layer.effect(
-  Clock.Clock,
-  Effect.map(Effect.clockWith(Effect.succeed), (base) => ({
-    currentTimeMillisUnsafe: () => base.currentTimeMillisUnsafe(),
-    currentTimeMillis: base.currentTimeMillis,
-    currentTimeNanosUnsafe: () => base.currentTimeNanosUnsafe(),
-    currentTimeNanos: base.currentTimeNanos,
-    monotonicTimeNanosUnsafe: () => base.monotonicTimeNanosUnsafe(),
-    monotonicTimeNanos: base.monotonicTimeNanos,
-    sleep: (d) =>
-      Effect.callback<void>((resume) => {
-        const t = setTimeout(() => resume(Effect.void), Math.max(0, Duration.toMillis(d)));
-        if (t.unref) t.unref();
-        return Effect.sync(() => clearTimeout(t));
-      }),
-  })),
-) as Layer.Layer<never>;
-
-/** What runs the timers: the runtime of the module (live) or a test runtime with the TestClock. */
-export interface Runner {
-  readonly runFork: <A>(effect: Effect.Effect<A>) => Fiber.Fiber<A>;
-}
-
-let live: ManagedRuntime.ManagedRuntime<never, never> | null = null;
-/** The live runner, made at the first timer of the process. */
-export const liveRunner = (): Runner => (live ??= ManagedRuntime.make(unrefClock));
-
-/** A timer on the runner's clock: f after ms; cancel() before that and f never runs. */
-const timer = (runner: Runner, ms: number, f: () => void): { cancel: () => void } => {
-  const fiber = runner.runFork(Effect.andThen(Effect.sleep(ms), Effect.sync(f)));
-  return { cancel: () => void runner.runFork(Fiber.interrupt(fiber)) };
-};
 
 /** The result of a request (exec-worker.js RunResult). */
 export interface RunResult {

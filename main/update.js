@@ -11,6 +11,8 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const sender = require('./sender');
+// The waits of the check and the download (API_WAIT, STALL_WAIT) run on Effect's clock since Migration 04 S7.
+const clock = require('./main-clock');
 
 const REPO = 'delorostislavbiz/kermach';
 const API = `https://api.github.com/repos/${REPO}/releases?per_page=100`;
@@ -186,19 +188,19 @@ function getText(url) {
     const req = net.request({ url, method: 'GET', redirect: 'follow', useSessionCookies: false, credentials: 'omit' });
     req.setHeader('User-Agent', USER_AGENT);
     req.setHeader('Accept', 'application/vnd.github+json');
-    const timer = setTimeout(() => { req.abort(); reject(new Error('нет ответа')); }, API_WAIT);
-    req.on('error', (e) => { clearTimeout(timer); reject(e); });
+    const timer = clock.timer(clock.liveRunner(), API_WAIT, () => { req.abort(); reject(new Error('нет ответа')); });
+    req.on('error', (e) => { timer.cancel(); reject(e); });
     req.on('response', (res) => {
       /** @type {Buffer[]} */
       const parts = [];
       let size = 0;
       res.on('data', (c) => {
         size += c.length;
-        if (size > API_MAX) { clearTimeout(timer); req.abort(); reject(new Error('слишком большой ответ')); return; }
+        if (size > API_MAX) { timer.cancel(); req.abort(); reject(new Error('слишком большой ответ')); return; }
         parts.push(c);
       });
-      res.on('end', () => { clearTimeout(timer); resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(parts).toString('utf8') }); });
-      res.on('error', (/** @type {any} */ e) => { clearTimeout(timer); reject(e); });
+      res.on('end', () => { timer.cancel(); resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(parts).toString('utf8') }); });
+      res.on('error', (/** @type {any} */ e) => { timer.cancel(); reject(e); });
     });
     req.end();
   });
@@ -270,14 +272,14 @@ function download(progress) {
     const out = fs.createWriteStream(part);
     const hash = crypto.createHash('sha256');
     const req = net.request({ url, method: 'GET', redirect: 'manual', useSessionCookies: false, credentials: 'omit' });
-    /** @type {NodeJS.Timeout | undefined} */
-    let stall;
+    // The stall: no data for STALL_WAIT ends the download with 'net'; every redirect and every piece starts it again.
+    const stall = clock.watchdog(clock.liveRunner(), STALL_WAIT, () => finish('net'));
     let over = false;
     /** One end of a download: close the file, then delete or rename it (Windows will not delete an open one). @param {string} error @param {string} [sha] */
     const finish = (error, sha) => {
       if (over) return;
       over = true;
-      clearTimeout(stall);
+      stall.clear();
       if (error) { try { req.abort(); } catch {} }
       const after = () => {
         busy = null;
@@ -300,7 +302,7 @@ function download(progress) {
       if (out.closed) after();
       else { out.once('close', after); out.destroy(); }
     };
-    const wake = () => { clearTimeout(stall); stall = setTimeout(() => finish('net'), STALL_WAIT); };
+    const wake = () => stall.wake();
     busy = { cancel: () => finish('cancel') };
     // finish closes the file itself. If a write is still in progress at that moment, the stream reports ERR_STREAM_DESTROYED: this is not a write failure.
     const writeFailed = (/** @type {NodeJS.ErrnoException} */ e) => {
@@ -337,7 +339,7 @@ function download(progress) {
       res.on('aborted', () => finish('net'));
       res.on('end', () => {
         if (over) return;
-        clearTimeout(stall);
+        stall.clear();
         if (told && got !== told) { finish('net'); return; }
         const m = /^sha256:([0-9a-f]{64})$/i.exec(String(asset.digest || ''));
         if (!m) { finish('nodigest'); return; }
