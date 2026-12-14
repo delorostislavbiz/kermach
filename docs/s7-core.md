@@ -360,3 +360,22 @@ and its two dropped failures, the finalizer of the watch thread.
 
 A difference no caller sees: a promise of `promiseOf` whose runner is disposed stays pending. The waits moved here run in
 will-quit, before the `dispose()` of `quit`, or on a module runner that is never disposed.
+
+# The limit providers and Telegram's PowerShell through the adapters — 14.12.2026 (branch `m04/limits-http`)
+
+Part B, item 7 of `docs/answers-04-s10.md` §3.
+
+- **Http** got `fetch` and `get`, the platform's own, looked up at each call (the transcripts' recorder wraps
+  `globalThis.fetch` and the modules' `get` before main loads). command-code, droid, gemini and zcode call
+  `httpAdapter().fetch`, copilot's `getJson` (opencode takes it) `httpAdapter().get`. Not re-implemented over
+  `Http.request`: fetch follows redirects, decodes the body and names its errors (`AbortError`, `TypeError`), and that name
+  is in the line «сервер … недоступен (…)».
+- **Processes** got `execFileThread`: the worker thread of t1863 that starts powershell.exe off the main thread, its text
+  unchanged. `ps()` of `telegram.ts` maps its outcome to the same answers and errors; the fallback without worker
+  threads is `Processes.execFile` with the same 20 s limit.
+- The transcripts record none of these calls: the pollers are off in every session, and no session has a Telegram token,
+  so no DPAPI PowerShell runs. No entry of the register.
+- `test/main-domain/limits-http.test.mts`: the built providers and `telegram.js` on a host with fake adapters, and the
+  live adapters on a local server and a node child.
+- antigravity's own `https.request` to the local language server (`rejectUnauthorized: false`) is not a call of this item;
+  it is behind its own port (`d.request`) and stays.

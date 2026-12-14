@@ -16,7 +16,6 @@
 // Electron is not needed here: the module works under plain node (probe spikes\t1496-telegram).
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFile } from 'node:child_process';
 
 /** The default minutes before a duplicate (card t1496). */
 export const DUP_DEF = 15;
@@ -238,48 +237,27 @@ const encoded = (script: string) => Buffer.from(script, 'utf16le').toString('bas
 function ps(script: string, input: string): Promise<string> {
   // t1863: the launch of powershell.exe itself (CreateProcess, an antivirus check) is synchronous and held the main thread for 2 s at startup.
   // The launch is in a worker thread: the main thread only waits for a message. The token is in workerData, and not in the command line.
+  // The thread and the fallback's execFile are the Processes adapter (main/processes.ts; MainRuntime's in the app process).
   const args = ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded(script)];
-  let Worker;
-  try {
-    ({ Worker } = require('worker_threads'));
-  } catch {
-    Worker = null;
-  }
-  if (!Worker) return psDirect(args, input);
-  return new Promise((res, rej) => {
-    const w = new Worker(PS_WORKER, { eval: true, workerData: { exe: PS(), args, input } });
-    let done = false;
-    w.once('message', (m: { ok: boolean; out: string }) => {
-      done = true;
-      if (m.ok) res(String(m.out || '').trim());
-      else rej(new Error(String(m.out).split('\n')[0]));
-    });
-    w.once('error', (e: Error) => {
-      if (!done) {
-        done = true;
-        rej(new Error(String(e && e.message).split('\n')[0]));
-      }
-    });
-    w.once('exit', () => {
-      if (!done) {
-        done = true;
-        rej(new Error('рабочий поток PowerShell закрылся без ответа'));
-      }
-    });
+  const run = procs().execFileThread(PS(), args, input);
+  if (!run) return psDirect(args, input);
+  return run.then((r) => {
+    if (r._tag === 'answer') {
+      if (r.ok) return String(r.out || '').trim();
+      throw new Error(String(r.out).split('\n')[0]);
+    }
+    if (r._tag === 'failed') throw new Error(String(r.error && r.error.message).split('\n')[0]);
+    throw new Error('рабочий поток PowerShell закрылся без ответа');
   });
 }
 
-/** The text of the ps worker thread (t1863): execFile in a thread, with the answer as one message. */
-const PS_WORKER = `const { parentPort, workerData: d } = require('worker_threads');
-const p = require('child_process').execFile(d.exe, d.args, { windowsHide: true, timeout: 20000 }, (err, out) => {
-  parentPort.postMessage(err ? { ok: false, out: String(err.message) } : { ok: true, out: String(out || '') });
-});
-if (p.stdin) p.stdin.end(d.input);`;
+/** The Processes adapter, required at the call, as api() requires Http: this module loads no Effect until it is used. */
+const procs = () => (require('./processes') as typeof import('./processes.ts')).processes();
 
 /** The fallback path without worker_threads. @param {string[]} args @param {string} input @returns {Promise<string>} */
 function psDirect(args: string[], input: string): Promise<string> {
   return new Promise((res, rej) => {
-    const p = execFile(PS(), args, { windowsHide: true, timeout: 20000 }, (err: any, out: any) => {
+    const p = procs().execFile(PS(), args, { timeout: 20000 }, (err, out) => {
       if (err) rej(new Error(String(err.message).split('\n')[0]));
       else res(String(out || '').trim());
     });
