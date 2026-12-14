@@ -1,0 +1,120 @@
+# ADR 0007 — The architecture of main and the IPC contract
+
+Status: **Proposed, 14.12.2026**, for the owners' acceptance. Written in S12 of `docs/plan-migration-04.md`, on `main` after
+#77. Migration 04 is not finished: S10 (the measure) and S11 (the soak of 1.2.0) are still open, and they may change the
+consequences below. Details: `docs/main-design.md` (the design, with the owners' answers in `docs/answers-04-s2.md`),
+`docs/main-architecture.md` (the target), `docs/s4-build.md`, `docs/s7-core.md`, `docs/migration-04-report.md`.
+
+## Context
+
+Up to 1.1.1, main was 61 JavaScript files, about 15,600 lines, started from the source tree with no build, and with a
+recorded baseline of 313 type errors. Pages and main talked over 133 `ipcMain` handlers that nothing described: a
+handler read its arguments as it liked, and 11 of the 23 preload subscriptions could not be removed. Timers, retries and
+the daemon link were hand-written promise chains. Main also had no frozen copy to compare against, as the daemon had.
+
+## Decision
+
+### The oracle first
+
+What main does at its edges was recorded on 1.1.1 before any main code moved (S3): IPC, the daemon commands, the files of
+the data folder and the edges of the machine through test doubles, in eight scripted sessions. The replay compares a
+run with those baselines by meaning, with the normalizations listed in design §7.5. Every intended difference is an
+entry of `docs/divergence-register.md` (D-015 on) with records in `test/transcripts/divergences.json` that are red
+without the entry. Since #74 the replay also decodes every recorded call of a main-owned channel with the contract.
+
+### Main is TypeScript, built file by file
+
+- Every module of main is strict TypeScript in place (`main/x.ts`), built to `dist/main/x.js` with `vp pack`, one output
+  file per source file (S4, S8). `package.json` `main` is `dist/main/main.js`; the preload is `dist/main/preload.cjs`.
+- **Not one bundle `dist/main.cjs`, as the plan wrote.** Plugins and `bin/` require main's modules by path, so one bundle
+  would load a second copy of modules that hold state (design §3.1). Their requires point at `dist/main/` instead.
+- **Effect for main is one file, `dist/effect-main.cjs`**, not `effect` from `node_modules` (design §3.4). It loads in about
+  19 ms, against about 514 ms for `require('effect')` (`docs/s7-core.md`).
+- The order of start-up is kept and tested on the build (`test/unit/main-entry.test.mts`): the sync wrappers of
+  hang-watch first, and the `--automation`, `--automation-batch` and `--tray` branches load no module of the app.
+- `main/paths.js` is the one JavaScript file left: the loaders that check for a stale build require it before any build.
+
+### MainRuntime and DaemonLink
+
+- **One `ManagedRuntime`, `main/runtime.ts`.** It is made before `app.whenReady()`, so the daemon link connects while
+  Electron gets ready. This is allowed only because nothing in its layers imports Electron; a service that needs Electron
+  is acquired after `ready`. It closes in two phases: the pollers in `will-quit`, the rest last in `quit`. No
+  `NodeRuntime.runMain`.
+- Plain callers keep plain facades. A facade finds its service through one host cell in `main/main-clock.ts`. Without a
+  host (the CLI, `--automation`, tests) the same layer runs on a small runtime of its own.
+- **`DaemonLink`** (`main/daemon-link-core.ts`, `daemon-wire.ts`, the facade) has the D-014 wait, the t1220 hello retry,
+  reconnect and `term:lost`, with typed errors that keep today's texts. The wire protocol with the daemon is frozen at v1.
+- **Two wire clients exist** (decision 13): `daemon/client.js` and `daemon/protocol.js` stay unchanged, because the tray,
+  the CLI, plugins and the stop script of every installed version load them. A test runs both clients on one socket.
+- Effect is used where code has a lifetime: the daemon link, the limits polls, Telegram's poll, the updater over an
+  `ElectronNet` service, the worktree retry, exec-worker, hang-watch, and the `Processes` and `Http` adapters. The rest is
+  plain TypeScript.
+
+### The IPC contract
+
+- **`contract/` describes every main-owned channel:** six `RpcGroup`s (projects 30, terminals 22, settings 14, plugins 3,
+  windows 10, app 14: 93 channels), the event channels in `contract/events.ts`, the raw data plane in
+  `contract/data-plane.ts`, and the preload's member table in `contract/bridge.ts`. Only `Rpc.make`, `RpcGroup.make`,
+  `rpc.annotate` and `Schema` are used, because `effect/rpc` is unstable at 4.2.1.
+- **One adapter, `main/ipc/adapter.ts`, is the only module that registers on `ipcMain`**, in `main/` and in `plugins/`
+  (`test/unit/ipc-only-adapter.test.mts`). The smoke asserts that all 93 channels are registered. One call goes:
+  1. **authorize** first: the sender check, and the project taken from the sender's window, never from the payload. *The
+     plan wrote "decode, authorize".* A foreign page must get the refusal and its journal line, not a decode error (D-016);
+  2. **check the payload in report mode:** a misfit writes one journal line without any value, and the handler gets the
+     arguments as they came (D-017). Refusing a bad payload would be a change of behaviour. The schemas load 1.5 s after
+     the first call with a payload, out of the way of the start; the earlier calls are checked from a queue;
+  3. the handler;
+  4. the answer goes back **as it is, not encoded by the schema.** The replay checks the answers against the schemas
+     instead, which keeps the schema walk off the hot path.
+- **Events are typed event channels, not `stream: true` operations,** sent through one `emit()`. A stream would add
+  subscribe and cancel messages to the wire, in a migration that does not change the transport. `term:changed` stays a
+  coarse signal, and `term:lost` stays owned by main.
+- **The data plane is raw:** `term:data`, `term:write` and `term:resize` have plain types, no schema per chunk, and are
+  registered through `serveRaw()`.
+- **The preload is typed from the contract** (`main/preload.ts`, `satisfies KermachBridge`) and uses it for types only, so
+  no `Schema` code runs in the sandboxed preload. Every subscription returns an unsubscribe.
+- **The transport is not changed:** Electron IPC with today's sender check. Whether Effect RPC over a `MessagePort`
+  replaces it is the first spike of Migration 05.
+
+### Boundaries inside main
+
+- A handler is an adapter: authorize, check the payload, one call into the application, answer (plan §3.4, in the order
+  above).
+- Application code does not import Electron. `test/unit/main-electron.ts` lists every module that may, with its kind (entry,
+  window, ipc, adapter, debt, types) and reason, and `test/unit/main-layers.test.mts` holds the rule. Both lists only shrink.
+- `terminals.js` is split along the boundaries of design §2 into `main/terminals/*` (launch spec, service, agent task,
+  dispatch, tab view, conversations, Codex install, state), the IPC part `main/ipc/terminals.ts` and the tab store
+  `main/tabs.ts`, with the algorithms unchanged.
+- **Conversion in place, not the target layout.** S8 converts files where they are. The folders of
+  `docs/main-architecture.md` §3 (`windows/`, `adapters/node/`, `daemon-link/`, one `ipc/` file per group) are the
+  direction for "Main Architecture Evolution" after Migration 05.
+
+## Why not
+
+- **One bundle for main:** two copies of stateful modules, as above. It becomes possible only when built-in plugins reach
+  main through their `ctx` and capabilities alone (`docs/main-architecture.md` §6).
+- **Effect RPC's server and client in 04:** `effect/rpc` is unstable, there is no `MessagePort` protocol at the tag, and the
+  renderer that would use `UiRpc` is Migration 05's.
+- **Validating and refusing payloads:** today's handlers are lenient and some pass on fields that a decoded value would
+  strip (`onExcessProperty` has no "keep"). Refusal would change what pages see.
+- **Moving every module into the target folders in 04:** it would mix the risk of the move with the risk of the
+  conversion, without the oracle telling them apart.
+
+## Consequences
+
+- A new channel or event must be added to `contract/` first: a handler or an `emit` without an entry fails the type check
+  and the channel-set test.
+- The contract's answers are proved by the transcripts, not at run time. A handler can answer outside its schema in the
+  product; the replay is where it turns red.
+- Lines of D-017 written in the first seconds of a launch come up to 1.5 s late (`docs/migration-04-report.md`, «For the
+  owners' decision», item 13).
+- Debts left by 04, carried into `docs/plan-migration-05-outline.md`:
+  - Electron in three application modules (settings, projects, notify) and in three `IN_PLACE` modules (attention,
+    tasks-badge, sound);
+  - the wire and the handlers of `main/ipc/terminals.ts`, which still share closures;
+  - the ports of the launch spec;
+  - the providers' own `fetch` and `https.get`, and `ps()` of `telegram.js`, past the adapters;
+  - the lint warnings of converted code;
+  - `main/paths.js`;
+  - two wire clients until `daemon/client.js` is generated or retired.
+- Migration 05 builds the renderer's adapter from the same `RpcGroup`s.

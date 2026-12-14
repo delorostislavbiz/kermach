@@ -245,8 +245,9 @@ contract/
   plugin.ts        plugin interface v1 (section 8.6)
 ```
 
-- **The preload** is TypeScript, bundled to `dist/preload.cjs`. It uses the contract **for types only**. It runs
-  sandboxed (`sandbox: true`, `main/project-window.js:112`, `main/projects-window.js:616`) before the first paint, so no
+- **The preload** is TypeScript, built to `dist/main/preload.cjs` (S4 builds it file by file like the rest of main, not
+  as a bundle `dist/preload.cjs`: `docs/s4-build.md`; `main/preload.ts` since #74). It uses the contract **for types
+  only**. It runs sandboxed (`sandbox: true`, `main/project-window.js:112`, `main/projects-window.js:616`) before the first paint, so no
   `Schema` code runs in it. The bridge object is written by hand and ends with `satisfies KermachBridge`.
   `KermachBridge` is a mapped type built from `bridge.ts` and the groups: an invoke member returns
   `Promise<Rpc.Success<R>>`, a send member `void`, a sync member the value, a subscription `() => void`. The coercions the
@@ -405,8 +406,9 @@ first spike of S4. If `--unbundle` does not give one file per module with stable
 for main.
 
 - `package.json` `main` → `dist/main/main.js`.
-- **The preload is bundled** into `dist/preload.cjs`: it requires only `electron` (`preload.cjs:2`), and a sandboxed
-  preload cannot require files anyway. The plugin preloads (`plugins/{automations,dashboard,tasks}/preload.cjs`) stay
+- **The preload is built** to `dist/main/preload.cjs` with the other files of main (S4 chose this over a bundle
+  `dist/preload.cjs`, `docs/s4-build.md`): it requires only `electron` (`preload.cjs:2`), and a sandboxed preload cannot
+  require files anyway. The plugin preloads (`plugins/{automations,dashboard,tasks}/preload.cjs`) stay
   as they are.
 - **The daemon bundle is unchanged** (`vite.config.ts` `pack`, entry `daemon-next`). Main's entries join the same
   `pack` block. `clean: true` stays, so one `vp pack` builds all of `dist/`.
@@ -475,7 +477,7 @@ through it:
 |---|---|
 | `app-scheme.js:14` `SRC = path.join(__dirname, '..')` | the app root served by `kermach-app://` |
 | `sender.js:12` `PAGES` | `renderer/` — the base of the sender check, security-relevant |
-| `project-window.js:112`, `projects-window.js:616` | `preload.cjs` → `dist/preload.cjs` |
+| `project-window.js:112`, `projects-window.js:616` | `preload.cjs` → `dist/main/preload.cjs` (`TARGETS.preload`, S4) |
 | `projects-window.js:629` | `renderer/projects.html` |
 | `legacy-storage.js:47` | `main/legacy-storage.html` → it must be copied next to the output, or moved to `renderer/` |
 | `dashboard-window.js:24` | `plugins/dashboard` |
@@ -512,7 +514,7 @@ S4 changes the build and nothing of the behaviour:
 
 1. `paths.js` and every `__dirname` of the table go through it;
 2. `main/main.js` gets the order-keeping shape (side-effect first module, `main()`, the app required after the branches);
-3. `vp pack` builds `main/**/*.js` file by file to `dist/main/`, and the preload to `dist/preload.cjs`;
+3. `vp pack` builds `main/**/*.js` file by file to `dist/main/`, the preload with them to `dist/main/preload.cjs`;
 4. `package.json` `main` moves to `dist/main/main.js`; staging copies `dist/`;
 5. the plugin and CLI require paths move to `dist/main/` (if the owners agree);
 6. the tests that start main by its source path move to the built path. These are the ported checks `t-warm-tab`
@@ -1013,7 +1015,7 @@ depend on it.
 | **Added in S4** (the build switch): | |
 | Main's own folder: `<app>\dist\main` → `<app>\main`, in the separator of each spelling (the worker thread's file `exec-worker.js` in the `edge` record of a thread) | From S4 main runs from its build in `dist\main\`; on v1.1.1 it ran from `main\`. The file is the same module (`docs/s4-build.md`); only its folder moved. |
 | **Added for the S4 flakes** (found by replaying `plugins` and `schedule` on a loaded laptop; red the same way on the tree before S4; `test/unit/transcript-meaning.test.mts`): | |
-| `auto:changed` and `tasks:changed` are coarse void events (compared as "at least one", above) | `auto:changed` is sent at most once per 300 ms (`plugins/automations/app.js:297`), and the `fs.watch` of the automation folders calls it too (`:370`), so a step whose calls take longer than 300 ms gets two. `tasks:changed` comes from main's poll of the task folders every 2 s (`plugins/tasks/app.js:475`). |
+| `auto:changed` and `tasks:changed` are coarse void events (compared as "at least one", above) | `auto:changed` is sent at most once per 300 ms (`changed()` in `plugins/automations/app.js`), and the `fs.watch` of the automation folders calls it too (`watch()` there), so a step whose calls take longer than 300 ms gets two. `tasks:changed` comes from main's poll of the task folders every 2 s (`lap()` in `plugins/tasks/app.js`). |
 | The page's answer to such an event, the first call of `auto:list`, `auto:summary` (after `auto:changed`) or `tasks:list` (after `tasks:changed`) in that window after it: only the last one of the step and window is compared; the session's own calls of those channels stay at their place | The page answers each event (`plugins/automations/page.js:2117`, `side.js:35`, `renderer/projects-page.js:748`, `plugins/tasks/page.js:1542`), and it reads the state at the moment the event came. Seen: the 2 s poll fell between the session's `quickMany` and `remove`, and the page read the task with its subtask that `remove` then took away (`plugins/tasks/store.js:427`; `restore` gives back only the task, as asked). This is not a fault of the program. The state the step settled in is still compared, as with the daemon polls. |
 | `plugin:call credits list` is a page timer call (per launch and window as a set, above) | The Credits window asks every 3 s while its panel is seen and every 15 s while not (`plugins/credits/window.js:793`); on a slow machine the call moved from step `frame-on` to `frame-off`. |
 | Not a new loosening, a fix of the row «Lines that measure the machine's load» (part 2 of S3): the pattern of the pause line also matches the line after normalization, «пауза <ms>, …» | The durations are normalized first (`\d+ мс` → `<ms>`), so the old pattern `пауза \S+ мс, ` never matched a normalized line. |
@@ -1110,7 +1112,8 @@ How the capabilities are handed out:
   subscription returns an unsubscribe, the subscriptions can move into `kermachPlugin` and `host.caps`.
 - **Order matters here:** S5 comes before S6. In S5, `project.onChanged`, `window.onBlur` and `window.onFocus` wrap
   preload members that cannot unsubscribe yet. Their capability returns an unsubscribe that does nothing until S6, and
-  only `kermachPluginCore` (called once per page) may use them in S5.
+  only `kermachPluginCore` (called once per page) may use them in S5. *Done since #74:* the three capabilities return
+  the preload's real unsubscribe.
 
 ### 8.2 The 105 plugin-owned channels, split by caller
 

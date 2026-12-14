@@ -1,10 +1,11 @@
-# Kermach — architecture (1.1.0)
+# Kermach — architecture (main after Migration 04)
 
 Written first as a snapshot of v1.0.9, the reference point before any refactoring (TypeScript, Effect, a UI
 framework). Describes what *is*, not what should be. Since the cutover (ADR 0005, 11.12.2026) the daemon is the
 Effect daemon: sections 3 and 4 describe it, section 13 lists what migrations 02 and 03 added around the app, and
-section 14 is the map of the daemon (S11 of plan 03, 12.12.2026). The other sections are the baseline of v1.0.9 and
-still hold for the app; their weak spots are the input of Migration 04.
+section 14 is the map of the daemon (S11 of plan 03, 12.12.2026). Section 15 is the map of main after Migration 04
+(14.12.2026, `main` after #77), and sections 3, 5 and 7 point at it. The other sections are the baseline of v1.0.9 and
+still hold for the renderer and the plugins' own code.
 
 ## 1. What the product actually is
 
@@ -51,7 +52,7 @@ flowchart LR
     D --- PTY1 & PTY2 & PTY3
   end
   subgraph Electron app
-    M["Main process<br/>main/main.js"]
+    M["Main process<br/>dist/main/main.js (from main/*.ts)"]
     W1["Projects window<br/>renderer/projects.html"]
     W2["Project window(s)<br/>renderer/index.html"]
     DW["Dashboard window"]
@@ -77,14 +78,15 @@ flowchart LR
    on a random localhost port: Claude Code / Codex hooks (`UserPromptSubmit`, `PermissionRequest`,
    `Notification`, `Stop`, `StopFailure`, Codex `SessionStart`) POST there; this is how agent state and
    session IDs are learned. Writes `hooks-settings.json` for `claude --settings`.
-2. **Main process** (`main/`) — single instance (own pipe, not Chromium's lock), all windows, ~110 IPC
-   handlers, one daemon client (`daemon-link.js`, reconnect/poll), plugin host, settings, sounds,
-   notifications, Telegram relay, auto-update, Windows Task Scheduler automations
+2. **Main process** (`main/`, TypeScript built to `dist/main/`; section 15) — single instance (own pipe, not Chromium's
+   lock), all windows, 93 IPC channels on one contract adapter, one daemon client (`DaemonLink`, reconnect/poll),
+   plugin host, settings, sounds, notifications, Telegram relay, auto-update, Windows Task Scheduler automations
    (`--automation` mode runs headless and skips the whole app).
 3. **Renderers** — Projects window, Project windows (one per project; this invariant matters:
    the daemon holds one subscription per *client × terminal*, and main is one client), Dashboard,
    plugin windows (browser editor, tasks, automations). Custom scheme `kermach-app://`, strict CSP,
-   `contextIsolation` + sandbox, everything goes through `main/preload.cjs` (`window.kermach`).
+   `contextIsolation` + sandbox, everything goes through the preload (`main/preload.ts`, built to `dist/main/preload.cjs`;
+   `window.kermach`, typed from `contract/`).
 4. **Helpers** — `exec-worker.js` runs `execFile` off the main thread (CreateProcess can stall
    0.4–1.5 s on Windows and would freeze all windows), `hang-watch.js` wraps sync fs/child_process calls
    to detect main-thread stalls, codemap tree-sitter indexer in a `utilityProcess`.
@@ -107,11 +109,14 @@ each other on one data folder.
 - What the daemon sends is described with Effect Schema (`daemon/next/core/protocol.ts`) and checked in unit tests
   against frames recorded from the legacy daemon; the running daemon does not validate with it. What it receives is
   read softly (`core/command.ts`), as legacy did: the app depends on numbers accepted for texts and unknown fields
-  ignored. The main process and the windows still see the messages untyped.
+  ignored. Main reads the wire through `main/daemon-wire.ts`, a TypeScript client line for line the one of
+  `daemon/client.js`; the tray, the CLI and plugins still use `daemon/client.js` itself (ADR 0007).
 
 State derivation ("by"): `hook` > `osc9` > `title` > `input` > `screen` (Codex status line parsing).
 
 ## 5. Main process modules (selected)
+
+The modules of v1.0.9, now `.ts` files of the same names; `terminals` is split (section 15).
 
 | Module | Responsibility |
 |---|---|
@@ -141,14 +146,17 @@ A plugin is a folder with `plugin.json` (`name`, `window`, optional `main`, `ena
 
 - **Built-in plugins** (`plugins/`): window code is injected as `<script>` into the project page and gets a
   `host` object — slots `host.side / right / bottom / pages`, `host.terminals`, `host.onTerminals`,
-  `host.call(cmd,…)`, `host.on(event)`, `host.project`, `host.bridge` (= full `window.kermach`).
+  `host.call(cmd,…)`, `host.on(event)`, `host.project`, and in v1.0.9 `host.bridge` (= full `window.kermach`). Since
+  Migration 04 `host.bridge` is gone: built-in plugins get named capabilities, `host.caps` (ADR 0008).
   The `main` part is `module.exports = (ctx) => ({ handle(cmd, ...args), stop() })`, instantiated per open
   project; `ctx` gives project, dataDir, settings bag, log, `send(event)`, `openTab`, `terminals()`,
   `onState`, `agents()`.
 - **User plugins** (`%APPDATA%\Kermach\plugins`): off by default; window code runs in a **Web Worker**
   with network/fs stripped and talks to the page only by messages (`load/start/stop/terms/reply/event/click`);
   the main part loads only with an extra opt-in.
-- One IPC channel pair for all plugins: `plugin:call` / `plugin:event`.
+- One IPC channel pair for all plugins: `plugin:call` / `plugin:event`. Since Migration 04 the plugins own no other
+  channel; `plugin.json` has `apiVersion` (missing means 1), and v1 is published in `contract/plugin.ts` and
+  `docs/plugins-api.md` (ADR 0008).
 
 ## 8. Data and persistence
 
@@ -208,7 +216,7 @@ removed `daemon/daemon.js` from the app.
 
 - **Tooling.** pnpm 11 (hoisted), Vite+ (`vp check`, `vp test`, `vp pack`), TypeScript 7. `package.json` has scripts
   now: `typecheck`, `check`, `test`, `test:golden`, `test:smoke`, `build:daemon`, `verify:layout`, `verify:pty`.
-  `daemon/` type-checks with 0 errors; `main/` and `bin/` are a recorded baseline.
+  `daemon/` type-checks with 0 errors; `main/` and `bin/` were a recorded baseline until Migration 04 (section 15).
 - **Installer and CI in the repository.** `build/` stages the app and builds `Kermach-Next-Setup.exe`;
   `.github/workflows/ci.yml` (every push) and `release-win.yml`.
 - **Channel.** `daemon/platform.js` `channelOf()` and the names derived from it: an experimental build installs and
@@ -301,3 +309,93 @@ left**: `docs/port-gaps.md`; one value for the whole model (`docs/daemon-core-de
 keystroke is echoed 0.07 ms later than in legacy — the price of the single writer.
 
 **Tests**: ADR 0002 and ADR 0006.
+
+## 15. Main after Migration 04 (14.12.2026, `main` after #77)
+
+Written in S12 of `docs/plan-migration-04.md`. S10 (the measure) and S11 (the soak of 1.2.0) are not done yet. The
+decisions and their reasons are in ADR 0007 (main and the IPC contract) and ADR 0008 (plugin interface v1); the design in
+`docs/main-design.md`; the target layout, which 04 carries out only in part, in `docs/main-architecture.md`.
+
+**Size.** `main/`: 95 TypeScript files, about 24,000 lines with comments, and one JavaScript file, `main/paths.js`.
+`contract/`: 16 files. The `main` type ceiling is 0; the projects `main (ts)`, `main (preload)` and `contract` are strict.
+
+**The build.** `vp pack` builds main file by file: `main/x.ts` → `dist/main/x.js`, the preload → `dist/main/preload.cjs`.
+`package.json` `main` is `dist/main/main.js`. Effect for main is one bundled file, `dist/effect-main.cjs`; main imports
+only from `'effect'`. Plugins, `bin/` and `daemon/credits-tab.js` require `dist/main/…`, never the sources
+(`test/unit/main-source-paths.test.mts`). A working tree whose build is older than `main/` stops with one line
+(`сборка main устарела: …`). Staging ships `dist/` and no `main/`. The details are in `docs/s4-build.md`.
+
+**The start.**
+
+```
+main/main.ts            process.setSourceMapsEnabled; hang-watch-first (the sync wrappers, before fs and child_process)
+   │                    --automation, --automation-batch, --tray: their branch, no module of the app
+   ▼
+MainRuntime             main/runtime.ts, made before app.whenReady(): MainLog, MainConfig, the pollers' scope,
+   │                    the app scope; no Electron in its layers
+   ▼
+DaemonLink              connects while Electron gets ready (D-014 wait, t1220 hello retry)
+   ▼
+main/app.ts             the app after the branches: windows, tray, IPC, plugins
+```
+
+`test/unit/main-entry.test.mts` checks this order on the build.
+
+**Main's parts.**
+
+| Part | Files | What |
+|---|---|---|
+| Entry | `main.ts`, `hang-watch-first.ts`, `app.ts` | the order of start-up, the process modes, the app after the branches |
+| Runtime | `runtime.ts`, `main-clock.ts` | one `ManagedRuntime`; a host cell through which the plain facades find their services; a small runtime for processes without the app |
+| Daemon link | `daemon-link.ts`, `daemon-link-core.ts`, `daemon-link-facade.ts`, `daemon-wire.ts` | `DaemonLink` on Effect: connect, the wait, reconnect, `term:lost`; the wire client, line for line `daemon/client.js` |
+| IPC | `ipc/adapter.ts`, `ipc/channels.ts`, `ipc/terminals.ts`, `ipc/agents.ts`, `ipc/tab-icons.ts`, `ipc/page-log.ts` | the only registration on `ipcMain`; the terminals' daemon events to windows; the `term:log` limit (D-022) |
+| Terminals | `terminals.ts` (facade), `terminals/*` (launch spec, service, agent task, dispatch, tab view, conversations, Codex install, state), `tabs.ts` | `terminals.js` split along design §2, algorithms unchanged |
+| Effect services | `exec-worker-life.ts`, `hang-watcher.ts`, `limits-poll.ts`, `limits-pollers.ts`, `telegram-poll.ts`, `worktree-retry.ts`, `update-net.ts`, `processes.ts` | the lifetimes, timers and retries; the `Processes` and `Http` adapters |
+| Electron adapters | `adapters/electron/stop-all-ui.ts`, `update-net-shell.ts` | what the stop and the updater need from Electron |
+| Windows | `projects-window.ts`, `project-window.ts`, `dashboard-window.ts`, `tray.ts`, `plugin-windows.ts`, … | at the root of `main/`, converted in place |
+| The rest | `settings.ts`, `projects.ts`, `agents.ts`, `plugins.ts`, `plugin-bridge.ts`, `update.ts`, `telegram.ts`, `worktree.ts`, … | plain TypeScript, converted in place |
+
+**The IPC contract** (`contract/`, ADR 0007). Six `RpcGroup`s with 93 main-owned channels: projects 30, terminals 22,
+settings 14, plugins 3, windows 10, app 14. The event channels are in `events.ts`, the raw data plane (`term:data`,
+`term:write`, `term:resize`) in `data-plane.ts`, the preload's members in `bridge.ts`, plugin interface v1 in
+`plugin.ts`. One call through `main/ipc/adapter.ts`:
+
+1. the sender check, with the project from the sender's window;
+2. the payload against the schema, in report mode: a misfit writes one line and the handler gets the arguments as they
+   came;
+3. the handler;
+4. the answer as it is.
+
+Events go out through `emit()`. The transcripts decode every recorded call with the contract.
+
+**Plugins** (ADR 0008). The preload knows no single plugin: built-in plugins call their main part with `plugin.call`
+and listen with `plugin.on`, and get `host.caps` instead of `host.bridge`. `plugin.json` has `apiVersion`; anything but a
+missing value or `1` skips the plugin (D-026).
+
+**The `daemon/` files.** `platform.js`, `channel-arg.js`, `own-root.js` and `secrets.js` are built from
+`daemon/src/*.ts` to the same paths. `claude-statusline.js`, `codex-hook.js` and `credits-tab.js` are standalone bundles
+at their installed paths. `daemon/client.js` and `daemon/protocol.js` are still JavaScript (decision 13 of
+`docs/answers-04-s2.md`). The CLI is `bin/src/kermach.ts`, built to `dist/bin/kermach.cjs`.
+
+**The rules and their tests.**
+- Only the modules in `test/unit/main-electron.ts` may load Electron, each with its kind and reason; three application
+  modules are listed as debts (settings, projects, notify), and three more in `IN_PLACE` of
+  `test/unit/main-layers.test.mts` (attention, tasks-badge, sound).
+- Nothing but `main/ipc/adapter.ts` registers on `ipcMain` (`test/unit/ipc-only-adapter.test.mts`).
+- No plugin uses `host.bridge` (`test/unit/plugins-no-bridge.test.mts`).
+- The order of start-up (`test/unit/main-entry.test.mts`) and the runtime's freedom from Electron
+  (`test/unit/main-runtime.test.mts`).
+- The Effect modules are tested on `TestClock` in `test/main-domain/`.
+
+**Section 12's weak spots, for main.** Item 1 is met: the contracts are checked by the type check, the contract tests and
+the transcripts. Item 3 is met in part: the lifetimes of the daemon link, the polls, Telegram, the updater, the worktree
+retry, exec-worker and hang-watch have one owner each in MainRuntime; the plugin lifecycles do not. Item 4: the
+`no-empty` lint now reports the empty catches of converted code, and they are left as they were (#76).
+
+**Left for later**, listed in `docs/plan-migration-05-outline.md`:
+- the target folders of `docs/main-architecture.md` §3;
+- Electron in the six modules above;
+- the wire and the handlers of `ipc/terminals.ts`, which still share closures;
+- the ports of the launch spec;
+- `fetch` and `https.get` of the limit providers, and `ps()` of `telegram.ts`, past the adapters;
+- `main/paths.js`.

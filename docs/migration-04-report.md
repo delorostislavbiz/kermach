@@ -4,21 +4,33 @@ The executor's report on `docs/plan-migration-04.md`, a section per step. A Ukra
 
 ## The definition of done (plan §7), as a checklist
 
-Ticked only when checked, with the step that did it.
+Ticked only when checked, with the step that did it. State on 14.12.2026, after #77; what is still missing is written
+under the item.
 
 - [ ] **No JavaScript left** in `main/` or `bin/lib/`, and none of the old `daemon/*.js`: the shipped hook scripts are
       bundles built from TypeScript. `scripts/typecheck.cjs` has no baseline project left, and every project is at 0 errors.
-- [ ] **The contract is complete:**
-  - [ ] every channel is in `contract/`, and the channel-set test is green;
-  - [ ] no `ipcMain` handler sits outside it;
-  - [ ] no channel is owned by a single plugin in the preload.
+  - Done: `bin/lib/` is gone and the CLI is `bin/src/kermach.ts` (S9, #62); the hook scripts and `credits-tab` are bundles,
+    and `daemon/src/*.ts` build the four shared files (S9, #62); main is TypeScript but one file (S8, #75–#77).
+  - Missing: `main/paths.js` (item 15 of «For the owners' decision»); `daemon/client.js` and `daemon/protocol.js` stay
+    JavaScript by decision 13 (#64); `scripts/typecheck.cjs` still has the baseline project `main`, at the ceiling 0.
+- [x] **The contract is complete:**
+  - [x] every channel is in `contract/`, and the channel-set test is green (S6, #73: the smoke asserts all 93 channels
+        registered);
+  - [x] no `ipcMain` handler sits outside it (S6, #73: `test/unit/ipc-only-adapter.test.mts`, its "not yet" list empty);
+  - [x] no channel is owned by a single plugin in the preload (S5, #67).
 - [ ] **The boundaries of §3.4:**
-  - [ ] the import test finds no `electron` outside the entry, the windows and the adapters;
-  - [ ] the handlers hold no algorithms;
-  - [ ] the launch spec of a tab is pure and unit-tested;
-  - [ ] `docs/main-architecture.md` is written.
+  - [ ] the import test finds no `electron` outside the entry, the windows and the adapters. Missing: three `debt` entries
+        and the three `IN_PLACE` modules still load Electron (#76, #77; item 14);
+  - [ ] the handlers hold no algorithms. Missing: the wire and the handlers inside `main/ipc/terminals.ts` share closures
+        and are not split (#76);
+  - [ ] the launch spec of a tab is pure and unit-tested. Missing: it is its own file, `main/terminals/launch-spec.ts`
+        (#76), but `findProgram`, the files, `randomUUID` and `env` are used directly, not through ports; I found no unit
+        test that names it;
+  - [x] `docs/main-architecture.md` is written (S2, #47).
 - [ ] **Every preload subscription returns an unsubscribe,** and the window close/reopen test leaves no listener behind.
-- [ ] **The plugin interface is v1:**
+  - Done: every `on*` member returns an unsubscribe (S6, #73), and the three capabilities return the real one (#74).
+  - Missing: I found no test that closes and reopens a window and counts the listeners (design §1.8).
+- [x] **The plugin interface is v1:**
   - [x] `host.bridge` is gone (S5, #67);
   - [x] all 14 `plugin.json` have `apiVersion` (S5, #67);
   - [x] `contract/plugin.ts` and `docs/plugins-api.md` are published (S5, #67);
@@ -26,17 +38,24 @@ Ticked only when checked, with the step that did it.
 - [ ] **One `MainRuntime`,** and no `NodeRuntime.runMain`. Outside the thin Electron wrappers, the Effect modules have no
       `setTimeout`, `setInterval`, hand-made `new Promise` or empty `catch` (a script counts them). Every module of §2 has
       domain tests on `TestClock`.
+  - Done: one `MainRuntime` (S7, #64, #71), and `main/` has no `NodeRuntime`; TestClock tests in `test/main-domain/` for
+    the daemon link, exec-worker, hang-watch, the host, the limits polls, `main-clock`, the Telegram poll, `update-net` and
+    the worktree retry (S7, #64–#72).
+  - Missing: I found no script that counts the timers and promises of main's Effect modules; the plugin lifecycles have
+    no TestClock test in `test/main-domain/`.
 - [ ] **The test gates are green,** with each quarantine entry justified:
-  - [ ] transcripts, golden, ported, smoke and install smoke;
-  - [ ] the update from 1.0.9 and from 1.1.x.
-- [ ] **Perf is within +10 % of the baseline,** and the start after a reboot is measured.
-- [ ] **1.2.0 is out:** soaked as its draft on the owner's live app, with the once-lines ticked, then published.
-- [ ] **The docs are done:**
-  - [ ] the report in English and Ukrainian;
-  - [ ] ADR 0007 and ADR 0008;
-  - [ ] the register;
-  - [ ] `architecture.md`;
-  - [ ] the outline of 05.
+  - [ ] transcripts, golden, ported, smoke and install smoke. The first four are green in CI on every merged pull
+        request up to #77 (the required checks `checks` and `golden`); the install smoke runs only in the release
+        workflows (S11);
+  - [ ] the update from 1.0.9 and from 1.1.x (S11).
+- [ ] **Perf is within +10 % of the baseline,** and the start after a reboot is measured (S10).
+- [ ] **1.2.0 is out:** soaked as its draft on the owner's live app, with the once-lines ticked, then published (S11).
+- [x] **The docs are done:**
+  - [x] the report in English and Ukrainian (S12);
+  - [x] ADR 0007 and ADR 0008 (S12, status Proposed);
+  - [x] the register (S12);
+  - [x] `architecture.md` (S12);
+  - [x] the outline of 05 (S12).
 
 ## S0. Housekeeping (13.12.2026)
 
@@ -316,7 +335,8 @@ Owners' answers to S2 §2, items 1 and 2.
   - `test/unit/contract-channels.test.mts`: the contract's channel set equals main's 97 static registrations minus the
     8 plugin-owned ones.
 - **Left for S6 proper:** 13 success answers are still `Unknown`, because only refusals are recorded for them; the
-  adapter; the preload with unsubscribes.
+  adapter; the preload with unsubscribes. *Later:* #73 typed 11 of the 13, and #74 the last two (`codexHook:status`,
+  `codexHook:recheck`), so none is `Unknown` now.
 
 ## S9. `bin/` and `daemon/*.js` to TypeScript (13.12.2026, #62)
 
@@ -441,6 +461,205 @@ markdown, one commit per plugin, each green on its own.
   `probe-plugin-window` and `probe-automation` green; smoke ok; typecheck `main` 260 of the ceiling 260; `vp check` 0
   errors; 1632 unit tests.
 
+## S7, the rest. The services of the plain facades on MainRuntime (14.12.2026, #71)
+
+- **New services of MainRuntime:** `ExecWorkers`, `Worktrees`, `TelegramPoll`, `Updater` and `LimitsPolls`
+  (`main/limits-poll.ts`). The updater runs over an `ElectronNet` service that is acquired after `ready`
+  (`main/update-net.ts`).
+- **How a facade finds MainRuntime:** through one host cell in `main/main-clock.ts`; `main.js` sets it right after it makes
+  the runtime. Without a host (the CLI, `--automation`, the update smoke, tests) the same layer runs once on the module's
+  small runtime.
+- No `.ts` file of main imports `electron`. No new journal lines, and no quit wait changed. Main's type ceiling 260 → 252.
+- **Proof:** 1652 unit and domain tests; TestClock tests for the host, `update-net` and `limits-poll`; transcripts 8 of 8;
+  smoke in both channels, the update channel too; the ported checks that start the app 13 of 13 on legacy and 5 of 5 on
+  next. Live probes, among them a new one on Electron's real `net` against servers on `127.0.0.1` only: a silent API gives
+  `net` at 20 s, a download's checksum is right, a stalled download gives `net` at 60 s.
+- **Left:** the `Processes` and `Http` adapters of design §4.2 (made in #72).
+
+## S7, the adapters. `Processes` and `Http`; the last timers on Effect's clock (14.12.2026, #72)
+
+- **`main/processes.ts`** holds two adapters:
+  - `Processes`: `spawn` and `execFile` with a hidden window, and `killTree` by the full `taskkill` path within 10 s. It
+    kills only a child object that Node still holds, because Windows does not reuse a pid while its handle is open. What
+    outlived an exited root is killed from a snapshot by pid and start time;
+  - `Http`: one request with its idle limit.
+- **Moved onto them:** `readOnce` of the Codex limits, `run()` of the agent limits, `git()` of worktree, `api()` of
+  Telegram.
+- **On Effect's clock now:** the 6 s `stopWithin` of the limits pollers, `END_MS` of exec-worker's disk threads, the limit
+  providers' own timers.
+- **Kept as in 1.1.1:** Telegram's `API_WAIT` stays the socket's idle timeout; `readOnce` keeps its 5 s and 3 s waits.
+- Main's type ceiling 252 → 250.
+- **Proof:** unit tests per commit, `test/main-domain/adapters.test.mts`, transcripts 8 of 8, smoke in both channels with
+  the update channel, the ported checks 13 of 13 and 5 of 5. Live probes: only servers on `127.0.0.1`, a fake Bot API,
+  real git in a temporary folder.
+- **Left:** the providers' own `fetch` and `https.get`, and `ps()` of `telegram.js`, which do not go through these
+  adapters yet.
+
+## S6. Main's channels on the contract adapter; D-015, D-016, D-017, D-022 (14.12.2026, #73)
+
+- **`main/ipc/adapter.ts`** with `serve`, `serveRaw` and `emit`. The six groups (projects, terminals, settings, plugins,
+  windows, app) moved one commit each, and each commit was red first without its divergence records.
+- **Nothing but the adapter listens on `ipcMain`** in `main/` and `plugins/`: the test `ipc-only-adapter` has an empty
+  "not yet" list. The smoke asserts that all 93 channels of the contract are registered.
+- **The divergences:**
+  - D-015: 4 records;
+  - D-016: 17 records; 15 `term:*` channels threw before the sender check;
+  - D-017: 31 records;
+  - D-022, `term:log`: a line is cut at 2,000 characters; a window may write 60 lines in a burst, then one per second; one
+    line says what was dropped. 3 records, with a new divergence kind `relog` and its unit test. The numbers are for the
+    owners (item 12 below).
+- **The schemas load 1.5 s after the first data call.** The calls made before are checked from a queue. The start within main,
+  as two numbers the pull request gives without naming its sides (not the baseline): cold 616 / 616 ms, warm 588 / 585 ms, three tabs 724.5 / 730 ms. So the D-017 lines
+  of the first seconds come up to 1.5 s later (item 13 below).
+- 11 of the 13 `Unknown` answers are typed. `codexHook:status` and `:recheck` stay `Unknown`, because the daemon owns their
+  shape (typed in #74).
+- Every `on*` member of the preload returns an unsubscribe.
+- **Proof:** transcripts 8 of 8, smoke in both channels; after merging main: typecheck `main` 250 of 250, `contract` 0,
+  `vp check` 0, 1675 unit tests.
+- **Left:** the preload's members typed from the contract (only `listen` was), the `plugin:event` sends that go past `emit`,
+  and the replay checking the answers against the schemas (design §7.6). All three are made in #74.
+
+## S6, the rest. The preload typed from the contract; real unsubscribes; the replay checks the schemas (14.12.2026, #74)
+
+One commit each:
+
+1. **The preload is TypeScript, typed from the contract.** `main/preload.cjs` became `main/preload.ts`, built to
+   `dist/main/preload.cjs` as before, with a strict typecheck row of its own (`main/tsconfig.preload.json`, the DOM
+   library).
+   - New `contract/bridge.ts`: the member table and the type `KermachBridge`. An invoke member returns
+     `Promise<Rpc.Success>`, a send `void`, a sync read the value, an `on*` member `() => void`. `plugin.call` and
+     `plugin.on` come from `contract/plugin.ts`.
+   - The bridge ends with `satisfies KermachBridge`. The members keep their explicit parameters and coercions, so the
+     wire is unchanged.
+   - `test/unit/preload-bridge.test.mts` runs the built preload in a `vm`. It checks that the preload requires only
+     `electron`, has exactly the table's members, and that each member calls its channel by its kind, with its arguments
+     in order.
+   - `main/paths.js` (two lines): `staleBuild` and `TARGETS.preload` know the preload's build name.
+   - Main's type ceiling 250 → 141.
+2. **`plugin:event` goes through `emit`** in automations, history, tasks, markdown, browser and `main/dashboard-window.js`.
+   The three events that sent no payload now send `payload: undefined`, because the contract and the frozen `PluginEvent`
+   require the key. The pages read `m.payload`, so they see the same. A static test: no `send('plugin:event'` in `main/`
+   or `plugins/`.
+3. **The capabilities `project.onChanged`, `window.onBlur` and `window.onFocus`** return the preload's real unsubscribe.
+4. **The replay checks the schemas** (design §7.6). Every call of a main-owned channel that the run records is decoded with
+   the contract: kind, arguments and answer, with excess keys as errors. The replay is red on a misfit, and red when no
+   answer was checked. The shared module is `test/transcripts/schemas.mts`. Shown red with a broken `projects:orcaHas`
+   schema.
+5. **`codexHook:status` and `:recheck` are typed** as the daemon's `CodexHookCheck` `{ args, state, version, why, at }`
+   (from the code of both daemons), `null` or `{ error }`.
+
+**Proof:** `vp pack`; typecheck (`contract` 0, `main (preload)` 0, `main` 141 of 141); `vp check` 0 errors; 1683 unit
+tests; transcripts 8 of 8 with the schema check; smoke in both channels; the probes plugin-window, editor, automation,
+worker; `run-plugins-pre04`.
+
+## S8, part C. The services and the plugin host of main to TypeScript (14.12.2026, #75)
+
+- **Converted in place, strict** (`main/x.js` → `main/x.ts`, built to the same `dist/main/x.js`), 25 files:
+  claude-limits, codex-limits, diag-cpu, exec-worker, hang-watch, plugin-bridge, plugin-windows, plugins, sender, stop-all,
+  telegram, update, worktree, `agent-limits/index` and its 11 providers. Main's ceiling 250 → 100, with #74.
+- **No change of behaviour:** the transcripts (8 sessions), the smoke of both channels with the update channel and
+  `PLUGINS-PRE04`, the ported checks on both daemons (13 and 5) and the live probes of S7 are green. The export names and
+  the require order of the build match the base.
+- **Edits outside these files:**
+  - `main/adapters/electron/stop-all-ui.ts` and `update-net-shell.ts` (new) are the only modules of part C that load
+    Electron; `stop-all` and `update` take the same objects from them;
+  - `main/ipc/adapter.ts`: one import line; `main/paths.js`: `TARGETS.diagCpu` names `diag-cpu.ts` in the sources;
+  - `test/unit/i18n-keys.collect.mts`: the collector missed translation wrappers with TypeScript types and silently
+    dropped 21 keys. It now reads them (4,030 uses, as before);
+  - `.github/workflows/release-stable.yml` watches `main/update.ts`;
+  - the tests that loaded these modules from the sources now load `dist/main/`; `main-layers.test.mts` lists the
+    converted modules and allows `main/preload.ts`.
+- **Left: `main/paths.js`.** `scripts/typecheck.cjs`, `build/app-files.mts`, `test/app-entry.cjs` (which also runs inside
+  Electron) and two unit tests require it from the sources before any build, for `staleBuild`. Converting it needs a
+  decision first (item 15 below).
+
+## S8, part A. Terminals and agents to TypeScript; `terminals.js` split (14.12.2026, #76)
+
+- **Converted, strict, 0 errors in `main (ts)`:** proc-table, dir-alive, find-program, cmd-shim, paste-files,
+  claude-images, tabs, tab-look, attention, tasks-badge, sound, agents, terminals. Main's ceiling is 61 after the merge of
+  main (part A alone: 250 → 211).
+- **The split of `terminals.js`.** The algorithms are unchanged: the code was moved with TypeScript's "Move to file"
+  refactoring. The sorted statement diff of the build against main's shows only module plumbing, re-export getters and
+  lazy require paths one level deeper.
+
+  | File | What |
+  |---|---|
+  | `main/terminals.ts` | the facade: the same 17 exports for the `.js` requirers, no Electron |
+  | `main/terminals/launch-spec.ts` | the command line of a tab, the flag and folder rules, MCP files, `checkExtra` |
+  | `main/terminals/service.ts` | open, revive, read and write a tab, the openings by plugins and automations |
+  | `main/terminals/agent-task.ts` | a task typed into an agent tab, and its screen checks |
+  | `main/terminals/dispatch.ts` | a window attached to a terminal, the first-list deadline, `onState` |
+  | `main/terminals/tab-view.ts` | what a window receives about a tab |
+  | `main/terminals/conversations.ts` | where the Claude and Codex conversations are |
+  | `main/terminals/codex-install.ts` | how Codex is started, and which flags it knows |
+  | `main/terminals/state.ts` | the shared state object and tables, the structural `Wc` type |
+  | `main/ipc/terminals.ts` | registration: the daemon link, the daemon's events to windows, the IPC channels (the only part with Electron) |
+  | `main/tabs.ts` | the tab store |
+
+- Also: the tab-icon and agents channels as IPC adapters (`main/ipc/tab-icons.ts`, `main/ipc/agents.ts`).
+- **Proof**, after merging main: pack, typecheck, `vp check` 0 errors, 1582 of 1582 unit tests, i18n keys 4,030 uses and
+  29 dynamic as at `be28707`, replay 8 of 8, smoke in both channels, the ported checks 13 of 13 on legacy and 5 of 5 on
+  effect.
+- **Start time**, A B A B against `be28707`, medians of 8: cold window +1.3 %, cold connected +0.8 %, warm window +5.8 %,
+  warm connected +6.5 %, tabs window +8.9 %, tabs connected +3.1 %, three tabs −8.3 %.
+- **Left:**
+  - the split of the wire and the handlers inside `main/ipc/terminals.ts`, which share closures;
+  - ports for the launch spec: `findProgram`, the files, `randomUUID` and `env` are still used directly;
+  - 62 new lint warnings: the type-aware lint now sees the old code (`no-empty`, `restrict-template-expressions`,
+    `no-floating-promises`, …). They are not fixed, to keep the code text unchanged.
+
+## S8, part B. The window and app side of main to TypeScript (14.12.2026, #77)
+
+- **Converted in place, strict, 0 errors:**
+  - the entry `main/main.ts`, with its first module `main/hang-watch-first.ts`;
+  - the app after the branches, `main/app.ts` (design §3.5);
+  - the windows (projects-window, project-window, dashboard-window), tray, notify, toast-reg, window-state, layout,
+    win-icon, window-buttons, single-instance, app-scheme, os-rules, legacy-storage, ui-themes, i18n, settings, api-key,
+    new-project, projects, project-files.
+
+  Behaviour, journal lines and texts are unchanged, and the export key sets equal the old `module.exports`. With parts A
+  and C merged, the `main` typecheck ceiling is 0.
+- **The order of start-up is tested on the build.** `test/unit/main-entry.test.mts` checks three things: the sync wrappers
+  are in place before `daemon/protocol`; `--automation`, `--automation-batch` and `--tray` load no module of the app; the
+  app is required only after the branches. It was red first on two builds broken by hand.
+- **The `ELECTRON_OK` list** (`test/unit/main-electron.ts`). S8 converts in place and does not move files
+  (main-architecture §5), so the entry, the windows and the tray stay at the root of `main/`. Each module that may load
+  Electron is named with its kind and reason: entry, window, ipc, adapter, debt, or types (a type-only import).
+  `main-layers.test.mts` unites the list with part A's `IN_PLACE` and main's folder rule. Every name must exist and must
+  name Electron, a `types` entry must load nothing at run time, and both lists only shrink. Three application modules
+  still take an Electron API and are listed as debts: settings (window zoom, the folder picker), projects (`nativeImage`)
+  and notify (`Notification`). Moving them behind adapters is left for later (item 14 below).
+- **i18n:** the `tr` wrapper of api-key had a return type that the key collector did not read. The collected keys now
+  equal `be28707`'s: 4,030 uses, 3,112 keys, 29 dynamic.
+- **A candidate product bug, not fixed:** the 1 s copy poll of the Projects window (`syncCopies`,
+  `main/projects-window.ts`) does not skip a copy that `projects:removeCopy` is removing (item 16 below).
+- **Proof:**
+  - `vp pack`, `node scripts/typecheck.cjs` (main ceiling 0), `vp check` 0 errors, unit 88 files and 1381 tests;
+  - replay 8 of 8 on the merged tree;
+  - `projects-window` alone: red 3 of 15 runs before the merges, and never in alternating pairs with the base (5 of 5
+    each). The two kinds of red are D-021 (`storage:legacy`) and the poll race;
+  - smoke on both channels; the ported checks 13 of 13 on legacy and 5 of 5 on `dist/daemon-next.cjs`;
+  - start time, A B A B against main, medians of 10 starts per side: window ready −0.9 % cold, +1.0 % warm, +1.8 % with
+    three tabs; three tabs attached −10.8 %; private memory at most +3.1 %.
+
+## S12. Docs (14.12.2026)
+
+- This report: the sections for #71 to #77, the checklist, items 12 to 17 below.
+- `docs/adr/0007-main-architecture-and-ipc-contract.md` and `docs/adr/0008-plugin-interface-v1.md`, status Proposed: the
+  owners accept them.
+- `docs/architecture.md`: main after Migration 04 (section 15) and the lines that were no longer true.
+- `docs/divergence-register.md`: D-015 to D-027 in order, each with its pull request; D-021 a candidate, D-024 not used;
+  the D-018 row no longer breaks the table on GitHub (a `|` inside code split a cell).
+- `docs/plan-migration-05-outline.md`: the outline of Migration 05, with the hidden-tabs decision of plan §0.2 and the
+  left-overs of 04.
+- Stale statements fixed:
+  - `docs/main-design.md` §1.7, §3.2, §3.6 and §3.8: the preload is `dist/main/preload.cjs`, not `dist/preload.cjs`;
+  - §8.1: the unsubscribes of the three capabilities are real since #74;
+  - §7.5: the line numbers in `plugins/automations/app.js` and `plugins/tasks/app.js` are replaced by the function names;
+  - the header comment of `contract/index.ts` (a comment, no code): the contract is wired into main and the preload;
+  - the register's D-021 text names `main/preload.ts`.
+- Left as they are: the same line numbers in the comments of `test/transcripts/meaning.cjs:17-19`.
+
 ## For the owners' decision
 
 Each item: what was done, why, and what the other way would be. Nothing here blocks the next steps; each one waits for
@@ -540,3 +759,56 @@ an OK or a "change it".
       both ends were the Worker.
     - The question: keep them, as v1 is published and frozen, or rename them, for example to `WindowToWorker` and
       `WorkerToWindow`, before anyone outside uses the types.
+12. **D-022: the numbers of the `term:log` limit (#73).**
+    - Done: a page's journal line is cut at 2,000 characters. A window may write 60 lines in a burst, then one line per
+      second. When it may write again, one line says how many were dropped (`main/ipc/page-log.ts`).
+    - Why the burst: a window writes 26–28 lines of its own when it opens. With one line per second from the start, those
+      lines would be dropped at every open.
+    - What the answer said: `docs/answers-04-s3.md` §2 asked for "a cap per line and a rate limit, like the sender check's
+      one line a second". The burst of 60 is the executor's addition.
+    - The question: keep 2,000, 60 and one per second, or change them.
+13. **D-017: the lines of the first seconds come up to 1.5 s later (#73).**
+    - Done: the contract's schemas load 1.5 s after the first data call. A call made before is kept in a queue and checked
+      when they load, so its line «вызов <ch>: данные не по договору …» is written up to 1.5 s after the call. The call
+      itself is not delayed: the check does not hold the handler (`main/ipc/adapter.ts`, `checkPayload`). The queue keeps
+      at most 200 calls (`MAX_PENDING`); a call past that before the load is not checked.
+    - Why: the pages call with payloads while they load. The schemas (`dist/contract-main.cjs`, about 18 ms by the code's
+      comment) load after the first window is up, out of the way of the start. The start within main, as the pull
+      request gives it: cold 616 / 616 ms, warm 588 / 585 ms, three tabs 724.5 / 730 ms.
+    - The other way: load the schemas before the first call, and pay that load in the start.
+14. **The `ELECTRON_OK` list: application modules that still load Electron (#76, #77).**
+    - What remains: `settings` (the zoom of windows, `settings:changed` to every window, the system look, the folder
+      picker), `projects` (`nativeImage` for Orca's project picture), `notify` (`Notification`) as `debt` in
+      `test/unit/main-electron.ts`; and `attention`, `tasks-badge`, `sound` in `IN_PLACE` of
+      `test/unit/main-layers.test.mts`. Both lists only shrink.
+    - Why: S8 converts in place and does not move files (main-architecture §5).
+    - What it means for plan §7: the item "the import test finds no `electron` outside the entry, the windows and the
+      adapters" is not met.
+    - The question: move them behind adapters in 04, or in Migration 05 or later (the outline of 05 lists it).
+15. **`main/paths.js` stays JavaScript (#75).**
+    - Why: these loaders require it from the sources before any build, for `staleBuild`: `scripts/typecheck.cjs`,
+      `build/app-files.mts`, `test/app-entry.cjs` (also run under Electron) and two unit tests. A `.ts` there needs a
+      build that does not exist yet at that moment.
+    - What it means for plan §7: the item "no JavaScript left in `main/`" is not met by one file.
+    - The options, as the executor sees them (not tried):
+      1. keep `paths.js` as the one named JavaScript file of main, with a test that it stays the only one;
+      2. move `staleBuild` into a small JavaScript file outside `main/` (for example under `build/`), and convert the rest
+         of `paths.js` to `paths.ts`;
+      3. load `paths.ts` from the sources through Node's type stripping. Whether the Node of Electron 45 does this is not
+         checked.
+16. **A candidate product bug: the copy poll of the Projects window races `projects:removeCopy` (#77).**
+    - What happens: `syncCopies` in `main/projects-window.ts` polls the copies every second, and it does not skip a copy
+      that `projects:removeCopy` is removing: the set `copying` is not checked there. When the poll sees the folder gone
+      first, it removes the project from the list and writes «копия … удалена без окна» instead of the handler's «удалена
+      копия». The code is the same in `be28707`, so S8 did not bring it.
+    - Seen: the transcript `projects-window` caught it once in 15 runs.
+    - The question: fix it as a D-entry (the poll skips the copies in `copying`), with its red-first case, or leave it.
+17. **The divergence kind `relog` (D-022, #73), and what it stops comparing.**
+    - Done: an entry `{ id, session, launch, step, relog: { from, to } }` in `divergences.json` replaces the baseline's
+      journal line `from` by `to` in that launch and step. An entry that replaces nothing is refused
+      (`test/transcripts/replay.cjs`).
+    - Why: D-022 writes a page's 100 kB line in another form, cut with «… (обрезано, …)», so the baseline's line can no
+      longer match.
+    - What is no longer compared: the baseline's text of those 3 lines in `crooked-ipc`; the new line `to` is compared in
+      its place.
+    - The question: accept `relog` as a kind of the register, beside `add` and `drop` (item 6).
