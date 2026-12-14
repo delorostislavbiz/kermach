@@ -3,9 +3,10 @@
 // (main/telegram-poll.ts) and the retry of a busy folder (main/worktree.js). These modules are plain, used from any
 // process (the app, `--automation`, the CLI) and by callers that pass no runtime, so they share one small runtime of
 // their own; a test gives a runtime with the TestClock instead.
-// The live clock is the default one, except that its sleeps are unref'd timers: they keep no process alive, as the
-// unref'd timers of 1.1.1 did. In the app process that changes nothing (Electron does not exit on an empty loop), and
-// a bare-node process (a plugin's `--automation`, the CLI) exits while a thread idles or a poll waits.
+// Two live runners, as 1.1.1 had two kinds of timers: liveRunner() sleeps on unref'd timers, which keep no process
+// alive (the launch thread, the Telegram poll), and heldRunner() on plain ones, which do (the retry of a busy folder,
+// the updater). In the app process the kind changes nothing (Electron does not exit on an empty loop); in a bare-node
+// process (a plugin's `--automation`, the CLI) it decides whether the process waits for the timer.
 import { Clock, Duration, Effect, Fiber, Layer, ManagedRuntime } from 'effect';
 
 /** A Clock whose sleeps keep no process alive (setTimeout + unref); the time is the default clock's. */
@@ -33,8 +34,15 @@ export interface Runner {
 }
 
 let live: ManagedRuntime.ManagedRuntime<never, never> | null = null;
-/** The live runner, made at the first timer of the process. */
+/** The live runner whose timers keep no process alive (unref'd in 1.1.1), made at the first timer of the process. */
 export const liveRunner = (): Runner => (live ??= ManagedRuntime.make(unrefClock));
+
+let held: ManagedRuntime.ManagedRuntime<never, never> | null = null;
+/**
+ * The live runner whose timers keep the process alive until they fire (plain setTimeout in 1.1.1): the retry of a busy
+ * folder (a CLI process waits for it) and the updater's waits. Effect's default clock.
+ */
+export const heldRunner = (): Runner => (held ??= ManagedRuntime.make(Layer.empty));
 
 /** A timer on the runner's clock: f after ms; after cancel() f never runs (a cancel after it ran does nothing). */
 export const timer = (runner: Runner, ms: number, f: () => void): { cancel: () => void } => {

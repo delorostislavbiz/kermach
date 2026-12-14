@@ -97,4 +97,17 @@ describe('main-clock', () => {
     expect(Number(out[1]!.replace('exit ', ''))).toBeLessThan(10000);
     expect(r.status).toBe(0);
   });
+
+  it('in a bare node the held clock keeps the process alive until its timer fires', () => {
+    const script = `
+      const t0 = Date.now();
+      const c = require(${JSON.stringify(path.join(ROOT, 'dist', 'main', 'main-clock.js'))});
+      c.sleepMs(c.heldRunner(), 700).then(() => console.log('slept'));
+      process.on('exit', () => console.log('exit ' + (Date.now() - t0)));`;
+    const r = spawnSync(process.execPath, ['-e', script], { encoding: 'utf8', timeout: 30000, windowsHide: true });
+    const out = r.stdout.trim().split(/\r?\n/);
+    expect(out[0]).toBe('slept');
+    expect(Number(out[1]!.replace('exit ', ''))).toBeGreaterThanOrEqual(690);
+    expect(r.status).toBe(0);
+  });
 });

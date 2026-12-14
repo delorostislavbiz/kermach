@@ -11,7 +11,8 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const sender = require('./sender');
-// The waits of the check and the download (API_WAIT, STALL_WAIT) run on Effect's clock since Migration 04 S7.
+// The waits of the check and the download (API_WAIT, STALL_WAIT) run on Effect's clock since Migration 04 S7, on its
+// held runner: plain timers, as in 1.1.1.
 const clock = require('./main-clock');
 
 const REPO = 'delorostislavbiz/kermach';
@@ -188,7 +189,7 @@ function getText(url) {
     const req = net.request({ url, method: 'GET', redirect: 'follow', useSessionCookies: false, credentials: 'omit' });
     req.setHeader('User-Agent', USER_AGENT);
     req.setHeader('Accept', 'application/vnd.github+json');
-    const timer = clock.timer(clock.liveRunner(), API_WAIT, () => { req.abort(); reject(new Error('нет ответа')); });
+    const timer = clock.timer(clock.heldRunner(), API_WAIT, () => { req.abort(); reject(new Error('нет ответа')); });
     req.on('error', (e) => { timer.cancel(); reject(e); });
     req.on('response', (res) => {
       /** @type {Buffer[]} */
@@ -273,7 +274,7 @@ function download(progress) {
     const hash = crypto.createHash('sha256');
     const req = net.request({ url, method: 'GET', redirect: 'manual', useSessionCookies: false, credentials: 'omit' });
     // The stall: no data for STALL_WAIT ends the download with 'net'; every redirect and every piece starts it again.
-    const stall = clock.watchdog(clock.liveRunner(), STALL_WAIT, () => finish('net'));
+    const stall = clock.watchdog(clock.heldRunner(), STALL_WAIT, () => finish('net'));
     let over = false;
     /** One end of a download: close the file, then delete or rename it (Windows will not delete an open one). @param {string} error @param {string} [sha] */
     const finish = (error, sha) => {
