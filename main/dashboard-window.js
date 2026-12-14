@@ -116,7 +116,8 @@ async function push(my = gen) {
   const s = JSON.stringify(all.nodes) + all.daemon;
   if (s === sig || !win || win.isDestroyed()) return;
   sig = s;
-  win.webContents.send('dashboard:changed', all);
+  // The window's own preload gives it to the page's onChanged (docs/main-design.md §8.3: an event of the plugin behind plugin:event).
+  win.webContents.send('plugin:event', { id: 'dashboard', event: 'changed', payload: all });
 }
 
 /** A collection is running (t2038): on a slow disk it takes seconds, so we do not start a second at once; we remember and collect afterwards.

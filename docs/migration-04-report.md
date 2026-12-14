@@ -19,10 +19,10 @@ Ticked only when checked, with the step that did it.
   - [ ] `docs/main-architecture.md` is written.
 - [ ] **Every preload subscription returns an unsubscribe,** and the window close/reopen test leaves no listener behind.
 - [ ] **The plugin interface is v1:**
-  - [ ] `host.bridge` is gone;
-  - [ ] all 14 `plugin.json` have `apiVersion`;
-  - [ ] `contract/plugin.ts` and `docs/plugins-api.md` are published;
-  - [ ] a user plugin from before 04 still loads (a test fixture).
+  - [x] `host.bridge` is gone (S5, #67);
+  - [x] all 14 `plugin.json` have `apiVersion` (S5, #67);
+  - [x] `contract/plugin.ts` and `docs/plugins-api.md` are published (S5, #67);
+  - [x] a user plugin from before 04 still loads (a test fixture; S5, #67).
 - [ ] **One `MainRuntime`,** and no `NodeRuntime.runMain`. Outside the thin Electron wrappers, the Effect modules have no
       `setTimeout`, `setInterval`, hand-made `new Promise` or empty `catch` (a script counts them). Every module of §2 has
       domain tests on `TestClock`.
@@ -258,3 +258,285 @@ Owners' decision 1; the evidence and the choices are in `docs/s4-build.md`.
   The third tab attached: S4 1076, 1.1.1 1123, baseline 1111 ms.
 - **Not run:** the install smoke locally. It installs for real and writes to HKCU, so it runs only in CI
   (release workflows).
+
+## S7. The stop before an update (13.12.2026, #57)
+
+Owners' answers to S2 §2, items 1 and 2.
+
+- **D-023.** `build/update-stop.js` runs `powershell.exe` and `taskkill.exe` by their full paths under System32. It kills
+  a process only when a fresh process list right before the kill shows the same pid, start time and exe path. Otherwise
+  the log line says why, and nothing is killed. The installer sees the same interface and the same journal lines; the
+  file still needs no new `require`.
+- **Red first:** `test/unit/update-stop.test.mts` is red in 2 of 3 cases on the old file (a stand-in with a wrong start
+  time was killed) and green in 3 of 3 after.
+- **`main/stop-all.js:95`** kills one pid of the snapshotted tree on purpose: its start time is checked, and the shared
+  Codex server is spared. The reason is now written beside the line, so there is no D-024.
+
+## CI: the transcripts as a matrix of three groups (13.12.2026, #58)
+
+- The transcripts job was the longest, about 7 min. It now runs as three groups, with `fail-fast` off:
+  - `plugins`;
+  - `projects-window`, `project-three-tabs` and `start`;
+  - `settings`, `crooked-ipc`, `schedule` and `agents`.
+- Each group first checks that the three groups together are exactly the `SESSIONS` of `replay.cjs`.
+- What is compared did not change, and neither did the logic of the `checks` gate (tried on 9 cases locally). The
+  expected longest group is about 3.3 min.
+
+## S3. The timing flakes of `plugins` and `schedule` (13.12.2026, #59)
+
+- `auto:changed` and `tasks:changed` are compared as coarse void events. Of the page's answers to such an event, only the
+  last one in a step and window is compared. These are the rows «Added for the S4 flakes» of design §7.5, a new looser
+  comparison, for the owners' OK (see «For the owners' decision», item 2).
+- The `plugin:call credits list` of the Credits window is a page timer call.
+- The pattern of hang-watch's pause line now matches the normalized line. This fixes an accepted row; it loosens nothing.
+- `tasks:list` showing the task `k2` is not a bug of the program: the 2 s poll landed in the middle of a step.
+- **Proof:** `plugins` and `schedule` green 5 times in a row and 7 at once on a loaded machine; three deliberate changes
+  still red; the unit test `test/unit/transcript-meaning.test.mts`.
+
+## A transcripts run counts only its own leftovers (13.12.2026, #60)
+
+- `scripts/leftover-guard.cjs` reads `KERMACH_LEFTOVER_OWN`, which `test/transcripts/session.cjs` sets. A process with
+  `kermach-transcript-` in its command line counts only when it lies in this run's folder or descends from this run's
+  tree. So parallel runs from other worktrees no longer turn each other red. A child of the run's own `record.cjs` is now
+  caught too.
+- Without the variable (the CI steps before and after) nothing changes.
+- **Red first:** `test/unit/leftover-guard.test.mts`, 2 new cases red before, 11 green after; a live probe with a
+  neighbour run is red on main and green after.
+
+## S6, part 1. `contract/` for the 89 main-owned channels (13.12.2026, #61)
+
+- The contract module of design §1, not wired into the app yet:
+  - six `RpcGroup`s: projects 30, terminals 22, settings 14, plugins 2, windows 7, app 14 (71 invoke, 12 send, 6 sync);
+  - 15 typed events, and the raw data plane as plain types;
+  - only `Rpc.make`, `RpcGroup.make`, `rpc.annotate` and `Schema` are used.
+- `contract` is strict at 0 errors in the typecheck.
+- **Proof:**
+  - `test/unit/contract-baselines.test.mts` decodes 1,580 answers and 1,054 inputs of the main-owned channels from
+    `test/transcripts/main/*.jsonl`, with excess keys as errors. One schema was fixed on the way: `settings:dict`.
+  - `test/unit/contract-channels.test.mts`: the contract's channel set equals main's 97 static registrations minus the
+    8 plugin-owned ones.
+- **Left for S6 proper:** 13 success answers are still `Unknown`, because only refusals are recorded for them; the
+  adapter; the preload with unsubscribes.
+
+## S9. `bin/` and `daemon/*.js` to TypeScript (13.12.2026, #62)
+
+- `bin/src/kermach.ts` is built to `dist/bin/kermach.cjs`. The wrappers `kermach.cmd` and `kermach` call it, and the
+  `KERMACH_NODE` mode is kept.
+- `daemon/src/{platform,channel-arg,own-root,secrets}.ts` are built to `daemon/<name>.js`, at the same paths for every
+  file that requires them.
+- The hooks `claude-statusline`, `codex-hook` and `credits-tab` are standalone bundles at their installed paths
+  (`build/pack-scripts.mjs`, one config each, so they share no runtime chunk).
+- Typecheck: `daemon`, `daemon/src`, `daemon/next` and `bin` are strict at 0.
+- **Proof:**
+  - the CLI against the old `bin/lib/kermach.js`: 29 cases with a channel, 0 differences;
+  - the hooks behave as before; a clean build; 1369 unit tests; smoke in both channels;
+  - the ported checks `t1210-hooks`, `t82-clear`, `t141-own`, `t1013-race`; golden on Node, Electron and legacy;
+  - transcripts 7 of 8 locally, on a base before #59 (`plugins` was the timing flake that #59 fixed).
+- **Not run locally:** `build/smoke-install.cjs` (CI only).
+- Decision 19 needed one line in `daemon/protocol.js`: `dist[\\/]bin` in the channel-check pattern. Until then the CLI's
+  own loader printed the D-012 line and exited with 1. S7 part 2 (#65) made it.
+
+## S7, part 1. MainRuntime and DaemonLink on Effect (13.12.2026, #64)
+
+The evidence is in `docs/s7-core.md`.
+
+- **TypeScript in main's build.** `main/x.ts` is built to `dist/main/x.js`, file by file like the `.js` files.
+- **Effect for main is one file, `dist/effect-main.cjs`.** It bundles the modules main uses, and a test forbids other
+  `effect` subpaths. This departs from design §3.4, for the owners (see «For the owners' decision», item 4).
+- **`main/runtime.ts`:** one `ManagedRuntime`, nothing of Electron in it before `ready`, a close in two phases.
+- **DaemonLink:** `main/daemon-link-core.ts`, `daemon-wire.ts` and the facade. It has the D-014 wait, reconnects, sends
+  `term:lost`, and its typed errors keep today's texts. The t1220 hello retry is now in `link.start()`: red with
+  `HELLO_RETRIES = 0`, green with 2. `main.js` is switched, and `main/daemon-link.js` is replaced by `main/daemon-link.ts`.
+- **Decision 13:** `daemon/client.js` and `protocol.js` stay unchanged at their paths, because the tray, the CLI, plugins,
+  `stop-all.js` and the `update-stop.js` of an old install use them. A test runs both wire clients on one socket.
+- **Proof:** 1393 unit and domain tests; transcripts 7 of 8 locally (`plugins` red on the known flake before #59, red on
+  `f002dbe` too); smoke in both channels; ported checks 5 of 5 on next, 12 of 13 on legacy. The red one is `t1216`, 1 of
+  26 cases: a race of the same millisecond in `quit.js:99`, not caused by S7.
+- Main's type ceiling 312 → 311.
+
+## S7, part 2. Decision 19, D-019, D-020, the limits pollers (14.12.2026, #65)
+
+- **Decision 19:** `daemon/protocol.js` knows `dist/bin` for the channel-check exit (`test/unit/channel-entry.test.mts`,
+  red on the old file).
+- **D-020:** `main/codex-hook.ts`, the `codexHook` request with an answer limit of 15 s; red, then green, on both wire
+  clients.
+- **D-019, Fix 1:** `main/stop-fallback.ts`. The fallback of the full stop finds the pid in its own daemon's «слушаю»
+  journal line and kills only that tree, by pid and start time; the shared Codex server is spared. Before the kill it asks
+  the question people see today. This is a choice for the owners (see «For the owners' decision», item 5).
+- **`main/limits-pollers.ts`:** the Codex and agent limits polls through `forkPoller`, with the delays of 5 and 7 s, the
+  6 s stop bound and the journal lines of 1.1.1. The pollers stop in parallel.
+- **`t1216`:** `test/golden/ported/t1216-launch/quit.js:99` orders the notes by their place in the file, not by a timestamp
+  of the same millisecond.
+- **Proof:** transcripts 8 of 8, smoke in both channels, ported checks 13 of 13 on legacy and 5 of 5 on next, `vp check`
+  0 errors, typecheck `main` 311 of 311.
+
+## S7, part 3. Hang-watch on MainRuntime; four timers on Effect clocks (14.12.2026, #68)
+
+- **Hang-watch** is a service in the app scope of MainRuntime (`main/hang-watcher.ts`).
+- **The exec-worker lifecycle** runs on Effect's clock (`main/exec-worker-life.ts`): the 60 s idle end, the stop within
+  3 s, the settle within 8 s.
+- **On `main/main-clock.ts`:** the updater's `API_WAIT` (20 s) and `STALL_WAIT` (60 s), the Telegram poll loop
+  (`main/telegram-poll.ts`) and the worktree rename retry on EBUSY and EPERM (`main/worktree-retry.ts`). It has two small
+  runtimes. One of them holds the process alive, as 1.1.1's `setTimeout` did (`heldRunner`); the worktree probe found that
+  this is needed.
+- **A new journal line:** a limits poll whose `start()` throws writes «опрос не запущен: …». This is for the owners (see
+  «For the owners' decision», item 10).
+- TestClock tests in `test/main-domain/`.
+- **Proof:** 1606 unit and domain tests after merging main; transcripts 8 of 8; smoke in both channels, the update channel
+  too; ported checks 13 of 13 on legacy and 5 of 5 on next. Live probes:
+  - a 6 s pause of the main thread for hang-watch;
+  - an update server that never answers: `error/net` at 20,014 ms;
+  - a fake Bot API on `127.0.0.1`;
+  - a busy worktree with real git.
+- **Left of S7:**
+  - the updater, Telegram, worktree and exec-worker are not services of MainRuntime yet, because their callers do not
+    pass the runtime;
+  - the polls themselves, and the update network as an `ElectronNet` service.
+
+## S5. The plugins' channels behind `plugin:call` and `plugin:event` (14.12.2026, #63, #66, #67, #69)
+
+**Part 1 (#63).** 18 of the shared preload's 33 plugin channels: credits, history, dashboard, tasks, automations and
+markdown, one commit per plugin, each green on its own.
+- `plugin:call` is served from the start of the app (D-025). The answers to crooked calls from the Projects window are
+  listed one by one as added records in `divergences.json`; a record added without an entry stays red.
+- `markdown:watch` and `markdown:save-tabs` were sends; now they are calls that answer `null` (D-018).
+- A command's name is the full old channel name.
+- Full replay after the rebase onto main: 8 of 8 green; 1179 unit tests. Main's type ceiling 312 → 289.
+
+**The §7.5 rows (#66).**
+- The rows of the coarse events also know the moved forms that the plugin windows use: `plugin:event automations.changed`
+  → `plugin:call automations.auto:list`, and `plugin:event tasks.changed` → `plugin:call tasks.tasks:list`. It is the
+  same rule under the new names; the unit test was red first.
+- **Added for the hang-watch files**, for the owners' OK (see «For the owners' decision», item 3).
+- Proof: `vp check` 0 errors; 1574 unit tests; the `settings` and `agents` sessions green twice in a row.
+
+**Part 2 (#67).**
+- The browser's 15 channels and 5 events behind `plugin:call` and `plugin:event` (D-018 for `browser:save`, D-025 with
+  48 more added records).
+- `host.bridge` is removed in favour of `host.caps`; the static test is `test/unit/plugins-no-bridge.test.mts`.
+- The snapshot editor has its own preload: `edit-*` through `plugin:call` with its own sender check, `edit-cancel` from a
+  send to an invoke (D-018), and `pluginWin:dict`. `browser:picked` is named in the contract.
+- All 67 channels of the plugins' own windows (dashboard 6, tasks 34, automations 27) are behind `plugin:call`. Their
+  service channels are merged into `pluginWin:look`, `pluginWin:dict` and `pluginWin:win` (D-027, with a new divergence
+  kind `drop`; see «For the owners' decision», item 6).
+- The plugin interface v1:
+  - `apiVersion` in all 14 `plugin.json`: missing or `1` loads the plugin, anything else is skipped with a journal line
+    (D-026);
+  - `contract/plugin.ts` and `docs/plugins-api.md`;
+  - the frozen pre-04 plugin fixture, with its smoke.
+- The contract has 93 channels.
+- Proof: 1598 unit tests; four smoke runs, `run-plugins-pre04` among them; the probes `probe-editor`, `probe-automation`,
+  `probe-plugin-window`; `t1315-moved` on both daemons; replay 7 of 8 (`settings` red only on the `diag/hang` profile,
+  the row of #66). Main's type ceiling 288 → 260.
+
+**The events of the plugins' own windows (#69).** The last item of S5.
+- `dashboard:changed`, `tasks:changed`, `tasks:pick`, `auto:filter`, and `auto:changed` for the automations window, are
+  `plugin:event { id, event, payload }`, as the shared pages' events already were.
+- Each of the three own preloads keeps one `plugin:event` listener for all its subscriptions, as `main/preload.cjs` does.
+  The members the pages use keep their shape.
+- `moved.json`: four entries, and the automations window in the window filter of `auto:changed`.
+- `probe-plugin-window`: the Tasks window, opened again, gets `plugin:event tasks.pick`, and its page answers with
+  `tasks:list` (red on the old code first).
+- Proof: replay of the 8 sessions green (`plugins`, `schedule` and `crooked-ipc` red first with the new `moved.json`);
+  `probe-plugin-window` and `probe-automation` green; smoke ok; typecheck `main` 260 of the ceiling 260; `vp check` 0
+  errors; 1632 unit tests.
+
+## For the owners' decision
+
+Each item: what was done, why, and what the other way would be. Nothing here blocks the next steps; each one waits for
+an OK or a "change it".
+
+1. **§7.5, the row «Added in S4»: main's folder `<app>\dist\main` is compared as `<app>\main`.**
+   - Done: when comparing, the folder is read in both spellings of the separator. It shows up as the file of the launch
+     thread `exec-worker.js` in the `edge` record of a thread.
+   - Why: from S4 main runs from its build in `dist\main\`; in 1.1.1 it ran from `main\`. The file is the same module
+     (`docs/s4-build.md`); only its folder moved.
+   - The other way: no row. Then every session that starts the launch thread differs from its baseline. An existing
+     baseline is not recorded again (§7.6, `replay.cjs`), so each such session would need a new name and a new
+     recording.
+2. **§7.5, the rows «Added for the S4 flakes»: of the page's answers to a coarse event, only the last one in a step is
+   compared.**
+   - Done: `auto:changed` and `tasks:changed` (and their `plugin:event` forms) are compared as "at least one". The page's
+     first call of `auto:list`, `auto:summary` or `tasks:list` after such an event is its answer to it. Only the last
+     answer of the step and window is compared. The session's own calls of those channels stay at their place.
+   - Why: when the event comes is decided by the clock. `auto:changed` is sent at most once per 300 ms, and `fs.watch`
+     calls it too. `tasks:changed` comes from a poll every 2 s. So the page reads the state at a moment that differs
+     between runs. The seen case: the poll fell between the session's `quickMany` and `remove`. The state the step settled
+     in is still compared.
+   - The other way: compare every answer. Then `plugins` and `schedule` stay red on a loaded machine by timing, not by
+     the program.
+3. **§7.5, the row for the hang-watch files `diag/hang-*` (#66).**
+   - Done: `diag/hang-*.cpuprofile` and `diag/hang-*.txt` of the data folder are not compared. Every other file of the data
+     folder is.
+   - Why: the hang trap (`main/hang-watch.js`) writes them when the main thread did not answer, that is under the machine's
+     load. It is the same code as in v1.1.1, and its journal line is already left out by a row of S3 part 2. Without the
+     row, `agents` was red in CI and `settings` on a loaded laptop.
+   - The other way: compare them, and accept a red replay whenever the machine is loaded.
+4. **Effect for main is bundled into `dist/effect-main.cjs`, not loaded from `node_modules` (design §3.4).**
+   - Done: `build/effect-main.ts` re-exports the modules main uses, and the build bundles them into one CommonJS file of
+     about 0.9 MB. Main imports only from `'effect'`, never a subpath, and a test holds this.
+   - Why: measured in Electron 45.7.0 as Node (`docs/s7-core.md`), 3 runs each:
+
+     | How main loads Effect | ms |
+     |---|---|
+     | `require('effect')` from `node_modules` | 514, 513, 537 |
+     | `require('effect/<module>')` for the 9 modules | 139, 145 |
+     | the whole barrel bundled into one file (5 MB) | 153, 188, 153 |
+     | the needed modules bundled, `dist/effect-main.cjs` | 19, 20, 19 |
+
+     Main's start budget to the first window is 590 ms, and the daemon link is made before it.
+   - The other way: keep `effect` in `node_modules`, as §3.4 says, and pay about half a second of the start.
+5. **D-019: the journal fallback of the full stop asks «Остановить всё?» before it kills.**
+   - Done: with no client of the daemon, the full stop takes the pid from its own `daemon.log` and kills that tree by pid
+     and start time. Before that, the person gets the question a connected daemon with no list gets today («Остановить
+     всё?» with «Демон терминалов не отвечает…»; from the tray «Выключить демона?»). A refusal kills nothing.
+   - Why: the kill skips `shutdown`, so the tabs are not written to `sessions.json`. §6.7 does not say whether to ask.
+   - The other way: kill without the question, as §6.7 could be read. Then a full stop can lose the open tabs without a
+     word.
+6. **The new divergence kind `drop` (D-027), and what it stops comparing.**
+   - Done: an entry `{ id, session, launch, step, win, drop: "<old channel>" }` in `divergences.json` takes away the
+     baseline's calls of that old channel from that window, in that step of that launch. An entry that takes away nothing
+     is refused.
+   - Why: the window chrome channels of three plugin windows (`auto:look`, `tasks:look`, `dashboard:look` and the others)
+     became one set, `pluginWin:*`. A page that sends every channel main listens to now sends each `pluginWin:*` once
+     where it sent three channels. The journal lines of the refusals are still compared as a set.
+   - What is no longer compared: those calls themselves, in the 19 named places of `crooked-ipc`. Their answers are not
+     compared there.
+   - The other way: keep one set of chrome channels per window, and then no `drop` is needed.
+7. **`terminalusPlugin`: part of the frozen plugin API v1, or not.**
+   - Done: the old name still works in the Worker of a user plugin (`renderer/plugin-worker.js:93`) and in the window
+     (`renderer/project-page.js:2584`). `docs/plugins-api.md` says it "still works"; `contract/plugin.ts` names it only in
+     a comment and has no type for it.
+   - The question: if it is part of v1, it stays as long as v1 does. If it is not, it is marked deprecated in
+     `docs/plugins-api.md` and may be removed without a new `apiVersion`.
+8. **D-021: the app's own `localStorage` loss at the window's close — when to fix it.**
+   - What is known: under load a launch's `localStorage` sometimes does not reach the next launch (4 of 100 runs without
+     the recorder, 1 of 20 with `flushStorageData()`). The carried-over settings can be lost for good, because
+     `legacy-storage.done` is already written. It also shows in the tests: `t1315-moved` red on a loaded machine (the
+     check's writes just before `w.destroy()` do not persist: 1 of 34 local effect runs, once in CI), and a second
+     `storage:legacy` within one launch of `projects-window`. Neither is forgiven in the tests.
+   - The fix proposed: write `done` only when a later launch reports that it sees the mark. Its red-first case needs about
+     150 runs.
+   - The question: make it in Migration 04, or later.
+9. **Two decisions the orchestrator took inside S5.**
+   - **D-025:** `plugin:call` is served from the start of the app, not after the first project window. Why: the Projects
+     window calls the core parts before any project window is open. The cost: a crooked call there now gets an answer
+     instead of Electron's rejection. The other way: register the channel with the first project window, as in 1.1.1, and
+     give the Projects window channels of its own.
+   - **A command's name is the full old channel name** (`plugin:call('credits', 'credits:grants', …)`). Why: it collides
+     with no command of a bridge part of the same plugin (tasks has `summary` and `open`), and the sender check refuses
+     with the old name, so the refusal lines stay as they were. The other way: short names such as `list`, as in the
+     example of §7.6.
+10. **The new journal line «опрос не запущен: …» (S7 part 3), and timer callbacks that throw on `main-clock`.**
+    - Done: a limits poll whose `start()` throws writes «<what>: опрос не запущен: <error>» and ends. In 1.1.1 the throw
+      went from the timer into Electron's uncaught handler. The wording is the executor's choice.
+    - Not done: a callback that throws inside a timer of `main/main-clock.ts` ends its fiber without a word; in 1.1.1 the
+      same throw from a `setTimeout` reached the uncaught handler. This was read in the code, not tested: none of today's
+      callbacks throws.
+    - The question: is the line's wording right, and should a throw on `main-clock` write a journal line too.
+11. **The names `WorkerToPlugin` and `PluginToWorker` in `contract/plugin.ts`.**
+    - What they are: `WorkerToPlugin` is the messages from the window to the plugin's Worker; `PluginToWorker` is the
+      messages from the Worker to the window (`docs/plugins-api.md`). The names do not say "window", so they read as if
+      both ends were the Worker.
+    - The question: keep them, as v1 is published and frozen, or rename them, for example to `WindowToWorker` and
+      `WorkerToWindow`, before anyone outside uses the types.

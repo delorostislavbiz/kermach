@@ -1,13 +1,33 @@
 // @ts-check
 // The bridge of the "Tasks" window (t1159). Its own preload, like automations: the window does not need terminals. app.js checks the sender (fromWindow).
 // The window's calls are commands of the tasks core part behind plugin:call (docs/main-design.md §8.3): plugin:call('tasks', 'tasks:list', []) and so on;
-// the language, the theme and the title buttons are pluginWin:dict, pluginWin:look and pluginWin:win, the channels of the plugins' own windows.
+// the language, the theme and the title buttons are pluginWin:dict, pluginWin:look and pluginWin:win, the channels of the plugins' own windows;
+// its events are plugin:event { id: 'tasks', event: 'changed' } and { id: 'tasks', event: 'pick', payload: [project, task, view] }.
 const { contextBridge, ipcRenderer } = require('electron');
 
 /** @param {string} ch @param {(...a: any[]) => void} cb */
 const on = (ch, cb) => { const f = (/** @type {any} */ _e, /** @type {any[]} */ ...a) => cb(...a); ipcRenderer.on(ch, f); return () => ipcRenderer.removeListener(ch, f); };
 /** A command of the tasks main part. @param {string} cmd @param {unknown[]} args */
 const call = (cmd, args) => ipcRenderer.invoke('plugin:call', 'tasks', cmd, args);
+/**
+ * The window's events come as plugin:event { id: 'tasks', event, payload } (docs/main-design.md §8.3). One listener on the channel for all
+ * subscriptions, as in main\preload.cjs: a listener per subscription would pass Node's 10 listeners of one channel.
+ * @type {Set<{ event: string, cb: (payload: any) => void }>}
+ */
+const subs = new Set();
+let listening = false;
+/** @param {any} _e @param {{ id?: string, event?: string, payload?: unknown }} m */
+const onEvent = (_e, m) => {
+  if (!m || m.id !== 'tasks') return;
+  for (const s of [...subs]) if (s.event === m.event) s.cb(m.payload);
+};
+/** @param {string} event @param {(payload: any) => void} cb */
+const onPlugin = (event, cb) => {
+  const sub = { event, cb };
+  subs.add(sub);
+  if (!listening) { listening = true; ipcRenderer.on('plugin:event', onEvent); }
+  return () => { subs.delete(sub); };
+};
 
 contextBridge.exposeInMainWorld('tasks', {
   list: () => call('tasks:list', []),
@@ -71,9 +91,12 @@ contextBridge.exposeInMainWorld('tasks', {
   /** @param {'min' | 'max' | 'close'} what */
   win: (what) => ipcRenderer.send('pluginWin:win', what),
   /** @param {() => void} cb */
-  onChanged: (cb) => on('tasks:changed', cb),
-  /** The window is already open and was opened again from another project. @param {(project: string) => void} cb */
-  onPick: (cb) => on('tasks:pick', cb),
+  onChanged: (cb) => onPlugin('changed', () => cb()),
+  /**
+   * The window is already open and was opened again from another project: the payload is [project, task, view].
+   * @param {(project: string, task: string, view: string) => void} cb
+   */
+  onPick: (cb) => onPlugin('pick', (/** @type {unknown} */ p) => { const a = Array.isArray(p) ? p : []; cb(a[0], a[1], a[2]); }),
 });
 
 contextBridge.exposeInMainWorld('kermach', {
