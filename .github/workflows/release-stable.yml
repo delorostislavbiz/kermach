@@ -14,6 +14,7 @@ on:
       - 'build/**'
       - 'daemon/**'
       - 'main/update.ts'
+      - 'main/update-net.ts'
       - 'vite.config.ts'
       - '.github/workflows/release-stable.yml'
       - 'package.json'

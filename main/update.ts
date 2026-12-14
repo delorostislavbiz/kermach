@@ -245,9 +245,11 @@ function getText(url: string): Promise<{ status: number; headers: Record<string,
 
 /**
  * A check on a press. The answer: { state: 'latest' | 'new' | 'none', current, version?, canInstall?, fetched? } or { state: 'error', kind: 'net' | 'limit' | 'http' | 'bad', code? }.
- * @param {{ platform?: string }} [o] platform is for probes: process.platform cannot be replaced for the whole process, since themes depend on it
+ * @param {{ platform?: string, locations?: string[] }} [o] only for probes: the window cannot reach them (the IPC handler calls check() with no argument).
+ * platform: process.platform cannot be replaced for the whole process, since themes depend on it.
+ * locations: the InstallLocation list instead of the registry read, so a probe run from a source tree can be "installed"; canInstall still compares it with the real process.execPath.
  */
-async function check(o: { platform?: string } = {}) {
+async function check(o: { platform?: string; locations?: string[] } = {}) {
   const platform = o.platform || process.platform;
   const cur = current();
   // Channel "next" (plan 5.3): no in-app update. The stable release would be offered as an "update" otherwise;
@@ -295,7 +297,11 @@ async function check(o: { platform?: string } = {}) {
   }
   const installable =
     platform === 'win32' &&
-    canInstall({ platform, execDir: path.dirname(process.execPath), locations: await installLocations() });
+    canInstall({
+      platform,
+      execDir: path.dirname(process.execPath),
+      locations: o.locations ?? (await installLocations()),
+    });
   const fetched = settle({ version: best.version, page: best.page, asset: best.asset, installable });
   log(
     `обновление: есть ${best.version}, сейчас ${cur}, установка из программы: ${installable ? 'да' : 'нет'}, уже скачана: ${fetched ? 'да' : 'нет'}`,
