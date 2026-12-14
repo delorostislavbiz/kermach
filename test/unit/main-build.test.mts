@@ -35,6 +35,9 @@ const sources = (): string[] => listFiles(SRC).filter((f) => /\.(c?js|ts)$/.test
  * since S6) to preload.cjs, the name the windows load (build/pack-main.mjs).
  */
 const builtName = (f: string): string => (f === 'preload.ts' ? 'preload.cjs' : f.replace(/\.ts$/, '.js'));
+/** A built file that names its source map in its last line (the development build, `vp pack -F main --sourcemap`). */
+const namesMap = (file: string): boolean =>
+  /\n\/\/# sourceMappingURL=[^\n/\\]+\.map\s*$/.test(fs.readFileSync(file, 'utf8'));
 /** The helper file of rolldown that the build of a TypeScript module requires (the interop of a default import). */
 const RUNTIME = '_virtual/_rolldown/runtime.js';
 /** The one file of Effect for main (build/effect-main.ts) and the names it gives. */
@@ -105,16 +108,27 @@ describe("main's build in dist/main/", { timeout: 120000 }, () => {
   });
 
   // The production build has no source maps (docs/main-design.md §3.7): a map in dist/main/ is an extra file below.
+  // The development build (`pnpm start`, `pnpm run build:dev`) is the same code with a map beside each file, and each
+  // file names its map in its last line; `vp pack` cleans dist/main/ and builds it again without them. Locally the
+  // tree may hold either build, whole; on CI (GitHub sets CI) it is always the production one, the build that ships.
   it('has one file per source file, with the same name and extension, and no source map', () => {
     const built = listFiles(OUT);
     const names = sources().map(builtName);
     // Two sources may not build to one name (main/x.js beside main/x.ts).
     expect(new Set(names).size).toBe(names.length);
+    const named = names.filter((f) => built.includes(f) && namesMap(path.join(OUT, f)));
+    const dev = !process.env.CI && named.length > 0;
+    if (process.env.CI) expect(named, 'the production build: no file names a source map').toEqual([]);
+    // A build of one kind: every file names its map, or none does (a map left beside a production file is extra).
+    if (dev) expect(names.filter((f) => built.includes(f) && !named.includes(f))).toEqual([]);
     for (const f of names) {
       expect(built).toContain(f);
-      expect(built).not.toContain(`${f}.map`);
+      if (dev) expect(built).toContain(`${f}.map`);
+      else expect(built).not.toContain(`${f}.map`);
     }
-    const extra = built.filter((f) => !names.includes(f));
+    // The maps of a development build: one beside each built file that names it.
+    const map = (f: string) => dev && f.endsWith('.map') && built.includes(f.slice(0, -4));
+    const extra = built.filter((f) => !names.includes(f) && !map(f));
     // Not code: copied beside it by build/pack-main.mjs. And rolldown's helper file, when a build requires it (the
     // default import of a CommonJS file by a TypeScript module).
     const helper = names.some((f) => code(path.join(OUT, f)).includes(RUNTIME));
