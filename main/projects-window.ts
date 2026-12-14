@@ -20,6 +20,7 @@ import * as i18n from './i18n.ts';
 import * as windowButtons from './window-buttons.ts';
 import * as catalog from './agents.ts';
 import * as worktree from './worktree.ts';
+import { pollCopies } from './copies-poll.ts';
 import * as newProject from './new-project.ts';
 // The daemon's reply timeout for list (t2022): if the daemon hangs, the window shows projects without tab counts and does not wait forever.
 import { ANSWER_MS } from '../daemon/client.js';
@@ -347,8 +348,6 @@ function register(c: Ctx) {
     const p = data?.projects.find((x) => x.id === String(id));
     return !!p && worktree.isGit(p.path);
   });
-  /** Copies that are already being made: a second one for the same project does not run in parallel. */
-  const copying = new Set();
   serveProjects('projects:copy', async (e, id) => {
     if (!sender.allowed(e, 'projects:copy')) return sender.refused();
     const src = data?.projects.find((x) => x.id === String(id));
@@ -645,6 +644,11 @@ function register(c: Ctx) {
 const wtSeen: Map<string, number> = new Map();
 let wtTimer: NodeJS.Timeout | null = null;
 let wtBusy = false;
+/**
+ * The ids the copy handlers work on now: the project being copied (projects:copy) and the copy being removed (projects:removeCopy).
+ * A second copy of the same project, or a second removal of the same copy, does not run in parallel; the poll above leaves them to the handler.
+ */
+const copying: Set<string> = new Set();
 
 function wtTime(dir: string) {
   try {
@@ -660,41 +664,32 @@ async function syncCopies() {
   if (wtBusy || !d || !c) return;
   wtBusy = true;
   try {
-    let any = false;
-    for (const main of d.projects.slice()) {
-      // A network folder that does not answer: statSync of .git\worktrees would hold all windows for 21 s on every round (t1300).
-      if (!alive.ok(main.path)) continue;
-      const t = wtTime(main.path);
-      const was = wtSeen.get(main.path);
-      wtSeen.set(main.path, t);
-      // The first look without a worktrees folder means no copies, and we do not call git.
-      if (t === was || (was === undefined && !t)) continue;
-      const list = await worktree.copies(main.path);
-      if (!list) continue;
-      const root = worktree.target(main.path, new Date()).root;
-      const key = (p: string) => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
-      const inRoot = (p: string) => key(path.dirname(p)) === key(root);
-      for (const w of list) {
-        // By path and not by id: a project's id is not always the sha1 of the path (an import from Orca, a hand-edited projects.json).
-        if (w.missing || !inRoot(w.path) || d.projects.some((p) => key(p.path) === key(w.path))) continue;
-        const added = projects.add(c.dataDir, d, w.path);
-        added.project.name = i18n.t('projects.copyName', '{name} — копия', { name: main.name });
-        added.project.color = main.color;
-        added.project.icon = main.icon;
-        if (main.image) added.project.image = main.image;
-        added.project.group = main.group;
-        projects.save(c.dataDir, d);
-        c.log(`копия проекта ${main.path} создана без окна: ${w.path}, ветка ${w.branch}`);
-        any = true;
-      }
-      for (const p of d.projects.slice()) {
-        // A network folder that does not answer is not "deleted": ok() does not know and does not wait, so we leave such a copy alone (t1300).
-        if (!inRoot(p.path) || alive.ok(p.path) || alive.isNet(p.path)) continue;
-        projects.remove(c.dataDir, d, p.id);
-        c.log(`копия проекта ${main.path} удалена без окна: ${p.path} — убрана из списка`);
-        any = true;
-      }
-    }
+    const any = await pollCopies<import('./projects').Project>(
+      {
+        projects: () => d.projects,
+        stamp: wtTime,
+        ok: alive.ok,
+        isNet: alive.isNet,
+        copies: worktree.copies,
+        root: (dir) => worktree.target(dir, new Date()).root,
+        add: (main, w) => {
+          const added = projects.add(c.dataDir, d, w.path);
+          added.project.name = i18n.t('projects.copyName', '{name} — копия', { name: main.name });
+          added.project.color = main.color;
+          added.project.icon = main.icon;
+          if (main.image) added.project.image = main.image;
+          added.project.group = main.group;
+          projects.save(c.dataDir, d);
+          c.log(`копия проекта ${main.path} создана без окна: ${w.path}, ветка ${w.branch}`);
+        },
+        drop: (main, p) => {
+          projects.remove(c.dataDir, d, p.id);
+          c.log(`копия проекта ${main.path} удалена без окна: ${p.path} — убрана из списка`);
+        },
+        busy: copying,
+      },
+      wtSeen,
+    );
     if (any) changed();
   } catch (e) {
     c.log(`копии без окна: ${String(e)}`);
