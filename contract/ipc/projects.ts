@@ -8,8 +8,6 @@ import { Group, Num, OpenMap, Project } from '../shapes.ts';
 
 const Ok = Schema.Struct({ ok: Schema.Boolean });
 const Id = Schema.String;
-/** A success S6 left untyped: its value is made in another module (see the channel). The baselines hold only its refusal. */
-const Untyped = Schema.Unknown;
 
 /** The project of a rail entry (main/project-window.js rail). */
 const RailProject = Schema.Struct({
@@ -57,8 +55,8 @@ export const projects = RpcGroup.make(
   invokeN('projects:add', [Schema.String], orError(Schema.Struct({ added: Schema.Boolean, project: Project }))),
   // D-015 (§1.3): a boolean channel answers `false` on refusal; 1.1.1 answered `{ error }`, which a page reads as true.
   invoke0('projects:orcaHas', orError(Schema.Boolean), { refusal: false }),
-  // The report of projects.importFromOrca (main/projects.js), its shape is that module's.
-  invoke0('projects:orcaImport', orError(Untyped)),
+  // projects.importFromOrca (main/projects.js): how many projects were taken from Orca.
+  invoke0('projects:orcaImport', orError(Schema.Struct({ count: Num }))),
   invokeN(
     'projects:update',
     [Id, Schema.Record(Schema.String, Schema.Unknown)],

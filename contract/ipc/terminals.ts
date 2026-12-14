@@ -9,7 +9,7 @@ import { Num, Session } from '../shapes.ts';
 
 const Sid = Schema.Struct({ sid: Schema.String });
 const Ok = Schema.Struct({ ok: Schema.Boolean });
-/** A success S6 left untyped: its value is made in another module (see the channel). The baselines hold only its refusal. */
+/** A success left untyped: the daemon makes it (codexHook:*). The baselines hold only its refusal. */
 const Untyped = Schema.Unknown;
 const tab = { access: 'project' } as const;
 
@@ -75,7 +75,8 @@ export const terminals = RpcGroup.make(
   invoke1(
     'term:image',
     Schema.Struct({ sid: Schema.String, n: Num }),
-    Schema.Union([Schema.Struct({ missing: Schema.Boolean }), Untyped, ErrorAnswer]),
+    // claude-images.imageOf: the picture as a data: address.
+    Schema.Union([Schema.Struct({ missing: Schema.Boolean }), Schema.Struct({ url: Schema.String }), ErrorAnswer]),
     tab,
   ),
   // null until the daemon's hook check has run (main/terminals.js:2459).
