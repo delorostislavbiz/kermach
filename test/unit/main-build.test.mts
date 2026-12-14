@@ -81,9 +81,12 @@ const targets = (file: string): string[] =>
       return `UNRESOLVED ${id}`;
     }
   });
-/** What a source file loads, in order: its requires, or for a TypeScript module its imports. */
+/**
+ * What a source file loads, in order: its requires, or for a TypeScript module its imports and then the requires in
+ * its code (a lazy `require` inside a function stays in place in the build, below the hoisted imports; Migration 04 S8).
+ */
 const sourceTargets = (f: string): string[] =>
-  f.endsWith('.ts') ? tsTargets(path.join(SRC, f)) : targets(path.join(SRC, f));
+  f.endsWith('.ts') ? [...tsTargets(path.join(SRC, f)), ...targets(path.join(SRC, f))] : targets(path.join(SRC, f));
 /** What the build of a source file loads, in order, without the helper file of rolldown (named as a twin, main/…). */
 const builtTargets = (f: string): string[] =>
   targets(path.join(OUT, builtName(f))).filter((t) => t !== `main/${RUNTIME}`);
