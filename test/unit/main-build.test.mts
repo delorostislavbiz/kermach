@@ -170,6 +170,8 @@ describe("main's build in dist/main/", { timeout: 120000 }, () => {
       .filter((s) => s.endsWith('.ts'))
       .map(builtName)) {
       const text = code(path.join(OUT, f));
+      // A file that requires the bundle and gives it no binding (destructuring, say) would pass unseen.
+      if (/effect-main\.cjs["']\)/.test(text) && ![...text.matchAll(binding)].length) bare.push(`${f}: no binding`);
       for (const b of text.matchAll(binding)) {
         const esc = b[1].replace(/\$/g, '\\$');
         for (const m of text.matchAll(new RegExp(`\\b${esc}\\b(\\.[\\w$]+)?(\\.[\\w$]+)?`, 'g'))) {
