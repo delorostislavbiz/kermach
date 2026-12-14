@@ -12,13 +12,16 @@
 // The channels of the group terminals (contract/ipc/terminals.ts) go through main's IPC adapter (Migration 04 S6).
 //
 // Migration 04 S8 split this module by concern. It stays the facade with the same exports for the .js modules that require it:
-// - terminals/launch-spec.ts: the command line of a tab from its kind, settings, permission mode, MCP servers and plugins;
+// - terminals/launch-spec.ts: the command line of a tab from its kind, settings, permission mode, MCP servers and plugins,
+//   pure: the machine comes in through its ports, and terminals/launch-live.ts gives the live ones;
+// - terminals/mcp-files.ts: who holds each MCP servers file, and its deletion;
 // - terminals/service.ts: open, restore (revive), read and write a tab, the plugin and automation openings;
 // - terminals/agent-task.ts: a task typed into an agent tab, and the screen checks around it;
 // - terminals/dispatch.ts: a window connected to a terminal, the first-list deadline, the state subscriptions;
 // - terminals/tab-view.ts: what a window receives about a tab; terminals/conversations.ts: where the conversations are;
 // - terminals/codex-install.ts: how Codex is started and which flags it knows; terminals/state.ts: the shared state;
-// - ipc/terminals.ts: register, that is the daemon link, the daemon events to the windows and the IPC channels of the group terminals;
+// - terminals/handlers.ts: the daemon link, the daemon events to the windows and the logic of the channels of the group terminals;
+// - ipc/terminals.ts: register, the wire of those channels (the sender check, the project, one handler call);
 // - tabs.ts: the tab store (tabs\<project number>.json).
 // The tab's kind, name, colour and icon are shared with the notification (sound.js, t645).
 import { KINDS } from './tab-look.ts';
