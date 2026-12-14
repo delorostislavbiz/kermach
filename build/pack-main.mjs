@@ -5,6 +5,7 @@
 // fs, and --automation would load the whole app). The spike's evidence: docs/s4-build.md.
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MAIN = path.join(ROOT, 'main');
@@ -33,12 +34,45 @@ const inMain = (abs) => abs.startsWith(MAIN + path.sep);
 const asBuilt = (id) => id.replace(/\.ts$/, '.js');
 
 /**
+ * The extension that Node's resolution would find for an extensionless relative require, written out in the build, or
+ * ''. Node looks for `x` first, then `x.js`, `x.json`, and a folder last; each miss is a stat of the disk at the start,
+ * and main makes some sixty such first requires before its first window (~10 ms in Electron 45 on Windows,
+ * docs/migration-04-measure.md, "The fix"). So `require('./x')` becomes `require('./x.js')` when main/x.js or
+ * main/x.ts (built to x.js) is the file it finds, and `../daemon/x` becomes `../../daemon/x.js` when daemon/x.js is.
+ * A file without an extension, a folder (its index) and anything else stay as written, and Node resolves them as before.
+ * @param {string} abs the absolute path of the require, from the source folder
+ */
+const extensionOf = (abs) => {
+  if (/\.(c?js|json|node|ts)$/.test(abs) || isFile(abs)) return '';
+  // daemon/platform.js and the other script builds are written by this same `vp pack` (build/pack-scripts.mjs), side
+  // by side with main: whether the file is on the disk yet is a race, so they are named by the list, not by a stat.
+  const built = SCRIPT_OUTS.has(path.relative(ROOT, `${abs}.js`).split(path.sep).join('/'));
+  if (built || isFile(`${abs}.js`) || (inMain(abs) && isFile(`${abs}.ts`))) return '.js';
+  if (isFile(`${abs}.json`)) return '.json';
+  return '';
+};
+/** The outputs of the script builds (main/paths.js SCRIPT_BUILDS), relative to the root: `daemon/platform.js`, … */
+const SCRIPT_OUTS = new Set(
+  /** @type {[string, string[]][]} */ (createRequire(import.meta.url)('../main/paths.js').SCRIPT_BUILDS).map(
+    (b) => b[0],
+  ),
+);
+/** @param {string} p */
+const isFile = (p) => {
+  try {
+    return fs.statSync(p).isFile();
+  } catch {
+    return false;
+  }
+};
+
+/**
  * Every relative require stays a require, in its place. A path inside main/ is kept as written: the output mirrors
  * main/. A path that leaves main/ is written from the OUTPUT file's folder, so `../daemon/x` in main/a.js becomes
  * `../../daemon/x` in dist/main/a.js. Rolldown's own `external: 'relative'` renders it from the source folder, so the
  * plugin writes the path itself. An import of a TypeScript module of main/ (`./x.ts`, as daemon/next writes them)
- * becomes the path of its build (`./x.js`); an extensionless require from a .js file (`require('./x')`) stays as it is
- * and finds `x.js` beside it in the output.
+ * becomes the path of its build (`./x.js`); an extensionless require from a .js file (`require('./x')`) gets the
+ * extension of the file Node would find (extensionOf): `./x.js`, which is `x.js` beside it in the output.
  * `effect` (and `effect/<module>`) imported by a TypeScript module becomes the path of dist/effect-main.cjs, the one
  * file of Effect for main (build/effect-main.ts says why).
  * @param {string} outDir absolute
@@ -62,8 +96,9 @@ export const keepRequires = (outDir) => {
         }
         if (!id.startsWith('.')) return null;
         const abs = path.resolve(path.dirname(importer), id);
-        if (inMain(abs)) return { id: asBuilt(id), external: true };
-        return { id: fromOutput(importer, abs), external: true };
+        const ext = extensionOf(abs);
+        if (inMain(abs)) return { id: asBuilt(id) + ext, external: true };
+        return { id: fromOutput(importer, abs) + ext, external: true };
       },
     },
   };
