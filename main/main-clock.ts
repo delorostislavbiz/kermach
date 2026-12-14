@@ -46,8 +46,23 @@ export const heldRunner = (): Runner => (held ??= ManagedRuntime.make(Layer.empt
 
 /** A timer on the runner's clock: f after ms; after cancel() f never runs (a cancel after it ran does nothing). */
 export const timer = (runner: Runner, ms: number, f: () => void): { cancel: () => void } => {
-  const fiber = runner.runFork(Effect.andThen(Effect.sleep(ms), Effect.sync(f)));
-  return { cancel: () => void runner.runFork(Fiber.interrupt(fiber)) };
+  // The flag, as clearTimeout: a cancel() that comes after the sleep ended but before the fiber resumed still wins.
+  let cancelled = false;
+  const fiber = runner.runFork(
+    Effect.andThen(
+      Effect.sleep(ms),
+      Effect.sync(() => {
+        if (!cancelled) f();
+      }),
+    ),
+  );
+  return {
+    cancel: () => {
+      if (cancelled) return;
+      cancelled = true;
+      void runner.runFork(Fiber.interrupt(fiber));
+    },
+  };
 };
 
 /** A wait of ms on the runner's clock. */

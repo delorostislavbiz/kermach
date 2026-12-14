@@ -4,7 +4,8 @@
 // - the idle end: with no requests for IDLE_MS the thread is ended (terminate, no children to kill);
 // - stop(): for good; the thread is asked to kill its children, and after STOP_MS without an answer it is ended
 //   (one line); the kill of what it left is held for the exit;
-// - settle(): the exit (will-quit, phase 1 of MainRuntime's close) waits for the held stops, at most SETTLE_MS.
+// - settle(): the exit (will-quit, beside MainRuntime's closePollers(), not in its scope) waits for the held stops,
+//   at most SETTLE_MS.
 // The timers sleep on Effect's clock (main/main-clock.ts). The live one keeps no process alive, as the unref'd
 // timers of 1.1.1 did (a plugin's bare-node process, `--automation`, must exit while a thread idles). The thread
 // itself, its messages and the kill of its children (watchKids) stay in main/exec-worker.js: that file is also the
