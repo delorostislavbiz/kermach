@@ -9,16 +9,12 @@
 // The link to the daemon and the reconnection after a break are main\daemon-link.ts.
 //
 // This file is the entry (docs/main-design.md §3.5): the order of start-up and the branches. The app itself is main/app.ts,
-// required only after the branches. Everything here is loaded with require() in its place, not with import: an import
-// would be hoisted above the wrappers of hang-watch, above the channel check and above the branches.
+// required only after the branches. The one import is the first module: the source maps and the wrappers over
+// synchronous calls (t1993) come before any other module. Everything else is loaded with require() in its place, not with
+// import: an import would be hoisted above the channel check and above the branches (test/unit/main-entry.test.mts).
+import './hang-watch-first.ts';
 
-// Main runs from dist/main/, built file by file from main/ (docs/main-design.md §3.7): the stacks main writes to main.log
-// name the lines of main/ through the source maps beside the built files.
-process.setSourceMapsEnabled(true);
 const { app, dialog } = require('electron') as typeof import('electron');
-// The wrappers over synchronous calls (t1993) come before the other modules: a module that took an fs or child_process function at load time would hold the original.
-// They get the journal in hang-watch.start; lines before that wait in a queue.
-(require('./hang-watch') as typeof import('./hang-watch.js')).wrapSync();
 // The modules of the start, in the order of 1.1.1; the app (main/app.ts) takes them from the cache.
 require('./sender');
 require('./ipc/adapter');

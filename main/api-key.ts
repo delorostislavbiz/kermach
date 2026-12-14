@@ -11,7 +11,7 @@ import os from 'os';
 import path from 'path';
 import { spawn, execFile } from 'child_process';
 /** t1811: the error text in the program's language; without the main process, Russian. */
-const tr = (k: string, ru: string, v?: any): string => {
+const tr = (k: string, ru: string, v?: any) => {
   try {
     return require('./i18n').t(k, ru, v);
   } catch {
