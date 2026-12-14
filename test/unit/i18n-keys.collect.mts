@@ -64,12 +64,17 @@ const lineAt = (s: string, i: number) => {
   return n;
 };
 const esc = (s: string) => s.replace(/[$]/g, '\\$');
-/** A parameter list without comments and defaults: the names. */
+/** A parameter list without comments, defaults and TypeScript types (`k: string`, `v?: any`): the names. */
 const params = (p: string) =>
   p
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .split(',')
-    .map((x) => x.replace(/=.*$/, '').trim());
+    .map((x) =>
+      x
+        .replace(/=.*$/, '')
+        .replace(/\??\s*:.*$/, '')
+        .trim(),
+    );
 
 interface Wrapper {
   name: string;
@@ -97,9 +102,10 @@ function wrappers(s: string): Wrapper[] {
     }
   };
   const defs = [
-    ...s.matchAll(/(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*\(([^)]*)\)\s*=>/g),
-    // main/telegram.js `function tr(key, ru, vars) { … }`
-    ...s.matchAll(/(?<![\w$.])function\s+([A-Za-z_$][\w$]*)\s*\(([^)]*)\)\s*\{/g),
+    // A TypeScript return type may stand between `)` and `=>` or `{` (main/plugin-bridge.ts `(k: string, …): string =>`).
+    ...s.matchAll(/(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*\(([^)]*)\)(?:\s*:\s*[^=;{\n]+?)?\s*=>/g),
+    // main/telegram.ts `function tr(key: string, ru: string, vars?: any): string { … }`
+    ...s.matchAll(/(?<![\w$.])function\s+([A-Za-z_$][\w$]*)\s*\(([^)]*)\)(?:\s*:\s*[^{;\n]+?)?\s*\{/g),
   ];
   for (let pass = 0; pass < 2; pass++) {
     const inner = out.slice();
@@ -164,12 +170,19 @@ export function collect(root: string): { uses: Use[]; dynamic: Dynamic[]; wrappe
     const dyn = (arg: string, i: number) => {
       const line = lineAt(s, i);
       const a = arg.trim();
-      // A wrapper passing its own key parameter on is not a key built at run time.
-      if (ws.some((w) => line >= w.line && line <= w.last && (a === w.param || a.includes(`\${${w.param}}`)))) return;
-      // The same for an inline arrow on the line: `tpl.list((k, ru) => say(k, ru))`.
+      // A wrapper passing its own key parameter on is not a key built at run time. Its own definition is not either:
+      // in TypeScript the wrapper's regex meets `tr(key: string, …` there.
+      const own = a.replace(/^([A-Za-z_$][\w$]*)\s*\??\s*:.*$/, '$1');
+      if (ws.some((w) => line >= w.line && line <= w.last && (own === w.param || a.includes(`\${${w.param}}`)))) return;
+      // The same for an inline arrow on the line: `tpl.list((k, ru) => say(k, ru))`, typed too: `(k: string, ru: string) =>`.
       if (/^[A-Za-z_$][\w$]*$/.test(a)) {
         const text = s.split('\n')[line - 1] || '';
-        if (new RegExp(String.raw`\(([^()]*[\s,(])?${esc(a)}\s*(?:,[^()]*)?\)\s*=>`).test(` ${text}`)) return;
+        if (
+          new RegExp(
+            String.raw`\(([^()]*[\s,(])?${esc(a)}\s*\??\s*(?::[^,()]*)?(?:,[^()]*)?\)(?:\s*:\s*[^=;{\n]+?)?\s*=>`,
+          ).test(` ${text}`)
+        )
+          return;
       }
       const id = `${line}|${a}`;
       if (dynSeen.has(id)) return;

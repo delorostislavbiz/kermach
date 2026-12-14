@@ -31,6 +31,9 @@
 //       and leave "answer" out for a send. Or [{ "id": "D-0xx", "session", "launch", "step", "relog": { "from", "to" } }]: a
 //       journal line of that step written in another form now (D-022: a page's long line is cut); one that replaces
 //       nothing is refused. A divergence is visible here, never made by editing a baseline.
+// And besides the comparison (S6): every call of a main-owned channel that the run recorded is decoded with the
+// contract's schemas (schemas.mts, as test/unit/contract-baselines.test.mts does for the baselines); a call that does
+// not fit, or a session with no answer checked, is red.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -273,6 +276,36 @@ function firstDifference(session, a, b) {
   return null;
 }
 
+const SCHEMAS = path.join(HERE, 'schemas.mts');
+/**
+ * The run's own calls of the main-owned channels against the contract's schemas (§7.6, schemas.mts): their kind,
+ * arguments and answers, unknown keys an error. The contract is TypeScript: schemas.mts runs in a node of its own,
+ * which strips the types (the warning that it parses contract/*.ts as ES modules is the only one turned off).
+ * @param {string} session @param {any[]} records
+ * @returns {{ tally: { records: number, payloads: number, answers: number } | null, failures: string[] }}
+ */
+function schemaCheck(session, records) {
+  const r = spawnSync(process.execPath, ['--disable-warning=MODULE_TYPELESS_PACKAGE_JSON', SCHEMAS, session], {
+    cwd: WORKTREE,
+    input: JSON.stringify(records),
+    encoding: 'utf8',
+    windowsHide: true,
+    maxBuffer: 256 * 1024 * 1024,
+  });
+  const out =
+    String(r.stdout || '')
+      .trim()
+      .split('\n')
+      .pop() || '';
+  if (r.error || r.status !== 0 || !out.startsWith('{')) {
+    const why = String(r.error || r.stderr || r.stdout || `exit ${r.status}`)
+      .trim()
+      .slice(0, 600);
+    return { tally: null, failures: [`the schema check did not run: ${why}`] };
+  }
+  return JSON.parse(out);
+}
+
 /** A transcript that proves nothing is a failure: every kind of record must be there. */
 function vacuous(m) {
   const need = ['step', 'ipc', 'daemon', 'files', 'log'];
@@ -365,13 +398,25 @@ async function main() {
       continue;
     }
     const d = firstDifference(name, baseline, mine);
+    // §7.6: every call of the run is decoded with the contract's schemas; one that does not fit is a defect of the
+    // contract. A session with no answer checked proves nothing about the schemas, so it is red too.
+    const sc = schemaCheck(name, records);
+    const schemaText = sc.tally
+      ? `schemas: ${sc.tally.payloads} payloads and ${sc.tally.answers} answers of ${sc.tally.records} calls fit the contract`
+      : 'schemas: not checked';
     if (d) {
       failed = true;
       log(`${name}: RED in ${secs} s (${counts})`);
       log(`  first difference: session ${d.session}, step ${d.step}, ${d.where}, channel ${d.channel}`);
       log(`  baseline: ${short(d.baseline)}`);
       log(`  now:      ${short(d.actual)}`);
-    } else log(`${name}: green in ${secs} s — ${mine.steps.length} steps (${counts})`);
+    } else if (sc.failures.length || !sc.tally || !sc.tally.answers) {
+      failed = true;
+      log(`${name}: RED in ${secs} s — calls that do not fit the contract's schemas (${counts})`);
+      if (sc.tally && !sc.tally.answers) log('  no answer of a main-owned channel was checked');
+      for (const f of sc.failures.slice(0, 5)) log(`  ${f}`);
+      if (sc.failures.length > 5) log(`  … ${sc.failures.length - 5} more`);
+    } else log(`${name}: green in ${secs} s — ${mine.steps.length} steps (${counts}); ${schemaText}`);
   }
   const g = leftoverGuard('after');
   try {

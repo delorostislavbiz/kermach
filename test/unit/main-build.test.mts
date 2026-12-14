@@ -30,8 +30,11 @@ const listFiles = (dir: string): string[] =>
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 /** The code files of main/: JavaScript and, from Migration 04 S7, TypeScript (not .d.ts). */
 const sources = (): string[] => listFiles(SRC).filter((f) => /\.(c?js|ts)$/.test(f) && !f.endsWith('.d.ts'));
-/** The name of a source file's build: a TypeScript module is built to its name with .js. */
-const builtName = (f: string): string => f.replace(/\.ts$/, '.js');
+/**
+ * The name of a source file's build: a TypeScript module is built to its name with .js, and the preload (TypeScript
+ * since S6) to preload.cjs, the name the windows load (build/pack-main.mjs).
+ */
+const builtName = (f: string): string => (f === 'preload.ts' ? 'preload.cjs' : f.replace(/\.ts$/, '.js'));
 /** The helper file of rolldown that the build of a TypeScript module requires (the interop of a default import). */
 const RUNTIME = '_virtual/_rolldown/runtime.js';
 /** The one file of Effect for main (build/effect-main.ts) and the names it gives. */
@@ -74,16 +77,18 @@ const targets = (file: string): string[] =>
       }
       return path.relative(ROOT, r).split(path.sep).join('/');
     } catch {
-      // A source .js that requires a TypeScript sibling without an extension (`require('./x')` of main/x.ts).
-      const ts = path.resolve(path.dirname(file), `${id}.ts`);
-      if (file.startsWith(SRC + path.sep) && fs.existsSync(ts))
-        return path.relative(ROOT, ts).split(path.sep).join('/');
+      // A source .js that requires a TypeScript sibling without an extension (`require('./x')` of main/x.ts), or a
+      // folder whose index is TypeScript (`require('./agent-limits')` of main/agent-limits/index.ts).
+      for (const ts of [`${id}.ts`, `${id}/index.ts`].map((n) => path.resolve(path.dirname(file), n))) {
+        if (file.startsWith(SRC + path.sep) && fs.existsSync(ts))
+          return path.relative(ROOT, ts).split(path.sep).join('/');
+      }
       return `UNRESOLVED ${id}`;
     }
   });
 /**
- * What a source file loads, in order: its requires, or for a TypeScript module its imports and then the requires in
- * its code (a lazy `require` inside a function stays in place in the build, below the hoisted imports; Migration 04 S8).
+ * What a source file loads, in order: its requires, or for a TypeScript module its imports (hoisted to the top of the
+ * build) and then the requires it makes where it needs them (Migration 04 S8: a lazy require stays in its place).
  */
 const sourceTargets = (f: string): string[] =>
   f.endsWith('.ts') ? [...tsTargets(path.join(SRC, f)), ...targets(path.join(SRC, f))] : targets(path.join(SRC, f));

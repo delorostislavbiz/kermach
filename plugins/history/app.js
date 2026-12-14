@@ -23,7 +23,7 @@ function register(c, sessions) {
   if (ctx) return;
   ctx = c;
   const hooks = {
-    send: (/** @type {string} */ event) => { if (event === 'changed' && to && !to.isDestroyed()) to.send('plugin:event', { id: 'history', event: 'changed' }); },
+    send: (/** @type {string} */ event) => { if (event === 'changed' && to && !to.isDestroyed()) require('../../dist/main/ipc/adapter').emit(to, 'plugin:event', { id: 'history', event: 'changed', payload: undefined }); },
     // The same fields as for a tab from terminals.js pick: live.tabsRunning reads the conversation number and the state.
     terminals: async () => {
       try {

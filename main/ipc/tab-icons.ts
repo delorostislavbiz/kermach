@@ -5,7 +5,7 @@
 import { BrowserWindow } from 'electron';
 // The tabIcons channels (group settings, contract/ipc/settings.ts) go through main's IPC adapter (Migration 04 S6).
 import { emit, part } from './adapter.ts';
-import sender from '../sender.js';
+import * as sender from '../sender.ts';
 import type { OwnIcon } from '../tab-look.ts';
 
 /** What the channels call in main/tab-look.ts. */

@@ -6,52 +6,71 @@
 // Reading the limits spends no quota and creates no conversations.
 'use strict';
 
-const fs = require('fs');
-const path = require('path');
-const { findProgram, notFound } = require('./find-program');
-const { snapshot, parseSnapshot } = require('./proc-table');
+import fs from 'node:fs';
+import path from 'node:path';
+import type { ChildProcess, ChildProcessWithoutNullStreams } from 'node:child_process';
+import { findProgram, notFound } from './find-program.ts';
+import { snapshot, parseSnapshot } from './proc-table.ts';
 
 // System programs are run by full path (t802): the program's PATH may be trimmed, as the daemon's is (TASKKILL in daemon/next/infra/ProcessTree.ts).
 // The process snapshot too: without it killOrphans and sweep got an empty list on a trimmed PATH and killed nothing.
 // Since Migration 04 S7 the spawn and the taskkill go through the Processes adapter (main/processes.ts; MainRuntime's in the app process),
 // loaded inside readOnce: the launch thread of exec-worker.js requires this file for snapshot and pickTree and never loads Effect.
 
-const FILE_NAME = 'codex-rate-limits.json';
+export const FILE_NAME = 'codex-rate-limits.json';
 /** A window is identified by its length in minutes, not by the name primary/secondary, as in Orca. The names are those of Claude's rate_limits. */
-const WINDOWS = { 300: 'five_hour', 10080: 'seven_day', 43200: 'month' };
+const WINDOWS: Record<number, keyof Limits> = { 300: 'five_hour', 10080: 'seven_day', 43200: 'month' };
 /** Variables that must not reach Codex (the decisions file, the section on environment variables in terminals). */
 const FOREIGN_ENV = /^(?!CLAUDE_CONFIG_DIR$)(CLAUDE|ANTHROPIC_|MCP_|ORCA_|ELECTRON_|CCD_)/i;
 /**
  * Replies that mean "not logged in". Without a login the app-server says "codex account authentication required to read rate limits",
  * with only an API key, "chatgpt authentication required…". The rest comes from Orca's shared\codex-auth-errors.js.
  */
-const AUTH_ERROR = /authentication required|not logged in|not signed in|sign in again|reauthenticate|could not be refreshed|refresh token|token data is not available/i;
+const AUTH_ERROR =
+  /authentication required|not logged in|not signed in|sign in again|reauthenticate|could not be refreshed|refresh token|token data is not available/i;
 /** Flags as in Orca, plus no update check. The app-server does not start MCP servers for this request (checked in t43). */
-const ARGS = ['-c', 'approval_policy=never', '-c', 'features.plugins=false', '-c', 'check_for_update_on_startup=false',
-  '-s', 'read-only', '-a', 'never', 'app-server'];
+const ARGS = [
+  '-c',
+  'approval_policy=never',
+  '-c',
+  'features.plugins=false',
+  '-c',
+  'check_for_update_on_startup=false',
+  '-s',
+  'read-only',
+  '-a',
+  'never',
+  'app-server',
+];
 
-/**
- * @typedef {{ used_percentage: number, resets_at: number | null }} Window  resets_at - Unix seconds, as for Claude
- * @typedef {{ five_hour?: Window, seven_day?: Window, month?: Window }} Limits
- * @typedef {'not_installed' | 'not_logged_in' | 'timeout' | 'bad_response' | 'stopped'} Reason
- * @typedef {{ ok: true, rate_limits: Limits, extra: Record<string, Limits & { name: string | null, model: string | null }>, plan_type: string | null }
- *   | { ok: false, reason: Reason, message: string }} ReadResult
- */
+/** resets_at - Unix seconds, as for Claude */
+export type Window = { used_percentage: number; resets_at: number | null };
+export type Limits = { five_hour?: Window; seven_day?: Window; month?: Window };
+export type Reason = 'not_installed' | 'not_logged_in' | 'timeout' | 'bad_response' | 'stopped';
+export type ReadResult =
+  | {
+      ok: true;
+      rate_limits: Limits;
+      extra: Record<string, Limits & { name: string | null; model: string | null }>;
+      plan_type: string | null;
+    }
+  | { ok: false; reason: Reason; message: string };
+/** A process of a snapshot (proc-table.js). */
+type Proc = { pid: number; ppid: number; pgid: number; started: number; cmd: string };
 
 /**
  * Where Codex lives: the same function as for the Codex tab (find-program.js, t71).
  * The environment is a parameter, so a probe can remove Codex from the search.
- * @param {NodeJS.ProcessEnv} env @returns {{ file: string, pre: string[] } | null}
  */
-const findCodex = (env) => findProgram('codex', env);
+export const findCodex = (env: NodeJS.ProcessEnv): { file: string; pre: string[] } | null => findProgram('codex', env);
 
-/** The windows of one limit from the app-server reply: { five_hour, seven_day }. @returns {Limits} */
-function windowsOf(limit) {
-  /** @type {Limits} */
-  const out = {};
+/** The windows of one limit from the app-server reply: { five_hour, seven_day }. */
+function windowsOf(limit: any): Limits {
+  const out: Limits = {};
   for (const w of [limit && limit.primary, limit && limit.secondary]) {
-    const key = w && WINDOWS[w.windowDurationMins];
-    if (key && typeof w.usedPercent === 'number') out[key] = { used_percentage: w.usedPercent, resets_at: w.resetsAt ?? null };
+    const key = (w && WINDOWS[w.windowDurationMins]) as keyof Limits | undefined;
+    if (key && typeof w.usedPercent === 'number')
+      out[key] = { used_percentage: w.usedPercent, resets_at: w.resetsAt ?? null };
   }
   return out;
 }
@@ -61,24 +80,34 @@ function windowsOf(limit) {
  * /T does not touch foreign processes here (t98): it is called only for our own live process, whose handle Node holds, so the pid cannot go to another process.
  * A foreign orphan with the same parent pid could only be older than our process, and taskkill /T does not touch those:
  * probe spikes\t71-find\taskkill-probe.txt, Windows 11 26300.
- * @param {import('child_process').ChildProcess} child our own live child (the adapter kills only while Node holds its handle)
- * @param {(m: string) => void} [log] a line for main.log if taskkill failed while the root is alive (a non-zero code can be legitimate, if the root exited by itself while taskkill ran)
+ * @param child our own live child (the adapter kills only while Node holds its handle)
+ * @param log a line for main.log if taskkill failed while the root is alive (a non-zero code can be legitimate, if the root exited by itself while taskkill ran)
  */
-function killTree(child, log = () => {}) {
-  const pid = /** @type {number} */ (child.pid);
+function killTree(child: ChildProcess, log: (m: string) => void = () => {}): Promise<void> {
+  const pid = child.pid as number;
   // macOS (t229): there is no taskkill, so the tree comes from a ps snapshot: members of the root's group (it is started detached) and its descendants; the shared server is left alone.
   if (process.platform !== 'win32') {
     return snapshot().then((all) => {
-      for (const p of pickTree(all, pid, 0, Date.now() + 1000 * 60 * 60 * 24)) { try { process.kill(p.pid, 'SIGKILL'); } catch {} }
-      try { process.kill(pid, 'SIGKILL'); } catch {}
+      for (const p of pickTree(all, pid, 0, Date.now() + 1000 * 60 * 60 * 24)) {
+        try {
+          process.kill(p.pid, 'SIGKILL');
+        } catch {}
+      }
+      try {
+        process.kill(pid, 'SIGKILL');
+      } catch {}
     });
   }
   // A timeout, as for taskkill in exec-worker.js: without it a hung taskkill would block stopping the polling and the program's exit (t480 b).
   // taskkill's text is in the console encoding and is not written to the journal: only the code.
-  return require('./processes').processes().killTree(child).then((/** @type {any} */ r) => {
-    const err = r && r.err;
-    if (err && child.exitCode === null && child.signalCode === null) log(`лимиты Codex: taskkill дерева ${pid} — ${err.killed ? 'не ответил за 10 с' : `код ${err.code}`}`);
-  });
+  return (require('./processes') as typeof import('./processes.ts'))
+    .processes()
+    .killTree(child)
+    .then((r: any) => {
+      const err = r && r.err;
+      if (err && child.exitCode === null && child.signalCode === null)
+        log(`лимиты Codex: taskkill дерева ${pid} — ${err.killed ? 'не ответил за 10 с' : `код ${err.code}`}`);
+    });
 }
 
 /** The shared Codex server: the person's own Codex uses it, so we never kill it, even if it ended up in our tree. */
@@ -92,25 +121,29 @@ const SHARED = /app-server\b.*--managed-daemon|pid-update-loop/i;
  * the real start lies in [started, started+999], so the lower bound is from rounded down to the second, not from - 50 ms.
  * The upper bound is to + 50 ms, as on Windows. A foreign process with the root's pid appears after the root exited, that is after to;
  * within one second of to it cannot be told apart, but on a Mac pids are handed out cyclically, so a repeat within seconds is impossible.
- * @param {{ pid: number, ppid: number, pgid: number, started: number, cmd: string }[]} all
- * @param {number} root @param {number} from @param {number} to @param {NodeJS.Platform} [platform]
  */
-function pickTree(all, root, from, to, platform = process.platform) {
-  const kids = new Map();
+export function pickTree(
+  all: Proc[],
+  root: number,
+  from: number,
+  to: number,
+  platform: NodeJS.Platform = process.platform,
+): Proc[] {
+  const kids = new Map<number, Proc[]>();
   for (const p of all) {
     if (!kids.has(p.ppid)) kids.set(p.ppid, []);
-    kids.get(p.ppid).push(p);
+    kids.get(p.ppid)!.push(p);
   }
   const win = platform === 'win32';
   const lo = win ? from - 50 : Math.floor(from / 1000) * 1000;
-  const inWindow = (/** @type {{ started: number }} */ p) => p.started >= lo && p.started <= to + 50;
+  const inWindow = (p: { started: number }) => p.started >= lo && p.started <= to + 50;
   const q = win
     ? (kids.get(root) || []).filter((p) => p.pid !== root && inWindow(p))
     : all.filter((p) => p.pid !== root && (p.pgid === root || p.ppid === root) && inWindow(p));
-  const out = [];
-  const seen = new Set();
+  const out: Proc[] = [];
+  const seen = new Set<number>();
   while (q.length) {
-    const p = q.shift();
+    const p = q.shift()!;
     if (seen.has(p.pid)) continue;
     seen.add(p.pid);
     out.push(p);
@@ -126,65 +159,103 @@ function pickTree(all, root, from, to, platform = process.platform) {
  * a child of the root was started between our spawn and the root's exit (later, it is a child of a foreign process that received the same pid);
  * a child of the others is no older than its parent. We never search by name. Descendants of a dead intermediate process cannot be reached, as they have no live link to the root.
  * We kill with process.kill by pid right after the snapshot: the window is milliseconds, the same tolerance as in the gate.
- * @param {number} root @param {number} from the time before spawn @param {number} to the root's exit time (or now)
- * @returns {Promise<number[]>} the killed pids
+ * @param from the time before spawn @param to the root's exit time (or now)
+ * @returns the killed pids
  */
-async function killOrphans(root, from, to) {
+async function killOrphans(root: number, from: number, to: number): Promise<number[]> {
   const out = pickTree(await snapshot(), root, from, to);
-  const killed = [];
+  const killed: number[] = [];
   for (const p of out) {
-    try { process.kill(p.pid, process.platform === 'win32' ? undefined : 'SIGKILL'); killed.push(p.pid); } catch { /* already exited */ }
+    try {
+      process.kill(p.pid, process.platform === 'win32' ? undefined : 'SIGKILL');
+      killed.push(p.pid);
+    } catch {
+      /* already exited */
+    }
   }
   return killed;
 }
 
 /**
  * Read the limits once. Throws no exceptions: any trouble gives { ok: false, reason, message }.
- * @param {{ dataDir: string, env?: NodeJS.ProcessEnv, cwd?: string, timeoutMs?: number, signal?: AbortSignal, log?: (m: string) => void }} o
- * @returns {Promise<ReadResult>}
  */
-function readOnce({ dataDir, env = process.env, cwd, timeoutMs = 30000, signal, log = () => {} }) {
+export function readOnce({
+  dataDir,
+  env = process.env,
+  cwd,
+  timeoutMs = 30000,
+  signal,
+  log = () => {},
+}: {
+  dataDir: string;
+  env?: NodeJS.ProcessEnv | undefined;
+  cwd?: string | undefined;
+  timeoutMs?: number | undefined;
+  signal?: AbortSignal | undefined;
+  log?: (m: string) => void;
+}): Promise<ReadResult> {
   const found = findCodex(env);
-  if (!found) return Promise.resolve({ ok: false, reason: 'not_installed', message: `Codex не найден: ${notFound(['codex'])}.` });
-  /** @type {NodeJS.ProcessEnv} */
-  const childEnv = {};
+  if (!found)
+    return Promise.resolve({ ok: false, reason: 'not_installed', message: `Codex не найден: ${notFound(['codex'])}.` });
+  const childEnv: NodeJS.ProcessEnv = {};
   for (const [k, v] of Object.entries(env)) if (!FOREIGN_ENV.test(k)) childEnv[k] = v;
   // An empty working folder of our own, as in Orca: it has no .codex, so Codex does not complain about an untrusted folder.
   const dir = cwd || path.join(dataDir, 'codex-limits');
-  try { fs.mkdirSync(dir, { recursive: true }); } catch {}
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+  } catch {}
 
   // The read's timers are on Effect's clock (main/limits-poll.ts, Migration 04 S7): MainRuntime's in the app process.
   // Loaded here, not at the top: the launch thread of exec-worker.js requires this file for snapshot and pickTree and
   // never loads Effect.
-  const timers = require('./limits-poll').readTimers();
-  const wait = (/** @type {number} */ ms) => new Promise((r) => { timers.timer(ms, () => r(undefined)); });
+  const timers = (require('./limits-poll') as typeof import('./limits-poll.ts')).readTimers();
+  const wait = (ms: number) =>
+    new Promise((r) => {
+      timers.timer(ms, () => r(undefined));
+    });
   return new Promise((resolve) => {
-    let child;
+    let child: ChildProcessWithoutNullStreams;
     // Time bounds for finding grandchildren that outlived the root (killOrphans).
     const spawnedAt = Date.now();
     let exitedAt = 0;
     try {
-      child = /** @type {import('child_process').ChildProcessWithoutNullStreams} */ (require('./processes').processes().spawn(found.file, [...found.pre, ...ARGS], { cwd: dir, env: childEnv, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32' }));
+      child = (require('./processes') as typeof import('./processes.ts'))
+        .processes()
+        .spawn(found.file, [...found.pre, ...ARGS], {
+          cwd: dir,
+          env: childEnv,
+          stdio: ['pipe', 'pipe', 'pipe'],
+          windowsHide: true,
+          detached: process.platform !== 'win32',
+        }) as ChildProcessWithoutNullStreams;
     } catch (e) {
-      resolve({ ok: false, reason: 'bad_response', message: `Codex не запустился: ${e.message}` });
+      resolve({ ok: false, reason: 'bad_response', message: `Codex не запустился: ${(e as any).message}` });
       return;
     }
     let done = false;
     let closed = false;
     let stdout = '';
     let stderr = '';
-    /** @type {{ cancel: () => void } | null} */
-    let timer = null;
-    const closedPromise = new Promise((r) => child.once('close', (code) => { closed = true; r(code); }));
-    child.once('exit', () => { exitedAt = Date.now(); });
+    let timer: { cancel: () => void } | null = null;
+    const closedPromise = new Promise((r) =>
+      child.once('close', (code) => {
+        closed = true;
+        r(code);
+      }),
+    );
+    child.once('exit', () => {
+      exitedAt = Date.now();
+    });
 
     /** Deliver the answer once, then close the process: end stdin, after 5 s kill the tree by PID. */
-    const finish = async (/** @type {ReadResult} */ result, kill = false) => {
+    const finish = async (result: ReadResult, kill = false) => {
       if (done) return;
       done = true;
       if (timer) timer.cancel();
       if (signal) signal.removeEventListener('abort', onAbort);
-      try { child.stdin.end(); } catch {}
+      try {
+        child.stdin.end();
+      } catch {}
       if (!kill) await Promise.race([closedPromise, wait(5000)]);
       // Only while the root is alive (t98): after 'exit' Node closes its handle and the pid may go to a foreign process,
       // while 'close' also waits for a grandchild that holds the output (spikes\t71-find\exit-vs-close.txt).
@@ -201,21 +272,47 @@ function readOnce({ dataDir, env = process.env, cwd, timeoutMs = 30000, signal, 
     };
     const onAbort = () => finish({ ok: false, reason: 'stopped', message: 'чтение прервано' }, true);
     if (signal) {
-      if (signal.aborted) { onAbort(); return; }
+      if (signal.aborted) {
+        onAbort();
+        return;
+      }
       signal.addEventListener('abort', onAbort, { once: true });
     }
-    timer = timers.timer(timeoutMs, () => finish({ ok: false, reason: 'timeout', message: `Codex не ответил за ${Math.round(timeoutMs / 1000)} с` }, true));
-    const tail = () => stderr.replace(/\x1b\[[0-9;]*m/g, '').trim().split(/\r?\n/).slice(-3).join(' | ').slice(0, 500);
-    const send = (obj) => { try { child.stdin.write(JSON.stringify(obj) + '\n'); } catch {} };
+    timer = timers.timer(timeoutMs, () =>
+      finish({ ok: false, reason: 'timeout', message: `Codex не ответил за ${Math.round(timeoutMs / 1000)} с` }, true),
+    );
+    const tail = () =>
+      stderr
+        .replace(/\x1b\[[0-9;]*m/g, '')
+        .trim()
+        .split(/\r?\n/)
+        .slice(-3)
+        .join(' | ')
+        .slice(0, 500);
+    const send = (obj: unknown) => {
+      try {
+        child.stdin.write(JSON.stringify(obj) + '\n');
+      } catch {}
+    };
 
-    child.on('error', (e) => finish({ ok: false, reason: 'bad_response', message: `Codex не запустился: ${e.message}` }, true));
+    child.on('error', (e) =>
+      finish({ ok: false, reason: 'bad_response', message: `Codex не запустился: ${e.message}` }, true),
+    );
     child.stdin.on('error', () => {});
-    child.stderr.on('data', (d) => { stderr = (stderr + d).slice(-20000); });
+    child.stderr.on('data', (d) => {
+      stderr = (stderr + d).slice(-20000);
+    });
     closedPromise.then((code) => {
       const text = tail();
-      finish(AUTH_ERROR.test(text)
-        ? { ok: false, reason: 'not_logged_in', message: text }
-        : { ok: false, reason: 'bad_response', message: `Codex закрылся раньше ответа (код ${code})${text ? `: ${text}` : ''}` });
+      finish(
+        AUTH_ERROR.test(text)
+          ? { ok: false, reason: 'not_logged_in', message: text }
+          : {
+              ok: false,
+              reason: 'bad_response',
+              message: `Codex закрылся раньше ответа (код ${code})${text ? `: ${text}` : ''}`,
+            },
+      );
     });
     child.stdout.on('data', (d) => {
       stdout += d;
@@ -224,11 +321,22 @@ function readOnce({ dataDir, env = process.env, cwd, timeoutMs = 30000, signal, 
         const line = stdout.slice(0, i).trim();
         stdout = stdout.slice(i + 1);
         let m;
-        try { m = JSON.parse(line); } catch { continue; }
+        try {
+          m = JSON.parse(line);
+        } catch {
+          continue;
+        }
         // Notifications (configWarning, account/updated…) come without an id, so we skip them.
         if (!m || m.id == null) continue;
         if (m.id === 1) {
-          if (m.error) { finish({ ok: false, reason: 'bad_response', message: `initialize: ${m.error.message || JSON.stringify(m.error)}` }); return; }
+          if (m.error) {
+            finish({
+              ok: false,
+              reason: 'bad_response',
+              message: `initialize: ${m.error.message || JSON.stringify(m.error)}`,
+            });
+            return;
+          }
           send({ jsonrpc: '2.0', method: 'initialized', params: {} });
           send({ jsonrpc: '2.0', id: 2, method: 'account/rateLimits/read', params: {} });
         } else if (m.id === 2) {
@@ -240,10 +348,17 @@ function readOnce({ dataDir, env = process.env, cwd, timeoutMs = 30000, signal, 
           const r = m.result || {};
           const main = r.rateLimits || {};
           const rate = windowsOf(main);
-          if (!rate.five_hour && !rate.seven_day && !rate.month) { finish({ ok: false, reason: 'bad_response', message: `в ответе нет окон 5 часов, недели и 30 дней: ${JSON.stringify(r).slice(0, 300)}` }); return; }
+          if (!rate.five_hour && !rate.seven_day && !rate.month) {
+            finish({
+              ok: false,
+              reason: 'bad_response',
+              message: `в ответе нет окон 5 часов, недели и 30 дней: ${JSON.stringify(r).slice(0, 300)}`,
+            });
+            return;
+          }
           // Other limits (for example Luna Reserve, base_model_inference): whether to show them is decided by t54; we put them into the file.
-          const extra = {};
-          for (const [id, lim] of Object.entries(r.rateLimitsByLimitId || {})) {
+          const extra: Record<string, Limits & { name: string | null; model: string | null }> = {};
+          for (const [id, lim] of Object.entries<any>(r.rateLimitsByLimitId || {})) {
             if (id === main.limitId || !lim) continue;
             extra[id] = { name: lim.limitName ?? null, model: lim.normalModelSlug ?? null, ...windowsOf(lim) };
           }
@@ -252,7 +367,12 @@ function readOnce({ dataDir, env = process.env, cwd, timeoutMs = 30000, signal, 
         }
       }
     });
-    send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { clientInfo: { name: 'kermach', version: require('../package.json').version } } });
+    send({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: { clientInfo: { name: 'kermach', version: require('../package.json').version } },
+    });
   });
 }
 
@@ -260,18 +380,36 @@ function readOnce({ dataDir, env = process.env, cwd, timeoutMs = 30000, signal, 
  * Write the result into <dataDir>\codex-rate-limits.json. On an error the earlier numbers and their time are kept.
  * The shape is as in the Claude limits file ({ ts, rate_limits }) plus the state: the "Limits" row reads both the same way.
  * The write goes through a temporary file and a rename, so a reader never sees half a file.
- * @param {string} dataDir @param {ReadResult} result @param {number} [now]
  */
-function save(dataDir, result, now = Date.now()) {
+export function save(dataDir: string, result: ReadResult, now: number = Date.now()) {
   const file = path.join(dataDir, FILE_NAME);
-  let old = null;
-  try { old = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
+  let old: any = null;
+  try {
+    old = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {}
   const data = result.ok
-    ? { source: 'codex', status: 'ok', reason: null, message: null, checked_ts: now, ts: now,
-      rate_limits: result.rate_limits, extra: result.extra, plan_type: result.plan_type }
-    : { source: 'codex', status: 'no_data', reason: result.reason, message: result.message, checked_ts: now,
-      ts: (old && old.ts) || null, rate_limits: (old && old.rate_limits) || null,
-      extra: (old && old.extra) || {}, plan_type: (old && old.plan_type) || null };
+    ? {
+        source: 'codex',
+        status: 'ok',
+        reason: null,
+        message: null,
+        checked_ts: now,
+        ts: now,
+        rate_limits: result.rate_limits,
+        extra: result.extra,
+        plan_type: result.plan_type,
+      }
+    : {
+        source: 'codex',
+        status: 'no_data',
+        reason: result.reason,
+        message: result.message,
+        checked_ts: now,
+        ts: (old && old.ts) || null,
+        rate_limits: (old && old.rate_limits) || null,
+        extra: (old && old.extra) || {},
+        plan_type: (old && old.plan_type) || null,
+      };
   fs.mkdirSync(dataDir, { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(data, null, 2));
@@ -282,25 +420,43 @@ function save(dataDir, result, now = Date.now()) {
 /**
  * Polling: at once, then every intervalMs. Reads never overlap: while one runs, the next tick is skipped.
  * The journal gets only a change of state, not every read.
- * @param {{ dataDir: string, log?: (m: string) => void, intervalMs?: number, env?: NodeJS.ProcessEnv, cwd?: string, timeoutMs?: number }} o
- * @returns {{ stop: () => Promise<void>, readNow: () => Promise<ReadResult | null> }}
  */
-function start({ dataDir, log = () => {}, intervalMs = 5 * 60 * 1000, env, cwd, timeoutMs }) {
-  let lastState = null;
+export function start({
+  dataDir,
+  log = () => {},
+  intervalMs = 5 * 60 * 1000,
+  env,
+  cwd,
+  timeoutMs,
+}: {
+  dataDir: string;
+  log?: (m: string) => void;
+  intervalMs?: number;
+  env?: NodeJS.ProcessEnv;
+  cwd?: string;
+  timeoutMs?: number;
+}): { stop: () => Promise<void>; readNow: () => Promise<ReadResult | null> } {
+  let lastState: string | null = null;
   // The loop (at once, then every intervalMs, no overlap, the stop) is main/limits-poll.ts on Effect's clock since
   // Migration 04 S7: MainRuntime's in the app process.
-  return require('./limits-poll').pollTicks().loop({
+  return (require('./limits-poll') as typeof import('./limits-poll.ts')).pollTicks().loop({
     intervalMs,
-    read: (signal) => readOnce({ dataDir, env, cwd, timeoutMs, signal, log }).then((r) => {
-      if (r.ok || r.reason !== 'stopped') {
-        try { save(dataDir, r); } catch (e) { log(`лимиты Codex: файл не записан: ${e.message}`); }
-        const state = r.ok ? 'ok' : r.reason;
-        if (state !== lastState) log(r.ok ? 'лимиты Codex: прочитаны' : `лимиты Codex: нет данных (${r.reason}): ${r.message}`);
-        lastState = state;
-      }
-      return r;
-    }),
+    read: (signal: AbortSignal) =>
+      readOnce({ dataDir, env, cwd, timeoutMs, signal, log }).then((r) => {
+        if (r.ok || r.reason !== 'stopped') {
+          try {
+            save(dataDir, r);
+          } catch (e) {
+            log(`лимиты Codex: файл не записан: ${(e as any).message}`);
+          }
+          const state = r.ok ? 'ok' : r.reason;
+          if (state !== lastState)
+            log(r.ok ? 'лимиты Codex: прочитаны' : `лимиты Codex: нет данных (${r.reason}): ${r.message}`);
+          lastState = state;
+        }
+        return r;
+      }),
   });
 }
 
-module.exports = { FILE_NAME, findCodex, readOnce, save, start, parseSnapshot, pickTree, snapshot };
+export { parseSnapshot, snapshot };

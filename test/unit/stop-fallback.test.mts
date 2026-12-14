@@ -86,7 +86,8 @@ describe('readTail', () => {
 
 describe('stopAll with no client of the daemon', () => {
   const load = Module.createRequire(import.meta.url);
-  const STOP_ALL = load.resolve('../../main/stop-all.js');
+  // The build: main/stop-all.ts requires its neighbours by their built names (Migration 04 S8).
+  const STOP_ALL = load.resolve('../../dist/main/stop-all.js');
   const original = (Module as any)._load;
   let lines: string[];
   let killed: number[];
@@ -98,10 +99,10 @@ describe('stopAll with no client of the daemon', () => {
   let asked: string[];
   let answer: number;
 
-  /** stop-all.js loaded fresh with its edges replaced. */
+  /** stop-all.js loaded fresh with its edges replaced (Electron is its adapter, adapters/electron/stop-all-ui.ts). */
   function loadStopAll() {
     const stubs: Record<string, unknown> = {
-      electron: {
+      './adapters/electron/stop-all-ui.js': {
         app: { quit: () => quit++ },
         dialog: {
           showMessageBox: async (_w: unknown, opts: { message: string; detail: string }) => {
@@ -111,20 +112,20 @@ describe('stopAll with no client of the daemon', () => {
         },
         BrowserWindow: { getFocusedWindow: () => ({ isDestroyed: () => false }), getAllWindows: () => [] },
       },
-      '../daemon/client': {
+      '../../daemon/client.js': {
         // A daemon that refuses this window's key: the hello never gives a client.
         connect: () => Promise.reject(Object.assign(new Error('демон отказал: ключ'), { code: 'key' })),
         daemonEntry: () => ENTRY,
       },
-      '../daemon/protocol': { DATA_DIR: DATA },
-      './proc-table': {
+      '../../daemon/protocol.js': { DATA_DIR: DATA },
+      './proc-table.js': {
         snapshot: async () => {
           snaps++;
           return snapResult;
         },
       },
-      './i18n': { t: (_k: string, def: string) => def },
-      './stop-fallback': fallback,
+      './i18n.js': { t: (_k: string, def: string) => def },
+      './stop-fallback.js': fallback,
     };
     (Module as any)._load = function (req: string, parent: any, isMain: boolean) {
       if (parent && parent.filename === STOP_ALL && req in stubs) return stubs[req];

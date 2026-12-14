@@ -82,7 +82,7 @@ describe('hang watch (main/hang-watcher.ts)', () => {
       SHORT_EVERY_MS: 60000,
       LIMIT_MS: 2000,
     });
-    const plain = createRequire(import.meta.url)('../../main/hang-watch.js');
+    const plain = createRequire(import.meta.url)('../../dist/main/hang-watch.js');
     expect({ TICK_MS: plain.TICK_MS, SHORT_MS: plain.SHORT_MS, LIMIT_MS: plain.LIMIT_MS }).toEqual({
       TICK_MS,
       SHORT_MS,

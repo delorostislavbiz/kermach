@@ -9,8 +9,26 @@ import { Num, Session } from '../shapes.ts';
 
 const Sid = Schema.Struct({ sid: Schema.String });
 const Ok = Schema.Struct({ ok: Schema.Boolean });
-/** A success left untyped: the daemon makes it (codexHook:*). The baselines hold only its refusal. */
-const Untyped = Schema.Unknown;
+/**
+ * The daemon's check of the Codex hook (t797), passed on as the daemon sent it (`r.check`, main/codex-hook.ts). Its
+ * shape is the daemon's code, the same in both daemons: `CodexHookCheck` of daemon/next/infra/HookFiles.ts (made there
+ * and in daemon/next/core/line.ts, «у демона нет хука Codex») and of the legacy daemon
+ * (test/fixtures/legacy-daemon/daemon/daemon.js, its typedef CodexHookCheck). The daemon's reply schema has it as an
+ * open bag (daemon/next/core/protocol.ts ReplyOk.codexHook), so this is the one place it is written down. One soft
+ * spot: a check read back from the daemon's saved file (HookFiles.ts, CODEX_HOOK_FILE) is checked only for its `args`;
+ * that file is written by the same code. The baselines hold none (no Codex where they were recorded).
+ */
+const CodexHookCheck = Schema.Struct({
+  // The -c flags the tabs get; [] when the hook is off.
+  args: Schema.Array(Schema.String),
+  state: Schema.Literals(['ok', 'fixed', 'off']),
+  // Codex's version, '' when it did not answer.
+  version: Schema.String,
+  // Why it is off or was fixed ('' when ok).
+  why: Schema.String,
+  // When it was checked, Date.now().
+  at: Num,
+});
 const tab = { access: 'project' } as const;
 
 export const terminals = RpcGroup.make(
@@ -80,9 +98,10 @@ export const terminals = RpcGroup.make(
     tab,
   ),
   // null until the daemon's hook check has run (main/terminals.js:2459).
-  // codexHook:status and :recheck answer the daemon's check of the Codex hook as it sent it (`r.check`, daemon/).
-  invoke0('codexHook:status', Schema.Union([Schema.Null, Untyped, ErrorAnswer])),
-  invoke0('codexHook:recheck', orError(Untyped)),
+  invoke0('codexHook:status', Schema.Union([Schema.Null, CodexHookCheck, ErrorAnswer])),
+  // The check again from Settings: the new check; null when the daemon sent none and none was made before (the line
+  // «хук Codex проверен снова из «Настроек»: итога нет», main/terminals.js); `{ error }` when it cannot be checked.
+  invoke0('codexHook:recheck', Schema.Union([Schema.Null, CodexHookCheck, ErrorAnswer])),
   invoke0(
     'agents:list',
     orError(

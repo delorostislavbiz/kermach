@@ -40,8 +40,9 @@ describe('contract/plugin.ts against the code (docs/main-design.md §8.6)', () =
         path.join(data, 'settings.json'),
         JSON.stringify({ lang: 'ru', plugins: { probe: true }, pluginMain: { probe: true } }),
       );
-      require('../../main/settings.js').load(data);
-      const bridge = require('../../main/plugin-bridge.js');
+      // The build: main's sources require TypeScript siblings that only the build resolves (Migration 04 S8).
+      require('../../dist/main/settings.js').load(data);
+      const bridge = require('../../dist/main/plugin-bridge.js');
       const log: string[] = [];
       const keys = await bridge.callOutside(
         'probe',
@@ -103,7 +104,7 @@ describe('contract/plugin.ts against the code (docs/main-design.md §8.6)', () =
   });
 
   it('PluginJson: the fields main reads from plugin.json', () => {
-    const plugins = read('main/plugins.js');
+    const plugins = read('main/plugins.ts');
     const fields = tags(plugins.slice(plugins.indexOf('function full(')), /\bj\.(\w+)/g);
     // lang is read by main/i18n.js langs(conf), which plugins.js calls with the whole object.
     expect(/conf && conf\.lang\b/.test(read('main/i18n.js'))).toBe(true);

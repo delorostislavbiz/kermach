@@ -23,7 +23,7 @@ import { codexDirect, codexHookArgs } from '../terminals/codex-install.ts';
 import { showFromPlugin, hideFromPlugin } from '../terminals/agent-task.ts';
 import * as tabs from '../tabs.ts';
 import { kindOf, lookOf } from '../tab-look.ts';
-import sender from '../sender.js';
+import * as sender from '../sender.ts';
 import * as projects from '../projects.js';
 import * as projectWindow from '../project-window.js';
 import * as i18n from '../i18n.js';

@@ -3,7 +3,7 @@
 // adapter (docs/main-design.md §2.1): the sender check, the project from the sender's window, one call into
 // main/agents.ts. Moved out of agents.js in Migration 04 S8, line for line.
 import { part } from './adapter.ts';
-import sender from '../sender.js';
+import * as sender from '../sender.ts';
 
 /** What the channels call in main/agents.ts. */
 export interface AgentsApp {
