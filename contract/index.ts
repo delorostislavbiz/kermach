@@ -1,6 +1,6 @@
 // The contract of the main-owned channels (docs/main-design.md §1): six RpcGroups, the events and the raw data plane.
-// Not wired into main or the preload yet (S6, after S5); proved against the recorded answers of 1.1.1 by
-// test/unit/contract-baselines.test.mts.
+// Main serves it through main/ipc/adapter.ts (S6, #73), and the preload is typed from it (contract/bridge.ts, #74);
+// proved against the recorded answers of 1.1.1 by test/unit/contract-baselines.test.mts and by the replay.
 import { Context, Schema } from 'effect';
 import type { Rpc } from 'effect/rpc';
 import { Args, type ArgsForm, IpcKind, type Kind } from './annotations.ts';
