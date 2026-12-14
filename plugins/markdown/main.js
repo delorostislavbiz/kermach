@@ -269,7 +269,7 @@ function register(c, projOf) {
     /** @type {(cur: fs.Stats, prev: fs.Stats) => void} */
     const fn = (cur, prev) => {
       if (cur.mtimeMs === prev.mtimeMs && cur.size === prev.size) return;
-      if (!wc.isDestroyed()) wc.send('plugin:event', { id: 'markdown', event: 'changed', payload: file });
+      if (!wc.isDestroyed()) require('../../dist/main/ipc/adapter').emit(wc, 'plugin:event', { id: 'markdown', event: 'changed', payload: file });
     };
     watching.set(key, fn);
     fs.watchFile(path.resolve(file), { interval: 500, persistent: false }, fn);
