@@ -190,3 +190,74 @@ Electron's uncaught handler. The wording is my choice.
 - A callback that throws inside a timer of `main-clock.ts` ends its fiber without a word; in 1.1.1 the same throw from a
   `setTimeout` reached Electron's uncaught handler. Read, not tested: none of today's callbacks throws (each catches its
   own errors or calls nothing that throws).
+
+# S7, the rest — 14.12.2026 (branch `m04/s7-rest`)
+
+The launch threads, the busy-folder retry, the Telegram poll loop, the updater and the limits polls are services of
+MainRuntime. Their facades keep their exports, answers and journal lines; their callers (plugins, `projects-window.js`,
+`settings.js`, the CLI, `--automation`) are not changed.
+
+## How a facade finds MainRuntime
+
+`main/main-clock.ts` has one cell, the host. `main.js` puts MainRuntime there (`useHost`) right after making it. A facade
+asks for its service at each call (`serviceOf(tag, layer, kind)`):
+
+- there is a host and its layer has the service — MainRuntime's service;
+- no host (the CLI, `--automation`, the update smoke, a probe or a test that requires one module) — the same layer, built
+  once per process on the module runner of `kind`: `live` (unref'd timers) or `held` (timers that keep a bare-node
+  process), as part 3 chose them per module.
+
+Why a cell and not a parameter: the callers are plain JavaScript in other folders (plugins, the CLI), and plugins load
+`dist/main/<module>.js` by path, the same module instance as main's own require. A parameter would change every caller;
+the cell changes one line of `main.js`. The code of a service is the same on both hosts; only the runner differs.
+
+MainRuntime gets a `Fibers` runner, its own `runFork`. ManagedRuntime of Effect 4.2.1 keeps the fibers it forks and
+interrupts them at `dispose()` (`ManagedRuntime.ts`, `disposeEffect`), so the facades' timers end with the second phase
+of the close, like the hang watch. After `dispose()` a fiber is interrupted at once (the runtime itself would let it die
+with «ManagedRuntime disposed»). `test/main-domain/host.test.mts`.
+
+## What became a service
+
+| Service (file) | Layer needs | What runs on it | Module runner without a host |
+|---|---|---|---|
+| `ExecWorkers` (`exec-worker-life.ts`) | Fibers | the idle end (60 s), the 3 s stop, the 8 s settle | live |
+| `Worktrees` (`worktree-retry.ts`) | Fibers | the EBUSY/EPERM retry, 10 × 300 ms | held |
+| `TelegramPoll` (`telegram-poll.ts`) | Fibers | the poll loop's timer | live |
+| `Updater` (`update-net.ts`) | ElectronNet, Fibers | the release list request with `API_WAIT`, the download with its `STALL_WAIT` | held |
+| `LimitsPolls` (`limits-poll.ts`) | Fibers | the loop of `codex-limits.js` and `agent-limits/index.js` `start()`; a read's limit and close waits | live (the ticks), held (a read's timers) |
+
+- **ElectronNet** (decision 11) is a wrapper of `net.request`. No `.ts` of main imports `electron`, so `update.js` gives
+  `net.request` as the layer (`netLayer`). `main-clock.ts readyServiceOf` asks the host for the service built after
+  ready (`MainRuntime.readyService`: `afterReady` once per service, on the same memo map). Before ready, or without
+  MainRuntime, the same layers run on the held module runner. The release list's failure is a tagged `NetFailed` that
+  carries 1.1.1's message, so the line «обновление: запрос не прошёл: …» is the same.
+- **The limits polls.** The loop and the read's timers moved; `start()` returns the same `{ readNow, stop }`. The service
+  is required inside `readOnce` and `start`, not at the top of `codex-limits.js`: the launch thread of `exec-worker.js`
+  requires that file for `snapshot` and `pickTree` and must not load Effect.
+
+## Kept as it was, and why
+
+- **`settle()` of the launch threads stays a plain wait of will-quit** beside `closePollers()`; only its 8 s bound runs on
+  MainRuntime. In the pollers' scope it would be closed before `plugins/automations/app.stop()` holds its stop (today's
+  order), or the order would change; and `closePollers()` gives a promise whenever something was forked, while main.js
+  waits only for a started poll (a wait more makes a second «will-quit» line).
+- **The Telegram loop is not in the pollers' scope** but on `Fibers`, which lives to `dispose()`, as 1.1.1's timer lived to
+  the process's end: a kick during the waits of will-quit still polls.
+- The updater's state (the last check, the downloaded file, `busy`, the part file's rename or removal and their lines)
+  stays in `update.js`; the `ipcMain` registrations are not touched (S6).
+
+## Proof
+
+`D:\AI-PROJECTS\Kermach\s7-rest-proof\`: per commit `1-exec`, `2-worktree`, `3-telegram`, `4-updater`, `5-limits`
+(pack, typecheck, check, unit). main's type ceiling 260 → 259 → 252. `update-live.txt`: Electron's real `net` through the
+service with local servers only, with and without MainRuntime — a silent API ends with `net` after 20 s, a download
+with its sum, a stalled download ends with `net` after 60 s. `final\`: the build, the transcripts, both smokes with the
+update channel, APP_PORTED on both daemons, the live probes of part 3 again.
+
+## Not done in S7
+
+- `Processes` and `Http` adapters (§4.2): the spawn and taskkill of the limits polls and worktree's git stay plain
+  `child_process`; Telegram's pass and API wait (`https.request` with its `timeout`) and the agent-limit providers' own
+  HTTP timers stay plain.
+- The plugin lifecycles and `plugin-bridge.js` (S5).
+- A callback that throws inside a timer of `main-clock.ts` ends its fiber without a word (part 3, unchanged).
