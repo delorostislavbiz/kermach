@@ -11,14 +11,7 @@ const ADAPTER = 'main/ipc/adapter.ts';
  * The files that still register on ipcMain themselves while S6 moves main group by group onto the adapter. Each group's
  * commit takes its files off; the list ends empty.
  */
-const NOT_MOVED_YET = [
-  'main/legacy-storage.js',
-  'main/main.js',
-  'main/plugin-windows.js',
-  'main/project-window.js',
-  'main/update.js',
-  'main/window-buttons.js',
-];
+const NOT_MOVED_YET = ['main/main.js', 'main/update.js'];
 const LISTEN = /\bipcMain\s*\.\s*(handle|handleOnce|on|once|addListener)\s*\(/;
 
 const files = (dir: string): string[] =>

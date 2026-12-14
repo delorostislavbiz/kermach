@@ -19,6 +19,7 @@ require('./hang-watch').wrapSync();
 const sender = require('./sender');
 const ipc = require('./ipc/adapter');
 const serveProjects = ipc.part('projects');
+const serveWindows = ipc.part('windows');
 const appScheme = require('./app-scheme');
 const fs = require('fs');
 const path = require('path');
@@ -262,7 +263,7 @@ function start(asked) {
   dashboardWindow.register(ctx);
   rail(ctx);
   // The Projects section in the project window header (t2108): bring the Projects window forward or open it.
-  ipcMain.handle('projects:window', (e) => {
+  serveWindows('projects:window', (e) => {
     if (!sender.allowed(e, 'projects:window')) return sender.refused();
     projectsWindow.open(ctx);
     return { ok: true };

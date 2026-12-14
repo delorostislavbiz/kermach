@@ -5,9 +5,10 @@
 // so from the second opening the icon is there at once and not after the page loads.
 // The window's place and size are handled by window-state.js.
 // Site tabs (the bundled Browser plugin, plugins\browser\) use the webview tag; its protection is set by plugins\browser\main.js.
-const { BrowserWindow, ipcMain, nativeImage } = require('electron');
+const { BrowserWindow, nativeImage } = require('electron');
 // The channels of the groups projects and windows (contract/ipc/) go through main's IPC adapter (Migration 04 S6).
 const serveProjects = require('./ipc/adapter').part('projects');
+const serveWindows = require('./ipc/adapter').part('windows');
 const sender = require('./sender');
 const appScheme = require('./app-scheme');
 const legacyStorage = require('./legacy-storage');
@@ -66,7 +67,7 @@ function register(c) {
     const p = byContents.get(e.sender.id);
     return p ? { id: p.id, name: p.name, path: p.path, color: p.color, icon: p.icon, image: p.image } : null;
   });
-  ipcMain.on('win:icon', (e, dataUrl) => {
+  serveWindows('win:icon', (e, dataUrl) => {
     if (!sender.allowed(e, 'win:icon')) return;
     const p = byContents.get(e.sender.id);
     const win = BrowserWindow.fromWebContents(e.sender);

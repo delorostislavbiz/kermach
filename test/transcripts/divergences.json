@@ -2919,5 +2919,69 @@
         "[<pid>] вызов plugin:call: данные не по договору ([0]: Missing key) — обработан как пришёл"
       ]
     }
+  },
+  {
+    "id": "D-017",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "refusal-sweep",
+    "add": {
+      "k": "log",
+      "file": "main.log",
+      "lines": [
+        "[<pid>] вызов pluginWin:win: данные не по договору (аргумент: Expected \"min\" | \"max\" | \"close\") — обработан как пришёл"
+      ]
+    }
+  },
+  {
+    "id": "D-017",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "raw-projects",
+    "add": {
+      "k": "log",
+      "file": "main.log",
+      "lines": [
+        "[<pid>] вызов pluginWin:win: данные не по договору (аргумент: Expected \"min\" | \"max\" | \"close\") — обработан как пришёл"
+      ]
+    }
+  },
+  {
+    "id": "D-017",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "open",
+    "add": {
+      "k": "log",
+      "file": "main.log",
+      "lines": [
+        "[<pid>] вызов pluginWin:win: данные не по договору (аргумент: Expected \"min\" | \"max\" | \"close\") — обработан как пришёл"
+      ]
+    }
+  },
+  {
+    "id": "D-017",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "log",
+      "file": "main.log",
+      "lines": ["[<pid>] вызов win:icon: данные не по договору (аргумент: Expected string) — обработан как пришёл"]
+    }
+  },
+  {
+    "id": "D-017",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "raw-project",
+    "add": {
+      "k": "log",
+      "file": "main.log",
+      "lines": [
+        "[<pid>] вызов pluginWin:win: данные не по договору (аргумент: Expected \"min\" | \"max\" | \"close\") — обработан как пришёл",
+        "[<pid>] вызов win:icon: данные не по договору (аргумент: Expected string) — обработан как пришёл"
+      ]
+    }
   }
 ]

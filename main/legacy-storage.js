@@ -5,7 +5,7 @@
 // The window applies the snapshot in preload.cjs before the page's first script, sets the mark kermach.legacy and sends storage:legacy-done;
 // then the main process writes the file legacy-storage.done into the data folder and never opens that window again.
 // If the snapshot was not taken (3 s without an answer, an error), the window receives null: nothing is copied, there is no mark, and the next opening tries again.
-const { BrowserWindow, ipcMain } = require('electron');
+const { BrowserWindow } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { TARGETS } = require('./paths');
@@ -61,8 +61,11 @@ function take() {
 function register(c) {
   if (ctx) return;
   ctx = c;
-  ipcMain.on('storage:legacy', (e) => { e.returnValue = !isDone() && sender.allowed(e, 'storage:legacy') ? ready : null; });
-  ipcMain.on('storage:legacy-done', (e) => {
+  // The group windows (contract/ipc/windows.ts) goes through main's IPC adapter (Migration 04 S6). storage:legacy keeps its own
+  // check (OWN_CHECK): once the carry-over is done it answers null without one, as before.
+  const serveWindows = require('./ipc/adapter').part('windows');
+  serveWindows('storage:legacy', (e) => (!isDone() && sender.allowed(e, 'storage:legacy') ? ready : null));
+  serveWindows('storage:legacy-done', (e) => {
     if (!sender.allowed(e, 'storage:legacy-done')) return;
     try { fs.writeFileSync(doneFile(), new Date().toISOString()); say('перенос localStorage: применён, метка записана'); } catch (err) { say(`метка переноса не записана: ${err}`); }
   });
