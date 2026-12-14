@@ -36,6 +36,8 @@ const IN_PLACE: Record<string, string> = {
     'the "agent is waiting" mark: the flashing of a window frame, the dot over its taskbar button, the Dock badge',
   'tasks-badge.ts': "the number of today's tasks over the taskbar button and on the Dock",
   'sound.ts': 'the beep (shell.beep), after the focus check of the project window',
+  // Converted in one piece first; its split moves the Electron part to main/ipc/terminals.ts and takes this name off.
+  'terminals.ts': 'the window lookups (webContents) and will-quit, until the split of terminals.ts',
 };
 
 describe('main: Electron only in the entry, windows, IPC and adapters', () => {
