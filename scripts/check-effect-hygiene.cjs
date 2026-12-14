@@ -173,6 +173,10 @@ const ALLOW = [
     "Http.request: the adapter over the events of http(s).request (the answer's end, the idle timeout, the error)",
   ],
   [
+    'processes.ts | promise | return new Promise((resolve) => {',
+    'execFileThread: the adapter over the events of a worker thread (its one answer message, its failure, its exit)',
+  ],
+  [
     'update-net.ts | promise | const done = new Promise<{ ok?: boolean; error?: string }>((resolve) => {',
     "download: the events of Electron's net.request (redirect, response, data, end, error) and the file stream, line for line of 1.1.1; its stall is a watchdog on the runner's clock",
   ],

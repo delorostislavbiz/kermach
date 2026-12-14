@@ -133,7 +133,8 @@ async function getJson(
     else signal.addEventListener('abort', onAbort, { once: true });
   }
   try {
-    const r = await fetch(url, {
+    // The Http adapter (main/processes.ts; MainRuntime's in the app process): the platform's fetch, unchanged.
+    const r = await (require('../processes') as typeof import('../processes.ts')).httpAdapter().fetch(url, {
       headers: { Accept: 'application/json', Authorization: `Bearer ${key}` },
       signal: c.signal,
     });
