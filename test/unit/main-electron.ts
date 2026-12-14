@@ -9,6 +9,8 @@ export type Why = 'entry' | 'window' | 'ipc' | 'adapter' | 'debt';
 /** Path under main/, with forward slashes -> [kind, reason]. */
 export const ELECTRON_OK: Readonly<Record<string, readonly [Why, string]>> = {
   'ipc/adapter.ts': ['ipc', 'the only module that registers on ipcMain (Migration 04 S6)'],
+  'main.ts': ['entry', 'the start order and the branches; the dialog of a channel that cannot be read'],
+  'app.ts': ['entry', 'the app after the branches: the app, its sessions, the clipboard, the shell, the menu'],
   'window-buttons.ts': ['window', 'the title bar buttons of a window without a frame: BrowserWindow.fromWebContents'],
   'window-state.ts': ['window', "the place of a window on the screens: Electron's screen"],
   'legacy-storage.ts': ['window', 'the hidden file:// window that takes the old localStorage'],

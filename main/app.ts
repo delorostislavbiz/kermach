@@ -1,88 +1,41 @@
-// @ts-check
-// The Kermach main process: the Projects window and the project windows all live in one process; a project window has Claude, Codex and Terminal tabs.
-// The terminals are held by the daemon (daemon\next\Daemon.ts, bundled into dist\daemon-next.cjs): when a window closes, claude keeps working; when a window opens, it connects to the same daemon.
-// The link between windows and terminals is main\terminals.js.
-// The project: --project <folder> gives a project window (main\project-window.js); without it, the Projects window (main\projects-window.js).
-// A second launch of the program creates no windows: it passes the folder to the first one and exits.
-// When the last window is closed, the program exits (t176); the daemon and the tabs in it live on, and the next launch connects to them.
-// The user's data is in %APPDATA%\Kermach (the old TERMINALUS folder moves by itself, t1304) or in a data folder next to the exe (portable mode).
-// The project window's plugins are main\plugins.js. The sound for when an agent finished or waits is main\sound.js.
-// The link to the daemon and the reconnection after a break are main\daemon-link.js.
+// The app of the Kermach main process (docs/main-design.md §3.5): what main.js ran after its branches. The entry,
+// main/main.ts, loads this module only after the channel check, the stale-build check and the branches --automation,
+// --automation-batch and --tray; the modules it loaded before them come from the cache here, in the same order.
+// The Projects window and the project windows all live in one process; a project window has Claude, Codex and Terminal tabs.
+// The link between windows and terminals is main\terminals.js; the link to the daemon is main\daemon-link.ts.
+import { app, dialog, clipboard, session, shell, Menu } from 'electron';
+import * as sender from './sender.js';
+import * as ipc from './ipc/adapter.ts';
+import * as pageLog from './ipc/page-log.ts';
+import * as appScheme from './app-scheme.ts';
+import fs from 'fs';
+import path from 'path';
+import { DATA_DIR, MOVE_NOTE } from '../daemon/protocol.js';
+import * as daemonLink from './daemon-link.ts';
+import * as projects from './projects.ts';
+import * as projectsWindow from './projects-window.ts';
+import * as dashboardWindow from './dashboard-window.ts';
+import * as projectWindow from './project-window.ts';
+import * as terminals from './terminals.js';
+import * as plugins from './plugins.js';
+import * as pasteFiles from './paste-files.js';
+import * as codexLimits from './codex-limits.js';
+import * as sound from './sound.js';
+import * as notify from './notify.ts';
+import * as settings from './settings.ts';
+import * as agents from './agents.js';
+import * as tabs from './tabs.js';
+import * as stop from './stop-all.js';
+import * as osRules from './os-rules.ts';
+import * as i18n from './i18n.ts';
+import * as singleInstance from './single-instance.ts';
+import * as trayIcon from './tray.ts';
 
-// Main runs from dist/main/, built file by file from main/ (docs/main-design.md §3.7): the stacks main writes to main.log
-// name the lines of main/ through the source maps beside the built files.
-process.setSourceMapsEnabled(true);
-const { app, dialog, clipboard, session, shell, Menu } = require('electron');
-// The wrappers over synchronous calls (t1993) come before the other modules: a module that took an fs or child_process function at load time would hold the original.
-// They get the journal in hang-watch.start; lines before that wait in a queue.
-require('./hang-watch').wrapSync();
-const sender = require('./sender');
-const ipc = require('./ipc/adapter');
 const serveProjects = ipc.part('projects');
 const serveWindows = ipc.part('windows');
 const serveApp = ipc.part('app');
-const pageLog = require('./ipc/page-log');
-const appScheme = require('./app-scheme');
-const fs = require('fs');
-const path = require('path');
-// [kermach-next] D-012: the own package.json cannot be read — the channel is unknown, so neither the data folder nor
-// the pipe is. The app says so and quits; it does not fall to the stable ones (docs/answers-03-r30.md §4).
-/** @type {typeof import('../daemon/protocol')} */
-let protocolOfApp;
-try {
-  protocolOfApp = require('../daemon/protocol');
-} catch (e) {
-  if (/** @type {any} */ (e).code !== 'channel') throw e;
-  // A working tree that nobody told its channel (D-012, docs/answers-03-r30-2.md §2): the line goes to stderr too —
-  // a dev run is started from a terminal — and there is nothing to reinstall.
-  const unnamed = /** @type {any} */ (e).message === require('../daemon/platform').UNNAMED;
-  if (unnamed) process.stderr.write(`${/** @type {any} */ (e).message}\n`);
-  dialog.showErrorBox('Kermach', `Kermach cannot start: ${/** @type {any} */ (e).message}${unnamed ? '' : '. Reinstall the app'}.`);
-  app.exit(1);
-  return;
-}
-const { DATA_DIR, MOVE_NOTE } = protocolOfApp;
-// A working tree runs dist/main/, the build of main/ (docs/main-design.md §3.6). A build older than the sources would run
-// old code without a word, so the app says why in main.log and on stderr and quits; the branches below run the same
-// code, so the check comes before them. The installed app has no main/ folder: there this is one existsSync.
-const staleMain = require('./paths').staleBuild();
-if (staleMain) {
-  try {
-    fs.mkdirSync(path.join(DATA_DIR, 'logs'), { recursive: true });
-    fs.appendFileSync(path.join(DATA_DIR, 'logs', 'main.log'), `${new Date().toISOString()} [${process.pid}] сборка main устарела: ${staleMain}\n`);
-  } catch {}
-  process.stderr.write(`Kermach: ${staleMain}\n`);
-  // Synchronous: nothing below runs. (A top-level `return` here would be one more TS1108 of the ratchet.)
-  process.exit(1);
-}
-// Automation (t252): the Scheduler launches the program with --automation <number>, one claude run without windows.
-// The branch comes before app.setPath and requestSingleInstanceLock: the run does not disturb an open program, and the rest of the core is not loaded.
-if (process.argv.includes('--automation')) { require('../plugins/automations/run').cli(process.argv, DATA_DIR); return; }
-// Collecting the results of automation batches (t2137): the Scheduler's second task, also a short process without windows.
-if (process.argv.includes('--automation-batch')) { require('../plugins/automations/run').batchCli(DATA_DIR); return; }
-// The tray icon holder (t2116): the program is closed, while the daemon with its tabs is alive. Also before the single instance and before the program's Chromium folder.
-if (process.argv.includes('--tray')) { require('./tray').holder(DATA_DIR); return; }
-const daemonLink = require('./daemon-link');
-const projects = require('./projects');
-const projectsWindow = require('./projects-window');
-const dashboardWindow = require('./dashboard-window');
-const projectWindow = require('./project-window');
-const terminals = require('./terminals');
-const plugins = require('./plugins');
-const pasteFiles = require('./paste-files');
-const codexLimits = require('./codex-limits');
-const sound = require('./sound');
-const notify = require('./notify');
-const settings = require('./settings');
-const agents = require('./agents');
-const tabs = require('./tabs');
-const stop = require('./stop-all');
-const osRules = require('./os-rules');
-const i18n = require('./i18n');
-const singleInstance = require('./single-instance');
-const trayIcon = require('./tray');
-/** A program variable: KERMACH_<name>, or if absent TERMINALUS_<name> from before t1307 (platform.envOf). @param {string} n */
-const ENV = (n) => require('../daemon/platform').envOf(process.env, n);
+/** A program variable: KERMACH_<name>, or if absent TERMINALUS_<name> from before t1307 (platform.envOf). */
+const ENV = (n: string) => require('../daemon/platform').envOf(process.env, n);
 
 // macOS (t222-B): PATH from the login shell, the program menu, links to paths /…. The Windows branch is not affected.
 const MAC = process.platform === 'darwin';
@@ -97,18 +50,23 @@ const LOG_FILE = path.join(DATA_DIR, 'logs', 'main.log');
 fs.mkdirSync(path.dirname(LOG_FILE), { recursive: true });
 try {
   if (fs.statSync(LOG_FILE).size > 1024 * 1024) fs.renameSync(LOG_FILE, LOG_FILE.replace(/\.log$/, '.old.log'));
-} catch {}
-/** @param {string} msg */
-const log = (msg) => {
-  try { fs.appendFileSync(LOG_FILE, `${new Date().toISOString()} [${process.pid}] ${msg}\n`); } catch {}
+} catch {
+  // nothing to do, as before
+}
+
+const log = (msg: string) => {
+  try {
+    fs.appendFileSync(LOG_FILE, `${new Date().toISOString()} [${process.pid}] ${msg}\n`);
+  } catch {
+    // nothing to do, as before
+  }
 };
 if (MOVE_NOTE) log(MOVE_NOTE);
 
-/** @param {string[]} argv */
-function argProject(argv) {
+function argProject(argv: string[]) {
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--project') return argv[i + 1] || '';
-    if (argv[i].startsWith('--project=')) return argv[i].slice('--project='.length);
+    if ((argv[i] as string).startsWith('--project=')) return (argv[i] as string).slice('--project='.length);
   }
   return '';
 }
@@ -117,20 +75,21 @@ function argProject(argv) {
 // It goes in a separate field and not in its command line, where Chromium may reorder keys and values.
 const asked = argProject(process.argv);
 // A channel of our own and not app.requestSingleInstanceLock: Chromium kills the first program if its main thread stands for more than ~20 s (t1261, d427, d428).
-singleInstance.acquire({ dataDir: DATA_DIR, project: asked ? path.resolve(asked) : '', log }).then((first) => {
+void singleInstance.acquire({ dataDir: DATA_DIR, project: asked ? path.resolve(asked) : '', log }).then((first) => {
   // The program is already open: it opens the window (onSecond), and this launch exits.
-  if (first) start(asked); else app.quit();
+  if (first) start(asked);
+  else app.quit();
 });
 
-/** @param {string} asked the folder from --project; empty means the Projects window */
-function start(asked) {
+/** asked: the folder from --project; empty means the Projects window */
+function start(asked: string) {
   const t0 = Date.now();
   // MainRuntime (main/runtime.ts, Migration 04 S7): made before app.whenReady, as the hang trap and the daemon link need
   // it, and nothing in it calls Electron. It is closed in two phases: the pollers' scope in will-quit, the rest last in quit.
   const mainRuntime = require('./runtime').makeMainRuntime({ log, dataDir: DATA_DIR });
   // The plain facades (the launch threads, the busy-folder retry, the Telegram poll, the updater) take their services from it (main/main-clock.ts).
   require('./main-clock').useHost(mainRuntime);
-  app.whenReady().then(() => mainRuntime.markReady());
+  void app.whenReady().then(() => mainRuntime.markReady());
   // The hang trap (t1585, permanent since t1862): a line in main.log on a stall from 300 ms, and a profile in diag from 2 s.
   // Its tick and thread are a service in the app's scope of MainRuntime (main/hang-watcher.ts).
   require('./hang-watch').start({ dataDir: DATA_DIR, log, runtime: mainRuntime });
@@ -138,16 +97,28 @@ function start(asked) {
   // Before the daemon: it and the tabs inherit the program's environment.
   if (MAC) {
     const r = osRules.loginPath({
-      shell: process.env.SHELL || '/bin/zsh', env: process.env, home: require('os').homedir(),
-      run: (file, args, ms) => require('child_process').execFileSync(file, args, { encoding: 'utf8', timeout: ms, stdio: ['ignore', 'pipe', 'ignore'] }),
+      shell: process.env.SHELL || '/bin/zsh',
+      env: process.env,
+      home: require('os').homedir(),
+      run: (file, args, ms) =>
+        require('child_process').execFileSync(file, args, {
+          encoding: 'utf8',
+          timeout: ms,
+          stdio: ['ignore', 'pipe', 'ignore'],
+        }),
     });
     process.env.PATH = r.path;
-    log(`PATH ${r.from === 'shell' ? 'из оболочки входа' : 'не прочитан из оболочки — как был плюс Homebrew и ~/.local/bin'}; от запуска ${Date.now() - t0} мс`);
+    log(
+      `PATH ${r.from === 'shell' ? 'из оболочки входа' : 'не прочитан из оболочки — как был плюс Homebrew и ~/.local/bin'}; от запуска ${Date.now() - t0} мс`,
+    );
   }
   // The project list is one per process: both the Projects window and a launch with --project change it.
-  /** @type {import('./projects').ProjectsData | null} */
-  let data = null;
-  try { data = projects.load(DATA_DIR, { log }); } catch (e) { log(`список проектов не прочитан: ${e}`); }
+  let data: import('./projects').ProjectsData | null = null;
+  try {
+    data = projects.load(DATA_DIR, { log });
+  } catch (e) {
+    log(`список проектов не прочитан: ${String(e)}`);
+  }
   // Network projects are checked in the background at once (t1300): otherwise the tasks, automations and agents of a live network project stay hidden until the first answer.
   if (data) require('./dir-alive').warm(data.projects.map((p) => p.path));
 
@@ -163,15 +134,20 @@ function start(asked) {
   // plugin:call is served from here, before the windows: the Projects window calls core parts without a project window (D-025).
   const pluginBridge = require('./plugin-bridge');
   pluginBridge.serve({ dataDir: DATA_DIR, log });
-  pluginBridge.registerCore('credits', { cmds: ['credits:grants'], handle: (_cmd, [op, arg]) => {
-    try {
-      const cr = require('../plugins/credits/main');
-      if (op === 'add') cr.addGrant(DATA_DIR, arg || {});
-      else if (op === 'remove') cr.removeGrant(DATA_DIR, String(arg || ''));
-      else if (op !== 'list') return { error: `нет действия ${op}` };
-      return { ...cr.balanceNow(DATA_DIR), suggest: cr.suggestGrant(DATA_DIR) };
-    } catch (err) { return { error: err instanceof Error ? err.message : String(err) }; }
-  } });
+  pluginBridge.registerCore('credits', {
+    cmds: ['credits:grants'],
+    handle: (_cmd: string, [op, arg]: any[]) => {
+      try {
+        const cr = require('../plugins/credits/main');
+        if (op === 'add') cr.addGrant(DATA_DIR, arg || {});
+        else if (op === 'remove') cr.removeGrant(DATA_DIR, String(arg || ''));
+        else if (op !== 'list') return { error: `нет действия ${op}` };
+        return { ...cr.balanceNow(DATA_DIR), suggest: cr.suggestGrant(DATA_DIR) };
+      } catch (err) {
+        return { error: err instanceof Error ? err.message : String(err) };
+      }
+    },
+  });
   // Windows: the notification ID in the registry and a permanent CLSID (t712), before the first notification. The process and window ID does not change.
   notify.register({ log });
   // The system agents (t183): the list for the settings and the "+" menu; whether they are on follows the settings.
@@ -182,8 +158,8 @@ function start(asked) {
   // MainRuntime is made at the top of start(), before the hang trap.
   const link = daemonLink.create({ log, name: `main ${process.pid}`, runtime: mainRuntime });
   const daemonReady = link.ready;
-  /** A second launch that came during "Stop all" (t216) or an ordinary exit (t1216): the program opens again after the exit. @type {{ project: string, why: 'stop' | 'quit' } | null} */
-  let relaunch = null;
+  /** A second launch that came during "Stop all" (t216) or an ordinary exit (t1216): the program opens again after the exit. */
+  let relaunch: { project: string; why: 'stop' | 'quit' } | null = null;
   /** The exit has begun (will-quit): the windows are closed and the process waits for the Codex poll and the threads up to 8 s, and a second launch's window would close with it (d129, d194). */
   let quitting = false;
   // Under load the daemon answers in more than 10 s and then connects (t1220): this is not an error but a wait.
@@ -194,7 +170,7 @@ function start(asked) {
   // The second launch (below) waits for the same connection: one ensure gives one journal line.
   // Since Migration 04 S7 the retry (HELLO_RETRIES) and its journal lines are link.start() (main/daemon-link-core.ts).
   const ensureLogged = () => link.start();
-  ensureLogged();
+  void ensureLogged();
   daemonReady.catch(() => {}); // ensureLogged writes it to the journal
   // The sound for "finished", "asks for permission", "error" (t15). It is attached to every new client.
   link.onClient((c) => sound.attach(c, { log }));
@@ -203,11 +179,12 @@ function start(asked) {
   // Launching automations by an event (t1916): a tab finished or waits for an answer; the watcher checks a commit, a merge and a chain by itself once in 2 s.
   // Channel "next" (plan 5.3): no event-triggered runs. Project automations live in <project>\.kermach, which both builds see,
   // so the same event would start the same automation twice.
-  if (require('../daemon/protocol').CHANNEL !== 'next') link.onClient((c) => require('../plugins/automations/events').attach(c, { dataDir: DATA_DIR, log }));
+  if (require('../daemon/protocol').CHANNEL !== 'next')
+    link.onClient((c) => require('../plugins/automations/events').attach(c, { dataDir: DATA_DIR, log }));
   terminals.register({ dataDir: DATA_DIR, log, daemon: daemonReady, link, t0 });
   plugins.register({ dataDir: DATA_DIR, log });
   // The scheme handler comes before the windows open: this then stands before the opening one below.
-  app.whenReady().then(() => appScheme.register({ dataDir: DATA_DIR, log }));
+  void app.whenReady().then(() => appScheme.register({ dataDir: DATA_DIR, log }));
   // The number of today's tasks on the taskbar icon (t1186).
   require('./tasks-badge').start(log);
   // The Codex limits go to codex-rate-limits.json once in 5 minutes. The first read comes after 5 s: app-server (node and codex.exe)
@@ -220,12 +197,34 @@ function start(asked) {
   const limitsPollers = require('./limits-pollers');
   /** How many polls have started: a poll still in its delay needs no wait at the exit. */
   let pollsStarted = 0;
-  if (codexOn) mainRuntime.forkPoller(limitsPollers.limitsPoller({ delayMs: 5000, what: 'лимиты Codex', log, start: () => { pollsStarted++; return codexLimits.start({ dataDir: DATA_DIR, log }); } }));
+  if (codexOn)
+    mainRuntime.forkPoller(
+      limitsPollers.limitsPoller({
+        delayMs: 5000,
+        what: 'лимиты Codex',
+        log,
+        start: () => {
+          pollsStarted++;
+          return codexLimits.start({ dataDir: DATA_DIR, log });
+        },
+      }),
+    );
   // The limits of other agents (t1734, main\agent-limits): Grok and the following providers go to <data>\agent-limits\<agent>.json once in 5 minutes.
   // They are turned off by the same KERMACH_CODEX_LIMITS=0 that the gate sets for all checks, otherwise every check would launch the real grok;
   // separately there is KERMACH_AGENT_LIMITS=0. KERMACH_AGENT_LIMITS=1 turns them on even with Codex off (probe spikes\t1734-agent-limits).
   const agentsOn = ENV('AGENT_LIMITS') === '1' || (codexOn && ENV('AGENT_LIMITS') !== '0');
-  if (agentsOn) mainRuntime.forkPoller(limitsPollers.limitsPoller({ delayMs: 7000, what: 'лимиты агентов', log, start: () => { pollsStarted++; return require('./agent-limits').start({ dataDir: DATA_DIR, log }); } }));
+  if (agentsOn)
+    mainRuntime.forkPoller(
+      limitsPollers.limitsPoller({
+        delayMs: 7000,
+        what: 'лимиты агентов',
+        log,
+        start: () => {
+          pollsStarted++;
+          return require('./agent-limits').start({ dataDir: DATA_DIR, log });
+        },
+      }),
+    );
   // The exit waits for the read to stop: the taskkill of the codex tree is a child of Electron, and the program's exit kills it earlier
   // than it kills node and codex.exe (t72). Without a read, stop() finishes at once.
   // app.quit goes on the next pass: inside will-quit Electron still thinks it is exiting and skips a repeated call.
@@ -236,8 +235,7 @@ function start(asked) {
   let kidsWaited = false;
   app.on('will-quit', (e) => {
     quitting = true;
-    /** @type {Promise<unknown>[]} */
-    const waits = [];
+    const waits: Promise<unknown>[] = [];
     // MainRuntime, phase 1: the pollers' scope — a poll in its delay never starts, a started one stops (both at once).
     // Only a started poll is waited for: otherwise the exit takes the path of 1.1.1 (no second will-quit).
     const pollers = mainRuntime.closePollers();
@@ -256,13 +254,19 @@ function start(asked) {
     }
     if (!waits.length) return;
     e.preventDefault();
-    Promise.all(waits).finally(() => setImmediate(() => app.quit()));
+    void Promise.all(waits).finally(() => setImmediate(() => app.quit()));
   });
   // Paste images older than a week are removed in the background, and the window does not wait.
-  pasteFiles.sweep({ log });
+  void pasteFiles.sweep({ log });
 
-  /** @type {Parameters<typeof projectsWindow.open>[0]} */
-  const ctx = { dataDir: DATA_DIR, log, daemon: daemonReady, link, data: data || undefined, openProject: (p) => projectWindow.open(ctx, p) };
+  const ctx: Parameters<typeof projectsWindow.open>[0] = {
+    dataDir: DATA_DIR,
+    log,
+    daemon: daemonReady,
+    link,
+    data: data || undefined,
+    openProject: (p) => projectWindow.open(ctx, p),
+  };
   // The Dashboard (t1402): one window for all pinned projects, with its button in the Projects window.
   dashboardWindow.register(ctx);
   rail(ctx);
@@ -278,23 +282,29 @@ function start(asked) {
    * The source is the same as for the Projects window (projects-window.js counts): the project list in memory (data) and the daemon's list, with no disk read.
    * A channel of our own and not projects:list: that one is set only with the Projects window, while the program can be launched at once with --project.
    * To the project windows goes projects:railChanged on daemon events and on opening and closing windows; no more than once per RAIL_MS, and the page asks for the list itself.
-   * @param {typeof ctx} c
    */
-  function rail(c) {
+  function rail(c: typeof ctx) {
     const RAIL_MS = 400;
-    /** @type {NodeJS.Timeout | null} */
-    let timer = null;
+    let timer: NodeJS.Timeout | null = null;
     const poke = () => {
       if (timer) return;
       timer = setTimeout(() => {
         timer = null;
         for (const w of require('electron').BrowserWindow.getAllWindows()) {
-          if (!w.isDestroyed() && projectWindow.projectOf(w.webContents)) ipc.emit(w.webContents, 'projects:railChanged');
+          if (!w.isDestroyed() && projectWindow.projectOf(w.webContents))
+            ipc.emit(w.webContents, 'projects:railChanged');
         }
       }, RAIL_MS);
     };
-    link.onClient((d) => { for (const ev of ['created', 'exit', 'state']) d.on(ev, poke); d.on('close', poke); poke(); });
-    app.on('browser-window-created', (_e, w) => { poke(); w.once('closed', poke); });
+    link.onClient((d) => {
+      for (const ev of ['created', 'exit', 'state']) d.on(ev, poke);
+      d.on('close', poke);
+      poke();
+    });
+    app.on('browser-window-created', (_e, w) => {
+      poke();
+      w.once('closed', poke);
+    });
     sound.onHush(poke);
     serveProjects('projects:rail', async (e) => {
       if (!sender.allowed(e, 'projects:rail')) return sender.refused();
@@ -302,8 +312,7 @@ function start(asked) {
       if (!d) return { projects: [] };
       const me = projectWindow.projectOf(e.sender);
       // tabs are the project's tabs in the daemon (hidden ones do not count), for the number at the right of the row (t2084).
-      /** @type {Record<string, { waiting: number, working: number, tabs: number }>} */
-      const st = {};
+      const st: Record<string, { waiting: number; working: number; tabs: number }> = {};
       const cl = link.current();
       if (cl) {
         try {
@@ -313,17 +322,31 @@ function start(asked) {
             const m = st[id] || (st[id] = { waiting: 0, working: 0, tabs: 0 });
             m.tabs++;
             // The card's question is now with the main session (t2125, hush from the Roadmap plugin), so it is not "waiting for an answer" for the person.
-            if (s.state === 'waiting') { if (!sound.isHushed(s.sid)) m.waiting++; }
-            else if (s.state === 'working') m.working++;
+            if (s.state === 'waiting') {
+              if (!sound.isHushed(s.sid)) m.waiting++;
+            } else if (s.state === 'working') m.working++;
           }
-        } catch (err) { log(`проекты слева: список терминалов не получен: ${err}`); }
+        } catch (err) {
+          log(`проекты слева: список терминалов не получен: ${String(err)}`);
+        }
       }
       return {
         current: me ? me.id : '',
         // pinned and place are for the section's settings (t2084): "Pinned only" and the order "as in the Projects window" (the place in the project list).
-        projects: d.projects.map((p, place) => ({ id: p.id, name: p.name, color: p.color, icon: p.icon, image: p.image, openedAt: p.openedAt || '',
-          open: !!projectWindow.windowFor(p.id), waiting: (st[p.id] || {}).waiting || 0, working: (st[p.id] || {}).working || 0,
-          tabs: (st[p.id] || {}).tabs || 0, pinned: !!p.pinned, place })),
+        projects: d.projects.map((p, place) => ({
+          id: p.id,
+          name: p.name,
+          color: p.color,
+          icon: p.icon,
+          image: p.image,
+          openedAt: p.openedAt || '',
+          open: !!projectWindow.windowFor(p.id),
+          waiting: (st[p.id] || {}).waiting || 0,
+          working: (st[p.id] || {}).working || 0,
+          tabs: (st[p.id] || {}).tabs || 0,
+          pinned: !!p.pinned,
+          place,
+        })),
       };
     });
     // A click on a row: if the project window exists, bring it forward; if not, open it, like a click in the Projects window (where the project also becomes recent).
@@ -340,9 +363,9 @@ function start(asked) {
     });
   }
 
-  /** The project window by the folder from --project: if it is not in the list, the project is added to the end and the Projects window will show it. @param {string} dir */
-  function openAsked(dir) {
-    const d = /** @type {import('./projects').ProjectsData} */ (data);
+  /** The project window by the folder from --project: if it is not in the list, the project is added to the end and the Projects window will show it. */
+  function openAsked(dir: string) {
+    const d = data as import('./projects').ProjectsData;
     const full = projects.normPath(dir);
     if (!fs.existsSync(full)) {
       log(`нет папки проекта: ${full}`);
@@ -359,7 +382,9 @@ function start(asked) {
     // "Stop all" is in progress (t216): a window would open now and close with the program. The launch is after the exit, app.relaunch in quit.
     if (stop.stopping()) {
       relaunch = { project: want, why: 'stop' };
-      log('второй запуск во время полной остановки: отложен до конца остановки, программа откроется заново после выхода');
+      log(
+        'второй запуск во время полной остановки: отложен до конца остановки, программа откроется заново после выхода',
+      );
       return;
     }
     // The program is already exiting (the last window was closed, t1216): the same, a launch after the exit.
@@ -368,10 +393,10 @@ function start(asked) {
       log('второй запуск во время выхода: отложен, программа откроется заново после выхода');
       return;
     }
-    app.whenReady().then(() => {
+    void app.whenReady().then(() => {
       if (!data) return;
       // The daemon fell while the windows remained, and the second launch raises it again (before, the "Projects" item of the tray icon did this, t125, t176).
-      if (!link.current()) ensureLogged();
+      if (!link.current()) void ensureLogged();
       if (want) openAsked(want);
       else projectsWindow.open(ctx);
     });
@@ -382,17 +407,25 @@ function start(asked) {
   // and it stays the same after navigation (t35, spikes\t35-browser\diag-nav.txt). As in Orca: only the same file is allowed.
   // The project window is opened from its own kermach-app scheme (t1404), the other windows from file:; the scheme is the same as the opened one.
   // The webview guests (the browser in a project window) visit sites, and we do not touch them.
-  /** The same file as the one open now (the hash and parameters do not matter). @param {string} from @param {string} to */
-  const samePage = (from, to) => {
+  /** The same file as the one open now (the hash and parameters do not matter). */
+  const samePage = (from: string, to: string) => {
     try {
-      const a = new URL(from), b = new URL(to);
-      return (a.protocol === 'file:' || a.protocol === `${appScheme.SCHEME}:`) && a.protocol === b.protocol && a.host === b.host && a.pathname === b.pathname;
-    } catch { return false; }
+      const a = new URL(from),
+        b = new URL(to);
+      return (
+        (a.protocol === 'file:' || a.protocol === `${appScheme.SCHEME}:`) &&
+        a.protocol === b.protocol &&
+        a.host === b.host &&
+        a.pathname === b.pathname
+      );
+    } catch {
+      return false;
+    }
   };
   app.on('web-contents-created', (_e, wc) => {
     if (wc.getType() === 'webview') return;
-    /** @param {import('electron').Event} ev @param {string} url */
-    const guard = (ev, url) => {
+
+    const guard = (ev: import('electron').Event, url: string) => {
       if (samePage(wc.getURL(), url)) return;
       ev.preventDefault();
       log(`переход запрещён (${wc.getType()} ${wc.id}): ${String(url).slice(0, 300)}`);
@@ -415,8 +448,8 @@ function start(asked) {
   // The camera, microphone, notifications, geolocation and other permissions are refused without a question, in all sessions (t111).
   // Without a handler Electron allows everything: a foreign page in a window or in a site tab would get the microphone.
   // As in Orca (cb(false)). For the site tabs' storages the browser plugin sets its own identical ban, without a journal line.
-  /** @param {import('electron').Session} s */
-  const denyPermissions = (s) => {
+
+  const denyPermissions = (s: import('electron').Session) => {
     s.setPermissionRequestHandler((wc, perm, cb) => {
       log(`разрешение запрещено (${perm}, ${wc.getType()} ${wc.id}): ${String(wc.getURL()).slice(0, 300)}`);
       cb(false);
@@ -425,7 +458,7 @@ function start(asked) {
     s.setDevicePermissionHandler(() => false);
   };
   app.on('session-created', denyPermissions);
-  app.whenReady().then(() => denyPermissions(session.defaultSession));
+  void app.whenReady().then(() => denyPermissions(session.defaultSession));
 
   sender.init(log);
   // The IPC adapter's report lines (main/ipc/adapter.ts): a call whose payload does not fit the contract (D-017).
@@ -440,7 +473,7 @@ function start(asked) {
   // In Electron 44 the clipboard works as in a browser: all calls return a Promise, and readImage is gone.
   serveApp('clip:write', (e, text) => {
     if (!sender.allowed(e, 'clip:write')) return;
-    clipboard.writeText(String(text)).catch((err) => log(`не записал в буфер: ${err}`));
+    clipboard.writeText(String(text)).catch((err) => log(`не записал в буфер: ${String(err)}`));
   });
   // Paste as in Orca: text first; if there is no text, the picture goes into a temporary PNG, and the window inserts the path to it (Claude Code attaches it).
   serveApp('clip:read', async (e) => {
@@ -452,16 +485,18 @@ function start(asked) {
       if (!item) return {};
       const png = Buffer.from(await (await item.getType('image/png')).arrayBuffer());
       // The width and height come from the PNG header (the IHDR block), so the picture does not need decoding.
-      const width = png.readUInt32BE(16), height = png.readUInt32BE(20);
-      if (width * height > 32 * 1024 * 1024) return { error: i18n.t('main.imageTooBig', 'картинка слишком большая: {w}×{h}', { w: width, h: height }) };
+      const width = png.readUInt32BE(16),
+        height = png.readUInt32BE(20);
+      if (width * height > 32 * 1024 * 1024)
+        return { error: i18n.t('main.imageTooBig', 'картинка слишком большая: {w}×{h}', { w: width, h: height }) };
       const file = pasteFiles.newFile();
       await fs.promises.writeFile(file, png);
       log(`картинка из буфера ${width}×${height} → ${file}`);
       // A window can live for weeks, so old pictures are removed after every paste too, not only at launch.
-      pasteFiles.sweep({ log });
+      void pasteFiles.sweep({ log });
       return { imagePath: file };
     } catch (err) {
-      log(`буфер обмена не прочитан: ${err}`);
+      log(`буфер обмена не прочитан: ${String(err)}`);
       return { error: i18n.t('main.clipboardFail', 'буфер обмена не прочитан: {err}', { err }) };
     }
   });
@@ -470,33 +505,46 @@ function start(asked) {
   // are not opened, since openPath would launch the program. A path is a full one or from the window's project folder (not beyond it), and only if the file or folder exists.
   // The tail :line[:column] (src\a.js:120:5) is dropped: there is no editor, and nobody to pass the line to.
   // Who opened it (t895) is for the journal: the window's word, which the main process does not check; if it is not in the list or empty, it is the terminal (Ctrl+click as before).
-  const LINK_FROM = { terminal: 'из терминала', browser: 'из браузера', agents: 'из окна «Агенты»', markdown: 'из просмотра markdown' };
+  const LINK_FROM = {
+    terminal: 'из терминала',
+    browser: 'из браузера',
+    agents: 'из окна «Агенты»',
+    markdown: 'из просмотра markdown',
+  };
   /**
    * A path from a link to a full path (t58, t162, t1209): the tail :line[:column] is dropped; the path is a full one or from the window's project folder (not beyond it);
    * a dot and a space at the end of a name, a ":" beyond the drive, a path from the drive root or from ~ are refused. Shared by link:open and link:has.
-   * @param {Electron.WebContents} wc @param {string} target @returns {{ path: string, error?: undefined } | { error: string }}
    */
-  const linkPath = (wc, target) => {
+  const linkPath = (
+    wc: Electron.WebContents,
+    target: string,
+  ): { path: string; error?: undefined } | { path?: undefined; error: string } => {
     const t = target.replace(/(?::\d+){1,2}$/, '');
     const full = MAC ? t.startsWith('/') : /^[a-zA-Z]:[\\/]/.test(t);
     // Windows drops a dot and a space at the end of a name ("run.cmd." is run.cmd), and a ":" beyond the drive is an NTFS stream: such paths are not opened.
     // A path from the drive root (\Windows) and from the home folder (~\) is not opened either: it is not the project folder.
-    if (/[.\s]$/.test(t) || t.includes(':', full && !MAC ? 2 : 0) || (!full && /^[\\/~]/.test(t))) return { error: i18n.t('link.refuse', 'не открываю: {t}', { t }) };
+    if (/[.\s]$/.test(t) || t.includes(':', full && !MAC ? 2 : 0) || (!full && /^[\\/~]/.test(t)))
+      return { error: i18n.t('link.refuse', 'не открываю: {t}', { t }) };
     if (full) return { path: path.resolve(t) };
     const p = projectWindow.projectOf(wc);
     if (!p) return { error: i18n.t('link.noProject', 'не открываю: {t} — окно без проекта', { t }) };
     const rel = path.relative(p.path, path.resolve(p.path, t));
-    if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return { error: i18n.t('link.outside', 'вне папки проекта: {t}', { t }) };
+    if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel))
+      return { error: i18n.t('link.outside', 'вне папки проекта: {t}', { t }) };
     return { path: path.resolve(p.path, t) };
   };
   /**
    * The file was downloaded from the internet (t2096): it lies in the Downloads folder or carries a Zone.Identifier mark with ZoneId 3 (internet) or 4 (dangerous sites).
    * On macOS there is no Zone.Identifier mark, only the Downloads folder.
-   * @param {string} file a full path @returns {Promise<boolean>}
+   * file: a full path
    */
-  const downloaded = async (file) => {
+  const downloaded = async (file: string): Promise<boolean> => {
     let dl = '';
-    try { dl = app.getPath('downloads'); } catch {}
+    try {
+      dl = app.getPath('downloads');
+    } catch {
+      // nothing to do, as before
+    }
     if (dl) {
       const rel = path.relative(path.resolve(dl), file);
       if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) return true;
@@ -512,13 +560,14 @@ function start(asked) {
     if (typeof target !== 'string' || !target || target.length > 1024) return { has: false };
     const r = linkPath(e.sender, target);
     if (r.error) return { has: false, error: r.error };
-    const st = await fs.promises.stat(r.path).catch(() => null);
+    const st = await fs.promises.stat(r.path as string).catch(() => null);
     return { has: !!st, dir: !!st && st.isDirectory() };
   });
   serveApp('link:open', async (e, target, from) => {
     if (!sender.allowed(e, 'link:open')) return sender.refused();
     let t = String(target);
-    const by = typeof from === 'string' && Object.hasOwn(LINK_FROM, from) ? LINK_FROM[/** @type {'terminal'} */ (from)] : LINK_FROM.terminal;
+    const by =
+      typeof from === 'string' && Object.hasOwn(LINK_FROM, from) ? LINK_FROM[from as 'terminal'] : LINK_FROM.terminal;
     try {
       if (/^https?:\/\//i.test(t)) {
         const u = new URL(t);
@@ -529,28 +578,39 @@ function start(asked) {
       }
       const r = linkPath(e.sender, t);
       if (r.error) return { error: r.error };
-      t = r.path;
+      t = r.path as string;
       const isProgram = (MAC ? osRules.MAC_LINK_PROGRAMS : osRules.LINK_PROGRAMS).test(t);
       // A script (.js, .ps1, .cmd…) is text: it opens for reading in Notepad (TextEdit) and not in the default program, which would run it (t1209, d127).
       const asText = isProgram && osRules.LINK_TEXT.test(t);
       if (isProgram && !asText) return { error: i18n.t('link.program', 'программу не запускаю: {t}', { t }) };
-      const st = await fs.promises.stat(t).catch(() => { throw new Error(i18n.t('link.noFile', 'нет такого файла: {t}', { t })); });
+      const st = await fs.promises.stat(t).catch(() => {
+        throw new Error(i18n.t('link.noFile', 'нет такого файла: {t}', { t }));
+      });
       if (asText) {
         if (!st.isFile()) return { error: i18n.t('link.program', 'программу не запускаю: {t}', { t }) };
         // Notepad is launched by name, with the path as one argument without a shell: a file name cannot become a command.
         const cp = require('child_process');
-        const child = MAC ? cp.spawn('open', ['-t', t], { stdio: 'ignore' }) : cp.spawn('notepad.exe', [t], { stdio: 'ignore' });
-        child.on('error', (err) => log(`текстовый редактор не запустился: ${err}`));
+        const child = MAC
+          ? cp.spawn('open', ['-t', t], { stdio: 'ignore' })
+          : cp.spawn('notepad.exe', [t], { stdio: 'ignore' });
+        child.on('error', (err: Error) => log(`текстовый редактор не запустился: ${String(err)}`));
         child.unref();
         log(`скрипт на чтение ${by}: ${t}`);
         return {};
       }
-      if (MAC && st.isFile() && osRules.executable(st.mode)) return { error: i18n.t('link.program', 'программу не запускаю: {t}', { t }) };
+      if (MAC && st.isFile() && osRules.executable(st.mode))
+        return { error: i18n.t('link.program', 'программу не запускаю: {t}', { t }) };
       // A downloaded file (t2096, the Antigravity review S6+M7): a site could have put it into Downloads, and an agent could have printed its path. On Ctrl+click we do not open:
       // a file in the Downloads folder or with the Windows "from the internet" mark (the Zone.Identifier stream, ZoneId 3 or 4, set by our browser and by an ordinary one).
-      if (st.isFile() && await downloaded(t)) {
+      if (st.isFile() && (await downloaded(t))) {
         log(`ссылка ${by}: скачанный файл не открываю: ${t}`);
-        return { error: i18n.t('link.downloaded', 'файл скачан из интернета — не открываю по ссылке: {t}. Доверяете ему — откройте в Проводнике.', { t }) };
+        return {
+          error: i18n.t(
+            'link.downloaded',
+            'файл скачан из интернета — не открываю по ссылке: {t}. Доверяете ему — откройте в Проводнике.',
+            { t },
+          ),
+        };
       }
       const err = await shell.openPath(t);
       if (err) return { error: i18n.t('link.failed', 'не открылся: {t} — {err}', { t, err }) };
@@ -565,38 +625,56 @@ function start(asked) {
   // The path goes through the same rules as link:open (linkPath); if it is not a folder, a refusal, and nothing is added.
   serveApp('link:project', async (e, target) => {
     if (!sender.allowed(e, 'link:project')) return sender.refused();
-    if (typeof target !== 'string' || !target || target.length > 1024) return { error: i18n.t('link.refuse', 'не открываю: {t}', { t: String(target).slice(0, 200) }) };
+    if (typeof target !== 'string' || !target || target.length > 1024)
+      return { error: i18n.t('link.refuse', 'не открываю: {t}', { t: String(target).slice(0, 200) }) };
     const r = linkPath(e.sender, target);
     if (r.error) return { error: r.error };
-    const st = await fs.promises.stat(r.path).catch(() => null);
-    if (!st || !st.isDirectory()) return { error: i18n.t('projects.noDir', 'нет такой папки: {p}', { p: r.path }) };
-    const o = await projectsWindow.openFolder(ctx, r.path);
-    if (o.error === undefined) log(`папка из терминала открыта как проект${o.added ? ' (добавлена в список)' : ''}: ${r.path}`);
+    const st = await fs.promises.stat(r.path as string).catch(() => null);
+    if (!st || !st.isDirectory())
+      return { error: i18n.t('projects.noDir', 'нет такой папки: {p}', { p: r.path as string }) };
+    const o = await projectsWindow.openFolder(ctx, r.path as string);
+    if (o.error === undefined)
+      log(`папка из терминала открыта как проект${o.added ? ' (добавлена в список)' : ''}: ${r.path as string}`);
     return o;
   });
   // "Open in terminal" (t2188): a folder path from a terminal becomes a new Terminal tab in this window, with that folder as the working folder and the folder name as the title.
   // The tab is opened by openTab with the core mark LINK_DIR (terminals.openLinkTerminal, checkExtra, linkCwd): only a Terminal, and the folder may be outside the project.
   serveApp('link:terminal', async (e, target) => {
     if (!sender.allowed(e, 'link:terminal')) return sender.refused();
-    if (typeof target !== 'string' || !target || target.length > 1024) return { error: i18n.t('link.refuse', 'не открываю: {t}', { t: String(target).slice(0, 200) }) };
+    if (typeof target !== 'string' || !target || target.length > 1024)
+      return { error: i18n.t('link.refuse', 'не открываю: {t}', { t: String(target).slice(0, 200) }) };
     const r = linkPath(e.sender, target);
     if (r.error) return { error: r.error };
-    const st = await fs.promises.stat(r.path).catch(() => null);
-    if (!st || !st.isDirectory()) return { error: i18n.t('projects.noDir', 'нет такой папки: {p}', { p: r.path }) };
+    const st = await fs.promises.stat(r.path as string).catch(() => null);
+    if (!st || !st.isDirectory())
+      return { error: i18n.t('projects.noDir', 'нет такой папки: {p}', { p: r.path as string }) };
     const p = projectWindow.projectOf(e.sender);
     if (!p) return { error: i18n.t('link.noProject', 'не открываю: {t} — окно без проекта', { t: target }) };
-    const o = await terminals.openLinkTerminal(require('./plugin-bridge').projectNow(p), r.path, (path.basename(r.path) || r.path).slice(0, 64));
+    const o = await terminals.openLinkTerminal(
+      require('./plugin-bridge').projectNow(p),
+      r.path as string,
+      (path.basename(r.path as string) || (r.path as string)).slice(0, 64),
+    );
     if ('error' in o) return { error: o.error };
-    log(`папка из терминала открыта во вкладке «Терминал»: ${r.path}`);
+    log(`папка из терминала открыта во вкладке «Терминал»: ${r.path as string}`);
     return {};
   });
 
-  app.whenReady().then(() => {
+  void app.whenReady().then(() => {
     // macOS: without a program menu with Edit, Cmd+C, Cmd+V and Cmd+A do not work. We do not take the standard Electron menu:
     // in it Cmd+R reloads the window and Cmd+Alt+I opens the developer tools.
-    if (MAC) Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]));
+    if (MAC)
+      Menu.setApplicationMenu(
+        Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]),
+      );
     if (!data) {
-      dialog.showErrorBox('Kermach', i18n.t('main.projectsUnread', 'Список проектов не прочитан: {file}\nПодробности — в {log}', { file: path.join(DATA_DIR, 'projects.json'), log: LOG_FILE }));
+      dialog.showErrorBox(
+        'Kermach',
+        i18n.t('main.projectsUnread', 'Список проектов не прочитан: {file}\nПодробности — в {log}', {
+          file: path.join(DATA_DIR, 'projects.json'),
+          log: LOG_FILE,
+        }),
+      );
       app.quit();
       return;
     }
@@ -605,7 +683,10 @@ function start(asked) {
       log(`окно «Проекты»; от запуска ${Date.now() - t0} мс`);
       return;
     }
-    if (!openAsked(asked)) { app.quit(); return; }
+    if (!openAsked(asked)) {
+      app.quit();
+      return;
+    }
     log(`окно проекта открыто; от запуска ${Date.now() - t0} мс`);
   });
 
@@ -615,14 +696,27 @@ function start(asked) {
   // A handler set anywhere in the program would cancel this exit. The checks that close windows and live on
   // set their own window-all-closed stub themselves.
   // The full stop (t147): the daemon with all its tabs, and the program. By a button of the Projects window.
-  const stopAll = () => stop.stopAll({ log, link }).catch((e) => { log(`полная остановка не удалась: ${e.stack || e}`); return false; });
+  const stopAll = () =>
+    stop.stopAll({ log, link }).catch((e) => {
+      log(`полная остановка не удалась: ${e.stack || e}`);
+      return false;
+    });
   // The tray icon (t2116): while windows are open it is here, and on exit it belongs to the holder (tray.js). Shutting the daemon down is the same stop, and the question is always asked.
-  /** @type {ReturnType<typeof trayIcon.startMain> | null} */
-  let tray = null;
+  let tray: ReturnType<typeof trayIcon.startMain> | null = null;
   if (trayIcon.enabled()) {
-    app.whenReady().then(() => {
-      tray = trayIcon.startMain({ dataDir: DATA_DIR, log, link, open: () => projectsWindow.open(ctx), noHandOff: () => stop.stopping() || !!relaunch,
-        stopAll: () => stop.stopAll({ log, link, tray: { windows: true } }).catch((e) => { log(`выключение демона не удалось: ${e.stack || e}`); return false; }) });
+    void app.whenReady().then(() => {
+      tray = trayIcon.startMain({
+        dataDir: DATA_DIR,
+        log,
+        link,
+        open: () => projectsWindow.open(ctx),
+        noHandOff: () => stop.stopping() || !!relaunch,
+        stopAll: () =>
+          stop.stopAll({ log, link, tray: { windows: true } }).catch((e) => {
+            log(`выключение демона не удалось: ${e.stack || e}`);
+            return false;
+          }),
+      });
     });
   }
   serveApp('app:stop-all', (e) => {
@@ -651,13 +745,18 @@ function start(asked) {
       const args = [];
       const argv = process.argv.slice(1);
       for (let i = 0; i < argv.length; i++) {
-        if (argv[i] === '--project') { i++; continue; }
-        if (!argv[i].startsWith('--project=')) args.push(argv[i]);
+        if (argv[i] === '--project') {
+          i++;
+          continue;
+        }
+        if (!(argv[i] as string).startsWith('--project=')) args.push(argv[i] as string);
       }
       if (relaunch.project) args.push('--project', relaunch.project);
       app.releaseSingleInstanceLock();
       app.relaunch({ args });
-      log(`запускаю программу заново после ${relaunch.why === 'stop' ? 'полной остановки' : 'выхода'}${relaunch.project ? `: проект ${relaunch.project}` : ''}`);
+      log(
+        `запускаю программу заново после ${relaunch.why === 'stop' ? 'полной остановки' : 'выхода'}${relaunch.project ? `: проект ${relaunch.project}` : ''}`,
+      );
     }
     // Self-kill (t482) comes last, after the tabs write, the daemon link and app.relaunch. A Files thread whose disk call did not return
     // (a hung or network folder) is not killed by terminate, and Node waits for it forever on exit, so the program would not close.
@@ -667,11 +766,13 @@ function start(asked) {
     if (d.stuck) {
       // A stuck one can be a Files thread (the END_MS limit) or a disk read in the main process (diskRead, each with its own limit, t490).
       const why = [];
-      if (d.stuck > d.stuckReads) why.push(`поток «Файлов» застрял — вызов диска не вернулся за ${require('./exec-worker').END_MS / 1000} с`);
+      if (d.stuck > d.stuckReads)
+        why.push(`поток «Файлов» застрял — вызов диска не вернулся за ${require('./exec-worker').END_MS / 1000} с`);
       if (d.stuckReads) why.push(`чтение диска «Файлов» в главном процессе не вернулось за ${d.readMs / 1000} с`);
       log(`выход: ${why.join('; ')} (застрявших ${d.stuck}, всего ${d.alive}); процесс гасит себя сам`);
       process.kill(process.pid);
-    } else if (d.alive) log(`выход: поток или чтение диска «Файлов» ещё не закончились, не застряли (всего ${d.alive}) — обычный выход`);
+    } else if (d.alive)
+      log(`выход: поток или чтение диска «Файлов» ещё не закончились, не застряли (всего ${d.alive}) — обычный выход`);
     // MainRuntime, phase 2: the last call, not awaited (main/runtime.ts). The link was stopped above, synchronously.
     mainRuntime.dispose();
   });
