@@ -102,6 +102,18 @@ describe('transcript meaning: the S4 flakes', () => {
     expect(diff(settled, [step('s'), tasks('changed'), ...settled.slice(2)])).toBeTruthy();
   });
 
+  it('the hang-watch files of the data folder are not compared, any other new data file is', () => {
+    const files = (f: Record<string, string>) => ({ k: 'files', root: '<data>', files: f });
+    const base = [step('s'), files({ 'settings.json': '{}' })];
+    const hang = { 'diag/hang-20261127-120002.cpuprofile': '{"nodes":[]}', 'diag/hang-20261127-120002.txt': 'пауза' };
+    expect(diff(base, [step('s'), files({ 'settings.json': '{}', ...hang })])).toBeFalsy();
+    expect(diff(base, [step('s'), files({ 'settings.json': '{}', 'diag/other.txt': 'x' })])).toBeTruthy();
+    expect(diff(base, [step('s'), files({ 'settings.json': '{}', 'hang-1.txt': 'x' })])).toBeTruthy();
+    // Only in the data folder: the same name in a project folder is still compared.
+    const proj = (f: Record<string, string>) => ({ k: 'files', root: '<project1>', files: f });
+    expect(diff([step('s'), proj({})], [step('s'), proj(hang)])).toBeTruthy();
+  });
+
   it("the Credits window's own poll is compared per launch as a set", () => {
     const C = 'project:<p1>';
     const list = (answer: unknown) => call(C, 'plugin:call', answer, ['credits', 'list', []]);
