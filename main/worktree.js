@@ -311,14 +311,10 @@ async function remove(copyDir, opt = {}) {
   const br = await git(['rev-parse', '--abbrev-ref', 'HEAD'], copyDir);
   const branch = br.code === 0 ? br.out.trim() : '';
   const trash = copyDir + '.del-' + Date.now();
-  // Tabs that were just stopped release the folder not at once (t1083): EBUSY/EPERM is retried up to 10 times at 300 ms.
-  for (let i = 0; ; i++) {
-    try { fs.renameSync(copyDir, trash); break; } catch (e) {
-      const code = /** @type {any} */ (e).code;
-      if ((code === 'EBUSY' || code === 'EPERM') && i < 9) { await new Promise((r) => setTimeout(r, 300)); continue; }
-      return { error: i18n.t('worktree.err9', 'папка занята: ') + (code || e), busy: true };
-    }
-  }
+  // Tabs that were just stopped release the folder not at once (t1083): EBUSY/EPERM is retried up to 10 times at 300 ms,
+  // on Effect's clock since Migration 04 S7 (main/worktree-retry.ts).
+  const busy = await require('./worktree-retry').retryBusy(() => fs.renameSync(copyDir, trash));
+  if (busy) return { error: i18n.t('worktree.err9', 'папка занята: ') + busy.why, busy: true };
   const pr = await git(['worktree', 'prune'], main);
   if (pr.code !== 0) {
     try { fs.renameSync(trash, copyDir); } catch { /* it stayed under another name */ }
