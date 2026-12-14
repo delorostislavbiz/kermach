@@ -429,6 +429,10 @@ worse than +10 % against a fresh v1.1.1.
 **Result: the gate is not met. The project window with three tabs is +11.2 % pooled (limit +10 %).** Cold is +6.9 % and
 warm is +9.2 %, both within. Nothing was tuned; these are the numbers as they came out.
 
+**Status:** accepted by the owners on 14.12: the three-tab row at +11.2 % in the final sitting on a loaded machine, +5.6 % in #89
+(`docs/answers-04-s11.md` §1). After that decision a quiet re-measure was run (#107, the section «The quiet re-measure
+before v1.2.0» below): all three rows are within +10 % (cold +8.8 %, warm +9.8 %, three tabs +8.7 %).
+
 The builds:
 - **main**: `658d64f` (origin/main after #100; with paths.ts #96, the Electron adapters #93, the listener probe #95 and the
   issue-97 watcher #100). Worktree `final-measure`, `vp pack` (no source maps: `dist/main` has no `.map` file), then
