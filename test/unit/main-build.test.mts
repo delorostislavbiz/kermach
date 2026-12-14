@@ -77,16 +77,21 @@ const targets = (file: string): string[] =>
       }
       return path.relative(ROOT, r).split(path.sep).join('/');
     } catch {
-      // A source .js that requires a TypeScript sibling without an extension (`require('./x')` of main/x.ts).
-      const ts = path.resolve(path.dirname(file), `${id}.ts`);
-      if (file.startsWith(SRC + path.sep) && fs.existsSync(ts))
-        return path.relative(ROOT, ts).split(path.sep).join('/');
+      // A source .js that requires a TypeScript sibling without an extension (`require('./x')` of main/x.ts), or a
+      // folder whose index is TypeScript (`require('./agent-limits')` of main/agent-limits/index.ts).
+      for (const ts of [`${id}.ts`, `${id}/index.ts`].map((n) => path.resolve(path.dirname(file), n))) {
+        if (file.startsWith(SRC + path.sep) && fs.existsSync(ts))
+          return path.relative(ROOT, ts).split(path.sep).join('/');
+      }
       return `UNRESOLVED ${id}`;
     }
   });
-/** What a source file loads, in order: its requires, or for a TypeScript module its imports. */
+/**
+ * What a source file loads, in order: its requires, or for a TypeScript module its imports (hoisted to the top of the
+ * build) and then the requires it makes where it needs them (Migration 04 S8: a lazy require stays in its place).
+ */
 const sourceTargets = (f: string): string[] =>
-  f.endsWith('.ts') ? tsTargets(path.join(SRC, f)) : targets(path.join(SRC, f));
+  f.endsWith('.ts') ? [...tsTargets(path.join(SRC, f)), ...targets(path.join(SRC, f))] : targets(path.join(SRC, f));
 /** What the build of a source file loads, in order, without the helper file of rolldown (named as a twin, main/…). */
 const builtTargets = (f: string): string[] =>
   targets(path.join(OUT, builtName(f))).filter((t) => t !== `main/${RUNTIME}`);

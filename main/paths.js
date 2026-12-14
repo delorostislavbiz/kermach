@@ -43,8 +43,8 @@ const TARGETS = {
   preload: BUILT ? mainPath('preload.cjs') : appPath('dist', 'main', 'preload.cjs'),
   /** legacy-storage.js: the hidden file:// page of the localStorage move, copied beside main by the build */
   legacyStoragePage: mainPath('legacy-storage.html'),
-  /** hang-watch.js: the watch thread loads it by this path */
-  diagCpu: mainPath('diag-cpu.js'),
+  /** hang-watch.js: the watch thread loads it by this path (a test that loads the sources gets the source, main/diag-cpu.ts) */
+  diagCpu: mainPath(BUILT ? 'diag-cpu.js' : 'diag-cpu.ts'),
   /** ipc/adapter.ts: the payload check of the IPC adapter (build/contract-main.ts), loaded at its first use */
   contractCheck: appPath('dist', 'contract-main.cjs'),
 };

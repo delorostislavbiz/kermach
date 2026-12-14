@@ -36,8 +36,8 @@ const stub = { ipcMain: { handle() {}, on() {} }, webContents: { getAllWebConten
   nativeTheme: { on() {} }, systemPreferences: { getAccentColor: () => '' }, BrowserWindow: { getAllWindows: () => [] } };
 const orig = Module._load;
 Module._load = function (q, ...r) { return q === 'electron' ? stub : orig.call(this, q, ...r); };
-const S = require(path.join(src, 'main', 'settings.js'));
-say(`код: ${path.join(src, 'main', 'settings.js')}`);
+const S = require(path.join(src, 'dist', 'main', 'settings.js'));
+say(`код: ${path.join(src, 'dist', 'main', 'settings.js')}`);
 const got = S.load(dir);
 
 let volAfter = '';
