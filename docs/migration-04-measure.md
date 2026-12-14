@@ -313,6 +313,25 @@ Staged copies of main at `aa9b3c4`, each with one change, against a fresh v1.1.1
 The maps off: 5.5 to 9 ms earlier on the first window. Only removing the `.map` files changes nothing, and neither
 does making `__toESM` run once per module. Those two were not changed.
 
+**That sitting was disturbed, so the maps were measured again.** Another agent ran tests on the machine from 12:22 to
+12:31 local time, while the quiet flag stood. That covers blocks 1 and 2 of the sitting. The maps were measured again
+the same day, 14:13–14:26 local time, with the flag held and three apps (`ab2\`):
+- v1.1.1;
+- main at `aa9b3c4`;
+- main with the maps off.
+
+The rest was as before: 4 blocks of 3 rounds, the order reversed every block, n = 12 a side. The processor was busier
+than in the final sittings (13–46 %).
+
+| | cold window | warm window | 3 tabs window | warm connect |
+|---|---|---|---|---|
+| v1.1.1 | 606.5 ms | 579 ms | 697 ms | 346 ms |
+| main | 678.5 ms (+11.9 %) | 628 ms (+8.5 %) | 779 ms (+11.8 %) | 400.5 ms (+15.8 %) |
+| main, the maps off | 650.5 ms (+7.3 %) | 622.5 ms (+7.5 %) | 769 ms (+10.3 %) | 396.5 ms (+14.6 %) |
+
+The maps off are again earlier on every row: 28 ms cold, 5.5 ms warm, 10 ms with three tabs and 4 ms on the warm
+connect. The ranges of the two builds overlap. The verdict of the gate rests on the final sittings below, not on these.
+
 ### What was changed (#88)
 
 The build split of §1 item 2, as the owners wrote it:
