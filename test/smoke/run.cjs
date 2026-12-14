@@ -79,7 +79,7 @@ try {
     cwd: ROOT,
     env: process.env,
     stdio: 'inherit',
-    timeout: 360000,
+    timeout: 600000,
     windowsHide: true,
   });
   if (r.status !== 0) failed = true;

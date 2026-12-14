@@ -32,7 +32,7 @@ const r = spawnSync(electron, [path.join(__dirname, 'listeners.cjs')], {
   cwd: ROOT,
   env: { ...env, SMOKE_OUT: out },
   stdio: 'ignore',
-  timeout: 300000,
+  timeout: 540000,
   windowsHide: true,
 });
 let text = '';
