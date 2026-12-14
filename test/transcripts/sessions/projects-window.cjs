@@ -139,7 +139,18 @@ module.exports = {
             const w = await projects(h);
             for (const name of ['first', 'second']) {
               await h.click(w, '#newGroup');
+              // The page draws the group from its own projects:list after groupAdd (renderer/projects-page.js
+              // newGroup, and refreshSoon on projects:changed). Main reads the groups for that answer only after the
+              // daemon's `list` (main/projects-window.ts counts), so a group added before the daemon answered is in
+              // it: the next group is added once the page's calls of projects:list are answered (seen on CI, #92).
+              const listed = h.nextRecord(
+                (r) => r.k === 'ipc' && r.win === 'projects' && r.ch === 'projects:list',
+                10000,
+                `the page's projects:list after the group ${name}`,
+              );
               await h.fillDialog(w, name);
+              await listed;
+              await h.callsDone('projects', 'projects:list');
             }
             await column(h, w);
             await h.waitFor(async () => (await groups(h, w)).length === 2, 5000, 'two groups');

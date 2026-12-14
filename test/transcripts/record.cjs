@@ -62,11 +62,36 @@ let seq = 0;
 let lastAt = Date.now();
 /** The number of a record: the order of the calls, not of their answers. */
 const nextN = () => ++seq;
+/**
+ * The waits of a step for a record (drive.cjs `nextRecord`): each is told of every record written after it began.
+ * @type {Set<(r: any) => void>}
+ */
+const watchers = new Set();
 const write = (r) => {
   lastAt = Date.now();
   F.appendFileSync(OUT, `${JSON.stringify(r)}\n`);
+  // A wait that is met takes itself out of the set; a Set's own iteration allows that.
+  for (const w of watchers) w(r);
 };
 const rec = (r) => write({ n: nextN(), ...r });
+/** The first record written from now on that `pred` accepts. @param {(r: any) => boolean} pred */
+const nextRecord = (pred) =>
+  new Promise((resolve) => {
+    const w = (r) => {
+      let ok = false;
+      try {
+        ok = !!pred(r);
+      } catch {
+        ok = false;
+      }
+      if (!ok) return;
+      watchers.delete(w);
+      resolve(r);
+    };
+    watchers.add(w);
+  });
+/** The invokes waiting for their answer, by `win channel` (drive.cjs `callsDone`). @type {Map<string, number>} */
+const inFlight = new Map();
 
 /** A copy that is plain JSON: Buffers as their hash, functions and windows dropped, cycles cut. */
 function clone(v) {
@@ -642,13 +667,22 @@ function pageName(wc, url0) {
   const wrapHandle = (ch, fn) =>
     async function (e, ...args) {
       const r = { n: nextN(), k: 'ipc', win: winName(e.sender), ch, kind: 'invoke', args: clone(args) };
+      const key = `${r.win} ${ch}`;
+      inFlight.set(key, (inFlight.get(key) || 0) + 1);
+      const done = () => {
+        const left = (inFlight.get(key) || 1) - 1;
+        if (left) inFlight.set(key, left);
+        else inFlight.delete(key);
+      };
       try {
         const answer = await fn.call(this, e, ...args);
         r.answer = clone(answer);
+        done();
         write(r);
         return answer;
       } catch (err) {
         r.threw = text(err);
+        done();
         write(r);
         throw err;
       }
@@ -974,7 +1008,17 @@ async function settle(quiet = 1200, max = 15000) {
   return false;
 }
 const drive = require('./drive.cjs');
-const h = drive.helpers({ BrowserWindow, winName, output, dialogAnswers, settle, sleep, diag });
+const h = drive.helpers({
+  BrowserWindow,
+  winName,
+  output,
+  dialogAnswers,
+  settle,
+  sleep,
+  diag,
+  nextRecord,
+  inFlight: (win, ch) => inFlight.get(`${win} ${ch}`) || 0,
+});
 let stepOpen = false;
 let exitSnapped = false;
 app.on('will-quit', () => diag('will-quit'));
