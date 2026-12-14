@@ -26,8 +26,10 @@ habit stays as well (`docs/answers-03-r30-2.md` §5):
 - Never patch a tracked file and run a suite in one command.
 - A full run is made on the CI runner. On a machine where the stable app is in use, only the scenario files a change
   touches.
-- A dev run of this tree names its channel: `KERMACH_CHANNEL=next` or `KERMACH_CHANNEL=stable`. Without it the tree
-  refuses to start (D-012).
+- A dev run of this tree names its channel (D-012). `pnpm start` (`scripts/start.cjs`) names `next` and gives it a
+  sandbox: the data folder `.sandbox/data` and a pipe of its own. Stable is named by hand only:
+  `KERMACH_CHANNEL=stable pnpm start`, on the stable data folder and pipe. A bare `electron .` names nothing and still
+  refuses to start.
 
 ### Before a push
 

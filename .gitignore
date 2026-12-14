@@ -13,3 +13,5 @@ test-results/
 /daemon/claude-statusline.js
 /daemon/codex-hook.js
 /daemon/credits-tab.js
+# The sandbox of `pnpm start` (scripts/start.cjs): its data folder.
+/.sandbox/
