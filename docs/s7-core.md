@@ -256,8 +256,28 @@ update channel, APP_PORTED on both daemons, the live probes of part 3 again.
 
 ## Not done in S7
 
-- `Processes` and `Http` adapters (§4.2): the spawn and taskkill of the limits polls and worktree's git stay plain
-  `child_process`; Telegram's pass and API wait (`https.request` with its `timeout`) and the agent-limit providers' own
-  HTTP timers stay plain.
 - The plugin lifecycles and `plugin-bridge.js` (S5).
 - A callback that throws inside a timer of `main-clock.ts` ends its fiber without a word (part 3, unchanged).
+
+# S7, the adapters — 14.12.2026 (branch `m04/s7-adapters`)
+
+`main/processes.ts` holds the two adapters of §4.2, each a service of MainRuntime (the live one elsewhere, by `serviceOf`):
+
+- **Processes**: `spawn` and `execFile` with a hidden window, and `killTree` — taskkill `/T /F` by its full path with the
+  10 s bound. The limits polls (`codex-limits.js` readOnce, `agent-limits` run) and worktree's `git()` use it. The kill
+  rule of the project (D-023: by pid only while it is the process that was found) holds this way: `killTree` takes the
+  `ChildProcess`, never a bare pid, and runs only while Node holds its handle and it has not exited; while the handle is
+  open Windows does not give that pid to another process. What outlived an exited root is killed from a snapshot by pid
+  and start time (`killOrphans`), as before.
+- **Http**: one request with its idle limit. Telegram's `api()` uses it. `API_WAIT` stays the request's own `timeout`
+  (no socket activity for that long), not a wait on Effect's clock: that would limit the whole call, another behaviour.
+
+On Effect's clock now as well: the 6 s bound of the stop at the exit (`limits-pollers.ts stopWithin`), `END_MS` of the
+disk threads (`exec-worker.js diskEnding`), and the providers' own HTTP limits (command-code, copilot, droid, gemini,
+zcode; their `fetch` and `https.get` stay).
+
+Kept as in 1.1.1, because the design names no fix: `codex-limits.js` readOnce does not cancel its 5 s and 3 s waits when
+the program closed earlier, so a bare-node caller may wait for them; in the app process it changes nothing.
+
+Proof: `D:\AI-PROJECTS\Kermach\s7-rest-proof\` — `6-clocks`, `7-processes`, `8-http`, `final-adapters\`. main's type
+ceiling 252 → 250.
