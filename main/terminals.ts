@@ -35,12 +35,28 @@ import { askCodexHook } from './codex-hook.ts';
 // The environment of the kermach browser command (the old name terminalus, t381): the channel, the project signature and the command folder in PATH go into every new terminal of the project.
 import * as browserCli from '../plugins/browser/cli.js';
 import type { DaemonClient } from './daemon-wire.ts';
-import { state, type Ctx } from './terminals/state.ts';
+import {
+  early,
+  ENV,
+  reviving,
+  reviveLeft,
+  reviveBegun,
+  notices,
+  launching,
+  fresh,
+  state,
+  subs,
+  type Ctx,
+  firstListTimers,
+  exits,
+  abandoned,
+  mcpFiles,
+  typingIn,
+  choosing,
+  stateSubs,
+} from './terminals/state.ts';
 
 const serveTerminals = ipc.part('terminals');
-/** A program variable: KERMACH_<name>, or if absent TERMINALUS_<name> from before t1307 (platform.envOf). */
-const ENV = (n: string) => require('../daemon/platform').envOf(process.env, n);
-
 /**
  * The agent's state in a tab (t13): a code from the daemon to a word on screen. One for the tabs, the side panel and the Projects window.
  * Empty means there is no state: an ordinary terminal, or an agent before its first question.
@@ -52,56 +68,8 @@ export const STATE_WORDS = {
   error: 'ошибка',
   exited: 'завершён',
 } as const;
-/** The window's webContents number to (sid to disconnect). */
-const subs: Map<number, Map<string, () => void>> = new Map();
-/**
- * Input typed while a window connects to a terminal (t446): "webContents number + sid" to { q: the keystrokes and pastes in order, n: how many attach calls wait for an answer }.
- * The window draws the tab before the daemon answers attach (t192), and without a queue term:write threw these keystrokes away. As in Orca (pty:write waits for claim):
- * if it connected, the queue goes to the terminal in order; if not, it is thrown away and does not reach another terminal.
- * A paste (term:paste) is { text, mode, done }: done(true|false) answers the window. len is the characters in q, over means the EARLY_MAX limit was already written to main.log,
- * busy means the queue is being sent (a paste waits for the agent check), and size is the last window size during the connection.
- * to is the daemon link of the last successful attach: the queue is written into it.
- */
-const early: Map<
-  string,
-  {
-    q: any[];
-    n: number;
-    len: number;
-    over: boolean;
-    busy: boolean;
-    size: { cols: number; rows: number } | null;
-    to: any;
-  }
-> = new Map();
 /** How many characters accumulate before the connection: more is no longer hand typing; the excess is thrown away with a line in main.log. */
 const EARLY_MAX = 1 << 20;
-/**
- * Why a tab from the file was not started again: sid to the text for the window. Only in memory: the next window opening makes a new attempt.
- * The entry is removed together with the tab (term:close) or at a restart (revive), like exits (t117).
- */
-const notices: Map<string, string> = new Map();
-/**
- * The tabs where the previous Claude conversation was not found and a new one was started (t165): the new terminal's sid to a line for the tab.
- * The window receives the line before the screen snapshot on every connection: the daemon does not have it, otherwise it would vanish when the window is opened again.
- * Only in memory; it is removed with the tab (term:close) or at a new restart (revive).
- */
-const fresh: Map<string, string> = new Map();
-/** A restart by project: while it runs, the tab list waits for it, otherwise a new terminal would be appended to the file second. */
-const reviving: Map<string, Promise<void>> = new Map();
-/** The project's tabs that revive has not yet restarted (t192): the project id to the old sids. The window sees them as "connecting". */
-const reviveLeft: Map<string, Set<string>> = new Map();
-/**
- * The conversation numbers that are being started now (t787): the number to { title, project, sid } of the tab that starts it. The revive calls of two projects
- * run in parallel, and between the daemon's list (runningConversation) and create a second window passed the same check, giving two processes on one journal
- * (probe spikes	781-race, 8 of 10). The main process is one for all windows: the number is recorded synchronously, before the first await, and removed after create.
- */
-const launching: Map<string, { title: string; project: string; sid: string }> = new Map();
-/**
- * The windows where revive has already begun (t582): the first term:list with open. Before it, the window's tabs without a live terminal will still be restarted,
- * and a plugin sees them as waiting and not as closed. It is the window's webContents number and not the project: if the project window is opened again, it gets a new number and revive runs again.
- */
-const reviveBegun: Set<number> = new Set();
 /** Mark a window in reviveBegun; when the window is closed, the number is removed. */
 const beginRevive = (wc: Electron.WebContents) => {
   if (reviveBegun.has(wc.id)) return;
@@ -114,17 +82,6 @@ const beginRevive = (wc: Electron.WebContents) => {
  * The countdown starts from the plugin's first question without a begun revive; when the deadline passes, the window counts as begun, and the onState subscribers get an empty event.
  */
 const FIRST_LIST_MS = Number(ENV('FIRST_LIST_MS')) || 30000;
-/** The windows whose first-list deadline countdown is running. */
-const firstListTimers: Set<number> = new Set();
-/** Terminals started for a tab that was closed earlier (t192): they are killed and do not get into the tabs file. */
-const abandoned = new Set();
-/**
- * Exited with an error: sid to 'error' from the daemon's exit event. Only in memory: a tab from the file with no entry gets 'exited',
- * so 'exited' is not stored. The entry is removed with the tab: when it is closed (term:close) or restarted (revive),
- * otherwise the Map would grow with every exited terminal until the program restarts (t89).
- */
-const exits: Map<string, string> = new Map();
-
 /**
  * A program with a hint about Kermach and its commands (t389, t1277): the flags come right after the program, before the conversation number, and the args tail stays the same.
  * An npm .cmd goes around cmd.exe (cmd-shim.unwrap): text with spaces would not arrive whole through two cmd layers. If it is not an npm wrapper, no hint.
@@ -781,11 +738,6 @@ function mcpConfig(names: string[], project: string): { file: string } | { error
   }
   return { file };
 }
-/**
- * The MCP server files of live terminals (t1342): sid to file. Definitions may hold keys, so the file is deleted when the
- * last terminal using it has exited (an identical list in one project is one file). revive writes the file again from the settings.
- */
-const mcpFiles: Map<string, string> = new Map();
 const mcpFileOf = (mcpArgs: string[]): string =>
   ((mcpArgs || []).find((a) => a.startsWith('--mcp-config=')) || '').slice('--mcp-config='.length);
 /** Deletes the file if no terminal holds it. */
@@ -2059,8 +2011,6 @@ const YOUNG_MS = 60000;
  * (WAKE_* in daemon/next/core/state-rules.ts: it waits for a quiet screen of 3 s, with a ceiling of 30 s). The command answer deadline is 70 s, and FREE_WAIT_MS also takes part of it: we wait no longer than 25 s.
  */
 const WAKE_SEEN_MS = 25000;
-/** Typing into a tab goes in a queue (t1760): two tasks at once into one tab would mix the characters. sid to the end of the last typing. */
-const typingIn: Map<string, Promise<any>> = new Map();
 /** A selection menu row: the marker ">", "❯" or "›", followed by the item number (t1760, busyOf). */
 const MENU_ROW = /^\s*[│|]?\s*[>❯›]\s*\d+\.\s/m;
 /** The Ctrl+R history search line of Claude 2.1.x under the field frame (t2047, like the daemon's inputBox after t2031): "search prompts:" or "no matching prompt: word". */
@@ -2097,9 +2047,6 @@ function pickOpen(plain: string) {
   for (let i = rows.length - 1; i >= 0; i--) if (MARK_ROW.test(rows[i]!)) return /^\s+[>❯›]/.test(rows[i]!);
   return false;
 }
-/** The tab selection queue for a project + agent pair (t1760, openAgentTask). */
-const choosing: Map<string, Promise<any>> = new Map();
-
 /**
  * A line for typing into a tab (t1611). Multi-line text would be sent in pieces, a "/" would be taken by the agent as its own command, and control characters as keys:
  * such text, and long text, goes as a link to a file.
@@ -2749,9 +2696,6 @@ export async function projectTabs(projectId: string) {
     return { error: String((err as any).message || err) };
   }
 }
-
-/** The subscriptions to a state change (t276, ctx.onState): the project number and the handler. */
-const stateSubs: Set<{ projectId: string; cb: (m: any) => void }> = new Set();
 
 /** The countdown of the window's first-list deadline (t592), one per window. */
 function armFirstList(wc: Electron.WebContents, projectId: string) {
