@@ -36,6 +36,10 @@ export function copyAppCode(root: string, app: string): void {
   if (stale) throw new Error(stale);
   fs.mkdirSync(path.join(app, 'dist'), { recursive: true });
   fs.copyFileSync(next, path.join(app, 'dist', 'daemon-next.cjs'));
+  // The Effect of main's TypeScript modules (build/effect-main.ts); the build of main requires it by path.
+  const effect = path.join(root, 'dist', 'effect-main.cjs');
+  if (!fs.existsSync(effect)) throw new Error('dist/effect-main.cjs is missing: run "pnpm run build:daemon" first');
+  fs.copyFileSync(effect, path.join(app, 'dist', 'effect-main.cjs'));
   fs.cpSync(path.join(root, 'dist', 'main'), path.join(app, 'dist', 'main'), { recursive: true });
   // The CLI (bin/kermach.cmd and bin/kermach run it) and its source map.
   fs.cpSync(path.join(root, 'dist', 'bin'), path.join(app, 'dist', 'bin'), { recursive: true });

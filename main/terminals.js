@@ -30,6 +30,7 @@ const i18n = require('./i18n');
 const { withExtra, unwrap } = require('./cmd-shim');
 // The time limit for the daemon's answer to the plugin calls readTab, writeTab, terminals (t1999): if it hangs, the answer is { error }, not an endless wait.
 const { ANSWER_MS } = require('../daemon/client');
+const { askCodexHook } = require('./codex-hook');
 // The environment of the kermach browser command (the old name terminalus, t381): the channel, the project signature and the command folder in PATH go into every new terminal of the project.
 const browserCli = require('../plugins/browser/cli');
 /** A program variable: KERMACH_<name>, or if absent TERMINALUS_<name> from before t1307 (platform.envOf). @param {string} n */
@@ -289,14 +290,10 @@ async function codexHookArgs(d, cwd, again) {
   const found = findProgram('codex');
   const direct = found ? codexDirect(found) : null;
   if (!direct) return d.codexHookArgs;
-  try {
-    const r = await d.request('codexHook', { file: direct.file, pre: direct.pre, cwd, again: !!again });
-    codexCheck = r.check || null;
-    return Array.isArray(r.args) ? r.args.map(String) : [];
-  } catch (err) {
-    // An old daemon: the flags from hello, as before t797; any other failure means no hook, since an unchecked hook would show the "Hooks need review" menu in Codex.
-    return /неизвестная команда/.test(String(/** @type {any} */ (err).message || err)) ? d.codexHookArgs : [];
-  }
+  // D-020: at most ANSWER_MS (15 s) for the answer; a hung daemon no longer keeps the tab from opening.
+  const r = await askCodexHook(d, { file: direct.file, pre: direct.pre, cwd, again: !!again });
+  if ('check' in r) codexCheck = r.check;
+  return r.args;
 }
 
 /** A hint for the Codex tab if the hook does not work: once per launch, into fresh (the line before the screen snapshot). @param {string} sid */

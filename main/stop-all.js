@@ -11,8 +11,11 @@
 // if the daemon did not answer shutdown, within 9 s of shutdown; if it answered but did not exit, within 18.5 s (t214, t1028). Usually as soon as the daemon has exited.
 
 const { app, dialog, BrowserWindow } = require('electron');
-const { connect } = require('../daemon/client');
+const path = require('path');
+const { connect, daemonEntry } = require('../daemon/client');
+const { DATA_DIR } = require('../daemon/protocol');
 const { snapshot } = require('./proc-table');
+const { ownDaemon, readTail, lastListening } = require('./stop-fallback');
 const i18n = require('./i18n');
 
 /** The daemon's reply timeout for connect, list and shutdown. A live daemon answers in tens of ms; to shutdown, before it kills the tabs. */
@@ -101,6 +104,74 @@ async function killDaemon(log, pid, before, until) {
   else log(`полная остановка: демон ${pid} погашен по номеру и времени запуска; из дерева (${tree.length}) погашено ${killed.length}: ${killed.join(', ')}`);
 }
 
+/**
+ * The question «Остановить всё?» (or the tray's «Выключить демона?», t2116) with its journal lines. sessions null: the
+ * daemon gave no list. Returns whether the person agreed.
+ * @param {{ log: (m: string) => void, tray?: { windows: boolean } }} c @param {any[] | null} sessions @param {number} working @param {number} waiting
+ * @returns {Promise<boolean>}
+ */
+async function confirmStop(c, sessions, working, waiting) {
+  const parts = sessions ? [working ? i18n.t('stop.working', 'работают: {n}', { n: working }) : '', waiting ? i18n.t('stop.waiting', 'ждут ответа: {n}', { n: waiting }) : ''].filter(Boolean).join(', ') : i18n.t('stop.unknown', 'не известны: демон не отвечает');
+  const opts = c.tray ? trayAsk(sessions, working, waiting, c.tray.windows) : {
+    type: /** @type {const} */ ('warning'),
+    title: 'Kermach',
+    message: i18n.t('stop.ask', 'Остановить всё?'),
+    detail: sessions
+      ? i18n.t('stop.detail', 'Агенты {parts}. Их работа прервётся.\nВкладки вернутся при следующем запуске, разговоры Claude — тоже.', { parts })
+      : i18n.t('stop.detailNoDaemon', 'Демон терминалов не отвечает: что делают агенты, неизвестно. Их работа прервётся.\nДемон будет погашен вместе со всеми вкладками.'),
+    buttons: [i18n.t('stop.yes', 'Остановить всё'), i18n.t('common.cancel', 'Отмена')],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true,
+  };
+  const p = parentWindow();
+  asking = p.win;
+  let response = 1;
+  try {
+    ({ response } = await dialog.showMessageBox(p.win, opts));
+  } finally {
+    asking = null;
+    if (p.own && !p.win.isDestroyed()) p.win.destroy();
+  }
+  const from = c.tray ? ' из значка у часов' : '';
+  if (response !== 0) {
+    c.log(`полная остановка${from}: отказ (агенты ${parts || 'стоят'})`);
+    return false;
+  }
+  c.log(`полная остановка${from}: подтверждена (агенты ${parts || 'стоят'})`);
+  return true;
+}
+
+/**
+ * D-019 (Fix 1, main/stop-fallback.ts): no client of the daemon was had. The pid of this data folder's daemon from its own
+ * journal; when that process is alive, is this app's daemon and started before its «слушаю» line, it is killed as killDaemon
+ * kills. A process snapshot is taken only when the journal's pid is alive: with no daemon there is nothing new.
+ * Before the kill the person is asked, as for a connected daemon that gives no list (the tabs are not written to
+ * sessions.json: the kill skips shutdown). A refusal kills nothing.
+ * @param {{ log: (m: string) => void, tray?: { windows: boolean } }} c
+ * @returns {Promise<'none' | 'refused' | 'killed'>} none: no daemon of ours by the journal
+ */
+async function stopByJournal(c) {
+  const log = c.log;
+  const tail = readTail(path.join(DATA_DIR, 'logs', 'daemon.log'));
+  const last = lastListening(tail);
+  if (!last || !alive(last.pid)) return 'none';
+  const snap = await snapshot(SNAP_MS);
+  let entry = '';
+  try { entry = daemonEntry(); } catch { /* no daemon file: nothing can be ours */ }
+  const r = ownDaemon(tail, snap, entry);
+  if (!('proc' in r)) {
+    log(`полная остановка: демон не на связи, по его журналу pid ${last.pid}, но ${r.why} — не гашу`);
+    return 'none';
+  }
+  if (!(await confirmStop(c, null, 0, 0))) return 'refused';
+  stopping = true;
+  const t0 = Date.now();
+  log(`полная остановка: демон не на связи, по его журналу это ${last.pid} — гашу по номеру и времени запуска`);
+  await killDaemon(log, last.pid, Promise.resolve(snap), t0 + STOP_SILENT_MS);
+  return 'killed';
+}
+
 let running = false;
 /** The person agreed and the stop is running: there is no way back, the program will exit (t216: a second launch is deferred until the exit). */
 let stopping = false;
@@ -187,35 +258,10 @@ async function stopAll(c) {
       const waiting = sessions ? sessions.filter((/** @type {any} */ s) => s.state === 'waiting').length : 0;
       if (!sessions) c.log(`полная остановка: демон ${pid} не ответил на list за ${ANSWER_MS} мс`);
       if (c.tray || !sessions || working || waiting) {
-        const parts = sessions ? [working ? i18n.t('stop.working', 'работают: {n}', { n: working }) : '', waiting ? i18n.t('stop.waiting', 'ждут ответа: {n}', { n: waiting }) : ''].filter(Boolean).join(', ') : i18n.t('stop.unknown', 'не известны: демон не отвечает');
-        const opts = c.tray ? trayAsk(sessions, working, waiting, c.tray.windows) : {
-          type: /** @type {const} */ ('warning'),
-          title: 'Kermach',
-          message: i18n.t('stop.ask', 'Остановить всё?'),
-          detail: sessions
-            ? i18n.t('stop.detail', 'Агенты {parts}. Их работа прервётся.\nВкладки вернутся при следующем запуске, разговоры Claude — тоже.', { parts })
-            : i18n.t('stop.detailNoDaemon', 'Демон терминалов не отвечает: что делают агенты, неизвестно. Их работа прервётся.\nДемон будет погашен вместе со всеми вкладками.'),
-          buttons: [i18n.t('stop.yes', 'Остановить всё'), i18n.t('common.cancel', 'Отмена')],
-          defaultId: 1,
-          cancelId: 1,
-          noLink: true,
-        };
-        const p = parentWindow();
-        asking = p.win;
-        let response = 1;
-        try {
-          ({ response } = await dialog.showMessageBox(p.win, opts));
-        } finally {
-          asking = null;
-          if (p.own && !p.win.isDestroyed()) p.win.destroy();
-        }
-        const from = c.tray ? ' из значка у часов' : '';
-        if (response !== 0) {
-          c.log(`полная остановка${from}: отказ (агенты ${parts || 'стоят'})`);
+        if (!(await confirmStop(c, sessions, working, waiting))) {
           if (own) d.close();
           return false;
         }
-        c.log(`полная остановка${from}: подтверждена (агенты ${parts || 'стоят'})`);
       }
       stopping = true;
       c.log(`полная остановка: демон ${pid}, вкладок ${sessions ? sessions.length : 'неизвестно'}`);
@@ -235,8 +281,10 @@ async function stopAll(c) {
         c.log(`полная остановка: демон вышел за ${Date.now() - t0} мс`);
       }
     } else {
+      const r = await stopByJournal(c);
+      if (r === 'refused') return false;
       stopping = true;
-      c.log('полная остановка: демона нет');
+      if (r === 'none') c.log('полная остановка: демона нет');
     }
     app.quit();
     return true;

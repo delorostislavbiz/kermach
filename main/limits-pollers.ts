@@ -1,0 +1,60 @@
+// The limits pollers of the app process (Migration 04 S7, docs/main-design.md §4.1): the Codex limits
+// (main/codex-limits.js) and the limits of other agents (main/agent-limits). Each is a fiber of MainRuntime's pollers'
+// scope (forkPoller), with the behaviour of 1.1.1 in main.js:
+// - the poll starts after its delay (5 s for Codex, 7 s for the agents), so it takes no time from the window, the
+//   daemon and the terminals while they come up; an exit before that starts nothing;
+// - the exit (will-quit, closePollers) stops a started poll and waits for its stop at most STOP_MS: the taskkill of a
+//   codex or grok tree is a child of Electron, and the exit would kill it earlier than the tree. The journal lines are
+//   the ones of 1.1.1. The pollers' scope closes its fibers in parallel, so two stops take no longer than one.
+// The polls themselves (their timers, their reads) are unchanged.
+import { Effect } from 'effect';
+
+/** How long the exit waits for the stop of one poll, ms (CODEX_STOP_MS of 1.1.1, t480 b). */
+export const STOP_MS = 6000;
+
+/** A started poll. */
+export interface Poll {
+  stop(): Promise<void>;
+}
+
+/**
+ * The stop of a poll within STOP_MS, with the journal lines of 1.1.1 (`what` is «лимиты Codex» or «лимиты агентов»).
+ * Never fails: a failed stop is a journal line.
+ */
+export const stopWithin = (p: Poll, what: string, log: (m: string) => void, ms: number = STOP_MS): Promise<void> => {
+  let late: ReturnType<typeof setTimeout> | null = null;
+  return Promise.race([
+    p.stop().then(
+      () => true,
+      (err: unknown) => {
+        log(`${what}: опрос не остановлен: ${String(err)}`);
+        return true;
+      },
+    ),
+    new Promise<boolean>((r) => {
+      late = setTimeout(() => r(false), ms);
+    }),
+  ]).then((done) => {
+    if (late) clearTimeout(late);
+    if (!done) log(`${what}: опрос не остановился за ${ms / 1000} с — выход его не ждёт`);
+  });
+};
+
+/** A poller for forkPoller: after `delayMs` it starts the poll; the close of its scope stops it (stopWithin). */
+export const limitsPoller = (o: {
+  readonly delayMs: number;
+  readonly start: () => Poll;
+  readonly what: string;
+  readonly log: (m: string) => void;
+  /** The bound of the stop, ms; STOP_MS unless a test gives another. */
+  readonly stopMs?: number;
+}): Effect.Effect<void> =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      yield* Effect.sleep(o.delayMs);
+      yield* Effect.acquireRelease(Effect.sync(o.start), (p) =>
+        Effect.promise(() => stopWithin(p, o.what, o.log, o.stopMs ?? STOP_MS)),
+      );
+      return yield* Effect.never;
+    }),
+  );
