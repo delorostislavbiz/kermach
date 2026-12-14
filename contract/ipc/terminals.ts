@@ -9,7 +9,7 @@ import { Num, Session } from '../shapes.ts';
 
 const Sid = Schema.Struct({ sid: Schema.String });
 const Ok = Schema.Struct({ ok: Schema.Boolean });
-/** A not-yet-typed success: the baselines hold only its refusal (S6 proper types it from the handler). */
+/** A success S6 left untyped: its value is made in another module (see the channel). The baselines hold only its refusal. */
 const Untyped = Schema.Unknown;
 const tab = { access: 'project' } as const;
 
@@ -47,15 +47,16 @@ export const terminals = RpcGroup.make(
   ),
   invoke1('term:unhide', Sid, orError(Ok), tab),
   invoke1('term:hide', Sid, orError(Ok), tab),
-  invoke1('term:warm', Schema.Struct({ sid: Schema.String, on: Schema.Boolean }), orError(Untyped), tab),
+  invoke1('term:warm', Schema.Struct({ sid: Schema.String, on: Schema.Boolean }), orError(Ok), tab),
   invoke1(
     'term:ctxWin',
     Schema.Struct({ sid: Schema.String, value: Schema.Union([Schema.String, Num]) }),
-    orError(Untyped),
+    // The window now set ('' — as for all) and the one the running tab started with ('' when unknown).
+    orError(Schema.Struct({ ok: Schema.Boolean, ctxWin: Schema.String, ctxRun: Schema.String })),
     tab,
   ),
   invoke0('term:ctxDefault', orError(Schema.Struct({ value: Schema.String }))),
-  invoke1('term:restart', Schema.Struct({ sid: Schema.String, cols: Num, rows: Num }), orError(Untyped), tab),
+  invoke1('term:restart', Schema.Struct({ sid: Schema.String, cols: Num, rows: Num }), orError(Ok), tab),
   invoke1(
     'term:reorder',
     Schema.Struct({ sids: Schema.Array(Schema.String) }),
@@ -78,6 +79,7 @@ export const terminals = RpcGroup.make(
     tab,
   ),
   // null until the daemon's hook check has run (main/terminals.js:2459).
+  // codexHook:status and :recheck answer the daemon's check of the Codex hook as it sent it (`r.check`, daemon/).
   invoke0('codexHook:status', Schema.Union([Schema.Null, Untyped, ErrorAnswer])),
   invoke0('codexHook:recheck', orError(Untyped)),
   invoke0(
