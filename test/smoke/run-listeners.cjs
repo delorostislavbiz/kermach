@@ -38,13 +38,17 @@ const r = spawnSync(electron, [path.join(__dirname, 'listeners.cjs')], {
 let text = '';
 try {
   text = fs.readFileSync(out, 'utf8');
-} catch {}
+} catch {
+  // no result file: said on the next line
+}
 console.log(`--- listeners (exit ${r.status})\n${text || 'no result file'}`);
 const failed = r.status !== 0 || !/RESULT: ok/.test(text);
 if (process.env.LISTENERS_OUT) {
   try {
     fs.writeFileSync(process.env.LISTENERS_OUT, text || 'no result file\n');
-  } catch {}
+  } catch {
+    // the copy is optional: the result is printed above
+  }
 }
 
 // Cleanup, as test/smoke/run.cjs: the daemon of the run on its own pipe, then what is found by the folder, by PID.
@@ -71,6 +75,8 @@ if (process.platform === 'win32') {
 }
 try {
   fs.rmSync(base, { recursive: true, force: true });
-} catch {}
+} catch {
+  // a busy file stays in the temp folder
+}
 console.log(failed ? 'LISTENERS: FAILED' : 'LISTENERS: ok');
 process.exit(failed ? 1 : 0);

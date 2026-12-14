@@ -36,7 +36,9 @@ const done = (ok) => {
   lines.push(`RESULT: ${ok ? 'ok' : 'FAILED'}`);
   try {
     fs.writeFileSync(OUT, lines.join('\n') + '\n');
-  } catch {}
+  } catch {
+    // the dump is optional: the result file is what counts
+  }
   electron.app.exit(ok ? 0 : 1);
 };
 process.on('uncaughtException', (e) => {
@@ -171,13 +173,13 @@ Module._load = function (request, parent, isMain) {
 /** The sends of each channel to each webContents: the double delivery of step 2 of §1.8. */
 const sends = new Map();
 app.on('web-contents-created', (_e, wc) => {
-  const send = wc.send;
+  const send = wc.send.bind(wc);
   const id = wc.id;
   wc.send = function (ch, ...a) {
     const m = sends.get(id) || new Map();
     sends.set(id, m);
     m.set(ch, (m.get(ch) || 0) + 1);
-    return send.call(this, ch, ...a);
+    return send(ch, ...a);
   };
 });
 /** The windows in the order they were made. */
@@ -298,7 +300,7 @@ const STOP_LINE = 'главная часть остановлена — окно
 /** Every snapshot of the run, by kind of window (env LISTENERS_DUMP: a file to write them to). */
 const dump = {};
 
-app.whenReady().then(async () => {
+void app.whenReady().then(async () => {
   let ok = true;
   const check = (name, cond, extra = '') => {
     lines.push(`${cond ? 'ok  ' : 'FAIL'} ${name}${extra ? ` — ${extra}` : ''}`);
@@ -328,7 +330,9 @@ app.whenReady().then(async () => {
     if (!info) return done(false);
     try {
       partitions.add(require(path.join(ROOT, 'plugins', 'browser', 'main.js')).partitionOf(info.id));
-    } catch {}
+    } catch {
+      // no Browser plugin: no site session to count
+    }
     // Three shell tabs of the project, from its page as a click on «+» makes them: the reopened window attaches them.
     for (let i = 0; i < 3; i++) await js(project, "window.kermach.term.create('shell', 100, 30)");
     await sleep(1500);
@@ -363,13 +367,22 @@ app.whenReady().then(async () => {
         Object.assign(closed, extra && extra.closed ? extra.closed(before) : {});
         rows.push({ opened, more, closed, how });
       }
-      check(`${name}: opened and closed ${CYCLES} times`, !failedOpen && rows.every((r) => r.how === 'closed'), failedOpen || rows.map((r) => r.how).join(', '));
+      check(
+        `${name}: opened and closed ${CYCLES} times`,
+        !failedOpen && rows.every((r) => r.how === 'closed'),
+        failedOpen || rows.map((r) => r.how).join(', '),
+      );
       if (rows.length < 3) return rows;
       const base = rows[1];
       for (const state of ['opened', 'closed']) {
         const up = [];
-        for (let i = 2; i < rows.length; i++) for (const g of grown(base[state], rows[i][state])) up.push(`cycle ${i + 1}: ${g[0]} ${g[1]} → ${g[2]}`);
-        check(`${name}: nothing grows with the window ${state}, cycles 3..${rows.length} against cycle 2`, !up.length, up.slice(0, 12).join('; '));
+        for (let i = 2; i < rows.length; i++)
+          for (const g of grown(base[state], rows[i][state])) up.push(`cycle ${i + 1}: ${g[0]} ${g[1]} → ${g[2]}`);
+        check(
+          `${name}: nothing grows with the window ${state}, cycles 3..${rows.length} against cycle 2`,
+          !up.length,
+          up.slice(0, 12).join('; '),
+        );
       }
       const last = rows[rows.length - 1];
       lines.push(
@@ -385,7 +398,12 @@ app.whenReady().then(async () => {
     const callFrom = (w, code) => () => js(w, code).catch((e) => lines.push(`info call failed: ${e.message}`));
     const both = () => [project, projects];
 
-    await kind('the Projects window', () => [project], callFrom(project, 'window.kermach.projects.window()'), /projects\.html/);
+    await kind(
+      'the Projects window',
+      () => [project],
+      callFrom(project, 'window.kermach.projects.window()'),
+      /projects\.html/,
+    );
     from = made.length;
     await js(project, 'window.kermach.projects.window()');
     projects = await newWindow(from, /projects\.html/);
@@ -394,8 +412,18 @@ app.whenReady().then(async () => {
       return done(false);
     }
     await sleep(1000);
-    await kind('the Dashboard', both, callFrom(projects, "window.kermach.plugin.call('dashboard', 'dashboard:open')"), /dashboard[\\/]window\.html/);
-    await kind('the Tasks window', both, callFrom(projects, "window.kermach.plugin.call('tasks', 'tasks:open')"), /tasks[\\/]window\.html/);
+    await kind(
+      'the Dashboard',
+      both,
+      callFrom(projects, "window.kermach.plugin.call('dashboard', 'dashboard:open')"),
+      /dashboard[\\/]window\.html/,
+    );
+    await kind(
+      'the Tasks window',
+      both,
+      callFrom(projects, "window.kermach.plugin.call('tasks', 'tasks:open')"),
+      /tasks[\\/]window\.html/,
+    );
     await kind(
       'the Automations window',
       both,
@@ -406,36 +434,42 @@ app.whenReady().then(async () => {
     // The project window, opened from the Projects window as a click on the project does; the Projects window stays.
     await closeWin(project);
     await sleep(1500);
-    const rows = await kind('the project window', () => [projects], callFrom(projects, `window.kermach.projects.open(${JSON.stringify(info.id)})`), /index\.html/, {
-      // The page asks the plugins' main parts while it loads: their instances are made by then.
-      settle: 4000,
-      // One daemon event: another client renames one of the project's tabs (`updated`), and the sends to the new window
-      // are counted. The project keeps the same three tabs in each cycle.
-      open: async (w, i) => {
-        const id = w.webContents.id;
-        const tab = (await c.request('list', {})).sessions.find((x) => x.project === process.env.SMOKE_PROJECT);
-        sends.set(id, new Map());
-        if (tab) await c.request('update', { sid: tab.sid, title: `listeners ${i}` });
-        await sleep(1500);
-        const o = { tabs: (await c.request('list', {})).sessions.length };
-        for (const [ch, n] of sends.get(id) || []) o[ch] = n;
-        return o;
+    const rows = await kind(
+      'the project window',
+      () => [projects],
+      callFrom(projects, `window.kermach.projects.open(${JSON.stringify(info.id)})`),
+      /index\.html/,
+      {
+        // The page asks the plugins' main parts while it loads: their instances are made by then.
+        settle: 4000,
+        // One daemon event: another client renames one of the project's tabs (`updated`), and the sends to the new window
+        // are counted. The project keeps the same three tabs in each cycle.
+        open: async (w, i) => {
+          const id = w.webContents.id;
+          const tab = (await c.request('list', {})).sessions.find((x) => x.project === process.env.SMOKE_PROJECT);
+          sends.set(id, new Map());
+          if (tab) await c.request('update', { sid: tab.sid, title: `listeners ${i}` });
+          await sleep(1500);
+          const o = { tabs: (await c.request('list', {})).sessions.length };
+          for (const [ch, n] of sends.get(id) || []) o[ch] = n;
+          return o;
+        },
+        beforeClose: () => ({ parts: req('plugin-bridge.js').count(), log: mainLog() }),
+        // The stop lines this close wrote, and the main parts it ended.
+        closed: (b) => {
+          const added = mainLog()
+            .slice(b.log.length)
+            .split('\n')
+            .filter((l) => l.includes(STOP_LINE));
+          const ids = added.map((l) => (/плагин (\S+):/.exec(l) || [])[1]);
+          return {
+            'main parts ended by the close': b.parts - req('plugin-bridge.js').count(),
+            'stop lines': added.length,
+            'stop lines of one part twice': ids.length - new Set(ids).size,
+          };
+        },
       },
-      beforeClose: () => ({ parts: req('plugin-bridge.js').count(), log: mainLog() }),
-      // The stop lines this close wrote, and the main parts it ended.
-      closed: (b) => {
-        const added = mainLog()
-          .slice(b.log.length)
-          .split('\n')
-          .filter((l) => l.includes(STOP_LINE));
-        const ids = added.map((l) => (/плагин (\S+):/.exec(l) || [])[1]);
-        return {
-          'main parts ended by the close': b.parts - req('plugin-bridge.js').count(),
-          'stop lines': added.length,
-          'stop lines of one part twice': ids.length - new Set(ids).size,
-        };
-      },
-    });
+    );
     if (rows.length >= 3) {
       const b = rows[1];
       check(
@@ -445,28 +479,47 @@ app.whenReady().then(async () => {
       );
       // term:changed is what `updated` sends to the window. The other channels also carry output and the plugins' own
       // events, which differ from cycle to cycle by themselves: they are written as info.
-      check('one daemon event reaches the new project window as term:changed', (b.more['term:changed'] || 0) > 0, `term:changed ${b.more['term:changed'] || 0}`);
+      check(
+        'one daemon event reaches the new project window as term:changed',
+        (b.more['term:changed'] || 0) > 0,
+        `term:changed ${b.more['term:changed'] || 0}`,
+      );
       const diff = [];
       for (let i = 2; i < rows.length; i++)
         if ((rows[i].more['term:changed'] || 0) !== b.more['term:changed'] || rows[i].more.tabs !== 3)
-          diff.push(`cycle ${i + 1}: term:changed ${b.more['term:changed']} → ${rows[i].more['term:changed'] || 0}, tabs ${rows[i].more.tabs}`);
-      check('the same term:changed for one daemon event in each cycle (no double delivery), the same three tabs', !diff.length, diff.join('; '));
-      lines.push(`info the project window, sends on one daemon event, cycle 2: ${Object.entries(b.more).map(([k, v]) => `${k} ${v}`).join(', ')}`);
+          diff.push(
+            `cycle ${i + 1}: term:changed ${b.more['term:changed']} → ${rows[i].more['term:changed'] || 0}, tabs ${rows[i].more.tabs}`,
+          );
+      check(
+        'the same term:changed for one daemon event in each cycle (no double delivery), the same three tabs',
+        !diff.length,
+        diff.join('; '),
+      );
+      lines.push(
+        `info the project window, sends on one daemon event, cycle 2: ${Object.entries(b.more)
+          .map(([k, v]) => `${k} ${v}`)
+          .join(', ')}`,
+      );
       check(
         'each close writes «главная часть остановлена — окно проекта закрыто» once per main part it ends, the same in each cycle',
-        rows.slice(1).every(
-          (r) =>
-            r.closed['stop lines'] > 0 &&
-            r.closed['stop lines of one part twice'] === 0 &&
-            r.closed['stop lines'] === b.closed['stop lines'] &&
-            r.closed['stop lines'] <= r.closed['main parts ended by the close'],
-        ),
+        rows
+          .slice(1)
+          .every(
+            (r) =>
+              r.closed['stop lines'] > 0 &&
+              r.closed['stop lines of one part twice'] === 0 &&
+              r.closed['stop lines'] === b.closed['stop lines'] &&
+              r.closed['stop lines'] <= r.closed['main parts ended by the close'],
+          ),
         `lines/parts ended: ${rows.map((r) => `${r.closed['stop lines']}/${r.closed['main parts ended by the close']}`).join(', ')}`,
       );
     }
     check('MainRuntime forked fibers (the fiber count is not empty)', fibers.forked > 0, `forked ${fibers.forked}`);
     check('DaemonLink has onClient subscribers', link.onClient > 0, String(link.onClient));
-    check('no window is visible', wins().every((w) => !w.isVisible()));
+    check(
+      'no window is visible',
+      wins().every((w) => !w.isVisible()),
+    );
     check('no error dialogs', errors.length === 0, errors.join(' | ').slice(0, 300));
   } catch (e) {
     lines.push(`error: ${(e && e.stack) || e}`);
@@ -476,7 +529,9 @@ app.whenReady().then(async () => {
   if (process.env.LISTENERS_DUMP) {
     try {
       fs.writeFileSync(process.env.LISTENERS_DUMP, JSON.stringify(dump, null, 1));
-    } catch {}
+    } catch {
+      // the dump is optional: the result file is what counts
+    }
   }
   done(ok);
 });
