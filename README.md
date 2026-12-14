@@ -57,7 +57,7 @@ This is the `kermach-next` branch: an experimental branch with its own toolchain
 Prerequisites:
 
 - Node.js 24 (22.18 is the minimum). The app itself runs on the Node.js built into Electron.
-- pnpm 11. The exact version is pinned in `package.json` (`packageManager`); `corepack enable pnpm` picks it up.
+- pnpm 12. The exact version is pinned in `package.json` (`packageManager`); `corepack enable pnpm` picks it up.
 
 ```
 pnpm install            # dependencies, flat node_modules (nodeLinker: hoisted)

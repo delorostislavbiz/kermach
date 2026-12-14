@@ -53,9 +53,9 @@ The executor proposes to take these into 05, or into a short step before it. Eac
 4. **The lint warnings of converted code:** 62 new warnings since the type-aware lint sees the old code (`no-empty`,
    `restrict-template-expressions`, `no-floating-promises`, …), left to keep the code text unchanged (#76). Each fix that
    changes behaviour, for example an empty catch that starts to log, is a D-entry.
-5. **Electron in application modules → adapters.** The `debt` entries of `test/unit/main-electron.ts` (settings,
-   projects, notify) and `IN_PLACE` of `test/unit/main-layers.test.mts` (attention, tasks-badge, sound). Both lists only
-   shrink (report item 14).
+5. **Electron in application modules → adapters.** Done in 04 (part B, item 14): settings, projects, notify, attention,
+   tasks-badge and sound take Electron through ports, and both lists (`debt` of `test/unit/main-electron.ts`, `IN_PLACE`
+   of `test/unit/main-layers.test.mts`) are empty.
 6. **The D-021 fix,** if the owners want it made (report item 8): write `legacy-storage.done` only when a later launch
    reports that it sees the mark. Its red-first case needs about 150 runs. It matters for 05 because the new renderer
    relies on the same `localStorage` carry-over.

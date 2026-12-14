@@ -72,5 +72,17 @@ if (process.platform === 'win32') {
 try {
   fs.rmSync(base, { recursive: true, force: true });
 } catch {}
+// The close-and-reopen test of main's listeners (docs/main-design.md §1.8), its own start on its own data dir and pipe:
+// here, so that it runs in both channels.
+{
+  const r = spawnSync(process.execPath, [path.join(__dirname, 'run-listeners.cjs')], {
+    cwd: ROOT,
+    env: process.env,
+    stdio: 'inherit',
+    timeout: 600000,
+    windowsHide: true,
+  });
+  if (r.status !== 0) failed = true;
+}
 console.log(failed ? 'SMOKE: FAILED' : 'SMOKE: ok');
 process.exit(failed ? 1 : 0);

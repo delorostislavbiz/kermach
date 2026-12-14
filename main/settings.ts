@@ -2,11 +2,66 @@
 // They live in settings.json of the data folder. If the file is missing or corrupted, the defaults are used, one line goes to main.log, and the program works.
 // Every change is written to disk at once, sent to all windows (settings:changed) and applied to the windows' zoom.
 // The page zoom is the window's setZoomFactor; the page divides the terminal font by the zoom, so the visible letter size does not change.
-import { webContents, app, nativeTheme, systemPreferences, BrowserWindow } from 'electron';
 import fs from 'fs';
 import path from 'path';
 import * as sender from './sender.ts';
 import * as uiThemes from './ui-themes.ts';
+
+/** A page of a program window as the settings use it (Electron's WebContents). */
+export interface Page {
+  isDestroyed(): boolean;
+  getType(): string;
+  setZoomFactor(factor: number): void;
+  on(event: 'dom-ready', fn: () => void): unknown;
+}
+/** A program window as the theme dresses it, macOS (Electron's BrowserWindow). */
+export interface Dressable {
+  isDestroyed(): boolean;
+  setVibrancy(type: 'sidebar' | null): void;
+  setBackgroundColor(colour: string): void;
+}
+/** The folder picker's question (dialog.showOpenDialog). */
+export interface FolderAsk {
+  title: string;
+  defaultPath: string | undefined;
+  properties: readonly ('openDirectory' | 'createDirectory')[];
+}
+/**
+ * What the settings take from Electron (Migration 04 part B, item 14): the system language, the pages and windows, the
+ * system look and accent, and the folder picker. The live one is adapters/electron/settings.ts; a probe gives a fake.
+ */
+export interface SettingsHost {
+  /** app.getLocale(): empty before ready. */
+  getLocale(): string;
+  /** app.getPreferredSystemLanguages(). */
+  preferredLanguages(): string[];
+  /** app.whenReady(). */
+  whenReady(): Promise<unknown>;
+  /** Run fn for each new page (app 'web-contents-created'). */
+  onPageCreated(fn: (w: Page) => void): void;
+  /** Every page of the program (webContents.getAllWebContents). */
+  allPages(): Page[];
+  /** Every program window (BrowserWindow.getAllWindows). */
+  windows(): Dressable[];
+  /** nativeTheme.shouldUseDarkColors. */
+  systemDark(): boolean;
+  /** nativeTheme.themeSource. */
+  themeSource(): string;
+  /** Set nativeTheme.themeSource. */
+  setThemeSource(source: 'system' | 'light' | 'dark'): void;
+  /** Run fn when the system look changes (nativeTheme 'updated'). */
+  onSystemLook(fn: () => void): void;
+  /** systemPreferences.getAccentColor(), macOS. */
+  accentColor(): string;
+  /** Run fn when the macOS accent changes (systemPreferences 'accent-color-changed'). */
+  onAccent(fn: () => void): void;
+  /** The system folder picker over the sender's window, or on its own when the sender has none. */
+  pickFolder(from: Page, ask: FolderAsk): Promise<{ canceled: boolean; filePaths: string[] }>;
+}
+/** The live host, loaded at the first use, after the module (the probes that only read settings.json never load it). */
+let live: SettingsHost | null = null;
+const host = (): SettingsHost =>
+  (live ??= (require('./adapters/electron/settings') as typeof import('./adapters/electron/settings.ts')).host);
 
 /** The window font steps, %. */
 const ZOOMS = [90, 100, 110, 125];
@@ -312,7 +367,7 @@ function clean(raw: any, base: Settings, refused?: Record<string, string>): Sett
 function sysLang(loc?: string) {
   let first = loc || '';
   try {
-    if (!first) first = app.getLocale() || String(app.getPreferredSystemLanguages()[0] || '');
+    if (!first) first = host().getLocale() || String(host().preferredLanguages()[0] || '');
   } catch {
     // nothing to do, as before
   }
@@ -438,9 +493,12 @@ function save() {
 }
 
 /** The program's windows: the Projects and project pages. A site tab's guest (webview) is not a window, and we do not touch its zoom. */
-const pages = () => webContents.getAllWebContents().filter((w) => !w.isDestroyed() && w.getType() === 'window');
+const pages = () =>
+  host()
+    .allPages()
+    .filter((w) => !w.isDestroyed() && w.getType() === 'window');
 
-function apply(w: Electron.WebContents) {
+function apply(w: Page) {
   if (w.isDestroyed()) return;
   w.setZoomFactor(cur.uiZoom / 100);
   // `cur` always has every key of DEFAULTS (inboxDir and projectsBase too), its inferred type misses two of them.
@@ -455,7 +513,7 @@ function look() {
   const ui = uiThemes.look({
     ui: cur.ui,
     appearance: cur.appearance,
-    systemDark: nativeTheme.shouldUseDarkColors,
+    systemDark: host().systemDark(),
     sysAccent: sysAccent(),
   });
   if (ui) return ui;
@@ -522,7 +580,7 @@ const background = () => {
 /** The macOS accent (System Settings, Appearance) for "Sklo"; if not macOS or not read, ''. */
 function sysAccent() {
   try {
-    return process.platform === 'darwin' ? uiThemes.accentOf(systemPreferences.getAccentColor()) : '';
+    return process.platform === 'darwin' ? uiThemes.accentOf(host().accentColor()) : '';
   } catch {
     return '';
   }
@@ -532,7 +590,7 @@ function sysAccent() {
  * A window dressed for the theme, macOS only: "Sklo" gets translucency (vibrancy) and a transparent background, and the others get the theme's solid background.
  * It is called by the places where windows are created, and by a theme change for all open windows. On Windows there is no "Sklo" (uisFor), and the window needs nothing.
  */
-function dress(w: Electron.BrowserWindow) {
+function dress(w: Dressable) {
   if (!w || w.isDestroyed() || process.platform !== 'darwin') return;
   const l = look();
   const glass = !!(l && l.ui === 'glass');
@@ -556,13 +614,13 @@ function syncNative() {
           ? 'light'
           : 'dark'
         : (cur.appearance as 'system' | 'light' | 'dark');
-    if (nativeTheme.themeSource !== want) nativeTheme.themeSource = want;
+    if (host().themeSource() !== want) host().setThemeSource(want);
   } catch (e) {
     log(`тема: вид системных частей окна не задан: ${String(e)}`);
   }
 }
 const dressAll = () => {
-  for (const w of BrowserWindow.getAllWindows()) dress(w);
+  for (const w of host().windows()) dress(w);
 };
 
 const get = (): Settings => ({
@@ -755,12 +813,14 @@ function register(c: { dataDir: string; log: (m: string) => void }) {
   log = c.log;
   load(c.dataDir);
   // The language by the system (t1303) is set before the first window: this whenReady is registered before main.js's handlers.
-  void app.whenReady().then(() => {
-    if (!langUnset) return;
-    langUnset = false;
-    cur = { ...cur, lang: sysLang() };
-    log(`язык надписей по системе: ${cur.lang || 'ru'} (getLocale ${app.getLocale()})`);
-  });
+  void host()
+    .whenReady()
+    .then(() => {
+      if (!langUnset) return;
+      langUnset = false;
+      cur = { ...cur, lang: sysLang() };
+      log(`язык надписей по системе: ${cur.lang || 'ru'} (getLocale ${host().getLocale()})`);
+    });
   require('./i18n').init(c);
   // The project window's layout (t397): tabs\<id>.layout.json.
   require('./layout').register(c);
@@ -769,7 +829,7 @@ function register(c: { dataDir: string; log: (m: string) => void }) {
   // "Check for updates" (t1623): the update:* channels, and there are no requests at launch.
   require('./update').register(c);
   // A new window takes the zoom as soon as the page has loaded: the setting already exists, and the window does not know it yet.
-  app.on('web-contents-created', (_e, w) => {
+  host().onPageCreated((w) => {
     w.on('dom-ready', () => {
       if (w.getType() === 'window') w.setZoomFactor(cur.uiZoom / 100);
     });
@@ -789,7 +849,6 @@ function register(c: { dataDir: string; log: (m: string) => void }) {
   // The "New projects folder" and "Inbox folder" fields (t1286): the system folder picker, with a cancel giving ''.
   serveSettings('settings:pickDir', async (e, key) => {
     if (!sender.allowed(e, 'settings:pickDir')) return sender.refused();
-    const { dialog } = require('electron');
     const i18n = require('./i18n');
     const opt = {
       title:
@@ -799,8 +858,7 @@ function register(c: { dataDir: string; log: (m: string) => void }) {
       defaultPath: (key === 'inboxDir' ? cur.inboxDir : cur.projectsBase) || undefined,
       properties: ['openDirectory', 'createDirectory'] as const,
     };
-    const parent = BrowserWindow.fromWebContents(e.sender);
-    const r = parent ? await dialog.showOpenDialog(parent, opt) : await dialog.showOpenDialog(opt);
+    const r = await host().pickFolder(e.sender, opt);
     return r.canceled || !r.filePaths[0] ? '' : r.filePaths[0];
   });
   // Write a folder (t1286): empty means the default; a relative path, a missing folder or a file gives { error }, and settings.json does not change.
@@ -817,10 +875,10 @@ function register(c: { dataDir: string; log: (m: string) => void }) {
       dressAll();
     }
   };
-  nativeTheme.on('updated', sysChanged);
+  host().onSystemLook(sysChanged);
   if (process.platform === 'darwin') {
     try {
-      systemPreferences.on('accent-color-changed', sysChanged);
+      host().onAccent(sysChanged);
     } catch {
       // nothing to do, as before
     }
