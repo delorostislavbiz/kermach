@@ -32,7 +32,6 @@
 // The built-in code that had channels of its own moves behind the same channel as core parts (registerCore, docs/main-design.md §8.3), one plugin at a time:
 // credits, history, dashboard, tasks, automations, markdown and browser. A core part may be called from any page of the program (the sender check by its
 // old channel name), the Projects window too. The browser editor's and the guest's channels keep their own handlers. git and limits are on the bridge (t266).
-const { ipcMain } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const sender = require('./sender');
@@ -145,7 +144,7 @@ function instOf(pl, p) {
       if (out) { out.send(String(event), payload); return true; }
       const w = wins.windowFor(p.id);
       if (!w || w.webContents.isDestroyed()) return false;
-      w.webContents.send('plugin:event', { id: pl.id, event: String(event), payload });
+      require('./ipc/adapter').emit(w.webContents, 'plugin:event', { id: pl.id, event: String(event), payload });
       return true;
     },
     /** @param {string} sid @param {'text' | 'ansi'} [format] */
@@ -297,7 +296,8 @@ function serve(c) {
   ctx = ctx || c;
   if (registered) return;
   registered = true;
-  ipcMain.handle('plugin:call', async (e, id, cmd, args) => {
+  // Through main's IPC adapter (Migration 04 S6): its sender check is this handler's own (OWN_CHECK of main/ipc/adapter.ts).
+  require('./ipc/adapter').part('plugins')('plugin:call', async (e, id, cmd, args) => {
     const core = coreOf(id, cmd);
     if (core) {
       const c = /** @type {string} */ (cmd);

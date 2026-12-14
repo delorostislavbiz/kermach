@@ -12,11 +12,16 @@
 // Main runs from dist/main/, built file by file from main/ (docs/main-design.md §3.7): the stacks main writes to main.log
 // name the lines of main/ through the source maps beside the built files.
 process.setSourceMapsEnabled(true);
-const { app, ipcMain, dialog, clipboard, session, shell, Menu } = require('electron');
+const { app, dialog, clipboard, session, shell, Menu } = require('electron');
 // The wrappers over synchronous calls (t1993) come before the other modules: a module that took an fs or child_process function at load time would hold the original.
 // They get the journal in hang-watch.start; lines before that wait in a queue.
 require('./hang-watch').wrapSync();
 const sender = require('./sender');
+const ipc = require('./ipc/adapter');
+const serveProjects = ipc.part('projects');
+const serveWindows = ipc.part('windows');
+const serveApp = ipc.part('app');
+const pageLog = require('./ipc/page-log');
 const appScheme = require('./app-scheme');
 const fs = require('fs');
 const path = require('path');
@@ -262,7 +267,7 @@ function start(asked) {
   dashboardWindow.register(ctx);
   rail(ctx);
   // The Projects section in the project window header (t2108): bring the Projects window forward or open it.
-  ipcMain.handle('projects:window', (e) => {
+  serveWindows('projects:window', (e) => {
     if (!sender.allowed(e, 'projects:window')) return sender.refused();
     projectsWindow.open(ctx);
     return { ok: true };
@@ -284,14 +289,14 @@ function start(asked) {
       timer = setTimeout(() => {
         timer = null;
         for (const w of require('electron').BrowserWindow.getAllWindows()) {
-          if (!w.isDestroyed() && projectWindow.projectOf(w.webContents)) w.webContents.send('projects:railChanged');
+          if (!w.isDestroyed() && projectWindow.projectOf(w.webContents)) ipc.emit(w.webContents, 'projects:railChanged');
         }
       }, RAIL_MS);
     };
     link.onClient((d) => { for (const ev of ['created', 'exit', 'state']) d.on(ev, poke); d.on('close', poke); poke(); });
     app.on('browser-window-created', (_e, w) => { poke(); w.once('closed', poke); });
     sound.onHush(poke);
-    ipcMain.handle('projects:rail', async (e) => {
+    serveProjects('projects:rail', async (e) => {
       if (!sender.allowed(e, 'projects:rail')) return sender.refused();
       const d = data;
       if (!d) return { projects: [] };
@@ -322,7 +327,7 @@ function start(asked) {
       };
     });
     // A click on a row: if the project window exists, bring it forward; if not, open it, like a click in the Projects window (where the project also becomes recent).
-    ipcMain.on('projects:railOpen', (e, id) => {
+    serveProjects('projects:railOpen', (e, id) => {
       if (!sender.allowed(e, 'projects:railOpen')) return;
       const p = data && data.projects.find((x) => x.id === id);
       if (!p || !data) return log(`проекты слева: щелчок по ${id} — такого нет в списке`);
@@ -423,19 +428,22 @@ function start(asked) {
   app.whenReady().then(() => denyPermissions(session.defaultSession));
 
   sender.init(log);
-  ipcMain.on('term:log', (e, msg) => {
+  // The IPC adapter's report lines (main/ipc/adapter.ts): a call whose payload does not fit the contract (D-017).
+  ipc.init(log);
+  serveApp('term:log', (e, msg) => {
     if (!sender.allowed(e, 'term:log')) return;
-    log(`[окно] ${msg}`);
+    // A cap per line and a limit per window (D-022, main/ipc/page-log.ts): a page cannot flood the journal.
+    for (const l of pageLog.take(e.sender.id, msg, Date.now())) log(`[окно] ${l}`);
   });
 
   // The clipboard is here and not in the window: the window runs in a sandbox and has no access to the clipboard or to files.
   // In Electron 44 the clipboard works as in a browser: all calls return a Promise, and readImage is gone.
-  ipcMain.on('clip:write', (e, text) => {
+  serveApp('clip:write', (e, text) => {
     if (!sender.allowed(e, 'clip:write')) return;
     clipboard.writeText(String(text)).catch((err) => log(`не записал в буфер: ${err}`));
   });
   // Paste as in Orca: text first; if there is no text, the picture goes into a temporary PNG, and the window inserts the path to it (Claude Code attaches it).
-  ipcMain.handle('clip:read', async (e) => {
+  serveApp('clip:read', async (e) => {
     if (!sender.allowed(e, 'clip:read')) return sender.refused();
     try {
       const text = await clipboard.readText();
@@ -499,7 +507,7 @@ function start(asked) {
   };
   // Whether a file or folder exists for a link (t1209, d128, d161): the window asks, so as not to underline "and/or" and not to offer opening a file that does not exist.
   // It opens nothing; a refusal by the link:open rules is also "no".
-  ipcMain.handle('link:has', async (e, target) => {
+  serveApp('link:has', async (e, target) => {
     if (!sender.allowed(e, 'link:has')) return sender.refused();
     if (typeof target !== 'string' || !target || target.length > 1024) return { has: false };
     const r = linkPath(e.sender, target);
@@ -507,7 +515,7 @@ function start(asked) {
     const st = await fs.promises.stat(r.path).catch(() => null);
     return { has: !!st, dir: !!st && st.isDirectory() };
   });
-  ipcMain.handle('link:open', async (e, target, from) => {
+  serveApp('link:open', async (e, target, from) => {
     if (!sender.allowed(e, 'link:open')) return sender.refused();
     let t = String(target);
     const by = typeof from === 'string' && Object.hasOwn(LINK_FROM, from) ? LINK_FROM[/** @type {'terminal'} */ (from)] : LINK_FROM.terminal;
@@ -555,7 +563,7 @@ function start(asked) {
 
   // "Open as a project" (t2167): a folder path from a terminal goes into the project list the same way as "Add folder", and then the project window opens.
   // The path goes through the same rules as link:open (linkPath); if it is not a folder, a refusal, and nothing is added.
-  ipcMain.handle('link:project', async (e, target) => {
+  serveApp('link:project', async (e, target) => {
     if (!sender.allowed(e, 'link:project')) return sender.refused();
     if (typeof target !== 'string' || !target || target.length > 1024) return { error: i18n.t('link.refuse', 'не открываю: {t}', { t: String(target).slice(0, 200) }) };
     const r = linkPath(e.sender, target);
@@ -568,7 +576,7 @@ function start(asked) {
   });
   // "Open in terminal" (t2188): a folder path from a terminal becomes a new Terminal tab in this window, with that folder as the working folder and the folder name as the title.
   // The tab is opened by openTab with the core mark LINK_DIR (terminals.openLinkTerminal, checkExtra, linkCwd): only a Terminal, and the folder may be outside the project.
-  ipcMain.handle('link:terminal', async (e, target) => {
+  serveApp('link:terminal', async (e, target) => {
     if (!sender.allowed(e, 'link:terminal')) return sender.refused();
     if (typeof target !== 'string' || !target || target.length > 1024) return { error: i18n.t('link.refuse', 'не открываю: {t}', { t: String(target).slice(0, 200) }) };
     const r = linkPath(e.sender, target);
@@ -617,7 +625,7 @@ function start(asked) {
         stopAll: () => stop.stopAll({ log, link, tray: { windows: true } }).catch((e) => { log(`выключение демона не удалось: ${e.stack || e}`); return false; }) });
     });
   }
-  ipcMain.handle('app:stop-all', (e) => {
+  serveApp('app:stop-all', (e) => {
     if (!sender.allowed(e, 'app:stop-all')) return sender.refused();
     log('полная остановка из окна');
     return stopAll();
@@ -626,7 +634,7 @@ function start(asked) {
   // a switch for the checks and for whoever wants it as before: an empty window opens this terminal itself. The gate sets it for all checks.
   const autostart = /^(claude|codex|shell)$/.test(ENV('AUTOSTART') || '') ? String(ENV('AUTOSTART')) : '';
   if (autostart) log(`KERMACH_AUTOSTART=${autostart}: пустые окна проектов сами открывают ${autostart}`);
-  ipcMain.handle('app:autostart', (e) => {
+  serveApp('app:autostart', (e) => {
     if (!sender.allowed(e, 'app:autostart')) return sender.refused();
     return autostart;
   });

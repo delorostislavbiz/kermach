@@ -27,7 +27,10 @@
 //       baseline's calls of that old channel from that window in that step are gone (D-027: several channels of the
 //       plugins' own windows became one, auto:look, tasks:look and dashboard:look are pluginWin:look, so a page that sends
 //       every channel sends it once where it sent three). An entry that drops nothing is refused, like an add that is
-//       not made. A divergence is visible here, never made by editing a baseline.
+//       not made. An answer entry may say "threw": null, the call no longer throws (D-016),
+//       and leave "answer" out for a send. Or [{ "id": "D-0xx", "session", "launch", "step", "relog": { "from", "to" } }]: a
+//       journal line of that step written in another form now (D-022: a page's long line is cut); one that replaces
+//       nothing is refused. A divergence is visible here, never made by editing a baseline.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -122,6 +125,13 @@ function adjusted(session, records, moved = readJson('moved.json'), divs = readJ
       );
   /** How many baseline records each drop entry took away. */
   const dropped = new Map(drops.map((d) => [d, 0]));
+  // A journal line the app now writes in another form (D-022: a page's long line is cut): "relog": { "from", "to" }
+  // replaces that line of the baseline's log records in that launch and step. One that replaces nothing is refused.
+  const relogs = divs.filter((d) => d.session === session && d.relog);
+  for (const d of relogs)
+    if (typeof d.launch !== 'number' || typeof d.relog.from !== 'string' || typeof d.relog.to !== 'string')
+      throw new Error(`divergences.json: a relog without the launch, from or to: ${JSON.stringify(d).slice(0, 200)}`);
+  const relogged = new Map(relogs.map((d) => [d, 0]));
   let step = '';
   let launch = 0;
   const out = [];
@@ -145,6 +155,13 @@ function adjusted(session, records, moved = readJson('moved.json'), divs = readJ
       continue;
     }
     let r = r0;
+    if (r.k === 'log' && Array.isArray(r.lines)) {
+      for (const d of relogs) {
+        if (d.launch !== launch || d.step !== step || !r.lines.includes(d.relog.from)) continue;
+        relogged.set(d, (relogged.get(d) || 0) + 1);
+        r = { ...r, lines: r.lines.map((l) => (l === d.relog.from ? d.relog.to : l)) };
+      }
+    }
     for (const m of moved) {
       if (
         (r.k === 'ipc' || r.k === 'event') &&
@@ -159,7 +176,7 @@ function adjusted(session, records, moved = readJson('moved.json'), divs = readJ
       }
     }
     for (const d of divs) {
-      if (d.add || d.drop) continue;
+      if (d.add || d.drop || d.relog) continue;
       if (
         d.session === session &&
         d.step === step &&
@@ -168,14 +185,23 @@ function adjusted(session, records, moved = readJson('moved.json'), divs = readJ
         r.ch === d.ch &&
         (!d.win || d.win === r.win) &&
         (!d.call || (Array.isArray(r.args) && `${r.args[0]} ${r.args[1]}` === d.call))
-      )
-        r = { ...r, answer: d.answer };
+      ) {
+        // "threw": null — the call no longer throws (D-016: refused before its payload is read); a send then has no
+        // answer, so such an entry may leave "answer" out.
+        r = 'answer' in d ? { ...r, answer: d.answer } : { ...r };
+        if ('threw' in d) {
+          if (d.threw === null) delete r.threw;
+          else r.threw = d.threw;
+        }
+      }
     }
     out.push(r);
   }
   flush();
   for (const [d, n] of dropped)
     if (!n) throw new Error(`divergences.json: a drop that takes away nothing: ${JSON.stringify(d)}`);
+  for (const [d, n] of relogged)
+    if (!n) throw new Error(`divergences.json: a relog that replaces nothing: ${JSON.stringify(d).slice(0, 200)}`);
   return out;
 }
 

@@ -11,7 +11,7 @@
 // The plugin is built in: there is no plugin.json, the general plugin list (main\plugins.js) does not see it; the window loads window.js itself.
 // Downloading a file from a site (t132, t2096): first a "Save?" question in the site tab, the file waits in a temporary folder; after "Save" it goes
 // to the user's Downloads folder with no save dialog; a taken name becomes "name (1).extension". The download progress is a line in the site tab.
-const { app, BrowserWindow, dialog, ipcMain, nativeImage, screen, session, webContents } = require('electron');
+const { app, BrowserWindow, dialog, nativeImage, screen, session, webContents } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { fileURLToPath } = require('url');
@@ -781,7 +781,8 @@ function register(c, of) {
       g.send('browser:pick-arm');
     });
   });
-  ipcMain.on('browser:picked', (e, raw) => {
+  // The guest entry of §8.3, served by main's IPC adapter (Migration 04 S6); the check that it is the guest waited on is this handler's.
+  require('../../dist/main/ipc/adapter').part('plugins')('browser:picked', (e, raw) => {
     const g = e.sender;
     const w = picking.get(g.id);
     if (!w || g.getType() !== 'webview' || !g.hostWebContents || g.hostWebContents.id !== w.host) return;

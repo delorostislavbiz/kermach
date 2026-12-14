@@ -1,6 +1,7 @@
 // The 15 main-owned event channels (docs/main-design.md §1.4): `webContents.send` pushes, not an Rpc and not
 // `stream: true`. Control events have a Schema; `term:data` is a plain type (contract/data-plane.ts).
 import { Schema } from 'effect';
+import type { TermData } from './data-plane.ts';
 import { Num, Settings } from './shapes.ts';
 
 /** A coarse "ask again" signal: no payload. */
@@ -33,3 +34,13 @@ export const events = {
 } as const;
 
 export type EventName = keyof typeof events;
+
+/**
+ * The arguments of an event after its name, for main's `emit(wc, name, ...args)` (main/ipc/adapter.ts): none for a void
+ * signal (sent with no argument, as before), `TermData` for the raw `term:data`, else the schema's type.
+ */
+export type EventArgs<N extends EventName> = N extends 'term:data'
+  ? [TermData]
+  : (typeof events)[N] extends Schema.Void
+    ? []
+    : [Schema.Schema.Type<Exclude<(typeof events)[N], null>>];

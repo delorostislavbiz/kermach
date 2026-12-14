@@ -240,11 +240,12 @@ function register(c) {
   if (registered) return;
   registered = true;
   init(c.dataDir, c.log);
-  const { ipcMain } = require('electron');
+  // The apikey channels (group settings, contract/ipc/settings.ts) go through main's IPC adapter (Migration 04 S6).
+  const serveSettings = require('./ipc/adapter').part('settings');
   const sender = require('./sender');
-  ipcMain.handle('apikey:get', (e) => (sender.allowed(e, 'apikey:get') ? info() : sender.refused()));
-  ipcMain.handle('apikey:save', (e, patch) => (sender.allowed(e, 'apikey:save') ? save(patch) : sender.refused()));
-  ipcMain.handle('apikey:check', (e) => (sender.allowed(e, 'apikey:check') ? check({ cwd: os.homedir() }) : sender.refused()));
+  serveSettings('apikey:get', (e) => (sender.allowed(e, 'apikey:get') ? info() : sender.refused()));
+  serveSettings('apikey:save', (e, patch) => (sender.allowed(e, 'apikey:save') ? save(patch) : sender.refused()));
+  serveSettings('apikey:check', (e) => (sender.allowed(e, 'apikey:check') ? check({ cwd: os.homedir() }) : sender.refused()));
 }
 
 module.exports = { register, init, info, save, helper, check, cleanEnv, BUDGET_DEF, MODELS };

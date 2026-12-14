@@ -1,6 +1,6 @@
 import { recommended } from '@effect/tsgo/oxlint-presets';
 import { defineConfig } from 'vite-plus';
-import { effectPack, mainPack } from './build/pack-main.mjs';
+import { contractPack, effectPack, mainPack } from './build/pack-main.mjs';
 import { helpersFromSource, scriptPacks } from './build/pack-scripts.mjs';
 
 // Formatter and linter run on new and converted code only (plan 1.5): the legacy code is not reformatted.
@@ -111,6 +111,7 @@ export default defineConfig({
     mainPack(),
     // The Effect of main's TypeScript modules in one file (build/effect-main.ts): dist/effect-main.cjs.
     effectPack(),
+    contractPack(),
     // Migration 04 S9 (docs/main-design.md §11): the helpers and scripts of daemon/ and the CLI dist/bin/kermach.cjs.
     ...scriptPacks(),
   ],

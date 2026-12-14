@@ -4,7 +4,11 @@
 // The project list is main\projects.js; the terminal count comes from the daemon, and the list updates itself on its events.
 // A click on a project opens its window (main\project-window.js through ctx.openProject); the Projects window stays open.
 // Which groups are collapsed and the "list / tiles" view are in projects-view.json in the data folder (as Orca keeps collapsedGroups in the view settings and not in the list).
-const { BrowserWindow, ipcMain, dialog } = require('electron');
+const { BrowserWindow, dialog } = require('electron');
+// The channels of the group projects (contract/ipc/projects.ts) go through main's IPC adapter (Migration 04 S6).
+const serveProjects = require('./ipc/adapter').part('projects');
+// The events main pushes to a page go through the adapter's typed emit (contract/events.ts, Migration 04 S6).
+const { emit } = require('./ipc/adapter');
 const sender = require('./sender');
 const fs = require('fs');
 const alive = require('./dir-alive');
@@ -69,7 +73,7 @@ function saveView() {
   } catch (e) { ctx?.log(`projects-view.json не записан: ${e}`); }
 }
 
-const changed = () => { if (win && !win.isDestroyed()) win.webContents.send('projects:changed'); };
+const changed = () => { if (win && !win.isDestroyed()) emit(win.webContents, 'projects:changed'); };
 
 /**
  * How many terminals each project has and how many of them are agents: project id to number. An agent is Claude, Codex or a system agent
@@ -184,7 +188,7 @@ function register(c) {
   if (c.link) c.link.onClient(wire); else c.daemon.then(wire, () => {});
   catalog.onRunning(changed);
 
-  ipcMain.handle('projects:list', async (e) => {
+  serveProjects('projects:list', async (e) => {
     if (!sender.allowed(e, 'projects:list')) return sender.refused();
     const d = /** @type {import('./projects').ProjectsData} */ (data);
     catalog.pokeShells();
@@ -192,7 +196,7 @@ function register(c) {
     return { groups: d.groups, projects: d.projects, counts: n, agents, kinds, states, collapsed: view.collapsed, mode: view.mode, section: view.section, bg };
   });
   // Collapse or expand groups: keys are group ids ('_none' is "No group"), and shut says collapse or expand.
-  ipcMain.handle('projects:collapse', (e, keys, shut) => {
+  serveProjects('projects:collapse', (e, keys, shut) => {
     if (!sender.allowed(e, 'projects:collapse')) return sender.refused();
     if (!Array.isArray(keys) || !keys.every((k) => typeof k === 'string')) return { error: i18n.t('projects.err1', 'нет групп') };
     const set = new Set(view.collapsed);
@@ -202,7 +206,7 @@ function register(c) {
     return { ok: true, collapsed: view.collapsed };
   });
   // The "list" or "tiles" view.
-  ipcMain.handle('projects:mode', (e, mode) => {
+  serveProjects('projects:mode', (e, mode) => {
     if (!sender.allowed(e, 'projects:mode')) return sender.refused();
     if (mode !== 'list' && mode !== 'tiles') return { error: i18n.t('projects.err2', 'нет такого вида: {mode}', { mode }) };
     view.mode = mode;
@@ -210,7 +214,7 @@ function register(c) {
     return { ok: true, mode };
   });
   // The left column's section (t2155): remembered between launches.
-  ipcMain.handle('projects:section', (e, section) => {
+  serveProjects('projects:section', (e, section) => {
     if (!sender.allowed(e, 'projects:section')) return sender.refused();
     if (!isSection(section)) return { error: i18n.t('projects.errSection', 'нет такого раздела: {section}', { section: String(section).slice(0, 60) }) };
     view.section = section;
@@ -219,7 +223,7 @@ function register(c) {
   });
   // The system folder picker. A cancel gives an empty string.
   // kind 'new' is a folder for a new project (t1174): it has its own title, and a folder can be created.
-  ipcMain.handle('projects:pick', async (e, kind) => {
+  serveProjects('projects:pick', async (e, kind) => {
     if (!sender.allowed(e, 'projects:pick')) return sender.refused();
     const parent = BrowserWindow.fromWebContents(e.sender);
     const opt = kind === 'new'
@@ -228,16 +232,16 @@ function register(c) {
     const r = parent ? await dialog.showOpenDialog(parent, opt) : await dialog.showOpenDialog(opt);
     return r.canceled || !r.filePaths[0] ? '' : r.filePaths[0];
   });
-  ipcMain.handle('projects:add', async (e, dir) => {
+  serveProjects('projects:add', async (e, dir) => {
     if (!sender.allowed(e, 'projects:add')) return sender.refused();
     return addFolder(c, dir);
   });
   // A clean data folder does not read Orca by itself (t1206); an empty Projects window offers an import by a button if Orca exists (t1266).
-  ipcMain.handle('projects:orcaHas', (e) => {
+  serveProjects('projects:orcaHas', (e) => {
     if (!sender.allowed(e, 'projects:orcaHas')) return sender.refused();
     return projects.hasOrca();
   });
-  ipcMain.handle('projects:orcaImport', (e) => {
+  serveProjects('projects:orcaImport', (e) => {
     if (!sender.allowed(e, 'projects:orcaImport')) return sender.refused();
     const r = projects.importFromOrca(c.dataDir, /** @type {any} */ (data), { log: c.log });
     if (!('error' in r)) changed();
@@ -245,7 +249,7 @@ function register(c) {
   });
   // "Colour and icon" and "Pin" / "Unpin" (pinned, t164). An open project window recolours its title and the taskbar icon.
   // "Claude without permission questions" (bypass, t851) comes only from the Projects window: plugins run in the project window, and they must not change this setting.
-  ipcMain.handle('projects:update', (e, id, look) => {
+  serveProjects('projects:update', (e, id, look) => {
     if (!sender.allowed(e, 'projects:update')) return sender.refused();
     const fromList = !!win && !win.isDestroyed() && e.sender === win.webContents;
     if (look && typeof look === 'object' && 'bypass' in look && !fromList) {
@@ -267,11 +271,11 @@ function register(c) {
     const pwin = require('./project-window').windowFor(p.id);
     // The window title (taskbar, Alt+Tab) is set at opening; after a rename, at once (t1764).
     if (f.fields.name && pwin && !pwin.isDestroyed()) pwin.setTitle(`${p.name} — Kermach`);
-    pwin?.webContents.send('project:changed');
+    if (pwin) emit(pwin.webContents, 'project:changed');
     return { ok: true };
   });
   // "Remove from the list": only the entry. The folder, the tabs file and the project's terminals stay; an open project window is not closed.
-  ipcMain.handle('projects:remove', (e, id) => {
+  serveProjects('projects:remove', (e, id) => {
     if (!sender.allowed(e, 'projects:remove')) return sender.refused();
     const p = projects.remove(c.dataDir, /** @type {any} */ (data), String(id));
     if (!p) return { error: i18n.t('projects.err5', 'нет проекта {id}', { id }) };
@@ -282,14 +286,14 @@ function register(c) {
     return { ok: true };
   });
   // "Make a copy" (t916): a project under git gets a git worktree next to it, in a "<Project>-copies" folder (the suffix is the Russian word for copies); the copy is a new project in the same group's list.
-  ipcMain.handle('projects:canCopy', (e, id) => {
+  serveProjects('projects:canCopy', (e, id) => {
     if (!sender.allowed(e, 'projects:canCopy')) return sender.refused();
     const p = data?.projects.find((x) => x.id === String(id));
     return !!p && worktree.isGit(p.path);
   });
   /** Copies that are already being made: a second one for the same project does not run in parallel. */
   const copying = new Set();
-  ipcMain.handle('projects:copy', async (e, id) => {
+  serveProjects('projects:copy', async (e, id) => {
     if (!sender.allowed(e, 'projects:copy')) return sender.refused();
     const src = data?.projects.find((x) => x.id === String(id));
     if (!src) return { error: i18n.t('projects.err6', 'нет проекта {id}', { id }) };
@@ -313,14 +317,14 @@ function register(c) {
     } finally { copying.delete(src.id); }
   });
   // "Delete copy" (t1071): only for a copy, which is a folder inside the "<Project>-copies" folder (the Russian suffix) and holds a .git file (a worktree).
-  ipcMain.handle('projects:isCopy', (e, id) => {
+  serveProjects('projects:isCopy', (e, id) => {
     if (!sender.allowed(e, 'projects:isCopy')) return sender.refused();
     const p = data?.projects.find((x) => x.id === String(id));
     return !!p && isCopyDir(p.path);
   });
   // The order: unsaved changes lead to a refusal with a list and the tabs are not touched; then stop the daemon's tabs inside the copy (otherwise the folder cannot be renamed),
   // then worktree.remove, then remove the copy from the list and close its window. Tabs outside the copy's folder are not stopped.
-  ipcMain.handle('projects:removeCopy', async (e, id, force) => {
+  serveProjects('projects:removeCopy', async (e, id, force) => {
     if (!sender.allowed(e, 'projects:removeCopy')) return sender.refused();
     const p = data?.projects.find((x) => x.id === String(id));
     if (!p) return { error: i18n.t('projects.err7', 'нет проекта {id}', { id }) };
@@ -360,14 +364,14 @@ function register(c) {
   /** @type {ReturnType<typeof import('./exec-worker').execWorker> | null} */
   let hx = null;
   const hrun = () => (hx || (hx = require('./exec-worker').execWorker(c.log))).run;
-  ipcMain.handle('projects:canHistory', async (e, id) => {
+  serveProjects('projects:canHistory', async (e, id) => {
     if (!sender.allowed(e, 'projects:canHistory')) return sender.refused();
     const p = data?.projects.find((x) => x.id === String(id));
     if (!p || (await alive.state(p.path)) !== 'dir') return false;
     const s = await require('../plugins/git/enable').state(p.path, hrun()).catch(() => null);
     return s && !s.enabled ? { git: s.git } : false;
   });
-  ipcMain.handle('projects:enableHistory', async (e, id) => {
+  serveProjects('projects:enableHistory', async (e, id) => {
     if (!sender.allowed(e, 'projects:enableHistory')) return sender.refused();
     const p = data?.projects.find((x) => x.id === String(id));
     if (!p) return { error: i18n.t('projects.err8', 'нет проекта {id}', { id }) };
@@ -380,14 +384,14 @@ function register(c) {
     return { error: r.error };
   });
   // "New project" (t1174, the git design document (d)): the variants come from project-setup.md, and the default folder is the projectsBase setting or the home folder, plus <name>.
-  ipcMain.handle('projects:presets', (e) => {
+  serveProjects('projects:presets', (e) => {
     if (!sender.allowed(e, 'projects:presets')) return sender.refused();
     const l = newProject.list();
     return { presets: l.presets.map((p) => ({ name: p.name, desc: p.desc, icon: p.icon, color: p.color, git: p.git, files: p.files.length })), fromFile: l.fromFile, base: newProject.defaultBase() };
   });
   // The order: name and folder, then the starter files, then history (a checkbox: git init, .gitignore, the "History enabled" point, enable.js, git in the launch thread),
   // then the project in the list, then the project window. A name or folder error is { error, field }: the page writes it under the field.
-  ipcMain.handle('projects:create', async (e, o) => {
+  serveProjects('projects:create', async (e, o) => {
     if (!sender.allowed(e, 'projects:create')) return sender.refused();
     const name = String((o && o.name) || '').trim();
     const dir = projects.normPath(String((o && o.dir) || '').trim());
@@ -423,7 +427,7 @@ function register(c) {
   });
   // Groups (t774): create (projectId moves a project into it at once), rename, "Higher" / "Lower", delete; move a project into a group.
   // An error (an empty name, a repeat) is { error }, and the page shows it as an error line.
-  ipcMain.handle('projects:groupAdd', (e, name, projectId) => {
+  serveProjects('projects:groupAdd', (e, name, projectId) => {
     if (!sender.allowed(e, 'projects:groupAdd')) return sender.refused();
     const r = projects.addGroup(c.dataDir, /** @type {any} */ (data), name, typeof projectId === 'string' ? projectId : undefined);
     if ('error' in r) return r;
@@ -431,7 +435,7 @@ function register(c) {
     changed();
     return r;
   });
-  ipcMain.handle('projects:groupRename', (e, id, name) => {
+  serveProjects('projects:groupRename', (e, id, name) => {
     if (!sender.allowed(e, 'projects:groupRename')) return sender.refused();
     const r = projects.renameGroup(c.dataDir, /** @type {any} */ (data), String(id), name);
     if ('error' in r) return r;
@@ -439,7 +443,7 @@ function register(c) {
     changed();
     return r;
   });
-  ipcMain.handle('projects:groupMove', (e, id, step) => {
+  serveProjects('projects:groupMove', (e, id, step) => {
     if (!sender.allowed(e, 'projects:groupMove')) return sender.refused();
     const r = projects.moveGroup(c.dataDir, /** @type {any} */ (data), String(id), Number(step));
     if ('error' in r) return r;
@@ -447,7 +451,7 @@ function register(c) {
     return r;
   });
   // Put a group at the place index (t2155, a drag in the left column): by "Higher" and "Lower" steps, with the same file as the group menu.
-  ipcMain.handle('projects:groupPlace', (e, id, index) => {
+  serveProjects('projects:groupPlace', (e, id, index) => {
     if (!sender.allowed(e, 'projects:groupPlace')) return sender.refused();
     const d = /** @type {import('./projects').ProjectsData} */ (data);
     const from = d.groups.findIndex((g) => g.id === String(id));
@@ -462,7 +466,7 @@ function register(c) {
     return { ok: true };
   });
   // Delete a group: its projects stay and go to "No group". The group's key is removed from the collapsed ones.
-  ipcMain.handle('projects:groupRemove', (e, id) => {
+  serveProjects('projects:groupRemove', (e, id) => {
     if (!sender.allowed(e, 'projects:groupRemove')) return sender.refused();
     const r = projects.removeGroup(c.dataDir, /** @type {any} */ (data), String(id));
     if ('error' in r) return r;
@@ -471,7 +475,7 @@ function register(c) {
     changed();
     return r;
   });
-  ipcMain.handle('projects:setGroup', (e, id, groupId) => {
+  serveProjects('projects:setGroup', (e, id, groupId) => {
     if (!sender.allowed(e, 'projects:setGroup')) return sender.refused();
     const r = projects.setGroup(c.dataDir, /** @type {any} */ (data), String(id), typeof groupId === 'string' ? groupId : null);
     if ('error' in r) return r;
@@ -480,7 +484,7 @@ function register(c) {
     return { ok: true };
   });
   // A click on a project opens it: the project becomes the last one and rises in its block of the list.
-  ipcMain.on('projects:open', (e, id) => {
+  serveProjects('projects:open', (e, id) => {
     if (!sender.allowed(e, 'projects:open')) return;
     const p = data?.projects.find((x) => x.id === id);
     if (!p) return c.log(`щелчок по проекту ${id}: такого нет в списке`);

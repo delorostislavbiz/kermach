@@ -15,7 +15,6 @@
 // "main": "main.js" is a part of its own in the main process (t256, main\plugin-bridge.js): it is attached at the first plugin.call
 // and only for an enabled plugin. This is a require in the main process: the main part has all of Node (child_process, fs), and the bridge checks do not limit it (t855).
 // So for a user plugin (%APPDATA%\Kermach\plugins) it is loaded only with the "main part" checkbox in Settings (settings.pluginMain, t1384).
-const { ipcMain } = require('electron');
 const sender = require('./sender');
 const settings = require('./settings');
 const fs = require('fs');
@@ -113,7 +112,9 @@ const dirsOf = (dataDir) => [TARGETS.plugins, path.join(dataDir, 'plugins')];
 
 /** The handler for the window, once per process. @param {{ dataDir: string, log: (m: string) => void }} c */
 function register(c) {
-  ipcMain.handle('plugins:list', (e) => {
+  // plugins:list (group plugins, contract/ipc/plugins.ts) goes through main's IPC adapter (Migration 04 S6); required here,
+  // since the unit tests load plugins.js from its source.
+  require('./ipc/adapter').part('plugins')('plugins:list', (e) => {
     if (!sender.allowed(e, 'plugins:list')) return sender.refused();
     // The list of all plugins with the enabled flag (t182): the window attaches the enabled ones and turns them on and off on the fly by settings:changed.
     const all = list(dirsOf(c.dataDir), c.log).map((p) => ({ ...p, enabled: settings.pluginOn(p.id, p.defaultOn) }));

@@ -42,6 +42,8 @@ const TARGETS = {
   legacyStoragePage: mainPath('legacy-storage.html'),
   /** hang-watch.js: the watch thread loads it by this path */
   diagCpu: mainPath('diag-cpu.js'),
+  /** ipc/adapter.ts: the payload check of the IPC adapter (build/contract-main.ts), loaded at its first use */
+  contractCheck: appPath('dist', 'contract-main.cjs'),
 };
 
 /**
@@ -105,6 +107,17 @@ function staleBuild(root = APP_ROOT) {
   } catch {}
   if (effectAt < fs.statSync(path.join(root, 'build', 'effect-main.ts')).mtimeMs) {
     return `dist/effect-main.cjs is missing or older than build/effect-main.ts: run "pnpm run build:daemon"`;
+  }
+  // The payload check of the IPC adapter (build/contract-main.ts): the contract, bundled (Migration 04 S6).
+  let contractAt = 0;
+  try {
+    contractAt = fs.statSync(path.join(root, 'dist', 'contract-main.cjs')).mtimeMs;
+  } catch {}
+  for (const f of ['build/contract-main.ts', ...['contract', 'contract/ipc'].flatMap((d) =>
+    fs.existsSync(path.join(root, d)) ? fs.readdirSync(path.join(root, d)).filter((n) => n.endsWith('.ts')).map((n) => `${d}/${n}`) : [])]) {
+    if (fs.existsSync(path.join(root, f)) && contractAt < fs.statSync(path.join(root, f)).mtimeMs) {
+      return `dist/contract-main.cjs is missing or older than ${f}: run "pnpm run build:daemon"`;
+    }
   }
   /** @type {string[]} */
   const stack = [''];

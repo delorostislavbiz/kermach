@@ -6,7 +6,6 @@
 // with a test that names its own webContents (no journal line) and its own sender check, which stays the check, with its old channel name, so a
 // refusal answers and writes what it did in 1.1.1. A sender that is none of the windows is refused by the check of every window that had that
 // channel, each with its own line, as the separate channels refused it.
-const { ipcMain } = require('electron');
 const settings = require('./settings');
 const i18n = require('./i18n');
 
@@ -43,10 +42,12 @@ function pass(e, part) {
 function serve() {
   if (served) return;
   served = true;
+  // Through main's IPC adapter (Migration 04 S6); the checks are each window's own (OWN_CHECK of main/ipc/adapter.ts).
+  const serveWindows = require('./ipc/adapter').part('windows');
   // The answer is always set: without it sendSync would hang the window. null for a refused sender, as before.
-  ipcMain.on('pluginWin:look', (e) => { e.returnValue = pass(e, 'look') ? settings.look() : null; });
-  ipcMain.on('pluginWin:dict', (e) => { e.returnValue = pass(e, 'dict') ? i18n.dict() : null; });
-  ipcMain.on('pluginWin:win', (e, what) => {
+  serveWindows('pluginWin:look', (e) => (pass(e, 'look') ? settings.look() : null));
+  serveWindows('pluginWin:dict', (e) => (pass(e, 'dict') ? i18n.dict() : null));
+  serveWindows('pluginWin:win', (e, what) => {
     const w = pass(e, 'win');
     if (w && w.act) w.act(what);
   });

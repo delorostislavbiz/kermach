@@ -27,6 +27,19 @@ const pluginEvent = (_e, m) => {
   }
 };
 
+/**
+ * A page's subscription to an event main pushes (contract/events.ts): `on*` returns the function that removes it
+ * (Migration 04 S6). The listener gets the event's arguments as main's emit sent them.
+ * @template {import('../contract/events.ts').EventName} N
+ * @param {N} name
+ * @param {(e: unknown, ...a: import('../contract/events.ts').EventArgs<N>) => void} f
+ * @returns {() => void}
+ */
+const listen = (name, f) => {
+  ipcRenderer.on(name, /** @type {any} */ (f));
+  return () => { ipcRenderer.removeListener(name, /** @type {any} */ (f)); };
+};
+
 const bridge = {
   // The buttons of the custom title bar.
   win: {
@@ -34,9 +47,9 @@ const bridge = {
     maximize: () => ipcRenderer.send('win:max'),
     close: () => ipcRenderer.send('win:close'),
     // The window lost focus, as told by the main process and not by the page's blur (t154): the same blur happens when focus moves into a site page.
-    onBlur: (cb) => ipcRenderer.on('win:blur', () => cb()),
+    onBlur: (cb) => listen('win:blur', () => cb()),
     // The window is in focus again, as told by the main process (t484): the page's focus does not arrive when a click went straight into a site tab.
-    onFocus: (cb) => ipcRenderer.on('win:focus', () => cb()),
+    onFocus: (cb) => listen('win:focus', () => cb()),
   },
   // A full stop (t147): the daemon with all tabs, and the program. If an agent is working or waits for an answer, a question comes first.
   // The answer: true means the stop is running, false means the person refused.
@@ -74,19 +87,19 @@ const bridge = {
     groupMove: (id, step) => ipcRenderer.invoke('projects:groupMove', id, step),
     groupRemove: (id) => ipcRenderer.invoke('projects:groupRemove', id),
     setGroup: (id, groupId) => ipcRenderer.invoke('projects:setGroup', id, groupId),
-    onChanged: (cb) => ipcRenderer.on('projects:changed', () => cb()),
+    onChanged: (cb) => listen('projects:changed', () => cb()),
   },
   // The project window: which project it has and its taskbar icon. onChanged means the project's colour or icon changed.
   project: {
     info: () => ipcRenderer.invoke('project:info'),
     setIcon: (dataUrl) => ipcRenderer.send('win:icon', dataUrl),
-    onChanged: (cb) => ipcRenderer.on('project:changed', () => cb()),
+    onChanged: (cb) => listen('project:changed', () => cb()),
   },
   // The Projects section in the project window's left panel (t2073, main.js rail): all projects with a state dot; open brings the window forward or opens it.
   rail: {
     list: () => ipcRenderer.invoke('projects:rail'),
     open: (id) => ipcRenderer.send('projects:railOpen', id),
-    onChanged: (cb) => ipcRenderer.on('projects:railChanged', () => cb()),
+    onChanged: (cb) => listen('projects:railChanged', () => cb()),
   },
   // The project window's layout (t397, main\layout.js): get when the window opens, set after a change. The project is taken from the window.
   layout: {
@@ -123,13 +136,13 @@ const bridge = {
     ctxWin: (sid, value) => ipcRenderer.invoke('term:ctxWin', { sid, value }),
     ctxDefault: () => ipcRenderer.invoke('term:ctxDefault'),
     restart: (sid, cols, rows) => ipcRenderer.invoke('term:restart', { sid, cols, rows }),
-    onHide: (cb) => ipcRenderer.on('term:hide', (_e, m) => cb(m.sid)),
-    onData: (cb) => ipcRenderer.on('term:data', (_e, m) => cb(m.sid, m.data)),
-    onExit: (cb) => ipcRenderer.on('term:exit', (_e, m) => cb(m.sid, m.code, m.state)),
-    onChanged: (cb) => ipcRenderer.on('term:changed', () => cb()),
-    onLost: (cb) => ipcRenderer.on('term:lost', () => cb()),
+    onHide: (cb) => listen('term:hide', (_e, m) => cb(m.sid)),
+    onData: (cb) => listen('term:data', (_e, m) => cb(m.sid, m.data)),
+    onExit: (cb) => listen('term:exit', (_e, m) => cb(m.sid, m.code, m.state)),
+    onChanged: (cb) => listen('term:changed', () => cb()),
+    onLost: (cb) => listen('term:lost', () => cb()),
     // A plugin's main part opened a tab (ctx.openTab, t253): the window shows it.
-    onShow: (cb) => ipcRenderer.on('term:show', (_e, m) => cb(m.sid)),
+    onShow: (cb) => listen('term:show', (_e, m) => cb(m.sid)),
   },
   // The project window's plugins (main\plugins.js): { id, name, url } for each.
   plugins: {

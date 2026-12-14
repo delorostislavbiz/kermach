@@ -8,8 +8,6 @@ import { Group, Num, OpenMap, Project } from '../shapes.ts';
 
 const Ok = Schema.Struct({ ok: Schema.Boolean });
 const Id = Schema.String;
-/** A not-yet-typed success: the baselines hold only its refusal (S6 proper types it from the handler). */
-const Untyped = Schema.Unknown;
 
 /** The project of a rail entry (main/project-window.js rail). */
 const RailProject = Schema.Struct({
@@ -55,19 +53,20 @@ export const projects = RpcGroup.make(
   // The folder dialog: '' when cancelled.
   invokeN('projects:pick', [opt(Schema.String)], orError(Schema.String)),
   invokeN('projects:add', [Schema.String], orError(Schema.Struct({ added: Schema.Boolean, project: Project }))),
-  // D-015 candidate (§1.3): a boolean channel answers `{ error }` on refusal.
-  invoke0('projects:orcaHas', orError(Schema.Boolean)),
-  invoke0('projects:orcaImport', orError(Untyped)),
+  // D-015 (§1.3): a boolean channel answers `false` on refusal; 1.1.1 answered `{ error }`, which a page reads as true.
+  invoke0('projects:orcaHas', orError(Schema.Boolean), { refusal: false }),
+  // projects.importFromOrca (main/projects.js): how many projects were taken from Orca.
+  invoke0('projects:orcaImport', orError(Schema.Struct({ count: Num }))),
   invokeN(
     'projects:update',
     [Id, Schema.Record(Schema.String, Schema.Unknown)],
-    // projects.checkLook (main/projects-window.js:252): `{ fields }` cleaned, or `{ error }`.
-    orError(Untyped),
+    // `{ ok: true }`, or `{ error }` (projects.checkLook refused the look, no such project, bypass from another window).
+    orError(Ok),
   ),
   invokeN('projects:remove', [Id], orError(Ok)),
-  invokeN('projects:canCopy', [Id], orError(Schema.Boolean)),
+  invokeN('projects:canCopy', [Id], orError(Schema.Boolean), { refusal: false }),
   invokeN('projects:copy', [Id], orError(Schema.Struct({ ok: Schema.Boolean, copied: Num, project: Project }))),
-  invokeN('projects:isCopy', [Id], orError(Schema.Boolean)),
+  invokeN('projects:isCopy', [Id], orError(Schema.Boolean), { refusal: false }),
   invokeN(
     'projects:removeCopy',
     [Id, Schema.Boolean],
@@ -81,6 +80,7 @@ export const projects = RpcGroup.make(
     'projects:canHistory',
     [Id],
     Schema.Union([Schema.Boolean, Schema.Struct({ git: Schema.Boolean }), ErrorAnswer]),
+    { refusal: false },
   ),
   invokeN(
     'projects:enableHistory',

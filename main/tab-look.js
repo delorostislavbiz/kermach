@@ -120,18 +120,20 @@ function initIcons(o) {
   // Once per process (t2124): main.js and the register of the Projects and project windows call it. A window with preload.cjs and no handler for
   // tabIcons:list hangs on sendSync after the page reloads, so the window sets the handler itself instead of relying on main.js.
   if (iconsFile) return;
-  const { ipcMain, BrowserWindow } = require('electron');
+  const { BrowserWindow } = require('electron');
+  // The tabIcons channels (group settings, contract/ipc/settings.ts) go through main's IPC adapter (Migration 04 S6).
+  const serveSettings = require('./ipc/adapter').part('settings');
   const sender = require('./sender');
   iconsFile = require('path').join(o.dataDir, 'tab-icons.json');
   iconsLog = o.log;
   readIcons();
-  const tell = (/** @type {unknown} */ list) => { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('tabIcons:changed', list); };
-  ipcMain.on('tabIcons:list', (e) => { e.returnValue = sender.allowed(e, 'tabIcons:list') ? readIcons() : []; });
-  ipcMain.handle('tabIcons:add', (e, text, name) => {
+  const tell = (/** @type {unknown} */ list) => { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) require('./ipc/adapter').emit(w.webContents, 'tabIcons:changed', /** @type {unknown[]} */ (list)); };
+  serveSettings('tabIcons:list', () => readIcons());
+  serveSettings('tabIcons:add', (e, text, name) => {
     if (!sender.allowed(e, 'tabIcons:add')) return sender.refused();
     try { const r = addIcon(text, name); if ('list' in r) tell(r.list); return r; } catch (err) { iconsLog(`свои иконки: не добавлена: ${err}`); return { error: 'bad' }; }
   });
-  ipcMain.handle('tabIcons:remove', (e, id) => {
+  serveSettings('tabIcons:remove', (e, id) => {
     if (!sender.allowed(e, 'tabIcons:remove')) return sender.refused();
     try { const r = removeIcon(id); tell(r.list); return r; } catch (err) { iconsLog(`свои иконки: не удалена: ${err}`); return { error: 'bad' }; }
   });

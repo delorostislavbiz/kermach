@@ -241,7 +241,7 @@ function open(/** @type {{ sid: string, project: string, hidden?: boolean }} */ 
   if (w.isMinimized()) w.restore();
   w.show();
   w.focus();
-  w.webContents.send('term:show', { sid: o.sid });
+  require('./ipc/adapter').emit(w.webContents, 'term:show', { sid: o.sid });
   remember(o.project, log);
   log(`уведомление: щелчок по ${o.sid} — окно «${w.getTitle()}», вкладка открыта`);
 }
@@ -265,7 +265,7 @@ function reopen(o, log) {
     const p = o.project ? (require('./projects-window').remember(o.project) || projects.findByPath(projects.load(DATA_DIR, { log }), o.project)) : null;
     if (!p) { log(`уведомление: щелчок по ${o.sid} — проекта ${o.project || '?'} нет в списке, окно не открываю`); return; }
     const w = projectWindow.open({ dataDir: DATA_DIR, log }, p);
-    w.webContents.once('did-finish-load', () => { if (!w.isDestroyed()) w.webContents.send('term:show', { sid: o.sid }); });
+    w.webContents.once('did-finish-load', () => { if (!w.isDestroyed()) require('./ipc/adapter').emit(w.webContents, 'term:show', { sid: o.sid }); });
     log(`уведомление: щелчок по ${o.sid} — окно проекта было закрыто, открываю ${p.path}`);
   } catch (e) { log(`уведомление: щелчок по ${o.sid} — окно не открылось: ${e instanceof Error ? e.message : e}`); }
 }

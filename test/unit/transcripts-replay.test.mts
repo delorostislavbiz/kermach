@@ -126,6 +126,55 @@ describe('replay: a new answer of one command (D-018)', () => {
   });
 });
 
+describe('replay: a call that no longer throws (D-016)', () => {
+  const threw = (kind: string) => ({
+    k: 'ipc',
+    n: 3,
+    win: 'foreign',
+    ch: 'term:seen',
+    kind,
+    args: [],
+    threw: "Cannot destructure property 'sid' of 'undefined' as it is undefined.",
+  });
+  const base = [launch(0), step('a'), threw('send')];
+  const now = [launch(0), step('a'), { k: 'ipc', n: 3, win: 'foreign', ch: 'term:seen', kind: 'send', args: [] }];
+  const div = { id: 'D-016', session: 's', launch: 0, step: 'a', win: 'foreign', ch: 'term:seen', threw: null };
+  it('takes the throw away and leaves a send without an answer', () => {
+    const r = adjusted('s', base, MOVED, [div]);
+    expect(r[2]).not.toHaveProperty('threw');
+    expect(r[2]).not.toHaveProperty('answer');
+  });
+  it('is red without the entry, green with it, and an invoke gets its answer', () => {
+    expect(diff(base, now)).not.toBeNull();
+    expect(diff(base, now, MOVED, [div])).toBeNull();
+    const inv = [launch(0), step('a'), { ...threw('invoke'), ch: 'term:seen' }];
+    const r = adjusted('s', inv, MOVED, [{ ...div, answer: { error: 'x' } }]);
+    expect(r[2]).toMatchObject({ answer: { error: 'x' } });
+    expect(r[2]).not.toHaveProperty('threw');
+  });
+});
+
+describe('replay: a journal line in another form (D-022)', () => {
+  const logOf = (lines: string[]) => ({ k: 'log', file: 'main.log', lines });
+  const base = [launch(0), step('a'), logOf(['[<pid>] [окно] <x × 100000>', 'другая'])];
+  const now = [launch(0), step('a'), logOf(['[<pid>] [окно] <x × 2000>… (обрезано)', 'другая'])];
+  const div = {
+    id: 'D-022',
+    session: 's',
+    launch: 0,
+    step: 'a',
+    relog: { from: '[<pid>] [окно] <x × 100000>', to: '[<pid>] [окно] <x × 2000>… (обрезано)' },
+  };
+  it('is red without the entry, green with it', () => {
+    expect(diff(base, now)).not.toBeNull();
+    expect(diff(base, now, MOVED, [div])).toBeNull();
+  });
+  it('an entry that replaces nothing, or in another launch, is refused', () => {
+    expect(() => adjusted('s', base, MOVED, [{ ...div, launch: 1 }])).toThrow(/replaces nothing/);
+    expect(() => adjusted('s', base, MOVED, [{ ...div, relog: { from: 'нет', to: 'x' } }])).toThrow(/replaces nothing/);
+  });
+});
+
 describe('replay: added records (D-025)', () => {
   const base = [launch(0), step('a'), grants([]), step('b'), grants([7]), launch(1), step('b')];
   const now = (extra: unknown[], at: 'b0' | 'b1' = 'b0') => [

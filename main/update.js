@@ -5,7 +5,7 @@
 // Download and install are possible only from an installed program on Windows (installLocations + canInstall): app.isPackaged does not
 // tell these apart, since a working copy from sources looks the same. Others get a number and a link to the release page.
 // Probes set the API address by calling setProbeApi from their own code: it cannot be turned on from outside the process, and this file reads no environment variables (t1634).
-const { ipcMain, net, shell } = require('electron');
+const { net, shell } = require('electron');
 const { execFile, spawn } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -393,19 +393,21 @@ function register(c) {
   registered = true;
   dataDir = c.dataDir;
   log = c.log;
-  ipcMain.handle('update:check', async (e) => {
+  // The update channels (group app, contract/ipc/app.ts) go through main's IPC adapter (Migration 04 S6).
+  const serveApp = require('./ipc/adapter').part('app');
+  serveApp('update:check', async (e) => {
     if (!sender.allowed(e, 'update:check')) return sender.refused();
     const r = await check();
     if (r.state === 'new' && r.fetched && !e.sender.isDestroyed()) hold(e.sender);
     return r;
   });
-  ipcMain.handle('update:download', (e) => {
+  serveApp('update:download', (e) => {
     if (!sender.allowed(e, 'update:download')) return sender.refused();
     const wc = e.sender;
     // The window was closed: there is no one to show the download to and no one to confirm the installation with.
     const gone = () => cancel();
     wc.once('destroyed', gone);
-    const start = download((pct) => { if (!wc.isDestroyed()) wc.send('update:progress', pct); }).then((r) => {
+    const start = download((pct) => { if (!wc.isDestroyed()) require('./ipc/adapter').emit(wc, 'update:progress', pct); }).then((r) => {
       if (!wc.isDestroyed()) { wc.removeListener('destroyed', gone); if (r.ok) hold(wc); }
       return r;
     });
@@ -416,14 +418,14 @@ function register(c) {
     return start;
   });
   // Download cancel and the closing of Settings: the window will no longer ask about installing, and the unneeded file is deleted (t1648).
-  ipcMain.handle('update:cancel', (e) => {
+  serveApp('update:cancel', (e) => {
     if (!sender.allowed(e, 'update:cancel')) return sender.refused();
     if (busyOwner === e.sender.id) cancel();
     release(e.sender.id);
     return {};
   });
-  ipcMain.handle('update:install', (e) => (sender.allowed(e, 'update:install') ? install() : sender.refused()));
-  ipcMain.handle('update:open', (e) => (sender.allowed(e, 'update:open') ? openPage() : sender.refused()));
+  serveApp('update:install', (e) => (sender.allowed(e, 'update:install') ? install() : sender.refused()));
+  serveApp('update:open', (e) => (sender.allowed(e, 'update:open') ? openPage() : sender.refused()));
 }
 
 module.exports = { register, check, download, cancel, install, openPage, parseVersion, compareVersions, pickRelease, downloadAllowed, pageAllowed, canInstall, installLocations, setProbeApi };

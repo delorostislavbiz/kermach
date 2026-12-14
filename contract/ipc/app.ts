@@ -5,8 +5,6 @@ import { RpcGroup } from 'effect/rpc';
 import { ErrorAnswer, orError } from '../errors.ts';
 import { invoke0, invokeN, opt, send1 } from '../op.ts';
 
-/** A not-yet-typed success: the baselines hold only its refusal (S6 proper types it from the handler). */
-const Untyped = Schema.Unknown;
 const Ok = Schema.Struct({ ok: Schema.Boolean });
 
 export const app = RpcGroup.make(
@@ -14,10 +12,12 @@ export const app = RpcGroup.make(
   // '' or the kind an empty project window starts by itself (KERMACH_AUTOSTART, main/main.js:655).
   invoke0('app:autostart', orError(Schema.String)),
   invoke0('update:check', orError(Schema.Struct({ state: Schema.String, current: Schema.String }))),
-  invoke0('update:download', orError(Untyped)),
+  // main/update.js download(): `{ ok: true }` when the file is there, or `{ error: 'busy' | 'nofile' | 'url' | 'net' | … }`.
+  invoke0('update:download', orError(Ok)),
   // `{}` when nothing was being downloaded.
   invoke0('update:cancel', orError(Schema.Struct({}))),
-  invoke0('update:install', orError(Untyped)),
+  // main/update.js install(): `{ ok: true }` (the installer is started), or `{ error: 'stale' | 'nofile' | 'digest' | … }`.
+  invoke0('update:install', orError(Ok)),
   invoke0('update:open', orError(Ok)),
   // `{}` when the clipboard holds neither text nor a picture (main/main.js:465).
   invoke0(
@@ -42,9 +42,13 @@ export const app = RpcGroup.make(
       ErrorAnswer,
     ]),
   ),
-  invokeN('link:open', [Schema.String, opt(Schema.String)], orError(Untyped)),
-  invokeN('link:project', [Schema.String], orError(Untyped), { access: 'project' }),
-  invokeN('link:terminal', [Schema.String], orError(Untyped), { access: 'project' }),
+  // main/main.js: `{}` when the link was opened.
+  invokeN('link:open', [Schema.String, opt(Schema.String)], orError(Schema.Struct({}))),
+  // projects-window.js openFolder(): the project's id, and whether it was added to the list now.
+  invokeN('link:project', [Schema.String], orError(Schema.Struct({ id: Schema.String, added: Schema.Boolean })), {
+    access: 'project',
+  }),
+  invokeN('link:terminal', [Schema.String], orError(Schema.Struct({})), { access: 'project' }),
   send1('clip:write', Schema.String),
   // A journal line of the page (main/main.js:437).
   send1('term:log', Schema.String),

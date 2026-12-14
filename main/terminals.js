@@ -10,7 +10,10 @@
 // Important: a project has one window (project-window.js), and this condition holds the whole scheme together. The daemon keeps one subscription per
 // "client and terminal" pair (the subscribers of a terminal are kept by its screen, daemon/next/infra/Screen.ts and domain/TabShell.ts), and the main process is one client for the daemon.
 // If two windows showed one terminal, the second connection would silently replace the first.
-const { ipcMain, webContents } = require('electron');
+const { webContents } = require('electron');
+// The channels of the group terminals (contract/ipc/terminals.ts) go through main's IPC adapter (Migration 04 S6).
+const ipc = require('./ipc/adapter');
+const serveTerminals = ipc.part('terminals');
 const sender = require('./sender');
 const os = require('os');
 const fs = require('fs');
@@ -1195,7 +1198,7 @@ async function revive(c, d, p, cols, rows) {
       if (held && launching.get(heldId) === held) launching.delete(heldId);
       left.delete(t.sid);
       const w = projectWindow.windowFor(p.id);
-      if (w && !w.isDestroyed()) w.webContents.send('term:changed');
+      if (w && !w.isDestroyed()) ipc.emit(w.webContents, 'term:changed');
     }
   }
 }
@@ -1346,7 +1349,7 @@ async function openFromPlugin(p, o, from) {
   const r = await openTab(p, kind, rest, 120, 30, null, null, followBypass === true, more);
   if ('session' in r && focus !== false && !hidden) {
     const w = projectWindow.windowFor(p.id);
-    if (w && !w.isDestroyed()) w.webContents.send('term:show', { sid: r.session.sid });
+    if (w && !w.isDestroyed()) ipc.emit(w.webContents, 'term:show', { sid: r.session.sid });
   }
   return r;
 }
@@ -1373,7 +1376,7 @@ async function openLinkTerminal(p, dir, title) {
   const r = await openTab(p, 'shell', { cwd: dir, title, [LINK_DIR]: dir }, 120, 30, null, null, false, {});
   if ('session' in r) {
     const w = projectWindow.windowFor(p.id);
-    if (w && !w.isDestroyed()) w.webContents.send('term:show', { sid: r.session.sid });
+    if (w && !w.isDestroyed()) ipc.emit(w.webContents, 'term:show', { sid: r.session.sid });
   }
   return r;
 }
@@ -1668,7 +1671,7 @@ async function taskToTab(p, s, text, write) {
       return { error: `задание во вкладку ${sid} «${title}» не ушло: ${y.error}` };
     }
     const w = projectWindow.windowFor(p.id);
-    if (w && !w.isDestroyed()) w.webContents.send('term:show', { sid });
+    if (w && !w.isDestroyed()) ipc.emit(w.webContents, 'term:show', { sid });
     /** @type {Ctx} */ (ctx).log(`kermach agent open: задание в уже открытую вкладку ${sid} (${kindOf(s)}), ${text.length} знаков${tf ? `, файлом ${/** @type {any} */ (tf).rel}` : ''}`);
     return { session: pick(s), how: `введено в уже открытую вкладку${tf ? ` (файлом ${/** @type {any} */ (tf).rel})` : ''}`, seen: y.seen, reused: /** @type {true} */ (true) };
   });
@@ -1782,7 +1785,7 @@ async function showFromPlugin(p, sid, o) {
   c.log(`показал скрытую вкладку ${sid} в ${p.path}`);
   if (!o || o.focus !== false) {
     const w = projectWindow.windowFor(p.id);
-    if (w && !w.isDestroyed()) w.webContents.send('term:show', { sid });
+    if (w && !w.isDestroyed()) ipc.emit(w.webContents, 'term:show', { sid });
   }
   return { ok: true };
 }
@@ -1811,7 +1814,7 @@ async function hideFromPlugin(p, sid) {
     const off = m && m.get(sid);
     if (m) m.delete(sid);
     try { off && off(); } catch {}
-    w.webContents.send('term:hide', { sid });
+    ipc.emit(w.webContents, 'term:hide', { sid });
   }
   c.log(`спрятал вкладку ${sid} в ${p.path}`);
   return { ok: true };
@@ -1858,10 +1861,10 @@ async function attachTo(c, wc, sid, cols, rows) {
   m.set(sid, wait);
   // The line "a new conversation started" (t165) comes before the screen snapshot, so it is above Claude's output. Its colour is like the window's messages (terminal.js, notice).
   const line = fresh.get(sid);
-  if (line) wc.send('term:data', { sid, data: `\x1b[38;2;141;145;165m[${line}]\x1b[0m\r\n` });
+  if (line) ipc.emit(wc, 'term:data', { sid, data: `\x1b[38;2;141;145;165m[${line}]\x1b[0m\r\n` });
   let sub;
   try {
-    sub = await c.attach(sid, { cols, rows }, (data) => { if (!wc.isDestroyed()) wc.send('term:data', { sid, data }); });
+    sub = await c.attach(sid, { cols, rows }, (data) => { if (!wc.isDestroyed()) ipc.emit(wc, 'term:data', { sid, data }); });
   } catch (err) {
     if (m.get(sid) === wait) m.delete(sid);
     throw err;
@@ -2023,7 +2026,7 @@ function register(c) {
     const again = !!lost;
     client = d;
     // The window's tabs are updated by the daemon's events: a new terminal, a name or colour change, an exit.
-    const changed = (/** @type {any} */ m) => { const w = windowOfSession(m.session); if (w) w.webContents.send('term:changed'); };
+    const changed = (/** @type {any} */ m) => { const w = windowOfSession(m.session); if (w) ipc.emit(w.webContents, 'term:changed'); };
     d.on('created', changed);
     d.on('updated', changed);
     // The hidden tabs (t1059) by number come from created/updated and one list at connection: the state event without a window watching
@@ -2055,11 +2058,11 @@ function register(c) {
     // The agent's state changed, so the window rereads the list, as on a name change. The Projects window does not listen to this event yet (t31).
     d.on('state', (/** @type {any} */ m) => {
       const ws = [...watchersOf(m.sid)];
-      for (const { wc } of ws) wc.send('term:changed');
+      for (const { wc } of ws) ipc.emit(wc, 'term:changed');
       // The window does not look at a hidden tab (t1059), but the "in background" list shows its state (t1061): for the project window too.
       const hs = ws.length ? null : hiddenS.get(m.sid);
       const w = hs ? windowOfSession(hs) : null;
-      if (w) w.webContents.send('term:changed');
+      if (w) ipc.emit(w.webContents, 'term:changed');
       // The plugin subscribers (t276): the terminal's project comes from the daemon's list, and the event has only the number. One request per event, not per subscriber.
       if (!stateSubs.size) return;
       d.request('list').then((/** @type {any} */ r) => {
@@ -2080,14 +2083,14 @@ function register(c) {
       const hs = hiddenS.get(m.sid);
       hiddenS.delete(m.sid);
       const hw = hs && ![...watchersOf(m.sid)].length ? windowOfSession(hs) : null;
-      if (hw) hw.webContents.send('term:changed');
+      if (hw) ipc.emit(hw.webContents, 'term:changed');
       mcpRelease(m.sid);
       for (const { wc, m: table } of [...watchersOf(m.sid)]) {
         const off = table.get(m.sid);
         table.delete(m.sid);
         try { off && off(); } catch {}
-        wc.send('term:exit', { sid: m.sid, code: m.code, state: m.state === 'error' ? 'error' : 'exited' });
-        wc.send('term:changed');
+        ipc.emit(wc, 'term:exit', { sid: m.sid, code: m.code, state: m.state === 'error' ? 'error' : 'exited' });
+        ipc.emit(wc, 'term:changed');
       }
     });
     d.on('close', () => {
@@ -2095,16 +2098,16 @@ function register(c) {
       client = null;
       lost = true;
       subs.clear();
-      for (const wc of webContents.getAllWebContents()) if (!wc.isDestroyed() && projectWindow.projectOf(wc)) wc.send('term:lost');
+      for (const wc of webContents.getAllWebContents()) if (!wc.isDestroyed() && projectWindow.projectOf(wc)) ipc.emit(wc, 'term:lost');
     });
     // The link returned: the open project windows reread the tab list.
-    if (again) for (const wc of webContents.getAllWebContents()) if (!wc.isDestroyed() && projectWindow.projectOf(wc)) wc.send('term:changed');
+    if (again) for (const wc of webContents.getAllWebContents()) if (!wc.isDestroyed() && projectWindow.projectOf(wc)) ipc.emit(wc, 'term:changed');
   };
   // An agent started by hand in a terminal (t406): if it was recognised or lost, the windows of these tabs reread the list.
   agents.watchShells({ sessions: async () => (client ? (await client.request('list')).sessions : []), log });
   agents.onRunning((sids) => {
     const seen = new Set();
-    for (const sid of sids) for (const { wc } of [...watchersOf(sid)]) if (!seen.has(wc.id)) { seen.add(wc.id); wc.send('term:changed'); }
+    for (const sid of sids) for (const { wc } of [...watchersOf(sid)]) if (!seen.has(wc.id)) { seen.add(wc.id); ipc.emit(wc, 'term:changed'); }
     // To the daemon, who was started by hand (t1858, d399): it uses it to set the state from the title. An old daemon does not know the command, so one journal line.
     const d = client;
     if (!d || runsRefused === d) return;
@@ -2144,14 +2147,14 @@ function register(c) {
   }
   require('./settings').onChange((/** @type {any} */ s) => { if (client && s.sleepMin !== sleepSent) sendSleep(client); });
   // Settings, General (t1836): whether the daemon accepted the sleep threshold. refused means the current daemon does not know the command.
-  ipcMain.handle('term:sleepState', (e) => {
+  serveTerminals('term:sleepState', (e) => {
     if (!sender.allowed(e, 'term:sleepState')) return sender.refused();
     return { refused: !!client && sleepRefused === client };
   });
 
   // The window's tab list. open is the first call at window opening: tabs without a live terminal are started again.
   // Only at opening: otherwise a Claude that was exited in an open window would be started again at once.
-  ipcMain.handle('term:list', async (e, o) => {
+  serveTerminals('term:list', async (e, o) => {
     if (!sender.allowed(e, 'term:list')) return sender.refused();
     const p = projectWindow.projectOf(e.sender);
     if (!p) return { error: 'окно без проекта' };
@@ -2185,7 +2188,7 @@ function register(c) {
   // A new tab: a terminal at the daemon and an immediate connection of the window to it. opts come from a plugin (host.openTab, t253) or { agent } of a Claude agent item.
   // The "+" menu and the empty window's buttons add human: true, and the item "Claude without permission questions" adds bypass: true too (t851); host.openTab does not let these fields through.
   // The code of the page's plugins runs in the same window (sender.js), so there is no full boundary here: even now it can write a command into a terminal (term:write).
-  ipcMain.handle('term:create', async (e, { kind, cols, rows, opts }) => {
+  serveTerminals('term:create', async (e, { kind, cols, rows, opts }) => {
     if (!sender.allowed(e, 'term:create')) return sender.refused();
     const p = projectWindow.projectOf(e.sender);
     if (!p) return { error: 'окно без проекта' };
@@ -2272,7 +2275,7 @@ function register(c) {
   }
 
   // The connection to a project's live terminal happens at window opening and for terminals opened not from this window.
-  ipcMain.handle('term:attach', async (e, { sid, cols, rows }) => {
+  serveTerminals('term:attach', async (e, { sid, cols, rows }) => {
     if (!sender.allowed(e, 'term:attach')) return sender.refused();
     const p = projectWindow.projectOf(e.sender);
     if (!p) return { error: 'окно без проекта' };
@@ -2319,7 +2322,7 @@ function register(c) {
 
   // "Colour and icon", "Rename". For a live terminal the daemon is the main source: otherwise at the next window opening
   // the tabs file would be rewritten with the old name from the daemon (tabs.arrange). For a finished one, only the file.
-  ipcMain.handle('term:update', async (e, { sid, fields }) => {
+  serveTerminals('term:update', async (e, { sid, fields }) => {
     if (!sender.allowed(e, 'term:update')) return sender.refused();
     const p = projectWindow.projectOf(e.sender);
     if (!p) return { error: 'окно без проекта' };
@@ -2338,28 +2341,28 @@ function register(c) {
   });
 
   // The window opened the tab on screen (t1470): the daemon clears its "not looked at" mark. There is no answer, as the window does not wait; if there is no daemon or tab, nothing.
-  ipcMain.on('term:seen', async (e, { sid }) => {
+  serveTerminals('term:seen', async (e, { sid }) => {
     if (!sender.allowed(e, 'term:seen') || !projectWindow.projectOf(e.sender)) return;
     const r = await daemon();
     if (r.c) /** @type {any} */ (r.c).request('seen', { sid: String(sid || '') }).catch(() => {});
   });
 
   // "Show" in the "in background" list (t1061): a window's hidden tab goes the same way as a plugin's ctx.showTab.
-  ipcMain.handle('term:unhide', async (e, { sid }) => {
+  serveTerminals('term:unhide', async (e, { sid }) => {
     if (!sender.allowed(e, 'term:unhide')) return sender.refused();
     const p = projectWindow.projectOf(e.sender);
     if (!p) return { error: 'окно без проекта' };
     return showFromPlugin(p, String(sid || ''));
   });
   // "Hide in background" in the tab menu (d307): back to the "in background" list.
-  ipcMain.handle('term:hide', async (e, { sid }) => {
+  serveTerminals('term:hide', async (e, { sid }) => {
     if (!sender.allowed(e, 'term:hide')) return sender.refused();
     const p = projectWindow.projectOf(e.sender);
     if (!p) return { error: 'окно без проекта' };
     return hideFromPlugin(p, String(sid || ''));
   });
   // "Cache warm-up" in the Claude tab menu (t1795): the daemon sets or removes meta.warm, and the tabs file gets warm so that revive turns it on again.
-  ipcMain.handle('term:warm', async (e, { sid, on }) => {
+  serveTerminals('term:warm', async (e, { sid, on }) => {
     if (!sender.allowed(e, 'term:warm')) return sender.refused();
     const p = projectWindow.projectOf(e.sender);
     if (!p) return { error: 'окно без проекта' };
@@ -2389,7 +2392,7 @@ function register(c) {
   }
   // "Context window…" in the Claude tab menu (t2081): value is the number of tokens as a string (100 thousand to 1 million) or '' meaning "as for everyone".
   // The daemon keeps meta.ctxWin and the tabs file keeps ctxWin; claude gets the key at the tab's next launch (revive, "Restart now").
-  ipcMain.handle('term:ctxWin', async (e, { sid, value }) => {
+  serveTerminals('term:ctxWin', async (e, { sid, value }) => {
     if (!sender.allowed(e, 'term:ctxWin')) return sender.refused();
     const p = projectWindow.projectOf(e.sender);
     if (!p) return { error: 'окно без проекта' };
@@ -2407,7 +2410,7 @@ function register(c) {
     return { ok: true, ctxWin: v, ctxRun: run };
   });
   // The shared window from the Claude settings (t2081, "As for everyone (now N)"): autoCompactWindow in settings.json of the settings folder. Read only.
-  ipcMain.handle('term:ctxDefault', (e) => {
+  serveTerminals('term:ctxDefault', (e) => {
     if (!sender.allowed(e, 'term:ctxDefault')) return sender.refused();
     try {
       const v = JSON.parse(fs.readFileSync(path.join(claudeHome(), 'settings.json'), 'utf8')).autoCompactWindow;
@@ -2416,7 +2419,7 @@ function register(c) {
   });
   // "Restart now" (t2081): the Claude tab is closed and started again by the same path as at window opening (revive),
   // with the same conversation, name, place in the strip and the new context window. The terminal number changes, as for any restarted tab.
-  ipcMain.handle('term:restart', async (e, { sid, cols, rows }) => {
+  serveTerminals('term:restart', async (e, { sid, cols, rows }) => {
     if (!sender.allowed(e, 'term:restart')) return sender.refused();
     const p = projectWindow.projectOf(e.sender);
     if (!p) return { error: 'окно без проекта' };
@@ -2447,14 +2450,14 @@ function register(c) {
       reviveLeft.delete(p.id);
       release();
       const w = projectWindow.windowFor(p.id);
-      if (w && !w.isDestroyed()) w.webContents.send('term:changed');
+      if (w && !w.isDestroyed()) ipc.emit(w.webContents, 'term:changed');
     }
   });
 
   // Tab order by mouse (t211): the window sends the terminal numbers in the new order, and the tabs file rearranges them.
   // The "Codex hook" line in Settings (t797): the Projects window too, and the window may have no project.
-  ipcMain.handle('codexHook:status', (e) => (sender.allowed(e, 'codexHook:status') ? codexCheck : sender.refused()));
-  ipcMain.handle('codexHook:recheck', async (e) => {
+  serveTerminals('codexHook:status', (e) => (sender.allowed(e, 'codexHook:status') ? codexCheck : sender.refused()));
+  serveTerminals('codexHook:recheck', async (e) => {
     if (!sender.allowed(e, 'codexHook:recheck')) return sender.refused();
     const r = await daemon();
     if (!r.c) return { error: r.error || 'нет связи с демоном' };
@@ -2465,7 +2468,7 @@ function register(c) {
     log(`хук Codex проверен снова из «Настроек»: ${codexCheck ? `${codexCheck.state}${codexCheck.why ? ` (${codexCheck.why})` : ''}` : 'итога нет'}`);
     return codexCheck;
   });
-  ipcMain.handle('term:reorder', (e, { sids }) => {
+  serveTerminals('term:reorder', (e, { sids }) => {
     if (!sender.allowed(e, 'term:reorder')) return sender.refused();
     const p = projectWindow.projectOf(e.sender);
     if (!p) return { error: 'окно без проекта' };
@@ -2478,7 +2481,7 @@ function register(c) {
   // "Close terminal": a live one is stopped first and then removed from the tabs file.
   // The answer comes only after the exit: otherwise the tab list could see the terminal alive and append it to the file again.
   // The daemon removes a terminal from its list before it broadcasts the exit (daemon/next/Daemon.ts, the exit handler).
-  ipcMain.handle('term:close', async (e, { sid }) => {
+  serveTerminals('term:close', async (e, { sid }) => {
     if (!sender.allowed(e, 'term:close')) return sender.refused();
     const p = projectWindow.projectOf(e.sender);
     if (!p) return { error: 'окно без проекта' };
@@ -2516,7 +2519,7 @@ function register(c) {
 
   // Keys and size go only to the terminals the window is connected to.
   // The window is still connecting to this terminal or giving out what accumulated (t446): the keystroke stands in the queue behind the previous ones.
-  ipcMain.on('term:write', (e, { sid, data }) => {
+  ipc.serveRaw('term:write', (e, { sid, data }) => {
     if (!sender.allowed(e, 'term:write')) return;
     const h = queueOf(e.sender.id, sid);
     if (h) { if (typeof data === 'string') pushEarly(h, sid, data, data.length); return; }
@@ -2524,7 +2527,7 @@ function register(c) {
   });
   // A snapshot (t38) and an element description (t39) from a page go into the terminal of an agent that understands a picture by its path (pics in the catalogue, t416),
   // inside the paste brackets, and Enter is not pressed. During a connection (t446) they go into the same queue as keystrokes: the agent check and the write each in their turn.
-  ipcMain.handle('term:paste', async (e, { sid, text, mode }) => {
+  serveTerminals('term:paste', async (e, { sid, text, mode }) => {
     if (!sender.allowed(e, 'term:paste')) return false;
     const h = queueOf(e.sender.id, sid);
     if (h) return new Promise((done) => { if (!pushEarly(h, sid, { text, mode, done }, String(text).length)) done(false); });
@@ -2533,7 +2536,7 @@ function register(c) {
   });
   // The picture "[Image #N]" from a Claude tab's conversation (t1148): the conversation number is at the daemon, and the window knows only the sid.
   // If it is not Claude, there is no daemon, or there is no number, { missing: true }, and the window writes "picture not found".
-  ipcMain.handle('term:image', async (e, { sid, n }) => {
+  serveTerminals('term:image', async (e, { sid, n }) => {
     if (!sender.allowed(e, 'term:image')) return sender.refused();
     const p = projectWindow.projectOf(e.sender);
     if (!p || typeof sid !== 'string') return { missing: true };
@@ -2542,7 +2545,7 @@ function register(c) {
     return id ? claudeImages.imageOf(id, Number(n)) : { missing: true };
   });
   // The size during a connection (t446): only the last one accumulates, and it goes after the typing queue.
-  ipcMain.on('term:resize', (e, { sid, cols, rows }) => {
+  ipc.serveRaw('term:resize', (e, { sid, cols, rows }) => {
     if (!sender.allowed(e, 'term:resize')) return;
     const h = queueOf(e.sender.id, sid);
     if (h) { h.size = { cols, rows }; return; }

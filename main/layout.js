@@ -6,7 +6,8 @@
 // Layout presets are shared by all projects, in settings.json (layoutPresets, settings.js).
 const fs = require('fs');
 const path = require('path');
-const { ipcMain } = require('electron');
+// The layout channels (group projects, contract/ipc/projects.ts) go through main's IPC adapter (Migration 04 S6).
+const serveProjects = require('./ipc/adapter').part('projects');
 const sender = require('./sender');
 
 const KINDS = ['one', 'cols2', 'cols3', 'one2', 'grid4'];
@@ -44,7 +45,7 @@ function register(c) {
   registered = true;
   // The window's project is determined by the window, not by a word from the page: a window cannot read or overwrite another project.
   const projectOf = (/** @type {Electron.WebContents} */ wc) => require('./project-window').projectOf(wc);
-  ipcMain.handle('layout:get', (e) => {
+  serveProjects('layout:get', (e) => {
     if (!sender.allowed(e, 'layout:get')) return sender.refused();
     const p = projectOf(e.sender);
     if (!p) return null;
@@ -53,7 +54,7 @@ function register(c) {
     try { text = fs.readFileSync(file, 'utf8'); } catch { return null; }
     try { return clean(JSON.parse(text)); } catch (err) { c.log(`раскладка ${p.id}: файл не читается (${err}) — окно откроется в «Одна»`); return null; }
   });
-  ipcMain.handle('layout:set', (e, data) => {
+  serveProjects('layout:set', (e, data) => {
     if (!sender.allowed(e, 'layout:set')) return sender.refused();
     const p = projectOf(e.sender);
     const d = clean(data);

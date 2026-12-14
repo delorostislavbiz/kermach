@@ -5,7 +5,12 @@
 // so from the second opening the icon is there at once and not after the page loads.
 // The window's place and size are handled by window-state.js.
 // Site tabs (the bundled Browser plugin, plugins\browser\) use the webview tag; its protection is set by plugins\browser\main.js.
-const { BrowserWindow, ipcMain, nativeImage } = require('electron');
+const { BrowserWindow, nativeImage } = require('electron');
+// The channels of the groups projects and windows (contract/ipc/) go through main's IPC adapter (Migration 04 S6).
+const serveProjects = require('./ipc/adapter').part('projects');
+const serveWindows = require('./ipc/adapter').part('windows');
+// The events main pushes to a page go through the adapter's typed emit (contract/events.ts, Migration 04 S6).
+const { emit } = require('./ipc/adapter');
 const sender = require('./sender');
 const appScheme = require('./app-scheme');
 const legacyStorage = require('./legacy-storage');
@@ -59,12 +64,12 @@ function register(c) {
   // The automations dot (t252): the project window calls auto:summary also when the program was launched straight with --project, without the Projects window.
   require('../plugins/automations/app').register(c);
   pluginBridge.registerCore('automations', require('../plugins/automations/app').core);
-  ipcMain.handle('project:info', (e) => {
+  serveProjects('project:info', (e) => {
     if (!sender.allowed(e, 'project:info')) return sender.refused();
     const p = byContents.get(e.sender.id);
     return p ? { id: p.id, name: p.name, path: p.path, color: p.color, icon: p.icon, image: p.image } : null;
   });
-  ipcMain.on('win:icon', (e, dataUrl) => {
+  serveWindows('win:icon', (e, dataUrl) => {
     if (!sender.allowed(e, 'win:icon')) return;
     const p = byContents.get(e.sender.id);
     const win = BrowserWindow.fromWebContents(e.sender);
@@ -127,9 +132,9 @@ function open(c, p, opt = {}) {
   win.on('page-title-updated', (ev) => ev.preventDefault());
   // The window lost focus (t154): a signal to the page that the person left the window. The page cannot tell this from focus moving into a site page,
   // and nobody would see the Ctrl release after leaving, so the Ctrl+Tab selection would hang (walkCancel in project-page.js).
-  win.on('blur', () => { if (!win.webContents.isDestroyed()) win.webContents.send('win:blur'); });
+  win.on('blur', () => { if (!win.webContents.isDestroyed()) emit(win.webContents, 'win:blur'); });
   // The window is in focus again (t484): the page's focus does not arrive if a click went straight into a site tab, and the project's frame would stay pale.
-  win.on('focus', () => { if (!win.webContents.isDestroyed()) win.webContents.send('win:focus'); });
+  win.on('focus', () => { if (!win.webContents.isDestroyed()) emit(win.webContents, 'win:focus'); });
   windowState.track(win, p.id, pl);
   browser.attach(win, p);
   const wcId = win.webContents.id;
@@ -157,7 +162,7 @@ function showTab(id, sid) {
   const w = windowFor(id);
   if (!w) return false;
   const wc = w.webContents;
-  const send = () => { if (!wc.isDestroyed()) wc.send('term:show', { sid }); };
+  const send = () => { if (!wc.isDestroyed()) emit(wc, 'term:show', { sid }); };
   const sel = JSON.stringify(`[data-sid="${sid.replace(/["\\]/g, '')}"]`);
   const t0 = Date.now();
   const tick = () => {
