@@ -1,6 +1,6 @@
 // Install smoke test for the installer of either channel (plan 5.4): out/identity.json says which. CI ONLY: it installs, updates and uninstalls for real,
 // writes shortcuts and an uninstall record of the current user, and kills processes started from the install folder.
-// Refuses to run without CI=true. Usage: node build/smoke-install.cjs [--setup <file>] [--from <older setup>]
+// Refuses to run without CI=true. Usage: node build/smoke-install.cjs [--setup <file>] [--from <older setup>]... (--from may repeat)
 //
 // Steps: silent install into a temp folder -> files, exe version info, shortcut AUMID, uninstall record ->
 // installed exe in Node mode on an isolated data dir and pipe: daemon, shell tab, shutdown ->
@@ -8,7 +8,7 @@
 // update over a running daemon: /S must refuse with code 4, /S /CLOSEAPP must update ->
 // the same update when the daemon runs but cannot be reached (a wrong key file), and with three tabs open ->
 // silent uninstall -> nothing left: files, shortcuts, record, processes. The data dir must survive ->
-// with --from: that older build is installed, runs its legacy daemon with a tab, and is updated to this build (step 7).
+// with --from (repeatable): each older build is installed clean, runs its own daemon (legacy or Effect) with tabs, and is updated to this build (step 7).
 'use strict';
 const fs = require('fs');
 const os = require('os');
@@ -26,8 +26,8 @@ const arg = (k, d) => {
 };
 const ID = JSON.parse(fs.readFileSync(path.join(ROOT, 'out', 'identity.json'), 'utf8'));
 const SETUP = path.resolve(arg('--setup', path.join(ROOT, 'out', `${ID.product}-Setup.exe`)));
-/** An older installer for step 7; '' — the step is skipped, and says so. */
-const FROM = arg('--from', '') && path.resolve(arg('--from', ''));
+/** Older installers for step 7 (--from may repeat), each a round of its own; none — the step is skipped, and says so. */
+const FROMS = process.argv.flatMap((a, i, all) => (a === '--from' && all[i + 1] ? [path.resolve(all[i + 1])] : []));
 // The two sides of the machine: this app, and the app of the other channel that must not be touched.
 const STABLE = ID.channel === 'stable';
 const USER = os.userInfo().username.toLowerCase();
@@ -622,12 +622,26 @@ require('net')
   );
   check('no processes left', mine().length === 0);
 
-  // 7. An update from a published older build whose legacy daemon is running: what a user goes through. For the stable
-  // app it is 1.0.9, made by hand before the migration, with another Electron and another node-pty. Its names on the
-  // machine are read from what it leaves there and must be the same after the update.
-  if (!FROM) {
+  // 7. An update from each published older build, with its daemon running and its tabs open: what a user goes through.
+  // Every --from is a round of its own, from a clean install of that old build. For the stable app the older builds are
+  // 1.0.9 (made by hand before the migration: another Electron, another node-pty, the legacy daemon daemon/daemon.js) and
+  // 1.1.x (the Effect daemon dist/daemon-next.cjs). Which daemon to expect is read from the old build itself: its install
+  // holds daemon/daemon.js (the legacy one) or not (the Effect one, docs/adr/0005). Its names on the machine are read from
+  // what it leaves there and must be the same after the update.
+  if (!FROMS.length) {
     console.log('skip the update from an older build: no --from <older setup>');
-  } else {
+  }
+  /** Processes of the install folder as "pid:start time": the same pid with another start time is another process. */
+  const mineIds = () =>
+    ps(
+      `Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.ToLower().StartsWith('${q(INST.toLowerCase())}') } | ForEach-Object { "$($_.ProcessId):$(if ($_.CreationDate) { $_.CreationDate.ToFileTimeUtc() } else { '-' })" }`,
+    )
+      .split(/\r?\n/)
+      .filter(Boolean);
+  for (const OLD of FROMS) {
+    // The name of the round: the folder of the setup file (out/from/v1.1.1/Kermach-Setup.exe), else "older".
+    const dir = path.basename(path.dirname(OLD));
+    const W = `from ${dir && dir !== 'from' ? dir : 'older'}`;
     const names = () => ({
       product: ps(`(Get-Item '${q(EXE)}').VersionInfo.ProductName`),
       aumid: lnkAumid(startMenu, LNK),
@@ -637,38 +651,61 @@ require('net')
       ),
     });
     const version = () => ps(`(Get-ItemProperty '${UNKEY}').DisplayVersion`);
-    check('from older: it is installed', setup(['/S'], FROM) === 0);
+    // The tabs of an earlier round must not stand for the tabs of this one.
+    for (const f of ['sessions.json', 'sessions.previous.json']) fs.rmSync(path.join(DATA, f), { force: true });
+    check(`${W}: it is installed`, setup(['/S'], OLD) === 0);
     const before = names();
     console.log(`     older build ${version()}: ${JSON.stringify(before)}`);
-    check('from older: it left a shortcut with an AUMID and a record', before.desktop && before.aumid !== '');
-    const old = runClient('stay', { KERMACH_DAEMON_IMPL: 'legacy' });
-    check('from older: a tab answers', !old.error && old.answers === true, old.error || '');
+    check(`${W}: it left a shortcut with an AUMID and a record`, before.desktop && before.aumid !== '');
+    // The kind of daemon of the old build: by its files, the same sign the installer's own stop script relies on.
+    const legacy = fs.existsSync(path.join(APP, 'daemon', 'daemon.js'));
+    console.log(`     the old build holds the ${legacy ? 'legacy' : 'Effect'} daemon`);
+    const isOldDaemon = legacy ? isLegacyDaemon : isNextDaemon;
+    const isOtherDaemon = legacy ? isNextDaemon : isLegacyDaemon;
+    // The legacy daemon needs the variable that chose it in the builds that had both; the Effect one ignores it.
+    const oldEnv = legacy ? { KERMACH_DAEMON_IMPL: 'legacy' } : {};
+    // One tab for the legacy build, as before; three for the Effect one (the tabs are what the update must not lose).
+    const olds = [];
+    for (let i = 0; i < (legacy ? 1 : 3); i++) olds.push(runClient('stay', oldEnv));
+    const old = olds[0];
     check(
-      'from older: it works on the pipe and the folder of the test',
+      `${W}: ${olds.length} tab${olds.length > 1 ? 's' : ''} answer${olds.length > 1 ? '' : 's'}`,
+      olds.every((o) => !o.error && o.answers === true),
+      olds.map((o) => o.error || '').join(' '),
+    );
+    check(
+      `${W}: it works on the pipe and the folder of the test`,
       String(old.pipe).toLowerCase() === PIPE.toLowerCase() && path.resolve(String(old.data)) === path.resolve(DATA),
       `${old.pipe} ${old.data}`,
     );
     check(
-      'from older: the legacy daemon is the one that runs',
-      mine().filter(isLegacyDaemon).length === 1 && !mine().some(isNextDaemon),
+      `${W}: the ${legacy ? 'legacy' : 'Effect'} daemon is the one that runs`,
+      mine().filter(isOldDaemon).length === 1 && !mine().some(isOtherDaemon),
       shown(),
     );
-    const oldDaemon = (mine().find(isLegacyDaemon) || '').split('\t')[0];
-    check('from older: /S refuses with code 4', setup(['/S']) === 4);
-    check('from older: /S /CLOSEAPP updates, code 0', setup(['/S', '/CLOSEAPP']) === 0);
-    check('from older: the version is the new one', version() === ID.version, version());
-    noLegacyFile('from older');
+    check(
+      `${W}: its ${olds.length} tab${olds.length > 1 ? 's are' : ' is'} on one daemon`,
+      olds.every((o) => !o.error) && olds[olds.length - 1].terminals >= olds.length,
+      olds.map((o) => o.terminals).join(', '),
+    );
+    const oldDaemon = (mine().find(isOldDaemon) || '').split('\t')[0];
+    const oldProcs = mineIds();
+    check(`${W}: its processes are running`, oldProcs.length > 0, `${oldProcs.length}`);
+    check(`${W}: /S refuses with code 4`, setup(['/S']) === 4);
+    check(`${W}: /S /CLOSEAPP updates, code 0`, setup(['/S', '/CLOSEAPP']) === 0);
+    check(`${W}: the version is the new one`, version() === ID.version, version());
+    noLegacyFile(W);
     const after = names();
     check(
-      'from older: product, shortcut, AUMID and record are the same ones',
+      `${W}: product, shortcut, AUMID and record are the same ones`,
       JSON.stringify(after) === JSON.stringify(before),
       JSON.stringify(after),
     );
     const files = fs.readdirSync(INST).sort().join(', ');
-    check('from older: the folder holds the same files as a clean install', files === freshFiles, files);
+    check(`${W}: the folder holds the same files as a clean install`, files === freshFiles, files);
     // The installer starts the program again; its window starts the daemon. What the old daemon described is kept by
     // the new one in sessions.previous.json. Not checked here: the tabs coming back in the window. The window takes
-    // them from its own list (main/tabs.js), and this tab was opened by a client, not by a window.
+    // them from its own list (main/tabs.js), and these tabs were opened by a client, not by a window.
     const previous = () => {
       try {
         return JSON.parse(fs.readFileSync(path.join(DATA, 'sessions.previous.json'), 'utf8')).sessions.map(
@@ -678,32 +715,31 @@ require('net')
         return [];
       }
     };
-    for (let i = 0; i < 60 && !(mine().some(isDefaultDaemon) && previous().includes(old.sid)); i++) sleep(1000);
+    const kept = () => olds.every((o) => previous().includes(o.sid));
+    for (let i = 0; i < 60 && !(mine().some(isDefaultDaemon) && kept()); i++) sleep(1000);
     const daemons = mine().filter((p) => isNextDaemon(p) || isLegacyDaemon(p));
     check(
-      'from older: one daemon after the update, the default one of this build',
+      `${W}: one daemon after the update, the default one of this build`,
       daemons.length === 1 && isDefaultDaemon(daemons[0]),
       shown(),
     );
+    check(`${W}: the old daemon is gone`, !!oldDaemon && !mine().some((l) => l.startsWith(`${oldDaemon}\t`)), shown());
+    const survivors = mineIds().filter((id) => oldProcs.includes(id));
+    check(`${W}: no process of the old program is left`, survivors.length === 0, survivors.join(', '));
     check(
-      'from older: the old daemon is gone',
-      !!oldDaemon && !mine().some((l) => l.startsWith(`${oldDaemon}\t`)),
-      shown(),
-    );
-    check(
-      'from older: the new daemon kept the description of the old tab',
-      previous().includes(old.sid),
+      `${W}: the new daemon kept the description of the old tab${olds.length > 1 ? 's' : ''}`,
+      kept(),
       previous().join(', '),
     );
     const now = runClient('stay');
-    check('from older: a new tab answers on the new daemon', !now.error && now.answers === true, now.error || '');
-    check('from older: it is the daemon the window started', now.via === 'already running', String(now.via));
+    check(`${W}: a new tab answers on the new daemon`, !now.error && now.answers === true, now.error || '');
+    check(`${W}: it is the daemon the window started`, now.via === 'already running', String(now.via));
     killMine();
     sleep(2000);
     spawnSync(path.join(INST, 'Uninstall Kermach.exe'), ['/S'], { env, stdio: 'ignore' });
     for (let i = 0; i < 60 && (fs.existsSync(INST) || ps(`Test-Path '${UNKEY}'`) === 'True'); i++) sleep(1000);
     check(
-      'from older: uninstalled, the folder is gone',
+      `${W}: uninstalled, the folder is gone`,
       !fs.existsSync(INST),
       fs.existsSync(INST) ? fs.readdirSync(INST).join(', ') : '',
     );

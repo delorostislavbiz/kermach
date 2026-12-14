@@ -104,18 +104,26 @@ jobs:
         env:
           NSIS_DIR: ${{ steps.nsis.outputs.dir }}
 
-      # What the users have: 1.0.9 was made by hand, with Electron 44 and node-pty beta.15.
-      - name: The release the users come from (v1.0.9)
+      # What the users have: 1.0.9 was made by hand, with Electron 44 and node-pty beta.15 and the legacy daemon;
+      # 1.1.1 is the last published 1.1.x, with the Effect daemon. Each is pinned by the sha256 of its published setup.
+      - name: The releases the users come from (v1.0.9, v1.1.1)
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download v1.0.9 --pattern Kermach-Setup.exe --dir out\from
-          $h = (Get-FileHash out\from\Kermach-Setup.exe -Algorithm SHA256).Hash.ToLower()
-          if ($h -ne '97a6b0cb42f9f9e1b7681eb0a5210edace22ee0503b013a972950d1e844b8df3') { throw "v1.0.9: unexpected sha256 $h" }
+          $pins = [ordered]@{
+            'v1.0.9' = '97a6b0cb42f9f9e1b7681eb0a5210edace22ee0503b013a972950d1e844b8df3'
+            'v1.1.1' = '70db1417ba60dcfd0669bdff0f6c4c027ec1aad12965f6a9f8b37bc8a80469d0'
+          }
+          foreach ($tag in $pins.Keys) {
+            gh release download $tag --pattern Kermach-Setup.exe --dir "out\from\$tag"
+            if ($LASTEXITCODE -ne 0) { throw "${tag}: the download failed" }
+            $h = (Get-FileHash "out\from\$tag\Kermach-Setup.exe" -Algorithm SHA256).Hash.ToLower()
+            if ($h -ne $pins[$tag]) { throw "${tag}: unexpected sha256 $h" }
+          }
 
-      - name: Install smoke test (install, run, the real names, update, uninstall, update from 1.0.9)
-        run: node build/smoke-install.cjs --from out/from/Kermach-Setup.exe
+      - name: Install smoke test (install, run, the real names, update, uninstall, update from 1.0.9 and from 1.1.1)
+        run: node build/smoke-install.cjs --from out/from/v1.0.9/Kermach-Setup.exe --from out/from/v1.1.1/Kermach-Setup.exe
 
       - name: Checksum
         id: sum
