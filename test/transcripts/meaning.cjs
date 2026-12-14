@@ -142,11 +142,11 @@ const timerCall = (r) =>
       r.win === 'projects'));
 
 /**
- * The git a list of a project's copies runs (main/worktree.js copies: `worktree list --porcelain`, then per copy
+ * The git a list of a project's copies runs (main/worktree.ts copies: `worktree list --porcelain`, then per copy
  * `rev-list --count HEAD..kermach/…` and `status --porcelain`). Main calls it on its own 1 s timer while the Projects
- * window is open (main/projects-window.js:627 syncCopies, when .git\worktrees changed), and the git plugin from its
- * tick (plugins/git/multi.js:107): where these land among the other git of a step is the timer's. Per launch as a set,
- * like the page timers (§7.5, added in part 3 of S3).
+ * window is open (main/projects-window.ts syncCopies, its round in main/copies-poll.ts, when .git\worktrees changed),
+ * and the git plugin from its tick (plugins/git/multi.js:107): where these land among the other git of a step is the
+ * timer's. Per launch as a set, like the page timers (§7.5, added in part 3 of S3).
  */
 const copiesEdge = (r) => {
   if (r.k !== 'edge' || r.what !== 'execFile' || !Array.isArray(r.args)) return false;

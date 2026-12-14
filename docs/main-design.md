@@ -429,9 +429,12 @@ plan §3.2), so it needs the owners' OK (decision 1). A unit test then forbids t
 - `node-pty`, `@xterm/headless`, `@xterm/addon-serialize`: the daemon's list (`vite.config.ts:77` `external`); main does not load them (**not verified** beyond a grep of `main/`).
 - Everything under `plugins/`: loaded from disk, never bundled. Main reaches it only through `appPath()` (below), so the
   bundler never follows it.
-- `effect` is inlined into the daemon bundle on purpose (`noExternal`, so a running daemon is not hit by an update). Main
-  is restarted by every update, so for main `effect` may stay in `node_modules`. In file-by-file output it is not inlined
-  anyway.
+- `effect` is inlined into the daemon bundle on purpose (`noExternal`, so a running daemon is not hit by an update).
+- For main, `effect` is not loaded from `node_modules` either: the modules main uses are bundled into one CommonJS file,
+  `dist/effect-main.cjs` (`build/effect-main.ts`), and main's `import … from 'effect'` becomes a require of it. Loading
+  the barrel from `node_modules` took 514 ms against 19 ms for the bundle (`docs/s7-core.md`); the owners accepted it
+  (`docs/answers-04-s10.md` §2, item 4). An earlier version of this bullet said `effect` may stay in `node_modules` for
+  main.
 
 ### 3.5 The order of start-up
 
@@ -1232,7 +1235,9 @@ plugin from reaching for it again.
   `settings.get/set`, `send`, `readTab`, `writeTab`, `terminals`, `onState`, `openTab`, `showTab`, `hideTab`, `notify`,
   `agents`. (`notify` exists in the code and is missing from the file's header comment.)
 - `UserHost`, the host a user plugin's Worker sees: `log`, `project`, `terminals`, `onTerminals`, `call`, `on`, `show`.
-- `WorkerToPlugin` and `PluginToWorker`: the message unions of `renderer/plugin-worker.js:9-11`, unchanged.
+- `WorkerToPlugin` and `PluginToWorker`: the message unions of `renderer/plugin-worker.js:9-11`, unchanged. (Renamed
+  since to `WindowToWorker` and `WorkerToWindow`, the old names kept as `@deprecated` aliases: `docs/answers-04-s10.md`
+  §2, item 11.)
 - `BuiltInHost` (the built-in window host with `caps`, `pages`, `openTab`) is in the same file but marked "built-in
   only, not part of v1".
 

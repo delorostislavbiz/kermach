@@ -1,6 +1,7 @@
 # The architecture of main (target)
 
-Status: draft for S2 of `docs/plan-migration-04.md` (§3.4, last bullet). It gives the direction. Migration 04 carries it
+Status: accepted with ADR 0007 (`docs/adr/0007-main-architecture-and-ipc-contract.md`, accepted in
+`docs/answers-04-s10.md`); written as the draft for S2 of `docs/plan-migration-04.md` (§3.4, last bullet). It gives the direction. Migration 04 carries it
 out only where it converts code anyway. The rest is "Main Architecture Evolution", after Migration 05 (plan §8).
 
 ## 1. What main is
