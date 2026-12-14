@@ -2580,7 +2580,8 @@
     entry.setup = setup;
     if (want.get(id) !== false) startPlugin(id);
   };
-  // The old name from before t1307: the person's plugins call terminalusPlugin(setup). Kept until 1.0.
+  // The old name from before t1307: the person's plugins call terminalusPlugin(setup). Part of plugin interface v1,
+  // deprecated (ADR 0008): it works as long as v1 does and may go only with apiVersion 2.
   w.terminalusPlugin = w.kermachPlugin;
   /**
    * The capabilities of the built-in plugins (docs/main-design.md §8.1), the ones moved so far: each is a thin function over today's member of window.kermach,

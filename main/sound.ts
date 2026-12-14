@@ -14,7 +14,6 @@
 // The same trigger shows a Windows notification (notify.js, t151), after the flashing and before the sound checks: it has its own setting.
 
 import path from 'node:path';
-import { shell } from 'electron';
 import { projectId } from './projects.ts';
 import { projectOf, windowFor } from './project-window.ts';
 import { raise } from './attention.ts';
@@ -24,6 +23,16 @@ import { shownTitle } from './tab-look.ts';
 import type { DaemonClient } from './daemon-wire.ts';
 /** A program variable: KERMACH_<name>, if absent TERMINALUS_<name> as before t1307 (platform.envOf). */
 const ENV = (n: string): string | undefined => require('../daemon/platform').envOf(process.env, n);
+
+/** What the sound takes from Electron: the system beep (shell.beep). The live one is adapters/electron/signals.ts. */
+export interface Beeper {
+  beep(): void;
+}
+/** The live beeper, loaded at the first beep (Migration 04 part B, item 14). */
+let beeper: Beeper | null = null;
+const beep = (): void =>
+  (beeper ??= (require('./adapters/electron/signals') as typeof import('./adapters/electron/signals.ts'))
+    .beeper).beep();
 
 /**
  * The states that sound a signal, and their word in main.log. Not working: the agent started work and does not wait for the person.
@@ -153,7 +162,7 @@ export function attach(client: DaemonClient, c: { log: (msg: string) => void }):
           c.log(`звук: ${what} — выключен настройкой`);
           return;
         }
-        if (!quiet) shell.beep();
+        if (!quiet) beep();
         c.log(`звук: ${what} — играю`);
       })
       .catch((e: any) => c.log(`звук: ${what} — проект не узнан, звук пропущен: ${e}`));
@@ -162,5 +171,5 @@ export function attach(client: DaemonClient, c: { log: (msg: string) => void }):
 
 /** A test sound, for checking by ear. */
 export function test(): void {
-  shell.beep();
+  beep();
 }

@@ -287,6 +287,8 @@ ceiling 252 → 250.
 
 # A fiber that fails — 14.12.2026 (branch `m04/fiber-log`)
 
+The register's entry is D-029 (`docs/divergence-register.md`), from the owners' item 10 (`docs/answers-04-s10.md` §2).
+
 Found by the perf-fix: with a member missing from `dist/effect-main.cjs` the app ran 60 s with no window and no line in
 `main.log`. Reproduced (`D:\AI-PROJECTS\Kermach\fiber-log-proof\live\repro-no-*.txt`): with `Effect.addFinalizer` or
 `Effect.ensuring` missing, `start()` throws under the `runSync` of the daemon link, before the window is asked for. It

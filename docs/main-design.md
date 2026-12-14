@@ -282,6 +282,26 @@ contract/
 
 A closed window's renderer dies with its listeners, so the renderer side of "no listener left" is step 1, not step 2.
 
+**Step 2 as made (14.12.2026, `docs/answers-04-s10.md` §3 part A 3):** `test/smoke/listeners.cjs`, run by
+`test/smoke/run.cjs` after its two starts, so in both channels of CI. It cycles every kind of window main opens from a
+page: the Projects window, the Dashboard, the Tasks window, the Automations window and the project window (three shell
+tabs), five times each, with another window open so the app stays up. With the window open and after it closed it reads:
+the listeners per channel of `ipcMain` and its invoke handlers; the listeners per event of `app`, `nativeTheme`,
+`screen`, `powerMonitor`, `process`, the default session, the project's site sessions, the window that stays open, and
+the new window and its `webContents`; the adapter's registered channels; DaemonLink's `onClient` subscribers, each live
+wire client's listeners, the attach subscriptions not detached and the number of live clients; MainRuntime's running root
+fibers; the tables of `main/terminals/state.ts` and the plugin main parts alive; the windows and `webContents` of
+Electron. Nothing may grow against the second cycle. For the project window also: one daemon `updated` gives the same
+number of `term:changed` to the new window in each cycle, and each close writes «главная часть остановлена — окно проекта
+закрыто» once per main part it ends. It wraps main's exports from outside (`Module._load`), so main's code has no test
+seam. Red first with leaks planted in main for one run (`D:\AI-PROJECTS\Kermach\listeners-proof\`). Not cycled: the
+snapshot editor of the Browser plugin (it opens only over a captured site page); the 1 × 1 owner window of `main/stop-all.ts`
+(it holds the system question «Остановить всё?» when no window is visible, and a yes ends the app); the one-time
+`legacy-storage` helper; the page-reading and sign-in windows of `plugins/automations/browser.js` (they open in the
+process of an automation run, `plugins/automations/run.js`, not in main); Settings is a dialog inside the page (`renderer/dialogs.js`), not a window. The
+pure part of a project window's scope, `main/terminals/dispatch.ts`, has its domain test,
+`test/main-domain/window-scope.test.mts`.
+
 ## 2. Boundaries and the split of `terminals.js`
 
 The target layering, the folder layout and the per-domain table are in `docs/main-architecture.md`. This section holds the rules of plan §3.4 as they apply to the code, and the split of `terminals.js`.
@@ -520,6 +540,11 @@ second fix"):
   of each file, with its map beside it. The entry (`main/hang-watch-first.ts`) turns the maps on when its own map is there,
   so the stacks that main writes to `main.log` («демон не запустился: <stack>») name the TypeScript lines. The build is
   chosen by the script, not by an environment variable, so CI always tests the build that ships.
+- **The check of the build** (`test/unit/main-build.test.mts`) takes the tree as it is: after `pnpm start` the
+  development build is in `dist/main/` until the next `vp pack`, so locally either build passes when it is whole (every
+  file names its map and has it beside it, or none does and no map is there). A map beside a file that does not name it
+  is an extra file, red. On CI (GitHub sets `CI`) only the production build passes: no file names a map, no map is
+  there.
 - **The release keeps the maps.** `release-win.yml` and `release-stable.yml` build main again with maps after the
   installer and keep `dist/main/**/*.map` as the workflow artifact `main-source-maps` (90 days). Main is built file by
   file and not minified, so an unmapped stack from a user's `main.log` already names the same file; the artifact maps its
