@@ -3,6 +3,21 @@
 import { Schema } from 'effect';
 
 export const Num = Schema.Finite;
+/** A text of a language dictionary: one form, or its three plural forms (main/i18n.js:137). */
+const Text = Schema.Union([Schema.String, Schema.Array(Schema.String)]);
+const Colors = Schema.Record(Schema.String, Schema.String);
+/** The look of the window (main/settings.js look); settings:look and pluginWin:look answer it or null (the built-in look). */
+export const Look = Schema.Struct({
+  id: Schema.String,
+  kind: Schema.String,
+  ui: Schema.String,
+  list: Schema.Array(Schema.Unknown),
+  terminal: Colors,
+  vars: Colors,
+  window: Colors,
+});
+/** The dictionary of the UI language and its code; null for Russian, the source language (settings:dict, pluginWin:dict). */
+export const LangDict = Schema.NullOr(Schema.Struct({ lang: Schema.String, dict: Schema.Record(Schema.String, Text) }));
 /** A map whose values the baselines do not show (always empty there): typed in S6 proper from its handler. */
 export const OpenMap = Schema.Record(Schema.String, Schema.Unknown);
 

@@ -2,5 +2,6 @@
   "name": "Сцена стрима",
   "window": "window.js",
   "main": "main.js",
-  "enabled": false
+  "enabled": false,
+  "apiVersion": 1
 }

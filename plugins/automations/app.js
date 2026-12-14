@@ -4,7 +4,7 @@
 // and the window opens from both. The design is in spikes\t252-auto\DESIGN.md items 1, 3, 7.
 // The calls of the program windows (auto:summary, auto:open) are the core part behind plugin:call (core below); the bridge checks them as sender.allowed. The automations window sits next to the plugin, not in renderer\,
 // so its calls are checked by its own windowOf function, like editorOf for the snapshot edit window (the decisions log, t201).
-const { app, BrowserWindow, ipcMain, shell, webContents } = require('electron');
+const { app, BrowserWindow, shell, webContents } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { spawn, execFile } = require('child_process');
@@ -634,17 +634,26 @@ function register(c) {
   inQueue(() => require('./run').ensureBatchTask(c.dataDir, log, command(), run)).catch((e) => log(`задача опроса пачек: ${e instanceof Error ? e.message : e}`));
   setInterval(() => { catchUpNow().catch((e) => log(`догон: ${e instanceof Error ? e.message : e}`)); }, CATCH_MS).unref();
 
-  // The automations window: the language, the theme and the title buttons use their own channels; the shared settings:* and win:* channels do not let it through.
-  ipcMain.on('auto:look', (e) => { e.returnValue = fromWindow(e, 'auto:look') ? settings.look() : null; });
-  ipcMain.on('auto:dict', (e) => { e.returnValue = fromWindow(e, 'auto:dict') ? i18n.dict() : null; });
-  ipcMain.on('auto:win', (e, what) => {
-    if (!fromWindow(e, 'auto:win') || !win) return;
-    if (what === 'min') win.minimize();
-    else if (what === 'max') win.isMaximized() ? win.unmaximize() : win.maximize();
-    else if (what === 'close') win.close();
+  // The automations window: the language, the theme and the title buttons are pluginWin:look, pluginWin:dict, pluginWin:win (dist\main\plugin-windows.js,
+  // docs/main-design.md §8.3), checked by fromWindow under the old channel names; the shared settings:* and win:* channels do not let it through.
+  require('../../dist/main/plugin-windows').add('automations', {
+    kind: 'pluginWindow',
+    owns: (/** @type {Electron.WebContents} */ wc) => !!win && !win.isDestroyed() && wc === win.webContents,
+    check: fromWindow,
+    names: { look: 'auto:look', dict: 'auto:dict', win: 'auto:win' },
+    act: (/** @type {unknown} */ what) => {
+      if (!win) return;
+      if (what === 'min') win.minimize();
+      else if (what === 'max') win.isMaximized() ? win.unmaximize() : win.maximize();
+      else if (what === 'close') win.close();
+    },
   });
-  /** @param {string} ch @param {(...a: any[]) => any} fn */
-  const handle = (ch, fn) => ipcMain.handle(ch, async (e, ...a) => {
+  /**
+   * The window's own calls: commands of the core part whose sender check is fromWindow (core.own below), called by the window's preload as
+   * plugin:call('automations', 'auto:list', []) and so on; the bridge hands over the IPC event. The answers, the refusal and the catch are as before.
+   * @param {string} ch @param {(...a: any[]) => any} fn
+   */
+  const handle = (ch, fn) => windowCmds.set(ch, async (/** @type {any} */ e, /** @type {any[]} */ ...a) => {
     if (!fromWindow(e, ch)) return { error: 'вызов не из окна автоматизаций' };
     try { return await fn(...a); } catch (err) { log(`${ch}: ${err instanceof Error ? err.message : err}`); return { error: err instanceof Error ? err.message : String(err) }; }
   });
@@ -1082,6 +1091,12 @@ function register(c) {
 }
 
 /**
+ * The automations window's own commands (auto:list, auto:save, …), filled by register: their sender check is fromWindow, not the bridge's
+ * (main\plugin-bridge.js own), so the bridge passes the IPC event. @type {Map<string, (e: any, ...a: any[]) => any>}
+ */
+const windowCmds = new Map();
+
+/**
  * The program exits (t475): stop the schtasks launch thread, which kills schtasks and its descendants as a tree, and the exit waits for that through settle().
  * will-quit in main\main.js calls it before settle(): an own will-quit handler here would come after it, and nobody would wait for its stop.
  */
@@ -1091,11 +1106,17 @@ function stop() { if (ex) ex.stop(); require('./events').stop(); }
  * The count and the window for "Projects" and the project window's row (side.js): a core part behind plugin:call (docs/main-design.md §8.3), which main
  * registers after register (main\project-window.js, main\projects-window.js): plugin.call('automations', 'auto:summary', project) and
  * plugin.call('automations', 'auto:open', { project }). The bridge checks the sender by the old channel name, as sender.allowed did here.
+ * The window's own commands are the part's too (own): the automations window calls them, checked by fromWindow.
  */
 const core = {
-  cmds: ['auto:summary', 'auto:open'],
-  /** @param {string} cmd @param {any[]} args */
-  handle: (cmd, [x]) => {
+  // Read by main\plugin-bridge.js registerCore, which main calls after register: the window's commands are there by then, as their channels were.
+  get cmds() { return ['auto:summary', 'auto:open', ...windowCmds.keys()]; },
+  get own() { return [...windowCmds.keys()]; },
+  /** @param {string} cmd @param {any[]} args @param {{ event?: any }} from */
+  handle: (cmd, args, from) => {
+    const fn = windowCmds.get(cmd);
+    if (fn) return fn(from.event, ...args);
+    const [x] = args;
     // If the plugin is switched off in "Settings" there is no button in "Projects"; the Scheduler tasks stay.
     if (cmd === 'auto:summary') return settings.pluginOn('automations', true) ? summary(String(x || '')) : { off: true };
     open(String((x && x.project) || ''));

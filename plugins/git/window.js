@@ -352,17 +352,17 @@ function gitMultiSetup(host, icon, esc) {
       const made = [];
       for (let i = 0; i < rows.length; i++) {
         go.textContent = I18n.t('git.multiCopying', 'Делаю копию {i} из {n}…', { i: i + 1, n: rows.length });
-        const c = await host.bridge.projects.copy(host.project.id).catch((/** @type {any} */ e) => ({ error: String((e && e.message) || e) }));
+        const c = await host.caps.projects.copy(host.project.id).catch((/** @type {any} */ e) => ({ error: String((e && e.message) || e) }));
         if (stopped) return;
         if (!c || c.error || !c.project) {
           // The agents are not started yet: the created copies are empty, so we remove them to leave no traces of the failure.
-          for (const m of made) await host.bridge.projects.removeCopy(m.id, false).catch(() => {});
+          for (const m of made) await host.caps.projects.removeCopy(m.id, false).catch(() => {});
           say(I18n.t('git.multiCopyFailed', 'Копия не создалась: {why}. Уже созданные копии убраны.', { why: (c && c.error) || '' }));
           count();
           return;
         }
         made.push(c.project);
-        await host.bridge.projects.update(c.project.id, { name: I18n.t('git.multiCopyName', '{name} — {label}', { name: host.project.name, label: labels[i] }) }).catch(() => {});
+        await host.caps.projects.update(c.project.id, { name: I18n.t('git.multiCopyName', '{name} — {label}', { name: host.project.name, label: labels[i] }) }).catch(() => {});
       }
       go.textContent = I18n.t('git.multiStarting', 'Запускаю агентов…');
       const r = await call('multiStart', { task: text.value, items: rows.map((x, i) => ({ agent: x.agent, model: x.model, label: labels[i], copyId: made[i].id })) });
@@ -573,7 +573,7 @@ function gitMultiSetup(host, icon, esc) {
       const take = /** @type {HTMLElement | null} */ (col.querySelector('.mtake'));
       if (take) take.onclick = () => askTake(i);
       const open = /** @type {HTMLElement | null} */ (col.querySelector('.mopen'));
-      if (open) open.onclick = () => host.bridge.projects.open(it.copyId);
+      if (open) open.onclick = () => host.caps.projects.open(it.copyId);
       const rm = /** @type {HTMLElement | null} */ (col.querySelector('.mrm'));
       if (rm) rm.onclick = () => askRemove(i);
     }
@@ -609,7 +609,7 @@ function gitMultiSetup(host, icon, esc) {
     const it = p.run.items[i];
     /** @param {boolean} force */
     const go = async (force) => {
-      const r = await host.bridge.projects.removeCopy(it.copyId, force).catch((/** @type {any} */ e) => ({ error: String((e && e.message) || e) }));
+      const r = await host.caps.projects.removeCopy(it.copyId, force).catch((/** @type {any} */ e) => ({ error: String((e && e.message) || e) }));
       if (page !== p) return;
       if (r && r.dirty && !force) {
         confirm(I18n.t('git.multiRemoveTitle', 'Убрать копию «{label}»?', { label: it.label }),
@@ -1233,7 +1233,7 @@ function gitSetup(host) {
     if (all) /** @type {HTMLElement} */ (all).onclick = () => { v.all = true; render(v); };
     /** @type {HTMLElement} */ (v.pane.querySelector('.btn.open')).onclick = () => {
       const full = host.project.path.replace(/[\\/]+$/, '') + (host.project.path.includes('/') && !host.project.path.includes('\\') ? '/' : '\\') + v.path.replace(/\//g, host.project.path.includes('\\') ? '\\' : '/');
-      host.bridge.openLink(full, 'git').then((/** @type {any} */ r) => { if (r && r.error) host.log(`git: файл не открылся: ${r.error}`); }).catch(fail);
+      host.caps.links.open(full, 'git').then((/** @type {any} */ r) => { if (r && r.error) host.log(`git: файл не открылся: ${r.error}`); }).catch(fail);
     };
   }
 

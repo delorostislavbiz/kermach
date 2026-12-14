@@ -149,9 +149,11 @@
   let picTitles = null;
   /** @type {Promise<void> | null} */
   let picLoad = null;
+  /** The capabilities of the browser's host (docs/main-design.md §8.1), kept when the page starts the browser (KermachBrowser): agents.list. @type {any} */
+  let caps = null;
   const PICS_EARLY_MS = 2000;
   // If it could not be read (failure, refusal, empty list) we do not remember it: the next hover asks again (t443).
-  const loadPics = () => picLoad || (picLoad = Promise.resolve().then(() => w.kermach.agents.list())
+  const loadPics = () => picLoad || (picLoad = Promise.resolve().then(() => (caps ? caps.agents.list() : null))
     .then((/** @type {any} */ all) => {
       const t = Array.isArray(all) ? all.filter((a) => a && a.pics).map((a) => String(a.title)) : [];
       if (t.length) picTitles = t; else picLoad = null;
@@ -199,7 +201,28 @@
 
   /** @param {any} host the place in the window, from project-page.js */
   w.KermachBrowser = (host) => {
-    const b = host.bridge.browser;
+    caps = host.caps;
+    // The main part's commands with the shaping of the old window.kermach.browser members (main\preload.cjs before S5); save is not waited for (D-018).
+    const b = {
+      list: () => host.call('browser:list'),
+      save: (/** @type {any[]} */ tabs, /** @type {number} */ blank) => { host.call('browser:save', tabs, blank).catch(() => {}); },
+      onOpen: (/** @type {(m: any) => void} */ cb) => host.on('open', cb),
+      shot: (/** @type {number} */ guest) => host.call('browser:shot', guest),
+      pick: (/** @type {number} */ guest, /** @type {boolean} */ on) => host.call('browser:pick', guest, on),
+      downloadAnswer: (/** @type {string} */ id, /** @type {boolean} */ yes) => host.call('browser:download-answer', id, yes),
+      view: (/** @type {number} */ guest, /** @type {string} */ kind) => host.call('browser:view', guest, kind),
+      views: () => host.call('browser:views'),
+      onViews: (/** @type {(v: any) => void} */ cb) => host.on('views', cb),
+      marks: () => host.call('browser:marks'),
+      setMarks: (/** @type {any} */ list) => host.call('browser:marks-set', list),
+      onMarks: (/** @type {(v: any) => void} */ cb) => host.on('marks', cb),
+      perms: () => host.call('browser:perms'),
+      setPerms: (/** @type {any} */ patch) => host.call('browser:perms-set', patch),
+      onPerms: (/** @type {(v: any) => void} */ cb) => host.on('perms', cb),
+      shared: () => host.call('browser:shared'),
+      setShared: (/** @type {boolean} */ on) => host.call('browser:shared-set', on),
+      onShared: (/** @type {(v: any) => void} */ cb) => host.on('shared', cb),
+    };
     let partition = '';
     /** Site tabs in the order they were opened. @type {BTab[]} */
     const list = [];
@@ -1380,7 +1403,7 @@
       // The main process opens the address (link:open, main.js): http(s) only, in the default Windows browser.
       s.btn.out.onclick = () => {
         if (!/^https?:\/\//i.test(s.url)) return;
-        host.bridge.openLink(s.url, 'browser').then((/** @type {any} */ r) => { if (r && r.error) host.log(`открыть в браузере: ${r.error}`); }, (/** @type {any} */ e) => host.log(`открыть в браузере: ${e}`));
+        host.caps.links.open(s.url, 'browser').then((/** @type {any} */ r) => { if (r && r.error) host.log(`открыть в браузере: ${r.error}`); }, (/** @type {any} */ e) => host.log(`открыть в браузере: ${e}`));
       };
       s.btn.back.onclick =() => { try { if (s.view && s.view.canGoBack()) s.view.goBack(); } catch {} };
       s.btn.fwd.onclick = () => { try { if (s.view && s.view.canGoForward()) s.view.goForward(); } catch {} };
@@ -1434,7 +1457,7 @@
 
     // View sizes and the window scale (t207) come before the tabs from the file: a narrow-view tag gets its width at once.
     // Bookmarks (t881) also come before the tabs: the strip and the list in an empty tab are drawn on opening.
-    Promise.all([b.list(), b.views().catch(() => null), host.bridge.settings.get().catch(() => null), b.marks().catch(() => null), b.perms ? b.perms().catch(() => null) : null, b.shared ? b.shared().catch(() => null) : null]).then(([/** @type {any} */ r, /** @type {any} */ v, /** @type {any} */ st, /** @type {any} */ mk, /** @type {any} */ pm, /** @type {any} */ sd]) => {
+    Promise.all([b.list(), b.views().catch(() => null), host.caps.settings.get().catch(() => null), b.marks().catch(() => null), b.perms ? b.perms().catch(() => null) : null, b.shared ? b.shared().catch(() => null) : null]).then(([/** @type {any} */ r, /** @type {any} */ v, /** @type {any} */ st, /** @type {any} */ mk, /** @type {any} */ pm, /** @type {any} */ sd]) => {
       if (v && v.mobile && v.tablet) views = { ...v, custom: Array.isArray(v.custom) ? v.custom : [] };
       takeMarks(mk);
       if (pm && !pm.error) takePerms(pm);
@@ -1467,7 +1490,7 @@
       // "Shared login" (t1995) was switched in another window of this project: tabs here move to the new store.
       if (b.onShared) offs.push(b.onShared((/** @type {any} */ v) => { if (!dead && v && !v.error) takeShared(v); }));
       // The window font (window scale) changed: the narrow-view tag is recalculated so the page keeps its own width.
-      offs.push(host.bridge.settings.onChanged((/** @type {any} */ st) => {
+      offs.push(host.caps.settings.onChanged((/** @type {any} */ st) => {
         const z = Number(st && st.uiZoom) / 100;
         if (dead || !(z > 0) || z === zoom) return;
         zoom = z;

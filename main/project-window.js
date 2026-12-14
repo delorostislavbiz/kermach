@@ -49,6 +49,8 @@ function register(c) {
   require('./tab-look').initIcons(c);
   windowButtons.register();
   browser.register(c, projectOf);
+  // The browser's commands behind plugin:call (docs/main-design.md §8.3): all 15; the Projects window registers only the three of the switch.
+  pluginBridge.registerCore('browser', browser.core);
   // The Markdown plugin (t220): the handlers are always set, and they answer only while the plugin is on (the default comes from the plugin's plugin.json, and since t348 it is on).
   require('../plugins/markdown/main').register(c, projectOf);
   pluginBridge.registerCore('markdown', require('../plugins/markdown/main').core);

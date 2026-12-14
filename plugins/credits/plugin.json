@@ -1,5 +1,6 @@
 {
   "name": "Кредиты",
   "window": "window.js",
-  "main": "main.js"
+  "main": "main.js",
+  "apiVersion": 1
 }

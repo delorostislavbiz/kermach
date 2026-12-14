@@ -1034,7 +1034,10 @@ session, step, window and channel. It is red on any difference not covered by:
    The runner rewrites the baseline's record and then compares the window, the arguments and the answer exactly. For a
    moved channel this is the call that reaches the plugin's main part, which is what plan §3.3 asks to compare;
 3. an entry of `test/transcripts/divergences.json`: a D-id, the session, step and channel, and the new value. A
-   divergence is visible in the oracle, never made by editing a baseline.
+   divergence is visible in the oracle, never made by editing a baseline. Besides a new answer, an entry may add a
+   record the app now makes (D-025) or drop the baseline's calls of one old channel from one window in one step, when
+   several old channels became one (D-027, `pluginWin:*`); an added record the app does not make and a drop that
+   takes away nothing are red.
 
 The runner also decodes every recorded call and answer with the contract's schemas (from S6). A schema that a real answer
 of 1.1.1 does not fit is a defect of the contract, not of main.

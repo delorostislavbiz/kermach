@@ -13,7 +13,7 @@
     "check:env": "node scripts/check-env.cjs",
     "test": "vp test run --passWithNoTests",
     "build:daemon": "vp pack",
-    "test:smoke": "node test/smoke/run.cjs && node test/smoke/run-update.cjs && node test/smoke/run-theme.cjs",
+    "test:smoke": "node test/smoke/run.cjs && node test/smoke/run-update.cjs && node test/smoke/run-theme.cjs && node test/smoke/run-plugins-pre04.cjs",
     "dist:win": "node build/stage.mts",
     "dist:stable": "node build/stage.mts --channel stable",
     "test:golden": "node test/golden/ported.cjs",

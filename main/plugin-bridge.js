@@ -30,8 +30,8 @@
 // What is checked is something else: the call comes from a project window, the plugin exists, is enabled and has a main part.
 // For a user plugin (the user's folder) there is also the "main part" checkbox in Settings (settings.pluginMain, t1384): without it main.js is not loaded.
 // The built-in code that had channels of its own moves behind the same channel as core parts (registerCore, docs/main-design.md §8.3), one plugin at a time:
-// credits:grants so far. A core part may be called from any page of the program (the sender check by its old channel name), the Projects window too.
-// The bundled browser and markdown still have their own handlers (project-window.js) and their own check. git and limits are on the bridge (t266).
+// credits, history, dashboard, tasks, automations, markdown and browser. A core part may be called from any page of the program (the sender check by its
+// old channel name), the Projects window too. The browser editor's and the guest's channels keep their own handlers. git and limits are on the bridge (t266).
 const { ipcMain } = require('electron');
 const fs = require('fs');
 const path = require('path');
@@ -231,8 +231,13 @@ function find(id) {
  * A command is the full old channel name (plugin:call('credits', 'credits:grants', args)): it collides with no command of a bridge part of the same plugin
  * (tasks has summary and open, credits has grants), and the sender check takes it as it is, so a refusal line reads as before, «вызов credits:grants отклонён».
  * For a core part the bridge adds neither its «плагин выключен» check nor its catch: the part answers off and errors itself, as its channel did.
- * @typedef {{ kind: 'project' | 'projects' | 'page', project: Project | null, webContents: Electron.WebContents }} Caller
- * @typedef {{ cmds: ReadonlySet<string>, handle: (cmd: string, args: any[], from: Caller) => any }} CorePart
+ * own are the commands whose sender check is the part's own, not sender.allowed: the browser's snapshot editor (editor.html next to the plugin, not a page
+ * of renderer\) is checked by its editorOf, the plugins' own windows (automations, tasks, dashboard) by their fromWindow, so the caller carries the
+ * IPC event itself (event). Such a window reaches only its own plugin's commands: another plugin's own commands refuse it by their own check, and
+ * every other command by sender.allowed (its page is not in renderer\).
+ * The kind pluginWindow is a plugin's own window main opened, editor the snapshot editor (main/plugin-windows.js kindOf); page is any other page.
+ * @typedef {{ kind: 'project' | 'projects' | 'pluginWindow' | 'editor' | 'page', project: Project | null, webContents: Electron.WebContents, event?: Electron.IpcMainInvokeEvent }} Caller
+ * @typedef {{ cmds: Set<string>, own: Set<string>, handle: (cmd: string, args: any[], from: Caller) => any }} CorePart
  * @typedef {{ sharedPage: (wc: Electron.WebContents) => boolean }} CoreHost what a core part gets at registration (attach)
  */
 /** @type {Map<string, CorePart>} */
@@ -240,11 +245,19 @@ const cores = new Map();
 
 /**
  * Main registers a core part where its channel was registered. attach, if the part has it, gets the bridge's helpers once.
- * @param {string} id @param {{ cmds: string[], handle: CorePart['handle'], attach?: (host: CoreHost) => void }} part
+ * A part registered again under the same id adds its commands and keeps its first handle: the browser registers the three
+ * commands of its switch with the Projects window (registerSwitch) and the rest with the project window (register), as its
+ * channels were, so a launch with only the Projects window has only those three.
+ * @param {string} id @param {{ cmds: string[], own?: string[], handle: CorePart['handle'], attach?: (host: CoreHost) => void }} part
  */
 function registerCore(id, part) {
-  if (cores.has(id)) return;
-  cores.set(id, { cmds: new Set(part.cmds), handle: part.handle });
+  const had = cores.get(id);
+  if (had) {
+    for (const cmd of part.cmds) had.cmds.add(cmd);
+    for (const cmd of part.own || []) had.own.add(cmd);
+    return;
+  }
+  cores.set(id, { cmds: new Set(part.cmds), own: new Set(part.own || []), handle: part.handle });
   if (typeof part.attach === 'function') part.attach({ sharedPage });
 }
 
@@ -272,7 +285,7 @@ function callerOf(wc) {
   const project = wins.projectOf(wc);
   if (project) return { kind: 'project', project, webContents: wc };
   const pw = require('./projects-window').current();
-  return { kind: pw && pw.webContents === wc ? 'projects' : 'page', project: null, webContents: wc };
+  return { kind: pw && pw.webContents === wc ? 'projects' : require('./plugin-windows').kindOf(wc) || 'page', project: null, webContents: wc };
 }
 
 /**
@@ -287,8 +300,10 @@ function serve(c) {
   ipcMain.handle('plugin:call', async (e, id, cmd, args) => {
     const core = coreOf(id, cmd);
     if (core) {
-      if (!sender.allowed(e, /** @type {string} */ (cmd))) return sender.refused();
-      return core.handle(/** @type {string} */ (cmd), Array.isArray(args) ? args : [], callerOf(e.sender));
+      const c = /** @type {string} */ (cmd);
+      const own = core.own.has(c);
+      if (!own && !sender.allowed(e, c)) return sender.refused();
+      return core.handle(c, Array.isArray(args) ? args : [], own ? { ...callerOf(e.sender), event: e } : callerOf(e.sender));
     }
     if (!sender.allowed(e, 'plugin:call')) return sender.refused();
     const p = wins.projectOf(e.sender);

@@ -1,0 +1,6 @@
+{
+  "name": "Plugin for interface 2",
+  "window": "window.js",
+  "main": "main.js",
+  "apiVersion": 2
+}

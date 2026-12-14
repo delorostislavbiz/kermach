@@ -1117,7 +1117,7 @@
   }
 
   /**
-   * term.close from plugin code (host.bridge, t705): no question, but the tab leaves the strip, as with closeTab.
+   * term.close from plugin code (host.caps.tabs.closeSilently, t705): no question, but the tab leaves the strip, as with closeTab.
    * Without closing, the terminal exit would leave it with an "exited" label. The reply is as for term.close: the plugin shows the error itself.
    * @param {string} sid
    */
@@ -2424,7 +2424,7 @@
   //   the Codex conversation id exists only on a resumed tab (t768);
   //   host.onTerminals(cb) fires when the list changed;
   //   host.project is { id, name, path, color, icon }; host.log(text) writes a line to main.log;
-  //   host.bridge is window.kermach, and term.close in it also removes the tab from the strip (t705); host.pages has addTab, removeTab, setTab, show, isActive, addButton, removeButton (a page tab in the shared strip and an item of the "+" menu, t220).
+  //   host.caps are the capabilities of docs/main-design.md §8.1 (links, settings, clipboard, projects, tabs.closeSilently that also removes the tab from the strip, t705, agents); host.pages has addTab, removeTab, setTab, show, isActive, addButton, removeButton (a page tab in the shared strip and an item of the "+" menu, t220).
   //   host.call(cmd, ...args) calls its own main part (the main field in plugin.json, t256) and returns a reply or { error };
   //   host.on(event, cb) subscribes to its ctx.send events; subscriptions are removed when the plugin is turned off.
   // This is the host of a built-in plugin. A user plugin (a user folder) runs in a Web Worker, loadOwn below (t1289): it has log, project, terminals,
@@ -2602,6 +2602,33 @@
         set: (/** @type {any} */ patch) => t.settings.set(patch),
         onChanged: (/** @type {(s: any) => void} */ cb) => keep(t.settings.onChanged(cb)),
       },
+      clipboard: {
+        write: (/** @type {string} */ text) => t.clipWrite(text),
+      },
+      projects: {
+        list: () => t.projects.list(),
+        open: (/** @type {string} */ pid) => t.projects.open(pid),
+        copy: (/** @type {string} */ pid) => t.projects.copy(pid),
+        removeCopy: (/** @type {string} */ pid, /** @type {boolean} */ force) => t.projects.removeCopy(pid, force),
+        update: (/** @type {string} */ pid, /** @type {any} */ look) => t.projects.update(pid, look),
+      },
+      // The t705 close: no question, and the tab leaves the strip (closeFromPlugin).
+      tabs: {
+        closeSilently: (/** @type {string} */ sid) => closeFromPlugin(sid),
+      },
+      agents: {
+        list: () => t.agents.list(),
+      },
+      // The preload's project.onChanged, win.onBlur and win.onFocus cannot unsubscribe until S6 (docs/main-design.md §8.1, "Order matters here"):
+      // their unsubscribe does nothing, and only kermachPluginCore (once per page) may use them.
+      project: {
+        info: () => t.project.info(),
+        onChanged: (/** @type {() => void} */ cb) => { t.project.onChanged(cb); return () => {}; },
+      },
+      window: {
+        onBlur: (/** @type {() => void} */ cb) => { t.win.onBlur(cb); return () => {}; },
+        onFocus: (/** @type {() => void} */ cb) => { t.win.onFocus(cb); return () => {}; },
+      },
     };
   };
   /**
@@ -2628,9 +2655,7 @@
         .map((x) => ({ sid: x.sid, kind: x.kind, title: x.title, color: x.color, icon: x.icon, alive: x.alive, state: stateOf(x), claudeSessionId: x.claudeSessionId, codexSessionId: x.codexSessionId })),
       onTerminals: (/** @type {() => void} */ cb) => { if (typeof cb === 'function') watchers.push({ id, cb }); },
       log: (/** @type {string} */ m) => t.log(`плагин ${id}: ${m}`),
-      /** The window bridge (window.kermach) and places for page tabs (t220): a tab in the strip and an item of the "+" menu. term.close also removes the tab (t705). */
-      bridge: { ...t, term: { ...t.term, close: closeFromPlugin } },
-      /** The capabilities (docs/main-design.md §8.1) that replace bridge for the plugins moved so far. */
+      /** The capabilities (docs/main-design.md §8.1): the built-in plugins reach the window bridge only through them; host.bridge is gone (§8.4 item 10). */
       caps: makeCaps(id, false),
       pages: pageApi,
       call: (/** @type {string} */ cmd, /** @type {any[]} */ ...args) => t.plugin.call(id, cmd, ...args),
@@ -2720,7 +2745,12 @@
     // The switch (t188): "Browser" is connected the same way as plugins: setup is remembered, and start and stop follow the "Browser" setting.
     // The first start happens when settings arrive: a turned-off "Browser" does not open site tabs even for a moment.
     plugins.set('browser', { stop: null, on: false, setup: () => w.KermachBrowser({
-        bridge: t,
+        // The capabilities (docs/main-design.md §8.1) in place of the whole bridge; the browser keeps its own log prefix «браузер:».
+        caps: makeCaps('browser', false),
+        // The browser's main part is a core part behind plugin:call (docs/main-design.md §8.3): host.call('browser:list'), host.on('views', cb).
+        // The browser keeps the unsubscribes of host.on itself and removes them when it is turned off (t195).
+        call: (/** @type {string} */ cmd, /** @type {any[]} */ ...args) => t.plugin.call('browser', cmd, ...args),
+        on: (/** @type {string} */ event, /** @type {(payload: any) => void} */ cb) => t.plugin.on('browser', event, cb),
         icons: w.Icons,
         ...pageApi,
         agentTarget,

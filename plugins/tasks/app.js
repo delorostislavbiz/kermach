@@ -5,7 +5,7 @@
 // without the window and open a second one. So the entry lives in globalThis under Symbol.for('kermach.tasks'), which register sets.
 // Tasks are read from each project's .kermach\tasks; edits by people and agents are seen by polling every 2 s. Folded branches are in folded.json
 // in the plugin data folder (plugins-data\tasks), not in task files: folding for yourself is not a task edit.
-const { BrowserWindow, ipcMain, dialog, shell } = require('electron');
+const { BrowserWindow, dialog, shell } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { fileURLToPath } = require('url');
@@ -606,16 +606,26 @@ function register(c) {
   remCheck();
   // The project's network folder answered differently (t1300): the project's tasks appeared or vanished, so the window gets "changed".
   alive.onChange(() => { if (win && !win.isDestroyed()) win.webContents.send('tasks:changed'); });
-  ipcMain.on('tasks:look', (e) => { e.returnValue = fromWindow(e, 'tasks:look') ? settings.look() : null; });
-  ipcMain.on('tasks:dict', (e) => { e.returnValue = fromWindow(e, 'tasks:dict') ? i18n.dict() : null; });
-  ipcMain.on('tasks:win', (e, what) => {
-    if (!fromWindow(e, 'tasks:win') || !win) return;
-    if (what === 'min') win.minimize();
-    else if (what === 'max') win.isMaximized() ? win.unmaximize() : win.maximize();
-    else if (what === 'close') win.close();
+  // The language, the theme and the title buttons: pluginWin:look, pluginWin:dict, pluginWin:win (dist\main\plugin-windows.js, docs/main-design.md §8.3),
+  // checked by fromWindow under the old channel names.
+  require('../../dist/main/plugin-windows').add('tasks', {
+    kind: 'pluginWindow',
+    owns: (/** @type {Electron.WebContents} */ wc) => !!win && !win.isDestroyed() && wc === win.webContents,
+    check: fromWindow,
+    names: { look: 'tasks:look', dict: 'tasks:dict', win: 'tasks:win' },
+    act: (/** @type {unknown} */ what) => {
+      if (!win) return;
+      if (what === 'min') win.minimize();
+      else if (what === 'max') win.isMaximized() ? win.unmaximize() : win.maximize();
+      else if (what === 'close') win.close();
+    },
   });
-  /** @param {string} ch @param {(...a: any[]) => any} fn */
-  const handle = (ch, fn) => ipcMain.handle(ch, async (e, ...a) => {
+  /**
+   * The window's own calls: commands of the core part whose sender check is fromWindow (core.own below), called by the window's preload as
+   * plugin:call('tasks', 'tasks:list', []) and so on; the bridge hands over the IPC event. The answers, the refusal and the catch are as before.
+   * @param {string} ch @param {(...a: any[]) => any} fn
+   */
+  const handle = (ch, fn) => windowCmds.set(ch, async (/** @type {any} */ e, /** @type {any[]} */ ...a) => {
     if (!fromWindow(e, ch)) return { error: 'вызов не из окна «Дела»' };
     try { return await fn(...a); } catch (err) { log(`${ch}: ${err instanceof Error ? err.message : err}`); return { error: err instanceof Error ? err.message : String(err) }; }
   });
@@ -720,15 +730,27 @@ function register(c) {
 }
 
 /**
+ * The "Tasks" window's own commands (tasks:list, tasks:quick, …), filled by register: their sender check is fromWindow, not the bridge's
+ * (main\plugin-bridge.js own), so the bridge passes the IPC event. @type {Map<string, (e: any, ...a: any[]) => any>}
+ */
+const windowCmds = new Map();
+/**
  * The header of the "Projects" window (t2153): the count and the window, for all projects. A core part behind plugin:call (docs/main-design.md §8.3),
  * which main registers after register (main\projects-window.js): plugin.call('tasks', 'tasks:summary') and plugin.call('tasks', 'tasks:open').
  * The app page calls it, not the "Tasks" window, so the bridge checks the sender as sender.allowed does, by the old channel name.
  * The plugin's bridge part (main.js) keeps its own summary and open for one project.
+ * The window's own commands are the part's too (own): the "Tasks" window calls them, checked by fromWindow.
  */
 const core = {
-  cmds: ['tasks:summary', 'tasks:open'],
-  /** @param {string} cmd */
-  handle: (cmd) => (cmd === 'tasks:summary' ? (settings.pluginOn('tasks', true) ? summary('') : { off: true }) : open('')),
+  // Read by main\plugin-bridge.js registerCore, which main calls after register: the window's commands are there by then, as their channels were.
+  get cmds() { return ['tasks:summary', 'tasks:open', ...windowCmds.keys()]; },
+  get own() { return [...windowCmds.keys()]; },
+  /** @param {string} cmd @param {any[]} args @param {{ event?: any }} from */
+  handle: (cmd, args, from) => {
+    const fn = windowCmds.get(cmd);
+    if (fn) return fn(from.event, ...args);
+    return cmd === 'tasks:summary' ? (settings.pluginOn('tasks', true) ? summary('') : { off: true }) : open('');
+  },
 };
 
 module.exports = { register, core, open, summary, quick, quickMany, INBOX: inboxDir };

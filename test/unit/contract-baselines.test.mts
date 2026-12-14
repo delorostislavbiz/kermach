@@ -49,6 +49,16 @@ type Rec = {
   session: string;
   step: string;
 };
+/**
+ * The plain renames of S5 in the rename map (test/transcripts/moved.json, docs/main-design.md §7.6): a channel that
+ * kept its kind, arguments and answer and only changed its name (browser:edit-dict -> pluginWin:dict). The entries that
+ * rewrite the arguments (behind plugin:call) or the payload (plugin:event) are not contract channels of their own.
+ */
+const RENAMED = new Map<string, string>(
+  (JSON.parse(fs.readFileSync(path.join(BASE, '..', 'moved.json'), 'utf8')) as Array<Record<string, unknown>>)
+    .filter((m) => m.from && !m.args && !m.payload && !m.toKind)
+    .map((m) => [`${String(m.kind)} ${String(m.from)}`, String(m.to)]),
+);
 const records: Rec[] = [];
 for (const f of fs.readdirSync(BASE).filter((n) => n.endsWith('.jsonl'))) {
   let step = '';
@@ -56,7 +66,8 @@ for (const f of fs.readdirSync(BASE).filter((n) => n.endsWith('.jsonl'))) {
     if (!l) continue;
     const r = JSON.parse(l);
     if (r.k === 'step') step = r.name;
-    if (r.k === 'ipc') records.push({ ...r, session: f.replace('.jsonl', ''), step });
+    if (r.k === 'ipc')
+      records.push({ ...r, ch: RENAMED.get(`${r.kind} ${r.ch}`) ?? r.ch, session: f.replace('.jsonl', ''), step });
   }
 }
 const byTag = new Map(operations().map((op) => [op.tag, op]));
@@ -65,16 +76,18 @@ const decode = (s: Schema.Top, v: unknown) =>
 const issue = (exit: Exit.Exit<unknown, unknown>) => (Exit.isFailure(exit) ? String(exit.cause).slice(0, 400) : '');
 
 describe('contract: the main-owned channels', () => {
-  it('six groups, 89 channels: 71 invoke, 12 send, 6 sync (§1.1)', () => {
+  // S5 added four: pluginWin:look, pluginWin:dict (sync, windows), pluginWin:win (send, windows) and browser:picked
+  // (send, plugins), docs/main-design.md §8.3.
+  it('six groups, 93 channels: 71 invoke, 14 send, 8 sync (§1.1, §8.3)', () => {
     const c = channels();
-    expect([c.invoke.length, c.send.length, c.sync.length]).toEqual([71, 12, 6]);
+    expect([c.invoke.length, c.send.length, c.sync.length]).toEqual([71, 14, 8]);
     const counts = Object.fromEntries(
       ['projects', 'terminals', 'settings', 'plugins', 'windows', 'app'].map((g) => [
         g,
         operations().filter((o) => o.group === g).length,
       ]),
     );
-    expect(counts).toEqual({ projects: 30, terminals: 22, settings: 14, plugins: 2, windows: 7, app: 14 });
+    expect(counts).toEqual({ projects: 30, terminals: 22, settings: 14, plugins: 3, windows: 10, app: 14 });
   });
 
   const mine = records.filter((r) => byTag.has(r.ch));

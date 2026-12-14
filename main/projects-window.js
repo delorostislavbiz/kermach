@@ -161,6 +161,8 @@ function register(c) {
   // Custom svg icons (t2117, t2124): preload.cjs calls tabIcons:list synchronously, and without a handler the window hangs after a reload.
   require('./tab-look').initIcons(c);
   require('../plugins/browser/main').registerSwitch(c);
+  // The browser's switch commands (disable, views, views-set) behind plugin:call; the project window adds the rest (main\project-window.js).
+  require('./plugin-bridge').registerCore('browser', require('../plugins/browser/main').switchCore);
   require('../plugins/automations/app').register(c);
   require('./plugin-bridge').registerCore('automations', require('../plugins/automations/app').core);
   // Tasks (t1159): a window for all projects; a row in the project window calls it through the plugin's main.js.

@@ -164,3 +164,40 @@ describe('replay: added records (D-025)', () => {
     expect(() => adjusted('s', base, MOVED, [{ session: 's', step: 'b', add: added }])).toThrow(/divergences.json/);
   });
 });
+
+describe('replay: dropped records (D-027)', () => {
+  // Two old channels became one: the page that sends every channel sends the new one once where it sent both.
+  const merged = [
+    { from: 'tasks:look', kind: 'sync', to: 'pluginWin:look' },
+    { from: 'dashboard:look', kind: 'sync', to: 'pluginWin:look' },
+  ];
+  const look = (ch: string) => ipc('foreign', ch, [], null, 'sync');
+  const base = [
+    launch(0),
+    step('a'),
+    look('tasks:look'),
+    look('dashboard:look'),
+    launch(1),
+    step('a'),
+    look('tasks:look'),
+  ];
+  const now = [launch(0), step('a'), look('pluginWin:look'), launch(1), step('a'), look('pluginWin:look')];
+  const DROP = [{ id: 'D-027', session: 's', launch: 0, step: 'a', win: 'foreign', drop: 'tasks:look' }];
+  it('is red without the entry: the baseline has one call more', () => {
+    expect(diff(base, now, merged)).not.toBeNull();
+  });
+  it('takes away the calls of that old channel, in that launch, step and window only', () => {
+    const r = adjusted('s', base, merged, DROP);
+    expect(r.filter((x: any) => x.k === 'ipc').map((x: any) => x.ch)).toEqual(['pluginWin:look', 'pluginWin:look']);
+    expect(diff(base, now, merged, DROP)).toBeNull();
+    // In the other launch the call of tasks:look stays: dropping it there too leaves the launch with none.
+    const both = [...DROP, { ...DROP[0], launch: 1 }];
+    expect(diff(base, now, merged, both)).not.toBeNull();
+  });
+  it('an entry that takes away nothing, or names no window or launch, is refused', () => {
+    expect(() => adjusted('s', base, merged, [{ ...DROP[0], step: 'b' }])).toThrow(/takes away nothing/);
+    expect(() => adjusted('s', base, merged, [{ ...DROP[0], drop: 'auto:look' }])).toThrow(/takes away nothing/);
+    const { win: _w, ...noWin } = DROP[0];
+    expect(() => adjusted('s', base, merged, [noWin])).toThrow(/divergences.json/);
+  });
+});

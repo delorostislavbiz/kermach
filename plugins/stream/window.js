@@ -77,7 +77,7 @@ function streamSetup(host) {
     b.type = 'button';
     b.textContent = copied === url ? T('copied', 'Скопировано') : T('copy', 'Копировать');
     b.onclick = () => {
-      host.bridge.clipWrite(url);
+      host.caps.clipboard.write(url);
       copied = url;
       clearTimeout(copiedTimer);
       copiedTimer = setTimeout(() => { copied = ''; draw(); }, STREAM_COPIED_MS);

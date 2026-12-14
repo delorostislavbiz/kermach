@@ -140,5 +140,564 @@
       "event": "changed",
       "payload": "$payload"
     }
+  },
+  {
+    "from": "browser:list",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["browser", "browser:list", "$args"]
+  },
+  {
+    "from": "browser:shot",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["browser", "browser:shot", "$args"]
+  },
+  {
+    "from": "browser:pick",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["browser", "browser:pick", "$args"]
+  },
+  {
+    "from": "browser:download-answer",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["browser", "browser:download-answer", "$args"]
+  },
+  {
+    "from": "browser:disable",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["browser", "browser:disable", "$args"]
+  },
+  {
+    "from": "browser:view",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["browser", "browser:view", "$args"]
+  },
+  {
+    "from": "browser:views",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["browser", "browser:views", "$args"]
+  },
+  {
+    "from": "browser:views-set",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["browser", "browser:views-set", "$args"]
+  },
+  {
+    "from": "browser:marks",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["browser", "browser:marks", "$args"]
+  },
+  {
+    "from": "browser:marks-set",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["browser", "browser:marks-set", "$args"]
+  },
+  {
+    "from": "browser:perms",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["browser", "browser:perms", "$args"]
+  },
+  {
+    "from": "browser:perms-set",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["browser", "browser:perms-set", "$args"]
+  },
+  {
+    "from": "browser:shared",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["browser", "browser:shared", "$args"]
+  },
+  {
+    "from": "browser:shared-set",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["browser", "browser:shared-set", "$args"]
+  },
+  {
+    "from": "browser:save",
+    "kind": "send",
+    "to": "plugin:call",
+    "toKind": "invoke",
+    "args": ["browser", "browser:save", "$args"]
+  },
+  {
+    "from": "browser:open",
+    "kind": "event",
+    "to": "plugin:event",
+    "payload": {
+      "id": "browser",
+      "event": "open",
+      "payload": "$payload"
+    }
+  },
+  {
+    "from": "browser:views",
+    "kind": "event",
+    "win": "^(projects|project:.+)$",
+    "to": "plugin:event",
+    "payload": {
+      "id": "browser",
+      "event": "views",
+      "payload": "$payload"
+    }
+  },
+  {
+    "from": "browser:marks",
+    "kind": "event",
+    "to": "plugin:event",
+    "payload": {
+      "id": "browser",
+      "event": "marks",
+      "payload": "$payload"
+    }
+  },
+  {
+    "from": "browser:perms",
+    "kind": "event",
+    "to": "plugin:event",
+    "payload": {
+      "id": "browser",
+      "event": "perms",
+      "payload": "$payload"
+    }
+  },
+  {
+    "from": "browser:shared",
+    "kind": "event",
+    "to": "plugin:event",
+    "payload": {
+      "id": "browser",
+      "event": "shared",
+      "payload": "$payload"
+    }
+  },
+  {
+    "from": "browser:edit-open",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["browser", "browser:edit-open", "$args"]
+  },
+  {
+    "from": "browser:edit-done",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["browser", "browser:edit-done", "$args"]
+  },
+  {
+    "from": "browser:edit-cancel",
+    "kind": "send",
+    "to": "plugin:call",
+    "toKind": "invoke",
+    "args": ["browser", "browser:edit-cancel", "$args"]
+  },
+  {
+    "from": "browser:edit-dict",
+    "kind": "sync",
+    "to": "pluginWin:dict"
+  },
+  {
+    "from": "dashboard:list",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["dashboard", "dashboard:list", "$args"]
+  },
+  {
+    "from": "dashboard:project",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["dashboard", "dashboard:project", "$args"]
+  },
+  {
+    "from": "dashboard:tab",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["dashboard", "dashboard:tab", "$args"]
+  },
+  {
+    "from": "dashboard:look",
+    "kind": "sync",
+    "to": "pluginWin:look"
+  },
+  {
+    "from": "dashboard:dict",
+    "kind": "sync",
+    "to": "pluginWin:dict"
+  },
+  {
+    "from": "dashboard:win",
+    "kind": "send",
+    "to": "pluginWin:win"
+  },
+  {
+    "from": "tasks:list",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:list", "$args"]
+  },
+  {
+    "from": "tasks:missedClear",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:missedClear", "$args"]
+  },
+  {
+    "from": "tasks:fold",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:fold", "$args"]
+  },
+  {
+    "from": "tasks:done",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:done", "$args"]
+  },
+  {
+    "from": "tasks:quick",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:quick", "$args"]
+  },
+  {
+    "from": "tasks:quickMany",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:quickMany", "$args"]
+  },
+  {
+    "from": "tasks:prefs",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:prefs", "$args"]
+  },
+  {
+    "from": "tasks:parse",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:parse", "$args"]
+  },
+  {
+    "from": "tasks:filter",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:filter", "$args"]
+  },
+  {
+    "from": "tasks:get",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:get", "$args"]
+  },
+  {
+    "from": "tasks:edit",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:edit", "$args"]
+  },
+  {
+    "from": "tasks:describe",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:describe", "$args"]
+  },
+  {
+    "from": "tasks:comment",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:comment", "$args"]
+  },
+  {
+    "from": "tasks:reopen",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:reopen", "$args"]
+  },
+  {
+    "from": "tasks:card",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:card", "$args"]
+  },
+  {
+    "from": "tasks:agents",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:agents", "$args"]
+  },
+  {
+    "from": "tasks:solve",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:solve", "$args"]
+  },
+  {
+    "from": "tasks:agentGo",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:agentGo", "$args"]
+  },
+  {
+    "from": "tasks:move",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:move", "$args"]
+  },
+  {
+    "from": "tasks:sub",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:sub", "$args"]
+  },
+  {
+    "from": "tasks:attachPick",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:attachPick", "$args"]
+  },
+  {
+    "from": "tasks:detach",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:detach", "$args"]
+  },
+  {
+    "from": "tasks:openFile",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:openFile", "$args"]
+  },
+  {
+    "from": "tasks:openUrl",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:openUrl", "$args"]
+  },
+  {
+    "from": "tasks:log",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:log", "$args"]
+  },
+  {
+    "from": "tasks:history",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:history", "$args"]
+  },
+  {
+    "from": "tasks:remove",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:remove", "$args"]
+  },
+  {
+    "from": "tasks:restore",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:restore", "$args"]
+  },
+  {
+    "from": "tasks:undoDone",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:undoDone", "$args"]
+  },
+  {
+    "from": "tasks:export",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:export", "$args"]
+  },
+  {
+    "from": "tasks:import",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:import", "$args"]
+  },
+  {
+    "from": "tasks:look",
+    "kind": "sync",
+    "to": "pluginWin:look"
+  },
+  {
+    "from": "tasks:dict",
+    "kind": "sync",
+    "to": "pluginWin:dict"
+  },
+  {
+    "from": "tasks:win",
+    "kind": "send",
+    "to": "pluginWin:win"
+  },
+  {
+    "from": "auto:list",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:list", "$args"]
+  },
+  {
+    "from": "auto:spend-limit",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:spend-limit", "$args"]
+  },
+  {
+    "from": "auto:script",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:script", "$args"]
+  },
+  {
+    "from": "auto:script-ok",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:script-ok", "$args"]
+  },
+  {
+    "from": "auto:perm",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:perm", "$args"]
+  },
+  {
+    "from": "auto:perm-ok",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:perm-ok", "$args"]
+  },
+  {
+    "from": "auto:runs",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:runs", "$args"]
+  },
+  {
+    "from": "auto:run",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:run", "$args"]
+  },
+  {
+    "from": "auto:copies",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:copies", "$args"]
+  },
+  {
+    "from": "auto:copy",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:copy", "$args"]
+  },
+  {
+    "from": "auto:save",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:save", "$args"]
+  },
+  {
+    "from": "auto:review",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:review", "$args"]
+  },
+  {
+    "from": "auto:review-ok",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:review-ok", "$args"]
+  },
+  {
+    "from": "auto:templates",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:templates", "$args"]
+  },
+  {
+    "from": "auto:from-template",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:from-template", "$args"]
+  },
+  {
+    "from": "auto:toggle",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:toggle", "$args"]
+  },
+  {
+    "from": "auto:delete",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:delete", "$args"]
+  },
+  {
+    "from": "auto:login",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:login", "$args"]
+  },
+  {
+    "from": "auto:run-now",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:run-now", "$args"]
+  },
+  {
+    "from": "auto:stop",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:stop", "$args"]
+  },
+  {
+    "from": "auto:continue",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:continue", "$args"]
+  },
+  {
+    "from": "auto:compose",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:compose", "$args"]
+  },
+  {
+    "from": "auto:batch-open",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:batch-open", "$args"]
+  },
+  {
+    "from": "auto:folder",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:folder", "$args"]
+  },
+  {
+    "from": "auto:look",
+    "kind": "sync",
+    "to": "pluginWin:look"
+  },
+  {
+    "from": "auto:dict",
+    "kind": "sync",
+    "to": "pluginWin:dict"
+  },
+  {
+    "from": "auto:win",
+    "kind": "send",
+    "to": "pluginWin:win"
   }
 ]

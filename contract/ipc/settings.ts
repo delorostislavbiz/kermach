@@ -4,7 +4,7 @@ import { Schema } from 'effect';
 import { RpcGroup } from 'effect/rpc';
 import { orError } from '../errors.ts';
 import { invoke0, invokeN, opt, sync0 } from '../op.ts';
-import { ApiKeyState, Num, Settings } from '../shapes.ts';
+import { ApiKeyState, LangDict, Look, Num, Settings } from '../shapes.ts';
 
 /** The Telegram state that settings:set answers to a `telegramOp` (main/settings.js): the token only `masked`. */
 const TelegramState = Schema.Struct({
@@ -19,19 +19,7 @@ const TelegramState = Schema.Struct({
   dupMin: Num,
   win: Schema.Boolean,
 });
-const Colors = Schema.Record(Schema.String, Schema.String);
-/** The look of the window (main/settings.js look): null when the window keeps the built-in look. */
-const Look = Schema.Struct({
-  id: Schema.String,
-  kind: Schema.String,
-  ui: Schema.String,
-  list: Schema.Array(Schema.Unknown),
-  terminal: Colors,
-  vars: Colors,
-  window: Colors,
-});
 const IconList = Schema.Array(Schema.Unknown);
-const Text = Schema.Union([Schema.String, Schema.Array(Schema.String)]);
 
 export const settings = RpcGroup.make(
   invoke0('settings:get', orError(Settings)),
@@ -52,13 +40,9 @@ export const settings = RpcGroup.make(
   sync0('settings:look', Schema.NullOr(Look), { refusal: null }),
   // The dictionary of the UI language and its code; null for Russian, the source language. A value is a text, or its
   // three plural forms (main/i18n.js:137).
-  sync0(
-    'settings:dict',
-    Schema.NullOr(Schema.Struct({ lang: Schema.String, dict: Schema.Record(Schema.String, Text) })),
-    {
-      refusal: null,
-    },
-  ),
+  sync0('settings:dict', LangDict, {
+    refusal: null,
+  }),
   sync0(
     'settings:schemes',
     Schema.Array(Schema.Struct({ id: Schema.String, kind: Schema.String, name: Schema.String })),

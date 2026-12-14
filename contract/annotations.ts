@@ -8,10 +8,14 @@ export const IpcKind = Context.Reference<Kind>('kermach/contract/IpcKind', { def
 
 /**
  * Who may call it: `app` — a page of the program (main/sender.js allowed); `project` — and the project of the sender's
- * window is the one the call is about (it comes from the window, never from the payload). S5 adds `pluginWindow`,
- * `editor`, `guest` (§8.3); `subscribed` is the raw data plane's (§1.5).
+ * window is the one the call is about (it comes from the window, never from the payload); `subscribed` is the raw data
+ * plane's (§1.5). From S5 (§8.3): `pluginWindow` — a plugin's own window that main opened, or the snapshot editor
+ * (main/plugin-windows.js: each window's own check decides, fromWindow or editorOf); `editor` — the browser's snapshot
+ * editor window alone (plugins/browser/main.js editorOf; its commands go behind plugin:call, so no entry of the contract
+ * has it today); `guest` — a `<webview>` guest whose host is a project window and which the browser is waiting on
+ * (browser:picked).
  */
-export type AccessRule = 'app' | 'project' | 'subscribed';
+export type AccessRule = 'app' | 'project' | 'subscribed' | 'pluginWindow' | 'editor' | 'guest';
 export const Access = Context.Reference<AccessRule>('kermach/contract/Access', { defaultValue: () => 'app' });
 
 /**

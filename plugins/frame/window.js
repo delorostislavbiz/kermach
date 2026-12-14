@@ -9,7 +9,13 @@
 // Bridge subscriptions are set once at load: ipcRenderer.on in the preload has no removal, and the plugin is turned on and off many times.
 (function () {
   const w = /** @type {any} */ (window);
-  const t = w.kermach;
+  /**
+   * The capabilities at load (docs/main-design.md §8.1): the page's kermachPluginCore gives them once per page, whether the plugin is on or not.
+   * It is given while this script runs, so it is asked for here, at the top. @type {any}
+   */
+  let core = null;
+  if (typeof w.kermachPluginCore === 'function') w.kermachPluginCore((/** @type {any} */ c) => { core = c; });
+  const caps = core ? core.caps : null;
   const WIDTHS = [4, 6, 8];
   const WIDTH = 6;
   /** The paleness of the frame of an unfocused window. */
@@ -45,14 +51,16 @@
   };
 
   // If the project color was changed in the "Projects" window, the frame is recolored at once; while the plugin is off, the color is just remembered.
-  t.project.onChanged(async () => {
-    const p = await t.project.info().catch(() => null);
-    if (p) { color = colorOf(p.color); paint(); }
-  });
-  // Focus leaving the window comes from the main process (t154): a page blur also happens on moving into a site page inside the same window.
-  // Returning also comes from the main process: the page focus does not arrive if a click went straight into a site tab.
-  t.win.onBlur(() => { focused = false; paint(); });
-  t.win.onFocus(() => { focused = true; paint(); });
+  if (caps) {
+    caps.project.onChanged(async () => {
+      const p = await caps.project.info().catch(() => null);
+      if (p) { color = colorOf(p.color); paint(); }
+    });
+    // Focus leaving the window comes from the main process (t154): a page blur also happens on moving into a site page inside the same window.
+    // Returning also comes from the main process: the page focus does not arrive if a click went straight into a site tab.
+    caps.window.onBlur(() => { focused = false; paint(); });
+    caps.window.onFocus(() => { focused = true; paint(); });
+  }
   window.addEventListener('focus', () => { focused = true; paint(); });
   // If the window font (the page zoom) changed or the window moved to a screen with another scale, recompute the dots.
   window.addEventListener('resize', paint);

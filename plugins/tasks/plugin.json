@@ -1,5 +1,6 @@
 {
   "name": "Дела",
   "window": "side.js",
-  "main": "main.js"
+  "main": "main.js",
+  "apiVersion": 1
 }

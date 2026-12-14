@@ -7,7 +7,7 @@
 // and only asynchronously (t2038): the main thread is free while the board is read; a new collection waits for the previous one to end.
 // Agents are the daemon's tab list from the same client as in the Projects window (link.onClient); its events only ask for an earlier rebuild.
 // Nodes reach the window already grouped by lane (t1471, collect.order): the lane, how many are in it, a permission, a question, a command, the start of an answer, agents with the tab id.
-const { BrowserWindow, ipcMain } = require('electron');
+const { BrowserWindow } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { TARGETS } = require('./paths');
@@ -206,23 +206,29 @@ function register(c) {
     soon();
   };
   if (c.link) c.link.onClient(wire); else c.daemon.then(wire, () => {});
-  // The button of the Projects window (renderer\projects-page.js) and of the project window's header: a core part behind plugin:call
-  // (docs/main-design.md §8.3); the bridge checks that the call comes from a program page, by the old channel name dashboard:open.
-  require('./plugin-bridge').registerCore('dashboard', { cmds: ['dashboard:open'], handle: () => {
-    open();
-    return { ok: true };
-  } });
-  ipcMain.on('dashboard:look', (e) => { e.returnValue = fromWindow(e, 'dashboard:look') ? settings.look() : null; });
-  ipcMain.on('dashboard:dict', (e) => { e.returnValue = fromWindow(e, 'dashboard:dict') ? i18n.dict() : null; });
-  ipcMain.on('dashboard:win', (e, what) => {
-    if (!fromWindow(e, 'dashboard:win') || !win) return;
-    if (what === 'min') win.minimize();
-    else if (what === 'max') win.isMaximized() ? win.unmaximize() : win.maximize();
-    else if (what === 'close') win.close();
+  // The window's language, theme and title buttons: pluginWin:look, pluginWin:dict, pluginWin:win (main\plugin-windows.js, docs/main-design.md §8.3),
+  // checked by fromWindow under the old channel names, as the window's own channels were.
+  require('./plugin-windows').add('dashboard', {
+    kind: 'pluginWindow',
+    owns: (wc) => !!win && !win.isDestroyed() && wc === win.webContents,
+    check: fromWindow,
+    names: { look: 'dashboard:look', dict: 'dashboard:dict', win: 'dashboard:win' },
+    act: (what) => {
+      if (!win) return;
+      if (what === 'min') win.minimize();
+      else if (what === 'max') win.isMaximized() ? win.unmaximize() : win.maximize();
+      else if (what === 'close') win.close();
+    },
   });
-  ipcMain.handle('dashboard:list', async (e) => (fromWindow(e, 'dashboard:list') ? listAll() : { error: 'вызов не из окна «Дашборд»' }));
+  /**
+   * The window's own calls: commands of the core part whose sender check is fromWindow, not the bridge's (own): the window's preload calls
+   * plugin:call('dashboard', 'dashboard:list') and so on (plugins\dashboard\preload.cjs), and the bridge hands over the IPC event itself.
+   * @type {Map<string, (e: any, ...a: any[]) => any>}
+   */
+  const mine = new Map();
+  mine.set('dashboard:list', async (e) => (fromWindow(e, 'dashboard:list') ? listAll() : { error: 'вызов не из окна «Дашборд»' }));
   // A click on a node opens the project window. The id must be that of a pinned project from the list.
-  ipcMain.handle('dashboard:project', (e, id) => {
+  mine.set('dashboard:project', (e, id) => {
     if (!fromWindow(e, 'dashboard:project')) return { error: 'вызов не из окна «Дашборд»' };
     const d = dataOf();
     const p = d.projects.find((x) => x.id === id && x.pinned);
@@ -234,7 +240,7 @@ function register(c) {
     return { ok: true };
   });
   // A click on an agent (t1472) opens the project window and its tab. The tab must be a live visible agent tab of this project at the daemon.
-  ipcMain.handle('dashboard:tab', async (e, id, sid) => {
+  mine.set('dashboard:tab', async (e, id, sid) => {
     if (!fromWindow(e, 'dashboard:tab')) return { error: 'вызов не из окна «Дашборд»' };
     const d = dataOf();
     const p = d.projects.find((x) => x.id === id && x.pinned);
@@ -247,6 +253,19 @@ function register(c) {
     if (c.openProject) c.openProject(p);
     (c.showTab || require('./project-window').showTab)(p.id, sid);
     return { ok: true };
+  });
+  // The button of the Projects window (renderer\projects-page.js) and of the project window's header: a core part behind plugin:call
+  // (docs/main-design.md §8.3); for dashboard:open the bridge checks that the call comes from a program page, by the old channel name.
+  // The window's own three commands (own) are checked by fromWindow above.
+  require('./plugin-bridge').registerCore('dashboard', {
+    cmds: ['dashboard:open', ...mine.keys()],
+    own: [...mine.keys()],
+    handle: (cmd, args, from) => {
+      const fn = mine.get(cmd);
+      if (fn) return fn(from.event, ...args);
+      open();
+      return { ok: true };
+    },
   });
 }
 

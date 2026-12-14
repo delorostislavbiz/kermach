@@ -1,4 +1,5 @@
 {
   "name": "Автоматизации",
-  "window": "side.js"
+  "window": "side.js",
+  "apiVersion": 1
 }
