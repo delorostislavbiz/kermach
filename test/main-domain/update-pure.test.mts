@@ -59,6 +59,13 @@ describe('pickRelease', () => {
     expect(pickRelease(list, 'darwin')?.version).toBe('2.0.0');
     expect(pickRelease(list, 'linux')).toBeNull();
   });
+  // divergence: D-030
+  it('ignores a -mac tag on Windows by the tag, even with Kermach-Setup.exe in it; Mac takes it', () => {
+    const list = [rel('v99.0.0-mac', [exe, { name: 'Kermach-99.0.0.dmg' }]), rel('v1.0.0')];
+    expect(pickRelease(list, 'win32')?.version).toBe('1.0.0');
+    expect(pickRelease([list[0]], 'win32')).toBeNull();
+    expect(pickRelease(list, 'darwin')?.version).toBe('99.0.0');
+  });
   it('answers null for no list, an empty list and a list that is not a list', () => {
     expect(pickRelease([], 'win32')).toBeNull();
     expect(pickRelease(null, 'win32')).toBeNull();

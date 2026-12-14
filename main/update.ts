@@ -64,6 +64,8 @@ function pickRelease(
   for (const rel of Array.isArray(releases) ? releases : []) {
     if (!rel || rel.draft || rel.prerelease) continue;
     const parts = parseVersion(rel.tag_name);
+    // A -mac tag is the Mac release (D-030): Windows ignores it by the tag, whatever files it carries.
+    if (platform === 'win32' && /-mac$/i.test(String(rel.tag_name || '').trim())) continue;
     const asset = assetFor(rel, platform);
     if (!parts || !asset) continue;
     if (!best || compareVersions(parts, best.parts) > 0)

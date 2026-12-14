@@ -302,6 +302,7 @@ try {
     if (c) t('prerelease: check answers none', c.check.state === 'none', JSON.stringify(c.check));
     c = mustHave('mac');
     if (c) t('mac: a -mac release with a .dmg gives none', c.check.state === 'none', JSON.stringify(c.check));
+    // divergence: D-030
     c = mustHave('mac-with-exe');
     if (c)
       t(
