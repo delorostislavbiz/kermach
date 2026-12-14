@@ -1,6 +1,6 @@
 // Plugin interface v1 (docs/main-design.md §8.6), published and frozen: what a plugin may rely on. The guide for plugin
 // authors is docs/plugins-api.md. Types only, plus the key lists that test/unit/plugin-contract.test.mts holds against
-// the code: main/plugins.js (plugin.json), main/plugin-bridge.js (the main part and its ctx), renderer/plugin-worker.js
+// the code: main/plugins.ts (plugin.json), main/plugin-bridge.ts (the main part and its ctx), renderer/plugin-worker.js
 // (a user plugin's host and its messages), renderer/project-page.js (the host of a built-in plugin).
 //
 // v1 is the interface of Kermach 1.1.1, unchanged. A change that breaks a v1 plugin is v2: a new `apiVersion`, a new file
@@ -16,9 +16,9 @@ import type { plugins } from './ipc/plugins.ts';
 export const API_VERSION = 1 as const;
 
 // ---------------------------------------------------------------------------------------------------------------------
-// plugin.json (main/plugins.js `full`)
+// plugin.json (main/plugins.ts `full`)
 
-/** A language of the plugin (main/i18n.js `langs`): the dictionary file, or `{ file, name }` with the language's own name. */
+/** A language of the plugin (main/i18n.ts `langs`): the dictionary file, or `{ file, name }` with the language's own name. */
 export type PluginLang = string | { readonly file: string; readonly name?: string };
 
 /**
@@ -41,7 +41,7 @@ export interface PluginJson {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// The main part (main/plugin-bridge.js `instOf`)
+// The main part (main/plugin-bridge.ts `instOf`)
 
 /** The project a main-part instance belongs to; constant for the instance. Empty strings for the instance outside a project window. */
 export interface PluginProject {
@@ -51,7 +51,7 @@ export interface PluginProject {
 }
 
 /**
- * A live tab of the project, as main describes it to plugins (main/terminals.js `pick`). Other fields can appear; they are
+ * A live tab of the project, as main describes it to plugins (main/terminals/tab-view.ts `pick`). Other fields can appear; they are
  * the program's own and are not part of v1.
  */
 export interface PluginTab {
@@ -81,7 +81,7 @@ export interface TabStateChange {
   readonly at: number;
 }
 
-/** What `ctx.openTab` takes. main checks every field (main/terminals.js `checkExtra`) and answers `{ error }` on a bad one. */
+/** What `ctx.openTab` takes. main checks every field (main/terminals/launch-spec.ts `checkExtra`) and answers `{ error }` on a bad one. */
 export interface OpenTabOptions {
   /** `claude`, `codex`, `shell`, or `agent:<id>` of a found agent. */
   readonly kind: string;

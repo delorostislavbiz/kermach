@@ -1,4 +1,5 @@
-// A fiber of main that fails or dies writes one journal line with the cause (Migration 04, after S7): before this a
+// A fiber of main that fails or dies writes one journal line with the cause (divergence: D-029; Migration 04, after
+// S7, docs/answers-04-s10.md §2 item 10; red first: 9 of 12 on main before #83): before this a
 // defect in a fiber of MainRuntime ended it without a word, where 1.1.1's throw from a timer reached Electron's uncaught
 // handler. An interruption (the close of a scope, dispose(), a cancel) writes nothing. The start of the daemon link is
 // start-critical: its death also goes to the uncaught handler (main/main-clock.ts raise; recorded here).
