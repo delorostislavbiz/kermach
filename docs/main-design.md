@@ -520,6 +520,11 @@ second fix"):
   of each file, with its map beside it. The entry (`main/hang-watch-first.ts`) turns the maps on when its own map is there,
   so the stacks that main writes to `main.log` («демон не запустился: <stack>») name the TypeScript lines. The build is
   chosen by the script, not by an environment variable, so CI always tests the build that ships.
+- **The check of the build** (`test/unit/main-build.test.mts`) takes the tree as it is: after `pnpm start` the
+  development build is in `dist/main/` until the next `vp pack`, so locally either build passes when it is whole (every
+  file names its map and has it beside it, or none does and no map is there). A map beside a file that does not name it
+  is an extra file, red. On CI (GitHub sets `CI`) only the production build passes: no file names a map, no map is
+  there.
 - **The release keeps the maps.** `release-win.yml` and `release-stable.yml` build main again with maps after the
   installer and keep `dist/main/**/*.map` as the workflow artifact `main-source-maps` (90 days). Main is built file by
   file and not minified, so an unmapped stack from a user's `main.log` already names the same file; the artifact maps its

@@ -56,7 +56,7 @@ English: [README.md](README.md).
 Що потрібно:
 
 - Node.js 24 (щонайменше 22.18). Сама програма працює на Node.js, вбудованому в Electron.
-- pnpm 11. Точна версія записана в `package.json` (`packageManager`); `corepack enable pnpm` візьме її сам.
+- pnpm 12. Точна версія записана в `package.json` (`packageManager`); `corepack enable pnpm` візьме її сам.
 
 ```
 pnpm install            # залежності, пласка node_modules (nodeLinker: hoisted)
