@@ -22,6 +22,8 @@ const VOID_EVENTS = new Set([
   // auto:changed as the shared pages get it since S5 (test/transcripts/moved.json, plugins/automations/app.js:308):
   // the same event of the same clock under its new name (eventOf below).
   'plugin:event automations.changed',
+  // tasks:changed under the same new name, for the plugin windows once their preload moves (the S5 plugin windows).
+  'plugin:event tasks.changed',
 ]);
 /**
  * What a page asks right after a void event (added for the S4 flakes, §7.5): the first call of the channel in the
@@ -36,11 +38,16 @@ const VOID_EVENTS = new Set([
  * window keeps auto:changed -> auto:list (its own preload), and tasks:changed is not moved (plugins/tasks/app.js:475).
  *   plugin:event automations.changed -> plugin:call automations.auto:summary
  *       plugins/automations/side.js, renderer/projects-page.js:748
+ * When the plugin windows' preload moves too (the S5 plugin windows), the automations and tasks windows get the same
+ * events as plugin:event and ask behind plugin:call; the same pairs under the new names:
+ *   plugin:event automations.changed -> plugin:call automations.auto:list   plugins/automations/page.js (render)
+ *   plugin:event tasks.changed       -> plugin:call tasks.tasks:list        plugins/tasks/page.js (load)
  */
 const ANSWER_OF = new Map([
   ['auto:changed', ['auto:list', 'auto:summary']],
   ['tasks:changed', ['tasks:list']],
-  ['plugin:event automations.changed', ['plugin:call automations.auto:summary']],
+  ['plugin:event automations.changed', ['plugin:call automations.auto:list', 'plugin:call automations.auto:summary']],
+  ['plugin:event tasks.changed', ['plugin:call tasks.tasks:list']],
 ]);
 const POLLS = new Set(['list']);
 /**

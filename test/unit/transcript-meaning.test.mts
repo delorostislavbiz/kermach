@@ -80,6 +80,28 @@ describe('transcript meaning: the S4 flakes', () => {
     expect(diff([step('s'), history], [step('s'), history, history])).toBeTruthy();
   });
 
+  it('the plugin windows moved behind plugin:event: auto:list and tasks:list behind plugin:call are the answers', () => {
+    const pev = (win: string, id: string) => ({
+      k: 'event',
+      win,
+      ch: 'plugin:event',
+      payload: { id, event: 'changed' },
+    });
+    const A = 'plugin:automations';
+    const list = (n: number) => call(A, 'plugin:call', n, ['automations', 'auto:list', []]);
+    const one = [step('s'), pev(A, 'automations'), list(1)];
+    expect(diff(one, [step('s'), pev(A, 'automations'), list(0), pev(A, 'automations'), list(1)])).toBeFalsy();
+    expect(diff(one, [step('s'), pev(A, 'automations'), list(0), pev(A, 'automations'), list(2)])).toBeTruthy();
+    const T = 'plugin:tasks';
+    const tasks = (s: string) => call(T, 'plugin:call', s, ['tasks', 'tasks:list', []]);
+    const settled = [step('s'), tasks('start'), pev(T, 'tasks'), tasks('end')];
+    const midway = [step('s'), tasks('start'), pev(T, 'tasks'), tasks('midway'), pev(T, 'tasks'), tasks('end')];
+    expect(diff(settled, midway)).toBeFalsy();
+    expect(diff(settled, [...midway.slice(0, -1), tasks('other')])).toBeTruthy();
+    // The session's own call before any event stays at its place.
+    expect(diff(settled, [step('s'), tasks('changed'), ...settled.slice(2)])).toBeTruthy();
+  });
+
   it("the Credits window's own poll is compared per launch as a set", () => {
     const C = 'project:<p1>';
     const list = (answer: unknown) => call(C, 'plugin:call', answer, ['credits', 'list', []]);
