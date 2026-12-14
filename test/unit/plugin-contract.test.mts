@@ -15,7 +15,9 @@ import {
   PLUGIN_JSON_KEYS,
   PLUGIN_TO_WORKER,
   USER_HOST_KEYS,
+  WINDOW_TO_WORKER,
   WORKER_TO_PLUGIN,
+  WORKER_TO_WINDOW,
 } from '../../contract/plugin.ts';
 
 const require = createRequire(import.meta.url);
@@ -87,7 +89,7 @@ describe('contract/plugin.ts against the code (docs/main-design.md §8.6)', () =
     expect(posted).toEqual(['ready', 'started']);
   });
 
-  it('WorkerToPlugin and PluginToWorker: the tags the Worker and the window read and send', () => {
+  it('WindowToWorker and WorkerToWindow: the tags the Worker and the window read and send', () => {
     const worker = read('renderer/plugin-worker.js');
     const page = read('renderer/project-page.js');
     const from = page.indexOf('const loadOwn = ');
@@ -96,11 +98,16 @@ describe('contract/plugin.ts against the code (docs/main-design.md §8.6)', () =
     expect(to).toBeGreaterThan(from);
     const loadOwn = page.slice(from, to);
     // The window to the Worker: what the Worker reads, and what the window sends.
-    expect(tags(worker, /d\.t === '(\w+)'/g)).toEqual(sorted(WORKER_TO_PLUGIN));
-    expect(tags(loadOwn, /send\(\{ t: '(\w+)'/g)).toEqual(sorted(WORKER_TO_PLUGIN));
+    expect(tags(worker, /d\.t === '(\w+)'/g)).toEqual(sorted(WINDOW_TO_WORKER));
+    expect(tags(loadOwn, /send\(\{ t: '(\w+)'/g)).toEqual(sorted(WINDOW_TO_WORKER));
     // The Worker to the window: what the Worker posts, and what the window reads.
-    expect(tags(worker, /post\(\{ t: '(\w+)'/g)).toEqual(sorted(PLUGIN_TO_WORKER));
-    expect(tags(loadOwn, /d\.t === '(\w+)'/g)).toEqual(sorted(PLUGIN_TO_WORKER));
+    expect(tags(worker, /post\(\{ t: '(\w+)'/g)).toEqual(sorted(WORKER_TO_WINDOW));
+    expect(tags(loadOwn, /d\.t === '(\w+)'/g)).toEqual(sorted(WORKER_TO_WINDOW));
+  });
+
+  it('the old names of the Worker messages stay, as aliases (docs/answers-04-s10.md §2, item 11)', () => {
+    expect(WORKER_TO_PLUGIN).toBe(WINDOW_TO_WORKER);
+    expect(PLUGIN_TO_WORKER).toBe(WORKER_TO_WINDOW);
   });
 
   it('PluginJson: the fields main reads from plugin.json', () => {
