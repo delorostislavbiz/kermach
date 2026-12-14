@@ -162,7 +162,10 @@ export function mainPack(outDir = MAIN_OUT) {
     platform: 'node',
     target: 'node24',
     unbundle: true,
-    sourcemap: true,
+    // No maps in the production build: `vp pack`, what CI tests and the installer ships (docs/main-design.md §3.7).
+    // The development build (`pnpm run build:dev`) builds main again with `--sourcemap`: the same code, line for line,
+    // with a map beside each file; the entry turns the maps on when they are there (main/hang-watch-first.ts).
+    sourcemap: false,
     dts: false,
     clean: true,
     report: false,

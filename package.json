@@ -4,8 +4,9 @@
   "private": true,
   "main": "dist/main/main.js",
   "scripts": {
-    "start": "vp pack && electron .",
+    "start": "pnpm run build:dev && electron .",
     "build": "vp pack",
+    "build:dev": "vp pack && vp pack -F main --sourcemap",
     "typecheck": "node scripts/typecheck.cjs",
     "verify:layout": "node scripts/verify-layout.cjs",
     "verify:pty": "node scripts/verify-pty.cjs",

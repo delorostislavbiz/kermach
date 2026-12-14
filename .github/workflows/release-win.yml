@@ -114,6 +114,18 @@ jobs:
           retention-days: 14
           compression-level: 0
 
+      # The source maps of main (docs/main-design.md §3.7): the installer has none, so they are kept here, to map a stack
+      # from a user's main.log afterwards. Main is built again with maps: the same code, line for line.
+      - name: The source maps of main
+        run: pnpm exec vp pack -F main --sourcemap
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: main-source-maps
+          path: dist/main/**/*.map
+          retention-days: 90
+          if-no-files-found: error
+
       - name: Pre-release
         if: startsWith(github.ref, 'refs/tags/next-v')
         shell: pwsh
