@@ -25,11 +25,12 @@ function getJson(url, headers, { timeoutMs = 30000, signal } = {}) {
     try { u = new URL(url); } catch { resolve({ status: 0, error: 'bad_response', message: 'неверный адрес сервера' }); return; }
     const lib = u.protocol === 'http:' ? require('http') : require('https');
     let done = false;
-    const end = (/** @type {any} */ r) => { if (!done) { done = true; clearTimeout(timer); if (signal) signal.removeEventListener('abort', onAbort); resolve(r); } };
+    const end = (/** @type {any} */ r) => { if (!done) { done = true; timer.cancel(); if (signal) signal.removeEventListener('abort', onAbort); resolve(r); } };
     /** @type {import('http').ClientRequest} */
     let req;
     const onAbort = () => { try { req.destroy(); } catch {} end({ status: 0, error: 'stopped', message: 'чтение прервано' }); };
-    const timer = setTimeout(() => { try { req.destroy(); } catch {} end({ status: 0, error: 'timeout', message: `сервер ${u.host} не ответил за ${Math.round(timeoutMs / 1000)} с` }); }, timeoutMs);
+    // On Effect's clock since Migration 04 S7 (main/limits-poll.ts readTimers: MainRuntime's in the app process).
+    const timer = require('../limits-poll').readTimers().timer(timeoutMs, () => { try { req.destroy(); } catch {} end({ status: 0, error: 'timeout', message: `сервер ${u.host} не ответил за ${Math.round(timeoutMs / 1000)} с` }); });
     try {
       req = lib.get(u, { headers }, (res) => {
         let body = '';

@@ -53,7 +53,8 @@ function parse(j) {
 async function post(url, token, body, { timeoutMs = 30000, signal }) {
   const ctrl = new AbortController();
   let timedOut = false;
-  const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, timeoutMs);
+  // On Effect's clock since Migration 04 S7 (main/limits-poll.ts readTimers: MainRuntime's in the app process).
+  const timer = require('../limits-poll').readTimers().timer(timeoutMs, () => { timedOut = true; ctrl.abort(); });
   const onAbort = () => ctrl.abort();
   if (signal) { if (signal.aborted) ctrl.abort(); else signal.addEventListener('abort', onAbort, { once: true }); }
   try {
@@ -65,7 +66,7 @@ async function post(url, token, body, { timeoutMs = 30000, signal }) {
   } catch (e) {
     return { status: 0, json: undefined, timedOut, stopped: !timedOut && !!(signal && signal.aborted), error: String(/** @type {any} */ (e).name || 'error') };
   } finally {
-    clearTimeout(timer);
+    timer.cancel();
     if (signal) signal.removeEventListener('abort', onAbort);
   }
 }

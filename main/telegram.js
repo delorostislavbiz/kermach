@@ -17,8 +17,6 @@
 // Electron is not needed here: the module works under plain node (probe spikes\t1496-telegram).
 const fs = require('fs');
 const path = require('path');
-const http = require('http');
-const https = require('https');
 const { execFile } = require('child_process');
 
 /** The default minutes before a duplicate (card t1496). */
@@ -228,24 +226,19 @@ async function api(method, body = {}, tk) {
   const u = new URL(`${apiBase()}/bot${t}/${method}`);
   if (typeof body.text === 'string') body = { ...body, text: clearOut(body.text, t) };
   const data = Buffer.from(JSON.stringify(body));
-  const mod = u.protocol === 'http:' ? http : https;
-  return new Promise((res, rej) => {
-    const rq = mod.request(u, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': data.length }, timeout: API_WAIT }, (rs) => {
-      let buf = '';
-      rs.setEncoding('utf8');
-      rs.on('data', (d) => { if (buf.length < 4e6) buf += d; });
-      rs.on('end', () => {
-        /** @type {any} */
-        let j;
-        try { j = JSON.parse(buf); } catch { rej(new Error(`Telegram ответил не JSON (HTTP ${rs.statusCode})`)); return; }
-        if (j && j.ok) res(j.result);
-        else rej(new Error(`Telegram: ${j && j.error_code ? `${j.error_code} ` : ''}${scrub((j && j.description) || `HTTP ${rs.statusCode}`)}`));
-      });
-    });
-    rq.on('timeout', () => rq.destroy(new Error(`Telegram не ответил за ${API_WAIT / 1000} с`)));
-    rq.on('error', (e) => rej(new Error(scrub(e.message))));
-    rq.end(data);
-  });
+  // The request is the Http adapter (main/processes.ts, Migration 04 S7; MainRuntime's in the app process). API_WAIT stays the request's own
+  // timeout (no socket activity for that long), as before: a wait on Effect's clock would be a limit on the whole call, another behaviour.
+  /** @type {{ status: number, body: string }} */
+  let rs;
+  try {
+    rs = await require('./processes').httpAdapter().request(u, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': data.length },
+      idleMs: API_WAIT, idleMessage: `Telegram не ответил за ${API_WAIT / 1000} с`, maxBody: 4e6 }, data);
+  } catch (e) { throw new Error(scrub(/** @type {any} */ (e).message)); }
+  /** @type {any} */
+  let j;
+  try { j = JSON.parse(rs.body); } catch { throw new Error(`Telegram ответил не JSON (HTTP ${rs.status})`); }
+  if (j && j.ok) return j.result;
+  throw new Error(`Telegram: ${j && j.error_code ? `${j.error_code} ` : ''}${scrub((j && j.description) || `HTTP ${rs.status}`)}`);
 }
 
 /** The account name for a caption. @param {any} f */
