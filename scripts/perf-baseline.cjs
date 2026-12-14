@@ -11,7 +11,10 @@
 // After each start the memory of the app's processes and of the daemon is taken (working set and private bytes),
 // PB_SAMPLE ms after the first window is ready. "Program start" is the moment the script spawns the process.
 //
-//   node scripts/perf-baseline.cjs --app <out/stage/app> [--rounds 7] [--out file.jsonl]
+//   node scripts/perf-baseline.cjs --app <out/stage/app> [--rounds 7] [--out file.jsonl] [--first-only]
+//
+// --first-only: one cold start and nothing else — no warm-up start, no warm and tabs starts (docs/main-design.md §10:
+// the start after a reboot, files not in the disk cache; scripts/perf-reboot.cjs runs it once per reboot).
 //
 // KERMACH_PERF_STOP=<file>: when that file exists the run stops before the next start (a load flag).
 'use strict';
@@ -27,7 +30,8 @@ const opt = (name, fallback) => {
   return i < 0 ? fallback : argv[i + 1];
 };
 const APP = path.resolve(opt('app', ''));
-const rounds = Number(opt('rounds', '7'));
+const FIRST_ONLY = argv.includes('--first-only');
+const rounds = FIRST_ONLY ? 1 : Number(opt('rounds', '7'));
 const OUT = opt('out', '');
 const SAMPLE_MS = Number(process.env.PB_SAMPLE || 8000);
 // The app's entry is its package.json `main`: main/main.js up to 1.1.1, dist/main/main.js from Migration 04 S4.
@@ -242,10 +246,11 @@ void (async () => {
   );
   const rows = [];
   let stopped = false;
-  // Not counted: one start that reads the files of the app and Electron into the disk cache.
+  // Not counted: one start that reads the files of the app and Electron into the disk cache. Not with --first-only:
+  // the files not in the cache are what that start measures.
   await stopDaemon();
-  console.log(`  warm-up: ${JSON.stringify(await start('cold'))}`);
-  const kinds = ['cold', 'warm', 'tabs'];
+  if (!FIRST_ONLY) console.log(`  warm-up: ${JSON.stringify(await start('cold'))}`);
+  const kinds = FIRST_ONLY ? ['cold'] : ['cold', 'warm', 'tabs'];
   for (let r = 0; r < rounds && !stopped; r++) {
     // Always in this order: cold stops the daemon, so warm meets a daemon without tabs and tabs makes exactly three.
     for (const kind of kinds) {
@@ -261,7 +266,7 @@ void (async () => {
         c.close();
       }
       if (kind === 'tabs') await threeTabs();
-      await sleep(1500);
+      if (!FIRST_ONLY) await sleep(1500);
       const row = { round: r + 1, ...(await start(kind)) };
       rows.push(row);
       console.log(`  ${JSON.stringify(row)}`);
