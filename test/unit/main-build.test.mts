@@ -104,16 +104,17 @@ describe("main's build in dist/main/", { timeout: 120000 }, () => {
     expect(require(path.join(SRC, 'paths.js')).staleBuild(ROOT)).toBe('');
   });
 
-  it('has one file per source file, with the same name and extension, and a map beside each', () => {
+  // The production build has no source maps (docs/main-design.md §3.7): a map in dist/main/ is an extra file below.
+  it('has one file per source file, with the same name and extension, and no source map', () => {
     const built = listFiles(OUT);
     const names = sources().map(builtName);
     // Two sources may not build to one name (main/x.js beside main/x.ts).
     expect(new Set(names).size).toBe(names.length);
     for (const f of names) {
       expect(built).toContain(f);
-      expect(built).toContain(`${f}.map`);
+      expect(built).not.toContain(`${f}.map`);
     }
-    const extra = built.filter((f) => !f.endsWith('.map') && !names.includes(f));
+    const extra = built.filter((f) => !names.includes(f));
     // Not code: copied beside it by build/pack-main.mjs. And rolldown's helper file, when a build requires it (the
     // default import of a CommonJS file by a TypeScript module).
     const helper = names.some((f) => code(path.join(OUT, f)).includes(RUNTIME));
