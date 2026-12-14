@@ -1,20 +1,21 @@
-// @ts-check
 // A project copy (git worktree, t916): next to the project, in a folder named <Project>-copies (the Russian suffix), with its own branch kermach/<name>.
 // Only projects under git. Files outside git (.env and the like) are copied; node_modules is neither copied nor linked; deleting a copy is remove (t918).
 // The agent command kermach copy (t1172, merge is t1173) has new, list, diff, merge, remove: src\bin\lib\kermach.js.
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 // git by its full path (t1280): Windows looks for a short name in the project folder first.
-const { gitExe } = require('./find-program');
+import { gitExe } from './find-program.js';
 
 /** Texts: in the program they come from the window's i18n; kermach copy without Electron substitutes its own (useText), otherwise i18n would pull in settings.js and electron. */
-let tr = (/** @type {string} */ k, /** @type {string} */ ru, /** @type {any} */ v) => require('./i18n').t(k, ru, v);
-/** @param {(k: string, ru: string, v?: any) => string} f */
-const useText = (f) => { tr = f; };
+let tr = (k: string, ru: string, v?: any): string => require('./i18n').t(k, ru, v);
+export const useText = (f: (k: string, ru: string, v?: any) => string) => {
+  tr = f;
+};
 /** The {name} substitution once more after tr (t1811): text from useText that did not substitute the variables is still complete. */
-const fillIn = (/** @type {string} */ s, /** @type {any} */ v) => (v ? String(s).replace(/\{(\w+)\}/g, (m, n) => (v[n] !== undefined ? String(v[n]) : m)) : s);
-const i18n = { t: (/** @type {string} */ k, /** @type {string} */ ru, /** @type {any} */ v) => fillIn(tr(k, ru, v), v) };
+const fillIn = (s: string, v?: any) =>
+  v ? String(s).replace(/\{(\w+)\}/g, (m, n) => (v[n] !== undefined ? String(v[n]) : m)) : s;
+const i18n = { t: (k: string, ru: string, v?: any) => fillIn(tr(k, ru, v), v) };
 
 const GIT_MS = 60000;
 /**
@@ -38,20 +39,29 @@ const UNTRACKED_MAX = 100;
  * Everything else ignored (logs, archives, drafts, caches) is not copied: on a big project that is thousands of files and hundreds of MB.
  */
 const SETTINGS = [
-  /^\.env(\..+)?$/i, /^\.dev\.vars$/i, /^\.npmrc$/i, /^\.yarnrc(\.yml)?$/i, /^\.pypirc$/i, /^\.netrc$/i,
-  /\.local$/i, /\.local\.[^.]+$/i, /^local\.(settings|properties)(\.json)?$/i,
-  /^\.secrets?(\..+)?$/i, /^secrets?\.[^.]+$/i, /^credentials(\.[^.]+)?$/i,
+  /^\.env(\..+)?$/i,
+  /^\.dev\.vars$/i,
+  /^\.npmrc$/i,
+  /^\.yarnrc(\.yml)?$/i,
+  /^\.pypirc$/i,
+  /^\.netrc$/i,
+  /\.local$/i,
+  /\.local\.[^.]+$/i,
+  /^local\.(settings|properties)(\.json)?$/i,
+  /^\.secrets?(\..+)?$/i,
+  /^secrets?\.[^.]+$/i,
+  /^credentials(\.[^.]+)?$/i,
   /\.(pem|key|p12|pfx|jks|keystore)$/i,
 ];
 
 /** A settings file by name. @param {string} f the path from the project root, with forward slashes */
-function isSettings(f) {
+function isSettings(f: string) {
   const name = f.slice(f.lastIndexOf('/') + 1);
   return SETTINGS.some((re) => re.test(name));
 }
 
 /** @param {number} n bytes */
-const mb = (n) => `${(n / 1024 / 1024).toFixed(1)} МБ`;
+const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)} МБ`;
 
 /**
  * nogit: true means git did not start (ENOENT with a live cwd folder): Git is not installed or not found (t1669, d447).
@@ -59,47 +69,87 @@ const mb = (n) => `${(n / 1024 / 1024).toFixed(1)} МБ`;
  * @param {string[]} args @param {string} cwd @param {object} [env] @param {number} [ms] the limit, GIT_MS by default
  * @returns {Promise<{ code: number, out: string, err: string, nogit?: boolean, timedOut?: number }>}
  */
-function git(args, cwd, env, ms = GIT_MS) {
+function git(
+  args: string[],
+  cwd: string,
+  env?: object,
+  ms: number = GIT_MS,
+): Promise<{ code: number; out: string; err: string; nogit?: boolean; timedOut?: number }> {
   return new Promise((resolve) => {
     const g = gitExe();
     // The Processes adapter (main/processes.ts, Migration 04 S7): hidden window; the limit is execFile's timeout, which kills git itself.
-    require('./processes').processes().execFile(g.file, [...g.pre, ...args], { cwd, timeout: ms, windowsHide: true, maxBuffer: 64 * 1024 * 1024, encoding: 'utf8', env: env && { ...process.env, ...env } }, (e, out, err) => {
-      const code = e ? (typeof (/** @type {any} */ (e)).code === 'number' ? /** @type {any} */ (e).code : 1) : 0;
-      const nogit = !!e && (/** @type {any} */ (e)).code === 'ENOENT' && isDir(cwd);
-      const timedOut = !!e && (/** @type {any} */ (e)).killed === true && !!(/** @type {any} */ (e)).signal;
-      resolve({ code, out: String(out || ''), err: String(err || (e && e.message) || ''), ...(nogit ? { nogit } : {}), ...(timedOut ? { timedOut: ms } : {}) });
-    });
+    (require('./processes') as typeof import('./processes.ts')).processes().execFile(
+      g.file,
+      [...g.pre, ...args],
+      {
+        cwd,
+        timeout: ms,
+        windowsHide: true,
+        maxBuffer: 64 * 1024 * 1024,
+        encoding: 'utf8',
+        env: env && { ...process.env, ...env },
+      },
+      (e: any, out: any, err: any) => {
+        const code = e ? (typeof (e as any).code === 'number' ? (e as any).code : 1) : 0;
+        const nogit = !!e && (e as any).code === 'ENOENT' && isDir(cwd);
+        const timedOut = !!e && (e as any).killed === true && !!(e as any).signal;
+        resolve({
+          code,
+          out: String(out || ''),
+          err: String(err || (e && e.message) || ''),
+          ...(nogit ? { nogit } : {}),
+          ...(timedOut ? { timedOut: ms } : {}),
+        });
+      },
+    );
   });
 }
 
 /** @param {string} d */
-function isDir(d) {
-  try { return fs.statSync(d).isDirectory(); } catch { return false; }
+function isDir(d: string) {
+  try {
+    return fs.statSync(d).isDirectory();
+  } catch {
+    return false;
+  }
 }
 
 /** The refusal text when git does not start (t1669, d447). */
-const noGitText = () => i18n.t('worktree.err23', 'git не найден — Git не установлен или его нет в PATH. Установите Git (git-scm.com) и откройте терминал заново');
+const noGitText = () =>
+  i18n.t(
+    'worktree.err23',
+    'git не найден — Git не установлен или его нет в PATH. Установите Git (git-scm.com) и откройте терминал заново',
+  );
 
 /** git starts in this folder (t1669, d447): false means Git is not installed or not found. @param {string} dir */
-async function hasGit(dir) {
+async function hasGit(dir: string) {
   return !(await git(['--version'], dir)).nogit;
 }
 
 /** A project under git: the folder has .git (a folder for the main project, a file for a copy). @param {string} dir */
-function isGit(dir) {
-  try { return fs.existsSync(path.join(dir, '.git')); } catch { return false; }
+function isGit(dir: string) {
+  try {
+    return fs.existsSync(path.join(dir, '.git'));
+  } catch {
+    return false;
+  }
 }
 
 /** @param {number} n */
-const two = (n) => String(n).padStart(2, '0');
+const two = (n: number) => String(n).padStart(2, '0');
 
 /** A name for a folder and a branch: without the characters forbidden in a Windows folder name and in a git branch name. @param {string} s */
-function slug(s) {
-  return s.replace(/[\\/:*?"<>|\s~^[\]@{}]+/g, '-').replace(/\.\.+/g, '.').replace(/^[-.]+|[-.]+$/g, '') || 'copy';
+function slug(s: string) {
+  return (
+    s
+      .replace(/[\\/:*?"<>|\s~^[\]@{}]+/g, '-')
+      .replace(/\.\.+/g, '.')
+      .replace(/^[-.]+|[-.]+$/g, '') || 'copy'
+  );
 }
 
 /** The copies folder and a copy name that do not yet exist on disk; a custom name (kermach copy new name, t1172) is used as is, without a number. @param {string} dir @param {Date} now @param {string} [own] */
-function target(dir, now, own) {
+function target(dir: string, now: Date, own?: string) {
   const base = path.basename(dir) || 'project';
   const root = path.join(path.dirname(dir), `${base}-копии`);
   if (own) return { root, name: slug(own), dir: path.join(root, slug(own)) };
@@ -115,7 +165,7 @@ function target(dir, now, own) {
  * --directory collapses wholly ignored folders (dist, .venv) into one line with a slash, and we skip those.
  * @param {string} dir @returns {Promise<string[]>} paths from the project root, with forward slashes
  */
-async function extras(dir) {
+async function extras(dir: string): Promise<string[]> {
   const r = await git(['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z'], dir);
   if (r.code !== 0) return [];
   return r.out.split('\0').filter((f) => f && !f.endsWith('/') && !f.split('/').includes('node_modules'));
@@ -126,13 +176,17 @@ async function extras(dir) {
  * We do not take them into the snapshot; the caller names the folders in the output. A nested git with a commit is added by git itself (as a link).
  * @param {string} dir @returns {Promise<string[]>} paths from the project root, with forward slashes and without a trailing slash
  */
-async function emptyNested(dir) {
+async function emptyNested(dir: string): Promise<string[]> {
   const r = await git(['ls-files', '--others', '--exclude-standard', '-z'], dir);
   if (r.code !== 0) return [];
   const res = [];
   for (const f of r.out.split('\0').filter((x) => x.endsWith('/'))) {
     const rel = f.slice(0, -1);
-    if (isGit(path.join(dir, rel)) && (await git(['rev-parse', '--verify', '--quiet', 'HEAD'], path.join(dir, rel))).code !== 0) res.push(rel);
+    if (
+      isGit(path.join(dir, rel)) &&
+      (await git(['rev-parse', '--verify', '--quiet', 'HEAD'], path.join(dir, rel))).code !== 0
+    )
+      res.push(rel);
   }
   return res;
 }
@@ -143,18 +197,24 @@ async function emptyNested(dir) {
  * warnings do not count as a reason (t2085): if the output holds only them, the result is "git exited with code N".
  * @param {string} err @param {number} [code] @returns {string}
  */
-function errLine(err, code) {
-  const lines = String(err || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+function errLine(err: string, code?: number): string {
+  const lines = String(err || '')
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter(Boolean);
   const own = lines.filter((s) => !/^warning: /i.test(s));
-  return lines.find((s) => /^(error|fatal): /.test(s)) || own[own.length - 1]
-    || i18n.t('worktree.err24', 'git завершился с кодом {code}', { code: code === undefined ? 1 : code });
+  return (
+    lines.find((s) => /^(error|fatal): /.test(s)) ||
+    own[own.length - 1] ||
+    i18n.t('worktree.err24', 'git завершился с кодом {code}', { code: code === undefined ? 1 : code })
+  );
 }
 
 /**
  * The reason for a git refusal, for text (t2085): if stopped by the limit, "did not finish in N s", otherwise the error line (errLine).
  * @param {{ code: number, err: string, timedOut?: number }} r @returns {string}
  */
-function failText(r) {
+function failText(r: { code: number; err: string; timedOut?: number }): string {
   if (r.timedOut) return i18n.t('worktree.err25', 'git не уложился в {s} с', { s: Math.round(r.timedOut / 1000) });
   return errLine(r.err, r.code);
 }
@@ -166,7 +226,10 @@ function failText(r) {
  * @param {string} dir @param {{ untracked?: boolean }} [opt]
  * @returns {Promise<{ tree: string, headTree: string, nested: string[] } | { error: string }>}
  */
-async function workTree(dir, opt = {}) {
+async function workTree(
+  dir: string,
+  opt: { untracked?: boolean } = {},
+): Promise<{ tree: string; headTree: string; nested: string[] } | { error: string }> {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-wt-'));
   const env = { GIT_INDEX_FILE: path.join(tmp, 'idx'), GIT_OPTIONAL_LOCKS: '0' };
   try {
@@ -184,7 +247,11 @@ async function workTree(dir, opt = {}) {
     if (w.code !== 0) return { error: `git write-tree: ${failText(w)}` };
     return { tree: w.out.trim(), headTree: head.out.trim(), nested };
   } finally {
-    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* the temporary folder */ }
+    try {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    } catch {
+      /* the temporary folder */
+    }
   }
 }
 
@@ -197,7 +264,10 @@ async function workTree(dir, opt = {}) {
  * @param {string} dir @param {string} name
  * @returns {Promise<{ base: string, changed: number, nested: string[], untracked: number } | { error: string }>}
  */
-async function baseOf(dir, name) {
+async function baseOf(
+  dir: string,
+  name: string,
+): Promise<{ base: string; changed: number; nested: string[]; untracked: number } | { error: string }> {
   const others = await git(['ls-files', '--others', '--exclude-standard', '-z'], dir);
   const many = others.code === 0 ? zList(others.out).filter((f) => !f.endsWith('/')).length : 0;
   const untracked = many > UNTRACKED_MAX ? many : 0;
@@ -207,11 +277,35 @@ async function baseOf(dir, name) {
   if (w.tree === w.headTree) return { base: 'HEAD', changed: 0, nested, untracked };
   const pts = await git(['for-each-ref', '--count=1', '--format=%(refname)', 'refs/kermach/points/'], dir);
   if (pts.code === 0 && pts.out.trim()) {
-    try { await require('../plugins/git/points.js').snapshot(dir, { label: `Перед копией ${name}` }); } catch { /* the point is a reserve, the copy matters more */ }
+    try {
+      await (
+        require('../plugins/git/points.js') as { snapshot: (dir: string, o: { label: string }) => Promise<unknown> }
+      ).snapshot(dir, { label: `Перед копией ${name}` });
+    } catch {
+      /* the point is a reserve, the copy matters more */
+    }
   }
   const n = await git(['diff-tree', '-r', '--name-only', 'HEAD^{tree}', w.tree], dir);
-  const who = { GIT_AUTHOR_NAME: 'Kermach', GIT_AUTHOR_EMAIL: 'copy@kermach.local', GIT_COMMITTER_NAME: 'Kermach', GIT_COMMITTER_EMAIL: 'copy@kermach.local' };
-  const c = await git(['-c', 'commit.gpgsign=false', 'commit-tree', w.tree, '-p', 'HEAD', '-m', `Kermach: несохранённые правки проекта перед копией ${name}`], dir, who);
+  const who = {
+    GIT_AUTHOR_NAME: 'Kermach',
+    GIT_AUTHOR_EMAIL: 'copy@kermach.local',
+    GIT_COMMITTER_NAME: 'Kermach',
+    GIT_COMMITTER_EMAIL: 'copy@kermach.local',
+  };
+  const c = await git(
+    [
+      '-c',
+      'commit.gpgsign=false',
+      'commit-tree',
+      w.tree,
+      '-p',
+      'HEAD',
+      '-m',
+      `Kermach: несохранённые правки проекта перед копией ${name}`,
+    ],
+    dir,
+    who,
+  );
   if (c.code !== 0) return { error: `git commit-tree: ${c.err.trim().split('\n').pop()}` };
   return { base: c.out.trim(), changed: n.out.split('\n').filter(Boolean).length, nested, untracked };
 }
@@ -224,37 +318,63 @@ async function baseOf(dir, name) {
  * @param {{ now?: Date, log?: (m: string) => void, name?: string }} [opt] name is a custom name for the copy and the branch (kermach copy new name)
  * @returns {Promise<{ path: string, branch: string, copied: string[], skipped: string[], changed: number, nested: string[], untracked: number } | { error: string }>}
  */
-async function create(dir, opt = {}) {
+async function create(
+  dir: string,
+  opt: { now?: Date; log?: (m: string) => void; name?: string } = {},
+): Promise<
+  | {
+      path: string;
+      branch: string;
+      copied: string[];
+      skipped: string[];
+      changed: number;
+      nested: string[];
+      untracked: number;
+    }
+  | { error: string }
+> {
   if (!isGit(dir)) return { error: i18n.t('worktree.err2', 'не git-проект') };
   const head = await git(['rev-parse', '--verify', 'HEAD'], dir);
   if (head.nogit) return { error: noGitText() };
-  if (head.code !== 0) return { error: i18n.t('worktree.err3', 'в проекте нет ни одного коммита — копию не из чего делать') };
+  if (head.code !== 0)
+    return { error: i18n.t('worktree.err3', 'в проекте нет ни одного коммита — копию не из чего делать') };
   const t = target(dir, opt.now || new Date(), opt.name);
   const branch = `kermach/${t.name}`;
-  if (fs.existsSync(t.dir)) return { error: i18n.t('worktree.err4', 'копия с именем {name} уже есть: {dir}', { name: t.name, dir: t.dir }) };
-  if ((await git(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], dir)).code === 0) return { error: i18n.t('worktree.err5', 'ветка {branch} уже есть — выберите другое имя', { branch }) };
+  if (fs.existsSync(t.dir))
+    return { error: i18n.t('worktree.err4', 'копия с именем {name} уже есть: {dir}', { name: t.name, dir: t.dir }) };
+  if ((await git(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], dir)).code === 0)
+    return { error: i18n.t('worktree.err5', 'ветка {branch} уже есть — выберите другое имя', { branch }) };
   const from = await baseOf(dir, t.name);
   if ('error' in from) return from;
   fs.mkdirSync(t.root, { recursive: true });
   const add = await git(['worktree', 'add', '-b', branch, t.dir, from.base], dir);
-  if (add.code !== 0) return { error: (add.err.trim().split('\n').pop() || 'git worktree add не удался') };
+  if (add.code !== 0) return { error: add.err.trim().split('\n').pop() || 'git worktree add не удался' };
   const log = opt.log || (() => {});
   if (from.nested.length) log(`пропущены вложенные git без коммитов (в копию не попадают): ${from.nested.join(', ')}`);
-  if (from.untracked) log(`неотслеженных файлов ${from.untracked} — больше ${UNTRACKED_MAX}, в копию не попадают; нужные — git add в проекте до копии`);
+  if (from.untracked)
+    log(
+      `неотслеженных файлов ${from.untracked} — больше ${UNTRACKED_MAX}, в копию не попадают; нужные — git add в проекте до копии`,
+    );
   const all = await extras(dir);
   const skipped = all.filter((f) => !isSettings(f));
-  /** @type {{ f: string, size: number }[]} */
-  const take = [];
+  const take: { f: string; size: number }[] = [];
   let total = 0;
   for (const f of all.filter(isSettings)) {
     try {
       const st = await fs.promises.stat(path.join(dir, f));
-      if (!st.isFile() || st.size > MAX_COPY_BYTES || total + st.size > MAX_TOTAL_BYTES) { skipped.push(f); continue; }
+      if (!st.isFile() || st.size > MAX_COPY_BYTES || total + st.size > MAX_TOTAL_BYTES) {
+        skipped.push(f);
+        continue;
+      }
       take.push({ f, size: st.size });
       total += st.size;
-    } catch { skipped.push(f); }
+    } catch {
+      skipped.push(f);
+    }
   }
-  log(`копия ${t.dir}: файлов вне git ${all.length}, копируются настройки — ${take.length} (${mb(total)}), пропущено ${skipped.length}`);
+  log(
+    `копия ${t.dir}: файлов вне git ${all.length}, копируются настройки — ${take.length} (${mb(total)}), пропущено ${skipped.length}`,
+  );
   const copied = [];
   for (const { f } of take) {
     const to = path.join(t.dir, f);
@@ -262,17 +382,31 @@ async function create(dir, opt = {}) {
       await fs.promises.mkdir(path.dirname(to), { recursive: true });
       await fs.promises.copyFile(path.join(dir, f), to, fs.constants.COPYFILE_EXCL);
       copied.push(f);
-    } catch { skipped.push(f); }
+    } catch {
+      skipped.push(f);
+    }
   }
-  return { path: t.dir, branch, copied, skipped, changed: from.changed, nested: from.nested, untracked: from.untracked };
+  return {
+    path: t.dir,
+    branch,
+    copied,
+    skipped,
+    changed: from.changed,
+    nested: from.nested,
+    untracked: from.untracked,
+  };
 }
 
 /** Deletion without following links: a link (a symlink or junction, lstat sees it too) is removed itself, and the target is not touched. @param {string} p */
-async function rmTree(p) {
+async function rmTree(p: string) {
   const fsp = fs.promises;
   const st = await fsp.lstat(p);
   if (st.isSymbolicLink()) {
-    try { await fsp.unlink(p); } catch { await fsp.rmdir(p); }
+    try {
+      await fsp.unlink(p);
+    } catch {
+      await fsp.rmdir(p);
+    }
     return;
   }
   if (st.isDirectory()) {
@@ -281,7 +415,9 @@ async function rmTree(p) {
     await fsp.rmdir(p);
     return;
   }
-  try { await fsp.unlink(p); } catch {
+  try {
+    await fsp.unlink(p);
+  } catch {
     await fsp.chmod(p, 0o666); // .git files are read-only
     await fsp.unlink(p);
   }
@@ -296,32 +432,65 @@ async function rmTree(p) {
  * @param {{ force?: boolean }} [opt] force means delete even with unsaved edits
  * @returns {Promise<{ removed: true, branch: string, branchDeleted: boolean } | { error: string, dirty?: string[], busy?: boolean, leftover?: string }>}
  */
-async function remove(copyDir, opt = {}) {
+async function remove(
+  copyDir: string,
+  opt: { force?: boolean } = {},
+): Promise<
+  | { removed: true; branch: string; branchDeleted: boolean }
+  | { error: string; dirty?: string[]; busy?: boolean; leftover?: string }
+> {
   let gitFile = false;
-  try { gitFile = fs.lstatSync(path.join(copyDir, '.git')).isFile(); } catch { /* there is no .git */ }
+  try {
+    gitFile = fs.lstatSync(path.join(copyDir, '.git')).isFile();
+  } catch {
+    /* there is no .git */
+  }
   if (!gitFile) return { error: i18n.t('worktree.err6', 'это не копия (нет файла .git): удалять нечего') };
   const common = await git(['rev-parse', '--path-format=absolute', '--git-common-dir'], copyDir);
-  if (common.code !== 0) return { error: i18n.t('worktree.err7', 'git не ответил про основной проект: ') + (common.err.trim().split('\n').pop() || '') };
+  if (common.code !== 0)
+    return {
+      error:
+        i18n.t('worktree.err7', 'git не ответил про основной проект: ') + (common.err.trim().split('\n').pop() || ''),
+    };
   const gitDir = common.out.trim();
-  if (path.basename(gitDir) !== '.git') return { error: i18n.t('worktree.err8', 'основной проект не найден: ') + gitDir };
+  if (path.basename(gitDir) !== '.git')
+    return { error: i18n.t('worktree.err8', 'основной проект не найден: ') + gitDir };
   const main = path.dirname(gitDir);
   const dirty = await leftovers(copyDir);
   if (!dirty) return { error: i18n.t('projects.removeCopyGit', 'git status не ответил в копии') };
-  if (dirty.length && !opt.force) return { error: i18n.t('projects.removeCopyDirty', 'В копии есть несохранённые правки'), dirty };
+  if (dirty.length && !opt.force)
+    return { error: i18n.t('projects.removeCopyDirty', 'В копии есть несохранённые правки'), dirty };
   const br = await git(['rev-parse', '--abbrev-ref', 'HEAD'], copyDir);
   const branch = br.code === 0 ? br.out.trim() : '';
   const trash = copyDir + '.del-' + Date.now();
   // Tabs that were just stopped release the folder not at once (t1083): EBUSY/EPERM is retried up to 10 times at 300 ms,
   // on Effect's clock since Migration 04 S7 (main/worktree-retry.ts; MainRuntime's service in the app process).
-  const busy = await require('./worktree-retry').worktrees().retryBusy(() => fs.renameSync(copyDir, trash));
+  const busy = await (require('./worktree-retry') as typeof import('./worktree-retry.ts'))
+    .worktrees()
+    .retryBusy(() => fs.renameSync(copyDir, trash));
   if (busy) return { error: i18n.t('worktree.err9', 'папка занята: ') + busy.why, busy: true };
   const pr = await git(['worktree', 'prune'], main);
   if (pr.code !== 0) {
-    try { fs.renameSync(trash, copyDir); } catch { /* it stayed under another name */ }
+    try {
+      fs.renameSync(trash, copyDir);
+    } catch {
+      /* it stayed under another name */
+    }
     return { error: i18n.t('worktree.err10', 'git worktree prune не удался: ') + pr.err.trim() };
   }
   // A failure here (t1084): git has already forgotten the copy and the folder under the old name is gone, so we do not rename back and give the remainder (leftover).
-  try { await rmTree(trash); } catch (e) { return { error: i18n.t('worktree.err11', 'не всё удалилось, остаток в ') + trash + ': ' + (/** @type {any} */ (e).code || /** @type {any} */ (e).message || e), leftover: trash }; }
+  try {
+    await rmTree(trash);
+  } catch (e) {
+    return {
+      error:
+        i18n.t('worktree.err11', 'не всё удалилось, остаток в ') +
+        trash +
+        ': ' +
+        ((e as any).code || (e as any).message || e),
+      leftover: trash,
+    };
+  }
   let branchDeleted = false;
   if (branch.startsWith('kermach/')) branchDeleted = (await git(['branch', '-d', branch], main)).code === 0;
   return { removed: true, branch, branchDeleted };
@@ -333,7 +502,7 @@ async function remove(copyDir, opt = {}) {
  * so as not to fall beyond the list cut. Empty means it can be deleted without a question; if git did not answer, null.
  * @param {string} dir @returns {Promise<string[] | null>}
  */
-async function leftovers(dir) {
+async function leftovers(dir: string): Promise<string[] | null> {
   const st = await git(['-c', 'core.quotePath=false', 'status', '--porcelain', '--ignored'], dir);
   if (st.code !== 0) return null;
   const lines = st.out.split('\n').filter(Boolean);
@@ -345,7 +514,7 @@ async function leftovers(dir) {
   let budget = 200;
   const fsp = fs.promises;
   /** @param {string} rel @returns {Promise<boolean>} */
-  const same = async (rel) => {
+  const same = async (rel: string): Promise<boolean> => {
     const p = path.join(dir, rel);
     const st = await fsp.lstat(p);
     if (st.isSymbolicLink()) return true;
@@ -360,14 +529,21 @@ async function leftovers(dir) {
     const [a, b] = await Promise.all([fsp.readFile(m), fsp.readFile(p)]);
     return a.equals(b);
   };
-  const lost = async (/** @type {string} */ f) => { try { return !(await same(f.replace(/\/$/, ''))); } catch { return true; } };
-  /** @type {string[]} */
-  const ignored = [];
+  const lost = async (f: string) => {
+    try {
+      return !(await same(f.replace(/\/$/, '')));
+    } catch {
+      return true;
+    }
+  };
+  const ignored: string[] = [];
   for (const f of lines.filter((l) => l.startsWith('!! ')).map((l) => l.slice(3))) if (await lost(f)) ignored.push(f);
   if (!ignored.length) return changed;
   const session = ignored.filter((f) => /^SESSION[^/]*\.md$/i.test(path.basename(f)));
   return [
-    ...(session.length ? [i18n.t('projects.leftSession', 'Журнал сессии будет удалён: {files}', { files: session.join(', ') })] : []),
+    ...(session.length
+      ? [i18n.t('projects.leftSession', 'Журнал сессии будет удалён: {files}', { files: session.join(', ') })]
+      : []),
     ...changed,
     i18n.t('projects.leftIgnored', 'Будут удалены без следа (в .gitignore):'),
     ...ignored.map((f) => '  ' + f),
@@ -375,20 +551,23 @@ async function leftovers(dir) {
 }
 
 /** The main project folder of a copy; null if it failed. @param {string} dir @returns {Promise<string | null>} */
-async function mainOf(dir) {
+async function mainOf(dir: string): Promise<string | null> {
   const r = await git(['rev-parse', '--path-format=absolute', '--git-common-dir'], dir);
   const gitDir = r.code === 0 ? r.out.trim() : '';
   return path.basename(gitDir) === '.git' ? path.dirname(gitDir) : null;
 }
 
 /** @param {string} a @param {string} b */
-const samePath = (a, b) => (process.platform === 'win32' ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase() : path.resolve(a) === path.resolve(b));
+const samePath = (a: string, b: string) =>
+  process.platform === 'win32'
+    ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase()
+    : path.resolve(a) === path.resolve(b);
 
 /**
  * Where we are (kermach copy, t1172): the main project and the copy, if the folder is inside a copy. If it is not git, null.
  * @param {string} dir @returns {Promise<{ main: string, copy: string | null } | null>}
  */
-async function placeOf(dir) {
+async function placeOf(dir: string): Promise<{ main: string; copy: string | null } | null> {
   const top = await git(['rev-parse', '--show-toplevel'], dir);
   if (top.code !== 0) return null;
   const here = path.resolve(top.out.trim());
@@ -402,20 +581,25 @@ async function placeOf(dir) {
  * @param {string} main the main project folder
  * @returns {Promise<{ name: string, path: string, branch: string, ahead: number, dirty: number, missing: boolean }[] | null>} null if git did not answer
  */
-async function copies(main) {
+async function copies(
+  main: string,
+): Promise<{ name: string; path: string; branch: string; ahead: number; dirty: number; missing: boolean }[] | null> {
   const r = await git(['worktree', 'list', '--porcelain'], main);
   if (r.code !== 0) return null;
-  const res = [];
+  const res: { name: string; path: string; branch: string; ahead: number; dirty: number; missing: boolean }[] = [];
   for (const block of r.out.replace(/\r/g, '').split('\n\n')) {
     const wt = /^worktree (.+)$/m.exec(block);
     const br = /^branch refs\/heads\/(kermach\/.+)$/m.exec(block);
     if (!wt || !br) continue;
-    const p = path.resolve(wt[1]);
+    const p = path.resolve(wt[1]!);
     const missing = !fs.existsSync(p);
     const ahead = await git(['rev-list', '--count', `HEAD..${br[1]}`], main);
     const st = missing ? null : await git(['status', '--porcelain'], p);
     res.push({
-      name: path.basename(p), path: p, branch: br[1], missing,
+      name: path.basename(p),
+      path: p,
+      branch: br[1]!,
+      missing,
       ahead: ahead.code === 0 ? Number(ahead.out.trim()) || 0 : 0,
       dirty: st && st.code === 0 ? st.out.split('\n').filter(Boolean).length : 0,
     });
@@ -429,9 +613,18 @@ async function copies(main) {
  * @param {string} main @param {{ path: string, branch: string }} c @param {{ stat?: boolean, paths?: string[] }} [opt]
  * @returns {Promise<{ files: { path: string, add: number, del: number, binary: boolean }[], add: number, del: number } | { patch: string } | { error: string }>}
  */
-async function diffCopy(main, c, opt = {}) {
+async function diffCopy(
+  main: string,
+  c: { path: string; branch: string },
+  opt: { stat?: boolean; paths?: string[] } = {},
+): Promise<
+  | { files: { path: string; add: number; del: number; binary: boolean }[]; add: number; del: number }
+  | { patch: string }
+  | { error: string }
+> {
   const base = await git(['merge-base', 'HEAD', c.branch], main);
-  if (base.code !== 0) return { error: i18n.t('worktree.err12', 'нет общей основы проекта и {branch}', { branch: c.branch }) };
+  if (base.code !== 0)
+    return { error: i18n.t('worktree.err12', 'нет общей основы проекта и {branch}', { branch: c.branch }) };
   const w = await workTree(c.path);
   if ('error' in w) return w;
   const range = [base.out.trim(), w.tree];
@@ -443,15 +636,22 @@ async function diffCopy(main, c, opt = {}) {
   }
   const d = await git(['-c', 'core.quotePath=false', 'diff', '-M', '--numstat', '-z', ...range], main);
   if (d.code !== 0) return { error: `git diff: ${d.err.trim()}` };
-  /** @type {{ path: string, add: number, del: number, binary: boolean }[]} */
-  const files = [];
+  const files: { path: string; add: number; del: number; binary: boolean }[] = [];
   const recs = d.out.split('\0');
   for (let i = 0; i < recs.length; i++) {
-    const m = /^(-|\d+)\t(-|\d+)\t(.*)$/.exec(recs[i]);
+    const m = /^(-|\d+)\t(-|\d+)\t(.*)$/.exec(recs[i]!);
     if (!m) continue;
-    let to = m[3];
-    if (to === '') { const from = recs[++i] || ''; to = `${from} → ${recs[++i] || ''}`; }
-    files.push({ path: to, add: m[1] === '-' ? 0 : Number(m[1]), del: m[2] === '-' ? 0 : Number(m[2]), binary: m[1] === '-' });
+    let to = m[3]!;
+    if (to === '') {
+      const from = recs[++i] || '';
+      to = `${from} → ${recs[++i] || ''}`;
+    }
+    files.push({
+      path: to,
+      add: m[1] === '-' ? 0 : Number(m[1]),
+      del: m[2] === '-' ? 0 : Number(m[2]),
+      binary: m[1] === '-',
+    });
   }
   return { files, add: files.reduce((a, f) => a + f.add, 0), del: files.reduce((a, f) => a + f.del, 0) };
 }
@@ -462,27 +662,34 @@ async function diffCopy(main, c, opt = {}) {
  * @param {string} dir the copy folder @param {string} message
  * @returns {Promise<{ saved: boolean } | { error: string }>}
  */
-async function saveCopy(dir, message) {
+async function saveCopy(dir: string, message: string): Promise<{ saved: boolean } | { error: string }> {
   const st = await git(['status', '--porcelain'], dir);
   if (st.code !== 0) return { error: `git status: ${st.err.trim()}` };
   if (!st.out.trim()) return { saved: false };
   const add = await git(['add', '-A'], dir, undefined, GIT_ADD_MS);
   if (add.code !== 0) return { error: `git add: ${failText(add)}` };
-  const who = { GIT_AUTHOR_NAME: 'Kermach', GIT_AUTHOR_EMAIL: 'copy@kermach.local', GIT_COMMITTER_NAME: 'Kermach', GIT_COMMITTER_EMAIL: 'copy@kermach.local' };
+  const who = {
+    GIT_AUTHOR_NAME: 'Kermach',
+    GIT_AUTHOR_EMAIL: 'copy@kermach.local',
+    GIT_COMMITTER_NAME: 'Kermach',
+    GIT_COMMITTER_EMAIL: 'copy@kermach.local',
+  };
   const c = await git(['-c', 'commit.gpgsign=false', 'commit', '-q', '-m', message], dir, who, GIT_ADD_MS);
-  if (c.code !== 0) return { error: `git commit: ${c.timedOut ? failText(c) : (c.err.trim() || c.out.trim())}` };
+  if (c.code !== 0) return { error: `git commit: ${c.timedOut ? failText(c) : c.err.trim() || c.out.trim()}` };
   return { saved: true };
 }
 
 /** Paths from git output with -z. @param {string} out */
-const zList =(out) => out.split('\0').filter(Boolean);
+const zList = (out: string) => out.split('\0').filter(Boolean);
 
 /** The lines with conflict markers (<<<<<<<) in a merge tree file: "7, 12"; with no markers (binary, deleted on one side), ''. @param {string} main @param {string} tree @param {string} f */
-async function conflictLines(main, tree, f) {
+async function conflictLines(main: string, tree: string, f: string) {
   const r = await git(['cat-file', 'blob', `${tree}:${f}`], main);
   if (r.code !== 0) return '';
-  const at = [];
-  r.out.split('\n').forEach((l, i) => { if (l.startsWith('<<<<<<<')) at.push(i + 1); });
+  const at: number[] = [];
+  r.out.split('\n').forEach((l, i) => {
+    if (l.startsWith('<<<<<<<')) at.push(i + 1);
+  });
   return at.join(', ');
 }
 
@@ -496,8 +703,13 @@ async function conflictLines(main, tree, f) {
  * @param {string} main @param {string} H @param {string} B @param {string} wtree the project working folder tree (workTree)
  * @returns {Promise<{ commit: string, dropped: string[] } | { error: string }>}
  */
-async function agentSide(main, H, B, wtree) {
-  const same = { commit: B, dropped: /** @type {string[]} */ ([]) };
+async function agentSide(
+  main: string,
+  H: string,
+  B: string,
+  wtree: string,
+): Promise<{ commit: string; dropped: string[] } | { error: string }> {
+  const same = { commit: B, dropped: [] as string[] };
   const mb = await git(['merge-base', H, B], main);
   if (mb.code !== 0) return same;
   const base = mb.out.trim();
@@ -506,8 +718,14 @@ async function agentSide(main, H, B, wtree) {
   if (!S) return same;
   const info = await git(['log', '-1', '--format=%P%n%ae%n%s', S], main);
   const [parents = '', mail = '', subject = ''] = info.out.split('\n');
-  if (info.code !== 0 || parents.trim() !== base || mail.trim() !== 'copy@kermach.local' || !subject.startsWith('Kermach: несохранённые правки проекта перед копией')) return same;
-  const list = async (/** @type {string} */ a, /** @type {string} */ b) => {
+  if (
+    info.code !== 0 ||
+    parents.trim() !== base ||
+    mail.trim() !== 'copy@kermach.local' ||
+    !subject.startsWith('Kermach: несохранённые правки проекта перед копией')
+  )
+    return same;
+  const list = async (a: string, b: string) => {
     const r = await git(['-c', 'core.quotePath=false', 'diff-tree', '-r', '--name-only', '-z', a, b], main);
     return r.code === 0 ? zList(r.out) : null;
   };
@@ -529,15 +747,21 @@ async function agentSide(main, H, B, wtree) {
     const was = await git(['-c', 'core.quotePath=false', 'ls-tree', '-r', '-z', base], main, env);
     if (was.code !== 0) return { error: `git ls-tree: ${was.err.trim().split('\n').pop()}` };
     const want = new Set(dropped);
-    /** @type {string[]} */
-    const info2 = [];
+    const info2: string[] = [];
     const back = new Set();
     for (const rec of zList(was.out)) {
       const m = /^(\d+) \w+ ([0-9a-f]+)\t(.*)$/s.exec(rec);
-      if (m && want.has(m[3])) { info2.push(`${m[1]},${m[2]},${m[3]}`); back.add(m[3]); }
+      if (m && want.has(m[3]!)) {
+        info2.push(`${m[1]},${m[2]},${m[3]}`);
+        back.add(m[3]);
+      }
     }
     for (let i = 0; i < info2.length; i += 50) {
-      const r = await git(['update-index', '--add', ...info2.slice(i, i + 50).flatMap((x) => ['--cacheinfo', x])], main, env);
+      const r = await git(
+        ['update-index', '--add', ...info2.slice(i, i + 50).flatMap((x) => ['--cacheinfo', x])],
+        main,
+        env,
+      );
       if (r.code !== 0) return { error: `git update-index: ${r.err.trim().split('\n').pop()}` };
     }
     const gone = dropped.filter((f) => !back.has(f));
@@ -547,14 +771,38 @@ async function agentSide(main, H, B, wtree) {
     }
     const wt = await git(['write-tree'], main, env);
     if (wt.code !== 0) return { error: `git write-tree: ${wt.err.trim().split('\n').pop()}` };
-    const who = { GIT_AUTHOR_NAME: 'Kermach', GIT_AUTHOR_EMAIL: 'copy@kermach.local', GIT_COMMITTER_NAME: 'Kermach', GIT_COMMITTER_EMAIL: 'copy@kermach.local' };
-    const c = await git(['-c', 'commit.gpgsign=false', 'commit-tree', wt.out.trim(), '-p', B, '-m', 'Kermach: сторона копии без файлов снимка, которые человек поменял позже'], main, who);
+    const who = {
+      GIT_AUTHOR_NAME: 'Kermach',
+      GIT_AUTHOR_EMAIL: 'copy@kermach.local',
+      GIT_COMMITTER_NAME: 'Kermach',
+      GIT_COMMITTER_EMAIL: 'copy@kermach.local',
+    };
+    const c = await git(
+      [
+        '-c',
+        'commit.gpgsign=false',
+        'commit-tree',
+        wt.out.trim(),
+        '-p',
+        B,
+        '-m',
+        'Kermach: сторона копии без файлов снимка, которые человек поменял позже',
+      ],
+      main,
+      who,
+    );
     if (c.code !== 0) return { error: `git commit-tree: ${c.err.trim().split('\n').pop()}` };
     return { commit: c.out.trim(), dropped };
   } catch (e) {
-    return { error: `${/** @type {any} */ (e).code || ''} ${/** @type {any} */ (e).message || e}`.trim() };
+    return { error: `${(e as any).code || ''} ${(e as any).message || e}`.trim() };
   } finally {
-    if (tmp) { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* the temporary folder */ } }
+    if (tmp) {
+      try {
+        fs.rmSync(tmp, { recursive: true, force: true });
+      } catch {
+        /* the temporary folder */
+      }
+    }
   }
 }
 
@@ -570,16 +818,29 @@ async function agentSide(main, H, B, wtree) {
  * @returns {Promise<{ merged: number, files: string[], commit: string } | { nothing: true }
  *   | { conflict: { file: string, lines: string }[] } | { error: string, copyDirty?: string[], humanDirty?: string[] }>}
  */
-async function mergeCopy(main, c) {
+async function mergeCopy(
+  main: string,
+  c: { name: string; path: string; branch: string },
+): Promise<
+  | { merged: number; files: string[]; commit: string }
+  | { nothing: true }
+  | { conflict: { file: string; lines: string }[] }
+  | { error: string; copyDirty?: string[]; humanDirty?: string[] }
+> {
   if (fs.existsSync(c.path)) {
     const st = await git(['-c', 'core.quotePath=false', 'status', '--porcelain'], c.path);
     if (st.code !== 0) return { error: i18n.t('worktree.err13', 'git status не ответил в копии') };
     const dirty = st.out.split('\n').filter(Boolean);
-    if (dirty.length) return { error: i18n.t('worktree.err14', 'в копии несохранённые правки — закоммитьте их в копии'), copyDirty: dirty };
+    if (dirty.length)
+      return {
+        error: i18n.t('worktree.err14', 'в копии несохранённые правки — закоммитьте их в копии'),
+        copyDirty: dirty,
+      };
   }
   const head = await git(['rev-parse', '--verify', 'HEAD'], main);
   const tip = await git(['rev-parse', '--verify', `refs/heads/${c.branch}`], main);
-  if (head.code !== 0 || tip.code !== 0) return { error: i18n.t('worktree.err15', 'нет коммита проекта или ветки {branch}', { branch: c.branch }) };
+  if (head.code !== 0 || tip.code !== 0)
+    return { error: i18n.t('worktree.err15', 'нет коммита проекта или ветки {branch}', { branch: c.branch }) };
   const H = head.out.trim();
   const B = tip.out.trim();
   if ((await git(['merge-base', '--is-ancestor', B, H], main)).code === 0) return { nothing: true };
@@ -588,38 +849,75 @@ async function mergeCopy(main, c) {
   if ('error' in w) return w;
   const side = await agentSide(main, H, B, w.tree);
   if ('error' in side) return side;
-  const mt = await git(['-c', 'core.quotePath=false', 'merge-tree', '--write-tree', '--name-only', '-z', '--no-messages', H, side.commit], main);
+  const mt = await git(
+    ['-c', 'core.quotePath=false', 'merge-tree', '--write-tree', '--name-only', '-z', '--no-messages', H, side.commit],
+    main,
+  );
   if (mt.code !== 0 && mt.code !== 1) return { error: `git merge-tree: ${mt.err.trim().split('\n').pop()}` };
-  const [tree, ...hit] = zList(mt.out);
+  const [tree, ...hit] = zList(mt.out) as [string, ...string[]];
   if (mt.code === 1) {
     const conflict = [];
     for (const f of [...new Set(hit)]) conflict.push({ file: f, lines: await conflictLines(main, tree, f) });
     return { conflict };
   }
-  const ch = await git(['-c', 'core.quotePath=false', 'diff-tree', '-r', '--name-only', '-z', `${H}^{tree}`, tree], main);
+  const ch = await git(
+    ['-c', 'core.quotePath=false', 'diff-tree', '-r', '--name-only', '-z', `${H}^{tree}`, tree],
+    main,
+  );
   if (ch.code !== 0) return { error: `git diff-tree: ${ch.err.trim()}` };
   const files = zList(ch.out);
   // Only the person's edits in merge files that do not match its result get in the way.
-  const names = async (/** @type {string} */ a, /** @type {string} */ b, /** @type {string[]} */ ...more) => new Set(zList((await git(['-c', 'core.quotePath=false', 'diff-tree', '-r', '--name-only', '-z', ...more, a, b], main)).out));
-  /** @type {Set<string>} */
-  let human = new Set();
+  const names = async (a: string, b: string, ...more: string[]) =>
+    new Set(
+      zList(
+        (await git(['-c', 'core.quotePath=false', 'diff-tree', '-r', '--name-only', '-z', ...more, a, b], main)).out,
+      ),
+    );
+  let human: Set<string> = new Set();
   const added = await names(`${H}^{tree}`, tree, '--diff-filter=A');
   if (w.tree !== w.headTree) {
     human = await names(w.headTree, w.tree);
     const differ = await names(w.tree, tree);
     const clash = files.filter((f) => human.has(f) && differ.has(f));
-    if (clash.length) return { error: i18n.t('worktree.err16', 'у человека несохранённые правки в файлах слияния'), humanDirty: clash };
+    if (clash.length)
+      return { error: i18n.t('worktree.err16', 'у человека несохранённые правки в файлах слияния'), humanDirty: clash };
     // An old copy (before t1561) carries a snapshot commit with the project's untracked files: the merge would carry them into the branch history (t1367, d627).
     const carried = files.filter((f) => added.has(f) && human.has(f) && !differ.has(f));
     if (carried.length > UNTRACKED_MAX) {
-      return { error: i18n.t('worktree.err17', 'слияние принесло бы в историю проекта {n} файлов, которых нет в git проекта (снимок рабочей папки в старой копии; например {list}) — ничего не изменено. Сделайте новую копию (kermach copy new) и перенесите в неё коммиты агента (git cherry-pick)', { n: carried.length, list: carried.slice(0, 3).join(', ') }) };
+      return {
+        error: i18n.t(
+          'worktree.err17',
+          'слияние принесло бы в историю проекта {n} файлов, которых нет в git проекта (снимок рабочей папки в старой копии; например {list}) — ничего не изменено. Сделайте новую копию (kermach copy new) и перенесите в неё коммиты агента (git cherry-pick)',
+          { n: carried.length, list: carried.slice(0, 3).join(', ') },
+        ),
+      };
     }
   }
   const pts = await git(['for-each-ref', '--count=1', '--format=%(refname)', 'refs/kermach/points/'], main);
   if (pts.code === 0 && pts.out.trim()) {
-    try { await require('../plugins/git/points.js').snapshot(main, { label: `Перед слиянием копии ${c.name}` }); } catch { /* the point is a reserve */ }
+    try {
+      await (
+        require('../plugins/git/points.js') as { snapshot: (dir: string, o: { label: string }) => Promise<unknown> }
+      ).snapshot(main, { label: `Перед слиянием копии ${c.name}` });
+    } catch {
+      /* the point is a reserve */
+    }
   }
-  const cm = await git(['-c', 'commit.gpgsign=false', 'commit-tree', tree, '-p', H, '-p', B, '-m', `Kermach: влита копия ${c.name} (${c.branch})`], main);
+  const cm = await git(
+    [
+      '-c',
+      'commit.gpgsign=false',
+      'commit-tree',
+      tree,
+      '-p',
+      H,
+      '-p',
+      B,
+      '-m',
+      `Kermach: влита копия ${c.name} (${c.branch})`,
+    ],
+    main,
+  );
   if (cm.code !== 0) return { error: `git commit-tree: ${cm.err.trim().split('\n').pop()}` };
   const M = cm.out.trim();
   const lit = { GIT_LITERAL_PATHSPECS: '1' };
@@ -632,17 +930,20 @@ async function mergeCopy(main, c) {
   let moved = false;
   let indexFile = '';
   let ixPath = '';
-  /** @type {Record<string, string>} */
-  const spec = {};
+  const spec: Record<string, string> = {};
   /**
    * A failure after moving HEAD (t1561, review f31 no. 3, d627): the index comes from the copy, the merge files the person did not edit go back as in H,
    * and HEAD goes back to H (the old value M is a guard). Otherwise the next git commit would roll the merge back.
    * @param {string} why @returns {Promise<{ error: string }>}
    */
-  const undo = async (why) => {
+  const undo = async (why: string): Promise<{ error: string }> => {
     const notes = [];
     if (indexFile) {
-      try { fs.copyFileSync(indexFile, ixPath); } catch (e) { notes.push(`индекс не восстановлен: ${/** @type {any} */ (e).code || e}`); }
+      try {
+        fs.copyFileSync(indexFile, ixPath);
+      } catch (e) {
+        notes.push(`индекс не восстановлен: ${(e as any).code || e}`);
+      }
     }
     const back = keep.filter((f) => !human.has(f));
     const old = back.filter((f) => !added.has(f));
@@ -652,45 +953,113 @@ async function mergeCopy(main, c) {
         fs.writeFileSync(p, old.join('\0'));
         const r = await git(['checkout', `--pathspec-from-file=${p}`, '--pathspec-file-nul'], main, lit);
         if (r.code !== 0) notes.push(`файлы слияния не возвращены к прежним: ${r.err.trim().split('\n').pop()}`);
-      } catch (e) { notes.push(`файлы слияния не возвращены к прежним: ${/** @type {any} */ (e).message || e}`); }
+      } catch (e) {
+        notes.push(`файлы слияния не возвращены к прежним: ${(e as any).message || e}`);
+      }
     }
-    for (const f of back.filter((x) => added.has(x))) { try { fs.unlinkSync(path.join(main, f)); } catch { /* not written out */ } }
+    for (const f of back.filter((x) => added.has(x))) {
+      try {
+        fs.unlinkSync(path.join(main, f));
+      } catch {
+        /* not written out */
+      }
+    }
     const tail = notes.length ? `; ${notes.join('; ')} — сверьте git status` : '';
     let r;
-    try { r = await git(['update-ref', '-m', `kermach copy merge ${c.branch}: откат`, 'HEAD', H, M], main); } catch (e) { r = { code: 1, out: '', err: String(/** @type {any} */ (e).message || e) }; }
-    if (r.code !== 0) {
-      return { error: i18n.t('worktree.err18', '{why}. Вернуть ветку не удалось ({err}): HEAD остался на коммите слияния {m}, верните вручную: git update-ref HEAD {h} {mf}{tail}', { why, err: r.err.trim().split('\n').pop(), m: M.slice(0, 8), h: H, mf: M, tail }) };
+    try {
+      r = await git(['update-ref', '-m', `kermach copy merge ${c.branch}: откат`, 'HEAD', H, M], main);
+    } catch (e) {
+      r = { code: 1, out: '', err: String((e as any).message || e) };
     }
-    return { error: i18n.t('worktree.err19', '{why}. Ничего не влито: ветка возвращена на прежний коммит {h}{tail}', { why, h: H.slice(0, 8), tail }) };
+    if (r.code !== 0) {
+      return {
+        error: i18n.t(
+          'worktree.err18',
+          '{why}. Вернуть ветку не удалось ({err}): HEAD остался на коммите слияния {m}, верните вручную: git update-ref HEAD {h} {mf}{tail}',
+          { why, err: r.err.trim().split('\n').pop(), m: M.slice(0, 8), h: H, mf: M, tail },
+        ),
+      };
+    }
+    return {
+      error: i18n.t('worktree.err19', '{why}. Ничего не влито: ветка возвращена на прежний коммит {h}{tail}', {
+        why,
+        h: H.slice(0, 8),
+        tail,
+      }),
+    };
   };
   try {
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-mg-'));
-    for (const [n, list] of /** @type {[string, string[]][]} */ ([['checkout', keep], ['rm', gone]])) {
+    for (const [n, list] of [
+      ['checkout', keep],
+      ['rm', gone],
+    ] as [string, string[]][]) {
       if (!list.length) continue;
       spec[n] = path.join(tmp, `${n}.txt`);
       fs.writeFileSync(spec[n], list.join('\0'));
     }
     const ix = await git(['rev-parse', '--git-path', 'index'], main);
     ixPath = ix.code === 0 ? path.resolve(main, ix.out.trim()) : '';
-    if (ixPath && fs.existsSync(ixPath)) { indexFile = path.join(tmp, 'index'); fs.copyFileSync(ixPath, indexFile); }
+    if (ixPath && fs.existsSync(ixPath)) {
+      indexFile = path.join(tmp, 'index');
+      fs.copyFileSync(ixPath, indexFile);
+    }
     // The old HEAD value is a guard: if the project moved during the merge, update-ref refuses and we change nothing.
     const up = await git(['update-ref', '-m', `kermach copy merge ${c.branch}`, 'HEAD', M, H], main);
     if (up.code !== 0) return { error: `git update-ref: ${up.err.trim().split('\n').pop()}` };
     moved = true;
-    for (const [n, args] of /** @type {[string, string[]][]} */ ([['checkout', ['checkout', M]], ['rm', ['rm', '-q', '--cached', '--ignore-unmatch']]])) {
+    for (const [n, args] of [
+      ['checkout', ['checkout', M]],
+      ['rm', ['rm', '-q', '--cached', '--ignore-unmatch']],
+    ] as [string, string[]][]) {
       if (!spec[n]) continue;
       const r = await git([...args, `--pathspec-from-file=${spec[n]}`, '--pathspec-file-nul'], main, lit);
-      if (r.code !== 0) return await undo(i18n.t('worktree.err21', 'файлы слияния не выписаны: git {n}: {err}', { n, err: r.err.trim().split('\n').pop() }));
+      if (r.code !== 0)
+        return await undo(
+          i18n.t('worktree.err21', 'файлы слияния не выписаны: git {n}: {err}', {
+            n,
+            err: r.err.trim().split('\n').pop(),
+          }),
+        );
     }
-    for (const f of gone) { try { fs.unlinkSync(path.join(main, f)); } catch { /* already gone */ } }
+    for (const f of gone) {
+      try {
+        fs.unlinkSync(path.join(main, f));
+      } catch {
+        /* already gone */
+      }
+    }
   } catch (e) {
-    const why = `${/** @type {any} */ (e).code || ''} ${/** @type {any} */ (e).message || e}`.replace(/\s+/g, ' ').trim();
+    const why = `${(e as any).code || ''} ${(e as any).message || e}`.replace(/\s+/g, ' ').trim();
     if (moved) return await undo(i18n.t('worktree.err22', 'файлы слияния не выписаны: {why}', { why }));
     return { error: i18n.t('worktree.err20', 'слияние не начато, ничего не изменено: {why}', { why }) };
   } finally {
-    if (tmp) { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* the temporary folder */ } }
+    if (tmp) {
+      try {
+        fs.rmSync(tmp, { recursive: true, force: true });
+      } catch {
+        /* the temporary folder */
+      }
+    }
   }
   return { merged: files.length, files, commit: M };
 }
 
-module.exports = { isGit, create, remove, extras, isSettings, target, slug, leftovers, placeOf, hasGit, noGitText, copies, diffCopy, saveCopy, mergeCopy, workTree, useText };
+export {
+  isGit,
+  create,
+  remove,
+  extras,
+  isSettings,
+  target,
+  slug,
+  leftovers,
+  placeOf,
+  hasGit,
+  noGitText,
+  copies,
+  diffCopy,
+  saveCopy,
+  mergeCopy,
+  workTree,
+};

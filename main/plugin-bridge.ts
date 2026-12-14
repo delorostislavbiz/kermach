@@ -41,7 +41,7 @@ import type { Project } from './projects.js';
 /** t1811: the error text in the program's language; without the main process, Russian. */
 const tr = (k: string, ru: string, v: any): string => {
   try {
-    return (require('./i18n') as typeof import('./i18n.js')).t(k, ru, v);
+    return require('./i18n').t(k, ru, v);
   } catch {
     return ru.replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? String(v[n]) : m));
   }
