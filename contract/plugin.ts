@@ -8,6 +8,9 @@
 //
 // The interface `BuiltInHost` at the end is for the program's own plugins only and is NOT part of v1: it changes with the
 // program, without a new apiVersion.
+import type { RpcGroup } from 'effect/rpc';
+import type { events } from './events.ts';
+import type { plugins } from './ipc/plugins.ts';
 
 /** The only plugin interface this app has. A plugin.json without `apiVersion` means this one. */
 export const API_VERSION = 1 as const;
@@ -250,6 +253,27 @@ export type PluginToWorker =
       readonly text: string;
       readonly button: boolean;
     };
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The two channels under the hosts. A plugin never uses them directly: `host.call` and `host.on` do. Their schemas are
+// the main-owned entries `plugin:call` (contract/ipc/plugins.ts) and `plugin:event` (contract/events.ts); the types
+// below are the same shapes, checked against those schemas by the compiler.
+
+/** `plugin:call`: the page's `plugin.call(id, cmd, ...args)` sends `(id, cmd, args)`; the answer is the plugin's `handle`, or `{ error }`. */
+export type PluginCall = readonly [id: string, cmd: string, args: ReadonlyArray<unknown>];
+
+/** `plugin:event`: a main part's `ctx.send(event, payload)`, delivered to the page's `plugin.on(id, event, cb)`. */
+export interface PluginEvent {
+  readonly id: string;
+  readonly event: string;
+  readonly payload: unknown;
+}
+
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+export type PluginEventMatchesSchema = Assert<Same<PluginEvent, (typeof events)['plugin:event']['Type']>>;
+export type PluginCallMatchesSchema = Assert<
+  Same<PluginCall, Extract<RpcGroup.Rpcs<typeof plugins>, { readonly _tag: 'plugin:call' }>['payloadSchema']['Type']>
+>;
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The key lists the contract test compares with the code, and their completeness, checked by the compiler.
