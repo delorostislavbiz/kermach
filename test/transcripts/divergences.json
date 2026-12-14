@@ -1,1 +1,1059 @@
-[]
+[
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": [7, null, []],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": [null, null, []],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": [
+        {
+          "crooked": true
+        },
+        null,
+        []
+      ],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["<x × 100000>", null, []],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "refusal-sweep",
+    "add": {
+      "k": "ipc",
+      "win": "foreign",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": [],
+      "answer": {
+        "error": "вызов не из окна программы"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "refusal-sweep",
+    "add": {
+      "k": "log",
+      "file": "main.log",
+      "lines": ["[<pid>] вызов plugin:call отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>"]
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "raw-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": [],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "raw-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": [7],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "open",
+    "add": {
+      "k": "log",
+      "file": "main.log",
+      "lines": ["[<pid>] вызов plugin:call отклонён (чужая страница, window 5): data:text/html,<title>foreign</title>"]
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["history", "history:waits", [true]],
+      "answer": {
+        "error": "нет команды history:waits"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["history", "history:waits", [false]],
+      "answer": {
+        "error": "нет команды history:waits"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["history", "history:waits", [true]],
+      "answer": {
+        "error": "нет команды history:waits"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "ipc",
+      "win": "project:<p1>",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["history", "history:waits", [true]],
+      "answer": {
+        "error": "нет команды history:waits"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["markdown", "markdown:create", [7]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["markdown", "markdown:create", [null]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": [
+        "markdown",
+        "markdown:create",
+        [
+          {
+            "crooked": true
+          }
+        ]
+      ],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["markdown", "markdown:create", ["<x × 100000>"]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["markdown", "markdown:has", [7]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["markdown", "markdown:has", [null]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": [
+        "markdown",
+        "markdown:has",
+        [
+          {
+            "crooked": true
+          }
+        ]
+      ],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["markdown", "markdown:has", ["<x × 100000>"]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["markdown", "markdown:image", [7, null]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["markdown", "markdown:image", [null, null]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": [
+        "markdown",
+        "markdown:image",
+        [
+          {
+            "crooked": true
+          },
+          null
+        ]
+      ],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["markdown", "markdown:image", ["<x × 100000>", null]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["markdown", "markdown:list", []],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["markdown", "markdown:list", []],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["markdown", "markdown:list", []],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["markdown", "markdown:list", []],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["markdown", "markdown:pick", []],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["markdown", "markdown:pick", []],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["markdown", "markdown:pick", []],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["markdown", "markdown:pick", []],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["markdown", "markdown:read", [7]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["markdown", "markdown:read", [null]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": [
+        "markdown",
+        "markdown:read",
+        [
+          {
+            "crooked": true
+          }
+        ]
+      ],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["markdown", "markdown:read", ["<x × 100000>"]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["markdown", "markdown:resolve", [7]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["markdown", "markdown:resolve", [null]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": [
+        "markdown",
+        "markdown:resolve",
+        [
+          {
+            "crooked": true
+          }
+        ]
+      ],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["markdown", "markdown:resolve", ["<x × 100000>"]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["markdown", "markdown:save", [7, null, null, null]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["markdown", "markdown:save", [null, null, null, null]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": [
+        "markdown",
+        "markdown:save",
+        [
+          {
+            "crooked": true
+          },
+          null,
+          null,
+          null
+        ]
+      ],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["markdown", "markdown:save", ["<x × 100000>", null, null, null]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["markdown", "markdown:save-tabs", [7]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["markdown", "markdown:save-tabs", [null]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": [
+        "markdown",
+        "markdown:save-tabs",
+        [
+          {
+            "crooked": true
+          }
+        ]
+      ],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["markdown", "markdown:save-tabs", ["<x × 100000>"]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["markdown", "markdown:tabs", []],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["markdown", "markdown:tabs", []],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["markdown", "markdown:tabs", []],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["markdown", "markdown:tabs", []],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["markdown", "markdown:watch", [7, false]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["markdown", "markdown:watch", [null, false]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": [
+        "markdown",
+        "markdown:watch",
+        [
+          {
+            "crooked": true
+          },
+          false
+        ]
+      ],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-025",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "ipc",
+      "win": "projects",
+      "ch": "plugin:call",
+      "kind": "invoke",
+      "args": ["markdown", "markdown:watch", ["<x × 100000>", false]],
+      "answer": {
+        "error": "окно без проекта"
+      }
+    }
+  },
+  {
+    "id": "D-018",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "win": "project:<p1>",
+    "ch": "plugin:call",
+    "call": "markdown markdown:watch",
+    "answer": null
+  },
+  {
+    "id": "D-018",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "win": "project:<p1>",
+    "ch": "plugin:call",
+    "call": "markdown markdown:save-tabs",
+    "answer": null
+  },
+  {
+    "id": "D-018",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "raw-project",
+    "win": "project:<p1>",
+    "ch": "plugin:call",
+    "call": "markdown markdown:watch",
+    "answer": null
+  },
+  {
+    "id": "D-018",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "raw-project",
+    "win": "project:<p1>",
+    "ch": "plugin:call",
+    "call": "markdown markdown:save-tabs",
+    "answer": null
+  },
+  {
+    "id": "D-018",
+    "session": "plugins",
+    "launch": 0,
+    "step": "markdown-calls",
+    "win": "project:<p1>",
+    "ch": "plugin:call",
+    "call": "markdown markdown:watch",
+    "answer": null
+  },
+  {
+    "id": "D-018",
+    "session": "plugins",
+    "launch": 0,
+    "step": "markdown-calls",
+    "win": "project:<p1>",
+    "ch": "plugin:call",
+    "call": "markdown markdown:save-tabs",
+    "answer": null
+  },
+  {
+    "id": "D-018",
+    "session": "plugins",
+    "launch": 0,
+    "step": "markdown-off",
+    "win": "project:<p1>",
+    "ch": "plugin:call",
+    "call": "markdown markdown:watch",
+    "answer": null
+  },
+  {
+    "id": "D-018",
+    "session": "plugins",
+    "launch": 0,
+    "step": "markdown-off",
+    "win": "project:<p1>",
+    "ch": "plugin:call",
+    "call": "markdown markdown:save-tabs",
+    "answer": null
+  }
+]

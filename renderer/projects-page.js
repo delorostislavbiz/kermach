@@ -536,7 +536,7 @@
   async function loadWaits(fresh = false) {
     if (waitsBusy) { waitsAgain = true; return; }
     waitsBusy = true;
-    const r = await t.history.waits(fresh).catch(() => null);
+    const r = await t.plugin.call('history', 'history:waits', !!fresh).catch(() => null);
     waitsBusy = false;
     const next = r && r.counts && typeof r.counts === 'object' ? r.counts : {};
     if (JSON.stringify(next) !== JSON.stringify(waits)) { waits = next; if (applied && !dragId) render(); }
@@ -621,16 +621,16 @@
   });
   // The "Automations N" button (t252): the automations window; the number is the user's own automations, and green means there is a run that was not opened.
   // If the plugin is off in "Settings", there is no button, and the Scheduler tasks remain. The caption is set from code: markup that JS changes is not translated by data-i18n (t287).
-  $('autos').onclick = () => t.auto.open({});
-  // The "Dashboard" button (t1402): the window with a map of pinned projects (main\dashboard-window.js). With no bridge there is no button.
-  $('dash').hidden = !(t.dashboard && t.dashboard.open);
-  $('dash').onclick = () => t.dashboard.open();
+  $('autos').onclick = () => t.plugin.call('automations', 'auto:open', {});
+  // The "Dashboard" button (t1402): the window with a map of pinned projects (main\dashboard-window.js, a core part behind plugin:call). With no bridge there is no button.
+  $('dash').hidden = !(t.plugin && t.plugin.call);
+  $('dash').onclick = () => t.plugin.call('dashboard', 'dashboard:open');
   const autosText = () => {
     $('autosName').textContent = I18n.t('auto.name', 'Автоматизации');
     $('autos').title = I18n.t('auto.buttonTitle', 'Задания для агента по расписанию');
   };
   const autos = async () => {
-    const s = await t.auto.summary('');
+    const s = await t.plugin.call('automations', 'auto:summary', '');
     $('autos').hidden = !s || !!s.error || !!s.off;
     if (!s || s.error || s.off) return void fitSoon();
     $('autosN').textContent = String(s.n);
@@ -697,12 +697,12 @@
   // "Tasks · N": the number is as in the row of the project window, but across all projects. The main process reads the task files, so it runs at most once per 30 s and not in a minimised window.
   $('navTasks').onclick = async () => {
     showError('');
-    const r = await t.tasks.open();
+    const r = await t.plugin.call('tasks', 'tasks:open');
     if (r && r.error) showError(r.error);
   };
   const tasks = async () => {
-    if (!t.tasks) return;
-    const s = await t.tasks.summary().catch(() => null);
+    if (!t.plugin) return;
+    const s = await t.plugin.call('tasks', 'tasks:summary').catch(() => null);
     $('navTasks').hidden = !!(s && s.off);
     if (s && !s.off && !s.error) $('navTasksN').textContent = s.n ? ' · ' + s.n : '';
     fitSoon();
@@ -745,7 +745,7 @@
   wideMq.addEventListener('change', onWide);
   window.addEventListener('resize', onWide);
   I18n.onChange(() => setTimeout(headText, 0));
-  t.auto.onChanged(autos);
+  t.plugin.on('automations', 'changed', () => autos());
   t.settings.onChanged(autos);
   I18n.onChange(autosText);
   $('add').onclick = async () => {
@@ -1346,7 +1346,7 @@
     gEnd();
   }, true);
   t.projects.onChanged(() => { refreshSoon(); waitsSoon(true); });
-  t.history.onChanged(() => waitsSoon());
+  t.plugin.on('history', 'changed', () => waitsSoon());
   t.settings.onChanged(() => waitsSoon());
   // The language changed (t184): the labels drawn by JS are drawn again.
   I18n.onChange(() => render());

@@ -614,15 +614,6 @@ function register(c) {
     else if (what === 'max') win.isMaximized() ? win.unmaximize() : win.maximize();
     else if (what === 'close') win.close();
   });
-  // The header of the "Projects" window (t2153): the count and the window. The app page calls it, not the "Tasks" window, so the check is sender.allowed.
-  ipcMain.handle('tasks:summary', (e) => {
-    if (!sender.allowed(e, 'tasks:summary')) return sender.refused();
-    return settings.pluginOn('tasks', true) ? summary('') : { off: true };
-  });
-  ipcMain.handle('tasks:open', (e) => {
-    if (!sender.allowed(e, 'tasks:open')) return sender.refused();
-    return open('');
-  });
   /** @param {string} ch @param {(...a: any[]) => any} fn */
   const handle = (ch, fn) => ipcMain.handle(ch, async (e, ...a) => {
     if (!fromWindow(e, ch)) return { error: 'вызов не из окна «Дела»' };
@@ -728,4 +719,16 @@ function register(c) {
   handle('tasks:import', (p, text, parent) => ({ ids: store.importCsv(known(p), String(text || ''), { parent: parent ? String(parent) : undefined }) }));
 }
 
-module.exports = { register, open, summary, quick, quickMany, INBOX: inboxDir };
+/**
+ * The header of the "Projects" window (t2153): the count and the window, for all projects. A core part behind plugin:call (docs/main-design.md §8.3),
+ * which main registers after register (main\projects-window.js): plugin.call('tasks', 'tasks:summary') and plugin.call('tasks', 'tasks:open').
+ * The app page calls it, not the "Tasks" window, so the bridge checks the sender as sender.allowed does, by the old channel name.
+ * The plugin's bridge part (main.js) keeps its own summary and open for one project.
+ */
+const core = {
+  cmds: ['tasks:summary', 'tasks:open'],
+  /** @param {string} cmd */
+  handle: (cmd) => (cmd === 'tasks:summary' ? (settings.pluginOn('tasks', true) ? summary('') : { off: true }) : open('')),
+};
+
+module.exports = { register, core, open, summary, quick, quickMany, INBOX: inboxDir };

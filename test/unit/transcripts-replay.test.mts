@@ -1,0 +1,166 @@
+// The replay runner of the transcripts (docs/main-design.md §7.6): the rename map of S5 and the divergences, the added
+// records of D-025 among them. A renamed call is compared exactly, and a record the app adds is green only when an
+// entry names it.
+import { describe, expect, it } from 'vite-plus/test';
+import { createRequire } from 'node:module';
+
+const req = createRequire(import.meta.url);
+const { adjusted, firstDifference } = req('../transcripts/replay.cjs');
+const { meaning } = req('../transcripts/meaning.cjs');
+
+const launch = (index: number) => ({ k: 'launch', index, code: 0 });
+const step = (name: string) => ({ k: 'step', name });
+const ipc = (win: string, ch: string, args: unknown[], answer: unknown, kind = 'invoke') => ({
+  k: 'ipc',
+  win,
+  ch,
+  kind,
+  args,
+  answer,
+});
+const grants = (args: unknown[]) => ipc('projects', 'credits:grants', args, { grants: [] });
+const called = (args: unknown[]) => ipc('projects', 'plugin:call', ['credits', 'credits:grants', args], { grants: [] });
+const MOVED = [
+  { about: 'a note, not a rename' },
+  { from: 'credits:grants', kind: 'invoke', to: 'plugin:call', args: ['credits', 'credits:grants', '$args'] },
+  {
+    from: 'markdown:watch',
+    kind: 'send',
+    to: 'plugin:call',
+    toKind: 'invoke',
+    args: ['markdown', 'markdown:watch', '$args'],
+  },
+];
+const added = ipc('projects', 'plugin:call', [7, null, []], { error: 'окно без проекта' });
+const ADD = [{ id: 'D-025', session: 's', launch: 0, step: 'b', add: added }];
+const diff = (base: unknown[], now: unknown[], moved: unknown[] = MOVED, divs: unknown[] = []) =>
+  firstDifference('s', meaning(adjusted('s', base, moved, divs)), meaning(now));
+
+describe('replay: the rename map', () => {
+  it('an old channel is compared as its plugin:call, with its own arguments', () => {
+    const base = [launch(0), step('a'), grants(['list', null])];
+    expect(adjusted('s', base, MOVED, [])[2]).toEqual(called(['list', null]));
+    expect(diff(base, [launch(0), step('a'), called(['list', null])])).toBeNull();
+  });
+  it('other arguments or another answer stay red', () => {
+    const base = [launch(0), step('a'), grants(['list', null])];
+    expect(diff(base, [launch(0), step('a'), called(['list'])])).not.toBeNull();
+    expect(diff(base, [launch(0), step('a'), { ...called(['list', null]), answer: { grants: [1] } }])).not.toBeNull();
+    // Without its rename the old channel is red against the new call.
+    expect(diff(base, [launch(0), step('a'), called(['list', null])], [])).not.toBeNull();
+  });
+  it('a send that became an invoke (D-018) takes the new kind', () => {
+    const r = adjusted(
+      's',
+      [launch(0), step('a'), ipc('project:<p1>', 'markdown:watch', ['a.md', true], undefined, 'send')],
+      MOVED,
+      [],
+    )[2];
+    expect(r).toMatchObject({
+      ch: 'plugin:call',
+      kind: 'invoke',
+      args: ['markdown', 'markdown:watch', ['a.md', true]],
+    });
+  });
+});
+
+describe('replay: an entry limited to some windows', () => {
+  const moved = [
+    {
+      from: 'auto:changed',
+      kind: 'event',
+      win: '^(projects|project:.+)$',
+      to: 'plugin:event',
+      payload: { id: 'automations', event: 'changed', payload: '$payload' },
+    },
+  ];
+  const ev = (win: string) => ({ k: 'event', win, ch: 'auto:changed' });
+  it("renames the event of the shared pages and keeps the plugin window's own", () => {
+    const r = adjusted(
+      's',
+      [launch(0), step('a'), ev('projects'), ev('project:<p1>'), ev('plugin:automations')],
+      moved,
+      [],
+    );
+    expect(r.slice(2).map((x: any) => [x.win, x.ch])).toEqual([
+      ['projects', 'plugin:event'],
+      ['project:<p1>', 'plugin:event'],
+      ['plugin:automations', 'auto:changed'],
+    ]);
+    expect(r[2].payload).toEqual({ id: 'automations', event: 'changed' });
+  });
+});
+
+describe('replay: a new answer of one command (D-018)', () => {
+  const watch = (answer?: unknown) => ({
+    ...ipc('project:<p1>', 'plugin:call', ['markdown', 'markdown:watch', ['a.md', true]], answer),
+    ...(answer === undefined ? { answer: undefined } : {}),
+  });
+  const base = [
+    launch(0),
+    step('a'),
+    ipc('project:<p1>', 'markdown:watch', ['a.md', true], undefined, 'send'),
+    called([]),
+  ];
+  const divs = [
+    {
+      id: 'D-018',
+      session: 's',
+      launch: 0,
+      step: 'a',
+      ch: 'plugin:call',
+      call: 'markdown markdown:watch',
+      answer: null,
+    },
+  ];
+  it('sets the answer of that command only, in that launch', () => {
+    const r = adjusted('s', base, MOVED, divs);
+    expect(r[2]).toMatchObject({ kind: 'invoke', answer: null });
+    expect(r[3]).toEqual(called([]));
+    expect(adjusted('s', base, MOVED, [{ ...divs[0], launch: 1 }])[2].answer).toBeUndefined();
+  });
+  it('is red without the entry, green with it', () => {
+    const now = [launch(0), step('a'), watch(null), called([])];
+    expect(diff(base, now)).not.toBeNull();
+    expect(diff(base, now, MOVED, divs)).toBeNull();
+  });
+});
+
+describe('replay: added records (D-025)', () => {
+  const base = [launch(0), step('a'), grants([]), step('b'), grants([7]), launch(1), step('b')];
+  const now = (extra: unknown[], at: 'b0' | 'b1' = 'b0') => [
+    launch(0),
+    step('a'),
+    called([]),
+    step('b'),
+    called([7]),
+    ...(at === 'b0' ? extra : []),
+    launch(1),
+    step('b'),
+    ...(at === 'b1' ? extra : []),
+  ];
+  it('a record the app adds is red without an entry', () => {
+    expect(diff(base, now([added]))).not.toBeNull();
+  });
+  it('the entry puts it at the end of its step of its launch, and then it is green', () => {
+    const r = adjusted('s', base, MOVED, ADD);
+    expect(r[5]).toEqual(added);
+    expect(diff(base, now([added]), MOVED, ADD)).toBeNull();
+  });
+  it('the same record in another launch or another answer is red', () => {
+    expect(diff(base, now([added], 'b1'), MOVED, ADD)).not.toBeNull();
+    expect(diff(base, now([{ ...added, answer: { error: 'x' } }]), MOVED, ADD)).not.toBeNull();
+  });
+  it('an entry whose record the app does not make is red', () => {
+    expect(diff(base, now([]), MOVED, ADD)).not.toBeNull();
+  });
+  it('an added journal line is compared with the lines of its step', () => {
+    const line = (l: string) => ({ k: 'log', file: 'main.log', lines: [l] });
+    const divs = [{ id: 'D-025', session: 's', launch: 0, step: 'b', add: line('[<pid>] вызов plugin:call отклонён') }];
+    expect(diff(base, now([line('[<pid>] вызов plugin:call отклонён')]), MOVED, divs)).toBeNull();
+    expect(diff(base, now([line('[<pid>] вызов plugin:call отклонён')]))).not.toBeNull();
+  });
+  it('an entry without an id, a session or a step is refused', () => {
+    expect(() => adjusted('s', base, MOVED, [{ session: 's', step: 'b', add: added }])).toThrow(/divergences.json/);
+  });
+});

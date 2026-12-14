@@ -3,7 +3,10 @@
 // The window gets a file only from this module (resolve, pick, create, tabs) and afterwards reads and writes only such files:
 // each window has its own set of "allowed" paths. The extensions are .md and .markdown, and .txt too for a tab (t326). While the plugin is off (it is on by default,
 // plugin.json, t348), calls answer { ok: false, error: <the Russian word for "off"> }; the exceptions are writing an empty tab list and saving an already open document on turning off.
-const { ipcMain, dialog, BrowserWindow } = require('electron');
+// The calls are a core part behind plugin:call (docs/main-design.md §8.3; core below, which main registers after register in main\project-window.js):
+// plugin.call('markdown', 'markdown:read', file) and so on; the bridge checks the sender by the old channel name. watch and save-tabs were sends: they are
+// invokes now whose answer the page does not wait for (D-018). The event of a watched file is plugin:event { id: 'markdown', event: 'changed', payload: file }.
+const { dialog, BrowserWindow } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const sender = require('../../dist/main/sender');
@@ -28,6 +31,12 @@ const OFF = { ok: false, error: 'плагин «Markdown» выключен' };
 
 /** @type {Ctx | null} */
 let ctx = null;
+/**
+ * The commands of the core part, by the old channel name: fn gets an event-like { sender } (the caller's page) and the arguments, as the handlers did.
+ * raw is a former send (watch, save-tabs): no off answer and no catch, as before; what it returns is the answer of the invoke.
+ * @type {Map<string, { fn: (e: { sender: Electron.WebContents }, ...a: any[]) => any, offOk: boolean, raw: boolean }>}
+ */
+const cmds = new Map();
 /** @type {(wc: Electron.WebContents) => Proj | null} */
 let projectOf = () => null;
 /** Allowed documents per window: webContents.id maps to a set of paths. @type {Map<number, Set<string>>} */
@@ -209,13 +218,11 @@ function register(c, projOf) {
   if (ctx) return;
   ctx = c;
   projectOf = projOf;
-  /** The wrapper: a check of the frame and the switch, then the work. offOk means it works even with the plugin off (only writing an already open document: the "Save?" question on turning off comes after the setting changes).
-   * @param {string} ch @param {(e: Electron.IpcMainInvokeEvent, ...a: any[]) => any} fn @param {boolean} [offOk] */
-  const handle = (ch, fn, offOk) => ipcMain.handle(ch, async (e, ...a) => {
-    if (!sender.allowed(e, ch)) return sender.refused();
-    if (!on() && !offOk) return OFF;
-    try { return await fn(e, ...a); } catch (err) { return { ok: false, error: msg(err) }; }
-  });
+  /** A command: the bridge checks the frame (by the name ch), core.handle the switch, then the work. offOk means it works even with the plugin off (only writing an already open document: the "Save?" question on turning off comes after the setting changes).
+   * @param {string} ch @param {(e: { sender: Electron.WebContents }, ...a: any[]) => any} fn @param {boolean} [offOk] */
+  const handle = (ch, fn, offOk) => { cmds.set(ch, { fn, offOk: !!offOk, raw: false }); };
+  /** A former send: the check of the frame is the bridge's, the rest is the handler's own. @param {string} ch @param {(e: { sender: Electron.WebContents }, ...a: any[]) => any} fn */
+  const raw = (ch, fn) => { cmds.set(ch, { fn, offOk: true, raw: true }); };
 
   handle('markdown:resolve', (e, target) => resolveTarget(e.sender, target));
 
@@ -252,8 +259,8 @@ function register(c, projOf) {
     return { ok: true, mtimeMs: st.mtimeMs, size: st.size };
   }, true);
 
-  ipcMain.on('markdown:watch', (e, file, onOff) => {
-    if (!sender.allowed(e, 'markdown:watch') || !on() || !isAllowed(e.sender, file)) return;
+  raw('markdown:watch', (e, file, onOff) => {
+    if (!on() || !isAllowed(e.sender, file)) return;
     const key = `${e.sender.id}|${path.resolve(file)}`;
     unwatch(key);
     if (!onOff) return;
@@ -262,7 +269,7 @@ function register(c, projOf) {
     /** @type {(cur: fs.Stats, prev: fs.Stats) => void} */
     const fn = (cur, prev) => {
       if (cur.mtimeMs === prev.mtimeMs && cur.size === prev.size) return;
-      if (!wc.isDestroyed()) wc.send('markdown:changed', file);
+      if (!wc.isDestroyed()) wc.send('plugin:event', { id: 'markdown', event: 'changed', payload: file });
     };
     watching.set(key, fn);
     fs.watchFile(path.resolve(file), { interval: 500, persistent: false }, fn);
@@ -336,8 +343,7 @@ function register(c, projOf) {
     return { ok: true, tabs: out };
   });
 
-  ipcMain.on('markdown:save-tabs', (e, list) => {
-    if (!sender.allowed(e, 'markdown:save-tabs')) return;
+  raw('markdown:save-tabs', (e, list) => {
     const p = projectOf(e.sender);
     if (!p || !Array.isArray(list) || list.length > 100) return;
     // A turned-off plugin writes only an empty list: tabs closed on turning off do not come back.
@@ -353,4 +359,20 @@ function register(c, projOf) {
   });
 }
 
-module.exports = { register };
+/** The core part (docs/main-design.md §8.3): main registers it after register. */
+const core = {
+  cmds: ['markdown:resolve', 'markdown:has', 'markdown:read', 'markdown:save', 'markdown:watch', 'markdown:list', 'markdown:create', 'markdown:pick', 'markdown:image', 'markdown:tabs', 'markdown:save-tabs'],
+  /** @param {string} cmd @param {any[]} args @param {{ webContents: Electron.WebContents }} from */
+  handle: (cmd, args, from) => {
+    const c = cmds.get(cmd);
+    if (!c) return { ok: false, error: `нет команды ${cmd}` };
+    const e = { sender: from.webContents };
+    if (c.raw) return c.fn(e, ...args);
+    return (async () => {
+      if (!on() && !c.offOk) return OFF;
+      try { return await c.fn(e, ...args); } catch (err) { return { ok: false, error: msg(err) }; }
+    })();
+  },
+};
+
+module.exports = { register, core };

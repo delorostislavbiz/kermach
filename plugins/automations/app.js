@@ -2,7 +2,7 @@
 // Automations (t252): the main part is the automations window (one per program), the auto:* channels, the Scheduler tasks, and watching the runs.
 // The core is registered from "Projects" (main\projects-window.js), like the browser's registerSwitch: the project window and "Projects" ask for the summary,
 // and the window opens from both. The design is in spikes\t252-auto\DESIGN.md items 1, 3, 7.
-// The channels for the program windows (auto:summary, auto:open) are checked by sender.allowed. The automations window sits next to the plugin, not in renderer\,
+// The calls of the program windows (auto:summary, auto:open) are the core part behind plugin:call (core below); the bridge checks them as sender.allowed. The automations window sits next to the plugin, not in renderer\,
 // so its calls are checked by its own windowOf function, like editorOf for the snapshot edit window (the decisions log, t201).
 const { app, BrowserWindow, ipcMain, shell, webContents } = require('electron');
 const fs = require('fs');
@@ -293,12 +293,21 @@ function summary(project) {
 }
 
 let tick = /** @type {NodeJS.Timeout | null} */ (null);
-/** Sends an event to all program windows: "Projects", the project windows, the automations window. At most once per 300 ms. */
+/** The bridge's test for a page of the shared preload (main\plugin-bridge.js sharedPage), given when main registers the core part (core.attach). */
+let sharedPage = (/** @type {Electron.WebContents} */ _wc) => false;
+/**
+ * Sends an event to all program windows: "Projects", the project windows, the automations window. At most once per 300 ms.
+ * The pages of the shared preload get it as plugin:event { id: 'automations', event: 'changed' } (docs/main-design.md §8.3), the other windows as auto:changed.
+ */
 function changed() {
   if (tick) return;
   tick = setTimeout(() => {
     tick = null;
-    for (const w of webContents.getAllWebContents()) if (!w.isDestroyed() && w.getType() === 'window') w.send('auto:changed');
+    for (const w of webContents.getAllWebContents()) {
+      if (w.isDestroyed() || w.getType() !== 'window') continue;
+      if (sharedPage(w)) w.send('plugin:event', { id: 'automations', event: 'changed' });
+      else w.send('auto:changed');
+    }
   }, 300);
 }
 
@@ -624,16 +633,6 @@ function register(c) {
   // Automation batches in flight (t2137): the polling task may have vanished or point to an old program, so write it again.
   inQueue(() => require('./run').ensureBatchTask(c.dataDir, log, command(), run)).catch((e) => log(`задача опроса пачек: ${e instanceof Error ? e.message : e}`));
   setInterval(() => { catchUpNow().catch((e) => log(`догон: ${e instanceof Error ? e.message : e}`)); }, CATCH_MS).unref();
-  ipcMain.handle('auto:summary', (e, project) => {
-    if (!sender.allowed(e, 'auto:summary')) return sender.refused();
-    // If the plugin is switched off in "Settings" there is no button in "Projects"; the Scheduler tasks stay.
-    return settings.pluginOn('automations', true) ? summary(String(project || '')) : { off: true };
-  });
-  ipcMain.handle('auto:open', (e, o) => {
-    if (!sender.allowed(e, 'auto:open')) return sender.refused();
-    open(String((o && o.project) || ''));
-    return { ok: true };
-  });
 
   // The automations window: the language, the theme and the title buttons use their own channels; the shared settings:* and win:* channels do not let it through.
   ipcMain.on('auto:look', (e) => { e.returnValue = fromWindow(e, 'auto:look') ? settings.look() : null; });
@@ -1088,4 +1087,22 @@ function register(c) {
  */
 function stop() { if (ex) ex.stop(); require('./events').stop(); }
 
-module.exports = { register, open, summary, command, stop };
+/**
+ * The count and the window for "Projects" and the project window's row (side.js): a core part behind plugin:call (docs/main-design.md §8.3), which main
+ * registers after register (main\project-window.js, main\projects-window.js): plugin.call('automations', 'auto:summary', project) and
+ * plugin.call('automations', 'auto:open', { project }). The bridge checks the sender by the old channel name, as sender.allowed did here.
+ */
+const core = {
+  cmds: ['auto:summary', 'auto:open'],
+  /** @param {string} cmd @param {any[]} args */
+  handle: (cmd, [x]) => {
+    // If the plugin is switched off in "Settings" there is no button in "Projects"; the Scheduler tasks stay.
+    if (cmd === 'auto:summary') return settings.pluginOn('automations', true) ? summary(String(x || '')) : { off: true };
+    open(String((x && x.project) || ''));
+    return { ok: true };
+  },
+  /** @param {{ sharedPage: (wc: Electron.WebContents) => boolean }} host */
+  attach: (host) => { sharedPage = host.sharedPage; },
+};
+
+module.exports = { register, core, open, summary, command, stop };
