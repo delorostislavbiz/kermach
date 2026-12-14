@@ -83,4 +83,24 @@ describe('contract: the main-owned channels', () => {
     expect(checkCalls([{ ...crooked, answer: { error: 'x' } }]).tally.crookedPayloads).toBe(1);
     expect(checkCalls([{ ...crooked, answer: { error: 7 } }]).failures).toHaveLength(1);
   });
+
+  // The daemon's check of the Codex hook (contract/ipc/terminals.ts CodexHookCheck): the shapes both daemons make.
+  it('codexHook:status and :recheck answer the daemon check, null or { error }, and nothing else', () => {
+    const fits = (tag: string, v: unknown) => Exit.isSuccess(decode((byTag.get(tag) as Operation).success, v));
+    const off = { args: [], state: 'off', version: '', why: 'у демона нет хука Codex', at: 1765000000000 };
+    const ok = { args: ['-c', 'hooks.SessionStart=[]'], state: 'ok', version: '0.98.0', why: '', at: 1765000000000 };
+    for (const tag of ['codexHook:status', 'codexHook:recheck']) {
+      expect(
+        [off, ok, { ...ok, state: 'fixed', why: 'было хуков 0 из 4' }, null, { error: 'нет связи с демоном' }].map(
+          (v) => fits(tag, v),
+        ),
+      ).toEqual([true, true, true, true, true]);
+      expect([{ ...ok, state: 'maybe' }, { ...ok, extra: 1 }, { state: 'ok' }, 'ok'].map((v) => fits(tag, v))).toEqual([
+        false,
+        false,
+        false,
+        false,
+      ]);
+    }
+  });
 });
