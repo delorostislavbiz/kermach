@@ -7,7 +7,7 @@
 # The filter is root-level `*.md`, not `**/*.md`: plugins/roadmap/*.md and plugins/credits/agent.md are prompts the app loads.
 # Run by hand from the Actions tab (workflow_dispatch) when a docs-only change should be checked anyway.
 #
-# Wall time (plan-migration-04 S0): the work runs in parallel jobs (`static`, `scenarios`, `ported`). `checks` and `golden`
+# Wall time (plan-migration-04 S0): the work runs in parallel jobs (`static`, `updater`, `scenarios`, `ported`). `checks` and `golden`
 # are small jobs that wait for their parts, so the required checks keep their names. A gate passes only when each part
 # succeeded, or was skipped for the reason it may be skipped (documents only; no daemon-side file); a part skipped because
 # the run was cancelled fails it. The daemon's own suites — the golden scenarios on Electron-as-Node and on the frozen
@@ -326,13 +326,35 @@ jobs:
         if: always()
         run: node scripts/leftover-guard.cjs after "${{ runner.temp }}/processes-before.json"
 
+  # The updater end to end (docs/answers-04-s11.md §2): the whole app from the build, hidden, driven through check, download
+  # (with the sha256 of the release list) and the launch of a stand-in installer against a local fake of the GitHub list
+  # (test/smoke/run-updater.mts). A separate job: inside `static` it would add its two minutes to the longest job.
+  updater:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+
+      - name: Build dist/ (the daemon bundle and main)
+        run: pnpm run build:daemon
+
+      - name: Updater end to end
+        run: pnpm run test:updater
+
+      - name: No process of the tests is left alive
+        if: always()
+        run: node scripts/leftover-guard.cjs after "${{ runner.temp }}/processes-before.json"
+
   # The required checks. A part passes when it succeeded, or when it was skipped for its own reason: `static`,
-  # `transcripts` and `ported` only for a documents-only pull request, `scenarios` only for a pull request without a
+  # `updater`, `transcripts` and `ported` only for a documents-only pull request, `scenarios` only for a pull request without a
   # daemon-side file. Anything else (failed, cancelled, skipped because the run was cancelled) fails the gate.
   # `scenarios` and `transcripts` are matrices: their result is `success` only when every leg succeeded, and `skipped`
   # only when the job's own `if:` skipped all of it (the `if:` is read before the matrix is expanded).
   checks:
-    needs: [changes, static, scenarios, transcripts]
+    needs: [changes, static, updater, scenarios, transcripts]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -344,15 +366,17 @@ jobs:
           CODE: ${{ needs.changes.outputs.code }}
           DAEMON: ${{ needs.changes.outputs.daemon }}
           STATIC: ${{ needs.static.result }}
+          UPDATER: ${{ needs.updater.result }}
           SCENARIOS: ${{ needs.scenarios.result }}
           TRANSCRIPTS: ${{ needs.transcripts.result }}
         run: |
-          echo "changes: $CHANGES (code=$CODE daemon=$DAEMON); static: $STATIC; scenarios: $SCENARIOS; transcripts: $TRANSCRIPTS"
+          echo "changes: $CHANGES (code=$CODE daemon=$DAEMON); static: $STATIC; updater: $UPDATER; scenarios: $SCENARIOS; transcripts: $TRANSCRIPTS"
           docs_only=false; no_daemon=false
           if [ "$CHANGES" = success ] && [ "$CODE" = false ]; then docs_only=true; fi
           if [ "$CHANGES" = success ] && [ "$DAEMON" != true ]; then no_daemon=true; fi
           ok() { [ "$1" = success ] || { [ "$1" = skipped ] && [ "$2" = true ]; }; }
           ok "$STATIC" "$docs_only" || { echo "static: $STATIC"; exit 1; }
+          ok "$UPDATER" "$docs_only" || { echo "updater: $UPDATER"; exit 1; }
           ok "$SCENARIOS" "$no_daemon" || { echo "scenarios: $SCENARIOS"; exit 1; }
           ok "$TRANSCRIPTS" "$docs_only" || { echo "transcripts: $TRANSCRIPTS"; exit 1; }
 
