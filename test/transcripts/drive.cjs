@@ -4,7 +4,7 @@
 // and never the clipboard (`webContents.paste` would read the real one).
 'use strict';
 
-/** @param {{ BrowserWindow: any, winName: (wc: any) => string, output: Map<string, string>, dialogAnswers: any[], settle: Function, sleep: (ms: number) => Promise<void>, diag: (m: string) => void }} o */
+/** @param {{ BrowserWindow: any, winName: (wc: any) => string, output: Map<string, string>, dialogAnswers: any[], settle: Function, sleep: (ms: number) => Promise<void>, diag: (m: string) => void, nextRecord: (pred: (r: any) => boolean) => Promise<any>, inFlight: (win: string, ch: string) => number }} o */
 function helpers(o) {
   const { BrowserWindow, winName, output, sleep } = o;
   const all = () => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed());
@@ -126,6 +126,25 @@ function helpers(o) {
       waitFor(() => (output.get(sid) || '').split(marker).length - 1 >= count, ms, `${count} × ${marker} in ${sid}`),
     /** The answer of the next dialog main opens (§7.2 "dialog.* answer from the session's script"). */
     answerDialog: (a) => o.dialogAnswers.push(a),
+    /**
+     * Until no invoke of channel `ch` from window `win` waits for its answer in main: what a page asked has been
+     * answered. Waits on the calls, not on the clock.
+     */
+    callsDone: (win, ch, ms = 10000) =>
+      waitFor(() => o.inFlight(win, ch) === 0, ms, `the calls of ${ch} from ${win} answered`),
+    /**
+     * The first record written from now on that `pred` accepts (a raw record of record.cjs: `{ k: 'daemon', conn,
+     * dir, msg }`, `{ k: 'ipc', win, ch, … }`), at most `ms`.
+     */
+    nextRecord: (pred, ms, what) => {
+      let t;
+      return Promise.race([
+        o.nextRecord(pred),
+        new Promise((_, reject) => {
+          t = setTimeout(() => reject(new Error(`waited ${ms} ms for ${what}`)), ms);
+        }),
+      ]).finally(() => clearTimeout(t));
+    },
   };
   return h;
 }
