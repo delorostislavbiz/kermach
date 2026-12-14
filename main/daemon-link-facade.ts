@@ -46,13 +46,22 @@ export function makeLink(o: {
   readonly name: string;
   readonly runtime?: MainRuntime;
   readonly layer: Layer.Layer<DaemonWire | DaemonStarter>;
+  /** The escalation of a start fiber that died (main/daemon-link-core.ts); the domain tests record it. */
+  readonly fatal?: (error: unknown) => void;
+  /** The test-only defect of the start fiber (main/main-clock.ts testDefect). */
+  readonly defectAtStart?: boolean;
 }): Link {
   const mr = o.runtime ?? makeMainRuntime({ log: o.log, dataDir: '' });
   const rt = mr.runtime;
   const link = rt.runSync(
     Effect.gen(function* () {
       const { scope } = yield* AppScope;
-      return yield* makeDaemonLink({ name: o.name, fork: (effect) => rt.runFork(effect) }).pipe(
+      return yield* makeDaemonLink({
+        name: o.name,
+        fork: (effect) => rt.runFork(effect),
+        ...(o.fatal ? { fatal: o.fatal } : {}),
+        ...(o.defectAtStart ? { defectAtStart: true } : {}),
+      }).pipe(
         Effect.provideService(Scope.Scope, scope),
         Effect.provideService(LinkLog, { log: o.log }),
         Effect.provide(o.layer),
@@ -64,6 +73,9 @@ export function makeLink(o: {
   const settle = <A>(exit: Exit.Exit<A, LinkError>): A => {
     if (Exit.isSuccess(exit)) return exit.value;
     for (const r of exit.cause.reasons) if (r._tag === 'Fail') throw toError(r.error);
+    // A defect of the attempt (a throw inside it): the promise rejects with that error, as 1.1.1's ensure did. The
+    // runtime's own «ManagedRuntime disposed» is no Error: the program is exiting, as an interruption.
+    for (const r of exit.cause.reasons) if (r._tag === 'Die' && r.defect instanceof Error) throw r.defect;
     // Interrupted: the runtime closes, the program is exiting.
     throw toError(new Stopped());
   };

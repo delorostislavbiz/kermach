@@ -75,7 +75,8 @@ kermachPlugin((host) => {
 });
 ```
 
-`terminalusPlugin(setup)` is the old name of the same function and still works.
+`terminalusPlugin(setup)` is the old name of the same function: deprecated, works in v1. It stays as long as v1 does and
+may go only with `apiVersion` 2. New plugins call `kermachPlugin`.
 
 ### The host (`UserHost`)
 
@@ -92,9 +93,10 @@ kermachPlugin((host) => {
 ### The Worker messages
 
 The host is built on messages between the window and the Worker. A plugin does not need them; they are listed in
-`contract/plugin.ts` as `WorkerToPlugin` (window → Worker: `load`, `start`, `stop`, `terms`, `reply`, `event`, `click`)
-and `PluginToWorker` (Worker → window: `ready`, `started`, `failed`, `log`, `call`, `on`, `show`). The window checks
-every message, and ignores a message the plugin sends to itself.
+`contract/plugin.ts` as `WindowToWorker` (window → Worker: `load`, `start`, `stop`, `terms`, `reply`, `event`, `click`)
+and `WorkerToWindow` (Worker → window: `ready`, `started`, `failed`, `log`, `call`, `on`, `show`). The window checks
+every message, and ignores a message the plugin sends to itself. Their first names, `WorkerToPlugin` and
+`PluginToWorker`, are deprecated aliases of the same types.
 
 ## The main part
 

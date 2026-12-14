@@ -81,4 +81,23 @@ function branched(): boolean {
   return false;
 }
 
-if (!branched()) require('./app');
+if (!branched()) {
+  try {
+    require('./app');
+  } catch (e) {
+    // A throw while the app's modules load (a missing function of dist/effect-main.cjs at a module's top): the app has
+    // no journal yet, so the line is written here, as the stale-build line above. The throw goes on to Electron's
+    // uncaught handler (its error box), as a throw at this point did in 1.1.1.
+    try {
+      const logs = path.join(require('../daemon/protocol').DATA_DIR, 'logs');
+      fs.mkdirSync(logs, { recursive: true });
+      fs.appendFileSync(
+        path.join(logs, 'main.log'),
+        `${new Date().toISOString()} [${process.pid}] запуск не удался: ${String((e as { stack?: unknown } | null)?.stack || e)}\n`,
+      );
+    } catch {
+      // no journal: the error box still says it
+    }
+    throw e;
+  }
+}

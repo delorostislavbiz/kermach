@@ -298,8 +298,11 @@ a client line / a hook / pty output / a pty exit / a timer / the number of a pro
 - **Layers.** `DaemonLive` and the test layers give the same services: in the domain tests a fake pty, the real
   headless screen, an in-memory store and the test clock, under the same scheduler as the shipped daemon.
 
-**What it shares with the app.** From `daemon/` the Effect daemon imports `protocol.js`, `platform.js`,
-`channel-arg.js`, `own-root.js` and `secrets.js`, and names `claude-statusline.js` and `codex-hook.js` as the scripts the agents run.
+**What it shares with the app.** The Effect daemon imports the hand-written `daemon/protocol.js` and the TypeScript
+sources of the shared helpers, `daemon/src/platform.ts`, `channel-arg.ts`, `own-root.ts` and `secrets.ts`; the app
+requires the same helpers built one file each into `daemon/<name>.js` (`build/pack-scripts.mjs`). It names
+`claude-statusline.js` and `codex-hook.js` in `daemon/` as the scripts the agents run; both are built from
+`daemon/src/*.ts` too.
 The wire — the pipe protocol, the hook bodies, `sessions.json`, the files of the data folder — is the one of
 section 4 and section 8, unchanged; `test/golden/scenarios/cross-version.test.mts` runs both daemons on one data
 folder.
