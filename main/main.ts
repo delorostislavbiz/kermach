@@ -46,8 +46,12 @@ function branched(): boolean {
   const { DATA_DIR } = protocolOfApp;
   // A working tree runs dist/main/, the build of main/ (docs/main-design.md §3.6). A build older than the sources would run
   // old code without a word, so the app says why in main.log and on stderr and quits; the branches below run the same
-  // code, so the check comes before them. The installed app has no main/ folder: there this is one existsSync.
-  const staleMain = (require('./paths') as typeof import('./paths.js')).staleBuild();
+  // code, so the check comes before them. The check is build/stale-build.cjs, plain JavaScript, because its other
+  // loaders require it before any build. The installed app has neither main/ nor build/: there this is one existsSync.
+  const { APP_ROOT, appPath } = require('./paths') as typeof import('./paths.ts');
+  const staleMain = fs.existsSync(appPath('main'))
+    ? (require(appPath('build', 'stale-build.cjs')) as typeof import('../build/stale-build.cjs')).staleBuild(APP_ROOT)
+    : '';
   if (staleMain) {
     try {
       fs.mkdirSync(path.join(DATA_DIR, 'logs'), { recursive: true });

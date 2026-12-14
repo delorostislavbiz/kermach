@@ -33,7 +33,7 @@ export function copyAppCode(root: string, app: string): void {
   if (!fs.existsSync(next)) throw new Error('dist/daemon-next.cjs is missing: run "pnpm run build:daemon" first');
   // Main is its build, without source maps: a development build (`pnpm run build:dev`) has them beside dist/main/, and the
   // app never takes them (docs/main-design.md §3.7; the release keeps them as a workflow artifact).
-  const stale: string = require(path.join(root, 'main', 'paths.js')).staleBuild(root);
+  const stale: string = require(path.join(root, 'build', 'stale-build.cjs')).staleBuild(root);
   if (stale) throw new Error(stale);
   fs.mkdirSync(path.join(app, 'dist'), { recursive: true });
   fs.copyFileSync(next, path.join(app, 'dist', 'daemon-next.cjs'));

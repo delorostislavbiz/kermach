@@ -7,7 +7,7 @@
 import { BrowserWindow } from 'electron';
 import fs from 'fs';
 import path from 'path';
-import { TARGETS } from './paths.js';
+import { TARGETS } from './paths.ts';
 import { allowed } from './sender.ts';
 
 let ctx: { dataDir: string; log: (m: string) => void } | null = null;

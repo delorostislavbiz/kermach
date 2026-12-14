@@ -198,7 +198,7 @@ try {
   check('default Electron app is not shipped', !fs.existsSync(path.join(INST, 'resources', 'default_app.asar')));
   // The production build ships main without source maps (docs/main-design.md §3.7): the release keeps them beside it.
   check('main ships no source map', !fs.existsSync(path.join(INST, 'resources/app/dist/main/main.js.map')));
-  // The sources of main/ are not shipped: only their build. And every fixed path main uses (main/paths.js TARGETS)
+  // The sources of main/ are not shipped: only their build. And every fixed path main uses (main/paths.ts TARGETS, built to dist/main/paths.js)
   // exists in the installed layout, as the build test checks it in the staged one.
   check('the sources of main/ are not shipped', !fs.existsSync(path.join(APP, 'main')));
   // Nor those of Migration 04 S9: bin/src and daemon/src.

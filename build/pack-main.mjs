@@ -51,9 +51,9 @@ const extensionOf = (abs) => {
   if (isFile(`${abs}.json`)) return '.json';
   return '';
 };
-/** The outputs of the script builds (main/paths.js SCRIPT_BUILDS), relative to the root: `daemon/platform.js`, … */
+/** The outputs of the script builds (build/stale-build.cjs SCRIPT_BUILDS), relative to the root: `daemon/platform.js`, … */
 const SCRIPT_OUTS = new Set(
-  /** @type {[string, string[]][]} */ (createRequire(import.meta.url)('../main/paths.js').SCRIPT_BUILDS).map(
+  /** @type {[string, string[]][]} */ (createRequire(import.meta.url)('./stale-build.cjs').SCRIPT_BUILDS).map(
     (b) => b[0],
   ),
 );
@@ -176,7 +176,7 @@ export function mainPack(outDir = MAIN_OUT) {
     deps: { neverBundle: ['electron', 'node-pty'] },
     plugins: [keepRequires(path.join(ROOT, outDir))],
     // `.js` as in main/ (package.json has no "type"; agent-limits/index.js lists its providers by `.js`);
-    // the preload is dist/main/preload.cjs (from main/preload.ts since S6: the windows load it by that name, paths.js).
+    // the preload is dist/main/preload.cjs (from main/preload.ts since S6: the windows load it by that name, paths.ts).
     // The default on platform node is .cjs for everything.
     fixedExtension: false,
     outExtensions: () => ({ js: '.js' }),

@@ -15,7 +15,7 @@
 import fs from 'fs';
 import net from 'net';
 import path from 'path';
-import { TARGETS } from './paths.js';
+import { TARGETS } from './paths.ts';
 import crypto from 'crypto';
 import { spawn } from 'child_process';
 import { envOf } from '../daemon/platform.js';

@@ -16,7 +16,7 @@
 import type { EventArgs, EventName, GroupName, Kind } from '../../contract/index.ts';
 import { ipcMain as electronIpc } from 'electron';
 import * as sender from '../sender.ts';
-import paths from '../paths.js';
+import * as paths from '../paths.ts';
 import { CHANNELS, type ChannelName } from './channels.ts';
 
 /** The part of Electron's ipcMain the adapter uses. */

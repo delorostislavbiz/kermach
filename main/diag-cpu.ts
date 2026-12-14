@@ -1,7 +1,7 @@
 // kermach diag cpu (t1431): a CPU profile of the main process on a person's request, without restarting the program.
 // The inspector profiler is on only for the duration of the measurement and off afterwards; nothing runs without the command.
 // It writes <data folder>\diag\cpu-<time>.cpuprofile (open it in DevTools → Performance) and a .txt summary next to it.
-// The watch thread of hang-watch.js loads this file by its path (paths.js TARGETS.diagCpu) for `summary`.
+// The watch thread of hang-watch.js loads this file by its path (paths.ts TARGETS.diagCpu) for `summary`.
 'use strict';
 
 import fs from 'node:fs';

@@ -14,7 +14,7 @@ import * as legacyStorage from './legacy-storage.ts';
 import fs from 'fs';
 import crypto from 'crypto';
 import path from 'path';
-import { TARGETS } from './paths.js';
+import { TARGETS } from './paths.ts';
 import * as windowState from './window-state.ts';
 import * as settings from './settings.ts';
 import * as windowButtons from './window-buttons.ts';

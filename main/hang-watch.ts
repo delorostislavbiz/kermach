@@ -330,7 +330,7 @@ export function start({
             workerData: {
               sab,
               dataDir,
-              diagCpu: (require('./paths') as typeof import('./paths.js')).TARGETS.diagCpu,
+              diagCpu: (require('./paths') as typeof import('./paths.ts')).TARGETS.diagCpu,
               limitMs: LIMIT_MS,
               maxMs: MAX_PROFILE_MS,
               every: PROFILE_EVERY_MS,

@@ -5,7 +5,7 @@
 import { protocol, net } from 'electron';
 import fs from 'fs';
 import path from 'path';
-import { TARGETS } from './paths.js';
+import { TARGETS } from './paths.ts';
 import { pathToFileURL } from 'url';
 
 export const SCHEME = 'kermach-app';

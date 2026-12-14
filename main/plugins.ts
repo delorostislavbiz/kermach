@@ -18,7 +18,7 @@ import * as sender from './sender.ts';
 import * as settings from './settings.ts';
 import fs from 'node:fs';
 import path from 'node:path';
-import { TARGETS } from './paths.js';
+import { TARGETS } from './paths.ts';
 import * as appScheme from './app-scheme.ts';
 import { langs } from './i18n.ts';
 /** The plugin folder name, which is the switch key in settings.js and ID_RE in plugin-bridge.js. */

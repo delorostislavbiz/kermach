@@ -12,7 +12,7 @@ import { withExtra } from '../cmd-shim.ts';
 import * as alive from '../dir-alive.ts';
 import * as fp from '../find-program.ts';
 import * as i18n from '../i18n.ts';
-import { TARGETS } from '../paths.js';
+import { TARGETS } from '../paths.ts';
 import { withHint, codexDirect, codexNoDaemon } from './codex-install.ts';
 import { claudeHome, hasConversation, conversationsDir, codexSessionsDir } from './conversations.ts';
 import { launchSpec, type LaunchPorts } from './launch-spec.ts';

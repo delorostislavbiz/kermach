@@ -34,9 +34,10 @@ without the entry. Since #74 the replay also decodes every recorded call of a ma
   (item 4).
 - The order of start-up is kept and tested on the build (`test/unit/main-entry.test.mts`): the sync wrappers of
   hang-watch first, and the `--automation`, `--automation-batch` and `--tray` branches load no module of the app.
-- `main/paths.js` is the one JavaScript file left: the loaders that check for a stale build require it before any build.
-  The owners chose option 2 (item 15): `staleBuild` moves to a small JavaScript file under `build/`, the rest becomes
-  `paths.ts`, and the baseline project `main` leaves `scripts/typecheck.cjs` (part B of `docs/answers-04-s10.md` §3).
+- `main/paths.js` was the one JavaScript file left, because the loaders that check for a stale build require it before
+  any build. The owners chose option 2 (item 15), and 04 part B carried it out (part B of `docs/answers-04-s10.md` §3):
+  `staleBuild` is in `build/stale-build.cjs`, the rest is `main/paths.ts`, and the baseline project `main` has left
+  `scripts/typecheck.cjs`.
 
 ### MainRuntime and DaemonLink
 
@@ -125,7 +126,7 @@ without the entry. Since #74 the replay also decodes every recorded call of a ma
   - the wire and the handlers of `main/ipc/terminals.ts`, which still share closures;
   - the ports of the launch spec;
   - the providers' own `fetch` and `https.get`, and `ps()` of `telegram.js`, past the adapters;
-  - `main/paths.js` (option 2, above).
+  - `main/paths.js` (option 2, above; done in 04 part B: `main/paths.ts` and `build/stale-build.cjs`).
 - Left for Migration 05 (`docs/plan-migration-05-outline.md` §3): the lint warnings of converted code, and D-021.
 - Left for after 05: two wire clients until `daemon/client.js` is generated or retired.
 - Migration 05 builds the renderer's adapter from the same `RpcGroup`s.
