@@ -22,6 +22,8 @@ const VOID_EVENTS = new Set([
   // auto:changed as the shared pages get it since S5 (test/transcripts/moved.json, plugins/automations/app.js:308):
   // the same event of the same clock under its new name (eventOf below).
   'plugin:event automations.changed',
+  // tasks:changed under the same new name, for the plugin windows once their preload moves (the S5 plugin windows).
+  'plugin:event tasks.changed',
 ]);
 /**
  * What a page asks right after a void event (added for the S4 flakes, §7.5): the first call of the channel in the
@@ -36,11 +38,16 @@ const VOID_EVENTS = new Set([
  * window keeps auto:changed -> auto:list (its own preload), and tasks:changed is not moved (plugins/tasks/app.js:475).
  *   plugin:event automations.changed -> plugin:call automations.auto:summary
  *       plugins/automations/side.js, renderer/projects-page.js:748
+ * When the plugin windows' preload moves too (the S5 plugin windows), the automations and tasks windows get the same
+ * events as plugin:event and ask behind plugin:call; the same pairs under the new names:
+ *   plugin:event automations.changed -> plugin:call automations.auto:list   plugins/automations/page.js (render)
+ *   plugin:event tasks.changed       -> plugin:call tasks.tasks:list        plugins/tasks/page.js (load)
  */
 const ANSWER_OF = new Map([
   ['auto:changed', ['auto:list', 'auto:summary']],
   ['tasks:changed', ['tasks:list']],
-  ['plugin:event automations.changed', ['plugin:call automations.auto:summary']],
+  ['plugin:event automations.changed', ['plugin:call automations.auto:list', 'plugin:call automations.auto:summary']],
+  ['plugin:event tasks.changed', ['plugin:call tasks.tasks:list']],
 ]);
 const POLLS = new Set(['list']);
 /**
@@ -63,6 +70,17 @@ const MACHINE_LOAD = [
 ];
 /** @param {string} l */
 const machineLoad = (l) => MACHINE_LOAD.some((re) => re.test(l));
+/**
+ * Added for the hang-watch files (§7.5; for the owners' OK): the hang trap of main/hang-watch.js (:74-84) writes
+ * <data folder>\diag\hang-<time>.cpuprofile and a .txt summary when the main thread did not answer, that is under the
+ * machine's load, not when the program does something else; the same code as 1.1.1, and its journal line
+ * («ловушка зависания: …») is already left out by the S3 part 2 row of MACHINE_LOAD. Seen in the sessions agents
+ * (CI) and settings (locally). Only these two names in diag/ of the data folder; every other file is compared.
+ */
+const HANG_FILE = /^diag\/hang-[^/]+\.(cpuprofile|txt)$/;
+/** @param {string} root @param {Record<string, any>} files */
+const hangless = (root, files) =>
+  root === '<data>' ? Object.fromEntries(Object.entries(files).filter(([k]) => !HANG_FILE.test(k))) : files;
 /**
  * Who wrote a reflog line of a project's repository (`.git/logs/...`: `<old> <new> NAME <EMAIL> <time> <zone>\t...`):
  * git takes it from the machine's own git settings and host name, not from the app (the app sets no identity), and a
@@ -356,7 +374,7 @@ function meaning(records) {
       continue;
     }
     if (r.k === 'files') {
-      cur.files[r.root] = r.files && typeof r.files === 'object' ? wholess(r.files) : r.files;
+      cur.files[r.root] = r.files && typeof r.files === 'object' ? wholess(hangless(r.root, r.files)) : r.files;
       continue;
     }
     if (r.k === 'log') {
