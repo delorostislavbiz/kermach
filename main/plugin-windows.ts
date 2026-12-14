@@ -5,8 +5,8 @@
 // with a test that names its own webContents (no journal line) and its own sender check, which stays the check, with its old channel name, so a
 // refusal answers and writes what it did in 1.1.1. A sender that is none of the windows is refused by the check of every window that had that
 // channel, each with its own line, as the separate channels refused it.
-import settings from './settings.js';
-import i18n from './i18n.js';
+import * as settings from './settings.ts';
+import * as i18n from './i18n.ts';
 
 export type Part = 'look' | 'dict' | 'win';
 

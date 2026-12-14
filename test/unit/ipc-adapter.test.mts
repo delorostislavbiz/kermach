@@ -8,7 +8,13 @@ import { describe, expect, it } from 'vite-plus/test';
 import { Context } from 'effect';
 import { Access, groups, operations, Refusal } from '../../contract/index.ts';
 import { CHANNELS } from '../../main/ipc/channels.ts';
-import * as adapter from '../../main/ipc/adapter.ts';
+import { createRequire } from 'node:module';
+
+// The build of the adapter (dist/main/), as the app loads it: the adapter requires main/sender.js, and a source .js of
+// main/ cannot require its siblings converted to TypeScript in S8 (app-scheme.ts) without their build.
+const adapter = createRequire(import.meta.url)(
+  '../../dist/main/ipc/adapter.js',
+) as typeof import('../../main/ipc/adapter.ts');
 
 type Listener = (e: any, ...args: any[]) => unknown;
 const fake = () => {

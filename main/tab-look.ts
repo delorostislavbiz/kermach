@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const agents = (): typeof import('./agents.js') => require('./agents');
+const agents = (): typeof import('./agents.ts') => require('./agents');
 /** The window channels of the icons: an IPC adapter, loaded by initIcons only (probes under Node load this module too). */
 const iconsIpc = (): typeof import('./ipc/tab-icons.ts') => require('./ipc/tab-icons');
 /** The icon checks of the window (renderer/icons.js), the same code in the main process. */

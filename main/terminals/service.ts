@@ -1,13 +1,13 @@
-import * as projectWindow from '../project-window.js';
+import * as projectWindow from '../project-window.ts';
 import * as ipc from '../ipc/adapter.ts';
-import * as i18n from '../i18n.js';
+import * as i18n from '../i18n.ts';
 import * as alive from '../dir-alive.ts';
 import type { DaemonClient } from '../daemon-wire.ts';
 import * as agents from '../agents.ts';
 // The environment of the kermach browser command (the old name terminalus, t381): the channel, the project signature and the command folder in PATH go into every new terminal of the project.
 import * as browserCli from '../../plugins/browser/cli.js';
 import path from 'node:path';
-import * as projects from '../projects.js';
+import * as projects from '../projects.ts';
 import { titleOf, tabName, isTabNameEcho, entryOf, freeTitle, pick, TASK_MARK } from './tab-view.ts';
 import {
   type Ctx,

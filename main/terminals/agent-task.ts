@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as agents from '../agents.ts';
 import * as ipc from '../ipc/adapter.ts';
-import * as projectWindow from '../project-window.js';
+import * as projectWindow from '../project-window.ts';
 import { kindOf } from '../tab-look.ts';
 import * as tabs from '../tabs.ts';
 import { readTab, writeTab, daemon, projectSessions, openFromPlugin } from './service.ts';

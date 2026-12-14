@@ -15,7 +15,7 @@ import { connect, daemonEntry } from '../daemon/client.js';
 import { DATA_DIR } from '../daemon/protocol.js';
 import { snapshot } from './proc-table.ts';
 import { ownDaemon, readTail, lastListening } from './stop-fallback.ts';
-import i18n from './i18n.js';
+import * as i18n from './i18n.ts';
 
 /** The daemon's reply timeout for connect, list and shutdown. A live daemon answers in tens of ms; to shutdown, before it kills the tabs. */
 export const ANSWER_MS = 2000;

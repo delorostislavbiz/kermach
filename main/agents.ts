@@ -12,9 +12,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import * as alive from './dir-alive.ts';
-import * as settings from './settings.js';
+import * as settings from './settings.ts';
 import { findProgram, findProgramsAsync, notFound } from './find-program.ts';
-import * as i18n from './i18n.js';
+import * as i18n from './i18n.ts';
 
 /**
  * Known agents. cmd - program names in order (Kimi has a fallback name), args - what Orca adds at launch.

@@ -31,6 +31,7 @@ export interface Dynamic {
 const DIRS = ['main', 'renderer', 'plugins', 'bin'];
 const SKIP_FILES = new Set([
   'main/i18n.js',
+  'main/i18n.ts',
   'renderer/i18n.js',
   'plugins/automations/lang.js',
   'plugins/markdown/marked.umd.js',
@@ -72,7 +73,7 @@ const params = (p: string) =>
     .map((x) =>
       x
         .replace(/=.*$/, '')
-        .replace(/\??\s*:.*$/, '')
+        .replace(/\??\s*:[\s\S]*$/, '')
         .trim(),
     );
 

@@ -1,50 +1,51 @@
-// @ts-check
 // Project windows: a project has one window, and all windows live in one main process.
 // A window has its own appId (Kermach.p.<project id>), hence its own taskbar button, and the project's coloured icon.
 // The window's page draws the icon (a canvas can do SVG, nativeImage cannot) and sends a PNG; it is also saved in icons\,
 // so from the second opening the icon is there at once and not after the page loads.
 // The window's place and size are handled by window-state.js.
 // Site tabs (the bundled Browser plugin, plugins\browser\) use the webview tag; its protection is set by plugins\browser\main.js.
-const { BrowserWindow, nativeImage } = require('electron');
+import { BrowserWindow, nativeImage } from 'electron';
 // The channels of the groups projects and windows (contract/ipc/) go through main's IPC adapter (Migration 04 S6).
-const serveProjects = require('./ipc/adapter').part('projects');
-const serveWindows = require('./ipc/adapter').part('windows');
 // The events main pushes to a page go through the adapter's typed emit (contract/events.ts, Migration 04 S6).
-const { emit } = require('./ipc/adapter');
-const sender = require('./sender');
-const appScheme = require('./app-scheme');
-const legacyStorage = require('./legacy-storage');
-const fs = require('fs');
-const crypto = require('crypto');
-const path = require('path');
-const { TARGETS } = require('./paths');
-const windowState = require('./window-state');
-const settings = require('./settings');
-const windowButtons = require('./window-buttons');
-const browser = require('../plugins/browser/main');
-const pluginBridge = require('./plugin-bridge');
+import { emit, part } from './ipc/adapter.ts';
+import * as sender from './sender.ts';
+import * as appScheme from './app-scheme.ts';
+import * as legacyStorage from './legacy-storage.ts';
+import fs from 'fs';
+import crypto from 'crypto';
+import path from 'path';
+import { TARGETS } from './paths.js';
+import * as windowState from './window-state.ts';
+import * as settings from './settings.ts';
+import * as windowButtons from './window-buttons.ts';
+import * as browser from '../plugins/browser/main.js';
+import * as pluginBridge from './plugin-bridge.ts';
+
+const serveProjects = part('projects');
+const serveWindows = part('windows');
 
 /** macOS (t222-B): the window has no icon, menu or appId of its own, so these calls are for Windows only. */
 const MAC = process.platform === 'darwin';
 
-/**
- * @typedef {import('./projects').Project} Project
- * @typedef {{ dataDir: string, log: (m: string) => void }} Ctx
- */
+type Project = import('./projects').Project;
+type Ctx = { dataDir: string; log: (m: string) => void };
 
-/** @type {Ctx | null} */
-let ctx = null;
-/** Project id to its window. @type {Map<string, BrowserWindow>} */
-const windows = new Map();
-/** The window's webContents id to the project: the main process uses it to learn which project a call came from. @type {Map<number, Project>} */
-const byContents = new Map();
+let ctx: Ctx | null = null;
+/** Project id to its window. */
+const windows: Map<string, BrowserWindow> = new Map();
+/** The window's webContents id to the project: the main process uses it to learn which project a call came from. */
+const byContents: Map<number, Project> = new Map();
 
-const iconDir = () => path.join(/** @type {Ctx} */ (ctx).dataDir, 'icons');
-/** The colour and the picture are in the file name: if the colour changed, the icon is drawn anew. The same goes for the project's picture, by its hash. @param {Project} p */
-const iconFile = (p) => path.join(iconDir(), `${p.id}-${String(p.color).replace(/[^0-9a-z]/gi, '')}-${String(p.icon).replace(/[^0-9a-z-]/gi, '')}${p.image ? `-${crypto.createHash('sha1').update(p.image).digest('hex').slice(0, 8)}` : ''}.png`);
+const iconDir = () => path.join((ctx as Ctx).dataDir, 'icons');
+/** The colour and the picture are in the file name: if the colour changed, the icon is drawn anew. The same goes for the project's picture, by its hash. */
+const iconFile = (p: Project) =>
+  path.join(
+    iconDir(),
+    `${p.id}-${String(p.color).replace(/[^0-9a-z]/gi, '')}-${String(p.icon).replace(/[^0-9a-z-]/gi, '')}${p.image ? `-${crypto.createHash('sha1').update(p.image).digest('hex').slice(0, 8)}` : ''}.png`,
+  );
 
-/** The handlers, once per process. @param {Ctx} c */
-function register(c) {
+/** The handlers, once per process. */
+function register(c: Ctx) {
   if (ctx) return;
   // We take only dataDir and log (t683): notify.reopen calls open with a trimmed ctx, and the other fields of the main ctx are not read here.
   ctx = { dataDir: c.dataDir, log: c.log };
@@ -82,21 +83,22 @@ function register(c) {
     if (fs.existsSync(file)) return;
     try {
       fs.mkdirSync(iconDir(), { recursive: true });
-      for (const f of fs.readdirSync(iconDir())) if (f.startsWith(`${p.id}-`)) fs.rmSync(path.join(iconDir(), f), { force: true });
+      for (const f of fs.readdirSync(iconDir()))
+        if (f.startsWith(`${p.id}-`)) fs.rmSync(path.join(iconDir(), f), { force: true });
       fs.writeFileSync(file, img.toPNG());
       c.log(`значок проекта ${p.name}: ${file}`);
-    } catch (err) { c.log(`значок проекта ${p.name} не сохранён: ${err}`); }
+    } catch (err) {
+      c.log(`значок проекта ${p.name} не сохранён: ${String(err)}`);
+    }
   });
 }
 
 /**
  * Opens the project window or brings an already open one forward.
- * @param {Ctx} c
- * @param {Project} p a project from the shared list (main\projects.js)
- * @param {{ show?: boolean }} [opt] show: false means the window is not shown (for probes: it does not take focus)
- * @returns {BrowserWindow}
+ * p: a project from the shared list (main\projects.js)
+ * opt: show: false means the window is not shown (for probes: it does not take focus)
  */
-function open(c, p, opt = {}) {
+function open(c: Ctx, p: Project, opt: { show?: boolean } = {}): BrowserWindow {
   register(c);
   legacyStorage.register(c);
   const had = windows.get(p.id);
@@ -132,52 +134,67 @@ function open(c, p, opt = {}) {
   win.on('page-title-updated', (ev) => ev.preventDefault());
   // The window lost focus (t154): a signal to the page that the person left the window. The page cannot tell this from focus moving into a site page,
   // and nobody would see the Ctrl release after leaving, so the Ctrl+Tab selection would hang (walkCancel in project-page.js).
-  win.on('blur', () => { if (!win.webContents.isDestroyed()) emit(win.webContents, 'win:blur'); });
+  win.on('blur', () => {
+    if (!win.webContents.isDestroyed()) emit(win.webContents, 'win:blur');
+  });
   // The window is in focus again (t484): the page's focus does not arrive if a click went straight into a site tab, and the project's frame would stay pale.
-  win.on('focus', () => { if (!win.webContents.isDestroyed()) emit(win.webContents, 'win:focus'); });
+  win.on('focus', () => {
+    if (!win.webContents.isDestroyed()) emit(win.webContents, 'win:focus');
+  });
   windowState.track(win, p.id, pl);
   browser.attach(win, p);
   const wcId = win.webContents.id;
   windows.set(p.id, win);
   byContents.set(wcId, p);
-  win.on('closed', () => { windows.delete(p.id); byContents.delete(wcId); pluginBridge.closeProject(p.id); });
+  win.on('closed', () => {
+    windows.delete(p.id);
+    byContents.delete(wcId);
+    pluginBridge.closeProject(p.id);
+  });
   if (opt.show !== false) win.once('ready-to-show', () => (pl.maximized ? win.maximize() : win.show()));
   // From its own scheme, not from disk (t1404): under the window's CSP a user plugin cannot load a file from disk (main\app-scheme.js).
   // First the localStorage snapshot from file:// (t1409): a window on a new origin would otherwise start with an empty storage.
-  legacyStorage.take().then(() => { if (!win.isDestroyed()) win.loadURL(appScheme.pageUrl('index.html')); });
+  void legacyStorage.take().then(() => {
+    if (!win.isDestroyed()) void win.loadURL(appScheme.pageUrl('index.html'));
+  });
   c.log(`окно проекта ${p.path}`);
   return win;
 }
 
-/** The project of the window that a call came from; null if it is not a project window. @param {import('electron').WebContents} wc */
-const projectOf = (wc) => byContents.get(wc.id) || null;
+/** The project of the window that a call came from; null if it is not a project window. */
+const projectOf = (wc: import('electron').WebContents) => byContents.get(wc.id) || null;
 
 /**
  * Show a tab in the project window (t1472, a click on an agent in the Dashboard): term:show, as for ctx.openTab.
  * If the window was just opened, the page subscribes to term:show after its first awaits (project-page.js), so we wait
  * until it draws this tab's panel ([data-sid]), for no longer than SHOW_WAIT_MS; if it does not, we send anyway (the page remembers wantShow).
- * @param {string} id the project id @param {string} sid
+ * id: the project id
  */
-function showTab(id, sid) {
+function showTab(id: string, sid: string) {
   const w = windowFor(id);
   if (!w) return false;
   const wc = w.webContents;
-  const send = () => { if (!wc.isDestroyed()) emit(wc, 'term:show', { sid }); };
+  const send = () => {
+    if (!wc.isDestroyed()) emit(wc, 'term:show', { sid });
+  };
   const sel = JSON.stringify(`[data-sid="${sid.replace(/["\\]/g, '')}"]`);
   const t0 = Date.now();
   const tick = () => {
     if (wc.isDestroyed()) return;
     if (Date.now() - t0 > SHOW_WAIT_MS) return send();
     if (wc.isLoading() || !wc.getURL()) return void setTimeout(tick, 200);
-    wc.executeJavaScript(`!!document.querySelector(${sel})`).then((ok) => (ok ? send() : setTimeout(tick, 200)), () => setTimeout(tick, 200));
+    wc.executeJavaScript(`!!document.querySelector(${sel})`).then(
+      (ok) => (ok ? send() : setTimeout(tick, 200)),
+      () => setTimeout(tick, 200),
+    );
   };
   tick();
   return true;
 }
 const SHOW_WAIT_MS = 15000;
 
-/** An open project window by its id; null if there is none. @param {string} id */
-function windowFor(id) {
+/** An open project window by its id; null if there is none. */
+function windowFor(id: string) {
   const w = windows.get(id);
   return w && !w.isDestroyed() ? w : null;
 }
@@ -185,18 +202,26 @@ function windowFor(id) {
 /**
  * A project was removed from the list (t1678, d679): its icons `<id>-….png` are deleted from the icons folder, otherwise the file lies there forever.
  * Returns the number of deleted files; if there is no folder, 0.
- * @param {string} dataDir @param {string} id
  */
-function forgetIcons(dataDir, id) {
+function forgetIcons(dataDir: string, id: string) {
   const dir = path.join(dataDir, 'icons');
   let n = 0;
   let names = [];
-  try { names = fs.readdirSync(dir); } catch { return 0; }
+  try {
+    names = fs.readdirSync(dir);
+  } catch {
+    return 0;
+  }
   for (const f of names) {
     if (!f.startsWith(`${id}-`) || !f.endsWith('.png')) continue;
-    try { fs.rmSync(path.join(dir, f), { force: true }); n++; } catch { /* the file is busy, so it stays until the next deletion */ }
+    try {
+      fs.rmSync(path.join(dir, f), { force: true });
+      n++;
+    } catch {
+      /* the file is busy, so it stays until the next deletion */
+    }
   }
   return n;
 }
 
-module.exports = { open, projectOf, windowFor, showTab, forgetIcons };
+export { open, projectOf, windowFor, showTab, forgetIcons };

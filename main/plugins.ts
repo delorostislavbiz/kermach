@@ -15,12 +15,12 @@
 // and only for an enabled plugin. This is a require in the main process: the main part has all of Node (child_process, fs), and the bridge checks do not limit it (t855).
 // So for a user plugin (%APPDATA%\Kermach\plugins) it is loaded only with the "main part" checkbox in Settings (settings.pluginMain, t1384).
 import * as sender from './sender.ts';
-import settings from './settings.js';
+import * as settings from './settings.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { TARGETS } from './paths.js';
-import appScheme from './app-scheme.js';
-import { langs } from './i18n.js';
+import * as appScheme from './app-scheme.ts';
+import { langs } from './i18n.ts';
 /** The plugin folder name, which is the switch key in settings.js and ID_RE in plugin-bridge.js. */
 const PLUGIN_ID = /^[\w.-]{1,64}$/;
 

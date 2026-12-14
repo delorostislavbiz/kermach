@@ -7,7 +7,7 @@
 import path from 'node:path';
 import { TARGETS } from './paths.js';
 import { fileURLToPath } from 'node:url';
-import appScheme from './app-scheme.js';
+import * as appScheme from './app-scheme.ts';
 
 const PAGES = TARGETS.renderer;
 

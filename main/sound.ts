@@ -15,11 +15,11 @@
 
 import path from 'node:path';
 import { shell } from 'electron';
-import { projectId } from './projects.js';
-import { projectOf, windowFor } from './project-window.js';
+import { projectId } from './projects.ts';
+import { projectOf, windowFor } from './project-window.ts';
 import { raise } from './attention.ts';
-import { get as settingsNow } from './settings.js';
-import { forget, show } from './notify.js';
+import { get as settingsNow } from './settings.ts';
+import { forget, show } from './notify.ts';
 import { shownTitle } from './tab-look.ts';
 import type { DaemonClient } from './daemon-wire.ts';
 /** A program variable: KERMACH_<name>, if absent TERMINALUS_<name> as before t1307 (platform.envOf). */

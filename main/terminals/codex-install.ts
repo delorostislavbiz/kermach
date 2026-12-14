@@ -5,7 +5,7 @@ import { unwrap } from '../cmd-shim.ts';
 import { askCodexHook } from '../codex-hook.ts';
 import type { DaemonClient } from '../daemon-wire.ts';
 import { findProgram } from '../find-program.ts';
-import * as i18n from '../i18n.js';
+import * as i18n from '../i18n.ts';
 import { ENV, state, fresh } from './state.ts';
 
 /**

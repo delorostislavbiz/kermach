@@ -1,13 +1,12 @@
-// @ts-check
 // The program settings (t181): the window font (page zoom), the terminal font, the signal sound, the Markdown viewer font shift (t242). Shared by all windows.
 // They live in settings.json of the data folder. If the file is missing or corrupted, the defaults are used, one line goes to main.log, and the program works.
 // Every change is written to disk at once, sent to all windows (settings:changed) and applied to the windows' zoom.
 // The page zoom is the window's setZoomFactor; the page divides the terminal font by the zoom, so the visible letter size does not change.
-const { webContents, app, nativeTheme, systemPreferences, BrowserWindow } = require('electron');
-const fs = require('fs');
-const path = require('path');
-const sender = require('./sender');
-const uiThemes = require('./ui-themes');
+import { webContents, app, nativeTheme, systemPreferences, BrowserWindow } from 'electron';
+import fs from 'fs';
+import path from 'path';
+import * as sender from './sender.ts';
+import * as uiThemes from './ui-themes.ts';
 
 /** The window font steps, %. */
 const ZOOMS = [90, 100, 110, 125];
@@ -17,7 +16,26 @@ const TERM_MAX = 28;
 const MD_SHIFT = TERM_MAX - TERM_MIN;
 /** The Claude tab sleep threshold (t1751, t1771), minutes: 0 means never put to sleep, and no more than a day. A fraction is for probes. */
 const SLEEP_MAX = 1440;
-const DEFAULTS = { uiZoom: 100, termFont: 17, mdShift: 0, sound: true, notify: true, copySelect: true, sleepMin: 60, theme: '', ui: uiThemes.DEFAULT_UI, appearance: 'system', lang: '', projectsBase: '', inboxDir: '', plugins: {}, pluginMain: {}, agents: {}, pluginSettings: {}, layoutPresets: [] };
+const DEFAULTS = {
+  uiZoom: 100,
+  termFont: 17,
+  mdShift: 0,
+  sound: true,
+  notify: true,
+  copySelect: true,
+  sleepMin: 60,
+  theme: '',
+  ui: uiThemes.DEFAULT_UI,
+  appearance: 'system',
+  lang: '',
+  projectsBase: '',
+  inboxDir: '',
+  plugins: {},
+  pluginMain: {},
+  agents: {},
+  pluginSettings: {},
+  layoutPresets: [],
+};
 /** The limit of one plugin's settings bag in JSON, characters (t256): above it the write is rejected and the previous one stays. */
 const BAG_MAX = 64 * 1024;
 /**
@@ -25,9 +43,10 @@ const BAG_MAX = 64 * 1024;
  * (a launch, "done", a reviewer, a status round, d829), while a write of settings.json means the whole file (95 KB for Rostislav),
  * a broadcast to all windows, the subscribers and a "settings:" line in main.log. They live in a file of their own in the plugin's data folder:
  * plugins-data\<plugin>\run-state.json { v: 1, <key>: … }. The plugin sees them in its bag as before (get/set), and they do not go to the windows.
- * @type {Record<string, string[]>}
  */
-const VOLATILE = { roadmap: ['runs', 'past', 'solo', 'review', 'phaseReview', 'gradeCost', 'stalls'] };
+const VOLATILE: Record<string, string[]> = {
+  roadmap: ['runs', 'past', 'solo', 'review', 'phaseReview', 'gradeCost', 'stalls'],
+};
 const VOL_FILE = 'run-state.json';
 /**
  * The limit of one plugin's volatile keys, characters in JSON. It is separate from BAG_MAX: on 16.11 the Roadmap plugin's bag grew to 65527 characters of 65536,
@@ -35,33 +54,31 @@ const VOL_FILE = 'run-state.json';
  * and the main thread was 90 % busy (typing in a terminal lagged).
  */
 const VOL_MAX = 2 * 1024 * 1024;
-/** When a bag write refusal was last written to the journal: no more than once a minute per plugin. @type {Record<string, number>} */
-const bagTold = {};
-/** The last written text of a plugin's file: if it is the same, we do not write. @type {Record<string, string>} */
-const volSaved = {};
-/** The volatile keys file of the plugin id. @param {string} id */
-const volFile = (id) => path.join(dataDir(), 'plugins-data', id, VOL_FILE);
-/** The volatile keys of a plugin's bag: only what is there. @param {string} id @param {any} bag */
-const volOf = (id, bag) => {
-  /** @type {Record<string, any>} */
-  const o = {};
+/** When a bag write refusal was last written to the journal: no more than once a minute per plugin. */
+const bagTold: Record<string, number> = {};
+/** The last written text of a plugin's file: if it is the same, we do not write. */
+const volSaved: Record<string, string> = {};
+/** The volatile keys file of the plugin id. */
+const volFile = (id: string) => path.join(dataDir(), 'plugins-data', id, VOL_FILE);
+/** The volatile keys of a plugin's bag: only what is there. */
+const volOf = (id: string, bag: any) => {
+  const o: Record<string, any> = {};
   if (bag && typeof bag === 'object') for (const k of VOLATILE[id] || []) if (bag[k] !== undefined) o[k] = bag[k];
   return o;
 };
-/** Bags without volatile keys, for settings.json, windows and comparison. @param {Record<string, any>} bags */
-const stripVol = (bags) => {
-  /** @type {Record<string, any>} */
-  const out = { ...bags };
+/** Bags without volatile keys, for settings.json, windows and comparison. */
+const stripVol = (bags: Record<string, any>) => {
+  const out: Record<string, any> = { ...bags };
   for (const id of Object.keys(VOLATILE)) {
     if (!out[id] || typeof out[id] !== 'object') continue;
     const b = { ...out[id] };
-    for (const k of VOLATILE[id]) delete b[k];
+    for (const k of VOLATILE[id] as string[]) delete b[k];
     out[id] = b;
   }
   return out;
 };
-/** Settings without volatile keys: settings.json and the windows (settings:changed, IPC answers). @param {Settings} s */
-const plain = (s) => ({ ...s, pluginSettings: stripVol(s.pluginSettings) });
+/** Settings without volatile keys: settings.json and the windows (settings:changed, IPC answers). */
+const plain = (s: Settings) => ({ ...s, pluginSettings: stripVol(s.pluginSettings) });
 /**
  * Write the volatile-key files that changed: atomically, with a temporary file and a rename. We create the plugin's folder ourselves.
  * If a file was not written, a journal line and false: then we do not clean settings.json, otherwise the records would vanish.
@@ -77,7 +94,15 @@ function saveVol() {
       fs.writeFileSync(f + '.tmp', text);
       fs.renameSync(f + '.tmp', f);
       volSaved[id] = text;
-    } catch (e) { ok = false; try { fs.unlinkSync(f + '.tmp'); } catch {} log(`настройки: ${f} не записан: ${e}`); }
+    } catch (e) {
+      ok = false;
+      try {
+        fs.unlinkSync(f + '.tmp');
+      } catch {
+        // nothing to do, as before
+      }
+      log(`настройки: ${f} не записан: ${String(e)}`);
+    }
   }
   return ok;
 }
@@ -87,8 +112,9 @@ const PRESETS_MAX = 20;
 const LAYOUTS = ['cols2', 'cols3', 'one2', 'grid4'];
 /** The preset part kinds: terminals and page tabs (the browser and plugins, project-page.js kindOf). If a kind is not in the list, the preset part is saved empty (t1103). */
 const PART_KINDS = ['', 'claude', 'codex', 'terminal', 'browser', 'markdown', 'roadmap', 'history', 'prompts'];
-/** A preset part's kind: from the list, or a system agent 'agent:<id>' (t183, t398). @param {any} k */
-const partKind = (k) => (PART_KINDS.includes(k) || (typeof k === 'string' && /^agent:[\w.-]{1,40}$/.test(k)) ? k : '');
+/** A preset part's kind: from the list, or a system agent 'agent:<id>' (t183, t398). */
+const partKind = (k: any) =>
+  PART_KINDS.includes(k) || (typeof k === 'string' && /^agent:[\w.-]{1,40}$/.test(k)) ? k : '';
 
 /**
  * plugins are the plugin switches by folder name (t182): false means off; no entry means on.
@@ -97,35 +123,50 @@ const partKind = (k) => (PART_KINDS.includes(k) || (typeof k === 'string' && /^a
  * pluginSettings are the plugins' own settings by folder name (t256): an object the plugin stores as it likes; the program does not parse it.
  * theme is the id of a Themes plugin scheme (t257): a string not checked against the list. Empty, termius-dark, or a scheme that does not exist means no scheme, and Termius Dark in the layout's colours (t723).
  * ui is the interface theme (main\ui-themes.js, t506, t651): kermach is the layout's Light and Dark; termius is Termius Dark, the default, with the Themes plugin's schemes;
- *   the old look (before t651) is read as termius, the default theme; studio and deck are Nahorniak's themes; glass (macOS only) is absent from Settings, but a saved one works.
+ * the old look (before t651) is read as termius, the default theme; studio and deck are Nahorniak's themes; glass (macOS only) is absent from Settings, but a saved one works.
  * appearance is the light or dark look: system (as in the system), light, dark. For Termius Dark the scheme sets the look, and without a scheme it is dark.
  * All the fields are chosen by one Theme list in Settings (t723, renderer\dialogs.js): an item writes ui, appearance, theme and plugins.themes together;
- *   plugins.themes is the "scheme enabled" flag, and the Themes plugin has no switch of its own.
+ * plugins.themes is the "scheme enabled" flag, and the Themes plugin has no switch of its own.
  * sleepMin is the sleep threshold of a Claude tab in "done" (t1771), minutes; 0 means never put to sleep. The main process sends it to the daemon with a sleep request (terminals.js).
  * lang is the label language (t258): '' means Russian; otherwise a key from the "lang" field of an enabled plugin's plugin.json (main\i18n.js).
  * layoutPresets are the project window's layout presets (t397), shared by all projects: { name, kind, fr, parts, files: { open, width } };
- *   parts is the tab kind in each part ('' means the part is empty), and files is the Files panel (whether open, the width in px).
- * @typedef {{ uiZoom: number, termFont: number, mdShift: number, sound: boolean, notify: boolean, copySelect: boolean, sleepMin: number, theme: string, ui: string, appearance: string, lang: string, plugins: Record<string, boolean>, pluginMain: Record<string, boolean>, agents: Record<string, boolean>,
- *   pluginSettings: Record<string, Record<string, any>>, layoutPresets: any[] }} Settings
+ * parts is the tab kind in each part ('' means the part is empty), and files is the Files panel (whether open, the width in px).
  */
+type Settings = {
+  uiZoom: number;
+  termFont: number;
+  mdShift: number;
+  sound: boolean;
+  notify: boolean;
+  copySelect: boolean;
+  sleepMin: number;
+  theme: string;
+  ui: string;
+  appearance: string;
+  lang: string;
+  projectsBase: string;
+  inboxDir: string;
+  plugins: Record<string, boolean>;
+  pluginMain: Record<string, boolean>;
+  agents: Record<string, boolean>;
+  pluginSettings: Record<string, Record<string, any>>;
+  layoutPresets: any[];
+};
 
-/** @type {Settings} */
-let cur = { ...DEFAULTS, plugins: {}, pluginMain: {}, agents: {}, pluginSettings: {}, layoutPresets: [] };
+let cur: Settings = { ...DEFAULTS, plugins: {}, pluginMain: {}, agents: {}, pluginSettings: {}, layoutPresets: [] };
 let file = '';
-/** The main process's subscribers to a settings change (t256, main\plugin-bridge.js: when a plugin is turned off, its main part stops). @type {((s: Settings) => void)[]} */
-const listeners = [];
+/** The main process's subscribers to a settings change (t256, main\plugin-bridge.js: when a plugin is turned off, its main part stops). */
+const listeners: ((s: Settings) => void)[] = [];
 /** How many times the settings were written or loaded (t2082, genNow). */
 let gen = 0;
 /** The data folder: the user's plugins\ is in it (as in main\plugins.js dirsOf). */
 const dataDir = () => path.dirname(file);
-/** @type {(m: string) => void} */
-let log = () => {};
+let log: (m: string) => void = () => {};
 
-/** The plugin and agent switches: only boolean values, and the name is the folder name or the agent id. @param {any} raw @param {Record<string, boolean>} base */
-function cleanFlags(raw, base) {
+/** The plugin and agent switches: only boolean values, and the name is the folder name or the agent id. */
+function cleanFlags(raw: any, base: Record<string, boolean>) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ...base };
-  /** @type {Record<string, boolean>} */
-  const out = {};
+  const out: Record<string, boolean> = {};
   for (const [k, v] of Object.entries(raw)) if (/^[\w.-]{1,64}$/.test(k) && typeof v === 'boolean') out[k] = v;
   return out;
 }
@@ -133,22 +174,26 @@ function cleanFlags(raw, base) {
 /**
  * The plugin settings bags: the name is the folder name, and the value is an object of no more than BAG_MAX characters in JSON; a non-object (null) means no bag.
  * refused (t1989) receives the refusal reason by plugin name: set gives it to the plugin (refusalOf), otherwise the plugin does not know that nothing was written.
- * @param {any} raw @param {Record<string, any>} base @param {Record<string, string>} [refused]
  */
-function cleanBags(raw, base, refused) {
+function cleanBags(raw: any, base: Record<string, any>, refused?: Record<string, string>) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ...base };
-  /** @type {Record<string, any>} */
-  const out = {};
+  const out: Record<string, any> = {};
   for (const [k, v] of Object.entries(raw)) {
     if (!/^[\w.-]{1,64}$/.test(k)) continue;
     // null deletes the bag, as before.
     if (v === null || v === undefined) continue;
     let text = '';
-    /** @type {string} */
-    let reason = '';
+    let reason: string = '';
     // t2059 (d981): a non-object, an array, a cycle or a BigInt used to go to continue, and the previous bag was erased silently. Now it is a refusal: the previous bag stays, and there is a reason.
     if (typeof v !== 'object' || Array.isArray(v)) reason = `не объект (${Array.isArray(v) ? 'массив' : typeof v})`;
-    else try { text = JSON.stringify(v); } catch (e) { reason = `не записывается в JSON (${String(e instanceof Error ? e.message : e).replace(/\s+/g, ' ').slice(0, 200)})`; }
+    else
+      try {
+        text = JSON.stringify(v);
+      } catch (e) {
+        reason = `не записывается в JSON (${String(e instanceof Error ? e.message : e)
+          .replace(/\s+/g, ' ')
+          .slice(0, 200)})`;
+      }
     if (!reason) {
       // The volatile keys (run-state.json) are counted separately: only the person's choice counts toward BAG_MAX.
       const vol = VOLATILE[k] ? JSON.stringify(volOf(k, v)).length : 0;
@@ -156,8 +201,12 @@ function cleanBags(raw, base, refused) {
       // t2059 (d943): the state is already larger than VOL_MAX (that is how the file lay before launch), and a write that does not enlarge it passes.
       // Otherwise even deleting writes (prune, one at a time) were rejected, and the state never went below the limit. The comparison is only in this branch.
       const shrink = own <= BAG_MAX && vol > VOL_MAX && base[k] && vol <= JSON.stringify(volOf(k, base[k])).length;
-      if ((own <= BAG_MAX && vol <= VOL_MAX) || shrink) { out[k] = JSON.parse(text); continue; }
-      reason = own > BAG_MAX ? `настройки ${own} знаков, предел ${BAG_MAX}` : `состояние ${vol} знаков, предел ${VOL_MAX}`;
+      if ((own <= BAG_MAX && vol <= VOL_MAX) || shrink) {
+        out[k] = JSON.parse(text);
+        continue;
+      }
+      reason =
+        own > BAG_MAX ? `настройки ${own} знаков, предел ${BAG_MAX}` : `состояние ${vol} знаков, предел ${VOL_MAX}`;
     }
     if (base[k]) out[k] = base[k];
     // A refusal is made aloud: the plugin thinks it wrote, and a silent refusal sends it round in a circle.
@@ -171,35 +220,50 @@ function cleanBags(raw, base, refused) {
   return out;
 }
 
-/** The layout presets (t397): an invalid preset is skipped, and a non-array leaves the previous ones. @param {any} raw @param {any[]} base */
-function cleanPresets(raw, base) {
+/** The layout presets (t397): an invalid preset is skipped, and a non-array leaves the previous ones. */
+function cleanPresets(raw: any, base: any[]) {
   if (!Array.isArray(raw)) return base.map((x) => ({ ...x }));
   const out = [];
   for (const x of raw.slice(0, PRESETS_MAX)) {
-    if (!x || typeof x !== 'object' || typeof x.name !== 'string' || !x.name.trim() || x.name.length > 60 || !LAYOUTS.includes(x.kind)) continue;
-    const fr = Array.isArray(x.fr) ? x.fr.filter((/** @type {any} */ v) => typeof v === 'number' && v >= 0.15 && v <= 0.85).slice(0, 2) : [];
+    if (
+      !x ||
+      typeof x !== 'object' ||
+      typeof x.name !== 'string' ||
+      !x.name.trim() ||
+      x.name.length > 60 ||
+      !LAYOUTS.includes(x.kind)
+    )
+      continue;
+    const fr = Array.isArray(x.fr)
+      ? x.fr.filter((v: any) => typeof v === 'number' && v >= 0.15 && v <= 0.85).slice(0, 2)
+      : [];
     const parts = Array.isArray(x.parts) ? x.parts.slice(0, 4).map(partKind) : [];
     const f = x.files && typeof x.files === 'object' ? x.files : {};
     // Only a number: Number() of an object without valueOf and toString throws, and the whole settings.json would fall back to the defaults (t398).
     const width = typeof f.width === 'number' ? Math.round(f.width) : NaN;
-    out.push({ name: x.name.trim(), kind: x.kind, fr, parts, files: { open: f.open === true, width: Number.isFinite(width) && width >= 100 && width <= 4000 ? width : 350 } });
+    out.push({
+      name: x.name.trim(),
+      kind: x.kind,
+      fr,
+      parts,
+      files: { open: f.open === true, width: Number.isFinite(width) && width >= 100 && width <= 4000 ? width : 350 },
+    });
   }
   return out;
 }
 
-/** A plugin is on by an entry in the settings; with no entry, by default (plugin.json, "enabled": false means off, t220; no flag means on). @param {string} id @param {boolean} [def] */
-const pluginOn = (id, def = true) => (typeof cur.plugins[id] === 'boolean' ? cur.plugins[id] : def);
-/** The "main part" checkbox of a user plugin (t1384): only an explicit true. @param {string} id */
-const pluginMainOn = (id) => cur.pluginMain[id] === true;
-/** A system agent is on only if it was turned on. @param {string} id */
-const agentOn = (id) => cur.agents[id] === true;
+/** A plugin is on by an entry in the settings; with no entry, by default (plugin.json, "enabled": false means off, t220; no flag means on). */
+const pluginOn = (id: string, def: boolean = true) => (typeof cur.plugins[id] === 'boolean' ? cur.plugins[id] : def);
+/** The "main part" checkbox of a user plugin (t1384): only an explicit true. */
+const pluginMainOn = (id: string) => cur.pluginMain[id] === true;
+/** A system agent is on only if it was turned on. */
+const agentOn = (id: string) => cur.agents[id] === true;
 
 /**
  * Brings the values to valid ones; a foreign or invalid value is replaced by the current one.
- * @param {any} raw @param {Settings} base @param {Record<string, string>} [refused] the refusals of plugin bag writes (cleanBags, t1989)
- * @returns {Settings}
+ * refused: the refusals of plugin bag writes (cleanBags, t1989)
  */
-function clean(raw, base, refused) {
+function clean(raw: any, base: Settings, refused?: Record<string, string>): Settings {
   const r = raw && typeof raw === 'object' ? raw : {};
   const font = Math.round(Number(r.termFont));
   const shift = typeof r.mdShift === 'number' ? Math.round(r.mdShift) : NaN;
@@ -210,7 +274,10 @@ function clean(raw, base, refused) {
     sound: typeof r.sound === 'boolean' ? r.sound : base.sound,
     notify: typeof r.notify === 'boolean' ? r.notify : base.notify,
     copySelect: typeof r.copySelect === 'boolean' ? r.copySelect : base.copySelect,
-    sleepMin: typeof r.sleepMin === 'number' && Number.isFinite(r.sleepMin) && r.sleepMin >= 0 && r.sleepMin <= SLEEP_MAX ? r.sleepMin : base.sleepMin,
+    sleepMin:
+      typeof r.sleepMin === 'number' && Number.isFinite(r.sleepMin) && r.sleepMin >= 0 && r.sleepMin <= SLEEP_MAX
+        ? r.sleepMin
+        : base.sleepMin,
     // A string not checked against the scheme list (t257): the schemes are a plugin's file, changed without restarting the program.
     theme: typeof r.theme === 'string' && r.theme.length <= 64 ? r.theme : base.theme,
     // A theme not of this system ("Sklo" in a file carried over from a Mac) leaves the previous one or the default (t506). The "Developer theme" is now Termius Dark (t651).
@@ -218,8 +285,16 @@ function clean(raw, base, refused) {
     appearance: uiThemes.APPEARANCES.includes(r.appearance) ? r.appearance : base.appearance,
     lang: typeof r.lang === 'string' && r.lang.length <= 16 ? r.lang : base.lang,
     // The folder of new projects and the Tasks plugin's Inbox folder (t1265): empty means the home folder; only a full path.
-    projectsBase: typeof r.projectsBase === 'string' && r.projectsBase.length <= 500 && (r.projectsBase === '' || path.isAbsolute(r.projectsBase)) ? r.projectsBase : base.projectsBase,
-    inboxDir: typeof r.inboxDir === 'string' && r.inboxDir.length <= 500 && (r.inboxDir === '' || path.isAbsolute(r.inboxDir)) ? r.inboxDir : base.inboxDir,
+    projectsBase:
+      typeof r.projectsBase === 'string' &&
+      r.projectsBase.length <= 500 &&
+      (r.projectsBase === '' || path.isAbsolute(r.projectsBase))
+        ? r.projectsBase
+        : base.projectsBase,
+    inboxDir:
+      typeof r.inboxDir === 'string' && r.inboxDir.length <= 500 && (r.inboxDir === '' || path.isAbsolute(r.inboxDir))
+        ? r.inboxDir
+        : base.inboxDir,
     plugins: cleanFlags(r.plugins, base.plugins),
     pluginMain: cleanFlags(r.pluginMain, base.pluginMain || {}),
     agents: cleanFlags(r.agents, base.agents),
@@ -232,12 +307,17 @@ function clean(raw, base, refused) {
  * The label language by the system language (t1303): the first launch, with no lang field in the file yet. uk and de have their own dictionaries; ru gives ''; anything else gives en.
  * The source is app.getLocale() (the Windows UI language, it honours the --lang switch), and the fallback is getPreferredSystemLanguages()[0].
  * getLocale() is empty before app ready, so it is called only after ready (register).
- * @param {string} [loc] for example 'uk' or 'en-US'
+ * loc: for example 'uk' or 'en-US'
  */
-function sysLang(loc) {
+function sysLang(loc?: string) {
   let first = loc || '';
-  try { if (!first) first = app.getLocale() || String(app.getPreferredSystemLanguages()[0] || ''); } catch {}
-  const code = first.toLowerCase().split(/[-_]/)[0];
+  try {
+    if (!first) first = app.getLocale() || String(app.getPreferredSystemLanguages()[0] || '');
+  } catch {
+    // nothing to do, as before
+  }
+  // split gives at least one part.
+  const code = first.toLowerCase().split(/[-_]/)[0] as string;
   if (code === 'ru') return '';
   return ['uk', 'de'].includes(code) ? code : 'en';
 }
@@ -247,12 +327,15 @@ let langUnset = false;
 /** loadMain added the folders to an old settings.json (t1265), and load will write the file after loadVol (t2079). */
 let mainDirty = false;
 
-/** Reads settings.json and the plugins' volatile-key files (t1870). @param {string} dataDir */
-function load(dataDir) {
+/** Reads settings.json and the plugins' volatile-key files (t1870). */
+function load(dataDir: string) {
   loadMain(dataDir);
   loadVol();
   // The write comes after loadVol (t2079): before, save() from loadMain wrote run-state.json empty over the file, since the volatile keys had not been read yet.
-  if (mainDirty) { mainDirty = false; save(); }
+  if (mainDirty) {
+    mainDirty = false;
+    save();
+  }
   return cur;
 }
 
@@ -262,13 +345,11 @@ function load(dataDir) {
  * If the file is corrupted, a journal line goes out, the file is set aside as .bad-<time>, and we do not write an empty one over it.
  */
 function loadVol() {
-  /** @type {string[]} */
-  const moved = [];
+  const moved: string[] = [];
   for (const id of Object.keys(VOLATILE)) {
     delete volSaved[id];
     const had = volOf(id, cur.pluginSettings[id]);
-    /** @type {any} */
-    let j = {};
+    let j: any = {};
     const f = volFile(id);
     try {
       const text = fs.readFileSync(f, 'utf8');
@@ -277,31 +358,42 @@ function loadVol() {
       volSaved[id] = text;
     } catch (e) {
       j = {};
-      if (!e || /** @type {any} */ (e).code !== 'ENOENT') {
+      if (!e || (e as any).code !== 'ENOENT') {
         const bad = `${f}.bad-${Date.now()}`;
-        try { fs.renameSync(f, bad); } catch { /* the file is already gone */ }
-        log(`настройки: ${f} не прочитан (${e instanceof Error ? e.message : e}), отложен в ${bad}`);
+        try {
+          fs.renameSync(f, bad);
+        } catch {
+          /* the file is already gone */
+        }
+        log(`настройки: ${f} не прочитан (${e instanceof Error ? e.message : String(e)}), отложен в ${bad}`);
       }
     }
     const merged = { ...volOf(id, j), ...had };
-    if (Object.keys(merged).length) cur.pluginSettings[id] = { ...(cur.pluginSettings[id] || {}), ...merged };
+    if (Object.keys(merged).length) cur.pluginSettings[id] = { ...cur.pluginSettings[id], ...merged };
     if (Object.keys(had).length) moved.push(`${id}: ${Object.keys(had).join(', ')}`);
   }
   if (moved.length && saveVol()) {
     save();
-    log(`настройки: изменчивые ключи перенесены из settings.json в ${VOL_FILE} папки данных плагина (${moved.join('; ')})`);
+    log(
+      `настройки: изменчивые ключи перенесены из settings.json в ${VOL_FILE} папки данных плагина (${moved.join('; ')})`,
+    );
   }
 }
 
-/** Reads settings.json. If it is missing, silently the defaults; if corrupted, the defaults and a journal line. @param {string} dataDir */
-function loadMain(dataDir) {
+/** Reads settings.json. If it is missing, silently the defaults; if corrupted, the defaults and a journal line. */
+function loadMain(dataDir: string) {
   file = path.join(dataDir, 'settings.json');
   gen++;
   cur = { ...DEFAULTS, plugins: {}, pluginMain: {}, agents: {}, pluginSettings: {}, layoutPresets: [] };
   langUnset = false;
   mainDirty = false;
   let text;
-  try { text = fs.readFileSync(file, 'utf8'); } catch { langUnset = true; return cur; }
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch {
+    langUnset = true;
+    return cur;
+  }
   try {
     const raw = JSON.parse(text);
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('не объект');
@@ -311,20 +403,25 @@ function loadMain(dataDir) {
     if (raw.inboxDir === undefined && raw.projectsBase === undefined) {
       try {
         const ps = JSON.parse(fs.readFileSync(path.join(dataDir, 'projects.json'), 'utf8')).projects;
-        const all = (Array.isArray(ps) ? ps : []).map((p) => (p && typeof p.path === 'string' ? p.path : '')).filter((p) => path.isAbsolute(p));
+        const all = (Array.isArray(ps) ? ps : [])
+          .map((p) => (p && typeof p.path === 'string' ? p.path : ''))
+          .filter((p) => path.isAbsolute(p));
         const inbox = all.find((p) => path.basename(p) === '_дела') || '';
         // The folder of new projects is the parent that holds the most projects (not counting Inbox).
-        /** @type {Record<string, number>} */
-        const cnt = {};
+        const cnt: Record<string, number> = {};
         for (const p of all) if (p !== inbox) cnt[path.dirname(p)] = (cnt[path.dirname(p)] || 0) + 1;
-        const base = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0] || (inbox ? path.dirname(inbox) : '');
+        const base =
+          Object.keys(cnt).sort((a, b) => (cnt[b] as number) - (cnt[a] as number))[0] ||
+          (inbox ? path.dirname(inbox) : '');
         cur = { ...cur, inboxDir: inbox, projectsBase: base };
-      } catch { cur = { ...cur, inboxDir: '', projectsBase: '' }; }
+      } catch {
+        cur = { ...cur, inboxDir: '', projectsBase: '' };
+      }
       mainDirty = true;
     }
   } catch (e) {
     cur = { ...DEFAULTS, plugins: {}, pluginMain: {}, agents: {}, pluginSettings: {}, layoutPresets: [] };
-    log(`настройки: settings.json не прочитан (${e instanceof Error ? e.message : e}), взяты умолчания`);
+    log(`настройки: settings.json не прочитан (${e instanceof Error ? e.message : String(e)}), взяты умолчания`);
   }
   return cur;
 }
@@ -335,18 +432,19 @@ function save() {
   try {
     fs.writeFileSync(file + '.tmp', JSON.stringify({ v: 1, ...(vol ? plain(cur) : cur) }, null, 2));
     fs.renameSync(file + '.tmp', file);
-  } catch (e) { log(`настройки: settings.json не записан: ${e}`); }
+  } catch (e) {
+    log(`настройки: settings.json не записан: ${String(e)}`);
+  }
 }
 
 /** The program's windows: the Projects and project pages. A site tab's guest (webview) is not a window, and we do not touch its zoom. */
 const pages = () => webContents.getAllWebContents().filter((w) => !w.isDestroyed() && w.getType() === 'window');
 
-/** @param {Electron.WebContents} w */
-function apply(w) {
+function apply(w: Electron.WebContents) {
   if (w.isDestroyed()) return;
   w.setZoomFactor(cur.uiZoom / 100);
   // `cur` always has every key of DEFAULTS (inboxDir and projectsBase too), its inferred type misses two of them.
-  require('./ipc/adapter').emit(w, 'settings:changed', /** @type {any} */ (plain(cur)));
+  require('./ipc/adapter').emit(w, 'settings:changed', plain(cur) as any);
 }
 
 /**
@@ -354,7 +452,12 @@ function apply(w) {
  * with the layout's variables (uiThemes.termius, t651), and without a scheme it is null, and the window uses the colours of theme.css and renderer\ui-kermach.css.
  */
 function look() {
-  const ui = uiThemes.look({ ui: cur.ui, appearance: cur.appearance, systemDark: nativeTheme.shouldUseDarkColors, sysAccent: sysAccent() });
+  const ui = uiThemes.look({
+    ui: cur.ui,
+    appearance: cur.appearance,
+    systemDark: nativeTheme.shouldUseDarkColors,
+    sysAccent: sysAccent(),
+  });
   if (ui) return ui;
   return cur.ui === 'termius' ? uiThemes.termius(scheme()) : scheme();
 }
@@ -367,16 +470,20 @@ function look() {
  */
 function schemeFile() {
   // require is here and not at the top of the file: main\plugins.js itself requires settings.js, which makes a cycle.
-  const { dirsOf } = require('./plugins');
+  const { dirsOf } = require('./plugins') as { dirsOf: (dataDir: string) => string[] };
   const dirs = dirsOf(dataDir()).map((d) => path.join(d, 'themes'));
-  const dir = (cur.plugins.themes === true ? dirs.reverse() : dirs.slice(0, 1)).find((d) => fs.existsSync(path.join(d, 'plugin.json')));
+  const dir = (cur.plugins.themes === true ? dirs.reverse() : dirs.slice(0, 1)).find((d) =>
+    fs.existsSync(path.join(d, 'plugin.json')),
+  );
   if (!dir) return null;
   try {
     const conf = JSON.parse(fs.readFileSync(path.join(dir, 'plugin.json'), 'utf8'));
     const data = JSON.parse(fs.readFileSync(path.join(dir, 'themes.json'), 'utf8'));
     return { dir, conf, all: Array.isArray(data.themes) ? data.themes : [] };
   } catch (e) {
-    log(`темы: ${path.join(dir, 'themes.json')} не прочитан (${e instanceof Error ? e.message : e}), окна в своих цветах`);
+    log(
+      `темы: ${path.join(dir, 'themes.json')} не прочитан (${e instanceof Error ? e.message : String(e)}), окна в своих цветах`,
+    );
     return null;
   }
 }
@@ -392,7 +499,7 @@ function scheme() {
   if (!cur.theme || cur.theme === OLD_TERMIUS) return null;
   const f = schemeFile();
   if (!f || !pluginOn('themes', f.conf.enabled !== false)) return null;
-  const t = f.all.find((x) => x && x.id === cur.theme);
+  const t = f.all.find((x: any) => x && x.id === cur.theme);
   if (!t || !t.window || !t.terminal) return null;
   return { id: t.id, kind: t.kind === 'light' ? 'light' : 'dark', window: t.window, terminal: t.terminal };
 }
@@ -401,31 +508,40 @@ function scheme() {
 function schemes() {
   const f = schemeFile();
   if (!f) return [];
-  return f.all.filter((x) => x && typeof x.id === 'string' && x.id !== OLD_TERMIUS && x.window && x.terminal)
-    .map((x) => ({ id: x.id, name: String(x.name || x.id), kind: x.kind === 'light' ? 'light' : 'dark' }));
+  return f.all
+    .filter((x: any) => x && typeof x.id === 'string' && x.id !== OLD_TERMIUS && x.window && x.terminal)
+    .map((x: any) => ({ id: x.id, name: String(x.name || x.id), kind: x.kind === 'light' ? 'light' : 'dark' }));
 }
 
 /** The window background before the page loads (BrowserWindow backgroundColor): without it a light scheme would flash dark at opening. */
-const background = () => { const l = look(); return l && l.ui === 'glass' ? '#00000000' : (l && l.window && l.window.bg) || '#141729'; };
+const background = () => {
+  const l = look();
+  return l && l.ui === 'glass' ? '#00000000' : (l && l.window && l.window.bg) || '#141729';
+};
 
 /** The macOS accent (System Settings, Appearance) for "Sklo"; if not macOS or not read, ''. */
 function sysAccent() {
-  try { return process.platform === 'darwin' ? uiThemes.accentOf(systemPreferences.getAccentColor()) : ''; } catch { return ''; }
+  try {
+    return process.platform === 'darwin' ? uiThemes.accentOf(systemPreferences.getAccentColor()) : '';
+  } catch {
+    return '';
+  }
 }
 
 /**
  * A window dressed for the theme, macOS only: "Sklo" gets translucency (vibrancy) and a transparent background, and the others get the theme's solid background.
  * It is called by the places where windows are created, and by a theme change for all open windows. On Windows there is no "Sklo" (uisFor), and the window needs nothing.
- * @param {Electron.BrowserWindow} w
  */
-function dress(w) {
+function dress(w: Electron.BrowserWindow) {
   if (!w || w.isDestroyed() || process.platform !== 'darwin') return;
   const l = look();
   const glass = !!(l && l.ui === 'glass');
   try {
     w.setVibrancy(glass ? 'sidebar' : null);
     w.setBackgroundColor(glass ? '#00000000' : background());
-  } catch (e) { log(`тема: окно не перекрашено: ${e}`); }
+  } catch (e) {
+    log(`тема: окно не перекрашено: ${String(e)}`);
+  }
 }
 /**
  * The look of the window's system parts (scrollbars, system dialogs, the prefers-color-scheme of sites in a browser tab) follows the "Appearance" setting.
@@ -434,73 +550,116 @@ function dress(w) {
  */
 function syncNative() {
   try {
-    const want = cur.ui === 'termius' ? ((look() || {}).kind === 'light' ? 'light' : 'dark') : /** @type {'system' | 'light' | 'dark'} */ (cur.appearance);
+    const want =
+      cur.ui === 'termius'
+        ? (look() || {}).kind === 'light'
+          ? 'light'
+          : 'dark'
+        : (cur.appearance as 'system' | 'light' | 'dark');
     if (nativeTheme.themeSource !== want) nativeTheme.themeSource = want;
-  } catch (e) { log(`тема: вид системных частей окна не задан: ${e}`); }
+  } catch (e) {
+    log(`тема: вид системных частей окна не задан: ${String(e)}`);
+  }
 }
-const dressAll = () => { for (const w of BrowserWindow.getAllWindows()) dress(w); };
+const dressAll = () => {
+  for (const w of BrowserWindow.getAllWindows()) dress(w);
+};
 
-/** @returns {Settings} */
-const get = () => ({ ...cur, plugins: { ...cur.plugins }, pluginMain: { ...cur.pluginMain }, agents: { ...cur.agents }, pluginSettings: JSON.parse(JSON.stringify(cur.pluginSettings)), layoutPresets: JSON.parse(JSON.stringify(cur.layoutPresets)) });
+const get = (): Settings => ({
+  ...cur,
+  plugins: { ...cur.plugins },
+  pluginMain: { ...cur.pluginMain },
+  agents: { ...cur.agents },
+  pluginSettings: JSON.parse(JSON.stringify(cur.pluginSettings)),
+  layoutPresets: JSON.parse(JSON.stringify(cur.layoutPresets)),
+});
 
-/** Deep freeze: the object and everything inside it is read-only. @param {any} v */
-const deepFreeze = (v) => {
-  if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); for (const k of Object.keys(v)) deepFreeze(v[k]); }
+/** Deep freeze: the object and everything inside it is read-only. */
+const deepFreeze = (v: any) => {
+  if (v && typeof v === 'object' && !Object.isFrozen(v)) {
+    Object.freeze(v);
+    for (const k of Object.keys(v)) deepFreeze(v[k]);
+  }
   return v;
 };
 /**
  * Frozen copies of plugin bags (t1991): a bag in cur maps to its copy. The key is the bag object itself: set and load put new objects
  * into cur (cleanBags is JSON.parse, loadVol makes a new bag), and a bag is not changed in place. A new bag gets a new copy; the old one goes away with garbage collection.
- * @type {WeakMap<object, any>}
  */
-const frozenBags = new WeakMap();
+const frozenBags: WeakMap<object, any> = new WeakMap();
 /**
  * One plugin's settings: only its part. get() copies all the program settings, and a plugin that reads its settings
  * for every board card used 45 % of the main thread this way (a kermach diag cpu measurement, 16.11).
  * t1991: there is one copy until the next write, and it is frozen entirely. Before, a JSON copy was made on every call: 1.4 ms,
  * and for a 1.9 MB bag 36 ms, while the Roadmap plugin calls get dozens of times per round (in the round of 16.11, 4718 ms of 10.4 s).
  * The answer is shared by all readers, so it is read-only: to change it, work in your own copy ({ ...s, field }) and call ctx.settings.set.
- * @param {string} id @returns {any}
  */
-const pluginSettingsOf = (id) => {
+const pluginSettingsOf = (id: string): any => {
   const s = cur.pluginSettings[id];
   if (!s) return undefined;
   let f = frozenBags.get(s);
-  if (!f) { f = deepFreeze(JSON.parse(JSON.stringify(s))); frozenBags.set(s, f); }
+  if (!f) {
+    f = deepFreeze(JSON.parse(JSON.stringify(s)));
+    frozenBags.set(s, f);
+  }
   return f;
 };
 
-/** The bag write refusals in the last set call (t1989): plugin to reason. @type {Record<string, string>} */
-let lastRefused = {};
+/** The bag write refusals in the last set call (t1989): plugin to reason. */
+let lastRefused: Record<string, string> = {};
 /**
  * The reason the last set did not write the bag of the plugin id (the BAG_MAX or VOL_MAX limit); '' if it was written.
  * The plugin bridge (plugin-bridge.js) reads it right after its own set: set is synchronous, and another call cannot come between them.
- * @param {string} id
  */
-const refusalOf = (id) => lastRefused[id] || '';
+const refusalOf = (id: string) => lastRefused[id] || '';
 
-/** @param {any} patch @returns {Settings} */
-function set(patch) {
+function set(patch: any): Settings {
   const pt = patch && typeof patch === 'object' ? patch : {};
   // The plugin and agent switches extend the previous ones and do not replace them: the window sends only what it changed.
-  const part = (/** @type {any} */ x) => (x && typeof x === 'object' ? x : {});
+  const part = (x: any) => (x && typeof x === 'object' ? x : {});
   // A plugin's bag is replaced entirely (t256): the plugin sends its whole object; null deletes the bag.
   const bags = { ...cur.pluginSettings, ...part(pt.pluginSettings) };
   // t1870: a bag without volatile keys (sent by a window, to which they do not go, or an old snapshot) does not erase them: we take them from cur.
   for (const id of Object.keys(VOLATILE)) {
     const nb = part(pt.pluginSettings)[id];
     if (!nb || typeof nb !== 'object' || Array.isArray(nb)) continue;
-    const keep = Object.fromEntries(Object.entries(volOf(id, cur.pluginSettings[id])).filter(([k]) => nb[k] === undefined));
+    const keep = Object.fromEntries(
+      Object.entries(volOf(id, cur.pluginSettings[id])).filter(([k]) => nb[k] === undefined),
+    );
     if (Object.keys(keep).length) bags[id] = { ...nb, ...keep };
   }
-  const merged = { ...cur, ...pt, plugins: { ...cur.plugins, ...part(pt.plugins) }, pluginMain: { ...cur.pluginMain, ...part(pt.pluginMain) }, agents: { ...cur.agents, ...part(pt.agents) }, pluginSettings: bags };
+  const merged = {
+    ...cur,
+    ...pt,
+    plugins: { ...cur.plugins, ...part(pt.plugins) },
+    pluginMain: { ...cur.pluginMain, ...part(pt.pluginMain) },
+    agents: { ...cur.agents, ...part(pt.agents) },
+    pluginSettings: bags,
+  };
   // t1989: a refusal is seen by the collector and not by a comparison: if a bag is rejected, next equals cur, and set exits with the same early answer as for a write of the same value.
   lastRefused = {};
   const next = clean(merged, cur, lastRefused);
-  if (next.uiZoom === cur.uiZoom && next.termFont === cur.termFont && next.mdShift === cur.mdShift && next.sound === cur.sound && next.notify === cur.notify && next.copySelect === cur.copySelect && next.sleepMin === cur.sleepMin && next.theme === cur.theme && next.lang === cur.lang && next.projectsBase === cur.projectsBase && next.inboxDir === cur.inboxDir
-    && next.ui === cur.ui && next.appearance === cur.appearance
-    && JSON.stringify(next.plugins) === JSON.stringify(cur.plugins) && JSON.stringify(next.pluginMain) === JSON.stringify(cur.pluginMain) && JSON.stringify(next.agents) === JSON.stringify(cur.agents)
-    && JSON.stringify(next.pluginSettings) === JSON.stringify(cur.pluginSettings) && JSON.stringify(next.layoutPresets) === JSON.stringify(cur.layoutPresets)) return get();
+  if (
+    next.uiZoom === cur.uiZoom &&
+    next.termFont === cur.termFont &&
+    next.mdShift === cur.mdShift &&
+    next.sound === cur.sound &&
+    next.notify === cur.notify &&
+    next.copySelect === cur.copySelect &&
+    next.sleepMin === cur.sleepMin &&
+    next.theme === cur.theme &&
+    next.lang === cur.lang &&
+    next.projectsBase === cur.projectsBase &&
+    next.inboxDir === cur.inboxDir &&
+    next.ui === cur.ui &&
+    next.appearance === cur.appearance &&
+    JSON.stringify(next.plugins) === JSON.stringify(cur.plugins) &&
+    JSON.stringify(next.pluginMain) === JSON.stringify(cur.pluginMain) &&
+    JSON.stringify(next.agents) === JSON.stringify(cur.agents) &&
+    JSON.stringify(next.pluginSettings) === JSON.stringify(cur.pluginSettings) &&
+    JSON.stringify(next.layoutPresets) === JSON.stringify(cur.layoutPresets)
+  )
+    return get();
   // t1870: only the volatile keys changed (card launches and the like), so we write only their file: no settings.json, no "settings:" line, no broadcast to windows and subscribers.
   if (JSON.stringify(plain(next)) === JSON.stringify(plain(cur))) {
     cur = next;
@@ -510,14 +669,40 @@ function set(patch) {
   }
   // The Themes plugin's scheme and its switch also change the look: for Termius Dark a light scheme means light system parts of the window (t710).
   gen++;
-  const restyle = next.ui !== cur.ui || next.appearance !== cur.appearance || next.theme !== cur.theme || next.plugins.themes !== cur.plugins.themes;
+  const restyle =
+    next.ui !== cur.ui ||
+    next.appearance !== cur.appearance ||
+    next.theme !== cur.theme ||
+    next.plugins.themes !== cur.plugins.themes;
   cur = next;
   save();
-  log(`настройки: шрифт окон ${cur.uiZoom} %, шрифт терминала ${cur.termFont}, сдвиг Markdown ${cur.mdShift}, звук ${cur.sound ? 'вкл' : 'выкл'}, уведомления ${cur.notify ? 'вкл' : 'выкл'}, копирование выделенного ${cur.copySelect ? 'вкл' : 'выкл'}, сон Claude ${cur.sleepMin ? `${cur.sleepMin} мин` : 'выкл'}, тема ${cur.theme || 'по умолчанию'}${cur.ui === 'termius' ? '' : `, интерфейс ${cur.ui} (${cur.appearance})`}, язык ${cur.lang || 'ru'}, выключены плагины: ${Object.keys(cur.plugins).filter((k) => !cur.plugins[k]).join(', ') || 'нет'}, включены агенты: ${Object.keys(cur.agents).filter((k) => cur.agents[k]).join(', ') || 'нет'}${Object.values(cur.pluginMain).some(Boolean) ? `, главная часть своих плагинов: ${Object.keys(cur.pluginMain).filter((k) => cur.pluginMain[k]).join(', ')}` : ''}`);
+  log(
+    `настройки: шрифт окон ${cur.uiZoom} %, шрифт терминала ${cur.termFont}, сдвиг Markdown ${cur.mdShift}, звук ${cur.sound ? 'вкл' : 'выкл'}, уведомления ${cur.notify ? 'вкл' : 'выкл'}, копирование выделенного ${cur.copySelect ? 'вкл' : 'выкл'}, сон Claude ${cur.sleepMin ? `${cur.sleepMin} мин` : 'выкл'}, тема ${cur.theme || 'по умолчанию'}${cur.ui === 'termius' ? '' : `, интерфейс ${cur.ui} (${cur.appearance})`}, язык ${cur.lang || 'ru'}, выключены плагины: ${
+      Object.keys(cur.plugins)
+        .filter((k) => !cur.plugins[k])
+        .join(', ') || 'нет'
+    }, включены агенты: ${
+      Object.keys(cur.agents)
+        .filter((k) => cur.agents[k])
+        .join(', ') || 'нет'
+    }${
+      Object.values(cur.pluginMain).some(Boolean)
+        ? `, главная часть своих плагинов: ${Object.keys(cur.pluginMain)
+            .filter((k) => cur.pluginMain[k])
+            .join(', ')}`
+        : ''
+    }`,
+  );
   if (restyle) syncNative();
   for (const w of pages()) apply(w);
   if (restyle) dressAll();
-  for (const fn of listeners) { try { fn(get()); } catch (e) { log(`настройки: ошибка подписчика: ${e instanceof Error ? e.stack : e}`); } }
+  for (const fn of listeners) {
+    try {
+      fn(get());
+    } catch (e) {
+      log(`настройки: ошибка подписчика: ${e instanceof Error ? e.stack : String(e)}`);
+    }
+  }
   return get();
 }
 
@@ -525,18 +710,22 @@ function set(patch) {
  * The folder of new projects or of Inbox from a Settings field (t1286). The answer is the settings, or { error } in plain text; on an error nothing is written.
  * A wrong key or a wrong kind of path gets an answer at once; the folder check on disk is a promise (t1287): a network path \\server\folder
  * waits for the network up to ~20 s when the computer is unreachable, and statSync would hold all windows. If it did not answer within DIR_WAIT, the result is "The folder does not respond".
- * @param {any} key 'projectsBase' | 'inboxDir' @param {any} value
+ * key: 'projectsBase' | 'inboxDir'
  */
-function setDir(key, value) {
+function setDir(key: any, value: any) {
   const i18n = require('./i18n');
   if (key !== 'projectsBase' && key !== 'inboxDir') return { error: `нет такой настройки: ${key}` };
   const v = typeof value === 'string' ? value.trim() : '';
-  if (v && !path.isAbsolute(v)) return { error: i18n.t('dialogs.dirNotAbs', 'Нужен полный путь, например D:\\Проекты: «{p}» не подходит', { p: v }) };
+  if (v && !path.isAbsolute(v))
+    return {
+      error: i18n.t('dialogs.dirNotAbs', 'Нужен полный путь, например D:\\Проекты: «{p}» не подходит', { p: v }),
+    };
   if (v.length > 500) return { error: i18n.t('dialogs.dirLong', 'Путь длиннее 500 знаков') };
   if (!v) return set({ [key]: '' });
-  /** @type {NodeJS.Timeout | undefined} */
-  let timer;
-  const slow = new Promise((res) => { timer = setTimeout(() => res('slow'), DIR_WAIT); });
+  let timer: NodeJS.Timeout | undefined;
+  const slow = new Promise<'slow'>((res) => {
+    timer = setTimeout(() => res('slow'), DIR_WAIT);
+  });
   const stat = fs.promises.stat(v).catch(() => null);
   return Promise.race([stat, slow]).then((st) => {
     clearTimeout(timer);
@@ -549,22 +738,24 @@ function setDir(key, value) {
 /** How long to wait for a folder's answer in setDir, ms (t1287). */
 const DIR_WAIT = 3000;
 
-/** The main process's subscription to a settings change (t256). @param {(s: Settings) => void} fn */
-const onChange = (fn) => { listeners.push(fn); };
+/** The main process's subscription to a settings change (t256). */
+const onChange = (fn: (s: Settings) => void) => {
+  listeners.push(fn);
+};
 
 let registered = false;
 
-/** Once per process: main.js calls it, and the windows themselves too in case of windows without it (probes). @param {{ dataDir: string, log: (m: string) => void }} c */
-function register(c) {
+/** Once per process: main.js calls it, and the windows themselves too in case of windows without it (probes). */
+function register(c: { dataDir: string; log: (m: string) => void }) {
   if (registered) return;
   registered = true;
   // The channels of the group settings (contract/ipc/settings.ts) go through main's IPC adapter (Migration 04 S6). Required
   // here: the unit tests load settings.js from its source, where the adapter is TypeScript.
-  const serveSettings = require('./ipc/adapter').part('settings');
+  const serveSettings = (require('./ipc/adapter') as typeof import('./ipc/adapter.ts')).part('settings');
   log = c.log;
   load(c.dataDir);
   // The language by the system (t1303) is set before the first window: this whenReady is registered before main.js's handlers.
-  app.whenReady().then(() => {
+  void app.whenReady().then(() => {
     if (!langUnset) return;
     langUnset = false;
     cur = { ...cur, lang: sysLang() };
@@ -579,7 +770,9 @@ function register(c) {
   require('./update').register(c);
   // A new window takes the zoom as soon as the page has loaded: the setting already exists, and the window does not know it yet.
   app.on('web-contents-created', (_e, w) => {
-    w.on('dom-ready', () => { if (w.getType() === 'window') w.setZoomFactor(cur.uiZoom / 100); });
+    w.on('dom-ready', () => {
+      if (w.getType() === 'window') w.setZoomFactor(cur.uiZoom / 100);
+    });
   });
   // The window asks for the settings at opening: the zoom is set before the answer, so that the page computes the terminal font from the zoom already in effect.
   serveSettings('settings:get', (e) => {
@@ -598,8 +791,14 @@ function register(c) {
     if (!sender.allowed(e, 'settings:pickDir')) return sender.refused();
     const { dialog } = require('electron');
     const i18n = require('./i18n');
-    const opt = { title: key === 'inboxDir' ? i18n.t('dialogs.inboxDir', 'Папка Входящих') : i18n.t('dialogs.projectsBase', 'Папка новых проектов'),
-      defaultPath: (key === 'inboxDir' ? cur.inboxDir : cur.projectsBase) || undefined, properties: /** @type {const} */ (['openDirectory', 'createDirectory']) };
+    const opt = {
+      title:
+        key === 'inboxDir'
+          ? i18n.t('dialogs.inboxDir', 'Папка Входящих')
+          : i18n.t('dialogs.projectsBase', 'Папка новых проектов'),
+      defaultPath: (key === 'inboxDir' ? cur.inboxDir : cur.projectsBase) || undefined,
+      properties: ['openDirectory', 'createDirectory'] as const,
+    };
     const parent = BrowserWindow.fromWebContents(e.sender);
     const r = parent ? await dialog.showOpenDialog(parent, opt) : await dialog.showOpenDialog(opt);
     return r.canceled || !r.filePaths[0] ? '' : r.filePaths[0];
@@ -608,13 +807,24 @@ function register(c) {
   serveSettings('settings:dir', async (e, key, value) => {
     if (!sender.allowed(e, 'settings:dir')) return sender.refused();
     const r = await setDir(key, value);
-    return r && typeof r === 'object' && 'pluginSettings' in r ? plain(/** @type {Settings} */ (r)) : r;
+    return r && typeof r === 'object' && 'pluginSettings' in r ? plain(r as Settings) : r;
   });
   // The system changed its light/dark look (and on macOS the accent): the new themes in the "as in the system" mode are recoloured at once (t506).
   syncNative();
-  const sysChanged = () => { if (cur.ui !== 'termius') { for (const w of pages()) apply(w); dressAll(); } };
+  const sysChanged = () => {
+    if (cur.ui !== 'termius') {
+      for (const w of pages()) apply(w);
+      dressAll();
+    }
+  };
   nativeTheme.on('updated', sysChanged);
-  if (process.platform === 'darwin') { try { systemPreferences.on('accent-color-changed', sysChanged); } catch {} }
+  if (process.platform === 'darwin') {
+    try {
+      systemPreferences.on('accent-color-changed', sysChanged);
+    } catch {
+      // nothing to do, as before
+    }
+  }
   // The theme before the first drawing (t257): preload asks synchronously, and renderer\theme.js sets the colours in <head>, so there is no dark flash.
   // The version number for Settings (t1264): version from src\package.json, read directly, since app.getVersion() in probes gives the Electron number.
   // A sync read answers by its value; the adapter checks the sender first and answers null (or []) to a refused one.
@@ -631,4 +841,30 @@ const langNow = () => cur.lang;
 /** The settings write number (t2082): it grows on every write of settings.json and on load, and i18n uses it to drop its remembered dictionary. */
 const genNow = () => gen;
 
-module.exports = { langNow, genNow, register, load, get, pluginSettingsOf, refusalOf, set, setDir, look, schemes, background, dress, onChange, pluginOn, pluginMainOn, agentOn, sysLang, ZOOMS, TERM_MIN, TERM_MAX, SLEEP_MAX, DEFAULTS, BAG_MAX, VOL_MAX };
+export {
+  langNow,
+  genNow,
+  register,
+  load,
+  get,
+  pluginSettingsOf,
+  refusalOf,
+  set,
+  setDir,
+  look,
+  schemes,
+  background,
+  dress,
+  onChange,
+  pluginOn,
+  pluginMainOn,
+  agentOn,
+  sysLang,
+  ZOOMS,
+  TERM_MIN,
+  TERM_MAX,
+  SLEEP_MAX,
+  DEFAULTS,
+  BAG_MAX,
+  VOL_MAX,
+};

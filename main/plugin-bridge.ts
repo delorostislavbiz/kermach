@@ -34,10 +34,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import * as sender from './sender.ts';
-import settings from './settings.js';
+import * as settings from './settings.ts';
 import * as plugins from './plugins.ts';
 import type { PluginFull } from './plugins.ts';
-import type { Project } from './projects.js';
+import type { Project } from './projects.ts';
 /** t1811: the error text in the program's language; without the main process, Russian. */
 const tr = (k: string, ru: string, v: any): string => {
   try {
@@ -191,11 +191,11 @@ function instOf(pl: PluginFull, p: Project): Inst {
       return true;
     },
     readTab: (sid: string, format?: 'text' | 'ansi') =>
-      (require('./terminals') as typeof import('./terminals.js')).readTab(p.id, String(sid), format),
+      (require('./terminals') as typeof import('./terminals.ts')).readTab(p.id, String(sid), format),
     /** Write bytes to a project tab (t276). The journal gets the id and the length, not the text. */
     writeTab: async (sid: string, data: string) => {
       if (insts.get(key) !== inst) return { error: 'плагин остановлен' };
-      const r = await (require('./terminals') as typeof import('./terminals.js')).writeTab(p.id, String(sid), data);
+      const r = await (require('./terminals') as typeof import('./terminals.ts')).writeTab(p.id, String(sid), data);
       log(
         `запись во вкладку ${sid}: ${typeof data === 'string' ? data.length : 0} знаков${'error' in r ? ` — отказ: ${r.error}` : ''}`,
       );
@@ -208,17 +208,17 @@ function instOf(pl: PluginFull, p: Project): Inst {
      * An old call without await gets the list and a hint in the journal (t1275, agents.pluginAgents).
      */
     agents: (): Promise<{ id: string; title: string; prompt: boolean }[]> =>
-      (require('./agents') as typeof import('./agents.js')).pluginAgents(log),
+      (require('./agents') as typeof import('./agents.ts')).pluginAgents(log),
     /** The project's live tabs with state (t276): { tabs } or { error }. */
     terminals: async () => {
       if (insts.get(key) !== inst) return { error: 'плагин остановлен' };
       const out = outsideHooks.get(key);
-      return out ? out.terminals() : (require('./terminals') as typeof import('./terminals.js')).projectTabs(p.id);
+      return out ? out.terminals() : (require('./terminals') as typeof import('./terminals.ts')).projectTabs(p.id);
     },
     /** A change of a project tab's state (t276); the answer is the unsubscribe function. */
     onState: (cb: (m: any) => void) => {
       if (typeof cb !== 'function' || insts.get(key) !== inst || inst.error) return () => {};
-      const off = (require('./terminals') as typeof import('./terminals.js')).onState(p.id, (m: any) => {
+      const off = (require('./terminals') as typeof import('./terminals.ts')).onState(p.id, (m: any) => {
         if (insts.get(key) === inst && !inst.error) cb(m);
       });
       inst.offs.push(off);
@@ -235,19 +235,19 @@ function instOf(pl: PluginFull, p: Project): Inst {
     openTab: async (opts: any) =>
       insts.get(key) !== inst
         ? { error: 'плагин остановлен' }
-        : (require('./terminals') as typeof import('./terminals.js')).openFromPlugin(projectNow(p), opts, {
+        : (require('./terminals') as typeof import('./terminals.ts')).openFromPlugin(projectNow(p), opts, {
             core: builtIn(pl.dir),
           }),
     /** Show a project's hidden tab (t1059): clear meta.hidden; focus: false means the window does not switch to it. */
     showTab: async (sid: string, o?: { focus?: boolean }) =>
       insts.get(key) !== inst
         ? { error: 'плагин остановлен' }
-        : (require('./terminals') as typeof import('./terminals.js')).showFromPlugin(projectNow(p), String(sid), o),
+        : (require('./terminals') as typeof import('./terminals.ts')).showFromPlugin(projectNow(p), String(sid), o),
     /** Hide a shown tab back (d307): the terminal keeps working, and the window removes it from the strip. */
     hideTab: async (sid: string) =>
       insts.get(key) !== inst
         ? { error: 'плагин остановлен' }
-        : (require('./terminals') as typeof import('./terminals.js')).hideFromPlugin(projectNow(p), String(sid)),
+        : (require('./terminals') as typeof import('./terminals.ts')).hideFromPlugin(projectNow(p), String(sid)),
     /**
      * A Windows notification about a project tab (t1126): state is waiting or done, text is a line instead of the tab name in the title.
      * It has the same sid as the state notification (sound.js): a new one replaces the old one, and a click opens the tab, a hidden one too (t1061).
@@ -255,7 +255,7 @@ function instOf(pl: PluginFull, p: Project): Inst {
     notify: (o: { sid: string; state: string; text: string }) => {
       if ((insts.get(key) !== inst && !inst.closing) || !o || typeof o.sid !== 'string') return;
       const pn = projectNow(p);
-      (require('./notify') as typeof import('./notify.js')).show(
+      (require('./notify') as typeof import('./notify.ts')).show(
         {
           sid: o.sid,
           state: String(o.state),
@@ -370,7 +370,7 @@ const coreOf = (id: unknown, cmd: unknown): CorePart | null => {
 function callerOf(wc: Electron.WebContents): Caller {
   const project = wins.projectOf(wc);
   if (project) return { kind: 'project', project, webContents: wc };
-  const pw = (require('./projects-window') as typeof import('./projects-window.js')).current();
+  const pw = (require('./projects-window') as typeof import('./projects-window.ts')).current();
   return {
     kind:
       pw && pw.webContents === wc

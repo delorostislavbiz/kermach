@@ -1,6 +1,6 @@
 import path from 'node:path';
 import * as agents from '../agents.ts';
-import * as i18n from '../i18n.js';
+import * as i18n from '../i18n.ts';
 import { lookOf, kindOf, KINDS, shownTitle } from '../tab-look.ts';
 import { resumeIdOf } from './conversations.ts';
 import { ctxWinOk, isCardExtra } from './launch-spec.ts';

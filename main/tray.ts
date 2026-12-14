@@ -1,4 +1,3 @@
-// @ts-check
 // The Kermach tray icon (t2116, a wish of users on 22.11): visible while a program window is open or a daemon with tabs is alive.
 // The menu: "Open Kermach", a line "Daemon is running · N agents" (read-only), "Switch off the daemon".
 // Who holds the icon. While a window is open, the main process (startMain). When the last window has closed but the daemon has tabs, the main
@@ -13,86 +12,102 @@
 // The switch: KERMACH_TRAY=0 means no icon; a data folder of its own (KERMACH_DATA, probes) also means none, unless KERMACH_TRAY=1
 // (like notifications, notify.js). This way the gate does not draw icons in Rostislav's tray.
 
-const fs = require('fs');
-const net = require('net');
-const path = require('path');
-const { TARGETS } = require('./paths');
-const crypto = require('crypto');
-const { spawn } = require('child_process');
-const { envOf } = require('../daemon/platform');
+import fs from 'fs';
+import net from 'net';
+import path from 'path';
+import { TARGETS } from './paths.js';
+import crypto from 'crypto';
+import { spawn } from 'child_process';
+import { envOf } from '../daemon/platform.js';
 
 /** The polling of the tab list from the daemon for the status line, ms. list is an answer from the daemon's memory, tens of ms. */
 const POLL_MS = 5000;
 const ICON16 = path.join(TARGETS.icons, 'kermach-16.png');
 const ICON32 = path.join(TARGETS.icons, 'kermach-32.png');
 
-/** Probe stubs: the Tray class and process launch, so no icon is drawn and no holder is started. @type {{ Tray?: any, spawn?: (file: string, args: string[]) => void }} */
-let probe = {};
-/** @param {typeof probe} p */
-const setProbe = (p) => { probe = p || {}; };
+/** Probe stubs: the Tray class and process launch, so no icon is drawn and no holder is started. */
+let probe: { Tray?: any; spawn?: (file: string, args: string[]) => void } = {};
 
-/** The icon is enabled. @param {NodeJS.ProcessEnv} [env] */
-function enabled(env = process.env) {
+const setProbe = (p: typeof probe) => {
+  probe = p || {};
+};
+
+/** The icon is enabled. */
+function enabled(env: NodeJS.ProcessEnv = process.env) {
   const v = envOf(env, 'TRAY');
   if (v === '0') return false;
   if (v === '1') return true;
   return !envOf(env, 'DATA');
 }
 
-/** The holder's channel: its own per data folder, as for the single program instance (single-instance.js). @param {string} dataDir */
-function holderPipe(dataDir) {
+/** The holder's channel: its own per data folder, as for the single program instance (single-instance.js). */
+function holderPipe(dataDir: string) {
   const id = crypto.createHash('sha1').update(path.resolve(dataDir).toLowerCase()).digest('hex').slice(0, 12);
   if (process.platform === 'win32') return `\\\\.\\pipe\\kermach-tray-${id}`;
   return path.join(require('os').tmpdir(), `kermach-tray-${id}.sock`);
 }
 
-/** Agents in tabs: everything that is not the Terminal kind (claude, codex, credits, system agents). @param {any[]} sessions */
-const agentsOf = (sessions) => sessions.filter((s) => s.meta && s.meta.kind && s.meta.kind !== 'shell').length;
+/** Agents in tabs: everything that is not the Terminal kind (claude, codex, credits, system agents). */
+const agentsOf = (sessions: any[]) => sessions.filter((s) => s.meta && s.meta.kind && s.meta.kind !== 'shell').length;
 
 /**
  * The menu items. Three items, with a separator between the second and the third: the switch-off does not stand right next to "Open".
- * @param {{ t: (k: string, ru: string, v?: any) => string, n: (k: string, n: number, ru: [string, string, string]) => string,
- *   sessions: any[] | null, open: () => void, stop: () => void }} o sessions is null when there is no daemon
+ * o: sessions is null when there is no daemon
  */
-function template(o) {
+function template(o: {
+  t: (k: string, ru: string, v?: any) => string;
+  n: (k: string, n: number, ru: [string, string, string]) => string;
+  sessions: any[] | null;
+  open: () => void;
+  stop: () => void;
+}) {
   const status = o.sessions
-    ? o.n('tray.status', agentsOf(o.sessions), ['Демон работает · {n} агент', 'Демон работает · {n} агента', 'Демон работает · {n} агентов'])
+    ? o.n('tray.status', agentsOf(o.sessions), [
+        'Демон работает · {n} агент',
+        'Демон работает · {n} агента',
+        'Демон работает · {n} агентов',
+      ])
     : o.t('tray.noDaemon', 'Демон не запущен');
   return [
     { id: 'open', label: o.t('tray.open', 'Открыть Kermach'), click: o.open },
     { id: 'status', label: status, enabled: false },
-    { type: /** @type {const} */ ('separator') },
+    { type: 'separator' as const },
     { id: 'stop', label: o.t('tray.stop', 'Выключить демона…'), enabled: !!o.sessions, click: o.stop },
   ];
 }
 
 /**
  * The icon with its menu and polling. list is the tab list or null (no daemon).
- * @param {{ log: (m: string) => void, t: any, n: any, list: () => Promise<any[] | null>, open: () => void, stop: () => void }} o
  */
-function create(o) {
+function create(o: {
+  log: (m: string) => void;
+  t: any;
+  n: any;
+  list: () => Promise<any[] | null>;
+  open: () => void;
+  stop: () => void;
+}) {
   const { Tray, Menu, nativeImage } = require('electron');
   const TrayC = probe.Tray || Tray;
   const img = nativeImage.createFromPath(ICON16);
   if (fs.existsSync(ICON32)) img.addRepresentation({ scaleFactor: 2, buffer: fs.readFileSync(ICON32) });
   const tray = new TrayC(img);
   let sig = '';
-  /** @type {any[] | null} */
-  let last = null;
+  let last: any[] | null = null;
   let gone = false;
-  /** @param {any[] | null} sessions */
-  const draw = (sessions) => {
+
+  const draw = (sessions: any[] | null) => {
     last = sessions;
     const items = template({ t: o.t, n: o.n, sessions, open: o.open, stop: o.stop });
     const s = JSON.stringify(items.map((i) => [i.label, i.enabled]));
     if (s === sig || gone) return;
     sig = s;
-    tray.setToolTip(`Kermach — ${items[1].label}`);
+    tray.setToolTip(`Kermach — ${(items[1] as { label: string }).label}`);
     tray.setContextMenu(Menu.buildFromTemplate(items));
   };
   const poll = () => o.list().then(draw, () => draw(null));
   draw(null);
-  poll();
+  void poll();
   const timer = setInterval(poll, POLL_MS);
   timer.unref();
   tray.on('click', () => o.open());
@@ -106,16 +121,20 @@ function create(o) {
       if (gone) return;
       gone = true;
       clearInterval(timer);
-      try { tray.destroy(); } catch { /* already removed */ }
+      try {
+        tray.destroy();
+      } catch {
+        /* already removed */
+      }
     },
   };
 }
 
-/** list on the daemon client, with a timeout. @param {any} d */
-function listOf(d) {
+/** list on the daemon client, with a timeout. */
+function listOf(d: any) {
   if (!d) return Promise.resolve(null);
   return Promise.race([
-    d.request('list').then((/** @type {any} */ r) => (r && Array.isArray(r.sessions) ? r.sessions : null)),
+    d.request('list').then((r: any) => (r && Array.isArray(r.sessions) ? r.sessions : null)),
     new Promise((r) => setTimeout(() => r(null), 2000)),
   ]);
 }
@@ -123,46 +142,77 @@ function listOf(d) {
 /**
  * Launch the program or the holder apart from itself. Through rundll32, like the daemon (client.js spawnDaemon): a direct spawn from Electron
  * hands the child Chromium's service channel, and the exiting process waits for the child forever.
- * @param {string[]} args
  */
-function launch(args) {
+function launch(args: string[]) {
   const { app } = require('electron');
   const full = [...(process.defaultApp ? [app.getAppPath()] : []), ...args];
-  if (probe.spawn) { probe.spawn(process.execPath, full); return; }
+  if (probe.spawn) {
+    probe.spawn(process.execPath, full);
+    return;
+  }
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
-  /** @type {import('child_process').SpawnOptions} */
-  const opts = { detached: true, stdio: 'ignore', cwd: require('os').homedir(), windowsHide: true, env };
+  const opts: import('child_process').SpawnOptions = {
+    detached: true,
+    stdio: 'ignore',
+    cwd: require('os').homedir(),
+    windowsHide: true,
+    env,
+  };
   const rundll = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'rundll32.exe');
-  if (process.platform === 'win32' && fs.existsSync(rundll)) spawn(rundll, ['shell32.dll,ShellExec_RunDLL', process.execPath, ...full], opts).unref();
+  if (process.platform === 'win32' && fs.existsSync(rundll))
+    spawn(rundll, ['shell32.dll,ShellExec_RunDLL', process.execPath, ...full], opts).unref();
   else spawn(process.execPath, full, opts).unref();
 }
 
-/** Tell the holder "bye": the program has opened and draws its own icon. @param {string} dataDir */
-function byeHolder(dataDir) {
+/** Tell the holder "bye": the program has opened and draws its own icon. */
+function byeHolder(dataDir: string) {
   return new Promise((resolve) => {
     const s = net.connect(holderPipe(dataDir));
-    s.on('connect', () => { s.end('bye\n'); resolve(true); });
+    s.on('connect', () => {
+      s.end('bye\n');
+      resolve(true);
+    });
     s.on('error', () => resolve(false));
   });
 }
 
 /**
  * The main process's icon. It returns handOff, to be called on quit: it starts the holder if the daemon is alive and has tabs.
- * @param {{ dataDir: string, log: (m: string) => void, link: { current: () => any }, open: () => void, stopAll: () => Promise<unknown>,
- *   noHandOff: () => boolean }} c noHandOff means an exit without a holder: a full stop, a restart
+ * c: noHandOff means an exit without a holder: a full stop, a restart
  */
-function startMain(c) {
+function startMain(c: {
+  dataDir: string;
+  log: (m: string) => void;
+  link: { current: () => any };
+  open: () => void;
+  stopAll: () => Promise<unknown>;
+  noHandOff: () => boolean;
+}) {
   const i18n = require('./i18n');
-  byeHolder(c.dataDir).then((was) => { if (was) c.log('значок у часов: держатель закрыт — значок держит программа'); });
-  const t = create({ log: c.log, t: i18n.t, n: i18n.n, list: () => listOf(c.link.current()), open: c.open, stop: () => { c.stopAll(); } });
+  void byeHolder(c.dataDir).then((was) => {
+    if (was) c.log('значок у часов: держатель закрыт — значок держит программа');
+  });
+  const t = create({
+    log: c.log,
+    t: i18n.t,
+    n: i18n.n,
+    list: () => listOf(c.link.current()),
+    open: c.open,
+    stop: () => {
+      void c.stopAll();
+    },
+  });
   return {
     ...t,
     handOff() {
       const s = t.sessions();
       t.destroy();
       if (c.noHandOff()) return;
-      if (!s || !s.length || !c.link.current()) { c.log('значок у часов: на выходе держатель не нужен — у демона нет вкладок или демона нет'); return; }
+      if (!s || !s.length || !c.link.current()) {
+        c.log('значок у часов: на выходе держатель не нужен — у демона нет вкладок или демона нет');
+        return;
+      }
       launch(['--tray']);
       c.log(`значок у часов: на выходе запущен держатель (вкладок у демона ${s.length})`);
     },
@@ -171,21 +221,35 @@ function startMain(c) {
 
 /**
  * The icon holder: a process without windows. A branch of main.js before the single instance and before the program's Chromium folder.
- * @param {string} dataDir
  */
-function holder(dataDir) {
+function holder(dataDir: string) {
   const { app } = require('electron');
   const logFile = path.join(dataDir, 'logs', 'tray.log');
-  /** @param {string} m */
-  const log = (m) => { try { fs.mkdirSync(path.dirname(logFile), { recursive: true }); fs.appendFileSync(logFile, `${new Date().toISOString()} [${process.pid}] ${m}\n`); } catch { /* the journal is optional */ } };
-  process.on('uncaughtException', (e) => { log(`ошибка: ${e && e.stack || e}`); app.exit(1); });
-  require('electron').dialog.showErrorBox = (title, text) => log(`окно ошибки не показано: ${title}: ${text}`);
+
+  const log = (m: string) => {
+    try {
+      fs.mkdirSync(path.dirname(logFile), { recursive: true });
+      fs.appendFileSync(logFile, `${new Date().toISOString()} [${process.pid}] ${m}\n`);
+    } catch {
+      /* the journal is optional */
+    }
+  };
+  process.on('uncaughtException', (e) => {
+    log(`ошибка: ${(e && e.stack) || e}`);
+    app.exit(1);
+  });
+  require('electron').dialog.showErrorBox = (title: string, text: string) =>
+    log(`окно ошибки не показано: ${title}: ${text}`);
   app.setPath('userData', path.join(dataDir, 'chromium-tray'));
   // There are no windows, so the GPU process is not needed: the holder is lighter without it (measured in spikes\t2116-tray\result.txt).
   app.disableHardwareAcceleration();
   // There are no windows; the question's hidden parent window (stop-all parentWindow) closes, and the exit does not follow it.
   app.on('window-all-closed', () => {});
-  if (!enabled()) { log('значок выключен (KERMACH_TRAY=0 или своя папка данных) — выхожу'); app.exit(0); return; }
+  if (!enabled()) {
+    log('значок выключен (KERMACH_TRAY=0 или своя папка данных) — выхожу');
+    app.exit(0);
+    return;
+  }
   // A probe (spikes\t2116-tray): the Tray class is replaced by a module from KERMACH_TRAY_PROBE, only with a data folder of its own, which the person does not have.
   const probeFile = envOf(process.env, 'TRAY_PROBE');
   if (probeFile && envOf(process.env, 'DATA')) setProbe(require(probeFile));
@@ -195,31 +259,61 @@ function holder(dataDir) {
   const i18n = require('./i18n');
   const stop = require('./stop-all');
   const { connect } = require('../daemon/client');
-  /** @type {ReturnType<typeof create> | null} */
-  let t = null;
-  const quit = (/** @type {string} */ why) => { log(`выхожу: ${why}`); if (t) t.destroy(); app.quit(); };
+  let t: ReturnType<typeof create> | null = null;
+  const quit = (why: string) => {
+    log(`выхожу: ${why}`);
+    if (t) t.destroy();
+    app.quit();
+  };
   const server = net.createServer((sock) => {
     sock.setEncoding('utf8');
-    sock.on('data', (d) => { if (String(d).includes('bye')) quit('открылась программа'); });
+    sock.on('data', (d) => {
+      if (String(d).includes('bye')) quit('открылась программа');
+    });
     sock.on('error', () => {});
   });
-  server.on('error', (e) => { log(`канал держателя занят (${/** @type {any} */ (e).code}) — держатель уже есть`); app.exit(0); });
+  server.on('error', (e) => {
+    log(`канал держателя занят (${(e as any).code}) — держатель уже есть`);
+    app.exit(0);
+  });
   server.listen(holderPipe(dataDir), () => {
     app.whenReady().then(async () => {
-      /** @type {any} */
-      let d = null;
-      try { d = await Promise.race([connect({ role: 'tray', name: `tray ${process.pid}` }), new Promise((_r, j) => setTimeout(() => j(new Error('срок 3 с')), 3000))]); } catch (e) { d = null; log(`демон не ответил: ${e}`); }
-      if (!d) { quit('демона нет'); return; }
-      d.on('close', () => { if (!stop.stopping()) quit('демон вышел'); });
+      let d: any = null;
+      try {
+        d = await Promise.race([
+          connect({ role: 'tray', name: `tray ${process.pid}` }),
+          new Promise((_r, j) => setTimeout(() => j(new Error('срок 3 с')), 3000)),
+        ]);
+      } catch (e) {
+        d = null;
+        log(`демон не ответил: ${String(e)}`);
+      }
+      if (!d) {
+        quit('демона нет');
+        return;
+      }
+      d.on('close', () => {
+        if (!stop.stopping()) quit('демон вышел');
+      });
       const link = { current: () => d, stop: () => {} };
       t = create({
-        log, t: i18n.t, n: i18n.n, list: () => listOf(d),
-        open: () => { log('открываю программу'); launch([]); },
-        stop: () => { stop.stopAll({ log, link, tray: { windows: false } }).catch((e) => log(`выключение не удалось: ${e && e.stack || e}`)); },
+        log,
+        t: i18n.t,
+        n: i18n.n,
+        list: () => listOf(d),
+        open: () => {
+          log('открываю программу');
+          launch([]);
+        },
+        stop: () => {
+          stop
+            .stopAll({ log, link, tray: { windows: false } })
+            .catch((e: any) => log(`выключение не удалось: ${(e && e.stack) || e}`));
+        },
       });
       log(`держатель значка: демон ${d.daemonPid}`);
     });
   });
 }
 
-module.exports = { enabled, holderPipe, template, agentsOf, create, startMain, holder, setProbe, launch, POLL_MS };
+export { enabled, holderPipe, template, agentsOf, create, startMain, holder, setProbe, launch, POLL_MS };

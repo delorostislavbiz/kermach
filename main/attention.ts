@@ -12,10 +12,10 @@
 // Hidden windows (show: false in probes) do not flash: they have no taskbar button, and nothing reaches the screen.
 
 import { app, BrowserWindow, nativeImage } from 'electron';
-import { projectId } from './projects.js';
-import { windowFor } from './project-window.js';
-import { current } from './projects-window.js';
-import * as i18n from './i18n.js';
+import { projectId } from './projects.ts';
+import { windowFor } from './project-window.ts';
+import { current } from './projects-window.ts';
+import * as i18n from './i18n.ts';
 
 /** attention and tasks-badge need each other: the require is lazy, as before. */
 const tasksBadge = (): typeof import('./tasks-badge.ts') => require('./tasks-badge');

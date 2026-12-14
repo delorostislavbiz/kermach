@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 // Where else to look outside Windows besides PATH (t222-B): Homebrew on Apple Silicon and Intel.
-import { UNIX_EXTRA } from './os-rules.js';
+import { UNIX_EXTRA } from './os-rules.ts';
 
 /** A found program: the file to run and the arguments before the program's own. */
 export interface Found {
@@ -134,7 +134,7 @@ function findUnix(name: string, env: NodeJS.ProcessEnv): Found | null {
  */
 export function notFound(names: string[], platform: string = process.platform): string {
   // require is here (t258): find-program loads early, while i18n pulls in settings and plugins when called.
-  const i18n: typeof import('./i18n.js') = require('./i18n');
+  const i18n: typeof import('./i18n.ts') = require('./i18n');
   if (platform === 'win32')
     return i18n.t('find.notWin', 'нет {list} в PATH', { list: names.map((c) => `${c}.exe и ${c}.cmd`).join(', ') });
   return i18n.t('find.notUnix', 'нет {list} в PATH, ~/.local/bin, {extra}', {
