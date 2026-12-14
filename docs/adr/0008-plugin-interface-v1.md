@@ -1,9 +1,9 @@
 # ADR 0008 — Plugin interface v1
 
-Status: **Proposed, 14.12.2026**, for the owners' acceptance. Written in S12 of `docs/plan-migration-04.md`. The interface
-was made in S5 (#63, #66, #67, #69) and its subscriptions finished in S6 (#74). Two questions of the owners are still
-open (below, «Open»), and they change what "frozen" covers. Details: `docs/plugins-api.md` (for plugin authors),
-`contract/plugin.ts` (the types), `docs/main-design.md` §8.
+Status: **Accepted, 14.12.2026** (`docs/answers-04-s10.md`, with items 7 and 11 of its §2 written in below, «The old
+names»). Proposed 14.12.2026 in S12 of `docs/plan-migration-04.md`. The interface was made in S5 (#63, #66, #67, #69) and
+its subscriptions finished in S6 (#74). Details: `docs/plugins-api.md` (for plugin authors), `contract/plugin.ts` (the
+types), `docs/main-design.md` §8.
 
 ## Context
 
@@ -62,11 +62,14 @@ User plugins (`%APPDATA%\Kermach\plugins`) already ran in a Web Worker and never
 - Built-in plugins still require main's modules by path (`dist/main/…`). This is outside v1, and it is what keeps main
   from being one bundle (ADR 0007).
 
-## Open
+## The old names
 
-These are items of `docs/migration-04-report.md`, «For the owners' decision»:
+Items 7 and 11 of `docs/migration-04-report.md`, «For the owners' decision», decided in `docs/answers-04-s10.md` §2:
 
-- **Item 7:** whether the old name `terminalusPlugin` is part of v1 (then it stays as long as v1 does), or deprecated and
-  removable without a new `apiVersion`.
-- **Item 11:** whether `WorkerToPlugin` and `PluginToWorker` keep their names, or are renamed (for example
-  `WindowToWorker`, `WorkerToWindow`) before anyone outside uses the types.
+- **`terminalusPlugin` is part of v1, deprecated** (item 7). It works as long as v1 does and may go only with
+  `apiVersion` 2. `contract/plugin.ts` types it as `TerminalusPlugin`, marked `@deprecated`; `docs/plugins-api.md` says
+  "deprecated, works in v1".
+- **The Worker messages are renamed** (item 11): `WorkerToPlugin` is now `WindowToWorker` (the window's messages to the
+  Worker) and `PluginToWorker` is now `WorkerToWindow` (the Worker's messages to the window), with their key lists
+  `WINDOW_TO_WORKER` and `WORKER_TO_WINDOW`. The old names stay as `@deprecated` aliases of the same types and lists, so
+  code written against them still compiles; the compiler and `test/unit/plugin-contract.test.mts` hold that.

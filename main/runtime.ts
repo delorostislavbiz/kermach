@@ -15,7 +15,7 @@
 import { Context, Effect, Exit, Fiber, Layer, ManagedRuntime, Scope } from 'effect';
 import { ExecWorkersLayer } from './exec-worker-life.ts';
 import { LimitsPollsLayer } from './limits-poll.ts';
-import { Fibers, lookup, type Host, type Runner } from './main-clock.ts';
+import { Fibers, lookup, watch, type Host, type Runner } from './main-clock.ts';
 import { HttpLayer, ProcessesLayer } from './processes.ts';
 import { TelegramPollLayer } from './telegram-poll.ts';
 import { WorktreesLayer } from './worktree-retry.ts';
@@ -62,13 +62,17 @@ export interface MainRuntime<R = never> {
   ) => ManagedRuntime.ManagedRuntime<MainServices | R | I, never>;
   /** Tells the runtime that Electron is ready (main.js calls it in app.whenReady()). */
   readonly markReady: () => void;
-  /** A poller: a fiber in the pollers' scope, interrupted by closePollers() at the latest. */
-  readonly forkPoller: (effect: Effect.Effect<void, never, MainServices | R>) => void;
+  /**
+   * A poller: a fiber in the pollers' scope, interrupted by closePollers() at the latest. `what` names it in the line of
+   * its failure: «<what>: опрос упал: <stack>».
+   */
+  readonly forkPoller: (effect: Effect.Effect<void, never, MainServices | R>, what?: string) => void;
   /**
    * A resource of the app (the hang watch): the effect runs at once in the app's scope, so what it acquires and forks
-   * lives until dispose(), through the waits of will-quit. After dispose() it does nothing.
+   * lives until dispose(), through the waits of will-quit. After dispose() it does nothing. Its failure is the line
+   * «<failed>: <stack>» (`failed`: what did not start, «ловушка зависания не запущена»).
    */
-  readonly inAppScope: (effect: Effect.Effect<void, never, MainServices | R | Scope.Scope>) => void;
+  readonly inAppScope: (effect: Effect.Effect<void, never, MainServices | R | Scope.Scope>, failed?: string) => void;
   /**
    * Phase 1, will-quit: closes the pollers' scope. null — nothing was forked into it, nothing to wait for: then
    * will-quit adds no wait and the exit takes the path it took before (main.log is part of the oracle, and a wait
@@ -114,9 +118,13 @@ export function makeMainRuntime<R = never>(o: {
   // disposeEffect: «Closing fiberScope interrupts and awaits every managed fiber»). After dispose() a fiber is
   // interrupted at once, as a closed FiberSet's run, so a timer asked for then never fires (the runtime itself would
   // let it die with «ManagedRuntime disposed»).
+  // A fiber of the runner that fails (a timer's callback that throws, a loop's defect) writes one line; an interrupted
+  // one (a cancel, dispose()) writes nothing.
   const fibers: Runner = {
     runFork: <A>(effect: Effect.Effect<A>): Fiber.Fiber<A> =>
-      disposed ? Effect.runFork(Effect.interrupt as Effect.Effect<A>) : runtime.runFork(effect),
+      disposed
+        ? Effect.runFork(Effect.interrupt as Effect.Effect<A>)
+        : watch(runtime.runFork(effect), (text) => o.log(`фоновая задача упала: ${text}`)),
   };
   const own = (o.extra ? Layer.merge(base, o.extra) : base) as Layer.Layer<MainServices | R>;
   const withFibers = Layer.merge(own, Layer.succeed(Fibers, fibers));
@@ -142,14 +150,23 @@ export function makeMainRuntime<R = never>(o: {
       later.push(rt);
       return rt;
     },
-    forkPoller: (effect) => {
+    forkPoller: (effect, what) => {
       if (pollersClosed || disposed) return;
       pollersUsed = true;
-      runtime.runFork(Effect.flatMap(Pollers, (p) => Effect.forkIn(effect, p.scope)));
+      const said = (text: string) => o.log(`${what ? `${what}: ` : ''}опрос упал: ${text}`);
+      // The poller is a child in the pollers' scope: watched itself, as is the fork (a failed build of the runtime).
+      watch(
+        runtime.runFork(
+          Effect.flatMap(Pollers, (p) => Effect.map(Effect.forkIn(effect, p.scope), (f) => void watch(f, said))),
+        ),
+        said,
+      );
     },
-    inAppScope: (effect) => {
+    inAppScope: (effect, failed = 'служба программы не запущена') => {
       if (disposed) return;
-      runtime.runFork(Effect.flatMap(AppScope, (a) => Scope.provide(effect, a.scope)));
+      watch(runtime.runFork(Effect.flatMap(AppScope, (a) => Scope.provide(effect, a.scope))), (text) =>
+        o.log(`${failed}: ${text}`),
+      );
     },
     closePollers: () => {
       if (pollersClosed || disposed) return null;

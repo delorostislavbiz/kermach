@@ -11,7 +11,7 @@
 // from it (serviceOf): their fibers run on MainRuntime and end with its dispose(). Elsewhere (the CLI, `--automation`,
 // a probe that requires a module by itself) there is no host, and the same layer is built on a small runtime of this
 // module, with the runner of 1.1.1's kind of timer.
-import { Clock, Context, Duration, Effect, Fiber, Layer, ManagedRuntime, Option } from 'effect';
+import { Clock, Context, Duration, Effect, Fiber, Layer, ManagedRuntime, Option, type Exit } from 'effect';
 
 /** A Clock whose sleeps keep no process alive (setTimeout + unref); the time is the default clock's. */
 export const unrefClock: Layer.Layer<never> = Layer.effect(
@@ -37,16 +37,78 @@ export interface Runner {
   readonly runFork: <A>(effect: Effect.Effect<A>) => Fiber.Fiber<A>;
 }
 
-let live: ManagedRuntime.ManagedRuntime<never, never> | null = null;
-/** The live runner whose timers keep no process alive (unref'd in 1.1.1), made at the first timer of the process. */
-export const liveRunner = (): Runner => (live ??= ManagedRuntime.make(unrefClock));
+// ---- A fiber that fails says so (after S7: a defect ended a fiber without a word; 1.1.1's throw from a timer reached
+// Electron's uncaught handler). ----
 
-let held: ManagedRuntime.ManagedRuntime<never, never> | null = null;
+/**
+ * How a fiber failed, for the journal: the first error or defect, and its text as `${e.stack || e}` of 1.1.1. null — it
+ * succeeded, or was only interrupted (a closed scope, dispose(), a cancel), which is no failure.
+ */
+export const failureOf = (
+  exit: Exit.Exit<unknown, unknown>,
+): { readonly error: unknown; readonly text: string } | null => {
+  if (exit._tag === 'Success') return null;
+  for (const r of exit.cause.reasons) {
+    if (r._tag === 'Interrupt') continue;
+    const error = r._tag === 'Die' ? r.defect : r.error;
+    return { error, text: String((error as { stack?: unknown } | null)?.stack || error) };
+  }
+  return null;
+};
+
+/** The fiber, watched: when it ends with a failure or a defect (not an interruption), `said(text, error)` once. */
+export const watch = <A, E>(
+  fiber: Fiber.Fiber<A, E>,
+  said: (text: string, error: unknown) => void,
+): Fiber.Fiber<A, E> => {
+  fiber.addObserver((exit) => {
+    const f = failureOf(exit);
+    if (f) said(f.text, f.error);
+  });
+  return fiber;
+};
+
+/**
+ * An error the start cannot go on from: thrown on the next turn, outside every fiber and promise, so it reaches
+ * Electron's uncaught handler — its error box «A JavaScript error occurred in the main process», the process lives on —
+ * as a throw from a timer did in 1.1.1.
+ */
+export const raise = (error: unknown): void => {
+  setImmediate(() => {
+    throw error;
+  });
+};
+
+/**
+ * The test-only defect of the start (KERMACH_TEST_DEFECT: `start` — start() throws, `link-start` — the start fiber of
+ * the daemon link dies). Read only where `packaged` is false (app.isPackaged: a working tree run by Electron); the
+ * installed app never reads the variable.
+ */
+export const testDefect = (packaged: boolean, value: string | undefined): '' | 'start' | 'link-start' =>
+  !packaged && (value === 'start' || value === 'link-start') ? value : '';
+
+/** A module runner has no journal of the app: its fibers' failures go to stderr. */
+const stderrSaid = (text: string): void => {
+  try {
+    process.stderr.write(`Kermach: фоновая задача упала: ${text}\n`);
+  } catch {
+    // no stderr: nothing else to tell
+  }
+};
+const watched = (rt: ManagedRuntime.ManagedRuntime<never, never>): Runner => ({
+  runFork: (effect) => watch(rt.runFork(effect), stderrSaid),
+});
+
+let live: Runner | null = null;
+/** The live runner whose timers keep no process alive (unref'd in 1.1.1), made at the first timer of the process. */
+export const liveRunner = (): Runner => (live ??= watched(ManagedRuntime.make(unrefClock)));
+
+let held: Runner | null = null;
 /**
  * The live runner whose timers keep the process alive until they fire (plain setTimeout in 1.1.1): the retry of a busy
  * folder (a CLI process waits for it) and the updater's waits. Effect's default clock.
  */
-export const heldRunner = (): Runner => (held ??= ManagedRuntime.make(Layer.empty));
+export const heldRunner = (): Runner => (held ??= watched(ManagedRuntime.make(Layer.empty)));
 
 /** The runner of a process's services, as a service: MainRuntime's own in the app process, a module runner elsewhere. */
 export class Fibers extends Context.Service<Fibers, Runner>()('kermach/main/Fibers') {}
