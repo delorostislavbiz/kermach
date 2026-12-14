@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+// The environment of the kermach browser command (the old name terminalus, t381): the channel, the project signature and the command folder in PATH go into every new terminal of the project.
 import * as browserCli from '../../plugins/browser/cli.js';
 import * as agents from '../agents.ts';
 import { withExtra } from '../cmd-shim.ts';

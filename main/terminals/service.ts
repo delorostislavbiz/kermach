@@ -4,6 +4,7 @@ import * as i18n from '../i18n.js';
 import * as alive from '../dir-alive.ts';
 import type { DaemonClient } from '../daemon-wire.ts';
 import * as agents from '../agents.ts';
+// The environment of the kermach browser command (the old name terminalus, t381): the channel, the project signature and the command folder in PATH go into every new terminal of the project.
 import * as browserCli from '../../plugins/browser/cli.js';
 import path from 'node:path';
 import * as projects from '../projects.js';
@@ -42,6 +43,7 @@ import { codexPrep, codexHintOnce } from './codex-install.ts';
 import * as tabs from '../tabs.ts';
 import { kindOf, KINDS, agentOf, lookOf } from '../tab-look.ts';
 import fs from 'node:fs';
+// The time limit for the daemon's answer to the plugin calls readTab, writeTab, terminals (t1999): if it hangs, the answer is { error }, not an endless wait.
 import { ANSWER_MS } from '../../daemon/client.js';
 
 /** The project window that owns the terminal's folder. */
