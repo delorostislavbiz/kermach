@@ -54,6 +54,11 @@ export class Fibers extends Context.Service<Fibers, Runner>()('kermach/main/Fibe
 /** What the facades need from MainRuntime (main/runtime.ts): a service of its layer; null — not there, or disposed. */
 export interface Host {
   readonly service: <I, S>(tag: Context.Key<I, S>) => S | null;
+  /**
+   * A service that needs a ready Electron (decision 11): `layer` built once on top of the host's own services, after
+   * ready. null — not ready yet, or disposed.
+   */
+  readonly readyService: <I, S>(tag: Context.Key<I, S>, layer: Layer.Layer<I, never, Fibers>) => S | null;
 }
 
 let host: Host | null = null;
@@ -81,6 +86,21 @@ export function serviceOf<I, S>(
   const made = rt.runSync(Effect.service(tag));
   local.set(key, made);
   return made;
+}
+
+/**
+ * serviceOf for a service on an Electron wrapper (`wrap`: ElectronNet of main/update.js): the host builds it after ready;
+ * without a ready host the same layers run on the module runner of `kind`.
+ */
+export function readyServiceOf<I, S, X>(
+  tag: Context.Key<I, S>,
+  layer: Layer.Layer<I, never, X | Fibers>,
+  wrap: Layer.Layer<X>,
+  kind: 'live' | 'held',
+): S {
+  const full = Layer.provide(layer, wrap) as Layer.Layer<I, never, Fibers>;
+  const s = host ? host.readyService(tag, full) : null;
+  return s ?? serviceOf(tag, full, kind);
 }
 
 /** The host's lookup on a runtime: the service of its layer, or null when the layer has none. */

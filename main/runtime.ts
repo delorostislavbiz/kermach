@@ -69,6 +69,8 @@ export interface MainRuntime<R = never> {
   readonly dispose: () => void;
   /** A service of the runtime's layer for a plain facade (main-clock.ts Host); null when it has none or is disposed. */
   readonly service: Host['service'];
+  /** A service that needs a ready Electron, built once by afterReady (main-clock.ts Host); null before ready. */
+  readonly readyService: Host['readyService'];
 }
 
 const scopeLayer = <I, S extends { readonly scope: Scope.Closeable }>(
@@ -116,6 +118,8 @@ export function makeMainRuntime<R = never>(o: {
   let pollersClosed = false;
   let pollersUsed = false;
   const later: ManagedRuntime.ManagedRuntime<any, never>[] = [];
+  /** The runtimes of readyService, one per service. */
+  const readyMade = new Map<string, ManagedRuntime.ManagedRuntime<any, never>>();
   return {
     runtime,
     markReady: () => {
@@ -150,5 +154,15 @@ export function makeMainRuntime<R = never>(o: {
       void runtime.dispose();
     },
     service: (tag) => (disposed ? null : lookup(runtime, tag)),
+    readyService: (tag, extra) => {
+      if (!ready || disposed) return null;
+      let rt = readyMade.get(tag.key);
+      if (!rt) {
+        rt = ManagedRuntime.make(Layer.provideMerge(extra, layer), { memoMap: runtime.memoMap });
+        later.push(rt);
+        readyMade.set(tag.key, rt);
+      }
+      return lookup(rt, tag);
+    },
   };
 }
