@@ -11,6 +11,7 @@
 // Both live in the app's scope, not in the pollers' one: the watch goes on during the waits of will-quit and ends with
 // dispose(), the last call of quit, without a line. The lateness is measured on the wall clock (the live Clock).
 import { Clock, Effect, Fiber, Scope } from 'effect';
+import { watch } from './main-clock.ts';
 
 export const TICK_MS = 200;
 export const SHORT_MS = 300;
@@ -93,6 +94,9 @@ export const hangWatch = (p: HangWatchPorts): Effect.Effect<void, never, Scope.S
     const minute: Minute = { lastLine: -Infinity, skipped: 0, skippedMax: 0 };
     const cpu = { at: p.cpuUsage() };
     const ticks = yield* Effect.forkScoped(Effect.forever(Effect.andThen(Effect.sleep(TICK_MS), tick(p, minute, cpu))));
+    // A tick that throws ends the ticks with one line (in 1.1.1 the throw of its setInterval callback reached the
+    // uncaught handler). Their interruption (the thread's failure below, dispose()) writes nothing.
+    watch(ticks, (text) => p.log(`ловушка зависания: тик упал: ${text}`));
     const thread = yield* Effect.sync((): WatchThread | null => {
       try {
         return p.startThread();

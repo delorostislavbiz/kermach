@@ -8,6 +8,7 @@
 // What must not change, and does not: the frames (the wire client of main/daemon-wire.ts speaks as daemon/client.js
 // does), the order of the waits and the journal lines, the error texts and codes callers match by regex.
 import { Clock, Context, Data, Effect, Exit, Fiber, Scope } from 'effect';
+import { failureOf, raise, watch } from './main-clock.ts';
 
 /** The hello answer limit (t2022): as ANSWER_MS of daemon/client.js; test/unit/main-daemon-wire.test.mts compares them. */
 export const ANSWER_MS = 15000;
@@ -302,14 +303,14 @@ const errorOf = (exit: Exit.Exit<unknown, LinkError>): LinkError | null => {
 const interrupted = (exit: Exit.Exit<unknown, unknown>): boolean =>
   Exit.isFailure(exit) && exit.cause.reasons.length > 0 && exit.cause.reasons.every((r) => r._tag === 'Interrupt');
 
-/** The stack or text of a failure for the journal, as `${e.stack || e}` of main.js. */
+/** The stack or text of a failure for the journal, as `${e.stack || e}` of main.js; a defect's own stack. */
 const describe = (exit: Exit.Exit<unknown, LinkError>): string => {
   const e = errorOf(exit);
   if (e) {
     const err = toError(e);
     return err.stack || String(err);
   }
-  return Exit.isFailure(exit) ? String(exit.cause) : '';
+  return failureOf(exit)?.text ?? (Exit.isFailure(exit) ? String(exit.cause) : '');
 };
 
 /**
@@ -320,6 +321,13 @@ const describe = (exit: Exit.Exit<unknown, LinkError>): string => {
 export const makeDaemonLink = (o: {
   readonly name: string;
   readonly fork: <A, E>(effect: Effect.Effect<A, E>) => Fiber.Fiber<A, E>;
+  /**
+   * A start fiber that died (start-critical): after its line the error goes on to the uncaught handler. Default
+   * main-clock.ts raise; the domain tests record it.
+   */
+  readonly fatal?: (error: unknown) => void;
+  /** The test-only defect at the beginning of the start fiber (main-clock.ts testDefect, `link-start`). */
+  readonly defectAtStart?: boolean;
 }): Effect.Effect<DaemonLinkApi, never, DaemonWire | DaemonStarter | LinkLog | Scope.Scope> =>
   Effect.gen(function* () {
     const wire = yield* DaemonWire;
@@ -439,8 +447,9 @@ export const makeDaemonLink = (o: {
       if (stopped || client || pollFiber) return;
       const me = ++pollCount;
       pollOwner = me;
-      // The loop sleeps first, so it never ends inside runFork.
-      pollFiber = runFork(pollLoop(me));
+      // The loop sleeps first, so it never ends inside runFork. It catches the errors of a connect itself; a defect
+      // elsewhere in it ends the poll with one line (in 1.1.1 the throw of its timer callback was an unhandled rejection).
+      pollFiber = watch(runFork(pollLoop(me)), (text) => log(`опрос демона упал: ${text}`));
     }
 
     const attempt: Effect.Effect<LinkClient, LinkError> = Effect.gen(function* () {
@@ -474,6 +483,10 @@ export const makeDaemonLink = (o: {
     });
 
     const startOnce: Effect.Effect<void> = Effect.gen(function* () {
+      if (o.defectAtStart)
+        return yield* Effect.sync((): never => {
+          throw new Error('проба: запуск связи с демоном упал');
+        });
       const t = now();
       let left = HELLO_RETRIES;
       for (;;) {
@@ -502,9 +515,16 @@ export const makeDaemonLink = (o: {
       ),
     );
 
+    // The start fiber catches every failure of an attempt (a defect of an attempt too: «демон не запустился», as 1.1.1
+    // wrote a throw inside ensureDaemon). If it dies itself, the start of the program cannot go on: one line, and the
+    // error goes to the uncaught handler, as an uncaught error of 1.1.1 did.
+    const fatal = o.fatal ?? raise;
     const start: Effect.Effect<void> = Effect.suspend(() => {
       if (waiting) return Fiber.join(waiting);
-      const f = runFork(startOnce);
+      const f = watch(runFork(startOnce), (text, error) => {
+        log(`запуск связи с демоном упал: ${text}`);
+        fatal(error);
+      });
       if (!f.pollUnsafe()) waiting = f;
       return Fiber.join(f);
     });

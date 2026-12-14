@@ -30,6 +30,7 @@ import * as osRules from './os-rules.ts';
 import * as i18n from './i18n.ts';
 import * as singleInstance from './single-instance.ts';
 import * as trayIcon from './tray.ts';
+import { raise, testDefect } from './main-clock.ts';
 
 const serveProjects = ipc.part('projects');
 const serveWindows = ipc.part('windows');
@@ -75,10 +76,20 @@ function argProject(argv: string[]) {
 // It goes in a separate field and not in its command line, where Chromium may reorder keys and values.
 const asked = argProject(process.argv);
 // A channel of our own and not app.requestSingleInstanceLock: Chromium kills the first program if its main thread stands for more than ~20 s (t1261, d427, d428).
+/** The probe of a start that breaks: only in a working tree (not packaged), never in the installed app. */
+const DEFECT = testDefect(app.isPackaged, ENV('TEST_DEFECT'));
 void singleInstance.acquire({ dataDir: DATA_DIR, project: asked ? path.resolve(asked) : '', log }).then((first) => {
   // The program is already open: it opens the window (onSecond), and this launch exits.
-  if (first) start(asked);
-  else app.quit();
+  if (!first) return app.quit();
+  // A throw in start() (a run of MainRuntime that died, a missing function of dist/effect-main.cjs) ended it before the
+  // window, as an unhandled rejection of this promise: no window, no line, no error box (1.1.1 the same). Now one line,
+  // and the error goes to Electron's uncaught handler: its error box, as for an uncaught error of 1.1.1.
+  try {
+    start(asked);
+  } catch (e) {
+    log(`запуск не удался: ${String((e as { stack?: unknown } | null)?.stack || e)}`);
+    raise(e);
+  }
 });
 
 /** asked: the folder from --project; empty means the Projects window */
@@ -93,6 +104,7 @@ function start(asked: string) {
   // The hang trap (t1585, permanent since t1862): a line in main.log on a stall from 300 ms, and a profile in diag from 2 s.
   // Its tick and thread are a service in the app's scope of MainRuntime (main/hang-watcher.ts).
   require('./hang-watch').start({ dataDir: DATA_DIR, log, runtime: mainRuntime });
+  if (DEFECT === 'start') throw new Error('проба: запуск упал');
   // macOS: from the Dock or Finder the program gets a short PATH, without Homebrew and ~/.local/bin, so claude would not be found.
   // Before the daemon: it and the tabs inherit the program's environment.
   if (MAC) {
@@ -156,7 +168,12 @@ function start(asked: string) {
   // The daemon is looked for at once while the window loads, so the window is ready sooner.
   // If the link broke, link reconnects by itself when the daemon appears and gives the new client to the subscribers (t125).
   // MainRuntime is made at the top of start(), before the hang trap.
-  const link = daemonLink.create({ log, name: `main ${process.pid}`, runtime: mainRuntime });
+  const link = daemonLink.create({
+    log,
+    name: `main ${process.pid}`,
+    runtime: mainRuntime,
+    ...(DEFECT === 'link-start' ? { defectAtStart: true } : {}),
+  });
   const daemonReady = link.ready;
   /** A second launch that came during "Stop all" (t216) or an ordinary exit (t1216): the program opens again after the exit. */
   let relaunch: { project: string; why: 'stop' | 'quit' } | null = null;
@@ -208,6 +225,7 @@ function start(asked: string) {
           return codexLimits.start({ dataDir: DATA_DIR, log });
         },
       }),
+      'лимиты Codex',
     );
   // The limits of other agents (t1734, main\agent-limits): Grok and the following providers go to <data>\agent-limits\<agent>.json once in 5 minutes.
   // They are turned off by the same KERMACH_CODEX_LIMITS=0 that the gate sets for all checks, otherwise every check would launch the real grok;
@@ -224,6 +242,7 @@ function start(asked: string) {
           return require('./agent-limits').start({ dataDir: DATA_DIR, log });
         },
       }),
+      'лимиты агентов',
     );
   // The exit waits for the read to stop: the taskkill of the codex tree is a child of Electron, and the program's exit kills it earlier
   // than it kills node and codex.exe (t72). Without a read, stop() finishes at once.
