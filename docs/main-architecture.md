@@ -37,7 +37,9 @@ The rules:
 3. A port is declared where it is used: in the application or domain module, as a TypeScript interface (plain code) or a
    `Context.Service` (Effect code). An adapter implements it. Tests give a fake.
 4. Main reaches `plugins/`, `daemon/`, `renderer/`, `icons/` and `bin/` only through `main/paths.ts` (`appPath`). There are
-   no relative paths across the app root and no `__dirname` outside that module.
+   no relative paths across the app root and no `__dirname` outside that module. Whether a tree's build is older than its
+   sources is asked of `build/stale-build.cjs` (plain JavaScript: its other loaders run before any build); the entry
+   loads it through `appPath('build', …)`, and only where `main/` exists, so the installed app never does.
 5. Effect only where code has a lifetime, timers, retries, timeouts or cleanup (plan §2). An Effect module keeps a plain
    facade for plain callers. No Effect module uses `setTimeout`, `setInterval`, a hand-made `new Promise` or an empty
    `catch`.

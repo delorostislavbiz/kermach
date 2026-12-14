@@ -5,7 +5,7 @@
 // Plugin code is attached by a <script> tag in the page itself (renderer\project-page.js); its calls come from the main frame and pass.
 // A site tab's guest (browser:picked from plugins\browser\guest-preload.cjs) does not come here: it has its own address and its own check.
 import path from 'node:path';
-import { TARGETS } from './paths.js';
+import { TARGETS } from './paths.ts';
 import { fileURLToPath } from 'node:url';
 import * as appScheme from './app-scheme.ts';
 

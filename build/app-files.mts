@@ -32,7 +32,7 @@ export function copyAppCode(root: string, app: string): void {
   // The bundle is the only daemon of the app (docs/adr/0005): a missing one is an error, not a skip.
   if (!fs.existsSync(next)) throw new Error('dist/daemon-next.cjs is missing: run "pnpm run build:daemon" first');
   // Main is its build, with the source maps: the stacks in main.log name the lines of main/ (docs/main-design.md §3.7).
-  const stale: string = require(path.join(root, 'main', 'paths.js')).staleBuild(root);
+  const stale: string = require(path.join(root, 'build', 'stale-build.cjs')).staleBuild(root);
   if (stale) throw new Error(stale);
   fs.mkdirSync(path.join(app, 'dist'), { recursive: true });
   fs.copyFileSync(next, path.join(app, 'dist', 'daemon-next.cjs'));

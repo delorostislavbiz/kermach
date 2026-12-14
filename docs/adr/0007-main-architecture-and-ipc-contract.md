@@ -32,7 +32,9 @@ without the entry. Since #74 the replay also decodes every recorded call of a ma
   19 ms, against about 514 ms for `require('effect')` (`docs/s7-core.md`).
 - The order of start-up is kept and tested on the build (`test/unit/main-entry.test.mts`): the sync wrappers of
   hang-watch first, and the `--automation`, `--automation-batch` and `--tray` branches load no module of the app.
-- `main/paths.js` is the one JavaScript file left: the loaders that check for a stale build require it before any build.
+- `main/paths.js` was the one JavaScript file left, because the loaders that check for a stale build require it before
+  any build. Since 04 part B it is `main/paths.ts`, and the check is `build/stale-build.cjs` (decision 15 of
+  `docs/answers-04-s10.md`).
 
 ### MainRuntime and DaemonLink
 
@@ -115,6 +117,6 @@ without the entry. Since #74 the replay also decodes every recorded call of a ma
   - the ports of the launch spec;
   - the providers' own `fetch` and `https.get`, and `ps()` of `telegram.js`, past the adapters;
   - the lint warnings of converted code;
-  - `main/paths.js`;
+  - `main/paths.js` (done in 04 part B: `main/paths.ts` and `build/stale-build.cjs`);
   - two wire clients until `daemon/client.js` is generated or retired.
 - Migration 05 builds the renderer's adapter from the same `RpcGroup`s.

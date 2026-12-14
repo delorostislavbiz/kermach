@@ -316,14 +316,16 @@ Written in S12 of `docs/plan-migration-04.md`. S10 (the measure) and S11 (the so
 decisions and their reasons are in ADR 0007 (main and the IPC contract) and ADR 0008 (plugin interface v1); the design in
 `docs/main-design.md`; the target layout, which 04 carries out only in part, in `docs/main-architecture.md`.
 
-**Size.** `main/`: 95 TypeScript files, about 24,000 lines with comments, and one JavaScript file, `main/paths.js`.
-`contract/`: 16 files. The `main` type ceiling is 0; the projects `main (ts)`, `main (preload)` and `contract` are strict.
+**Size.** `main/`: 97 TypeScript files, about 24,000 lines with comments, and no JavaScript: the last file, `main/paths.js`,
+became `main/paths.ts` in 04 part B, and its stale-build check moved to `build/stale-build.cjs`. `contract/`: 16 files.
+The projects `main (ts)`, `main (preload)` and `contract` are strict; main has no baseline project any more.
 
 **The build.** `vp pack` builds main file by file: `main/x.ts` → `dist/main/x.js`, the preload → `dist/main/preload.cjs`.
 `package.json` `main` is `dist/main/main.js`. Effect for main is one bundled file, `dist/effect-main.cjs`; main imports
 only from `'effect'`. Plugins, `bin/` and `daemon/credits-tab.js` require `dist/main/…`, never the sources
 (`test/unit/main-source-paths.test.mts`). A working tree whose build is older than `main/` stops with one line
-(`сборка main устарела: …`). Staging ships `dist/` and no `main/`. The details are in `docs/s4-build.md`.
+(`сборка main устарела: …`); the check is `build/stale-build.cjs`, plain JavaScript, because the type check, staging,
+the test entry and main's entry require it before any build. Staging ships `dist/` and no `main/`. The details are in `docs/s4-build.md`.
 
 **The start.**
 
@@ -397,5 +399,4 @@ retry, exec-worker and hang-watch have one owner each in MainRuntime; the plugin
 - Electron in the six modules above;
 - the wire and the handlers of `ipc/terminals.ts`, which still share closures;
 - the ports of the launch spec;
-- `fetch` and `https.get` of the limit providers, and `ps()` of `telegram.ts`, past the adapters;
-- `main/paths.js`.
+- `fetch` and `https.get` of the limit providers, and `ps()` of `telegram.ts`, past the adapters.

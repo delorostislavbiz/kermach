@@ -7,7 +7,7 @@
 
 import fs from 'fs';
 import path from 'path';
-import { TARGETS } from './paths.js';
+import { TARGETS } from './paths.ts';
 import type { BrowserWindow } from 'electron';
 
 export type WinName = 'dashboard' | 'tasks' | 'automations' | 'login';

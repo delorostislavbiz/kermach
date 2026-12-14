@@ -8,9 +8,7 @@ import { helpersFromSource, scriptPacks } from './build/pack-scripts.mjs';
 const LEGACY = [
   // daemon/protocol.js and daemon/client.js, and the files the build writes into daemon/ (build/pack-scripts.mjs).
   'daemon/*.js',
-  // main/ is JavaScript until Migration 04 converts it; its TypeScript modules are new code and are checked.
-  'main/**/*.js',
-  'main/**/*.cjs',
+  // main/ has no JavaScript since Migration 04 (its TypeScript is checked); its other files stay as they are.
   'main/**/*.json',
   'main/**/*.html',
   'main/**/*.txt',

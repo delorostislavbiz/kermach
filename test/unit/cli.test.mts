@@ -1,7 +1,7 @@
 // The kermach command after Migration 04 S9 (docs/main-design.md §11, decisions 16 and 19 of docs/answers-04-s2.md):
 // bin/src/kermach.ts is bundled into dist/bin/kermach.cjs, and the wrappers bin/kermach.cmd and bin/kermach run it.
 // The build is made before the tests (`pnpm run build:daemon`), as for main: this file does not build.
-// - the outputs of build/pack-scripts.mjs are the ones main/paths.js checks for age, and they are not older than their sources;
+// - the outputs of build/pack-scripts.mjs are the ones build/stale-build.cjs checks for age, and they are not older than their sources;
 // - the CLI runs from this tree and from the staged layout of the installer (build/app-files.mts), through the wrappers too;
 // - a working tree that named no channel gets the one line of D-012 and code 1, not «сбой команды» and a stack (decision 19);
 // - a helper that imports another one requires its built file, so the app process holds one copy of channel-arg.
@@ -42,14 +42,14 @@ const run = (file: string, args: string[], env: NodeJS.ProcessEnv): SpawnSyncRet
   spawnSync(file, args, { cwd: work, env, encoding: 'utf8', windowsHide: true, timeout: 30000 });
 
 describe('the build of bin/src and daemon/src', () => {
-  it('writes the files main/paths.js checks for age', () => {
-    const listed = require('../../main/paths.js').SCRIPT_BUILDS.map((b: [string, string[]]) => b[0]);
+  it('writes the files build/stale-build.cjs checks for age', () => {
+    const listed = require('../../build/stale-build.cjs').SCRIPT_BUILDS.map((b: [string, string[]]) => b[0]);
     const byName = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
     expect([...listed].sort(byName)).toEqual([CLI_OUT, ...DAEMON_OUT].sort(byName));
   });
   it('is there and not older than its sources', () => {
     for (const f of [CLI_OUT, ...DAEMON_OUT]) expect(fs.existsSync(path.join(ROOT, f)), f).toBe(true);
-    expect(require('../../main/paths.js').staleBuild(ROOT)).toBe('');
+    expect(require('../../build/stale-build.cjs').staleBuild(ROOT)).toBe('');
   });
   it('keeps one channel-arg: the built platform.js requires the built channel-arg.js', () => {
     const text = fs.readFileSync(path.join(ROOT, 'daemon', 'platform.js'), 'utf8');

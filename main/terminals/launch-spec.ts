@@ -9,7 +9,7 @@ import { withExtra } from '../cmd-shim.ts';
 import * as alive from '../dir-alive.ts';
 import { findProgram, notFound } from '../find-program.ts';
 import * as i18n from '../i18n.ts';
-import { TARGETS } from '../paths.js';
+import { TARGETS } from '../paths.ts';
 import { withHint, codexDirect, codexNoDaemon } from './codex-install.ts';
 import { claudeHome, UUID_RE, hasConversation, conversationsDir, codexSessionsDir } from './conversations.ts';
 import { state, mcpFiles } from './state.ts';

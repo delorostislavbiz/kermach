@@ -9,7 +9,7 @@
 import { BrowserWindow } from 'electron';
 import fs from 'fs';
 import path from 'path';
-import { TARGETS } from './paths.js';
+import { TARGETS } from './paths.ts';
 import { fileURLToPath } from 'url';
 import * as settings from './settings.ts';
 import * as i18n from './i18n.ts';

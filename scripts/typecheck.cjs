@@ -1,5 +1,5 @@
 // Typecheck (plan 1.4; the ratchet of plan-migration-04 S0). A strict project must have 0 errors. A baseline project
-// (main/ until Migration 04 converts it) may not have more errors than its ceiling in scripts/typecheck-baseline.json:
+// (none since Migration 04 converted main/) may not have more errors than its ceiling in scripts/typecheck-baseline.json:
 // more fails; fewer is green and asks for the ceiling to be lowered (`--update` writes the new counts). A project whose
 // ceiling reaches 0 is moved to strict by hand, so a folder at 0 stays at 0.
 // tsc follows require() into other folders and reports their errors too, so results are counted by path:
@@ -20,8 +20,8 @@ const PROJECTS = [
   { dir: 'daemon/src', strict: true },
   { dir: 'daemon/next', strict: true },
   { dir: 'test/domain', strict: true },
-  // Main's TypeScript modules (Migration 04 S7): strict from the first file, with the Effect rules of daemon/next. The
-  // baseline project of main/ below follows the require of a .js into them as well; an error there counts in both.
+  // Main's TypeScript modules (Migration 04 S7): strict from the first file, with the Effect rules of daemon/next. Since
+  // Migration 04 part B main/ has no JavaScript left, so it has no baseline project (docs/answers-04-s10.md §2 item 15).
   { dir: 'main', name: 'main (ts)', config: 'tsconfig.ts.json', strict: true, only: /\.ts\(/ },
   // The preload (Migration 04 S6, docs/main-design.md §1.7): a page script, so the DOM library, and no Effect rules (it
   // uses the contract for types only). Its members are typed from the contract (contract/bridge.ts).
@@ -29,7 +29,6 @@ const PROJECTS = [
   { dir: 'test/main-domain', strict: true },
   // The contract of the main-owned channels (Migration 04 S6, docs/main-design.md §1.7).
   { dir: 'contract', strict: true },
-  { dir: 'main', strict: false },
   // The CLI, bin/src/kermach.ts (Migration 04 S9): at 0, so strict.
   { dir: 'bin', strict: true },
 ];
@@ -40,7 +39,7 @@ const counts = {};
 // Plugins, bin/ and daemon/credits-tab.js require main's build in dist/main/ (Migration 04 S4), and tsc follows them:
 // without the build the strict daemon project would count «Cannot find module» errors. One line says why instead.
 {
-  const stale = require(path.join(root, 'main', 'paths.js')).staleBuild(root);
+  const stale = require(path.join(root, 'build', 'stale-build.cjs')).staleBuild(root);
   if (stale) {
     console.error(`typecheck: ${stale}`);
     process.exit(1);

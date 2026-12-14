@@ -59,7 +59,8 @@ The executor proposes to take these into 05, or into a short step before it. Eac
 6. **The D-021 fix,** if the owners want it made (report item 8): write `legacy-storage.done` only when a later launch
    reports that it sees the mark. Its red-first case needs about 150 runs. It matters for 05 because the new renderer
    relies on the same `localStorage` carry-over.
-7. **`main/paths.js` to TypeScript,** by the option the owners choose (report item 15).
+7. **`main/paths.js` to TypeScript,** by the option the owners choose (report item 15). Done in 04 part B (option 2):
+   `main/paths.ts`, and the stale-build check in `build/stale-build.cjs`.
 8. **The copy-poll race of the Projects window** (`syncCopies`, report item 16), if the owners call it a bug.
 9. **The plan 04 §7 items not met**, unless S10 and S11 close them:
    - a test that closes and reopens a window and counts the listeners (design §1.8);

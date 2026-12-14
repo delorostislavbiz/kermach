@@ -1,4 +1,4 @@
 {
   "files": [],
-  "references": [{ "path": "daemon" }, { "path": "main" }, { "path": "bin" }]
+  "references": [{ "path": "daemon" }, { "path": "main/tsconfig.ts.json" }, { "path": "bin" }]
 }

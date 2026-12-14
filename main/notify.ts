@@ -14,7 +14,7 @@
 // And only by the key's owner (whoOwns, t1857): a built probe from Mac\ or spikes\ does not overwrite the working copy's key and shows no notifications.
 
 import path from 'path';
-import { TARGETS } from './paths.js';
+import { TARGETS } from './paths.ts';
 import * as i18n from './i18n.ts';
 import * as toastReg from './toast-reg.ts';
 /** A program variable: KERMACH_<name>, if absent TERMINALUS_<name> as before t1307 (platform.envOf). */

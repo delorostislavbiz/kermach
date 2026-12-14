@@ -12,7 +12,7 @@ import * as sender from './sender.ts';
 import fs from 'fs';
 import * as alive from './dir-alive.ts';
 import path from 'path';
-import { TARGETS } from './paths.js';
+import { TARGETS } from './paths.ts';
 import * as projects from './projects.ts';
 import * as windowState from './window-state.ts';
 import * as settings from './settings.ts';

@@ -6,7 +6,7 @@
 //   the same file; one inside main/ to the built twin): no require was hoisted, inlined or lost;
 // - every literal relative require of the build resolves, and none reaches the sources of main/;
 // - leaf modules load without Electron, once each;
-// - every fixed path of main/paths.js exists in this tree and in the staged layout of the installer (build/app-files.mts).
+// - every fixed path of main/paths.ts exists in this tree and in the staged layout of the installer (build/app-files.mts).
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -101,7 +101,7 @@ describe("main's build in dist/main/", { timeout: 120000 }, () => {
   afterAll(() => fs.rmSync(staged, { recursive: true, force: true }));
 
   it('is there and not older than main/', () => {
-    expect(require(path.join(SRC, 'paths.js')).staleBuild(ROOT)).toBe('');
+    expect(require(path.join(ROOT, 'build', 'stale-build.cjs')).staleBuild(ROOT)).toBe('');
   });
 
   it('has one file per source file, with the same name and extension, and a map beside each', () => {
@@ -223,31 +223,35 @@ describe("main's build in dist/main/", { timeout: 120000 }, () => {
     expect(v.ampExports).toContain('read');
   });
 
-  it('finds every path of main/paths.js in this tree, from the build and from the sources', () => {
-    for (const file of [path.join(OUT, 'paths.js'), path.join(SRC, 'paths.js')]) {
-      const p = require(file);
+  it('finds every path of main/paths.ts in this tree, from the build and from the sources', async () => {
+    // The source is TypeScript: loaded as a test loads main's sources, through vitest.
+    for (const p of [require(path.join(OUT, 'paths.js')), await import('../../main/paths.ts')]) {
       expect(path.resolve(p.APP_ROOT)).toBe(path.resolve(ROOT));
       const missing = Object.entries(p.TARGETS as Record<string, string>).filter(([, t]) => !fs.existsSync(t));
       // From the sources, the three paths beside main are the source folder's: legacy-storage.html, preload.cjs and
-      // diag-cpu.js exist there too.
+      // diag-cpu.ts exist there too.
       expect(missing).toEqual([]);
     }
   });
 
-  it('finds every path of main/paths.js in the staged layout of the installer', () => {
+  it('finds every path of main/paths.ts in the staged layout of the installer', () => {
     const app = path.join(staged, 'app');
     copyAppCode(ROOT, app);
     fs.copyFileSync(path.join(ROOT, 'package.json'), path.join(app, 'package.json'));
     expect(fs.existsSync(path.join(app, 'main'))).toBe(false);
-    // A node process of its own: the staged paths.js, not the one of this tree in the require cache.
+    // Nor build/: the entry asks build/stale-build.cjs only where main/ is (main/main.ts).
+    expect(fs.existsSync(path.join(app, 'build'))).toBe(false);
+    // A node process of its own: the staged paths.js, not the one of this tree in the require cache. The check of an
+    // old build is this tree's build/stale-build.cjs, asked about the staged root.
     const probe =
       "const p=require(process.argv[1]);const fs=require('fs');" +
-      'console.log(JSON.stringify({root:p.APP_ROOT,stale:p.staleBuild(),' +
+      'console.log(JSON.stringify({root:p.APP_ROOT,stale:require(process.argv[2]).staleBuild(p.APP_ROOT),' +
       'missing:Object.entries(p.TARGETS).filter(([,t])=>!fs.existsSync(t)).map(([k])=>k)}))';
-    const r = spawnSync(process.execPath, ['-e', probe, path.join(app, 'dist', 'main', 'paths.js')], {
-      encoding: 'utf8',
-      windowsHide: true,
-    });
+    const r = spawnSync(
+      process.execPath,
+      ['-e', probe, path.join(app, 'dist', 'main', 'paths.js'), path.join(ROOT, 'build', 'stale-build.cjs')],
+      { encoding: 'utf8', windowsHide: true },
+    );
     expect(r.status, r.stderr).toBe(0);
     const v = JSON.parse(r.stdout.trim());
     expect(path.resolve(v.root)).toBe(path.resolve(app));
