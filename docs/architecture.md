@@ -319,7 +319,7 @@ Written in S12 of `docs/plan-migration-04.md`. S10 (the measure) and S11 (the so
 decisions and their reasons are in ADR 0007 (main and the IPC contract) and ADR 0008 (plugin interface v1); the design in
 `docs/main-design.md`; the target layout, which 04 carries out only in part, in `docs/main-architecture.md`.
 
-**Size.** `main/`: 97 TypeScript files, about 24,000 lines with comments, and no JavaScript: the last file, `main/paths.js`,
+**Size.** `main/`: 103 TypeScript files, about 24,000 lines with comments, and no JavaScript: the last file, `main/paths.js`,
 became `main/paths.ts` in 04 part B, and its stale-build check moved to `build/stale-build.cjs`. `contract/`: 16 files.
 The projects `main (ts)`, `main (preload)` and `contract` are strict; main has no baseline project any more.
 
@@ -353,12 +353,12 @@ main/app.ts             the app after the branches: windows, tray, IPC, plugins
 | Entry | `main.ts`, `hang-watch-first.ts`, `app.ts` | the order of start-up, the process modes, the app after the branches |
 | Runtime | `runtime.ts`, `main-clock.ts` | one `ManagedRuntime`; a host cell through which the plain facades find their services; a small runtime for processes without the app |
 | Daemon link | `daemon-link.ts`, `daemon-link-core.ts`, `daemon-link-facade.ts`, `daemon-wire.ts` | `DaemonLink` on Effect: connect, the wait, reconnect, `term:lost`; the wire client, line for line `daemon/client.js` |
-| IPC | `ipc/adapter.ts`, `ipc/channels.ts`, `ipc/terminals.ts`, `ipc/agents.ts`, `ipc/tab-icons.ts`, `ipc/page-log.ts` | the only registration on `ipcMain`; the terminals' daemon events to windows; the `term:log` limit (D-022) |
-| Terminals | `terminals.ts` (facade), `terminals/*` (launch spec, service, agent task, dispatch, tab view, conversations, Codex install, state), `tabs.ts` | `terminals.js` split along design §2, algorithms unchanged |
+| IPC | `ipc/adapter.ts`, `ipc/channels.ts`, `ipc/terminals.ts`, `ipc/agents.ts`, `ipc/tab-icons.ts`, `ipc/page-log.ts` | the only registration on `ipcMain`; `ipc/terminals.ts` is the wire of the terminal channels (the sender check, the project, one handler call); the `term:log` limit (D-022) |
+| Terminals | `terminals.ts` (facade), `terminals/*` (launch spec, its live ports, MCP files, handlers, service, agent task, dispatch, tab view, conversations, Codex install, state), `tabs.ts` | `terminals.js` split along design §2, algorithms unchanged. `terminals/handlers.ts` holds the logic of the channels and the daemon events to windows, with Electron behind a `TermWindows` port. `terminals/launch-spec.ts` is pure: the machine comes in through `LaunchPorts` (`launch-live.ts` the live ones; `test/unit/launch-spec.test.mts` fake ones) |
 | Effect services | `exec-worker-life.ts`, `hang-watcher.ts`, `limits-poll.ts`, `limits-pollers.ts`, `telegram-poll.ts`, `worktree-retry.ts`, `update-net.ts`, `processes.ts` | the lifetimes, timers and retries; the `Processes` and `Http` adapters |
-| Electron adapters | `adapters/electron/stop-all-ui.ts`, `update-net-shell.ts` | what the stop and the updater need from Electron |
+| Electron adapters | `adapters/electron/stop-all-ui.ts`, `update-net-shell.ts`, `settings.ts`, `projects.ts`, `signals.ts` | what the stop and the updater need from Electron; the live ports of the settings (`SettingsHost`), of the project list (`Pictures`) and of the signals (`Taskbar` of attention and tasks-badge, `Beeper` of sound, `Toasts` of notify) |
 | Windows | `projects-window.ts`, `project-window.ts`, `dashboard-window.ts`, `tray.ts`, `plugin-windows.ts`, … | at the root of `main/`, converted in place |
-| The rest | `settings.ts`, `projects.ts`, `agents.ts`, `plugins.ts`, `plugin-bridge.ts`, `update.ts`, `telegram.ts`, `worktree.ts`, … | plain TypeScript, converted in place |
+| The rest | `settings.ts`, `projects.ts`, `agents.ts`, `plugins.ts`, `plugin-bridge.ts`, `update.ts`, `telegram.ts`, `worktree.ts`, … | plain TypeScript, converted in place; the ones that need Electron declare a port and load its live one from `adapters/electron/` at the first use |
 
 **The IPC contract** (`contract/`, ADR 0007). Six `RpcGroup`s with 93 main-owned channels: projects 30, terminals 22,
 settings 14, plugins 3, windows 10, app 14. The event channels are in `events.ts`, the raw data plane (`term:data`,
@@ -383,9 +383,11 @@ at their installed paths. `daemon/client.js` and `daemon/protocol.js` are still 
 `docs/answers-04-s2.md`). The CLI is `bin/src/kermach.ts`, built to `dist/bin/kermach.cjs`.
 
 **The rules and their tests.**
-- Only the modules in `test/unit/main-electron.ts` may load Electron, each with its kind and reason; three application
-  modules are listed as debts (settings, projects, notify), and three more in `IN_PLACE` of
-  `test/unit/main-layers.test.mts` (attention, tasks-badge, sound).
+- Only the modules in `test/unit/main-electron.ts` may load Electron, each with its kind and reason: the entry, the
+  windows, the IPC layer and the Electron adapters. No application module is on it, and `IN_PLACE` of
+  `test/unit/main-layers.test.mts` is empty; the test keeps both so. The six modules that were debts there (settings,
+  projects, notify, attention, tasks-badge, sound) take Electron through ports (Migration 04 part B, item 14;
+  `test/unit/electron-ports.test.mts` gives them fake ones).
 - Nothing but `main/ipc/adapter.ts` registers on `ipcMain` (`test/unit/ipc-only-adapter.test.mts`).
 - No plugin uses `host.bridge` (`test/unit/plugins-no-bridge.test.mts`).
 - The order of start-up (`test/unit/main-entry.test.mts`) and the runtime's freedom from Electron
@@ -399,7 +401,4 @@ retry, exec-worker and hang-watch have one owner each in MainRuntime; the plugin
 
 **Left for later**, listed in `docs/plan-migration-05-outline.md`:
 - the target folders of `docs/main-architecture.md` §3;
-- Electron in the six modules above;
-- the wire and the handlers of `ipc/terminals.ts`, which still share closures;
-- the ports of the launch spec;
 - `fetch` and `https.get` of the limit providers, and `ps()` of `telegram.ts`, past the adapters.

@@ -11,7 +11,6 @@
 // so the project window under it flashes, just as the sound in sound.js (t12) plays when focus is not in the project window (t206).
 // Hidden windows (show: false in probes) do not flash: they have no taskbar button, and nothing reaches the screen.
 
-import { app, BrowserWindow, nativeImage } from 'electron';
 import { projectId } from './projects.ts';
 import { windowFor } from './project-window.ts';
 import { current } from './projects-window.ts';
@@ -21,17 +20,49 @@ import * as i18n from './i18n.ts';
 const tasksBadge = (): typeof import('./tasks-badge.ts') => require('./tasks-badge');
 type Log = (msg: string) => void;
 
+/** A picture over a taskbar button (Electron's NativeImage): the port makes it, a window takes it. */
+export type Icon = object;
+/** A program window as the taskbar signals use it (Electron's BrowserWindow). */
+export interface Win {
+  isDestroyed(): boolean;
+  isVisible(): boolean;
+  isMinimized(): boolean;
+  isFocused(): boolean;
+  getParentWindow(): unknown;
+  getTitle(): string;
+  flashFrame(on: boolean): void;
+  setOverlayIcon(icon: Icon | null, description: string): void;
+}
+/**
+ * What the taskbar signals (this module and tasks-badge.ts) take from Electron (Migration 04 part B, item 14). The live
+ * one is adapters/electron/signals.ts; a probe gives a fake.
+ */
+export interface Taskbar {
+  /** Every program window (BrowserWindow.getAllWindows). */
+  windows(): Win[];
+  /** Run fn when any program window gets focus (app 'browser-window-focus'). */
+  onFocus(fn: () => void): void;
+  /** A picture from a BGRA bitmap (nativeImage.createFromBitmap). */
+  icon(bgra: Buffer, width: number, height: number): Icon;
+  /** The badge on the Dock icon, macOS (app.dock.setBadge); '' removes it. */
+  dockBadge(text: string): void;
+}
+/** The live taskbar, loaded at the first use, as Electron was. */
+let bar: Taskbar | null = null;
+const taskbar = (): Taskbar =>
+  (bar ??= (require('./adapters/electron/signals') as typeof import('./adapters/electron/signals.ts')).taskbar);
+
 // macOS (t222-B): a Dock button has no dot over the icon (setOverlayIcon); instead there is a badge on the program icon (app.dock.setBadge),
 // one per program. flashFrame on macOS bounces the Dock icon.
 const MAC = process.platform === 'darwin';
 
 /** Windows that currently have the flashing and the dot. */
-const marked = new Set<BrowserWindow>();
-let badge: Electron.NativeImage | null = null;
+const marked = new Set<Win>();
+let badge: Icon | null = null;
 let listening = false;
 
 /** The dot for the taskbar button: 16x16, the "needs an answer" colour (renderer\states.js), a dark ring. */
-export function badgeImage(): Electron.NativeImage {
+export function badgeImage(): Icon {
   if (badge) return badge;
   const n = 16,
     buf = Buffer.alloc(n * n * 4);
@@ -49,14 +80,14 @@ export function badgeImage(): Electron.NativeImage {
       buf[i + 3] = 255;
     }
   }
-  badge = nativeImage.createFromBitmap(buf, { width: n, height: n });
+  badge = taskbar().icon(buf, n, n);
   return badge;
 }
 
 function listen(log: Log): void {
   if (listening) return;
   listening = true;
-  app.on('browser-window-focus', () => clear(log));
+  taskbar().onFocus(() => clear(log));
 }
 
 /** The person is back at the window: remove everything. */
@@ -67,14 +98,14 @@ export function clear(log: Log): void {
     w.flashFrame(false);
     if (!MAC) w.setOverlayIcon(null, '');
   }
-  if (MAC && n) app.dock?.setBadge('');
+  if (MAC && n) taskbar().dockBadge('');
   marked.clear();
   if (n) tasksBadge().refresh(); // in place of the dot, restore the count of today's tasks (t1186)
   if (n) log(`внимание: снято — окно в фокусе (окон ${n})`);
 }
 
 /** The window currently has the "agent is waiting" dot. */
-export const isMarked = (w: BrowserWindow): boolean => marked.has(w);
+export const isMarked = (w: Win): boolean => marked.has(w);
 /** Whether there is at least one mark (macOS: one mark per program). */
 export const hasMarks = (): boolean => marked.size > 0;
 
@@ -86,9 +117,9 @@ export const hasMarks = (): boolean => marked.size > 0;
 export function raise(project: string, what: string, log: Log): void {
   listen(log);
   // Child windows (the screenshot edit window, plugins\browser) have no taskbar button of their own, so the signal goes to their owner (t206).
-  const visible = BrowserWindow.getAllWindows().filter(
-    (w) => !w.isDestroyed() && w.isVisible() && !w.getParentWindow(),
-  );
+  const visible = taskbar()
+    .windows()
+    .filter((w) => !w.isDestroyed() && w.isVisible() && !w.getParentWindow());
   const own = project ? windowFor(projectId(project)) : null;
   const target = [own, current()].find((w) => w && visible.includes(w)) || visible[0] || null;
   if (!target) {
@@ -100,7 +131,7 @@ export function raise(project: string, what: string, log: Log): void {
     return;
   }
   target.flashFrame(true);
-  if (MAC) app.dock?.setBadge('●');
+  if (MAC) taskbar().dockBadge('●');
   else target.setOverlayIcon(badgeImage(), i18n.t('attention.badge', 'Агент ждёт ответа'));
   marked.add(target);
   log(`внимание: ${what} — панель задач, окно «${target.getTitle()}»${target.isMinimized() ? ' (свёрнуто)' : ''}`);

@@ -37,7 +37,28 @@ export interface ProcessesShape {
   ) => ChildProcess;
   /** taskkill /T /F of our own live child, with the 10 s bound. Never rejects. */
   readonly killTree: (child: ChildProcess) => Promise<KillResult>;
+  /**
+   * execFile in a worker thread (t1863: the start of powershell.exe — CreateProcess, an antivirus check — is
+   * synchronous and held the main thread for 2 s): a hidden window, a 20 s limit, `input` on its stdin; what is passed
+   * stays in workerData, off the command line. The outcome as it came: the thread's answer, its failure, or its exit
+   * without an answer; rejects only when the thread cannot be made. null — no worker_threads here: the caller runs
+   * execFile itself.
+   */
+  readonly execFileThread: (file: string, args: readonly string[], input: string) => Promise<ThreadRun> | null;
 }
+
+/** The outcome of execFileThread. */
+export type ThreadRun =
+  | { readonly _tag: 'answer'; readonly ok: boolean; readonly out: string }
+  | { readonly _tag: 'failed'; readonly error: Error }
+  | { readonly _tag: 'gone' };
+
+/** The text of the thread of execFileThread (telegram.ts PS_WORKER of 1.1.1, unchanged): one answer message. */
+const EXEC_THREAD = `const { parentPort, workerData: d } = require('worker_threads');
+const p = require('child_process').execFile(d.exe, d.args, { windowsHide: true, timeout: 20000 }, (err, out) => {
+  parentPort.postMessage(err ? { ok: false, out: String(err.message) } : { ok: true, out: String(out || '') });
+});
+if (p.stdin) p.stdin.end(d.input);`;
 
 export class Processes extends Context.Service<Processes, ProcessesShape>()('kermach/main/Processes') {}
 
@@ -60,6 +81,37 @@ export const processesLive: ProcessesShape = {
           );
         })
       : Promise.resolve(null),
+  execFileThread: (file, args, input) => {
+    // Looked up at each call, as before: the transcripts' recorder wraps the Worker of worker_threads before main.
+    let Worker: typeof import('node:worker_threads').Worker | null;
+    try {
+      ({ Worker } = require('worker_threads') as typeof import('node:worker_threads'));
+    } catch {
+      Worker = null;
+    }
+    if (!Worker) return null;
+    const W = Worker;
+    return new Promise((resolve) => {
+      const w = new W(EXEC_THREAD, { eval: true, workerData: { exe: file, args: [...args], input } });
+      let done = false;
+      w.once('message', (m: { ok: boolean; out: string }) => {
+        done = true;
+        resolve({ _tag: 'answer', ok: m.ok, out: m.out });
+      });
+      w.once('error', (e: Error) => {
+        if (!done) {
+          done = true;
+          resolve({ _tag: 'failed', error: e });
+        }
+      });
+      w.once('exit', () => {
+        if (!done) {
+          done = true;
+          resolve({ _tag: 'gone' });
+        }
+      });
+    });
+  },
 };
 
 export const ProcessesLayer: Layer.Layer<Processes> = Layer.succeed(Processes, processesLive);
@@ -89,6 +141,16 @@ export interface HttpShape {
     },
     data?: Buffer,
   ) => Promise<HttpReply>;
+  /**
+   * The platform's fetch, as the limit providers called it (command-code, droid, gemini, zcode): its redirects, its
+   * decoding and its errors stay the platform's. Looked up at each call.
+   */
+  readonly fetch: (url: string, init: RequestInit) => Promise<Response>;
+  /**
+   * http.get or https.get by the address's protocol, as copilot.ts getJson called it: the request is returned, for its
+   * destroy(). Looked up at each call.
+   */
+  readonly get: (u: URL, o: http.RequestOptions, cb: (res: http.IncomingMessage) => void) => http.ClientRequest;
 }
 
 export class Http extends Context.Service<Http, HttpShape>()('kermach/main/Http') {}
@@ -109,6 +171,9 @@ export const httpLive: HttpShape = {
       rq.on('error', rej);
       rq.end(data);
     }),
+  // At each call, not taken at load: the transcripts' recorder wraps globalThis.fetch and the modules' get before main.
+  fetch: (url, init) => globalThis.fetch(url, init),
+  get: (u, o, cb) => (u.protocol === 'http:' ? http : https).get(u, o, cb),
 };
 
 export const HttpLayer: Layer.Layer<Http> = Layer.succeed(Http, httpLive);

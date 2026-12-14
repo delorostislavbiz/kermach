@@ -331,3 +331,51 @@ The probe seam: `KERMACH_TEST_DEFECT=start` (start() throws after the hang watch
 link dies at once). `app.ts` reads it only when `app.isPackaged` is false (`main-clock.ts testDefect`): the installed app
 never reads the variable. Tests: `test/main-domain/fiber-log.test.mts` (red first: 9 of 12). The live probe:
 `D:\AI-PROJECTS\Kermach\fiber-log-proof\live\` (`box-*.txt`: Electron's own handler, its error box replaced by a recorder).
+
+# The hygiene of main's Effect modules — 14.12.2026 (branch `m04/effect-hygiene`)
+
+Part B, item 5 of `docs/answers-04-s10.md` §3. `scripts/check-effect-hygiene.cjs` counts, in every TypeScript module of
+`main/` that imports Effect, the timers of the platform (`setTimeout`, `setInterval`), the promises made by hand
+(`new Promise`, `Promise.withResolvers`) and the empty `catch` (a comment inside does not fill it). Each hit that stays is
+in its list `ALLOW`, keyed by the file, the kind and the line, with its reason; a new hit, or an entry that finds nothing,
+fails `test/unit/effect-hygiene.test.mts` (the way `main-layers.test.mts` holds the import rule). The same test runs the
+counter on a fixture of each kind. `node scripts/check-effect-hygiene.cjs` prints the count of each module.
+
+Found on `main` at `50dc2f3`: 16 in 7 modules — `daemon-wire.ts` 3, `processes.ts` 2, `main-clock.ts` 3 (the empty catch
+of `stderrSaid` came with the fiber log), `exec-worker-life.ts` 2, `update-net.ts` 4, `limits-pollers.ts` 1,
+`hang-watcher.ts` 1. Moved onto Effect, with the same answers and lines:
+
+- `main-clock.ts promiseOf(runner, effect)`: the one bridge from a fiber of a runner to the promise of a plain caller.
+  `sleepMs` is `promiseOf(Effect.sleep)`.
+- `limits-pollers.ts stopWithin` and `exec-worker-life.ts settleWithin`: the bound is `Effect.timeoutOrElse` on the
+  runner's clock, not a hand-made race with a timer. The stop (and the set of held stops) is taken at the call, as before.
+- `update-net.ts` the service's `getText`: `promiseOf`.
+- `daemon-wire.ts openPipe`: `Effect.callback` over `net.connect`, not a promise under `Effect.promise`. No finalizer
+  was added: an interrupted open leaves its socket as before.
+
+Left, each with its reason in `ALLOW` (12): the Clock itself (`unrefClock`), `promiseOf`, the stderr of a module runner,
+the two adapters of `processes.ts`, `DaemonClient.request` and its answer limit (the plain client of `client.js`), the
+promise of `run()` of the launch thread (settled by a message), the download of the updater (the events of `net.request`)
+and its two dropped failures, the finalizer of the watch thread.
+
+A difference no caller sees: a promise of `promiseOf` whose runner is disposed stays pending. The waits moved here run in
+will-quit, before the `dispose()` of `quit`, or on a module runner that is never disposed.
+
+# The limit providers and Telegram's PowerShell through the adapters — 14.12.2026 (branch `m04/limits-http`)
+
+Part B, item 7 of `docs/answers-04-s10.md` §3.
+
+- **Http** got `fetch` and `get`, the platform's own, looked up at each call (the transcripts' recorder wraps
+  `globalThis.fetch` and the modules' `get` before main loads). command-code, droid, gemini and zcode call
+  `httpAdapter().fetch`, copilot's `getJson` (opencode takes it) `httpAdapter().get`. Not re-implemented over
+  `Http.request`: fetch follows redirects, decodes the body and names its errors (`AbortError`, `TypeError`), and that name
+  is in the line «сервер … недоступен (…)».
+- **Processes** got `execFileThread`: the worker thread of t1863 that starts powershell.exe off the main thread, its text
+  unchanged. `ps()` of `telegram.ts` maps its outcome to the same answers and errors; the fallback without worker
+  threads is `Processes.execFile` with the same 20 s limit.
+- The transcripts record none of these calls: the pollers are off in every session, and no session has a Telegram token,
+  so no DPAPI PowerShell runs. No entry of the register.
+- `test/main-domain/limits-http.test.mts`: the built providers and `telegram.js` on a host with fake adapters, and the
+  live adapters on a local server and a node child.
+- antigravity's own `https.request` to the local language server (`rejectUnauthorized: false`) is not a call of this item;
+  it is behind its own port (`d.request`) and stays.

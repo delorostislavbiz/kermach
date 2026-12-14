@@ -33,7 +33,11 @@ Four layers, plus the entry. IPC and windows call the application. The applicati
 The rules:
 
 1. Nothing in the domain or application layers imports `electron`, `node:fs`, `node:child_process` or `node:net`, or
-   reads `process.env`. The test is `test/unit/main-layers.test.mts`.
+   reads `process.env`. The test is `test/unit/main-layers.test.mts`. For `electron` it holds today: the modules that
+   may load it are listed in `test/unit/main-electron.ts` (the entry, the windows, the IPC layer, the Electron
+   adapters), with no application module among them and the list `IN_PLACE` empty. An application module converted in
+   place that needs Electron declares a port, and its live one is a file of `adapters/electron/`, loaded at the first
+   use (Migration 04 part B, item 14: settings, projects, notify, attention, tasks-badge, sound).
 2. An IPC handler holds no algorithm. It calls one application function. The contract (`contract/`) types it.
 3. A port is declared where it is used: in the application or domain module, as a TypeScript interface (plain code) or a
    `Context.Service` (Effect code). An adapter implements it. Tests give a fake.
@@ -60,7 +64,7 @@ main/
                          projects.ts terminals.ts settings.ts plugins.ts windows.ts app.ts
   windows/               project-window, projects-window, dashboard-window, tray, menus, dialogs, window-state
   adapters/
-    electron/            ElectronApp, ElectronNet (only what Effect modules use)
+    electron/            ElectronApp, ElectronNet; the live ports of settings, projects and the signals
     node/                files, processes, process-table, registry, powershell, http
     daemon/              wire client (successor of daemon/client.js), starter
   terminals/             launch-spec.ts (pure), tab-view.ts (pure), service.ts, store.ts,

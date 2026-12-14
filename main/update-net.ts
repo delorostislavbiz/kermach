@@ -9,7 +9,7 @@
 // What stays in main/update.js: the state (the last check, the downloaded file, busy, cancel), the part file's folder,
 // its rename or removal and the lines of that, the choice of release, the install.
 import { Context, Data, Effect, Layer } from 'effect';
-import { Fibers, watchdog, type Runner } from './main-clock.ts';
+import { Fibers, promiseOf, watchdog, type Runner } from './main-clock.ts';
 
 /** A response of `net`: what the updater reads of it. */
 export interface NetResponse {
@@ -305,14 +305,7 @@ export const UpdaterLayer: Layer.Layer<Updater, never, ElectronNet | Fibers> = L
   Updater,
   Effect.map(Effect.all([Effect.service(ElectronNet), Effect.service(Fibers)]), ([net, runner]) => ({
     getText: (url: string, o: Parameters<typeof getText>[1]) =>
-      new Promise<TextReply>((resolve, reject) => {
-        runner.runFork(
-          Effect.match(Effect.provideService(getText(url, o), ElectronNet, net), {
-            onFailure: reject,
-            onSuccess: resolve,
-          }),
-        );
-      }),
+      promiseOf(runner, Effect.provideService(getText(url, o), ElectronNet, net)),
     download: (o: DownloadPorts) => download(net, runner, o),
   })),
 );
