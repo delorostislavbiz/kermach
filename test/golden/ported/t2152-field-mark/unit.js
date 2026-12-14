@@ -9,7 +9,8 @@ const must = (m, what) => { if (!m) throw new Error(`не нашёл в src: ${w
 const d = read(process.env.T2152_SRC ? 'daemon/daemon.js' : 'test/fixtures/legacy-daemon/daemon/daemon.js');
 const method = (n) => new Function(must(new RegExp(`\\n  ${n}\\(\\) \\{\\n([\\s\\S]*?)\\n  \\}\\n`).exec(d), n)[1]);
 const boxF = method('inputBox'), whyF = method('boxWhy');
-const t = read('main/terminals.js');
+// Migration 04 S8: the source is TypeScript (main/terminals/agent-task.ts); the rules are taken from its build, plain JavaScript.
+const t = read(process.env.T2152_SRC ? 'main/terminals.js' : 'dist/main/terminals/agent-task.js');
 const one = (re) => must(re.exec(t), re)[0];
 const T = new Function(`${one(/^const SEARCH_ROW = .*$/m)}\n${one(/^function searchOpen\(plain\) \{[\s\S]*?\n\}/m)}\n${one(/^const MARK_ROW = .*$/m)}\n${one(/^function pickOpen\(plain\) \{[\s\S]*?\n\}/m)}\nreturn { searchOpen, pickOpen };`)();
 const m = read('plugins/roadmap/main.js');
