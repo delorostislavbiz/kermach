@@ -197,7 +197,7 @@ try {
     check(`installed: ${f}`, fs.existsSync(path.join(INST, f)));
   const freshFiles = fs.readdirSync(INST).sort().join(', ');
   check('default Electron app is not shipped', !fs.existsSync(path.join(INST, 'resources', 'default_app.asar')));
-  // The sources of main/ are not shipped: only their build. And every fixed path main uses (main/paths.js TARGETS)
+  // The sources of main/ are not shipped: only their build. And every fixed path main uses (main/paths.ts TARGETS, built to dist/main/paths.js)
   // exists in the installed layout, as the build test checks it in the staged one.
   check('the sources of main/ are not shipped', !fs.existsSync(path.join(APP, 'main')));
   // Nor those of Migration 04 S9: bin/src and daemon/src.
