@@ -34,6 +34,14 @@ describe('ipcMain is listened on only by the adapter', () => {
     expect(listening.sort()).toEqual([...NOT_MOVED_YET].sort());
   });
 
+  // The events (§1.4): main and the plugins send plugin:event through the adapter's emit, with the payload the contract
+  // requires (contract/events.ts), not by a webContents.send of their own (Migration 04 S6).
+  it('in main/ and plugins/, no file sends plugin:event but through emit', () => {
+    const SEND = /\.send\(\s*['"]plugin:event['"]/;
+    const sending = [...files('main'), ...files('plugins')].filter((f) => SEND.test(code(f)));
+    expect(sending).toEqual([]);
+  });
+
   it('the adapter does', () => {
     expect(code(ADAPTER)).toMatch(/\.handle\(tag,/);
     expect(code(ADAPTER)).toMatch(/\.on\(tag,/);

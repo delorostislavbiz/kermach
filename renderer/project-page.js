@@ -2619,15 +2619,15 @@
       agents: {
         list: () => t.agents.list(),
       },
-      // The preload's project.onChanged, win.onBlur and win.onFocus cannot unsubscribe until S6 (docs/main-design.md §8.1, "Order matters here"):
-      // their unsubscribe does nothing, and only kermachPluginCore (once per page) may use them.
+      // Since S6 the preload's project.onChanged, win.onBlur and win.onFocus return the real unsubscribe (docs/main-design.md §1.4, §8.1 "Order matters here"):
+      // it is the capability's answer, and an activation's subscriptions are removed with the plugin's other ones (keep, pluginOffs).
       project: {
         info: () => t.project.info(),
-        onChanged: (/** @type {() => void} */ cb) => { t.project.onChanged(cb); return () => {}; },
+        onChanged: (/** @type {() => void} */ cb) => keep(t.project.onChanged(cb)),
       },
       window: {
-        onBlur: (/** @type {() => void} */ cb) => { t.win.onBlur(cb); return () => {}; },
-        onFocus: (/** @type {() => void} */ cb) => { t.win.onFocus(cb); return () => {}; },
+        onBlur: (/** @type {() => void} */ cb) => keep(t.win.onBlur(cb)),
+        onFocus: (/** @type {() => void} */ cb) => keep(t.win.onFocus(cb)),
       },
     };
   };

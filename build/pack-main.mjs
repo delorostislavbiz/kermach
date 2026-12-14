@@ -111,6 +111,11 @@ export function contractPack() {
   };
 }
 
+/** The preload's source (Migration 04 S6): TypeScript, built to dist/main/preload.cjs. */
+const PRELOAD_SRC = path.join(MAIN, 'preload.ts');
+/** A source built to `.cjs`: a `.cjs` file, and the preload. @param {string | null | undefined} id */
+const isCjsOut = (id) => !!id && (id.endsWith('.cjs') || path.resolve(id) === PRELOAD_SRC);
+
 /** @param {string} [outDir] relative to the repository root */
 export function mainPack(outDir = MAIN_OUT) {
   return {
@@ -133,10 +138,11 @@ export function mainPack(outDir = MAIN_OUT) {
     deps: { neverBundle: ['electron', 'node-pty'] },
     plugins: [keepRequires(path.join(ROOT, outDir))],
     // `.js` as in main/ (package.json has no "type"; agent-limits/index.js lists its providers by `.js`);
-    // preload.cjs stays .cjs. The default on platform node is .cjs for everything.
+    // the preload is dist/main/preload.cjs (from main/preload.ts since S6: the windows load it by that name, paths.js).
+    // The default on platform node is .cjs for everything.
     fixedExtension: false,
     outExtensions: () => ({ js: '.js' }),
-    outputOptions: { entryFileNames: (c) => (c.facadeModuleId?.endsWith('.cjs') ? '[name].cjs' : '[name].js') },
+    outputOptions: { entryFileNames: (c) => (isCjsOut(c.facadeModuleId) ? '[name].cjs' : '[name].js') },
     // The files of main/ that are not code: the page of the localStorage move and the notice of the code from Orca.
     copy: [
       { from: 'main/legacy-storage.html', to: outDir },
