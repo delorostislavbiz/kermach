@@ -10,7 +10,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { findProgram } from '../find-program.js';
+import { findProgram } from '../find-program.ts';
 import { getJson } from './copilot.ts';
 import type { AgentWindow } from './index.ts';
 

@@ -10,7 +10,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { findProgram } from '../find-program.js';
+import { findProgram } from '../find-program.ts';
 import type { AgentWindow } from './index.ts';
 
 export const id = 'zcode';

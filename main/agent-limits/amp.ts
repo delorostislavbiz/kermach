@@ -5,7 +5,7 @@
 // so it gives "no data" with reason credits_only. The first real output must be checked against the parser (board note t1739).
 'use strict';
 
-import { findProgram } from '../find-program.js';
+import { findProgram } from '../find-program.ts';
 import type { AgentWindow, Run } from './index.ts';
 
 export const id = 'amp';

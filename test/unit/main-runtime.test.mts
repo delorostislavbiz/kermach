@@ -80,13 +80,20 @@ describe('MainRuntime', () => {
   });
 
   it('imports no Electron: the runtime is made before ready (decision 11)', () => {
-    // Every TypeScript module of main/ so far is in the runtime or made before ready. A module that needs Electron
-    // gets its own name here, with the reason, and is acquired by afterReady().
-    // preload.ts (S6) is not a module of the main process: it runs in each window's page, and its bridge is Electron's
-    // contextBridge and ipcRenderer.
-    const files = fs.readdirSync(MAIN).filter((f) => f.endsWith('.ts') && !f.endsWith('.d.ts') && f !== 'preload.ts');
-    expect(files).toContain('runtime.ts');
+    // The runtime and every module it imports, directly or through another (the layers made before ready). A service
+    // that needs Electron is acquired by afterReady(), and is not imported by these. Which modules of main may import
+    // Electron at all is test/unit/main-layers.test.mts (Migration 04 S8: the rest of main becomes TypeScript).
     const code = (f: string): string => fs.readFileSync(path.join(MAIN, f), 'utf8').replace(/^\s*\/\/.*$/gm, '');
+    const files: string[] = [];
+    for (const todo = ['runtime.ts']; todo.length;) {
+      const f = todo.pop() as string;
+      if (files.includes(f)) continue;
+      files.push(f);
+      for (const m of code(f).matchAll(/^\s*import\s+(?!type\s)[^'";]*?from\s+'\.\/([\w-]+\.ts)'/gm))
+        todo.push(m[1] as string);
+    }
+    expect(files).toContain('main-clock.ts');
+    expect(files).toContain('processes.ts');
     for (const f of files) expect(code(f), f).not.toMatch(/['"]electron['"]/);
     // What they load outside main/ (daemon/protocol.js, platform.js, client.js) does not require Electron either.
     for (const f of ['protocol.js', 'platform.js', 'client.js']) {

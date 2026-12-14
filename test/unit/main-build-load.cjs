@@ -49,6 +49,7 @@ const result = {
     .map(rel),
   lazyRan: ours().some((k) => /[\\/](settings|plugins)\.js$/.test(k)),
   refused,
-  sourceKeys: Object.keys(require(path.join(src, 'find-program.js'))),
+  // The source is TypeScript (Migration 04 S8): Node 24 loads it with its types stripped.
+  sourceKeys: Object.keys(require(path.join(src, 'find-program.ts'))),
 };
 process.stdout.write(`${JSON.stringify(result)}\n`);
