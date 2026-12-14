@@ -123,6 +123,8 @@ function start(asked) {
   // MainRuntime (main/runtime.ts, Migration 04 S7): made before app.whenReady, as the hang trap and the daemon link need
   // it, and nothing in it calls Electron. It is closed in two phases: the pollers' scope in will-quit, the rest last in quit.
   const mainRuntime = require('./runtime').makeMainRuntime({ log, dataDir: DATA_DIR });
+  // The plain facades (the launch threads, the busy-folder retry, the Telegram poll, the updater) take their services from it (main/main-clock.ts).
+  require('./main-clock').useHost(mainRuntime);
   app.whenReady().then(() => mainRuntime.markReady());
   // The hang trap (t1585, permanent since t1862): a line in main.log on a stall from 300 ms, and a profile in diag from 2 s.
   // Its tick and thread are a service in the app's scope of MainRuntime (main/hang-watcher.ts).
