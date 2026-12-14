@@ -24,7 +24,7 @@
 //       the end of that step of that launch, exactly as the app writes it (an ipc record with win, ch, kind, args and
 //       answer, or a log record with its lines). A new record that no entry names stays red, and so does an entry whose
 //       record the app does not make. Or [{ "id": "D-0xx", "session", "launch", "step", "win", "drop": "<old ch>" }]: the
-//       baseline's calls of that old channel from that window in that step are gone (D-026: several channels of the
+//       baseline's calls of that old channel from that window in that step are gone (D-027: several channels of the
 //       plugins' own windows became one, auto:look, tasks:look and dashboard:look are pluginWin:look, so a page that sends
 //       every channel sends it once where it sent three). An entry that drops nothing is refused, like an add that is
 //       not made. A divergence is visible here, never made by editing a baseline.

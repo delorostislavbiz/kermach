@@ -165,7 +165,7 @@ describe('replay: added records (D-025)', () => {
   });
 });
 
-describe('replay: dropped records (D-026)', () => {
+describe('replay: dropped records (D-027)', () => {
   // Two old channels became one: the page that sends every channel sends the new one once where it sent both.
   const merged = [
     { from: 'tasks:look', kind: 'sync', to: 'pluginWin:look' },
@@ -182,7 +182,7 @@ describe('replay: dropped records (D-026)', () => {
     look('tasks:look'),
   ];
   const now = [launch(0), step('a'), look('pluginWin:look'), launch(1), step('a'), look('pluginWin:look')];
-  const DROP = [{ id: 'D-026', session: 's', launch: 0, step: 'a', win: 'foreign', drop: 'tasks:look' }];
+  const DROP = [{ id: 'D-027', session: 's', launch: 0, step: 'a', win: 'foreign', drop: 'tasks:look' }];
   it('is red without the entry: the baseline has one call more', () => {
     expect(diff(base, now, merged)).not.toBeNull();
   });
