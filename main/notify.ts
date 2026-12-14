@@ -20,6 +20,34 @@ import * as toastReg from './toast-reg.ts';
 /** A program variable: KERMACH_<name>, if absent TERMINALUS_<name> as before t1307 (platform.envOf). */
 const ENV = (n: string) => require('../daemon/platform').envOf(process.env, n);
 
+/** A notification on the screen (Electron's Notification). */
+export interface Toast {
+  on(ev: 'click', fn: () => void): unknown;
+  on(ev: 'failed', fn: (e: unknown, why: string) => void): unknown;
+  show(): void;
+  close(): void;
+}
+/**
+ * What the notifications take from Electron (Migration 04 part B, item 14): the app's name and whether it is built, the
+ * activator CLSID, and Notification. The live one is adapters/electron/signals.ts; a probe gives a fake.
+ */
+export interface Toasts {
+  /** app.getName(). */
+  appName(): string;
+  /** app.isPackaged. */
+  packaged(): boolean;
+  /** app.setToastActivatorCLSID. */
+  setActivator(clsid: string): void;
+  /** Notification is there and the system supports it (Notification.isSupported). */
+  supported(): boolean;
+  /** new Notification(o). */
+  create(o: { title: string; body: string; silent: boolean }): Toast;
+}
+/** The live notifications, loaded at the first use, as Electron was. */
+let live: Toasts | null = null;
+const toasts = (): Toasts =>
+  (live ??= (require('./adapters/electron/signals') as typeof import('./adapters/electron/signals.ts')).toasts);
+
 /**
  * A permanent CLSID of the "activator", the COM object through which Windows hands the program a click from the notification centre.
  * Without app.setToastActivatorCLSID Electron takes a random one on every launch and writes a new key every time,
@@ -39,7 +67,7 @@ const TOAST_CLSID = clsidOf(require('../daemon/protocol').CHANNEL);
  * of the Projects window and unpin it (t396). The exe's ProductName and the productName of package.json are both "Kermach".
  * Under electron.exe from node_modules (probes) Electron takes "electron.app.Electron", where notifications stay silent (testing).
  */
-const toastId = () => `electron.app.${require('electron').app.getName()}`;
+const toastId = () => `electron.app.${toasts().appName()}`;
 
 /**
  * Program launch, Windows only: the permanent CLSID and the notification ID key with a name and an icon. Before the first notification.
@@ -54,8 +82,7 @@ function register({
   owns?: (id: string, execDir: string) => Promise<{ owner: boolean; why: string }>;
 }) {
   if (process.platform !== 'win32') return;
-  const { app } = require('electron');
-  if (!app.isPackaged) {
+  if (!toasts().packaged()) {
     log('уведомления: запуск не из собранной программы — ключи в реестре не пишу');
     return;
   }
@@ -75,13 +102,13 @@ function register({
         return;
       }
       try {
-        app.setToastActivatorCLSID(TOAST_CLSID);
+        toasts().setActivator(TOAST_CLSID);
       } catch (e) {
         log(`уведомления: CLSID не задан: ${e instanceof Error ? e.message : String(e)}`);
       }
       const icon = path.join(TARGETS.icons, 'tray@2x.png');
       const why = await toastReg
-        .add(id, { DisplayName: app.getName(), IconUri: icon, CustomActivator: TOAST_CLSID })
+        .add(id, { DisplayName: toasts().appName(), IconUri: icon, CustomActivator: TOAST_CLSID })
         .catch((e) => `сбой: ${e instanceof Error ? e.message : String(e)}`);
       log(
         `уведомления: ID ${id}, владелец ключа — ${r.why}; ключ ${toastReg.keyOf(id)} ${why ? `не записан: ${why}` : 'записан'}`,
@@ -163,7 +190,7 @@ const BODY = {
  * An entry is removed on a click, a Windows refusal, a replacement and the tab's exit, but not on close (t681): on Windows close arrives when the banner left by timer,
  * while the notification stayed in the notification centre and may still be clicked.
  */
-const shown: Map<string, any> = new Map();
+const shown: Map<string, Toast> = new Map();
 
 /**
  * Show a notification. Call it after the sound.js checks: the agent said so itself, and the project window is not in focus.
@@ -197,8 +224,7 @@ function show(
     log(`${line} — выключено настройкой`);
     return;
   }
-  const { Notification } = require('electron');
-  if (typeof Notification !== 'function' || !Notification.isSupported()) {
+  if (!toasts().supported()) {
     log(`${line} — система уведомлений не поддерживает`);
     return;
   }
@@ -212,7 +238,7 @@ function show(
       shown.delete(o.sid);
       old.close();
     }
-    const n = new Notification({ title, body, silent: true });
+    const n = toasts().create({ title, body, silent: true });
     const drop = () => {
       if (shown.get(o.sid) === n) shown.delete(o.sid);
     };
@@ -220,7 +246,7 @@ function show(
       drop();
       open(o, log);
     });
-    n.on('failed', (_e: any, why: string) => {
+    n.on('failed', (_e: unknown, why: string) => {
       drop();
       log(`уведомление: ${what} — Windows не показала: ${why}`);
     });
@@ -278,8 +304,7 @@ function remind(
     log(`${line} — выключено настройкой`);
     return 'off';
   }
-  const { Notification } = require('electron');
-  if (typeof Notification !== 'function' || !Notification.isSupported()) {
+  if (!toasts().supported()) {
     log(`${line} — система уведомлений не поддерживает`);
     return 'no';
   }
@@ -293,7 +318,7 @@ function remind(
       shown.delete(o.key);
       old.close();
     }
-    const n = new Notification({ title: o.title, body: o.body, silent: true });
+    const n = toasts().create({ title: o.title, body: o.body, silent: true });
     const drop = () => {
       if (shown.get(o.key) === n) shown.delete(o.key);
     };
@@ -305,7 +330,7 @@ function remind(
         log(`уведомление: щелчок «${o.title}» — ${e instanceof Error ? e.message : String(e)}`);
       }
     });
-    n.on('failed', (_e: any, why: string) => {
+    n.on('failed', (_e: unknown, why: string) => {
       drop();
       log(`уведомление: «${o.title}» — Windows не показала: ${why}`);
     });

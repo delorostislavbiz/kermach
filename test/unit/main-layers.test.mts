@@ -2,10 +2,10 @@
 // application code does not import `electron`. Only the entry, the windows, the IPC adapters and the Electron adapters
 // may. The JavaScript of main/ that S8 has not converted yet is listed by name; the list only shrinks. A converted
 // module that is an Electron adapter but stays in place (docs/main-architecture.md §5: S8 converts in place, it does
-// not move) gets its name in IN_PLACE with the reason; that list only shrinks too.
-// The modules converted in place in S8 part B (the entry, the windows and the tray at the root of main/, and the
-// application modules that still take an Electron API) are named with their reason in test/unit/main-electron.ts;
-// that list only shrinks too.
+// not move) would get its name in IN_PLACE with the reason; that list is empty and stays empty.
+// The modules converted in place in S8 part B (the entry, the windows and the tray at the root of main/) are named with
+// their reason in test/unit/main-electron.ts. Its application modules that took an Electron API (the debts) and the
+// three of IN_PLACE take it through ports since Migration 04 part B, item 14 (PORTED): neither list names one again.
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vite-plus/test';
@@ -54,12 +54,20 @@ const NOT_CONVERTED = new Set<string>([
   // Every JavaScript module of main/ that imported electron is converted (S8 parts A, B and C).
 ]);
 
-/** Electron adapters converted in place by S8 part A, with the reason. Only shrinks. */
-const IN_PLACE: Record<string, string> = {
-  'attention.ts':
-    'the "agent is waiting" mark: the flashing of a window frame, the dot over its taskbar button, the Dock badge',
-  'tasks-badge.ts': "the number of today's tasks over the taskbar button and on the Dock",
-  'sound.ts': 'the beep (shell.beep), after the focus check of the project window',
+/** Electron adapters converted in place, with the reason. Empty since Migration 04 part B, item 14; stays empty. */
+const IN_PLACE: Record<string, string> = {};
+
+/**
+ * The application modules that took an Electron API in place after S8 (the three debts of main-electron.ts and the
+ * three of IN_PLACE). Each declares its port; the live one is the file of adapters/electron/ it names.
+ */
+const PORTED: Record<string, string> = {
+  'settings.ts': 'adapters/electron/settings.ts',
+  'projects.ts': 'adapters/electron/projects.ts',
+  'notify.ts': 'adapters/electron/signals.ts',
+  'attention.ts': 'adapters/electron/signals.ts',
+  'tasks-badge.ts': 'adapters/electron/signals.ts',
+  'sound.ts': 'adapters/electron/signals.ts',
 };
 
 /** The modules converted by S8 part C (services and the plugin host): none of them imports `electron`. */
@@ -120,6 +128,21 @@ describe('main imports electron only at its edges', () => {
   it('each name of the in-place list is a file that still imports electron (the list only shrinks)', () => {
     const stale = Object.keys(IN_PLACE).filter((f) => !files().includes(f) || !ELECTRON.test(code(f)));
     expect(stale).toEqual([]);
+  });
+
+  it('no application module is a debt or in place: both lists are empty', () => {
+    expect(Object.keys(IN_PLACE)).toEqual([]);
+    const kinds = ['entry', 'window', 'ipc', 'adapter', 'types'];
+    expect(Object.entries(ELECTRON_OK).filter(([, [why]]) => !kinds.includes(why))).toEqual([]);
+    expect(Object.keys(ELECTRON_OK).filter((f) => f in PORTED)).toEqual([]);
+  });
+
+  it('the six modules of item 14 name no Electron, and each loads its live port from adapters/electron/', () => {
+    for (const [f, adapter] of Object.entries(PORTED)) {
+      expect(code(f), f).not.toMatch(ELECTRON);
+      expect(code(f), f).toContain(`require('./${adapter.replace(/\.ts$/, '')}')`);
+      expect(code(adapter), adapter).toMatch(ELECTRON);
+    }
   });
 
   it('a JavaScript file that imports electron is on the list of files not converted yet', () => {

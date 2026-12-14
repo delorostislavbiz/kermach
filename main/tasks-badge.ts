@@ -8,10 +8,13 @@
 // in the Tasks window's "Customize panel" (prefs.json, badge); when off, read() gives 0 and the badge is removed.
 // A separate entry from the Tasks window is needed because that window may not be open: summary reads the task files itself.
 
-import type { BrowserWindow, NativeImage } from 'electron';
+import type { Icon, Taskbar, Win } from './attention.ts';
 
-// Electron, attention and i18n are loaded at the first use, as before: probes under Node load this module.
-const electron = (): typeof import('electron') => require('electron');
+// Electron's taskbar (the port Taskbar of attention.ts, the live one in adapters/electron/signals.ts), attention and
+// i18n are loaded at the first use, as before: probes under Node load this module.
+let bar: Taskbar | null = null;
+const taskbar = (): Taskbar =>
+  (bar ??= (require('./adapters/electron/signals') as typeof import('./adapters/electron/signals.ts')).taskbar);
 const attention = (): typeof import('./attention.ts') => require('./attention');
 type Log = (msg: string) => void;
 
@@ -32,7 +35,7 @@ const FONT: Record<string, number[]> = {
   '+': [0, 2, 7, 2, 0],
 };
 
-const cache = new Map<string, NativeImage>();
+const cache = new Map<string, Icon>();
 let count = 0;
 let timer: NodeJS.Timeout | null = null;
 let listening = false;
@@ -53,10 +56,9 @@ export function read(): number {
 export const labelOf = (n: number): string => (n > 99 ? '++' : String(n));
 
 /** A 32x32 badge: a blue circle, a white number. */
-export function image(n: number): NativeImage {
+export function image(n: number): Icon {
   const text = labelOf(n);
   if (cache.has(text)) return cache.get(text)!;
-  const { nativeImage } = electron();
   const S = 32,
     buf = Buffer.alloc(S * S * 4),
     c = (S - 1) / 2;
@@ -89,15 +91,16 @@ export function image(n: number): NativeImage {
           }
       }
   });
-  const img = nativeImage.createFromBitmap(buf, { width: S, height: S });
+  const img = taskbar().icon(buf, S, S);
   cache.set(text, img);
   return img;
 }
 
 /** Windows with a taskbar button: visible, not child windows. */
-function targets(): BrowserWindow[] {
-  const { BrowserWindow } = electron();
-  return BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && w.isVisible() && !w.getParentWindow());
+function targets(): Win[] {
+  return taskbar()
+    .windows()
+    .filter((w) => !w.isDestroyed() && w.isVisible() && !w.getParentWindow());
 }
 
 /**
@@ -115,8 +118,7 @@ export function paint(n: number, wins: any[], skip: (w: any) => boolean = () => 
 export function refresh(): void {
   const a = attention();
   if (MAC) {
-    const { app } = electron();
-    if (!a.hasMarks()) app.dock?.setBadge(count > 0 ? String(count) : '');
+    if (!a.hasMarks()) taskbar().dockBadge(count > 0 ? String(count) : '');
     return;
   }
   paint(count, targets(), (w) => a.isMarked(w));
@@ -137,10 +139,9 @@ export function tick(log?: Log, force?: boolean): void {
 /** Start the polling; call it once after plugins.register. */
 export function start(log: Log): void {
   if (timer) return;
-  const { app } = electron();
   if (!listening) {
     listening = true;
-    app.on('browser-window-focus', () => tick(log));
+    taskbar().onFocus(() => tick(log));
   }
   (globalThis as any)[Symbol.for('kermach.tasksBadge')] = () => tick(log, true);
   timer = setInterval(() => tick(log, true), POLL_MS);
