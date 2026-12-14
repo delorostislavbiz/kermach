@@ -135,6 +135,24 @@ app.whenReady().then(async () => {
         text = String((await c.request('read', { sid })).text || '');
       }
       check('shell tab answers', (text.match(/smoke-marker/g) || []).length >= 2);
+      // The run-time half of the channel-set test (docs/main-design.md §1.8, Migration 04 S6): main registers its
+      // channels lazily per kind of window, so the Projects window is opened too (from the project page, as its header
+      // button does); then every channel of the contract is registered through the adapter, with the contract's kind.
+      const projectPage = loaded.find((w) => /kermach-app:|index\.html/.test(w.webContents.getURL()));
+      if (projectPage)
+        await projectPage.webContents.executeJavaScript('window.kermach.projects.window()').catch(() => {});
+      let missing = null;
+      const ipcAdapter = require(path.join(require('../app-entry.cjs').appEntry(ROOT).mainDir, 'ipc', 'adapter.js'));
+      for (let i = 0; i < 20; i++) {
+        await sleep(500);
+        missing = Object.values(ipcAdapter.missing()).flat();
+        if (!missing.length) break;
+      }
+      check(
+        'every channel of the contract is registered through the adapter',
+        !!missing && !missing.length && ipcAdapter.registered().size === 93,
+        `registered ${ipcAdapter.registered().size}${missing && missing.length ? `, missing ${missing.join(' ')}` : ''}`,
+      );
       fs.writeFileSync(path.join(process.env.SMOKE_DATA, 'smoke-sid.txt'), `${sid} ${made.session.pid}`);
     } else {
       const [sid, oldPid] = fs.readFileSync(path.join(process.env.SMOKE_DATA, 'smoke-sid.txt'), 'utf8').split(' ');

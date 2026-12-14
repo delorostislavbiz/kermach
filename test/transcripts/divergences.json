@@ -2983,5 +2983,104 @@
         "[<pid>] вызов win:icon: данные не по договору (аргумент: Expected string) — обработан как пришёл"
       ]
     }
+  },
+  {
+    "id": "D-017",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "log",
+      "file": "main.log",
+      "lines": [
+        "[<pid>] вызов clip:write: данные не по договору (аргумент: Expected string) — обработан как пришёл",
+        "[<pid>] вызов link:has: данные не по договору ([0]: Expected string | null | undefined) — обработан как пришёл",
+        "[<pid>] вызов link:open: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов link:project: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов link:terminal: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов term:log: данные не по договору (аргумент: Expected string) — обработан как пришёл"
+      ]
+    }
+  },
+  {
+    "id": "D-017",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "raw-projects",
+    "add": {
+      "k": "log",
+      "file": "main.log",
+      "lines": [
+        "[<pid>] вызов clip:write: данные не по договору (аргумент: Expected string) — обработан как пришёл",
+        "[<pid>] вызов link:has: данные не по договору ([0]: Expected string | null | undefined) — обработан как пришёл",
+        "[<pid>] вызов link:open: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов link:open: данные не по договору ([0]: Missing key) — обработан как пришёл",
+        "[<pid>] вызов link:project: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов link:project: данные не по договору ([0]: Missing key) — обработан как пришёл",
+        "[<pid>] вызов link:terminal: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов link:terminal: данные не по договору ([0]: Missing key) — обработан как пришёл",
+        "[<pid>] вызов term:log: данные не по договору (аргумент: Expected string) — обработан как пришёл"
+      ]
+    }
+  },
+  {
+    "id": "D-017",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "open",
+    "add": {
+      "k": "log",
+      "file": "main.log",
+      "lines": [
+        "[<pid>] вызов clip:write: данные не по договору (аргумент: Expected string) — обработан как пришёл",
+        "[<pid>] вызов link:has: данные не по договору ([0]: Expected string | null | undefined) — обработан как пришёл",
+        "[<pid>] вызов link:open: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов link:open: данные не по договору ([0]: Missing key) — обработан как пришёл",
+        "[<pid>] вызов link:project: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов link:project: данные не по договору ([0]: Missing key) — обработан как пришёл",
+        "[<pid>] вызов link:terminal: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов link:terminal: данные не по договору ([0]: Missing key) — обработан как пришёл",
+        "[<pid>] вызов term:log: данные не по договору (аргумент: Expected string) — обработан как пришёл"
+      ]
+    }
+  },
+  {
+    "id": "D-017",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "log",
+      "file": "main.log",
+      "lines": [
+        "[<pid>] вызов clip:write: данные не по договору (аргумент: Expected string) — обработан как пришёл",
+        "[<pid>] вызов link:has: данные не по договору ([0]: Expected string | null | undefined) — обработан как пришёл",
+        "[<pid>] вызов link:open: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов link:project: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов link:terminal: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов term:log: данные не по договору (аргумент: Expected string) — обработан как пришёл"
+      ]
+    }
+  },
+  {
+    "id": "D-017",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "raw-project",
+    "add": {
+      "k": "log",
+      "file": "main.log",
+      "lines": [
+        "[<pid>] вызов clip:write: данные не по договору (аргумент: Expected string) — обработан как пришёл",
+        "[<pid>] вызов link:has: данные не по договору ([0]: Expected string | null | undefined) — обработан как пришёл",
+        "[<pid>] вызов link:open: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов link:open: данные не по договору ([0]: Missing key) — обработан как пришёл",
+        "[<pid>] вызов link:project: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов link:project: данные не по договору ([0]: Missing key) — обработан как пришёл",
+        "[<pid>] вызов link:terminal: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов link:terminal: данные не по договору ([0]: Missing key) — обработан как пришёл",
+        "[<pid>] вызов term:log: данные не по договору (аргумент: Expected string) — обработан как пришёл"
+      ]
+    }
   }
 ]
