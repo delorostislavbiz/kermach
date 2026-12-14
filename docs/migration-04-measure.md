@@ -171,7 +171,8 @@ A trace of one warm start of each build (every `require` timed, and a CPU profil
 
 1. `build/effect-main.ts`: each module is an object of only the members main uses, not `export * as`. The bundle is
    0.28 MB, ~6 ms to compile and ~3 ms to run. The types still come from the real `effect`, so tsc cannot see a member
-   missing from the bundle; a missing one hangs the start with no line in `main.log` (seen once while making this). A new
+   missing from the bundle; a missing one hung the start with no line in `main.log` (seen once while making this; since
+   #83 it writes a failure line, or leaves the window and the link working: `docs/s7-core.md`, «A fiber that fails»). A new
    case of `test/unit/main-build.test.mts` reads every use `<binding>.<Module>.<member>` in `dist/main/` and fails on one
    that the bundle lacks (checked: with `Scope.Scope` removed it fails).
 2. `build/pack-main.mjs`: an extensionless relative require gets the extension Node would find (`./x` → `./x.js`,
