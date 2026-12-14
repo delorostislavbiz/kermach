@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it } from 'vite-plus/test';
 import { ExecWorkers, execWorkers, IDLE_MS, type LaunchThread } from '../../main/exec-worker-life.ts';
 import { Fibers, liveRunner, useHost } from '../../main/main-clock.ts';
 import { makeMainRuntime } from '../../main/runtime.ts';
+import { BUSY_WAIT_MS, Worktrees, worktrees } from '../../main/worktree-retry.ts';
 
 const turn = (): Promise<void> => new Promise((r) => setImmediate(r));
 
@@ -129,5 +130,27 @@ describe('the facades on MainRuntime (main/main-clock.ts serviceOf)', () => {
     await turn();
     await turn();
     expect(done).toBe(true);
+  });
+
+  it('the busy-folder retry of worktree.js waits on MainRuntime’s clock', async () => {
+    const { mr, adjust } = host();
+    expect(worktrees()).toBe(mr.service(Worktrees));
+    let tries = 0;
+    let out: unknown = 'pending';
+    void worktrees()
+      .retryBusy(() => {
+        tries++;
+        if (tries < 3) throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+      })
+      .then((r) => (out = r));
+    await turn();
+    expect(tries).toBe(1);
+    await adjust(BUSY_WAIT_MS);
+    expect(tries).toBe(2);
+    await adjust(BUSY_WAIT_MS);
+    await turn();
+    expect(tries).toBe(3);
+    expect(out).toBeNull();
+    mr.dispose();
   });
 });
