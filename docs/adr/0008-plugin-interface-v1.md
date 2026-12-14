@@ -9,8 +9,8 @@ open (below, «Open»), and they change what "frozen" covers. Details: `docs/plu
 
 Up to 1.1.1 a plugin had no declared interface:
 
-- the window part of a built-in plugin got `host.bridge`, the whole `window.kermach`, and 7 built-in plugins used it in
-  about 30 places;
+- the window part of a built-in plugin got `host.bridge`, the whole `window.kermach`: 24 lines of code, about 85 calls of
+  its members, 12 groups of capabilities (the S1 inventory, `docs/main-inventory.md`);
 - the preload carried namespaces for single plugins (`markdown`, `auto`, `browser`, …);
 - plugins owned 105 IPC channels of their own (S1 inventory), many through wrappers of `ipcMain.handle`;
 - `plugin.json` had no version, so nothing could tell an old plugin from one written for a changed interface.

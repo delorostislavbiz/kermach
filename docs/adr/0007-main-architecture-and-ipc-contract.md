@@ -78,7 +78,8 @@ without the entry. Since #74 the replay also decodes every recorded call of a ma
 
 ### Boundaries inside main
 
-- A handler is an adapter: decode, authorize, one call, answer (plan §3.4).
+- A handler is an adapter: authorize, check the payload, one call into the application, answer (plan §3.4, in the order
+  above).
 - Application code does not import Electron. `test/unit/main-electron.ts` lists every module that may, with its kind (entry,
   window, ipc, adapter, debt, types) and reason, and `test/unit/main-layers.test.mts` holds the rule. Both lists only shrink.
 - `terminals.js` is split along the boundaries of design §2 into `main/terminals/*` (launch spec, service, agent task,

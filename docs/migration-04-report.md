@@ -786,7 +786,7 @@ an OK or a "change it".
       adapters" is not met.
     - The question: move them behind adapters in 04, or in Migration 05 or later (the outline of 05 lists it).
 15. **`main/paths.js` stays JavaScript (#75).**
-    - Why: four loaders require it from the sources before any build, for `staleBuild`: `scripts/typecheck.cjs`,
+    - Why: these loaders require it from the sources before any build, for `staleBuild`: `scripts/typecheck.cjs`,
       `build/app-files.mts`, `test/app-entry.cjs` (also run under Electron) and two unit tests. A `.ts` there needs a
       build that does not exist yet at that moment.
     - What it means for plan §7: the item "no JavaScript left in `main/`" is not met by one file.

@@ -109,8 +109,8 @@ each other on one data folder.
 - What the daemon sends is described with Effect Schema (`daemon/next/core/protocol.ts`) and checked in unit tests
   against frames recorded from the legacy daemon; the running daemon does not validate with it. What it receives is
   read softly (`core/command.ts`), as legacy did: the app depends on numbers accepted for texts and unknown fields
-  ignored. Main reads the wire through `main/daemon-wire.ts` (typed) and, for the tray, the CLI and plugins,
-  `daemon/client.js` (untyped; ADR 0007).
+  ignored. Main reads the wire through `main/daemon-wire.ts`, a TypeScript client line for line the one of
+  `daemon/client.js`; the tray, the CLI and plugins still use `daemon/client.js` itself (ADR 0007).
 
 State derivation ("by"): `hook` > `osc9` > `title` > `input` > `screen` (Codex status line parsing).
 
@@ -316,7 +316,7 @@ Written in S12 of `docs/plan-migration-04.md`. S10 (the measure) and S11 (the so
 decisions and their reasons are in ADR 0007 (main and the IPC contract) and ADR 0008 (plugin interface v1); the design in
 `docs/main-design.md`; the target layout, which 04 carries out only in part, in `docs/main-architecture.md`.
 
-**Size.** `main/`: 93 TypeScript files, about 24,000 lines with comments, and one JavaScript file, `main/paths.js`.
+**Size.** `main/`: 95 TypeScript files, about 24,000 lines with comments, and one JavaScript file, `main/paths.js`.
 `contract/`: 16 files. The `main` type ceiling is 0; the projects `main (ts)`, `main (preload)` and `contract` are strict.
 
 **The build.** `vp pack` builds main file by file: `main/x.ts` → `dist/main/x.js`, the preload → `dist/main/preload.cjs`.

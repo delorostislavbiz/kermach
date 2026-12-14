@@ -19,7 +19,7 @@ the pull request that made it (the last column). Two numbers have no row:
 
 - **D-021** is a candidate, not made: when to make it is the owners' decision (`docs/migration-04-report.md`, «For the
   owners' decision», item 8). Its text is below.
-- **D-024** is not used. It was kept for `main/stop-all.js:95`, which kills one pid of a snapshotted tree; its start
+- **D-024** is not used. It was kept for the line of `main/stop-all.js` (now `main/stop-all.ts`) that kills one pid of a snapshotted tree; its start
   time is checked there, so it is not a divergence, and the reason is written beside the line (#57).
 
 Candidates of Migration 04 found after the design (D-015 to D-020 are numbered in `docs/main-design.md`); each becomes a
