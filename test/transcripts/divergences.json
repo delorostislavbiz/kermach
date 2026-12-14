@@ -1939,5 +1939,77 @@
     "step": "raw-project",
     "win": "project:<p1>",
     "drop": "browser:edit-dict"
+  },
+  {
+    "id": "D-026",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "refusal-sweep",
+    "win": "foreign",
+    "drop": "tasks:look"
+  },
+  {
+    "id": "D-026",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "refusal-sweep",
+    "win": "foreign",
+    "drop": "tasks:dict"
+  },
+  {
+    "id": "D-026",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "refusal-sweep",
+    "win": "foreign",
+    "drop": "tasks:win"
+  },
+  {
+    "id": "D-026",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "raw-projects",
+    "win": "projects",
+    "drop": "tasks:look"
+  },
+  {
+    "id": "D-026",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "raw-projects",
+    "win": "projects",
+    "drop": "tasks:dict"
+  },
+  {
+    "id": "D-026",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "raw-projects",
+    "win": "projects",
+    "drop": "tasks:win"
+  },
+  {
+    "id": "D-026",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "raw-project",
+    "win": "project:<p1>",
+    "drop": "tasks:look"
+  },
+  {
+    "id": "D-026",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "raw-project",
+    "win": "project:<p1>",
+    "drop": "tasks:dict"
+  },
+  {
+    "id": "D-026",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "raw-project",
+    "win": "project:<p1>",
+    "drop": "tasks:win"
   }
 ]

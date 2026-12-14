@@ -339,5 +339,206 @@
     "from": "dashboard:win",
     "kind": "send",
     "to": "pluginWin:win"
+  },
+  {
+    "from": "tasks:list",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:list", "$args"]
+  },
+  {
+    "from": "tasks:missedClear",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:missedClear", "$args"]
+  },
+  {
+    "from": "tasks:fold",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:fold", "$args"]
+  },
+  {
+    "from": "tasks:done",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:done", "$args"]
+  },
+  {
+    "from": "tasks:quick",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:quick", "$args"]
+  },
+  {
+    "from": "tasks:quickMany",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:quickMany", "$args"]
+  },
+  {
+    "from": "tasks:prefs",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:prefs", "$args"]
+  },
+  {
+    "from": "tasks:parse",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:parse", "$args"]
+  },
+  {
+    "from": "tasks:filter",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:filter", "$args"]
+  },
+  {
+    "from": "tasks:get",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:get", "$args"]
+  },
+  {
+    "from": "tasks:edit",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:edit", "$args"]
+  },
+  {
+    "from": "tasks:describe",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:describe", "$args"]
+  },
+  {
+    "from": "tasks:comment",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:comment", "$args"]
+  },
+  {
+    "from": "tasks:reopen",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:reopen", "$args"]
+  },
+  {
+    "from": "tasks:card",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:card", "$args"]
+  },
+  {
+    "from": "tasks:agents",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:agents", "$args"]
+  },
+  {
+    "from": "tasks:solve",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:solve", "$args"]
+  },
+  {
+    "from": "tasks:agentGo",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:agentGo", "$args"]
+  },
+  {
+    "from": "tasks:move",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:move", "$args"]
+  },
+  {
+    "from": "tasks:sub",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:sub", "$args"]
+  },
+  {
+    "from": "tasks:attachPick",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:attachPick", "$args"]
+  },
+  {
+    "from": "tasks:detach",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:detach", "$args"]
+  },
+  {
+    "from": "tasks:openFile",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:openFile", "$args"]
+  },
+  {
+    "from": "tasks:openUrl",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:openUrl", "$args"]
+  },
+  {
+    "from": "tasks:log",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:log", "$args"]
+  },
+  {
+    "from": "tasks:history",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:history", "$args"]
+  },
+  {
+    "from": "tasks:remove",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:remove", "$args"]
+  },
+  {
+    "from": "tasks:restore",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:restore", "$args"]
+  },
+  {
+    "from": "tasks:undoDone",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:undoDone", "$args"]
+  },
+  {
+    "from": "tasks:export",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:export", "$args"]
+  },
+  {
+    "from": "tasks:import",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:import", "$args"]
+  },
+  {
+    "from": "tasks:look",
+    "kind": "sync",
+    "to": "pluginWin:look"
+  },
+  {
+    "from": "tasks:dict",
+    "kind": "sync",
+    "to": "pluginWin:dict"
+  },
+  {
+    "from": "tasks:win",
+    "kind": "send",
+    "to": "pluginWin:win"
   }
 ]
