@@ -225,11 +225,18 @@ export interface UserHost {
 /** The plugin's setup; it may return its stop function. Called again each time the plugin is turned on. */
 export type UserSetup = (host: UserHost) => void | (() => void);
 
-/** In the Worker the plugin code calls `kermachPlugin(setup)` once (`terminalusPlugin` is the old name). */
+/** In the Worker the plugin code calls `kermachPlugin(setup)` once. */
 export type KermachPlugin = (setup: UserSetup) => void;
 
+/**
+ * `terminalusPlugin(setup)`, the name of `kermachPlugin` from before t1307: the same function in the Worker.
+ * @deprecated Use `kermachPlugin`. Part of v1: it works as long as v1 does and may go only with `apiVersion` 2
+ * (docs/answers-04-s10.md §2, item 7).
+ */
+export type TerminalusPlugin = KermachPlugin;
+
 /** The window to the plugin's Worker (`worker.postMessage`). */
-export type WorkerToPlugin =
+export type WindowToWorker =
   | { readonly t: 'load'; readonly url: string; readonly project: WindowProject }
   | { readonly t: 'start' }
   | { readonly t: 'stop' }
@@ -239,7 +246,7 @@ export type WorkerToPlugin =
   | { readonly t: 'click'; readonly key: string };
 
 /** The plugin's Worker to the window (`postMessage` inside the Worker). The window checks each one: it is foreign code. */
-export type PluginToWorker =
+export type WorkerToWindow =
   | { readonly t: 'ready'; readonly setup: boolean }
   | { readonly t: 'started'; readonly ok: boolean }
   | { readonly t: 'failed' }
@@ -253,6 +260,16 @@ export type PluginToWorker =
       readonly text: string;
       readonly button: boolean;
     };
+
+/**
+ * The names of v1 as published, from the plugin's side.
+ * @deprecated Use `WindowToWorker`: these are the window's messages to the Worker (docs/answers-04-s10.md §2, item 11).
+ */
+export type WorkerToPlugin = WindowToWorker;
+/**
+ * @deprecated Use `WorkerToWindow`: these are the Worker's messages to the window (docs/answers-04-s10.md §2, item 11).
+ */
+export type PluginToWorker = WorkerToWindow;
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The two channels under the hosts. A plugin never uses them directly: `host.call` and `host.on` do. Their schemas are
@@ -321,7 +338,7 @@ export const USER_HOST_KEYS = [
 ] as const satisfies ReadonlyArray<keyof UserHost>;
 export type UserHostKeysComplete = Assert<Covers<UserHost, typeof USER_HOST_KEYS>>;
 
-export const WORKER_TO_PLUGIN = [
+export const WINDOW_TO_WORKER = [
   'load',
   'start',
   'stop',
@@ -329,12 +346,12 @@ export const WORKER_TO_PLUGIN = [
   'reply',
   'event',
   'click',
-] as const satisfies ReadonlyArray<WorkerToPlugin['t']>;
-export type WorkerToPluginComplete = Assert<
-  [Exclude<WorkerToPlugin['t'], (typeof WORKER_TO_PLUGIN)[number]>] extends [never] ? true : false
+] as const satisfies ReadonlyArray<WindowToWorker['t']>;
+export type WindowToWorkerComplete = Assert<
+  [Exclude<WindowToWorker['t'], (typeof WINDOW_TO_WORKER)[number]>] extends [never] ? true : false
 >;
 
-export const PLUGIN_TO_WORKER = [
+export const WORKER_TO_WINDOW = [
   'ready',
   'started',
   'failed',
@@ -342,10 +359,24 @@ export const PLUGIN_TO_WORKER = [
   'call',
   'on',
   'show',
-] as const satisfies ReadonlyArray<PluginToWorker['t']>;
-export type PluginToWorkerComplete = Assert<
-  [Exclude<PluginToWorker['t'], (typeof PLUGIN_TO_WORKER)[number]>] extends [never] ? true : false
+] as const satisfies ReadonlyArray<WorkerToWindow['t']>;
+export type WorkerToWindowComplete = Assert<
+  [Exclude<WorkerToWindow['t'], (typeof WORKER_TO_WINDOW)[number]>] extends [never] ? true : false
 >;
+
+/** @deprecated Use `WINDOW_TO_WORKER` (docs/answers-04-s10.md §2, item 11). */
+export const WORKER_TO_PLUGIN = WINDOW_TO_WORKER;
+/** @deprecated Use `WORKER_TO_WINDOW` (docs/answers-04-s10.md §2, item 11). */
+export const PLUGIN_TO_WORKER = WORKER_TO_WINDOW;
+/** @deprecated Use `WindowToWorkerComplete`. */
+export type WorkerToPluginComplete = WindowToWorkerComplete;
+/** @deprecated Use `WorkerToWindowComplete`. */
+export type PluginToWorkerComplete = WorkerToWindowComplete;
+
+// The old names stay the same types, so code written against them still compiles (item 11).
+export type WorkerToPluginKept = Assert<Same<WorkerToPlugin, WindowToWorker>>;
+export type PluginToWorkerKept = Assert<Same<PluginToWorker, WorkerToWindow>>;
+export type TerminalusPluginKept = Assert<Same<TerminalusPlugin, KermachPlugin>>;
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Built-in only, NOT part of v1: the host of the program's own plugins (renderer/project-page.js `makeHost`,

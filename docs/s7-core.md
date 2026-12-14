@@ -34,7 +34,10 @@ resolved, none into `main/`.
 | `require('effect')` (the barrel; `effect` 4.2.1 is ESM only, loaded through `require(esm)`) | 514, 513, 537 |
 | `require('effect/<module>')` for the 9 modules main needs | 139, 145 |
 | the barrel bundled into one CommonJS file (5 MB) | 153, 188, 153 |
-| **the modules main needs bundled into one CommonJS file** (`dist/effect-main.cjs`, ~0.9 MB) | **19, 20, 19** |
+| **the modules main needs bundled into one CommonJS file** (`dist/effect-main.cjs`, ~0.9 MB when measured) | **19, 20, 19** |
+
+Since #80 the bundle keeps only the members main uses: 0.28 MB, ~6 ms to compile and ~3 ms to run, against ~14 ms and
+~6 ms for the 0.89 MB file (`docs/migration-04-measure.md`, «The fix»).
 
 Main's start budget is 590 ms to the first window (§10), and the daemon link is made before it. So
 `build/effect-main.ts` re-exports the modules main uses, and the pack bundles them into `dist/effect-main.cjs`. An
