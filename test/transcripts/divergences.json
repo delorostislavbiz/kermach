@@ -3082,5 +3082,35 @@
         "[<pid>] вызов term:log: данные не по договору (аргумент: Expected string) — обработан как пришёл"
       ]
     }
+  },
+  {
+    "id": "D-022",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "relog": {
+      "from": "[<pid>] [окно] <x × 100000>",
+      "to": "[<pid>] [окно] <x × 2000>… (обрезано, в строке было 100000 знаков)"
+    }
+  },
+  {
+    "id": "D-022",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "open",
+    "relog": {
+      "from": "[<pid>] [окно] <x × 100000>",
+      "to": "[<pid>] [окно] <x × 2000>… (обрезано, в строке было 100000 знаков)"
+    }
+  },
+  {
+    "id": "D-022",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "relog": {
+      "from": "[<pid>] [окно] <x × 100000>",
+      "to": "[<pid>] [окно] <x × 2000>… (обрезано, в строке было 100000 знаков)"
+    }
   }
 ]

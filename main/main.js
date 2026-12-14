@@ -21,6 +21,7 @@ const ipc = require('./ipc/adapter');
 const serveProjects = ipc.part('projects');
 const serveWindows = ipc.part('windows');
 const serveApp = ipc.part('app');
+const pageLog = require('./ipc/page-log');
 const appScheme = require('./app-scheme');
 const fs = require('fs');
 const path = require('path');
@@ -429,7 +430,8 @@ function start(asked) {
   ipc.init(log);
   serveApp('term:log', (e, msg) => {
     if (!sender.allowed(e, 'term:log')) return;
-    log(`[окно] ${msg}`);
+    // A cap per line and a limit per window (D-022, main/ipc/page-log.ts): a page cannot flood the journal.
+    for (const l of pageLog.take(e.sender.id, msg, Date.now())) log(`[окно] ${l}`);
   });
 
   // The clipboard is here and not in the window: the window runs in a sandbox and has no access to the clipboard or to files.

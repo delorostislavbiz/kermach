@@ -154,6 +154,27 @@ describe('replay: a call that no longer throws (D-016)', () => {
   });
 });
 
+describe('replay: a journal line in another form (D-022)', () => {
+  const logOf = (lines: string[]) => ({ k: 'log', file: 'main.log', lines });
+  const base = [launch(0), step('a'), logOf(['[<pid>] [окно] <x × 100000>', 'другая'])];
+  const now = [launch(0), step('a'), logOf(['[<pid>] [окно] <x × 2000>… (обрезано)', 'другая'])];
+  const div = {
+    id: 'D-022',
+    session: 's',
+    launch: 0,
+    step: 'a',
+    relog: { from: '[<pid>] [окно] <x × 100000>', to: '[<pid>] [окно] <x × 2000>… (обрезано)' },
+  };
+  it('is red without the entry, green with it', () => {
+    expect(diff(base, now)).not.toBeNull();
+    expect(diff(base, now, MOVED, [div])).toBeNull();
+  });
+  it('an entry that replaces nothing, or in another launch, is refused', () => {
+    expect(() => adjusted('s', base, MOVED, [{ ...div, launch: 1 }])).toThrow(/replaces nothing/);
+    expect(() => adjusted('s', base, MOVED, [{ ...div, relog: { from: 'нет', to: 'x' } }])).toThrow(/replaces nothing/);
+  });
+});
+
 describe('replay: added records (D-025)', () => {
   const base = [launch(0), step('a'), grants([]), step('b'), grants([7]), launch(1), step('b')];
   const now = (extra: unknown[], at: 'b0' | 'b1' = 'b0') => [
