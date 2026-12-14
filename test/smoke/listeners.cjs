@@ -16,10 +16,11 @@
 //   - main's per-window tables: main/terminals/state.ts (subs, early, reviveBegun, firstListTimers, stateSubs, …) and
 //     the plugin main parts alive (main/plugin-bridge.ts count());
 //   - the windows and webContents Electron has.
-// A number is the smallest of SAMPLES reads 300 ms apart, so a listener that lives for one request is not taken for a
-// leak; a leak stays in every read. For the project window also: one daemon event gives the same number of sends of
-// each channel to the new window in each cycle (a leaked listener per window shows as a double delivery), and each
-// close writes «главная часть остановлена — окно проекта закрыто» once per main part that was alive.
+// A number is the smallest of the reads 300 ms apart, read until SAMPLES reads in a row are the same (at most MAX_READS),
+// so a listener or a timer fiber that lives for one request is not taken for a leak; a leak stays in every read. For the
+// project window also: one daemon `updated` gives the same number of term:changed to the new window in each cycle (a
+// leaked listener per window shows as a double delivery), and each close writes «главная часть остановлена — окно
+// проекта закрыто» once per main part it ends.
 // Instrumentation is from outside: Module._load wraps main's runtime.js and daemon-link.js exports, the prototype of
 // daemon-wire.js DaemonClient is wrapped; main's code is not changed. A wrapper that did not bind fails the run.
 // Usage: electron test/smoke/listeners.cjs   (env: SMOKE_DATA, SMOKE_PIPE, SMOKE_OUT, SMOKE_PROJECT; LISTENERS_CYCLES)
@@ -61,6 +62,7 @@ for (const k of ['KERMACH_SOUND', 'KERMACH_AUTOSTART', 'KERMACH_CARD', 'TERMINAL
 
 const CYCLES = Math.max(3, Number(process.env.LISTENERS_CYCLES) || 5);
 const SAMPLES = 3;
+const MAX_READS = 20;
 const { app, BrowserWindow, ipcMain } = electron;
 for (const k of ['show', 'showInactive', 'focus', 'restore', 'maximize']) BrowserWindow.prototype[k] = function () {};
 const errors = [];
@@ -237,12 +239,17 @@ function read(anchor, fresh) {
   return o;
 }
 
-/** The smallest of SAMPLES reads, per number. */
+/** The smallest of the reads, per number: read until SAMPLES reads in a row are the same, at most MAX_READS. */
 async function snap(anchor, fresh) {
   let best = null;
-  for (let i = 0; i < SAMPLES; i++) {
+  let same = 0;
+  let last = '';
+  for (let i = 0; i < MAX_READS && same < SAMPLES; i++) {
     if (i) await sleep(300);
     const o = read(anchor, fresh);
+    const text = JSON.stringify(o);
+    same = text === last ? same + 1 : 1;
+    last = text;
     if (!best) best = o;
     else {
       for (const k of new Set([...Object.keys(best), ...Object.keys(o)])) best[k] = Math.min(best[k] ?? 0, o[k] ?? 0);

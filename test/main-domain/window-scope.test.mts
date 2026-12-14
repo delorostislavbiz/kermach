@@ -12,10 +12,13 @@ import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 // The build, as the app loads it (as test/unit/ipc-adapter.test.mts). agents.js is a stand-in: dispatch only pokes it
 // on Enter, and the real one loads settings and Electron.
 const req = createRequire(import.meta.url);
-req.cache[req.resolve('../../dist/main/agents.js')] = {
-  exports: { pokeShell: () => {} },
-} as unknown as NodeJS.Module;
+const AGENTS = req.resolve('../../dist/main/agents.js');
+const hadAgents = req.cache[AGENTS];
+req.cache[AGENTS] = { exports: { pokeShell: () => {} } } as unknown as NodeJS.Module;
 const dispatch = req('../../dist/main/terminals/dispatch.js') as typeof import('../../main/terminals/dispatch.ts');
+// dispatch holds its own reference now; the next require of agents.js in this worker gets the real one.
+if (hadAgents) req.cache[AGENTS] = hadAgents;
+else delete req.cache[AGENTS];
 const state = req('../../dist/main/terminals/state.js') as typeof import('../../main/terminals/state.ts');
 
 /** A webContents as dispatch sees it (state.ts Wc), with the sends it got. */
