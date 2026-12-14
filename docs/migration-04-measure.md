@@ -419,3 +419,79 @@ The sittings one by one, main against v1.1.1:
   (v1.1.1 and main at `88b89e6`). Each was started once with the line `perf-reboot.cjs` runs (`perf-baseline.cjs
   --first-only`, output outside `reboot\`): 661 and 691 ms, no errors (`reboot-check-*.jsonl`). The command is the same
   as above, and `reboot\` holds no sample.
+
+## The final sitting before v1.2.0
+
+Done 14.12.2026, 18:21–18:51 local time, for the tag v1.2.0. Evidence: `D:\AI-PROJECTS\Kermach\final-measure-proof\`. The older
+numbers above stay as they were measured. The gate is the owners' (`docs/answers-04-s10.md` §1): start → first window not
+worse than +10 % against a fresh v1.1.1.
+
+**Result: the gate is not met. The project window with three tabs is +11.2 % pooled (limit +10 %).** Cold is +6.9 % and
+warm is +9.2 %, both within. Nothing was tuned; these are the numbers as they came out.
+
+The builds:
+- **main**: `658d64f` (origin/main after #100; with paths.ts #96, the Electron adapters #93, the listener probe #95 and the
+  issue-97 watcher #100). Worktree `final-measure`, `vp pack` (no source maps: `dist/main` has no `.map` file), then
+  `node build/stage.mts --channel next --stage-only`.
+- **v1.1.1**: the shared tree `v111-tree` (tag `1504980`), built and staged the same way. It stays for later PRs.
+- Node 24.23.0, Electron 45.7.0 (one binary for both), as before. The method is that of S10 (`final-measure-proof\run-sitting.sh`
+  is `perf2-proof\run-sitting.sh` with the paths changed, `sum.cjs` is unchanged): three blocks of three rounds a side in
+  each sitting, A B A B A B; sitting 1 had v1.1.1 first in every pair, sitting 2 had main first; pooled n = 18 a side.
+  The stop rule is the one of the second fix: no third sitting, no sitting dropped.
+
+The machine (the quiet flag `perf-quiet.flag` held for each sitting, two minutes of wait, then the line; the flag removed
+right after):
+
+| | sitting 1 | sitting 2 |
+|---|---|---|
+| after the wait: available memory / processor | 11,060 MB / 6 % | **6,648 MB** / 45 % |
+| available memory before the blocks | 9,641–11,093 MB | 6,679–11,158 MB |
+| processor before the blocks | 21–51 % | 12–36 % |
+| the owner's Kermach beside it | 10 processes | 10 processes |
+
+In sitting 2 the first block (main) ran with 6.7 GB available (another agent was working); it recovered to 8.9 GB for the next
+block and to 11 GB after. Available memory also fell during sitting 1, to 9.3 GB at its end. Both are noted, not corrected.
+
+| Measure | v1.1.1 now | main now | main vs v1.1.1 | Limit | Within +10 %? |
+|---|---|---|---|---|---|
+| first window, cold | 621.5 ms [588..662] | 664.5 ms [632..784] | **+6.9 %** | 683.7 | yes |
+| first window, warm | 575 ms [556..683] | 628 ms [590..750] | **+9.2 %** | 632.5 | yes (by 4.5 ms) |
+| first window, the project window with 3 tabs | 714 ms [681..843] | 794 ms [728..895] | **+11.2 %** | 785.4 | **no** (by 8.6 ms) |
+| program start → the third tab attached | 1199 ms [1116..1418] | 1256.5 ms [1180..1411] | +4.8 % | 1319 | yes |
+| program start → connected to the daemon, warm (not a budget row) | 347.5 ms [332..415] | 397.5 ms [375..431] | +14.4 % | — | — |
+| memory 8 s after the first window, cold: working set / private | 531 / 376 MB | 548 / 386 MB | +3.2 % / +2.5 % | | yes |
+| the same, warm | 619 / 400 MB | 616 / 401 MB | −0.4 % / +0.2 % | | yes |
+| the same, tabs | 842 / 597 MB | 857 / 617 MB | +1.8 % / +3.3 % | | yes |
+| program start → first line of JavaScript | 60 ms | 62.5 ms | +4.2 % | | yes |
+| the daemon alone, warm start (control), sitting 1 / 2 | 183.7 / 177.4 ms | 182.9 / 178.8 ms | −0.4 % / +0.8 % | | yes |
+
+The sittings one by one, main against v1.1.1:
+
+| | sitting 1 (1.1.1 first) | sitting 2 (main first) | pooled |
+|---|---|---|---|
+| first window, cold | +6.5 % | +6.4 % | +6.9 % |
+| first window, warm | +8.5 % | **+11.1 %** | +9.2 % |
+| first window, 3 tabs | **+14.6 %** | +7.9 % | **+11.2 %** |
+| third tab attached | +11.2 % | +1.3 % | +4.8 % |
+| connected, warm | +14.7 % | +14.3 % | +14.4 % |
+
+The medians of each side in the sittings: cold 613 / 653 ms and 625 / 665 ms; warm 566 / 614 and 579 / 643; three tabs 697 / 799
+and 731 / 789 (v1.1.1 / main).
+
+What the numbers say:
+- **The three-tab window decides it, and it is the row that moves most between sittings** (+14.6 % and +7.9 %). In sitting 1
+  main's median is 799 ms with a range of 728..895; in the earlier perf2 sitting the same row was 728.5 ms. The same row on
+  v1.1.1 is 714 ms now, against 690 ms in perf2. Each sitting alone is over the limit on one row (warm in sitting 2, three tabs
+  in sitting 1), so the verdict does not rest on one of them. The pooled medians of the first-window rows are 6–36 ms above
+  perf2's for main (cold 664.5 against 620, warm 628 against 591, tabs 794 against 728.5) and 5–25 ms above for v1.1.1
+  (621.5 against 579, 575 against 547, 714 against 690). The machine was busier than in perf2 (available memory down to
+  6.6 GB at the start of sitting 2, against 12.3–13.3 GB then), and main moved more than v1.1.1 did.
+- **The warm connect is +14.4 %,** as in perf2 (+14.4 %) and in the fix (+14.8 %). It did not change; the first-window gap
+  that is new is on the rows with more work in them (warm +9.2 %, three tabs +11.2 %).
+- Memory, the first line of JavaScript and the daemon control are within the limit as before.
+- **Not re-run:** the echo (`perf-hops.cjs` writes into `node_modules` through the junction). The S10 number (+4.1 %) is the last.
+- No row had an error; every tab row had three tabs attached. The outliers are in the ranges, not in the medians.
+- **A fresh v1.1.1 against the page of 12.12:** cold +5.3 %, warm +2.1 %, three tabs +5.8 %, third tab +7.9 %; none is over 10 %, so
+  §10 needs no repeated sitting.
+
+No tuning was done and no third sitting was run, by the stop rule (`docs/answers-04-s10.md` §1 (4)): the numbers go to the owners.
