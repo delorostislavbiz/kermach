@@ -13,6 +13,11 @@ export const ELECTRON_OK: Readonly<Record<string, readonly [Why, string]>> = {
   'window-state.ts': ['window', "the place of a window on the screens: Electron's screen"],
   'legacy-storage.ts': ['window', 'the hidden file:// window that takes the old localStorage'],
   'app-scheme.ts': ['adapter', "the kermach-app:// scheme: Electron's protocol and net.fetch"],
+  'settings.ts': [
+    'debt',
+    'converted in place (S8): the zoom of windows, settings:changed to every window, the system look, the folder picker',
+  ],
+  'projects.ts': ['debt', "converted in place (S8): Orca's project picture shrunk by nativeImage (a lazy require)"],
 };
 
 /** The code of a TypeScript file without its comment lines and its type-only imports. */

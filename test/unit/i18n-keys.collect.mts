@@ -30,7 +30,7 @@ export interface Dynamic {
 
 const DIRS = ['main', 'renderer', 'plugins', 'bin'];
 const SKIP_FILES = new Set([
-  'main/i18n.js',
+  'main/i18n.ts',
   'renderer/i18n.js',
   'plugins/automations/lang.js',
   'plugins/markdown/marked.umd.js',
@@ -69,7 +69,13 @@ const params = (p: string) =>
   p
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .split(',')
-    .map((x) => x.replace(/=.*$/, '').trim());
+    // A TypeScript parameter (main/*.ts, S8) without its type: `k: string`, `v?: any`.
+    .map((x) =>
+      x
+        .replace(/=.*$/, '')
+        .replace(/\??\s*:[\s\S]*$/, '')
+        .trim(),
+    );
 
 interface Wrapper {
   name: string;
