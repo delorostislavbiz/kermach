@@ -85,7 +85,16 @@ const turn = (): Promise<void> => new Promise((r) => setImmediate(r));
 /** script: what the n-th connection try (from 1) to `pipe` at time `at` meets. */
 export function world(
   script: (c: { n: number; pipe: string; at: number }) => Outcome,
-  o: { pipes?: string[]; noDaemonFile?: string } = {},
+  o: {
+    pipes?: string[];
+    noDaemonFile?: string;
+    /** The client of this connection throws when the link takes it (a defect inside the fiber that takes it). */
+    throwOnTake?: number;
+    /** The escalation of a failed start (main/main-clock.ts raise in the app): recorded here, not thrown. */
+    fatal?: (e: unknown) => void;
+    /** The test-only defect at the start of the link's start fiber. */
+    defectAtStart?: boolean;
+  } = {},
 ): World {
   const logs: { at: number; line: string }[] = [];
   const conns: Conn[] = [];
@@ -107,6 +116,10 @@ export function world(
         const outcome = script({ n, pipe, at });
         if (outcome.kind === 'none') return null;
         const client = new FakeClient(n);
+        if (o.throwOnTake === n)
+          client.setMaxListeners = () => {
+            throw new Error(`проба: клиент ${n} сломан`);
+          };
         const conn: Conn = { n, at, pipe, outcome: outcome.kind, key: [], ended: false, destroyed: false, client };
         conns.push(conn);
         const after = 'after' in outcome ? (outcome.after ?? 0) : 0;
@@ -156,6 +169,8 @@ export function world(
     name: 'main 1',
     runtime: mr as MainRuntime,
     layer: Layer.merge(wire, starter),
+    ...(o.fatal ? { fatal: o.fatal } : {}),
+    ...(o.defectAtStart ? { defectAtStart: true } : {}),
   });
   // main.js does the same: the journal has the failure (start), the promise is read by whoever needs it.
   link.ready.catch(() => {});

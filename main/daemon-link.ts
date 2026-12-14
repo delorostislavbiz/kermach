@@ -15,6 +15,8 @@ export function create(o: {
   readonly name: string;
   readonly runtime?: MainRuntime;
   readonly layer?: Layer.Layer<DaemonWire | DaemonStarter>;
+  /** The test-only defect of the start fiber (main/main-clock.ts testDefect). */
+  readonly defectAtStart?: boolean;
 }): Link {
   return makeLink({ ...o, layer: o.layer ?? Layer.merge(liveWire, liveStarter) });
 }
