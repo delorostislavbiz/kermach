@@ -40,7 +40,7 @@ const RUNTIME = '_virtual/_rolldown/runtime.js';
 /** The one file of Effect for main (build/effect-main.ts) and the names it gives. */
 const EFFECT = path.join(ROOT, 'dist', 'effect-main.cjs');
 const EFFECT_NAMES = [
-  ...fs.readFileSync(path.join(ROOT, 'build', 'effect-main.ts'), 'utf8').matchAll(/^export \* as (\w+) from/gm),
+  ...fs.readFileSync(path.join(ROOT, 'build', 'effect-main.ts'), 'utf8').matchAll(/^export const (\w+) = \{/gm),
 ].map((m) => m[1]);
 const IMPORT = /^\s*(?:import|export)\s+(?:type\s+)?(?:[^'";]*?\s+from\s+)?['"]([^'"]+)['"]/gm;
 /** The imports of a TypeScript source, in order, each resolved as the build must resolve it. */
@@ -154,7 +154,41 @@ describe("main's build in dist/main/", { timeout: 120000 }, () => {
     // The names of the file are the names build/effect-main.ts lists, each a module of Effect.
     const effect = require(EFFECT);
     expect(Object.keys(effect).sort()).toEqual([...EFFECT_NAMES].sort());
-    expect(typeof effect.Effect.runSync).toBe('function');
+    expect(EFFECT_NAMES.length).toBeGreaterThan(0);
+  });
+
+  it('dist/effect-main.cjs has every member of Effect that the build of main uses', () => {
+    // Each module of the file is an object of only the members main uses (build/effect-main.ts), and tsc checks main
+    // against the real `effect`: a member left out would be undefined at run time — a fiber that dies without a word,
+    // and no window. The build reaches a member only as `<binding of effect-main.cjs>.<Module>.<member>`.
+    const effect = require(EFFECT);
+    const binding =
+      /(\w+)\s*=\s*(?:require\(["'][^"']*effect-main\.cjs["']\)|__toESM\(require\(["'][^"']*effect-main\.cjs["']\)\))/g;
+    const used = new Set<string>();
+    const bare: string[] = [];
+    for (const f of sources()
+      .filter((s) => s.endsWith('.ts'))
+      .map(builtName)) {
+      const text = code(path.join(OUT, f));
+      // A file that requires the bundle and gives it no binding (destructuring, say) would pass unseen.
+      if (/effect-main\.cjs["']\)/.test(text) && ![...text.matchAll(binding)].length) bare.push(`${f}: no binding`);
+      for (const b of text.matchAll(binding)) {
+        const esc = b[1].replace(/\$/g, '\\$');
+        for (const m of text.matchAll(new RegExp(`\\b${esc}\\b(\\.[\\w$]+)?(\\.[\\w$]+)?`, 'g'))) {
+          // The binding itself: its declaration, or a whole module taken as a value (not seen by the scan below).
+          if (!m[1]) continue;
+          if (!m[2]) bare.push(`${f}: ${m[0]}`);
+          else used.add(`${m[1].slice(1)}.${m[2].slice(1)}`);
+        }
+      }
+    }
+    expect(bare).toEqual([]);
+    expect(used.size).toBeGreaterThan(0);
+    const missing = [...used].sort().filter((u) => {
+      const [mod, member] = u.split('.');
+      return effect[mod]?.[member] === undefined;
+    });
+    expect(missing).toEqual([]);
   });
 
   it('resolves every relative require, and none reaches main/', () => {

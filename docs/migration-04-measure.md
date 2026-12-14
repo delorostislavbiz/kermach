@@ -5,7 +5,8 @@ against a fresh build of `v1.1.1` in the same sitting, and against `docs/migrati
 number of samples. No product code was changed for it.
 
 **Result: the perf gate is not met.** Three of the four start rows are over the limit of +10 % against a fresh 1.1.1:
-the first window is 13–15 % later, cold, warm and with three tabs. The echo, the memory, the first line of JavaScript and
+the first window is 13–15 % later, cold, warm and with three tabs. (Fixed afterwards: the section "The fix" at the end
+has the cause and the new numbers, within the limit by 1 to 6 ms.) The echo, the memory, the first line of JavaScript and
 the daemon are within it. The start after a reboot is not measured yet: it needs six reboots of the owner (see the end).
 
 ## The numbers
@@ -126,3 +127,115 @@ Electron) until the sixth run. Tested here with `--any-boot` (two real starts un
 refusal in the same boot, then the summary over copied samples; the exact command above under the default Node 26.14.0:
 633 ms; a refusal after a failed start of the same boot); those test samples were moved to `s10-proof\reboot-test-samples\`, so the
 owner starts from sample 1.
+
+## The fix
+
+Found and fixed 14.12.2026 (branch `m04/perf-fix` from `0eb36cd`). Evidence: `D:\AI-PROJECTS\Kermach\perf-fix-proof\`.
+
+**Result: the three start rows are within +10 % now, by 1 to 6 ms.** This is the stop rule of S10: two sittings pooled,
+n = 18 a side, no third sitting. In sitting 2 alone two rows are still over: cold +10.1 % and three tabs +11.2 %. The
+connect to a live daemon is still +14.8 % (it was +22.1 %). No behaviour was changed for it.
+
+### Where the time went
+
+The bisection: the first-parent merges, each built in its own worktree and staged as above, two ABAB blocks of three
+rounds, one sitting (`perf-fix-proof\bisect.txt`). The row is the warm connect (311..348 ms against 387..412 ms in S10).
+
+| Merge | warm connected | warm first window |
+|---|---|---|
+| v1.1.1 | 322 ms [319..335] | 543 ms [533..552] |
+| `f002dbe` S4 (the build) | 329.5 [321..340] | 546.5 [533..559] |
+| `8c979c5` S9 | 332.5 [327..340] | 547 [541..555] |
+| `732b99a` S7-1 (the daemon link on Effect) | **365 [355..376]** | **581.5 [573..589]** |
+| `be28707` S6 (the IPC adapter) | 374.5 [372..385] | 597.5 [585..1033] |
+| `2068d6f` S8 (the split of terminals.js and the windows) | 394.5 [380..399] | 611 [598..969] |
+| `0eb36cd` main | 394.5 [391..400] | 609.5 [605..1021] |
+
+Only S9 → S7-1 is separated by the ranges: about +33 ms. S7-1 → S6 (about +10 ms) and S6 → S8 (about +20 ms) overlap;
+the four merges between `732b99a` and `be28707` were not measured one by one.
+
+A trace of one warm start of each build (every `require` timed, and a CPU profile; `perf-fix-proof\traces\`) shows where:
+
+- **The Effect bundle.** `dist/effect-main.cjs` was 0.89 MB: `export * as Effect from 'effect/Effect'` keeps every member
+  of each module, so the bundler could drop nothing. It took ~14 ms to compile and ~6 ms to run at every start, before the
+  connect, plus the first run of Effect's fiber runtime (the hang watch and the link, ~10 ms more than 1.1.1's `start()`).
+- **More files.** Main loads 114 modules before the first window against 1.1.1's 78 (the split of S6, S7 and S8). The
+  CPU profile has +22 ms in compiling (`wrapSafe`) and +19 ms in the stat, lstat and read calls of the module loader. Each
+  extensionless `require('./x')` costs a failed stat of `x` before `x.js` is found.
+- **Source maps** (§3.7): `process.setSourceMapsEnabled(true)` costs about 5 ms (a staged copy without it: warm connect
+  380..387 against 388..403 ms). It stays: without it the stacks in `main.log` would name the lines of `dist/`.
+- `dist/contract-main.cjs` is not loaded at the start (the adapter loads it 1.5 s after the first payload), and the
+  adapter's queue costs nothing before it.
+
+### What was changed
+
+1. `build/effect-main.ts`: each module is an object of only the members main uses, not `export * as`. The bundle is
+   0.28 MB, ~6 ms to compile and ~3 ms to run. The types still come from the real `effect`, so tsc cannot see a member
+   missing from the bundle; a missing one hangs the start with no line in `main.log` (seen once while making this). A new
+   case of `test/unit/main-build.test.mts` reads every use `<binding>.<Module>.<member>` in `dist/main/` and fails on one
+   that the bundle lacks (checked: with `Scope.Scope` removed it fails).
+2. `build/pack-main.mjs`: an extensionless relative require gets the extension Node would find (`./x` → `./x.js`,
+   `../daemon/platform` → `../../daemon/platform.js`). The script builds of the same `vp pack` are named by their list
+   (`SCRIPT_BUILDS` of `main/paths.js`), not by a stat, so the output does not depend on which config finished first. A
+   folder (`./agent-limits`) stays as written.
+
+Each measured on a staged copy against main in ABAB (`perf-fix-proof\r3-sh.txt`, `r4.txt`): the bundle about −11 ms on
+the warm first window and −13 ms on the warm connect; the extensions about −11 ms on both.
+
+Checks on the fix: `node scripts/typecheck.cjs` (main 0), `vp check` (0 errors), `vp test run` (127 files, 1697 tests),
+`node test/transcripts/replay.cjs` (8 sessions green), the smoke of both channels, `APP_PORTED` on both daemons
+(13 and 5 checks). `dist/daemon-next.cjs` is byte-identical to `0eb36cd`'s.
+
+### The numbers after the fix
+
+The method of S10 (`perf-fix-proof\run-sitting.sh`, medians by `perf-fix-proof\sum.cjs`): the fix and a fresh v1.1.1
+(`v1.1.1` built and staged the same day), three blocks of three rounds a side a sitting, sitting 1 with 1.1.1 first in
+every pair, sitting 2 with the fix first; pooled n = 18 a side. Node 24.23.0, the same Electron 45.7.0. Available memory
+before the blocks 10,563–12,152 MB, processor 3–34 %, the owner's Kermach with 10 processes beside it, never touched.
+
+| Measure | v1.1.1 now | fix | fix vs v1.1.1 | Within +10 %? |
+|---|---|---|---|---|
+| program start → first window ready, cold | 572 ms [561..632] | 623.5 ms [611..662] | +9.0 % | yes (limit 629) |
+| the same, warm | 543 ms [535..564] | 596 ms [586..2431] | +9.8 % | yes (limit 597) |
+| the same, the project window with 3 tabs | 664 ms [639..791] | 727 ms [699..822] | +9.5 % | yes (limit 730) |
+| program start → the third tab attached | 1097.5 ms [1036..1246] | 1159 ms [1131..1262] | +5.6 % | yes |
+| echo of a key press under load | not re-run | — | — | — |
+| memory 8 s after the first window, cold: working set / private | 537 / 385 MB | 554 / 391 MB | +3.1 % / +1.6 % | yes |
+| the same, warm | 605 / 387 MB | 614 / 401 MB | +1.5 % / +3.8 % | yes |
+| the same, tabs | 846 / 601 MB | 858 / 614 MB | +1.4 % / +2.1 % | yes |
+| program start → first line of JavaScript | 58 ms [56..65] | 58.5 ms [56..65] | +0.9 % | yes |
+| the daemon alone, warm start (control) | 175.5 / 176.1 ms | 176.1 / 176.5 ms | +0.3 % | yes |
+| program start → connected to the daemon, cold | 592 ms [581..634] | 631 ms [615..667] | +6.6 % | — |
+| the same, warm | 327.5 ms [321..341] | 376 ms [371..2205] | +14.8 % | — |
+
+The sittings one by one, the fix against v1.1.1:
+
+| | sitting 1 (1.1.1 first) | sitting 2 (fix first) |
+|---|---|---|
+| first window, cold | +8.6 % | +10.1 % |
+| first window, warm | +7.9 % | +9.6 % |
+| first window, 3 tabs | +9.3 % | +11.2 % |
+| third tab attached | +4.6 % | +7.2 % |
+| connected, cold | +6.9 % | +6.1 % |
+| connected, warm | +11.2 % | +15.0 % |
+
+- **The echo was not re-run.** `perf-hops.cjs` writes into `node_modules` through the junction, and the daemon bundle of
+  the fix is byte-identical to `0eb36cd`'s, so the S10 number (+4.1 %) stands. The daemon control row is the two
+  sittings' medians.
+- **Two outliers, in the ranges, not in the medians.** A warm start of the fix at 2431 ms (sitting 1, block 2) had its
+  first line of JavaScript at 1869 ms: the machine was busy before main ran (available memory fell to 10,563 MB before
+  that block). A warm start of the fix counted 13 processes and 2156 MB (normally 4–6 processes): the memory sum of
+  `perf-baseline.cjs` took foreign processes into the tree, probably through a reused pid.
+- **What is still over 1.1.1** is mostly the Effect link and its thirty-odd extra modules, and the source maps (~5 ms).
+
+### If more margin is wanted
+
+Not done: each changes what the app writes or shows, so it needs the owner's word.
+
+- **V8 compile cache** (`module.enableCompileCache(<data folder>\compile-cache)` in `main/main.ts` after the branches,
+  before `require('./app')`): on a staged copy the warm first window went from 589 to 574.5 ms and the warm connect from
+  372.5 to 361.5 ms (`perf-fix-proof\r4.txt`). It writes about 1.4 MB into the data folder, one subfolder per Node
+  version; the first start after every update and after a fresh data folder runs on a cold cache (not measured, nor the
+  start after a reboot with it).
+- **Source maps off at the start** (~5 ms): Node maps only the files loaded after `setSourceMapsEnabled(true)`, so turning
+  them on later leaves the stacks of the modules of the start on the lines of `dist/`.
