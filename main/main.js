@@ -147,8 +147,11 @@ function start(asked) {
   require('./api-key').register({ dataDir: DATA_DIR, log });
   // The API credit grants (t1521): the same "API credits" section; the storage and the balance calculation are in plugins\credits\main.js.
   // op: list gives { grants, nearest, uncovered, suggest }; add takes { amount, expires, from? }; remove takes the date it expires. An error is { error }.
-  ipcMain.handle('credits:grants', (e, op, arg) => {
-    if (!sender.allowed(e, 'credits:grants')) return sender.refused();
+  // A core part behind plugin:call (docs/main-design.md §8.3): plugin.call('credits', 'credits:grants', op, arg); the bridge checks the sender by that name.
+  // plugin:call is served from here, before the windows: the Projects window calls core parts without a project window (D-025).
+  const pluginBridge = require('./plugin-bridge');
+  pluginBridge.serve({ dataDir: DATA_DIR, log });
+  pluginBridge.registerCore('credits', { cmds: ['credits:grants'], handle: (_cmd, [op, arg]) => {
     try {
       const cr = require('../plugins/credits/main');
       if (op === 'add') cr.addGrant(DATA_DIR, arg || {});
@@ -156,7 +159,7 @@ function start(asked) {
       else if (op !== 'list') return { error: `нет действия ${op}` };
       return { ...cr.balanceNow(DATA_DIR), suggest: cr.suggestGrant(DATA_DIR) };
     } catch (err) { return { error: err instanceof Error ? err.message : String(err) }; }
-  });
+  } });
   // Windows: the notification ID in the registry and a permanent CLSID (t712), before the first notification. The process and window ID does not change.
   notify.register({ log });
   // The system agents (t183): the list for the settings and the "+" menu; whether they are on follows the settings.

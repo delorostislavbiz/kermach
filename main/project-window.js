@@ -51,10 +51,12 @@ function register(c) {
   browser.register(c, projectOf);
   // The Markdown plugin (t220): the handlers are always set, and they answer only while the plugin is on (the default comes from the plugin's plugin.json, and since t348 it is on).
   require('../plugins/markdown/main').register(c, projectOf);
+  pluginBridge.registerCore('markdown', require('../plugins/markdown/main').core);
   // The plugins' main parts by the main field in plugin.json (t256): one channel plugin:call; when the window closes, the project's instances stop.
   pluginBridge.register(c, { projectOf, windowFor });
   // The automations dot (t252): the project window calls auto:summary also when the program was launched straight with --project, without the Projects window.
   require('../plugins/automations/app').register(c);
+  pluginBridge.registerCore('automations', require('../plugins/automations/app').core);
   ipcMain.handle('project:info', (e) => {
     if (!sender.allowed(e, 'project:info')) return sender.refused();
     const p = byContents.get(e.sender.id);

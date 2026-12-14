@@ -63,6 +63,23 @@ describe('transcript meaning: the S4 flakes', () => {
     ).toBeTruthy();
   });
 
+  it('auto:changed moved behind plugin:event (S5): the same rule, with plugin:call auto:summary as its answer', () => {
+    const P = 'projects';
+    const changed = { k: 'event', win: P, ch: 'plugin:event', payload: { id: 'automations', event: 'changed' } };
+    const summary = (n: number) => call(P, 'plugin:call', { n }, ['automations', 'auto:summary', ['']]);
+    // The schedule session's steps daily-create and daily-time under load: two events, two answers.
+    const one = [step('s'), changed, summary(1)];
+    const two = [step('s'), changed, summary(0), changed, summary(1)];
+    expect(diff(one, two)).toBeFalsy();
+    // The state the step settled in is still compared.
+    expect(diff(one, [step('s'), changed, summary(0), changed, summary(2)])).toBeTruthy();
+    // No event where the baseline has one is a difference.
+    expect(diff(one, [step('s'), summary(1)])).toBeTruthy();
+    // Another plugin's event on the same channel is not a void event: its count is still compared.
+    const history = { k: 'event', win: P, ch: 'plugin:event', payload: { id: 'history', event: 'changed' } };
+    expect(diff([step('s'), history], [step('s'), history, history])).toBeTruthy();
+  });
+
   it("the Credits window's own poll is compared per launch as a set", () => {
     const C = 'project:<p1>';
     const list = (answer: unknown) => call(C, 'plugin:call', answer, ['credits', 'list', []]);

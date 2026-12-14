@@ -8,6 +8,7 @@
 // The calls that end the app or its window (app:stop-all, update:install, win:close) come last (§7.3 "Order").
 'use strict';
 const path = require('path');
+const { movedObject } = require('../moved-members.cjs');
 
 /** The wrong values of the bridge part; the 100 kB string is normalized to `<x × 100000>` (§7.5). */
 const BAD = `[7, undefined, { crooked: true }, 'x'.repeat(100000)]`;
@@ -34,6 +35,8 @@ const SYNC = new Set([
 /**
  * The page calls every member of window.kermach but the subscriptions (`on…`) and `skip`, one after another, each
  * value in turn; a call that does not settle in 5 s is left behind. Returns how many calls were made.
+ * The members S5 removed from the preload are called too, as test/transcripts/moved-members.cjs gives them: the call
+ * that reaches main is the one the baseline has under its old name (test/transcripts/moved.json).
  */
 const bridgeSweep = (skip) => `(async () => {
   const skip = new Set(${JSON.stringify(skip)});
@@ -46,25 +49,41 @@ const bridgeSweep = (skip) => `(async () => {
     }
   };
   walk(window.kermach, '');
+  const moved = ${movedObject()};
+  for (const p of Object.keys(moved)) if (!skip.has(p) && !paths.includes(p)) paths.push(p);
+  // In the walk's own order (sorted keys, depth first): a member's call comes where it came when it was in the preload,
+  // so it finds main as it was then (a handler that another member's call registers, projects.window, comes later).
+  const bySegments = (a, b) => {
+    const x = a.split('.'), y = b.split('.');
+    for (let i = 0; i < Math.min(x.length, y.length); i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;
+    return x.length - y.length;
+  };
+  paths.sort(bySegments);
   let n = 0;
   for (const p of paths) {
     const at = p.split('.'); const name = at.pop();
-    const owner = at.reduce((o, k) => o[k], window.kermach);
+    const owner = at.reduce((o, k) => (o ? o[k] : o), window.kermach);
+    const f = moved[p] && !(owner && typeof owner[name] === 'function') ? moved[p] : (x) => owner[name](x);
     for (const bad of ${BAD}) {
       n++;
-      try { await Promise.race([Promise.resolve(owner[name](bad)), new Promise((r) => setTimeout(r, 5000))]); } catch {}
+      try { await Promise.race([Promise.resolve(f(bad)), new Promise((r) => setTimeout(r, 5000))]); } catch {}
     }
   }
   return n;
 })()`;
 
-/** The raw page sends `channels` (invoke / send / sendSync by kind) with each of `payloads`; returns the count. */
+/**
+ * The raw page sends `channels` (invoke / send / sendSync by kind) with each of `payloads`; returns the count. A core
+ * part's command (kind `core`, docs/main-design.md §8.3) is sent as plugin:call(id, cmd, payload), the call its old
+ * channel became.
+ */
 const rawSweep = (channels, payloads) => `(async () => {
   let n = 0;
-  for (const [ch, kind] of ${JSON.stringify(channels)}) {
+  for (const [ch, kind, id, cmd] of ${JSON.stringify(channels)}) {
     for (const args of ${payloads}) {
       n++;
-      if (kind === 'invoke') await Promise.race([window.rawIpc.invoke(ch, args), new Promise((r) => setTimeout(r, 5000))]);
+      if (kind === 'core') await Promise.race([window.rawIpc.invoke(ch, [id, cmd, args]), new Promise((r) => setTimeout(r, 5000))]);
+      else if (kind === 'invoke') await Promise.race([window.rawIpc.invoke(ch, args), new Promise((r) => setTimeout(r, 5000))]);
       else if (kind === 'sync') window.rawIpc.sendSync(ch, args);
       else window.rawIpc.send(ch, args);
     }
@@ -81,7 +100,15 @@ function channels() {
   if (!inv || typeof inv.keys !== 'function') throw new Error('ipcMain has no _invokeHandlers map in this Electron');
   for (const ch of inv.keys()) out.push([String(ch), 'invoke']);
   for (const ch of ipcMain.eventNames()) out.push([String(ch), SYNC.has(String(ch)) ? 'sync' : 'send']);
-  return out.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] < b[1] ? -1 : 1));
+  // The core parts behind plugin:call (main/plugin-bridge.js coreCommands): their commands are the old channels.
+  const bridgeFile = Object.keys(require.cache).find((f) => /[\\/]main[\\/]plugin-bridge\.js$/.test(f));
+  const bridge = bridgeFile ? require.cache[bridgeFile].exports : null;
+  if (bridge && typeof bridge.coreCommands === 'function')
+    for (const [id, cmd] of bridge.coreCommands()) out.push(['plugin:call', 'core', id, cmd]);
+  // A command sorts by its old channel name: it is sent where its channel was, so it finds main as it was then (the
+  // tasks window that tasks:open opens is not there yet when tabIcons:add tells every window).
+  const key = (x) => (x[1] === 'core' ? x[3] : x[0]);
+  return out.sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : a[1] < b[1] ? -1 : 1));
 }
 
 /** A hidden window of the session itself, with the raw preload, on `url`. */

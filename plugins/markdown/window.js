@@ -1,6 +1,6 @@
 // @ts-check
 // The "Markdown" plugin (t220), the project window part: an .md document is a tab in the shared strip next to terminals and sites.
-// Three views: View (the default), Edit, Side by side. The main process reads and writes the file (plugins\markdown\main.js, host.bridge.markdown):
+// Three views: View (the default), Edit, Side by side. The main process reads and writes the file (plugins\markdown\main.js, host.call('markdown:read', …)):
 // the window does not open files and does not load file:// addresses. Markup is parsed by marked (marked.umd.js next to it, MIT), loaded on first enabling.
 // The view is safe: the marked result passes through a <template> and a DOM walk, which removes scripts, on* handlers, style and foreign link schemes;
 // a click on a link is intercepted and routed here: the window itself never navigates anywhere (t61).
@@ -12,6 +12,12 @@
 // The font size (t242) comes from the settings' "Terminal font"; the view has a shift from the A-/A+ buttons (mdShift in settings.json, one for all windows).
 (function () {
   const w = /** @type {any} */ (window);
+  /**
+   * The plugin's core hook (renderer\project-page.js kermachPluginCore): the capabilities and the call to the main part for the helpers that work while the plugin is off.
+   * It is given while this script runs, so it is asked for here, at the top. @type {any}
+   */
+  let core = null;
+  if (typeof w.kermachPluginCore === 'function') w.kermachPluginCore((/** @type {any} */ c) => { core = c; });
   /** The plugin folder address, from which marked is loaded. It is known only while the script itself runs. */
   const base = document.currentScript ? /** @type {HTMLScriptElement} */ (document.currentScript).src : '';
   const COLOR = '#E0A458';
@@ -216,7 +222,7 @@
     if (typeof target !== 'string') return { ok: false, error: I18n.t('md.nePut', 'не путь') };
     // The file does not exist or the path is outside the project folder (t1209, d161): there is nothing to offer to open. { ok: false } means the caller opens it "as before",
     // and the main process will state the reason ("no such file", "outside the project folder") as a message in the terminal, not a dialog about the editor.
-    const has = w.kermach && typeof w.kermach.linkHas === 'function' ? await w.kermach.linkHas(target).catch(() => null) : null;
+    const has = core ? await core.caps.links.has(target).catch(() => null) : null;
     if (has && !has.has) return { ok: false };
     const sys = POSIX ? I18n.t('md.otkrytProgrammoyMac', 'Открыть программой по умолчанию') : I18n.t('md.otkrytProgrammoyWindows', 'Открыть программой Windows');
     // The focus before the dialog (the terminal) is returned after "Cancel" and "Open with program": otherwise keyboard typing goes nowhere.
@@ -233,7 +239,8 @@
     if (pick !== 'on') return { ok: true };
     // Dialogs.change sends the settings to this page at once, so the plugin starts without waiting for the main process; without Dialogs, it goes through the main one.
     const D = w.Dialogs;
-    if (!(D && typeof D.change === 'function' && await D.change(w.kermach, { plugins: { markdown: true } }))) await w.kermach.settings.set({ plugins: { markdown: true } });
+    // Dialogs.change uses only settings.set of what it is given (renderer\dialogs.js change).
+    if (!(D && typeof D.change === 'function' && await D.change({ settings: core.caps.settings }, { plugins: { markdown: true } }))) await core.caps.settings.set({ plugins: { markdown: true } });
     for (let i = 0; i < 60 && typeof w.KermachMarkdownOpen !== 'function'; i++) await new Promise((r) => setTimeout(r, 50));
     // The editor was chosen, so we no longer open with the system program even if it failed (the plugin did not start, the file is over 8 MB, not UTF-8): the reason goes in a dialog, and the answer is { ok: true }.
     const r = typeof w.KermachMarkdownOpen === 'function' ? await w.KermachMarkdownOpen(target).catch((/** @type {any} */ e) => ({ ok: false, error: String(e && e.message || e) }))
@@ -246,13 +253,27 @@
   };
   /** A bare name from the terminal: whether such a file exists in the project folder. It exists with the plugin off too: the link is the same, and a click will ask in a dialog (t348). */
   w.KermachMarkdownHas = async (/** @type {unknown} */ name) => {
-    if (typeof name !== 'string' || !w.kermach || !w.kermach.markdown) return false;
-    const r = await w.kermach.markdown.has(name);
+    if (typeof name !== 'string' || !core) return false;
+    const r = await core.call('markdown:has', name);
     return !!(r && r.ok && r.has);
   };
 
   w.kermachPlugin((/** @type {any} */ host) => {
-    const mdb = host.bridge.markdown;
+    // The main part's commands with the shaping of the old window.kermach.markdown members; watch and saveTabs are not waited for (D-018).
+    const mdb = {
+      resolve: (/** @type {unknown} */ target) => host.call('markdown:resolve', target),
+      has: (/** @type {unknown} */ name) => host.call('markdown:has', name),
+      read: (/** @type {string} */ file) => host.call('markdown:read', file),
+      save: (/** @type {string} */ file, /** @type {string} */ text, /** @type {string} */ eol, /** @type {boolean} */ bom) => host.call('markdown:save', file, text, eol, bom),
+      watch: (/** @type {string} */ file, /** @type {boolean} */ on) => { host.call('markdown:watch', file, !!on).catch(() => {}); },
+      list: () => host.call('markdown:list'),
+      create: (/** @type {string} */ name) => host.call('markdown:create', name),
+      pick: () => host.call('markdown:pick'),
+      image: (/** @type {string} */ file, /** @type {string} */ src) => host.call('markdown:image', file, src),
+      tabs: () => host.call('markdown:tabs'),
+      saveTabs: (/** @type {any[]} */ list) => { host.call('markdown:save-tabs', list).catch(() => {}); },
+      onChanged: (/** @type {(file: string) => void} */ cb) => host.on('changed', (/** @type {string} */ file) => cb(file)),
+    };
     const pages = host.pages;
     const projectDir = String(host.project.path || '');
     /** @typedef {{ sid: string, path: string, text: string, disk: string, eol: string, bom: boolean, view: 'view' | 'edit' | 'split', dirty: boolean, tab: any,
@@ -274,7 +295,7 @@
 
     // The font size: the edit field uses the "Terminal font", and the view uses it with the mdShift shift. As in the terminal (project-page.js),
     // the visible size is divided by the window scale, otherwise at 125% the editor letters would be larger than the terminal's.
-    const sb = host.bridge.settings;
+    const sb = host.caps.settings;
     let setg = { uiZoom: 100, termFont: 17, mdShift: 0 };
     const viewPx = () => Math.min(FONT_MAX, Math.max(FONT_MIN, setg.termFont + setg.mdShift));
     /** @param {Doc} d */
@@ -695,7 +716,7 @@
       }
       if (/^https?:/i.test(href)) {
         const r = typeof w.KermachBrowserOpen === 'function' ? w.KermachBrowserOpen(href) : null;
-        if (!r || !r.ok) host.bridge.openLink(href, 'markdown');
+        if (!r || !r.ok) host.caps.links.open(href, 'markdown');
         return;
       }
       if (SCHEME.test(plain(href))) return;
@@ -703,7 +724,7 @@
       try { rel = decodeURIComponent(rel); } catch {}
       const abs = isAbsPath(rel) ? rel : joinRel(dirOf(d.path), POSIX ? rel : rel.replace(/\\/g, '/'));
       if (DOC.test(abs) || TXT.test(abs)) openPath(abs, true).then((r) => { if (!r.ok) showNote(d, r.error || I18n.t('md.neOtkrylos', 'не открылось'), false); });
-      else host.bridge.openLink(abs, 'markdown').then((/** @type {any} */ r) => { if (r && r.error) showNote(d, r.error, false); });
+      else host.caps.links.open(abs, 'markdown').then((/** @type {any} */ r) => { if (r && r.error) showNote(d, r.error, false); });
     }
 
     /** A path or address from the terminal, menu or picker window becomes a tab. @param {string} target @param {boolean} select @returns {Promise<{ ok: boolean, error?: string, sid?: string }>} */

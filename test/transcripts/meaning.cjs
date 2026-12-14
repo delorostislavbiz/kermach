@@ -19,6 +19,9 @@ const VOID_EVENTS = new Set([
   //   tasks:changed  plugins/tasks/app.js:475 lap(): main's poll of the tasks folders every 2 s.
   'auto:changed',
   'tasks:changed',
+  // auto:changed as the shared pages get it since S5 (test/transcripts/moved.json, plugins/automations/app.js:308):
+  // the same event of the same clock under its new name (eventOf below).
+  'plugin:event automations.changed',
 ]);
 /**
  * What a page asks right after a void event (added for the S4 flakes, §7.5): the first call of the channel in the
@@ -28,10 +31,16 @@ const VOID_EVENTS = new Set([
  *   auto:changed  -> auto:list     plugins/automations/page.js:2117 (render)
  *   auto:changed  -> auto:summary  plugins/automations/side.js:35, renderer/projects-page.js:748
  *   tasks:changed -> tasks:list    plugins/tasks/page.js:1542 (load)
+ * Since S5 the shared pages (projects, project:…) get auto:changed as plugin:event automations.changed and ask
+ * auto:summary behind plugin:call (test/transcripts/moved.json); the same pair under the new names. The automations
+ * window keeps auto:changed -> auto:list (its own preload), and tasks:changed is not moved (plugins/tasks/app.js:475).
+ *   plugin:event automations.changed -> plugin:call automations.auto:summary
+ *       plugins/automations/side.js, renderer/projects-page.js:748
  */
 const ANSWER_OF = new Map([
   ['auto:changed', ['auto:list', 'auto:summary']],
   ['tasks:changed', ['tasks:list']],
+  ['plugin:event automations.changed', ['plugin:call automations.auto:summary']],
 ]);
 const POLLS = new Set(['list']);
 /**
@@ -102,13 +111,18 @@ const markerLines = (s) =>
  *   tasks:summary (projects)   renderer/projects-page.js:712 (30 s)
  *   plugin:call credits list   plugins/credits/window.js:793 (3 s while the panel is seen, 15 s while not; added for
  *                              the S4 flakes, §7.5)
+ *   plugin:call tasks tasks:summary (projects)   the same call behind plugin:call since S5 (test/transcripts/moved.json)
  */
 const timerCall = (r) =>
   r.k === 'ipc' &&
   ((r.ch === 'plugin:call' &&
     Array.isArray(r.args) &&
     ['git status', 'limits get', 'tasks summary', 'credits list'].includes(`${r.args[0]} ${r.args[1]}`)) ||
-    (r.ch === 'tasks:summary' && r.win === 'projects'));
+    (r.ch === 'tasks:summary' && r.win === 'projects') ||
+    (r.ch === 'plugin:call' &&
+      Array.isArray(r.args) &&
+      `${r.args[0]} ${r.args[1]}` === 'tasks tasks:summary' &&
+      r.win === 'projects'));
 
 /**
  * The git a list of a project's copies runs (main/worktree.js copies: `worktree list --porcelain`, then per copy
@@ -130,6 +144,11 @@ const copiesEdge = (r) => {
 /** The channel of a record; a plugin's method behind `plugin:call` counts as its own channel. */
 const channelOf = (r) =>
   r.ch === 'plugin:call' && Array.isArray(r.args) ? `plugin:call ${r.args[0]}.${r.args[1]}` : r.ch;
+/** The name of an event; a plugin's event behind `plugin:event` counts as its own event (VOID_EVENTS, ANSWER_OF). */
+const eventOf = (r) =>
+  r.ch === 'plugin:event' && r.payload && typeof r.payload.id === 'string'
+    ? `plugin:event ${r.payload.id}.${r.payload.event}`
+    : r.ch;
 
 /**
  * Calls a page makes to ask again after a void event (the events of §7.5 that mean "ask again"). Their count follows
@@ -140,6 +159,7 @@ const channelOf = (r) =>
  *   project:info              after project:changed        renderer/project-page.js:43
  *   projects:list             after projects:changed       renderer/projects-page.js:1348 (refreshSoon)
  *   history:waits             after projects:changed       renderer/projects-page.js:1348 (waitsSoon)
+ *   plugin:call history history:waits   the same call behind plugin:call since S5 (test/transcripts/moved.json)
  *   plugin:call history waitCount   on tab changes          plugins/history/window.js:1011
  *   plugin:call roadmap sync        on tab changes          plugins/roadmap/window.js:3782
  */
@@ -149,6 +169,7 @@ const ASK_AGAIN = new Set([
   'project:info',
   'projects:list',
   'history:waits',
+  'plugin:call history.history:waits',
   'plugin:call history.waitCount',
   'plugin:call roadmap.sync',
 ]);
@@ -212,17 +233,19 @@ function meaning(records) {
         output[`window ${sid}`] = (output[`window ${sid}`] || '') + String((r.payload && r.payload.data) || '');
         continue;
       }
-      if (r.k === 'event' && VOID_EVENTS.has(r.ch)) {
-        (cur.voids[r.win] ??= new Set()).add(r.ch);
-        for (const ch of ANSWER_OF.get(r.ch) || []) answers.set(`${r.win} ${ch}`, r.ch);
+      if (r.k === 'event' && VOID_EVENTS.has(eventOf(r))) {
+        const name = eventOf(r);
+        (cur.voids[r.win] ??= new Set()).add(name);
+        for (const ch of ANSWER_OF.get(name) || []) answers.set(`${r.win} ${ch}`, name);
         continue;
       }
       // The page's answer to a void event (ANSWER_OF): the last one of the step and window.
-      if (r.k === 'ipc' && answers.has(`${r.win} ${r.ch}`)) {
-        const ev = answers.get(`${r.win} ${r.ch}`);
-        answers.delete(`${r.win} ${r.ch}`);
+      if (r.k === 'ipc' && answers.has(`${r.win} ${channelOf(r)}`)) {
+        const ch = channelOf(r);
+        const ev = answers.get(`${r.win} ${ch}`);
+        answers.delete(`${r.win} ${ch}`);
         const { k, win, ...rest } = r;
-        cur.windows[`${win} ${r.ch} (the page's answer to ${ev}: the last)`] = [{ k, ...rest }];
+        cur.windows[`${win} ${ch} (the page's answer to ${ev}: the last)`] = [{ k, ...rest }];
         continue;
       }
       // A page's journal line goes to main.log: compared with it, per step as a set.

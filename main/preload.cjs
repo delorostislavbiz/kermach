@@ -15,6 +15,18 @@ try {
   }
 } catch {}
 
+/** The subscriptions of plugin.on: { id, event, cb }. The channel plugin:event has one listener, pluginEvent, set at the first subscription. */
+const pluginSubs = new Set();
+let pluginListening = false;
+const pluginEvent = (_e, m) => {
+  if (!m) return;
+  // A copy: a callback may unsubscribe itself or subscribe another one.
+  for (const s of [...pluginSubs]) {
+    if (s.id !== m.id || s.event !== m.event) continue;
+    try { s.cb(m.payload); } catch (err) { console.error(err); }
+  }
+};
+
 const bridge = {
   // The buttons of the custom title bar.
   win: {
@@ -127,45 +139,22 @@ const bridge = {
   // call is the answer of the plugin's handle(cmd, ...args) or { error }; on is an event ctx.send(event, payload), and it returns the unsubscribe function.
   plugin: {
     call: (id, cmd, ...args) => ipcRenderer.invoke('plugin:call', id, cmd, args),
+    // One listener on the channel for all subscriptions: the core parts (markdown's open documents, history, automations) and the plugins
+    // together pass Node's 10 listeners of one channel, and that printed MaxListenersExceededWarning into the window console (t1315-moved).
     on: (id, event, cb) => {
-      const f = (_e, m) => { if (m && m.id === id && m.event === event) cb(m.payload); };
-      ipcRenderer.on('plugin:event', f);
-      return () => ipcRenderer.removeListener('plugin:event', f);
+      const sub = { id, event, cb };
+      pluginSubs.add(sub);
+      if (!pluginListening) { pluginListening = true; ipcRenderer.on('plugin:event', pluginEvent); }
+      return () => { pluginSubs.delete(sub); };
     },
   },
-  // The Automations plugin (plugins\automations\app.js, t252): the count and the dot of a new result for the Projects button and the project window's row;
-  // open is the automations window, and { project } opens it filtered by project. onChanged returns the unsubscribe function.
-  auto: {
-    summary: (project) => ipcRenderer.invoke('auto:summary', project || ''),
-    open: (o) => ipcRenderer.invoke('auto:open', o || {}),
-    onChanged: (cb) => { const f = () => cb(); ipcRenderer.on('auto:changed', f); return () => ipcRenderer.removeListener('auto:changed', f); },
-  },
-  // The Tasks plugin for the Projects window header (plugins\tasks\app.js, t2153): summary is { n } for today and overdue across all projects, and { off: true } means the plugin is off.
-  tasks: { summary: () => ipcRenderer.invoke('tasks:summary'), open: () => ipcRenderer.invoke('tasks:open') },
-  // The Dashboard window (main\dashboard-window.js, t1402): a button of the Projects window.
-  dashboard: { open: () => ipcRenderer.invoke('dashboard:open') },
-  // The History plugin for the Projects window (plugins\history\app.js, t1127): waits is { counts: { project id: N } } of conversations "waiting for you",
-  // and { off: true } means the plugin is off. fresh rereads the "in progress" marks. onChanged returns the unsubscribe function.
-  history: {
-    waits: (fresh) => ipcRenderer.invoke('history:waits', !!fresh),
-    onChanged: (cb) => { const f = () => cb(); ipcRenderer.on('history:changed', f); return () => ipcRenderer.removeListener('history:changed', f); },
-  },
-  // The Markdown plugin (plugins\markdown\main.js, t220): the project's .md documents. The main process answers only while the plugin is on, and only about files
-  // that the window got from it (resolve, pick, list, create, tabs): reading and writing anything by a path is not allowed.
-  markdown: {
-    resolve: (target) => ipcRenderer.invoke('markdown:resolve', target),
-    has: (name) => ipcRenderer.invoke('markdown:has', name),
-    read: (file) => ipcRenderer.invoke('markdown:read', file),
-    save: (file, text, eol, bom) => ipcRenderer.invoke('markdown:save', file, text, eol, bom),
-    watch: (file, on) => ipcRenderer.send('markdown:watch', file, !!on),
-    list: () => ipcRenderer.invoke('markdown:list'),
-    create: (name) => ipcRenderer.invoke('markdown:create', name),
-    pick: () => ipcRenderer.invoke('markdown:pick'),
-    image: (file, src) => ipcRenderer.invoke('markdown:image', file, src),
-    tabs: () => ipcRenderer.invoke('markdown:tabs'),
-    saveTabs: (list) => ipcRenderer.send('markdown:save-tabs', list),
-    onChanged: (cb) => { const f = (_e, file) => cb(file); ipcRenderer.on('markdown:changed', f); return () => ipcRenderer.removeListener('markdown:changed', f); },
-  },
+  // The Automations plugin (plugins\automations\app.js, t252) is a core part: plugin.call('automations', 'auto:summary', project) and
+  // plugin.call('automations', 'auto:open', { project }); plugin.on('automations', 'changed').
+  // The Tasks plugin for the Projects window header (plugins\tasks\app.js, t2153) is a core part: plugin.call('tasks', 'tasks:summary') is { n } for today
+  // and overdue across all projects, or { off: true }; plugin.call('tasks', 'tasks:open') opens the window.
+  // The Dashboard window (main\dashboard-window.js, t1402) is a core part: plugin.call('dashboard', 'dashboard:open').
+  // The History plugin for the Projects window (plugins\history\app.js, t1127) is a core part: plugin.call('history', 'history:waits', fresh), plugin.on('history', 'changed').
+  // The Markdown plugin (plugins\markdown\main.js, t220) is a core part: plugin.call('markdown', 'markdown:read', file) and so on (the plugin's window.js).
   // Site tabs (plugins\browser\main.js): the project's storage and the saved tabs; the whole list comes after every change.
   // onOpen means a site opened a link in a new window: { guest, url, activate }.
   // onOpen and onViews return the unsubscribe function: turning the Browser off removes them (t195), otherwise every turning on would add one more.
@@ -234,8 +223,7 @@ const bridge = {
     get: () => ipcRenderer.invoke('apikey:get'),
     save: (patch) => ipcRenderer.invoke('apikey:save', patch),
     check: () => ipcRenderer.invoke('apikey:check'),
-    // Credit grants (t1521): op is list | add | remove; the answer is { grants, nearest, suggest } or { error }.
-    grants: (op, arg) => ipcRenderer.invoke('credits:grants', op, arg),
+    // Credit grants (t1521) are the credits core part: plugin.call('credits', 'credits:grants', op, arg) (docs/main-design.md §8.3).
   },
   // System agents (main\agents.js, t183): [{ id, title, found, enabled, builtin }], the whole catalog, searched on every call.
   // The "+" menu shows found && enabled && !builtin; the launch is term.create('agent:<id>'). A turning on or off goes through settings.onChanged (the agents field).

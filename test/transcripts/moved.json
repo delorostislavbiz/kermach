@@ -1,1 +1,144 @@
-[]
+[
+  {
+    "about": "The rename map of S5 (docs/main-design.md §7.6, §8.3; format in test/transcripts/replay.cjs). A core part's command is the full old channel name, plugin:call('credits', 'credits:grants', args): it collides with no command of a bridge part of the same plugin (tasks has summary and open, credits has grants), and the sender check refuses with the old name. The 'list' of §7.6 was an example. An event without an argument (auto:changed, history:changed: the baseline payload is null) becomes { id, event } with no payload."
+  },
+  {
+    "from": "credits:grants",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["credits", "credits:grants", "$args"]
+  },
+  {
+    "from": "dashboard:open",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["dashboard", "dashboard:open", "$args"]
+  },
+  {
+    "from": "tasks:summary",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:summary", "$args"]
+  },
+  {
+    "from": "tasks:open",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["tasks", "tasks:open", "$args"]
+  },
+  {
+    "from": "history:waits",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["history", "history:waits", "$args"]
+  },
+  {
+    "from": "history:changed",
+    "kind": "event",
+    "to": "plugin:event",
+    "payload": {
+      "id": "history",
+      "event": "changed"
+    }
+  },
+  {
+    "from": "auto:summary",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:summary", "$args"]
+  },
+  {
+    "from": "auto:open",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:open", "$args"]
+  },
+  {
+    "from": "auto:changed",
+    "kind": "event",
+    "win": "^(projects|project:.+)$",
+    "to": "plugin:event",
+    "payload": {
+      "id": "automations",
+      "event": "changed"
+    }
+  },
+  {
+    "from": "markdown:resolve",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["markdown", "markdown:resolve", "$args"]
+  },
+  {
+    "from": "markdown:has",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["markdown", "markdown:has", "$args"]
+  },
+  {
+    "from": "markdown:read",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["markdown", "markdown:read", "$args"]
+  },
+  {
+    "from": "markdown:save",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["markdown", "markdown:save", "$args"]
+  },
+  {
+    "from": "markdown:list",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["markdown", "markdown:list", "$args"]
+  },
+  {
+    "from": "markdown:create",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["markdown", "markdown:create", "$args"]
+  },
+  {
+    "from": "markdown:pick",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["markdown", "markdown:pick", "$args"]
+  },
+  {
+    "from": "markdown:image",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["markdown", "markdown:image", "$args"]
+  },
+  {
+    "from": "markdown:tabs",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["markdown", "markdown:tabs", "$args"]
+  },
+  {
+    "from": "markdown:watch",
+    "kind": "send",
+    "to": "plugin:call",
+    "toKind": "invoke",
+    "args": ["markdown", "markdown:watch", "$args"]
+  },
+  {
+    "from": "markdown:save-tabs",
+    "kind": "send",
+    "to": "plugin:call",
+    "toKind": "invoke",
+    "args": ["markdown", "markdown:save-tabs", "$args"]
+  },
+  {
+    "from": "markdown:changed",
+    "kind": "event",
+    "to": "plugin:event",
+    "payload": {
+      "id": "markdown",
+      "event": "changed",
+      "payload": "$payload"
+    }
+  }
+]

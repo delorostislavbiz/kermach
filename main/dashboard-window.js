@@ -1,6 +1,6 @@
 // @ts-check
 // The Dashboard window (t1402, lanes t1472, the dashboard-lanes spec): pinned projects grouped into state lanes. One window per program, like the Tasks window.
-// It opens with the Dashboard button of the Projects window (dashboard:open). A project node holds the phase, the percentage, what is being done now, the agents from the daemon,
+// It opens with the Dashboard button of the Projects window (plugin.call('dashboard', 'dashboard:open'), a core part behind plugin:call). A project node holds the phase, the percentage, what is being done now, the agents from the daemon,
 // and the last work; where each comes from is in plugins\dashboard\collect.js. A click on a card opens the project window (ctx.openProject),
 // a click on an agent opens the project window on its tab (dashboard:tab → project-window.showTab).
 // While the window is open, data is collected every POLL_MS; project files are read only when their mtime changed (collect.js),
@@ -12,7 +12,6 @@ const fs = require('fs');
 const path = require('path');
 const { TARGETS } = require('./paths');
 const { fileURLToPath } = require('url');
-const sender = require('./sender');
 const settings = require('./settings');
 const i18n = require('./i18n');
 const winIcon = require('./win-icon');
@@ -207,12 +206,12 @@ function register(c) {
     soon();
   };
   if (c.link) c.link.onClient(wire); else c.daemon.then(wire, () => {});
-  // The button of the Projects window (renderer\projects-page.js): sender checks that the call comes from a program page.
-  ipcMain.handle('dashboard:open', (e) => {
-    if (!sender.allowed(e, 'dashboard:open')) return sender.refused();
+  // The button of the Projects window (renderer\projects-page.js) and of the project window's header: a core part behind plugin:call
+  // (docs/main-design.md §8.3); the bridge checks that the call comes from a program page, by the old channel name dashboard:open.
+  require('./plugin-bridge').registerCore('dashboard', { cmds: ['dashboard:open'], handle: () => {
     open();
     return { ok: true };
-  });
+  } });
   ipcMain.on('dashboard:look', (e) => { e.returnValue = fromWindow(e, 'dashboard:look') ? settings.look() : null; });
   ipcMain.on('dashboard:dict', (e) => { e.returnValue = fromWindow(e, 'dashboard:dict') ? i18n.dict() : null; });
   ipcMain.on('dashboard:win', (e, what) => {
