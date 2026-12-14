@@ -22,7 +22,7 @@ describe('i18n keys of the code', () => {
     const files = new Set(found.uses.map((u) => u.file));
     // A translation object, a prefixed wrapper, a sayer of the automations, the html markup.
     for (const f of [
-      'main/agents.js',
+      'main/agents.ts',
       'plugins/automations/page.js',
       'plugins/automations/run.js',
       'renderer/index.html',

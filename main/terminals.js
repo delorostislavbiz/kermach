@@ -10,7 +10,7 @@
 // Important: a project has one window (project-window.js), and this condition holds the whole scheme together. The daemon keeps one subscription per
 // "client and terminal" pair (the subscribers of a terminal are kept by its screen, daemon/next/infra/Screen.ts and domain/TabShell.ts), and the main process is one client for the daemon.
 // If two windows showed one terminal, the second connection would silently replace the first.
-const { webContents } = require('electron');
+const { app, webContents } = require('electron');
 // The channels of the group terminals (contract/ipc/terminals.ts) go through main's IPC adapter (Migration 04 S6).
 const ipc = require('./ipc/adapter');
 const serveTerminals = ipc.part('terminals');
@@ -2104,7 +2104,7 @@ function register(c) {
     if (again) for (const wc of webContents.getAllWebContents()) if (!wc.isDestroyed() && projectWindow.projectOf(wc)) ipc.emit(wc, 'term:changed');
   };
   // An agent started by hand in a terminal (t406): if it was recognised or lost, the windows of these tabs reread the list.
-  agents.watchShells({ sessions: async () => (client ? (await client.request('list')).sessions : []), log });
+  agents.watchShells({ sessions: async () => (client ? (await client.request('list')).sessions : []), log, onQuit: (/** @type {() => void} */ fn) => app.on('will-quit', fn) });
   agents.onRunning((sids) => {
     const seen = new Set();
     for (const sid of sids) for (const { wc } of [...watchersOf(sid)]) if (!seen.has(wc.id)) { seen.add(wc.id); ipc.emit(wc, 'term:changed'); }
