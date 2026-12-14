@@ -306,7 +306,7 @@ function changed() {
     tick = null;
     for (const w of webContents.getAllWebContents()) {
       if (w.isDestroyed() || w.getType() !== 'window') continue;
-      if (sharedPage(w) || (win && !win.isDestroyed() && w === win.webContents)) w.send('plugin:event', { id: 'automations', event: 'changed' });
+      if (sharedPage(w) || (win && !win.isDestroyed() && w === win.webContents)) require('../../dist/main/ipc/adapter').emit(w, 'plugin:event', { id: 'automations', event: 'changed', payload: undefined });
       else w.send('auto:changed');
     }
   }, 300);
@@ -435,7 +435,7 @@ function open(project) {
   filter = project || '';
   if (win && !win.isDestroyed()) {
     // The window's own preload gives it to the page's onFilter (plugin:event, docs/main-design.md §8.3); an empty filter is sent as it is.
-    win.webContents.send('plugin:event', { id: 'automations', event: 'filter', payload: filter });
+    require('../../dist/main/ipc/adapter').emit(win.webContents, 'plugin:event', { id: 'automations', event: 'filter', payload: filter });
     if (win.isMinimized()) win.restore();
     win.show();
     win.focus();

@@ -377,7 +377,7 @@ export interface Caps {
   /** Close a tab with no question; it leaves the strip. */
   readonly tabs: { readonly closeSilently: (sid: string) => Promise<{ readonly ok: true } | Failure> };
   readonly agents: { readonly list: () => Promise<ReadonlyArray<unknown>> };
-  /** Until S6 their unsubscribe does nothing, so only `kermachPluginCore` (once per page) may use them. */
+  /** Their answer is the real unsubscribe (S6); a plugin's activation drops them with its other subscriptions. */
   readonly project: { readonly info: () => Promise<unknown>; readonly onChanged: (cb: () => void) => () => void };
   readonly window: {
     readonly onBlur: (cb: () => void) => () => void;

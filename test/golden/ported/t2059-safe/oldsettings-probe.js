@@ -1,4 +1,4 @@
-// t2079: the real settings module of main (electron is replaced), without windows.
+// t2079: the real src/main/settings.js (electron is replaced), without windows.
 // A settings.json of the old shape (before t1265: no inboxDir and projectsBase) and a non-empty run-state.json of the Roadmap are on disk.
 // After load() run-state.json is intact (the same run records), the state in memory is not empty, the settings are read,
 // and the folders from projects.json are added to settings.json.
@@ -36,11 +36,8 @@ const stub = { ipcMain: { handle() {}, on() {} }, webContents: { getAllWebConten
   nativeTheme: { on() {} }, systemPreferences: { getAccentColor: () => '' }, BrowserWindow: { getAllWindows: () => [] } };
 const orig = Module._load;
 Module._load = function (q, ...r) { return q === 'electron' ? stub : orig.call(this, q, ...r); };
-// The tree's own main (test/app-entry.cjs): the build dist/main/ from Migration 04 S4, where settings is TypeScript
-// since S8; main/ for a tree without a build.
-const settingsFile = path.join(require(path.join(__dirname, '..', '..', '..', 'app-entry.cjs')).appEntry(src).mainDir, 'settings.js');
-const S = require(settingsFile);
-say(`код: ${settingsFile}`);
+const S = require(path.join(src, 'dist', 'main', 'settings.js'));
+say(`код: ${path.join(src, 'dist', 'main', 'settings.js')}`);
 const got = S.load(dir);
 
 let volAfter = '';

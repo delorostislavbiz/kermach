@@ -1,4 +1,4 @@
-// t2059: the real settings module of main (electron is replaced), without windows.
+// t2059: the real src/main/settings.js (electron is replaced), without windows.
 // d981 - set with a cycle, an array, a number or a string answers refused and does not erase the previous bag; null still deletes the bag.
 // d943 - the Roadmap run-state.json is already bigger than VOL_MAX on disk before start: a write that shrinks the state passes;
 //        a write that grows it is refused with a reason; after cleaning below the limit an ordinary write goes again.
@@ -33,12 +33,9 @@ const stub = { ipcMain: { handle() {}, on() {} }, webContents: { getAllWebConten
   nativeTheme: { on() {} }, systemPreferences: { getAccentColor: () => '' }, BrowserWindow: { getAllWindows: () => [] } };
 const orig = Module._load;
 Module._load = function (q, ...r) { return q === 'electron' ? stub : orig.call(this, q, ...r); };
-// The tree's own main (test/app-entry.cjs): the build dist/main/ from Migration 04 S4, where settings is TypeScript
-// since S8; main/ for a tree without a build.
-const settingsFile = path.join(require(path.join(__dirname, '..', '..', '..', 'app-entry.cjs')).appEntry(src).mainDir, 'settings.js');
-const S = require(settingsFile);
+const S = require(path.join(src, 'dist', 'main', 'settings.js'));
 S.load(dir);
-say(`код: ${settingsFile}`);
+say(`код: ${path.join(src, 'dist', 'main', 'settings.js')}`);
 
 // d981
 const g = () => JSON.stringify(S.pluginSettingsOf('demo'));

@@ -8,7 +8,7 @@ import { BrowserWindow } from 'electron';
 import fs from 'fs';
 import path from 'path';
 import { TARGETS } from './paths.js';
-import { allowed } from './sender.js';
+import { allowed } from './sender.ts';
 
 let ctx: { dataDir: string; log: (m: string) => void } | null = null;
 /** A snapshot {key: value}; null means it was not taken. */

@@ -13,7 +13,7 @@ on:
     paths:
       - 'build/**'
       - 'daemon/**'
-      - 'main/update.js'
+      - 'main/update.ts'
       - 'vite.config.ts'
       - '.github/workflows/release-stable.yml'
       - 'package.json'

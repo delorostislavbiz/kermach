@@ -4,4 +4,4 @@
 // the stacks main writes to main.log name the lines of main/ through the maps beside the built files (§3.7).
 process.setSourceMapsEnabled(true);
 // The wrappers get the journal in hang-watch.start; lines before that wait in a queue.
-(require('./hang-watch') as typeof import('./hang-watch.js')).wrapSync();
+(require('./hang-watch') as typeof import('./hang-watch.ts')).wrapSync();

@@ -5,7 +5,7 @@
 import { webContents, app, nativeTheme, systemPreferences, BrowserWindow } from 'electron';
 import fs from 'fs';
 import path from 'path';
-import * as sender from './sender.js';
+import * as sender from './sender.ts';
 import * as uiThemes from './ui-themes.ts';
 
 /** The window font steps, %. */

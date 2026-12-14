@@ -7,7 +7,7 @@ import fs from 'fs';
 import path from 'path';
 import type { WebContents } from 'electron';
 import { part } from './ipc/adapter.ts';
-import { allowed, refused } from './sender.js';
+import { allowed, refused } from './sender.ts';
 
 // The layout channels (group projects, contract/ipc/projects.ts) go through main's IPC adapter (Migration 04 S6).
 const serveProjects = part('projects');
@@ -51,7 +51,7 @@ export function register(c: { dataDir: string; log: (m: string) => void }): void
   registered = true;
   // The window's project is determined by the window, not by a word from the page: a window cannot read or overwrite another project.
   const projectOf = (wc: WebContents) =>
-    (require('./project-window') as typeof import('./project-window.js')).projectOf(wc);
+    (require('./project-window') as typeof import('./project-window.ts')).projectOf(wc);
   serveProjects('layout:get', (e) => {
     if (!allowed(e, 'layout:get')) return refused();
     const p = projectOf(e.sender);

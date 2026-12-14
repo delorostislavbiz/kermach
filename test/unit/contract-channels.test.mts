@@ -1,6 +1,6 @@
 // The channel-set test in its first form (docs/main-design.md §1.8): the channels of the contract, by kind, are the
 // channels main registers today minus the plugin-owned ones it registers for its plugins (§8.2). Read statically from
-// main/*.js (`ipcMain.handle('…'` is an invoke; `ipcMain.on('…'` is a sync read when its listener sets
+// main/*.js and *.ts (`ipcMain.handle('…'` is an invoke; `ipcMain.on('…'` is a sync read when its listener sets
 // `e.returnValue`, a send otherwise), and checked against the refusal sweep of the baseline crooked-ipc, which sends
 // every channel main listens to. S6 proper replaces the static read by the run-time one of the app smoke and the
 // rule that ipcMain appears only in main/ipc/adapter.ts.
@@ -37,8 +37,7 @@ const ADAPTER_PART = /(?:\bserve[A-Z]\w*|\bpart\('\w+'\))\(\s*'([^']+)'/g;
 const contractKind = new Map(
   Object.entries(channels()).flatMap(([k, list]) => list.map((c) => [c, k as Kind] as [string, Kind])),
 );
-// main/*.ts as well: the modules converted in place in S8 serve their channels the same way.
-for (const f of fs.readdirSync(MAIN).filter((n) => n.endsWith('.js') || (n.endsWith('.ts') && !n.endsWith('.d.ts')))) {
+for (const f of fs.readdirSync(MAIN).filter((n) => /\.(js|ts)$/.test(n) && !n.endsWith('.d.ts'))) {
   const text = fs.readFileSync(path.join(MAIN, f), 'utf8');
   for (const m of text.matchAll(/ipcMain\.(handle|on)\(\s*'([^']+)'/g)) {
     // The listener's first lines: a sync read sets e.returnValue.

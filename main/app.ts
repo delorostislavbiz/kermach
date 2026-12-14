@@ -4,7 +4,7 @@
 // The Projects window and the project windows all live in one process; a project window has Claude, Codex and Terminal tabs.
 // The link between windows and terminals is main\terminals.js; the link to the daemon is main\daemon-link.ts.
 import { app, dialog, clipboard, session, shell, Menu } from 'electron';
-import * as sender from './sender.js';
+import * as sender from './sender.ts';
 import * as ipc from './ipc/adapter.ts';
 import * as pageLog from './ipc/page-log.ts';
 import * as appScheme from './app-scheme.ts';
@@ -17,15 +17,15 @@ import * as projectsWindow from './projects-window.ts';
 import * as dashboardWindow from './dashboard-window.ts';
 import * as projectWindow from './project-window.ts';
 import * as terminals from './terminals.js';
-import * as plugins from './plugins.js';
+import * as plugins from './plugins.ts';
 import * as pasteFiles from './paste-files.js';
-import * as codexLimits from './codex-limits.js';
+import * as codexLimits from './codex-limits.ts';
 import * as sound from './sound.js';
 import * as notify from './notify.ts';
 import * as settings from './settings.ts';
 import * as agents from './agents.js';
 import * as tabs from './tabs.js';
-import * as stop from './stop-all.js';
+import * as stop from './stop-all.ts';
 import * as osRules from './os-rules.ts';
 import * as i18n from './i18n.ts';
 import * as singleInstance from './single-instance.ts';

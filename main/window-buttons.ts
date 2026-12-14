@@ -1,7 +1,7 @@
 // The buttons of the custom title bar (minimize, maximize, close) for any program window without a system frame.
 // The handlers are attached by the first window to open, once per process: when launched with --project, the Projects window is not opened at all.
 import { BrowserWindow } from 'electron';
-import { allowed } from './sender.js';
+import { allowed } from './sender.ts';
 
 let done = false;
 

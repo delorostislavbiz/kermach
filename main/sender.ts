@@ -1,31 +1,29 @@
-// @ts-check
 // Who sent a window call (t112). The second layer after t61 (navigation): answer only the main frame of our own page,
 // index.html or projects.html from the renderer folder next to the program code (the project window goes by the scheme kermach-app://app/renderer/, t1404).
 // preload runs on any address of the main frame. If the window's page were replaced, a foreign page would get
 // the whole window.kermach bridge, while the window would still count as a project window (projectOf, term:write subscriptions go by e.sender).
 // Plugin code is attached by a <script> tag in the page itself (renderer\project-page.js); its calls come from the main frame and pass.
 // A site tab's guest (browser:picked from plugins\browser\guest-preload.cjs) does not come here: it has its own address and its own check.
-const path = require('path');
-const { TARGETS } = require('./paths');
-const { fileURLToPath } = require('url');
-const appScheme = require('./app-scheme');
+import path from 'node:path';
+import { TARGETS } from './paths.js';
+import { fileURLToPath } from 'node:url';
+import * as appScheme from './app-scheme.ts';
 
 const PAGES = TARGETS.renderer;
 
-/** @type {(m: string) => void} */
-let log = () => {};
-/** The last refusal line per channel and address: no more often than once a second, so a foreign page cannot flood the journal. @type {Map<string, number>} */
-const said = new Map();
+let log: (m: string) => void = () => {};
+/** The last refusal line per channel and address: no more often than once a second, so a foreign page cannot flood the journal. */
+const said = new Map<string, number>();
 
-/** The main process journal, from main.js. @param {(m: string) => void} fn */
-function init(fn) { log = fn; }
+/** The main process journal, from main.js. */
+export function init(fn: (m: string) => void): void {
+  log = fn;
+}
 
 /**
  * Whether the call came from the main frame of a program page. Otherwise a line goes to main.log and the result is false.
- * @param {Electron.IpcMainEvent | Electron.IpcMainInvokeEvent} e
- * @param {string} channel
  */
-function allowed(e, channel) {
+export function allowed(e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent, channel: string): boolean {
   const frame = e.senderFrame;
   let why = '';
   let url = '';
@@ -39,7 +37,10 @@ function allowed(e, channel) {
       // If it is neither file: nor the scheme, fileURLToPath throws; the query and hash are cut off by it.
       // No data folder: the scheme does not know own-plugin folders here, and the window page comes only from renderer.
       if (url.startsWith(`${appScheme.SCHEME}:`)) file = appScheme.fileOf(url, '');
-      else try { file = fileURLToPath(new URL(url)); } catch {}
+      else
+        try {
+          file = fileURLToPath(new URL(url));
+        } catch {}
       const inside = file ? path.relative(PAGES, file) : '';
       if (!inside || inside.startsWith('..') || path.isAbsolute(inside)) why = 'чужая страница';
     }
@@ -55,6 +56,4 @@ function allowed(e, channel) {
 }
 
 /** The reply to a rejected invoke. */
-const refused = () => ({ error: 'вызов не из окна программы' });
-
-module.exports = { init, allowed, refused };
+export const refused = (): { error: string } => ({ error: 'вызов не из окна программы' });

@@ -5,7 +5,7 @@
 // If the folder does not exist, the field missing (t854) is set, and not a silently empty list.
 import fs from 'fs';
 import path from 'path';
-import { execTree } from './exec-worker.js';
+import { execTree } from './exec-worker.ts';
 
 /** How long to wait for the file list from git; longer, and we walk the folder. */
 const GIT_MS = 10000;

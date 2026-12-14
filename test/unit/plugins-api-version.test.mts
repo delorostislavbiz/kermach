@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.join(import.meta.dirname, '..', '..');
-// The build (dist/main/), as the app loads it: the sources of main/ need their converted siblings built (S8).
+// The build: main's sources require TypeScript siblings (main/sender.ts) that only the build resolves (Migration 04 S8).
 const plugins = require('../../dist/main/plugins.js') as {
   full: (dirs: string[], log: (m: string) => void) => Array<{ id: string }>;
   list: (dirs: string[], log: (m: string) => void) => Array<Record<string, unknown>>;

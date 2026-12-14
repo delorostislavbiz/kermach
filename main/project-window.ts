@@ -8,7 +8,7 @@ import { BrowserWindow, nativeImage } from 'electron';
 // The channels of the groups projects and windows (contract/ipc/) go through main's IPC adapter (Migration 04 S6).
 // The events main pushes to a page go through the adapter's typed emit (contract/events.ts, Migration 04 S6).
 import { emit, part } from './ipc/adapter.ts';
-import * as sender from './sender.js';
+import * as sender from './sender.ts';
 import * as appScheme from './app-scheme.ts';
 import * as legacyStorage from './legacy-storage.ts';
 import fs from 'fs';
@@ -19,7 +19,7 @@ import * as windowState from './window-state.ts';
 import * as settings from './settings.ts';
 import * as windowButtons from './window-buttons.ts';
 import * as browser from '../plugins/browser/main.js';
-import * as pluginBridge from './plugin-bridge.js';
+import * as pluginBridge from './plugin-bridge.ts';
 
 const serveProjects = part('projects');
 const serveWindows = part('windows');

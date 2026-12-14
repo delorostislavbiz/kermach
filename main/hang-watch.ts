@@ -1,4 +1,3 @@
-// @ts-check
 // A trap for hangs of Kermach's main thread (t1585, permanent since t1862): it runs the whole time the program is open.
 // Every 200 ms the main thread writes the time into shared memory and measures by how much its own timer was late.
 // If it was late by 300 ms or more, a "main thread hang: N ms" line goes to main.log, no more often than once a minute
@@ -15,19 +14,19 @@
 // A pause for the probe comes only from the variable KERMACH_HANG_TEST (a list of "after ms:length ms"); an ordinary run has none.
 'use strict';
 
-const path = require('path');
-const os = require('os');
-const { performance } = require('perf_hooks');
+import os from 'node:os';
+import { performance } from 'node:perf_hooks';
+import type { MainRuntime } from './runtime.ts';
 
 /** Atomics.wait from before wrapping: the probe's pause (hangTestPause) must stay at the top of the profile by itself, without a wrapper over it. */
 const ATOMICS_WAIT = Atomics.wait;
 
 // The tick's numbers live with the tick (main/hang-watcher.ts); they are read here without loading Effect.
-const TICK_MS = 200;
-const SHORT_MS = 300;
-const LIMIT_MS = 2000;
-const PROFILE_EVERY_MS = 600000;
-const DIAG_KEEP = 30;
+export const TICK_MS = 200;
+export const SHORT_MS = 300;
+export const LIMIT_MS = 2000;
+export const PROFILE_EVERY_MS = 600000;
+export const DIAG_KEEP = 30;
 // A profile no longer than 20 s: Chromium kills a main thread that hangs longer anyway (d427).
 const MAX_PROFILE_MS = 20000;
 
@@ -113,7 +112,7 @@ setInterval(() => {
 `;
 
 // ── Who held the thread (t1993) ──
-const LONG_MS = 500;
+export const LONG_MS = 500;
 /** Lines about long calls: no more than 30 per minute; the skipped ones are reported as a count in the next line. */
 const LONG_LINES_PER_MIN = 30;
 const CP_NAMES = ['spawnSync', 'execSync', 'execFileSync', 'spawn', 'fork', 'exec', 'execFile'];
@@ -122,28 +121,26 @@ const FS_TWO_PATHS = new Set(['renameSync', 'copyFileSync', 'linkSync', 'symlink
 const ARG_MAX = 300;
 
 /** The count of wrapped calls: in total (the wrapper's cost in the probe) and per window of the trap timer (the pause line). */
-const sync = {
+export const sync = {
   installed: false,
   calls: 0,
   winCalls: 0,
   winMs: 0,
   winMax: 0,
   winMaxName: '',
-  /** @type {((m: string) => void) | null} */
-  log: null,
-  /** @type {string[]} lines before start(): the journal of main.js is not connected yet */
-  queue: [],
+  log: null as ((m: string) => void) | null,
+  /** lines before start(): the journal of main.js is not connected yet */
+  queue: [] as string[],
   minuteFrom: 0,
   minuteLines: 0,
   skipped: 0,
-  /** @type {Map<string, Function>} the original functions, only for measuring the cost in the probe */
-  originals: new Map(),
+  /** the original functions, only for measuring the cost in the probe */
+  originals: new Map<string, Function>(),
 };
 let depth = 0;
 let reporting = false;
 
-/** @param {any} a */
-function argText(a) {
+function argText(a: any): string {
   if (typeof a === 'string') return a;
   if (typeof a === 'number') return `fd ${a}`;
   if (Buffer.isBuffer(a)) return a.toString();
@@ -151,8 +148,8 @@ function argText(a) {
   return '';
 }
 
-/** What exactly was called: a path, a command or a wait timeout. It never writes file content, input or env. @param {string} name @param {IArguments} args */
-function describe(name, args) {
+/** What exactly was called: a path, a command or a wait timeout. It never writes file content, input or env. */
+function describe(name: string, args: IArguments): string {
   let s = '';
   if (name === 'Atomics.wait') s = `срок ${args[3] === undefined ? 'без срока' : `${args[3]} мс`}`;
   else if (name.startsWith('fs.')) {
@@ -160,40 +157,51 @@ function describe(name, args) {
     if (FS_TWO_PATHS.has(name.slice(3)) && argText(args[1])) s += ` → ${argText(args[1])}`;
   } else {
     s = argText(args[0]);
-    if (Array.isArray(args[1])) s += ' ' + args[1].map((x) => (typeof x === 'string' ? x : '')).join(' ');
+    if (Array.isArray(args[1])) s += ' ' + args[1].map((x: unknown) => (typeof x === 'string' ? x : '')).join(' ');
   }
   s = s.replace(/[\r\n]+/g, ' ');
   return s.length > ARG_MAX ? s.slice(0, ARG_MAX) + '…' : s;
 }
 
-/** @param {string} line */
-function syncLog(line) {
+function syncLog(line: string): void {
   if (sync.log) sync.log(line);
   else if (sync.queue.length < 20) sync.queue.push(line);
 }
 
-/** A line about a long call. An error here must not interfere with the call itself. @param {string} name @param {number} ms @param {IArguments} args @param {Function} w */
-function longCall(name, ms, args, w) {
+/** A line about a long call. An error here must not interfere with the call itself. */
+function longCall(name: string, ms: number, args: IArguments, w: Function): void {
   if (reporting) return;
   reporting = true;
   try {
     const now = Date.now();
-    if (now - sync.minuteFrom >= 60000) { sync.minuteFrom = now; sync.minuteLines = 0; }
-    if (sync.minuteLines >= LONG_LINES_PER_MIN) { sync.skipped++; return; }
+    if (now - sync.minuteFrom >= 60000) {
+      sync.minuteFrom = now;
+      sync.minuteLines = 0;
+    }
+    if (sync.minuteLines >= LONG_LINES_PER_MIN) {
+      sync.skipped++;
+      return;
+    }
     sync.minuteLines++;
     const o = { stack: '' };
     Error.captureStackTrace(o, w);
-    const stack = String(o.stack).split('\n').slice(1, 9).map((l) => l.trim().replace(/^at /, '')).join(' ← ');
+    const stack = String(o.stack)
+      .split('\n')
+      .slice(1, 9)
+      .map((l) => l.trim().replace(/^at /, ''))
+      .join(' ← ');
     const more = sync.skipped ? ` (до неё не записано строк о вызовах: ${sync.skipped})` : '';
     sync.skipped = 0;
     syncLog(`синхронный вызов ${Math.round(ms)} мс: ${name} ${describe(name, args)}; стек: ${stack || '—'}${more}`);
-  } catch {} finally { reporting = false; }
+  } catch {
+  } finally {
+    reporting = false;
+  }
 }
 
-/** The wrapper: times the call; longer than 500 ms gives a line. A nested wrapped call is measured by the outer one. @param {string} name @param {Function} f */
-function wrap(name, f) {
-  /** @this {any} */
-  const w = function () {
+/** The wrapper: times the call; longer than 500 ms gives a line. A nested wrapped call is measured by the outer one. */
+function wrap(name: string, f: Function): Function {
+  const w = function (this: any) {
     if (depth) return f.apply(this, arguments);
     depth = 1;
     const t = performance.now();
@@ -205,7 +213,10 @@ function wrap(name, f) {
       sync.calls++;
       sync.winCalls++;
       sync.winMs += ms;
-      if (ms > sync.winMax) { sync.winMax = ms; sync.winMaxName = name; }
+      if (ms > sync.winMax) {
+        sync.winMax = ms;
+        sync.winMaxName = name;
+      }
       if (ms > LONG_MS) longCall(name, ms, arguments, w);
     }
   };
@@ -213,7 +224,10 @@ function wrap(name, f) {
   for (const k of Reflect.ownKeys(f)) {
     if (k === 'prototype' || k === 'arguments' || k === 'caller') continue;
     const d = Object.getOwnPropertyDescriptor(f, k);
-    if (d) try { Object.defineProperty(w, k, d); } catch {}
+    if (d)
+      try {
+        Object.defineProperty(w, k, d);
+      } catch {}
   }
   sync.originals.set(name, f);
   return w;
@@ -222,16 +236,16 @@ function wrap(name, f) {
 /**
  * Wrap the main process's synchronous calls (t1993). Call it as early as possible: a module that took a function
  * by destructuring before the wrap (exec-worker.js, execFileSync) keeps the original. A repeated call does nothing.
- * @param {NodeJS.ProcessEnv} [env]
  */
-function wrapSync(env = process.env) {
+export function wrapSync(env: NodeJS.ProcessEnv = process.env): void {
   if (sync.installed || env.KERMACH_HANG_WATCH === '0') return;
   sync.installed = true;
-  const fs = require('fs');
-  const cp = require('child_process');
-  /** @param {any} obj @param {string} key @param {string} name */
-  const put = (obj, key, name) => {
-    try { if (typeof obj[key] === 'function') obj[key] = wrap(name, obj[key]); } catch {}
+  const fs = require('fs') as typeof import('node:fs');
+  const cp = require('child_process') as typeof import('node:child_process');
+  const put = (obj: any, key: string, name: string) => {
+    try {
+      if (typeof obj[key] === 'function') obj[key] = wrap(name, obj[key]);
+    } catch {}
   };
   for (const k of Object.keys(fs)) if (k.endsWith('Sync')) put(fs, k, `fs.${k}`);
   for (const k of CP_NAMES) put(cp, k, `child_process.${k}`);
@@ -248,19 +262,28 @@ function takeWindow() {
   return w;
 }
 
-/** The pause line for a pause that no wrapped call explains (more than 500 ms of pause beyond the longest call).
- * @param {number} late @param {{ calls: number, ms: number, max: number, name: string }} w @param {number} cpuMs @param {(m: string) => void} log */
-function pauseLine(late, w, cpuMs, log) {
+/** The pause line for a pause that no wrapped call explains (more than 500 ms of pause beyond the longest call). */
+function pauseLine(
+  late: number,
+  w: { calls: number; ms: number; max: number; name: string },
+  cpuMs: number,
+  log: (m: string) => void,
+): void {
   if (w.max >= late - LONG_MS) return;
   try {
-    const mb = (/** @type {number} */ x) => Math.round(x / 1048576);
+    const mb = (x: number) => Math.round(x / 1048576);
     const m = process.memoryUsage();
-    const head = w.max > LONG_MS
-      ? `пауза ${late} мс, синхронный вызов объясняет только ${Math.round(w.max)} мс (${w.name})`
-      : `пауза ${late} мс, синхронного вызова не было`;
-    const calls = w.calls ? `обёрнутых вызовов за паузу ${w.calls} на ${Math.round(w.ms)} мс, самый долгий ${Math.round(w.max)} мс (${w.name})` : 'обёрнутых вызовов за паузу нет';
-    log(`${head}; ${calls}; процессор процесса за паузу ${cpuMs} мс; память процесса: rss ${mb(m.rss)} МБ, куча ${mb(m.heapUsed)} из ${mb(m.heapTotal)} МБ, `
-      + `вне кучи ${mb(m.external)} МБ; свободно в системе ${mb(os.freemem())} из ${mb(os.totalmem())} МБ`);
+    const head =
+      w.max > LONG_MS
+        ? `пауза ${late} мс, синхронный вызов объясняет только ${Math.round(w.max)} мс (${w.name})`
+        : `пауза ${late} мс, синхронного вызова не было`;
+    const calls = w.calls
+      ? `обёрнутых вызовов за паузу ${w.calls} на ${Math.round(w.ms)} мс, самый долгий ${Math.round(w.max)} мс (${w.name})`
+      : 'обёрнутых вызовов за паузу нет';
+    log(
+      `${head}; ${calls}; процессор процесса за паузу ${cpuMs} мс; память процесса: rss ${mb(m.rss)} МБ, куча ${mb(m.heapUsed)} из ${mb(m.heapTotal)} МБ, ` +
+        `вне кучи ${mb(m.external)} МБ; свободно в системе ${mb(os.freemem())} из ${mb(os.totalmem())} МБ`,
+    );
   } catch {}
 }
 
@@ -268,56 +291,75 @@ function pauseLine(late, w, cpuMs, log) {
  * Start the trap. A thread start error gives a journal line, and the program keeps working.
  * Since Migration 04 S7 the tick and the thread are the HangWatch service of MainRuntime (main/hang-watcher.ts), in the
  * app's scope: they live until runtime.dispose(), the last call of quit. Effect is loaded only here, after wrapSync().
- * @param {{ dataDir: string, log: (m: string) => void, env?: NodeJS.ProcessEnv, runtime: import('./runtime').MainRuntime }} o
  */
-function start({ dataDir, log, env = process.env, runtime }) {
+export function start({
+  dataDir,
+  log,
+  env = process.env,
+  runtime,
+}: {
+  dataDir: string;
+  log: (m: string) => void;
+  env?: NodeJS.ProcessEnv;
+  runtime: MainRuntime;
+}): void {
   testPauses(env.KERMACH_HANG_TEST, log);
-  if (env.KERMACH_HANG_WATCH === '0') { log('ловушка зависания выключена: KERMACH_HANG_WATCH=0'); return; }
+  if (env.KERMACH_HANG_WATCH === '0') {
+    log('ловушка зависания выключена: KERMACH_HANG_WATCH=0');
+    return;
+  }
   wrapSync(env);
   sync.log = log;
   for (const line of sync.queue.splice(0)) log(line);
   try {
-    const { Worker } = require('worker_threads');
+    const { Worker } = require('worker_threads') as typeof import('node:worker_threads');
     const sab = new SharedArrayBuffer(8);
     const beat = new Float64Array(sab);
     beat[0] = Date.now();
     takeWindow();
-    runtime.inAppScope(require('./hang-watcher').hangWatch({
-      beat,
-      log,
-      takeWindow,
-      cpuUsage: () => process.cpuUsage(),
-      pauseLine: (late, w, cpuMs) => pauseLine(late, w, cpuMs, log),
-      startThread: () => {
-        const w = new Worker(WORKER, {
-          eval: true,
-          workerData: { sab, dataDir, diagCpu: require('./paths').TARGETS.diagCpu, limitMs: LIMIT_MS, maxMs: MAX_PROFILE_MS, every: PROFILE_EVERY_MS, keep: DIAG_KEEP },
-        });
-        w.unref();
-        return w;
-      },
-    }));
+    runtime.inAppScope(
+      (require('./hang-watcher') as typeof import('./hang-watcher.ts')).hangWatch({
+        beat,
+        log,
+        takeWindow,
+        cpuUsage: () => process.cpuUsage(),
+        pauseLine: (late, w, cpuMs) => pauseLine(late, w, cpuMs, log),
+        startThread: () => {
+          const w = new Worker(WORKER, {
+            eval: true,
+            workerData: {
+              sab,
+              dataDir,
+              diagCpu: (require('./paths') as typeof import('./paths.js')).TARGETS.diagCpu,
+              limitMs: LIMIT_MS,
+              maxMs: MAX_PROFILE_MS,
+              every: PROFILE_EVERY_MS,
+              keep: DIAG_KEEP,
+            },
+          });
+          w.unref();
+          return w;
+        },
+      }),
+    );
   } catch (e) {
-    log(`ловушка зависания не запущена: ${/** @type {any} */ (e).message || e}`);
+    log(`ловушка зависания не запущена: ${(e as any).message || e}`);
   }
 }
 
 /** A synchronous pause that the probe must find at the top of the profile. A wait, not a loop: like the real synchronous fork and fs at startup,
- * and V8 does not inline the function into its caller (a hot loop was inlined, and listOnTimeout was at the top).
- * @param {number} ms @param {(m: string) => void} log */
-function hangTestPause(ms, log) {
+ * and V8 does not inline the function into its caller (a hot loop was inlined, and listOnTimeout was at the top). */
+function hangTestPause(ms: number, log: (m: string) => void): void {
   log(`проба: пауза главного потока ${ms} мс`);
   ATOMICS_WAIT(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
-/** For the probe only: KERMACH_HANG_TEST="15000:6000,130000:6000". @param {string | undefined} spec @param {(m: string) => void} log */
-function testPauses(spec, log) {
+/** For the probe only: KERMACH_HANG_TEST="15000:6000,130000:6000". */
+function testPauses(spec: string | undefined, log: (m: string) => void): void {
   if (!spec) return;
   for (const part of spec.split(',')) {
-    const [at, ms] = part.split(':').map(Number);
+    const [at, ms] = part.split(':').map(Number) as [number, number];
     if (!(at >= 0 && ms > 0)) continue;
     setTimeout(hangTestPause, at, ms, log);
   }
 }
-
-module.exports = { start, wrapSync, sync, TICK_MS, SHORT_MS, LIMIT_MS, LONG_MS, PROFILE_EVERY_MS, DIAG_KEEP };

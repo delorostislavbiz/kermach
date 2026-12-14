@@ -4,7 +4,8 @@
 // Used by main-layers.test.mts (the rule) and main-runtime.test.mts (what is made before ready imports no Electron).
 // A type-only import (`import type … from 'electron'`) loads nothing and is not counted.
 
-export type Why = 'entry' | 'window' | 'ipc' | 'adapter' | 'debt';
+// 'types': the module names Electron only in a type-only import and loads nothing of it (main-layers.test.mts checks).
+export type Why = 'entry' | 'window' | 'ipc' | 'adapter' | 'debt' | 'types';
 
 /** Path under main/, with forward slashes -> [kind, reason]. */
 export const ELECTRON_OK: Readonly<Record<string, readonly [Why, string]>> = {
@@ -28,6 +29,8 @@ export const ELECTRON_OK: Readonly<Record<string, readonly [Why, string]>> = {
   'dashboard-window.ts': ['window', 'the Dashboard window'],
   'project-window.ts': ['window', 'the project windows'],
   'projects-window.ts': ['window', 'the Projects window and its dialogs'],
+  'layout.ts': ['types', 'the WebContents type of the window it lays out'],
+  'win-icon.ts': ['types', 'the BrowserWindow type of the window whose icon it sets'],
 };
 
 /** The code of a TypeScript file without its comment lines and its type-only imports. */

@@ -36,12 +36,15 @@ const TARGETS = {
   icons: appPath('icons'),
   /** terminals.js: the credits tab is run by node from daemon/ */
   creditsTab: appPath('daemon', 'credits-tab.js'),
-  /** project-window.js, projects-window.js: the shared preload, built beside main */
-  preload: mainPath('preload.cjs'),
+  /**
+   * project-window.js, projects-window.js: the shared preload, built beside main. Its source is TypeScript
+   * (main/preload.ts, S6), so a test that loads a source file of main/ gets the build too.
+   */
+  preload: BUILT ? mainPath('preload.cjs') : appPath('dist', 'main', 'preload.cjs'),
   /** legacy-storage.js: the hidden file:// page of the localStorage move, copied beside main by the build */
   legacyStoragePage: mainPath('legacy-storage.html'),
-  /** hang-watch.js: the watch thread loads it by this path */
-  diagCpu: mainPath('diag-cpu.js'),
+  /** hang-watch.js: the watch thread loads it by this path (a test that loads the sources gets the source, main/diag-cpu.ts) */
+  diagCpu: mainPath(BUILT ? 'diag-cpu.js' : 'diag-cpu.ts'),
   /** ipc/adapter.ts: the payload check of the IPC adapter (build/contract-main.ts), loaded at its first use */
   contractCheck: appPath('dist', 'contract-main.cjs'),
 };
@@ -132,8 +135,8 @@ function staleBuild(root = APP_ROOT) {
       if (!/\.(c?js|html|ts)$/.test(e.name) || e.name.endsWith('.d.ts')) continue;
       let built = 0;
       try {
-        // A TypeScript module is built to its name with .js (build/pack-main.mjs).
-        built = fs.statSync(path.join(out, r.replace(/\.ts$/, '.js'))).mtimeMs;
+        // A TypeScript module is built to its name with .js, the preload to preload.cjs (build/pack-main.mjs).
+        built = fs.statSync(path.join(out, r === 'preload.ts' ? 'preload.cjs' : r.replace(/\.ts$/, '.js'))).mtimeMs;
       } catch {}
       if (built < fs.statSync(path.join(src, r)).mtimeMs) {
         return `dist/main is older than main/${r.split(path.sep).join('/')}: run "pnpm run build:daemon"`;

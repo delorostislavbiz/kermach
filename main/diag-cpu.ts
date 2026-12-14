@@ -1,42 +1,46 @@
 // kermach diag cpu (t1431): a CPU profile of the main process on a person's request, without restarting the program.
 // The inspector profiler is on only for the duration of the measurement and off afterwards; nothing runs without the command.
 // It writes <data folder>\diag\cpu-<time>.cpuprofile (open it in DevTools → Performance) and a .txt summary next to it.
+// The watch thread of hang-watch.js loads this file by its path (paths.js TARGETS.diagCpu) for `summary`.
 'use strict';
 
-const fs = require('fs');
-const path = require('path');
+import fs from 'node:fs';
+import path from 'node:path';
 
 // At most 50 s: the command channel drops the connection after 60 s of idleness (onConn in plugins/browser/cli.js).
-const MAX_SEC = 50;
+export const MAX_SEC = 50;
 const TOP = 25;
 let running = false;
 
 /** The time in the file name: 20261028-153012. */
 const stamp = () => new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
 
+interface Line {
+  ms: number;
+  name: string;
+  where: string;
+}
+
 /**
  * The summary: functions by their own time (excluding the functions they call), with file:line. Lines in the profile are zero-based.
- * @param {any} prof @param {number} sec
  */
-function summary(prof, sec) {
-  /** @type {Map<number, any>} */
-  const byId = new Map(prof.nodes.map((/** @type {any} */ n) => [n.id, n]));
-  /** @type {Map<string, { ms: number, name: string, where: string }>} */
-  const self = new Map();
+export function summary(prof: any, sec: number): string {
+  const byId = new Map<number, any>(prof.nodes.map((n: any) => [n.id, n]));
+  const self = new Map<string, Line>();
   // Total time includes the called functions: V8 inlines a hot function into its caller, and its own time goes to the caller.
-  /** @type {Map<string, { ms: number, name: string, where: string }>} */
-  const full = new Map();
-  /** @type {Map<number, number>} */
-  const parent = new Map();
+  const full = new Map<string, Line>();
+  const parent = new Map<number, number>();
   for (const n of prof.nodes) for (const c of n.children || []) parent.set(c, n.id);
-  /** @param {any} f */
-  const keyOf = (f) => {
+  const keyOf = (f: any) => {
     const where = f.url ? `${f.url.replace(/^file:\/\/\/?/, '')}:${f.lineNumber + 1}` : '';
     const name = f.functionName || (f.url ? '(анонимная)' : '(без имени)');
     return { key: `${name}|${where}`, name, where };
   };
-  /** @param {Map<string, any>} m @param {{ key: string, name: string, where: string }} k @param {number} ms */
-  const add = (m, k, ms) => { const s = m.get(k.key) || { ms: 0, name: k.name, where: k.where }; s.ms += ms; m.set(k.key, s); };
+  const add = (m: Map<string, Line>, k: { key: string; name: string; where: string }, ms: number) => {
+    const s = m.get(k.key) || { ms: 0, name: k.name, where: k.where };
+    s.ms += ms;
+    m.set(k.key, s);
+  };
   let total = 0;
   const samples = prof.samples || [];
   const deltas = prof.timeDeltas || [];
@@ -49,8 +53,8 @@ function summary(prof, sec) {
     add(self, keyOf(n.callFrame), ms);
     // Recursion: a function that is on the stack twice is counted once.
     const seen = new Set();
-    for (let id = n.id; id !== undefined; id = parent.get(id)) {
-      const k = keyOf(/** @type {any} */ (byId.get(id)).callFrame);
+    for (let id: number | undefined = n.id; id !== undefined; id = parent.get(id)) {
+      const k = keyOf(byId.get(id).callFrame);
       if (k.name === '(root)' || seen.has(k.key)) continue;
       seen.add(k.key);
       add(full, k, ms);
@@ -59,30 +63,40 @@ function summary(prof, sec) {
   const list = [...self.values()].sort((a, b) => b.ms - a.ms);
   const idle = list.filter((x) => x.name === '(idle)').reduce((a, x) => a + x.ms, 0);
   const busy = total - idle;
-  const pct = (/** @type {number} */ ms) => (total ? (ms / total * 100).toFixed(1) : '0.0');
-  const out = [`Профиль главного процесса Kermach за ${sec} с: записано ${(total / 1000).toFixed(1)} с, образцов ${samples.length}.`,
+  const pct = (ms: number) => (total ? ((ms / total) * 100).toFixed(1) : '0.0');
+  const out = [
+    `Профиль главного процесса Kermach за ${sec} с: записано ${(total / 1000).toFixed(1)} с, образцов ${samples.length}.`,
     `Занят ${pct(busy)} % времени, простой (idle) ${pct(idle)} %.`,
-    `Топ функций по своему времени (без простоя), % от всего замера:`];
-  const line = (/** @type {{ ms: number, name: string, where: string }} */ x) => `${pct(x.ms).padStart(5)} %  ${x.ms.toFixed(0).padStart(6)} мс  ${x.name}${x.where ? `  ${x.where}` : ''}`;
+    `Топ функций по своему времени (без простоя), % от всего замера:`,
+  ];
+  const line = (x: Line) =>
+    `${pct(x.ms).padStart(5)} %  ${x.ms.toFixed(0).padStart(6)} мс  ${x.name}${x.where ? `  ${x.where}` : ''}`;
   for (const x of list.filter((y) => y.name !== '(idle)').slice(0, TOP)) out.push(line(x));
   out.push('', 'Топ по полному времени (с вызванными функциями):');
-  for (const x of [...full.values()].filter((y) => y.name !== '(idle)').sort((a, b) => b.ms - a.ms).slice(0, TOP)) out.push(line(x));
+  for (const x of [...full.values()]
+    .filter((y) => y.name !== '(idle)')
+    .sort((a, b) => b.ms - a.ms)
+    .slice(0, TOP))
+    out.push(line(x));
   return out.join('\n');
 }
 
 /**
  * Take the main process profile for sec seconds.
- * @param {number} sec @param {string} dataDir the program's data folder
- * @returns {Promise<{ ok: true, profile: string, summary: string, text: string } | { ok: false, code: number, error: string }>}
+ * @param dataDir the program's data folder
  */
-async function cpuProfile(sec, dataDir) {
-  if (!Number.isInteger(sec) || sec < 1 || sec > MAX_SEC) return { ok: false, code: 1, error: `diag cpu: секунд от 1 до ${MAX_SEC}` };
+export async function cpuProfile(
+  sec: number,
+  dataDir: string,
+): Promise<{ ok: true; profile: string; summary: string; text: string } | { ok: false; code: number; error: string }> {
+  if (!Number.isInteger(sec) || sec < 1 || sec > MAX_SEC)
+    return { ok: false, code: 1, error: `diag cpu: секунд от 1 до ${MAX_SEC}` };
   if (running) return { ok: false, code: 3, error: 'diag cpu: замер уже идёт — дождитесь его конца' };
   running = true;
-  const inspector = require('inspector');
+  const inspector = require('inspector') as typeof import('node:inspector');
   const s = new inspector.Session();
-  /** @type {(m: string, p?: object) => Promise<any>} */
-  const post = (m, p) => new Promise((res, rej) => s.post(m, p || {}, (e, r) => (e ? rej(e) : res(r))));
+  const post = (m: string, p?: object): Promise<any> =>
+    new Promise((res, rej) => s.post(m, p || {}, (e: Error | null, r?: object) => (e ? rej(e) : res(r))));
   try {
     s.connect();
     await post('Profiler.enable');
@@ -98,15 +112,21 @@ async function cpuProfile(sec, dataDir) {
     fs.writeFileSync(`${base}.txt`, `${text}\n`);
     return { ok: true, profile: `${base}.cpuprofile`, summary: `${base}.txt`, text };
   } catch (e) {
-    return { ok: false, code: 4, error: `diag cpu: сбой профилировщика: ${/** @type {any} */ (e).message || e}` };
+    return { ok: false, code: 4, error: `diag cpu: сбой профилировщика: ${(e as any).message || e}` };
   } finally {
-    try { await post('Profiler.disable'); } catch { /* the session is already closed */ }
-    try { s.disconnect(); } catch { /* already disconnected */ }
+    try {
+      await post('Profiler.disable');
+    } catch {
+      /* the session is already closed */
+    }
+    try {
+      s.disconnect();
+    } catch {
+      /* already disconnected */
+    }
     running = false;
   }
 }
 
 /** Whether the profiler is on now, for the probe "nothing is on without the command". */
-const isRunning = () => running;
-
-module.exports = { cpuProfile, summary, isRunning, MAX_SEC };
+export const isRunning = (): boolean => running;

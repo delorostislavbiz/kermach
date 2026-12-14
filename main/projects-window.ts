@@ -8,7 +8,7 @@ import type { OpenDialogOptions } from 'electron';
 // The channels of the group projects (contract/ipc/projects.ts) go through main's IPC adapter (Migration 04 S6).
 // The events main pushes to a page go through the adapter's typed emit (contract/events.ts, Migration 04 S6).
 import { emit, part } from './ipc/adapter.ts';
-import * as sender from './sender.js';
+import * as sender from './sender.ts';
 import fs from 'fs';
 import * as alive from './dir-alive.js';
 import path from 'path';
@@ -19,7 +19,7 @@ import * as settings from './settings.ts';
 import * as i18n from './i18n.ts';
 import * as windowButtons from './window-buttons.ts';
 import * as catalog from './agents.js';
-import * as worktree from './worktree.js';
+import * as worktree from './worktree.ts';
 import * as newProject from './new-project.ts';
 // The daemon's reply timeout for list (t2022): if the daemon hangs, the window shows projects without tab counts and does not wait forever.
 import { ANSWER_MS } from '../daemon/client.js';

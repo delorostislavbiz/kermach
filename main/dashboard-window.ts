@@ -19,6 +19,7 @@ import * as alive from './dir-alive.js';
 import { kindOf, shownTitle } from './tab-look.js';
 import * as catalog from './agents.js';
 import * as collect from '../plugins/dashboard/collect.js';
+import { emit } from './ipc/adapter.ts';
 
 const DIR = TARGETS.dashboard;
 const PAGE = path.join(DIR, 'window.html');
@@ -151,7 +152,7 @@ async function push(my: number = gen) {
   if (s === sig || !win || win.isDestroyed()) return;
   sig = s;
   // The window's own preload gives it to the page's onChanged (docs/main-design.md §8.3: an event of the plugin behind plugin:event).
-  win.webContents.send('plugin:event', { id: 'dashboard', event: 'changed', payload: all });
+  emit(win.webContents, 'plugin:event', { id: 'dashboard', event: 'changed', payload: all });
 }
 
 /** A collection is running (t2038): on a slow disk it takes seconds, so we do not start a second at once; we remember and collect afterwards.
@@ -285,7 +286,7 @@ function register(c: Ctx) {
   else c.daemon.then(wire, () => {});
   // The window's language, theme and title buttons: pluginWin:look, pluginWin:dict, pluginWin:win (main\plugin-windows.js, docs/main-design.md §8.3),
   // checked by fromWindow under the old channel names, as the window's own channels were.
-  (require('./plugin-windows') as typeof import('./plugin-windows.js')).add('dashboard', {
+  (require('./plugin-windows') as typeof import('./plugin-windows.ts')).add('dashboard', {
     kind: 'pluginWindow',
     owns: (wc) => !!win && !win.isDestroyed() && wc === win.webContents,
     check: fromWindow,
@@ -355,7 +356,7 @@ function register(c: Ctx) {
   // The button of the Projects window (renderer\projects-page.js) and of the project window's header: a core part behind plugin:call
   // (docs/main-design.md §8.3); for dashboard:open the bridge checks that the call comes from a program page, by the old channel name.
   // The window's own three commands (own) are checked by fromWindow above.
-  (require('./plugin-bridge') as typeof import('./plugin-bridge.js')).registerCore('dashboard', {
+  (require('./plugin-bridge') as typeof import('./plugin-bridge.ts')).registerCore('dashboard', {
     cmds: ['dashboard:open', ...mine.keys()],
     own: [...mine.keys()],
     handle: (cmd, args, from) => {

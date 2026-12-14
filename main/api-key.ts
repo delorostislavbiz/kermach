@@ -352,7 +352,7 @@ function register(c: { dataDir: string; log: (m: string) => void }) {
   init(c.dataDir, c.log);
   // The apikey channels (group settings, contract/ipc/settings.ts) go through main's IPC adapter (Migration 04 S6).
   const serveSettings = (require('./ipc/adapter') as typeof import('./ipc/adapter.ts')).part('settings');
-  const sender = require('./sender') as typeof import('./sender.js');
+  const sender = require('./sender') as typeof import('./sender.ts');
   serveSettings('apikey:get', (e) => (sender.allowed(e, 'apikey:get') ? info() : sender.refused()));
   serveSettings('apikey:save', (e, patch) => (sender.allowed(e, 'apikey:save') ? save(patch) : sender.refused()));
   serveSettings('apikey:check', (e) =>

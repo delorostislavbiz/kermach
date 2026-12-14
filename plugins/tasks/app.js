@@ -34,11 +34,11 @@ let ctx = null;
 let win = null;
 /**
  * An event to the window, as plugin:event { id: 'tasks', event, payload } (docs/main-design.md §8.3); its own preload gives it to the page's
- * onChanged and onPick. "changed" has no payload, as the old tasks:changed had no argument. @param {'changed' | 'pick'} event @param {unknown[]} [payload]
+ * onChanged and onPick, through the adapter's emit (main/ipc/adapter.ts). "changed" has no payload: undefined, so the page's callback gets no value, as the old tasks:changed had no argument. @param {'changed' | 'pick'} event @param {unknown[]} [payload]
  */
 function tell(event, payload) {
   if (!win || win.isDestroyed()) return;
-  win.webContents.send('plugin:event', payload === undefined ? { id: 'tasks', event } : { id: 'tasks', event, payload });
+  require('../../dist/main/ipc/adapter').emit(win.webContents, 'plugin:event', { id: 'tasks', event, payload });
 }
 /** The project the window was last opened with (the folder). */
 let pick = '';
