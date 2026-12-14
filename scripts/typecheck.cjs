@@ -1,5 +1,5 @@
 // Typecheck (plan 1.4; the ratchet of plan-migration-04 S0). A strict project must have 0 errors. A baseline project
-// (main/, bin/ until Migration 04 converts them) may not have more errors than its ceiling in scripts/typecheck-baseline.json:
+// (main/ until Migration 04 converts it) may not have more errors than its ceiling in scripts/typecheck-baseline.json:
 // more fails; fewer is green and asks for the ceiling to be lowered (`--update` writes the new counts). A project whose
 // ceiling reaches 0 is moved to strict by hand, so a folder at 0 stays at 0.
 // tsc follows require() into other folders and reports their errors too, so results are counted by path:
@@ -16,12 +16,19 @@ const BASELINE = path.join(__dirname, 'typecheck-baseline.json');
 const ceilings = JSON.parse(fs.readFileSync(BASELINE, 'utf8'));
 const PROJECTS = [
   { dir: 'daemon', strict: true },
+  // The TypeScript of the shared helpers and the scripts other programs run (Migration 04 S9).
+  { dir: 'daemon/src', strict: true },
   { dir: 'daemon/next', strict: true },
   { dir: 'test/domain', strict: true },
+  // Main's TypeScript modules (Migration 04 S7): strict from the first file, with the Effect rules of daemon/next. The
+  // baseline project of main/ below follows the require of a .js into them as well; an error there counts in both.
+  { dir: 'main', name: 'main (ts)', config: 'tsconfig.ts.json', strict: true, only: /\.ts\(/ },
+  { dir: 'test/main-domain', strict: true },
   // The contract of the main-owned channels (Migration 04 S6, docs/main-design.md §1.7).
   { dir: 'contract', strict: true },
   { dir: 'main', strict: false },
-  { dir: 'bin', strict: false },
+  // The CLI, bin/src/kermach.ts (Migration 04 S9): at 0, so strict.
+  { dir: 'bin', strict: true },
 ];
 const all = process.argv.includes('--all');
 const update = process.argv.includes('--update');
@@ -37,21 +44,27 @@ const counts = {};
   }
 }
 for (const p of PROJECTS) {
-  const r = spawnSync(process.execPath, [tsc, '-p', path.join(p.dir, 'tsconfig.json'), '--pretty', 'false'], {
-    cwd: root,
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
-  });
+  const r = spawnSync(
+    process.execPath,
+    [tsc, '-p', path.join(p.dir, p.config || 'tsconfig.json'), '--pretty', 'false'],
+    {
+      cwd: root,
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+    },
+  );
   const lines = (r.stdout || '').split(/\r?\n/).filter((l) => /error TS\d+/.test(l));
-  const own = lines.filter((l) => l.replace(/\\/g, '/').startsWith(`${p.dir}/`));
+  const own = lines.filter((l) => l.replace(/\\/g, '/').startsWith(`${p.dir}/`) && (!p.only || p.only.test(l)));
   if (r.error || (r.status !== 0 && !lines.length)) {
-    console.error(`${p.dir}: tsc did not run: ${r.error || (r.stderr || r.stdout || '').trim().slice(0, 300)}`);
+    console.error(
+      `${p.name || p.dir}: tsc did not run: ${r.error || (r.stderr || r.stdout || '').trim().slice(0, 300)}`,
+    );
     failed = true;
     continue;
   }
   const pulled = `${lines.length - own.length} in files pulled in from other folders`;
   if (p.strict) {
-    console.log(`${p.dir}: ${own.length} error(s); ${pulled}`);
+    console.log(`${p.name || p.dir}: ${own.length} error(s); ${pulled}`);
     if (own.length) {
       failed = true;
       for (const l of own) console.error(`  ${l}`);

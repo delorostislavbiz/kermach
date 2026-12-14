@@ -15,6 +15,18 @@ try {
   }
 } catch {}
 
+/** The subscriptions of plugin.on: { id, event, cb }. The channel plugin:event has one listener, pluginEvent, set at the first subscription. */
+const pluginSubs = new Set();
+let pluginListening = false;
+const pluginEvent = (_e, m) => {
+  if (!m) return;
+  // A copy: a callback may unsubscribe itself or subscribe another one.
+  for (const s of [...pluginSubs]) {
+    if (s.id !== m.id || s.event !== m.event) continue;
+    try { s.cb(m.payload); } catch (err) { console.error(err); }
+  }
+};
+
 const bridge = {
   // The buttons of the custom title bar.
   win: {
@@ -127,10 +139,13 @@ const bridge = {
   // call is the answer of the plugin's handle(cmd, ...args) or { error }; on is an event ctx.send(event, payload), and it returns the unsubscribe function.
   plugin: {
     call: (id, cmd, ...args) => ipcRenderer.invoke('plugin:call', id, cmd, args),
+    // One listener on the channel for all subscriptions: the core parts (markdown's open documents, history, automations) and the plugins
+    // together pass Node's 10 listeners of one channel, and that printed MaxListenersExceededWarning into the window console (t1315-moved).
     on: (id, event, cb) => {
-      const f = (_e, m) => { if (m && m.id === id && m.event === event) cb(m.payload); };
-      ipcRenderer.on('plugin:event', f);
-      return () => ipcRenderer.removeListener('plugin:event', f);
+      const sub = { id, event, cb };
+      pluginSubs.add(sub);
+      if (!pluginListening) { pluginListening = true; ipcRenderer.on('plugin:event', pluginEvent); }
+      return () => { pluginSubs.delete(sub); };
     },
   },
   // The Automations plugin (plugins\automations\app.js, t252) is a core part: plugin.call('automations', 'auto:summary', project) and

@@ -640,7 +640,8 @@ async function callerTab(pid, tabs) {
   const of = new Map(tabs.filter((t) => t && t.pid && t.alive !== false).map((t) => [t.pid, t.sid]));
   let p = by.get(Number(pid));
   if (!p) return { sid: '', rows, trail: `процесса ${pid} нет в таблице` };
-  if (!/[\\/]kermach\.js(["\s]|$)/i.test(p.cmd)) return { sid: '', rows, trail: `${p.pid} ${p.name}: не kermach.js` };
+  // dist\bin\kermach.cjs since Migration 04 S9 (bin\lib\kermach.js before it; the wrappers in bin\ start the script).
+  if (!/[\\/]kermach\.c?js(["\s]|$)/i.test(p.cmd)) return { sid: '', rows, trail: `${p.pid} ${p.name}: не kermach.js` };
   const trail = [];
   /** @type {{ byWin: Map<number, { cyg: number, ppid: number }>, byCyg: Map<number, number> } | null | undefined} */
   let ms;

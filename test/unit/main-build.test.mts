@@ -28,7 +28,31 @@ const listFiles = (dir: string): string[] =>
     .filter((e) => e.isFile())
     .map((e) => path.relative(dir, path.join(e.parentPath, e.name)).split(path.sep).join('/'))
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-const sources = (): string[] => listFiles(SRC).filter((f) => /\.c?js$/.test(f));
+/** The code files of main/: JavaScript and, from Migration 04 S7, TypeScript (not .d.ts). */
+const sources = (): string[] => listFiles(SRC).filter((f) => /\.(c?js|ts)$/.test(f) && !f.endsWith('.d.ts'));
+/** The name of a source file's build: a TypeScript module is built to its name with .js. */
+const builtName = (f: string): string => f.replace(/\.ts$/, '.js');
+/** The helper file of rolldown that the build of a TypeScript module requires (the interop of a default import). */
+const RUNTIME = '_virtual/_rolldown/runtime.js';
+/** The one file of Effect for main (build/effect-main.ts) and the names it gives. */
+const EFFECT = path.join(ROOT, 'dist', 'effect-main.cjs');
+const EFFECT_NAMES = [
+  ...fs.readFileSync(path.join(ROOT, 'build', 'effect-main.ts'), 'utf8').matchAll(/^export \* as (\w+) from/gm),
+].map((m) => m[1]);
+const IMPORT = /^\s*(?:import|export)\s+(?:type\s+)?(?:[^'";]*?\s+from\s+)?['"]([^'"]+)['"]/gm;
+/** The imports of a TypeScript source, in order, each resolved as the build must resolve it. */
+const tsTargets = (file: string): string[] =>
+  [...fs.readFileSync(file, 'utf8').matchAll(IMPORT)]
+    .filter((m) => !/^\s*(import|export)\s+type\s/.test(m[0]))
+    .map((m) => {
+      const id = m[1];
+      if (/^effect(\/|$)/.test(id)) return path.relative(ROOT, EFFECT).split(path.sep).join('/');
+      if (!id.startsWith('.')) return id;
+      return path
+        .relative(ROOT, path.resolve(path.dirname(file), id))
+        .split(path.sep)
+        .join('/');
+    });
 /** The code lines of a file, without the comment lines (a require named in a comment is not a require). */
 const code = (file: string): string =>
   fs
@@ -43,12 +67,26 @@ const targets = (file: string): string[] =>
     if (!id.startsWith('.')) return id;
     try {
       let r = require.resolve(id, { paths: [path.dirname(file)] });
-      if (r.startsWith(OUT + path.sep)) r = path.join(SRC, path.relative(OUT, r));
+      if (r.startsWith(OUT + path.sep)) {
+        r = path.join(SRC, path.relative(OUT, r));
+        // The build of a TypeScript module is named by its source.
+        if (!fs.existsSync(r) && fs.existsSync(r.replace(/\.js$/, '.ts'))) r = r.replace(/\.js$/, '.ts');
+      }
       return path.relative(ROOT, r).split(path.sep).join('/');
     } catch {
+      // A source .js that requires a TypeScript sibling without an extension (`require('./x')` of main/x.ts).
+      const ts = path.resolve(path.dirname(file), `${id}.ts`);
+      if (file.startsWith(SRC + path.sep) && fs.existsSync(ts))
+        return path.relative(ROOT, ts).split(path.sep).join('/');
       return `UNRESOLVED ${id}`;
     }
   });
+/** What a source file loads, in order: its requires, or for a TypeScript module its imports. */
+const sourceTargets = (f: string): string[] =>
+  f.endsWith('.ts') ? tsTargets(path.join(SRC, f)) : targets(path.join(SRC, f));
+/** What the build of a source file loads, in order, without the helper file of rolldown (named as a twin, main/…). */
+const builtTargets = (f: string): string[] =>
+  targets(path.join(OUT, builtName(f))).filter((t) => t !== `main/${RUNTIME}`);
 
 describe("main's build in dist/main/", { timeout: 120000 }, () => {
   const staged = fs.mkdtempSync(path.join(os.tmpdir(), 'kermach-main-build-'));
@@ -60,25 +98,60 @@ describe("main's build in dist/main/", { timeout: 120000 }, () => {
 
   it('has one file per source file, with the same name and extension, and a map beside each', () => {
     const built = listFiles(OUT);
-    for (const f of sources()) {
+    const names = sources().map(builtName);
+    // Two sources may not build to one name (main/x.js beside main/x.ts).
+    expect(new Set(names).size).toBe(names.length);
+    for (const f of names) {
       expect(built).toContain(f);
       expect(built).toContain(`${f}.map`);
     }
-    const extra = built.filter((f) => !f.endsWith('.map') && !sources().includes(f));
-    // Not code: copied beside it by build/pack-main.mjs.
-    expect(extra).toEqual(['THIRD-PARTY-orca.txt', 'legacy-storage.html']);
+    const extra = built.filter((f) => !f.endsWith('.map') && !names.includes(f));
+    // Not code: copied beside it by build/pack-main.mjs. And rolldown's helper file, when a build requires it (the
+    // default import of a CommonJS file by a TypeScript module).
+    const helper = names.some((f) => code(path.join(OUT, f)).includes(RUNTIME));
+    expect(extra).toEqual([...(helper ? [RUNTIME] : []), 'THIRD-PARTY-orca.txt', 'legacy-storage.html'].sort());
   });
 
   it('requires the same files as the sources, in the same order', () => {
-    const differ = sources().filter(
-      (f) => JSON.stringify(targets(path.join(SRC, f))) !== JSON.stringify(targets(path.join(OUT, f))),
-    );
+    const differ = sources()
+      .filter((f) => JSON.stringify(sourceTargets(f)) !== JSON.stringify(builtTargets(f)))
+      .map((f) => `${f}: ${JSON.stringify(sourceTargets(f))} -> ${JSON.stringify(builtTargets(f))}`);
     expect(differ).toEqual([]);
+  });
+
+  it("imports from 'effect' only the modules of dist/effect-main.cjs, and that file is the only Effect of the build", () => {
+    const bad: string[] = [];
+    for (const f of sources().filter((s) => s.endsWith('.ts'))) {
+      for (const m of fs.readFileSync(path.join(SRC, f), 'utf8').matchAll(IMPORT)) {
+        if (!/^effect(\/|$)/.test(m[1])) continue;
+        // A subpath would get the whole file in place of one module.
+        if (m[1] !== 'effect') bad.push(`${f}: ${m[1]}`);
+        const names = /\{([^}]*)\}/.exec(m[0])?.[1] ?? '';
+        for (const n of names.split(',').map((s) =>
+          s
+            .replace(/^\s*type\s+/, '')
+            .split(/\s+as\s+/)[0]
+            .trim(),
+        )) {
+          if (n && !EFFECT_NAMES.includes(n)) bad.push(`${f}: ${n} is not in build/effect-main.ts`);
+        }
+        if (/^\s*import\s+\*/.test(m[0])) bad.push(`${f}: import * from 'effect'`);
+      }
+    }
+    expect(bad).toEqual([]);
+    for (const f of sources().filter((s) => s.endsWith('.ts'))) {
+      expect(code(path.join(OUT, builtName(f)))).not.toMatch(/require\(["']effect/);
+    }
+    if (sources().some((f) => f.endsWith('.ts'))) expect(fs.existsSync(EFFECT)).toBe(true);
+    // The names of the file are the names build/effect-main.ts lists, each a module of Effect.
+    const effect = require(EFFECT);
+    expect(Object.keys(effect).sort()).toEqual([...EFFECT_NAMES].sort());
+    expect(typeof effect.Effect.runSync).toBe('function');
   });
 
   it('resolves every relative require, and none reaches main/', () => {
     const bad: string[] = [];
-    for (const f of sources()) {
+    for (const f of sources().map(builtName)) {
       for (const m of code(path.join(OUT, f)).matchAll(REQ)) {
         if (!m[1].startsWith('.')) continue;
         try {

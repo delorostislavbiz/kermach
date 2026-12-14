@@ -1,5 +1,5 @@
 {
   "extends": "../tsconfig.base.json",
-  "compilerOptions": { "allowJs": true, "checkJs": true },
-  "include": ["*.js"]
+  "compilerOptions": { "allowJs": true, "checkJs": true, "allowImportingTsExtensions": true },
+  "include": ["protocol.js", "client.js", "*.d.ts", "../node_modules/electron/electron.d.ts"]
 }

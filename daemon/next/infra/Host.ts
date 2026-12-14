@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Context } from 'effect';
-import platform from '../../platform.js';
+import * as platform from '../../src/platform.ts';
 import { CWD_WAIT_MS } from '../core/create-refusal.ts';
 import { attempt, orElse } from './safe.ts';
 

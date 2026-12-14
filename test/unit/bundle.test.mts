@@ -9,9 +9,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
+import { CLI_OUT, DAEMON_OUT } from '../../build/pack-scripts.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..', '..');
 const MAIN_OUT = path.join(ROOT, 'dist', 'main');
+// The bundles of Migration 04 S9 (build/pack-scripts.mjs): the CLI, the helpers and the scripts in daemon/.
+const SCRIPT_OUT = [CLI_OUT, ...DAEMON_OUT].map((f) => path.join(ROOT, f));
 // Keys that only a package.json of a repository has.
 const MARKS = ['"packageManager"', '"devDependencies"'];
 
@@ -36,12 +39,17 @@ describe('the bundles in dist/', { timeout: 120000 }, () => {
       windowsHide: true,
     });
     if (r.status !== 0) throw new Error(`vp pack failed: ${String(r.stderr || r.stdout).slice(-400)}`);
-    files = [...codeFiles(out), ...(fs.existsSync(MAIN_OUT) ? codeFiles(MAIN_OUT) : [])];
+    files = [
+      ...codeFiles(out),
+      ...(fs.existsSync(MAIN_OUT) ? codeFiles(MAIN_OUT) : []),
+      ...SCRIPT_OUT.filter((f) => fs.existsSync(f)),
+    ];
   });
 
   it('are built', () => {
     expect(files.map((f) => path.basename(f))).toContain('daemon-next.cjs');
     expect(files).toContain(path.join(MAIN_OUT, 'main.js'));
+    for (const f of SCRIPT_OUT) expect(files).toContain(f);
   });
 
   it('carry no package.json of the repository', () => {
