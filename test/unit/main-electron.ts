@@ -18,6 +18,14 @@ export const ELECTRON_OK: Readonly<Record<string, readonly [Why, string]>> = {
     'converted in place (S8): the zoom of windows, settings:changed to every window, the system look, the folder picker',
   ],
   'projects.ts': ['debt', "converted in place (S8): Orca's project picture shrunk by nativeImage (a lazy require)"],
+  'notify.ts': [
+    'debt',
+    "converted in place (S8): Windows notifications (Notification, app's name and paths); the rules stay beside them",
+  ],
+  'tray.ts': ['window', 'the tray icon and its menu; the holder process loads Electron only after its branch'],
+  'dashboard-window.ts': ['window', 'the Dashboard window'],
+  'project-window.ts': ['window', 'the project windows'],
+  'projects-window.ts': ['window', 'the Projects window and its dialogs'],
 };
 
 /** The code of a TypeScript file without its comment lines and its type-only imports. */
