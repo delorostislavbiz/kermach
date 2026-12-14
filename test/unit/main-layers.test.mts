@@ -53,18 +53,42 @@ const NOT_CONVERTED = new Set([
   'projects.js',
   'settings.js',
   'sound.js',
-  'stop-all.js',
   'tab-look.js',
   'tasks-badge.js',
   'terminals.js',
   'tray.js',
-  'update.js',
   'window-buttons.js',
   'window-state.js',
 ]);
 
 /** The modules converted by S8 part C (services and the plugin host): none of them imports `electron`. */
-const CONVERTED_C = ['claude-limits.ts', 'plugin-windows.ts'];
+const CONVERTED_C = [
+  'claude-limits.ts',
+  'codex-limits.ts',
+  'diag-cpu.ts',
+  'exec-worker.ts',
+  'hang-watch.ts',
+  'plugin-bridge.ts',
+  'plugin-windows.ts',
+  'plugins.ts',
+  'sender.ts',
+  'stop-all.ts',
+  'telegram.ts',
+  'update.ts',
+  'worktree.ts',
+  'agent-limits/amp.ts',
+  'agent-limits/antigravity.ts',
+  'agent-limits/command-code.ts',
+  'agent-limits/copilot.ts',
+  'agent-limits/cursor.ts',
+  'agent-limits/droid.ts',
+  'agent-limits/gemini.ts',
+  'agent-limits/grok.ts',
+  'agent-limits/index.ts',
+  'agent-limits/kimi.ts',
+  'agent-limits/opencode.ts',
+  'agent-limits/zcode.ts',
+];
 
 describe('main imports electron only at its edges', () => {
   it('there are files to look at', () => {
