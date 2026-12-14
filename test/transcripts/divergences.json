@@ -2729,5 +2729,113 @@
         "[<pid>] вызов term:warm: данные не по договору (аргумент: Expected object) — обработан как пришёл"
       ]
     }
+  },
+  {
+    "id": "D-017",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "bridge-projects",
+    "add": {
+      "k": "log",
+      "file": "main.log",
+      "lines": [
+        "[<pid>] вызов apikey:save: данные не по договору ([0]: Expected object) — обработан как пришёл",
+        "[<pid>] вызов settings:dir: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов settings:pickDir: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов settings:set: данные не по договору ([0]: Expected object) — обработан как пришёл",
+        "[<pid>] вызов tabIcons:add: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов tabIcons:remove: данные не по договору ([0]: Expected string) — обработан как пришёл"
+      ]
+    }
+  },
+  {
+    "id": "D-017",
+    "session": "crooked-ipc",
+    "launch": 0,
+    "step": "raw-projects",
+    "add": {
+      "k": "log",
+      "file": "main.log",
+      "lines": [
+        "[<pid>] вызов apikey:save: данные не по договору ([0]: Expected object) — обработан как пришёл",
+        "[<pid>] вызов apikey:save: данные не по договору ([0]: Missing key) — обработан как пришёл",
+        "[<pid>] вызов settings:dir: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов settings:dir: данные не по договору ([0]: Missing key) — обработан как пришёл",
+        "[<pid>] вызов settings:pickDir: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов settings:pickDir: данные не по договору ([0]: Missing key) — обработан как пришёл",
+        "[<pid>] вызов settings:set: данные не по договору ([0]: Expected object) — обработан как пришёл",
+        "[<pid>] вызов settings:set: данные не по договору ([0]: Missing key) — обработан как пришёл",
+        "[<pid>] вызов tabIcons:add: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов tabIcons:add: данные не по договору ([0]: Missing key) — обработан как пришёл",
+        "[<pid>] вызов tabIcons:remove: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов tabIcons:remove: данные не по договору ([0]: Missing key) — обработан как пришёл"
+      ]
+    }
+  },
+  {
+    "id": "D-017",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "open",
+    "add": {
+      "k": "log",
+      "file": "main.log",
+      "lines": [
+        "[<pid>] вызов apikey:save: данные не по договору ([0]: Expected object) — обработан как пришёл",
+        "[<pid>] вызов apikey:save: данные не по договору ([0]: Missing key) — обработан как пришёл",
+        "[<pid>] вызов settings:dir: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов settings:dir: данные не по договору ([0]: Missing key) — обработан как пришёл",
+        "[<pid>] вызов settings:pickDir: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов settings:pickDir: данные не по договору ([0]: Missing key) — обработан как пришёл",
+        "[<pid>] вызов settings:set: данные не по договору ([0]: Expected object) — обработан как пришёл",
+        "[<pid>] вызов settings:set: данные не по договору ([0]: Missing key) — обработан как пришёл",
+        "[<pid>] вызов tabIcons:add: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов tabIcons:add: данные не по договору ([0]: Missing key) — обработан как пришёл",
+        "[<pid>] вызов tabIcons:remove: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов tabIcons:remove: данные не по договору ([0]: Missing key) — обработан как пришёл"
+      ]
+    }
+  },
+  {
+    "id": "D-017",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "bridge-project",
+    "add": {
+      "k": "log",
+      "file": "main.log",
+      "lines": [
+        "[<pid>] вызов apikey:save: данные не по договору ([0]: Expected object) — обработан как пришёл",
+        "[<pid>] вызов settings:dir: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов settings:pickDir: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов settings:set: данные не по договору ([0]: Expected object) — обработан как пришёл",
+        "[<pid>] вызов tabIcons:add: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов tabIcons:remove: данные не по договору ([0]: Expected string) — обработан как пришёл"
+      ]
+    }
+  },
+  {
+    "id": "D-017",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "raw-project",
+    "add": {
+      "k": "log",
+      "file": "main.log",
+      "lines": [
+        "[<pid>] вызов apikey:save: данные не по договору ([0]: Expected object) — обработан как пришёл",
+        "[<pid>] вызов apikey:save: данные не по договору ([0]: Missing key) — обработан как пришёл",
+        "[<pid>] вызов settings:dir: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов settings:dir: данные не по договору ([0]: Missing key) — обработан как пришёл",
+        "[<pid>] вызов settings:pickDir: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов settings:pickDir: данные не по договору ([0]: Missing key) — обработан как пришёл",
+        "[<pid>] вызов settings:set: данные не по договору ([0]: Expected object) — обработан как пришёл",
+        "[<pid>] вызов settings:set: данные не по договору ([0]: Missing key) — обработан как пришёл",
+        "[<pid>] вызов tabIcons:add: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов tabIcons:add: данные не по договору ([0]: Missing key) — обработан как пришёл",
+        "[<pid>] вызов tabIcons:remove: данные не по договору ([0]: Expected string) — обработан как пришёл",
+        "[<pid>] вызов tabIcons:remove: данные не по договору ([0]: Missing key) — обработан как пришёл"
+      ]
+    }
   }
 ]

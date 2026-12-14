@@ -3,7 +3,7 @@
 // They live in settings.json of the data folder. If the file is missing or corrupted, the defaults are used, one line goes to main.log, and the program works.
 // Every change is written to disk at once, sent to all windows (settings:changed) and applied to the windows' zoom.
 // The page zoom is the window's setZoomFactor; the page divides the terminal font by the zoom, so the visible letter size does not change.
-const { ipcMain, webContents, app, nativeTheme, systemPreferences, BrowserWindow } = require('electron');
+const { webContents, app, nativeTheme, systemPreferences, BrowserWindow } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const sender = require('./sender');
@@ -557,6 +557,9 @@ let registered = false;
 function register(c) {
   if (registered) return;
   registered = true;
+  // The channels of the group settings (contract/ipc/settings.ts) go through main's IPC adapter (Migration 04 S6). Required
+  // here: the unit tests load settings.js from its source, where the adapter is TypeScript.
+  const serveSettings = require('./ipc/adapter').part('settings');
   log = c.log;
   load(c.dataDir);
   // The language by the system (t1303) is set before the first window: this whenReady is registered before main.js's handlers.
@@ -578,19 +581,19 @@ function register(c) {
     w.on('dom-ready', () => { if (w.getType() === 'window') w.setZoomFactor(cur.uiZoom / 100); });
   });
   // The window asks for the settings at opening: the zoom is set before the answer, so that the page computes the terminal font from the zoom already in effect.
-  ipcMain.handle('settings:get', (e) => {
+  serveSettings('settings:get', (e) => {
     if (!sender.allowed(e, 'settings:get')) return sender.refused();
     if (e.sender.getType() === 'window') e.sender.setZoomFactor(cur.uiZoom / 100);
     return plain(get());
   });
   // telegramOp (t1496) is an action of the Telegram section: the token goes to telegram.js and is encrypted, and it does not reach set() or settings.json.
-  ipcMain.handle('settings:set', (e, patch) => {
+  serveSettings('settings:set', (e, patch) => {
     if (!sender.allowed(e, 'settings:set')) return sender.refused();
     if (patch && typeof patch === 'object' && patch.telegramOp) return require('./telegram').op(patch.telegramOp);
     return plain(set(patch));
   });
   // The "New projects folder" and "Inbox folder" fields (t1286): the system folder picker, with a cancel giving ''.
-  ipcMain.handle('settings:pickDir', async (e, key) => {
+  serveSettings('settings:pickDir', async (e, key) => {
     if (!sender.allowed(e, 'settings:pickDir')) return sender.refused();
     const { dialog } = require('electron');
     const i18n = require('./i18n');
@@ -601,7 +604,7 @@ function register(c) {
     return r.canceled || !r.filePaths[0] ? '' : r.filePaths[0];
   });
   // Write a folder (t1286): empty means the default; a relative path, a missing folder or a file gives { error }, and settings.json does not change.
-  ipcMain.handle('settings:dir', async (e, key, value) => {
+  serveSettings('settings:dir', async (e, key, value) => {
     if (!sender.allowed(e, 'settings:dir')) return sender.refused();
     const r = await setDir(key, value);
     return r && typeof r === 'object' && 'pluginSettings' in r ? plain(/** @type {Settings} */ (r)) : r;
@@ -613,12 +616,13 @@ function register(c) {
   if (process.platform === 'darwin') { try { systemPreferences.on('accent-color-changed', sysChanged); } catch {} }
   // The theme before the first drawing (t257): preload asks synchronously, and renderer\theme.js sets the colours in <head>, so there is no dark flash.
   // The version number for Settings (t1264): version from src\package.json, read directly, since app.getVersion() in probes gives the Electron number.
-  ipcMain.on('settings:version', (e) => { e.returnValue = sender.allowed(e, 'settings:version') ? require('../package.json').version : null; });
-  ipcMain.on('settings:look', (e) => { e.returnValue = sender.allowed(e, 'settings:look') ? look() : null; });
+  // A sync read answers by its value; the adapter checks the sender first and answers null (or []) to a refused one.
+  serveSettings('settings:version', () => require('../package.json').version);
+  serveSettings('settings:look', () => look());
   // The schemes for the Theme list (t723): synchronous, and Settings builds the list at opening.
-  ipcMain.on('settings:schemes', (e) => { e.returnValue = sender.allowed(e, 'settings:schemes') ? schemes() : []; });
+  serveSettings('settings:schemes', () => schemes());
   // The language dictionary for the window (t258): synchronous, and the window asks in <head> before drawing. If there is no language, null, and the disk is not touched.
-  ipcMain.on('settings:dict', (e) => { e.returnValue = sender.allowed(e, 'settings:dict') ? require('./i18n').dict() : null; });
+  serveSettings('settings:dict', () => require('./i18n').dict());
 }
 
 /** The program language without a copy of all the settings (t2055, d996): i18n calls it on every string translation. */
