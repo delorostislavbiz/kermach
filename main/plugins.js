@@ -2,6 +2,7 @@
 // The project window's plugins. A plugin is a folder with plugin.json and the window code:
 //   { "name": "Sample", "window": "window.js" }   - window defaults to window.js.
 // "enabled": false means the plugin is off by default (t220): it is turned on by a switch in Settings; if there is no entry in the settings, this flag is used.
+// "apiVersion": 1 is the plugin interface it is written for (docs/plugins-api.md, contract/plugin.ts); missing means 1. Any other value: the plugin is skipped with a journal line.
 // "lang": { "uk": { "file": "uk.json", "name": "Ukrainian" } } is the plugin's languages (t184, main\i18n.js): the settings window builds the "Program language" list from them.
 // Where to look: plugins\ next to the program code (resources\app\plugins) and %APPDATA%\Kermach\plugins.
 // A user plugin (%APPDATA%\Kermach\plugins, t855) is off until the person turns it on in Settings; "enabled" in its plugin.json is not read.
@@ -90,6 +91,9 @@ function full(dirs, log) {
       try {
         const j = JSON.parse(fs.readFileSync(conf, 'utf8'));
         if (!j || typeof j.name !== 'string' || !j.name.trim()) throw new Error('нет поля name');
+        // The plugin interface the plugin is written for (docs/main-design.md §8.5, D-026): missing or the number 1 is v1, today's interface.
+        // Anything else ("1" as a string, null, 2) is a plugin for an interface this app does not have: skipped with its line, like the other faults of plugin.json.
+        if (j.apiVersion !== undefined && j.apiVersion !== 1) throw new Error(`apiVersion ${String(JSON.stringify(j.apiVersion)).slice(0, 40)} не поддерживается (нужна 1)`);
         const rel = j.window === undefined ? 'window.js' : j.window;
         if (typeof rel !== 'string') throw new Error('поле window — не строка');
         const file = inside(dir, rel, 'код окна');

@@ -1,5 +1,6 @@
 {
   "name": "Темы",
   "window": "window.js",
-  "enabled": false
+  "enabled": false,
+  "apiVersion": 1
 }

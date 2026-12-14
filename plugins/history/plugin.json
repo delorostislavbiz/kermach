@@ -1,5 +1,6 @@
 {
   "name": "История",
   "window": "window.js",
-  "main": "main.js"
+  "main": "main.js",
+  "apiVersion": 1
 }
