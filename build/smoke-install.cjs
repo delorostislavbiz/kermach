@@ -186,7 +186,6 @@ try {
     'resources/app/dist/bin/kermach.cjs',
     // Main is its build (Migration 04 S4): package.json `main` is dist/main/main.js.
     'resources/app/dist/main/main.js',
-    'resources/app/dist/main/main.js.map',
     // The Effect of main's TypeScript modules (build/effect-main.ts, Migration 04 S7).
     'resources/app/dist/effect-main.cjs',
     // The payload check of main's IPC adapter (build/contract-main.ts, Migration 04 S6).
@@ -197,6 +196,8 @@ try {
     check(`installed: ${f}`, fs.existsSync(path.join(INST, f)));
   const freshFiles = fs.readdirSync(INST).sort().join(', ');
   check('default Electron app is not shipped', !fs.existsSync(path.join(INST, 'resources', 'default_app.asar')));
+  // The production build ships main without source maps (docs/main-design.md §3.7): the release keeps them beside it.
+  check('main ships no source map', !fs.existsSync(path.join(INST, 'resources/app/dist/main/main.js.map')));
   // The sources of main/ are not shipped: only their build. And every fixed path main uses (main/paths.js TARGETS)
   // exists in the installed layout, as the build test checks it in the staged one.
   check('the sources of main/ are not shipped', !fs.existsSync(path.join(APP, 'main')));

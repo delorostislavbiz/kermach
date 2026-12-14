@@ -504,9 +504,23 @@ S4 copies all of `dist/` and stops copying the `main/` sources (`CODE_DIRS`, `:4
 
 ### 3.7 Source maps
 
-`sourcemap: true`, as for the daemon. The entry calls `process.setSourceMapsEnabled(true)`, so the stacks that main writes to
-`main.log` («демон не запустился: <stack>», `main.js:179`) name the TypeScript lines. The start cost of that in Electron 45
-is **not verified**: it is measured in the S4 perf run, and dropped if it costs more than the budget allows.
+**Two builds** (owners' answer of 14.12, `docs/answers-04-s10.md` §1; measured in `docs/migration-04-measure.md`, "The
+second fix"):
+
+- **Production, the default.** `vp pack` — what CI tests and what the installer ships — builds main with
+  `sourcemap: false`. The app has no `.js.map` in `dist/main/` (`build/app-files.mts` copies none, and
+  `build/smoke-install.cjs` checks that the installed `main.js.map` is absent), and `process.setSourceMapsEnabled` is never
+  called. Reason: with the maps on, Node scans the lines of every file main loads (`maybeCacheSourceMap`), about 5 ms
+  before the first window in Electron 45 on Windows; 1.1.1 had no maps.
+- **Development, by script.** `pnpm run build:dev` (and `pnpm start`, which runs it) builds main a second time with
+  `vp pack -F main --sourcemap`. The code is the same, line for line; only a `//# sourceMappingURL` line is added at the end
+  of each file, with its map beside it. The entry (`main/hang-watch-first.ts`) turns the maps on when its own map is there,
+  so the stacks that main writes to `main.log` («демон не запустился: <stack>») name the TypeScript lines. The build is
+  chosen by the script, not by an environment variable, so CI always tests the build that ships.
+- **The release keeps the maps.** `release-win.yml` and `release-stable.yml` build main again with maps after the
+  installer and keep `dist/main/**/*.map` as the workflow artifact `main-source-maps` (90 days). Main is built file by
+  file and not minified, so an unmapped stack from a user's `main.log` already names the same file; the artifact maps its
+  line to the TypeScript one.
 
 ### 3.8 S4 with the code still JavaScript
 
@@ -1355,7 +1369,8 @@ Every "not verified" item of both parts, with the section it belongs to.
 3. Section 3.2: what `vp pack` `--unbundle` and `--root` produce (file names, the rewrite of relative requires, the `.js` extension); the first spike of S4, with plain `tsc` emit as the fallback.
 4. Section 3.4: that main does not load `node-pty`, `@xterm/headless`, `@xterm/addon-serialize` (checked by a grep of `main/` only).
 5. Section 3.5: whether `vp pack` keeps a top-level `return` (the design does not need it).
-6. Section 3.7: the start cost of `process.setSourceMapsEnabled(true)` in Electron 45; measured in the S4 perf run.
+6. Section 3.7: the start cost of `process.setSourceMapsEnabled(true)` in Electron 45. Verified 14.12: about 5 ms before
+   the first window, so the production build has no maps (`docs/migration-04-measure.md`, "The second fix").
 7. Section 4.1: whether interrupting the sleeping poll fiber finishes synchronously under `runSync` at 4.2.1.
 8. Section 4.2: the Windows options of `@effect/platform-node` (hidden window, verbatim arguments, process trees).
 9. Section 5: the rest of `telegram.js` beyond `:491-498` (back-off and the API wait).
