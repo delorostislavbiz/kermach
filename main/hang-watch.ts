@@ -341,6 +341,7 @@ export function start({
           return w;
         },
       }),
+      'ловушка зависания не запущена',
     );
   } catch (e) {
     log(`ловушка зависания не запущена: ${(e as any).message || e}`);
