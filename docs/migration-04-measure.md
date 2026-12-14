@@ -44,12 +44,15 @@ The sittings one by one, main against v1.1.1 now:
 | connected, cold | +10.6 % | +10.7 % |
 | connected, warm | +22.3 % | +22.3 % |
 
+Warm is over the limit in both sittings. Cold and the project window are over it in sitting 1 and at the limit in
+sitting 2 (+9.7 %, +10.1 %); pooled, all three are over it.
+
 What the numbers say:
 
 - **The extra time is main's own, between its first line of JavaScript and the connect to the daemon.** The first line of
   JavaScript is the same on both (56 ms), the daemon starts in the same 176 ms, and yet main connects to a live daemon
   about 72 ms later (warm: 311..348 against 387..412 ms; the ranges do not overlap in 36 starts). The first window comes
-  60–80 ms later in all three kinds. The memory moves little.
+  78 ms later cold, 80 ms warm and 104 ms in the project window with three tabs. The memory moves little.
 - **The cause is not investigated here** (S10 measures; nothing was tuned). The candidate the design names itself is
   `process.setSourceMapsEnabled(true)` in `main/hang-watch-first.ts`, whose start cost §3.7 left "not verified", with 95
   `.js.map` files beside the built `dist/main/`; the loading of `dist/effect-main.cjs` (893 KB) and
@@ -75,7 +78,7 @@ saw the same: 1483 ms for the third tab on its base build.
 | **Runtime** | Electron 45.7.0 from `node_modules/electron`, the same binary for both builds; Node 24.23.0 (nvm) for the scripts, as the baseline |
 | **Scripts** | of main: `scripts/perf-baseline.cjs` (with the new `--first-only`, not used in these runs), `scripts/perf-start.cjs`, `scripts/perf-hops.cjs` |
 | **Order** | the start: blocks of 3 rounds (one warm-up start, then cold, warm, tabs × 3), A B A B A B — sitting 1 with 1.1.1 first, sitting 2 with main first; 9 rounds a side a sitting, 18 pooled. The daemon: `perf-start.cjs --runtime electron --rounds 13` with both bundles, the order reversed every round, first round dropped; 12 a side a sitting. The echo: `perf-hops.cjs v1.1.1 40` and `perf-hops.cjs HEAD 40`, alternating, three a side a sitting |
-| **Rule fixed before the numbers** | three blocks a side; if a fresh 1.1.1 row is more than 10 % off the page, one more sitting in the other order, then the verdict on both pooled — no third sitting |
+| **When to stop** | three blocks a side, fixed before sitting 1. A fresh 1.1.1 row more than 10 % off the page repeats the sitting (§10); the rest was fixed after sitting 1, before sitting 2: one more sitting in the other order, the verdict on both pooled, no third sitting |
 | **Driver** | `D:\AI-PROJECTS\Kermach\s10-proof\run-sitting.sh`, medians by `s10-proof\sum.cjs s1 s2`; the raw rows, outputs and the machine log are in `s10-proof\s1\` and `s10-proof\s2\` |
 
 `perf-hops.cjs` packs the daemon of the commit in a temporary worktree and runs it with the harness of main; the echo is
@@ -119,6 +122,7 @@ The owner runs it by hand once after each logon, six times. Each run:
   processes, and the row); at the sixth it prints both medians and the verdict and writes `summary.txt`.
 
 It needs the folder `D:\AI-PROJECTS\Kermach\s10-measure` (the script, `test/guard.cjs`, the `node_modules` junction with
-Electron) until the sixth run. Tested here with `--any-boot` (two real starts: 602 and 651 ms, then a refusal in the same
-boot, then the summary over copied samples); those test samples were moved to `s10-proof\reboot-test-samples\`, so the
+Electron) until the sixth run. Tested here with `--any-boot` (two real starts under Node 24.23.0: 602 and 651 ms, then a
+refusal in the same boot, then the summary over copied samples; the exact command above under the default Node 26.14.0:
+633 ms; a refusal after a failed start of the same boot); those test samples were moved to `s10-proof\reboot-test-samples\`, so the
 owner starts from sample 1.
