@@ -28,14 +28,11 @@
 
 const fs = require('fs');
 const path = require('path');
-const { spawn, execFile } = require('child_process');
 
 const DIR_NAME = 'agent-limits';
 const MIN_INTERVAL_MS = 5 * 60 * 1000;
 /** Reasons for which the agent has no row at all. */
 const HIDDEN = new Set(['not_installed', 'not_logged_in']);
-const SYSTEM32 = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
-const TASKKILL = path.join(SYSTEM32, 'taskkill.exe');
 /** Variables that must not reach another agent, like FOREIGN_ENV in codex-limits. */
 const FOREIGN_ENV = /^(CLAUDE|ANTHROPIC_|MCP_|ORCA_|ELECTRON_|CCD_|KERMACH_)/i;
 
@@ -72,7 +69,8 @@ function providers(log = () => {}) {
 function killTree(child) {
   if (!child.pid || child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
   if (process.platform !== 'win32') { try { process.kill(-child.pid, 'SIGKILL'); } catch { try { child.kill('SIGKILL'); } catch {} } return Promise.resolve(); }
-  return new Promise((resolve) => execFile(TASKKILL, ['/T', '/F', '/PID', String(child.pid)], { windowsHide: true, timeout: 10000 }, () => resolve()));
+  // taskkill /T by full path with its 10 s bound: the Processes adapter (main/processes.ts, Migration 04 S7).
+  return require('../processes').processes().killTree(child).then(() => {});
 }
 
 /**
@@ -92,7 +90,7 @@ function run(prog, args, { env = process.env, cwd, timeoutMs = 30000, signal }) 
     /** @type {import('child_process').ChildProcess} */
     let child;
     try {
-      child = spawn(prog.file, [...(prog.pre || []), ...args], { cwd, env: childEnv, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32' });
+      child = require('../processes').processes().spawn(prog.file, [...(prog.pre || []), ...args], { cwd, env: childEnv, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32' });
     } catch (e) { resolve({ code: null, stdout: '', stderr: '', error: String(/** @type {any} */ (e).message || e) }); return; }
     let out = '';
     let err = '';

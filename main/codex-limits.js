@@ -8,14 +8,13 @@
 
 const fs = require('fs');
 const path = require('path');
-const { spawn, execFile } = require('child_process');
 const { findProgram, notFound } = require('./find-program');
 const { snapshot, parseSnapshot } = require('./proc-table');
 
 // System programs are run by full path (t802): the program's PATH may be trimmed, as the daemon's is (TASKKILL in daemon/next/infra/ProcessTree.ts).
 // The process snapshot too: without it killOrphans and sweep got an empty list on a trimmed PATH and killed nothing.
-const SYSTEM32 = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
-const TASKKILL = path.join(SYSTEM32, 'taskkill.exe');
+// Since Migration 04 S7 the spawn and the taskkill go through the Processes adapter (main/processes.ts; MainRuntime's in the app process),
+// loaded inside readOnce: the launch thread of exec-worker.js requires this file for snapshot and pickTree and never loads Effect.
 
 const FILE_NAME = 'codex-rate-limits.json';
 /** A window is identified by its length in minutes, not by the name primary/secondary, as in Orca. The names are those of Claude's rate_limits. */
@@ -62,10 +61,11 @@ function windowsOf(limit) {
  * /T does not touch foreign processes here (t98): it is called only for our own live process, whose handle Node holds, so the pid cannot go to another process.
  * A foreign orphan with the same parent pid could only be older than our process, and taskkill /T does not touch those:
  * probe spikes\t71-find\taskkill-probe.txt, Windows 11 26300.
- * @param {number} pid @param {(m: string) => void} [log] a line for main.log if taskkill failed while the root is alive
- * @param {() => boolean} [alive] whether the root is still alive: a non-zero code can be legitimate, if the root exited by itself while taskkill ran
+ * @param {import('child_process').ChildProcess} child our own live child (the adapter kills only while Node holds its handle)
+ * @param {(m: string) => void} [log] a line for main.log if taskkill failed while the root is alive (a non-zero code can be legitimate, if the root exited by itself while taskkill ran)
  */
-function killTree(pid, log = () => {}, alive = () => true) {
+function killTree(child, log = () => {}) {
+  const pid = /** @type {number} */ (child.pid);
   // macOS (t229): there is no taskkill, so the tree comes from a ps snapshot: members of the root's group (it is started detached) and its descendants; the shared server is left alone.
   if (process.platform !== 'win32') {
     return snapshot().then((all) => {
@@ -75,10 +75,10 @@ function killTree(pid, log = () => {}, alive = () => true) {
   }
   // A timeout, as for taskkill in exec-worker.js: without it a hung taskkill would block stopping the polling and the program's exit (t480 b).
   // taskkill's text is in the console encoding and is not written to the journal: only the code.
-  return new Promise((resolve) => execFile(TASKKILL, ['/T', '/F', '/PID', String(pid)], { windowsHide: true, timeout: 10000 }, (err) => {
-    if (err && alive()) log(`лимиты Codex: taskkill дерева ${pid} — ${/** @type {any} */ (err).killed ? 'не ответил за 10 с' : `код ${/** @type {any} */ (err).code}`}`);
-    resolve();
-  }));
+  return require('./processes').processes().killTree(child).then((/** @type {any} */ r) => {
+    const err = r && r.err;
+    if (err && child.exitCode === null && child.signalCode === null) log(`лимиты Codex: taskkill дерева ${pid} — ${err.killed ? 'не ответил за 10 с' : `код ${err.code}`}`);
+  });
 }
 
 /** The shared Codex server: the person's own Codex uses it, so we never kill it, even if it ended up in our tree. */
@@ -164,7 +164,7 @@ function readOnce({ dataDir, env = process.env, cwd, timeoutMs = 30000, signal, 
     const spawnedAt = Date.now();
     let exitedAt = 0;
     try {
-      child = spawn(found.file, [...found.pre, ...ARGS], { cwd: dir, env: childEnv, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32' });
+      child = /** @type {import('child_process').ChildProcessWithoutNullStreams} */ (require('./processes').processes().spawn(found.file, [...found.pre, ...ARGS], { cwd: dir, env: childEnv, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32' }));
     } catch (e) {
       resolve({ ok: false, reason: 'bad_response', message: `Codex не запустился: ${e.message}` });
       return;
@@ -189,7 +189,7 @@ function readOnce({ dataDir, env = process.env, cwd, timeoutMs = 30000, signal, 
       // Only while the root is alive (t98): after 'exit' Node closes its handle and the pid may go to a foreign process,
       // while 'close' also waits for a grandchild that holds the output (spikes\t71-find\exit-vs-close.txt).
       if (!closed && child.pid && child.exitCode === null && child.signalCode === null) {
-        await killTree(child.pid, log, () => child.exitCode === null && child.signalCode === null);
+        await killTree(child, log);
         await Promise.race([closedPromise, wait(3000)]);
       }
       // The root exited but the output is still held: a grandchild outlived the root (t118).

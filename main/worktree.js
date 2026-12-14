@@ -5,7 +5,6 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFile } = require('child_process');
 // git by its full path (t1280): Windows looks for a short name in the project folder first.
 const { gitExe } = require('./find-program');
 
@@ -63,7 +62,8 @@ const mb = (n) => `${(n / 1024 / 1024).toFixed(1)} МБ`;
 function git(args, cwd, env, ms = GIT_MS) {
   return new Promise((resolve) => {
     const g = gitExe();
-    execFile(g.file, [...g.pre, ...args], { cwd, timeout: ms, windowsHide: true, maxBuffer: 64 * 1024 * 1024, encoding: 'utf8', env: env && { ...process.env, ...env } }, (e, out, err) => {
+    // The Processes adapter (main/processes.ts, Migration 04 S7): hidden window; the limit is execFile's timeout, which kills git itself.
+    require('./processes').processes().execFile(g.file, [...g.pre, ...args], { cwd, timeout: ms, windowsHide: true, maxBuffer: 64 * 1024 * 1024, encoding: 'utf8', env: env && { ...process.env, ...env } }, (e, out, err) => {
       const code = e ? (typeof (/** @type {any} */ (e)).code === 'number' ? /** @type {any} */ (e).code : 1) : 0;
       const nogit = !!e && (/** @type {any} */ (e)).code === 'ENOENT' && isDir(cwd);
       const timedOut = !!e && (/** @type {any} */ (e)).killed === true && !!(/** @type {any} */ (e)).signal;

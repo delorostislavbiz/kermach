@@ -8,7 +8,7 @@
 //   keeps its own bound and journal line), and dispose() in quit, last, after the link is stopped, not awaited.
 // Other processes (--automation, --tray, the CLI) make a small runtime of their own, not this one.
 // The services of the plain facades (S7, the rest): the launch threads, the busy-folder retry, the Telegram poll loop,
-// the limits polls.
+// the limits polls, and the Processes and Http adapters.
 // Their layers are part of this runtime, on its Fibers runner: fibers of this runtime, interrupted by dispose().
 // main.js hands the runtime to main/main-clock.ts (useHost), and a facade finds its service there; outside the app
 // process (or before useHost) a facade builds the same layer on a small runtime of main-clock.ts.
@@ -16,6 +16,7 @@ import { Context, Effect, Exit, Fiber, Layer, ManagedRuntime, Scope } from 'effe
 import { ExecWorkersLayer } from './exec-worker-life.ts';
 import { LimitsPollsLayer } from './limits-poll.ts';
 import { Fibers, lookup, type Host, type Runner } from './main-clock.ts';
+import { HttpLayer, ProcessesLayer } from './processes.ts';
 import { TelegramPollLayer } from './telegram-poll.ts';
 import { WorktreesLayer } from './worktree-retry.ts';
 
@@ -40,7 +41,14 @@ export class AppScope extends Context.Service<AppScope, { readonly scope: Scope.
 export type MainServices = MainLog | MainConfig | Pollers | AppScope | Fibers;
 
 /** The services of the plain facades, on the runtime's Fibers. */
-const facadeServices = Layer.mergeAll(ExecWorkersLayer, WorktreesLayer, TelegramPollLayer, LimitsPollsLayer);
+const facadeServices = Layer.mergeAll(
+  ExecWorkersLayer,
+  WorktreesLayer,
+  TelegramPollLayer,
+  LimitsPollsLayer,
+  ProcessesLayer,
+  HttpLayer,
+);
 
 export interface MainRuntime<R = never> {
   /** The runtime before `ready`. */
