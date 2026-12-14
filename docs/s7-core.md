@@ -187,9 +187,8 @@ Electron's uncaught handler. The wording is my choice.
 - The polls themselves (`codex-limits.js`, `agent-limits/`), the Telegram pass and `update.js`'s `net` as an
   `ElectronNet` service after `ready`: §4.3 draws them as services with `Http`, `ElectronNet` and `Processes`; here only
   their timers moved.
-- A callback that throws inside a timer of `main-clock.ts` ends its fiber without a word; in 1.1.1 the same throw from a
-  `setTimeout` reached Electron's uncaught handler. Read, not tested: none of today's callbacks throws (each catches its
-  own errors or calls nothing that throws).
+- A callback that throws inside a timer of `main-clock.ts` ended its fiber without a word; in 1.1.1 the same throw from a
+  `setTimeout` reached Electron's uncaught handler. Since `m04/fiber-log` it writes a line (below, "A fiber that fails").
 
 # S7, the rest — 14.12.2026 (branch `m04/s7-rest`)
 
@@ -257,7 +256,8 @@ update channel, APP_PORTED on both daemons, the live probes of part 3 again.
 ## Not done in S7
 
 - The plugin lifecycles and `plugin-bridge.js` (S5).
-- A callback that throws inside a timer of `main-clock.ts` ends its fiber without a word (part 3, unchanged).
+- A callback that throws inside a timer of `main-clock.ts` ended its fiber without a word (part 3); since `m04/fiber-log`
+  it writes a line.
 
 # S7, the adapters — 14.12.2026 (branch `m04/s7-adapters`)
 
@@ -281,3 +281,43 @@ the program closed earlier, so a bare-node caller may wait for them; in the app 
 
 Proof: `D:\AI-PROJECTS\Kermach\s7-rest-proof\` — `6-clocks`, `7-processes`, `8-http`, `final-adapters\`. main's type
 ceiling 252 → 250.
+
+# A fiber that fails — 14.12.2026 (branch `m04/fiber-log`)
+
+Found by the perf-fix: with a member missing from `dist/effect-main.cjs` the app ran 60 s with no window and no line in
+`main.log`. Reproduced (`D:\AI-PROJECTS\Kermach\fiber-log-proof\live\repro-no-*.txt`): with `Effect.addFinalizer` or
+`Effect.ensuring` missing, `start()` throws under the `runSync` of the daemon link, before the window is asked for. It
+runs inside the `.then` of the single instance, so the throw is an unhandled rejection: Electron 45 writes only Node's
+warning on stderr, no error box (`probe-electron-default\`). 1.1.1 had the same shape, so a throw there was as silent.
+With `Effect.forkScoped` missing the window opens, and the hang watch is dead without a word.
+
+What Electron 45.7.0 (1.1.1's too) does when the app has no handler: an uncaught exception (a throw from a timer) gives
+the error box «A JavaScript error occurred in the main process» with the stack, and the process lives on; an unhandled
+rejection gives a stderr warning only. Neither writes `main.log`.
+
+Now (`main/main-clock.ts` `watch`: `Fiber.addObserver`, no new member of the bundle):
+
+| Fiber | Line on a failure or defect | Then |
+|---|---|---|
+| MainRuntime's `Fibers` runner (the facades' timers and loops; a timer callback that throws) | «фоновая задача упала: <stack>» | — |
+| the module runners without a host (the CLI, `--automation`) | the same on stderr, «Kermach: …» | — |
+| `forkPoller` (the poller in its scope, and its fork) | «<what>: опрос упал: <stack>» | — |
+| `inAppScope` | «<what did not start>: <stack>» (the hang watch: «ловушка зависания не запущена») | — |
+| the hang watch's tick | «ловушка зависания: тик упал: <stack>» | — |
+| the daemon link's poll after a break | «опрос демона упал: <stack>» | — |
+| the daemon link's start (start-critical) | «запуск связи с демоном упал: <stack>» | Electron's uncaught handler |
+| a throw in `start()` of `app.ts` (start-critical) | «запуск не удался: <stack>» | Electron's uncaught handler |
+
+An interruption (a cancel, a closed scope, `dispose()`) writes nothing. A limits poll whose `start()` throws keeps its own
+line «<what>: опрос не запущен». A defect in an attempt of the link is caught by the start, as 1.1.1 caught a throw inside
+`ensureDaemon`: «демон не запустился» with the defect's stack, and `ensure()` rejects with that error (before, with
+«программа выходит, демон не поднимается»).
+
+"Electron's uncaught handler" is `raise()`: the error is thrown on the next turn, outside fibers and promises, so Electron
+shows its error box with the stack and the process lives on, as for an uncaught error of 1.1.1. For a throw in `start()`
+this is more than 1.1.1 did (an unhandled rejection, nothing for the person to see).
+
+The probe seam: `KERMACH_TEST_DEFECT=start` (start() throws after the hang watch) or `link-start` (the start fiber of the
+link dies at once). `app.ts` reads it only when `app.isPackaged` is false (`main-clock.ts testDefect`): the installed app
+never reads the variable. Tests: `test/main-domain/fiber-log.test.mts` (red first: 9 of 12). The live probe:
+`D:\AI-PROJECTS\Kermach\fiber-log-proof\live\` (`box-*.txt`: Electron's own handler, its error box replaced by a recorder).
