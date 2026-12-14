@@ -117,7 +117,7 @@ async function push(my = gen) {
   if (s === sig || !win || win.isDestroyed()) return;
   sig = s;
   // The window's own preload gives it to the page's onChanged (docs/main-design.md §8.3: an event of the plugin behind plugin:event).
-  win.webContents.send('plugin:event', { id: 'dashboard', event: 'changed', payload: all });
+  require('./ipc/adapter').emit(win.webContents, 'plugin:event', { id: 'dashboard', event: 'changed', payload: all });
 }
 
 /** A collection is running (t2038): on a slow disk it takes seconds, so we do not start a second at once; we remember and collect afterwards.

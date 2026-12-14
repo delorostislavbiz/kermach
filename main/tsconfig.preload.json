@@ -1,0 +1,12 @@
+{
+  "$schema": "../node_modules/@effect/tsgo/schema.json",
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["es2023", "dom"],
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "noUncheckedIndexedAccess": true
+  },
+  "files": ["preload.ts"]
+}

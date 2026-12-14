@@ -63,6 +63,8 @@ const cmds = new Map();
 let sharedPage = (/** @type {Electron.WebContents} */ _wc) => false;
 /** An event of the browser for a page of the shared preload (docs/main-design.md §8.3). @param {string} event @param {unknown} payload */
 const eventOf = (event, payload) => ({ id: 'browser', event, payload });
+/** Send it through the adapter's typed emit (main/ipc/adapter.ts, §1.4). @param {Electron.WebContents} wc @param {string} event @param {unknown} payload */
+const tell = (wc, event, payload) => require('../../dist/main/ipc/adapter').emit(wc, 'plugin:event', eventOf(event, payload));
 /** Files already read: project id to site tabs. @type {Map<string, BrowserData>} */
 const cache = new Map();
 /** Empty site tabs (no address) in open windows: window webContents id to how many (t196). They are not written to the file,
@@ -205,7 +207,7 @@ function setViews(patch) {
   // The pages of the shared preload get plugin:event; the other windows (the plugins' own windows, the editor) get browser:views as before.
   for (const w of webContents.getAllWebContents()) {
     if (w.isDestroyed() || w.getType() !== 'window') continue;
-    if (sharedPage(w)) w.send('plugin:event', eventOf('views', views));
+    if (sharedPage(w)) tell(w, 'views', views);
     else w.send('browser:views', views);
   }
   return views;
@@ -581,7 +583,7 @@ function register(c, of) {
       const wc = win.webContents;
       if (wc.isDestroyed() || wc === from) continue;
       const q = projectOf(wc);
-      if (q && q.id === pid) wc.send('plugin:event', eventOf('marks', out));
+      if (q && q.id === pid) tell(wc, 'marks', out);
     }
   });
   cmd('browser:marks', (e) => {
@@ -609,7 +611,7 @@ function register(c, of) {
       const wc = win.webContents;
       if (wc.isDestroyed() || wc === e.sender) continue;
       const q = projectOf(wc);
-      if (q && q.id === p.id) wc.send('plugin:event', eventOf('perms', out));
+      if (q && q.id === p.id) tell(wc, 'perms', out);
     }
     return out;
   });
@@ -652,7 +654,7 @@ function register(c, of) {
       const wc = win.webContents;
       if (wc.isDestroyed() || wc === e.sender) continue;
       const q = projectOf(wc);
-      if (q && q.id === p.id) wc.send('plugin:event', eventOf('shared', out));
+      if (q && q.id === p.id) tell(wc, 'shared', out);
     }
     return { ...out, moved };
   });
@@ -884,7 +886,7 @@ function attach(win, p) {
       // human (t1975): a window from an "only for me" tab is also "only for me". We take it from the guest's store here, not only in the window:
       // a link with a one-time key (password reset, login by link) must not land in a normal tab that the agent sees.
       // The rest of the inheritance (the agent opened the tab) is decided by the window itself from the parent guest id (window.js, onOpen).
-      if (!host.isDestroyed()) host.send('plugin:event', eventOf('open', { guest: gid, url: u, activate: disposition !== 'background-tab', human: humanGuest }));
+      if (!host.isDestroyed()) tell(host, 'open', { guest: gid, url: u, activate: disposition !== 'background-tab', human: humanGuest });
       return { action: 'deny' };
     });
   });

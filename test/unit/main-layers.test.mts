@@ -36,7 +36,9 @@ const mayImport = (rel: string): boolean =>
   /^main\.(js|ts)$/.test(rel) ||
   rel.startsWith('windows/') ||
   rel.startsWith('ipc/') ||
-  rel.startsWith('adapters/electron/');
+  rel.startsWith('adapters/electron/') ||
+  // The preload of the windows (main/preload.ts, S6): it runs in the page and is Electron's contextBridge itself.
+  rel === 'preload.ts';
 
 /** The JavaScript of main/ that still imports `electron` and is not converted yet. Only shrinks. */
 const NOT_CONVERTED = new Set([
@@ -47,7 +49,6 @@ const NOT_CONVERTED = new Set([
   'legacy-storage.js',
   'new-project.js',
   'notify.js',
-  'preload.cjs',
   'project-window.js',
   'projects-window.js',
   'projects.js',
