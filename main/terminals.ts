@@ -35,23 +35,11 @@ import { askCodexHook } from './codex-hook.ts';
 // The environment of the kermach browser command (the old name terminalus, t381): the channel, the project signature and the command folder in PATH go into every new terminal of the project.
 import * as browserCli from '../plugins/browser/cli.js';
 import type { DaemonClient } from './daemon-wire.ts';
+import { state, type Ctx } from './terminals/state.ts';
 
 const serveTerminals = ipc.part('terminals');
 /** A program variable: KERMACH_<name>, or if absent TERMINALUS_<name> from before t1307 (platform.envOf). */
 const ENV = (n: string) => require('../daemon/platform').envOf(process.env, n);
-
-/**
- * dataDir is the data folder (tabs\ is there); t0 is the program start time, for the journal lines "from launch N ms".
- * link is the daemon link from main\daemon-link.js: a new client after a break, and raising the daemon at a window's request. If absent, only daemon, without reconnection.
-
- */
-type Ctx = {
-  dataDir: string;
-  log: (m: string) => void;
-  daemon: Promise<DaemonClient>;
-  t0?: number;
-  link?: { onClient: (fn: (d: DaemonClient) => void) => void; ensure: () => Promise<DaemonClient> };
-};
 
 /**
  * The agent's state in a tab (t13): a code from the daemon to a word on screen. One for the tabs, the side panel and the Projects window.
@@ -64,8 +52,6 @@ export const STATE_WORDS = {
   error: 'ошибка',
   exited: 'завершён',
 } as const;
-let ctx: Ctx | null = null;
-let client: DaemonClient | null = null;
 /** The window's webContents number to (sid to disconnect). */
 const subs: Map<number, Map<string, () => void>> = new Map();
 /**
@@ -295,16 +281,16 @@ function codexHelp(): Promise<CodexHelp | null> {
       if (r.top) codexHelpDone.set(key, r);
       else if (codexHelps.get(key) === pr) codexHelps.delete(key);
       const no = (s: Set<string> | null) => !!s && !s.has('--no-daemon');
-      if (ctx && (no(r.top) || no(r.resume)))
-        ctx.log(
+      if (state.ctx && (no(r.top) || no(r.resume)))
+        state.ctx.log(
           `Codex (${key.split(' ').slice(0, 2).join(' ')}) не знает флага --no-daemon${no(r.top) ? '' : ' у codex resume'}: вкладки без него`,
         );
-      else if (ctx && !r.top)
-        ctx.log(
+      else if (state.ctx && !r.top)
+        state.ctx.log(
           `справки Codex (${key.split(' ').slice(0, 2).join(' ')}) нет за ${CODEX_HELP_MS} мс: --no-daemon как раньше`,
         );
-      else if (ctx)
-        ctx.log(
+      else if (state.ctx)
+        state.ctx.log(
           `Codex (${key.split(' ').slice(0, 2).join(' ')}) знает флаг --no-daemon${resume ? '' : ' (справки codex resume нет — по справке codex)'}: вкладки с ним`,
         );
       return r;
@@ -328,11 +314,6 @@ function codexNoDaemon(found: { file: string; pre: string[] }, resume: boolean):
 /** The hook flags and the Codex help (t1759) together: the tab waits for the longer of the two. */
 const codexPrep = (d: DaemonClient, cwd: string) => Promise.all([codexHookArgs(d, cwd), codexHelp()]).then(([a]) => a);
 
-/** The result of the last Codex hook check by Codex itself (t797, codexHookCheck in daemon/next/infra/HookFiles.ts, started from daemon/next/Daemon.ts); null means not checked yet. */
-let codexCheck: any = null;
-/** A tab shows the hint "the Codex hook does not work" once per program launch. */
-let codexHintShown = false;
-
 /**
  * The Codex hook flags for a new tab (t797): the daemon asks Codex itself whether it trusts the hook, and with a different hash formula it takes the hash from Codex.
  * The first Codex tab waits for the answer (up to 5 s per question), and the next ones get the same result. An old daemon does not know the command, so the flags from hello are used as is.
@@ -345,21 +326,21 @@ async function codexHookArgs(d: DaemonClient, cwd: string, again?: boolean): Pro
   if (!direct) return d.codexHookArgs;
   // D-020: at most ANSWER_MS (15 s) for the answer; a hung daemon no longer keeps the tab from opening.
   const r = await askCodexHook(d, { file: direct.file, pre: direct.pre, cwd, again: !!again });
-  if ('check' in r) codexCheck = r.check;
+  if ('check' in r) state.codexCheck = r.check;
   return r.args;
 }
 
 /** A hint for the Codex tab if the hook does not work: once per launch, into fresh (the line before the screen snapshot). */
 function codexHintOnce(sid: string) {
-  if (codexHintShown || !codexCheck || codexCheck.state !== 'off' || fresh.has(sid)) return;
-  codexHintShown = true;
+  if (state.codexHintShown || !state.codexCheck || state.codexCheck.state !== 'off' || fresh.has(sid)) return;
+  state.codexHintShown = true;
   fresh.set(sid, codexHint());
 }
 
 /** The line in a Codex tab when the hook does not work. */
 const codexHint = (): string =>
   i18n.t('term.codexHookOff', 'Хук Codex не работает (версия {v}): после /clear вкладка продолжит прежний разговор', {
-    v: (codexCheck && codexCheck.version) || '?',
+    v: (state.codexCheck && state.codexCheck.version) || '?',
   });
 
 /**
@@ -512,7 +493,7 @@ function launch(
   if (kind === 'credits') {
     const ak = require('./api-key');
     if (!ak.info().has) return { error: i18n.t('term.noApiKey', 'Ключ API не задан: «Настройки» → «Кредиты API».') };
-    const dataDir = ctx ? ctx.dataDir : '';
+    const dataDir = state.ctx ? state.ctx.dataDir : '';
     const sessionId = resume || crypto.randomUUID();
     const args = [
       TARGETS.creditsTab,
@@ -649,7 +630,7 @@ function autoCwd(kind: string, o: any): { dir: string } | { error: string } {
     }),
   });
   if (kind !== 'claude') return no('только вкладка Claude');
-  if (!ctx || typeof dir !== 'string' || !dir || dir.includes('\0') || !path.isAbsolute(dir) || o.cwd !== dir)
+  if (!state.ctx || typeof dir !== 'string' || !dir || dir.includes('\0') || !path.isAbsolute(dir) || o.cwd !== dir)
     return no('ждал полный путь');
   if (dir.split(/[\\/]+/).includes('..')) return no('путь с ..');
   if (['args', 'env', 'mcp', 'agent', 'prompt'].some((k) => o[k] !== undefined && o[k] !== ''))
@@ -657,7 +638,7 @@ function autoCwd(kind: string, o: any): { dir: string } | { error: string } {
   let root = '';
   let real = '';
   try {
-    root = fs.realpathSync.native(path.join(ctx.dataDir, AUTO_RUNS));
+    root = fs.realpathSync.native(path.join(state.ctx.dataDir, AUTO_RUNS));
     real = fs.realpathSync.native(dir);
   } catch {
     return no('папки нет');
@@ -757,7 +738,7 @@ const MCP_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
  * The plugin does not pass a file path: with any file, --mcp-config would connect any server, that is, run any command.
  */
 function mcpConfig(names: string[], project: string): { file: string } | { error: string } {
-  if (!ctx) return { error: i18n.t('term.notReady', 'терминалы ещё не готовы') };
+  if (!state.ctx) return { error: i18n.t('term.notReady', 'терминалы ещё не готовы') };
   const read = (f: string) => {
     try {
       return JSON.parse(fs.readFileSync(f, 'utf8'));
@@ -782,7 +763,7 @@ function mcpConfig(names: string[], project: string): { file: string } | { error
     if (!def) return { error: `MCP-сервера «${n}» нет в настройках Claude: ни в .claude.json, ни в .mcp.json проекта` };
     out[n] = def;
   }
-  const dir = path.join(ctx.dataDir, 'mcp');
+  const dir = path.join(state.ctx.dataDir, 'mcp');
   const file = path.join(
     dir,
     `${crypto
@@ -813,7 +794,7 @@ function mcpDrop(file: string) {
   try {
     fs.rmSync(file, { force: true });
   } catch (e) {
-    if (ctx) ctx.log(`файл MCP-серверов ${file} не удалён: ${(e as any).message || e}`);
+    if (state.ctx) state.ctx.log(`файл MCP-серверов ${file} не удалён: ${(e as any).message || e}`);
   }
 }
 /** A terminal exited: its MCP servers file is no longer needed. */
@@ -823,7 +804,6 @@ function mcpRelease(sid: string) {
   mcpFiles.delete(sid);
   mcpDrop(file);
 }
-let mcpSeq = 0;
 /**
  * A file holder for the launch period (t1353): checkExtra has already written the file, but there is no terminal yet. Without a holder the exit of a neighbour
  * with the same list would delete the file, and claude would start without MCP. The key does not look like a sid; mcpRelease removes it:
@@ -831,7 +811,7 @@ let mcpSeq = 0;
  */
 function mcpHold(file: string): string {
   if (!file) return '';
-  const key = `запуск:${++mcpSeq}`;
+  const key = `запуск:${++state.mcpSeq}`;
   mcpFiles.set(key, file);
   return key;
 }
@@ -1745,7 +1725,7 @@ async function openTab(
   follow?: boolean,
   more?: Record<string, string>,
 ): Promise<{ session: any } | { error: string }> {
-  const c = ctx as Ctx;
+  const c = state.ctx as Ctx;
   if (!Object.prototype.hasOwnProperty.call(KINDS, kind) && !agentOf(kind))
     return { error: `неизвестный вид терминала: ${kind}` };
   // A network project with a cwd and no answer from the folder yet: checkExtra would refuse a live folder with "does not respond" (t1300).
@@ -1948,7 +1928,7 @@ export async function openFromPlugin(
   o: any,
   from?: { core: boolean; task?: boolean },
 ) {
-  if (!ctx) return { error: i18n.t('term.notReady', 'терминалы ещё не готовы') };
+  if (!state.ctx) return { error: i18n.t('term.notReady', 'терминалы ещё не готовы') };
   if (!o || typeof o !== 'object') return { error: 'параметры вкладки: ждал объект' };
   const { kind, focus, followBypass, hidden, logPath, ...rest } = o;
   delete rest[AUTO_DIR]; // a folder outside the project is set only by openAutoContinue (t1937), not by a plugin's parameters
@@ -1990,7 +1970,7 @@ export async function openAutoContinue(
   p: { id: string; path: string; bypass?: boolean },
   o: { dir: string; resume: string; title: string },
 ): Promise<{ session: any } | { error: string }> {
-  if (!ctx) return { error: i18n.t('term.notReady', 'терминалы ещё не готовы') };
+  if (!state.ctx) return { error: i18n.t('term.notReady', 'терминалы ещё не готовы') };
   return openTab(
     p,
     'claude',
@@ -2013,7 +1993,7 @@ export async function openLinkTerminal(
   dir: string,
   title: string,
 ): Promise<{ session: any } | { error: string }> {
-  if (!ctx) return { error: i18n.t('term.notReady', 'терминалы ещё не готовы') };
+  if (!state.ctx) return { error: i18n.t('term.notReady', 'терминалы ещё не готовы') };
   const r = await openTab(p, 'shell', { cwd: dir, title, [LINK_DIR]: dir }, 120, 30, null, null, false, {});
   if ('session' in r) {
     const w = projectWindow.windowFor(p.id);
@@ -2228,8 +2208,10 @@ async function drawnOf(projectId: string, sid: string, line: string) {
     if ((st !== 'draw' && st !== 'other') || Date.now() >= end) break;
     await new Promise((ok) => setTimeout(ok, 150));
   }
-  if ((st === 'draw' || st === 'other') && ctx)
-    ctx.log(`вкладка ${sid}: строка за ${TYPE_DRAW_MS / 1000} с не появилась в поле ввода (${st}) — Enter как раньше`);
+  if ((st === 'draw' || st === 'other') && state.ctx)
+    state.ctx.log(
+      `вкладка ${sid}: строка за ${TYPE_DRAW_MS / 1000} с не появилась в поле ввода (${st}) — Enter как раньше`,
+    );
   return st;
 }
 
@@ -2366,7 +2348,7 @@ async function taskToTab(
     }
     const w = projectWindow.windowFor(p.id);
     if (w && !w.isDestroyed()) ipc.emit(w.webContents, 'term:show', { sid });
-    (ctx as Ctx).log(
+    (state.ctx as Ctx).log(
       `kermach agent open: задание в уже открытую вкладку ${sid} (${kindOf(s)}), ${text.length} знаков${tf ? `, файлом ${(tf as any).rel}` : ''}`,
     );
     return {
@@ -2520,7 +2502,7 @@ export async function showFromPlugin(
     return { error: String((err as any).message || err) };
   }
   // The tabs file: without the mark, otherwise revive after a reboot would hide it again.
-  const c = ctx as Ctx;
+  const c = state.ctx as Ctx;
   const t = tabs.load(c.dataDir, p.id, c.log).tabs.find((x) => x.sid === sid);
   if (t && t.hidden) tabs.replace(c.dataDir, p.id, sid, { ...t, hidden: undefined }, c.log);
   c.log(`показал скрытую вкладку ${sid} в ${p.path}`);
@@ -2548,7 +2530,7 @@ export async function hideFromPlugin(
   } catch (err) {
     return { error: String((err as any).message || err) };
   }
-  const c = ctx as Ctx;
+  const c = state.ctx as Ctx;
   const t = tabs.load(c.dataDir, p.id, c.log).tabs.find((x) => x.sid === sid);
   if (t && !t.hidden) tabs.replace(c.dataDir, p.id, sid, { ...t, hidden: '1' }, c.log);
   // The window does not write output to a hidden tab, so we remove the subscription, otherwise it would pile up in a window without a tab. Showing means a new attach with a snapshot.
@@ -2665,20 +2647,20 @@ function daemonCause() {
  * If there is no link, the window asks for the daemon again (link.ensure): find a live one or raise a new one (t125).
  */
 async function daemon(): Promise<{ c: DaemonClient; error?: undefined } | { error: string; c?: undefined }> {
-  if (client) return { c: client };
-  const c = ctx as Ctx;
+  if (state.client) return { c: state.client };
+  const c = state.ctx as Ctx;
   try {
     await c.daemon.catch((err) => {
       if (!c.link) throw err;
     });
-    if (!client && c.link) await c.link.ensure();
+    if (!state.client && c.link) await c.link.ensure();
   } catch (err) {
     return {
       error: i18n.t('term.daemonFail', 'Демон терминалов не запустился: {err}', { err: `${err}${daemonCause()}` }),
     };
   }
-  return client
-    ? { c: client }
+  return state.client
+    ? { c: state.client }
     : { error: i18n.t('term.daemonLost', 'связь с демоном терминалов потеряна — перезапустите окно') };
 }
 
@@ -2754,7 +2736,7 @@ export async function projectTabs(projectId: string) {
     const w = projectWindow.windowFor(projectId);
     let waiting = left ? [...left] : [];
     if (!left && w && !w.isDestroyed() && !reviveBegun.has(w.webContents.id)) {
-      const c = ctx as Ctx;
+      const c = state.ctx as Ctx;
       const sids = new Set(live.map((s: any) => s.sid));
       waiting = tabs
         .load(c.dataDir, projectId, c.log)
@@ -2780,8 +2762,8 @@ function armFirstList(wc: Electron.WebContents, projectId: string) {
     firstListTimers.delete(id);
     if (wc.isDestroyed() || reviveBegun.has(id)) return;
     beginRevive(wc);
-    if (ctx)
-      ctx.log(
+    if (state.ctx)
+      state.ctx.log(
         `окно проекта ${projectId} не попросило список вкладок за ${FIRST_LIST_MS} мс — вкладки без терминала для плагинов закрыты`,
       );
     // A plugin reconciles statuses by onState: without an event the card would hang "in progress" until the next state change.
@@ -2791,7 +2773,7 @@ function armFirstList(wc: Electron.WebContents, projectId: string) {
       try {
         sub.cb(ev);
       } catch (e) {
-        if (ctx) ctx.log(`срок первого списка: ошибка у подписчика: ${e instanceof Error ? e.stack : e}`);
+        if (state.ctx) state.ctx.log(`срок первого списка: ошибка у подписчика: ${e instanceof Error ? e.stack : e}`);
       }
     }
   }, FIRST_LIST_MS);
@@ -2811,15 +2793,15 @@ export function onState(projectId: string, cb: (m: { sid: string; state: string;
 
 /** The handlers, once per process. */
 export function register(c: Ctx) {
-  if (ctx) return;
-  ctx = c;
+  if (state.ctx) return;
+  state.ctx = c;
   const log = c.log;
   const since = () => (c.t0 ? `; от запуска ${Date.now() - c.t0} мс` : '');
 
   // The event handlers go per client: the first one and the new one after a link break (t125).
   const wire = (d: DaemonClient) => {
     const again = !!lost;
-    client = d;
+    state.client = d;
     // The window's tabs are updated by the daemon's events: a new terminal, a name or colour change, an exit.
     const changed = (m: any) => {
       const w = windowOfSession(m.session);
@@ -2912,8 +2894,8 @@ export function register(c: Ctx) {
       }
     });
     d.on('close', () => {
-      if (client !== d) return;
-      client = null;
+      if (state.client !== d) return;
+      state.client = null;
       lost = true;
       subs.clear();
       for (const wc of webContents.getAllWebContents())
@@ -2926,7 +2908,7 @@ export function register(c: Ctx) {
   };
   // An agent started by hand in a terminal (t406): if it was recognised or lost, the windows of these tabs reread the list.
   agents.watchShells({
-    sessions: async () => (client ? (await client.request('list')).sessions : []),
+    sessions: async () => (state.client ? (await state.client.request('list')).sessions : []),
     log,
     onQuit: (fn: () => void) => app.on('will-quit', fn),
   });
@@ -2939,7 +2921,7 @@ export function register(c: Ctx) {
           ipc.emit(wc, 'term:changed');
         }
     // To the daemon, who was started by hand (t1858, d399): it uses it to set the state from the title. An old daemon does not know the command, so one journal line.
-    const d = client;
+    const d = state.client;
     if (!d || runsRefused === d) return;
     for (const sid of sids) {
       const kind = agents.runningIn(sid);
@@ -2987,12 +2969,12 @@ export function register(c: Ctx) {
     );
   }
   require('./settings').onChange((s: any) => {
-    if (client && s.sleepMin !== sleepSent) sendSleep(client);
+    if (state.client && s.sleepMin !== sleepSent) sendSleep(state.client);
   });
   // Settings, General (t1836): whether the daemon accepted the sleep threshold. refused means the current daemon does not know the command.
   serveTerminals('term:sleepState', (e) => {
     if (!sender.allowed(e, 'term:sleepState')) return sender.refused();
-    return { refused: !!client && sleepRefused === client };
+    return { refused: !!state.client && sleepRefused === state.client };
   });
 
   // The window's tab list. open is the first call at window opening: tabs without a live terminal are started again.
@@ -3099,7 +3081,7 @@ export function register(c: Ctx) {
     h.busy = true;
     let keys = 0,
       pastes = 0;
-    while (h.q.length && early.get(key) === h && client === h.to) {
+    while (h.q.length && early.get(key) === h && state.client === h.to) {
       const d = h.q.shift();
       h.len -= typeof d === 'string' ? d.length : String(d.text).length;
       if (typeof d === 'string') {
@@ -3114,12 +3096,12 @@ export function register(c: Ctx) {
     }
     h.busy = false;
     if (early.get(key) !== h) return;
-    const size = !h.n && client === h.to && h.size && subs.get(wc.id)?.has(sid) ? h.size : null;
+    const size = !h.n && state.client === h.to && h.size && subs.get(wc.id)?.has(sid) ? h.size : null;
     if (keys || pastes || size)
       log(
         `ввод до подключения отдан терминалу ${sid}: нажатий ${keys}, вставок ${pastes}${size ? `, размер ${size.cols}×${size.rows}` : ''}`,
       );
-    if (client !== h.to) {
+    if (state.client !== h.to) {
       if (!h.n) dropEarly(key, h, sid, 'связь с демоном оборвалась, пока ввод уходил');
       return;
     }
@@ -3146,10 +3128,10 @@ export function register(c: Ctx) {
   // we do not write; and the line breaks become spaces: PowerShell executes lines from inside the paste brackets, and Enter must be pressed by the person.
   /** A paste from a page into a connected terminal. */
   async function pasteIn(wc: import('electron').WebContents, sid: string, text: any, mode: any) {
-    if (!client) return false;
+    if (!state.client) return false;
     let s = null;
     try {
-      s = ((await client.request('list')).sessions || []).find((x: any) => x.sid === sid);
+      s = ((await state.client.request('list')).sessions || []).find((x: any) => x.sid === sid);
     } catch {}
     if (!s || s.alive === false) return false;
     const shell = agents.isShell(s);
@@ -3165,8 +3147,8 @@ export function register(c: Ctx) {
       '',
     );
     const body = shell ? clean.replace(/[\t\n]/g, ' ') : clean.replace(/\n/g, '\r');
-    if (!client || !subs.get(wc.id)?.has(sid)) return false;
-    client.send('write', { sid, data: `\x1b[200~${body}\x1b[201~` });
+    if (!state.client || !subs.get(wc.id)?.has(sid)) return false;
+    state.client.send('write', { sid, data: `\x1b[200~${body}\x1b[201~` });
     return true;
   }
 
@@ -3193,7 +3175,7 @@ export function register(c: Ctx) {
         if (!h.busy) drain(key, h, e.sender, sid);
         return;
       }
-      if (h.to && client === h.to && subs.get(wcId)?.has(sid)) {
+      if (h.to && state.client === h.to && subs.get(wcId)?.has(sid)) {
         if (!h.busy) drain(key, h, e.sender, sid);
         return;
       }
@@ -3215,7 +3197,7 @@ export function register(c: Ctx) {
         `подключился к живому ${lookOf(kindOf(s)).title} в ${p.path}: терминал ${sid}, pid ${s.pid}${s.meta && s.meta.claudeSessionId ? `, разговор ${s.meta.claudeSessionId}` : ''}${since()}`,
       );
       // No IPC call gets in between the daemon's answer and this line (the continuation of await is a microtask): the queue goes out before new keystrokes.
-      release(client === r.c ? r.c : null, 'связь с демоном сменилась');
+      release(state.client === r.c ? r.c : null, 'связь с демоном сменилась');
       return { ok: true };
     } catch (err) {
       const msg = String((err as any).message || err);
@@ -3412,7 +3394,9 @@ export function register(c: Ctx) {
 
   // Tab order by mouse (t211): the window sends the terminal numbers in the new order, and the tabs file rearranges them.
   // The "Codex hook" line in Settings (t797): the Projects window too, and the window may have no project.
-  serveTerminals('codexHook:status', (e) => (sender.allowed(e, 'codexHook:status') ? codexCheck : sender.refused()));
+  serveTerminals('codexHook:status', (e) =>
+    sender.allowed(e, 'codexHook:status') ? state.codexCheck : sender.refused(),
+  );
   serveTerminals('codexHook:recheck', async (e) => {
     if (!sender.allowed(e, 'codexHook:recheck')) return sender.refused();
     const r = await daemon();
@@ -3428,9 +3412,9 @@ export function register(c: Ctx) {
       };
     await codexHookArgs(r.c, os.homedir(), true);
     log(
-      `хук Codex проверен снова из «Настроек»: ${codexCheck ? `${codexCheck.state}${codexCheck.why ? ` (${codexCheck.why})` : ''}` : 'итога нет'}`,
+      `хук Codex проверен снова из «Настроек»: ${state.codexCheck ? `${state.codexCheck.state}${state.codexCheck.why ? ` (${state.codexCheck.why})` : ''}` : 'итога нет'}`,
     );
-    return codexCheck;
+    return state.codexCheck;
   });
   serveTerminals('term:reorder', (e, { sids }) => {
     if (!sender.allowed(e, 'term:reorder')) return sender.refused();
@@ -3495,7 +3479,7 @@ export function register(c: Ctx) {
       if (typeof data === 'string') pushEarly(h, sid, data, data.length);
       return;
     }
-    if (client && subs.get(e.sender.id)?.has(sid)) writeIn(client, sid, data);
+    if (state.client && subs.get(e.sender.id)?.has(sid)) writeIn(state.client, sid, data);
   });
   // A snapshot (t38) and an element description (t39) from a page go into the terminal of an agent that understands a picture by its path (pics in the catalogue, t416),
   // inside the paste brackets, and Enter is not pressed. During a connection (t446) they go into the same queue as keystrokes: the agent check and the write each in their turn.
@@ -3506,7 +3490,7 @@ export function register(c: Ctx) {
       return new Promise((done) => {
         if (!pushEarly(h, sid, { text, mode, done }, String(text).length)) done(false);
       });
-    if (!client || !subs.get(e.sender.id)?.has(sid)) return false;
+    if (!state.client || !subs.get(e.sender.id)?.has(sid)) return false;
     return pasteIn(e.sender, sid, text, mode);
   });
   // The picture "[Image #N]" from a Claude tab's conversation (t1148): the conversation number is at the daemon, and the window knows only the sid.
@@ -3527,7 +3511,7 @@ export function register(c: Ctx) {
       h.size = { cols, rows };
       return;
     }
-    if (client && subs.get(e.sender.id)?.has(sid)) client.send('resize', { sid, cols, rows });
+    if (state.client && subs.get(e.sender.id)?.has(sid)) state.client.send('resize', { sid, cols, rows });
   });
 }
 
