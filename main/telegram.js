@@ -486,16 +486,18 @@ async function reply(chat, mid, text) {
 const waiting = () => { const s = read(); return !!(s.enc && s.chat && s.owner && s.sent.some((x) => handlers.has(x.project))); };
 
 let polling = false;
-/** @type {any} */
-let pollTimer = null;
 const pollMs = () => { const n = Number(process.env.KERMACH_TG_POLL_MS); return Number.isFinite(n) && n >= 100 ? n : 5000; };
 
-/** Polling on a timer, only while there is something to wait for (t1498). */
+/** @type {{ kick: () => void } | null} */
+let loop = null;
+/**
+ * Polling on a timer, only while there is something to wait for (t1498). The loop is main/telegram-poll.ts on Effect's
+ * clock since Migration 04 S7, made at the first kick, so a process that never polls does not load Effect.
+ */
 function kick() {
-  if (pollTimer || !file) return;
-  if (!waiting()) return;
-  pollTimer = setTimeout(async () => { pollTimer = null; await poll(); kick(); }, pollMs());
-  if (pollTimer.unref) pollTimer.unref();
+  if (!loop && !file) return;
+  if (!loop) loop = require('./telegram-poll').makePollLoop({ can: () => !!file && waiting(), poll, pollMs });
+  loop.kick();
 }
 
 /** Option n of a remembered question (t2176). @param {Sent} e @param {number} n */

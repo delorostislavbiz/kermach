@@ -22,9 +22,9 @@ const { performance } = require('perf_hooks');
 /** Atomics.wait from before wrapping: the probe's pause (hangTestPause) must stay at the top of the profile by itself, without a wrapper over it. */
 const ATOMICS_WAIT = Atomics.wait;
 
+// The tick's numbers live with the tick (main/hang-watcher.ts); they are read here without loading Effect.
 const TICK_MS = 200;
 const SHORT_MS = 300;
-const SHORT_EVERY_MS = 60000;
 const LIMIT_MS = 2000;
 const PROFILE_EVERY_MS = 600000;
 const DIAG_KEEP = 30;
@@ -266,9 +266,11 @@ function pauseLine(late, w, cpuMs, log) {
 
 /**
  * Start the trap. A thread start error gives a journal line, and the program keeps working.
- * @param {{ dataDir: string, log: (m: string) => void, env?: NodeJS.ProcessEnv }} o
+ * Since Migration 04 S7 the tick and the thread are the HangWatch service of MainRuntime (main/hang-watcher.ts), in the
+ * app's scope: they live until runtime.dispose(), the last call of quit. Effect is loaded only here, after wrapSync().
+ * @param {{ dataDir: string, log: (m: string) => void, env?: NodeJS.ProcessEnv, runtime: import('./runtime').MainRuntime }} o
  */
-function start({ dataDir, log, env = process.env }) {
+function start({ dataDir, log, env = process.env, runtime }) {
   testPauses(env.KERMACH_HANG_TEST, log);
   if (env.KERMACH_HANG_WATCH === '0') { log('ловушка зависания выключена: KERMACH_HANG_WATCH=0'); return; }
   wrapSync(env);
@@ -279,40 +281,22 @@ function start({ dataDir, log, env = process.env }) {
     const sab = new SharedArrayBuffer(8);
     const beat = new Float64Array(sab);
     beat[0] = Date.now();
-    let lastLine = -Infinity;
-    let skipped = 0;
-    let skippedMax = 0;
-    let cpu = process.cpuUsage();
     takeWindow();
-    const tick = setInterval(() => {
-      const now = Date.now();
-      const late = now - beat[0] - TICK_MS;
-      beat[0] = now;
-      const win = takeWindow();
-      const c = process.cpuUsage();
-      const cpuMs = Math.round((c.user - cpu.user + c.system - cpu.system) / 1000);
-      cpu = c;
-      // The gap between ticks is late + TICK_MS; the threshold is the same as the trap thread's: otherwise a 2.0 s pause gives a snapshot without a line (t2086).
-      if (late + TICK_MS > LIMIT_MS) pauseLine(late, win, cpuMs, log);
-      if (late < SHORT_MS) return;
-      if (now - lastLine < SHORT_EVERY_MS) { skipped++; skippedMax = Math.max(skippedMax, late); return; }
-      const more = skipped ? `; за прошлую минуту ещё ${skipped}, самое долгое ${skippedMax} мс` : '';
-      log(`подвисание главного потока: ${late} мс${more}`);
-      lastLine = now;
-      skipped = 0;
-      skippedMax = 0;
-    }, TICK_MS);
-    tick.unref();
-    const w = new Worker(WORKER, {
-      eval: true,
-      workerData: { sab, dataDir, diagCpu: require('./paths').TARGETS.diagCpu, limitMs: LIMIT_MS, maxMs: MAX_PROFILE_MS, every: PROFILE_EVERY_MS, keep: DIAG_KEEP },
-    });
-    w.unref();
-    w.on('message', (m) => {
-      if (m.hang) log(`ловушка зависания: главный поток не отвечал ${(m.lag / 1000).toFixed(1)} с, профиль: ${m.hang}`);
-      else if (m.error) log(`ловушка зависания: профиль не снят: ${m.error}`);
-    });
-    w.on('error', (e) => { clearInterval(tick); log(`ловушка зависания: поток упал: ${e && e.message || e}`); });
+    runtime.inAppScope(require('./hang-watcher').hangWatch({
+      beat,
+      log,
+      takeWindow,
+      cpuUsage: () => process.cpuUsage(),
+      pauseLine: (late, w, cpuMs) => pauseLine(late, w, cpuMs, log),
+      startThread: () => {
+        const w = new Worker(WORKER, {
+          eval: true,
+          workerData: { sab, dataDir, diagCpu: require('./paths').TARGETS.diagCpu, limitMs: LIMIT_MS, maxMs: MAX_PROFILE_MS, every: PROFILE_EVERY_MS, keep: DIAG_KEEP },
+        });
+        w.unref();
+        return w;
+      },
+    }));
   } catch (e) {
     log(`ловушка зависания не запущена: ${/** @type {any} */ (e).message || e}`);
   }

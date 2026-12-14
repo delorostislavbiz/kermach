@@ -15,6 +15,8 @@ const path = require('path');
 // git by full path (t1280): Windows looks for a short name in the current folder first, so a git.exe planted in the project would run.
 const { fullGit } = require('./find-program');
 
+// IDLE_MS and STOP_MS are the numbers of main/exec-worker-life.ts (the thread's lifetime; SETTLE_MS is there). They are
+// kept here too, since this file is the launch thread's code and must not load Effect (test/main-domain/exec-worker.test.mts).
 /** How long the thread lives without requests. */
 const IDLE_MS = 60000;
 /** How long stop() waits for the thread to kill its children before ending it with terminate(). */
@@ -24,8 +26,6 @@ const STOP_MS = 3000;
  * Usually close arrives milliseconds after exit; the silence is counted from the last data, so as not to cut off a large output that is still being read.
  */
 const EXIT_QUIET_MS = 1000;
-/** How long the program's exit waits for the threads to stop and kill their children (settle). A process snapshot takes 1-2 s, taskkill a fraction of a second. */
-const SETTLE_MS = STOP_MS + 5000;
 
 const WIN = process.platform === 'win32';
 /** taskkill by full path (t802): the program's PATH may be trimmed, as the daemon's is (TASKKILL in daemon/next/infra/ProcessTree.ts). */
@@ -156,7 +156,7 @@ function hold(p) { pending.add(p); p.finally(() => pending.delete(p)); }
  */
 function settle() {
   if (!pending.size) return null;
-  return Promise.race([Promise.all(pending).then(() => {}), new Promise((r) => { const t = setTimeout(r, SETTLE_MS); if (t.unref) t.unref(); })]);
+  return require('./exec-worker-life').settleWithin(pending);
 }
 
 /**
@@ -393,78 +393,21 @@ if (!isMainThread && parentPort && workerData && workerData.execWorker) {
 
 /**
  * Our own thread for starting programs. opts are as in execFile, only what can be copied into the thread (no functions); the output is always a string.
+ * The lifetime (the start at a request, the idle end after IDLE_MS, the stop within STOP_MS) is main/exec-worker-life.ts
+ * since Migration 04 S7, on Effect's clock; it is loaded here, in the calling thread, never in the launch thread.
  * @param {(m: string) => void} [log] a journal line (main.log): a thread failure is not silenced
  * @returns {{ run: (file: string, args: string[], opts?: object) => Promise<RunResult>, stop: () => void }}
  */
 function execWorker(log = () => {}) {
-  /** @type {Worker | null} */
-  let w = null;
-  /** @type {Promise<void> | null} the current thread's children were killed after its exit */
-  let wDone = null;
-  let seq = 0;
-  /** @type {Map<number, (r: RunResult) => void>} */
-  const wait = new Map();
-  /** @type {ReturnType<typeof setTimeout> | null} */
-  let idle = null;
-  let stopped = false;
-  /** @param {string} code @param {string} message */
-  const failAll = (code, message) => { for (const f of wait.values()) f({ err: { message, code }, stdout: '', stderr: '' }); wait.clear(); };
-  /** @param {boolean} [kill] kill the thread's children first (stop); with no requests (idle) there are no children, so terminate at once. */
-  const end = (kill = false) => {
-    if (idle) { clearTimeout(idle); idle = null; }
-    if (!w) return;
-    const x = w;
-    w = null;
-    if (!kill) { x.terminate().catch(() => {}); return; }
-    // The program's exit waits for this stop (settle): both the thread's answer and the snapshot kill of what it did not kill.
-    if (wDone) { hold(wDone); wDone = null; }
-    const t = setTimeout(() => { log(`поток запуска не ответил на остановку за ${STOP_MS} мс — завершаю, его программы погашу по снимку`); x.terminate().catch(() => {}); }, STOP_MS);
-    if (t.unref) t.unref();
-    x.on('message', (/** @type {any} */ m) => { if (m && m.stopped) { clearTimeout(t); x.terminate().catch(() => {}); } });
-    x.postMessage({ stop: true });
-  };
-  const start = () => {
-    const x = new Worker(__filename, { workerData: { execWorker: true } });
-    const k = watchKids(x, log, 'поток запуска');
-    wDone = k.done;
-    x.on('message', (/** @type {RunResult & { id: number }} */ m) => {
-      if (k.take(m) || 'stopped' in m) return;
-      const f = wait.get(m.id);
-      if (!f) return;
-      wait.delete(m.id);
-      if (m.swept && m.swept.length) log(`программа вышла, а вывод держали её потомки — погашены: ${m.swept.join(', ')}`);
-      f({ err: m.err, stdout: m.stdout, stderr: m.stderr });
-      if (!wait.size && w === x) {
-        // With no requests the thread does not hold the program (bare node needs this; Electron stays alive anyway) and ends after IDLE_MS.
-        x.unref();
-        idle = setTimeout(end, IDLE_MS);
-        if (idle.unref) idle.unref();
-      }
-    });
-    // A thread failure: its programs are killed by watchKids from a snapshot after the thread exits; here only a journal line.
-    x.on('error', (e) => { log(`поток запуска упал: ${e && e.stack || e}`); hold(k.done); });
-    x.on('exit', (code) => {
-      if (w !== x) return;
-      w = null;
-      log(`поток запуска завершился сам, код ${code}; ждущих запросов ${wait.size}`);
-      failAll('WORKER', 'поток запуска завершился');
-    });
-    return x;
-  };
-  return {
-    run(file, args, opts = {}) {
-      return new Promise((resolve) => {
-        if (stopped) { resolve({ err: { message: 'поток запуска остановлен', code: 'STOPPED' }, stdout: '', stderr: '' }); return; }
-        if (idle) { clearTimeout(idle); idle = null; }
-        if (!w) w = start();
-        w.ref();
-        const id = ++seq;
-        wait.set(id, resolve);
-        w.postMessage({ id, file, args, opts });
-      });
+  return require('./exec-worker-life').makeExecLife({
+    log,
+    hold,
+    spawn: () => {
+      const thread = new Worker(__filename, { workerData: { execWorker: true } });
+      const k = watchKids(thread, log, 'поток запуска');
+      return { thread, take: k.take, done: k.done };
     },
-    stop() { stopped = true; failAll('STOPPED', 'поток запуска остановлен'); end(true); },
-  };
+  });
 }
 
 module.exports = { execWorker, execTree, killKids, watchKids, hold, settle, diskThread, diskEnding, diskStuck, diskSettle, diskThreads, diskRead, diskTurn, IDLE_MS, STOP_MS, EXIT_QUIET_MS, END_MS };

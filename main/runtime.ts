@@ -44,6 +44,11 @@ export interface MainRuntime<R = never> {
   /** A poller: a fiber in the pollers' scope, interrupted by closePollers() at the latest. */
   readonly forkPoller: (effect: Effect.Effect<void, never, MainServices | R>) => void;
   /**
+   * A resource of the app (the hang watch): the effect runs at once in the app's scope, so what it acquires and forks
+   * lives until dispose(), through the waits of will-quit. After dispose() it does nothing.
+   */
+  readonly inAppScope: (effect: Effect.Effect<void, never, MainServices | R | Scope.Scope>) => void;
+  /**
    * Phase 1, will-quit: closes the pollers' scope. null — nothing was forked into it, nothing to wait for: then
    * will-quit adds no wait and the exit takes the path it took before (main.log is part of the oracle, and a wait
    * would make a second «will-quit» line).
@@ -102,6 +107,10 @@ export function makeMainRuntime<R = never>(o: {
       if (pollersClosed || disposed) return;
       pollersUsed = true;
       runtime.runFork(Effect.flatMap(Pollers, (p) => Effect.forkIn(effect, p.scope)));
+    },
+    inAppScope: (effect) => {
+      if (disposed) return;
+      runtime.runFork(Effect.flatMap(AppScope, (a) => Scope.provide(effect, a.scope)));
     },
     closePollers: () => {
       if (pollersClosed || disposed) return null;

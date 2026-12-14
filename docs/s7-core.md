@@ -148,3 +148,45 @@ The polls themselves (`codex-limits.js`, `agent-limits/index.js`) are not conver
 ## Not done in part 2
 
 hang-watch, the exec-worker lifecycle, the updater, Telegram, worktrees, the polls' own Effect form.
+
+# S7, part 3 — 14.12.2026 (branch `m04/s7-part3`)
+
+What has a time in the rest of main's Effect modules of §5 now runs on Effect's clock; the plain facades keep their
+exports, answers and journal lines. What each module took:
+
+| Module | On Effect's clock | Stays plain |
+|---|---|---|
+| `main/hang-watcher.ts` (from `hang-watch.js`) | the 200 ms tick and its lines, the watch thread's start, messages and failure; a service in the app's scope (`MainRuntime.inAppScope`), so it watches through the waits of will-quit and ends with `dispose()` without a line | `wrapSync()` and the counts (first in `main.js`, before Effect is loaded), the pause line, the thread's code, the probe's pauses |
+| `main/exec-worker-life.ts` (from `exec-worker.js`) | the start of the launch thread at a request and again after it ended, the idle end (60 s), `stop()` with its 3 s bound, `settle()` (a plain wait of will-quit beside `closePollers()`) with its 8 s bound | the thread's code (the same file, which never loads Effect), `execTree`, `watchKids`, the disk threads |
+| `main/update.js` | `API_WAIT` of the check (20 s) and the `STALL_WAIT` watchdog of the download (60 s) | the requests through Electron's `net`, the cancel, the part file |
+| `main/telegram-poll.ts` (from `telegram.js`) | the poll loop (`kick`): a pass every `pollMs` while something waits | the pass, the API wait (the request's own `timeout`) |
+| `main/worktree-retry.ts` (from `worktree.js`) | the EBUSY/EPERM retry of `remove()`, 10 × 300 ms | git's limits `GIT_MS`, `GIT_ADD_MS`: the `timeout` of `execFile`, which kills git itself |
+
+`main/main-clock.ts` holds the timers. These modules are used from any process (the app, `--automation`, the CLI) by
+callers that pass no runtime, so they share a small runtime of their own; tests give one with the TestClock. 1.1.1 had
+two kinds of timers, and so there are two runners:
+
+- `liveRunner()` sleeps on unref'd timers (the launch thread, the Telegram poll): a bare-node process with an idle thread
+  exits as before;
+- `heldRunner()` sleeps on Effect's default clock (the updater, the busy-folder retry): a CLI `kermach copy` remove
+  waits for its retries. Found by a probe: on the unref'd clock that process exited in the middle of the retries.
+
+A limits poll whose `start()` throws writes «<what>: опрос не запущен: <error>» and ends; 1.1.1 threw from its timer into
+Electron's uncaught handler. The wording is my choice.
+
+`dist/effect-main.cjs` starts with `// @ts-nocheck`: tsc follows a plugin's require of `dist/main/exec-worker.js` into it.
+
+## Not done in part 3
+
+- Only the hang watch is a service on MainRuntime. The launch thread, the updater, Telegram and the worktree retry run
+  their timers on the two small runtimes of `main-clock.ts`, not on MainRuntime and not in its scopes: their callers
+  (plugins, `projects-window.js`, the CLI, `--automation`) pass no runtime. `settle()` of the launch threads is still a
+  plain wait of will-quit beside `closePollers()`, not a part of the pollers' scope. To move them onto MainRuntime the
+  facades need a way to find it in the app process and a fallback elsewhere.
+- The plugin lifecycles and `plugin-bridge.js` (S5 works there).
+- The polls themselves (`codex-limits.js`, `agent-limits/`), the Telegram pass and `update.js`'s `net` as an
+  `ElectronNet` service after `ready`: §4.3 draws them as services with `Http`, `ElectronNet` and `Processes`; here only
+  their timers moved.
+- A callback that throws inside a timer of `main-clock.ts` ends its fiber without a word; in 1.1.1 the same throw from a
+  `setTimeout` reached Electron's uncaught handler. Read, not tested: none of today's callbacks throws (each catches its
+  own errors or calls nothing that throws).

@@ -89,6 +89,9 @@ export function effectPack() {
     clean: [EFFECT_OUT],
     deps: { alwaysBundle: [/^effect(\/|$)/], onlyBundle: ['effect'] },
     checks: { legacyCjs: false },
+    // tsc follows a plugin's require of dist/main/exec-worker.js into this bundle (checkJs of main's baseline project):
+    // it is generated code, so tsc does not check it (2,250 errors of the bundle in the count «pulled in» otherwise).
+    outputOptions: { banner: '// @ts-nocheck' },
   };
 }
 

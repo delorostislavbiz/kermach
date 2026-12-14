@@ -120,8 +120,13 @@ singleInstance.acquire({ dataDir: DATA_DIR, project: asked ? path.resolve(asked)
 /** @param {string} asked the folder from --project; empty means the Projects window */
 function start(asked) {
   const t0 = Date.now();
+  // MainRuntime (main/runtime.ts, Migration 04 S7): made before app.whenReady, as the hang trap and the daemon link need
+  // it, and nothing in it calls Electron. It is closed in two phases: the pollers' scope in will-quit, the rest last in quit.
+  const mainRuntime = require('./runtime').makeMainRuntime({ log, dataDir: DATA_DIR });
+  app.whenReady().then(() => mainRuntime.markReady());
   // The hang trap (t1585, permanent since t1862): a line in main.log on a stall from 300 ms, and a profile in diag from 2 s.
-  require('./hang-watch').start({ dataDir: DATA_DIR, log });
+  // Its tick and thread are a service in the app's scope of MainRuntime (main/hang-watcher.ts).
+  require('./hang-watch').start({ dataDir: DATA_DIR, log, runtime: mainRuntime });
   // macOS: from the Dock or Finder the program gets a short PATH, without Homebrew and ~/.local/bin, so claude would not be found.
   // Before the daemon: it and the tabs inherit the program's environment.
   if (MAC) {
@@ -167,10 +172,7 @@ function start(asked) {
 
   // The daemon is looked for at once while the window loads, so the window is ready sooner.
   // If the link broke, link reconnects by itself when the daemon appears and gives the new client to the subscribers (t125).
-  // MainRuntime (main/runtime.ts, Migration 04 S7): made before app.whenReady, as the link needs it, and nothing in it
-  // calls Electron. It is closed in two phases: the pollers' scope in will-quit, the rest last in quit.
-  const mainRuntime = require('./runtime').makeMainRuntime({ log, dataDir: DATA_DIR });
-  app.whenReady().then(() => mainRuntime.markReady());
+  // MainRuntime is made at the top of start(), before the hang trap.
   const link = daemonLink.create({ log, name: `main ${process.pid}`, runtime: mainRuntime });
   const daemonReady = link.ready;
   /** A second launch that came during "Stop all" (t216) or an ordinary exit (t1216): the program opens again after the exit. @type {{ project: string, why: 'stop' | 'quit' } | null} */

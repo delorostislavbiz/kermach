@@ -83,4 +83,19 @@ describe('limits pollers', () => {
     await stopWithin(fakePoll({ fails: 'нет доступа' }).start(), 'лимиты агентов', (m) => lines.push(m));
     expect(lines).toEqual(['лимиты агентов: опрос не остановлен: Error: нет доступа']);
   });
+
+  it('a start that throws: one journal line, nothing to stop, the exit adds no line', async () => {
+    const lines: string[] = [];
+    const log = (m: string) => lines.push(m);
+    const mr = makeMainRuntime({ log, dataDir: 'x' });
+    const start = () => {
+      throw new Error('нет codex');
+    };
+    mr.forkPoller(limitsPoller({ delayMs: 5, start, what: 'лимиты Codex', log }));
+    await wait(40);
+    expect(lines).toEqual(['лимиты Codex: опрос не запущен: Error: нет codex']);
+    await mr.closePollers();
+    expect(lines).toEqual(['лимиты Codex: опрос не запущен: Error: нет codex']);
+    mr.dispose();
+  });
 });
