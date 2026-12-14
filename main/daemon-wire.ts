@@ -163,17 +163,16 @@ export class DaemonClient extends EventEmitter {
 }
 
 /** Connects one pipe and makes the client, before hello. null — nobody listens. */
-export function openPipe(pipe: string): Promise<DaemonClient | null> {
-  return new Promise((resolve) => {
+export const openPipe = (pipe: string): Effect.Effect<DaemonClient | null> =>
+  Effect.callback<DaemonClient | null>((resume) => {
     const sock = net.connect(pipe);
-    const noDaemon = (): void => resolve(null);
+    const noDaemon = (): void => resume(Effect.succeed(null));
     sock.once('error', noDaemon);
     sock.once('connect', () => {
       sock.off('error', noDaemon);
-      resolve(new DaemonClient(sock));
+      resume(Effect.succeed(new DaemonClient(sock)));
     });
   });
-}
 
 /** The ports of the link over a client: hello with no timer of its own (the link times it on the Effect clock). */
 export function opened(c: DaemonClient): Opened {
@@ -198,11 +197,7 @@ export function opened(c: DaemonClient): Opened {
 export const liveWire = Layer.succeed(DaemonWire, {
   pipes: LEGACY_PIPE ? [PIPE, LEGACY_PIPE] : [PIPE],
   readKey,
-  open: (pipe) =>
-    Effect.map(
-      Effect.promise(() => openPipe(pipe)),
-      (c) => (c ? opened(c) : null),
-    ),
+  open: (pipe) => Effect.map(openPipe(pipe), (c) => (c ? opened(c) : null)),
 });
 
 /**

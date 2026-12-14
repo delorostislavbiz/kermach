@@ -15,7 +15,7 @@
 // live runner of main-clock.ts (serviceOf). settle() stays a plain wait of will-quit beside closePollers(): see
 // docs/s7-core.md, part 4.
 import { Context, Effect, Layer } from 'effect';
-import { Fibers, liveRunner, serviceOf, timer, type Runner } from './main-clock.ts';
+import { Fibers, liveRunner, promiseOf, serviceOf, timer, type Runner } from './main-clock.ts';
 
 /** How long the thread lives without requests. */
 export const IDLE_MS = 60000;
@@ -188,12 +188,16 @@ export function settleWithin(
   ms: number = SETTLE_MS,
 ): Promise<void> | null {
   if (!pending.size) return null;
-  return new Promise<void>((resolve) => {
-    const t = timer(runner, ms, resolve);
-    const done = () => {
-      t.cancel();
-      resolve();
-    };
-    Promise.all(pending).then(done, done);
-  });
+  // The held stops as they are now (a stop held later is not waited for, as before); the first failure ends the wait too.
+  const all = Promise.all(pending).then(
+    () => {},
+    () => {},
+  );
+  return promiseOf(
+    runner,
+    Effect.timeoutOrElse(
+      Effect.promise(() => all),
+      { duration: ms, orElse: () => Effect.void },
+    ),
+  );
 }

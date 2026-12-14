@@ -197,11 +197,18 @@ export const timer = (runner: Runner, ms: number, f: () => void): { cancel: () =
   };
 };
 
-/** A wait of ms on the runner's clock. */
-export const sleepMs = (runner: Runner, ms: number): Promise<void> =>
-  new Promise((resolve) => {
-    timer(runner, ms, resolve);
+/**
+ * An effect run on the runner, as the promise of a plain caller: its value resolves it, its failure rejects it with the
+ * error itself. The one bridge from the fibers of the runner to the promises of the plain facades
+ * (scripts/check-effect-hygiene.cjs names it). Interrupted (the runner disposed), the promise stays pending.
+ */
+export const promiseOf = <A, E>(runner: Runner, effect: Effect.Effect<A, E>): Promise<A> =>
+  new Promise<A>((resolve, reject) => {
+    runner.runFork(Effect.match(effect, { onFailure: reject, onSuccess: resolve }));
   });
+
+/** A wait of ms on the runner's clock. */
+export const sleepMs = (runner: Runner, ms: number): Promise<void> => promiseOf(runner, Effect.sleep(ms));
 
 /**
  * A watchdog on the runner's clock: onLate after ms with no wake(); each wake() starts the ms again, clear() stops it

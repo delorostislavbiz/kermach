@@ -8,7 +8,7 @@
 //   the ones of 1.1.1. The pollers' scope closes its fibers in parallel, so two stops take no longer than one.
 // The polls themselves (their timers, their reads) are unchanged.
 import { Effect } from 'effect';
-import { fibers, timer, type Runner } from './main-clock.ts';
+import { fibers, promiseOf, type Runner } from './main-clock.ts';
 
 /** How long the exit waits for the stop of one poll, ms (CODEX_STOP_MS of 1.1.1, t480 b). */
 export const STOP_MS = 6000;
@@ -31,20 +31,21 @@ export const stopWithin = (
 ): Promise<void> => {
   // The bound is on Effect's clock (MainRuntime's in the app process); live: it keeps no process alive, as before
   // only the exit of the app waited for it.
-  let late: { cancel: () => void } | null = null;
-  return Promise.race([
-    p.stop().then(
-      () => true,
-      (err: unknown) => {
-        log(`${what}: опрос не остановлен: ${String(err)}`);
-        return true;
-      },
+  // The stop starts at once, as before; its failure is a line even when it comes after the bound.
+  const stopped = p.stop().then(
+    () => true,
+    (err: unknown) => {
+      log(`${what}: опрос не остановлен: ${String(err)}`);
+      return true;
+    },
+  );
+  return promiseOf(
+    runner,
+    Effect.timeoutOrElse(
+      Effect.promise(() => stopped),
+      { duration: ms, orElse: () => Effect.succeed(false) },
     ),
-    new Promise<boolean>((r) => {
-      late = timer(runner, ms, () => r(false));
-    }),
-  ]).then((done) => {
-    if (late) late.cancel();
+  ).then((done) => {
     if (!done) log(`${what}: опрос не остановился за ${ms / 1000} с — выход его не ждёт`);
   });
 };
