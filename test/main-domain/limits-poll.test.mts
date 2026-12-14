@@ -11,6 +11,7 @@ import path from 'node:path';
 import { TestClock } from 'effect/testing';
 import { afterEach, describe, expect, it } from 'vite-plus/test';
 import { LimitsPolls, pollTicks, readTimers } from '../../main/limits-poll.ts';
+import { STOP_MS, stopWithin } from '../../main/limits-pollers.ts';
 import { useHost } from '../../main/main-clock.ts';
 import { makeMainRuntime } from '../../main/runtime.ts';
 
@@ -136,5 +137,23 @@ describe('agent-limits run(): the read’s limit', () => {
     expect(ms).toBeGreaterThanOrEqual(550);
     expect(ms).toBeLessThan(15000);
     fs.rmSync(cwd, { recursive: true, force: true });
+  });
+});
+
+describe('the 6 s bound of the stop at the exit (limits-pollers.ts stopWithin)', () => {
+  it('runs on MainRuntime’s clock: a stop that hangs gives the line of 1.1.1 at 6 s, not before', async () => {
+    const { mr, adjust } = host();
+    const lines: string[] = [];
+    let done = false;
+    void stopWithin({ stop: () => new Promise<void>(() => {}) }, 'лимиты Codex', (m) => lines.push(m)).then(
+      () => (done = true),
+    );
+    await adjust(STOP_MS - 1);
+    expect(done).toBe(false);
+    await adjust(1);
+    await turn();
+    expect(done).toBe(true);
+    expect(lines).toEqual(['лимиты Codex: опрос не остановился за 6 с — выход его не ждёт']);
+    mr.dispose();
   });
 });

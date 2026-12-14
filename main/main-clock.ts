@@ -103,6 +103,13 @@ export function readyServiceOf<I, S, X>(
   return s ?? serviceOf(tag, full, kind);
 }
 
+/**
+ * The runner itself, for a plain timer of a facade (the 6 s bound of limits-pollers.ts, END_MS of exec-worker.js):
+ * MainRuntime's Fibers in the app process, else the module runner of `kind`.
+ */
+export const fibers = (kind: 'live' | 'held'): Runner =>
+  serviceOf(Fibers, Layer.effect(Fibers, Effect.service(Fibers)), kind);
+
 /** The host's lookup on a runtime: the service of its layer, or null when the layer has none. */
 export const lookup = <I, S>(rt: ManagedRuntime.ManagedRuntime<any, never>, tag: Context.Key<I, S>): S | null =>
   Option.getOrNull(rt.runSync(Effect.serviceOption(tag)));

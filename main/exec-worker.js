@@ -194,9 +194,11 @@ function diskEnding(w) {
   const s = disk.get(w);
   if (!s || s.stuck || s.ending) return;
   s.ending = new Promise((r) => {
-    const t = setTimeout(() => { s.stuck = true; r(undefined); }, END_MS);
-    if (t.unref) t.unref();
-    s.gone.then(() => { clearTimeout(t); r(undefined); });
+    // On Effect's clock since Migration 04 S7 (MainRuntime's in the app process; elsewhere the live, unref'd runner, as the unref'd timer before).
+    // Only the main thread gets here: the launch thread never calls diskEnding, so it never loads Effect.
+    const c = require('./main-clock');
+    const t = c.timer(c.fibers('live'), END_MS, () => { s.stuck = true; r(undefined); });
+    s.gone.then(() => { t.cancel(); r(undefined); });
   });
 }
 /** The first stuck thread, or null. */
