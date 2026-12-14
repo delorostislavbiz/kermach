@@ -240,14 +240,36 @@ const windowSteps = (name, win) => {
         ],
       ]),
     ];
-  if (name === 'dashboard')
+  if (name === 'dashboard') {
+    const calls = step('dashboard-calls', w, [
+      ['list', 'dashboard.list()'],
+      ['project', "dashboard.project('no-such-project')"],
+      ['tab', "dashboard.tab('no-such-project', 'no-such-tab')"],
+    ]);
     return [
-      step('dashboard-calls', w, [
-        ['list', 'dashboard.list()'],
-        ['project', "dashboard.project('no-such-project')"],
-        ['tab', "dashboard.tab('no-such-project', 'no-such-tab')"],
-      ]),
+      {
+        ...calls,
+        run: async (h) => {
+          await calls.run(h);
+          // While its window is open, main collects the dashboard every 5 s (main/dashboard-window.ts POLL_MS, the
+          // same in 1.1.1), with a daemon `list` on main's connection. The steps before take about as long, so the
+          // timer fell on either side of the start of `dashboard-close`. The step ends after the next collection:
+          // it is in this step, whose own dashboard.list() already makes the same `list`, and the next one is 5 s
+          // away when the window is closed.
+          await h.nextRecord(
+            (r) =>
+              r.k === 'daemon' &&
+              r.dir === 'c2d' &&
+              String(r.conn).startsWith('window:main') &&
+              r.msg &&
+              r.msg.cmd === 'list',
+            10000,
+            "the dashboard's timed collection",
+          );
+        },
+      },
     ];
+  }
   return [];
 };
 
