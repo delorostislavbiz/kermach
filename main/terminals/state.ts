@@ -95,3 +95,13 @@ export const typingIn: Map<string, Promise<any>> = new Map();
 export const choosing: Map<string, Promise<any>> = new Map();
 /** The subscriptions to a state change (t276, ctx.onState): the project number and the handler. */
 export const stateSubs: Set<{ projectId: string; cb: (m: any) => void }> = new Set();
+/**
+ * What the parts of main/terminals/ use of a window's webContents: an Electron WebContents fits it, and the parts do not
+ * import Electron (plan-migration-04 §3.4).
+ */
+export type Wc = {
+  readonly id: number;
+  isDestroyed(): boolean;
+  once(event: 'destroyed', listener: () => void): unknown;
+  send(channel: string, ...args: unknown[]): void;
+};
