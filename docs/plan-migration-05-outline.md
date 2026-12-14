@@ -100,3 +100,28 @@ its own driver.
   ask for it.
 - The i18n of strings; capabilities and permissions for user plugins; the plugins' own code in TypeScript; the merge of
   the `macos` line.
+- **`PluginLifecycles` with deadlines** (design §4.3; report item 19, `docs/answers-04-s11.md` §3). The bridge is plain in
+  04 and the lifecycles are not on Effect scopes. Two cases are known and stay until this is built:
+  - a factory that throws after it started timers leaves them running until the quit;
+  - a `handle` that never answers waits for ever, as in 1.1.1.
+- **`"type": "module"` in `package.json`: not now** (`docs/answers-04-s11.md` §4, question 1). It would change what every
+  `.js` file means: 145 of 177 tracked `.js` files are CommonJS (the plugins, 54 ported golden checks, the frozen legacy
+  daemon fixtures), and main is built as CommonJS `.js`. The staged `package.json` goes into the installed app, and the
+  `update-stop.js` of every later installer requires `daemon/client.js` and `protocol.js` from it; in a module package
+  those requires fail, and the stop before an update loses the daemon's graceful shutdown. It buys nothing today. The time
+  is when no CommonJS `.js` is left:
+  - the plugins' own code is TypeScript;
+  - main is built as ESM;
+  - the ported checks are `.cjs` or `.mts`;
+  - the legacy fixture has its own `package.json`;
+  - decision 13's compatibility files are gone from the installed path.
+- **Tests in TypeScript run by Node itself** (`docs/answers-04-s11.md` §4, question 2). The rule from 14.12: a new test is
+  `.mts` wherever it runs under Node or vitest, and a `.cjs` harness is converted only when it is rewritten for another
+  reason. After 05:
+  - the transcripts and smoke harnesses become `.mts`, in the same step that makes the journals English and re-records
+    the oracle (report item 18), with `erasableSyntaxOnly` in their `tsconfig`, because Node strips only erasable syntax;
+    for the parts that run inside the app, check Electron's Node first;
+  - the ported golden checks are converted or retired the next time the daemon's tests are rewritten.
+
+  Not before 05: the harnesses are the safety net of 04 and 05 (the recorder pins even a comment's hash), and the ported
+  checks are worth what they are because they are the old checks unchanged.

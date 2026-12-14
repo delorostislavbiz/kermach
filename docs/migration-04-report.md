@@ -4,7 +4,7 @@ The executor's report on `docs/plan-migration-04.md`, a section per step. A Ukra
 
 ## The definition of done (plan §7), as a checklist
 
-Ticked only when checked, with the step that did it. State on 14.12.2026, after #100; what is still missing is written
+Ticked only when checked, with the step that did it. State on 14.12.2026, after #107; what is still missing is written
 under the item.
 
 - [ ] **No JavaScript left** in `main/` or `bin/lib/`, and none of the old `daemon/*.js`: the shipped hook scripts are
@@ -57,16 +57,22 @@ under the item.
   - [x] transcripts, golden, ported and smoke: green in CI on every pull request merged since #77, by the required checks
         `checks` and `golden`; `main` at `658d64f` has both green. The install smoke ran once on a branch, by hand:
         `release-win.yml` at `de63934`, run 49307720447, «INSTALL SMOKE: ok» (#96);
-  - [ ] the install smoke on a release, and the update from 1.0.9 and from 1.1.x (S11). Missing: no tag yet; the install
-        smoke runs in the release workflows, and the updates are Rostyslav's list (see the Ukrainian report, «Кроки для
-        Ростислава»).
+  - [x] the whole update path, end to end, on the built app in CI: release list, pick, download, sha256, installer started
+        with `/S /CLOSEAPP`, and the bad cases (#106; D-030: a `-mac` tag is ignored on Windows by its tag);
+  - [ ] the install smoke on a release, and the update from 1.1.1 to the draft of 1.2.0 (S11). Missing: the tag `v1.2.0`;
+        the install smoke runs in the release workflows, and the update is Rostyslav's hours on the draft (see the
+        Ukrainian report, «Кроки для Ростислава»).
 - [ ] **Perf is within +10 % of the baseline,** and the start after a reboot is measured (S10).
   - [x] the start within +10 % of a fresh 1.1.1: cold +7.1 %, warm +8.0 %, three tabs +5.6 % (S10, #80, #88, #89; `main` at
-        `88b89e6`, two sittings);
+        `88b89e6`, two sittings). Accepted by the owners on 14.12: the three-tab row at +11.2 % in the final sitting on
+        a loaded machine, +5.6 % in #89. The quiet re-measure (#107) is within on all three rows (+8.8 %, +9.8 %, +8.7 %).
+        The rule stays for 05: every pull request that touches main's start is measured against a fresh 1.1.1;
   - [ ] the start after a reboot. Missing: six restarts of the owner's machine; `perf-reboot.cjs` is ready and the two
-        apps are staged again (#89). It does not stop the tag (`docs/answers-04-s10.md` §1).
-- [ ] **1.2.0 is out:** soaked as its draft on the owner's live app, with the once-lines ticked, then published (S11).
-      Missing: the tag `v1.2.0`, which the owners put once 1.1.1 is published.
+        apps are staged again (#89). The runs are Rostyslav's, over his ordinary restarts, and they do not hold the tag
+        (`docs/answers-04-s11.md` §1).
+- [ ] **1.2.0 is out:** tried as its draft on the owner's live app for a couple of hours (not days; the owners' decision,
+      `docs/answers-04-s11.md` §2), with the once-lines ticked, then published (S11). 1.1.1 was published on 14.12.
+      Missing: the tag `v1.2.0`, which the owners put; the draft appears after that.
 - [x] **The docs are done:**
   - [x] the report in English and Ukrainian (S12), with the S10 section and this checklist brought up to date after #100;
   - [x] ADR 0007 and ADR 0008 (S12; both Accepted: ADR 0008 by #85, ADR 0007 by #95);
@@ -719,6 +725,8 @@ medians of both sittings pooled, n = 18 a side. No product code was changed for 
   +9.8 % (610 ms against the limit 611.1 ms), the project window with three tabs **+8.7 %** (745 against 754.1 ms): all
   three within +10 %. Sitting 2 alone had warm at +10.6 % and three tabs at +10.0 %. The warm connect is +15.9 %, as
   before. The detail is in `docs/migration-04-measure.md`, «The quiet re-measure before v1.2.0».
+- **The owners' decision:** accepted by the owners on 14.12: the three-tab row at +11.2 % in the final sitting on a loaded machine, +5.6 % in #89
+  (`docs/answers-04-s11.md` §1). The quiet re-measure, run after the decision, has all three rows within the limit.
 
 ## After the owners' answers to S10 (`docs/answers-04-s10.md`, #81)
 
