@@ -1,8 +1,9 @@
 # ADR 0007 — The architecture of main and the IPC contract
 
-Status: **Proposed, 14.12.2026**, for the owners' acceptance. Written in S12 of `docs/plan-migration-04.md`, on `main` after
-#77. Migration 04 is not finished: S10 (the measure) and S11 (the soak of 1.2.0) are still open, and they may change the
-consequences below. Details: `docs/main-design.md` (the design, with the owners' answers in `docs/answers-04-s2.md`),
+Status: **Accepted, 14.12.2026** (`docs/answers-04-s10.md`, with the owners' decisions of its §2 that concern main
+written in below: items 4, 10, 13, 14 and 15, and the note on decision 13). Proposed 14.12.2026 in S12 of
+`docs/plan-migration-04.md`, on `main` after #77. Items 7 and 11 of that §2 are the plugin interface's: ADR 0008. S11
+(the soak of 1.2.0) is still open. Details: `docs/main-design.md` (the design, with the owners' answers in `docs/answers-04-s2.md`),
 `docs/main-architecture.md` (the target), `docs/s4-build.md`, `docs/s7-core.md`, `docs/migration-04-report.md`.
 
 ## Context
@@ -29,12 +30,14 @@ without the entry. Since #74 the replay also decodes every recorded call of a ma
 - **Not one bundle `dist/main.cjs`, as the plan wrote.** Plugins and `bin/` require main's modules by path, so one bundle
   would load a second copy of modules that hold state (design §3.1). Their requires point at `dist/main/` instead.
 - **Effect for main is one file, `dist/effect-main.cjs`**, not `effect` from `node_modules` (design §3.4). It loads in about
-  19 ms, against about 514 ms for `require('effect')` (`docs/s7-core.md`).
+  19 ms, against about 514 ms for `require('effect')` (`docs/s7-core.md`). The owners accepted it on that measurement
+  (item 4).
 - The order of start-up is kept and tested on the build (`test/unit/main-entry.test.mts`): the sync wrappers of
   hang-watch first, and the `--automation`, `--automation-batch` and `--tray` branches load no module of the app.
 - `main/paths.js` was the one JavaScript file left, because the loaders that check for a stale build require it before
-  any build. Since 04 part B it is `main/paths.ts`, and the check is `build/stale-build.cjs` (decision 15 of
-  `docs/answers-04-s10.md`).
+  any build. The owners chose option 2 (item 15), and 04 part B carried it out (part B of `docs/answers-04-s10.md` §3):
+  `staleBuild` is in `build/stale-build.cjs`, the rest is `main/paths.ts`, and the baseline project `main` has left
+  `scripts/typecheck.cjs`.
 
 ### MainRuntime and DaemonLink
 
@@ -48,6 +51,11 @@ without the entry. Since #74 the replay also decodes every recorded call of a ma
   reconnect and `term:lost`, with typed errors that keep today's texts. The wire protocol with the daemon is frozen at v1.
 - **Two wire clients exist** (decision 13): `daemon/client.js` and `daemon/protocol.js` stay unchanged, because the tray,
   the CLI, plugins and the stop script of every installed version load them. A test runs both clients on one socket.
+  They stay hand-written JavaScript in 04, not generated bundles; building them from TypeScript, and a self-contained
+  `update-stop.js`, come after Migration 05 (the owners' note on decision 13).
+- **A fiber that fails writes its line** (item 10, D-029): MainRuntime's runner, its pollers and app-scope resources, the
+  hang watch's tick and the link's fibers write one journal line with the cause; the start-critical ones (the link's
+  start, `start()`, the first window) then go to Electron's uncaught handler. An interruption writes nothing.
 - Effect is used where code has a lifetime: the daemon link, the limits polls, Telegram's poll, the updater over an
   `ElectronNet` service, the worktree retry, exec-worker, hang-watch, and the `Processes` and `Http` adapters. The rest is
   plain TypeScript.
@@ -109,14 +117,16 @@ without the entry. Since #74 the replay also decodes every recorded call of a ma
 - The contract's answers are proved by the transcripts, not at run time. A handler can answer outside its schema in the
   product; the replay is where it turns red.
 - Lines of D-017 written in the first seconds of a launch come up to 1.5 s late (`docs/migration-04-report.md`, «For the
-  owners' decision», item 13).
-- Debts left by 04, carried into `docs/plan-migration-05-outline.md`:
+  owners' decision», item 13). The owners accepted it: the call itself is not delayed.
+- Debts left by S12, finished in 04 itself as part B («04-finish») of `docs/answers-04-s10.md` §3, on `main` before 05
+  starts; part B does not stop the tag `v1.2.0`:
   - Electron in three application modules (settings, projects, notify) and in three `IN_PLACE` modules (attention,
-    tasks-badge, sound);
+    tasks-badge, sound), behind adapters, so that both lists are empty (item 14: the plan's rule was "boundaries
+    wherever the code is converted");
   - the wire and the handlers of `main/ipc/terminals.ts`, which still share closures;
   - the ports of the launch spec;
   - the providers' own `fetch` and `https.get`, and `ps()` of `telegram.js`, past the adapters;
-  - the lint warnings of converted code;
-  - `main/paths.js` (done in 04 part B: `main/paths.ts` and `build/stale-build.cjs`);
-  - two wire clients until `daemon/client.js` is generated or retired.
+  - `main/paths.js` (option 2, above; done in 04 part B: `main/paths.ts` and `build/stale-build.cjs`).
+- Left for Migration 05 (`docs/plan-migration-05-outline.md` §3): the lint warnings of converted code, and D-021.
+- Left for after 05: two wire clients until `daemon/client.js` is generated or retired.
 - Migration 05 builds the renderer's adapter from the same `RpcGroup`s.
