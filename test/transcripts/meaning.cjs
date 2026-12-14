@@ -19,10 +19,10 @@ const VOID_EVENTS = new Set([
   //   tasks:changed  plugins/tasks/app.js:475 lap(): main's poll of the tasks folders every 2 s.
   'auto:changed',
   'tasks:changed',
-  // auto:changed as the shared pages get it since S5 (test/transcripts/moved.json, plugins/automations/app.js:308):
-  // the same event of the same clock under its new name (eventOf below).
+  // auto:changed and tasks:changed as the shared pages and the plugins' own windows get them since S5
+  // (test/transcripts/moved.json, plugins/automations/app.js changed, plugins/tasks/app.js tell): the same events of
+  // the same clocks under their new names (eventOf below).
   'plugin:event automations.changed',
-  // tasks:changed under the same new name, for the plugin windows once their preload moves (the S5 plugin windows).
   'plugin:event tasks.changed',
 ]);
 /**
@@ -34,12 +34,11 @@ const VOID_EVENTS = new Set([
  *   auto:changed  -> auto:summary  plugins/automations/side.js:35, renderer/projects-page.js:748
  *   tasks:changed -> tasks:list    plugins/tasks/page.js:1542 (load)
  * Since S5 the shared pages (projects, project:…) get auto:changed as plugin:event automations.changed and ask
- * auto:summary behind plugin:call (test/transcripts/moved.json); the same pair under the new names. The automations
- * window keeps auto:changed -> auto:list (its own preload), and tasks:changed is not moved (plugins/tasks/app.js:475).
+ * auto:summary behind plugin:call (test/transcripts/moved.json); the same pair under the new names.
  *   plugin:event automations.changed -> plugin:call automations.auto:summary
  *       plugins/automations/side.js, renderer/projects-page.js:748
- * When the plugin windows' preload moves too (the S5 plugin windows), the automations and tasks windows get the same
- * events as plugin:event and ask behind plugin:call; the same pairs under the new names:
+ * The automations and tasks windows get the same events as plugin:event through their own preloads and ask behind
+ * plugin:call; the same pairs under the new names:
  *   plugin:event automations.changed -> plugin:call automations.auto:list   plugins/automations/page.js (render)
  *   plugin:event tasks.changed       -> plugin:call tasks.tasks:list        plugins/tasks/page.js (load)
  */

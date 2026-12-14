@@ -156,7 +156,7 @@ function hold(p) { pending.add(p); p.finally(() => pending.delete(p)); }
  */
 function settle() {
   if (!pending.size) return null;
-  return require('./exec-worker-life').settleWithin(pending);
+  return require('./exec-worker-life').execWorkers().settle(pending);
 }
 
 /**
@@ -194,9 +194,11 @@ function diskEnding(w) {
   const s = disk.get(w);
   if (!s || s.stuck || s.ending) return;
   s.ending = new Promise((r) => {
-    const t = setTimeout(() => { s.stuck = true; r(undefined); }, END_MS);
-    if (t.unref) t.unref();
-    s.gone.then(() => { clearTimeout(t); r(undefined); });
+    // On Effect's clock since Migration 04 S7 (MainRuntime's in the app process; elsewhere the live, unref'd runner, as the unref'd timer before).
+    // Only the main thread gets here: the launch thread never calls diskEnding, so it never loads Effect.
+    const c = require('./main-clock');
+    const t = c.timer(c.fibers('live'), END_MS, () => { s.stuck = true; r(undefined); });
+    s.gone.then(() => { t.cancel(); r(undefined); });
   });
 }
 /** The first stuck thread, or null. */
@@ -394,12 +396,13 @@ if (!isMainThread && parentPort && workerData && workerData.execWorker) {
 /**
  * Our own thread for starting programs. opts are as in execFile, only what can be copied into the thread (no functions); the output is always a string.
  * The lifetime (the start at a request, the idle end after IDLE_MS, the stop within STOP_MS) is main/exec-worker-life.ts
- * since Migration 04 S7, on Effect's clock; it is loaded here, in the calling thread, never in the launch thread.
+ * since Migration 04 S7, on Effect's clock (the ExecWorkers service: MainRuntime's in the app process); it is loaded
+ * here, in the calling thread, never in the launch thread.
  * @param {(m: string) => void} [log] a journal line (main.log): a thread failure is not silenced
  * @returns {{ run: (file: string, args: string[], opts?: object) => Promise<RunResult>, stop: () => void }}
  */
 function execWorker(log = () => {}) {
-  return require('./exec-worker-life').makeExecLife({
+  return require('./exec-worker-life').execWorkers().make({
     log,
     hold,
     spawn: () => {

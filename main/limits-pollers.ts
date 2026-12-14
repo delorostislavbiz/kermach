@@ -8,6 +8,7 @@
 //   the ones of 1.1.1. The pollers' scope closes its fibers in parallel, so two stops take no longer than one.
 // The polls themselves (their timers, their reads) are unchanged.
 import { Effect } from 'effect';
+import { fibers, timer, type Runner } from './main-clock.ts';
 
 /** How long the exit waits for the stop of one poll, ms (CODEX_STOP_MS of 1.1.1, t480 b). */
 export const STOP_MS = 6000;
@@ -21,8 +22,16 @@ export interface Poll {
  * The stop of a poll within STOP_MS, with the journal lines of 1.1.1 (`what` is «лимиты Codex» or «лимиты агентов»).
  * Never fails: a failed stop is a journal line.
  */
-export const stopWithin = (p: Poll, what: string, log: (m: string) => void, ms: number = STOP_MS): Promise<void> => {
-  let late: ReturnType<typeof setTimeout> | null = null;
+export const stopWithin = (
+  p: Poll,
+  what: string,
+  log: (m: string) => void,
+  ms: number = STOP_MS,
+  runner: Runner = fibers('live'),
+): Promise<void> => {
+  // The bound is on Effect's clock (MainRuntime's in the app process); live: it keeps no process alive, as before
+  // only the exit of the app waited for it.
+  let late: { cancel: () => void } | null = null;
   return Promise.race([
     p.stop().then(
       () => true,
@@ -32,10 +41,10 @@ export const stopWithin = (p: Poll, what: string, log: (m: string) => void, ms: 
       },
     ),
     new Promise<boolean>((r) => {
-      late = setTimeout(() => r(false), ms);
+      late = timer(runner, ms, () => r(false));
     }),
   ]).then((done) => {
-    if (late) clearTimeout(late);
+    if (late) late.cancel();
     if (!done) log(`${what}: опрос не остановился за ${ms / 1000} с — выход его не ждёт`);
   });
 };

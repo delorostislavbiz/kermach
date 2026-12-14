@@ -10,7 +10,12 @@
 // timers of 1.1.1 did (a plugin's bare-node process, `--automation`, must exit while a thread idles). The thread
 // itself, its messages and the kill of its children (watchKids) stay in main/exec-worker.js: that file is also the
 // thread's code, and the thread never loads this module.
-import { liveRunner, timer, type Runner } from './main-clock.ts';
+// Since S7, the rest: a service of MainRuntime, ExecWorkers ← Fibers. In the app process its timers are fibers of
+// MainRuntime (they tick through the waits of will-quit and end with dispose()); elsewhere the same layer runs on the
+// live runner of main-clock.ts (serviceOf). settle() stays a plain wait of will-quit beside closePollers(): see
+// docs/s7-core.md, part 4.
+import { Context, Effect, Layer } from 'effect';
+import { Fibers, liveRunner, serviceOf, timer, type Runner } from './main-clock.ts';
 
 /** How long the thread lives without requests. */
 export const IDLE_MS = 60000;
@@ -152,6 +157,26 @@ export function makeExecLife(o: LifePorts): {
     },
   };
 }
+
+/** The launch threads' lifetime as a service: makes a thread's life and settles the exit, on the runner it is given. */
+export class ExecWorkers extends Context.Service<
+  ExecWorkers,
+  {
+    readonly make: (o: Omit<LifePorts, 'runner'>) => ReturnType<typeof makeExecLife>;
+    readonly settle: (pending: ReadonlySet<Promise<void>>) => Promise<void> | null;
+  }
+>()('kermach/main/ExecWorkers') {}
+
+export const ExecWorkersLayer: Layer.Layer<ExecWorkers, never, Fibers> = Layer.effect(
+  ExecWorkers,
+  Effect.map(Effect.service(Fibers), (runner) => ({
+    make: (o: Omit<LifePorts, 'runner'>) => makeExecLife({ ...o, runner }),
+    settle: (pending: ReadonlySet<Promise<void>>) => settleWithin(pending, runner),
+  })),
+);
+
+/** The facade's service: MainRuntime's in the app process, else the live module runner's (the unref'd timers). */
+export const execWorkers = (): ExecWorkers['Service'] => serviceOf(ExecWorkers, ExecWorkersLayer, 'live');
 
 /**
  * The program's exit (t463): wait for the held stops, but no longer than SETTLE_MS. Nothing held gives null, and then

@@ -7,7 +7,11 @@
 // - pollMs is read at each timer (KERMACH_TG_POLL_MS of a probe).
 // The pass itself (getUpdates, the answers, the bot's replies) and the API wait stay in main/telegram.js. Its timers
 // keep no process alive, as the unref'd timer of 1.1.1 did (the `--automation` process uses Telegram too).
-import { liveRunner, timer, type Runner } from './main-clock.ts';
+// Since S7, the rest: a service of MainRuntime, TelegramPoll ← Fibers. In the app process (Settings, the roadmap
+// plugin) the timer is a fiber of MainRuntime, which lives to dispose() as 1.1.1's timer lived to the process's end;
+// in `--automation` the same layer runs on the live runner of main-clock.ts (serviceOf).
+import { Context, Effect, Layer } from 'effect';
+import { Fibers, liveRunner, serviceOf, timer, type Runner } from './main-clock.ts';
 
 export function makePollLoop(o: {
   readonly can: () => boolean;
@@ -27,3 +31,19 @@ export function makePollLoop(o: {
   };
   return { kick };
 }
+
+/** The poll loop as a service, on the runner it is given. */
+export class TelegramPoll extends Context.Service<
+  TelegramPoll,
+  { readonly makePollLoop: (o: Omit<Parameters<typeof makePollLoop>[0], 'runner'>) => { kick: () => void } }
+>()('kermach/main/TelegramPoll') {}
+
+export const TelegramPollLayer: Layer.Layer<TelegramPoll, never, Fibers> = Layer.effect(
+  TelegramPoll,
+  Effect.map(Effect.service(Fibers), (runner) => ({
+    makePollLoop: (o: Omit<Parameters<typeof makePollLoop>[0], 'runner'>) => makePollLoop({ ...o, runner }),
+  })),
+);
+
+/** The facade's service: MainRuntime's in the app process, else the live module runner's (unref'd, as in 1.1.1). */
+export const telegramPoll = (): TelegramPoll['Service'] => serviceOf(TelegramPoll, TelegramPollLayer, 'live');

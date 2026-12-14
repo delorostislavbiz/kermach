@@ -32,6 +32,14 @@ const POLL_MS = 2000;
 let ctx = null;
 /** @type {BrowserWindow | null} */
 let win = null;
+/**
+ * An event to the window, as plugin:event { id: 'tasks', event, payload } (docs/main-design.md §8.3); its own preload gives it to the page's
+ * onChanged and onPick. "changed" has no payload, as the old tasks:changed had no argument. @param {'changed' | 'pick'} event @param {unknown[]} [payload]
+ */
+function tell(event, payload) {
+  if (!win || win.isDestroyed()) return;
+  win.webContents.send('plugin:event', payload === undefined ? { id: 'tasks', event } : { id: 'tasks', event, payload });
+}
 /** The project the window was last opened with (the folder). */
 let pick = '';
 /** The task the window should open at once (a click on a reminder), one time. */
@@ -348,7 +356,7 @@ async function agentTabsCheck() {
   if (changed) { try { agentTabsWrite(all); } catch (e) { log(`agent-tabs.json не записан: ${e instanceof Error ? e.message : e}`); } }
   const now = [...agentLive].map(([k, v]) => `${k} ${v.sid}`).sort().join('\n');
   // The first check after the window opens: lap() does not send "changed" on the first round, and the list might have gone out without chips.
-  if (now !== agentSig && win && !win.isDestroyed()) win.webContents.send('tasks:changed');
+  if (now !== agentSig) tell('changed');
   agentSig = now;
   return now;
 }
@@ -426,7 +434,7 @@ async function solve(dir, id, agentId) {
     agentTabsWrite(all);
     agentLive.set(key, { sid, agent: a.id });
     log(`${id} → вкладка ${sid} (${a.id}) окна проекта ${p.path}, ${r.how}`);
-    if (win && !win.isDestroyed()) win.webContents.send('tasks:changed');
+    tell('changed');
     return { ok: true, sid, agent: a.title, how: r.how };
   } finally { solving.delete(key); }
 }
@@ -472,7 +480,7 @@ async function lap() {
   // t2166: the task's agent tab closed or appeared, so redraw the chip.
   out.push(await agentTabsCheck().catch((e) => { log(`сверка вкладок дел: ${e instanceof Error ? e.message : e}`); return ''; }));
   const now = out.sort().join('\n');
-  if (sig && now !== sig && win && !win.isDestroyed()) win.webContents.send('tasks:changed');
+  if (sig && now !== sig) tell('changed');
   sig = now;
 }
 function poll() {
@@ -490,7 +498,7 @@ function open(project, task, view) {
   pickTask = /^k\d{1,6}$/.test(String(task || '')) ? String(task) : '';
   pickView = view === 'today' ? 'today' : '';
   if (win && !win.isDestroyed()) {
-    win.webContents.send('tasks:pick', pick, pickTask, pickView);
+    tell('pick', [pick, pickTask, pickView]);
     pickTask = pickView = '';
     if (win.isMinimized()) win.restore();
     win.show();
@@ -592,7 +600,7 @@ function remCheck() {
           body: i18n.t('tasks.remProject', 'проект {name}', { name: r.name }), on, click: () => open(r.p, r.id) }, log);
         log(`напоминание: ${r.id} ${r.at}`);
       }
-      if (win && !win.isDestroyed()) win.webContents.send('tasks:changed');
+      tell('changed');
     }
   } catch (e) { log(`напоминания: ${e instanceof Error ? e.message : e}`); }
   setTimeout(remCheck, Math.max(500, Math.min(next - Date.now() + 50, REM_MAX))).unref();
@@ -605,7 +613,7 @@ function register(c) {
   /** @type {any} */ (globalThis)[KEY] = { open, summary, badgeOn: () => prefsRead().badge, window: () => win };
   remCheck();
   // The project's network folder answered differently (t1300): the project's tasks appeared or vanished, so the window gets "changed".
-  alive.onChange(() => { if (win && !win.isDestroyed()) win.webContents.send('tasks:changed'); });
+  alive.onChange(() => { tell('changed'); });
   // The language, the theme and the title buttons: pluginWin:look, pluginWin:dict, pluginWin:win (dist\main\plugin-windows.js, docs/main-design.md §8.3),
   // checked by fromWindow under the old channel names.
   require('../../dist/main/plugin-windows').add('tasks', {
