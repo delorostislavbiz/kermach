@@ -31,7 +31,8 @@ export function copyAppCode(root: string, app: string): void {
   const next = path.join(root, 'dist', 'daemon-next.cjs');
   // The bundle is the only daemon of the app (docs/adr/0005): a missing one is an error, not a skip.
   if (!fs.existsSync(next)) throw new Error('dist/daemon-next.cjs is missing: run "pnpm run build:daemon" first');
-  // Main is its build, with the source maps: the stacks in main.log name the lines of main/ (docs/main-design.md §3.7).
+  // Main is its build, without source maps: a development build (`pnpm run build:dev`) has them beside dist/main/, and the
+  // app never takes them (docs/main-design.md §3.7; the release keeps them as a workflow artifact).
   const stale: string = require(path.join(root, 'main', 'paths.js')).staleBuild(root);
   if (stale) throw new Error(stale);
   fs.mkdirSync(path.join(app, 'dist'), { recursive: true });
@@ -44,7 +45,10 @@ export function copyAppCode(root: string, app: string): void {
   const contract = path.join(root, 'dist', 'contract-main.cjs');
   if (!fs.existsSync(contract)) throw new Error('dist/contract-main.cjs is missing: run "pnpm run build:daemon" first');
   fs.copyFileSync(contract, path.join(app, 'dist', 'contract-main.cjs'));
-  fs.cpSync(path.join(root, 'dist', 'main'), path.join(app, 'dist', 'main'), { recursive: true });
+  fs.cpSync(path.join(root, 'dist', 'main'), path.join(app, 'dist', 'main'), {
+    recursive: true,
+    filter: (src) => !src.endsWith('.map'),
+  });
   // The CLI (bin/kermach.cmd and bin/kermach run it) and its source map.
   fs.cpSync(path.join(root, 'dist', 'bin'), path.join(app, 'dist', 'bin'), { recursive: true });
 }
