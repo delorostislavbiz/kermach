@@ -729,10 +729,15 @@ function register(c, of) {
     if (w) w.done(null);
   });
   // The language dictionary for the editor window (t299), like settings:dict for the app windows. The answer is always set: without it sendSync would hang the window.
-  // pluginWin:dict (docs/main-design.md §8.3) replaces browser:edit-dict: the one sync channel of the plugins' own windows, which stays outside plugin:call
-  // because the first paint needs it at once. The editor is the only window on it so far (the windows of automations, tasks and the dashboard keep
-  // their own *:dict until their preloads move), so a refusal is the editor's, with its line under the old name, as in 1.1.1.
-  ipcMain.on('pluginWin:dict', (e) => { e.returnValue = editorOf(e, 'browser:edit-dict') ? i18n.dict() : null; });
+  // pluginWin:dict (docs/main-design.md §8.3) replaces browser:edit-dict: the sync channel of the plugins' own windows (main\plugin-windows.js), which
+  // stays outside plugin:call because the first paint needs it at once. The editor has only the dictionary there; its check is editorOf, with the line
+  // under the old name, as in 1.1.1.
+  require('../../dist/main/plugin-windows').add('browser', {
+    kind: 'editor',
+    owns: (/** @type {Electron.WebContents} */ wc) => editing.has(wc.id),
+    check: editorOf,
+    names: { dict: 'browser:edit-dict' },
+  });
   // The site tab view (t207): the userAgent and the mobile screen emulation of the guest. The answer is the page size in screen dots, the window scale
   // (the tag is in window CSS pixels: dots = pixels × scale) and changed, meaning the userAgent changed and a reload is needed.
   cmd('browser:view', (e, id, kind) => {

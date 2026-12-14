@@ -4,7 +4,7 @@ import { Schema } from 'effect';
 import { RpcGroup } from 'effect/rpc';
 import { orError } from '../errors.ts';
 import { invoke0, invokeN, opt, sync0 } from '../op.ts';
-import { ApiKeyState, LangDict, Num, Settings } from '../shapes.ts';
+import { ApiKeyState, LangDict, Look, Num, Settings } from '../shapes.ts';
 
 /** The Telegram state that settings:set answers to a `telegramOp` (main/settings.js): the token only `masked`. */
 const TelegramState = Schema.Struct({
@@ -18,17 +18,6 @@ const TelegramState = Schema.Struct({
   dupDef: Num,
   dupMin: Num,
   win: Schema.Boolean,
-});
-const Colors = Schema.Record(Schema.String, Schema.String);
-/** The look of the window (main/settings.js look): null when the window keeps the built-in look. */
-const Look = Schema.Struct({
-  id: Schema.String,
-  kind: Schema.String,
-  ui: Schema.String,
-  list: Schema.Array(Schema.Unknown),
-  terminal: Colors,
-  vars: Colors,
-  window: Colors,
 });
 const IconList = Schema.Array(Schema.Unknown);
 

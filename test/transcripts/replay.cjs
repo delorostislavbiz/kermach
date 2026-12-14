@@ -23,7 +23,11 @@
 //       app makes now and 1.1.1 did not (D-025: plugin:call answers in a launch with only the Projects window), put at
 //       the end of that step of that launch, exactly as the app writes it (an ipc record with win, ch, kind, args and
 //       answer, or a log record with its lines). A new record that no entry names stays red, and so does an entry whose
-//       record the app does not make. A divergence is visible here, never made by editing a baseline.
+//       record the app does not make. Or [{ "id": "D-0xx", "session", "launch", "step", "win", "drop": "<old ch>" }]: the
+//       baseline's calls of that old channel from that window in that step are gone (D-026: several channels of the
+//       plugins' own windows became one, auto:look, tasks:look and dashboard:look are pluginWin:look, so a page that sends
+//       every channel sends it once where it sent three). An entry that drops nothing is refused, like an add that is
+//       not made. A divergence is visible here, never made by editing a baseline.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -110,6 +114,14 @@ function adjusted(session, records, moved = readJson('moved.json'), divs = readJ
     if (!/^D-\d{3}$/.test(String(d.id)) || typeof d.session !== 'string' || typeof d.step !== 'string')
       throw new Error(`divergences.json: an entry without id, session and step: ${JSON.stringify(d).slice(0, 200)}`);
   const adds = divs.filter((d) => d.session === session && d.add);
+  const drops = divs.filter((d) => d.session === session && d.drop);
+  for (const d of drops)
+    if (typeof d.drop !== 'string' || typeof d.win !== 'string' || typeof d.launch !== 'number')
+      throw new Error(
+        `divergences.json: a drop without the old channel, the window or the launch: ${JSON.stringify(d)}`,
+      );
+  /** How many baseline records each drop entry took away. */
+  const dropped = new Map(drops.map((d) => [d, 0]));
   let step = '';
   let launch = 0;
   const out = [];
@@ -124,6 +136,13 @@ function adjusted(session, records, moved = readJson('moved.json'), divs = readJ
         launch = r0.index;
         step = '';
       } else step = r0.name;
+    }
+    const drop =
+      r0.k === 'ipc' &&
+      drops.find((d) => d.launch === launch && d.step === step && d.win === r0.win && d.drop === r0.ch);
+    if (drop) {
+      dropped.set(drop, (dropped.get(drop) || 0) + 1);
+      continue;
     }
     let r = r0;
     for (const m of moved) {
@@ -140,7 +159,7 @@ function adjusted(session, records, moved = readJson('moved.json'), divs = readJ
       }
     }
     for (const d of divs) {
-      if (d.add) continue;
+      if (d.add || d.drop) continue;
       if (
         d.session === session &&
         d.step === step &&
@@ -155,6 +174,8 @@ function adjusted(session, records, moved = readJson('moved.json'), divs = readJ
     out.push(r);
   }
   flush();
+  for (const [d, n] of dropped)
+    if (!n) throw new Error(`divergences.json: a drop that takes away nothing: ${JSON.stringify(d)}`);
   return out;
 }
 

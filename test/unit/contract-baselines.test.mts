@@ -76,17 +76,18 @@ const decode = (s: Schema.Top, v: unknown) =>
 const issue = (exit: Exit.Exit<unknown, unknown>) => (Exit.isFailure(exit) ? String(exit.cause).slice(0, 400) : '');
 
 describe('contract: the main-owned channels', () => {
-  // S5 added two: pluginWin:dict (sync, windows) and browser:picked (send, plugins), docs/main-design.md §8.3.
-  it('six groups, 91 channels: 71 invoke, 13 send, 7 sync (§1.1, §8.3)', () => {
+  // S5 added four: pluginWin:look, pluginWin:dict (sync, windows), pluginWin:win (send, windows) and browser:picked
+  // (send, plugins), docs/main-design.md §8.3.
+  it('six groups, 93 channels: 71 invoke, 14 send, 8 sync (§1.1, §8.3)', () => {
     const c = channels();
-    expect([c.invoke.length, c.send.length, c.sync.length]).toEqual([71, 13, 7]);
+    expect([c.invoke.length, c.send.length, c.sync.length]).toEqual([71, 14, 8]);
     const counts = Object.fromEntries(
       ['projects', 'terminals', 'settings', 'plugins', 'windows', 'app'].map((g) => [
         g,
         operations().filter((o) => o.group === g).length,
       ]),
     );
-    expect(counts).toEqual({ projects: 30, terminals: 22, settings: 14, plugins: 3, windows: 8, app: 14 });
+    expect(counts).toEqual({ projects: 30, terminals: 22, settings: 14, plugins: 3, windows: 10, app: 14 });
   });
 
   const mine = records.filter((r) => byTag.has(r.ch));

@@ -306,5 +306,38 @@
     "from": "browser:edit-dict",
     "kind": "sync",
     "to": "pluginWin:dict"
+  },
+  {
+    "from": "dashboard:list",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["dashboard", "dashboard:list", "$args"]
+  },
+  {
+    "from": "dashboard:project",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["dashboard", "dashboard:project", "$args"]
+  },
+  {
+    "from": "dashboard:tab",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["dashboard", "dashboard:tab", "$args"]
+  },
+  {
+    "from": "dashboard:look",
+    "kind": "sync",
+    "to": "pluginWin:look"
+  },
+  {
+    "from": "dashboard:dict",
+    "kind": "sync",
+    "to": "pluginWin:dict"
+  },
+  {
+    "from": "dashboard:win",
+    "kind": "send",
+    "to": "pluginWin:win"
   }
 ]

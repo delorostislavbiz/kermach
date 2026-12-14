@@ -1931,5 +1931,13 @@
     "ch": "plugin:call",
     "call": "browser browser:edit-cancel",
     "answer": null
+  },
+  {
+    "id": "D-026",
+    "session": "crooked-ipc",
+    "launch": 1,
+    "step": "raw-project",
+    "win": "project:<p1>",
+    "drop": "browser:edit-dict"
   }
 ]

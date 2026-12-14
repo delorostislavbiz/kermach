@@ -232,8 +232,11 @@ function find(id) {
  * (tasks has summary and open, credits has grants), and the sender check takes it as it is, so a refusal line reads as before, «вызов credits:grants отклонён».
  * For a core part the bridge adds neither its «плагин выключен» check nor its catch: the part answers off and errors itself, as its channel did.
  * own are the commands whose sender check is the part's own, not sender.allowed: the browser's snapshot editor (editor.html next to the plugin, not a page
- * of renderer\) is checked by its editorOf, so the caller carries the IPC event itself (event).
- * @typedef {{ kind: 'project' | 'projects' | 'page', project: Project | null, webContents: Electron.WebContents, event?: Electron.IpcMainInvokeEvent }} Caller
+ * of renderer\) is checked by its editorOf, the plugins' own windows (automations, tasks, dashboard) by their fromWindow, so the caller carries the
+ * IPC event itself (event). Such a window reaches only its own plugin's commands: another plugin's own commands refuse it by their own check, and
+ * every other command by sender.allowed (its page is not in renderer\).
+ * The kind pluginWindow is a plugin's own window main opened, editor the snapshot editor (main/plugin-windows.js kindOf); page is any other page.
+ * @typedef {{ kind: 'project' | 'projects' | 'pluginWindow' | 'editor' | 'page', project: Project | null, webContents: Electron.WebContents, event?: Electron.IpcMainInvokeEvent }} Caller
  * @typedef {{ cmds: Set<string>, own: Set<string>, handle: (cmd: string, args: any[], from: Caller) => any }} CorePart
  * @typedef {{ sharedPage: (wc: Electron.WebContents) => boolean }} CoreHost what a core part gets at registration (attach)
  */
@@ -282,7 +285,7 @@ function callerOf(wc) {
   const project = wins.projectOf(wc);
   if (project) return { kind: 'project', project, webContents: wc };
   const pw = require('./projects-window').current();
-  return { kind: pw && pw.webContents === wc ? 'projects' : 'page', project: null, webContents: wc };
+  return { kind: pw && pw.webContents === wc ? 'projects' : require('./plugin-windows').kindOf(wc) || 'page', project: null, webContents: wc };
 }
 
 /**
