@@ -496,7 +496,7 @@ let loop = null;
  */
 function kick() {
   if (!loop && !file) return;
-  if (!loop) loop = require('./telegram-poll').makePollLoop({ can: () => !!file && waiting(), poll, pollMs });
+  if (!loop) loop = require('./telegram-poll').telegramPoll().makePollLoop({ can: () => !!file && waiting(), poll, pollMs });
   loop.kick();
 }
 

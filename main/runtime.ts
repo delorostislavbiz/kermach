@@ -14,6 +14,7 @@
 import { Context, Effect, Exit, Fiber, Layer, ManagedRuntime, Scope } from 'effect';
 import { ExecWorkersLayer } from './exec-worker-life.ts';
 import { Fibers, lookup, type Host, type Runner } from './main-clock.ts';
+import { TelegramPollLayer } from './telegram-poll.ts';
 import { WorktreesLayer } from './worktree-retry.ts';
 
 /** main.log: the writer of main.js, unchanged format. */
@@ -37,7 +38,7 @@ export class AppScope extends Context.Service<AppScope, { readonly scope: Scope.
 export type MainServices = MainLog | MainConfig | Pollers | AppScope | Fibers;
 
 /** The services of the plain facades, on the runtime's Fibers. */
-const facadeServices = Layer.mergeAll(ExecWorkersLayer, WorktreesLayer);
+const facadeServices = Layer.mergeAll(ExecWorkersLayer, WorktreesLayer, TelegramPollLayer);
 
 export interface MainRuntime<R = never> {
   /** The runtime before `ready`. */

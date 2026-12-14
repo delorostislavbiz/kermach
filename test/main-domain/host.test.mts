@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it } from 'vite-plus/test';
 import { ExecWorkers, execWorkers, IDLE_MS, type LaunchThread } from '../../main/exec-worker-life.ts';
 import { Fibers, liveRunner, useHost } from '../../main/main-clock.ts';
 import { makeMainRuntime } from '../../main/runtime.ts';
+import { TelegramPoll, telegramPoll } from '../../main/telegram-poll.ts';
 import { BUSY_WAIT_MS, Worktrees, worktrees } from '../../main/worktree-retry.ts';
 
 const turn = (): Promise<void> => new Promise((r) => setImmediate(r));
@@ -151,6 +152,29 @@ describe('the facades on MainRuntime (main/main-clock.ts serviceOf)', () => {
     await turn();
     expect(tries).toBe(3);
     expect(out).toBeNull();
+    mr.dispose();
+  });
+
+  it('the Telegram poll loop runs its timer on MainRuntime’s clock', async () => {
+    const { mr, adjust } = host();
+    expect(telegramPoll()).toBe(mr.service(TelegramPoll));
+    let passes = 0;
+    let wait = true;
+    const loop = telegramPoll().makePollLoop({
+      can: () => wait,
+      poll: async () => {
+        passes++;
+        wait = false;
+      },
+      pollMs: () => 5000,
+    });
+    loop.kick();
+    await adjust(4999);
+    expect(passes).toBe(0);
+    await adjust(1);
+    expect(passes).toBe(1);
+    await adjust(50000);
+    expect(passes).toBe(1);
     mr.dispose();
   });
 });
