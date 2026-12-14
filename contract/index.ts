@@ -11,7 +11,7 @@ import { settings } from './ipc/settings.ts';
 import { terminals } from './ipc/terminals.ts';
 import { windows } from './ipc/windows.ts';
 
-export { events } from './events.ts';
+export { events, type EventArgs, type EventName } from './events.ts';
 export * from './annotations.ts';
 export * from './errors.ts';
 

@@ -189,6 +189,8 @@ try {
     'resources/app/dist/main/main.js.map',
     // The Effect of main's TypeScript modules (build/effect-main.ts, Migration 04 S7).
     'resources/app/dist/effect-main.cjs',
+    // The payload check of main's IPC adapter (build/contract-main.ts, Migration 04 S6).
+    'resources/app/dist/contract-main.cjs',
     'resources/app/node_modules/node-pty/prebuilds/win32-x64/conpty.node',
     'resources/app/node_modules/@xterm/headless/package.json',
   ])

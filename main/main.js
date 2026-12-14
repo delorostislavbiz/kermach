@@ -17,6 +17,7 @@ const { app, ipcMain, dialog, clipboard, session, shell, Menu } = require('elect
 // They get the journal in hang-watch.start; lines before that wait in a queue.
 require('./hang-watch').wrapSync();
 const sender = require('./sender');
+const ipc = require('./ipc/adapter');
 const appScheme = require('./app-scheme');
 const fs = require('fs');
 const path = require('path');
@@ -421,6 +422,8 @@ function start(asked) {
   app.whenReady().then(() => denyPermissions(session.defaultSession));
 
   sender.init(log);
+  // The IPC adapter's report lines (main/ipc/adapter.ts): a call whose payload does not fit the contract (D-017).
+  ipc.init(log);
   ipcMain.on('term:log', (e, msg) => {
     if (!sender.allowed(e, 'term:log')) return;
     log(`[окно] ${msg}`);

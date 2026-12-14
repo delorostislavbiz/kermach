@@ -95,6 +95,22 @@ export function effectPack() {
   };
 }
 
+/** The payload check of main's IPC adapter (build/contract-main.ts): the contract and its Effect, loaded lazily. */
+export const CONTRACT_OUT = 'dist/contract-main.cjs';
+
+/**
+ * The pack config of dist/contract-main.cjs: the contract with the Effect it needs, bundled, nothing else. Its own copy
+ * of Effect, apart from dist/effect-main.cjs: only plain values cross between them (build/contract-main.ts says why).
+ */
+export function contractPack() {
+  return {
+    ...effectPack(),
+    name: 'contract-main',
+    entry: { 'contract-main': 'build/contract-main.ts' },
+    clean: [CONTRACT_OUT],
+  };
+}
+
 /** @param {string} [outDir] relative to the repository root */
 export function mainPack(outDir = MAIN_OUT) {
   return {

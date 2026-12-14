@@ -40,6 +40,10 @@ export function copyAppCode(root: string, app: string): void {
   const effect = path.join(root, 'dist', 'effect-main.cjs');
   if (!fs.existsSync(effect)) throw new Error('dist/effect-main.cjs is missing: run "pnpm run build:daemon" first');
   fs.copyFileSync(effect, path.join(app, 'dist', 'effect-main.cjs'));
+  // The payload check of main's IPC adapter (build/contract-main.ts), loaded by path at its first use.
+  const contract = path.join(root, 'dist', 'contract-main.cjs');
+  if (!fs.existsSync(contract)) throw new Error('dist/contract-main.cjs is missing: run "pnpm run build:daemon" first');
+  fs.copyFileSync(contract, path.join(app, 'dist', 'contract-main.cjs'));
   fs.cpSync(path.join(root, 'dist', 'main'), path.join(app, 'dist', 'main'), { recursive: true });
   // The CLI (bin/kermach.cmd and bin/kermach run it) and its source map.
   fs.cpSync(path.join(root, 'dist', 'bin'), path.join(app, 'dist', 'bin'), { recursive: true });
