@@ -30,8 +30,11 @@ const listFiles = (dir: string): string[] =>
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 /** The code files of main/: JavaScript and, from Migration 04 S7, TypeScript (not .d.ts). */
 const sources = (): string[] => listFiles(SRC).filter((f) => /\.(c?js|ts)$/.test(f) && !f.endsWith('.d.ts'));
-/** The name of a source file's build: a TypeScript module is built to its name with .js. */
-const builtName = (f: string): string => f.replace(/\.ts$/, '.js');
+/**
+ * The name of a source file's build: a TypeScript module is built to its name with .js, and the preload (TypeScript
+ * since S6) to preload.cjs, the name the windows load (build/pack-main.mjs).
+ */
+const builtName = (f: string): string => (f === 'preload.ts' ? 'preload.cjs' : f.replace(/\.ts$/, '.js'));
 /** The helper file of rolldown that the build of a TypeScript module requires (the interop of a default import). */
 const RUNTIME = '_virtual/_rolldown/runtime.js';
 /** The one file of Effect for main (build/effect-main.ts) and the names it gives. */

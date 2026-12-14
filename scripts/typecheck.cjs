@@ -23,6 +23,9 @@ const PROJECTS = [
   // Main's TypeScript modules (Migration 04 S7): strict from the first file, with the Effect rules of daemon/next. The
   // baseline project of main/ below follows the require of a .js into them as well; an error there counts in both.
   { dir: 'main', name: 'main (ts)', config: 'tsconfig.ts.json', strict: true, only: /\.ts\(/ },
+  // The preload (Migration 04 S6, docs/main-design.md §1.7): a page script, so the DOM library, and no Effect rules (it
+  // uses the contract for types only). Its members are typed from the contract (contract/bridge.ts).
+  { dir: 'main', name: 'main (preload)', config: 'tsconfig.preload.json', strict: true, only: /^main\/preload\.ts\(/ },
   { dir: 'test/main-domain', strict: true },
   // The contract of the main-owned channels (Migration 04 S6, docs/main-design.md §1.7).
   { dir: 'contract', strict: true },

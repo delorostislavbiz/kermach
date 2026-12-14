@@ -82,7 +82,9 @@ describe('MainRuntime', () => {
   it('imports no Electron: the runtime is made before ready (decision 11)', () => {
     // Every TypeScript module of main/ so far is in the runtime or made before ready. A module that needs Electron
     // gets its own name here, with the reason, and is acquired by afterReady().
-    const files = fs.readdirSync(MAIN).filter((f) => f.endsWith('.ts') && !f.endsWith('.d.ts'));
+    // preload.ts (S6) is not a module of the main process: it runs in each window's page, and its bridge is Electron's
+    // contextBridge and ipcRenderer.
+    const files = fs.readdirSync(MAIN).filter((f) => f.endsWith('.ts') && !f.endsWith('.d.ts') && f !== 'preload.ts');
     expect(files).toContain('runtime.ts');
     const code = (f: string): string => fs.readFileSync(path.join(MAIN, f), 'utf8').replace(/^\s*\/\/.*$/gm, '');
     for (const f of files) expect(code(f), f).not.toMatch(/['"]electron['"]/);
