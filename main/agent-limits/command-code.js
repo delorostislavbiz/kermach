@@ -76,7 +76,8 @@ function keyOf(env, home) {
 async function getJson(url, key, timeoutMs, signal) {
   const c = new AbortController();
   let timedOut = false;
-  const timer = setTimeout(() => { timedOut = true; c.abort(); }, timeoutMs);
+  // On Effect's clock since Migration 04 S7 (main/limits-poll.ts readTimers: MainRuntime's in the app process).
+  const timer = require('../limits-poll').readTimers().timer(timeoutMs, () => { timedOut = true; c.abort(); });
   const onAbort = () => c.abort();
   if (signal) { if (signal.aborted) c.abort(); else signal.addEventListener('abort', onAbort, { once: true }); }
   try {
@@ -88,7 +89,7 @@ async function getJson(url, key, timeoutMs, signal) {
   } catch (e) {
     return { http: 0, timedOut, stopped: !timedOut && !!(signal && signal.aborted), error: String(/** @type {any} */ (e).name || 'error') };
   } finally {
-    clearTimeout(timer);
+    timer.cancel();
     if (signal) signal.removeEventListener('abort', onAbort);
   }
 }
