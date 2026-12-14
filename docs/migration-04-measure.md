@@ -6,7 +6,8 @@ number of samples. No product code was changed for it.
 
 **Result: the perf gate is not met.** Three of the four start rows are over the limit of +10 % against a fresh 1.1.1:
 the first window is 13–15 % later, cold, warm and with three tabs. (Fixed afterwards: the section "The fix" at the end
-has the cause and the new numbers, within the limit by 1 to 6 ms.) The echo, the memory, the first line of JavaScript and
+has the cause and the new numbers, within the limit by 1 to 6 ms; "The second fix" has the profile the owners asked for,
+the source maps taken out of the production build, and the measure of `main` after it: +7.1 %, +8.0 % and +5.6 %.) The echo, the memory, the first line of JavaScript and
 the daemon are within it. The start after a reboot is not measured yet: it needs six reboots of the owner (see the end).
 
 ## The numbers
@@ -240,3 +241,159 @@ Not done: each changes what the app writes or shows, so it needs the owner's wor
   start after a reboot with it).
 - **Source maps off at the start** (~5 ms): Node maps only the files loaded after `setSourceMapsEnabled(true)`, so turning
   them on later leaves the stacks of the modules of the start on the lines of `dist/`.
+
+## The second fix
+
+Done 14.12.2026, by the owners' order (`docs/answers-04-s10.md` §1 and §3 (1)). Evidence:
+`D:\AI-PROJECTS\Kermach\perf2-proof\`. The older numbers above stay as they were measured.
+
+**Result: the perf gate is met.** Main at `88b89e6` is measured against a fresh v1.1.1, two sittings pooled
+(n = 18 a side). The first window is 7.1 % later cold, 8.0 % warm and 5.6 % with three tabs. The limit is +10 %, so
+the margin is 17, 11 and 30 ms. Each sitting alone is within the limit too. One cause was found and fixed: the source
+maps (#88). The rest of the gap has no fix of the same kind (below). The warm connect to a live daemon is still
++14.4 %; that row is not a budget row of §10.
+
+### The profile
+
+A CPU profile of main's warm start on both builds, from the first line of the entry to the connect line of `main.log`.
+The builds were main at `aa9b3c4` (after #80) and a fresh v1.1.1, 9 warm starts each, in one sitting. The profile came
+from the inspector in the main process and sampled every 0.1 ms (`prof-entry.cjs`, `analyze.cjs`, `prof2\`). A second
+run had no profiler: it timed each module and the calls around the hello (`trace-entry.cjs`, `antrace.cjs`, `trace\`).
+The profiler slows the start, so its milliseconds are larger than in the plain runs. They are good for comparing the
+two builds, not as absolute values.
+
+| | v1.1.1 | main |
+|---|---|---|
+| entry → connect, with the profiler | 283 ms | 343 ms |
+| modules compiled before the connect | 73 | 110 |
+| all of `require` before the connect, inclusive | 129 ms | 179 ms |
+| of it: compile (`wrapSafe`) | 49 ms | 70 ms |
+| of it: the resolver (`_resolveFilename`) | 37 ms | 48 ms |
+| frames of `dist/effect-main.cjs` | — | 23 ms |
+| `maybeCacheSourceMap` (the source maps) | — | 7.5 ms |
+| without the profiler: `hang-watch.start`, synchronous | 3.0 ms | 11.7 ms |
+| without the profiler: `daemon-link.create`, synchronous | 0.7 ms | 4.1 ms |
+| without the profiler: `dist/effect-main.cjs`, compile and top level | — | 10.6 ms |
+
+The four candidates of §1, one by one:
+
+- **The source maps.** They cost time. With `setSourceMapsEnabled(true)`, Node runs `maybeCacheSourceMap` for every
+  file loaded after it. It scans the lines of the file (`lineLengths`) and keeps them. The `.map` files themselves are
+  not read at the start.
+- **The load of `dist/effect-main.cjs`.** About 10.6 ms to compile and run its top level. It is loaded early,
+  by `daemon-link.js`, which `app.js` requires at its top, as in 1.1.1.
+- **The number of files.** 37 more modules load before the connect: `app.js` and the split of `terminals.js`, the IPC
+  adapter, `runtime.ts` with the modules of its layers, and the daemon link in four files. Each file costs a resolve,
+  a read and a compile of its own. What `main.js` and `terminals.js` lost, their new parts carry: the modules that
+  both builds have cost 2.3 ms less together.
+- **What `MainRuntime` and `DaemonLink` build before the hello.** `makeMainRuntime` takes 0.9 ms, because nothing is
+  built until the first run. The first run is `inAppScope` in `hang-watch.start`. It builds the layer of the runtime
+  and runs Effect's fiber runtime for the first time, cold: 11.7 ms against the 3.0 ms of 1.1.1's `start()`.
+  `daemon-link.create` then runs `makeDaemonLink` under `runSync`: 4.1 ms against 0.7 ms.
+
+Two things in the profile were not causes. `node:http` and `node:https` load before the connect in both builds.
+Rolldown's `__toESM` copies the properties of `fs`, `path` and the rest at each import, but it is not a cause either
+(the test below).
+
+### The candidates in one sitting
+
+Staged copies of main at `aa9b3c4`, each with one change, against a fresh v1.1.1 in one sitting. There were
+4 blocks of 3 rounds, and the order of the five apps was reversed every block, so n = 12 a side (`ab1\`, `make-vars.cjs`,
+`abab.cjs`). The memory sample was at 1 s, not 8 s, so this sitting has no memory rows.
+
+| | cold window | warm window | 3 tabs window | warm connect |
+|---|---|---|---|---|
+| v1.1.1 | 592.5 ms | 560 ms | 710.5 ms | 334 ms |
+| main | 645.5 ms (+8.9 %) | 607.5 ms (+8.5 %) | 768 ms (+8.1 %) | 384.5 ms (+15.1 %) |
+| main, the maps off | 637 ms (+7.5 %) | 602 ms (+7.5 %) | 759 ms (+6.8 %) | 383 ms (+14.7 %) |
+| main, the maps on, no `.map` files | 641 ms (+8.2 %) | 615 ms (+9.8 %) | 804 ms (+13.2 %) | 392 ms (+17.4 %) |
+| main, `__toESM` once per module | 648.5 ms (+9.5 %) | 627 ms (+12.0 %) | 764 ms (+7.5 %) | 388 ms (+16.2 %) |
+
+The maps off: 5.5 to 9 ms earlier on the first window. Only removing the `.map` files changes nothing, and neither
+does making `__toESM` run once per module. Those two were not changed.
+
+### What was changed (#88)
+
+The build split of §1 item 2, as the owners wrote it:
+
+- `build/pack-main.mjs`: main is built with `sourcemap: false`. This is the default `vp pack`, which CI tests and the
+  installer ships.
+- `package.json`: a new script `build:dev` (`vp pack && vp pack -F main --sourcemap`), and `pnpm start` runs it.
+  The script picks the build, not an environment variable. The dev build's code is the same as production, line for
+  line: each of the 97 files gets one `//# sourceMappingURL` line at the end and nothing else (`dev-vs-prod.txt`).
+- `main/hang-watch-first.ts`: the maps are on only when the entry's own map is there, so only in a dev build. The
+  comment «as in 1.1.1» is gone: 1.1.1 had no maps.
+- `build/app-files.mts` copies no map. `build/smoke-install.cjs` checks that the installed `main.js.map` is absent.
+- `release-win.yml` and `release-stable.yml` build main again with maps after the installer. They keep
+  `dist/main/**/*.map` as the artifact `main-source-maps` for 90 days. The first runs on `main` after #88 are green,
+  and the artifact is 575 KB.
+- `test/unit/main-build.test.mts`: the build has no map beside any file, and a map counts as an extra file.
+- `docs/main-design.md` §3.7 and §12 item 6, and the start diagram of `docs/architecture.md`.
+
+In the production build, `process.sourceMapsEnabled` is false. After `build:dev` it is true, and `module.findSourceMap`
+finds the map of `dist/main/paths.js` (`pr1-dev\`).
+
+### What is still over 1.1.1, and why it is not fixed
+
+About 47 ms of the warm connect, and 38 to 44 ms of the first window. Most of it is the Effect link: its bundle,
+its first fiber run, and its four files. The rest is the split of main into more files.
+
+These follow from decisions already taken:
+- design §3.2 builds main file by file and does not bundle it;
+- §3.4 bundles Effect into `dist/effect-main.cjs`;
+- S7 put the link and the hang watch on `MainRuntime`.
+
+Trimming them further would be tuning without one cause behind it, and answers §1 (4) rules that out. The «If more
+margin is wanted» list above still holds. The V8 compile cache is one item of it, and it needs the owners' word.
+
+### The numbers
+
+The S10 method (`run-sitting.sh`, medians by `sum.cjs`):
+- main at `88b89e6` is `origin/main` after #88, with #83, #84, #85, #86 and #87 too;
+- v1.1.1 is a fresh build of the tag, built and staged the same day;
+- three blocks of three rounds a side in each sitting;
+- sitting 1 had v1.1.1 first in every pair, and sitting 2 had main first;
+- pooled, n = 18 a side.
+
+The stop rule was written before sitting 1 (`stop-rule.txt`): no third sitting, and no sitting dropped. A first sitting
+1 on `37cc11c` was stopped after two minutes, because main moved to `88b89e6` during it. It is not used
+(`sit-s1-aborted-37cc11c\`).
+
+Other conditions:
+- Node 24.23.0 and Electron 45.7.0, as before;
+- the quiet flag `perf-quiet.flag` was held for each sitting, with three minutes of wait before it;
+- available memory before the blocks was 12,070–13,331 MB, and the processor load 1–32 %;
+- the owner's Kermach ran beside it with 10 processes and was never touched.
+
+| Measure | v1.1.1 now | main now | main vs v1.1.1 | Within +10 %? |
+|---|---|---|---|---|
+| program start → first window ready, cold | 579 ms [560..1693] | 620 ms [604..686] | +7.1 % | yes (limit 637) |
+| the same, warm | 547 ms [530..997] | 591 ms [584..1027] | +8.0 % | yes (limit 602) |
+| the same, the project window with 3 tabs | 690 ms [640..1112] | 728.5 ms [689..1217] | +5.6 % | yes (limit 759) |
+| program start → the third tab attached | 1167.5 ms [1047..1514] | 1162.5 ms [1104..1633] | −0.4 % | yes |
+| memory 8 s after the first window, cold: working set / private | 531 / 377 MB | 548 / 387 MB | +3.2 % / +2.5 % | yes |
+| the same, warm | 616 / 404 MB | 619 / 399 MB | +0.5 % / −1.3 % | yes |
+| the same, tabs | 838 / 593 MB | 848 / 607 MB | +1.1 % / +2.4 % | yes |
+| program start → first line of JavaScript | 57.5 ms [55..999] | 57 ms [55..70] | −0.9 % | yes |
+| the daemon alone, warm start (control), sitting 1 / 2 | 176.3 / 175.6 ms | 176.6 / 178.7 ms | +0.2 % / +1.8 % | yes |
+| program start → connected to the daemon, cold | 599.5 ms [578..1579] | 629.5 ms [617..689] | +5.0 % | — |
+| the same, warm | 327.5 ms [317..348] | 374.5 ms [367..410] | +14.4 % | — |
+
+The sittings one by one, main against v1.1.1:
+
+| | sitting 1 (1.1.1 first) | sitting 2 (main first) |
+|---|---|---|
+| first window, cold | +6.7 % | +9.1 % |
+| first window, warm | +8.3 % | +8.0 % |
+| first window, 3 tabs | +3.4 % | +9.6 % |
+| third tab attached | +2.0 % | −3.5 % |
+| connected, cold | +3.3 % | +8.5 % |
+| connected, warm | +14.0 % | +15.4 % |
+
+- **The echo was not re-run.** `perf-hops.cjs` writes into `node_modules` through the junction. The S10 number
+  (+4.1 %) is the last one.
+- **A fresh v1.1.1 is within 10 % of the page** on every row this time, so §10 needs no repeated sitting.
+- **The outliers are in the ranges, not in the medians.** Two cold starts of v1.1.1 took 1562 and 1693 ms, and one of
+  them had its first line of JavaScript at 999 ms: the machine was busy before main ran.
+- **The start after a reboot:** the two apps of `s10-proof\reboot\apps` are staged again, from these two builds
+  (v1.1.1 and main at `88b89e6`). The command is the same as above, and `reboot\` holds no sample.
