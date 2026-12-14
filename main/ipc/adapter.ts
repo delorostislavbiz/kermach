@@ -15,7 +15,7 @@
 // Events go out through emit() (§1.4): the names and payloads of contract/events.ts.
 import type { EventArgs, EventName, GroupName, Kind } from '../../contract/index.ts';
 import { ipcMain as electronIpc } from 'electron';
-import sender from '../sender.js';
+import * as sender from '../sender.ts';
 import paths from '../paths.js';
 import { CHANNELS, type ChannelName } from './channels.ts';
 

@@ -74,10 +74,12 @@ const targets = (file: string): string[] =>
       }
       return path.relative(ROOT, r).split(path.sep).join('/');
     } catch {
-      // A source .js that requires a TypeScript sibling without an extension (`require('./x')` of main/x.ts).
-      const ts = path.resolve(path.dirname(file), `${id}.ts`);
-      if (file.startsWith(SRC + path.sep) && fs.existsSync(ts))
-        return path.relative(ROOT, ts).split(path.sep).join('/');
+      // A source .js that requires a TypeScript sibling without an extension (`require('./x')` of main/x.ts), or a
+      // folder whose index is TypeScript (`require('./agent-limits')` of main/agent-limits/index.ts).
+      for (const ts of [`${id}.ts`, `${id}/index.ts`].map((n) => path.resolve(path.dirname(file), n))) {
+        if (file.startsWith(SRC + path.sep) && fs.existsSync(ts))
+          return path.relative(ROOT, ts).split(path.sep).join('/');
+      }
       return `UNRESOLVED ${id}`;
     }
   });
