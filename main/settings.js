@@ -345,7 +345,8 @@ const pages = () => webContents.getAllWebContents().filter((w) => !w.isDestroyed
 function apply(w) {
   if (w.isDestroyed()) return;
   w.setZoomFactor(cur.uiZoom / 100);
-  w.send('settings:changed', plain(cur));
+  // `cur` always has every key of DEFAULTS (inboxDir and projectsBase too), its inferred type misses two of them.
+  require('./ipc/adapter').emit(w, 'settings:changed', /** @type {any} */ (plain(cur)));
 }
 
 /**

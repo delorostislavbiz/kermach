@@ -144,7 +144,7 @@ function instOf(pl, p) {
       if (out) { out.send(String(event), payload); return true; }
       const w = wins.windowFor(p.id);
       if (!w || w.webContents.isDestroyed()) return false;
-      w.webContents.send('plugin:event', { id: pl.id, event: String(event), payload });
+      require('./ipc/adapter').emit(w.webContents, 'plugin:event', { id: pl.id, event: String(event), payload });
       return true;
     },
     /** @param {string} sid @param {'text' | 'ansi'} [format] */

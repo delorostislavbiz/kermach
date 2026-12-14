@@ -287,7 +287,7 @@ function start(asked) {
       timer = setTimeout(() => {
         timer = null;
         for (const w of require('electron').BrowserWindow.getAllWindows()) {
-          if (!w.isDestroyed() && projectWindow.projectOf(w.webContents)) w.webContents.send('projects:railChanged');
+          if (!w.isDestroyed() && projectWindow.projectOf(w.webContents)) ipc.emit(w.webContents, 'projects:railChanged');
         }
       }, RAIL_MS);
     };

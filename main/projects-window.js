@@ -7,6 +7,8 @@
 const { BrowserWindow, dialog } = require('electron');
 // The channels of the group projects (contract/ipc/projects.ts) go through main's IPC adapter (Migration 04 S6).
 const serveProjects = require('./ipc/adapter').part('projects');
+// The events main pushes to a page go through the adapter's typed emit (contract/events.ts, Migration 04 S6).
+const { emit } = require('./ipc/adapter');
 const sender = require('./sender');
 const fs = require('fs');
 const alive = require('./dir-alive');
@@ -71,7 +73,7 @@ function saveView() {
   } catch (e) { ctx?.log(`projects-view.json не записан: ${e}`); }
 }
 
-const changed = () => { if (win && !win.isDestroyed()) win.webContents.send('projects:changed'); };
+const changed = () => { if (win && !win.isDestroyed()) emit(win.webContents, 'projects:changed'); };
 
 /**
  * How many terminals each project has and how many of them are agents: project id to number. An agent is Claude, Codex or a system agent
@@ -269,7 +271,7 @@ function register(c) {
     const pwin = require('./project-window').windowFor(p.id);
     // The window title (taskbar, Alt+Tab) is set at opening; after a rename, at once (t1764).
     if (f.fields.name && pwin && !pwin.isDestroyed()) pwin.setTitle(`${p.name} — Kermach`);
-    pwin?.webContents.send('project:changed');
+    if (pwin) emit(pwin.webContents, 'project:changed');
     return { ok: true };
   });
   // "Remove from the list": only the entry. The folder, the tabs file and the project's terminals stay; an open project window is not closed.

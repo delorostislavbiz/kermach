@@ -127,7 +127,7 @@ function initIcons(o) {
   iconsFile = require('path').join(o.dataDir, 'tab-icons.json');
   iconsLog = o.log;
   readIcons();
-  const tell = (/** @type {unknown} */ list) => { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('tabIcons:changed', list); };
+  const tell = (/** @type {unknown} */ list) => { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) require('./ipc/adapter').emit(w.webContents, 'tabIcons:changed', /** @type {unknown[]} */ (list)); };
   serveSettings('tabIcons:list', () => readIcons());
   serveSettings('tabIcons:add', (e, text, name) => {
     if (!sender.allowed(e, 'tabIcons:add')) return sender.refused();

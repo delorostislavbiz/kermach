@@ -1198,7 +1198,7 @@ async function revive(c, d, p, cols, rows) {
       if (held && launching.get(heldId) === held) launching.delete(heldId);
       left.delete(t.sid);
       const w = projectWindow.windowFor(p.id);
-      if (w && !w.isDestroyed()) w.webContents.send('term:changed');
+      if (w && !w.isDestroyed()) ipc.emit(w.webContents, 'term:changed');
     }
   }
 }
@@ -1349,7 +1349,7 @@ async function openFromPlugin(p, o, from) {
   const r = await openTab(p, kind, rest, 120, 30, null, null, followBypass === true, more);
   if ('session' in r && focus !== false && !hidden) {
     const w = projectWindow.windowFor(p.id);
-    if (w && !w.isDestroyed()) w.webContents.send('term:show', { sid: r.session.sid });
+    if (w && !w.isDestroyed()) ipc.emit(w.webContents, 'term:show', { sid: r.session.sid });
   }
   return r;
 }
@@ -1376,7 +1376,7 @@ async function openLinkTerminal(p, dir, title) {
   const r = await openTab(p, 'shell', { cwd: dir, title, [LINK_DIR]: dir }, 120, 30, null, null, false, {});
   if ('session' in r) {
     const w = projectWindow.windowFor(p.id);
-    if (w && !w.isDestroyed()) w.webContents.send('term:show', { sid: r.session.sid });
+    if (w && !w.isDestroyed()) ipc.emit(w.webContents, 'term:show', { sid: r.session.sid });
   }
   return r;
 }
@@ -1671,7 +1671,7 @@ async function taskToTab(p, s, text, write) {
       return { error: `задание во вкладку ${sid} «${title}» не ушло: ${y.error}` };
     }
     const w = projectWindow.windowFor(p.id);
-    if (w && !w.isDestroyed()) w.webContents.send('term:show', { sid });
+    if (w && !w.isDestroyed()) ipc.emit(w.webContents, 'term:show', { sid });
     /** @type {Ctx} */ (ctx).log(`kermach agent open: задание в уже открытую вкладку ${sid} (${kindOf(s)}), ${text.length} знаков${tf ? `, файлом ${/** @type {any} */ (tf).rel}` : ''}`);
     return { session: pick(s), how: `введено в уже открытую вкладку${tf ? ` (файлом ${/** @type {any} */ (tf).rel})` : ''}`, seen: y.seen, reused: /** @type {true} */ (true) };
   });
@@ -1785,7 +1785,7 @@ async function showFromPlugin(p, sid, o) {
   c.log(`показал скрытую вкладку ${sid} в ${p.path}`);
   if (!o || o.focus !== false) {
     const w = projectWindow.windowFor(p.id);
-    if (w && !w.isDestroyed()) w.webContents.send('term:show', { sid });
+    if (w && !w.isDestroyed()) ipc.emit(w.webContents, 'term:show', { sid });
   }
   return { ok: true };
 }
@@ -1814,7 +1814,7 @@ async function hideFromPlugin(p, sid) {
     const off = m && m.get(sid);
     if (m) m.delete(sid);
     try { off && off(); } catch {}
-    w.webContents.send('term:hide', { sid });
+    ipc.emit(w.webContents, 'term:hide', { sid });
   }
   c.log(`спрятал вкладку ${sid} в ${p.path}`);
   return { ok: true };
@@ -1861,10 +1861,10 @@ async function attachTo(c, wc, sid, cols, rows) {
   m.set(sid, wait);
   // The line "a new conversation started" (t165) comes before the screen snapshot, so it is above Claude's output. Its colour is like the window's messages (terminal.js, notice).
   const line = fresh.get(sid);
-  if (line) wc.send('term:data', { sid, data: `\x1b[38;2;141;145;165m[${line}]\x1b[0m\r\n` });
+  if (line) ipc.emit(wc, 'term:data', { sid, data: `\x1b[38;2;141;145;165m[${line}]\x1b[0m\r\n` });
   let sub;
   try {
-    sub = await c.attach(sid, { cols, rows }, (data) => { if (!wc.isDestroyed()) wc.send('term:data', { sid, data }); });
+    sub = await c.attach(sid, { cols, rows }, (data) => { if (!wc.isDestroyed()) ipc.emit(wc, 'term:data', { sid, data }); });
   } catch (err) {
     if (m.get(sid) === wait) m.delete(sid);
     throw err;
@@ -2026,7 +2026,7 @@ function register(c) {
     const again = !!lost;
     client = d;
     // The window's tabs are updated by the daemon's events: a new terminal, a name or colour change, an exit.
-    const changed = (/** @type {any} */ m) => { const w = windowOfSession(m.session); if (w) w.webContents.send('term:changed'); };
+    const changed = (/** @type {any} */ m) => { const w = windowOfSession(m.session); if (w) ipc.emit(w.webContents, 'term:changed'); };
     d.on('created', changed);
     d.on('updated', changed);
     // The hidden tabs (t1059) by number come from created/updated and one list at connection: the state event without a window watching
@@ -2058,11 +2058,11 @@ function register(c) {
     // The agent's state changed, so the window rereads the list, as on a name change. The Projects window does not listen to this event yet (t31).
     d.on('state', (/** @type {any} */ m) => {
       const ws = [...watchersOf(m.sid)];
-      for (const { wc } of ws) wc.send('term:changed');
+      for (const { wc } of ws) ipc.emit(wc, 'term:changed');
       // The window does not look at a hidden tab (t1059), but the "in background" list shows its state (t1061): for the project window too.
       const hs = ws.length ? null : hiddenS.get(m.sid);
       const w = hs ? windowOfSession(hs) : null;
-      if (w) w.webContents.send('term:changed');
+      if (w) ipc.emit(w.webContents, 'term:changed');
       // The plugin subscribers (t276): the terminal's project comes from the daemon's list, and the event has only the number. One request per event, not per subscriber.
       if (!stateSubs.size) return;
       d.request('list').then((/** @type {any} */ r) => {
@@ -2083,14 +2083,14 @@ function register(c) {
       const hs = hiddenS.get(m.sid);
       hiddenS.delete(m.sid);
       const hw = hs && ![...watchersOf(m.sid)].length ? windowOfSession(hs) : null;
-      if (hw) hw.webContents.send('term:changed');
+      if (hw) ipc.emit(hw.webContents, 'term:changed');
       mcpRelease(m.sid);
       for (const { wc, m: table } of [...watchersOf(m.sid)]) {
         const off = table.get(m.sid);
         table.delete(m.sid);
         try { off && off(); } catch {}
-        wc.send('term:exit', { sid: m.sid, code: m.code, state: m.state === 'error' ? 'error' : 'exited' });
-        wc.send('term:changed');
+        ipc.emit(wc, 'term:exit', { sid: m.sid, code: m.code, state: m.state === 'error' ? 'error' : 'exited' });
+        ipc.emit(wc, 'term:changed');
       }
     });
     d.on('close', () => {
@@ -2098,16 +2098,16 @@ function register(c) {
       client = null;
       lost = true;
       subs.clear();
-      for (const wc of webContents.getAllWebContents()) if (!wc.isDestroyed() && projectWindow.projectOf(wc)) wc.send('term:lost');
+      for (const wc of webContents.getAllWebContents()) if (!wc.isDestroyed() && projectWindow.projectOf(wc)) ipc.emit(wc, 'term:lost');
     });
     // The link returned: the open project windows reread the tab list.
-    if (again) for (const wc of webContents.getAllWebContents()) if (!wc.isDestroyed() && projectWindow.projectOf(wc)) wc.send('term:changed');
+    if (again) for (const wc of webContents.getAllWebContents()) if (!wc.isDestroyed() && projectWindow.projectOf(wc)) ipc.emit(wc, 'term:changed');
   };
   // An agent started by hand in a terminal (t406): if it was recognised or lost, the windows of these tabs reread the list.
   agents.watchShells({ sessions: async () => (client ? (await client.request('list')).sessions : []), log });
   agents.onRunning((sids) => {
     const seen = new Set();
-    for (const sid of sids) for (const { wc } of [...watchersOf(sid)]) if (!seen.has(wc.id)) { seen.add(wc.id); wc.send('term:changed'); }
+    for (const sid of sids) for (const { wc } of [...watchersOf(sid)]) if (!seen.has(wc.id)) { seen.add(wc.id); ipc.emit(wc, 'term:changed'); }
     // To the daemon, who was started by hand (t1858, d399): it uses it to set the state from the title. An old daemon does not know the command, so one journal line.
     const d = client;
     if (!d || runsRefused === d) return;
@@ -2450,7 +2450,7 @@ function register(c) {
       reviveLeft.delete(p.id);
       release();
       const w = projectWindow.windowFor(p.id);
-      if (w && !w.isDestroyed()) w.webContents.send('term:changed');
+      if (w && !w.isDestroyed()) ipc.emit(w.webContents, 'term:changed');
     }
   });
 

@@ -473,7 +473,7 @@ function register(c) {
     // The window was closed: there is no one to show the download to and no one to confirm the installation with.
     const gone = () => cancel();
     wc.once('destroyed', gone);
-    const start = download((pct) => { if (!wc.isDestroyed()) wc.send('update:progress', pct); }).then((r) => {
+    const start = download((pct) => { if (!wc.isDestroyed()) require('./ipc/adapter').emit(wc, 'update:progress', pct); }).then((r) => {
       if (!wc.isDestroyed()) { wc.removeListener('destroyed', gone); if (r.ok) hold(wc); }
       return r;
     });
