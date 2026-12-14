@@ -540,5 +540,164 @@
     "from": "tasks:win",
     "kind": "send",
     "to": "pluginWin:win"
+  },
+  {
+    "from": "auto:list",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:list", "$args"]
+  },
+  {
+    "from": "auto:spend-limit",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:spend-limit", "$args"]
+  },
+  {
+    "from": "auto:script",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:script", "$args"]
+  },
+  {
+    "from": "auto:script-ok",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:script-ok", "$args"]
+  },
+  {
+    "from": "auto:perm",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:perm", "$args"]
+  },
+  {
+    "from": "auto:perm-ok",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:perm-ok", "$args"]
+  },
+  {
+    "from": "auto:runs",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:runs", "$args"]
+  },
+  {
+    "from": "auto:run",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:run", "$args"]
+  },
+  {
+    "from": "auto:copies",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:copies", "$args"]
+  },
+  {
+    "from": "auto:copy",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:copy", "$args"]
+  },
+  {
+    "from": "auto:save",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:save", "$args"]
+  },
+  {
+    "from": "auto:review",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:review", "$args"]
+  },
+  {
+    "from": "auto:review-ok",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:review-ok", "$args"]
+  },
+  {
+    "from": "auto:templates",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:templates", "$args"]
+  },
+  {
+    "from": "auto:from-template",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:from-template", "$args"]
+  },
+  {
+    "from": "auto:toggle",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:toggle", "$args"]
+  },
+  {
+    "from": "auto:delete",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:delete", "$args"]
+  },
+  {
+    "from": "auto:login",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:login", "$args"]
+  },
+  {
+    "from": "auto:run-now",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:run-now", "$args"]
+  },
+  {
+    "from": "auto:stop",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:stop", "$args"]
+  },
+  {
+    "from": "auto:continue",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:continue", "$args"]
+  },
+  {
+    "from": "auto:compose",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:compose", "$args"]
+  },
+  {
+    "from": "auto:batch-open",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:batch-open", "$args"]
+  },
+  {
+    "from": "auto:folder",
+    "kind": "invoke",
+    "to": "plugin:call",
+    "args": ["automations", "auto:folder", "$args"]
+  },
+  {
+    "from": "auto:look",
+    "kind": "sync",
+    "to": "pluginWin:look"
+  },
+  {
+    "from": "auto:dict",
+    "kind": "sync",
+    "to": "pluginWin:dict"
+  },
+  {
+    "from": "auto:win",
+    "kind": "send",
+    "to": "pluginWin:win"
   }
 ]
