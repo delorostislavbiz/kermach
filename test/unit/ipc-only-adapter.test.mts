@@ -12,7 +12,6 @@ const ADAPTER = 'main/ipc/adapter.ts';
  * commit takes its files off; the list ends empty.
  */
 const NOT_MOVED_YET = [
-  'main/agents.js',
   'main/api-key.js',
   'main/legacy-storage.js',
   'main/main.js',
@@ -22,7 +21,6 @@ const NOT_MOVED_YET = [
   'main/project-window.js',
   'main/settings.js',
   'main/tab-look.js',
-  'main/terminals.js',
   'main/update.js',
   'main/window-buttons.js',
   'plugins/browser/main.js',

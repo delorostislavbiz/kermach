@@ -6,7 +6,9 @@
 // The search runs on every list request and on every tab start, not in a loop: if an agent was removed, the next request no longer sees it.
 // Named Claude agents (t251) are a different thing: files ~/.claude/agents/*.md and <project>\.claude\agents\*.md. Such a tab is a regular Claude
 // (kind 'claude', markers, sound, resume) with the flag --agent <name> (terminals.js). The list is read each time the "+" menu opens.
-const { ipcMain, app } = require('electron');
+const { app } = require('electron');
+// agents:list and agents:named (group terminals, contract/ipc/terminals.ts) go through main's IPC adapter (Migration 04 S6).
+const serveTerminals = require('./ipc/adapter').part('terminals');
 const { spawn, execFile } = require('child_process');
 const fs = require('fs');
 const os = require('os');
@@ -785,12 +787,12 @@ let registered = false;
 function register(c) {
   if (registered) return;
   registered = true;
-  ipcMain.handle('agents:list', (e) => {
+  serveTerminals('agents:list', (e) => {
     if (!sender.allowed(e, 'agents:list')) return sender.refused();
     return listAsync().catch((err) => { c.log(`агенты: список не собран: ${err}`); return []; });
   });
   // Named Claude agents of this window's project (t251): [{ name, description, mode, source }].
-  ipcMain.handle('agents:named', (e) => {
+  serveTerminals('agents:named', (e) => {
     if (!sender.allowed(e, 'agents:named')) return sender.refused();
     const p = require('./project-window').projectOf(e.sender);
     if (!p) return [];

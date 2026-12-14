@@ -168,8 +168,15 @@ function adjusted(session, records, moved = readJson('moved.json'), divs = readJ
         r.ch === d.ch &&
         (!d.win || d.win === r.win) &&
         (!d.call || (Array.isArray(r.args) && `${r.args[0]} ${r.args[1]}` === d.call))
-      )
-        r = { ...r, answer: d.answer };
+      ) {
+        // "threw": null — the call no longer throws (D-016: refused before its payload is read); a send then has no
+        // answer, so such an entry may leave "answer" out.
+        r = 'answer' in d ? { ...r, answer: d.answer } : { ...r };
+        if ('threw' in d) {
+          if (d.threw === null) delete r.threw;
+          else r.threw = d.threw;
+        }
+      }
     }
     out.push(r);
   }
