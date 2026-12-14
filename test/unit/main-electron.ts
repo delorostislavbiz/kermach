@@ -1,0 +1,29 @@
+// The TypeScript modules of main/ that may load Electron at run time (plan-migration-04 §3.4, docs/main-architecture.md
+// §2): the entry, the windows and the tray, the IPC layer and the Electron adapters. Each with its reason. Application
+// modules converted in place in S8 that still take an Electron API are listed as debts: the list only shrinks.
+// Used by main-layers.test.mts (the rule) and main-runtime.test.mts (what is made before ready imports no Electron).
+// A type-only import (`import type … from 'electron'`) loads nothing and is not counted.
+
+export type Why = 'entry' | 'window' | 'ipc' | 'adapter' | 'debt';
+
+/** Path under main/, with forward slashes -> [kind, reason]. */
+export const ELECTRON_OK: Readonly<Record<string, readonly [Why, string]>> = {
+  'ipc/adapter.ts': ['ipc', 'the only module that registers on ipcMain (Migration 04 S6)'],
+  'window-buttons.ts': ['window', 'the title bar buttons of a window without a frame: BrowserWindow.fromWebContents'],
+  'window-state.ts': ['window', "the place of a window on the screens: Electron's screen"],
+  'legacy-storage.ts': ['window', 'the hidden file:// window that takes the old localStorage'],
+  'app-scheme.ts': ['adapter', "the kermach-app:// scheme: Electron's protocol and net.fetch"],
+};
+
+/** The code of a TypeScript file without its comment lines and its type-only imports. */
+export const runtimeCode = (text: string): string =>
+  text
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/^\s*\/\/.*$/gm, '')
+    .replace(/^\s*import\s+type\s[^;]*;/gm, '');
+
+/** Whether the code loads Electron: an import of 'electron' or a require of it. */
+export const loadsElectron = (code: string): boolean =>
+  /^\s*import\s[^;]*?from\s+['"]electron['"]|^\s*import\s+['"]electron['"]|require\(\s*['"]electron['"]\s*\)/m.test(
+    code,
+  );

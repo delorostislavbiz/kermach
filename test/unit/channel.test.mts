@@ -249,7 +249,7 @@ describe('automations in channel next', () => {
 
 describe('notification activator CLSID per channel', () => {
   const code =
-    "const n=require('./main/notify.js');console.log(JSON.stringify({id:n.TOAST_CLSID,s:n.clsidOf(''),x:n.clsidOf('next')}))";
+    "const n=require('./dist/main/notify.js');console.log(JSON.stringify({id:n.TOAST_CLSID,s:n.clsidOf(''),x:n.clsidOf('next')}))";
   it('stable keeps its CLSID', () => {
     const r = inChannel('stable', code);
     expect(r.id).toBe('{602C9370-B98D-4766-9DF6-39345CD61D2F}');

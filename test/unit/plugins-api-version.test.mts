@@ -9,7 +9,8 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.join(import.meta.dirname, '..', '..');
-const plugins = require('../../main/plugins.js') as {
+// The build (dist/main/), as the app loads it: the sources of main/ need their converted siblings built (S8).
+const plugins = require('../../dist/main/plugins.js') as {
   full: (dirs: string[], log: (m: string) => void) => Array<{ id: string }>;
   list: (dirs: string[], log: (m: string) => void) => Array<Record<string, unknown>>;
 };

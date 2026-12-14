@@ -37,7 +37,8 @@ const ADAPTER_PART = /(?:\bserve[A-Z]\w*|\bpart\('\w+'\))\(\s*'([^']+)'/g;
 const contractKind = new Map(
   Object.entries(channels()).flatMap(([k, list]) => list.map((c) => [c, k as Kind] as [string, Kind])),
 );
-for (const f of fs.readdirSync(MAIN).filter((n) => n.endsWith('.js'))) {
+// main/*.ts as well: the modules converted in place in S8 serve their channels the same way.
+for (const f of fs.readdirSync(MAIN).filter((n) => n.endsWith('.js') || (n.endsWith('.ts') && !n.endsWith('.d.ts')))) {
   const text = fs.readFileSync(path.join(MAIN, f), 'utf8');
   for (const m of text.matchAll(/ipcMain\.(handle|on)\(\s*'([^']+)'/g)) {
     // The listener's first lines: a sync read sets e.returnValue.

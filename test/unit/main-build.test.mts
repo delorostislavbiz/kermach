@@ -81,9 +81,13 @@ const targets = (file: string): string[] =>
       return `UNRESOLVED ${id}`;
     }
   });
-/** What a source file loads, in order: its requires, or for a TypeScript module its imports. */
+/**
+ * What a source file loads, in order: its requires, or for a TypeScript module its imports (hoisted to the top of the
+ * build) and then its literal requires in their places, which stay requires (the lazy ones of S8: a cycle or a module
+ * that must not load at import time, as Electron in a bare-node process).
+ */
 const sourceTargets = (f: string): string[] =>
-  f.endsWith('.ts') ? tsTargets(path.join(SRC, f)) : targets(path.join(SRC, f));
+  f.endsWith('.ts') ? [...tsTargets(path.join(SRC, f)), ...targets(path.join(SRC, f))] : targets(path.join(SRC, f));
 /** What the build of a source file loads, in order, without the helper file of rolldown (named as a twin, main/…). */
 const builtTargets = (f: string): string[] =>
   targets(path.join(OUT, builtName(f))).filter((t) => t !== `main/${RUNTIME}`);

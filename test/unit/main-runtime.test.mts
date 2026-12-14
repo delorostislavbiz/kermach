@@ -6,6 +6,7 @@ import path from 'node:path';
 import { Context, Effect, Layer } from 'effect';
 import { describe, expect, it } from 'vite-plus/test';
 import { AppScope, MainLog, makeMainRuntime } from '../../main/runtime.ts';
+import { ELECTRON_OK, runtimeCode } from './main-electron.ts';
 
 const MAIN = path.join(import.meta.dirname, '..', '..', 'main');
 const turn = (): Promise<void> => new Promise((r) => setImmediate(r));
@@ -80,11 +81,15 @@ describe('MainRuntime', () => {
   });
 
   it('imports no Electron: the runtime is made before ready (decision 11)', () => {
-    // Every TypeScript module of main/ so far is in the runtime or made before ready. A module that needs Electron
-    // gets its own name here, with the reason, and is acquired by afterReady().
-    const files = fs.readdirSync(MAIN).filter((f) => f.endsWith('.ts') && !f.endsWith('.d.ts'));
+    // Every TypeScript module of main/ is in the runtime or made before ready, except the modules that need Electron
+    // (the windows, the entry, the adapters converted in S8), each named with its reason in main-electron.ts and
+    // checked by main-layers.test.mts. What the runtime needs of Electron is acquired by afterReady().
+    const files = fs
+      .readdirSync(MAIN)
+      .filter((f) => f.endsWith('.ts') && !f.endsWith('.d.ts'))
+      .filter((f) => !(f in ELECTRON_OK));
     expect(files).toContain('runtime.ts');
-    const code = (f: string): string => fs.readFileSync(path.join(MAIN, f), 'utf8').replace(/^\s*\/\/.*$/gm, '');
+    const code = (f: string): string => runtimeCode(fs.readFileSync(path.join(MAIN, f), 'utf8'));
     for (const f of files) expect(code(f), f).not.toMatch(/['"]electron['"]/);
     // What they load outside main/ (daemon/protocol.js, platform.js, client.js) does not require Electron either.
     for (const f of ['protocol.js', 'platform.js', 'client.js']) {
