@@ -9,7 +9,7 @@
 // the message holds only the top-level field names, no values. The first real reply must be checked against the parser (board note t1734).
 'use strict';
 
-import { findProgram } from '../find-program.js';
+import { findProgram } from '../find-program.ts';
 import type { AgentWindow, Run } from './index.ts';
 
 export const id = 'grok';

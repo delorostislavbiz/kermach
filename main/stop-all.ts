@@ -13,7 +13,7 @@ import { app, dialog, BrowserWindow } from './adapters/electron/stop-all-ui.ts';
 import path from 'node:path';
 import { connect, daemonEntry } from '../daemon/client.js';
 import { DATA_DIR } from '../daemon/protocol.js';
-import { snapshot } from './proc-table.js';
+import { snapshot } from './proc-table.ts';
 import { ownDaemon, readTail, lastListening } from './stop-fallback.ts';
 import * as i18n from './i18n.ts';
 

@@ -12,7 +12,7 @@
 import http from 'node:http';
 import https from 'node:https';
 import path from 'node:path';
-import { findProgram } from '../find-program.js';
+import { findProgram } from '../find-program.ts';
 import type { AgentRead, AgentWindow, Run } from './index.ts';
 
 export const id = 'antigravity';

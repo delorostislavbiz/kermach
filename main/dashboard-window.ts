@@ -15,9 +15,9 @@ import * as settings from './settings.ts';
 import * as i18n from './i18n.ts';
 import * as winIcon from './win-icon.ts';
 import * as projects from './projects.ts';
-import * as alive from './dir-alive.js';
-import { kindOf, shownTitle } from './tab-look.js';
-import * as catalog from './agents.js';
+import * as alive from './dir-alive.ts';
+import { kindOf, shownTitle } from './tab-look.ts';
+import * as catalog from './agents.ts';
 import * as collect from '../plugins/dashboard/collect.js';
 import { emit } from './ipc/adapter.ts';
 

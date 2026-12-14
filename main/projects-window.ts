@@ -10,7 +10,7 @@ import type { OpenDialogOptions } from 'electron';
 import { emit, part } from './ipc/adapter.ts';
 import * as sender from './sender.ts';
 import fs from 'fs';
-import * as alive from './dir-alive.js';
+import * as alive from './dir-alive.ts';
 import path from 'path';
 import { TARGETS } from './paths.js';
 import * as projects from './projects.ts';
@@ -18,7 +18,7 @@ import * as windowState from './window-state.ts';
 import * as settings from './settings.ts';
 import * as i18n from './i18n.ts';
 import * as windowButtons from './window-buttons.ts';
-import * as catalog from './agents.js';
+import * as catalog from './agents.ts';
 import * as worktree from './worktree.ts';
 import * as newProject from './new-project.ts';
 // The daemon's reply timeout for list (t2022): if the daemon hangs, the window shows projects without tab counts and does not wait forever.

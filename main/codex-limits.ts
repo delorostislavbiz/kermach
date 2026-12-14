@@ -9,8 +9,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { ChildProcess, ChildProcessWithoutNullStreams } from 'node:child_process';
-import { findProgram, notFound } from './find-program.js';
-import { snapshot, parseSnapshot } from './proc-table.js';
+import { findProgram, notFound } from './find-program.ts';
+import { snapshot, parseSnapshot } from './proc-table.ts';
 
 // System programs are run by full path (t802): the program's PATH may be trimmed, as the daemon's is (TASKKILL in daemon/next/infra/ProcessTree.ts).
 // The process snapshot too: without it killOrphans and sweep got an empty list on a trimmed PATH and killed nothing.

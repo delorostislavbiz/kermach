@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 // git by its full path (t1280): Windows looks for a short name in the project folder first.
-import { gitExe } from './find-program.js';
+import { gitExe } from './find-program.ts';
 
 /** Texts: in the program they come from the window's i18n; kermach copy without Electron substitutes its own (useText), otherwise i18n would pull in settings.js and electron. */
 let tr = (k: string, ru: string, v?: any): string => require('./i18n').t(k, ru, v);

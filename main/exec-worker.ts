@@ -13,7 +13,7 @@ import { execFile, execFileSync, type ChildProcess } from 'node:child_process';
 import path from 'node:path';
 import type { Readable } from 'node:stream';
 // git by full path (t1280): Windows looks for a short name in the current folder first, so a git.exe planted in the project would run.
-import { fullGit } from './find-program.js';
+import { fullGit } from './find-program.ts';
 
 // IDLE_MS and STOP_MS are the numbers of main/exec-worker-life.ts (the thread's lifetime; SETTLE_MS is there). They are
 // kept here too, since this file is the launch thread's code and must not load Effect (test/main-domain/exec-worker.test.mts).
