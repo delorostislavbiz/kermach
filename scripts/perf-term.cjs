@@ -1,7 +1,7 @@
 // A measurement, not a check: S1 of docs/plan-migration-05.md, the terminal of the project page (answers-05-outline.md
 // §3.9). A staged app of channel next (build/stage.mts --channel next --stage-only) is started
 // under the Electron binary of node_modules with its own data folder, pipe and APPDATA, and nothing on the screen
-// (scripts/perf-term-main.cjs). No product code is changed. Two kinds of start, each with a project of its own:
+// (scripts/perf-term-main.cjs). No product code is changed. Three kinds of start, each with a project of its own:
 //
 //   echo   one shell tab (cmd.exe); a key «~» goes into xterm by webContents.sendInputEvent, the time is taken until
 //          xterm has drawn its echo (PT_KEYS keys a start)
