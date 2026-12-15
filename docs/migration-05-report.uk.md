@@ -280,6 +280,14 @@ TypeScript поглинає його. Тому `dirty` став `Schema.Array(Sc
 
 Тест `removeCopy` тепер працює на тому самому стенді, що й новий тест: `test/main-domain/projects-window-harness.ts`.
 
+**Відкрите, помічене дорогою (не виправлено):**
+- `Project` у `contract/shapes.ts` (проєкти `projects:list` та інших каналів) не має `image`, хоча main його надсилає, як
+  і в `project:info` та рядку `projects:rail`. Нові сторінки його поки не читають. Коли почнуть, `Project` теж
+  знадобиться `image` як необов'язковий рядок.
+- Коментарі до `LangDict` (`contract/shapes.ts:20`) і до `settings:dict` (`contract/ipc/settings.ts:41`) кажуть «null for
+  Russian, the source language». Для російської відповідь справді досі `null`, і так задумано до S10
+  (`main/i18n.ts:9`). Але після S3 вихідна мова — англійська, тож слова «the source language» застаріли.
+
 **Після 05.** `pluginWin:look` іде разом із вікнами плагінів (docs/answers-05-outline.md §5). Його відповідь уже має
 тип через `look()`. Схему і те, хто її читає, переглянемо ще раз, коли перероблятимемо вікна плагінів.
 

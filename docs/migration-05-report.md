@@ -256,6 +256,14 @@ The owners answered the four items as recommended, scoped to what 05's pages rea
 
 The test of `removeCopy` uses the same stand as the new test now, `test/main-domain/projects-window-harness.ts`.
 
+**Open, seen on the way (not fixed):**
+- `Project` of `contract/shapes.ts` (the projects of `projects:list` and others) has no `image`, though main sends it, as in
+  `project:info` and the rail row. The new pages do not read it yet; when they do, `Project` needs `image` as an
+  optional string too.
+- The comments of `LangDict` (`contract/shapes.ts:20`) and of `settings:dict` (`contract/ipc/settings.ts:41`) say «null
+  for Russian, the source language». The answer is still `null` for Russian, on purpose until S10 (`main/i18n.ts:9`), but
+  since S3 the source language is English, so «the source language» is stale.
+
 **After 05.** `pluginWin:look` goes with the plugins' windows (docs/answers-05-outline.md §5). Its answer is typed now
 through `look()`; its schema and its readers are looked at again when the plugins' windows are rebuilt.
 
