@@ -149,6 +149,91 @@
 Машина: HP OMEN 17, i9-11900H, 32 ГБ, від мережі. Node 24.23.0, Electron 45.7.0. Поруч працювала програма власника.
 Сирі рядки й журнал машини лежать у `D:\AI-PROJECTS\Kermach\term-measure-proof\sit\`.
 
+## §2 з answers-05-s2: типізовані відповіді (15.12.2026)
+
+`Handlers<G>` (`main/ipc/adapter.ts`) тепер задає тип значення, яке повертає кожен обробник:
+`AnswerOf<tag> | Promise<AnswerOf<tag>>` (`HandlerOf<K>`). `part()` приймає той самий тип. Аргументи лишаються
+`any[]`. Перевірка типу `test/main-domain/ipc-answers.test-d.ts` тримає чотири обробники з хибною відповіддю під
+`@ts-expect-error`. Вона лежить у `test/main-domain`, а не в `main/`, щоб у збірці `dist/main` не з'явився ще один файл.
+
+**Скільки помилок.** На `275def9` з новим типом `tsc` знайшов **11 помилок**: 10 обробників і 1 приведення типу
+всередині адаптера. Перевірка типів показує лише перший розбіжний тип у кожному виклику. Тому після виправлень я
+запустив її ще раз. З'явилася ще одна помилка, і її спричинила моя власна правка: вужчий тип `update:download` не
+зійшовся з типом у `main/update-net.ts` (`main/update.ts:388`). Тож я змінив і той тип. Другої розбіжності в жодному
+обробнику не було.
+
+| # | Канал | Де (`275def9`) | Що відповідає main | Що казала схема | Висновок | Виправлення |
+|---|---|---|---|---|---|---|
+| 1 | `projects:rail` | `main/app.ts:334` (`:337`) | `{ projects: [] }` без `current`, поки список не завантажено | `current: String`, обов'язкове | хибна схема: сторінка читає `r.current \|\| p.id` | `current` необов'язкове |
+| 2 | `project:info` | `main/project-window.ts:68` (`:71`) | `null` для вікна без проєкту | об'єкт або `{ error }` | хибна схема: сторінка робить `if (!p) return` | `NullOr` |
+| 3 | `term:ctxDefault` | `main/ipc/terminals.ts:88` | `{ value }`, число або рядок (`claudeCtxDefault`) | `value: String` | хибна схема: сторінка чекає числа (`typeof def.value === 'number'`) | `String \| Num` |
+| 4 | `agents:list` | `main/ipc/agents.ts:16` | рядки `agents.list()` | ці самі рядки | тип у main був ширший: `listAsync(): Promise<unknown[]>` | інтерфейс повертає `ReturnType<typeof list>` |
+| 5 | `term:restart` | `main/ipc/terminals.ts:92` | `{ error: notices.get(id) }` після `notices.has(id)` (`main/terminals/handlers.ts:621`) | `{ error: String }` | тип у main був ширший: `Map.get` дає `string \| undefined` | `notices.get(id)!` |
+| 6 | `term:paste` | `main/ipc/terminals.ts:121` | `true` або `false`, також із черги раннього введення | `Boolean` | тип у main був ширший: `new Promise` без типу | `new Promise<boolean>` |
+| 7 | `term:image` | `main/ipc/terminals.ts:125` | `{ url }` або `{ missing: true }` (`main/claude-images.ts`) | об'єднання цих двох і `{ error }` | тип у main був ширший: `Image` мав два необов'язкові поля | `Image` став об'єднанням |
+| 8 | `projects:setGroup` | `main/projects-window.ts:616` | `{ error }` або `{ ok: true }` | `orError(Ok)` | тип у main був ширший: через виведений тип `projects.setGroup` перевірка `'error' in r` не звужувала тип | тип результату в `setGroup` |
+| 9 | `update:download` | `main/update.ts:526` | `{ ok: true }` або `{ error }` | `orError(Ok)` | тип у main був ширший: `{ ok?, error? }` | `DownloadDone` у `main/update-net.ts` |
+| 10 | `update:install` | `main/update.ts:557` | те саме | те саме | те саме | те саме |
+| 11 | — | `main/ipc/adapter.ts:227` | приведення `{ [tag]: fn } as Handlers<G>` у `part()` | — | помилка самого адаптера | `as unknown as` |
+
+Власники назвали два можливі висновки: «хибна схема» і «схоже на помилку». Рядки 4–10 — третій випадок. Те, що
+передається між main і сторінкою, правильне й відповідає схемі. Але main оголосив ширший тип, ніж те, що він
+насправді надсилає. Я виправив їх лише правками типів, без зміни коду, який виконується. Жоден рядок не схожий на помилку.
+Рядки 1–3 і `removeCopy` відповідають так само й на мітці `v1.2.0` (`main/app.ts:337`, `main/project-window.ts:71`,
+`main/terminals/conversations.ts:70`, `main/projects-window.ts:400`).
+
+**`projects:removeCopy` до цього числа не входить.** Схема казала `dirty: Boolean`, а обробник відповідає
+`{ error, dirty: string[] }`. Перевірка типів цього не побачила. TypeScript виводить відповідь обробника як
+`{ error: string } | { ok … }`. Варіант `{ error, dirty }` є підтипом `{ error: string }` з `sender.refused()`, і
+TypeScript поглинає його. Тому `dirty` став `Schema.Array(Schema.String)`, як вирішили власники. Модульний тест
+`test/main-domain/remove-copy-answer.test.mts` викликає справжній обробник зі збірки. Він бере git-репозиторій і копію
+в `%TEMP%`, а Electron і `ipcMain` підміняє заглушками. Відповідь — `{ error, dirty: ['?? note.txt'] }`, тобто рядки
+`git status` без змін. Тест розбирає цю відповідь схемою з договору.
+
+**Чого тип не перевіряє (не виправлено, на розгляд власників):**
+- **Варіант із помилкою, у якому є ще поля,** поглинається так само, коли обробник повертає й `sender.refused()`.
+  Помітити таке може лише тест відповіді. Кандидати за формами помилок з main-design §1.3: `projects:create`
+  (`{ field?, error }`), `link:has`, `plugin:call` (`{ error, mainOff }`). Рекомендація: для кожного — модульний тест
+  відповіді, як для `removeCopy`.
+- **`any` усередині відповіді.** Поле, яке приходить від демона або з `data as any`, проходить як `any`. Проба з
+  наступного пункту знаходила лише відповіді, які мають тип `any` цілком.
+- **10 обробників відповідають типом `any`**, тому їхню відповідь не перевіряє ніхто: `codexHook:status`,
+  `codexHook:recheck` (`main/ipc/terminals.ts:98, 101`), `plugin:call` (`main/plugin-bridge.ts:395`),
+  `pluginWin:look` (`main/plugin-windows.ts:47`), `projects:enableHistory` (`main/projects-window.ts:453`),
+  `settings:set`, `settings:version`, `settings:look`, `settings:schemes`, `settings:dict` (`main/settings.ts:844–894`).
+  Їх знайшла тимчасова проба. Вона відхиляла обробник, у якого відповідь після `await` має тип `any`. Рекомендація:
+  типізувати їх окремим запитом на злиття. Це правка модулів за цими каналами, а не схем.
+- **Зайві ключі.** `project:info` і рядки `projects:rail` несуть ще й `image`, і сторінка його читає
+  (`renderer/project-page.js:37`). У схемах `image` немає. Тип зайвого ключа не відхиляє. Рекомендація: додати `image`
+  в обидві схеми як необов'язковий рядок.
+- **JavaScript.** `browser:picked` (`plugins/browser/main.js:787`) реєструється з JavaScript, тож тип туди не
+  дістає. Це send, а send нічого не відповідає.
+
+**Збірка.** `dist/main/*.js` збігаються байт у байт із `275def9`. Змінився лише `dist/contract-main.cjs`: там чотири
+схеми. Решта правок — типи, і під час збірки вони зникають. Один коментар потрапив би в `dist/main/update.js`, тому
+оголошення типу стоїть над ним.
+
+**Докази** (`D:\AI-PROJECTS\Kermach\typed-answers-proof\`):
+- `red-on-origin-main.txt`: перевірка типу на `275def9` без зміни типу. Чотири невикористані `@ts-expect-error`,
+  код виходу 1.
+- `errors-full.txt`: 11 помилок із повідомленнями. `any-probe.txt`: 10 каналів, що відповідають `any`.
+- `green-typecheck.txt`: `pnpm typecheck` після виправлень, 0 помилок у кожному проєкті.
+- `unit-red-old-schema.txt`: модульний тест із договором `275def9`, червоний (`Expected boolean at ["dirty"]`).
+  `unit-green.txt`: той самий тест після виправлення.
+- `unit-related.txt`: 15 файлів тестів договору, адаптера, мосту, записів і збірки, 110 із 110.
+- `unit-guards.txt`: `test/main-domain` і тести-сторожі (гігієна Effect, залишки процесів, шари, запуск, карантин,
+  ключі перекладів), 210 із 210. `unit-all.txt`: `vp test run`, 1829 пройшли, 9 пропущено, 0 упало.
+- `dist-before.sha256`, `dist-after.sha256`, `dist-diff.txt`: збірка до і після.
+
+Список винятків гігієни Effect (`scripts/check-effect-hygiene.cjs`) впізнає виняток за текстом рядка. Рядок, де
+завантаження створює проміс у `main/update-net.ts`, тепер називає `DownloadDone`, тому ключ винятку називає його теж.
+Сам виняток і його причина ті самі.
+
+Повтор записів (`pnpm test:transcripts`) запускає Electron, тому тут я його не запускав. Його проганяє завдання
+`transcripts` у `.github/workflows/ci.yml`. Три схеми з рядків 1–3 лише розширилися, тож відповідь, яка підходила
+раніше, підходить і тепер.
+`contract-baselines.test.mts` розбирає новими схемами кожну записану відповідь, і він зелений.
+
 ## S3. Англійська як мова коду (15.12.2026)
 
 План S3 і відповіді §3.11. Тексти в коді `main/` і `plugins/` стають англійськими, а російські переходять у
@@ -198,6 +283,7 @@
 - **`WORKER` і `EXEC_THREAD`** (закріплені хешем).
 
 Від Ростислава в цьому кроці нічого не потрібно: видимих змін немає, під російською тексти ті самі.
+
 
 ## CI на `main`
 

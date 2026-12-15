@@ -131,6 +131,86 @@ What these numbers do not say:
 The machine: HP OMEN 17, i9-11900H, 32 GB, on AC. Node 24.23.0, Electron 45.7.0. The owner's Kermach ran beside it. The raw
 rows and the machine log are in `D:\AI-PROJECTS\Kermach\term-measure-proof\sit\`.
 
+## §2 of answers-05-s2: typed answers (15.12.2026)
+
+`Handlers<G>` (`main/ipc/adapter.ts`) now types each handler's return value as `AnswerOf<tag> | Promise<AnswerOf<tag>>`
+(`HandlerOf<K>`), and `part()` takes the same type. The arguments stay `any[]`. The type test
+`test/main-domain/ipc-answers.test-d.ts` holds four handlers with a wrong answer under `@ts-expect-error`. It sits in
+`test/main-domain`, not in `main/`, so the build of `dist/main` does not get one more file.
+
+**The count.** On `275def9` with the new type, `tsc` found **11 errors**: 10 handlers and 1 cast inside the adapter. The
+typecheck shows the first mismatch of each call only, so it ran again after the fixes. One more error came up, from my
+own edit: the narrower type of `update:download` met the type of `main/update-net.ts` (`main/update.ts:388`), so that
+type changed too. No handler showed a second mismatch.
+
+| # | Channel | Where (`275def9`) | What main answers | What the schema said | Verdict | The fix |
+|---|---|---|---|---|---|---|
+| 1 | `projects:rail` | `main/app.ts:334` (`:337`) | `{ projects: [] }` without `current` before the list is loaded | `current: String`, required | schema wrong: the page reads `r.current \|\| p.id` | `current` optional |
+| 2 | `project:info` | `main/project-window.ts:68` (`:71`) | `null` for a window without a project | the object or `{ error }` | schema wrong: the page does `if (!p) return` | `NullOr` |
+| 3 | `term:ctxDefault` | `main/ipc/terminals.ts:88` | `{ value }`, a number or a string (`claudeCtxDefault`) | `value: String` | schema wrong: the page waits for a number (`typeof def.value === 'number'`) | `String \| Num` |
+| 4 | `agents:list` | `main/ipc/agents.ts:16` | the rows of `agents.list()` | those rows | main's type was wider: `listAsync(): Promise<unknown[]>` | the interface returns `ReturnType<typeof list>` |
+| 5 | `term:restart` | `main/ipc/terminals.ts:92` | `{ error: notices.get(id) }` under `notices.has(id)` (`main/terminals/handlers.ts:621`) | `{ error: String }` | main's type was wider: `Map.get` gives `string \| undefined` | `notices.get(id)!` |
+| 6 | `term:paste` | `main/ipc/terminals.ts:121` | `true` or `false`, also from the early-input queue | `Boolean` | main's type was wider: `new Promise` without a type | `new Promise<boolean>` |
+| 7 | `term:image` | `main/ipc/terminals.ts:125` | `{ url }` or `{ missing: true }` (`main/claude-images.ts`) | the union of the two and `{ error }` | main's type was wider: `Image` had two optional fields | `Image` is a union |
+| 8 | `projects:setGroup` | `main/projects-window.ts:616` | `{ error }` or `{ ok: true }` | `orError(Ok)` | main's type was wider: the inferred type of `projects.setGroup` kept `'error' in r` from narrowing | a return type on `setGroup` |
+| 9 | `update:download` | `main/update.ts:526` | `{ ok: true }` or `{ error }` | `orError(Ok)` | main's type was wider: `{ ok?, error? }` | `DownloadDone` in `main/update-net.ts` |
+| 10 | `update:install` | `main/update.ts:557` | the same | the same | the same | the same |
+| 11 | — | `main/ipc/adapter.ts:227` | the cast `{ [tag]: fn } as Handlers<G>` in `part()` | — | the adapter's own | `as unknown as` |
+
+The owners' instruction named two verdicts: "schema wrong" and "looks like a bug". Rows 4–10 are a third kind. The wire
+is right and fits the schema, but main declared a wider type than it sends. They were fixed with type-only edits, without
+changing the code that runs. No row looks like a bug. Rows 1–3 and `removeCopy` answer the same on the tag `v1.2.0`
+(`main/app.ts:337`, `main/project-window.ts:71`, `main/terminals/conversations.ts:70`, `main/projects-window.ts:400`).
+
+**`projects:removeCopy` is not in the count.** Its schema said `dirty: Boolean`, and the handler answers
+`{ error, dirty: string[] }`. The typecheck did not see it. TypeScript infers the handler's answer as
+`{ error: string } | { ok … }`: the member `{ error, dirty }` is a subtype of `{ error: string }` from `sender.refused()`
+and is absorbed into it. So `dirty` became `Schema.Array(Schema.String)` by the owners' word. The unit test
+`test/main-domain/remove-copy-answer.test.mts` calls the real handler of the build. It uses a git repository and a
+copy in `%TEMP%`, with Electron and `ipcMain` stood in. The answer is `{ error, dirty: ['?? note.txt'] }`, the lines of
+`git status` as they are. The test decodes that answer with the contract's schema.
+
+**What the type does not check (not fixed, for the owners):**
+- **An error member with more fields** is absorbed the same way when the handler also returns `sender.refused()`. Only a
+  test of the answer catches it. Candidates, by the error shapes of main-design §1.3: `projects:create` (`{ field?, error }`), `link:has`,
+  `plugin:call` (`{ error, mainOff }`). Recommendation: a unit test of the answer for each, as for `removeCopy`.
+- **`any` inside an answer.** A field that comes from the daemon or from `data as any` passes as `any`. The probe below
+  found only the answers that are `any` as a whole.
+- **10 handlers answer `any`**, so their answer is not checked: `codexHook:status`, `codexHook:recheck`
+  (`main/ipc/terminals.ts:98, 101`), `plugin:call` (`main/plugin-bridge.ts:395`), `pluginWin:look`
+  (`main/plugin-windows.ts:47`), `projects:enableHistory` (`main/projects-window.ts:453`), `settings:set`,
+  `settings:version`, `settings:look`, `settings:schemes`, `settings:dict` (`main/settings.ts:844–894`). A temporary
+  probe found them: it refused a handler whose awaited answer is `any`. Recommendation: type them in their own pull
+  request; it touches the modules behind them, not the schemas.
+- **Extra keys.** `project:info` and the rows of `projects:rail` also carry `image`, and the page reads it
+  (`renderer/project-page.js:37`). The schemas have no `image`. A type does not refuse an extra key. Recommendation: add
+  `image` as an optional string to both schemas.
+- **JavaScript.** `browser:picked` (`plugins/browser/main.js:787`) is registered from JavaScript, so the type does not
+  reach it. It is a send, and a send answers nothing.
+
+**The build.** `dist/main/*.js` are byte for byte the same as on `275def9`. Only `dist/contract-main.cjs` changed: the
+four schemas. The other edits are types and are erased. One comment would have moved into `dist/main/update.js`, so the
+type alias stands above it.
+
+**Proof** (`D:\AI-PROJECTS\Kermach\typed-answers-proof\`):
+- `red-on-origin-main.txt`: the type test on `275def9` without the type change. Four unused `@ts-expect-error`, exit 1.
+- `errors-full.txt`: the 11 errors with their messages. `any-probe.txt`: the 10 channels that answer `any`.
+- `green-typecheck.txt`: `pnpm typecheck` after the fixes, 0 errors in every project.
+- `unit-red-old-schema.txt`: the unit test with the contract of `275def9`, red (`Expected boolean at ["dirty"]`).
+  `unit-green.txt`: the same test after the fix.
+- `unit-related.txt`: 15 test files of the contract, the adapter, the bridge, the transcripts and the build, 110 of 110.
+- `unit-guards.txt`: `test/main-domain` and the guards (hygiene, leftovers, layers, runtime, quarantine, i18n keys),
+  210 of 210. `unit-all.txt`: `vp test run`, 1829 passed, 9 skipped, 0 failed.
+- `dist-before.sha256`, `dist-after.sha256`, `dist-diff.txt`: the build before and after.
+
+The Effect hygiene list (`scripts/check-effect-hygiene.cjs`) keys its exceptions by the text of the line. The line of the
+download's promise in `main/update-net.ts` now names `DownloadDone`, so its key names it too. The exception and its
+reason are the same.
+
+The replay of the transcripts (`pnpm test:transcripts`) starts Electron, so it was not run here; the job `transcripts`
+of `.github/workflows/ci.yml` runs it. The three schemas of rows 1–3 only widen, so an answer that fit before still fits.
+`contract-baselines.test.mts` decodes every recorded answer with the new schemas: green.
+
 ## S3. English as the source language (15.12.2026)
 
 Plan S3 and answers §3.11. The code of `main/` and `plugins/` gets English texts; the Russian texts move to
@@ -177,6 +257,7 @@ Plan S3 and answers §3.11. The code of `main/` and `plugins/` gets English text
   answers like «нет связи с демоном», texts for agents, file names. Each needs an English text and a Ukrainian one, and
   many are matched by golden checks or by the transcripts. They are the next scripted pass if the owners want it, not part of this one.
 - **`WORKER` and `EXEC_THREAD`** (pinned by hash).
+
 
 ## CI on `main`
 
