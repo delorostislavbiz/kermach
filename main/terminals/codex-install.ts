@@ -212,6 +212,10 @@ export function codexHintOnce(sid: string) {
 }
 /** The line in a Codex tab when the hook does not work. */
 const codexHint = (): string =>
-  i18n.t('term.codexHookOff', 'Хук Codex не работает (версия {v}): после /clear вкладка продолжит прежний разговор', {
-    v: (state.codexCheck && state.codexCheck.version) || '?',
-  });
+  i18n.t(
+    'term.codexHookOff',
+    'Codex hook is not working (version {v}): after /clear the tab will continue the previous conversation',
+    {
+      v: (state.codexCheck && state.codexCheck.version) || '?',
+    },
+  );

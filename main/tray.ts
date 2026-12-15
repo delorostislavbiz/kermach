@@ -63,16 +63,16 @@ function template(o: {
 }) {
   const status = o.sessions
     ? o.n('tray.status', agentsOf(o.sessions), [
-        'Демон работает · {n} агент',
-        'Демон работает · {n} агента',
-        'Демон работает · {n} агентов',
+        'Daemon is running · {n} agent',
+        'Daemon is running · {n} agents',
+        'Daemon is running · {n} agents',
       ])
-    : o.t('tray.noDaemon', 'Демон не запущен');
+    : o.t('tray.noDaemon', 'Daemon is not running');
   return [
-    { id: 'open', label: o.t('tray.open', 'Открыть Kermach'), click: o.open },
+    { id: 'open', label: o.t('tray.open', 'Open Kermach'), click: o.open },
     { id: 'status', label: status, enabled: false },
     { type: 'separator' as const },
-    { id: 'stop', label: o.t('tray.stop', 'Выключить демона…'), enabled: !!o.sessions, click: o.stop },
+    { id: 'stop', label: o.t('tray.stop', 'Turn off the daemon…'), enabled: !!o.sessions, click: o.stop },
   ];
 }
 

@@ -394,7 +394,7 @@ function start(asked: string) {
     const full = projects.normPath(dir);
     if (!fs.existsSync(full)) {
       log(`нет папки проекта: ${full}`);
-      dialog.showErrorBox('Kermach', i18n.t('main.noProjectDir', 'Нет папки проекта:\n{path}', { path: full }));
+      dialog.showErrorBox('Kermach', i18n.t('main.noProjectDir', 'No project folder:\n{path}', { path: full }));
       return null;
     }
     const p = projects.remember(DATA_DIR, d, full);
@@ -513,7 +513,7 @@ function start(asked: string) {
       const width = png.readUInt32BE(16),
         height = png.readUInt32BE(20);
       if (width * height > 32 * 1024 * 1024)
-        return { error: i18n.t('main.imageTooBig', 'картинка слишком большая: {w}×{h}', { w: width, h: height }) };
+        return { error: i18n.t('main.imageTooBig', 'image too large: {w}×{h}', { w: width, h: height }) };
       const file = pasteFiles.newFile();
       await fs.promises.writeFile(file, png);
       log(`картинка из буфера ${width}×${height} → ${file}`);
@@ -522,7 +522,7 @@ function start(asked: string) {
       return { imagePath: file };
     } catch (err) {
       log(`буфер обмена не прочитан: ${String(err)}`);
-      return { error: i18n.t('main.clipboardFail', 'буфер обмена не прочитан: {err}', { err }) };
+      return { error: i18n.t('main.clipboardFail', 'clipboard not read: {err}', { err }) };
     }
   });
   // A link from a terminal (t58, t162), as in Orca on Ctrl+click: an http(s) address opens in an ordinary browser, a path with the default program.
@@ -549,13 +549,13 @@ function start(asked: string) {
     // Windows drops a dot and a space at the end of a name ("run.cmd." is run.cmd), and a ":" beyond the drive is an NTFS stream: such paths are not opened.
     // A path from the drive root (\Windows) and from the home folder (~\) is not opened either: it is not the project folder.
     if (/[.\s]$/.test(t) || t.includes(':', full && !MAC ? 2 : 0) || (!full && /^[\\/~]/.test(t)))
-      return { error: i18n.t('link.refuse', 'не открываю: {t}', { t }) };
+      return { error: i18n.t('link.refuse', 'not opening: {t}', { t }) };
     if (full) return { path: path.resolve(t) };
     const p = projectWindow.projectOf(wc);
-    if (!p) return { error: i18n.t('link.noProject', 'не открываю: {t} — окно без проекта', { t }) };
+    if (!p) return { error: i18n.t('link.noProject', 'not opening: {t} — the window has no project', { t }) };
     const rel = path.relative(p.path, path.resolve(p.path, t));
     if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel))
-      return { error: i18n.t('link.outside', 'вне папки проекта: {t}', { t }) };
+      return { error: i18n.t('link.outside', 'outside the project folder: {t}', { t }) };
     return { path: path.resolve(p.path, t) };
   };
   /**
@@ -596,7 +596,7 @@ function start(asked: string) {
     try {
       if (/^https?:\/\//i.test(t)) {
         const u = new URL(t);
-        if (!u.hostname) return { error: i18n.t('link.notUrl', 'не адрес: {t}', { t }) };
+        if (!u.hostname) return { error: i18n.t('link.notUrl', 'not an address: {t}', { t }) };
         await shell.openExternal(u.href);
         log(`ссылка ${by}: ${u.href}`);
         return {};
@@ -607,12 +607,12 @@ function start(asked: string) {
       const isProgram = (MAC ? osRules.MAC_LINK_PROGRAMS : osRules.LINK_PROGRAMS).test(t);
       // A script (.js, .ps1, .cmd…) is text: it opens for reading in Notepad (TextEdit) and not in the default program, which would run it (t1209, d127).
       const asText = isProgram && osRules.LINK_TEXT.test(t);
-      if (isProgram && !asText) return { error: i18n.t('link.program', 'программу не запускаю: {t}', { t }) };
+      if (isProgram && !asText) return { error: i18n.t('link.program', 'not launching a program: {t}', { t }) };
       const st = await fs.promises.stat(t).catch(() => {
-        throw new Error(i18n.t('link.noFile', 'нет такого файла: {t}', { t }));
+        throw new Error(i18n.t('link.noFile', 'no such file: {t}', { t }));
       });
       if (asText) {
-        if (!st.isFile()) return { error: i18n.t('link.program', 'программу не запускаю: {t}', { t }) };
+        if (!st.isFile()) return { error: i18n.t('link.program', 'not launching a program: {t}', { t }) };
         // Notepad is launched by name, with the path as one argument without a shell: a file name cannot become a command.
         const cp = require('child_process');
         const child = MAC
@@ -624,7 +624,7 @@ function start(asked: string) {
         return {};
       }
       if (MAC && st.isFile() && osRules.executable(st.mode))
-        return { error: i18n.t('link.program', 'программу не запускаю: {t}', { t }) };
+        return { error: i18n.t('link.program', 'not launching a program: {t}', { t }) };
       // A downloaded file (t2096, the Antigravity review S6+M7): a site could have put it into Downloads, and an agent could have printed its path. On Ctrl+click we do not open:
       // a file in the Downloads folder or with the Windows "from the internet" mark (the Zone.Identifier stream, ZoneId 3 or 4, set by our browser and by an ordinary one).
       if (st.isFile() && (await downloaded(t))) {
@@ -632,13 +632,13 @@ function start(asked: string) {
         return {
           error: i18n.t(
             'link.downloaded',
-            'файл скачан из интернета — не открываю по ссылке: {t}. Доверяете ему — откройте в Проводнике.',
+            'file was downloaded from the internet — not opening it from a link: {t}. If you trust it, open it in Explorer.',
             { t },
           ),
         };
       }
       const err = await shell.openPath(t);
-      if (err) return { error: i18n.t('link.failed', 'не открылся: {t} — {err}', { t, err }) };
+      if (err) return { error: i18n.t('link.failed', 'did not open: {t} — {err}', { t, err }) };
       log(`файл ${by}: ${t}`);
       return {};
     } catch (err) {
@@ -651,12 +651,12 @@ function start(asked: string) {
   serveApp('link:project', async (e, target) => {
     if (!sender.allowed(e, 'link:project')) return sender.refused();
     if (typeof target !== 'string' || !target || target.length > 1024)
-      return { error: i18n.t('link.refuse', 'не открываю: {t}', { t: String(target).slice(0, 200) }) };
+      return { error: i18n.t('link.refuse', 'not opening: {t}', { t: String(target).slice(0, 200) }) };
     const r = linkPath(e.sender, target);
     if (r.error) return { error: r.error };
     const st = await fs.promises.stat(r.path as string).catch(() => null);
     if (!st || !st.isDirectory())
-      return { error: i18n.t('projects.noDir', 'нет такой папки: {p}', { p: r.path as string }) };
+      return { error: i18n.t('projects.noDir', 'no such folder: {p}', { p: r.path as string }) };
     const o = await projectsWindow.openFolder(ctx, r.path as string);
     if (o.error === undefined)
       log(`папка из терминала открыта как проект${o.added ? ' (добавлена в список)' : ''}: ${r.path as string}`);
@@ -667,14 +667,14 @@ function start(asked: string) {
   serveApp('link:terminal', async (e, target) => {
     if (!sender.allowed(e, 'link:terminal')) return sender.refused();
     if (typeof target !== 'string' || !target || target.length > 1024)
-      return { error: i18n.t('link.refuse', 'не открываю: {t}', { t: String(target).slice(0, 200) }) };
+      return { error: i18n.t('link.refuse', 'not opening: {t}', { t: String(target).slice(0, 200) }) };
     const r = linkPath(e.sender, target);
     if (r.error) return { error: r.error };
     const st = await fs.promises.stat(r.path as string).catch(() => null);
     if (!st || !st.isDirectory())
-      return { error: i18n.t('projects.noDir', 'нет такой папки: {p}', { p: r.path as string }) };
+      return { error: i18n.t('projects.noDir', 'no such folder: {p}', { p: r.path as string }) };
     const p = projectWindow.projectOf(e.sender);
-    if (!p) return { error: i18n.t('link.noProject', 'не открываю: {t} — окно без проекта', { t: target }) };
+    if (!p) return { error: i18n.t('link.noProject', 'not opening: {t} — the window has no project', { t: target }) };
     const o = await terminals.openLinkTerminal(
       require('./plugin-bridge').projectNow(p),
       r.path as string,
@@ -696,7 +696,7 @@ function start(asked: string) {
       if (!data) {
         dialog.showErrorBox(
           'Kermach',
-          i18n.t('main.projectsUnread', 'Список проектов не прочитан: {file}\nПодробности — в {log}', {
+          i18n.t('main.projectsUnread', 'Project list not read: {file}\nDetails in {log}', {
             file: path.join(DATA_DIR, 'projects.json'),
             log: LOG_FILE,
           }),

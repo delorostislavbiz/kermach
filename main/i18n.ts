@@ -1,9 +1,13 @@
 // The main process's language (t258, the language hooks for the program-translation module t184). In part 2 the file is src\main\i18n.js.
-// t('key', 'Russian text', { substitutions }) gives the text in the language from settings (the lang field), or Russian if there is no dictionary or key.
+// t('key', 'English text', { substitutions }) gives the text in the language from settings (the lang field), or the English text of the call if there is no dictionary or key.
+// English is the source language since Migration 05 S3; the Russian texts are plugins/translate/ru.json.
 // A dictionary is a JSON file of an enabled plugin: plugin.json, the field "lang": { "uk": { "file": "uk.json", "name": "Ukrainian" } }
 // (the short form of t258 is "uk": "uk.json", and then the language name is its code). It is read from disk when a text is shown
 // (cached by the file's mtime and size): a new dictionary is visible from the next dialog, without restarting the program.
-// With an empty lang the disk is not touched at all: without a language plugin the program works as before t258.
+// Russian (an empty lang, or 'ru') is the program's own language and does not depend on a plugin: its dictionary is
+// ru.json of the translate plugin, read directly (Deps.ruFile) once. It is not in plugin.json "lang": the language list of
+// the settings and the plugins answer stay as they were. dict(), the answer of settings:dict, is still null for Russian:
+// the pages carry their own Russian texts until S10.
 import fs from 'fs';
 import path from 'path';
 
@@ -14,6 +18,8 @@ export type Deps = {
   plugins: () => { id: string; dir: string; defaultOn: boolean }[];
   pluginOn: (id: string, def: boolean) => boolean;
   log: (m: string) => void;
+  /** The Russian dictionary file (ru.json of the translate plugin). Without it Russian has no dictionary: the call's English text. */
+  ruFile?: () => string;
 };
 /** A dictionary: a key to its text, or to its three forms. */
 type Dict = Record<string, any>;
@@ -145,6 +151,10 @@ export function make(deps: Deps) {
     const file = fileOf(lang);
     if (!file) return null;
     watchFile(file);
+    return readDict(file, lang);
+  }
+  /** The dictionary of one file (cached by its mtime and size), or null with one journal line if it cannot be read. */
+  function readDict(file: string, lang: string): { lang: string; dict: Dict } | null {
     try {
       const st = fs.statSync(file);
       // The mtime and the size: two writes of a file in a row can land in the same millisecond.
@@ -165,30 +175,50 @@ export function make(deps: Deps) {
     } catch (e) {
       if (!told.has(file)) {
         told.add(file);
-        deps.log(`язык: словарь ${file} не прочитан (${e instanceof Error ? e.message : String(e)}), тексты по-русски`);
+        deps.log(`язык: словарь ${file} не прочитан (${e instanceof Error ? e.message : String(e)}), тексты из кода`);
       }
       return null;
     }
   }
 
+  /** Russian is the empty language or 'ru': the program's own language, whatever the plugins are. */
+  const isRu = (lang: string): boolean => !lang || lang === 'ru';
+  /** ru.json is shipped with the app and does not change while it runs: read once. A failed read is not retried. */
+  let ruMemo: { lang: string; dict: Dict } | null | undefined;
+  function ruDict(): { lang: string; dict: Dict } | null {
+    if (ruMemo !== undefined) return ruMemo;
+    let file = '';
+    try {
+      file = deps.ruFile ? deps.ruFile() : '';
+    } catch {
+      // no app root (a probe outside the app): no Russian dictionary
+    }
+    ruMemo = file ? readDict(file, 'ru') : null;
+    return ruMemo;
+  }
+  /** The dictionary t and n read: Russian from ru.json, any other language as dict() gives it. */
+  function dictOf(): { lang: string; dict: Dict } | null {
+    return isRu(deps.lang()) ? ruDict() : dict();
+  }
+
   /**
-   * The text by key. With no dictionary or key, the Russian text from the call.
+   * The text by key. With no dictionary or key, the English text from the call.
    */
-  function t(key: string, ru: string, vars?: Record<string, any>): string {
-    const d = dict();
+  function t(key: string, en: string, vars?: Record<string, any>): string {
+    const d = dictOf();
     const v = d ? d.dict[key] : undefined;
-    return fill(typeof v === 'string' ? v : ru, vars);
+    return fill(typeof v === 'string' ? v : en, vars);
   }
 
   /**
    * A text with a number: three forms [1, 2-4, 5+], chosen by the language's rule (form). {n} is substituted automatically.
    */
-  function n(key: string, n: number, ru: [string, string, string], vars?: Record<string, any>): string {
-    const d = dict();
+  function n(key: string, n: number, en: [string, string, string], vars?: Record<string, any>): string {
+    const d = dictOf();
     const v = d ? d.dict[key] : undefined;
-    // Forms from the dictionary follow its language's rule; the Russian ones from the call follow the Russian rule.
-    const forms: string[] = Array.isArray(v) ? v : ru;
-    return fill(forms[form(n, Array.isArray(v) && d ? d.lang : '')] as string, { n, ...vars });
+    // Forms from the dictionary follow its language's rule; the English ones from the call follow the English rule.
+    const forms: string[] = Array.isArray(v) ? v : en;
+    return fill(forms[form(n, Array.isArray(v) && d ? d.lang : 'en')] as string, { n, ...vars });
   }
 
   return { t, n, dict };
@@ -214,5 +244,7 @@ const prog = make({
       : [],
   pluginOn: (id, def) => require('./settings').pluginOn(id, def) as boolean,
   log: (m) => c.log(m),
+  // The Russian texts (S3): the app's own file, found from the app root; paths is required here, as settings and plugins are.
+  ruFile: () => require('./paths').appPath('plugins', 'translate', 'ru.json') as string,
 });
 export const { t, n, dict } = prog;

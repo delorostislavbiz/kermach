@@ -109,7 +109,7 @@ function targets(): Win[] {
 export function paint(n: number, wins: any[], skip: (w: any) => boolean = () => false): void {
   for (const w of wins) {
     if (skip(w)) continue;
-    if (n > 0) w.setOverlayIcon(image(n), `${require('./i18n').t('tasks.badge', 'Дел на сегодня')}: ${n}`);
+    if (n > 0) w.setOverlayIcon(image(n), `${require('./i18n').t('tasks.badge', 'Tasks for today')}: ${n}`);
     else w.setOverlayIcon(null, '');
   }
 }

@@ -136,8 +136,8 @@ export function notFound(names: string[], platform: string = process.platform): 
   // require is here (t258): find-program loads early, while i18n pulls in settings and plugins when called.
   const i18n: typeof import('./i18n.ts') = require('./i18n');
   if (platform === 'win32')
-    return i18n.t('find.notWin', 'нет {list} в PATH', { list: names.map((c) => `${c}.exe и ${c}.cmd`).join(', ') });
-  return i18n.t('find.notUnix', 'нет {list} в PATH, ~/.local/bin, {extra}', {
+    return i18n.t('find.notWin', 'no {list} in PATH', { list: names.map((c) => `${c}.exe и ${c}.cmd`).join(', ') });
+  return i18n.t('find.notUnix', 'no {list} in PATH, ~/.local/bin, {extra}', {
     list: names.join(', '),
     extra: UNIX_EXTRA.join(', '),
   });

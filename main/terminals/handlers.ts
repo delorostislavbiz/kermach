@@ -359,9 +359,9 @@ export function start(c: Ctx, win: TermWindows) {
     const live = await liveOf(r, p.id, id);
     if (!live) return { error: `у проекта нет живого терминала ${id}` };
     if (!live.meta || live.meta.kind !== 'claude')
-      return { error: i18n.t('term.ctxOnlyClaude', 'окно контекста — только у вкладки Claude') };
+      return { error: i18n.t('term.ctxOnlyClaude', 'context window is for Claude tabs only') };
     if (isCardExtra(live.meta.extra))
-      return { error: i18n.t('term.ctxCard', 'у вкладки карты окно контекста задаёт «Роадмап»') };
+      return { error: i18n.t('term.ctxCard', 'for a card tab the context window is set by Roadmap') };
     return { live };
   }
 
@@ -558,7 +558,7 @@ export function start(c: Ctx, win: TermWindows) {
       const v = value === '' ? '' : String(value);
       if (v && !ctxWinOk(v))
         return {
-          error: i18n.t('term.ctxBad', 'окно контекста — целое число от {min} до {max} токенов', {
+          error: i18n.t('term.ctxBad', 'context window must be a whole number from {min} to {max} tokens', {
             min: CTX_MIN,
             max: CTX_MAX,
           }),
@@ -591,7 +591,7 @@ export function start(c: Ctx, win: TermWindows) {
       const tab = await ctxTab(r, p, id);
       if ('error' in tab) return tab;
       if (reviving.get(p.id))
-        return { error: i18n.t('term.restartBusy', 'вкладки окна ещё запускаются — повторите через минуту') };
+        return { error: i18n.t('term.restartBusy', 'window tabs are still starting — try again in a minute') };
       if (!tabs.load(c.dataDir, p.id, log).tabs.some((x) => x.sid === id))
         return { error: `вкладки ${id} нет в файле вкладок` };
       const cl = r.c as any;
@@ -633,13 +633,14 @@ export function start(c: Ctx, win: TermWindows) {
     async codexHookRecheck() {
       const r = await daemon();
       if (!r.c) return { error: r.error || 'нет связи с демоном' };
-      if (!r.c.codexHookArgs.length) return { error: i18n.t('term.codexHookNone', 'демон запущен без хука Codex') };
+      if (!r.c.codexHookArgs.length)
+        return { error: i18n.t('term.codexHookNone', 'the daemon was started without the Codex hook') };
       const found = findProgram('codex');
       if (!found || !codexDirect(found))
         return {
           error: i18n.t(
             'term.codexHookNoProgram',
-            'Codex не найден или запускается своей обёрткой .cmd — хук не передаётся',
+            'Codex not found or started through its own .cmd wrapper — the hook is not passed',
           ),
         };
       await codexHookArgs(r.c, os.homedir(), true);
@@ -680,7 +681,7 @@ export function start(c: Ctx, win: TermWindows) {
         });
         try {
           await d.request('kill', { sid });
-          if (!(await gone)) return { error: i18n.t('term.stopSlow', 'терминал не остановился за 5 секунд') };
+          if (!(await gone)) return { error: i18n.t('term.stopSlow', 'the terminal did not stop within 5 seconds') };
         } catch (err) {
           return { error: String((err as any).message || err) };
         } finally {

@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import Module from 'node:module';
 import { afterEach, describe, expect, it } from 'vite-plus/test';
+import { ruT } from './ru-texts.mts';
 
 const load = Module.createRequire(import.meta.url);
 const original = (Module as any)._load;
@@ -33,7 +34,7 @@ afterEach(() => {
   }
 });
 
-const i18n = { t: (_k: string, def: string) => def };
+const i18n = { t: ruT };
 
 /** A window with a taskbar button that records what the signals do to it. */
 const fakeWin = (o: { visible?: boolean; focused?: boolean; title?: string } = {}) => {

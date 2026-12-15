@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import Module from 'node:module';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import { ruT } from './ru-texts.mts';
 import * as fallback from '../../main/stop-fallback.ts';
 import { lastListening, ownDaemon, readTail } from '../../main/stop-fallback.ts';
 
@@ -124,7 +125,7 @@ describe('stopAll with no client of the daemon', () => {
           return snapResult;
         },
       },
-      './i18n.js': { t: (_k: string, def: string) => def },
+      './i18n.js': { t: ruT },
       './stop-fallback.js': fallback,
     };
     (Module as any)._load = function (req: string, parent: any, isMain: boolean) {

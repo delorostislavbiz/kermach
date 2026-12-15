@@ -147,13 +147,13 @@ async function save(patch: any) {
   let enc = '';
   if (typeof pt.key === 'string' && pt.key.trim()) {
     const key = pt.key.trim();
-    if (process.platform !== 'win32') return { error: tr('apiKey.err1', 'Хранение ключа пока только на Windows') };
+    if (process.platform !== 'win32') return { error: tr('apiKey.err1', 'Key storage works only on Windows for now') };
     if (key.length > 2000 || /\s/.test(key))
-      return { error: tr('apiKey.err2', 'Это не похоже на ключ: пробелы или слишком длинный') };
+      return { error: tr('apiKey.err2', 'This does not look like a key: it has spaces or is too long') };
     try {
       enc = await protect(key);
     } catch (e) {
-      return { error: tr('apiKey.err3', 'Ключ не зашифрован: {v0}', { v0: e instanceof Error ? e.message : e }) };
+      return { error: tr('apiKey.err3', 'Key not encrypted: {v0}', { v0: e instanceof Error ? e.message : e }) };
     }
   }
   const s = read();
@@ -171,7 +171,7 @@ async function save(patch: any) {
     s.cmd = '';
   } else if (typeof pt.cmd === 'string') {
     const cmd = pt.cmd.trim();
-    if (cmd.length > 1000) return { error: tr('apiKey.err4', 'Команда длиннее 1000 знаков') };
+    if (cmd.length > 1000) return { error: tr('apiKey.err4', 'The command is longer than 1000 characters') };
     if (cmd) {
       s.mode = 'cmd';
       s.cmd = cmd;
@@ -185,14 +185,14 @@ async function save(patch: any) {
   if (pt.budget !== undefined) {
     const b = Number(pt.budget);
     if (!Number.isFinite(b) || b <= 0 || b > BUDGET_MAX)
-      return { error: tr('apiKey.err5', 'Потолок — число больше 0 и не больше {BUDGET_MAX}', { BUDGET_MAX }) };
+      return { error: tr('apiKey.err5', 'The cap — a number above 0 and at most {BUDGET_MAX}', { BUDGET_MAX }) };
     s.budget = Math.round(b * 100) / 100;
   }
   if (pt.model !== undefined) s.model = MODELS.includes(pt.model) ? pt.model : '';
   try {
     write(clean(s));
   } catch (e) {
-    return { error: tr('apiKey.err6', 'api-key.json не записан: {e}', { e }) };
+    return { error: tr('apiKey.err6', 'api-key.json not written: {e}', { e }) };
   }
   log(
     `кредиты API: ${s.mode === 'key' ? 'ключ сохранён (DPAPI)' : s.mode === 'cmd' ? 'команда, которая выдаёт ключ' : 'ключа нет'}, потолок $${s.budget}, модель ${s.model || 'по умолчанию'}`,
@@ -235,14 +235,14 @@ async function check(
   o: { claude?: [string, string[]]; cwd?: string } = {},
 ): Promise<{ ok: boolean; error?: string; cost?: number; session?: string }> {
   const cmd = helper();
-  if (!cmd) return { ok: false, error: tr('apiKey.err7', 'Ключ не задан') };
+  if (!cmd) return { ok: false, error: tr('apiKey.err7', 'Key not set') };
   let prog = o.claude;
   if (!prog) {
     const f = require('./find-program').findProgram('claude');
     if (!f)
       return {
         ok: false,
-        error: tr('apiKey.err8', 'Claude Code не найден: {v0}', { v0: require('./find-program').notFound(['claude']) }),
+        error: tr('apiKey.err8', 'Claude Code not found: {v0}', { v0: require('./find-program').notFound(['claude']) }),
       };
     prog = [f.file, f.pre];
   }
@@ -287,11 +287,15 @@ async function check(
       res(r);
     };
     const timer = setTimeout(
-      () => finish({ ok: false, error: tr('apiKey.err9', 'Claude не ответил за {v0} с', { v0: CHECK_WAIT / 1000 }) }),
+      () =>
+        finish({
+          ok: false,
+          error: tr('apiKey.err9', 'Claude did not answer within {v0} s', { v0: CHECK_WAIT / 1000 }),
+        }),
       CHECK_WAIT,
     );
     c.on('error', (e) =>
-      finish({ ok: false, error: tr('apiKey.err10', 'Claude не запустился: {message}', { message: e.message }) }),
+      finish({ ok: false, error: tr('apiKey.err10', 'Claude did not start: {message}', { message: e.message }) }),
     );
     c.stderr.on('data', (d) => {
       if (said.join('').length < 2000) said.push(String(d));

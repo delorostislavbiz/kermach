@@ -83,7 +83,7 @@ export async function revive(c: Ctx, d: DaemonClient, p: { id: string; path: str
       if (cl && !t.claudeSessionId) {
         notices.set(
           t.sid,
-          i18n.t('term.noConversationId', 'У вкладки «{name}» нет номера разговора — запустить её заново нельзя.', {
+          i18n.t('term.noConversationId', 'Tab “{name}” has no conversation ID — it can’t be restarted.', {
             name,
           }),
         );
@@ -115,7 +115,7 @@ export async function revive(c: Ctx, d: DaemonClient, p: { id: string; path: str
         p,
       );
       if ('error' in ex) {
-        notices.set(t.sid, i18n.t('term.reopenFail', 'Не запустить заново: {why}', { why: ex.error }));
+        notices.set(t.sid, i18n.t('term.reopenFail', 'Could not restart: {why}', { why: ex.error }));
         continue;
       }
       mcpFile = mcpFileOf(ex.mcpArgs);
@@ -166,7 +166,7 @@ export async function revive(c: Ctx, d: DaemonClient, p: { id: string; path: str
             } catch (err) {
               notices.set(
                 t.sid,
-                i18n.t('term.reopenFail', 'Не запустить заново: {why}', { why: (err as any).message || err }),
+                i18n.t('term.reopenFail', 'Could not restart: {why}', { why: (err as any).message || err }),
               );
               continue;
             }
@@ -174,10 +174,14 @@ export async function revive(c: Ctx, d: DaemonClient, p: { id: string; path: str
           if (busy) {
             notices.set(
               t.sid,
-              i18n.t('term.reopenBusy', 'Не запустить заново: разговор уже идёт во вкладке «{title}» ({project})', {
-                title: titleOf(busy),
-                project: busy.project || i18n.t('term.noProject', 'без проекта'),
-              }),
+              i18n.t(
+                'term.reopenBusy',
+                'Could not restart: the conversation is already running in tab «{title}» ({project})',
+                {
+                  title: titleOf(busy),
+                  project: busy.project || i18n.t('term.noProject', 'no project'),
+                },
+              ),
             );
             c.log(
               `вкладка ${name} в ${p.path} не запущена заново: разговор ${resumeId} уже идёт во вкладке «${titleOf(busy)}» (${busy.project || 'без проекта'}), терминал ${busy.sid}`,
@@ -243,12 +247,12 @@ export async function revive(c: Ctx, d: DaemonClient, p: { id: string; path: str
             c.log(`вкладка ${name} в ${p.path}: без вопросов о разрешениях не включено — запрет в ${byOff}`);
           }
           if (noConv) {
-            fresh.set(s.sid, i18n.t('term.newConversation', 'Прежний разговор не найден, начат новый'));
+            fresh.set(s.sid, i18n.t('term.newConversation', 'Previous conversation not found, a new one was started'));
             c.log(
               `запустил заново ${name} в ${p.path}: терминал ${s.sid} вместо ${t.sid}, pid ${s.pid}; прежний разговор ${t.claudeSessionId} не найден в ${conversationsDir()} — начат новый, claude --session-id ${how.meta.claudeSessionId}`,
             );
           } else if (cxGone) {
-            fresh.set(s.sid, i18n.t('term.newConversation', 'Прежний разговор не найден, начат новый'));
+            fresh.set(s.sid, i18n.t('term.newConversation', 'Previous conversation not found, a new one was started'));
             c.log(
               `запустил заново ${name} в ${p.path}: терминал ${s.sid} вместо ${t.sid}, pid ${s.pid}; прежний разговор Codex ${cxId} не найден в ${codexSessionsDir(ex.x && ex.x.env)} — начат новый`,
             );
@@ -262,10 +266,7 @@ export async function revive(c: Ctx, d: DaemonClient, p: { id: string; path: str
             );
           if (kind === 'codex') codexHintOnce(s.sid);
         } catch (err) {
-          notices.set(
-            t.sid,
-            i18n.t('term.reviveFail', 'Не запустился заново: {err}', { err: (err as any).message || err }),
-          );
+          notices.set(t.sid, i18n.t('term.reviveFail', 'Did not restart: {err}', { err: (err as any).message || err }));
           c.log(`вкладка ${name} в ${p.path} не запущена заново: ${err}`);
         }
       } finally {
@@ -339,7 +340,7 @@ async function openTabHeld(
   let bypass = false;
   let byOff = '';
   if (human && human.bypass && kind !== 'claude')
-    return { error: i18n.t('term.bypassOnlyClaude', 'без вопросов о разрешениях — только у вкладки Claude') };
+    return { error: i18n.t('term.bypassOnlyClaude', 'no permission questions — only for a Claude tab') };
   // Claude on credits (t1357) follows the project setting like Claude: in -p there is nobody to ask "may I?".
   if (ex0.ask && human && human.bypass)
     return { error: 'вкладка с подтверждениями не может быть без вопросов о разрешениях' };
@@ -377,8 +378,8 @@ async function openTabHeld(
       return {
         error: i18n.t(
           'term.resumeBusy',
-          'разговор {id} уже идёт во вкладке «{title}» ({project}): два процесса испортили бы его журнал',
-          { id: ex.resume, title: titleOf(busy), project: busy.project || i18n.t('term.noProject', 'без проекта') },
+          'conversation {id} is already running in tab «{title}» ({project}): two processes would corrupt its log',
+          { id: ex.resume, title: titleOf(busy), project: busy.project || i18n.t('term.noProject', 'no project') },
         ),
       };
   }
@@ -414,9 +415,9 @@ async function openTabRun(
       ex.title ||
         (ex.ag && ex.ag.name) ||
         (kind === 'shell'
-          ? i18n.t('term.shell', 'Терминал')
+          ? i18n.t('term.shell', 'Terminal')
           : kind === 'credits'
-            ? i18n.t('term.credits', 'Claude Agent · кредиты')
+            ? i18n.t('term.credits', 'Claude Agent · credits')
             : k.title),
       live,
       tabs.titles(c.dataDir, p.id, c.log),
@@ -503,7 +504,7 @@ export async function openFromPlugin(
   o: any,
   from?: { core: boolean; task?: boolean },
 ) {
-  if (!state.ctx) return { error: i18n.t('term.notReady', 'терминалы ещё не готовы') };
+  if (!state.ctx) return { error: i18n.t('term.notReady', 'terminals are not ready yet') };
   if (!o || typeof o !== 'object') return { error: 'параметры вкладки: ждал объект' };
   const { kind, focus, followBypass, hidden, logPath, ...rest } = o;
   delete rest[AUTO_DIR]; // a folder outside the project is set only by openAutoContinue (t1937), not by a plugin's parameters
@@ -512,7 +513,7 @@ export async function openFromPlugin(
     return {
       error: i18n.t(
         'term.followCore',
-        'Следовать настройке «без вопросов о разрешениях» могут только плагины при программе',
+        'Only plugins that ship with the program can follow the “no permission prompts” setting',
       ),
     };
   if (followBypass !== undefined && typeof followBypass !== 'boolean')
@@ -545,7 +546,7 @@ export async function openAutoContinue(
   p: { id: string; path: string; bypass?: boolean },
   o: { dir: string; resume: string; title: string },
 ): Promise<{ session: any } | { error: string }> {
-  if (!state.ctx) return { error: i18n.t('term.notReady', 'терминалы ещё не готовы') };
+  if (!state.ctx) return { error: i18n.t('term.notReady', 'terminals are not ready yet') };
   return openTab(
     p,
     'claude',
@@ -568,7 +569,7 @@ export async function openLinkTerminal(
   dir: string,
   title: string,
 ): Promise<{ session: any } | { error: string }> {
-  if (!state.ctx) return { error: i18n.t('term.notReady', 'терминалы ещё не готовы') };
+  if (!state.ctx) return { error: i18n.t('term.notReady', 'terminals are not ready yet') };
   const r = await openTab(p, 'shell', { cwd: dir, title, [LINK_DIR]: dir }, 120, 30, null, null, false, {});
   if ('session' in r) {
     const w = projectWindow.windowFor(p.id);
@@ -619,12 +620,12 @@ export async function daemon(): Promise<{ c: DaemonClient; error?: undefined } |
     if (!state.client && c.link) await c.link.ensure();
   } catch (err) {
     return {
-      error: i18n.t('term.daemonFail', 'Демон терминалов не запустился: {err}', { err: `${err}${daemonCause()}` }),
+      error: i18n.t('term.daemonFail', 'The terminal daemon did not start: {err}', { err: `${err}${daemonCause()}` }),
     };
   }
   return state.client
     ? { c: state.client }
-    : { error: i18n.t('term.daemonLost', 'связь с демоном терминалов потеряна — перезапустите окно') };
+    : { error: i18n.t('term.daemonLost', 'connection to the terminal daemon lost — restart the window') };
 }
 /**
  * The whole output of a project terminal (t256, ctx.readTab of a plugin's main part): the daemon's read command.
