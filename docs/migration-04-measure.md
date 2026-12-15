@@ -576,3 +576,39 @@ What the numbers say:
   quiet pair alone is the answer to the owner's question.
 
 No tuning was done and no third sitting was run.
+
+## The measure of items 21 and 22 (D-031)
+
+Done 15.12.2026, 12:38–13:23 local time. Evidence: `D:\AI-PROJECTS\Kermach\items-21-22-proof\` (`run-all.sh`, `run-block.sh`,
+`wait-quiet.ps1`, the two sittings `sit-s1`, `sit-s2`, `sum-all.txt`).
+
+**Why it was measured.** `main/notify.ts` `whoOwns` runs once at the start of a built program (`register`), and it now loads
+two small modules at that call (`adapters/node/files.ts`, `processes.ts`, the latter already loaded by the runtime) and reads
+the registry through `Processes.execFile` with the System32 path of PowerShell; `update.installLocations` takes the same path.
+Nothing is added at the load of `notify.ts`, `api-key.ts` or `update.ts` (every new `require` is inside a function). The code
+changes nothing that should be visible; the measure is there because the path is on the start.
+
+**Method.** That of «The quiet re-measure before v1.2.0»: this PR's commit `1e9959b` (`vp pack` without `.map`,
+`node build/stage.mts --channel next --stage-only`) against the same `v111-tree`, Node 24.23.0, Electron 45.7.0,
+`scripts/perf-baseline.cjs`, three blocks of three rounds a side per sitting, A B A B A B (sitting 1: v1.1.1 first; sitting 2:
+this build first), n = 18 a side, a quiet wait before each block (60 s mean processor load under 15 %, over 9000 MB available;
+the waits were 218, 73, 459, 116, 78 and 289 s), the flag `perf-quiet.flag` held for the run and removed after it. Available
+memory was 9.0–10.6 GB at the starts; the owner's Kermach had 8 processes. No tuning, no third sitting.
+
+| Measure | v1.1.1 now | this PR now | vs v1.1.1 | Within +10 %? |
+|---|---|---|---|---|
+| first window, cold | 590.5 ms [570..683] | 639.5 ms [616..868] | **+8.3 %** | yes |
+| first window, warm | 574.5 ms [546..643] | 608 ms [583..706] | **+5.8 %** | yes |
+| first window, the project window with 3 tabs | 712 ms [655..861] | 776 ms [716..901] | **+9.0 %** | yes |
+| program start → the third tab attached | 1155 ms [1066..1379] | 1225.5 ms [1142..1366] | +6.1 % | yes |
+| program start → connected to the daemon, warm (not a budget row) | 341 ms [328..408] | 389.5 ms [370..434] | +14.2 % | — |
+| memory, cold / warm / tabs: working set | 531 / 615 / 842 MB | 551 / 624 / 857 MB | +3.7 / +1.3 / +1.8 % | yes |
+| program start → first line of JavaScript | 64 ms | 63.5 ms | −0.8 % | yes |
+
+Sitting by sitting (this PR against v1.1.1): cold +12.9 % / +7.6 %, warm +7.1 % / +8.8 %, three tabs +11.4 % / +7.0 %, warm
+connect +16.1 % / +13.5 %. The cold and three-tab rows of sitting 1 are over +10 % alone, as in the earlier sittings, where one
+sitting alone was over on one row; the gate's number is the pooled one, and it is inside the limit on every row.
+
+**Against the quiet re-measure before v1.2.0** (cold +8.8 %, warm +9.8 %, three tabs +8.7 %, warm connect +15.9 %): the rows
+are the same within the spread between sittings (+8.3 / +5.8 / +9.0 and +14.2 %). The start is not slower because of items 21
+and 22; the warm connect gap is the known one and does not come from this PR (the code of the daemon connect is untouched).

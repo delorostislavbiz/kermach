@@ -136,7 +136,7 @@ function installLocations(): Promise<string[]> {
   const ps = `[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' -ErrorAction SilentlyContinue | Where-Object { $_.Publisher -eq 'Kermach' } | ForEach-Object { $_.InstallLocation }`;
   return new Promise((resolve) => {
     execFile(
-      'powershell.exe',
+      (require('./processes') as typeof import('./processes.ts')).POWERSHELL,
       ['-NoProfile', '-NonInteractive', '-Command', ps],
       { encoding: 'utf8', windowsHide: true, timeout: 15000 },
       (err, out) => {

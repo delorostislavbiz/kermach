@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vite-plus/test';
 import { ELECTRON_OK, loadsElectron, runtimeCode } from './main-electron.ts';
+import { NODE_DEBT } from './main-node-debt.ts';
 
 const MAIN = path.join(import.meta.dirname, '..', '..', 'main');
 
@@ -36,6 +37,21 @@ const code = (rel: string): string =>
 
 /** A load of `electron` (a type-only import counts too: it names the module). */
 const ELECTRON = /from\s+['"]electron['"]|require\(\s*['"]electron['"]\s*\)|import\(\s*['"]electron['"]\s*\)/;
+
+/** A load of `fs` (also `node:fs` and `fs/promises`) and of `child_process`, in the forms of ELECTRON. */
+const FS =
+  /from\s+['"](?:node:)?fs(?:\/promises)?['"]|require\(\s*['"](?:node:)?fs(?:\/promises)?['"]\s*\)|import\(\s*['"](?:node:)?fs(?:\/promises)?['"]\s*\)/;
+const CHILD =
+  /from\s+['"](?:node:)?child_process['"]|require\(\s*['"](?:node:)?child_process['"]\s*\)|import\(\s*['"](?:node:)?child_process['"]\s*\)/;
+
+/** What the file takes of the two Node edges (item 22 of Migration 04). */
+const nodeEdges = (rel: string): ('fs' | 'child_process')[] => {
+  const c = code(rel);
+  return [...(FS.test(c) ? (['fs'] as const) : []), ...(CHILD.test(c) ? (['child_process'] as const) : [])];
+};
+
+/** Where `fs` and `child_process` may be imported: the adapters, and the Processes adapter itself (main/processes.ts). */
+const mayNode = (rel: string): boolean => rel.startsWith('adapters/') || rel === 'processes.ts';
 
 /** Whether the file loads Electron at run time (a type-only import loads nothing). */
 const loads = (rel: string): boolean => loadsElectron(runtimeCode(fs.readFileSync(path.join(MAIN, rel), 'utf8')));
@@ -160,6 +176,55 @@ describe('main imports electron only at its edges', () => {
       expect(fs.existsSync(path.join(MAIN, f)), f).toBe(true);
       expect(code(f), f).not.toMatch(ELECTRON);
     }
+  });
+
+  it('no module imports fs or child_process itself, unless named with its reason in main-node-debt.ts', () => {
+    const hits: string[] = [];
+    for (const f of files()) {
+      if (mayNode(f)) continue;
+      for (const edge of nodeEdges(f)) if (!NODE_DEBT[f]?.[edge]) hits.push(`${f}: ${edge}`);
+    }
+    expect(hits).toEqual([]);
+  });
+
+  it('every name of main-node-debt.ts still imports what it names (the list only shrinks), and has a reason', () => {
+    const all = files();
+    const stale: string[] = [];
+    for (const [f, why] of Object.entries(NODE_DEBT)) {
+      if (!all.includes(f) || mayNode(f)) {
+        stale.push(`${f}: not a module that may be named`);
+        continue;
+      }
+      const has = nodeEdges(f);
+      for (const edge of ['fs', 'child_process'] as const) {
+        const reason = why[edge];
+        if (reason === undefined) continue;
+        if (!has.includes(edge)) stale.push(`${f}: no longer imports ${edge}`);
+        if (reason.length < 20) stale.push(`${f}: ${edge} has no reason`);
+      }
+      // A name that lists one edge must not hide the other: what the file imports is what the entry names.
+      for (const edge of has) if (why[edge] === undefined) stale.push(`${f}: imports ${edge}, which is not named`);
+    }
+    expect(stale).toEqual([]);
+  });
+
+  it('main/notify.ts, the module of item 22, imports neither, and loads its live file port from adapters/node/', () => {
+    expect(nodeEdges('notify.ts')).toEqual([]);
+    expect(NODE_DEBT['notify.ts']).toBeUndefined();
+    expect(code('notify.ts')).toContain("require('./adapters/node/files')");
+    expect(nodeEdges('adapters/node/files.ts')).toEqual(['fs']);
+  });
+
+  it('catches the forms of a node import', () => {
+    const edges = (s: string) => [FS.test(s) && 'fs', CHILD.test(s) && 'child_process'].filter(Boolean);
+    expect(edges("import fs from 'fs';")).toEqual(['fs']);
+    expect(edges("import { existsSync } from 'node:fs';")).toEqual(['fs']);
+    expect(edges("const fs = require('fs');")).toEqual(['fs']);
+    expect(edges("require('child_process').execFile(")).toEqual(['child_process']);
+    expect(edges("import { spawn, execFile } from 'node:child_process';")).toEqual(['child_process']);
+    expect(edges("const f = await import('node:fs/promises');")).toEqual(['fs']);
+    expect(edges("import type { ChildProcess } from 'node:child_process';")).toEqual(['child_process']);
+    expect(edges("import { x } from './fs-helper.ts';")).toEqual([]);
   });
 
   it('catches the forms of a run-time load', () => {
