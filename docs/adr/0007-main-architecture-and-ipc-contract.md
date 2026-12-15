@@ -99,6 +99,10 @@ without the entry. Since #74 the replay also decodes every recorded call of a ma
   `docs/main-architecture.md` §3 (`windows/`, `adapters/node/`, `daemon-link/`, one `ipc/` file per group) are the
   direction for "Main Architecture Evolution" after Migration 05.
 
+- **The plugin bridge stays plain.** `PluginLifecycles` of design §4.3 (one Scope per plugin instance, with deadlines) is not
+  built in 04: `main/plugin-bridge.ts` has no timers of its own and the plugins keep theirs. It is on the list for after 05
+  (`docs/plan-migration-05-outline.md` §5; item 19 of `docs/answers-04-s11.md` §3).
+
 ## Why not
 
 - **One bundle for main:** two copies of stateful modules, as above. It becomes possible only when built-in plugins reach

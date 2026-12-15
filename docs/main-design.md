@@ -636,8 +636,12 @@ MainRuntime (app process)
 ├── Worktree          ← Processes, Log, Clock
 ├── ExecWorker        ← Log, Clock              (worker threads)
 ├── HangWatch         ← Log, MainConfig, Clock  (watch thread; wrapSync stays plain, before the runtime)
-└── PluginLifecycles  ← Log                     (one Scope per plugin instance)
+└── PluginLifecycles  ← Log                     (one Scope per plugin instance; NOT built in 04)
 ```
+
+`PluginLifecycles` is not built in 04: the plugin bridge (`main/plugin-bridge.ts`) is plain, with no timers or deadlines of
+its own, and the plugins keep their own timers (report item 19, `docs/answers-04-s11.md` §3). `PluginLifecycles` with
+deadlines is on the list for after 05: `docs/plan-migration-05-outline.md` §5, with its two known cases.
 
 ### 4.4 Test layers
 
