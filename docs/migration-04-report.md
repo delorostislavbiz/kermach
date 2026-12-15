@@ -1080,6 +1080,7 @@ with 05), 10 (a throw on `main-clock` writes a line; #83, #95), 11 (renamed now;
       hash through the transcript rules (a record of the change, and the baseline).
     - The executor's view: (1) costs a handful of comments inside a string that the test pins; (2) changes the oracle's
       baseline for a comment.
+    - **Done (#113):** option 1; one English line before the string says why.
 19. **`PluginLifecycles` of design §4.3 was never built: the docs and the code disagree (#91).**
     - What the docs say: `docs/main-design.md` §4.3 has `PluginLifecycles` «one Scope per plugin instance», and the table of
       `docs/plan-migration-04.md` §2 (the line at :133) puts the lifecycles of plugin main parts under `Scope`,
@@ -1092,6 +1093,7 @@ with 05), 10 (a throw on `main-clock` writes a line; #83, #95), 11 (renamed now;
       stay until the quit's `dispose()`. #91 tests this behaviour, as a characterization.
     - The question: build `PluginLifecycles` (Effect scopes, with these timers; the tests of #91 then change), or write down
       that the bridge is plain and the plugins keep their own timers (design §4.3, the plan's table, ADR 0007).
+    - **Done (#113):** written down that the bridge is plain; `PluginLifecycles` is on the after-05 list.
 20. **The hygiene counter does not see two kinds of empty handler (#84).**
     - What: `.catch(() => {})` at `main/exec-worker-life.ts:87`, `:97` and `:102`, and `sock.on('error', () => {})` at
       `main/daemon-wire.ts:82`. They swallow an error as an empty `catch` does, and the counter reads only `catch` blocks.
