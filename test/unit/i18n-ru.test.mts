@@ -18,7 +18,12 @@ const en: Record<string, string | string[]> = read(path.join(DIR, 'en.json'));
 const ru: Record<string, string | string[]> = read(path.join(DIR, 'ru.json'));
 const CYR = /[А-Яа-яЁёІіЇїЄєҐґ]/;
 const holes = (s: string | string[]) =>
-  (Array.isArray(s) ? s : [s]).map((x) => [...x.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(','));
+  (Array.isArray(s) ? s : [s]).map((x) =>
+    [...x.matchAll(/\{(\w+)\}/g)]
+      .map((m) => m[1])
+      .sort()
+      .join(','),
+  );
 
 describe('ru.json', () => {
   it('has only keys of en.json, in the same shape and with the same placeholders', () => {
