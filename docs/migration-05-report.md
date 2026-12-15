@@ -213,16 +213,22 @@ of `.github/workflows/ci.yml` runs it. The three schemas of rows 1–3 only wide
 
 ### The owners' answers to «What the type does not check» (15.12.2026)
 
-The owners answered the four items as recommended, scoped to what 05's pages read. Done in one pull request:
+The owners answered the four items as recommended, scoped to what 05's pages read. All of it is in one pull request:
 
 1. **Error members with more fields: a unit test of the real answer**, decoded with the contract (unknown keys an
    error).
    - `projects:create`: `{ field: 'name', error }` for an empty name and `{ field: 'dir', error }` for a folder that has
      files (`test/main-domain/page-answers.test.mts`). Both fit the contract as it was.
-   - `link:has`: **not done.** Its handler is registered inside `start()` of `main/app.ts:583`, with `linkPath`
-     (`:543`), and `start()` starts the whole program. A test of the real answer needs the handler moved to a module of
-     its own, which changes code that runs. The orchestrator is asked. Until then the baselines hold only `{ has: false }`
-     and the refusal; `{ has: false, error }` and `{ has, dir }` are not covered.
+   - `link:has`: its handler was registered inside `start()` of `main/app.ts`, with `linkPath`, and `start()` starts
+     the whole program. So the handler and `linkPath` moved to `main/ipc/links.ts`, line for line, in a commit of their
+     own. The only changed line is `const linkPath` → `export const linkPath`. `main/app.ts` registers `link:has` at the
+     same place (`serveLinks({ fs })`) and imports `linkPath` for `link:open`, `link:project` and `link:terminal`.
+     `links.ts` takes `node:fs` from `main/app.ts`, because a new module takes no `fs` of its own
+     (`test/unit/main-node-debt.ts`). No behaviour changes, so there is no D-entry.
+     `test/main-domain/link-answers.test.mts` calls the real handler: `{ has, dir }` for a folder, a file and a missing
+     path, `{ has: false, error }` for a name that ends with a dot and for a relative path from a window without a
+     project. The baselines held only `{ has: false }` and the refusal. Every form fits the contract as it was, so this
+     test is green from the start: there was no schema to fix.
    - `plugin:call` stays raw.
 2. **The handlers that answered `any` and that the new pages read are typed.** Each edit is a type only:
    - `settings:version`: `require('../package.json')` read as `{ version: string }`.
@@ -253,15 +259,28 @@ The test of `removeCopy` uses the same stand as the new test now, `test/main-dom
 **After 05.** `pluginWin:look` goes with the plugins' windows (docs/answers-05-outline.md §5). Its answer is typed now
 through `look()`; its schema and its readers are looked at again when the plugins' windows are rebuilt.
 
-**The build.** `dist/main/*.js` are byte for byte the same as on `64593e0`. Only `dist/contract-main.cjs` changed: `Look`
-and the two `image` fields.
+**The build.** Three files of `dist/` differ from `64593e0`:
+- `dist/contract-main.cjs`: `Look` and the two `image` fields;
+- `dist/main/app.js` and the new `dist/main/ipc/links.js`: the move of `link:has` and `linkPath`.
+
+Every other file of `dist/main` is byte for byte the same: there only types changed. The bundle of the new pages
+(`renderer/dist`) is the same too: it does not import the contract.
+
+**How the commits are kept.** The owners asked to merge with a merge commit, not squash, and to keep the red-first test
+in a commit of its own, apart from the fix. In this pull request the move of `link:has` and its test are two separate
+commits. The first commit (`b79d448`) was pushed before that word came, and it holds the tests and the fixes of items
+2 and 3 together. Splitting it now would need a force push, and force pushes are not used. Its red run is in the proof
+instead (`unit-red-old-contract.txt`).
 
 **Proof** (`D:\AI-PROJECTS\Kermach\typed-answers-proof\p2\`):
 - `unit-red-old-contract.txt`: `page-answers.test.mts` with the contract of `64593e0`. 3 of 11 are red: the look of
   Termius Dark with a scheme (`list`) and the two `image` tests. `unit-green.txt`: both answer tests after the edits.
 - `any-probe-after.txt`: the handlers that still answer `any`, only `plugin:call`.
-- `green-typecheck.txt`: `pnpm typecheck`, 0 errors in every project. `unit-all.txt`: `vp test run`, 1863 passed, 9
-  skipped, 0 failed.
+- `link-green.txt`: `link-answers.test.mts`, 6 of 6.
+- `green-typecheck.txt`: `pnpm typecheck`, 0 errors in every project. `unit-all.txt`: `vp test run` after the move,
+  1869 passed, 9 skipped, 0 failed.
+- `dist-diff-links.txt`: the build of `64593e0` against this branch: `contract-main.cjs`, `main/app.js`, the new
+  `main/ipc/links.js`. `renderer-before.sha256`, `renderer-after.sha256`: the bundle of the new pages, the same.
 - `dist-before.sha256`, `dist-after.sha256`, `dist-diff.txt`: the build before and after.
 
 ## S3. English as the source language (15.12.2026)
