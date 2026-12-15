@@ -143,6 +143,21 @@ describe('main/window-prefs.ts: the import (prefs:import)', () => {
   });
 
   // divergence: D-036
+  it('a value that is not an object imports nothing and leaves the mark off: the one import is not spent', () => {
+    const dir = folder();
+    const from = lines.length;
+    for (const bad of [7, undefined, null, 'x'.repeat(100), ['rightWidth', '410'], true])
+      expect(prefs.importFound(bad), JSON.stringify(bad)).toEqual({ imported: false, prefs: DEFAULTS });
+    expect(fs.existsSync(path.join(dir, 'window-prefs.json'))).toBe(false);
+    expect(lines.slice(from)).toEqual([]);
+    // The real import afterwards still happens.
+    expect(prefs.importFound({ rightWidth: '410' })).toEqual({
+      imported: true,
+      prefs: { ...DEFAULTS, imported: true, rightWidth: 410 },
+    });
+  });
+
+  // divergence: D-036
   it('the old kermach.railOff becomes a collapsed rail, as the legacy page reads it', () => {
     folder();
     expect(prefs.importFound({ railOff: '1' }).prefs.rail).toEqual({
