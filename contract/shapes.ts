@@ -53,6 +53,14 @@ export const Session = Schema.Struct({
 });
 
 /** The settings object (main/settings.js get): the keys the baselines show; the rest of the file passes as it is. */
+/** A window's page (Migration 05, docs/renderer-design.md §4): the legacy page or the new one of renderer/dist/. */
+export const PageKind = Schema.Literals(['legacy', 'next']);
+/** The setting `pages` of settings.json: either key may be missing. */
+export const PagesSetting = Schema.Struct({
+  projects: Schema.optionalKey(PageKind),
+  project: Schema.optionalKey(PageKind),
+});
+
 export const Settings = Schema.Struct({
   agents: OpenMap,
   appearance: Schema.String,
@@ -72,6 +80,8 @@ export const Settings = Schema.Struct({
   theme: Schema.String,
   ui: Schema.String,
   uiZoom: Num,
+  // Which page each window loads (Migration 05, main/pages.ts): only when settings.json has it.
+  pages: Schema.optionalKey(PagesSetting),
 });
 
 /** The API key state (main/api-key.js): never the key itself, only `masked`. */

@@ -4,6 +4,7 @@
 // The page zoom is the window's setZoomFactor; the page divides the terminal font by the zoom, so the visible letter size does not change.
 import fs from 'fs';
 import path from 'path';
+import * as pagesSetting from './pages.ts';
 import * as sender from './sender.ts';
 import * as uiThemes from './ui-themes.ts';
 
@@ -206,6 +207,11 @@ type Settings = {
   agents: Record<string, boolean>;
   pluginSettings: Record<string, Record<string, any>>;
   layoutPresets: any[];
+  /**
+   * Which page each window loads (Migration 05, main/pages.ts): absent by default, so a fresh settings.json and the
+   * answers of settings:get stay as they were. Read from the file only: settings:set drops it from a patch (set).
+   */
+  pages?: Partial<Record<pagesSetting.PageWindow, pagesSetting.PageKind>>;
 };
 
 let cur: Settings = { ...DEFAULTS, plugins: {}, pluginMain: {}, agents: {}, pluginSettings: {}, layoutPresets: [] };
@@ -355,7 +361,14 @@ function clean(raw: any, base: Settings, refused?: Record<string, string>): Sett
     agents: cleanFlags(r.agents, base.agents),
     pluginSettings: cleanBags(r.pluginSettings, base.pluginSettings, refused),
     layoutPresets: cleanPresets(r.layoutPresets, base.layoutPresets || []),
+    ...pagesOf(r.pages),
   };
+}
+
+/** The key `pages` of a cleaned value: only when the raw value has a valid one (main/pages.ts cleanSetting). */
+function pagesOf(raw: unknown): { pages?: Partial<Record<pagesSetting.PageWindow, pagesSetting.PageKind>> } {
+  const pages = pagesSetting.cleanSetting(raw);
+  return pages ? { pages } : {};
 }
 
 /**
@@ -672,7 +685,9 @@ let lastRefused: Record<string, string> = {};
 const refusalOf = (id: string) => lastRefused[id] || '';
 
 function set(patch: any): Settings {
-  const pt = patch && typeof patch === 'object' ? patch : {};
+  // `pages` is not set from a patch (Migration 05, docs/renderer-design.md §4.1): there is no control for it, built-in
+  // plugins can call set, and a page must not flip itself. The person edits settings.json or uses the switch --pages.
+  const { pages: _pages, ...pt } = patch && typeof patch === 'object' ? patch : ({} as Record<string, unknown>);
   // The plugin and agent switches extend the previous ones and do not replace them: the window sends only what it changed.
   const part = (x: any) => (x && typeof x === 'object' ? x : {});
   // A plugin's bag is replaced entirely (t256): the plugin sends its whole object; null deletes the bag.

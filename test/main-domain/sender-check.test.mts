@@ -66,3 +66,40 @@ describe('main/sender.ts allowed()', () => {
     expect(ask(null)).toBe(false);
   });
 });
+
+describe('main/sender.ts allowed(): the two new pages of Migration 05', () => {
+  // divergence: D-033
+  it('answers dist/project.html and dist/projects.html from the scheme (with a query or hash)', () => {
+    expect(ask(scheme('dist/project.html'))).toBe(true);
+    expect(ask(scheme('dist/projects.html'))).toBe(true);
+    expect(ask(`${scheme('dist/project.html')}?x=1#y`)).toBe(true);
+  });
+
+  // divergence: D-033
+  it('refuses every other address of docs/migration-05-spikes.md §1.3, each with a journal line', () => {
+    const from = lines.length;
+    const refused = [
+      // the new pages from file://: their module scripts do not run there
+      file('dist/project.html'),
+      file('dist/projects.html'),
+      // another .html of dist/, a chunk, the sources in renderer/next/
+      scheme('dist/workbench.html'),
+      scheme('dist/other.html'),
+      scheme('dist/assets/project-AbC123.js'),
+      scheme('next/project.html'),
+      scheme('next/src/project.ts'),
+      file('next/projects.html'),
+      // files of renderer/ that are not pages
+      scheme('plugin-worker.js'),
+      scheme('projects-page.js'),
+      // an own plugin's file, another host of the scheme, https:
+      'kermach-app://app/own/my-plugin/window.js',
+      'kermach-app://other/renderer/dist/project.html',
+      'https://example.com/renderer/dist/project.html',
+    ];
+    for (const url of refused) expect(ask(url), url).toBe(false);
+    // a subframe of a new page
+    expect(ask(scheme('dist/project.html'), 'sub')).toBe(false);
+    expect(lines.length - from).toBe(refused.length + 1);
+  });
+});

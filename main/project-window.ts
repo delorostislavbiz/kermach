@@ -11,6 +11,7 @@ import { emit, part } from './ipc/adapter.ts';
 import * as sender from './sender.ts';
 import * as appScheme from './app-scheme.ts';
 import * as legacyStorage from './legacy-storage.ts';
+import * as pages from './pages.ts';
 import fs from 'fs';
 import crypto from 'crypto';
 import path from 'path';
@@ -154,8 +155,10 @@ function open(c: Ctx, p: Project, opt: { show?: boolean } = {}): BrowserWindow {
   if (opt.show !== false) win.once('ready-to-show', () => (pl.maximized ? win.maximize() : win.show()));
   // From its own scheme, not from disk (t1404): under the window's CSP a user plugin cannot load a file from disk (main\app-scheme.js).
   // First the localStorage snapshot from file:// (t1409): a window on a new origin would otherwise start with an empty storage.
+  // The page is the legacy one or the new one of renderer/dist/ (Migration 05, main/pages.ts), read when the window opens.
+  const page = pages.choose('project', c.log) === 'next' ? pages.NEXT_PAGE.project : 'index.html';
   void legacyStorage.take().then(() => {
-    if (!win.isDestroyed()) void win.loadURL(appScheme.pageUrl('index.html'));
+    if (!win.isDestroyed()) void win.loadURL(appScheme.pageUrl(page));
   });
   c.log(`окно проекта ${p.path}`);
   return win;
